@@ -62,6 +62,11 @@
 		<Compile Include="..\..\Models\Performer.cs" Link="Models\Performer.cs" />
 		<Compile Include="..\..\Infrastructure\Database\IPerformerRepository.cs" Link="Infrastructure\IPerformerRepository.cs" />
 		<Compile Include="..\..\Infrastructure\Database\PerformerRepository.cs" Link="Infrastructure\PerformerRepository.cs" />
+		<!-- v4 R2.1/R2.2: the user-profile repository (structured skills/interests + manual facts),
+		     driven here to prove the per-source write is atomic and never touches another source. -->
+		<Compile Include="..\..\Models\UserProfile.cs" Link="Models\UserProfile.cs" />
+		<Compile Include="..\..\Infrastructure\Database\IUserProfileRepository.cs" Link="Infrastructure\IUserProfileRepository.cs" />
+		<Compile Include="..\..\Infrastructure\Database\UserProfileRepository.cs" Link="Infrastructure\UserProfileRepository.cs" />
 	</ItemGroup>
 
 </Project>

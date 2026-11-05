@@ -45,6 +45,7 @@ internal static class Program
             TestNafezlyBandCoexistence(Path.Combine(dir, "coexist.db"));
             TestProfileSnapshotIsolation(Path.Combine(dir, "snapshots.db"));
             TestPerformerSourceIsolation(Path.Combine(dir, "performers.db"));
+            TestUserProfileStructuredAndIsolated(Path.Combine(dir, "userprofile.db"));
         }
         finally
         {
@@ -851,6 +852,48 @@ internal static class Program
             "upsert refreshes stats but not identity, and does not duplicate (composite conflict)");
         Check(repo.ListBySourceAsync(SourceId.From("mostaql")).GetAwaiter().GetResult().Value!.Count == 1,
             "nafezly row never appears in a mostaql listing (per-source read scoping)");
+    }
+
+    // v4 R2.1/R2.2: drive the REAL UserProfileRepository — skills/interests are structured rows
+    // (not a query string), a re-write REPLACES them, and the per-source transaction means a Mostaql
+    // profile write never disturbs a Nafezly one.
+    private static void TestUserProfileStructuredAndIsolated(string dbPath)
+    {
+        Console.WriteLine("== v4 user_profile: structured tags + per-source atomic write ==");
+        File.Delete(dbPath);
+        var factory = new SqliteConnectionFactory(dbPath);
+        using (factory.CreateConnection()) { }
+        var repo = new UserProfileRepository(factory);
+        var mq = SourceId.From("mostaql");
+        var nf = SourceId.From("nafezly");
+
+        repo.UpsertAsync(new UserProfile
+        {
+            Source = mq, Username = "amr", TargetBand = "25-50", UsualSpeedDays = 5,
+            Skills = [new ProfileTag("python", "Python"), new ProfileTag("design", "تصميم")],
+            Interests = [new ProfileTag("ai", "ذكاء اصطناعي")],
+            CompletenessMissing = ["portfolio", "certification"],
+        }).GetAwaiter().GetResult();
+        repo.UpsertAsync(new UserProfile { Source = nf, TargetBand = "10-25", Skills = [new ProfileTag("excel", "Excel")] })
+            .GetAwaiter().GetResult();
+
+        var p = repo.GetAsync(mq).GetAwaiter().GetResult().Value;
+        Check(p is not null && p.Skills.Count == 2 && p.Interests.Count == 1,
+            "skills/interests come back as structured rows, not a parsed string");
+        Check(p is not null && p.CompletenessMissing.Count == 2 && p.UsualSpeedDays == 5 && p.TargetBand == "25-50",
+            "manual facts + maturity list round-trip");
+
+        var pn = repo.GetAsync(nf).GetAwaiter().GetResult().Value;
+        Check(pn is not null && pn.Skills.Count == 1 && pn.Skills[0].Slug == "excel" && pn.Interests.Count == 0,
+            "nafezly profile is its own record; a mostaql write left it intact");
+
+        // Re-write mostaql with different skills: tags REPLACE (no accumulation), nafezly untouched.
+        repo.UpsertAsync(new UserProfile { Source = mq, Skills = [new ProfileTag("flutter", "Flutter")] }).GetAwaiter().GetResult();
+        var p2 = repo.GetAsync(mq).GetAwaiter().GetResult().Value;
+        Check(p2 is not null && p2.Skills.Count == 1 && p2.Skills[0].Slug == "flutter",
+            "re-write replaces the skill set rather than appending");
+        Check(repo.GetAsync(nf).GetAwaiter().GetResult().Value!.Skills[0].Slug == "excel",
+            "the mostaql re-write did not touch nafezly tags (per-source transaction)");
     }
 
     private static long CountSource(string dbPath, string source)
