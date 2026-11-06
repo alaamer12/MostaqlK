@@ -95,6 +95,7 @@ public static class Program
         Run(nameof(TestV4PortraitControlsApplyTheirDefaultState), TestV4PortraitControlsApplyTheirDefaultState);
         Run(nameof(TestV4ShownFactsAreReadSlots), TestV4ShownFactsAreReadSlots);
         Run(nameof(TestV4ProfileRenderDoesNotWaitOnNetwork), TestV4ProfileRenderDoesNotWaitOnNetwork);
+        Run(nameof(TestSessionProbeContractPerSite), TestSessionProbeContractPerSite);
         Run(nameof(TestNafezlyBidderRows), TestNafezlyBidderRows);
         Run(nameof(TestV4CapabilityNeedsExtractor), TestV4CapabilityNeedsExtractor);
         Run(nameof(TestV4AvatarLivesInTheCopySet), TestV4AvatarLivesInTheCopySet);
@@ -1262,6 +1263,13 @@ public static class Program
 
     private static void TestV4ProfileRenderDoesNotWaitOnNetwork() =>
         V4Completeness.VerifyProfileRenderDoesNotWaitOnNetwork(Check, FindRepoRoot());
+
+    /// <summary>
+    /// D10 per site: Mostaql fails a session as a 2,219-byte shell, Nafezly as a 95,061-byte login page.
+    /// One shared threshold would be wrong for one of them, which is why the rule is module data.
+    /// </summary>
+    private static void TestSessionProbeContractPerSite() =>
+        SessionProbeContract.Verify(Check, FindRepoRoot());
 
     /// <summary>
     /// The contract §10 "growth without branches" proof, in its descriptor form: the registry,

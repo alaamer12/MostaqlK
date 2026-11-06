@@ -33,6 +33,10 @@ public sealed class NafezlyModule : ISourceModule
         services.AddSingleton<ISourceSettingsContribution, NafezlySettingsContribution>();
         // The rail entry for this source's own profile page (v4 R2.2), contributed the same way.
         services.AddSingleton<ISourcePageContribution, NafezlyProfilePageContribution>();
+        // v4 D10, dev113: this source's session-alive rule. Registered as the interface because the
+        // profile page consumes them as a keyed collection (one probe per source that has measured a
+        // session-only URL), and a source with no probe stays NotProbed rather than guessing.
+        services.AddSingleton<ISourceSessionProbe, NafezlySessionProbe>();
     }
 }
 

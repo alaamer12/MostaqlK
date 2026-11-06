@@ -16,9 +16,12 @@ namespace MostaqlK.Sources.Nafezly;
 /// field nothing can ever fill.
 /// </para>
 /// <para>
-/// <c>/u/&lt;user&gt;</c> needs no session here (R1.2), so unlike Mostaql these read slots are reachable
-/// with the HTTP client the app already ships — the gap between the two figures is a fact about the two
-/// sites, not about the code.
+/// What the anonymous path actually yields here was measured on a live profile page on 2026-11-06
+/// (107,894 bytes): a JSON-LD <c>Person</c> with name, url and avatar, and nothing else — the bio is a
+/// tab link behind an app-gate overlay («حساب المنفذ متاح على التطبيق»), and no count of any kind is
+/// printed. So <c>name</c> is the only public slot and the rest wait on a session, which is the opposite
+/// of what §3's older scrape recorded (C19). Nafezly needs no JS engine for either route, so unlike
+/// Mostaql the gap here is the site's own gate, not the app's plumbing.
 /// </para>
 /// </summary>
 public static class NafezlyProfileCanon
@@ -45,6 +48,10 @@ public static class NafezlyProfileCanon
             Key = "bio",
             LabelAr = "النبذة",
             AxisAr = FileAxis,
+            // Measured 2026-11-06 on a live public profile (107,894 bytes): «نبذة عني» is a tab link, not
+            // content, and the page now shows an app-gate overlay («حساب المنفذ متاح على التطبيق»).
+            // §3's bio finding predates that gate, so the slot is locked rather than assumed readable.
+            Fill = ProfileCanonFill.SessionRead,
         },
         new ProfileCanonField
         {
@@ -62,12 +69,18 @@ public static class NafezlyProfileCanon
             LabelAr = "معرض الأعمال",
             AxisAr = WorkAxis,
             ShownAsFact = true,
+            // §3 measured the gallery at /portfolio with the owner's session, and the anonymous profile
+            // page carries no count at all — so this is a session slot, not a public one (C19).
+            Fill = ProfileCanonFill.SessionRead,
         },
         new ProfileCanonField
         {
             Key = "offers_count",
             LabelAr = "سجل العروض",
             AxisAr = ProjectsAxis,
+            // §3 read the offer feed's rows (title, status, project URL, relative time) from the
+            // owner's own /offers page — a session route. Nothing anonymous produces this count.
+            Fill = ProfileCanonFill.SessionRead,
         },
         new ProfileCanonField
         {
@@ -75,6 +88,10 @@ public static class NafezlyProfileCanon
             LabelAr = "العروض المكتملة",
             AxisAr = ProjectsAxis,
             ShownAsFact = true,
+            // The five offer statuses are §3's proven /offers rows, and the win/loss-by-band reading
+            // that came with them is INFERRED, high confidence — inferred availability is still a
+            // session route's output, so the slot waits on a session like its siblings.
+            Fill = ProfileCanonFill.SessionRead,
         },
         new ProfileCanonField
         {
