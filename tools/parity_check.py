@@ -1,4 +1,4 @@
-"""Design-parity harness: launch one app page in one theme, capture it, compare to the mockup.
+﻿"""Design-parity harness: launch one app page in one theme, capture it, compare to the mockup.
 
 For a given page+theme it:
   1. launches MostaqlK.exe with `--default-page=<page> --theme=<theme>`,
@@ -33,7 +33,10 @@ TOOLS = os.path.join(ROOT, "tools")
 TEMP_ROOT = os.path.join(TOOLS, "temp")
 EXE = os.path.join(ROOT, "bin", "Debug", "net10.0-windows10.0.19041.0", "win-x64", "MostaqlK.exe")
 PYTHON = os.path.join(TOOLS, ".venv", "Scripts", "python.exe")
-PAGES = ["projects", "project-details", "settings", "about"]
+# MVP + v3 shipped surfaces, then the v4 wave. A v4 page only means something with the fixture
+# seeded and onboarding skipped, which `launch()` now always passes — see that method's note.
+PAGES = ["projects", "project-details", "settings", "about", "profile"]
+SOURCES = ["mostaql", "nafezly"]
 THEMES = ["light", "dark"]
 
 # The mockups have no OS window chrome, so the app's title bar is cropped away before comparing
@@ -51,8 +54,24 @@ def next_version(page: str, theme: str) -> int:
     return max(versions, default=0) + 1
 
 
-def launch(page: str, theme: str, project_id: int | None) -> subprocess.Popen:
-    args = [EXE, f"--default-page={page}", f"--theme={theme}"]
+def launch(page: str, theme: str, project_id: int | None, source: str = "mostaql") -> subprocess.Popen:
+    """Start the built app on one page in one theme, for one source.
+
+    The three flags this function used to omit are the reason a tracked capture could not be
+    trusted: without `--skip-onboarding` a fresh store answered with the wizard instead of the
+    page under test, and without `--seed-design-data` it answered with whatever the last real
+    crawl left behind — so the same command scored two different screens depending on the machine.
+    `--source-id` matters for the v4 surfaces, whose content is per source by construction (R1.1):
+    a profile page captured under the wrong source is not a near-miss, it is a different page.
+    """
+    args = [
+        EXE,
+        f"--default-page={page}",
+        f"--theme={theme}",
+        f"--source-id={source}",
+        "--skip-onboarding",
+        "--seed-design-data=v3",
+    ]
     if project_id:
         args.append(f"--project-id={project_id}")
     return subprocess.Popen(args, cwd=os.path.dirname(EXE))
@@ -108,7 +127,7 @@ def compare(design: str, app: str, heatmap: str):
     return overall.stdout + overall.stderr, regional.stdout + regional.stderr
 
 
-def run_one(page: str, theme: str, wait: float, project_id: int | None, keep_open: bool):
+def run_one(page: str, theme: str, wait: float, project_id: int | None, keep_open: bool, source: str = "mostaql"):
     out_dir = os.path.join(TEMP_ROOT, page)
     os.makedirs(out_dir, exist_ok=True)
     version = next_version(page, theme)
@@ -116,7 +135,7 @@ def run_one(page: str, theme: str, wait: float, project_id: int | None, keep_ope
     heatmap = os.path.join(out_dir, f"diff_{theme}_v{version}.png")
     design = os.path.join(out_dir, f"design_{theme}.png")
 
-    proc = launch(page, theme, project_id)
+    proc = launch(page, theme, project_id, source)
     try:
         deadline = time.time() + wait
         candidates = []
@@ -162,10 +181,13 @@ def main():
     parser = argparse.ArgumentParser(description="Capture + compare one app page against its mockup.")
     parser.add_argument("--page", choices=PAGES)
     parser.add_argument("--theme", choices=THEMES)
-    parser.add_argument("--all", action="store_true", help="run all 8 page/theme combinations")
+    parser.add_argument("--all", action="store_true", help="run every page/theme combination")
     parser.add_argument("--wait", type=float, default=25.0, help="max seconds to wait for the window")
     parser.add_argument("--project-id", type=int, default=None)
     parser.add_argument("--keep-open", action="store_true", help="leave the app running after capture")
+    parser.add_argument("--source", choices=SOURCES, default="mostaql",
+                        help="which platform the app is projected onto; v4 surfaces are per source (R1.1), "
+                             "so this changes the page rather than only its colours")
     parser.add_argument("--debug", action="store_true")
     args = parser.parse_args()
     setup_logging(debug=args.debug)
@@ -173,7 +195,7 @@ def main():
     combos = ([(p, t) for p in PAGES for t in THEMES] if args.all
               else [(args.page or "projects", args.theme or "light")])
     for page, theme in combos:
-        run_one(page, theme, args.wait, args.project_id, args.keep_open)
+        run_one(page, theme, args.wait, args.project_id, args.keep_open, args.source)
 
 
 if __name__ == "__main__":

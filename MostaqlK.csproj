@@ -48,10 +48,10 @@
 		<ApplicationId>com.mostaqlk</ApplicationId>
 
 		<!-- Versions -->
-		<ApplicationDisplayVersion>1.0.4.dev102</ApplicationDisplayVersion>
-		<ApplicationVersion>107</ApplicationVersion>
+		<ApplicationDisplayVersion>1.0.4.dev103</ApplicationDisplayVersion>
+		<ApplicationVersion>108</ApplicationVersion>
 		<Version>1.0.4</Version>
-		<InformationalVersion>1.0.4.dev102</InformationalVersion>
+		<InformationalVersion>1.0.4.dev103</InformationalVersion>
 		<FileVersion>1.0.4.43</FileVersion>
 		<AssemblyVersion>1.0.4.43</AssemblyVersion>
 		<Description>MostaqlK Desktop</Description>
