@@ -25,6 +25,9 @@ public sealed class MostaqlModule : ISourceModule
         // the fetcher on its honest typed challenge error instead of a claimed capability.
         services.AddSingleton<ITokenMint, UnavailableTokenMint>();
         services.AddSingleton<MostaqlWafTokenProvider>();
+        // v4 D10: expiry is detected by probing a session-only URL, because a dead Mostaql session is
+        // HTTP 200 and a status code cannot tell an expired cookie from an empty profile.
+        services.AddSingleton<ISourceSessionProbe, MostaqlSessionProbe>();
         services.AddSingleton<IWafTokenProvider>(sp => sp.GetRequiredService<MostaqlWafTokenProvider>());
         // The rail entry for this source's own profile page (v4 R2.2) — contributed as data, so the
         // shared rail renders it without naming mostaql anywhere.

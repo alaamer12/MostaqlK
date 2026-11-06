@@ -93,6 +93,7 @@ public static class Program
         Run(nameof(TestV4CapabilityNeedsExtractor), TestV4CapabilityNeedsExtractor);
         Run(nameof(TestV4AvatarLivesInTheCopySet), TestV4AvatarLivesInTheCopySet);
         Run(nameof(TestV4NoSecretsAndNoTokenVocabularyInSharedCode), TestV4NoSecretsAndNoTokenVocabularyInSharedCode);
+        Run(nameof(TestMostaqlSessionProbeDiscriminatesByBodyNotStatus), TestMostaqlSessionProbeDiscriminatesByBodyNotStatus);
         Run(nameof(TestNafezlyListingPage1), TestNafezlyListingPage1);
         Run(nameof(TestNafezlyListingFilteredAndPagination), TestNafezlyListingFilteredAndPagination);
         Run(nameof(TestNafezlyDetailOpen56540), TestNafezlyDetailOpen56540);
@@ -1151,6 +1152,43 @@ public static class Program
             && !logged.Contains("minted", StringComparison.Ordinal)
             && !logged.Contains("_cachedToken", StringComparison.Ordinal),
             logged.Replace('\n', ' ')[..Math.Min(160, logged.Length)].Trim());
+    }
+
+    /// <summary>
+    /// v4 D10 / R1.4: a dead Mostaql session is HTTP 200, so the only honest detector is the body.
+    /// Driven against the two shapes §2.4 measured — a 2,219-byte accounts.hsoub.com shell and a
+    /// ~200 KB bids page titled «العروض الخاصة بي» — plus the third case the same investigation
+    /// found, the WAF interstitial, which is neither alive nor expired.
+    /// </summary>
+    private static void TestMostaqlSessionProbeDiscriminatesByBodyNotStatus()
+    {
+        const int shellBytes = 2_219;
+        const int pageBytes = 200_000;
+
+        var shell = new string('x', shellBytes)
+            .Insert(0, "<html><script src=\"https://accounts.hsoub.com/app.js\"></script></html>");
+        var alive = new string('x', pageBytes)
+            .Insert(0, "<title>العروض الخاصة بي | مستقل</title>");
+        var challenge = new string('x', 1_983).Insert(0, "<html>window.gokuProps={token:'t'};</html>");
+        var bigButWrong = new string('x', pageBytes).Insert(0, "<title>شيء آخر</title>");
+
+        Check("the logged-out shell reads EXPIRED even though its status was 200",
+            MostaqlK.Sources.Mostaql.MostaqlSessionSignal.Classify(shell) == SessionProbeState.Expired);
+        Check("the real bids page reads ALIVE",
+            MostaqlK.Sources.Mostaql.MostaqlSessionSignal.Classify(alive) == SessionProbeState.Alive);
+        Check("a WAF interstitial reads BLOCKED, never expired — it is not the user's fault",
+            MostaqlK.Sources.Mostaql.MostaqlSessionSignal.Classify(challenge) == SessionProbeState.Blocked);
+        Check("a large page without the alive marker is UNKNOWN, not assumed alive",
+            MostaqlK.Sources.Mostaql.MostaqlSessionSignal.Classify(bigButWrong) == SessionProbeState.Unknown);
+        Check("an empty body is UNKNOWN rather than 'no session'",
+            MostaqlK.Sources.Mostaql.MostaqlSessionSignal.Classify(string.Empty) == SessionProbeState.Unknown);
+
+        // The threshold is the load-bearing number, so its position between the two measurements is
+        // asserted rather than trusted: below both means every page reads expired, above both means
+        // every shell reads alive.
+        var ceiling = MostaqlK.Sources.Mostaql.MostaqlSessionSignal.ShellBytesCeiling;
+        Check("the size threshold sits strictly between the measured shell and the measured page",
+            shellBytes < ceiling && ceiling < pageBytes, $"shell={shellBytes} ceiling={ceiling} page={pageBytes}");
     }
 
     /// <summary>

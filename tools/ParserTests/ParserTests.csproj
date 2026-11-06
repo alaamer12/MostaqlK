@@ -57,6 +57,12 @@
 		<!-- v4 D54: the contributed settings rows, so the doc-coverage gate can enumerate a
 		     module's own keys without linking the provider that writes them. -->
 		<Compile Include="..\..\Sources\Mostaql\Contributions\MostaqlSettingsContribution.cs" LinkBase="Sources" />
+		<!-- v4 D10: the session-alive rule is pure, so the harness drives it against the two
+		     measured shapes instead of trusting a live cookie. -->
+		<Compile Include="..\..\Sources\Mostaql\MostaqlSessionSignal.cs" LinkBase="Sources" />
+		<!-- The probe's contract: an enum and an interface, no dependencies, so the harness can name
+		     the states the rule returns. -->
+		<Compile Include="..\..\Core\Sources\ISourceSessionProbe.cs" LinkBase="Core" />
 		<!-- B3: the descriptor now exposes the typed facet vocabulary, so the pure spec record links
 		     alongside it (the nafezly/mostaql facet tests below drive it). -->
 		<Compile Include="..\..\Core\Sources\FilterFacetSpec.cs" LinkBase="Core" />

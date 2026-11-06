@@ -222,6 +222,27 @@
                         </BindableLayout.ItemTemplate>
                     </VerticalStackLayout>
 
+                    <!-- v4 D10/D11: what the session would open, and the honest reason it
+                         is not here. The section appears only when a probe actually said
+                         something — a source that needs no session, or a machine with no
+                         stored session, shows nothing rather than a locked box that
+                         implies a failed read. -->
+                    <BoxView HeightRequest="1" Color="{DynamicResource Border}"
+                              IsVisible="{Binding HasSessionInfo}" />
+                    <VerticalStackLayout Spacing="8" IsVisible="{Binding HasSessionInfo}">
+                        <HorizontalStackLayout Spacing="12" VerticalOptions="Center">
+                            <Label Text="ما تفتحه الجلسة" FontSize="15" FontFamily="TajawalBold"
+                                   VerticalOptions="Center" TextColor="{DynamicResource TextPrimary}" />
+                            <Label Text="{Binding SessionStateAr}" FontSize="11" FontFamily="TajawalBold"
+                                   VerticalOptions="Center" TextColor="{DynamicResource TextMuted}" />
+                        </HorizontalStackLayout>
+                        <Label Text="{Binding SessionLockHintAr}" FontSize="12" FontFamily="Tajawal"
+                               TextColor="{DynamicResource TextMuted}" />
+                        <Label Text="قيمة كل عرض قدّمته · فارق السعر عند الخسارة · معدل توظيف صاحب المشروع · نتائج عروضك واحدةً واحدة"
+                               FontSize="11" FontFamily="Tajawal"
+                               TextColor="{DynamicResource TextMuted}" />
+                    </VerticalStackLayout>
+
                     <Label Text="تستهلكها عوامل الميزانية مقابل نطاقك، والسرعة مقابل موعد المشروع، والتفرّغ. ما عداها في هذه الصفحة يقرؤه التطبيق من ملفك ولا يُدخل يدويًا."
                            FontSize="12" FontFamily="Tajawal"
                            TextColor="{DynamicResource TextMuted}" />

@@ -193,6 +193,7 @@ public sealed partial class ProfileEntryViewModel : ObservableObject
     private readonly ActivePipeline _activePipeline;
     private readonly GlobalAppStatusService _globalStatus;
     private readonly MostaqlK.Services.IProfileAvatarStore _avatars;
+    private readonly IReadOnlyDictionary<SourceId, ISourceSessionProbe> _probes;
 
     private SourceId _source = SourceId.Default;
     private UserProfile? _loaded;
@@ -203,7 +204,8 @@ public sealed partial class ProfileEntryViewModel : ObservableObject
         SourceRegistry registry,
         ActivePipeline activePipeline,
         GlobalAppStatusService globalStatus,
-        MostaqlK.Services.IProfileAvatarStore avatars)
+        MostaqlK.Services.IProfileAvatarStore avatars,
+        IEnumerable<ISourceSessionProbe> probes)
     {
         _profiles = profiles;
         _settings = settings;
@@ -211,6 +213,11 @@ public sealed partial class ProfileEntryViewModel : ObservableObject
         _activePipeline = activePipeline;
         _globalStatus = globalStatus;
         _avatars = avatars;
+        // One probe per source that has proven a session-only URL. A source with no probe is
+        // NotProbed, which the page reports as "unknown" rather than as a dead session — the
+        // difference matters, because D10 exists precisely to stop an unknown from being read
+        // as an answer.
+        _probes = probes.ToDictionary(x => x.Source, x => x);
         StatusMessage = string.Empty;
         NewSkillText = string.Empty;
         SourceNameAr = string.Empty;
@@ -331,6 +338,38 @@ public sealed partial class ProfileEntryViewModel : ObservableObject
     /// <summary>No saved row yet, so the page says so instead of showing blanks.</summary>
     public bool IsNewProfile => _loaded is null && !IsLoading;
 
+    /// <summary>
+    /// Whether the stored session still works (v4 D10). Only ever probed on a source that declares
+    /// sessions matter AND ships a probe; everywhere else it stays <see cref="SessionProbeState.NotProbed"/>.
+    /// </summary>
+    [ObservableProperty]
+    public partial SessionProbeState SessionState { get; set; }
+
+    /// <summary>The session-gated section renders only when the probe actually said something.</summary>
+    public bool HasSessionInfo =>
+        SessionState is SessionProbeState.Alive or SessionProbeState.Expired or SessionProbeState.Blocked;
+
+    public string SessionStateAr => SessionState switch
+    {
+        SessionProbeState.Alive => "الجلسة تعمل",
+        SessionProbeState.Expired => "الجلسة منتهية",
+        SessionProbeState.Blocked => "الموقع يحجب التحقق الآن",
+        SessionProbeState.Unknown => "لم يتأكد التطبيق من الجلسة",
+        _ => "لا تُتحقق هذه المنصة من الجلسة",
+    };
+
+    /// <summary>
+    /// The locked-section caption. R4.13's and D11's rule in one sentence: what a session has not
+    /// yielded stays locked, never guessed, and the page says which of the three reasons it is locked.
+    /// </summary>
+    public string SessionLockHintAr => SessionState switch
+    {
+        SessionProbeState.Expired => "انتهت الجلسة — اربطها من جديد من الإعدادات ليقرأ التطبيق أسعارك ونتائج عروضك.",
+        SessionProbeState.Blocked => "الموقع يحجب الصفحة الآن؛ البيانات المقفلة لم تُقرأ في هذه الجولة.",
+        SessionProbeState.Alive => "الجلسة تعمل — ما يُقرأ بها يظهر هنا، وما لم يُقرأ يبقى مقفلًا.",
+        _ => "يُقرأ فقط حين تُقبل الجلسة — وإلا يبقى مقفلًا لا مخمَّنًا.",
+    };
+
     [RelayCommand]
     public Task LoadAsync() => LoadAsync(_globalStatus.ActiveSource);
 
@@ -345,6 +384,7 @@ public sealed partial class ProfileEntryViewModel : ObservableObject
         Cell(TargetBandKey).SubAr = descriptor.CurrencySuffix;
         AvatarPhotoPath = _avatars.TryGetPhotoPath(source);
         InitialsText = InitialsOf(_loaded?.Username);
+        await ProbeSessionAsync(descriptor, source);
 
         try
         {
@@ -489,6 +529,44 @@ public sealed partial class ProfileEntryViewModel : ObservableObject
             : new string(new[] { words[0][0], words[1][0] });
     }
 
+    private async Task ProbeSessionAsync(ISourceDescriptor descriptor, SourceId source)
+    {
+        // No probe is run where the source does not need a session at all, and none where no session
+        // has been stored: probing without a cookie would report "expired" for a user who never
+        // claimed to have one.
+        if (!descriptor.Capabilities.NeedsSessionForFullEnrichment
+            || !_probes.TryGetValue(source, out ISourceSessionProbe? probe)
+            || probe is not { IsAvailable: true }
+            || !HasStoredSession(source))
+        {
+            SessionState = SessionProbeState.NotProbed;
+            RaiseShape();
+            return;
+        }
+
+        SessionState = await probe.ProbeAsync();
+        RaiseShape();
+    }
+
+    /// <summary>
+    /// A session is "stored" when this source's cookie jar can produce a header. Asked through the
+    /// same provider the fetcher uses, so the page cannot claim a session the pipeline would not send.
+    /// </summary>
+    private bool HasStoredSession(SourceId source)
+    {
+        try
+        {
+            var jar = IPlatformApplication.Current?.Services?
+                .GetService<MostaqlK.Infrastructure.Http.ICookieJarProvider>()?.For(source);
+            return jar?.Load() is { Length: > 0 };
+        }
+        catch (Exception)
+        {
+            // The jar reads the encrypted store; a failure here means "unknown", never "expired".
+            return false;
+        }
+    }
+
     private ProfileEditCell Cell(string key) => Cells.First(c => c.Key == key);
 
     /// <summary>
@@ -537,6 +615,9 @@ public sealed partial class ProfileEntryViewModel : ObservableObject
 
     private void RaiseShape()
     {
+        OnPropertyChanged(nameof(HasSessionInfo));
+        OnPropertyChanged(nameof(SessionStateAr));
+        OnPropertyChanged(nameof(SessionLockHintAr));
         OnPropertyChanged(nameof(HasSkills));
         OnPropertyChanged(nameof(HasInterests));
         OnPropertyChanged(nameof(IsNewProfile));
