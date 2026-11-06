@@ -48,11 +48,15 @@
 		<Compile Include="..\..\Core\Sources\FieldSpec.cs" LinkBase="Core" />
 		<!-- v4 D57: the field vocabulary a source composes its SchemaMap resolvers from. It links with
 		     FieldSpec for the same reason the formatting helpers already do — pure, MAUI-free. -->
-		<Compile Include="..\..\Core\Formatting\FieldValueText.cs" LinkBase="Core" />
+		<Compile Include="..\..\Core\Formatting\FieldValueText.cs" LinkBase="Core" />
+
 		<!-- v4 R3.4: the bidder reader is module-side pure HTML work, so it links like the rest of
 		     the parser stack and the fixture proves it against genuine markup. -->
 		<Compile Include="..\..\Models\ProjectBidder.cs" LinkBase="Models" />
 		<Compile Include="..\..\Sources\Nafezly\Parsing\NafezlyBidderParser.cs" LinkBase="Sources" />
+		<!-- v4 D54: the contributed settings rows, so the doc-coverage gate can enumerate a
+		     module's own keys without linking the provider that writes them. -->
+		<Compile Include="..\..\Sources\Mostaql\Contributions\MostaqlSettingsContribution.cs" LinkBase="Sources" />
 		<!-- B3: the descriptor now exposes the typed facet vocabulary, so the pure spec record links
 		     alongside it (the nafezly/mostaql facet tests below drive it). -->
 		<Compile Include="..\..\Core\Sources\FilterFacetSpec.cs" LinkBase="Core" />

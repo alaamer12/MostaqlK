@@ -89,6 +89,7 @@ when a catalog row is missing from this table — a stale paragraph is a red tes
 | `settings_include_assets` | تحميل مرفقات المشاريع | false | per-platform | v2 |
 | `settings_enable_source_notifications` | تنبيهات هذه المنصة | true | per-platform | v3 |
 | `nafezly_enrichment_retry_enabled` | إعادة محاولة الإثراء التلقائي | true | per-platform | v3 |
+| `mostaql_waf_bootstrap_enabled` | تجاوز فحص الحماية تلقائيًا | true | per-platform | v4 |
 
 ## Who owns a setting's scope
 

@@ -92,6 +92,7 @@ public static class Program
         Run(nameof(TestNafezlyBidderRows), TestNafezlyBidderRows);
         Run(nameof(TestV4CapabilityNeedsExtractor), TestV4CapabilityNeedsExtractor);
         Run(nameof(TestV4AvatarLivesInTheCopySet), TestV4AvatarLivesInTheCopySet);
+        Run(nameof(TestV4NoSecretsAndNoTokenVocabularyInSharedCode), TestV4NoSecretsAndNoTokenVocabularyInSharedCode);
         Run(nameof(TestNafezlyListingPage1), TestNafezlyListingPage1);
         Run(nameof(TestNafezlyListingFilteredAndPagination), TestNafezlyListingFilteredAndPagination);
         Run(nameof(TestNafezlyDetailOpen56540), TestNafezlyDetailOpen56540);
@@ -1065,6 +1066,91 @@ public static class Program
         Check("the picked file is copied, never moved — it belongs to another app",
             store.Contains("File.Copy(", StringComparison.Ordinal)
             && !store.Contains("File.Move(picked", StringComparison.Ordinal));
+    }
+
+    /// <summary>
+    /// G-nosecret (plan §6). Two rules the v4 record states and nothing enforced: secret material
+    /// never reaches a snapshot row or a <c>fields_json</c> writer, and the bot-filter vocabulary
+    /// stays inside the two places that may know it. The second rule is the isolation one — if
+    /// <c>aws-waf-token</c> or a token provider type appears in shared Services/UI, then shared code
+    /// has learned an origin's name, which is §1 I1 broken by a different door than a source string.
+    /// Floor: the scan must actually read the shared directories it claims to cover.
+    /// </summary>
+    private static void TestV4NoSecretsAndNoTokenVocabularyInSharedCode()
+    {
+        var root = FindRepoRoot();
+        var bannedDirs = new[] { "Core/Services", "Core/Analysis", "Features", "UI", "Services", "Infrastructure/Database" };
+        var tokenVocabulary = new[] { "aws-waf-token", "IWafTokenProvider", "ITokenMint", "WafToken", "gokuProps" };
+        var scanned = 0;
+        var hits = new List<string>();
+
+        foreach (var dir in bannedDirs)
+        {
+            var path = Path.Combine(root, dir);
+            if (!Directory.Exists(path))
+            {
+                continue;
+            }
+
+            foreach (var file in Directory.EnumerateFiles(path, "*.cs", SearchOption.AllDirectories))
+            {
+                scanned++;
+                var text = File.ReadAllText(file);
+                foreach (var needle in tokenVocabulary)
+                {
+                    if (text.Contains(needle, StringComparison.Ordinal))
+                    {
+                        hits.Add($"{Path.GetRelativePath(root, file).Replace('\\', '/')} mentions '{needle}'");
+                    }
+                }
+            }
+        }
+
+        Check("the shared-code scan actually covered the shared directories", scanned >= 200, $"scanned={scanned}");
+        Check("no shared code learns the bot-filter's name", hits.Count == 0, string.Join(" | ", hits));
+
+        // The other half: a snapshot row stores facts, never evidence about the session that read
+        // them. Two rules for what counts as a leak, learned the hard way when this gate first ran:
+        // SQL *comments* that state the rule ("no cookie/token ever lands here") are not columns, and
+        // `cancellationToken` is not a token. A scan that flags its own documentation teaches nobody
+        // and gets muted inside a week — so comments go first, in both dialects.
+        static string StripComments(string text) => string.Join('\n', text
+            .Split('\n')
+            .Where(l =>
+            {
+                var t = l.TrimStart();
+                return !t.StartsWith("--", StringComparison.Ordinal)
+                    && !t.StartsWith("//", StringComparison.Ordinal)
+                    && !t.StartsWith("///", StringComparison.Ordinal);
+            }));
+
+        static string StripCancellation(string text) => text
+            .Replace("cancellationToken", "ct", StringComparison.OrdinalIgnoreCase);
+
+        var snapshotSql = StripCancellation(StripComments(File.ReadAllText(
+            Path.Combine(root, "Infrastructure", "Database", "ProfileSnapshotRepository.cs"))));
+        Check("the snapshot writer never names a cookie or a token",
+            !snapshotSql.Contains("cookie", StringComparison.OrdinalIgnoreCase)
+            && !snapshotSql.Contains("token", StringComparison.OrdinalIgnoreCase));
+
+        var migrationSql = StripComments(File.ReadAllText(
+            Path.Combine(root, "Infrastructure", "Database", "Migrations", "0006_add_competitor_analysis.sql")));
+        Check("no v4 migration declares a cookie/token column",
+            !migrationSql.Contains("cookie", StringComparison.OrdinalIgnoreCase)
+            && !migrationSql.Contains("token", StringComparison.OrdinalIgnoreCase));
+
+        // And the provider that DOES hold a token must never log the value — only its counters.
+        var provider = File.ReadAllText(
+            Path.Combine(root, "Sources", "Mostaql", "MostaqlWafTokenProvider.cs"));
+        var logged = string.Concat(provider.Split('\n')
+            .SkipWhile(_ => false)
+            .Where(l => l.Contains("InteractionLogger.Mark", StringComparison.Ordinal)
+                        || l.Contains("new {", StringComparison.Ordinal)));
+        Check("the token provider logs counters only",
+            logged.Contains("attempts = _mintAttempts", StringComparison.Ordinal)
+            && !logged.Contains("minted", StringComparison.Ordinal)
+            && !logged.Contains("_cachedToken", StringComparison.Ordinal),
+            logged.Replace('\n', ' ')[..Math.Min(160, logged.Length)].Trim());
     }
 
     /// <summary>
@@ -4496,6 +4582,27 @@ public static class Program
         Check("config doc: every settings key with a row is documented",
             missing.Count == 0,
             string.Join(",", missing));
+
+        // The reflection above only sees SettingsKeys, so a module-local contributed row — nafezly's
+        // retry switch, mostaql's WAF kill switch — was invisible to this gate while the convention
+        // says every row is documented. A per-source switch that no doc mentions is a switch nobody
+        // will find when they need to turn it off, and D54's kill switch is exactly such a case.
+        var contributed = new (ISourceSettingsContribution Contribution, string Key, string Scope)[]
+        {
+            (new MostaqlK.Sources.Mostaql.Contributions.MostaqlSettingsContribution(),
+                MostaqlK.Sources.Mostaql.Contributions.MostaqlSettingsKeys.WafBootstrapEnabled, "per-platform"),
+            (new MostaqlK.Sources.Nafezly.Contributions.NafezlySettingsContribution(),
+                MostaqlK.Sources.Nafezly.Contributions.NafezlySettingsKeys.EnrichmentRetryEnabled, "per-platform"),
+        };
+
+        foreach (var (_, key, expectedStorage) in contributed)
+        {
+            Check($"config doc: the contributed key {key} is documented",
+                table.TryGetValue(key, out var storage) && storage.StartsWith(expectedStorage, StringComparison.Ordinal),
+                table.TryGetValue(key, out var found) ? found : "(absent)");
+        }
+
+        Check("config doc: contributed keys are covered", contributed.Length >= 2, $"{contributed.Length}");
     }
 
     /// <summary>
