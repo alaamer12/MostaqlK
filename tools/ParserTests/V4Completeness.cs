@@ -301,7 +301,7 @@ internal static class V4Completeness
             // A read that fills every shown slot produces exactly those cards, in the module's order,
             // carrying the site's text verbatim.
             var read = canon.Fields.Where(field => field.ShownAsFact)
-                .ToDictionary(field => field.Key, field => "قيمة-" + field.Key, StringComparer.Ordinal);
+                .ToDictionary(field => field.Key, field => (string?)"قيمة-" + field.Key, StringComparer.Ordinal);
             var measured = ProfileCompletenessEngine.Measure(
                 canon, new ProfileFacts(empty, read));
             var expected = canon.Fields.Where(field => field.ShownAsFact).Select(field => field.Key).ToList();

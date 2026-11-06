@@ -234,7 +234,7 @@ public sealed partial class ProjectCardViewModel : ObservableObject
     public string ProposalCountText => ArabicProposalParser.Format(Project.ProposalCount);
 
     /// <summary>Budget in the mockup's presentation form (grouped amounts + the source's currency suffix), not the raw scraped string.</summary>
-    public string Budget => BudgetFormatter.Format(Project.Budget, Descriptor?.CurrencySuffix ?? string.Empty);
+    public string Budget => BudgetFormatter.Format(Project.Budget, Descriptor?.CurrencySuffix ?? string.Empty, Descriptor?.CurrencyPlacement ?? Core.Sources.CurrencyPlacement.Suffix);
 
     /// <summary>
     /// W3 LTR-isolation flag: only a foreign-currency ("$") budget run is directionally isolated to

@@ -40,6 +40,13 @@ public sealed class MostaqlSource : ISourceDescriptor
 
     public string CurrencySuffix => "$";
 
+    /// <summary>
+    /// §4.1 measured this site printing <c>الميزانية $100.00 - $250.00</c> on real pages — marker first —
+    /// while Nafezly prints <c>10 - 25 $</c>. The shared formatter takes the placement from here, so the
+    /// dollars this site shows are labelled the way this site labels them, with no branch anywhere.
+    /// </summary>
+    public CurrencyPlacement CurrencyPlacement => CurrencyPlacement.Prefix;
+
     public string? OwnerFallbackMeta => null;
 
     public SourceCapabilities Capabilities { get; } = new(

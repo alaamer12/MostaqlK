@@ -52,6 +52,9 @@
 		<!-- v4 D62: the reference profile is module data and the engine over it is a count, both pure and
 		     MAUI-free, so the canon gates drive the real lists and the real engine offline. -->
 		<Compile Include="..\..\Core\Sources\ProfileCanon.cs" LinkBase="Core" />
+		<!-- §4.1/D49: the currency marker's placement is descriptor data the shared formatter reads, so the
+		     contract links with the rest of the pure descriptor surface. -->
+		<Compile Include="..\..\Core\Sources\CurrencyPlacement.cs" LinkBase="Core" />
 		<Compile Include="..\..\Core\Analysis\ProfileCompleteness\ProfileCompletenessEngine.cs" LinkBase="Core" />
 		<Compile Include="..\..\Models\UserProfile.cs" LinkBase="Models" />
 		<Compile Include="..\..\Models\ProfileFacts.cs" LinkBase="Models" />

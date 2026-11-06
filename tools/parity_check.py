@@ -170,15 +170,17 @@ def best_fit_shift(design: str, app: str, max_dy: int = 160, max_dx: int = 32):
 def shift_copy(app: str, dy: int, dx: int, out: str, fill=(241, 245, 249)) -> str:
     """Write the app capture moved onto the mockup's grid, so the scorer compares like with like.
 
-    dy > 0 means the app's content sits below the mockup's, so the whole bitmap moves up by dy and the
-    band it vacates at the bottom is filled with the page's own background — never with black, which
-    would be scored as a difference.
+    The convention is the search's: a found (dy, dx) means design row t matches the app's row t-dy, so the
+    app is pasted AT (dy, dx) — pasting at the negation moves the page twice as far off, which is what the
+    first version of this function did, and it is why an "aligned" score came out lower than the raw one.
+    The band the app vacates is filled with the page's own background, never black, so the correction is
+    not itself scored as a difference.
     """
     from PIL import Image
 
     img = Image.open(app).convert("RGB")
     canvas = Image.new("RGB", img.size, fill)
-    canvas.paste(img, (-dx, -dy))
+    canvas.paste(img, (dx, dy))
     canvas.save(out)
     return out
 
@@ -239,10 +241,14 @@ def run_one(page: str, theme: str, wait: float, project_id: int | None, keep_ope
         dy, dx, mad_raw, mad_shifted = shift
         aligned = os.path.join(out_dir, f"app_{theme}_v{version}_aligned.png")
         shift_copy(app_png, dy, dx, aligned, fill)
-        print(f"\n=== alignment: content offset dy={dy:+d} dx={dx:+d} "
+        # Read the sign as a direction, not a number: dy<0 means the app's content sits |dy| px BELOW
+        # the mockup's, which is the app's own title bar and header (the mockups have no window chrome).
+        where = "below" if dy < 0 else "above"
+        side = "left of" if dx < 0 else "right of"
+        print(f"\n=== alignment: app content is {abs(dy)}px {where} and {abs(dx)}px {side} the mockup "
               f"(mean abs diff {mad_raw:.2f} raw -> {mad_shifted:.2f} aligned)")
         if abs(dy) >= 8 or abs(dx) >= 4:
-            print(f"    the app's page is shifted; that is chrome or a band height, not a component")
+            print("    that part is chrome or a band height, not a component — score the aligned pair")
         a_overall, a_regional = compare(design, aligned, os.path.join(out_dir, f"diff_{theme}_v{version}_aligned.png"))
         print("--- aligned score ---")
         print(a_overall.strip())

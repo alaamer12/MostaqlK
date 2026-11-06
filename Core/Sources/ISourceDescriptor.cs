@@ -85,6 +85,13 @@ public interface ISourceDescriptor
     public string CurrencySuffix { get; }
 
     /// <summary>
+    /// Whether this site prints its marker before or after an amount (§4.1 measured both forms on real
+    /// pages), consumed by <c>BudgetFormatter</c> so no shared code has to guess. The default is the
+    /// shipped suffix form; a site that prints a prefix overrides it, and no formatter branches on a name.
+    /// </summary>
+    public CurrencyPlacement CurrencyPlacement => CurrencyPlacement.Suffix;
+
+    /// <summary>
     /// Owner meta shown when a source's listing has no scraped owner location/join-year.
     /// A source with no genuine fallback returns null (never an invented country/join-year), so the
     /// card falls back to a neutral placeholder. Real per-source owner fields arrive in v4.

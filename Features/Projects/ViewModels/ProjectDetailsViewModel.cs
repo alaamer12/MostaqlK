@@ -236,7 +236,11 @@ public sealed partial class ProjectDetailsViewModel : ObservableObject
     public AppIconGlyph EnrichmentBadgeIcon => EnrichmentBadgeStyle.GetIcon(EnrichmentStatus);
 
     /// <summary>Formatted budget with the project source's currency suffix (e.g., "2,500 - 5,500" + suffix).</summary>
-    public string Budget => Details?.Budget is not null ? BudgetFormatter.Format(Details.Budget, MostaqlK.Core.Sources.SourceRegistryProvider.DescriptorFor(Details.Source)?.CurrencySuffix ?? string.Empty) : "—";
+    public string Budget => Details?.Budget is not null ? BudgetFormatter.Format(
+                Details.Budget,
+                MostaqlK.Core.Sources.SourceRegistryProvider.DescriptorFor(Details.Source)?.CurrencySuffix ?? string.Empty,
+                MostaqlK.Core.Sources.SourceRegistryProvider.DescriptorFor(Details.Source)?.CurrencyPlacement
+                    ?? MostaqlK.Core.Sources.CurrencyPlacement.Suffix) : "—";
 
     /// <summary>Formatted delivery duration in canonical Arabic plural form.</summary>
     public string Duration => Details?.DeliveryDays is int days ? ArabicRelativeTime.Days(days) : "—";

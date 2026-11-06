@@ -181,6 +181,7 @@ public static class Program
         Run(nameof(TestToastGroupsArePerSource), TestToastGroupsArePerSource);
         Run(nameof(TestGroupedToastCopyIsShared), TestGroupedToastCopyIsShared);
         Run(nameof(TestBrandIconContract), TestBrandIconContract);
+        Run(nameof(TestCurrencyPlacementContract), TestCurrencyPlacementContract);
         Run(nameof(TestNoHardcodedToastImages), TestNoHardcodedToastImages);
         Run(nameof(TestVersionNumbersAgree), TestVersionNumbersAgree);
         Run(nameof(TestNoSourceIdStringLiteralsInSharedCode), TestNoSourceIdStringLiteralsInSharedCode);
@@ -4483,6 +4484,13 @@ public static class Program
     private static void TestVersionNumbersAgree() => VersionContract.Verify(Check, FindRepoRoot());
 
     private static void TestBrandIconContract() => BrandIconContract.Verify(Check, FindRepoRoot());
+
+    /// <summary>
+    /// §4.1/D49: the currency marker's position is descriptor data, and the two measured pages print it
+    /// on opposite sides of the amount.
+    /// </summary>
+    private static void TestCurrencyPlacementContract() =>
+        CurrencyPlacementContract.Verify(Check, FindRepoRoot());
 
     private static void TestNoHardcodedToastImages() => BrandIconContract.VerifyNoHardcodedToastImages(Check, FindRepoRoot());
 
