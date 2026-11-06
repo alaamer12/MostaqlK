@@ -519,7 +519,15 @@ var EDITABLE = [
 ];
 function lookup(k) { return EDITABLE.filter(function (f) { return f.key === k; })[0]; }
 
-var SKILLS = ['Python', 'Excel', 'أتمتة', 'تقارير', 'تنظيف بيانات', 'Pandas'];
+/* Skills are per-source, because the profile is per-source (R1.1) and the fixture the app seeds is
+   deliberately different on every field — one shared list would let a cross-source leak pass the
+   screenshot unnoticed, which is the same reason DesignDataSeeder gives the two sources different rows.
+   `SKILLS` is reassigned at boot from this table; the add/remove handlers keep working on the active one. */
+var SKILLS_BY_SOURCE = {
+  mostaql: ['Python', 'Excel', 'أتمتة', 'تقارير', 'تنظيف بيانات', 'Pandas'],
+  nafezly: ['Excel', 'تنظيف بيانات'],
+};
+var SKILLS = SKILLS_BY_SOURCE.mostaql;
 var FACE = 'site';
 var CIRC = 490;
 
@@ -1050,6 +1058,7 @@ function go(src) { location.href = 'profile.html?source=' + src + '&cookies=' + 
   FAILNEXT = (rr === 'fail');
   var src = q.get('source') === 'mostaql' ? 'mostaql' : 'nafezly';
   SRC = src;
+  SKILLS = (SKILLS_BY_SOURCE[src] || SKILLS_BY_SOURCE.mostaql).slice();
   document.documentElement.setAttribute('data-source', src);
   document.querySelectorAll('.rail .src-tile').forEach(function (t) { t.classList.toggle('active', t.getAttribute('data-src') === src); });
   /* Derived from the read fixture, never re-typed: the day this file carried the same fact twice in two

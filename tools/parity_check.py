@@ -194,13 +194,34 @@ def compare(design: str, app: str, heatmap: str):
     return overall.stdout + overall.stderr, regional.stdout + regional.stderr
 
 
+def design_frame(out_dir: str, page: str, theme: str, source: str) -> str:
+    """The design side of one comparison, chosen by the source the app was launched on.
+
+    The v4 surfaces are per-source by construction (R1.1: a Mostaql file and a Nafezly file are two
+    profiles, two reference sets, two feeds), and `capture_designs.py` writes one frame per source as
+    `<page>_<source>/`. This tool used to read `<page>/design_<theme>.png` regardless of source, so a
+    Nafezly capture was scored against a Mostaql frame and the number meant nothing. The per-source frame
+    wins when it exists; falling back is still allowed, but it says so out loud, because a silent fallback
+    is how a wrong comparison starts looking like a real regression.
+    """
+    per_source = os.path.join(TEMP_ROOT, f"{page}_{source}", f"design_{theme}.png")
+    if os.path.exists(per_source):
+        return per_source
+
+    shared = os.path.join(out_dir, f"design_{theme}.png")
+    if source != "mostaql" or not os.path.exists(shared):
+        print(f"WARN: no design frame for {page}/{source} ({per_source}); "
+              f"scoring against {shared}, which was drawn for another source")
+    return shared
+
+
 def run_one(page: str, theme: str, wait: float, project_id: int | None, keep_open: bool, source: str = "mostaql"):
     out_dir = os.path.join(TEMP_ROOT, page)
     os.makedirs(out_dir, exist_ok=True)
     version = next_version(page, theme)
     app_png = os.path.join(out_dir, f"app_{theme}_v{version}.png")
     heatmap = os.path.join(out_dir, f"diff_{theme}_v{version}.png")
-    design = os.path.join(out_dir, f"design_{theme}.png")
+    design = design_frame(out_dir, page, theme, source)
 
     proc = launch(page, theme, project_id, source)
     try:
