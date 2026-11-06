@@ -184,8 +184,9 @@
             <!-- BEGIN: Threat distribution -->
             <section data-purpose="distribution">
                 <div class="section-head">
-                    <h2>توزيع الخطورة على المتقدمين <span class="info below" tabindex="0">i<span class="tipbox">خط واحد = كل من حُلّل ملفهم (12 من 25). كل مقطع فئة خطورة: عرضه = عدد المتقدمين فيها. المتبقّون لم يُحلَّلون بعد يظهرون في أسفل الجدول بحالتهم الخام.</span></span></h2>
-                    <span class="kicker" id="dist-kicker">12 من 25 متقدماً حُلّلوا · 13 بانتظار سحب الملف</span>
+                    <h2>توزيع الخطورة على المتقدمين <span class="info below" tabindex="0">i<span class="tipbox">خط واحد = كل المتقدمين؛ تُحسب الدرجة بعد حلّ دفعة واحدة تشملهم كلهم. لا يوجد وضع «بعضهم حُلّل»: إن فشلت الدفعة لا يُحسب عامل المنافسة إطلاقًا، وتُعرض التغطية كما هي.</span></span></h2>
+                    <span class="kicker" id="dist-kicker">25 متقدماً · حُلّوا في دفعة واحدة</span>
+                    <span class="kicker" id="resolve-fail" hidden style="color:var(--accent-warn)">فشلت قراءة ملفات المتقدمين في هذه الجولة · عامل المنافسة غير محسوب</span>
                 </div>
                 <div class="section-block">
                     <div class="flex w-full rounded-lg overflow-hidden" style="height:36px;" role="img" aria-label="توزيع فئات الخطورة: 3 أشدّاء، 4 متوسطون، 5 ضعفاء">
@@ -267,13 +268,6 @@
                                 <td><span class="pill pill-neutral">PHP · مواقع</span></td>
                                 <td><a href="performer-profile.html" style="color:var(--ink-3)" aria-label="ملف المنفّذ"><i class="fa-solid fa-arrow-left-long"></i></a></td>
                             </tr>
-                            <tr style="opacity:.75">
-                                <td><span class="rank-badge">—</span></td>
-                                <td><div class="flex items-center gap-2.5"><span class="bid-avatar" style="border-style:dashed;background:var(--surface-2);color:var(--ink-3)"><i class="fa-solid fa-user-secret"></i></span><div><b style="color:var(--ink-2)">13 متقدماً لم يُحلَّل ملفهم بعد</b><div class="text-[11px]" style="color:var(--ink-3)">الملفات تُسحب عند الضغط على «إعادة تحليل» — ملف ناقص يُخزَّن بمفتاحه + قائمة النواقص</div></div></div></td>
-                                <td><span class="pill pill-neutral">بانتظار التحليل</span></td>
-                                <td>—</td><td>—</td><td>—</td>
-                                <td></td>
-                            </tr>
                         </tbody>
                         <tbody id="rows-profile" hidden>
                             <tr>
@@ -329,13 +323,6 @@
                                 <td>4.6</td>
                                 <td><div class="flex items-center gap-2"><div class="meter-track" style="max-width:70px"><div class="meter-fill" style="width:40%;background:var(--brand)"></div></div><span class="text-[12px]" dir="ltr">2/5</span></div></td>
                                 <td><a href="performer-profile.html" style="color:var(--ink-3)" aria-label="ملف المنفّذ"><i class="fa-solid fa-arrow-left-long"></i></a></td>
-                            </tr>
-                            <tr style="opacity:.75">
-                                <td><span class="rank-badge">—</span></td>
-                                <td><div class="flex items-center gap-2.5"><span class="bid-avatar" style="border-style:dashed;background:var(--surface-2);color:var(--ink-3)"><i class="fa-solid fa-user-secret"></i></span><div><b style="color:var(--ink-2)">13 متقدماً لم يُحلَّل ملفهم بعد</b><div class="text-[11px]" style="color:var(--ink-3)">بمجرد سحب ملفهم تُعاد المقارنة مع ملفك تلقائيًا</div></div></div></td>
-                                <td><span class="pill pill-neutral">بانتظار التحليل</span></td>
-                                <td>—</td><td>—</td><td>—</td>
-                                <td></td>
                             </tr>
                         </tbody>
                     </table>
@@ -489,7 +476,7 @@
   document.getElementById('th-threat').textContent = 'خطورته ضدك';
   document.getElementById('th-threat-tip').textContent = 'محسوبة بمقارنة ملفه مع ملفك أنت: كم يغطي من مهاراتك المطلوبة هنا، تفوقه عليك في سجل هذا النطاق، الأقدمية، والسرعة. 9.1 تعني أن تغلبه صعب؛ 5 تعني مواجهة متكافئة.';
   document.getElementById('th-overlap').textContent = 'تقاطع مع مهاراتك';
-  document.getElementById('dist-kicker').textContent = '12 من 25 متقدماً حُلّلوا · الخطورة في هذا الوضع محسوبة ضد ملفك';
+  document.getElementById('dist-kicker').textContent = '25 متقدماً · الخطورة في هذا الوضع محسوبة ضد ملفك';
 })();
 </script>
 <script data-purpose="theme-toggle">

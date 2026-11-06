@@ -137,7 +137,18 @@
 
     /* Feed cards — flat continuous rows (no inline-start edge) */
     .card-surface { background: var(--surface); border: 1px solid var(--line); }
-    .chip { background: var(--brand-soft); color: var(--brand-ink); }
+    /* v4 R5.1/R5.2 + D15/D16/D55: the score pill is one solid, brand-tinted unit.
+   Bands ride the brand scale (identity), never green/red/amber (state). The dimmed form is
+   D55's ruling — the number stays on an awarded or closed project, with no caption beside it. */
+.score-pill { display:inline-flex; align-items:center; justify-content:center;
+  padding:.25rem .75rem; border-radius:.375rem; font-size:.75rem; font-weight:700;
+  background: var(--brand-soft); color: var(--brand-ink); border:1px solid var(--brand);
+  font-variant-numeric: tabular-nums; }
+.score-pill[data-band="high"] { background: var(--brand); color: var(--brand-on); }
+.score-pill[data-band="mid"] { background: var(--brand-soft); color: var(--brand-ink); }
+.score-pill[data-band="low"] { background: var(--surface-2); color: var(--ink-2); border-color: var(--line); }
+.score-pill[data-state="awarded"], .score-pill[data-state="closed"] { opacity:.45; }
+.chip { background: var(--brand-soft); color: var(--brand-ink); }
     h2.title-link:hover { color: var(--brand-ink); }
 
     .divider { border-color: var(--line); }
@@ -623,8 +634,18 @@
                         <span class="chip px-3 py-1 text-xs rounded-md font-medium">تسويق إلكتروني</span>
                         <span class="chip px-3 py-1 text-xs rounded-md font-medium">أتمتة</span>
                         <span class="chip px-3 py-1 text-xs rounded-md font-medium">Python</span>
-                        <span class="px-3 py-1 rounded-md text-xs font-bold border border-dashed" style="border-color: var(--brand); color: var(--brand-ink);" title="مفهوم تصميمي — غير مُنفَّذ بعد">
-                            <i class="fa-solid fa-wand-magic-sparkles text-[10px]"></i> مطابقة 87٪
+                        <!-- The score pill, as the decisions actually specify it (R5.1/R5.2, D15/D16/D55).
+     Three things the old drawing got wrong, and every one of them is a claim:
+       - the label meant "match"; D16 rules the number means chance of winning.
+       - the percent sign: R4.1/D15 forbid one, because hand-authored weights cannot earn
+         a probability. The pill shows a bare 0-100 index.
+       - border-dashed plus "design concept, not implemented yet" mocked the wave's headline
+         deliverable as a placeholder, while §7 specifies it as a solid band-tinted unit.
+     Colour rides the brand scale only: v3 reserves green/red/amber for state, and
+     "source colour is identity, state colour is truth" (R5.2). -->
+                        <span class="score-pill" data-score="62" data-band="mid"
+                              title="مؤشر نسبي من 100 لاحتمال الفوز — ليس نسبة مئوية">
+                            62
                         </span>
                     </div>
                     <div class="flex items-center justify-between gap-4 py-4 border-t divider">

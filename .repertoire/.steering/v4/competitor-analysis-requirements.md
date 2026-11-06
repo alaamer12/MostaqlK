@@ -1006,8 +1006,10 @@ open unless it says so):
    «5/7 أيام» speed math depends on that. **Evidence pointing at the fix:** the surviving bidder probe
    (`scratch/nf_bidders.py`) was run against real project `57334-إنشاء-Cv-احترافي`, i.e. the CV project.
    So `bidders.html`'s wood-store header is the anomaly, not the anchor. **INFERRED, high confidence.**
-3. **Five dead `?profile=true` links** (R5.5).
+3. **Five dead `?profile=true` links** (R5.5). — **FIXED**: every `performer-profile.html` href in
+   `bidders.html` is now a plain link, verified by grep (0 occurrences of `?profile=true`).
 4. **`projects.html` shows «مشرف عليه»** for a capability that is `false` on both sources (§4.5).
+   — **FIXED**: the string no longer appears in the file.
 5. **All numbers in both mockups are illustrative**, not the 10 real profiles — the README says so, and
    no real performer name appears in either file.
 6. **`profile.html:520` cannot be built as drawn.** Its «تسليمك المعتاد` control is a select whose last
@@ -1020,6 +1022,28 @@ open unless it says so):
    must render when the wizard was skipped — the app added its own line («لم تُجب عن هذه الحقول بعد…»)
    rather than leaving six blanks that read as a failed read. Either the mockup gains the state or R1.7's
    six acquisition states stay unmocked, which is the decision §5 already flags.
+8. **The score pill was mocked as a placeholder, and its placeholder broke three rules at once.**
+   `projects.html` drew «مطابقة 87٪» as a dashed chip titled "design concept — not implemented yet",
+   while §7's headline deliverable is a solid band-tinted unit. Fixed 2026-11-06: the pill is now
+   `.score-pill` — solid, brand-scale tint, three `data-band` levels, a `data-state="awarded|closed"`
+   dimmed form (D55), and a bare 0–100 number. The label and the percent sign were the real damage:
+   «مطابقة» says *match*, D16 rules it means *chance of winning*, and R4.1/D15 forbid a `%` on a
+   hand-authored index. The tooltip now states that it is an index, not a probability.
+9. **`bidders.html` still drew the partial-coverage mode D43 deleted.** Two rows read «13 متقدماً لم
+   يُحلَّل ملفهم بعد · بانتظار التحليل», the kicker said «12 من 25 حُلّلوا · 13 بانتظار سحب الملف», and
+   the tipbox explained the remainder as pending. R4.13 allows none of that: one batch, no partial
+   mode, and on failure the factor contributes nothing while the surface says so. Fixed 2026-11-06 —
+   both rows removed, the kicker states the batch («25 متقدماً · حُلّوا في دفعة واحدة»), the tipbox
+   states the failure rule, and a hidden `#resolve-fail` line carries the failure wording so the state
+   is at least mockable. The Arabic sentence for that line is the app's own (the plan flagged this as
+   needing a wording decision; R4.13 already fixes the *content*, so the wording follows the app's
+   «حقائق — لا توصيات» voice and is reversible).
+10. **New tension found while fixing 9, not yet a decision.** `bidders.html`'s threat distribution
+    paints its bars red / amber / green. R5.2 reserves those hues for enrichment *state* under
+    "source colour is identity, state colour is truth", and it names the *score bands* specifically —
+    a rival-threat meter is a third thing neither rule covers. Left as drawn rather than silently
+    recoloured: changing it is a design decision about whether threat is a state or an index, and the
+    app has not built the chart yet, so there is no code to contradict either way.
 
 ### 9.4 Housekeeping — re-checked against the files on 2026-11-06, not against this list's memory
 
