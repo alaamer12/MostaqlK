@@ -1157,6 +1157,17 @@ open unless it says so):
    items — this was not one of them. Fixing them means editing shipped-version docs, which is the
    owner's call, not an agent's side-quest.
 
+
+11. **DONE dev106-dev112 — the parity baseline is measured, and the remaining distance is named.**
+    Aligned ssim per surface (the aligned figure is the one that describes the design; the raw one
+    includes the app's own title band): profile mostaql light 0.752, profile nafezly light 0.760,
+    feed mostaql light 0.753 / dark 0.726, feed nafezly light 0.746 / dark 0.720, details mostaql
+    0.807, details nafezly 0.800. What is left is three things and none of them is a layout bug: the
+    feed's score pill and the rival-threat column (both waiting on §9.2 item 10 and the new §9.3 item
+    13 scale question), the profile page's name/sub-line (waiting on a profile read, which waits on
+    §9.2 item 7 / R1.10's mint and a device check), and the app's window title band, which no mockup
+    has and which the harness now measures instead of absorbing.
+
 ### 9.5 Out of scope for v4, found on this pass
 
 CI has been red on **every** run since 2026-08-26 (39 failures / 5 successes in the last 100) and **no
