@@ -20,9 +20,6 @@ public sealed class PollService : IPollService
 
     /// <summary>Null when this source ships no own-profile read, or reads it on a cadence of zero.</summary>
     private readonly ProfileCrawlRunner? _profileCrawls;
-
-    /// <summary>Counted per pipeline, and only for cycles that completed successfully.</summary>
-    private long _successfulCycles;
     private CancellationTokenSource? _loopCts;
     private Task? _loopTask;
     private readonly SemaphoreSlim _checkNowSignal = new(0);
@@ -250,13 +247,12 @@ public sealed class PollService : IPollService
             _status.NotifyScanSucceeded(summariesById.Count, enqueued);
 
             // v4 R2.8: the own-profile read rides this loop rather than owning a timer of its own, so it
-            // inherits the platform gate, the pause, «check now» and the shared rate limiter. Counted
+            // inherits the platform gate, the pause, «check now» and the shared rate limiter. Reached
             // only on a cycle that actually succeeded, so a failing listing never spends a profile
-            // request on top of its own retries.
-            _successfulCycles++;
+            // request on top of its own retries; the runner decides whether the interval has elapsed.
             if (_profileCrawls is not null)
             {
-                await _profileCrawls.RunIfDueAsync(_successfulCycles, cancellationToken);
+                await _profileCrawls.RunIfDueAsync(cancellationToken);
             }
             _ = Task.Delay(1000).ContinueWith(_ =>
             {

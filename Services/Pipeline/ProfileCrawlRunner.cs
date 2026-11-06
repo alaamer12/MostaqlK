@@ -13,11 +13,17 @@ namespace MostaqlK.Services.Pipeline;
 /// <para>
 /// The cadence is deliberately <b>not its own timer</b>. The repo has one scheduler
 /// (<c>PollService</c>) and the v4 documents name no profile interval, so inventing a second loop would
-/// be inventing a number <i>and</i> a second thing to go wrong. Instead the existing poll loop counts
-/// its own cycles and asks this runner, on the Nth, whether a read is due — so profile reads inherit
-/// the platform gate, the pause, the manual «check now», and above all the shared
+/// be inventing a number <i>and</i> a second thing to go wrong. Instead the existing poll loop calls
+/// this runner after each completed cycle, and the runner keeps its own clock: a read happens on a tick
+/// only once the descriptor's minimum interval has elapsed. Profile reads therefore inherit the
+/// platform gate, the pause, the manual «check now», and above all the shared
 /// <c>TokenBucketRateLimiter</c>, which is the part that keeps a crawl from becoming the reason the
 /// listing poll gets rate-limited.
+/// <para>
+/// The clock is wall time rather than a cycle count because measuring it here proved a count is not a
+/// freshness guarantee: a poll cycle takes as long as the listing fetch plus the rate-limited backlog
+/// behind it, observed at ~35 s per cycle against a 2 s interval. Same reasoning, better unit.
+/// </para>
 /// </para>
 /// <para>
 /// Append-only, and the retention prune is per source: a failure inserts a row and overwrites nothing,
@@ -33,29 +39,44 @@ public sealed class ProfileCrawlRunner
 
     private readonly ISourceProfileRead? _read;
     private readonly IProfileSnapshotRepository _snapshots;
-    private readonly int _everyNCycles;
+    private readonly int _minIntervalMinutes;
+    private DateTimeOffset _lastAttemptUtc = DateTimeOffset.MinValue;
 
-    public ProfileCrawlRunner(ISourceProfileRead? read, IProfileSnapshotRepository snapshots, int everyNCycles)
+    public ProfileCrawlRunner(ISourceProfileRead? read, IProfileSnapshotRepository snapshots, int minIntervalMinutes)
     {
         _read = read;
         _snapshots = snapshots;
-        _everyNCycles = everyNCycles;
+        _minIntervalMinutes = minIntervalMinutes;
     }
 
     /// <summary>False when the source ships no read, or when its descriptor turns the crawl off by
-    /// asking for zero cycles. Reported so a surface can say «never read» instead of «read failed».</summary>
-    public bool IsEnabled => _read is not null && _everyNCycles > 0;
+    /// asking for zero minutes. Reported so a surface can say «never read» instead of «read failed».</summary>
+    public bool IsEnabled => _read is not null && _minIntervalMinutes > 0;
 
     /// <summary>
-    /// Called after every completed poll cycle. Does nothing unless this is the Nth one, so the cost of
-    /// asking on every cycle is one modulo.
+    /// Called after every completed poll cycle. Does nothing until the descriptor's minimum interval
+    /// has elapsed, so the cost of asking on every tick is one comparison.
+    /// <para>
+    /// Gated on the attempt, not on the outcome, and deliberately so: a crawl that failed because the
+    /// session expired is retried on the same interval as one that succeeded. Retrying a known-dead
+    /// session faster would spend quota to learn the same thing twice, and would make the «last good
+    /// read» age in a way the UI cannot explain.
+    /// </para>
     /// </summary>
-    public async Task RunIfDueAsync(long cycleOrdinal, CancellationToken cancellationToken)
+    public async Task RunIfDueAsync(CancellationToken cancellationToken)
     {
-        if (!IsEnabled || cycleOrdinal <= 0 || cycleOrdinal % _everyNCycles != 0)
+        if (!IsEnabled)
         {
             return;
         }
+
+        var now = DateTimeOffset.UtcNow;
+        if (now - _lastAttemptUtc < TimeSpan.FromMinutes(_minIntervalMinutes))
+        {
+            return;
+        }
+
+        _lastAttemptUtc = now;
 
         try
         {

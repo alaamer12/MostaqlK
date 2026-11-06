@@ -135,17 +135,20 @@ public interface ISourceDescriptor
     public ProfileCanon? ProfileCanon => null;
 
     /// <summary>
-    /// How often the user's own profile is re-read from this site, counted in <b>poll cycles of this
-    /// source's own listing loop</b> (v4 R2.8). Zero means never — the default, because the documents
-    /// name no profile interval and a number invented here would be a number nobody asked for.
+    /// The minimum wall-clock gap between reads of the user's own profile from this site (v4 R2.8).
+    /// Zero — the default — means never, so a source that says nothing is never crawled.
     /// <para>
-    /// Expressed as cycles rather than seconds on purpose: the poll interval is a user setting and the
-    /// rate limiter is shared, so a cycle count inherits both. A source polled every 30 s with this set
-    /// to 20 reads its profile about every ten minutes; the same source polled hourly reads it hourly.
-    /// That is the honest reading of "keep it fresh without spending quota on it".
+    /// <b>Why minutes and not poll cycles.</b> dev116 shipped this as a cycle count on the theory that
+    /// a cycle is roughly the poll interval. Measured live on 2026-11-06 (isolated run, 2 s interval,
+    /// design data loaded): a cycle took about 35 s, because a cycle ends only when the listing fetch
+    /// completes and the rate limiter paces the enrichment backlog behind it — so twenty cycles arrived
+    /// in eleven and a half minutes rather than the forty seconds the interval suggests, and would
+    /// arrive later still on a heavy backlog. A count is not a freshness guarantee; an interval is. The
+    /// read still happens ON a poll tick, never on a timer of its own, so it keeps inheriting the
+    /// platform gate, the pause, «check now» and <c>TokenBucketRateLimiter</c>.
     /// </para>
     /// </summary>
-    public int ProfileReadEveryNCycles => 0;
+    public int ProfileReadMinIntervalMinutes => 0;
 
     /// <summary>Key into <c>app_secrets</c> for this source's session cookie.</summary>
     public string CookieSecretKey { get; }

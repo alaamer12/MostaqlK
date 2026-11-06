@@ -96,7 +96,8 @@ public static class Program
 
             LogDebug($"[birth] pid={self.Id} ppid={parent} channel={ChannelIdentity.AppName} "
                      + $"version={FileVersionInfo()} toastActivation={ContainsAny(args, "--toastactivation", "-ToastInAumid", "-ToastActivationId")} "
-                     + $"redirectKey={AppInstanceKey}");
+                     + $"redirectKey={AppInstanceKey} "
+                     + $"dataRoot={(ChannelIdentity.TestDataRoot is { } root ? $"ISOLATED({root})" : "default")}");
         }
         catch
         {

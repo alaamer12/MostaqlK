@@ -39,28 +39,38 @@ internal static class ProfileCrawlContract
             MostaqlProfileRoute.For("  sameer  ") == "https://mostaql.com/u/sameer",
             $"got={MostaqlProfileRoute.For("  sameer  ")}");
 
-        // 2. The cadence is opt-in per source. Zero on the interface means a source that never says
-        //    otherwise is never crawled — the safe direction for a default.
+        // 2. The cadence is opt-in per source and measured in wall time, not cycle counts. Zero on the
+        //    interface means a source that never says otherwise is never crawled — the safe direction
+        //    for a default — and the unit is minutes because a live run proved a poll cycle takes as
+        //    long as its rate-limited backlog, not as long as the interval.
         var descriptor = Path.Combine(root, "Core", "Sources", "ISourceDescriptor.cs");
         var descriptorText = File.Exists(descriptor) ? File.ReadAllText(descriptor) : string.Empty;
         check("the profile cadence defaults to never",
-            descriptorText.Contains("public int ProfileReadEveryNCycles => 0;", StringComparison.Ordinal));
+            descriptorText.Contains("public int ProfileReadMinIntervalMinutes => 0;", StringComparison.Ordinal));
+        check("the cadence is expressed in minutes, not cycles",
+            !descriptorText.Contains("ProfileReadEveryNCycles", StringComparison.Ordinal)
+            && descriptorText.Contains("ProfileReadMinIntervalMinutes", StringComparison.Ordinal));
 
         var mostaqlSource = Path.Combine(root, "Sources", "Mostaql", "MostaqlSource.cs");
         var mostaqlText = File.Exists(mostaqlSource) ? File.ReadAllText(mostaqlSource) : string.Empty;
-        check("Mostaql opts in explicitly, and states its cycle count",
-            mostaqlText.Contains("public int ProfileReadEveryNCycles => 20;", StringComparison.Ordinal));
+        check("Mostaql opts in explicitly, and states its interval",
+            mostaqlText.Contains("public int ProfileReadMinIntervalMinutes => 10;", StringComparison.Ordinal));
 
-        // 3. Rides the poll loop, owns no timer: the runner is asked by PollService on a successful
-        //    cycle, so a second scheduler cannot drift out of the rate limiter's reach.
+        var runner = Path.Combine(root, "Services", "Pipeline", "ProfileCrawlRunner.cs");
+        var runnerText = File.Exists(runner) ? File.ReadAllText(runner) : string.Empty;
+
+        // 3. Rides the poll loop, owns no timer: the runner is asked on a successful cycle and keeps its
+        //    own clock, so a second scheduler cannot drift out of the rate limiter's reach.
         var poll = Path.Combine(root, "Services", "Pipeline", "PollService.cs");
         var pollText = File.Exists(poll) ? File.ReadAllText(poll) : string.Empty;
         check("the read is triggered from the poll loop, not a second timer",
-            pollText.Contains("RunIfDueAsync(_successfulCycles", StringComparison.Ordinal));
-        check("only successful cycles count toward the cadence",
-            pollText.IndexOf("RunIfDueAsync", StringComparison.Ordinal)
-            > pollText.IndexOf("NotifyScanSucceeded", StringComparison.Ordinal)
-            && pollText.Contains("_successfulCycles++", StringComparison.Ordinal));
+            pollText.Contains("await _profileCrawls.RunIfDueAsync(cancellationToken)", StringComparison.Ordinal));
+        check("the runner, not the loop, decides whether time has passed",
+            runnerText.Contains("now - _lastAttemptUtc < TimeSpan.FromMinutes(_minIntervalMinutes)", StringComparison.Ordinal)
+            && runnerText.Contains("_lastAttemptUtc = now;", StringComparison.Ordinal));
+        check("an attempt is recorded even when it fails, so a dead session is not retried faster",
+            runnerText.IndexOf("_lastAttemptUtc = now;", StringComparison.Ordinal)
+            < runnerText.IndexOf("ReadOwnProfileAsync", StringComparison.Ordinal));
         check("the poll loop owns no new Timer/Ticker for profile reads",
             !pollText.Contains("DispatcherTimer", StringComparison.Ordinal));
 
@@ -73,8 +83,6 @@ internal static class ProfileCrawlContract
             !QuotesANameOfASite(factoryText) && !QuotesANameOfASite(pollText),
             "a quoted 'mostaql'/'nafezly' literal appeared in shared pipeline code");
 
-        var runner = Path.Combine(root, "Services", "Pipeline", "ProfileCrawlRunner.cs");
-        var runnerText = File.Exists(runner) ? File.ReadAllText(runner) : string.Empty;
         check("retention is R2.8's twenty per source",
             runnerText.Contains("SnapshotsKeptPerSource = 20", StringComparison.Ordinal));
         check("pruning is scoped to the one source that was just written",
@@ -105,6 +113,94 @@ internal static class ProfileCrawlContract
         check("Mostaql registers an own-profile read",
             File.Exists(module)
             && File.ReadAllText(module).Contains("ISourceProfileRead, MostaqlProfileRead", StringComparison.Ordinal));
+
+        // 5. The two platform mints exist and are wired where they compile. Android's is registered and
+        //    NOT device-verified, so the check that matters is that it says so: an unverified engine
+        //    must not be allowed to claim more than "this platform has the API".
+        var androidMint = Path.Combine(root, "Platforms", "Android", "AndroidWebViewTokenMint.cs");
+        check("Android has a WebView mint", File.Exists(androidMint));
+        if (File.Exists(androidMint))
+        {
+            var androidText = File.ReadAllText(androidMint);
+            check("the Android mint says plainly that it is not device-verified",
+                androidText.Contains("not", StringComparison.Ordinal)
+                && androidText.Contains("device", StringComparison.Ordinal)
+                && androidText.Contains("unproven", StringComparison.Ordinal));
+            check("the Android mint never logs a token value",
+                androidText.Contains("length = value.Length", StringComparison.Ordinal));
+            check("the Android mint tears the engine down in a finally",
+                androidText.Contains("finally", StringComparison.Ordinal)
+                && androidText.Contains("webView.Dispose()", StringComparison.Ordinal));
+        }
+
+        var androidModule = Path.Combine(root, "Sources", "Mostaql", "MostaqlModule.Android.cs");
+        check("the Android module variant registers it",
+            File.Exists(androidModule)
+            && File.ReadAllText(androidModule).Contains("ITokenMint, MostaqlK.Platforms.Android.AndroidWebViewTokenMint", StringComparison.Ordinal));
+
+        // 6. The isolated data root (dev118) exists so a shipped binary can be observed live without
+        //    touching the owner's install — proven on 2026-11-06 by an end-to-end crawl row. Its one
+        //    dangerous failure mode is pointing the "test" root AT the production root, so that guard
+        //    is what gets asserted, along with single-source ownership of the variable.
+        var identity = Path.Combine(root, "Core", "Platform", "ChannelIdentity.cs");
+        var identityText = File.Exists(identity) ? File.ReadAllText(identity) : string.Empty;
+        check("the isolated run gets its own single-instance key and named objects",
+            identityText.Contains("AppInstanceKey = AppName + \".App.Singleton.Instance\" + RunDiscriminator", StringComparison.Ordinal)
+            && identityText.Contains("SingletonMutexName = @\"Local\\\" + AppName + \".App.Singleton\" + RunDiscriminator", StringComparison.Ordinal));
+        check("the override refuses to redirect onto the real channel root",
+            identityText.Contains("if (string.Equals(NormalizePath(expanded), NormalizePath(defaultRoot), StringComparison.OrdinalIgnoreCase))", StringComparison.Ordinal));
+        check("a relative override path is refused rather than resolved against the cwd",
+            identityText.Contains("if (!Path.IsPathRooted(expanded))", StringComparison.Ordinal));
+        check("persisted OS identities are deliberately NOT duplicated for a test run",
+            !identityText.Contains("Aumid = AppName + \".App\" + RunDiscriminator", StringComparison.Ordinal)
+            && !identityText.Contains("StartupRunValueName = AppName + RunDiscriminator", StringComparison.Ordinal));
+        check("the variable name is declared by ChannelIdentity alone",
+            CountOccurrences(identityText, "public const string TestDataRootVariable = \"MOSTAQLK_TEST_DATA_ROOT\";") == 1);
+
+        // Production code only, and the declaration rather than the name: an earlier version of this
+        // check counted the harness's own assertion strings and a doc-comment mention, so it failed on
+        // a tree that was actually correct.
+        var declarations = 0;
+        var envReads = 0;
+        foreach (var dir in new[] { "Core", "Services", "Sources", "Infrastructure", "Platforms", "Features", "UI", "Models" })
+        {
+            var full = Path.Combine(root, dir);
+            if (!Directory.Exists(full))
+            {
+                continue;
+            }
+
+            foreach (var file in Directory.EnumerateFiles(full, "*.cs", SearchOption.AllDirectories))
+            {
+                var text = File.ReadAllText(file);
+                declarations += CountOccurrences(text, "const string TestDataRootVariable = \"MOSTAQLK_TEST_DATA_ROOT\"");
+                envReads += CountOccurrences(text, "GetEnvironmentVariable(TestDataRootVariable)");
+            }
+        }
+
+        check("exactly one product file declares the override (anti-vacuity: it must be 1)",
+            declarations == 1, $"declarations={declarations}");
+        check("nobody reads the environment variable except its owner",
+            envReads == 1, $"envReads={envReads}");
+
+        var appPaths = Path.Combine(root, "Core", "Platform", "AppPaths.cs");
+        var appPathsText = File.Exists(appPaths) ? File.ReadAllText(appPaths) : string.Empty;
+        check("AppPaths reads the root from ChannelIdentity instead of re-reading the env itself",
+            appPathsText.Contains("ChannelIdentity.TestDataRoot", StringComparison.Ordinal)
+            && !appPathsText.Contains("GetEnvironmentVariable(\"MOSTAQLK_TEST_DATA_ROOT\"", StringComparison.Ordinal));
+    }
+
+    private static int CountOccurrences(string text, string needle)
+    {
+        var count = 0;
+        var at = 0;
+        while ((at = text.IndexOf(needle, at, StringComparison.Ordinal)) >= 0)
+        {
+            count++;
+            at += needle.Length;
+        }
+
+        return count;
     }
 
     private static int CountSegments(string url) => url.Split('?', '#', '/').Length;

@@ -1,0 +1,206 @@
+using Android.Webkit;
+using Microsoft.Maui.ApplicationModel;
+using MostaqlK.Core.Sources;
+using MostaqlK.Sources.Mostaql;
+// MAUI's Controls namespace is in scope through the project's implicit usings, and it owns a type
+// called WebView too — the alias is the only way to say which engine this file means.
+using WebView = Android.Webkit.WebView;
+
+namespace MostaqlK.Platforms.Android;
+
+/// <summary>
+/// The Android half of the AWS WAF bootstrap (v4 R1.10 / D53): the system WebView — the engine every
+/// Android device already ships — opens one challenge page, its JavaScript runs, and the cookie the
+/// site set is read back through <see cref="CookieManager"/>.
+/// <para>
+/// Same shape as the Windows mint and for the same reasons: nothing is downloaded, nothing is visible,
+/// the engine is discarded after the answer, and the token value never reaches a log — only its
+/// length.
+/// </para>
+/// <para>
+/// <b>Verified status, stated plainly:</b> this compiles for the Android target and follows documented
+/// WebView behavior, but it has <i>not</i> been observed solving a challenge on a device, unlike the
+/// Windows half which was measured minting in 0.5–3.0 s. Until someone runs it on a phone or an
+/// emulator, treat the Android profile route as expected-but-unproven. <see cref="IsAvailable"/>
+/// therefore reports only whether the device has a WebView provider — a fact — and never a claim about
+/// the challenge outcome, which is not yet a fact.
+/// </para>
+/// </summary>
+public sealed class AndroidWebViewTokenMint : ITokenMint
+{
+    /// <summary>Measured on Windows as 0.5–3.0 s; the same budget applies here, generous because a cold
+    /// WebView on a low-end device starts slower than Edge on a desktop.</summary>
+    public const int MintBudgetSeconds = 30;
+
+    private const int PollStepMs = 400;
+
+    /// <summary>
+    /// The Android target always has the WebView API surface, so there is nothing honest to probe here
+    /// at this level: a device with no WebView provider (rare, stripped ROMs) fails inside
+    /// <see cref="MintAsync"/>'s try/catch and answers <c>null</c>, which the seam already defines as a
+    /// normal "no token" answer rather than an error. An earlier version of this file probed
+    /// <c>WebView.GetCurrentPackage</c>; that member does not exist in these bindings, and guessing at
+    /// platform APIs without a device to test on is the failure mode this project has been correcting
+    /// all wave — so the claim is dropped rather than invented again.
+    /// </summary>
+    public bool IsAvailable => true;
+
+    public async Task<string?> MintAsync(string url, string cookieName, string userAgent, CancellationToken cancellationToken)
+    {
+        if (!IsAvailable || string.IsNullOrWhiteSpace(cookieName))
+        {
+            return null;
+        }
+
+        // A WebView is Looper-affine, so the whole mint lives on the main thread. It awaits rather than
+        // blocks, which is the difference between a quiet UI and an application-not-responding kill.
+        var completion = new TaskCompletionSource<string?>(TaskCreationOptions.RunContinuationsAsynchronously);
+        MainThread.BeginInvokeOnMainThread(async () =>
+        {
+            try
+            {
+                completion.TrySetResult(await MintOnMainThreadAsync(url, cookieName, userAgent, cancellationToken));
+            }
+            catch (Exception ex)
+            {
+                completion.TrySetException(ex);
+            }
+        });
+
+        try
+        {
+            return await completion.Task;
+        }
+        catch (Exception ex)
+        {
+            MostaqlK.Services.Diagnostics.InteractionLogger.Mark(
+                "Mostaql.WafMint", "E", new { platform = "android", error = ex.GetType().Name });
+            return null;
+        }
+    }
+
+    private static async Task<string?> MintOnMainThreadAsync(
+        string url, string cookieName, string userAgent, CancellationToken cancellationToken)
+    {
+        WebView? webView = null;
+        try
+        {
+            var context = Platform.AppContext
+                ?? throw new InvalidOperationException("no application context");
+
+            // Never attached to a window: the engine runs the challenge off-screen, which is the
+            // Android equivalent of the invisible WebView2 controller on Windows.
+            webView = new WebView(context);
+            var settings = webView.Settings;
+            settings.JavaScriptEnabled = true;
+            settings.DomStorageEnabled = false;
+            if (!string.IsNullOrWhiteSpace(userAgent))
+            {
+                settings.UserAgentString = userAgent;
+            }
+
+            var manager = CookieManager.Instance;
+            if (manager is null)
+            {
+                // No cookie jar means no way to read the answer, which is a normal null outcome.
+                MostaqlK.Services.Diagnostics.InteractionLogger.Mark(
+                    "Mostaql.WafMint", "NO-JAR", new { platform = "android" });
+                return null;
+            }
+
+            manager.SetAcceptCookie(true);
+
+            // The token is set from a script that runs after the challenge reloads the page, so the
+            // cookie can arrive as third-party relative to the original navigation.
+            manager.SetAcceptThirdPartyCookies(webView, true);
+
+            webView.LoadUrl(url);
+
+            var origin = new Uri(url).GetLeftPart(UriPartial.Authority);
+            var deadline = DateTime.UtcNow.AddSeconds(MintBudgetSeconds);
+
+            while (DateTime.UtcNow < deadline)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                await Task.Delay(PollStepMs, cancellationToken);
+
+                var value = FindCookie(manager.GetCookie(origin), cookieName);
+                if (value is not null)
+                {
+                    // Without Flush the cookie can sit in the in-memory jar and never reach the
+                    // database the HttpClient-side cookie store would read.
+                    manager.Flush();
+                    MostaqlK.Services.Diagnostics.InteractionLogger.Mark(
+                        "Mostaql.WafMint", "OK", new { platform = "android", cookie = cookieName, length = value.Length });
+                    return value;
+                }
+            }
+
+            MostaqlK.Services.Diagnostics.InteractionLogger.Mark(
+                "Mostaql.WafMint", "TIMEOUT", new { platform = "android", budgetSeconds = MintBudgetSeconds });
+            return null;
+        }
+        catch (OperationCanceledException)
+        {
+            throw;
+        }
+        catch (Exception ex)
+        {
+            MostaqlK.Services.Diagnostics.InteractionLogger.Mark(
+                "Mostaql.WafMint", "E", new { platform = "android", error = ex.GetType().Name });
+            return null;
+        }
+        finally
+        {
+            if (webView is not null)
+            {
+                try
+                {
+                    webView.StopLoading();
+                    webView.RemoveAllViews();
+                    webView.Dispose();
+                }
+                catch (Exception ex)
+                {
+                    MostaqlK.Services.Diagnostics.InteractionLogger.Mark(
+                        "Mostaql.WafMint", "TEARDOWN", new { error = ex.GetType().Name });
+                }
+            }
+        }
+    }
+
+    /// <summary>
+    /// <c>CookieManager.GetCookie</c> returns one line of <c>name=value; name2=value2</c> for the whole
+    /// origin, so the wanted cookie is picked out of it. Only the length of the value we return is ever
+    /// logged.
+    /// </summary>
+    internal static string? FindCookie(string? cookieHeader, string cookieName)
+    {
+        if (string.IsNullOrWhiteSpace(cookieHeader))
+        {
+            return null;
+        }
+
+        foreach (var pair in cookieHeader.Split(';', StringSplitOptions.RemoveEmptyEntries))
+        {
+            var equal = pair.IndexOf('=');
+            if (equal <= 0)
+            {
+                continue;
+            }
+
+            if (!string.Equals(pair[..equal].Trim(), cookieName, StringComparison.Ordinal))
+            {
+                continue;
+            }
+
+            var value = pair[(equal + 1)..].Trim();
+            if (value.Length > 0)
+            {
+                return value;
+            }
+        }
+
+        return null;
+    }
+}

@@ -68,13 +68,13 @@ public sealed class MostaqlSource : ISourceDescriptor
     public ProfileCanon? ProfileCanon => MostaqlProfileCanon.Build;
 
     /// <summary>
-    /// v4 R2.8: the own-profile read rides the listing poll every twentieth cycle. Chosen as a cycle
-    /// count so it inherits this source's <c>MinSafePollIntervalSeconds</c> floor and the shared token
-    /// bucket — one profile page per twenty listing cycles is the smallest share of the quota that
-    /// still keeps «لقطة» age in minutes rather than days. Mostaql's rate ceiling is still unproven
-    /// (§3), so a read that could crowd the listing loop is not shipped at any frequency.
+    /// v4 R2.8: the own-profile read is attempted at most ten minutes apart, on a poll tick. Ten
+    /// minutes is the freshness the profile page implies («لقطة #14» with an age) at one request per
+    /// ~180 poll cycles' worth of quota — a profile read is one page, so its share of the site's rate
+    /// ceiling is negligible, and Mostaql's ceiling is still unproven (§3), which is exactly why the
+    /// read rides the limiter instead of racing it.
     /// </summary>
-    public int ProfileReadEveryNCycles => 20;
+    public int ProfileReadMinIntervalMinutes => 10;
 
     /// <summary>
     /// Seeds the CURRENT field order the desktop details/card UI assumes (title + description

@@ -367,6 +367,17 @@ public static class AppPaths
 
     private static string ResolveAppDirectory()
     {
+        // A test-only root, honoured only when explicitly set — and read from ChannelIdentity, the one
+        // file that owns OS identity, because the same run that redirects this tree also gets
+        // isolated named objects. Everything else follows from here: Data, Settings, Cache and the
+        // WebView2 profile all derive from AppDirectory, so one variable isolates one run completely.
+        // Unset, behaviour is byte-identical to before, and the birth certificate records it so a
+        // redirected run is never a silent surprise in a later log.
+        if (ChannelIdentity.TestDataRoot is { } testRoot)
+        {
+            return testRoot;
+        }
+
 #if ANDROID || IOS
         try
         {

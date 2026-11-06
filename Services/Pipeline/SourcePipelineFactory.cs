@@ -77,7 +77,7 @@ public sealed class SourcePipelineFactory
         // pipeline code stays source-blind while still wiring a per-site capability.
         var profileRead = _profileReads.FirstOrDefault(r => r.Source == descriptor.Id);
         var profileCrawls = new ProfileCrawlRunner(
-            profileRead, _snapshotRepository, descriptor.ProfileReadEveryNCycles);
+            profileRead, _snapshotRepository, descriptor.ProfileReadMinIntervalMinutes);
         var poll = new PollService(discovery, diffEngine, queue, tracker, _projectRepository, status, limiter, profileCrawls);
 
         var pool = new EnrichmentWorkerPool(queue, enrichmentService, tracker, _projectRepository, _ownerRepository, _bidderRepository, status, _notificationDispatcher);
