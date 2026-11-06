@@ -1,4 +1,4 @@
-<?xml version="1.0" encoding="utf-8" ?>
+﻿<?xml version="1.0" encoding="utf-8" ?>
 <ContentView xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
              xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
              xmlns:components="clr-namespace:MostaqlK.UI.PlatformComponents"
@@ -138,6 +138,40 @@
                                 </DataTemplate>
                             </BindableLayout.ItemTemplate>
                         </FlexLayout>
+                    </VerticalStackLayout>
+                </Border>
+
+                <!-- v4 R3.4/R5: من تقدمّوا للمشروع — the same stored rows the desktop card shows, in the
+                     mobile card grammar. Capability-gated (a source whose pages carry no offer rows
+                     never asks) and row-gated (no rows ⇒ no card, never an empty list: R6.9). -->
+                <Border Padding="16" BackgroundColor="{DynamicResource Surface}" Stroke="{DynamicResource BorderSubtleBrush}" StrokeThickness="1" IsVisible="{Binding HasBidders}">
+                    <Border.StrokeShape><RoundRectangle CornerRadius="12" /></Border.StrokeShape>
+                    <VerticalStackLayout Spacing="10">
+                        <HorizontalStackLayout Spacing="8" VerticalOptions="Center">
+                            <Label Text="من تقدمّوا للمشروع" FontSize="15" FontFamily="TajawalBold"
+                                   VerticalOptions="Center" TextColor="{DynamicResource TextSecondary}" />
+                            <Label Text="{Binding BidderCountText}" FontSize="11" FontFamily="Tajawal"
+                                   VerticalOptions="Center" TextColor="{DynamicResource TextMuted}" />
+                        </HorizontalStackLayout>
+                        <VerticalStackLayout BindableLayout.ItemsSource="{Binding Bidders}" Spacing="10">
+                            <BindableLayout.ItemTemplate>
+                                <DataTemplate x:DataType="models:ProjectBidder">
+                                    <VerticalStackLayout Spacing="2">
+                                        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                                            <Label Text="{Binding DisplayName}" FontSize="13" FontFamily="TajawalBold"
+                                                   VerticalOptions="Center" TextColor="{DynamicResource TextSecondary}" />
+                                            <Label Grid.Column="1" Text="بلا معرّف" FontSize="10" FontFamily="Tajawal"
+                                                   VerticalOptions="Center"
+                                                   IsVisible="{Binding IsResolvedIdentity, Converter={StaticResource InvertedBoolConverter}}"
+                                                   TextColor="{DynamicResource TextMuted}" />
+                                        </Grid>
+                                        <Label Text="{Binding BidText}" FontSize="12" FontFamily="Tajawal"
+                                               MaxLines="2" LineBreakMode="TailTruncation"
+                                               TextColor="{DynamicResource TextMuted}" />
+                                    </VerticalStackLayout>
+                                </DataTemplate>
+                            </BindableLayout.ItemTemplate>
+                        </VerticalStackLayout>
                     </VerticalStackLayout>
                 </Border>
 

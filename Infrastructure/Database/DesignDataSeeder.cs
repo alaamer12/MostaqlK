@@ -119,14 +119,16 @@ public sealed class DesignDataSeeder
     private readonly ISettingsRepository _settings;
     private readonly SourceRegistry _registry;
     private readonly IUserProfileRepository _profiles;
+    private readonly IProjectBidderRepository _bidders;
 
-    public DesignDataSeeder(IProjectRepository projectRepository, IOwnerRepository ownerRepository, ISettingsRepository settings, SourceRegistry registry, IUserProfileRepository profiles)
+    public DesignDataSeeder(IProjectRepository projectRepository, IOwnerRepository ownerRepository, ISettingsRepository settings, SourceRegistry registry, IUserProfileRepository profiles, IProjectBidderRepository bidders)
     {
         _projectRepository = projectRepository;
         _ownerRepository = ownerRepository;
         _settings = settings;
         _registry = registry;
         _profiles = profiles;
+        _bidders = bidders;
     }
 
     /// <summary>
@@ -298,6 +300,16 @@ public sealed class DesignDataSeeder
         // The v4 profile fixture is keyed by source, not by an id range, so the cleanup deletes both
         // seeded sources' rows. That is exactly the row set the seed writes: --seed-design-data is a
         // dev/parity launch flag on the canary store, and no real profile row is outside it.
+        // The bidder fixture lives on one capture target only, so the cleanup clears exactly that
+        // project's set on that source; real crawls of other projects are untouched.
+        var bidderPurge = await _bidders.ReplaceForProjectAsync(
+            V3Nafezly, V3DetailsNafezlyProjectId, [], cancellationToken);
+        if (!bidderPurge.IsOk)
+        {
+            scope.MarkFaulted(new InvalidOperationException(bidderPurge.Error.ToString()));
+            return Result<int>.Err(bidderPurge.Error);
+        }
+
         var profileMostaql = await _profiles.DeleteAsync(SourceId.Mostaql, cancellationToken);
         var profileNafezly = await _profiles.DeleteAsync(V3Nafezly, cancellationToken);
         if (!profileMostaql.IsOk || !profileNafezly.IsOk)
@@ -390,6 +402,29 @@ public sealed class DesignDataSeeder
             }
         }
 
+        // bidders.html is drawn against the CV project, and its list is the mockup's own names.
+        // They are seeded for NAFEZLY ONLY: Mostaql does not claim HasBidderRows (R4.9), so its
+        // details page must show no such section even with rows on file — the capture proves the
+        // gate by having data on one source and none on the other. The last row is keyed by offer
+        // id, which is how the real fixture's 1-in-72 unresolved rival renders.
+        var bidderSeed = await _bidders.ReplaceForProjectAsync(
+            V3Nafezly, V3DetailsNafezlyProjectId, BuildV4Bidders(), cancellationToken);
+        if (!bidderSeed.IsOk)
+        {
+            return Result<int>.Err(bidderSeed.Error);
+        }
+
+        // The first capture of the bidder section showed «العروض المقدمة 4» beside a list of five, so
+        // the fixture was holding two truths about one project. The real parser cannot do that (it
+        // counts and reads identities off the same node), but the fixture can — hence the guard that
+        // fails loudly at seed time instead of waiting for someone to notice in a screenshot.
+        if (bidderSeed.Value != V3NafezlyDetailsProposalCount)
+        {
+            var mismatch = $"bidder fixture {bidderSeed.Value} != seeded proposal count {V3NafezlyDetailsProposalCount}";
+            InteractionLogger.Mark("DesignDataSeeder.BidderCountMismatch", "E", new { detail = mismatch });
+            throw new InvalidOperationException(mismatch);
+        }
+
         // v4 profile.html is drawn against a FILLED form, so parity needs the same fixture rows. The
         // two sources deliberately get DIFFERENT values: identical fixture content would let a
         // cross-source leak pass the capture unnoticed, while two different profiles make the
@@ -413,6 +448,45 @@ public sealed class DesignDataSeeder
     /// Nothing here is scraped: <c>Username</c> stays null and <c>CompletenessMissing</c> empty, because
     /// a fixture must not assert that a site read happened.
     /// </summary>
+    /// <summary>
+    /// Four offer rows — deliberately the SAME number the seeded CV project's «العروض المقدمة» fact
+    /// shows. A first capture exposed the alternative: five rows beside a strip that said four, i.e.
+    /// one page holding two truths about one project. The list is the mockup's own names, and one of
+    /// them is keyed by offer id because the real page produced exactly that case. No amounts: the
+    /// mockup's price column is what an anonymous offer row does NOT expose (§4.3), so the fixture
+    /// leaves it null like the real parser does rather than teaching the UI to expect a read it
+    /// cannot make.
+    /// </summary>
+    private static IReadOnlyList<ProjectBidder> BuildV4Bidders() =>
+    [
+        new()
+        {
+            Source = V3Nafezly, SiteProjectId = V3DetailsNafezlyProjectId, PerformerKey = "318530",
+            DisplayName = "Andrew Emil",
+            BidText = "قرأت تفاصيل مشروعك بدقة، وجاهز للتنفيذ بمختبر Cisco Packet Tracer باحترافية عالية.",
+        },
+        new()
+        {
+            Source = V3Nafezly, SiteProjectId = V3DetailsNafezlyProjectId, PerformerKey = "402117",
+            DisplayName = "غدير دواس",
+            BidText = "أتمتة السير الذاتية تحتاج تدقيقًا لغويًا قبل التصميم؛ أبدأ بالمحتوى ثم التنسيق.",
+        },
+        new()
+        {
+            Source = V3Nafezly, SiteProjectId = V3DetailsNafezlyProjectId, PerformerKey = "276540",
+            DisplayName = "Ahmed Gomaa",
+            BidText = "لدي تجربة سابقة مع مشروع مشابه، أستطيع تسليم نسخة أولى خلال يومين للمراجعة.",
+        },
+        // The unresolved case, exactly as the real page produced it: a name and an offer, no id.
+        new()
+        {
+            Source = V3Nafezly, SiteProjectId = V3DetailsNafezlyProjectId,
+            PerformerKey = ProjectBidder.UnresolvedKeyPrefix + "422149",
+            DisplayName = "Shenouda Tharwat",
+            BidText = "سأربط التحليل بالنتائج: نسخة قابلة للقياس قبل التسليم النهائي.",
+        },
+    ];
+
     private static IEnumerable<UserProfile> BuildV4Profiles()
     {
         static IReadOnlyList<ProfileTag> Tags(params string[] names) =>
@@ -448,6 +522,13 @@ public sealed class DesignDataSeeder
     public const long V3DetailsMostaqlProjectId = 1300101;
 
     public const long V3DetailsNafezlyProjectId = 990000001;
+
+    /// <summary>
+    /// The CV project's offer count, stated ONCE. The bidder fixture is checked against it at seed
+    /// time, so the details page can never show «4 عروض» beside a list of five again — the mismatch a
+    /// real capture caught.
+    /// </summary>
+    public const int V3NafezlyDetailsProposalCount = 4;
 
     /// <summary>
     /// Read/older rows that make the per-source footer totals ("98 مشروعًا من مستقل" /
@@ -639,7 +720,7 @@ public sealed class DesignDataSeeder
             postedRelative: "منذ ساعة",
             budget: "10 - 25",
             deliveryDays: 5,
-            proposalCount: 4,
+            proposalCount: V3NafezlyDetailsProposalCount,
             isUnread: true,
             status: EnrichmentStatus.Enriched,
             discoveredAt: now.AddHours(-1),

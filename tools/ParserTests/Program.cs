@@ -90,6 +90,7 @@ public static class Program
         Run(nameof(TestV4ProfilePageContributions), TestV4ProfilePageContributions);
         Run(nameof(TestV4SchemaFieldSelfDescription), TestV4SchemaFieldSelfDescription);
         Run(nameof(TestNafezlyBidderRows), TestNafezlyBidderRows);
+        Run(nameof(TestV4CapabilityNeedsExtractor), TestV4CapabilityNeedsExtractor);
         Run(nameof(TestNafezlyListingPage1), TestNafezlyListingPage1);
         Run(nameof(TestNafezlyListingFilteredAndPagination), TestNafezlyListingFilteredAndPagination);
         Run(nameof(TestNafezlyDetailOpen56540), TestNafezlyDetailOpen56540);
@@ -980,6 +981,56 @@ public static class Program
 
         var scanned = open.Count + inProgress.Count;
         Check("both real detail fixtures yield rows", scanned >= 2, $"scanned={scanned}");
+    }
+
+    /// <summary>
+    /// The rule <see cref="SourceCapabilities"/> states but nothing enforced until now: a source may
+    /// claim a capability only once the extraction that yields it exists in that same module. A claim
+    /// without an extractor is exactly the empty section the record was built to prevent, and it is
+    /// invisible in a screenshot review because "nothing here" looks like "nothing there".
+    /// Mostaql's bidder claim is checked in the other direction too: R4.9 says its pill does not ship
+    /// until one real page proves the bid count is extractable, so claiming it early is a failure.
+    /// </summary>
+    private static void TestV4CapabilityNeedsExtractor()
+    {
+        var root = FindRepoRoot();
+        var claims = 0;
+
+        foreach (var module in new[] { "Mostaql", "Nafezly" })
+        {
+            var dir = Path.Combine(root, "Sources", module);
+            if (!Directory.Exists(dir))
+            {
+                continue;
+            }
+
+            var descriptorText = string.Join('\n',
+                Directory.EnumerateFiles(dir, "*.cs", SearchOption.AllDirectories)
+                    .Select(f => File.ReadAllText(f)));
+            var moduleHasBidderExtractor = descriptorText.Contains("NafezlyBidderParser", StringComparison.Ordinal)
+                || descriptorText.Contains("MostaqlBidderParser", StringComparison.Ordinal);
+
+            if (descriptorText.Contains("HasBidderRows: true", StringComparison.Ordinal))
+            {
+                claims++;
+                Check($"{module} may claim HasBidderRows only with an extractor in its own module",
+                    moduleHasBidderExtractor);
+            }
+        }
+
+        Check("at least one source claims the bidder capability", claims >= 1, $"claims={claims}");
+
+        // R4.9, stated as a fact rather than a comment: Mostaql's offer count has never been shown
+        // extractable on a real page, so its surface must not light up.
+        var mostaqlText = File.ReadAllText(Path.Combine(root, "Sources", "Mostaql", "MostaqlSource.cs"));
+        Check("Mostaql does NOT claim bidder rows (R4.9 — no real page has proven it)",
+            !mostaqlText.Contains("HasBidderRows: true", StringComparison.Ordinal));
+
+        // And the shared UI must reach the section through the capability, never through a source name.
+        var detailsVm = File.ReadAllText(
+            Path.Combine(root, "Features", "Projects", "ViewModels", "ProjectDetailsViewModel.cs"));
+        Check("the bidder section is capability-gated in shared code",
+            detailsVm.Contains("Capabilities.HasBidderRows", StringComparison.Ordinal));
     }
 
     /// <summary>

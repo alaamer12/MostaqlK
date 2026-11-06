@@ -1,4 +1,4 @@
-using MostaqlK.Core.Formatting;
+﻿using MostaqlK.Core.Formatting;
 using MostaqlK.Core.Parsing;
 using MostaqlK.Core.Sources;
 
@@ -61,7 +61,12 @@ public sealed class NafezlySource : ISourceDescriptor
     public SourceCapabilities Capabilities { get; } = new(
         HasExecutorInfo: true,
         HasSupervisedFlag: false,
-        NeedsSessionForFullEnrichment: false);
+        NeedsSessionForFullEnrichment: false,
+        // Claimed only now that NafezlyBidderParser exists and is proven against the real captured
+        // pages (dev99). A capability asserted before its extraction lands renders an empty section,
+        // which is the failure SourceCapabilities exists to prevent; TestV4CapabilityNeedsExtractor
+        // keeps that ordering enforced.
+        HasBidderRows: true);
 
     // Analysis vocabulary and DOM selectors the shared Core/Parsing engines consume for this
     // source — derived from the A2 capture manifest, see the data files for provenance.

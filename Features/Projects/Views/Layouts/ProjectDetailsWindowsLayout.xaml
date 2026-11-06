@@ -207,6 +207,47 @@
                             </VerticalStackLayout>
                         </Grid>
 
+                        <!-- ===== v4 R3.4/R5: من تقدمّوا للمشروع =====
+                             Capability-gated (a source whose pages carry no offer rows never asks) AND
+                             row-gated (no rows ⇒ no section, never an empty list — R6.9). The rows are
+                             exactly what a detail crawl stored: no ranking, no advice, no invented
+                             price. A rival whose person id the page never carried says so on its own
+                             row instead of being silently dropped (R4.13). -->
+                        <BoxView HeightRequest="1" Color="{DynamicResource Border}"
+                                  IsVisible="{Binding HasBidders}" />
+                        <Grid ColumnDefinitions="28,*,28" IsVisible="{Binding HasBidders}">
+                            <VerticalStackLayout Grid.Column="1" Spacing="14" Padding="0,16">
+                                <HorizontalStackLayout Spacing="12" VerticalOptions="Center">
+                                    <Label Text="من تقدمّوا للمشروع" FontSize="15" FontFamily="TajawalBold"
+                                           VerticalOptions="Center" TextColor="{DynamicResource TextPrimary}" />
+                                    <Label Text="{Binding BidderCountText}" FontSize="11" FontFamily="Tajawal"
+                                           VerticalOptions="Center" TextColor="{DynamicResource TextMuted}" />
+                                </HorizontalStackLayout>
+
+                                <VerticalStackLayout BindableLayout.ItemsSource="{Binding Bidders}" Spacing="12">
+                                    <BindableLayout.ItemTemplate>
+                                        <DataTemplate x:DataType="models:ProjectBidder">
+                                            <VerticalStackLayout Spacing="3">
+                                                <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
+                                                    <!-- The name always shows: the page gave it even when it gave no id. -->
+                                                    <Label Text="{Binding DisplayName}" FontSize="14" FontFamily="TajawalBold"
+                                                           VerticalOptions="Center"
+                                                           TextColor="{DynamicResource TextStrong}" />
+                                                    <Label Grid.Column="1" Text="بلا معرّف" FontSize="11" FontFamily="Tajawal"
+                                                           VerticalOptions="Center"
+                                                           IsVisible="{Binding IsResolvedIdentity, Converter={StaticResource InvertedBoolConverter}}"
+                                                           TextColor="{DynamicResource TextMuted}" />
+                                                </Grid>
+                                                <Label Text="{Binding BidText}" FontSize="13" FontFamily="Tajawal"
+                                                       MaxLines="2" LineBreakMode="TailTruncation"
+                                                       TextColor="{DynamicResource TextSecondary}" />
+                                            </VerticalStackLayout>
+                                        </DataTemplate>
+                                    </BindableLayout.ItemTemplate>
+                                </VerticalStackLayout>
+                            </VerticalStackLayout>
+                        </Grid>
+
                         <BoxView HeightRequest="1" Color="{DynamicResource Border}"
                                   IsVisible="{Binding HasSchemaSections}" />
 

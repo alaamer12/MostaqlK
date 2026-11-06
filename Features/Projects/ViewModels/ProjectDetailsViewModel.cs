@@ -1,4 +1,4 @@
-using System.Collections.ObjectModel;
+﻿using System.Collections.ObjectModel;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using MostaqlK.Core.Formatting;
@@ -143,6 +143,7 @@ public sealed partial class ProjectDetailsViewModel : ObservableObject
     private readonly GlobalAppStatusService _globalStatus;
     private readonly ActivePipeline _activePipeline;
     private readonly SourceFeedStore _store;
+    private readonly IProjectBidderRepository _bidderRepository;
 
     /// <summary>The id of the last load request — the Broken state's retry re-issues exactly this.</summary>
     private SourceProjectId _lastRequested;
@@ -499,9 +500,11 @@ public sealed partial class ProjectDetailsViewModel : ObservableObject
         AssetDownloadService assetDownloadService,
         GlobalAppStatusService globalStatus,
         ActivePipeline activePipeline,
-        SourceFeedStore store)
+        SourceFeedStore store,
+        IProjectBidderRepository bidderRepository)
     {
         _projectRepository = projectRepository;
+        _bidderRepository = bidderRepository;
         _assetDownloadService = assetDownloadService;
         _globalStatus = globalStatus;
         _activePipeline = activePipeline;
@@ -608,6 +611,7 @@ public sealed partial class ProjectDetailsViewModel : ObservableObject
 
             // Schema-driven meta rows: read the descriptor's SchemaMap/Capabilities, never the source id.
             RebuildMetaSections();
+            await LoadBiddersAsync(projectId);
 
             // Fresh project ⇒ the description clamp starts collapsed (v3 details mockup: "عرض المزيد").
             ResetDescriptionState();
@@ -623,6 +627,47 @@ public sealed partial class ProjectDetailsViewModel : ObservableObject
             }
         }
     }
+
+    /// <summary>
+    /// Who has already offered on this project (v4 R3.4/R5). The section is capability-gated and
+    /// row-gated: a source whose pages carry no offer rows (Mostaql today, R4.9) never asks, and an
+    /// empty result hides the section rather than drawing an empty list — the same rule the schema
+    /// rows follow (R6.9). Nothing here is inferred: the rows are what a detail crawl stored.
+    /// </summary>
+    private async Task LoadBiddersAsync(SourceProjectId projectId)
+    {
+        Bidders.Clear();
+        if (SourceDescriptor?.Capabilities.HasBidderRows != true)
+        {
+            OnPropertyChanged(nameof(HasBidders));
+            return;
+        }
+
+        var rows = await _bidderRepository.GetForProjectAsync(projectId.Source, projectId.ProjectId);
+        if (rows.IsOk)
+        {
+            foreach (var bidder in rows.Value)
+            {
+                Bidders.Add(bidder);
+            }
+        }
+
+        OnPropertyChanged(nameof(HasBidders));
+        OnPropertyChanged(nameof(BidderCountText));
+    }
+
+    /// <summary>The stored offer rows for the project on screen, in the order the page listed them.</summary>
+    public System.Collections.ObjectModel.ObservableCollection<Models.ProjectBidder> Bidders { get; } = [];
+
+    public bool HasBidders => Bidders.Count > 0;
+
+    /// <summary>
+    /// The site's own count stays the headline; this says how many of those offers we actually hold an
+    /// identity for, because a rival whose person id the page never carried cannot be looked up later.
+    /// </summary>
+    public string BidderCountText => Bidders.Count == 0
+        ? string.Empty
+        : $"{Bidders.Count} متقدّمًا";
 
     /// <summary>
     /// The Broken details state's retry: re-issues the exact last load. The page never left the
