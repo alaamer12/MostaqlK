@@ -398,14 +398,14 @@
                         <div class="face" id="face"><span id="face-text">أنت</span></div>
                         <svg class="arc" viewBox="0 0 168 168" role="img" aria-label="اكتمال الملف مقابل المرجع">
                             <circle class="bg" cx="84" cy="84" r="78"/>
-                            <circle class="val" id="arc-val" cx="84" cy="84" r="78" stroke-dasharray="490" stroke-dashoffset="123"/>
+                            <circle class="val" id="arc-val" cx="84" cy="84" r="78" stroke-dasharray="490" stroke-dashoffset="109"/>
                         </svg>
                         <button class="face-btn" id="face-btn" aria-haspopup="true" aria-expanded="false" aria-label="تغيير الصورة">
                             <span class="veil" id="face-veil"><i class="fa-solid fa-camera"></i> تغيير الصورة</span>
                         </button>
                         <!-- the real picker: clicking the avatar in manual mode opens the OS file explorer -->
                         <input class="face-file" type="file" id="face-file" accept="image/*" tabindex="-1" aria-hidden="true"/>
-                        <div class="pct" id="pct">7.5/10</div>
+                        <div class="pct" id="pct">7.8/10</div>
                         <div class="pop" id="face-pop" hidden role="menu">
                             <span class="ph">مصدر الصورة</span>
                             <button role="menuitem" data-face="site" aria-current="true"><i class="fa-solid fa-globe text-[10px]"></i> من ملفي العام</button>
@@ -417,7 +417,7 @@
                     <div style="flex: 1; min-width: 250px;">
                         <h1><span>أنت</span> <i class="fa-solid fa-circle-check" style="color: var(--brand); font-size: 15px;" id="verified"></i></h1>
                         <p class="sub" id="psub">مهندس برمجيات · مصر · عضو منذ سنة · آخر تواجد منذ دقيقة</p>
-                        <p class="cmp"><b id="cmp-strong">اكتمال 7.5/10</b> مقابل الملف المرجعي
+                        <p class="cmp"><b id="cmp-strong">اكتمال 7.8/10</b> مقابل الملف المرجعي
                             <span class="info below" tabindex="0">i<span class="tipbox" id="cmp-tip"></span></span>
                         </p>
                         <p class="kicker" id="cmp-legend">كل ما هنا يُقرأ من ملفك العام · والأسعار تحتاج جلسة ولها قسمها الخاص</p>
@@ -528,25 +528,102 @@ var SKILLS = ['Python', 'Excel', 'أتمتة', 'تقارير', 'تنظيف بي�
 var FACE = 'site';
 var CIRC = 490;
 
-/* Axes are DERIVED from the field values — editing a box moves the ring. */
-function axes(cookies) {
-  var by = {}; FIELDS.forEach(function (f) { by[f.key] = f; });
-  var portfolio = parseInt(by.portfolio.val, 10);
-  if (!cookies) {
-    return { ملف: 6, أعمال: 0, توثيق: 0, مشاريع: 0, 'حساب متميز': 0 };
-  }
-  return {
-    'ملف': 10,
-    'أعمال': portfolio >= 4 ? 10 : portfolio >= 2 ? 4 : 0,
-    'توثيق': 10,
-    'مشاريع': 7.5,
-    'حساب متميز': 6
-  };
+/* v4 D62 — THE REFERENCE PROFILES, one per source, mirrored from Sources/Mostaql/MostaqlProfileCanon.cs
+   and Sources/Nafezly/NafezlyProfileCanon.cs. `f` is how a slot fills: edit = you type it · pub = a
+   public read yields it · sess = only a session read does. اكتمال is a COUNT of filled slots over that
+   list — the curve this file used to average (portfolio ≥4 → 10, ≥2 → 4, «ملف» and «توثيق» hard-coded
+   10) is recorded as design fiction in §9.3 item 11, and a hand-weighted axis table is exactly what D44
+   refused to ship for winnability.
+   Mostaql's list is the owner's extractor schema (§4.8) minus what §4.8 says is not a fact about a
+   person: no avatar (D52 already ruled a photo moves nothing), no skills_count/skills_str/member_since
+   (duplicates of slots already counted), no metadata/rank/scraped_at (extractor plumbing), and no
+   services group — §3 found it empty in all ten files analysed, so a slot nothing ever fills would
+   subtract from everyone while measuring nothing. Nafezly's nine are what §3 proved this site
+   publishes; the shorter list is why the two figures are not comparable and nothing compares them. */
+var CANON = {
+  mostaql: [
+    { k:'name',                       a:'ملف',          l:'الاسم على المنصة',             f:'pub'  },
+    { k:'title',                      a:'ملف',          l:'المسمى المهني',                f:'pub'  },
+    { k:'category',                   a:'ملف',          l:'التصنيف',                      f:'pub'  },
+    { k:'location',                   a:'ملف',          l:'الموقع',                       f:'pub'  },
+    { k:'bio',                        a:'ملف',          l:'النبذة',                       f:'pub'  },
+    { k:'skills',                     a:'ملف',          l:'المهارات',                     f:'edit' },
+    { k:'registration_date',          a:'ملف',          l:'تاريخ التسجيل',                f:'pub'  },
+    { k:'last_seen',                  a:'ملف',          l:'آخر تواجد',                    f:'pub'  },
+    { k:'portfolio_count',            a:'أعمال',         l:'معرض الأعمال',                 f:'pub'  },
+    { k:'verifications',              a:'توثيق',        l:'التوثيقات (بريد/هاتف/هوية)',   f:'pub'  },
+    { k:'badges',                     a:'حساب متميز',    l:'الأوسمة',                      f:'pub'  },
+    { k:'rating',                     a:'مشاريع',       l:'التقييم',                      f:'pub'  },
+    { k:'reviews_count',              a:'مشاريع',       l:'عدد التقييمات',                f:'pub'  },
+    { k:'total_completed_projects',   a:'مشاريع',       l:'المشاريع المكتملة',            f:'pub'  },
+    { k:'active_projects',            a:'مشاريع',       l:'المشاريع النشطة',              f:'pub'  },
+    { k:'received_projects',          a:'مشاريع',       l:'المشاريع التي استلمتها',       f:'pub'  },
+    { k:'completion_rate',            a:'مشاريع',       l:'إكمال المشاريع',                f:'pub'  },
+    { k:'ontime_delivery_rate',       a:'مشاريع',       l:'التسليم بالموعد',               f:'pub'  },
+    { k:'rehire_rate',                a:'مشاريع',       l:'إعادة التوظيف',                 f:'pub'  },
+    { k:'communication_success_rate', a:'مشاريع',       l:'نجاح التواصلات',                f:'pub'  },
+    { k:'avg_response_time_minutes',  a:'مشاريع',       l:'متوسط سرعة الرد',              f:'pub'  },
+    { k:'financial_deals',            a:'مشاريع',       l:'الصفقات المالية',               f:'sess' },
+    { k:'target_band',                a:'ما تُدخله أنت', l:'نطاقك السعري',                 f:'edit' },
+    { k:'usual_speed_days',           a:'ما تُدخله أنت', l:'تسليمك المعتاد',               f:'edit' },
+    { k:'availability',               a:'ما تُدخله أنت', l:'متاح الآن',                    f:'edit' },
+  ],
+  nafezly: [
+    { k:'name',                     a:'ملف',          l:'الاسم على المنصة',             f:'pub'  },
+    { k:'bio',                      a:'ملف',          l:'النبذة',                       f:'pub'  },
+    { k:'skills',                   a:'ملف',          l:'المهارات',                     f:'edit' },
+    { k:'portfolio_count',          a:'أعمال',         l:'معرض الأعمال',                 f:'pub'  },
+    { k:'offers_count',             a:'مشاريع',       l:'سجل العروض',                   f:'pub'  },
+    { k:'completed_offers_count',   a:'مشاريع',       l:'العروض المكتملة',              f:'pub'  },
+    { k:'target_band',              a:'ما تُدخله أنت', l:'نطاقك السعري',                 f:'edit' },
+    { k:'usual_speed_days',         a:'ما تُدخله أنت', l:'تسليمك المعتاد',               f:'edit' },
+    { k:'availability',             a:'ما تُدخله أنت', l:'متاح الآن',                    f:'edit' },
+  ],
+};
+
+/* The last usable public read, field for field — deliberately the same set DesignDataSeeder's mock read
+   seeds, so the app and this page can be screenshotted against each other and agree. Independent of
+   COOKIES on purpose: a failed crawl never replaces a good read (R2.8), so `reread=fail` moves the
+   freshness line, not this count. The debug switch that DOES empty it is `?read=none`, which is the
+   app's own no-snapshot state on a machine that never read the profile. */
+var SITE_READ = {
+  mostaql: {
+    'title':'مهندس برمجيات', 'category':'برمجة', 'location':'مصر',
+    'bio':'أتمتة وتقارير وبيانات.', 'registration_date':'20 سبتمبر 2024', 'last_seen':'منذ دقيقتين',
+    'portfolio_count':'3', 'verifications':['email','phone'], 'badges':['featured'],
+    'rating':'4.8', 'reviews_count':'2', 'total_completed_projects':'12', 'active_projects':'1',
+    'completion_rate':'100.00%', 'ontime_delivery_rate':'100.00%', 'rehire_rate':'0.00%',
+    'communication_success_rate':'20.00%', 'avg_response_time_minutes':'109',
+  },
+  nafezly: { 'bio':'أدقّق البيانات وأنظّفها ثم أكتب التقرير.', 'portfolio_count':'4', 'completed_offers_count':'2' },
+};
+
+/* The three self-declared cells of the form, matched to the canon slots they fill. */
+var EDIT_SLOT = { 'target_band':'targetBand', 'usual_speed_days':'delivery', 'availability':'available' };
+var HAS_READ = true;
+
+function canonOf() { return CANON[SRC] || CANON.mostaql; }
+
+function editFilled(key) {
+  if (key === 'skills') { return SKILLS.length > 0; }
+  var cell = lookup(EDIT_SLOT[key]);
+  return !!(cell && String(cell.val || '').trim().length);
 }
-function scoreOf(cookies) {
-  var a = axes(cookies), s = 0, n = 0;
-  for (var k in a) { s += a[k]; n++; }
-  return { axes: a, score: s / n };
+
+function slotFilled(c) {
+  if (c.f === 'edit') { return editFilled(c.k); }
+  /* No session extractor ships yet, so a session slot is locked rather than guessed (R4.13, D11) —
+     and the nafezly read that has never been run leaves its slots missing the same way. */
+  if (c.f === 'sess') { return false; }
+  return HAS_READ && (SITE_READ[SRC] || {})[c.k] !== undefined;
+}
+
+function completeness() {
+  var filled = 0, gaps = { edit: [], pub: [], sess: [] };
+  canonOf().forEach(function (c) {
+    if (slotFilled(c)) { filled++; } else { gaps[c.f].push(c.l); }
+  });
+  return { total: canonOf().length, filled: filled, score: filled / canonOf().length * 10, gaps: gaps };
 }
 
 function esc(s) { return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;'); }
@@ -720,17 +797,19 @@ function stackHTML(rows, total, label) {
 function renderAll() {
   var cookies = COOKIES && READ !== 'fail';
   var live = cookies;
-  var s = scoreOf(COOKIES);
+  var s = completeness();
 
+  /* D62: the arc sweeps the filled SHARE of the reference file, and the tooltip states the count's own
+     arithmetic — the sentence the app renders, not the five-axis average this file used to explain. */
   document.getElementById('arc-val').setAttribute('stroke-dashoffset', String(Math.round(CIRC * (1 - s.score / 10))));
   document.getElementById('pct').textContent = fmt(s.score) + '/10';
   document.getElementById('cmp-strong').textContent = 'اكتمال ' + fmt(s.score) + '/10';
-  var parts = []; for (var k in s.axes) parts.push(s.axes[k]);
-  document.getElementById('cmp-tip').textContent = 'متوسط خمسة محاور، كل منها من ١٠: '
-    + Object.keys(s.axes).map(function (k) { return k + ' ' + fmt(s.axes[k]); }).join(' · ')
-    + ' = ' + fmt(s.score * 5) + ' على خمسة = ' + fmt(s.score) + '. '
-    + 'محور «خدمات» مستثنى لأنه فارغ عند كل ملف حُلّل، فوجوده يخصم من الجميع بلا أن يقيس شيئًا. '
-    + 'هذا مقياس نضج الملف، لا حكم على جودته — وكل قيمة تُعدَّل هنا تُعيد حسابه فورًا.';
+  document.getElementById('cmp-tip').textContent =
+    'كل خانة من ' + s.total + ' خانات المرجع تُحسب مرة واحدة بلا أوزان: ' + s.filled + ' موجودة = '
+    + fmt(s.score) + ' من 10. '
+    + 'مجموعة «خدمات» غير واردة في المرجع أصلًا: كانت فارغة في كل ملف حُلّل، وخانة لا يملؤها شيء تخصم من الجميع بلا أن تقيس شيئًا. '
+    + 'هذا مقياس نضج الملف لا حكم على جودته، والمرجع نفسه يختلف بين المنصتين — '
+    + s.total + ' خانة لهذه المنصة، ليست الرقم نفسه على المنصة الأخرى. وكل قيمة تُعدَّل هنا تُعيد حسابه فورًا.';
 
   renderCells(COOKIES);
 
@@ -757,7 +836,7 @@ function renderAll() {
   document.getElementById('switches').innerHTML = opts.map(function (o) {
     return '<button class="sw-chip" data-flag="' + o[0] + '" aria-pressed="' + (o[2] && o[3]) + '" ' + (o[3] ? '' : 'disabled') + '>'
       + '<i class="fa-solid ' + (o[2] && o[3] ? 'fa-toggle-on' : 'fa-toggle-off') + '"></i> ' + o[1] + '</button>';
-  }).join('') + '<span class="kicker">الحالات في الرابط: <span dir="ltr">?bids= · ?clients=</span></span>';
+  }).join('') + '<span class="kicker">الحالات في الرابط: <span dir="ltr">?bids= · ?clients= · ?read=none</span></span>';
 
   var maxP = 140;
   var priceHTML = !(live && BIDS)
@@ -779,15 +858,29 @@ function renderAll() {
       + '<p class="chart-note">ستة من عروضك الـ26 كانت على ملاك لا يُرسّون تقريبًا — منها صفر فوز.</p></div>';
   document.getElementById('sess-charts').innerHTML = priceHTML + ownerHTML;
 
+  /* D62/R2.6 — the gaps section is the missing list itself, split by WHY each slot is empty: a value you
+     type, a value only a public read yields, a value the site sends to nobody but a session. Three kinds
+     and no verdict, because this is maturity and the page that says «أضف» would be advice (R1.9). The
+     old hand-picked five rows, which graded the portfolio count against a threshold the app never
+     computes, are gone with the axis curve they came from. */
+  var GAP_KINDS = [
+    ['edit', 'fa-keyboard', 'تُملأ من هذه الصفحة', 'فراغ هنا إدخالٌ ناقص، لا قراءة غائبة'],
+    ['pub', 'fa-globe', 'يقرؤها التطبيق من ملفك العام', 'لم تُقرأ بعد — لا يُدخل أي منها يدويًا'],
+    ['sess', 'fa-lock', 'لا يرسلها الموقع إلا لجلسة', 'مقفلة لا مخمَّنة، ولا يظهر منها شيء بلا جلسة'],
+  ];
+
   var items = [];
-  var portfolio = parseInt(FIELDS.filter(function (f) { return f.key === 'portfolio'; })[0].val, 10);
-  if (portfolio < 4) items.push(['fa-image', 'معرض أعمال محدود', 'المرجع يحمل ٤ أعمال · عندك ' + portfolio + ' — يُقرأ من صفحتك، لا يُدخل هنا', false]);
-  else items.push(['fa-image', 'معرض الأعمال مكتمل', '٤ أعمال فأكثر — رفع محور أعمال إلى ١٠', true]);
-  if (!(live && CLIENTS)) items.push(['fa-user-shield', 'تقييم صاحب المشروع', 'عمود لا يُرسل للزائر المجهول — يظهر في قسم الجلسة', false]);
-  else items.push(['fa-user-shield', 'جودة الملاك: مقروءة', 'عامل يستبعد المشاريع التي لا تُفوز', true]);
-  if (!COOKIES) items.push(['fa-keyboard', 'لم يُقرأ شيء من ملفك العام', 'الصناديق ذات القلم فقط قابلة للإدخال الآن', false]);
-  else if (READ === 'fail') items.push(['fa-plug-circle-xmark', 'الجلسة لم تُقبل عند القراءة', 'الأرقام المعروضة من آخر قراءة ناجحة — لا من الآن', false]);
-  items.push(['fa-briefcase', 'لا خدمات منشورة', 'فارغة عند كل من حُلّل — لذلك استُثنيت من الاكتمال', false]);
+  GAP_KINDS.forEach(function (g) {
+    var has = canonOf().some(function (c) { return c.f === g[0]; });
+    if (!has) { return; }   /* this site declares no slot of that kind — nothing to claim either way */
+    var list = s.gaps[g[0]];
+    if (!list.length) { items.push([g[1], g[2] + ': مكتمل', 'كل خانات هذا النوع مملوءة', true]); return; }
+    items.push([g[1], g[2], g[3] + ' · ' + list.join('، '), false]);
+  });
+  if (COOKIES && READ === 'fail') {
+    items.unshift(['fa-plug-circle-xmark', 'الجلسة لم تُقبل عند القراءة',
+      'الأرقام المعروضة من آخر قراءة ناجحة، لا من الآن — قراءة فاشلة لا تستبدل جيدة (R2.8)', false]);
+  }
 
   document.getElementById('gaps').innerHTML = items.map(function (g) {
     return '<div class="gap' + (g[3] ? ' read' : '') + '"><i class="ico fa-solid ' + (g[3] ? 'fa-circle-check' : g[0]) + '"></i><span><b>' + g[1] + '</b><em>' + g[2] + '</em></span></div>';
@@ -935,11 +1028,14 @@ function paintReadbar() {
   }
 }
 
-function go(src) { location.href = 'profile.html?source=' + src + '&cookies=' + COOKIES + '&bids=' + BIDS + '&clients=' + CLIENTS + '&reread=' + READ; }
+function go(src) { location.href = 'profile.html?source=' + src + '&cookies=' + COOKIES + '&bids=' + BIDS + '&clients=' + CLIENTS + '&reread=' + READ + '&read=' + (HAS_READ ? 'public' : 'none'); }
 
 (function () {
   var q = new URLSearchParams(location.search);
   COOKIES = q.get('cookies') !== 'false';
+  /* The debugging fixture D62 needs: `?read=none` is the app's own no-snapshot state, where every read
+     slot is missing because no crawl ever ran — not because a crawl failed. */
+  HAS_READ = q.get('read') !== 'none';
   BIDS = COOKIES && q.get('bids') !== 'false';
   CLIENTS = COOKIES && q.get('clients') !== 'false';
   var rr = q.get('reread') || 'idle';
@@ -949,7 +1045,13 @@ function go(src) { location.href = 'profile.html?source=' + src + '&cookies=' + 
   SRC = src;
   document.documentElement.setAttribute('data-source', src);
   document.querySelectorAll('.rail .src-tile').forEach(function (t) { t.classList.toggle('active', t.getAttribute('data-src') === src); });
-  if (src === 'mostaql') document.getElementById('psub').textContent = 'مهندس برمجيات · السعودية · عضو منذ سنتين · آخر تواجد منذ ٣ دقائق';
+  /* Derived from the read fixture, never re-typed: the day this file carried the same fact twice in two
+     words («مصر» in the canon and «السعودية» here) the page held two truths about one profile. */
+  if (src === 'mostaql') {
+    var mr = SITE_READ.mostaql;
+    document.getElementById('psub').textContent = mr.title + ' · ' + mr.location + ' · عضو منذ '
+      + mr.registration_date + ' · آخر تواجد ' + mr.last_seen;
+  }
   document.getElementById('hdr-src').textContent = src === 'mostaql' ? 'مستقل' : 'نفذلي';
 
   renderSkills(); renderAll(); paintReadbar();

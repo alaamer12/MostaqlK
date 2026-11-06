@@ -531,6 +531,10 @@ engine — see D53.
 7. **R1.7** `profile.html` is **primarily an entry form**, exposing acquisition states through
    force-params in the existing convention of `settings-shapes.html`:
    `?state=connect|probe-failed|scraped|incomplete|manual|stale`, plus `?source=` and `?theme=`.
+   *(The file grew its own vocabulary instead of that literal list — `?cookies= · ?bids= · ?clients= ·
+   ?reread= · ?source= · ?theme=` — and dev107 added `?read=none`, the no-snapshot state the completeness
+   count needs to be mockable at all. The states R1.7 names are all reachable through these; the naming
+   difference is recorded rather than relitigated.)*
 8. **R1.8** Read-back = **completeness against the canon** +, per field, **which score factor it feeds**.
 9. **R1.9** Voice stays **«حقائق — لا توصيات»**, including on my own page. No advice anywhere.
 
@@ -1066,7 +1070,20 @@ open unless it says so):
     `cmp-tip` to state the count instead of an invented average, and turn the gaps list into the three
     kinds of empty slot the app renders. What is at stake is not cosmetics — the tip text is the only
     place in the design that tells a user how the number was made, and it currently describes an
-    algorithm no code contains.
+    algorithm no code contains. — **FIXED**: `profile.html` now carries the canon as data, one list per
+    source (`CANON.mostaql` 25 slots, `CANON.nafezly` 9, mirroring the two module files field for field),
+    `SITE_READ` seeded with the same keys `DesignDataSeeder`'s mock read writes, and `completeness()`
+    counting filled-over-total. `#pct`, `#cmp-strong`, `.arc` and `cmp-tip` all read that count, the tip
+    states the count's own arithmetic in the app's sentence, and the gaps section is now the three kinds
+    of empty slot (typed / public read / session) with a kind that has no slots omitted rather than
+    claimed. Measured in the browser, not by eye: mostaql-with-read **22/25 = 8.8/10**,
+    mostaql-with-no-read **4/25 = 1.6/10**, nafezly-with-read **7/9 = 7.8/10** — the same three figures
+    the app produces from the same fixture. Two more fixes rode along: the new debug fixture
+    `?read=none` (the app's no-snapshot state, distinct from a failed crawl, which R2.8 says never
+    replaces a good read — so `reread=fail` moves the freshness line and NOT the count), and the Mostaql
+    sub-line, which used to type «السعودية · عضو منذ سنتين · منذ ٣ دقائق» beside a fixture that said
+    something else; it now derives from `SITE_READ` so the page cannot hold two truths about one profile
+    (the same lesson the bidder-count guard learned).
 
 ### 9.4 Housekeeping — re-checked against the files on 2026-11-06, not against this list's memory
 
