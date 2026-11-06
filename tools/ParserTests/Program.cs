@@ -183,6 +183,7 @@ public static class Program
         Run(nameof(TestGroupedToastCopyIsShared), TestGroupedToastCopyIsShared);
         Run(nameof(TestBrandIconContract), TestBrandIconContract);
         Run(nameof(TestCurrencyPlacementContract), TestCurrencyPlacementContract);
+        Run(nameof(TestWafMintContract), TestWafMintContract);
         Run(nameof(TestNoHardcodedToastImages), TestNoHardcodedToastImages);
         Run(nameof(TestVersionNumbersAgree), TestVersionNumbersAgree);
         Run(nameof(TestNoSourceIdStringLiteralsInSharedCode), TestNoSourceIdStringLiteralsInSharedCode);
@@ -4499,6 +4500,9 @@ public static class Program
     /// </summary>
     private static void TestCurrencyPlacementContract() =>
         CurrencyPlacementContract.Verify(Check, FindRepoRoot());
+
+    private static void TestWafMintContract() =>
+        WafMintContract.Verify(Check, FindRepoRoot());
 
     private static void TestNoHardcodedToastImages() => BrandIconContract.VerifyNoHardcodedToastImages(Check, FindRepoRoot());
 

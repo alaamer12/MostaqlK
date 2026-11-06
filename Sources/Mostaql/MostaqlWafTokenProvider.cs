@@ -13,8 +13,17 @@ public interface ITokenMint
     /// <summary>False on a platform with no JS-capable engine wired yet; the caller then reports honestly.</summary>
     public bool IsAvailable { get; }
 
-    /// <summary>Opens <paramref name="url"/>, waits for the WAF cookie, returns its value or null.</summary>
-    public Task<string?> MintAsync(string url, string cookieName, CancellationToken cancellationToken);
+    /// <summary>
+    /// Opens <paramref name="url"/>, waits for <paramref name="cookieName"/>, returns its value or null.
+    /// <para>
+    /// <paramref name="userAgent"/> is part of the contract rather than an engine detail because the
+    /// token is issued <i>to a client</i>: the value minted here is replayed by the fetcher under the
+    /// descriptor's own <c>UserAgent</c>, so the engine must be told that same identity or the two
+    /// halves of one session disagree. Measured 2026-11-06: both orderings pass today, and the
+    /// self-consistent one is what ships.
+    /// </para>
+    /// </summary>
+    public Task<string?> MintAsync(string url, string cookieName, string userAgent, CancellationToken cancellationToken);
 }
 
 /// <summary>
@@ -106,7 +115,8 @@ public sealed class MostaqlWafTokenProvider : IWafTokenProvider
             }
 
             _mintAttempts++;
-            var minted = await _mint.MintAsync(challengeUrl, TokenCookie, cancellationToken);
+            var minted = await _mint.MintAsync(
+                challengeUrl, TokenCookie, MostaqlSource.Instance.UserAgent, cancellationToken);
             if (string.IsNullOrWhiteSpace(minted))
             {
                 return null;
@@ -153,6 +163,6 @@ public sealed class UnavailableTokenMint : ITokenMint
 {
     public bool IsAvailable => false;
 
-    public Task<string?> MintAsync(string url, string cookieName, CancellationToken cancellationToken)
+    public Task<string?> MintAsync(string url, string cookieName, string userAgent, CancellationToken cancellationToken)
         => Task.FromResult<string?>(null);
 }

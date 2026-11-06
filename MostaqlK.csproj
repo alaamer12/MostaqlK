@@ -48,10 +48,10 @@
 		<ApplicationId>com.mostaqlk</ApplicationId>
 
 		<!-- Versions -->
-		<ApplicationDisplayVersion>1.0.4.dev113</ApplicationDisplayVersion>
-		<ApplicationVersion>118</ApplicationVersion>
+		<ApplicationDisplayVersion>1.0.4.dev114</ApplicationDisplayVersion>
+		<ApplicationVersion>119</ApplicationVersion>
 		<Version>1.0.4</Version>
-		<InformationalVersion>1.0.4.dev113</InformationalVersion>
+		<InformationalVersion>1.0.4.dev114</InformationalVersion>
 		<FileVersion>1.0.4.43</FileVersion>
 		<AssemblyVersion>1.0.4.43</AssemblyVersion>
 		<Description>MostaqlK Desktop</Description>
@@ -159,6 +159,13 @@
 	     under this project's SourceGen XAML inflator and previously caused a native startup crash. -->
 	<ItemGroup Condition="$([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)')) == 'windows'">
 		<Page Remove="Platforms\Windows\Styles\**\*.xaml" />
+		<!-- WebView2 is already in the graph transitively (WindowsAppSDK), but referencing it
+		     explicitly is what makes the app compile against the managed API surface
+		     (CreateAsync(String,String,Options) and the options constructor) instead of the WinRT
+		     winmd projection, whose static factory has no 3-argument overload. The managed surface is
+		     the one the D53 spike measured working. No new third-party code enters the binary: same
+		     package, same version, already restored. -->
+		<PackageReference Include="Microsoft.Web.WebView2" Version="1.0.3179.45" />
 	</ItemGroup>
 
 	<!-- Filename-based multi-targeting (see cross-platform-ui-conventions.md, Mechanism 1): a file
