@@ -120,8 +120,9 @@ public sealed class DesignDataSeeder
     private readonly SourceRegistry _registry;
     private readonly IUserProfileRepository _profiles;
     private readonly IProjectBidderRepository _bidders;
+    private readonly IProfileSnapshotRepository _snapshots;
 
-    public DesignDataSeeder(IProjectRepository projectRepository, IOwnerRepository ownerRepository, ISettingsRepository settings, SourceRegistry registry, IUserProfileRepository profiles, IProjectBidderRepository bidders)
+    public DesignDataSeeder(IProjectRepository projectRepository, IOwnerRepository ownerRepository, ISettingsRepository settings, SourceRegistry registry, IUserProfileRepository profiles, IProjectBidderRepository bidders, IProfileSnapshotRepository snapshots)
     {
         _projectRepository = projectRepository;
         _ownerRepository = ownerRepository;
@@ -129,6 +130,7 @@ public sealed class DesignDataSeeder
         _registry = registry;
         _profiles = profiles;
         _bidders = bidders;
+        _snapshots = snapshots;
     }
 
     /// <summary>
@@ -319,6 +321,17 @@ public sealed class DesignDataSeeder
             return Result<int>.Err(profileError);
         }
 
+        // keep = 0 deletes every row of that source and no other (the subquery is source-filtered), so
+        // this is the exact inverse of BuildV4Reads: the mock reads leave with the mock profiles.
+        var purgeMostaqlReads = await _snapshots.PruneToNewestAsync(SourceId.Mostaql, 0, cancellationToken);
+        var purgeNafezlyReads = await _snapshots.PruneToNewestAsync(V3Nafezly, 0, cancellationToken);
+        if (!purgeMostaqlReads.IsOk || !purgeNafezlyReads.IsOk)
+        {
+            var snapshotError = purgeMostaqlReads.IsOk ? purgeNafezlyReads.Error : purgeMostaqlReads.Error;
+            scope.MarkFaulted(new InvalidOperationException(snapshotError.ToString()));
+            return Result<int>.Err(snapshotError);
+        }
+
         var purgedProjectRows = mostaqlResult.Value + nafezlyResult.Value;
         InteractionLogger.Mark(
             "DesignDataSeeder.PurgeSeededRows.Completed",
@@ -438,7 +451,72 @@ public sealed class DesignDataSeeder
             }
         }
 
+        // v4 D62: the reference ring measures a READ, so the parity fixture needs one on file — without a
+        // snapshot row the path that reads it never runs in the app, and the ring would only ever show
+        // the manual half. These rows are mock reads holding the mockup's own fixture numbers, and the
+        // deliberately different field sets are what makes the two sources' denominators visible in a
+        // screenshot rather than asserted in prose.
+        foreach (var snapshot in BuildV4Reads())
+        {
+            var inserted = await _snapshots.InsertAsync(snapshot, cancellationToken);
+            if (!inserted.IsOk)
+            {
+                return Result<int>.Err(inserted.Error);
+            }
+        }
+
         return Result<int>.Ok(seeded);
+    }
+
+    /// <summary>
+    /// The two mock profile reads behind the completeness ring. <c>fields_json</c> keys are the canon
+    /// slugs of <c>MostaqlProfileCanon</c> / <c>NafezlyProfileCanon</c>, which is the point: the same
+    /// vocabulary the missing list stores, so a value written by a future extractor is found by today's
+    /// measurement.
+    /// <para>
+    /// Only the field set is mocked. <c>http_status</c>, <c>body_bytes</c> and <c>pages_read</c> stay
+    /// null on purpose, because those columns exist to record real attempt evidence (§3, R1.4) and a
+    /// fabricated number there would poison the diagnostics they were added for. Nothing scraped from a
+    /// person's actual file lives here — the values are <c>profile.html</c>'s own fiction.
+    /// </para>
+    /// </summary>
+    private static IEnumerable<ProfileSnapshot> BuildV4Reads()
+    {
+        var crawledAt = new DateTimeOffset(2026, 11, 6, 12, 0, 0, TimeSpan.Zero);
+
+        yield return new ProfileSnapshot(
+            Id: 0,
+            Source: SourceId.Mostaql,
+            Ok: true,
+            FieldsJson: """
+                {"title":"مهندس برمجيات","category":"برمجة","location":"مصر","bio":"أتمتة وتقارير وبيانات.",
+                 "registration_date":"20 سبتمبر 2024","last_seen":"منذ دقيقتين","portfolio_count":"3",
+                 "verifications":["email","phone"],"badges":["featured"],
+                 "rating":"4.8","reviews_count":"2","total_completed_projects":"12","active_projects":"1",
+                 "completion_rate":"100.00%","ontime_delivery_rate":"100.00%","rehire_rate":"0.00%",
+                 "communication_success_rate":"20.00%","avg_response_time_minutes":"109"}
+                """,
+            ErrorKind: null,
+            HttpStatus: null,
+            BodyBytes: null,
+            PagesRead: null,
+            CrawledAt: crawledAt);
+
+        // Shorter on purpose: this site publishes less about a freelancer (§3), and its offers feed is
+        // left unread so the two rings show different denominators AND different gaps.
+        yield return new ProfileSnapshot(
+            Id: 0,
+            Source: V3Nafezly,
+            Ok: true,
+            FieldsJson: """
+                {"bio":"أدقّق البيانات وأنظّفها ثم أكتب التقرير.",
+                 "portfolio_count":"4","completed_offers_count":"2"}
+                """,
+            ErrorKind: null,
+            HttpStatus: null,
+            BodyBytes: null,
+            PagesRead: null,
+            CrawledAt: crawledAt);
     }
 
     /// <summary>

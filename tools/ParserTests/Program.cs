@@ -89,6 +89,9 @@ public static class Program
         Run(nameof(TestV4SchemaInvariants), TestV4SchemaInvariants);
         Run(nameof(TestV4ProfilePageContributions), TestV4ProfilePageContributions);
         Run(nameof(TestV4SchemaFieldSelfDescription), TestV4SchemaFieldSelfDescription);
+        Run(nameof(TestV4ProfileCanonIsFieldData), TestV4ProfileCanonIsFieldData);
+        Run(nameof(TestV4CompletenessDenominatorsArePerSource), TestV4CompletenessDenominatorsArePerSource);
+        Run(nameof(TestV4ScrapedFieldParsingIsStrict), TestV4ScrapedFieldParsingIsStrict);
         Run(nameof(TestNafezlyBidderRows), TestNafezlyBidderRows);
         Run(nameof(TestV4CapabilityNeedsExtractor), TestV4CapabilityNeedsExtractor);
         Run(nameof(TestV4AvatarLivesInTheCopySet), TestV4AvatarLivesInTheCopySet);
@@ -1235,6 +1238,17 @@ public static class Program
         // for one assertion. The path is covered the first time a source adds a field — which is the
         // event the gate exists to make loud.
     }
+
+    /// <summary>
+    /// v4 D62: اكتمال is field data, not a branch. See <see cref="V4Completeness"/>.
+    /// </summary>
+    private static void TestV4ProfileCanonIsFieldData() => V4Completeness.VerifyCanonIsFieldData(Check);
+
+    private static void TestV4CompletenessDenominatorsArePerSource() =>
+        V4Completeness.VerifyDenominatorsArePerSource(Check, FindRepoRoot());
+
+    private static void TestV4ScrapedFieldParsingIsStrict() =>
+        V4Completeness.VerifyScrapedFieldParsingIsStrict(Check);
 
     /// <summary>
     /// The contract §10 "growth without branches" proof, in its descriptor form: the registry,

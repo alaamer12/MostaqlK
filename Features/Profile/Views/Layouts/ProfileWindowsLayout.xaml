@@ -6,6 +6,7 @@
              xmlns:vm="clr-namespace:MostaqlK.Features.Profile.ViewModels"
              xmlns:converters="clr-namespace:MostaqlK.UI.DesignSystem.Converters"
              xmlns:rail="clr-namespace:MostaqlK.UI.PlatformComponents.SourceRail"
+             xmlns:ring="clr-namespace:MostaqlK.UI.PlatformComponents.CompletenessRing"
              x:Class="MostaqlK.Features.Profile.Views.Layouts.ProfileWindowsLayout"
              x:DataType="vm:ProfileEntryViewModel"
              FlowDirection="RightToLeft">
@@ -84,9 +85,11 @@
 
                 <!-- Continuous full-page surface (the details/settings grammar): section heads divided by
                      hairlines, no side gutters. Sections whose data has never been read — the site-facts
-                     grid, the read log, the session-gated numbers, the history charts, the completeness
-                     ring — are ABSENT from this file, not empty (R6.9, D11): an empty section reads as a
-                     broken one, and this page must not imply a scrape that never happened. -->
+                     grid, the read log, the session-gated numbers, the history charts — are ABSENT from
+                     this file, not empty (R6.9, D11): an empty section reads as a broken one, and this
+                     page must not imply a scrape that never happened. What dev106 added is the opposite
+                     case: اكتمال and the missing-slot list are ALWAYS computable, because they are a
+                     count over the reference file, and they read as gaps rather than as zeros. -->
                 <ScrollView AutomationId="Profile_ScrollView"
                             IsVisible="{Binding IsLoading, Converter={StaticResource InvertedBoolConverter}}"
                             BackgroundColor="{DynamicResource SurfaceRaised}">
@@ -101,9 +104,15 @@
                                      two affordances the mockup's picker actually offers today — «من ملفي العام» is deliberately
                                      absent, because reading the site's photo needs a profile read that does not exist yet (R6.9). -->
                                 <HorizontalStackLayout Spacing="14">
-                                    <Grid WidthRequest="72" HeightRequest="72">
+                                    <!-- v4 R2.5/D62: the reference ring is drawn around the very face the
+                                         picker owns — one stage, one figure, exactly the mockup's .stage/.arc
+                                         pairing. The ring paints nothing in its centre and is
+                                         input-transparent, so the photo and the initials underneath it stay
+                                         what they were. -->
+                                    <Grid WidthRequest="84" HeightRequest="84">
                                         <Border WidthRequest="72" HeightRequest="72" StrokeThickness="1"
-                                                Stroke="{DynamicResource Border}" Padding="2">
+                                                Stroke="{DynamicResource Border}" Padding="2"
+                                                HorizontalOptions="Center" VerticalOptions="Center">
                                             <Border.StrokeShape><RoundRectangle CornerRadius="36" /></Border.StrokeShape>
                                             <Image Source="{Binding AvatarPhotoSource}" Aspect="AspectFill"
                                                    IsVisible="{Binding HasAvatarPhoto}" />
@@ -112,11 +121,25 @@
                                                HorizontalOptions="Center" VerticalOptions="Center"
                                                IsVisible="{Binding HasAvatarPhoto, Converter={StaticResource InvertedBoolConverter}}"
                                                TextColor="{DynamicResource TextPrimary}" />
+                                        <ring:CompletenessRing Diameter="84"
+                                                               HorizontalOptions="Center" VerticalOptions="Center"
+                                                               Ratio="{Binding CompletenessRatio}"
+                                                               BadgeText="{Binding CompletenessBadgeText}"
+                                                               IsVisible="{Binding HasCompleteness}"
+                                                               AutomationId="Profile_CompletenessRing" />
                                     </Grid>
                                     <VerticalStackLayout Spacing="6" VerticalOptions="Center">
                                         <Label Text="صورتك" FontSize="14" FontFamily="TajawalBold" TextColor="{DynamicResource TextPrimary}" />
                                         <Label Text="تُحفظ على هذا الجهاز لكل منصة على حدها — ولا ترفعها إلى أي موقع."
                                                FontSize="11" FontFamily="Tajawal" TextColor="{DynamicResource TextMuted}" />
+                                        <Label Text="{Binding CompletenessCaptionAr}"
+                                               FontSize="12" FontFamily="TajawalBold"
+                                               TextColor="{DynamicResource BrandInk}"
+                                               IsVisible="{Binding HasCompleteness}" />
+                                        <Label Text="{Binding CompletenessLegendAr}"
+                                               FontSize="11" FontFamily="Tajawal"
+                                               TextColor="{DynamicResource TextMuted}"
+                                               IsVisible="{Binding HasCompleteness}" />
                                         <HorizontalStackLayout Spacing="10">
                                             <ds:PressableButton Text="اختر صورة" Command="{Binding ChoosePhotoCommand}"
                                                                 BackgroundColor="{DynamicResource BrandSoft}" BorderWidth="0" Padding="14,8"
@@ -298,6 +321,85 @@
                                     <Label Text="قيمة كل عرض قدّمته · فارق السعر عند الخسارة · معدل توظيف صاحب المشروع · نتائج عروضك واحدةً واحدة"
                                            FontSize="11" FontFamily="Tajawal"
                                            TextColor="{DynamicResource TextMuted}" />
+                                </VerticalStackLayout>
+
+                                <!-- v4 R2.5/R2.6/D62: the exact list of empty reference slots, split by WHY
+                                     each one is empty — a slot you can type, a slot only a public read
+                                     yields, and a slot the site sends to nobody but a session. Three
+                                     headings and no verdict, because this is maturity (R2.6) not quality,
+                                     and the page that says «أضف» would be advice (R1.9). -->
+                                <BoxView HeightRequest="1" Color="{DynamicResource Border}"
+                                          IsVisible="{Binding HasGaps}" />
+                                <VerticalStackLayout Spacing="12" IsVisible="{Binding HasGaps}">
+                                    <HorizontalStackLayout Spacing="12" VerticalOptions="Center">
+                                        <Label Text="الناقص مقابل الملف المرجعي" FontSize="15" FontFamily="TajawalBold"
+                                               VerticalOptions="Center" TextColor="{DynamicResource TextPrimary}" />
+                                        <Label Text="ثلاثة أنواع من الفراغ، ولكل نوع سبب مختلف"
+                                               FontSize="11" FontFamily="Tajawal"
+                                               VerticalOptions="Center" TextColor="{DynamicResource TextMuted}" />
+                                    </HorizontalStackLayout>
+
+                                    <VerticalStackLayout Spacing="6" IsVisible="{Binding HasMissingToEnter}">
+                                        <Label Text="تُملأ من هذه الصفحة" FontSize="12" FontFamily="TajawalBold"
+                                               TextColor="{DynamicResource TextSecondary}" />
+                                        <FlexLayout BindableLayout.ItemsSource="{Binding MissingToEnter}"
+                                                    Wrap="Wrap" Direction="Row">
+                                            <BindableLayout.ItemTemplate>
+                                                <DataTemplate x:DataType="x:String">
+                                                    <Border Padding="12,4" Margin="0,0,8,8"
+                                                            BackgroundColor="{DynamicResource SurfaceSunken}"
+                                                            StrokeThickness="1" Stroke="{DynamicResource Border}">
+                                                        <Border.StrokeShape><RoundRectangle CornerRadius="6" /></Border.StrokeShape>
+                                                        <Label Text="{Binding .}" FontSize="12" FontFamily="Tajawal"
+                                                               VerticalOptions="Center"
+                                                               TextColor="{DynamicResource TextPrimary}" />
+                                                    </Border>
+                                                </DataTemplate>
+                                            </BindableLayout.ItemTemplate>
+                                        </FlexLayout>
+                                    </VerticalStackLayout>
+
+                                    <VerticalStackLayout Spacing="6" IsVisible="{Binding HasMissingFromPublicRead}">
+                                        <Label Text="يقرؤها التطبيق من ملفك العام — لم تُقرأ بعد"
+                                               FontSize="12" FontFamily="TajawalBold"
+                                               TextColor="{DynamicResource TextSecondary}" />
+                                        <FlexLayout BindableLayout.ItemsSource="{Binding MissingFromPublicRead}"
+                                                    Wrap="Wrap" Direction="Row">
+                                            <BindableLayout.ItemTemplate>
+                                                <DataTemplate x:DataType="x:String">
+                                                    <Border Padding="12,4" Margin="0,0,8,8"
+                                                            BackgroundColor="Transparent"
+                                                            StrokeThickness="1" Stroke="{DynamicResource Border}">
+                                                        <Border.StrokeShape><RoundRectangle CornerRadius="6" /></Border.StrokeShape>
+                                                        <Label Text="{Binding .}" FontSize="12" FontFamily="Tajawal"
+                                                               VerticalOptions="Center"
+                                                               TextColor="{DynamicResource TextMuted}" />
+                                                    </Border>
+                                                </DataTemplate>
+                                            </BindableLayout.ItemTemplate>
+                                        </FlexLayout>
+                                    </VerticalStackLayout>
+
+                                    <VerticalStackLayout Spacing="6" IsVisible="{Binding HasMissingNeedsSession}">
+                                        <Label Text="لا يرسلها الموقع إلا لجلسة — مقفلة لا مخمَّنة"
+                                               FontSize="12" FontFamily="TajawalBold"
+                                               TextColor="{DynamicResource TextSecondary}" />
+                                        <FlexLayout BindableLayout.ItemsSource="{Binding MissingNeedsSession}"
+                                                    Wrap="Wrap" Direction="Row">
+                                            <BindableLayout.ItemTemplate>
+                                                <DataTemplate x:DataType="x:String">
+                                                    <Border Padding="12,4" Margin="0,0,8,8"
+                                                            BackgroundColor="{DynamicResource SurfaceSunken}"
+                                                            StrokeThickness="0">
+                                                        <Border.StrokeShape><RoundRectangle CornerRadius="6" /></Border.StrokeShape>
+                                                        <Label Text="{Binding .}" FontSize="12" FontFamily="Tajawal"
+                                                               VerticalOptions="Center"
+                                                               TextColor="{DynamicResource TextMuted}" />
+                                                    </Border>
+                                                </DataTemplate>
+                                            </BindableLayout.ItemTemplate>
+                                        </FlexLayout>
+                                    </VerticalStackLayout>
                                 </VerticalStackLayout>
 
                                 <Label Text="تستهلكها عوامل الميزانية مقابل نطاقك، والسرعة مقابل موعد المشروع، والتفرّغ. ما عداها في هذه الصفحة يقرؤه التطبيق من ملفك ولا يُدخل يدويًا."

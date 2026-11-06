@@ -118,6 +118,15 @@ public interface ISourceDescriptor
     /// </summary>
     public WinnabilityProfileTable? Winnability => null;
 
+    /// <summary>
+    /// This source's reference profile (v4 R2.4 / D4 / D62) — the field set its own site can show for a
+    /// freelancer, as module data consumed by the shared <c>ProfileCompletenessEngine</c>. Null means the
+    /// source declares no reference file, and the profile page then omits اكتمال entirely rather than
+    /// drawing a zero (R6.9). A source adds slots by editing its own list; no engine changes and no
+    /// source-name branch appears anywhere.
+    /// </summary>
+    public ProfileCanon? ProfileCanon => null;
+
     /// <summary>Key into <c>app_secrets</c> for this source's session cookie.</summary>
     public string CookieSecretKey { get; }
 

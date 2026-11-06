@@ -54,6 +54,13 @@ public sealed class MostaqlSource : ISourceDescriptor
     public SelectorMap Selectors => MostaqlSelectors.Selectors;
 
     /// <summary>
+    /// v4 R2.4/D62: this site's reference profile is <see cref="MostaqlProfileCanon"/> — the field set
+    /// the owner's own Mostaql extractor defines, and nothing else. The shared completeness engine reads
+    /// it; this module is the only place these Arabic labels and slugs appear.
+    /// </summary>
+    public ProfileCanon? ProfileCanon => MostaqlProfileCanon.Build;
+
+    /// <summary>
     /// Seeds the CURRENT field order the desktop details/card UI assumes (title + description
     /// first, then the "بطاقة المشروع" meta rows in panel order, skills, attachments, and the
     /// owner card rows top-to-bottom). Schema-driven rendering consumes this in Phase B4;

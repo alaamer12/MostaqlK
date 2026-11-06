@@ -75,6 +75,13 @@ public sealed class NafezlySource : ISourceDescriptor
     public SelectorMap Selectors => NafezlySelectors.Selectors;
 
     /// <summary>
+    /// v4 R2.4/D62: this site's reference profile is <see cref="NafezlyProfileCanon"/> — nine slots,
+    /// because that is what this site publishes about a freelancer. The shorter list is the reason a
+    /// Nafezly اكتمال figure is not comparable with a Mostaql one, and no code anywhere compares them.
+    /// </summary>
+    public ProfileCanon? ProfileCanon => NafezlyProfileCanon.Build;
+
+    /// <summary>
     /// Seeds the CURRENT field order nafezly's details/card UI will assume: title + description
     /// first, then the بطاقة المشروع meta rows in panel order (status/published/duration/budget/
     /// proposals), skills, then the poster and (nafezly-only) executor blocks. Schema-driven

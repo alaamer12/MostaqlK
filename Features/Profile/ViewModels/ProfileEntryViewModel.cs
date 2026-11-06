@@ -1,6 +1,7 @@
 ﻿using System.Collections.ObjectModel;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using MostaqlK.Core.Analysis;
 using MostaqlK.Core.Sources;
 using MostaqlK.Infrastructure.Database;
 using MostaqlK.Models;
@@ -153,15 +154,17 @@ public sealed partial class ProfileEditCell : ObservableObject
     [RelayCommand]
     private void Clear()
     {
-        if (HasValue)
-        {
-            _onChanged();
-        }
-
+        var wasFilled = HasValue;
         Value = null;
         SelectedOption = null;
         TypedNumber = string.Empty;
         IsEditing = false;
+
+        // Measured after the value is gone, because R2.5 promises the figure moves with the edit.
+        if (wasFilled)
+        {
+            _onChanged();
+        }
     }
 }
 
@@ -194,9 +197,18 @@ public sealed partial class ProfileEntryViewModel : ObservableObject
     private readonly GlobalAppStatusService _globalStatus;
     private readonly MostaqlK.Services.IProfileAvatarStore _avatars;
     private readonly IReadOnlyDictionary<SourceId, ISourceSessionProbe> _probes;
+    private readonly IProfileSnapshotRepository _snapshots;
 
     private SourceId _source = SourceId.Default;
     private UserProfile? _loaded;
+
+    /// <summary>The ACTIVE source's reference file, read once per load. Null means this source declares none.</summary>
+    private ProfileCanon? _canon;
+
+    /// <summary>The field set of the newest usable crawl, keyed by canon slug. Empty until a read exists.</summary>
+    private IReadOnlyDictionary<string, string?> _scraped = ProfileFacts.NoScrape;
+
+    private CompletenessResult _completeness = CompletenessResult.NoCanon;
 
     public ProfileEntryViewModel(
         IUserProfileRepository profiles,
@@ -205,7 +217,8 @@ public sealed partial class ProfileEntryViewModel : ObservableObject
         ActivePipeline activePipeline,
         GlobalAppStatusService globalStatus,
         MostaqlK.Services.IProfileAvatarStore avatars,
-        IEnumerable<ISourceSessionProbe> probes)
+        IEnumerable<ISourceSessionProbe> probes,
+        IProfileSnapshotRepository snapshots)
     {
         _profiles = profiles;
         _settings = settings;
@@ -218,6 +231,7 @@ public sealed partial class ProfileEntryViewModel : ObservableObject
         // difference matters, because D10 exists precisely to stop an unknown from being read
         // as an answer.
         _probes = probes.ToDictionary(x => x.Source, x => x);
+        _snapshots = snapshots;
         StatusMessage = string.Empty;
         NewSkillText = string.Empty;
         SourceNameAr = string.Empty;
@@ -370,6 +384,93 @@ public sealed partial class ProfileEntryViewModel : ObservableObject
         _ => "يُقرأ فقط حين تُقبل الجلسة — وإلا يبقى مقفلًا لا مخمَّنًا.",
     };
 
+    // ================= v4 R2.5 / R2.6 / D62: اكتمال مقابل الملف المرجعي =================
+
+    /// <summary>
+    /// The missing canon slots the user can fill on this page. R2.5 is the reason this is a live
+    /// collection rather than a saved-row read: an empty reference slot is a row to fill, and filling it
+    /// moves the figure before anything is written.
+    /// </summary>
+    public ObservableCollection<string> MissingToEnter { get; } = [];
+
+    /// <summary>Slots only a public read of the profile page can produce — «absent, not empty» (R6.9).</summary>
+    public ObservableCollection<string> MissingFromPublicRead { get; } = [];
+
+    /// <summary>Slots the site never sends an anonymous reader (R4.13, §4.6): locked, and said so.</summary>
+    public ObservableCollection<string> MissingNeedsSession { get; } = [];
+
+    /// <summary>False when the source ships no reference file: the whole section is omitted, not zeroed.</summary>
+    public bool HasCompleteness => _completeness.HasCanon;
+
+    public bool HasGaps => _completeness.Gaps.Count > 0;
+
+    /// <summary>The three gap headings render only over the kinds this source actually has gaps in.</summary>
+    public bool HasMissingToEnter => MissingToEnter.Count > 0;
+
+    public bool HasMissingFromPublicRead => MissingFromPublicRead.Count > 0;
+
+    public bool HasMissingNeedsSession => MissingNeedsSession.Count > 0;
+
+    /// <summary>The swept share the ring draws — the engine's ratio, unmodified.</summary>
+    public double CompletenessRatio => _completeness.Ratio;
+
+    public string CompletenessBadgeText =>
+        _completeness.HasCanon ? FormatScore(_completeness.ScoreOutOf10) + "/10" : string.Empty;
+
+    /// <summary>The mockup's own line («اكتمال 7.5/10 مقابل الملف المرجعي»), with this source's figure.</summary>
+    public string CompletenessCaptionAr =>
+        _completeness.HasCanon
+            ? "اكتمال " + FormatScore(_completeness.ScoreOutOf10) + "/10 مقابل الملف المرجعي لهذه المنصة"
+            : string.Empty;
+
+    /// <summary>
+    /// How the number was made, in one sentence, because a figure whose arithmetic is hidden is advice
+    /// (R1.9). Every slot counts once and nothing is weighted — the reason this page can state a number
+    /// while the winnability weights are still deferred (D44, §9.2 item 10).
+    /// </summary>
+    public string CompletenessLegendAr => _completeness.HasCanon
+        ? "كل خانة من " + _completeness.Total + " خانات المرجع تُحسب مرة واحدة بلا أوزان: "
+          + _completeness.Filled + " موجودة = " + FormatScore(_completeness.ScoreOutOf10) + " من 10. "
+          + "هذا نضج الملف لا جودة صاحبه، والمرجع نفسه يختلف بين المنصتين."
+        : string.Empty;
+
+    private static string FormatScore(double score) =>
+        score.ToString("0.#", System.Globalization.CultureInfo.InvariantCulture);
+
+    /// <summary>
+    /// Re-measures against what the form holds right now, not against the saved row, so R2.5's promise
+    /// — completing a row visibly raises اكتمال — is true while the user types.
+    /// </summary>
+    private void MeasureCompleteness()
+    {
+        _completeness = ProfileCompletenessEngine.Measure(_canon, new ProfileFacts(BuildDraft(), _scraped));
+        FillGaps();
+        RaiseShape();
+    }
+
+    private void FillGaps()
+    {
+        MissingToEnter.Clear();
+        MissingFromPublicRead.Clear();
+        MissingNeedsSession.Clear();
+
+        foreach (var gap in _completeness.Gaps)
+        {
+            switch (gap.Fill)
+            {
+                case ProfileCanonFill.UserEdits:
+                    MissingToEnter.Add(gap.LabelAr);
+                    break;
+                case ProfileCanonFill.SessionRead:
+                    MissingNeedsSession.Add(gap.LabelAr);
+                    break;
+                default:
+                    MissingFromPublicRead.Add(gap.LabelAr);
+                    break;
+            }
+        }
+    }
+
     [RelayCommand]
     public Task LoadAsync() => LoadAsync(_globalStatus.ActiveSource);
 
@@ -380,6 +481,7 @@ public sealed partial class ProfileEntryViewModel : ObservableObject
         var descriptor = _registry.Get(source);
         SourceNameAr = descriptor.DisplayNameAr;
         CurrencySuffix = descriptor.CurrencySuffix;
+        _canon = descriptor.ProfileCanon;
         EnsureCells();
         Cell(TargetBandKey).SubAr = descriptor.CurrencySuffix;
         AvatarPhotoPath = _avatars.TryGetPhotoPath(source);
@@ -417,6 +519,7 @@ public sealed partial class ProfileEntryViewModel : ObservableObject
 
             InitialsText = InitialsOf(_loaded?.Username);
             IsDirty = false;
+            await LoadScrapedFieldsAsync(source);
         }
         catch (Exception ex)
         {
@@ -429,8 +532,29 @@ public sealed partial class ProfileEntryViewModel : ObservableObject
         finally
         {
             IsLoading = false;
+            MeasureCompleteness();
             RaiseShape();
         }
+    }
+
+    /// <summary>
+    /// The field set of the newest <em>usable</em> crawl (R2.8): a failed snapshot row is never read, and
+    /// having no snapshot at all is not an error — it is the ordinary state of a profile nobody has read
+    /// yet, which the ring reports as missing slots rather than as zeros.
+    /// </summary>
+    private async Task LoadScrapedFieldsAsync(SourceId source)
+    {
+        var latest = await _snapshots.GetLatestOkAsync(source);
+        if (!latest.IsOk)
+        {
+            MostaqlK.Services.Diagnostics.InteractionLogger.Failure("Profile.Snapshots", latest.Error);
+            _scraped = ProfileFacts.NoScrape;
+            return;
+        }
+
+        _scraped = latest.Value is { } snapshot
+            ? ProfileFacts.ParseScrapedFields(snapshot.FieldsJson)
+            : ProfileFacts.NoScrape;
     }
 
     [RelayCommand]
@@ -476,14 +600,12 @@ public sealed partial class ProfileEntryViewModel : ObservableObject
         IsSaving = true;
         try
         {
-            var next = (_loaded ?? new UserProfile { Source = _source }) with
-            {
-                TargetBand = Cell(TargetBandKey).Value,
-                Availability = Cell(AvailabilityKey).Value,
-                UsualSpeedDays = Cell(DeliveryKey).NumberOrNull,
-                Skills = Skills.Select(s => new ProfileTag(s.Slug, s.Name)).ToList(),
-                Interests = Interests.Select(i => new ProfileTag(i.Slug, i.Name)).ToList(),
-            };
+            var next = BuildDraft();
+
+            // R2.6: the row stores the exact list of missing canon slots, measured over the same facts
+            // the ring was drawn from, so the persisted figure and the painted one cannot diverge.
+            var measured = ProfileCompletenessEngine.Measure(_canon, new ProfileFacts(next, _scraped));
+            next = next with { CompletenessMissing = measured.MissingKeys };
 
             var written = await _profiles.UpsertAsync(next);
             if (!written.IsOk)
@@ -493,6 +615,8 @@ public sealed partial class ProfileEntryViewModel : ObservableObject
             }
 
             _loaded = next;
+            _completeness = measured;
+            FillGaps();
             DeriveQuery();
             IsDirty = false;
             StatusMessage = "حُفظ.";
@@ -570,6 +694,20 @@ public sealed partial class ProfileEntryViewModel : ObservableObject
     private ProfileEditCell Cell(string key) => Cells.First(c => c.Key == key);
 
     /// <summary>
+    /// The profile as the form currently holds it, saved or not. Both the measurement and the write read
+    /// this one projection, which is what lets R2.5's figure move while the user types without the page
+    /// ever storing a half-edited row.
+    /// </summary>
+    private UserProfile BuildDraft() => (_loaded ?? new UserProfile { Source = _source }) with
+    {
+        TargetBand = Cell(TargetBandKey).Value,
+        Availability = Cell(AvailabilityKey).Value,
+        UsualSpeedDays = Cell(DeliveryKey).NumberOrNull,
+        Skills = Skills.Select(s => new ProfileTag(s.Slug, s.Name)).ToList(),
+        Interests = Interests.Select(i => new ProfileTag(i.Slug, i.Name)).ToList(),
+    };
+
+    /// <summary>
     /// R2.1: the per-source query string is an OUTPUT of the stored interest tags, built by the same
     /// composer the wizard uses, so the two writers cannot disagree about what the feed filters on.
     /// </summary>
@@ -611,6 +749,10 @@ public sealed partial class ProfileEntryViewModel : ObservableObject
         {
             IsDirty = true;
         }
+
+        // Every edit path in this page funnels through here, so this is where R2.5's promise is kept:
+        // the ring and the missing list are re-measured on the keystroke, not on the save.
+        MeasureCompleteness();
     }
 
     private void RaiseShape()
@@ -623,5 +765,14 @@ public sealed partial class ProfileEntryViewModel : ObservableObject
         OnPropertyChanged(nameof(IsNewProfile));
         OnPropertyChanged(nameof(HasAnythingToSave));
         OnPropertyChanged(nameof(InitialsText));
+        OnPropertyChanged(nameof(HasCompleteness));
+        OnPropertyChanged(nameof(HasGaps));
+        OnPropertyChanged(nameof(CompletenessRatio));
+        OnPropertyChanged(nameof(CompletenessBadgeText));
+        OnPropertyChanged(nameof(CompletenessCaptionAr));
+        OnPropertyChanged(nameof(CompletenessLegendAr));
+        OnPropertyChanged(nameof(HasMissingToEnter));
+        OnPropertyChanged(nameof(HasMissingFromPublicRead));
+        OnPropertyChanged(nameof(HasMissingNeedsSession));
     }
 }
