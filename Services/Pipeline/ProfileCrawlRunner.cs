@@ -1,4 +1,3 @@
-using System.Text.Json;
 using MostaqlK.Core.Sources;
 using MostaqlK.Infrastructure.Database;
 using MostaqlK.Models;
@@ -69,16 +68,10 @@ public sealed class ProfileCrawlRunner
                 return;
             }
 
-            var row = new ProfileSnapshot(
-                Id: 0,
-                Source: _read.Source,
-                Ok: result.Ok,
-                FieldsJson: result.Ok ? Serialize(result.Fields) : null,
-                ErrorKind: result.Ok ? null : result.ErrorKind,
-                HttpStatus: result.HttpStatus,
-                BodyBytes: result.BodyBytes,
-                PagesRead: result.PagesRead,
-                CrawledAt: DateTimeOffset.UtcNow);
+            // The mapping from "what the read answered" to "what the store keeps" lives on the result
+            // itself, because that is the line a failed crawl must not be able to cross (D39) and
+            // because keeping it pure lets the headless store tests prove it without a pipeline.
+            var row = result.ToSnapshot(_read.Source);
 
             var inserted = await _snapshots.InsertAsync(row, cancellationToken);
             if (inserted.IsError)
@@ -119,14 +112,4 @@ public sealed class ProfileCrawlRunner
             CrashReporter.Report("ProfileCrawlRunner.RunIfDueAsync", ex, isFatal: false);
         }
     }
-
-    /// <summary>
-    /// Canon-keyed values, in the derived shape manual entry produces (R1.6), so the two writers are
-    /// indistinguishable to the reader. Arabic text survives as escaped JSON, which parses back
-    /// identical; the reader is <see cref="ProfileFacts.ParseScrapedFields"/> and it tolerates exactly
-    /// this shape.
-    /// </summary>
-    private static string Serialize(IReadOnlyDictionary<string, string?> fields)
-        => JsonSerializer.Serialize(new Dictionary<string, string?>(
-            fields, StringComparer.Ordinal));
 }

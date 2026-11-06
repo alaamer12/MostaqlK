@@ -44,6 +44,7 @@ internal static class Program
             TestCrossSourceCollision(Path.Combine(dir, "upgrade.db"));
             TestNafezlyBandCoexistence(Path.Combine(dir, "coexist.db"));
             TestProfileSnapshotIsolation(Path.Combine(dir, "snapshots.db"));
+            TestProfileReadMapping(Path.Combine(dir, "readmapping.db"));
             TestPerformerSourceIsolation(Path.Combine(dir, "performers.db"));
             TestUserProfileStructuredAndIsolated(Path.Combine(dir, "userprofile.db"));
             TestBidderRowsArePerSourceAndPerProject(Path.Combine(dir, "bidders.db"));
@@ -821,6 +822,71 @@ internal static class Program
         repo.PruneToNewestAsync(mq, 20).GetAwaiter().GetResult();
         Check(CountSource(dbPath, "mostaql") == 20, $"mostaql pruned to newest 20 (got {CountSource(dbPath, "mostaql")})");
         Check(CountSource(dbPath, "nafezly") == 1, "pruning mostaql deleted zero nafezly rows (retention is per-source)");
+    }
+
+    /// <summary>
+    /// dev116: what a crawl answer becomes on disk, proven through the real store on its own database.
+    /// Kept separate from <see cref="TestProfileSnapshotIsolation"/> because that section deliberately
+    /// leaves rows stamped seconds into the future to exercise retention — and "newest ok=1 wins" is
+    /// only meaningful when the writer controls the ordering. (The first version of this test ran
+    /// inside that section and failed for exactly that reason: the code was right, the assertion was
+    /// sitting in someone else's data.)
+    /// </summary>
+    private static void TestProfileReadMapping(string dbPath)
+    {
+        Console.WriteLine("== v4 ProfileReadResult -> snapshot mapping and writer/reader agreement ==");
+        File.Delete(dbPath);
+        var factory = new SqliteConnectionFactory(dbPath);
+        using (factory.CreateConnection()) { }
+
+        var repo = new ProfileSnapshotRepository(factory);
+        var mq = SourceId.From("mostaql");
+        var fields = new Dictionary<string, string?>
+        {
+            ["name"] = "فلان",
+            ["completion_rate"] = "جيد جدًا",
+            ["rating"] = "0",
+            ["skills"] = "a, b, c",
+            ["bio"] = null,
+        };
+
+        var goodRow = new ProfileReadResult(true, fields, null, 200, 75_864, 1).ToSnapshot(mq);
+        Check(goodRow.Ok && goodRow.ErrorKind is null, "an ok read maps to an ok row with no error kind");
+        Check(goodRow.FieldsJson is not null && !goodRow.FieldsJson.Contains("75864"),
+            "the ok row carries fields, and measurement bytes are not inside the payload");
+
+        // The D39 line: a failed attempt that still hands over fields must not be able to store them.
+        var deadRow = new ProfileReadResult(false, fields, "session_expired", 200, 2_219, 0).ToSnapshot(mq);
+        Check(!deadRow.Ok && deadRow.FieldsJson is null,
+            "a failed read maps to FieldsJson=NULL even though the caller supplied field values");
+        Check(deadRow.ErrorKind == "session_expired", "the failure kind survives the mapping for the UI to name");
+
+        // An "ok" answer that found nothing is not a profile: it must degrade to parse_empty rather
+        // than write an empty-but-successful row the projection would read as a real profile.
+        var nothingRow = new ProfileReadResult(
+            true, new Dictionary<string, string?>(StringComparer.Ordinal), null, 200, 500, 1).ToSnapshot(mq);
+        Check(!nothingRow.Ok && nothingRow.ErrorKind == "parse_empty",
+            "an ok read with zero fields becomes a parse_empty failure, not an empty success");
+
+        long mappedGood = repo.InsertAsync(goodRow).GetAwaiter().GetResult().Value;
+        repo.InsertAsync(nothingRow).GetAwaiter().GetResult();
+        repo.InsertAsync(deadRow).GetAwaiter().GetResult();
+        var surviving = repo.GetLatestOkAsync(mq).GetAwaiter().GetResult().Value;
+        Check(surviving is not null && surviving.Id == mappedGood,
+            $"the two later failures cannot displace the earlier good read (got id={surviving?.Id})");
+        Check(StoredFieldsJson(dbPath, mappedGood) is not null, "the good mapped row kept its fields on disk");
+
+        // Writer and reader must agree: this is the exact pair dev115's parser and dev116's runner
+        // produce, and the canon judges whatever this call returns.
+        var parsedBack = ProfileFacts.ParseScrapedFields(surviving!.FieldsJson);
+        Check(parsedBack.TryGetValue("completion_rate", out var completion) && completion == "جيد جدًا",
+            $"the band word round-trips through the writer and reader (got «{completion}»)");
+        Check(parsedBack.TryGetValue("rating", out var ratingBack) && ratingBack == "0",
+            "an answered-but-zero rating survives as an answer, not as an absence");
+        Check(parsedBack.TryGetValue("skills", out var skillsBack) && skillsBack == "a, b, c",
+            $"the flattened skill list comes back intact (got «{skillsBack}»)");
+        Check(!parsedBack.ContainsKey("bio") || parsedBack["bio"] is null,
+            "a null field stays unfilled rather than reading as an answer");
     }
 
     // v4 R3: drive the REAL PerformerRepository to prove the composite (source_id, performer_key)

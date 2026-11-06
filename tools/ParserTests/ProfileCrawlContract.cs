@@ -79,8 +79,23 @@ internal static class ProfileCrawlContract
             runnerText.Contains("SnapshotsKeptPerSource = 20", StringComparison.Ordinal));
         check("pruning is scoped to the one source that was just written",
             runnerText.Contains("PruneToNewestAsync(_read.Source, SnapshotsKeptPerSource", StringComparison.Ordinal));
-        check("a failed read stores no fields, so it can never poison the projection",
-            runnerText.Contains("Ok ? Serialize(result.Fields) : null", StringComparison.Ordinal));
+
+        // dev117 moved the row mapping onto the result, so the "a failed read stores no fields"
+        // guarantee has exactly one author. Asserted on that author, and asserted to be ABSENT from
+        // the scheduler — a second place that builds rows is how the guarantee gets an exception.
+        var seam = Path.Combine(root, "Core", "Sources", "ISourceProfileRead.cs");
+        var seamText = File.Exists(seam) ? File.ReadAllText(seam) : string.Empty;
+        check("the failed read's fields are nulled by the one mapping that owns them",
+            seamText.Contains("Ok && Fields.Count > 0 ? SerializeFields(Fields) : null", StringComparison.Ordinal));
+        check("the mapping also withholds the ok flag, not just the payload",
+            seamText.Contains("Ok: Ok && fieldsJson is not null", StringComparison.Ordinal));
+        check("no second author builds snapshot rows in the scheduler",
+            !runnerText.Contains("new ProfileSnapshot(", StringComparison.Ordinal)
+            && !runnerText.Contains("JsonSerializer", StringComparison.Ordinal));
+        check("the row mapping is proven against the real store, not only by these strings",
+            File.Exists(Path.Combine(root, "tools", "DbMigrationTests", "Program.cs"))
+            && File.ReadAllText(Path.Combine(root, "tools", "DbMigrationTests", "Program.cs"))
+                .Contains("TestProfileReadMapping", StringComparison.Ordinal));
         check("the runner swallows its own faults rather than taking the poll loop down",
             runnerText.Contains("catch (OperationCanceledException)", StringComparison.Ordinal)
             && runnerText.Contains("CrashReporter.Report(", StringComparison.Ordinal));

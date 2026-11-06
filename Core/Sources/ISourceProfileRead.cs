@@ -34,6 +34,39 @@ public sealed record ProfileReadResult(
     /// <i>as</i> (no username or no session stored). Deliberately distinct from a failed attempt, so a
     /// user who has never linked an account is not shown as having a broken crawl.</summary>
     public static ProfileReadResult? NotAttempted => null;
+
+    /// <summary>
+    /// The one row this read should produce (v4 R2.8 / D39). Lives on the result rather than inside the
+    /// scheduler for two reasons: the mapping is the part that must never be wrong — a failed read that
+    /// carries its fields forward would let one bad crawl overwrite a good profile — and it is pure, so
+    /// it can be proven against a real SQLite store without dragging the pipeline's fault-reporting
+    /// sinks into a headless harness.
+    /// <para>
+    /// Two invariants the store then relies on: <c>Ok=false</c> stores <b>no</b> fields, and
+    /// <c>Ok=true</c> stores <b>no</b> error kind. The repository enforces both again at insert, which
+    /// is deliberate redundancy on the side of «a failed crawl overwrites nothing».
+    /// </para>
+    /// </summary>
+    public MostaqlK.Models.ProfileSnapshot ToSnapshot(MostaqlK.Core.Sources.SourceId source)
+    {
+        var fieldsJson = Ok && Fields.Count > 0 ? SerializeFields(Fields) : null;
+
+        return new MostaqlK.Models.ProfileSnapshot(
+            Id: 0,
+            Source: source,
+            Ok: Ok && fieldsJson is not null,
+            FieldsJson: fieldsJson,
+            ErrorKind: Ok && fieldsJson is not null ? null : ErrorKind ?? "parse_empty",
+            HttpStatus: HttpStatus,
+            BodyBytes: BodyBytes,
+            PagesRead: PagesRead,
+            CrawledAt: System.DateTimeOffset.UtcNow);
+    }
+
+    /// <summary>Canon-keyed values in the derived shape manual entry produces (R1.6), so the two
+    /// writers are indistinguishable to the reader. Arabic text round-trips through escaped JSON.</summary>
+    private static string SerializeFields(IReadOnlyDictionary<string, string?> fields)
+        => System.Text.Json.JsonSerializer.Serialize(new Dictionary<string, string?>(fields, StringComparer.Ordinal));
 }
 
 /// <summary>

@@ -47,6 +47,10 @@
 		<Compile Include="..\..\Core\Sources\ProfileCanon.cs" Link="Core\Sources\ProfileCanon.cs" />
 		<Compile Include="..\..\Core\Sources\CurrencyPlacement.cs" Link="Core\Sources\CurrencyPlacement.cs" />
 		<Compile Include="..\..\Models\ProfileFacts.cs" Link="Models\ProfileFacts.cs" />
+		<!-- dev116: the read result's mapping to a row is pure, so the D39 promise ("a failed crawl
+		     overwrites nothing") and the writer/reader agreement are proven against the real store
+		     rather than paraphrased by a source scan. -->
+		<Compile Include="..\..\Core\Sources\ISourceProfileRead.cs" Link="Core\Sources\ISourceProfileRead.cs" />
 		<!-- B3: ISourceDescriptor now exposes the typed facet vocabulary, so the pure spec record
 		     links alongside it (empty/passthrough implementations live in the stub above). -->
 		<Compile Include="..\..\Core\Sources\FilterFacetSpec.cs" Link="Core\Sources\FilterFacetSpec.cs" />
