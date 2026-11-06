@@ -95,15 +95,16 @@ This applies to the main agent and to every subagent doing implementation/planni
 | Location | Purpose |
 |----------|---------|
 | [`.repertoire/design/mvp/`](.repertoire/design/mvp/) | The shipped design: `projects.html`, `project-details.html`, `settings.html`, `about.html`, `onboarding.html` |
-| [`.repertoire/design/postmvp/`](.repertoire/design/postmvp/) | Beyond-MVP design, **including the wave in progress**: `postmvp/v3-multisource/` (`projects.html`, `project-details.html`, `settings.html`, `settings-shapes.html`, `README.md`) is the current spec for the multi-source app, and `postmvp/mobile/` is mobile scope. `advanced-search.html` is v2 scope. |
+| [`.repertoire/design/postmvp/`](.repertoire/design/postmvp/) | Beyond-MVP design: `postmvp/v3-multisource/` (`projects.html`, `project-details.html`, `settings.html`, `settings-shapes.html`, `README.md`) is the **shipped** multi-source app spec — do not edit it for v4 features — and `postmvp/mobile/` is mobile scope. `advanced-search.html` is v2 scope. |
+| [`.repertoire/design/postmvp/v4-analysis/`](.repertoire/design/postmvp/v4-analysis/) | **The active wave's spec (v4).** `profile.html` (the per-source profile entry form), `bidders.html` (offer rows per project), `performer-profile.html` (a rival's file), `projects.html` (the feed with the score pill), `README.md`. A page is copied here the first time v4 edits it; until then v4 pages link across to `../v3-multisource/…`, so `project-details.html` and `settings.html` still have one home each. |
 
 > **Trap, verified on disk:** `settings.html` exists in **three** places — `design/mvp/`, `design/postmvp/`,
 > and `design/postmvp/v3-multisource/` — and they are not the same page. Name the full path when reading
 > or changing a mockup; the settings work of dev52-dev59 landed in `postmvp/v3-multisource/settings.html`.
 
 When implementing or reviewing UI, check which folder the mockup actually lives in before treating it as
-current spec: `design/mvp` is what ships today, `design/postmvp/v3-multisource` is what is being built
-now, and the rest of `postmvp` is planned scope.
+current spec: `design/mvp` and `design/postmvp/v3-multisource` are what ships today,
+`design/postmvp/v4-analysis` is what is being built now, and the rest of `postmvp` is planned scope.
 
 ---
 

@@ -1021,18 +1021,37 @@ open unless it says so):
    rather than leaving six blanks that read as a failed read. Either the mockup gains the state or R1.7's
    six acquisition states stay unmocked, which is the decision §5 already flags.
 
-### 9.4 Housekeeping
+### 9.4 Housekeeping — re-checked against the files on 2026-11-06, not against this list's memory
 
-1. *(the README half is resolved by D50)* — `v4-analysis/README.md` lists the four v4 surfaces.
-   **Still open:** no `docs/UNITS.md` rows exist for the units v4 implies (competitor table row, threat
-   pill, bid-economics bubble chart, outcomes bar, score pill, profile form, the read-page log row).
-2. `AGENTS.md` still declares *"v3 is the wave in progress"*; a v4 steering folder now exists.
-3. `.repertoire/.steering/v3/backend-ui-contract.md:100` still says `user_version=4`; code says 5.
-4. `configuration-reference.md` contradicts itself: `settings_notification_grouping_enabled` false at
-   `:44` vs true at `:77`; `max_concurrent_detail_fetches` "2–3" at `:17` vs `2` at `:76`.
-5. Several broken pointers inside the doc chain (`v1/*/README.md` `../base/` depth,
-   `v1/product/search-and-filtering.md`, `fresh-narrows-gull.md` cited by the v3 contract, stale paths in
-   `base/structure.md`).
+1. **PARTLY DONE.** `v4-analysis/README.md` lists the four v4 surfaces (D50). `docs/UNITS.md` now has
+   rows for what actually shipped — `ProfilePage`, `ProfileWindowsLayout`, `ProfileMobileLayout`,
+   `ProfileEditCell` (dev95) and `RailAvatar` (dev102). The remaining units on the original list
+   (competitor table row, threat pill, bid-economics bubble, outcomes bar, score pill, read-page log
+   row) still have no rows because none of them exists yet, which is the correct state: a UNITS row
+   for an unbuilt control is how a doc starts lying about the codebase.
+2. **DONE dev104.** `AGENTS.md` no longer calls v3 the wave in progress: line 40 already declared
+   `v4/` active, and the Design-references table now names
+   `.repertoire/design/postmvp/v4-analysis/` as the active wave's spec with its four pages listed,
+   marks `v3-multisource/` as shipped-and-not-to-edit-for-v4, and the closing rule distinguishes
+   what ships today from what is being built now.
+3. **DONE.** `v3/backend-ui-contract.md:100` reads `user_version=5` and says plainly that v4 extends
+   to 6 via `Migrations/0006_add_competitor_analysis.sql`, documented in the v4 record rather than
+   rewritten into the shipped contract.
+4. **DONE, and verified against the executable authority rather than by picking a side.**
+   `configuration-reference.md` now says `max_concurrent_detail_fetches` default **2** at both `:17`
+   and `:76`, matching `SourceCadence.DefaultParallelDetailFetches = 2` (the catalog row's
+   `DefaultLiteral` reads that constant, so the doc, the catalog and the pool cannot drift apart);
+   and `settings_notification_grouping_enabled` is **true** at both `:44` and `:77`, matching the
+   catalog's `DefaultLiteral = "true"`. The old "2–3" and the false/true split are gone.
+5. **STILL BROKEN, and deliberately outside this wave.** Verified on disk 2026-11-06:
+   `.repertoire/.steering/v1/README.md` does not exist (AGENTS.md does not list it, so nothing is
+   blocked, but any doc that links it is dead); `v1/product/search-and-filtering.md` does not exist;
+   `v1/product/README.md:3` links `../base/product/README.md`, which resolves to
+   `v1/base/product/README.md` and misses — the correct depth from `v1/product/` is `../../base/`;
+   and `v3/backend-ui-contract.md:5` cites a Phase-2 plan `fresh-narrows-gull.md` that is not in the
+   repo. These are v1/v3-chain repairs, not v4 scope, and the plan's Phase 10 named four housekeeping
+   items — this was not one of them. Fixing them means editing shipped-version docs, which is the
+   owner's call, not an agent's side-quest.
 
 ### 9.5 Out of scope for v4, found on this pass
 
