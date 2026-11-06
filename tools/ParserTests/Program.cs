@@ -92,6 +92,7 @@ public static class Program
         Run(nameof(TestV4ProfileCanonIsFieldData), TestV4ProfileCanonIsFieldData);
         Run(nameof(TestV4CompletenessDenominatorsArePerSource), TestV4CompletenessDenominatorsArePerSource);
         Run(nameof(TestV4ScrapedFieldParsingIsStrict), TestV4ScrapedFieldParsingIsStrict);
+        Run(nameof(TestV4PortraitControlsApplyTheirDefaultState), TestV4PortraitControlsApplyTheirDefaultState);
         Run(nameof(TestNafezlyBidderRows), TestNafezlyBidderRows);
         Run(nameof(TestV4CapabilityNeedsExtractor), TestV4CapabilityNeedsExtractor);
         Run(nameof(TestV4AvatarLivesInTheCopySet), TestV4AvatarLivesInTheCopySet);
@@ -1249,6 +1250,9 @@ public static class Program
 
     private static void TestV4ScrapedFieldParsingIsStrict() =>
         V4Completeness.VerifyScrapedFieldParsingIsStrict(Check);
+
+    private static void TestV4PortraitControlsApplyTheirDefaultState() =>
+        V4Completeness.VerifyPortraitControlsApplyTheirDefaultState(Check, FindRepoRoot());
 
     /// <summary>
     /// The contract §10 "growth without branches" proof, in its descriptor form: the registry,

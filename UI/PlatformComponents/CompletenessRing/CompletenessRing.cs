@@ -1,6 +1,6 @@
 using Microsoft.Maui.Controls.Shapes;
 
-namespace MostaqlK.UI.PlatformComponents.CompletenessRing;
+namespace MostaqlK.UI.PlatformComponents.Portrait;
 
 /// <summary>
 /// The completeness ring as one reusable unit (v4 plan §5's «completeness ring»): the swept arc, the
@@ -11,6 +11,12 @@ namespace MostaqlK.UI.PlatformComponents.CompletenessRing;
 /// page's and the module's, so this control cannot acquire a source's opinions. The centre is unpainted
 /// and the whole control is input-transparent, which is what lets a host lay a face or an avatar button
 /// underneath it and still receive the taps.
+/// </para>
+/// <para>
+/// The namespace is <c>Portrait</c>, not the folder's name, because a type and its own namespace
+/// cannot share one identifier: the stage that composes this ring would have resolved
+/// <c>CompletenessRing</c> to the namespace and failed to compile. RailAvatar set the precedent for
+/// a control living in a family namespace rather than its folder's.
 /// </para>
 /// </summary>
 public sealed class CompletenessRing : ContentView
@@ -51,6 +57,11 @@ public sealed class CompletenessRing : ContentView
         };
 
         AutomationProperties.SetName(this, "اكتمال الملف مقابل المرجع");
+
+        // Sized here as well as on change: a host that leaves Diameter at its default never gets a
+        // propertyChanged, and an unscaled GraphicsView paints nothing at all — which is how a ring can
+        // be present, correct, and invisible.
+        ApplySize();
     }
 
     /// <summary>Ring diameter in device-independent pixels; the mockup's avatar stage is 168.</summary>

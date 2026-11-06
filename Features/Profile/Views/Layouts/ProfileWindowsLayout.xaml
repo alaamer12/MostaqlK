@@ -6,7 +6,7 @@
              xmlns:vm="clr-namespace:MostaqlK.Features.Profile.ViewModels"
              xmlns:converters="clr-namespace:MostaqlK.UI.DesignSystem.Converters"
              xmlns:rail="clr-namespace:MostaqlK.UI.PlatformComponents.SourceRail"
-             xmlns:ring="clr-namespace:MostaqlK.UI.PlatformComponents.CompletenessRing"
+             xmlns:stage="clr-namespace:MostaqlK.UI.PlatformComponents.Portrait"
              x:Class="MostaqlK.Features.Profile.Views.Layouts.ProfileWindowsLayout"
              x:DataType="vm:ProfileEntryViewModel"
              FlowDirection="RightToLeft">
@@ -103,31 +103,21 @@
                                 <!-- v4 D22/D23/D52: the user's own picture. Photo / initials / none, in that order, and the
                                      two affordances the mockup's picker actually offers today — «من ملفي العام» is deliberately
                                      absent, because reading the site's photo needs a profile read that does not exist yet (R6.9). -->
-                                <HorizontalStackLayout Spacing="14">
-                                    <!-- v4 R2.5/D62: the reference ring is drawn around the very face the
-                                         picker owns — one stage, one figure, exactly the mockup's .stage/.arc
-                                         pairing. The ring paints nothing in its centre and is
-                                         input-transparent, so the photo and the initials underneath it stay
-                                         what they were. -->
-                                    <Grid WidthRequest="84" HeightRequest="84">
-                                        <Border WidthRequest="72" HeightRequest="72" StrokeThickness="1"
-                                                Stroke="{DynamicResource Border}" Padding="2"
-                                                HorizontalOptions="Center" VerticalOptions="Center">
-                                            <Border.StrokeShape><RoundRectangle CornerRadius="36" /></Border.StrokeShape>
-                                            <Image Source="{Binding AvatarPhotoSource}" Aspect="AspectFill"
-                                                   IsVisible="{Binding HasAvatarPhoto}" />
-                                        </Border>
-                                        <Label Text="{Binding InitialsText}" FontSize="22" FontFamily="TajawalBold"
-                                               HorizontalOptions="Center" VerticalOptions="Center"
-                                               IsVisible="{Binding HasAvatarPhoto, Converter={StaticResource InvertedBoolConverter}}"
-                                               TextColor="{DynamicResource TextPrimary}" />
-                                        <ring:CompletenessRing Diameter="84"
-                                                               HorizontalOptions="Center" VerticalOptions="Center"
-                                                               Ratio="{Binding CompletenessRatio}"
-                                                               BadgeText="{Binding CompletenessBadgeText}"
-                                                               IsVisible="{Binding HasCompleteness}"
-                                                               AutomationId="Profile_CompletenessRing" />
-                                    </Grid>
+                                <HorizontalStackLayout Spacing="20">
+                                    <!-- v4 plan §5's «avatar stage»: the picture, the reference ring and the
+                                         tap that changes the picture are one unit, because the mockup draws
+                                         them as one affordance (.stage, :397-408) — and because an empty
+                                         disc with nothing printed in it reads as a control that failed. -->
+                                    <stage:AvatarStage x:Name="Stage"
+                                                       Diameter="168"
+                                                       PlaceholderText="أنت"
+                                                       PhotoPath="{Binding AvatarPhotoPath}"
+                                                       Initials="{Binding InitialsText}"
+                                                       Ratio="{Binding CompletenessRatio}"
+                                                       BadgeText="{Binding CompletenessBadgeText}"
+                                                       HasSession="{Binding HasLiveSession}"
+                                                       PickRequested="OnStagePickRequested"
+                                                       VerticalOptions="Center" />
                                     <VerticalStackLayout Spacing="6" VerticalOptions="Center">
                                         <Label Text="صورتك" FontSize="14" FontFamily="TajawalBold" TextColor="{DynamicResource TextPrimary}" />
                                         <Label Text="تُحفظ على هذا الجهاز لكل منصة على حدها — ولا ترفعها إلى أي موقع."

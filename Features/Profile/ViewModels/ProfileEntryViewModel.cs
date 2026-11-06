@@ -242,24 +242,15 @@ public sealed partial class ProfileEntryViewModel : ObservableObject
     /// The user's own picture for THIS source (D22/D23/D52). It is a file, not a column: the mockup's
     /// avatar stage offers photo / initials / none, and only the photo has to live outside the profile
     /// row. Uploading never claims to be what the site shows — «من ملفي العام» stays unoffered until a
-    /// profile read exists (R6.9: absent, not empty).
+    /// profile read exists (R6.9: absent, not empty). The stage resolves the path itself, the way the
+    /// rail does, because a bare string bound to <c>Image.Source</c> goes through the resource-name
+    /// lookup on this unpackaged build and paints nothing.
     /// </summary>
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(HasAvatarPhoto))]
-    [NotifyPropertyChangedFor(nameof(AvatarPhotoSource))]
     public partial string? AvatarPhotoPath { get; set; }
 
     public bool HasAvatarPhoto => !string.IsNullOrWhiteSpace(AvatarPhotoPath);
-
-    /// <summary>
-    /// Resolved the way the rail resolves its own logo: by absolute path with a file guard. Binding
-    /// the path string straight to <c>Image.Source</c> is not the same thing on this unpackaged
-    /// Windows build, where a string goes through the resource-name lookup and silently yields blank.
-    /// </summary>
-    public ImageSource? AvatarPhotoSource =>
-        !string.IsNullOrWhiteSpace(AvatarPhotoPath) && File.Exists(AvatarPhotoPath)
-            ? ImageSource.FromFile(AvatarPhotoPath)
-            : null;
 
     public string? InitialsText { get; private set; }
 
@@ -362,6 +353,14 @@ public sealed partial class ProfileEntryViewModel : ObservableObject
     /// <summary>The session-gated section renders only when the probe actually said something.</summary>
     public bool HasSessionInfo =>
         SessionState is SessionProbeState.Alive or SessionProbeState.Expired or SessionProbeState.Blocked;
+
+    /// <summary>
+    /// The portrait's edge (v4 plan §5's avatar stage): with a live session the site can be read and the
+    /// disc keeps its hairline; without one the photo is the user's own to supply, which is what the
+    /// mockup's <c>.stage.manual</c> outline means. Anything short of Alive is "not read", including
+    /// NotProbed — the stage says what the probe knows, and nothing more.
+    /// </summary>
+    public bool HasLiveSession => SessionState == SessionProbeState.Alive;
 
     public string SessionStateAr => SessionState switch
     {
@@ -758,6 +757,7 @@ public sealed partial class ProfileEntryViewModel : ObservableObject
     private void RaiseShape()
     {
         OnPropertyChanged(nameof(HasSessionInfo));
+        OnPropertyChanged(nameof(HasLiveSession));
         OnPropertyChanged(nameof(SessionStateAr));
         OnPropertyChanged(nameof(SessionLockHintAr));
         OnPropertyChanged(nameof(HasSkills));

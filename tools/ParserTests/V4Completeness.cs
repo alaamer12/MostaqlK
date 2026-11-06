@@ -200,4 +200,66 @@ internal static class V4Completeness
         check("a null is not a value", !facts.HasScraped("nothing"));
         check("an absent key is not a value", !facts.HasScraped("never_written"));
     }
+
+    /// <summary>
+    /// The failure a first screenshot caught, made structural. A bindable property whose bound value
+    /// equals its default never raises <c>propertyChanged</c> — so a control that only applies its state
+    /// from those callbacks starts life unsized and invisible: the ring painted nothing and the disc
+    /// printed no word, while every value was correct. The rule is therefore that the constructor paints
+    /// the default state itself.
+    /// </summary>
+    public static void VerifyPortraitControlsApplyTheirDefaultState(Action<string, bool, string?> report, string root)
+    {
+        void check(string name, bool condition, string? detail = null) => report(name, condition, detail);
+
+        var cases = new (string Relative, string[] MustApply)[]
+        {
+            (System.IO.Path.Combine("UI", "PlatformComponents", "CompletenessRing", "CompletenessRing.cs"),
+             ["ApplySize();"]),
+            (System.IO.Path.Combine("UI", "PlatformComponents", "AvatarStage", "AvatarStage.cs"),
+             ["ApplySize();", "ApplyFaceText();", "ApplyEdge();"]),
+        };
+
+        var scanned = 0;
+        foreach (var (relative, applications) in cases)
+        {
+            var text = File.ReadAllText(Path.Combine(root, relative));
+            var className = Path.GetFileNameWithoutExtension(relative);
+
+            // Anchored on the constructor's own signature, not on the first "public" in the file: the
+            // first one is the class declaration, and the slice that follows it ends at the first field
+            // initializer — which is how this gate reported a constructor that never was one.
+            var ctorStart = text.IndexOf($"public {className}()", System.StringComparison.Ordinal);
+            check($"{className}'s constructor is findable", ctorStart >= 0);
+            if (ctorStart < 0)
+            {
+                continue;
+            }
+
+            var ctorEnd = text.IndexOf("\n    }", ctorStart, System.StringComparison.Ordinal);
+            var ctor = text.Substring(ctorStart, ctorEnd - ctorStart);
+            scanned++;
+
+            foreach (var application in applications)
+            {
+                check($"{className} applies {application.TrimEnd(';')} in its constructor",
+                    ctor.Contains(application, System.StringComparison.Ordinal));
+            }
+        }
+
+        // Floor: both portrait controls are scanned, so the gate cannot pass by finding neither.
+        check("both portrait controls are checked", scanned >= 2, $"scanned={scanned}");
+
+        // And the unit is actually used: a layout that re-rolls its own disc is a second implementation
+        // of the thing it was meant to replace.
+        foreach (var layout in new[] { "ProfileWindowsLayout", "ProfileMobileLayout" })
+        {
+            var xaml = File.ReadAllText(Path.Combine(
+                root, "Features", "Profile", "Views", "Layouts", layout + ".xaml"));
+            check($"{layout} composes the AvatarStage unit",
+                xaml.Contains("stage:AvatarStage", System.StringComparison.Ordinal));
+            check($"{layout} does not hand-roll a second portrait",
+                !xaml.Contains("Source=\"{Binding AvatarPhoto", System.StringComparison.Ordinal));
+        }
+    }
 }

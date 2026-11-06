@@ -16,6 +16,19 @@ public partial class ProfileWindowsLayout : ContentView
         BindingContext = viewModel;
     }
 
+    /// <summary>
+    /// The stage's own tap is the mockup's <c>.face-btn</c>: pressing the portrait opens the picker. It
+    /// runs the page's existing command rather than a second one, so the photo still arrives through
+    /// <c>IProfileAvatarStore</c> and the two affordances cannot drift.
+    /// </summary>
+    private void OnStagePickRequested(object? sender, EventArgs e)
+    {
+        if (BindingContext is ProfileEntryViewModel viewModel && viewModel.ChoosePhotoCommand.CanExecute(null))
+        {
+            viewModel.ChoosePhotoCommand.Execute(null);
+        }
+    }
+
     private async void OnProjectsNavClicked(object? sender, EventArgs e)
     {
         await AppRoutes.NavigateAsync(AppRoutes.Projects);

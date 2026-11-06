@@ -1,7 +1,7 @@
 using Microsoft.Maui.Graphics;
 using MostaqlK.UI.DesignSystem.Tokens;
 
-namespace MostaqlK.UI.PlatformComponents.CompletenessRing;
+namespace MostaqlK.UI.PlatformComponents.Portrait;
 
 /// <summary>
 /// The reference-profile ring: a track circle in the theme's hairline colour and a brand arc whose

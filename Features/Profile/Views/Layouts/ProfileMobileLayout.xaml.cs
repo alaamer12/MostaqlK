@@ -15,6 +15,15 @@ public partial class ProfileMobileLayout : ContentView
         BindingContext = viewModel;
     }
 
+    /// <summary>Pressing the portrait opens the picker — the page's existing command, not a second one.</summary>
+    private void OnStagePickRequested(object? sender, EventArgs e)
+    {
+        if (BindingContext is ProfileEntryViewModel viewModel && viewModel.ChoosePhotoCommand.CanExecute(null))
+        {
+            viewModel.ChoosePhotoCommand.Execute(null);
+        }
+    }
+
     private async void OnProjectsNavClicked(object? sender, EventArgs e)
     {
         await AppRoutes.NavigateAsync(AppRoutes.Projects);

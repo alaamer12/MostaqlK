@@ -5,7 +5,7 @@
              xmlns:ds="clr-namespace:MostaqlK.UI.DesignSystem"
              xmlns:vm="clr-namespace:MostaqlK.Features.Profile.ViewModels"
              xmlns:converters="clr-namespace:MostaqlK.UI.DesignSystem.Converters"
-             xmlns:ring="clr-namespace:MostaqlK.UI.PlatformComponents.CompletenessRing"
+             xmlns:stage="clr-namespace:MostaqlK.UI.PlatformComponents.Portrait"
              x:Class="MostaqlK.Features.Profile.Views.Layouts.ProfileMobileLayout"
              x:DataType="vm:ProfileEntryViewModel"
              FlowDirection="RightToLeft">
@@ -71,28 +71,22 @@
                         <!-- v4 D22/D23/D52: the user's own picture. Photo / initials / none, in that order, and the
                              two affordances the mockup's picker actually offers today — «من ملفي العام» is deliberately
                              absent, because reading the site's photo needs a profile read that does not exist yet (R6.9). -->
-                        <HorizontalStackLayout Spacing="14">
-                            <Grid WidthRequest="76" HeightRequest="76">
-                                <Border WidthRequest="64" HeightRequest="64" StrokeThickness="1"
-                                        Stroke="{DynamicResource Border}" Padding="2"
-                                        HorizontalOptions="Center" VerticalOptions="Center">
-                                    <Border.StrokeShape><RoundRectangle CornerRadius="32" /></Border.StrokeShape>
-                                    <Image Source="{Binding AvatarPhotoSource}" Aspect="AspectFill"
-                                           IsVisible="{Binding HasAvatarPhoto}" />
-                                </Border>
-                                <Label Text="{Binding InitialsText}" FontSize="20" FontFamily="TajawalBold"
-                                       HorizontalOptions="Center" VerticalOptions="Center"
-                                       IsVisible="{Binding HasAvatarPhoto, Converter={StaticResource InvertedBoolConverter}}"
-                                       TextColor="{DynamicResource TextPrimary}" />
-                                <!-- v4 R2.5/D62: the same reference ring the desktop page draws, at the
-                                     phone's own face size; the unit's stroke scales with its diameter. -->
-                                <ring:CompletenessRing Diameter="76"
-                                                       HorizontalOptions="Center" VerticalOptions="Center"
-                                                       Ratio="{Binding CompletenessRatio}"
-                                                       BadgeText="{Binding CompletenessBadgeText}"
-                                                       IsVisible="{Binding HasCompleteness}"
-                                                       AutomationId="Profile_CompletenessRing" />
-                            </Grid>
+                        <!-- v4 plan §5's «avatar stage», at the phone's own size: the picture, the reference
+                             ring and the tap are one unit here too, so the two layouts differ by diameter
+                             and not by behavior. There is no mobile profile mockup to copy (design/postmvp
+                             has none), so 112 is the desktop's 168 scaled to a width that still leaves the
+                             text column room to wrap. -->
+                        <HorizontalStackLayout Spacing="16">
+                            <stage:AvatarStage x:Name="Stage"
+                                               Diameter="112"
+                                               PlaceholderText="أنت"
+                                               PhotoPath="{Binding AvatarPhotoPath}"
+                                               Initials="{Binding InitialsText}"
+                                               Ratio="{Binding CompletenessRatio}"
+                                               BadgeText="{Binding CompletenessBadgeText}"
+                                               HasSession="{Binding HasLiveSession}"
+                                               PickRequested="OnStagePickRequested"
+                                               VerticalOptions="Center" />
                             <VerticalStackLayout Spacing="6" VerticalOptions="Center">
                                 <Label Text="صورتك" FontSize="14" FontFamily="TajawalBold" TextColor="{DynamicResource TextPrimary}" />
                                 <Label Text="تُحفظ على هذا الجهاز لكل منصة على حدها — ولا ترفعها إلى أي موقع."

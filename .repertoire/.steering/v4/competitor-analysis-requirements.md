@@ -1089,9 +1089,9 @@ open unless it says so):
 
 1. **PARTLY DONE.** `v4-analysis/README.md` lists the four v4 surfaces (D50). `docs/UNITS.md` now has
    rows for what actually shipped — `ProfilePage`, `ProfileWindowsLayout`, `ProfileMobileLayout`,
-   `ProfileEditCell` (dev95), `RailAvatar` (dev102) and the completeness trio
+   `ProfileEditCell` (dev95), `RailAvatar` (dev102), the completeness trio
    (`CompletenessRing`, `CompletenessRingDrawable`, `ProfileCanon` + `ProfileCompletenessEngine`,
-   dev106). The remaining units on the original list
+   dev106) and `AvatarStage` (dev107). The remaining units on the original list
    (competitor table row, threat pill, bid-economics bubble, outcomes bar, score pill, read-page log
    row) still have no rows because none of them exists yet, which is the correct state: a UNITS row
    for an unbuilt control is how a doc starts lying about the codebase.
