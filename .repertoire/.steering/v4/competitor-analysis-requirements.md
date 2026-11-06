@@ -1095,6 +1095,20 @@ open unless it says so):
     title bar plus a band that had grown — was being read as "the components are wrong". A similarity
     number cannot tell a wrong control apart from a correct control drawn 80px lower; the offset line can.
 
+12. **`projects.html` contradicted the shipped feed in two places, and the mockup was the wrong side
+    of both — FIXED 2026-11-06.** (a) It drew the score pill on **one card in ten**, while R5.1 specifies
+    the unit on the feed row; a headline deliverable shown once reads as decoration. Every card now
+    carries one, generated from a `data-score` on the row so the unit exists on all of them or on none,
+    and `?score=off` is the R5.3 no-profile state — which is also what the app looks like today, so the
+    parity harness can compare like for like while the weight table is unauthored. (b) It drew unread
+    rows with a brand wash and **no «جديد» ribbon**, while `NewRibbonBadge` has been shipped and bound to
+    `IsUnread` since dev31 (`ProjectCardWindowsLayout.xaml:291`) — the spec was behind the product.
+    Unread rows now carry the corner ribbon, sized to the app's, with the header inset so the pill clears
+    it. Both states are reachable from the URL, which is what R1.7 asked for and what makes a state
+    testable instead of aspirational. **The remaining honest gap is not a mockup problem:** the app has
+    no pill at all, because Phase 7's weights are §9.2 item 10, and that is recorded as blocked rather
+    than drawn as done.
+
 ### 9.4 Housekeeping — re-checked against the files on 2026-11-06, not against this list's memory
 
 1. **PARTLY DONE.** `v4-analysis/README.md` lists the four v4 surfaces (D50). `docs/UNITS.md` now has
