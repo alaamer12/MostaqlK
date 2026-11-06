@@ -1,3 +1,4 @@
+using MostaqlK.Core.Formatting;
 using MostaqlK.Core.Parsing;
 using MostaqlK.Core.Sources;
 
@@ -74,18 +75,21 @@ public sealed class NafezlySource : ISourceDescriptor
     /// proposals), skills, then the poster and (nafezly-only) executor blocks. Schema-driven
     /// rendering consumes this in Phase B4; nothing rewired yet, so behavior is unchanged.
     /// </summary>
+    // Same rule as mostaql (v4 D57): each row states its own label and how its value is read, and the
+    // executor row says which capability it needs — the shared renderer no longer knows the key.
     public IReadOnlyList<FieldSpec> SchemaMap { get; } =
     [
         new("title", "summary", 0),
         new("description", "summary", 1),
-        new("project_status", "project", 2),
-        new("published_date", "project", 3),
-        new("duration", "project", 4),
-        new("budget", "project", 5),
-        new("proposal_count", "project", 6),
+        new("project_status", "project", 2, "حالة المشروع", d => FieldValueText.NonEmpty(d.ProjectStatus)),
+        new("published_date", "project", 3, "تاريخ النشر", d => FieldValueText.NonEmpty(d.PublishTimeText)),
+        new("duration", "project", 4, "مدة التنفيذ", d => FieldValueText.Days(d.DeliveryDays)),
+        new("budget", "project", 5, "الميزانية", d => FieldValueText.NonEmpty(d.Budget), IsMoney: true),
+        new("proposal_count", "project", 6, "العروض المقدمة", d => FieldValueText.Proposals(d.ProposalCount)),
         new("skills", "skills", 7),
-        new("owner_name", "owner", 8),
-        new("executor_name", "executor", 9),
+        new("owner_name", "owner", 8, "صاحب المشروع", d => FieldValueText.NonEmpty(d.Owner?.Name)),
+        new("executor_name", "executor", 9, "المنفذ", d => FieldValueText.NonEmpty(d.ExecutorName),
+            RequiresExecutorInfo: true),
     ];
 
     public string CookieSecretKey => "cookie_nafezly";

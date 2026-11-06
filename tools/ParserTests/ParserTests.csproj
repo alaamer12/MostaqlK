@@ -46,6 +46,9 @@
 		<Compile Include="..\..\Core\Analysis\Winnability\WinnabilityModels.cs" LinkBase="Core" />
 		<Compile Include="..\..\Core\Analysis\Winnability\WinnabilityEngine.cs" LinkBase="Core" />
 		<Compile Include="..\..\Core\Sources\FieldSpec.cs" LinkBase="Core" />
+		<!-- v4 D57: the field vocabulary a source composes its SchemaMap resolvers from. It links with
+		     FieldSpec for the same reason the formatting helpers already do — pure, MAUI-free. -->
+		<Compile Include="..\..\Core\Formatting\FieldValueText.cs" LinkBase="Core" />
 		<!-- B3: the descriptor now exposes the typed facet vocabulary, so the pure spec record links
 		     alongside it (the nafezly/mostaql facet tests below drive it). -->
 		<Compile Include="..\..\Core\Sources\FilterFacetSpec.cs" LinkBase="Core" />

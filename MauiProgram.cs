@@ -201,6 +201,13 @@ public static class MauiProgram
         };
         builder.Services.AddSingleton<AssetDownloadService>();
         builder.Services.AddSingleton<DesignDataSeeder>();
+        // v4 D57: a source that declares a field without a label or a retrieval is a bug in that
+        // source's own map. It used to become a silently missing row; now it reaches the log.
+        MostaqlK.Features.Projects.ViewModels.DetailSchemaRenderer.FaultSink = static (label, ex) =>
+        {
+            MostaqlK.Services.Diagnostics.InteractionLogger.Mark("SchemaRenderer.Field", ex is null ? "E" : "FAULT",
+                new { label, error = ex?.Message });
+        };
         // Session cookie uploaded from Settings, held encrypted in `app_secrets` (DPAPI/CurrentUser)
         // and republished into this source's cookie jar so the fetcher/downloader can resolve real
         // attachment URLs.

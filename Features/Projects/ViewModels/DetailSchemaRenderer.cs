@@ -73,28 +73,19 @@ public sealed record DecisionFact(string Key, string LabelAr, string Value, bool
 /// </summary>
 public static class DetailSchemaRenderer
 {
-    /// <summary>Scalar field keys the renderer knows how to resolve to a label/value row.</summary>
+    /// <summary>Keys the host renders as whole sections rather than as label/value rows.</summary>
     private static readonly HashSet<string> StructuralKeys =
     [
         "title", "description", "skills", "attachments",
     ];
 
-    /// <summary>Field key → Arabic label. Section headers come from <see cref="SectionTitleAr"/>.</summary>
-    private static readonly Dictionary<string, string> FieldLabels = new(StringComparer.Ordinal)
-    {
-        ["project_status"] = "حالة المشروع",
-        ["published_date"] = "تاريخ النشر",
-        ["duration"] = "مدة التنفيذ",
-        ["budget"] = "الميزانية",
-        ["proposal_count"] = "العروض المقدمة",
-        ["owner_name"] = "صاحب المشروع",
-        ["registration_date"] = "تاريخ التسجيل",
-        ["hire_rate"] = "معدل التوظيف",
-        ["open_projects_count"] = "المشاريع المفتوحة",
-        ["in_progress_count"] = "قيد التنفيذ",
-        ["ongoing_conversations"] = "التواصلات الجارية",
-        ["executor_name"] = "المنفذ",
-    };
+    /// <summary>
+    /// Optional fault reporter for a field the source declared but gave no label or no retrieval for.
+    /// The app wires this to <c>InteractionLogger.Failure</c>; tests leave it null. It exists because
+    /// the silent <c>_ =&gt; null</c> default this class used to carry is precisely how "a section that
+    /// should have rendered" becomes invisible (D57).
+    /// </summary>
+    public static Action<string, Exception?>? FaultSink { get; set; }
 
     /// <summary>
     /// Arabic header for a SchemaMap <c>Section</c> id, used by the host to title a group. Unknown
@@ -139,58 +130,54 @@ public static class DetailSchemaRenderer
                 continue;
             }
 
-            // §7 executor gate: the row is capability-gated. Mostaql (HasExecutorInfo=false) never
-            // emits it even though the field is simply absent there too; nafezly emits it only when
-            // the project actually carries an executor name (awarded projects), else it is omitted.
-            if (spec.Key == "executor_name" && !descriptor.Capabilities.HasExecutorInfo)
+            // §7 executor gate, now data: the field says which capability it needs instead of the
+            // shared renderer naming a key.
+            if (spec.RequiresExecutorInfo && !descriptor.Capabilities.HasExecutorInfo)
             {
                 continue;
             }
 
-            string? value = ResolveValue(spec.Key, details);
+            if (spec.LabelAr is null || spec.Resolve is null)
+            {
+                // A declared field with no label or no retrieval is a bug in the source's own map, and
+                // it used to become an invisible missing row. Say it loudly where it can be seen.
+                var reason = $"SchemaMap field '{spec.Key}' on source '{descriptor.Id}' has no {(spec.LabelAr is null ? "LabelAr" : "Resolve")}";
+#if DEBUG
+                throw new InvalidOperationException(reason);
+#else
+                FaultSink?.Invoke(reason, null);
+                continue;
+#endif
+            }
+
+            string? value;
+            try
+            {
+                value = spec.Resolve(details);
+            }
+            catch (Exception ex)
+            {
+                // A module-side resolver is still module code: one bad field must not tear down the
+                // whole details page. Report it, drop the row, keep the rest.
+                FaultSink?.Invoke($"SchemaMap field '{spec.Key}' resolver failed", ex);
+                continue;
+            }
+
             if (string.IsNullOrWhiteSpace(value))
             {
                 // Absent/null field ⇒ row omitted entirely, never an empty label (rule 2).
                 continue;
             }
 
-            var isMoney = spec.Key == "budget" && MoneyNeedsLtr(descriptor.CurrencySuffix);
             rows.Add(new DetailMetaRow(
                 spec.Key,
                 spec.Section,
                 spec.Order,
-                FieldLabels.TryGetValue(spec.Key, out var label) ? label : spec.Key,
+                spec.LabelAr,
                 value,
-                isMoney));
+                spec.IsMoney && MoneyNeedsLtr(descriptor.CurrencySuffix)));
         }
 
         return rows;
     }
-
-    /// <summary>
-    /// Resolves one field key to its display string, or <c>null</c> when the project carries no value
-    /// for it (so the caller omits the row). Values come from the model, formatted through the shared
-    /// <c>Core/Formatting</c> helpers exactly as the old hand-authored rows did — only the *which* and
-    /// *order* now come from the schema, not the layout.
-    /// </summary>
-    private static string? ResolveValue(string key, ProjectDetails details) => key switch
-    {
-        "project_status" => NonEmpty(details.ProjectStatus),
-        "published_date" => NonEmpty(details.PublishTimeText),
-        "duration" => details.DeliveryDays is int days ? ArabicRelativeTime.Days(days) : null,
-        "budget" => NonEmpty(details.Budget),
-        "proposal_count" => details.ProposalCount > 0 ? ArabicProposalParser.Format(details.ProposalCount) : null,
-        "owner_name" => NonEmpty(details.Owner?.Name),
-        "registration_date" => NonEmpty(details.Owner?.RegisteredAt),
-        "hire_rate" => details.Owner?.HiringRatePercent is double rate
-            ? rate.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture) + "%"
-            : null,
-        "open_projects_count" => details.Owner?.OpenProjectsCount is int open ? open.ToString() : null,
-        "in_progress_count" => details.Owner?.InProgressProjectsCount is int inProgress ? inProgress.ToString() : null,
-        "ongoing_conversations" => details.Owner?.OngoingCommunicationsCount is int ongoing ? ongoing.ToString() : null,
-        "executor_name" => NonEmpty(details.ExecutorName),
-        _ => null,
-    };
-
-    private static string? NonEmpty(string? value) => string.IsNullOrWhiteSpace(value) ? null : value;
 }

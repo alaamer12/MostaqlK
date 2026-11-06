@@ -1,3 +1,4 @@
+using MostaqlK.Core.Formatting;
 using MostaqlK.Core.Parsing;
 using MostaqlK.Core.Sources;
 
@@ -58,23 +59,26 @@ public sealed class MostaqlSource : ISourceDescriptor
     /// owner card rows top-to-bottom). Schema-driven rendering consumes this in Phase B4;
     /// nothing rewired yet, so behavior is unchanged.
     /// </summary>
+    // Every row carries its own Arabic label and its own way of reading the value (v4 D57): the
+    // shared renderer walks this list and knows nothing about any of these fields, so mostaql
+    // growing a new one changes this array and nothing else.
     public IReadOnlyList<FieldSpec> SchemaMap { get; } =
     [
         new("title", "summary", 0),
         new("description", "summary", 1),
-        new("project_status", "project", 2),
-        new("published_date", "project", 3),
-        new("budget", "project", 4),
-        new("duration", "project", 5),
-        new("proposal_count", "project", 6),
+        new("project_status", "project", 2, "حالة المشروع", d => FieldValueText.NonEmpty(d.ProjectStatus)),
+        new("published_date", "project", 3, "تاريخ النشر", d => FieldValueText.NonEmpty(d.PublishTimeText)),
+        new("budget", "project", 4, "الميزانية", d => FieldValueText.NonEmpty(d.Budget), IsMoney: true),
+        new("duration", "project", 5, "مدة التنفيذ", d => FieldValueText.Days(d.DeliveryDays)),
+        new("proposal_count", "project", 6, "العروض المقدمة", d => FieldValueText.Proposals(d.ProposalCount)),
         new("skills", "skills", 7),
         new("attachments", "attachments", 8),
-        new("owner_name", "owner", 9),
-        new("registration_date", "owner", 10),
-        new("hire_rate", "owner", 11),
-        new("open_projects_count", "owner", 12),
-        new("in_progress_count", "owner", 13),
-        new("ongoing_conversations", "owner", 14),
+        new("owner_name", "owner", 9, "صاحب المشروع", d => FieldValueText.NonEmpty(d.Owner?.Name)),
+        new("registration_date", "owner", 10, "تاريخ التسجيل", d => FieldValueText.NonEmpty(d.Owner?.RegisteredAt)),
+        new("hire_rate", "owner", 11, "معدل التوظيف", d => FieldValueText.Percent(d.Owner?.HiringRatePercent)),
+        new("open_projects_count", "owner", 12, "المشاريع المفتوحة", d => FieldValueText.Count(d.Owner?.OpenProjectsCount)),
+        new("in_progress_count", "owner", 13, "قيد التنفيذ", d => FieldValueText.Count(d.Owner?.InProgressProjectsCount)),
+        new("ongoing_conversations", "owner", 14, "التواصلات الجارية", d => FieldValueText.Count(d.Owner?.OngoingCommunicationsCount)),
     ];
 
     public string CookieSecretKey => "cookie_mostaql";

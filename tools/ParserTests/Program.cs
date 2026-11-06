@@ -88,6 +88,7 @@ public static class Program
         Run(nameof(TestMostaqlCatalogPerformers), TestMostaqlCatalogPerformers);
         Run(nameof(TestV4SchemaInvariants), TestV4SchemaInvariants);
         Run(nameof(TestV4ProfilePageContributions), TestV4ProfilePageContributions);
+        Run(nameof(TestV4SchemaFieldSelfDescription), TestV4SchemaFieldSelfDescription);
         Run(nameof(TestNafezlyListingPage1), TestNafezlyListingPage1);
         Run(nameof(TestNafezlyListingFilteredAndPagination), TestNafezlyListingFilteredAndPagination);
         Run(nameof(TestNafezlyDetailOpen56540), TestNafezlyDetailOpen56540);
@@ -921,6 +922,51 @@ public static class Program
         Check("onboarding writes the same profile model the page edits (R2.2)",
             onboarding.Contains("IUserProfileRepository", StringComparison.Ordinal)
             && onboarding.Contains("UpsertAsync(", StringComparison.Ordinal));
+    }
+
+    /// <summary>
+    /// G-fieldlabel (plan §6, v4 D57): every non-structural SchemaMap key must carry its own Arabic
+    /// label AND its own value retrieval, because the shared renderer no longer holds either. This is
+    /// the gate that makes the open/closed fix safe rather than hopeful — a source that adds a field
+    /// and forgets one half now fails here instead of rendering a silently missing row.
+    /// Floor: both registered sources are scanned.
+    /// </summary>
+    private static void TestV4SchemaFieldSelfDescription()
+    {
+        var structural = new HashSet<string>(StringComparer.Ordinal)
+            { "title", "description", "skills", "attachments" };
+        var descriptors = new ISourceDescriptor[] { MostaqlSource.Instance, NafezlySource.Instance };
+        var scanned = 0;
+
+        foreach (var descriptor in descriptors)
+        {
+            foreach (var spec in descriptor.SchemaMap)
+            {
+                if (structural.Contains(spec.Key))
+                {
+                    continue;
+                }
+
+                scanned++;
+                Check($"{descriptor.Id}.{spec.Key} carries its own label",
+                    !string.IsNullOrWhiteSpace(spec.LabelAr), spec.LabelAr ?? "(null)");
+                Check($"{descriptor.Id}.{spec.Key} carries its own retrieval",
+                    spec.Resolve is not null);
+            }
+
+            Check($"{descriptor.Id} gates the executor row by capability, not by key name",
+                descriptor.SchemaMap.Any(s => s.RequiresExecutorInfo) == descriptor.Capabilities.HasExecutorInfo
+                || !descriptor.SchemaMap.Any(s => s.RequiresExecutorInfo));
+        }
+
+        // 11 mostaql rows + 7 nafezly rows today. The floor is that count, so a source that loses a
+        // field entirely cannot pass by scanning nothing.
+        Check("every rendered field is self-describing", scanned >= 18, $"scanned={scanned}");
+
+        // What this gate does NOT prove, stated rather than implied: the throw/report path itself is
+        // never exercised here, because building a fake ISourceDescriptor means implementing ~30 members
+        // for one assertion. The path is covered the first time a source adds a field — which is the
+        // event the gate exists to make loud.
     }
 
     /// <summary>
