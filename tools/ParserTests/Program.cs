@@ -91,6 +91,7 @@ public static class Program
         Run(nameof(TestV4SchemaFieldSelfDescription), TestV4SchemaFieldSelfDescription);
         Run(nameof(TestNafezlyBidderRows), TestNafezlyBidderRows);
         Run(nameof(TestV4CapabilityNeedsExtractor), TestV4CapabilityNeedsExtractor);
+        Run(nameof(TestV4AvatarLivesInTheCopySet), TestV4AvatarLivesInTheCopySet);
         Run(nameof(TestNafezlyListingPage1), TestNafezlyListingPage1);
         Run(nameof(TestNafezlyListingFilteredAndPagination), TestNafezlyListingFilteredAndPagination);
         Run(nameof(TestNafezlyDetailOpen56540), TestNafezlyDetailOpen56540);
@@ -1031,6 +1032,39 @@ public static class Program
             Path.Combine(root, "Features", "Projects", "ViewModels", "ProjectDetailsViewModel.cs"));
         Check("the bidder section is capability-gated in shared code",
             detailsVm.Contains("Capabilities.HasBidderRows", StringComparison.Ordinal));
+    }
+
+    /// <summary>
+    /// D52's one hard requirement, expressed as a scan: the avatar file must live UNDER the Data
+    /// folder, because the first-launch migration recurses <c>Data</c> and <c>Settings</c> and
+    /// nothing else. A prettier sibling directory would work exactly until the next version bump,
+    /// where it would silently drop the user's picture — the failure mode <c>AppPaths</c> exists to
+    /// prevent, and the kind no test catches by running, only by reading.
+    /// </summary>
+    private static void TestV4AvatarLivesInTheCopySet()
+    {
+        var root = FindRepoRoot();
+        var appPaths = File.ReadAllText(Path.Combine(root, "Core", "Platform", "AppPaths.cs"));
+        var avatarGetter = appPaths.IndexOf("public static string AvatarDirectory", StringComparison.Ordinal);
+        Check("the avatar directory exists", avatarGetter >= 0);
+        if (avatarGetter < 0)
+        {
+            return;
+        }
+
+        var body = appPaths[avatarGetter..Math.Min(appPaths.Length, avatarGetter + 700)];
+        Check("the avatar directory is built from DataDirectory, so the version-migration copy set carries it",
+            body.Contains("Path.Combine(DataDirectory", StringComparison.Ordinal),
+            body[..Math.Min(200, body.Length)].Replace('\n', ' '));
+
+        var store = File.ReadAllText(Path.Combine(root, "Services", "ProfileAvatarStore.cs"));
+        Check("the avatar store writes through AppPaths.AvatarDirectory and nowhere else",
+            store.Contains("AppPaths.AvatarDirectory", StringComparison.Ordinal));
+        Check("an avatar write lands through a temp name, never straight onto the live file",
+            store.Contains(".part", StringComparison.Ordinal));
+        Check("the picked file is copied, never moved — it belongs to another app",
+            store.Contains("File.Copy(", StringComparison.Ordinal)
+            && !store.Contains("File.Move(picked", StringComparison.Ordinal));
     }
 
     /// <summary>

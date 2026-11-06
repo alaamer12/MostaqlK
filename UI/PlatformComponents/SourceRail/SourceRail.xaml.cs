@@ -1,4 +1,4 @@
-using Microsoft.Extensions.DependencyInjection;
+﻿using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Maui.Controls.Shapes;
 using MostaqlK.Core.Navigation;
 using MostaqlK.Core.Sources;
@@ -78,6 +78,7 @@ public partial class SourceRail : ContentView
         InitializeComponent();
 
         LoadBrandMark();
+        Avatar.AvatarClicked += OnAvatarClicked;
 
         // Hover tooltips + accessibility names, straight from the mockup `.tip` strings — the
         // icon-only rail must stay as scannable as the labelled sidebar it replaces (contract §11.11).
@@ -110,6 +111,76 @@ public partial class SourceRail : ContentView
     {
         ToolTipProperties.SetText(target, labelAr);
         SemanticProperties.SetDescription(target, labelAr);
+    }
+
+    /// <summary>
+    /// Paints the user's own identity into the rail head cell (v4 D22/D23): the photo this source has,
+    /// else initials from the stored username, else the dot. Resolved from the container per call
+    /// rather than captured at construction, because the rail is built before the pipeline and outlives
+    /// every source switch — the same live-resolution rule the feed follows after a morph.
+    /// </summary>
+    public void RefreshAvatar()
+    {
+        var services = IPlatformApplication.Current?.Services;
+        var profiles = services?.GetService<MostaqlK.Infrastructure.Database.IUserProfileRepository>();
+        var avatars = services?.GetService<MostaqlK.Services.IProfileAvatarStore>();
+        var status = services?.GetService<MostaqlK.Services.GlobalAppStatusService>();
+        if (profiles is null || avatars is null || status is null)
+        {
+            return;
+        }
+
+        var source = status.ActiveSource;
+        Avatar.PhotoPath = avatars.TryGetPhotoPath(source);
+        _ = RefreshInitialsAsync(profiles, source);
+    }
+
+    private async Task RefreshInitialsAsync(
+        MostaqlK.Infrastructure.Database.IUserProfileRepository profiles, SourceId source)
+    {
+        try
+        {
+            var read = await profiles.GetAsync(source);
+            var username = read.IsOk ? read.Value?.Username : null;
+            // The rail is 64px wide and the cell 40: two letters, taken from the name's first words,
+            // is all the mockup's own avatar stage ever shows.
+            Avatar.Initials = InitialsOf(username);
+        }
+        catch (Exception ex)
+        {
+            // An avatar is decoration; it must never become a crash path or a stuck spinner.
+            MostaqlK.Services.Diagnostics.InteractionLogger.Mark("SourceRail.AvatarRead", "E",
+                new { error = ex.Message });
+        }
+    }
+
+    private static string? InitialsOf(string? username)
+    {
+        if (string.IsNullOrWhiteSpace(username))
+        {
+            return null;
+        }
+
+        var words = username.Split(new[] { ' ', '-', '_', '.' },
+            StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        if (words.Length == 0)
+        {
+            return username.Length <= 2 ? username : username[..2];
+        }
+
+        return words.Length == 1
+            ? words[0].Length <= 2 ? words[0] : words[0][..2]
+            : new string(new[] { words[0][0], words[1][0] });
+    }
+
+    /// <summary>
+    /// The head cell opens this source's own profile page. It navigates here rather than raising an
+    /// event for four host layouts to forward, because the rail already resolves contributed page
+    /// routes itself (the contribution cells below) and the target is the same for every host.
+    /// </summary>
+    private async void OnAvatarClicked(object? sender, EventArgs e)
+    {
+        await MostaqlK.Core.Navigation.AppRoutes.NavigateAsync(MostaqlK.Core.Navigation.AppRoutes.Profile);
     }
 
     /// <summary>
@@ -162,6 +233,9 @@ public partial class SourceRail : ContentView
 
     private void OnTilesSourceChanged(object? sender, SourceId source)
     {
+        // A profile is per source (R1.1), so the head cell must repaint with the new identity — never
+        // carry the other site's photo or initials across the switch.
+        RefreshAvatar();
         RebuildContributions();
         SourceChanged?.Invoke(this, source);
     }
@@ -260,6 +334,8 @@ public partial class SourceRail : ContentView
             app.RequestedThemeChanged -= OnRequestedThemeChanged;
             app.RequestedThemeChanged += OnRequestedThemeChanged;
         }
+
+        RefreshAvatar();
 
         // The active-row ink reads the live brand palette, so a source morph must re-apply the row
         // states too — same on-screen lifetime as the theme subscription above.

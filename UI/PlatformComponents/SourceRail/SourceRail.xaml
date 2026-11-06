@@ -71,6 +71,14 @@
             <BoxView WidthRequest="32" HeightRequest="1" Margin="0,0,0,4" HorizontalOptions="Center"
                      Color="{DynamicResource Border}" />
 
+            <!-- v4 D22/D23: the user's own identity, at the top of the rail, tapping it opens this
+                 source's profile page. It sits BELOW the app mark rather than replacing it: the
+                 decision records "avatar top of the existing rail" with "fallback = replace brand
+                 mark" as the option if the trial disappoints, and deleting the app identity to host a
+                 circle that is empty for every user until a profile read exists is the wrong way to
+                 find out. Three states inside one cell — photo, initials, dot (D23). -->
+            <rail:RailAvatar x:Name="Avatar" Margin="0,0,0,4" />
+
             <!-- Source tiles (contract §3): ONE tile per registered source, registry-driven,
                  tap = SourceMorph.Apply. Rail visual form, shared switching unit. -->
             <rail:SourceSwitchTiles x:Name="Tiles" IconOnly="True" SourceChanged="OnTilesSourceChanged" />

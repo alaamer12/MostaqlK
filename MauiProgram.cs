@@ -218,6 +218,10 @@ public static class MauiProgram
         // one. Mirrors ICookieJarProvider; each store installs into its own source's jar (contract §5/§10).
         builder.Services.AddSingleton<ICookieStoreProvider, CookieStoreProvider>();
 
+        // v4 D22/D52: the user's own avatar as one file per source under Data/avatars, so the
+        // first-launch copy set carries it forward. Not a DB blob and not a secret.
+        builder.Services.AddSingleton<IProfileAvatarStore, ProfileAvatarStore>();
+
         // Pipeline services: one full engine per registered source, assembled by the factory
         // and grouped by the orchestrator. The per-source components (queue, tracker, limiter,
         // poll loop, worker pool) are registered as TRANSIENT live-facade resolutions of the

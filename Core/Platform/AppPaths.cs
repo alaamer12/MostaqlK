@@ -206,6 +206,27 @@ public static class AppPaths
     public static string DatabasePath => Path.Combine(DataDirectory, "mostaqlk.db");
 
     /// <summary>
+    /// Where a user's own avatar image is kept, one file per source (v4 D52).
+    /// <para>
+    /// Deliberately UNDER <see cref="DataDirectory"/>: the first-launch migration recurses
+    /// <c>Data</c> and <c>Settings</c> only (<c>CopyMissingFiles</c> above), so a new sibling folder
+    /// would exist for the build that created it and silently vanish for the next one — the user
+    /// would lose their photo on a version bump, which is exactly the failure this mechanism exists
+    /// to prevent. A gate asserts the path is built from <see cref="DataDirectory"/> so it cannot
+    /// drift into a prettier location later.
+    /// </para>
+    /// </summary>
+    public static string AvatarDirectory
+    {
+        get
+        {
+            var dir = Path.Combine(DataDirectory, "avatars");
+            EnsureDirectoryExists(dir);
+            return dir;
+        }
+    }
+
+    /// <summary>
     /// Primary interaction log file path (<c>interaction-log.txt</c>).
     /// </summary>
     public static string LogFilePath => Path.Combine(LogsDirectory, "interaction-log.txt");

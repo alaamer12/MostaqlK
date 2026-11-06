@@ -1,4 +1,4 @@
-<?xml version="1.0" encoding="utf-8" ?>
+﻿<?xml version="1.0" encoding="utf-8" ?>
 <ContentView xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
              xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
              xmlns:components="clr-namespace:MostaqlK.UI.PlatformComponents"
@@ -96,6 +96,42 @@
 
                         <Grid ColumnDefinitions="28,*,28">
                             <VerticalStackLayout Grid.Column="1" Spacing="14" Padding="0,20">
+
+                                <!-- v4 D22/D23/D52: the user's own picture. Photo / initials / none, in that order, and the
+                                     two affordances the mockup's picker actually offers today — «من ملفي العام» is deliberately
+                                     absent, because reading the site's photo needs a profile read that does not exist yet (R6.9). -->
+                                <HorizontalStackLayout Spacing="14">
+                                    <Grid WidthRequest="72" HeightRequest="72">
+                                        <Border WidthRequest="72" HeightRequest="72" StrokeThickness="1"
+                                                Stroke="{DynamicResource Border}" Padding="2">
+                                            <Border.StrokeShape><RoundRectangle CornerRadius="36" /></Border.StrokeShape>
+                                            <Image Source="{Binding AvatarPhotoSource}" Aspect="AspectFill"
+                                                   IsVisible="{Binding HasAvatarPhoto}" />
+                                        </Border>
+                                        <Label Text="{Binding InitialsText}" FontSize="22" FontFamily="TajawalBold"
+                                               HorizontalOptions="Center" VerticalOptions="Center"
+                                               IsVisible="{Binding HasAvatarPhoto, Converter={StaticResource InvertedBoolConverter}}"
+                                               TextColor="{DynamicResource TextPrimary}" />
+                                    </Grid>
+                                    <VerticalStackLayout Spacing="6" VerticalOptions="Center">
+                                        <Label Text="صورتك" FontSize="14" FontFamily="TajawalBold" TextColor="{DynamicResource TextPrimary}" />
+                                        <Label Text="تُحفظ على هذا الجهاز لكل منصة على حدها — ولا ترفعها إلى أي موقع."
+                                               FontSize="11" FontFamily="Tajawal" TextColor="{DynamicResource TextMuted}" />
+                                        <HorizontalStackLayout Spacing="10">
+                                            <ds:PressableButton Text="اختر صورة" Command="{Binding ChoosePhotoCommand}"
+                                                                BackgroundColor="{DynamicResource BrandSoft}" BorderWidth="0" Padding="14,8"
+                                                                FontFamily="TajawalBold" FontSize="12"
+                                                                TextColor="{DynamicResource BrandInk}"
+                                                                AutomationId="Profile_ChoosePhotoButton" />
+                                            <ds:PressableButton Text="إزالة الصورة" Command="{Binding ClearPhotoCommand}"
+                                                                BackgroundColor="Transparent" BorderWidth="0" Padding="0"
+                                                                FontFamily="Tajawal" FontSize="12"
+                                                                TextColor="{DynamicResource TextMuted}"
+                                                                IsVisible="{Binding HasAvatarPhoto}"
+                                                                AutomationId="Profile_ClearPhotoButton" />
+                                        </HorizontalStackLayout>
+                                    </VerticalStackLayout>
+                                </HorizontalStackLayout>
 
                                 <HorizontalStackLayout Spacing="12" VerticalOptions="Center">
                                     <Label Text="ما لا تعرفه المنصة عنك" FontSize="15" FontFamily="TajawalBold"

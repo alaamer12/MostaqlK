@@ -192,6 +192,7 @@ public sealed partial class ProfileEntryViewModel : ObservableObject
     private readonly SourceRegistry _registry;
     private readonly ActivePipeline _activePipeline;
     private readonly GlobalAppStatusService _globalStatus;
+    private readonly MostaqlK.Services.IProfileAvatarStore _avatars;
 
     private SourceId _source = SourceId.Default;
     private UserProfile? _loaded;
@@ -201,17 +202,90 @@ public sealed partial class ProfileEntryViewModel : ObservableObject
         ISettingsRepository settings,
         SourceRegistry registry,
         ActivePipeline activePipeline,
-        GlobalAppStatusService globalStatus)
+        GlobalAppStatusService globalStatus,
+        MostaqlK.Services.IProfileAvatarStore avatars)
     {
         _profiles = profiles;
         _settings = settings;
         _registry = registry;
         _activePipeline = activePipeline;
         _globalStatus = globalStatus;
+        _avatars = avatars;
         StatusMessage = string.Empty;
         NewSkillText = string.Empty;
         SourceNameAr = string.Empty;
         CurrencySuffix = string.Empty;
+    }
+
+    /// <summary>
+    /// The user's own picture for THIS source (D22/D23/D52). It is a file, not a column: the mockup's
+    /// avatar stage offers photo / initials / none, and only the photo has to live outside the profile
+    /// row. Uploading never claims to be what the site shows — «من ملفي العام» stays unoffered until a
+    /// profile read exists (R6.9: absent, not empty).
+    /// </summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasAvatarPhoto))]
+    [NotifyPropertyChangedFor(nameof(AvatarPhotoSource))]
+    public partial string? AvatarPhotoPath { get; set; }
+
+    public bool HasAvatarPhoto => !string.IsNullOrWhiteSpace(AvatarPhotoPath);
+
+    /// <summary>
+    /// Resolved the way the rail resolves its own logo: by absolute path with a file guard. Binding
+    /// the path string straight to <c>Image.Source</c> is not the same thing on this unpackaged
+    /// Windows build, where a string goes through the resource-name lookup and silently yields blank.
+    /// </summary>
+    public ImageSource? AvatarPhotoSource =>
+        !string.IsNullOrWhiteSpace(AvatarPhotoPath) && File.Exists(AvatarPhotoPath)
+            ? ImageSource.FromFile(AvatarPhotoPath)
+            : null;
+
+    public string? InitialsText { get; private set; }
+
+    [RelayCommand]
+    private async Task ChoosePhotoAsync()
+    {
+        try
+        {
+            var picked = await FilePicker.Default.PickAsync(new PickOptions
+            {
+                PickerTitle = "اختر صورتك",
+                FileTypes = FilePickerFileType.Images,
+            });
+            if (picked is null)
+            {
+                return;
+            }
+
+            var stored = await _avatars.SetFromLocalFileAsync(_source, picked.FullPath);
+            if (!stored.IsOk)
+            {
+                StatusMessage = stored.Error.ExternalMessage;
+                return;
+            }
+
+            AvatarPhotoPath = stored.Value;
+            OnPropertyChanged(nameof(HasAvatarPhoto));
+        }
+        catch (Exception ex)
+        {
+            MostaqlK.Services.Diagnostics.InteractionLogger.Mark("Profile.AvatarPick", "E", new { error = ex.Message });
+            StatusMessage = "تعذّر اختيار الصورة.";
+        }
+    }
+
+    [RelayCommand]
+    private void ClearPhoto()
+    {
+        var cleared = _avatars.Clear(_source);
+        if (!cleared.IsOk)
+        {
+            StatusMessage = cleared.Error.ExternalMessage;
+            return;
+        }
+
+        AvatarPhotoPath = null;
+        OnPropertyChanged(nameof(HasAvatarPhoto));
     }
 
     public ObservableCollection<ProfileTagItem> Skills { get; } = [];
@@ -269,6 +343,8 @@ public sealed partial class ProfileEntryViewModel : ObservableObject
         CurrencySuffix = descriptor.CurrencySuffix;
         EnsureCells();
         Cell(TargetBandKey).SubAr = descriptor.CurrencySuffix;
+        AvatarPhotoPath = _avatars.TryGetPhotoPath(source);
+        InitialsText = InitialsOf(_loaded?.Username);
 
         try
         {
@@ -299,6 +375,7 @@ public sealed partial class ProfileEntryViewModel : ObservableObject
                 cell.IsEditing = false;
             }
 
+            InitialsText = InitialsOf(_loaded?.Username);
             IsDirty = false;
         }
         catch (Exception ex)
@@ -392,6 +469,26 @@ public sealed partial class ProfileEntryViewModel : ObservableObject
         }
     }
 
+    /// <summary>Two letters at most — the rail cell is 40px and the mockup's stage shows two.</summary>
+    private static string? InitialsOf(string? username)
+    {
+        if (string.IsNullOrWhiteSpace(username))
+        {
+            return null;
+        }
+
+        var words = username.Split(new[] { ' ', '-', '_', '.' },
+            StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        if (words.Length == 0)
+        {
+            return null;
+        }
+
+        return words.Length == 1
+            ? words[0].Length <= 2 ? words[0] : words[0][..2]
+            : new string(new[] { words[0][0], words[1][0] });
+    }
+
     private ProfileEditCell Cell(string key) => Cells.First(c => c.Key == key);
 
     /// <summary>
@@ -444,5 +541,6 @@ public sealed partial class ProfileEntryViewModel : ObservableObject
         OnPropertyChanged(nameof(HasInterests));
         OnPropertyChanged(nameof(IsNewProfile));
         OnPropertyChanged(nameof(HasAnythingToSave));
+        OnPropertyChanged(nameof(InitialsText));
     }
 }
