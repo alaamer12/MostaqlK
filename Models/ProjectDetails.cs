@@ -1,4 +1,4 @@
-using MostaqlK.Core.Sources;
+﻿using MostaqlK.Core.Sources;
 
 namespace MostaqlK.Models;
 
@@ -48,6 +48,14 @@ public sealed class ProjectDetails
     public Owner Owner { get; set; } = new();
 
     public List<Asset> Attachments { get; set; } = [];
+
+    /// <summary>
+    /// The offer rows on the project's own page (v4 R3.4). Empty means the source shows no offers
+    /// anonymously, or the page carried none — it is never a partial list presented as the whole
+    /// field, and the repository keeps the previous set when a crawl returns nothing (R2.8's rule
+    /// that a failed read must not replace good evidence, applied one table earlier).
+    /// </summary>
+    public List<ProjectBidder> Bidders { get; set; } = [];
 
     public EnrichmentStatus EnrichmentStatus { get; set; } = EnrichmentStatus.Pending;
 

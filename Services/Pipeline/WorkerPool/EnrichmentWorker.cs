@@ -1,7 +1,8 @@
-using MostaqlK.Core;
+﻿using MostaqlK.Core;
 using MostaqlK.Core.Formatting;
 using MostaqlK.Core.Sources;
 using MostaqlK.Infrastructure.Database;
+using MostaqlK.Models;
 using MostaqlK.Models;
 using MostaqlK.Services;
 using MostaqlK.Services.Diagnostics;
@@ -30,6 +31,7 @@ public sealed class EnrichmentWorker
     private readonly InFlightTracker _inFlightTracker;
     private readonly IProjectRepository _projectRepository;
     private readonly IOwnerRepository _ownerRepository;
+    private readonly IProjectBidderRepository _bidderRepository;
     private readonly SourcePipelineStatus _status;
     private readonly INotificationDispatcher _notificationDispatcher;
 
@@ -43,6 +45,7 @@ public sealed class EnrichmentWorker
         InFlightTracker inFlightTracker,
         IProjectRepository projectRepository,
         IOwnerRepository ownerRepository,
+        IProjectBidderRepository bidderRepository,
         SourcePipelineStatus status,
         INotificationDispatcher notificationDispatcher,
         Func<bool> platformSuspended)
@@ -53,6 +56,7 @@ public sealed class EnrichmentWorker
         _inFlightTracker = inFlightTracker;
         _projectRepository = projectRepository;
         _ownerRepository = ownerRepository;
+        _bidderRepository = bidderRepository;
         _status = status;
         _notificationDispatcher = notificationDispatcher;
         _platformSuspended = platformSuspended;
@@ -137,6 +141,35 @@ public sealed class EnrichmentWorker
         }
     }
 
+    /// <summary>
+    /// Stores the offer rows the detail page carried, for THIS source and THIS site project only.
+    /// An empty list is deliberately not written: a crawl that found no offers is evidence about the
+    /// attempt, and R2.8's rule that a failed read never replaces a good one applies here too — the
+    /// rivals already on file stay until a crawl that actually sees offers lands.
+    /// </summary>
+    private async Task PersistBiddersAsync(ProjectDetails details, SourceProjectId projectId, CancellationToken cancellationToken)
+    {
+        if (details.Bidders.Count == 0)
+        {
+            return;
+        }
+
+        var stored = await _bidderRepository.ReplaceForProjectAsync(
+            projectId.Source, projectId.ProjectId, details.Bidders, cancellationToken);
+        if (!stored.IsOk)
+        {
+            // A bidder write failing cannot lose the project the user is waiting for: the details row
+            // already landed, so this is reported and the loop continues.
+            InteractionLogger.Failure("EnrichmentWorker.BiddersStored", stored.Error,
+                new { projectId, rows = details.Bidders.Count });
+        }
+        else
+        {
+            InteractionLogger.Mark("EnrichmentWorker.BiddersStored", "D",
+                new { projectId, rows = stored.Value });
+        }
+    }
+
     [ErrorOutcome(ErrorOutcome.Handled, Label = "Per-project persist/notify failures routed to CrashReporter so the worker loop survives")]
     private async Task ProcessAsync(SourceProjectId projectId, CancellationToken cancellationToken)
     {
@@ -205,6 +238,7 @@ public sealed class EnrichmentWorker
             else
             {
                 InteractionLogger.Mark("EnrichmentWorker.UpsertSuccess", "D", new { projectId });
+                await PersistBiddersAsync(details, projectId, cancellationToken);
             }
         }
         catch (Exception ex)

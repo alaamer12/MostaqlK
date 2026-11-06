@@ -1,4 +1,4 @@
-using MostaqlK.Core;
+﻿using MostaqlK.Core;
 using MostaqlK.Infrastructure.Database;
 using MostaqlK.Services;
 using MostaqlK.Services.Diagnostics;
@@ -16,6 +16,7 @@ public sealed class WorkerPool
     private readonly InFlightTracker _inFlightTracker;
     private readonly IProjectRepository _projectRepository;
     private readonly IOwnerRepository _ownerRepository;
+    private readonly IProjectBidderRepository _bidderRepository;
     private readonly SourcePipelineStatus _status;
     private readonly INotificationDispatcher _notificationDispatcher;
     private readonly List<Task> _runningWorkers = [];
@@ -32,6 +33,7 @@ public sealed class WorkerPool
         InFlightTracker inFlightTracker,
         IProjectRepository projectRepository,
         IOwnerRepository ownerRepository,
+        IProjectBidderRepository bidderRepository,
         SourcePipelineStatus status,
         INotificationDispatcher notificationDispatcher)
     {
@@ -40,6 +42,7 @@ public sealed class WorkerPool
         _inFlightTracker = inFlightTracker;
         _projectRepository = projectRepository;
         _ownerRepository = ownerRepository;
+        _bidderRepository = bidderRepository;
         _status = status;
         _notificationDispatcher = notificationDispatcher;
     }
@@ -151,7 +154,7 @@ public sealed class WorkerPool
     private void SpawnWorker(int id, CancellationToken token)
     {
         var worker = new EnrichmentWorker(
-            id, _discoveryQueue, _enrichmentService, _inFlightTracker, _projectRepository, _ownerRepository, _status, _notificationDispatcher,
+            id, _discoveryQueue, _enrichmentService, _inFlightTracker, _projectRepository, _ownerRepository, _bidderRepository, _status, _notificationDispatcher,
             () => _suspended);
         _runningWorkers.Add(Task.Run(async () =>
         {

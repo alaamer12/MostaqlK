@@ -1,4 +1,4 @@
-using System.Text.Json;
+﻿using System.Text.Json;
 using System.Text.RegularExpressions;
 using HtmlAgilityPack;
 using MostaqlK.Core.Formatting;
@@ -154,6 +154,10 @@ public static class NafezlyDetailParser
 
         // ---- proposals: deterministic offer-row count == عدد المتقدمين; else the label value. ----
         var offerCount = HtmlStructureEngine.SelectByClassContains(root, "div", "offer-order").Count();
+        // The count and the identities come off the SAME root in the SAME pass, so the feed's
+        // «عدد المتقدمين» and the bidder list can never become two truths about one page (asserted
+        // equal by TestNafezlyBidderRows).
+        var bidders = NafezlyBidderParser.Parse(root, projectId);
         var proposalLabelText = fields.GetValueOrDefault("proposal_count")?.Value;
         int proposalNum;
         string proposalText;
@@ -210,6 +214,7 @@ public static class NafezlyDetailParser
             Owner = owner,
             ExecutorName = executorName,
             Attachments = attachments,
+            Bidders = [.. bidders],
             EnrichmentStatus = status,
             DiscoveredAt = DateTimeOffset.UtcNow,
             // Only stamp EnrichedAt when enrichment truly succeeded (the feed sorts on it).

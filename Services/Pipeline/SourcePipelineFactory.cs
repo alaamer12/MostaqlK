@@ -1,4 +1,4 @@
-using MostaqlK.Core.Sources;
+﻿using MostaqlK.Core.Sources;
 using MostaqlK.Infrastructure.Database;
 using MostaqlK.Infrastructure.Http;
 using MostaqlK.Services.Pipeline.DiffEngine;
@@ -18,6 +18,7 @@ public sealed class SourcePipelineFactory
 {
     private readonly IProjectRepository _projectRepository;
     private readonly IOwnerRepository _ownerRepository;
+    private readonly IProjectBidderRepository _bidderRepository;
     private readonly AssetDownloadService _assetDownloadService;
     private readonly INotificationDispatcher _notificationDispatcher;
     private readonly SourceRegistry _registry;
@@ -26,6 +27,7 @@ public sealed class SourcePipelineFactory
     public SourcePipelineFactory(
         IProjectRepository projectRepository,
         IOwnerRepository ownerRepository,
+        IProjectBidderRepository bidderRepository,
         AssetDownloadService assetDownloadService,
         INotificationDispatcher notificationDispatcher,
         SourceRegistry registry,
@@ -33,6 +35,7 @@ public sealed class SourcePipelineFactory
     {
         _projectRepository = projectRepository;
         _ownerRepository = ownerRepository;
+        _bidderRepository = bidderRepository;
         _assetDownloadService = assetDownloadService;
         _notificationDispatcher = notificationDispatcher;
         _registry = registry;
@@ -60,7 +63,7 @@ public sealed class SourcePipelineFactory
         // descriptor's MinSafePollIntervalSeconds.
         var poll = new PollService(discovery, diffEngine, queue, tracker, _projectRepository, status, limiter);
 
-        var pool = new EnrichmentWorkerPool(queue, enrichmentService, tracker, _projectRepository, _ownerRepository, status, _notificationDispatcher);
+        var pool = new EnrichmentWorkerPool(queue, enrichmentService, tracker, _projectRepository, _ownerRepository, _bidderRepository, status, _notificationDispatcher);
 
         // Seed the pool from the SYSTEM row before StartAsync spawns it. WorkerCount defaulted to 3
         // and only ever changed when someone opened the settings page, so an install that never

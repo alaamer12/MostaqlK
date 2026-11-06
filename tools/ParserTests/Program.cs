@@ -973,6 +973,10 @@ public static class Program
         var detail = NafezlyDetailParser.Parse(56540, LoadNafezlyFixture("detail-open.html"));
         Check("bidder identities found == the proposal count the card already shows",
             open.Count == detail.ProposalCount, $"bidders={open.Count} proposals={detail.ProposalCount}");
+        Check("the detail model carries the rows into the pipeline (R3.5 capture-with-detail)",
+            detail.Bidders.Count == open.Count
+            && detail.Bidders.All(b => b.Source == SourceId.From("nafezly") && b.SiteProjectId == 56540),
+            $"on model={detail.Bidders.Count}");
 
         var scanned = open.Count + inProgress.Count;
         Check("both real detail fixtures yield rows", scanned >= 2, $"scanned={scanned}");
