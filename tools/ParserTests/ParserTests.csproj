@@ -124,6 +124,11 @@
 		<!-- dev116: the profile route builder is string-only, so the "a username is data, never a path"
 		     rule is proven on inputs here instead of trusted in a comment. -->
 		<Compile Include="..\..\Sources\Mostaql\MostaqlProfileRoute.cs" LinkBase="Sources" />
+		<!-- dev119 Phase 6: the queue and its work item depend on nothing but
+		     System.Threading.Channels and SourceProjectId, so the rewire is proven by driving real
+		     items through a real channel rather than by scanning the code that declares them. -->
+		<Compile Include="..\..\Services\Pipeline\DiscoveryQueue.cs" LinkBase="Services" />
+		<Compile Include="..\..\Services\Pipeline\EnrichmentWorkItem.cs" LinkBase="Services" />
 		<Compile Include="..\..\Sources\Mostaql\Parsing\ListingParser.cs" LinkBase="Parsers" />
 		<Compile Include="..\..\Sources\Mostaql\Parsing\StructuralExtractor.cs" LinkBase="Parsers" />
 		<Compile Include="..\..\Sources\Mostaql\Parsing\ParseErrors.cs" LinkBase="Parsers" />

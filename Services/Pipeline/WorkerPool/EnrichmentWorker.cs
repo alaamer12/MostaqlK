@@ -78,10 +78,24 @@ public sealed class EnrichmentWorker
     {
         try
         {
-            await foreach (var projectId in _discoveryQueue.ReadAllAsync(cancellationToken))
+            await foreach (var item in _discoveryQueue.ReadAllAsync(cancellationToken))
             {
+                var projectId = item.Project;
                 try
                 {
+                    // Phase 6 split the queue element into (project, kind) so bidder-batch resolution
+                    // can ride this pool and its limiter. The resolver itself is not shipped yet, so an
+                    // item of that kind must NOT be quietly processed as detail work: it is answered
+                    // with a visible no-op. Nothing enqueues one today (held by a ParserTests gate),
+                    // and when the resolver lands this branch becomes its dispatch.
+                    if (item.Kind != EnrichmentKind.Detail)
+                    {
+                        InteractionLogger.Mark("EnrichmentWorker.KindUnrouted", "S",
+                            new { kind = item.Kind.ToString(), projectId });
+                        _status.UpdateQueueCount(_discoveryQueue.Count);
+                        continue;
+                    }
+
                     // A switched-off platform does no network work: hold the item here (before the
                     // radar even shows it picked up) rather than discarding it.
                     await WaitForPlatformEnabledAsync(cancellationToken);
