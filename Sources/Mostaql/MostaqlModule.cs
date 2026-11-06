@@ -38,6 +38,9 @@ public sealed partial class MostaqlModule : ISourceModule
         // v4 D10: expiry is detected by probing a session-only URL, because a dead Mostaql session is
         // HTTP 200 and a status code cannot tell an expired cookie from an empty profile.
         services.AddSingleton<ISourceSessionProbe, MostaqlSessionProbe>();
+        // v4 R2.8: reading the user's own profile, which is what the token bootstrap is for. Rides the
+        // listing poll; the runner that decides when is built per pipeline by the factory.
+        services.AddSingleton<ISourceProfileRead, MostaqlProfileRead>();
         services.AddSingleton<IWafTokenProvider>(sp => sp.GetRequiredService<MostaqlWafTokenProvider>());
         // The rail entry for this source's own profile page (v4 R2.2) — contributed as data, so the
         // shared rail renders it without naming mostaql anywhere.

@@ -134,6 +134,19 @@ public interface ISourceDescriptor
     /// </summary>
     public ProfileCanon? ProfileCanon => null;
 
+    /// <summary>
+    /// How often the user's own profile is re-read from this site, counted in <b>poll cycles of this
+    /// source's own listing loop</b> (v4 R2.8). Zero means never — the default, because the documents
+    /// name no profile interval and a number invented here would be a number nobody asked for.
+    /// <para>
+    /// Expressed as cycles rather than seconds on purpose: the poll interval is a user setting and the
+    /// rate limiter is shared, so a cycle count inherits both. A source polled every 30 s with this set
+    /// to 20 reads its profile about every ten minutes; the same source polled hourly reads it hourly.
+    /// That is the honest reading of "keep it fresh without spending quota on it".
+    /// </para>
+    /// </summary>
+    public int ProfileReadEveryNCycles => 0;
+
     /// <summary>Key into <c>app_secrets</c> for this source's session cookie.</summary>
     public string CookieSecretKey { get; }
 

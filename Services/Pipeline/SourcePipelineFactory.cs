@@ -24,6 +24,13 @@ public sealed class SourcePipelineFactory
     private readonly SourceRegistry _registry;
     private readonly ISettingsRepository _settings;
 
+    /// <summary>v4 R2.8: the append-only own-profile store, shared by every pipeline but written to
+    /// per source, because the row carries the source id.</summary>
+    private readonly IProfileSnapshotRepository _snapshotRepository;
+
+    /// <summary>One read per source that ships one; the factory selects by id, never by name.</summary>
+    private readonly ISourceProfileRead[] _profileReads;
+
     public SourcePipelineFactory(
         IProjectRepository projectRepository,
         IOwnerRepository ownerRepository,
@@ -31,7 +38,9 @@ public sealed class SourcePipelineFactory
         AssetDownloadService assetDownloadService,
         INotificationDispatcher notificationDispatcher,
         SourceRegistry registry,
-        ISettingsRepository settings)
+        ISettingsRepository settings,
+        IProfileSnapshotRepository snapshotRepository,
+        IEnumerable<ISourceProfileRead> profileReads)
     {
         _projectRepository = projectRepository;
         _ownerRepository = ownerRepository;
@@ -40,6 +49,8 @@ public sealed class SourcePipelineFactory
         _notificationDispatcher = notificationDispatcher;
         _registry = registry;
         _settings = settings;
+        _snapshotRepository = snapshotRepository;
+        _profileReads = profileReads.ToArray();
     }
 
     public SourcePipeline Create(ISourceDescriptor descriptor, ISourceDiscovery discovery, ISourceEnrichment enrichment)
@@ -61,7 +72,13 @@ public sealed class SourcePipelineFactory
         // PollService's own default (30s) is the untouched-install cadence and matches the system
         // row's DefaultLiteral; StartAll overwrites it with whatever is stored, floored by the
         // descriptor's MinSafePollIntervalSeconds.
-        var poll = new PollService(discovery, diffEngine, queue, tracker, _projectRepository, status, limiter);
+        // v4 R2.8: this pipeline's own-profile read, if its source ships one. Matched by source id
+        // rather than by name — the factory holds a collection and selects, which is how shared
+        // pipeline code stays source-blind while still wiring a per-site capability.
+        var profileRead = _profileReads.FirstOrDefault(r => r.Source == descriptor.Id);
+        var profileCrawls = new ProfileCrawlRunner(
+            profileRead, _snapshotRepository, descriptor.ProfileReadEveryNCycles);
+        var poll = new PollService(discovery, diffEngine, queue, tracker, _projectRepository, status, limiter, profileCrawls);
 
         var pool = new EnrichmentWorkerPool(queue, enrichmentService, tracker, _projectRepository, _ownerRepository, _bidderRepository, status, _notificationDispatcher);
 

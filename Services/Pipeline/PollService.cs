@@ -17,6 +17,12 @@ public sealed class PollService : IPollService
     private readonly IProjectRepository _projectRepository;
     private readonly SourcePipelineStatus _status;
     private readonly TokenBucketRateLimiter _rateLimiter;
+
+    /// <summary>Null when this source ships no own-profile read, or reads it on a cadence of zero.</summary>
+    private readonly ProfileCrawlRunner? _profileCrawls;
+
+    /// <summary>Counted per pipeline, and only for cycles that completed successfully.</summary>
+    private long _successfulCycles;
     private CancellationTokenSource? _loopCts;
     private Task? _loopTask;
     private readonly SemaphoreSlim _checkNowSignal = new(0);
@@ -52,7 +58,8 @@ public sealed class PollService : IPollService
         InFlightTracker inFlightTracker,
         IProjectRepository projectRepository,
         SourcePipelineStatus status,
-        TokenBucketRateLimiter rateLimiter)
+        TokenBucketRateLimiter rateLimiter,
+        ProfileCrawlRunner? profileCrawls = null)
     {
         _discovery = discovery;
         _diffEngine = diffEngine;
@@ -61,6 +68,7 @@ public sealed class PollService : IPollService
         _projectRepository = projectRepository;
         _status = status;
         _rateLimiter = rateLimiter;
+        _profileCrawls = profileCrawls;
     }
 
     public Task<Result<bool>> StartAsync(CancellationToken cancellationToken = default)
@@ -240,6 +248,16 @@ public sealed class PollService : IPollService
             // "Saw 41 projects, 0 of them new" is a completely different story from "the request
             // failed", and the UI could not tell them apart before.
             _status.NotifyScanSucceeded(summariesById.Count, enqueued);
+
+            // v4 R2.8: the own-profile read rides this loop rather than owning a timer of its own, so it
+            // inherits the platform gate, the pause, «check now» and the shared rate limiter. Counted
+            // only on a cycle that actually succeeded, so a failing listing never spends a profile
+            // request on top of its own retries.
+            _successfulCycles++;
+            if (_profileCrawls is not null)
+            {
+                await _profileCrawls.RunIfDueAsync(_successfulCycles, cancellationToken);
+            }
             _ = Task.Delay(1000).ContinueWith(_ =>
             {
                 _status.DiscoveryProgress = 0;

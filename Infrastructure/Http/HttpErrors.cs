@@ -29,7 +29,7 @@ public static class HttpErrors
         Cause: cause);
 
     public static DomainError NotFound(string url) => new(
-        Code: "HTTP-004",
+        Code: NotFoundCode,
         InternalMessage: $"Request to '{url}' returned 404 Not Found.",
         ExternalMessage: "المشروع غير موجود.");
 
@@ -52,6 +52,10 @@ public static class HttpErrors
     // module's fetcher can force-refresh and retry once on exactly this signal — the code, never the
     // message, is what that retry matches on.
     public const string WafChallengeCode = "HTTP-007";
+
+    /// <summary>Named like <c>WafChallengeCode</c> above: callers that must distinguish a 404 from a
+    /// transport failure compare codes, and a literal here would drift from the factory that emits it.</summary>
+    public const string NotFoundCode = "HTTP-004";
 
     public static DomainError WafChallenge(string url, int statusCode, string siteName) => new(
         Code: WafChallengeCode,

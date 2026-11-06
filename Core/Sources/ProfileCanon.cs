@@ -22,7 +22,7 @@ public enum ProfileCanonFill
 /// <summary>
 /// One slot of a source's reference profile — the data half of what
 /// <see cref="MostaqlK.Core.Parsing.FieldProfileData"/> is to the inference engine and what
-/// <see cref="WinnabilityProfileTable"/> is to the score engine. R2.4 makes the canon a real source's
+/// <see cref="MostaqlK.Core.Analysis.Winnability.WinnabilityProfileTable"/> is to the score engine. R2.4 makes the canon a real source's
 /// field set, so a new source adds slots to its own list and changes no engine.
 /// </summary>
 public sealed record ProfileCanonField

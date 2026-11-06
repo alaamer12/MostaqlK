@@ -1,0 +1,66 @@
+using MostaqlK.Core.Sources;
+
+namespace MostaqlK.Core.Sources;
+
+/// <summary>
+/// What one own-profile read produced (v4 R2.8). The shapes here exist so the write side can stay
+/// source-blind: a module answers with a field dictionary and a reason, and the shared runner decides
+/// what becomes a row.
+/// <para>
+/// A failed read is a normal result, not an error — that is why this is a record and not a
+/// <see cref="MostaqlK.Core.Result{T}"/>. <c>Ok=false</c> still deserves its row, because the snapshot
+/// table is the evidence trail that tells the profile page <i>why</i> it is showing an old read.
+/// Exceptions are reserved for the read not having happened at all (cancellation, a broken
+/// dependency), which the caller surfaces through the failure funnel instead.
+/// </para>
+/// </summary>
+/// <param name="Fields">Canon-keyed values, in the same derived shape manual entry produces (R1.6) so
+/// the two writers cannot disagree. Never a cookie, a token, or anything the site did not publish.</param>
+/// <param name="ErrorKind">One of the five kinds R2.8 names: <c>session_expired</c>,
+/// <c>waf_challenge</c>, <c>not_found</c>, <c>network</c>, <c>parse_empty</c>. Null when <c>Ok</c> is true.</param>
+/// <param name="HttpStatus">Recorded because it is <b>not</b> the signal — a dead session and a live
+/// profile both answer 200 (§3, C19), so the UI must never read this as a verdict.</param>
+/// <param name="PagesRead">How many of the pages this source's read spans completed. Mostaql answers in
+/// one page; a source that needs four reports four, and a partial read is visible as such.</param>
+public sealed record ProfileReadResult(
+    bool Ok,
+    IReadOnlyDictionary<string, string?> Fields,
+    string? ErrorKind,
+    int? HttpStatus,
+    long? BodyBytes,
+    int? PagesRead)
+{
+    /// <summary>Nothing to record: the read was not attempted because there was nothing to read it
+    /// <i>as</i> (no username or no session stored). Deliberately distinct from a failed attempt, so a
+    /// user who has never linked an account is not shown as having a broken crawl.</summary>
+    public static ProfileReadResult? NotAttempted => null;
+}
+
+/// <summary>
+/// The per-source seam for reading <b>the user's own</b> profile from the site (v4 R1.4/R2.8 —
+/// «we store all data we have get from each cookies-crawling in a table, so if a crawling failed we use
+/// the last one passed»).
+/// <para>
+/// Module-side implementations, resolved by source. Shared code may only ever hold a collection of
+/// these and select from it by <see cref="Source"/>, exactly like <c>ISourceDiscovery</c> and
+/// <c>ISourceEnrichment</c> — a shared file naming a site is the failure the source-blankness gate
+/// already fails the build for, and the reason this seam carries the identity rather than inferring it.
+/// </para>
+/// <para>
+/// Distinct from <c>ISourceSessionProbe</c> on purpose: the probe answers «is the session alive» for the
+/// UI at page-open, cheaply, on one URL. This reads the profile itself. A crawl classifies expiry as it
+/// goes, from the body it already paid for, rather than making a second request to ask a question the
+/// first one answered.
+/// </para>
+/// </summary>
+public interface ISourceProfileRead
+{
+    public SourceId Source { get; }
+
+    /// <summary>
+    /// Read the owner's profile once. Returns a result to record, or null when there was nothing to
+    /// read as (no stored identity). Must not throw for a failed site response — that is a row with an
+    /// <c>ErrorKind</c>, not an exception.
+    /// </summary>
+    public Task<ProfileReadResult?> ReadOwnProfileAsync(CancellationToken cancellationToken = default);
+}
