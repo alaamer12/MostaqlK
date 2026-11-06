@@ -1,0 +1,29 @@
+{
+  "url": "https://mostaql.com/u/{slug}",
+  "method": "HTTPS GET with a minted aws-waf-token (the D53 bootstrap, WebView2-equivalent), browser UA + Accept/Accept-Language",
+  "captured_utc": "2026-11-06T13:41:50+00:00",
+  "http_status": 200,
+  "byte_size": 75864,
+  "scrubbed_byte_size": 27424,
+  "sha256": "ae41d9266d19a00e17322727dc7da47073c2cfcc7987788dc3df48d2766a7abf",
+  "fixture_kind": "scrubbed full /u/ profile page (structure and site vocabulary verbatim, personal content removed)",
+  "provenance": "Captured from one real mostaql.com /u/ profile after the WAF token bootstrap. The page is served full (HTTP 200) only when the token is carried: without it the same route answers 202, which is why this fixture cannot be captured anonymously and why it is the counterpart to catalog_freelancers_excerpt.html.",
+  "scrubbing": "h1 display name -> [profile-name]; /u/<slug> hrefs and the slug anywhere -> fixture-user-A; data-user-id -> 000000; avatar src -> avatars.invalid/fixture-user-A.png, alt/title -> [profile-name]; #about_content bio -> [bio-redacted]; every <time> -> [relative-time]; registration-date and last-seen stat cells -> [registered-month]/[relative-time]; skill chip names -> [skill-N]; review/project/portfolio free text -> [review-text-redacted]; mailto and email patterns removed. KEPT deliberately because they are the site's own fixed vocabulary, not personal data: the eight #user-stats row labels (التقييمات، إكمال المشاريع، التسليم بالموعد، إعادة التوظيف، نجاح التواصلات، متوسط سرعة الرد، تاريخ التسجيل، آخر تواجد), the label-rating-* band classes, the fa-star / fa-star-o icon counts, li.skills__item, #profile-stats and #stats-sidebar. Verified programmatically before writing: 0 real slugs, 0 hsoubcdn URLs, 0 emails, 0 tel links.",
+  "selector_targets": [
+    "#user-stats table.table-meta tr td (label -> value)",
+    "label.label-rating-good",
+    "span.rating i.fa-star-o",
+    "h1.profile-name",
+    "li.profile-title a",
+    "img.profile-avatar / img.uavatar",
+    "#user_skills li.skills__item",
+    "#about_content",
+    "#profile-stats",
+    "<time datetime>"
+  ],
+  "measured_notes": [
+    "The four rate rows (إكمال المشاريع / التسليم بالموعد / إعادة التوظيف / نجاح التواصلات) carry a qualitative label-rating-* band word, NOT a percentage. 11-char text, no digits.",
+    "التقييمات renders as five i.fa-star-o icons in span.rating, not a number.",
+    "تاريخ التسجيل and آخر تواجد render inside <time>; last-seen is relative ('شهرين'), never absolute."
+  ]
+}

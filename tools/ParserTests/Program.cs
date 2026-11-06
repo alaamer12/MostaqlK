@@ -184,6 +184,7 @@ public static class Program
         Run(nameof(TestBrandIconContract), TestBrandIconContract);
         Run(nameof(TestCurrencyPlacementContract), TestCurrencyPlacementContract);
         Run(nameof(TestWafMintContract), TestWafMintContract);
+        Run(nameof(TestMostaqlProfileParserAgainstFixture), TestMostaqlProfileParserAgainstFixture);
         Run(nameof(TestNoHardcodedToastImages), TestNoHardcodedToastImages);
         Run(nameof(TestVersionNumbersAgree), TestVersionNumbersAgree);
         Run(nameof(TestNoSourceIdStringLiteralsInSharedCode), TestNoSourceIdStringLiteralsInSharedCode);
@@ -4503,6 +4504,9 @@ public static class Program
 
     private static void TestWafMintContract() =>
         WafMintContract.Verify(Check, FindRepoRoot());
+
+    private static void TestMostaqlProfileParserAgainstFixture() =>
+        V4ProfileParse.Verify(Check, FindRepoRoot());
 
     private static void TestNoHardcodedToastImages() => BrandIconContract.VerifyNoHardcodedToastImages(Check, FindRepoRoot());
 
