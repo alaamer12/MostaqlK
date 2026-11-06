@@ -138,9 +138,15 @@
 
                                     <VerticalStackLayout Spacing="2"
                                                          IsVisible="{Binding IsEditing, Converter={StaticResource InvertedBoolConverter}}">
+                                        <!-- An unfilled slot must not wear the same big bold ink as a real
+                                             value, or «لم تُحدَّد» reads as data. -->
                                         <Label Text="{Binding DisplayValue}" FontSize="22" FontFamily="TajawalBold"
+                                               IsVisible="{Binding IsFilled}"
                                                TextColor="{DynamicResource TextPrimary}"
                                                FlowDirection="{Binding Ltr, Converter={StaticResource BoolToFlowDirectionConverter}}" />
+                                        <Label Text="{Binding DisplayValue}" FontSize="16" FontFamily="Tajawal"
+                                               IsVisible="{Binding IsFilled, Converter={StaticResource InvertedBoolConverter}}"
+                                               TextColor="{DynamicResource TextMuted}" />
                                         <Label Text="{Binding SubAr}" FontSize="11" FontFamily="Tajawal"
                                                TextColor="{DynamicResource TextMuted}" />
                                         <ds:PressableButton Text="تعديل" Command="{Binding BeginEditCommand}"

@@ -188,10 +188,19 @@
 
                                                         <VerticalStackLayout Spacing="2"
                                                                              IsVisible="{Binding IsEditing, Converter={StaticResource InvertedBoolConverter}}">
+                                                            <!-- An unfilled slot must not wear the same big bold ink as a real
+                                                                 value, or «لم تُحدَّد» reads as data. Two labels with token
+                                                                 colors — the details decision strip's own trick, no color
+                                                                 literals in code. -->
                                                             <Label Text="{Binding DisplayValue}" FontSize="26" FontFamily="TajawalBold"
                                                                    HorizontalTextAlignment="Center"
+                                                                   IsVisible="{Binding IsFilled}"
                                                                    TextColor="{DynamicResource TextPrimary}"
                                                                    FlowDirection="{Binding Ltr, Converter={StaticResource BoolToFlowDirectionConverter}}" />
+                                                            <Label Text="{Binding DisplayValue}" FontSize="18" FontFamily="Tajawal"
+                                                                   HorizontalTextAlignment="Center"
+                                                                   IsVisible="{Binding IsFilled, Converter={StaticResource InvertedBoolConverter}}"
+                                                                   TextColor="{DynamicResource TextMuted}" />
                                                             <Label Text="{Binding SubAr}" FontSize="11" FontFamily="Tajawal"
                                                                    HorizontalTextAlignment="Center"
                                                                    TextColor="{DynamicResource TextMuted}" />
