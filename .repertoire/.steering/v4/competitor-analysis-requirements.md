@@ -668,6 +668,11 @@ engine — see D53.
    score reopens exactly that bug class.
 9. **R4.9** Mostaql's pill **does not ship in v1** until one real Mostaql page proves its bid count is
    extractable. This **supersedes** the earlier "both sources" ruling for the pill specifically.
+   **CONDITION MET 2026-11-06 (C16).** A fresh anonymous fetch of a real project page returned
+   `HTTP 200`, 310,372 bytes, **36 `data-bid-item` values, all unique**, and the shipped parser already
+   counts them (`MostaqlSelectors.cs:39` → `DetailParser.cs:228`). So the count is proven and the pill is
+   no longer blocked by evidence — only by the weight values R4.7/D44 defer. What the same fetch proved
+   in the other direction is recorded as C16: the *rival list* is a different capability from the count.
 10. **R4.10** Request budget: v4 **intends to push past the 8 req/min ceiling** to keep data fresh.
     Accepted risk: Cloudflare 1015 is IP-level, so an overshoot degrades the listing poll and enrichment
     for every source sharing that IP, not just v4. Mitigation is a requirement, not a preference —
@@ -925,6 +930,7 @@ Weights are placeholders pending §9.2. "Evidence" uses §4's provenance levels.
 | C1 | "Client quality is free, already in `owners`" | **CORRECTED** | False for Nafezly; see §4.5 correction of record. **Now true for Mostaql** — see §4.4, measured 2026-11-04 |
 | C9 | Mostaql budgets are in **ريال** (`CurrencySuffix => "ر.س"`, `MostaqlSource.cs:40`) | **CORRECTED** | Real pages read `الميزانية $100.00 - $250.00` — USD. The suffix is appended to the card and detail budget (`ProjectCardViewModel.cs:237`, `ProjectDetailsViewModel.cs:238`), so the shipped UI labels dollars as riyals |
 | C10 | Mostaql owner meta «السعودية • عضو منذ 2021» (`OwnerFallbackMeta`, `MostaqlSource.cs:42`) | **CORRECTED — it is invented data** | Rendered by `ProjectCardViewModel.cs:194` whenever the parser has no owner meta. The real page carries an actual `تاريخ التسجيل 13 يناير 2015` and no country at all. A fabricated country+year presented as fact violates the same «حقائق — لا توصيات / لا مخمَّنًا» rule R1.5 sets for the profile page |
+| C16 | §4.1's "Mostaql bid count extractable, each row carrying its own server bid id" read as if the **rival identity** came with it | **MEASURED 2026-11-06 — the count is extractable, the identity is NOT** | Anonymous `GET /project/1290674` → HTTP 200, 310,372 bytes. 36 unique `data-bid-item` ids; 38 `profile__name` blocks with real display names (`<bdi>…</bdi>`); **0 `/u/` links, 0 avatar URLs, 0 numeric user ids anywhere in the page**. So on Mostaql, anonymously, a bidder row is a name and a bid id — nothing that survives a re-crawl or links to a file. D37 ("Mostaql key = username slug") is therefore **not satisfiable from the project page**; the slug lives on `/u/`, which is the WAF-gated route. Consequences, all held: `HasBidderRows` stays **false** on Mostaql (a name with no key is not a stored rival), the bidder section stays absent there, and the pill's A1 input on Mostaql is the COUNT only. No fixture was promoted from this capture — it carries real names, and the finding is a count of attributes, which needs no committed markup to prove. |
 | C15 | §4.7/D38: “the four selector strings make hire rate/open/in-progress/ongoing resolve to **null in production**” | **CORRECTED — measured against a real fixture** | The claim was inferred from selector-occurrence counts, never by running the parser. `DetailParser` on real captured markup resolves all four (the primary `<table>` branch at `HtmlStructureEngine.cs:151` handles it; `justify-between` at `:169` is a fallback, not the active path). Locked in by `TestMostaqlRealMarkupOwnerStats` + `TestMostaqlRealFixturesPresent` in the gate. D38 stands only as: the fallback is dead, and `data-user-id` is genuinely absent (OwnerId-as-hash is a real design fact). |
 
 ---
