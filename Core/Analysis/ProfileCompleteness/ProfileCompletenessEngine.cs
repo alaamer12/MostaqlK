@@ -11,6 +11,12 @@ namespace MostaqlK.Core.Analysis;
 public sealed record CompletenessGap(string Key, string LabelAr, string AxisAr, ProfileCanonFill Fill);
 
 /// <summary>
+/// One reference slot the page shows as a read fact: the site's own label and the text the site's own
+/// page carried. Nothing here is recomputed, re-united or re-rounded — the value is what was read.
+/// </summary>
+public sealed record ProfileFact(string Key, string LabelAr, string AxisAr, string Value);
+
+/// <summary>
 /// The measurement behind اكتمال: how many of one source's reference slots are actually filled.
 /// <para>
 /// It is a <em>count</em>, not a weighted score. Every slot is one slot, so a figure that moves when the
@@ -24,10 +30,14 @@ public sealed record CompletenessGap(string Key, string LabelAr, string AxisAr, 
 public sealed record CompletenessResult(
     int Total,
     int Filled,
-    IReadOnlyList<CompletenessGap> Gaps)
+    IReadOnlyList<CompletenessGap> Gaps,
+    IReadOnlyList<ProfileFact> Facts)
 {
     /// <summary>False when the source ships no canon: the page omits the section instead of drawing a zero.</summary>
     public bool HasCanon => Total > 0;
+
+    /// <summary>True when at least one reference slot has a value to show — the site-facts section's gate.</summary>
+    public bool HasFacts => Facts.Count > 0;
 
     public double Ratio => Total == 0 ? 0d : (double)Filled / Total;
 
@@ -37,7 +47,8 @@ public sealed record CompletenessResult(
     /// <summary>Keys only — exactly what R2.6 asks the row to store.</summary>
     public IReadOnlyList<string> MissingKeys => [.. Gaps.Select(gap => gap.Key)];
 
-    public static CompletenessResult NoCanon { get; } = new(0, 0, Array.Empty<CompletenessGap>());
+    public static CompletenessResult NoCanon { get; } =
+        new(0, 0, Array.Empty<CompletenessGap>(), Array.Empty<ProfileFact>());
 }
 
 /// <summary>
@@ -56,11 +67,24 @@ public static class ProfileCompletenessEngine
 
         var filled = 0;
         var gaps = new List<CompletenessGap>();
+        var shown = new List<ProfileFact>();
         foreach (var field in canon.Fields)
         {
             if (field.Evaluate(facts))
             {
                 filled++;
+
+                // A card needs the site's own text, and only a read slot has any: the facts the user
+                // types already wear an editable cell, and the same value twice on one page is two
+                // chances to disagree.
+                if (field.ShownAsFact)
+                {
+                    var value = field.ReadValue(facts);
+                    if (value is not null)
+                    {
+                        shown.Add(new ProfileFact(field.Key, field.LabelAr, field.AxisAr, value));
+                    }
+                }
             }
             else
             {
@@ -68,6 +92,6 @@ public static class ProfileCompletenessEngine
             }
         }
 
-        return new CompletenessResult(canon.Fields.Count, filled, gaps);
+        return new CompletenessResult(canon.Fields.Count, filled, gaps, shown);
     }
 }

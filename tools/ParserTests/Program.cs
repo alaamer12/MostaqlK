@@ -93,6 +93,8 @@ public static class Program
         Run(nameof(TestV4CompletenessDenominatorsArePerSource), TestV4CompletenessDenominatorsArePerSource);
         Run(nameof(TestV4ScrapedFieldParsingIsStrict), TestV4ScrapedFieldParsingIsStrict);
         Run(nameof(TestV4PortraitControlsApplyTheirDefaultState), TestV4PortraitControlsApplyTheirDefaultState);
+        Run(nameof(TestV4ShownFactsAreReadSlots), TestV4ShownFactsAreReadSlots);
+        Run(nameof(TestV4ProfileRenderDoesNotWaitOnNetwork), TestV4ProfileRenderDoesNotWaitOnNetwork);
         Run(nameof(TestNafezlyBidderRows), TestNafezlyBidderRows);
         Run(nameof(TestV4CapabilityNeedsExtractor), TestV4CapabilityNeedsExtractor);
         Run(nameof(TestV4AvatarLivesInTheCopySet), TestV4AvatarLivesInTheCopySet);
@@ -1253,6 +1255,12 @@ public static class Program
 
     private static void TestV4PortraitControlsApplyTheirDefaultState() =>
         V4Completeness.VerifyPortraitControlsApplyTheirDefaultState(Check, FindRepoRoot());
+
+    private static void TestV4ShownFactsAreReadSlots() =>
+        V4Completeness.VerifyShownFactsAreReadSlots(Check);
+
+    private static void TestV4ProfileRenderDoesNotWaitOnNetwork() =>
+        V4Completeness.VerifyProfileRenderDoesNotWaitOnNetwork(Check, FindRepoRoot());
 
     /// <summary>
     /// The contract §10 "growth without branches" proof, in its descriptor form: the registry,

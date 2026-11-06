@@ -92,6 +92,7 @@ public static class MostaqlProfileCanon
             Key = "portfolio_count",
             LabelAr = "معرض الأعمال",
             AxisAr = WorkAxis,
+            ShownAsFact = true,
         },
         new ProfileCanonField
         {
@@ -110,24 +111,28 @@ public static class MostaqlProfileCanon
             Key = "rating",
             LabelAr = "التقييم",
             AxisAr = ProjectsAxis,
+            ShownAsFact = true,
         },
         new ProfileCanonField
         {
             Key = "reviews_count",
             LabelAr = "عدد التقييمات",
             AxisAr = ProjectsAxis,
+            ShownAsFact = true,
         },
         new ProfileCanonField
         {
             Key = "total_completed_projects",
             LabelAr = "المشاريع المكتملة",
             AxisAr = ProjectsAxis,
+            ShownAsFact = true,
         },
         new ProfileCanonField
         {
             Key = "active_projects",
             LabelAr = "المشاريع النشطة",
             AxisAr = ProjectsAxis,
+            ShownAsFact = true,
         },
         new ProfileCanonField
         {
@@ -140,6 +145,7 @@ public static class MostaqlProfileCanon
             Key = "completion_rate",
             LabelAr = "إكمال المشاريع",
             AxisAr = ProjectsAxis,
+            ShownAsFact = true,
         },
         new ProfileCanonField
         {

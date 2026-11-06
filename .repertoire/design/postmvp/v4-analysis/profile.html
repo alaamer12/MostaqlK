@@ -506,14 +506,9 @@
 
 <script data-purpose="fields">
 /* kind: edit = you own the value · site = only the site knows it (session-only numbers live in their own section, never as a card) */
-var FIELDS = [
-  { key: 'rating',    group: 'facts', kind: 'site',    val: '4.8',  lab: 'التقييم',      sub: 'من ٥',             axis: 'ملف' },
-  { key: 'completed', group: 'facts', kind: 'site',    val: '12',   lab: 'عدد الإنجاز',  sub: 'كمنفّذ',           axis: 'مشاريع' },
-  { key: 'deal',      group: 'facts', kind: 'site',    val: '89%',  lab: 'إتمام الصفقات', sub: 'بلا ملغيات كثيرة', axis: 'ملف', pos: true },
-  { key: 'bandWins',  group: 'facts', kind: 'site',    val: '2/6',  lab: 'فوزك في نطاقك', sub: '10–25 $',         axis: 'مشاريع' },
-  { key: 'portfolio', group: 'facts', kind: 'site',    val: '3',    lab: 'معرض الأعمال', sub: 'أعمال منشورة',     axis: 'أعمال' },
-  { key: 'offers',    group: 'facts', kind: 'site',    val: '26',   lab: 'سجل العروض',   sub: 'عبر كل النطاقات',  axis: 'مشاريع' }
-];
+/* The cards are the canon's own ShownAsFact slots — see shownFacts() below. The hand-authored
+   six this file used to keep are gone: they carried values (فوزك في نطاقك 2/6 · سجل العروض 26) that no
+   reference slot produces, which is how a mockup starts inventing data the app cannot show. */
 var EDITABLE = [
   { key: 'targetBand', group: 'mine', kind: 'edit', val: '25–50', lab: 'نطاقك السعري',   sub: '$', sub2: 'لا يُقرأ من الموقع', axis: '—', ltr: true,
     editor: { type: 'select', options: ['10–25', '25–50', '50–100', '100–250', '+250'] } },
@@ -522,7 +517,7 @@ var EDITABLE = [
   { key: 'available',  group: 'mine', kind: 'edit', val: 'نعم',   lab: 'متاح الآن',      sub: 'لمشروع جديد', sub2: 'بلاه أنت خارج المنافسة', axis: '—',
     editor: { type: 'select', options: ['نعم', 'لا', 'بعد أسبوع'] } }
 ];
-function lookup(k) { return FIELDS.concat(EDITABLE).filter(function (f) { return f.key === k; })[0]; }
+function lookup(k) { return EDITABLE.filter(function (f) { return f.key === k; })[0]; }
 
 var SKILLS = ['Python', 'Excel', 'أتمتة', 'تقارير', 'تنظيف بيانات', 'Pandas'];
 var FACE = 'site';
@@ -550,15 +545,15 @@ var CANON = {
     { k:'skills',                     a:'ملف',          l:'المهارات',                     f:'edit' },
     { k:'registration_date',          a:'ملف',          l:'تاريخ التسجيل',                f:'pub'  },
     { k:'last_seen',                  a:'ملف',          l:'آخر تواجد',                    f:'pub'  },
-    { k:'portfolio_count',            a:'أعمال',         l:'معرض الأعمال',                 f:'pub'  },
+    { k:'portfolio_count', shown:1,            a:'أعمال',         l:'معرض الأعمال',                 f:'pub'  },
     { k:'verifications',              a:'توثيق',        l:'التوثيقات (بريد/هاتف/هوية)',   f:'pub'  },
     { k:'badges',                     a:'حساب متميز',    l:'الأوسمة',                      f:'pub'  },
-    { k:'rating',                     a:'مشاريع',       l:'التقييم',                      f:'pub'  },
-    { k:'reviews_count',              a:'مشاريع',       l:'عدد التقييمات',                f:'pub'  },
-    { k:'total_completed_projects',   a:'مشاريع',       l:'المشاريع المكتملة',            f:'pub'  },
-    { k:'active_projects',            a:'مشاريع',       l:'المشاريع النشطة',              f:'pub'  },
+    { k:'rating', shown:1,                     a:'مشاريع',       l:'التقييم',                      f:'pub'  },
+    { k:'reviews_count', shown:1,              a:'مشاريع',       l:'عدد التقييمات',                f:'pub'  },
+    { k:'total_completed_projects', shown:1,   a:'مشاريع',       l:'المشاريع المكتملة',            f:'pub'  },
+    { k:'active_projects', shown:1,            a:'مشاريع',       l:'المشاريع النشطة',              f:'pub'  },
     { k:'received_projects',          a:'مشاريع',       l:'المشاريع التي استلمتها',       f:'pub'  },
-    { k:'completion_rate',            a:'مشاريع',       l:'إكمال المشاريع',                f:'pub'  },
+    { k:'completion_rate', shown:1,            a:'مشاريع',       l:'إكمال المشاريع',                f:'pub'  },
     { k:'ontime_delivery_rate',       a:'مشاريع',       l:'التسليم بالموعد',               f:'pub'  },
     { k:'rehire_rate',                a:'مشاريع',       l:'إعادة التوظيف',                 f:'pub'  },
     { k:'communication_success_rate', a:'مشاريع',       l:'نجاح التواصلات',                f:'pub'  },
@@ -572,9 +567,9 @@ var CANON = {
     { k:'name',                     a:'ملف',          l:'الاسم على المنصة',             f:'pub'  },
     { k:'bio',                      a:'ملف',          l:'النبذة',                       f:'pub'  },
     { k:'skills',                   a:'ملف',          l:'المهارات',                     f:'edit' },
-    { k:'portfolio_count',          a:'أعمال',         l:'معرض الأعمال',                 f:'pub'  },
+    { k:'portfolio_count', shown:1,          a:'أعمال',         l:'معرض الأعمال',                 f:'pub'  },
     { k:'offers_count',             a:'مشاريع',       l:'سجل العروض',                   f:'pub'  },
-    { k:'completed_offers_count',   a:'مشاريع',       l:'العروض المكتملة',              f:'pub'  },
+    { k:'completed_offers_count', shown:1,   a:'مشاريع',       l:'العروض المكتملة',              f:'pub'  },
     { k:'target_band',              a:'ما تُدخله أنت', l:'نطاقك السعري',                 f:'edit' },
     { k:'usual_speed_days',         a:'ما تُدخله أنت', l:'تسليمك المعتاد',               f:'edit' },
     { k:'availability',             a:'ما تُدخله أنت', l:'متاح الآن',                    f:'edit' },
@@ -629,6 +624,18 @@ function completeness() {
 function esc(s) { return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;'); }
 function fmt(n) { return (Math.round(n * 10) / 10).toString().replace(/\.0$/, ''); }
 
+/* The read-fact cards, derived the way the app derives them: the active source's canon, filtered to the
+   slots it marked shown and the read actually filled, in the module's own order, with the site's text.
+   `sub` is the display group — grouping only, R2.4 — because the app prints exactly that line. */
+function shownFacts() {
+  var read = SITE_READ[SRC] || {};
+  return canonOf().filter(function (c) { return c.shown && slotFilled(c); }).map(function (c) {
+    var value = read[c.k];
+    return { key: c.k, kind: 'site', val: (value && value.length !== undefined && typeof value !== 'object') ? value : String(value),
+             lab: c.l, sub: c.a };
+  });
+}
+
 function cellHTML(f, cookies) {
   var editable = f.kind === 'edit';
   var dim = !editable && !cookies;
@@ -645,7 +652,7 @@ function cellHTML(f, cookies) {
 }
 
 function renderCells(cookies) {
-  document.getElementById('cells').innerHTML = FIELDS.map(function (f) { return cellHTML(f, cookies); }).join('');
+  document.getElementById('cells').innerHTML = shownFacts().map(function (f) { return cellHTML(f, cookies); }).join('');
   document.getElementById('cells-mine').innerHTML = EDITABLE.map(function (f) { return cellHTML(f, cookies); }).join('');
 }
 

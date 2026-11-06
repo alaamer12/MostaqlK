@@ -536,6 +536,10 @@ engine — see D53.
    count needs to be mockable at all. The states R1.7 names are all reachable through these; the naming
    difference is recorded rather than relitigated.)*
 8. **R1.8** Read-back = **completeness against the canon** +, per field, **which score factor it feeds**.
+   *(Landed dev108 for the first half: the canon slot gains `ShownAsFact`, the engine returns the filled
+   ones with the site's own text, and the page renders them as cards — so which slots are worth a card is
+   module data, not a UI list. The second half waits on the weight table (§9.2 item 10): a field cannot
+   honestly name the factor that consumes it while no factor is authored.)*
 9. **R1.9** Voice stays **«حقائق — لا توصيات»**, including on my own page. No advice anywhere.
 
 10. **R1.10 — Mostaql `/u/` acquisition: mint the WAF token once, then fetch with `HttpClient`.** The
@@ -938,6 +942,7 @@ Weights are placeholders pending §9.2. "Evidence" uses §4's provenance levels.
 | C1 | "Client quality is free, already in `owners`" | **CORRECTED** | False for Nafezly; see §4.5 correction of record. **Now true for Mostaql** — see §4.4, measured 2026-11-04 |
 | C9 | Mostaql budgets are in **ريال** (`CurrencySuffix => "ر.س"`, `MostaqlSource.cs:40`) | **CORRECTED** | Real pages read `الميزانية $100.00 - $250.00` — USD. The suffix is appended to the card and detail budget (`ProjectCardViewModel.cs:237`, `ProjectDetailsViewModel.cs:238`), so the shipped UI labels dollars as riyals |
 | C10 | Mostaql owner meta «السعودية • عضو منذ 2021» (`OwnerFallbackMeta`, `MostaqlSource.cs:42`) | **CORRECTED — it is invented data** | Rendered by `ProjectCardViewModel.cs:194` whenever the parser has no owner meta. The real page carries an actual `تاريخ التسجيل 13 يناير 2015` and no country at all. A fabricated country+year presented as fact violates the same «حقائق — لا توصيات / لا مخمَّنًا» rule R1.5 sets for the profile page |
+| C17 | D10's probe was wired as if it were a local read: `ProfileEntryViewModel.LoadAsync` **awaited the session probe before the page rendered** | **CORRECTED 2026-11-06 by a parity capture, not by a code read** | `GET https://mostaql.com/dashboard/bids` was logged with no status after 40 s — the socket did not answer, and the profile page sat on its shimmer showing nothing it already had on disk. A live network call inside a local read path is a crash class of its own (a slow site holds a page hostage), and the ordering was invisible in review because the code reads fine. Fixed: the page now renders the stored profile and the completeness measurement first, and probes afterwards, inside an 8-second `CancellationTokenSource` whose timeout answers `Unknown` — never `Expired`, which D10 forbids for something the app did not observe. `TestV4ProfileRenderDoesNotWaitOnNetwork` asserts the order in the file, the budget, the Unknown-on-timeout rule, and that no other view-model awaits a probe. **The general lesson is recorded, not just this instance: a parity capture is a functional test, and it found a defect the suite could not see.** |
 | C16 | §4.1's "Mostaql bid count extractable, each row carrying its own server bid id" read as if the **rival identity** came with it | **MEASURED 2026-11-06 — the count is extractable, the identity is NOT** | Anonymous `GET /project/1290674` → HTTP 200, 310,372 bytes. 36 unique `data-bid-item` ids; 38 `profile__name` blocks with real display names (`<bdi>…</bdi>`); **0 `/u/` links, 0 avatar URLs, 0 numeric user ids anywhere in the page**. So on Mostaql, anonymously, a bidder row is a name and a bid id — nothing that survives a re-crawl or links to a file. D37 ("Mostaql key = username slug") is therefore **not satisfiable from the project page**; the slug lives on `/u/`, which is the WAF-gated route. Consequences, all held: `HasBidderRows` stays **false** on Mostaql (a name with no key is not a stored rival), the bidder section stays absent there, and the pill's A1 input on Mostaql is the COUNT only. No fixture was promoted from this capture — it carries real names, and the finding is a count of attributes, which needs no committed markup to prove. |
 | C15 | §4.7/D38: “the four selector strings make hire rate/open/in-progress/ongoing resolve to **null in production**” | **CORRECTED — measured against a real fixture** | The claim was inferred from selector-occurrence counts, never by running the parser. `DetailParser` on real captured markup resolves all four (the primary `<table>` branch at `HtmlStructureEngine.cs:151` handles it; `justify-between` at `:169` is a fallback, not the active path). Locked in by `TestMostaqlRealMarkupOwnerStats` + `TestMostaqlRealFixturesPresent` in the gate. D38 stands only as: the fallback is dead, and `data-user-id` is genuinely absent (OwnerId-as-hash is a real design fact). |
 
@@ -1083,7 +1088,11 @@ open unless it says so):
     replaces a good read — so `reread=fail` moves the freshness line and NOT the count), and the Mostaql
     sub-line, which used to type «السعودية · عضو منذ سنتين · منذ ٣ دقائق» beside a fixture that said
     something else; it now derives from `SITE_READ` so the page cannot hold two truths about one profile
-    (the same lesson the bidder-count guard learned).
+    (the same lesson the bidder-count guard learned). **Method note that came out of the same pass:**
+    `tools/parity_check.py` now reports the best-fit content offset (`dy`/`dx` + raw-vs-aligned mean abs
+    diff) before it reports any score, because for two commits a ~80px vertical drift — the app's own
+    title bar plus a band that had grown — was being read as "the components are wrong". A similarity
+    number cannot tell a wrong control apart from a correct control drawn 80px lower; the offset line can.
 
 ### 9.4 Housekeeping — re-checked against the files on 2026-11-06, not against this list's memory
 

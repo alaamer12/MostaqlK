@@ -24,8 +24,10 @@ public sealed record ProfileFacts(UserProfile Profile, IReadOnlyDictionary<strin
         new(profile ?? new UserProfile { Source = SourceId.Default }, NoScrape);
 
     /// <summary>True when the crawl actually produced a value for this canon key (blank is not a value).</summary>
-    public bool HasScraped(string key) =>
-        Scraped.TryGetValue(key, out var value) && !string.IsNullOrWhiteSpace(value);
+    public bool HasScraped(string key) => Scraped.TryGetValue(key, out var value) && !string.IsNullOrWhiteSpace(value);
+
+    /// <summary>The value as the site printed it, or null. Read-only: nothing here re-formats a fact.</summary>
+    public string? ScrapedValue(string key) => Scraped.TryGetValue(key, out var value) && !string.IsNullOrWhiteSpace(value) ? value : null;
 
     /// <summary>
     /// The <c>fields_json</c> of one snapshot as a flat canon-key map. Non-strings are kept as the text

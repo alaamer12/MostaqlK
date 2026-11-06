@@ -262,4 +262,95 @@ internal static class V4Completeness
                 !xaml.Contains("Source=\"{Binding AvatarPhoto", System.StringComparison.Ordinal));
         }
     }
+
+    /// <summary>
+    /// The read-fact cards are the same canon data, so they inherit its two rules: a card is a slot the
+    /// SITE filled (the typed facts already wear an editable cell, and one value shown twice is two
+    /// chances to disagree), and its text is the read's own string, not something the page reformats.
+    /// </summary>
+    public static void VerifyShownFactsAreReadSlots(Action<string, bool, string?> report)
+    {
+        void check(string name, bool condition, string? detail = null) => report(name, condition, detail);
+
+        var shown = 0;
+        foreach (var descriptor in Modules)
+        {
+            var canon = descriptor.ProfileCanon;
+            if (canon is null)
+            {
+                continue;
+            }
+
+            foreach (var field in canon.Fields.Where(field => field.ShownAsFact))
+            {
+                shown++;
+                check($"{descriptor.Id}.{field.Key} is a read slot, not a typed one",
+                    field.Fill != ProfileCanonFill.UserEdits, field.Fill.ToString());
+                check($"{descriptor.Id}.{field.Key} reads its own key for the card's text",
+                    field.IsFilled is null);
+            }
+
+            var empty = new UserProfile { Source = descriptor.Id };
+
+            // No read on file: no cards at all. The section is absent rather than a row of dashes, which
+            // is what R6.9 means and what the app's IsVisible binds to.
+            var unread = ProfileCompletenessEngine.Measure(canon, new ProfileFacts(empty, ProfileFacts.NoScrape));
+            check($"{descriptor.Id} shows no fact card before any read",
+                !unread.HasFacts && unread.Facts.Count == 0);
+
+            // A read that fills every shown slot produces exactly those cards, in the module's order,
+            // carrying the site's text verbatim.
+            var read = canon.Fields.Where(field => field.ShownAsFact)
+                .ToDictionary(field => field.Key, field => "قيمة-" + field.Key, StringComparer.Ordinal);
+            var measured = ProfileCompletenessEngine.Measure(
+                canon, new ProfileFacts(empty, read));
+            var expected = canon.Fields.Where(field => field.ShownAsFact).Select(field => field.Key).ToList();
+            check($"{descriptor.Id} shows exactly the slots it marked, in its own order",
+                measured.Facts.Select(fact => fact.Key).SequenceEqual(expected, StringComparer.Ordinal),
+                string.Join(',', measured.Facts.Select(fact => fact.Key)));
+            check($"{descriptor.Id} prints the read's text, not a reformatted one",
+                measured.Facts.All(fact => fact.Value == read[fact.Key]));
+            check($"{descriptor.Id}'s cards carry their display group",
+                measured.Facts.All(fact => !string.IsNullOrWhiteSpace(fact.AxisAr)));
+        }
+
+        // Floor: the six Mostaql cards plus Nafezly's are scanned, so the gate cannot pass on an empty list.
+        check("the modules mark real fact slots", shown >= 6, $"shown={shown}");
+    }
+
+    /// <summary>
+    /// The profile page reads its own disk and must not wait on a website to show what it found. A parity
+    /// capture caught the opposite: the page awaited the session probe — a live HTTP request — before the
+    /// try/finally that ends the loading state, so a slow site left the whole page on a shimmer. Ordering
+    /// is the invariant, so the gate asserts the order in the file rather than trusting a comment.
+    /// </summary>
+    public static void VerifyProfileRenderDoesNotWaitOnNetwork(Action<string, bool, string?> report, string root)
+    {
+        void check(string name, bool condition, string? detail = null) => report(name, condition, detail);
+
+        var text = File.ReadAllText(Path.Combine(
+            root, "Features", "Profile", "ViewModels", "ProfileEntryViewModel.cs"));
+
+        var renderEnds = text.IndexOf("IsLoading = false;", System.StringComparison.Ordinal);
+        var probeStarts = text.IndexOf("await ProbeSessionAsync(", System.StringComparison.Ordinal);
+        check("the page stops loading before it asks the site",
+            renderEnds >= 0 && probeStarts > renderEnds,
+            $"IsLoading=false@{renderEnds} probe@{probeStarts}");
+
+        // And the ask is bounded: an unbounded await is the same hostage with a longer rope.
+        check("the session probe runs inside a cancellation budget",
+            text.Contains("new CancellationTokenSource(TimeSpan.FromSeconds(ProbeBudgetSeconds)", System.StringComparison.Ordinal)
+            && text.Contains("probe.ProbeAsync(budget.Token", System.StringComparison.Ordinal));
+        check("a probe that does not answer is Unknown, never Expired",
+            text.Contains("catch (OperationCanceledException)", System.StringComparison.Ordinal)
+            && text.Contains("SessionState = SessionProbeState.Unknown;", System.StringComparison.Ordinal));
+
+        // Nothing else in a view-model may await a probe: this is the only caller by design.
+        var callers = Directory.EnumerateFiles(Path.Combine(root, "Features"), "*.cs", SearchOption.AllDirectories)
+            .Where(file => File.ReadAllText(file).Contains("ProbeAsync(", System.StringComparison.Ordinal)
+                && !file.EndsWith("ProfileEntryViewModel.cs", System.StringComparison.Ordinal))
+            .Select(Path.GetFileName)
+            .ToList();
+        check("only the profile page probes a session", callers.Count == 0, string.Join(',', callers));
+    }
 }

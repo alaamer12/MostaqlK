@@ -53,8 +53,28 @@ public sealed record ProfileCanonField
     /// </summary>
     public Func<ProfileFacts, bool>? IsFilled { get; init; }
 
+    /// <summary>
+    /// True when the profile page shows this slot as a read fact card. Which slots deserve a card is a
+    /// judgement about THIS site, so it is module data: the mockup curates six for one platform and the
+    /// app renders whatever that platform's list marks. Default false, because a reference file is longer
+    /// than any page should be.
+    /// <para>
+    /// Only a read slot may be shown: the facts the user types already have their own editable cells, and
+    /// a value that appears twice on one page is two chances to disagree.
+    /// </para>
+    /// </summary>
+    public bool ShownAsFact { get; init; }
+
     /// <summary>The one question the engine asks a slot; no threshold, no weight, no partial credit.</summary>
     public bool Evaluate(ProfileFacts facts) => IsFilled?.Invoke(facts) ?? facts.HasScraped(Key);
+
+    /// <summary>
+    /// The text the fact card prints. The read stores what the site itself rendered — a percentage, an
+    /// absolute date, a count — so the app shows that string rather than re-parsing it into a number it
+    /// cannot re-format honestly (R6.9's «as read», and the reason no formatter here invents a unit).
+    /// Null when nothing was read, which is the same answer as an unfilled slot.
+    /// </summary>
+    public string? ReadValue(ProfileFacts facts) => facts.ScrapedValue(Key);
 }
 
 /// <summary>

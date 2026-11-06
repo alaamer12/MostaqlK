@@ -6,6 +6,7 @@
              xmlns:vm="clr-namespace:MostaqlK.Features.Profile.ViewModels"
              xmlns:converters="clr-namespace:MostaqlK.UI.DesignSystem.Converters"
              xmlns:stage="clr-namespace:MostaqlK.UI.PlatformComponents.Portrait"
+             xmlns:an="clr-namespace:MostaqlK.Core.Analysis"
              x:Class="MostaqlK.Features.Profile.Views.Layouts.ProfileMobileLayout"
              x:DataType="vm:ProfileEntryViewModel"
              FlowDirection="RightToLeft">
@@ -110,6 +111,36 @@
                                 </HorizontalStackLayout>
                             </VerticalStackLayout>
                         </HorizontalStackLayout>
+
+                        <!-- v4 D62's read half: the slots this source marked ShownAsFact and a crawl
+                             filled, in the site's own words. Absent with no read on file (R6.9). -->
+                        <VerticalStackLayout Spacing="8" IsVisible="{Binding HasSiteFacts}">
+                            <Label Text="ما قرأه التطبيق من ملفك" FontSize="13" FontFamily="TajawalBold"
+                                   TextColor="{DynamicResource TextPrimary}" />
+                            <Label Text="{Binding SiteFactsKickerAr}" FontSize="11" FontFamily="Tajawal"
+                                   TextColor="{DynamicResource TextMuted}" />
+                            <FlexLayout BindableLayout.ItemsSource="{Binding SiteFacts}"
+                                        Wrap="Wrap" Direction="Row"
+                                        AutomationId="Profile_Mobile_SiteFacts">
+                                <BindableLayout.ItemTemplate>
+                                    <DataTemplate x:DataType="an:ProfileFact">
+                                        <Border WidthRequest="150" Margin="0,0,8,8" Padding="12,10"
+                                                BackgroundColor="{DynamicResource Surface}"
+                                                StrokeThickness="1" Stroke="{DynamicResource Border}">
+                                            <Border.StrokeShape><RoundRectangle CornerRadius="10" /></Border.StrokeShape>
+                                            <VerticalStackLayout Spacing="2">
+                                                <Label Text="{Binding LabelAr}" FontSize="11" FontFamily="Tajawal"
+                                                       TextColor="{DynamicResource TextMuted}" />
+                                                <Label Text="{Binding Value}" FontSize="18" FontFamily="TajawalBold"
+                                                       TextColor="{DynamicResource TextPrimary}" />
+                                                <Label Text="{Binding AxisAr}" FontSize="10" FontFamily="Tajawal"
+                                                       TextColor="{DynamicResource TextSubtle}" />
+                                            </VerticalStackLayout>
+                                        </Border>
+                                    </DataTemplate>
+                                </BindableLayout.ItemTemplate>
+                            </FlexLayout>
+                        </VerticalStackLayout>
 
                         <Label Text="ما لا تعرفه المنصة عنك" FontSize="15" FontFamily="TajawalBold"
                                TextColor="{DynamicResource TextPrimary}" />

@@ -7,6 +7,7 @@
              xmlns:converters="clr-namespace:MostaqlK.UI.DesignSystem.Converters"
              xmlns:rail="clr-namespace:MostaqlK.UI.PlatformComponents.SourceRail"
              xmlns:stage="clr-namespace:MostaqlK.UI.PlatformComponents.Portrait"
+             xmlns:an="clr-namespace:MostaqlK.Core.Analysis"
              x:Class="MostaqlK.Features.Profile.Views.Layouts.ProfileWindowsLayout"
              x:DataType="vm:ProfileEntryViewModel"
              FlowDirection="RightToLeft">
@@ -38,10 +39,14 @@
 
             <!-- HEADER BAND (mockup `profile.html:334-347`): back + breadcrumb at the reading start,
                  the title centered, the ACTIVE source's chip at the reading end. The chip is data, so a
-                 third source needs no edit here. -->
+                 third source needs no edit here.
+                 Geometry is the mockup's own: px-6 pt-4 pb-3 = 24/16/12, a 36px back cell, an 18px
+                 extrabold title over a 12px hint — a 64px band. (An earlier pass of this commit trimmed
+                 it to chase a 34px parity offset; the offset was the app's custom title bar above this
+                 band, not the band, and the harness now measures that instead of the UI absorbing it.) -->
             <VerticalStackLayout Grid.Row="0"
                                  BackgroundColor="{DynamicResource SurfaceRaised}"
-                                 Padding="24,16,24,14"
+                                 Padding="24,16,24,12"
                                  Spacing="0">
                 <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="12">
                     <HorizontalStackLayout Grid.Column="0" Spacing="10" VerticalOptions="Center">
@@ -59,7 +64,7 @@
                     </HorizontalStackLayout>
 
                     <VerticalStackLayout Grid.Column="1" Spacing="2">
-                        <Label Text="ملفي" FontSize="20" FontFamily="TajawalBold"
+                        <Label Text="ملفي" FontSize="18" FontFamily="TajawalBold"
                                TextColor="{DynamicResource TextPrimary}"
                                HorizontalTextAlignment="Center" HorizontalOptions="Center" />
                         <Label Text="اضغط أي قيمة لتعديلها في مكانها" FontSize="12" FontFamily="Tajawal"
@@ -103,12 +108,21 @@
                                 <!-- v4 D22/D23/D52: the user's own picture. Photo / initials / none, in that order, and the
                                      two affordances the mockup's picker actually offers today — «من ملفي العام» is deliberately
                                      absent, because reading the site's photo needs a profile read that does not exist yet (R6.9). -->
-                                <HorizontalStackLayout Spacing="20">
+                                <!-- The mockup's .me row is ONE flex line — stage · text · cards — and the
+                                     height of that band is what every section below inherits. A three-column
+                                     Grid reproduces it: Auto for the 168 stage, * for the text, 2* for the
+                                     cards, which is the mockup's own ~168/310/680 split across a 1216
+                                     content width. dev108 put the cards UNDER the text instead, which made
+                                     the band ~300px tall and pushed everything below it down by ~150px —
+                                     and that drift, not any component, is what the parity score had been
+                                     measuring for two commits. -->
+                                <Grid ColumnDefinitions="Auto,*,2*" ColumnSpacing="20">
                                     <!-- v4 plan §5's «avatar stage»: the picture, the reference ring and the
                                          tap that changes the picture are one unit, because the mockup draws
                                          them as one affordance (.stage, :397-408) — and because an empty
                                          disc with nothing printed in it reads as a control that failed. -->
                                     <stage:AvatarStage x:Name="Stage"
+                                                       Grid.Column="0"
                                                        Diameter="168"
                                                        PlaceholderText="أنت"
                                                        PhotoPath="{Binding AvatarPhotoPath}"
@@ -117,18 +131,15 @@
                                                        BadgeText="{Binding CompletenessBadgeText}"
                                                        HasSession="{Binding HasLiveSession}"
                                                        PickRequested="OnStagePickRequested"
-                                                       VerticalOptions="Center" />
-                                    <VerticalStackLayout Spacing="6" VerticalOptions="Center">
+                                                       VerticalOptions="Start" />
+
+                                    <VerticalStackLayout Grid.Column="1" Spacing="10">
                                         <Label Text="صورتك" FontSize="14" FontFamily="TajawalBold" TextColor="{DynamicResource TextPrimary}" />
                                         <Label Text="تُحفظ على هذا الجهاز لكل منصة على حدها — ولا ترفعها إلى أي موقع."
                                                FontSize="11" FontFamily="Tajawal" TextColor="{DynamicResource TextMuted}" />
                                         <Label Text="{Binding CompletenessCaptionAr}"
                                                FontSize="12" FontFamily="TajawalBold"
                                                TextColor="{DynamicResource BrandInk}"
-                                               IsVisible="{Binding HasCompleteness}" />
-                                        <Label Text="{Binding CompletenessLegendAr}"
-                                               FontSize="11" FontFamily="Tajawal"
-                                               TextColor="{DynamicResource TextMuted}"
                                                IsVisible="{Binding HasCompleteness}" />
                                         <HorizontalStackLayout Spacing="10">
                                             <ds:PressableButton Text="اختر صورة" Command="{Binding ChoosePhotoCommand}"
@@ -144,7 +155,44 @@
                                                                 AutomationId="Profile_ClearPhotoButton" />
                                         </HorizontalStackLayout>
                                     </VerticalStackLayout>
-                                </HorizontalStackLayout>
+
+                                    <!-- v4 D62's read half: the slots THIS source marked ShownAsFact and a
+                                         crawl actually filled, with the site's own text. Absent when no read
+                                         exists — six dashes would claim a scrape that never happened (R6.9).
+                                         The long arithmetic line lives with the missing list below, not in
+                                         this band: the mockup keeps it in a tooltip, and the app has no
+                                         tooltip here, so it belongs where there is room to read it. -->
+                                    <VerticalStackLayout Grid.Column="2" Spacing="8"
+                                                         IsVisible="{Binding HasSiteFacts}">
+                                        <HorizontalStackLayout Spacing="10" VerticalOptions="Center">
+                                            <Label Text="ما قرأه التطبيق من ملفك" FontSize="13" FontFamily="TajawalBold"
+                                                   VerticalOptions="Center" TextColor="{DynamicResource TextPrimary}" />
+                                            <Label Text="{Binding SiteFactsKickerAr}" FontSize="11" FontFamily="Tajawal"
+                                                   VerticalOptions="Center" TextColor="{DynamicResource TextMuted}" />
+                                        </HorizontalStackLayout>
+                                        <FlexLayout BindableLayout.ItemsSource="{Binding SiteFacts}"
+                                                    Wrap="Wrap" Direction="Row"
+                                                    AutomationId="Profile_SiteFacts">
+                                            <BindableLayout.ItemTemplate>
+                                                <DataTemplate x:DataType="an:ProfileFact">
+                                                    <Border WidthRequest="178" Margin="0,0,10,10" Padding="14,10"
+                                                            BackgroundColor="{DynamicResource Surface}"
+                                                            StrokeThickness="1" Stroke="{DynamicResource Border}">
+                                                        <Border.StrokeShape><RoundRectangle CornerRadius="12" /></Border.StrokeShape>
+                                                        <VerticalStackLayout Spacing="2">
+                                                            <Label Text="{Binding LabelAr}" FontSize="11" FontFamily="Tajawal"
+                                                                   TextColor="{DynamicResource TextMuted}" />
+                                                            <Label Text="{Binding Value}" FontSize="20" FontFamily="TajawalBold"
+                                                                   TextColor="{DynamicResource TextPrimary}" />
+                                                            <Label Text="{Binding AxisAr}" FontSize="10" FontFamily="Tajawal"
+                                                                   TextColor="{DynamicResource TextSubtle}" />
+                                                        </VerticalStackLayout>
+                                                    </Border>
+                                                </DataTemplate>
+                                            </BindableLayout.ItemTemplate>
+                                        </FlexLayout>
+                                    </VerticalStackLayout>
+                                </Grid>
 
                                 <HorizontalStackLayout Spacing="12" VerticalOptions="Center">
                                     <Label Text="ما لا تعرفه المنصة عنك" FontSize="15" FontFamily="TajawalBold"
@@ -328,6 +376,14 @@
                                                FontSize="11" FontFamily="Tajawal"
                                                VerticalOptions="Center" TextColor="{DynamicResource TextMuted}" />
                                     </HorizontalStackLayout>
+
+                                    <!-- The arithmetic, in the one place on the page with room to state it:
+                                         a figure whose making is hidden is advice (R1.9), and the mockup
+                                         keeps this sentence in a tooltip the app does not have here. -->
+                                    <Label Text="{Binding CompletenessLegendAr}"
+                                           FontSize="11" FontFamily="Tajawal"
+                                           TextColor="{DynamicResource TextMuted}"
+                                           IsVisible="{Binding HasCompleteness}" />
 
                                     <VerticalStackLayout Spacing="6" IsVisible="{Binding HasMissingToEnter}">
                                         <Label Text="تُملأ من هذه الصفحة" FontSize="12" FontFamily="TajawalBold"

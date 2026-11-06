@@ -437,6 +437,22 @@ public sealed partial class ProfileEntryViewModel : ObservableObject
         score.ToString("0.#", System.Globalization.CultureInfo.InvariantCulture);
 
     /// <summary>
+    /// The reference slots this source marked <c>ShownAsFact</c> and a read actually filled — the
+    /// mockup's top-row cards, and the reason the section is data rather than a field list: the module
+    /// chooses which slots are worth a card, the read decides whether there is a value to put in it, and
+    /// the page renders whatever comes back. With no read on file the whole section is absent (R6.9),
+    /// because six dashes would claim a scrape that never happened.
+    /// </summary>
+    public IReadOnlyList<ProfileFact> SiteFacts => _completeness.Facts;
+
+    public bool HasSiteFacts => _completeness.HasFacts;
+
+    /// <summary>How many of the cards below are the whole read, stated so the count is not a claim.</summary>
+    public string SiteFactsKickerAr => HasSiteFacts
+        ? $"{SiteFacts.Count} من {_completeness.Total} خانات المرجع قرأها التطبيق · لا تُعدَّل هنا"
+        : string.Empty;
+
+    /// <summary>
     /// Re-measures against what the form holds right now, not against the saved row, so R2.5's promise
     /// — completing a row visibly raises اكتمال — is true while the user types.
     /// </summary>
@@ -485,7 +501,10 @@ public sealed partial class ProfileEntryViewModel : ObservableObject
         Cell(TargetBandKey).SubAr = descriptor.CurrencySuffix;
         AvatarPhotoPath = _avatars.TryGetPhotoPath(source);
         InitialsText = InitialsOf(_loaded?.Username);
-        await ProbeSessionAsync(descriptor, source);
+
+        // Not yet asked, so the session section stays absent. Probing is a network call and this page
+        // has everything it needs on disk — see the probe below the render, not before it.
+        SessionState = SessionProbeState.NotProbed;
 
         try
         {
@@ -534,6 +553,14 @@ public sealed partial class ProfileEntryViewModel : ObservableObject
             MeasureCompleteness();
             RaiseShape();
         }
+
+        // The probe runs AFTER the page has rendered, and it is bounded. This is the defect a parity
+        // capture caught rather than a code read: the page used to await mostaql.com before showing
+        // anything it already had on disk, so a slow site left the profile on its shimmer for as long as
+        // the socket took — a live network call inside a local read path. The session section appears
+        // when the answer arrives, which is also the honest order: the facts the app holds first, then
+        // the site's opinion about the cookie.
+        await ProbeSessionAsync(descriptor, source);
     }
 
     /// <summary>
@@ -652,6 +679,15 @@ public sealed partial class ProfileEntryViewModel : ObservableObject
             : new string(new[] { words[0][0], words[1][0] });
     }
 
+    /// <summary>
+    /// How long the page waits for the site before it stops asking. Eight seconds is a decision rather
+    /// than a measurement: long beside the route's own measured latency, short enough that a stalled
+    /// socket cannot hold a section open indefinitely. Past it the answer is <c>Unknown</c>, which the
+    /// page renders as «the app has not confirmed the session» — never as an expiry it did not observe
+    /// (D10's whole point).
+    /// </summary>
+    internal const int ProbeBudgetSeconds = 8;
+
     private async Task ProbeSessionAsync(ISourceDescriptor descriptor, SourceId source)
     {
         // No probe is run where the source does not need a session at all, and none where no session
@@ -667,7 +703,22 @@ public sealed partial class ProfileEntryViewModel : ObservableObject
             return;
         }
 
-        SessionState = await probe.ProbeAsync();
+        using var budget = new CancellationTokenSource(TimeSpan.FromSeconds(ProbeBudgetSeconds));
+        try
+        {
+            SessionState = await probe.ProbeAsync(budget.Token);
+        }
+        catch (OperationCanceledException)
+        {
+            // The site did not answer inside the budget. That is not evidence about the user's cookie.
+            SessionState = SessionProbeState.Unknown;
+        }
+        catch (Exception ex)
+        {
+            MostaqlK.Services.Diagnostics.InteractionLogger.Mark("Profile.Probe", "E", new { Error = ex.Message });
+            SessionState = SessionProbeState.Unknown;
+        }
+
         RaiseShape();
     }
 
@@ -774,5 +825,8 @@ public sealed partial class ProfileEntryViewModel : ObservableObject
         OnPropertyChanged(nameof(HasMissingToEnter));
         OnPropertyChanged(nameof(HasMissingFromPublicRead));
         OnPropertyChanged(nameof(HasMissingNeedsSession));
+        OnPropertyChanged(nameof(SiteFacts));
+        OnPropertyChanged(nameof(HasSiteFacts));
+        OnPropertyChanged(nameof(SiteFactsKickerAr));
     }
 }

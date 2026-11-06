@@ -61,6 +61,7 @@ public static class NafezlyProfileCanon
             Key = "portfolio_count",
             LabelAr = "معرض الأعمال",
             AxisAr = WorkAxis,
+            ShownAsFact = true,
         },
         new ProfileCanonField
         {
@@ -73,6 +74,7 @@ public static class NafezlyProfileCanon
             Key = "completed_offers_count",
             LabelAr = "العروض المكتملة",
             AxisAr = ProjectsAxis,
+            ShownAsFact = true,
         },
         new ProfileCanonField
         {
