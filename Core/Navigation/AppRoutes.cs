@@ -35,6 +35,13 @@ public static class AppRoutes
     public const string SettingsPanelName = "SettingsPanel";
     public const string AboutPageName = "AboutPage";
     public const string ProjectDetailsPageName = "ProjectDetailsPage";
+
+    /// <summary>
+    /// v4 profile entry form (R2.2 — the second writer of the one profile model). Registered as a
+    /// DETAIL route like ProjectDetails, because an <c>ISourcePageContribution</c> navigates a relative
+    /// route and absolute <c>//</c> routing to a non-ShellContent route throws.
+    /// </summary>
+    public const string ProfilePageName = "ProfilePage";
     /// <summary>
     /// Dev-only settings-shapes gallery (the CRAFT harness of the settings plugin system).
     /// Registered as a plain route and reachable only through <c>--default-page=settings-shapes</c>
@@ -57,6 +64,9 @@ public static class AppRoutes
     /// navigates RELATIVE — absolute <c>//</c> routing to a non-ShellContent route throws.
     /// </summary>
     public static readonly AppRoute SettingsShapes = new(SettingsShapesPageName);
+
+    /// <summary>The active source's own profile page — one route, per-source content (R1.1).</summary>
+    public static readonly AppRoute Profile = new(ProfilePageName);
 
     // Parameterized Route Builders
     /// <summary>

@@ -87,6 +87,7 @@ public static class Program
         Run(nameof(TestMostaqlRealFixturesPresent), TestMostaqlRealFixturesPresent);
         Run(nameof(TestMostaqlCatalogPerformers), TestMostaqlCatalogPerformers);
         Run(nameof(TestV4SchemaInvariants), TestV4SchemaInvariants);
+        Run(nameof(TestV4ProfilePageContributions), TestV4ProfilePageContributions);
         Run(nameof(TestNafezlyListingPage1), TestNafezlyListingPage1);
         Run(nameof(TestNafezlyListingFilteredAndPagination), TestNafezlyListingFilteredAndPagination);
         Run(nameof(TestNafezlyDetailOpen56540), TestNafezlyDetailOpen56540);
@@ -857,6 +858,69 @@ public static class Program
         Check("nafezly whitespace html throws", ThrowsNafezly(() => NafezlyDetailParser.Parse(1, "   ")));
         Check("nafezly non-listing page throws", ThrowsNafezly(() => NafezlyListingParser.Parse("<html><body><p>لا مشاريع</p></body></html>")));
         Check("nafezly listing empty html throws", ThrowsNafezly(() => NafezlyListingParser.Parse(string.Empty)));
+    }
+
+    /// <summary>
+    /// v4 R2.2 / plan §3: the profile page is the FIRST real consumer of <c>ISourcePageContribution</c>
+    /// (the seam existed with no implementer since v3). The invariant that matters is not that the page
+    /// exists — it is that a per-source entry needs ZERO shared-code edits, so a scan of the modules'
+    /// contributions plus the two registration lines is the whole proof. The <c>scanned &gt;= 2</c> floor
+    /// is here because a directory-wide scan that matches nothing has passed vacuously in this repo once.
+    /// </summary>
+    private static void TestV4ProfilePageContributions()
+    {
+        var root = FindRepoRoot();
+        var contributions = new List<string>();
+        var sourcesDir = Path.Combine(root, "Sources");
+        if (Directory.Exists(sourcesDir))
+        {
+            foreach (var file in Directory.EnumerateFiles(sourcesDir, "*.cs", SearchOption.AllDirectories))
+            {
+                if (File.ReadAllText(file).Contains(": ISourcePageContribution", StringComparison.Ordinal))
+                {
+                    contributions.Add(file);
+                }
+            }
+        }
+
+        Check("every registered source contributes its own profile entry",
+            contributions.Count >= 2, $"scanned={contributions.Count}");
+
+        foreach (var file in contributions)
+        {
+            var text = File.ReadAllText(file);
+            var rel = Path.GetRelativePath(root, file).Replace('\\', '/');
+            Check($"profile entry {rel} routes the shared profile page",
+                text.Contains("Route => AppRoutes.ProfilePageName", StringComparison.Ordinal)
+                && text.Contains("SourceId", StringComparison.Ordinal)
+                && text.Contains("ملفي", StringComparison.Ordinal), rel);
+        }
+
+        // The route the contributions name must actually resolve, or the rail button throws on tap.
+        var shell = File.ReadAllText(Path.Combine(root, "AppShell.xaml.cs"));
+        Check("the profile route is registered as a detail route",
+            shell.Contains("Routing.RegisterRoute(AppRoutes.ProfilePageName, typeof(MostaqlK.Features.Profile.Views.ProfilePage))",
+                StringComparison.Ordinal));
+
+        var maui = File.ReadAllText(Path.Combine(root, "MauiProgram.cs"));
+        Check("the profile page and its view-model are container-registered",
+            maui.Contains("AddTransient<ProfilePage>()", StringComparison.Ordinal)
+            && maui.Contains("AddTransient<ProfileEntryViewModel>()", StringComparison.Ordinal));
+
+        // The view barrel: a MAUI page whose Content is chosen per platform needs BOTH layouts, or
+        // one platform renders an empty page (the barrels are compile-time selected, so this cannot
+        // be caught by running the Windows build alone).
+        var layouts = Path.Combine(root, "Features", "Profile", "Views", "Layouts");
+        Check("both platform layouts exist for the profile page",
+            File.Exists(Path.Combine(layouts, "ProfileWindowsLayout.xaml"))
+            && File.Exists(Path.Combine(layouts, "ProfileMobileLayout.xaml")));
+
+        // R2.1: the query string is now an OUTPUT of the stored model, so the wizard that used to be
+        // its only writer must go through the profile repository — otherwise the two writers disagree.
+        var onboarding = File.ReadAllText(Path.Combine(root, "Services", "Onboarding", "OnboardingStateService.cs"));
+        Check("onboarding writes the same profile model the page edits (R2.2)",
+            onboarding.Contains("IUserProfileRepository", StringComparison.Ordinal)
+            && onboarding.Contains("UpsertAsync(", StringComparison.Ordinal));
     }
 
     /// <summary>

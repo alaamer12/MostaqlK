@@ -31,6 +31,8 @@ public sealed class NafezlyModule : ISourceModule
         // The module's settings rows are descriptors (step 5): the shared SettingsRow unit renders
         // them, so there is no section view-model, no template, and no source name in shared code.
         services.AddSingleton<ISourceSettingsContribution, NafezlySettingsContribution>();
+        // The rail entry for this source's own profile page (v4 R2.2), contributed the same way.
+        services.AddSingleton<ISourcePageContribution, NafezlyProfilePageContribution>();
     }
 }
 

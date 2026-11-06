@@ -258,11 +258,11 @@ public sealed partial class OnboardingViewModel : ObservableObject
     }
 
     [RelayCommand]
-    private void Skip()
+    private async Task Skip()
     {
         if (IsTransitioning) return;
         IsTransitioning = false;
-        _stateService.Complete(SelectedInterestValues());
+        await _stateService.CompleteAsync(SelectedInterestValues());
     }
 
     [RelayCommand]
@@ -272,7 +272,7 @@ public sealed partial class OnboardingViewModel : ObservableObject
         if (IsFinalStep)
         {
             IsTransitioning = false;
-            _stateService.Complete(SelectedInterestValues());
+            await _stateService.CompleteAsync(SelectedInterestValues());
             return;
         }
 

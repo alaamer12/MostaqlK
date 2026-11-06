@@ -909,6 +909,8 @@ Weights are placeholders pending §9.2. "Evidence" uses §4's provenance levels.
 | D55 | **The dimmed pill carries no caption** — the dimmed number alone on an awarded or closed project | DECIDED 2026-11-05 — **owner's ruling, against the recommended caption** | Closes the consequence R4.6 left open and completes D45. What it costs: a dimmed number with no explanation can read as a rendering bug, and nothing on the card tells the user the project has moved on. Accepted, for a quiet feed. The state must still reach the details page, where there is room to say it |
 | D56 | **Small-sample rule: shrink toward the source prior**, `r' = (n·r + k·p)/(n + k)`, `k = 3` per source | DECIDED 2026-11-05 | Closes §9.2 item 5. A client with one recorded deal lands near that source's own average hire rate instead of at a confident 100%. `k` is a plain constant living beside the weights, named so a successor can see it is tuned and not derived — D44's discipline extended to it. Honest caveat recorded: nothing measures `k = 3` |
 | D57 | **The `DetailSchemaRenderer` open/closed break is fixed inside v4** | DECIDED 2026-11-05 | Found while grounding the implementation plan, not in §11. Today a new rendered field kind needs a `FieldSpec` entry **plus** two edits to shared code — a `FieldLabels` entry (`:83-97`) and a `ResolveValue` case (`:176-193`) — and the `_ => null` default silently drops any key someone forgets to register. v4 adds bidder rows, rival lists and snapshot age, so it hits this three times. Fix: the label and the value retrieval move onto `FieldSpec`, the renderer becomes a pure walker, and an unresolvable key stops being invisible |
+| D58 | **The profile page ships as the entry form first, reached through `ISourcePageContribution` rather than the D22 rail avatar** | DECIDED by agent judgment under delegation, 2026-11-05 — **owner may reverse** | Landed at dev95 (`Features/Profile/`). Two things drove this: the avatar's three states (D23) need a photo, and the photo path is D52's upload plus a `AppPaths` copy-set change that has not landed — an avatar that can only ever render its dot is a worse entry point than a labelled rail row. The seam was already declared with **no implementer since v3**, so this is its first real consumer and it proves the "growth without branches" claim in code: two module-side one-liners, zero shared-code edits, asserted by `TestV4ProfilePageContributions`. What it costs: `profile.html` draws the avatar as the affordance, so the rail is one deviation from the mockup until D22/D52 land |
+| D59 | **Delivery time stays a numeric day entry, not the mockup's select** | DECIDED by agent judgment under delegation, 2026-11-05 — **owner may reverse** | `profile.html:520` offers `≤ 3 · ≤ 5 · ≤ 7 · ≤ 14 · أبطأ`. The column is `usual_speed_days INTEGER` (0006), and «أبطأ» is a word with no number: rendering the mockup's control would mean inventing a value for it (30? 60?) that factor B5 then consumes as if it were measured. The four numeric options are kept as the entry's meaning; the fifth is dropped rather than fabricated. The mockup is the thing that is wrong here, and §9.3 should record it |
 | R1 | `?profile=true` on `performer-profile.html` | **REVERTED** | Built, rendered, verified — then ruled out: the performer page must not depend on the viewer |
 | C1 | "Client quality is free, already in `owners`" | **CORRECTED** | False for Nafezly; see §4.5 correction of record. **Now true for Mostaql** — see §4.4, measured 2026-11-04 |
 | C9 | Mostaql budgets are in **ريال** (`CurrencySuffix => "ر.س"`, `MostaqlSource.cs:40`) | **CORRECTED** | Real pages read `الميزانية $100.00 - $250.00` — USD. The suffix is appended to the card and detail budget (`ProjectCardViewModel.cs:237`, `ProjectDetailsViewModel.cs:238`), so the shipped UI labels dollars as riyals |
@@ -968,6 +970,20 @@ open unless it says so):
    yet (`settings.html`, `project-details.html`, `settings-shapes.html`, `onboarding.html`) point at
    `../v3-multisource/…` instead of copying them.
 9. ~~**The dimmed-pill wording** and **the small-sample rule**~~ — **CLOSED 2026-11-05 (D55, D56)**. R4 has nothing left blocking it except the weight *values*, which D44 defers on purpose
+
+10. **D44 contradicts the approved implementation plan, and only the owner can settle it.** Found while
+    executing the plan, not while writing it. The plan's §2 puts the winnability weights in a
+    **declarative per-source table** (`WinnabilityProfileTable`, data on `ISourceDescriptor`, mirroring
+    `FieldProfileTable`) and its §6 adds a `G-weights` **ParserTests gate** for it; D44 ruled the
+    opposite — *"plain constants in the source module — no declarative table, no ParserTests floor, not
+    user-editable, not a shipped JSON"*, chosen **over** the gated option, with §9.2 item 2 recording the
+    accepted risk. Both cannot be true. The Phase 1 types that landed (`Core/Analysis/Winnability/*`)
+    follow the plan, because the plan is the more recent owner act and it is the only shape that gives
+    "each source gets its own calculation" without a source-id branch in shared code — but D44 is a
+    standing ruling against exactly that shape, so Phase 7 should not author the weight tables until the
+    owner says which one wins. The middle option, if the owner wants one: keep the table as the
+    *mechanical* form the engine consumes while the numbers themselves stay plain `const` fields in the
+    module (what D44 may have meant), and still add no gate. **This is a decision, not a research task.**
 
 ### 9.3 Contradictions inside the already-approved mockups
 

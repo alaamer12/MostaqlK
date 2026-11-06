@@ -12,7 +12,7 @@ namespace MostaqlK.Models;
 /// </summary>
 public sealed record ProfileTag(string Slug, string Name);
 
-public sealed class UserProfile
+public sealed record UserProfile
 {
     public required SourceId Source { get; init; }
 

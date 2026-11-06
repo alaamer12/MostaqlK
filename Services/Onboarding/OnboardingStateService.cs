@@ -1,5 +1,8 @@
 using Microsoft.Maui.Storage;
 using MostaqlK.Core.Sources;
+using MostaqlK.Infrastructure.Database;
+using MostaqlK.Models;
+using MostaqlK.Services.Diagnostics;
 using MostaqlK.Services.Pipeline;
 
 namespace MostaqlK.Services.Onboarding;
@@ -15,14 +18,20 @@ public sealed class OnboardingStateService
     private readonly IPollService _pollService;
     private readonly ISettingsRepository _settings;
     private readonly SourceRegistry _registry;
+    private readonly IUserProfileRepository _profiles;
     private readonly SourceId _source = SourceId.Default;
     private int _completionRecorded;
 
-    public OnboardingStateService(IPollService pollService, ISettingsRepository settings, SourceRegistry registry)
+    public OnboardingStateService(
+        IPollService pollService,
+        ISettingsRepository settings,
+        SourceRegistry registry,
+        IUserProfileRepository profiles)
     {
         _pollService = pollService;
         _settings = settings;
         _registry = registry;
+        _profiles = profiles;
     }
 
     public bool IsCompleted => Preferences.Get(CompletionPreferenceKey, false);
@@ -42,8 +51,14 @@ public sealed class OnboardingStateService
     /// then the completion marker, exactly once. An empty selection means all projects for every
     /// platform. Platform enable/disable was already persisted live through PlatformEnablement while
     /// the wizard was open; the pipeline seeds both values per platform when it starts after this.
+    /// <para>
+    /// v4 R2.1/R2.2 makes this the FIRST writer of the profile model: the interests are stored as
+    /// structured rows in <c>user_profile_tags</c> per source, and the query string becomes a derived
+    /// output of that row rather than the storage format. The profile page is the second writer and
+    /// re-derives the same string, so the two writers cannot disagree.
+    /// </para>
     /// </summary>
-    public bool Complete(IReadOnlyList<string> selectedInterests)
+    public async Task<bool> CompleteAsync(IReadOnlyList<string> selectedInterests)
     {
         if (Interlocked.Exchange(ref _completionRecorded, 1) != 0 || IsCompleted)
         {
@@ -52,6 +67,21 @@ public sealed class OnboardingStateService
 
         foreach (var descriptor in _registry.All)
         {
+            var existing = await _profiles.GetAsync(descriptor.Id);
+            var profile = (existing.IsOk && existing.Value is not null
+                    ? existing.Value
+                    : new UserProfile { Source = descriptor.Id })
+                with
+            { Interests = selectedInterests.Select(value => new ProfileTag(value, value)).ToList() };
+
+            var written = await _profiles.UpsertAsync(profile);
+            if (!written.IsOk)
+            {
+                // The wizard still completes: an unwritten profile degrades to "the page has nothing
+                // saved yet", which is honest. What must never happen is the failure being invisible.
+                InteractionLogger.Failure("Onboarding.ProfileWrite", written.Error);
+            }
+
             var query = OnboardingQueryComposer.BuildQueryFor(descriptor, selectedInterests);
             _settings.Set(descriptor.Id, SettingsKeys.QueryParams, query);
             if (descriptor.Id == _source)

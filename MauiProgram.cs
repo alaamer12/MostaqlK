@@ -6,6 +6,8 @@ using MostaqlK.Core.Sources;
 using MostaqlK.Features.Notifications.ViewModels;
 using MostaqlK.Features.Onboarding.ViewModels;
 using MostaqlK.Features.Onboarding.Views;
+using MostaqlK.Features.Profile.ViewModels;
+using MostaqlK.Features.Profile.Views;
 using MostaqlK.Features.Projects.ViewModels;
 using MostaqlK.Features.Projects.Views;
 using MostaqlK.Features.Settings.ViewModels;
@@ -297,6 +299,11 @@ public static class MauiProgram
 
         // Features: Notifications
         builder.Services.AddTransient<NotificationCenterViewModel>();
+
+        // Features: Profile (v4 R2.2 — this page is the second writer of the one profile model; the
+        // first-run wizard is the other, and both go through IUserProfileRepository).
+        builder.Services.AddTransient<ProfileEntryViewModel>();
+        builder.Services.AddTransient<ProfilePage>();
 
         // Features: Settings
         builder.Services.AddTransient<SettingsViewModel>();

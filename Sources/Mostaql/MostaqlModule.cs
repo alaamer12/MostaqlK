@@ -1,5 +1,6 @@
 using Microsoft.Extensions.DependencyInjection;
 using MostaqlK.Core.Sources;
+using MostaqlK.Sources.Mostaql.Contributions;
 
 namespace MostaqlK.Sources.Mostaql;
 
@@ -18,6 +19,9 @@ public sealed class MostaqlModule : ISourceModule
         services.AddSingleton<IDetailStrategy, MostaqlDetailStrategy>();
         services.AddSingleton<ISourceDiscovery, MostaqlDiscovery>();
         services.AddSingleton<ISourceEnrichment, MostaqlEnrichment>();
+        // The rail entry for this source's own profile page (v4 R2.2) — contributed as data, so the
+        // shared rail renders it without naming mostaql anywhere.
+        services.AddSingleton<ISourcePageContribution, MostaqlProfilePageContribution>();
     }
 }
 
