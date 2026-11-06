@@ -377,7 +377,7 @@
             <!-- BEGIN: Win likelihood (profile mode only) -->
             <section data-purpose="odds" hidden>
                 <div class="section-head">
-                    <h2>فرصتك في هذا الزحام <span class="info below" tabindex="0">i<span class="tipbox">الاحتمال تقديري محسوب من: عمق المنافسة (3 أشدّاء + 4 متوسطون)، تقاطع مهاراتك مع متطلبات المشروع (3/5)، تاريخ ملفك في نطاق 10–25$ (فزت بـ 2 من 6)، سرعتك مقابل مدة المشروع، وتفرغك الحالي. ليس ترتيب عرضك — العروض نفسها غير معلنة.</span></span></h2>
+                    <h2>فرصتك في هذا الزحام <span class="info below" tabindex="0">i<span class="tipbox">المؤشر محسوب من: عمق المنافسة (3 أشدّاء + 4 متوسطون)، تقاطع مهاراتك مع متطلبات المشروع (3/5)، تاريخ ملفك في نطاق 10–25$ (فزت بـ 2 من 6)، سرعتك مقابل مدة المشروع، وتفرغك الحالي. ليس ترتيب عرضك — العروض نفسها غير معلنة.</span></span></h2>
                     <span class="kicker">مبني على ملفك + ملفات 12 متقدماً محلَّلاً</span>
                 </div>
                 <div class="section-block">
@@ -432,9 +432,14 @@
                     </div>
                     <div class="flex flex-wrap gap-6 items-start mt-4">
                         <div class="stat-box rounded-xl p-4 text-center" style="min-width:180px;">
-                            <span class="fact-label">احتمال الفوز التقديري</span>
-                            <span class="fact-value" style="font-size:32px;">~22%</span>
-                            <span class="fact-sub">لو عُرض المشروع على 100 ملف مثل هذه المجموعة</span>
+                            <!-- The same three errors §9.3 item 8 just removed from projects.html, in the other
+                                 surface: a percent sign on a hand-authored index (R4.1/D15), the word «احتمال»
+                                 where D15 rules it is a relative index, and a counterfactual frequency
+                                 («لو عُرض على 100 ملف») that no measurement supports. D16 says the number means
+                                 chance of winning; that is what it means, not what it is allowed to claim. -->
+                            <span class="fact-label">مؤشر الفوز في هذا الزحام</span>
+                            <span class="fact-value" style="font-size:32px;">22</span>
+                            <span class="fact-sub">مؤشر نسبي من 100 — ليس احتمالًا ولا نسبة مئوية؛ الأوزان مكتوبة يدويًا ولم تُقِس شيئًا</span>
                         </div>
                         <div class="flex-1 min-w-64">
                             <div class="fact-label mb-1">حقائق من ملفك في هذا النطاق بالذات</div>

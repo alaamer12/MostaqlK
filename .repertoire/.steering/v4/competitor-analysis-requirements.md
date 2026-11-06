@@ -1110,6 +1110,19 @@ open unless it says so):
     no pill at all, because Phase 7's weights are §9.2 item 10, and that is recorded as blocked rather
     than drawn as done.
 
+13. **`bidders.html` made the same three claims `projects.html` just lost — FIXED 2026-11-06.** Its odds
+    section read «احتمال الفوز التقديري · ~22% · لو عُرض المشروع على 100 ملف مثل هذه المجموعة»: a percent
+    sign on a hand-authored index (R4.1/D15 forbid one), the word for *probability* where D15 rules the
+    number is a relative index, and a counterfactual frequency no measurement supports. It now reads
+    «مؤشر الفوز في هذا الزحام · 22 · مؤشر نسبي من 100 — ليس احتمالًا ولا نسبة مئوية», and the section's tip
+    says «المؤشر محسوب من» instead of «الاحتمال تقديري». D16 says what the number *means* (chance of
+    winning); that is not a licence for it to *claim* a probability, and the two mockups now agree on the
+    distinction. **What was left alone, because it is a unit question and not a wording one:** the
+    competitor table's threat column is drawn as `8.6 · 7.9 · 7.6 · 6.8 · 6.1` — a 0-10 scale with one
+    decimal — while R4.1/D15 rule the winnability index is 0-100. Nothing in the decisions sets a scale
+    for rival threat, so rescaling it here would be inventing a ruling; the app has not built the column
+    either. **This is the owner's call, like §9.2 item 10.**
+
 ### 9.4 Housekeeping — re-checked against the files on 2026-11-06, not against this list's memory
 
 1. **PARTLY DONE.** `v4-analysis/README.md` lists the four v4 surfaces (D50). `docs/UNITS.md` now has
