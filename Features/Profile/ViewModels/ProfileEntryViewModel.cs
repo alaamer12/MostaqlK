@@ -1,4 +1,4 @@
-using System.Collections.ObjectModel;
+﻿using System.Collections.ObjectModel;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using MostaqlK.Core.Sources;
@@ -53,9 +53,19 @@ public sealed partial class ProfileEditCell : ObservableObject
 
     public string Key { get; }
 
+    /// <summary>Grid column inside the equal-thirds cell row (0 = reading start, so RTL puts the price band rightmost as the mockup draws it).</summary>
+    public int Column { get; init; }
+
     public string LabelAr { get; }
 
-    public string SubAr { get; }
+    /// <summary>
+    /// The mockup's second line for a cell is not one thing: the price band shows the currency, the
+    /// delivery shows «أيام» and availability shows what the answer is for. The page view-model fills
+    /// this from the ACTIVE descriptor after loading, so a source that prices in a different currency
+    /// labels its own band without shared code naming it.
+    /// </summary>
+    [ObservableProperty]
+    public partial string SubAr { get; set; }
 
     public string SourceHintAr { get; }
 
@@ -257,6 +267,8 @@ public sealed partial class ProfileEntryViewModel : ObservableObject
         var descriptor = _registry.Get(source);
         SourceNameAr = descriptor.DisplayNameAr;
         CurrencySuffix = descriptor.CurrencySuffix;
+        EnsureCells();
+        Cell(TargetBandKey).SubAr = descriptor.CurrencySuffix;
 
         try
         {
@@ -405,14 +417,17 @@ public sealed partial class ProfileEntryViewModel : ObservableObject
         }
 
         Cells.Add(new ProfileEditCell(
-            TargetBandKey, "نطاقك السعري", "لا يُقرأ من الموقع", "تُعدَّل هنا",
-            ["10–25", "25–50", "50–100", "100–250", "+250"], true, MarkDirty));
+            TargetBandKey, "نطاقك السعري", "تُعدَّل هنا", "لا يُقرأ من الموقع",
+            ["10–25", "25–50", "50–100", "100–250", "+250"], true, MarkDirty)
+        { Column = 0 });
         Cells.Add(new ProfileEditCell(
-            DeliveryKey, "تسليمك المعتاد", "أيام — يقارن بموعد المشروع", "تُعدَّل هنا",
-            Array.Empty<string>(), true, MarkDirty));
+            DeliveryKey, "تسليمك المعتاد", "أيام", "يقارن بموعد المشروع",
+            Array.Empty<string>(), true, MarkDirty)
+        { Column = 1 });
         Cells.Add(new ProfileEditCell(
-            AvailabilityKey, "متاح الآن", "لمشروع جديد — بلاه أنت خارج المنافسة", "تُعدَّل هنا",
-            ["نعم", "لا", "بعد أسبوع"], false, MarkDirty));
+            AvailabilityKey, "متاح الآن", "لمشروع جديد", "بلاه أنت خارج المنافسة",
+            ["نعم", "لا", "بعد أسبوع"], false, MarkDirty)
+        { Column = 2 });
     }
 
     private void MarkDirty()

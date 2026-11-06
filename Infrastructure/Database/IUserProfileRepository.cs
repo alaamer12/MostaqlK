@@ -15,4 +15,7 @@ public interface IUserProfileRepository
 
     /// <summary>Replace this source's profile row + its skill/interest rows atomically (the two writers converge here).</summary>
     public Task<Result<bool>> UpsertAsync(UserProfile profile, CancellationToken cancellationToken = default);
+
+    /// <summary>Delete exactly one source's profile and tag rows; never the other source's (§1 I3).</summary>
+    public Task<Result<bool>> DeleteAsync(SourceId source, CancellationToken cancellationToken = default);
 }

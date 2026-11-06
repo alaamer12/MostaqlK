@@ -894,6 +894,15 @@ internal static class Program
             "re-write replaces the skill set rather than appending");
         Check(repo.GetAsync(nf).GetAwaiter().GetResult().Value!.Skills[0].Slug == "excel",
             "the mostaql re-write did not touch nafezly tags (per-source transaction)");
+
+        // The parity harness's cleanup path deletes by source, so a mostaql purge must leave nafezly's
+        // profile and its tag rows standing (§1 I3 again, this time on the destructive branch).
+        repo.DeleteAsync(mq).GetAwaiter().GetResult();
+        Check(repo.GetAsync(mq).GetAwaiter().GetResult().Value is null,
+            "DeleteAsync removes the profile it was asked to remove");
+        var afterDelete = repo.GetAsync(nf).GetAwaiter().GetResult().Value;
+        Check(afterDelete is not null && afterDelete.Skills.Count == 1 && afterDelete.Skills[0].Slug == "excel",
+            "a mostaql profile delete left nafezly's row and tags untouched");
     }
 
     private static long CountSource(string dbPath, string source)

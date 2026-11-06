@@ -1000,6 +1000,16 @@ open unless it says so):
 4. **`projects.html` shows «مشرف عليه»** for a capability that is `false` on both sources (§4.5).
 5. **All numbers in both mockups are illustrative**, not the 10 real profiles — the README says so, and
    no real performer name appears in either file.
+6. **`profile.html:520` cannot be built as drawn.** Its «تسليمك المعتاد` control is a select whose last
+   option is «أبطأ» — a word with no number — while the storage column is `usual_speed_days INTEGER`
+   (0006) and factor B5 compares days against the project's deadline. Shipping the mockup means
+   inventing a number for «أبطأ» that the score then consumes as if it were measured. The app ships the
+   four numeric options as a day entry and drops the fifth (**D59**); the mockup should gain a real
+   boundary value («+14» or an explicit 30) or lose the option. **This is a mockup fix, not an app bug.**
+7. **`profile.html` has no empty state.** Every cell is pre-filled, so the page never shows what the app
+   must render when the wizard was skipped — the app added its own line («لم تُجب عن هذه الحقول بعد…»)
+   rather than leaving six blanks that read as a failed read. Either the mockup gains the state or R1.7's
+   six acquisition states stay unmocked, which is the decision §5 already flags.
 
 ### 9.4 Housekeeping
 

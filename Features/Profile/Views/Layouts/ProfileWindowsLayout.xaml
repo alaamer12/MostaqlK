@@ -35,9 +35,9 @@
 
         <Grid Grid.Column="1" RowDefinitions="Auto,*">
 
-            <!-- HEADER BAND: back (inline-start) + the session link the mockup puts beside it, title
-                 centered, the source pill opposite. The pill is this page's own source — never a
-                 merged identity (R1.1). -->
+            <!-- HEADER BAND (mockup `profile.html:334-347`): back + breadcrumb at the reading start,
+                 the title centered, the ACTIVE source's chip at the reading end. The chip is data, so a
+                 third source needs no edit here. -->
             <VerticalStackLayout Grid.Row="0"
                                  BackgroundColor="{DynamicResource SurfaceRaised}"
                                  Padding="24,16,24,14"
@@ -53,11 +53,8 @@
                                                 TextColor="{DynamicResource TextMuted}"
                                                 InputTransparent="True" HorizontalOptions="Center" VerticalOptions="Center" />
                         </Grid>
-                        <ds:PressableButton Text="المشاريع /" Clicked="OnProjectsNavClicked"
-                                            BackgroundColor="Transparent" BorderWidth="0" Padding="0"
-                                            FontFamily="Tajawal" FontSize="13"
-                                            TextColor="{DynamicResource TextMuted}"
-                                            MinimumWidthRequest="0" MinimumHeightRequest="0" />
+                        <Label Text="المشاريع" FontSize="13" FontFamily="Tajawal"
+                               VerticalOptions="Center" TextColor="{DynamicResource TextMuted}" />
                     </HorizontalStackLayout>
 
                     <VerticalStackLayout Grid.Column="1" Spacing="2">
@@ -85,13 +82,17 @@
                     <ds:ShimmerBox HeightRequest="120" />
                 </VerticalStackLayout>
 
-                <!-- Continuous full-page surface: section heads divided by hairlines, no floating cards,
-                     no side gutters (the details/settings grammar). Sections that have no data to show are
-                     ABSENT, not empty (R6.9) — which is why this page shows only the four fields the
-                     platform cannot read. -->
-                <ScrollView AutomationId="Profile_ScrollView" IsVisible="{Binding IsLoading, Converter={StaticResource InvertedBoolConverter}}"
+                <!-- Continuous full-page surface (the details/settings grammar): section heads divided by
+                     hairlines, no side gutters. Sections whose data has never been read — the site-facts
+                     grid, the read log, the session-gated numbers, the history charts, the completeness
+                     ring — are ABSENT from this file, not empty (R6.9, D11): an empty section reads as a
+                     broken one, and this page must not imply a scrape that never happened. -->
+                <ScrollView AutomationId="Profile_ScrollView"
+                            IsVisible="{Binding IsLoading, Converter={StaticResource InvertedBoolConverter}}"
                             BackgroundColor="{DynamicResource SurfaceRaised}">
                     <VerticalStackLayout Spacing="0">
+
+                        <BoxView HeightRequest="1" Color="{DynamicResource Border}" />
 
                         <Grid ColumnDefinitions="28,*,28">
                             <VerticalStackLayout Grid.Column="1" Spacing="14" Padding="0,20">
@@ -104,8 +105,8 @@
                                            VerticalOptions="Center" TextColor="{DynamicResource TextMuted}" />
                                 </HorizontalStackLayout>
 
-                                <!-- The first-run wizard wrote this row; nothing here yet means the user
-                                     never answered, which is stated as a fact, not shown as blanks. -->
+                                <!-- The wizard is the other writer of this row (R2.2). Nothing saved means
+                                     the user never answered, which is stated as a fact, not shown as blanks. -->
                                 <Label Text="لم تُجب عن هذه الحقول بعد — أول إدخال هنا يحفظ ملفك لهذه المنصة."
                                        FontSize="13" FontFamily="Tajawal"
                                        TextColor="{DynamicResource TextSecondary}"
@@ -157,56 +158,81 @@
 
                                 <BoxView HeightRequest="1" Color="{DynamicResource Border}" />
 
-                                <HorizontalStackLayout BindableLayout.ItemsSource="{Binding Cells}" Spacing="24">
+                                <!-- The mockup's three fact cells are EQUAL-WIDTH framed cards spanning the
+                                     whole content column, not a right-packed row: a Grid measures to the page
+                                     width, so the row can never crowd the rail. Column 0 is the reading start,
+                                     which puts the price band rightmost exactly as profile.html draws it. -->
+                                <Grid ColumnDefinitions="*,*,*" ColumnSpacing="16"
+                                      BindableLayout.ItemsSource="{Binding Cells}">
                                     <BindableLayout.ItemTemplate>
                                         <DataTemplate x:DataType="vm:ProfileEditCell">
-                                            <VerticalStackLayout WidthRequest="240" Spacing="4">
-                                                <Label Text="{Binding LabelAr}" FontSize="11" FontFamily="Tajawal"
-                                                       TextColor="{DynamicResource TextMuted}" />
-
-                                                <VerticalStackLayout Spacing="2"
-                                                                     IsVisible="{Binding IsEditing, Converter={StaticResource InvertedBoolConverter}}">
-                                                    <Label Text="{Binding DisplayValue}" FontSize="22" FontFamily="TajawalBold"
-                                                           TextColor="{DynamicResource TextPrimary}"
-                                                           FlowDirection="{Binding Ltr, Converter={StaticResource BoolToFlowDirectionConverter}}" />
-                                                    <Label Text="{Binding SubAr}" FontSize="11" FontFamily="Tajawal"
-                                                           TextColor="{DynamicResource TextMuted}" />
-                                                    <ds:PressableButton Text="تعديل" Command="{Binding BeginEditCommand}"
+                                            <Border Grid.Column="{Binding Column}" StrokeThickness="1"
+                                                    BackgroundColor="{DynamicResource Surface}"
+                                                    Stroke="{DynamicResource Border}" Padding="16,14"
+                                                    HorizontalOptions="Fill">
+                                                <Border.StrokeShape><RoundRectangle CornerRadius="12" /></Border.StrokeShape>
+                                                <Grid RowDefinitions="Auto,*" RowSpacing="6">
+                                                    <ds:PressableButton Grid.Row="0" Text="تعديل"
+                                                                        Command="{Binding BeginEditCommand}"
                                                                         BackgroundColor="Transparent" BorderWidth="0" Padding="0"
-                                                                        HorizontalOptions="Start"
-                                                                        FontFamily="TajawalBold" FontSize="12"
+                                                                        HorizontalOptions="Start" VerticalOptions="Start"
+                                                                        FontFamily="TajawalBold" FontSize="11"
                                                                         TextColor="{DynamicResource BrandInk}"
-                                                                        MinimumWidthRequest="0" MinimumHeightRequest="0" />
-                                                </VerticalStackLayout>
+                                                                        MinimumWidthRequest="0" MinimumHeightRequest="0"
+                                                                        IsVisible="{Binding IsEditing, Converter={StaticResource InvertedBoolConverter}}" />
 
-                                                <VerticalStackLayout Spacing="6" IsVisible="{Binding IsEditing}">
-                                                    <Picker ItemsSource="{Binding Options}"
-                                                            SelectedItem="{Binding SelectedOption, Mode=TwoWay}"
-                                                            IsVisible="{Binding IsPicker}"
-                                                            FontFamily="Tajawal" FontSize="13" />
-                                                    <Entry Text="{Binding TypedNumber, Mode=TwoWay}"
-                                                           Keyboard="Numeric"
-                                                           IsVisible="{Binding IsPicker, Converter={StaticResource InvertedBoolConverter}}"
-                                                           FontFamily="Tajawal" FontSize="13" />
-                                                    <Label Text="أيام" FontSize="11" FontFamily="Tajawal"
-                                                           TextColor="{DynamicResource TextMuted}"
-                                                           IsVisible="{Binding IsPicker, Converter={StaticResource InvertedBoolConverter}}" />
-                                                    <HorizontalStackLayout Spacing="10">
-                                                        <ds:PressableButton Text="حفظ" Command="{Binding CommitCommand}"
-                                                                            BackgroundColor="{DynamicResource BrandSoft}"
-                                                                            BorderWidth="0" Padding="12,6"
-                                                                            FontFamily="TajawalBold" FontSize="12"
-                                                                            TextColor="{DynamicResource BrandInk}" />
-                                                        <ds:PressableButton Text="إلغاء" Command="{Binding CancelCommand}"
-                                                                            BackgroundColor="Transparent" BorderWidth="0" Padding="0"
-                                                                            FontFamily="Tajawal" FontSize="12"
-                                                                            TextColor="{DynamicResource TextMuted}" />
-                                                    </HorizontalStackLayout>
-                                                </VerticalStackLayout>
-                                            </VerticalStackLayout>
+                                                    <VerticalStackLayout Grid.Row="1" Spacing="3" HorizontalOptions="Center">
+                                                        <Label Text="{Binding LabelAr}" FontSize="12" FontFamily="Tajawal"
+                                                               HorizontalTextAlignment="Center"
+                                                               TextColor="{DynamicResource TextMuted}" />
+
+                                                        <VerticalStackLayout Spacing="2"
+                                                                             IsVisible="{Binding IsEditing, Converter={StaticResource InvertedBoolConverter}}">
+                                                            <Label Text="{Binding DisplayValue}" FontSize="26" FontFamily="TajawalBold"
+                                                                   HorizontalTextAlignment="Center"
+                                                                   TextColor="{DynamicResource TextPrimary}"
+                                                                   FlowDirection="{Binding Ltr, Converter={StaticResource BoolToFlowDirectionConverter}}" />
+                                                            <Label Text="{Binding SubAr}" FontSize="11" FontFamily="Tajawal"
+                                                                   HorizontalTextAlignment="Center"
+                                                                   TextColor="{DynamicResource TextMuted}" />
+                                                        </VerticalStackLayout>
+
+                                                        <VerticalStackLayout Spacing="6" IsVisible="{Binding IsEditing}">
+                                                            <Picker ItemsSource="{Binding Options}"
+                                                                    SelectedItem="{Binding SelectedOption, Mode=TwoWay}"
+                                                                    IsVisible="{Binding IsPicker}"
+                                                                    FontFamily="Tajawal" FontSize="13" />
+                                                            <Entry Text="{Binding TypedNumber, Mode=TwoWay}"
+                                                                   Keyboard="Numeric"
+                                                                   IsVisible="{Binding IsPicker, Converter={StaticResource InvertedBoolConverter}}"
+                                                                   FontFamily="Tajawal" FontSize="13"
+                                                                   HorizontalTextAlignment="Center" />
+                                                            <Label Text="{Binding SubAr}" FontSize="11" FontFamily="Tajawal"
+                                                                   HorizontalTextAlignment="Center"
+                                                                   TextColor="{DynamicResource TextMuted}"
+                                                                   IsVisible="{Binding IsPicker, Converter={StaticResource InvertedBoolConverter}}" />
+                                                            <HorizontalStackLayout Spacing="10" HorizontalOptions="Center">
+                                                                <ds:PressableButton Text="حفظ" Command="{Binding CommitCommand}"
+                                                                                    BackgroundColor="{DynamicResource BrandSoft}"
+                                                                                    BorderWidth="0" Padding="12,6"
+                                                                                    FontFamily="TajawalBold" FontSize="12"
+                                                                                    TextColor="{DynamicResource BrandInk}" />
+                                                                <ds:PressableButton Text="إلغاء" Command="{Binding CancelCommand}"
+                                                                                    BackgroundColor="Transparent" BorderWidth="0" Padding="0"
+                                                                                    FontFamily="Tajawal" FontSize="12"
+                                                                                    TextColor="{DynamicResource TextMuted}" />
+                                                            </HorizontalStackLayout>
+                                                        </VerticalStackLayout>
+
+                                                        <Label Text="{Binding SourceHintAr}" FontSize="10.5" FontFamily="Tajawal"
+                                                               HorizontalTextAlignment="Center"
+                                                               TextColor="{DynamicResource TextMuted}" />
+                                                    </VerticalStackLayout>
+                                                </Grid>
+                                            </Border>
                                         </DataTemplate>
                                     </BindableLayout.ItemTemplate>
-                                </HorizontalStackLayout>
+                                </Grid>
 
                                 <Label Text="تستهلكها عوامل الميزانية مقابل نطاقك، والسرعة مقابل موعد المشروع، والتفرّغ. ما عداها في هذه الصفحة يقرؤه التطبيق من ملفك ولا يُدخل يدويًا."
                                        FontSize="12" FontFamily="Tajawal"
@@ -232,6 +258,8 @@
                                 </HorizontalStackLayout>
                             </VerticalStackLayout>
                         </Grid>
+
+                        <BoxView HeightRequest="1" Color="{DynamicResource Border}" />
                     </VerticalStackLayout>
                 </ScrollView>
             </Grid>

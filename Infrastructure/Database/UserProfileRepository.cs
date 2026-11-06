@@ -34,7 +34,10 @@ public sealed class UserProfileRepository : IUserProfileRepository
                 return Result<UserProfile?>.Ok(null);
             }
 
-            const string tagsSql = "SELECT kind, slug, name FROM user_profile_tags WHERE source_id = @source;";
+            // ORDER BY rowid: the tag list has a meaning of its own (skills are shown in the order the
+            // user entered them, and the completeness list's order is the answer), so an unordered read
+            // would let the same profile render its chips in a different order between launches.
+            const string tagsSql = "SELECT kind, slug, name FROM user_profile_tags WHERE source_id = @source ORDER BY rowid;";
             var tags = await connection.QueryAsync<TagRow>(
                 new CommandDefinition(tagsSql, new { source = source.Value }, cancellationToken: cancellationToken));
 
@@ -98,6 +101,33 @@ public sealed class UserProfileRepository : IUserProfileRepository
         catch (SqliteException ex)
         {
             return Result<bool>.Err(DatabaseErrors.QueryFailed(nameof(UpsertAsync), ex));
+        }
+    }
+
+    /// <summary>
+    /// Removes ONE source's profile and its tag rows. Scoped by <c>source_id</c> inside a single
+    /// transaction, so it can never delete the other source's profile (§1 I3) — the parity harness's
+    /// <c>--seed-design-data=off</c> cleanup is its only caller today.
+    /// </summary>
+    [ErrorOutcome(ErrorOutcome.Handled, Label = "Delete failure surfaced as Result<bool>.Err")]
+    public async Task<Result<bool>> DeleteAsync(SourceId source, CancellationToken cancellationToken = default)
+    {
+        try
+        {
+            using var connection = _connectionFactory.CreateConnection();
+            using var tx = connection.BeginTransaction();
+            await connection.ExecuteAsync(
+                new CommandDefinition("DELETE FROM user_profile_tags WHERE source_id = @source;",
+                    new { source = source.Value }, transaction: tx, cancellationToken: cancellationToken));
+            await connection.ExecuteAsync(
+                new CommandDefinition("DELETE FROM user_profile WHERE source_id = @source;",
+                    new { source = source.Value }, transaction: tx, cancellationToken: cancellationToken));
+            tx.Commit();
+            return Result<bool>.Ok(true);
+        }
+        catch (SqliteException ex)
+        {
+            return Result<bool>.Err(DatabaseErrors.QueryFailed(nameof(DeleteAsync), ex));
         }
     }
 

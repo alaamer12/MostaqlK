@@ -1,4 +1,4 @@
-using MostaqlK.Core;
+﻿using MostaqlK.Core;
 using MostaqlK.Core.Sources;
 using MostaqlK.Models;
 using MostaqlK.Services.Diagnostics;
@@ -118,13 +118,15 @@ public sealed class DesignDataSeeder
     private readonly IOwnerRepository _ownerRepository;
     private readonly ISettingsRepository _settings;
     private readonly SourceRegistry _registry;
+    private readonly IUserProfileRepository _profiles;
 
-    public DesignDataSeeder(IProjectRepository projectRepository, IOwnerRepository ownerRepository, ISettingsRepository settings, SourceRegistry registry)
+    public DesignDataSeeder(IProjectRepository projectRepository, IOwnerRepository ownerRepository, ISettingsRepository settings, SourceRegistry registry, IUserProfileRepository profiles)
     {
         _projectRepository = projectRepository;
         _ownerRepository = ownerRepository;
         _settings = settings;
         _registry = registry;
+        _profiles = profiles;
     }
 
     /// <summary>
@@ -293,6 +295,18 @@ public sealed class DesignDataSeeder
             return Result<int>.Err(nafezlyOwnersResult.Error);
         }
 
+        // The v4 profile fixture is keyed by source, not by an id range, so the cleanup deletes both
+        // seeded sources' rows. That is exactly the row set the seed writes: --seed-design-data is a
+        // dev/parity launch flag on the canary store, and no real profile row is outside it.
+        var profileMostaql = await _profiles.DeleteAsync(SourceId.Mostaql, cancellationToken);
+        var profileNafezly = await _profiles.DeleteAsync(V3Nafezly, cancellationToken);
+        if (!profileMostaql.IsOk || !profileNafezly.IsOk)
+        {
+            var profileError = profileMostaql.IsOk ? profileNafezly.Error : profileMostaql.Error;
+            scope.MarkFaulted(new InvalidOperationException(profileError.ToString()));
+            return Result<int>.Err(profileError);
+        }
+
         var purgedProjectRows = mostaqlResult.Value + nafezlyResult.Value;
         InteractionLogger.Mark(
             "DesignDataSeeder.PurgeSeededRows.Completed",
@@ -376,7 +390,53 @@ public sealed class DesignDataSeeder
             }
         }
 
+        // v4 profile.html is drawn against a FILLED form, so parity needs the same fixture rows. The
+        // two sources deliberately get DIFFERENT values: identical fixture content would let a
+        // cross-source leak pass the capture unnoticed, while two different profiles make the
+        // per-source read (R1.1) visible in the screenshot itself.
+        foreach (var profile in BuildV4Profiles())
+        {
+            var profileResult = await _profiles.UpsertAsync(profile, cancellationToken);
+            if (!profileResult.IsOk)
+            {
+                return Result<int>.Err(profileResult.Error);
+            }
+        }
+
         return Result<int>.Ok(seeded);
+    }
+
+    /// <summary>
+    /// The profile-page fixture, literal from <c>postmvp/v4-analysis/profile.html</c>: the six skill
+    /// chips (<c>SKILLS</c>, :527), the price band and delivery the mockup's <c>EDITABLE</c> cells show
+    /// (:518-523) and the availability answer. Nafezly's row differs on every field on purpose.
+    /// Nothing here is scraped: <c>Username</c> stays null and <c>CompletenessMissing</c> empty, because
+    /// a fixture must not assert that a site read happened.
+    /// </summary>
+    private static IEnumerable<UserProfile> BuildV4Profiles()
+    {
+        static IReadOnlyList<ProfileTag> Tags(params string[] names) =>
+            [.. names.Select(name => new ProfileTag(name, name))];
+
+        yield return new UserProfile
+        {
+            Source = SourceId.Mostaql,
+            TargetBand = "25–50",
+            Availability = "نعم",
+            UsualSpeedDays = 5,
+            Skills = Tags("Python", "Excel", "أتمتة", "تقارير", "تنظيف بيانات", "Pandas"),
+            Interests = Tags("برمجة", "تصميم"),
+        };
+
+        yield return new UserProfile
+        {
+            Source = V3Nafezly,
+            TargetBand = "10–25",
+            Availability = "بعد أسبوع",
+            UsualSpeedDays = 7,
+            Skills = Tags("Excel", "تنظيف بيانات"),
+            Interests = Tags("تدقيق بيانات"),
+        };
     }
 
     /// <summary>
