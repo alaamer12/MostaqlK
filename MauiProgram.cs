@@ -1,4 +1,4 @@
-using Microsoft.Extensions.DependencyInjection;
+﻿using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Microsoft.Maui.LifecycleEvents;
 using MostaqlK.Core.Platform;
@@ -141,6 +141,7 @@ public static class MauiProgram
         builder.Services.AddSingleton<IProfileSnapshotRepository, ProfileSnapshotRepository>();
         builder.Services.AddSingleton<IPerformerRepository, PerformerRepository>();
         builder.Services.AddSingleton<IUserProfileRepository, UserProfileRepository>();
+        builder.Services.AddSingleton<IProjectBidderRepository, ProjectBidderRepository>();
         builder.Services.AddSingleton<IAssetRepository, AssetRepository>();
 #if WINDOWS
 		// Windows-only toast delivery backend. The dispatcher depends on INotificationSender;

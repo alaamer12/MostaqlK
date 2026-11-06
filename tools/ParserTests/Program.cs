@@ -1,4 +1,4 @@
-using System.IO.Compression;
+﻿using System.IO.Compression;
 using System.Text;
 using System.Text.RegularExpressions;
 using HtmlAgilityPack;
@@ -89,6 +89,7 @@ public static class Program
         Run(nameof(TestV4SchemaInvariants), TestV4SchemaInvariants);
         Run(nameof(TestV4ProfilePageContributions), TestV4ProfilePageContributions);
         Run(nameof(TestV4SchemaFieldSelfDescription), TestV4SchemaFieldSelfDescription);
+        Run(nameof(TestNafezlyBidderRows), TestNafezlyBidderRows);
         Run(nameof(TestNafezlyListingPage1), TestNafezlyListingPage1);
         Run(nameof(TestNafezlyListingFilteredAndPagination), TestNafezlyListingFilteredAndPagination);
         Run(nameof(TestNafezlyDetailOpen56540), TestNafezlyDetailOpen56540);
@@ -922,6 +923,59 @@ public static class Program
         Check("onboarding writes the same profile model the page edits (R2.2)",
             onboarding.Contains("IUserProfileRepository", StringComparison.Ordinal)
             && onboarding.Contains("UpsertAsync(", StringComparison.Ordinal));
+    }
+
+    /// <summary>
+    /// v4 R3.4 / §4.2: the offer rows were always in the page and the shipped parser counted them and
+    /// threw the identities away (NafezlyDetailParser only ever produced a number). Driven against the
+    /// REAL captured detail fixtures, not authored markup, so the class names and the avatar-URL shape
+    /// are the site's.
+    /// </summary>
+    private static void TestNafezlyBidderRows()
+    {
+        static HtmlNode Load(string fixture)
+        {
+            var doc = new HtmlDocument();
+            doc.LoadHtml(LoadNafezlyFixture(fixture));
+            return doc.DocumentNode;
+        }
+
+        var open = MostaqlK.Sources.Nafezly.Parsing.NafezlyBidderParser.Parse(Load("detail-open.html"), 56540);
+        var inProgress = MostaqlK.Sources.Nafezly.Parsing.NafezlyBidderParser.Parse(Load("detail-in-progress.html"), 56515);
+
+        Check("bidders are read off the real offer rows", open.Count > 0, $"count={open.Count}");
+        Check("every bidder row carries the site's project number and this source",
+            open.All(b => b.SiteProjectId == 56540 && b.Source == SourceId.From("nafezly")));
+        Check("identity is the numeric avatar id (R3.2)",
+            open.Count(b => b.IsResolvedIdentity) == open.Count - 1
+            && open.Where(b => b.IsResolvedIdentity).All(b => b.PerformerKey.All(char.IsDigit) && b.PerformerKey.Length >= 5),
+            $"{open.Count(b => b.IsResolvedIdentity)}/{open.Count} resolved");
+        Check("the one row whose page carries no avatar is kept and marked unresolved, never dropped",
+            open.Count(b => !b.IsResolvedIdentity) == 1
+            && open.Single(b => !b.IsResolvedIdentity).PerformerKey.StartsWith("offer:", StringComparison.Ordinal)
+            && open.Single(b => !b.IsResolvedIdentity).DisplayName is not null);
+        Check("keys are unique per project",
+            open.Select(b => b.PerformerKey).Distinct(StringComparer.Ordinal).Count() == open.Count);
+        Check("the offer's opening text is stored verbatim including the site's own cut (R3.1)",
+            open.Any(b => b.BidText is not null && b.BidText!.Contains("السلام عليكم", StringComparison.Ordinal)),
+            open.FirstOrDefault()?.BidText is string t ? t[..Math.Min(40, t.Length)] : "(null)");
+        Check("the display name is read without the star markup riding along",
+            open.Any(b => b.DisplayName is not null && !b.DisplayName!.Contains("fa-star", StringComparison.Ordinal))
+            && open.All(b => b.DisplayName is null || !b.DisplayName!.Contains("\n", StringComparison.Ordinal)));
+        Check("an anonymous offer row states no price and no delivery days, so none is invented (§4.3)",
+            open.All(b => b.BidAmount is null && b.DeliveredDays is null && b.State is null));
+        Check("the server offer id is read from data-type_id even though it is not a storage column",
+            open.Any(b => b.OfferId is not null && b.OfferId!.All(char.IsDigit)),
+            open.FirstOrDefault()?.OfferId ?? "(null)");
+
+        // The count the shipped parser already shows and the number of identities found must agree,
+        // or the feed's «عدد المتقدمين» and the bidder list are two different truths about one page.
+        var detail = NafezlyDetailParser.Parse(56540, LoadNafezlyFixture("detail-open.html"));
+        Check("bidder identities found == the proposal count the card already shows",
+            open.Count == detail.ProposalCount, $"bidders={open.Count} proposals={detail.ProposalCount}");
+
+        var scanned = open.Count + inProgress.Count;
+        Check("both real detail fixtures yield rows", scanned >= 2, $"scanned={scanned}");
     }
 
     /// <summary>

@@ -1,4 +1,4 @@
-using Microsoft.Data.Sqlite;
+﻿using Microsoft.Data.Sqlite;
 using MostaqlK.Core;
 using MostaqlK.Core.Sources;
 using MostaqlK.Infrastructure.Database;
@@ -46,6 +46,7 @@ internal static class Program
             TestProfileSnapshotIsolation(Path.Combine(dir, "snapshots.db"));
             TestPerformerSourceIsolation(Path.Combine(dir, "performers.db"));
             TestUserProfileStructuredAndIsolated(Path.Combine(dir, "userprofile.db"));
+            TestBidderRowsArePerSourceAndPerProject(Path.Combine(dir, "bidders.db"));
         }
         finally
         {
@@ -903,6 +904,61 @@ internal static class Program
         var afterDelete = repo.GetAsync(nf).GetAwaiter().GetResult().Value;
         Check(afterDelete is not null && afterDelete.Skills.Count == 1 && afterDelete.Skills[0].Slug == "excel",
             "a mostaql profile delete left nafezly's row and tags untouched");
+    }
+
+    /// <summary>
+    /// v4 R3.4: drive the REAL ProjectBidderRepository against the real 0006 table. What has to be
+    /// proven is that a re-crawl replaces ONE project's bidder set on ONE source — the same site
+    /// project number exists on both platforms, and a bidder list that leaked across would corrupt the
+    /// competition factor for a project the user never even opened.
+    /// </summary>
+    private static void TestBidderRowsArePerSourceAndPerProject(string dbPath)
+    {
+        Console.WriteLine("== v4 project_bidders: replace-scoped by source AND project ==");
+        File.Delete(dbPath);
+        var factory = new SqliteConnectionFactory(dbPath);
+        using (factory.CreateConnection()) { }
+        var repo = new ProjectBidderRepository(factory);
+        var mq = SourceId.From("mostaql");
+        var nf = SourceId.From("nafezly");
+
+        // The two sources carry the SAME site project number and the SAME performer key on purpose:
+        // only the source column can tell them apart (§1 I2 — band disjointness is not the guard).
+        repo.ReplaceForProjectAsync(mq, 56540,
+            [
+                new ProjectBidder { Source = mq, SiteProjectId = 56540, PerformerKey = "318530", DisplayName = "أحمد" },
+                new ProjectBidder { Source = mq, SiteProjectId = 56540, PerformerKey = "offer:422149", DisplayName = "محمود" },
+            ]).GetAwaiter().GetResult();
+        repo.ReplaceForProjectAsync(nf, 56540,
+            [new ProjectBidder { Source = nf, SiteProjectId = 56540, PerformerKey = "318530", DisplayName = "Ahmed Waleed", BidText = "نص العرض" }])
+            .GetAwaiter().GetResult();
+
+        var mostaql = repo.GetForProjectAsync(mq, 56540).GetAwaiter().GetResult().Value;
+        var nafezly = repo.GetForProjectAsync(nf, 56540).GetAwaiter().GetResult().Value;
+        Check(mostaql.Count == 2 && nafezly.Count == 1,
+            $"same site project id + same performer id stay two rows, one per source (mq={mostaql.Count} nf={nafezly.Count})");
+        Check(mostaql.All(b => b.Source == mq) && nafezly.All(b => b.Source == nf),
+            "each source reads only its own bidder rows");
+        Check(mostaql.Count(b => !b.IsResolvedIdentity) == 1,
+            "the unresolved-identity marker survives the round trip");
+        Check(nafezly[0].BidAmount is null && nafezly[0].DeliveredDays is null,
+            "a missing price stays missing, never zero");
+
+        // Re-crawl finds fewer offers: the stale row must go, and the other source must not notice.
+        repo.ReplaceForProjectAsync(mq, 56540,
+            [new ProjectBidder { Source = mq, SiteProjectId = 56540, PerformerKey = "318530", DisplayName = "أحمد" }])
+            .GetAwaiter().GetResult();
+        Check(repo.GetForProjectAsync(mq, 56540).GetAwaiter().GetResult().Value.Count == 1,
+            "a re-crawl replaces the set instead of appending");
+        Check(repo.GetForProjectAsync(nf, 56540).GetAwaiter().GetResult().Value.Count == 1,
+            "the mostaql re-crawl left nafezly's bidder row standing");
+
+        // A different project on the same source is a different set, even with the same performer id.
+        repo.ReplaceForProjectAsync(mq, 57334,
+            [new ProjectBidder { Source = mq, SiteProjectId = 57334, PerformerKey = "318530" }]).GetAwaiter().GetResult();
+        Check(repo.GetForProjectAsync(mq, 57334).GetAwaiter().GetResult().Value.Count == 1
+            && repo.GetForProjectAsync(mq, 56540).GetAwaiter().GetResult().Value.Count == 1,
+            "the same bidder on two projects is two rows, and neither project loses its own");
     }
 
     private static long CountSource(string dbPath, string source)

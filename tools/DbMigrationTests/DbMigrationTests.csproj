@@ -67,6 +67,18 @@
 		<Compile Include="..\..\Models\UserProfile.cs" Link="Models\UserProfile.cs" />
 		<Compile Include="..\..\Infrastructure\Database\IUserProfileRepository.cs" Link="Infrastructure\IUserProfileRepository.cs" />
 		<Compile Include="..\..\Infrastructure\Database\UserProfileRepository.cs" Link="Infrastructure\UserProfileRepository.cs" />
+		<!-- v4 R3.4: the bidder store is driven here rather than mocked, so its per-source isolation is
+		     proven against the real Dapper code and the real 0006 table. -->
+		<Compile Include="..\..\Models\ProjectBidder.cs" Link="Models\ProjectBidder.cs" />
+		<!-- v4 D57 moved the value retrieval onto FieldSpec, so the descriptor now names ProjectDetails.
+		     The harness links that model to keep compiling the same real source files the app does. -->
+		<Compile Include="..\..\Models\ProjectDetails.cs" Link="Models\ProjectDetails.cs" />
+		<Compile Include="..\..\Models\ProjectSkill.cs" Link="Models\ProjectSkill.cs" />
+		<Compile Include="..\..\Models\Owner.cs" Link="Models\Owner.cs" />
+		<Compile Include="..\..\Models\Asset.cs" Link="Models\Asset.cs" />
+		<Compile Include="..\..\Models\EnrichmentStatus.cs" Link="Models\EnrichmentStatus.cs" />
+		<Compile Include="..\..\Infrastructure\Database\IProjectBidderRepository.cs" Link="Infrastructure\IProjectBidderRepository.cs" />
+		<Compile Include="..\..\Infrastructure\Database\ProjectBidderRepository.cs" Link="Infrastructure\ProjectBidderRepository.cs" />
 	</ItemGroup>
 
 </Project>

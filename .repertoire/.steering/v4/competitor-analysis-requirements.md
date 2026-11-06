@@ -286,6 +286,14 @@ Provenance levels: **real-fixture** (verbatim in a curl-captured `Fixtures/nafez
 
 ### 4.2 Present in the HTML, **never parsed** — new work, no model or table exists
 
+> **PARSED + STORED 2026-11-06 (dev99).** `NafezlyBidderParser` reads the rows and
+> `ProjectBidderRepository` stores them per source. Measured on the real `detail-open.html` fixture:
+> **72 offer rows, 1 of them with no avatar id whatsoever** (row 51, image `src` matching no avatar
+> path). So the unresolved-rival case R4.13 was written for is not hypothetical — it is about 1 in 72
+> in today's markup. That row is kept under the site's offer id in a separate key space
+> (`offer:<type_id>`) and `IsResolvedIdentity` is derived from the prefix, not stored: the first
+> version kept a flag beside the key and the DB harness caught it disagreeing after a round trip.
+
 - **Bidder identities per project.** Each `div.col-12.offer-order` carries display name
   (`Ahmed Waleed`), avatar URL whose numeric prefix is the user id (`318530_…`), server offer id
   (`data-type_id="422278"`), a sort score (`data-score="38.29…"`) and the offer's opening text. The
