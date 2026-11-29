@@ -1,0 +1,35 @@
+---
+import Badge from "../../../ui/adaptive/Badge.astro";
+import Button from "../../../ui/adaptive/Button.astro";
+import EmptyNotice from "../../../ui/adaptive/EmptyNotice.astro";
+import type { StudioLesson } from "../../../lib/repositories/studio.repository";
+
+interface Props {
+  lessons: StudioLesson[];
+}
+
+const { lessons } = Astro.props;
+---
+
+{lessons.length === 0 ? (
+  <EmptyNotice title="لا توجد دروس مطابقة" description="غيّر عوامل التصفية أو أنشئ درساً جديداً.">
+    <Button href="/studio/lessons/new">إنشاء درس</Button>
+  </EmptyNotice>
+) : (
+  <div class="app-table-wrap">
+    <table class="app-table">
+      <thead><tr><th>الدرس</th><th>المنصة</th><th>الحالة</th><th>المدة</th><th>إجراء</th></tr></thead>
+      <tbody>
+        {lessons.map((lesson) => (
+          <tr>
+            <td><a href={`/studio/lessons/${lesson.id}`}>{lesson.title}</a><br /><span class="app-hint" dir="ltr">{lesson.slug}</span></td>
+            <td>{lesson.expand.platform.nameAr}</td>
+            <td><Badge variant={lesson.status === "published" ? "positive" : "neutral"}>{lesson.status === "published" ? "منشور" : "مسودة"}</Badge></td>
+            <td>{lesson.durationSec} ث</td>
+            <td><Button href={`/studio/lessons/${lesson.id}`} variant="secondary" size="small">تحرير</Button></td>
+          </tr>
+        ))}
+      </tbody>
+    </table>
+  </div>
+)}

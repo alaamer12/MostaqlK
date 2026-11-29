@@ -1,0 +1,93 @@
+---
+import Badge from "../../../ui/adaptive/Badge.astro";
+import Breadcrumbs from "../../../ui/adaptive/Breadcrumbs.astro";
+import Button from "../../../ui/adaptive/Button.astro";
+import Card from "../../../ui/adaptive/Card.astro";
+import Icon from "../../../ui/adaptive/Icon.astro";
+import ResponsiveImage from "../../../ui/adaptive/ResponsiveImage.astro";
+import DownloadArtifactList from "../components/DownloadArtifactList.astro";
+import DownloadFaq from "../components/DownloadFaq.astro";
+import DownloadGuide from "../components/DownloadGuide.astro";
+import type { VerifiedRelease } from "../facts/types";
+
+interface Props {
+  release: VerifiedRelease;
+}
+
+const { release } = Astro.props;
+const publishedAt = new Intl.DateTimeFormat("ar", { dateStyle: "long", timeZone: "UTC" }).format(
+  new Date(release.publishedAt),
+);
+---
+
+<main id="main-content">
+  <div class="app-container app-section--tight">
+    <Breadcrumbs items={[
+      { label: "الرئيسية", href: "/" },
+      { label: "تحميل التطبيق", current: true },
+    ]} />
+  </div>
+
+  <section class="app-page-hero">
+    <div class="app-container app-page-hero__grid">
+      <div>
+        <span class="app-eyebrow">تطبيق MostaqlK لسطح المكتب</span>
+        <h1>تحميل تطبيق مستقلك لإصدارات Windows</h1>
+        <p>
+          نزّل نسخة MostaqlK المنشورة لرصد مشاريع مستقل وحفظ تفاصيلها محلياً. نوفّر ملف EXE
+          محمولاً وحزمة ZIP، مع الحجم وبصمة SHA-256 لكل ملف. لا يتوفر في هذا الإصدار تطبيق Android،
+          ولا يقدّم MostaqlK لوحة مشاريع سحابية أو مزامنة مشاريع بين الأجهزة.
+        </p>
+        <p>
+          يعمل تطبيق مستقلك على Windows x64، ويمكنك التحقق من الملف قبل تشغيله باستخدام الحجم
+          وبصمة SHA-256 المنشورة. هذه الصفحة هي المصدر الرسمي لروابط إصدار تطبيق مستقلك الحالي.
+        </p>
+        <div class="app-cluster">
+          <Badge variant="positive">إصدار منشور ومتحقق منه</Badge>
+          <span class="app-hint" dir="ltr">MostaqlK {release.version}</span>
+        </div>
+      </div>
+      <ResponsiveImage
+        family="freelance-workspace-wide"
+        alt="معاينة توضيحية لتطبيق مستقلك على مكتب عمل حر"
+        sizes="(min-width: 62rem) 32rem, 100vw"
+        loading="eager"
+        fetchpriority="high"
+        class="app-editorial-image"
+      />
+    </div>
+  </section>
+
+  <section class="app-section--tight">
+    <div class="app-container">
+      <Card>
+        <h2>تحميل تطبيق مستقلك إصدار {release.version} لـ Windows</h2>
+        <p class="app-hint">تاريخ النشر: <time datetime={release.publishedAt}>{publishedAt}</time></p>
+        <p>{release.notesAr}</p>
+      </Card>
+      <DownloadArtifactList release={release} />
+    </div>
+  </section>
+
+  <DownloadGuide />
+  <DownloadFaq />
+
+  <section class="app-section">
+    <div class="app-container">
+      <div class="app-bridge">
+        <div class="app-prose">
+          <h2>تحتاج مساعدة في التحميل أو التشغيل؟</h2>
+          <p>
+            أرسل وصف المشكلة ونظام التشغيل واسم الملف الذي حاولت تشغيله. لا ترسل كلمات مرور أو
+            ملفات تحتوي على بيانات حساسة. تساعدك صفحة التواصل على الوصول إلى قناة الدعم دون
+            اختراع عنوان بريد أو وعد بزمن رد.
+          </p>
+        </div>
+        <div class="app-stack">
+          <Button href="/contact" size="large"><Icon name="external" />تواصل مع الدعم</Button>
+          <Button href="/lessons" variant="secondary" size="large">تعلّم قبل التحميل</Button>
+        </div>
+      </div>
+    </div>
+  </section>
+</main>

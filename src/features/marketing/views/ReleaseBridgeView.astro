@@ -1,0 +1,17 @@
+---
+import type { DataBranch, ReleaseSummary } from "../facts/types";
+import ReleaseBridgeFallbackRendition from "../renditions/ReleaseBridgeFallbackRendition.astro";
+import ReleaseBridgeReadyRendition from "../renditions/ReleaseBridgeReadyRendition.astro";
+
+interface Props {
+  branch: DataBranch<ReleaseSummary>;
+}
+
+const { branch } = Astro.props;
+---
+
+{branch.status === "ready" ? (
+  <ReleaseBridgeReadyRendition version={branch.data.version} />
+) : (
+  <ReleaseBridgeFallbackRendition messageAr={branch.messageAr} />
+)}

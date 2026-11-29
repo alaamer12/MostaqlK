@@ -1,0 +1,23 @@
+---
+import BaseLayout from "../../layouts/BaseLayout.astro";
+import AccountDeletionView from "../../features/accounts/views/AccountDeletionView.astro";
+import { buildSeo, breadcrumbSchema } from "../../lib/metadata/seo";
+
+export const prerender = false;
+Astro.response.headers.set("Cache-Control", "private, no-store");
+const seo = buildSeo({
+  title: "حذف حساب المتعلّم | مستقلك",
+  description: "راجع نطاق حذف الحساب والبيانات المرتبطة به، ثم أكّد الهوية بالبريد وكلمة المرور قبل تنفيذ حذف نهائي غير قابل للتراجع.",
+  path: "/account/delete",
+  noindex: true,
+  structuredData: breadcrumbSchema([
+    { name: "الرئيسية", path: "/" },
+    { name: "الملف الشخصي", path: "/profile" },
+    { name: "حذف الحساب", path: "/account/delete" },
+  ]),
+});
+---
+
+<BaseLayout {...seo}>
+  <AccountDeletionView />
+</BaseLayout>

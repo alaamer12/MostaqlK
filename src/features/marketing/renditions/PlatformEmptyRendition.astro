@@ -1,0 +1,21 @@
+---
+import EmptyNotice from "../../../ui/adaptive/EmptyNotice.astro";
+import Link from "../../../ui/adaptive/Link.astro";
+
+interface Props {
+  messageAr: string;
+}
+
+const { messageAr } = Astro.props;
+---
+
+<section class="app-section app-section--muted" id="platforms">
+  <div class="app-container">
+    <div class="app-section-heading">
+      <h2>منصات تعلّم العمل الحر</h2>
+    </div>
+    <EmptyNotice title="بطاقات المنصات غير متاحة حالياً" description={messageAr}>
+      <Link href="/lessons">تصفح مكتبة الدروس</Link>
+    </EmptyNotice>
+  </div>
+</section>

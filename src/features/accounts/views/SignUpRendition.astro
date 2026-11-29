@@ -1,0 +1,107 @@
+---
+import { actions } from "astro:actions";
+import Button from "../../../ui/adaptive/Button.astro";
+import Field from "../../../ui/adaptive/Field.astro";
+import Input from "../../../ui/adaptive/Input.astro";
+import AuthFrame from "../components/AuthFrame.astro";
+import FormFeedback from "../components/FormFeedback.astro";
+import PasswordField from "../components/PasswordField.astro";
+import SubmitButton from "../components/SubmitButton.astro";
+import type { AccountFieldErrors } from "../facts/action-feedback";
+
+interface Props {
+  csrf: string;
+  returnTo: string;
+  displayName: string;
+  email: string;
+  fieldErrors: AccountFieldErrors;
+  failure?: string | undefined;
+  invalid: boolean;
+}
+
+const { csrf, returnTo, displayName, email, fieldErrors, failure, invalid } = Astro.props;
+const emailDescribedBy = fieldErrors.email ? "signup-email-error" : undefined;
+---
+
+<AuthFrame
+  title="حساب واحد لتكمل من حيث توقفت"
+  description="يحفظ حساب المتعلّم تفضيلاتك والدروس المكتملة وموضع المتابعة والمحفوظات في سحابة مستقلك. لا تحتاج إلى حساب لقراءة الدروس العامة."
+  actionHref="/lessons"
+  actionLabel="تصفّح الدروس دون حساب"
+>
+  <div class="app-auth-form">
+    <h1 id="signup-title">إنشاء حساب متعلّم</h1>
+    <p>أنشئ حسابك بالبريد الإلكتروني وكلمة المرور، ثم اختر المنصات والمجالات التي تهمك.</p>
+    <FormFeedback
+      error={failure}
+      fieldErrors={fieldErrors}
+      errorId="signup-form-errors"
+      fieldLabels={{
+        displayName: "الاسم المعروض",
+        email: "البريد الإلكتروني",
+        password: "كلمة المرور",
+        csrf: "النموذج",
+      }}
+    />
+    <form method="POST" action={actions.auth.signUp} data-native-form class="app-stack" aria-labelledby="signup-title">
+      <input type="hidden" name="csrf" value={csrf} />
+      <input type="hidden" name="returnTo" value={returnTo} />
+      <Field
+        label="الاسم المعروض"
+        htmlFor="signup-name"
+        hint="اسم من حرفين إلى ٨٠ حرفاً، ويمكنك تغييره لاحقاً."
+        error={fieldErrors.displayName}
+        required
+      >
+        <Input
+          id="signup-name"
+          name="displayName"
+          type="text"
+          autocomplete="name"
+          minlength={2}
+          maxlength={80}
+          required
+          value={displayName}
+          invalid={Boolean(fieldErrors.displayName)}
+          aria-describedby={fieldErrors.displayName ? "signup-name-error" : "signup-name-hint"}
+          autofocus={Boolean(fieldErrors.displayName) || undefined}
+        />
+      </Field>
+      <Field
+        label="البريد الإلكتروني"
+        htmlFor="signup-email"
+        error={fieldErrors.email}
+        required
+      >
+        <Input
+          id="signup-email"
+          name="email"
+          type="email"
+          autocomplete="email"
+          inputmode="email"
+          maxlength={254}
+          required
+          value={email}
+          invalid={Boolean(fieldErrors.email)}
+          aria-describedby={emailDescribedBy}
+          autofocus={Boolean(fieldErrors.email) || undefined}
+        />
+      </Field>
+      <PasswordField
+        id="signup-password"
+        name="password"
+        label="كلمة المرور"
+        autocomplete="new-password"
+        hint="٨ أحرف على الأقل، وبحد أقصى ٧٢ حرفاً. لا تشاركها مع أحد."
+        error={fieldErrors.password}
+      />
+      <SubmitButton label="إنشاء الحساب ومتابعة التخصيص" block />
+    </form>
+    <p>
+      بإنشاء الحساب توافق على <a href="/terms">شروط الاستخدام</a> و<a href="/privacy">سياسة الخصوصية</a>.
+      لا يطلب منك هذا الإصدار تأكيد البريد الإلكتروني أو إرسال رمز تحقق.
+    </p>
+    <p>لديك حساب بالفعل؟ <a href={`/signin?returnTo=${encodeURIComponent(returnTo)}`}>سجّل الدخول</a>.</p>
+    {invalid && !failure ? <p class="app-hint">راجع الحقول المدخلة وحاول مرة أخرى.</p> : null}
+  </div>
+</AuthFrame>

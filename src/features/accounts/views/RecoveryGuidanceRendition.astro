@@ -1,0 +1,24 @@
+---
+import Button from "../../../ui/adaptive/Button.astro";
+import AuthFrame from "../components/AuthFrame.astro";
+
+---
+
+<AuthFrame
+  title="استعادة الحساب بمساعدة شخصية"
+  description="نراجع طلبات الاستعادة يدوياً حتى لا تُرسل روابط حساسة إلى عنوان غير صحيح. لا توجد رسالة آلية تفيد بأن كلمة المرور أُعيدت."
+  actionHref="/contact?reason=password-recovery"
+  actionLabel="فتح طلب استعادة"
+>
+  <div class="app-auth-form">
+    <h1>نسيت كلمة المرور؟</h1>
+    <p>هذه الصفحة تشرح الطريقة المتاحة فعلاً لاستعادة حسابك. لا يوجد نموذج إعادة تعيين تلقائي أو رسالة بريد آلية في هذا الإصدار.</p>
+    <ol>
+      <li>افتح طلب تواصل واختر سبب «استعادة كلمة المرور».</li>
+      <li>اكتب بريد الحساب ووصفاً مختصراً للمشكلة من دون كلمة المرور أو أي رمز سري.</li>
+      <li>سيراجع الدعم الطلب ويتواصل معك بخطوات التحقق المناسبة قبل أي تغيير.</li>
+    </ol>
+    <Button href="/contact?reason=password-recovery">طلب استعادة كلمة المرور</Button>
+    <p><a href="/signin">العودة إلى تسجيل الدخول</a></p>
+  </div>
+</AuthFrame>

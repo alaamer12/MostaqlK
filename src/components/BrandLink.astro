@@ -1,0 +1,12 @@
+---
+interface Props {
+  class?: string;
+}
+
+const { class: className } = Astro.props;
+---
+
+<a href="/" class={["app-brand", className].filter(Boolean).join(" ")} aria-label="مستقلك — الصفحة الرئيسية">
+  <span class="app-brand__mark" aria-hidden="true">م</span>
+  <span>مستقلك</span>
+</a>

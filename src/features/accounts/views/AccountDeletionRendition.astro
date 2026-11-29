@@ -1,0 +1,107 @@
+---
+import { actions } from "astro:actions";
+import Alert from "../../../ui/adaptive/Alert.astro";
+import Button from "../../../ui/adaptive/Button.astro";
+import Card from "../../../ui/adaptive/Card.astro";
+import Field from "../../../ui/adaptive/Field.astro";
+import Input from "../../../ui/adaptive/Input.astro";
+import AccountPageFrame from "../components/AccountPageFrame.astro";
+import FormFeedback from "../components/FormFeedback.astro";
+import PasswordField from "../components/PasswordField.astro";
+import SubmitButton from "../components/SubmitButton.astro";
+import type { AccountFieldErrors } from "../facts/action-feedback";
+
+interface Props {
+  csrf: string;
+  accountEmail: string;
+  submittedEmail: string;
+  confirmed: boolean;
+  fieldErrors: AccountFieldErrors;
+  failure?: string | undefined;
+}
+
+const {
+  csrf,
+  accountEmail,
+  submittedEmail,
+  confirmed,
+  fieldErrors,
+  failure,
+} = Astro.props;
+const email = submittedEmail || accountEmail;
+---
+
+<AccountPageFrame currentPath="/account/delete" currentLabel="حذف الحساب" csrf={csrf}>
+  <h1 id="delete-title">حذف الحساب</h1>
+  <Alert variant="danger" title="إجراء نهائي وغير قابل للتراجع">
+    حذف الحساب يزيل هوية المتعلّم وبياناته السحابية المرتبطة. لا يمكن للواجهة استعادة الحساب أو سجلاته بعد نجاح الحذف.
+  </Alert>
+
+  <Card as="section" class="app-danger-zone">
+    <h2>ما الذي سيُحذف؟</h2>
+    <ul>
+      <li>حساب المتعلّم وبيانات تسجيل الدخول والبريد والاسم المعروض.</li>
+      <li>سجل تفضيلات المنصات والمجالات والمواضيع والمستوى وتوقيت اكتمال التخصيص.</li>
+      <li>سجل نشاط الدروس وموضع المتابعة وحالات الإكمال.</li>
+      <li>الدروس المحفوظة في قائمة المحفوظات.</li>
+      <li>جلسة هذا المتصفح، لذلك ستحتاج إلى إنشاء حساب جديد للوصول إلى بيانات سحابية جديدة.</li>
+    </ul>
+    <p>
+      لا تتوفر ميزة تصدير ذاتي للبيانات في هذا الإصدار. إذا احتجت إلى مراجعة بياناتك قبل الحذف، فاستخدم صفحات الملف والسجل
+      أو تواصل مع الدعم. رسائل التواصل لا ترتبط بسجل المستخدم في المخطط الحالي، وقد تبقى وفق سياسة الخصوصية؛ هذا الحذف لا يقدّم
+      ادعاءً بأنها حُذفت تلقائياً.
+    </p>
+  </Card>
+
+  {confirmed ? (
+    <Card as="section">
+      <h2>تأكيد الهوية وتنفيذ الحذف</h2>
+      <p>أدخل بريد الحساب وكلمة المرور الحالية. إذا لم تتطابق الهوية فلن نؤكد تنفيذ الحذف.</p>
+      <FormFeedback
+        error={failure}
+        fieldErrors={fieldErrors}
+        errorId="delete-account-errors"
+        fieldLabels={{ email: "البريد الإلكتروني", password: "كلمة المرور", csrf: "النموذج" }}
+      />
+      <form method="POST" action={actions.learner.deleteAccount} data-native-form class="app-stack" aria-labelledby="delete-title">
+        <input type="hidden" name="csrf" value={csrf} />
+        <Field label="البريد الإلكتروني للحساب" htmlFor="delete-email" error={fieldErrors.email} required>
+          <Input
+            id="delete-email"
+            name="email"
+            type="email"
+            autocomplete="email"
+            inputmode="email"
+            maxlength={254}
+            required
+            value={email}
+            invalid={Boolean(fieldErrors.email)}
+            aria-describedby={fieldErrors.email ? "delete-email-error" : undefined}
+            autofocus={Boolean(fieldErrors.email) || undefined}
+          />
+        </Field>
+        <PasswordField
+          id="delete-password"
+          name="password"
+          label="كلمة المرور الحالية"
+          autocomplete="current-password"
+          error={fieldErrors.password}
+        />
+        <p><strong>بالضغط على الزر أدناه أؤكد أنني فهمت نطاق الحذف وأنه نهائي.</strong></p>
+        <SubmitButton label="حذف حسابي نهائياً" variant="danger" />
+      </form>
+      <p><a href="/profile">إلغاء والعودة إلى الملف الشخصي</a></p>
+    </Card>
+  ) : (
+    <Card as="section">
+      <h2>هل أنت متأكد؟</h2>
+      <p>راجع القائمة أعلاه. إذا كنت تريد المتابعة، افتح نموذج التأكيد؛ لن يُحذف شيء بمجرد فتح هذه الصفحة.</p>
+      <div class="app-cluster">
+        <Button href="/account/delete?confirm=yes" variant="danger">أفهم النتائج، متابعة الحذف</Button>
+        <Button href="/profile" variant="secondary">إلغاء</Button>
+      </div>
+    </Card>
+  )}
+
+  <p>لأي سؤال عن الاستعادة أو نطاق البيانات، <a href="/contact?reason=support">تواصل مع الدعم</a> قبل تنفيذ الحذف.</p>
+</AccountPageFrame>

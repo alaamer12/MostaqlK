@@ -1,0 +1,28 @@
+---
+interface Props {
+  page: number;
+  totalPages: number;
+  basePath: string;
+  query?: Record<string, string>;
+}
+
+const { page, totalPages, basePath, query = {} } = Astro.props;
+
+function href(target: number): string {
+  const params = new URLSearchParams(query);
+  if (target > 1) params.set("page", String(target));
+  else params.delete("page");
+  const search = params.toString();
+  return search ? `${basePath}?${search}` : basePath;
+}
+
+const pages = Array.from({ length: totalPages }, (_, index) => index + 1);
+---
+
+{totalPages > 1 ? (
+  <nav class="app-pagination" aria-label="صفحات النتائج">
+    {page > 1 ? <a href={href(page - 1)} rel="prev">السابق</a> : null}
+    {pages.map((target) => <a href={href(target)} aria-current={target === page ? "page" : undefined}>{target}</a>)}
+    {page < totalPages ? <a href={href(page + 1)} rel="next">التالي</a> : null}
+  </nav>
+) : null}

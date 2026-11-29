@@ -1,0 +1,20 @@
+---
+import type { DataBranch, PlatformSummary } from "../facts/types";
+import PlatformEmptyRendition from "../renditions/PlatformEmptyRendition.astro";
+import PlatformErrorRendition from "../renditions/PlatformErrorRendition.astro";
+import PlatformRailRendition from "../renditions/PlatformRailRendition.astro";
+
+interface Props {
+  branch: DataBranch<PlatformSummary[]>;
+}
+
+const { branch } = Astro.props;
+---
+
+{branch.status === "ready" ? (
+  <PlatformRailRendition platforms={branch.data} />
+) : branch.status === "empty" ? (
+  <PlatformEmptyRendition messageAr={branch.messageAr} />
+) : (
+  <PlatformErrorRendition messageAr={branch.messageAr} />
+)}

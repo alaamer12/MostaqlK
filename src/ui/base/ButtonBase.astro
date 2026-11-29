@@ -1,0 +1,11 @@
+---
+import type { HTMLAttributes } from "astro";
+
+interface Props extends HTMLAttributes<"button"> {
+  type?: "button" | "submit" | "reset";
+}
+
+const { type = "button", ...props } = Astro.props;
+---
+
+<button type={type} {...props}><slot /></button>

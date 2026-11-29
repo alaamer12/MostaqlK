@@ -1,0 +1,28 @@
+---
+import { actions } from "astro:actions";
+import { readContactFormFact } from "../facts/contact";
+import ContactFormRendition from "./ContactFormRendition.astro";
+import ContactSuccessRendition from "./ContactSuccessRendition.astro";
+
+const result = Astro.getActionResult(actions.contact.send);
+const fact = await readContactFormFact({
+  request: Astro.request,
+  result,
+  csrf: Astro.locals.session.csrf,
+  queryReason: Astro.url.searchParams.get("reason"),
+});
+---
+
+{fact.branch === "success" ? (
+  <ContactSuccessRendition recoveryRequested={fact.recoveryRequested} />
+) : (
+  <ContactFormRendition
+    branch={fact.branch}
+    csrf={fact.csrf}
+    values={fact.values}
+    fieldErrors={fact.fieldErrors}
+    firstInvalidField={fact.firstInvalidField}
+    notice={fact.notice}
+    recoveryRequested={fact.recoveryRequested}
+  />
+)}

@@ -1,0 +1,70 @@
+---
+import Alert from "../../../ui/adaptive/Alert.astro";
+import Button from "../../../ui/adaptive/Button.astro";
+import ResponsiveImage from "../../../ui/adaptive/ResponsiveImage.astro";
+import type { WatchMedia } from "../facts/watch";
+import { lessonPoster } from "../lib/presentation";
+
+interface Props {
+  media: WatchMedia;
+  lessonTitle: string;
+  slug: string;
+}
+
+const { media, lessonTitle, slug } = Astro.props;
+const poster = lessonPoster(slug, lessonTitle);
+const sizes = "(min-width: 68rem) 60vw, 100vw";
+---
+
+{media.kind === "upload" ? (
+  <video
+    controls
+    preload="metadata"
+    playsinline
+    src={media.src}
+    poster={media.posterUrl}
+    aria-label={`فيديو درس ${lessonTitle}`}
+    class="app-lesson-card__media"
+    data-lesson-video
+  ></video>
+) : media.kind === "external" && media.directVideo ? (
+  <video
+    controls
+    preload="metadata"
+    playsinline
+    src={media.href}
+    aria-label={`فيديو خارجي لدرس ${lessonTitle}`}
+    class="app-lesson-card__media"
+    data-lesson-video
+  ></video>
+) : media.kind === "external" ? (
+  <div class="app-card app-stack">
+    <Alert variant="info" title="وسيط الدرس على رابط خارجي">
+      لا يمكن تضمين هذا الرابط داخل الصفحة بأمان. المحتوى النصي والفصول متاحان هنا، ويمكنك فتح الوسيط في موقعه.
+    </Alert>
+    <Button href={media.href} target="_blank" rel="noopener noreferrer">
+      فتح الوسيط الخارجي
+    </Button>
+  </div>
+) : (
+  <div class="app-stack">
+    <div class="app-lesson-card__media">
+      <ResponsiveImage
+        family={poster.family}
+        alt={poster.alt}
+        sizes={sizes}
+        loading="eager"
+        fetchpriority="high"
+      />
+    </div>
+    <Alert
+      variant={media.kind === "unavailable" ? "warning" : "info"}
+      title={media.kind === "unavailable" ? "الوسيط غير متاح" : "درس نصي كامل"}
+      role="note"
+    >
+      {media.kind === "unavailable"
+        ? media.message
+        : "لا يوجد فيديو مسجل لهذا الدرس. اقرأ الشرح والفصول والأمثلة بالكامل، ثم سجّل موضع المتابعة أو الإكمال بنفسك."}
+    </Alert>
+  </div>
+)}

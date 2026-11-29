@@ -1,0 +1,13 @@
+---
+import type { HTMLAttributes } from "astro";
+
+interface Props extends HTMLAttributes<"input"> {
+  name: string;
+  id: string;
+  type?: "text" | "email" | "password" | "search" | "url" | "number" | "date" | "file";
+}
+
+const { name, id, type = "text", ...props } = Astro.props;
+---
+
+<input id={id} name={name} type={type} {...props} />

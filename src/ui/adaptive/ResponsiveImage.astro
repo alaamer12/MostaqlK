@@ -1,0 +1,29 @@
+---
+const families = {
+  "collaborative-lesson-planning": { base: "/images/editorial/collaborative-lesson-planning", widths: [480, 768, 1200], width: 1200, height: 896 },
+  "freelance-workspace-wide": { base: "/images/editorial/freelance-workspace-wide", widths: [480, 768, 1376], width: 1376, height: 768 },
+  "sketching-mobile-app-wireframes": { base: "/images/editorial/sketching-mobile-app-wireframes", widths: [480, 768, 1200], width: 1200, height: 896 },
+  "freelancer-portrait-in-workspace": { base: "/images/editorial/freelancer-portrait-in-workspace", widths: [384, 768], width: 768, height: 1376 },
+  "lesson-presenter-at-laptop": { base: "/images/lessons/lesson-presenter-at-laptop", widths: [420, 840], width: 840, height: 469 },
+  "freelance-workspace-overhead": { base: "/images/lessons/freelance-workspace-overhead", widths: [420, 840], width: 840, height: 469 },
+  "design-tools-illustration": { base: "/images/profile/design-tools-illustration", widths: [512, 1024], width: 1024, height: 1024 },
+} as const;
+
+type Family = keyof typeof families;
+
+interface Props {
+  family: Family;
+  alt: string;
+  sizes?: string;
+  class?: string;
+  loading?: "eager" | "lazy";
+  fetchpriority?: "high" | "low" | "auto";
+}
+
+const { family, alt, sizes = "100vw", class: className, loading = "lazy", fetchpriority = "auto" } = Astro.props;
+const asset = families[family];
+const src = `${asset.base}-${asset.width}.webp`;
+const srcSet = asset.widths.map((width) => `${asset.base}-${width}.webp ${width}w`).join(", ");
+---
+
+<img src={src} srcset={srcSet} sizes={sizes} width={asset.width} height={asset.height} alt={alt} loading={loading} fetchpriority={fetchpriority} class={className} decoding="async" />

@@ -1,0 +1,14 @@
+---
+import CardBase from "../base/CardBase.astro";
+
+interface Props {
+  variant?: "default" | "interactive" | "flush";
+  class?: string;
+  as?: "div" | "section" | "article" | "li";
+}
+
+const { variant = "default", class: className, as: Tag = "div", ...rest } = Astro.props;
+const classes = ["app-card", variant === "interactive" ? "app-card--interactive" : "", variant === "flush" ? "app-card--flush" : "", className].filter(Boolean).join(" ");
+---
+
+<Tag class={classes} {...rest}><slot /></Tag>

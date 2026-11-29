@@ -1,0 +1,160 @@
+---
+import { actions } from "astro:actions";
+import Button from "../../../ui/adaptive/Button.astro";
+import Choice from "../../../ui/adaptive/Choice.astro";
+import Progress from "../../../ui/adaptive/Progress.astro";
+import SubmitButton from "./SubmitButton.astro";
+import type { OnboardingOptions } from "../../../lib/repositories/taxonomy.repository";
+import type { AccountFieldErrors } from "../facts/action-feedback";
+import type { SafeAccountFormValues } from "../facts/form-values";
+
+interface Props {
+  csrf: string;
+  options: OnboardingOptions;
+  values: SafeAccountFormValues;
+  errors: AccountFieldErrors;
+  invalid: boolean;
+}
+
+const { csrf, options, values, errors, invalid } = Astro.props;
+const selectedPlatforms = new Set(values.platforms);
+const selectedInterests = new Set(values.interests);
+const selectedTopics = new Set(values.topics);
+const levelValue = options.levels.some((level) => level.id === values.level) ? values.level : "";
+---
+
+<form
+  method="POST"
+  action={actions.learner.completeOnboarding}
+  data-native-form
+  data-onboarding-form
+  data-show-all-steps={invalid ? "true" : "false"}
+  class="app-stack"
+  aria-labelledby="onboarding-title"
+>
+  <input type="hidden" name="csrf" value={csrf} />
+  <div class="app-stack">
+    <div data-onboarding-progress>
+      <Progress value={invalid ? 3 : 1} max={3} label="تقدم تجهيز المسار" />
+    </div>
+    <p class="app-hint" data-onboarding-step-label>
+      {invalid ? "راجع اختياراتك ثم احفظ المسار" : "الخطوة ١ من ٣"}
+    </p>
+  </div>
+
+  <fieldset
+    id="onboarding-platforms"
+    class="app-onboarding-step"
+    data-onboarding-panel
+    aria-invalid={errors.platforms ? "true" : undefined}
+    aria-describedby={errors.platforms ? "onboarding-platforms-error" : undefined}
+    tabindex="-1"
+  >
+    <legend>أولاً: المنصات التي تريد تعلّم العمل عبرها</legend>
+    <p>اختر منصة واحدة على الأقل. يمكنك اختيار أكثر من منصة، وسنستخدم اختياراتك لترتيب الدروس والأمثلة الأقرب إلى هدفك.</p>
+    <div class="app-choice-grid">
+      {options.platforms.map((platform) => (
+        <Choice
+          label={platform.nameAr}
+          name="platforms"
+          value={platform.id}
+          checked={selectedPlatforms.has(platform.id)}
+          description={platform.descriptionAr}
+        />
+      ))}
+    </div>
+    {errors.platforms ? <p class="app-field-error" id="onboarding-platforms-error">{errors.platforms}</p> : null}
+    <p class="app-field-error" data-onboarding-client-error role="alert" hidden>اختر منصة واحدة على الأقل للمتابعة.</p>
+  </fieldset>
+
+  <fieldset
+    id="onboarding-interests"
+    class="app-onboarding-step"
+    data-onboarding-panel
+    aria-invalid={errors.interests ? "true" : undefined}
+    aria-describedby={errors.interests ? "onboarding-interests-error" : undefined}
+    tabindex="-1"
+  >
+    <legend>ثانياً: المجالات التي تريد التركيز عليها</legend>
+    <p>اختر مجالاً واحداً على الأقل. تساعدنا هذه الاختيارات على تقديم مسار عملي بدلاً من قائمة عامة لا ترتبط بما تريد إنجازه.</p>
+    <div class="app-choice-grid">
+      {options.interests.map((interest) => (
+        <Choice
+          label={interest.nameAr}
+          name="interests"
+          value={interest.id}
+          checked={selectedInterests.has(interest.id)}
+          description={interest.descriptionAr}
+        />
+      ))}
+    </div>
+    {errors.interests ? <p class="app-field-error" id="onboarding-interests-error">{errors.interests}</p> : null}
+    <p class="app-field-error" data-onboarding-client-error role="alert" hidden>اختر مجالاً واحداً على الأقل للمتابعة.</p>
+  </fieldset>
+
+  <fieldset
+    id="onboarding-topics"
+    class="app-onboarding-step"
+    data-onboarding-panel
+    aria-describedby={errors.topics || errors.level ? "onboarding-topics-error" : "onboarding-level-hint"}
+    tabindex="-1"
+  >
+    <legend>ثالثاً: مواضيع أدق ونقطة البداية</legend>
+    <p>اختيار المواضيع اختياري. إذا تركتها فارغة فسنبدأ من المحتوى العام المناسب للمجالات التي اخترتها.</p>
+    <div class="app-stack">
+      {options.interests.map((interest) => {
+        const topics = options.topics.filter((topic) => topic.interest === interest.id);
+        if (!topics.length) {
+          return null;
+        }
+        return (
+          <section aria-label={interest.nameAr}>
+            <h3>{interest.nameAr}</h3>
+            <div class="app-choice-grid">
+              {topics.map((topic) => (
+                <Choice
+                  label={topic.nameAr}
+                  name="topics"
+                  value={topic.id}
+                  checked={selectedTopics.has(topic.id)}
+                />
+              ))}
+            </div>
+          </section>
+        );
+      })}
+      <fieldset aria-describedby={errors.level ? "onboarding-level-hint onboarding-level-error" : "onboarding-level-hint"} class="app-field">
+        <legend class="app-label">مستوى الخبرة الحالي</legend>
+        <p class="app-hint" id="onboarding-level-hint">اختر مستوى واحداً أو اترك المجموعة دون اختيار. يمكنك تغييره لاحقاً من صفحة الملف الشخصي.</p>
+        <div class="app-choice-grid">
+          {options.levels.map((level) => (
+            <label class="app-choice">
+              <input type="radio" name="level" value={level.id} checked={level.id === levelValue} />
+              <span><strong>{level.nameAr}</strong></span>
+            </label>
+          ))}
+        </div>
+        {errors.level ? <p class="app-field-error" id="onboarding-level-error">{errors.level}</p> : null}
+      </fieldset>
+    </div>
+    {errors.topics || errors.level ? (
+      <p class="app-field-error" id="onboarding-topics-error">{errors.topics ?? errors.level}</p>
+    ) : null}
+  </fieldset>
+
+  <div class="app-cluster">
+    <span data-onboarding-controls hidden>
+      <span data-onboarding-previous hidden>
+        <Button type="button" variant="secondary">السابق</Button>
+      </span>
+      <span data-onboarding-next>
+        <Button type="button">التالي</Button>
+      </span>
+    </span>
+    <span data-onboarding-submit>
+      <SubmitButton label="حفظ التفضيلات وبدء المسار" />
+    </span>
+  </div>
+</form>
+
+<script src="./onboarding-form.ts"></script>

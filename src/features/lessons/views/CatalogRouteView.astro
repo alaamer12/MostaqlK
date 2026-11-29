@@ -1,0 +1,84 @@
+---
+import BaseLayout from "../../../layouts/BaseLayout.astro";
+import Breadcrumbs from "../../../ui/adaptive/Breadcrumbs.astro";
+import { absoluteUrl, buildSeo } from "../../../lib/metadata/seo";
+import { getCatalogFact, catalogHasFilters } from "../facts/catalog";
+import CatalogControls from "../components/CatalogControls.astro";
+import CatalogSuccessRendition from "./CatalogSuccessRendition.astro";
+import CatalogEmptyRendition from "./CatalogEmptyRendition.astro";
+import CatalogErrorRendition from "./CatalogErrorRendition.astro";
+
+const fact = await getCatalogFact(Astro.locals.pb, Astro.url);
+const filtered = fact.branch === "success" && catalogHasFilters(fact.query);
+const empty = fact.branch === "success" && fact.result.totalItems === 0;
+const seo = buildSeo({
+  title: "دروس العمل الحر — مكتبة مستقلك العملية",
+  description: "دروس العمل الحر في مستقلك: خطوات عملية وأمثلة واضحة للعروض ومعرض الأعمال والمشاريع المشرفة وباقات الخدمات.",
+  path: "/lessons",
+  noindex: fact.branch === "error" || filtered || empty,
+  structuredData: fact.branch === "success"
+    ? [
+        {
+          "@context": "https://schema.org",
+          "@type": "CollectionPage",
+          name: "دروس العمل الحر",
+          description: "مكتبة دروس العمل العملية المنشورة في مستقلك.",
+          url: absoluteUrl("/lessons"),
+          isPartOf: { "@type": "WebSite", name: "مستقلك", url: absoluteUrl("/") },
+        },
+        {
+          "@context": "https://schema.org",
+          "@type": "ItemList",
+          numberOfItems: fact.items.length,
+          itemListElement: fact.items.map((item, index) => ({
+            "@type": "ListItem",
+            position: index + 1,
+            name: item.title,
+            url: absoluteUrl(`/watch/${item.slug}`),
+          })),
+        },
+      ]
+    : undefined,
+});
+
+if (fact.branch === "error") return Astro.rewrite("/500");
+---
+
+<BaseLayout
+  title={seo.title}
+  description={seo.description}
+  canonical={seo.canonical}
+  noindex={seo.noindex}
+  structuredData={seo.structuredData}
+>
+  <main id="main-content" class="app-container app-section">
+    <Breadcrumbs items={[
+      { label: "الرئيسية", href: "/" },
+      { label: "الدروس", current: true },
+    ]} />
+
+    <header class="app-stack">
+      <h1>دروس العمل الحر</h1>
+      <p>
+        اختر درساً قصيراً يطابق المنصة التي تعمل عليها والمشكلة التي تريد حلها، ثم طبّق خطواته على مشروع حقيقي.
+        جميع الدروس المنشورة متاحة للقراءة دون تسجيل الدخول.
+      </p>
+    </header>
+
+    {fact.branch === "error" ? (
+      <CatalogErrorRendition message={fact.message} retryPath={fact.retryPath} />
+    ) : (
+      <div class="app-catalog-layout">
+        <CatalogControls
+          query={fact.query}
+          taxonomy={fact.taxonomy}
+          partial={fact.partial}
+          activeFilters={fact.activeFilters}
+        />
+        {fact.result.totalItems === 0
+          ? <CatalogEmptyRendition filtered={filtered} />
+          : <CatalogSuccessRendition fact={fact} />}
+      </div>
+    )}
+  </main>
+</BaseLayout>

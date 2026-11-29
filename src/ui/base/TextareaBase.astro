@@ -1,0 +1,12 @@
+---
+import type { HTMLAttributes } from "astro";
+
+interface Props extends HTMLAttributes<"textarea"> {
+  name: string;
+  id: string;
+}
+
+const { name, id, ...props } = Astro.props;
+---
+
+<textarea id={id} name={name} {...props}><slot /></textarea>

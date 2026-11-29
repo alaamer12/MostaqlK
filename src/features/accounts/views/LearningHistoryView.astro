@@ -1,0 +1,98 @@
+---
+import LearningHistoryRendition from "./LearningHistoryRendition.astro";
+import { getHistoryFact } from "../facts/account-facts";
+import type { ActivityWithLesson, BookmarkWithLesson } from "../../../lib/repositories/learner.repository";
+import type { LessonActivityStatusOptions, LessonsResponse } from "../../../lib/pocketbase/generated";
+
+const identity = Astro.locals.session.identity;
+if (!identity) {
+  return Astro.redirect("/signin?returnTo=%2Fprofile%2Fhistory");
+}
+if (identity.collection !== "users") {
+  return Astro.redirect("/403");
+}
+
+const requestedFilter = Astro.url.searchParams.get("filter");
+const filter = requestedFilter === "completed" || requestedFilter === "in_progress" || requestedFilter === "bookmarked"
+  ? requestedFilter
+  : "all";
+const fact = await getHistoryFact(Astro.locals.pb, identity.userId);
+const platformNames = new Map(fact.platforms.map((platform) => [platform.id, platform.nameAr]));
+
+interface HistoryRow {
+  lesson: LessonsResponse;
+  status: LessonActivityStatusOptions;
+  positionSec: number;
+  completedAt?: string;
+  bookmarkedAt?: string;
+  platformName: string | undefined;
+  sortTime: number;
+}
+
+const rows = new Map<string, HistoryRow>();
+for (const activity of fact.history) {
+  const lesson = activity.expand?.lesson;
+  if (!lesson || lesson.status !== "published") {
+    continue;
+  }
+  const row: HistoryRow = {
+    lesson,
+    status: activity.status,
+    positionSec: activity.positionSec ?? 0,
+    platformName: platformNames.get(lesson.platform),
+    sortTime: Date.parse(activity.lastViewedAt) || 0,
+  };
+  if (activity.completedAt) {
+    row.completedAt = activity.completedAt;
+  }
+  rows.set(lesson.id, row);
+}
+
+const addBookmark = (bookmark: BookmarkWithLesson): void => {
+  const lesson = bookmark.expand?.lesson;
+  if (!lesson || lesson.status !== "published") {
+    return;
+  }
+  const existing = rows.get(lesson.id);
+  if (existing) {
+    existing.bookmarkedAt = bookmark.created;
+    return;
+  }
+  const row: HistoryRow = {
+    lesson,
+    status: "not_started",
+    positionSec: 0,
+    bookmarkedAt: bookmark.created,
+    platformName: platformNames.get(lesson.platform),
+    sortTime: Date.parse(bookmark.created) || 0,
+  };
+  rows.set(lesson.id, row);
+};
+for (const bookmark of fact.bookmarks) {
+  addBookmark(bookmark);
+}
+
+const visibleRows = [...rows.values()]
+  .filter((row) => {
+    if (filter === "completed") {
+      return row.status === "completed";
+    }
+    if (filter === "in_progress") {
+      return row.status === "in_progress";
+    }
+    if (filter === "bookmarked") {
+      return Boolean(row.bookmarkedAt);
+    }
+    return true;
+  })
+  .sort((left, right) => right.sortTime - left.sortTime);
+---
+
+<LearningHistoryRendition
+  csrf={Astro.locals.session.csrf}
+  filter={filter}
+  rows={visibleRows}
+  historyError={fact.historyError}
+  bookmarksError={fact.bookmarksError}
+  platformsError={fact.platformsError}
+/>

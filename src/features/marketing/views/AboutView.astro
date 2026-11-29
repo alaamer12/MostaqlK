@@ -1,0 +1,20 @@
+---
+import BaseLayout from "../../../layouts/BaseLayout.astro";
+import { getAboutFact } from "../facts/marketingFacts";
+import { aboutMetadata } from "../facts/metadata";
+import AboutRendition from "../renditions/AboutRendition.astro";
+
+const fact = await getAboutFact(Astro.locals.pb);
+const seo = aboutMetadata();
+---
+
+<BaseLayout
+  title={seo.title}
+  description={seo.description}
+  canonical={seo.canonical}
+  noindex={seo.noindex}
+  ogType={seo.ogType}
+  structuredData={seo.structuredData}
+>
+  <AboutRendition fact={fact} />
+</BaseLayout>

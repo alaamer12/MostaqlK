@@ -1,0 +1,42 @@
+---
+import { actions } from "astro:actions";
+import Button from "../../../ui/adaptive/Button.astro";
+import Field from "../../../ui/adaptive/Field.astro";
+import Input from "../../../ui/adaptive/Input.astro";
+import SubmitButton from "./SubmitButton.astro";
+
+interface Props {
+  csrf: string;
+  displayName: string;
+  error?: string | undefined;
+}
+
+const { csrf, displayName, error } = Astro.props;
+---
+
+<form method="POST" action={actions.learner.updateProfile} data-native-form class="app-stack" aria-label="تحديث الاسم المعروض">
+  <input type="hidden" name="csrf" value={csrf} />
+  <Field
+    label="الاسم المعروض"
+    htmlFor="profile-display-name"
+    hint="يظهر هذا الاسم في حسابك فقط. استخدم من حرفين إلى ٨٠ حرفاً."
+    error={error}
+    required
+  >
+    <Input
+      id="profile-display-name"
+      name="displayName"
+      type="text"
+      autocomplete="name"
+      minlength={2}
+      maxlength={80}
+      required
+      value={displayName}
+      invalid={Boolean(error)}
+      aria-describedby={error ? "profile-display-name-error" : "profile-display-name-hint"}
+      autofocus={Boolean(error) || undefined}
+    />
+  </Field>
+  <SubmitButton label="حفظ الاسم المعروض" />
+  <p class="app-hint">لتعديل المنصات والمجالات والمستوى، افتح <a href="/onboarding">تجهيز المسار</a>.</p>
+</form>

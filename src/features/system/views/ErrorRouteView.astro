@@ -1,0 +1,109 @@
+---
+import BaseLayout from "../../../layouts/BaseLayout.astro";
+import { buildSeo } from "../../../lib/metadata/seo";
+import { getSystemPage, type SystemAction, type SystemPageKind } from "../facts/system";
+import { resolveSessionReturn } from "../facts/session-return";
+import ErrorRendition from "./ErrorRendition.astro";
+
+interface Props {
+  kind: SystemPageKind;
+}
+
+const { kind } = Astro.props;
+const content = getSystemPage(kind);
+const identity = Astro.locals.session.identity;
+const retryHref = `${Astro.url.pathname}${Astro.url.search}`;
+const sessionReturn = resolveSessionReturn(Astro.url.searchParams.get("returnTo"));
+
+const homeAction: SystemAction = { href: "/", label: "العودة إلى الرئيسية", variant: "secondary" };
+const contactAction: SystemAction = { href: "/contact", label: "التواصل مع الدعم", variant: "ghost" };
+const actions: SystemAction[] = [];
+
+switch (kind) {
+  case "unauthorized":
+    actions.push(
+      { href: "/signin", label: "تسجيل الدخول", variant: "primary" },
+      homeAction,
+      contactAction,
+    );
+    break;
+  case "forbidden":
+    if (identity?.collection === "users") {
+      actions.push(
+        { href: "/profile", label: "الملف الشخصي", variant: "primary" },
+        homeAction,
+        contactAction,
+      );
+    } else if (identity?.collection === "staff") {
+      actions.push(
+        { href: "/studio", label: "لوحة المحرر", variant: "primary" },
+        homeAction,
+        contactAction,
+      );
+    } else {
+      actions.push(
+        { href: "/", label: "العودة إلى الرئيسية", variant: "primary" },
+        { href: "/signin", label: "تسجيل الدخول", variant: "secondary" },
+        contactAction,
+      );
+    }
+    break;
+  case "not-found":
+    actions.push(
+      { href: "/", label: "العودة إلى الرئيسية", variant: "primary" },
+      { href: "/lessons", label: "تصفح الدروس", variant: "secondary" },
+      { href: "/download", label: "صفحة التحميل", variant: "ghost" },
+      contactAction,
+    );
+    break;
+  case "server-error":
+    actions.push(
+      { href: retryHref, label: "إعادة المحاولة", variant: "primary" },
+      homeAction,
+      contactAction,
+    );
+    break;
+  case "session-expired":
+    actions.push(
+      { href: sessionReturn.href, label: "تسجيل الدخول من جديد", variant: "primary" },
+      homeAction,
+      contactAction,
+    );
+    break;
+  case "offline":
+    actions.push(
+      { href: retryHref, label: "إعادة المحاولة", variant: "primary" },
+      { href: "/lessons", label: "تصفح الدروس", variant: "secondary" },
+      { href: "/", label: "العودة إلى الرئيسية", variant: "ghost" },
+    );
+    break;
+  case "maintenance":
+    actions.push(
+      { href: retryHref, label: "إعادة المحاولة", variant: "primary" },
+      homeAction,
+    );
+    break;
+}
+
+const seo = buildSeo({
+  title: content.title,
+  description: content.description,
+  path: content.path,
+  noindex: true,
+});
+---
+
+<BaseLayout
+  title={seo.title}
+  description={seo.description}
+  canonical={seo.canonical}
+  noindex={seo.noindex}
+  ogType={seo.ogType}
+>
+  <ErrorRendition
+    content={content}
+    actions={actions}
+    showNetworkStatus={kind === "offline"}
+    destinationLabel={kind === "session-expired" ? sessionReturn.destinationLabel : ""}
+  />
+</BaseLayout>

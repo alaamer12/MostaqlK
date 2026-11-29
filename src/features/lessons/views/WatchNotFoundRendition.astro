@@ -1,0 +1,14 @@
+---
+import EmptyNotice from "../../../ui/adaptive/EmptyNotice.astro";
+import Button from "../../../ui/adaptive/Button.astro";
+---
+
+<EmptyNotice
+  title="الدرس غير موجود أو غير منشور"
+  description="قد يكون الرابط غير صحيح أو تم إلغاء نشر الدرس. يمكنك العودة إلى المكتبة واختيار درس متاح."
+>
+  <div class="app-cluster">
+    <Button href="/lessons">العودة إلى الدروس</Button>
+    <Button href="/contact" variant="ghost">الإبلاغ عن رابط</Button>
+  </div>
+</EmptyNotice>

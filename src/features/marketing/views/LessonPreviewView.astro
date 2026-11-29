@@ -1,0 +1,20 @@
+---
+import type { DataBranch, LessonPreviewData } from "../facts/types";
+import LessonPreviewEmptyRendition from "../renditions/LessonPreviewEmptyRendition.astro";
+import LessonPreviewErrorRendition from "../renditions/LessonPreviewErrorRendition.astro";
+import LessonPreviewRendition from "../renditions/LessonPreviewRendition.astro";
+
+interface Props {
+  branch: DataBranch<LessonPreviewData>;
+}
+
+const { branch } = Astro.props;
+---
+
+{branch.status === "ready" ? (
+  <LessonPreviewRendition items={branch.data.items} totalItems={branch.data.totalItems} />
+) : branch.status === "empty" ? (
+  <LessonPreviewEmptyRendition messageAr={branch.messageAr} />
+) : (
+  <LessonPreviewErrorRendition messageAr={branch.messageAr} />
+)}

@@ -1,0 +1,17 @@
+---
+import Alert from "../../../ui/adaptive/Alert.astro";
+
+---
+
+<div data-offline-panel>
+  <Alert variant="warning" title="لا يوجد اتصال متاح" role="status">
+    تحقق من الشبكة أو Wi-Fi، ثم استخدم زر إعادة المحاولة. لا تُرسل بيانات الحساب أو التقدم إلى السحابة قبل عودة الاتصال.
+  </Alert>
+</div>
+<div data-online-panel hidden>
+  <Alert variant="positive" title="الاتصال متاح من جديد" role="status">
+    يرى المتصفح اتصالاً متاحاً. أعد المحاولة للتأكد من وصول الموقع، ولا تفترض أن المزامنة السحابية نجحت قبل ظهور تأكيدها.
+  </Alert>
+</div>
+
+<script src="./offline-status.ts"></script>

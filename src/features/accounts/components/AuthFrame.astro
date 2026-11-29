@@ -1,0 +1,32 @@
+---
+import Button from "../../../ui/adaptive/Link.astro";
+import ResponsiveImage from "../../../ui/adaptive/ResponsiveImage.astro";
+
+interface Props {
+  title: string;
+  description: string;
+  actionHref: string;
+  actionLabel: string;
+}
+
+const { title, description, actionHref, actionLabel } = Astro.props;
+---
+
+<div class="app-auth-layout">
+  <section class="app-auth-panel" aria-label="بيانات الحساب">
+    <slot />
+  </section>
+  <aside class="app-auth-aside" aria-label="عن مستقلك">
+    <ResponsiveImage
+      family="freelance-workspace-wide"
+      alt=""
+      sizes="(max-width: 62rem) 0px, 45vw"
+      loading="lazy"
+    />
+    <div class="app-auth-aside__content">
+      <h2>{title}</h2>
+      <p>{description}</p>
+      <Button href={actionHref}>{actionLabel}</Button>
+    </div>
+  </aside>
+</div>

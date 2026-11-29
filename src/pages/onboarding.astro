@@ -1,0 +1,23 @@
+---
+import BaseLayout from "../layouts/BaseLayout.astro";
+import OnboardingView from "../features/accounts/views/OnboardingView.astro";
+import { buildSeo, breadcrumbSchema } from "../lib/metadata/seo";
+
+export const prerender = false;
+Astro.response.headers.set("Cache-Control", "private, no-store");
+const seo = buildSeo({
+  title: "تجهيز مسارك التعليمي | مستقلك",
+  description: "اختر منصات العمل الحر ومجالات الاهتمام والمواضيع ومستوى الخبرة، واحفظ تفضيلاتك الحقيقية لتخصيص نقطة البداية.",
+  path: "/onboarding",
+  noindex: true,
+  structuredData: breadcrumbSchema([
+    { name: "الرئيسية", path: "/" },
+    { name: "الملف الشخصي", path: "/profile" },
+    { name: "تجهيز المسار", path: "/onboarding" },
+  ]),
+});
+---
+
+<BaseLayout {...seo}>
+  <OnboardingView />
+</BaseLayout>

@@ -1,0 +1,71 @@
+---
+import { downloadFeatures, downloadRequirements, portableSteps } from "../content/download";
+import ProductPreview from "./ProductPreview.astro";
+
+---
+
+<section class="app-section" id="features">
+  <div class="app-container">
+    <div class="app-section-heading">
+      <h2>ماذا يفعل تطبيق مستقلك على Windows؟</h2>
+      <p>
+        التطبيق أداة رصد محلية لمشاريع مستقل، وليس لوحة سحابية. يكمّل التعلم بخطوة عملية:
+        أن تصل إلى المشروع المنشور، ثم تراجع تفاصيله من مكان واحد.
+      </p>
+    </div>
+    <ProductPreview />
+    <div class="app-step-grid">
+      {downloadFeatures.map((feature) => (
+        <article class="app-step">
+          <h3>{feature.title}</h3>
+          <p>{feature.body}</p>
+        </article>
+      ))}
+    </div>
+  </div>
+</section>
+
+<section class="app-section app-section--muted" id="portable">
+  <div class="app-container">
+    <div class="app-section-heading">
+      <h2>تشغيل الحزمة المحمولة والتحقق من سلامتها</h2>
+      <p>
+        كلمة portable تعني أن التطبيق لا يحتاج إلى مثبت تقليدي. لكنه ما زال يكتب قاعدة البيانات
+        والتفضيلات والسجلات في مجلد بيانات المستخدم على Windows، حتى لا تضيع بعد إغلاق البرنامج.
+      </p>
+    </div>
+    <ol class="app-step-grid">
+      {portableSteps.map((step, index) => (
+        <li class="app-step">
+          <span class="app-step__number">{String(index + 1).padStart(2, "0")}</span>
+          <p>{step}</p>
+        </li>
+      ))}
+    </ol>
+    <div class="app-prose">
+      <h3>لماذا تتحقق من SHA-256 قبل التشغيل؟</h3>
+      <p>
+        بصمة SHA-256 قيمة فريدة للمحتوى الذي نزّلته. إذا كان الملف تالفاً أو مختلفاً عن الملف المنشور،
+        فستختلف البصمة. احسبها على الجهاز، ثم قارنها كاملة بالقيمة المعروضة بجوار التنزيل.
+        لا تكفي مطابقة اسم الملف أو حجمه وحدهما، ولا يعني ظهور تحذير Windows أن الملف سليم.
+      </p>
+      <p>
+        في PowerShell استخدم الأمر <code dir="ltr">Get-FileHash -Algorithm SHA256</code> مع المسار
+        الكامل للملف الذي نزّلته. إذا لم تطابق البصمة، أوقف التشغيل وأعد التنزيل من الرابط الرسمي،
+        ثم تواصل مع الدعم إذا استمر الاختلاف.
+      </p>
+    </div>
+  </div>
+</section>
+
+<section class="app-section" id="requirements">
+  <div class="app-container app-container--narrow">
+    <div class="app-section-heading">
+      <h2>متطلبات تشغيل MostaqlK</h2>
+      <p>راجع المتطلبات قبل التحميل، وخصوصاً إذا كان جهازك محدود المساحة أو تستخدم سياسات تشغيل مقيدة.</p>
+    </div>
+    <ul class="app-prose">
+      {downloadRequirements.map((requirement) => <li>{requirement}</li>)}
+    </ul>
+  </div>
+</section>

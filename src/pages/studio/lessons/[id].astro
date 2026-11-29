@@ -1,0 +1,95 @@
+---
+import BaseLayout from "../../../layouts/BaseLayout.astro";
+import StudioShell from "../../../features/studio/components/StudioShell.astro";
+import LessonForm from "../../../features/studio/components/LessonForm.astro";
+import ChapterForm from "../../../features/studio/components/ChapterForm.astro";
+import { StudioRepository } from "../../../lib/repositories/studio.repository";
+import { buildSeo } from "../../../lib/metadata/seo";
+import { AppError } from "../../../lib/errors";
+import { actions } from "astro:actions";
+import Alert from "../../../ui/adaptive/Alert.astro";
+import Badge from "../../../ui/adaptive/Badge.astro";
+import Button from "../../../ui/adaptive/Button.astro";
+import Card from "../../../ui/adaptive/Card.astro";
+import Disclosure from "../../../ui/adaptive/Disclosure.astro";
+
+const id = Astro.params.id ?? "";
+const seo = buildSeo({
+  title: "تحرير درس في مستقلك",
+  description: "تحرير محتوى الدرس وفصوله في لوحة المحرر.",
+  path: `/studio/lessons/${id}`,
+  noindex: true,
+});
+const deleted = Astro.getActionResult(actions.studio.deleteLesson);
+if (deleted && !deleted.error) {
+  return Astro.redirect("/studio/lessons");
+}
+const repository = new StudioRepository(Astro.locals.pb);
+let lesson = null;
+let chapters = [];
+let platforms = [], interests = [], topics = [], levels = [];
+let failed = false;
+try {
+  lesson = await repository.getLesson(id);
+  [chapters, platforms, interests, topics, levels] = await Promise.all([
+    repository.listChapters(id), repository.listPlatforms(), repository.listInterests(), repository.listTopics(), repository.listLevels(),
+  ]);
+} catch (error) {
+  if (error instanceof AppError && error.code === "not_found") {
+    return new Response(null, { status: 404 });
+  }
+  failed = true;
+}
+---
+
+<BaseLayout {...seo} studio>
+  <StudioShell currentPath="/studio/lessons" displayName={Astro.locals.session.identity?.displayName ?? ""} csrf={Astro.locals.session.csrf}>
+    {failed || !lesson ? (
+      <Alert variant="danger" title="الدرس غير متاح">تحقق من الرابط أو عد إلى قائمة الدروس.</Alert>
+    ) : (
+      <>
+        <header class="app-studio-header">
+          <div><h1>{lesson.title}</h1><p class="app-hint">{lesson.slug}</p></div>
+          <Badge variant={lesson.status === "published" ? "positive" : "neutral"}>{lesson.status === "published" ? "منشور" : "مسودة"}</Badge>
+        </header>
+        <LessonForm lesson={lesson} platforms={platforms} interests={interests} topics={topics} levels={levels} csrf={Astro.locals.session.csrf} />
+
+        <section class="app-section--tight">
+          <h2>فصول الدرس</h2>
+          {deleted?.error ? <Alert variant="danger">{deleted.error.message}</Alert> : null}
+          <div class="app-stack">
+            {chapters.map((chapter) => (
+              <Card key={chapter.id}>
+                <Disclosure summary={`${chapter.sort}. ${chapter.title} — ${chapter.startSec} ث`}>
+                  <ChapterForm lessonId={lesson.id} chapter={chapter} csrf={Astro.locals.session.csrf} />
+                  <details class="app-disclosure">
+                    <summary>حذف الفصل</summary>
+                    <form method="POST" action={actions.studio.deleteChapter}>
+                      <input type="hidden" name="csrf" value={Astro.locals.session.csrf} />
+                      <input type="hidden" name="id" value={chapter.id} />
+                      <Button type="submit" variant="danger">تأكيد حذف الفصل</Button>
+                    </form>
+                  </details>
+                </Disclosure>
+              </Card>
+            ))}
+          </div>
+          <Card>
+            <h3>إضافة فصل</h3>
+            <ChapterForm lessonId={lesson.id} chapter={null} csrf={Astro.locals.session.csrf} />
+          </Card>
+        </section>
+
+        <section class="app-danger-zone app-card">
+          <h2>حذف الدرس</h2>
+          <p>لا يمكن حذف درس مرتبط بتقدم أو مفضلة متعلّم. استخدم إلغاء النشر بدلاً من الحذف.</p>
+          <form method="POST" action={actions.studio.deleteLesson}>
+            <input type="hidden" name="csrf" value={Astro.locals.session.csrf} />
+            <input type="hidden" name="id" value={lesson.id} />
+            <Button type="submit" variant="danger">حذف الدرس نهائياً</Button>
+          </form>
+        </section>
+      </>
+    )}
+  </StudioShell>
+</BaseLayout>

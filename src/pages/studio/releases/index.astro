@@ -1,0 +1,16 @@
+---
+import BaseLayout from "../../../layouts/BaseLayout.astro";
+import StudioShell from "../../../features/studio/components/StudioShell.astro";
+import StudioReleasesView from "../../../features/studio/views/StudioReleasesView.astro";
+import { buildSeo } from "../../../lib/metadata/seo";
+import Button from "../../../ui/adaptive/Button.astro";
+
+const seo = buildSeo({ title: "إدارة إصدارات مستقلك", description: "إدارة إصدارات تطبيق Windows وملفات التحميل.", path: "/studio/releases", noindex: true });
+---
+
+<BaseLayout {...seo} studio>
+  <StudioShell currentPath="/studio/releases" displayName={Astro.locals.session.identity?.displayName ?? ""} csrf={Astro.locals.session.csrf}>
+    <header class="app-studio-header"><h1>الإصدارات</h1><Button href="/studio/releases/new">إصدار جديد</Button></header>
+    <StudioReleasesView />
+  </StudioShell>
+</BaseLayout>

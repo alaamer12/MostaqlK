@@ -1,0 +1,24 @@
+---
+import BaseLayout from "../../../layouts/BaseLayout.astro";
+import StudioShell from "../../../features/studio/components/StudioShell.astro";
+import StudioLessonsView from "../../../features/studio/views/StudioLessonsView.astro";
+import { buildSeo } from "../../../lib/metadata/seo";
+import Button from "../../../ui/adaptive/Button.astro";
+
+const seo = buildSeo({
+  title: "إدارة دروس مستقلك",
+  description: "إدارة مسودات ودروس أكاديمية مستقلك.",
+  path: "/studio/lessons",
+  noindex: true,
+});
+---
+
+<BaseLayout {...seo} studio>
+  <StudioShell currentPath="/studio/lessons" displayName={Astro.locals.session.identity?.displayName ?? ""} csrf={Astro.locals.session.csrf}>
+    <header class="app-studio-header">
+      <h1>إدارة الدروس</h1>
+      <Button href="/studio/lessons/new">درس جديد</Button>
+    </header>
+    <StudioLessonsView />
+  </StudioShell>
+</BaseLayout>

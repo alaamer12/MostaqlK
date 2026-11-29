@@ -1,0 +1,50 @@
+---
+import BaseLayout from "../../../layouts/BaseLayout.astro";
+import StudioShell from "../../../features/studio/components/StudioShell.astro";
+import ReleaseForm from "../../../features/studio/components/ReleaseForm.astro";
+import ArtifactForm from "../../../features/studio/components/ArtifactForm.astro";
+import { StudioRepository } from "../../../lib/repositories/studio.repository";
+import { buildSeo } from "../../../lib/metadata/seo";
+import { AppError } from "../../../lib/errors";
+import { actions } from "astro:actions";
+import Alert from "../../../ui/adaptive/Alert.astro";
+import Badge from "../../../ui/adaptive/Badge.astro";
+import Button from "../../../ui/adaptive/Button.astro";
+import Card from "../../../ui/adaptive/Card.astro";
+import Disclosure from "../../../ui/adaptive/Disclosure.astro";
+
+const id = Astro.params.id ?? "";
+const seo = buildSeo({ title: "تحرير إصدار مستقلك", description: "تحرير إصدار التطبيق وملفات التحميل.", path: `/studio/releases/${id}`, noindex: true });
+const deleted = Astro.getActionResult(actions.studio.deleteRelease);
+if (deleted && !deleted.error) return Astro.redirect("/studio/releases");
+const repository = new StudioRepository(Astro.locals.pb);
+let release = null;
+let artifacts = [];
+let failed = false;
+try {
+  release = await repository.getRelease(id);
+  artifacts = await repository.listArtifacts(id);
+} catch (error) {
+  if (error instanceof AppError && error.code === "not_found") return new Response(null, { status: 404 });
+  failed = true;
+}
+---
+
+<BaseLayout {...seo} studio>
+  <StudioShell currentPath="/studio/releases" displayName={Astro.locals.session.identity?.displayName ?? ""} csrf={Astro.locals.session.csrf}>
+    {failed || !release ? <Alert variant="danger" title="الإصدار غير متاح">تحقق من الرابط أو عد إلى قائمة الإصدارات.</Alert> : (
+      <>
+        <header class="app-studio-header"><div><h1>الإصدار {release.version}</h1><p class="app-hint" dir="ltr">{release.slug}</p></div><Badge variant={release.status === "published" ? "positive" : "neutral"}>{release.status === "published" ? "منشور" : "مسودة"}</Badge></header>
+        <ReleaseForm release={release} csrf={Astro.locals.session.csrf} />
+        <section class="app-section--tight">
+          <h2>ملفات التحميل</h2>
+          <div class="app-stack">
+            {artifacts.map((artifact) => <Card key={artifact.id}><Disclosure summary={artifact.fileName}><ArtifactForm releaseId={release.id} artifact={artifact} csrf={Astro.locals.session.csrf} /><form method="POST" action={actions.studio.deleteArtifact}><input type="hidden" name="csrf" value={Astro.locals.session.csrf} /><input type="hidden" name="id" value={artifact.id} /><Button type="submit" variant="danger" size="small">حذف الملف</Button></form></Disclosure></Card>)}
+          </div>
+          <Card><h3>إضافة ملف</h3><ArtifactForm releaseId={release.id} artifact={null} csrf={Astro.locals.session.csrf} /></Card>
+        </section>
+        <section class="app-danger-zone app-card"><h2>حذف الإصدار</h2><p>سيحذف هذا الإجراء ملفات التحميل المرتبطة به أيضاً.</p><form method="POST" action={actions.studio.deleteRelease}><input type="hidden" name="csrf" value={Astro.locals.session.csrf} /><input type="hidden" name="id" value={release.id} /><Button type="submit" variant="danger">حذف الإصدار</Button></form></section>
+      </>
+    )}
+  </StudioShell>
+</BaseLayout>

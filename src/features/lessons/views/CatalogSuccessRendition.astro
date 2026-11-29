@@ -1,0 +1,49 @@
+---
+import Alert from "../../../ui/adaptive/Alert.astro";
+import Pagination from "../../../ui/adaptive/Pagination.astro";
+import LessonCard from "../components/LessonCard.astro";
+import CatalogGuide from "../decorations/CatalogGuide.astro";
+import { catalogQueryParams, type CatalogFactSuccess } from "../facts/catalog";
+import { arabicCount } from "../lib/presentation";
+import { formatDuration } from "../../../lib/repositories/lesson.repository";
+
+interface Props {
+  fact: CatalogFactSuccess;
+}
+
+const { fact } = Astro.props;
+const visibleDuration = fact.items.reduce((total, item) => total + item.durationSec, 0);
+---
+
+<div class="app-stack">
+  <div class="app-catalog-toolbar">
+    <p role="status">
+      <strong>{arabicCount(fact.result.totalItems)}</strong>
+      {" "}
+      {fact.result.totalItems === 1 ? "درس" : "دروس"}
+    </p>
+    <p class="app-hint">مدة الدروس المعروضة: {formatDuration(visibleDuration)} دقيقة</p>
+  </div>
+
+  {fact.notes.length ? (
+    <Alert variant="warning" title="تنبيه حول نتائج التصفية">
+      <ul>
+        {fact.notes.map((note) => <li>{note}</li>)}
+      </ul>
+    </Alert>
+  ) : null}
+
+  <h2 class="app-visually-hidden">قائمة الدروس</h2>
+  <div class="app-lesson-grid">
+    {fact.items.map((item) => <LessonCard item={item} platform={item.platformCode} />)}
+  </div>
+
+  <Pagination
+    page={fact.query.page}
+    totalPages={fact.result.totalPages}
+    basePath="/lessons"
+    query={catalogQueryParams(fact.query)}
+  />
+
+  <CatalogGuide />
+</div>

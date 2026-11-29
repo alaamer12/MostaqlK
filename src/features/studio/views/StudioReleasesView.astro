@@ -1,0 +1,24 @@
+---
+import { StudioRepository } from "../../../lib/repositories/studio.repository";
+import Badge from "../../../ui/adaptive/Badge.astro";
+import Button from "../../../ui/adaptive/Button.astro";
+import EmptyNotice from "../../../ui/adaptive/EmptyNotice.astro";
+import Alert from "../../../ui/adaptive/Alert.astro";
+
+const repository = new StudioRepository(Astro.locals.pb);
+let releases = [];
+let failed = false;
+try {
+  releases = await repository.listReleases();
+} catch {
+  failed = true;
+}
+---
+
+{failed ? <Alert variant="danger" title="تعذر تحميل الإصدارات">حاول إعادة تحميل الصفحة.</Alert> : releases.length === 0 ? (
+  <EmptyNotice title="لا توجد إصدارات" description="أنشئ إصداراً مسودة وأضف ملفات Windows المتحقق منها."><Button href="/studio/releases/new">إصدار جديد</Button></EmptyNotice>
+) : (
+  <div class="app-table-wrap"><table class="app-table"><thead><tr><th>الإصدار</th><th>الحالة</th><th>Windows</th><th>تاريخ النشر</th><th>إجراء</th></tr></thead><tbody>
+    {releases.map((release) => <tr key={release.id}><td><a href={`/studio/releases/${release.id}`}>{release.version}</a><br /><span class="app-hint" dir="ltr">{release.slug}</span></td><td><Badge variant={release.status === "published" ? "positive" : "neutral"}>{release.status === "published" ? "منشور" : "مسودة"}</Badge></td><td>{release.windowsSupported ? "مدعوم" : "غير مدعوم"}</td><td>{release.publishedAt ? new Date(release.publishedAt).toLocaleDateString("ar") : "—"}</td><td><Button href={`/studio/releases/${release.id}`} variant="secondary" size="small">تحرير</Button></td></tr>)}
+  </tbody></table></div>
+)}

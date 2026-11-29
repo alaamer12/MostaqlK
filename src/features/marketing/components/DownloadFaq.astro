@@ -1,0 +1,19 @@
+---
+import Disclosure from "../../../ui/adaptive/Disclosure.astro";
+import { downloadFaqs } from "../content/download";
+
+---
+
+<section class="app-section app-section--muted" id="download-faq">
+  <div class="app-container app-container--narrow">
+    <div class="app-section-heading">
+      <h2>أسئلة شائعة عن تحميل مستقل إصدارات</h2>
+      <p>إجابات مباشرة عن المنصات والملفات والخصوصية والحدود الحالية للمنتج.</p>
+    </div>
+    {downloadFaqs.map((faq) => (
+      <Disclosure summary={faq.question}>
+        <p>{faq.answer}</p>
+      </Disclosure>
+    ))}
+  </div>
+</section>

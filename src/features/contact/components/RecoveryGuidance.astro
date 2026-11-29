@@ -1,0 +1,40 @@
+---
+import Alert from "../../../ui/adaptive/Alert.astro";
+import Button from "../../../ui/adaptive/Button.astro";
+import Icon from "../../../ui/adaptive/Icon.astro";
+import Link from "../../../ui/adaptive/Link.astro";
+---
+
+<section id="password-recovery" class="contact-section contact-section--muted" aria-labelledby="recovery-title">
+  <div class="app-container contact-recovery">
+    <div class="contact-recovery__intro">
+      <span class="contact-recovery__icon" aria-hidden="true"><Icon name="lock" size={26} /></span>
+      <p class="contact-kicker">مساندة الحساب</p>
+      <h2 id="recovery-title">تواصل مع مستقلك لاستعادة كلمة المرور</h2>
+      <p>
+        لا تتوفر في هذا الموقع عملية إعادة تعيين تلقائية. إذا لم تستطع الوصول إلى حسابك، أرسل طلب استعادة يدوياً؛ يراجعه الفريق ويحدد الخطوة الآمنة المتاحة بناءً على معلومات الحساب المتاحة.
+      </p>
+      <div class="contact-recovery__actions">
+        <Button href="/contact?reason=password-recovery" size="large">بدء طلب استعادة كلمة المرور</Button>
+        <Link href="/forgot-password">مراجعة صفحة استعادة كلمة المرور</Link>
+      </div>
+    </div>
+
+    <div class="contact-recovery__body app-prose contact-prose">
+      <h3>ماذا يحدث بعد التواصل مع مستقل؟</h3>
+      <ol class="contact-checklist">
+        <li>اختر سبب «استعادة كلمة المرور بمساعدة الدعم» في النموذج.</li>
+        <li>أدخل البريد المستخدم في الحساب، ووصفاً قصيراً للمشكلة، وآخر مرة تذكرت فيها أنك دخلت بنجاح.</li>
+        <li>يراجع الفريق الطلب يدوياً، وقد يطلب معلومات إضافية آمنة للتأكد من ملكية الحساب.</li>
+      </ol>
+      <Alert variant="warning" title="لا تشارك أسرار الدخول" role="note">
+        <p>
+          لا تكتب كلمة المرور الحالية أو الجديدة، ولا رمز استعادة، ولا رابط دخول، ولا ملف تعريف ارتباط. هذه البيانات ليست مطلوبة لفتح طلب الدعم ويجب ألا ترسل عبر النموذج.
+        </p>
+      </Alert>
+      <p>
+        هذا المسار لا يتحقق من بريدك تلقائياً ولا يرسل رابط إعادة تعيين إلى صندوقك. عند اكتمال الطلب، يظهر التأكيد في الصفحة فقط. إذا كانت مشكلتك في تسجيل الدخول أو الحساب، ارجع إلى <Link href="/signin">صفحة تسجيل الدخول</Link> ثم اطلب المساعدة بالسبب المناسب.
+      </p>
+    </div>
+  </div>
+</section>

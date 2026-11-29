@@ -1,0 +1,22 @@
+---
+import BaseLayout from "../layouts/BaseLayout.astro";
+import ProfileView from "../features/accounts/views/ProfileView.astro";
+import { buildSeo, breadcrumbSchema } from "../lib/metadata/seo";
+
+export const prerender = false;
+Astro.response.headers.set("Cache-Control", "private, no-store");
+const seo = buildSeo({
+  title: "ملفك التعليمي وتفضيلاتك | مستقلك",
+  description: "راجع اسمك وبريدك وتفضيلاتك وملخص تعلّمك الحقيقي، وحدّث اسمك المعروض أو انتقل إلى السجل والأمان والحذف.",
+  path: "/profile",
+  noindex: true,
+  structuredData: breadcrumbSchema([
+    { name: "الرئيسية", path: "/" },
+    { name: "الملف الشخصي", path: "/profile" },
+  ]),
+});
+---
+
+<BaseLayout {...seo}>
+  <ProfileView />
+</BaseLayout>

@@ -1,0 +1,86 @@
+---
+import { actions } from "astro:actions";
+import Alert from "../../../ui/adaptive/Alert.astro";
+import Button from "../../../ui/adaptive/Button.astro";
+import Field from "../../../ui/adaptive/Field.astro";
+import Input from "../../../ui/adaptive/Input.astro";
+import AuthFrame from "../components/AuthFrame.astro";
+import FormFeedback from "../components/FormFeedback.astro";
+import PasswordField from "../components/PasswordField.astro";
+import SubmitButton from "../components/SubmitButton.astro";
+import type { AccountFieldErrors } from "../facts/action-feedback";
+
+interface Props {
+  csrf: string;
+  returnTo: string;
+  email: string;
+  fieldErrors: AccountFieldErrors;
+  failure?: string | undefined;
+  invalid: boolean;
+}
+
+const { csrf, returnTo, email, fieldErrors, failure, invalid } = Astro.props;
+const emailDescribedBy = [
+  fieldErrors.email ? "signin-email-error" : "",
+].filter(Boolean).join(" ") || undefined;
+---
+
+<AuthFrame
+  title="مسار قصير، وتقدم يبقى معك"
+  description="سجّل الدخول لمزامنة إنجازك ومحفوظاتك وتفضيلاتك بين الأجهزة. قراءة الدروس العامة لا تتطلب حساباً."
+  actionHref="/lessons"
+  actionLabel="استكشف الدروس أولاً"
+>
+  <div class="app-auth-form">
+    <h1 id="signin-title">تسجيل الدخول</h1>
+    <p>أدخل بريدك وكلمة المرور للوصول إلى ملفك التعليمي وسجل تعلّمك.</p>
+    <FormFeedback
+      error={failure}
+      fieldErrors={fieldErrors}
+      errorId="signin-form-errors"
+      fieldLabels={{ email: "البريد الإلكتروني", password: "كلمة المرور", csrf: "النموذج" }}
+    />
+    <form method="POST" action={actions.auth.signIn} data-native-form class="app-stack" aria-labelledby="signin-title">
+      <input type="hidden" name="csrf" value={csrf} />
+      <input type="hidden" name="returnTo" value={returnTo} />
+      <Field
+        label="البريد الإلكتروني"
+        htmlFor="signin-email"
+        error={fieldErrors.email}
+        required
+      >
+        <Input
+          id="signin-email"
+          name="email"
+          type="email"
+          autocomplete="email"
+          inputmode="email"
+          maxlength={254}
+          required
+          value={email}
+          invalid={Boolean(fieldErrors.email)}
+          aria-describedby={emailDescribedBy}
+          autofocus={Boolean(fieldErrors.email) || undefined}
+        />
+      </Field>
+      <PasswordField
+        id="signin-password"
+        name="password"
+        label="كلمة المرور"
+        autocomplete="current-password"
+        error={fieldErrors.password}
+      />
+      <div class="app-cluster">
+        <SubmitButton label="تسجيل الدخول" block />
+        <Button href="/forgot-password" variant="ghost">نسيت كلمة المرور؟</Button>
+      </div>
+    </form>
+    <p>
+      ليس لديك حساب؟ <a href={`/signup?returnTo=${encodeURIComponent(returnTo)}`}>أنشئ حساباً جديداً</a>.
+    </p>
+    <Alert variant="neutral" title="استعادة آمنة">
+      لا يوجد إرسال تلقائي لروابط إعادة التعيين في هذا الإصدار. إذا نسيت كلمة المرور فاستخدم مسار الاستعادة بمساعدة الدعم.
+    </Alert>
+    {invalid && !failure ? <p class="app-hint">راجع الحقول المدخلة وحاول مرة أخرى.</p> : null}
+  </div>
+</AuthFrame>

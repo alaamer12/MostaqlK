@@ -1,0 +1,34 @@
+---
+import { actions } from "astro:actions";
+import type { ReleaseArtifactsResponse } from "../../../lib/pocketbase/generated";
+import Alert from "../../../ui/adaptive/Alert.astro";
+import Button from "../../../ui/adaptive/Button.astro";
+import Field from "../../../ui/adaptive/Field.astro";
+import Input from "../../../ui/adaptive/Input.astro";
+import Select from "../../../ui/adaptive/Select.astro";
+
+interface Props {
+  releaseId: string;
+  artifact: ReleaseArtifactsResponse | null;
+  csrf: string;
+}
+
+const { releaseId, artifact, csrf } = Astro.props;
+const result = Astro.getActionResult(actions.studio.saveArtifact);
+---
+
+<form method="POST" action={actions.studio.saveArtifact} class="app-stack">
+  <input type="hidden" name="csrf" value={csrf} />
+  <input type="hidden" name="release" value={releaseId} />
+  {artifact ? <input type="hidden" name="id" value={artifact.id} /> : null}
+  {result?.error ? <Alert variant="danger">{result.error.message}</Alert> : null}
+  <div class="app-form-grid">
+    <Field label="نوع الملف" htmlFor={`artifact-kind-${artifact?.id ?? "new"}`} required><Select id={`artifact-kind-${artifact?.id ?? "new"}`} name="kind"><option value="windows-x64-portable-exe" selected={!artifact || artifact.kind === "windows-x64-portable-exe"}>Windows x64 Portable EXE</option><option value="windows-x64-portable-zip" selected={artifact?.kind === "windows-x64-portable-zip"}>Windows x64 Portable ZIP</option></Select></Field>
+    <Field label="اسم الملف" htmlFor={`artifact-name-${artifact?.id ?? "new"}`} required><Input id={`artifact-name-${artifact?.id ?? "new"}`} name="fileName" value={artifact?.fileName ?? ""} required dir="ltr" /></Field>
+    <Field label="رابط التحميل" htmlFor={`artifact-url-${artifact?.id ?? "new"}`} required><Input id={`artifact-url-${artifact?.id ?? "new"}`} name="url" type="url" value={artifact?.url ?? ""} required dir="ltr" /></Field>
+    <Field label="الحجم بالبايت" htmlFor={`artifact-size-${artifact?.id ?? "new"}`} required><Input id={`artifact-size-${artifact?.id ?? "new"}`} name="sizeBytes" type="number" value={artifact?.sizeBytes ?? 0} min={1} required /></Field>
+    <Field label="SHA-256" htmlFor={`artifact-sha-${artifact?.id ?? "new"}`} required><Input id={`artifact-sha-${artifact?.id ?? "new"}`} name="sha256" value={artifact?.sha256 ?? ""} pattern="[a-f0-9]{64}" minlength={64} maxlength={64} required dir="ltr" /></Field>
+    <Field label="الترتيب" htmlFor={`artifact-sort-${artifact?.id ?? "new"}`} required><Input id={`artifact-sort-${artifact?.id ?? "new"}`} name="sort" type="number" value={artifact?.sort ?? 1} min={0} required /></Field>
+  </div>
+  <Button type="submit">{artifact ? "حفظ الملف" : "إضافة الملف"}</Button>
+</form>

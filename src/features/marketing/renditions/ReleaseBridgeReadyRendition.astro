@@ -1,0 +1,39 @@
+---
+import Button from "../../../ui/adaptive/Button.astro";
+import Icon from "../../../ui/adaptive/Icon.astro";
+
+interface Props {
+  version: string;
+}
+
+const { version } = Astro.props;
+---
+
+<section class="app-section app-section--muted">
+  <div class="app-container">
+    <div class="app-bridge">
+      <div class="app-prose">
+        <h2>من تعلم العمل الحر إلى رصد مشاريع مستقل</h2>
+        <p>
+          الأكاديمية تساعدك على فهم المشروع وكتابة عرض أفضل، وتطبيق MostaqlK يمنحك مكاناً محلياً
+          لمتابعة مشاريع مستقل على Windows. الإصدار المنشور المتاح للتحميل هو
+          <strong dir="ltr"> {version}</strong>، وتجد ملفاته وبصماته وروابطه الموثقة في صفحة التحميل.
+        </p>
+        <p>
+          لا يقدّم التطبيق مزامنة مشاريع سحابية أو لوحة تحكم على الويب. بيانات المشاريع والتفضيلات
+          تبقى على جهازك، ويمكنك الرجوع إلى الأرشيف المحلي دون اتصال بعد حفظها.
+        </p>
+      </div>
+      <div class="app-stack">
+        <Button href="/download" size="large">
+          <Icon name="download" />
+          تحميل MostaqlK {version}
+        </Button>
+        <Button href="/lessons" variant="secondary" size="large">
+          <Icon name="book" />
+          متابعة التعلّم
+        </Button>
+      </div>
+    </div>
+  </div>
+</section>

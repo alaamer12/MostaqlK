@@ -1,0 +1,24 @@
+---
+type Variant = "info" | "positive" | "warning" | "danger" | "neutral";
+
+interface Props {
+  variant?: Variant;
+  title?: string;
+  role?: "status" | "alert" | "note";
+  class?: string;
+}
+
+const { variant = "info", title, role = variant === "danger" ? "alert" : "status", class: className } = Astro.props;
+const classes: Record<Variant, string> = {
+  info: "app-alert--info",
+  positive: "app-alert--positive",
+  warning: "app-alert--warning",
+  danger: "app-alert--danger",
+  neutral: "",
+};
+---
+
+<div class={["app-alert", classes[variant], className].filter(Boolean).join(" ")} role={role}>
+  {title ? <strong>{title}</strong> : null}
+  <div><slot /></div>
+</div>

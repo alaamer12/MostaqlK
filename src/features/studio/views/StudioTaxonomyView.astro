@@ -1,0 +1,152 @@
+---
+import { actions } from "astro:actions";
+import { StudioRepository } from "../../../lib/repositories/studio.repository";
+import Alert from "../../../ui/adaptive/Alert.astro";
+import Badge from "../../../ui/adaptive/Badge.astro";
+import Button from "../../../ui/adaptive/Button.astro";
+import Card from "../../../ui/adaptive/Card.astro";
+import Field from "../../../ui/adaptive/Field.astro";
+import Input from "../../../ui/adaptive/Input.astro";
+import Select from "../../../ui/adaptive/Select.astro";
+
+const repository = new StudioRepository(Astro.locals.pb);
+const csrf = Astro.locals.session.csrf;
+let platforms = [], interests = [], topics = [], levels = [];
+let failed = false;
+try {
+  [platforms, interests, topics, levels] = await Promise.all([
+    repository.listPlatforms(), repository.listInterests(), repository.listTopics(), repository.listLevels(),
+  ]);
+} catch {
+  failed = true;
+}
+---
+
+{failed ? <Alert variant="danger" title="تعذر تحميل التصنيفات">حاول إعادة تحميل الصفحة.</Alert> : (
+  <div class="app-stack">
+    <Card>
+      <h2>المنصات</h2>
+      <div class="app-table-wrap">
+        <table class="app-table">
+          <thead><tr><th>الاسم</th><th>الرمز</th><th>الرابط</th><th>الحالة</th><th>إجراء</th></tr></thead>
+          <tbody>
+            {platforms.map((platform) => (
+              <tr key={platform.id}>
+                <td>{platform.nameAr}</td><td dir="ltr">{platform.code}</td><td dir="ltr">{platform.slug}</td>
+                <td><Badge variant={platform.active ? "positive" : "neutral"}>{platform.active ? "نشط" : "غير نشط"}</Badge></td>
+                <td>
+                  <details class="app-disclosure"><summary>تحرير</summary>
+                    <form method="POST" action={actions.studio.savePlatform} class="app-stack">
+                      <input type="hidden" name="csrf" value={csrf} /><input type="hidden" name="id" value={platform.id} />
+                      <Field label="الرمز" htmlFor={`platform-code-${platform.id}`}><Select id={`platform-code-${platform.id}`} name="code"><option value="mostaql" selected={platform.code === "mostaql"}>مستقل</option><option value="nafezly" selected={platform.code === "nafezly"}>نفذلي</option><option value="upwork" selected={platform.code === "upwork"}>أب وورك</option><option value="hareef" selected={platform.code === "hareef"}>حريف</option></Select></Field>
+                      <Field label="الاسم" htmlFor={`platform-name-${platform.id}`}><Input id={`platform-name-${platform.id}`} name="nameAr" value={platform.nameAr} required /></Field>
+                      <Field label="الرابط" htmlFor={`platform-slug-${platform.id}`}><Input id={`platform-slug-${platform.id}`} name="slug" value={platform.slug} required dir="ltr" /></Field>
+                      <Field label="الوصف" htmlFor={`platform-description-${platform.id}`}><Input id={`platform-description-${platform.id}`} name="descriptionAr" value={platform.descriptionAr ?? ""} /></Field>
+                      <Field label="الترتيب" htmlFor={`platform-sort-${platform.id}`}><Input id={`platform-sort-${platform.id}`} name="sort" type="number" value={platform.sort} min={0} required /></Field>
+                      <label class="app-checkbox"><input type="checkbox" name="active" checked={platform.active} /> نشط</label>
+                      <Button type="submit" size="small">حفظ</Button>
+                    </form>
+                    <form method="POST" action={actions.studio.deletePlatform}><input type="hidden" name="csrf" value={csrf} /><input type="hidden" name="id" value={platform.id} /><Button type="submit" variant="danger" size="small">حذف</Button></form>
+                  </details>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      <details class="app-disclosure"><summary>إضافة منصة</summary>
+        <form method="POST" action={actions.studio.savePlatform} class="app-stack">
+          <input type="hidden" name="csrf" value={csrf} />
+          <Field label="الرمز" htmlFor="new-platform-code"><Select id="new-platform-code" name="code"><option value="mostaql">مستقل</option><option value="nafezly">نفذلي</option><option value="upwork">أب وورك</option><option value="hareef">حريف</option></Select></Field>
+          <Field label="الاسم" htmlFor="new-platform-name"><Input id="new-platform-name" name="nameAr" required /></Field>
+          <Field label="الرابط" htmlFor="new-platform-slug"><Input id="new-platform-slug" name="slug" required dir="ltr" /></Field>
+          <Field label="الوصف" htmlFor="new-platform-description"><Input id="new-platform-description" name="descriptionAr" /></Field>
+          <Field label="الترتيب" htmlFor="new-platform-sort"><Input id="new-platform-sort" name="sort" type="number" value={0} min={0} required /></Field>
+          <label class="app-checkbox"><input type="checkbox" name="active" checked /> نشط</label>
+          <Button type="submit">إضافة</Button>
+        </form>
+      </details>
+    </Card>
+
+    <Card>
+      <h2>مجالات الاهتمام</h2>
+      <div class="app-table-wrap">
+        <table class="app-table"><thead><tr><th>الاسم</th><th>الرابط</th><th>الحالة</th><th>إجراء</th></tr></thead><tbody>
+          {interests.map((interest) => <tr key={interest.id}><td>{interest.nameAr}</td><td dir="ltr">{interest.slug}</td><td><Badge variant={interest.active ? "positive" : "neutral"}>{interest.active ? "نشط" : "غير نشط"}</Badge></td><td>
+            <details class="app-disclosure"><summary>تحرير</summary>
+              <form method="POST" action={actions.studio.saveInterest} class="app-stack"><input type="hidden" name="csrf" value={csrf} /><input type="hidden" name="id" value={interest.id} />
+                <Field label="الاسم" htmlFor={`interest-name-${interest.id}`}><Input id={`interest-name-${interest.id}`} name="nameAr" value={interest.nameAr} required /></Field>
+                <Field label="الرابط" htmlFor={`interest-slug-${interest.id}`}><Input id={`interest-slug-${interest.id}`} name="slug" value={interest.slug} required dir="ltr" /></Field>
+                <Field label="الوصف" htmlFor={`interest-description-${interest.id}`}><Input id={`interest-description-${interest.id}`} name="descriptionAr" value={interest.descriptionAr ?? ""} /></Field>
+                <Field label="الترتيب" htmlFor={`interest-sort-${interest.id}`}><Input id={`interest-sort-${interest.id}`} name="sort" type="number" value={interest.sort} min={0} required /></Field>
+                <label class="app-checkbox"><input type="checkbox" name="active" checked={interest.active} /> نشط</label><Button type="submit" size="small">حفظ</Button>
+              </form>
+              <form method="POST" action={actions.studio.deleteInterest}><input type="hidden" name="csrf" value={csrf} /><input type="hidden" name="id" value={interest.id} /><Button type="submit" variant="danger" size="small">حذف</Button></form>
+            </details>
+          </td></tr>)}
+        </tbody></table>
+      </div>
+      <details class="app-disclosure"><summary>إضافة مجال اهتمام</summary>
+        <form method="POST" action={actions.studio.saveInterest} class="app-stack"><input type="hidden" name="csrf" value={csrf} />
+          <Field label="الاسم" htmlFor="new-interest-name"><Input id="new-interest-name" name="nameAr" required /></Field>
+          <Field label="الرابط" htmlFor="new-interest-slug"><Input id="new-interest-slug" name="slug" required dir="ltr" /></Field>
+          <Field label="الوصف" htmlFor="new-interest-description"><Input id="new-interest-description" name="descriptionAr" /></Field>
+          <Field label="الترتيب" htmlFor="new-interest-sort"><Input id="new-interest-sort" name="sort" type="number" value={0} min={0} required /></Field>
+          <label class="app-checkbox"><input type="checkbox" name="active" checked /> نشط</label><Button type="submit">إضافة</Button>
+        </form>
+      </details>
+    </Card>
+
+    <Card>
+      <h2>موضوعات الدروس</h2>
+      <div class="app-table-wrap"><table class="app-table"><thead><tr><th>الموضوع</th><th>المجال</th><th>الرابط</th><th>إجراء</th></tr></thead><tbody>
+        {topics.map((topic) => <tr key={topic.id}><td>{topic.nameAr}</td><td>{interests.find((interest) => interest.id === topic.interest)?.nameAr ?? ""}</td><td dir="ltr">{topic.slug}</td><td>
+          <details class="app-disclosure"><summary>تحرير</summary>
+            <form method="POST" action={actions.studio.saveTopic} class="app-stack"><input type="hidden" name="csrf" value={csrf} /><input type="hidden" name="id" value={topic.id} />
+              <Field label="المجال" htmlFor={`topic-interest-${topic.id}`}><Select id={`topic-interest-${topic.id}`} name="interest">{interests.map((interest) => <option value={interest.id} selected={interest.id === topic.interest}>{interest.nameAr}</option>)}</Select></Field>
+              <Field label="الاسم" htmlFor={`topic-name-${topic.id}`}><Input id={`topic-name-${topic.id}`} name="nameAr" value={topic.nameAr} required /></Field>
+              <Field label="الرابط" htmlFor={`topic-slug-${topic.id}`}><Input id={`topic-slug-${topic.id}`} name="slug" value={topic.slug} required dir="ltr" /></Field>
+              <Field label="الترتيب" htmlFor={`topic-sort-${topic.id}`}><Input id={`topic-sort-${topic.id}`} name="sort" type="number" value={topic.sort} min={0} required /></Field>
+              <label class="app-checkbox"><input type="checkbox" name="active" checked={topic.active} /> نشط</label><Button type="submit" size="small">حفظ</Button>
+            </form>
+            <form method="POST" action={actions.studio.deleteTopic}><input type="hidden" name="csrf" value={csrf} /><input type="hidden" name="id" value={topic.id} /><Button type="submit" variant="danger" size="small">حذف</Button></form>
+          </details>
+        </td></tr>)}
+      </tbody></table></div>
+      <details class="app-disclosure"><summary>إضافة موضوع</summary>
+        <form method="POST" action={actions.studio.saveTopic} class="app-stack"><input type="hidden" name="csrf" value={csrf} />
+          <Field label="المجال" htmlFor="new-topic-interest"><Select id="new-topic-interest" name="interest">{interests.map((interest) => <option value={interest.id}>{interest.nameAr}</option>)}</Select></Field>
+          <Field label="الاسم" htmlFor="new-topic-name"><Input id="new-topic-name" name="nameAr" required /></Field>
+          <Field label="الرابط" htmlFor="new-topic-slug"><Input id="new-topic-slug" name="slug" required dir="ltr" /></Field>
+          <Field label="الترتيب" htmlFor="new-topic-sort"><Input id="new-topic-sort" name="sort" type="number" value={0} min={0} required /></Field>
+          <label class="app-checkbox"><input type="checkbox" name="active" checked /> نشط</label><Button type="submit">إضافة</Button>
+        </form>
+      </details>
+    </Card>
+
+    <Card>
+      <h2>مستويات الخبرة</h2>
+      <div class="app-table-wrap"><table class="app-table"><thead><tr><th>المستوى</th><th>الرمز</th><th>الحالة</th><th>إجراء</th></tr></thead><tbody>
+        {levels.map((level) => <tr key={level.id}><td>{level.nameAr}</td><td dir="ltr">{level.code}</td><td><Badge variant={level.active ? "positive" : "neutral"}>{level.active ? "نشط" : "غير نشط"}</Badge></td><td>
+          <details class="app-disclosure"><summary>تحرير</summary>
+            <form method="POST" action={actions.studio.saveLevel} class="app-stack"><input type="hidden" name="csrf" value={csrf} /><input type="hidden" name="id" value={level.id} />
+              <Field label="الرمز" htmlFor={`level-code-${level.id}`}><Select id={`level-code-${level.id}`} name="code"><option value="beginner" selected={level.code === "beginner"}>مبتدئ</option><option value="developing" selected={level.code === "developing"}>أطور مهاراتي</option><option value="professional" selected={level.code === "professional"}>محترف</option></Select></Field>
+              <Field label="الاسم" htmlFor={`level-name-${level.id}`}><Input id={`level-name-${level.id}`} name="nameAr" value={level.nameAr} required /></Field>
+              <Field label="الترتيب" htmlFor={`level-sort-${level.id}`}><Input id={`level-sort-${level.id}`} name="sort" type="number" value={level.sort} min={0} required /></Field>
+              <label class="app-checkbox"><input type="checkbox" name="active" checked={level.active} /> نشط</label><Button type="submit" size="small">حفظ</Button>
+            </form>
+            <form method="POST" action={actions.studio.deleteLevel}><input type="hidden" name="csrf" value={csrf} /><input type="hidden" name="id" value={level.id} /><Button type="submit" variant="danger" size="small">حذف</Button></form>
+          </details>
+        </td></tr>)}
+      </tbody></table></div>
+      <details class="app-disclosure"><summary>إضافة مستوى</summary>
+        <form method="POST" action={actions.studio.saveLevel} class="app-stack"><input type="hidden" name="csrf" value={csrf} />
+          <Field label="الرمز" htmlFor="new-level-code"><Select id="new-level-code" name="code"><option value="beginner">مبتدئ</option><option value="developing">أطور مهاراتي</option><option value="professional">محترف</option></Select></Field>
+          <Field label="الاسم" htmlFor="new-level-name"><Input id="new-level-name" name="nameAr" required /></Field>
+          <Field label="الترتيب" htmlFor="new-level-sort"><Input id="new-level-sort" name="sort" type="number" value={0} min={0} required /></Field>
+          <label class="app-checkbox"><input type="checkbox" name="active" checked /> نشط</label><Button type="submit">إضافة</Button>
+        </form>
+      </details>
+    </Card>
+  </div>
+)}

@@ -1,0 +1,135 @@
+---
+import BaseLayout from "../../../layouts/BaseLayout.astro";
+import Badge from "../../../ui/adaptive/Badge.astro";
+import Breadcrumbs from "../../../ui/adaptive/Breadcrumbs.astro";
+import Link from "../../../ui/adaptive/Link.astro";
+import ResponsiveImage from "../../../ui/adaptive/ResponsiveImage.astro";
+import {
+  absoluteUrl,
+  breadcrumbSchema,
+  buildSeo,
+  organizationSchema,
+} from "../../../lib/metadata/seo";
+import ContactFaq from "../components/ContactFaq.astro";
+import ContactGuidance from "../components/ContactGuidance.astro";
+import RecoveryGuidance from "../components/RecoveryGuidance.astro";
+import ContactFormView from "./ContactFormView.astro";
+
+const title = "تواصل مع مستقلك للدعم واستعادة كلمة المرور";
+const description = "تواصل مع مستقلك لحل مشكلات التطبيق، أو استعادة كلمة المرور بمساعدة الدعم، أو إرسال ملاحظة ودروس مقترحة. اكتب رسالتك الآن.";
+const contactPageSchema = {
+  "@context": "https://schema.org",
+  "@type": "ContactPage",
+  name: "تواصل مع مستقل",
+  description,
+  url: absoluteUrl("/contact"),
+  inLanguage: "ar",
+  about: {
+    "@type": "Organization",
+    name: "مستقلك",
+    url: absoluteUrl("/"),
+  },
+};
+
+const seo = buildSeo({
+  title,
+  description,
+  path: "/contact",
+  structuredData: [
+    contactPageSchema,
+    organizationSchema(),
+    breadcrumbSchema([
+      { name: "الرئيسية", path: "/" },
+      { name: "تواصل مع مستقل", path: "/contact" },
+    ]),
+  ],
+});
+---
+
+<BaseLayout
+  title={seo.title}
+  description={seo.description}
+  canonical={seo.canonical}
+  noindex={seo.noindex}
+  ogType={seo.ogType}
+  {...(seo.structuredData ? { structuredData: seo.structuredData } : {})}
+>
+  <main id="main-content" class="contact-page">
+    <div class="app-container contact-breadcrumbs">
+      <Breadcrumbs
+        items={[
+          { label: "الرئيسية", href: "/" },
+          { label: "تواصل مع مستقل", current: true },
+        ]}
+      />
+    </div>
+
+    <section class="app-container contact-hero" aria-labelledby="contact-page-title">
+      <div class="contact-hero__copy">
+        <Badge>الدعم والتواصل</Badge>
+        <h1 id="contact-page-title">تواصل مع مستقلك</h1>
+        <p class="contact-hero__lead">
+          هنا تبدأ رسالة واحدة واضحة إلى فريق مستقلك. اسأل عن التطبيق، أو اطلب مساعدة في الوصول إلى حسابك، أو اقترح درساً جديداً، أو أرسل ملاحظة تجعل الموقع والتطبيق أسهل. لا تحتاج إلى حساب لإرسال الطلب؛ تحتاج فقط إلى وصف صادق للمشكلة ووسيلة آمنة للرد عليك.
+        </p>
+        <p class="contact-hero__lead">
+          لا نعرض بريداً أو هاتفاً غير مؤكد، ولا نعد بوقت رد ثابت. نستخدم هذا النموذج ليحفظ رسالتك كطلب دعم ثم يرسلها إلى الفريق. راجع ما تكتبه قبل الإرسال، واترك البيانات الحساسة خارج الرسالة.
+        </p>
+        <p>
+          تواصل مع مستقلك عندما تحتاج إلى توضيح أو الإبلاغ عن مشكلة أو اقتراح محتوى. تبقى رسائل
+          التواصل مع مستقلك خاصة، ولا تظهر للزوار أو للمحررين، ويمكن لفريق الدعم استخدام بريدك للرد.
+        </p>
+
+        <dl class="contact-facts">
+          <div>
+            <dt>قناة التواصل</dt>
+            <dd>نموذج الدعم في هذه الصفحة</dd>
+          </div>
+          <div>
+            <dt>وقت الرد</dt>
+            <dd>يختلف حسب الموضوع، دون موعد مضمون</dd>
+          </div>
+          <div>
+            <dt>استعادة الحساب</dt>
+            <dd>مراجعة يدوية بمساعدة الفريق</dd>
+          </div>
+        </dl>
+
+        <ResponsiveImage
+          family="collaborative-lesson-planning"
+          alt="صورة توضيحية للتواصل مع مستقلك عبر مراجعة رسائل الدعم"
+          sizes="(min-width: 62rem) 32rem, 100vw"
+          loading="eager"
+          class="app-editorial-image"
+        />
+        <div class="contact-hero__links">
+          <Link href="/faq">ابحث أولاً في الأسئلة الشائعة</Link>
+          <Link href="#password-recovery">إرشادات استعادة كلمة المرور</Link>
+        </div>
+      </div>
+
+      <ContactFormView />
+    </section>
+
+    <ContactGuidance />
+    <RecoveryGuidance />
+    <ContactFaq />
+
+    <section class="contact-section contact-section--links" aria-labelledby="contact-links-title">
+      <div class="app-container">
+        <div class="contact-section__heading">
+          <p class="contact-kicker">روابط مفيدة</p>
+          <h2 id="contact-links-title">قد تجد الإجابة قبل إرسال الرسالة</h2>
+          <p>
+            راجع المصدر الأقرب لسؤالك. صفحة التطبيق تشرح التثبيت والمتطلبات، وصفحة الدروس تساعدك على الوصول إلى المحتوى، وصفحة الخصوصية توضح كيف نتعامل مع بيانات الرسائل والحسابات.
+          </p>
+        </div>
+        <nav class="contact-links" aria-label="روابط الدعم والتعلم">
+          <Link href="/download">تحميل التطبيق ومتطلبات Windows</Link>
+          <Link href="/lessons">تصفح دروس العمل الحر</Link>
+          <Link href="/about">تعرف على مستقلك ونطاق المنتج</Link>
+          <Link href="/privacy">سياسة الخصوصية والبيانات</Link>
+        </nav>
+      </div>
+    </section>
+  </main>
+</BaseLayout>
