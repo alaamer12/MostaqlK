@@ -1,17 +1,17 @@
 {
-    "generatedAtUtc":  "2026-12-02T17:44:45.7619708+00:00",
+    "generatedAtUtc":  "2026-12-02T18:17:34.7871131+00:00",
     "repository":  "F:\\Projects\\Mobile\\CSharp\\MostaqlK",
-    "passed":  true,
+    "passed":  false,
     "results":  [
                     {
                         "Step":  "ParserTests",
                         "Passed":  true,
-                        "Seconds":  14
+                        "Seconds":  11
                     },
                     {
                         "Step":  "CrashPathTests",
                         "Passed":  true,
-                        "Seconds":  3
+                        "Seconds":  4
                     },
                     {
                         "Step":  "DbMigrationTests",
@@ -21,12 +21,32 @@
                     {
                         "Step":  "EngineTests",
                         "Passed":  true,
-                        "Seconds":  11
+                        "Seconds":  16
                     },
                     {
                         "Step":  "AdminTests",
                         "Passed":  true,
-                        "Seconds":  333
+                        "Seconds":  500
+                    },
+                    {
+                        "Step":  "restore windows assets for format",
+                        "Passed":  true,
+                        "Seconds":  4
+                    },
+                    {
+                        "Step":  "format desktop whitespace (verify)",
+                        "Passed":  true,
+                        "Seconds":  12
+                    },
+                    {
+                        "Step":  "format desktop style (severity warn)",
+                        "Passed":  true,
+                        "Seconds":  45
+                    },
+                    {
+                        "Step":  "format web solution (severity warn)",
+                        "Passed":  false,
+                        "Seconds":  1
                     }
                 ]
 }

@@ -131,7 +131,8 @@ public sealed class SourceReadinessRecoveryTests
     }
 
     [Fact]
-    public async Task Uninitialized_gate_still_fails_closed()    {
+    public async Task Uninitialized_gate_still_fails_closed()
+    {
         await Assert.ThrowsAsync<InvalidOperationException>(
             () => new SourceReadiness().WaitAsync(CancellationToken.None));
     }

@@ -170,7 +170,7 @@ if ($Quick -or $SkipFormat) {
             [void]$script:results.Add([pscustomobject]@{ Step = "format web solution (changed files)"; Passed = $true; Seconds = 0 })
         } else {
             Invoke-Step "format web solution ($($changed.Count) changed .cs)" {
-                $formatArgs = @("format", "apps/admin/apps/admin/MostaqlK.Web.slnx", "--verify-no-changes", "--severity", "warn", "--no-restore", "--include")
+                $formatArgs = @("format", "apps/admin/MostaqlK.Web.slnx", "--verify-no-changes", "--severity", "warn", "--no-restore", "--include")
                 $formatArgs += $changed
                 & dotnet @formatArgs
             }
@@ -183,7 +183,7 @@ if ($Quick -or $SkipFormat) {
             dotnet format style apps/maui/MostaqlK.csproj --verify-no-changes --severity warn --no-restore
         }
         Invoke-Step "format web solution (severity warn)" {
-            dotnet format apps/admin/apps/admin/MostaqlK.Web.slnx --verify-no-changes --severity warn --no-restore
+            dotnet format apps/admin/MostaqlK.Web.slnx --verify-no-changes --severity warn --no-restore
         }
     }
 }
