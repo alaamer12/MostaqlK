@@ -1,4 +1,5 @@
-using System.IO.Compression;
+﻿using System.IO.Compression;
+using System.Net;
 using System.Text;
 using System.Text.RegularExpressions;
 using HtmlAgilityPack;
@@ -6,17 +7,20 @@ using MostaqlK.Core;
 using MostaqlK.Core.Formatting;
 using MostaqlK.Core.Layers;
 using MostaqlK.Core.Notifications;
+using MostaqlK.Core.Platform;
 using MostaqlK.Core.Sources;
+using MostaqlK.Features.Projects.ViewModels;
 using MostaqlK.Features.Settings;
 using MostaqlK.Infrastructure.Http;
-using MostaqlK.Features.Projects.ViewModels;
+using MostaqlK.Models;
+using MostaqlK.Services;
+using MostaqlK.Services.Pipeline;
+using MostaqlK.Services.Pipeline.DiffEngine;
 using MostaqlK.Sources.Mostaql;
 using MostaqlK.Sources.Mostaql.Parsing;
 using MostaqlK.Sources.Nafezly;
-using MostaqlK.Sources.Nafezly.Parsing;
 using MostaqlK.Sources.Nafezly.Contributions;
-using MostaqlK.Models;
-using MostaqlK.Services;
+using MostaqlK.Sources.Nafezly.Parsing;
 
 namespace ParserTests;
 
@@ -77,6 +81,15 @@ public static class Program
         Run(nameof(TestProposalCountJsonRoundTrip), TestProposalCountJsonRoundTrip);
         Run(nameof(TestDegenerateInputs), TestDegenerateInputs);
         Run(nameof(TestCookieJarParsing), TestCookieJarParsing);
+        Run(nameof(TestHeadlessPlatformIdentity), TestHeadlessPlatformIdentity);
+        Run(nameof(TestSourceReadinessGatesNetwork), TestSourceReadinessGatesNetwork);
+        Run(nameof(TestDiffEngineQueriesOnlyCandidates), TestDiffEngineQueriesOnlyCandidates);
+        Run(nameof(TestDeferredPreferencesSurfacesWriteFailure), TestDeferredPreferencesSurfacesWriteFailure);
+        Run(nameof(TestAttachmentRejectsUnapprovedHost), TestAttachmentRejectsUnapprovedHost);
+        Run(nameof(TestAttachmentStreamsSanitizedFile), TestAttachmentStreamsSanitizedFile);
+        Run(nameof(TestAttachmentRejectsCrossHostRedirect), TestAttachmentRejectsCrossHostRedirect);
+        Run(nameof(TestAttachmentEnforcesStreamingLimit), TestAttachmentEnforcesStreamingLimit);
+        Run(nameof(TestPublicNetworkPolicy), TestPublicNetworkPolicy);
 
         // Nafezly source module (A3) — offline fixture suite against the A2 capture-manifest truth,
         // plus the descriptor/contribution seam checks. None touch the 135 Mostaql checks above.
@@ -478,7 +491,7 @@ public static class Program
         {
             var parsed = ArabicProposalParser.Parse(input);
             Check($"adversarial proposal '{input}' numeric value", parsed.Number == expected, $"{parsed.Number}");
-            
+
             // Display text should be cleaned of quotes and HTML tags
             var cleanText = input.Replace("\"", "").Replace("'", "").Replace("<span>", "").Replace("</span>", "").Replace("&quot;", "").Replace("<b>", "").Replace("</b>", "");
             Check($"adversarial proposal '{input}' display text cleaned", parsed.Text == cleanText, parsed.Text);
@@ -566,6 +579,211 @@ public static class Program
         }
     }
 
+    private static void TestSourceReadinessGatesNetwork()
+    {
+        var uninitialized = new SourceReadiness();
+        var threw = false;
+        try { uninitialized.WaitAsync().GetAwaiter().GetResult(); }
+        catch (InvalidOperationException) { threw = true; }
+        Check("uninitialized readiness fails closed", threw);
+
+        var readiness = new SourceReadiness();
+        var initialization = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        readiness.Initialize(() => initialization.Task);
+        var waiting = readiness.WaitAsync();
+        Check("network wait remains blocked until initialization completes", !waiting.IsCompleted);
+        initialization.SetResult();
+        waiting.GetAwaiter().GetResult();
+        Check("network wait completes after initialization", waiting.IsCompletedSuccessfully);
+    }
+
+    private static void TestDeferredPreferencesSurfacesWriteFailure()
+    {
+        DeferredPreferences.FlushAsync().GetAwaiter().GetResult();
+        var reported = 0;
+        DeferredPreferences.FaultSink = (_, _) => reported++;
+        try
+        {
+            DeferredPreferences.Enqueue("synthetic-failure", () => Task.FromException(new IOException("synthetic write failure")));
+            var threw = false;
+            try { DeferredPreferences.FlushAsync().GetAwaiter().GetResult(); }
+            catch (IOException) { threw = true; }
+            Check("deferred write failure reaches the fault sink", reported == 1, reported.ToString());
+            Check("deferred write failure is retained until flush", DeferredPreferences.LastFailure is IOException);
+            Check("flush surfaces deferred write failure", threw);
+            DeferredPreferences.FlushAsync().GetAwaiter().GetResult();
+            Check("flush retains the last failure for diagnostics", DeferredPreferences.LastFailure is IOException);
+        }
+        finally
+        {
+            DeferredPreferences.FaultSink = null;
+        }
+    }
+
+    private static void TestAttachmentRejectsUnapprovedHost()
+    {
+        var descriptor = MostaqlSource.Instance;
+        var registry = new SourceRegistry([descriptor]);
+        var jars = new CookieJarProvider([descriptor]);
+        var cookieLoads = 0;
+        jars.For(descriptor.Id).SecureProvider = () => { cookieLoads++; return "session=secret"; };
+        var handler = new StubHttpHandler((_, _) => throw new InvalidOperationException("Network must not be called."));
+        var factory = new StubHttpClientFactory(handler);
+        var readiness = ReadyReadiness();
+        var service = new AssetDownloadService(factory, registry, jars, readiness);
+        var asset = new Asset { FileName = "brief.pdf", RawUrl = "https://mostaql.com.attacker.example/brief.pdf", RequiresAuth = true };
+
+        var result = service.ResolveAsync(descriptor.Id, asset).GetAwaiter().GetResult();
+
+        Check("cross-host attachment is rejected", result.Status == AttachmentStatus.ManualDownloadRequired, result.Status.ToString());
+        Check("cross-host attachment sends no request", factory.CreateCount == 0 && handler.RequestCount == 0);
+        Check("cross-host attachment does not load a cookie", cookieLoads == 0);
+    }
+
+    private static void TestAttachmentStreamsSanitizedFile()
+    {
+        var descriptor = MostaqlSource.Instance;
+        var registry = new SourceRegistry([descriptor]);
+        var jars = new CookieJarProvider([descriptor]);
+        jars.For(descriptor.Id).SecureProvider = () => "session=secret";
+        string? capturedCookie = null;
+        Version? capturedVersion = null;
+        var handler = new StubHttpHandler((request, _) =>
+        {
+            capturedCookie = request.Headers.TryGetValues("Cookie", out var values) ? string.Join(";", values) : null;
+            capturedVersion = request.Version;
+            return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent("hello"u8.ToArray()) });
+        });
+        var factory = new StubHttpClientFactory(handler);
+        var temp = Path.Combine(Path.GetTempPath(), "mostaqlk-attachment-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(temp);
+        try
+        {
+            var service = new AssetDownloadService(factory, registry, jars, ReadyReadiness(),
+                new AssetDownloadOptions { AttachmentDirectory = temp });
+            var asset = new Asset { FileName = "../../brief.pdf", RawUrl = "https://mostaql.com/file/1", RequiresAuth = true };
+            var result = service.ResolveAsync(descriptor.Id, asset).GetAwaiter().GetResult();
+            Check("approved attachment downloads", result.Status == AttachmentStatus.Downloaded, result.Status.ToString());
+            Check("attachment stays in its destination directory", result.LocalPath is not null
+                && Path.GetDirectoryName(result.LocalPath) == temp, result.LocalPath ?? "null");
+            Check("sanitized attachment contains streamed bytes", result.LocalPath is not null
+                && File.ReadAllText(result.LocalPath) == "hello");
+            Check("approved attachment receives only its source cookie", capturedCookie == "session=secret", capturedCookie ?? "null");
+            Check("attachment uses exact HTTP/1.1 for ConnectCallback coverage", capturedVersion == HttpVersion.Version11);
+            Check("attachment disables redirects and private destinations",
+                factory.LastOptions is { AllowAutoRedirect: false, RejectPrivateDestinations: true });
+            Check("attachment leaves no temporary file", Directory.GetFiles(temp, "*.part").Length == 0);
+        }
+        finally
+        {
+            Directory.Delete(temp, true);
+        }
+    }
+
+    private static void TestAttachmentRejectsCrossHostRedirect()
+    {
+        var descriptor = MostaqlSource.Instance;
+        var registry = new SourceRegistry([descriptor]);
+        var jars = new CookieJarProvider([descriptor]);
+        jars.For(descriptor.Id).SecureProvider = () => "session=secret";
+        var handler = new StubHttpHandler((_, _) => Task.FromResult(new HttpResponseMessage(HttpStatusCode.Found)
+        {
+            Headers = { Location = new Uri("https://attacker.example/brief.pdf") },
+        }));
+        var factory = new StubHttpClientFactory(handler);
+        var service = new AssetDownloadService(factory, registry, jars, ReadyReadiness());
+        var asset = new Asset { FileName = "brief.pdf", RawUrl = "https://mostaql.com/file/1", RequiresAuth = true };
+
+        var result = service.ResolveAsync(descriptor.Id, asset).GetAwaiter().GetResult();
+
+        Check("cross-host redirect is rejected", result.Status == AttachmentStatus.ManualDownloadRequired, result.Status.ToString());
+        Check("cross-host redirect is never requested", handler.RequestCount == 1);
+    }
+
+    private static void TestAttachmentEnforcesStreamingLimit()
+    {
+        var descriptor = MostaqlSource.Instance;
+        var registry = new SourceRegistry([descriptor]);
+        var jars = new CookieJarProvider([descriptor]);
+        var content = new ByteArrayContent("0123456789"u8.ToArray());
+        content.Headers.ContentLength = null;
+        var handler = new StubHttpHandler((_, _) => Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = content }));
+        var factory = new StubHttpClientFactory(handler);
+        var temp = Path.Combine(Path.GetTempPath(), "mostaqlk-attachment-limit-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(temp);
+        try
+        {
+            var service = new AssetDownloadService(factory, registry, jars, ReadyReadiness(),
+                new AssetDownloadOptions { MaxBytes = 5, AttachmentDirectory = temp });
+            var asset = new Asset { FileName = "large.pdf", RawUrl = "https://mostaql.com/file/large" };
+            var result = service.ResolveAsync(descriptor.Id, asset).GetAwaiter().GetResult();
+            Check("stream larger than the cap is rejected", result.Status == AttachmentStatus.ManualDownloadRequired, result.Status.ToString());
+            Check("oversized stream leaves no final or temporary file", Directory.GetFiles(temp).Length == 0);
+        }
+        finally
+        {
+            Directory.Delete(temp, true);
+        }
+    }
+
+    private static void TestPublicNetworkPolicy()
+    {
+        Check("public IPv4 is allowed", PublicNetworkPolicy.IsPublicAddress(IPAddress.Parse("8.8.8.8")));
+        Check("public IPv6 is allowed", PublicNetworkPolicy.IsPublicAddress(IPAddress.Parse("2606:4700:4700::1111")));
+        string[] blocked =
+        [
+            "127.0.0.1", "10.0.0.1", "172.16.0.1", "192.168.1.1", "169.254.1.1", "100.64.0.1",
+            "::1", "fc00::1", "fe80::1", "2001:db8::1", "::ffff:127.0.0.1",
+        ];
+        foreach (var value in blocked)
+        {
+            Check($"non-public address {value} is blocked", !PublicNetworkPolicy.IsPublicAddress(IPAddress.Parse(value)));
+        }
+    }
+
+    private static void TestDiffEngineQueriesOnlyCandidates()
+    {
+        var source = SourceId.Mostaql;
+        var first = new SourceProjectId(source, 1);
+        var second = new SourceProjectId(source, 2);
+        var third = new SourceProjectId(source, 3);
+        var tracker = new InFlightTracker();
+        tracker.TryMarkInFlight(first);
+        var committed = new StubKnownStateProvider(new HashSet<SourceProjectId> { second });
+        var engine = new DiffEngine(committed, new InFlightSetProvider(tracker));
+        var polled = new List<ProjectSummary>
+        {
+            new() { Source = source, ProjectId = 1, Title = "one", Url = "https://mostaql.com/project/1", DiscoveredAt = DateTimeOffset.UtcNow },
+            new() { Source = source, ProjectId = 2, Title = "two", Url = "https://mostaql.com/project/2", DiscoveredAt = DateTimeOffset.UtcNow },
+            new() { Source = source, ProjectId = 3, Title = "three", Url = "https://mostaql.com/project/3", DiscoveredAt = DateTimeOffset.UtcNow },
+        };
+
+        var result = engine.DiffAsync(polled).GetAwaiter().GetResult();
+
+        Check("candidate-scoped diff succeeds", result.IsOk, result.IsError ? result.Error.ToString() : null);
+        Check("committed provider receives only polled candidates", committed.Candidates.SequenceEqual([first, second, third]));
+        Check("in-flight candidate is already known", result.Value.AlreadyKnownProjectIds.Contains(first));
+        Check("committed candidate is already known", result.Value.AlreadyKnownProjectIds.Contains(second));
+        Check("unknown candidate is new", result.Value.NewProjectIds.Count == 1 && result.Value.NewProjectIds.Contains(third));
+    }
+
+    private static SourceReadiness ReadyReadiness()
+    {
+        var readiness = new SourceReadiness();
+        readiness.Initialize(() => Task.CompletedTask);
+        return readiness;
+    }
+
+    private static void TestHeadlessPlatformIdentity()
+    {
+        Check("headless identity is explicit", CurrentPlatform.Current == AppPlatform.Headless, CurrentPlatform.Current.ToString());
+        Check("headless is not Windows or mobile",
+            CurrentPlatform.IsHeadless && !CurrentPlatform.IsWindows && !CurrentPlatform.IsMobile);
+        Check("headless capability resolves only its own factory",
+            PlatformCapability<object>.Resolve(headless: () => new object()) is not null
+            && PlatformCapability<object>.WindowsOnly(() => new object()) is null);
+    }
+
     /// <summary>The A3 identity block asserted EXACTLY (brief's fixed inputs), straight off the descriptor.</summary>
     private static void TestNafezlyDescriptorIdentity()
     {
@@ -578,7 +796,13 @@ public static class Program
         Check("Domain nafezly.com", d.Domain == "nafezly.com", d.Domain);
         Check("currency suffix $", d.CurrencySuffix == "$", d.CurrencySuffix);
         Check("min safe poll 60s", d.MinSafePollIntervalSeconds == 60, $"{d.MinSafePollIntervalSeconds}");
-        Check("rpm 8", d.DefaultRequestsPerMinute == 8, $"{d.DefaultRequestsPerMinute}");
+        // Nafezly answers a burst above ~6 requests/minute with Cloudflare 429/1015, so its default
+        // sits at its own ceiling instead of relying on the clamp to pull an optimistic default down.
+        Check("rpm 6", d.DefaultRequestsPerMinute == 6, $"{d.DefaultRequestsPerMinute}");
+        Check("default rpm within ceiling", d.DefaultRequestsPerMinute <= d.MaxRequestsPerMinute,
+            $"{d.DefaultRequestsPerMinute}>{d.MaxRequestsPerMinute}");
+        Check("internal id window fits its band", d.InternalIdBand + d.InternalIdCapacity <= long.MaxValue && d.InternalIdCapacity > 0,
+            $"{d.InternalIdBand}+{d.InternalIdCapacity}");
         Check("internal id band 1_000_000_000_000", d.InternalIdBand == 1_000_000_000_000, $"{d.InternalIdBand}");
         Check("cookie key cookie_nafezly", d.CookieSecretKey == "cookie_nafezly", d.CookieSecretKey);
         Check("legacy cookie key empty (no pre-namespacing history)", d.LegacyCookieSecretKey == string.Empty, d.LegacyCookieSecretKey);
@@ -603,6 +827,10 @@ public static class Program
         Check("project url", d.BuildProjectUrl(56540) == "https://nafezly.com/project/56540", d.BuildProjectUrl(56540));
         Check("absolute url roots a path", d.BuildAbsoluteUrl("/x") == "https://nafezly.com/x", d.BuildAbsoluteUrl("/x"));
         Check("same-site sniff", d.IsSameSiteUrl("https://nafezly.com/project/1-a") && !d.IsSameSiteUrl("https://mostaql.com/x"));
+        Check("same-site rejects deceptive hosts and user info",
+            !d.IsSameSiteUrl("https://nafezly.com.attacker.example/project/1-a")
+            && !d.IsSameSiteUrl("https://nafezly.com@attacker.example/project/1-a"));
+        Check("same-site rejects non-HTTP schemes", !d.IsSameSiteUrl("file:///nafezly.com/project/1-a"));
 
         // The seven specialize facets (query vocabulary as module data).
         Check("seven specialize facets", NafezlyQueryVocabulary.SpecializeFacets.Count == 7, $"{NafezlyQueryVocabulary.SpecializeFacets.Count}");
@@ -1257,6 +1485,14 @@ public static class Program
         var parsed = mostaql.ParseFacetSelection(null);
         Check("mostaql parse of null is an empty selection that builds empty",
             parsed.Count == 0 && mostaql.BuildQueryFromFacets(parsed) == string.Empty);
+
+        Check("mostaql same-site accepts only the exact HTTP host",
+            mostaql.IsSameSiteUrl("https://mostaql.com/project/1")
+            && mostaql.IsSameSiteUrl("http://mostaql.com/project/1"));
+        Check("mostaql same-site rejects deceptive hosts and user info",
+            !mostaql.IsSameSiteUrl("https://mostaql.com.attacker.example/project/1")
+            && !mostaql.IsSameSiteUrl("https://mostaql.com@attacker.example/project/1"));
+        Check("mostaql same-site rejects non-HTTP schemes", !mostaql.IsSameSiteUrl("file:///mostaql.com/project/1"));
     }
 
     private static void TestB3MostaqlTypedCategoryRoundTrip()
@@ -1472,7 +1708,7 @@ public static class Program
     private static void TestStoreCoalescingWindow()
     {
         var nafezly = MostaqlK.Core.Sources.SourceId.From("nafezly");
-        var mostaql = MostaqlK.Core.Sources.SourceId.Default;
+        var mostaql = MostaqlK.Core.Sources.SourceId.LegacyDefaultSource;
         var fake = new FakeFeedData();
         fake.SetRecent(mostaql, StoreSummary(mostaql, 10), StoreSummary(mostaql, 11));
         fake.SetRecent(nafezly, StoreSummary(nafezly, 90));
@@ -1516,7 +1752,7 @@ public static class Program
     /// <summary>A superseded pass is CANCELLED and its results are DROPPED — only the newest generation ever paints.</summary>
     private static void TestStoreGenerationCancelDrop()
     {
-        var mostaql = MostaqlK.Core.Sources.SourceId.Default;
+        var mostaql = MostaqlK.Core.Sources.SourceId.LegacyDefaultSource;
         var nafezly = MostaqlK.Core.Sources.SourceId.From("nafezly");
         var fake = new FakeFeedData();
         fake.SetRecent(mostaql, StoreSummary(mostaql, 10), StoreSummary(mostaql, 11));
@@ -1549,7 +1785,7 @@ public static class Program
     /// <summary>Provisional → Confirmed → (Stale dim) → Broken-with-retry → Confirmed again. Items always exist.</summary>
     private static void TestStoreRowStateMachine()
     {
-        var mostaql = MostaqlK.Core.Sources.SourceId.Default;
+        var mostaql = MostaqlK.Core.Sources.SourceId.LegacyDefaultSource;
         var nafezly = MostaqlK.Core.Sources.SourceId.From("nafezly");
         var fake = new FakeFeedData();
         fake.SetRecent(mostaql, StoreSummary(mostaql, 10));
@@ -1597,7 +1833,7 @@ public static class Program
     /// <summary>After the active apply, the OTHER registered sources are prefetched at lowest priority; a user refresh supersedes the chain.</summary>
     private static void TestStoreWarmPeerPrefetch()
     {
-        var mostaql = MostaqlK.Core.Sources.SourceId.Default;
+        var mostaql = MostaqlK.Core.Sources.SourceId.LegacyDefaultSource;
         var nafezly = MostaqlK.Core.Sources.SourceId.From("nafezly");
         var fake = new FakeFeedData();
         fake.SetRecent(mostaql, StoreSummary(mostaql, 10));
@@ -1641,7 +1877,7 @@ public static class Program
     /// <summary>Card-tap optimistic flip: same-generation overlay, badge decrement, and no flicker back when a refine lands before the deferred DB write.</summary>
     private static void TestStoreOptimisticReadOverlay()
     {
-        var mostaql = MostaqlK.Core.Sources.SourceId.Default;
+        var mostaql = MostaqlK.Core.Sources.SourceId.LegacyDefaultSource;
         var nafezly = MostaqlK.Core.Sources.SourceId.From("nafezly");
         var fake = new FakeFeedData();
         fake.SetRecent(mostaql, StoreSummary(mostaql, 10), StoreSummary(mostaql, 11));
@@ -1765,9 +2001,15 @@ public static class Program
         };
 
         var violations = new List<string>();
-        foreach (var dir in new[] { "Core", "Features", "Infrastructure", "Models", "Platforms", "Services", "Sources", "UI" })
+        foreach (var dir in new[] { "Core", "Features", "Infrastructure", "Platforms", "Services", "UI", "src/MostaqlK.Engine" })
         {
-            foreach (var file in Directory.EnumerateFiles(Path.Combine(root, dir), "*.cs", SearchOption.AllDirectories))
+            var path = Path.Combine(root, dir);
+            if (!Directory.Exists(path))
+            {
+                continue;
+            }
+
+            foreach (var file in Directory.EnumerateFiles(path, "*.cs", SearchOption.AllDirectories))
             {
                 ScanIdentityFile(root, file, allowlist, violations);
             }
@@ -1785,7 +2027,9 @@ public static class Program
     private static void ScanIdentityFile(string root, string file, Dictionary<string, string> allowlist, List<string> violations)
     {
         var rel = Path.GetRelativePath(root, file);
+        var normalizedRel = rel.Replace('\\', '/');
         if (rel.Contains("ChannelIdentity", StringComparison.Ordinal)) return;
+        if (normalizedRel.Contains("/obj/", StringComparison.Ordinal) || normalizedRel.Contains("/bin/", StringComparison.Ordinal)) return;
         if (allowlist.ContainsKey(rel)) return;
 
         var lines = File.ReadAllLines(file);
@@ -2203,9 +2447,15 @@ public static class Program
 
         var violations = new List<string>();
         var scanned = 0;
-        foreach (var dir in new[] { "Core", "Features", "Infrastructure", "Services", "Sources", "Platforms", "UI" })
+        foreach (var dir in new[] { "Core", "Features", "Infrastructure", "Services", "Platforms", "UI", "src/MostaqlK.Engine" })
         {
-            foreach (var file in Directory.EnumerateFiles(Path.Combine(root, dir), "*.cs", SearchOption.AllDirectories))
+            var path = Path.Combine(root, dir);
+            if (!Directory.Exists(path))
+            {
+                continue;
+            }
+
+            foreach (var file in Directory.EnumerateFiles(path, "*.cs", SearchOption.AllDirectories))
             {
                 var rel = Path.GetRelativePath(root, file);
                 // The catalog declares scopes; the key table defines them. Neither is a call site.
@@ -2608,7 +2858,7 @@ public static class Program
         var gatedCallSites = 0;
         var scanned = 0;
 
-        foreach (var dir in new[] { "Core", "Features", "Infrastructure", "Services", "Sources", "Platforms", "UI" })
+        foreach (var dir in new[] { "Core", "Features", "Infrastructure", "Services", "Platforms", "UI", "src/MostaqlK.Engine" })
         {
             var path = Path.Combine(root, dir);
             if (!Directory.Exists(path))
@@ -2650,7 +2900,7 @@ public static class Program
         Check("feed-diagnostics: the scan sees the gated FeedTrace emitters (anti-vacuity)",
             gatedCallSites >= 10, $"gated emitter call sites seen = {gatedCallSites}, files scanned = {scanned}");
 
-        var gate = Path.Combine(root, "Services", "Diagnostics", "FeedTrace.cs");
+        var gate = Path.Combine(root, "src", "MostaqlK.Engine", "Services", "Diagnostics", "FeedTrace.cs");
         var gateText = File.Exists(gate) ? File.ReadAllText(gate) : "";
         Check("feed-diagnostics: FeedTrace keeps its Debug-on / Release-opt-in gate",
             gateText.Contains("#if DEBUG") && gateText.Contains("MOSTAQLK_TRACE_FEED"),
@@ -2724,7 +2974,7 @@ public static class Program
     private static void TestCaughtFaultsReachSentryThroughOneFunnel()
     {
         var root = FindRepoRoot();
-        var logger = File.ReadAllText(Path.Combine(root, "Services", "Diagnostics", "InteractionLogger.cs"));
+        var logger = File.ReadAllText(Path.Combine(root, "src", "MostaqlK.Engine", "Services", "Diagnostics", "InteractionLogger.cs"));
         var reporter = File.ReadAllText(Path.Combine(root, "Services", "Diagnostics", "CrashReporter.cs"));
 
         Check("funnel: InteractionLogger references no Sentry SDK (harness-linked file)",
@@ -2761,8 +3011,8 @@ public static class Program
     private static void TestFaultDigestFormatMatchesTheSink()
     {
         var root = FindRepoRoot();
-        var logger = File.ReadAllText(Path.Combine(root, "Services", "Diagnostics", "InteractionLogger.cs"));
-        var digest = File.ReadAllText(Path.Combine(root, "Core", "Diagnostics", "CrashCauseDigest.cs"));
+        var logger = File.ReadAllText(Path.Combine(root, "src", "MostaqlK.Engine", "Services", "Diagnostics", "InteractionLogger.cs"));
+        var digest = File.ReadAllText(Path.Combine(root, "src", "MostaqlK.Engine", "Core", "Diagnostics", "CrashCauseDigest.cs"));
 
         var tokens = 0;
         if (logger.Contains(".Append(\" | pid=\")", StringComparison.Ordinal))
@@ -2804,7 +3054,7 @@ public static class Program
     /// module that owns it.
     /// </summary>
     private static readonly string[] SharedCodeDirs =
-        ["Core", "Services", "Features", "UI", "Platforms", "Infrastructure"];
+        ["Core", "Services", "Features", "UI", "Platforms", "Infrastructure", "src/MostaqlK.Engine"];
 
     /// <summary>
     /// The «المنصات» requirement in enforceable form: shared code must not name a platform, so
@@ -2839,7 +3089,8 @@ public static class Program
                 //       id behind indirection would not remove the coupling, only the honesty.
                 // Everything else must ask the registry or the descriptor, so a third source needs no
                 // shared edit.
-                if (rel.EndsWith("Core/Sources/SourceId.cs", StringComparison.Ordinal)
+                if (rel.StartsWith("src/MostaqlK.Engine/Sources/", StringComparison.Ordinal)
+                    || rel.EndsWith("Core/Sources/SourceId.cs", StringComparison.Ordinal)
                     || rel.EndsWith("Infrastructure/Database/DesignDataSeeder.cs", StringComparison.Ordinal))
                 {
                     continue;
@@ -2892,7 +3143,7 @@ public static class Program
 
         var violations = new List<string>();
         var files = 0;
-        foreach (var dir in new[] { "UI", "Features", "Infrastructure", "Core" })
+        foreach (var dir in new[] { "UI", "Features", "Infrastructure", "Core", "src/MostaqlK.Engine" })
         {
             var path = Path.Combine(root, dir);
             if (!Directory.Exists(path))
@@ -2904,7 +3155,9 @@ public static class Program
             {
                 files++;
                 var rel = Path.GetRelativePath(root, file).Replace('\\', '/');
-                if (rel.Equals(TokenTableExemption, StringComparison.Ordinal))
+                if (rel.Equals(TokenTableExemption, StringComparison.Ordinal)
+                    || rel.EndsWith("/Sources/Mostaql/MostaqlSource.cs", StringComparison.Ordinal)
+                    || rel.EndsWith("/Sources/Nafezly/NafezlySource.cs", StringComparison.Ordinal))
                 {
                     continue;
                 }
@@ -3046,11 +3299,13 @@ public static class Program
         {
             "UI/DesignSystem/Tokens/NeutralTokenSet.cs",
             "UI/PlatformComponents/AppIcon/AppIconGlyphExtensions.cs",
+            "src/MostaqlK.Engine/Sources/Mostaql/MostaqlSource.cs",
+            "src/MostaqlK.Engine/Sources/Nafezly/NafezlySource.cs",
         };
         var hex = new System.Text.RegularExpressions.Regex("#[0-9A-Fa-f]{3,8}\\b");
         var violations = new List<string>();
         var files = 0;
-        foreach (var dir in new[] { "UI", "Features", "Platforms", "Core", "Services", "Infrastructure" })
+        foreach (var dir in new[] { "UI", "Features", "Platforms", "Core", "Services", "Infrastructure", "src/MostaqlK.Engine" })
         {
             var path = Path.Combine(root, dir);
             if (!Directory.Exists(path))
@@ -4151,6 +4406,46 @@ public static class Program
         public void SetGlobal<T>(string key, T value) => Flat[key] = value;
 
         public bool ContainsGlobal(string key) => Flat.ContainsKey(key);
+    }
+
+    private sealed class StubKnownStateProvider(IReadOnlySet<SourceProjectId> known) : IKnownStateProvider
+    {
+        public IReadOnlyCollection<SourceProjectId> Candidates { get; private set; } = [];
+
+        public Task<IReadOnlySet<SourceProjectId>> GetKnownProjectIdsAsync(
+            IReadOnlyCollection<SourceProjectId> candidates,
+            CancellationToken cancellationToken = default)
+        {
+            Candidates = candidates;
+            return Task.FromResult(known);
+        }
+    }
+
+    private sealed class StubHttpHandler(Func<HttpRequestMessage, CancellationToken, Task<HttpResponseMessage>> send)
+        : HttpMessageHandler
+    {
+        public int RequestCount { get; private set; }
+
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            RequestCount++;
+            return send(request, cancellationToken);
+        }
+    }
+
+    private sealed class StubHttpClientFactory(HttpMessageHandler handler) : IHttpClientPolicyFactory
+    {
+        public int CreateCount { get; private set; }
+        public SourceHttpClientOptions? LastOptions { get; private set; }
+
+        public HttpClient Create(ISourceDescriptor descriptor) => throw new InvalidOperationException("Use the policy overload.");
+
+        public HttpClient Create(ISourceDescriptor descriptor, SourceHttpClientOptions options)
+        {
+            CreateCount++;
+            LastOptions = options;
+            return new HttpClient(handler);
+        }
     }
 
     // -----------------------------------------------------------------

@@ -1,0 +1,901 @@
+using System.Globalization;
+using System.Text;
+using DuckDB.NET.Data;
+using MostaqlK.Admin.Analytics;
+using MostaqlK.Admin.Configuration;
+using MostaqlK.Admin.Contracts;
+using MostaqlK.Admin.Ingestion;
+using MostaqlK.Admin.Services;
+using MostaqlK.Core;
+using MostaqlK.Core.Sources;
+using MostaqlK.Infrastructure.Database;
+using MostaqlK.Sources.Mostaql;
+using MostaqlK.Sources.Nafezly;
+
+namespace MostaqlK.Admin.Tests;
+
+public sealed class AnalyticsTests : IDisposable
+{
+    private readonly string _root = Path.Combine(Path.GetTempPath(), "mostaqlk-analytics-" + Guid.NewGuid().ToString("N"));
+    private readonly AdminOptions _options;
+    private readonly SqliteConnectionFactory _sqliteFactory;
+    private readonly SourceRegistry _registry;
+    private readonly MutableTimeProvider _clock = new(new DateTimeOffset(2026, 11, 28, 12, 0, 0, TimeSpan.Zero));
+    private readonly DuckDbAnalyticsProjection _projection;
+    private readonly DashboardQueryService _dashboard;
+    private readonly ExportService _exports;
+
+    public AnalyticsTests()
+    {
+        Directory.CreateDirectory(_root);
+        _options = new AdminOptions { DataRoot = _root };
+        _sqliteFactory = new SqliteConnectionFactory(_options.LiveDatabasePath);
+        _registry = new SourceRegistry([MostaqlSource.Instance, NafezlySource.Instance]);
+        var log = new AnalyticsOperationLog(_root);
+        var resources = new AnalyticsResourceProbe(_root);
+        _projection = new DuckDbAnalyticsProjection(_sqliteFactory, _options, log, resources, _clock);
+        _dashboard = new DashboardQueryService(_projection, _registry, resources, log, _clock);
+        _exports = new ExportService(_projection, _registry, _options, resources, log, _clock);
+    }
+
+    [Fact]
+    public async Task Empty_database_returns_honest_zero_sample_envelope()
+    {
+        var result = await _dashboard.QueryAsync(new DashboardQuery("overview"));
+
+        Assert.True(result.IsOk, result.IsError ? $"{result.Error} Cause: {result.Error.Cause}" : null);
+        var envelope = result.Value;
+        Assert.Equal(0, envelope.SampleCount);
+        Assert.Equal("empty", envelope.Status);
+        Assert.Equal(TimeSpan.Zero, envelope.ProjectionLag);
+        Assert.Equal("n/a", envelope.Currency);
+        Assert.Contains(envelope.Warnings, warning => warning.Contains("first observation", StringComparison.Ordinal));
+        Assert.All(envelope.Data.Cards, card => Assert.NotNull(card.Definition));
+        var projects = Assert.Single(envelope.Data.Cards, card => card.Key == "projects");
+        Assert.Equal("0", projects.Value);
+        Assert.NotNull(envelope.Data.Table);
+        Assert.Contains(envelope.Data.Table.Columns, column => column.Key == "source");
+        Assert.Contains(envelope.Data.Table.Columns, column => column.Key == "projects");
+        Assert.Empty(envelope.Data.Table.Rows);
+    }
+
+    [Fact]
+    public async Task EnsureFresh_refreshes_immediately_when_source_watermark_advances()
+    {
+        var empty = await _projection.EnsureFreshAsync(TimeSpan.FromMinutes(5));
+        Assert.True(empty.IsOk, empty.IsError ? empty.Error.ToString() : null);
+        Assert.Equal(0, empty.Value.ProjectedProjects);
+
+        SeedProject(SourceId.Mostaql, 57, "Watermark synthetic", "100");
+        using (var sqlite = _sqliteFactory.CreateConnection())
+        {
+            using var command = sqlite.CreateCommand();
+            command.CommandText = "UPDATE projects SET enriched_at = NULL WHERE source_id = 'mostaql' AND site_project_id = 57;";
+            command.ExecuteNonQuery();
+        }
+
+        var refreshed = await _projection.EnsureFreshAsync(TimeSpan.FromMinutes(5));
+        Assert.True(refreshed.IsOk, refreshed.IsError ? refreshed.Error.ToString() : null);
+        Assert.Equal(1, refreshed.Value.ProjectedProjects);
+    }
+
+    [Theory]
+    [InlineData("overview")]
+    [InlineData("lifecycle")]
+    [InlineData("economics")]
+    [InlineData("skills")]
+    [InlineData("clients")]
+    [InlineData("freelancers")]
+    [InlineData("timing")]
+    [InlineData("content")]
+    [InlineData("scoring")]
+    [InlineData("telemetry")]
+    [InlineData("settings")]
+    public async Task Every_admin_page_returns_a_complete_empty_envelope(string page)
+    {
+        var result = await _dashboard.QueryAsync(new DashboardQuery(page));
+
+        Assert.True(result.IsOk, result.IsError ? $"{result.Error} Cause: {result.Error.Cause}" : null);
+        Assert.NotNull(result.Value.Data);
+        Assert.Equal(0, result.Value.SampleCount);
+        Assert.NotEmpty(result.Value.Definition);
+        if (page != "settings")
+        {
+            Assert.NotEmpty(result.Value.Warnings);
+        }
+        Assert.NotEqual("error", result.Value.Status);
+    }
+
+    [Theory]
+    [InlineData("overview", "partial")]
+    [InlineData("lifecycle", "partial")]
+    [InlineData("economics", "ok")]
+    [InlineData("skills", "ok")]
+    [InlineData("clients", "ok")]
+    [InlineData("freelancers", "unavailable")]
+    [InlineData("timing", "ok")]
+    [InlineData("content", "ok")]
+    [InlineData("scoring", "partial")]
+    [InlineData("telemetry", "ok")]
+    [InlineData("settings", "ok")]
+    public async Task Every_admin_page_returns_populated_terminal_cards_series_or_table_rows(string page, string expectedStatus)
+    {
+        await SeedPopulatedFixtureAsync();
+
+        var result = await _dashboard.QueryAsync(new DashboardQuery(
+            page,
+            page == "settings" ? null : SourceId.Mostaql.Value));
+
+        Assert.True(result.IsOk, result.IsError ? $"{result.Error} Cause: {result.Error.Cause}" : null);
+        var envelope = result.Value;
+        Assert.Equal(expectedStatus, envelope.Status);
+        Assert.NotEmpty(envelope.Definition);
+        Assert.NotEmpty(envelope.Data.Cards);
+        Assert.NotNull(envelope.Data.Table);
+
+        if (page == "freelancers")
+        {
+            Assert.Equal(0, envelope.SampleCount);
+            Assert.Empty(envelope.Data.Table.Rows);
+            var unavailable = Assert.Single(envelope.Data.Cards, card => card.Key == "bidder_sample");
+            Assert.Equal("—", unavailable.Value);
+            Assert.Contains(envelope.Warnings, warning => warning.Contains("Unavailable", StringComparison.OrdinalIgnoreCase));
+            return;
+        }
+
+        Assert.NotEmpty(envelope.Data.Table.Rows);
+        Assert.Contains(envelope.Data.Cards, card =>
+            !string.IsNullOrWhiteSpace(card.Value)
+            && card.Value != "—"
+            && card.Value != "0"
+            && !card.Value.StartsWith("0.0%", StringComparison.Ordinal));
+
+        if (page is "overview" or "lifecycle" or "economics" or "timing" or "telemetry")
+        {
+            Assert.Contains(envelope.Data.Series, series => series.Points.Any(point => point.Value is > 0));
+        }
+
+        if (page is "skills" or "content")
+        {
+            Assert.NotEmpty(envelope.Data.Categories);
+        }
+
+        if (page == "clients")
+        {
+            Assert.NotEmpty(envelope.Data.Insights);
+        }
+
+        if (page == "settings")
+        {
+            Assert.Equal(9, envelope.Data.Table.Rows.Count);
+        }
+    }
+
+    [Fact]
+    public async Task Telemetry_counts_real_admin_work_items()
+    {
+        _ = new AdminIngestionStore(_sqliteFactory, _registry);
+        SeedProject(SourceId.Mostaql, 55, "Backlog synthetic", "100");
+        SeedProject(SourceId.Mostaql, 56, "Failed backlog synthetic", "100");
+        using var sqlite = _sqliteFactory.CreateConnection();
+        using var command = sqlite.CreateCommand();
+        command.CommandText = """
+            INSERT INTO admin_project_state (source_id, site_project_id, first_observed_at_utc)
+            VALUES
+                ('mostaql', 55, '2026-11-28T10:00:00Z'),
+                ('mostaql', 56, '2026-11-28T10:00:00Z');
+            INSERT INTO admin_work_items
+                (source_id, site_project_id, kind, status, lane, due_at_utc, created_at_utc)
+            VALUES
+                ('mostaql', 55, 'enrichment', 'pending', 1, '2026-11-28T10:00:00Z', '2026-11-28T10:00:00Z'),
+                ('mostaql', 55, 'lifecycle', 'retryable', 2, '2026-11-28T10:00:00Z', '2026-11-28T10:00:00Z');
+            INSERT INTO admin_work_items
+                (source_id, site_project_id, kind, status, lane, due_at_utc, created_at_utc)
+            SELECT 'mostaql', 56, 'enrichment', 'failed', 1, '2026-11-28T10:00:00Z', '2026-11-28T10:00:00Z';
+            """;
+        command.ExecuteNonQuery();
+
+        var refreshed = await _projection.RefreshAsync();
+        Assert.True(refreshed.IsOk, refreshed.IsError ? $"{refreshed.Error} Cause: {refreshed.Error.Cause}" : null);
+        var result = await _dashboard.QueryAsync(new DashboardQuery("telemetry", SourceId.Mostaql.Value));
+        Assert.True(result.IsOk, result.IsError ? result.Error.ToString() : null);
+        Assert.Equal("2", Assert.Single(result.Value.Data.Cards, card => card.Key == "pending_backlog").Value);
+        Assert.Equal("1", Assert.Single(result.Value.Data.Cards, card => card.Key == "failed_backlog").Value);
+    }
+
+    [Fact]
+    public async Task Same_site_project_id_stays_source_scoped()
+    {
+        SeedProject(SourceId.Mostaql, 7, "Mostaql synthetic", "100 ر.س");
+        SeedProject(SourceId.From("nafezly"), 7, "Nafezly synthetic", "20 $");
+
+        var mostaql = await _dashboard.QueryAsync(new DashboardQuery("overview", SourceId.Mostaql.Value));
+        var nafezly = await _dashboard.QueryAsync(new DashboardQuery("overview", "nafezly"));
+
+        Assert.True(mostaql.IsOk);
+        Assert.True(nafezly.IsOk);
+        Assert.Equal(1, mostaql.Value.SampleCount);
+        Assert.Equal(1, nafezly.Value.SampleCount);
+        Assert.Equal("mostaql", mostaql.Value.Source);
+        Assert.Equal("ر.س", mostaql.Value.Currency);
+        Assert.Equal("$", nafezly.Value.Currency);
+        Assert.Single(mostaql.Value.Data.Table!.Rows);
+        Assert.Single(nafezly.Value.Data.Table!.Rows);
+        Assert.DoesNotContain(mostaql.Value.Data.Table.Rows, row => row.Values["source"]?.ToString() == "Nafezly");
+    }
+
+    [Fact]
+    public async Task Projection_is_idempotent_and_watermark_advances_only_on_success()
+    {
+        SeedProject(SourceId.Mostaql, 11, "First", "100");
+        var first = await _projection.RefreshAsync();
+        var second = await _projection.RefreshAsync();
+
+        Assert.True(first.IsOk);
+        Assert.True(second.IsOk);
+        Assert.Equal(1, await ObservationCountAsync());
+        Assert.Equal(1, second.Value.ProjectedProjects);
+        Assert.NotNull(second.Value.SourceWatermarkUtc);
+
+        var noOp = await _projection.RefreshAsync();
+        Assert.True(noOp.IsOk, noOp.IsError ? noOp.Error.ToString() : null);
+        Assert.Equal(second.Value.LastSuccessUtc, noOp.Value.LastSuccessUtc);
+
+        using (var sqlite = _sqliteFactory.CreateConnection())
+        {
+            using var command = sqlite.CreateCommand();
+            command.CommandText = "UPDATE projects SET title = 'Changed' WHERE source_id = 'mostaql' AND site_project_id = 11;";
+            command.ExecuteNonQuery();
+        }
+
+        var third = await _projection.RefreshAsync();
+        Assert.True(third.IsOk);
+        Assert.Equal(2, await ObservationCountAsync());
+    }
+
+    [Fact]
+    public async Task Rebuild_preserves_authoritative_snapshot_history_event_ids_and_observation_times()
+    {
+        _ = new AdminIngestionStore(_sqliteFactory, _registry);
+        SeedProject(SourceId.Mostaql, 14, "Historical synthetic", "150", discoveredAt: _clock.GetUtcNow().AddDays(-30));
+        var firstObservedAt = _clock.GetUtcNow().AddDays(-10);
+        var secondObservedAt = _clock.GetUtcNow().AddDays(-5);
+        SeedSnapshot(SourceId.Mostaql, 14, firstObservedAt, "Open", 1, "snapshot-hash-1");
+        SeedSnapshot(SourceId.Mostaql, 14, secondObservedAt, "InProgress", 7, "snapshot-hash-2");
+
+        var refreshed = await _projection.RefreshAsync();
+        Assert.True(refreshed.IsOk, refreshed.IsError ? refreshed.Error.ToString() : null);
+        var before = await ReadObservationHistoryAsync(_projection);
+
+        var rebuilt = await _projection.RebuildAsync();
+        Assert.True(rebuilt.IsOk, rebuilt.IsError ? rebuilt.Error.ToString() : null);
+        var after = await ReadObservationHistoryAsync(_projection);
+
+        Assert.Equal(new[] { "snapshot:1", "snapshot:2" }, before.Select(row => row.EventId));
+        Assert.Equal(new[] { firstObservedAt.UtcDateTime, secondObservedAt.UtcDateTime }, before.Select(row => row.ObservedAtUtc));
+        Assert.Equal(new[] { 1, 7 }, before.Select(row => row.ProposalCount));
+        Assert.Equal(before.Select(row => (row.EventId, row.ObservedAtUtc, row.ProposalCount)),
+            after.Select(row => (row.EventId, row.ObservedAtUtc, row.ProposalCount)));
+    }
+
+    [Fact]
+    public async Task EnsureFresh_does_not_repeat_refresh_for_sub_microsecond_watermarks()
+    {
+        var preciseTime = new DateTimeOffset(2026, 11, 28, 10, 0, 0, TimeSpan.Zero).AddTicks(1_234_567);
+        SeedProject(SourceId.Mostaql, 15, "Precise watermark synthetic", "100", discoveredAt: preciseTime);
+
+        var first = await _projection.EnsureFreshAsync(TimeSpan.FromMinutes(5));
+        Assert.True(first.IsOk, first.IsError ? first.Error.ToString() : null);
+        var firstSuccess = first.Value.LastSuccessUtc;
+        Assert.NotNull(firstSuccess);
+
+        _clock.UtcNow = _clock.UtcNow.AddSeconds(1);
+        var second = await _projection.EnsureFreshAsync(TimeSpan.FromMinutes(5));
+
+        Assert.True(second.IsOk, second.IsError ? second.Error.ToString() : null);
+        Assert.Equal(firstSuccess, second.Value.LastSuccessUtc);
+    }
+
+    [Fact]
+    public async Task EnsureFresh_detects_multi_source_backfill_with_an_older_timestamp()
+    {
+        SeedProject(SourceId.Mostaql, 16, "Mostaql recent synthetic", "100", discoveredAt: _clock.GetUtcNow().AddHours(-1));
+        SeedProject(SourceId.From("nafezly"), 17, "Nafezly recent synthetic", "20 $", discoveredAt: _clock.GetUtcNow().AddHours(-2));
+        var first = await _projection.EnsureFreshAsync(TimeSpan.FromMinutes(5));
+        Assert.True(first.IsOk);
+        Assert.Equal(2, first.Value.ProjectedProjects);
+
+        _clock.UtcNow = _clock.UtcNow.AddSeconds(1);
+        SeedProject(SourceId.From("nafezly"), 18, "Nafezly backfill synthetic", "30 $", discoveredAt: _clock.GetUtcNow().AddHours(-10));
+        var second = await _projection.EnsureFreshAsync(TimeSpan.FromMinutes(5));
+        Assert.True(second.IsOk, second.IsError ? second.Error.ToString() : null);
+        Assert.Equal(3, second.Value.ProjectedProjects);
+        Assert.True(second.Value.LastSuccessUtc > first.Value.LastSuccessUtc);
+
+        _clock.UtcNow = _clock.UtcNow.AddSeconds(1);
+        var third = await _projection.EnsureFreshAsync(TimeSpan.FromMinutes(5));
+        Assert.True(third.IsOk);
+        Assert.Equal(second.Value.LastSuccessUtc, third.Value.LastSuccessUtc);
+    }
+
+    [Fact]
+    public async Task Corrupt_older_archive_fails_closed_and_restores_live_observations()
+    {
+        _ = new AdminIngestionStore(_sqliteFactory, _registry);
+        SeedProject(SourceId.Mostaql, 41, "July archive synthetic", "300",
+            discoveredAt: new DateTimeOffset(2026, 7, 15, 12, 0, 0, TimeSpan.Zero));
+        SeedProject(SourceId.Mostaql, 42, "August archive synthetic", "400",
+            discoveredAt: new DateTimeOffset(2026, 8, 15, 12, 0, 0, TimeSpan.Zero));
+        SeedSnapshot(SourceId.Mostaql, 41, new DateTimeOffset(2026, 7, 15, 12, 0, 0, TimeSpan.Zero), "Open", 4, "archive-41");
+        SeedSnapshot(SourceId.Mostaql, 42, new DateTimeOffset(2026, 8, 15, 12, 0, 0, TimeSpan.Zero), "Open", 4, "archive-42");
+        var refreshed = await _projection.RefreshAsync();
+        Assert.True(refreshed.IsOk);
+        var archived = await _projection.ArchiveAsync();
+        Assert.True(archived.IsOk, archived.IsError ? archived.Error.ToString() : null);
+        Assert.Equal(2, (await _projection.GetStatusAsync()).Value.ArchivePartitions);
+
+        var olderPartition = Path.Combine(_options.ArchiveDirectory, "observations_2026_07.parquet");
+        Assert.True(File.Exists(olderPartition));
+        await File.WriteAllBytesAsync(olderPartition, new byte[] { 0x50, 0x41, 0x52, 0x31 });
+
+        _projection.Dispose();
+        var reopened = new DuckDbAnalyticsProjection(
+            _sqliteFactory, _options, new AnalyticsOperationLog(_root), new AnalyticsResourceProbe(_root), _clock);
+        using var reopenedOwnership = reopened;
+        var recovered = await reopened.EnsureFreshAsync(TimeSpan.FromMinutes(5));
+
+        Assert.True(recovered.IsOk, recovered.IsError ? $"{recovered.Error} Cause: {recovered.Error.Cause}" : null);
+        Assert.Equal("archive_manifest_invalid", recovered.Value.LastErrorCode);
+        Assert.Equal(0, recovered.Value.ArchivePartitions);
+        var observations = await reopened.QueryRowsAsync(
+            "SELECT CAST(COUNT(*) AS BIGINT) AS count FROM analytics_observations;", [], 1);
+        Assert.True(observations.IsOk, observations.IsError ? observations.Error.ToString() : null);
+        Assert.Equal(2, observations.Value[0].Long("count"));
+    }
+
+    [Fact]
+    public async Task Read_lease_blocks_projection_maintenance_until_the_operation_releases_it()
+    {
+        SeedProject(SourceId.Mostaql, 43, "Lease synthetic", "100");
+        var leaseResult = await _projection.AcquireReadLeaseAsync();
+        Assert.True(leaseResult.IsOk, leaseResult.IsError ? leaseResult.Error.ToString() : null);
+        var lease = leaseResult.Value;
+
+        var refresh = _projection.RefreshAsync();
+        Assert.False(refresh.IsCompleted);
+
+        lease.Dispose();
+        var refreshed = await refresh;
+        Assert.True(refreshed.IsOk, refreshed.IsError ? refreshed.Error.ToString() : null);
+    }
+
+    [Fact]
+    public async Task Dashboard_and_export_keep_one_read_lease_across_all_operation_queries()
+    {
+        SeedProject(SourceId.Mostaql, 44, "Operation lease synthetic", "100");
+        var dashboardTracking = new LeaseTrackingProjection(_projection);
+        var dashboard = new DashboardQueryService(
+            dashboardTracking, _registry, new AnalyticsResourceProbe(_root), new AnalyticsOperationLog(_root), _clock);
+        var dashboardResult = await dashboard.QueryAsync(new DashboardQuery("overview", SourceId.Mostaql.Value));
+
+        Assert.True(dashboardResult.IsOk, dashboardResult.IsError ? dashboardResult.Error.ToString() : null);
+        Assert.Equal(1, dashboardTracking.LeaseAcquisitions);
+        Assert.True(dashboardTracking.QueryCalls >= 2);
+        Assert.True(dashboardTracking.AllReadsUsedOperationLease);
+
+        var exportTracking = new LeaseTrackingProjection(_projection);
+        var exports = new ExportService(
+            exportTracking, _registry, _options, new AnalyticsResourceProbe(_root), new AnalyticsOperationLog(_root), _clock);
+        var exportResult = await exports.PrepareAsync(
+            new ExportRequest("economics", "csv", SourceId.Mostaql.Value),
+            new ExportPolicy(100, AnalyticsLimits.MaxExportBytes));
+
+        Assert.True(exportResult.IsOk, exportResult.IsError ? exportResult.Error.ToString() : null);
+        using var prepared = exportResult.Value;
+        Assert.Equal(1, exportTracking.LeaseAcquisitions);
+        Assert.True(exportTracking.QueryCalls >= 2);
+        Assert.True(exportTracking.AllReadsUsedOperationLease);
+    }
+
+    [Fact]
+    public async Task Economics_query_computes_real_budget_midpoint_aggregate()
+    {
+        for (var index = 0; index < 10; index++)
+        {
+            SeedProject(SourceId.Mostaql, 100 + index, $"Synthetic {index}", (100 + index * 10).ToString(CultureInfo.InvariantCulture), "dotnet");
+        }
+
+        var result = await _dashboard.QueryAsync(new DashboardQuery("economics", SourceId.Mostaql.Value));
+
+        Assert.True(result.IsOk, result.IsError ? $"{result.Error} Cause: {result.Error.Cause}" : null);
+        Assert.Equal(10, result.Value.SampleCount);
+        var gmv = Assert.Single(result.Value.Data.Cards, card => card.Key == "estimated_gmv_mostaql");
+        Assert.Contains("1,450", gmv.Value, StringComparison.Ordinal);
+        Assert.Contains("ر.س", gmv.Value, StringComparison.Ordinal);
+        Assert.Contains("never realized", gmv.Definition, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public async Task Invalid_export_requests_fail_before_creating_files()
+    {
+        SeedProject(SourceId.Mostaql, 1, "Synthetic", "100");
+        var requests = new[]
+        {
+            new ExportRequest("overview", "json"),
+            new ExportRequest("not-a-page", "csv"),
+            new ExportRequest("overview", "csv", "not-a-source"),
+            new ExportRequest("overview", "csv", SourceId.Mostaql.Value, _clock.GetUtcNow().AddDays(-1), _clock.GetUtcNow().AddDays(-2)),
+            new ExportRequest("overview", "csv", SourceId.Mostaql.Value, Filters: new Dictionary<string, string> { ["unknown"] = "value" }),
+        };
+
+        foreach (var request in requests)
+        {
+            var result = await _exports.ExportAsync(request);
+            Assert.True(result.IsError, $"Request {request.Page}/{request.Format} unexpectedly succeeded.");
+            Assert.StartsWith("analytics.invalid_", result.Error.Code, StringComparison.Ordinal);
+        }
+
+        var exportDirectory = Path.Combine(_root, "tmp", "exports");
+        Assert.False(Directory.Exists(exportDirectory) && Directory.EnumerateFiles(exportDirectory).Any());
+    }
+
+    [Fact]
+    public async Task Csv_export_contains_real_header_and_escapes_spreadsheet_formulas()
+    {
+        SeedProject(SourceId.Mostaql, 5, "=HYPERLINK(\"https://example.invalid\")", "125");
+
+        var result = await _exports.ExportAsync(new ExportRequest("economics", "csv", SourceId.Mostaql.Value));
+
+        Assert.True(result.IsOk, result.IsError ? $"{result.Error} Cause: {result.Error.Cause}" : null);
+        Assert.Equal("text/csv; charset=utf-8", result.Value.ContentType);
+        var csv = Encoding.UTF8.GetString(result.Value.Content);
+        Assert.Contains("project_key", csv, StringComparison.Ordinal);
+        Assert.Contains("mostaql:5", csv, StringComparison.Ordinal);
+        Assert.Contains("'=HYPERLINK", csv, StringComparison.Ordinal);
+        Assert.DoesNotContain("session=", csv, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public async Task Parquet_export_has_signature_and_reads_back_with_duckdb()
+    {
+        SeedProject(SourceId.Mostaql, 9, "Parquet synthetic", "250");
+
+        var result = await _exports.ExportAsync(new ExportRequest("economics", "parquet", SourceId.Mostaql.Value));
+
+        Assert.True(result.IsOk, result.IsError ? $"{result.Error} Cause: {result.Error.Cause}" : null);
+        var bytes = result.Value.Content;
+        Assert.Equal("PAR1", Encoding.ASCII.GetString(bytes, 0, 4));
+        Assert.Equal("PAR1", Encoding.ASCII.GetString(bytes, bytes.Length - 4, 4));
+        var path = Path.Combine(_root, "readback-" + Guid.NewGuid().ToString("N") + ".parquet");
+        await File.WriteAllBytesAsync(path, bytes);
+        var count = await _projection.QueryRowsAsync(
+            "SELECT CAST(COUNT(*) AS BIGINT) AS count FROM read_parquet($path);",
+            [new("$path", path)], 1);
+        Assert.True(count.IsOk);
+        Assert.Equal(1, count.Value[0].Long("count"));
+    }
+
+    [Fact]
+    public async Task A_second_exclusive_export_is_rejected_while_first_is_prepared()
+    {
+        SeedProject(SourceId.Mostaql, 13, "Exclusive synthetic", "100");
+        var request = new ExportRequest("overview", "csv", SourceId.Mostaql.Value);
+        var first = await _exports.PrepareAsync(request, new ExportPolicy(100, AnalyticsLimits.MaxExportBytes));
+        Assert.True(first.IsOk);
+        using var prepared = first.Value;
+        var second = await _exports.ExportAsync(request);
+        Assert.True(second.IsError);
+        Assert.Equal("analytics.export_busy", second.Error.Code);
+    }
+
+    [Fact]
+    public async Task Parquet_archive_is_verified_and_rebuild_preserves_archive()
+    {
+        _ = new AdminIngestionStore(_sqliteFactory, _registry);
+        SeedProject(SourceId.Mostaql, 21, "Archive synthetic", "300",
+            discoveredAt: new DateTimeOffset(2026, 8, 15, 12, 0, 0, TimeSpan.Zero));
+        SeedSnapshot(SourceId.Mostaql, 21, new DateTimeOffset(2026, 8, 15, 12, 0, 0, TimeSpan.Zero), "Open", 4, "archive-21");
+        _clock.UtcNow = _clock.GetUtcNow().AddDays(-100);
+        var refreshed = await _projection.RefreshAsync();
+        Assert.True(refreshed.IsOk);
+        _clock.UtcNow = _clock.GetUtcNow().AddDays(100);
+
+        var archived = await _projection.ArchiveAsync();
+        Assert.True(archived.IsOk, archived.IsError ? archived.Error.ToString() : null);
+        Assert.True(File.Exists(Path.Combine(_options.ArchiveDirectory, "manifest.json")));
+        var partition = Path.Combine(_options.ArchiveDirectory, "observations_2026_08.parquet");
+        Assert.True(File.Exists(partition));
+        var signature = await File.ReadAllBytesAsync(partition);
+        Assert.Equal("PAR1", Encoding.ASCII.GetString(signature, 0, 4));
+        Assert.Equal(1, (await _projection.GetStatusAsync()).Value.ArchivePartitions);
+        Assert.Equal(1, await ObservationCountAsync());
+
+        var rebuilt = await _projection.RebuildAsync();
+        Assert.True(rebuilt.IsOk, rebuilt.IsError ? rebuilt.Error.ToString() : null);
+        Assert.Equal(1, await ObservationCountAsync());
+        Assert.Equal(1, (await _projection.GetStatusAsync()).Value.ArchivePartitions);
+    }
+
+    [Fact]
+    public async Task Authoritative_archive_prunes_verified_rows_and_rebuilds_from_archive_plus_late_delta()
+    {
+        _ = new AdminIngestionStore(_sqliteFactory, _registry);
+        var oldObservation = new DateTimeOffset(2026, 8, 15, 12, 0, 0, TimeSpan.Zero);
+        var lateObservation = oldObservation.AddDays(5);
+        SeedProject(SourceId.Mostaql, 61, "Authoritative archive synthetic", "300", discoveredAt: oldObservation);
+        SeedSnapshot(SourceId.Mostaql, 61, oldObservation, "Open", 4, "authoritative-old");
+
+        Assert.True((await _projection.RefreshAsync()).IsOk);
+        var archived = await _projection.ArchiveAsync();
+        Assert.True(archived.IsOk, archived.IsError ? archived.Error.ToString() : null);
+        Assert.Equal(0, await SqliteScalarAsync("SELECT COUNT(*) FROM project_snapshots;"));
+
+        var partition = Assert.Single(Directory.GetFiles(_options.ArchiveDirectory, "observations_2026_08*.parquet"));
+        var archivedRows = await _projection.QueryRowsAsync(
+            "SELECT event_id, title, description, snapshot_id, authoritative FROM read_parquet($path);",
+            [new("$path", partition)], 10);
+        Assert.True(archivedRows.IsOk, archivedRows.IsError ? archivedRows.Error.ToString() : null);
+        var archivedRow = Assert.Single(archivedRows.Value);
+        Assert.Equal("snapshot:1", archivedRow.Text("event_id"));
+        Assert.Equal("Authoritative archive synthetic", archivedRow.Text("title"));
+        Assert.Contains("Synthetic brief", archivedRow.Text("description"));
+        Assert.Equal(1, archivedRow.Long("snapshot_id"));
+        Assert.True(archivedRow.Bool("authoritative"));
+
+        SeedSnapshot(SourceId.Mostaql, 61, lateObservation, "Open", 7, "authoritative-late");
+        Assert.True((await _projection.RefreshAsync()).IsOk);
+        Assert.Equal(1, await SqliteScalarAsync("SELECT COUNT(*) FROM project_snapshots;"));
+        Assert.Equal(2, await ObservationCountAsync());
+
+        Assert.True((await _projection.RebuildAsync()).IsOk);
+        Assert.Equal(2, await ObservationCountAsync());
+        Assert.Equal(1, await SqliteScalarAsync("SELECT COUNT(*) FROM project_snapshots;"));
+
+        Assert.True((await _projection.ArchiveAsync()).IsOk);
+        Assert.Equal(0, await SqliteScalarAsync("SELECT COUNT(*) FROM project_snapshots;"));
+        Assert.Equal(1, (await _projection.GetStatusAsync()).Value.ArchivePartitions);
+
+        Assert.True((await _projection.RebuildAsync()).IsOk);
+        Assert.Equal(2, await ObservationCountAsync());
+    }
+
+    [Fact]
+    public async Task Maintenance_and_rollup_jobs_complete_on_synthetic_store()
+    {
+        SeedProject(SourceId.Mostaql, 31, "Maintenance synthetic", "400");
+        var maintained = await _projection.MaintainAsync();
+        var rolledUp = await _projection.RefreshRollupsAsync();
+        var health = await _projection.CheckHealthAsync();
+        Assert.True(maintained.IsOk, maintained.IsError ? maintained.Error.ToString() : null);
+        Assert.True(rolledUp.IsOk);
+        Assert.True(health.IsOk);
+    }
+
+    private async Task SeedPopulatedFixtureAsync()
+    {
+        _ = new AdminIngestionStore(_sqliteFactory, _registry);
+        string[] skills = ["AI / LLM & RAG", ".NET / Blazor", "n8n / Automation", "UI / UX"];
+        decimal[] budgets = [150, 300, 750, 1_200, 2_500, 80];
+        var now = _clock.GetUtcNow();
+
+        using (var sqlite = _sqliteFactory.CreateConnection())
+        {
+            using var command = sqlite.CreateCommand();
+            command.CommandText = """
+                INSERT OR IGNORE INTO owners
+                    (owner_id, source_id, name, rating, completed_projects_count,
+                     hiring_rate_percent, last_seen_at)
+                VALUES
+                    (7001, 'mostaql', 'Fixture Owner One', 4.9, 48, 82.5, $now),
+                    (7002, 'mostaql', 'Fixture Owner Two', 4.6, 31, 73.0, $now);
+                """;
+            command.Parameters.AddWithValue("$now", now.ToString("O", CultureInfo.InvariantCulture));
+            command.ExecuteNonQuery();
+        }
+
+        for (var index = 0; index < 24; index++)
+        {
+            var siteProjectId = 5_000L + index;
+            var discovered = now.AddDays(-(index % 14)).AddHours(-((index * 7) % 24)).AddMinutes(-((index * 13) % 60));
+            var budget = budgets[index % budgets.Length].ToString(CultureInfo.InvariantCulture);
+            SeedProject(SourceId.Mostaql, siteProjectId, $"Fixture project {index + 1:00}", budget,
+                skills[0], discovered);
+
+            using var sqlite = _sqliteFactory.CreateConnection();
+            using var command = sqlite.CreateCommand();
+            command.CommandText = """
+                UPDATE projects
+                SET owner_id = $ownerId,
+                    client_name = $clientName,
+                    description = $description,
+                    proposal_count = $proposals,
+                    project_status = $status
+                WHERE source_id = 'mostaql' AND site_project_id = $siteProjectId;
+
+                INSERT INTO admin_project_state
+                    (source_id, site_project_id, first_observed_at_utc, current_status,
+                     current_proposal_count, tracking_state, lane, scheduled_interval_min,
+                     last_observed_at_utc)
+                VALUES
+                    ('mostaql', $siteProjectId, $discovered, $status, $proposals,
+                     'Active', $lane, 2, $enriched);
+
+                INSERT INTO admin_work_items
+                    (source_id, site_project_id, kind, status, lane, due_at_utc,
+                     attempt_count, created_at_utc, completed_at_utc)
+                VALUES
+                    ('mostaql', $siteProjectId, 'enrichment', $workStatus, $lane,
+                     $now, $attempts, $discovered, $completedAt);
+                """;
+            var wordCount = new[] { 24, 64, 180, 420 }[index % 4];
+            var workStatus = index < 4 ? "pending" : index < 6 ? "retryable" : index == 6 ? "failed" : "completed";
+            command.Parameters.AddWithValue("$ownerId", index % 2 == 0 ? 7001 : 7002);
+            command.Parameters.AddWithValue("$clientName", index % 2 == 0 ? "Fixture Owner One" : "Fixture Owner Two");
+            command.Parameters.AddWithValue("$description", string.Join(" ", Enumerable.Repeat("fixture", wordCount)));
+            command.Parameters.AddWithValue("$proposals", (index * 7) % 31);
+            command.Parameters.AddWithValue("$status", index % 5 == 0 ? "InProgress" : "Open");
+            command.Parameters.AddWithValue("$siteProjectId", siteProjectId);
+            command.Parameters.AddWithValue("$lane", 1 + (index % 3));
+            command.Parameters.AddWithValue("$discovered", discovered.ToString("O", CultureInfo.InvariantCulture));
+            command.Parameters.AddWithValue("$enriched", discovered.AddMinutes(5).ToString("O", CultureInfo.InvariantCulture));
+            command.Parameters.AddWithValue("$workStatus", workStatus);
+            command.Parameters.AddWithValue("$attempts", index % 3);
+            command.Parameters.AddWithValue("$now", now.ToString("O", CultureInfo.InvariantCulture));
+            command.Parameters.AddWithValue("$completedAt", workStatus == "completed" ? now.ToString("O", CultureInfo.InvariantCulture) : (object)DBNull.Value);
+            command.ExecuteNonQuery();
+            foreach (var skill in skills.Skip(1))
+            {
+                command.CommandText = "INSERT INTO project_skills (project_id, name, url) VALUES ($siteProjectId, $skill, NULL);";
+                command.Parameters.Clear();
+                command.Parameters.AddWithValue("$siteProjectId", siteProjectId);
+                command.Parameters.AddWithValue("$skill", skill);
+                command.ExecuteNonQuery();
+            }
+
+            if (index % 3 == 0)
+            {
+                command.CommandText = """
+                    INSERT INTO assets (project_id, file_name, url, size_bytes, extension, requires_auth)
+                    VALUES ($siteProjectId, $fileName, $url, $size, 'pdf', 0);
+                    """;
+                command.Parameters.Clear();
+                command.Parameters.AddWithValue("$siteProjectId", siteProjectId);
+                command.Parameters.AddWithValue("$fileName", $"fixture-{siteProjectId}.pdf");
+                command.Parameters.AddWithValue("$url", $"https://example.invalid/assets/{siteProjectId}.pdf");
+                command.Parameters.AddWithValue("$size", 50_000 + index);
+                command.ExecuteNonQuery();
+            }
+
+            SeedSnapshot(SourceId.Mostaql, siteProjectId, discovered, index % 5 == 0 ? "InProgress" : "Open",
+                (index * 7) % 31, $"fixture-snapshot-{siteProjectId}-1");
+            SeedSnapshot(SourceId.Mostaql, siteProjectId, discovered.AddHours(6), "Open",
+                ((index * 7) % 31) + 3, $"fixture-snapshot-{siteProjectId}-2");
+        }
+
+        var refreshed = await _projection.RefreshAsync();
+        Assert.True(refreshed.IsOk, refreshed.IsError ? $"{refreshed.Error} Cause: {refreshed.Error.Cause}" : null);
+        var actualProjects = await _projection.QueryRowsAsync(
+            "SELECT CAST(COUNT(*) AS BIGINT) AS count FROM projection_projects;", [], 1);
+        Assert.True(refreshed.Value.ProjectedProjects == 24,
+            $"Metadata projects={refreshed.Value.ProjectedProjects}; table projects={actualProjects.Value[0].Long("count")}.");
+    }
+
+    private void SeedSnapshot(
+        SourceId source,
+        long siteProjectId,
+        DateTimeOffset observedAtUtc,
+        string status,
+        int proposalCount,
+        string contentHash)
+    {
+        var internalId = _registry.ToInternalId(new SourceProjectId(source, siteProjectId));
+        using var sqlite = _sqliteFactory.CreateConnection();
+        using var command = sqlite.CreateCommand();
+        command.CommandText = """
+            INSERT OR IGNORE INTO project_snapshots
+                (source_id, site_project_id, project_id, observed_at_utc, status,
+                 proposal_count, budget_raw, description_hash, content_hash,
+                 enrichment_status, auth_mode, fencing_token)
+            VALUES
+                ($source, $siteProjectId, $projectId, $observedAt, $status,
+                 $proposalCount, '150', 'description-hash', $contentHash,
+                 'Enriched', 'anonymous', 'snapshot-test');
+            """;
+        command.Parameters.AddWithValue("$source", source.Value);
+        command.Parameters.AddWithValue("$siteProjectId", siteProjectId);
+        command.Parameters.AddWithValue("$projectId", internalId);
+        command.Parameters.AddWithValue("$observedAt", observedAtUtc.ToString("O", CultureInfo.InvariantCulture));
+        command.Parameters.AddWithValue("$status", status);
+        command.Parameters.AddWithValue("$proposalCount", proposalCount);
+        command.Parameters.AddWithValue("$contentHash", contentHash);
+        command.ExecuteNonQuery();
+    }
+
+    private static async Task<IReadOnlyList<ObservationHistory>> ReadObservationHistoryAsync(
+        DuckDbAnalyticsProjection projection)
+    {
+        var result = await projection.QueryRowsAsync(
+            "SELECT event_id, observed_at, proposal_count FROM analytics_observations ORDER BY observed_at, event_id;",
+            [], 10);
+        Assert.True(result.IsOk, result.IsError ? result.Error.ToString() : null);
+        return result.Value.Select(row => new ObservationHistory(
+            row.Text("event_id"),
+            row.NullableUtcDateTime("observed_at") ?? throw new InvalidOperationException("Missing observation timestamp."),
+            row.Int("proposal_count"))).ToArray();
+    }
+
+    private void SeedProject(
+        SourceId source,
+        long siteProjectId,
+        string title,
+        string budget,
+        string? skill = null,
+        DateTimeOffset? discoveredAt = null)
+    {
+        var internalId = _registry.ToInternalId(new SourceProjectId(source, siteProjectId));
+        var discovered = discoveredAt ?? _clock.GetUtcNow().AddHours(-1);
+        using var sqlite = _sqliteFactory.CreateConnection();
+        using var command = sqlite.CreateCommand();
+        command.CommandText = """
+            INSERT INTO projects
+                (project_id, source_id, site_project_id, title, url, publish_time_number, publish_time_text,
+                 proposal_count, proposal_count_text, description, budget, delivery_days, project_status,
+                 enrichment_status, discovered_at, enriched_at)
+            VALUES
+                ($id, $source, $site_id, $title, $url, 5, '5 minutes ago', 4, '4 offers',
+                 'Synthetic brief with enough words for a deterministic analytics test and no personal data.',
+                 $budget, 7, 'Open', 'Enriched', $discovered, $enriched);
+            """;
+        command.Parameters.AddWithValue("$id", internalId);
+        command.Parameters.AddWithValue("$source", source.Value);
+        command.Parameters.AddWithValue("$site_id", siteProjectId);
+        command.Parameters.AddWithValue("$title", title);
+        command.Parameters.AddWithValue("$url", $"https://example.invalid/{source.Value}/{siteProjectId}");
+        command.Parameters.AddWithValue("$budget", budget);
+        command.Parameters.AddWithValue("$discovered", discovered.ToString("O", CultureInfo.InvariantCulture));
+        command.Parameters.AddWithValue("$enriched", discovered.AddMinutes(1).ToString("O", CultureInfo.InvariantCulture));
+        command.ExecuteNonQuery();
+
+        if (!string.IsNullOrWhiteSpace(skill))
+        {
+            using var skillCommand = sqlite.CreateCommand();
+            skillCommand.CommandText = "INSERT INTO project_skills (project_id, name, url) VALUES ($id, $name, NULL);";
+            skillCommand.Parameters.AddWithValue("$id", internalId);
+            skillCommand.Parameters.AddWithValue("$name", skill);
+            skillCommand.ExecuteNonQuery();
+        }
+    }
+
+    private async Task<long> SqliteScalarAsync(string sql)
+    {
+        using var sqlite = _sqliteFactory.CreateConnection();
+        using var command = sqlite.CreateCommand();
+        command.CommandText = sql;
+        return Convert.ToInt64(await command.ExecuteScalarAsync());
+    }
+
+    private async Task<long> ObservationCountAsync()
+    {
+        var result = await _projection.QueryRowsAsync(
+            "SELECT CAST(COUNT(*) AS BIGINT) AS count FROM analytics_observations;", [], 1);
+        Assert.True(result.IsOk, result.IsError ? $"{result.Error} Cause: {result.Error.Cause}" : null);
+        return result.Value[0].Long("count");
+    }
+
+    public void Dispose()
+    {
+        _projection.Dispose();
+        try
+        {
+            Directory.Delete(_root, recursive: true);
+        }
+        catch (IOException)
+        {
+            // A failed native handle release must not mask the test's actual assertion.
+        }
+    }
+
+    private sealed record ObservationHistory(string EventId, DateTime ObservedAtUtc, int ProposalCount);
+
+    private sealed class LeaseTrackingProjection(IAnalyticsProjection inner) : IAnalyticsProjection
+    {
+        private AnalyticsReadLease? _operationLease;
+
+        public int LeaseAcquisitions { get; private set; }
+        public int QueryCalls { get; private set; }
+        public bool AllReadsUsedOperationLease { get; private set; } = true;
+
+        public async Task<Result<AnalyticsReadLease>> AcquireReadLeaseAsync(CancellationToken cancellationToken = default)
+        {
+            var result = await inner.AcquireReadLeaseAsync(cancellationToken);
+            if (result.IsOk)
+            {
+                LeaseAcquisitions++;
+                _operationLease = result.Value;
+            }
+
+            return result;
+        }
+
+        public Task<Result<ProjectionStatus>> EnsureFreshAsync(
+            TimeSpan maximumAge,
+            CancellationToken cancellationToken = default,
+            AnalyticsReadLease? readLease = null)
+        {
+            NoteLease(readLease);
+            return inner.EnsureFreshAsync(maximumAge, cancellationToken, readLease);
+        }
+
+        public Task<Result<IReadOnlyList<AnalyticsRow>>> QueryRowsAsync(
+            string sql,
+            IReadOnlyList<AnalyticsParameter> parameters,
+            int maximumRows,
+            CancellationToken cancellationToken = default,
+            AnalyticsReadLease? readLease = null)
+        {
+            QueryCalls++;
+            NoteLease(readLease);
+            return inner.QueryRowsAsync(sql, parameters, maximumRows, cancellationToken, readLease);
+        }
+
+        public Task<Result<long>> StreamRowsAsync(
+            string sql,
+            IReadOnlyList<AnalyticsParameter> parameters,
+            Func<DuckDBDataReader, CancellationToken, Task> consume,
+            CancellationToken cancellationToken = default,
+            AnalyticsReadLease? readLease = null)
+        {
+            QueryCalls++;
+            NoteLease(readLease);
+            return inner.StreamRowsAsync(sql, parameters, consume, cancellationToken, readLease);
+        }
+
+        public Task<Result<bool>> CopyParquetAsync(
+            string selectSql,
+            IReadOnlyList<AnalyticsParameter> parameters,
+            string destinationPath,
+            CancellationToken cancellationToken = default,
+            AnalyticsReadLease? readLease = null)
+        {
+            QueryCalls++;
+            NoteLease(readLease);
+            return inner.CopyParquetAsync(selectSql, parameters, destinationPath, cancellationToken, readLease);
+        }
+
+        public Task<Result<ProjectionStatus>> RefreshAsync(CancellationToken cancellationToken = default, bool rebuild = false) =>
+            inner.RefreshAsync(cancellationToken, rebuild);
+
+        public Task<Result<ProjectionStatus>> GetStatusAsync(CancellationToken cancellationToken = default) =>
+            inner.GetStatusAsync(cancellationToken);
+
+        public Task<Result<bool>> RebuildAsync(CancellationToken cancellationToken = default) =>
+            inner.RebuildAsync(cancellationToken);
+
+        public Task<Result<bool>> ArchiveAsync(CancellationToken cancellationToken = default) =>
+            inner.ArchiveAsync(cancellationToken);
+
+        public Task<Result<bool>> MaintainAsync(CancellationToken cancellationToken = default) =>
+            inner.MaintainAsync(cancellationToken);
+
+        public Task<Result<bool>> RefreshRollupsAsync(CancellationToken cancellationToken = default) =>
+            inner.RefreshRollupsAsync(cancellationToken);
+
+        public Task<Result<bool>> CheckHealthAsync(CancellationToken cancellationToken = default) =>
+            inner.CheckHealthAsync(cancellationToken);
+
+        private void NoteLease(AnalyticsReadLease? readLease)
+        {
+            if (_operationLease is null || !ReferenceEquals(_operationLease, readLease))
+            {
+                AllReadsUsedOperationLease = false;
+            }
+        }
+    }
+
+    private sealed class MutableTimeProvider(DateTimeOffset utcNow) : TimeProvider
+    {
+        public DateTimeOffset UtcNow { get; set; } = utcNow;
+
+        public override DateTimeOffset GetUtcNow() => UtcNow;
+    }
+}

@@ -1,0 +1,306 @@
+using Microsoft.Data.Sqlite;
+using MostaqlK.Admin.Analytics;
+using MostaqlK.Admin.Configuration;
+using MostaqlK.Admin.Ingestion;
+using MostaqlK.Admin.Persistence;
+using MostaqlK.Core.Sources;
+using MostaqlK.Infrastructure.Database;
+using MostaqlK.Sources.Mostaql;
+
+namespace MostaqlK.Admin.Tests;
+
+public sealed class AnalyticsPersistenceTests : IDisposable
+{
+    private readonly string _root = Path.Combine(Path.GetTempPath(), "mostaqlk-analytics-persistence-" + Guid.NewGuid().ToString("N"));
+
+    public AnalyticsPersistenceTests() => Directory.CreateDirectory(_root);
+
+    [Fact]
+    public async Task Legacy_outbox_is_migrated_without_data_loss_and_backfilled_for_incremental_projection()
+    {
+        var options = new AdminOptions { DataRoot = _root };
+        var factory = new SqliteConnectionFactory(options.LiveDatabasePath, ensureSchema: false);
+        await AdminSchemaInstaller.InstallAsync(factory);
+        await DowngradeOutboxShapeAsync(factory);
+
+        var registry = new SourceRegistry([MostaqlSource.Instance]);
+        var projectId = registry.ToInternalId(new SourceProjectId(SourceId.Mostaql, 701));
+        using (var sqlite = factory.CreateConnection())
+        {
+            using var command = sqlite.CreateCommand();
+            command.CommandText = """
+                INSERT INTO projects
+                    (project_id, source_id, site_project_id, title, url, description, enrichment_status, discovered_at)
+                VALUES
+                    ($id, 'mostaql', 701, 'Legacy migration synthetic', 'https://example.invalid/701',
+                     'Legacy description', 'Enriched', '2026-11-28T10:00:00Z');
+                INSERT INTO project_snapshots
+                    (source_id, site_project_id, project_id, observed_at_utc, content_hash,
+                     enrichment_status, auth_mode, fencing_token)
+                VALUES
+                    ('mostaql', 701, $id, '2026-11-28T10:00:00Z', 'legacy-snapshot',
+                     'Enriched', 'anonymous', 'legacy-test');
+                """;
+            command.Parameters.AddWithValue("$id", projectId);
+            command.ExecuteNonQuery();
+        }
+
+        await AdminSchemaInstaller.InstallAsync(factory);
+
+        Assert.Equal(1L, Convert.ToInt64(await ScalarAsync(factory,
+            "SELECT COUNT(*) FROM ingestion_outbox WHERE event_id = 'legacy-event';")));
+        Assert.Equal(1L, Convert.ToInt64(await ScalarAsync(factory,
+            "SELECT COUNT(*) FROM ingestion_outbox WHERE event_id = 'snapshot:1';")));
+        Assert.Equal(1L, Convert.ToInt64(await ScalarAsync(factory,
+            "SELECT COUNT(*) FROM ingestion_outbox WHERE event_id = 'backfill:project:' || $id;",
+            ("$id", projectId))));
+        Assert.Equal("Legacy migration synthetic", await ScalarAsync(factory,
+            "SELECT title FROM project_snapshots WHERE source_id = 'mostaql' AND site_project_id = 701;"));
+
+        var projection = new DuckDbAnalyticsProjection(
+            factory,
+            options,
+            new AnalyticsOperationLog(_root),
+            new AnalyticsResourceProbe(_root));
+        using (projection)
+        {
+            var refreshed = await projection.RefreshAsync();
+            Assert.True(refreshed.IsOk, refreshed.IsError ? refreshed.Error.ToString() : null);
+            Assert.Equal(1, refreshed.Value.ProjectedProjects);
+            Assert.Equal(1, refreshed.Value.ProjectedObservations);
+        }
+
+        Assert.Equal(0L, Convert.ToInt64(await ScalarAsync(factory,
+            "SELECT COUNT(*) FROM ingestion_outbox WHERE processed_at IS NULL;")));
+        Assert.Equal(1L, Convert.ToInt64(await ScalarAsync(factory,
+            """
+            SELECT COUNT(*) FROM projection_watermarks
+            WHERE source_id = 'mostaql' AND last_sequence = source_sequence AND source_sequence > 0;
+            """)));
+    }
+
+    [Fact]
+    public async Task Snapshot_and_outbox_writes_roll_back_together()
+    {
+        var options = new AdminOptions { DataRoot = _root };
+        var factory = new SqliteConnectionFactory(options.LiveDatabasePath, ensureSchema: false);
+        await AdminSchemaInstaller.InstallAsync(factory);
+        var registry = new SourceRegistry([MostaqlSource.Instance]);
+        var projectId = registry.ToInternalId(new SourceProjectId(SourceId.Mostaql, 702));
+        using (var sqlite = factory.CreateConnection())
+        {
+            using var command = sqlite.CreateCommand();
+            command.CommandText = """
+                INSERT INTO projects
+                    (project_id, source_id, site_project_id, title, url, enrichment_status, discovered_at)
+                VALUES
+                    ($id, 'mostaql', 702, 'Transactional synthetic', 'https://example.invalid/702', 'Enriched', '2026-11-28T10:00:00Z');
+                """;
+            command.Parameters.AddWithValue("$id", projectId);
+            command.ExecuteNonQuery();
+        }
+
+        var before = await ScalarAsync(factory, "SELECT COUNT(*) FROM ingestion_outbox;");
+        using (var sqlite = factory.CreateConnection())
+        {
+            using var transaction = sqlite.BeginTransaction();
+            using var command = sqlite.CreateCommand();
+            command.Transaction = transaction;
+            command.CommandText = """
+                INSERT INTO project_snapshots
+                    (source_id, site_project_id, project_id, observed_at_utc, content_hash,
+                     enrichment_status, auth_mode, fencing_token)
+                VALUES
+                    ('mostaql', 702, $id, '2026-11-28T10:01:00Z', 'rolled-back',
+                     'Enriched', 'anonymous', 'transaction-test');
+                INSERT INTO project_snapshots
+                    (source_id, site_project_id, project_id, observed_at_utc, content_hash,
+                     enrichment_status, auth_mode, fencing_token)
+                VALUES
+                    ('mostaql', 702, $id, '2026-11-28T10:01:00Z', 'rolled-back',
+                     'Enriched', 'anonymous', 'transaction-test');
+                """;
+            command.Parameters.AddWithValue("$id", projectId);
+            Assert.Throws<SqliteException>(() => command.ExecuteNonQuery());
+            transaction.Rollback();
+        }
+
+        Assert.Equal(Convert.ToInt64(before), Convert.ToInt64(await ScalarAsync(factory, "SELECT COUNT(*) FROM ingestion_outbox;")));
+        Assert.Equal(0L, Convert.ToInt64(await ScalarAsync(factory,
+            "SELECT COUNT(*) FROM project_snapshots WHERE content_hash = 'rolled-back';")));
+    }
+
+    [Fact]
+    public async Task Incremental_projection_updates_current_facts_relations_and_deletes()
+    {
+        var options = new AdminOptions { DataRoot = _root };
+        var factory = new SqliteConnectionFactory(options.LiveDatabasePath, ensureSchema: false);
+        await AdminSchemaInstaller.InstallAsync(factory);
+        var registry = new SourceRegistry([MostaqlSource.Instance]);
+        var projectId = registry.ToInternalId(new SourceProjectId(SourceId.Mostaql, 703));
+        using (var sqlite = factory.CreateConnection())
+        {
+            using var command = sqlite.CreateCommand();
+            command.CommandText = """
+                INSERT INTO projects
+                    (project_id, source_id, site_project_id, title, url, description, enrichment_status, discovered_at)
+                VALUES
+                    ($id, 'mostaql', 703, 'Before incremental update', 'https://example.invalid/703',
+                     'Incremental synthetic', 'Enriched', '2026-11-28T10:00:00Z');
+                INSERT INTO project_snapshots
+                    (source_id, site_project_id, project_id, observed_at_utc, content_hash,
+                     enrichment_status, auth_mode, fencing_token)
+                VALUES
+                    ('mostaql', 703, $id, '2026-11-28T10:00:00Z', 'incremental-original',
+                     'Enriched', 'anonymous', 'incremental-test');
+                """;
+            command.Parameters.AddWithValue("$id", projectId);
+            command.ExecuteNonQuery();
+        }
+
+        using var projection = new DuckDbAnalyticsProjection(
+            factory,
+            options,
+            new AnalyticsOperationLog(_root),
+            new AnalyticsResourceProbe(_root));
+        var first = await projection.RefreshAsync();
+        Assert.True(first.IsOk, first.IsError ? first.Error.ToString() : null);
+        Assert.Equal(1, first.Value.ProjectedProjects);
+        Assert.Equal(1, first.Value.ProjectedObservations);
+
+        using (var sqlite = factory.CreateConnection())
+        {
+            using var command = sqlite.CreateCommand();
+            command.CommandText = """
+                UPDATE projects SET title = 'After incremental update' WHERE project_id = $id;
+                INSERT INTO project_skills (project_id, name, url) VALUES ($id, 'Incremental skill', NULL);
+                """;
+            command.Parameters.AddWithValue("$id", projectId);
+            command.ExecuteNonQuery();
+        }
+
+        var second = await projection.RefreshAsync();
+        Assert.True(second.IsOk, second.IsError ? second.Error.ToString() : null);
+        Assert.Equal(1, second.Value.ProjectedProjects);
+        Assert.Equal(1, second.Value.ProjectedObservations);
+        var projects = await projection.QueryRowsAsync(
+            "SELECT title FROM projection_projects WHERE source_id = 'mostaql' AND project_key = 'mostaql:703';",
+            [], 1);
+        Assert.True(projects.IsOk, projects.IsError ? projects.Error.ToString() : null);
+        Assert.Equal("After incremental update", Assert.Single(projects.Value).Text("title"));
+        var skills = await projection.QueryRowsAsync(
+            "SELECT skill_name FROM projection_project_skills WHERE source_id = 'mostaql' AND project_key = 'mostaql:703';",
+            [], 10);
+        Assert.True(skills.IsOk, skills.IsError ? skills.Error.ToString() : null);
+        Assert.Equal("Incremental skill", Assert.Single(skills.Value).Text("skill_name"));
+
+        using (var sqlite = factory.CreateConnection())
+        {
+            using var command = sqlite.CreateCommand();
+            command.CommandText = """
+                DELETE FROM project_skills WHERE project_id = $id;
+                DELETE FROM project_snapshots WHERE project_id = $id;
+                DELETE FROM projects WHERE project_id = $id;
+                """;
+            command.Parameters.AddWithValue("$id", projectId);
+            command.ExecuteNonQuery();
+        }
+
+        var third = await projection.RefreshAsync();
+        Assert.True(third.IsOk, third.IsError ? third.Error.ToString() : null);
+        Assert.Equal(0, third.Value.ProjectedProjects);
+        Assert.Equal(0, third.Value.ProjectedObservations);
+        Assert.Equal(0L, Convert.ToInt64(await ScalarAsync(factory,
+            "SELECT COUNT(*) FROM ingestion_outbox WHERE processed_at IS NULL;")));
+    }
+
+    private static async Task DowngradeOutboxShapeAsync(SqliteConnectionFactory factory)
+    {
+        using var sqlite = factory.CreateConnection();
+        var triggers = new List<string>();
+        using (var read = sqlite.CreateCommand())
+        {
+            read.CommandText = "SELECT name FROM sqlite_master WHERE type = 'trigger';";
+            await using var reader = await read.ExecuteReaderAsync();
+            while (await reader.ReadAsync())
+            {
+                triggers.Add(reader.GetString(0));
+            }
+        }
+
+        using var transaction = sqlite.BeginTransaction();
+        foreach (var trigger in triggers)
+        {
+            using var drop = sqlite.CreateCommand();
+            drop.Transaction = transaction;
+            drop.CommandText = $"DROP TRIGGER IF EXISTS \"{trigger.Replace("\"", "\"\"", StringComparison.Ordinal)}\";";
+            drop.ExecuteNonQuery();
+        }
+
+        using (var command = sqlite.CreateCommand())
+        {
+            command.Transaction = transaction;
+            command.CommandText = """
+                DROP TABLE ingestion_outbox;
+                CREATE TABLE ingestion_outbox (
+                    id TEXT PRIMARY KEY,
+                    source_id TEXT NOT NULL,
+                    event_type TEXT NOT NULL,
+                    aggregate_key TEXT NOT NULL,
+                    payload_json TEXT NOT NULL,
+                    created_at TEXT NOT NULL,
+                    processed_at TEXT,
+                    attempts INTEGER NOT NULL DEFAULT 0,
+                    last_error_code TEXT
+                );
+                INSERT INTO ingestion_outbox
+                    (id, source_id, event_type, aggregate_key, payload_json, created_at)
+                VALUES
+                    ('legacy-event', 'mostaql', 'legacy', 'legacy', '{}', '2026-11-01T00:00:00Z');
+
+                DROP TABLE projection_watermarks;
+                CREATE TABLE projection_watermarks (
+                    projection_name TEXT PRIMARY KEY,
+                    source_id TEXT NOT NULL,
+                    watermark_utc TEXT NOT NULL,
+                    updated_at TEXT NOT NULL
+                );
+                INSERT INTO projection_watermarks VALUES
+                    ('duckdb-analytics', 'mostaql', '2026-11-01T00:00:00Z', '2026-11-01T00:00:00Z');
+
+                DROP TABLE analytics_outbox_backfill;
+                """;
+            command.ExecuteNonQuery();
+        }
+
+        transaction.Commit();
+    }
+
+    private static async Task<object?> ScalarAsync(
+        SqliteConnectionFactory factory,
+        string sql,
+        params (string Name, object? Value)[] parameters)
+    {
+        using var sqlite = factory.CreateConnection();
+        using var command = sqlite.CreateCommand();
+        command.CommandText = sql;
+        foreach (var (name, value) in parameters)
+        {
+            command.Parameters.AddWithValue(name, value ?? DBNull.Value);
+        }
+
+        return await command.ExecuteScalarAsync();
+    }
+
+    public void Dispose()
+    {
+        SqliteConnection.ClearAllPools();
+        try
+        {
+            Directory.Delete(_root, recursive: true);
+        }
+        catch (IOException)
+        {
+        }
+    }
+}

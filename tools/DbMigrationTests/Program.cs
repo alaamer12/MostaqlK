@@ -13,6 +13,9 @@ namespace DbMigrationTests;
 /// </summary>
 internal static class Program
 {
+    /// <summary>Mirrors <c>SqliteConnectionFactory.CurrentSchemaVersion</c>.</summary>
+    private const int CurrentSchemaVersion = 7;
+
     private static int _failures;
 
     private static int Main(string[] args)
@@ -38,6 +41,7 @@ internal static class Program
             TestIdempotentRerun(Path.Combine(dir, "upgrade.db"));
             TestFreshInstallLandsAtV2(Path.Combine(dir, "fresh.db"));
             TestFreshInstallHasExecutorColumn(Path.Combine(dir, "fresh2.db"));
+            TestV5ToV6BacklogOutcomeUpgrade(Path.Combine(dir, "v5.db"));
             TestV3ToV4ExecutorUpgrade(Path.Combine(dir, "v3.db"));
             TestCrossSourceCollision(Path.Combine(dir, "upgrade.db"));
             TestNafezlyBandCoexistence(Path.Combine(dir, "coexist.db"));
@@ -72,17 +76,21 @@ internal static class Program
         using (var connection = factory.CreateConnection())
         {
             var version = GetUserVersion(connection);
-            Check(version == 5, $"user_version is 5 after full upgrade chain (got {version})");
+            Check(version == CurrentSchemaVersion, $"user_version is {CurrentSchemaVersion} after full upgrade chain (got {version})");
 
             var columns = ReadColumnNames(connection, "projects");
             Check(columns.Contains("source_id") && columns.Contains("site_project_id"), "projects has source_id + site_project_id");
             Check(columns.Contains("client_meta"), "projects has the v5 client_meta column");
             Check(ReadColumnNames(connection, "owners").Contains("source_id"), "owners has source_id");
             Check(ReadColumnNames(connection, "discovery_backlog").Contains("source_id"), "discovery_backlog has source_id");
+            var backlogColumns = ReadColumnNames(connection, "discovery_backlog");
+            Check(backlogColumns.Contains("status") && backlogColumns.Contains("last_error_code") && backlogColumns.Contains("last_error_at"),
+                "discovery_backlog has durable outcome columns");
 
             var indexNames = ReadIndexNames(connection, "projects");
             Check(indexNames.Contains("ux_projects_source_site"), "unique index ux_projects_source_site exists");
-            Check(ReadIndexNames(connection, "owners").Contains("ux_owners_source_owner"), "unique index ux_owners_source_owner exists");
+            Check(SingleScalar(connection, "SELECT instr(sql, 'PRIMARY KEY (source_id, owner_id)') FROM sqlite_master WHERE type = 'table' AND name = 'owners';") > 0,
+                "owners is keyed by the composite (source_id, owner_id)");
 
             var backlogPk = ReadPrimaryKeyColumns(connection, "discovery_backlog");
             Check(backlogPk.SequenceEqual(["source_id", "project_id"]),
@@ -115,7 +123,7 @@ internal static class Program
         var factory = new SqliteConnectionFactory(dbPath);
         using (var connection = factory.CreateConnection())
         {
-            Check(GetUserVersion(connection) == 5, "user_version stays 5");
+            Check(GetUserVersion(connection) == CurrentSchemaVersion, "user_version stays current");
         }
 
         var afterCounts = ReadCounts(dbPath);
@@ -132,11 +140,14 @@ internal static class Program
         var factory = new SqliteConnectionFactory(dbPath);
         using var connection = factory.CreateConnection();
 
-        Check(GetUserVersion(connection) == 5, "fresh db reaches the current user_version without running numbered steps");
+        Check(GetUserVersion(connection) == CurrentSchemaVersion, "fresh db reaches the current user_version without running numbered steps");
 
         var columns = ReadColumnNames(connection, "projects");
         Check(columns.Contains("source_id") && columns.Contains("site_project_id"), "fresh projects table already carries the v2 columns");
         Check(columns.Contains("client_meta"), "fresh projects table carries the v5 client_meta column");
+        var backlogColumns = ReadColumnNames(connection, "discovery_backlog");
+        Check(backlogColumns.Contains("status") && backlogColumns.Contains("last_error_code") && backlogColumns.Contains("last_error_at"),
+            "fresh discovery_backlog table carries durable outcome columns");
 
         // A fresh-schema projects table declares source_id NOT NULL without a DEFAULT, so a
         // source-blind insert must fail (v1's bare insert can no longer sneak through).
@@ -279,9 +290,10 @@ internal static class Program
             """;
         Check(InsertRejected(connection, dupProjectSql), "duplicate (nafezly, 101) rejected by ux_projects_source_site");
 
-        // Owners are keyed by a band-differentiated INTERNAL owner id (mostaql 900, nafezly band+900),
-        // so two sources' owners never collide on the owner_id PK; ux_owners_source_owner is the
-        // enforceable composite identity that also rejects a re-insert of the same (source, owner) pair.
+        // Owners are keyed by a band-differentiated INTERNAL owner id (mostaql 900, nafezly band+900).
+        // The v7 composite primary key makes the band scheme a convenience rather than the only guard:
+        // two sources may store the same numeric owner_id without overwriting each other, and a re-insert
+        // of the same (source, owner) pair is still rejected.
         using (var owners = connection.CreateCommand())
         {
             owners.CommandText = """
@@ -297,7 +309,24 @@ internal static class Program
         var dupOwnerSql = """
             INSERT INTO owners (owner_id, source_id, name, last_seen_at) VALUES (1000000000900, 'nafezly', 'dup', '2026-10-21T10:00:00Z');
             """;
-        Check(InsertRejected(connection, dupOwnerSql), "re-insert of (nafezly, band owner id) rejected (owner_id PK + ux_owners_source_owner)");
+        Check(InsertRejected(connection, dupOwnerSql), "re-insert of (nafezly, band owner id) rejected by the composite owner key");
+
+        using (var collision = connection.CreateCommand())
+        {
+            collision.CommandText = """
+                INSERT INTO owners (owner_id, source_id, name, last_seen_at)
+                VALUES (900, 'nafezly', 'ن', '2026-10-21T10:00:00Z');
+                """;
+            collision.ExecuteNonQuery();
+        }
+
+        Check(SingleScalar(connection, "SELECT COUNT(*) FROM owners WHERE owner_id = 900;") == 2,
+            "the same numeric owner id from two sources is stored twice instead of overwriting");
+        Check(SingleScalar(connection, "SELECT COUNT(*) FROM owners WHERE source_id = 'mostaql' AND owner_id = 900;") == 1,
+            "the mostaql owner row survived the nafezly numeric collision");
+        Check(InsertRejected(connection, """
+            INSERT INTO owners (owner_id, source_id, name, last_seen_at) VALUES (900, 'nafezly', 'dup', '2026-10-21T10:00:00Z');
+            """), "re-insert of (nafezly, 900) rejected by the composite owner key");
 
         // Discovery backlog is keyed (source_id, project_id) — internal ids differ, both survive; a
         // re-enqueue of the same composite is rejected by the composite primary key.
@@ -368,7 +397,7 @@ internal static class Program
         var factory = new SqliteConnectionFactory(dbPath);
         using (var connection = factory.CreateConnection())
         {
-            Check(GetUserVersion(connection) == 5, "user_version advanced 3 -> v4 -> current v5");
+            Check(GetUserVersion(connection) == CurrentSchemaVersion, "user_version advanced 3 -> v4 -> v5 -> v6 -> current");
             Check(ReadColumnNames(connection, "projects").Contains("executor_name"), "projects gained executor_name column");
             Check(ReadColumnNames(connection, "projects").Contains("client_meta"), "projects gained client_meta column");
 
@@ -393,7 +422,7 @@ internal static class Program
         var factory2 = new SqliteConnectionFactory(dbPath);
         using (var connection2 = factory2.CreateConnection())
         {
-            Check(GetUserVersion(connection2) == 5, "user_version stays 5 on re-run");
+            Check(GetUserVersion(connection2) == CurrentSchemaVersion, "user_version stays current on re-run");
         }
 
         var afterCounts2 = ReadCounts(dbPath);
@@ -414,9 +443,54 @@ internal static class Program
         var factory = new SqliteConnectionFactory(dbPath);
         using var connection = factory.CreateConnection();
 
-        Check(GetUserVersion(connection) == 5, "fresh db lands at the current v5 schema");
+        Check(GetUserVersion(connection) == CurrentSchemaVersion, "fresh db lands at the current schema");
         Check(ReadColumnNames(connection, "projects").Contains("executor_name"), "fresh projects table already carries executor_name");
         Check(ReadColumnNames(connection, "projects").Contains("client_meta"), "fresh projects table already carries client_meta");
+        Check(ReadColumnNames(connection, "discovery_backlog").Contains("status"), "fresh backlog table already carries status");
+    }
+
+    private static void TestV5ToV6BacklogOutcomeUpgrade(string dbPath)
+    {
+        Console.WriteLine("== v5 -> v6 durable backlog outcome upgrade ==");
+        File.Delete(dbPath);
+
+        var current = new SqliteConnectionFactory(dbPath);
+        using (current.CreateConnection()) { }
+
+        using (var connection = new SqliteConnection(new SqliteConnectionStringBuilder { DataSource = dbPath }.ToString()))
+        {
+            connection.Open();
+            Exec(connection, """
+                ALTER TABLE discovery_backlog DROP COLUMN status;
+                ALTER TABLE discovery_backlog DROP COLUMN last_error_code;
+                ALTER TABLE discovery_backlog DROP COLUMN last_error_at;
+                INSERT INTO discovery_backlog (source_id, project_id, retry_count)
+                VALUES ('mostaql', 7001, 2);
+                PRAGMA user_version = 5;
+                """);
+        }
+
+        var upgraded = new SqliteConnectionFactory(dbPath);
+        using (var connection = upgraded.CreateConnection())
+        {
+            Check(GetUserVersion(connection) == CurrentSchemaVersion, "v5 database upgraded to the current version");
+            var columns = ReadColumnNames(connection, "discovery_backlog");
+            Check(columns.Contains("status") && columns.Contains("last_error_code") && columns.Contains("last_error_at"),
+                "v6 backlog outcome columns exist");
+            using (var statusCommand = connection.CreateCommand())
+            {
+                statusCommand.CommandText = "SELECT status FROM discovery_backlog WHERE project_id = 7001;";
+                Check((string?)statusCommand.ExecuteScalar() == "pending", "existing backlog work remains pending");
+            }
+            Check(SingleScalar(connection, "SELECT retry_count FROM discovery_backlog WHERE project_id = 7001;") == 2,
+                "existing retry count is preserved");
+        }
+
+        var rerun = new SqliteConnectionFactory(dbPath);
+        using (var connection = rerun.CreateConnection())
+        {
+            Check(GetUserVersion(connection) == CurrentSchemaVersion, "the v6 and v7 steps are idempotent on re-run");
+        }
     }
 
     /// <summary>
@@ -626,7 +700,7 @@ internal static class Program
         Exec(connection, "PRAGMA user_version = 1;");
     }
 
-    private sealed class StubDescriptor(SourceId id, long band) : ISourceDescriptor
+    private sealed class StubDescriptor(SourceId id, long band, long capacity = 1_000_000) : ISourceDescriptor
     {
         public SourceId Id { get; } = id;
         public string DisplayNameAr => Id.Value;
@@ -661,6 +735,7 @@ internal static class Program
         public string AcceptHeader => "text/html";
         public string AcceptLanguageHeader => "en";
         public long InternalIdBand => band;
+        public long InternalIdCapacity => capacity;
         public string BuildListingUrl(string? queryParams) => $"https://{Domain}/projects";
         public string BuildProjectUrl(long siteProjectId) => $"https://{Domain}/projects/{siteProjectId}";
         public string BuildAbsoluteUrl(string pathOrUrl) => pathOrUrl;

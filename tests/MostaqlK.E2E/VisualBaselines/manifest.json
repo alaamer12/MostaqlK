@@ -1,0 +1,1394 @@
+{
+  "schemaVersion": 1,
+  "source": "docs/requirements/mostaql-scraper/mostaqlk_admin_production_dashboard_mockup-v2.html",
+  "sourceSha256": "ba71287049d5969aad6131ec0fe0d51d316309def65dac65cc6b7c0ca6a73f00",
+  "capturedAt": "2026-12-01T11:25:56.8558326\u002B00:00",
+  "captureState": "production",
+  "reducedMotion": true,
+  "normalization": "Compare the fixed desktop/mobile viewport crop at DPR 1; ignore full-page height differences below the fold.",
+  "evidenceRule": "Thresholds are regression gates against the approved mockup, not a claim of exact pixel parity. Geometry drift is reported but advisory because production filters, tables, and fixture text change dynamic layout heights.",
+  "entries": [
+    {
+      "route": "overview",
+      "breakpoint": "desktop",
+      "viewport": {
+        "width": 1440,
+        "height": 1000
+      },
+      "deviceScaleFactor": 1,
+      "image": "mockup/overview-desktop.png",
+      "imageSize": {
+        "width": 1440,
+        "height": 1000
+      },
+      "structure": {
+        "navigationItems": 11,
+        "metricCards": 0,
+        "chartSurfaces": 1,
+        "tables": 0,
+        "zones": 1,
+        "chartIds": [
+          "chart-overview-pulse"
+        ],
+        "rail": {
+          "$id": "2",
+          "x": 0,
+          "y": 0,
+          "width": 280,
+          "height": 1000
+        },
+        "topbar": {
+          "$id": "3",
+          "x": 280,
+          "y": 0,
+          "width": 1160,
+          "height": 68
+        },
+        "surface": {
+          "$id": "4",
+          "x": 316,
+          "y": 96,
+          "width": 1088,
+          "height": 1366.21875
+        },
+        "title": {
+          "$id": "5",
+          "x": 351,
+          "y": 129,
+          "width": 649.875,
+          "height": 33.59375
+        },
+        "scrollWidth": 1440,
+        "clientWidth": 1440
+      },
+      "thresholds": {
+        "minimumPixelSimilarity": 0.5,
+        "minimumStructuralSimilarity": 0.82,
+        "minimumColorSimilarity": 0.7,
+        "minimumRegionalPixelSimilarity": 0.25,
+        "minimumEdgeSimilarity": 0.45,
+        "maximumGeometryDrift": 0.08
+      }
+    },
+    {
+      "route": "lifecycle",
+      "breakpoint": "desktop",
+      "viewport": {
+        "width": 1440,
+        "height": 1000
+      },
+      "deviceScaleFactor": 1,
+      "image": "mockup/lifecycle-desktop.png",
+      "imageSize": {
+        "width": 1440,
+        "height": 1000
+      },
+      "structure": {
+        "navigationItems": 11,
+        "metricCards": 0,
+        "chartSurfaces": 4,
+        "tables": 1,
+        "zones": 5,
+        "chartIds": [
+          "chart-lc-survival",
+          "chart-lc-velocity",
+          "chart-lc-funnel",
+          "chart-lc-boxplot"
+        ],
+        "rail": {
+          "$id": "2",
+          "x": 0,
+          "y": 0,
+          "width": 280,
+          "height": 1000
+        },
+        "topbar": {
+          "$id": "3",
+          "x": 280,
+          "y": 0,
+          "width": 1160,
+          "height": 68
+        },
+        "surface": {
+          "$id": "4",
+          "x": 316,
+          "y": 96,
+          "width": 1088,
+          "height": 3027.34375
+        },
+        "title": {
+          "$id": "5",
+          "x": 351,
+          "y": 129,
+          "width": 761.265625,
+          "height": 33.59375
+        },
+        "scrollWidth": 1440,
+        "clientWidth": 1440
+      },
+      "thresholds": {
+        "minimumPixelSimilarity": 0.5,
+        "minimumStructuralSimilarity": 0.82,
+        "minimumColorSimilarity": 0.7,
+        "minimumRegionalPixelSimilarity": 0.25,
+        "minimumEdgeSimilarity": 0.45,
+        "maximumGeometryDrift": 0.08
+      }
+    },
+    {
+      "route": "economics",
+      "breakpoint": "desktop",
+      "viewport": {
+        "width": 1440,
+        "height": 1000
+      },
+      "deviceScaleFactor": 1,
+      "image": "mockup/economics-desktop.png",
+      "imageSize": {
+        "width": 1440,
+        "height": 1000
+      },
+      "structure": {
+        "navigationItems": 11,
+        "metricCards": 0,
+        "chartSurfaces": 2,
+        "tables": 1,
+        "zones": 3,
+        "chartIds": [
+          "chart-econ-gmv",
+          "chart-econ-migration"
+        ],
+        "rail": {
+          "$id": "2",
+          "x": 0,
+          "y": 0,
+          "width": 280,
+          "height": 1000
+        },
+        "topbar": {
+          "$id": "3",
+          "x": 280,
+          "y": 0,
+          "width": 1160,
+          "height": 68
+        },
+        "surface": {
+          "$id": "4",
+          "x": 316,
+          "y": 96,
+          "width": 1088,
+          "height": 1841.34375
+        },
+        "title": {
+          "$id": "5",
+          "x": 351,
+          "y": 129,
+          "width": 736.328125,
+          "height": 33.59375
+        },
+        "scrollWidth": 1440,
+        "clientWidth": 1440
+      },
+      "thresholds": {
+        "minimumPixelSimilarity": 0.5,
+        "minimumStructuralSimilarity": 0.82,
+        "minimumColorSimilarity": 0.7,
+        "minimumRegionalPixelSimilarity": 0.25,
+        "minimumEdgeSimilarity": 0.45,
+        "maximumGeometryDrift": 0.08
+      }
+    },
+    {
+      "route": "skills",
+      "breakpoint": "desktop",
+      "viewport": {
+        "width": 1440,
+        "height": 1000
+      },
+      "deviceScaleFactor": 1,
+      "image": "mockup/skills-desktop.png",
+      "imageSize": {
+        "width": 1440,
+        "height": 1000
+      },
+      "structure": {
+        "navigationItems": 11,
+        "metricCards": 0,
+        "chartSurfaces": 2,
+        "tables": 1,
+        "zones": 3,
+        "chartIds": [
+          "chart-skills-bubble",
+          "chart-skills-dumbbell"
+        ],
+        "rail": {
+          "$id": "2",
+          "x": 0,
+          "y": 0,
+          "width": 280,
+          "height": 1000
+        },
+        "topbar": {
+          "$id": "3",
+          "x": 280,
+          "y": 0,
+          "width": 1160,
+          "height": 68
+        },
+        "surface": {
+          "$id": "4",
+          "x": 316,
+          "y": 96,
+          "width": 1088,
+          "height": 2203.46875
+        },
+        "title": {
+          "$id": "5",
+          "x": 351,
+          "y": 129,
+          "width": 704.609375,
+          "height": 33.59375
+        },
+        "scrollWidth": 1440,
+        "clientWidth": 1440
+      },
+      "thresholds": {
+        "minimumPixelSimilarity": 0.5,
+        "minimumStructuralSimilarity": 0.82,
+        "minimumColorSimilarity": 0.7,
+        "minimumRegionalPixelSimilarity": 0.25,
+        "minimumEdgeSimilarity": 0.45,
+        "maximumGeometryDrift": 0.08
+      }
+    },
+    {
+      "route": "clients",
+      "breakpoint": "desktop",
+      "viewport": {
+        "width": 1440,
+        "height": 1000
+      },
+      "deviceScaleFactor": 1,
+      "image": "mockup/clients-desktop.png",
+      "imageSize": {
+        "width": 1440,
+        "height": 1000
+      },
+      "structure": {
+        "navigationItems": 11,
+        "metricCards": 0,
+        "chartSurfaces": 1,
+        "tables": 2,
+        "zones": 3,
+        "chartIds": [
+          "chart-clients-segments"
+        ],
+        "rail": {
+          "$id": "2",
+          "x": 0,
+          "y": 0,
+          "width": 280,
+          "height": 1000
+        },
+        "topbar": {
+          "$id": "3",
+          "x": 280,
+          "y": 0,
+          "width": 1160,
+          "height": 68
+        },
+        "surface": {
+          "$id": "4",
+          "x": 316,
+          "y": 96,
+          "width": 1088,
+          "height": 1667.84375
+        },
+        "title": {
+          "$id": "5",
+          "x": 351,
+          "y": 129,
+          "width": 738.71875,
+          "height": 33.59375
+        },
+        "scrollWidth": 1440,
+        "clientWidth": 1440
+      },
+      "thresholds": {
+        "minimumPixelSimilarity": 0.5,
+        "minimumStructuralSimilarity": 0.82,
+        "minimumColorSimilarity": 0.7,
+        "minimumRegionalPixelSimilarity": 0.25,
+        "minimumEdgeSimilarity": 0.45,
+        "maximumGeometryDrift": 0.08
+      }
+    },
+    {
+      "route": "freelancers",
+      "breakpoint": "desktop",
+      "viewport": {
+        "width": 1440,
+        "height": 1000
+      },
+      "deviceScaleFactor": 1,
+      "image": "mockup/freelancers-desktop.png",
+      "imageSize": {
+        "width": 1440,
+        "height": 1000
+      },
+      "structure": {
+        "navigationItems": 11,
+        "metricCards": 0,
+        "chartSurfaces": 2,
+        "tables": 1,
+        "zones": 3,
+        "chartIds": [
+          "chart-fr-mix",
+          "chart-fr-speed"
+        ],
+        "rail": {
+          "$id": "2",
+          "x": 0,
+          "y": 0,
+          "width": 280,
+          "height": 1000
+        },
+        "topbar": {
+          "$id": "3",
+          "x": 280,
+          "y": 0,
+          "width": 1160,
+          "height": 68
+        },
+        "surface": {
+          "$id": "4",
+          "x": 316,
+          "y": 96,
+          "width": 1088,
+          "height": 1760.84375
+        },
+        "title": {
+          "$id": "5",
+          "x": 351,
+          "y": 129,
+          "width": 769.40625,
+          "height": 33.59375
+        },
+        "scrollWidth": 1440,
+        "clientWidth": 1440
+      },
+      "thresholds": {
+        "minimumPixelSimilarity": 0.5,
+        "minimumStructuralSimilarity": 0.82,
+        "minimumColorSimilarity": 0.7,
+        "minimumRegionalPixelSimilarity": 0.25,
+        "minimumEdgeSimilarity": 0.45,
+        "maximumGeometryDrift": 0.08
+      }
+    },
+    {
+      "route": "timing",
+      "breakpoint": "desktop",
+      "viewport": {
+        "width": 1440,
+        "height": 1000
+      },
+      "deviceScaleFactor": 1,
+      "image": "mockup/timing-desktop.png",
+      "imageSize": {
+        "width": 1440,
+        "height": 1000
+      },
+      "structure": {
+        "navigationItems": 11,
+        "metricCards": 0,
+        "chartSurfaces": 2,
+        "tables": 0,
+        "zones": 2,
+        "chartIds": [
+          "chart-timing-heatmap",
+          "chart-timing-payday"
+        ],
+        "rail": {
+          "$id": "2",
+          "x": 0,
+          "y": 0,
+          "width": 280,
+          "height": 1000
+        },
+        "topbar": {
+          "$id": "3",
+          "x": 280,
+          "y": 0,
+          "width": 1160,
+          "height": 68
+        },
+        "surface": {
+          "$id": "4",
+          "x": 316,
+          "y": 96,
+          "width": 1088,
+          "height": 1503.46875
+        },
+        "title": {
+          "$id": "5",
+          "x": 351,
+          "y": 129,
+          "width": 704.171875,
+          "height": 33.59375
+        },
+        "scrollWidth": 1440,
+        "clientWidth": 1440
+      },
+      "thresholds": {
+        "minimumPixelSimilarity": 0.5,
+        "minimumStructuralSimilarity": 0.82,
+        "minimumColorSimilarity": 0.7,
+        "minimumRegionalPixelSimilarity": 0.25,
+        "minimumEdgeSimilarity": 0.45,
+        "maximumGeometryDrift": 0.08
+      }
+    },
+    {
+      "route": "content",
+      "breakpoint": "desktop",
+      "viewport": {
+        "width": 1440,
+        "height": 1000
+      },
+      "deviceScaleFactor": 1,
+      "image": "mockup/content-desktop.png",
+      "imageSize": {
+        "width": 1440,
+        "height": 1000
+      },
+      "structure": {
+        "navigationItems": 11,
+        "metricCards": 0,
+        "chartSurfaces": 2,
+        "tables": 1,
+        "zones": 3,
+        "chartIds": [
+          "chart-content-attach",
+          "chart-content-length"
+        ],
+        "rail": {
+          "$id": "2",
+          "x": 0,
+          "y": 0,
+          "width": 280,
+          "height": 1000
+        },
+        "topbar": {
+          "$id": "3",
+          "x": 280,
+          "y": 0,
+          "width": 1160,
+          "height": 68
+        },
+        "surface": {
+          "$id": "4",
+          "x": 316,
+          "y": 96,
+          "width": 1088,
+          "height": 1761.84375
+        },
+        "title": {
+          "$id": "5",
+          "x": 351,
+          "y": 129,
+          "width": 711.625,
+          "height": 33.59375
+        },
+        "scrollWidth": 1440,
+        "clientWidth": 1440
+      },
+      "thresholds": {
+        "minimumPixelSimilarity": 0.5,
+        "minimumStructuralSimilarity": 0.82,
+        "minimumColorSimilarity": 0.7,
+        "minimumRegionalPixelSimilarity": 0.25,
+        "minimumEdgeSimilarity": 0.45,
+        "maximumGeometryDrift": 0.08
+      }
+    },
+    {
+      "route": "scoring",
+      "breakpoint": "desktop",
+      "viewport": {
+        "width": 1440,
+        "height": 1000
+      },
+      "deviceScaleFactor": 1,
+      "image": "mockup/scoring-desktop.png",
+      "imageSize": {
+        "width": 1440,
+        "height": 1000
+      },
+      "structure": {
+        "navigationItems": 11,
+        "metricCards": 0,
+        "chartSurfaces": 2,
+        "tables": 1,
+        "zones": 3,
+        "chartIds": [
+          "chart-scoring-hist",
+          "chart-scoring-calib"
+        ],
+        "rail": {
+          "$id": "2",
+          "x": 0,
+          "y": 0,
+          "width": 280,
+          "height": 1000
+        },
+        "topbar": {
+          "$id": "3",
+          "x": 280,
+          "y": 0,
+          "width": 1160,
+          "height": 68
+        },
+        "surface": {
+          "$id": "4",
+          "x": 316,
+          "y": 96,
+          "width": 1088,
+          "height": 1788.703125
+        },
+        "title": {
+          "$id": "5",
+          "x": 351,
+          "y": 129,
+          "width": 758.8125,
+          "height": 33.59375
+        },
+        "scrollWidth": 1440,
+        "clientWidth": 1440
+      },
+      "thresholds": {
+        "minimumPixelSimilarity": 0.5,
+        "minimumStructuralSimilarity": 0.82,
+        "minimumColorSimilarity": 0.7,
+        "minimumRegionalPixelSimilarity": 0.25,
+        "minimumEdgeSimilarity": 0.45,
+        "maximumGeometryDrift": 0.08
+      }
+    },
+    {
+      "route": "telemetry",
+      "breakpoint": "desktop",
+      "viewport": {
+        "width": 1440,
+        "height": 1000
+      },
+      "deviceScaleFactor": 1,
+      "image": "mockup/telemetry-desktop.png",
+      "imageSize": {
+        "width": 1440,
+        "height": 1000
+      },
+      "structure": {
+        "navigationItems": 11,
+        "metricCards": 0,
+        "chartSurfaces": 1,
+        "tables": 0,
+        "zones": 1,
+        "chartIds": [
+          "chart-tel-drift"
+        ],
+        "rail": {
+          "$id": "2",
+          "x": 0,
+          "y": 0,
+          "width": 280,
+          "height": 1000
+        },
+        "topbar": {
+          "$id": "3",
+          "x": 280,
+          "y": 0,
+          "width": 1160,
+          "height": 68
+        },
+        "surface": {
+          "$id": "4",
+          "x": 316,
+          "y": 96,
+          "width": 1088,
+          "height": 2079.65625
+        },
+        "title": {
+          "$id": "5",
+          "x": 351,
+          "y": 129,
+          "width": 681.28125,
+          "height": 33.59375
+        },
+        "scrollWidth": 1440,
+        "clientWidth": 1440
+      },
+      "thresholds": {
+        "minimumPixelSimilarity": 0.5,
+        "minimumStructuralSimilarity": 0.82,
+        "minimumColorSimilarity": 0.7,
+        "minimumRegionalPixelSimilarity": 0.25,
+        "minimumEdgeSimilarity": 0.45,
+        "maximumGeometryDrift": 0.08
+      }
+    },
+    {
+      "route": "settings",
+      "breakpoint": "desktop",
+      "viewport": {
+        "width": 1440,
+        "height": 1000
+      },
+      "deviceScaleFactor": 1,
+      "image": "mockup/settings-desktop.png",
+      "imageSize": {
+        "width": 1440,
+        "height": 1000
+      },
+      "structure": {
+        "navigationItems": 11,
+        "metricCards": 0,
+        "chartSurfaces": 1,
+        "tables": 1,
+        "zones": 2,
+        "chartIds": [
+          "chart-settings-storage"
+        ],
+        "rail": {
+          "$id": "2",
+          "x": 0,
+          "y": 0,
+          "width": 280,
+          "height": 1000
+        },
+        "topbar": {
+          "$id": "3",
+          "x": 280,
+          "y": 0,
+          "width": 1160,
+          "height": 68
+        },
+        "surface": {
+          "$id": "4",
+          "x": 316,
+          "y": 96,
+          "width": 1088,
+          "height": 1717.59375
+        },
+        "title": {
+          "$id": "5",
+          "x": 351,
+          "y": 129,
+          "width": 776.84375,
+          "height": 33.59375
+        },
+        "scrollWidth": 1440,
+        "clientWidth": 1440
+      },
+      "thresholds": {
+        "minimumPixelSimilarity": 0.5,
+        "minimumStructuralSimilarity": 0.82,
+        "minimumColorSimilarity": 0.7,
+        "minimumRegionalPixelSimilarity": 0.25,
+        "minimumEdgeSimilarity": 0.45,
+        "maximumGeometryDrift": 0.08
+      }
+    },
+    {
+      "route": "overview",
+      "breakpoint": "mobile",
+      "viewport": {
+        "width": 390,
+        "height": 844
+      },
+      "deviceScaleFactor": 1,
+      "image": "mockup/overview-mobile.png",
+      "imageSize": {
+        "width": 390,
+        "height": 844
+      },
+      "structure": {
+        "navigationItems": 11,
+        "metricCards": 0,
+        "chartSurfaces": 1,
+        "tables": 0,
+        "zones": 1,
+        "chartIds": [
+          "chart-overview-pulse"
+        ],
+        "rail": {
+          "$id": "2",
+          "x": -280,
+          "y": 0,
+          "width": 280,
+          "height": 844
+        },
+        "topbar": {
+          "$id": "3",
+          "x": 0,
+          "y": 0,
+          "width": 390,
+          "height": 68
+        },
+        "surface": {
+          "$id": "4",
+          "x": 16,
+          "y": 88,
+          "width": 358,
+          "height": 2289.671875
+        },
+        "title": {
+          "$id": "5",
+          "x": 35,
+          "y": 111,
+          "width": 320,
+          "height": 28.796875
+        },
+        "scrollWidth": 390,
+        "clientWidth": 390
+      },
+      "thresholds": {
+        "minimumPixelSimilarity": 0.5,
+        "minimumStructuralSimilarity": 0.82,
+        "minimumColorSimilarity": 0.7,
+        "minimumRegionalPixelSimilarity": 0.25,
+        "minimumEdgeSimilarity": 0.45,
+        "maximumGeometryDrift": 0.08
+      }
+    },
+    {
+      "route": "lifecycle",
+      "breakpoint": "mobile",
+      "viewport": {
+        "width": 390,
+        "height": 844
+      },
+      "deviceScaleFactor": 1,
+      "image": "mockup/lifecycle-mobile.png",
+      "imageSize": {
+        "width": 390,
+        "height": 844
+      },
+      "structure": {
+        "navigationItems": 11,
+        "metricCards": 0,
+        "chartSurfaces": 4,
+        "tables": 1,
+        "zones": 5,
+        "chartIds": [
+          "chart-lc-survival",
+          "chart-lc-velocity",
+          "chart-lc-funnel",
+          "chart-lc-boxplot"
+        ],
+        "rail": {
+          "$id": "2",
+          "x": -280,
+          "y": 0,
+          "width": 280,
+          "height": 844
+        },
+        "topbar": {
+          "$id": "3",
+          "x": 0,
+          "y": 0,
+          "width": 390,
+          "height": 68
+        },
+        "surface": {
+          "$id": "4",
+          "x": 16,
+          "y": 88,
+          "width": 358,
+          "height": 2898.046875
+        },
+        "title": {
+          "$id": "5",
+          "x": 35,
+          "y": 111,
+          "width": 320,
+          "height": 28.796875
+        },
+        "scrollWidth": 390,
+        "clientWidth": 390
+      },
+      "thresholds": {
+        "minimumPixelSimilarity": 0.5,
+        "minimumStructuralSimilarity": 0.82,
+        "minimumColorSimilarity": 0.7,
+        "minimumRegionalPixelSimilarity": 0.25,
+        "minimumEdgeSimilarity": 0.45,
+        "maximumGeometryDrift": 0.08
+      }
+    },
+    {
+      "route": "economics",
+      "breakpoint": "mobile",
+      "viewport": {
+        "width": 390,
+        "height": 844
+      },
+      "deviceScaleFactor": 1,
+      "image": "mockup/economics-mobile.png",
+      "imageSize": {
+        "width": 390,
+        "height": 844
+      },
+      "structure": {
+        "navigationItems": 11,
+        "metricCards": 0,
+        "chartSurfaces": 2,
+        "tables": 1,
+        "zones": 3,
+        "chartIds": [
+          "chart-econ-gmv",
+          "chart-econ-migration"
+        ],
+        "rail": {
+          "$id": "2",
+          "x": -280,
+          "y": 0,
+          "width": 280,
+          "height": 844
+        },
+        "topbar": {
+          "$id": "3",
+          "x": 0,
+          "y": 0,
+          "width": 390,
+          "height": 68
+        },
+        "surface": {
+          "$id": "4",
+          "x": 16,
+          "y": 88,
+          "width": 358,
+          "height": 2569.546875
+        },
+        "title": {
+          "$id": "5",
+          "x": 35,
+          "y": 111,
+          "width": 320,
+          "height": 28.796875
+        },
+        "scrollWidth": 390,
+        "clientWidth": 390
+      },
+      "thresholds": {
+        "minimumPixelSimilarity": 0.5,
+        "minimumStructuralSimilarity": 0.82,
+        "minimumColorSimilarity": 0.7,
+        "minimumRegionalPixelSimilarity": 0.25,
+        "minimumEdgeSimilarity": 0.45,
+        "maximumGeometryDrift": 0.08
+      }
+    },
+    {
+      "route": "skills",
+      "breakpoint": "mobile",
+      "viewport": {
+        "width": 390,
+        "height": 844
+      },
+      "deviceScaleFactor": 1,
+      "image": "mockup/skills-mobile.png",
+      "imageSize": {
+        "width": 390,
+        "height": 844
+      },
+      "structure": {
+        "navigationItems": 11,
+        "metricCards": 0,
+        "chartSurfaces": 2,
+        "tables": 1,
+        "zones": 3,
+        "chartIds": [
+          "chart-skills-bubble",
+          "chart-skills-dumbbell"
+        ],
+        "rail": {
+          "$id": "2",
+          "x": -280,
+          "y": 0,
+          "width": 280,
+          "height": 844
+        },
+        "topbar": {
+          "$id": "3",
+          "x": 0,
+          "y": 0,
+          "width": 390,
+          "height": 68
+        },
+        "surface": {
+          "$id": "4",
+          "x": 16,
+          "y": 88,
+          "width": 358,
+          "height": 2489.921875
+        },
+        "title": {
+          "$id": "5",
+          "x": 35,
+          "y": 111,
+          "width": 320,
+          "height": 28.796875
+        },
+        "scrollWidth": 390,
+        "clientWidth": 390
+      },
+      "thresholds": {
+        "minimumPixelSimilarity": 0.5,
+        "minimumStructuralSimilarity": 0.82,
+        "minimumColorSimilarity": 0.7,
+        "minimumRegionalPixelSimilarity": 0.25,
+        "minimumEdgeSimilarity": 0.45,
+        "maximumGeometryDrift": 0.08
+      }
+    },
+    {
+      "route": "clients",
+      "breakpoint": "mobile",
+      "viewport": {
+        "width": 390,
+        "height": 844
+      },
+      "deviceScaleFactor": 1,
+      "image": "mockup/clients-mobile.png",
+      "imageSize": {
+        "width": 390,
+        "height": 844
+      },
+      "structure": {
+        "navigationItems": 11,
+        "metricCards": 0,
+        "chartSurfaces": 1,
+        "tables": 2,
+        "zones": 3,
+        "chartIds": [
+          "chart-clients-segments"
+        ],
+        "rail": {
+          "$id": "2",
+          "x": -280,
+          "y": 0,
+          "width": 280,
+          "height": 844
+        },
+        "topbar": {
+          "$id": "3",
+          "x": 0,
+          "y": 0,
+          "width": 390,
+          "height": 68
+        },
+        "surface": {
+          "$id": "4",
+          "x": 16,
+          "y": 88,
+          "width": 358,
+          "height": 1982.546875
+        },
+        "title": {
+          "$id": "5",
+          "x": 35,
+          "y": 111,
+          "width": 320,
+          "height": 28.796875
+        },
+        "scrollWidth": 390,
+        "clientWidth": 390
+      },
+      "thresholds": {
+        "minimumPixelSimilarity": 0.5,
+        "minimumStructuralSimilarity": 0.82,
+        "minimumColorSimilarity": 0.7,
+        "minimumRegionalPixelSimilarity": 0.25,
+        "minimumEdgeSimilarity": 0.45,
+        "maximumGeometryDrift": 0.08
+      }
+    },
+    {
+      "route": "freelancers",
+      "breakpoint": "mobile",
+      "viewport": {
+        "width": 390,
+        "height": 844
+      },
+      "deviceScaleFactor": 1,
+      "image": "mockup/freelancers-mobile.png",
+      "imageSize": {
+        "width": 390,
+        "height": 844
+      },
+      "structure": {
+        "navigationItems": 11,
+        "metricCards": 0,
+        "chartSurfaces": 2,
+        "tables": 1,
+        "zones": 3,
+        "chartIds": [
+          "chart-fr-mix",
+          "chart-fr-speed"
+        ],
+        "rail": {
+          "$id": "2",
+          "x": -280,
+          "y": 0,
+          "width": 280,
+          "height": 844
+        },
+        "topbar": {
+          "$id": "3",
+          "x": 0,
+          "y": 0,
+          "width": 390,
+          "height": 68
+        },
+        "surface": {
+          "$id": "4",
+          "x": 16,
+          "y": 88,
+          "width": 358,
+          "height": 1857.046875
+        },
+        "title": {
+          "$id": "5",
+          "x": 35,
+          "y": 111,
+          "width": 320,
+          "height": 28.796875
+        },
+        "scrollWidth": 390,
+        "clientWidth": 390
+      },
+      "thresholds": {
+        "minimumPixelSimilarity": 0.5,
+        "minimumStructuralSimilarity": 0.82,
+        "minimumColorSimilarity": 0.7,
+        "minimumRegionalPixelSimilarity": 0.25,
+        "minimumEdgeSimilarity": 0.45,
+        "maximumGeometryDrift": 0.08
+      }
+    },
+    {
+      "route": "timing",
+      "breakpoint": "mobile",
+      "viewport": {
+        "width": 390,
+        "height": 844
+      },
+      "deviceScaleFactor": 1,
+      "image": "mockup/timing-mobile.png",
+      "imageSize": {
+        "width": 390,
+        "height": 844
+      },
+      "structure": {
+        "navigationItems": 11,
+        "metricCards": 0,
+        "chartSurfaces": 2,
+        "tables": 0,
+        "zones": 2,
+        "chartIds": [
+          "chart-timing-heatmap",
+          "chart-timing-payday"
+        ],
+        "rail": {
+          "$id": "2",
+          "x": -280,
+          "y": 0,
+          "width": 280,
+          "height": 844
+        },
+        "topbar": {
+          "$id": "3",
+          "x": 0,
+          "y": 0,
+          "width": 390,
+          "height": 68
+        },
+        "surface": {
+          "$id": "4",
+          "x": 16,
+          "y": 88,
+          "width": 358,
+          "height": 2065.421875
+        },
+        "title": {
+          "$id": "5",
+          "x": 35,
+          "y": 111,
+          "width": 320,
+          "height": 28.796875
+        },
+        "scrollWidth": 390,
+        "clientWidth": 390
+      },
+      "thresholds": {
+        "minimumPixelSimilarity": 0.5,
+        "minimumStructuralSimilarity": 0.82,
+        "minimumColorSimilarity": 0.7,
+        "minimumRegionalPixelSimilarity": 0.25,
+        "minimumEdgeSimilarity": 0.45,
+        "maximumGeometryDrift": 0.08
+      }
+    },
+    {
+      "route": "content",
+      "breakpoint": "mobile",
+      "viewport": {
+        "width": 390,
+        "height": 844
+      },
+      "deviceScaleFactor": 1,
+      "image": "mockup/content-mobile.png",
+      "imageSize": {
+        "width": 390,
+        "height": 844
+      },
+      "structure": {
+        "navigationItems": 11,
+        "metricCards": 0,
+        "chartSurfaces": 2,
+        "tables": 1,
+        "zones": 3,
+        "chartIds": [
+          "chart-content-attach",
+          "chart-content-length"
+        ],
+        "rail": {
+          "$id": "2",
+          "x": -280,
+          "y": 0,
+          "width": 280,
+          "height": 844
+        },
+        "topbar": {
+          "$id": "3",
+          "x": 0,
+          "y": 0,
+          "width": 390,
+          "height": 68
+        },
+        "surface": {
+          "$id": "4",
+          "x": 16,
+          "y": 88,
+          "width": 358,
+          "height": 1820.046875
+        },
+        "title": {
+          "$id": "5",
+          "x": 35,
+          "y": 111,
+          "width": 320,
+          "height": 28.796875
+        },
+        "scrollWidth": 390,
+        "clientWidth": 390
+      },
+      "thresholds": {
+        "minimumPixelSimilarity": 0.5,
+        "minimumStructuralSimilarity": 0.82,
+        "minimumColorSimilarity": 0.7,
+        "minimumRegionalPixelSimilarity": 0.25,
+        "minimumEdgeSimilarity": 0.45,
+        "maximumGeometryDrift": 0.08
+      }
+    },
+    {
+      "route": "scoring",
+      "breakpoint": "mobile",
+      "viewport": {
+        "width": 390,
+        "height": 844
+      },
+      "deviceScaleFactor": 1,
+      "image": "mockup/scoring-mobile.png",
+      "imageSize": {
+        "width": 390,
+        "height": 844
+      },
+      "structure": {
+        "navigationItems": 11,
+        "metricCards": 0,
+        "chartSurfaces": 2,
+        "tables": 1,
+        "zones": 3,
+        "chartIds": [
+          "chart-scoring-hist",
+          "chart-scoring-calib"
+        ],
+        "rail": {
+          "$id": "2",
+          "x": -280,
+          "y": 0,
+          "width": 280,
+          "height": 844
+        },
+        "topbar": {
+          "$id": "3",
+          "x": 0,
+          "y": 0,
+          "width": 390,
+          "height": 68
+        },
+        "surface": {
+          "$id": "4",
+          "x": 16,
+          "y": 88,
+          "width": 358,
+          "height": 1744.40625
+        },
+        "title": {
+          "$id": "5",
+          "x": 35,
+          "y": 111,
+          "width": 320,
+          "height": 28.796875
+        },
+        "scrollWidth": 390,
+        "clientWidth": 390
+      },
+      "thresholds": {
+        "minimumPixelSimilarity": 0.5,
+        "minimumStructuralSimilarity": 0.82,
+        "minimumColorSimilarity": 0.7,
+        "minimumRegionalPixelSimilarity": 0.25,
+        "minimumEdgeSimilarity": 0.45,
+        "maximumGeometryDrift": 0.08
+      }
+    },
+    {
+      "route": "telemetry",
+      "breakpoint": "mobile",
+      "viewport": {
+        "width": 390,
+        "height": 844
+      },
+      "deviceScaleFactor": 1,
+      "image": "mockup/telemetry-mobile.png",
+      "imageSize": {
+        "width": 390,
+        "height": 844
+      },
+      "structure": {
+        "navigationItems": 11,
+        "metricCards": 0,
+        "chartSurfaces": 1,
+        "tables": 0,
+        "zones": 1,
+        "chartIds": [
+          "chart-tel-drift"
+        ],
+        "rail": {
+          "$id": "2",
+          "x": -280,
+          "y": 0,
+          "width": 280,
+          "height": 844
+        },
+        "topbar": {
+          "$id": "3",
+          "x": 0,
+          "y": 0,
+          "width": 390,
+          "height": 68
+        },
+        "surface": {
+          "$id": "4",
+          "x": 16,
+          "y": 88,
+          "width": 358,
+          "height": 3065.609375
+        },
+        "title": {
+          "$id": "5",
+          "x": 35,
+          "y": 111,
+          "width": 320,
+          "height": 28.796875
+        },
+        "scrollWidth": 390,
+        "clientWidth": 390
+      },
+      "thresholds": {
+        "minimumPixelSimilarity": 0.5,
+        "minimumStructuralSimilarity": 0.82,
+        "minimumColorSimilarity": 0.7,
+        "minimumRegionalPixelSimilarity": 0.25,
+        "minimumEdgeSimilarity": 0.45,
+        "maximumGeometryDrift": 0.08
+      }
+    },
+    {
+      "route": "settings",
+      "breakpoint": "mobile",
+      "viewport": {
+        "width": 390,
+        "height": 844
+      },
+      "deviceScaleFactor": 1,
+      "image": "mockup/settings-mobile.png",
+      "imageSize": {
+        "width": 390,
+        "height": 844
+      },
+      "structure": {
+        "navigationItems": 11,
+        "metricCards": 0,
+        "chartSurfaces": 1,
+        "tables": 1,
+        "zones": 2,
+        "chartIds": [
+          "chart-settings-storage"
+        ],
+        "rail": {
+          "$id": "2",
+          "x": -280,
+          "y": 0,
+          "width": 280,
+          "height": 844
+        },
+        "topbar": {
+          "$id": "3",
+          "x": 0,
+          "y": 0,
+          "width": 390,
+          "height": 68
+        },
+        "surface": {
+          "$id": "4",
+          "x": 16,
+          "y": 88,
+          "width": 358,
+          "height": 2063.046875
+        },
+        "title": {
+          "$id": "5",
+          "x": 35,
+          "y": 111,
+          "width": 320,
+          "height": 28.796875
+        },
+        "scrollWidth": 390,
+        "clientWidth": 390
+      },
+      "thresholds": {
+        "minimumPixelSimilarity": 0.5,
+        "minimumStructuralSimilarity": 0.82,
+        "minimumColorSimilarity": 0.7,
+        "minimumRegionalPixelSimilarity": 0.25,
+        "minimumEdgeSimilarity": 0.45,
+        "maximumGeometryDrift": 0.08
+      }
+    }
+  ]
+}
