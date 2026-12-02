@@ -1,0 +1,26 @@
+<Router AppAssembly="typeof(App).Assembly">
+    <Found Context="routeData">
+        <AuthorizeRouteView RouteData="routeData" DefaultLayout="typeof(LoginLayout)">
+            <NotAuthorized>
+                <main class="unauthorized-shell">
+                    <AdminStatePanel Tone="error" Icon="shield-check" Title="Administrator sign-in is required"
+                                      Description="Sign in with the configured administrator account to continue.">
+                        <Actions><a class="button primary" href="/admin/account/login">Sign in</a></Actions>
+                    </AdminStatePanel>
+                </main>
+            </NotAuthorized>
+            <Authorizing>
+                <main class="unauthorized-shell" role="status">Checking administrator access…</main>
+            </Authorizing>
+        </AuthorizeRouteView>
+        <FocusOnNavigate RouteData="routeData" Selector="h1" />
+    </Found>
+    <NotFound>
+        <main class="unauthorized-shell">
+            <AdminStatePanel Tone="error" Icon="info" Title="Admin page not found"
+                              Description="The requested route is not part of this console.">
+                <Actions><a class="button primary" href="/admin/account/login">Sign in</a></Actions>
+            </AdminStatePanel>
+        </main>
+    </NotFound>
+</Router>

@@ -1,0 +1,134 @@
+@using Microsoft.Extensions.Configuration
+@using MostaqlK.Admin.Configuration
+@using MostaqlK.Admin.Services
+@using MostaqlK.Core
+
+<section class="settings-card" aria-labelledby="storage-health-title">
+    <div class="zone-heading">
+        <div>
+            <h2 id="storage-health-title">Storage and health</h2>
+            <p>Configured paths and local file sizes only; no database rows or secret values are read.</p>
+        </div>
+        <button type="button" class="button soft" disabled="@_checking" @onclick="CheckHealthAsync"><AdminIcon Name="activity" Class="icon-14" /> @(_checking ? "Checking…" : "Check health and disk")</button>
+    </div>
+    <dl class="storage-summary">
+        <div><dt>Data root</dt><dd>@AdminOptions.DataRoot</dd></div>
+        <div><dt>Host workers</dt><dd>@AdminOptions.HangfireWorkerCount</dd></div>
+        <div><dt>Attachment limit</dt><dd>@AdminOptions.MaxAttachmentBytes bytes</dd></div>
+        @foreach (var item in StorageItems)
+        {
+            <div><dt>@item.Label</dt><dd>@item.Size</dd></div>
+        }
+    </dl>
+    @if (_healthMessage is not null)
+    {
+        <div class="inline-notice @(_healthOk ? "ok" : "error")" role="@(_healthOk ? "status" : "alert")"><AdminIcon Name="@(_healthOk ? "check-circle-2" : "alert-triangle")" Class="icon-16" /><span>@_healthMessage</span></div>
+    }
+</section>
+
+@code {
+    private record StorageItem(string Label, string Size);
+    private IReadOnlyList<StorageItem> StorageItems { get; set; } = [];
+    private AdminOptions AdminOptions { get; set; } = new();
+    private bool _checking;
+    private bool _healthOk;
+    private string? _healthMessage;
+
+    [Inject] private IConfiguration Configuration { get; set; } = default!;
+    [Inject] private IAnalyticsMaintenanceService Maintenance { get; set; } = default!;
+
+    protected override async Task OnInitializedAsync()
+    {
+        AdminOptions = Configuration.GetSection(MostaqlK.Admin.Configuration.AdminOptions.SectionName).Get<AdminOptions>() ?? new AdminOptions();
+        // The archive entry walks a mounted volume; that does not belong on the circuit thread.
+        StorageItems = await Task.Run(ReadStorage).ConfigureAwait(false);
+    }
+
+    private IReadOnlyList<StorageItem> ReadStorage()
+    {
+        var items = new List<StorageItem>
+        {
+            FileSize("Live SQLite", AdminOptions.LiveDatabasePath),
+            FileSize("Identity SQLite", AdminOptions.IdentityDatabasePath),
+            FileSize("Hangfire SQLite", AdminOptions.HangfireDatabasePath),
+            FileSize("Analytics DuckDB", AdminOptions.AnalyticsDatabasePath),
+            FileSize("Settings", AdminOptions.SettingsPath),
+            DirectorySize("Archive", AdminOptions.ArchiveDirectory)
+        };
+        return items;
+    }
+
+    private async Task CheckHealthAsync()
+    {
+        _checking = true;
+        _healthMessage = null;
+        try
+        {
+            var result = await Maintenance.CheckHealthAndDiskAsync();
+            if (result.IsError)
+            {
+                _healthOk = false;
+                _healthMessage = string.IsNullOrWhiteSpace(result.Error.ExternalMessage) ? $"Health check failed ({result.Error.Code})." : result.Error.ExternalMessage;
+            }
+            else if (!result.Value)
+            {
+                _healthOk = false;
+                _healthMessage = "Health check completed and reported an unhealthy dependency or disk threshold.";
+            }
+            else
+            {
+                _healthOk = true;
+                _healthMessage = $"Health and disk check passed at {DateTimeOffset.UtcNow.Utc()}.";
+                StorageItems = await Task.Run(ReadStorage).ConfigureAwait(false);
+            }
+        }
+        catch (Exception)
+        {
+            _healthOk = false;
+            _healthMessage = "Health check failed unexpectedly. No healthy result was recorded.";
+        }
+        finally
+        {
+            _checking = false;
+        }
+    }
+
+    private static StorageItem FileSize(string label, string path)
+    {
+        try
+        {
+            return new StorageItem(label, File.Exists(path) ? $"{new FileInfo(path).Length:N0} bytes" : "Not created");
+        }
+        catch (Exception)
+        {
+            return new StorageItem(label, "Unavailable");
+        }
+    }
+
+    private static StorageItem DirectorySize(string label, string path)
+    {
+        try
+        {
+            if (!Directory.Exists(path))
+            {
+                return new StorageItem(label, "Not created");
+            }
+
+            long size = 0;
+            var count = 0;
+            foreach (var file in Directory.EnumerateFiles(path, "*", SearchOption.AllDirectories))
+            {
+                if (++count > 20_000)
+                {
+                    return new StorageItem(label, "Scan capped at 20,000 files");
+                }
+                size += new FileInfo(file).Length;
+            }
+            return new StorageItem(label, $"{size:N0} bytes");
+        }
+        catch (Exception)
+        {
+            return new StorageItem(label, "Unavailable");
+        }
+    }
+}

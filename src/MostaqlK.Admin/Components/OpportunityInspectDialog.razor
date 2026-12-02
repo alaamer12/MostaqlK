@@ -1,0 +1,24 @@
+@using MostaqlK.Admin.Contracts
+@using MudBlazor
+
+<p class="inspect-intro">Values below come directly from the selected analytics row.</p>
+<dl class="inspect-grid">
+    @foreach (var column in Table.Columns)
+    {
+        <div>
+            <dt>@column.Label</dt>
+            <dd dir="auto">@(Row.Values.TryGetValue(column.Key, out var value) && !string.IsNullOrWhiteSpace(value) ? value : "Not available")</dd>
+        </div>
+    }
+</dl>
+<div class="dialog-actions">
+    <button type="button" class="button primary" @onclick="Close">Close breakdown</button>
+</div>
+
+@code {
+    [Parameter, EditorRequired] public DataTable Table { get; set; } = default!;
+    [Parameter, EditorRequired] public TableRow Row { get; set; } = default!;
+    [CascadingParameter] private IMudDialogInstance? DialogInstance { get; set; }
+
+    private void Close() => DialogInstance?.Close();
+}

@@ -1,4 +1,4 @@
-using Microsoft.Maui.Controls;
+﻿using Microsoft.Maui.Controls;
 using MostaqlK.Core.Sources;
 
 namespace MostaqlK.Core.Navigation;
@@ -65,7 +65,7 @@ public static class AppRoutes
     /// deep links produced by older builds keep resolving.
     /// </summary>
     public static AppRoute ProjectDetails(SourceId source, long projectId) =>
-        source == SourceId.Default
+        source == SourceId.LegacyDefaultSource
             ? new($"{ProjectDetailsPageName}?{ProjectIdQueryParam}={projectId}")
             : new($"{ProjectDetailsPageName}?{SourceIdQueryParam}={Uri.EscapeDataString(source.Value)}&{ProjectIdQueryParam}={projectId}");
 

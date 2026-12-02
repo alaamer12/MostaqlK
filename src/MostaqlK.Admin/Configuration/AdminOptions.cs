@@ -1,0 +1,62 @@
+using System.Net;
+
+namespace MostaqlK.Admin.Configuration;
+
+public sealed class AdminOptions
+{
+    public const string SectionName = "Admin";
+
+    public string DataRoot { get; set; } = "/data";
+    public string? AdminEmail { get; set; }
+    public string? AdminPassword { get; set; }
+    public int HangfireWorkerCount { get; set; } = 2;
+    public long MaxAttachmentBytes { get; set; } = 25L * 1024 * 1024;
+    public string[] TrustedProxyCidrs { get; set; } = (string[])DefaultTrustedProxyCidrs.Clone();
+
+    public string LiveDatabasePath => Path.Combine(DataRoot, "admin_live.db");
+    public string IdentityDatabasePath => Path.Combine(DataRoot, "identity.db");
+    public string HangfireDatabasePath => Path.Combine(DataRoot, "hangfire.db");
+    public string AnalyticsDatabasePath => Path.Combine(DataRoot, "analytics.duckdb");
+    public string ArchiveDirectory => Path.Combine(DataRoot, "archive");
+    public string KeysDirectory => Path.Combine(DataRoot, "keys");
+    public string SettingsPath => Path.Combine(DataRoot, "settings.json");
+    public string AttachmentsDirectory => Path.Combine(DataRoot, "attachments");
+
+    /// <summary>
+    /// True when the trusted-proxy list is still the shipped default. Those ranges cover every private
+    /// and CGNAT network, which is convenient on a self-hosted LAN but lets any peer on a platform mesh
+    /// forge <c>X-Forwarded-For</c> and slip past the per-IP login throttle. A hosted deployment should
+    /// pin the gateway address; the startup warning says so instead of silently trusting the world.
+    /// </summary>
+    public bool UsesDefaultWideProxyRanges => TrustedProxyCidrs.Length == DefaultTrustedProxyCidrs.Length
+        && TrustedProxyCidrs.SequenceEqual(DefaultTrustedProxyCidrs, StringComparer.Ordinal);
+
+    private static readonly string[] DefaultTrustedProxyCidrs =
+    [
+        "127.0.0.1/32", "::1/128", "10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "100.64.0.0/10", "fc00::/7",
+    ];
+
+    public void Validate()
+    {
+        if (!Path.IsPathFullyQualified(DataRoot))
+        {
+            throw new InvalidOperationException("Admin:DataRoot must be an absolute path.");
+        }
+
+        HangfireWorkerCount = Math.Clamp(HangfireWorkerCount, 1, 4);
+        if (MaxAttachmentBytes <= 0)
+        {
+            throw new InvalidOperationException("Admin:MaxAttachmentBytes must be positive.");
+        }
+
+        if (TrustedProxyCidrs is null || TrustedProxyCidrs.Length == 0)
+        {
+            throw new InvalidOperationException("Admin:TrustedProxyCidrs must contain at least one trusted proxy range.");
+        }
+
+        foreach (var cidr in TrustedProxyCidrs)
+        {
+            _ = IPNetwork.Parse(cidr);
+        }
+    }
+}

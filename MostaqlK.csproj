@@ -48,10 +48,10 @@
 		<ApplicationId>com.mostaqlk</ApplicationId>
 
 		<!-- Versions -->
-		<ApplicationDisplayVersion>1.0.4.dev85</ApplicationDisplayVersion>
-		<ApplicationVersion>90</ApplicationVersion>
+		<ApplicationDisplayVersion>1.0.4.dev100</ApplicationDisplayVersion>
+		<ApplicationVersion>105</ApplicationVersion>
 		<Version>1.0.4</Version>
-		<InformationalVersion>1.0.4.dev85</InformationalVersion>
+		<InformationalVersion>1.0.4.dev100</InformationalVersion>
 		<FileVersion>1.0.4.43</FileVersion>
 		<AssemblyVersion>1.0.4.43</AssemblyVersion>
 		<Description>MostaqlK Desktop</Description>
@@ -128,14 +128,6 @@
 
 	<ItemGroup>
 		<PackageReference Include="CommunityToolkit.Mvvm" Version="8.4.2" />
-		<PackageReference Include="Dapper" Version="2.1.89" />
-		<PackageReference Include="HtmlAgilityPack" Version="1.12.4" />
-		<PackageReference Include="Microsoft.Data.Sqlite" Version="10.0.10" />
-		<!-- Microsoft.Data.Sqlite 10.0.10 transitively pulls in SQLitePCLRaw.bundle_e_sqlite3 2.1.11,
-		     which bundles a pre-3.50.2 SQLite affected by a known high-severity vulnerability
-		     (NU1903, GHSA-2m69-gcr7-jv3q / CVE-2025-6965). Pin a newer bundle directly to override
-		     the transitive version until Microsoft.Data.Sqlite itself upgrades its dependency. -->
-		<PackageReference Include="SQLitePCLRaw.bundle_e_sqlite3" Version="3.0.5" />
 		<PackageReference Include="Sentry.Maui" Version="6.9.0" />
 		<PackageReference Include="Microsoft.Maui.Controls" Version="$(MauiVersion)" />
 		<!-- DPAPI (ProtectedData) for the encrypted `app_secrets` store: the session cookie the
@@ -144,6 +136,29 @@
 		<PackageReference Include="System.Security.Cryptography.ProtectedData" Version="10.0.0" />
 		<PackageReference Include="Microsoft.Extensions.Logging.Debug" Version="10.0.0" Condition="'$(Configuration)' == 'Debug'" />
 		<PackageReference Include="Microsoft.Extensions.Logging.Console" Version="10.0.0" Condition="'$(Configuration)' == 'Debug'" />
+	</ItemGroup>
+
+	<ItemGroup>
+		<ProjectReference Include="src\MostaqlK.Engine\MostaqlK.Engine.csproj"
+		                 GlobalPropertiesToRemove="TargetFramework;TargetFrameworks"
+		                 SetTargetFramework="TargetFramework=net10.0"
+		                 SkipGetTargetFrameworkProperties="true" />
+	</ItemGroup>
+
+	<!-- Platform-neutral domain, source, persistence, HTTP, and pipeline code is owned by Engine.
+	     Only the roots that still contain files this project compiles are listed — the moved files
+	     were deleted from disk, so their exclusions were dead entries (and a dead exclusion is one
+	     that silently stops protecting anything the day such a path comes back). -->
+	<ItemGroup>
+		<Compile Remove="Core\**;Infrastructure\Database\**;Services\Pipeline\**;src\**;tests\**" />
+		<Compile Include="Core\Navigation\**\*.cs" />
+		<Compile Include="Core\Platform\AppPaths.cs" />
+		<Compile Include="Core\Platform\FilePreferences.cs" />
+		<Compile Include="Core\Platform\FilePreferencesSettingsRepository.cs" />
+		<Compile Include="Core\Sources\SourceRegistryProvider.cs" />
+		<Compile Include="Infrastructure\Database\DesignDataSeeder.cs" />
+		<Compile Include="Services\Pipeline\ActivePipeline.cs" />
+		<Compile Include="Services\Pipeline\SourcePipelineOrchestrator.cs" />
 	</ItemGroup>
 
 	<!-- Platforms\Windows\*.xaml would otherwise be auto-globbed as a native WinUI Page by the

@@ -1,0 +1,777 @@
+@implements IDisposable
+@using System.Globalization
+@using Microsoft.AspNetCore.Components.Forms
+@using Microsoft.AspNetCore.WebUtilities
+@using MostaqlK.Admin.Contracts
+@using MostaqlK.Admin.Services
+@using MostaqlK.Core
+@using MostaqlK.Core.Sources
+@using MostaqlK.Services.Diagnostics
+@using MudBlazor
+
+<PageTitle>@PageDefinition.Title — MostaqlK Admin</PageTitle>
+
+<div class="page-surface" aria-busy="@(_loading && _envelope is not null ? "true" : null)">
+    <AdminPageHeader Title="@PageDefinition.Title" Subtitle="@AdminPageCatalog.Subtitle(PageKey)">
+        <Actions>
+            <button type="button" class="button soft" disabled="@(_loading || _exporting)" @onclick="() => LoadAsync()">
+                <AdminIcon Name="refresh-cw" Class="icon-14" /> @(_loading ? "Refreshing…" : "Refresh")
+            </button>
+            <button type="button" class="button primary" disabled="@(_loading || _exporting || _envelope is null)" @onclick="ExportAsync">
+                <AdminIcon Name="download" Class="icon-14" /> @(_exporting ? "Preparing export…" : "Export CSV")
+            </button>
+        </Actions>
+    </AdminPageHeader>
+
+    <AdminFilterBar PageKey="@PageKey"
+                    Source="@_source"
+                    Sources="_sources"
+                    FromUtc="_fromUtc"
+                    ToUtc="_toUtc"
+                    Cohort="@_cohort"
+                    SourceChanged="SourceFilterChanged"
+                    FromChanged="FromFilterChanged"
+                    ToChanged="ToFilterChanged"
+                    CohortChanged="CohortFilterChanged"
+                    ResetRequested="ResetFiltersAsync" />
+
+    @if (HasPageFilters)
+    {
+        <AdminPageFilters PageKey="@PageKey"
+                          Filters="_filters"
+                          Payload="_envelope?.Data"
+                          SearchText="@_searchText"
+                          FilterChanged="PageFilterChanged"
+                          SearchChanged="SearchInput" />
+        @if (!Shell.CompactLayout)
+        {
+            @AdditionalControls
+        }
+    }
+    else if (!Shell.CompactLayout)
+    {
+        @AdditionalControls
+    }
+
+    @if (_loading && _envelope is null)
+    {
+        <AdminLoadingState />
+    }
+    else if (_error is not null && IsPermissionError)
+    {
+        <AdminStatePanel Tone="error" Icon="shield-check" Title="Administrator access required"
+                          Description="This data is restricted to the signed-in administrator. Sign in again or return to the overview.">
+            <Actions><a class="button primary" href="/admin/account/login">Sign in</a></Actions>
+        </AdminStatePanel>
+    }
+    else if (_envelope is null && _error is not null)
+    {
+        <AdminStatePanel Tone="error" Icon="alert-triangle" Title="Dashboard data could not be loaded"
+                          Description="@_error">
+            <Actions><button type="button" class="button primary" @onclick="() => LoadAsync()">Retry</button></Actions>
+        </AdminStatePanel>
+    }
+    else if (_envelope is not null)
+    {
+        var envelope = _envelope;
+        if (IsPermissionStatus(envelope))
+        {
+            <AdminStatePanel Tone="error" Icon="shield-check" Title="Administrator access required"
+                              Description="This data is restricted to the signed-in administrator. Sign in again or return to the overview.">
+                <Actions><a class="button primary" href="/admin/account/login">Sign in</a></Actions>
+            </AdminStatePanel>
+        }
+        else if (IsUnavailable(envelope))
+        {
+            @* On a phone the honest headline is the unavailability itself, so it leads and the scope
+               contract follows; desktop keeps the contract first, as ADR-0009 composes it. *@
+            @if (Shell.CompactLayout)
+            {
+                <AdminStatePanel Tone="neutral" Icon="info" Title="This analytics capability is unavailable"
+                                  Description="@UnavailableDescription(envelope)">
+                    <Actions><button type="button" class="button soft" @onclick="ResetFiltersAsync">Reset filters</button></Actions>
+                </AdminStatePanel>
+                <AdminQueryStatus Envelope="envelope" />
+            }
+            else
+            {
+                <AdminQueryStatus Envelope="envelope" />
+                <AdminStatePanel Tone="neutral" Icon="info" Title="This analytics capability is unavailable"
+                                  Description="@UnavailableDescription(envelope)">
+                    <Actions><button type="button" class="button soft" @onclick="ResetFiltersAsync">Reset filters</button></Actions>
+                </AdminStatePanel>
+            }
+            @foreach (var chart in AdminPageCatalog.ChartsFor(PageKey))
+            {
+                <AdminChartPanel Definition="chart" Payload="envelope.Data" SampleCount="envelope.SampleCount" Currency="envelope.Currency" />
+            }
+            @if (envelope.Data.Table is not null)
+            {
+                <AdminDataTable Table="envelope.Data.Table" Caption="@($"{PageDefinition.Title} records")" />
+            }
+        }
+        else if (!AdminPageCatalog.HasData(envelope.Data) || (envelope.Status?.Equals("empty", StringComparison.OrdinalIgnoreCase) == true && envelope.SampleCount == 0))
+        {
+            var empty = AdminPageCatalog.Empty(PageKey);
+            @if (Shell.CompactLayout)
+            {
+                @EmptyState(empty)
+                <AdminQueryStatus Envelope="envelope" />
+            }
+            else
+            {
+                <AdminQueryStatus Envelope="envelope" />
+                @EmptyState(empty)
+            }
+        }
+        else
+        {
+            if (_error is not null)
+            {
+                <div class="inline-notice error" role="alert">
+                    <AdminIcon Name="alert-triangle" Class="icon-16" />
+                    <span>@_error The last successful values remain visible.</span>
+                    <button type="button" class="button soft compact" @onclick="() => LoadAsync()">Retry</button>
+                </div>
+            }
+            if (_exportError is not null)
+            {
+                <div class="inline-notice error" role="alert">
+                    <AdminIcon Name="alert-triangle" Class="icon-16" /><span>@_exportError</span>
+                </div>
+            }
+
+            @* On a phone the freshness band, its notices and the limitations disclosure together
+               push the numbers past the fold, so the metrics lead and the scope contract follows.
+               Desktop keeps the contract first, as ADR-0009 composes it. *@
+            @if (Shell.CompactLayout)
+            {
+                @MetricGrid(envelope)
+                <AdminQueryStatus Envelope="envelope" />
+                @* The page's own extra controls (telemetry status, backlog table) are as tall as the
+                   fold on a phone, so they follow the data here too; desktop keeps them above. *@
+                @AdditionalControls
+            }
+            else
+            {
+                <AdminQueryStatus Envelope="envelope" />
+                @MetricGrid(envelope)
+            }
+
+            @if (PageKey is "clients" or "freelancers")
+            {
+                <div class="inline-notice neutral">
+                    <AdminIcon Name="shield-check" Class="icon-16" />
+                    <span>Aggregate market intelligence only. Identifiable profile drill-through is not exposed by this view.</span>
+                </div>
+            }
+
+            @foreach (var chart in AdminPageCatalog.ChartsFor(PageKey))
+            {
+                <AdminChartPanel Definition="chart" Payload="envelope.Data" SampleCount="envelope.SampleCount" Currency="envelope.Currency" />
+            }
+
+            @if (envelope.Data.Table is not null)
+            {
+                <section class="table-zone" aria-labelledby="records-title">
+                    <div class="zone-heading">
+                        <div>
+                            <h2 id="records-title">@PageDefinition.Title records</h2>
+                            <p>@TableDescription(envelope.Data.Table)</p>
+                        </div>
+                    </div>
+                    <AdminDataTable Table="envelope.Data.Table" Caption="@($"{PageDefinition.Title} records")" AllowInspect="@(PageKey == "scoring")" InspectRequested="InspectRow" />
+                </section>
+            }
+
+            @if (envelope.Data.Insights.Count > 0)
+            {
+                <section class="insights-zone" aria-labelledby="insights-title">
+                    <div class="zone-heading">
+                        <div>
+                            <h2 id="insights-title">@(PageKey == "overview" ? "Operational signals" : "Analytics notes")</h2>
+                            <p>Service-supplied observations for the active scope.</p>
+                        </div>
+                    </div>
+                    <div class="insight-list">
+                        @foreach (var insight in envelope.Data.Insights)
+                        {
+                            var target = InsightRoute(insight);
+                            <article class="insight-card">
+                                <AdminIcon Name="@(target is null ? "info" : "activity")" Class="icon-18" />
+                                <p dir="auto">@insight</p>
+                                @if (target is not null)
+                                {
+                                    <a class="button soft compact" href="@AdminPages.Route(target)">Open details</a>
+                                }
+                            </article>
+                        }
+                    </div>
+                </section>
+            }
+        }
+    }
+</div>
+
+@code {
+    private readonly Debouncer _searchDebouncer = new(TimeSpan.FromMilliseconds(350));
+    private CancellationTokenSource? _queryCts;
+    private QueryEnvelope<DashboardPayload>? _envelope;
+    private string? _error;
+    private string? _errorCode;
+    private string? _exportError;
+    private bool _loading;
+    private bool _exporting;
+    private bool _interactive;
+    private string? _pendingUrl;
+    private string? _source;
+    private string? _lastSourceParameter;
+    private bool _sourceParameterInitialized;
+    private DateTimeOffset? _fromUtc;
+    private DateTimeOffset? _toUtc;
+    private string _cohort = "all";
+    private string _searchText = string.Empty;
+    private readonly Dictionary<string, string> _filters = new(StringComparer.OrdinalIgnoreCase);
+    private IReadOnlyList<ISourceDescriptor> _sources = [];
+    private readonly DialogOptions _inspectOptions = new()
+    {
+        MaxWidth = MaxWidth.Medium,
+        CloseButton = true,
+        CloseOnEscapeKey = true,
+        BackdropClick = true,
+        FullWidth = true
+    };
+
+    [Parameter, EditorRequired] public string PageKey { get; set; } = string.Empty;
+    [Parameter] public RenderFragment? AdditionalControls { get; set; }
+    [CascadingParameter] public AdminShellState Shell { get; set; } = new();
+    [Inject] private IDashboardQueryService DashboardQueryService { get; set; } = default!;
+    [Inject] private IDialogService DialogService { get; set; } = default!;
+    [Inject] private SourceRegistry SourceRegistry { get; set; } = default!;
+    [Inject] private NavigationManager Navigation { get; set; } = default!;
+    [Inject] private IJSRuntime JS { get; set; } = default!;
+
+    [SupplyParameterFromQuery(Name = "source")]
+    public string? SourceParameter { get; set; }
+    [SupplyParameterFromQuery(Name = "from")]
+    public string? FromParameter { get; set; }
+    [SupplyParameterFromQuery(Name = "to")]
+    public string? ToParameter { get; set; }
+    [SupplyParameterFromQuery(Name = "cohort")]
+    public string? CohortParameter { get; set; }
+
+    private AdminPageDefinition PageDefinition => AdminPages.All.First(p => p.Key == PageKey);
+    private bool HasPageFilters => PageKey is "lifecycle" or "economics" or "skills" or "clients" or "freelancers" or "timing" or "content" or "scoring" or "telemetry";
+    private bool HasActiveFilters => !string.IsNullOrWhiteSpace(_source) || _fromUtc.HasValue || _toUtc.HasValue
+        || _cohort != "all" || _filters.Any(f => !IsDefaultFilter(f.Key, f.Value));
+    private bool IsPermissionError => _errorCode?.Contains("forbidden", StringComparison.OrdinalIgnoreCase) == true
+        || _errorCode?.Contains("unauthorized", StringComparison.OrdinalIgnoreCase) == true
+        || _errorCode?.Contains("access", StringComparison.OrdinalIgnoreCase) == true
+        || _error?.Contains("access", StringComparison.OrdinalIgnoreCase) == true
+        || _error?.Contains("permission", StringComparison.OrdinalIgnoreCase) == true
+        || _error?.Contains("sign in", StringComparison.OrdinalIgnoreCase) == true;
+
+    protected override void OnInitialized()
+    {
+        _sources = SourceRegistry.All;
+        _lastSourceParameter = SourceParameter;
+        ApplySourceParameter();
+        if (!TryParseQueryDate(FromParameter, out _fromUtc) || !TryParseQueryDate(ToParameter, out _toUtc))
+        {
+            _error = "The date range in the URL is invalid. Retry to load the unfiltered dashboard.";
+            _errorCode = "analytics.invalid_date_range";
+        }
+
+        _cohort = string.IsNullOrWhiteSpace(CohortParameter) ? "all" : CohortParameter;
+
+        var query = QueryHelpers.ParseQuery(new Uri(Navigation.Uri).Query);
+        foreach (var pair in query)
+        {
+            if (KnownFilterKeys.Contains(pair.Key, StringComparer.OrdinalIgnoreCase))
+            {
+                var value = pair.Value.ToString();
+                if (!string.IsNullOrWhiteSpace(value) && value != "all")
+                {
+                    _filters[pair.Key] = value;
+                }
+            }
+        }
+
+        _searchText = _filters.GetValueOrDefault("skill", string.Empty);
+        Shell.RefreshRequested += OnShellRefresh;
+    }
+
+    protected override async Task OnInitializedAsync()
+    {
+        if (_error is not null)
+        {
+            return;
+        }
+
+        await LoadAsync();
+    }
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (_sourceParameterInitialized && !string.Equals(_lastSourceParameter, SourceParameter, StringComparison.Ordinal))
+        {
+            _lastSourceParameter = SourceParameter;
+            ApplySourceParameter();
+            await LoadAsync();
+            return;
+        }
+
+        _sourceParameterInitialized = true;
+        _lastSourceParameter = SourceParameter;
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender)
+        {
+            return;
+        }
+
+        _interactive = true;
+        var pendingUrl = _pendingUrl;
+        _pendingUrl = null;
+        if (pendingUrl is not null)
+        {
+            await ReplaceUrlAsync(pendingUrl);
+        }
+    }
+
+    private void ApplySourceParameter()
+    {
+        if (string.IsNullOrWhiteSpace(SourceParameter) || SourceParameter.Equals("all", StringComparison.OrdinalIgnoreCase))
+        {
+            _source = SourceParameter is null ? Shell.Source : null;
+            Shell.SetSource(_source, refresh: false);
+            return;
+        }
+
+        if (SourceId.TryFrom(SourceParameter.Trim(), out var sourceId) && SourceRegistry.Contains(sourceId))
+        {
+            _source = sourceId.Value;
+        }
+        else
+        {
+            // Preserve an invalid deep link so the query service returns its validated error.
+            _source = SourceParameter.Trim();
+            return;
+        }
+
+        Shell.SetSource(_source, refresh: false);
+    }
+
+    private static bool TryParseQueryDate(string? text, out DateTimeOffset? value)
+    {
+        value = null;
+        if (string.IsNullOrWhiteSpace(text))
+        {
+            return true;
+        }
+
+        if (!DateTimeOffset.TryParse(text, CultureInfo.InvariantCulture,
+                DateTimeStyles.AdjustToUniversal | DateTimeStyles.AssumeUniversal, out var parsed))
+        {
+            return false;
+        }
+
+        value = parsed.ToUniversalTime();
+        return true;
+    }
+
+    private async void OnShellRefresh()
+    {
+        try
+        {
+            _source = Shell.Source;
+            await InvokeAsync(LoadAsync);
+        }
+        catch (OperationCanceledException)
+        {
+            // A newer refresh or navigation superseded this request.
+        }
+    }
+
+    private async Task LoadAsync()
+    {
+        _queryCts?.Cancel();
+        _queryCts?.Dispose();
+        var cts = new CancellationTokenSource();
+        _queryCts = cts;
+        _loading = true;
+        _error = null;
+        _errorCode = null;
+        _exportError = null;
+        StateHasChanged();
+
+        var query = new DashboardQuery(PageKey, _source, _fromUtc, _toUtc, _cohort, CopyFilters());
+        try
+        {
+            var result = await DashboardQueryService.QueryAsync(query, cts.Token);
+            if (!ReferenceEquals(_queryCts, cts))
+            {
+                return;
+            }
+
+            if (result.IsError)
+            {
+                InteractionLogger.Failure(nameof(DashboardPage), result.Error);
+                _errorCode = result.Error.Code;
+                _error = string.IsNullOrWhiteSpace(result.Error.ExternalMessage)
+                    ? $"The dashboard request failed ({result.Error.Code}). Retry the request."
+                    : result.Error.ExternalMessage;
+            }
+            else
+            {
+                _envelope = result.Value;
+                _errorCode = null;
+                await UpdateUrlAsync();
+            }
+        }
+        catch (OperationCanceledException) when (cts.IsCancellationRequested)
+        {
+            // Expected when filters change quickly or the component is disposed.
+        }
+        catch (Exception ex)
+        {
+            if (ReferenceEquals(_queryCts, cts))
+            {
+                InteractionLogger.Fault(nameof(DashboardPage), ex);
+                _error = "The dashboard request failed unexpectedly. Retry the request; no diagnostic details are exposed here.";
+            }
+        }
+        finally
+        {
+            if (ReferenceEquals(_queryCts, cts))
+            {
+                _loading = false;
+                _queryCts = null;
+                cts.Dispose();
+                StateHasChanged();
+            }
+        }
+    }
+
+    private Task SourceFilterChanged(string? source)
+    {
+        _source = string.IsNullOrWhiteSpace(source) || source.Equals("all", StringComparison.OrdinalIgnoreCase) ? null : source;
+        Shell.SetSource(_source, refresh: false);
+        return LoadAsync();
+    }
+
+    private Task FromFilterChanged(DateTimeOffset? value)
+    {
+        _fromUtc = value;
+        return LoadAsync();
+    }
+
+    private Task ToFilterChanged(DateTimeOffset? value)
+    {
+        _toUtc = value;
+        return LoadAsync();
+    }
+
+    private Task CohortFilterChanged(string value)
+    {
+        _cohort = string.IsNullOrWhiteSpace(value) ? "all" : value;
+        return LoadAsync();
+    }
+
+    private Task PageFilterChanged(KeyValuePair<string, string> filter)
+    {
+        if (string.IsNullOrWhiteSpace(filter.Value) || filter.Value == "all")
+        {
+            _filters.Remove(filter.Key);
+        }
+        else
+        {
+            _filters[filter.Key] = filter.Value;
+        }
+        return LoadAsync();
+    }
+
+    private Task SearchInput(string value)
+    {
+        _queryCts?.Cancel();
+        _searchText = value;
+        if (string.IsNullOrWhiteSpace(value))
+        {
+            _filters.Remove("skill");
+        }
+        else
+        {
+            _filters["skill"] = value;
+        }
+        _searchDebouncer.Schedule(async token =>
+        {
+            if (token.IsCancellationRequested)
+            {
+                return;
+            }
+
+            await InvokeAsync(LoadAsync);
+        });
+        return Task.CompletedTask;
+    }
+
+    private async Task ResetFiltersAsync()
+    {
+        _source = null;
+        Shell.SetSource(null, refresh: false);
+        _fromUtc = null;
+        _toUtc = null;
+        _cohort = "all";
+        _searchText = string.Empty;
+        _filters.Clear();
+        await LoadAsync();
+    }
+
+    private async Task ExportAsync()
+    {
+        if (_envelope is null || _exporting)
+        {
+            return;
+        }
+
+        _exporting = true;
+        _exportError = null;
+        StateHasChanged();
+        try
+        {
+            var query = new Dictionary<string, string?>(StringComparer.OrdinalIgnoreCase)
+            {
+                ["format"] = "csv",
+            };
+            if (!string.IsNullOrWhiteSpace(_source))
+            {
+                query["source"] = _source;
+            }
+
+            if (_fromUtc is { } from)
+            {
+                query["from"] = from.ToString("O", CultureInfo.InvariantCulture);
+            }
+
+            if (_toUtc is { } to)
+            {
+                query["to"] = to.ToString("O", CultureInfo.InvariantCulture);
+            }
+
+            query["cohort"] = _cohort;
+            var filters = CopyFilters();
+            if (filters is not null)
+            {
+                foreach (var filter in filters)
+                {
+                    query[filter.Key] = filter.Value;
+                }
+            }
+
+            var url = QueryHelpers.AddQueryString($"/api/v1/exports/{PageKey}", query);
+            var download = await JS.DownloadExportAsync(url);
+            if (download is null)
+            {
+                _exportError = "The browser could not complete the streaming export download. Retry the export.";
+                Shell.Notify(_exportError, AdminToastSeverity.Error);
+            }
+            else if (!download.Ok)
+            {
+                _exportError = $"The export failed with status {download.StatusCode}. {download.Title ?? "The analytics API returned no file."} Retry the export.";
+                Shell.Notify(_exportError, AdminToastSeverity.Error);
+            }
+            else
+            {
+                Shell.Notify("Export complete. The file is in the browser downloads.", AdminToastSeverity.Success);
+            }
+        }
+        catch (JSException)
+        {
+            _exportError = "The browser could not start the streaming export download. Retry the export.";
+            Shell.Notify(_exportError, AdminToastSeverity.Error);
+        }
+        catch (Exception ex)
+        {
+            InteractionLogger.Fault(nameof(DashboardPage), ex);
+            _exportError = "Export failed unexpectedly. Retry the export.";
+            Shell.Notify(_exportError, AdminToastSeverity.Error);
+        }
+        finally
+        {
+            _exporting = false;
+            StateHasChanged();
+        }
+    }
+
+    private async Task InspectRow(TableRow row)
+    {
+        if (PageKey != "scoring" || _envelope?.Data.Table is not { } table)
+        {
+            return;
+        }
+
+        var parameters = new DialogParameters<OpportunityInspectDialog>
+        {
+            { component => component.Table, table },
+            { component => component.Row, row },
+        };
+        await DialogService.ShowAsync<OpportunityInspectDialog>("Inspect opportunity", parameters, _inspectOptions);
+    }
+
+    private IReadOnlyDictionary<string, string>? CopyFilters()
+    {
+        var copy = _filters.Where(f => !string.IsNullOrWhiteSpace(f.Value)).ToDictionary(f => f.Key, f => f.Value, StringComparer.OrdinalIgnoreCase);
+        return copy.Count == 0 ? null : copy;
+    }
+
+    private async Task UpdateUrlAsync()
+    {
+        var values = new Dictionary<string, object?>
+        {
+            ["source"] = _source,
+            ["from"] = _fromUtc,
+            ["to"] = _toUtc,
+            ["cohort"] = _cohort == "all" ? null : _cohort
+        };
+        foreach (var filter in _filters.Where(f => !IsDefaultFilter(f.Key, f.Value)))
+        {
+            values[filter.Key] = filter.Value;
+        }
+
+        var uri = Navigation.GetUriWithQueryParameters(values);
+        if (string.Equals(uri, Navigation.Uri, StringComparison.Ordinal))
+        {
+            return;
+        }
+
+        // Static prerendering has no JS interop; OnAfterRenderAsync flushes the recorded intent instead.
+        if (!_interactive)
+        {
+            _pendingUrl = uri;
+            return;
+        }
+
+        await ReplaceUrlAsync(uri);
+    }
+
+    private async Task ReplaceUrlAsync(string uri)
+    {
+        try
+        {
+            await JS.ReplaceUrlAsync(uri);
+        }
+        catch (JSException)
+        {
+            // A disconnected circuit can make URL enhancement unavailable.
+        }
+        catch (TaskCanceledException)
+        {
+            // Circuit teardown.
+        }
+        catch (InvalidOperationException)
+        {
+            // The host rejects the interop call; the address bar is cosmetic next to loaded data.
+        }
+    }
+
+    private static bool IsDefaultFilter(string key, string value) =>
+        (key is "skill" or "owner_key") && string.IsNullOrWhiteSpace(value);
+
+    private static readonly HashSet<string> KnownFilterKeys = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "status", "enrichment", "skill", "owner_key", "budget_band",
+        "min_proposals", "max_proposals", "min_budget", "max_budget",
+        "min_delivery_days", "max_delivery_days", "min_skills",
+        "has_assets", "has_description", "hour", "weekday"
+    };
+
+    private string TableDescription(DataTable table)
+    {
+        var cap = PageKey switch
+        {
+            "lifecycle" or "scoring" or "skills" or "clients" => 100,
+            "timing" => 512,
+            _ => (int?)null,
+        };
+        return cap is int limit && table.Rows.Count >= limit
+            ? $"Top {limit:N0} loaded records. This capped view does not provide access to additional rows."
+            : "Sort loaded columns or page through the current loaded result.";
+    }
+
+    private static string MetricContext(QueryEnvelope<DashboardPayload> envelope) =>
+        $"{envelope.Cohort} · {envelope.SampleCount:N0} observations";
+
+    private RenderFragment EmptyState((string Title, string Description, string Action, string? Route) empty) =>
+        @<text>@if (HasActiveFilters)
+        {
+            <AdminStatePanel Tone="neutral" Icon="search" Title="No results match the active filters"
+                              Description="The service returned zero records for this source, date range, cohort, and page-filter combination.">
+                <Actions><button type="button" class="button primary" @onclick="ResetFiltersAsync">Reset filters</button></Actions>
+            </AdminStatePanel>
+        }
+        else
+        {
+            <AdminStatePanel Tone="neutral" Icon="@PageDefinition.Icon" Title="@empty.Title" Description="@empty.Description">
+                <Actions>
+                    @if (empty.Route is not null)
+                    {
+                        <a class="button primary" href="@AdminPages.Route(empty.Route)">@empty.Action</a>
+                    }
+                    <button type="button" class="button soft" @onclick="() => LoadAsync()">Refresh</button>
+                </Actions>
+            </AdminStatePanel>
+        }</text>;
+
+    private RenderFragment MetricGrid(QueryEnvelope<DashboardPayload> envelope) =>
+        @<text>@if (envelope.Data.Cards.Count > 0)
+        {
+            <section class="metric-grid" aria-label="Key metrics">
+                @foreach (var card in envelope.Data.Cards)
+                {
+                    <AdminMetricCard Metric="card" Context="@MetricContext(envelope)" />
+                }
+            </section>
+        }</text>;
+
+    private static bool IsUnavailable(QueryEnvelope<DashboardPayload> envelope) =>
+        envelope.Status?.Contains("unavailable", StringComparison.OrdinalIgnoreCase) == true;
+
+    private static bool IsPermissionStatus(QueryEnvelope<DashboardPayload> envelope) =>
+        envelope.Status?.Contains("forbidden", StringComparison.OrdinalIgnoreCase) == true
+        || envelope.Status?.Contains("unauthorized", StringComparison.OrdinalIgnoreCase) == true;
+
+    private static string UnavailableDescription(QueryEnvelope<DashboardPayload> envelope) =>
+        envelope.Warnings.FirstOrDefault(warning => warning.Contains("unavailable", StringComparison.OrdinalIgnoreCase))
+        ?? envelope.Warnings.FirstOrDefault()
+        ?? envelope.Definition
+        ?? "The backend does not expose this capability for the selected source.";
+
+    private static string? InsightRoute(string insight)
+    {
+        if (insight.Contains("parser", StringComparison.OrdinalIgnoreCase) || insight.Contains("drift", StringComparison.OrdinalIgnoreCase)
+            || insight.Contains("pipeline", StringComparison.OrdinalIgnoreCase) || insight.Contains("queue", StringComparison.OrdinalIgnoreCase))
+        {
+            return "telemetry";
+        }
+
+        if (insight.Contains("anomaly", StringComparison.OrdinalIgnoreCase) || insight.Contains("timing", StringComparison.OrdinalIgnoreCase)
+            || insight.Contains("volume", StringComparison.OrdinalIgnoreCase) || insight.Contains("heatmap", StringComparison.OrdinalIgnoreCase))
+        {
+            return "timing";
+        }
+
+        return insight.Contains("storage", StringComparison.OrdinalIgnoreCase) || insight.Contains("disk", StringComparison.OrdinalIgnoreCase)
+            ? "settings"
+            : null;
+    }
+
+    public void Dispose()
+    {
+        Shell.RefreshRequested -= OnShellRefresh;
+        _queryCts?.Cancel();
+        _queryCts?.Dispose();
+        _searchDebouncer.Dispose();
+    }
+}

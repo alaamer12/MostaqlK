@@ -1,0 +1,7 @@
+@page "/admin/telemetry"
+@attribute [Authorize(Policy = "Administrator")]
+<DashboardPage PageKey="telemetry">
+    <AdditionalControls>
+        <TelemetryControls />
+    </AdditionalControls>
+</DashboardPage>

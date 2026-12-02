@@ -16,6 +16,76 @@
   items:
     - name: ADR-0001 Storage Engine
       href: adr/ADR-0001-storage-engine.md
+    - name: ADR-0002 Shared Engine, Separate Runtimes
+      href: adr/ADR-0002-shared-engine-separate-runtimes.md
+    - name: ADR-0003 Admin Storage and Lifecycle
+      href: adr/ADR-0003-admin-storage-and-lifecycle.md
+    - name: ADR-0004 Source Settings, Currency and Secrets
+      href: adr/ADR-0004-source-settings-currency-and-secrets.md
+    - name: ADR-0005 Safe Scheduler and Rate Policy
+      href: adr/ADR-0005-safe-scheduler-and-rate-policy.md
+    - name: ADR-0006 In-Process Background Jobs
+      href: adr/ADR-0006-in-process-background-jobs.md
+    - name: ADR-0007 Data Access Ownership
+      href: adr/ADR-0007-data-access-ownership.md
+    - name: ADR-0008 Admin Security and Audit
+      href: adr/ADR-0008-admin-security-and-audit.md
+    - name: ADR-0009 Admin UI and State Contract
+      href: adr/ADR-0009-admin-ui-and-state-contract.md
+    - name: ADR-0010 Analytics Archive and Export
+      href: adr/ADR-0010-analytics-archive-and-export.md
+    - name: ADR-0011 Deployment, Memory and Health
+      href: adr/ADR-0011-deployment-memory-and-health.md
+    - name: ADR-0012 Verification and Production Evidence
+      href: adr/ADR-0012-verification-and-production-evidence.md
+    - name: ADR-0013 Canary Hardening and Safe Verification
+      href: adr/ADR-0013-canary-hardening-and-safe-verification.md
+    - name: ADR-0014 Hangfire Background Jobs
+      href: adr/ADR-0014-hangfire-background-jobs.md
+    - name: ADR-0015 DuckDB Preview Package Exception
+      href: adr/ADR-0015-duckdb-preview-exception.md
+    - name: ADR-0016 Cross-Source Row Identity
+      href: adr/ADR-0016-cross-source-row-identity.md
+    - name: ADR-0017 Unused Admin Dependencies
+      href: adr/ADR-0017-unused-admin-dependencies.md
+    - name: ADR-0018 Visual Gate Policy
+      href: adr/ADR-0018-visual-gate-policy.md
+    - name: ADR-0019 Exports Refuse While a Projection Rebuild Runs
+      href: adr/ADR-0019-export-availability-during-rebuild.md
+    - name: ADR-0020 Mobile Pages Lead With Data
+      href: adr/ADR-0020-mobile-data-first-composition.md
+- name: Deployment
+  items:
+    - name: Running the Admin on Railway
+      href: deployment/railway.md
+- name: Requirements
+  items:
+    - name: Blazor Admin Refactoring Plan
+      href: requirements/mostaql-scraper/mostaqlk_blazor_admin_refactoring_plan.md
+    - name: Admin Tech Stack
+      href: requirements/mostaql-scraper/mostaqlk_admin_tech_stack.md
+    - name: Analytics Database (DuckDB 2.0) Architecture
+      href: requirements/mostaql-scraper/mostaqlk_admin_analytics_database_duckdb_2_0_architecture.md
+    - name: Scheduled Background Jobs
+      href: requirements/mostaql-scraper/mostaqlk_admin_scheduled_background_jobs.md
+    - name: UI Stack, Charting and Architecture
+      href: requirements/mostaql-scraper/mostaqlk_admin_ui_stack_charting_architecture.md
+    - name: Anti-Starvation DWRR Load Balancer and Lifecycle Scheduler
+      href: requirements/mostaql-scraper/mostaqlk_anti_starvation_dwrr_load_balancer_lifecycle_scheduler.md
+    - name: Complete Market Intelligence Analytics Catalog
+      href: requirements/mostaql-scraper/mostaqlk_complete_market_intelligence_analytics_catalog.md
+    - name: Scraper Consistency Hardening Playbook
+      href: requirements/mostaql-scraper/mostaqlk_scraper_consistency_hardening_playbook.md
+    - name: Production Dashboard Mockup (visual reference)
+      href: requirements/mostaql-scraper/mostaqlk_admin_production_dashboard_mockup-v2.html
+- name: Verification
+  items:
+    - name: Blazor Admin Delivery Report
+      href: verification/blazor-admin-delivery.md
+    - name: Requirement Interrogation Record
+      href: verification/requirement-interrogation.md
+    - name: Run State and Decision Log
+      href: decisions/states.md
 - name: Postmortems
   items:
     - name: Long-Idle Background Crash (Full Investigation)

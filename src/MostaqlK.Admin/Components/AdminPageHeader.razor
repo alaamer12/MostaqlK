@@ -1,0 +1,15 @@
+<div class="page-header">
+    <div class="page-heading">
+        <h1 id="main-title">@Title</h1>
+        <p>@Subtitle</p>
+    </div>
+    <div class="page-actions">
+        @Actions
+    </div>
+</div>
+
+@code {
+    [Parameter, EditorRequired] public string Title { get; set; } = string.Empty;
+    [Parameter, EditorRequired] public string Subtitle { get; set; } = string.Empty;
+    [Parameter] public RenderFragment? Actions { get; set; }
+}

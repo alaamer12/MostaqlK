@@ -1,4 +1,4 @@
-using MostaqlK.Core;
+﻿using MostaqlK.Core;
 using MostaqlK.Core.Sources;
 using MostaqlK.Models;
 using MostaqlK.Services.Diagnostics;
@@ -194,14 +194,15 @@ public sealed class DesignDataSeeder
     {
         return mode switch
         {
+            SeedMode.Mvp => await SeedMvpAsync(cancellationToken),
             SeedMode.V3 => await SeedV3Async(cancellationToken),
-            _ => await SeedMvpAsync(cancellationToken),
+            _ => throw new ArgumentOutOfRangeException(nameof(mode), mode, "Unknown design-data seed mode."),
         };
     }
 
     private async Task<Result<int>> SeedMvpAsync(CancellationToken cancellationToken)
     {
-        _settings.Set(SourceId.Default, SettingsKeys.MaxRequestsPerMinute, RequestsPerMinute);
+        _settings.Set(SourceId.LegacyDefaultSource, SettingsKeys.MaxRequestsPerMinute, RequestsPerMinute);
 
         var cleared = await _projectRepository.ClearAllAsync(cancellationToken);
         if (!cleared.IsOk)

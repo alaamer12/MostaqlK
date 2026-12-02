@@ -1,0 +1,1435 @@
+using System.Data;
+using System.Globalization;
+using DuckDB.NET.Data;
+using Microsoft.Data.Sqlite;
+using MostaqlK.Admin.Configuration;
+using MostaqlK.Core;
+using MostaqlK.Infrastructure.Database;
+
+namespace MostaqlK.Admin.Analytics;
+
+public sealed class AnalyticsTemporaryFiles
+{
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, byte> Active = new(StringComparer.OrdinalIgnoreCase);
+
+    public static IDisposable Register(string path)
+    {
+        Active[Path.GetFullPath(path)] = 1;
+        return new Registration(Path.GetFullPath(path));
+    }
+
+    public static bool IsActive(string path) => Active.ContainsKey(Path.GetFullPath(path));
+
+    private sealed class Registration(string path) : IDisposable
+    {
+        private int _released;
+
+        public void Dispose()
+        {
+            if (Interlocked.Exchange(ref _released, 1) == 0)
+            {
+                Active.TryRemove(path, out _);
+            }
+        }
+    }
+}
+
+public sealed partial class DuckDbAnalyticsProjection : IAnalyticsProjection, IDisposable
+{
+    private const string ProjectColumns = """
+        source_id, site_project_id, project_key, title, url, owner_key,
+        publish_time_number, publish_time_text, proposal_count, proposal_count_text,
+        description_word_count, has_list_markers, budget_raw, budget_min, budget_max,
+        budget_mid, budget_band, delivery_days, project_status, enrichment_status,
+        is_unread, discovered_at, enriched_at, observed_at, content_hash, skill_count, asset_count
+        """;
+
+    private const string ObservationColumns = """
+        event_id, source_id, site_project_id, project_key, observed_at, content_hash,
+        discovered_at, enriched_at, project_status, proposal_count,
+        budget_min, budget_max, budget_mid, budget_band, delivery_days,
+        enrichment_status, owner_key, skill_count, asset_count,
+        description_word_count, has_list_markers
+        """;
+
+    private const string CurrentProjectionColumns = """
+        p.project_id, p.source_id, p.site_project_id, p.title, p.url, p.client_name,
+        p.publish_time_number, p.publish_time_text, p.proposal_count, p.proposal_count_text,
+        p.description, p.budget, p.delivery_days, p.project_status, p.enrichment_status,
+        p.owner_id, p.is_unread, p.discovered_at, p.enriched_at,
+        (SELECT COUNT(*) FROM project_skills s WHERE s.project_id = p.project_id),
+        (SELECT COUNT(*) FROM assets a WHERE a.project_id = p.project_id),
+        COALESCE((SELECT group_concat(name, '|') FROM (
+            SELECT name FROM project_skills s WHERE s.project_id = p.project_id ORDER BY name
+        )), ''),
+        COALESCE((SELECT group_concat(extension || ':' || COALESCE(CAST(size_bytes AS TEXT), '') || ':' || requires_auth, '|') FROM (
+            SELECT extension, size_bytes, requires_auth FROM assets a WHERE a.project_id = p.project_id
+            ORDER BY extension, size_bytes, requires_auth
+        )), '')
+        """;
+
+    private const string SnapshotProjectionColumns = """
+        p.project_id, p.source_id, p.site_project_id, COALESCE(s.title, p.title), COALESCE(s.url, p.url), COALESCE(s.client_name, p.client_name),
+        COALESCE(s.publish_time_number, p.publish_time_number), COALESCE(s.publish_time_text, p.publish_time_text), s.proposal_count, COALESCE(s.proposal_count_text, p.proposal_count_text),
+        COALESCE(s.description, p.description), s.budget_raw, COALESCE(s.delivery_days, p.delivery_days), s.status, s.enrichment_status,
+        COALESCE(s.owner_id, p.owner_id), p.is_unread, p.discovered_at, COALESCE(s.enriched_at, p.enriched_at),
+        COALESCE(s.skill_count, (SELECT COUNT(*) FROM project_skills sk WHERE sk.project_id = p.project_id)),
+        COALESCE(s.asset_count, (SELECT COUNT(*) FROM assets a WHERE a.project_id = p.project_id)),
+        COALESCE(s.skills_text, COALESCE((SELECT group_concat(name, '|') FROM (
+            SELECT name FROM project_skills sk WHERE sk.project_id = p.project_id ORDER BY name
+        )), '')),
+        COALESCE(s.assets_text, COALESCE((SELECT group_concat(extension || ':' || COALESCE(CAST(size_bytes AS TEXT), '') || ':' || requires_auth, '|') FROM (
+            SELECT extension, size_bytes, requires_auth FROM assets a WHERE a.project_id = p.project_id
+            ORDER BY extension, size_bytes, requires_auth
+        )), ''))
+        """;
+
+    private readonly SqliteConnectionFactory _sqliteFactory;
+    private readonly AdminOptions _options;
+    private readonly AnalyticsOperationLog _operationLog;
+    private readonly AnalyticsResourceProbe _resources;
+    private readonly IAnalyticsOutboxStore _outbox;
+    private readonly IAnalyticsArchiveCatalog _archiveCatalog;
+    private readonly TimeProvider _timeProvider;
+    private readonly SemaphoreSlim _gate = new(1, 1);
+    private readonly string _tempDirectory;
+    private DuckDBConnection? _connection;
+    private AnalyticsReadLease? _activeReadLease;
+    private bool _initialized;
+    private bool _disposed;
+    private int _archivePartitions;
+    private string? _archiveErrorCode;
+
+    public DuckDbAnalyticsProjection(
+        SqliteConnectionFactory sqliteFactory,
+        AdminOptions options,
+        AnalyticsOperationLog operationLog,
+        AnalyticsResourceProbe resources,
+        TimeProvider? timeProvider = null)
+    {
+        _sqliteFactory = sqliteFactory;
+        _options = options;
+        _operationLog = operationLog;
+        _resources = resources;
+        _outbox = new SqliteAnalyticsOutboxStore(sqliteFactory);
+        _archiveCatalog = new SqliteAnalyticsArchiveCatalog(sqliteFactory, options.ArchiveDirectory);
+        _timeProvider = timeProvider ?? TimeProvider.System;
+        _tempDirectory = Path.Combine(options.DataRoot, "tmp", "analytics");
+        Directory.CreateDirectory(_tempDirectory);
+        Directory.CreateDirectory(options.ArchiveDirectory);
+    }
+
+    public async Task<Result<AnalyticsReadLease>> AcquireReadLeaseAsync(CancellationToken cancellationToken = default)
+    {
+        await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            ThrowIfDisposed();
+            await EnsureInitializedLocked().ConfigureAwait(false);
+            AnalyticsReadLease? lease = null;
+            lease = new AnalyticsReadLease(this, () => ReleaseReadLease(lease!));
+            _activeReadLease = lease;
+            return Result<AnalyticsReadLease>.Ok(lease);
+        }
+        catch (OperationCanceledException)
+        {
+            _gate.Release();
+            throw;
+        }
+        catch (Exception exception)
+        {
+            _gate.Release();
+            return Result<AnalyticsReadLease>.Err(AnalyticsErrors.ProjectionUnavailable("Analytics read lease", exception));
+        }
+    }
+
+    public async Task<Result<ProjectionStatus>> EnsureFreshAsync(
+        TimeSpan maximumAge,
+        CancellationToken cancellationToken = default,
+        AnalyticsReadLease? readLease = null)
+    {
+        var leaseHeld = ValidateReadLease(readLease);
+        if (!leaseHeld)
+        {
+            await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        }
+
+        try
+        {
+            ThrowIfDisposed();
+            await EnsureInitializedLocked().ConfigureAwait(false);
+            var status = await GetStatusLocked().ConfigureAwait(false);
+            var now = _timeProvider.GetUtcNow();
+            var hasPendingChanges = await _outbox.HasPendingAsync(cancellationToken).ConfigureAwait(false);
+            if (status.IsReady && status.Lag(now) <= maximumAge && !hasPendingChanges)
+            {
+                return Result<ProjectionStatus>.Ok(status);
+            }
+
+            var refreshed = await RefreshLocked(rebuild: false, cancellationToken).ConfigureAwait(false);
+            if (refreshed.IsError && status.IsReady)
+            {
+                var staleStatus = await GetStatusLocked().ConfigureAwait(false);
+                return Result<ProjectionStatus>.Ok(staleStatus);
+            }
+
+            return refreshed;
+        }
+        catch (OperationCanceledException)
+        {
+            throw;
+        }
+        catch (Exception exception)
+        {
+            return Result<ProjectionStatus>.Err(AnalyticsErrors.ProjectionUnavailable("Projection freshness check", exception));
+        }
+        finally
+        {
+            if (!leaseHeld)
+            {
+                _gate.Release();
+            }
+        }
+    }
+
+    public async Task<Result<ProjectionStatus>> RefreshAsync(CancellationToken cancellationToken = default, bool rebuild = false)
+    {
+        await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            ThrowIfDisposed();
+            return await RefreshLocked(rebuild, cancellationToken).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException)
+        {
+            throw;
+        }
+        catch (Exception exception)
+        {
+            return Result<ProjectionStatus>.Err(AnalyticsErrors.ProjectionUnavailable("Projection refresh", exception));
+        }
+        finally
+        {
+            _gate.Release();
+        }
+    }
+
+    public async Task<Result<ProjectionStatus>> GetStatusAsync(CancellationToken cancellationToken = default)
+    {
+        await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            ThrowIfDisposed();
+            await EnsureInitializedLocked().ConfigureAwait(false);
+            return Result<ProjectionStatus>.Ok(await GetStatusLocked().ConfigureAwait(false));
+        }
+        catch (OperationCanceledException)
+        {
+            throw;
+        }
+        catch (Exception exception)
+        {
+            return Result<ProjectionStatus>.Err(AnalyticsErrors.ProjectionUnavailable("Projection status", exception));
+        }
+        finally
+        {
+            _gate.Release();
+        }
+    }
+
+    public async Task<Result<IReadOnlyList<AnalyticsRow>>> QueryRowsAsync(
+        string sql,
+        IReadOnlyList<AnalyticsParameter> parameters,
+        int maximumRows,
+        CancellationToken cancellationToken = default,
+        AnalyticsReadLease? readLease = null)
+    {
+        if (maximumRows is < 1 or > AnalyticsLimits.MaxDashboardRows)
+        {
+            throw new ArgumentOutOfRangeException(nameof(maximumRows));
+        }
+
+        var rows = new List<AnalyticsRow>(Math.Min(maximumRows, 32));
+        var result = await StreamRowsAsync(sql, parameters, (reader, token) =>
+        {
+            if (token.IsCancellationRequested || rows.Count >= maximumRows)
+            {
+                return Task.CompletedTask;
+            }
+
+            var values = new Dictionary<string, object?>(reader.FieldCount, StringComparer.Ordinal);
+            for (var index = 0; index < reader.FieldCount; index++)
+            {
+                values[reader.GetName(index)] = reader.IsDBNull(index) ? null : reader.GetValue(index);
+            }
+
+            rows.Add(new AnalyticsRow(values));
+            return Task.CompletedTask;
+        }, cancellationToken, readLease).ConfigureAwait(false);
+
+        return result.IsError ? Result<IReadOnlyList<AnalyticsRow>>.Err(result.Error) : Result<IReadOnlyList<AnalyticsRow>>.Ok(rows);
+    }
+
+    public async Task<Result<long>> StreamRowsAsync(
+        string sql,
+        IReadOnlyList<AnalyticsParameter> parameters,
+        Func<DuckDBDataReader, CancellationToken, Task> consume,
+        CancellationToken cancellationToken = default,
+        AnalyticsReadLease? readLease = null)
+    {
+        ArgumentNullException.ThrowIfNull(consume);
+        var leaseHeld = ValidateReadLease(readLease);
+        if (!leaseHeld)
+        {
+            await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        }
+
+        try
+        {
+            ThrowIfDisposed();
+            await EnsureInitializedLocked().ConfigureAwait(false);
+            using var command = _connection!.CreateCommand();
+            command.CommandText = sql;
+            command.UseStreamingMode = true;
+            AddParameters(command, parameters);
+            using var reader = (DuckDBDataReader)await command.ExecuteReaderAsync(CommandBehavior.SequentialAccess, cancellationToken).ConfigureAwait(false);
+            var count = 0L;
+            while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
+            {
+                count++;
+                await consume(reader, cancellationToken).ConfigureAwait(false);
+            }
+
+            return Result<long>.Ok(count);
+        }
+        catch (OperationCanceledException)
+        {
+            throw;
+        }
+        catch (Exception exception)
+        {
+            return Result<long>.Err(AnalyticsErrors.ProjectionUnavailable("Analytics query", exception));
+        }
+        finally
+        {
+            if (!leaseHeld)
+            {
+                _gate.Release();
+            }
+        }
+    }
+
+    public async Task<Result<bool>> CopyParquetAsync(
+        string selectSql,
+        IReadOnlyList<AnalyticsParameter> parameters,
+        string destinationPath,
+        CancellationToken cancellationToken = default,
+        AnalyticsReadLease? readLease = null)
+    {
+        var leaseHeld = ValidateReadLease(readLease);
+        if (!leaseHeld)
+        {
+            await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        }
+
+        try
+        {
+            ThrowIfDisposed();
+            await EnsureInitializedLocked().ConfigureAwait(false);
+            using var command = _connection!.CreateCommand();
+            command.CommandText = $"COPY ({selectSql}) TO $destination (FORMAT PARQUET, COMPRESSION ZSTD, ROW_GROUP_SIZE 10000)";
+            AddParameters(command, parameters);
+            command.Parameters.Add(new DuckDBParameter("destination", Path.GetFullPath(destinationPath)));
+            await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
+            return Result<bool>.Ok(true);
+        }
+        catch (OperationCanceledException)
+        {
+            throw;
+        }
+        catch (Exception exception)
+        {
+            return Result<bool>.Err(AnalyticsErrors.ProjectionUnavailable("Parquet export", exception));
+        }
+        finally
+        {
+            if (!leaseHeld)
+            {
+                _gate.Release();
+            }
+        }
+    }
+
+    public async Task<Result<bool>> RebuildAsync(CancellationToken cancellationToken = default)
+    {
+        var refreshed = await RefreshAsync(cancellationToken, rebuild: true).ConfigureAwait(false);
+        return refreshed.Match(_ => Result<bool>.Ok(true), error => Result<bool>.Err(error));
+    }
+
+    public async Task<Result<bool>> MaintainAsync(CancellationToken cancellationToken = default)
+    {
+        await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            ThrowIfDisposed();
+            var resources = _resources.Snapshot();
+            if (resources.CriticalDiskPressure)
+            {
+                return Result<bool>.Err(AnalyticsErrors.DiskPressure());
+            }
+
+            await EnsureInitializedLocked().ConfigureAwait(false);
+            using (var sqlite = _sqliteFactory.CreateConnection())
+            {
+                using var checkpoint = sqlite.CreateCommand();
+                checkpoint.CommandText = "PRAGMA wal_checkpoint(TRUNCATE);";
+                await checkpoint.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
+                using var optimize = sqlite.CreateCommand();
+                optimize.CommandText = "PRAGMA optimize;";
+                await optimize.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
+                using var integrity = sqlite.CreateCommand();
+                integrity.CommandText = "PRAGMA quick_check(1);";
+                var integrityResult = await integrity.ExecuteScalarAsync(cancellationToken).ConfigureAwait(false);
+                if (!string.Equals(integrityResult?.ToString(), "ok", StringComparison.OrdinalIgnoreCase))
+                {
+                    return Result<bool>.Err(new DomainError("analytics.sqlite_integrity",
+                        "SQLite quick_check did not return ok.", "Database maintenance detected an integrity problem. No rows were deleted."));
+                }
+            }
+
+            await ExecuteNonQueryLocked("CHECKPOINT;").ConfigureAwait(false);
+            CleanupTemporaryFiles();
+            return Result<bool>.Ok(true);
+        }
+        catch (OperationCanceledException)
+        {
+            throw;
+        }
+        catch (Exception exception)
+        {
+            return Result<bool>.Err(AnalyticsErrors.ProjectionUnavailable("Database maintenance", exception));
+        }
+        finally
+        {
+            _gate.Release();
+        }
+    }
+
+    public async Task<Result<bool>> CheckHealthAsync(CancellationToken cancellationToken = default)
+    {
+        await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            ThrowIfDisposed();
+            await EnsureInitializedLocked().ConfigureAwait(false);
+            var status = await GetStatusLocked().ConfigureAwait(false);
+            var resources = _resources.Snapshot();
+            var now = _timeProvider.GetUtcNow();
+            var finishedAt = _timeProvider.GetUtcNow();
+            var outcome = resources.HardMemoryPressure || resources.CriticalDiskPressure || status.Lag(now) > TimeSpan.FromMinutes(30)
+                ? "degraded"
+                : "ok";
+            await _operationLog.WriteAsync(new AnalyticsOperationRecord(
+                Guid.NewGuid().ToString("N"), "health-check", null, null, null, null, null, "all",
+                0, 0, outcome,
+                resources.HardMemoryPressure ? "memory_pressure" : resources.CriticalDiskPressure ? "disk_pressure" : status.LastErrorCode,
+                now, finishedAt, (long)(finishedAt - now).TotalMilliseconds), cancellationToken).ConfigureAwait(false);
+            return Result<bool>.Ok(true);
+        }
+        catch (OperationCanceledException)
+        {
+            throw;
+        }
+        catch (Exception exception)
+        {
+            return Result<bool>.Err(AnalyticsErrors.ProjectionUnavailable("Health and disk check", exception));
+        }
+        finally
+        {
+            _gate.Release();
+        }
+    }
+
+    public async Task<Result<bool>> RefreshRollupsAsync(CancellationToken cancellationToken = default)
+    {
+        await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            ThrowIfDisposed();
+            var refreshed = await RefreshLocked(rebuild: false, cancellationToken).ConfigureAwait(false);
+            return refreshed.Match(value => Result<bool>.Ok(true), error => Result<bool>.Err(error));
+        }
+        catch (OperationCanceledException)
+        {
+            throw;
+        }
+        catch (Exception exception)
+        {
+            return Result<bool>.Err(AnalyticsErrors.ProjectionUnavailable("Rollup refresh", exception));
+        }
+        finally
+        {
+            _gate.Release();
+        }
+    }
+
+    public void Dispose()
+    {
+        if (_disposed)
+        {
+            return;
+        }
+
+        _gate.Wait();
+        try
+        {
+            _connection?.Dispose();
+            _connection = null;
+            _disposed = true;
+        }
+        finally
+        {
+            _gate.Release();
+        }
+    }
+
+    private async Task EnsureInitializedLocked()
+    {
+        if (_initialized)
+        {
+            return;
+        }
+
+        if (_connection is null)
+        {
+            var builder = new DuckDBConnectionStringBuilder
+            {
+                DataSource = _options.AnalyticsDatabasePath,
+                AccessMode = DuckDBAccessMode.ReadWrite,
+                Threads = AnalyticsLimits.DuckDbThreads,
+                MemoryLimit = AnalyticsLimits.DuckDbMemoryLimit,
+                TempDirectory = _tempDirectory,
+                MaxTempDirectorySize = AnalyticsLimits.DuckDbTempLimit,
+                EnableExternalAccess = true,
+                AutoloadKnownExtensions = false,
+                AutoinstallKnownExtensions = false,
+                AllowUnsignedExtensions = false,
+            };
+            var connection = new DuckDBConnection(builder.ConnectionString);
+            try
+            {
+                connection.Open();
+                _connection = connection;
+            }
+            catch
+            {
+                connection.Dispose();
+                throw;
+            }
+        }
+
+        var projectionExisted = await DuckDbTableExistsLocked("projection_meta").ConfigureAwait(false);
+        await CreateSchemaLocked().ConfigureAwait(false);
+        if (!projectionExisted)
+        {
+            await _outbox.ResetAsync(CancellationToken.None).ConfigureAwait(false);
+        }
+
+        ReloadArchiveManifestLocked();
+        var archivesVerified = await VerifyArchiveManifestLockedAsync(CancellationToken.None).ConfigureAwait(false);
+        if (!archivesVerified)
+        {
+            await ExecuteNonQueryLocked("""
+                DELETE FROM projection_archive_ranges;
+                DELETE FROM projection_archived_keys;
+                UPDATE projection_meta
+                SET last_success_utc = NULL,
+                    last_error_code = 'archive_manifest_invalid'
+                WHERE id = 1;
+                """).ConfigureAwait(false);
+        }
+        else if (_archiveManifest.Partitions.Count > 0)
+        {
+            await SyncArchiveStateLocked(CancellationToken.None).ConfigureAwait(false);
+        }
+        await RebuildObservationViewLocked().ConfigureAwait(false);
+        _initialized = true;
+    }
+
+    private async Task CreateSchemaLocked()
+    {
+        await ExecuteNonQueryLocked($"""
+            CREATE TABLE IF NOT EXISTS projection_projects (
+                source_id VARCHAR NOT NULL,
+                site_project_id BIGINT NOT NULL,
+                project_key VARCHAR NOT NULL,
+                title VARCHAR NOT NULL,
+                url VARCHAR NOT NULL,
+                owner_key VARCHAR,
+                publish_time_number INTEGER,
+                publish_time_text VARCHAR,
+                proposal_count INTEGER,
+                proposal_count_text VARCHAR,
+                description_word_count INTEGER,
+                has_list_markers BOOLEAN,
+                budget_raw VARCHAR,
+                budget_min DECIMAL(18,2),
+                budget_max DECIMAL(18,2),
+                budget_mid DECIMAL(18,2),
+                budget_band VARCHAR,
+                delivery_days INTEGER,
+                project_status VARCHAR,
+                enrichment_status VARCHAR,
+                is_unread BOOLEAN,
+                discovered_at TIMESTAMP,
+                enriched_at TIMESTAMP,
+                observed_at TIMESTAMP,
+                content_hash VARCHAR NOT NULL,
+                skill_count BIGINT,
+                asset_count BIGINT,
+                PRIMARY KEY (source_id, site_project_id)
+            );
+            CREATE TABLE IF NOT EXISTS projection_observations (
+                event_id VARCHAR,
+                source_id VARCHAR NOT NULL,
+                site_project_id BIGINT NOT NULL,
+                project_key VARCHAR NOT NULL,
+                observed_at TIMESTAMP NOT NULL,
+                content_hash VARCHAR NOT NULL,
+                discovered_at TIMESTAMP,
+                enriched_at TIMESTAMP,
+                project_status VARCHAR,
+                proposal_count INTEGER,
+                budget_min DECIMAL(18,2),
+                budget_max DECIMAL(18,2),
+                budget_mid DECIMAL(18,2),
+                budget_band VARCHAR,
+                delivery_days INTEGER,
+                enrichment_status VARCHAR,
+                owner_key VARCHAR,
+                skill_count BIGINT,
+                asset_count BIGINT,
+                description_word_count INTEGER,
+                has_list_markers BOOLEAN,
+                PRIMARY KEY (source_id, site_project_id, observed_at, content_hash)
+            );
+            CREATE TABLE IF NOT EXISTS projection_project_skills (
+                source_id VARCHAR NOT NULL,
+                project_key VARCHAR NOT NULL,
+                skill_name VARCHAR NOT NULL,
+                PRIMARY KEY (source_id, project_key, skill_name)
+            );
+            CREATE TABLE IF NOT EXISTS projection_assets (
+                source_id VARCHAR NOT NULL,
+                project_key VARCHAR NOT NULL,
+                asset_id BIGINT NOT NULL,
+                extension VARCHAR,
+                size_bytes BIGINT,
+                requires_auth BOOLEAN,
+                PRIMARY KEY (source_id, asset_id)
+            );
+            CREATE TABLE IF NOT EXISTS projection_owners (
+                source_id VARCHAR NOT NULL,
+                owner_key VARCHAR NOT NULL,
+                owner_id BIGINT NOT NULL,
+                rating DOUBLE,
+                completed_projects_count INTEGER,
+                hiring_rate_percent DOUBLE,
+                registered_at VARCHAR,
+                open_projects_count INTEGER,
+                in_progress_projects_count INTEGER,
+                ongoing_communications_count INTEGER,
+                last_seen_at TIMESTAMP,
+                PRIMARY KEY (source_id, owner_key)
+            );
+            CREATE TABLE IF NOT EXISTS projection_backlog (
+                source_id VARCHAR NOT NULL,
+                project_key VARCHAR NOT NULL,
+                discovered_at TIMESTAMP,
+                retry_count INTEGER,
+                status VARCHAR,
+                last_error_code VARCHAR,
+                last_error_at TIMESTAMP,
+                PRIMARY KEY (source_id, project_key)
+            );
+            CREATE TABLE IF NOT EXISTS projection_watermarks (
+                source_id VARCHAR PRIMARY KEY,
+                last_success_utc TIMESTAMP,
+                source_watermark_utc TIMESTAMP,
+                rows_seen BIGINT,
+                last_error_code VARCHAR,
+                last_sequence BIGINT DEFAULT 0
+            );
+            ALTER TABLE projection_watermarks ADD COLUMN IF NOT EXISTS last_sequence BIGINT DEFAULT 0;
+            CREATE TABLE IF NOT EXISTS projection_meta (
+                id INTEGER PRIMARY KEY,
+                schema_version INTEGER NOT NULL,
+                last_success_utc TIMESTAMP,
+                last_source_watermark_utc TIMESTAMP,
+                projected_rows BIGINT,
+                observation_rows BIGINT,
+                last_error_code VARCHAR
+            );
+            CREATE TABLE IF NOT EXISTS projection_archive_ranges (
+                partition_id VARCHAR PRIMARY KEY,
+                from_utc TIMESTAMP NOT NULL,
+                to_utc TIMESTAMP NOT NULL,
+                created_at_utc TIMESTAMP NOT NULL
+            );
+            CREATE TABLE IF NOT EXISTS projection_archived_keys (
+                source_id VARCHAR NOT NULL,
+                site_project_id BIGINT NOT NULL,
+                observed_at TIMESTAMP NOT NULL,
+                content_hash VARCHAR NOT NULL,
+                PRIMARY KEY (source_id, site_project_id, observed_at, content_hash)
+            );
+            CREATE INDEX IF NOT EXISTS idx_projection_projects_source_date
+                ON projection_projects(source_id, discovered_at);
+            CREATE INDEX IF NOT EXISTS idx_projection_observations_project_time
+                ON projection_observations(source_id, site_project_id, observed_at);
+            CREATE INDEX IF NOT EXISTS idx_projection_skills_name
+                ON projection_project_skills(source_id, skill_name);
+            ALTER TABLE projection_observations ADD COLUMN IF NOT EXISTS event_id VARCHAR;
+            UPDATE projection_observations
+            SET event_id = 'legacy:' || source_id || ':' || CAST(site_project_id AS VARCHAR) || ':' ||
+                           CAST(observed_at AS VARCHAR) || ':' || content_hash
+            WHERE event_id IS NULL;
+            CREATE UNIQUE INDEX IF NOT EXISTS ux_projection_observations_event
+                ON projection_observations(event_id);
+            CREATE TABLE IF NOT EXISTS analytics_daily_rollup (
+                source_id VARCHAR NOT NULL,
+                observed_date DATE NOT NULL,
+                observation_count BIGINT NOT NULL,
+                project_count BIGINT NOT NULL,
+                median_proposals DOUBLE,
+                median_budget_mid DOUBLE,
+                PRIMARY KEY (source_id, observed_date)
+            );
+            INSERT INTO projection_meta (id, schema_version, projected_rows, observation_rows)
+            VALUES (1, 2, 0, 0) ON CONFLICT(id) DO NOTHING;
+            UPDATE projection_meta
+            SET schema_version = CASE WHEN schema_version < 2 THEN 2 ELSE schema_version END
+            WHERE id = 1;
+            """).ConfigureAwait(false);
+    }
+
+    private async Task<Result<ProjectionStatus>> RefreshLocked(bool rebuild, CancellationToken cancellationToken)
+    {
+        if (!rebuild)
+        {
+            await EnsureInitializedLocked().ConfigureAwait(false);
+            return await RefreshIncrementalLocked(cancellationToken).ConfigureAwait(false);
+        }
+
+        await ExecuteNonQueryLocked("""
+            DROP VIEW IF EXISTS analytics_observations;
+            DROP TABLE IF EXISTS projection_projects;
+            DROP TABLE IF EXISTS projection_observations;
+            DROP TABLE IF EXISTS projection_project_skills;
+            DROP TABLE IF EXISTS projection_assets;
+            DROP TABLE IF EXISTS projection_owners;
+            DROP TABLE IF EXISTS projection_backlog;
+            DROP TABLE IF EXISTS projection_watermarks;
+            DROP TABLE IF EXISTS projection_meta;
+            DROP TABLE IF EXISTS projection_archive_ranges;
+            DROP TABLE IF EXISTS projection_archived_keys;
+            """).ConfigureAwait(false);
+        _initialized = false;
+        return await RebuildLocked(cancellationToken).ConfigureAwait(false);
+    }
+
+    private async Task<Result<ProjectionStatus>> RebuildLocked(CancellationToken cancellationToken)
+    {
+        try
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            await EnsureInitializedLocked().ConfigureAwait(false);
+
+            await ExecuteNonQueryLocked("""
+                DROP TABLE IF EXISTS incoming_projects;
+                DROP TABLE IF EXISTS seen_project_keys;
+                CREATE TEMP TABLE incoming_projects AS
+                    SELECT *, CAST(NULL AS VARCHAR) AS event_id FROM projection_projects LIMIT 0;
+                CREATE TEMP TABLE seen_project_keys (source_id VARCHAR, project_key VARCHAR, PRIMARY KEY(source_id, project_key));
+                DELETE FROM incoming_projects;
+                DELETE FROM seen_project_keys;
+                """).ConfigureAwait(false);
+
+            using var sqlite = _sqliteFactory.CreateConnection();
+            var refreshedAt = DateTime.SpecifyKind(_timeProvider.GetUtcNow().UtcDateTime, DateTimeKind.Utc);
+            var hasSnapshots = await TableExistsAsync(sqlite, "project_snapshots", cancellationToken).ConfigureAwait(false);
+            var invalidTimestamps = 0;
+
+            if (hasSnapshots)
+            {
+                var lastSnapshotId = long.MinValue;
+                while (true)
+                {
+                    cancellationToken.ThrowIfCancellationRequested();
+                    using var command = sqlite.CreateCommand();
+                    command.CommandText = $"""
+                        SELECT {SnapshotProjectionColumns},
+                               'snapshot:' || CAST(s.snapshot_id AS TEXT), s.observed_at_utc, s.content_hash,
+                               s.snapshot_id
+                        FROM project_snapshots s
+                        JOIN projects p ON p.project_id = s.project_id
+                        WHERE s.snapshot_id > @last_id
+                        ORDER BY s.snapshot_id
+                        LIMIT @batch_size;
+                        """;
+                    command.Parameters.AddWithValue("@last_id", lastSnapshotId);
+                    command.Parameters.AddWithValue("@batch_size", AnalyticsLimits.ProjectionBatchSize);
+                    var batch = new List<ProjectionFact>(AnalyticsLimits.ProjectionBatchSize);
+                    using (var reader = await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false))
+                    {
+                        while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
+                        {
+                            batch.Add(ProjectionFactMapper.MapSnapshot(reader));
+                        }
+                    }
+
+                    if (batch.Count == 0)
+                    {
+                        break;
+                    }
+
+                    await WriteProjectBatchLocked(batch).ConfigureAwait(false);
+                    lastSnapshotId = batch[^1].SourceEventId;
+                    if (batch.Count < AnalyticsLimits.ProjectionBatchSize)
+                    {
+                        break;
+                    }
+                }
+            }
+
+            var lastProjectId = long.MinValue;
+            var fallbackFilter = hasSnapshots
+                ? "AND NOT EXISTS (SELECT 1 FROM project_snapshots s WHERE s.project_id = p.project_id)"
+                : string.Empty;
+            while (true)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                using var command = sqlite.CreateCommand();
+                command.CommandText = $"""
+                    SELECT {CurrentProjectionColumns},
+                           NULL, COALESCE(p.enriched_at, p.discovered_at), NULL,
+                           p.project_id
+                    FROM projects p
+                    WHERE p.project_id > @last_id {fallbackFilter}
+                    ORDER BY p.project_id
+                    LIMIT @batch_size;
+                    """;
+                command.Parameters.AddWithValue("@last_id", lastProjectId);
+                command.Parameters.AddWithValue("@batch_size", AnalyticsLimits.ProjectionBatchSize);
+                var batch = new List<ProjectionFact>(AnalyticsLimits.ProjectionBatchSize);
+                using (var reader = await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false))
+                {
+                    while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
+                    {
+                        var fact = ProjectionFactMapper.MapCurrent(reader);
+                        batch.Add(fact);
+                        if (fact.ObservedAtUtc == DateTime.UnixEpoch)
+                        {
+                            invalidTimestamps++;
+                        }
+                    }
+                }
+
+                if (batch.Count == 0)
+                {
+                    break;
+                }
+
+                await WriteProjectBatchLocked(batch).ConfigureAwait(false);
+                lastProjectId = batch[^1].SourceEventId;
+                if (batch.Count < AnalyticsLimits.ProjectionBatchSize)
+                {
+                    break;
+                }
+            }
+
+            await ReconcileRemovedProjectsLocked().ConfigureAwait(false);
+            await RewriteProjectRelationsLocked(sqlite, cancellationToken).ConfigureAwait(false);
+            cancellationToken.ThrowIfCancellationRequested();
+            await ProjectOwnersAsync(sqlite, cancellationToken).ConfigureAwait(false);
+            cancellationToken.ThrowIfCancellationRequested();
+            await ProjectBacklogAsync(sqlite, cancellationToken).ConfigureAwait(false);
+            cancellationToken.ThrowIfCancellationRequested();
+            var sourceWatermark = await WriteDuckDbWatermarksAsync(refreshedAt).ConfigureAwait(false);
+            await _outbox.MarkAllProcessedAsync(cancellationToken).ConfigureAwait(false);
+            await RefreshRollupsLocked().ConfigureAwait(false);
+            await RebuildObservationViewLocked().ConfigureAwait(false);
+
+            var counts = await QueryRowsAsyncLocked("""
+                SELECT CAST((SELECT COUNT(*) FROM projection_projects) AS BIGINT) AS projects,
+                       CAST((SELECT COUNT(*) FROM analytics_observations) AS BIGINT) AS observations;
+                """, [], 1).ConfigureAwait(false);
+            await ExecuteNonQueryLocked("""
+                UPDATE projection_meta SET
+                    last_success_utc = $now,
+                    last_source_watermark_utc = $watermark,
+                    projected_rows = $projects,
+                    observation_rows = $observations,
+                    last_error_code = $warning
+                WHERE id = 1;
+                """,
+            [
+                new("$now", refreshedAt),
+                new("$watermark", sourceWatermark),
+                new("$projects", counts[0].Long("projects")),
+                new("$observations", counts[0].Long("observations")),
+                new("$warning", _archiveErrorCode ?? (invalidTimestamps > 0 ? "source_timestamp_invalid" : null)),
+            ]).ConfigureAwait(false);
+            return Result<ProjectionStatus>.Ok(await GetStatusLocked().ConfigureAwait(false));
+        }
+        catch (OperationCanceledException)
+        {
+            throw;
+        }
+        catch (Exception exception)
+        {
+            try
+            {
+                if (_connection?.State == ConnectionState.Open)
+                {
+                    await ExecuteNonQueryLocked("UPDATE projection_meta SET last_error_code = 'projection_refresh_failed' WHERE id = 1;").ConfigureAwait(false);
+                }
+            }
+            catch (Exception cleanupException) when (cleanupException is DuckDBException or InvalidOperationException)
+            {
+                // Preserve the original failure; a broken projection must not hide it behind cleanup.
+            }
+
+            return Result<ProjectionStatus>.Err(AnalyticsErrors.ProjectionUnavailable("Projection refresh", exception));
+        }
+    }
+
+    private sealed record ProjectionBatchWriteResult(
+        long NewProjects,
+        long NewObservations,
+        IReadOnlyList<DateTime> ObservedDates);
+
+    private async Task<ProjectionBatchWriteResult> WriteProjectBatchLocked(
+        IReadOnlyList<ProjectionFact> batch,
+        bool writeObservations = true)
+    {
+        if (batch.Count == 0)
+        {
+            return new ProjectionBatchWriteResult(0, 0, []);
+        }
+
+        using var transaction = _connection!.BeginTransaction();
+        using (var appender = _connection.CreateAppender("incoming_projects"))
+        {
+            foreach (var fact in batch)
+            {
+                appender.AppendRow(fact, static (row, value) =>
+                {
+                    row.AppendValue(value.SourceId)
+                        .AppendValue(value.SiteProjectId)
+                        .AppendValue(value.ProjectKey)
+                        .AppendValue(ProjectionFactMapper.Bounded(value.Title, 1_000))
+                        .AppendValue(ProjectionFactMapper.Bounded(value.Url, 2_048))
+                        .AppendValue(value.OwnerKey)
+                        .AppendValue(value.PublishTimeNumber)
+                        .AppendValue(value.PublishTimeText)
+                        .AppendValue(value.ProposalCount)
+                        .AppendValue(value.ProposalCountText)
+                        .AppendValue(value.DescriptionWordCount)
+                        .AppendValue(value.HasListMarkers)
+                        .AppendValue(value.BudgetRaw)
+                        .AppendValue(value.BudgetMin)
+                        .AppendValue(value.BudgetMax)
+                        .AppendValue(value.BudgetMid)
+                        .AppendValue(value.BudgetBand)
+                        .AppendValue(value.DeliveryDays)
+                        .AppendValue(value.ProjectStatus)
+                        .AppendValue(value.EnrichmentStatus)
+                        .AppendValue(value.IsUnread)
+                        .AppendValue(value.DiscoveredAtUtc)
+                        .AppendValue(value.EnrichedAtUtc)
+                        .AppendValue(value.ObservedAtUtc)
+                        .AppendValue(value.ContentHash)
+                        .AppendValue(value.SkillCount)
+                        .AppendValue(value.AssetCount)
+                        .AppendValue(value.EventId);
+                });
+            }
+        }
+
+        long newProjects;
+        long newObservations;
+        using (var countCommand = _connection.CreateCommand())
+        {
+            countCommand.Transaction = transaction;
+            countCommand.CommandText = """
+                SELECT CAST(COUNT(*) AS BIGINT) FROM (
+                    SELECT DISTINCT i.source_id, i.site_project_id
+                    FROM incoming_projects i
+                    WHERE NOT EXISTS (
+                        SELECT 1 FROM projection_projects p
+                        WHERE p.source_id = i.source_id AND p.site_project_id = i.site_project_id
+                    )
+                ) new_projects;
+                """;
+            newProjects = Convert.ToInt64(await countCommand.ExecuteScalarAsync().ConfigureAwait(false), CultureInfo.InvariantCulture);
+        }
+
+        using (var countCommand = _connection.CreateCommand())
+        {
+            countCommand.Transaction = transaction;
+            countCommand.CommandText = writeObservations
+                ? """
+                    SELECT CAST(COUNT(*) AS BIGINT)
+                    FROM incoming_projects i
+                    WHERE NOT EXISTS (
+                        SELECT 1 FROM projection_observations o
+                        WHERE o.source_id = i.source_id AND o.site_project_id = i.site_project_id
+                          AND o.observed_at = i.observed_at AND o.content_hash = i.content_hash
+                    )
+                    AND NOT EXISTS (
+                        SELECT 1 FROM projection_archived_keys k
+                        WHERE k.source_id = i.source_id AND k.site_project_id = i.site_project_id
+                          AND k.observed_at = i.observed_at AND k.content_hash = i.content_hash
+                    )
+                    AND (
+                        i.event_id LIKE 'snapshot:%'
+                        OR NOT EXISTS (
+                            SELECT 1 FROM projection_archived_keys archived_project
+                            WHERE archived_project.source_id = i.source_id
+                              AND archived_project.site_project_id = i.site_project_id
+                        )
+                    );
+                    """
+                : "SELECT CAST(0 AS BIGINT);";
+            newObservations = Convert.ToInt64(await countCommand.ExecuteScalarAsync().ConfigureAwait(false), CultureInfo.InvariantCulture);
+        }
+
+        var observationInsertSql = writeObservations
+            ? $"""
+                INSERT INTO projection_observations ({ObservationColumns})
+                SELECT {ObservationColumns} FROM incoming_projects i
+                WHERE NOT EXISTS (
+                    SELECT 1 FROM projection_archived_keys k
+                    WHERE k.source_id = i.source_id AND k.site_project_id = i.site_project_id
+                      AND k.observed_at = i.observed_at AND k.content_hash = i.content_hash
+                )
+                AND (
+                    i.event_id LIKE 'snapshot:%'
+                    OR NOT EXISTS (
+                        SELECT 1 FROM projection_archived_keys archived_project
+                        WHERE archived_project.source_id = i.source_id
+                          AND archived_project.site_project_id = i.site_project_id
+                    )
+                )
+                ON CONFLICT DO NOTHING;
+                """
+            : string.Empty;
+        await ExecuteNonQueryLocked($"""
+            {observationInsertSql}
+            INSERT INTO projection_projects ({ProjectColumns})
+            SELECT {ProjectColumns} FROM incoming_projects
+            ON CONFLICT(source_id, site_project_id) DO UPDATE SET
+                title = excluded.title,
+                url = excluded.url,
+                owner_key = excluded.owner_key,
+                publish_time_number = excluded.publish_time_number,
+                publish_time_text = excluded.publish_time_text,
+                proposal_count = excluded.proposal_count,
+                proposal_count_text = excluded.proposal_count_text,
+                description_word_count = excluded.description_word_count,
+                has_list_markers = excluded.has_list_markers,
+                budget_raw = excluded.budget_raw,
+                budget_min = excluded.budget_min,
+                budget_max = excluded.budget_max,
+                budget_mid = excluded.budget_mid,
+                budget_band = excluded.budget_band,
+                delivery_days = excluded.delivery_days,
+                project_status = excluded.project_status,
+                enrichment_status = excluded.enrichment_status,
+                is_unread = excluded.is_unread,
+                discovered_at = excluded.discovered_at,
+                enriched_at = excluded.enriched_at,
+                observed_at = excluded.observed_at,
+                content_hash = excluded.content_hash,
+                skill_count = excluded.skill_count,
+                asset_count = excluded.asset_count
+            WHERE excluded.observed_at >= projection_projects.observed_at;
+            INSERT INTO seen_project_keys SELECT source_id, project_key FROM incoming_projects
+            ON CONFLICT DO NOTHING;
+            UPDATE projection_meta
+            SET projected_rows = projected_rows + $newProjects,
+                observation_rows = observation_rows + $newObservations
+            WHERE id = 1;
+            """,
+            [
+                new("$newProjects", newProjects),
+                new("$newObservations", newObservations),
+            ], transaction: transaction).ConfigureAwait(false);
+
+        transaction.Commit();
+        await ExecuteNonQueryLocked("DELETE FROM incoming_projects;").ConfigureAwait(false);
+        return new ProjectionBatchWriteResult(
+            newProjects,
+            newObservations,
+            batch.Select(fact => fact.ObservedAtUtc.Date).Distinct().ToArray());
+    }
+
+    private async Task RewriteProjectRelationsLocked(SqliteConnection sqlite, CancellationToken cancellationToken)
+    {
+        using var transaction = _connection!.BeginTransaction();
+        await ExecuteNonQueryLocked("""
+            DELETE FROM projection_project_skills;
+            DELETE FROM projection_assets;
+            """, transaction: transaction).ConfigureAwait(false);
+
+        using (var command = sqlite.CreateCommand())
+        {
+            command.CommandText = """
+                SELECT p.source_id, p.source_id || ':' || CAST(p.site_project_id AS TEXT), s.name
+                FROM projects p JOIN project_skills s ON s.project_id = p.project_id
+                ORDER BY p.project_id, s.name;
+                """;
+            using var reader = await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
+            using var appender = _connection.CreateAppender("projection_project_skills");
+            while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
+            {
+                appender.AppendRow((reader.GetString(0), reader.GetString(1), reader.GetString(2)), static (row, state) =>
+                {
+                    var (source, key, skill) = state;
+                    row.AppendValue(source).AppendValue(key).AppendValue(ProjectionFactMapper.Bounded(skill, 256));
+                });
+            }
+        }
+
+        using (var command = sqlite.CreateCommand())
+        {
+            command.CommandText = """
+                SELECT p.source_id, p.source_id || ':' || CAST(p.site_project_id AS TEXT),
+                       a.asset_id, a.extension, a.size_bytes, a.requires_auth
+                FROM projects p JOIN assets a ON a.project_id = p.project_id;
+                """;
+            using var reader = await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
+            using var appender = _connection.CreateAppender("projection_assets");
+            while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
+            {
+                appender.AppendRow((reader, 0), static (row, state) =>
+                {
+                    var (sourceReader, _) = state;
+                    row.AppendValue(sourceReader.GetString(0))
+                        .AppendValue(sourceReader.GetString(1))
+                        .AppendValue(sourceReader.GetInt64(2))
+                        .AppendValue(ProjectionFactMapper.Bounded(sourceReader.IsDBNull(3) ? null : sourceReader.GetString(3), 32))
+                        .AppendValue(sourceReader.IsDBNull(4) ? (long?)null : sourceReader.GetInt64(4))
+                        .AppendValue(!sourceReader.IsDBNull(5) && sourceReader.GetInt64(5) != 0);
+                });
+            }
+        }
+
+        transaction.Commit();
+    }
+
+    private async Task ReconcileRemovedProjectsLocked()
+    {
+        await ExecuteNonQueryLocked("""
+            DELETE FROM projection_projects WHERE NOT EXISTS (
+                SELECT 1 FROM seen_project_keys k
+                WHERE k.source_id = projection_projects.source_id AND k.project_key = projection_projects.project_key
+            );
+            DELETE FROM projection_project_skills WHERE NOT EXISTS (
+                SELECT 1 FROM seen_project_keys k
+                WHERE k.source_id = projection_project_skills.source_id AND k.project_key = projection_project_skills.project_key
+            );
+            DELETE FROM projection_assets WHERE NOT EXISTS (
+                SELECT 1 FROM seen_project_keys k
+                WHERE k.source_id = projection_assets.source_id AND k.project_key = projection_assets.project_key
+            );
+            """).ConfigureAwait(false);
+    }
+
+    private async Task ProjectOwnersAsync(SqliteConnection sqlite, CancellationToken cancellationToken)
+    {
+        await ExecuteNonQueryLocked("""
+            DROP TABLE IF EXISTS incoming_owners;
+            CREATE TEMP TABLE incoming_owners AS SELECT * FROM projection_owners LIMIT 0;
+            """).ConfigureAwait(false);
+        using var command = sqlite.CreateCommand();
+        command.CommandText = """
+            SELECT source_id, owner_id, rating, completed_projects_count, hiring_rate_percent,
+                   registered_at, open_projects_count, in_progress_projects_count,
+                   ongoing_communications_count, last_seen_at
+            FROM owners ORDER BY owner_id;
+            """;
+        using var reader = await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
+        while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            using var transaction = _connection!.BeginTransaction();
+            await ExecuteNonQueryLocked("DELETE FROM incoming_owners;", transaction: transaction).ConfigureAwait(false);
+            using (var appender = _connection.CreateAppender("incoming_owners"))
+            {
+                appender.AppendRow(reader, static (row, value) =>
+                {
+                    var source = value.GetString(0);
+                    var ownerId = value.GetInt64(1);
+                    row.AppendValue(source)
+                        .AppendValue($"{source}:owner:{ownerId.ToString(CultureInfo.InvariantCulture)}")
+                        .AppendValue(ownerId)
+                        .AppendValue(value.IsDBNull(2) ? (double?)null : value.GetDouble(2))
+                        .AppendValue(value.IsDBNull(3) ? (int?)null : value.GetInt32(3))
+                        .AppendValue(value.IsDBNull(4) ? (double?)null : value.GetDouble(4))
+                        .AppendValue(ProjectionFactMapper.Bounded(value.IsDBNull(5) ? null : value.GetString(5), 128))
+                        .AppendValue(value.IsDBNull(6) ? (int?)null : value.GetInt32(6))
+                        .AppendValue(value.IsDBNull(7) ? (int?)null : value.GetInt32(7))
+                        .AppendValue(value.IsDBNull(8) ? (int?)null : value.GetInt32(8))
+                        .AppendValue(ProjectionFactMapper.ParseUtc(value.IsDBNull(9) ? null : value.GetString(9)));
+                });
+            }
+
+            await ExecuteNonQueryLocked("""
+                INSERT INTO projection_owners SELECT * FROM incoming_owners
+                ON CONFLICT(source_id, owner_key) DO UPDATE SET
+                    owner_id = excluded.owner_id,
+                    rating = excluded.rating,
+                    completed_projects_count = excluded.completed_projects_count,
+                    hiring_rate_percent = excluded.hiring_rate_percent,
+                    registered_at = excluded.registered_at,
+                    open_projects_count = excluded.open_projects_count,
+                    in_progress_projects_count = excluded.in_progress_projects_count,
+                    ongoing_communications_count = excluded.ongoing_communications_count,
+                    last_seen_at = excluded.last_seen_at;
+                """, transaction: transaction).ConfigureAwait(false);
+            transaction.Commit();
+        }
+    }
+
+    private async Task ProjectBacklogAsync(SqliteConnection sqlite, CancellationToken cancellationToken)
+    {
+        await ExecuteNonQueryLocked("""
+            DROP TABLE IF EXISTS incoming_backlog;
+            CREATE TEMP TABLE incoming_backlog AS SELECT * FROM projection_backlog LIMIT 0;
+            """).ConfigureAwait(false);
+        var hasAdminWorkItems = false;
+        using (var probe = sqlite.CreateCommand())
+        {
+            probe.CommandText = "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'admin_work_items';";
+            hasAdminWorkItems = await probe.ExecuteScalarAsync(cancellationToken).ConfigureAwait(false) is not null;
+        }
+
+        const string backlogQuery = """
+            SELECT b.source_id,
+                   COALESCE(p.source_id || ':' || CAST(p.site_project_id AS TEXT),
+                            b.source_id || ':internal:' || CAST(b.project_id AS TEXT)) AS project_key,
+                   b.discovered_at, b.retry_count, b.status, b.last_error_code, b.last_error_at
+            FROM discovery_backlog b
+            LEFT JOIN projects p ON p.source_id = b.source_id AND p.project_id = b.project_id
+            """;
+        const string adminWorkQuery = """
+            UNION ALL
+            SELECT w.source_id,
+                   w.source_id || ':' || CAST(w.site_project_id AS TEXT) || ':' || w.kind AS project_key,
+                   p.discovered_at, w.attempt_count, w.status, w.last_error_code, w.last_error_at_utc
+            FROM admin_work_items w
+            LEFT JOIN projects p ON p.source_id = w.source_id AND p.site_project_id = w.site_project_id
+            """;
+        using var command = sqlite.CreateCommand();
+        command.CommandText = backlogQuery + (hasAdminWorkItems ? " " + adminWorkQuery : string.Empty)
+            + " ORDER BY 1, 2;";
+        using var reader = await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
+        using var transaction = _connection!.BeginTransaction();
+        await ExecuteNonQueryLocked("DELETE FROM projection_backlog;", transaction: transaction).ConfigureAwait(false);
+        using (var appender = _connection.CreateAppender("incoming_backlog"))
+        {
+            while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                appender.AppendRow(reader, static (row, value) =>
+                {
+                    row.AppendValue(value.GetString(0))
+                        .AppendValue(value.GetString(1))
+                        .AppendValue(ProjectionFactMapper.ParseUtc(value.IsDBNull(2) ? null : value.GetString(2)))
+                        .AppendValue(value.IsDBNull(3) ? (int?)null : value.GetInt32(3))
+                        .AppendValue(ProjectionFactMapper.Bounded(value.IsDBNull(4) ? null : value.GetString(4), 64))
+                        .AppendValue(ProjectionFactMapper.Bounded(value.IsDBNull(5) ? null : value.GetString(5), 128))
+                        .AppendValue(ProjectionFactMapper.ParseUtc(value.IsDBNull(6) ? null : value.GetString(6)));
+                });
+            }
+        }
+
+        await ExecuteNonQueryLocked("INSERT INTO projection_backlog SELECT * FROM incoming_backlog;", transaction: transaction).ConfigureAwait(false);
+        transaction.Commit();
+    }
+
+    private async Task<DateTime?> WriteDuckDbWatermarksAsync(DateTime refreshedAtUtc)
+    {
+        var checkpoints = await _outbox.ReadCheckpointsAsync(CancellationToken.None).ConfigureAwait(false);
+        using var transaction = _connection!.BeginTransaction();
+        await ExecuteNonQueryLocked("DELETE FROM projection_watermarks;", transaction: transaction).ConfigureAwait(false);
+        DateTime? latest = null;
+        foreach (var checkpoint in checkpoints)
+        {
+            var watermark = NormalizeToMicroseconds(checkpoint.SourceWatermarkUtc?.UtcDateTime);
+            if (watermark is { } value && (latest is null || value > latest))
+            {
+                latest = watermark;
+            }
+
+            await ExecuteNonQueryLocked("""
+                INSERT INTO projection_watermarks
+                    (source_id, last_success_utc, source_watermark_utc, rows_seen, last_error_code, last_sequence)
+                VALUES ($source, $now, $watermark, $sequence, NULL, $sequence);
+                """,
+            [
+                new("$source", checkpoint.SourceId),
+                new("$now", refreshedAtUtc),
+                new("$watermark", watermark),
+                new("$sequence", checkpoint.SourceSequence),
+            ], transaction).ConfigureAwait(false);
+        }
+
+        transaction.Commit();
+        return latest;
+    }
+
+    private static DateTime? NormalizeToMicroseconds(DateTime? value) =>
+        value is null ? null : new((value.Value.Ticks / TimeSpan.TicksPerMicrosecond) * TimeSpan.TicksPerMicrosecond, DateTimeKind.Utc);
+
+    private async Task<bool> DuckDbTableExistsLocked(string tableName)
+    {
+        using var command = _connection!.CreateCommand();
+        command.CommandText = "SELECT 1 FROM information_schema.tables WHERE table_name = $name;";
+        command.Parameters.Add(new DuckDBParameter("name", tableName));
+        return await command.ExecuteScalarAsync().ConfigureAwait(false) is not null;
+    }
+
+    private static async Task<bool> TableExistsAsync(SqliteConnection sqlite, string tableName, CancellationToken cancellationToken)
+    {
+        using var command = sqlite.CreateCommand();
+        command.CommandText = "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = $name;";
+        command.Parameters.AddWithValue("$name", tableName);
+        return await command.ExecuteScalarAsync(cancellationToken).ConfigureAwait(false) is not null;
+    }
+
+    private async Task<ProjectionStatus> GetStatusLocked()
+    {
+        using var command = _connection!.CreateCommand();
+        command.CommandText = """
+            SELECT schema_version, last_success_utc, last_source_watermark_utc,
+                   projected_rows, observation_rows, last_error_code
+            FROM projection_meta WHERE id = 1;
+            """;
+        using var reader = await command.ExecuteReaderAsync().ConfigureAwait(false);
+        if (!await reader.ReadAsync().ConfigureAwait(false))
+        {
+            return new ProjectionStatus(false, 0, null, null, 0, 0, _archivePartitions, "projection_not_initialized");
+        }
+
+        return new ProjectionStatus(
+            !reader.IsDBNull(1),
+            reader.GetInt32(0),
+            reader.IsDBNull(1) ? null : DateTime.SpecifyKind(reader.GetDateTime(1), DateTimeKind.Utc),
+            reader.IsDBNull(2) ? null : DateTime.SpecifyKind(reader.GetDateTime(2), DateTimeKind.Utc),
+            reader.IsDBNull(3) ? 0 : reader.GetInt64(3),
+            reader.IsDBNull(4) ? 0 : reader.GetInt64(4),
+            _archivePartitions,
+            reader.IsDBNull(5) ? _archiveErrorCode : reader.GetString(5));
+    }
+
+    private async Task RefreshRollupsLocked()
+    {
+        await ExecuteNonQueryLocked("""
+            CREATE OR REPLACE TABLE analytics_daily_rollup AS
+            SELECT source_id,
+                   CAST(observed_at AS DATE) AS observed_date,
+                   CAST(COUNT(*) AS BIGINT) AS observation_count,
+                   CAST(COUNT(DISTINCT project_key) AS BIGINT) AS project_count,
+                   CAST(MEDIAN(proposal_count) AS DOUBLE) AS median_proposals,
+                   CAST(MEDIAN(budget_mid) AS DOUBLE) AS median_budget_mid
+            FROM analytics_observations
+            GROUP BY source_id, CAST(observed_at AS DATE);
+            """).ConfigureAwait(false);
+    }
+
+    private async Task ExecuteNonQueryLocked(string sql, IReadOnlyList<AnalyticsParameter>? parameters = null, DuckDBTransaction? transaction = null)
+    {
+        using var command = _connection!.CreateCommand();
+        command.CommandText = sql;
+        command.Transaction = transaction;
+        AddParameters(command, parameters ?? []);
+        await command.ExecuteNonQueryAsync().ConfigureAwait(false);
+    }
+
+    private static void AddParameters(DuckDBCommand command, IReadOnlyList<AnalyticsParameter> parameters)
+    {
+        foreach (var parameter in parameters)
+        {
+            command.Parameters.Add(parameter.ToDuckDbParameter());
+        }
+    }
+
+    private void CleanupTemporaryFiles()
+    {
+        var cutoff = _timeProvider.GetUtcNow().AddHours(-2).UtcDateTime;
+        foreach (var directory in new[] { _tempDirectory, Path.Combine(_options.DataRoot, "tmp", "exports"), _options.ArchiveDirectory })
+        {
+            if (!Directory.Exists(directory))
+            {
+                continue;
+            }
+
+            var examined = 0;
+            foreach (var file in Directory.EnumerateFiles(directory).Take(1_000).OrderByDescending(File.GetLastWriteTimeUtc))
+            {
+                if (++examined > 200)
+                {
+                    break;
+                }
+
+                if (!file.EndsWith(".tmp", StringComparison.OrdinalIgnoreCase)
+                    || File.GetLastWriteTimeUtc(file) >= cutoff
+                    || AnalyticsTemporaryFiles.IsActive(file))
+                {
+                    continue;
+                }
+
+                try
+                {
+                    File.Delete(file);
+                }
+                catch (IOException) { }
+                catch (UnauthorizedAccessException) { }
+            }
+        }
+    }
+
+    private bool ValidateReadLease(AnalyticsReadLease? readLease)
+    {
+        if (readLease is null)
+        {
+            return false;
+        }
+
+        if (!ReferenceEquals(readLease.Owner, this) || !readLease.IsActive || !ReferenceEquals(_activeReadLease, readLease))
+        {
+            throw new InvalidOperationException("The analytics read lease is not active for this projection.");
+        }
+
+        return true;
+    }
+
+    private void ReleaseReadLease(AnalyticsReadLease lease)
+    {
+        if (!ReferenceEquals(_activeReadLease, lease))
+        {
+            throw new InvalidOperationException("The analytics read lease has already been released.");
+        }
+
+        _activeReadLease = null;
+        _gate.Release();
+    }
+
+    private void ThrowIfDisposed()
+    {
+        ObjectDisposedException.ThrowIf(_disposed, nameof(DuckDbAnalyticsProjection));
+    }
+}

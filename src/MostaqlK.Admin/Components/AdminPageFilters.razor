@@ -1,0 +1,169 @@
+@* Same reasoning as AdminFilterBar: on a phone these controls are taller than the fold and they sit
+   above every panel, so they collapse into a disclosure that is open only while a scope is set. *@
+@if (Compact)
+{
+    <details class="filter-disclosure" open="@HasActiveScope">
+        <summary>@SummaryLabel</summary>
+        @Controls
+    </details>
+}
+else
+{
+    <section class="filter-zone" aria-label="Page filters">
+        <div class="zone-heading">
+            <div>
+                <h2>@Title</h2>
+                <p>@Description</p>
+            </div>
+            <span class="status-badge neutral">Updates every panel and export</span>
+        </div>
+        @Controls
+    </section>
+}
+
+@code {
+    [Parameter, EditorRequired] public string PageKey { get; set; } = string.Empty;
+    [Parameter] public IReadOnlyDictionary<string, string> Filters { get; set; } = new Dictionary<string, string>();
+    [Parameter] public DashboardPayload? Payload { get; set; }
+    [Parameter] public string SearchText { get; set; } = string.Empty;
+    [Parameter] public EventCallback<KeyValuePair<string, string>> FilterChanged { get; set; }
+    [Parameter] public EventCallback<string> SearchChanged { get; set; }
+    [Parameter] public RenderFragment? ChildContent { get; set; }
+
+    [CascadingParameter] private AdminShellState? Shell { get; set; }
+
+    private bool Compact => Shell?.CompactLayout == true;
+
+    private bool HasActiveScope => Filters.Any(pair => !string.IsNullOrWhiteSpace(pair.Value));
+
+    private string SummaryLabel => HasActiveScope ? $"{Title} (active)" : Title;
+
+    private bool ShowBudgetBand => PageKey is "lifecycle" or "economics" or "skills" or "freelancers";
+    private string Title => PageKey switch
+    {
+        "lifecycle" => "Observation and budget scope",
+        "economics" => "Posted-budget economics scope",
+        "skills" => "Skill opportunity filters",
+        "clients" => "Aggregate owner scope",
+        "freelancers" => "Bidder readiness scope",
+        "timing" => "UTC observation timing",
+        "content" => "Brief metadata scope",
+        "scoring" => "Evidence and competition scope",
+        "telemetry" => "Backlog scope",
+        _ => "Page filters"
+    };
+
+    private string Description => PageKey switch
+    {
+        "lifecycle" => "Filters projection observations; source-authored lifecycle event history is not available.",
+        "economics" => "Filters posted budget facts. No browser-side price estimate or realized revenue is calculated.",
+        "skills" => "Exact skill and budget filters apply to every skill panel and export.",
+        "timing" => "The current contract supports UTC first-observation filters only.",
+        "scoring" => "Filters the evidence-completeness queue. Predictive score thresholds are not supported.",
+        _ => "These controls update all related cards, charts, tables, and exports."
+    };
+
+    private string? UnsupportedNote => PageKey switch
+    {
+        "skills" => "Blue/red-ocean classification and bundle premiums are not exposed by the current query contract; no proxy class is fabricated.",
+        "freelancers" => "Bidder tier and rating filters cannot act until bidder facts exist; this page reports capability unavailability.",
+        "timing" => "IANA timezone conversion, bidder density, and payday layers are not available. Heatmap values remain UTC first observations.",
+        "content" => "Arabic keyword categories and conversion lift are not available; filters use real attachment and description metadata.",
+        "scoring" => "A predictive minimum sniper score is not available. Inspect shows the real evidence-score row and definition.",
+        _ => null
+    };
+
+    private IReadOnlyList<string> SkillOptions => Payload?.Table?.Columns
+        .FirstOrDefault(c => c.Key.Contains("skill", StringComparison.OrdinalIgnoreCase)) is { } skillColumn
+        ? Payload.Table.Rows.Select(r => r.Values.TryGetValue(skillColumn.Key, out var v) ? v : null)
+            .Where(v => !string.IsNullOrWhiteSpace(v)).Select(v => v!).Distinct(StringComparer.OrdinalIgnoreCase).Take(100).ToList()
+        : [];
+
+    private string Selected(string key, string fallback = "") => Filters.TryGetValue(key, out var value) ? value : fallback;
+    private Task Set(string key, string value) => FilterChanged.InvokeAsync(new KeyValuePair<string, string>(key, value));
+    private Task SearchInput(ChangeEventArgs e) => SearchChanged.InvokeAsync(e.Value?.ToString() ?? string.Empty);
+
+    private Task BudgetBandChanged(ChangeEventArgs e) => Set("budget_band", EventValue(e));
+    private Task StatusChanged(ChangeEventArgs e) => Set("status", EventValue(e));
+    private Task EnrichmentChanged(ChangeEventArgs e) => Set("enrichment", EventValue(e));
+    private Task MinimumProposalsChanged(ChangeEventArgs e) => Set("min_proposals", EventValue(e));
+    private Task SkillChanged(ChangeEventArgs e) => Set("skill", EventValue(e));
+    private Task MinimumBudgetChanged(ChangeEventArgs e) => Set("min_budget", EventValue(e));
+    private Task MaximumBudgetChanged(ChangeEventArgs e) => Set("max_budget", EventValue(e));
+    private Task MinimumDeliveryDaysChanged(ChangeEventArgs e) => Set("min_delivery_days", EventValue(e));
+    private Task MaximumDeliveryDaysChanged(ChangeEventArgs e) => Set("max_delivery_days", EventValue(e));
+    private Task OwnerKeyChanged(ChangeEventArgs e) => Set("owner_key", EventValue(e));
+    private Task WeekdayChanged(ChangeEventArgs e) => Set("weekday", EventValue(e));
+    private Task HourChanged(ChangeEventArgs e) => Set("hour", EventValue(e));
+    private Task HasAssetsChanged(ChangeEventArgs e) => Set("has_assets", EventValue(e));
+    private Task HasDescriptionChanged(ChangeEventArgs e) => Set("has_description", EventValue(e));
+    private Task MinimumSkillsChanged(ChangeEventArgs e) => Set("min_skills", EventValue(e));
+
+    private static string EventValue(ChangeEventArgs e) => e.Value?.ToString() ?? string.Empty;
+
+    private RenderFragment Controls => @<text>
+        @if (ShowBudgetBand)
+        {
+            <label class="filter-field">
+                <span>Budget band (source currency)</span>
+                <select value="@Selected("budget_band", "")" @onchange="BudgetBandChanged">
+                    <option value="">All budget bands</option>
+                    <option value="lt_100">&lt; 100</option>
+                    <option value="100_499">100–499</option>
+                    <option value="500_999">500–999</option>
+                    <option value="gte_1000">1000+</option>
+                </select>
+            </label>
+        }
+        @if (PageKey is "lifecycle" or "freelancers" or "content" or "scoring" or "telemetry")
+        {
+            <label class="filter-field">
+                <span>@(PageKey == "telemetry" ? "Backlog status" : "Project status")</span>
+                <input type="text" list="status-options" value="@Selected("status", "")" placeholder="Any status" @onchange="StatusChanged" />
+                <datalist id="status-options"><option value="open"></option><option value="pending"></option><option value="failed"></option><option value="enriched"></option></datalist>
+            </label>
+        }
+        @if (PageKey == "lifecycle")
+        {
+            <label class="filter-field"><span>Enrichment status</span><input type="text" value="@Selected("enrichment", "")" placeholder="Any enrichment status" @onchange="EnrichmentChanged" /></label>
+            <label class="filter-field"><span>Minimum proposals</span><input type="number" min="0" value="@Selected("min_proposals", "")" @onchange="MinimumProposalsChanged" /></label>
+        }
+        @if (PageKey == "economics")
+        {
+            <label class="filter-field"><span>Primary skill (exact)</span><input type="text" list="economics-skill-options" value="@Selected("skill", "")" placeholder="Any skill" @onchange="SkillChanged" /><datalist id="economics-skill-options">@foreach (var skill in SkillOptions) { <option value="@skill"></option> }</datalist></label>
+            <label class="filter-field"><span>Minimum budget</span><input type="number" min="0" value="@Selected("min_budget", "")" @onchange="MinimumBudgetChanged" /></label>
+            <label class="filter-field"><span>Maximum budget</span><input type="number" min="0" value="@Selected("max_budget", "")" @onchange="MaximumBudgetChanged" /></label>
+            <label class="filter-field"><span>Minimum delivery days</span><input type="number" min="0" value="@Selected("min_delivery_days", "")" @onchange="MinimumDeliveryDaysChanged" /></label>
+            <label class="filter-field"><span>Maximum delivery days</span><input type="number" min="0" value="@Selected("max_delivery_days", "")" @onchange="MaximumDeliveryDaysChanged" /></label>
+        }
+        @if (PageKey == "skills")
+        {
+            <label class="filter-field search-field"><span>Skill exact name (debounced)</span><input type="search" value="@SearchText" list="skill-options" placeholder="Select or type an exact skill" @oninput="SearchInput" /><datalist id="skill-options">@foreach (var skill in SkillOptions) { <option value="@skill"></option> }</datalist></label>
+            <label class="filter-field"><span>Minimum proposals</span><input type="number" min="0" value="@Selected("min_proposals", "")" @onchange="MinimumProposalsChanged" /></label>
+        }
+        @if (PageKey == "clients")
+        {
+            <label class="filter-field"><span>Pseudonymous owner key</span><input type="text" value="@Selected("owner_key", "")" placeholder="Exact projected owner key" @onchange="OwnerKeyChanged" /></label>
+        }
+        @if (PageKey == "timing")
+        {
+            <label class="filter-field"><span>UTC weekday</span><select value="@Selected("weekday", "")" @onchange="WeekdayChanged"><option value="">All days</option><option value="0">Sunday</option><option value="1">Monday</option><option value="2">Tuesday</option><option value="3">Wednesday</option><option value="4">Thursday</option><option value="5">Friday</option><option value="6">Saturday</option></select></label>
+            <label class="filter-field"><span>UTC hour</span><select value="@Selected("hour", "")" @onchange="HourChanged"><option value="">All hours</option>@for (var hour = 0; hour < 24; hour++) { <option value="@hour">@hour.ToString("00"):00</option> }</select></label>
+        }
+        @if (PageKey == "content")
+        {
+            <label class="filter-field"><span>Attachment metadata</span><select value="@Selected("has_assets", "")" @onchange="HasAssetsChanged"><option value="">Any</option><option value="true">Has attachments</option><option value="false">No attachments</option></select></label>
+            <label class="filter-field"><span>Description</span><select value="@Selected("has_description", "")" @onchange="HasDescriptionChanged"><option value="">Any</option><option value="true">Has countable description</option><option value="false">No countable description</option></select></label>
+        }
+        @if (PageKey == "scoring")
+        {
+            <label class="filter-field"><span>Minimum proposals</span><input type="number" min="0" value="@Selected("min_proposals", "")" @onchange="MinimumProposalsChanged" /></label>
+            <label class="filter-field"><span>Minimum skill count</span><input type="number" min="0" value="@Selected("min_skills", "")" @onchange="MinimumSkillsChanged" /></label>
+        }
+        @if (UnsupportedNote is not null)
+        {
+            <div class="inline-notice neutral"><AdminIcon Name="info" Class="icon-16" /><span>@UnsupportedNote</span></div>
+        }
+        @ChildContent
+    </text>;
+}

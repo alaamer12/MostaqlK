@@ -1,0 +1,76 @@
+using System;
+
+namespace MostaqlK.Core.Platform;
+
+/// <summary>
+/// The set of platforms MostaqlK can run on. Intentionally small and closed — new members are
+/// only added when a real <c>Platforms/&lt;Name&gt;/</c> folder is introduced for that target.
+/// </summary>
+public enum AppPlatform
+{
+    Windows,
+    Android,
+    iOS,
+    MacCatalyst,
+    Headless,
+}
+
+/// <summary>
+/// Canonical process platform identity. The shared Engine is platform-neutral, so each host
+/// initializes this once at startup; uninitialized non-MAUI hosts remain headless.
+/// </summary>
+public static class CurrentPlatform
+{
+    private static readonly object Gate = new();
+    private static AppPlatform? _current;
+
+    /// <summary>The platform selected by the current process host.</summary>
+    public static AppPlatform Current
+    {
+        get
+        {
+            lock (Gate)
+            {
+                return _current ?? AppPlatform.Headless;
+            }
+        }
+    }
+
+    /// <summary>True when running on the Windows desktop target.</summary>
+    public static bool IsWindows => Current == AppPlatform.Windows;
+
+    /// <summary>True when running on a touch/mobile target (Android or iOS).</summary>
+    public static bool IsMobile => Current is AppPlatform.Android or AppPlatform.iOS;
+
+    /// <summary>True when running without a MAUI platform host, including the Linux Admin and headless tests.</summary>
+    public static bool IsHeadless => Current == AppPlatform.Headless;
+
+    public static void Initialize(AppPlatform platform)
+    {
+        if (!Enum.IsDefined(platform))
+        {
+            throw new ArgumentOutOfRangeException(nameof(platform));
+        }
+
+        lock (Gate)
+        {
+            var existing = _current;
+            if (existing is not null && existing != platform)
+            {
+                throw new InvalidOperationException($"The host platform is already initialized as {existing}.");
+            }
+
+            _current = platform;
+        }
+    }
+
+    internal static AppPlatform? SwapForTests(AppPlatform? platform)
+    {
+        lock (Gate)
+        {
+            var previous = _current;
+            _current = platform;
+            return previous;
+        }
+    }
+}

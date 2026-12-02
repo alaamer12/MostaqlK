@@ -1,0 +1,321 @@
+﻿using Hangfire;
+using Hangfire.Storage.SQLite;
+using Microsoft.AspNetCore.Authentication.Cookies;
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.DataProtection;
+using Microsoft.AspNetCore.Diagnostics.HealthChecks;
+using Microsoft.AspNetCore.HttpOverrides;
+using Microsoft.AspNetCore.Identity;
+using Microsoft.Data.Sqlite;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Diagnostics.HealthChecks;
+using MostaqlK.Admin.Analytics;
+using MostaqlK.Admin.Api;
+using MostaqlK.Admin.Components;
+using MostaqlK.Admin.Configuration;
+using MostaqlK.Admin.Hangfire;
+using MostaqlK.Admin.Health;
+using MostaqlK.Admin.Infrastructure.Memory;
+using MostaqlK.Admin.Ingestion;
+using MostaqlK.Admin.Jobs;
+using MostaqlK.Admin.Persistence;
+using MostaqlK.Admin.Security;
+using MostaqlK.Admin.Services;
+using MostaqlK.Core.Platform;
+using MostaqlK.Core.Sources;
+using MostaqlK.Infrastructure.Database;
+using MostaqlK.Infrastructure.Http;
+using MostaqlK.Infrastructure.Security;
+using MostaqlK.Services;
+using MostaqlK.Services.Diagnostics;
+using MostaqlK.Services.Pipeline;
+using MostaqlK.Sources.Mostaql;
+using MostaqlK.Sources.Nafezly;
+using MudBlazor.Services;
+using IPNetwork = System.Net.IPNetwork;
+
+namespace MostaqlK.Admin;
+
+public sealed class Program
+{
+    public static async Task Main(string[] args)
+    {
+        CurrentPlatform.Initialize(AppPlatform.Headless);
+        var builder = WebApplication.CreateBuilder(args);
+        // Published output carries its own wwwroot; the manifest-backed asset pipeline is a
+        // development-time facility and its runtime manifest is deliberately not published.
+        if (builder.Environment.IsDevelopment())
+        {
+            builder.WebHost.UseStaticWebAssets();
+        }
+        builder.Host.ConfigureHostOptions(configure => configure.ShutdownTimeout = TimeSpan.FromSeconds(15));
+        var options = builder.Configuration.GetSection(AdminOptions.SectionName).Get<AdminOptions>() ?? new AdminOptions();
+        options.AdminEmail = builder.Configuration["ADMIN_EMAIL"] ?? builder.Configuration["AdminBootstrap:Email"];
+        options.AdminPassword = builder.Configuration["ADMIN_PASSWORD"] ?? builder.Configuration["AdminBootstrap:Password"];
+        var bootstrapConfigured = !string.IsNullOrWhiteSpace(options.AdminEmail) && !string.IsNullOrWhiteSpace(options.AdminPassword);
+        options.Validate();
+        builder.Services.AddSingleton(options);
+        builder.Services.AddHttpContextAccessor();
+        InteractionLogger.LogFilePathResolver = () => Path.Combine(options.DataRoot, "log", "interaction-log.txt");
+
+        foreach (var directory in new[]
+        {
+            options.DataRoot,
+            options.ArchiveDirectory,
+            options.KeysDirectory,
+            Path.GetDirectoryName(options.LiveDatabasePath)!,
+            Path.GetDirectoryName(options.IdentityDatabasePath)!,
+            Path.GetDirectoryName(options.HangfireDatabasePath)!,
+            options.AttachmentsDirectory,
+        })
+        {
+            Directory.CreateDirectory(directory);
+        }
+
+        var port = builder.Configuration.GetValue("PORT", 8080);
+        builder.WebHost.UseUrls($"http://0.0.0.0:{port}");
+
+        builder.Services.Configure<ForwardedHeadersOptions>(configure =>
+        {
+            configure.ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto | ForwardedHeaders.XForwardedHost;
+            configure.KnownIPNetworks.Clear();
+            configure.KnownProxies.Clear();
+            configure.ForwardLimit = 1;
+            foreach (var cidr in options.TrustedProxyCidrs)
+            {
+                configure.KnownIPNetworks.Add(IPNetwork.Parse(cidr));
+            }
+        });
+
+        var dataProtection = builder.Services.AddDataProtection()
+            .SetApplicationName("MostaqlK.Admin")
+            .PersistKeysToFileSystem(new DirectoryInfo(options.KeysDirectory));
+        if (OperatingSystem.IsWindows())
+        {
+            dataProtection.ProtectKeysWithDpapi();
+        }
+        builder.Services.AddSingleton<ISecretProtector, DataProtectionSecretProtector>();
+        builder.Services.AddSingleton<IAdminAuditService, AdminAuditService>();
+        builder.Services.AddSingleton(new SqliteConnectionFactory(options.LiveDatabasePath, ensureSchema: false));
+        var settingsRepository = new JsonSettingsRepository(options.SettingsPath);
+        builder.Services.AddSingleton<ISettingsRepository>(settingsRepository);
+        var runtimeSettingsState = new AdminRuntimeSettingsState(settingsRepository);
+        builder.Services.AddSingleton(runtimeSettingsState);
+        // An explicitly configured worker count is operator intent and outranks the value the
+        // settings UI persisted; without this, a Railway env var would silently do nothing.
+        if (runtimeSettingsState.HasSavedValue && builder.Configuration["Admin:HangfireWorkerCount"] is null)
+        {
+            options.HangfireWorkerCount = runtimeSettingsState.Current.WorkerCount;
+        }
+
+        builder.Services.AddSingleton<IProjectRepository, ProjectRepository>();
+        builder.Services.AddSingleton<IOwnerRepository, OwnerRepository>();
+        builder.Services.AddSingleton<IAssetRepository, AssetRepository>();
+        builder.Services.AddSingleton<ISecretRepository, SecretRepository>();
+        builder.Services.AddSingleton<SourceRegistry>();
+        builder.Services.AddSingleton<ICookieJarProvider, CookieJarProvider>();
+        builder.Services.AddSingleton<ICookieStoreProvider, CookieStoreProvider>();
+        builder.Services.AddSingleton<SourceReadiness>();
+        builder.Services.AddSingleton<IHttpClientPolicyFactory, HttpClientPolicyFactory>();
+        builder.Services.AddSingleton<HttpClient>(sp => sp.GetRequiredService<IHttpClientPolicyFactory>()
+            .Create(sp.GetRequiredService<SourceRegistry>().Get(SourceId.LegacyDefaultSource)));
+        builder.Services.AddSingleton<AssetDownloadService>(sp => new AssetDownloadService(
+            sp.GetRequiredService<IHttpClientPolicyFactory>(),
+            sp.GetRequiredService<SourceRegistry>(),
+            sp.GetRequiredService<ICookieJarProvider>(),
+            sp.GetRequiredService<SourceReadiness>(),
+            new AssetDownloadOptions
+            {
+                MaxBytes = options.MaxAttachmentBytes,
+                AttachmentDirectory = options.AttachmentsDirectory,
+            }));
+        builder.Services.AddMostaqlSource();
+        builder.Services.AddNafezlySource();
+
+        builder.Services.AddSingleton(TimeProvider.System);
+        builder.Services.AddSingleton<LoginThrottle>();
+        builder.Services.AddSingleton<AnalyticsOperationLog>(_ => new AnalyticsOperationLog(options.DataRoot));
+        builder.Services.AddSingleton(_ => new AnalyticsResourceProbe(options.DataRoot));
+        builder.Services.AddSingleton<IMemoryGovernor>(sp => sp.GetRequiredService<AnalyticsResourceProbe>());
+        builder.Services.AddSingleton<IAnalyticsProjection, DuckDbAnalyticsProjection>();
+        var e2eDashboardFixture = builder.Configuration["MOSTAQLK_E2E_FIXTURE_PATH"];
+        if (!string.IsNullOrWhiteSpace(e2eDashboardFixture))
+        {
+            if (builder.Environment.IsProduction()
+                && builder.Configuration["MOSTAQLK_E2E_ALLOW_FIXTURE"] != "1")
+            {
+                // Serving fixture payloads from a production deployment would make the dashboard
+                // describe data that was never ingested. The Production-like browser harness opts in
+                // explicitly; a real deployment that sets the path by accident refuses to start.
+                throw new InvalidOperationException(
+                    "MOSTAQLK_E2E_FIXTURE_PATH is an offline test seam. It requires MOSTAQLK_E2E_ALLOW_FIXTURE=1 and cannot be used in a real Production deployment.");
+            }
+
+            builder.Services.AddSingleton<IDashboardQueryService>(_ => new E2EFixtureDashboardQueryService(e2eDashboardFixture));
+        }
+        else
+        {
+            builder.Services.AddSingleton<IDashboardQueryService, DashboardQueryService>();
+        }
+        builder.Services.AddSingleton<IExportService, ExportService>();
+        builder.Services.AddSingleton<IAnalyticsMaintenanceService, AnalyticsJobs>();
+        builder.Services.AddSingleton<IAnalyticsMaintenanceDispatcher, AnalyticsMaintenanceDispatcher>();
+
+        builder.Services.AddDbContext<AdminIdentityDbContext>(configure =>
+            configure.UseSqlite(new SqliteConnectionStringBuilder { DataSource = options.IdentityDatabasePath }.ToString()));
+        builder.Services.AddIdentity<IdentityUser, IdentityRole>(configure =>
+            {
+                configure.Password.RequiredLength = 12;
+                configure.Password.RequireUppercase = true;
+                configure.Password.RequireLowercase = true;
+                configure.Password.RequireDigit = true;
+                configure.Password.RequireNonAlphanumeric = false;
+                configure.Lockout.MaxFailedAccessAttempts = 5;
+                configure.Lockout.DefaultLockoutTimeSpan = TimeSpan.FromMinutes(15);
+                configure.Lockout.AllowedForNewUsers = true;
+                configure.SignIn.RequireConfirmedEmail = true;
+            })
+            .AddEntityFrameworkStores<AdminIdentityDbContext>()
+            .AddDefaultTokenProviders();
+        builder.Services.ConfigureApplicationCookie(configure =>
+        {
+            configure.Cookie.Name = "MostaqlK.Admin";
+            configure.Cookie.HttpOnly = true;
+            configure.Cookie.SecurePolicy = builder.Environment.IsDevelopment()
+                ? CookieSecurePolicy.SameAsRequest
+                : CookieSecurePolicy.Always;
+            configure.Cookie.SameSite = SameSiteMode.Strict;
+            configure.ExpireTimeSpan = TimeSpan.FromHours(8);
+            configure.SlidingExpiration = true;
+            configure.LoginPath = "/admin/account/login";
+            configure.Events = new CookieAuthenticationEvents
+            {
+                OnRedirectToLogin = context =>
+                {
+                    if (context.Request.Path.StartsWithSegments("/api"))
+                    {
+                        context.Response.StatusCode = StatusCodes.Status401Unauthorized;
+                        return Task.CompletedTask;
+                    }
+
+                    context.Response.Redirect(context.RedirectUri);
+                    return Task.CompletedTask;
+                },
+                OnRedirectToAccessDenied = context =>
+                {
+                    if (context.Request.Path.StartsWithSegments("/api"))
+                    {
+                        context.Response.StatusCode = StatusCodes.Status403Forbidden;
+                        return Task.CompletedTask;
+                    }
+
+                    context.Response.Redirect(context.RedirectUri);
+                    return Task.CompletedTask;
+                },
+            };
+        });
+        builder.Services.AddAuthorization(configure =>
+            configure.AddPolicy("Administrator", policy => policy.RequireRole(AdministratorBootstrap.AdministratorRole)));
+
+        builder.Services.AddHangfire(configure => configure
+            .SetDataCompatibilityLevel(CompatibilityLevel.Version_180)
+            .UseSimpleAssemblyNameTypeSerializer()
+            .UseRecommendedSerializerSettings()
+            .UseStorage(HangfireStorageFactory.CreateStorage(options.HangfireDatabasePath)));
+        if (bootstrapConfigured)
+        {
+            builder.Services.AddHangfireServer(configure =>
+            {
+                configure.WorkerCount = options.HangfireWorkerCount;
+                configure.Queues = ["pipeline", "analytics", "maintenance"];
+                configure.ServerTimeout = TimeSpan.FromMinutes(1);
+                configure.ShutdownTimeout = TimeSpan.FromSeconds(15);
+            });
+            builder.Services.AddAdminIngestion(options);
+        }
+
+        builder.Services.AddRazorComponents().AddInteractiveServerComponents();
+        builder.Services.AddMudServices();
+        builder.Services.AddHealthChecks()
+            .AddCheck("admin-live", () => HealthCheckResult.Healthy())
+            .AddCheck<AdminDatabaseHealthCheck>("admin-ready");
+
+        var app = builder.Build();
+        app.Logger.LogInformation("Admin host built; initializing source readiness.");
+        if (builder.Environment.IsProduction() && options.UsesDefaultWideProxyRanges)
+        {
+            app.Logger.LogWarning(
+                "Admin:TrustedProxyCidrs is still the shipped private-range default. Behind a shared platform mesh any peer can forge X-Forwarded-For and evade the per-IP login throttle; pin the gateway address (for example Admin__TrustedProxyCidrs__0=20.0.0.0/32).");
+        }
+
+        if (bootstrapConfigured)
+        {
+            // Schema first, awaited. The analytics outbox self-installs on its first read, and a
+            // background installer racing that read is a first-boot SQLITE_BUSY crash on a fresh volume.
+            await AdminDatabaseMigrator.InstallAsync(app.Services.GetRequiredService<SqliteConnectionFactory>());
+            app.Services.GetRequiredService<SourceReadiness>().Initialize(async () =>
+            {
+                _ = app.Services.GetRequiredService<AdminIngestionStore>();
+                await app.Services.GetRequiredService<ICookieStoreProvider>().InitializeAllAsync();
+            });
+        }
+        else
+        {
+            app.Services.GetRequiredService<SourceReadiness>().Initialize(() => Task.CompletedTask);
+        }
+
+        app.Logger.LogInformation("Initializing the administrator account.");
+        var administratorReady = await AdministratorBootstrap.InitializeAsync(app.Services, options, app.Lifetime.ApplicationStopping);
+        if (!administratorReady)
+        {
+            app.Logger.LogWarning("Administrator bootstrap is not configured; starting in health-only mode.");
+            app.UseForwardedHeaders();
+            app.MapHealthChecks("/health/live", new HealthCheckOptions { Predicate = registration => registration.Name == "admin-live" });
+            app.MapGet("/health/ready", () => Results.StatusCode(StatusCodes.Status503ServiceUnavailable));
+            await app.RunAsync();
+            return;
+        }
+
+        var projection = app.Services.GetRequiredService<IAnalyticsProjection>();
+        var projectionStatus = await projection.EnsureFreshAsync(TimeSpan.FromMinutes(5), app.Lifetime.ApplicationStopping);
+        if (projectionStatus.IsError)
+        {
+            throw new InvalidOperationException("Admin analytics projection could not be initialized.", projectionStatus.Error.Cause);
+        }
+
+        await app.Services.GetRequiredService<SourceReadiness>().WaitAsync(app.Lifetime.ApplicationStopping);
+        app.Logger.LogInformation("Registering Hangfire recurring jobs.");
+        var recurringJobs = app.Services.GetRequiredService<IRecurringJobManager>();
+        app.Logger.LogInformation("Hangfire recurring-job manager resolved.");
+        JobRegistry.RegisterRecurringJobs(recurringJobs, app.Services.GetRequiredService<SourceRegistry>(), app.Logger);
+        app.Logger.LogInformation("Hangfire recurring jobs registered; starting the host.");
+
+        app.UseForwardedHeaders();
+        app.Use(async (context, next) =>
+        {
+            context.Response.Headers.XContentTypeOptions = "nosniff";
+            context.Response.Headers["Referrer-Policy"] = "no-referrer";
+            context.Response.Headers.XFrameOptions = "DENY";
+            await next();
+        });
+        app.UseHttpsRedirection();
+        app.UseStaticFiles();
+        if (!app.Environment.IsDevelopment())
+        {
+            app.UseHsts();
+        }
+        app.UseAuthentication();
+        app.UseAuthorization();
+        app.UseAntiforgery();
+        app.MapAdminAnalyticsEndpoints();
+        app.MapHealthChecks("/health/live", new HealthCheckOptions { Predicate = registration => registration.Name == "admin-live" });
+        app.MapHealthChecks("/health/ready", new HealthCheckOptions { Predicate = registration => registration.Name == "admin-ready" });
+        app.MapHangfireDashboard("/admin/hangfire", new DashboardOptions
+        {
+            Authorization = [new AdministratorDashboardAuthorizationFilter()],
+        });
+        app.MapRazorComponents<App>().AddInteractiveServerRenderMode();
+
+        await app.RunAsync();
+    }
+}

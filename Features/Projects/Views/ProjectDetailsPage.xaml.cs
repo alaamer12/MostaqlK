@@ -1,4 +1,4 @@
-using MostaqlK.Core.Sources;
+﻿using MostaqlK.Core.Sources;
 using MostaqlK.Features.Projects.ViewModels;
 using MostaqlK.Features.Projects.Views.Layouts;
 using MostaqlK.Infrastructure.Database;
@@ -47,7 +47,7 @@ public partial class ProjectDetailsPage : ContentPage
         });
         var source = SourceId.TryFrom(SourceIdParam, out var parsedSource)
             ? parsedSource
-            : SourceId.Default;
+            : SourceId.LegacyDefaultSource;
         if (string.IsNullOrWhiteSpace(ProjectId))
         {
             var newest = await _projectRepository.GetNewestProjectIdAsync(source);

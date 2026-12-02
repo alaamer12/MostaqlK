@@ -38,7 +38,11 @@ MostaqlK/
 └── Properties/                      # Launch and build properties
 ```
 
-The project root remains the home for the MAUI entry points and project file. A separate `src/` or nested `MostaqlK/` directory is not needed for this single-project repository. If the repository later contains multiple projects, the structure can evolve to `src/MostaqlK/` without changing the conceptual layers described here.
+The project root remains the home for the MAUI entry points and project file. Under V1 the shared,
+host-neutral layers moved to `src/MostaqlK.Engine/` and the Blazor Server product to
+`src/MostaqlK.Admin/`, so both hosts compile the same domain, parsing and persistence code; the
+conceptual layers described here did not change, only their locations. See
+[`base/structure.md`](../base/structure.md) for the repository map.
 
 ## Architectural rules
 

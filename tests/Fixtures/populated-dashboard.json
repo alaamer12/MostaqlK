@@ -1,0 +1,2763 @@
+{
+  "overview": {
+    "data": {
+      "cards": [
+        {
+          "key": "fixture_overview_1",
+          "label": "Projects in scope",
+          "value": "124",
+          "delta": null,
+          "status": "ok",
+          "definition": "Deterministic populated E2E fixture: Projects in scope."
+        },
+        {
+          "key": "fixture_overview_2",
+          "label": "Median budget",
+          "value": "117",
+          "delta": null,
+          "status": "ok",
+          "definition": "Deterministic populated E2E fixture: Median budget."
+        },
+        {
+          "key": "fixture_overview_3",
+          "label": "Enriched projects",
+          "value": "110",
+          "delta": null,
+          "status": "ok",
+          "definition": "Deterministic populated E2E fixture: Enriched projects."
+        },
+        {
+          "key": "fixture_overview_4",
+          "label": "Median proposals",
+          "value": "103",
+          "delta": null,
+          "status": "ok",
+          "definition": "Deterministic populated E2E fixture: Median proposals."
+        }
+      ],
+      "series": [
+        {
+          "label": "First-observed projects · mostaql",
+          "points": [
+            {
+              "label": "Nov 01",
+              "value": 18
+            },
+            {
+              "label": "Nov 08",
+              "value": 26
+            },
+            {
+              "label": "Nov 15",
+              "value": 22
+            },
+            {
+              "label": "Nov 22",
+              "value": 31
+            }
+          ]
+        },
+        {
+          "label": "Awards occurring · mostaql",
+          "points": [
+            {
+              "label": "Nov 01",
+              "value": null
+            },
+            {
+              "label": "Nov 08",
+              "value": null
+            },
+            {
+              "label": "Nov 15",
+              "value": null
+            },
+            {
+              "label": "Nov 22",
+              "value": null
+            }
+          ]
+        },
+        {
+          "label": "Same-day award rate · mostaql",
+          "points": [
+            {
+              "label": "Nov 01",
+              "value": null
+            },
+            {
+              "label": "Nov 08",
+              "value": null
+            },
+            {
+              "label": "Nov 15",
+              "value": null
+            },
+            {
+              "label": "Nov 22",
+              "value": null
+            }
+          ]
+        }
+      ],
+      "categories": [],
+      "table": {
+        "columns": [
+          {
+            "key": "source",
+            "label": "Source",
+            "format": null
+          },
+          {
+            "key": "projects",
+            "label": "Projects",
+            "format": null
+          },
+          {
+            "key": "median_budget",
+            "label": "Median budget",
+            "format": null
+          }
+        ],
+        "rows": [
+          {
+            "values": {
+              "source": "Fixture overview 1",
+              "projects": "24",
+              "median_budget": "124"
+            }
+          },
+          {
+            "values": {
+              "source": "Fixture overview 2",
+              "projects": "21",
+              "median_budget": "141"
+            }
+          },
+          {
+            "values": {
+              "source": "Fixture overview 3",
+              "projects": "18",
+              "median_budget": "158"
+            }
+          }
+        ],
+        "totalCount": 3
+      },
+      "insights": [
+        "Deterministic populated fixture for Overview; not production evidence."
+      ]
+    },
+    "source": "mostaql",
+    "currency": "ر.س",
+    "asOfUtc": "2026-11-28T12:00:00Z",
+    "projectionLag": "00:00:04",
+    "sampleCount": 124,
+    "cohort": "all",
+    "definition": "Populated fixture-backed Overview envelope; not production evidence.",
+    "warnings": [
+      "Date filters use discovered_at (first observation), not exact source publication time.",
+      "Long projected text fields are bounded; source content hashes still cover the complete authoritative row.",
+      "Cohort 'all' applies no age cutoff; publication-age fill and ghost cohorts are unavailable.",
+      "Fill rate, awards, and time-to-hire are unavailable: exact publication and award events are not stored."
+    ],
+    "status": "partial"
+  },
+  "lifecycle": {
+    "data": {
+      "cards": [
+        {
+          "key": "fixture_lifecycle_1",
+          "label": "Projection observations",
+          "value": "124",
+          "delta": null,
+          "status": "ok",
+          "definition": "Deterministic populated E2E fixture: Projection observations."
+        },
+        {
+          "key": "fixture_lifecycle_2",
+          "label": "Projects with observations",
+          "value": "117",
+          "delta": null,
+          "status": "ok",
+          "definition": "Deterministic populated E2E fixture: Projects with observations."
+        },
+        {
+          "key": "fixture_lifecycle_3",
+          "label": "Median observed proposals",
+          "value": "110",
+          "delta": null,
+          "status": "ok",
+          "definition": "Deterministic populated E2E fixture: Median observed proposals."
+        },
+        {
+          "key": "fixture_lifecycle_4",
+          "label": "Median time-to-hire",
+          "value": "103",
+          "delta": null,
+          "status": "ok",
+          "definition": "Deterministic populated E2E fixture: Median time-to-hire."
+        }
+      ],
+      "series": [
+        {
+          "label": "Survival · all",
+          "points": [
+            {
+              "label": "Nov 01",
+              "value": 18
+            },
+            {
+              "label": "Nov 08",
+              "value": 26
+            },
+            {
+              "label": "Nov 15",
+              "value": 22
+            },
+            {
+              "label": "Nov 22",
+              "value": 31
+            }
+          ]
+        },
+        {
+          "label": "Survival · open",
+          "points": [
+            {
+              "label": "Nov 01",
+              "value": 18
+            },
+            {
+              "label": "Nov 08",
+              "value": 26
+            },
+            {
+              "label": "Nov 15",
+              "value": 22
+            },
+            {
+              "label": "Nov 22",
+              "value": 31
+            }
+          ]
+        },
+        {
+          "label": "Survival · awarded",
+          "points": [
+            {
+              "label": "Nov 01",
+              "value": 18
+            },
+            {
+              "label": "Nov 08",
+              "value": 26
+            },
+            {
+              "label": "Nov 15",
+              "value": 22
+            },
+            {
+              "label": "Nov 22",
+              "value": 31
+            }
+          ]
+        },
+        {
+          "label": "Proposal velocity · mostaql",
+          "points": [
+            {
+              "label": "Nov 01",
+              "value": 18
+            },
+            {
+              "label": "Nov 08",
+              "value": 26
+            },
+            {
+              "label": "Nov 15",
+              "value": 22
+            },
+            {
+              "label": "Nov 22",
+              "value": 31
+            }
+          ]
+        },
+        {
+          "label": "Proposal golden window · mostaql",
+          "points": [
+            {
+              "label": "Nov 01",
+              "value": 18
+            },
+            {
+              "label": "Nov 08",
+              "value": 26
+            },
+            {
+              "label": "Nov 15",
+              "value": 22
+            },
+            {
+              "label": "Nov 22",
+              "value": 31
+            }
+          ]
+        },
+        {
+          "label": "Outcome · awarded",
+          "points": [
+            {
+              "label": "Nov 01",
+              "value": null
+            },
+            {
+              "label": "Nov 08",
+              "value": null
+            },
+            {
+              "label": "Nov 15",
+              "value": null
+            },
+            {
+              "label": "Nov 22",
+              "value": null
+            }
+          ]
+        },
+        {
+          "label": "Hours to award · tier",
+          "points": [
+            {
+              "label": "Nov 01",
+              "value": 36
+            },
+            {
+              "label": "Nov 08",
+              "value": 52
+            },
+            {
+              "label": "Nov 15",
+              "value": 44
+            },
+            {
+              "label": "Nov 22",
+              "value": 62
+            }
+          ]
+        }
+      ],
+      "categories": [],
+      "table": {
+        "columns": [
+          {
+            "key": "project_key",
+            "label": "Project key",
+            "format": null
+          },
+          {
+            "key": "status",
+            "label": "Status",
+            "format": null
+          },
+          {
+            "key": "proposals",
+            "label": "Proposals",
+            "format": null
+          }
+        ],
+        "rows": [
+          {
+            "values": {
+              "project_key": "Fixture lifecycle 1",
+              "status": "24",
+              "proposals": "124"
+            }
+          },
+          {
+            "values": {
+              "project_key": "Fixture lifecycle 2",
+              "status": "21",
+              "proposals": "141"
+            }
+          },
+          {
+            "values": {
+              "project_key": "Fixture lifecycle 3",
+              "status": "18",
+              "proposals": "158"
+            }
+          }
+        ],
+        "totalCount": 3
+      },
+      "insights": [
+        "Deterministic populated fixture for Lifecycle & Velocity; not production evidence."
+      ]
+    },
+    "source": "mostaql",
+    "currency": "ر.س",
+    "asOfUtc": "2026-11-28T12:00:00Z",
+    "projectionLag": "00:00:04",
+    "sampleCount": 124,
+    "cohort": "all",
+    "definition": "Populated fixture-backed Lifecycle & Velocity envelope; not production evidence.",
+    "warnings": [
+      "Date filters use discovered_at (first observation), not exact source publication time.",
+      "Long projected text fields are bounded; source content hashes still cover the complete authoritative row.",
+      "Cohort 'all' applies no age cutoff; publication-age fill and ghost cohorts are unavailable.",
+      "Lifecycle history contains immutable Admin snapshot observations; a stable current-row fallback is used only for legacy projects without snapshots.",
+      "Skill, asset, and owner filters use current projected relations, not point-in-time historical relations.",
+      "Time-to-hire, survival, ghost rate, and fill rate require exact publication/award/close facts and are not computed."
+    ],
+    "status": "partial"
+  },
+  "economics": {
+    "data": {
+      "cards": [
+        {
+          "key": "fixture_economics_1",
+          "label": "Estimated posted GMV",
+          "value": "124",
+          "delta": null,
+          "status": "ok",
+          "definition": "Deterministic populated E2E fixture: Estimated posted GMV."
+        },
+        {
+          "key": "fixture_economics_2",
+          "label": "Median delivery",
+          "value": "117",
+          "delta": null,
+          "status": "ok",
+          "definition": "Deterministic populated E2E fixture: Median delivery."
+        },
+        {
+          "key": "fixture_economics_3",
+          "label": "Parseable budgets",
+          "value": "110",
+          "delta": null,
+          "status": "ok",
+          "definition": "Deterministic populated E2E fixture: Parseable budgets."
+        },
+        {
+          "key": "fixture_economics_4",
+          "label": "Median budget",
+          "value": "103",
+          "delta": null,
+          "status": "ok",
+          "definition": "Deterministic populated E2E fixture: Median budget."
+        }
+      ],
+      "series": [
+        {
+          "label": "Estimated GMV · mostaql",
+          "points": [
+            {
+              "label": "Nov 01",
+              "value": 18
+            },
+            {
+              "label": "Nov 08",
+              "value": 26
+            },
+            {
+              "label": "Nov 15",
+              "value": 22
+            },
+            {
+              "label": "Nov 22",
+              "value": 31
+            }
+          ]
+        },
+        {
+          "label": "Posted GMV · mostaql",
+          "points": [
+            {
+              "label": "Nov 01",
+              "value": 18
+            },
+            {
+              "label": "Nov 08",
+              "value": 26
+            },
+            {
+              "label": "Nov 15",
+              "value": 22
+            },
+            {
+              "label": "Nov 22",
+              "value": 31
+            }
+          ]
+        },
+        {
+          "label": "Completed GMV · mostaql",
+          "points": [
+            {
+              "label": "Nov 01",
+              "value": 18
+            },
+            {
+              "label": "Nov 08",
+              "value": 26
+            },
+            {
+              "label": "Nov 15",
+              "value": 22
+            },
+            {
+              "label": "Nov 22",
+              "value": 31
+            }
+          ]
+        },
+        {
+          "label": "Tier · lt_100",
+          "points": [
+            {
+              "label": "Nov 01",
+              "value": 18
+            },
+            {
+              "label": "Nov 08",
+              "value": 26
+            },
+            {
+              "label": "Nov 15",
+              "value": 22
+            },
+            {
+              "label": "Nov 22",
+              "value": 31
+            }
+          ]
+        },
+        {
+          "label": "Tier · 100_499",
+          "points": [
+            {
+              "label": "Nov 01",
+              "value": 18
+            },
+            {
+              "label": "Nov 08",
+              "value": 26
+            },
+            {
+              "label": "Nov 15",
+              "value": 22
+            },
+            {
+              "label": "Nov 22",
+              "value": 31
+            }
+          ]
+        },
+        {
+          "label": "Tier · 500_999",
+          "points": [
+            {
+              "label": "Nov 01",
+              "value": 18
+            },
+            {
+              "label": "Nov 08",
+              "value": 26
+            },
+            {
+              "label": "Nov 15",
+              "value": 22
+            },
+            {
+              "label": "Nov 22",
+              "value": 31
+            }
+          ]
+        },
+        {
+          "label": "Tier · 1000_plus",
+          "points": [
+            {
+              "label": "Nov 01",
+              "value": 18
+            },
+            {
+              "label": "Nov 08",
+              "value": 26
+            },
+            {
+              "label": "Nov 15",
+              "value": 22
+            },
+            {
+              "label": "Nov 22",
+              "value": 31
+            }
+          ]
+        },
+        {
+          "label": "Tier · unknown",
+          "points": [
+            {
+              "label": "Nov 01",
+              "value": 18
+            },
+            {
+              "label": "Nov 08",
+              "value": 26
+            },
+            {
+              "label": "Nov 15",
+              "value": 22
+            },
+            {
+              "label": "Nov 22",
+              "value": 31
+            }
+          ]
+        }
+      ],
+      "categories": [],
+      "table": {
+        "columns": [
+          {
+            "key": "source",
+            "label": "Source",
+            "format": null
+          },
+          {
+            "key": "estimated_gmv",
+            "label": "Estimated GMV",
+            "format": null
+          },
+          {
+            "key": "median_budget",
+            "label": "Median budget",
+            "format": null
+          }
+        ],
+        "rows": [
+          {
+            "values": {
+              "source": "Fixture economics 1",
+              "estimated_gmv": "24",
+              "median_budget": "124"
+            }
+          },
+          {
+            "values": {
+              "source": "Fixture economics 2",
+              "estimated_gmv": "21",
+              "median_budget": "141"
+            }
+          },
+          {
+            "values": {
+              "source": "Fixture economics 3",
+              "estimated_gmv": "18",
+              "median_budget": "158"
+            }
+          }
+        ],
+        "totalCount": 3
+      },
+      "insights": [
+        "Deterministic populated fixture for Economics & Pricing; not production evidence."
+      ]
+    },
+    "source": "mostaql",
+    "currency": "ر.س",
+    "asOfUtc": "2026-11-28T12:00:00Z",
+    "projectionLag": "00:00:04",
+    "sampleCount": 124,
+    "cohort": "all",
+    "definition": "Populated fixture-backed Economics & Pricing envelope; not production evidence.",
+    "warnings": [
+      "Date filters use discovered_at (first observation), not exact source publication time.",
+      "Long projected text fields are bounded; source content hashes still cover the complete authoritative row.",
+      "Cohort 'all' applies no age cutoff; publication-age fill and ghost cohorts are unavailable.",
+      "GMV is estimated posted budget midpoint, never realized or completed revenue. Amounts remain separated by source currency."
+    ],
+    "status": "ok"
+  },
+  "skills": {
+    "data": {
+      "cards": [
+        {
+          "key": "fixture_skills_1",
+          "label": "Eligible skill groups",
+          "value": "124",
+          "delta": null,
+          "status": "ok",
+          "definition": "Deterministic populated E2E fixture: Eligible skill groups."
+        },
+        {
+          "key": "fixture_skills_2",
+          "label": "Suppressed small groups",
+          "value": "117",
+          "delta": null,
+          "status": "ok",
+          "definition": "Deterministic populated E2E fixture: Suppressed small groups."
+        },
+        {
+          "key": "fixture_skills_3",
+          "label": "Median budget",
+          "value": "110",
+          "delta": null,
+          "status": "ok",
+          "definition": "Deterministic populated E2E fixture: Median budget."
+        },
+        {
+          "key": "fixture_skills_4",
+          "label": "Projects",
+          "value": "103",
+          "delta": null,
+          "status": "ok",
+          "definition": "Deterministic populated E2E fixture: Projects."
+        }
+      ],
+      "series": [
+        {
+          "label": "Median budget · mostaql",
+          "points": [
+            {
+              "label": "AI / LLM & RAG",
+              "value": 640
+            },
+            {
+              "label": ".NET / Blazor",
+              "value": 520
+            },
+            {
+              "label": "n8n / Automation",
+              "value": 310
+            }
+          ]
+        },
+        {
+          "label": "Standalone median budget",
+          "points": [
+            {
+              "label": "AI / LLM & RAG",
+              "value": 500
+            },
+            {
+              "label": ".NET / Blazor",
+              "value": 420
+            },
+            {
+              "label": "n8n / Automation",
+              "value": 280
+            }
+          ]
+        },
+        {
+          "label": "Bundle median budget",
+          "points": [
+            {
+              "label": "AI / LLM & RAG",
+              "value": 720
+            },
+            {
+              "label": ".NET / Blazor",
+              "value": 610
+            },
+            {
+              "label": "n8n / Automation",
+              "value": 390
+            }
+          ]
+        }
+      ],
+      "categories": [
+        {
+          "label": "AI / LLM & RAG",
+          "value": 24
+        },
+        {
+          "label": ".NET / Blazor",
+          "value": 18
+        },
+        {
+          "label": "n8n / Automation",
+          "value": 16
+        }
+      ],
+      "table": {
+        "columns": [
+          {
+            "key": "skill",
+            "label": "Skill",
+            "format": null
+          },
+          {
+            "key": "projects",
+            "label": "Projects",
+            "format": null
+          },
+          {
+            "key": "median_budget",
+            "label": "Median budget",
+            "format": null
+          }
+        ],
+        "rows": [
+          {
+            "values": {
+              "skill": "AI / LLM & RAG",
+              "projects": "24",
+              "median_budget": "640"
+            }
+          },
+          {
+            "values": {
+              "skill": ".NET / Blazor",
+              "projects": "22",
+              "median_budget": "580"
+            }
+          },
+          {
+            "values": {
+              "skill": "n8n / Automation",
+              "projects": "20",
+              "median_budget": "520"
+            }
+          }
+        ],
+        "totalCount": 3
+      },
+      "insights": [
+        "Deterministic populated fixture for Skills & Niches; not production evidence."
+      ]
+    },
+    "source": "mostaql",
+    "currency": "ر.س",
+    "asOfUtc": "2026-11-28T12:00:00Z",
+    "projectionLag": "00:00:04",
+    "sampleCount": 124,
+    "cohort": "all",
+    "definition": "Populated fixture-backed Skills & Niches envelope; not production evidence.",
+    "warnings": [
+      "Date filters use discovered_at (first observation), not exact source publication time.",
+      "Long projected text fields are bounded; source content hashes still cover the complete authoritative row.",
+      "Cohort 'all' applies no age cutoff; publication-age fill and ghost cohorts are unavailable.",
+      "Skill groups below 10 distinct projects are suppressed."
+    ],
+    "status": "ok"
+  },
+  "clients": {
+    "data": {
+      "cards": [
+        {
+          "key": "fixture_clients_1",
+          "label": "Pseudonymous owners",
+          "value": "124",
+          "delta": null,
+          "status": "ok",
+          "definition": "Deterministic populated E2E fixture: Pseudonymous owners."
+        },
+        {
+          "key": "fixture_clients_2",
+          "label": "Eligible owner cohorts",
+          "value": "117",
+          "delta": null,
+          "status": "ok",
+          "definition": "Deterministic populated E2E fixture: Eligible owner cohorts."
+        },
+        {
+          "key": "fixture_clients_3",
+          "label": "Median budget",
+          "value": "110",
+          "delta": null,
+          "status": "ok",
+          "definition": "Deterministic populated E2E fixture: Median budget."
+        },
+        {
+          "key": "fixture_clients_4",
+          "label": "Projects",
+          "value": "103",
+          "delta": null,
+          "status": "ok",
+          "definition": "Deterministic populated E2E fixture: Projects."
+        }
+      ],
+      "series": [
+        {
+          "label": "Account share",
+          "points": [
+            {
+              "label": "Nov 01",
+              "value": 18
+            },
+            {
+              "label": "Nov 08",
+              "value": 26
+            },
+            {
+              "label": "Nov 15",
+              "value": 22
+            },
+            {
+              "label": "Nov 22",
+              "value": 31
+            }
+          ]
+        },
+        {
+          "label": "Awarded estimated GMV share",
+          "points": [
+            {
+              "label": "Nov 01",
+              "value": 18
+            },
+            {
+              "label": "Nov 08",
+              "value": 26
+            },
+            {
+              "label": "Nov 15",
+              "value": 22
+            },
+            {
+              "label": "Nov 22",
+              "value": 31
+            }
+          ]
+        }
+      ],
+      "categories": [],
+      "table": {
+        "columns": [
+          {
+            "key": "owner_key",
+            "label": "Owner key",
+            "format": null
+          },
+          {
+            "key": "projects",
+            "label": "Projects",
+            "format": null
+          },
+          {
+            "key": "hiring_rate",
+            "label": "Hiring rate",
+            "format": null
+          }
+        ],
+        "rows": [
+          {
+            "values": {
+              "owner_key": "Fixture clients 1",
+              "projects": "24",
+              "hiring_rate": "124"
+            }
+          },
+          {
+            "values": {
+              "owner_key": "Fixture clients 2",
+              "projects": "21",
+              "hiring_rate": "141"
+            }
+          },
+          {
+            "values": {
+              "owner_key": "Fixture clients 3",
+              "projects": "18",
+              "hiring_rate": "158"
+            }
+          }
+        ],
+        "totalCount": 3
+      },
+      "insights": [
+        "Deterministic populated fixture for Clients & Owners; not production evidence."
+      ]
+    },
+    "source": "mostaql",
+    "currency": "ر.س",
+    "asOfUtc": "2026-11-28T12:00:00Z",
+    "projectionLag": "00:00:04",
+    "sampleCount": 124,
+    "cohort": "all",
+    "definition": "Populated fixture-backed Clients & Owners envelope; not production evidence.",
+    "warnings": [
+      "Date filters use discovered_at (first observation), not exact source publication time.",
+      "Long projected text fields are bounded; source content hashes still cover the complete authoritative row.",
+      "Cohort 'all' applies no age cutoff; publication-age fill and ghost cohorts are unavailable.",
+      "Client views are aggregate and pseudonymous; names, profile URLs, and avatars are not projected or exported.",
+      "Owner groups below 10 distinct projects are suppressed."
+    ],
+    "status": "ok"
+  },
+  "freelancers": {
+    "data": {
+      "cards": [
+        {
+          "key": "fixture_freelancers_1",
+          "label": "Observed bidders",
+          "value": "—",
+          "delta": null,
+          "status": "unavailable",
+          "definition": "Unavailable in the authoritative schema: no bidder/freelancer facts are stored; no proxy metric is fabricated."
+        },
+        {
+          "key": "fixture_freelancers_2",
+          "label": "Five-star participation",
+          "value": "—",
+          "delta": null,
+          "status": "unavailable",
+          "definition": "Unavailable in the authoritative schema: no bidder/freelancer facts are stored; no proxy metric is fabricated."
+        },
+        {
+          "key": "fixture_freelancers_3",
+          "label": "Median inter-arrival",
+          "value": "—",
+          "delta": null,
+          "status": "unavailable",
+          "definition": "Unavailable in the authoritative schema: no bidder/freelancer facts are stored; no proxy metric is fabricated."
+        },
+        {
+          "key": "fixture_freelancers_4",
+          "label": "Budget tiers",
+          "value": "—",
+          "delta": null,
+          "status": "unavailable",
+          "definition": "Unavailable in the authoritative schema: no bidder/freelancer facts are stored; no proxy metric is fabricated."
+        }
+      ],
+      "series": [
+        {
+          "label": "Rating · five stars",
+          "points": [
+            {
+              "label": "Nov 01",
+              "value": null
+            },
+            {
+              "label": "Nov 08",
+              "value": null
+            },
+            {
+              "label": "Nov 15",
+              "value": null
+            },
+            {
+              "label": "Nov 22",
+              "value": null
+            }
+          ]
+        },
+        {
+          "label": "Rating · four stars",
+          "points": [
+            {
+              "label": "Nov 01",
+              "value": null
+            },
+            {
+              "label": "Nov 08",
+              "value": null
+            },
+            {
+              "label": "Nov 15",
+              "value": null
+            },
+            {
+              "label": "Nov 22",
+              "value": null
+            }
+          ]
+        },
+        {
+          "label": "Rating · three stars",
+          "points": [
+            {
+              "label": "Nov 01",
+              "value": null
+            },
+            {
+              "label": "Nov 08",
+              "value": null
+            },
+            {
+              "label": "Nov 15",
+              "value": null
+            },
+            {
+              "label": "Nov 22",
+              "value": null
+            }
+          ]
+        },
+        {
+          "label": "Rating · lower",
+          "points": [
+            {
+              "label": "Nov 01",
+              "value": null
+            },
+            {
+              "label": "Nov 08",
+              "value": null
+            },
+            {
+              "label": "Nov 15",
+              "value": null
+            },
+            {
+              "label": "Nov 22",
+              "value": null
+            }
+          ]
+        },
+        {
+          "label": "Arrival · p50",
+          "points": [
+            {
+              "label": "Nov 01",
+              "value": null
+            },
+            {
+              "label": "Nov 08",
+              "value": null
+            },
+            {
+              "label": "Nov 15",
+              "value": null
+            },
+            {
+              "label": "Nov 22",
+              "value": null
+            }
+          ]
+        },
+        {
+          "label": "Arrival · p75",
+          "points": [
+            {
+              "label": "Nov 01",
+              "value": null
+            },
+            {
+              "label": "Nov 08",
+              "value": null
+            },
+            {
+              "label": "Nov 15",
+              "value": null
+            },
+            {
+              "label": "Nov 22",
+              "value": null
+            }
+          ]
+        },
+        {
+          "label": "Arrival · p90",
+          "points": [
+            {
+              "label": "Nov 01",
+              "value": null
+            },
+            {
+              "label": "Nov 08",
+              "value": null
+            },
+            {
+              "label": "Nov 15",
+              "value": null
+            },
+            {
+              "label": "Nov 22",
+              "value": null
+            }
+          ]
+        }
+      ],
+      "categories": [],
+      "table": {
+        "columns": [
+          {
+            "key": "tier",
+            "label": "Budget tier",
+            "format": null
+          },
+          {
+            "key": "bidders",
+            "label": "Bidders",
+            "format": null
+          },
+          {
+            "key": "rating",
+            "label": "Rating",
+            "format": null
+          }
+        ],
+        "rows": [],
+        "totalCount": 0
+      },
+      "insights": [
+        "Deterministic populated fixture for Freelancers & Bidders; not production evidence."
+      ]
+    },
+    "source": "mostaql",
+    "currency": "ر.س",
+    "asOfUtc": "2026-11-28T12:00:00Z",
+    "projectionLag": "00:00:04",
+    "sampleCount": 124,
+    "cohort": "all",
+    "definition": "Populated fixture-backed Freelancers & Bidders envelope; not production evidence.",
+    "warnings": [
+      "Date filters use discovered_at (first observation), not exact source publication time.",
+      "Long projected text fields are bounded; source content hashes still cover the complete authoritative row.",
+      "Cohort 'all' applies no age cutoff; publication-age fill and ghost cohorts are unavailable.",
+      "Unavailable: no bidder/freelancer facts exist in the authoritative schema. No proxy metrics are fabricated."
+    ],
+    "status": "unavailable"
+  },
+  "timing": {
+    "data": {
+      "cards": [
+        {
+          "key": "fixture_timing_1",
+          "label": "Active UTC cells",
+          "value": "124",
+          "delta": null,
+          "status": "ok",
+          "definition": "Deterministic populated E2E fixture: Active UTC cells."
+        },
+        {
+          "key": "fixture_timing_2",
+          "label": "Peak observed hour",
+          "value": "117",
+          "delta": null,
+          "status": "ok",
+          "definition": "Deterministic populated E2E fixture: Peak observed hour."
+        },
+        {
+          "key": "fixture_timing_3",
+          "label": "Projects",
+          "value": "110",
+          "delta": null,
+          "status": "ok",
+          "definition": "Deterministic populated E2E fixture: Projects."
+        },
+        {
+          "key": "fixture_timing_4",
+          "label": "Weekdays",
+          "value": "103",
+          "delta": null,
+          "status": "ok",
+          "definition": "Deterministic populated E2E fixture: Weekdays."
+        }
+      ],
+      "series": [
+        {
+          "label": "Heatmap · Sun",
+          "points": [
+            {
+              "label": "00:00",
+              "value": 4
+            },
+            {
+              "label": "01:00",
+              "value": 5
+            },
+            {
+              "label": "02:00",
+              "value": 6
+            },
+            {
+              "label": "03:00",
+              "value": 7
+            },
+            {
+              "label": "04:00",
+              "value": 8
+            },
+            {
+              "label": "05:00",
+              "value": 9
+            },
+            {
+              "label": "06:00",
+              "value": 1
+            },
+            {
+              "label": "07:00",
+              "value": 2
+            },
+            {
+              "label": "08:00",
+              "value": 3
+            },
+            {
+              "label": "09:00",
+              "value": 4
+            },
+            {
+              "label": "10:00",
+              "value": 5
+            },
+            {
+              "label": "11:00",
+              "value": 6
+            },
+            {
+              "label": "12:00",
+              "value": 7
+            },
+            {
+              "label": "13:00",
+              "value": 8
+            },
+            {
+              "label": "14:00",
+              "value": 9
+            },
+            {
+              "label": "15:00",
+              "value": 1
+            },
+            {
+              "label": "16:00",
+              "value": 2
+            },
+            {
+              "label": "17:00",
+              "value": 3
+            },
+            {
+              "label": "18:00",
+              "value": 4
+            },
+            {
+              "label": "19:00",
+              "value": 5
+            },
+            {
+              "label": "20:00",
+              "value": 6
+            },
+            {
+              "label": "21:00",
+              "value": 7
+            },
+            {
+              "label": "22:00",
+              "value": 8
+            },
+            {
+              "label": "23:00",
+              "value": 9
+            }
+          ]
+        },
+        {
+          "label": "Heatmap · Mon",
+          "points": [
+            {
+              "label": "00:00",
+              "value": 4
+            },
+            {
+              "label": "01:00",
+              "value": 5
+            },
+            {
+              "label": "02:00",
+              "value": 6
+            },
+            {
+              "label": "03:00",
+              "value": 7
+            },
+            {
+              "label": "04:00",
+              "value": 8
+            },
+            {
+              "label": "05:00",
+              "value": 9
+            },
+            {
+              "label": "06:00",
+              "value": 1
+            },
+            {
+              "label": "07:00",
+              "value": 2
+            },
+            {
+              "label": "08:00",
+              "value": 3
+            },
+            {
+              "label": "09:00",
+              "value": 4
+            },
+            {
+              "label": "10:00",
+              "value": 5
+            },
+            {
+              "label": "11:00",
+              "value": 6
+            },
+            {
+              "label": "12:00",
+              "value": 7
+            },
+            {
+              "label": "13:00",
+              "value": 8
+            },
+            {
+              "label": "14:00",
+              "value": 9
+            },
+            {
+              "label": "15:00",
+              "value": 1
+            },
+            {
+              "label": "16:00",
+              "value": 2
+            },
+            {
+              "label": "17:00",
+              "value": 3
+            },
+            {
+              "label": "18:00",
+              "value": 4
+            },
+            {
+              "label": "19:00",
+              "value": 5
+            },
+            {
+              "label": "20:00",
+              "value": 6
+            },
+            {
+              "label": "21:00",
+              "value": 7
+            },
+            {
+              "label": "22:00",
+              "value": 8
+            },
+            {
+              "label": "23:00",
+              "value": 9
+            }
+          ]
+        },
+        {
+          "label": "Heatmap · Tue",
+          "points": [
+            {
+              "label": "00:00",
+              "value": 4
+            },
+            {
+              "label": "01:00",
+              "value": 5
+            },
+            {
+              "label": "02:00",
+              "value": 6
+            },
+            {
+              "label": "03:00",
+              "value": 7
+            },
+            {
+              "label": "04:00",
+              "value": 8
+            },
+            {
+              "label": "05:00",
+              "value": 9
+            },
+            {
+              "label": "06:00",
+              "value": 1
+            },
+            {
+              "label": "07:00",
+              "value": 2
+            },
+            {
+              "label": "08:00",
+              "value": 3
+            },
+            {
+              "label": "09:00",
+              "value": 4
+            },
+            {
+              "label": "10:00",
+              "value": 5
+            },
+            {
+              "label": "11:00",
+              "value": 6
+            },
+            {
+              "label": "12:00",
+              "value": 7
+            },
+            {
+              "label": "13:00",
+              "value": 8
+            },
+            {
+              "label": "14:00",
+              "value": 9
+            },
+            {
+              "label": "15:00",
+              "value": 1
+            },
+            {
+              "label": "16:00",
+              "value": 2
+            },
+            {
+              "label": "17:00",
+              "value": 3
+            },
+            {
+              "label": "18:00",
+              "value": 4
+            },
+            {
+              "label": "19:00",
+              "value": 5
+            },
+            {
+              "label": "20:00",
+              "value": 6
+            },
+            {
+              "label": "21:00",
+              "value": 7
+            },
+            {
+              "label": "22:00",
+              "value": 8
+            },
+            {
+              "label": "23:00",
+              "value": 9
+            }
+          ]
+        },
+        {
+          "label": "Heatmap · Wed",
+          "points": [
+            {
+              "label": "00:00",
+              "value": 4
+            },
+            {
+              "label": "01:00",
+              "value": 5
+            },
+            {
+              "label": "02:00",
+              "value": 6
+            },
+            {
+              "label": "03:00",
+              "value": 7
+            },
+            {
+              "label": "04:00",
+              "value": 8
+            },
+            {
+              "label": "05:00",
+              "value": 9
+            },
+            {
+              "label": "06:00",
+              "value": 1
+            },
+            {
+              "label": "07:00",
+              "value": 2
+            },
+            {
+              "label": "08:00",
+              "value": 3
+            },
+            {
+              "label": "09:00",
+              "value": 4
+            },
+            {
+              "label": "10:00",
+              "value": 5
+            },
+            {
+              "label": "11:00",
+              "value": 6
+            },
+            {
+              "label": "12:00",
+              "value": 7
+            },
+            {
+              "label": "13:00",
+              "value": 8
+            },
+            {
+              "label": "14:00",
+              "value": 9
+            },
+            {
+              "label": "15:00",
+              "value": 1
+            },
+            {
+              "label": "16:00",
+              "value": 2
+            },
+            {
+              "label": "17:00",
+              "value": 3
+            },
+            {
+              "label": "18:00",
+              "value": 4
+            },
+            {
+              "label": "19:00",
+              "value": 5
+            },
+            {
+              "label": "20:00",
+              "value": 6
+            },
+            {
+              "label": "21:00",
+              "value": 7
+            },
+            {
+              "label": "22:00",
+              "value": 8
+            },
+            {
+              "label": "23:00",
+              "value": 9
+            }
+          ]
+        },
+        {
+          "label": "Heatmap · Thu",
+          "points": [
+            {
+              "label": "00:00",
+              "value": 4
+            },
+            {
+              "label": "01:00",
+              "value": 5
+            },
+            {
+              "label": "02:00",
+              "value": 6
+            },
+            {
+              "label": "03:00",
+              "value": 7
+            },
+            {
+              "label": "04:00",
+              "value": 8
+            },
+            {
+              "label": "05:00",
+              "value": 9
+            },
+            {
+              "label": "06:00",
+              "value": 1
+            },
+            {
+              "label": "07:00",
+              "value": 2
+            },
+            {
+              "label": "08:00",
+              "value": 3
+            },
+            {
+              "label": "09:00",
+              "value": 4
+            },
+            {
+              "label": "10:00",
+              "value": 5
+            },
+            {
+              "label": "11:00",
+              "value": 6
+            },
+            {
+              "label": "12:00",
+              "value": 7
+            },
+            {
+              "label": "13:00",
+              "value": 8
+            },
+            {
+              "label": "14:00",
+              "value": 9
+            },
+            {
+              "label": "15:00",
+              "value": 1
+            },
+            {
+              "label": "16:00",
+              "value": 2
+            },
+            {
+              "label": "17:00",
+              "value": 3
+            },
+            {
+              "label": "18:00",
+              "value": 4
+            },
+            {
+              "label": "19:00",
+              "value": 5
+            },
+            {
+              "label": "20:00",
+              "value": 6
+            },
+            {
+              "label": "21:00",
+              "value": 7
+            },
+            {
+              "label": "22:00",
+              "value": 8
+            },
+            {
+              "label": "23:00",
+              "value": 9
+            }
+          ]
+        },
+        {
+          "label": "Heatmap · Fri",
+          "points": [
+            {
+              "label": "00:00",
+              "value": 4
+            },
+            {
+              "label": "01:00",
+              "value": 5
+            },
+            {
+              "label": "02:00",
+              "value": 6
+            },
+            {
+              "label": "03:00",
+              "value": 7
+            },
+            {
+              "label": "04:00",
+              "value": 8
+            },
+            {
+              "label": "05:00",
+              "value": 9
+            },
+            {
+              "label": "06:00",
+              "value": 1
+            },
+            {
+              "label": "07:00",
+              "value": 2
+            },
+            {
+              "label": "08:00",
+              "value": 3
+            },
+            {
+              "label": "09:00",
+              "value": 4
+            },
+            {
+              "label": "10:00",
+              "value": 5
+            },
+            {
+              "label": "11:00",
+              "value": 6
+            },
+            {
+              "label": "12:00",
+              "value": 7
+            },
+            {
+              "label": "13:00",
+              "value": 8
+            },
+            {
+              "label": "14:00",
+              "value": 9
+            },
+            {
+              "label": "15:00",
+              "value": 1
+            },
+            {
+              "label": "16:00",
+              "value": 2
+            },
+            {
+              "label": "17:00",
+              "value": 3
+            },
+            {
+              "label": "18:00",
+              "value": 4
+            },
+            {
+              "label": "19:00",
+              "value": 5
+            },
+            {
+              "label": "20:00",
+              "value": 6
+            },
+            {
+              "label": "21:00",
+              "value": 7
+            },
+            {
+              "label": "22:00",
+              "value": 8
+            },
+            {
+              "label": "23:00",
+              "value": 9
+            }
+          ]
+        },
+        {
+          "label": "Heatmap · Sat",
+          "points": [
+            {
+              "label": "00:00",
+              "value": 4
+            },
+            {
+              "label": "01:00",
+              "value": 5
+            },
+            {
+              "label": "02:00",
+              "value": 6
+            },
+            {
+              "label": "03:00",
+              "value": 7
+            },
+            {
+              "label": "04:00",
+              "value": 8
+            },
+            {
+              "label": "05:00",
+              "value": 9
+            },
+            {
+              "label": "06:00",
+              "value": 1
+            },
+            {
+              "label": "07:00",
+              "value": 2
+            },
+            {
+              "label": "08:00",
+              "value": 3
+            },
+            {
+              "label": "09:00",
+              "value": 4
+            },
+            {
+              "label": "10:00",
+              "value": 5
+            },
+            {
+              "label": "11:00",
+              "value": 6
+            },
+            {
+              "label": "12:00",
+              "value": 7
+            },
+            {
+              "label": "13:00",
+              "value": 8
+            },
+            {
+              "label": "14:00",
+              "value": 9
+            },
+            {
+              "label": "15:00",
+              "value": 1
+            },
+            {
+              "label": "16:00",
+              "value": 2
+            },
+            {
+              "label": "17:00",
+              "value": 3
+            },
+            {
+              "label": "18:00",
+              "value": 4
+            },
+            {
+              "label": "19:00",
+              "value": 5
+            },
+            {
+              "label": "20:00",
+              "value": 6
+            },
+            {
+              "label": "21:00",
+              "value": 7
+            },
+            {
+              "label": "22:00",
+              "value": 8
+            },
+            {
+              "label": "23:00",
+              "value": 9
+            }
+          ]
+        },
+        {
+          "label": "Payday · postings",
+          "points": [
+            {
+              "label": "Nov 01",
+              "value": 18
+            },
+            {
+              "label": "Nov 08",
+              "value": 26
+            },
+            {
+              "label": "Nov 15",
+              "value": 22
+            },
+            {
+              "label": "Nov 22",
+              "value": 31
+            }
+          ]
+        },
+        {
+          "label": "Payday · median budget",
+          "points": [
+            {
+              "label": "Nov 01",
+              "value": 18
+            },
+            {
+              "label": "Nov 08",
+              "value": 26
+            },
+            {
+              "label": "Nov 15",
+              "value": 22
+            },
+            {
+              "label": "Nov 22",
+              "value": 31
+            }
+          ]
+        }
+      ],
+      "categories": [],
+      "table": {
+        "columns": [
+          {
+            "key": "weekday",
+            "label": "Weekday",
+            "format": null
+          },
+          {
+            "key": "hour",
+            "label": "Hour",
+            "format": null
+          },
+          {
+            "key": "projects",
+            "label": "Projects",
+            "format": null
+          }
+        ],
+        "rows": [
+          {
+            "values": {
+              "weekday": "Fixture timing 1",
+              "hour": "24",
+              "projects": "124"
+            }
+          },
+          {
+            "values": {
+              "weekday": "Fixture timing 2",
+              "hour": "21",
+              "projects": "141"
+            }
+          },
+          {
+            "values": {
+              "weekday": "Fixture timing 3",
+              "hour": "18",
+              "projects": "158"
+            }
+          }
+        ],
+        "totalCount": 3
+      },
+      "insights": [
+        "Deterministic populated fixture for Timing & Heatmaps; not production evidence."
+      ]
+    },
+    "source": "mostaql",
+    "currency": "ر.س",
+    "asOfUtc": "2026-11-28T12:00:00Z",
+    "projectionLag": "00:00:04",
+    "sampleCount": 124,
+    "cohort": "all",
+    "definition": "Populated fixture-backed Timing & Heatmaps envelope; not production evidence.",
+    "warnings": [
+      "Date filters use discovered_at (first observation), not exact source publication time.",
+      "Long projected text fields are bounded; source content hashes still cover the complete authoritative row.",
+      "Cohort 'all' applies no age cutoff; publication-age fill and ghost cohorts are unavailable.",
+      "Heatmaps use UTC first-observation time (discovered_at), not exact source publication time."
+    ],
+    "status": "ok"
+  },
+  "content": {
+    "data": {
+      "cards": [
+        {
+          "key": "fixture_content_1",
+          "label": "Median brief words",
+          "value": "124",
+          "delta": null,
+          "status": "ok",
+          "definition": "Deterministic populated E2E fixture: Median brief words."
+        },
+        {
+          "key": "fixture_content_2",
+          "label": "Projects with attachments",
+          "value": "117",
+          "delta": null,
+          "status": "ok",
+          "definition": "Deterministic populated E2E fixture: Projects with attachments."
+        },
+        {
+          "key": "fixture_content_3",
+          "label": "Brief buckets",
+          "value": "110",
+          "delta": null,
+          "status": "ok",
+          "definition": "Deterministic populated E2E fixture: Brief buckets."
+        },
+        {
+          "key": "fixture_content_4",
+          "label": "Attachment types",
+          "value": "103",
+          "delta": null,
+          "status": "ok",
+          "definition": "Deterministic populated E2E fixture: Attachment types."
+        }
+      ],
+      "series": [
+        {
+          "label": "Attachment conversion · pdf",
+          "points": [
+            {
+              "label": "Nov 01",
+              "value": 18
+            },
+            {
+              "label": "Nov 08",
+              "value": 26
+            },
+            {
+              "label": "Nov 15",
+              "value": 22
+            },
+            {
+              "label": "Nov 22",
+              "value": 31
+            }
+          ]
+        },
+        {
+          "label": "Attachment median budget · pdf",
+          "points": [
+            {
+              "label": "Nov 01",
+              "value": 18
+            },
+            {
+              "label": "Nov 08",
+              "value": 26
+            },
+            {
+              "label": "Nov 15",
+              "value": 22
+            },
+            {
+              "label": "Nov 22",
+              "value": 31
+            }
+          ]
+        },
+        {
+          "label": "Length · projects",
+          "points": [
+            {
+              "label": "Nov 01",
+              "value": 18
+            },
+            {
+              "label": "Nov 08",
+              "value": 26
+            },
+            {
+              "label": "Nov 15",
+              "value": 22
+            },
+            {
+              "label": "Nov 22",
+              "value": 31
+            }
+          ]
+        },
+        {
+          "label": "Length · projects with attachments",
+          "points": [
+            {
+              "label": "Nov 01",
+              "value": 18
+            },
+            {
+              "label": "Nov 08",
+              "value": 26
+            },
+            {
+              "label": "Nov 15",
+              "value": 22
+            },
+            {
+              "label": "Nov 22",
+              "value": 31
+            }
+          ]
+        }
+      ],
+      "categories": [],
+      "table": {
+        "columns": [
+          {
+            "key": "brief_bucket",
+            "label": "Brief bucket",
+            "format": null
+          },
+          {
+            "key": "projects",
+            "label": "Projects",
+            "format": null
+          },
+          {
+            "key": "attachment_projects",
+            "label": "With attachments",
+            "format": null
+          }
+        ],
+        "rows": [
+          {
+            "values": {
+              "brief_bucket": "Fixture content 1",
+              "projects": "24",
+              "attachment_projects": "124"
+            }
+          },
+          {
+            "values": {
+              "brief_bucket": "Fixture content 2",
+              "projects": "21",
+              "attachment_projects": "141"
+            }
+          },
+          {
+            "values": {
+              "brief_bucket": "Fixture content 3",
+              "projects": "18",
+              "attachment_projects": "158"
+            }
+          }
+        ],
+        "totalCount": 3
+      },
+      "insights": [
+        "Deterministic populated fixture for Content & Briefs; not production evidence."
+      ]
+    },
+    "source": "mostaql",
+    "currency": "ر.س",
+    "asOfUtc": "2026-11-28T12:00:00Z",
+    "projectionLag": "00:00:04",
+    "sampleCount": 124,
+    "cohort": "all",
+    "definition": "Populated fixture-backed Content & Briefs envelope; not production evidence.",
+    "warnings": [
+      "Date filters use discovered_at (first observation), not exact source publication time.",
+      "Long projected text fields are bounded; source content hashes still cover the complete authoritative row.",
+      "Cohort 'all' applies no age cutoff; publication-age fill and ghost cohorts are unavailable.",
+      "Brief word counts are computed from at most the first 100,000 description characters; longer briefs are left unknown."
+    ],
+    "status": "ok"
+  },
+  "scoring": {
+    "data": {
+      "cards": [
+        {
+          "key": "fixture_scoring_1",
+          "label": "Projects scored",
+          "value": "124",
+          "delta": null,
+          "status": "ok",
+          "definition": "Deterministic populated E2E fixture: Projects scored."
+        },
+        {
+          "key": "fixture_scoring_2",
+          "label": "Median evidence score",
+          "value": "117",
+          "delta": null,
+          "status": "ok",
+          "definition": "Deterministic populated E2E fixture: Median evidence score."
+        },
+        {
+          "key": "fixture_scoring_3",
+          "label": "High evidence",
+          "value": "110",
+          "delta": null,
+          "status": "ok",
+          "definition": "Deterministic populated E2E fixture: High evidence."
+        },
+        {
+          "key": "fixture_scoring_4",
+          "label": "Open projects",
+          "value": "103",
+          "delta": null,
+          "status": "ok",
+          "definition": "Deterministic populated E2E fixture: Open projects."
+        }
+      ],
+      "series": [
+        {
+          "label": "Seriousness evidence score",
+          "points": [
+            {
+              "label": "0–20",
+              "value": 2
+            },
+            {
+              "label": "21–40",
+              "value": 4
+            },
+            {
+              "label": "41–60",
+              "value": 8
+            },
+            {
+              "label": "61–75",
+              "value": 14
+            },
+            {
+              "label": "76–88",
+              "value": 31
+            },
+            {
+              "label": "89–100",
+              "value": 65
+            }
+          ]
+        },
+        {
+          "label": "Calibration · predicted",
+          "points": [
+            {
+              "label": "Nov 01",
+              "value": null
+            },
+            {
+              "label": "Nov 08",
+              "value": null
+            },
+            {
+              "label": "Nov 15",
+              "value": null
+            },
+            {
+              "label": "Nov 22",
+              "value": null
+            }
+          ]
+        },
+        {
+          "label": "Calibration · realized",
+          "points": [
+            {
+              "label": "Nov 01",
+              "value": null
+            },
+            {
+              "label": "Nov 08",
+              "value": null
+            },
+            {
+              "label": "Nov 15",
+              "value": null
+            },
+            {
+              "label": "Nov 22",
+              "value": null
+            }
+          ]
+        }
+      ],
+      "categories": [],
+      "table": {
+        "columns": [
+          {
+            "key": "title",
+            "label": "Project",
+            "format": null
+          },
+          {
+            "key": "evidence_score",
+            "label": "Evidence score",
+            "format": null
+          },
+          {
+            "key": "budget_mid",
+            "label": "Budget midpoint",
+            "format": null
+          }
+        ],
+        "rows": [
+          {
+            "values": {
+              "title": "Fixture opportunity 1",
+              "evidence_score": "94",
+              "budget_mid": "500"
+            }
+          },
+          {
+            "values": {
+              "title": "Fixture opportunity 2",
+              "evidence_score": "89",
+              "budget_mid": "625"
+            }
+          },
+          {
+            "values": {
+              "title": "Fixture opportunity 3",
+              "evidence_score": "84",
+              "budget_mid": "750"
+            }
+          }
+        ],
+        "totalCount": 3
+      },
+      "insights": [
+        "Deterministic populated fixture for Sniper & Scoring; not production evidence."
+      ]
+    },
+    "source": "mostaql",
+    "currency": "ر.س",
+    "asOfUtc": "2026-11-28T12:00:00Z",
+    "projectionLag": "00:00:04",
+    "sampleCount": 124,
+    "cohort": "all",
+    "definition": "Populated fixture-backed Sniper & Scoring envelope; not production evidence.",
+    "warnings": [
+      "Date filters use discovered_at (first observation), not exact source publication time.",
+      "Long projected text fields are bounded; source content hashes still cover the complete authoritative row.",
+      "Cohort 'all' applies no age cutoff; publication-age fill and ghost cohorts are unavailable.",
+      "The displayed score is deterministic evidence completeness, not a fill-probability, sniper, or bidder-quality prediction."
+    ],
+    "status": "partial"
+  },
+  "telemetry": {
+    "data": {
+      "cards": [
+        {
+          "key": "fixture_telemetry_1",
+          "label": "Projected projects",
+          "value": "124",
+          "delta": null,
+          "status": "ok",
+          "definition": "Deterministic populated E2E fixture: Projected projects."
+        },
+        {
+          "key": "fixture_telemetry_2",
+          "label": "Pending backlog",
+          "value": "117",
+          "delta": null,
+          "status": "ok",
+          "definition": "Deterministic populated E2E fixture: Pending backlog."
+        },
+        {
+          "key": "fixture_telemetry_3",
+          "label": "Failed backlog",
+          "value": "110",
+          "delta": null,
+          "status": "ok",
+          "definition": "Deterministic populated E2E fixture: Failed backlog."
+        },
+        {
+          "key": "fixture_telemetry_4",
+          "label": "Projection observations",
+          "value": "103",
+          "delta": null,
+          "status": "ok",
+          "definition": "Deterministic populated E2E fixture: Projection observations."
+        }
+      ],
+      "series": [
+        {
+          "label": "Fallback · hire_rate",
+          "points": [
+            {
+              "label": "Nov 01",
+              "value": 18
+            },
+            {
+              "label": "Nov 08",
+              "value": 26
+            },
+            {
+              "label": "Nov 15",
+              "value": 22
+            },
+            {
+              "label": "Nov 22",
+              "value": 31
+            }
+          ]
+        },
+        {
+          "label": "Fallback · budget",
+          "points": [
+            {
+              "label": "Nov 01",
+              "value": 18
+            },
+            {
+              "label": "Nov 08",
+              "value": 26
+            },
+            {
+              "label": "Nov 15",
+              "value": 22
+            },
+            {
+              "label": "Nov 22",
+              "value": 31
+            }
+          ]
+        },
+        {
+          "label": "Fallback · owner",
+          "points": [
+            {
+              "label": "Nov 01",
+              "value": 18
+            },
+            {
+              "label": "Nov 08",
+              "value": 26
+            },
+            {
+              "label": "Nov 15",
+              "value": 22
+            },
+            {
+              "label": "Nov 22",
+              "value": 31
+            }
+          ]
+        },
+        {
+          "label": "Fallback · skills",
+          "points": [
+            {
+              "label": "Nov 01",
+              "value": 18
+            },
+            {
+              "label": "Nov 08",
+              "value": 26
+            },
+            {
+              "label": "Nov 15",
+              "value": 22
+            },
+            {
+              "label": "Nov 22",
+              "value": 31
+            }
+          ]
+        }
+      ],
+      "categories": [],
+      "table": {
+        "columns": [
+          {
+            "key": "source",
+            "label": "Source",
+            "format": null
+          },
+          {
+            "key": "status",
+            "label": "Status",
+            "format": null
+          },
+          {
+            "key": "items",
+            "label": "Items",
+            "format": null
+          }
+        ],
+        "rows": [
+          {
+            "values": {
+              "source": "Fixture telemetry 1",
+              "status": "24",
+              "items": "124"
+            }
+          },
+          {
+            "values": {
+              "source": "Fixture telemetry 2",
+              "status": "21",
+              "items": "141"
+            }
+          },
+          {
+            "values": {
+              "source": "Fixture telemetry 3",
+              "status": "18",
+              "items": "158"
+            }
+          }
+        ],
+        "totalCount": 3
+      },
+      "insights": [
+        "Deterministic populated fixture for Scraper & Telemetry; not production evidence."
+      ]
+    },
+    "source": "mostaql",
+    "currency": "ر.س",
+    "asOfUtc": "2026-11-28T12:00:00Z",
+    "projectionLag": "00:00:04",
+    "sampleCount": 124,
+    "cohort": "all",
+    "definition": "Populated fixture-backed Scraper & Telemetry envelope; not production evidence.",
+    "warnings": [
+      "Date filters use discovered_at (first observation), not exact source publication time.",
+      "Long projected text fields are bounded; source content hashes still cover the complete authoritative row.",
+      "Cohort 'all' applies no age cutoff; publication-age fill and ghost cohorts are unavailable.",
+      "HTTP status, parser drift, worker concurrency, and RPM telemetry are not present in the current schema and are not inferred."
+    ],
+    "status": "ok"
+  },
+  "settings": {
+    "data": {
+      "cards": [
+        {
+          "key": "fixture_settings_1",
+          "label": "Projection schema",
+          "value": "124",
+          "delta": null,
+          "status": "ok",
+          "definition": "Deterministic populated E2E fixture: Projection schema."
+        },
+        {
+          "key": "fixture_settings_2",
+          "label": "Verified partitions",
+          "value": "117",
+          "delta": null,
+          "status": "ok",
+          "definition": "Deterministic populated E2E fixture: Verified partitions."
+        },
+        {
+          "key": "fixture_settings_3",
+          "label": "Memory usage",
+          "value": "110",
+          "delta": null,
+          "status": "ok",
+          "definition": "Deterministic populated E2E fixture: Memory usage."
+        },
+        {
+          "key": "fixture_settings_4",
+          "label": "Disk free",
+          "value": "103",
+          "delta": null,
+          "status": "ok",
+          "definition": "Deterministic populated E2E fixture: Disk free."
+        }
+      ],
+      "series": [
+        {
+          "label": "Storage · SQLite",
+          "points": [
+            {
+              "label": "Nov 01",
+              "value": 18
+            },
+            {
+              "label": "Nov 08",
+              "value": 26
+            },
+            {
+              "label": "Nov 15",
+              "value": 22
+            },
+            {
+              "label": "Nov 22",
+              "value": 31
+            }
+          ]
+        },
+        {
+          "label": "Storage · DuckDB",
+          "points": [
+            {
+              "label": "Nov 01",
+              "value": 18
+            },
+            {
+              "label": "Nov 08",
+              "value": 26
+            },
+            {
+              "label": "Nov 15",
+              "value": 22
+            },
+            {
+              "label": "Nov 22",
+              "value": 31
+            }
+          ]
+        },
+        {
+          "label": "Storage · Parquet",
+          "points": [
+            {
+              "label": "Nov 01",
+              "value": 18
+            },
+            {
+              "label": "Nov 08",
+              "value": 26
+            },
+            {
+              "label": "Nov 15",
+              "value": 22
+            },
+            {
+              "label": "Nov 22",
+              "value": 31
+            }
+          ]
+        }
+      ],
+      "categories": [],
+      "table": {
+        "columns": [
+          {
+            "key": "setting",
+            "label": "Setting",
+            "format": null
+          },
+          {
+            "key": "value",
+            "label": "Value",
+            "format": null
+          }
+        ],
+        "rows": [
+          {
+            "values": {
+              "setting": "Analytics engine",
+              "value": "DuckDB rebuildable projection"
+            }
+          },
+          {
+            "values": {
+              "setting": "Fixture setting 1",
+              "value": "Fixture value 1"
+            }
+          },
+          {
+            "values": {
+              "setting": "Fixture setting 2",
+              "value": "Fixture value 2"
+            }
+          }
+        ],
+        "totalCount": 3
+      },
+      "insights": [
+        "Deterministic populated fixture for Settings & Storage; not production evidence."
+      ]
+    },
+    "source": "mostaql",
+    "currency": "ر.س",
+    "asOfUtc": "2026-11-28T12:00:00Z",
+    "projectionLag": "00:00:04",
+    "sampleCount": 124,
+    "cohort": "all",
+    "definition": "Populated fixture-backed Settings & Storage envelope; not production evidence.",
+    "warnings": [],
+    "status": "ok"
+  }
+}

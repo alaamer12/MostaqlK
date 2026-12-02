@@ -1,0 +1,15 @@
+<div class="toast-region" aria-label="Notifications">
+    @foreach (var toast in Toasts)
+    {
+        <div class="toast @toast.Severity.ToString().ToLowerInvariant()" role="@(toast.Severity is AdminToastSeverity.Error or AdminToastSeverity.Warning ? "alert" : "status")">
+            <AdminIcon Name="@(toast.Severity == AdminToastSeverity.Error ? "alert-triangle" : toast.Severity == AdminToastSeverity.Warning ? "info" : "check-circle-2")" Class="icon-16" />
+            <span>@toast.Message</span>
+            <button type="button" class="toast-close" aria-label="Dismiss notification" @onclick="() => Dismiss.InvokeAsync(toast.Id)">×</button>
+        </div>
+    }
+</div>
+
+@code {
+    [Parameter] public IReadOnlyList<ToastMessage> Toasts { get; set; } = [];
+    [Parameter] public EventCallback<Guid> Dismiss { get; set; }
+}

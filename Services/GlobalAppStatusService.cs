@@ -1,4 +1,4 @@
-using CommunityToolkit.Mvvm.ComponentModel;
+﻿using CommunityToolkit.Mvvm.ComponentModel;
 using MostaqlK.Core.Sources;
 using MostaqlK.Services.Pipeline;
 
@@ -39,7 +39,7 @@ public sealed partial class GlobalAppStatusService : ObservableObject
 
     public GlobalAppStatusService(SourceRegistry registry)
     {
-        _active = new SourcePipelineStatus(SourceId.Default, registry);
+        _active = new SourcePipelineStatus(SourceId.LegacyDefaultSource, registry);
     }
 
     /// <summary>The projected source's status; use <see cref="StatusFor"/> for any other source.</summary>

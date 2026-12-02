@@ -20,8 +20,27 @@ public sealed class FilePreferences : IPreferences
 
     private readonly string _filePath;
     private readonly object _syncLock = new();
-    private readonly Dictionary<string, Dictionary<string, object?>> _containers = new(StringComparer.Ordinal);
+    private Dictionary<string, Dictionary<string, object?>> _containers = new(StringComparer.Ordinal);
     private bool _loaded;
+    private bool _loadFailed;
+    private DateTime _nextLoadRetryUtc;
+
+    /// <summary>
+    /// How long a failed read waits before the file is read again: long enough that a genuinely
+    /// corrupt store costs one parse per window instead of one per settings access (and one
+    /// <see cref="FaultSink"/> report instead of one), short enough that a transient block clears by
+    /// itself. <see cref="TryReload"/> skips the wait.
+    /// </summary>
+    private static readonly TimeSpan LoadRetryDelay = TimeSpan.FromMinutes(1);
+
+    public static Action<string, Exception?>? FaultSink { get; set; }
+
+    public Exception? LastError
+    {
+        get { lock (_syncLock) { return _lastError; } }
+    }
+
+    private Exception? _lastError;
 
     public static FilePreferences Default
     {
@@ -148,10 +167,15 @@ public sealed class FilePreferences : IPreferences
         {
             EnsureLoaded();
             var containerKey = sharedName ?? string.Empty;
-            if (_containers.TryGetValue(containerKey, out var dict) && dict.Remove(key))
+            if (!_containers.TryGetValue(containerKey, out var dict) || !dict.ContainsKey(key))
             {
-                SaveToFile();
+                return;
             }
+
+            var candidate = CloneContainers();
+            candidate[containerKey].Remove(key);
+            SaveToFile(candidate);
+            _containers = candidate;
         }
     }
 
@@ -161,11 +185,15 @@ public sealed class FilePreferences : IPreferences
         {
             EnsureLoaded();
             var containerKey = sharedName ?? string.Empty;
-            if (_containers.TryGetValue(containerKey, out var dict))
+            if (!_containers.ContainsKey(containerKey))
             {
-                dict.Clear();
-                SaveToFile();
+                return;
             }
+
+            var candidate = CloneContainers();
+            candidate[containerKey].Clear();
+            SaveToFile(candidate);
+            _containers = candidate;
         }
     }
 
@@ -177,10 +205,11 @@ public sealed class FilePreferences : IPreferences
         {
             EnsureLoaded();
             var containerKey = sharedName ?? string.Empty;
-            if (!_containers.TryGetValue(containerKey, out var dict))
+            var candidate = CloneContainers();
+            if (!candidate.TryGetValue(containerKey, out var dict))
             {
                 dict = new Dictionary<string, object?>(StringComparer.Ordinal);
-                _containers[containerKey] = dict;
+                candidate[containerKey] = dict;
             }
 
             if (value is null)
@@ -192,7 +221,8 @@ public sealed class FilePreferences : IPreferences
                 dict[key] = value;
             }
 
-            SaveToFile();
+            SaveToFile(candidate);
+            _containers = candidate;
         }
     }
 
@@ -213,9 +243,54 @@ public sealed class FilePreferences : IPreferences
         }
     }
 
+    private Dictionary<string, Dictionary<string, object?>> CloneContainers()
+    {
+        var clone = new Dictionary<string, Dictionary<string, object?>>(StringComparer.Ordinal);
+        foreach (var (containerKey, values) in _containers)
+        {
+            clone[containerKey] = new Dictionary<string, object?>(values, StringComparer.Ordinal);
+        }
+
+        return clone;
+    }
+
+    /// <summary>
+    /// Re-reads the preferences file now and lifts the corrupt-store block when it parses — the seam
+    /// a host uses after repairing the file, or when it wants persistence back before
+    /// <see cref="LoadRetryDelay"/> has elapsed. Writes stay blocked while the file is unreadable, so
+    /// a reload can never overwrite settings the user could still recover.
+    /// </summary>
+    public bool TryReload()
+    {
+        lock (_syncLock)
+        {
+            if (_loaded && !_loadFailed)
+            {
+                return true;
+            }
+
+            Load();
+            return !_loadFailed;
+        }
+    }
+
     private void EnsureLoaded()
     {
-        if (_loaded) return;
+        // A failed read is retried (at most once per LoadRetryDelay) rather than latched for the
+        // process: one transient sharing violation — an AV scan, a backup, the first-launch copy of
+        // the previous version's file — used to make every later write throw forever.
+        if (_loaded && (!_loadFailed || DateTime.UtcNow < _nextLoadRetryUtc))
+        {
+            return;
+        }
+
+        Load();
+    }
+
+    private void Load()
+    {
+        _loadFailed = false;
+        _containers = new Dictionary<string, Dictionary<string, object?>>(StringComparer.Ordinal);
 
         try
         {
@@ -244,11 +319,19 @@ public sealed class FilePreferences : IPreferences
                     }
                 }
             }
+
+            _lastError = null;
         }
-        catch
+        catch (Exception ex)
         {
-            // If the preferences file is corrupted or unreadable, start fresh with empty store
+            // Keep the unreadable file untouched and block writes until a retry or a repair can read
+            // it: replacing it with defaults here would permanently destroy the only recoverable
+            // settings copy.
             _containers.Clear();
+            _loadFailed = true;
+            _nextLoadRetryUtc = DateTime.UtcNow.Add(LoadRetryDelay);
+            _lastError = ex;
+            FaultSink?.Invoke(nameof(FilePreferences), ex);
         }
         finally
         {
@@ -256,10 +339,16 @@ public sealed class FilePreferences : IPreferences
         }
     }
 
-    private void SaveToFile()
+    private void SaveToFile(Dictionary<string, Dictionary<string, object?>> candidate)
     {
+        string? tempFilePath = null;
         try
         {
+            if (_loadFailed)
+            {
+                throw new IOException("The preferences file is corrupt or unreadable; refusing to overwrite it.", _lastError);
+            }
+
             var directory = Path.GetDirectoryName(_filePath);
             if (!string.IsNullOrEmpty(directory) && !Directory.Exists(directory))
             {
@@ -271,27 +360,25 @@ public sealed class FilePreferences : IPreferences
                 WriteIndented = true
             };
 
-            var json = JsonSerializer.Serialize(_containers, jsonOptions);
-
-            var tempFilePath = _filePath + ".tmp";
+            var json = JsonSerializer.Serialize(candidate, jsonOptions);
+            tempFilePath = _filePath + "." + Guid.NewGuid().ToString("N") + ".tmp";
             File.WriteAllText(tempFilePath, json);
-
-            try
-            {
-                File.Move(tempFilePath, _filePath, overwrite: true);
-            }
-            catch
-            {
-                File.WriteAllText(_filePath, json);
-                if (File.Exists(tempFilePath))
-                {
-                    File.Delete(tempFilePath);
-                }
-            }
+            File.Move(tempFilePath, _filePath, overwrite: true);
+            tempFilePath = null;
+            _lastError = null;
         }
-        catch
+        catch (Exception ex)
         {
-            // Do not crash if disk write temporarily fails
+            _lastError = ex;
+            FaultSink?.Invoke(nameof(FilePreferences), ex);
+            throw;
+        }
+        finally
+        {
+            if (tempFilePath is not null)
+            {
+                try { File.Delete(tempFilePath); } catch { }
+            }
         }
     }
 

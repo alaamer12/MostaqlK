@@ -5,7 +5,7 @@ namespace MostaqlK.Infrastructure.Security;
 /// </summary>
 public static partial class SecretProtector
 {
-    public static partial bool IsHardwareBacked => true;
+    public static partial bool IsHardwareBacked => false;
 
     static partial void PlatformProtectInternal(byte[] plainBytes, ref byte[]? cipherBytes)
     {

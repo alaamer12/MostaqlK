@@ -24,6 +24,7 @@ namespace MostaqlK.Platforms.Windows;
 /// Everything is logged to <c>log/&lt;date&gt;/watchdog.log</c>.
 /// </para>
 /// </summary>
+[System.Runtime.Versioning.SupportedOSPlatform("windows")]
 internal static class AppWatchdog
 {
     private static readonly string WatchdogMutexName = ChannelIdentity.WatchdogMutexName;

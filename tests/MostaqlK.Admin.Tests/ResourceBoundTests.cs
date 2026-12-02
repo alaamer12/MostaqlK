@@ -1,0 +1,39 @@
+using MostaqlK.Admin.Analytics;
+using MostaqlK.Admin.Configuration;
+using MostaqlK.Core.Sources;
+using MostaqlK.Services.Pipeline;
+using Xunit;
+
+namespace MostaqlK.Admin.Tests;
+
+public sealed class ResourceBoundTests
+{
+    [Fact]
+    public async Task Discovery_queue_remains_bounded_when_consumers_stall()
+    {
+        var queue = new DiscoveryQueue(2);
+        var source = SourceId.From("resource-test");
+        await queue.EnqueueAsync(new SourceProjectId(source, 1));
+        await queue.EnqueueAsync(new SourceProjectId(source, 2));
+        using var cancellation = new CancellationTokenSource();
+        cancellation.Cancel();
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(async () =>
+            await queue.EnqueueAsync(new SourceProjectId(source, 3), cancellation.Token));
+
+        Assert.Equal(2, queue.Count);
+    }
+
+    [Fact]
+    public void Export_and_host_limits_fixed_bounds()
+    {
+        Assert.Equal(5_000, AnalyticsLimits.MaxExportRows);
+        Assert.Equal(16L * 1024 * 1024, AnalyticsLimits.MaxExportBytes);
+        Assert.Equal(256, DiscoveryQueue.DefaultCapacity);
+
+        var options = new AdminOptions { DataRoot = System.IO.Path.GetFullPath("test-data"), HangfireWorkerCount = 99 };
+        options.Validate();
+        Assert.Equal(4, options.HangfireWorkerCount);
+        Assert.Equal(25L * 1024 * 1024, options.MaxAttachmentBytes);
+    }
+}

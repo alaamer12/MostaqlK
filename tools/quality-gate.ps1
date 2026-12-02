@@ -1,14 +1,16 @@
 # Quality gate: the one command that runs what a reviewer would otherwise check by hand.
 #
-# WHY THIS EXISTS. The repo has real gates - ParserTests (457 headless checks incl. source lints),
-# CrashPathTests, .editorconfig code style, build-clean requirements on two TFMs, and the coexistence
-# smoke - but they were run individually, from memory, and CI ran none of them. A gate nobody can
-# name is a gate that gets skipped. Everything here is read-only: nothing reformats your files.
+# WHY THIS EXISTS. The repo has real gates - ParserTests (headless checks incl. source lints),
+# CrashPathTests, .editorconfig code style, build-clean requirements, and the coexistence smoke -
+# but they were run individually, from memory, and CI ran none of them. A gate nobody can name is a
+# gate that gets skipped. Checks never reformat files; only their full evidence logs are written.
 #
 # Usage (from the repo root):
 #   powershell -File tools\quality-gate.ps1                    # tests + repo-wide format verify
 #   powershell -File tools\quality-gate.ps1 -FormatChanged     # format check only the working diff
 #   powershell -File tools\quality-gate.ps1 -Build             # + Windows canary/stable rebuild
+#   powershell -File tools\quality-gate.ps1 -AdminE2E          # + published-App Chrome E2E
+#   powershell -File tools\quality-gate.ps1 -AdminE2E -AdminE2EProductionLike # + Production profile
 #   powershell -File tools\quality-gate.ps1 -Build -Android    # + android (needs JavaSdkDirectory)
 #   powershell -File tools\quality-gate.ps1 -Smoke             # + coexistence smoke (publishes: slow)
 #   powershell -File tools\quality-gate.ps1 -Quick             # tests only (what the pre-commit hook runs)
@@ -21,6 +23,8 @@ param (
     [switch]$Build,
     [switch]$Android,
     [switch]$Smoke,
+    [switch]$AdminE2E,
+    [switch]$AdminE2EProductionLike,
     [switch]$Quick,
     [switch]$SkipFormat,
     [switch]$FormatChanged,
@@ -28,11 +32,22 @@ param (
     [int]$SoakSeconds = 30
 )
 
-$ErrorActionPreference = "Continue"
+$ErrorActionPreference = "Stop"
+if ($AdminE2EProductionLike -and -not $AdminE2E) {
+    throw "-AdminE2EProductionLike requires -AdminE2E."
+}
+
 $repo = Split-Path $PSScriptRoot -Parent
 Set-Location $repo
 
 $target = "net10.0-windows10.0.19041.0"
+$logDirectory = Join-Path $repo ".repertoire\progress"
+$resultsDirectory = Join-Path $logDirectory "quality-gate-results"
+New-Item -ItemType Directory -Path $logDirectory -Force | Out-Null
+if (Test-Path $resultsDirectory) {
+    Remove-Item -LiteralPath $resultsDirectory -Recurse -Force
+}
+New-Item -ItemType Directory -Path $resultsDirectory -Force | Out-Null
 # Script scope: a plain `$results += ...` inside Invoke-Step creates a function-local copy, the
 # summary then reports "0 steps" and a failing suite still exits 0. That is the worst possible way
 # for a gate to be wrong - green on the surface, checking nothing.
@@ -45,83 +60,171 @@ function Invoke-Step {
     Write-Host "=== $Name ===" -ForegroundColor Cyan
     $sw = [Diagnostics.Stopwatch]::StartNew()
     $ok = $true
+    $safeName = $Name -replace "[^A-Za-z0-9]+", "-"
+    $stepLog = Join-Path $logDirectory "quality-gate-$safeName.log"
+    $output = @()
+    $previousErrorActionPreference = $ErrorActionPreference
     try {
-        & $Body | ForEach-Object { Write-Host $_ }
-        if ($LASTEXITCODE -ne 0) { $ok = $false }
+        # A native nonzero exit and a PowerShell failure are separate signals. Require both to be
+        # successful; otherwise a missing command or a non-terminating cmdlet error can leave a
+        # stale zero LASTEXITCODE behind and make the gate report a false PASS.
+        $ErrorActionPreference = "Stop"
+        $global:LASTEXITCODE = 0
+        $output = @(& $Body 2>&1)
+        $commandSucceeded = $?
+        $exitCode = $LASTEXITCODE
+        [System.IO.File]::WriteAllText($stepLog, ($output -join [Environment]::NewLine), [System.Text.UTF8Encoding]::new($false))
+        if ($null -eq $exitCode -or $exitCode -ne 0 -or -not $commandSucceeded) { $ok = $false }
+        if ($ok) {
+            $output | Where-Object {
+                $_ -match "TOTAL:|ALL .*PASSED|Build succeeded|Warning\(s\)|Error\(s\)|PASSED|FAIL |Passed!|Failed!|error |warning "
+            } | ForEach-Object { Write-Host $_ }
+        } else {
+            $output | ForEach-Object { Write-Host $_ }
+        }
     } catch {
         $ok = $false
-        Write-Host "  step threw: $_" -ForegroundColor Red
+        $message = "step threw: $_"
+        Write-Host "  $message" -ForegroundColor Red
+        try {
+            $failureLines = @($output) + @($message)
+            [System.IO.File]::WriteAllText($stepLog, ($failureLines -join [Environment]::NewLine), [System.Text.UTF8Encoding]::new($false))
+        } catch { }
+    } finally {
+        $ErrorActionPreference = $previousErrorActionPreference
     }
     $sw.Stop()
     [void]$script:results.Add([pscustomobject]@{ Step = $Name; Passed = $ok; Seconds = [int]$sw.Elapsed.TotalSeconds })
-    if (-not $ok) { Write-Host "  FAILED ($([int]$sw.Elapsed.TotalSeconds)s)" -ForegroundColor Red }
+    if (-not $ok) { Write-Host "  FAILED ($([int]$sw.Elapsed.TotalSeconds)s); full log: $stepLog" -ForegroundColor Red }
     else { Write-Host "  passed ($([int]$sw.Elapsed.TotalSeconds)s)" -ForegroundColor Green }
+}
+
+function Invoke-DotNetTest {
+    param([string]$Name, [string]$Project)
+
+    $safeName = $Name -replace "[^A-Za-z0-9]+", "-"
+    $stepResults = Join-Path $resultsDirectory $safeName
+    New-Item -ItemType Directory -Path $stepResults -Force | Out-Null
+    $trxName = "$safeName.trx"
+    Invoke-Step $Name {
+        dotnet test $Project -c Debug --nologo -v minimal --logger "trx;LogFileName=$trxName" --results-directory $stepResults
+    }
 }
 
 # --- 1. Headless suites: fast, no MAUI workload, and they carry the source lints --------------
 Invoke-Step "ParserTests" {
-    dotnet run --project tools/ParserTests -c Debug --no-launch-profile 2>&1 |
-        Select-String -Pattern "TOTAL:|FAIL |Failed checks" -SimpleMatch:$false
+    dotnet run --project tools/ParserTests -c Debug --no-launch-profile
 }
 
 Invoke-Step "CrashPathTests" {
-    dotnet run --project tools/CrashPathTests -c Debug --no-launch-profile 2>&1 |
-        Select-String -Pattern "PASSED|FAILED|FAIL "
+    dotnet run --project tools/CrashPathTests -c Debug --no-launch-profile
+}
+
+Invoke-Step "DbMigrationTests" {
+    dotnet run --project tools/DbMigrationTests -c Debug --no-launch-profile
+}
+
+Invoke-DotNetTest "EngineTests" "tests/MostaqlK.Engine.Tests/MostaqlK.Engine.Tests.csproj"
+
+Invoke-DotNetTest "AdminTests" "tests/MostaqlK.Admin.Tests/MostaqlK.Admin.Tests.csproj"
+
+if (-not ($Quick -or $SkipFormat)) {
+    Invoke-Step "restore windows assets for format" {
+        dotnet restore MostaqlK.csproj --no-dependencies -p:TargetFrameworks=$target
+    }
 }
 
 if ($Quick -or $SkipFormat) {
     Write-Host ""
     Write-Host "skipped format check (Quick/SkipFormat)" -ForegroundColor DarkGray
 } else {
-    # --- 2. Code style: .editorconfig rules, verified not applied -----------------------------
-    # `--verify-no-changes` is the whole point: dotnet format WITHOUT it auto-applies fixes, and on a
-    # single-project multi-TFM MAUI app one TFM cannot see the members another platform's partial
-    # uses. That is why IDE0051/IDE0052 are pinned to `suggestion` in .editorconfig; keep this
-    # command verify-only and the hazard stays theoretical.
+    # MAUI's platform folders cannot be evaluated as one target without the Android/iOS/Mac
+    # workloads. Verify desktop whitespace and IDE style separately; the Windows build below
+    # remains the analyzer/code-style gate for the shipped target. The web solution has no MAUI
+    # projects, so it receives the full formatter/analyzer pass.
     if ($FormatChanged) {
-        $changed = @(git diff --name-only --diff-filter=d HEAD 2>$null | Where-Object { $_ -like "*.cs" })
-        if ($changed.Count -eq 0) {
+        $changed = @(
+            (git diff --name-only --diff-filter=d HEAD 2>$null) +
+            (git ls-files --others --exclude-standard -- "*.cs" 2>$null) |
+            Where-Object { $_ -like "*.cs" } |
+            Select-Object -Unique
+        )
+        $desktopChanged = @($changed | Where-Object { $_ -notmatch '^(src/MostaqlK\.(Admin|Engine)/|tests/|tools/)' })
+        if ($desktopChanged.Count -eq 0) {
             Write-Host ""
-            Write-Host "=== format (changed files) ===`n  no .cs changes; nothing to check" -ForegroundColor Cyan
-            [void]$script:results.Add([pscustomobject]@{ Step = "format (changed files)"; Passed = $true; Seconds = 0 })
+            Write-Host "=== format desktop (changed files) ===`n  no desktop .cs changes; nothing to check" -ForegroundColor Cyan
+            [void]$script:results.Add([pscustomobject]@{ Step = "format desktop (changed files)"; Passed = $true; Seconds = 0 })
         } else {
-            Invoke-Step "format ($($changed.Count) changed .cs)" {
-                dotnet format MostaqlK.csproj --verify-no-changes --severity warn --include ($changed -join " ") 2>&1 |
-                    Select-String -Pattern "error |Formatting would be necessary"
+            Invoke-Step "format desktop whitespace ($($desktopChanged.Count) changed .cs)" {
+                $formatArgs = @("format", "whitespace", "MostaqlK.csproj", "--verify-no-changes", "--no-restore", "--include")
+                $formatArgs += $desktopChanged
+                & dotnet @formatArgs
+            }
+            Invoke-Step "format desktop style ($($desktopChanged.Count) changed .cs)" {
+                $formatArgs = @("format", "style", "MostaqlK.csproj", "--verify-no-changes", "--severity", "warn", "--no-restore", "--include")
+                $formatArgs += $desktopChanged
+                & dotnet @formatArgs
+            }
+        }
+        if ($changed.Count -eq 0) {
+            [void]$script:results.Add([pscustomobject]@{ Step = "format web solution (changed files)"; Passed = $true; Seconds = 0 })
+        } else {
+            Invoke-Step "format web solution ($($changed.Count) changed .cs)" {
+                $formatArgs = @("format", "MostaqlK.Web.slnx", "--verify-no-changes", "--severity", "warn", "--no-restore", "--include")
+                $formatArgs += $changed
+                & dotnet @formatArgs
             }
         }
     } else {
-        Invoke-Step "format (repo wide, severity warn)" {
-            dotnet format MostaqlK.csproj --verify-no-changes --severity warn 2>&1 |
-                Select-String -Pattern "error |Formatting would be necessary"
+        Invoke-Step "format desktop whitespace (verify)" {
+            dotnet format whitespace MostaqlK.csproj --verify-no-changes --no-restore
+        }
+        Invoke-Step "format desktop style (severity warn)" {
+            dotnet format style MostaqlK.csproj --verify-no-changes --severity warn --no-restore
+        }
+        Invoke-Step "format web solution (severity warn)" {
+            dotnet format MostaqlK.Web.slnx --verify-no-changes --severity warn --no-restore
         }
     }
 }
 
 if ($Build) {
     # --- 3. Builds: EnforceCodeStyleInBuild is on in the csproj, so a build IS a style gate ----
+    Invoke-Step "restore windows assets (no dependencies)" {
+        dotnet restore MostaqlK.csproj --no-dependencies -p:TargetFrameworks=$target
+    }
+    Invoke-Step "restore engine assets" {
+        dotnet restore src/MostaqlK.Engine/MostaqlK.Engine.csproj
+    }
+    $buildFrameworkArgs = @("-p:TargetFrameworks=$target", "--no-restore")
     Invoke-Step "build windows canary" {
-        dotnet build MostaqlK.csproj -f $target -c Debug -p:Channel=canary --nologo -v q 2>&1 |
-            Select-String -Pattern "error|warning |Warning\(s\)|Error\(s\)"
+        dotnet build MostaqlK.csproj -f $target -c Debug -p:Channel=canary @buildFrameworkArgs --nologo -v q
     }
     Invoke-Step "build windows stable" {
-        dotnet build MostaqlK.csproj -f $target -c Debug -p:Channel=stable --nologo -v q 2>&1 |
-            Select-String -Pattern "error|warning |Warning\(s\)|Error\(s\)"
+        dotnet build MostaqlK.csproj -f $target -c Debug -p:Channel=stable @buildFrameworkArgs --nologo -v q
     }
 }
 
 if ($Android) {
     Invoke-Step "build android" {
-        dotnet build MostaqlK.csproj -f net10.0-android -c Debug -p:JavaSdkDirectory="$JavaSdkDirectory" --nologo -v q 2>&1 |
-            Select-String -Pattern "error|warning |Warning\(s\)|Error\(s\)"
+        dotnet build MostaqlK.csproj -f net10.0-android -c Debug -p:TargetFrameworks=net10.0-android -p:JavaSdkDirectory="$JavaSdkDirectory" --nologo -v q
+    }
+}
+
+if ($AdminE2E) {
+    Invoke-Step "Admin browser E2E" {
+        $e2eArguments = @("-NoProfile", "-ExecutionPolicy", "Bypass", "-File", "tools/admin-e2e.ps1")
+        if ($AdminE2EProductionLike) {
+            $e2eArguments += "-ProductionLike"
+        }
+        powershell @e2eArguments
     }
 }
 
 if ($Smoke) {
     # Publishes both channels: minutes, not seconds. Use -SkipPublish afterwards for re-runs.
     Invoke-Step "coexistence smoke (${SoakSeconds}s soak)" {
-        powershell -NoProfile -ExecutionPolicy Bypass -File tools/coexistence-smoke.ps1 -SoakSeconds $SoakSeconds 2>&1 |
-            Select-String -Pattern "PASSED|FAILED|launched|soaking|WER dump|WARNING"
+        powershell -NoProfile -ExecutionPolicy Bypass -File tools/coexistence-smoke.ps1 -SoakSeconds $SoakSeconds
     }
 }
 
@@ -134,9 +237,19 @@ foreach ($r in $script:results) {
     Write-Host ("  {0,-32} {1,4}  {2}s" -f $r.Step, $mark, $r.Seconds)
 }
 Write-Host ("=" * 62)
+$summaryPath = Join-Path $resultsDirectory "summary.json"
+$summaryJson = [pscustomobject]@{
+    generatedAtUtc = [DateTimeOffset]::UtcNow.ToString("o")
+    repository = $repo
+    passed = ($failed.Count -eq 0)
+    results = @($script:results)
+} | ConvertTo-Json -Depth 6
+[System.IO.File]::WriteAllText($summaryPath, $summaryJson, [System.Text.UTF8Encoding]::new($false))
 if ($failed.Count -gt 0) {
     Write-Host "QUALITY GATE FAILED: $($failed.Count) of $($script:results.Count) steps" -ForegroundColor Red
+    Write-Host "Quality summary: $summaryPath" -ForegroundColor Red
     exit 1
 }
 Write-Host "QUALITY GATE PASSED ($($script:results.Count) steps)" -ForegroundColor Green
+Write-Host "Quality summary: $summaryPath" -ForegroundColor Green
 exit 0
