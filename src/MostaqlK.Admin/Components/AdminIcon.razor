@@ -1,0 +1,45 @@
+@using Blazicons
+
+<Blazicon Class="@Class" Svg="@Resolve(Name)" aria-hidden="true" />
+
+@code {
+    [Parameter, EditorRequired] public string Name { get; set; } = "activity";
+    [Parameter] public string? Class { get; set; }
+
+    private static Blazicons.SvgIcon Resolve(string name) => name switch
+    {
+        "layout-grid" => Lucide.LayoutGrid,
+        "clock" => Lucide.Clock,
+        "trending-up" => Lucide.TrendingUp,
+        "scatter-chart" => Lucide.ChartScatter,
+        "building-2" => Lucide.Building,
+        "users" => Lucide.Users,
+        "calendar-clock" => Lucide.CalendarClock,
+        "file-text" => Lucide.FileText,
+        "crosshair" => Lucide.Crosshair,
+        "activity" => Lucide.Activity,
+        "sliders-horizontal" => Lucide.SlidersHorizontal,
+        "panel-left-close" => Lucide.PanelLeftClose,
+        "panel-left-open" => Lucide.PanelLeftOpen,
+        "menu" => Lucide.Menu,
+        "x" => Lucide.X,
+        "log-out" => Lucide.LogOut,
+        "refresh-cw" => Lucide.RefreshCw,
+        "download" => Lucide.Download,
+        "play" => Lucide.Play,
+        "pause" => Lucide.Pause,
+        "search" => Lucide.Search,
+        "shield-check" => Lucide.ShieldCheck,
+        "hard-drive" => Lucide.HardDrive,
+        "alert-triangle" => Lucide.TriangleExclamationPoint,
+        "check-circle-2" => Lucide.CircleCheckBig,
+        "chevron-left" => Lucide.ChevronLeft,
+        "chevron-right" => Lucide.ChevronRight,
+        "save" => Lucide.Save,
+        "database" => Lucide.Database,
+        "info" => Lucide.Info,
+        "filter" => Lucide.ListFilter,
+        "rotate-ccw" => Lucide.RotateCcw,
+        _ => Lucide.CircleQuestionMark
+    };
+}

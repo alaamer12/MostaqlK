@@ -1,0 +1,465 @@
+@rendermode @(new InteractiveServerRenderMode())
+@implements IDisposable
+@using Microsoft.AspNetCore.Authorization
+@using Microsoft.AspNetCore.Components.Authorization
+@using Microsoft.AspNetCore.Identity
+@using MostaqlK.Admin.Contracts
+@using MostaqlK.Admin.Security
+@using MostaqlK.Admin.Services
+@using MostaqlK.Core
+@using MostaqlK.Core.Sources
+@using MostaqlK.Services.Diagnostics
+
+<AuthorizeView Policy="Administrator">
+    <Authorized>
+        <CascadingValue Value="_shellState">
+            <a class="skip-link" href="#main-content">Skip to main content</a>
+            <div id="sr-announcer" class="sr-only" aria-live="polite" aria-atomic="true">@_announcement</div>
+            <div id="connection-banner" class="connection-banner" role="status" hidden="@ConnectionBannerHidden">
+                <span>@ConnectionBannerText</span>
+                <button type="button" class="button soft compact" data-connection-reload="true">Reload</button>
+            </div>
+            <div id="components-reconnect-modal" aria-hidden="true"></div>
+
+            <div class="admin-shell @(_collapsed ? "is-collapsed" : "") @(_drawerOpen ? "is-mobile-open" : "")">
+                <aside id="sidebar-rail" class="sidebar-rail" aria-label="Primary navigation" inert="@DrawerHidden" aria-hidden="@(DrawerHidden ? "true" : null)" @ref="_drawerElement">
+                    <div class="rail-header">
+                        <div class="brand-wordmark">
+                            <span class="brand-mark">M</span>
+                            <span class="brand-title">MostaqlK</span>
+                            <span class="brand-role">Admin</span>
+                            <span class="brand-dot @(_pipelineStatus?.IsRunning == true ? "" : "paused")" title="@PipelineTitle"></span>
+                        </div>
+                        <button type="button" class="rail-icon-button desktop-collapse" aria-label="@(_collapsed ? "Expand navigation" : "Collapse navigation")"
+                                aria-expanded="@(!_collapsed)" @onclick="ToggleCollapsed">
+                            <AdminIcon Name="@(_collapsed ? "panel-left-open" : "panel-left-close")" />
+                        </button>
+                        <button type="button" class="rail-icon-button mobile-close" aria-label="Close navigation menu" @onclick="CloseDrawer" @ref="_drawerCloseElement">
+                            <AdminIcon Name="x" />
+                        </button>
+                    </div>
+
+                    <AdminNavigation Pages="AdminPages.All" CurrentPath="@_currentPath" />
+
+                    <div class="rail-footer">
+                        <button type="button" class="nav-link logout-link" @onclick="SignOutAsync">
+                            <AdminIcon Name="log-out" Class="nav-icon" /><span class="nav-label">Sign out</span>
+                        </button>
+                    </div>
+                </aside>
+
+                <div class="drawer-backdrop @(_drawerOpen ? "open" : "")" aria-hidden="true" @onclick="CloseDrawer"></div>
+
+                <div class="work-area">
+                    <header class="topbar" data-shell-inert>
+                        <div class="topbar-left">
+                            <button type="button" class="mobile-menu-button" aria-label="Open navigation menu" aria-controls="sidebar-rail"
+                                    aria-expanded="@_drawerOpen" @onclick="OpenDrawer" @ref="_menuButtonElement">
+                                <AdminIcon Name="menu" />
+                            </button>
+                            <span class="route-slug">@_currentPath</span>
+                            <div class="sync-pill" title="@PipelineTitle">
+                                <span class="sync-dot @(_pipelineStatus?.IsRunning == true ? "" : "paused")"></span>
+                                <span>@PipelineSummary</span>
+                                <button type="button" class="sync-refresh" aria-label="Refresh dashboard and pipeline status" disabled="@_statusLoading" @onclick="RefreshAllAsync">
+                                    <AdminIcon Name="refresh-cw" Class="icon-14" />
+                                </button>
+                            </div>
+                        </div>
+                        <div class="topbar-actions">
+                            <label class="source-select">
+                                <span class="sr-only">Active source</span>
+                                <select value="@(_shellState.Source ?? "all")" @onchange="SourceSelected">
+                                    <option value="all">All sources</option>
+                                    @foreach (var source in _sources)
+                                    {
+                                        <option value="@source.Id.Value">@source.DisplayNameLatin</option>
+                                    }
+                                </select>
+                            </label>
+                            <span class="administrator-label">Administrator</span>
+                        </div>
+                    </header>
+
+                    <main id="main-content" class="page-canvas" tabindex="-1" data-shell-inert>
+                        <CascadingValue Value="_statusTickUtc">
+                            @PageContent
+                        </CascadingValue>
+                    </main>
+                </div>
+            </div>
+            <AdminToastHost Toasts="_toasts" Dismiss="DismissToast" />
+        </CascadingValue>
+    </Authorized>
+    <NotAuthorized>
+        <main class="unauthorized-shell" data-shell-inert>
+            <AdminStatePanel Tone="error" Icon="shield-check" Title="Administrator sign-in is required"
+                              Description="This console is restricted to the single configured administrator account.">
+                <Actions><a class="button primary" href="/admin/account/login">Sign in</a></Actions>
+            </AdminStatePanel>
+        </main>
+    </NotAuthorized>
+</AuthorizeView>
+
+@code {
+    private readonly AdminShellState _shellState = new();
+    private readonly List<ToastMessage> _toasts = [];
+    private readonly Dictionary<Guid, CancellationTokenSource> _toastTimers = new();
+    private CancellationTokenSource? _statusCts;
+    private PipelineStatus? _pipelineStatus;
+    private string? _statusError;
+    private bool _statusLoading;
+    private bool _collapsed;
+    private bool _drawerOpen;
+    private bool? _isMobile;
+    private bool _lastDrawerOpen;
+    private string _currentPath = "/admin/overview";
+    private string _announcement = string.Empty;
+    private string _connectionState = "connected";
+    private DateTimeOffset? _statusTickUtc;
+    private IReadOnlyList<ISourceDescriptor> _sources = [];
+    private ElementReference _drawerElement;
+    private ElementReference _drawerCloseElement;
+    private ElementReference _menuButtonElement;
+    private DotNetObjectReference<AdminShell>? _shellDotNetRef;
+
+    [Parameter] public RenderFragment? PageContent { get; set; }
+    [Inject] private NavigationManager Navigation { get; set; } = default!;
+    [Inject] private IPipelineCoordinator PipelineCoordinator { get; set; } = default!;
+    [Inject] private SourceRegistry SourceRegistry { get; set; } = default!;
+    [Inject] private SignInManager<IdentityUser> SignInManager { get; set; } = default!;
+    [Inject] private IJSRuntime JS { get; set; } = default!;
+    [Inject] private ILogger<AdminShell> Logger { get; set; } = default!;
+    [Inject] private TimeProvider TimeProvider { get; set; } = default!;
+
+    // Only a drawer that is known to be mobile and known to be closed is hidden from assistive
+    // technology. While the viewport is still unknown - the prerendered pass, or a client whose interop
+    // never reports - the rail is on screen and its links must stay reachable.
+    private bool DrawerHidden => _isMobile == true && !_drawerOpen;
+
+    private bool ConnectionBannerHidden => _connectionState == "connected";
+
+    private string ConnectionBannerText => _connectionState == "reconnecting"
+        ? "Connection to the server was lost. The values on screen are from the last successful read. Reconnecting…"
+        : "Connection to the server was lost. The values on screen are from the last successful read. Reload to fetch current data.";
+
+    private string PipelineTitle => _statusError ?? (_pipelineStatus is null
+        ? "Pipeline status has not loaded"
+        : $"{(_pipelineStatus.IsRunning ? "Running" : "Paused")} · queue {_pipelineStatus.QueueDepth} · {_pipelineStatus.ActiveWorkers}/{_pipelineStatus.ConfiguredWorkers} workers");
+
+    private string PipelineSummary => _statusError is not null
+        ? "Status unavailable"
+        : _pipelineStatus is null
+            ? "Loading status…"
+            : $"{(_pipelineStatus.IsRunning ? "Live" : "Paused")} · {_pipelineStatus.RequestsPerMinute:F1} RPM · {_pipelineStatus.QueueDepth} queued";
+
+    protected override void OnInitialized()
+    {
+        _sources = SourceRegistry.All;
+        _currentPath = CurrentRoute();
+        Navigation.LocationChanged += OnLocationChanged;
+        _shellState.ToastRequested += EnqueueToast;
+    }
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadPipelineStatusAsync();
+        _ = PollPipelineStatusAsync();
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender)
+        {
+            try
+            {
+                _shellDotNetRef = DotNetObjectReference.Create(this);
+                await JS.InitializeDrawerAsync(_shellDotNetRef, _drawerElement, _drawerCloseElement, _menuButtonElement);
+                await JS.InitializeConnectionStatusAsync(_shellDotNetRef);
+                await JS.MarkShellReadyAsync();
+            }
+            catch (JSException)
+            {
+                // CSS still provides a usable desktop rail and hides the closed mobile drawer.
+                _isMobile = false;
+                StateHasChanged();
+            }
+            catch (TaskCanceledException)
+            {
+                // Circuit teardown.
+            }
+        }
+
+        if (_drawerOpen != _lastDrawerOpen)
+        {
+            _lastDrawerOpen = _drawerOpen;
+            try
+            {
+                if (_drawerOpen)
+                {
+                    await JS.OpenDrawerAsync(_drawerElement, _drawerCloseElement, _menuButtonElement);
+                }
+                else
+                {
+                    await JS.CloseDrawerAsync(_drawerElement, _menuButtonElement);
+                }
+            }
+            catch (JSException)
+            {
+                // CSS still exposes the drawer; focus enhancement is best-effort.
+            }
+            catch (TaskCanceledException)
+            {
+                // Circuit teardown.
+            }
+        }
+    }
+
+    private async Task PollPipelineStatusAsync()
+    {
+        _statusCts = new CancellationTokenSource();
+        try
+        {
+            while (!_statusCts.IsCancellationRequested)
+            {
+                await Task.Delay(TimeSpan.FromSeconds(15), _statusCts.Token);
+                try
+                {
+                    if (await JS.IsDocumentVisibleAsync())
+                    {
+                        await LoadPipelineStatusAsync(announce: false);
+                    }
+                }
+                catch (JSException)
+                {
+                    // Browser visibility interop is optional; status polling can continue.
+                    await LoadPipelineStatusAsync(announce: false);
+                }
+            }
+        }
+        catch (OperationCanceledException)
+        {
+            // Expected on disposal.
+        }
+    }
+
+    private async Task LoadPipelineStatusAsync(bool announce = true)
+    {
+        _statusLoading = true;
+        try
+        {
+            var result = await PipelineCoordinator.GetStatusAsync();
+            if (result.IsError)
+            {
+                InteractionLogger.Failure(nameof(AdminShell), result.Error);
+                _statusError = string.IsNullOrWhiteSpace(result.Error.ExternalMessage)
+                    ? $"Pipeline status unavailable ({result.Error.Code})."
+                    : result.Error.ExternalMessage;
+            }
+            else
+            {
+                _pipelineStatus = result.Value;
+                _statusError = null;
+            }
+        }
+        catch (Exception ex)
+        {
+            InteractionLogger.Fault(nameof(AdminShell), ex);
+            _statusError = "Pipeline status is temporarily unavailable.";
+        }
+        finally
+        {
+            _statusLoading = false;
+            _statusTickUtc = TimeProvider.GetUtcNow();
+            if (announce)
+            {
+                _announcement = PipelineSummary;
+            }
+            StateHasChanged();
+        }
+    }
+
+    private async Task RefreshAllAsync()
+    {
+        var statusRefresh = LoadPipelineStatusAsync();
+        _shellState.Refresh();
+        await statusRefresh;
+    }
+
+    private Task SourceSelected(ChangeEventArgs args)
+    {
+        var source = args.Value?.ToString();
+        _shellState.SelectSource(source);
+        _announcement = string.IsNullOrWhiteSpace(source) || source == "all"
+            ? "Showing all registered sources"
+            : $"Source changed to {source}";
+        return Task.CompletedTask;
+    }
+
+    private void ToggleCollapsed() => _collapsed = !_collapsed;
+    private void OpenDrawer()
+    {
+        if (_isMobile == false)
+        {
+            return;
+        }
+
+        Logger.LogInformation("Admin shell mobile drawer open requested.");
+        _drawerOpen = true;
+    }
+
+    private void CloseDrawer()
+    {
+        Logger.LogInformation("Admin shell mobile drawer close requested.");
+        _drawerOpen = false;
+    }
+
+    [JSInvokable]
+    public void SetMobileLayout(bool isMobile)
+    {
+        _isMobile = isMobile;
+        _shellState.SetCompactLayout(isMobile);
+        if (!isMobile)
+        {
+            _drawerOpen = false;
+        }
+
+        StateHasChanged();
+    }
+
+    [JSInvokable]
+    public void CloseDrawerFromBrowser()
+    {
+        _drawerOpen = false;
+        StateHasChanged();
+    }
+
+    [JSInvokable]
+    public void ReportConnectionState(string state)
+    {
+        var normalized = state switch
+        {
+            "reconnecting" or "disconnected" => state,
+            _ => "connected",
+        };
+        if (string.Equals(_connectionState, normalized, StringComparison.Ordinal))
+        {
+            return;
+        }
+
+        _connectionState = normalized;
+        _announcement = normalized == "connected"
+            ? "Connection to the server restored"
+            : ConnectionBannerText;
+        StateHasChanged();
+    }
+
+    private async Task SignOutAsync()
+    {
+        try
+        {
+            await SignInManager.SignOutAsync();
+            Navigation.NavigateTo("/admin/account/login", forceLoad: true);
+        }
+        catch (Exception)
+        {
+            _shellState.Notify("Sign-out failed. Check authentication service health and retry.", AdminToastSeverity.Error);
+        }
+    }
+
+    private void OnLocationChanged(object? sender, LocationChangedEventArgs args)
+    {
+        _currentPath = CurrentRoute();
+        _drawerOpen = false;
+        var page = AdminPages.All.FirstOrDefault(p => string.Equals(AdminPages.Route(p.Key), _currentPath, StringComparison.OrdinalIgnoreCase));
+        _announcement = page is null ? "Admin page changed" : $"Opened {page.Title}";
+        InvokeAsync(StateHasChanged);
+    }
+
+    private string CurrentRoute()
+    {
+        var path = Navigation.ToAbsoluteUri(Navigation.Uri).AbsolutePath.TrimEnd('/');
+        return string.IsNullOrEmpty(path) ? "/admin/overview" : path;
+    }
+
+    private void EnqueueToast(string message, AdminToastSeverity severity)
+    {
+        var toast = new ToastMessage(Guid.NewGuid(), message, severity);
+        _toasts.Add(toast);
+        if (_toasts.Count > 5)
+        {
+            var oldest = _toasts[0];
+            _toasts.RemoveAt(0);
+            if (_toastTimers.Remove(oldest.Id, out var oldestTimer))
+            {
+                oldestTimer.Cancel();
+                oldestTimer.Dispose();
+            }
+        }
+
+        var cts = new CancellationTokenSource();
+        _toastTimers[toast.Id] = cts;
+        _ = DismissAfterAsync(toast.Id, cts.Token);
+        InvokeAsync(StateHasChanged);
+    }
+
+    private async Task DismissAfterAsync(Guid id, CancellationToken token)
+    {
+        try
+        {
+            await Task.Delay(TimeSpan.FromSeconds(6), token);
+            await InvokeAsync(() => DismissToast(id));
+        }
+        catch (OperationCanceledException)
+        {
+            // Explicit dismissal or shell disposal.
+        }
+    }
+
+    private void DismissToast(Guid id)
+    {
+        _toasts.RemoveAll(t => t.Id == id);
+        if (_toastTimers.Remove(id, out var timer))
+        {
+            timer.Cancel();
+            timer.Dispose();
+        }
+        StateHasChanged();
+    }
+
+    public void Dispose()
+    {
+        Navigation.LocationChanged -= OnLocationChanged;
+        _shellState.ToastRequested -= EnqueueToast;
+        _statusCts?.Cancel();
+        _statusCts?.Dispose();
+        _shellDotNetRef?.Dispose();
+        _ = ReleaseBrowserListenersAsync();
+        foreach (var timer in _toastTimers.Values)
+        {
+            timer.Cancel();
+            timer.Dispose();
+        }
+    }
+
+    private async Task ReleaseBrowserListenersAsync()
+    {
+        try
+        {
+            await JS.DisposeDrawerAsync();
+            await JS.DisposeConnectionStatusAsync();
+        }
+        catch (JSException)
+        {
+            // The circuit is already gone, so the browser listeners go with it.
+        }
+        catch (TaskCanceledException)
+        {
+            // Circuit teardown.
+        }
+        catch (InvalidOperationException)
+        {
+            // Disposal during static rendering has no interop channel.
+        }
+    }
+}

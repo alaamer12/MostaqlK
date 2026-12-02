@@ -1,0 +1,284 @@
+@implements IDisposable
+@using MostaqlK.Admin.Contracts
+@using MostaqlK.Admin.Services
+@using MostaqlK.Core
+@using MostaqlK.Core.Sources
+@using MostaqlK.Services.Diagnostics
+
+<section class="telemetry-controls filter-zone" aria-labelledby="pipeline-controls-title">
+    <div class="zone-heading">
+        <div>
+            <h2 id="pipeline-controls-title">Pipeline controls</h2>
+            <p>Commands use the real per-source coordinator. Success means the operation was accepted, not that a poll completed.</p>
+        </div>
+        <span class="status-badge @(_status?.IsRunning == true ? "ok" : "warning")">@(_status?.IsRunning == true ? "Running" : "Paused or unavailable")</span>
+    </div>
+
+    <div class="filter-controls">
+        <label class="filter-field">
+            <span>Poll target</span>
+            <select value="@_selectedSource" @onchange="SelectedSourceChanged">
+                @foreach (var source in _sources)
+                {
+                    <option value="@source.Id.Value">@source.DisplayNameLatin</option>
+                }
+            </select>
+        </label>
+        <button type="button" class="button primary" disabled="@(!CanRun)" @onclick="RunNowAsync">
+            <AdminIcon Name="play" Class="icon-14" /> @(_busyCommand == "run" ? "Requesting poll…" : "Run poll now")
+        </button>
+        <button type="button" class="button soft" disabled="@(!CanToggle || _status is null)" aria-describedby="pipeline-command-scope" @onclick="ToggleRunningAsync">
+            <AdminIcon Name="@(_status?.IsRunning == true ? "pause" : "play")" Class="icon-14" />
+            @(_busyCommand == "toggle" ? "Saving…" : _status?.IsRunning == true ? "Pause pipeline globally" : "Resume pipeline globally")
+        </button>
+        <button type="button" class="button soft" disabled="@_loading" aria-describedby="pipeline-command-scope" @onclick="LoadStatusAsync">
+            <AdminIcon Name="refresh-cw" Class="icon-14" /> Refresh status
+        </button>
+        <p id="pipeline-command-scope" class="command-scope">Poll target applies only to “Run poll now”. Pause/resume and status refresh apply to the global pipeline across all enabled sources.</p>
+    </div>
+
+    @if (_error is not null)
+    {
+        <div class="inline-notice error" role="alert">
+            <AdminIcon Name="alert-triangle" Class="icon-16" />
+            <span>@_error</span>
+            <button type="button" class="button soft compact" @onclick="LoadStatusAsync">Retry status</button>
+        </div>
+    }
+    @if (_operationMessage is not null)
+    {
+        <div class="inline-notice ok" role="status">
+            <AdminIcon Name="check-circle-2" Class="icon-16" /><span>@_operationMessage</span>
+        </div>
+    }
+
+    @if (_loading && _status is null)
+    {
+        <div class="telemetry-loading" role="status">Loading real pipeline status…</div>
+    }
+    else if (_status is not null)
+    {
+        <div class="metric-grid telemetry-metrics">
+            <article class="metric-card"><div class="metric-label-row"><h3>Queue depth</h3></div><div class="metric-value" dir="auto">@_status.QueueDepth</div><div class="metric-footer"><span>Across @_status.Sources.Count sources</span></div></article>
+            <article class="metric-card"><div class="metric-label-row"><h3>Active workers</h3></div><div class="metric-value" dir="auto">@_status.ActiveWorkers / @_status.ConfiguredWorkers</div><div class="metric-footer"><span>Configured capacity</span></div></article>
+            <article class="metric-card"><div class="metric-label-row"><h3>Request rate</h3></div><div class="metric-value" dir="auto">@_status.RequestsPerMinute.ToString("F1")</div><div class="metric-footer"><span>Requests per minute</span></div></article>
+            <article class="metric-card"><div class="metric-label-row"><h3>Last success</h3></div><div class="metric-value small" dir="auto">@(_status.LastSuccessUtc.Utc() ?? "Not recorded")</div><div class="metric-footer"><span>@(_status.LastErrorCode ?? "No error code recorded")</span></div></article>
+        </div>
+
+        <div class="table-scroll" tabindex="0" role="region" aria-label="Source pipeline status">
+            <table class="admin-table">
+                <caption class="sr-only">Per-source pipeline controls and status</caption>
+                <thead><tr><th scope="col">Source</th><th scope="col">Enabled</th><th scope="col">Polling</th><th scope="col">Queue</th><th scope="col">Workers</th><th scope="col">RPM</th><th scope="col">Last scan</th><th scope="col">Error</th></tr></thead>
+                <tbody>
+                    @foreach (var source in _status.Sources)
+                    {
+                        <tr>
+                            <th scope="row" dir="auto">@source.Source</th>
+                            <td><label class="switch-label"><input type="checkbox" checked="@source.Enabled" disabled="@(_busyCommand is not null)" @onchange="(e => SetSourceEnabledAsync(source.Source, e.Value is true))" /><span>@(source.Enabled ? "Enabled" : "Disabled")</span></label></td>
+                            <td>@(source.IsPolling ? "Polling" : "Idle")</td>
+                            <td>@source.QueueDepth</td>
+                            <td>@source.ActiveWorkers</td>
+                            <td>@source.RequestsPerMinute.ToString("F1")</td>
+                            <td>@(source.LastScanUtc.Utc() ?? "Not recorded")</td>
+                            <td dir="auto">@(source.LastErrorCode ?? "—")</td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    }
+
+    <div class="inline-notice neutral">
+        <AdminIcon Name="info" Class="icon-16" />
+        <span>DWRR lane splits and raw parser VARIANT payloads are not exposed by the frozen contracts. Queue, worker, source, and drift data above remain real.</span>
+    </div>
+</section>
+
+@code {
+    private PipelineStatus? _status;
+    private string? _selectedSource;
+    private string? _error;
+    private string? _operationMessage;
+    private string? _busyCommand;
+    private bool _loading;
+    private IReadOnlyList<ISourceDescriptor> _sources = [];
+
+    [CascadingParameter] public AdminShellState Shell { get; set; } = new();
+    [Inject] private IPipelineCoordinator Coordinator { get; set; } = default!;
+    [Inject] private SourceRegistry SourceRegistry { get; set; } = default!;
+
+    private bool CanRun => !_loading && _busyCommand is null && !string.IsNullOrWhiteSpace(_selectedSource);
+    private bool CanToggle => !_loading && _busyCommand is null;
+
+    protected override void OnInitialized()
+    {
+        _sources = SourceRegistry.All;
+        _selectedSource = Shell.Source ?? _sources.FirstOrDefault()?.Id.Value;
+        Shell.RefreshRequested += OnRefreshRequested;
+        Shell.SourceChanged += OnSourceChanged;
+    }
+
+    private void OnSourceChanged()
+    {
+        _selectedSource = Shell.Source ?? _sources.FirstOrDefault()?.Id.Value;
+        _operationMessage = null;
+        InvokeAsync(StateHasChanged);
+    }
+
+    protected override Task OnInitializedAsync() => LoadStatusAsync();
+
+    private async void OnRefreshRequested()
+    {
+        try
+        {
+            await InvokeAsync(LoadStatusAsync);
+        }
+        catch (OperationCanceledException)
+        {
+            // Component teardown.
+        }
+    }
+
+    private Task SelectedSourceChanged(ChangeEventArgs args)
+    {
+        _selectedSource = args.Value?.ToString();
+        _operationMessage = null;
+        return Task.CompletedTask;
+    }
+
+    private async Task LoadStatusAsync()
+    {
+        _loading = true;
+        _error = null;
+        try
+        {
+            var result = await Coordinator.GetStatusAsync();
+            if (result.IsError)
+            {
+                InteractionLogger.Failure(nameof(TelemetryControls), result.Error);
+                _error = string.IsNullOrWhiteSpace(result.Error.ExternalMessage)
+                    ? $"Pipeline status failed ({result.Error.Code})."
+                    : result.Error.ExternalMessage;
+            }
+            else
+            {
+                _status = result.Value;
+                if (string.IsNullOrWhiteSpace(_selectedSource))
+                {
+                    _selectedSource = _status.Sources.FirstOrDefault()?.Source ?? _sources.FirstOrDefault()?.Id.Value;
+                }
+            }
+        }
+        catch (Exception ex)
+        {
+            InteractionLogger.Fault(nameof(TelemetryControls), ex);
+            _error = "Pipeline status could not be loaded. Retry the status request.";
+        }
+        finally
+        {
+            _loading = false;
+            StateHasChanged();
+        }
+    }
+
+    private async Task RunNowAsync()
+    {
+        if (!CanRun || _selectedSource is null)
+        {
+            return;
+        }
+
+        await ExecuteCommandAsync("run", async () =>
+        {
+            var result = await Coordinator.RunNowAsync(_selectedSource);
+            if (result.IsError)
+            {
+                InteractionLogger.Failure(nameof(TelemetryControls), result.Error);
+                _error = string.IsNullOrWhiteSpace(result.Error.ExternalMessage)
+                    ? $"Poll request failed ({result.Error.Code})."
+                    : result.Error.ExternalMessage;
+                return;
+            }
+
+            _operationMessage = $"Poll request accepted for {_selectedSource}. Operation {result.Value.OperationId} is {result.Value.Status}.";
+            await LoadStatusAsync();
+        });
+    }
+
+    private async Task ToggleRunningAsync()
+    {
+        if (!CanToggle || _status is null)
+        {
+            return;
+        }
+
+        var target = !_status.IsRunning;
+        await ExecuteCommandAsync("toggle", async () =>
+        {
+            var result = await Coordinator.SetRunningAsync(target);
+            if (result.IsError)
+            {
+                InteractionLogger.Failure(nameof(TelemetryControls), result.Error);
+                _error = string.IsNullOrWhiteSpace(result.Error.ExternalMessage)
+                    ? $"Pipeline update failed ({result.Error.Code})."
+                    : result.Error.ExternalMessage;
+                return;
+            }
+
+            _operationMessage = target ? "Global pipeline resume request accepted." : "Global pipeline pause request accepted.";
+            await LoadStatusAsync();
+        });
+    }
+
+    private async Task SetSourceEnabledAsync(string source, bool enabled)
+    {
+        if (_busyCommand is not null)
+        {
+            return;
+        }
+
+        await ExecuteCommandAsync($"source:{source}", async () =>
+        {
+            var result = await Coordinator.SetSourceEnabledAsync(source, enabled);
+            if (result.IsError)
+            {
+                InteractionLogger.Failure(nameof(TelemetryControls), result.Error);
+                _error = string.IsNullOrWhiteSpace(result.Error.ExternalMessage)
+                    ? $"Source update failed ({result.Error.Code})."
+                    : result.Error.ExternalMessage;
+                return;
+            }
+
+            _operationMessage = $"{source} {(enabled ? "enabled" : "disabled")} request accepted.";
+            await LoadStatusAsync();
+        });
+    }
+
+    private async Task ExecuteCommandAsync(string command, Func<Task> action)
+    {
+        _busyCommand = command;
+        _error = null;
+        _operationMessage = null;
+        StateHasChanged();
+        try
+        {
+            await action();
+        }
+        catch (Exception ex)
+        {
+            InteractionLogger.Fault(nameof(TelemetryControls), ex);
+            _error = "The pipeline command failed unexpectedly. Retry the command.";
+        }
+        finally
+        {
+            _busyCommand = null;
+            StateHasChanged();
+        }
+    }
+
+    public void Dispose()
+    {
+        Shell.RefreshRequested -= OnRefreshRequested;
+        Shell.SourceChanged -= OnSourceChanged;
+    }
+}

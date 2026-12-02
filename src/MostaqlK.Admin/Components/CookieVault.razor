@@ -1,0 +1,296 @@
+@implements IDisposable
+@using Microsoft.Extensions.Configuration
+@using MostaqlK.Admin.Configuration
+@using MostaqlK.Admin.Security
+@using MostaqlK.Admin.Services
+@using MostaqlK.Core.Sources
+@using MostaqlK.Services
+@using MudBlazor
+
+<section class="settings-card" aria-labelledby="cookie-vault-title">
+    <div class="zone-heading">
+        <div>
+            <h2 id="cookie-vault-title">Encrypted source session</h2>
+            <p>Cookie values are never displayed. Uploads are domain-filtered and stored through the per-source cookie store.</p>
+        </div>
+        <span class="status-badge @(_store?.HasCookie == true ? "ok" : "warning")">@(_store?.HasCookie == true ? "Session configured" : "No stored session")</span>
+    </div>
+    <div class="filter-controls">
+        <label class="filter-field"><span>Source</span><select value="@_selectedSource" @onchange="SourceChanged"><option value="">Select a source</option>@foreach (var source in _sources) { <option value="@source.Id.Value">@source.DisplayNameLatin</option> }</select></label>
+    </div>
+    <div class="cookie-summary">
+        <div><strong>Cookie count</strong><span>@(_store?.CookieCount.ToString() ?? "Unavailable")</span></div>
+        <div><strong>Last uploaded (UTC)</strong><span>@(_store?.UpdatedAtUtc?.ToString("O") ?? "Not recorded")</span></div>
+        <div><strong>Development fallback</strong><span>@(_store?.DevelopmentFallbacksEnabled == true ? "Enabled in this build" : "Disabled")</span></div>
+    </div>
+    <label class="file-upload">
+        <span>Upload Netscape/curl cookie file or plain cookie text</span>
+        <InputFile accept=".txt,.cookies,text/plain" OnChange="UploadAsync" />
+        <small>Maximum @AdminOptions.MaxAttachmentBytes bytes. The file is parsed locally; no cookie value is shown.</small>
+    </label>
+    @if (_busy)
+    {
+        <div role="status">Processing session operation…</div>
+    }
+    @if (_error is not null)
+    {
+        <div class="inline-notice error" role="alert">
+            <AdminIcon Name="alert-triangle" Class="icon-16" />
+            <span>@_error</span>
+            @if (_clearFailed)
+            {
+                <button type="button" class="button soft compact" @onclick="ClearAsync">Retry clear</button>
+            }
+        </div>
+    }
+    @if (_message is not null)
+    {
+        <div class="inline-notice ok" role="status"><AdminIcon Name="check-circle-2" Class="icon-16" /><span>@_message</span></div>
+    }
+    <div class="form-actions">
+        <button type="button" class="button soft" disabled="@(!CanTest)" @onclick="TestWithPollAsync"><AdminIcon Name="play" Class="icon-14" /> Test with real poll</button>
+        <button type="button" class="button danger" disabled="@(_store?.HasCookie != true || _busy)" @onclick="OpenClearDialog"><AdminIcon Name="x" Class="icon-14" /> Clear session</button>
+    </div>
+</section>
+
+<MudDialog @bind-Visible="_clearVisible" AriaLabel="Clear stored source session" Options="_dialogOptions">
+    <TitleContent><h2>Clear stored session?</h2></TitleContent>
+    <DialogContent><p>This removes the encrypted session for <strong>@_selectedSource</strong>. Future authenticated requests will fail until a new cookie file is uploaded.</p></DialogContent>
+    <DialogActions>
+        <button type="button" class="button soft" @onclick="CloseClearDialog">Cancel</button>
+        <button type="button" class="button danger" @onclick="ClearAsync">Clear session</button>
+    </DialogActions>
+</MudDialog>
+
+@code {
+    private readonly DialogOptions _dialogOptions = new() { MaxWidth = MaxWidth.Small, CloseButton = true, CloseOnEscapeKey = true };
+    private CookieStore? _store;
+    private string? _selectedSource;
+    private IReadOnlyList<ISourceDescriptor> _sources = [];
+    private bool _busy;
+    private bool _clearVisible;
+    private bool _clearFailed;
+    private string? _error;
+    private string? _message;
+    private AdminOptions AdminOptions { get; set; } = new();
+
+    [CascadingParameter] public AdminShellState Shell { get; set; } = new();
+    [Inject] private ICookieStoreProvider CookieStores { get; set; } = default!;
+    [Inject] private SourceRegistry SourceRegistry { get; set; } = default!;
+    [Inject] private IPipelineCoordinator PipelineCoordinator { get; set; } = default!;
+    [Inject] private IConfiguration Configuration { get; set; } = default!;
+    [Inject] private IAdminAuditService Audit { get; set; } = default!;
+
+    private bool CanTest => !_busy && _store?.HasCookie == true && !string.IsNullOrWhiteSpace(_selectedSource);
+
+    protected override void OnInitialized()
+    {
+        AdminOptions = Configuration.GetSection(MostaqlK.Admin.Configuration.AdminOptions.SectionName).Get<AdminOptions>() ?? new AdminOptions();
+        _sources = SourceRegistry.All;
+        _selectedSource = Shell.Source ?? _sources.FirstOrDefault()?.Id.Value;
+        Shell.SourceChanged += OnSourceChanged;
+        ResolveStore();
+    }
+
+    private async void OnSourceChanged()
+    {
+        _selectedSource = Shell.Source ?? _sources.FirstOrDefault()?.Id.Value;
+        _error = null;
+        _message = null;
+        _clearFailed = false;
+        ResolveStore();
+        await InvokeAsync(StateHasChanged);
+    }
+
+    private void ResolveStore()
+    {
+        _store = null;
+        if (SourceId.TryFrom(_selectedSource, out var sourceId))
+        {
+            try
+            {
+                _store = CookieStores.For(sourceId);
+            }
+            catch (KeyNotFoundException)
+            {
+                _error = "No cookie store is registered for the selected source.";
+            }
+        }
+    }
+
+    private Task SourceChanged(ChangeEventArgs args)
+    {
+        _selectedSource = args.Value?.ToString();
+        _error = null;
+        _message = null;
+        _clearFailed = false;
+        ResolveStore();
+        return Task.CompletedTask;
+    }
+
+    private async Task UploadAsync(InputFileChangeEventArgs args)
+    {
+        _error = null;
+        _message = null;
+        _clearFailed = false;
+        var file = args.File;
+        if (file.Size <= 0)
+        {
+            _error = "The selected cookie file is empty.";
+            return;
+        }
+        if (file.Size > AdminOptions.MaxAttachmentBytes)
+        {
+            _error = "The cookie file exceeds the configured upload limit.";
+            return;
+        }
+        if (_store is null || !SourceId.TryFrom(_selectedSource, out _))
+        {
+            _error = "Select a registered source before uploading a session.";
+            return;
+        }
+
+        _busy = true;
+        try
+        {
+            await Audit.RecordAsync("session.upload", _selectedSource!, "attempt");
+            using var stream = file.OpenReadStream(AdminOptions.MaxAttachmentBytes);
+            using var reader = new StreamReader(stream);
+            var content = await reader.ReadToEndAsync();
+            var count = await _store.SaveFromFileContentAsync(content);
+            if (count is null)
+            {
+                await Audit.RecordSystemAsync("session.upload", _selectedSource!, "failure", "SESSION-INVALID");
+                _error = "No valid cookies were accepted or stored for this source domain.";
+            }
+            else
+            {
+                try
+                {
+                    await Audit.RecordAsync("session.upload", _selectedSource!, "success", payload: new { count });
+                }
+                catch (Exception)
+                {
+                    _error = $"Stored {count} cookies for {_selectedSource}, but the required audit record failed. Full success is not claimed.";
+                    Shell.Notify(_error, AdminToastSeverity.Error);
+                    return;
+                }
+
+                _message = $"Stored {count} cookies for {_selectedSource}. Session validity is confirmed only by a real poll.";
+                Shell.Notify(_message, AdminToastSeverity.Success);
+            }
+        }
+        catch (Exception)
+        {
+            await Audit.RecordSystemAsync("session.upload", _selectedSource!, "failure", "SESSION-STORE-FAILED");
+            _error = "The cookie file could not be read, stored, or audited. No session success was recorded.";
+        }
+        finally
+        {
+            _busy = false;
+        }
+    }
+
+    private async Task TestWithPollAsync()
+    {
+        if (!CanTest || _selectedSource is null)
+        {
+            return;
+        }
+
+        _busy = true;
+        _error = null;
+        _message = null;
+        _clearFailed = false;
+        try
+        {
+            var result = await PipelineCoordinator.RunNowAsync(_selectedSource);
+            if (result.IsError)
+            {
+                _error = string.IsNullOrWhiteSpace(result.Error.ExternalMessage) ? $"Poll request failed ({result.Error.Code})." : result.Error.ExternalMessage;
+            }
+            else
+            {
+                _message = $"Poll requested for {_selectedSource} (operation {result.Value.OperationId}, {result.Value.Status}). Check source telemetry for the verified result.";
+            }
+        }
+        catch (Exception)
+        {
+            _error = "The session test poll could not be requested.";
+        }
+        finally
+        {
+            _busy = false;
+        }
+    }
+
+    private void OpenClearDialog() => _clearVisible = true;
+    private void CloseClearDialog() => _clearVisible = false;
+
+    public void Dispose() => Shell.SourceChanged -= OnSourceChanged;
+
+    private async Task ClearAsync()
+    {
+        if (_store is null)
+        {
+            _error = "Select a registered source before clearing its stored session.";
+            return;
+        }
+
+        _busy = true;
+        _error = null;
+        _message = null;
+        _clearFailed = false;
+        _clearVisible = false;
+        try
+        {
+            await Audit.RecordAsync("session.clear", _selectedSource!, "attempt");
+            var result = await _store.ClearAsync();
+            if (result.IsError)
+            {
+                await Audit.RecordSystemAsync("session.clear", _selectedSource!, "failure", result.Error.Code);
+                ShowClearFailure(string.IsNullOrWhiteSpace(result.Error.ExternalMessage)
+                    ? $"The stored session could not be cleared ({result.Error.Code}). Retry after checking repository health."
+                    : $"{result.Error.ExternalMessage} Retry after checking repository health.");
+                return;
+            }
+
+            if (!result.Value)
+            {
+                await Audit.RecordSystemAsync("session.clear", _selectedSource!, "failure", "SESSION-DELETE-UNCONFIRMED");
+                ShowClearFailure("The repository did not confirm deletion of the stored session. Retry after checking repository health.");
+                return;
+            }
+
+            try
+            {
+                await Audit.RecordAsync("session.clear", _selectedSource!, "success");
+            }
+            catch (Exception)
+            {
+                _error = $"Session cleared for {_selectedSource}, but the required audit record failed. Full success is not claimed.";
+                Shell.Notify(_error, AdminToastSeverity.Error);
+                return;
+            }
+
+            _message = $"Session cleared from the active cookie store for {_selectedSource}. The encrypted stored session was deleted.";
+            Shell.Notify(_message, AdminToastSeverity.Success);
+        }
+        catch (Exception)
+        {
+            await Audit.RecordSystemAsync("session.clear", _selectedSource!, "failure", "SESSION-CLEAR-FAILED");
+            ShowClearFailure("The stored session could not be cleared or audited. Retry after checking repository health.");
+        }
+        finally
+        {
+            _busy = false;
+        }
+    }
+
+    private void ShowClearFailure(string message)
+    {
+        _clearFailed = true;
+        _error = message;
+        Shell.Notify(message, AdminToastSeverity.Error);
+    }
+}

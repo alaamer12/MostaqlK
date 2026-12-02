@@ -1,0 +1,77 @@
+@using MostaqlK.Admin.Services
+@using MostaqlK.Core
+
+<section class="settings-card" aria-labelledby="maintenance-jobs-title">
+    <div class="zone-heading">
+        <div>
+            <h2 id="maintenance-jobs-title">Analytics maintenance</h2>
+            <p>Run Now queues the real maintenance job in Hangfire. Durable completion is visible in Hangfire and job history.</p>
+        </div>
+    </div>
+    <div class="job-list">
+        @foreach (var job in Jobs)
+        {
+            <article class="job-row">
+                <div><h3>@job.Label</h3><p>@job.Description</p><span class="job-status">@(LastResults.TryGetValue(job.Key, out var result) ? result : "Not run in this session")</span></div>
+                <button type="button" class="button soft" disabled="@(_busyJob is not null)" @onclick="() => RunAsync(job)"><AdminIcon Name="play" Class="icon-14" /> @(_busyJob == job.Key ? "Running…" : "Run now")</button>
+            </article>
+        }
+    </div>
+    @if (_error is not null)
+    {
+        <div class="inline-notice error" role="alert"><AdminIcon Name="alert-triangle" Class="icon-16" /><span>@_error</span></div>
+    }
+</section>
+
+@code {
+    private sealed record JobDefinition(string Key, string Label, string Description);
+    private static readonly JobDefinition[] Jobs =
+    [
+        new("rebuild", "Rebuild projection", "Replay committed operational events into the analytics projection."),
+        new("archive", "Archive old partitions", "Move eligible analytics partitions into the configured archive."),
+        new("maintain", "Maintain databases", "Run bounded SQLite and DuckDB maintenance work."),
+        new("rollups", "Refresh rollups", "Rebuild aggregate rollups used by dashboard pages.")
+    ];
+
+    private readonly Dictionary<string, string> LastResults = new(StringComparer.Ordinal);
+    private string? _busyJob;
+    private string? _error;
+
+    [Inject] private IAnalyticsMaintenanceDispatcher Dispatcher { get; set; } = default!;
+
+    private async Task RunAsync(JobDefinition job)
+    {
+        if (_busyJob is not null)
+        {
+            return;
+        }
+
+        _busyJob = job.Key;
+        _error = null;
+        try
+        {
+            var result = await Dispatcher.RunNowAsync(job.Key);
+            if (result.IsError)
+            {
+                LastResults[job.Key] = $"Failed: {result.Error.Code}";
+                _error = string.IsNullOrWhiteSpace(result.Error.ExternalMessage)
+                    ? $"{job.Label} could not be queued ({result.Error.Code})."
+                    : result.Error.ExternalMessage;
+            }
+            else
+            {
+                LastResults[job.Key] = $"Queued: {result.Value.OperationId} ({result.Value.Status})";
+            }
+        }
+        catch (Exception)
+        {
+            LastResults[job.Key] = "Failed unexpectedly";
+            _error = $"{job.Label} could not be queued. Retry the operation.";
+        }
+        finally
+        {
+            _busyJob = null;
+            StateHasChanged();
+        }
+    }
+}

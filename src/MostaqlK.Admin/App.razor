@@ -1,0 +1,36 @@
+@inject NavigationManager Navigation
+
+<!DOCTYPE html>
+<html lang="en" dir="ltr">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <base href="/" />
+    <link rel="icon" href="data:," />
+    <link rel="stylesheet" href="css/app.css" />
+    <title>MostaqlK Admin</title>
+    <HeadOutlet />
+</head>
+<body>
+    @if (IsLoginRoute)
+    {
+        <Routes />
+    }
+    else
+    {
+        <AdminRoutes />
+    }
+    <div id="blazor-error-ui" role="alert">
+        <span>An unhandled browser-side error occurred. The values on screen may no longer match the server.</span>
+        <a href="" class="reload">Reload</a>
+        <a href="" class="dismiss">Dismiss</a>
+    </div>
+    <script src="_content/MudBlazor/MudBlazor.min.js"></script>
+    <script src="_framework/blazor.web.js"></script>
+</body>
+
+@code {
+    private bool IsLoginRoute => Navigation.ToAbsoluteUri(Navigation.Uri).AbsolutePath.Equals(
+        "/admin/account/login", StringComparison.OrdinalIgnoreCase);
+}
+</html>

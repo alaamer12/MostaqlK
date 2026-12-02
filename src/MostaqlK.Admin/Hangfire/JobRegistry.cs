@@ -1,0 +1,121 @@
+using Hangfire;
+using Hangfire.Common;
+using Microsoft.Extensions.Logging;
+using MostaqlK.Admin.Jobs;
+using MostaqlK.Core.Sources;
+
+namespace MostaqlK.Admin.Hangfire;
+
+public static class JobRegistry
+{
+    public const string PipelineDispatcherKey = "mostaqlk-admin-pipeline-dispatcher";
+    public const string LifecycleRePollerDispatcherKey = "mostaqlk-admin-lifecycle-repoller-dispatcher";
+    public const string ParquetArchiveKey = "mostaqlk-admin-parquet-archive";
+    public const string DatabaseMaintenanceKey = "mostaqlk-admin-database-maintenance";
+    public const string AnomalyAndRollupKey = "mostaqlk-admin-anomaly-and-rollup";
+    public const string HealthAndDiskGuardKey = "mostaqlk-admin-health-and-disk-guard";
+    public const string PipelineQueue = "pipeline";
+    public const string AnalyticsQueue = "analytics";
+    public const string MaintenanceQueue = "maintenance";
+    public const string EveryMinuteUtcCron = "* * * * *";
+
+    /// <summary>The Admin's own heartbeat: one tick a minute, raised per source by its descriptor floor.</summary>
+    private const int HeartbeatSeconds = 60;
+
+    /// <summary>Cron minute steps that never leave a gap shorter than an hour's roll-over.</summary>
+    private static readonly int[] MinuteSteps = [1, 2, 3, 4, 5, 6, 10, 12, 15, 20, 30, 60];
+
+    private static readonly int[] HourSteps = [1, 2, 3, 4, 6, 8, 12, 24];
+
+    public static void RegisterRecurringJobs(IRecurringJobManager recurringJobs, SourceRegistry sources, ILogger? logger = null)
+    {
+        ArgumentNullException.ThrowIfNull(recurringJobs);
+        ArgumentNullException.ThrowIfNull(sources);
+        var options = new RecurringJobOptions
+        {
+            TimeZone = TimeZoneInfo.Utc,
+            MisfireHandling = MisfireHandlingMode.Ignorable,
+        };
+
+        // One dispatcher pair PER SOURCE, on that source's own floor, instead of one all-source
+        // minute tick: a site whose descriptor tolerates less often must not be polled every minute
+        // just because the heartbeat is. The aggregate keys are removed so a build that registered
+        // them keeps no every-minute all-source job behind.
+        recurringJobs.RemoveIfExists(PipelineDispatcherKey);
+        recurringJobs.RemoveIfExists(LifecycleRePollerDispatcherKey);
+        foreach (var descriptor in sources.All)
+        {
+            var cron = RecurringCronFor(descriptor);
+            Register(
+                $"{PipelineDispatcherKey}:{descriptor.Id.Value}",
+                Job.FromExpression<PipelineJobs>(job => job.PipelineDispatcher(null!, null, descriptor.Id.Value, CancellationToken.None), PipelineQueue),
+                cron);
+            Register(
+                $"{LifecycleRePollerDispatcherKey}:{descriptor.Id.Value}",
+                Job.FromExpression<PipelineJobs>(job => job.LifecycleRePollerDispatcher(null!, null, descriptor.Id.Value, CancellationToken.None), PipelineQueue),
+                cron);
+        }
+
+        Register(
+            ParquetArchiveKey,
+            Job.FromExpression<AnalyticsJobs>(job => job.ParquetArchiveAsync(CancellationToken.None), AnalyticsQueue),
+            "0 3 * * *");
+        Register(
+            DatabaseMaintenanceKey,
+            Job.FromExpression<AnalyticsJobs>(job => job.MaintainDatabaseAsync(CancellationToken.None), MaintenanceQueue),
+            "0 */6 * * *");
+        Register(
+            AnomalyAndRollupKey,
+            Job.FromExpression<AnalyticsJobs>(job => job.RefreshRollupsAsync(CancellationToken.None), AnalyticsQueue),
+            "5 * * * *");
+        Register(
+            HealthAndDiskGuardKey,
+            Job.FromExpression<AnalyticsJobs>(job => job.CheckHealthAndDiskAsync(CancellationToken.None), MaintenanceQueue),
+            "*/30 * * * *");
+
+        void Register(string key, Job job, string cron)
+        {
+            logger?.LogInformation("Registering Hangfire recurring job {JobKey}.", key);
+            recurringJobs.AddOrUpdate(key, job, cron, options);
+            logger?.LogInformation("Registered Hangfire recurring job {JobKey}.", key);
+        }
+    }
+
+    /// <summary>
+    /// The source's declared minimum safe poll interval (<see cref="SourceCadence.ClampPollInterval"/>
+    /// of the Admin heartbeat) as the closest cron schedule that never ticks sooner than it. Steps are
+    /// rounded up to a divisor of their field, because <c>*/7</c> on minutes restarts on the hour and
+    /// would leave a four-minute gap.
+    /// </summary>
+    public static string RecurringCronFor(ISourceDescriptor descriptor)
+    {
+        ArgumentNullException.ThrowIfNull(descriptor);
+        var seconds = descriptor.ClampPollInterval(HeartbeatSeconds);
+        if (seconds <= 60)
+        {
+            return EveryMinuteUtcCron;
+        }
+
+        if (seconds < 3600)
+        {
+            var minutes = RoundUpToStep((seconds + 59) / 60, MinuteSteps);
+            return minutes >= 60 ? "0 * * * *" : $"*/{minutes} * * * *";
+        }
+
+        var hours = RoundUpToStep((seconds + 3599) / 3600, HourSteps);
+        return hours >= 24 ? "0 0 * * *" : $"0 */{hours} * * *";
+    }
+
+    private static int RoundUpToStep(int value, IReadOnlyList<int> steps)
+    {
+        foreach (var step in steps)
+        {
+            if (step >= value)
+            {
+                return step;
+            }
+        }
+
+        return steps[^1];
+    }
+}

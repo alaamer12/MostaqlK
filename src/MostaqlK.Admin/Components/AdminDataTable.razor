@@ -1,0 +1,209 @@
+@using System.Globalization
+@using MostaqlK.Admin.Contracts
+
+<div class="data-table-region">
+    <div class="table-scroll" tabindex="0" role="region" aria-label="@Caption scrollable table">
+        <table class="admin-table">
+            <caption class="sr-only">@Caption</caption>
+            <thead>
+                <tr>
+                    @foreach (var column in Table.Columns)
+                    {
+                        <th scope="col" aria-sort="@AriaSort(column.Key)">
+                            <button type="button" class="table-sort" @onclick="() => SortAsync(column.Key)">
+                                @column.Label
+                                <span aria-hidden="true">@SortGlyph(column.Key)</span>
+                            </button>
+                        </th>
+                    }
+                    @if (ShowInspect)
+                    {
+                        <th scope="col">Action</th>
+                    }
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (var row in VisibleRows)
+                {
+                    <tr>
+                        @foreach (var column in Table.Columns)
+                        {
+                            var value = row.Values.TryGetValue(column.Key, out var raw) ? raw : null;
+                            <td dir="auto">@RenderValue(value, column)</td>
+                        }
+                        @if (ShowInspect)
+                        {
+                            <td>
+                                <button type="button" class="button soft compact" @onclick="() => InspectRequested.InvokeAsync(row)">
+                                    <AdminIcon Name="search" Class="icon-14" /> Inspect
+                                </button>
+                            </td>
+                        }
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+    <div class="table-footer">
+        <span>
+            @if (Table.LoadedCap > 0 && Table.Rows.Count >= Table.LoadedCap)
+            {
+                <text>Showing the first @Table.LoadedCap rows of a larger result (query cap). Refine filters to narrow the result.</text>
+            }
+            else if (Table.TotalCount > Table.Rows.Count)
+            {
+                <text>Showing @Table.Rows.Count of @Table.TotalCount matching rows (loaded cap). Refine filters to narrow the result.</text>
+            }
+            else
+            {
+                <text>Showing @VisibleRows.Count of @Table.Rows.Count loaded rows</text>
+            }
+        </span>
+        @if (Table.Rows.Count == 0)
+        {
+            <span>No records match the active filters.</span>
+        }
+        else
+        {
+            <div class="pagination" aria-label="Table pagination">
+                <button type="button" class="button soft compact" disabled="@(_pageIndex == 0)" @onclick="PreviousPage">Previous</button>
+                <span>Page @(_pageIndex + 1)</span>
+                <button type="button" class="button soft compact" disabled="@(_pageIndex >= TotalPages - 1)" @onclick="NextPage">Next</button>
+            </div>
+        }
+    </div>
+</div>
+
+@code {
+    private const int PageSize = 25;
+    private int _pageIndex;
+    private string? _sortKey;
+    private bool _sortDescending;
+
+    [Parameter, EditorRequired] public DataTable Table { get; set; } = new([], [], 0);
+    [Parameter, EditorRequired] public string Caption { get; set; } = "Analytics records";
+    [Parameter] public EventCallback<TableRow> InspectRequested { get; set; }
+    [Parameter] public bool AllowInspect { get; set; }
+
+    private bool ShowInspect => AllowInspect && InspectRequested.HasDelegate;
+
+    private IReadOnlyList<TableRow> SortedRows
+    {
+        get
+        {
+            if (_sortKey is null)
+            {
+                return Table.Rows;
+            }
+
+            var rows = Table.Rows.ToList();
+            var direction = _sortDescending ? -1 : 1;
+            rows.Sort((left, right) => CompareRows(left, right, _sortKey, direction));
+            return rows;
+        }
+    }
+
+    private IReadOnlyList<TableRow> VisibleRows => SortedRows.Skip(_pageIndex * PageSize).Take(PageSize).ToList();
+    private int TotalPages => Math.Max(1, (int)Math.Ceiling(Table.Rows.Count / (double)PageSize));
+
+    protected override void OnParametersSet()
+    {
+        if (_sortKey is not null && Table.Columns.All(column => column.Key != _sortKey))
+        {
+            _sortKey = null;
+            _sortDescending = false;
+        }
+
+        if (_pageIndex >= TotalPages)
+        {
+            _pageIndex = TotalPages - 1;
+        }
+    }
+
+    private async Task SortAsync(string key)
+    {
+        if (_sortKey == key)
+        {
+            _sortDescending = !_sortDescending;
+        }
+        else
+        {
+            _sortKey = key;
+            _sortDescending = false;
+        }
+
+        _pageIndex = 0;
+        await Task.CompletedTask;
+    }
+
+    private void PreviousPage() => _pageIndex = Math.Max(0, _pageIndex - 1);
+    private void NextPage() => _pageIndex = Math.Min(TotalPages - 1, _pageIndex + 1);
+
+    private static string ValueFor(TableRow row, string key) =>
+        row.Values.TryGetValue(key, out var value) ? value ?? string.Empty : string.Empty;
+
+    private int CompareRows(TableRow left, TableRow right, string key, int direction)
+    {
+        var column = Table.Columns.FirstOrDefault(column => column.Key == key);
+        if (column?.Format?.Equals("numeric", StringComparison.OrdinalIgnoreCase) == true)
+        {
+            var leftNumber = NumericSortValue(left, key);
+            var rightNumber = NumericSortValue(right, key);
+            if (leftNumber is null && rightNumber is null)
+            {
+                return string.Compare(ValueFor(left, key), ValueFor(right, key), StringComparison.OrdinalIgnoreCase) * direction;
+            }
+
+            if (leftNumber is null)
+            {
+                return 1;
+            }
+
+            if (rightNumber is null)
+            {
+                return -1;
+            }
+
+            return leftNumber.Value.CompareTo(rightNumber.Value) * direction;
+        }
+
+        return string.Compare(ValueFor(left, key), ValueFor(right, key), StringComparison.OrdinalIgnoreCase) * direction;
+    }
+
+    private static decimal? NumericSortValue(TableRow row, string key)
+    {
+        var sortKey = "sort:" + key;
+        if (!row.Values.TryGetValue(sortKey, out var value)
+            || string.IsNullOrWhiteSpace(value)
+            || !decimal.TryParse(value, NumberStyles.Number | NumberStyles.AllowExponent, CultureInfo.InvariantCulture, out var number))
+        {
+            return null;
+        }
+
+        return number;
+    }
+
+    private string AriaSort(string key) => _sortKey != key ? "none" : _sortDescending ? "descending" : "ascending";
+
+    private string SortGlyph(string key) => _sortKey != key ? "↕" : _sortDescending ? "↓" : "↑";
+
+    private static RenderFragment RenderValue(string? value, TableColumn column)
+    {
+        if (string.IsNullOrEmpty(value))
+        {
+            return @<span class="missing-value" aria-label="Not available">—</span>;
+        }
+
+        if (value.Length <= 220)
+        {
+            return @<span>@value</span>;
+        }
+
+        return @<details class="long-value">
+            <summary>@Truncate(value)</summary>
+            <span>@value</span>
+        </details>;
+    }
+
+    private static string Truncate(string value) => value[..217] + "…";
+}
