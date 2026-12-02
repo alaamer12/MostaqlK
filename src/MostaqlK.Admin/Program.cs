@@ -87,9 +87,13 @@ public sealed class Program
             }
         });
 
-        builder.Services.AddDataProtection()
+        var dataProtection = builder.Services.AddDataProtection()
             .SetApplicationName("MostaqlK.Admin")
             .PersistKeysToFileSystem(new DirectoryInfo(options.KeysDirectory));
+        if (OperatingSystem.IsWindows())
+        {
+            dataProtection.ProtectKeysWithDpapi();
+        }
         builder.Services.AddSingleton<ISecretProtector, DataProtectionSecretProtector>();
         builder.Services.AddSingleton<IAdminAuditService, AdminAuditService>();
         builder.Services.AddSingleton(new SqliteConnectionFactory(options.LiveDatabasePath, ensureSchema: false));
