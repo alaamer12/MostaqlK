@@ -65,3 +65,9 @@ Desktop.ini
 _site/
 api/
 tools/StressTest/out/
+node_modules
+.astro/
+pb_data/
+scratch/admin-data/
+tools/pocketbase/
+src/lib/pocketbase/generated.ts
