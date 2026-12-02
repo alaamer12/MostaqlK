@@ -7,8 +7,6 @@
 *.userosscache
 *.sln.docstates
 cookies.txt
-*_cookies.txt
-*.qoder-session*
 # Build results and output
 [Bb]in/
 [Oo]bj/
@@ -55,6 +53,27 @@ Desktop.ini
 .env.*
 !.env.example
 
+# Astro, Node, and web build output
+node_modules/
+dist/
+.astro/
+*.tsbuildinfo
+coverage/
+playwright-report/
+test-results/
+artifacts/
+
+# PocketBase runtime data and local binaries
+pb_data/
+tools/pocketbase/
+pocketbase.exe
+pocketbase
+
+# Local planning and agent evidence
+.planner/
+.repertoire/agents/
+scratch/
+
 # IDEs and Editors
 .vscode/
 .idea/
@@ -65,5 +84,18 @@ Desktop.ini
 
 # DocFX generated output
 _site/
-api/
+/api/
 tools/StressTest/out/
+node_modules
+.astro/
+pb_data/
+scratch/admin-data/
+tools/pocketbase/
+src/lib/pocketbase/generated.ts
+
+# Synthetic Admin runtime stores and browser evidence
+.repertoire/progress/*.log
+.repertoire/progress/admin-*/
+.repertoire/progress/ef-design/
+.repertoire/progress/e2e/
+scratch/
