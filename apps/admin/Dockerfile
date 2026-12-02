@@ -36,6 +36,7 @@ USER app
 ENV ASPNETCORE_ENVIRONMENT=Production \
     ASPNETCORE_URLS=http://0.0.0.0:8080 \
     PORT=8080 \
+    Admin__DataRoot=/data \
     DOTNET_RUNNING_IN_CONTAINER=true \
     DOTNET_gcServer=0 \
     DOTNET_GCConserveMemory=9 \

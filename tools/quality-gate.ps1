@@ -28,7 +28,7 @@ param (
     [switch]$Quick,
     [switch]$SkipFormat,
     [switch]$FormatChanged,
-    [string]$JavaSdkDirectory = "D:\Program Files\Java\jdk-17.0.12",
+    [string]$JavaSdkDirectory = $(if ($env:MOSTAQLK_JAVA_SDK) { $env:MOSTAQLK_JAVA_SDK } elseif ($env:JAVA_HOME) { $env:JAVA_HOME } else { "" }),
     [int]$SoakSeconds = 30
 )
 
@@ -130,7 +130,7 @@ Invoke-DotNetTest "AdminTests" "apps/admin/tests/MostaqlK.Admin.Tests/MostaqlK.A
 
 if (-not ($Quick -or $SkipFormat)) {
     Invoke-Step "restore windows assets for format" {
-        dotnet restore apps/maui/apps/maui/MostaqlK.csproj --no-dependencies -p:TargetFrameworks=$target
+        dotnet restore apps/maui/MostaqlK.csproj --no-dependencies -p:TargetFrameworks=$target
     }
 }
 
@@ -156,12 +156,12 @@ if ($Quick -or $SkipFormat) {
             [void]$script:results.Add([pscustomobject]@{ Step = "format desktop (changed files)"; Passed = $true; Seconds = 0 })
         } else {
             Invoke-Step "format desktop whitespace ($($desktopChanged.Count) changed .cs)" {
-                $formatArgs = @("format", "whitespace", "apps/maui/apps/maui/MostaqlK.csproj", "--verify-no-changes", "--no-restore", "--include")
+                $formatArgs = @("format", "whitespace", "apps/maui/MostaqlK.csproj", "--verify-no-changes", "--no-restore", "--include")
                 $formatArgs += $desktopChanged
                 & dotnet @formatArgs
             }
             Invoke-Step "format desktop style ($($desktopChanged.Count) changed .cs)" {
-                $formatArgs = @("format", "style", "apps/maui/apps/maui/MostaqlK.csproj", "--verify-no-changes", "--severity", "warn", "--no-restore", "--include")
+                $formatArgs = @("format", "style", "apps/maui/MostaqlK.csproj", "--verify-no-changes", "--severity", "warn", "--no-restore", "--include")
                 $formatArgs += $desktopChanged
                 & dotnet @formatArgs
             }
@@ -177,10 +177,10 @@ if ($Quick -or $SkipFormat) {
         }
     } else {
         Invoke-Step "format desktop whitespace (verify)" {
-            dotnet format whitespace apps/maui/apps/maui/MostaqlK.csproj --verify-no-changes --no-restore
+            dotnet format whitespace apps/maui/MostaqlK.csproj --verify-no-changes --no-restore
         }
         Invoke-Step "format desktop style (severity warn)" {
-            dotnet format style apps/maui/apps/maui/MostaqlK.csproj --verify-no-changes --severity warn --no-restore
+            dotnet format style apps/maui/MostaqlK.csproj --verify-no-changes --severity warn --no-restore
         }
         Invoke-Step "format web solution (severity warn)" {
             dotnet format apps/admin/apps/admin/MostaqlK.Web.slnx --verify-no-changes --severity warn --no-restore
@@ -191,23 +191,25 @@ if ($Quick -or $SkipFormat) {
 if ($Build) {
     # --- 3. Builds: EnforceCodeStyleInBuild is on in the csproj, so a build IS a style gate ----
     Invoke-Step "restore windows assets (no dependencies)" {
-        dotnet restore apps/maui/apps/maui/MostaqlK.csproj --no-dependencies -p:TargetFrameworks=$target
+        dotnet restore apps/maui/MostaqlK.csproj --no-dependencies -p:TargetFrameworks=$target
     }
     Invoke-Step "restore engine assets" {
         dotnet restore apps/admin/apps/admin/src/MostaqlK.Engine/MostaqlK.Engine.csproj
     }
     $buildFrameworkArgs = @("-p:TargetFrameworks=$target", "--no-restore")
     Invoke-Step "build windows canary" {
-        dotnet build apps/maui/apps/maui/MostaqlK.csproj -f $target -c Debug -p:Channel=canary @buildFrameworkArgs --nologo -v q
+        dotnet build apps/maui/MostaqlK.csproj -f $target -c Debug -p:Channel=canary @buildFrameworkArgs --nologo -v q
     }
     Invoke-Step "build windows stable" {
-        dotnet build apps/maui/apps/maui/MostaqlK.csproj -f $target -c Debug -p:Channel=stable @buildFrameworkArgs --nologo -v q
+        dotnet build apps/maui/MostaqlK.csproj -f $target -c Debug -p:Channel=stable @buildFrameworkArgs --nologo -v q
     }
 }
 
 if ($Android) {
     Invoke-Step "build android" {
-        dotnet build apps/maui/apps/maui/MostaqlK.csproj -f net10.0-android -c Debug -p:TargetFrameworks=net10.0-android -p:JavaSdkDirectory="$JavaSdkDirectory" --nologo -v q
+        $androidArgs = @("build", "apps/maui/MostaqlK.csproj", "-f", "net10.0-android", "-c", "Debug", "-p:TargetFrameworks=net10.0-android", "--nologo", "-v", "q")
+        if (-not [string]::IsNullOrWhiteSpace($JavaSdkDirectory)) { $androidArgs += "-p:JavaSdkDirectory=$JavaSdkDirectory" }
+        dotnet @androidArgs
     }
 }
 

@@ -1,4 +1,4 @@
-﻿using Hangfire;
+using Hangfire;
 using Hangfire.Storage.SQLite;
 using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.Authorization;
@@ -41,6 +41,7 @@ public sealed class Program
     public static async Task Main(string[] args)
     {
         CurrentPlatform.Initialize(AppPlatform.Headless);
+        DotEnvLoader.LoadIfPresent(Directory.GetCurrentDirectory());
         var builder = WebApplication.CreateBuilder(args);
         // Published output carries its own wwwroot; the manifest-backed asset pipeline is a
         // development-time facility and its runtime manifest is deliberately not published.
@@ -50,6 +51,7 @@ public sealed class Program
         }
         builder.Host.ConfigureHostOptions(configure => configure.ShutdownTimeout = TimeSpan.FromSeconds(15));
         var options = builder.Configuration.GetSection(AdminOptions.SectionName).Get<AdminOptions>() ?? new AdminOptions();
+        options.DataRoot = DotEnvLoader.ResolveDataRoot(builder.Configuration, builder.Environment);
         options.AdminEmail = builder.Configuration["ADMIN_EMAIL"] ?? builder.Configuration["AdminBootstrap:Email"];
         options.AdminPassword = builder.Configuration["ADMIN_PASSWORD"] ?? builder.Configuration["AdminBootstrap:Password"];
         var bootstrapConfigured = !string.IsNullOrWhiteSpace(options.AdminEmail) && !string.IsNullOrWhiteSpace(options.AdminPassword);

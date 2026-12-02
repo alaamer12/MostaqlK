@@ -16,7 +16,9 @@ param (
 
     # Re-run the checks against layouts that were already published (iteration without paying
     # ~2 minutes of MSBuild per attempt).
-    [switch]$SkipPublish
+    [switch]$SkipPublish,
+
+    [string]$SmokeDir = ""
 )
 
 $ErrorActionPreference = "Stop"
@@ -28,7 +30,7 @@ $env:MOSTAQLK_DIAG_COM = "1"
 
 $repo = Split-Path (Split-Path (Split-Path $PSScriptRoot -Parent) -Parent) -Parent
 $target = "net10.0-windows10.0.19041.0"
-$smokeDir = Join-Path $repo "scratch\smoke"
+$smokeDir = if ([string]::IsNullOrWhiteSpace($SmokeDir)) { Join-Path ([System.IO.Path]::GetTempPath()) "mostaqlk-smoke" } else { [System.IO.Path]::GetFullPath($SmokeDir) }
 $started = @()
 $launches = @()
 

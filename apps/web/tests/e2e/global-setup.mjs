@@ -60,7 +60,7 @@ function stop(child) {
 export default async function globalSetup() {
   await mkdir(path.join(root, "scratch"), { recursive: true });
   const temporary = await mkdtemp(path.join(root, "scratch", "e2e-"));
-  const dataDir = path.join(temporary, "pb_data");
+  const dataDir = path.join(temporary, "pocketbase-data");
   const pbPort = await freePort();
   const webPort = await freePort();
   const smtpPort = await freePort();

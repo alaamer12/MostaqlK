@@ -1,0 +1,32 @@
+{
+    "generatedAtUtc":  "2026-12-02T17:44:45.7619708+00:00",
+    "repository":  "F:\\Projects\\Mobile\\CSharp\\MostaqlK",
+    "passed":  true,
+    "results":  [
+                    {
+                        "Step":  "ParserTests",
+                        "Passed":  true,
+                        "Seconds":  14
+                    },
+                    {
+                        "Step":  "CrashPathTests",
+                        "Passed":  true,
+                        "Seconds":  3
+                    },
+                    {
+                        "Step":  "DbMigrationTests",
+                        "Passed":  true,
+                        "Seconds":  12
+                    },
+                    {
+                        "Step":  "EngineTests",
+                        "Passed":  true,
+                        "Seconds":  11
+                    },
+                    {
+                        "Step":  "AdminTests",
+                        "Passed":  true,
+                        "Seconds":  333
+                    }
+                ]
+}
