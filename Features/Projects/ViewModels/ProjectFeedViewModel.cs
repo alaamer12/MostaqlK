@@ -1,4 +1,4 @@
-using System.Collections.ObjectModel;
+﻿using System.Collections.ObjectModel;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Microsoft.Extensions.DependencyInjection;
@@ -44,11 +44,11 @@ public sealed partial class ProjectFeedViewModel : ObservableObject
     private readonly GlobalAppStatusService _globalStatus;
     private readonly ISettingsRepository _settings;
     private readonly PlatformEnablement _enablement;
-    private SourceId _source = SourceId.Default;
+    private SourceId _source = SourceId.LegacyDefaultSource;
 
     // Generation-checked batch apply guard (renderer side of the store's contract): a snapshot
     // older than what was already painted for this source is DROPPED, never applied.
-    private SourceId _lastAppliedSource = SourceId.Default;
+    private SourceId _lastAppliedSource = SourceId.LegacyDefaultSource;
     private long _lastAppliedGeneration = -1;
 
     // The settle mount plays ONCE per source switch: armed by SwitchSource, consumed by the first

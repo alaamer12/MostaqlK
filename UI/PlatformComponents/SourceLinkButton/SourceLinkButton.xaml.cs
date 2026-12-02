@@ -1,4 +1,4 @@
-using System.Windows.Input;
+﻿using System.Windows.Input;
 using MostaqlK.Core.Sources;
 using MostaqlK.UI.DesignSystem.BrandTokens;
 
@@ -83,7 +83,7 @@ public partial class SourceLinkButton : ContentView
             return;
         }
 
-        var sourceId = _tokens?.CurrentSource ?? SourceId.Default;
+        var sourceId = _tokens?.CurrentSource ?? SourceId.LegacyDefaultSource;
         if (registry.TryGet(sourceId, out var descriptor))
         {
             LinkLabel.Text = $"عرض في {descriptor.DisplayNameAr}";

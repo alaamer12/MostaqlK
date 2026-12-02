@@ -1,0 +1,97 @@
+---
+import Alert from "../../../ui/adaptive/Alert.astro";
+import Button from "../../../ui/adaptive/Button.astro";
+import EmptyNotice from "../../../ui/adaptive/EmptyNotice.astro";
+import AccountPageFrame from "../components/AccountPageFrame.astro";
+import HistoryEntry from "../components/HistoryEntry.astro";
+import { formatArabicNumber } from "../facts/format";
+
+interface Props {
+  csrf: string;
+  filter: "all" | "completed" | "in_progress" | "bookmarked";
+  rows: Array<{
+    lesson: import("../../../lib/pocketbase/generated").LessonsResponse;
+    status: import("../../../lib/pocketbase/generated").LessonActivityStatusOptions;
+    positionSec: number;
+    completedAt?: string | undefined;
+    bookmarkedAt?: string | undefined;
+    platformName?: string | undefined;
+  }>;
+  historyError: string | null;
+  bookmarksError: string | null;
+  platformsError: string | null;
+}
+
+const { csrf, filter, rows, historyError, bookmarksError, platformsError } = Astro.props;
+const filters = [
+  { value: "all", label: "الكل" },
+  { value: "in_progress", label: "قيد التعلّم" },
+  { value: "completed", label: "المكتملة" },
+  { value: "bookmarked", label: "المحفوظة" },
+] as const;
+const hasRows = rows.length > 0;
+const blockingError = filter === "bookmarked"
+  ? bookmarksError
+  : filter === "all" && !hasRows
+    ? historyError ?? bookmarksError
+    : filter !== "all" && !hasRows
+      ? historyError
+      : null;
+const emptyTitle = filter === "bookmarked"
+  ? "لا توجد دروس محفوظة بعد"
+  : filter === "completed"
+    ? "لم تُكمل أي درس بعد"
+    : filter === "in_progress"
+      ? "لا يوجد درس قيد المتابعة"
+      : "سجل تعلّمك فارغ";
+const emptyDescription = filter === "bookmarked"
+  ? "احفظ درساً من صفحة مشاهدته ليظهر هنا للرجوع إليه لاحقاً."
+  : "ابدأ درساً قصيراً، وسيظهر موضع المتابعة أو الإكمال هنا تلقائياً.";
+---
+
+<AccountPageFrame currentPath="/profile/history" currentLabel="سجل التعلّم" csrf={csrf}>
+  <h1>سجل التعلّم</h1>
+  <p>هذا السجل مبني على نشاط حسابك ومحفوظاتك الفعلية. الدروس غير المنشورة أو التابعة لحسابات أخرى لا تظهر هنا.</p>
+
+  <nav class="app-cluster" aria-label="فلترة سجل التعلّم">
+    {filters.map((item) => (
+      <a
+        href={item.value === "all" ? "/profile/history" : `/profile/history?filter=${item.value}`}
+        aria-current={filter === item.value ? "page" : undefined}
+      >{item.label}</a>
+    ))}
+  </nav>
+  <p role="status" aria-live="polite">{formatArabicNumber(rows.length)} نتيجة ضمن الفلتر الحالي.</p>
+
+  {platformsError ? <Alert variant="warning" title="أسماء المنصات غير متاحة">{platformsError} السجل نفسه ما زال معروضاً دون أسماء المنصات.</Alert> : null}
+  {historyError && hasRows ? <Alert variant="warning" title="جزء من النشاط غير متاح">{historyError} نعرض السجلات المتاحة فقط.</Alert> : null}
+  {bookmarksError && hasRows ? <Alert variant="warning" title="جزء من المحفوظات غير متاح">{bookmarksError} نعرض السجلات المتاحة فقط.</Alert> : null}
+
+  {blockingError ? (
+    <EmptyNotice title="تعذر تحميل هذا الجزء من السجل" description={blockingError}>
+      <Button href={`/profile/history${filter === "all" ? "" : `?filter=${filter}`}`} variant="secondary">إعادة المحاولة</Button>
+    </EmptyNotice>
+  ) : !hasRows ? (
+    <EmptyNotice title={emptyTitle} description={emptyDescription}>
+      {filter === "all" ? <Button href="/lessons">اختر درساً وابدأ</Button> : <Button href="/profile/history" variant="secondary">عرض كل السجل</Button>}
+    </EmptyNotice>
+  ) : (
+    <div class="app-account-content">
+      {rows.map((row) => (
+        <HistoryEntry
+          lesson={row.lesson}
+          status={row.status}
+          positionSec={row.positionSec}
+          completedAt={row.completedAt}
+          bookmarkedAt={row.bookmarkedAt}
+          platformName={row.platformName}
+        />
+      ))}
+    </div>
+  )}
+
+  <div class="app-cluster">
+    <Button href="/profile" variant="ghost">العودة إلى الملف الشخصي</Button>
+    <Button href="/profile/security" variant="ghost">أمان الحساب</Button>
+  </div>
+</AccountPageFrame>

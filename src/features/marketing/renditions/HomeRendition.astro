@@ -1,0 +1,178 @@
+---
+import Button from "../../../ui/adaptive/Button.astro";
+import Card from "../../../ui/adaptive/Card.astro";
+import Icon from "../../../ui/adaptive/Icon.astro";
+import Link from "../../../ui/adaptive/Link.astro";
+import ResponsiveImage from "../../../ui/adaptive/ResponsiveImage.astro";
+import LessonPreviewView from "../views/LessonPreviewView.astro";
+import PlatformRailView from "../views/PlatformRailView.astro";
+import ReleaseBridgeView from "../views/ReleaseBridgeView.astro";
+import type { HomeFact } from "../facts/types";
+
+interface Props {
+  fact: HomeFact;
+}
+
+const { fact } = Astro.props;
+const journey = [
+  {
+    title: "جهّز حسابك ومسارك",
+    body:
+      "اختر مجالاً واحداً تستطيع شرحه، واكتب نبذة قصيرة توضح المشكلة التي تحلها والنتيجة التي تقدمها. راجع الأمثلة المنشورة على المنصة التي تستهدفها، بدلاً من نسخ وصف عام لا يشرح قيمة عملك.",
+  },
+  {
+    title: "ابنِ دليلاً على مهارتك",
+    body:
+      "لا تحتاج إلى انتظار عميل سابق لتبدأ. أنشئ نموذجاً صغيراً يحل مشكلة حقيقية، واشرح قراراتك والقيود التي تعاملت معها. المعرض القوي يبيّن طريقة تفكيرك، لا عدد الصور فقط.",
+  },
+  {
+    title: "اكتب عرضاً مرتبطاً بالمشروع",
+    body:
+      "ابدأ بفهم الطلب، ثم اذكر ما ستفعله وكيف ستتحقق من النتيجة. ناقش السعر والمدة بناءً على نطاق واضح، وتجنب الوعود التي لا تستطيع قياسها. راجع الدرس المناسب للمنصة قبل الإرسال.",
+  },
+  {
+    title: "سلّم وراجع النتيجة",
+    body:
+      "اتفق على نقاط التسليم وطريقة المراجعة، واحفظ ما يلزم لإثبات نطاق العمل. بعد التسليم، اطلب ملاحظات محددة تستفيد منها في المشروع التالي. التقييم الجيد نتيجة عمل واضح وتواصل منضبط، لا مجرد جملة في العرض.",
+  },
+];
+---
+
+<main id="main-content">
+  <section class="app-hero">
+    <div class="app-container app-hero__grid">
+      <div>
+        <span class="app-eyebrow">أكاديمية عربية قصيرة للعمل الحر</span>
+        <h1>تعلم العمل الحر بخطوات عملية</h1>
+        <p class="app-hero__lead">
+          من فهم المنصة وبناء معرض الأعمال إلى كتابة عرض محدد وإدارة التسليم، تمنحك مستقلك
+          دروساً قصيرة يمكنك تطبيقها فوراً. وبعد أن تبني مهارتك، يساعدك تطبيق Windows على
+          رصد مشاريع مستقل وحفظ تفاصيلها محلياً.
+        </p>
+        <div class="app-hero__actions">
+          <Button href="/lessons" size="large">
+            <Icon name="book" />
+            ابدأ التعلم
+          </Button>
+          <Button href="/download" variant="secondary" size="large">
+            <Icon name="download" />
+            حمّل تطبيق Windows
+          </Button>
+        </div>
+        <div class="app-hero__proof">
+          <span>أربع منصات للتعلّم</span>
+          <span>دروس عملية منشورة</span>
+          <span>تطبيق محلي لـ Windows x64</span>
+        </div>
+      </div>
+      <div class="app-hero__media">
+        <div class="app-reel">
+          <ResponsiveImage
+            family="freelancer-portrait-in-workspace"
+            alt="صورة توضيحية لرجل يتعلم العمل الحر في مساحة عمل دافئة أمام حاسوب محمول"
+            sizes="(min-width: 62rem) 22rem, 18rem"
+            loading="eager"
+            fetchpriority="high"
+          />
+          <div class="app-reel__overlay">
+            <strong>من الفكرة إلى التنفيذ</strong>
+            <span>صورة توضيحية لمساحة عمل، وليست مقطع فيديو أو مستخدماً حقيقياً.</span>
+          </div>
+        </div>
+        <p class="app-reel__note">
+          اقرأ الدرس، طبّق خطوة واحدة، ثم راجع النتيجة. هذا هو الإيقاع الذي صُممت حوله الأكاديمية.
+        </p>
+      </div>
+    </div>
+  </section>
+
+  <PlatformRailView branch={fact.platforms} />
+
+  <section class="app-section" id="journey">
+    <div class="app-container">
+      <div class="app-section-heading">
+        <h2>كيف تتعلم العمل الحر في أربع خطوات؟</h2>
+        <p>
+          المسار ليس وعداً بوصولك إلى عميل خلال مدة محددة، بل ترتيب عملي لما تحتاج إلى تجربته
+          ومراجعته. ابدأ بالخطوة التي تفتقدها حالياً، وارجع إلى الدرس عندما تحتاج إلى مثال أو شرح أعمق.
+        </p>
+      </div>
+      <ol class="app-step-grid">
+        {journey.map((step, index) => (
+          <Card as="li" class="app-step">
+            <span class="app-step__number">{String(index + 1).padStart(2, "0")}</span>
+            <h3>{step.title}</h3>
+            <p>{step.body}</p>
+          </Card>
+        ))}
+      </ol>
+      <div class="app-prose">
+        <p>
+          كل خطوة تنتج شيئاً يمكنك استخدامه: وصفاً واضحاً، نموذجاً عملياً، عرضاً مخصصاً، أو اتفاق تسليم.
+          لا تقفز إلى عرض السعر قبل أن تعرف النطاق، ولا تنشر معرضاً فارغاً ثم تأمل أن يخمّن العميل
+          ما تستطيع فعله. التفاصيل الصغيرة هي ما يجعل قرارك قابلاً للمراجعة، وهي أيضاً ما يمنحك
+          أساساً للتحسين في المحاولة التالية.
+        </p>
+      </div>
+    </div>
+  </section>
+
+  <LessonPreviewView branch={fact.lessons} />
+
+  <section class="app-section" id="comparison">
+    <div class="app-container">
+      <div class="app-section-heading">
+        <h2>كيف يغيّر الدرس الواحد طريقة عملك؟</h2>
+        <p>
+          الفرق ليس في عدد الكلمات التي تكتبها، بل في أن تشرح ما فهمته من المشروع وما ستقدمه تحديداً.
+          هذه مقارنة تعليمية عامة، وليست عرضاً حقيقياً أو تقييماً لعميل.
+        </p>
+      </div>
+      <div class="app-comparison">
+        <Card class="app-comparison__panel app-comparison__panel--negative">
+          <h3>عرض عام لا يوضح النتيجة</h3>
+          <p>
+            «لدي خبرة كبيرة وسأنجز المهمة بسرعة وبأفضل سعر.» لا يوضح هذا الأسلوب فهم الطلب،
+            ولا حجم العمل، ولا طريقة التحقق. غالباً ما يترك صاحب المشروع أمامه أسئلة أكثر
+            مما يمنحه أسباباً للرد.
+          </p>
+        </Card>
+        <Card class="app-comparison__panel app-comparison__panel--positive">
+          <h3>عرض يشرح النطاق والخطوة التالية</h3>
+          <p>
+            ابدأ بما فهمته، حدد ما ستسلمه، اذكر ما تحتاجه من العميل، ثم اقترح خطوة أولى صغيرة.
+            إذا كان السعر أو المدة مشروطين بنطاق غير واضح، فاشرح ذلك بدلاً من إخفائه في جملة عامة.
+          </p>
+        </Card>
+      </div>
+      <div class="app-prose">
+        <h3>التطبيق يحتاج إلى مراجعة، لا إلى حفظ نص</h3>
+        <p>
+          بعد قراءة الدرس، افتح مشروعاً حقيقياً واكتب مسودة مرتبطة به. اسأل نفسك: هل فهمت المطلوب؟
+          هل يمكن لصاحب المشروع معرفة ما سيستلمه؟ هل ذكرت ما تحتاجه قبل البدء؟ ثم عد إلى الدرس
+          وصحح المسودة. بهذه الطريقة تتحول المعلومة إلى عادة عمل، بدلاً من أن تبقى ملاحظة في قائمة.
+        </p>
+      </div>
+    </div>
+  </section>
+
+  <ReleaseBridgeView branch={fact.release} />
+
+  <section class="app-section app-section--muted" id="guest-progress">
+    <div class="app-container app-container--narrow">
+      <div class="app-section-heading">
+        <h2>تعلّم كضيف أو احفظ تقدمك في حساب</h2>
+        <p>
+          يمكنك قراءة الدروس ومتابعتها دون إنشاء حساب. يُحفظ تقدم الضيف في متصفحك، وقد يُفقد إذا
+          مسحت بيانات الموقع أو استخدمت جهازاً آخر. الحساب الاختياري يتيح مزامنة تقدم التعلم
+          والعلامات المرجعية عبر الموقع، ولا يزامن مشاريع تطبيق سطح المكتب.
+        </p>
+      </div>
+      <div class="app-cluster">
+        <Button href="/signup">إنشاء حساب اختياري</Button>
+        <Button href="/lessons" variant="secondary">تصفح الدروس كضيف</Button>
+        <Link href="/privacy">اقرأ سياسة الخصوصية</Link>
+      </div>
+    </div>
+  </section>
+</main>

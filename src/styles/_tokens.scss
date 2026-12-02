@@ -1,0 +1,73 @@
+@use "sass:list";
+@use "sass:map";
+@use "values" as *;
+
+:root {
+  --color-canvas: #{$canvas};
+  --color-canvas-muted: #{$canvas-muted};
+  --color-surface: #{$surface};
+  --color-ink: #{$ink};
+  --color-ink-muted: #{$ink-muted};
+  --color-ink-subtle: #{$ink-subtle};
+  --color-border: #{$border};
+  --color-border-strong: #{$border-strong};
+  --color-primary: #{$primary};
+  --color-primary-hover: #{$primary-hover};
+  --color-primary-soft: #{$primary-soft};
+  --color-focus: #{$focus};
+  --color-positive: #{$positive};
+  --color-positive-soft: #{$positive-soft};
+  --color-warning: #{$warning};
+  --color-warning-soft: #{$warning-soft};
+  --color-danger: #{$danger};
+  --color-danger-soft: #{$danger-soft};
+  --color-overlay: #{$overlay};
+
+  --font-body: #{$font-body};
+  --font-display: #{$font-display};
+
+  --space-1: #{$space-1};
+  --space-2: #{$space-2};
+  --space-3: #{$space-3};
+  --space-4: #{$space-4};
+  --space-5: #{$space-5};
+  --space-6: #{$space-6};
+  --space-8: #{$space-8};
+  --space-10: #{$space-10};
+  --space-12: #{$space-12};
+  --space-16: #{$space-16};
+  --space-20: #{$space-20};
+  --space-24: #{$space-24};
+
+  --radius-sm: #{$radius-sm};
+  --radius-md: #{$radius-md};
+  --radius-lg: #{$radius-lg};
+  --radius-xl: #{$radius-xl};
+  --radius-pill: #{$radius-pill};
+
+  --shadow-sm: #{$shadow-sm};
+  --shadow-md: #{$shadow-md};
+  --shadow-lg: #{$shadow-lg};
+
+  --ease: #{$ease};
+  --ease-enter: #{$ease-enter};
+  --duration-fast: #{$duration-fast};
+  --duration-base: #{$duration-base};
+  --duration-slow: #{$duration-slow};
+
+  --container-max: #{$container-max};
+  --container-narrow: #{$container-narrow};
+  --header-height: #{$header-height};
+
+  --platform-accent: #{list.nth(map.get($platform-colors, mostaql), 1)};
+  --platform-ink: #{list.nth(map.get($platform-colors, mostaql), 2)};
+  --platform-soft: #{list.nth(map.get($platform-colors, mostaql), 3)};
+}
+
+@each $name, $colors in $platform-colors {
+  [data-platform="#{$name}"] {
+    --platform-accent: #{list.nth($colors, 1)};
+    --platform-ink: #{list.nth($colors, 2)};
+    --platform-soft: #{list.nth($colors, 3)};
+  }
+}

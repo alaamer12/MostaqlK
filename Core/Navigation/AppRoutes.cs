@@ -41,7 +41,7 @@ public static class AppRoutes
     /// DETAIL route like ProjectDetails, because an <c>ISourcePageContribution</c> navigates a relative
     /// route and absolute <c>//</c> routing to a non-ShellContent route throws.
     /// </summary>
-    public const string ProfilePageName = "ProfilePage";
+    public const string ProfilePageName = AppRouteNames.ProfilePageName;
     /// <summary>
     /// Dev-only settings-shapes gallery (the CRAFT harness of the settings plugin system).
     /// Registered as a plain route and reachable only through <c>--default-page=settings-shapes</c>
@@ -75,7 +75,7 @@ public static class AppRoutes
     /// deep links produced by older builds keep resolving.
     /// </summary>
     public static AppRoute ProjectDetails(SourceId source, long projectId) =>
-        source == SourceId.Default
+        source == SourceId.LegacyDefaultSource
             ? new($"{ProjectDetailsPageName}?{ProjectIdQueryParam}={projectId}")
             : new($"{ProjectDetailsPageName}?{SourceIdQueryParam}={Uri.EscapeDataString(source.Value)}&{ProjectIdQueryParam}={projectId}");
 

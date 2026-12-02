@@ -1,0 +1,134 @@
+---
+import { actions, isInputError } from "astro:actions";
+import type { StudioLesson } from "../../../lib/repositories/studio.repository";
+import type {
+  ExperienceLevelsResponse,
+  InterestTopicsResponse,
+  LessonTopicsResponse,
+  PlatformsResponse,
+} from "../../../lib/pocketbase/generated";
+import Alert from "../../../ui/adaptive/Alert.astro";
+import Button from "../../../ui/adaptive/Button.astro";
+import Choice from "../../../ui/adaptive/Choice.astro";
+import Field from "../../../ui/adaptive/Field.astro";
+import Input from "../../../ui/adaptive/Input.astro";
+import Select from "../../../ui/adaptive/Select.astro";
+import Textarea from "../../../ui/adaptive/Textarea.astro";
+
+interface Props {
+  lesson: StudioLesson | null;
+  platforms: PlatformsResponse[];
+  interests: InterestTopicsResponse[];
+  topics: LessonTopicsResponse[];
+  levels: ExperienceLevelsResponse[];
+  csrf: string;
+}
+
+const { lesson, platforms, interests, topics, levels, csrf } = Astro.props;
+const result = Astro.getActionResult(actions.studio.saveLesson);
+const inputErrors = isInputError(result?.error) ? result.error.fields : {};
+
+function localDate(value?: string): string {
+  if (!value) return "";
+  const date = new Date(value);
+  return Number.isNaN(date.valueOf()) ? "" : date.toISOString().slice(0, 16);
+}
+---
+
+<form method="POST" action={actions.studio.saveLesson} enctype="multipart/form-data" class="app-editor">
+  <input type="hidden" name="csrf" value={csrf} />
+  {lesson ? <input type="hidden" name="id" value={lesson.id} /> : null}
+  {result?.error ? <Alert variant="danger" title="تعذر حفظ الدرس">{result.error.message}{Object.keys(inputErrors).length ? <ul>{Object.entries(inputErrors).map(([field, messages]) => <li>{field}: {messages.join("، ")}</li>)}</ul> : null}</Alert> : null}
+  {result && !result.error ? <Alert variant="positive" title="تم الحفظ">حُفظت بيانات الدرس والعلاقات.</Alert> : null}
+
+  <div class="app-form-grid">
+    <Field label="عنوان الدرس" htmlFor="lesson-title" required hint="يبدأ بالكلمة المفتاحية ويظهر كعنوان H1.">
+      <Input id="lesson-title" name="title" value={lesson?.title ?? ""} minlength={10} maxlength={80} required />
+    </Field>
+    <Field label="حالة النشر" htmlFor="lesson-status" required>
+      <Select id="lesson-status" name="status" required>
+        <option value="draft" selected={!lesson || lesson.status === "draft"}>مسودة</option>
+        <option value="published" selected={lesson?.status === "published"}>منشور</option>
+      </Select>
+    </Field>
+    <Field label="عنوان SEO" htmlFor="lesson-seo-title" required hint="30–60 حرفاً، ويبدأ بالكلمة المفتاحية.">
+      <Input id="lesson-seo-title" name="seoTitle" value={lesson?.seoTitle ?? ""} minlength={30} maxlength={60} required />
+    </Field>
+    <Field label="الرابط الدائم" htmlFor="lesson-slug" required hint="أحرف لاتينية صغيرة وأرقام وشرطات فقط.">
+      <Input id="lesson-slug" name="slug" value={lesson?.slug ?? ""} pattern="[a-z0-9-]{3,100}" required dir="ltr" />
+    </Field>
+    <Field label="العنوان الفرعي" htmlFor="lesson-headline">
+      <Input id="lesson-headline" name="headline" value={lesson?.headline ?? ""} maxlength={160} />
+    </Field>
+    <Field label="المدة بالثواني" htmlFor="lesson-duration" required>
+      <Input id="lesson-duration" name="durationSec" type="number" value={lesson?.durationSec ?? 120} min={30} max={7200} required />
+    </Field>
+    <Field label="المنصة" htmlFor="lesson-platform" required>
+      <Select id="lesson-platform" name="platform" required>
+        {platforms.map((platform) => <option value={platform.id} selected={lesson?.platform === platform.id}>{platform.nameAr}</option>)}
+      </Select>
+    </Field>
+    <Field label="مجال الاهتمام" htmlFor="lesson-interest" required>
+      <Select id="lesson-interest" name="interest" required>
+        {interests.map((interest) => <option value={interest.id} selected={lesson?.interest === interest.id}>{interest.nameAr}</option>)}
+      </Select>
+    </Field>
+    <Field label="مستوى الخبرة" htmlFor="lesson-level" required>
+      <Select id="lesson-level" name="level" required>
+        {levels.map((level) => <option value={level.id} selected={lesson?.level === level.id}>{level.nameAr}</option>)}
+      </Select>
+    </Field>
+    <Field label="ترتيب العرض" htmlFor="lesson-sort" required>
+      <Input id="lesson-sort" name="sort" type="number" value={lesson?.sort ?? 0} min={0} required />
+    </Field>
+    <Field label="تاريخ النشر" htmlFor="lesson-published-at" hint="مطلوب عند اختيار منشور.">
+      <Input id="lesson-published-at" name="publishedAt" type="datetime-local" value={localDate(lesson?.publishedAt)} />
+    </Field>
+  </div>
+
+  <fieldset class="app-filter-group">
+    <legend>موضوعات الدرس</legend>
+    <div class="app-choice-grid">
+      {topics.map((topic) => (
+        <Choice label={topic.nameAr} name="topics" value={topic.id} checked={lesson?.topics.includes(topic.id) ?? false} />
+      ))}
+    </div>
+  </fieldset>
+
+  <Field label="الملخص القصير" htmlFor="lesson-summary" required hint="40–240 حرفاً.">
+    <Textarea id="lesson-summary" name="summary" minlength={40} maxlength={240} required>{lesson?.summary ?? ""}</Textarea>
+  </Field>
+  <Field label="وصف SEO" htmlFor="lesson-meta-description" required hint="30–160 حرفاً ويبدأ بالكلمة المفتاحية.">
+    <Textarea id="lesson-meta-description" name="metaDescription" minlength={30} maxlength={160} required>{lesson?.metaDescription ?? ""}</Textarea>
+  </Field>
+  <Field label="محتوى الدرس (Markdown)" htmlFor="lesson-content" required hint="500 حرف على الأقل، ويُنظّف HTML قبل العرض.">
+    <Textarea id="lesson-content" name="content" minlength={500} maxlength={50000} required>{lesson?.content ?? ""}</Textarea>
+  </Field>
+  <Field label="النص البديل / Captions" htmlFor="lesson-transcript">
+    <Textarea id="lesson-transcript" name="transcript" maxlength={50000}>{lesson?.transcript ?? ""}</Textarea>
+  </Field>
+
+  <div class="app-form-grid">
+    <Field label="نوع الوسيط" htmlFor="lesson-media-kind" required>
+      <Select id="lesson-media-kind" name="mediaKind" required>
+        <option value="none" selected={!lesson || lesson.mediaKind === "none"}>نصي فقط</option>
+        <option value="upload" selected={lesson?.mediaKind === "upload"}>ملف مرفوع</option>
+        <option value="external" selected={lesson?.mediaKind === "external"}>رابط خارجي HTTPS</option>
+      </Select>
+    </Field>
+    <Field label="رابط الوسيط الخارجي" htmlFor="lesson-media-url">
+      <Input id="lesson-media-url" name="mediaUrl" type="url" value={lesson?.mediaUrl ?? ""} placeholder="https://" dir="ltr" />
+    </Field>
+    <Field label="ملف الوسيط" htmlFor="lesson-media-file" hint="MP4 أو WebM. اتركه فارغاً للوسيط النصي أو الخارجي.">
+      <Input id="lesson-media-file" name="mediaFile" type="file" accept="video/mp4,video/webm,video/quicktime" />
+    </Field>
+    <Field label="صورة غلاف" htmlFor="lesson-poster" hint="JPEG أو PNG أو WebP، بحد أقصى 5MB.">
+      <Input id="lesson-poster" name="poster" type="file" accept="image/jpeg,image/png,image/webp" />
+    </Field>
+  </div>
+
+  <div class="app-cluster">
+    <Button type="submit">حفظ الدرس</Button>
+    <Button href="/studio/lessons" variant="secondary">إلغاء</Button>
+  </div>
+</form>

@@ -1,0 +1,279 @@
+---
+import { actions } from "astro:actions";
+import Alert from "../../../ui/adaptive/Alert.astro";
+import Button from "../../../ui/adaptive/Button.astro";
+import Field from "../../../ui/adaptive/Field.astro";
+import Icon from "../../../ui/adaptive/Icon.astro";
+import Input from "../../../ui/adaptive/Input.astro";
+import Link from "../../../ui/adaptive/Link.astro";
+import Select from "../../../ui/adaptive/Select.astro";
+import Textarea from "../../../ui/adaptive/Textarea.astro";
+import {
+  contactReasons,
+  type ContactFieldErrors,
+  type ContactFieldName,
+  type ContactFormBranch,
+  type ContactFormValues,
+} from "../facts/contact";
+
+interface Props {
+  branch: Exclude<ContactFormBranch, "success">;
+  csrf: string;
+  values: ContactFormValues;
+  fieldErrors: ContactFieldErrors;
+  firstInvalidField: ContactFieldName | null;
+  notice: "csrf" | null;
+  recoveryRequested: boolean;
+}
+
+const {
+  branch,
+  csrf,
+  values,
+  fieldErrors,
+  firstInvalidField,
+  notice,
+  recoveryRequested,
+} = Astro.props;
+
+const fieldOrder: ContactFieldName[] = ["name", "email", "reason", "subject", "message"];
+const invalidFields = fieldOrder.filter((field) => fieldErrors[field]);
+const feedback = {
+  initial: null,
+  invalid: {
+    variant: "danger" as const,
+    title: notice === "csrf" ? "تعذر التحقق من النموذج" : "راجع الحقول قبل الإرسال",
+    message: notice === "csrf"
+      ? "انتهت صلاحية النموذج. أعد تحميل الصفحة، ثم راجع الحقول وحاول مجدداً."
+      : "لم تُرسل الرسالة بعد. صحّح الحقول المميزة أدناه، ثم أعد المحاولة.",
+  },
+  failure: {
+    variant: "danger" as const,
+    title: notice === "csrf" ? "انتهت صلاحية النموذج" : "لم يكتمل إرسال الرسالة",
+    message: notice === "csrf"
+      ? "أعد تحميل صفحة التواصل قبل المحاولة التالية. بياناتك غير السرية ما زالت محفوظة في النموذج."
+      : "لم نتمكن من تأكيد اكتمال حفظ الطلب وإرساله إلى الفريق. راجع بياناتك ثم أعد المحاولة؛ إذا استمرت المشكلة، راجع الأسئلة الشائعة.",
+  },
+  "rate-limited": {
+    variant: "warning" as const,
+    title: "تم بلوغ حد المحاولات",
+    message: "أرسلت محاولات كثيرة خلال فترة قصيرة. انتظر قليلاً قبل إعادة المحاولة، ولا ترسل الرسالة أكثر من مرة.",
+  },
+}[branch];
+
+const submitLabel = branch === "failure"
+  ? "إعادة المحاولة"
+  : branch === "rate-limited"
+    ? "إعادة المحاولة بعد الانتظار"
+    : "إرسال الرسالة";
+const feedbackShouldFocus = Boolean(feedback) && !(branch === "invalid" && firstInvalidField);
+
+function describedBy(id: string, hasHint: boolean, hasError: boolean): string | undefined {
+  const ids = [hasHint ? `${id}-hint` : null, hasError ? `${id}-error` : null].filter(Boolean);
+  return ids.length > 0 ? ids.join(" ") : undefined;
+}
+
+function errorProps(error: string | undefined): { error?: string } {
+  return error ? { error } : {};
+}
+
+function autofocusProps(field: ContactFieldName): { autofocus?: boolean } {
+  return firstInvalidField === field ? { autofocus: true } : {};
+}
+---
+
+<section
+  id="contact-form"
+  class="contact-form-card"
+  aria-labelledby="contact-form-title"
+  aria-describedby="contact-form-intro"
+>
+  <div class="contact-form-card__header">
+    <span class="contact-form-card__mark" aria-hidden="true"><Icon name="book" size={22} /></span>
+    <div>
+      <h2 id="contact-form-title">تواصل مع مستقلك: أرسل رسالة</h2>
+      <p id="contact-form-intro">
+        اكتب سؤالك أو ملاحظتك في نموذج واحد. نحفظ الرسالة كطلب دعم ثم نرسلها إلى الفريق، ويظهر التأكيد هنا فقط بعد اكتمال المسار.
+      </p>
+    </div>
+  </div>
+
+  {feedback ? (
+    <div
+      class="contact-feedback"
+      tabindex="-1"
+      data-contact-feedback
+      {...(feedbackShouldFocus ? { autofocus: true } : {})}
+    >
+      <Alert variant={feedback.variant} title={feedback.title} role="alert">
+        <p>{feedback.message}</p>
+        {invalidFields.length > 0 ? (
+          <ul class="contact-feedback__fields">
+            {invalidFields.map((field) => (
+              <li><Link href={`#contact-${field}`}>{fieldErrors[field]}</Link></li>
+            ))}
+          </ul>
+        ) : null}
+        {notice === "csrf" ? <p><Link href={values.reason === "password-recovery" ? "/contact?reason=password-recovery" : "/contact"}>إعادة تحميل صفحة التواصل</Link></p> : null}
+      </Alert>
+    </div>
+  ) : null}
+
+  {recoveryRequested ? (
+    <Alert variant="info" title="طلب استعادة كلمة المرور" role="note">
+      أدخل بريد الحساب ووصف المشكلة فقط. لا تكتب كلمة المرور أو أي رمز استعادة في هذه الرسالة.
+    </Alert>
+  ) : null}
+
+  <form
+    class="contact-form"
+    method="post"
+    action={actions.contact.send}
+    data-contact-form
+    aria-describedby="contact-form-privacy"
+  >
+    <input type="hidden" name="csrf" value={csrf} />
+
+    <div class="contact-form__row">
+      <Field
+        label="الاسم"
+        htmlFor="contact-name"
+        hint="الاسم الذي تود أن يناديك به الفريق."
+        required
+        {...errorProps(fieldErrors.name)}
+      >
+        <Input
+          id="contact-name"
+          name="name"
+          type="text"
+          value={values.name}
+          required
+          minlength={2}
+          maxlength={80}
+          autocomplete="name"
+          invalid={Boolean(fieldErrors.name)}
+          aria-describedby={describedBy("contact-name", true, Boolean(fieldErrors.name))}
+          {...autofocusProps("name")}
+        />
+      </Field>
+
+      <Field
+        label="البريد الإلكتروني"
+        htmlFor="contact-email"
+        hint="نستخدمه للرد على طلبك عند الحاجة إلى توضيح."
+        required
+        {...errorProps(fieldErrors.email)}
+      >
+        <Input
+          id="contact-email"
+          name="email"
+          type="email"
+          value={values.email}
+          required
+          maxlength={254}
+          autocomplete="email"
+          inputmode="email"
+          dir="ltr"
+          class="contact-email"
+          invalid={Boolean(fieldErrors.email)}
+          aria-describedby={describedBy("contact-email", true, Boolean(fieldErrors.email))}
+          {...autofocusProps("email")}
+        />
+      </Field>
+    </div>
+
+    <Field
+      label="سبب التواصل"
+      htmlFor="contact-reason"
+      hint="اختر الأقرب لسبب رسالتك؛ يساعدنا ذلك على توجيهها."
+      required
+      {...errorProps(fieldErrors.reason)}
+    >
+      <Select
+        id="contact-reason"
+        name="reason"
+        required
+        invalid={Boolean(fieldErrors.reason)}
+        aria-describedby={describedBy("contact-reason", true, Boolean(fieldErrors.reason))}
+        {...autofocusProps("reason")}
+      >
+        {contactReasons.map((reason) => (
+          <option value={reason.value} selected={values.reason === reason.value}>{reason.label}</option>
+        ))}
+      </Select>
+    </Field>
+
+    <Field
+      label="عنوان الرسالة"
+      htmlFor="contact-subject"
+      hint="مثال: تعذر تشغيل التطبيق بعد التحديث."
+      required
+      {...errorProps(fieldErrors.subject)}
+    >
+      <Input
+        id="contact-subject"
+        name="subject"
+        type="text"
+        value={values.subject}
+        required
+        minlength={3}
+        maxlength={120}
+        autocomplete="off"
+        invalid={Boolean(fieldErrors.subject)}
+        aria-describedby={describedBy("contact-subject", true, Boolean(fieldErrors.subject))}
+        {...autofocusProps("subject")}
+      />
+    </Field>
+
+    <Field
+      label="رسالتك"
+      htmlFor="contact-message"
+      hint="من 20 إلى 5000 حرف. اذكر الخطوات والنتيجة، ولا تشارك كلمات المرور أو البيانات الحساسة."
+      required
+      {...errorProps(fieldErrors.message)}
+    >
+      <Textarea
+        id="contact-message"
+        name="message"
+        rows={8}
+        required
+        minlength={20}
+        maxlength={5000}
+        invalid={Boolean(fieldErrors.message)}
+        aria-describedby={describedBy("contact-message", true, Boolean(fieldErrors.message))}
+        {...autofocusProps("message")}
+      >{values.message}</Textarea>
+    </Field>
+
+    <div class="app-visually-hidden contact-honeypot" aria-hidden="true">
+      <label for="contact-website">موقعك الإلكتروني</label>
+      <input
+        id="contact-website"
+        name="website"
+        type="text"
+        tabindex="-1"
+        autocomplete="off"
+        maxlength={200}
+      />
+    </div>
+
+    <div class="contact-form__actions">
+      <Button type="submit" size="large" data-contact-submit>
+        <Icon name="arrow-left" size={18} />
+        <span data-submit-label>{submitLabel}</span>
+      </Button>
+      <p id="contact-form-privacy" class="contact-form__privacy">
+        بالإرسال، تُحفظ رسالتك كطلب دعم وتُرسل إلى الفريق. لا تظهر للزوار. اقرأ <Link href="/privacy">سياسة الخصوصية</Link> قبل مشاركة أي بيانات.
+      </p>
+    </div>
+
+    <p class="contact-form__no-js" hidden data-contact-submitting role="status" aria-live="polite" aria-atomic="true">
+      جاري إرسال رسالتك؛ لا تغلق الصفحة حتى يظهر التأكيد.
+    </p>
+    <noscript>
+      <p class="contact-form__no-js">يمكن إرسال هذا النموذج دون JavaScript. سيظهر التأكيد أو الخطأ بعد معالجة الطلب.</p>
+    </noscript>
+  </form>
+</section>
+
+<script src="./contact-form.ts"></script>

@@ -1,0 +1,894 @@
+using System.Globalization;
+using System.Security.Cryptography;
+using System.Text.Json;
+using DuckDB.NET.Data;
+using Microsoft.Data.Sqlite;
+using MostaqlK.Core;
+
+namespace MostaqlK.Admin.Analytics;
+
+internal sealed record ArchiveManifest(int SchemaVersion, IReadOnlyList<ArchivePartition> Partitions);
+
+internal sealed record ArchivePartition(
+    string PartitionId,
+    string FileName,
+    DateTimeOffset FromUtc,
+    DateTimeOffset ToUtc,
+    long RowCount,
+    int SourceCount,
+    long ProjectCount,
+    string Sha256,
+    DateTimeOffset CreatedAtUtc,
+    bool Verified)
+{
+    public long HighWaterSnapshotId { get; init; }
+    public bool Authoritative { get; init; }
+}
+
+public sealed partial class DuckDbAnalyticsProjection
+{
+    private ArchiveManifest _archiveManifest = new(2, []);
+    private string ManifestPath => Path.Combine(_options.ArchiveDirectory, "manifest.json");
+
+    private const string ArchiveColumns = """
+        event_id, source_id, site_project_id, project_key, observed_at, content_hash,
+        discovered_at, enriched_at, project_status, proposal_count,
+        budget_min, budget_max, budget_mid, budget_band, delivery_days,
+        enrichment_status, owner_key, skill_count, asset_count,
+        description_word_count, has_list_markers,
+        title, url, client_name, description, owner_id, skills_text, assets_text,
+        snapshot_id, authoritative
+        """;
+
+    private static readonly IReadOnlyDictionary<string, string> FullArchiveColumns =
+        new Dictionary<string, string>(StringComparer.Ordinal)
+        {
+            ["title"] = "VARCHAR",
+            ["url"] = "VARCHAR",
+            ["client_name"] = "VARCHAR",
+            ["description"] = "VARCHAR",
+            ["owner_id"] = "BIGINT",
+            ["skills_text"] = "VARCHAR",
+            ["assets_text"] = "VARCHAR",
+            ["snapshot_id"] = "BIGINT",
+            ["authoritative"] = "BOOLEAN",
+        };
+
+    private static readonly IReadOnlyDictionary<string, string> RequiredArchiveColumns =
+        new Dictionary<string, string>(StringComparer.Ordinal)
+        {
+            ["event_id"] = "VARCHAR",
+            ["source_id"] = "VARCHAR",
+            ["site_project_id"] = "BIGINT",
+            ["project_key"] = "VARCHAR",
+            ["observed_at"] = "TIMESTAMP",
+            ["content_hash"] = "VARCHAR",
+            ["discovered_at"] = "TIMESTAMP",
+            ["enriched_at"] = "TIMESTAMP",
+            ["project_status"] = "VARCHAR",
+            ["proposal_count"] = "INTEGER",
+            ["budget_min"] = "DECIMAL(18,2)",
+            ["budget_max"] = "DECIMAL(18,2)",
+            ["budget_mid"] = "DECIMAL(18,2)",
+            ["budget_band"] = "VARCHAR",
+            ["delivery_days"] = "INTEGER",
+            ["enrichment_status"] = "VARCHAR",
+            ["owner_key"] = "VARCHAR",
+            ["skill_count"] = "BIGINT",
+            ["asset_count"] = "BIGINT",
+            ["description_word_count"] = "INTEGER",
+            ["has_list_markers"] = "BOOLEAN",
+        };
+
+    private static readonly IReadOnlyDictionary<string, string> AllArchiveColumnTypes =
+        RequiredArchiveColumns.Concat(FullArchiveColumns).ToDictionary(
+            item => item.Key,
+            item => item.Value,
+            StringComparer.Ordinal);
+
+    public async Task<Result<bool>> ArchiveAsync(CancellationToken cancellationToken = default)
+    {
+        await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        var startedAt = _timeProvider.GetUtcNow();
+        long archivedRows = 0;
+        try
+        {
+            ThrowIfDisposed();
+            await EnsureInitializedLocked().ConfigureAwait(false);
+            if (_archiveErrorCode is not null)
+            {
+                return Result<bool>.Err(new DomainError("analytics.archive_manifest_invalid",
+                    "Archive manifest could not be verified.", "Archiving is blocked until the archive manifest is repaired. No source rows were deleted."));
+            }
+
+            var resources = _resources.Snapshot();
+            if (resources.CriticalDiskPressure)
+            {
+                return Result<bool>.Err(AnalyticsErrors.DiskPressure());
+            }
+
+            await RecoverArchivedRangesLocked(cancellationToken).ConfigureAwait(false);
+            var cutoff = startedAt.AddDays(-AnalyticsLimits.ArchiveRetentionDays);
+            var months = new List<(string MonthKey, long HighWaterSnapshotId)>();
+            using (var sqlite = _sqliteFactory.CreateConnection())
+            {
+                using var command = sqlite.CreateCommand();
+                command.CommandText = """
+                    SELECT strftime('%Y-%m', observed_at_utc) AS month_key,
+                           CAST(MAX(snapshot_id) AS BIGINT) AS high_water_snapshot_id
+                    FROM project_snapshots
+                    WHERE observed_at_utc < $cutoff
+                    GROUP BY month_key
+                    ORDER BY month_key
+                    LIMIT $partition_limit;
+                    """;
+                command.Parameters.AddWithValue("$cutoff", cutoff.ToString("O"));
+                command.Parameters.AddWithValue("$partition_limit", AnalyticsLimits.ArchivePartitionsPerRun);
+                await using var reader = await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
+                while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
+                {
+                    months.Add((reader.GetString(0), reader.GetInt64(1)));
+                }
+            }
+
+            foreach (var (monthKey, highWaterSnapshotId) in months)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                if (!DateTime.TryParseExact(monthKey + "-01", "yyyy-MM-dd", CultureInfo.InvariantCulture,
+                        DateTimeStyles.AssumeUniversal, out var monthStart))
+                {
+                    continue;
+                }
+
+                var from = DateTime.SpecifyKind(monthStart, DateTimeKind.Utc);
+                var to = from.AddMonths(1);
+                var partitionId = "observations_" + from.ToString("yyyy_MM", CultureInfo.InvariantCulture);
+                var existing = _archiveManifest.Partitions.FirstOrDefault(partition => partition.PartitionId == partitionId);
+                archivedRows += await ArchiveMonthLocked(
+                    partitionId, from, to, existing, highWaterSnapshotId, startedAt, cancellationToken).ConfigureAwait(false);
+            }
+
+            await _archiveCatalog.SyncAsync(_archiveManifest.Partitions, cancellationToken).ConfigureAwait(false);
+            var finishedAt = _timeProvider.GetUtcNow();
+            await _operationLog.WriteAsync(new AnalyticsOperationRecord(
+                Guid.NewGuid().ToString("N"), "parquet-archive", null, "parquet", null, null, null, "all",
+                archivedRows, 0, "ok", null, startedAt, finishedAt,
+                (long)(finishedAt - startedAt).TotalMilliseconds), cancellationToken).ConfigureAwait(false);
+            return Result<bool>.Ok(true);
+        }
+        catch (OperationCanceledException)
+        {
+            throw;
+        }
+        catch (Exception exception)
+        {
+            var finishedAt = _timeProvider.GetUtcNow();
+            await _operationLog.WriteAsync(new AnalyticsOperationRecord(
+                Guid.NewGuid().ToString("N"), "parquet-archive", null, "parquet", null, null, null, "all",
+                archivedRows, 0, "error", "archive_failed", startedAt, finishedAt,
+                (long)(finishedAt - startedAt).TotalMilliseconds), CancellationToken.None).ConfigureAwait(false);
+            return Result<bool>.Err(AnalyticsErrors.ArchiveFailed("Parquet archive", exception));
+        }
+        finally
+        {
+            _gate.Release();
+        }
+    }
+
+    private async Task<long> ArchiveMonthLocked(
+        string partitionId,
+        DateTime from,
+        DateTime to,
+        ArchivePartition? existing,
+        long highWaterSnapshotId,
+        DateTimeOffset startedAt,
+        CancellationToken cancellationToken)
+    {
+        await ExecuteNonQueryLocked("""
+            DROP TABLE IF EXISTS incoming_archive;
+            CREATE TEMP TABLE incoming_archive (
+                event_id VARCHAR,
+                source_id VARCHAR,
+                site_project_id BIGINT,
+                project_key VARCHAR,
+                observed_at TIMESTAMP,
+                content_hash VARCHAR,
+                discovered_at TIMESTAMP,
+                enriched_at TIMESTAMP,
+                project_status VARCHAR,
+                proposal_count INTEGER,
+                budget_min DECIMAL(18,2),
+                budget_max DECIMAL(18,2),
+                budget_mid DECIMAL(18,2),
+                budget_band VARCHAR,
+                delivery_days INTEGER,
+                enrichment_status VARCHAR,
+                owner_key VARCHAR,
+                skill_count BIGINT,
+                asset_count BIGINT,
+                description_word_count INTEGER,
+                has_list_markers BOOLEAN,
+                title VARCHAR,
+                url VARCHAR,
+                client_name VARCHAR,
+                description VARCHAR,
+                owner_id BIGINT,
+                skills_text VARCHAR,
+                assets_text VARCHAR,
+                snapshot_id BIGINT,
+                authoritative BOOLEAN
+            );
+            """).ConfigureAwait(false);
+
+        using (var sqlite = _sqliteFactory.CreateConnection())
+        {
+            var lastSnapshotId = long.MinValue;
+            while (true)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                using var command = sqlite.CreateCommand();
+                command.CommandText = $"""
+                    SELECT {SnapshotProjectionColumns},
+                           'snapshot:' || CAST(s.snapshot_id AS TEXT), s.observed_at_utc, s.content_hash,
+                           s.snapshot_id
+                    FROM project_snapshots s
+                    JOIN projects p ON p.project_id = s.project_id
+                    WHERE s.observed_at_utc >= $from AND s.observed_at_utc < $to
+                      AND s.snapshot_id > $lastId
+                    ORDER BY s.snapshot_id
+                    LIMIT $batchSize;
+                    """;
+                command.Parameters.AddWithValue("$from", from.ToString("O"));
+                command.Parameters.AddWithValue("$to", to.ToString("O"));
+                command.Parameters.AddWithValue("$lastId", lastSnapshotId);
+                command.Parameters.AddWithValue("$batchSize", AnalyticsLimits.ProjectionBatchSize);
+                var facts = new List<ProjectionFact>(AnalyticsLimits.ProjectionBatchSize);
+                await using (var reader = await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false))
+                {
+                    while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
+                    {
+                        facts.Add(ProjectionFactMapper.MapSnapshot(reader));
+                    }
+                }
+
+                if (facts.Count == 0)
+                {
+                    break;
+                }
+
+                using (var appender = _connection!.CreateAppender("incoming_archive"))
+                {
+                    foreach (var fact in facts)
+                    {
+                        appender.AppendRow(fact, static (row, value) =>
+                        {
+                            row.AppendValue(value.EventId)
+                                .AppendValue(value.SourceId)
+                                .AppendValue(value.SiteProjectId)
+                                .AppendValue(value.ProjectKey)
+                                .AppendValue(value.ObservedAtUtc)
+                                .AppendValue(value.ContentHash)
+                                .AppendValue(value.DiscoveredAtUtc)
+                                .AppendValue(value.EnrichedAtUtc)
+                                .AppendValue(value.ProjectStatus)
+                                .AppendValue(value.ProposalCount)
+                                .AppendValue(value.BudgetMin)
+                                .AppendValue(value.BudgetMax)
+                                .AppendValue(value.BudgetMid)
+                                .AppendValue(value.BudgetBand)
+                                .AppendValue(value.DeliveryDays)
+                                .AppendValue(value.EnrichmentStatus)
+                                .AppendValue(value.OwnerKey)
+                                .AppendValue(value.SkillCount)
+                                .AppendValue(value.AssetCount)
+                                .AppendValue(value.DescriptionWordCount)
+                                .AppendValue(value.HasListMarkers)
+                                .AppendValue(value.Title)
+                                .AppendValue(value.Url)
+                                .AppendValue(value.ClientName)
+                                .AppendValue(value.Description)
+                                .AppendValue(value.OwnerId)
+                                .AppendValue(value.SkillsText)
+                                .AppendValue(value.AssetsText)
+                                .AppendValue(value.SourceEventId)
+                                .AppendValue(true);
+                        });
+                    }
+                }
+
+                lastSnapshotId = facts[^1].SourceEventId;
+                if (facts.Count < AnalyticsLimits.ProjectionBatchSize)
+                {
+                    break;
+                }
+            }
+        }
+
+        if (existing is not null)
+        {
+            var existingPath = Path.Combine(_options.ArchiveDirectory, existing.FileName);
+            await ExecuteNonQueryLocked("""
+                DELETE FROM incoming_archive i
+                WHERE EXISTS (
+                    SELECT 1 FROM read_parquet($path) p
+                    WHERE p.source_id = i.source_id AND p.site_project_id = i.site_project_id
+                      AND p.observed_at = i.observed_at AND p.content_hash = i.content_hash
+                );
+                """, [new("$path", existingPath)]).ConfigureAwait(false);
+        }
+
+        await ExecuteNonQueryLocked("""
+            DELETE FROM incoming_archive
+            WHERE snapshot_id IN (
+                SELECT snapshot_id FROM (
+                    SELECT snapshot_id,
+                           ROW_NUMBER() OVER (
+                               PARTITION BY source_id, site_project_id, observed_at, content_hash
+                               ORDER BY snapshot_id
+                           ) AS row_number
+                    FROM incoming_archive
+                ) ranked
+                WHERE ranked.row_number > 1
+            );
+            """).ConfigureAwait(false);
+
+        var newRows = await QueryRowsAsyncLocked(
+            "SELECT CAST(COUNT(*) AS BIGINT) AS row_count, CAST(COALESCE(MAX(snapshot_id), 0) AS BIGINT) AS high_water FROM incoming_archive;",
+            [], 1).ConfigureAwait(false);
+        var addedRows = newRows[0].Long("row_count");
+        if (existing is null && addedRows == 0)
+        {
+            return 0;
+        }
+
+        if (existing is not null && addedRows == 0)
+        {
+            await RecoverPartitionLocked(existing, cancellationToken).ConfigureAwait(false);
+            await PruneArchivedSnapshotsAsync(existing, from, to, cancellationToken).ConfigureAwait(false);
+            return 0;
+        }
+
+        var expectedRows = (existing?.RowCount ?? 0) + addedRows;
+        var finalFileName = existing is null
+            ? partitionId + ".parquet"
+            : partitionId + "." + Guid.NewGuid().ToString("N")[..16] + ".parquet";
+        var finalPath = Path.Combine(_options.ArchiveDirectory, finalFileName);
+        var tempPath = Path.Combine(_options.ArchiveDirectory, "." + finalFileName + "." + Guid.NewGuid().ToString("N") + ".tmp");
+        string checksum;
+        try
+        {
+            using (var command = _connection!.CreateCommand())
+            {
+                var sourceSql = $"SELECT {ArchiveColumns} FROM incoming_archive";
+                if (existing is not null)
+                {
+                    var existingPath = Path.Combine(_options.ArchiveDirectory, existing.FileName);
+                    var existingSchema = await ReadParquetSchemaAsync(existingPath).ConfigureAwait(false);
+                    var existingColumns = ArchiveColumns.Split(',').Select(column => column.Trim())
+                        .Select(column => existingSchema.Contains(column)
+                            ? column
+                            : $"CAST(NULL AS {AllArchiveColumnTypes[column]}) AS {column}");
+                    sourceSql = $"""
+                        SELECT {string.Join(", ", existingColumns)} FROM read_parquet($existingPath)
+                        UNION ALL
+                        SELECT {ArchiveColumns} FROM incoming_archive
+                        """;
+                }
+                command.CommandText = $"""
+                    COPY ({sourceSql}) TO $destination
+                    (FORMAT PARQUET, COMPRESSION ZSTD, ROW_GROUP_SIZE 10000)
+                    """;
+                if (existing is not null)
+                {
+                    command.Parameters.Add(new DuckDBParameter("existingPath", Path.Combine(_options.ArchiveDirectory, existing.FileName)));
+                }
+
+                command.Parameters.Add(new DuckDBParameter("destination", tempPath));
+                await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
+            }
+
+            await VerifyParquetPartitionAsync(tempPath, expectedRows, cancellationToken, requireFullFacts: true).ConfigureAwait(false);
+            checksum = await HashFileAsync(tempPath, cancellationToken).ConfigureAwait(false);
+            if (File.Exists(finalPath))
+            {
+                var existingChecksum = await HashFileAsync(finalPath, cancellationToken).ConfigureAwait(false);
+                if (!string.Equals(existingChecksum, checksum, StringComparison.OrdinalIgnoreCase))
+                {
+                    throw new InvalidDataException("The destination Parquet partition already exists with different content.");
+                }
+
+                TryDelete(tempPath);
+            }
+            else
+            {
+                File.Move(tempPath, finalPath);
+            }
+        }
+        catch
+        {
+            TryDelete(tempPath);
+            throw;
+        }
+
+        var counts = await QueryRowsAsyncLocked("""
+            SELECT CAST(COUNT(DISTINCT source_id) AS BIGINT) AS source_count,
+                   CAST(COUNT(DISTINCT project_key) AS BIGINT) AS project_count
+            FROM read_parquet($path);
+            """, [new("$path", finalPath)], 1).ConfigureAwait(false);
+        var partition = new ArchivePartition(
+            partitionId,
+            finalFileName,
+            new DateTimeOffset(from, TimeSpan.Zero),
+            new DateTimeOffset(to, TimeSpan.Zero),
+            expectedRows,
+            counts[0].Int("source_count"),
+            counts[0].Long("project_count"),
+            checksum,
+            startedAt,
+            true)
+        {
+            HighWaterSnapshotId = Math.Max(existing?.HighWaterSnapshotId ?? 0, Math.Max(highWaterSnapshotId, newRows[0].Long("high_water"))),
+            Authoritative = true,
+        };
+        _archiveManifest = _archiveManifest with
+        {
+            SchemaVersion = 2,
+            Partitions = _archiveManifest.Partitions.Where(value => value.PartitionId != partitionId).Append(partition)
+                .OrderBy(value => value.PartitionId, StringComparer.Ordinal).ToArray(),
+        };
+        await WriteManifestAtomicAsync(cancellationToken).ConfigureAwait(false);
+        await _archiveCatalog.SyncAsync(_archiveManifest.Partitions, cancellationToken).ConfigureAwait(false);
+        await RecoverPartitionLocked(partition, cancellationToken).ConfigureAwait(false);
+        await SyncArchiveStateLocked(cancellationToken).ConfigureAwait(false);
+        await PruneArchivedSnapshotsAsync(partition, from, to, cancellationToken).ConfigureAwait(false);
+
+        if (existing is not null && !string.Equals(existing.FileName, finalFileName, StringComparison.Ordinal))
+        {
+            TryDelete(Path.Combine(_options.ArchiveDirectory, existing.FileName));
+        }
+
+        return addedRows;
+    }
+
+    private async Task PruneArchivedSnapshotsAsync(
+        ArchivePartition partition,
+        DateTime from,
+        DateTime to,
+        CancellationToken cancellationToken)
+    {
+        if (!partition.Authoritative)
+        {
+            return;
+        }
+
+        var path = Path.Combine(_options.ArchiveDirectory, partition.FileName);
+        var lastSnapshotId = long.MinValue;
+        while (true)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            var candidates = new List<ArchivedSnapshotCandidate>(AnalyticsLimits.ProjectionBatchSize);
+            using (var sqlite = _sqliteFactory.CreateConnection())
+            {
+                using var command = sqlite.CreateCommand();
+                command.CommandText = """
+                    SELECT snapshot_id, source_id, site_project_id, observed_at_utc, content_hash
+                    FROM project_snapshots
+                    WHERE observed_at_utc >= $from AND observed_at_utc < $to
+                      AND snapshot_id > $lastId
+                    ORDER BY snapshot_id
+                    LIMIT $batchSize;
+                    """;
+                command.Parameters.AddWithValue("$from", from.ToString("O"));
+                command.Parameters.AddWithValue("$to", to.ToString("O"));
+                command.Parameters.AddWithValue("$lastId", lastSnapshotId);
+                command.Parameters.AddWithValue("$batchSize", AnalyticsLimits.ProjectionBatchSize);
+                await using var reader = await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
+                while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
+                {
+                    candidates.Add(new ArchivedSnapshotCandidate(
+                        reader.GetInt64(0),
+                        reader.GetString(1),
+                        reader.GetInt64(2),
+                        ProjectionFactMapper.ParseUtc(reader.GetString(3))
+                            ?? throw new InvalidDataException("A snapshot has an invalid observed_at_utc value."),
+                        reader.GetString(4)));
+                }
+            }
+
+            if (candidates.Count == 0)
+            {
+                break;
+            }
+
+            await ExecuteNonQueryLocked("""
+                DROP TABLE IF EXISTS prune_candidates;
+                CREATE TEMP TABLE prune_candidates (
+                    snapshot_id BIGINT,
+                    source_id VARCHAR,
+                    site_project_id BIGINT,
+                    observed_at TIMESTAMP,
+                    content_hash VARCHAR
+                );
+                """).ConfigureAwait(false);
+            using (var appender = _connection!.CreateAppender("prune_candidates"))
+            {
+                foreach (var candidate in candidates)
+                {
+                    appender.AppendRow(candidate, static (row, value) =>
+                    {
+                        row.AppendValue(value.SnapshotId)
+                            .AppendValue(value.SourceId)
+                            .AppendValue(value.SiteProjectId)
+                            .AppendValue(value.ObservedAtUtc)
+                            .AppendValue(value.ContentHash);
+                    });
+                }
+            }
+
+            var archived = await QueryRowsAsyncLocked("""
+                SELECT CAST(c.snapshot_id AS BIGINT) AS snapshot_id
+                FROM prune_candidates c
+                WHERE EXISTS (
+                    SELECT 1 FROM read_parquet($path) p
+                    WHERE p.source_id = c.source_id AND p.site_project_id = c.site_project_id
+                      AND p.observed_at = c.observed_at AND p.content_hash = c.content_hash
+                )
+                ORDER BY c.snapshot_id;
+                """, [new("$path", path)], AnalyticsLimits.ProjectionBatchSize).ConfigureAwait(false);
+            if (archived.Count > 0)
+            {
+                using var sqlite = _sqliteFactory.CreateConnection();
+                using var transaction = sqlite.BeginTransaction();
+                using var delete = sqlite.CreateCommand();
+                delete.Transaction = transaction;
+                var parameters = new List<string>(archived.Count);
+                for (var index = 0; index < archived.Count; index++)
+                {
+                    var name = "$snapshot" + index;
+                    parameters.Add(name);
+                    delete.Parameters.AddWithValue(name, archived[index].Long("snapshot_id"));
+                }
+
+                delete.CommandText = $"DELETE FROM project_snapshots WHERE snapshot_id IN ({string.Join(',', parameters)});";
+                await delete.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
+                await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
+            }
+
+            lastSnapshotId = candidates[^1].SnapshotId;
+            if (candidates.Count < AnalyticsLimits.ProjectionBatchSize)
+            {
+                break;
+            }
+        }
+    }
+
+    private void ReloadArchiveManifestLocked()
+    {
+        _archiveErrorCode = null;
+        if (!File.Exists(ManifestPath))
+        {
+            _archiveManifest = new ArchiveManifest(2, []);
+            _archivePartitions = 0;
+            return;
+        }
+
+        try
+        {
+            var manifest = JsonSerializer.Deserialize<ArchiveManifest>(File.ReadAllText(ManifestPath));
+            if (manifest is null || manifest.Partitions is null || manifest.SchemaVersion is not (1 or 2))
+            {
+                throw new InvalidDataException("Archive manifest schema is unsupported.");
+            }
+
+            var partitionIds = new HashSet<string>(StringComparer.Ordinal);
+            foreach (var partition in manifest.Partitions)
+            {
+                if (partition is null
+                    || string.IsNullOrWhiteSpace(partition.PartitionId)
+                    || partition.PartitionId.Length > 128
+                    || !partition.PartitionId.All(character => char.IsAsciiLetterOrDigit(character) || character is '_' or '-')
+                    || !IsSafeArchiveFileName(partition)
+                    || partition.FromUtc >= partition.ToUtc
+                    || partition.RowCount < 0
+                    || partition.SourceCount < 0
+                    || partition.ProjectCount < 0
+                    || string.IsNullOrEmpty(partition.Sha256)
+                    || partition.Sha256.Length != 64
+                    || !partition.Sha256.All(Uri.IsHexDigit)
+                    || !partition.Verified
+                    || !partitionIds.Add(partition.PartitionId))
+                {
+                    throw new InvalidDataException("Archive partition metadata is invalid.");
+                }
+
+                var path = Path.Combine(_options.ArchiveDirectory, partition.FileName);
+                if (!File.Exists(path))
+                {
+                    throw new FileNotFoundException("A manifested Parquet partition is missing.", path);
+                }
+            }
+
+            _archiveManifest = manifest with { SchemaVersion = 2 };
+            _archivePartitions = manifest.Partitions.Count;
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or JsonException or InvalidDataException or ArgumentException or NullReferenceException)
+        {
+            _archiveManifest = new ArchiveManifest(2, []);
+            _archivePartitions = 0;
+            _archiveErrorCode = "archive_manifest_invalid";
+        }
+    }
+
+    private async Task RecoverArchivedRangesLocked(CancellationToken cancellationToken = default)
+    {
+        if (!await VerifyArchiveManifestLockedAsync(cancellationToken).ConfigureAwait(false))
+        {
+            throw new InvalidDataException("The archive manifest failed verification. No live projection rows were deleted.");
+        }
+
+        await SyncArchiveStateLocked(cancellationToken).ConfigureAwait(false);
+        await _archiveCatalog.SyncAsync(_archiveManifest.Partitions, cancellationToken).ConfigureAwait(false);
+    }
+
+    private async Task RecoverPartitionLocked(ArchivePartition partition, CancellationToken cancellationToken)
+    {
+        var path = Path.Combine(_options.ArchiveDirectory, partition.FileName);
+        await VerifyParquetPartitionAsync(path, partition.RowCount, cancellationToken, partition.Authoritative).ConfigureAwait(false);
+        var checksum = await HashFileAsync(path, cancellationToken).ConfigureAwait(false);
+        if (!string.Equals(checksum, partition.Sha256, StringComparison.OrdinalIgnoreCase))
+        {
+            throw new InvalidDataException("A manifested Parquet partition failed checksum verification.");
+        }
+    }
+
+    private async Task<bool> VerifyArchiveManifestLockedAsync(CancellationToken cancellationToken)
+    {
+        if (_archiveErrorCode is not null)
+        {
+            return false;
+        }
+
+        try
+        {
+            foreach (var partition in _archiveManifest.Partitions)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                var path = Path.Combine(_options.ArchiveDirectory, partition.FileName);
+                var checksum = await HashFileAsync(path, cancellationToken).ConfigureAwait(false);
+                if (!string.Equals(checksum, partition.Sha256, StringComparison.OrdinalIgnoreCase))
+                {
+                    throw new InvalidDataException($"Archive partition '{partition.PartitionId}' failed checksum verification.");
+                }
+
+                await VerifyParquetPartitionAsync(path, partition.RowCount, cancellationToken, partition.Authoritative).ConfigureAwait(false);
+            }
+
+            return true;
+        }
+        catch (OperationCanceledException)
+        {
+            throw;
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or DuckDBException or InvalidDataException)
+        {
+            _archiveManifest = new ArchiveManifest(2, []);
+            _archivePartitions = 0;
+            _archiveErrorCode = "archive_manifest_invalid";
+            return false;
+        }
+    }
+
+    private async Task<HashSet<string>> ReadParquetSchemaAsync(string path)
+    {
+        var described = await QueryRowsAsyncLocked(
+            "DESCRIBE SELECT * FROM read_parquet($path);",
+            [new("$path", path)],
+            64).ConfigureAwait(false);
+        return described.Select(column => column.Text("column_name"))
+            .ToHashSet(StringComparer.OrdinalIgnoreCase);
+    }
+
+    private async Task VerifyParquetPartitionAsync(
+        string path,
+        long expectedRowCount,
+        CancellationToken cancellationToken,
+        bool requireFullFacts = false)
+    {
+        var described = await QueryRowsAsyncLocked(
+            "DESCRIBE SELECT * FROM read_parquet($path);",
+            [new("$path", path)],
+            64).ConfigureAwait(false);
+        var schema = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var column in described)
+        {
+            schema[column.Text("column_name")] = column.Text("column_type");
+        }
+
+        foreach (var (name, expectedType) in RequiredArchiveColumns)
+        {
+            if (!schema.TryGetValue(name, out var actualType) || !ArchiveTypeMatches(expectedType, actualType))
+            {
+                throw new InvalidDataException($"Archive partition '{Path.GetFileName(path)}' has an invalid '{name}' column.");
+            }
+        }
+
+        if (requireFullFacts)
+        {
+            foreach (var (name, expectedType) in FullArchiveColumns)
+            {
+                if (!schema.TryGetValue(name, out var actualType) || !ArchiveTypeMatches(expectedType, actualType))
+                {
+                    throw new InvalidDataException($"Archive partition '{Path.GetFileName(path)}' has an invalid '{name}' column.");
+                }
+            }
+        }
+
+        using var command = _connection!.CreateCommand();
+        command.CommandText = "SELECT CAST(COUNT(*) AS BIGINT) FROM read_parquet($path);";
+        command.Parameters.Add(new DuckDBParameter("path", path));
+        var rowCount = Convert.ToInt64(await command.ExecuteScalarAsync(cancellationToken).ConfigureAwait(false), CultureInfo.InvariantCulture);
+        if (rowCount != expectedRowCount)
+        {
+            throw new InvalidDataException($"Archive partition '{Path.GetFileName(path)}' failed row-count verification.");
+        }
+    }
+
+    private static bool ArchiveTypeMatches(string expected, string actual) =>
+        string.Equals(expected, actual, StringComparison.OrdinalIgnoreCase);
+
+    private async Task SyncArchiveStateLocked(CancellationToken cancellationToken)
+    {
+        await ExecuteNonQueryLocked("DELETE FROM projection_archive_ranges;").ConfigureAwait(false);
+        await ExecuteNonQueryLocked("DELETE FROM projection_archived_keys;").ConfigureAwait(false);
+        foreach (var partition in _archiveManifest.Partitions)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            await ExecuteNonQueryLocked("""
+                INSERT INTO projection_archive_ranges (partition_id, from_utc, to_utc, created_at_utc)
+                VALUES ($id, $from, $to, $created) ON CONFLICT(partition_id) DO NOTHING;
+                """,
+            [
+                new("$id", partition.PartitionId),
+                new("$from", partition.FromUtc.UtcDateTime),
+                new("$to", partition.ToUtc.UtcDateTime),
+                new("$created", partition.CreatedAtUtc.UtcDateTime),
+            ]).ConfigureAwait(false);
+            var path = Path.Combine(_options.ArchiveDirectory, partition.FileName);
+            await ExecuteNonQueryLocked("""
+                INSERT INTO projection_archived_keys
+                    (source_id, site_project_id, observed_at, content_hash)
+                SELECT source_id, site_project_id, observed_at, content_hash
+                FROM read_parquet($path)
+                ON CONFLICT DO NOTHING;
+                """, [new("$path", path)]).ConfigureAwait(false);
+        }
+
+        _archivePartitions = _archiveManifest.Partitions.Count;
+        await RebuildObservationViewLocked().ConfigureAwait(false);
+        await ExecuteNonQueryLocked("""
+            UPDATE projection_meta SET
+                projected_rows = (SELECT CAST(COUNT(*) AS BIGINT) FROM projection_projects),
+                observation_rows = (SELECT CAST(COUNT(*) AS BIGINT) FROM analytics_observations)
+            WHERE id = 1;
+            """).ConfigureAwait(false);
+    }
+
+    private async Task RebuildObservationViewLocked()
+    {
+        var partitionPaths = _archiveManifest.Partitions
+            .Select(partition => Path.Combine(_options.ArchiveDirectory, partition.FileName))
+            .ToArray();
+        var archiveSql = partitionPaths.Length == 0
+            ? string.Empty
+            : $"""
+                UNION ALL
+                SELECT {ObservationColumns} FROM read_parquet([{string.Join(", ", partitionPaths.Select(QuoteSqlLiteral))}], union_by_name = true)
+                """;
+        await ExecuteNonQueryLocked($"""
+            CREATE OR REPLACE VIEW analytics_observations AS
+            SELECT {ObservationColumns}
+            FROM projection_observations o
+            WHERE NOT EXISTS (
+                SELECT 1 FROM projection_archived_keys k
+                WHERE o.source_id = k.source_id
+                  AND o.site_project_id = k.site_project_id
+                  AND o.observed_at = k.observed_at
+                  AND o.content_hash = k.content_hash
+            )
+            {archiveSql};
+            """).ConfigureAwait(false);
+    }
+
+    private async Task WriteManifestAtomicAsync(CancellationToken cancellationToken)
+    {
+        var tempPath = ManifestPath + "." + Guid.NewGuid().ToString("N") + ".tmp";
+        try
+        {
+            await using (var stream = new FileStream(tempPath, FileMode.CreateNew, FileAccess.Write, FileShare.None,
+                64 * 1024, FileOptions.Asynchronous))
+            {
+                await JsonSerializer.SerializeAsync(stream, _archiveManifest, JsonSerializerOptions.Default, cancellationToken).ConfigureAwait(false);
+                await stream.FlushAsync(cancellationToken).ConfigureAwait(false);
+                stream.Flush(flushToDisk: true);
+            }
+
+            File.Move(tempPath, ManifestPath, overwrite: true);
+        }
+        finally
+        {
+            TryDelete(tempPath);
+        }
+    }
+
+    private async Task<IReadOnlyList<AnalyticsRow>> QueryRowsAsyncLocked(
+        string sql,
+        IReadOnlyList<AnalyticsParameter> parameters,
+        int maximumRows)
+    {
+        using var command = _connection!.CreateCommand();
+        command.CommandText = sql;
+        command.UseStreamingMode = true;
+        AddParameters(command, parameters);
+        using var reader = await command.ExecuteReaderAsync().ConfigureAwait(false);
+        var rows = new List<AnalyticsRow>(maximumRows);
+        while (rows.Count < maximumRows && await reader.ReadAsync().ConfigureAwait(false))
+        {
+            var values = new Dictionary<string, object?>(reader.FieldCount, StringComparer.Ordinal);
+            for (var index = 0; index < reader.FieldCount; index++)
+            {
+                values[reader.GetName(index)] = reader.IsDBNull(index) ? null : reader.GetValue(index);
+            }
+
+            rows.Add(new AnalyticsRow(values));
+        }
+
+        return rows;
+    }
+
+    private static bool IsSafeArchiveFileName(ArchivePartition partition)
+    {
+        var simpleName = partition.PartitionId + ".parquet";
+        if (string.Equals(partition.FileName, simpleName, StringComparison.Ordinal))
+        {
+            return true;
+        }
+
+        var prefix = partition.PartitionId + ".";
+        return partition.FileName.StartsWith(prefix, StringComparison.Ordinal)
+            && partition.FileName.EndsWith(".parquet", StringComparison.Ordinal)
+            && partition.FileName.Length == prefix.Length + 16 + ".parquet".Length
+            && partition.FileName.AsSpan(prefix.Length, 16).ToArray().All(character =>
+                character is >= '0' and <= '9' or >= 'a' and <= 'f');
+    }
+
+    private static async Task<string> HashFileAsync(string path, CancellationToken cancellationToken)
+    {
+        await using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read,
+            64 * 1024, FileOptions.Asynchronous | FileOptions.SequentialScan);
+        using var sha = SHA256.Create();
+        var hash = await sha.ComputeHashAsync(stream, cancellationToken).ConfigureAwait(false);
+        return Convert.ToHexString(hash);
+    }
+
+    private static string QuoteSqlLiteral(string value) => "'" + value.Replace("'", "''") + "'";
+
+    private static void TryDelete(string path)
+    {
+        try
+        {
+            if (File.Exists(path))
+            {
+                File.Delete(path);
+            }
+        }
+        catch (IOException) { }
+        catch (UnauthorizedAccessException) { }
+    }
+
+    private sealed record ArchivedSnapshotCandidate(
+        long SnapshotId,
+        string SourceId,
+        long SiteProjectId,
+        DateTime ObservedAtUtc,
+        string ContentHash);
+}

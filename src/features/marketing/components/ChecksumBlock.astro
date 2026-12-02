@@ -1,0 +1,18 @@
+---
+interface Props {
+  sha256: string;
+  fileName: string;
+}
+
+const { sha256, fileName } = Astro.props;
+---
+
+<div class="app-stack">
+  <div class="app-table-wrap" tabindex="0" role="region" aria-label={`بصمة SHA-256 للملف ${fileName}`}>
+    <code dir="ltr">{sha256}</code>
+  </div>
+  <button type="button" class="app-link app-copy-action app-copy-action--pending" data-copy-checksum={sha256} aria-hidden="true" tabindex="-1">نسخ بصمة SHA-256</button>
+  <span class="app-hint" data-checksum-status role="status" aria-live="polite"></span>
+</div>
+
+<script src="./checksum-block.ts"></script>

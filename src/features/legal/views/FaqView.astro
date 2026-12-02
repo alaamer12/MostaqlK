@@ -1,0 +1,45 @@
+---
+import BaseLayout from "../../../layouts/BaseLayout.astro";
+import { absoluteUrl, breadcrumbSchema, buildSeo } from "../../../lib/metadata/seo";
+import { faqItems, faqPage } from "../facts/faq";
+import FaqRendition from "./FaqRendition.astro";
+
+const seo = buildSeo({
+  title: faqPage.title,
+  description: faqPage.description,
+  path: faqPage.path,
+  structuredData: [
+    {
+      "@context": "https://schema.org",
+      "@type": "FAQPage",
+      name: faqPage.heading,
+      description: faqPage.description,
+      url: absoluteUrl(faqPage.path),
+      inLanguage: "ar",
+      mainEntity: faqItems.map((item) => ({
+        "@type": "Question",
+        name: item.question,
+        acceptedAnswer: {
+          "@type": "Answer",
+          text: item.answer,
+        },
+      })),
+    },
+    breadcrumbSchema([
+      { name: "الرئيسية", path: "/" },
+      { name: faqPage.heading, path: faqPage.path },
+    ]),
+  ],
+});
+---
+
+<BaseLayout
+  title={seo.title}
+  description={seo.description}
+  canonical={seo.canonical}
+  noindex={seo.noindex}
+  ogType={seo.ogType}
+  structuredData={seo.structuredData}
+>
+  <FaqRendition />
+</BaseLayout>

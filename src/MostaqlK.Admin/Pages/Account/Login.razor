@@ -1,0 +1,136 @@
+@page "/admin/account/login"
+@layout LoginLayout
+@attribute [AllowAnonymous]
+@using Microsoft.AspNetCore.Authorization
+@using Microsoft.AspNetCore.Identity
+@using Microsoft.AspNetCore.Components.Forms
+@using System.Globalization
+@using MostaqlK.Admin.Security
+@inject SignInManager<IdentityUser> SignInManager
+@inject NavigationManager Navigation
+@inject IHttpContextAccessor HttpContextAccessor
+@inject LoginThrottle Throttle
+@inject ILogger<Login> Logger
+
+<PageTitle>Sign in — MostaqlK Admin</PageTitle>
+<section class="login-card" aria-labelledby="login-title">
+    <div class="login-brand"><span class="brand-mark">M</span><div><h1 id="login-title">MostaqlK Admin</h1><p>Calm Sea operations console</p></div></div>
+    <p class="login-intro">Sign in with the single configured administrator account.</p>
+    <EditForm Model="FormModel" OnValidSubmit="SignInAsync" FormName="AdminLogin">
+        <DataAnnotationsValidator />
+        <MudTextField T="string" @bind-Value="FormModel.Email" Label="Email" InputType="InputType.Email" Required="true" RequiredError="Enter the administrator email." Immediate="true"
+                      UserAttributes="@(new Dictionary<string, object> { ["name"] = "Model.Email", ["id"] = "admin-email", ["autocomplete"] = "username" })" />
+        <MudTextField T="string" @bind-Value="FormModel.Password" Label="Password" InputType="InputType.Password" Required="true" RequiredError="Enter the administrator password." Immediate="true"
+                      UserAttributes="@(new Dictionary<string, object> { ["name"] = "Model.Password", ["id"] = "admin-password", ["autocomplete"] = "current-password" })" />
+        <input type="hidden" name="returnUrl" value="@_returnUrl" />
+        @if (!string.IsNullOrEmpty(_error))
+        {
+            <MudAlert Severity="Severity.Error" Class="mt-4">@_error</MudAlert>
+        }
+        <MudButton ButtonType="ButtonType.Submit" Variant="Variant.Filled" Color="Color.Primary" Class="mt-6" FullWidth="true" Disabled="@_signingIn">@(_signingIn ? "Signing in…" : "Sign in")</MudButton>
+    </EditForm>
+</section>
+
+@code {
+    [SupplyParameterFromForm]
+    public LoginModel? Model { get; set; }
+    private string? _returnUrl;
+    private string? _error;
+    private bool _signingIn;
+
+    private LoginModel FormModel => Model ??= new LoginModel();
+
+    [SupplyParameterFromQuery]
+    public string? ReturnUrl { get; set; }
+
+    protected override void OnInitialized()
+    {
+        _ = FormModel;
+        _returnUrl = ResolveReturnUrl(ReturnUrl);
+    }
+
+    private async Task SignInAsync()
+    {
+        _error = null;
+        _signingIn = true;
+        try
+        {
+            var model = FormModel;
+            var remoteIpAddress = HttpContextAccessor.HttpContext?.Connection.RemoteIpAddress?.ToString();
+            if (!Throttle.TryAcquire(remoteIpAddress, model.Email, out var retryAfter))
+            {
+                _error = "Too many sign-in attempts. Try again shortly.";
+                if (HttpContextAccessor.HttpContext is { } httpContext && !httpContext.Response.HasStarted)
+                {
+                    httpContext.Response.StatusCode = StatusCodes.Status429TooManyRequests;
+                    httpContext.Response.Headers.RetryAfter = Math.Max(1, (int)Math.Ceiling(retryAfter.TotalSeconds))
+                        .ToString(CultureInfo.InvariantCulture);
+                }
+
+                Logger.LogWarning("Administrator sign-in attempt rejected by login throttle.");
+                return;
+            }
+
+            var result = await SignInManager.PasswordSignInAsync(model.Email, model.Password, isPersistent: false, lockoutOnFailure: true);
+            if (result.Succeeded)
+            {
+                Throttle.Reset(remoteIpAddress, model.Email);
+                var returnUrl = ResolveReturnUrl(_returnUrl);
+                if (HttpContextAccessor.HttpContext is { } httpContext && !httpContext.Response.HasStarted)
+                {
+                    httpContext.Response.Redirect(returnUrl);
+                }
+                else
+                {
+                    Navigation.NavigateTo(returnUrl, forceLoad: true);
+                }
+
+                return;
+            }
+
+            _error = result.IsLockedOut ? "The administrator account is locked." : "Invalid email or password.";
+        }
+        catch (Exception ex)
+        {
+            Logger.LogError(ex, "Administrator sign-in failed.");
+            _error = "Sign-in is temporarily unavailable. Retry after checking authentication service health.";
+        }
+        finally
+        {
+            _signingIn = false;
+        }
+    }
+
+    private string ResolveReturnUrl(string? returnUrl) =>
+        Uri.TryCreate(Navigation.BaseUri, UriKind.Absolute, out var baseUri) && IsLocalReturnUrl(returnUrl, baseUri)
+            ? returnUrl!
+            : "/admin/overview";
+
+    public static bool IsLocalReturnUrl(string? returnUrl, Uri baseUri)
+    {
+        if (!baseUri.IsAbsoluteUri ||
+            string.IsNullOrEmpty(returnUrl) ||
+            returnUrl[0] != '/' ||
+            (returnUrl.Length > 1 && returnUrl[1] == '/') ||
+            returnUrl.Any(character => character == '\\' || char.IsControl(character)))
+        {
+            return false;
+        }
+
+        try
+        {
+            var destination = new Uri(baseUri, returnUrl);
+            return Uri.Compare(destination, baseUri, UriComponents.SchemeAndServer, UriFormat.SafeUnescaped, StringComparison.OrdinalIgnoreCase) == 0;
+        }
+        catch (UriFormatException)
+        {
+            return false;
+        }
+    }
+
+    public sealed class LoginModel
+    {
+        public string Email { get; set; } = string.Empty;
+        public string Password { get; set; } = string.Empty;
+    }
+}

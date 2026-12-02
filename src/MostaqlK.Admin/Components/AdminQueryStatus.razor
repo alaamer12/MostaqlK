@@ -1,0 +1,80 @@
+@using MostaqlK.Admin.Analytics
+@using MostaqlK.Admin.Contracts
+
+<div class="query-status-stack">
+    <div class="query-status" role="status">
+        <span class="status-badge @StatusClass">@StatusLabel</span>
+        <span><strong>Source:</strong> <span dir="auto">@(string.IsNullOrWhiteSpace(Envelope.Source) || Envelope.Source == "all" ? "All registered sources" : Envelope.Source)</span></span>
+        <span><strong>Currency:</strong> <span dir="auto">@Envelope.Currency</span></span>
+        <span><strong>Cohort:</strong> @Envelope.Cohort</span>
+        <span><strong>Sample:</strong> @Envelope.SampleCount.ToString("N0")</span>
+        <span><strong>As of:</strong> <time datetime="@Envelope.AsOfUtc.ToString("O")">@Envelope.AsOfUtc.Utc()</time></span>
+        <span><strong>Projection lag:</strong> @FormatLag(Envelope.ProjectionLag)</span>
+    </div>
+    <p class="query-definition">@Envelope.Definition</p>
+    @if (IsStale)
+    {
+        <div class="inline-notice warning" role="status">
+            <AdminIcon Name="alert-triangle" Class="icon-16" />
+            <span>Stale projection. Values are retained from the last successful read; refresh to request current data.</span>
+        </div>
+    }
+    @if (ShowPartial)
+    {
+        <div class="inline-notice warning" role="status">
+            <AdminIcon Name="alert-triangle" Class="icon-16" />
+            <span>Partial result. Some panels or fields are unavailable for this scope.</span>
+        </div>
+    }
+    @if (Limitations.Count > 0)
+    {
+        <details class="analytics-limitations">
+            <summary>Analytics limitations (@Limitations.Count)</summary>
+            <ul>
+                @foreach (var warning in Limitations)
+                {
+                    <li dir="auto">@warning</li>
+                }
+            </ul>
+        </details>
+    }
+</div>
+
+@code {
+    [Parameter, EditorRequired] public QueryEnvelope<DashboardPayload> Envelope { get; set; } = default!;
+    [CascadingParameter] public DateTimeOffset? ShellTickUtc { get; set; }
+
+    // The shell's status tick re-ages the envelope so an open page cannot keep reporting a fetch-time lag.
+    private bool IsAged => ShellTickUtc is { } tick && tick - Envelope.AsOfUtc > TimeSpan.FromMinutes(AnalyticsLimits.StaleProjectionMinutes);
+    private bool IsStale => AdminPageCatalog.IsStale(Envelope) || IsAged;
+    private bool IsPartial => AdminPageCatalog.IsPartial(Envelope);
+    private bool IsEmptyOrUnavailable => Envelope.Status?.Contains("empty", StringComparison.OrdinalIgnoreCase) == true
+        || Envelope.Status?.Contains("unavailable", StringComparison.OrdinalIgnoreCase) == true;
+    private bool ShowPartial => IsPartial && !IsEmptyOrUnavailable;
+    private IReadOnlyList<string> Limitations => Envelope.Warnings.Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
+    private string StatusClass => (Envelope.Status?.ToLowerInvariant()) switch
+    {
+        "ok" or "ready" or "live" or "complete" => "ok",
+        "partial" or "degraded" or "insufficient" => "warning",
+        "stale" => "warning",
+        "forbidden" or "unauthorized" => "danger",
+        "unavailable" => "neutral",
+        _ => "neutral"
+    };
+
+    private string StatusLabel => (Envelope.Status?.ToLowerInvariant()) switch
+    {
+        "empty" => "No results",
+        "unavailable" => "Unavailable",
+        null or "" => "Ready",
+        _ => Envelope.Status,
+    };
+
+    private static string FormatLag(TimeSpan lag) => lag switch
+    {
+        { TotalSeconds: < 1 } => "less than 1 second",
+        { TotalMinutes: < 1 } => $"{lag.TotalSeconds:F0} seconds",
+        { TotalHours: < 1 } => $"{lag.TotalMinutes:F1} minutes",
+        _ => $"{lag.TotalHours:F1} hours"
+    };
+}

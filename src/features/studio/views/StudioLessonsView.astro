@@ -1,0 +1,42 @@
+---
+import { StudioRepository } from "../../../lib/repositories/studio.repository";
+import Pagination from "../../../ui/adaptive/Pagination.astro";
+import Alert from "../../../ui/adaptive/Alert.astro";
+import LessonTableRendition from "../components/LessonTableRendition.astro";
+
+const repository = new StudioRepository(Astro.locals.pb);
+const params = Astro.url.searchParams;
+const page = Math.max(1, Number.parseInt(params.get("page") ?? "1", 10) || 1);
+const statusValue = params.get("status");
+const status = statusValue === "draft" || statusValue === "published" ? statusValue : undefined;
+const search = (params.get("search") ?? "").trim().slice(0, 100) || undefined;
+const perPage = 20;
+let result: Awaited<ReturnType<StudioRepository["listLessons"]>> | null = null;
+let failed = false;
+try {
+  result = await repository.listLessons({ page, perPage, status, search });
+} catch {
+  failed = true;
+}
+const query: Record<string, string> = {};
+if (status) query.status = status;
+if (search) query.search = search;
+---
+
+<form method="GET" class="app-cluster" role="search">
+  <input class="app-input app-control-search" type="search" name="search" value={search ?? ""} placeholder="ابحث بالعنوان أو الرابط" aria-label="بحث في الدروس" />
+  <select class="app-select app-control-select" name="status" aria-label="تصفية بالحالة">
+    <option value="">كل الحالات</option>
+    <option value="draft" selected={status === "draft"}>مسودة</option>
+    <option value="published" selected={status === "published"}>منشور</option>
+  </select>
+  <button class="app-button app-button--secondary" type="submit">تصفية</button>
+  <a class="app-link" href="/studio/lessons">مسح</a>
+</form>
+{failed ? <Alert variant="danger" title="تعذر تحميل الدروس">حاول إعادة تحميل الصفحة.</Alert> : result ? (
+  <>
+    <p class="app-hint">{result.totalItems} درس</p>
+    <LessonTableRendition lessons={result.items} />
+    <Pagination page={result.page} totalPages={result.totalPages} basePath="/studio/lessons" query={query} />
+  </>
+) : null}

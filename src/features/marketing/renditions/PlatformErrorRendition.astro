@@ -1,0 +1,22 @@
+---
+import Alert from "../../../ui/adaptive/Alert.astro";
+import Link from "../../../ui/adaptive/Link.astro";
+
+interface Props {
+  messageAr: string;
+}
+
+const { messageAr } = Astro.props;
+---
+
+<section class="app-section app-section--muted" id="platforms">
+  <div class="app-container">
+    <div class="app-section-heading">
+      <h2>منصات تعلّم العمل الحر</h2>
+    </div>
+    <Alert variant="danger" title="تعذّر تحميل المنصات" role="alert">
+      <p>{messageAr}</p>
+      <Link href="/lessons">يمكنك المتابعة إلى مكتبة الدروس</Link>
+    </Alert>
+  </div>
+</section>

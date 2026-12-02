@@ -1,0 +1,75 @@
+---
+import "../styles/fonts.css";
+import elMessiriArabic from "@fontsource-variable/el-messiri/files/el-messiri-arabic-wght-normal.woff2?url";
+import almaraiArabic400 from "@fontsource/almarai/files/almarai-arabic-400-normal.woff2?url";
+import almaraiArabic700 from "@fontsource/almarai/files/almarai-arabic-700-normal.woff2?url";
+import "../styles/global.scss";
+import AppShell from "../components/AppShell.astro";
+import { SITE_URL } from "../lib/env/server";
+import { serializeJsonLd } from "../lib/metadata/seo";
+
+interface Props {
+  title: string;
+  description: string;
+  canonical?: string;
+  noindex?: boolean;
+  ogType?: "website" | "article";
+  publishedTime?: string;
+  structuredData?: Record<string, unknown> | Array<Record<string, unknown>>;
+  ogImage?: string;
+  studio?: boolean;
+}
+
+const {
+  title,
+  description,
+  canonical,
+  noindex = false,
+  ogType = "website",
+  publishedTime,
+  structuredData,
+  ogImage: ogImageProp,
+  studio = false,
+} = Astro.props;
+const identity = Astro.locals.session.identity;
+const csrf = Astro.locals.session.csrf;
+const fullTitle = title;
+const ogImage = ogImageProp ?? new URL("/opengraph-image.png", `${SITE_URL.replace(/\/$/, "")}/`).toString();
+---
+
+<!doctype html>
+<html lang="ar" dir="rtl" data-platform="mostaql">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="description" content={description} />
+    <meta name="theme-color" content="#FAF7F2" />
+    <link rel="preload" href={elMessiriArabic} as="font" type="font/woff2" crossorigin />
+    <link rel="preload" href={almaraiArabic400} as="font" type="font/woff2" crossorigin />
+    <link rel="preload" href={almaraiArabic700} as="font" type="font/woff2" crossorigin />
+    <link rel="icon" type="image/png" href="/favicon.png" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+    <link rel="manifest" href="/manifest.webmanifest" />
+    <meta name="robots" content={noindex ? "noindex, nofollow" : "index, follow"} />
+    <title>{fullTitle}</title>
+    {canonical ? <link rel="canonical" href={canonical} /> : null}
+    <meta property="og:locale" content="ar_AR" />
+    <meta property="og:type" content={ogType} />
+    <meta property="og:site_name" content="مستقلك" />
+    <meta property="og:title" content={fullTitle} />
+    <meta property="og:description" content={description} />
+    {canonical ? <meta property="og:url" content={canonical} /> : null}
+    <meta property="og:image" content={ogImage} />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content={fullTitle} />
+    <meta name="twitter:description" content={description} />
+    {publishedTime ? <meta property="article:published_time" content={publishedTime} /> : null}
+    {structuredData ? <script type="application/ld+json" nonce={Astro.locals.nonce} set:html={serializeJsonLd(structuredData)} /> : null}
+    <slot name="head" />
+  </head>
+  <body>
+    <AppShell currentPath={Astro.url.pathname} identity={identity} csrf={csrf} studio={studio}>
+      <slot />
+    </AppShell>
+  </body>
+</html>

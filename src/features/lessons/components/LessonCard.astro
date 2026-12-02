@@ -1,0 +1,50 @@
+---
+import Badge from "../../../ui/adaptive/Badge.astro";
+import Icon from "../../../ui/adaptive/Icon.astro";
+import Link from "../../../ui/adaptive/Link.astro";
+import ResponsiveImage from "../../../ui/adaptive/ResponsiveImage.astro";
+import type { LessonCatalogItem } from "../../../lib/repositories/lesson.repository";
+import { formatDuration } from "../../../lib/repositories/lesson.repository";
+import { isPlatformCode, lessonHref, lessonPoster } from "../lib/presentation";
+
+interface Props {
+  item: LessonCatalogItem;
+  platform?: string;
+  compact?: boolean;
+}
+
+const { item, platform, compact = false } = Astro.props;
+const platformCode = platform && isPlatformCode(platform) ? platform : item.platformCode;
+const poster = lessonPoster(item.slug, item.title);
+const href = lessonHref(item);
+const sizes = "(min-width: 68rem) 33vw, (min-width: 40rem) 50vw, 100vw";
+---
+
+<article class="app-lesson-card" data-platform={platformCode}>
+  <div class="app-lesson-card__media">
+    <ResponsiveImage
+      family={poster.family}
+      alt={`دروس العمل الحر: ${poster.alt}`}
+      sizes={sizes}
+      loading="lazy"
+    />
+    <span class="app-lesson-card__duration" dir="ltr">{formatDuration(item.durationSec)}</span>
+  </div>
+  <div class="app-lesson-card__body">
+    <div class="app-cluster">
+      <Badge>{item.platformNameAr}</Badge>
+      {item.topicNamesAr.map((topic) => <Badge variant="neutral">{topic}</Badge>)}
+    </div>
+    <h3>
+      <Link href={href} class="app-lesson-card__title">{item.title}</Link>
+    </h3>
+    {!compact ? <p class="app-lesson-card__summary">{item.summary}</p> : null}
+    <div class="app-lesson-card__footer">
+      <span class="app-cluster">
+        <Icon name="clock" size={16} />
+        <span>{formatDuration(item.durationSec)} د</span>
+      </span>
+      <span>{item.levelNameAr}</span>
+    </div>
+  </div>
+</article>

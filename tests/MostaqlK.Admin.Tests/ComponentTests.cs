@@ -1,0 +1,561 @@
+using ApexCharts;
+using Bunit;
+using Microsoft.AspNetCore.Components;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.JSInterop;
+using MostaqlK.Admin.Components;
+using MostaqlK.Admin.Contracts;
+using MostaqlK.Admin.Security;
+using MostaqlK.Admin.Services;
+using MostaqlK.Core;
+using MostaqlK.Core.Sources;
+using MostaqlK.Sources.Mostaql;
+using MudBlazor;
+using MudBlazor.Services;
+using Xunit;
+
+[assembly: CollectionBehavior(DisableTestParallelization = true)]
+
+namespace MostaqlK.Admin.Tests;
+
+public sealed class ComponentTests
+{
+    [Fact]
+    public async Task NavigationUsesAllElevenFrozenRoutesAndMarksTheActiveRoute()
+    {
+        await using var context = CreateContext();
+        var cut = context.Render<AdminNavigation>(parameters => parameters
+            .Add(p => p.Pages, AdminPages.All)
+            .Add(p => p.CurrentPath, "/admin/overview"));
+
+        var links = cut.FindAll("a.nav-link[href^='/admin/']");
+        Assert.Equal(11, links.Count);
+        Assert.Contains(links, link => link.GetAttribute("aria-current") == "page" && link.GetAttribute("href") == "/admin/overview");
+        var groups = cut.FindAll("h2.nav-group-label").Select(label => label.TextContent).ToArray();
+        Assert.Contains("Market Overview", groups);
+        Assert.Contains("Supply & Demand", groups);
+        Assert.Contains("Intelligence", groups);
+        Assert.Contains("Operations", groups);
+    }
+
+    [Fact]
+    public void CatalogDefinesTwentyChartPositionsAcrossElevenPages()
+    {
+        Assert.Equal(11, AdminPages.All.Count);
+        Assert.Equal(20, AdminPages.All.Sum(page => AdminPageCatalog.ChartsFor(page.Key).Count));
+        Assert.All(AdminPages.All.SelectMany(page => AdminPageCatalog.ChartsFor(page.Key)), chart => Assert.False(string.IsNullOrWhiteSpace(chart.Id)));
+    }
+
+    [Fact]
+    public async Task DashboardShowsLoadingUntilTheServiceCompletes()
+    {
+        var completion = new TaskCompletionSource<Result<QueryEnvelope<DashboardPayload>>>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var dashboard = new FakeDashboardService((_, _) => completion.Task);
+        await using var context = CreateContext(dashboard);
+        var shell = new AdminShellState();
+
+        var cut = RenderDashboard(context, shell, "overview");
+        Assert.Contains("Loading dashboard", cut.Markup);
+
+        completion.SetResult(Result<QueryEnvelope<DashboardPayload>>.Ok(Envelope(PopulatedPayload(), "ok")));
+        await cut.WaitForAssertionAsync(() => Assert.Contains("Key metrics", cut.Markup));
+    }
+
+    [Fact]
+    public async Task DashboardShowsRouteSpecificEmptyState()
+    {
+        var dashboard = new FakeDashboardService((_, _) => Task.FromResult(Result<QueryEnvelope<DashboardPayload>>.Ok(Envelope(EmptyPayload(), "ok", sampleCount: 0))));
+        await using var context = CreateContext(dashboard);
+
+        var cut = RenderDashboard(context, new AdminShellState(), "overview");
+        await cut.WaitForAssertionAsync(() => Assert.Contains("No market data recorded yet", cut.Markup));
+        Assert.Contains("Check scraper status", cut.Markup);
+    }
+
+    [Fact]
+    public async Task DashboardShowsSafeErrorAndRetry()
+    {
+        var dashboard = new FakeDashboardService((_, _) => Task.FromResult(Result<QueryEnvelope<DashboardPayload>>.Err(
+            new DomainError("analytics.unavailable", "internal diagnostic", "Analytics is temporarily unavailable."))));
+        await using var context = CreateContext(dashboard);
+
+        var cut = RenderDashboard(context, new AdminShellState(), "overview");
+        await cut.WaitForAssertionAsync(() => Assert.Contains("Dashboard data could not be loaded", cut.Markup));
+        Assert.Contains("Analytics is temporarily unavailable.", cut.Markup);
+        Assert.DoesNotContain("internal diagnostic", cut.Markup);
+        Assert.Contains("Retry", cut.Markup);
+    }
+
+    [Fact]
+    public async Task DashboardShowsStaleProjectionAndWarnings()
+    {
+        var payload = EmptyPayload();
+        var envelope = Envelope(payload, "stale", projectionLag: TimeSpan.FromMinutes(42), warnings: ["Cohort history is incomplete"]);
+        var dashboard = new FakeDashboardService((_, _) => Task.FromResult(Result<QueryEnvelope<DashboardPayload>>.Ok(envelope)));
+        await using var context = CreateContext(dashboard);
+
+        var cut = RenderDashboard(context, new AdminShellState(), "overview");
+        await cut.WaitForAssertionAsync(() => Assert.Contains("Stale projection", cut.Markup));
+        Assert.Contains("Partial result", cut.Markup);
+        Assert.Contains("Cohort history is incomplete", cut.Markup);
+        Assert.Contains("42.0 minutes", cut.Markup);
+    }
+
+    [Fact]
+    public async Task DashboardShowsPermissionStateFromEnvelopeStatus()
+    {
+        var dashboard = new FakeDashboardService((_, _) => Task.FromResult(Result<QueryEnvelope<DashboardPayload>>.Ok(
+            Envelope(PopulatedPayload(), "forbidden"))));
+        await using var context = CreateContext(dashboard);
+
+        var cut = RenderDashboard(context, new AdminShellState(), "overview");
+        await cut.WaitForAssertionAsync(() => Assert.Contains("Administrator access required", cut.Markup));
+    }
+
+    [Fact]
+    public async Task DateAndCohortFiltersReinvokeTheService()
+    {
+        var dashboard = new FakeDashboardService((_, _) => Task.FromResult(Result<QueryEnvelope<DashboardPayload>>.Ok(Envelope(PopulatedPayload(), "ok"))));
+        await using var context = CreateContext(dashboard);
+
+        var cut = RenderDashboard(context, new AdminShellState(), "overview");
+        await cut.WaitForAssertionAsync(() => Assert.Contains("Key metrics", cut.Markup));
+        cut.FindAll("input[type='date']")[0].Change("2026-01-01");
+        await cut.WaitForAssertionAsync(() => Assert.NotNull(dashboard.Queries.Last().FromUtc));
+
+        var cohort = cut.FindAll("select").Single(select => select.QuerySelector("option[value='observed14']") is not null);
+        cohort.Change("observed14");
+        await cut.WaitForAssertionAsync(() => Assert.Equal("observed14", dashboard.Queries.Last().Cohort));
+    }
+
+    [Fact]
+    public async Task ClientsPageRendersOwnerFilterAndReinvokesTheService()
+    {
+        var dashboard = new FakeDashboardService((_, _) => Task.FromResult(Result<QueryEnvelope<DashboardPayload>>.Ok(Envelope(PopulatedPayload(), "ok"))));
+        await using var context = CreateContext(dashboard);
+
+        var cut = RenderDashboard(context, new AdminShellState(), "clients");
+        await cut.WaitForAssertionAsync(() => Assert.Contains("Key metrics", cut.Markup));
+        cut.Find("input[placeholder='Exact projected owner key']").Change("owner-42");
+
+        await cut.WaitForAssertionAsync(() => Assert.Equal("owner-42", dashboard.Queries.Last().Filters?["owner_key"]));
+    }
+
+    [Fact]
+    public async Task TelemetryPageRendersBacklogStatusFilterAndReinvokesTheService()
+    {
+        var dashboard = new FakeDashboardService((_, _) => Task.FromResult(Result<QueryEnvelope<DashboardPayload>>.Ok(Envelope(PopulatedPayload(), "ok"))));
+        await using var context = CreateContext(dashboard);
+
+        var cut = RenderDashboard(context, new AdminShellState(), "telemetry");
+        await cut.WaitForAssertionAsync(() => Assert.Contains("Key metrics", cut.Markup));
+        cut.Find("input[list='status-options']").Change("failed");
+
+        await cut.WaitForAssertionAsync(() => Assert.Equal("failed", dashboard.Queries.Last().Filters?["status"]));
+    }
+
+    [Theory]
+    [InlineData("mostaql", "mostaql")]
+    [InlineData("all", null)]
+    public async Task DeepLinkedSourceSynchronizesTheShellWithoutARefreshLoop(string sourceParameter, string? expectedSource)
+    {
+        var dashboard = new FakeDashboardService((_, _) => Task.FromResult(Result<QueryEnvelope<DashboardPayload>>.Ok(Envelope(PopulatedPayload(), "ok"))));
+        await using var context = CreateContext(dashboard, registry: new SourceRegistry([MostaqlSource.Instance]));
+        var shell = new AdminShellState { Source = "prior-source" };
+
+        var cut = RenderDashboard(context, shell, "overview", sourceParameter);
+        await cut.WaitForAssertionAsync(() => Assert.Single(dashboard.Queries));
+
+        Assert.Equal(expectedSource, shell.Source);
+        Assert.Equal(expectedSource, dashboard.Queries[0].Source);
+    }
+
+    [Fact]
+    public async Task DeepLinkUrlEnhancementFailureKeepsTheLoadedDataVisible()
+    {
+        var dashboard = new FakeDashboardService((_, _) => Task.FromResult(Result<QueryEnvelope<DashboardPayload>>.Ok(Envelope(PopulatedPayload(), "ok"))));
+        var js = new FakeAdminInterop
+        {
+            UrlFailure = new InvalidOperationException("JavaScript interop calls cannot be issued at this time.")
+        };
+        await using var context = CreateContext(dashboard, registry: new SourceRegistry([MostaqlSource.Instance]), js: js);
+
+        var cut = RenderDashboard(context, new AdminShellState(), "overview", sourceParameter: "all");
+        await cut.WaitForAssertionAsync(() => Assert.Contains("Key metrics", cut.Markup));
+
+        Assert.Contains("adminInterop.replaceUrl", js.Identifiers);
+        Assert.DoesNotContain("inline-notice error", cut.Markup, StringComparison.Ordinal);
+        Assert.DoesNotContain("failed unexpectedly", cut.Markup, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("Dashboard data could not be loaded", cut.Markup, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public async Task ExportFailureIsReportedInsteadOfASuccessToast()
+    {
+        var dashboard = new FakeDashboardService((_, _) => Task.FromResult(Result<QueryEnvelope<DashboardPayload>>.Ok(Envelope(PopulatedPayload(), "ok"))));
+        var js = new FakeAdminInterop
+        {
+            ExportResult = new AdminExportDownload(false, 401, "Analytics request failed")
+        };
+        await using var context = CreateContext(dashboard, js: js);
+
+        var cut = RenderDashboard(context, new AdminShellState(), "overview");
+        await cut.WaitForAssertionAsync(() => Assert.Contains("Key metrics", cut.Markup));
+        cut.FindAll("button").Single(button => button.TextContent.Contains("Export CSV")).Click();
+
+        await cut.WaitForAssertionAsync(() => Assert.Contains("adminInterop.downloadExport", js.Identifiers));
+        cut.WaitForAssertion(() => Assert.Contains("The export failed with status 401. Analytics request failed", cut.Markup));
+        Assert.Contains("Key metrics", cut.Markup);
+        Assert.DoesNotContain("Export request sent", cut.Markup, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("Export complete", cut.Markup, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public async Task ScoringCapIsLabeledAsTopLoadedRowsWithoutKeysetPromises()
+    {
+        var rows = Enumerable.Range(0, 100).Select(index => new TableRow(new Dictionary<string, string?>
+        {
+            ["score"] = index.ToString(System.Globalization.CultureInfo.InvariantCulture),
+            ["sort:score"] = index.ToString(System.Globalization.CultureInfo.InvariantCulture),
+        })).ToArray();
+        var payload = new DashboardPayload([], [], [],
+            new DataTable([new TableColumn("score", "Score", "numeric")], rows, 500), []);
+        var dashboard = new FakeDashboardService((_, _) => Task.FromResult(Result<QueryEnvelope<DashboardPayload>>.Ok(Envelope(payload, "partial", sampleCount: 500))));
+        await using var context = CreateContext(dashboard);
+
+        var cut = RenderDashboard(context, new AdminShellState(), "scoring");
+        await cut.WaitForAssertionAsync(() => Assert.Contains("Top 100 loaded records", cut.Markup));
+        Assert.Contains("Showing 100 of 500 matching rows (loaded cap)", cut.Markup);
+        Assert.DoesNotContain("Keyset pagination", cut.Markup);
+    }
+
+    [Fact]
+    public async Task LifecycleTierFilterReinvokesTheServiceWithTheRealQueryFilter()
+    {
+        var dashboard = new FakeDashboardService((_, _) => Task.FromResult(Result<QueryEnvelope<DashboardPayload>>.Ok(
+            Envelope(LifecyclePayload(), "ok"))));
+        await using var context = CreateContext(dashboard);
+
+        var cut = RenderDashboard(context, new AdminShellState(), "lifecycle");
+        await cut.WaitForAssertionAsync(() => Assert.Contains("Lifecycle &amp; Velocity records", cut.Markup));
+        Assert.True(cut.Markup.Contains("lt_100", StringComparison.Ordinal), cut.Markup);
+        var tierButton = cut.Find("option[value='lt_100']").ParentElement;
+        Assert.NotNull(tierButton);
+        tierButton.Change("lt_100");
+
+        await cut.WaitForAssertionAsync(() =>
+        {
+            Assert.True(dashboard.Queries.Count >= 2);
+            Assert.Equal("lt_100", dashboard.Queries.Last().Filters?["budget_band"]);
+            Assert.Equal("lifecycle", dashboard.Queries.Last().Page);
+        });
+    }
+
+    [Fact]
+    public async Task ScoringInspectUsesTheSelectedServiceRow()
+    {
+        var payload = new DashboardPayload([], [], [], ScoringTable(), ["Model v1 uses disclosed components"]);
+        var dashboard = new FakeDashboardService((_, _) => Task.FromResult(Result<QueryEnvelope<DashboardPayload>>.Ok(Envelope(payload, "ok"))));
+        await using var context = CreateContext(dashboard);
+        var provider = context.Render<MudDialogProvider>();
+
+        var cut = RenderDashboard(context, new AdminShellState(), "scoring");
+        await cut.WaitForAssertionAsync(() => Assert.Contains("Inspect", cut.Markup));
+        cut.FindAll("button").Single(button => button.TextContent.Contains("Inspect")).Click();
+        await provider.WaitForAssertionAsync(() => Assert.Contains("Inspect opportunity", provider.Markup));
+        Assert.Contains("Real opportunity title", provider.Markup);
+        Assert.Contains("94", provider.Markup);
+    }
+
+    [Fact]
+    public async Task TelemetryDisablesCommandsWhileStatusIsUnavailable()
+    {
+        var completion = new TaskCompletionSource<Result<PipelineStatus>>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var pipeline = new FakePipelineCoordinator { StatusHandler = _ => completion.Task };
+        await using var context = CreateContext(pipeline: pipeline);
+
+        var cut = RenderTelemetry(context, new AdminShellState());
+        var runButton = cut.FindAll("button").Single(button => button.TextContent.Contains("Run poll now"));
+        Assert.True(runButton.HasAttribute("disabled"));
+        completion.SetResult(Result<PipelineStatus>.Ok(new PipelineStatus(true, 2, 1, 4, 2.5, DateTimeOffset.UtcNow, null,
+            [new SourcePipelineStatus("mostaql", true, false, 4, 1, 2.5, DateTimeOffset.UtcNow, null)])));
+        await cut.WaitForAssertionAsync(() => Assert.False(cut.FindAll("button")
+            .Single(button => button.TextContent.Contains("Run poll now"))
+            .HasAttribute("disabled")));
+    }
+
+    [Fact]
+    public async Task TelemetryScopeCopyDistinguishesPollTargetFromGlobalPause()
+    {
+        var pipeline = new FakePipelineCoordinator();
+        await using var context = CreateContext(pipeline: pipeline);
+
+        var cut = RenderTelemetry(context, new AdminShellState());
+        await cut.WaitForAssertionAsync(() => Assert.Contains("Queue depth", cut.Markup));
+        Assert.Contains("Poll target", cut.Markup);
+        Assert.Contains("Pause pipeline globally", cut.Markup);
+        Assert.Contains("Pause/resume and status refresh apply to the global pipeline", cut.Markup);
+
+        cut.FindAll("button").Single(button => button.TextContent.Contains("Pause pipeline globally")).Click();
+        await cut.WaitForAssertionAsync(() => Assert.False(Assert.Single(pipeline.SetRunningCalls)));
+    }
+
+    [Fact]
+    public async Task TelemetryCommandFailureIsVisibleAndDoesNotClaimSuccess()
+    {
+        var pipeline = new FakePipelineCoordinator
+        {
+            StatusHandler = _ => Task.FromResult(Result<PipelineStatus>.Ok(new PipelineStatus(true, 2, 1, 4, 2.5, DateTimeOffset.UtcNow, null,
+                [new SourcePipelineStatus("mostaql", true, false, 4, 1, 2.5, DateTimeOffset.UtcNow, null)]))),
+            RunHandler = (source, _) => Task.FromResult(Result<OperationReference>.Err(new DomainError("pipeline.busy", "internal", "The pipeline is already running a poll.")))
+        };
+        await using var context = CreateContext(pipeline: pipeline);
+
+        var cut = RenderTelemetry(context, new AdminShellState());
+        await cut.WaitForAssertionAsync(() => Assert.Contains("Queue depth", cut.Markup));
+        cut.FindAll("button").Single(button => button.TextContent.Contains("Run poll now")).Click();
+        await cut.WaitForAssertionAsync(() => Assert.Contains("The pipeline is already running a poll.", cut.Markup));
+        Assert.DoesNotContain("Poll request accepted", cut.Markup);
+    }
+
+    [Fact]
+    public async Task SettingsEditorRejectsCrossFieldValidationBeforeSaving()
+    {
+        var settings = new FakeSettingsRepository();
+        await using var context = CreateContext(settings: settings);
+        var cut = context.Render<SettingsEditor>();
+
+        var autoClose = cut.FindAll("div.filter-field")[7].QuerySelector("input")!;
+        await autoClose.InputAsync("10");
+        cut.Find("button[type='submit']").Click();
+
+        await cut.WaitForAssertionAsync(() => Assert.Contains("auto-close check must be after the active cutoff", cut.Markup.ToLowerInvariant()));
+        Assert.False(settings.Global.ContainsKey(AdminRuntimeSettings.StorageKey));
+    }
+
+    [Fact]
+    public void RuntimeSettingsValidatorAcceptsSafeBoundariesAndRejectsUnsafeValues()
+    {
+        var valid = new AdminRuntimeSettings();
+        Assert.Empty(valid.Validate());
+
+        valid.AutoCloseCheckDays = 10;
+        Assert.Contains(valid.Validate(), error => error.Contains("after the active cutoff", StringComparison.OrdinalIgnoreCase));
+
+        valid.AutoCloseCheckDays = 21.5;
+        valid.SteadyMaxRpm = 29;
+        Assert.Contains(valid.Validate(), error => error.Contains("between 1 and 28", StringComparison.OrdinalIgnoreCase));
+    }
+
+    private static BunitContext CreateContext(
+        FakeDashboardService? dashboard = null,
+        FakePipelineCoordinator? pipeline = null,
+        FakeSettingsRepository? settings = null,
+        SourceRegistry? registry = null,
+        FakeAdminInterop? js = null)
+    {
+        var context = new BunitContext();
+        context.JSInterop.Mode = JSRuntimeMode.Loose;
+        var services = new ServiceCollection();
+        services.AddHttpClient();
+        services.AddMudServices();
+        services.AddApexCharts();
+        services.AddSingleton<IDashboardQueryService>(dashboard ?? new FakeDashboardService((_, _) =>
+            Task.FromResult(Result<QueryEnvelope<DashboardPayload>>.Ok(Envelope(EmptyPayload(), "ok", sampleCount: 0)))));
+        services.AddSingleton<IExportService>(new FakeExportService());
+        services.AddSingleton<IPipelineCoordinator>(pipeline ?? new FakePipelineCoordinator());
+        services.AddSingleton<ISettingsRepository>(settings ?? new FakeSettingsRepository());
+        services.AddSingleton<IAdminAuditService, FakeAuditService>();
+        services.AddSingleton(registry ?? new SourceRegistry([]));
+        if (js is not null)
+        {
+            services.AddSingleton<IJSRuntime>(js);
+        }
+
+        foreach (var descriptor in services)
+        {
+            context.Services.Add(descriptor);
+        }
+
+        context.Render<MudThemeProvider>();
+        return context;
+    }
+
+    private static IRenderedComponent<IComponent> RenderDashboard(BunitContext context, AdminShellState shell, string pageKey, string? sourceParameter = null)
+    {
+        if (sourceParameter is not null)
+        {
+            context.Services.GetRequiredService<NavigationManager>().NavigateTo(
+                $"/admin/{pageKey}?source={Uri.EscapeDataString(sourceParameter)}");
+        }
+
+        RenderFragment content = builder =>
+        {
+            builder.OpenComponent<CascadingValue<AdminShellState>>(0);
+            builder.AddAttribute(1, "Value", shell);
+            builder.AddAttribute(2, "ChildContent", (RenderFragment)(child =>
+            {
+                child.OpenComponent<DashboardPage>(0);
+                child.AddAttribute(1, "PageKey", pageKey);
+                child.CloseComponent();
+            }));
+            builder.CloseComponent();
+        };
+        return context.Render(content);
+    }
+
+    private static IRenderedComponent<IComponent> RenderTelemetry(BunitContext context, AdminShellState shell)
+    {
+        RenderFragment content = builder =>
+        {
+            builder.OpenComponent<CascadingValue<AdminShellState>>(0);
+            builder.AddAttribute(1, "Value", shell);
+            builder.AddAttribute(2, "ChildContent", (RenderFragment)(child =>
+            {
+                child.OpenComponent<TelemetryControls>(0);
+                child.CloseComponent();
+            }));
+            builder.CloseComponent();
+        };
+        return context.Render(content);
+    }
+
+    private static QueryEnvelope<DashboardPayload> Envelope(
+        DashboardPayload payload,
+        string status,
+        TimeSpan? projectionLag = null,
+        IReadOnlyList<string>? warnings = null,
+        int sampleCount = 120) => new(
+        payload,
+        "mostaql",
+        "SAR",
+        DateTimeOffset.UtcNow,
+        projectionLag ?? TimeSpan.FromSeconds(4),
+        sampleCount,
+        "matured21d",
+        "Fixture-backed component-test envelope; not production evidence.",
+        warnings ?? [],
+        status);
+
+    private static DashboardPayload EmptyPayload() => new([], [], [], null, []);
+
+    private static DashboardPayload PopulatedPayload() => new(
+        [new MetricCard("discoveries", "Discoveries", "124", "+6.9%", "ok", "Distinct projects first observed in 24 hours")],
+        [],
+        [],
+        new DataTable([new TableColumn("project", "Project")], [new TableRow(new Dictionary<string, string?> { ["project"] = "Fixture project" })], 1),
+        ["Parser fallback elevated on hire_rate"]);
+
+    private static DashboardPayload LifecyclePayload()
+    {
+        var payload = PopulatedPayload();
+        return payload with
+        {
+            Series = []
+        };
+    }
+
+    private static DataTable ScoringTable() => new(
+        [new TableColumn("title", "Project"), new TableColumn("score", "Score"), new TableColumn("seriousness", "Client seriousness")],
+        [new TableRow(new Dictionary<string, string?> { ["title"] = "Real opportunity title", ["score"] = "94", ["seriousness"] = "96" })],
+        1);
+
+    private sealed class FakeDashboardService(Func<DashboardQuery, CancellationToken, Task<Result<QueryEnvelope<DashboardPayload>>>> handler) : IDashboardQueryService
+    {
+        public List<DashboardQuery> Queries { get; } = [];
+        public Task<Result<QueryEnvelope<DashboardPayload>>> QueryAsync(DashboardQuery query, CancellationToken cancellationToken = default)
+        {
+            Queries.Add(query);
+            return handler(query, cancellationToken);
+        }
+    }
+
+    private sealed class FakeAdminInterop : IJSRuntime
+    {
+        public Exception? UrlFailure { get; set; }
+        public AdminExportDownload? ExportResult { get; set; }
+        public List<string> Identifiers { get; } = [];
+
+        public ValueTask<TValue> InvokeAsync<TValue>(string identifier, object?[]? args) =>
+            Invoke<TValue>(identifier);
+
+        public ValueTask<TValue> InvokeAsync<TValue>(string identifier, CancellationToken cancellationToken, object?[]? args) =>
+            Invoke<TValue>(identifier);
+
+        private ValueTask<TValue> Invoke<TValue>(string identifier)
+        {
+            Identifiers.Add(identifier);
+            if (identifier == "adminInterop.replaceUrl" && UrlFailure is not null)
+            {
+                return ValueTask.FromException<TValue>(UrlFailure);
+            }
+
+            if (identifier == "adminInterop.downloadExport")
+            {
+                return ValueTask.FromResult((TValue)(object?)ExportResult!);
+            }
+
+            if (typeof(TValue) == typeof(IJSObjectReference))
+            {
+                return ValueTask.FromResult((TValue)(object)new FakeModule());
+            }
+
+            return ValueTask.FromResult(default(TValue)!);
+        }
+
+        private sealed class FakeModule : IJSObjectReference
+        {
+            public ValueTask<TValue> InvokeAsync<TValue>(string identifier, object?[]? args) =>
+                ValueTask.FromResult(default(TValue)!);
+
+            public ValueTask<TValue> InvokeAsync<TValue>(string identifier, CancellationToken cancellationToken, object?[]? args) =>
+                ValueTask.FromResult(default(TValue)!);
+
+            public ValueTask DisposeAsync() => ValueTask.CompletedTask;
+        }
+    }
+
+    private sealed class FakeExportService : IExportService
+    {
+        public Task<Result<ExportFile>> ExportAsync(ExportRequest request, CancellationToken cancellationToken = default) =>
+            Task.FromResult(Result<ExportFile>.Ok(new ExportFile("test"u8.ToArray(), "fixture.csv", "text/csv")));
+    }
+
+    private sealed class FakePipelineCoordinator : IPipelineCoordinator
+    {
+        public Func<CancellationToken, Task<Result<PipelineStatus>>> StatusHandler { get; set; } = _ => Task.FromResult(Result<PipelineStatus>.Ok(
+            new PipelineStatus(true, 2, 0, 0, 0, null, null, [])));
+        public Func<string, CancellationToken, Task<Result<OperationReference>>> RunHandler { get; set; } = (source, _) => Task.FromResult(
+            Result<OperationReference>.Ok(new OperationReference($"op-{source}", "queued", DateTimeOffset.UtcNow)));
+        public List<bool> SetRunningCalls { get; } = [];
+
+        public Task<Result<PipelineStatus>> GetStatusAsync(CancellationToken cancellationToken = default) => StatusHandler(cancellationToken);
+        public Task<Result<OperationReference>> RunNowAsync(string source, CancellationToken cancellationToken = default) => RunHandler(source, cancellationToken);
+        public Task<Result<bool>> SetRunningAsync(bool isRunning, CancellationToken cancellationToken = default)
+        {
+            SetRunningCalls.Add(isRunning);
+            return Task.FromResult(Result<bool>.Ok(true));
+        }
+        public Task<Result<bool>> SetSourceEnabledAsync(string source, bool enabled, CancellationToken cancellationToken = default) => Task.FromResult(Result<bool>.Ok(true));
+    }
+
+    private sealed class FakeAuditService : IAdminAuditService
+    {
+        public Task RecordAsync(string action, string target, string outcome, string? errorCode = null, object? payload = null, CancellationToken cancellationToken = default) =>
+            Task.CompletedTask;
+
+        public Task RecordSystemAsync(string action, string target, string outcome, string? errorCode = null, object? payload = null, CancellationToken cancellationToken = default) =>
+            Task.CompletedTask;
+    }
+
+    private sealed class FakeSettingsRepository : ISettingsRepository
+    {
+        public Dictionary<string, object> Global { get; } = new(StringComparer.Ordinal);
+        public T Get<T>(SourceId source, string key, T fallback) => fallback;
+        public void Set<T>(SourceId source, string key, T value) => throw new NotSupportedException();
+        public bool Contains(SourceId source, string key) => false;
+        public T GetGlobal<T>(string key, T fallback) => Global.TryGetValue(key, out var value) && value is T typed ? typed : fallback;
+        public void SetGlobal<T>(string key, T value) => Global[key] = value!;
+        public bool ContainsGlobal(string key) => Global.ContainsKey(key);
+    }
+}

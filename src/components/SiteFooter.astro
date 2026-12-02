@@ -1,0 +1,42 @@
+---
+import BrandLink from "./BrandLink.astro";
+---
+
+<footer class="app-site-footer">
+  <div class="app-container app-site-footer__grid">
+    <div>
+      <BrandLink />
+      <p>أكاديمية عربية قصيرة تساعدك على بناء مهارات عملية للعمل الحر، مع تطبيق Windows لمتابعة الفرص.</p>
+    </div>
+    <div>
+      <h2>تعلّم</h2>
+      <ul>
+        <li><a href="/lessons">كل الدروس</a></li>
+        <li><a href="/lessons?platform=mostaql">دروس مستقل</a></li>
+        <li><a href="/lessons?platform=nafezly">دروس نفذلي</a></li>
+        <li><a href="/faq">الأسئلة الشائعة</a></li>
+      </ul>
+    </div>
+    <div>
+      <h2>المنتج</h2>
+      <ul>
+        <li><a href="/download">تحميل التطبيق</a></li>
+        <li><a href="/about">عن مستقلك</a></li>
+        <li><a href="/contact">الدعم والتواصل</a></li>
+        <li><a href="/signup">إنشاء حساب</a></li>
+      </ul>
+    </div>
+    <div>
+      <h2>الشفافية</h2>
+      <ul>
+        <li><a href="/privacy">الخصوصية</a></li>
+        <li><a href="/terms">شروط الاستخدام</a></li>
+        <li><a href="/cookies">ملفات الارتباط</a></li>
+      </ul>
+    </div>
+  </div>
+  <div class="app-container app-site-footer__bottom">
+    <span>© {new Date().getFullYear()} مستقلك. جميع الحقوق محفوظة.</span>
+    <span>صُنع للعمل الحر العربي · Windows x64</span>
+  </div>
+</footer>

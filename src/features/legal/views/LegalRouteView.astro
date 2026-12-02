@@ -1,0 +1,49 @@
+---
+import BaseLayout from "../../../layouts/BaseLayout.astro";
+import { absoluteUrl, breadcrumbSchema, buildSeo } from "../../../lib/metadata/seo";
+import { getLegalDocument, LEGAL_EFFECTIVE_DATE, type LegalDocumentKind } from "../facts/legal";
+import LegalDocumentRendition from "./LegalDocumentRendition.astro";
+
+interface Props {
+  kind: LegalDocumentKind;
+}
+
+const { kind } = Astro.props;
+const document = getLegalDocument(kind);
+const seo = buildSeo({
+  title: document.title,
+  description: document.description,
+  path: document.path,
+  structuredData: [
+    {
+      "@context": "https://schema.org",
+      "@type": "WebPage",
+      name: document.heading,
+      description: document.description,
+      url: absoluteUrl(document.path),
+      inLanguage: "ar",
+      dateModified: LEGAL_EFFECTIVE_DATE,
+      isPartOf: {
+        "@type": "WebSite",
+        name: "مستقلك",
+        url: absoluteUrl("/"),
+      },
+    },
+    breadcrumbSchema([
+      { name: "الرئيسية", path: "/" },
+      { name: document.heading, path: document.path },
+    ]),
+  ],
+});
+---
+
+<BaseLayout
+  title={seo.title}
+  description={seo.description}
+  canonical={seo.canonical}
+  noindex={seo.noindex}
+  ogType={seo.ogType}
+  structuredData={seo.structuredData}
+>
+  <LegalDocumentRendition document={document} />
+</BaseLayout>

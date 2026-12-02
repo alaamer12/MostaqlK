@@ -1,0 +1,22 @@
+---
+import EmptyNotice from "../../../ui/adaptive/EmptyNotice.astro";
+import Button from "../../../ui/adaptive/Button.astro";
+
+interface Props {
+  filtered: boolean;
+}
+
+const { filtered } = Astro.props;
+---
+
+<EmptyNotice
+  title="لا توجد دروس مطابقة"
+  description={filtered
+    ? "لم تعثر المكتبة على درس يجمع هذه الخيارات. امسح الفلاتر أو جرّب كلمة بحث أوسع."
+    : "لا توجد دروس منشورة متاحة حالياً. عُد لاحقاً أو تواصل معنا إذا كنت تبحث عن موضوع محدد."}
+>
+  <div class="app-cluster">
+    {filtered ? <Button href="/lessons" variant="secondary">مسح الفلاتر وعرض الكل</Button> : null}
+    <Button href="/contact" variant="ghost">اقترح موضوعاً</Button>
+  </div>
+</EmptyNotice>

@@ -1,0 +1,137 @@
+---
+import Alert from "../../../ui/adaptive/Alert.astro";
+import Badge from "../../../ui/adaptive/Badge.astro";
+import Button from "../../../ui/adaptive/Button.astro";
+import Card from "../../../ui/adaptive/Card.astro";
+import EmptyNotice from "../../../ui/adaptive/EmptyNotice.astro";
+import AccountPageFrame from "../components/AccountPageFrame.astro";
+import ProfileForm from "../components/ProfileForm.astro";
+import type { LearnerPreferencesResponse } from "../../../lib/pocketbase/generated";
+import type { AccountFieldErrors } from "../facts/action-feedback";
+import { formatArabicDate, formatArabicNumber } from "../facts/format";
+
+interface Props {
+  csrf: string;
+  email: string;
+  displayName: string;
+  savedDisplayName: string;
+  learnerError: string | null;
+  preferences: LearnerPreferencesResponse | null;
+  preferencesError: string | null;
+  optionsError: string | null;
+  selectedPlatforms: string[];
+  selectedInterests: string[];
+  selectedTopics: string[];
+  levelName?: string | undefined;
+  historyError: string | null;
+  bookmarksError: string | null;
+  completedCount: number | null;
+  inProgressCount: number | null;
+  bookmarkCount: number | null;
+  fieldErrors: AccountFieldErrors;
+  failure?: string | undefined;
+  success?: string | undefined;
+}
+
+const {
+  csrf,
+  email,
+  displayName,
+  savedDisplayName,
+  learnerError,
+  preferences,
+  preferencesError,
+  optionsError,
+  selectedPlatforms,
+  selectedInterests,
+  selectedTopics,
+  levelName,
+  historyError,
+  bookmarksError,
+  completedCount,
+  inProgressCount,
+  bookmarkCount,
+  fieldErrors,
+  failure,
+  success,
+} = Astro.props;
+const initials = savedDisplayName.trim().split(/\s+/).slice(0, 2).map((part) => part[0] ?? "").join("");
+const completedDate = formatArabicDate(preferences?.onboardingCompletedAt);
+const stat = (value: number | null) => value === null ? "—" : formatArabicNumber(value);
+---
+
+<AccountPageFrame currentPath="/profile" currentLabel="الملف الشخصي" csrf={csrf}>
+  <h1>مرحباً، {savedDisplayName}</h1>
+  <p>{email} · هذه الصفحة تعرض بيانات حسابك وتفضيلاتك الفعلية، وليست ملفاً عاماً.</p>
+
+  {learnerError ? (
+    <Alert variant="danger" title="تعذر تحميل سجل الحساب">{learnerError} أعد المحاولة قبل إجراء تغييرات.</Alert>
+  ) : null}
+  {success ? <Alert variant="positive" title="تم التحديث">{success}</Alert> : null}
+  {failure ? <Alert variant="danger" title="لم نؤكد الحفظ">{failure}</Alert> : null}
+
+  <section class="app-profile-head" aria-label="ملخص الهوية">
+    <div class="app-avatar" aria-hidden="true">{initials || "م"}</div>
+    <div>
+      <h2>{savedDisplayName}</h2>
+      <p class="app-hint">{email}</p>
+      {completedDate ? <Badge variant="positive">اكتمل التخصيص: {completedDate}</Badge> : <Badge variant="neutral">التخصيص غير مكتمل</Badge>}
+    </div>
+  </section>
+
+  <section aria-labelledby="profile-learning-summary">
+    <h2 id="profile-learning-summary">ملخص التعلّم الحقيقي</h2>
+    <p>تُحسب هذه الأرقام من سجلات نشاطك ومحفوظاتك، ولا تتضمن دروساً تجريبية أو تقديراً للوقت.</p>
+    <div class="app-stat-grid">
+      <div class="app-stat"><strong>{stat(completedCount)}</strong><span>دروس مكتملة</span></div>
+      <div class="app-stat"><strong>{stat(inProgressCount)}</strong><span>دروس قيد التعلّم</span></div>
+      <div class="app-stat"><strong>{stat(bookmarkCount)}</strong><span>دروس محفوظة</span></div>
+    </div>
+    {historyError ? <Alert variant="warning" title="سجل النشاط غير متاح">{historyError} لم نعرض رقماً بديلاً.</Alert> : null}
+    {bookmarksError ? <Alert variant="warning" title="المحفوظات غير متاحة">{bookmarksError} لم نعرض رقماً بديلاً.</Alert> : null}
+    <div class="app-cluster">
+      <Button href="/profile/history" variant="secondary">فتح سجل التعلّم</Button>
+      <Button href="/lessons" variant="ghost">متابعة التصفح</Button>
+    </div>
+  </section>
+
+  <Card as="section">
+    <h2>الاسم المعروض</h2>
+    <ProfileForm
+      csrf={csrf}
+      displayName={displayName}
+      error={fieldErrors.displayName}
+    />
+  </Card>
+
+  <Card as="section">
+    <h2>تفضيلات التعلّم</h2>
+    {preferencesError ? (
+      <Alert variant="warning" title="تعذر تحميل التفضيلات">{preferencesError}</Alert>
+    ) : !preferences ? (
+      <EmptyNotice title="لم تُكمل تخصيص مسارك بعد" description="اختر منصتك ومجالاتك ومستوى البداية لتظهر لك نقطة انطلاق أوضح.">
+        <Button href="/onboarding">تجهيز المسار</Button>
+      </EmptyNotice>
+    ) : optionsError ? (
+      <Alert variant="warning" title="أسماء التفضيلات غير متاحة">{optionsError} تبقى اختياراتك محفوظة، لكننا لن نعرض معرّفاتها بدلاً من الأسماء.</Alert>
+    ) : (
+      <div class="app-stack">
+        <div><h3>المنصات</h3><div class="app-cluster">{selectedPlatforms.map((name) => <Badge>{name}</Badge>)}</div></div>
+        <div><h3>المجالات</h3><div class="app-cluster">{selectedInterests.map((name) => <Badge>{name}</Badge>)}</div></div>
+        <div><h3>المواضيع الاختيارية</h3><div class="app-cluster">{selectedTopics.length ? selectedTopics.map((name) => <Badge variant="neutral">{name}</Badge>) : <span class="app-hint">لم تختر مواضيع دقيقة.</span>}</div></div>
+        <p><strong>المستوى:</strong> {levelName ?? "لم يتم تحديد مستوى."}</p>
+        <Button href="/onboarding" variant="secondary">تعديل التفضيلات</Button>
+      </div>
+    )}
+  </Card>
+
+  <Card as="section">
+    <h2>روابط الحساب</h2>
+    <p>راجع نشاطك، غيّر كلمة المرور، أو اقرأ نطاق الحذف قبل تنفيذ أي إجراء نهائي.</p>
+    <div class="app-cluster">
+      <Button href="/profile/history" variant="secondary">سجل التعلّم</Button>
+      <Button href="/profile/security" variant="secondary">أمان الحساب</Button>
+      <Button href="/account/delete" variant="ghost">حذف الحساب</Button>
+    </div>
+  </Card>
+</AccountPageFrame>

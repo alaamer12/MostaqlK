@@ -1,0 +1,17 @@
+---
+interface Props {
+  items: Array<{ label: string; href?: string; current?: boolean }>;
+}
+
+const { items } = Astro.props;
+---
+
+<nav aria-label="مسار التنقل">
+  <ol class="app-breadcrumbs">
+    {items.map((item) => (
+      <li>
+        {item.href && !item.current ? <a href={item.href}>{item.label}</a> : <span aria-current={item.current ? "page" : undefined}>{item.label}</span>}
+      </li>
+    ))}
+  </ol>
+</nav>

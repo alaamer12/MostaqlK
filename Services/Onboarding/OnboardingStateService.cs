@@ -19,7 +19,7 @@ public sealed class OnboardingStateService
     private readonly ISettingsRepository _settings;
     private readonly SourceRegistry _registry;
     private readonly IUserProfileRepository _profiles;
-    private readonly SourceId _source = SourceId.Default;
+    private readonly SourceId _source = SourceId.LegacyDefaultSource;
     private int _completionRecorded;
 
     public OnboardingStateService(

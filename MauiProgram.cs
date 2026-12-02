@@ -1,4 +1,5 @@
-﻿using Microsoft.Extensions.DependencyInjection;
+using System.Reflection;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Microsoft.Maui.LifecycleEvents;
 using MostaqlK.Core.Platform;
@@ -15,6 +16,7 @@ using MostaqlK.Features.Settings.Views;
 using MostaqlK.Infrastructure.Database;
 using MostaqlK.Infrastructure.Http;
 using MostaqlK.Infrastructure.Notifications;
+using MostaqlK.Infrastructure.Security;
 using MostaqlK.Services;
 using MostaqlK.Services.Diagnostics;
 using MostaqlK.Services.Onboarding;
@@ -48,10 +50,55 @@ public static class MauiProgram
     private static void RegisterGlobalExceptionLogging()
         => CrashReporter.RegisterGlobalHandlers();
 
+    /// <summary>
+    /// The channel this executable was built as, taken from its own <c>ApplicationTitle</c> stamp
+    /// (<c>MostaqlK</c> stable, <c>MostaqlK.Canary</c> canary — MAUI writes it into the desktop
+    /// assembly's metadata, so it cannot disagree with the binary being run). Null when the stamp is
+    /// absent, which leaves the Engine's compiled variant in charge.
+    /// </summary>
+    private static string? HostChannelSuffix()
+    {
+        var appName = typeof(MauiProgram).Assembly
+            .GetCustomAttributes<AssemblyMetadataAttribute>()
+            .FirstOrDefault(static a => string.Equals(
+                a.Key, "Microsoft.Maui.ApplicationModel.AppInfo.Name", StringComparison.Ordinal))
+            ?.Value;
+
+        return appName is not null && appName.StartsWith(ChannelIdentity.BaseAppName, StringComparison.Ordinal)
+            ? appName[ChannelIdentity.BaseAppName.Length..]
+            : null;
+    }
+
     public static MauiApp CreateMauiApp()
     {
+#if WINDOWS
+        CurrentPlatform.Initialize(AppPlatform.Windows);
+#elif ANDROID
+        CurrentPlatform.Initialize(AppPlatform.Android);
+#elif IOS
+        CurrentPlatform.Initialize(AppPlatform.iOS);
+#elif MACCATALYST
+        CurrentPlatform.Initialize(AppPlatform.MacCatalyst);
+#else
+        CurrentPlatform.Initialize(AppPlatform.Headless);
+#endif
+        // OS identity is pinned from this executable's own build stamp before anything reads it:
+        // the linked Engine assembly must not be the one deciding which channel this process is.
+        ChannelIdentity.SetHostChannel(HostChannelSuffix());
         AppPaths.Initialize();
         FilePreferences.Install();
+        FilePreferences.FaultSink = static (label, ex) =>
+        {
+            if (ex is not null)
+            {
+                Services.Diagnostics.InteractionLogger.Fault(label, ex);
+            }
+        };
+        Services.Diagnostics.InteractionLogger.LogFilePathResolver = () => AppPaths.LogFilePath;
+        // The Engine's crash seam must land in the desktop's real crash record — the crash.log block
+        // with thread/environment telemetry and the full exception tree — not only one FAULT line.
+        EngineCrashReporter.Sink = static (checkpoint, exception, data) =>
+            CrashReporter.Report(checkpoint, exception, data);
         RegisterGlobalExceptionLogging();
 #if WINDOWS
 		MostaqlK.Platforms.Windows.PlatformServiceRegistration.HideCollectionViewScrollBars();
@@ -110,8 +157,16 @@ public static class MauiProgram
         builder.Services.AddSingleton<IHttpClientPolicyFactory, HttpClientPolicyFactory>();
         builder.Services.AddSingleton<HttpClient>(sp =>
             sp.GetRequiredService<IHttpClientPolicyFactory>()
-                .Create(sp.GetRequiredService<SourceRegistry>().Get(SourceId.Default)));
-        builder.Services.AddSingleton<SqliteConnectionFactory>();
+                .Create(sp.GetRequiredService<SourceRegistry>().Get(SourceId.LegacyDefaultSource)));
+        builder.Services.AddSingleton(new SqliteConnectionFactory(AppPaths.DatabasePath));
+        builder.Services.AddSingleton<SourceReadiness>();
+        // Platform-specific WAF token mints are registered by the MAUI host BEFORE AddMostaqlSource()
+        // so MostaqlK.Engine stays platform-neutral and Admin/headless hosts fall back to UnavailableTokenMint.
+#if WINDOWS
+        builder.Services.AddSingleton<ITokenMint, MostaqlK.Platforms.Windows.WebView2TokenMint>();
+#elif ANDROID
+        builder.Services.AddSingleton<ITokenMint, MostaqlK.Platforms.Android.AndroidWebViewTokenMint>();
+#endif
         // Source modules: each monitored website registers itself here. Adding a website
         // to the app = one more AddXxxSource() line + one module folder; nothing above or
         // below this block changes.
@@ -200,7 +255,12 @@ public static class MauiProgram
                 MostaqlK.Services.Diagnostics.InteractionLogger.Fault(label, ex);
             }
         };
-        builder.Services.AddSingleton<AssetDownloadService>();
+        builder.Services.AddSingleton(sp => new AssetDownloadService(
+            sp.GetRequiredService<IHttpClientPolicyFactory>(),
+            sp.GetRequiredService<SourceRegistry>(),
+            sp.GetRequiredService<ICookieJarProvider>(),
+            sp.GetRequiredService<SourceReadiness>(),
+            new AssetDownloadOptions { AttachmentDirectory = AppPaths.AttachmentsDirectory }));
         builder.Services.AddSingleton<DesignDataSeeder>();
         // v4 D57: a source that declares a field without a label or a retrieval is a bug in that
         // source's own map. It used to become a silently missing row; now it reaches the log.
@@ -212,6 +272,7 @@ public static class MauiProgram
         // Session cookie uploaded from Settings, held encrypted in `app_secrets` (DPAPI/CurrentUser)
         // and republished into this source's cookie jar so the fetcher/downloader can resolve real
         // attachment URLs.
+        builder.Services.AddSingleton<ISecretProtector, DesktopSecretProtector>();
         builder.Services.AddSingleton<ISecretRepository, SecretRepository>();
         // Per-source session stores (one CookieStore per descriptor), handed out by source so the
         // Settings cookie card manages the ACTIVE source's session instead of a single startup-bound
@@ -220,7 +281,7 @@ public static class MauiProgram
 
         // v4 D22/D52: the user's own avatar as one file per source under Data/avatars, so the
         // first-launch copy set carries it forward. Not a DB blob and not a secret.
-        builder.Services.AddSingleton<IProfileAvatarStore, ProfileAvatarStore>();
+        builder.Services.AddSingleton<IProfileAvatarStore>(_ => new ProfileAvatarStore(AppPaths.AvatarDirectory));
 
         // Pipeline services: one full engine per registered source, assembled by the factory
         // and grouped by the orchestrator. The per-source components (queue, tracker, limiter,
@@ -230,7 +291,34 @@ public static class MauiProgram
         // (tray, dispatcher) capture the active instances at their own construction, exactly as
         // before. Object identity is unchanged while the active source is stable — same engine,
         // same budget, same telemetry; only a switch changes what a fresh resolution sees.
-        builder.Services.AddSingleton<SourcePipelineFactory>();
+        builder.Services.AddSingleton(sp => new SourcePipelineFactory(
+            sp.GetRequiredService<IProjectRepository>(),
+            sp.GetRequiredService<IOwnerRepository>(),
+            sp.GetRequiredService<IProjectBidderRepository>(),
+            sp.GetRequiredService<AssetDownloadService>(),
+            sp.GetRequiredService<INotificationDispatcher>(),
+            sp.GetRequiredService<SourceRegistry>(),
+            sp.GetRequiredService<ISettingsRepository>(),
+            sp.GetRequiredService<IProfileSnapshotRepository>(),
+            sp.GetServices<ISourceProfileRead>(),
+            action =>
+            {
+                try
+                {
+                    var dispatcher = Application.Current?.Dispatcher;
+                    if (dispatcher is null || dispatcher.IsDispatchRequired is false)
+                    {
+                        action();
+                        return;
+                    }
+                    dispatcher.Dispatch(action);
+                }
+                catch (Exception ex)
+                {
+                    Services.Diagnostics.InteractionLogger.Fault("SourcePipelineStatus.Marshal.DispatchFailed", ex);
+                }
+            },
+            () => AppPaths.PurgeOldLogs(7)));
         builder.Services.AddSingleton<SourcePipelineOrchestrator>();
         builder.Services.AddSingleton<ActivePipeline>();
         builder.Services.AddTransient(sp => sp.GetRequiredService<ActivePipeline>().Queue);
@@ -340,11 +428,10 @@ public static class MauiProgram
         // happen before the first window binds to the projection.
         _ = app.Services.GetRequiredService<SourcePipelineOrchestrator>();
 
-        // Resolve the per-source cookie stores immediately (they are what install the decrypted
-        // header into each source's cookie jar) and load every stored session, so the first poll
-        // cycle of each pipeline is already authenticated rather than silently anonymous until the
-        // user happens to open Settings.
-        _ = app.Services.GetRequiredService<ICookieStoreProvider>().InitializeAllAsync();
+        // Settings, schema, secret store, and every source cookie jar must be ready before any
+        // fetcher or attachment download is allowed to perform network I/O.
+        app.Services.GetRequiredService<SourceReadiness>().Initialize(() =>
+            app.Services.GetRequiredService<ICookieStoreProvider>().InitializeAllAsync());
 
 #if WINDOWS
 		setWindowsAppRef(app);

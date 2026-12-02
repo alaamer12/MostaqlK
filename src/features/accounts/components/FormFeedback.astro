@@ -1,0 +1,36 @@
+---
+import Alert from "../../../ui/adaptive/Alert.astro";
+import type { AccountFieldErrors } from "../facts/action-feedback";
+
+interface Props {
+  error?: string | undefined;
+  success?: string | undefined;
+  fieldErrors?: AccountFieldErrors;
+  errorId?: string;
+  fieldLabels?: Record<string, string>;
+}
+
+const {
+  error,
+  success,
+  fieldErrors = {},
+  errorId = "account-form-errors",
+  fieldLabels = {},
+} = Astro.props;
+const entries = Object.entries(fieldErrors);
+---
+
+{error ? <Alert variant="danger" title="تعذر إكمال العملية">{error}</Alert> : null}
+{success ? <Alert variant="positive" title="تم الحفظ">{success}</Alert> : null}
+{entries.length ? (
+  <div id={errorId} class="app-alert app-alert--danger" role="alert" tabindex="-1">
+    <strong>راجع الحقول التالية:</strong>
+    <ul>
+      {entries.map(([field, message]) => (
+        <li>{fieldLabels[field] ?? field}: {message}</li>
+      ))}
+    </ul>
+  </div>
+) : null}
+
+<script src="./form-feedback.ts"></script>

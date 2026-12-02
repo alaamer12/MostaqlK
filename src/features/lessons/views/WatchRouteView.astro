@@ -1,0 +1,79 @@
+---
+import BaseLayout from "../../../layouts/BaseLayout.astro";
+import {
+  breadcrumbSchema,
+  buildSeo,
+  lessonSchema,
+} from "../../../lib/metadata/seo";
+import type { WatchFact } from "../facts/watch";
+import WatchContentRendition from "./WatchContentRendition.astro";
+import WatchNotFoundRendition from "./WatchNotFoundRendition.astro";
+import WatchErrorRendition from "./WatchErrorRendition.astro";
+
+interface Props {
+  slug: string;
+  fact: WatchFact;
+}
+
+const { slug, fact } = Astro.props;
+const returnPath = Astro.url.pathname;
+const publishedAt = fact.branch === "success" ? fact.lesson.publishedAt || fact.lesson.created : undefined;
+
+const seo = fact.branch === "success"
+  ? buildSeo({
+      title: fact.lesson.seoTitle,
+      description: fact.lesson.metaDescription,
+      path: `/watch/${fact.lesson.slug}`,
+      ogType: "article",
+      ...(publishedAt ? { publishedTime: publishedAt } : {}),
+      structuredData: [
+        lessonSchema({
+          title: fact.lesson.title,
+          description: fact.lesson.metaDescription,
+          path: `/watch/${fact.lesson.slug}`,
+          durationSec: fact.lesson.durationSec,
+          platform: fact.lesson.expand.platform.nameAr,
+          topic: fact.lesson.expand.topics.map((topic) => topic.nameAr).join("، "),
+          publishedAt: publishedAt || fact.lesson.created,
+        }),
+        breadcrumbSchema([
+          { name: "الرئيسية", path: "/" },
+          { name: "الدروس", path: "/lessons" },
+          { name: fact.lesson.title, path: `/watch/${fact.lesson.slug}` },
+        ]),
+      ],
+    })
+  : buildSeo({
+      title: fact.branch === "not_found" ? "الدرس غير موجود — مستقلك" : "تعذر تحميل الدرس — مستقلك",
+      description: fact.branch === "not_found"
+        ? "الدرس المطلوب غير موجود أو غير منشور. تصفح دروس العمل الحر المتاحة في مستقلك."
+        : "تعذر تحميل الدرس الآن. أعد المحاولة أو تصفح مكتبة دروس العمل الحر.",
+      path: returnPath,
+      noindex: true,
+    });
+
+
+---
+
+<BaseLayout
+  title={seo.title}
+  description={seo.description}
+  canonical={seo.canonical}
+  noindex={seo.noindex}
+  ogType={seo.ogType}
+  {...(seo.publishedTime ? { publishedTime: seo.publishedTime } : {})}
+  {...(seo.structuredData ? { structuredData: seo.structuredData } : {})}
+>
+  <main id="main-content" class="app-container app-section">
+    {fact.branch === "success" ? (
+      <WatchContentRendition fact={fact} csrf={Astro.locals.session.csrf} returnPath={returnPath} />
+    ) : (
+      <div class="app-stack">
+        <h1>{fact.branch === "not_found" ? "الدرس غير موجود" : "تعذر تحميل الدرس"}</h1>
+        {fact.branch === "not_found"
+          ? <WatchNotFoundRendition />
+          : <WatchErrorRendition message={fact.message} retryPath={returnPath} />}
+      </div>
+    )}
+  </main>
+</BaseLayout>

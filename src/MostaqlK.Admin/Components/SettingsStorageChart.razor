@@ -1,0 +1,87 @@
+@implements IDisposable
+@using MostaqlK.Admin.Contracts
+@using MostaqlK.Admin.Services
+
+<section class="settings-card" aria-labelledby="storage-chart-title">
+    <div class="zone-heading">
+        <div>
+            <h2 id="storage-chart-title">Storage growth projection</h2>
+            <p>Real analytics series from the dashboard service.</p>
+        </div>
+        <button type="button" class="button soft" disabled="@_loading" @onclick="LoadAsync"><AdminIcon Name="refresh-cw" Class="icon-14" /> Refresh</button>
+    </div>
+    @if (_loading && _envelope is null)
+    {
+        <div role="status">Loading storage series…</div>
+    }
+    else if (_error is not null && _envelope is null)
+    {
+        <div class="inline-notice error" role="alert"><AdminIcon Name="alert-triangle" Class="icon-16" /><span>@_error</span><button type="button" class="button soft compact" @onclick="LoadAsync">Retry</button></div>
+    }
+    else if (_envelope is not null)
+    {
+        @if (_error is not null)
+        {
+            <div class="inline-notice warning" role="status">@_error Last successful storage values remain visible.</div>
+        }
+        <AdminQueryStatus Envelope="_envelope" />
+        @foreach (var chart in AdminPageCatalog.ChartsFor("settings"))
+        {
+            <AdminChartPanel Definition="chart" Payload="_envelope.Data" SampleCount="_envelope.SampleCount" Currency="_envelope.Currency" />
+        }
+    }
+</section>
+
+@code {
+    private QueryEnvelope<DashboardPayload>? _envelope;
+    private string? _error;
+    private bool _loading;
+
+    [CascadingParameter] public AdminShellState Shell { get; set; } = new();
+    [Inject] private IDashboardQueryService DashboardQueryService { get; set; } = default!;
+
+    protected override void OnInitialized() => Shell.RefreshRequested += OnRefresh;
+
+    protected override Task OnInitializedAsync() => LoadAsync();
+
+    private async void OnRefresh()
+    {
+        try
+        {
+            await InvokeAsync(LoadAsync);
+        }
+        catch (OperationCanceledException)
+        {
+            // Component teardown.
+        }
+    }
+
+    private async Task LoadAsync()
+    {
+        _loading = true;
+        _error = null;
+        try
+        {
+            var result = await DashboardQueryService.QueryAsync(new DashboardQuery("settings"));
+            if (result.IsError)
+            {
+                _error = string.IsNullOrWhiteSpace(result.Error.ExternalMessage) ? $"Storage query failed ({result.Error.Code})." : result.Error.ExternalMessage;
+            }
+            else
+            {
+                _envelope = result.Value;
+            }
+        }
+        catch (Exception)
+        {
+            _error = "Storage analytics could not be loaded unexpectedly.";
+        }
+        finally
+        {
+            _loading = false;
+            StateHasChanged();
+        }
+    }
+
+    public void Dispose() => Shell.RefreshRequested -= OnRefresh;
+}

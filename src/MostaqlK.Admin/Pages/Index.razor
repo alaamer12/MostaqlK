@@ -1,0 +1,12 @@
+@page "/"
+@attribute [AllowAnonymous]
+@inject NavigationManager Navigation
+
+@code {
+    // The root is a redirect, not a data surface: it renders nothing and hands the browser to the
+    // policy-protected overview, which answers with the sign-in prompt for an anonymous visitor.
+    protected override void OnInitialized()
+    {
+        Navigation.NavigateTo("/admin/overview", forceLoad: false);
+    }
+}

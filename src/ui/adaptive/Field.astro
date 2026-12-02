@@ -1,0 +1,23 @@
+---
+interface Props {
+  label: string;
+  htmlFor: string;
+  hint?: string;
+  error?: string;
+  required?: boolean;
+  class?: string;
+}
+
+const { label, htmlFor, hint, error, required = false, class: className } = Astro.props;
+const hintId = hint ? `${htmlFor}-hint` : undefined;
+const errorId = error ? `${htmlFor}-error` : undefined;
+---
+
+<div class={["app-field", className].filter(Boolean).join(" ")}>
+  <label class="app-label" for={htmlFor}>
+    {label}{required ? <span aria-hidden="true"> *</span> : null}
+  </label>
+  {hint ? <p class="app-hint" id={hintId}>{hint}</p> : null}
+  <slot />
+  {error ? <p class="app-field-error" id={errorId}>{error}</p> : null}
+</div>

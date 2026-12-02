@@ -1,0 +1,63 @@
+---
+import Alert from "../../../ui/adaptive/Alert.astro";
+import Breadcrumbs from "../../../ui/adaptive/Breadcrumbs.astro";
+import Button from "../../../ui/adaptive/Button.astro";
+import Icon from "../../../ui/adaptive/Icon.astro";
+import Link from "../../../ui/adaptive/Link.astro";
+import DownloadFaq from "../components/DownloadFaq.astro";
+import DownloadGuide from "../components/DownloadGuide.astro";
+
+interface Props {
+  messageAr: string;
+}
+
+const { messageAr } = Astro.props;
+---
+
+<main id="main-content">
+  <div class="app-container app-section--tight">
+    <Breadcrumbs items={[
+      { label: "الرئيسية", href: "/" },
+      { label: "تحميل التطبيق", current: true },
+    ]} />
+  </div>
+
+  <section class="app-page-hero">
+    <div class="app-container app-container--narrow">
+      <span class="app-eyebrow">تطبيق MostaqlK لسطح المكتب</span>
+      <h1>تحميل مستقل إصدارات Windows x64</h1>
+      <p>
+        تعذّر التحقق من سجل الإصدار في هذه المحاولة. حفاظاً على سلامة التنزيل، لا نعرض أي رابط
+        ملف أو رقم إصدار أو بصمة قبل اكتمال التحقق. يمكنك إعادة المحاولة أو متابعة الشرح والمتطلبات
+        والأسئلة الشائعة أدناه.
+      </p>
+    </div>
+  </section>
+
+  <section class="app-section--tight">
+    <div class="app-container">
+      <Alert variant="danger" title="تعذّر جلب بيانات الإصدار" role="alert">
+        <p>{messageAr}</p>
+        <div class="app-cluster">
+          <Button href="/download"><Icon name="download" />إعادة المحاولة</Button>
+          <Link href="/contact">تواصل مع الدعم</Link>
+        </div>
+      </Alert>
+    </div>
+  </section>
+
+  <DownloadGuide />
+  <DownloadFaq />
+
+  <section class="app-section">
+    <div class="app-container app-container--narrow app-prose">
+      <h2>سلامة التنزيل تبدأ من التحقق</h2>
+      <p>
+        لا تستخدم ملفاً من رابط غير معروف لمجرد أن اسمه يشبه اسم التطبيق. عند عودة بيانات الإصدار،
+        نزّل من الرابط المنشور هنا، وتحقق من الحجم وSHA-256، ثم اتبع خطوات التشغيل المحمول.
+        إذا استمر تعذّر الخدمة، فصفحة التواصل هي القناة المناسبة للإبلاغ دون كشف تفاصيل تقنية حساسة.
+      </p>
+      <Button href="/lessons" variant="secondary">استكشاف الأكاديمية</Button>
+    </div>
+  </section>
+</main>

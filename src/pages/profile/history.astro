@@ -1,0 +1,23 @@
+---
+import BaseLayout from "../../layouts/BaseLayout.astro";
+import LearningHistoryView from "../../features/accounts/views/LearningHistoryView.astro";
+import { buildSeo, breadcrumbSchema } from "../../lib/metadata/seo";
+
+export const prerender = false;
+Astro.response.headers.set("Cache-Control", "private, no-store");
+const seo = buildSeo({
+  title: "سجل التعلّم والمحفوظات | مستقلك",
+  description: "راجع دروسك المكتملة والقيد والمحفوظة وموضع المتابعة وتواريخ الإكمال، مع روابط حقيقية للعودة إلى الدروس.",
+  path: "/profile/history",
+  noindex: true,
+  structuredData: breadcrumbSchema([
+    { name: "الرئيسية", path: "/" },
+    { name: "الملف الشخصي", path: "/profile" },
+    { name: "سجل التعلّم", path: "/profile/history" },
+  ]),
+});
+---
+
+<BaseLayout {...seo}>
+  <LearningHistoryView />
+</BaseLayout>

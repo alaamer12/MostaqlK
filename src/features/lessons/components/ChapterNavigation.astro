@@ -1,0 +1,23 @@
+---
+import { formatDuration } from "../../../lib/repositories/lesson.repository";
+import type { WatchChapter } from "../facts/watch";
+
+interface Props {
+  chapters: WatchChapter[];
+}
+
+const { chapters } = Astro.props;
+---
+
+<nav aria-label="فصول الدرس">
+  <ol class="app-chapter-nav">
+    {chapters.map((chapter, index) => (
+      <li>
+        <a href={`#chapter-${chapter.id}`}>
+          <span>{formatDuration(chapter.startSec)}</span>
+          <span>{index + 1}. {chapter.title}</span>
+        </a>
+      </li>
+    ))}
+  </ol>
+</nav>

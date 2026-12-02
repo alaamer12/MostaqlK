@@ -1,0 +1,18 @@
+---
+import EmptyNotice from "../../../ui/adaptive/EmptyNotice.astro";
+import Button from "../../../ui/adaptive/Button.astro";
+
+interface Props {
+  message: string;
+  retryPath: string;
+}
+
+const { message, retryPath } = Astro.props;
+---
+
+<EmptyNotice title="تعذر تحميل الدرس" description={message}>
+  <div class="app-cluster">
+    <Button href={retryPath}>إعادة المحاولة</Button>
+    <Button href="/lessons" variant="ghost">العودة إلى الدروس</Button>
+  </div>
+</EmptyNotice>

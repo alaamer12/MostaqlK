@@ -1,4 +1,4 @@
-﻿using System.Collections.ObjectModel;
+using System.Collections.ObjectModel;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using MostaqlK.Core.Analysis;
@@ -199,7 +199,7 @@ public sealed partial class ProfileEntryViewModel : ObservableObject
     private readonly IReadOnlyDictionary<SourceId, ISourceSessionProbe> _probes;
     private readonly IProfileSnapshotRepository _snapshots;
 
-    private SourceId _source = SourceId.Default;
+    private SourceId _source = SourceId.LegacyDefaultSource;
     private UserProfile? _loaded;
 
     /// <summary>The ACTIVE source's reference file, read once per load. Null means this source declares none.</summary>

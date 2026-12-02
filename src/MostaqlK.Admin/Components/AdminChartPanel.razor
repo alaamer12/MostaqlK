@@ -1,0 +1,504 @@
+@using System.Globalization
+@using ApexCharts
+@using MostaqlK.Admin.Contracts
+
+<section class="chart-panel" aria-labelledby="@Definition.Id-title">
+    <div class="chart-heading">
+        <div>
+            <h3 id="@Definition.Id-title">@Definition.Title</h3>
+            <p>@Definition.Subtitle</p>
+        </div>
+        <span class="status-badge neutral">@SampleLabel</span>
+    </div>
+    <div class="chart-surface">
+        @if (!HasChartData)
+        {
+            <div class="chart-empty" role="status">
+                <AdminIcon Name="activity" Class="icon-24" />
+                <strong>No chart values for this scope</strong>
+                <span>The service returned no points at this position. Adjust the filters or refresh after ingestion.</span>
+            </div>
+        }
+        else if (UseCustomRendition)
+        {
+            @if (Definition.Kind == AdminChartKind.OpportunityMatrix)
+            {
+                @RenderOpportunityMatrix()
+            }
+            else if (Definition.Kind == AdminChartKind.PriceBridge)
+            {
+                @RenderPriceBridge()
+            }
+            else
+            {
+                @RenderDistribution()
+            }
+        }
+        else
+        {
+            <figure class="chart-figure" aria-label="@Definition.Title. Data table follows the chart.">
+                <ErrorBoundary @key="_chartAttempt">
+                    <ChildContent>
+                        <div class="apex-chart" aria-hidden="true">
+                            <ApexChart TItem="SeriesPoint"
+                                       Options="_options"
+                                       Height="@Definition.Height"
+                                       Width="@ChartWidth">
+                                @foreach (var dataset in ChartSeries)
+                                {
+                                    <ApexPointSeries TItem="SeriesPoint"
+                                                     Items="dataset.Points"
+                                                     Name="@dataset.Label"
+                                                     XValue="p => p.Label"
+                                                     YValue="p => p.Value"
+                                                     SeriesType="SeriesTypeFor(dataset)" />
+                                }
+                            </ApexChart>
+                        </div>
+                    </ChildContent>
+                    <ErrorContent>
+                        <div class="inline-notice warning" role="alert">
+                            <AdminIcon Name="alert-triangle" Class="icon-16" />
+                            <span>The interactive chart could not render. Exact values remain available below.</span>
+                            <button type="button" class="button soft compact" @onclick="RetryChart">Retry chart</button>
+                        </div>
+                    </ErrorContent>
+                </ErrorBoundary>
+                <figcaption class="sr-only">@Definition.Subtitle Use the following data table for the exact values.</figcaption>
+            </figure>
+        }
+    </div>
+    @if (Definition.Kind == AdminChartKind.OpportunityMatrix)
+    {
+        <p class="contract-note">@(Currency.Equals("mixed", StringComparison.OrdinalIgnoreCase) ? "Multiple source currencies are present. Select one source before comparing budget values; no FX conversion is performed." : "Competition is derived as median proposals per currency 100 from real skill rows. Marker area is proportional to project volume; no ocean class is inferred.")</p>
+    }
+    else if (Definition.Kind == AdminChartKind.Distribution)
+    {
+        <p class="contract-note">The current series contract supplies medians only. Whiskers are not fabricated; exact quantiles appear in the page table when the service provides them.</p>
+    }
+    <AdminChartDataTable Caption="@Definition.Title" Series="ChartSeries" Categories="ChartCategories" />
+</section>
+
+@code {
+    private const string CalmPalette = "#7ED4E2,#1C6B7C,#15333E,#56B4C4,#2B7A5B,#B76E22,#B54545,#94B8C2";
+    private const string ChartWidth = "100%";
+    private ApexChartOptions<SeriesPoint> _options = new();
+    private bool _reducedMotion;
+    private int _chartAttempt;
+
+    [Parameter, EditorRequired] public AdminChartDefinition Definition { get; set; } = default!;
+    [Parameter, EditorRequired] public DashboardPayload Payload { get; set; } = default!;
+    [Parameter] public int SampleCount { get; set; }
+    [Parameter] public string Currency { get; set; } = string.Empty;
+    [Inject] private IJSRuntime JS { get; set; } = default!;
+
+    private IReadOnlyList<SeriesDataset> ChartSeries
+    {
+        get
+        {
+            var selected = Payload.Series
+                .Skip(Definition.SeriesStart)
+                .Take(Definition.SeriesCount)
+                .Where(s => s.Points.Count > 0)
+                .ToList();
+            var requiredLabel = RequiredSeriesLabel;
+            if (requiredLabel is not null)
+            {
+                selected = selected.Where(s => s.Label.Contains(requiredLabel, StringComparison.OrdinalIgnoreCase)).ToList();
+            }
+            if (selected.Count > 0)
+            {
+                return selected;
+            }
+
+            return Definition.Id switch
+            {
+                "chart-timing-heatmap" => BuildTimingHeatmapSeries(),
+                "chart-content-length" => BuildContentLengthSeries(),
+                "chart-scoring-hist" => BuildScoringHistogram(),
+                _ => []
+            };
+        }
+    }
+
+    private string? RequiredSeriesLabel => Definition.Id switch
+    {
+        "chart-lc-survival" => "survival",
+        "chart-lc-velocity" => "proposal",
+        "chart-lc-funnel" => "outcome",
+        "chart-lc-boxplot" => "hours",
+        "chart-econ-gmv" => "gmv",
+        "chart-econ-migration" => "tier",
+        "chart-fr-mix" => "rating",
+        "chart-fr-speed" => "arrival",
+        "chart-timing-heatmap" => "heatmap",
+        "chart-timing-payday" => "payday",
+        "chart-content-attach" => "attachment",
+        "chart-content-length" => "length",
+        "chart-scoring-hist" => "seriousness",
+        "chart-scoring-calib" => "calibr",
+        "chart-tel-drift" => "fallback",
+        "chart-settings-storage" => "storage",
+        _ => null
+    };
+
+    private IReadOnlyList<CategoryValue> MatchingCategories => Payload.Categories
+        .Where(c => ChartSeries.Any(s => s.Points.Any(p => p.Label == c.Label)))
+        .ToList();
+
+    private IReadOnlyList<string> ChartCategories
+    {
+        get
+        {
+            var labels = ChartSeries.SelectMany(s => s.Points).Select(p => p.Label).Distinct(StringComparer.Ordinal).ToList();
+            return labels.Count > 0 ? labels : MatchingCategories.Select(c => c.Label).ToList();
+        }
+    }
+
+    private bool HasChartData => Definition.Kind == AdminChartKind.OpportunityMatrix
+        ? BuildMatrixPoints().Count > 0
+        : ChartSeries.Any(s => s.Points.Any(p => p.Value.HasValue));
+
+    private bool UseCustomRendition => Definition.Kind is AdminChartKind.OpportunityMatrix or AdminChartKind.PriceBridge or AdminChartKind.Distribution;
+    private string SampleLabel => SampleCount > 0 ? $"N = {SampleCount:N0}" : "Sample count not supplied";
+
+    protected override void OnParametersSet()
+    {
+        _options = BuildOptions();
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender)
+        {
+            try
+            {
+                _reducedMotion = await JS.ReducedMotionAsync();
+                _options = BuildOptions();
+                StateHasChanged();
+            }
+            catch (JSException)
+            {
+                // The data table remains available when browser interop is unavailable.
+            }
+            catch (TaskCanceledException)
+            {
+                // Circuit teardown is not a chart failure.
+            }
+        }
+    }
+
+    private void RetryChart()
+    {
+        _chartAttempt++;
+        _options = BuildOptions();
+    }
+
+    private ApexChartOptions<SeriesPoint> BuildOptions()
+    {
+        var chartType = Definition.Kind switch
+        {
+            AdminChartKind.Area or AdminChartKind.PercentArea or AdminChartKind.StorageArea => ApexCharts.ChartType.Area,
+            AdminChartKind.MixedPulse or AdminChartKind.Stepline or AdminChartKind.CadenceLine or AdminChartKind.CalibrationLine or AdminChartKind.DriftLine => ApexCharts.ChartType.Line,
+            AdminChartKind.Heatmap => ApexCharts.ChartType.Heatmap,
+            _ => ApexCharts.ChartType.Bar
+        };
+
+        var curve = Definition.Kind == AdminChartKind.Stepline ? Curve.Stepline : Curve.Smooth;
+        var stacked = Definition.Kind is AdminChartKind.PercentArea or AdminChartKind.PercentBar or AdminChartKind.StorageArea;
+        var labels = ChartCategories;
+        var options = new ApexChartOptions<SeriesPoint>
+        {
+            Chart = new Chart
+            {
+                Id = Definition.Id,
+                Type = chartType,
+                Height = Definition.Height,
+                Width = "100%",
+                FontFamily = "'Plus Jakarta Sans', 'IBM Plex Sans Arabic', system-ui, sans-serif",
+                ForeColor = "#46636C",
+                Background = "transparent",
+                Toolbar = new Toolbar { Show = false },
+                Animations = new Animations { Enabled = !_reducedMotion, Speed = 320 },
+                Stacked = stacked,
+                RedrawOnParentResize = true,
+                RedrawOnWindowResize = true
+            },
+            Colors = CalmPalette.Split(',').ToList(),
+            DataLabels = new DataLabels { Enabled = false },
+            Grid = new Grid { BorderColor = "rgba(21, 52, 62, 0.08)", StrokeDashArray = 4 },
+            Legend = new Legend
+            {
+                Show = Definition.Kind is not AdminChartKind.OutcomeBars and not AdminChartKind.Histogram and not AdminChartKind.Distribution,
+                Position = LegendPosition.Top,
+                HorizontalAlign = ApexCharts.Align.Left,
+                FontSize = "13px"
+            },
+            Stroke = new Stroke { Curve = curve, Width = 3 },
+            Xaxis = new XAxis
+            {
+                Categories = labels.ToList(),
+                Title = new AxisTitle { Text = Definition.Kind == AdminChartKind.Heatmap ? "Hour (UTC bucket supplied by service)" : "Category" }
+            },
+            Yaxis = BuildYAxis()
+        };
+
+        if (Definition.Kind == AdminChartKind.OutcomeBars || Definition.Kind == AdminChartKind.Histogram)
+        {
+            options.PlotOptions = new PlotOptions
+            {
+                Bar = new PlotOptionsBar
+                {
+                    Horizontal = Definition.Kind == AdminChartKind.OutcomeBars,
+                    Distributed = true,
+                    BorderRadius = 5,
+                    ColumnWidth = "62%"
+                }
+            };
+        }
+        else if (Definition.Kind is AdminChartKind.GroupedBar or AdminChartKind.SegmentBar or AdminChartKind.DualAxisBar or AdminChartKind.AttachmentBar or AdminChartKind.LengthBar)
+        {
+            options.PlotOptions = new PlotOptions { Bar = new PlotOptionsBar { ColumnWidth = "55%", BorderRadius = 5 } };
+        }
+
+        return options;
+    }
+
+    private List<YAxis> BuildYAxis()
+    {
+        if (Definition.Kind is AdminChartKind.DualAxisBar or AdminChartKind.AttachmentBar)
+        {
+            return
+            [
+                new YAxis { SeriesName = ChartSeries.FirstOrDefault()?.Label, Title = new AxisTitle { Text = Definition.AxisTitle ?? "Value" } },
+                new YAxis { SeriesName = ChartSeries.Skip(1).FirstOrDefault()?.Label, Opposite = true, Title = new AxisTitle { Text = "Median budget" } }
+            ];
+        }
+
+        return [new YAxis { Title = new AxisTitle { Text = Definition.AxisTitle ?? "Value" } }];
+    }
+
+    private SeriesType SeriesTypeFor(SeriesDataset dataset)
+    {
+        if (Definition.Kind == AdminChartKind.MixedPulse)
+        {
+            return ReferenceEquals(dataset, ChartSeries.LastOrDefault()) ? SeriesType.Line : SeriesType.Bar;
+        }
+
+        return Definition.Kind switch
+        {
+            AdminChartKind.Area or AdminChartKind.PercentArea or AdminChartKind.StorageArea => SeriesType.Area,
+            AdminChartKind.Heatmap => SeriesType.Heatmap,
+            AdminChartKind.MixedPulse or AdminChartKind.Stepline or AdminChartKind.CadenceLine
+                or AdminChartKind.CalibrationLine or AdminChartKind.DriftLine => SeriesType.Line,
+            _ => SeriesType.Bar,
+        };
+    }
+
+    private RenderFragment RenderOpportunityMatrix()
+    {
+        var points = BuildMatrixPoints();
+        if (points.Count == 0)
+        {
+            return @<div class="chart-empty">No skill rows contain both median budget and proposal facts.</div>;
+        }
+
+        var maxX = Math.Max(1m, points.Max(p => p.Competition));
+        var maxY = Math.Max(1m, points.Max(p => p.Budget));
+        var maxVolume = Math.Max(1m, points.Max(p => p.Volume));
+        return @<div class="matrix-chart" role="img" aria-label="Opportunity matrix. Marker area is proportional to project volume. Exact values are in the following table.">
+            <div class="matrix-axis-label y">Median budget</div>
+            <div class="matrix-plot">
+                @foreach (var point in points)
+                {
+                    var left = Math.Clamp((double)(point.Competition / maxX) * 100, 1, 97);
+                    var top = Math.Clamp(100 - (double)(point.Budget / maxY) * 100, 2, 96);
+                    var diameter = Math.Max(6d, 30d * Math.Sqrt((double)(point.Volume / maxVolume)));
+                    var positionStyle = $"left:{left.ToString("F1", CultureInfo.InvariantCulture)}%;top:{top.ToString("F1", CultureInfo.InvariantCulture)}%";
+                    var sizeStyle = $"width:{diameter.ToString("F1", CultureInfo.InvariantCulture)}px;height:{diameter.ToString("F1", CultureInfo.InvariantCulture)}px";
+                    var title = $"{point.Label}: budget {point.Budget:0.##}, competition {point.Competition:0.##}, projects {point.Volume:0}";
+                    <span class="matrix-point" tabindex="0" style="@positionStyle" title="@title">
+                        <span class="matrix-dot" style="@sizeStyle"></span><span class="matrix-label">@point.Label</span>
+                    </span>
+                }
+            </div>
+            <div class="matrix-axis-label x">Normalized competition (proposals per currency 100)</div>
+            <details class="chart-data-details">
+                <summary>View opportunity data</summary>
+                <div class="table-scroll" tabindex="0">
+                    <table class="admin-table compact-table">
+                        <caption class="sr-only">Skill opportunity matrix values</caption>
+                        <thead><tr><th scope="col">Skill</th><th scope="col">Median budget</th><th scope="col">Proposals per 100</th><th scope="col">Projects</th></tr></thead>
+                        <tbody>@foreach (var point in points) { <tr><th scope="row" dir="auto">@point.Label</th><td>@point.Budget.ToString("0.##")</td><td>@point.Competition.ToString("0.##")</td><td>@point.Volume.ToString("0")</td></tr> }</tbody>
+                    </table>
+                </div>
+            </details>
+        </div>;
+    }
+
+    private RenderFragment RenderPriceBridge()
+    {
+        var baseSeries = ChartSeries.FirstOrDefault();
+        var bundleSeries = ChartSeries.Skip(1).FirstOrDefault();
+        if (baseSeries is null || bundleSeries is null)
+        {
+            return @<div class="chart-empty">Both standalone and bundle series are required.</div>;
+        }
+
+        var rows = baseSeries.Points.Select(p => new
+        {
+            p.Label,
+            Base = p.Value ?? 0,
+            Bundle = bundleSeries.Points.FirstOrDefault(b => b.Label == p.Label)?.Value ?? 0
+        }).ToList();
+        var max = Math.Max(1m, rows.Max(r => Math.Max(r.Base, r.Bundle)));
+        return @<div class="bridge-chart" role="img" aria-label="Standalone to bundle price bridge. Exact values are in the following data table.">
+            @foreach (var row in rows)
+            {
+                var start = (double)(Math.Min(row.Base, row.Bundle) / max) * 100;
+                var width = (double)(Math.Abs(row.Bundle - row.Base) / max) * 100;
+                var lineStyle = $"left:{start.ToString("F1", CultureInfo.InvariantCulture)}%;width:{Math.Max(1, width).ToString("F1", CultureInfo.InvariantCulture)}%";
+                var baseStyle = $"left:{((double)(row.Base / max) * 100).ToString("F1", CultureInfo.InvariantCulture)}%";
+                var bundleStyle = $"left:{((double)(row.Bundle / max) * 100).ToString("F1", CultureInfo.InvariantCulture)}%";
+                <div class="bridge-row">
+                    <span class="bridge-label" dir="auto">@row.Label</span>
+                    <span class="bridge-track">
+                        <span class="bridge-line" style="@lineStyle"></span>
+                        <span class="bridge-dot base" style="@baseStyle"></span>
+                        <span class="bridge-dot bundle" style="@bundleStyle"></span>
+                    </span>
+                    <span class="bridge-value">@row.Base.ToString("0.##") → @row.Bundle.ToString("0.##")</span>
+                </div>
+            }
+        </div>;
+    }
+
+    private RenderFragment RenderDistribution()
+    {
+        var series = ChartSeries.FirstOrDefault();
+        if (series is null)
+        {
+            return @<div class="chart-empty">No distribution values supplied.</div>;
+        }
+
+        var max = Math.Max(1m, series.Points.Where(p => p.Value.HasValue).Select(p => p.Value!.Value).DefaultIfEmpty(0m).Max());
+        return @<div class="distribution-chart" role="img" aria-label="Median time-to-hire by tier. Exact values are in the following data table.">
+            @foreach (var point in series.Points)
+            {
+                var width = Math.Clamp((double)((point.Value ?? 0) / max) * 100, 0, 100);
+                var widthStyle = $"width:{width.ToString("F1", CultureInfo.InvariantCulture)}%";
+                <div class="distribution-row">
+                    <span dir="auto">@point.Label</span>
+                    <span class="distribution-track"><span style="@widthStyle"></span></span>
+                    <strong>@(point.Value?.ToString("0.##") ?? "—")</strong>
+                </div>
+            }
+        </div>;
+    }
+
+    private IReadOnlyList<SeriesDataset> BuildTimingHeatmapSeries()
+    {
+        if (Payload.Table is null || !Payload.Table.Columns.Any(c => c.Key == "hour"))
+        {
+            return [];
+        }
+
+        string[] days = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+        var sources = Payload.Table.Rows.Select(row => Value(row, "source")).Distinct(StringComparer.Ordinal).ToArray();
+        var series = new List<SeriesDataset>();
+        foreach (var source in sources)
+        {
+            foreach (var day in days)
+            {
+                var cells = Payload.Table.Rows
+                    .Where(row => Value(row, "source") == source && Value(row, "weekday") == day)
+                    .ToDictionary(row => Value(row, "hour"), row => ParseDecimal(Value(row, "projects")), StringComparer.Ordinal);
+                var points = Enumerable.Range(0, 24).Select(hour =>
+                {
+                    var label = $"{hour:00}:00";
+                    return new SeriesPoint(label, cells.TryGetValue(label, out var count) ? count : null);
+                }).ToArray();
+                series.Add(new SeriesDataset($"{source} · {day}", points));
+            }
+        }
+        return series;
+    }
+
+    private IReadOnlyList<SeriesDataset> BuildContentLengthSeries()
+    {
+        if (Payload.Table is null || !Payload.Table.Columns.Any(c => c.Key == "brief_bucket"))
+        {
+            return [];
+        }
+
+        var rows = Payload.Table.Rows
+            .GroupBy(row => Value(row, "brief_bucket"), StringComparer.Ordinal)
+            .Select(group => new
+            {
+                Bucket = group.Key,
+                Projects = group.Sum(row => ParseDecimal(Value(row, "projects"))),
+                Attachments = group.Sum(row => ParseDecimal(Value(row, "attachment_projects")))
+            }).ToArray();
+        return
+        [
+            new SeriesDataset("Projects", rows.Select(row => new SeriesPoint(row.Bucket, row.Projects)).ToArray()),
+            new SeriesDataset("Projects with attachments", rows.Select(row => new SeriesPoint(row.Bucket, row.Attachments)).ToArray())
+        ];
+    }
+
+    private IReadOnlyList<SeriesDataset> BuildScoringHistogram()
+    {
+        if (Payload.Table is null || !Payload.Table.Columns.Any(c => c.Key == "evidence_score"))
+        {
+            return [];
+        }
+
+        var bins = new (string Label, int Min, int Max)[]
+        {
+            ("0–20", 0, 20), ("21–40", 21, 40), ("41–60", 41, 60),
+            ("61–75", 61, 75), ("76–88", 76, 88), ("89–100", 89, 100)
+        };
+        var scores = Payload.Table.Rows.Select(row => (int)Math.Clamp(ParseDecimal(Value(row, "evidence_score")), 0, 100)).ToArray();
+        return [new SeriesDataset("Evidence-completeness score", bins.Select(bin =>
+            new SeriesPoint(bin.Label, scores.Count(score => score >= bin.Min && score <= bin.Max))).ToArray())];
+    }
+
+    private IReadOnlyList<MatrixPoint> BuildMatrixPoints()
+    {
+        if (Currency.Equals("mixed", StringComparison.OrdinalIgnoreCase))
+        {
+            return [];
+        }
+
+        var points = (from series in ChartSeries
+                      from point in series.Points
+                      from category in MatchingCategories
+                      where point.Value.HasValue && category.Value > 0
+                      select new MatrixPoint(point.Label, category.Value, point.Value!.Value, 1m)).ToList();
+        if (points.Count > 0)
+        {
+            return points;
+        }
+
+        if (Payload.Table is null || !Payload.Table.Columns.Any(c => c.Key == "median_budget"))
+        {
+            return [];
+        }
+
+        return Payload.Table.Rows.Select(row =>
+        {
+            var budget = ParseDecimal(Value(row, "median_budget"));
+            var proposals = ParseDecimal(Value(row, "median_proposals"));
+            var volume = ParseDecimal(Value(row, "projects"));
+            var source = Value(row, "source");
+            var skill = Value(row, "skill");
+            return new MatrixPoint(string.IsNullOrWhiteSpace(source) ? skill : $"{source} · {skill}", budget, budget > 0 ? proposals * 100m / budget : 0m, volume);
+        }).Where(point => point.Budget > 0 && point.Volume > 0).ToList();
+    }
+
+    private static string Value(TableRow row, string key) => row.Values.TryGetValue(key, out var value) ? value ?? string.Empty : string.Empty;
+
+    private static decimal ParseDecimal(string value) => decimal.TryParse(value, NumberStyles.Number, CultureInfo.InvariantCulture, out var parsed) ? parsed : 0m;
+
+    private sealed record MatrixPoint(string Label, decimal Budget, decimal Competition, decimal Volume);
+}

@@ -1,4 +1,4 @@
-using MostaqlK.Core.Navigation;
+﻿using MostaqlK.Core.Navigation;
 using MostaqlK.Core.Platform;
 using MostaqlK.Features.Projects.ViewModels;
 using MostaqlK.Features.Projects.Views;
@@ -34,7 +34,7 @@ public partial class AppShell : Shell
         Loaded -= OnLoaded;
         MostaqlK.Core.Sources.SourceId detailsSource = MostaqlK.Core.Sources.SourceId.TryFrom(_startup.SourceId, out var parsedSource)
             ? parsedSource
-            : MostaqlK.Core.Sources.SourceId.Default;
+            : MostaqlK.Core.Sources.SourceId.LegacyDefaultSource;
         var route = _startup.DefaultPage switch
         {
             StartupPage.Settings => AppRoutes.Settings,

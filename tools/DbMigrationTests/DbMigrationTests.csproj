@@ -1,94 +1,18 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
-	<PropertyGroup>
-		<OutputType>Exe</OutputType>
-		<TargetFramework>net10.0</TargetFramework>
-		<ImplicitUsings>enable</ImplicitUsings>
-		<Nullable>enable</Nullable>
-		<RootNamespace>DbMigrationTests</RootNamespace>
-		<AssemblyName>DbMigrationTests</AssemblyName>
-		<InvariantGlobalization>true</InvariantGlobalization>
-		<TreatWarningsAsErrors>true</TreatWarningsAsErrors>
-	</PropertyGroup>
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <RootNamespace>DbMigrationTests</RootNamespace>
+    <AssemblyName>DbMigrationTests</AssemblyName>
+    <InvariantGlobalization>true</InvariantGlobalization>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+  </PropertyGroup>
 
-	<ItemGroup>
-		<PackageReference Include="Microsoft.Data.Sqlite" Version="10.0.10" />
-		<PackageReference Include="SQLitePCLRaw.bundle_e_sqlite3" Version="3.0.5" />
-		<!-- v4: ProfileSnapshotRepository is driven by the real Dapper code here (not a SQL copy),
-		     so the harness needs Dapper just like the app. -->
-		<PackageReference Include="Dapper" Version="2.1.89" />
-	</ItemGroup>
-
-	<!-- Links the real production units under test (same pattern as CrashPathTests).
-	     ISourceModule/ISourceDiscovery/ISourceStrategies are excluded: they drag in
-	     DI and Models dependencies this schema-level harness never exercises. -->
-	<ItemGroup>
-		<Compile Include="..\..\Core\Result.cs" Link="Core\Result.cs" />
-		<Compile Include="..\..\Core\DomainError.cs" Link="Core\DomainError.cs" />
-		<Compile Include="..\..\Core\ErrorOutcomeAttribute.cs" Link="Core\ErrorOutcomeAttribute.cs" />
-		<Compile Include="..\..\Core\ErrorAttributes.cs" Link="Core\ErrorAttributes.cs" />
-		<Compile Include="..\..\Core\ErrorCodeRegistry.cs" Link="Core\ErrorCodeRegistry.cs" />
-		<Compile Include="..\..\Core\Sources\SourceId.cs" Link="Core\Sources\SourceId.cs" />
-		<Compile Include="..\..\Core\Sources\SourceProjectId.cs" Link="Core\Sources\SourceProjectId.cs" />
-		<Compile Include="..\..\Core\Sources\SourceCapabilities.cs" Link="Core\Sources\SourceCapabilities.cs" />
-		<Compile Include="..\..\Core\Sources\BrandTokenSet.cs" Link="Core\Sources\BrandTokenSet.cs" />
-		<Compile Include="..\..\Core\Sources\ISourceDescriptor.cs" Link="Core\Sources\ISourceDescriptor.cs" />
-		<!-- v4: the descriptor now exposes WinnabilityProfileTable, so the pure Analysis records + engine
-		     link here too (same reason ParserTests links them) or this harness will not compile. -->
-		<Compile Include="..\..\Core\Analysis\Winnability\WinnabilityProfile.cs" Link="Core\Analysis\WinnabilityProfile.cs" />
-		<Compile Include="..\..\Core\Analysis\Winnability\WinnabilityModels.cs" Link="Core\Analysis\WinnabilityModels.cs" />
-		<Compile Include="..\..\Core\Analysis\Winnability\WinnabilityEngine.cs" Link="Core\Analysis\WinnabilityEngine.cs" />
-		<!-- ISourceDescriptor now exposes Profile/Selectors/SchemaMap (A1), so the shared data
-		     types it references are linked; the migration tests themselves are unchanged. -->
-		<Compile Include="..\..\Core\Sources\FieldSpec.cs" Link="Core\Sources\FieldSpec.cs" />
-		<!-- v4 D62: the descriptor now exposes a ProfileCanon, which names ProfileFacts, so both link
-		     here the way FieldSpec and WinnabilityProfile already do — a member of the interface the
-		     database harness has to be able to spell. -->
-		<Compile Include="..\..\Core\Sources\ProfileCanon.cs" Link="Core\Sources\ProfileCanon.cs" />
-		<Compile Include="..\..\Core\Sources\CurrencyPlacement.cs" Link="Core\Sources\CurrencyPlacement.cs" />
-		<Compile Include="..\..\Models\ProfileFacts.cs" Link="Models\ProfileFacts.cs" />
-		<!-- dev116: the read result's mapping to a row is pure, so the D39 promise ("a failed crawl
-		     overwrites nothing") and the writer/reader agreement are proven against the real store
-		     rather than paraphrased by a source scan. -->
-		<Compile Include="..\..\Core\Sources\ISourceProfileRead.cs" Link="Core\Sources\ISourceProfileRead.cs" />
-		<!-- B3: ISourceDescriptor now exposes the typed facet vocabulary, so the pure spec record
-		     links alongside it (empty/passthrough implementations live in the stub above). -->
-		<Compile Include="..\..\Core\Sources\FilterFacetSpec.cs" Link="Core\Sources\FilterFacetSpec.cs" />
-		<Compile Include="..\..\Core\Parsing\ParseProfile.cs" Link="Core\Parsing\ParseProfile.cs" />
-		<Compile Include="..\..\Core\Parsing\SelectorMap.cs" Link="Core\Parsing\SelectorMap.cs" />
-		<Compile Include="..\..\Core\Sources\ISettingsRepository.cs" Link="Core\Sources\ISettingsRepository.cs" />
-		<Compile Include="..\..\Core\Sources\SourceRegistry.cs" Link="Core\Sources\SourceRegistry.cs" />
-		<Compile Include="..\..\Infrastructure\Database\SqliteConnectionFactory.cs" Link="Infrastructure\SqliteConnectionFactory.cs" />
-		<Compile Include="..\..\Infrastructure\Database\DatabaseErrors.cs" Link="Infrastructure\DatabaseErrors.cs" />
-		<Compile Include="..\..\Infrastructure\Database\DatabaseSchemaException.cs" Link="Infrastructure\DatabaseSchemaException.cs" />
-		<!-- v4 R2.8: the profile-snapshot repository + its model, driven by the harness so the
-		     ok=1-only read path, per-source isolation, and newest-20 retention are proven against
-		     the shipped code, not a re-typed query. -->
-		<Compile Include="..\..\Models\ProfileSnapshot.cs" Link="Models\ProfileSnapshot.cs" />
-		<Compile Include="..\..\Infrastructure\Database\IProfileSnapshotRepository.cs" Link="Infrastructure\IProfileSnapshotRepository.cs" />
-		<Compile Include="..\..\Infrastructure\Database\ProfileSnapshotRepository.cs" Link="Infrastructure\ProfileSnapshotRepository.cs" />
-		<!-- v4 R3: the PerformerRepository is likewise driven by its real Dapper code to prove the
-		     composite (source_id, performer_key) keeps a Mostaql username and a Nafezly id apart. -->
-		<Compile Include="..\..\Models\Performer.cs" Link="Models\Performer.cs" />
-		<Compile Include="..\..\Infrastructure\Database\IPerformerRepository.cs" Link="Infrastructure\IPerformerRepository.cs" />
-		<Compile Include="..\..\Infrastructure\Database\PerformerRepository.cs" Link="Infrastructure\PerformerRepository.cs" />
-		<!-- v4 R2.1/R2.2: the user-profile repository (structured skills/interests + manual facts),
-		     driven here to prove the per-source write is atomic and never touches another source. -->
-		<Compile Include="..\..\Models\UserProfile.cs" Link="Models\UserProfile.cs" />
-		<Compile Include="..\..\Infrastructure\Database\IUserProfileRepository.cs" Link="Infrastructure\IUserProfileRepository.cs" />
-		<Compile Include="..\..\Infrastructure\Database\UserProfileRepository.cs" Link="Infrastructure\UserProfileRepository.cs" />
-		<!-- v4 R3.4: the bidder store is driven here rather than mocked, so its per-source isolation is
-		     proven against the real Dapper code and the real 0006 table. -->
-		<Compile Include="..\..\Models\ProjectBidder.cs" Link="Models\ProjectBidder.cs" />
-		<!-- v4 D57 moved the value retrieval onto FieldSpec, so the descriptor now names ProjectDetails.
-		     The harness links that model to keep compiling the same real source files the app does. -->
-		<Compile Include="..\..\Models\ProjectDetails.cs" Link="Models\ProjectDetails.cs" />
-		<Compile Include="..\..\Models\ProjectSkill.cs" Link="Models\ProjectSkill.cs" />
-		<Compile Include="..\..\Models\Owner.cs" Link="Models\Owner.cs" />
-		<Compile Include="..\..\Models\Asset.cs" Link="Models\Asset.cs" />
-		<Compile Include="..\..\Models\EnrichmentStatus.cs" Link="Models\EnrichmentStatus.cs" />
-		<Compile Include="..\..\Infrastructure\Database\IProjectBidderRepository.cs" Link="Infrastructure\IProjectBidderRepository.cs" />
-		<Compile Include="..\..\Infrastructure\Database\ProjectBidderRepository.cs" Link="Infrastructure\ProjectBidderRepository.cs" />
-	</ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\MostaqlK.Engine\MostaqlK.Engine.csproj" />
+  </ItemGroup>
 
 </Project>

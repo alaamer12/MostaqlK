@@ -1,0 +1,11 @@
+---
+import type { HTMLAttributes } from "astro";
+
+interface Props extends HTMLAttributes<"a"> {
+  href: string;
+}
+
+const { href, ...props } = Astro.props;
+---
+
+<a href={href} {...props}><slot /></a>

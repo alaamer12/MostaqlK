@@ -1,0 +1,19 @@
+---
+type Variant = "neutral" | "platform" | "positive" | "warning" | "danger";
+
+interface Props {
+  variant?: Variant;
+  class?: string;
+}
+
+const { variant = "platform", class: className } = Astro.props;
+const classes: Record<Variant, string> = {
+  neutral: "app-badge--neutral",
+  platform: "",
+  positive: "app-badge--positive",
+  warning: "app-badge--warning",
+  danger: "app-badge--danger",
+};
+---
+
+<span class={["app-badge", classes[variant], className].filter(Boolean).join(" ")}><slot /></span>

@@ -1,0 +1,42 @@
+---
+import { actions } from "astro:actions";
+import type { AppReleasesResponse, ReleaseArtifactsResponse } from "../../../lib/pocketbase/generated";
+import Alert from "../../../ui/adaptive/Alert.astro";
+import Button from "../../../ui/adaptive/Button.astro";
+import Field from "../../../ui/adaptive/Field.astro";
+import Input from "../../../ui/adaptive/Input.astro";
+import Select from "../../../ui/adaptive/Select.astro";
+import Textarea from "../../../ui/adaptive/Textarea.astro";
+
+interface Props {
+  release: AppReleasesResponse | null;
+  csrf: string;
+}
+
+const { release, csrf } = Astro.props;
+const result = Astro.getActionResult(actions.studio.saveRelease);
+
+function localDate(value?: string): string {
+  if (!value) return "";
+  const date = new Date(value);
+  return Number.isNaN(date.valueOf()) ? "" : date.toISOString().slice(0, 16);
+}
+---
+
+<form method="POST" action={actions.studio.saveRelease} class="app-editor">
+  <input type="hidden" name="csrf" value={csrf} />
+  {release ? <input type="hidden" name="id" value={release.id} /> : null}
+  {result?.error ? <Alert variant="danger" title="تعذر حفظ الإصدار">{result.error.message}</Alert> : null}
+  {result && !result.error ? <Alert variant="positive" title="تم الحفظ">حُفظت بيانات الإصدار.</Alert> : null}
+  <div class="app-form-grid">
+    <Field label="رقم الإصدار" htmlFor="release-version" required hint="مثال: 1.0.3"><Input id="release-version" name="version" value={release?.version ?? ""} pattern="[0-9]+\.[0-9]+\.[0-9]+" required dir="ltr" /></Field>
+    <Field label="الرابط الدائم" htmlFor="release-slug" required><Input id="release-slug" name="slug" value={release?.slug ?? ""} required dir="ltr" /></Field>
+    <Field label="الحالة" htmlFor="release-status" required><Select id="release-status" name="status"><option value="draft" selected={!release || release.status === "draft"}>مسودة</option><option value="published" selected={release?.status === "published"}>منشور</option></Select></Field>
+    <Field label="تاريخ النشر" htmlFor="release-published-at" hint="مطلوب عند النشر."><Input id="release-published-at" name="publishedAt" type="datetime-local" value={localDate(release?.publishedAt)} /></Field>
+    <Field label="الترتيب" htmlFor="release-sort" required><Input id="release-sort" name="sort" type="number" value={release?.sort ?? 0} min={0} required /></Field>
+  </div>
+  <Field label="ملاحظات الإصدار" htmlFor="release-notes" required><Textarea id="release-notes" name="notesAr" minlength={40} maxlength={5000} required>{release?.notesAr ?? ""}</Textarea></Field>
+  <label class="app-checkbox"><input type="checkbox" name="windowsSupported" checked={release?.windowsSupported ?? true} /> إصدار Windows مدعوم ومتحقق منه</label>
+  <Alert variant="info" title="قبل النشر">أضف ملفي EXE وZIP مع الحجم وSHA-256. يرفض الخادم نشر إصدار دون الملفين.</Alert>
+  <Button type="submit">حفظ الإصدار</Button>
+</form>

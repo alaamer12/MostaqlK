@@ -1,0 +1,46 @@
+@rendermode @(new InteractiveServerRenderMode())
+
+<MudThemeProvider Theme="AdminTheme.Theme" />
+<MudDialogProvider DefaultFocus="DefaultFocus.FirstChild" />
+<MudSnackbarProvider />
+<script src="admin-interop.js"></script>
+
+<CascadingAuthenticationState>
+    <AuthorizeView Policy="Administrator">
+        <Authorized>
+            <Router AppAssembly="typeof(App).Assembly">
+                <Found Context="routeData">
+                    <AdminShell>
+                        <PageContent>
+                            <RouteView RouteData="routeData" />
+                        </PageContent>
+                    </AdminShell>
+                    <FocusOnNavigate RouteData="routeData" Selector="h1" />
+                </Found>
+                <NotFound>
+                    <AdminShell>
+                        <PageContent>
+                            <main class="unauthorized-shell">
+                                <AdminStatePanel Tone="error" Icon="info" Title="Admin page not found"
+                                                  Description="The requested route is not part of this console.">
+                                    <Actions><a class="button primary" href="/admin/overview">Return to overview</a></Actions>
+                                </AdminStatePanel>
+                            </main>
+                        </PageContent>
+                    </AdminShell>
+                </NotFound>
+            </Router>
+        </Authorized>
+        <NotAuthorized>
+            <main class="unauthorized-shell">
+                <AdminStatePanel Tone="error" Icon="shield-check" Title="Administrator sign-in is required"
+                                  Description="This console is restricted to the single configured administrator account.">
+                    <Actions><a class="button primary" href="/admin/account/login">Sign in</a></Actions>
+                </AdminStatePanel>
+            </main>
+        </NotAuthorized>
+        <Authorizing>
+            <main class="unauthorized-shell" role="status">Checking administrator access…</main>
+        </Authorizing>
+    </AuthorizeView>
+</CascadingAuthenticationState>

@@ -1,0 +1,44 @@
+<article class="metric-card status-@Status" aria-labelledby="metric-@Key">
+    <div class="metric-label-row">
+        <h3 id="metric-@Key">@Label</h3>
+        @if (!string.IsNullOrWhiteSpace(Definition))
+        {
+            <span class="metric-definition">
+                <button type="button" class="definition-button" aria-label="@($"{Label} metric definition")"
+                        aria-expanded="@(_showDefinition ? "true" : "false")" aria-controls="@DefinitionId" aria-describedby="@DefinitionId"
+                        @onclick="ToggleDefinition">
+                    <AdminIcon Name="info" Class="icon-16" />
+                </button>
+                <span id="@DefinitionId" class="metric-definition-tooltip @(_showDefinition ? "open" : "")" role="tooltip" dir="auto">@Definition</span>
+            </span>
+        }
+    </div>
+    <div class="metric-value" dir="auto">@Value</div>
+    <div class="metric-footer">
+        @if (!string.IsNullOrWhiteSpace(Delta))
+        {
+            <span class="status-badge @Status" dir="auto">@Delta</span>
+        }
+        <span>@Context</span>
+    </div>
+</article>
+
+@code {
+    private bool _showDefinition;
+
+    [Parameter, EditorRequired] public MetricCard Metric { get; set; } = new("", "", "");
+    [Parameter] public string Context { get; set; } = string.Empty;
+
+    private string Key => System.Text.RegularExpressions.Regex.Replace(Metric.Key, "[^a-zA-Z0-9_-]", "-");
+    private string DefinitionId => $"metric-definition-{Key}";
+    private string Label => Metric.Label;
+    private string Value => Metric.Value;
+    private string? Delta => Metric.Delta;
+    private string? Definition => Metric.Definition;
+    private string Status => Metric.Status.ToLowerInvariant() is "ok" or "success" or "positive" ? "ok"
+        : Metric.Status.ToLowerInvariant() is "warning" or "warn" or "insufficient" ? "warning"
+        : Metric.Status.ToLowerInvariant() is "error" or "danger" or "negative" ? "danger"
+        : "neutral";
+
+    private void ToggleDefinition() => _showDefinition = !_showDefinition;
+}

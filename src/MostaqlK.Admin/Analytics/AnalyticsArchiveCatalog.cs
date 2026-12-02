@@ -1,0 +1,67 @@
+using Microsoft.Data.Sqlite;
+using MostaqlK.Infrastructure.Database;
+
+namespace MostaqlK.Admin.Analytics;
+
+internal interface IAnalyticsArchiveCatalog
+{
+    internal Task SyncAsync(IReadOnlyList<ArchivePartition> partitions, CancellationToken cancellationToken = default);
+}
+
+internal sealed class SqliteAnalyticsArchiveCatalog(SqliteConnectionFactory connectionFactory, string archiveDirectory) : IAnalyticsArchiveCatalog
+{
+    public async Task SyncAsync(IReadOnlyList<ArchivePartition> partitions, CancellationToken cancellationToken = default)
+    {
+        using var connection = connectionFactory.CreateConnection();
+        using var transaction = connection.BeginTransaction();
+        using var command = connection.CreateCommand();
+        command.Transaction = transaction;
+        command.CommandText = """
+            INSERT INTO archive_manifest
+                (id, partition_name, file_path, row_count, byte_count, checksum, created_at,
+                 schema_version, from_utc, to_utc, source_count, project_count,
+                 high_water_snapshot_id, authoritative, verified_at_utc)
+            VALUES
+                ($id, $partition, $path, $rows, $bytes, $checksum, $created,
+                 $schema, $from, $to, $sources, $projects, $highWater, $authoritative, $verified)
+            ON CONFLICT(id) DO UPDATE SET
+                partition_name = excluded.partition_name,
+                file_path = excluded.file_path,
+                row_count = excluded.row_count,
+                byte_count = excluded.byte_count,
+                checksum = excluded.checksum,
+                created_at = excluded.created_at,
+                schema_version = excluded.schema_version,
+                from_utc = excluded.from_utc,
+                to_utc = excluded.to_utc,
+                source_count = excluded.source_count,
+                project_count = excluded.project_count,
+                high_water_snapshot_id = excluded.high_water_snapshot_id,
+                authoritative = excluded.authoritative,
+                verified_at_utc = excluded.verified_at_utc;
+            """;
+        foreach (var partition in partitions)
+        {
+            command.Parameters.Clear();
+            var path = Path.GetFullPath(Path.Combine(archiveDirectory, partition.FileName));
+            command.Parameters.AddWithValue("$id", partition.PartitionId);
+            command.Parameters.AddWithValue("$partition", partition.PartitionId);
+            command.Parameters.AddWithValue("$path", partition.FileName);
+            command.Parameters.AddWithValue("$rows", partition.RowCount);
+            command.Parameters.AddWithValue("$bytes", File.Exists(path) ? new FileInfo(path).Length : 0);
+            command.Parameters.AddWithValue("$checksum", partition.Sha256);
+            command.Parameters.AddWithValue("$created", partition.CreatedAtUtc.ToString("O"));
+            command.Parameters.AddWithValue("$schema", 2);
+            command.Parameters.AddWithValue("$from", partition.FromUtc.ToString("O"));
+            command.Parameters.AddWithValue("$to", partition.ToUtc.ToString("O"));
+            command.Parameters.AddWithValue("$sources", partition.SourceCount);
+            command.Parameters.AddWithValue("$projects", partition.ProjectCount);
+            command.Parameters.AddWithValue("$highWater", partition.HighWaterSnapshotId);
+            command.Parameters.AddWithValue("$authoritative", partition.Authoritative ? 1 : 0);
+            command.Parameters.AddWithValue("$verified", DateTimeOffset.UtcNow.ToString("O"));
+            await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
+        }
+
+        await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
+    }
+}

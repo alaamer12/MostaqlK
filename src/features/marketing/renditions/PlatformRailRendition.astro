@@ -1,0 +1,34 @@
+---
+import Card from "../../../ui/adaptive/Card.astro";
+import Link from "../../../ui/adaptive/Link.astro";
+import PlatformSelector from "../components/PlatformSelector.astro";
+import type { PlatformSummary } from "../facts/types";
+
+interface Props {
+  platforms: PlatformSummary[];
+}
+
+const { platforms } = Astro.props;
+---
+
+<section class="app-section app-section--muted" id="platforms">
+  <div class="app-container">
+    <div class="app-section-heading">
+      <h2>تعلم العمل الحر على أربع منصات</h2>
+      <p>
+        لكل منصة سياقها وطريقة تواصلها. اختر منصة لتغيير لون الهوية، أو افتح دروسها مباشرة.
+        تبقى بطاقات المنصات وروابطها ظاهرة حتى دون JavaScript.
+      </p>
+    </div>
+    <PlatformSelector platforms={platforms} />
+    <div class="app-step-grid">
+      {platforms.map((platform) => (
+        <Card as="article" class="app-step">
+          <h3>{platform.nameAr}</h3>
+          {platform.descriptionAr ? <p>{platform.descriptionAr}</p> : null}
+          <Link href={`/lessons?platform=${encodeURIComponent(platform.slug)}`}>دروس {platform.nameAr}</Link>
+        </Card>
+      ))}
+    </div>
+  </div>
+</section>

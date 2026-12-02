@@ -1,0 +1,54 @@
+---
+import Badge from "../../../ui/adaptive/Badge.astro";
+import Button from "../../../ui/adaptive/Button.astro";
+import Card from "../../../ui/adaptive/Card.astro";
+import {
+  activityStatusLabel,
+  activityStatusVariant,
+  formatArabicDate,
+  formatArabicDuration,
+  formatArabicPosition,
+  lessonHref,
+} from "../facts/format";
+import type { LessonActivityStatusOptions } from "../../../lib/pocketbase/generated";
+import type { LessonsResponse } from "../../../lib/pocketbase/generated";
+
+interface Props {
+  lesson: LessonsResponse;
+  status: LessonActivityStatusOptions;
+  positionSec: number;
+  completedAt?: string | undefined;
+  bookmarkedAt?: string | undefined;
+  platformName?: string | undefined;
+}
+
+const {
+  lesson,
+  status,
+  positionSec,
+  completedAt,
+  bookmarkedAt,
+  platformName,
+} = Astro.props;
+const completedDate = formatArabicDate(completedAt);
+const bookmarkDate = formatArabicDate(bookmarkedAt);
+---
+
+<Card as="article">
+  <div class="app-cluster">
+    <Badge variant={activityStatusVariant(status)}>{activityStatusLabel(status)}</Badge>
+    {bookmarkedAt ? <Badge variant="neutral">محفوظ</Badge> : null}
+    {platformName ? <Badge variant="neutral">{platformName}</Badge> : null}
+  </div>
+  <h2>{lesson.title}</h2>
+  <p>{lesson.summary}</p>
+  <p class="app-hint">
+    مدة الدرس: {formatArabicDuration(lesson.durationSec)}
+    {positionSec > 0 ? ` · التقدم: ${formatArabicPosition(positionSec, lesson.durationSec)}` : ""}
+  </p>
+  {status === "completed" && completedDate ? <p class="app-hint">تاريخ الإكمال: {completedDate}</p> : null}
+  {bookmarkDate ? <p class="app-hint">تاريخ الحفظ: {bookmarkDate}</p> : null}
+  <Button href={lessonHref(lesson.slug)} variant="secondary">
+    {status === "completed" ? "مراجعة الدرس" : "متابعة الدرس"}
+  </Button>
+</Card>

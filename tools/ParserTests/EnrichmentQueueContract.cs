@@ -77,7 +77,7 @@ internal static class EnrichmentQueueContract
         //    is fine, a silent no-op producer is the failure mode this gate exists to prevent.
         var producers = 0;
         var routedGuard = false;
-        foreach (var dir in new[] { "Services", "Sources", "Core", "Features", "UI", "Infrastructure" })
+        foreach (var dir in new[] { "Services", "Features", "UI", "src/MostaqlK.Engine" })
         {
             var full = Path.Combine(root, dir);
             if (!Directory.Exists(full))

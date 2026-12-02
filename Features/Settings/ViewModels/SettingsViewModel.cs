@@ -1,4 +1,4 @@
-using CommunityToolkit.Mvvm.ComponentModel;
+﻿using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Microsoft.Maui.ApplicationModel;
 using Microsoft.Maui.Storage;
@@ -34,7 +34,7 @@ public sealed partial class SettingsViewModel : ObservableObject
     /// (v3 morph), not a startup snapshot: the page is reconstructed per opening, so it always
     /// edits what the rail currently projects (contract §4).
     /// </summary>
-    private SourceId _source => _globalStatus?.ActiveSource ?? SourceId.Default;
+    private SourceId _source => _globalStatus?.ActiveSource ?? SourceId.LegacyDefaultSource;
 
     // No bounds, no defaults, no Arabic messages here any more: every one of them is declared on
     // the setting's descriptor in `SettingsCatalog.Builtin` and read back through the composed
@@ -1307,7 +1307,7 @@ public sealed partial class SettingsViewModel : ObservableObject
     }
 
     [TraceInteraction("SaveCommand")]
-    [MostaqlK.Core.ErrorOutcome(MostaqlK.Core.ErrorOutcome.Rethrown, Label = "SaveCommand")]
+    [MostaqlK.Core.ErrorOutcome(MostaqlK.Core.ErrorOutcome.Handled, Label = "SaveCommand surfaces persistence failure in ValidationMessage")]
     [RelayCommand]
     public Task SaveAsync()
     {
@@ -1323,7 +1323,9 @@ public sealed partial class SettingsViewModel : ObservableObject
         catch (Exception ex)
         {
             _.MarkFaulted(ex);
-            throw;
+            ValidationMessage = "تعذر حفظ الإعدادات. لم يتم استبدال ملف الإعدادات؛ راجع سجل الأحداث ثم أعد المحاولة.";
+            HasValidationError = true;
+            return Task.CompletedTask;
         }
     }
 }

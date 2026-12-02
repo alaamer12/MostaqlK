@@ -1,0 +1,17 @@
+---
+import SelectBase from "../base/SelectBase.astro";
+import type { ComponentProps } from "astro";
+
+type BaseProps = ComponentProps<typeof SelectBase>;
+
+interface Props extends Omit<BaseProps, "id" | "name"> {
+  id: string;
+  name: string;
+  invalid?: boolean;
+}
+
+const { invalid = false, class: className, ...rest } = Astro.props;
+const classes = ["app-select", className].filter(Boolean).join(" ");
+---
+
+<SelectBase id={rest.id} name={rest.name} class={classes} aria-invalid={invalid || undefined} {...rest}><slot /></SelectBase>

@@ -1,0 +1,177 @@
+@using System.Text.Json
+@using Microsoft.Extensions.DependencyInjection
+@using MostaqlK.Admin.Security
+@using MostaqlK.Core.Sources
+
+<section class="settings-card" aria-labelledby="runtime-settings-title">
+    <div class="zone-heading">
+        <div>
+            <h2 id="runtime-settings-title">Runtime rate and lifecycle settings</h2>
+            <p>Saved through the real <code>ISettingsRepository</code>. Rate and lifecycle changes apply to subsequent work; worker count applies after an Admin host restart.</p>
+        </div>
+        <span class="status-badge @(IsDirty ? "warning" : "ok")">@(IsDirty ? "Unsaved changes" : "Saved")</span>
+    </div>
+
+    <EditForm Model="_model" OnValidSubmit="SaveAsync" FormName="AdminRuntimeSettings">
+        <DataAnnotationsValidator />
+        <div class="settings-grid">
+            <div class="filter-field"><MudNumericField T="int" Label="Steady RPM cap per source (1–28)" @bind-Value="_model.SteadyMaxRpm" Min="1" Max="28" Immediate="true" /></div>
+            <div class="filter-field"><MudNumericField T="int" Label="Worker count (1–4)" @bind-Value="_model.WorkerCount" Min="1" Max="4" Immediate="true" /></div>
+            <div class="filter-field"><MudNumericField T="int" Label="Minimum spacing (ms)" @bind-Value="_model.MinSpacingMs" Min="1500" Max="60000" Step="500" Immediate="true" /></div>
+            <div class="filter-field"><MudNumericField T="int" Label="429/403 cooldown (minutes)" @bind-Value="_model.BackoffMinutes" Min="1" Max="120" Immediate="true" /></div>
+            <div class="filter-field"><MudNumericField T="int" Label="P1 discovery floor (seconds)" @bind-Value="_model.P1FloorSeconds" Min="10" Max="3600" Immediate="true" /></div>
+            <div class="filter-field"><MudNumericField T="int" Label="P2 start interval (minutes)" @bind-Value="_model.P2HotMinutes" Min="1" Max="60" Immediate="true" /></div>
+            <div class="filter-field"><MudNumericField T="int" Label="Active cutoff (days)" @bind-Value="_model.ActiveCutoffDays" Min="1" Max="60" Immediate="true" /></div>
+            <div class="filter-field"><MudNumericField T="double" Label="Auto-close check (days)" @bind-Value="_model.AutoCloseCheckDays" Min="1" Max="60" Step="0.5" Immediate="true" /></div>
+            <div class="filter-field"><MudNumericField T="double" Label="Post-close audit checkpoint (days)" @bind-Value="_model.PostCloseAuditDays" Min="1" Max="120" Step="0.5" Immediate="true" /></div>
+            <div class="filter-field"><MudNumericField T="int" Label="Jitter (%)" @bind-Value="_model.JitterPercent" Min="0" Max="50" Immediate="true" /></div>
+        </div>
+        <p class="muted">Worker count is read from the saved blob at Admin startup. Changing it requires a host restart; the running Hangfire worker count is not reconfigured.</p>
+        <p class="muted">The P1 discovery floor shares the steady RPM cap with detail/lifecycle work; a lower floor reserves more of that cap for discovery. Effective RPM is the lower of each source's saved RPM and this cap.</p>
+        @if (_validationErrors.Count > 0)
+        {
+            <div class="inline-notice error" role="alert">
+                <AdminIcon Name="alert-triangle" Class="icon-16" />
+                <ul>@foreach (var error in _validationErrors) { <li>@error</li> }</ul>
+            </div>
+        }
+        @if (_error is not null)
+        {
+            <div class="inline-notice error" role="alert"><AdminIcon Name="alert-triangle" Class="icon-16" /><span>@_error</span></div>
+        }
+        @if (_savedMessage is not null && !IsDirty)
+        {
+            <div class="inline-notice ok" role="status"><AdminIcon Name="check-circle-2" Class="icon-16" /><span>@_savedMessage</span></div>
+        }
+        <div class="form-actions">
+            <button type="submit" class="button primary" disabled="@(!IsDirty || _saving)"><AdminIcon Name="save" Class="icon-14" /> @(_saving ? "Saving…" : "Save configuration")</button>
+            <button type="button" class="button soft" disabled="@(!IsDirty || _saving)" @onclick="ResetAsync">Discard changes</button>
+        </div>
+    </EditForm>
+</section>
+
+@code {
+    private readonly AdminRuntimeSettings _model = new();
+    private string _savedSnapshot = string.Empty;
+    private int _savedWorkerCount;
+    private List<string> _validationErrors = [];
+    private string? _error;
+    private string? _savedMessage;
+    private bool _saving;
+
+    [CascadingParameter] public AdminShellState Shell { get; set; } = new();
+    [Inject] private ISettingsRepository SettingsRepository { get; set; } = default!;
+    [Inject] private IServiceProvider Services { get; set; } = default!;
+    [Inject] private IAdminAuditService Audit { get; set; } = default!;
+
+    private bool IsDirty => JsonSerializer.Serialize(_model) != _savedSnapshot;
+
+    protected override void OnInitialized()
+    {
+        LoadFromRepository();
+    }
+
+    private void LoadFromRepository()
+    {
+        try
+        {
+            var state = Services.GetService<AdminRuntimeSettingsState>();
+            AdminRuntimeSettings stored;
+            if (state is not null)
+            {
+                state.RefreshFromRepository();
+                stored = state.Current;
+            }
+            else
+            {
+                stored = SettingsRepository.GetGlobal<AdminRuntimeSettings?>(AdminRuntimeSettings.StorageKey, null)
+                    ?? new AdminRuntimeSettings();
+            }
+
+            Copy(stored, _model);
+            _savedSnapshot = JsonSerializer.Serialize(_model);
+            _savedWorkerCount = _model.WorkerCount;
+            _error = null;
+        }
+        catch (Exception)
+        {
+            _error = "Saved Admin settings could not be read. The repository was not modified.";
+        }
+    }
+
+    private async Task SaveAsync()
+    {
+        _validationErrors = _model.Validate().ToList();
+        _error = null;
+        _savedMessage = null;
+        if (_validationErrors.Count > 0)
+        {
+            return;
+        }
+
+        var workerCountChanged = _model.WorkerCount != _savedWorkerCount;
+        _saving = true;
+        try
+        {
+            await Audit.RecordAsync("settings.save", AdminRuntimeSettings.StorageKey, "attempt", payload: _model);
+            var state = Services.GetService<AdminRuntimeSettingsState>();
+            if (state is not null)
+            {
+                state.Save(_model);
+            }
+            else
+            {
+                SettingsRepository.SetGlobal(AdminRuntimeSettings.StorageKey, _model);
+            }
+
+            _savedSnapshot = JsonSerializer.Serialize(_model);
+            _savedWorkerCount = _model.WorkerCount;
+            try
+            {
+                await Audit.RecordAsync("settings.save", AdminRuntimeSettings.StorageKey, "success", payload: _model);
+            }
+            catch (Exception)
+            {
+                _error = "Configuration was saved, but the required audit record failed. Verify audit storage before retrying; full success is not claimed.";
+                Shell.Notify("Configuration saved without a complete audit record.", AdminToastSeverity.Error);
+                return;
+            }
+
+            _savedMessage = workerCountChanged
+                ? "Configuration saved. Restart the Admin host to apply the new worker count; rate and lifecycle settings apply to subsequent work."
+                : "Configuration saved. Rate and lifecycle settings apply to subsequent work.";
+            Shell.Notify("Admin configuration saved.", AdminToastSeverity.Success);
+        }
+        catch (Exception exception)
+        {
+            await Audit.RecordSystemAsync("settings.save", AdminRuntimeSettings.StorageKey, "failure", exception.GetType().Name);
+            _error = "Configuration could not be saved or audited. Check repository health and retry; no success was recorded.";
+        }
+        finally
+        {
+            _saving = false;
+        }
+    }
+
+    private Task ResetAsync()
+    {
+        LoadFromRepository();
+        _validationErrors.Clear();
+        _savedMessage = null;
+        return Task.CompletedTask;
+    }
+
+    private static void Copy(AdminRuntimeSettings source, AdminRuntimeSettings target)
+    {
+        target.SteadyMaxRpm = source.SteadyMaxRpm;
+        target.WorkerCount = source.WorkerCount;
+        target.MinSpacingMs = source.MinSpacingMs;
+        target.BackoffMinutes = source.BackoffMinutes;
+        target.P1FloorSeconds = source.P1FloorSeconds;
+        target.P2HotMinutes = source.P2HotMinutes;
+        target.ActiveCutoffDays = source.ActiveCutoffDays;
+        target.AutoCloseCheckDays = source.AutoCloseCheckDays;
+        target.PostCloseAuditDays = source.PostCloseAuditDays;
+        target.JitterPercent = source.JitterPercent;
+    }
+}

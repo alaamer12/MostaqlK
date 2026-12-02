@@ -1,0 +1,20 @@
+---
+import Button from "../../../ui/adaptive/Button.astro";
+
+interface Props {
+  label: string;
+  variant?: "primary" | "secondary" | "ghost" | "danger";
+  block?: boolean;
+}
+
+const { label, variant = "primary", block = false } = Astro.props;
+---
+
+<span data-submit-control>
+  <Button type="submit" variant={variant} block={block}>
+    <span data-submit-label>{label}</span>
+  </Button>
+</span>
+<span class="app-visually-hidden" data-submit-status role="status" aria-live="polite"></span>
+
+<script src="./submit-button.ts"></script>

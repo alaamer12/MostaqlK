@@ -14,47 +14,88 @@ env:
   FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
 
 jobs:
-  # Headless gates first: these two suites carry the parser, catalog and source-lint checks
-  # (tick guard, scope routing, "shared code names no platform", "no inline brand hexes",
-  # config-doc vs catalog) and run on plain net10.0 console projects, so no MAUI workload is
-  # needed and the whole job costs about a minute.
-  #
-  # Deliberately NOT here: `dotnet format` (it has to evaluate the MAUI project, which needs the
-  # maui workload installed - run it locally with tools/quality-gate.ps1), and the coexistence
-  # smoke (publishes two channels, minutes). Both are in the local gate.
-  #
-  # To make releases depend on this job, add `needs: quality` to the job below. Left to the owner
-  # because it changes what can ship, not what is checked.
-  quality:
-    name: Quality gate (headless suites)
+  build-linux-container:
+    name: Build Linux Admin container
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+
+      - name: Build Linux container
+        run: |
+          set -o pipefail
+          docker build --progress=plain -t mostaqlk-admin:ci . 2>&1 | tee linux-container-build.log
+
+      - name: Inspect Linux container image
+        run: docker image inspect mostaqlk-admin:ci > linux-container-image.json
+
+      - name: Upload Linux container build evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: MostaqlK-Linux-Container-Build
+          path: |
+            linux-container-build.log
+            linux-container-image.json
+          if-no-files-found: error
+
+  # This is the required release gate. tools/quality-gate.ps1 runs ParserTests,
+  # CrashPathTests, DbMigrationTests, EngineTests, AdminTests, repo-wide format verification,
+  # Windows canary/stable builds, and the offline browser E2E suite in Production-like mode.
+  quality:
+    name: Required quality gate (Windows + offline E2E)
+    runs-on: windows-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
 
       - name: Setup .NET 10
         uses: actions/setup-dotnet@v4
         with:
           dotnet-version: '10.0.x'
 
-      - name: ParserTests
-        run: dotnet run --project tools/ParserTests -c Debug --no-launch-profile
+      - name: Install MAUI Workloads
+        run: dotnet workload install maui-windows
 
-      - name: CrashPathTests
-        run: dotnet run --project tools/CrashPathTests -c Debug --no-launch-profile
+      - name: Run required quality gate
+        shell: pwsh
+        run: ./tools/quality-gate.ps1 -Build -AdminE2E -AdminE2EProductionLike
+
+      - name: Upload quality logs and test results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: MostaqlK-Quality-Results
+          path: |
+            .repertoire/progress/quality-gate-*.log
+            .repertoire/progress/quality-gate-results/**
+          if-no-files-found: error
+          include-hidden-files: true
+
+      - name: Upload offline browser E2E evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: MostaqlK-Admin-E2E-Evidence
+          path: .repertoire/progress/admin-e2e-evidence-*/**
+          if-no-files-found: error
+          include-hidden-files: true
 
   build-and-release-windows:
     name: Build & Release Windows (Portable)
+    needs: [quality, build-linux-container]
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
-      
+
       - name: Setup .NET 10
         uses: actions/setup-dotnet@v4
         with:
           dotnet-version: '10.0.x'
-          
+
       - name: Install MAUI Workloads
         run: dotnet workload install maui-windows
 
@@ -65,10 +106,10 @@ jobs:
           $channel = if ($env:GITHUB_REF_NAME -eq 'canary') { 'canary' } else { 'stable' }
           "channel=$channel" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
           Write-Host "Build channel: $channel"
-        
+
       - name: Build Windows
         run: pwsh ./scripts/build.ps1 -Platform Windows -Channel ${{ steps.channel.outputs.channel }}
-        
+
       - name: Run GitHub Release Automation
         id: release_step
         shell: pwsh
@@ -91,93 +132,97 @@ jobs:
             ${{ steps.release_step.outputs.artifact_zip }}
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        
+
       - name: Upload Windows Artifacts
+        if: steps.release_step.outputs.should_release == 'true'
         uses: actions/upload-artifact@v4
         with:
           name: MostaqlK-Windows
           path: |
             bin/Release/net10.0-windows10.0.19041.0/**/publish/
             release_artifacts/*
-          if-no-files-found: ignore
+          if-no-files-found: error
 
   build-android:
+    needs: quality
     runs-on: windows-latest
     if: github.ref_name != 'canary'
     steps:
       - uses: actions/checkout@v4
-      
+
       - name: Setup .NET 10
         uses: actions/setup-dotnet@v4
         with:
           dotnet-version: '10.0.x'
-          
+
       - name: Install MAUI Workloads
         run: dotnet workload install maui-android
-        
+
       - name: Build Android
         run: pwsh ./scripts/build.ps1 -Platform Android
-        
+
       - name: Release Android
         run: pwsh ./scripts/deploy.ps1 -Platform Android
-        
+
       - name: Upload Android Artifacts
         uses: actions/upload-artifact@v4
         with:
           name: MostaqlK-Android
           path: bin/Release/net10.0-android/**/publish/
-          if-no-files-found: ignore
+          if-no-files-found: error
 
   build-macos:
+    needs: quality
     runs-on: macos-latest
     if: github.ref_name != 'canary'
     steps:
       - uses: actions/checkout@v4
-      
+
       - name: Setup .NET 10
         uses: actions/setup-dotnet@v4
         with:
           dotnet-version: '10.0.x'
-          
+
       - name: Install MAUI Workloads
         run: dotnet workload install maui-maccatalyst
-        
+
       - name: Build macOS
         run: pwsh ./scripts/build.ps1 -Platform macOS
-        
+
       - name: Release macOS
         run: pwsh ./scripts/deploy.ps1 -Platform macOS
-        
+
       - name: Upload macOS Artifacts
         uses: actions/upload-artifact@v4
         with:
           name: MostaqlK-macOS
           path: bin/Release/net10.0-maccatalyst/**/publish/
-          if-no-files-found: ignore
+          if-no-files-found: error
 
   build-ios:
+    needs: quality
     runs-on: macos-latest
     if: github.ref_name != 'canary'
     steps:
       - uses: actions/checkout@v4
-      
+
       - name: Setup .NET 10
         uses: actions/setup-dotnet@v4
         with:
           dotnet-version: '10.0.x'
-          
+
       - name: Install MAUI Workloads
         run: dotnet workload install maui-ios
-        
+
       - name: Build iOS
         run: pwsh ./scripts/build.ps1 -Platform iOS
-        
+
       - name: Release iOS
         run: pwsh ./scripts/deploy.ps1 -Platform iOS
-        
+
       - name: Upload iOS Artifacts
         uses: actions/upload-artifact@v4
         with:
           name: MostaqlK-iOS
           path: bin/Release/net10.0-ios/**/publish/
-          if-no-files-found: ignore
+          if-no-files-found: error

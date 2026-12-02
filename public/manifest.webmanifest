@@ -1,0 +1,16 @@
+{
+  "name": "مستقلك — أكاديمية العمل الحر",
+  "short_name": "مستقلك",
+  "description": "دروس عربية قصيرة ومهارات عملية للعمل الحر، مع تطبيق Windows.",
+  "lang": "ar",
+  "dir": "rtl",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#FAF7F2",
+  "theme_color": "#FAF7F2",
+  "icons": [
+    { "src": "/manifest-icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "/manifest-icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable" }
+  ]
+}

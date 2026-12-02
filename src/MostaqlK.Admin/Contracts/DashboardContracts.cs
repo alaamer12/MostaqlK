@@ -1,0 +1,52 @@
+namespace MostaqlK.Admin.Contracts;
+
+public sealed record QueryEnvelope<T>(
+    T Data,
+    string? Source,
+    string Currency,
+    DateTimeOffset AsOfUtc,
+    TimeSpan ProjectionLag,
+    int SampleCount,
+    string Cohort,
+    string Definition,
+    IReadOnlyList<string> Warnings,
+    string Status);
+
+public sealed record DashboardQuery(
+    string Page,
+    string? Source = null,
+    DateTimeOffset? FromUtc = null,
+    DateTimeOffset? ToUtc = null,
+    string Cohort = "all",
+    IReadOnlyDictionary<string, string>? Filters = null);
+
+public sealed record MetricCard(
+    string Key,
+    string Label,
+    string Value,
+    string? Delta = null,
+    string Status = "neutral",
+    string? Definition = null);
+
+public sealed record SeriesPoint(string Label, decimal? Value);
+public sealed record SeriesDataset(string Label, IReadOnlyList<SeriesPoint> Points);
+public sealed record CategoryValue(string Label, decimal Value);
+public sealed record TableColumn(string Key, string Label, string? Format = null);
+public sealed record TableRow(IReadOnlyDictionary<string, string?> Values);
+/// <summary>
+/// Rows plus what the service knows about them: <paramref name="TotalCount"/> is the exact number of
+/// matching rows when the query can count them, and <paramref name="LoadedCap"/> is the row limit the
+/// query applied, so a capped table can say so instead of looking complete.
+/// </summary>
+public sealed record DataTable(
+    IReadOnlyList<TableColumn> Columns,
+    IReadOnlyList<TableRow> Rows,
+    int TotalCount,
+    int LoadedCap = 0);
+
+public sealed record DashboardPayload(
+    IReadOnlyList<MetricCard> Cards,
+    IReadOnlyList<SeriesDataset> Series,
+    IReadOnlyList<CategoryValue> Categories,
+    DataTable? Table,
+    IReadOnlyList<string> Insights);

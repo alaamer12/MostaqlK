@@ -1,0 +1,18 @@
+---
+import SiteFooter from "../components/SiteFooter.astro";
+import SiteHeader from "../components/SiteHeader.astro";
+
+interface Props {
+  currentPath: string;
+  identity: { collection: "users" | "staff"; displayName: string } | null;
+  csrf: string;
+  studio?: boolean;
+}
+
+const { currentPath, identity, csrf, studio = false } = Astro.props;
+---
+
+<a class="skip-link" href="#main-content">تجاوز إلى المحتوى</a>
+{studio ? null : <SiteHeader currentPath={currentPath} identity={identity} csrf={csrf} />}
+<slot />
+{studio ? null : <SiteFooter />}

@@ -1,0 +1,23 @@
+---
+import BaseLayout from "../../layouts/BaseLayout.astro";
+import PasswordChangeView from "../../features/accounts/views/PasswordChangeView.astro";
+import { buildSeo, breadcrumbSchema } from "../../lib/metadata/seo";
+
+export const prerender = false;
+Astro.response.headers.set("Cache-Control", "private, no-store");
+const seo = buildSeo({
+  title: "أمان الحساب وتغيير كلمة المرور | مستقلك",
+  description: "غيّر كلمة مرور حساب المتعلّم بعد إدخال كلمة المرور الحالية، وتعرّف على إدارة جلسة HttpOnly وحدود ميزات الأمان المتاحة.",
+  path: "/profile/security",
+  noindex: true,
+  structuredData: breadcrumbSchema([
+    { name: "الرئيسية", path: "/" },
+    { name: "الملف الشخصي", path: "/profile" },
+    { name: "أمان الحساب", path: "/profile/security" },
+  ]),
+});
+---
+
+<BaseLayout {...seo}>
+  <PasswordChangeView />
+</BaseLayout>

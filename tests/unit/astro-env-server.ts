@@ -1,0 +1,16 @@
+export const APP_ENV = "test";
+export const CONTACT_RECIPIENT = undefined;
+export const LOG_LEVEL = "info";
+export const PB_SUPERUSER_EMAIL = undefined;
+export const PB_SUPERUSER_PASSWORD = undefined;
+export const PB_URL = "http://127.0.0.1:8090";
+export const SESSION_COOKIE_NAME = "mostaqlk_session";
+export const SESSION_COOKIE_SECURE = false;
+export const SESSION_SECRET = undefined;
+export const SITE_URL = "http://127.0.0.1:4321";
+export const SMTP_FROM = "MostaqlK <no-reply@localhost>";
+export const SMTP_HOST = undefined;
+export const SMTP_PASSWORD = undefined;
+export const SMTP_PORT = 1025;
+export const SMTP_SECURE = false;
+export const SMTP_USER = undefined;

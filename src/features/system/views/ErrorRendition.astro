@@ -1,0 +1,37 @@
+---
+import Breadcrumbs from "../../../ui/adaptive/Breadcrumbs.astro";
+import Button from "../../../ui/adaptive/Button.astro";
+import OfflineStatus from "../components/OfflineStatus.astro";
+import type { SystemAction, SystemPageContent } from "../facts/system";
+
+interface Props {
+  content: SystemPageContent;
+  actions: SystemAction[];
+  showNetworkStatus: boolean;
+  destinationLabel: string;
+}
+
+const { content, actions, showNetworkStatus, destinationLabel } = Astro.props;
+---
+
+<main id="main-content" class="app-error-page">
+  <div class="app-container app-container--narrow">
+    <Breadcrumbs
+      items={[
+        { label: "الرئيسية", href: "/" },
+        { label: content.heading, current: true },
+      ]}
+    />
+    <div class="app-error-page__code">{content.code}</div>
+    <h1>{content.heading}</h1>
+    <p>{content.description}</p>
+    {content.details.map((detail) => <p>{detail}</p>)}
+    {destinationLabel ? <p>بعد تسجيل الدخول يمكنك العودة إلى {destinationLabel}.</p> : null}
+    {showNetworkStatus ? <OfflineStatus /> : null}
+    <div class="app-error-page__actions">
+      {actions.map((action) => (
+        <Button href={action.href} variant={action.variant}>{action.label}</Button>
+      ))}
+    </div>
+  </div>
+</main>

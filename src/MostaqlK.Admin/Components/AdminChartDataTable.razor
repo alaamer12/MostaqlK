@@ -1,0 +1,42 @@
+@using MostaqlK.Admin.Contracts
+
+<details class="chart-data-details">
+    <summary>View chart data table</summary>
+    <div class="table-scroll" tabindex="0" role="region" aria-label="@Caption data table">
+        <table class="admin-table compact-table">
+            <caption class="sr-only">@Caption</caption>
+            <thead>
+                <tr>
+                    <th scope="col">Category</th>
+                    @foreach (var series in Series)
+                    {
+                        <th scope="col">@series.Label</th>
+                    }
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (var category in CategoriesValue)
+                {
+                    <tr>
+                        <th scope="row" dir="auto">@category</th>
+                        @foreach (var series in Series)
+                        {
+                            var point = series.Points.FirstOrDefault(p => p.Label == category);
+                            <td dir="auto">@(point?.Value?.ToString("0.##") ?? "—")</td>
+                        }
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+</details>
+
+@code {
+    [Parameter, EditorRequired] public string Caption { get; set; } = string.Empty;
+    [Parameter, EditorRequired] public IReadOnlyList<SeriesDataset> Series { get; set; } = [];
+    [Parameter, EditorRequired] public IReadOnlyList<string> Categories { get; set; } = [];
+
+    private IReadOnlyList<string> CategoriesValue => Categories.Count > 0
+        ? Categories
+        : Series.SelectMany(s => s.Points).Select(p => p.Label).Distinct(StringComparer.Ordinal).ToList();
+}

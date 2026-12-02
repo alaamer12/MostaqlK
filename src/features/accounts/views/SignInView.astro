@@ -1,0 +1,33 @@
+---
+import { actions } from "astro:actions";
+import SignInRendition from "./SignInRendition.astro";
+import { accountFailureMessage, accountFieldErrors } from "../facts/action-feedback";
+import { accountReturnPath, readSafeAccountForm } from "../facts/form-values";
+
+const result = Astro.getActionResult(actions.auth.signIn);
+if (result && !result.error) {
+  return Astro.redirect(result.data.redirectTo);
+}
+
+const values = await readSafeAccountForm(Astro.request);
+const returnTo = accountReturnPath(
+  values.returnTo || Astro.url.searchParams.get("returnTo"),
+  "/profile",
+);
+const fieldErrors = accountFieldErrors(result?.error);
+const failure = result?.error
+  ? accountFailureMessage(
+      result.error,
+      "تعذر تسجيل الدخول. تحقق من البريد الإلكتروني وكلمة المرور وحاول مجدداً.",
+    )
+  : undefined;
+---
+
+<SignInRendition
+  csrf={Astro.locals.session.csrf}
+  returnTo={returnTo}
+  email={values.email}
+  fieldErrors={fieldErrors}
+  failure={failure}
+  invalid={Boolean(result?.error)}
+/>

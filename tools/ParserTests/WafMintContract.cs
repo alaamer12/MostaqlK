@@ -11,7 +11,7 @@ internal static class WafMintContract
     /// <summary>Directories that must stay engine-free; everything here compiles for every platform.</summary>
     private static readonly string[] SharedDirectories =
     [
-        "Sources", "Core", "Services", "Features", "Infrastructure", "UI", "Models",
+        "Core", "Services", "Features", "Infrastructure", "UI", "src/MostaqlK.Engine",
     ];
 
     /// <summary>
@@ -61,14 +61,15 @@ internal static class WafMintContract
             offenders.Count == 0 && scanned >= 40,
             $"scanned={scanned} offenders=[{string.Join(", ", offenders)}]");
 
-        // 2. The platform variant registers the real mint, and the shared module keeps an honest
-        //    fallback so a platform without an engine says so instead of claiming a capability.
-        var windowsVariant = Path.Combine(root, "Sources", "Mostaql", "MostaqlModule.Windows.cs");
-        check("the Windows module variant registers WebView2TokenMint",
-            File.Exists(windowsVariant)
-            && File.ReadAllText(windowsVariant).Contains("ITokenMint, MostaqlK.Platforms.Windows.WebView2TokenMint", StringComparison.Ordinal));
+        // 2. The MAUI host registers the Windows mint before AddMostaqlSource(), and the Engine's
+        //    shared module keeps an honest fallback so a host/platform without an engine says so
+        //    instead of claiming a capability.
+        var mauiProgram = Path.Combine(root, "MauiProgram.cs");
+        check("the Windows host registers WebView2TokenMint",
+            File.Exists(mauiProgram)
+            && File.ReadAllText(mauiProgram).Contains("ITokenMint, MostaqlK.Platforms.Windows.WebView2TokenMint", StringComparison.Ordinal));
 
-        var sharedModule = Path.Combine(root, "Sources", "Mostaql", "MostaqlModule.cs");
+        var sharedModule = Path.Combine(root, "src", "MostaqlK.Engine", "Sources", "Mostaql", "MostaqlModule.cs");
         var sharedModuleText = File.Exists(sharedModule) ? File.ReadAllText(sharedModule) : string.Empty;
         check("the shared module keeps the honest UnavailableTokenMint fallback",
             sharedModuleText.Contains("TryAddSingleton<ITokenMint, UnavailableTokenMint>", StringComparison.Ordinal));
@@ -81,7 +82,7 @@ internal static class WafMintContract
         // 3. Mint identity == replay identity. The provider must hand the descriptor's User-Agent to
         //    the engine, and the engine must apply it, or the token is issued to one client and
         //    presented by another.
-        var providerFile = Path.Combine(root, "Sources", "Mostaql", "MostaqlWafTokenProvider.cs");
+        var providerFile = Path.Combine(root, "src", "MostaqlK.Engine", "Sources", "Mostaql", "MostaqlWafTokenProvider.cs");
         var providerText = File.Exists(providerFile) ? File.ReadAllText(providerFile) : string.Empty;
         check("the provider mints under the descriptor's own User-Agent",
             providerText.Contains("_mint.MintAsync(", StringComparison.Ordinal)

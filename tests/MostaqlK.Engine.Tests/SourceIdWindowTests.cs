@@ -1,0 +1,123 @@
+using MostaqlK.Core.Parsing;
+using MostaqlK.Core.Sources;
+using MostaqlK.Sources.Mostaql;
+using MostaqlK.Sources.Nafezly;
+using Xunit;
+
+namespace MostaqlK.Engine.Tests;
+
+/// <summary>
+/// Internal row ids are band + site id, so the per-source window is what keeps one source's rows
+/// from landing on another's. The registry is the only place that can prove that before a database
+/// is written to, so it is asserted here rather than left to the descriptor authors.
+/// </summary>
+public sealed class SourceIdWindowTests
+{
+    [Fact]
+    public void Shipped_sources_own_disjoint_internal_id_windows()
+    {
+        var registry = new SourceRegistry([MostaqlSource.Instance, NafezlySource.Instance]);
+
+        var mostaql = registry.ToInternalId(new SourceProjectId(MostaqlSource.Instance.Id, 900));
+        var nafezly = registry.ToInternalId(new SourceProjectId(NafezlySource.Instance.Id, 900));
+
+        Assert.Equal(900, mostaql);
+        Assert.Equal(NafezlySource.Instance.InternalIdBand + 900, nafezly);
+        Assert.NotEqual(mostaql, nafezly);
+    }
+
+    [Fact]
+    public void Overlapping_id_windows_are_rejected_when_the_source_is_registered()
+    {
+        var clash = new WindowedDescriptor(NafezlySource.Instance, band: 0, capacity: MostaqlSource.Instance.InternalIdCapacity);
+
+        var error = Assert.Throws<InvalidOperationException>(() => new SourceRegistry([MostaqlSource.Instance, clash]));
+        Assert.Contains("overlapping internal id windows", error.Message, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData(-1, 1_000)]
+    [InlineData(0, 0)]
+    public void Invalid_id_windows_are_rejected_when_the_source_is_registered(long band, long capacity)
+    {
+        var invalid = new WindowedDescriptor(MostaqlSource.Instance, band, capacity);
+
+        Assert.Throws<InvalidOperationException>(() => new SourceRegistry([MostaqlSource.Instance, invalid]));
+    }
+
+    [Fact]
+    public void Site_id_outside_the_source_window_is_refused_instead_of_wrapping()
+    {
+        var registry = new SourceRegistry([MostaqlSource.Instance, NafezlySource.Instance]);
+
+        Assert.Throws<ArgumentOutOfRangeException>(() =>
+            registry.ToInternalId(new SourceProjectId(MostaqlSource.Instance.Id, MostaqlSource.Instance.InternalIdCapacity)));
+        Assert.Throws<ArgumentOutOfRangeException>(() =>
+            registry.ToInternalId(new SourceProjectId(MostaqlSource.Instance.Id, -1)));
+    }
+
+    [Fact]
+    public void Nafezly_owner_id_folding_stays_inside_its_own_window()
+    {
+        var descriptor = NafezlySource.Instance;
+        var capacity = descriptor.InternalIdCapacity;
+
+        Assert.True((capacity & (capacity - 1)) == 0, "The owner id space must be a power of two so a mask folds into it.");
+        foreach (var name in new[] { "م. أحمد", "شركة النهلة", "", "x", string.Concat(Enumerable.Repeat("عميل", 400)) })
+        {
+            var folded = StableHash(name) & (capacity - 1);
+            Assert.InRange(folded, 0, capacity - 1);
+            Assert.InRange(descriptor.InternalIdBand + folded, descriptor.InternalIdBand, descriptor.InternalIdBand + capacity - 1);
+        }
+    }
+
+    /// <summary>The parser's name fold, kept in sync with <c>NafezlyDetailParser.StableHash</c>.</summary>
+    private static long StableHash(string value)
+    {
+        long hash = 17;
+        foreach (var character in value)
+        {
+            hash = hash * 31 + character;
+        }
+
+        return hash;
+    }
+
+    private sealed class WindowedDescriptor(ISourceDescriptor inner, long band, long capacity) : ISourceDescriptor
+    {
+        public SourceId Id => inner.Id;
+        public string DisplayNameAr => inner.DisplayNameAr;
+        public string DisplayNameLatin => inner.DisplayNameLatin;
+        public string Domain => inner.Domain;
+        public string RailGlyph => inner.RailGlyph;
+        public string RailIconImageName => inner.RailIconImageName;
+        public string ToastBannerImageName => inner.ToastBannerImageName;
+        public BrandTokenSet Brands => inner.Brands;
+        public int MinSafePollIntervalSeconds => inner.MinSafePollIntervalSeconds;
+        public int DefaultRequestsPerMinute => inner.DefaultRequestsPerMinute;
+        public string CurrencySuffix => inner.CurrencySuffix;
+        public string? OwnerFallbackMeta => inner.OwnerFallbackMeta;
+        public SourceCapabilities Capabilities => inner.Capabilities;
+        public ParseProfile Profile => inner.Profile;
+        public SelectorMap Selectors => inner.Selectors;
+        public IReadOnlyList<FieldSpec> SchemaMap => inner.SchemaMap;
+        public string CookieSecretKey => inner.CookieSecretKey;
+        public string? SessionCookieName => inner.SessionCookieName;
+        public string LegacyCookieSecretKey => inner.LegacyCookieSecretKey;
+        public string LegacyCookieEnvInlineVar => inner.LegacyCookieEnvInlineVar;
+        public string LegacyCookieEnvFileVar => inner.LegacyCookieEnvFileVar;
+        public string SettingsContainerId => inner.SettingsContainerId;
+        public string UserAgent => inner.UserAgent;
+        public string AcceptHeader => inner.AcceptHeader;
+        public string AcceptLanguageHeader => inner.AcceptLanguageHeader;
+        public long InternalIdBand => band;
+        public long InternalIdCapacity => capacity;
+        public IReadOnlyList<FilterFacetSpec> FilterFacets => inner.FilterFacets;
+        public string BuildQueryFromFacets(IReadOnlyDictionary<string, IReadOnlyList<string>> selections) => inner.BuildQueryFromFacets(selections);
+        public IReadOnlyDictionary<string, IReadOnlyList<string>> ParseFacetSelection(string? queryParams) => inner.ParseFacetSelection(queryParams);
+        public string BuildListingUrl(string? queryParams) => inner.BuildListingUrl(queryParams);
+        public string BuildProjectUrl(long siteProjectId) => inner.BuildProjectUrl(siteProjectId);
+        public string BuildAbsoluteUrl(string pathOrUrl) => inner.BuildAbsoluteUrl(pathOrUrl);
+        public bool IsSameSiteUrl(string url) => inner.IsSameSiteUrl(url);
+    }
+}

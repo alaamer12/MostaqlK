@@ -1,0 +1,12 @@
+---
+import WatchRouteView from "../../features/lessons/views/WatchRouteView.astro";
+import { getWatchFact } from "../../features/lessons/facts/watch";
+import type { WatchFact } from "../../features/lessons/facts/watch";
+
+const slug = Astro.params.slug ?? "";
+const fact: WatchFact = await getWatchFact(Astro.locals.pb, slug, Astro.locals.session.identity);
+if (fact.branch === "not_found") Astro.response.status = 404;
+if (fact.branch === "error") Astro.response.status = 500;
+---
+
+<WatchRouteView slug={slug} fact={fact} />

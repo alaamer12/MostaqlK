@@ -1,0 +1,118 @@
+---
+import Alert from "../../../ui/adaptive/Alert.astro";
+import Badge from "../../../ui/adaptive/Badge.astro";
+import Breadcrumbs from "../../../ui/adaptive/Breadcrumbs.astro";
+import { formatDuration } from "../../../lib/repositories/lesson.repository";
+import ChapterNavigation from "../components/ChapterNavigation.astro";
+import LessonCard from "../components/LessonCard.astro";
+import LessonMedia from "../components/LessonMedia.astro";
+import LessonProgress from "../components/LessonProgress.astro";
+import type { WatchFactSuccess } from "../facts/watch";
+
+interface Props {
+  fact: WatchFactSuccess;
+  csrf: string;
+  returnPath: string;
+}
+
+const { fact, csrf, returnPath } = Astro.props;
+const { lesson } = fact;
+const publishedAt = lesson.publishedAt || lesson.created;
+const publishedDate = new Date(publishedAt);
+const publishedLabel = Number.isNaN(publishedDate.getTime())
+  ? "منشور في مستقلك"
+  : new Intl.DateTimeFormat("ar", { dateStyle: "long" }).format(publishedDate);
+const activity = fact.progress.activity;
+const initialStatus = activity?.status ?? "not_started";
+const initialPosition = initialStatus === "completed"
+  ? lesson.durationSec
+  : activity?.positionSec ?? 0;
+---
+
+<Breadcrumbs items={[
+  { label: "الرئيسية", href: "/" },
+  { label: "الدروس", href: "/lessons" },
+  { label: lesson.title, current: true },
+]} />
+
+<header class="app-stack" data-platform={lesson.expand.platform.code}>
+  <div class="app-cluster">
+    <Badge>{lesson.expand.platform.nameAr}</Badge>
+    {lesson.expand.topics.map((topic) => <Badge variant="neutral">{topic.nameAr}</Badge>)}
+    <Badge variant="neutral">{lesson.expand.level.nameAr}</Badge>
+  </div>
+  <h1>{lesson.title}</h1>
+  {lesson.headline ? <p>{lesson.headline}</p> : null}
+  <p>{lesson.summary}</p>
+  <div class="app-cluster app-hint">
+    <span>{formatDuration(lesson.durationSec)} دقيقة</span>
+    <time datetime={publishedAt}>{publishedLabel}</time>
+  </div>
+</header>
+
+<div class="app-watch-layout">
+  <div class="app-watch-main app-stack">
+    <LessonMedia media={fact.media} lessonTitle={lesson.title} slug={lesson.slug} />
+
+    {!fact.chaptersAvailable ? (
+      <Alert variant="warning" title="بعض الفصول غير متاحة">
+        تعذر تحميل كل الفصول من الخادم. شرح الدرس الرئيسي متاح بالكامل؛ أعد المحاولة لاحقاً لعرض الباقي.
+      </Alert>
+    ) : null}
+
+    <article class="app-watch-content" set:html={fact.contentHtml}></article>
+
+    {fact.chapters.map((chapter) => (
+      <section
+        id={`chapter-${chapter.id}`}
+        class="app-watch-content"
+        aria-label={chapter.title}
+        tabindex="-1"
+        set:html={chapter.html}
+      ></section>
+    ))}
+
+    {fact.transcriptHtml ? (
+      <section class="app-watch-content" aria-labelledby="lesson-transcript-title">
+        <h2 id="lesson-transcript-title">النص الكامل للدرس</h2>
+        <div set:html={fact.transcriptHtml}></div>
+      </section>
+    ) : null}
+
+    {fact.relatedAvailable ? (
+      fact.related.length ? (
+        <section class="app-stack" aria-labelledby="related-lessons-title">
+          <h2 id="related-lessons-title">دروس ذات صلة</h2>
+          <div class="app-lesson-grid">
+            {fact.related.map((item) => <LessonCard item={item} compact />)}
+          </div>
+        </section>
+      ) : null
+    ) : (
+      <Alert variant="warning" title="تعذر تحميل الدروس ذات الصلة">
+        يمكنك العودة إلى مكتبة الدروس لاختيار درس آخر.
+      </Alert>
+    )}
+  </div>
+
+  <aside class="app-watch-aside" aria-label="أدوات الدرس">
+    <LessonProgress
+      viewer={fact.progress.viewer}
+      lessonId={lesson.id}
+      lessonTitle={lesson.title}
+      durationSec={lesson.durationSec}
+      csrf={csrf}
+      status={initialStatus}
+      positionSec={initialPosition}
+      bookmarked={fact.progress.bookmarked}
+      cloudError={fact.progress.cloudError}
+      returnPath={returnPath}
+    />
+    {fact.chapters.length ? (
+      <section class="app-card">
+        <h2>فصول الدرس</h2>
+        <ChapterNavigation chapters={fact.chapters} />
+      </section>
+    ) : null}
+  </aside>
+</div>

@@ -1,4 +1,4 @@
-using System.IO;
+﻿using System.IO;
 using System.Linq;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Maui.ApplicationModel;
@@ -85,7 +85,7 @@ public partial class App : Application
             .FirstOrDefault(arg => arg.StartsWith("--source-id=", StringComparison.OrdinalIgnoreCase))?["--source-id=".Length..];
         var requestedSource = !string.IsNullOrWhiteSpace(explicitStartupSource) ? explicitStartupSource : storedActiveSource;
         if (MostaqlK.Core.Sources.SourceId.TryFrom(requestedSource, out var activeSource)
-            && activeSource != MostaqlK.Core.Sources.SourceId.Default)
+            && activeSource != MostaqlK.Core.Sources.SourceId.LegacyDefaultSource)
         {
             // Same order as the rail's SwitchTo: status facade first, then the brand palette.
             services.GetRequiredService<MostaqlK.Services.GlobalAppStatusService>()
@@ -103,7 +103,7 @@ public partial class App : Application
         {
             var harvestActive = MostaqlK.Core.Sources.SourceId.TryFrom(requestedSource, out var harvestSource)
                 ? harvestSource
-                : MostaqlK.Core.Sources.SourceId.Default;
+                : MostaqlK.Core.Sources.SourceId.LegacyDefaultSource;
             var moved = MostaqlK.Features.Settings.SettingsScopeHarvest.Run(
                 settings,
                 harvestActive,
@@ -331,10 +331,8 @@ public partial class App : Application
             _pipelineCts.Cancel();
         }
 
-        // Deferred-preference durability guard: BOTH deferred queues drain before the process goes
-        // away so the next launch restores the truth — SourceMorph's rail-morph/theme persistence
-        // queue and the dev29 DeferredPreferences queue (settings/filter writes).
-        MostaqlK.Services.SourceMorph.FlushDeferredPersistence(TimeSpan.FromMilliseconds(2000));
+        // One authoritative deferred-preference queue drains before the process goes away so the
+        // next launch restores the truth for settings, filters, source morphs, and theme writes.
         try
         {
             MostaqlK.Core.Platform.DeferredPreferences.FlushAsync().Wait(TimeSpan.FromMilliseconds(2000));

@@ -154,7 +154,7 @@ internal static class V4Completeness
             $"nafezly=[{string.Join(',', onNafezly.MissingKeys)}]");
 
         var engineText = File.ReadAllText(Path.Combine(
-            root, "Core", "Analysis", "ProfileCompleteness", "ProfileCompletenessEngine.cs"));
+            root, "src", "MostaqlK.Engine", "Core", "Analysis", "ProfileCompleteness", "ProfileCompletenessEngine.cs"));
         check("the completeness engine holds no field list and no source name",
             !engineText.Contains("\"mostaql\"", StringComparison.OrdinalIgnoreCase)
             && !engineText.Contains("\"nafezly\"", StringComparison.OrdinalIgnoreCase)
@@ -301,7 +301,7 @@ internal static class V4Completeness
             // A read that fills every shown slot produces exactly those cards, in the module's order,
             // carrying the site's text verbatim.
             var read = canon.Fields.Where(field => field.ShownAsFact)
-                .ToDictionary(field => field.Key, field => (string?)"قيمة-" + field.Key, StringComparer.Ordinal);
+                .ToDictionary(field => field.Key, field => (string?)("قيمة-" + field.Key), StringComparer.Ordinal);
             var measured = ProfileCompletenessEngine.Measure(
                 canon, new ProfileFacts(empty, read));
             var expected = canon.Fields.Where(field => field.ShownAsFact).Select(field => field.Key).ToList();

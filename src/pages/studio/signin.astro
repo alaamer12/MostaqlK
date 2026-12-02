@@ -1,0 +1,53 @@
+---
+import { actions } from "astro:actions";
+import BaseLayout from "../../layouts/BaseLayout.astro";
+import { buildSeo } from "../../lib/metadata/seo";
+import Button from "../../ui/adaptive/Button.astro";
+import Field from "../../ui/adaptive/Field.astro";
+import Input from "../../ui/adaptive/Input.astro";
+import Alert from "../../ui/adaptive/Alert.astro";
+
+const seo = buildSeo({
+  title: "دخول محرري مستقلك",
+  description: "تسجيل دخول محرري محتوى مستقلك لإدارة الدروس والتصنيفات وإصدارات التطبيق.",
+  path: "/studio/signin",
+  noindex: true,
+});
+const result = Astro.getActionResult(actions.auth.staffSignIn);
+if (result && !result.error) {
+  return Astro.redirect(result.data.redirectTo);
+}
+const csrf = Astro.locals.session.csrf;
+---
+
+<BaseLayout {...seo}>
+  <section class="app-auth-layout">
+    <div class="app-auth-panel">
+      <div class="app-auth-form">
+        <div>
+          <p class="app-eyebrow">لوحة المحرر</p>
+          <h1>دخول فريق المحتوى</h1>
+          <p class="app-hint">هذه الصفحة لمحرري مستقلك فقط، وليست حساب المتعلم.</p>
+        </div>
+        {result?.error ? <Alert variant="danger" title="تعذر تسجيل الدخول">{result.error.message}</Alert> : null}
+        <form method="POST" action={actions.auth.staffSignIn} class="app-stack">
+          <input type="hidden" name="csrf" value={csrf} />
+          <Field label="البريد المهني" htmlFor="staff-email" required>
+            <Input id="staff-email" name="email" type="email" autocomplete="username" required />
+          </Field>
+          <Field label="كلمة المرور" htmlFor="staff-password" required>
+            <Input id="staff-password" name="password" type="password" autocomplete="current-password" required />
+          </Field>
+          <Button type="submit" block>دخول لوحة المحرر</Button>
+        </form>
+        <a href="/signin">هل أنت متعلماً؟ انتقل إلى صفحة دخول المتعلمين</a>
+      </div>
+    </div>
+    <aside class="app-auth-aside">
+      <div class="app-auth-aside__content">
+        <h2>محتوى واضح، قرارات قابلة للمراجعة</h2>
+        <p>إدارة الدروس النصية والفصول والتصنيفات وإصدارات Windows من مكان واحد، مع حفظ المسودات ونشرها بعد اكتمال البيانات.</p>
+      </div>
+    </aside>
+  </section>
+</BaseLayout>

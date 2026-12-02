@@ -1,0 +1,20 @@
+<div class="loading-state" role="status" aria-label="Loading dashboard">
+    <span class="sr-only">Loading dashboard data…</span>
+    <div class="skeleton-zone">
+        <div class="metric-grid">
+            @for (var i = 0; i < 4; i++)
+            {
+                <div class="skeleton-card"></div>
+            }
+        </div>
+    </div>
+    <div class="skeleton-zone">
+        <div class="skeleton-line short"></div>
+        <div class="skeleton-line medium"></div>
+        <div class="skeleton-block"></div>
+    </div>
+    <div class="skeleton-zone">
+        <div class="skeleton-line short"></div>
+        <div class="skeleton-block small"></div>
+    </div>
+</div>

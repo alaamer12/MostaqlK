@@ -1,0 +1,37 @@
+---
+import Card from "../../../ui/adaptive/Card.astro";
+import Badge from "../../../ui/adaptive/Badge.astro";
+
+---
+
+<Card>
+  <div class="app-cluster">
+    <Badge variant="warning">معاينة توضيحية</Badge>
+    <span class="app-hint">بطاقة تفسيرية ثابتة، وليست لقطة حقيقية أو نسخة تفاعلية من التطبيق.</span>
+  </div>
+  <div class="app-page-hero__grid">
+    <div class="app-stack">
+      <h3>مساحة عمل MostaqlK على Windows</h3>
+      <p>
+        تجمع مساحة العمل بين متابعة الرصد، ومراجعة المشاريع المحفوظة، والوصول إلى التفاصيل والتنبيهات.
+        هذا التكوين للتوضيح فقط؛ الواجهة الفعلية وبياناتها تأتي من التطبيق الذي تشغّله على جهازك.
+      </p>
+      <div class="app-cluster">
+        <Badge variant="neutral">رصد مستقل</Badge>
+        <Badge variant="neutral">أرشيف محلي</Badge>
+        <Badge variant="neutral">تنبيهات Windows</Badge>
+      </div>
+    </div>
+    <div class="app-table-wrap">
+      <table class="app-table">
+        <caption class="app-visually-hidden">مكونات توضيحية لواجهة تطبيق مستقلك</caption>
+        <tbody>
+          <tr><th scope="row">حالة الرصد</th><td>متابعة دورة الفحص من التطبيق</td></tr>
+          <tr><th scope="row">قائمة المشاريع</th><td>المشاريع المكتشفة والمحفوظة محلياً</td></tr>
+          <tr><th scope="row">تفاصيل المشروع</th><td>البيانات المتاحة بعد الإثراء</td></tr>
+          <tr><th scope="row">التنبيهات</th><td>إشعارات نظامية عند اكتشاف مشاريع</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+</Card>

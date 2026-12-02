@@ -56,7 +56,11 @@ MostaqlK/
 └── Properties/                      # Launch and build properties
 ```
 
-The project root remains the home for the MAUI entry points and project file. A separate `src/` or nested `MostaqlK/` directory is not needed for this single-project repository. If the repository later contains multiple projects, the structure can evolve to `src/MostaqlK/` without changing the conceptual layers described here.
+The project root remains the home for the MAUI entry points and project file. Since the Blazor Admin
+was added, the shared, host-neutral code lives under `src/`: `src/MostaqlK.Engine/` holds the domain,
+parsing, persistence and pipeline layers that both hosts compile against, and `src/MostaqlK.Admin/`
+holds the Blazor Server product. The root project stays the MAUI desktop app. The conceptual layers
+below are unchanged; only their file locations moved.
 
 ## Architectural rules
 
@@ -67,7 +71,7 @@ The project root remains the home for the MAUI entry points and project file. A 
 - Use dependency injection from `MauiProgram.cs` to connect interfaces to implementations.
 - Keep Arabic-first data handling and bilingual search behavior in shared layers, not in Windows-only code.
 - Treat `Resources/` and `Platforms/` as MAUI convention directories; change their project configuration only when the default conventions are insufficient.
-- **Per-source module rule:** everything a specific website knows — URL shapes, display name, cadence/rate defaults, currency suffix, cookie secret key, settings container, parsing logic, request-policy literals — lives in `Sources/<Name>/` behind `Core/Sources/` contracts. Adding a monitored website must mean exactly: one new `Sources/<Name>/` module folder + one `AddXxxSource()` line in `MauiProgram.cs`. Shared code (`Services/`, `Core/`, `Features/`, `UI/`, `Infrastructure/`) never hardcodes a site (`mostaql.com`, site display names, site-shaped budgets) — it reads `ISourceDescriptor` through `SourceRegistry`/`SourceRegistryProvider`.
+- **Per-source module rule:** everything a specific website knows — URL shapes, display name, cadence/rate defaults and their ceilings, currency suffix, cookie secret key, settings container, internal-id band and window, parsing logic, request-policy literals — lives in `Sources/<Name>/` behind `Core/Sources/` contracts. Adding a monitored website means: one new `Sources/<Name>/` module folder, its registration line in each host (`MauiProgram.cs` for the desktop, `src/MostaqlK.Admin/Program.cs` for the Admin), and its rail/banner artwork; the brand-icon contract enumerates registered sources rather than a hardcoded list, and `SourceRegistry` refuses a module whose internal-id window overlaps a source already registered. Shared code (`Services/`, `Core/`, `Features/`, `UI/`, `Infrastructure/`) never hardcodes a site (`mostaql.com`, site display names, site-shaped budgets) — it reads `ISourceDescriptor` through `SourceRegistry`/`SourceRegistryProvider`.
 - Name every `UI/PlatformConcepts/` entry after its conceptual role (e.g. `NavigationControl`, `ModalPresenter`), never after a single platform's native widget name; see [`cross-platform-ui-conventions.md`](../v1/tech/cross-platform-ui-conventions.md) for the full convention and the `PlatformComponents/` vs `PlatformConcepts/` decision guide.
 - Express platform variance only via `X.cs`/`X.Windows.cs`/`X.Android.cs`/`X.iOS.cs`/`X.MaciOS.cs`/`_X.{Family}.cs` per-platform files, never via in-body `#if PLATFORM` outside the two canonical exempt files (`Core/Platform/CurrentPlatform.cs` and `UI/PlatformComponents/PlatformSelect.cs`); see [`cross-platform-ui-conventions.md`](../v1/tech/cross-platform-ui-conventions.md) for the full rule and examples.
 
