@@ -41,7 +41,7 @@ $repo = Split-Path $PSScriptRoot -Parent
 Set-Location $repo
 
 $target = "net10.0-windows10.0.19041.0"
-$logDirectory = Join-Path $repo ".repertoire\progress"
+$logDirectory = Join-Path $repo "scratch\quality-gate"
 $resultsDirectory = Join-Path $logDirectory "quality-gate-results"
 New-Item -ItemType Directory -Path $logDirectory -Force | Out-Null
 if (Test-Path $resultsDirectory) {

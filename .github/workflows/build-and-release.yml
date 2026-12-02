@@ -68,8 +68,8 @@ jobs:
         with:
           name: MostaqlK-Quality-Results
           path: |
-            .repertoire/progress/quality-gate-*.log
-            .repertoire/progress/quality-gate-results/**
+            scratch/quality-gate/quality-gate-*.log
+            scratch/quality-gate/quality-gate-results/**
           if-no-files-found: error
           include-hidden-files: true
 
@@ -78,7 +78,7 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: MostaqlK-Admin-E2E-Evidence
-          path: .repertoire/progress/admin-e2e-evidence-*/**
+          path: scratch/admin-e2e/admin-e2e-evidence-*/**
           if-no-files-found: error
           include-hidden-files: true
 

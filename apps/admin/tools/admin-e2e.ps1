@@ -183,13 +183,13 @@ $runtimePrefix = if ($LiveIngestion) { "admin-live-runtime-" } else { "admin-e2e
 $evidencePrefix = if ($LiveIngestion) { "admin-live-evidence-" } else { "admin-e2e-evidence-" }
 $publishPrefix = if ($LiveIngestion) { "admin-live-publish-" } else { "admin-e2e-publish-" }
 if ([string]::IsNullOrWhiteSpace($PublishDirectory)) {
-    $PublishDirectory = Join-Path $repo ".repertoire\progress\$publishPrefix$stamp"
+    $PublishDirectory = Join-Path $repo "scratch\admin-e2e\$publishPrefix$stamp"
 }
 if ([string]::IsNullOrWhiteSpace($DataRoot)) {
-    $DataRoot = Join-Path $repo ".repertoire\progress\$runtimePrefix$stamp"
+    $DataRoot = Join-Path $repo "scratch\admin-e2e\$runtimePrefix$stamp"
 }
 if ([string]::IsNullOrWhiteSpace($EvidenceDirectory)) {
-    $EvidenceDirectory = Join-Path $repo ".repertoire\progress\$evidencePrefix$stamp"
+    $EvidenceDirectory = Join-Path $repo "scratch\admin-e2e\$evidencePrefix$stamp"
 }
 $DataRoot = [System.IO.Path]::GetFullPath($DataRoot)
 $EvidenceDirectory = [System.IO.Path]::GetFullPath($EvidenceDirectory)
@@ -200,7 +200,7 @@ if ([string]::Equals($DataRoot, $EvidenceDirectory, [System.StringComparison]::O
 
 Assert-FreshDirectory -Path $DataRoot -Label "The E2E data root"
 Assert-FreshDirectory -Path $EvidenceDirectory -Label "The E2E evidence directory"
-$progress = Join-Path $repo ".repertoire\progress"
+$progress = Join-Path $repo "scratch\admin-e2e"
 New-Item -ItemType Directory -Path $progress -Force | Out-Null
 $resultsDirectory = Join-Path $EvidenceDirectory "test-results"
 New-Item -ItemType Directory -Path $resultsDirectory -Force | Out-Null
