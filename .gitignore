@@ -63,5 +63,11 @@ Desktop.ini
 
 # DocFX generated output
 _site/
-api/
+/api/
 tools/StressTest/out/
+
+# Synthetic Admin runtime stores and browser evidence
+.repertoire/progress/*.log
+.repertoire/progress/admin-*/
+.repertoire/progress/ef-design/
+.repertoire/progress/e2e/
