@@ -1,0 +1,172 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Text.RegularExpressions;
+using MostaqlK.Core.Sources;
+
+namespace ParserTests;
+
+/// <summary>
+/// Every source module's brand contract: the artwork a toast is built from is a requirement of the
+/// module, not an optional extra the notification code happens to find.
+/// </summary>
+internal static class BrandIconContract
+{
+    /// <summary>
+    /// The modules this build ships, taken from the <see cref="ISourceModule"/> types in the engine
+    /// assembly rather than from a list written here. A literal array is the bug this replaces: the
+    /// third source added to <c>Sources/&lt;Name&gt;/</c> would have escaped every brand rule below
+    /// without anything failing, because nothing here knew it existed.
+    /// </summary>
+    private static readonly ISourceDescriptor[] Modules = RegisteredModules()
+        .OrderBy(descriptor => descriptor.Id.Value, StringComparer.Ordinal)
+        .ToArray();
+
+    /// <summary>
+    /// Where the app's notification and brand code actually lives. Each entry must still exist Ã¢â‚¬â€ see
+    /// <see cref="VerifyNoHardcodedToastImages"/> Ã¢â‚¬â€ because a stale path that is quietly filtered out
+    /// is how this guard ended up scanning none of the engine's branding after the extraction.
+    /// </summary>
+    internal static readonly string[] NotificationCodeDirs =
+    [
+        "apps/admin/src/MostaqlK.Engine/Core/Notifications",
+        "apps/maui/Infrastructure/Notifications",
+        "apps/maui/Features/Notifications",
+        "apps/admin/src/MostaqlK.Admin/Components",
+    ];
+
+    internal static readonly string[] NotificationCodePatterns = ["*.cs", "*.razor"];
+
+    /// <summary>
+    /// The files the four folders hold today (5 + 10 + 3 + 29). The pre-fix scan reached only the 10
+    /// desktop files, so a count near that means the engine or Admin half went unlooked at.
+    /// </summary>
+    private const int ScannedFileFloor = 40;
+
+    /// <summary>
+    /// Checks that each registered module names its own icon, that the name follows the
+    /// <c>icon_{sourceId}</c> convention, that the vector exists in <c>Resources/Images</c>, and that
+    /// nothing else in the app hard-codes a per-module toast image.
+    /// <para>
+    /// The floor is the point of the whole check: a scan that inspects no module passes silently, and
+    /// this repo has been bitten by a vacuous-green assertion before.
+    /// </para>
+    /// </summary>
+    public static void Verify(Action<string, bool, string?> check, string root)
+    {
+        var images = Path.Combine(root, "apps", "maui", "Resources", "Images");
+        var moduleTypes = ModuleTypes().Count();
+
+        check("brand: the icon contract enumerates every source module, not a written-out list",
+            Modules.Length == moduleTypes,
+            $"{Modules.Length} descriptors from {moduleTypes} ISourceModule types");
+
+        check("brand: at least two source modules are registered for the icon contract",
+            Modules.Length >= 2, $"{Modules.Length} modules");
+
+        foreach (var module in Modules)
+        {
+            var name = module.RailIconImageName;
+            check($"brand: {module.Id.Value} names the icon its toast art is built from",
+                !string.IsNullOrWhiteSpace(name), name ?? "null");
+            if (string.IsNullOrWhiteSpace(name))
+            {
+                continue;
+            }
+
+            check($"brand: {module.Id.Value} follows the icon_{{source}} convention",
+                name == $"icon_{module.Id.Value}", name);
+
+            var svg = Path.Combine(images, $"{name}.svg");
+            check($"brand: {module.Id.Value} ships Resources/Images/{name}.svg",
+                File.Exists(svg), svg);
+
+            // The hero area is a fixed box the shell stretches any image to fill (364x180 at 100%),
+            // so the band cannot be generated from colors the way the badge can Ã¢â‚¬â€ it has to be cut by
+            // hand. Requiring the file is what stops a new module shipping a distorted band.
+            var bannerName = module.ToastBannerImageName;
+            check($"brand: {module.Id.Value} names its toast banner",
+                !string.IsNullOrWhiteSpace(bannerName) && bannerName == $"banner_{module.Id.Value}",
+                bannerName ?? "null");
+            var banner = Path.Combine(images, $"{bannerName}.png");
+            check($"brand: {module.Id.Value} ships Resources/Images/{bannerName}.png",
+                File.Exists(banner), banner);
+        }
+    }
+
+    /// <summary>
+    /// The shared notification code must reach a module's art through its descriptor, never by naming
+    /// the module. A literal here would be a second, quieter source of truth that stops following a
+    /// rename the moment one happens.
+    /// </summary>
+    public static void VerifyNoHardcodedToastImages(Action<string, bool, string?> check, string root)
+    {
+        var declared = Modules
+            .SelectMany(m => new[] { m.RailIconImageName, m.ToastBannerImageName })
+            .Where(n => !string.IsNullOrWhiteSpace(n))
+            .Select(n => n!)
+            .ToHashSet(StringComparer.OrdinalIgnoreCase);
+
+        var offenders = new List<string>();
+        var missing = new List<string>();
+        var scanned = 0;
+        foreach (var directory in NotificationCodeDirs)
+        {
+            var path = Path.Combine(root, directory);
+            if (!Directory.Exists(path))
+            {
+                missing.Add(directory);
+                continue;
+            }
+
+            foreach (var pattern in NotificationCodePatterns)
+            {
+                foreach (var file in Directory.EnumerateFiles(path, pattern, SearchOption.AllDirectories))
+                {
+                    scanned++;
+                    var text = File.ReadAllText(file);
+                    foreach (Match match in Regex.Matches(text, "\"((?:icon|banner)_[a-z0-9]+)\""))
+                    {
+                        if (declared.Contains(match.Groups[1].Value))
+                        {
+                            offenders.Add($"{Path.GetRelativePath(root, file)}: {match.Groups[1].Value}");
+                        }
+                    }
+                }
+            }
+        }
+
+        // Coverage is asserted on its own, never folded into the offender result: the old check passed
+        // green while scanning nothing that mattered, which is the failure this guard exists to catch.
+        check("brand: the icon-literal scan still covers every folder it declares",
+            missing.Count == 0,
+            missing.Count == 0 ? $"{scanned} files scanned" : $"missing: {string.Join(", ", missing)}");
+
+        check("brand: the icon-literal scan reaches the shared engine and admin code",
+            scanned >= ScannedFileFloor,
+            $"{scanned} files scanned");
+
+        check("brand: no notification file names a module's icon as a literal",
+            offenders.Count == 0,
+            offenders.Count == 0 ? $"{scanned} files scanned" : string.Join("; ", offenders));
+    }
+
+    private static IEnumerable<Type> ModuleTypes() => typeof(ISourceModule).Assembly
+        .GetTypes()
+        .Where(type => typeof(ISourceModule).IsAssignableFrom(type) && !type.IsAbstract && !type.IsInterface);
+
+    private static IEnumerable<ISourceDescriptor> RegisteredModules()
+    {
+        foreach (var type in ModuleTypes())
+        {
+            // A module this guard cannot construct is a module it must not pretend to have checked:
+            // the count assertion in Verify turns the missing descriptor into a failure.
+            if (type.GetConstructor(Type.EmptyTypes) is not null
+                && Activator.CreateInstance(type) is ISourceModule module)
+            {
+                yield return module.Descriptor;
+            }
+        }
+    }
+}

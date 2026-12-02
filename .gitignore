@@ -86,12 +86,13 @@ scratch/
 _site/
 /api/
 tools/StressTest/out/
-node_modules
-.astro/
-pb_data/
+apps/web/node_modules/
+apps/web/.astro/
+apps/web/dist/
+apps/web/pocketbase/data/
+apps/web/pocketbase/bin/
+apps/web/src/lib/pocketbase/generated.ts
 scratch/admin-data/
-tools/pocketbase/
-src/lib/pocketbase/generated.ts
 
 # Synthetic Admin runtime stores and browser evidence
 .repertoire/progress/*.log
