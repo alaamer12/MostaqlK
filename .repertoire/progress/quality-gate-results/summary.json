@@ -1,0 +1,77 @@
+{
+    "generatedAtUtc":  "2026-12-02T05:47:57.8092574+00:00",
+    "repository":  "D:\\.Private\\MostaqlK-Canary-Blazor",
+    "passed":  false,
+    "results":  [
+                    {
+                        "Step":  "ParserTests",
+                        "Passed":  true,
+                        "Seconds":  191
+                    },
+                    {
+                        "Step":  "CrashPathTests",
+                        "Passed":  true,
+                        "Seconds":  7
+                    },
+                    {
+                        "Step":  "DbMigrationTests",
+                        "Passed":  true,
+                        "Seconds":  26
+                    },
+                    {
+                        "Step":  "EngineTests",
+                        "Passed":  true,
+                        "Seconds":  30
+                    },
+                    {
+                        "Step":  "AdminTests",
+                        "Passed":  true,
+                        "Seconds":  499
+                    },
+                    {
+                        "Step":  "restore windows assets for format",
+                        "Passed":  true,
+                        "Seconds":  11
+                    },
+                    {
+                        "Step":  "format desktop whitespace (verify)",
+                        "Passed":  true,
+                        "Seconds":  51
+                    },
+                    {
+                        "Step":  "format desktop style (severity warn)",
+                        "Passed":  true,
+                        "Seconds":  56
+                    },
+                    {
+                        "Step":  "format web solution (severity warn)",
+                        "Passed":  false,
+                        "Seconds":  22
+                    },
+                    {
+                        "Step":  "restore windows assets (no dependencies)",
+                        "Passed":  true,
+                        "Seconds":  2
+                    },
+                    {
+                        "Step":  "restore engine assets",
+                        "Passed":  true,
+                        "Seconds":  2
+                    },
+                    {
+                        "Step":  "build windows canary",
+                        "Passed":  true,
+                        "Seconds":  61
+                    },
+                    {
+                        "Step":  "build windows stable",
+                        "Passed":  true,
+                        "Seconds":  33
+                    },
+                    {
+                        "Step":  "Admin browser E2E",
+                        "Passed":  false,
+                        "Seconds":  1079
+                    }
+                ]
+}

@@ -185,13 +185,14 @@ Before splitting/refactoring a component for multi-platform support, check curre
 
 A **shared** file — anything not suffixed `.Windows.cs`/`.Android.cs`/`.iOS.cs`/`.MaciOS.cs`/`.MacCatalyst.cs` and not itself living under `Platforms/{Platform}/` — must **never** contain `#if WINDOWS`/`#if ANDROID`/`#if IOS` in its body. If a shared class needs platform-specific behavior, split it into the shared shell (`X.cs`, `partial`, no `#if`) plus one file per platform (`X.Windows.cs`, `X.Android.cs`, …), using a `partial`/`private static partial` method as the seam — never an inline `#if` block. This is exactly the anti-pattern this refactor eliminated from `ModalPresenter`, `ConfirmationBox`, `ExitConfirmationBox`, and `MauiProgram.cs`'s `ConfigureLifecycleEvents` wiring (moved to `Platforms/Windows/PlatformServiceRegistration.cs`).
 
-**The only two exemptions** — both are the canonical, single-purpose compile-time switches every other mapping utility in the codebase is built on top of, not app logic with a platform branch mixed in:
-- **`Core/Platform/CurrentPlatform.cs`** — the one place `AppPlatform.Current` is assigned via an `#if WINDOWS`/`#elif ANDROID`/`#elif IOS` ladder.
-- **`UI/PlatformComponents/PlatformSelect.cs`** — `PlatformSelect.For<T>()`'s own `#if ANDROID`/`#elif IOS`/`#elif WINDOWS`/`#elif MACCATALYST` ladder, which resolves the platform value handed to every `PlatformConcepts/` entry (Mechanism 2). Same shape/justification as `CurrentPlatform.cs`: one canonical switch, not a mixed-concern class.
+**The only exemptions** — each is a canonical, single-purpose platform switch rather than app logic with a platform branch mixed in:
+- **`Core/Platform/CurrentPlatform.cs`** — owns the process platform identity and capability-facing properties. It contains no platform branch; hosts call `Initialize` once.
+- **`MauiProgram.CreateMauiApp`** — the MAUI composition root selects `AppPlatform.Windows/Android/iOS/MacCatalyst` once with an `#if` ladder before building services. The shared Engine cannot infer a MAUI target from its plain `net10.0` build.
+- **`UI/PlatformComponents/PlatformSelect.cs`** — `PlatformSelect.For<T>()`'s own `#if ANDROID`/`#elif IOS`/`#elif WINDOWS`/`#elif MACCATALYST` ladder, which resolves the platform value handed to every `PlatformConcepts/` entry (Mechanism 2). Same shape/justification: one canonical switch, not a mixed-concern class.
 
 A single-line call from a shared composition-root file (`MauiProgram.cs`, `App.xaml.cs`) into an **already** Windows-only class (e.g. `AppWindowMetrics.ChromeHeight`, `WindowsToastSender.EnsureRegisteredEagerly()`) wrapped in its own `#if WINDOWS` is tolerated — it is a call-site guard, not platform logic living inline; anything larger than one line must be extracted into the Windows-only class first (see `PlatformServiceRegistration.ConfigureWindowsLifecycleEvents`, extracted from a ~175-line inline block for exactly this reason).
 
-**Self-check** (run after any refactor touching platform code — the only hits should be the two exemptions above, plus comment-only mentions):
+**Self-check** (run after any refactor touching platform code — the only hits should be the exemptions above, plus comment-only mentions):
 
 ```bash
 grep -rn "#if WINDOWS\|#if ANDROID\|#if IOS" --include=*.cs

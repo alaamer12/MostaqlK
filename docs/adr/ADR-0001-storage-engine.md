@@ -183,7 +183,7 @@ These cover the fields exposed by the query builder and ensure filtered + sorted
 
 ## Related Documents
 
-- [`.repertoire/.steering/product/data-model-schema.md`](.repertoire/.steering/product/data-model-schema.md) — full schema definition
-- [`.repertoire/.steering/product/search-and-filtering.md`](.repertoire/.steering/product/search-and-filtering.md) — search requirements and the storage engine tradeoff section that preceded this ADR
-- [`.repertoire/.steering/tech/concurrency-model.md`](.repertoire/.steering/tech/concurrency-model.md) — concurrent access patterns that WAL mode addresses
-- [`plan.md`](./plan.md) — development plan referencing this decision in Phase 1 (Step 1.1, 1.3) and Phase 3 (Step 3.3)
+- [`.repertoire/.steering/base/product/data-model-schema.md`](../../.repertoire/.steering/base/product/data-model-schema.md) — full schema definition
+- [`.repertoire/.steering/base/product/architecture-pipeline.md`](../../.repertoire/.steering/base/product/architecture-pipeline.md) — the pipeline the storage engine feeds (this replaced the earlier `search-and-filtering` doc)
+- [`.repertoire/.steering/v1/tech/concurrency-model.md`](../../.repertoire/.steering/v1/tech/concurrency-model.md) — concurrent access patterns that WAL mode addresses
+- [`.repertoire/progress/blazor-admin-production-plan.md`](../../.repertoire/progress/blazor-admin-production-plan.md) — the development plan referencing this decision (moved out of `docs/adr/plan.md`)

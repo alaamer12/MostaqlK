@@ -1,0 +1,12 @@
+﻿Published: 2026-12-02T04:55:37.8634110Z
+Total files: 267
+Total bytes: 128471277
+MostaqlK.Admin.dll : present
+MostaqlK.Engine.dll : present
+libduckdb.so : present
+libe_sqlite3.so : present
+wwwroot/admin-interop.js : present
+wwwroot/css/app.css : present
+wwwroot/_framework/blazor.web.js : present
+MostaqlK.Admin.staticwebassets.runtime.json : absent
+Non-linux-x64 native payload bytes: 
