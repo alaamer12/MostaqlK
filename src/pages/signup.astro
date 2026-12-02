@@ -1,0 +1,22 @@
+---
+import BaseLayout from "../layouts/BaseLayout.astro";
+import SignUpView from "../features/accounts/views/SignUpView.astro";
+import { buildSeo, breadcrumbSchema } from "../lib/metadata/seo";
+
+export const prerender = false;
+Astro.response.headers.set("Cache-Control", "private, no-store");
+const seo = buildSeo({
+  title: "إنشاء حساب متعلّم | مستقلك",
+  description: "أنشئ حساب متعلّم بالبريد الإلكتروني وكلمة المرور، ثم خصّص المنصات والمجالات ومستوى البداية دون الحاجة إلى تأكيد البريد.",
+  path: "/signup",
+  noindex: true,
+  structuredData: breadcrumbSchema([
+    { name: "الرئيسية", path: "/" },
+    { name: "إنشاء حساب", path: "/signup" },
+  ]),
+});
+---
+
+<BaseLayout {...seo}>
+  <SignUpView />
+</BaseLayout>

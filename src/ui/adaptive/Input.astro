@@ -1,0 +1,18 @@
+---
+import InputBase from "../base/InputBase.astro";
+import type { ComponentProps } from "astro";
+
+type BaseProps = ComponentProps<typeof InputBase>;
+
+interface Props extends Omit<BaseProps, "id" | "name" | "type"> {
+  id: string;
+  name: string;
+  type?: BaseProps["type"];
+  invalid?: boolean;
+}
+
+const { invalid = false, class: className, ...rest } = Astro.props;
+const classes = ["app-input", className].filter(Boolean).join(" ");
+---
+
+<InputBase id={rest.id} name={rest.name} type={rest.type} class={classes} aria-invalid={invalid || undefined} {...rest} />

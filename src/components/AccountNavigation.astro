@@ -1,0 +1,35 @@
+---
+import { actions } from "astro:actions";
+import Button from "../ui/adaptive/Button.astro";
+import Icon from "../ui/adaptive/Icon.astro";
+
+interface Props {
+  identity: { collection: "users" | "staff"; displayName: string } | null;
+  csrf: string;
+  compact?: boolean;
+}
+
+const { identity, csrf, compact = false } = Astro.props;
+---
+
+{identity ? (
+  <div class="app-cluster">
+    {!compact ? <span class="app-hint">مرحباً، {identity.displayName}</span> : null}
+    {identity.collection === "users" ? (
+      <Button href="/profile" variant="secondary" size="small">حسابي</Button>
+    ) : (
+      <Button href="/studio" variant="secondary" size="small">لوحة المحرر</Button>
+    )}
+    <form method="POST" action={actions.auth.logout}>
+      <input type="hidden" name="csrf" value={csrf} />
+      <Button type="submit" variant="ghost" size="small" aria-label="تسجيل الخروج">
+        <Icon name="arrow-up-left" size={17} />
+      </Button>
+    </form>
+  </div>
+) : (
+  <div class="app-cluster">
+    <Button href="/signin" variant="ghost" size="small">دخول</Button>
+    <Button href="/signup" size="small">أنشئ حساباً</Button>
+  </div>
+)}

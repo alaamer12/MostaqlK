@@ -1,0 +1,18 @@
+---
+import BaseLayout from "../../../layouts/BaseLayout.astro";
+import StudioShell from "../../../features/studio/components/StudioShell.astro";
+import ReleaseForm from "../../../features/studio/components/ReleaseForm.astro";
+import { buildSeo } from "../../../lib/metadata/seo";
+import { actions } from "astro:actions";
+
+const seo = buildSeo({ title: "إنشاء إصدار مستقلك", description: "إنشاء إصدار مسودة لتطبيق Windows.", path: "/studio/releases/new", noindex: true });
+const result = Astro.getActionResult(actions.studio.saveRelease);
+if (result && !result.error) return Astro.redirect(`/studio/releases/${result.data.id}`);
+---
+
+<BaseLayout {...seo} studio>
+  <StudioShell currentPath="/studio/releases" displayName={Astro.locals.session.identity?.displayName ?? ""} csrf={Astro.locals.session.csrf}>
+    <header class="app-studio-header"><h1>إصدار جديد</h1></header>
+    <ReleaseForm release={null} csrf={Astro.locals.session.csrf} />
+  </StudioShell>
+</BaseLayout>

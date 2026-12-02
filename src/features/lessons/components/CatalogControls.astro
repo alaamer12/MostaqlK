@@ -1,0 +1,101 @@
+---
+import Alert from "../../../ui/adaptive/Alert.astro";
+import Badge from "../../../ui/adaptive/Badge.astro";
+import Button from "../../../ui/adaptive/Button.astro";
+import Field from "../../../ui/adaptive/Field.astro";
+import Icon from "../../../ui/adaptive/Icon.astro";
+import Input from "../../../ui/adaptive/Input.astro";
+import Link from "../../../ui/adaptive/Link.astro";
+import Select from "../../../ui/adaptive/Select.astro";
+import type { OnboardingOptions } from "../../../lib/repositories/taxonomy.repository";
+import type { CatalogActiveFilter, NormalizedCatalogQuery } from "../facts/catalog";
+
+interface Props {
+  query: NormalizedCatalogQuery;
+  taxonomy: OnboardingOptions | null;
+  partial: boolean;
+  activeFilters: CatalogActiveFilter[];
+}
+
+const { query, taxonomy, partial, activeFilters } = Astro.props;
+---
+
+<aside class="app-filters" aria-label="تصفية الدروس">
+  {partial ? (
+    <Alert variant="warning" title="بعض الخيارات غير متاحة">
+      استخدم البحث والترتيب الآن. تعود خيارات المنصة والموضوع والمستوى عند اكتمال تحميلها.
+    </Alert>
+  ) : null}
+  <form method="GET" action="/lessons" class="app-stack">
+    <Field label="ابحث في الدروس" htmlFor="catalog-search" hint="ابحث بعنوان الدرس أو فكرته الأساسية.">
+      <Input
+        id="catalog-search"
+        name="search"
+        type="search"
+        value={query.search}
+        maxlength={100}
+        autocomplete="off"
+        placeholder="مثال: كتابة العروض"
+      />
+    </Field>
+
+    <Field label="المنصة" htmlFor="catalog-platform">
+      <Select id="catalog-platform" name="platform" disabled={!taxonomy}>
+        <option value="">كل المنصات</option>
+        {taxonomy?.platforms.map((platform) => (
+          <option value={platform.slug} selected={query.platformSlug === platform.slug}>{platform.nameAr}</option>
+        ))}
+        {!taxonomy ? <option value="">الخيارات غير متاحة الآن</option> : null}
+      </Select>
+    </Field>
+
+    <Field label="الموضوع" htmlFor="catalog-topic">
+      <Select id="catalog-topic" name="topic" disabled={!taxonomy}>
+        <option value="">كل الموضوعات</option>
+        {taxonomy?.topics.map((topic) => (
+          <option value={topic.slug} selected={query.topicSlug === topic.slug}>{topic.nameAr}</option>
+        ))}
+        {!taxonomy ? <option value="">الخيارات غير متاحة الآن</option> : null}
+      </Select>
+    </Field>
+
+    <Field label="المستوى" htmlFor="catalog-level">
+      <Select id="catalog-level" name="level" disabled={!taxonomy}>
+        <option value="">كل المستويات</option>
+        {taxonomy?.levels.map((level) => (
+          <option value={level.code} selected={query.levelCode === level.code}>{level.nameAr}</option>
+        ))}
+        {!taxonomy ? <option value="">الخيارات غير متاحة الآن</option> : null}
+      </Select>
+    </Field>
+
+    <Field label="الترتيب" htmlFor="catalog-sort">
+      <Select id="catalog-sort" name="sort">
+        <option value="recommended" selected={query.sort === "recommended"}>الترتيب المقترح</option>
+        <option value="newest" selected={query.sort === "newest"}>الأحدث أولاً</option>
+        <option value="shortest" selected={query.sort === "shortest"}>الأقصر مدة</option>
+      </Select>
+    </Field>
+
+    <Button type="submit" block>
+      <Icon name="search" size={18} />
+      تطبيق التصفية
+    </Button>
+    <Link href="/lessons">مسح جميع الفلاتر</Link>
+  </form>
+
+  {activeFilters.length ? (
+    <div class="app-stack" aria-label="الفلاتر النشطة">
+      <strong>الفلاتر النشطة</strong>
+      <div class="app-cluster">
+        {activeFilters.map((filter) => (
+          <Badge variant="neutral">
+            {filter.label}
+            {" "}
+            <Link href={filter.removeHref} aria-label={`إزالة ${filter.label}`}>×</Link>
+          </Badge>
+        ))}
+      </div>
+    </div>
+  ) : null}
+</aside>

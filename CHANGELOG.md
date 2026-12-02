@@ -9,6 +9,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Standalone Arabic-first MostaqlK academy and Windows app download website, backed by PocketBase and an authenticated editor studio.
+
 - `Core/Sources/` multi-source contracts (`SourceId`, `SourceProjectId`, `ISourceDescriptor`, `SourceCapabilities`, `SourceRegistry`, discovery/enrichment + listing/detail strategy interfaces, `ISettingsRepository`) and `Sources/Mostaql/` — the first vertical source module holding every mostaql.com fact (descriptor, fetcher, parsers, listing/enrichment services, `AddMostaqlSource()` DI registration).
 - Versioned SQLite schema steps `PRAGMA user_version` 1→2→3 (`Migrations/0002_add_source_identity.sql`, `0003_add_source_unique_keys.sql`): `source_id` + `site_project_id` on projects, `source_id` on owners/backlog, unique `(source_id, site_project_id)` and `(source_id, owner_id)`, backlog rebuilt keyed `(source_id, project_id)`; Mostaql's internal-id band is 0 so all pre-existing rows, child tables, and FTS references stay valid untouched. Fresh installs bootstrap at the current version directly. Verified by the new `tools/DbMigrationTests` harness against synthetic v1 data, a real 757-project database copy, and the live user database on first dev8 launch.
 - Per-source pipeline engine: `SourcePipeline` + `SourcePipelineFactory` + `SourcePipelineOrchestrator` give each registered website its own queue, in-flight tracker, rate budget, diff providers, poll loop, worker pool, and `SourcePipelineStatus` telemetry; `GlobalAppStatusService` became the active-source projection facade (bindings unchanged) with tray aggregates.

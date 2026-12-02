@@ -1,0 +1,20 @@
+---
+import BaseLayout from "../../layouts/BaseLayout.astro";
+import StudioShell from "../../features/studio/components/StudioShell.astro";
+import StudioTaxonomyView from "../../features/studio/views/StudioTaxonomyView.astro";
+import { buildSeo } from "../../lib/metadata/seo";
+
+const seo = buildSeo({
+  title: "إدارة تصنيفات مستقلك",
+  description: "إدارة منصات ومجالات الاهتمام وموضوعات الدروس ومستويات الخبرة.",
+  path: "/studio/taxonomy",
+  noindex: true,
+});
+---
+
+<BaseLayout {...seo} studio>
+  <StudioShell currentPath="/studio/taxonomy" displayName={Astro.locals.session.identity?.displayName ?? ""} csrf={Astro.locals.session.csrf}>
+    <header class="app-studio-header"><h1>التصنيفات</h1></header>
+    <StudioTaxonomyView />
+  </StudioShell>
+</BaseLayout>

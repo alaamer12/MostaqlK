@@ -1,0 +1,12 @@
+---
+import type { HTMLAttributes } from "astro";
+
+interface Props extends HTMLAttributes<"select"> {
+  name: string;
+  id: string;
+}
+
+const { name, id, ...props } = Astro.props;
+---
+
+<select id={id} name={name} {...props}><slot /></select>

@@ -1,0 +1,55 @@
+---
+import { actions } from "astro:actions";
+import OnboardingRendition from "./OnboardingRendition.astro";
+import { getOnboardingFact } from "../facts/account-facts";
+import { accountFailureMessage, accountFieldErrors } from "../facts/action-feedback";
+import { readSafeAccountForm, type SafeAccountFormValues } from "../facts/form-values";
+
+const identity = Astro.locals.session.identity;
+if (!identity) {
+  return Astro.redirect("/signin?returnTo=%2Fonboarding");
+}
+if (identity.collection !== "users") {
+  return Astro.redirect("/403");
+}
+
+const result = Astro.getActionResult(actions.learner.completeOnboarding);
+if (result && !result.error) {
+  return Astro.redirect(result.data.redirectTo);
+}
+
+const [fact, submitted] = await Promise.all([
+  getOnboardingFact(Astro.locals.pb, identity.userId),
+  readSafeAccountForm(Astro.request),
+]);
+const saved = fact.preferences;
+const values: SafeAccountFormValues = result?.error
+  ? submitted
+  : {
+      displayName: "",
+      email: "",
+      returnTo: "",
+      platforms: saved?.platforms ?? [],
+      interests: saved?.interests ?? [],
+      topics: saved?.topics ?? [],
+      level: saved?.level ?? "",
+    };
+const fieldErrors = accountFieldErrors(result?.error);
+const failure = result?.error
+  ? accountFailureMessage(
+      result.error,
+      "تعذر حفظ تفضيلاتك. لم نؤكد اكتمال الحفظ؛ راجع اختياراتك وحاول مجدداً.",
+    )
+  : undefined;
+---
+
+<OnboardingRendition
+  csrf={Astro.locals.session.csrf}
+  options={fact.options}
+  preferencesError={fact.preferencesError}
+  completedAt={saved?.onboardingCompletedAt}
+  values={values}
+  fieldErrors={fieldErrors}
+  failure={failure}
+  invalid={Boolean(result?.error)}
+/>

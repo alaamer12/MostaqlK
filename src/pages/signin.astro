@@ -1,0 +1,22 @@
+---
+import BaseLayout from "../layouts/BaseLayout.astro";
+import SignInView from "../features/accounts/views/SignInView.astro";
+import { buildSeo, breadcrumbSchema } from "../lib/metadata/seo";
+
+export const prerender = false;
+Astro.response.headers.set("Cache-Control", "private, no-store");
+const seo = buildSeo({
+  title: "تسجيل الدخول | مستقلك",
+  description: "سجّل الدخول إلى حساب المتعلّم للوصول إلى تفضيلاتك وسجل التعلّم والمحفوظات، أو استخدم مسار استعادة كلمة المرور بمساعدة الدعم.",
+  path: "/signin",
+  noindex: true,
+  structuredData: breadcrumbSchema([
+    { name: "الرئيسية", path: "/" },
+    { name: "تسجيل الدخول", path: "/signin" },
+  ]),
+});
+---
+
+<BaseLayout {...seo}>
+  <SignInView />
+</BaseLayout>

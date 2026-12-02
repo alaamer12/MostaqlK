@@ -1,0 +1,63 @@
+---
+import Alert from "../../../ui/adaptive/Alert.astro";
+import Breadcrumbs from "../../../ui/adaptive/Breadcrumbs.astro";
+import Button from "../../../ui/adaptive/Button.astro";
+import Icon from "../../../ui/adaptive/Icon.astro";
+import Link from "../../../ui/adaptive/Link.astro";
+import DownloadFaq from "../components/DownloadFaq.astro";
+import DownloadGuide from "../components/DownloadGuide.astro";
+
+interface Props {
+  messageAr: string;
+}
+
+const { messageAr } = Astro.props;
+---
+
+<main id="main-content">
+  <div class="app-container app-section--tight">
+    <Breadcrumbs items={[
+      { label: "الرئيسية", href: "/" },
+      { label: "تحميل التطبيق", current: true },
+    ]} />
+  </div>
+
+  <section class="app-page-hero">
+    <div class="app-container app-container--narrow">
+      <span class="app-eyebrow">تطبيق MostaqlK لسطح المكتب</span>
+      <h1>تحميل مستقل إصدارات Windows x64</h1>
+      <p>
+        هذه صفحة تنزيل MostaqlK الرسمية. عندما يتوفر سجل إصدار منشور ومكتمل، نعرض هنا رقم
+        الإصدار والملفين وحجمهما وبصمتهما وروابطهما. حتى ذلك الحين لا نعرض روابط بديلة أو
+        بيانات مأخوذة من نموذج قديم.
+      </p>
+    </div>
+  </section>
+
+  <section class="app-section--tight">
+    <div class="app-container">
+      <Alert variant="warning" title="التحميل غير متاح حالياً" role="status">
+        <p>{messageAr}</p>
+        <div class="app-cluster">
+          <Button href="/download"><Icon name="download" />إعادة المحاولة</Button>
+          <Link href="/contact">إخبار الدعم بالمشكلة</Link>
+        </div>
+      </Alert>
+    </div>
+  </section>
+
+  <DownloadGuide />
+  <DownloadFaq />
+
+  <section class="app-section">
+    <div class="app-container app-container--narrow app-prose">
+      <h2>ماذا يمكنك فعله الآن؟</h2>
+      <p>
+        يمكنك قراءة دروس الأكاديمية والتعرّف على طريقة كتابة العروض وبناء معرض الأعمال، ثم العودة
+        إلى هذه الصفحة عندما يتوفر الإصدار. إذا كنت تبحث عن مساعدة في مشكلة تشغيل سابقة، استخدم
+        صفحة التواصل واذكر اسم الإصدار الذي حاولت تشغيله دون إرسال أي بيانات حساسة.
+      </p>
+      <Button href="/lessons" variant="secondary">تصفح دروس العمل الحر</Button>
+    </div>
+  </section>
+</main>

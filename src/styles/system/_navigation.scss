@@ -1,0 +1,200 @@
+.app-site-header {
+  position: sticky;
+  inset-block-start: 0;
+  z-index: 50;
+  border-block-end: 1px solid var(--color-border);
+  background: color-mix(in srgb, var(--color-canvas) 92%, transparent);
+  backdrop-filter: blur(14px);
+}
+
+.app-site-header__inner {
+  display: flex;
+  min-height: var(--header-height);
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-6);
+}
+
+.app-brand {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-3);
+  color: var(--color-ink);
+  font-family: var(--font-display);
+  font-size: 1.55rem;
+  font-weight: 700;
+  text-decoration: none;
+}
+
+.app-brand:hover {
+  color: var(--color-ink);
+}
+
+.app-brand__mark {
+  display: grid;
+  width: 2.6rem;
+  height: 2.6rem;
+  place-items: center;
+  border-radius: 50%;
+  background: var(--platform-ink);
+  color: var(--color-surface);
+  font-size: 1.45rem;
+  line-height: 1;
+}
+
+.app-nav {
+  display: flex;
+  align-items: center;
+  gap: var(--space-5);
+}
+
+.app-nav a {
+  color: var(--color-ink-muted);
+  font-size: 0.92rem;
+  font-weight: 700;
+  text-decoration: none;
+  @media (prefers-reduced-motion: no-preference) {
+    transition: color var(--duration-fast) var(--ease);
+  }
+
+  &:hover,
+  &[aria-current="page"] {
+    color: var(--platform-ink);
+  }
+}
+
+.app-mobile-nav {
+  display: none;
+}
+
+.app-mobile-nav summary {
+  display: grid;
+  width: 2.75rem;
+  height: 2.75rem;
+  place-items: center;
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+  color: var(--color-ink);
+  cursor: pointer;
+  list-style: none;
+}
+
+.app-mobile-nav summary::-webkit-details-marker {
+  display: none;
+}
+
+.app-mobile-nav__links {
+  position: absolute;
+  inset-block-start: calc(100% + 1px);
+  inset-inline: 0;
+  display: grid;
+  gap: var(--space-1);
+  padding: var(--space-4) 1rem var(--space-5);
+  border-block-end: 1px solid var(--color-border);
+  background: var(--color-canvas);
+  box-shadow: var(--shadow-md);
+}
+
+.app-mobile-nav__links a {
+  padding: var(--space-3);
+  border-radius: var(--radius-md);
+  color: var(--color-ink-muted);
+  text-decoration: none;
+}
+
+.app-mobile-nav__links a:hover,
+.app-mobile-nav__links a[aria-current="page"] {
+  background: var(--platform-soft);
+  color: var(--platform-ink);
+}
+
+.app-nav__toggle {
+  display: none;
+  min-width: 2.75rem;
+  min-height: 2.75rem;
+  padding: var(--space-2);
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+  color: var(--color-ink);
+  cursor: pointer;
+}
+
+.app-site-footer {
+  margin-block-start: var(--space-20);
+  border-block-start: 1px solid var(--color-border);
+  background: var(--color-canvas-muted);
+  color: var(--color-ink-muted);
+}
+
+.app-site-footer__grid {
+  display: grid;
+  grid-template-columns: 1.4fr repeat(3, 1fr);
+  gap: var(--space-8);
+  padding-block: var(--space-12);
+}
+
+.app-site-footer h2 {
+  font-size: 1rem;
+}
+
+.app-site-footer ul {
+  padding: 0;
+  list-style: none;
+}
+
+.app-site-footer a {
+  color: var(--color-ink-muted);
+  text-decoration: none;
+}
+
+.app-site-footer a:hover {
+  color: var(--platform-ink);
+}
+
+.app-site-footer__bottom {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: var(--space-3);
+  padding-block: var(--space-5);
+  border-block-start: 1px solid var(--color-border);
+  font-size: 0.82rem;
+}
+
+@media (max-width: 62rem) {
+  .app-mobile-nav {
+    display: block;
+  }
+
+  .app-nav__toggle {
+    display: inline-grid;
+    place-items: center;
+  }
+
+  .app-nav {
+    position: absolute;
+    inset-block-start: calc(100% + 1px);
+    inset-inline: 0;
+    display: none;
+    padding: var(--space-5) 1rem;
+    border-block-end: 1px solid var(--color-border);
+    background: var(--color-canvas);
+    box-shadow: var(--shadow-md);
+  }
+
+  .app-nav[data-open="true"] {
+    display: grid;
+  }
+
+  .app-site-footer__grid {
+    grid-template-columns: repeat(2, 1fr);
+  }
+}
+
+@media (max-width: 40rem) {
+  .app-site-footer__grid {
+    grid-template-columns: 1fr;
+  }
+}

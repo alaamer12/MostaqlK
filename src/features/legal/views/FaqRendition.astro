@@ -1,0 +1,70 @@
+---
+import Breadcrumbs from "../../../ui/adaptive/Breadcrumbs.astro";
+import Button from "../../../ui/adaptive/Button.astro";
+import Card from "../../../ui/adaptive/Card.astro";
+import Disclosure from "../../../ui/adaptive/Disclosure.astro";
+import ResponsiveImage from "../../../ui/adaptive/ResponsiveImage.astro";
+import { faqCategories, faqItems, faqPage } from "../facts/faq";
+---
+
+<main id="main-content">
+  <section class="app-page-hero">
+    <div class="app-container">
+      <Breadcrumbs
+        items={[
+          { label: "الرئيسية", href: "/" },
+          { label: "الأسئلة الشائعة", current: true },
+        ]}
+      />
+      <h1>{faqPage.heading}</h1>
+      <p>{faqPage.introduction}</p>
+      <ResponsiveImage
+        family="design-tools-illustration"
+        alt="رسم توضيحي: الأسئلة الشائعة في مستقلك"
+        sizes="(min-width: 62rem) 24rem, 100vw"
+        loading="eager"
+        class="app-editorial-image"
+      />
+      <div class="app-cluster">
+        <Button href="/lessons">تصفح الدروس</Button>
+        <Button href="/download" variant="secondary">تحميل التطبيق</Button>
+        <Button href="/contact" variant="ghost">اسأل فريق الدعم</Button>
+      </div>
+    </div>
+  </section>
+
+  <section class="app-section app-section--muted">
+    <div class="app-container app-container--narrow app-stack">
+      {faqCategories.map((category) => (
+        <section aria-labelledby={`faq-${category.id}`}>
+          <h2 id={`faq-${category.id}`}>{category.title}</h2>
+          {faqItems
+            .filter((item) => item.category === category.id)
+            .map((item) => (
+              <div id={item.id}>
+                <Disclosure summary={item.question}>
+                  <p>{item.answer}</p>
+                </Disclosure>
+              </div>
+            ))}
+        </section>
+      ))}
+    </div>
+  </section>
+
+  <section class="app-section app-section--tight">
+    <div class="app-container app-container--narrow">
+      <Card class="app-stack">
+        <h2>لم تجد إجابتك؟</h2>
+        <p>
+          أخبرنا بما تحتاجه أو أرسل ملاحظة عن شرح غير واضح. يمكنك أيضاً مراجعة سياسة الخصوصية وملفات تعريف الارتباط قبل إنشاء حساب.
+        </p>
+        <div class="app-cluster">
+          <Button href="/contact">تواصل مع مستقلك</Button>
+          <Button href="/privacy" variant="secondary">سياسة الخصوصية</Button>
+          <Button href="/cookies" variant="ghost">ملفات تعريف الارتباط</Button>
+        </div>
+      </Card>
+    </div>
+  </section>
+</main>

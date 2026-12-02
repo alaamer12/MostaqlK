@@ -1,0 +1,63 @@
+---
+import { actions } from "astro:actions";
+import ProfileRendition from "./ProfileRendition.astro";
+import { getProfileFact } from "../facts/account-facts";
+import { accountFailureMessage, accountFieldErrors } from "../facts/action-feedback";
+import { readSafeAccountForm } from "../facts/form-values";
+
+const identity = Astro.locals.session.identity;
+if (!identity) {
+  return Astro.redirect("/signin?returnTo=%2Fprofile");
+}
+if (identity.collection !== "users") {
+  return Astro.redirect("/403");
+}
+
+const [fact, submitted] = await Promise.all([
+  getProfileFact(Astro.locals.pb, identity.userId),
+  readSafeAccountForm(Astro.request),
+]);
+const result = Astro.getActionResult(actions.learner.updateProfile);
+const fieldErrors = accountFieldErrors(result?.error);
+const failure = result?.error
+  ? accountFailureMessage(
+      result.error,
+      "تعذر حفظ الاسم المعروض. راجع القيمة وحاول مجدداً.",
+    )
+  : undefined;
+const displayName = result?.error
+  ? submitted.displayName
+  : fact.learner?.displayName ?? identity.displayName;
+const completedCount = fact.historyError ? null : fact.history.filter((item) => item.status === "completed").length;
+const inProgressCount = fact.historyError
+  ? null
+  : fact.history.filter((item) => item.status === "in_progress").length;
+const bookmarkCount = fact.bookmarksError ? null : fact.bookmarks.length;
+const selectedPlatforms = fact.options?.platforms.filter((platform) => fact.preferences?.platforms.includes(platform.id)) ?? [];
+const selectedInterests = fact.options?.interests.filter((interest) => fact.preferences?.interests.includes(interest.id)) ?? [];
+const selectedTopics = fact.options?.topics.filter((topic) => fact.preferences?.topics.includes(topic.id)) ?? [];
+const selectedLevel = fact.options?.levels.find((level) => level.id === fact.preferences?.level);
+---
+
+<ProfileRendition
+  csrf={Astro.locals.session.csrf}
+  email={fact.learner?.email ?? identity.email}
+  displayName={displayName}
+  savedDisplayName={fact.learner?.displayName ?? identity.displayName}
+  learnerError={fact.learnerError}
+  preferences={fact.preferences}
+  preferencesError={fact.preferencesError}
+  optionsError={fact.optionsError}
+  selectedPlatforms={selectedPlatforms.map((item) => item.nameAr)}
+  selectedInterests={selectedInterests.map((item) => item.nameAr)}
+  selectedTopics={selectedTopics.map((item) => item.nameAr)}
+  levelName={selectedLevel?.nameAr}
+  historyError={fact.historyError}
+  bookmarksError={fact.bookmarksError}
+  completedCount={completedCount}
+  inProgressCount={inProgressCount}
+  bookmarkCount={bookmarkCount}
+  fieldErrors={fieldErrors}
+  failure={failure}
+  success={result && !result.error ? "تم تحديث الاسم المعروض في حسابك." : undefined}
+/>

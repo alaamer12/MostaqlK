@@ -1,0 +1,39 @@
+---
+import { actions } from "astro:actions";
+import BrandLink from "../../../components/BrandLink.astro";
+import Button from "../../../ui/adaptive/Button.astro";
+import Icon from "../../../ui/adaptive/Icon.astro";
+
+interface Props {
+  currentPath: string;
+  displayName: string;
+  csrf: string;
+}
+
+const { currentPath, displayName, csrf } = Astro.props;
+const links = [
+  { href: "/studio", label: "نظرة عامة" },
+  { href: "/studio/lessons", label: "الدروس" },
+  { href: "/studio/taxonomy", label: "التصنيفات" },
+  { href: "/studio/releases", label: "الإصدارات" },
+];
+---
+
+<div class="app-studio-shell">
+  <aside class="app-studio-nav" aria-label="تنقل لوحة المحرر">
+    <BrandLink />
+    <p class="app-hint">محرر: {displayName}</p>
+    {links.map((link) => (
+      <a href={link.href} aria-current={currentPath === link.href ? "page" : undefined}>{link.label}</a>
+    ))}
+    <form method="POST" action={actions.auth.logout}>
+      <input type="hidden" name="csrf" value={csrf} />
+      <Button type="submit" variant="ghost" size="small">
+        <Icon name="arrow-up-left" size={17} /> خروج
+      </Button>
+    </form>
+  </aside>
+  <main class="app-studio-content" id="main-content">
+    <slot />
+  </main>
+</div>

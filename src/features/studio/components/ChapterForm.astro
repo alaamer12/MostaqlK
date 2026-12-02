@@ -1,0 +1,40 @@
+---
+import { actions } from "astro:actions";
+import type { LessonChaptersResponse } from "../../../lib/pocketbase/generated";
+import Alert from "../../../ui/adaptive/Alert.astro";
+import Button from "../../../ui/adaptive/Button.astro";
+import Field from "../../../ui/adaptive/Field.astro";
+import Input from "../../../ui/adaptive/Input.astro";
+import Textarea from "../../../ui/adaptive/Textarea.astro";
+
+interface Props {
+  lessonId: string;
+  chapter: LessonChaptersResponse | null;
+  csrf: string;
+}
+
+const { lessonId, chapter, csrf } = Astro.props;
+const result = Astro.getActionResult(actions.studio.saveChapter);
+---
+
+<form method="POST" action={actions.studio.saveChapter} class="app-stack">
+  <input type="hidden" name="csrf" value={csrf} />
+  <input type="hidden" name="lesson" value={lessonId} />
+  {chapter ? <input type="hidden" name="id" value={chapter.id} /> : null}
+  {result?.error ? <Alert variant="danger">{result.error.message}</Alert> : null}
+  <div class="app-form-grid">
+    <Field label="عنوان الفصل" htmlFor={`chapter-title-${chapter?.id ?? "new"}`} required>
+      <Input id={`chapter-title-${chapter?.id ?? "new"}`} name="title" value={chapter?.title ?? ""} minlength={2} maxlength={120} required />
+    </Field>
+    <Field label="وقت البداية بالثواني" htmlFor={`chapter-start-${chapter?.id ?? "new"}`} required>
+      <Input id={`chapter-start-${chapter?.id ?? "new"}`} name="startSec" type="number" value={chapter?.startSec ?? 0} min={0} required />
+    </Field>
+    <Field label="الترتيب" htmlFor={`chapter-sort-${chapter?.id ?? "new"}`} required>
+      <Input id={`chapter-sort-${chapter?.id ?? "new"}`} name="sort" type="number" value={chapter?.sort ?? 1} min={0} required />
+    </Field>
+  </div>
+  <Field label="محتوى الفصل (Markdown)" htmlFor={`chapter-body-${chapter?.id ?? "new"}`} required>
+    <Textarea id={`chapter-body-${chapter?.id ?? "new"}`} name="body" minlength={20} maxlength={50000} required>{chapter?.body ?? ""}</Textarea>
+  </Field>
+  <Button type="submit">{chapter ? "حفظ الفصل" : "إضافة الفصل"}</Button>
+</form>

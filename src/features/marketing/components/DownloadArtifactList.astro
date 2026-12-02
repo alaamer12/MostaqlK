@@ -1,0 +1,46 @@
+---
+import Button from "../../../ui/adaptive/Button.astro";
+import Card from "../../../ui/adaptive/Card.astro";
+import Badge from "../../../ui/adaptive/Badge.astro";
+import Icon from "../../../ui/adaptive/Icon.astro";
+import type { VerifiedRelease } from "../facts/types";
+import ChecksumBlock from "./ChecksumBlock.astro";
+
+interface Props {
+  release: VerifiedRelease;
+}
+
+const { release } = Astro.props;
+const artifacts = [release.exe, release.zip] as const;
+const numberFormat = new Intl.NumberFormat("ar", { maximumFractionDigits: 2 });
+
+function formatSize(bytes: number): string {
+  return `${numberFormat.format(bytes / (1024 * 1024))} MiB`;
+}
+---
+
+<div class="app-comparison">
+  {artifacts.map((artifact) => (
+    <Card as="article" class="app-comparison__panel">
+      <div class="app-cluster">
+        <Badge variant="neutral">Windows x64</Badge>
+        <span class="app-hint" dir="ltr">{artifact.fileName}</span>
+      </div>
+      <h3>{artifact.kind === "windows-x64-portable-exe" ? "ملف EXE محمول" : "حزمة ZIP مضغوطة"}</h3>
+      <p>
+        {artifact.kind === "windows-x64-portable-exe"
+          ? "نزّل الملف التنفيذي، تحقق من بصمته، ثم شغّله من مجلد تختاره."
+          : "نزّل الحزمة، تحقق من بصمتها، ثم فك ضغطها في مجلد واحد قبل التشغيل."}
+      </p>
+      <p><strong>الحجم:</strong> {formatSize(artifact.sizeBytes)} <span class="app-hint">({numberFormat.format(artifact.sizeBytes)} بايت)</span></p>
+      <p class="app-hint">المصدر: GitHub Releases — الرابط مأخوذ من سجل الإصدار المنشور.</p>
+      <Button href={artifact.url} block aria-label={`تحميل ${artifact.fileName}`}>
+        <Icon name="download" />
+        تحميل {artifact.kind === "windows-x64-portable-exe" ? "EXE" : "ZIP"}
+      </Button>
+      <h4>بصمة SHA-256</h4>
+      <ChecksumBlock sha256={artifact.sha256} fileName={artifact.fileName} />
+      <p class="app-hint" dir="ltr">Get-FileHash -Algorithm SHA256 ".\{artifact.fileName}"</p>
+    </Card>
+  ))}
+</div>

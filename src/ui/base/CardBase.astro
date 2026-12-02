@@ -1,0 +1,9 @@
+---
+import type { HTMLAttributes } from "astro";
+
+interface Props extends HTMLAttributes<"div"> {}
+
+const props = Astro.props;
+---
+
+<div {...props}><slot /></div>

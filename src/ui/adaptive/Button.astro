@@ -1,0 +1,61 @@
+---
+import ButtonBase from "../base/ButtonBase.astro";
+import LinkBase from "../base/LinkBase.astro";
+
+type Variant = "primary" | "secondary" | "ghost" | "danger";
+type Size = "small" | "medium" | "large";
+
+interface Props {
+  variant?: Variant;
+  size?: Size;
+  block?: boolean;
+  href?: string;
+  type?: "button" | "submit" | "reset";
+  disabled?: boolean;
+  class?: string;
+  "aria-label"?: string;
+  "aria-describedby"?: string;
+  "data-platform"?: string;
+  title?: string;
+}
+
+const {
+  variant = "primary",
+  size = "medium",
+  block = false,
+  href,
+  type = "button",
+  disabled = false,
+  class: className,
+  ...rest
+} = Astro.props;
+
+const variantClasses: Record<Variant, string> = {
+  primary: "app-button--primary",
+  secondary: "app-button--secondary",
+  ghost: "app-button--ghost",
+  danger: "app-button--danger",
+};
+const sizeClasses: Record<Size, string> = {
+  small: "app-button--small",
+  medium: "",
+  large: "app-button--large",
+};
+const classes = [
+  "app-button",
+  variantClasses[variant],
+  sizeClasses[size],
+  block ? "app-button--block" : "",
+  className,
+].filter(Boolean).join(" ");
+---
+
+{href ? (
+  <LinkBase href={href} class={classes} aria-disabled={disabled || undefined} {...rest}>
+    <slot />
+  </LinkBase>
+) : (
+  <ButtonBase type={type} class={classes} disabled={disabled} {...rest}>
+    <slot />
+  </ButtonBase>
+)}

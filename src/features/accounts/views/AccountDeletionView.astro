@@ -1,0 +1,37 @@
+---
+import { actions } from "astro:actions";
+import AccountDeletionRendition from "./AccountDeletionRendition.astro";
+import { accountFailureMessage, accountFieldErrors } from "../facts/action-feedback";
+import { readSafeAccountForm } from "../facts/form-values";
+
+const identity = Astro.locals.session.identity;
+if (!identity) {
+  return Astro.redirect("/signin?returnTo=%2Faccount%2Fdelete");
+}
+if (identity.collection !== "users") {
+  return Astro.redirect("/403");
+}
+
+const result = Astro.getActionResult(actions.learner.deleteAccount);
+if (result && !result.error) {
+  return Astro.redirect(result.data.redirectTo);
+}
+const submitted = await readSafeAccountForm(Astro.request);
+const confirmed = Astro.url.searchParams.get("confirm") === "yes" || Boolean(result);
+const fieldErrors = accountFieldErrors(result?.error);
+const failure = result?.error
+  ? accountFailureMessage(
+      result.error,
+      "لم نؤكد حذف الحساب. تحقق من البريد الإلكتروني وكلمة المرور الحالية، ثم راجع رسالة الخادم وحاول مجدداً.",
+    )
+  : undefined;
+---
+
+<AccountDeletionRendition
+  csrf={Astro.locals.session.csrf}
+  accountEmail={identity.email}
+  submittedEmail={submitted.email}
+  confirmed={confirmed}
+  fieldErrors={fieldErrors}
+  failure={failure}
+/>

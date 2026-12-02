@@ -1,0 +1,156 @@
+---
+import Alert from "../../../ui/adaptive/Alert.astro";
+import Breadcrumbs from "../../../ui/adaptive/Breadcrumbs.astro";
+import Button from "../../../ui/adaptive/Button.astro";
+import Card from "../../../ui/adaptive/Card.astro";
+import Icon from "../../../ui/adaptive/Icon.astro";
+import Link from "../../../ui/adaptive/Link.astro";
+import ResponsiveImage from "../../../ui/adaptive/ResponsiveImage.astro";
+import { aboutEcosystem, aboutPrinciples, aboutStory } from "../content/about";
+import type { AboutFact } from "../facts/types";
+import PlatformRailView from "../views/PlatformRailView.astro";
+
+interface Props {
+  fact: AboutFact;
+}
+
+const { fact } = Astro.props;
+---
+
+<main id="main-content">
+  <div class="app-container app-section--tight">
+    <Breadcrumbs items={[
+      { label: "الرئيسية", href: "/" },
+      { label: "عن مستقلك", current: true },
+    ]} />
+  </div>
+
+  <section class="app-page-hero">
+    <div class="app-container app-page-hero__grid">
+      <div>
+        <span class="app-eyebrow">عن مستقلك</span>
+        <h1>عن مستقلك: نعلّم ونرصد فرص العمل</h1>
+        <p>
+          مستقلك أكاديمية عربية قصيرة تساعدك على بناء مهارات عملية، وتطبيق Windows يساعدك على
+          متابعة مشاريع مستقل. صممنا الجزأين ليكملا أحدهما الآخر: تتعلم كيف تقرأ المشروع وتقدم
+          قيمة واضحة، ثم تتابع الفرص المنشورة من مكان محلي منظم.
+        </p>
+        <div class="app-hero__actions">
+          <Button href="/lessons"><Icon name="book" />استكشف الدروس</Button>
+          <Button href="/download" variant="secondary"><Icon name="download" />تحميل التطبيق</Button>
+        </div>
+      </div>
+      <ResponsiveImage
+        family="collaborative-lesson-planning"
+        alt="صورة عن مستقلك: شخصان يراجعان محتوى تعليمياً على حاسوب محمول في مساحة عمل مشتركة"
+        sizes="(min-width: 62rem) 32rem, 100vw"
+        loading="eager"
+        fetchpriority="high"
+        class="app-editorial-image"
+      />
+    </div>
+  </section>
+
+  <section class="app-section" id="story">
+    <div class="app-container app-container--narrow app-prose">
+      <h2>عن مستقلك: قصتنا ورسالتنا</h2>
+      {aboutStory.map((paragraph) => <p>{paragraph}</p>)}
+      <p>
+        رسالتنا أن نجعل الخطوة التالية أوضح، لا أن نبيع حلماً سريعاً. لذلك تجد في الدروس شرحاً
+        للمنطق، ومثالاً يمكن نقدَه، وخطوات يمكن تجربتها. وإذا لم تكن الميزة متاحة بعد، نقل ذلك
+        بصراحة ونحيلك إلى ما يمكنك استخدامه الآن.
+      </p>
+    </div>
+  </section>
+
+  <section class="app-section app-section--muted" id="ecosystem">
+    <div class="app-container app-page-hero__grid">
+      <Card variant="flush">
+        <ResponsiveImage
+          family="freelance-workspace-wide"
+          alt="مكتب عمل حر فيه حاسوب محمول ودفاتر وكتب ونبات"
+          sizes="(min-width: 62rem) 32rem, 100vw"
+          loading="lazy"
+        />
+      </Card>
+      <div class="app-prose">
+        <h2>أكاديمية وتطبيق، لكل واحد منهما وظيفة</h2>
+        {aboutEcosystem.map((paragraph) => <p>{paragraph}</p>)}
+        <Alert variant="info" title="نطاق واضح" role="note">
+          <p>
+            التعلّم يشمل مستقل ونفذلي وأب وورك وحريف. تطبيق سطح المكتب الحالي يعمل على
+            Windows x64 ويرصد مشاريع مستقل فقط.
+          </p>
+        </Alert>
+      </div>
+    </div>
+  </section>
+
+  <PlatformRailView branch={fact.platforms} />
+
+  <section class="app-section" id="principles">
+    <div class="app-container">
+      <div class="app-section-heading">
+        <h2>عن مستقلك: مبادئ المحتوى والمنتج</h2>
+        <p>
+          هذه المبادئ ليست شعارات تسويقية؛ هي اختبار نراجع به الدرس والواجهة والنسخة قبل نشرها.
+          إذا تعارضت عبارة مع السلوك الفعلي، نصحح العبارة أو نؤجل الميزة.
+        </p>
+      </div>
+      <div class="app-step-grid">
+        {aboutPrinciples.map((principle) => (
+          <Card as="article" class="app-step">
+            <h3>{principle.title}</h3>
+            <p>{principle.body}</p>
+          </Card>
+        ))}
+      </div>
+    </div>
+  </section>
+
+  <section class="app-section app-section--muted" id="content">
+    <div class="app-container app-page-hero__grid">
+      <div class="app-prose">
+        <h2>كيف نختار ونراجع محتوى مستقلك؟</h2>
+        <p>
+          نبدأ بمشكلة يمر بها المتعلم، ثم نحدد المنصة التي تنطبق عليها والنتيجة العملية المتوقعة.
+          بعد كتابة الدرس نراجع أمثلته، ونتحقق من أن المصطلحات تشرح نفسها، وأن الخطوات لا تفترض
+          معرفة سابقة غير مذكورة. ونزيل أي جملة توحي بضمان دخل أو نتيجة مضمونة.
+        </p>
+        <p>
+          عند مراجعة التطبيق، نفصل بين ما يعمل اليوم وما هو مخطط مستقبلي. نجعل حدود الرصد والتخزين
+          والمزامنة ظاهرة للمستخدم، ونربط الشرح بالمصدر المناسب: الدرس للمهارة، وسجل الإصدار
+          للملفات، وسياسة الخصوصية للبيانات. بهذه الطريقة تبقى الصفحة مفيدة حتى عندما يتغير
+          إصدار التطبيق أو تُحدّث دورة المحتوى.
+        </p>
+        <Link href="/privacy">اقرأ حدود البيانات والخصوصية</Link>
+      </div>
+      <ResponsiveImage
+        family="sketching-mobile-app-wireframes"
+        alt="يد ترسم مخطط واجهات في دفتر بجوار حاسوب محمول، كصورة توضيحية على التخطيط"
+        sizes="(min-width: 62rem) 32rem, 100vw"
+        loading="lazy"
+        class="app-editorial-image"
+      />
+    </div>
+  </section>
+
+  <section class="app-section">
+    <div class="app-container">
+      <div class="app-bridge">
+        <div class="app-prose">
+          <h2>تواصل مع مستقلك</h2>
+          <p>
+            إذا وجدت خطأ في درس، أو احتجت إلى مساعدة في التحميل، أو أردت اقتراح موضوع جديد،
+            فأرسل رسالة عبر صفحة التواصل. لا نعد بمدة رد محددة، لكن نموذج التواصل يوصل رسالتك
+            إلى القناة المخصصة للدعم والملاحظات.
+          </p>
+        </div>
+        <div class="app-stack">
+          <Button href="/contact" size="large"><Icon name="external" />فتح صفحة التواصل</Button>
+          <Button href="/lessons" variant="secondary" size="large">العودة إلى الدروس</Button>
+        </div>
+      </div>
+    </div>
+  </section>
+</main>

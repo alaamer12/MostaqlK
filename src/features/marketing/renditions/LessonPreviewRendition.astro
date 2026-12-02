@@ -1,0 +1,37 @@
+---
+import Button from "../../../ui/adaptive/Button.astro";
+import Icon from "../../../ui/adaptive/Icon.astro";
+import type { LessonCatalogItem } from "../../../lib/repositories/lesson.repository";
+import LessonCard from "../../lessons/components/LessonCard.astro";
+
+interface Props {
+  items: LessonCatalogItem[];
+  totalItems: number;
+}
+
+const { items, totalItems } = Astro.props;
+---
+
+<section class="app-section" id="lessons">
+  <div class="app-container">
+    <div class="app-section-heading">
+      <h2>دروس عملية لتتعلم العمل الحر</h2>
+      <p>
+        معاينة من الدروس المنشورة فعلاً في قاعدة البيانات. اختر درساً لقراءة محتواه وتجربة خطوة
+        مناسبة، أو انتقل إلى المكتبة لتصفية النتائج حسب المنصة والموضوع والمستوى.
+      </p>
+    </div>
+    <p class="app-hint">نعرض {items.length} من أصل {totalItems} درساً منشوراً في هذه المعاينة.</p>
+    <div class="app-lesson-grid">
+      {items.map((item) => (
+        <LessonCard item={item} platform={item.platformCode} compact />
+      ))}
+    </div>
+    <div class="app-cluster">
+      <Button href="/lessons" variant="secondary">
+        <Icon name="book" />
+        كل دروس العمل الحر
+      </Button>
+    </div>
+  </div>
+</section>

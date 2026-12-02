@@ -1,0 +1,17 @@
+---
+import TextareaBase from "../base/TextareaBase.astro";
+import type { ComponentProps } from "astro";
+
+type BaseProps = ComponentProps<typeof TextareaBase>;
+
+interface Props extends Omit<BaseProps, "id" | "name"> {
+  id: string;
+  name: string;
+  invalid?: boolean;
+}
+
+const { invalid = false, class: className, ...rest } = Astro.props;
+const classes = ["app-textarea", className].filter(Boolean).join(" ");
+---
+
+<TextareaBase id={rest.id} name={rest.name} class={classes} aria-invalid={invalid || undefined} {...rest}><slot /></TextareaBase>

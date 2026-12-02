@@ -1,0 +1,86 @@
+---
+import Alert from "../../../ui/adaptive/Alert.astro";
+import Breadcrumbs from "../../../ui/adaptive/Breadcrumbs.astro";
+import Button from "../../../ui/adaptive/Button.astro";
+import Card from "../../../ui/adaptive/Card.astro";
+import Link from "../../../ui/adaptive/Link.astro";
+import {
+  LEGAL_EFFECTIVE_DATE,
+  LEGAL_EFFECTIVE_DATE_LABEL,
+  type LegalDocument,
+} from "../facts/legal";
+
+interface Props {
+  document: LegalDocument;
+}
+
+const { document } = Astro.props;
+---
+
+<main id="main-content">
+  <section class="app-page-hero">
+    <div class="app-container">
+      <Breadcrumbs
+        items={[
+          { label: "الرئيسية", href: "/" },
+          { label: document.heading, current: true },
+        ]}
+      />
+      <h1 id="legal-document-title">{document.heading}</h1>
+      <img
+        class="app-legal-mark"
+        src="/images/brand/mostaqlk-mark-192.webp"
+        width="96"
+        height="96"
+        alt={`شعار ${document.heading} في مستقلك`}
+        loading="eager"
+        decoding="async"
+      />
+      <p>{document.introduction}</p>
+      <Alert variant="neutral" title="تاريخ السريان" role="note">
+        <time datetime={LEGAL_EFFECTIVE_DATE}>{LEGAL_EFFECTIVE_DATE_LABEL}</time>
+      </Alert>
+    </div>
+  </section>
+
+  <section class="app-section app-section--muted">
+    <div class="app-container app-legal-grid">
+      <aside class="app-legal-nav">
+        <nav aria-label={`أقسام ${document.heading}`}>
+          {document.sections.map((section) => (
+            <a href={`#${section.id}`}>{section.title}</a>
+          ))}
+        </nav>
+      </aside>
+
+      <article class="app-prose" aria-labelledby="legal-document-title">
+        {document.sections.map((section) => (
+          <section id={section.id} aria-labelledby={`${section.id}-title`}>
+            <h2 id={`${section.id}-title`}>{section.title}</h2>
+            {section.paragraphs.map((paragraph) => <p>{paragraph}</p>)}
+            {section.items ? (
+              <ul>
+                {section.items.map((item) => <li>{item}</li>)}
+              </ul>
+            ) : null}
+          </section>
+        ))}
+      </article>
+    </div>
+  </section>
+
+  <section class="app-section app-section--tight">
+    <div class="app-container app-container--narrow">
+      <Card class="app-stack">
+        <h2>تحتاج إلى توضيح أو مساعدة؟</h2>
+        <p>
+          استخدم صفحة التواصل لسؤال عن هذا الشرح أو طلب مراجعة بياناتك. لا ترسل كلمة المرور أو رموز الجلسة في الرسالة.
+        </p>
+        <div class="app-cluster">
+          <Button href="/contact">التواصل مع مستقلك</Button>
+          {document.related.map((item) => <Link href={item.href}>{item.label}</Link>)}
+        </div>
+      </Card>
+    </div>
+  </section>
+</main>

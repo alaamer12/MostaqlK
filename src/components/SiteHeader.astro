@@ -1,0 +1,43 @@
+---
+import AccountNavigation from "./AccountNavigation.astro";
+import BrandLink from "./BrandLink.astro";
+import Icon from "../ui/adaptive/Icon.astro";
+
+interface Props {
+  currentPath: string;
+  identity: { collection: "users" | "staff"; displayName: string } | null;
+  csrf: string;
+}
+
+const { currentPath, identity, csrf } = Astro.props;
+const links = [
+  { href: "/", label: "الرئيسية" },
+  { href: "/lessons", label: "الدروس" },
+  { href: "/download", label: "التطبيق" },
+  { href: "/about", label: "عن مستقلك" },
+  { href: "/contact", label: "تواصل" },
+];
+---
+
+<header class="app-site-header">
+  <div class="app-container app-site-header__inner">
+    <BrandLink />
+    <nav class="app-nav" aria-label="التنقل الرئيسي">
+      {links.map((link) => (
+        <a href={link.href} aria-current={currentPath === link.href ? "page" : undefined}>{link.label}</a>
+      ))}
+    </nav>
+    <div class="app-cluster">
+      <AccountNavigation identity={identity} csrf={csrf} compact />
+      <details class="app-mobile-nav">
+        <summary aria-label="فتح قائمة التنقل"><Icon name="menu" /></summary>
+        <nav class="app-mobile-nav__links" aria-label="التنقل على الهاتف">
+          {links.map((link) => (
+            <a href={link.href} aria-current={currentPath === link.href ? "page" : undefined}>{link.label}</a>
+          ))}
+          {identity?.collection === "staff" ? <a href="/studio">لوحة المحرر</a> : null}
+        </nav>
+      </details>
+    </div>
+  </div>
+</header>

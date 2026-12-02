@@ -1,0 +1,34 @@
+---
+import Breadcrumbs from "../../../ui/adaptive/Breadcrumbs.astro";
+import AccountMenu from "./AccountMenu.astro";
+
+interface Props {
+  currentPath: string;
+  currentLabel: string;
+  csrf: string;
+}
+
+const { currentPath, currentLabel, csrf } = Astro.props;
+const items: Array<{ label: string; href?: string }> = currentPath === "/profile"
+  ? [
+      { label: "الرئيسية", href: "/" },
+      { label: "حسابي" },
+    ]
+  : [
+      { label: "الرئيسية", href: "/" },
+      { label: "حسابي", href: "/profile" },
+      { label: currentLabel },
+    ];
+---
+
+<main id="main-content" class="app-container app-section app-section--tight">
+  <Breadcrumbs items={items} />
+  <div class="app-account-grid">
+    <aside aria-label="روابط الحساب">
+      <AccountMenu currentPath={currentPath} csrf={csrf} />
+    </aside>
+    <div class="app-account-content">
+      <slot />
+    </div>
+  </div>
+</main>

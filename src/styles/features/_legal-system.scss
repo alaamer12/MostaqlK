@@ -1,0 +1,118 @@
+.app-legal-mark {
+  width: 6rem;
+  height: 6rem;
+  margin-block-end: var(--space-4);
+  border-radius: var(--radius-lg);
+}
+
+.app-error-page {
+  display: grid;
+  min-height: calc(100vh - var(--header-height));
+  place-items: center;
+  padding-block: var(--space-16);
+  text-align: center;
+}
+
+.app-error-page__code {
+  color: var(--platform-ink);
+  font-family: var(--font-display);
+  font-size: clamp(4rem, 15vw, 9rem);
+  font-weight: 700;
+  line-height: 1;
+}
+
+.app-error-page p {
+  max-width: 42rem;
+  margin-inline: auto;
+  color: var(--color-ink-muted);
+}
+
+.app-error-page__actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: var(--space-3);
+  margin-block-start: var(--space-6);
+}
+
+.app-legal-grid {
+  display: grid;
+  grid-template-columns: 15rem minmax(0, 1fr);
+  align-items: start;
+  gap: var(--space-8);
+}
+
+.app-legal-nav {
+  position: sticky;
+  inset-block-start: calc(var(--header-height) + var(--space-4));
+  display: grid;
+  gap: var(--space-2);
+}
+
+.app-legal-nav a {
+  color: var(--color-ink-muted);
+  text-decoration: none;
+}
+
+.app-faq-search {
+  max-width: 32rem;
+  margin-block-end: var(--space-6);
+}
+
+.app-contact-grid {
+  display: grid;
+  grid-template-columns: 0.8fr 1.2fr;
+  align-items: start;
+  gap: var(--space-10);
+}
+
+.app-contact-form {
+  display: grid;
+  gap: var(--space-5);
+  padding: var(--space-6);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-lg);
+  background: var(--color-surface);
+}
+
+.app-release-card {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: var(--space-8);
+  padding: var(--space-8);
+  border-radius: var(--radius-xl);
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  box-shadow: var(--shadow-md);
+}
+
+.app-artifact {
+  display: grid;
+  gap: var(--space-2);
+  padding: var(--space-4);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+}
+
+.app-artifact__meta {
+  color: var(--color-ink-subtle);
+  font-size: 0.8rem;
+  direction: ltr;
+  text-align: end;
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 62rem) {
+  .app-legal-grid,
+  .app-contact-grid,
+  .app-release-card {
+    grid-template-columns: 1fr;
+  }
+
+  .app-legal-nav {
+    position: static;
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-4);
+  }
+}

@@ -1,0 +1,188 @@
+---
+import { actions } from "astro:actions";
+import Alert from "../../../ui/adaptive/Alert.astro";
+import Button from "../../../ui/adaptive/Button.astro";
+import Field from "../../../ui/adaptive/Field.astro";
+import Icon from "../../../ui/adaptive/Icon.astro";
+import Input from "../../../ui/adaptive/Input.astro";
+import Link from "../../../ui/adaptive/Link.astro";
+import Progress from "../../../ui/adaptive/Progress.astro";
+import { progressStatusLabel } from "../lib/presentation";
+
+interface Props {
+  viewer: "learner" | "guest" | "staff";
+  lessonId: string;
+  lessonTitle: string;
+  durationSec: number;
+  csrf: string;
+  status: "not_started" | "in_progress" | "completed";
+  positionSec: number;
+  bookmarked: boolean;
+  cloudError: boolean;
+  returnPath: string;
+}
+
+const {
+  viewer,
+  lessonId,
+  lessonTitle,
+  durationSec,
+  csrf,
+  status,
+  positionSec,
+  bookmarked,
+  cloudError,
+  returnPath,
+} = Astro.props;
+const signInHref = `/signin?returnTo=${encodeURIComponent(returnPath)}`;
+---
+
+<section
+  class="app-card app-stack"
+  data-progress-controller
+  data-viewer={viewer}
+  data-lesson-id={lessonId}
+  data-duration-sec={durationSec}
+  data-initial-status={status}
+  data-initial-position={positionSec}
+  data-initial-bookmarked={String(bookmarked)}
+  data-cloud-error={String(cloudError)}
+  aria-labelledby="lesson-progress-title"
+>
+  <h2 id="lesson-progress-title">تقدمك في الدرس</h2>
+  <div class="app-cluster">
+    <strong data-status-label>{progressStatusLabel(status)}</strong>
+    <span class="app-hint" data-position-label>{positionSec} / {durationSec} ثانية</span>
+  </div>
+  <Progress value={positionSec} max={durationSec} label={`تقدم درس ${lessonTitle}`} />
+
+  {viewer === "learner" ? (
+    cloudError
+      ? (
+          <Alert variant="danger" title="تعذر تحميل تقدمك المحفوظ">
+            لن نعرض حالة قديمة أو نسمح بكتابة قد تستبدلها. أعد تحميل الصفحة للمحاولة مرة أخرى.
+          </Alert>
+        )
+      : (
+          <Alert variant="info" title="حفظ سحابي خاص بحسابك">
+            يُحفظ موضع المتابعة والإكمال والمحفوظات في حسابك، ولا يظهر لأي متعلم آخر.
+          </Alert>
+        )
+  ) : (
+    <Alert variant="neutral" title="حفظ محلي على هذا الجهاز">
+      {viewer === "staff"
+        ? "حساب المحرر لا يملك سجلات تقدم تعلم. يمكنك استخدام الحفظ المحلي أثناء المعاينة."
+        : "يمكنك الحفظ دون حساب، لكن بقاء التقدم والمحفوظات يعتمد على هذا المتصفح والجهاز فقط."}
+    </Alert>
+  )}
+
+  <p data-network-status role="status" hidden></p>
+  <p data-unauthorized hidden>
+    <Link href={signInHref}>سجّل الدخول للعودة إلى الدرس وحفظ تقدمك</Link>
+  </p>
+
+  {viewer === "learner" ? (
+    <div class="app-stack">
+      <form
+        method="POST"
+        action={actions.learner.updateProgress}
+        class="app-stack"
+        data-cloud-action="progress"
+      >
+        <input type="hidden" name="csrf" value={csrf} />
+        <input type="hidden" name="lessonId" value={lessonId} />
+        <input type="hidden" name="status" value="in_progress" />
+        <Field
+          label="موضع المتابعة بالثواني"
+          htmlFor="lesson-position"
+          hint={`من صفر إلى ${durationSec} ثانية. لا يُحرّك هذا الحقل أي فيديو.`}
+        >
+          <Input
+            id="lesson-position"
+            name="positionSec"
+            type="number"
+            min={0}
+            max={durationSec}
+            step={1}
+            value={positionSec}
+            required
+            disabled={cloudError}
+            inputmode="numeric"
+            aria-describedby="lesson-position-hint"
+            data-position-input
+          />
+        </Field>
+        <Button type="submit" variant="secondary" disabled={cloudError} data-save-progress-control>
+          حفظ موضع المتابعة
+        </Button>
+      </form>
+
+      <form method="POST" action={actions.learner.updateProgress} data-cloud-action="progress">
+        <input type="hidden" name="csrf" value={csrf} />
+        <input type="hidden" name="lessonId" value={lessonId} />
+        <input type="hidden" name="positionSec" value={durationSec} />
+        <input type="hidden" name="status" value="completed" />
+        <Button type="submit" disabled={cloudError || status === "completed"} data-complete-control>
+          <Icon name="check" size={18} />
+          أنهيت الدرس
+        </Button>
+      </form>
+
+      <form method="POST" action={actions.learner.updateProgress} data-cloud-action="progress">
+        <input type="hidden" name="csrf" value={csrf} />
+        <input type="hidden" name="lessonId" value={lessonId} />
+        <input type="hidden" name="positionSec" value={0} />
+        <input type="hidden" name="status" value="in_progress" />
+        <Button type="submit" variant="ghost" disabled={cloudError || status !== "completed"} data-reopen-control>
+          إعادة فتح الدرس
+        </Button>
+      </form>
+
+      <form method="POST" action={actions.learner.toggleBookmark} data-cloud-action="bookmark">
+        <input type="hidden" name="csrf" value={csrf} />
+        <input type="hidden" name="lessonId" value={lessonId} />
+        <Button type="submit" variant="secondary" disabled={cloudError} data-bookmark-control>
+          <Icon name="bookmark" size={18} />
+          <span data-bookmark-label>{bookmarked ? "إزالة من المحفوظات" : "حفظ الدرس"}</span>
+        </Button>
+      </form>
+    </div>
+  ) : (
+    <div class="app-stack">
+      <Field label="موضع المتابعة بالثواني" htmlFor="guest-lesson-position" hint={`من صفر إلى ${durationSec} ثانية.`}>
+        <Input
+          id="guest-lesson-position"
+          type="number"
+          min={0}
+          max={durationSec}
+          step={1}
+          value={positionSec}
+          inputmode="numeric"
+          aria-describedby="guest-lesson-position-hint"
+          data-position-input
+        />
+      </Field>
+      <Button type="button" variant="secondary" disabled data-guest-control data-guest-save-progress data-save-progress-control>
+        حفظ موضع المتابعة
+      </Button>
+      <Button type="button" disabled data-guest-control data-guest-complete>
+        <Icon name="check" size={18} />
+        <span data-complete-toggle-label>{status === "completed" ? "إعادة فتح الدرس" : "أنهيت الدرس"}</span>
+      </Button>
+      <Button type="button" variant="secondary" disabled data-guest-control data-guest-bookmark data-bookmark-control>
+        <Icon name="bookmark" size={18} />
+        <span data-bookmark-label>{bookmarked ? "إزالة من المحفوظات" : "حفظ الدرس"}</span>
+      </Button>
+      {viewer === "guest" ? (
+        <Button href={signInHref} variant="ghost">تسجيل الدخول لمزامنة التقدم</Button>
+      ) : null}
+      <noscript><p>الحفظ المحلي يحتاج إلى JavaScript. يمكنك قراءة الدرس كاملاً دون تفعيله.</p></noscript>
+    </div>
+  )}
+
+  <div data-feedback="progress" class="app-alert" role="status" hidden></div>
+  <div data-feedback="bookmark" class="app-alert" role="status" hidden></div>
+  <div data-feedback="storage" class="app-alert" role="status" hidden></div>
+</section>
+
+<script src="./progress-controller.ts"></script>

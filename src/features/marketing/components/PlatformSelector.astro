@@ -1,0 +1,25 @@
+---
+import type { PlatformSummary } from "../facts/types";
+
+interface Props {
+  platforms: PlatformSummary[];
+}
+
+const { platforms } = Astro.props;
+---
+
+<div class="app-platform-rail" role="group" aria-label="اختر منصة للتعلم" data-platform-selector>
+  {platforms.map((platform, index) => (
+    <button
+      type="button"
+      class="app-platform-pill"
+      data-platform-option={platform.code}
+      aria-pressed={index === 0 ? "true" : "false"}
+    >
+      <span class="app-platform-pill__dot" aria-hidden="true"></span>
+      {platform.nameAr}
+    </button>
+  ))}
+</div>
+
+<script src="./platform-selector.ts"></script>

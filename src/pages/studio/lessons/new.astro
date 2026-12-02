@@ -1,0 +1,39 @@
+---
+import BaseLayout from "../../../layouts/BaseLayout.astro";
+import StudioShell from "../../../features/studio/components/StudioShell.astro";
+import LessonForm from "../../../features/studio/components/LessonForm.astro";
+import { StudioRepository } from "../../../lib/repositories/studio.repository";
+import { buildSeo } from "../../../lib/metadata/seo";
+import { actions } from "astro:actions";
+import Alert from "../../../ui/adaptive/Alert.astro";
+
+const seo = buildSeo({
+  title: "إنشاء درس في مستقلك",
+  description: "إنشاء مسودة درس جديد في لوحة محرري مستقلك.",
+  path: "/studio/lessons/new",
+  noindex: true,
+});
+const result = Astro.getActionResult(actions.studio.saveLesson);
+if (result && !result.error) {
+  return Astro.redirect(`/studio/lessons/${result.data.id}`);
+}
+const repository = new StudioRepository(Astro.locals.pb);
+let platforms = [], interests = [], topics = [], levels = [];
+let failed = false;
+try {
+  [platforms, interests, topics, levels] = await Promise.all([
+    repository.listPlatforms(), repository.listInterests(), repository.listTopics(), repository.listLevels(),
+  ]);
+} catch {
+  failed = true;
+}
+---
+
+<BaseLayout {...seo} studio>
+  <StudioShell currentPath="/studio/lessons" displayName={Astro.locals.session.identity?.displayName ?? ""} csrf={Astro.locals.session.csrf}>
+    <header class="app-studio-header"><h1>درس جديد</h1></header>
+    {failed ? <Alert variant="danger" title="تعذر تحميل التصنيفات">حاول إعادة تحميل الصفحة.</Alert> : (
+      <LessonForm lesson={null} platforms={platforms} interests={interests} topics={topics} levels={levels} csrf={Astro.locals.session.csrf} />
+    )}
+  </StudioShell>
+</BaseLayout>

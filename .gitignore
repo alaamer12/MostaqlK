@@ -53,6 +53,27 @@ Desktop.ini
 .env.*
 !.env.example
 
+# Astro, Node, and web build output
+node_modules/
+dist/
+.astro/
+*.tsbuildinfo
+coverage/
+playwright-report/
+test-results/
+artifacts/
+
+# PocketBase runtime data and local binaries
+pb_data/
+tools/pocketbase/
+pocketbase.exe
+pocketbase
+
+# Local planning and agent evidence
+.planner/
+.repertoire/agents/
+scratch/
+
 # IDEs and Editors
 .vscode/
 .idea/

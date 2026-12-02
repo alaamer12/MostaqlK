@@ -1,0 +1,31 @@
+---
+import BaseLayout from "../../../layouts/BaseLayout.astro";
+import { getDownloadFact } from "../facts/marketingFacts";
+import { downloadMetadata } from "../facts/metadata";
+import DownloadAvailableRendition from "../renditions/DownloadAvailableRendition.astro";
+import DownloadErrorRendition from "../renditions/DownloadErrorRendition.astro";
+import DownloadUnavailableRendition from "../renditions/DownloadUnavailableRendition.astro";
+
+const fact = await getDownloadFact(Astro.locals.pb);
+if (fact.status === "error") {
+  Astro.response.status = 503;
+}
+const seo = downloadMetadata(fact);
+---
+
+<BaseLayout
+  title={seo.title}
+  description={seo.description}
+  canonical={seo.canonical}
+  noindex={seo.noindex}
+  ogType={seo.ogType}
+  structuredData={seo.structuredData}
+>
+  {fact.status === "ready" ? (
+    <DownloadAvailableRendition release={fact.data} />
+  ) : fact.status === "empty" ? (
+    <DownloadUnavailableRendition messageAr={fact.messageAr} />
+  ) : (
+    <DownloadErrorRendition messageAr={fact.messageAr} />
+  )}
+</BaseLayout>

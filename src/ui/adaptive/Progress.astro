@@ -1,0 +1,14 @@
+---
+interface Props {
+  value: number;
+  max?: number;
+  label: string;
+}
+
+const { value, max = 100, label } = Astro.props;
+const percent = Math.max(0, Math.min(100, Math.round((value / max) * 100)));
+---
+
+<div class="app-progress" role="progressbar" aria-label={label} aria-valuemin={0} aria-valuemax={max} aria-valuenow={value} style={`--progress-value: ${percent}%`}>
+  <div class="app-progress__bar"></div>
+</div>

@@ -1,0 +1,9 @@
+---
+import ErrorRouteView from "../features/system/views/ErrorRouteView.astro";
+
+Astro.response.status = 401;
+Astro.response.headers.set("Cache-Control", "no-store");
+Astro.response.headers.set("X-Robots-Tag", "noindex, nofollow");
+---
+
+<ErrorRouteView kind="unauthorized" />

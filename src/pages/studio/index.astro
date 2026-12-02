@@ -1,0 +1,63 @@
+---
+import BaseLayout from "../../layouts/BaseLayout.astro";
+import StudioShell from "../../features/studio/components/StudioShell.astro";
+import { StudioRepository } from "../../lib/repositories/studio.repository";
+import { buildSeo } from "../../lib/metadata/seo";
+import Badge from "../../ui/adaptive/Badge.astro";
+import Button from "../../ui/adaptive/Button.astro";
+import Alert from "../../ui/adaptive/Alert.astro";
+
+const seo = buildSeo({
+  title: "لوحة محرري مستقلك",
+  description: "نظرة عامة على محتوى أكاديمية مستقلك وإصدارات التطبيق.",
+  path: "/studio",
+  noindex: true,
+});
+const repository = new StudioRepository(Astro.locals.pb);
+let lessonsCount = 0;
+let publishedCount = 0;
+let releasesCount = 0;
+let failed = false;
+try {
+  const [lessons, published, releases] = await Promise.all([
+    repository.listLessons({ page: 1, perPage: 1 }),
+    repository.listLessons({ page: 1, perPage: 1, status: "published" }),
+    repository.listReleases(),
+  ]);
+  lessonsCount = lessons.totalItems;
+  publishedCount = published.totalItems;
+  releasesCount = releases.length;
+} catch {
+  failed = true;
+}
+const identity = Astro.locals.session.identity;
+---
+
+<BaseLayout {...seo} studio>
+  <StudioShell currentPath="/studio" displayName={identity?.displayName ?? ""} csrf={Astro.locals.session.csrf}>
+    <header class="app-studio-header">
+      <div>
+        <h1>نظرة عامة</h1>
+        <p class="app-hint">راجع المحتوى والمسودات والإصدارات قبل النشر.</p>
+      </div>
+      <Button href="/studio/lessons/new">درس جديد</Button>
+    </header>
+    {failed ? <Alert variant="danger" title="تعذر تحميل البيانات">حاول إعادة تحميل الصفحة.</Alert> : (
+      <div class="app-stat-grid">
+        <div class="app-stat"><strong>{lessonsCount}</strong><span>إجمالي الدروس</span></div>
+        <div class="app-stat"><strong>{publishedCount}</strong><span>دروس منشورة</span></div>
+        <div class="app-stat"><strong>{releasesCount}</strong><span>إصدارات مسجلة</span></div>
+      </div>
+    )}
+    <section class="app-section--tight">
+      <h2>روابط العمل</h2>
+      <div class="app-cluster">
+        <Button href="/studio/lessons" variant="secondary">إدارة الدروس</Button>
+        <Button href="/studio/taxonomy" variant="secondary">إدارة التصنيفات</Button>
+        <Button href="/studio/releases" variant="secondary">إدارة الإصدارات</Button>
+        <Button href="/lessons" variant="ghost">معاينة الأكاديمية</Button>
+      </div>
+    </section>
+    <Alert variant="info" title="حدود الصلاحيات">يمكن للمحرر إدارة الدروس والتصنيفات والإصدارات. رسائل التواصل وإنشاء حسابات المحررين متاحان للإدارة العليا فقط.</Alert>
+  </StudioShell>
+</BaseLayout>

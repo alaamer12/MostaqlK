@@ -1,0 +1,37 @@
+---
+import Alert from "../../../ui/adaptive/Alert.astro";
+import Button from "../../../ui/adaptive/Button.astro";
+import Icon from "../../../ui/adaptive/Icon.astro";
+import Link from "../../../ui/adaptive/Link.astro";
+
+interface Props {
+  recoveryRequested?: boolean;
+}
+
+const { recoveryRequested = false } = Astro.props;
+---
+
+<section
+  id="contact-form"
+  class="contact-success app-card"
+  aria-labelledby="contact-success-title"
+  tabindex="-1"
+  data-contact-feedback
+  autofocus
+>
+  <span class="contact-success__icon" aria-hidden="true"><Icon name="check" size={30} /></span>
+  <h2 id="contact-success-title" class="contact-success__title">تم إرسال رسالتك</h2>
+  <Alert variant="positive" role="status">
+    <p>اكتمل حفظ الطلب وإرساله إلى فريق مستقلك. حُفظت رسالتك كطلب دعم ولا تظهر للزوار.</p>
+    <p>
+      {recoveryRequested
+        ? "يراجع الفريق طلب استعادة كلمة المرور يدوياً. لا يرسل هذا النموذج رابط إعادة تعيين تلقائياً، ولن نطلب منك كلمة المرور."
+        : "إذا احتاج الفريق إلى توضيح، يمكنه استخدام بريدك الإلكتروني للرد. لا توجد رسالة تأكيد آلية إلى بريدك من هذا النموذج."}
+    </p>
+  </Alert>
+  <div class="contact-success__actions">
+    <Button href="/faq" variant="primary">مراجعة الأسئلة الشائعة</Button>
+    <Button href="/contact" variant="secondary">إرسال رسالة أخرى</Button>
+    <Link href="/lessons">العودة إلى الدروس</Link>
+  </div>
+</section>

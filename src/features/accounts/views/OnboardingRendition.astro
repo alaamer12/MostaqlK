@@ -1,0 +1,139 @@
+---
+import Alert from "../../../ui/adaptive/Alert.astro";
+import Breadcrumbs from "../../../ui/adaptive/Breadcrumbs.astro";
+import Button from "../../../ui/adaptive/Button.astro";
+import EmptyNotice from "../../../ui/adaptive/EmptyNotice.astro";
+import OnboardingForm from "../components/OnboardingForm.astro";
+import type { OnboardingOptions } from "../../../lib/repositories/taxonomy.repository";
+import type { AccountFieldErrors } from "../facts/action-feedback";
+import { formatArabicDate } from "../facts/format";
+import type { SafeAccountFormValues } from "../facts/form-values";
+
+interface Props {
+  csrf: string;
+  options: OnboardingOptions | null;
+  preferencesError: string | null;
+  completedAt?: string | undefined;
+  values: SafeAccountFormValues;
+  fieldErrors: AccountFieldErrors;
+  failure?: string | undefined;
+  invalid: boolean;
+}
+
+const {
+  csrf,
+  options,
+  preferencesError,
+  completedAt,
+  values,
+  fieldErrors,
+  failure,
+  invalid,
+} = Astro.props;
+const completedDate = formatArabicDate(completedAt);
+---
+
+<main id="main-content" class="app-container app-section app-section--tight">
+  <Breadcrumbs items={[{ label: "الرئيسية", href: "/" }, { label: "حسابي", href: "/profile" }, { label: "تجهيز المسار" }]} />
+  <div class="app-account-content">
+    <header>
+      <h1 id="onboarding-title">لنجهّز مسارك في دقائق</h1>
+      <p>
+        مستقلك أكاديمية قصيرة للعمل الحر، وليست قائمة محتوى يجب أن تبحث فيها وحدك. نبدأ بمعرفة المنصات التي تريد العمل عبرها،
+        ثم المجالات التي تهمك، وبعدها نقطة خبرتك الحالية. هذه الإجابات لا تمنحك شهادة ولا تغيّر نوع حسابك؛ هي تساعد فقط على
+        ترتيب ما تراه أولاً وإعطائك نقطة بداية عملية يمكنك تعديلها في أي وقت.
+      </p>
+      <p>
+        يمكنك قراءة الدروس والمواد العامة دون حساب، لكن حفظ التفضيلات والتقدم والمحفوظات في السحابة يحتاج إلى جلسة متعلّم.
+        عند حفظ هذا النموذج تُكتب اختياراتك في سجل تفضيلاتك أنت، ولا تُستخدم لتعديل حساب مستخدم آخر. إذا أغلقت الصفحة قبل الحفظ
+        فلن تدّعي الواجهة أن التغييرات تمت، ويمكنك العودة وإعادة الاختيار بأمان.
+      </p>
+    </header>
+
+    {completedDate ? (
+      <Alert variant="positive" title="تفضيلاتك محفوظة">
+        آخر اكتمال مسار مسجّل في الخادم: {completedDate}. يمكنك تحديث الاختيارات أدناه، وسيحفظ الحفظ الجديد وقتاً جديداً.
+      </Alert>
+    ) : null}
+    {preferencesError ? (
+      <Alert variant="warning" title="تعذرت قراءة التفضيلات السابقة">
+        {preferencesError} يمكنك إجراء اختيارات جديدة، لكن تحقق من حفظها بعد الإرسال.
+      </Alert>
+    ) : null}
+
+    {options ? (
+      <OnboardingForm
+        csrf={csrf}
+        options={options}
+        values={values}
+        errors={fieldErrors}
+        invalid={invalid}
+      />
+    ) : (
+      <EmptyNotice title="تعذر تحميل خيارات التخصيص" description="لم نعرض قوائم بديلة غير حقيقية. أعد المحاولة عندما يكون الخادم متاحاً.">
+        <Button href="/onboarding" variant="secondary">إعادة المحاولة</Button>
+      </EmptyNotice>
+    )}
+
+    {failure ? <Alert variant="danger" title="لم نؤكد الحفظ">{failure}</Alert> : null}
+
+    <section aria-labelledby="onboarding-platform-guidance">
+      <h2 id="onboarding-platform-guidance">كيف تستخدم اختيارات المنصات؟</h2>
+      <p>
+        لكل منصة قواعدها وسوقها وطريقة تقديم العروض فيها. اختيار أكثر من منصة لا يعني أنك ستتعلم نسختين مكررتين من المهارة نفسها؛
+        بل يسمح لنا بإظهار أمثلة تربط بين المهارة المشتركة والطريقة التي تُطبّق بها على كل سوق. ابدأ بمنصة واحدة إذا كنت ما زلت
+        تقارن، ثم أضف الأخرى عندما تصبح لديك تجربة أو مشروع فعلي يوضح ما تحتاج إليه.
+      </p>
+      <p>
+        لا يرتبط اختيار المنصة بصلاحيات إدارية أو بأسعار أو بإمكانية استخدام تطبيق سطح المكتب. دعم الأكاديمية منصة ما يعني وجود
+        محتوى تعليمي مناسب لها، ولا يعني بالضرورة أن أداة رصد المشاريع تعمل عليها حالياً. ستجد معلومات التطبيق ومدى دعمه في صفحة
+        التحميل، منفصلة عن تفضيلاتك التعليمية.
+      </p>
+    </section>
+
+    <section aria-labelledby="onboarding-interest-guidance">
+      <h2 id="onboarding-interest-guidance">لماذا نطلب مجالاً واحداً على الأقل؟</h2>
+      <p>
+        المجال الواسع يمنحنا سياقاً مفهوماً: هل تريد بناء مهارة تقنية، أو كتابة، أو تسويق، أو تصميماً، أو التعامل مع البيانات؟
+        بدون هذا السياق قد تظهر لك دروس متفرقة تبدو متقاربة في عنوانها لكنها تحتاج أدوات وخبرات مختلفة. يمكنك تغيير المجال متى
+        تغيّر هدفك، ولا تحتاج إلى إثبات خبرة أو اجتياز اختبار قبل اختياره.
+      </p>
+      <p>
+        المواضيع الدقيقة اختيارية لأنها قد تتغير بسرعة ولأن المتعلم الجديد لا يعرف دائماً الاسم الصحيح للمهارة التي يحتاجها.
+        إذا اخترت موضوعاً فسيُحفظ ضمن المجال المناسب، ويمكنك إزالته لاحقاً. إذا تركت المواضيع فارغة فسيظل المحتوى العام متاحاً،
+        وستبقى اختيارات المنصة والمجال محفوظة بدلاً من أن نفترض عنك تفاصيل لم تخترها.
+      </p>
+    </section>
+
+    <section aria-labelledby="onboarding-level-guidance">
+      <h2 id="onboarding-level-guidance">اختر نقطة البداية بصدق، لا بأعلى مستوى</h2>
+      <p>
+        مستوى البداية وسيلة لتقليل الارتباك، وليس تقييماً لقدرتك. إذا كنت لم تنشئ ملفاً أو لم ترسل عرضاً من قبل، فاختر المستوى
+        المناسب للمبتدئين. إذا كان لديك حساب وقدمت بعض الأعمال لكنك لم تبنِ عملية ثابتة، فالمستوى المتوسط مناسب غالباً. أما المستوى
+        المتقدم فمناسب لمن يعمل بانتظام ويريد تحسين التسعير أو إدارة العملاء أو جودة التسليم.
+      </p>
+      <p>
+        يمكنك ترك مستوى الخبرة فارغاً إذا لم تكن متأكداً. في هذه الحالة لن نخمّن أنك محترف أو مبتدئ؛ ستبقى تفضيلات المنصة والمجال
+        محفوظة، ويمكنك تحديد المستوى بعد تجربة درس أو إنجاز مشروع. لا يؤثر هذا الاختيار في إمكانية مشاهدة الدروس المنشورة، ولا
+        يفتح أدوات تحرير أو صلاحيات إدارية.
+      </p>
+    </section>
+
+    <section aria-labelledby="onboarding-after-save">
+      <h2 id="onboarding-after-save">ماذا يحدث بعد الحفظ؟</h2>
+      <p>
+        بعد نجاح الحفظ فقط، يسجّل الخادم وقت اكتمال التخصيص وينقلك إلى الملف الشخصي. هناك ستجد بريدك واسمك المعروض وتفضيلاتك
+        الفعلية وملخص نشاطك الحقيقي. إذا فشل الاتصال أو رفض الخادم قيمة غير صالحة، ستبقى في الصفحة وتظهر رسالة خطأ؛ لا نعرض
+        «تم الحفظ» قبل أن تؤكد عملية الكتابة نجاحها. يمكنك بعدها فتح سجل التعلّم لمراجعة الدروس المكتملة والقيد والمحفوظة.
+      </p>
+      <p>
+        لا توجد في هذه الخطوة رسالة تحقق بالبريد أو رمز إعادة تعيين. إنشاء الحساب وتسجيل الدخول يعتمدان البريد وكلمة المرور،
+        واستعادة كلمة المرور متاحة بمساعدة الدعم فقط. لا تُدخل كلمة المرور في هذا النموذج، ولا حاجة إلى إرسالها لتفضيل المحتوى.
+      </p>
+      <div class="app-cluster">
+        <Button href="/lessons" variant="secondary">استعراض الدروس</Button>
+        <Button href="/profile" variant="ghost">الانتقال إلى الملف الشخصي</Button>
+      </div>
+    </section>
+  </div>
+</main>
