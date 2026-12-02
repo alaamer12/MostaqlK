@@ -20,6 +20,7 @@
     "db:install": "bun scripts/install-pocketbase.mjs",
     "db:migrate": "bun scripts/pocketbase.mjs migrate up",
     "db:serve": "bun scripts/pocketbase.mjs serve",
+    "db:superuser": "bun scripts/superuser.mjs",
     "db:typegen": "bun scripts/generate-types.mjs",
     "assets:recover": "node scripts/recover-assets.mjs",
     "assets:brand": "bun scripts/generate-brand-assets.mjs",

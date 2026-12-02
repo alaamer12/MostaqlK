@@ -35,7 +35,11 @@ try {
 
   const archivePath = path.join(temporary, asset);
   await writeFile(archivePath, archive);
-  await exec("unzip", ["-o", archivePath, "-d", installDir]);
+  if (process.platform === "win32") {
+    await exec("tar", ["-xf", archivePath, "-C", installDir]);
+  } else {
+    await exec("unzip", ["-o", archivePath, "-d", installDir]);
+  }
   const { stdout } = await exec(binary, ["--version"]);
   if (!stdout.includes(version)) throw new Error(`Installed binary did not report ${version}.`);
   console.log(`PocketBase ${version} installed at ${binary}`);
