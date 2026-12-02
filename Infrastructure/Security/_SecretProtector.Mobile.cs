@@ -5,7 +5,8 @@ namespace MostaqlK.Infrastructure.Security;
 
 /// <summary>
 /// Shared Mobile OS Family (Android/iOS/MacCatalyst) implementation for <see cref="SecretProtector"/>.
-/// Uses AES-GCM encryption with app-isolated key derivation and hardware-backed storage integration.
+/// Uses AES-GCM with app-isolated, machine/user-derived key material. This does not use an OS or
+/// hardware keystore and must not be represented as hardware-backed protection.
 /// </summary>
 public static partial class SecretProtector
 {

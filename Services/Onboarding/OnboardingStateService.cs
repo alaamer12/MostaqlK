@@ -1,4 +1,4 @@
-using Microsoft.Maui.Storage;
+﻿using Microsoft.Maui.Storage;
 using MostaqlK.Core.Sources;
 using MostaqlK.Services.Pipeline;
 
@@ -15,7 +15,7 @@ public sealed class OnboardingStateService
     private readonly IPollService _pollService;
     private readonly ISettingsRepository _settings;
     private readonly SourceRegistry _registry;
-    private readonly SourceId _source = SourceId.Default;
+    private readonly SourceId _source = SourceId.LegacyDefaultSource;
     private int _completionRecorded;
 
     public OnboardingStateService(IPollService pollService, ISettingsRepository settings, SourceRegistry registry)

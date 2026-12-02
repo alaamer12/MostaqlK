@@ -1,0 +1,34 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+	<PropertyGroup>
+		<TargetFramework>net10.0</TargetFramework>
+		<RootNamespace>MostaqlK</RootNamespace>
+		<ImplicitUsings>enable</ImplicitUsings>
+		<Nullable>enable</Nullable>
+		<EnforceCodeStyleInBuild>true</EnforceCodeStyleInBuild>
+		<Channel Condition="'$(Channel)' == ''">stable</Channel>
+	</PropertyGroup>
+
+	<ItemGroup>
+		<InternalsVisibleTo Include="MostaqlK.Engine.Tests" />
+	</ItemGroup>
+
+	<ItemGroup>
+		<PackageReference Include="CommunityToolkit.Mvvm" Version="8.4.2" />
+		<PackageReference Include="Dapper" Version="2.1.89" />
+		<PackageReference Include="HtmlAgilityPack" Version="1.12.4" />
+		<PackageReference Include="Microsoft.Data.Sqlite" Version="10.0.10" />
+		<PackageReference Include="Microsoft.Extensions.DependencyInjection.Abstractions" Version="10.0.0" />
+		<PackageReference Include="SQLitePCLRaw.bundle_e_sqlite3" Version="3.0.5" />
+	</ItemGroup>
+
+	<ItemGroup Condition="'$(Channel)' != 'canary'">
+		<!-- Forward slashes only: MSBuild treats a backslash as a literal directory name on Unix,
+		     which would compile both channel files and fail the Linux container build. -->
+		<Compile Remove="Core/Platform/ChannelIdentity.Canary.cs" />
+	</ItemGroup>
+	<ItemGroup Condition="'$(Channel)' == 'canary'">
+		<Compile Remove="Core/Platform/ChannelIdentity.Stable.cs" />
+	</ItemGroup>
+
+</Project>

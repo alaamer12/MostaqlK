@@ -1,4 +1,4 @@
-using MostaqlK.Core.Sources;
+﻿using MostaqlK.Core.Sources;
 
 namespace MostaqlK.Services.Pipeline;
 
@@ -50,13 +50,13 @@ public sealed class SourcePipelineOrchestrator
             }
         }
 
-        if (!_bySource.TryGetValue(SourceId.Default, out var active))
+        if (!_bySource.TryGetValue(SourceId.LegacyDefaultSource, out var active))
         {
-            throw new InvalidOperationException($"No pipeline could be built for the default source '{SourceId.Default}'.");
+            throw new InvalidOperationException($"No pipeline could be built for the default source '{SourceId.LegacyDefaultSource}'.");
         }
 
         Active = active;
-        globalStatus.Attach(_bySource.Values.Select(p => p.Status), SourceId.Default);
+        globalStatus.Attach(_bySource.Values.Select(p => p.Status), SourceId.LegacyDefaultSource);
     }
 
     /// <summary>The pipeline whose telemetry the UI projection follows (single source today).</summary>

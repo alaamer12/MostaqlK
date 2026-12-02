@@ -1,4 +1,4 @@
-using MostaqlK.Core.Sources;
+﻿using MostaqlK.Core.Sources;
 
 namespace MostaqlK.UI.DesignSystem.BrandTokens;
 
@@ -14,7 +14,7 @@ public sealed class SourceBrandTokenProvider : IBrandTokenProvider
     public SourceBrandTokenProvider(SourceRegistry registry)
     {
         _registry = registry;
-        CurrentSource = SourceId.Default;
+        CurrentSource = SourceId.LegacyDefaultSource;
         Current = _registry.Get(CurrentSource).Brands;
     }
 
