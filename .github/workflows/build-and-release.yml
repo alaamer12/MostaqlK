@@ -23,7 +23,7 @@ jobs:
       - name: Build Linux container
         run: |
           set -o pipefail
-          docker build --progress=plain -t mostaqlk-admin:ci . 2>&1 | tee linux-container-build.log
+          docker build --progress=plain -t mostaqlk-admin:ci -f apps/admin/Dockerfile apps/admin 2>&1 | tee linux-container-build.log
 
       - name: Inspect Linux container image
         run: docker image inspect mostaqlk-admin:ci > linux-container-image.json
@@ -68,8 +68,8 @@ jobs:
         with:
           name: MostaqlK-Quality-Results
           path: |
-            .repertoire/progress/quality-gate-*.log
-            .repertoire/progress/quality-gate-results/**
+            scratch/quality-gate/quality-gate-*.log
+            scratch/quality-gate/quality-gate-results/**
           if-no-files-found: error
           include-hidden-files: true
 
@@ -78,7 +78,7 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: MostaqlK-Admin-E2E-Evidence
-          path: .repertoire/progress/admin-e2e-evidence-*/**
+          path: scratch/admin-e2e/admin-e2e-evidence-*/**
           if-no-files-found: error
           include-hidden-files: true
 
@@ -108,7 +108,7 @@ jobs:
           Write-Host "Build channel: $channel"
 
       - name: Build Windows
-        run: pwsh ./scripts/build.ps1 -Platform Windows -Channel ${{ steps.channel.outputs.channel }}
+        run: pwsh ./apps/maui/scripts/build.ps1 -Platform Windows -Channel ${{ steps.channel.outputs.channel }}
 
       - name: Run GitHub Release Automation
         id: release_step
@@ -116,7 +116,7 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          ./scripts/github-release.ps1 -Arch x64 -Channel ${{ steps.channel.outputs.channel }}
+          ./apps/maui/scripts/github-release.ps1 -Arch x64 -Channel ${{ steps.channel.outputs.channel }}
 
       - name: Publish GitHub Release
         if: github.event_name != 'pull_request' && steps.release_step.outputs.should_release == 'true'
@@ -159,10 +159,10 @@ jobs:
         run: dotnet workload install maui-android
 
       - name: Build Android
-        run: pwsh ./scripts/build.ps1 -Platform Android
+        run: pwsh ./apps/maui/scripts/build.ps1 -Platform Android
 
       - name: Release Android
-        run: pwsh ./scripts/deploy.ps1 -Platform Android
+        run: pwsh ./apps/maui/scripts/deploy.ps1 -Platform Android
 
       - name: Upload Android Artifacts
         uses: actions/upload-artifact@v4
@@ -187,10 +187,10 @@ jobs:
         run: dotnet workload install maui-maccatalyst
 
       - name: Build macOS
-        run: pwsh ./scripts/build.ps1 -Platform macOS
+        run: pwsh ./apps/maui/scripts/build.ps1 -Platform macOS
 
       - name: Release macOS
-        run: pwsh ./scripts/deploy.ps1 -Platform macOS
+        run: pwsh ./apps/maui/scripts/deploy.ps1 -Platform macOS
 
       - name: Upload macOS Artifacts
         uses: actions/upload-artifact@v4
@@ -215,10 +215,10 @@ jobs:
         run: dotnet workload install maui-ios
 
       - name: Build iOS
-        run: pwsh ./scripts/build.ps1 -Platform iOS
+        run: pwsh ./apps/maui/scripts/build.ps1 -Platform iOS
 
       - name: Release iOS
-        run: pwsh ./scripts/deploy.ps1 -Platform iOS
+        run: pwsh ./apps/maui/scripts/deploy.ps1 -Platform iOS
 
       - name: Upload iOS Artifacts
         uses: actions/upload-artifact@v4

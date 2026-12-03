@@ -64,10 +64,9 @@ test-results/
 artifacts/
 
 # PocketBase runtime data and local binaries
-pb_data/
-tools/pocketbase/
-pocketbase.exe
-pocketbase
+apps/web/pocketbase/data/
+apps/web/pocketbase/bin/
+apps/web/src/lib/pocketbase/generated.ts
 
 # Local planning and agent evidence
 .planner/
@@ -84,17 +83,23 @@ scratch/
 
 # DocFX generated output
 _site/
+apps/maui/docs/docfx/_site/
+apps/maui/docs/docfx/api/
 /api/
-tools/StressTest/out/
-node_modules
-.astro/
-pb_data/
-scratch/admin-data/
-tools/pocketbase/
-src/lib/pocketbase/generated.ts
+apps/admin/tools/StressTest/out/
+apps/web/node_modules/
+apps/web/.astro/
+apps/web/dist/
+apps/web/pocketbase/data/
+apps/web/pocketbase/bin/
+apps/web/src/lib/pocketbase/generated.ts
+apps/admin/.data/
+apps/admin/.env
+apps/web/.env
 
 # Synthetic Admin runtime stores and browser evidence
 .repertoire/progress/*.log
 .repertoire/progress/admin-*/
 .repertoire/progress/ef-design/
 .repertoire/progress/e2e/
+docs/docfx/api
