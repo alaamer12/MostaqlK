@@ -13,8 +13,10 @@ using MostaqlK.Sources.Mostaql;
 using MudBlazor;
 using MudBlazor.Services;
 using Xunit;
+using Xunit.Sdk;
+using Xunit.v3;
 
-[assembly: CollectionBehavior(DisableTestParallelization = true)]
+[assembly: Parallelization(Mode = ParallelMode.Collections)]
 
 namespace MostaqlK.Admin.Tests;
 
