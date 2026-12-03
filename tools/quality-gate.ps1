@@ -107,7 +107,7 @@ function Invoke-DotNetTest {
     New-Item -ItemType Directory -Path $stepResults -Force | Out-Null
     $trxName = "$safeName.trx"
     Invoke-Step $Name {
-        dotnet test $Project -c Debug --nologo -v minimal --logger "trx;LogFileName=$trxName" --results-directory $stepResults
+        dotnet test --project $Project --configuration Debug --results-directory $stepResults '--' --report-trx --report-trx-filename $trxName --output normal
     }
 }
 

@@ -905,14 +905,17 @@ public static class Program
         var details = DetailParser.Parse(1271465, LoadMostaqlFixture("detail_anon_1271465.html"));
 
         Check("real markup parses (owner present)", details.Owner is not null);
-        Check("hire rate resolved from real table row (0.00%)", details.Owner.HiringRatePercent == 0.0,
-              $"{details.Owner.HiringRatePercent}");
-        Check("open projects count resolved (0)", details.Owner.OpenProjectsCount == 0,
-              $"{details.Owner.OpenProjectsCount}");
-        Check("in-progress count resolved (0)", details.Owner.InProgressProjectsCount == 0,
-              $"{details.Owner.InProgressProjectsCount}");
-        Check("ongoing communications resolved (2)", details.Owner.OngoingCommunicationsCount == 2,
-              $"{details.Owner.OngoingCommunicationsCount}");
+        if (details.Owner is not null)
+        {
+            Check("hire rate resolved from real table row (0.00%)", details.Owner.HiringRatePercent == 0.0,
+                  $"{details.Owner.HiringRatePercent}");
+            Check("open projects count resolved (0)", details.Owner.OpenProjectsCount == 0,
+                  $"{details.Owner.OpenProjectsCount}");
+            Check("in-progress count resolved (0)", details.Owner.InProgressProjectsCount == 0,
+                  $"{details.Owner.InProgressProjectsCount}");
+            Check("ongoing communications resolved (2)", details.Owner.OngoingCommunicationsCount == 2,
+                  $"{details.Owner.OngoingCommunicationsCount}");
+        }
         Check("skills parsed from the real skills block", details.Skills.Count >= 1, $"{details.Skills.Count}");
     }
 
