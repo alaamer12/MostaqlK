@@ -2,6 +2,8 @@
 
 The `.NET 10` Blazor Admin dashboard (`MostaqlK.Admin`) and shared scraping/parsing engine (`MostaqlK.Engine`) used by both the Admin web portal and the MAUI app.
 
+**Version:** `<Version>` in `src/MostaqlK.Admin/MostaqlK.Admin.csproj`; `MostaqlK.Engine` versions implicitly with the Admin. Release history: [`CHANGELOG.md`](CHANGELOG.md) (this directory). ADRs: [`docs/adr/`](docs/adr/); deployment runbook: [`docs/deployment/railway.md`](docs/deployment/railway.md); decision log: [`docs/decisions/states.md`](docs/decisions/states.md).
+
 ## Quick Start
 
 From the repository root (requires `ADMIN_EMAIL` and `ADMIN_PASSWORD` environment variables):

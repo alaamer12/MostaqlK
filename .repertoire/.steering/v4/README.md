@@ -1,6 +1,6 @@
 # V4 — Analysis Documentation
 
-[← Back to Base Product](../base/product/README.md) · [V3 (shipped)](./backend-ui-contract.md)
+[← Back to Base Product](../base/product/README.md) · [V3 (shipped)](../v3/backend-ui-contract.md)
 
 **V4 is the wave in progress.** Its one sentence: the app already watches both platforms; v4 makes it
 *know the user* — their skills, their price band, their history — and turn every surface into analysis

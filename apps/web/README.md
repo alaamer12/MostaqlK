@@ -2,6 +2,8 @@
 
 The standalone Arabic-first Astro SSR web application and academy, backed by a bundled PocketBase runtime (`apps/web/pocketbase/`).
 
+**Version:** semver in `package.json`; release history: [`CHANGELOG.md`](CHANGELOG.md) (this directory). Docs: [`docs/`](docs/).
+
 ## Quick Start
 
 From the repository root:

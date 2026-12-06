@@ -35,7 +35,7 @@ remaining:
 - [ ] Professional atomic commits in repository convention (5 units planned; no push). Trap to resolve while staging commit 1: the index holds `src/MostaqlK.Engine/Infrastructure/Database/DesignDataSeeder.cs` (blob 963acd9) as a rename target that no longer exists on disk, while the real file is the untracked root `Infrastructure/Database/DesignDataSeeder.cs`. Committing naively would ship the Engine copy and lose the desktop file. Fix: `git rm --cached` the Engine path, `git add` the root path, then prove with `git ls-files` that only the root path is tracked.
 
 decisions:
-- ADR-0002 through ADR-0020 under docs/adr/ define the active architecture and supersessions.
+- ADR-0002 through ADR-0020 are split across the per-app `adr/` directories (root `docs/adr/`, `apps/admin/docs/adr/`, `apps/maui/docs/adr/`) and define the active architecture and supersessions.
 - The `dev` tag identifies a verified build, not an edit: the whole dev100 audit wave (four orthogonal sweeps plus the remediation they produced) stays under 1.0.4.dev100 / build 105 because the tree has never been committed or shipped at any intermediate state, and bumping per change would repeatedly invalidate the visual baselines that only the final tree can recapture. History precedent is the same shape (`fix: dev83 — …`, `fix: dev85 — …` each bundle several related repairs). The next user-visible feature batch starts at dev101.
 - Engine owns platform-neutral domain/source/parser/HTTP/SQLite/pipeline code; MAUI owns UI/platform lifecycle; Admin owns Identity/web/analytics/scheduling.
 - SQLite admin_live.db is authoritative; DuckDB is a rebuildable projection; Hangfire is the sole recurring scheduler.
@@ -53,7 +53,7 @@ decisions:
 - Admin login uses Identity lockout plus a bounded per-IP/account throttle and strict same-origin return URLs.
 - Interactive privileged operations use IAdminAuditService and fail closed on required audit failure; post-mutation audit failures are reported as partial outcomes. Background audit failures are critical logs without rollback.
 - Live anonymous Mostaql validation passed on an earlier tree (evidence `.repertoire/progress/admin-live-runtime-20261130-011949/`): 25 real projects and 25 immutable snapshots persisted, the run recorded 25 items processed, all 25 detail attempts surfaced INGEST-SESSION-001, and the UI projection rendered a populated chart. It must be re-run on the final dev100 tree before delivery. Authenticated ingestion remains unexecuted because no authorized credentials exist.
-- Engine regression suite passed 73/73 on dev100 including the new source-id window and rate-ceiling tests; `tools/DbMigrationTests` reports ALL DB MIGRATION CHECKS PASSED including the cross-source owner collision cases.
+- Engine regression suite passed 73/73 on dev100 including the new source-id window and rate-ceiling tests; `apps/maui/tools/DbMigrationTests` reports ALL DB MIGRATION CHECKS PASSED including the cross-source owner collision cases.
 - Admin operational schema migration is consolidated under AdminDatabaseMigrator and one admin_schema_migrations history; Admin connections no longer invoke desktop migrations automatically.
 - Archive exclusion uses exact verified observation keys rather than date ranges, preserving late historical rows.
 - Manual analytics maintenance is queued through Hangfire with durable job_runs evidence instead of executing inside Blazor circuits.

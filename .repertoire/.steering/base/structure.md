@@ -4,63 +4,79 @@ This document describes the intended source structure for MostaqlK. It is a livi
 
 ## Current application layout
 
-MostaqlK is a single .NET MAUI project. The Windows desktop experience is the MVP priority, while the shared code and platform boundaries remain compatible with the planned Android phase.
+The repository is a multi-app workspace. The Windows desktop MAUI client is the shipped product;
+the Blazor admin and the Astro web app are separate hosts. Host-neutral domain, parsing, persistence
+and pipeline code lives once in the shared `MostaqlK.Engine` library, which both .NET hosts compile.
 
 ```text
 MostaqlK/
-├── App.xaml                         # Application resources and startup shell
-├── App.xaml.cs
-├── AppShell.xaml                    # Navigation shell
-├── AppShell.xaml.cs
-├── MainPage.xaml                    # Initial application page
-├── MainPage.xaml.cs
-├── MauiProgram.cs                   # Dependency injection and MAUI setup
-├── MostaqlK.csproj
+├── apps/
+│   ├── maui/                            # .NET MAUI client (Windows shipped; Android/iOS/MacCatalyst TFMs)
+│   │   ├── App.xaml / AppShell.xaml / MauiProgram.cs / MostaqlK.csproj
+│   │   ├── Core/                        # Host-side kernel only: Platform/ (AppPaths, FilePreferences),
+│   │   │                                #   Navigation/ (AppRoutes), Sources/ (SourceRegistryProvider)
+│   │   ├── Features/                    # User-facing vertical slices: Projects, Notifications,
+│   │   │                                #   Settings, Onboarding, Profile
+│   │   ├── UI/                          # Cross-feature UI system, not tied to one Features/ slice
+│   │   │   ├── PlatformComponents/      # Same-shape widgets with per-OS partial-class tweaks
+│   │   │   ├── PlatformConcepts/        # Same-concept, different-shape-per-platform mappings
+│   │   │   ├── TrayIcon/                # Tray icon states and menu
+│   │   │   └── DesignSystem/            # Shared visual language and component primitives
+│   │   ├── Services/                    # Desktop use cases: Pipeline/ (SourcePipelineOrchestrator,
+│   │   │                                #   ActivePipeline), Diagnostics/, Onboarding/, plus
+│   │   │   │                            #   NotificationDispatcher, StartupService, SourceMorph, ...
+│   │   ├── Infrastructure/              # Desktop I/O: Database/, Notifications/, Security/
+│   │   ├── Platforms/                   # Windows/ and Android/ per-OS partials
+│   │   ├── Resources/                   # MAUI images, fonts, raw assets, and styles
+│   │   ├── Properties/                  # Launch and build properties
+│   │   ├── tools/                       # Headless harnesses (CrashPathTests, DbMigrationTests,
+│   │   │                                #   ErrorHandlingAudit, ToastLab, MockupBaselines) and the
+│   │   │                                #   Python capture/parity helpers
+│   │   ├── scripts/                     # build/run/release PowerShell
+│   │   └── docs/                        # PRODUCT.md, table-reference.md, adr/, postmoterm/,
+│   │                                    #   skill/, docfx/
+│   │
+│   ├── admin/                           # Blazor Server admin + the shared engine
+│   │   ├── src/MostaqlK.Engine/         # SHARED host-neutral engine (net10.0); referenced by
+│   │   │                                #   apps/maui/MostaqlK.csproj and MostaqlK.Admin
+│   │   │   ├── Core/                    # Kernel: Result/DomainError, Sources/ (the multi-source
+│   │   │   │                            #   contracts), Layers/, Platform/ (ChannelIdentity,
+│   │   │   │                            #   DeferredPreferences), Formatting/, Parsing/,
+│   │   │   │                            #   Analysis/ (v4 winnability/profile), Diagnostics/,
+│   │   │   │                            #   Domain/, Navigation/, Notifications/, Utilities/
+│   │   │   ├── Features/                # Engine-side feature logic: Projects/, Settings/
+│   │   │   │                            #   (SettingsCatalog)
+│   │   │   ├── Infrastructure/          # Database/ (+ Migrations/, SearchIndex/), Http/, Security/
+│   │   │   ├── Models/                  # Domain and persistence models
+│   │   │   ├── Services/                # Pipeline/ (PollService, DiffEngine/, WorkerPool/),
+│   │   │   │                            #   CookieStore(Provider), NotificationGrouper,
+│   │   │   │                            #   SourceFeedStore, INotificationSender, Diagnostics/
+│   │   │   └── Sources/                 # One vertical module per monitored website — the ONLY
+│   │   │                                #   place a site's facts may live: Mostaql/, Nafezly/
+│   │   │                                #   (descriptor/module, fetcher, Parsing/, Contributions/)
+│   │   ├── src/MostaqlK.Admin/          # Blazor Server product: Pages/, Components/, Analytics/
+│   │   │                                #   (DuckDB projection), Ingestion/, Hangfire/, Security/
+│   │   ├── tests/                       # MostaqlK.Engine.Tests, MostaqlK.Admin.Tests,
+│   │   │                                #   MostaqlK.E2E, Fixtures/
+│   │   ├── tools/                       # ParserTests, StressTest, admin-e2e.ps1
+│   │   └── docs/                        # adr/, decisions/, deployment/
+│   │
+│   └── web/                             # Astro SSR site + academy; PocketBase runtime, bun toolchain
 │
-├── Core/                            # Shared application kernel and platform infrastructure
-│   ├── Platform/                    # Platform-neutral abstractions (CurrentPlatform, PlatformCapability)
-│   ├── Sources/                     # Multi-source contracts ONLY: SourceId, SourceProjectId, ISourceDescriptor, SourceRegistry, capabilities, settings/strategy interfaces — zero website logic here
-│   ├── Formatting/                  # Culture/format helpers (budget, relative time, Arabic names)
-│   └── Navigation/                  # Typed shell routes (AppRoutes)
-│
-├── Sources/                         # One vertical module per monitored website — the ONLY place a site's facts may live
-│   └── Mostaql/                     # Descriptor, fetcher, discovery/enrichment services, Parsing/ (listing/detail parsers)
-│
-├── Features/                        # User-facing features, organized by vertical slice
-│   ├── Projects/                    # Project list, details, and related view models
-│   ├── Notifications/               # Notification presentation and unread state
-│   ├── Settings/                    # User-facing configuration
-│   └── Onboarding/                  # First-run query presets
-│
-├── UI/                              # Cross-feature UI system, not tied to one Features/ slice
-│   ├── PlatformComponents/          # Same-shape widgets with per-OS partial-class tweaks (AppButton, AppCard, SourceLinkButton, ...)
-│   ├── PlatformConcepts/            # Same-concept, different-shape-per-platform mappings (NavigationControl, ModalPresenter, ...)
-│   ├── TrayIcon/                    # Tray icon states and menu
-│   └── DesignSystem/                # Shared visual language and component primitives (incl. BrandTokens/)
-│
-├── Models/                          # Shared domain and persistence models
-├── Services/                        # Application use cases and service interfaces
-│   └── Pipeline/                    # Per-source engine: SourcePipeline(+Factory/Orchestrator), PollService, EnrichmentService, DiscoveryQueue, InFlightTracker, rate limiter, DiffEngine/, WorkerPool/
-├── Infrastructure/                  # External I/O and technical implementations
-│   ├── Database/                    # SQLite access, repositories, Migrations/ (user_version-stepwise)
-│   ├── Http/                        # Cookie jar, asset downloads, HTTP errors, request policy plumbing
-│   ├── SearchIndex/                 # FTS5 query service
-│   ├── Security/                    # Secret protection (DPAPI etc.)
-│   └── Notifications/               # Notification delivery implementation (Windows toast variations, activator)
-│
-├── Platforms/
-│   ├── Windows/                     # Windows tray, lifecycle, and desktop behavior
-│   └── Android/                     # Android-specific behavior added in the mobile phase
-│
-├── Resources/                       # MAUI images, fonts, raw assets, and styles
-└── Properties/                      # Launch and build properties
+├── docs/                                # Repo-level docs: UNITS.md, platform ADRs, architecture
+│                                        #   overviews, toc.yml
+├── tools/quality-gate.ps1               # The one quality-gate entry point
+├── .repertoire/                         # Steering docs (.steering/), design mockups (design/),
+│                                        #   agent reports (agents/)
+├── start.ps1                            # Universal launcher (web/db/desktop/admin/gate)
+└── global.json                          # .NET SDK pin
 ```
 
-The project root remains the home for the MAUI entry points and project file. Since the Blazor Admin
-was added, the shared, host-neutral code lives under `src/`: `src/MostaqlK.Engine/` holds the domain,
-parsing, persistence and pipeline layers that both hosts compile against, and `src/MostaqlK.Admin/`
-holds the Blazor Server product. The root project stays the MAUI desktop app. The conceptual layers
-below are unchanged; only their file locations moved.
+The MAUI entry points and project file live in `apps/maui/`; the shared, host-neutral layers live in
+`apps/admin/src/MostaqlK.Engine/` and the Blazor Server product in `apps/admin/src/MostaqlK.Admin/`,
+so both .NET hosts compile the same domain, parsing and persistence code. `apps/web/` is a separate
+JavaScript surface (Astro + bun + PocketBase) with no shared C# code. The conceptual layers below are
+unchanged; only their file locations moved.
 
 ## Architectural rules
 
@@ -71,7 +87,7 @@ below are unchanged; only their file locations moved.
 - Use dependency injection from `MauiProgram.cs` to connect interfaces to implementations.
 - Keep Arabic-first data handling and bilingual search behavior in shared layers, not in Windows-only code.
 - Treat `Resources/` and `Platforms/` as MAUI convention directories; change their project configuration only when the default conventions are insufficient.
-- **Per-source module rule:** everything a specific website knows — URL shapes, display name, cadence/rate defaults and their ceilings, currency suffix, cookie secret key, settings container, internal-id band and window, parsing logic, request-policy literals — lives in `Sources/<Name>/` behind `Core/Sources/` contracts. Adding a monitored website means: one new `Sources/<Name>/` module folder, its registration line in each host (`MauiProgram.cs` for the desktop, `src/MostaqlK.Admin/Program.cs` for the Admin), and its rail/banner artwork; the brand-icon contract enumerates registered sources rather than a hardcoded list, and `SourceRegistry` refuses a module whose internal-id window overlaps a source already registered. Shared code (`Services/`, `Core/`, `Features/`, `UI/`, `Infrastructure/`) never hardcodes a site (`mostaql.com`, site display names, site-shaped budgets) — it reads `ISourceDescriptor` through `SourceRegistry`/`SourceRegistryProvider`.
+- **Per-source module rule:** everything a specific website knows — URL shapes, display name, cadence/rate defaults and their ceilings, currency suffix, cookie secret key, settings container, internal-id band and window, parsing logic, request-policy literals — lives in `Sources/<Name>/` behind `Core/Sources/` contracts. Adding a monitored website means: one new `Sources/<Name>/` module folder, its registration line in each host (`apps/maui/MauiProgram.cs` for the desktop, `apps/admin/src/MostaqlK.Admin/Program.cs` for the Admin), and its rail/banner artwork; the brand-icon contract enumerates registered sources rather than a hardcoded list, and `SourceRegistry` refuses a module whose internal-id window overlaps a source already registered. Shared code (`Services/`, `Core/`, `Features/`, `UI/`, `Infrastructure/`) never hardcodes a site (`mostaql.com`, site display names, site-shaped budgets) — it reads `ISourceDescriptor` through `SourceRegistry`/`SourceRegistryProvider`.
 - Name every `UI/PlatformConcepts/` entry after its conceptual role (e.g. `NavigationControl`, `ModalPresenter`), never after a single platform's native widget name; see [`cross-platform-ui-conventions.md`](../v1/tech/cross-platform-ui-conventions.md) for the full convention and the `PlatformComponents/` vs `PlatformConcepts/` decision guide.
 - Express platform variance only via `X.cs`/`X.Windows.cs`/`X.Android.cs`/`X.iOS.cs`/`X.MaciOS.cs`/`_X.{Family}.cs` per-platform files, never via in-body `#if PLATFORM` outside the two canonical exempt files (`Core/Platform/CurrentPlatform.cs` and `UI/PlatformComponents/PlatformSelect.cs`); see [`cross-platform-ui-conventions.md`](../v1/tech/cross-platform-ui-conventions.md) for the full rule and examples.
 
@@ -82,12 +98,12 @@ below are unchanged; only their file locations moved.
 Implement the first vertical slice with these responsibilities:
 
 ```text
-Services/              polling and pipeline orchestration (per-source SourcePipeline instances)
-Sources/Mostaql/       discover and enrich projects for that site
-Infrastructure/Database/   persist projects in the embedded database
-Infrastructure/Notifications/  notify the user
-Platforms/Windows/     tray-resident desktop behavior
-Features/Projects/     project list and details window
+apps/admin/src/MostaqlK.Engine/Services/Pipeline/        polling and pipeline orchestration (per-source pipelines)
+apps/admin/src/MostaqlK.Engine/Sources/Mostaql/          discover and enrich projects for that site
+apps/admin/src/MostaqlK.Engine/Infrastructure/Database/  persist projects in the embedded database
+apps/maui/Infrastructure/Notifications/                  notify the user (desktop delivery)
+apps/maui/Platforms/Windows/                             tray-resident desktop behavior
+apps/maui/Features/Projects/                             project list and details window
 ```
 
 The MVP flow is `poll → discover → enrich → store → notify → display`. Projects follow the store-and-forget policy: once stored, they are not re-fetched or updated.
@@ -106,9 +122,9 @@ Extend the existing feature and service boundaries with:
 Add Android implementations without moving shared business logic:
 
 ```text
-Platforms/Android/     notifications, lifecycle, background integration
-Infrastructure/Sync/   LAN pairing and peer synchronization
-Services/Sync/         synchronization use cases and contracts
+apps/maui/Platforms/Android/     notifications, lifecycle, background integration
+apps/maui/Infrastructure/Sync/   LAN pairing and peer synchronization
+apps/maui/Services/Sync/         synchronization use cases and contracts
 ```
 
 The existing shared models and service interfaces should support the later mobile companion, LAN peer sync, and push-notification work. Device identity remains a shared contract with platform SecureStorage implementations; full signed peer identity is introduced only when synchronization is implemented.
@@ -121,4 +137,4 @@ The current MAUI template files may remain at the root. As implementation begins
 
 ## Source-of-truth documentation
 
-Product scope and behavior are defined under `.repertoire/.steering/product/`; technical constraints are under `.repertoire/.steering/tech/`. The MVP visual references are in `.repertoire/design/mvp/`. Post-MVP designs belong in `.repertoire/design/post-mvp/` and should not be treated as MVP requirements.
+Product scope and behavior are defined under `.repertoire/.steering/` (`base/`, `v1/`, `v3/` shipped; `v4/` active; `v2/` future). The MVP visual references are in `.repertoire/design/mvp/`; the shipped multi-source spec is `.repertoire/design/postmvp/v3-multisource/` and the active wave's mockups are `.repertoire/design/postmvp/v4-analysis/`. Other `postmvp/` content is planned scope, not requirements.

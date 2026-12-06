@@ -514,7 +514,7 @@ The table below reflects the visual parity benchmark results executed on the `Pi
 ### 8.1 Windows Desktop Build Gate
 
 ```powershell
-dotnet build MostaqlK.csproj -f net10.0-windows10.0.19041.0 -c Debug
+dotnet build apps/maui/MostaqlK.csproj -f net10.0-windows10.0.19041.0 -c Debug
 ```
 
 - **Acceptance Criteria**: `0 Error(s), 0 Warning(s)`.
@@ -523,7 +523,7 @@ dotnet build MostaqlK.csproj -f net10.0-windows10.0.19041.0 -c Debug
 ### 7.2 Android Compilation & Deployment Gate
 
 ```powershell
-dotnet build MostaqlK.csproj -f net10.0-android -c Debug
+dotnet build apps/maui/MostaqlK.csproj -f net10.0-android -c Debug
 ```
 
 - **Acceptance Criteria**: `0 Error(s), 0 Warning(s)`.

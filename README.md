@@ -1,55 +1,49 @@
 # MostaqlK
 
-Multi-platform freelance project monitor, offline archive, academy web portal, and scraper/admin platform for `mostaql.com` and `nafezly.com`.
+MostaqlK monitors freelance-project marketplaces — `mostaql.com` and `nafezly.com` — polls them on a per-source cadence, enriches listings into a local SQLite archive with full-text search, and notifies the user about new matching work. The same repository also ships the operations surface for that pipeline (a Blazor admin with analytics and scheduled ingestion) and the public academy/download website.
 
----
+## The four surfaces
 
-## Repository Structure
+| Surface | Path | Stack | What it is |
+|---------|------|-------|------------|
+| Desktop & mobile client | [`apps/maui`](apps/maui) | .NET 10 MAUI (Windows primary; Android, iOS, MacCatalyst targets) | Tray-resident watcher: poll → discover → enrich → store → toast. Shares `MostaqlK.Engine` with the admin. |
+| Admin & engine | [`apps/admin`](apps/admin) | .NET 10 Blazor Server + `MostaqlK.Engine` | Scraper dashboard, DuckDB analytics projection, Hangfire jobs, ASP.NET Identity; Docker/Railway deploy. |
+| Website & academy | [`apps/web`](apps/web) | Astro SSR + PocketBase, bun toolchain | Arabic-first public site, academy content, authenticated editor studio. |
+| Repo docs & gates | [`docs`](docs), [`tools`](tools) | Markdown, PowerShell, Python | Units catalog (`docs/UNITS.md`), ADRs, DocFX toc, the `quality-gate.ps1` harness. |
 
-```text
-MostaqlK/
-├── apps/
-│   ├── maui/          # .NET MAUI desktop & mobile app (Windows, Android, iOS, MacCatalyst)
-│   ├── web/           # Astro SSR website + bundled PocketBase runtime (apps/web/pocketbase/)
-│   └── admin/         # Blazor Admin dashboard + shared MostaqlK.Engine + Docker/Railway config
-├── docs/              # Architecture docs, ADRs, postmortems, UNITS.md, and DocFX config (docs/docfx/)
-├── tools/             # Cross-app quality gate (tools/quality-gate.ps1)
-├── .config/           # Local .NET tool manifest (dotnet-tools.json)
-└── start.ps1          # Universal launcher from the repository root
-```
+`MostaqlK.Engine` (`apps/admin/src/MostaqlK.Engine`) is the shared host-neutral core — domain model, source descriptors, parsers, HTTP, SQLite, settings, and pipeline — compiled by both the MAUI app and the Admin. Shared code never names a platform; `ParserTests` enforces that.
 
-### App Guides
-
-- **[apps/maui/README.md](apps/maui/README.md)** — Native `.NET MAUI` desktop & mobile client
-- **[apps/web/README.md](apps/web/README.md)** — Astro SSR website & PocketBase backend
-- **[apps/admin/README.md](apps/admin/README.md)** — Blazor Admin portal & shared `MostaqlK.Engine`
-
----
-
-## Universal Launcher (`start.ps1`)
-
-Run any subsystem directly from the repository root:
+## Quick start
 
 ```powershell
-.\start.ps1 web      # Start Astro web dev server (apps/web)
-.\start.ps1 db       # Start PocketBase server (apps/web/pocketbase)
-.\start.ps1 desktop  # Start MAUI desktop app (apps/maui)
-.\start.ps1 admin    # Start Blazor Admin app (apps/admin)
-.\start.ps1 gate     # Run quick .NET quality gate (tools/quality-gate.ps1 -Quick)
+.\start.ps1 web      # Astro dev server + PocketBase (apps/web)
+.\start.ps1 desktop  # MAUI app (apps/maui)
+.\start.ps1 admin    # Blazor admin (apps/admin, needs ADMIN_EMAIL/ADMIN_PASSWORD)
+.\start.ps1 gate     # quick .NET quality gate
 ```
 
----
+Per-app guides: [`apps/maui/README.md`](apps/maui/README.md) · [`apps/admin/README.md`](apps/admin/README.md) · [`apps/web/README.md`](apps/web/README.md)
 
-## Quality & Verification
+## Versioning & changelogs
 
-Run the unified .NET quality gate from the repository root:
+Each app versions and documents itself:
+
+- **`apps/maui`** — `MAJOR.MINOR.PATCH.TAG{n}` (e.g. `1.0.4.dev119`) in `apps/maui/MostaqlK.csproj`; canary/stable release channels via CI. History: [`apps/maui/CHANGELOG.md`](apps/maui/CHANGELOG.md)
+- **`apps/admin` + `MostaqlK.Engine`** — `<Version>` in `apps/admin/src/MostaqlK.Admin/MostaqlK.Admin.csproj`; the Engine versions with the Admin. History: [`apps/admin/CHANGELOG.md`](apps/admin/CHANGELOG.md)
+- **`apps/web`** — `package.json` semver. History: [`apps/web/CHANGELOG.md`](apps/web/CHANGELOG.md)
+- Repo-level [`CHANGELOG.md`](CHANGELOG.md) is only an index — new entries always go to the app they ship in.
+
+## Quality gates
 
 ```powershell
 powershell -NoProfile -ExecutionPolicy Bypass -File tools\quality-gate.ps1 -Quick
 ```
 
-Options:
-- `-Build` — Also builds Windows Canary and Stable MAUI targets
-- `-AdminE2E` — Runs published Admin Playwright E2E tests
-- `-Android` — Builds the Android MAUI target
-- `-FormatChanged` / full format check — Enforces `.editorconfig` code style
+Runs the headless suites (ParserTests, CrashPathTests, DbMigrationTests) and a repo-wide `dotnet format --verify-no-changes`. Flags: `-Build` (Windows canary + stable), `-Android`, `-Smoke` (canary/stable coexistence), `-AdminE2E` (published-admin Playwright), `-FormatChanged`.
+
+## Where the truth lives
+
+- [`AGENTS.md`](AGENTS.md) — the agent rulebook: mandatory context, how-to routing, version control, golden rules.
+- [`.repertoire/.steering/`](.repertoire/.steering/) — versioned product/tech waves (`base`, `v1`, `v3` shipped; `v4` active; `v2` future).
+- [`docs/UNITS.md`](docs/UNITS.md) — catalog of every reusable UI unit; read before implementing.
+- [`docs/toc.yml`](docs/toc.yml) — DocFX table of contents across all doc homes (root `docs/adr`, `apps/admin/docs`, `apps/maui/docs`).

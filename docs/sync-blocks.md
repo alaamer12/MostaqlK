@@ -1,0 +1,47 @@
+# Sync Blocks
+
+Writings whose meaning lives in **more than one place**. The law (AGENTS.md §19): blocks sync in
+**meaning, not letters** — each home may phrase per its idiom; what must never drift is what they
+MEAN. An edit that changes one side's meaning updates **every row of that block in the same
+change**, and a moved anchor is re-anchored in that same change.
+
+Row format: `location | line anchor | what this home carries`.
+
+---
+
+## Block: settings catalog mirror
+
+Every persisted setting name, its scope, and its default is declared once in code and mirrored once
+in prose; `ParserTests` fails the build on drift.
+
+| Location | Line anchor | What this home carries |
+|---|---|---|
+| `apps/admin/src/MostaqlK.Engine/Core/Sources/` (settings catalog, `SettingsCatalog.Builtin` + `SettingsKeys`) | class members | The authoritative set of setting names, scopes (`SettingsDescriptor.Scope`), shapes, and defaults |
+| `.repertoire/.steering/v1/product/configuration-reference.md` | the settings table + "who owns a scope" rulings | The readable mirror of the catalog — same names, scopes, storage column |
+| `apps/admin/tools/ParserTests` | `TestSettingsCallSiteScopesMatchCatalog` + catalog-mirror scans | The enforcement: call-site scopes must match the catalog; the doc mirror is checked |
+
+## Block: per-app version declarations
+
+Each app's version number has several declaration homes that must tell one story; the changelog's
+released headings are the public record of the same numbers.
+
+| Location | Line anchor | What this home carries |
+|---|---|---|
+| `apps/maui/MostaqlK.csproj` | `ApplicationDisplayVersion` / `ApplicationVersion` / `Version` / `InformationalVersion` / `FileVersion` / `AssemblyVersion` property group | The MAUI app's full tag (`1.0.4.devN`), build code, and assembly versions — bumped together per AGENTS.md §3 |
+| `apps/maui/CHANGELOG.md` | `## [X.Y.Z]` headings | The released SemVer tags the dev series promotes into |
+| `apps/admin/src/MostaqlK.Admin/MostaqlK.Admin.csproj` | `<Version>` property | The Admin/Engine SemVer (Engine versions implicitly with Admin) |
+| `apps/admin/CHANGELOG.md` | `## [Unreleased]` / `## [X.Y.Z]` headings | Admin release history |
+| `apps/web/package.json` | `"version"` field | The web app's SemVer |
+| `apps/web/CHANGELOG.md` | `## [Unreleased]` / `## [X.Y.Z]` headings | Web release history |
+| `README.md` (repo root) | "Versioning & changelogs" table | The index that routes readers to each app's declaration + changelog — update when an app or its convention changes |
+
+## Block: units catalog
+
+Every reusable UI unit exists once in code and once as a catalog row; the catalog drifting from the
+tree is how duplicate components are born.
+
+| Location | Line anchor | What this home carries |
+|---|---|---|
+| `apps/maui/UI/` (`PlatformComponents/`, `PlatformConcepts/`, `DesignSystem/`) + `apps/web/src/ui|components|features` | the unit files | The actual reusable blocks |
+| `docs/UNITS.md` | the mechanism-grouped tables | The catalog: mechanism, base type, purpose, status — updated in the same task that adds a unit (AGENTS.md §14) |
+| `.repertoire/.steering/*/tech/*conventions*.md` + design mockups | per-topic docs | The rules a unit must satisfy (naming, anatomy, AutomationIds) |

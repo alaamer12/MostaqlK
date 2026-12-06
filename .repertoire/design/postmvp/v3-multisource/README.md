@@ -1,7 +1,7 @@
 # V3 — Source-Morph UI (Mostaql + Nafezly)
 
 > **→ Implementation requirements live in
-> [`.repertoire/.steering/v3/product/multi-source-requirements.md`](../../.steering/v3/product/multi-source-requirements.md)**
+> [`.repertoire/.steering/v3/product/multi-source-requirements.md`](../../../.steering/v3/product/multi-source-requirements.md)**
 > — read it before writing any code; it supersedes improvisation.
 
 

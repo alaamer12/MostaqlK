@@ -4,10 +4,14 @@ This document describes the intended source structure for MostaqlK. It is a livi
 
 ## Current application layout
 
-MostaqlK is a single .NET MAUI project. The Windows desktop experience is the MVP priority, while the shared code and platform boundaries remain compatible with the planned Android phase.
+The folders below are the MAUI client's layout — they live under `apps/maui/` (`apps/maui/Features/`,
+`apps/maui/Services/`, …). The shared, host-neutral layers live in the Engine at
+`apps/admin/src/MostaqlK.Engine/` and the Blazor Server product at `apps/admin/src/MostaqlK.Admin/`,
+so both .NET hosts compile the same domain, parsing and persistence code; `apps/web/` is the
+separate Astro/bun surface. See [`base/structure.md`](../base/structure.md) for the full repository map.
 
 ```text
-MostaqlK/
+apps/maui/
 ├── App.xaml                         # Application resources and startup shell
 ├── App.xaml.cs
 ├── AppShell.xaml                    # Navigation shell
@@ -22,13 +26,11 @@ MostaqlK/
 │   ├── Notifications/               # Notification presentation and unread state
 │   └── Settings/                    # User-facing configuration
 │
-├── Models/                          # Shared domain and persistence models
-├── Services/                        # Application use cases and service interfaces
-├── Infrastructure/                 # External I/O and technical implementations
-│   ├── Scraping/                    # Feed discovery and project enrichment
-│   ├── Storage/                     # SQLite access, repositories, and migrations
+├── Services/                        # Desktop application use cases and service interfaces
+├── Infrastructure/                  # Desktop external I/O and technical implementations
+│   ├── Database/                    # Host-side database wiring
 │   ├── Notifications/               # Notification delivery implementation
-│   └── Networking/                  # HTTP clients and request policies
+│   └── Security/                    # Secret protection (DPAPI etc.)
 │
 ├── Platforms/
 │   ├── Windows/                     # Windows tray, lifecycle, and desktop behavior
@@ -38,10 +40,9 @@ MostaqlK/
 └── Properties/                      # Launch and build properties
 ```
 
-The project root remains the home for the MAUI entry points and project file. Under V1 the shared,
-host-neutral layers moved to `src/MostaqlK.Engine/` and the Blazor Server product to
-`src/MostaqlK.Admin/`, so both hosts compile the same domain, parsing and persistence code; the
-conceptual layers described here did not change, only their locations. See
+The project root of the client is `apps/maui/`. The shared, host-neutral layers live in
+`apps/admin/src/MostaqlK.Engine/` and the Blazor Server product in `apps/admin/src/MostaqlK.Admin/`;
+the conceptual layers described here did not change, only their locations. See
 [`base/structure.md`](../base/structure.md) for the repository map.
 
 ## Architectural rules
@@ -61,12 +62,12 @@ conceptual layers described here did not change, only their locations. See
 Implement the first vertical slice with these responsibilities:
 
 ```text
-Services/              polling and pipeline orchestration
-Infrastructure/Scraping/   discover and enrich projects
-Infrastructure/Storage/    persist projects in the embedded database
-Infrastructure/Notifications/  notify the user
-Platforms/Windows/     tray-resident desktop behavior
-Features/Projects/      project list and details window
+apps/admin/src/MostaqlK.Engine/Services/Pipeline/   polling and pipeline orchestration
+apps/admin/src/MostaqlK.Engine/Sources/              discover and enrich projects
+apps/admin/src/MostaqlK.Engine/Infrastructure/       persist projects in the embedded database
+apps/maui/Infrastructure/Notifications/              notify the user
+apps/maui/Platforms/Windows/                         tray-resident desktop behavior
+apps/maui/Features/Projects/                         project list and details window
 ```
 
 The MVP flow is `poll → discover → enrich → store → notify → display`. Projects follow the store-and-forget policy: once stored, they are not re-fetched or updated.
@@ -85,9 +86,9 @@ Extend the existing feature and service boundaries with:
 Add Android implementations without moving shared business logic:
 
 ```text
-Platforms/Android/     notifications, lifecycle, background integration
-Infrastructure/Sync/   LAN pairing and peer synchronization
-Services/Sync/         synchronization use cases and contracts
+apps/maui/Platforms/Android/     notifications, lifecycle, background integration
+apps/maui/Infrastructure/Sync/   LAN pairing and peer synchronization
+apps/maui/Services/Sync/         synchronization use cases and contracts
 ```
 
 The existing shared models and service interfaces should support the later mobile companion, LAN peer sync, and push-notification work. Device identity remains a shared contract with platform SecureStorage implementations; full signed peer identity is introduced only when synchronization is implemented.
@@ -100,4 +101,4 @@ The current MAUI template files may remain at the root. As implementation begins
 
 ## Source-of-truth documentation
 
-Product scope and behavior are defined under `.repertoire/.steering/product/`; technical constraints are under `.repertoire/.steering/tech/`. The MVP visual references are in `.repertoire/design/mvp/`. Post-MVP designs belong in `.repertoire/design/post-mvp/` and should not be treated as MVP requirements.
+Product scope and behavior are defined under `.repertoire/.steering/` (`base/` + `v1/` shipped; `v3/` multi-source; `v4/` active; `v2/` future). The MVP visual references are in `.repertoire/design/mvp/`; the shipped multi-source spec is `.repertoire/design/postmvp/v3-multisource/` and the active wave's mockups are `.repertoire/design/postmvp/v4-analysis/`. Other `postmvp/` content is planned scope, not requirements.

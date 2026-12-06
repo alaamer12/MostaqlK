@@ -86,7 +86,7 @@ avatar id rather than the slug or the name.
 where his card carries `class="fas verified-nafezly-badge fa-check-circle" data-content="موثوق من منصة
 نفذلي"` — a platform-verified account. That badge is the real-world anchor for the canon's «متميز» axis,
 and it is **the one canon axis that is a site badge rather than a scrapeable count**. He also appears twice
-inside the real fixture `tools/ParserTests/Fixtures/nafezly/detail-open.html`, but **as a `/service/…` link
+inside the real fixture `apps/admin/tools/ParserTests/Fixtures/nafezly/detail-open.html`, but **as a `/service/…` link
 near a `laravel` tag, not as an `offer-order` bidder row** — so Peter lists services while all 10 sampled
 performers list none. That asymmetry is exactly why he reads as the mature file.
 
@@ -156,7 +156,7 @@ HTTP, no Cloudflare block, everything server-rendered; performers were taken fro
 | `git restore --worktree -- performer-profile.html README.md` | Undo my edits | Verified after: 0 traces of `mode-switch`/`me-pill`/`headtohead`/`skillgap`, README 132 lines, `bidders.html` 508 lines, nothing else modified |
 | `sed`/`grep` on `NafezlyDetailParser.cs:154-158,390-428`, `SourceCapabilities.cs`, `SqliteConnectionFactory.cs:318-330` | Re-check the agents' load-bearing citations before publishing them | Offer-row count is the only bidder use; owner rating/completed stay null **by an explicit code comment**; `HasSupervisedFlag: false` on both; owner columns exist |
 | `grep -o 'data-score=…' / 'data-type_id=…' / 'avatars/small/[0-9]*_' detail-open.html` | Bidder-row reality | `data-score="38.297872340426"`, `data-type_id="422278"`, avatar ids `318530_…`, `332228_…`, `307293_…`; **72** `offer-order` blocks; **150** `js-profile-app-gate` anchors |
-| `grep -rl "data-bid-item" tools/ParserTests/Fixtures/` | Mostaql count proof | **Empty** — no fixture anywhere contains it |
+| `grep -rl "data-bid-item" apps/admin/tools/ParserTests/Fixtures/` | Mostaql count proof | **Empty** — no fixture anywhere contains it |
 | python context dump of `scratch/nafezly-freelancers` | How Peter was found | 24 unique slugs; Peter's card carries the `verified-nafezly-badge` with «موثوق من منصة نفذلي» |
 
 ### 2.3 Delegated read-only sweeps
@@ -255,7 +255,7 @@ session transcript only. It is nonetheless a breach of the rule this document se
 | Co-bidder slugs are free | My own `/u/<me>/offers` page exposes other freelancers' `/u/` slugs unmasked — `Marwa_Abdeltwab`, `2mostafaelsayed`, `zeyadwael2`, `Nour_Alaa_Sheir`, `SALAH10` at `scratch/offers_sample.html:1625-1809`. The scraper **discarded** these anchors. | PROVEN |
 | Bio quirks to clean | (a) `لم يكتب نبذة شخصية` prefix glued onto real text (Hazem, Khaled); (b) HTML entities `&amp;`, `&#039;` (4 of 10); (c) **all 10** bios end with a comma-joined skill-chip dump appended to the section text. | PROVEN |
 | Bio source | Normal on-page section content («نبذة عني»), **not** `meta[name=description]`. | OWNER correction, accepted |
-| Rate ceiling | 8 back-to-back fetches produced `HTTP 429` / Cloudflare **1015**; recovery needed 90 s cooldown + 40 s pacing. Recorded operational lesson: *"keep well under 8 req/min sustained with backoff on 429."* | PROVEN (`tools/ParserTests/Fixtures/nafezly/capture-manifest.md:20-24`) |
+| Rate ceiling | 8 back-to-back fetches produced `HTTP 429` / Cloudflare **1015**; recovery needed 90 s cooldown + 40 s pacing. Recorded operational lesson: *"keep well under 8 req/min sustained with backoff on 429."* | PROVEN (`apps/admin/tools/ParserTests/Fixtures/nafezly/capture-manifest.md:20-24`) |
 | **Mostaql bot filter is AWS WAF, not Cloudflare — only on `/u/`, and passable with a one-time token** | `GET /u/{username}` from a plain client returns **HTTP 202 with a 1,983-byte JS challenge** (`window.gokuProps`) both anonymously and with a live session. Not a Cloudflare 429 class problem, and not permanent: mint `aws-waf-token` once in any JS engine, carry it, and the page serves normally (236 KB with a session, 129 KB without — same fields). Every other route (`/projects`, `/project/…`, `/freelancers`, `/portfolios`, `/dashboard/*`) serves full HTML to a plain client. Port spec **R1.10**, mechanism **§4.8** | PROVEN 2026-11-04, **corrected 2026-11-05** (`scratch/mostaql/u_owner.html`, `pw_u_YElmelegy_{auth,noauth}.html`) |
 | **Mostaql's real session cookie is `mostaqlweb`** | `Set-Cookie` on every anonymous fetch: `mostaqlweb`, `XSRF-TOKEN` (Laravel), plus `AWSALB`/`AWSALBCORS` stickiness. `MostaqlSource.cs:84` declares `mostaql_session`, and `SettingsViewModel.cs:140,143` uses that name to wrap a **bare pasted value** into `name=value` — so a user who pastes their `mostaqlweb` value gets it stored under a name the site ignores, and every session-gated fetch silently degrades to the logged-out shell. | PROVEN (fetch) + CITED (`SettingsViewModel.cs:125-143`) |
 | **A dead Mostaql session is HTTP 200** | Session-gated routes answer **200 with a 2,219-byte `accounts.hsoub.com` SPA shell** whose only text is «حسابات حسوب — جميع منتجات حسوب في مكان واحد» and "You need to enable JavaScript to run this app". No 401, no 302, no HTML redirect. Status code alone cannot detect expiry — this is the Mostaql instance of the Nafezly "a dead cookie looks like a successful scrape" class. | PROVEN (`scratch/mostaql/anon_my_bids.html`) |
@@ -446,7 +446,7 @@ proposal count was never believed (§4.1, now unblocked).
 So the honest summary of "how to get Mostaql's data": **anonymous HTML already contains everything the
 score needs except my bid amounts; the blocker is not privilege, it is four selector strings.**
 
-**MEASURED 2026-11-05 — this section's causal claim was an inference and is CORRECTED (see C15).** The audit counted selector strings and concluded the owner stats “resolve to null in production.” It never ran the parser. A real-capture fixture (`tools/ParserTests/Fixtures/mostaql/detail_anon_1271465.html`, structure-only excerpt) now drives `DetailParser.Parse` in the gate, and the four fields resolve correctly: hire rate, open projects, in-progress, ongoing communications and skills all parse — because `HtmlStructureEngine.cs:151` takes the **primary `<table>` branch** (`OwnerStatsTableClassSubstring`) and reads the `<tr><td><td>` pairs; the `justify-between` string at `:169` is only a **fallback** reached when the table branch finds nothing. So `justify-between` being dead does not make these fields null on table-shaped pages. Remaining true points: `data-user-id` is genuinely absent so `OwnerId` stays a masked-name hash (recorded as a design fact, not a bug); skill hrefs are dead on detail pages but skills come from list text and parse fine; attachment selectors are untestable anonymously. The fallback is NOT rewritten here because no div-shaped real page was captured to prove the rewrite would help — changing it blind would be an unverified edit against a hypothetical. If a future capture shows a non-table owner card, fix the fallback then, test-first.
+**MEASURED 2026-11-05 — this section's causal claim was an inference and is CORRECTED (see C15).** The audit counted selector strings and concluded the owner stats “resolve to null in production.” It never ran the parser. A real-capture fixture (`apps/admin/tools/ParserTests/Fixtures/mostaql/detail_anon_1271465.html`, structure-only excerpt) now drives `DetailParser.Parse` in the gate, and the four fields resolve correctly: hire rate, open projects, in-progress, ongoing communications and skills all parse — because `HtmlStructureEngine.cs:151` takes the **primary `<table>` branch** (`OwnerStatsTableClassSubstring`) and reads the `<tr><td><td>` pairs; the `justify-between` string at `:169` is only a **fallback** reached when the table branch finds nothing. So `justify-between` being dead does not make these fields null on table-shaped pages. Remaining true points: `data-user-id` is genuinely absent so `OwnerId` stays a masked-name hash (recorded as a design fact, not a bug); skill hrefs are dead on detail pages but skills come from list text and parse fine; attachment selectors are untestable anonymously. The fallback is NOT rewritten here because no div-shaped real page was captured to prove the rewrite would help — changing it blind would be an unverified edit against a hypothetical. If a future capture shows a non-table owner card, fix the fallback then, test-first.
 
 ### 4.8 Mostaql freelancer profile field set — prior art, and how to reach it
 
@@ -683,7 +683,7 @@ engine — see D53.
 7. **R4.7** Weight **values** are deferred to a later experiment (§9.2). "Experiment" is still undefined.
 8. **R4.8** Sorting by the score **must remain a user action**. The feed carries a binding ordering
    invariant — *a live feed must not change the rank of rows already on screen without user intent*
-   (`docs/postmoterm/feed-vanishing-project-cards-2026-11-01.md` §16 A5, the dev80 fix). Auto-ranking by
+   (`apps/maui/docs/postmoterm/feed-vanishing-project-cards-2026-11-01.md` §16 A5, the dev80 fix). Auto-ranking by
    score reopens exactly that bug class.
 9. **R4.9** Mostaql's pill **does not ship in v1** until one real Mostaql page proves its bid count is
    extractable. This **supersedes** the earlier "both sources" ruling for the pill specifically.
@@ -773,7 +773,7 @@ engine — see D53.
    through `ScopedSettings`.
 6. Channel-isolated OS identities derive only from `Core/Platform/ChannelIdentity.cs`.
 7. Never paste, log or commit a cookie, secret or user row.
-8. `powershell -File tools\quality-gate.ps1` must pass; a new invariant goes into `tools/ParserTests`
+8. `powershell -File tools\quality-gate.ps1` must pass; a new invariant goes into `apps/admin/tools/ParserTests`
    with a `scanned >= N` anti-vacuity floor.
 9. Capability gating rule: **absent = the section is never rendered, never rendered empty**
    (`SourceCapabilities.cs:5-6`, enforced at `DetailSchemaRenderer.cs:142-148`,
@@ -864,7 +864,7 @@ Weights are placeholders pending §9.2. "Evidence" uses §4's provenance levels.
    depend on the viewer. Verified: 0 traces remain, `README.md` back to 132 lines, `bidders.html`
    untouched at 508 lines.
 6. **Session-key artwork, placed 2026-11-04** — `Resources/Images/Analysis/` (the glob at
-   `MostaqlK.csproj:94` needs no project edit; the folder carries its own `PROMPT.txt` with both prompts and
+   `apps/maui/MostaqlK.csproj:94` needs no project edit; the folder carries its own `PROMPT.txt` with both prompts and
    the mapping). The metaphor has two states and each image belongs to one:
    **`analysis_key_offer.png`** (upright, holding the card *and* the key, gate shut but glowing) is the
    **invitation**, rendered on `profile.html`'s connect state `?cookies=false` above the paste box;
@@ -1105,7 +1105,7 @@ open unless it says so):
     sub-line, which used to type «السعودية · عضو منذ سنتين · منذ ٣ دقائق» beside a fixture that said
     something else; it now derives from `SITE_READ` so the page cannot hold two truths about one profile
     (the same lesson the bidder-count guard learned). **Method note that came out of the same pass:**
-    `tools/parity_check.py` now reports the best-fit content offset (`dy`/`dx` + raw-vs-aligned mean abs
+    `apps/maui/tools/parity_check.py` now reports the best-fit content offset (`dy`/`dx` + raw-vs-aligned mean abs
     diff) before it reports any score, because for two commits a ~80px vertical drift — the app's own
     title bar plus a band that had grown — was being read as "the components are wrong". A similarity
     number cannot tell a wrong control apart from a correct control drawn 80px lower; the offset line can.
@@ -1187,7 +1187,7 @@ open unless it says so):
 CI has been red on **every** run since 2026-08-26 (39 failures / 5 successes in the last 100) and **no
 release has published since v1.0.3**, for three mechanical reasons, each confirmed against the actual
 Actions log: the `quality` job runs on `ubuntu-latest` while two ParserTests checks assume Windows paths
-(`tools/ParserTests/Program.cs:1761,1764` backslash allowlist keys vs `Path.GetRelativePath`;
+(`apps/admin/tools/ParserTests/Program.cs:1761,1764` backslash allowlist keys vs `Path.GetRelativePath`;
 `:3506` asserts `C:\temp\hero.png → file:///C:/temp/hero.png`) — `TOTAL: 614 passed, 2 failed`; and
 `scripts/github-release.ps1:101-106` splats an **array**, so the literal `"-Type"` binds positionally to
 a `ValidateSet("Portable","Directory")` parameter. `CrashPathTests` never executes in CI at all. The
@@ -1209,7 +1209,7 @@ bug, all three corrupt what the shipped app shows or stores today, and none is f
    country at all. See correction **C10**.
 
 A fourth item is a testing gap rather than a defect: every Mostaql assertion in
-`tools/ParserTests/Fixtures/` is against hand-authored markup (`project_current_markup.html:2-9` admits
+`apps/admin/tools/ParserTests/Fixtures/` is against hand-authored markup (`project_current_markup.html:2-9` admits
 it). The 21 real pages in `scratch/mostaql/` are the first real Mostaql evidence this repo has held;
 promoting two or three of them into fixtures would move §4.1 and §4.4 from *measured in a scratch
 directory* to *enforced by the gate*. That is a change to what the gate proves, so it is the owner's
@@ -1248,7 +1248,7 @@ The design is settled except for this list, ordered by what blocks what.
    attachment attributes. Until they are fixed, a Mostaql "success" legitimately carries NULLs that the
    snapshot rule (D39) must not let overwrite good values.
 4. **Real fixtures first** (D48): promote 2–3 captured Mostaql pages into
-   `tools/ParserTests/Fixtures/mostaql/` with `.meta.json`, values scrubbed, *before* touching the parser —
+   `apps/admin/tools/ParserTests/Fixtures/mostaql/` with `.meta.json`, values scrubbed, *before* touching the parser —
    otherwise the gate keeps proving markup that was authored to match it.
 5. **Schema work**: `profile_snapshots` (R2.8), the per-project bidder table (R3.4), structured
    skills/interests (R2.1), `PRAGMA user_version` 5 → 6 (R2.7). The avatar file must join the `AppPaths`
@@ -1326,7 +1326,7 @@ Recorded because a design doc that lists only the winners hides the trade-offs.
 | C5 | Client-quality factors are "free, already in the `owners` table" | **False for Nafezly** — those columns are null in every real scrape by an explicit parser comment; client quality is session-gated there and synthetic-proven on Mostaql | **My error**, caught by the field-matrix sweep and re-verified by direct read (§4.5) |
 | C6 | 50 offers lack dates because the site withholds them | Dates **are** on the page (`منذ 14 ساعة` etc.); the scraper's selector missed them. Budget is genuinely absent — a different conclusion for each field | Direct grep of `scratch/offers_sample.html` |
 | C7 | The GitHub token was expired | It is valid; the empty output was `gh run view --log`, and `gh api …/logs` returned the failure text fine | `gh auth status` |
-| C8 | v3's `LayerResolver` governs the platform split (stated in `AGENTS.md`) | `Resolve<T>` has **zero app callers** — only `tools/ParserTests`; the real split is `.Windows.cs` partials + `#if` + csproj `Channel` | `exmaine` sweep, **CITED not re-verified** |
+| C8 | v3's `LayerResolver` governs the platform split (stated in `AGENTS.md`) | `Resolve<T>` has **zero app callers** — only `apps/admin/tools/ParserTests`; the real split is `.Windows.cs` partials + `#if` + csproj `Channel` | `exmaine` sweep, **CITED not re-verified** |
 | C9 | Mostaql budgets are in riyal, per `CurrencySuffix => "ر.س"` | They are **USD** — real pages print `الميزانية $100.00 - $250.00`, and the declared suffix is appended to that string in the UI | Direct read of `scratch/mostaql/proj_detail.html`, `anon_proj_1271465.html` (2026-11-04) |
 | C10 | `OwnerFallbackMeta` «السعودية • عضو منذ 2021» is a fallback describing the client | It is **invented data rendered as fact** whenever the parser returns no owner meta. The real page carries `تاريخ التسجيل 13 يناير 2015` and no country; the reason the parser returns nothing is the `justify-between` selector defect (§4.7) | Direct read of the real owner card + `ProjectCardViewModel.cs:194` (2026-11-04) |
 | C11 | Mostaql freelancer profiles need a session, or are simply "less" than Nafezly's | `/u/` is blocked by **AWS WAF at HTTP 202 for everyone**, session or not; the data is instead **anonymous on `/freelancers`**, where it includes two fields Nafezly does not publish (completion rate, live presence) | `scratch/mostaql/u_owner.html`, `mq_u_freelancer.html`, `anon_freelancers.html` (2026-11-04) — **SUPERSEDED next day by C12** |

@@ -223,7 +223,7 @@ To execute full implementation phases without regressions or visual drift, we de
 
 1. **Master Orchestrator Role**:
    - Holds exclusive control of the delivery checklist; subagents cannot tick items.
-   - Enforces zero-regression builds (`dotnet build MostaqlK.csproj -f net10.0-windows10.0.19041.0 -c Debug` with 0 warnings and 0 errors).
+   - Enforces zero-regression builds (`dotnet build apps/maui/MostaqlK.csproj -f net10.0-windows10.0.19041.0 -c Debug` with 0 warnings and 0 errors).
    - Rejects any code introducing inline `#if` directives in shared files or bypassing `UNITS.md`.
 2. **Slave Subagents Role (Gemini 3.7 Flash)**:
    - Inspects explicit HTML/CSS mockups in `.repertoire/design/postmvp/mobile/` before writing any XAML or C#.

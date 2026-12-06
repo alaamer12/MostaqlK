@@ -2,6 +2,8 @@
 
 The native `.NET MAUI` client for MostaqlK (Windows desktop primary target, plus Android / iOS / MacCatalyst). Monitors multiple freelance platforms (`mostaql.com`, `nafezly.com`), enriches project details through the shared `MostaqlK.Engine`, stores data locally in SQLite (`FTS5`), and delivers native desktop toast notifications.
 
+**Version:** `MAJOR.MINOR.PATCH.TAG{n}` lives in `MostaqlK.csproj` (`ApplicationDisplayVersion`/`ApplicationVersion`); CI publishes canary prereleases and stable releases per branch. Release history: [`CHANGELOG.md`](CHANGELOG.md) (this directory). Postmortems: [`docs/postmoterm/`](docs/postmoterm/); agent notes: [`docs/skill/`](docs/skill/); app ADR: [`docs/adr/`](docs/adr/).
+
 ## Quick Start
 
 From the repository root:

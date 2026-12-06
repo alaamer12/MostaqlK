@@ -1,6 +1,6 @@
 # V2 Product Documentation
 
-[← Back to Base Product](../base/product/README.md)
+[← Back to Base Product](../../base/product/README.md)
 
 This directory contains product requirements for the V2 features.
 

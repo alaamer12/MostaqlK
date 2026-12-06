@@ -24,4 +24,4 @@ Fresh installs never replay steps: `InitialSchemaSql` (version 0) already lands 
 
 Adding a step: create `NNNN_name.sql` here, add the matching constant + `else if
 (currentVersion == N-1)` branch in `EnsureSchema`, bump `CurrentSchemaVersion`, extend
-`tools/DbMigrationTests` with an upgrade assertion, and update the table above.
+`apps/maui/tools/DbMigrationTests` with an upgrade assertion, and update the table above.

@@ -1,7 +1,7 @@
 - name: Product
   items:
     - name: Product Overview
-      href: PRODUCT.md
+      href: ../apps/maui/docs/PRODUCT.md
     - name: Units Catalog
       href: UNITS.md
 - name: Architecture
@@ -11,7 +11,7 @@
     - name: Single Ground Architecture Blueprint
       href: single-ground-architecture-blueprint.md
     - name: Table Reference
-      href: table-reference.md
+      href: ../apps/maui/docs/table-reference.md
 - name: ADRs
   items:
     - name: ADR-0001 Storage Engine
@@ -19,7 +19,7 @@
     - name: ADR-0002 Shared Engine, Separate Runtimes
       href: adr/ADR-0002-shared-engine-separate-runtimes.md
     - name: ADR-0003 Admin Storage and Lifecycle
-      href: adr/ADR-0003-admin-storage-and-lifecycle.md
+      href: ../apps/admin/docs/adr/ADR-0003-admin-storage-and-lifecycle.md
     - name: ADR-0004 Source Settings, Currency and Secrets
       href: adr/ADR-0004-source-settings-currency-and-secrets.md
     - name: ADR-0005 Safe Scheduler and Rate Policy
@@ -29,100 +29,62 @@
     - name: ADR-0007 Data Access Ownership
       href: adr/ADR-0007-data-access-ownership.md
     - name: ADR-0008 Admin Security and Audit
-      href: adr/ADR-0008-admin-security-and-audit.md
+      href: ../apps/admin/docs/adr/ADR-0008-admin-security-and-audit.md
     - name: ADR-0009 Admin UI and State Contract
-      href: adr/ADR-0009-admin-ui-and-state-contract.md
+      href: ../apps/admin/docs/adr/ADR-0009-admin-ui-and-state-contract.md
     - name: ADR-0010 Analytics Archive and Export
-      href: adr/ADR-0010-analytics-archive-and-export.md
+      href: ../apps/admin/docs/adr/ADR-0010-analytics-archive-and-export.md
     - name: ADR-0011 Deployment, Memory and Health
-      href: adr/ADR-0011-deployment-memory-and-health.md
+      href: ../apps/admin/docs/adr/ADR-0011-deployment-memory-and-health.md
     - name: ADR-0012 Verification and Production Evidence
-      href: adr/ADR-0012-verification-and-production-evidence.md
+      href: ../apps/admin/docs/adr/ADR-0012-verification-and-production-evidence.md
     - name: ADR-0013 Canary Hardening and Safe Verification
-      href: adr/ADR-0013-canary-hardening-and-safe-verification.md
+      href: ../apps/admin/docs/adr/ADR-0013-canary-hardening-and-safe-verification.md
     - name: ADR-0014 Hangfire Background Jobs
-      href: adr/ADR-0014-hangfire-background-jobs.md
+      href: ../apps/admin/docs/adr/ADR-0014-hangfire-background-jobs.md
     - name: ADR-0015 DuckDB Preview Package Exception
-      href: adr/ADR-0015-duckdb-preview-exception.md
+      href: ../apps/admin/docs/adr/ADR-0015-duckdb-preview-exception.md
     - name: ADR-0016 Cross-Source Row Identity
       href: adr/ADR-0016-cross-source-row-identity.md
     - name: ADR-0017 Unused Admin Dependencies
-      href: adr/ADR-0017-unused-admin-dependencies.md
+      href: ../apps/admin/docs/adr/ADR-0017-unused-admin-dependencies.md
     - name: ADR-0018 Visual Gate Policy
-      href: adr/ADR-0018-visual-gate-policy.md
+      href: ../apps/admin/docs/adr/ADR-0018-visual-gate-policy.md
     - name: ADR-0019 Exports Refuse While a Projection Rebuild Runs
-      href: adr/ADR-0019-export-availability-during-rebuild.md
+      href: ../apps/admin/docs/adr/ADR-0019-export-availability-during-rebuild.md
     - name: ADR-0020 Mobile Pages Lead With Data
-      href: adr/ADR-0020-mobile-data-first-composition.md
+      href: ../apps/maui/docs/adr/ADR-0020-mobile-data-first-composition.md
 - name: Deployment
   items:
     - name: Running the Admin on Railway
-      href: deployment/railway.md
-- name: Requirements
+      href: ../apps/admin/docs/deployment/railway.md
+- name: Run State
   items:
-    - name: Blazor Admin Refactoring Plan
-      href: requirements/mostaql-scraper/mostaqlk_blazor_admin_refactoring_plan.md
-    - name: Admin Tech Stack
-      href: requirements/mostaql-scraper/mostaqlk_admin_tech_stack.md
-    - name: Analytics Database (DuckDB 2.0) Architecture
-      href: requirements/mostaql-scraper/mostaqlk_admin_analytics_database_duckdb_2_0_architecture.md
-    - name: Scheduled Background Jobs
-      href: requirements/mostaql-scraper/mostaqlk_admin_scheduled_background_jobs.md
-    - name: UI Stack, Charting and Architecture
-      href: requirements/mostaql-scraper/mostaqlk_admin_ui_stack_charting_architecture.md
-    - name: Anti-Starvation DWRR Load Balancer and Lifecycle Scheduler
-      href: requirements/mostaql-scraper/mostaqlk_anti_starvation_dwrr_load_balancer_lifecycle_scheduler.md
-    - name: Complete Market Intelligence Analytics Catalog
-      href: requirements/mostaql-scraper/mostaqlk_complete_market_intelligence_analytics_catalog.md
-    - name: Scraper Consistency Hardening Playbook
-      href: requirements/mostaql-scraper/mostaqlk_scraper_consistency_hardening_playbook.md
-    - name: Production Dashboard Mockup (visual reference)
-      href: requirements/mostaql-scraper/mostaqlk_admin_production_dashboard_mockup-v2.html
-- name: Verification
-  items:
-    - name: Blazor Admin Delivery Report
-      href: verification/blazor-admin-delivery.md
-    - name: Requirement Interrogation Record
-      href: verification/requirement-interrogation.md
-    - name: Run State and Decision Log
-      href: decisions/states.md
+    - name: Decision Log
+      href: ../apps/admin/docs/decisions/states.md
 - name: Postmortems
   items:
+    - name: Animation Tick Fail-Fast
+      href: ../apps/maui/docs/postmoterm/animation-tick-failfast-2026-10-28.md
+    - name: Feed Vanishing Project Cards
+      href: ../apps/maui/docs/postmoterm/feed-vanishing-project-cards-2026-11-01.md
     - name: Long-Idle Background Crash (Full Investigation)
-      href: postmoterm/long-idle-background-crash-full-investigation.md
+      href: ../apps/maui/docs/postmoterm/long-idle-background-crash-full-investigation.md
     - name: Long-Idle Background Crash (Postmortem)
-      href: postmoterm/long-idle-background-crash-postmortem.md
+      href: ../apps/maui/docs/postmoterm/long-idle-background-crash-postmortem.md
     - name: Onboarding Icon Crash Report
-      href: postmoterm/onboarding-icon-crash-report.md
+      href: ../apps/maui/docs/postmoterm/onboarding-icon-crash-report.md
+    - name: Published Layout Dispatcher Fail-Fast
+      href: ../apps/maui/docs/postmoterm/published-layout-dispatcher-failfast-2026-10-28.md
+    - name: Radar IterationCount Stowed Fail-Fast
+      href: ../apps/maui/docs/postmoterm/radar-iterationcount-stow-failfast-2026-10-31.md
     - name: Windows Single-File Portable Postmortem
-      href: postmoterm/windows-single-file-portable-postmortem.md
+      href: ../apps/maui/docs/postmoterm/windows-single-file-portable-postmortem.md
     - name: Windows Single-File Temp Eviction and Native Crash Handling
-      href: postmoterm/windows-single-file-temp-eviction-and-native-crash-handling.md
-- name: Agents & Audits
-  items:
-    - name: Master Plan Checklist
-      href: agents/master-plan-checklist.md
-    - name: Mobile Readiness
-      items:
-        - name: Abstraction Findings 3
-          href: agents/mobile-readiness/abstraction-findings-3.md
-        - name: Abstraction Findings 4
-          href: agents/mobile-readiness/abstraction-findings-4.md
-        - name: Cross-Platform Findings 1
-          href: agents/mobile-readiness/cross-platform-findings-1.md
-        - name: Cross-Platform Findings 2
-          href: agents/mobile-readiness/cross-platform-findings-2.md
-        - name: IF-Windows Audit
-          href: agents/mobile-readiness/if-windows-audit.md
-        - name: Parity Findings
-          href: agents/mobile-readiness/parity-findings.md
-        - name: Refactor Backlog
-          href: agents/mobile-readiness/refactor-backlog.md
-        - name: Windows Workaround Findings
-          href: agents/mobile-readiness/windows-workaround-findings.md
+      href: ../apps/maui/docs/postmoterm/windows-single-file-temp-eviction-and-native-crash-handling.md
 - name: Skills & Reference
   items:
     - name: Error Handling Audit
-      href: skill/error-handling-audit.md
+      href: ../apps/maui/docs/skill/error-handling-audit.md
     - name: MAUI Phone Development Parity
-      href: skill/maui_phone_development_parity.md
+      href: ../apps/maui/docs/skill/maui_phone_development_parity.md

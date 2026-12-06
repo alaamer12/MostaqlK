@@ -83,4 +83,4 @@ While `InFlightTracker` maintains the active in-memory state for thread-safe dif
 2. **On Success**: IDs are removed from the backlog after successful enrichment and DB commit.
 3. **On Startup**: The app re-hydrates the discovery queue from the persistent backlog.
 
-This ensures that projects are never "lost" if the application is closed while they are in the queue, even if they move off the first page of the Mostaql feed before the next launch. See [`docs/PIPELINE_DESIGN.md`](../../../docs/PIPELINE_DESIGN.md) for full implementation details.
+This ensures that projects are never "lost" if the application is closed while they are in the queue, even if they move off the first page of the Mostaql feed before the next launch. The pipeline-level write-up lives in [`../../base/product/architecture-pipeline.md`](../../base/product/architecture-pipeline.md).

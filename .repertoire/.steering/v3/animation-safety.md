@@ -1,6 +1,6 @@
 # Animation Safety (binding) — postmortem guardrail
 
-Source of truth: `docs/postmoterm/long-idle-background-crash-full-investigation.md`.
+Source of truth: `apps/maui/docs/postmoterm/long-idle-background-crash-full-investigation.md`.
 Short version: on Windows, every MAUI transform animation frame allocates native WinUI
 `CompositeTransform`/`ScaleTransform` objects; when the CLR **finalizer thread** later
 releases them off the UI dispatcher, WinUI fail-fasts the process (`0xC000027B`, inner
@@ -50,7 +50,7 @@ hidden-to-tray), the out-of-process watchdog, and the heartbeat log.
 7. **A `catch` that abandons a native/composition object is itself a crash class — it must take
    ownership before the risky call, dispose on failure, reset the caller's state flag, and name
    the fault through `InteractionLogger.Fault`.** Proven by the dev69→dev70 incident
-   (`docs/postmoterm/radar-iterationcount-stow-failfast-2026-10-31.md`): a swallowed throw from a
+   (`apps/maui/docs/postmoterm/radar-iterationcount-stow-failfast-2026-10-31.md`): a swallowed throw from a
    composition-animation setter looked like a safe guard, but it orphaned a half-built
    `KeyFrameAnimation` on every retry (off-thread finalization — the documented §10 fuel) and left
    the caller's "rotating" flag set, so the retry storm ran for nine days with the only visible

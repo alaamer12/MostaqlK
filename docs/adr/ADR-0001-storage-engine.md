@@ -186,4 +186,4 @@ These cover the fields exposed by the query builder and ensure filtered + sorted
 - [`.repertoire/.steering/base/product/data-model-schema.md`](../../.repertoire/.steering/base/product/data-model-schema.md) — full schema definition
 - [`.repertoire/.steering/base/product/architecture-pipeline.md`](../../.repertoire/.steering/base/product/architecture-pipeline.md) — the pipeline the storage engine feeds (this replaced the earlier `search-and-filtering` doc)
 - [`.repertoire/.steering/v1/tech/concurrency-model.md`](../../.repertoire/.steering/v1/tech/concurrency-model.md) — concurrent access patterns that WAL mode addresses
-- [`.repertoire/progress/blazor-admin-production-plan.md`](../../.repertoire/progress/blazor-admin-production-plan.md) — the development plan referencing this decision (moved out of `docs/adr/plan.md`)
+- `.repertoire/progress/blazor-admin-production-plan.md` — the development plan referencing this decision (moved out of `docs/adr/plan.md`; file later removed from the tree — see git history)

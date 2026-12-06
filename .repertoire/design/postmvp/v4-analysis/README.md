@@ -1,8 +1,8 @@
 # V4 — Analysis surfaces (Mostaql + Nafezly)
 
 > **→ Implementation requirements live in
-> [`.repertoire/.steering/v4/competitor-analysis-requirements.md`](../../.steering/v4/competitor-analysis-requirements.md)**,
-> indexed by [`.steering/v4/README.md`](../../.steering/v4/README.md) — read them before writing any code;
+> [`.repertoire/.steering/v4/competitor-analysis-requirements.md`](../../../.steering/v4/competitor-analysis-requirements.md)**,
+> indexed by [`.steering/v4/README.md`](../../../.steering/v4/README.md) — read them before writing any code;
 > they supersede improvisation.
 
 Design for v4: the app already watches both platforms; v4 makes it **know the user** — their skills, their

@@ -1221,7 +1221,7 @@ Task RecordScrolledPastAsync(long projectId, CancellationToken cancellationToken
 /// <remarks>
 /// This is the only INSERT operation on the <c>projects</c> table.
 /// The no-update policy means rows are never modified once committed.
-/// See <c>docs/sql-conventions.md §7</c>.
+/// See <c>.repertoire/.steering/base/tech/sql-conventions.md §7</c>.
 /// </remarks>
 Task<bool> TryInsertAsync(NewProject project, CancellationToken cancellationToken = default);
 ```
