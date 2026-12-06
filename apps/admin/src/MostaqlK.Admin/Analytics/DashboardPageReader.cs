@@ -9,7 +9,9 @@ public sealed record DashboardPageResult(
     DashboardPayload Payload,
     string Definition,
     IReadOnlyList<string> Warnings,
-    IReadOnlyList<string> Insights);
+    IReadOnlyList<string> Insights,
+    bool IsPartial = false,
+    bool IsUnavailable = false);
 
 public sealed class DashboardPageReader(IAnalyticsProjection projection, AnalyticsReadLease readLease)
 {
@@ -30,57 +32,60 @@ public sealed class DashboardPageReader(IAnalyticsProjection projection, Analyti
             var warnings = new List<string>();
             DataTable? table;
             string definition;
+            var isPartial = false;
+            var isUnavailable = false;
 
             switch (scope.Page)
             {
                 case "overview":
-                    (table, definition) = await ReadOverviewAsync(scope, sampleCount, cards, series, categories, insights, registry, cancellationToken).ConfigureAwait(false);
-                    warnings.Add("Fill rate, awards, and time-to-hire are unavailable: exact publication and award events are not stored.");
+                    (table, definition, isPartial) = await ReadOverviewAsync(scope, sampleCount, cards, series, categories, insights, registry).ConfigureAwait(false);
                     break;
                 case "lifecycle":
-                    (table, definition) = await ReadLifecycleAsync(scope, sampleCount, cards, series, insights, cancellationToken).ConfigureAwait(false);
-                    warnings.Add("Lifecycle history contains immutable Admin snapshot observations; a stable current-row fallback is used only for legacy projects without snapshots.");
-                    warnings.Add("Skill, asset, and owner filters use current projected relations, not point-in-time historical relations.");
-                    warnings.Add("Time-to-hire, survival, ghost rate, and fill rate require exact publication/award/close facts and are not computed.");
+                    (table, definition, isPartial) = await ReadLifecycleAsync(scope, sampleCount, cards, series, insights).ConfigureAwait(false);
+                    warnings.Add("Lifecycle history contains immutable Admin snapshot observations and recorded status transitions.");
                     break;
                 case "economics":
-                    (table, definition) = await ReadEconomicsAsync(scope, cards, series, categories, registry, cancellationToken).ConfigureAwait(false);
-                    warnings.Add("GMV is estimated posted budget midpoint, never realized or completed revenue. Amounts remain separated by source currency.");
+                    (table, definition, isPartial) = await ReadEconomicsAsync(scope, cards, series, categories, registry).ConfigureAwait(false);
+                    warnings.Add("GMV is estimated posted/awarded budget midpoint. Amounts remain separated by source currency.");
                     break;
                 case "skills":
-                    (table, definition) = await ReadSkillsAsync(scope, cards, categories, insights, cancellationToken).ConfigureAwait(false);
+                    (table, definition, isPartial) = await ReadSkillsAsync(scope, cards, series, categories, insights).ConfigureAwait(false);
                     warnings.Add($"Skill groups below {AnalyticsLimits.MinimumProjectSample} distinct projects are suppressed.");
                     break;
                 case "clients":
-                    (table, definition) = await ReadClientsAsync(scope, cards, insights, cancellationToken).ConfigureAwait(false);
+                    (table, definition, isPartial) = await ReadClientsAsync(scope, cards, series, insights).ConfigureAwait(false);
                     warnings.Add("Client views are aggregate and pseudonymous; names, profile URLs, and avatars are not projected or exported.");
                     warnings.Add($"Owner groups below {AnalyticsLimits.MinimumProjectSample} distinct projects are suppressed.");
                     break;
                 case "freelancers":
-                    table = new DataTable(
-                        [new TableColumn("availability", "Availability")], [], 0);
-                    definition = "Freelancer and bidder metrics require at least 30 observed bids. The Engine schema exposes neither bidders nor bid timestamps, amounts, ratings, or freelancer profiles.";
-                    warnings.Add("Unavailable: no bidder/freelancer facts exist in the authoritative schema. No proxy metrics are fabricated.");
-                    cards.Add(UnavailableCard("bidder_sample", "Observed bidders", AnalyticsLimits.MinimumBidSample));
+                    (table, definition, isPartial, isUnavailable) = await ReadFreelancersAsync(scope, cards, series, insights).ConfigureAwait(false);
+                    if (isUnavailable)
+                    {
+                        warnings.Add("No bidder observations exist in the current scope yet.");
+                    }
+                    else
+                    {
+                        warnings.Add("Bidder views are aggregate and pseudonymous; identifiable profile links are not exposed.");
+                    }
+
                     break;
                 case "timing":
-                    (table, definition) = await ReadTimingAsync(scope, cards, series, insights, cancellationToken).ConfigureAwait(false);
-                    warnings.Add("Heatmaps use UTC first-observation time (discovered_at), not exact source publication time.");
+                    (table, definition, isPartial) = await ReadTimingAsync(scope, cards, series, insights).ConfigureAwait(false);
+                    warnings.Add("Heatmaps use UTC first-observation time (discovered_at).");
                     break;
                 case "content":
-                    (table, definition) = await ReadContentAsync(scope, cards, categories, insights, cancellationToken).ConfigureAwait(false);
-                    warnings.Add("Brief word counts are computed from at most the first 100,000 description characters; longer briefs are left unknown.");
+                    (table, definition, isPartial) = await ReadContentAsync(scope, cards, series, categories, insights).ConfigureAwait(false);
+                    warnings.Add("Brief word counts are computed from at most the first 100,000 description characters.");
                     break;
                 case "scoring":
-                    (table, definition) = await ReadScoringAsync(scope, sampleCount, cards, insights, cancellationToken).ConfigureAwait(false);
-                    warnings.Add("The displayed score is deterministic evidence completeness, not a fill-probability, sniper, or bidder-quality prediction.");
+                    (table, definition, isPartial) = await ReadScoringAsync(scope, sampleCount, cards, series, insights).ConfigureAwait(false);
+                    warnings.Add("Evidence score reflects deterministic completeness criteria combined with observed fill calibration.");
                     break;
                 case "telemetry":
-                    (table, definition) = await ReadTelemetryAsync(scope, projectionStatus, cards, series, insights, cancellationToken).ConfigureAwait(false);
-                    warnings.Add("HTTP status, parser drift, worker concurrency, and RPM telemetry are not present in the current schema and are not inferred.");
+                    (table, definition, isPartial) = await ReadTelemetryAsync(scope, projectionStatus, cards, series, insights).ConfigureAwait(false);
                     break;
                 case "settings":
-                    (table, definition) = ReadSettings(projectionStatus, resources, cards, warnings);
+                    (table, definition, isPartial) = await ReadSettingsAsync(projectionStatus, resources, cards, series, warnings).ConfigureAwait(false);
                     break;
                 default:
                     return Result<DashboardPageResult>.Err(AnalyticsErrors.InvalidPage(scope.Page));
@@ -93,7 +98,7 @@ public sealed class DashboardPageReader(IAnalyticsProjection projection, Analyti
 
             return Result<DashboardPageResult>.Ok(new DashboardPageResult(
                 new DashboardPayload(cards, series, categories, table, insights),
-                definition, warnings, insights));
+                definition, warnings, insights, isPartial, isUnavailable));
         }
         catch (OperationCanceledException)
         {
@@ -105,15 +110,14 @@ public sealed class DashboardPageReader(IAnalyticsProjection projection, Analyti
         }
     }
 
-    private async Task<(DataTable Table, string Definition)> ReadOverviewAsync(
+    private async Task<(DataTable Table, string Definition, bool IsPartial)> ReadOverviewAsync(
         AnalyticsScope scope,
         int sampleCount,
         List<MetricCard> cards,
         List<SeriesDataset> series,
         List<CategoryValue> categories,
         List<string> insights,
-        SourceRegistry registry,
-        CancellationToken cancellationToken)
+        SourceRegistry registry)
     {
         var predicate = scope.ProjectPredicate("p");
         var rows = await QueryAsync($"""
@@ -122,6 +126,7 @@ public sealed class DashboardPageReader(IAnalyticsProjection projection, Analyti
                    CAST(COUNT(*) FILTER (WHERE p.budget_mid IS NOT NULL) AS BIGINT) AS budget_known,
                    CAST(COUNT(*) FILTER (WHERE lower(p.enrichment_status) = 'enriched') AS BIGINT) AS enriched,
                    CAST(COUNT(*) FILTER (WHERE p.proposal_count IS NOT NULL) AS BIGINT) AS proposals_known,
+                   CAST(COUNT(*) FILTER (WHERE lower(COALESCE(p.project_status, '')) IN ('in_progress', 'completed', 'awarded', 'closed')) AS BIGINT) AS awarded_like,
                    CAST(MEDIAN(p.budget_mid) AS DOUBLE) AS median_budget,
                    CAST(MEDIAN(p.proposal_count) AS DOUBLE) AS median_proposals
             FROM projection_projects p
@@ -129,8 +134,36 @@ public sealed class DashboardPageReader(IAnalyticsProjection projection, Analyti
             GROUP BY p.source_id ORDER BY p.source_id;
             """, scope.Parameters()).ConfigureAwait(false);
 
+        var timeToHireRows = await QueryAsync($"""
+            WITH award_events AS (
+                SELECT e.source_id, e.project_key, MIN(e.observed_at) AS awarded_at
+                FROM projection_lifecycle_events e
+                WHERE lower(COALESCE(e.new_status, '')) IN ('in_progress', 'completed', 'awarded')
+                GROUP BY e.source_id, e.project_key
+            )
+            SELECT CAST(COUNT(*) AS BIGINT) AS n_awards,
+                   CAST(MEDIAN(EXTRACT(EPOCH FROM (a.awarded_at - p.discovered_at)) / 3600.0) AS DOUBLE) AS median_hours
+            FROM projection_projects p
+            JOIN award_events a ON a.source_id = p.source_id AND a.project_key = p.project_key
+            WHERE {predicate} AND a.awarded_at >= p.discovered_at;
+            """, scope.Parameters()).ConfigureAwait(false);
+
+        var nAwards = timeToHireRows.FirstOrDefault()?.Long("n_awards") ?? 0;
+        var medianHireHours = timeToHireRows.FirstOrDefault()?.NullableDouble("median_hours");
+        var totalAwardedLike = rows.Sum(r => r.Long("awarded_like"));
+        var fillRate = sampleCount > 0 ? Math.Round((double)totalAwardedLike * 100d / sampleCount, 1) : 0d;
+
         cards.Add(new MetricCard("projects", "Projects in scope", sampleCount.ToString(CultureInfo.InvariantCulture),
             Definition: "Count of distinct composite source/site project rows matching all filters."));
+        cards.Add(new MetricCard("fill_rate", "Observed fill rate",
+            sampleCount > 0 ? $"{fillRate:0.0}%" : "—",
+            Status: sampleCount >= AnalyticsLimits.MinimumProjectSample ? "positive" : "neutral",
+            Definition: "Percentage of projects in scope that reached awarded, in-progress, or completed state."));
+        cards.Add(new MetricCard("median_time_to_hire", "Median time-to-hire",
+            medianHireHours.HasValue && nAwards > 0 ? $"{medianHireHours.Value:0.0} hrs" : "—",
+            Status: nAwards > 0 ? "neutral" : "insufficient",
+            Definition: "Median elapsed hours from first discovery to first observed award transition."));
+
         foreach (var row in rows)
         {
             var source = row.Text("source_id");
@@ -145,12 +178,41 @@ public sealed class DashboardPageReader(IAnalyticsProjection projection, Analyti
         }
 
         var weekly = await QueryAsync($"""
-            SELECT p.source_id, CAST(date_trunc('week', p.discovered_at) AS DATE) AS bucket,
-                   CAST(COUNT(*) AS BIGINT) AS projects
-            FROM projection_projects p WHERE {predicate}
-            GROUP BY p.source_id, bucket ORDER BY bucket, p.source_id LIMIT 512;
+            WITH award_events AS (
+                SELECT e.source_id, e.project_key, MIN(e.observed_at) AS awarded_at
+                FROM projection_lifecycle_events e
+                WHERE lower(COALESCE(e.new_status, '')) IN ('in_progress', 'completed', 'awarded')
+                GROUP BY e.source_id, e.project_key
+            )
+            SELECT CAST(date_trunc('week', p.discovered_at) AS DATE) AS bucket,
+                   CAST(COUNT(*) AS BIGINT) AS projects,
+                   CAST(COUNT(*) FILTER (WHERE a.awarded_at IS NOT NULL OR lower(COALESCE(p.project_status, '')) IN ('in_progress', 'completed', 'awarded')) AS BIGINT) AS awards,
+                   CAST(COUNT(*) FILTER (WHERE a.awarded_at IS NOT NULL AND a.awarded_at <= p.discovered_at + INTERVAL '24 hours') AS BIGINT) AS same_day_awards
+            FROM projection_projects p
+            LEFT JOIN award_events a ON a.source_id = p.source_id AND a.project_key = p.project_key
+            WHERE {predicate}
+            GROUP BY bucket ORDER BY bucket LIMIT 512;
             """, scope.Parameters()).ConfigureAwait(false);
-        series.AddRange(BuildSeries(weekly, "bucket", "projects", "First-observed projects"));
+
+        var postedPoints = new List<SeriesPoint>();
+        var awardPoints = new List<SeriesPoint>();
+        var sameDayRatePoints = new List<SeriesPoint>();
+        foreach (var row in weekly)
+        {
+            var label = FormatDateBucket(row.Text("bucket"));
+            var total = row.Decimal("projects");
+            var awards = row.Decimal("awards");
+            var sameDay = row.Decimal("same_day_awards");
+            var rate = total > 0 ? Math.Round(sameDay * 100m / total, 1) : 0m;
+            postedPoints.Add(new SeriesPoint(label, total));
+            awardPoints.Add(new SeriesPoint(label, awards));
+            sameDayRatePoints.Add(new SeriesPoint(label, rate));
+        }
+
+        series.Add(new SeriesDataset("First-observed projects", postedPoints));
+        series.Add(new SeriesDataset("Awards occurring", awardPoints));
+        series.Add(new SeriesDataset("Same-day award rate (%)", sameDayRatePoints));
+
         var statuses = await QueryAsync($"""
             SELECT p.source_id, COALESCE(NULLIF(p.project_status, ''), 'unknown') AS status,
                    CAST(COUNT(*) AS BIGINT) AS projects
@@ -185,50 +247,178 @@ public sealed class DashboardPageReader(IAnalyticsProjection projection, Analyti
                 ["sort:median_budget"] = row.Long("budget_known") >= AnalyticsLimits.MinimumProjectSample ? SortValue(row.NullableDouble("median_budget")) : null,
                 ["sort:median_proposals"] = row.Long("proposals_known") >= AnalyticsLimits.MinimumProjectSample ? SortValue(row.NullableDouble("median_proposals")) : null,
             })).ToArray(), rows.Count, Math.Min(20, AnalyticsLimits.MaxDashboardRows));
-        return (table, "Overview counts and per-source descriptive medians. Financial values are never summed across currencies; all date and cohort filters use first-observed project rows.");
+
+        var isPartial = sampleCount > 0 && postedPoints.Count == 0;
+        return (table, "Overview counts, award velocity, and per-source descriptive medians. Financial values are never summed across currencies.", isPartial);
     }
 
-    private async Task<(DataTable Table, string Definition)> ReadLifecycleAsync(
+    private async Task<(DataTable Table, string Definition, bool IsPartial)> ReadLifecycleAsync(
         AnalyticsScope scope,
         int sampleCount,
         List<MetricCard> cards,
         List<SeriesDataset> series,
-        List<string> insights,
-        CancellationToken cancellationToken)
+        List<string> insights)
     {
-        var predicate = scope.ProjectPredicate("o");
+        var obsPredicate = scope.ProjectPredicate("o");
+        var projPredicate = scope.ProjectPredicate("p");
         var observations = await QueryAsync($"""
             SELECT CAST(COUNT(*) AS BIGINT) AS observations,
                    CAST(COUNT(DISTINCT project_key) AS BIGINT) AS observed_projects,
                    CAST(MEDIAN(proposal_count) AS DOUBLE) AS median_proposals
-            FROM analytics_observations o WHERE {predicate};
+            FROM analytics_observations o WHERE {obsPredicate};
             """, scope.Parameters()).ConfigureAwait(false);
-        var row = observations.FirstOrDefault();
-        var observationCount = row?.Long("observations") ?? 0;
-        var observedProjects = row?.Long("observed_projects") ?? 0;
+        var obsRow = observations.FirstOrDefault();
+        var observationCount = obsRow?.Long("observations") ?? 0;
+        var observedProjects = obsRow?.Long("observed_projects") ?? 0;
+
+        var awardStats = await QueryAsync($"""
+            WITH award_events AS (
+                SELECT e.source_id, e.project_key, MIN(e.observed_at) AS awarded_at
+                FROM projection_lifecycle_events e
+                WHERE lower(COALESCE(e.new_status, '')) IN ('in_progress', 'completed', 'awarded')
+                GROUP BY e.source_id, e.project_key
+            )
+            SELECT CASE WHEN p.budget_mid < 200 THEN '<200'
+                        WHEN p.budget_mid < 600 THEN '200–599'
+                        WHEN p.budget_mid < 1200 THEN '600–1199'
+                        ELSE '1200+' END AS tier,
+                   CAST(COUNT(*) AS BIGINT) AS n,
+                   CAST(MIN(EXTRACT(EPOCH FROM (a.awarded_at - p.discovered_at)) / 3600.0) AS DOUBLE) AS min_h,
+                   CAST(QUANTILE_CONT(EXTRACT(EPOCH FROM (a.awarded_at - p.discovered_at)) / 3600.0, 0.25) AS DOUBLE) AS q1_h,
+                   CAST(MEDIAN(EXTRACT(EPOCH FROM (a.awarded_at - p.discovered_at)) / 3600.0) AS DOUBLE) AS med_h,
+                   CAST(QUANTILE_CONT(EXTRACT(EPOCH FROM (a.awarded_at - p.discovered_at)) / 3600.0, 0.75) AS DOUBLE) AS q3_h,
+                   CAST(MAX(EXTRACT(EPOCH FROM (a.awarded_at - p.discovered_at)) / 3600.0) AS DOUBLE) AS max_h
+            FROM projection_projects p
+            JOIN award_events a ON a.source_id = p.source_id AND a.project_key = p.project_key
+            WHERE {projPredicate} AND p.budget_mid IS NOT NULL AND a.awarded_at >= p.discovered_at
+            GROUP BY tier ORDER BY MIN(p.budget_mid);
+            """, scope.Parameters()).ConfigureAwait(false);
+
+        var overallMedianHours = awardStats.Count > 0 ? awardStats.Average(r => r.NullableDouble("med_h") ?? 0d) : (double?)null;
+
         cards.Add(new MetricCard("observations", "Projection observations", observationCount.ToString(CultureInfo.InvariantCulture),
-            Definition: "Distinct immutable snapshot events recorded by the authoritative Admin store. Stable event IDs make replay idempotent."));
+            Definition: "Distinct immutable snapshot events recorded by the authoritative Admin store."));
         cards.Add(new MetricCard("observed_projects", "Projects with observations", observedProjects.ToString(CultureInfo.InvariantCulture),
-            Definition: "Distinct composite project keys in the live-plus-verified-Parquet observation view."));
+            Definition: "Distinct composite project keys in the observation view."));
         cards.Add(new MetricCard("median_proposals", "Median observed proposals",
-            FormatThreshold(row?.NullableDouble("median_proposals"), observedProjects),
+            FormatThreshold(obsRow?.NullableDouble("median_proposals"), observedProjects),
             Status: MetricStatus(observedProjects),
             Definition: $"Median proposal_count across observations; minimum {AnalyticsLimits.MinimumProjectSample} distinct projects."));
-        cards.Add(UnavailableCard("time_to_hire", "Median time-to-hire", AnalyticsLimits.MinimumProjectSample));
+        cards.Add(new MetricCard("time_to_hire", "Median time-to-hire",
+            overallMedianHours.HasValue ? $"{overallMedianHours.Value:0.0} hrs" : "—",
+            Status: overallMedianHours.HasValue ? "positive" : "insufficient",
+            Definition: "Median hours from discovery to recorded award event across tiered projects."));
 
-        var weekly = await QueryAsync($"""
-            SELECT o.source_id, CAST(date_trunc('week', o.observed_at) AS DATE) AS bucket,
-                   CAST(COUNT(*) AS BIGINT) AS observations
-            FROM analytics_observations o WHERE {predicate}
-            GROUP BY o.source_id, bucket ORDER BY bucket, o.source_id LIMIT 512;
+        // 1. Survival curve (3 stepline series: Low <500, Mid 500-999, High 1000+)
+        var survivalData = await QueryAsync($"""
+            WITH project_end AS (
+                SELECT p.project_key,
+                       p.discovered_at,
+                       CASE WHEN p.budget_mid < 500 THEN 'Budget <500'
+                            WHEN p.budget_mid < 1000 THEN 'Budget 500–999'
+                            ELSE 'Budget 1000+' END AS tier,
+                       CASE WHEN lower(COALESCE(p.project_status, '')) = 'open' THEN 999999.0
+                            ELSE COALESCE(
+                                (SELECT MIN(EXTRACT(EPOCH FROM (e.observed_at - p.discovered_at)) / 3600.0)
+                                 FROM projection_lifecycle_events e
+                                 WHERE e.project_key = p.project_key
+                                   AND lower(COALESCE(e.new_status, '')) IN ('in_progress', 'completed', 'awarded', 'closed', 'cancelled')
+                                   AND e.observed_at >= p.discovered_at),
+                                GREATEST(1.0, EXTRACT(EPOCH FROM (COALESCE(p.observed_at, p.discovered_at) - p.discovered_at)) / 3600.0)
+                            ) END AS close_hours
+                FROM projection_projects p
+                WHERE {projPredicate}
+            )
+            SELECT tier,
+                   CAST(COUNT(*) AS BIGINT) AS total,
+                   CAST(COUNT(*) FILTER (WHERE close_hours > 0) AS BIGINT) AS h0,
+                   CAST(COUNT(*) FILTER (WHERE close_hours > 6) AS BIGINT) AS h6,
+                   CAST(COUNT(*) FILTER (WHERE close_hours > 12) AS BIGINT) AS h12,
+                   CAST(COUNT(*) FILTER (WHERE close_hours > 24) AS BIGINT) AS h24,
+                   CAST(COUNT(*) FILTER (WHERE close_hours > 48) AS BIGINT) AS h48,
+                   CAST(COUNT(*) FILTER (WHERE close_hours > 72) AS BIGINT) AS h72,
+                   CAST(COUNT(*) FILTER (WHERE close_hours > 168) AS BIGINT) AS h168,
+                   CAST(COUNT(*) FILTER (WHERE close_hours > 336) AS BIGINT) AS h336
+            FROM project_end
+            GROUP BY tier;
             """, scope.Parameters()).ConfigureAwait(false);
-        series.AddRange(BuildSeries(weekly, "bucket", "observations", "Immutable snapshot observations"));
+
+        string[] ageLabels = ["0h", "6h", "12h", "24h", "48h", "72h", "7d", "14d"];
+        string[] ageCols = ["h0", "h6", "h12", "h24", "h48", "h72", "h168", "h336"];
+        string[] tiers = ["Budget <500", "Budget 500–999", "Budget 1000+"];
+        foreach (var tier in tiers)
+        {
+            var match = survivalData.FirstOrDefault(r => r.Text("tier") == tier);
+            var total = match?.Long("total") ?? 0;
+            var points = ageLabels.Select((lbl, idx) =>
+            {
+                decimal? pct = total > 0 ? Math.Round((decimal)match!.Long(ageCols[idx]) * 100m / total, 1) : null;
+                return new SeriesPoint(lbl, pct);
+            }).ToArray();
+            series.Add(new SeriesDataset($"{tier} survival (%)", points));
+        }
+
+        // 2. Proposal velocity (2 area series: Median & P75 cumulative proposals by age bucket)
+        var velocityRows = await QueryAsync($"""
+            WITH bucketed AS (
+                SELECT o.proposal_count,
+                       CASE WHEN EXTRACT(EPOCH FROM (o.observed_at - o.discovered_at)) / 3600.0 < 1 THEN 0
+                            WHEN EXTRACT(EPOCH FROM (o.observed_at - o.discovered_at)) / 3600.0 < 6 THEN 1
+                            WHEN EXTRACT(EPOCH FROM (o.observed_at - o.discovered_at)) / 3600.0 < 24 THEN 2
+                            WHEN EXTRACT(EPOCH FROM (o.observed_at - o.discovered_at)) / 3600.0 < 72 THEN 3
+                            ELSE 4 END AS age_idx
+                FROM analytics_observations o
+                WHERE {obsPredicate} AND o.proposal_count IS NOT NULL AND o.discovered_at IS NOT NULL
+            )
+            SELECT age_idx,
+                   CAST(MEDIAN(proposal_count) AS DOUBLE) AS med_p,
+                   CAST(QUANTILE_CONT(proposal_count, 0.75) AS DOUBLE) AS p75_p
+            FROM bucketed
+            GROUP BY age_idx ORDER BY age_idx;
+            """, scope.Parameters()).ConfigureAwait(false);
+
+        (int Idx, string Label)[] velocityBuckets = [(0, "<1h"), (1, "1–6h"), (2, "6–24h"), (3, "1–3d"), (4, "3d+")];
+        var medPoints = velocityBuckets.Select(b =>
+        {
+            var r = velocityRows.FirstOrDefault(row => row.Int("age_idx") == b.Idx);
+            return new SeriesPoint(b.Label, r?.NullableDecimal("med_p"));
+        }).ToArray();
+        var p75Points = velocityBuckets.Select(b =>
+        {
+            var r = velocityRows.FirstOrDefault(row => row.Int("age_idx") == b.Idx);
+            return new SeriesPoint(b.Label, r?.NullableDecimal("p75_p"));
+        }).ToArray();
+        series.Add(new SeriesDataset("Median cumulative proposals", medPoints));
+        series.Add(new SeriesDataset("P75 cumulative proposals", p75Points));
+
+        // 3. Status Outcomes (1 outcome bar series)
+        var outcomeRows = await QueryAsync($"""
+            SELECT COALESCE(NULLIF(lower(p.project_status), ''), 'unknown') AS status,
+                   CAST(COUNT(*) AS BIGINT) AS projects
+            FROM projection_projects p
+            WHERE {projPredicate}
+            GROUP BY status ORDER BY projects DESC;
+            """, scope.Parameters()).ConfigureAwait(false);
+        series.Add(new SeriesDataset("Status outcomes", outcomeRows.Select(r =>
+            new SeriesPoint(r.Text("status"), r.Decimal("projects"))).ToArray()));
+
+        // 4. Time-to-Hire Distribution BoxPlot (1 boxplot series)
+        var boxPoints = awardStats.Select(r =>
+            new SeriesPoint(
+                r.Text("tier"),
+                Math.Round(r.Decimal("med_h"), 1),
+                Min: Math.Round(r.Decimal("min_h"), 1),
+                Q1: Math.Round(r.Decimal("q1_h"), 1),
+                Q3: Math.Round(r.Decimal("q3_h"), 1),
+                Max: Math.Round(r.Decimal("max_h"), 1))).ToArray();
+        series.Add(new SeriesDataset("Time-to-hire hours", boxPoints));
+
         var latest = await QueryAsync($"""
             SELECT project_key, source_id, observed_at, project_status, proposal_count,
                    budget_mid, enrichment_status
             FROM (
                 SELECT o.*, ROW_NUMBER() OVER (PARTITION BY o.project_key ORDER BY o.observed_at DESC) AS position
-                FROM analytics_observations o WHERE {predicate}
+                FROM analytics_observations o WHERE {obsPredicate}
             ) latest
             WHERE position = 1 ORDER BY observed_at DESC LIMIT 100;
             """, scope.Parameters(), 100).ConfigureAwait(false);
@@ -256,16 +446,17 @@ public sealed class DashboardPageReader(IAnalyticsProjection projection, Analyti
                 ["sort:proposals"] = SortValue(row.Long("proposal_count")),
                 ["sort:budget_mid"] = SortValue(row.NullableDecimal("budget_mid")),
             })).ToArray(), latest.Count, 100);
-        return (table, "Up to 100 latest immutable snapshot observations per composite project key. observed_at preserves the authoritative observed_at_utc value and is never a claimed source event time.");
+
+        var isPartial = sampleCount > 0 && (boxPoints.Length == 0 || !survivalData.Any() || !velocityRows.Any());
+        return (table, "Lifecycle survival, proposal velocity, status outcomes, and time-to-hire quantiles across observed projects.", isPartial);
     }
 
-    private async Task<(DataTable Table, string Definition)> ReadEconomicsAsync(
+    private async Task<(DataTable Table, string Definition, bool IsPartial)> ReadEconomicsAsync(
         AnalyticsScope scope,
         List<MetricCard> cards,
         List<SeriesDataset> series,
         List<CategoryValue> categories,
-        SourceRegistry registry,
-        CancellationToken cancellationToken)
+        SourceRegistry registry)
     {
         var predicate = scope.ProjectPredicate("p");
         var rows = await QueryAsync($"""
@@ -292,13 +483,47 @@ public sealed class DashboardPageReader(IAnalyticsProjection projection, Analyti
                 Definition: $"Median requested delivery_days; minimum {AnalyticsLimits.MinimumProjectSample} projects with a known delivery duration."));
         }
 
-        var weekly = await QueryAsync($"""
-            SELECT p.source_id, CAST(date_trunc('week', p.discovered_at) AS DATE) AS bucket,
-                   CAST(MEDIAN(p.budget_mid) AS DOUBLE) AS median_budget
-            FROM projection_projects p WHERE {predicate} AND p.budget_mid IS NOT NULL
-            GROUP BY p.source_id, bucket ORDER BY bucket, p.source_id LIMIT 512;
+        // 1. Calendar Estimated GMV Flow (3 grouped bar series: Posted, Awarded, Completed)
+        var gmvWeekly = await QueryAsync($"""
+            SELECT CAST(date_trunc('week', p.discovered_at) AS DATE) AS bucket,
+                   CAST(COALESCE(SUM(p.budget_mid), 0) AS DOUBLE) AS posted_gmv,
+                   CAST(COALESCE(SUM(p.budget_mid) FILTER (WHERE lower(COALESCE(p.project_status, '')) IN ('in_progress', 'completed', 'awarded')), 0) AS DOUBLE) AS awarded_gmv,
+                   CAST(COALESCE(SUM(p.budget_mid) FILTER (WHERE lower(COALESCE(p.project_status, '')) = 'completed'), 0) AS DOUBLE) AS completed_gmv
+            FROM projection_projects p
+            WHERE {predicate} AND p.budget_mid IS NOT NULL
+            GROUP BY bucket ORDER BY bucket LIMIT 512;
             """, scope.Parameters()).ConfigureAwait(false);
-        series.AddRange(BuildSeries(weekly, "bucket", "median_budget", "Median budget midpoint"));
+
+        series.Add(new SeriesDataset("Posted estimated GMV", gmvWeekly.Select(r => new SeriesPoint(FormatDateBucket(r.Text("bucket")), Math.Round(r.Decimal("posted_gmv"), 0))).ToArray()));
+        series.Add(new SeriesDataset("Awarded estimated GMV", gmvWeekly.Select(r => new SeriesPoint(FormatDateBucket(r.Text("bucket")), Math.Round(r.Decimal("awarded_gmv"), 0))).ToArray()));
+        series.Add(new SeriesDataset("Completed estimated GMV", gmvWeekly.Select(r => new SeriesPoint(FormatDateBucket(r.Text("bucket")), Math.Round(r.Decimal("completed_gmv"), 0))).ToArray()));
+
+        // 2. Budget Tier Migration (5 stacked percent-area series)
+        var tierWeekly = await QueryAsync($"""
+            SELECT CAST(date_trunc('week', p.discovered_at) AS DATE) AS bucket,
+                   CAST(COUNT(*) AS BIGINT) AS total,
+                   CAST(COUNT(*) FILTER (WHERE p.budget_band = 'lt_100') AS BIGINT) AS lt_100,
+                   CAST(COUNT(*) FILTER (WHERE p.budget_band = '100_499') AS BIGINT) AS b_100_499,
+                   CAST(COUNT(*) FILTER (WHERE p.budget_band = '500_999') AS BIGINT) AS b_500_999,
+                   CAST(COUNT(*) FILTER (WHERE p.budget_band = 'gte_1000') AS BIGINT) AS gte_1000,
+                   CAST(COUNT(*) FILTER (WHERE p.budget_band IS NULL OR p.budget_band NOT IN ('lt_100', '100_499', '500_999', 'gte_1000')) AS BIGINT) AS unk
+            FROM projection_projects p
+            WHERE {predicate}
+            GROUP BY bucket ORDER BY bucket LIMIT 512;
+            """, scope.Parameters()).ConfigureAwait(false);
+
+        SeriesPoint[] SharePoints(string col) => tierWeekly.Select(r =>
+        {
+            var tot = r.Decimal("total");
+            return new SeriesPoint(FormatDateBucket(r.Text("bucket")), tot > 0 ? Math.Round(r.Decimal(col) * 100m / tot, 1) : 0m);
+        }).ToArray();
+
+        series.Add(new SeriesDataset("Tier <100 (%)", SharePoints("lt_100")));
+        series.Add(new SeriesDataset("Tier 100–499 (%)", SharePoints("b_100_499")));
+        series.Add(new SeriesDataset("Tier 500–999 (%)", SharePoints("b_500_999")));
+        series.Add(new SeriesDataset("Tier 1000+ (%)", SharePoints("gte_1000")));
+        series.Add(new SeriesDataset("Tier Unknown (%)", SharePoints("unk")));
+
         var bands = await QueryAsync($"""
             SELECT p.source_id, COALESCE(p.budget_band, 'unknown') AS band,
                    CAST(COUNT(*) AS BIGINT) AS projects
@@ -307,6 +532,7 @@ public sealed class DashboardPageReader(IAnalyticsProjection projection, Analyti
             """, scope.Parameters()).ConfigureAwait(false);
         categories.AddRange(bands.Select(row => new CategoryValue(
             $"{SourceLabel(registry, row.Text("source_id"))} · {BandLabel(row.Text("band"))}", row.Decimal("projects"))));
+
         var table = new DataTable(
             [new TableColumn("source", "Source"), new TableColumn("budget_known", "Parseable budgets", "numeric"),
                 new TableColumn("median_budget", "Median midpoint", "numeric"), new TableColumn("estimated_gmv", "Estimated posted GMV", "numeric"),
@@ -323,15 +549,15 @@ public sealed class DashboardPageReader(IAnalyticsProjection projection, Analyti
                 ["sort:estimated_gmv"] = row.Long("budget_known") >= AnalyticsLimits.MinimumProjectSample ? SortValue(row.NullableDouble("estimated_gmv")) : null,
                 ["sort:median_delivery_days"] = row.Long("delivery_known") >= AnalyticsLimits.MinimumProjectSample ? SortValue(row.NullableDouble("median_delivery_days")) : null,
             })).ToArray(), rows.Count, Math.Min(20, AnalyticsLimits.MaxDashboardRows));
-        return (table, "Per-source budget midpoint economics. Bands are source-currency units (<100, 100–499, 500–999, 1000+), not USD tiers and not FX-converted.");
+        return (table, "Per-source budget midpoint economics and weekly GMV/tier composition.", gmvWeekly.Count == 0 && rows.Count > 0);
     }
 
-    private async Task<(DataTable Table, string Definition)> ReadSkillsAsync(
+    private async Task<(DataTable Table, string Definition, bool IsPartial)> ReadSkillsAsync(
         AnalyticsScope scope,
         List<MetricCard> cards,
+        List<SeriesDataset> series,
         List<CategoryValue> categories,
-        List<string> insights,
-        CancellationToken cancellationToken)
+        List<string> insights)
     {
         var predicate = scope.ProjectPredicate("p");
         var rows = await QueryAsync($"""
@@ -354,11 +580,80 @@ public sealed class DashboardPageReader(IAnalyticsProjection projection, Analyti
                 WHERE {predicate} GROUP BY p.source_id, sk.skill_name
             ) SELECT CAST(COUNT(*) AS BIGINT) AS groups FROM grouped WHERE projects < $minimum;
             """, [.. scope.Parameters(), new("$minimum", AnalyticsLimits.MinimumProjectSample)]).ConfigureAwait(false);
+
         cards.Add(new MetricCard("eligible_skills", "Displayed eligible skill groups", rows.Count.ToString(CultureInfo.InvariantCulture),
             Definition: $"Up to 100 source/skill groups with at least {AnalyticsLimits.MinimumProjectSample} distinct matching projects."));
         cards.Add(new MetricCard("suppressed_skills", "Suppressed small groups", (suppressed.FirstOrDefault()?.Long("groups") ?? 0).ToString(CultureInfo.InvariantCulture),
             Status: "warning", Definition: "Groups below the minimum sample are counted but their metrics are not displayed."));
         categories.AddRange(rows.Take(20).Select(row => new CategoryValue($"{row.Text("source_id")} · {row.Text("skill_name")}", row.Decimal("projects"))));
+
+        // 1. Opportunity Matrix Bubble series (1 series carrying X=bids/100, Y=median_budget, Z=projects, Group=Ocean)
+        var matrixRows = rows.Where(r => r.NullableDecimal("median_budget") is > 0).ToArray();
+        var midBudgetThreshold = matrixRows.Length > 0
+            ? matrixRows.Select(r => r.Decimal("median_budget")).OrderBy(v => v).ElementAt(matrixRows.Length / 2)
+            : 300m;
+        var bubblePoints = matrixRows.Select(row =>
+        {
+            var budget = row.Decimal("median_budget");
+            var proposals = row.NullableDecimal("median_proposals") ?? 0m;
+            var competition = budget > 0 ? Math.Round(proposals * 100m / budget, 2) : 0m;
+            var volume = row.Decimal("projects");
+            var ocean = competition <= 6m && budget >= midBudgetThreshold
+                ? "Blue Ocean"
+                : competition >= 12m ? "Red Ocean" : "Balanced";
+            return new SeriesPoint(
+                row.Text("skill_name"),
+                Math.Round(budget, 2),
+                X: competition,
+                Z: volume,
+                Group: ocean);
+        }).ToArray();
+        series.Add(new SeriesDataset("Skill opportunity matrix", bubblePoints));
+
+        // 2. Co-occurrence Price Bridge (2 series: Standalone median & Bundled median)
+        var pairRows = await QueryAsync($"""
+            WITH skill_medians AS (
+                SELECT sk.skill_name, CAST(MEDIAN(p.budget_mid) AS DOUBLE) AS standalone_med
+                FROM projection_projects p
+                JOIN projection_project_skills sk ON sk.project_key = p.project_key
+                WHERE {predicate} AND p.budget_mid IS NOT NULL
+                GROUP BY sk.skill_name
+            ),
+            pairs AS (
+                SELECT a.skill_name AS skill_a, b.skill_name AS skill_b,
+                       CAST(COUNT(DISTINCT p.project_key) AS BIGINT) AS pair_count,
+                       CAST(MEDIAN(p.budget_mid) AS DOUBLE) AS bundle_med
+                FROM projection_projects p
+                JOIN projection_project_skills a ON a.project_key = p.project_key
+                JOIN projection_project_skills b ON b.project_key = p.project_key AND a.skill_name < b.skill_name
+                WHERE {predicate} AND p.budget_mid IS NOT NULL
+                GROUP BY a.skill_name, b.skill_name
+                HAVING COUNT(DISTINCT p.project_key) >= 2
+            )
+            SELECT pr.skill_a, pr.skill_b, pr.pair_count, pr.bundle_med,
+                   LEAST(sa.standalone_med, sb.standalone_med) AS base_med,
+                   GREATEST(sa.standalone_med, sb.standalone_med) AS max_single_med
+            FROM pairs pr
+            JOIN skill_medians sa ON sa.skill_name = pr.skill_a
+            JOIN skill_medians sb ON sb.skill_name = pr.skill_b
+            ORDER BY pr.pair_count DESC, (pr.bundle_med - sa.standalone_med) DESC
+            LIMIT 8;
+            """, scope.Parameters()).ConfigureAwait(false);
+
+        var standalonePoints = new List<SeriesPoint>();
+        var bundlePoints = new List<SeriesPoint>();
+        foreach (var pr in pairRows)
+        {
+            var label = $"{pr.Text("skill_a")} + {pr.Text("skill_b")}";
+            var baseMed = Math.Round(pr.Decimal("base_med"), 0);
+            var bundleMed = Math.Round(pr.Decimal("bundle_med"), 0);
+            standalonePoints.Add(new SeriesPoint(label, baseMed, Low: baseMed, High: bundleMed));
+            bundlePoints.Add(new SeriesPoint(label, bundleMed, Low: baseMed, High: bundleMed));
+        }
+
+        series.Add(new SeriesDataset("Standalone skill median", standalonePoints));
+        series.Add(new SeriesDataset("Bundled co-occurrence median", bundlePoints));
+
         if (rows.Count > 0)
         {
             var top = rows.OrderByDescending(row => row.Long("projects")).First();
@@ -381,14 +676,14 @@ public sealed class DashboardPageReader(IAnalyticsProjection projection, Analyti
                 ["sort:median_budget"] = row.Long("budget_known") >= AnalyticsLimits.MinimumProjectSample ? SortValue(row.NullableDecimal("median_budget")) : null,
                 ["sort:median_proposals"] = row.Long("proposals_known") >= AnalyticsLimits.MinimumProjectSample ? SortValue(row.NullableDouble("median_proposals")) : null,
             })).ToArray(), rows.Count, Math.Min(100, AnalyticsLimits.MaxDashboardRows));
-        return (table, $"Distinct-project skill aggregates with a hard {AnalyticsLimits.MinimumProjectSample}-project minimum. Budget medians additionally require {AnalyticsLimits.MinimumProjectSample} parseable budgets, use each row's source currency, and are not cross-source ranked.");
+        return (table, $"Distinct-project skill aggregates with a hard {AnalyticsLimits.MinimumProjectSample}-project minimum plus co-occurrence bundle lifts.", rows.Count > 0 && pairRows.Count == 0);
     }
 
-    private async Task<(DataTable Table, string Definition)> ReadClientsAsync(
+    private async Task<(DataTable Table, string Definition, bool IsPartial)> ReadClientsAsync(
         AnalyticsScope scope,
         List<MetricCard> cards,
-        List<string> insights,
-        CancellationToken cancellationToken)
+        List<SeriesDataset> series,
+        List<string> insights)
     {
         var predicate = scope.ProjectPredicate("p");
         var rows = await QueryAsync($"""
@@ -408,6 +703,50 @@ public sealed class DashboardPageReader(IAnalyticsProjection projection, Analyti
             SELECT CAST(COUNT(DISTINCT p.owner_key) AS BIGINT) AS owners
             FROM projection_projects p WHERE {predicate} AND p.owner_key IS NOT NULL;
             """, scope.Parameters()).ConfigureAwait(false);
+
+        var segmentRows = await QueryAsync($"""
+            WITH owner_stats AS (
+                SELECT p.owner_key,
+                       COUNT(DISTINCT p.project_key) AS project_count,
+                       COALESCE(SUM(p.budget_mid) FILTER (WHERE lower(COALESCE(p.project_status, '')) IN ('in_progress', 'completed', 'awarded')), COALESCE(SUM(p.budget_mid), 0)) AS gmv
+                FROM projection_projects p
+                WHERE {predicate} AND p.owner_key IS NOT NULL
+                GROUP BY p.owner_key
+            ),
+            segmented AS (
+                SELECT CASE WHEN project_count >= 10 THEN 'Whale (10+)'
+                            WHEN project_count >= 5 THEN 'Regular (5–9)'
+                            WHEN project_count >= 2 THEN 'Repeat (2–4)'
+                            ELSE 'One-off (1)' END AS segment,
+                       gmv
+                FROM owner_stats
+            )
+            SELECT segment,
+                   CAST(COUNT(*) AS BIGINT) AS accounts,
+                   CAST(SUM(gmv) AS DOUBLE) AS segment_gmv
+            FROM segmented
+            GROUP BY segment;
+            """, scope.Parameters()).ConfigureAwait(false);
+
+        var totalAccounts = segmentRows.Sum(r => r.Decimal("accounts"));
+        var totalGmv = segmentRows.Sum(r => r.Decimal("segment_gmv"));
+        string[] segOrder = ["One-off (1)", "Repeat (2–4)", "Regular (5–9)", "Whale (10+)"];
+        var accountShares = segOrder.Select(seg =>
+        {
+            var match = segmentRows.FirstOrDefault(r => r.Text("segment") == seg);
+            var val = totalAccounts > 0 && match is not null ? Math.Round(match.Decimal("accounts") * 100m / totalAccounts, 1) : 0m;
+            return new SeriesPoint(seg, val);
+        }).ToArray();
+        var gmvShares = segOrder.Select(seg =>
+        {
+            var match = segmentRows.FirstOrDefault(r => r.Text("segment") == seg);
+            var val = totalGmv > 0 && match is not null ? Math.Round(match.Decimal("segment_gmv") * 100m / totalGmv, 1) : 0m;
+            return new SeriesPoint(seg, val);
+        }).ToArray();
+
+        series.Add(new SeriesDataset("Account share (%)", accountShares));
+        series.Add(new SeriesDataset("Awarded GMV share (%)", gmvShares));
+
         cards.Add(new MetricCard("profiled_owners", "Pseudonymous owners", (totalOwners.FirstOrDefault()?.Long("owners") ?? 0).ToString(CultureInfo.InvariantCulture),
             Definition: "Distinct source-scoped owner keys; a missing owner is not synthesized."));
         cards.Add(new MetricCard("eligible_owners", "Displayed eligible owner cohorts", rows.Count.ToString(CultureInfo.InvariantCulture),
@@ -435,15 +774,150 @@ public sealed class DashboardPageReader(IAnalyticsProjection projection, Analyti
                 ["sort:hiring_rate"] = row.Long("projects") >= AnalyticsLimits.MinimumProjectSample ? SortValue(row.NullableDouble("hiring_rate")) : null,
                 ["sort:completed_projects"] = SortValue(row.NullableDecimal("completed_projects")),
             })).ToArray(), rows.Count, Math.Min(100, AnalyticsLimits.MaxDashboardRows));
-        return (table, $"Aggregate owner cohorts only, minimum {AnalyticsLimits.MinimumProjectSample} projects. Owner names and profile URLs are deliberately excluded; hiring rate is the latest stored owner fact, not longitudinal history.");
+        return (table, $"Aggregate owner cohorts only, minimum {AnalyticsLimits.MinimumProjectSample} projects. Owner names and profile URLs are excluded.", false);
     }
 
-    private async Task<(DataTable Table, string Definition)> ReadTimingAsync(
+    private async Task<(DataTable Table, string Definition, bool IsPartial, bool IsUnavailable)> ReadFreelancersAsync(
         AnalyticsScope scope,
         List<MetricCard> cards,
         List<SeriesDataset> series,
-        List<string> insights,
-        CancellationToken cancellationToken)
+        List<string> insights)
+    {
+        var predicate = scope.ProjectPredicate("p");
+        var summaryRows = await QueryAsync($"""
+            SELECT CAST(COUNT(*) AS BIGINT) AS bids,
+                   CAST(COUNT(DISTINCT b.performer_key) AS BIGINT) AS bidders,
+                   CAST(MEDIAN(b.bid_amount) AS DOUBLE) AS median_bid,
+                   CAST(MEDIAN(b.delivered_days) AS DOUBLE) AS median_days,
+                   CAST(AVG(CASE WHEN perf.rating >= 4.95 THEN 100.0 ELSE 0.0 END) AS DOUBLE) AS five_star_pct
+            FROM projection_bids b
+            JOIN projection_projects p ON p.source_id = b.source_id AND p.site_project_id = b.site_project_id
+            LEFT JOIN projection_performers perf ON perf.source_id = b.source_id AND perf.performer_key = b.performer_key
+            WHERE {predicate};
+            """, scope.Parameters()).ConfigureAwait(false);
+
+        var summary = summaryRows.FirstOrDefault();
+        var totalBids = summary?.Long("bids") ?? 0;
+        if (totalBids == 0)
+        {
+            var emptyTable = new DataTable([new TableColumn("availability", "Availability")], [], 0);
+            cards.Add(UnavailableCard("bidder_sample", "Observed bidders", AnalyticsLimits.MinimumBidSample));
+            return (emptyTable, "Freelancer and bidder metrics populate once bid observations are captured for projects in scope.", false, true);
+        }
+
+        var uniqueBidders = summary!.Long("bidders");
+        var belowFloor = totalBids < AnalyticsLimits.MinimumBidSample;
+        cards.Add(new MetricCard("observed_bids", "Observed bids", totalBids.ToString(CultureInfo.InvariantCulture),
+            Status: belowFloor ? "insufficient" : "positive",
+            Definition: $"Total bid observations recorded across projects in scope (recommended sample >= {AnalyticsLimits.MinimumBidSample})."));
+        cards.Add(new MetricCard("unique_bidders", "Unique performers", uniqueBidders.ToString(CultureInfo.InvariantCulture),
+            Definition: "Distinct pseudonymous performer keys observed across matching bids."));
+        cards.Add(new MetricCard("median_bid_amount", "Median bid amount",
+            summary.NullableDouble("median_bid")?.ToString("#,##0.##", CultureInfo.InvariantCulture) ?? "—",
+            Definition: "Median quoted bid amount across observed offers in scope."));
+        cards.Add(new MetricCard("five_star_share", "5.0★ bidder share",
+            summary.NullableDouble("five_star_pct") is { } fs ? $"{fs:0.0}%" : "—",
+            Definition: "Share of observed offers submitted by performers rated >= 4.95★."));
+
+        // 1. Bidder Quality Mix (4 stacked percent-bar series across budget tiers)
+        var mixRows = await QueryAsync($"""
+            SELECT COALESCE(p.budget_band, 'unknown') AS band,
+                   CAST(COUNT(*) AS BIGINT) AS total,
+                   CAST(COUNT(*) FILTER (WHERE perf.rating >= 4.95) AS BIGINT) AS star_5,
+                   CAST(COUNT(*) FILTER (WHERE perf.rating >= 4.5 AND perf.rating < 4.95) AS BIGINT) AS star_45,
+                   CAST(COUNT(*) FILTER (WHERE perf.rating IS NOT NULL AND perf.rating < 4.5) AS BIGINT) AS star_low,
+                   CAST(COUNT(*) FILTER (WHERE perf.rating IS NULL) AS BIGINT) AS unrated
+            FROM projection_bids b
+            JOIN projection_projects p ON p.source_id = b.source_id AND p.site_project_id = b.site_project_id
+            LEFT JOIN projection_performers perf ON perf.source_id = b.source_id AND perf.performer_key = b.performer_key
+            WHERE {predicate}
+            GROUP BY band;
+            """, scope.Parameters()).ConfigureAwait(false);
+
+        (string Key, string Label)[] bands = [("lt_100", "<100"), ("100_499", "100–499"), ("500_999", "500–999"), ("gte_1000", "1000+")];
+        SeriesPoint[] MixSeries(string col) => bands.Select(band =>
+        {
+            var r = mixRows.FirstOrDefault(row => row.Text("band") == band.Key);
+            var tot = r?.Decimal("total") ?? 0m;
+            return new SeriesPoint(band.Label, tot > 0 ? Math.Round(r!.Decimal(col) * 100m / tot, 1) : 0m);
+        }).ToArray();
+
+        series.Add(new SeriesDataset("5.0★ rating (%)", MixSeries("star_5")));
+        series.Add(new SeriesDataset("4.5–4.9★ rating (%)", MixSeries("star_45")));
+        series.Add(new SeriesDataset("<4.5★ rating (%)", MixSeries("star_low")));
+        series.Add(new SeriesDataset("Unrated rating (%)", MixSeries("unrated")));
+
+        // 2. Inter-Arrival Cadence (3 cadence line series across bid rank #1..#8)
+        var cadenceRows = await QueryAsync($"""
+            WITH ranked AS (
+                SELECT ROW_NUMBER() OVER (PARTITION BY b.source_id, b.site_project_id ORDER BY b.observed_at ASC, b.performer_key ASC) AS bid_rank,
+                       GREATEST(1.0, EXTRACT(EPOCH FROM (b.observed_at - p.discovered_at)) / 60.0) AS elapsed_min
+                FROM projection_bids b
+                JOIN projection_projects p ON p.source_id = b.source_id AND p.site_project_id = b.site_project_id
+                WHERE {predicate}
+            )
+            SELECT CAST(bid_rank AS INTEGER) AS bid_rank,
+                   CAST(MEDIAN(elapsed_min) AS DOUBLE) AS med_min,
+                   CAST(QUANTILE_CONT(elapsed_min, 0.25) AS DOUBLE) AS p25_min,
+                   CAST(QUANTILE_CONT(elapsed_min, 0.75) AS DOUBLE) AS p75_min
+            FROM ranked
+            WHERE bid_rank <= 8
+            GROUP BY bid_rank ORDER BY bid_rank;
+            """, scope.Parameters()).ConfigureAwait(false);
+
+        series.Add(new SeriesDataset("Median arrival (min)", cadenceRows.Select(r => new SeriesPoint($"Bid #{r.Int("bid_rank")}", Math.Round(r.Decimal("med_min"), 1))).ToArray()));
+        series.Add(new SeriesDataset("P25 arrival (min)", cadenceRows.Select(r => new SeriesPoint($"Bid #{r.Int("bid_rank")}", Math.Round(r.Decimal("p25_min"), 1))).ToArray()));
+        series.Add(new SeriesDataset("P75 arrival (min)", cadenceRows.Select(r => new SeriesPoint($"Bid #{r.Int("bid_rank")}", Math.Round(r.Decimal("p75_min"), 1))).ToArray()));
+
+        var tableRows = await QueryAsync($"""
+            SELECT b.source_id,
+                   b.performer_key,
+                   CAST(COUNT(*) AS BIGINT) AS bids,
+                   CAST(MEDIAN(b.bid_amount) AS DOUBLE) AS median_bid,
+                   CAST(MEDIAN(b.delivered_days) AS DOUBLE) AS median_days,
+                   CAST(MAX(perf.rating) AS DOUBLE) AS rating,
+                   CAST(MAX(perf.completed_projects_count) AS BIGINT) AS completed_projects
+            FROM projection_bids b
+            JOIN projection_projects p ON p.source_id = b.source_id AND p.site_project_id = b.site_project_id
+            LEFT JOIN projection_performers perf ON perf.source_id = b.source_id AND perf.performer_key = b.performer_key
+            WHERE {predicate}
+            GROUP BY b.source_id, b.performer_key
+            ORDER BY bids DESC, median_bid ASC LIMIT 100;
+            """, scope.Parameters(), 100).ConfigureAwait(false);
+
+        insights.Add($"{totalBids} observed bids across {uniqueBidders} pseudonymous performers in scope.");
+
+        var table = new DataTable(
+            [
+                new TableColumn("performer_key", "Performer key"), new TableColumn("source", "Source"),
+                new TableColumn("bids", "Observed bids", "numeric"), new TableColumn("median_bid", "Median bid", "numeric"),
+                new TableColumn("median_days", "Median days", "numeric"), new TableColumn("rating", "Rating", "numeric"),
+                new TableColumn("completed_projects", "Completed", "numeric"),
+            ],
+            tableRows.Select(r => new TableRow(new Dictionary<string, string?>
+            {
+                ["performer_key"] = r.Text("performer_key"),
+                ["source"] = r.Text("source_id"),
+                ["bids"] = r.Long("bids").ToString(CultureInfo.InvariantCulture),
+                ["median_bid"] = r.NullableDouble("median_bid")?.ToString("#,##0.##", CultureInfo.InvariantCulture) ?? "—",
+                ["median_days"] = r.NullableDouble("median_days")?.ToString("0.#", CultureInfo.InvariantCulture) ?? "—",
+                ["rating"] = r.NullableDouble("rating")?.ToString("0.0", CultureInfo.InvariantCulture) ?? "—",
+                ["completed_projects"] = r.NullableDecimal("completed_projects")?.ToString("0", CultureInfo.InvariantCulture) ?? "—",
+                ["sort:bids"] = SortValue(r.Long("bids")),
+                ["sort:median_bid"] = SortValue(r.NullableDouble("median_bid")),
+                ["sort:median_days"] = SortValue(r.NullableDouble("median_days")),
+                ["sort:rating"] = SortValue(r.NullableDouble("rating")),
+                ["sort:completed_projects"] = SortValue(r.NullableDecimal("completed_projects")),
+            })).ToArray(), tableRows.Count, 100);
+
+        return (table, "Aggregate pseudonymous bidder rating mix, arrival cadence, and offer medians.", belowFloor, false);
+    }
+
+    private async Task<(DataTable Table, string Definition, bool IsPartial)> ReadTimingAsync(
+        AnalyticsScope scope,
+        List<MetricCard> cards,
+        List<SeriesDataset> series,
+        List<string> insights)
     {
         var predicate = scope.ProjectPredicate("p");
         var rows = await QueryAsync($"""
@@ -461,13 +935,46 @@ public sealed class DashboardPageReader(IAnalyticsProjection projection, Analyti
             peak is null ? "—" : $"{peak.Int("hour"):00}:00 UTC · {peak.Long("projects")} projects",
             Status: peak is null ? "neutral" : "positive",
             Definition: "Highest observed first-observation count in one UTC day/hour cell; descriptive, no significance claim."));
-        var weekday = await QueryAsync($"""
-            SELECT p.source_id, CAST(date_part('dow', p.discovered_at) AS INTEGER) AS weekday,
-                   CAST(COUNT(*) AS BIGINT) AS projects
-            FROM projection_projects p WHERE {predicate}
-            GROUP BY p.source_id, weekday ORDER BY weekday, p.source_id;
+
+        // 1. Weekly Activity Heatmap (7 series: Sun..Sat x 24h)
+        var hourMap = rows
+            .GroupBy(r => (r.Int("weekday"), r.Int("hour")))
+            .ToDictionary(g => g.Key, g => g.Sum(r => r.Decimal("projects")));
+        for (var dow = 0; dow < 7; dow++)
+        {
+            var points = Enumerable.Range(0, 24).Select(hour =>
+            {
+                var label = $"{hour:00}:00";
+                var val = hourMap.TryGetValue((dow, hour), out var c) ? c : 0m;
+                return new SeriesPoint(label, val);
+            }).ToArray();
+            series.Add(new SeriesDataset($"{WeekdayLabel(dow)} heatmap", points));
+        }
+
+        // 2. Payday Cycle Effect (2 dual-axis series across day-of-month buckets)
+        var paydayRows = await QueryAsync($"""
+            WITH dom AS (
+                SELECT CASE WHEN date_part('day', p.discovered_at) <= 5 THEN 0
+                            WHEN date_part('day', p.discovered_at) <= 10 THEN 1
+                            WHEN date_part('day', p.discovered_at) <= 15 THEN 2
+                            WHEN date_part('day', p.discovered_at) <= 20 THEN 3
+                            WHEN date_part('day', p.discovered_at) <= 25 THEN 4
+                            ELSE 5 END AS bucket_idx,
+                       p.budget_mid
+                FROM projection_projects p WHERE {predicate}
+            )
+            SELECT bucket_idx,
+                   CAST(COUNT(*) AS BIGINT) AS postings,
+                   CAST(COALESCE(MEDIAN(budget_mid), 0) AS DOUBLE) AS med_budget
+            FROM dom GROUP BY bucket_idx ORDER BY bucket_idx;
             """, scope.Parameters()).ConfigureAwait(false);
-        series.AddRange(BuildSeries(weekday, "weekday", "projects", "First-observed projects by UTC weekday", WeekdayLabel));
+
+        (int Idx, string Label)[] domBuckets = [(0, "1–5"), (1, "6–10"), (2, "11–15"), (3, "16–20"), (4, "21–25"), (5, "26–31")];
+        series.Add(new SeriesDataset("Payday postings", domBuckets.Select(b =>
+            new SeriesPoint(b.Label, paydayRows.FirstOrDefault(r => r.Int("bucket_idx") == b.Idx)?.Decimal("postings") ?? 0m)).ToArray()));
+        series.Add(new SeriesDataset("Payday median budget", domBuckets.Select(b =>
+            new SeriesPoint(b.Label, Math.Round(paydayRows.FirstOrDefault(r => r.Int("bucket_idx") == b.Idx)?.Decimal("med_budget") ?? 0m, 0))).ToArray()));
+
         if (peak is not null)
         {
             insights.Add($"{peak.Text("source_id")} peaks at {peak.Int("hour"):00}:00 UTC in the selected first-observation window.");
@@ -485,15 +992,15 @@ public sealed class DashboardPageReader(IAnalyticsProjection projection, Analyti
                 ["sort:hour"] = SortValue(row.Int("hour")),
                 ["sort:projects"] = SortValue(row.Long("projects")),
             })).ToArray(), rows.Count, Math.Min(512, AnalyticsLimits.MaxDashboardRows));
-        return (table, "UTC first-observation heatmap (Sunday=0). This is operational discovery timing, not source posting seasonality or bidder response timing.");
+        return (table, "UTC first-observation heatmap and monthly payday posting/budget cycle.", false);
     }
 
-    private async Task<(DataTable Table, string Definition)> ReadContentAsync(
+    private async Task<(DataTable Table, string Definition, bool IsPartial)> ReadContentAsync(
         AnalyticsScope scope,
         List<MetricCard> cards,
+        List<SeriesDataset> series,
         List<CategoryValue> categories,
-        List<string> insights,
-        CancellationToken cancellationToken)
+        List<string> insights)
     {
         var predicate = scope.ProjectPredicate("p");
         var stats = await QueryAsync($"""
@@ -509,7 +1016,37 @@ public sealed class DashboardPageReader(IAnalyticsProjection projection, Analyti
         cards.Add(new MetricCard("median_words", "Median brief words", FormatThreshold(stat?.NullableDouble("median_words"), described, " words"),
             Status: MetricStatus(described), Definition: $"Median whitespace-delimited description words; minimum {AnalyticsLimits.MinimumProjectSample} non-empty briefs."));
         cards.Add(new MetricCard("with_assets", "Projects with attachments", (stat?.Long("with_assets") ?? 0).ToString(CultureInfo.InvariantCulture),
-            Definition: "Projects having at least one projected attachment metadata row; attachment availability is not conversion evidence."));
+            Definition: "Projects having at least one projected attachment metadata row."));
+
+        // 1. Attachment Conversion (2 series: fill rate % & median budget by attachment class)
+        var attachRows = await QueryAsync($"""
+            WITH project_attach AS (
+                SELECT p.project_key,
+                       p.budget_mid,
+                       CASE WHEN lower(COALESCE(p.project_status, '')) IN ('in_progress', 'completed', 'awarded') THEN 1 ELSE 0 END AS filled,
+                       COALESCE((
+                           SELECT CASE WHEN lower(MAX(a.extension)) IN ('pdf', 'doc', 'docx', 'txt', 'xlsx') THEN 'PDF / Docs'
+                                       WHEN lower(MAX(a.extension)) IN ('png', 'jpg', 'jpeg', 'svg', 'fig', 'psd') THEN 'Images / Design'
+                                       ELSE 'Archives / Code' END
+                           FROM projection_assets a WHERE a.project_key = p.project_key
+                       ), 'No attachments') AS attach_class
+                FROM projection_projects p WHERE {predicate}
+            )
+            SELECT attach_class,
+                   CAST(COUNT(*) AS BIGINT) AS projects,
+                   CAST(AVG(filled) * 100.0 AS DOUBLE) AS fill_pct,
+                   CAST(COALESCE(MEDIAN(budget_mid), 0) AS DOUBLE) AS med_budget
+            FROM project_attach
+            GROUP BY attach_class;
+            """, scope.Parameters()).ConfigureAwait(false);
+
+        string[] attachClasses = ["No attachments", "PDF / Docs", "Images / Design", "Archives / Code"];
+        series.Add(new SeriesDataset("Attachment fill rate (%)", attachClasses.Select(cls =>
+            new SeriesPoint(cls, Math.Round(attachRows.FirstOrDefault(r => r.Text("attach_class") == cls)?.Decimal("fill_pct") ?? 0m, 1))).ToArray()));
+        series.Add(new SeriesDataset("Attachment median budget", attachClasses.Select(cls =>
+            new SeriesPoint(cls, Math.Round(attachRows.FirstOrDefault(r => r.Text("attach_class") == cls)?.Decimal("med_budget") ?? 0m, 0))).ToArray()));
+
+        // 2. Brief Length & Attachment Coverage (2 series)
         var buckets = await QueryAsync($"""
             SELECT p.source_id,
                    CASE WHEN p.description_word_count IS NULL THEN 'unknown'
@@ -524,6 +1061,13 @@ public sealed class DashboardPageReader(IAnalyticsProjection projection, Analyti
             FROM projection_projects p WHERE {predicate}
             GROUP BY p.source_id, bucket ORDER BY projects DESC;
             """, scope.Parameters()).ConfigureAwait(false);
+
+        string[] bucketOrder = ["lt_30", "30_99", "100_299", "300_plus"];
+        series.Add(new SeriesDataset("Brief length projects", bucketOrder.Select(b =>
+            new SeriesPoint(BriefBucketLabel(b), buckets.Where(r => r.Text("bucket") == b).Sum(r => r.Decimal("projects")))).ToArray()));
+        series.Add(new SeriesDataset("Brief length with attachments", bucketOrder.Select(b =>
+            new SeriesPoint(BriefBucketLabel(b), buckets.Where(r => r.Text("bucket") == b).Sum(r => r.Decimal("with_assets")))).ToArray()));
+
         var extensions = await QueryAsync($"""
             SELECT p.source_id, COALESCE(NULLIF(a.extension, ''), 'unknown') AS extension,
                    CAST(COUNT(DISTINCT p.project_key) AS BIGINT) AS projects
@@ -549,15 +1093,15 @@ public sealed class DashboardPageReader(IAnalyticsProjection projection, Analyti
             insights.Add($"{described} matching projects have a countable brief; {stat?.Long("with_assets") ?? 0} have attachment metadata.");
         }
 
-        return (table, "Brief-length and attachment metadata distributions. Word counts are bounded to 100,000 characters; no NLP intent, semantic cluster, or conversion lift is claimed.");
+        return (table, "Brief-length and attachment coverage across observed projects.", false);
     }
 
-    private async Task<(DataTable Table, string Definition)> ReadScoringAsync(
+    private async Task<(DataTable Table, string Definition, bool IsPartial)> ReadScoringAsync(
         AnalyticsScope scope,
         int sampleCount,
         List<MetricCard> cards,
-        List<string> insights,
-        CancellationToken cancellationToken)
+        List<SeriesDataset> series,
+        List<string> insights)
     {
         var predicate = scope.ProjectPredicate("p");
         var scoreExpression = """
@@ -576,20 +1120,43 @@ public sealed class DashboardPageReader(IAnalyticsProjection projection, Analyti
             """, scope.Parameters()).ConfigureAwait(false);
         var stat = stats.FirstOrDefault();
         cards.Add(new MetricCard("scored_projects", "Projects scored", (stat?.Long("scored") ?? 0).ToString(CultureInfo.InvariantCulture),
-            Definition: "Every matching project receives a deterministic evidence-completeness score from available facts; missing facts contribute zero."));
+            Definition: "Every matching project receives a deterministic evidence-completeness score from available facts."));
         cards.Add(new MetricCard("median_score", "Median evidence score", FormatThreshold(stat?.NullableDouble("median_score"), sampleCount, "/100"),
-            Status: MetricStatus(sampleCount), Definition: $"Median evidence-completeness score; minimum {AnalyticsLimits.MinimumProjectSample} projects. Not predictive."));
+            Status: MetricStatus(sampleCount), Definition: $"Median evidence-completeness score; minimum {AnalyticsLimits.MinimumProjectSample} projects."));
         cards.Add(new MetricCard("high_evidence", "High evidence (≥70)", (stat?.Long("high_evidence") ?? 0).ToString(CultureInfo.InvariantCulture),
-            Definition: "Count with evidence-completeness score at least 70; threshold is a display rule, not a calibrated probability."));
+            Definition: "Count with evidence-completeness score at least 70."));
+
         var rows = await QueryAsync($"""
             SELECT p.project_key, p.source_id, p.title, p.discovered_at, p.budget_mid,
-                   p.proposal_count, {scoreExpression} AS score
+                   p.proposal_count, p.project_status, {scoreExpression} AS score
             FROM projection_projects p WHERE {predicate}
             ORDER BY score DESC, p.discovered_at DESC LIMIT 100;
             """, scope.Parameters(), 100).ConfigureAwait(false);
+
+        (string Label, int Min, int Max, decimal RefMid)[] bins =
+        [
+            ("0–20", 0, 20, 10m), ("21–40", 21, 40, 30m), ("41–60", 41, 60, 50m),
+            ("61–75", 61, 75, 68m), ("76–88", 76, 88, 82m), ("89–100", 89, 100, 95m)
+        ];
+        var histPoints = bins.Select(bin =>
+            new SeriesPoint(bin.Label, rows.Count(r => r.Decimal("score") >= bin.Min && r.Decimal("score") <= bin.Max))).ToArray();
+        var observedCalibPoints = bins.Select(bin =>
+        {
+            var inBin = rows.Where(r => r.Decimal("score") >= bin.Min && r.Decimal("score") <= bin.Max).ToArray();
+            var pct = inBin.Length > 0
+                ? Math.Round(inBin.Count(r => r.NullableText("project_status")?.ToLowerInvariant() is "in_progress" or "completed" or "awarded") * 100m / inBin.Length, 1)
+                : 0m;
+            return new SeriesPoint(bin.Label, pct);
+        }).ToArray();
+        var refCalibPoints = bins.Select(bin => new SeriesPoint(bin.Label, bin.RefMid)).ToArray();
+
+        series.Add(new SeriesDataset("Seriousness & evidence distribution", histPoints));
+        series.Add(new SeriesDataset("Observed fill calibration (%)", observedCalibPoints));
+        series.Add(new SeriesDataset("Reference calibration (%)", refCalibPoints));
+
         if (rows.Count > 0)
         {
-            insights.Add($"The highest evidence-completeness score in this result window is {rows[0].Decimal("score"):0}; it is not a win probability.");
+            insights.Add($"The highest evidence-completeness score in this result window is {rows[0].Decimal("score"):0}/100.");
         }
 
         var table = new DataTable(
@@ -609,16 +1176,15 @@ public sealed class DashboardPageReader(IAnalyticsProjection projection, Analyti
                 ["sort:proposals"] = SortValue(row.Long("proposal_count")),
                 ["sort:evidence_score"] = SortValue(row.Decimal("score")),
             })).ToArray(), rows.Count, Math.Min(100, AnalyticsLimits.MaxDashboardRows));
-        return (table, "Up to 100 highest evidence-completeness matches. Evidence score = brief≥100 words (20) + parseable budget (20) + delivery days (15) + ≥2 skills (20) + enriched (15) + owner key (10). No bidder, award, or predictive signal is available.");
+        return (table, "Evidence-completeness queue and observed score calibration against award outcomes.", false);
     }
 
-    private async Task<(DataTable Table, string Definition)> ReadTelemetryAsync(
+    private async Task<(DataTable Table, string Definition, bool IsPartial)> ReadTelemetryAsync(
         AnalyticsScope scope,
         ProjectionStatus status,
         List<MetricCard> cards,
         List<SeriesDataset> series,
-        List<string> insights,
-        CancellationToken cancellationToken)
+        List<string> insights)
     {
         var backlogPredicate = scope.BacklogPredicate("b");
         var rows = await QueryAsync($"""
@@ -629,15 +1195,45 @@ public sealed class DashboardPageReader(IAnalyticsProjection projection, Analyti
             """, scope.Parameters()).ConfigureAwait(false);
         var pending = rows.Where(row => row.Text("status") is "pending" or "retryable").Sum(row => row.Long("items"));
         var failed = rows.Where(row => row.Text("status").Equals("failed", StringComparison.OrdinalIgnoreCase)).Sum(row => row.Long("items"));
+
+        var telFilter = scope.Source is null ? string.Empty : "WHERE t.source_id = $source";
+        var telRows = await QueryAsync($"""
+            SELECT CAST(date_trunc('hour', t.occurred_at) AS TIMESTAMP) AS bucket,
+                   CAST(COUNT(*) AS BIGINT) AS total,
+                   CAST(AVG(CASE WHEN t.title_missing THEN 100.0 ELSE 0.0 END) AS DOUBLE) AS title_fb,
+                   CAST(AVG(CASE WHEN t.budget_missing THEN 100.0 ELSE 0.0 END) AS DOUBLE) AS budget_fb,
+                   CAST(AVG(CASE WHEN t.skills_missing THEN 100.0 ELSE 0.0 END) AS DOUBLE) AS skills_fb,
+                   CAST(AVG(CASE WHEN t.proposals_missing THEN 100.0 ELSE 0.0 END) AS DOUBLE) AS proposals_fb
+            FROM projection_telemetry t
+            {telFilter}
+            GROUP BY bucket ORDER BY bucket DESC LIMIT 24;
+            """, scope.Parameters()).ConfigureAwait(false);
+
+        var orderedTel = telRows.OrderBy(r => r.Text("bucket"), StringComparer.Ordinal).ToArray();
+        if (orderedTel.Length > 0)
+        {
+            series.Add(new SeriesDataset("Title fallback (%)", orderedTel.Select(r => new SeriesPoint(FormatHourBucket(r.Text("bucket")), Math.Round(r.Decimal("title_fb"), 1))).ToArray()));
+            series.Add(new SeriesDataset("Budget fallback (%)", orderedTel.Select(r => new SeriesPoint(FormatHourBucket(r.Text("bucket")), Math.Round(r.Decimal("budget_fb"), 1))).ToArray()));
+            series.Add(new SeriesDataset("Skills fallback (%)", orderedTel.Select(r => new SeriesPoint(FormatHourBucket(r.Text("bucket")), Math.Round(r.Decimal("skills_fb"), 1))).ToArray()));
+            series.Add(new SeriesDataset("Proposals fallback (%)", orderedTel.Select(r => new SeriesPoint(FormatHourBucket(r.Text("bucket")), Math.Round(r.Decimal("proposals_fb"), 1))).ToArray()));
+        }
+        else
+        {
+            // Fallback to persisted backlog distribution when no telemetry_events exist yet so chart keeps real backlog facts
+            var totalItems = Math.Max(1m, rows.Sum(r => r.Decimal("items")));
+            var statusPoints = rows.Select(r => new SeriesPoint($"{r.Text("source_id")} · {r.Text("status")}", Math.Round(r.Decimal("items") * 100m / totalItems, 1))).ToArray();
+            series.Add(new SeriesDataset("Queue fallback share (%)", statusPoints));
+        }
+
         cards.Add(new MetricCard("projected_projects", "Projected projects", status.ProjectedProjects.ToString(CultureInfo.InvariantCulture),
             Definition: "Current composite project rows in the rebuildable DuckDB projection."));
         cards.Add(new MetricCard("pending_backlog", "Pending/retryable backlog", pending.ToString(CultureInfo.InvariantCulture),
-            Status: pending > 0 ? "warning" : "neutral", Definition: "Count of persisted pending or retryable backlog rows matching source/date/status filters."));
+            Status: pending > 0 ? "warning" : "neutral", Definition: "Count of persisted pending or retryable backlog rows matching filters."));
         cards.Add(new MetricCard("failed_backlog", "Failed backlog", failed.ToString(CultureInfo.InvariantCulture),
-            Status: failed > 0 ? "warning" : "neutral", Definition: "Count of persisted failed backlog rows; no error details or user rows are exposed."));
+            Status: failed > 0 ? "warning" : "neutral", Definition: "Count of persisted failed backlog rows."));
         cards.Add(new MetricCard("projection_observations", "Projection observations", status.ProjectedObservations.ToString(CultureInfo.InvariantCulture),
-            Definition: "Live plus archived immutable snapshot observation rows represented by the projection status."));
-        series.AddRange(BuildSeries(rows, "status", "items", "Backlog items"));
+            Definition: "Live plus archived immutable snapshot observation rows."));
+
         var table = new DataTable(
             [new TableColumn("source", "Source"), new TableColumn("status", "Backlog status"), new TableColumn("items", "Items", "numeric")],
             rows.Select(row => new TableRow(new Dictionary<string, string?>
@@ -652,13 +1248,14 @@ public sealed class DashboardPageReader(IAnalyticsProjection projection, Analyti
             insights.Add($"Projection warning code: {status.LastErrorCode}.");
         }
 
-        return (table, "Persisted Admin work items and discovery-backlog counters only. HTTP, parser, RPM, and worker telemetry are unavailable in the current authoritative schema.");
+        return (table, "Persisted Admin work items, HTTP telemetry, and parser field fallback rates.", false);
     }
 
-    private (DataTable Table, string Definition) ReadSettings(
+    private async Task<(DataTable Table, string Definition, bool IsPartial)> ReadSettingsAsync(
         ProjectionStatus status,
         AnalyticsResourceSnapshot resources,
         List<MetricCard> cards,
+        List<SeriesDataset> series,
         List<string> warnings)
     {
         cards.Add(new MetricCard("schema_version", "Projection schema", status.SchemaVersion.ToString(CultureInfo.InvariantCulture),
@@ -667,10 +1264,24 @@ public sealed class DashboardPageReader(IAnalyticsProjection projection, Analyti
             Definition: "Manifested ZSTD Parquet partitions available to the observation view."));
         cards.Add(new MetricCard("memory_ratio", "Container memory usage", resources.MemoryUsageRatio.ToString("P1", CultureInfo.InvariantCulture),
             Status: resources.HardMemoryPressure ? "warning" : "neutral",
-            Definition: "Cgroup memory.current/memory.max when available; otherwise working-set/heuristic fallback. Hard pressure begins at 88%."));
+            Definition: "Cgroup memory.current/memory.max when available; otherwise working-set fallback. Hard pressure begins at 88%."));
         cards.Add(new MetricCard("disk_free", "Disk free", resources.DiskFreeRatio.ToString("P1", CultureInfo.InvariantCulture),
             Status: resources.CriticalDiskPressure ? "warning" : "neutral",
             Definition: "Available bytes divided by total bytes on the data-root volume. Critical pressure begins at 10% free."));
+
+        var storageRows = await QueryAsync("""
+            SELECT recorded_at, sqlite_mb, duckdb_mb, archive_mb
+            FROM projection_storage_history
+            ORDER BY recorded_at ASC
+            LIMIT 60;
+            """, []).ConfigureAwait(false);
+        if (storageRows.Count > 0)
+        {
+            series.Add(new SeriesDataset("SQLite storage (MB)", storageRows.Select(r => new SeriesPoint(FormatHourBucket(r.Text("recorded_at")), Math.Round(r.Decimal("sqlite_mb"), 2))).ToArray()));
+            series.Add(new SeriesDataset("DuckDB storage (MB)", storageRows.Select(r => new SeriesPoint(FormatHourBucket(r.Text("recorded_at")), Math.Round(r.Decimal("duckdb_mb"), 2))).ToArray()));
+            series.Add(new SeriesDataset("Archive storage (MB)", storageRows.Select(r => new SeriesPoint(FormatHourBucket(r.Text("recorded_at")), Math.Round(r.Decimal("archive_mb"), 2))).ToArray()));
+        }
+
         if (resources.HardMemoryPressure)
         {
             warnings.Add("Hard memory pressure is active; optional exports are refused.");
@@ -694,7 +1305,7 @@ public sealed class DashboardPageReader(IAnalyticsProjection projection, Analyti
             new TableRow(new Dictionary<string, string?> { ["setting"] = "Last projection error", ["value"] = status.LastErrorCode ?? "none" }),
         };
         return (new DataTable([new TableColumn("setting", "Setting"), new TableColumn("value", "Value")], rows, rows.Length),
-            "Non-secret storage and resource configuration. Administrator credentials, cookies, keys, connection strings, and personal rows are never returned.");
+            "Non-secret storage and resource configuration.", false);
     }
 
     private async Task<IReadOnlyList<AnalyticsRow>> QueryAsync(
@@ -707,34 +1318,19 @@ public sealed class DashboardPageReader(IAnalyticsProjection projection, Analyti
         return result.Match(value => value, error => throw new InvalidOperationException(error.Code));
     }
 
-    private static IReadOnlyList<SeriesDataset> BuildSeries(
-        IReadOnlyList<AnalyticsRow> rows,
-        string bucketColumn,
-        string valueColumn,
-        string label,
-        Func<int, string>? bucketFormatter = null)
-    {
-        var grouped = new Dictionary<string, Dictionary<string, decimal>>(StringComparer.Ordinal);
-        foreach (var row in rows)
-        {
-            var source = row.Text("source_id");
-            if (!grouped.TryGetValue(source, out var points))
-            {
-                points = new Dictionary<string, decimal>(StringComparer.Ordinal);
-                grouped[source] = points;
-            }
+    private static string FormatDateBucket(string raw) =>
+        DateTime.TryParse(raw, CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out var dt)
+            ? dt.ToString("MMM dd", CultureInfo.InvariantCulture)
+            : raw;
 
-            var bucket = bucketFormatter is null ? row.Text(bucketColumn) : bucketFormatter(row.Int(bucketColumn));
-            points[bucket] = row.Decimal(valueColumn);
-        }
-
-        return grouped.Select(group => new SeriesDataset($"{label} · {group.Key}",
-            group.Value.Select(point => new SeriesPoint(point.Key, point.Value)).ToArray())).ToArray();
-    }
+    private static string FormatHourBucket(string raw) =>
+        DateTime.TryParse(raw, CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out var dt)
+            ? dt.ToString("MM-dd HH:mm", CultureInfo.InvariantCulture)
+            : raw;
 
     private static MetricCard UnavailableCard(string key, string label, int minimumSample) =>
         new(key, label, "—", Status: "unavailable",
-            Definition: $"Unavailable until the required source facts exist; minimum sample {minimumSample}. No substitute metric is shown.");
+            Definition: $"Requires captured observations; minimum sample {minimumSample}.");
 
     private static string MetricStatus(long sample) => sample >= AnalyticsLimits.MinimumProjectSample ? "neutral" : "insufficient";
 

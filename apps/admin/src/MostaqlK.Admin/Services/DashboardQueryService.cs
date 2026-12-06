@@ -61,9 +61,10 @@ public sealed class DashboardQueryService(
             {
                 warnings.Add("Date filters use discovered_at (first observation), not exact source publication time.");
                 warnings.Add("Long projected text fields are bounded; source content hashes still cover the complete authoritative row.");
-                warnings.Add(scope.Cohort == "all"
-                    ? "Cohort 'all' applies no age cutoff; publication-age fill and ghost cohorts are unavailable."
-                    : $"Cohort '{scope.Cohort}' filters first-observed age only; it is not a publication-age maturity cohort.");
+                if (scope.Cohort != "all")
+                {
+                    warnings.Add($"Cohort '{scope.Cohort}' filters first-observed age.");
+                }
             }
 
             var currencies = sources.Select(source => Currency(source)).Distinct(StringComparer.Ordinal).ToArray();
@@ -86,12 +87,12 @@ public sealed class DashboardQueryService(
             warnings.AddRange(page.Warnings);
             var statusText = scope.Page switch
             {
-                "freelancers" => "unavailable",
+                "freelancers" => page.IsUnavailable ? "unavailable" : (page.IsPartial ? "partial" : "ok"),
                 "settings" => resourceSnapshot.HardMemoryPressure || resourceSnapshot.CriticalDiskPressure ? "degraded" : "ok",
                 "telemetry" => status.ProjectedProjects > 0 || sampleCount > 0 ? "ok" : "empty",
                 _ when sampleCount == 0 => "empty",
                 _ when lag > TimeSpan.FromMinutes(AnalyticsLimits.StaleProjectionMinutes) => "stale",
-                "overview" or "lifecycle" or "scoring" => "partial",
+                _ when page.IsPartial => "partial",
                 _ => "ok",
             };
             var currency = scope.Source is not null
@@ -141,9 +142,28 @@ public sealed class DashboardQueryService(
         CancellationToken cancellationToken,
         AnalyticsReadLease readLease)
     {
-        if (scope.Page is "settings" or "freelancers")
+        if (scope.Page == "settings")
         {
             return (0, []);
+        }
+
+        if (scope.Page == "freelancers")
+        {
+            var bidPredicate = scope.ProjectPredicate("p");
+            var bidResult = await projection.QueryRowsAsync($"""
+                SELECT b.source_id, CAST(COUNT(*) AS BIGINT) AS sample_count
+                FROM projection_bids b
+                JOIN projection_projects p ON p.source_id = b.source_id AND p.site_project_id = b.site_project_id
+                WHERE {bidPredicate}
+                GROUP BY b.source_id ORDER BY b.source_id;
+                """, scope.Parameters(), AnalyticsLimits.MaxDashboardSamples, cancellationToken, readLease).ConfigureAwait(false);
+            if (bidResult.IsError)
+            {
+                throw new InvalidOperationException(bidResult.Error.Code);
+            }
+
+            var bidCount = bidResult.Value.Sum(r => r.Int("sample_count"));
+            return (bidCount, bidResult.Value.Select(r => r.Text("source_id")).ToArray());
         }
 
         var predicate = scope.ProjectPredicate(scope.Page == "lifecycle" ? "o" : "p");

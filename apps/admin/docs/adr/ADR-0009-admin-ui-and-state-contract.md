@@ -47,3 +47,9 @@ The mockup is the visual source of truth; the production brief is the behavioral
 ## Reversal boundary
 
 Theme tokens, chart wrappers, and route components isolate visual changes. A later Arabic-first Admin or dark theme can be added without changing backend contracts, but it is a separate design decision.
+
+## Addendum (2026-12-05 — Native ApexCharts 8, Viewport Animation & Full Projections)
+
+- Replaced static HTML/CSS custom chart fallbacks (`OpportunityMatrix`, `PriceBridge`, `Distribution`) in `AdminChartPanel.razor` with native `Blazor-ApexCharts 8.0.0` series (`<ApexBubbleSeries>`, `<ApexRangeSeries>` with `IsDumbbell = true`, and `<ApexBoxPlotSeries>`), matching the mockup's interactive tooltips while retaining `<AdminChartDataTable>` for accessibility.
+- Added `IntersectionObserver`-driven viewport activation (`adminInterop.observeChartVisibility` / `OnChartVisible`) so below-the-fold charts mount and play smooth easing animations when scrolled into view (immediately bypassed when `prefers-reduced-motion: reduce` is set or in non-browser unit-test contexts).
+- Extended `DuckDbAnalyticsProjection` (schema version 3) and `DashboardPageReader` to project `lifecycle_events`, `performers`, `project_bidders`, `telemetry_events`, and `projection_storage_history` so all 11 routes and 20 chart positions compute from real SQLite/DuckDB data when populated while preserving honest `empty`/`unavailable` states when underlying rows are absent.

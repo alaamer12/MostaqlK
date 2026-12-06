@@ -31,6 +31,11 @@ internal sealed class E2EFixtureDashboardQueryService(string fixturePath) : IDas
                 $"The isolated E2E fixture does not contain '{query.Page}'.")));
         }
 
+        if (!string.Equals(envelope.Status, "stale", StringComparison.OrdinalIgnoreCase))
+        {
+            envelope = envelope with { AsOfUtc = DateTimeOffset.UtcNow - envelope.ProjectionLag };
+        }
+
         return Task.FromResult(Result<QueryEnvelope<DashboardPayload>>.Ok(envelope));
     }
 }

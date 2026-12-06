@@ -178,12 +178,25 @@ public sealed class IngestionProcessor(
 
                 heartbeatCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
                 heartbeatTask = RenewLeaseHeartbeatAsync(executionLease, heartbeatCts);
+                var startedTicks = System.Diagnostics.Stopwatch.GetTimestamp();
                 var result = await enrichment.EnrichAsync(
                     new SourceProjectId(source, executionLease.ProjectId),
                     heartbeatCts.Token);
+                var latencyMs = (long)System.Diagnostics.Stopwatch.GetElapsedTime(startedTicks).TotalMilliseconds;
                 if (result.IsError)
                 {
                     var (rateLimited, missing) = HttpFailureClassifier.Classify(result.Error);
+                    await TryRecordTelemetryAsync(
+                        source,
+                        "enrichment_http",
+                        rateLimited ? "warn" : "error",
+                        System.Text.Json.JsonSerializer.Serialize(new
+                        {
+                            status = rateLimited ? 429 : (missing ? 404 : 500),
+                            latency_ms = latencyMs,
+                            error_code = result.Error.Code
+                        }),
+                        cancellationToken);
                     if (rateLimited)
                     {
                         runtime.Rate.OnRateLimited();
@@ -253,6 +266,21 @@ public sealed class IngestionProcessor(
                     runtime.MarkSuccess(DateTimeOffset.UtcNow, discovery: false);
                     await store.UpdateSourceErrorAsync(source, null, cancellationToken);
                 }
+
+                await TryRecordTelemetryAsync(
+                    source,
+                    "enrichment_http",
+                    commit.EnrichmentFailed ? "warn" : "info",
+                    System.Text.Json.JsonSerializer.Serialize(new
+                    {
+                        status = 200,
+                        latency_ms = latencyMs,
+                        title_missing = string.IsNullOrWhiteSpace(details.Title),
+                        budget_missing = string.IsNullOrWhiteSpace(details.Budget),
+                        skills_missing = details.Skills.Count == 0,
+                        proposals_missing = details.ProposalCount <= 0 && string.IsNullOrWhiteSpace(details.ProposalCountText)
+                    }),
+                    cancellationToken);
 
                 signal.Pulse(1);
                 return 1;
@@ -392,6 +420,23 @@ public sealed class IngestionProcessor(
                 lease.Source.Value,
                 lease.ProjectId,
                 error.Code);
+        }
+    }
+
+    private async Task TryRecordTelemetryAsync(
+        SourceId source,
+        string eventType,
+        string severity,
+        string payloadJson,
+        CancellationToken cancellationToken)
+    {
+        try
+        {
+            await store.RecordTelemetryEventAsync(source, eventType, severity, payloadJson, cancellationToken);
+        }
+        catch (Exception)
+        {
+            // Telemetry logging is best-effort and must never fail ingestion commits.
         }
     }
 

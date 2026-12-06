@@ -582,6 +582,11 @@ public sealed class AdminIngestionStore
 
             await UpsertDetailsProjectAsync(connection, transaction, details, now, cancellationToken);
             await ReplaceSkillsAndAssetsAsync(connection, transaction, key, details, cancellationToken);
+            if (details.Bidders.Count > 0)
+            {
+                await ReplaceBiddersAndObservationsAsync(connection, transaction, key, details, lease.ObservedAtUtc, cancellationToken);
+            }
+
             await RefreshProjectFtsAsync(connection, transaction, InternalId(key.Source, key.ProjectId), cancellationToken);
         }
 
@@ -1482,6 +1487,119 @@ public sealed class AdminIngestionStore
             """;
         fts.Parameters.AddWithValue("@projectId", projectId);
         await fts.ExecuteNonQueryAsync(cancellationToken);
+    }
+
+    public async Task RecordTelemetryEventAsync(
+        SourceId source,
+        string eventType,
+        string severity,
+        string payloadJson,
+        CancellationToken cancellationToken = default)
+    {
+        using var connection = OpenConnection();
+        using var command = connection.CreateCommand();
+        command.CommandText = """
+            INSERT INTO telemetry_events (source_id, event_type, occurred_at, severity, payload_json)
+            VALUES (@source, @eventType, @occurredAt, @severity, @payload);
+            """;
+        command.Parameters.AddWithValue("@source", source.Value);
+        command.Parameters.AddWithValue("@eventType", eventType);
+        command.Parameters.AddWithValue("@occurredAt", DateTimeOffset.UtcNow.ToString("O"));
+        command.Parameters.AddWithValue("@severity", severity);
+        command.Parameters.AddWithValue("@payload", payloadJson);
+        await command.ExecuteNonQueryAsync(cancellationToken);
+    }
+
+    private static async Task ReplaceBiddersAndObservationsAsync(
+        SqliteConnection connection,
+        SqliteTransaction transaction,
+        SourceProjectId key,
+        ProjectDetails details,
+        DateTimeOffset observedAtUtc,
+        CancellationToken cancellationToken)
+    {
+        using (var del = connection.CreateCommand())
+        {
+            del.Transaction = transaction;
+            del.CommandText = "DELETE FROM project_bidders WHERE source_id = @source AND site_project_id = @project;";
+            del.Parameters.AddWithValue("@source", key.Source.Value);
+            del.Parameters.AddWithValue("@project", key.ProjectId);
+            await del.ExecuteNonQueryAsync(cancellationToken);
+        }
+
+        var observedIso = observedAtUtc.ToString("O");
+        foreach (var bidder in details.Bidders)
+        {
+            using (var upsertBidder = connection.CreateCommand())
+            {
+                upsertBidder.Transaction = transaction;
+                upsertBidder.CommandText = """
+                    INSERT INTO project_bidders
+                        (source_id, site_project_id, performer_key, display_name, bid_amount, delivered_days, state, bid_text, seen_at)
+                    VALUES
+                        (@source, @project, @key, @name, @amount, @days, @state, @text, @seen)
+                    ON CONFLICT(source_id, site_project_id, performer_key) DO UPDATE SET
+                        display_name = excluded.display_name,
+                        bid_amount = excluded.bid_amount,
+                        delivered_days = excluded.delivered_days,
+                        state = excluded.state,
+                        bid_text = excluded.bid_text,
+                        seen_at = excluded.seen_at;
+                    """;
+                upsertBidder.Parameters.AddWithValue("@source", key.Source.Value);
+                upsertBidder.Parameters.AddWithValue("@project", key.ProjectId);
+                upsertBidder.Parameters.AddWithValue("@key", bidder.PerformerKey);
+                upsertBidder.Parameters.AddWithValue("@name", (object?)bidder.DisplayName ?? DBNull.Value);
+                upsertBidder.Parameters.AddWithValue("@amount", (object?)bidder.BidAmount ?? DBNull.Value);
+                upsertBidder.Parameters.AddWithValue("@days", (object?)bidder.DeliveredDays ?? DBNull.Value);
+                upsertBidder.Parameters.AddWithValue("@state", (object?)bidder.State ?? DBNull.Value);
+                upsertBidder.Parameters.AddWithValue("@text", (object?)bidder.BidText ?? DBNull.Value);
+                upsertBidder.Parameters.AddWithValue("@seen", observedIso);
+                await upsertBidder.ExecuteNonQueryAsync(cancellationToken);
+            }
+
+            using (var insertBid = connection.CreateCommand())
+            {
+                insertBid.Transaction = transaction;
+                insertBid.CommandText = """
+                    INSERT OR IGNORE INTO project_bids
+                        (source_id, site_project_id, bidder_key, bid_amount_text, bid_days, observed_at, payload_json)
+                    VALUES
+                        (@source, @project, @key, @amountText, @days, @observed, @payload);
+                    """;
+                insertBid.Parameters.AddWithValue("@source", key.Source.Value);
+                insertBid.Parameters.AddWithValue("@project", key.ProjectId);
+                insertBid.Parameters.AddWithValue("@key", bidder.PerformerKey);
+                insertBid.Parameters.AddWithValue("@amountText", bidder.BidAmount.HasValue ? bidder.BidAmount.Value.ToString(System.Globalization.CultureInfo.InvariantCulture) : DBNull.Value);
+                insertBid.Parameters.AddWithValue("@days", (object?)bidder.DeliveredDays ?? DBNull.Value);
+                insertBid.Parameters.AddWithValue("@observed", observedIso);
+                insertBid.Parameters.AddWithValue("@payload", System.Text.Json.JsonSerializer.Serialize(new
+                {
+                    amount = bidder.BidAmount,
+                    days = bidder.DeliveredDays,
+                    state = bidder.State
+                }));
+                await insertBid.ExecuteNonQueryAsync(cancellationToken);
+            }
+
+            if (bidder.IsResolvedIdentity)
+            {
+                using var upsertPerformer = connection.CreateCommand();
+                upsertPerformer.Transaction = transaction;
+                upsertPerformer.CommandText = """
+                    INSERT INTO performers (source_id, performer_key, display_name, last_seen_at)
+                    VALUES (@source, @key, @name, @seen)
+                    ON CONFLICT(source_id, performer_key) DO UPDATE SET
+                        display_name = COALESCE(excluded.display_name, performers.display_name),
+                        last_seen_at = excluded.last_seen_at;
+                    """;
+                upsertPerformer.Parameters.AddWithValue("@source", key.Source.Value);
+                upsertPerformer.Parameters.AddWithValue("@key", bidder.PerformerKey);
+                upsertPerformer.Parameters.AddWithValue("@name", (object?)bidder.DisplayName ?? DBNull.Value);
+                upsertPerformer.Parameters.AddWithValue("@seen", observedIso);
+                await upsertPerformer.ExecuteNonQueryAsync(cancellationToken);
+            }
+        }
     }
 
     private async Task ReplaceSkillsAndAssetsAsync(

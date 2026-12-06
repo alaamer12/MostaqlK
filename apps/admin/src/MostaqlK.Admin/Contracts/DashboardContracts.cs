@@ -28,7 +28,18 @@ public sealed record MetricCard(
     string Status = "neutral",
     string? Definition = null);
 
-public sealed record SeriesPoint(string Label, decimal? Value);
+public sealed record SeriesPoint(
+    string Label,
+    decimal? Value,
+    decimal? Low = null,
+    decimal? High = null,
+    decimal? Min = null,
+    decimal? Q1 = null,
+    decimal? Q3 = null,
+    decimal? Max = null,
+    decimal? X = null,
+    decimal? Z = null,
+    string? Group = null);
 public sealed record SeriesDataset(string Label, IReadOnlyList<SeriesPoint> Points);
 public sealed record CategoryValue(string Label, decimal Value);
 public sealed record TableColumn(string Key, string Label, string? Format = null);

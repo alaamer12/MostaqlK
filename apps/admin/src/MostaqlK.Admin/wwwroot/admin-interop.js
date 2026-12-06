@@ -318,6 +318,41 @@
         }
     }
 
+    const chartObservers = new WeakMap();
+
+    function observeChartVisibility(element, dotNetRef) {
+        if (!element || !dotNetRef) return false;
+        if ((window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches)
+            || typeof IntersectionObserver === 'undefined') {
+            dotNetRef.invokeMethodAsync('OnChartVisible').catch(() => {});
+            return true;
+        }
+
+        unobserveChartVisibility(element);
+        const observer = new IntersectionObserver((entries) => {
+            for (const entry of entries) {
+                if (entry.isIntersecting || entry.intersectionRatio > 0) {
+                    unobserveChartVisibility(element);
+                    dotNetRef.invokeMethodAsync('OnChartVisible').catch(() => {});
+                    break;
+                }
+            }
+        }, { threshold: 0.12, rootMargin: '0px 0px -24px 0px' });
+
+        chartObservers.set(element, observer);
+        observer.observe(element);
+        return true;
+    }
+
+    function unobserveChartVisibility(element) {
+        if (!element) return;
+        const observer = chartObservers.get(element);
+        if (observer) {
+            observer.disconnect();
+            chartObservers.delete(element);
+        }
+    }
+
     window.adminInterop = {
         initializeDrawer,
         disposeDrawer,
@@ -328,6 +363,8 @@
         downloadExport,
         initializeConnectionStatus,
         disposeConnectionStatus,
+        observeChartVisibility,
+        unobserveChartVisibility,
         markShellReady: () => { document.documentElement.dataset.adminShellReady = 'true'; },
         replaceUrl: (url) => window.history.replaceState(null, '', url),
         reducedMotion: () => window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches,

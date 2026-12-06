@@ -27,7 +27,7 @@ public sealed partial class DuckDbAnalyticsProjection
             processedAny = true;
         }
 
-        if (!processedAny && previousStatus.IsReady)
+        if (!processedAny && previousStatus.IsReady && !await SupplementaryTablesOutOfSyncAsync(cancellationToken).ConfigureAwait(false))
         {
             return Result<ProjectionStatus>.Ok(previousStatus);
         }
@@ -38,6 +38,10 @@ public sealed partial class DuckDbAnalyticsProjection
         }
 
         var refreshedAt = DateTime.SpecifyKind(_timeProvider.GetUtcNow().UtcDateTime, DateTimeKind.Utc);
+        using (var sqlite = _sqliteFactory.CreateConnection())
+        {
+            await ProjectSupplementaryTablesAsync(sqlite, refreshedAt, cancellationToken).ConfigureAwait(false);
+        }
         var sourceWatermark = await WriteDuckDbWatermarksAsync(refreshedAt).ConfigureAwait(false);
         var counts = await QueryRowsAsyncLocked("""
             SELECT CAST((SELECT COUNT(*) FROM projection_projects) AS BIGINT) AS projects,
@@ -60,6 +64,36 @@ public sealed partial class DuckDbAnalyticsProjection
         ]).ConfigureAwait(false);
 
         return Result<ProjectionStatus>.Ok(await GetStatusLocked().ConfigureAwait(false));
+    }
+
+    private async Task<bool> SupplementaryTablesOutOfSyncAsync(CancellationToken cancellationToken)
+    {
+        using var sqlite = _sqliteFactory.CreateConnection();
+        return await TableCountDiffersAsync(sqlite, "lifecycle_events", "projection_lifecycle_events", cancellationToken).ConfigureAwait(false)
+            || await TableCountDiffersAsync(sqlite, "performers", "projection_performers", cancellationToken).ConfigureAwait(false)
+            || await TableCountDiffersAsync(sqlite, "project_bidders", "projection_bids", cancellationToken).ConfigureAwait(false)
+            || await TableCountDiffersAsync(sqlite, "telemetry_events", "projection_telemetry", cancellationToken).ConfigureAwait(false);
+    }
+
+    private async Task<bool> TableCountDiffersAsync(
+        SqliteConnection sqlite,
+        string sqliteTable,
+        string duckTable,
+        CancellationToken cancellationToken)
+    {
+        if (!await TableExistsAsync(sqlite, sqliteTable, cancellationToken).ConfigureAwait(false))
+        {
+            return false;
+        }
+
+        using var sCmd = sqlite.CreateCommand();
+        sCmd.CommandText = $"SELECT COUNT(*) FROM {sqliteTable};";
+        var sqliteCount = Convert.ToInt64(await sCmd.ExecuteScalarAsync(cancellationToken).ConfigureAwait(false), CultureInfo.InvariantCulture);
+
+        using var dCmd = _connection!.CreateCommand();
+        dCmd.CommandText = $"SELECT COUNT(*) FROM {duckTable};";
+        var duckCount = Convert.ToInt64(await dCmd.ExecuteScalarAsync(cancellationToken).ConfigureAwait(false), CultureInfo.InvariantCulture);
+        return sqliteCount != duckCount;
     }
 
     private async Task ApplyChangeBatchAsync(

@@ -529,8 +529,16 @@ public sealed partial class DuckDbAnalyticsProjection : IAnalyticsProjection, ID
         }
 
         var projectionExisted = await DuckDbTableExistsLocked("projection_meta").ConfigureAwait(false);
+        var previousSchemaVersion = 0;
+        if (projectionExisted)
+        {
+            using var versionCmd = _connection!.CreateCommand();
+            versionCmd.CommandText = "SELECT COALESCE(MAX(schema_version), 0) FROM projection_meta WHERE id = 1;";
+            previousSchemaVersion = Convert.ToInt32(await versionCmd.ExecuteScalarAsync().ConfigureAwait(false), CultureInfo.InvariantCulture);
+        }
+
         await CreateSchemaLocked().ConfigureAwait(false);
-        if (!projectionExisted)
+        if (!projectionExisted || previousSchemaVersion < 3)
         {
             await _outbox.ResetAsync(CancellationToken.None).ConfigureAwait(false);
         }
@@ -683,6 +691,56 @@ public sealed partial class DuckDbAnalyticsProjection : IAnalyticsProjection, ID
                 content_hash VARCHAR NOT NULL,
                 PRIMARY KEY (source_id, site_project_id, observed_at, content_hash)
             );
+            CREATE TABLE IF NOT EXISTS projection_lifecycle_events (
+                event_id BIGINT PRIMARY KEY,
+                source_id VARCHAR NOT NULL,
+                site_project_id BIGINT NOT NULL,
+                project_key VARCHAR NOT NULL,
+                event_type VARCHAR NOT NULL,
+                previous_status VARCHAR,
+                new_status VARCHAR,
+                observed_at TIMESTAMP NOT NULL
+            );
+            CREATE TABLE IF NOT EXISTS projection_performers (
+                source_id VARCHAR NOT NULL,
+                performer_key VARCHAR NOT NULL,
+                rating DOUBLE,
+                completed_projects_count INTEGER,
+                completion_rate DOUBLE,
+                last_seen_at TIMESTAMP,
+                PRIMARY KEY (source_id, performer_key)
+            );
+            CREATE TABLE IF NOT EXISTS projection_bids (
+                source_id VARCHAR NOT NULL,
+                site_project_id BIGINT NOT NULL,
+                project_key VARCHAR NOT NULL,
+                performer_key VARCHAR NOT NULL,
+                bid_amount DOUBLE,
+                delivered_days INTEGER,
+                state VARCHAR,
+                observed_at TIMESTAMP NOT NULL,
+                PRIMARY KEY (source_id, site_project_id, performer_key)
+            );
+            CREATE TABLE IF NOT EXISTS projection_telemetry (
+                id BIGINT PRIMARY KEY,
+                source_id VARCHAR NOT NULL,
+                event_type VARCHAR NOT NULL,
+                occurred_at TIMESTAMP NOT NULL,
+                severity VARCHAR NOT NULL,
+                http_status INTEGER,
+                latency_ms BIGINT,
+                title_missing BOOLEAN NOT NULL,
+                budget_missing BOOLEAN NOT NULL,
+                skills_missing BOOLEAN NOT NULL,
+                proposals_missing BOOLEAN NOT NULL
+            );
+            CREATE TABLE IF NOT EXISTS projection_storage_history (
+                recorded_at TIMESTAMP PRIMARY KEY,
+                sqlite_mb DOUBLE NOT NULL,
+                duckdb_mb DOUBLE NOT NULL,
+                archive_mb DOUBLE NOT NULL,
+                attachments_mb DOUBLE NOT NULL
+            );
             CREATE INDEX IF NOT EXISTS idx_projection_projects_source_date
                 ON projection_projects(source_id, discovered_at);
             CREATE INDEX IF NOT EXISTS idx_projection_observations_project_time
@@ -706,9 +764,9 @@ public sealed partial class DuckDbAnalyticsProjection : IAnalyticsProjection, ID
                 PRIMARY KEY (source_id, observed_date)
             );
             INSERT INTO projection_meta (id, schema_version, projected_rows, observation_rows)
-            VALUES (1, 2, 0, 0) ON CONFLICT(id) DO NOTHING;
+            VALUES (1, 3, 0, 0) ON CONFLICT(id) DO NOTHING;
             UPDATE projection_meta
-            SET schema_version = CASE WHEN schema_version < 2 THEN 2 ELSE schema_version END
+            SET schema_version = CASE WHEN schema_version < 3 THEN 3 ELSE schema_version END
             WHERE id = 1;
             """).ConfigureAwait(false);
     }
@@ -733,6 +791,11 @@ public sealed partial class DuckDbAnalyticsProjection : IAnalyticsProjection, ID
             DROP TABLE IF EXISTS projection_meta;
             DROP TABLE IF EXISTS projection_archive_ranges;
             DROP TABLE IF EXISTS projection_archived_keys;
+            DROP TABLE IF EXISTS projection_lifecycle_events;
+            DROP TABLE IF EXISTS projection_performers;
+            DROP TABLE IF EXISTS projection_bids;
+            DROP TABLE IF EXISTS projection_telemetry;
+            DROP TABLE IF EXISTS projection_storage_history;
             """).ConfigureAwait(false);
         _initialized = false;
         return await RebuildLocked(cancellationToken).ConfigureAwait(false);
@@ -854,6 +917,8 @@ public sealed partial class DuckDbAnalyticsProjection : IAnalyticsProjection, ID
             await ProjectOwnersAsync(sqlite, cancellationToken).ConfigureAwait(false);
             cancellationToken.ThrowIfCancellationRequested();
             await ProjectBacklogAsync(sqlite, cancellationToken).ConfigureAwait(false);
+            cancellationToken.ThrowIfCancellationRequested();
+            await ProjectSupplementaryTablesAsync(sqlite, refreshedAt, cancellationToken).ConfigureAwait(false);
             cancellationToken.ThrowIfCancellationRequested();
             var sourceWatermark = await WriteDuckDbWatermarksAsync(refreshedAt).ConfigureAwait(false);
             await _outbox.MarkAllProcessedAsync(cancellationToken).ConfigureAwait(false);
@@ -1258,6 +1323,274 @@ public sealed partial class DuckDbAnalyticsProjection : IAnalyticsProjection, ID
 
         await ExecuteNonQueryLocked("INSERT INTO projection_backlog SELECT * FROM incoming_backlog;", transaction: transaction).ConfigureAwait(false);
         transaction.Commit();
+    }
+
+    private async Task ProjectSupplementaryTablesAsync(
+        SqliteConnection sqlite,
+        DateTime refreshedAtUtc,
+        CancellationToken cancellationToken)
+    {
+        await ProjectLifecycleEventsAsync(sqlite, cancellationToken).ConfigureAwait(false);
+        await ProjectPerformersAsync(sqlite, cancellationToken).ConfigureAwait(false);
+        await ProjectBidsAsync(sqlite, cancellationToken).ConfigureAwait(false);
+        await ProjectTelemetryAsync(sqlite, cancellationToken).ConfigureAwait(false);
+        await RecordStorageHistoryAsync(refreshedAtUtc).ConfigureAwait(false);
+    }
+
+    private async Task ProjectLifecycleEventsAsync(SqliteConnection sqlite, CancellationToken cancellationToken)
+    {
+        if (!await TableExistsAsync(sqlite, "lifecycle_events", cancellationToken).ConfigureAwait(false))
+        {
+            return;
+        }
+
+        await ExecuteNonQueryLocked("""
+            DROP TABLE IF EXISTS incoming_lifecycle_events;
+            CREATE TEMP TABLE incoming_lifecycle_events AS SELECT * FROM projection_lifecycle_events LIMIT 0;
+            """).ConfigureAwait(false);
+
+        using var command = sqlite.CreateCommand();
+        command.CommandText = """
+            SELECT event_id, source_id, site_project_id, event_type, previous_status, new_status, observed_at_utc
+            FROM lifecycle_events
+            ORDER BY event_id;
+            """;
+        using var reader = await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
+        using var transaction = _connection!.BeginTransaction();
+        await ExecuteNonQueryLocked("DELETE FROM projection_lifecycle_events;", transaction: transaction).ConfigureAwait(false);
+        using (var appender = _connection.CreateAppender("incoming_lifecycle_events"))
+        {
+            while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                appender.AppendRow(reader, static (row, value) =>
+                {
+                    var source = value.GetString(1);
+                    var siteId = value.GetInt64(2);
+                    row.AppendValue(value.GetInt64(0))
+                        .AppendValue(source)
+                        .AppendValue(siteId)
+                        .AppendValue($"{source}:{siteId.ToString(CultureInfo.InvariantCulture)}")
+                        .AppendValue(ProjectionFactMapper.Bounded(value.GetString(3), 64))
+                        .AppendValue(ProjectionFactMapper.Bounded(value.IsDBNull(4) ? null : value.GetString(4), 64))
+                        .AppendValue(ProjectionFactMapper.Bounded(value.IsDBNull(5) ? null : value.GetString(5), 64))
+                        .AppendValue(ProjectionFactMapper.ParseUtc(value.GetString(6)) ?? DateTime.UnixEpoch);
+                });
+            }
+        }
+
+        await ExecuteNonQueryLocked("INSERT INTO projection_lifecycle_events SELECT * FROM incoming_lifecycle_events;", transaction: transaction).ConfigureAwait(false);
+        transaction.Commit();
+    }
+
+    private async Task ProjectPerformersAsync(SqliteConnection sqlite, CancellationToken cancellationToken)
+    {
+        if (!await TableExistsAsync(sqlite, "performers", cancellationToken).ConfigureAwait(false))
+        {
+            return;
+        }
+
+        await ExecuteNonQueryLocked("""
+            DROP TABLE IF EXISTS incoming_performers;
+            CREATE TEMP TABLE incoming_performers AS SELECT * FROM projection_performers LIMIT 0;
+            """).ConfigureAwait(false);
+
+        using var command = sqlite.CreateCommand();
+        command.CommandText = """
+            SELECT source_id, performer_key, rating, completed_projects_count, completion_rate, last_seen_at
+            FROM performers
+            ORDER BY source_id, performer_key;
+            """;
+        using var reader = await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
+        using var transaction = _connection!.BeginTransaction();
+        await ExecuteNonQueryLocked("DELETE FROM projection_performers;", transaction: transaction).ConfigureAwait(false);
+        using (var appender = _connection.CreateAppender("incoming_performers"))
+        {
+            while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                appender.AppendRow(reader, static (row, value) =>
+                {
+                    row.AppendValue(value.GetString(0))
+                        .AppendValue(ProjectionFactMapper.Bounded(value.GetString(1), 128))
+                        .AppendValue(value.IsDBNull(2) ? (double?)null : value.GetDouble(2))
+                        .AppendValue(value.IsDBNull(3) ? (int?)null : value.GetInt32(3))
+                        .AppendValue(value.IsDBNull(4) ? (double?)null : value.GetDouble(4))
+                        .AppendValue(ProjectionFactMapper.ParseUtc(value.IsDBNull(5) ? null : value.GetString(5)));
+                });
+            }
+        }
+
+        await ExecuteNonQueryLocked("INSERT INTO projection_performers SELECT * FROM incoming_performers;", transaction: transaction).ConfigureAwait(false);
+        transaction.Commit();
+    }
+
+    private async Task ProjectBidsAsync(SqliteConnection sqlite, CancellationToken cancellationToken)
+    {
+        if (!await TableExistsAsync(sqlite, "project_bidders", cancellationToken).ConfigureAwait(false))
+        {
+            return;
+        }
+
+        await ExecuteNonQueryLocked("""
+            DROP TABLE IF EXISTS incoming_bids;
+            CREATE TEMP TABLE incoming_bids AS SELECT * FROM projection_bids LIMIT 0;
+            """).ConfigureAwait(false);
+
+        using var command = sqlite.CreateCommand();
+        command.CommandText = """
+            SELECT source_id, site_project_id, performer_key, bid_amount, delivered_days, state, seen_at
+            FROM project_bidders
+            ORDER BY source_id, site_project_id, performer_key;
+            """;
+        using var reader = await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
+        using var transaction = _connection!.BeginTransaction();
+        await ExecuteNonQueryLocked("DELETE FROM projection_bids;", transaction: transaction).ConfigureAwait(false);
+        using (var appender = _connection.CreateAppender("incoming_bids"))
+        {
+            while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                appender.AppendRow(reader, static (row, value) =>
+                {
+                    var source = value.GetString(0);
+                    var siteId = value.GetInt64(1);
+                    row.AppendValue(source)
+                        .AppendValue(siteId)
+                        .AppendValue($"{source}:{siteId.ToString(CultureInfo.InvariantCulture)}")
+                        .AppendValue(ProjectionFactMapper.Bounded(value.GetString(2), 128))
+                        .AppendValue(value.IsDBNull(3) ? (double?)null : value.GetDouble(3))
+                        .AppendValue(value.IsDBNull(4) ? (int?)null : value.GetInt32(4))
+                        .AppendValue(ProjectionFactMapper.Bounded(value.IsDBNull(5) ? null : value.GetString(5), 64))
+                        .AppendValue(ProjectionFactMapper.ParseUtc(value.IsDBNull(6) ? null : value.GetString(6)) ?? DateTime.UnixEpoch);
+                });
+            }
+        }
+
+        await ExecuteNonQueryLocked("INSERT INTO projection_bids SELECT * FROM incoming_bids;", transaction: transaction).ConfigureAwait(false);
+        transaction.Commit();
+    }
+
+    private async Task ProjectTelemetryAsync(SqliteConnection sqlite, CancellationToken cancellationToken)
+    {
+        if (!await TableExistsAsync(sqlite, "telemetry_events", cancellationToken).ConfigureAwait(false))
+        {
+            return;
+        }
+
+        await ExecuteNonQueryLocked("""
+            DROP TABLE IF EXISTS incoming_telemetry;
+            CREATE TEMP TABLE incoming_telemetry AS SELECT * FROM projection_telemetry LIMIT 0;
+            """).ConfigureAwait(false);
+
+        using var command = sqlite.CreateCommand();
+        command.CommandText = """
+            SELECT id, source_id, event_type, occurred_at, severity, payload_json
+            FROM telemetry_events
+            ORDER BY id DESC
+            LIMIT 5000;
+            """;
+        using var reader = await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
+        using var transaction = _connection!.BeginTransaction();
+        await ExecuteNonQueryLocked("DELETE FROM projection_telemetry;", transaction: transaction).ConfigureAwait(false);
+        using (var appender = _connection.CreateAppender("incoming_telemetry"))
+        {
+            while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                var payload = reader.IsDBNull(5) ? null : reader.GetString(5);
+                var (httpStatus, latencyMs, titleMissing, budgetMissing, skillsMissing, proposalsMissing) = ParseTelemetryPayload(payload);
+                appender.AppendRow((reader, httpStatus, latencyMs, titleMissing, budgetMissing, skillsMissing, proposalsMissing), static (row, state) =>
+                {
+                    var (r, status, latency, tm, bm, sm, pm) = state;
+                    row.AppendValue(r.GetInt64(0))
+                        .AppendValue(r.GetString(1))
+                        .AppendValue(ProjectionFactMapper.Bounded(r.GetString(2), 64))
+                        .AppendValue(ProjectionFactMapper.ParseUtc(r.GetString(3)) ?? DateTime.UnixEpoch)
+                        .AppendValue(ProjectionFactMapper.Bounded(r.GetString(4), 32))
+                        .AppendValue(status)
+                        .AppendValue(latency)
+                        .AppendValue(tm)
+                        .AppendValue(bm)
+                        .AppendValue(sm)
+                        .AppendValue(pm);
+                });
+            }
+        }
+
+        await ExecuteNonQueryLocked("INSERT INTO projection_telemetry SELECT * FROM incoming_telemetry;", transaction: transaction).ConfigureAwait(false);
+        transaction.Commit();
+    }
+
+    private async Task RecordStorageHistoryAsync(DateTime refreshedAtUtc)
+    {
+        var recordedAt = NormalizeToMicroseconds(refreshedAtUtc) ?? refreshedAtUtc;
+        var sqliteMb = FileLengthMb(_options.LiveDatabasePath) + FileLengthMb(_options.LiveDatabasePath + "-wal");
+        var duckdbMb = FileLengthMb(_options.AnalyticsDatabasePath) + FileLengthMb(_options.AnalyticsDatabasePath + ".wal");
+        var archiveMb = DirectorySizeMb(_options.ArchiveDirectory);
+        var attachmentsMb = DirectorySizeMb(_options.AttachmentsDirectory);
+
+        await ExecuteNonQueryLocked("""
+            INSERT INTO projection_storage_history (recorded_at, sqlite_mb, duckdb_mb, archive_mb, attachments_mb)
+            VALUES ($recordedAt, $sqliteMb, $duckdbMb, $archiveMb, $attachmentsMb)
+            ON CONFLICT(recorded_at) DO UPDATE SET
+                sqlite_mb = excluded.sqlite_mb,
+                duckdb_mb = excluded.duckdb_mb,
+                archive_mb = excluded.archive_mb,
+                attachments_mb = excluded.attachments_mb;
+            """,
+        [
+            new("$recordedAt", recordedAt),
+            new("$sqliteMb", sqliteMb),
+            new("$duckdbMb", duckdbMb),
+            new("$archiveMb", archiveMb),
+            new("$attachmentsMb", attachmentsMb),
+        ]).ConfigureAwait(false);
+    }
+
+    private static (int? HttpStatus, long? LatencyMs, bool TitleMissing, bool BudgetMissing, bool SkillsMissing, bool ProposalsMissing) ParseTelemetryPayload(string? payloadJson)
+    {
+        if (string.IsNullOrWhiteSpace(payloadJson))
+        {
+            return (null, null, false, false, false, false);
+        }
+
+        try
+        {
+            using var doc = System.Text.Json.JsonDocument.Parse(payloadJson);
+            var root = doc.RootElement;
+            int? status = root.TryGetProperty("status", out var sProp) && sProp.TryGetInt32(out var s) ? s : null;
+            long? latency = root.TryGetProperty("latency_ms", out var lProp) && lProp.TryGetInt64(out var l) ? l : null;
+            bool ReadBool(string name) => root.TryGetProperty(name, out var prop) && prop.ValueKind == System.Text.Json.JsonValueKind.True;
+            return (status, latency, ReadBool("title_missing"), ReadBool("budget_missing"), ReadBool("skills_missing"), ReadBool("proposals_missing"));
+        }
+        catch (System.Text.Json.JsonException)
+        {
+            return (null, null, false, false, false, false);
+        }
+    }
+
+    private static double FileLengthMb(string path) =>
+        File.Exists(path) ? Math.Round(new FileInfo(path).Length / (1024d * 1024d), 3) : 0d;
+
+    private static double DirectorySizeMb(string directory)
+    {
+        if (!Directory.Exists(directory))
+        {
+            return 0d;
+        }
+
+        long bytes = 0;
+        foreach (var file in Directory.EnumerateFiles(directory, "*", SearchOption.AllDirectories))
+        {
+            try
+            {
+                bytes += new FileInfo(file).Length;
+            }
+            catch (IOException) { }
+        }
+
+        return Math.Round(bytes / (1024d * 1024d), 3);
     }
 
     private async Task<DateTime?> WriteDuckDbWatermarksAsync(DateTime refreshedAtUtc)

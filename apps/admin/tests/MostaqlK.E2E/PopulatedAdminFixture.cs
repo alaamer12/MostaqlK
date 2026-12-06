@@ -12,15 +12,15 @@ internal static class PopulatedAdminFixture
     internal static IReadOnlyDictionary<string, AdminRouteExpectation> Routes { get; } =
         new Dictionary<string, AdminRouteExpectation>(StringComparer.Ordinal)
         {
-            ["overview"] = new("Overview", "partial", 1),
-            ["lifecycle"] = new("Lifecycle & Velocity", "partial", 4),
+            ["overview"] = new("Overview", "ok", 1),
+            ["lifecycle"] = new("Lifecycle & Velocity", "ok", 4),
             ["economics"] = new("Economics & Pricing", "ok", 2),
             ["skills"] = new("Skills & Niches", "ok", 2),
             ["clients"] = new("Clients & Owners", "ok", 1),
-            ["freelancers"] = new("Freelancers & Bidders", "unavailable", 2, RequiresRows: false),
+            ["freelancers"] = new("Freelancers & Bidders", "ok", 2),
             ["timing"] = new("Timing & Heatmaps", "ok", 2),
             ["content"] = new("Content & Briefs", "ok", 2),
-            ["scoring"] = new("Sniper & Scoring", "partial", 2),
+            ["scoring"] = new("Sniper & Scoring", "ok", 2),
             ["telemetry"] = new("Scraper & Telemetry", "ok", 1),
             ["settings"] = new("Settings & Storage", "ok", 1),
         };

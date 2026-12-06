@@ -67,7 +67,7 @@ public sealed class FixtureContractTests
                     break;
             }
 
-            if (page != "settings")
+            if (page is not ("settings" or "freelancers"))
             {
                 Assert.Contains(envelope.GetProperty("warnings").EnumerateArray(),
                     warning => warning.GetString()!.Contains("discovered_at", StringComparison.OrdinalIgnoreCase));

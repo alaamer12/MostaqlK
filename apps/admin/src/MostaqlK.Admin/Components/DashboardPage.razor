@@ -14,6 +14,17 @@
 <div class="page-surface" aria-busy="@(_loading && _envelope is not null ? "true" : null)">
     <AdminPageHeader Title="@PageDefinition.Title" Subtitle="@AdminPageCatalog.Subtitle(PageKey)">
         <Actions>
+            @{
+                var activeCount = _filters.Count(pair => !string.IsNullOrWhiteSpace(pair.Value))
+                    + (string.IsNullOrWhiteSpace(_searchText) ? 0 : 1)
+                    + (string.IsNullOrWhiteSpace(_source) ? 0 : 1)
+                    + (_fromUtc.HasValue ? 1 : 0)
+                    + (_toUtc.HasValue ? 1 : 0)
+                    + (!string.Equals(_cohort, "all", StringComparison.Ordinal) ? 1 : 0);
+            }
+            <button type="button" class="button soft" @onclick="OpenFiltersAsync">
+                <AdminIcon Name="sliders-horizontal" Class="icon-14" /> @(activeCount > 0 ? $"Filters ({activeCount})" : "Filters")
+            </button>
             <button type="button" class="button soft" disabled="@(_loading || _exporting)" @onclick="() => LoadAsync()">
                 <AdminIcon Name="refresh-cw" Class="icon-14" /> @(_loading ? "Refreshing…" : "Refresh")
             </button>
@@ -23,32 +34,7 @@
         </Actions>
     </AdminPageHeader>
 
-    <AdminFilterBar PageKey="@PageKey"
-                    Source="@_source"
-                    Sources="_sources"
-                    FromUtc="_fromUtc"
-                    ToUtc="_toUtc"
-                    Cohort="@_cohort"
-                    SourceChanged="SourceFilterChanged"
-                    FromChanged="FromFilterChanged"
-                    ToChanged="ToFilterChanged"
-                    CohortChanged="CohortFilterChanged"
-                    ResetRequested="ResetFiltersAsync" />
-
-    @if (HasPageFilters)
-    {
-        <AdminPageFilters PageKey="@PageKey"
-                          Filters="_filters"
-                          Payload="_envelope?.Data"
-                          SearchText="@_searchText"
-                          FilterChanged="PageFilterChanged"
-                          SearchChanged="SearchInput" />
-        @if (!Shell.CompactLayout)
-        {
-            @AdditionalControls
-        }
-    }
-    else if (!Shell.CompactLayout)
+    @if (!Shell.CompactLayout)
     {
         @AdditionalControls
     }
@@ -144,18 +130,11 @@
             @* On a phone the freshness band, its notices and the limitations disclosure together
                push the numbers past the fold, so the metrics lead and the scope contract follows.
                Desktop keeps the contract first, as ADR-0009 composes it. *@
+            @MetricGrid(envelope)
+
             @if (Shell.CompactLayout)
             {
-                @MetricGrid(envelope)
-                <AdminQueryStatus Envelope="envelope" />
-                @* The page's own extra controls (telemetry status, backlog table) are as tall as the
-                   fold on a phone, so they follow the data here too; desktop keeps them above. *@
                 @AdditionalControls
-            }
-            else
-            {
-                <AdminQueryStatus Envelope="envelope" />
-                @MetricGrid(envelope)
             }
 
             @if (PageKey is "clients" or "freelancers")
@@ -209,6 +188,8 @@
                     </div>
                 </section>
             }
+
+            <AdminQueryStatus Envelope="envelope" />
         }
     }
 </div>
@@ -603,6 +584,31 @@
             _exporting = false;
             StateHasChanged();
         }
+    }
+
+    private Task OpenFiltersAsync()
+    {
+        var parameters = new DialogParameters<AdminFiltersDialog>
+        {
+            { component => component.PageKey, PageKey },
+            { component => component.Source, _source },
+            { component => component.Sources, _sources },
+            { component => component.FromUtc, _fromUtc },
+            { component => component.ToUtc, _toUtc },
+            { component => component.Cohort, _cohort },
+            { component => component.SourceChanged, EventCallback.Factory.Create<string?>(this, SourceFilterChanged) },
+            { component => component.FromChanged, EventCallback.Factory.Create<DateTimeOffset?>(this, FromFilterChanged) },
+            { component => component.ToChanged, EventCallback.Factory.Create<DateTimeOffset?>(this, ToFilterChanged) },
+            { component => component.CohortChanged, EventCallback.Factory.Create<string>(this, CohortFilterChanged) },
+            { component => component.ResetRequested, EventCallback.Factory.Create(this, ResetFiltersAsync) },
+            { component => component.HasPageFilters, HasPageFilters },
+            { component => component.Filters, _filters },
+            { component => component.Payload, _envelope?.Data },
+            { component => component.SearchText, _searchText },
+            { component => component.FilterChanged, EventCallback.Factory.Create<KeyValuePair<string, string>>(this, PageFilterChanged) },
+            { component => component.SearchChanged, EventCallback.Factory.Create<string>(this, SearchInput) },
+        };
+        return DialogService.ShowAsync<AdminFiltersDialog>("Filters & Scope", parameters, _inspectOptions);
     }
 
     private async Task InspectRow(TableRow row)

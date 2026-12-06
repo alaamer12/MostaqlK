@@ -1,0 +1,65 @@
+@using MostaqlK.Admin.Contracts
+@using MostaqlK.Core.Sources
+@using MudBlazor
+
+<MudDialog>
+    <TitleContent>
+        <div class="zone-heading" style="margin:0;">
+            <div>
+                <h2 style="margin:0;font-size:1.1rem;">Filters &amp; Scope</h2>
+                <p style="margin:2px 0 0;font-size:0.85rem;color:var(--ink-secondary);">Updates every panel and CSV export for this page.</p>
+            </div>
+        </div>
+    </TitleContent>
+    <DialogContent>
+        <div style="display:grid;gap:16px;">
+            <AdminFilterBar PageKey="@PageKey"
+                            Source="@Source"
+                            Sources="Sources"
+                            FromUtc="FromUtc"
+                            ToUtc="ToUtc"
+                            Cohort="@Cohort"
+                            SourceChanged="SourceChanged"
+                            FromChanged="FromChanged"
+                            ToChanged="ToChanged"
+                            CohortChanged="CohortChanged"
+                            ResetRequested="ResetRequested" />
+
+            @if (HasPageFilters)
+            {
+                <AdminPageFilters PageKey="@PageKey"
+                                  Filters="Filters"
+                                  Payload="Payload"
+                                  SearchText="@SearchText"
+                                  FilterChanged="FilterChanged"
+                                  SearchChanged="SearchChanged" />
+            }
+        </div>
+    </DialogContent>
+    <DialogActions>
+        <button type="button" class="button primary" @onclick="Close">Done</button>
+    </DialogActions>
+</MudDialog>
+
+@code {
+    [CascadingParameter] private IMudDialogInstance MudDialog { get; set; } = default!;
+    [Parameter, EditorRequired] public string PageKey { get; set; } = string.Empty;
+    [Parameter] public string? Source { get; set; }
+    [Parameter] public IReadOnlyList<ISourceDescriptor> Sources { get; set; } = [];
+    [Parameter] public DateTimeOffset? FromUtc { get; set; }
+    [Parameter] public DateTimeOffset? ToUtc { get; set; }
+    [Parameter] public string Cohort { get; set; } = "all";
+    [Parameter] public EventCallback<string?> SourceChanged { get; set; }
+    [Parameter] public EventCallback<DateTimeOffset?> FromChanged { get; set; }
+    [Parameter] public EventCallback<DateTimeOffset?> ToChanged { get; set; }
+    [Parameter] public EventCallback<string> CohortChanged { get; set; }
+    [Parameter] public EventCallback ResetRequested { get; set; }
+    [Parameter] public bool HasPageFilters { get; set; }
+    [Parameter] public IReadOnlyDictionary<string, string> Filters { get; set; } = new Dictionary<string, string>();
+    [Parameter] public DashboardPayload? Payload { get; set; }
+    [Parameter] public string SearchText { get; set; } = string.Empty;
+    [Parameter] public EventCallback<KeyValuePair<string, string>> FilterChanged { get; set; }
+    [Parameter] public EventCallback<string> SearchChanged { get; set; }
+
+    private void Close() => MudDialog.Close();
+}

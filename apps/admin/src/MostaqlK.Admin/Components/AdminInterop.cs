@@ -42,4 +42,10 @@ public static class AdminInterop
 
     public static ValueTask ReplaceUrlAsync(this IJSRuntime js, string url) =>
         js.InvokeVoidAsync("adminInterop.replaceUrl", url);
+
+    public static ValueTask<bool> ObserveChartVisibilityAsync(this IJSRuntime js, ElementReference element, object dotNetReference) =>
+        js.InvokeAsync<bool>("adminInterop.observeChartVisibility", element, dotNetReference);
+
+    public static ValueTask UnobserveChartVisibilityAsync(this IJSRuntime js, ElementReference element) =>
+        js.InvokeVoidAsync("adminInterop.unobserveChartVisibility", element);
 }

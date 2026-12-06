@@ -107,15 +107,15 @@ public sealed class AnalyticsTests : IDisposable
     }
 
     [Theory]
-    [InlineData("overview", "partial")]
-    [InlineData("lifecycle", "partial")]
+    [InlineData("overview", "ok")]
+    [InlineData("lifecycle", "ok")]
     [InlineData("economics", "ok")]
     [InlineData("skills", "ok")]
     [InlineData("clients", "ok")]
-    [InlineData("freelancers", "unavailable")]
+    [InlineData("freelancers", "ok")]
     [InlineData("timing", "ok")]
     [InlineData("content", "ok")]
-    [InlineData("scoring", "partial")]
+    [InlineData("scoring", "ok")]
     [InlineData("telemetry", "ok")]
     [InlineData("settings", "ok")]
     public async Task Every_admin_page_returns_populated_terminal_cards_series_or_table_rows(string page, string expectedStatus)
@@ -132,17 +132,6 @@ public sealed class AnalyticsTests : IDisposable
         Assert.NotEmpty(envelope.Definition);
         Assert.NotEmpty(envelope.Data.Cards);
         Assert.NotNull(envelope.Data.Table);
-
-        if (page == "freelancers")
-        {
-            Assert.Equal(0, envelope.SampleCount);
-            Assert.Empty(envelope.Data.Table.Rows);
-            var unavailable = Assert.Single(envelope.Data.Cards, card => card.Key == "bidder_sample");
-            Assert.Equal("—", unavailable.Value);
-            Assert.Contains(envelope.Warnings, warning => warning.Contains("Unavailable", StringComparison.OrdinalIgnoreCase));
-            return;
-        }
-
         Assert.NotEmpty(envelope.Data.Table.Rows);
         Assert.Contains(envelope.Data.Cards, card =>
             !string.IsNullOrWhiteSpace(card.Value)
@@ -150,7 +139,7 @@ public sealed class AnalyticsTests : IDisposable
             && card.Value != "0"
             && !card.Value.StartsWith("0.0%", StringComparison.Ordinal));
 
-        if (page is "overview" or "lifecycle" or "economics" or "timing" or "telemetry")
+        if (page is "overview" or "lifecycle" or "economics" or "freelancers" or "timing" or "telemetry" or "settings")
         {
             Assert.Contains(envelope.Data.Series, series => series.Points.Any(point => point.Value is > 0));
         }
@@ -160,7 +149,7 @@ public sealed class AnalyticsTests : IDisposable
             Assert.NotEmpty(envelope.Data.Categories);
         }
 
-        if (page == "clients")
+        if (page is "clients" or "freelancers")
         {
             Assert.NotEmpty(envelope.Data.Insights);
         }
@@ -169,6 +158,24 @@ public sealed class AnalyticsTests : IDisposable
         {
             Assert.Equal(9, envelope.Data.Table.Rows.Count);
         }
+    }
+
+    [Fact]
+    public async Task Freelancers_page_returns_unavailable_when_no_bidders_are_recorded()
+    {
+        _ = new AdminIngestionStore(_sqliteFactory, _registry);
+        SeedProject(SourceId.Mostaql, 99, "Project without bidders", "200", "AI / LLM & RAG");
+        var refreshed = await _projection.RefreshAsync();
+        Assert.True(refreshed.IsOk, refreshed.IsError ? refreshed.Error.ToString() : null);
+
+        var result = await _dashboard.QueryAsync(new DashboardQuery("freelancers", SourceId.Mostaql.Value));
+        Assert.True(result.IsOk);
+        var envelope = result.Value;
+        Assert.Equal("unavailable", envelope.Status);
+        Assert.Equal(0, envelope.SampleCount);
+        Assert.Empty(envelope.Data.Table!.Rows);
+        var unavailable = Assert.Single(envelope.Data.Cards, card => card.Key == "bidder_sample");
+        Assert.Equal("—", unavailable.Value);
     }
 
     [Fact]
@@ -633,7 +640,8 @@ public sealed class AnalyticsTests : IDisposable
             command.Parameters.AddWithValue("$clientName", index % 2 == 0 ? "Fixture Owner One" : "Fixture Owner Two");
             command.Parameters.AddWithValue("$description", string.Join(" ", Enumerable.Repeat("fixture", wordCount)));
             command.Parameters.AddWithValue("$proposals", (index * 7) % 31);
-            command.Parameters.AddWithValue("$status", index % 5 == 0 ? "InProgress" : "Open");
+            var status = index % 5 == 0 ? "Completed" : index % 3 == 0 ? "InProgress" : "Open";
+            command.Parameters.AddWithValue("$status", status);
             command.Parameters.AddWithValue("$siteProjectId", siteProjectId);
             command.Parameters.AddWithValue("$lane", 1 + (index % 3));
             command.Parameters.AddWithValue("$discovered", discovered.ToString("O", CultureInfo.InvariantCulture));
@@ -652,6 +660,45 @@ public sealed class AnalyticsTests : IDisposable
                 command.ExecuteNonQuery();
             }
 
+            if (status is "Completed" or "InProgress")
+            {
+                command.CommandText = """
+                    INSERT INTO lifecycle_events
+                        (source_id, site_project_id, project_id, event_type, previous_status,
+                         new_status, previous_state, new_state, evidence_token, observed_at_utc, error_code)
+                    VALUES
+                        ('mostaql', $siteProjectId, $siteProjectId, 'rechecked', 'Open',
+                         $newStatus, 'Active', 'Terminal', 'analytics-test', $awardedAt, NULL);
+                    """;
+                command.Parameters.Clear();
+                command.Parameters.AddWithValue("$siteProjectId", siteProjectId);
+                command.Parameters.AddWithValue("$newStatus", status);
+                command.Parameters.AddWithValue("$awardedAt", discovered.AddHours(4 + (index % 8) * 3).ToString("O", CultureInfo.InvariantCulture));
+                command.ExecuteNonQuery();
+            }
+
+            if (index < 12)
+            {
+                for (var bidIndex = 0; bidIndex < 3; bidIndex++)
+                {
+                    var performerKey = $"performer-{((index + bidIndex) % 6) + 1}";
+                    command.CommandText = """
+                        INSERT OR IGNORE INTO performers (source_id, performer_key, display_name, rating, completed_projects_count, last_seen_at)
+                        VALUES ('mostaql', $key, $key, $rating, 12, $seen);
+                        INSERT OR IGNORE INTO project_bidders
+                            (source_id, site_project_id, performer_key, display_name, bid_amount, delivered_days, state, seen_at)
+                        VALUES ('mostaql', $siteProjectId, $key, $key, $amount, 7, 'submitted', $seen);
+                        """;
+                    command.Parameters.Clear();
+                    command.Parameters.AddWithValue("$key", performerKey);
+                    command.Parameters.AddWithValue("$rating", 4.3 + ((index + bidIndex) % 3) * 0.35);
+                    command.Parameters.AddWithValue("$siteProjectId", siteProjectId);
+                    command.Parameters.AddWithValue("$amount", 200.0 + bidIndex * 75);
+                    command.Parameters.AddWithValue("$seen", discovered.AddMinutes(10 + bidIndex * 15).ToString("O", CultureInfo.InvariantCulture));
+                    command.ExecuteNonQuery();
+                }
+            }
+
             if (index % 3 == 0)
             {
                 command.CommandText = """
@@ -666,10 +713,23 @@ public sealed class AnalyticsTests : IDisposable
                 command.ExecuteNonQuery();
             }
 
-            SeedSnapshot(SourceId.Mostaql, siteProjectId, discovered, index % 5 == 0 ? "InProgress" : "Open",
+            SeedSnapshot(SourceId.Mostaql, siteProjectId, discovered, status,
                 (index * 7) % 31, $"fixture-snapshot-{siteProjectId}-1");
             SeedSnapshot(SourceId.Mostaql, siteProjectId, discovered.AddHours(6), "Open",
                 ((index * 7) % 31) + 3, $"fixture-snapshot-{siteProjectId}-2");
+        }
+
+        using (var sqlite = _sqliteFactory.CreateConnection())
+        {
+            using var telCmd = sqlite.CreateCommand();
+            telCmd.CommandText = """
+                INSERT INTO telemetry_events (source_id, event_type, occurred_at, severity, payload_json)
+                VALUES
+                    ('mostaql', 'enrichment_http', $occurred, 'info', '{"status":200,"latency_ms":180,"title_missing":false,"budget_missing":false,"skills_missing":false,"proposals_missing":false}'),
+                    ('mostaql', 'enrichment_http', $occurred, 'warn', '{"status":200,"latency_ms":240,"title_missing":false,"budget_missing":true,"skills_missing":false,"proposals_missing":true}');
+                """;
+            telCmd.Parameters.AddWithValue("$occurred", now.ToString("O", CultureInfo.InvariantCulture));
+            telCmd.ExecuteNonQuery();
         }
 
         var refreshed = await _projection.RefreshAsync();

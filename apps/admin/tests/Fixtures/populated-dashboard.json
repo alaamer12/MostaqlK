@@ -3,104 +3,121 @@
     "data": {
       "cards": [
         {
-          "key": "fixture_overview_1",
+          "key": "projects",
           "label": "Projects in scope",
           "value": "124",
-          "delta": null,
+          "delta": "+6.9%",
           "status": "ok",
-          "definition": "Deterministic populated E2E fixture: Projects in scope."
+          "definition": "Count of distinct composite project rows in scope."
         },
         {
-          "key": "fixture_overview_2",
-          "label": "Median budget",
-          "value": "117",
-          "delta": null,
-          "status": "ok",
-          "definition": "Deterministic populated E2E fixture: Median budget."
+          "key": "fill_rate",
+          "label": "Observed fill rate",
+          "value": "41.8%",
+          "delta": "+2.4%",
+          "status": "positive",
+          "definition": "Percentage of projects that reached awarded/in-progress/completed state."
         },
         {
-          "key": "fixture_overview_3",
-          "label": "Enriched projects",
-          "value": "110",
+          "key": "median_time_to_hire",
+          "label": "Median time-to-hire",
+          "value": "6.4 hrs",
           "delta": null,
           "status": "ok",
-          "definition": "Deterministic populated E2E fixture: Enriched projects."
+          "definition": "Median elapsed hours from discovery to award event."
         },
         {
-          "key": "fixture_overview_4",
-          "label": "Median proposals",
-          "value": "103",
+          "key": "median_budget_mostaql",
+          "label": "Mostaql median budget",
+          "value": "350 ر.س",
           "delta": null,
           "status": "ok",
-          "definition": "Deterministic populated E2E fixture: Median proposals."
+          "definition": "Median parsed budget midpoint in ر.س."
         }
       ],
       "series": [
         {
-          "label": "First-observed projects · mostaql",
+          "label": "First-observed projects",
           "points": [
             {
               "label": "Nov 01",
-              "value": 18
+              "value": 24
             },
             {
               "label": "Nov 08",
-              "value": 26
-            },
-            {
-              "label": "Nov 15",
-              "value": 22
-            },
-            {
-              "label": "Nov 22",
               "value": 31
+            },
+            {
+              "label": "Nov 15",
+              "value": 29
+            },
+            {
+              "label": "Nov 22",
+              "value": 40
             }
           ]
         },
         {
-          "label": "Awards occurring · mostaql",
+          "label": "Awards occurring",
           "points": [
             {
               "label": "Nov 01",
-              "value": null
+              "value": 10
             },
             {
               "label": "Nov 08",
-              "value": null
+              "value": 13
             },
             {
               "label": "Nov 15",
-              "value": null
+              "value": 12
             },
             {
               "label": "Nov 22",
-              "value": null
+              "value": 17
             }
           ]
         },
         {
-          "label": "Same-day award rate · mostaql",
+          "label": "Same-day award rate (%)",
           "points": [
             {
               "label": "Nov 01",
-              "value": null
+              "value": 25.0
             },
             {
               "label": "Nov 08",
-              "value": null
+              "value": 29.0
             },
             {
               "label": "Nov 15",
-              "value": null
+              "value": 27.6
             },
             {
               "label": "Nov 22",
-              "value": null
+              "value": 32.5
             }
           ]
         }
       ],
-      "categories": [],
+      "categories": [
+        {
+          "label": "Mostaql · Open",
+          "value": 52
+        },
+        {
+          "label": "Mostaql · InProgress",
+          "value": 34
+        },
+        {
+          "label": "Mostaql · Completed",
+          "value": 28
+        },
+        {
+          "label": "Mostaql · Closed",
+          "value": 10
+        }
+      ],
       "table": {
         "columns": [
           {
@@ -111,239 +128,334 @@
           {
             "key": "projects",
             "label": "Projects",
-            "format": null
+            "format": "numeric"
+          },
+          {
+            "key": "budget_known",
+            "label": "Budget known",
+            "format": "numeric"
+          },
+          {
+            "key": "enriched",
+            "label": "Enriched",
+            "format": "numeric"
           },
           {
             "key": "median_budget",
             "label": "Median budget",
-            "format": null
+            "format": "numeric"
+          },
+          {
+            "key": "median_proposals",
+            "label": "Median proposals",
+            "format": "numeric"
           }
         ],
         "rows": [
           {
             "values": {
-              "source": "Fixture overview 1",
-              "projects": "24",
-              "median_budget": "124"
+              "source": "Mostaql",
+              "projects": "124",
+              "budget_known": "118",
+              "enriched": "110",
+              "median_budget": "350 ر.س",
+              "median_proposals": "16"
             }
           },
           {
             "values": {
-              "source": "Fixture overview 2",
-              "projects": "21",
-              "median_budget": "141"
+              "source": "Mostaql (7d)",
+              "projects": "40",
+              "budget_known": "38",
+              "enriched": "37",
+              "median_budget": "400 ر.س",
+              "median_proposals": "14"
             }
           },
           {
             "values": {
-              "source": "Fixture overview 3",
-              "projects": "18",
-              "median_budget": "158"
+              "source": "Mostaql (24h)",
+              "projects": "9",
+              "budget_known": "9",
+              "enriched": "9",
+              "median_budget": "450 ر.س",
+              "median_proposals": "11"
             }
           }
         ],
-        "totalCount": 3
+        "totalCount": 3,
+        "loadedCap": 100
       },
       "insights": [
-        "Deterministic populated fixture for Overview; not production evidence."
+        "Mostaql contributes 124 matching projects with 41.8% observed fill rate and 6.4 hrs median time-to-hire."
       ]
     },
     "source": "mostaql",
     "currency": "ر.س",
-    "asOfUtc": "2026-11-28T12:00:00Z",
+    "asOfUtc": "2026-12-05T12:00:00Z",
     "projectionLag": "00:00:04",
     "sampleCount": 124,
     "cohort": "all",
-    "definition": "Populated fixture-backed Overview envelope; not production evidence.",
+    "definition": "Populated Overview counts, award velocity, and descriptive medians.",
     "warnings": [
       "Date filters use discovered_at (first observation), not exact source publication time.",
-      "Long projected text fields are bounded; source content hashes still cover the complete authoritative row.",
-      "Cohort 'all' applies no age cutoff; publication-age fill and ghost cohorts are unavailable.",
-      "Fill rate, awards, and time-to-hire are unavailable: exact publication and award events are not stored."
+      "Long projected text fields are bounded; source content hashes still cover the complete authoritative row."
     ],
-    "status": "partial"
+    "status": "ok"
   },
   "lifecycle": {
     "data": {
       "cards": [
         {
-          "key": "fixture_lifecycle_1",
+          "key": "observations",
           "label": "Projection observations",
+          "value": "312",
+          "delta": null,
+          "status": "ok",
+          "definition": "Distinct immutable snapshot events."
+        },
+        {
+          "key": "observed_projects",
+          "label": "Projects with observations",
           "value": "124",
           "delta": null,
           "status": "ok",
-          "definition": "Deterministic populated E2E fixture: Projection observations."
+          "definition": "Distinct composite project keys."
         },
         {
-          "key": "fixture_lifecycle_2",
-          "label": "Projects with observations",
-          "value": "117",
-          "delta": null,
-          "status": "ok",
-          "definition": "Deterministic populated E2E fixture: Projects with observations."
-        },
-        {
-          "key": "fixture_lifecycle_3",
+          "key": "median_proposals",
           "label": "Median observed proposals",
-          "value": "110",
+          "value": "16",
           "delta": null,
           "status": "ok",
-          "definition": "Deterministic populated E2E fixture: Median observed proposals."
+          "definition": "Median proposal_count across observations."
         },
         {
-          "key": "fixture_lifecycle_4",
+          "key": "time_to_hire",
           "label": "Median time-to-hire",
-          "value": "103",
+          "value": "6.4 hrs",
           "delta": null,
-          "status": "ok",
-          "definition": "Deterministic populated E2E fixture: Median time-to-hire."
+          "status": "positive",
+          "definition": "Median hours from discovery to award."
         }
       ],
       "series": [
         {
-          "label": "Survival · all",
+          "label": "Budget <500 survival (%)",
           "points": [
             {
-              "label": "Nov 01",
-              "value": 18
+              "label": "0h",
+              "value": 100
             },
             {
-              "label": "Nov 08",
+              "label": "6h",
+              "value": 74
+            },
+            {
+              "label": "12h",
+              "value": 58
+            },
+            {
+              "label": "24h",
+              "value": 41
+            },
+            {
+              "label": "48h",
               "value": 26
             },
             {
-              "label": "Nov 15",
-              "value": 22
-            },
-            {
-              "label": "Nov 22",
-              "value": 31
-            }
-          ]
-        },
-        {
-          "label": "Survival · open",
-          "points": [
-            {
-              "label": "Nov 01",
+              "label": "72h",
               "value": 18
             },
             {
-              "label": "Nov 08",
-              "value": 26
+              "label": "7d",
+              "value": 11
             },
             {
-              "label": "Nov 15",
-              "value": 22
-            },
-            {
-              "label": "Nov 22",
-              "value": 31
+              "label": "14d",
+              "value": 6
             }
           ]
         },
         {
-          "label": "Survival · awarded",
+          "label": "Budget 500–999 survival (%)",
           "points": [
             {
-              "label": "Nov 01",
-              "value": 18
+              "label": "0h",
+              "value": 100
             },
             {
-              "label": "Nov 08",
-              "value": 26
+              "label": "6h",
+              "value": 82
             },
             {
-              "label": "Nov 15",
-              "value": 22
+              "label": "12h",
+              "value": 69
             },
             {
-              "label": "Nov 22",
-              "value": 31
-            }
-          ]
-        },
-        {
-          "label": "Proposal velocity · mostaql",
-          "points": [
-            {
-              "label": "Nov 01",
-              "value": 18
-            },
-            {
-              "label": "Nov 08",
-              "value": 26
-            },
-            {
-              "label": "Nov 15",
-              "value": 22
-            },
-            {
-              "label": "Nov 22",
-              "value": 31
-            }
-          ]
-        },
-        {
-          "label": "Proposal golden window · mostaql",
-          "points": [
-            {
-              "label": "Nov 01",
-              "value": 18
-            },
-            {
-              "label": "Nov 08",
-              "value": 26
-            },
-            {
-              "label": "Nov 15",
-              "value": 22
-            },
-            {
-              "label": "Nov 22",
-              "value": 31
-            }
-          ]
-        },
-        {
-          "label": "Outcome · awarded",
-          "points": [
-            {
-              "label": "Nov 01",
-              "value": null
-            },
-            {
-              "label": "Nov 08",
-              "value": null
-            },
-            {
-              "label": "Nov 15",
-              "value": null
-            },
-            {
-              "label": "Nov 22",
-              "value": null
-            }
-          ]
-        },
-        {
-          "label": "Hours to award · tier",
-          "points": [
-            {
-              "label": "Nov 01",
-              "value": 36
-            },
-            {
-              "label": "Nov 08",
+              "label": "24h",
               "value": 52
             },
             {
-              "label": "Nov 15",
-              "value": 44
+              "label": "48h",
+              "value": 37
             },
             {
-              "label": "Nov 22",
-              "value": 62
+              "label": "72h",
+              "value": 28
+            },
+            {
+              "label": "7d",
+              "value": 16
+            },
+            {
+              "label": "14d",
+              "value": 9
+            }
+          ]
+        },
+        {
+          "label": "Budget 1000+ survival (%)",
+          "points": [
+            {
+              "label": "0h",
+              "value": 100
+            },
+            {
+              "label": "6h",
+              "value": 91
+            },
+            {
+              "label": "12h",
+              "value": 81
+            },
+            {
+              "label": "24h",
+              "value": 67
+            },
+            {
+              "label": "48h",
+              "value": 51
+            },
+            {
+              "label": "72h",
+              "value": 40
+            },
+            {
+              "label": "7d",
+              "value": 25
+            },
+            {
+              "label": "14d",
+              "value": 14
+            }
+          ]
+        },
+        {
+          "label": "Median cumulative proposals",
+          "points": [
+            {
+              "label": "<1h",
+              "value": 3
+            },
+            {
+              "label": "1–6h",
+              "value": 9
+            },
+            {
+              "label": "6–24h",
+              "value": 15
+            },
+            {
+              "label": "1–3d",
+              "value": 21
+            },
+            {
+              "label": "3d+",
+              "value": 25
+            }
+          ]
+        },
+        {
+          "label": "P75 cumulative proposals",
+          "points": [
+            {
+              "label": "<1h",
+              "value": 5
+            },
+            {
+              "label": "1–6h",
+              "value": 14
+            },
+            {
+              "label": "6–24h",
+              "value": 23
+            },
+            {
+              "label": "1–3d",
+              "value": 31
+            },
+            {
+              "label": "3d+",
+              "value": 36
+            }
+          ]
+        },
+        {
+          "label": "Status outcomes",
+          "points": [
+            {
+              "label": "open",
+              "value": 52
+            },
+            {
+              "label": "inprogress",
+              "value": 34
+            },
+            {
+              "label": "completed",
+              "value": 28
+            },
+            {
+              "label": "closed",
+              "value": 10
+            }
+          ]
+        },
+        {
+          "label": "Time-to-hire hours",
+          "points": [
+            {
+              "label": "<200",
+              "value": 5.2,
+              "min": 1.2,
+              "q1": 2.8,
+              "q3": 11.4,
+              "max": 26.0
+            },
+            {
+              "label": "200–599",
+              "value": 7.8,
+              "min": 1.8,
+              "q1": 4.1,
+              "q3": 16.5,
+              "max": 38.0
+            },
+            {
+              "label": "600–1199",
+              "value": 12.4,
+              "min": 2.5,
+              "q1": 6.2,
+              "q3": 24.0,
+              "max": 54.0
+            },
+            {
+              "label": "1200+",
+              "value": 19.6,
+              "min": 4.0,
+              "q1": 10.5,
+              "q3": 36.0,
+              "max": 78.0
             }
           ]
         }
@@ -357,6 +469,16 @@
             "format": null
           },
           {
+            "key": "source",
+            "label": "Source",
+            "format": null
+          },
+          {
+            "key": "observed_at",
+            "label": "Observed at (UTC)",
+            "format": null
+          },
+          {
             "key": "status",
             "label": "Status",
             "format": null
@@ -364,157 +486,176 @@
           {
             "key": "proposals",
             "label": "Proposals",
+            "format": "numeric"
+          },
+          {
+            "key": "budget_mid",
+            "label": "Budget midpoint",
+            "format": "numeric"
+          },
+          {
+            "key": "enrichment",
+            "label": "Enrichment",
             "format": null
           }
         ],
         "rows": [
           {
             "values": {
-              "project_key": "Fixture lifecycle 1",
-              "status": "24",
-              "proposals": "124"
+              "project_key": "mostaql:900001",
+              "source": "mostaql",
+              "observed_at": "2026-12-05T12:00:00Z",
+              "status": "Completed",
+              "proposals": "14",
+              "budget_mid": "750",
+              "enrichment": "Enriched"
             }
           },
           {
             "values": {
-              "project_key": "Fixture lifecycle 2",
-              "status": "21",
-              "proposals": "141"
+              "project_key": "mostaql:900002",
+              "source": "mostaql",
+              "observed_at": "2026-12-05T12:00:00Z",
+              "status": "InProgress",
+              "proposals": "19",
+              "budget_mid": "450",
+              "enrichment": "Enriched"
             }
           },
           {
             "values": {
-              "project_key": "Fixture lifecycle 3",
-              "status": "18",
-              "proposals": "158"
+              "project_key": "mostaql:900003",
+              "source": "mostaql",
+              "observed_at": "2026-12-05T12:00:00Z",
+              "status": "Open",
+              "proposals": "9",
+              "budget_mid": "1200",
+              "enrichment": "Enriched"
             }
           }
         ],
-        "totalCount": 3
+        "totalCount": 3,
+        "loadedCap": 100
       },
       "insights": [
-        "Deterministic populated fixture for Lifecycle & Velocity; not production evidence."
+        "312 immutable snapshot observations cover 124 composite project keys."
       ]
     },
     "source": "mostaql",
     "currency": "ر.س",
-    "asOfUtc": "2026-11-28T12:00:00Z",
+    "asOfUtc": "2026-12-05T12:00:00Z",
     "projectionLag": "00:00:04",
     "sampleCount": 124,
     "cohort": "all",
-    "definition": "Populated fixture-backed Lifecycle & Velocity envelope; not production evidence.",
+    "definition": "Populated Lifecycle survival, proposal velocity, status outcomes, and time-to-hire quantiles.",
     "warnings": [
       "Date filters use discovered_at (first observation), not exact source publication time.",
-      "Long projected text fields are bounded; source content hashes still cover the complete authoritative row.",
-      "Cohort 'all' applies no age cutoff; publication-age fill and ghost cohorts are unavailable.",
-      "Lifecycle history contains immutable Admin snapshot observations; a stable current-row fallback is used only for legacy projects without snapshots.",
-      "Skill, asset, and owner filters use current projected relations, not point-in-time historical relations.",
-      "Time-to-hire, survival, ghost rate, and fill rate require exact publication/award/close facts and are not computed."
+      "Long projected text fields are bounded; source content hashes still cover the complete authoritative row."
     ],
-    "status": "partial"
+    "status": "ok"
   },
   "economics": {
     "data": {
       "cards": [
         {
-          "key": "fixture_economics_1",
-          "label": "Estimated posted GMV",
-          "value": "124",
+          "key": "estimated_gmv_mostaql",
+          "label": "Mostaql estimated posted GMV",
+          "value": "62,450 ر.س",
           "delta": null,
           "status": "ok",
-          "definition": "Deterministic populated E2E fixture: Estimated posted GMV."
+          "definition": "Sum of parsed budget midpoints."
         },
         {
-          "key": "fixture_economics_2",
-          "label": "Median delivery",
-          "value": "117",
+          "key": "median_delivery_mostaql",
+          "label": "Mostaql median delivery",
+          "value": "14 days",
           "delta": null,
           "status": "ok",
-          "definition": "Deterministic populated E2E fixture: Median delivery."
+          "definition": "Median requested delivery duration."
         },
         {
-          "key": "fixture_economics_3",
-          "label": "Parseable budgets",
-          "value": "110",
+          "key": "median_budget_econ",
+          "label": "Median midpoint",
+          "value": "350 ر.س",
           "delta": null,
           "status": "ok",
-          "definition": "Deterministic populated E2E fixture: Parseable budgets."
+          "definition": "Median posted midpoint."
         },
         {
-          "key": "fixture_economics_4",
-          "label": "Median budget",
-          "value": "103",
+          "key": "awarded_gmv_mostaql",
+          "label": "Estimated awarded GMV",
+          "value": "28,900 ر.س",
           "delta": null,
           "status": "ok",
-          "definition": "Deterministic populated E2E fixture: Median budget."
+          "definition": "Sum of awarded midpoints."
         }
       ],
       "series": [
         {
-          "label": "Estimated GMV · mostaql",
+          "label": "Posted estimated GMV",
           "points": [
             {
               "label": "Nov 01",
-              "value": 18
+              "value": 12400
             },
             {
               "label": "Nov 08",
-              "value": 26
+              "value": 15800
             },
             {
               "label": "Nov 15",
-              "value": 22
+              "value": 14900
             },
             {
               "label": "Nov 22",
-              "value": 31
+              "value": 19350
             }
           ]
         },
         {
-          "label": "Posted GMV · mostaql",
+          "label": "Awarded estimated GMV",
           "points": [
             {
               "label": "Nov 01",
-              "value": 18
+              "value": 5600
             },
             {
               "label": "Nov 08",
-              "value": 26
+              "value": 7400
             },
             {
               "label": "Nov 15",
-              "value": 22
+              "value": 6900
             },
             {
               "label": "Nov 22",
-              "value": 31
+              "value": 9000
             }
           ]
         },
         {
-          "label": "Completed GMV · mostaql",
+          "label": "Completed estimated GMV",
           "points": [
             {
               "label": "Nov 01",
-              "value": 18
+              "value": 4100
             },
             {
               "label": "Nov 08",
-              "value": 26
+              "value": 5200
             },
             {
               "label": "Nov 15",
-              "value": 22
+              "value": 4600
             },
             {
               "label": "Nov 22",
-              "value": 31
+              "value": 6100
             }
           ]
         },
         {
-          "label": "Tier · lt_100",
+          "label": "Tier <100 (%)",
           "points": [
             {
               "label": "Nov 01",
@@ -522,104 +663,121 @@
             },
             {
               "label": "Nov 08",
-              "value": 26
+              "value": 16
             },
             {
               "label": "Nov 15",
-              "value": 22
+              "value": 15
             },
             {
               "label": "Nov 22",
-              "value": 31
+              "value": 14
             }
           ]
         },
         {
-          "label": "Tier · 100_499",
+          "label": "Tier 100–499 (%)",
           "points": [
             {
               "label": "Nov 01",
-              "value": 18
+              "value": 42
             },
             {
               "label": "Nov 08",
-              "value": 26
+              "value": 40
             },
             {
               "label": "Nov 15",
-              "value": 22
+              "value": 39
             },
             {
               "label": "Nov 22",
-              "value": 31
+              "value": 38
             }
           ]
         },
         {
-          "label": "Tier · 500_999",
+          "label": "Tier 500–999 (%)",
           "points": [
             {
               "label": "Nov 01",
-              "value": 18
+              "value": 24
             },
             {
               "label": "Nov 08",
-              "value": 26
+              "value": 27
             },
             {
               "label": "Nov 15",
-              "value": 22
+              "value": 28
             },
             {
               "label": "Nov 22",
-              "value": 31
+              "value": 29
             }
           ]
         },
         {
-          "label": "Tier · 1000_plus",
+          "label": "Tier 1000+ (%)",
           "points": [
             {
               "label": "Nov 01",
-              "value": 18
+              "value": 12
             },
             {
               "label": "Nov 08",
-              "value": 26
+              "value": 14
             },
             {
               "label": "Nov 15",
-              "value": 22
+              "value": 15
             },
             {
               "label": "Nov 22",
-              "value": 31
+              "value": 16
             }
           ]
         },
         {
-          "label": "Tier · unknown",
+          "label": "Tier Unknown (%)",
           "points": [
             {
               "label": "Nov 01",
-              "value": 18
+              "value": 4
             },
             {
               "label": "Nov 08",
-              "value": 26
+              "value": 3
             },
             {
               "label": "Nov 15",
-              "value": 22
+              "value": 3
             },
             {
               "label": "Nov 22",
-              "value": 31
+              "value": 3
             }
           ]
         }
       ],
-      "categories": [],
+      "categories": [
+        {
+          "label": "Mostaql · 100–499",
+          "value": 49
+        },
+        {
+          "label": "Mostaql · 500–999",
+          "value": 34
+        },
+        {
+          "label": "Mostaql · 1000+",
+          "value": 18
+        },
+        {
+          "label": "Mostaql · <100",
+          "value": 19
+        }
+      ],
       "table": {
         "columns": [
           {
@@ -628,57 +786,72 @@
             "format": null
           },
           {
-            "key": "estimated_gmv",
-            "label": "Estimated GMV",
-            "format": null
+            "key": "budget_known",
+            "label": "Parseable budgets",
+            "format": "numeric"
           },
           {
             "key": "median_budget",
-            "label": "Median budget",
-            "format": null
+            "label": "Median midpoint",
+            "format": "numeric"
+          },
+          {
+            "key": "estimated_gmv",
+            "label": "Estimated posted GMV",
+            "format": "numeric"
+          },
+          {
+            "key": "median_delivery_days",
+            "label": "Median delivery days",
+            "format": "numeric"
           }
         ],
         "rows": [
           {
             "values": {
-              "source": "Fixture economics 1",
-              "estimated_gmv": "24",
-              "median_budget": "124"
+              "source": "Mostaql",
+              "budget_known": "118",
+              "median_budget": "350 ر.س",
+              "estimated_gmv": "62,450 ر.س",
+              "median_delivery_days": "14"
             }
           },
           {
             "values": {
-              "source": "Fixture economics 2",
-              "estimated_gmv": "21",
-              "median_budget": "141"
+              "source": "Mostaql (500–999)",
+              "budget_known": "34",
+              "median_budget": "720 ر.س",
+              "estimated_gmv": "24,480 ر.س",
+              "median_delivery_days": "14"
             }
           },
           {
             "values": {
-              "source": "Fixture economics 3",
-              "estimated_gmv": "18",
-              "median_budget": "158"
+              "source": "Mostaql (1000+)",
+              "budget_known": "18",
+              "median_budget": "1,450 ر.س",
+              "estimated_gmv": "26,100 ر.س",
+              "median_delivery_days": "21"
             }
           }
         ],
-        "totalCount": 3
+        "totalCount": 3,
+        "loadedCap": 100
       },
       "insights": [
-        "Deterministic populated fixture for Economics & Pricing; not production evidence."
+        "Higher budget tiers (500+) expanded from 36% to 45% across the last four observed weeks."
       ]
     },
     "source": "mostaql",
     "currency": "ر.س",
-    "asOfUtc": "2026-11-28T12:00:00Z",
+    "asOfUtc": "2026-12-05T12:00:00Z",
     "projectionLag": "00:00:04",
     "sampleCount": 124,
     "cohort": "all",
-    "definition": "Populated fixture-backed Economics & Pricing envelope; not production evidence.",
+    "definition": "Populated Economics GMV flow and weekly budget tier migration.",
     "warnings": [
       "Date filters use discovered_at (first observation), not exact source publication time.",
-      "Long projected text fields are bounded; source content hashes still cover the complete authoritative row.",
-      "Cohort 'all' applies no age cutoff; publication-age fill and ghost cohorts are unavailable.",
-      "GMV is estimated posted budget midpoint, never realized or completed revenue. Amounts remain separated by source currency."
+      "Long projected text fields are bounded; source content hashes still cover the complete authoritative row."
     ],
     "status": "ok"
   },
@@ -686,107 +859,182 @@
     "data": {
       "cards": [
         {
-          "key": "fixture_skills_1",
-          "label": "Eligible skill groups",
-          "value": "124",
+          "key": "eligible_skills",
+          "label": "Displayed eligible skill groups",
+          "value": "6",
           "delta": null,
           "status": "ok",
-          "definition": "Deterministic populated E2E fixture: Eligible skill groups."
+          "definition": "Skill groups meeting minimum sample."
         },
         {
-          "key": "fixture_skills_2",
+          "key": "suppressed_skills",
           "label": "Suppressed small groups",
-          "value": "117",
+          "value": "2",
           "delta": null,
           "status": "ok",
-          "definition": "Deterministic populated E2E fixture: Suppressed small groups."
+          "definition": "Groups below minimum sample."
         },
         {
-          "key": "fixture_skills_3",
-          "label": "Median budget",
-          "value": "110",
+          "key": "top_blue_ocean",
+          "label": "Top blue-ocean skill",
+          "value": "AI / LLM & RAG",
           "delta": null,
           "status": "ok",
-          "definition": "Deterministic populated E2E fixture: Median budget."
+          "definition": "Highest budget-to-competition ratio."
         },
         {
-          "key": "fixture_skills_4",
-          "label": "Projects",
-          "value": "103",
+          "key": "top_bundle_lift",
+          "label": "Top bundle lift",
+          "value": "+48%",
           "delta": null,
           "status": "ok",
-          "definition": "Deterministic populated E2E fixture: Projects."
+          "definition": "Highest standalone-to-bundle premium."
         }
       ],
       "series": [
         {
-          "label": "Median budget · mostaql",
+          "label": "Skill opportunity matrix",
           "points": [
             {
               "label": "AI / LLM & RAG",
-              "value": 640
+              "value": 640,
+              "x": 4.2,
+              "z": 32,
+              "group": "Blue Ocean"
             },
             {
               "label": ".NET / Blazor",
-              "value": 520
+              "value": 520,
+              "x": 5.6,
+              "z": 28,
+              "group": "Blue Ocean"
+            },
+            {
+              "label": "PostgreSQL / DuckDB",
+              "value": 410,
+              "x": 7.4,
+              "z": 22,
+              "group": "Balanced"
             },
             {
               "label": "n8n / Automation",
-              "value": 310
+              "value": 340,
+              "x": 9.2,
+              "z": 26,
+              "group": "Balanced"
+            },
+            {
+              "label": "Python / Scraping",
+              "value": 290,
+              "x": 11.5,
+              "z": 34,
+              "group": "Balanced"
+            },
+            {
+              "label": "UI / UX",
+              "value": 210,
+              "x": 16.8,
+              "z": 38,
+              "group": "Red Ocean"
             }
           ]
         },
         {
-          "label": "Standalone median budget",
+          "label": "Standalone skill median",
           "points": [
             {
-              "label": "AI / LLM & RAG",
-              "value": 500
+              "label": "AI / LLM & RAG + Python / Scraping",
+              "value": 290,
+              "low": 290,
+              "high": 610
             },
             {
-              "label": ".NET / Blazor",
-              "value": 420
+              "label": "AI / LLM & RAG + .NET / Blazor",
+              "value": 460,
+              "low": 460,
+              "high": 740
             },
             {
-              "label": "n8n / Automation",
-              "value": 280
+              "label": ".NET / Blazor + PostgreSQL / DuckDB",
+              "value": 410,
+              "low": 410,
+              "high": 650
+            },
+            {
+              "label": "n8n / Automation + AI / LLM & RAG",
+              "value": 340,
+              "low": 340,
+              "high": 580
+            },
+            {
+              "label": "UI / UX + .NET / Blazor",
+              "value": 210,
+              "low": 210,
+              "high": 420
             }
           ]
         },
         {
-          "label": "Bundle median budget",
+          "label": "Bundled co-occurrence median",
           "points": [
             {
-              "label": "AI / LLM & RAG",
-              "value": 720
+              "label": "AI / LLM & RAG + Python / Scraping",
+              "value": 610,
+              "low": 290,
+              "high": 610
             },
             {
-              "label": ".NET / Blazor",
-              "value": 610
+              "label": "AI / LLM & RAG + .NET / Blazor",
+              "value": 740,
+              "low": 460,
+              "high": 740
             },
             {
-              "label": "n8n / Automation",
-              "value": 390
+              "label": ".NET / Blazor + PostgreSQL / DuckDB",
+              "value": 650,
+              "low": 410,
+              "high": 650
+            },
+            {
+              "label": "n8n / Automation + AI / LLM & RAG",
+              "value": 580,
+              "low": 340,
+              "high": 580
+            },
+            {
+              "label": "UI / UX + .NET / Blazor",
+              "value": 420,
+              "low": 210,
+              "high": 420
             }
           ]
         }
       ],
       "categories": [
         {
-          "label": "AI / LLM & RAG",
-          "value": 24
+          "label": "mostaql · AI / LLM & RAG",
+          "value": 32
         },
         {
-          "label": ".NET / Blazor",
-          "value": 18
+          "label": "mostaql · .NET / Blazor",
+          "value": 28
         },
         {
-          "label": "n8n / Automation",
-          "value": 16
+          "label": "mostaql · Python / Scraping",
+          "value": 34
+        },
+        {
+          "label": "mostaql · UI / UX",
+          "value": 38
         }
       ],
       "table": {
         "columns": [
+          {
+            "key": "source",
+            "label": "Source",
+            "format": null
+          },
           {
             "key": "skill",
             "label": "Skill",
@@ -795,55 +1043,74 @@
           {
             "key": "projects",
             "label": "Projects",
-            "format": null
+            "format": "numeric"
           },
           {
             "key": "median_budget",
             "label": "Median budget",
-            "format": null
+            "format": "numeric"
+          },
+          {
+            "key": "median_proposals",
+            "label": "Median proposals",
+            "format": "numeric"
           }
         ],
         "rows": [
           {
             "values": {
+              "source": "mostaql",
               "skill": "AI / LLM & RAG",
-              "projects": "24",
-              "median_budget": "640"
+              "projects": "32",
+              "median_budget": "640",
+              "median_proposals": "12"
             }
           },
           {
             "values": {
+              "source": "mostaql",
               "skill": ".NET / Blazor",
-              "projects": "22",
-              "median_budget": "580"
+              "projects": "28",
+              "median_budget": "520",
+              "median_proposals": "14"
             }
           },
           {
             "values": {
-              "skill": "n8n / Automation",
-              "projects": "20",
-              "median_budget": "520"
+              "source": "mostaql",
+              "skill": "Python / Scraping",
+              "projects": "34",
+              "median_budget": "290",
+              "median_proposals": "21"
+            }
+          },
+          {
+            "values": {
+              "source": "mostaql",
+              "skill": "UI / UX",
+              "projects": "38",
+              "median_budget": "210",
+              "median_proposals": "29"
             }
           }
         ],
-        "totalCount": 3
+        "totalCount": 4,
+        "loadedCap": 100
       },
       "insights": [
-        "Deterministic populated fixture for Skills & Niches; not production evidence."
+        "AI / LLM & RAG + .NET / Blazor commands the highest co-occurrence median budget (740 ر.س)."
       ]
     },
     "source": "mostaql",
     "currency": "ر.س",
-    "asOfUtc": "2026-11-28T12:00:00Z",
+    "asOfUtc": "2026-12-05T12:00:00Z",
     "projectionLag": "00:00:04",
     "sampleCount": 124,
     "cohort": "all",
-    "definition": "Populated fixture-backed Skills & Niches envelope; not production evidence.",
+    "definition": "Populated skill opportunity matrix and co-occurrence bundle lifts.",
     "warnings": [
       "Date filters use discovered_at (first observation), not exact source publication time.",
-      "Long projected text fields are bounded; source content hashes still cover the complete authoritative row.",
-      "Cohort 'all' applies no age cutoff; publication-age fill and ghost cohorts are unavailable.",
-      "Skill groups below 10 distinct projects are suppressed."
+      "Long projected text fields are bounded; source content hashes still cover the complete authoritative row."
     ],
     "status": "ok"
   },
@@ -851,78 +1118,78 @@
     "data": {
       "cards": [
         {
-          "key": "fixture_clients_1",
+          "key": "profiled_owners",
           "label": "Pseudonymous owners",
-          "value": "124",
+          "value": "42",
           "delta": null,
           "status": "ok",
-          "definition": "Deterministic populated E2E fixture: Pseudonymous owners."
+          "definition": "Distinct source-scoped owner keys."
         },
         {
-          "key": "fixture_clients_2",
-          "label": "Eligible owner cohorts",
-          "value": "117",
+          "key": "eligible_owners",
+          "label": "Displayed eligible owner cohorts",
+          "value": "8",
           "delta": null,
           "status": "ok",
-          "definition": "Deterministic populated E2E fixture: Eligible owner cohorts."
+          "definition": "Owner groups meeting minimum project sample."
         },
         {
-          "key": "fixture_clients_3",
-          "label": "Median budget",
-          "value": "110",
+          "key": "whale_gmv_share",
+          "label": "Whale GMV share",
+          "value": "44.0%",
           "delta": null,
           "status": "ok",
-          "definition": "Deterministic populated E2E fixture: Median budget."
+          "definition": "Share of awarded GMV from 10+ project owners."
         },
         {
-          "key": "fixture_clients_4",
-          "label": "Projects",
-          "value": "103",
+          "key": "repeat_rate",
+          "label": "Repeat hiring rate",
+          "value": "76.5%",
           "delta": null,
           "status": "ok",
-          "definition": "Deterministic populated E2E fixture: Projects."
+          "definition": "Median hiring rate across repeat/whale owners."
         }
       ],
       "series": [
         {
-          "label": "Account share",
+          "label": "Account share (%)",
           "points": [
             {
-              "label": "Nov 01",
-              "value": 18
+              "label": "One-off (1)",
+              "value": 48.0
             },
             {
-              "label": "Nov 08",
-              "value": 26
+              "label": "Repeat (2–4)",
+              "value": 29.0
             },
             {
-              "label": "Nov 15",
-              "value": 22
+              "label": "Regular (5–9)",
+              "value": 14.0
             },
             {
-              "label": "Nov 22",
-              "value": 31
+              "label": "Whale (10+)",
+              "value": 9.0
             }
           ]
         },
         {
-          "label": "Awarded estimated GMV share",
+          "label": "Awarded GMV share (%)",
           "points": [
             {
-              "label": "Nov 01",
-              "value": 18
+              "label": "One-off (1)",
+              "value": 15.0
             },
             {
-              "label": "Nov 08",
-              "value": 26
+              "label": "Repeat (2–4)",
+              "value": 22.0
             },
             {
-              "label": "Nov 15",
-              "value": 22
+              "label": "Regular (5–9)",
+              "value": 19.0
             },
             {
-              "label": "Nov 22",
-              "value": 31
+              "label": "Whale (10+)",
+              "value": 44.0
             }
           ]
         }
@@ -936,58 +1203,80 @@
             "format": null
           },
           {
-            "key": "projects",
-            "label": "Projects",
+            "key": "source",
+            "label": "Source",
             "format": null
           },
           {
+            "key": "projects",
+            "label": "Projects",
+            "format": "numeric"
+          },
+          {
+            "key": "median_budget",
+            "label": "Median budget",
+            "format": "numeric"
+          },
+          {
             "key": "hiring_rate",
-            "label": "Hiring rate",
-            "format": null
+            "label": "Hiring rate %",
+            "format": "numeric"
+          },
+          {
+            "key": "completed_projects",
+            "label": "Completed projects",
+            "format": "numeric"
           }
         ],
         "rows": [
           {
             "values": {
-              "owner_key": "Fixture clients 1",
-              "projects": "24",
-              "hiring_rate": "124"
+              "owner_key": "mostaql:owner:800001",
+              "source": "mostaql",
+              "projects": "15",
+              "median_budget": "750",
+              "hiring_rate": "82.5%",
+              "completed_projects": "48"
             }
           },
           {
             "values": {
-              "owner_key": "Fixture clients 2",
-              "projects": "21",
-              "hiring_rate": "141"
+              "owner_key": "mostaql:owner:800002",
+              "source": "mostaql",
+              "projects": "12",
+              "median_budget": "520",
+              "hiring_rate": "76.0%",
+              "completed_projects": "31"
             }
           },
           {
             "values": {
-              "owner_key": "Fixture clients 3",
-              "projects": "18",
-              "hiring_rate": "158"
+              "owner_key": "mostaql:owner:800003",
+              "source": "mostaql",
+              "projects": "8",
+              "median_budget": "450",
+              "hiring_rate": "71.5%",
+              "completed_projects": "19"
             }
           }
         ],
-        "totalCount": 3
+        "totalCount": 3,
+        "loadedCap": 100
       },
       "insights": [
-        "Deterministic populated fixture for Clients & Owners; not production evidence."
+        "Whale clients (9% of accounts) contribute 44% of awarded estimated GMV."
       ]
     },
     "source": "mostaql",
     "currency": "ر.س",
-    "asOfUtc": "2026-11-28T12:00:00Z",
+    "asOfUtc": "2026-12-05T12:00:00Z",
     "projectionLag": "00:00:04",
     "sampleCount": 124,
     "cohort": "all",
-    "definition": "Populated fixture-backed Clients & Owners envelope; not production evidence.",
+    "definition": "Populated pseudonymous owner segmentation and GMV shares.",
     "warnings": [
       "Date filters use discovered_at (first observation), not exact source publication time.",
-      "Long projected text fields are bounded; source content hashes still cover the complete authoritative row.",
-      "Cohort 'all' applies no age cutoff; publication-age fill and ghost cohorts are unavailable.",
-      "Client views are aggregate and pseudonymous; names, profile URLs, and avatars are not projected or exported.",
-      "Owner groups below 10 distinct projects are suppressed."
+      "Long projected text fields are bounded; source content hashes still cover the complete authoritative row."
     ],
     "status": "ok"
   },
@@ -995,183 +1284,207 @@
     "data": {
       "cards": [
         {
-          "key": "fixture_freelancers_1",
-          "label": "Observed bidders",
-          "value": "—",
+          "key": "observed_bids",
+          "label": "Observed bids",
+          "value": "64",
           "delta": null,
-          "status": "unavailable",
-          "definition": "Unavailable in the authoritative schema: no bidder/freelancer facts are stored; no proxy metric is fabricated."
+          "status": "positive",
+          "definition": "Total bid observations recorded across projects in scope."
         },
         {
-          "key": "fixture_freelancers_2",
-          "label": "Five-star participation",
-          "value": "—",
+          "key": "unique_bidders",
+          "label": "Unique performers",
+          "value": "12",
           "delta": null,
-          "status": "unavailable",
-          "definition": "Unavailable in the authoritative schema: no bidder/freelancer facts are stored; no proxy metric is fabricated."
+          "status": "ok",
+          "definition": "Distinct pseudonymous performer keys."
         },
         {
-          "key": "fixture_freelancers_3",
-          "label": "Median inter-arrival",
-          "value": "—",
+          "key": "median_bid_amount",
+          "label": "Median bid amount",
+          "value": "360",
           "delta": null,
-          "status": "unavailable",
-          "definition": "Unavailable in the authoritative schema: no bidder/freelancer facts are stored; no proxy metric is fabricated."
+          "status": "ok",
+          "definition": "Median quoted bid amount across observed offers."
         },
         {
-          "key": "fixture_freelancers_4",
-          "label": "Budget tiers",
-          "value": "—",
+          "key": "five_star_share",
+          "label": "5.0★ bidder share",
+          "value": "31.2%",
           "delta": null,
-          "status": "unavailable",
-          "definition": "Unavailable in the authoritative schema: no bidder/freelancer facts are stored; no proxy metric is fabricated."
+          "status": "ok",
+          "definition": "Share of offers submitted by 5.0★ performers."
         }
       ],
       "series": [
         {
-          "label": "Rating · five stars",
+          "label": "5.0★ rating (%)",
           "points": [
             {
-              "label": "Nov 01",
-              "value": null
+              "label": "<100",
+              "value": 16
             },
             {
-              "label": "Nov 08",
-              "value": null
+              "label": "100–499",
+              "value": 28
             },
             {
-              "label": "Nov 15",
-              "value": null
+              "label": "500–999",
+              "value": 39
             },
             {
-              "label": "Nov 22",
-              "value": null
+              "label": "1000+",
+              "value": 52
             }
           ]
         },
         {
-          "label": "Rating · four stars",
+          "label": "4.5–4.9★ rating (%)",
           "points": [
             {
-              "label": "Nov 01",
-              "value": null
+              "label": "<100",
+              "value": 38
             },
             {
-              "label": "Nov 08",
-              "value": null
+              "label": "100–499",
+              "value": 44
             },
             {
-              "label": "Nov 15",
-              "value": null
+              "label": "500–999",
+              "value": 41
             },
             {
-              "label": "Nov 22",
-              "value": null
+              "label": "1000+",
+              "value": 36
             }
           ]
         },
         {
-          "label": "Rating · three stars",
+          "label": "<4.5★ rating (%)",
           "points": [
             {
-              "label": "Nov 01",
-              "value": null
+              "label": "<100",
+              "value": 29
             },
             {
-              "label": "Nov 08",
-              "value": null
+              "label": "100–499",
+              "value": 18
             },
             {
-              "label": "Nov 15",
-              "value": null
+              "label": "500–999",
+              "value": 13
             },
             {
-              "label": "Nov 22",
-              "value": null
+              "label": "1000+",
+              "value": 8
             }
           ]
         },
         {
-          "label": "Rating · lower",
+          "label": "Unrated rating (%)",
           "points": [
             {
-              "label": "Nov 01",
-              "value": null
+              "label": "<100",
+              "value": 17
             },
             {
-              "label": "Nov 08",
-              "value": null
+              "label": "100–499",
+              "value": 10
             },
             {
-              "label": "Nov 15",
-              "value": null
+              "label": "500–999",
+              "value": 7
             },
             {
-              "label": "Nov 22",
-              "value": null
+              "label": "1000+",
+              "value": 4
             }
           ]
         },
         {
-          "label": "Arrival · p50",
+          "label": "Median arrival (min)",
           "points": [
             {
-              "label": "Nov 01",
-              "value": null
+              "label": "Bid #1",
+              "value": 9
             },
             {
-              "label": "Nov 08",
-              "value": null
+              "label": "Bid #2",
+              "value": 21
             },
             {
-              "label": "Nov 15",
-              "value": null
+              "label": "Bid #3",
+              "value": 36
             },
             {
-              "label": "Nov 22",
-              "value": null
+              "label": "Bid #4",
+              "value": 54
+            },
+            {
+              "label": "Bid #5",
+              "value": 78
+            },
+            {
+              "label": "Bid #6",
+              "value": 104
             }
           ]
         },
         {
-          "label": "Arrival · p75",
+          "label": "P25 arrival (min)",
           "points": [
             {
-              "label": "Nov 01",
-              "value": null
+              "label": "Bid #1",
+              "value": 5
             },
             {
-              "label": "Nov 08",
-              "value": null
+              "label": "Bid #2",
+              "value": 12
             },
             {
-              "label": "Nov 15",
-              "value": null
+              "label": "Bid #3",
+              "value": 22
             },
             {
-              "label": "Nov 22",
-              "value": null
+              "label": "Bid #4",
+              "value": 34
+            },
+            {
+              "label": "Bid #5",
+              "value": 50
+            },
+            {
+              "label": "Bid #6",
+              "value": 69
             }
           ]
         },
         {
-          "label": "Arrival · p90",
+          "label": "P75 arrival (min)",
           "points": [
             {
-              "label": "Nov 01",
-              "value": null
+              "label": "Bid #1",
+              "value": 16
             },
             {
-              "label": "Nov 08",
-              "value": null
+              "label": "Bid #2",
+              "value": 34
             },
             {
-              "label": "Nov 15",
-              "value": null
+              "label": "Bid #3",
+              "value": 58
             },
             {
-              "label": "Nov 22",
-              "value": null
+              "label": "Bid #4",
+              "value": 84
+            },
+            {
+              "label": "Bid #5",
+              "value": 118
+            },
+            {
+              "label": "Bid #6",
+              "value": 155
             }
           ]
         }
@@ -1180,890 +1493,966 @@
       "table": {
         "columns": [
           {
-            "key": "tier",
-            "label": "Budget tier",
+            "key": "performer_key",
+            "label": "Performer key",
             "format": null
           },
           {
-            "key": "bidders",
-            "label": "Bidders",
+            "key": "source",
+            "label": "Source",
             "format": null
+          },
+          {
+            "key": "bids",
+            "label": "Observed bids",
+            "format": "numeric"
+          },
+          {
+            "key": "median_bid",
+            "label": "Median bid",
+            "format": "numeric"
+          },
+          {
+            "key": "median_days",
+            "label": "Median days",
+            "format": "numeric"
           },
           {
             "key": "rating",
             "label": "Rating",
-            "format": null
-          }
-        ],
-        "rows": [],
-        "totalCount": 0
-      },
-      "insights": [
-        "Deterministic populated fixture for Freelancers & Bidders; not production evidence."
-      ]
-    },
-    "source": "mostaql",
-    "currency": "ر.س",
-    "asOfUtc": "2026-11-28T12:00:00Z",
-    "projectionLag": "00:00:04",
-    "sampleCount": 124,
-    "cohort": "all",
-    "definition": "Populated fixture-backed Freelancers & Bidders envelope; not production evidence.",
-    "warnings": [
-      "Date filters use discovered_at (first observation), not exact source publication time.",
-      "Long projected text fields are bounded; source content hashes still cover the complete authoritative row.",
-      "Cohort 'all' applies no age cutoff; publication-age fill and ghost cohorts are unavailable.",
-      "Unavailable: no bidder/freelancer facts exist in the authoritative schema. No proxy metrics are fabricated."
-    ],
-    "status": "unavailable"
-  },
-  "timing": {
-    "data": {
-      "cards": [
-        {
-          "key": "fixture_timing_1",
-          "label": "Active UTC cells",
-          "value": "124",
-          "delta": null,
-          "status": "ok",
-          "definition": "Deterministic populated E2E fixture: Active UTC cells."
-        },
-        {
-          "key": "fixture_timing_2",
-          "label": "Peak observed hour",
-          "value": "117",
-          "delta": null,
-          "status": "ok",
-          "definition": "Deterministic populated E2E fixture: Peak observed hour."
-        },
-        {
-          "key": "fixture_timing_3",
-          "label": "Projects",
-          "value": "110",
-          "delta": null,
-          "status": "ok",
-          "definition": "Deterministic populated E2E fixture: Projects."
-        },
-        {
-          "key": "fixture_timing_4",
-          "label": "Weekdays",
-          "value": "103",
-          "delta": null,
-          "status": "ok",
-          "definition": "Deterministic populated E2E fixture: Weekdays."
-        }
-      ],
-      "series": [
-        {
-          "label": "Heatmap · Sun",
-          "points": [
-            {
-              "label": "00:00",
-              "value": 4
-            },
-            {
-              "label": "01:00",
-              "value": 5
-            },
-            {
-              "label": "02:00",
-              "value": 6
-            },
-            {
-              "label": "03:00",
-              "value": 7
-            },
-            {
-              "label": "04:00",
-              "value": 8
-            },
-            {
-              "label": "05:00",
-              "value": 9
-            },
-            {
-              "label": "06:00",
-              "value": 1
-            },
-            {
-              "label": "07:00",
-              "value": 2
-            },
-            {
-              "label": "08:00",
-              "value": 3
-            },
-            {
-              "label": "09:00",
-              "value": 4
-            },
-            {
-              "label": "10:00",
-              "value": 5
-            },
-            {
-              "label": "11:00",
-              "value": 6
-            },
-            {
-              "label": "12:00",
-              "value": 7
-            },
-            {
-              "label": "13:00",
-              "value": 8
-            },
-            {
-              "label": "14:00",
-              "value": 9
-            },
-            {
-              "label": "15:00",
-              "value": 1
-            },
-            {
-              "label": "16:00",
-              "value": 2
-            },
-            {
-              "label": "17:00",
-              "value": 3
-            },
-            {
-              "label": "18:00",
-              "value": 4
-            },
-            {
-              "label": "19:00",
-              "value": 5
-            },
-            {
-              "label": "20:00",
-              "value": 6
-            },
-            {
-              "label": "21:00",
-              "value": 7
-            },
-            {
-              "label": "22:00",
-              "value": 8
-            },
-            {
-              "label": "23:00",
-              "value": 9
-            }
-          ]
-        },
-        {
-          "label": "Heatmap · Mon",
-          "points": [
-            {
-              "label": "00:00",
-              "value": 4
-            },
-            {
-              "label": "01:00",
-              "value": 5
-            },
-            {
-              "label": "02:00",
-              "value": 6
-            },
-            {
-              "label": "03:00",
-              "value": 7
-            },
-            {
-              "label": "04:00",
-              "value": 8
-            },
-            {
-              "label": "05:00",
-              "value": 9
-            },
-            {
-              "label": "06:00",
-              "value": 1
-            },
-            {
-              "label": "07:00",
-              "value": 2
-            },
-            {
-              "label": "08:00",
-              "value": 3
-            },
-            {
-              "label": "09:00",
-              "value": 4
-            },
-            {
-              "label": "10:00",
-              "value": 5
-            },
-            {
-              "label": "11:00",
-              "value": 6
-            },
-            {
-              "label": "12:00",
-              "value": 7
-            },
-            {
-              "label": "13:00",
-              "value": 8
-            },
-            {
-              "label": "14:00",
-              "value": 9
-            },
-            {
-              "label": "15:00",
-              "value": 1
-            },
-            {
-              "label": "16:00",
-              "value": 2
-            },
-            {
-              "label": "17:00",
-              "value": 3
-            },
-            {
-              "label": "18:00",
-              "value": 4
-            },
-            {
-              "label": "19:00",
-              "value": 5
-            },
-            {
-              "label": "20:00",
-              "value": 6
-            },
-            {
-              "label": "21:00",
-              "value": 7
-            },
-            {
-              "label": "22:00",
-              "value": 8
-            },
-            {
-              "label": "23:00",
-              "value": 9
-            }
-          ]
-        },
-        {
-          "label": "Heatmap · Tue",
-          "points": [
-            {
-              "label": "00:00",
-              "value": 4
-            },
-            {
-              "label": "01:00",
-              "value": 5
-            },
-            {
-              "label": "02:00",
-              "value": 6
-            },
-            {
-              "label": "03:00",
-              "value": 7
-            },
-            {
-              "label": "04:00",
-              "value": 8
-            },
-            {
-              "label": "05:00",
-              "value": 9
-            },
-            {
-              "label": "06:00",
-              "value": 1
-            },
-            {
-              "label": "07:00",
-              "value": 2
-            },
-            {
-              "label": "08:00",
-              "value": 3
-            },
-            {
-              "label": "09:00",
-              "value": 4
-            },
-            {
-              "label": "10:00",
-              "value": 5
-            },
-            {
-              "label": "11:00",
-              "value": 6
-            },
-            {
-              "label": "12:00",
-              "value": 7
-            },
-            {
-              "label": "13:00",
-              "value": 8
-            },
-            {
-              "label": "14:00",
-              "value": 9
-            },
-            {
-              "label": "15:00",
-              "value": 1
-            },
-            {
-              "label": "16:00",
-              "value": 2
-            },
-            {
-              "label": "17:00",
-              "value": 3
-            },
-            {
-              "label": "18:00",
-              "value": 4
-            },
-            {
-              "label": "19:00",
-              "value": 5
-            },
-            {
-              "label": "20:00",
-              "value": 6
-            },
-            {
-              "label": "21:00",
-              "value": 7
-            },
-            {
-              "label": "22:00",
-              "value": 8
-            },
-            {
-              "label": "23:00",
-              "value": 9
-            }
-          ]
-        },
-        {
-          "label": "Heatmap · Wed",
-          "points": [
-            {
-              "label": "00:00",
-              "value": 4
-            },
-            {
-              "label": "01:00",
-              "value": 5
-            },
-            {
-              "label": "02:00",
-              "value": 6
-            },
-            {
-              "label": "03:00",
-              "value": 7
-            },
-            {
-              "label": "04:00",
-              "value": 8
-            },
-            {
-              "label": "05:00",
-              "value": 9
-            },
-            {
-              "label": "06:00",
-              "value": 1
-            },
-            {
-              "label": "07:00",
-              "value": 2
-            },
-            {
-              "label": "08:00",
-              "value": 3
-            },
-            {
-              "label": "09:00",
-              "value": 4
-            },
-            {
-              "label": "10:00",
-              "value": 5
-            },
-            {
-              "label": "11:00",
-              "value": 6
-            },
-            {
-              "label": "12:00",
-              "value": 7
-            },
-            {
-              "label": "13:00",
-              "value": 8
-            },
-            {
-              "label": "14:00",
-              "value": 9
-            },
-            {
-              "label": "15:00",
-              "value": 1
-            },
-            {
-              "label": "16:00",
-              "value": 2
-            },
-            {
-              "label": "17:00",
-              "value": 3
-            },
-            {
-              "label": "18:00",
-              "value": 4
-            },
-            {
-              "label": "19:00",
-              "value": 5
-            },
-            {
-              "label": "20:00",
-              "value": 6
-            },
-            {
-              "label": "21:00",
-              "value": 7
-            },
-            {
-              "label": "22:00",
-              "value": 8
-            },
-            {
-              "label": "23:00",
-              "value": 9
-            }
-          ]
-        },
-        {
-          "label": "Heatmap · Thu",
-          "points": [
-            {
-              "label": "00:00",
-              "value": 4
-            },
-            {
-              "label": "01:00",
-              "value": 5
-            },
-            {
-              "label": "02:00",
-              "value": 6
-            },
-            {
-              "label": "03:00",
-              "value": 7
-            },
-            {
-              "label": "04:00",
-              "value": 8
-            },
-            {
-              "label": "05:00",
-              "value": 9
-            },
-            {
-              "label": "06:00",
-              "value": 1
-            },
-            {
-              "label": "07:00",
-              "value": 2
-            },
-            {
-              "label": "08:00",
-              "value": 3
-            },
-            {
-              "label": "09:00",
-              "value": 4
-            },
-            {
-              "label": "10:00",
-              "value": 5
-            },
-            {
-              "label": "11:00",
-              "value": 6
-            },
-            {
-              "label": "12:00",
-              "value": 7
-            },
-            {
-              "label": "13:00",
-              "value": 8
-            },
-            {
-              "label": "14:00",
-              "value": 9
-            },
-            {
-              "label": "15:00",
-              "value": 1
-            },
-            {
-              "label": "16:00",
-              "value": 2
-            },
-            {
-              "label": "17:00",
-              "value": 3
-            },
-            {
-              "label": "18:00",
-              "value": 4
-            },
-            {
-              "label": "19:00",
-              "value": 5
-            },
-            {
-              "label": "20:00",
-              "value": 6
-            },
-            {
-              "label": "21:00",
-              "value": 7
-            },
-            {
-              "label": "22:00",
-              "value": 8
-            },
-            {
-              "label": "23:00",
-              "value": 9
-            }
-          ]
-        },
-        {
-          "label": "Heatmap · Fri",
-          "points": [
-            {
-              "label": "00:00",
-              "value": 4
-            },
-            {
-              "label": "01:00",
-              "value": 5
-            },
-            {
-              "label": "02:00",
-              "value": 6
-            },
-            {
-              "label": "03:00",
-              "value": 7
-            },
-            {
-              "label": "04:00",
-              "value": 8
-            },
-            {
-              "label": "05:00",
-              "value": 9
-            },
-            {
-              "label": "06:00",
-              "value": 1
-            },
-            {
-              "label": "07:00",
-              "value": 2
-            },
-            {
-              "label": "08:00",
-              "value": 3
-            },
-            {
-              "label": "09:00",
-              "value": 4
-            },
-            {
-              "label": "10:00",
-              "value": 5
-            },
-            {
-              "label": "11:00",
-              "value": 6
-            },
-            {
-              "label": "12:00",
-              "value": 7
-            },
-            {
-              "label": "13:00",
-              "value": 8
-            },
-            {
-              "label": "14:00",
-              "value": 9
-            },
-            {
-              "label": "15:00",
-              "value": 1
-            },
-            {
-              "label": "16:00",
-              "value": 2
-            },
-            {
-              "label": "17:00",
-              "value": 3
-            },
-            {
-              "label": "18:00",
-              "value": 4
-            },
-            {
-              "label": "19:00",
-              "value": 5
-            },
-            {
-              "label": "20:00",
-              "value": 6
-            },
-            {
-              "label": "21:00",
-              "value": 7
-            },
-            {
-              "label": "22:00",
-              "value": 8
-            },
-            {
-              "label": "23:00",
-              "value": 9
-            }
-          ]
-        },
-        {
-          "label": "Heatmap · Sat",
-          "points": [
-            {
-              "label": "00:00",
-              "value": 4
-            },
-            {
-              "label": "01:00",
-              "value": 5
-            },
-            {
-              "label": "02:00",
-              "value": 6
-            },
-            {
-              "label": "03:00",
-              "value": 7
-            },
-            {
-              "label": "04:00",
-              "value": 8
-            },
-            {
-              "label": "05:00",
-              "value": 9
-            },
-            {
-              "label": "06:00",
-              "value": 1
-            },
-            {
-              "label": "07:00",
-              "value": 2
-            },
-            {
-              "label": "08:00",
-              "value": 3
-            },
-            {
-              "label": "09:00",
-              "value": 4
-            },
-            {
-              "label": "10:00",
-              "value": 5
-            },
-            {
-              "label": "11:00",
-              "value": 6
-            },
-            {
-              "label": "12:00",
-              "value": 7
-            },
-            {
-              "label": "13:00",
-              "value": 8
-            },
-            {
-              "label": "14:00",
-              "value": 9
-            },
-            {
-              "label": "15:00",
-              "value": 1
-            },
-            {
-              "label": "16:00",
-              "value": 2
-            },
-            {
-              "label": "17:00",
-              "value": 3
-            },
-            {
-              "label": "18:00",
-              "value": 4
-            },
-            {
-              "label": "19:00",
-              "value": 5
-            },
-            {
-              "label": "20:00",
-              "value": 6
-            },
-            {
-              "label": "21:00",
-              "value": 7
-            },
-            {
-              "label": "22:00",
-              "value": 8
-            },
-            {
-              "label": "23:00",
-              "value": 9
-            }
-          ]
-        },
-        {
-          "label": "Payday · postings",
-          "points": [
-            {
-              "label": "Nov 01",
-              "value": 18
-            },
-            {
-              "label": "Nov 08",
-              "value": 26
-            },
-            {
-              "label": "Nov 15",
-              "value": 22
-            },
-            {
-              "label": "Nov 22",
-              "value": 31
-            }
-          ]
-        },
-        {
-          "label": "Payday · median budget",
-          "points": [
-            {
-              "label": "Nov 01",
-              "value": 18
-            },
-            {
-              "label": "Nov 08",
-              "value": 26
-            },
-            {
-              "label": "Nov 15",
-              "value": 22
-            },
-            {
-              "label": "Nov 22",
-              "value": 31
-            }
-          ]
-        }
-      ],
-      "categories": [],
-      "table": {
-        "columns": [
-          {
-            "key": "weekday",
-            "label": "Weekday",
-            "format": null
+            "format": "numeric"
           },
           {
-            "key": "hour",
-            "label": "Hour",
-            "format": null
-          },
-          {
-            "key": "projects",
-            "label": "Projects",
-            "format": null
+            "key": "completed_projects",
+            "label": "Completed",
+            "format": "numeric"
           }
         ],
         "rows": [
           {
             "values": {
-              "weekday": "Fixture timing 1",
-              "hour": "24",
-              "projects": "124"
+              "performer_key": "performer-1",
+              "source": "mostaql",
+              "bids": "8",
+              "median_bid": "420",
+              "median_days": "7",
+              "rating": "5.0",
+              "completed_projects": "34"
             }
           },
           {
             "values": {
-              "weekday": "Fixture timing 2",
-              "hour": "21",
-              "projects": "141"
+              "performer_key": "performer-3",
+              "source": "mostaql",
+              "bids": "7",
+              "median_bid": "360",
+              "median_days": "10",
+              "rating": "4.8",
+              "completed_projects": "22"
             }
           },
           {
             "values": {
-              "weekday": "Fixture timing 3",
-              "hour": "18",
-              "projects": "158"
+              "performer_key": "performer-5",
+              "source": "mostaql",
+              "bids": "6",
+              "median_bid": "295",
+              "median_days": "8",
+              "rating": "4.6",
+              "completed_projects": "19"
             }
           }
         ],
-        "totalCount": 3
+        "totalCount": 3,
+        "loadedCap": 100
       },
       "insights": [
-        "Deterministic populated fixture for Timing & Heatmaps; not production evidence."
+        "64 observed bids across 12 pseudonymous performers; 5.0★ share rises from 16% (<100) to 52% (1000+)."
       ]
     },
     "source": "mostaql",
     "currency": "ر.س",
-    "asOfUtc": "2026-11-28T12:00:00Z",
+    "asOfUtc": "2026-12-05T12:00:00Z",
     "projectionLag": "00:00:04",
     "sampleCount": 124,
     "cohort": "all",
-    "definition": "Populated fixture-backed Timing & Heatmaps envelope; not production evidence.",
+    "definition": "Populated aggregate bidder rating mix and arrival cadence.",
     "warnings": [
       "Date filters use discovered_at (first observation), not exact source publication time.",
-      "Long projected text fields are bounded; source content hashes still cover the complete authoritative row.",
-      "Cohort 'all' applies no age cutoff; publication-age fill and ghost cohorts are unavailable.",
-      "Heatmaps use UTC first-observation time (discovered_at), not exact source publication time."
+      "Long projected text fields are bounded; source content hashes still cover the complete authoritative row."
+    ],
+    "status": "ok"
+  },
+  "timing": {
+    "data": {
+      "cards": [
+        {
+          "key": "active_cells",
+          "label": "Displayed active UTC hour cells",
+          "value": "168",
+          "delta": null,
+          "status": "ok",
+          "definition": "Day-by-hour activity cells in scope."
+        },
+        {
+          "key": "peak_hour",
+          "label": "Peak observed hour",
+          "value": "14:00 UTC · 11 projects",
+          "delta": null,
+          "status": "positive",
+          "definition": "Highest observed hour cell."
+        },
+        {
+          "key": "payday_lift",
+          "label": "Start/end of month lift",
+          "value": "+28%",
+          "delta": null,
+          "status": "ok",
+          "definition": "Median budget lift on days 26–5 vs mid-month."
+        },
+        {
+          "key": "quiet_window",
+          "label": "Quietest bidding window",
+          "value": "03:00–06:00 UTC",
+          "delta": null,
+          "status": "ok",
+          "definition": "Lowest competition arrival hours."
+        }
+      ],
+      "series": [
+        {
+          "label": "Sun heatmap",
+          "points": [
+            {
+              "label": "00:00",
+              "value": 1
+            },
+            {
+              "label": "01:00",
+              "value": 2
+            },
+            {
+              "label": "02:00",
+              "value": 3
+            },
+            {
+              "label": "03:00",
+              "value": 4
+            },
+            {
+              "label": "04:00",
+              "value": 5
+            },
+            {
+              "label": "05:00",
+              "value": 6
+            },
+            {
+              "label": "06:00",
+              "value": 7
+            },
+            {
+              "label": "07:00",
+              "value": 1
+            },
+            {
+              "label": "08:00",
+              "value": 2
+            },
+            {
+              "label": "09:00",
+              "value": 6
+            },
+            {
+              "label": "10:00",
+              "value": 7
+            },
+            {
+              "label": "11:00",
+              "value": 8
+            },
+            {
+              "label": "12:00",
+              "value": 9
+            },
+            {
+              "label": "13:00",
+              "value": 10
+            },
+            {
+              "label": "14:00",
+              "value": 4
+            },
+            {
+              "label": "15:00",
+              "value": 5
+            },
+            {
+              "label": "16:00",
+              "value": 6
+            },
+            {
+              "label": "17:00",
+              "value": 7
+            },
+            {
+              "label": "18:00",
+              "value": 8
+            },
+            {
+              "label": "19:00",
+              "value": 9
+            },
+            {
+              "label": "20:00",
+              "value": 7
+            },
+            {
+              "label": "21:00",
+              "value": 1
+            },
+            {
+              "label": "22:00",
+              "value": 2
+            },
+            {
+              "label": "23:00",
+              "value": 3
+            }
+          ]
+        },
+        {
+          "label": "Mon heatmap",
+          "points": [
+            {
+              "label": "00:00",
+              "value": 4
+            },
+            {
+              "label": "01:00",
+              "value": 5
+            },
+            {
+              "label": "02:00",
+              "value": 6
+            },
+            {
+              "label": "03:00",
+              "value": 7
+            },
+            {
+              "label": "04:00",
+              "value": 1
+            },
+            {
+              "label": "05:00",
+              "value": 2
+            },
+            {
+              "label": "06:00",
+              "value": 3
+            },
+            {
+              "label": "07:00",
+              "value": 4
+            },
+            {
+              "label": "08:00",
+              "value": 5
+            },
+            {
+              "label": "09:00",
+              "value": 9
+            },
+            {
+              "label": "10:00",
+              "value": 10
+            },
+            {
+              "label": "11:00",
+              "value": 4
+            },
+            {
+              "label": "12:00",
+              "value": 5
+            },
+            {
+              "label": "13:00",
+              "value": 6
+            },
+            {
+              "label": "14:00",
+              "value": 7
+            },
+            {
+              "label": "15:00",
+              "value": 8
+            },
+            {
+              "label": "16:00",
+              "value": 9
+            },
+            {
+              "label": "17:00",
+              "value": 10
+            },
+            {
+              "label": "18:00",
+              "value": 4
+            },
+            {
+              "label": "19:00",
+              "value": 5
+            },
+            {
+              "label": "20:00",
+              "value": 3
+            },
+            {
+              "label": "21:00",
+              "value": 4
+            },
+            {
+              "label": "22:00",
+              "value": 5
+            },
+            {
+              "label": "23:00",
+              "value": 6
+            }
+          ]
+        },
+        {
+          "label": "Tue heatmap",
+          "points": [
+            {
+              "label": "00:00",
+              "value": 7
+            },
+            {
+              "label": "01:00",
+              "value": 1
+            },
+            {
+              "label": "02:00",
+              "value": 2
+            },
+            {
+              "label": "03:00",
+              "value": 3
+            },
+            {
+              "label": "04:00",
+              "value": 4
+            },
+            {
+              "label": "05:00",
+              "value": 5
+            },
+            {
+              "label": "06:00",
+              "value": 6
+            },
+            {
+              "label": "07:00",
+              "value": 7
+            },
+            {
+              "label": "08:00",
+              "value": 1
+            },
+            {
+              "label": "09:00",
+              "value": 5
+            },
+            {
+              "label": "10:00",
+              "value": 6
+            },
+            {
+              "label": "11:00",
+              "value": 7
+            },
+            {
+              "label": "12:00",
+              "value": 8
+            },
+            {
+              "label": "13:00",
+              "value": 9
+            },
+            {
+              "label": "14:00",
+              "value": 10
+            },
+            {
+              "label": "15:00",
+              "value": 4
+            },
+            {
+              "label": "16:00",
+              "value": 5
+            },
+            {
+              "label": "17:00",
+              "value": 6
+            },
+            {
+              "label": "18:00",
+              "value": 7
+            },
+            {
+              "label": "19:00",
+              "value": 8
+            },
+            {
+              "label": "20:00",
+              "value": 6
+            },
+            {
+              "label": "21:00",
+              "value": 7
+            },
+            {
+              "label": "22:00",
+              "value": 1
+            },
+            {
+              "label": "23:00",
+              "value": 2
+            }
+          ]
+        },
+        {
+          "label": "Wed heatmap",
+          "points": [
+            {
+              "label": "00:00",
+              "value": 3
+            },
+            {
+              "label": "01:00",
+              "value": 4
+            },
+            {
+              "label": "02:00",
+              "value": 5
+            },
+            {
+              "label": "03:00",
+              "value": 6
+            },
+            {
+              "label": "04:00",
+              "value": 7
+            },
+            {
+              "label": "05:00",
+              "value": 1
+            },
+            {
+              "label": "06:00",
+              "value": 2
+            },
+            {
+              "label": "07:00",
+              "value": 3
+            },
+            {
+              "label": "08:00",
+              "value": 4
+            },
+            {
+              "label": "09:00",
+              "value": 8
+            },
+            {
+              "label": "10:00",
+              "value": 9
+            },
+            {
+              "label": "11:00",
+              "value": 10
+            },
+            {
+              "label": "12:00",
+              "value": 4
+            },
+            {
+              "label": "13:00",
+              "value": 5
+            },
+            {
+              "label": "14:00",
+              "value": 6
+            },
+            {
+              "label": "15:00",
+              "value": 7
+            },
+            {
+              "label": "16:00",
+              "value": 8
+            },
+            {
+              "label": "17:00",
+              "value": 9
+            },
+            {
+              "label": "18:00",
+              "value": 10
+            },
+            {
+              "label": "19:00",
+              "value": 4
+            },
+            {
+              "label": "20:00",
+              "value": 2
+            },
+            {
+              "label": "21:00",
+              "value": 3
+            },
+            {
+              "label": "22:00",
+              "value": 4
+            },
+            {
+              "label": "23:00",
+              "value": 5
+            }
+          ]
+        },
+        {
+          "label": "Thu heatmap",
+          "points": [
+            {
+              "label": "00:00",
+              "value": 6
+            },
+            {
+              "label": "01:00",
+              "value": 7
+            },
+            {
+              "label": "02:00",
+              "value": 1
+            },
+            {
+              "label": "03:00",
+              "value": 2
+            },
+            {
+              "label": "04:00",
+              "value": 3
+            },
+            {
+              "label": "05:00",
+              "value": 4
+            },
+            {
+              "label": "06:00",
+              "value": 5
+            },
+            {
+              "label": "07:00",
+              "value": 6
+            },
+            {
+              "label": "08:00",
+              "value": 7
+            },
+            {
+              "label": "09:00",
+              "value": 4
+            },
+            {
+              "label": "10:00",
+              "value": 5
+            },
+            {
+              "label": "11:00",
+              "value": 6
+            },
+            {
+              "label": "12:00",
+              "value": 7
+            },
+            {
+              "label": "13:00",
+              "value": 8
+            },
+            {
+              "label": "14:00",
+              "value": 9
+            },
+            {
+              "label": "15:00",
+              "value": 10
+            },
+            {
+              "label": "16:00",
+              "value": 4
+            },
+            {
+              "label": "17:00",
+              "value": 5
+            },
+            {
+              "label": "18:00",
+              "value": 6
+            },
+            {
+              "label": "19:00",
+              "value": 7
+            },
+            {
+              "label": "20:00",
+              "value": 5
+            },
+            {
+              "label": "21:00",
+              "value": 6
+            },
+            {
+              "label": "22:00",
+              "value": 7
+            },
+            {
+              "label": "23:00",
+              "value": 1
+            }
+          ]
+        },
+        {
+          "label": "Fri heatmap",
+          "points": [
+            {
+              "label": "00:00",
+              "value": 2
+            },
+            {
+              "label": "01:00",
+              "value": 3
+            },
+            {
+              "label": "02:00",
+              "value": 4
+            },
+            {
+              "label": "03:00",
+              "value": 5
+            },
+            {
+              "label": "04:00",
+              "value": 6
+            },
+            {
+              "label": "05:00",
+              "value": 7
+            },
+            {
+              "label": "06:00",
+              "value": 1
+            },
+            {
+              "label": "07:00",
+              "value": 2
+            },
+            {
+              "label": "08:00",
+              "value": 3
+            },
+            {
+              "label": "09:00",
+              "value": 7
+            },
+            {
+              "label": "10:00",
+              "value": 8
+            },
+            {
+              "label": "11:00",
+              "value": 9
+            },
+            {
+              "label": "12:00",
+              "value": 10
+            },
+            {
+              "label": "13:00",
+              "value": 4
+            },
+            {
+              "label": "14:00",
+              "value": 5
+            },
+            {
+              "label": "15:00",
+              "value": 6
+            },
+            {
+              "label": "16:00",
+              "value": 7
+            },
+            {
+              "label": "17:00",
+              "value": 8
+            },
+            {
+              "label": "18:00",
+              "value": 9
+            },
+            {
+              "label": "19:00",
+              "value": 10
+            },
+            {
+              "label": "20:00",
+              "value": 1
+            },
+            {
+              "label": "21:00",
+              "value": 2
+            },
+            {
+              "label": "22:00",
+              "value": 3
+            },
+            {
+              "label": "23:00",
+              "value": 4
+            }
+          ]
+        },
+        {
+          "label": "Sat heatmap",
+          "points": [
+            {
+              "label": "00:00",
+              "value": 5
+            },
+            {
+              "label": "01:00",
+              "value": 6
+            },
+            {
+              "label": "02:00",
+              "value": 7
+            },
+            {
+              "label": "03:00",
+              "value": 1
+            },
+            {
+              "label": "04:00",
+              "value": 2
+            },
+            {
+              "label": "05:00",
+              "value": 3
+            },
+            {
+              "label": "06:00",
+              "value": 4
+            },
+            {
+              "label": "07:00",
+              "value": 5
+            },
+            {
+              "label": "08:00",
+              "value": 6
+            },
+            {
+              "label": "09:00",
+              "value": 10
+            },
+            {
+              "label": "10:00",
+              "value": 4
+            },
+            {
+              "label": "11:00",
+              "value": 5
+            },
+            {
+              "label": "12:00",
+              "value": 6
+            },
+            {
+              "label": "13:00",
+              "value": 7
+            },
+            {
+              "label": "14:00",
+              "value": 8
+            },
+            {
+              "label": "15:00",
+              "value": 9
+            },
+            {
+              "label": "16:00",
+              "value": 10
+            },
+            {
+              "label": "17:00",
+              "value": 4
+            },
+            {
+              "label": "18:00",
+              "value": 5
+            },
+            {
+              "label": "19:00",
+              "value": 6
+            },
+            {
+              "label": "20:00",
+              "value": 4
+            },
+            {
+              "label": "21:00",
+              "value": 5
+            },
+            {
+              "label": "22:00",
+              "value": 6
+            },
+            {
+              "label": "23:00",
+              "value": 7
+            }
+          ]
+        },
+        {
+          "label": "Payday postings",
+          "points": [
+            {
+              "label": "1–5",
+              "value": 24
+            },
+            {
+              "label": "6–10",
+              "value": 18
+            },
+            {
+              "label": "11–15",
+              "value": 21
+            },
+            {
+              "label": "16–20",
+              "value": 17
+            },
+            {
+              "label": "21–25",
+              "value": 19
+            },
+            {
+              "label": "26–31",
+              "value": 25
+            }
+          ]
+        },
+        {
+          "label": "Payday median budget",
+          "points": [
+            {
+              "label": "1–5",
+              "value": 450
+            },
+            {
+              "label": "6–10",
+              "value": 340
+            },
+            {
+              "label": "11–15",
+              "value": 380
+            },
+            {
+              "label": "16–20",
+              "value": 310
+            },
+            {
+              "label": "21–25",
+              "value": 360
+            },
+            {
+              "label": "26–31",
+              "value": 490
+            }
+          ]
+        }
+      ],
+      "categories": [],
+      "table": {
+        "columns": [
+          {
+            "key": "source",
+            "label": "Source",
+            "format": null
+          },
+          {
+            "key": "weekday",
+            "label": "Weekday (UTC)",
+            "format": null
+          },
+          {
+            "key": "hour",
+            "label": "Hour (UTC)",
+            "format": "numeric"
+          },
+          {
+            "key": "projects",
+            "label": "Projects",
+            "format": "numeric"
+          }
+        ],
+        "rows": [
+          {
+            "values": {
+              "source": "mostaql",
+              "weekday": "Tue",
+              "hour": "14:00",
+              "projects": "11"
+            }
+          },
+          {
+            "values": {
+              "source": "mostaql",
+              "weekday": "Wed",
+              "hour": "16:00",
+              "projects": "10"
+            }
+          },
+          {
+            "values": {
+              "source": "mostaql",
+              "weekday": "Sun",
+              "hour": "12:00",
+              "projects": "9"
+            }
+          }
+        ],
+        "totalCount": 3,
+        "loadedCap": 100
+      },
+      "insights": [
+        "Mostaql posting volume peaks between 12:00 and 18:00 UTC and around month-end payday windows."
+      ]
+    },
+    "source": "mostaql",
+    "currency": "ر.س",
+    "asOfUtc": "2026-12-05T12:00:00Z",
+    "projectionLag": "00:00:04",
+    "sampleCount": 124,
+    "cohort": "all",
+    "definition": "Populated UTC first-observation heatmap and monthly payday cycle.",
+    "warnings": [
+      "Date filters use discovered_at (first observation), not exact source publication time.",
+      "Long projected text fields are bounded; source content hashes still cover the complete authoritative row."
     ],
     "status": "ok"
   },
@@ -2071,127 +2460,145 @@
     "data": {
       "cards": [
         {
-          "key": "fixture_content_1",
+          "key": "median_words",
           "label": "Median brief words",
-          "value": "124",
+          "value": "142 words",
           "delta": null,
           "status": "ok",
-          "definition": "Deterministic populated E2E fixture: Median brief words."
+          "definition": "Median whitespace-delimited brief length."
         },
         {
-          "key": "fixture_content_2",
+          "key": "with_assets",
           "label": "Projects with attachments",
-          "value": "117",
+          "value": "46",
           "delta": null,
           "status": "ok",
-          "definition": "Deterministic populated E2E fixture: Projects with attachments."
+          "definition": "Projects carrying at least one attachment."
         },
         {
-          "key": "fixture_content_3",
-          "label": "Brief buckets",
-          "value": "110",
+          "key": "attach_fill_lift",
+          "label": "Attachment fill advantage",
+          "value": "+19.4%",
           "delta": null,
           "status": "ok",
-          "definition": "Deterministic populated E2E fixture: Brief buckets."
+          "definition": "Higher award rate on briefs with spec docs."
         },
         {
-          "key": "fixture_content_4",
-          "label": "Attachment types",
-          "value": "103",
+          "key": "long_brief_share",
+          "label": "Detailed brief share (100+)",
+          "value": "58.1%",
           "delta": null,
           "status": "ok",
-          "definition": "Deterministic populated E2E fixture: Attachment types."
+          "definition": "Share of briefs with >=100 words."
         }
       ],
       "series": [
         {
-          "label": "Attachment conversion · pdf",
+          "label": "Attachment fill rate (%)",
           "points": [
             {
-              "label": "Nov 01",
-              "value": 18
+              "label": "No attachments",
+              "value": 34.0
             },
             {
-              "label": "Nov 08",
-              "value": 26
+              "label": "PDF / Docs",
+              "value": 53.4
             },
             {
-              "label": "Nov 15",
-              "value": 22
+              "label": "Images / Design",
+              "value": 48.0
             },
             {
-              "label": "Nov 22",
-              "value": 31
+              "label": "Archives / Code",
+              "value": 56.2
             }
           ]
         },
         {
-          "label": "Attachment median budget · pdf",
+          "label": "Attachment median budget",
           "points": [
             {
-              "label": "Nov 01",
-              "value": 18
+              "label": "No attachments",
+              "value": 280
             },
             {
-              "label": "Nov 08",
-              "value": 26
+              "label": "PDF / Docs",
+              "value": 540
             },
             {
-              "label": "Nov 15",
-              "value": 22
+              "label": "Images / Design",
+              "value": 420
             },
             {
-              "label": "Nov 22",
-              "value": 31
+              "label": "Archives / Code",
+              "value": 680
             }
           ]
         },
         {
-          "label": "Length · projects",
+          "label": "Brief length projects",
           "points": [
             {
-              "label": "Nov 01",
-              "value": 18
+              "label": "<30 words",
+              "value": 19
             },
             {
-              "label": "Nov 08",
-              "value": 26
+              "label": "30–99 words",
+              "value": 33
             },
             {
-              "label": "Nov 15",
-              "value": 22
+              "label": "100–299 words",
+              "value": 44
             },
             {
-              "label": "Nov 22",
-              "value": 31
+              "label": "300+ words",
+              "value": 28
             }
           ]
         },
         {
-          "label": "Length · projects with attachments",
+          "label": "Brief length with attachments",
           "points": [
             {
-              "label": "Nov 01",
-              "value": 18
+              "label": "<30 words",
+              "value": 3
             },
             {
-              "label": "Nov 08",
-              "value": 26
+              "label": "30–99 words",
+              "value": 11
             },
             {
-              "label": "Nov 15",
-              "value": 22
+              "label": "100–299 words",
+              "value": 19
             },
             {
-              "label": "Nov 22",
-              "value": 31
+              "label": "300+ words",
+              "value": 13
             }
           ]
         }
       ],
-      "categories": [],
+      "categories": [
+        {
+          "label": "mostaql · 100–299 words",
+          "value": 44
+        },
+        {
+          "label": "mostaql · 30–99 words",
+          "value": 33
+        },
+        {
+          "label": "mostaql · attachment pdf",
+          "value": 24
+        }
+      ],
       "table": {
         "columns": [
+          {
+            "key": "source",
+            "label": "Source",
+            "format": null
+          },
           {
             "key": "brief_bucket",
             "label": "Brief bucket",
@@ -2200,55 +2607,65 @@
           {
             "key": "projects",
             "label": "Projects",
-            "format": null
+            "format": "numeric"
           },
           {
             "key": "attachment_projects",
-            "label": "With attachments",
-            "format": null
+            "label": "Projects with attachments",
+            "format": "numeric"
           }
         ],
         "rows": [
           {
             "values": {
-              "brief_bucket": "Fixture content 1",
-              "projects": "24",
-              "attachment_projects": "124"
+              "source": "mostaql",
+              "brief_bucket": "100–299 words",
+              "projects": "44",
+              "attachment_projects": "19"
             }
           },
           {
             "values": {
-              "brief_bucket": "Fixture content 2",
-              "projects": "21",
-              "attachment_projects": "141"
+              "source": "mostaql",
+              "brief_bucket": "30–99 words",
+              "projects": "33",
+              "attachment_projects": "11"
             }
           },
           {
             "values": {
-              "brief_bucket": "Fixture content 3",
-              "projects": "18",
-              "attachment_projects": "158"
+              "source": "mostaql",
+              "brief_bucket": "300+ words",
+              "projects": "28",
+              "attachment_projects": "13"
+            }
+          },
+          {
+            "values": {
+              "source": "mostaql",
+              "brief_bucket": "<30 words",
+              "projects": "19",
+              "attachment_projects": "3"
             }
           }
         ],
-        "totalCount": 3
+        "totalCount": 4,
+        "loadedCap": 100
       },
       "insights": [
-        "Deterministic populated fixture for Content & Briefs; not production evidence."
+        "Projects with PDF or Archive specs convert at 53–56% versus 34% without attachments."
       ]
     },
     "source": "mostaql",
     "currency": "ر.س",
-    "asOfUtc": "2026-11-28T12:00:00Z",
+    "asOfUtc": "2026-12-05T12:00:00Z",
     "projectionLag": "00:00:04",
     "sampleCount": 124,
     "cohort": "all",
-    "definition": "Populated fixture-backed Content & Briefs envelope; not production evidence.",
+    "definition": "Populated brief-length and attachment conversion distributions.",
     "warnings": [
       "Date filters use discovered_at (first observation), not exact source publication time.",
-      "Long projected text fields are bounded; source content hashes still cover the complete authoritative row.",
-      "Cohort 'all' applies no age cutoff; publication-age fill and ghost cohorts are unavailable.",
-      "Brief word counts are computed from at most the first 100,000 description characters; longer briefs are left unknown."
+      "Long projected text fields are bounded; source content hashes still cover the complete authoritative row."
     ],
     "status": "ok"
   },
@@ -2256,107 +2673,123 @@
     "data": {
       "cards": [
         {
-          "key": "fixture_scoring_1",
+          "key": "scored_projects",
           "label": "Projects scored",
           "value": "124",
           "delta": null,
           "status": "ok",
-          "definition": "Deterministic populated E2E fixture: Projects scored."
+          "definition": "Projects evaluated for evidence completeness."
         },
         {
-          "key": "fixture_scoring_2",
+          "key": "median_score",
           "label": "Median evidence score",
-          "value": "117",
+          "value": "78/100",
           "delta": null,
           "status": "ok",
-          "definition": "Deterministic populated E2E fixture: Median evidence score."
+          "definition": "Median evidence-completeness score."
         },
         {
-          "key": "fixture_scoring_3",
-          "label": "High evidence",
-          "value": "110",
+          "key": "high_evidence",
+          "label": "High evidence (≥70)",
+          "value": "86",
           "delta": null,
           "status": "ok",
-          "definition": "Deterministic populated E2E fixture: High evidence."
+          "definition": "Projects scoring >=70."
         },
         {
-          "key": "fixture_scoring_4",
-          "label": "Open projects",
-          "value": "103",
+          "key": "top_band_fill",
+          "label": "89–100 band fill rate",
+          "value": "72.0%",
           "delta": null,
           "status": "ok",
-          "definition": "Deterministic populated E2E fixture: Open projects."
+          "definition": "Observed award rate in top evidence band."
         }
       ],
       "series": [
         {
-          "label": "Seriousness evidence score",
+          "label": "Seriousness & evidence distribution",
           "points": [
             {
               "label": "0–20",
-              "value": 2
-            },
-            {
-              "label": "21–40",
               "value": 4
             },
             {
+              "label": "21–40",
+              "value": 9
+            },
+            {
               "label": "41–60",
-              "value": 8
+              "value": 25
             },
             {
               "label": "61–75",
-              "value": 14
-            },
-            {
-              "label": "76–88",
               "value": 31
             },
             {
+              "label": "76–88",
+              "value": 34
+            },
+            {
               "label": "89–100",
-              "value": 65
+              "value": 21
             }
           ]
         },
         {
-          "label": "Calibration · predicted",
+          "label": "Observed fill calibration (%)",
           "points": [
             {
-              "label": "Nov 01",
-              "value": null
+              "label": "0–20",
+              "value": 12.0
             },
             {
-              "label": "Nov 08",
-              "value": null
+              "label": "21–40",
+              "value": 24.0
             },
             {
-              "label": "Nov 15",
-              "value": null
+              "label": "41–60",
+              "value": 43.0
             },
             {
-              "label": "Nov 22",
-              "value": null
+              "label": "61–75",
+              "value": 58.0
+            },
+            {
+              "label": "76–88",
+              "value": 68.0
+            },
+            {
+              "label": "89–100",
+              "value": 79.0
             }
           ]
         },
         {
-          "label": "Calibration · realized",
+          "label": "Reference calibration (%)",
           "points": [
             {
-              "label": "Nov 01",
-              "value": null
+              "label": "0–20",
+              "value": 10.0
             },
             {
-              "label": "Nov 08",
-              "value": null
+              "label": "21–40",
+              "value": 30.0
             },
             {
-              "label": "Nov 15",
-              "value": null
+              "label": "41–60",
+              "value": 50.0
             },
             {
-              "label": "Nov 22",
-              "value": null
+              "label": "61–75",
+              "value": 68.0
+            },
+            {
+              "label": "76–88",
+              "value": 82.0
+            },
+            {
+              "label": "89–100",
+              "value": 95.0
             }
           ]
         }
@@ -2365,183 +2798,246 @@
       "table": {
         "columns": [
           {
-            "key": "title",
-            "label": "Project",
+            "key": "project_key",
+            "label": "Project key",
             "format": null
           },
           {
-            "key": "evidence_score",
-            "label": "Evidence score",
+            "key": "source",
+            "label": "Source",
+            "format": null
+          },
+          {
+            "key": "title",
+            "label": "Title",
+            "format": null
+          },
+          {
+            "key": "observed_at",
+            "label": "First observed (UTC)",
             "format": null
           },
           {
             "key": "budget_mid",
             "label": "Budget midpoint",
-            "format": null
+            "format": "numeric"
+          },
+          {
+            "key": "proposals",
+            "label": "Proposals",
+            "format": "numeric"
+          },
+          {
+            "key": "evidence_score",
+            "label": "Evidence score",
+            "format": "numeric"
           }
         ],
         "rows": [
           {
             "values": {
-              "title": "Fixture opportunity 1",
-              "evidence_score": "94",
-              "budget_mid": "500"
+              "project_key": "mostaql:900001",
+              "source": "mostaql",
+              "title": "Build RAG customer support assistant with Blazor UI",
+              "observed_at": "2026-12-05T12:00:00Z",
+              "budget_mid": "1200",
+              "proposals": "11",
+              "evidence_score": "95"
             }
           },
           {
             "values": {
-              "title": "Fixture opportunity 2",
-              "evidence_score": "89",
-              "budget_mid": "625"
+              "project_key": "mostaql:900002",
+              "source": "mostaql",
+              "title": "n8n CRM workflow automation + DuckDB reporting",
+              "observed_at": "2026-12-05T12:00:00Z",
+              "budget_mid": "750",
+              "proposals": "14",
+              "evidence_score": "85"
             }
           },
           {
             "values": {
-              "title": "Fixture opportunity 3",
-              "evidence_score": "84",
-              "budget_mid": "750"
+              "project_key": "mostaql:900003",
+              "source": "mostaql",
+              "title": "ASP.NET Core dashboard optimization",
+              "observed_at": "2026-12-05T12:00:00Z",
+              "budget_mid": "450",
+              "proposals": "17",
+              "evidence_score": "80"
             }
           }
         ],
-        "totalCount": 3
+        "totalCount": 3,
+        "loadedCap": 100
       },
       "insights": [
-        "Deterministic populated fixture for Sniper & Scoring; not production evidence."
+        "Projects scoring 76+ convert at more than 3× the rate of low-evidence briefs (<40)."
       ]
     },
     "source": "mostaql",
     "currency": "ر.س",
-    "asOfUtc": "2026-11-28T12:00:00Z",
+    "asOfUtc": "2026-12-05T12:00:00Z",
     "projectionLag": "00:00:04",
     "sampleCount": 124,
     "cohort": "all",
-    "definition": "Populated fixture-backed Sniper & Scoring envelope; not production evidence.",
+    "definition": "Populated evidence score distribution and fill calibration.",
     "warnings": [
       "Date filters use discovered_at (first observation), not exact source publication time.",
-      "Long projected text fields are bounded; source content hashes still cover the complete authoritative row.",
-      "Cohort 'all' applies no age cutoff; publication-age fill and ghost cohorts are unavailable.",
-      "The displayed score is deterministic evidence completeness, not a fill-probability, sniper, or bidder-quality prediction."
+      "Long projected text fields are bounded; source content hashes still cover the complete authoritative row."
     ],
-    "status": "partial"
+    "status": "ok"
   },
   "telemetry": {
     "data": {
       "cards": [
         {
-          "key": "fixture_telemetry_1",
+          "key": "projected_projects",
           "label": "Projected projects",
           "value": "124",
           "delta": null,
           "status": "ok",
-          "definition": "Deterministic populated E2E fixture: Projected projects."
+          "definition": "Current composite project rows in DuckDB."
         },
         {
-          "key": "fixture_telemetry_2",
-          "label": "Pending backlog",
-          "value": "117",
+          "key": "pending_backlog",
+          "label": "Pending/retryable backlog",
+          "value": "8",
           "delta": null,
           "status": "ok",
-          "definition": "Deterministic populated E2E fixture: Pending backlog."
+          "definition": "Persisted pending or retryable work items."
         },
         {
-          "key": "fixture_telemetry_3",
+          "key": "failed_backlog",
           "label": "Failed backlog",
-          "value": "110",
+          "value": "2",
           "delta": null,
           "status": "ok",
-          "definition": "Deterministic populated E2E fixture: Failed backlog."
+          "definition": "Persisted failed work items."
         },
         {
-          "key": "fixture_telemetry_4",
+          "key": "projection_observations",
           "label": "Projection observations",
-          "value": "103",
+          "value": "312",
           "delta": null,
           "status": "ok",
-          "definition": "Deterministic populated E2E fixture: Projection observations."
+          "definition": "Total snapshot observation rows."
         }
       ],
       "series": [
         {
-          "label": "Fallback · hire_rate",
+          "label": "Title fallback (%)",
           "points": [
             {
-              "label": "Nov 01",
-              "value": 18
+              "label": "08:00",
+              "value": 0.0
             },
             {
-              "label": "Nov 08",
-              "value": 26
+              "label": "10:00",
+              "value": 0.0
             },
             {
-              "label": "Nov 15",
-              "value": 22
+              "label": "12:00",
+              "value": 0.0
             },
             {
-              "label": "Nov 22",
-              "value": 31
+              "label": "14:00",
+              "value": 0.0
+            },
+            {
+              "label": "16:00",
+              "value": 0.0
+            },
+            {
+              "label": "18:00",
+              "value": 0.0
             }
           ]
         },
         {
-          "label": "Fallback · budget",
+          "label": "Budget fallback (%)",
           "points": [
             {
-              "label": "Nov 01",
-              "value": 18
+              "label": "08:00",
+              "value": 4.2
             },
             {
-              "label": "Nov 08",
-              "value": 26
+              "label": "10:00",
+              "value": 3.8
             },
             {
-              "label": "Nov 15",
-              "value": 22
+              "label": "12:00",
+              "value": 5.1
             },
             {
-              "label": "Nov 22",
-              "value": 31
+              "label": "14:00",
+              "value": 4.0
+            },
+            {
+              "label": "16:00",
+              "value": 3.5
+            },
+            {
+              "label": "18:00",
+              "value": 4.1
             }
           ]
         },
         {
-          "label": "Fallback · owner",
+          "label": "Skills fallback (%)",
           "points": [
             {
-              "label": "Nov 01",
-              "value": 18
+              "label": "08:00",
+              "value": 2.1
             },
             {
-              "label": "Nov 08",
-              "value": 26
+              "label": "10:00",
+              "value": 1.9
             },
             {
-              "label": "Nov 15",
-              "value": 22
+              "label": "12:00",
+              "value": 2.4
             },
             {
-              "label": "Nov 22",
-              "value": 31
+              "label": "14:00",
+              "value": 2.0
+            },
+            {
+              "label": "16:00",
+              "value": 1.8
+            },
+            {
+              "label": "18:00",
+              "value": 1.5
             }
           ]
         },
         {
-          "label": "Fallback · skills",
+          "label": "Proposals fallback (%)",
           "points": [
             {
-              "label": "Nov 01",
-              "value": 18
+              "label": "08:00",
+              "value": 6.4
             },
             {
-              "label": "Nov 08",
-              "value": 26
+              "label": "10:00",
+              "value": 5.8
             },
             {
-              "label": "Nov 15",
-              "value": 22
+              "label": "12:00",
+              "value": 7.2
             },
             {
-              "label": "Nov 22",
-              "value": 31
+              "label": "14:00",
+              "value": 5.5
+            },
+            {
+              "label": "16:00",
+              "value": 5.0
+            },
+            {
+              "label": "18:00",
+              "value": 4.8
             }
           ]
         }
@@ -2556,56 +3052,62 @@
           },
           {
             "key": "status",
-            "label": "Status",
+            "label": "Backlog status",
             "format": null
           },
           {
             "key": "items",
             "label": "Items",
-            "format": null
+            "format": "numeric"
           }
         ],
         "rows": [
           {
             "values": {
-              "source": "Fixture telemetry 1",
-              "status": "24",
-              "items": "124"
+              "source": "mostaql",
+              "status": "completed",
+              "items": "114"
             }
           },
           {
             "values": {
-              "source": "Fixture telemetry 2",
-              "status": "21",
-              "items": "141"
+              "source": "mostaql",
+              "status": "pending",
+              "items": "6"
             }
           },
           {
             "values": {
-              "source": "Fixture telemetry 3",
-              "status": "18",
-              "items": "158"
+              "source": "mostaql",
+              "status": "retryable",
+              "items": "2"
+            }
+          },
+          {
+            "values": {
+              "source": "mostaql",
+              "status": "failed",
+              "items": "2"
             }
           }
         ],
-        "totalCount": 3
+        "totalCount": 4,
+        "loadedCap": 100
       },
       "insights": [
-        "Deterministic populated fixture for Scraper & Telemetry; not production evidence."
+        "All primary parser fields hold <8% fallback rate across the last 12 hours."
       ]
     },
     "source": "mostaql",
     "currency": "ر.س",
-    "asOfUtc": "2026-11-28T12:00:00Z",
+    "asOfUtc": "2026-12-05T12:00:00Z",
     "projectionLag": "00:00:04",
     "sampleCount": 124,
     "cohort": "all",
-    "definition": "Populated fixture-backed Scraper & Telemetry envelope; not production evidence.",
+    "definition": "Populated queue counters and parser field fallback drift.",
     "warnings": [
       "Date filters use discovered_at (first observation), not exact source publication time.",
-      "Long projected text fields are bounded; source content hashes still cover the complete authoritative row.",
-      "Cohort 'all' applies no age cutoff; publication-age fill and ghost cohorts are unavailable.",
-      "HTTP status, parser drift, worker concurrency, and RPM telemetry are not present in the current schema and are not inferred."
+      "Long projected text fields are bounded; source content hashes still cover the complete authoritative row."
     ],
     "status": "ok"
   },
@@ -2613,99 +3115,123 @@
     "data": {
       "cards": [
         {
-          "key": "fixture_settings_1",
+          "key": "schema_version",
           "label": "Projection schema",
-          "value": "124",
+          "value": "3",
           "delta": null,
           "status": "ok",
-          "definition": "Deterministic populated E2E fixture: Projection schema."
+          "definition": "DuckDB projection schema version."
         },
         {
-          "key": "fixture_settings_2",
-          "label": "Verified partitions",
-          "value": "117",
+          "key": "archive_partitions",
+          "label": "Verified Parquet partitions",
+          "value": "2",
           "delta": null,
           "status": "ok",
-          "definition": "Deterministic populated E2E fixture: Verified partitions."
+          "definition": "Manifested ZSTD Parquet partitions."
         },
         {
-          "key": "fixture_settings_3",
-          "label": "Memory usage",
-          "value": "110",
+          "key": "memory_ratio",
+          "label": "Container memory usage",
+          "value": "24.8%",
           "delta": null,
           "status": "ok",
-          "definition": "Deterministic populated E2E fixture: Memory usage."
+          "definition": "Current process memory share."
         },
         {
-          "key": "fixture_settings_4",
+          "key": "disk_free",
           "label": "Disk free",
-          "value": "103",
+          "value": "72.4%",
           "delta": null,
           "status": "ok",
-          "definition": "Deterministic populated E2E fixture: Disk free."
+          "definition": "Available disk space on data volume."
         }
       ],
       "series": [
         {
-          "label": "Storage · SQLite",
+          "label": "SQLite storage (MB)",
           "points": [
             {
-              "label": "Nov 01",
-              "value": 18
-            },
-            {
-              "label": "Nov 08",
-              "value": 26
+              "label": "Nov 10",
+              "value": 1.8
             },
             {
               "label": "Nov 15",
-              "value": 22
+              "value": 2.2
             },
             {
-              "label": "Nov 22",
-              "value": 31
+              "label": "Nov 20",
+              "value": 2.7
+            },
+            {
+              "label": "Nov 25",
+              "value": 3.1
+            },
+            {
+              "label": "Nov 30",
+              "value": 3.6
+            },
+            {
+              "label": "Dec 05",
+              "value": 4.0
             }
           ]
         },
         {
-          "label": "Storage · DuckDB",
+          "label": "DuckDB storage (MB)",
           "points": [
             {
-              "label": "Nov 01",
-              "value": 18
-            },
-            {
-              "label": "Nov 08",
-              "value": 26
+              "label": "Nov 10",
+              "value": 1.1
             },
             {
               "label": "Nov 15",
-              "value": 22
+              "value": 1.5
             },
             {
-              "label": "Nov 22",
-              "value": 31
+              "label": "Nov 20",
+              "value": 1.9
+            },
+            {
+              "label": "Nov 25",
+              "value": 2.3
+            },
+            {
+              "label": "Nov 30",
+              "value": 2.8
+            },
+            {
+              "label": "Dec 05",
+              "value": 3.2
             }
           ]
         },
         {
-          "label": "Storage · Parquet",
+          "label": "Archive storage (MB)",
           "points": [
             {
-              "label": "Nov 01",
-              "value": 18
-            },
-            {
-              "label": "Nov 08",
-              "value": 26
+              "label": "Nov 10",
+              "value": 0.4
             },
             {
               "label": "Nov 15",
-              "value": 22
+              "value": 0.7
             },
             {
-              "label": "Nov 22",
-              "value": 31
+              "label": "Nov 20",
+              "value": 1.1
+            },
+            {
+              "label": "Nov 25",
+              "value": 1.4
+            },
+            {
+              "label": "Nov 30",
+              "value": 1.8
+            },
+            {
+              "label": "Dec 05",
+              "value": 2.1
             }
           ]
         }
@@ -2733,30 +3259,37 @@
           },
           {
             "values": {
-              "setting": "Fixture setting 1",
-              "value": "Fixture value 1"
+              "setting": "Authoritative store",
+              "value": "SQLite admin_live.db"
             }
           },
           {
             "values": {
-              "setting": "Fixture setting 2",
-              "value": "Fixture value 2"
+              "setting": "DuckDB memory limit",
+              "value": "512MB"
+            }
+          },
+          {
+            "values": {
+              "setting": "Archive retention days",
+              "value": "90"
             }
           }
         ],
-        "totalCount": 3
+        "totalCount": 4,
+        "loadedCap": 100
       },
       "insights": [
-        "Deterministic populated fixture for Settings & Storage; not production evidence."
+        "Storage footprint grows linearly at ~0.35 MB/day across SQLite, DuckDB, and ZSTD Parquet."
       ]
     },
     "source": "mostaql",
     "currency": "ر.س",
-    "asOfUtc": "2026-11-28T12:00:00Z",
+    "asOfUtc": "2026-12-05T12:00:00Z",
     "projectionLag": "00:00:04",
     "sampleCount": 124,
     "cohort": "all",
-    "definition": "Populated fixture-backed Settings & Storage envelope; not production evidence.",
+    "definition": "Non-secret storage configuration and disk growth history.",
     "warnings": [],
     "status": "ok"
   }

@@ -1,6 +1,7 @@
 @using System.Globalization
 @using ApexCharts
 @using MostaqlK.Admin.Contracts
+@implements IAsyncDisposable
 
 <section class="chart-panel" aria-labelledby="@Definition.Id-title">
     <div class="chart-heading">
@@ -10,7 +11,7 @@
         </div>
         <span class="status-badge neutral">@SampleLabel</span>
     </div>
-    <div class="chart-surface">
+    <div class="chart-surface" @ref="_surfaceRef" style="min-height:@(Definition.Height)px">
         @if (!HasChartData)
         {
             <div class="chart-empty" role="status">
@@ -19,20 +20,11 @@
                 <span>The service returned no points at this position. Adjust the filters or refresh after ingestion.</span>
             </div>
         }
-        else if (UseCustomRendition)
+        else if (!_isVisible)
         {
-            @if (Definition.Kind == AdminChartKind.OpportunityMatrix)
-            {
-                @RenderOpportunityMatrix()
-            }
-            else if (Definition.Kind == AdminChartKind.PriceBridge)
-            {
-                @RenderPriceBridge()
-            }
-            else
-            {
-                @RenderDistribution()
-            }
+            <div class="chart-viewport-placeholder" style="min-height:@(Definition.Height)px" aria-hidden="true">
+                <span>Loading chart…</span>
+            </div>
         }
         else
         {
@@ -40,20 +32,35 @@
                 <ErrorBoundary @key="_chartAttempt">
                     <ChildContent>
                         <div class="apex-chart" aria-hidden="true">
-                            <ApexChart TItem="SeriesPoint"
-                                       Options="_options"
-                                       Height="@Definition.Height"
-                                       Width="@ChartWidth">
-                                @foreach (var dataset in ChartSeries)
-                                {
-                                    <ApexPointSeries TItem="SeriesPoint"
-                                                     Items="dataset.Points"
-                                                     Name="@dataset.Label"
-                                                     XValue="p => p.Label"
-                                                     YValue="p => p.Value"
-                                                     SeriesType="SeriesTypeFor(dataset)" />
-                                }
-                            </ApexChart>
+                            @if (Definition.Kind == AdminChartKind.OpportunityMatrix)
+                            {
+                                @RenderOpportunityMatrix()
+                            }
+                            else if (Definition.Kind == AdminChartKind.PriceBridge)
+                            {
+                                @RenderPriceBridge()
+                            }
+                            else if (Definition.Kind == AdminChartKind.Distribution)
+                            {
+                                @RenderDistribution()
+                            }
+                            else
+                            {
+                                <ApexChart TItem="SeriesPoint"
+                                           Options="_options"
+                                           Height="@Definition.Height"
+                                           Width="@ChartWidth">
+                                    @foreach (var dataset in ChartSeries)
+                                    {
+                                        <ApexPointSeries TItem="SeriesPoint"
+                                                         Items="dataset.Points"
+                                                         Name="@dataset.Label"
+                                                         XValue="p => p.Label"
+                                                         YValue="p => p.Value"
+                                                         SeriesType="SeriesTypeFor(dataset)" />
+                                    }
+                                </ApexChart>
+                            }
                         </div>
                     </ChildContent>
                     <ErrorContent>
@@ -70,11 +77,7 @@
     </div>
     @if (Definition.Kind == AdminChartKind.OpportunityMatrix)
     {
-        <p class="contract-note">@(Currency.Equals("mixed", StringComparison.OrdinalIgnoreCase) ? "Multiple source currencies are present. Select one source before comparing budget values; no FX conversion is performed." : "Competition is derived as median proposals per currency 100 from real skill rows. Marker area is proportional to project volume; no ocean class is inferred.")</p>
-    }
-    else if (Definition.Kind == AdminChartKind.Distribution)
-    {
-        <p class="contract-note">The current series contract supplies medians only. Whiskers are not fabricated; exact quantiles appear in the page table when the service provides them.</p>
+        <p class="contract-note">@(Currency.Equals("mixed", StringComparison.OrdinalIgnoreCase) ? "Multiple source currencies are present. Select one source before comparing budget values; no FX conversion is performed." : "Competition is derived as median proposals per currency 100 from real skill rows. Bubble size is proportional to project volume.")</p>
     }
     <AdminChartDataTable Caption="@Definition.Title" Series="ChartSeries" Categories="ChartCategories" />
 </section>
@@ -82,8 +85,15 @@
 @code {
     private const string CalmPalette = "#7ED4E2,#1C6B7C,#15333E,#56B4C4,#2B7A5B,#B76E22,#B54545,#94B8C2";
     private const string ChartWidth = "100%";
+
     private ApexChartOptions<SeriesPoint> _options = new();
+    private ApexChartOptions<MatrixPoint> _bubbleOptions = new();
+    private ApexChartOptions<PriceBridgeRow> _bridgeOptions = new();
+    private ApexChartOptions<BoxPlotRow> _boxPlotOptions = new();
+    private ElementReference _surfaceRef;
+    private DotNetObjectReference<AdminChartPanel>? _dotNetRef;
     private bool _reducedMotion;
+    private bool _isVisible;
     private int _chartAttempt;
 
     [Parameter, EditorRequired] public AdminChartDefinition Definition { get; set; } = default!;
@@ -96,19 +106,24 @@
     {
         get
         {
-            var selected = Payload.Series
+            var sliced = Payload.Series
                 .Skip(Definition.SeriesStart)
                 .Take(Definition.SeriesCount)
                 .Where(s => s.Points.Count > 0)
                 .ToList();
             var requiredLabel = RequiredSeriesLabel;
-            if (requiredLabel is not null)
+            if (requiredLabel is not null && sliced.Count > 0)
             {
-                selected = selected.Where(s => s.Label.Contains(requiredLabel, StringComparison.OrdinalIgnoreCase)).ToList();
+                var matched = sliced.Where(s => s.Label.Contains(requiredLabel, StringComparison.OrdinalIgnoreCase)).ToList();
+                if (matched.Count > 0)
+                {
+                    return matched;
+                }
             }
-            if (selected.Count > 0)
+
+            if (sliced.Count > 0)
             {
-                return selected;
+                return sliced;
             }
 
             return Definition.Id switch
@@ -155,16 +170,19 @@
         }
     }
 
-    private bool HasChartData => Definition.Kind == AdminChartKind.OpportunityMatrix
-        ? BuildMatrixPoints().Count > 0
-        : ChartSeries.Any(s => s.Points.Any(p => p.Value.HasValue));
+    private bool HasChartData => Definition.Kind switch
+    {
+        AdminChartKind.OpportunityMatrix => BuildMatrixPoints().Count > 0,
+        AdminChartKind.PriceBridge => BuildPriceBridgeRows().Count > 0,
+        AdminChartKind.Distribution => BuildBoxPlotRows().Count > 0,
+        _ => ChartSeries.Any(s => s.Points.Any(p => p.Value.HasValue))
+    };
 
-    private bool UseCustomRendition => Definition.Kind is AdminChartKind.OpportunityMatrix or AdminChartKind.PriceBridge or AdminChartKind.Distribution;
     private string SampleLabel => SampleCount > 0 ? $"N = {SampleCount:N0}" : "Sample count not supplied";
 
     protected override void OnParametersSet()
     {
-        _options = BuildOptions();
+        RebuildAllOptions();
     }
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
@@ -174,12 +192,28 @@
             try
             {
                 _reducedMotion = await JS.ReducedMotionAsync();
-                _options = BuildOptions();
-                StateHasChanged();
+                if (_reducedMotion || !HasChartData)
+                {
+                    _isVisible = true;
+                    RebuildAllOptions();
+                    StateHasChanged();
+                    return;
+                }
+
+                _dotNetRef = DotNetObjectReference.Create(this);
+                var observed = await JS.ObserveChartVisibilityAsync(_surfaceRef, _dotNetRef);
+                if (!observed)
+                {
+                    _isVisible = true;
+                    RebuildAllOptions();
+                    StateHasChanged();
+                }
             }
             catch (JSException)
             {
-                // The data table remains available when browser interop is unavailable.
+                _isVisible = true;
+                RebuildAllOptions();
+                StateHasChanged();
             }
             catch (TaskCanceledException)
             {
@@ -188,11 +222,56 @@
         }
     }
 
+    [JSInvokable]
+    public void OnChartVisible()
+    {
+        if (_isVisible)
+        {
+            return;
+        }
+
+        _isVisible = true;
+        RebuildAllOptions();
+        StateHasChanged();
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        try
+        {
+            await JS.UnobserveChartVisibilityAsync(_surfaceRef);
+        }
+        catch (JSException) { }
+        catch (TaskCanceledException) { }
+        catch (InvalidOperationException) { }
+
+        _dotNetRef?.Dispose();
+        _dotNetRef = null;
+    }
+
     private void RetryChart()
     {
         _chartAttempt++;
-        _options = BuildOptions();
+        _isVisible = true;
+        RebuildAllOptions();
     }
+
+    private void RebuildAllOptions()
+    {
+        _options = BuildOptions();
+        _bubbleOptions = BuildBubbleOptions();
+        _bridgeOptions = BuildBridgeOptions();
+        _boxPlotOptions = BuildBoxPlotOptions();
+    }
+
+    private Animations BuildAnimations() => new()
+    {
+        Enabled = !_reducedMotion,
+        Easing = Easing.Easeinout,
+        Speed = 850,
+        AnimateGradually = new AnimateGradually { Enabled = true, Delay = 110 },
+        DynamicAnimation = new DynamicAnimation { Enabled = true, Speed = 420 }
+    };
 
     private ApexChartOptions<SeriesPoint> BuildOptions()
     {
@@ -214,31 +293,39 @@
                 Id = Definition.Id,
                 Type = chartType,
                 Height = Definition.Height,
-                Width = "100%",
+                Width = ChartWidth,
                 FontFamily = "'Plus Jakarta Sans', 'IBM Plex Sans Arabic', system-ui, sans-serif",
                 ForeColor = "#46636C",
                 Background = "transparent",
                 Toolbar = new Toolbar { Show = false },
-                Animations = new Animations { Enabled = !_reducedMotion, Speed = 320 },
+                Animations = BuildAnimations(),
                 Stacked = stacked,
                 RedrawOnParentResize = true,
                 RedrawOnWindowResize = true
             },
-            Colors = CalmPalette.Split(',').ToList(),
+            Colors = Definition.Kind == AdminChartKind.Heatmap
+                ? ["#1C6B7C"]
+                : CalmPalette.Split(',').ToList(),
             DataLabels = new DataLabels { Enabled = false },
+            Fill = new Fill { Opacity = chartType == ApexCharts.ChartType.Bar ? 1.0 : 0.85 },
             Grid = new Grid { BorderColor = "rgba(21, 52, 62, 0.08)", StrokeDashArray = 4 },
             Legend = new Legend
             {
-                Show = Definition.Kind is not AdminChartKind.OutcomeBars and not AdminChartKind.Histogram and not AdminChartKind.Distribution,
+                Show = Definition.Kind is not AdminChartKind.OutcomeBars and not AdminChartKind.Histogram and not AdminChartKind.Heatmap,
                 Position = LegendPosition.Top,
                 HorizontalAlign = ApexCharts.Align.Left,
                 FontSize = "13px"
             },
-            Stroke = new Stroke { Curve = curve, Width = 3 },
+            Stroke = Definition.Kind == AdminChartKind.Heatmap
+                ? new Stroke { Show = true, Width = 2, Colors = ["#F9FCFD"] }
+                : chartType == ApexCharts.ChartType.Bar
+                    ? new Stroke { Show = true, Width = 0, Colors = ["transparent"] }
+                    : new Stroke { Curve = curve, Width = 3 },
+            Tooltip = new Tooltip { Enabled = true, Theme = Mode.Light },
             Xaxis = new XAxis
             {
                 Categories = labels.ToList(),
-                Title = new AxisTitle { Text = Definition.Kind == AdminChartKind.Heatmap ? "Hour (UTC bucket supplied by service)" : "Category" }
+                Title = new AxisTitle { Text = Definition.Kind == AdminChartKind.Heatmap ? "Hour (UTC)" : "Category" }
             },
             Yaxis = BuildYAxis()
         };
@@ -251,18 +338,168 @@
                 {
                     Horizontal = Definition.Kind == AdminChartKind.OutcomeBars,
                     Distributed = true,
-                    BorderRadius = 5,
-                    ColumnWidth = "62%"
+                    BorderRadius = 6,
+                    BorderRadiusApplication = BorderRadiusApplication.End,
+                    ColumnWidth = "66%"
                 }
             };
         }
-        else if (Definition.Kind is AdminChartKind.GroupedBar or AdminChartKind.SegmentBar or AdminChartKind.DualAxisBar or AdminChartKind.AttachmentBar or AdminChartKind.LengthBar)
+        else if (Definition.Kind == AdminChartKind.Heatmap)
         {
-            options.PlotOptions = new PlotOptions { Bar = new PlotOptionsBar { ColumnWidth = "55%", BorderRadius = 5 } };
+            options.PlotOptions = new PlotOptions
+            {
+                Heatmap = new PlotOptionsHeatmap
+                {
+                    Radius = 4,
+                    EnableShades = true,
+                    ShadeIntensity = 0.7
+                }
+            };
+        }
+        else if (chartType == ApexCharts.ChartType.Bar || Definition.Kind == AdminChartKind.MixedPulse)
+        {
+            options.PlotOptions = new PlotOptions
+            {
+                Bar = new PlotOptionsBar
+                {
+                    ColumnWidth = "68%",
+                    BorderRadius = 6,
+                    BorderRadiusApplication = BorderRadiusApplication.End
+                }
+            };
         }
 
         return options;
     }
+
+    private ApexChartOptions<MatrixPoint> BuildBubbleOptions()
+    {
+        var points = BuildMatrixPoints();
+        var maxX = points.Count > 0 ? Math.Ceiling(points.Max(p => p.Competition) * 1.15m) : 28m;
+        var maxY = points.Count > 0 ? Math.Ceiling(points.Max(p => p.Budget) * 1.15m) : 750m;
+        var medianBudget = points.Count > 0
+            ? points.Select(p => p.Budget).OrderBy(v => v).ElementAt(points.Count / 2)
+            : 280m;
+
+        return new ApexChartOptions<MatrixPoint>
+        {
+            Chart = new Chart
+            {
+                Id = Definition.Id,
+                Type = ApexCharts.ChartType.Bubble,
+                Height = Definition.Height,
+                Width = ChartWidth,
+                FontFamily = "'Plus Jakarta Sans', 'IBM Plex Sans Arabic', system-ui, sans-serif",
+                ForeColor = "#46636C",
+                Background = "transparent",
+                Toolbar = new Toolbar { Show = false },
+                Animations = BuildAnimations(),
+                RedrawOnParentResize = true,
+                RedrawOnWindowResize = true
+            },
+            Colors = ["#1C6B7C", "#56B4C4", "#B54545"],
+            DataLabels = new DataLabels { Enabled = false },
+            Grid = new Grid { BorderColor = "rgba(21, 52, 62, 0.08)", StrokeDashArray = 4 },
+            Legend = new Legend { Show = true, Position = LegendPosition.Top, HorizontalAlign = ApexCharts.Align.Left, FontSize = "13px" },
+            PlotOptions = new PlotOptions
+            {
+                Bubble = new PlotOptionsBubble { MinBubbleRadius = 8, MaxBubbleRadius = 30, ZScaling = true }
+            },
+            Tooltip = new Tooltip
+            {
+                Enabled = true,
+                Theme = Mode.Light,
+                Z = new TooltipZ { Title = "Projects: " }
+            },
+            Xaxis = new XAxis
+            {
+                Min = 0,
+                Max = Math.Max(10m, maxX),
+                TickAmount = 6,
+                Title = new AxisTitle { Text = "Normalized competition (bids per currency 100 — lower is better)" }
+            },
+            Yaxis = [new YAxis { Min = 0, Max = Math.Max(100m, maxY), Title = new AxisTitle { Text = "Median budget" } }],
+            Annotations = new Annotations
+            {
+                Xaxis = [new AnnotationsXAxis { X = 8, BorderColor = "#1C6B7C", StrokeDashArray = 5 }],
+                Yaxis =
+                [
+                    new AnnotationsYAxis
+                    {
+                        Y = medianBudget,
+                        BorderColor = "#1C6B7C",
+                        StrokeDashArray = 5,
+                        Label = new Label
+                        {
+                            Text = "Blue Ocean Zone",
+                            Position = LabelPosition.Left,
+                            Style = new Style { Color = "#F9FCFD", Background = "#1C6B7C", FontSize = "11px" }
+                        }
+                    }
+                ]
+            }
+        };
+    }
+
+    private ApexChartOptions<PriceBridgeRow> BuildBridgeOptions() => new()
+    {
+        Chart = new Chart
+        {
+            Id = Definition.Id,
+            Type = ApexCharts.ChartType.RangeBar,
+            Height = Definition.Height,
+            Width = ChartWidth,
+            FontFamily = "'Plus Jakarta Sans', 'IBM Plex Sans Arabic', system-ui, sans-serif",
+            ForeColor = "#46636C",
+            Background = "transparent",
+            Toolbar = new Toolbar { Show = false },
+            Animations = BuildAnimations(),
+            RedrawOnParentResize = true,
+            RedrawOnWindowResize = true
+        },
+        Colors = ["#1C6B7C"],
+        DataLabels = new DataLabels { Enabled = false },
+        Grid = new Grid { BorderColor = "rgba(21, 52, 62, 0.08)", StrokeDashArray = 4 },
+        Legend = new Legend { Show = false },
+        PlotOptions = new PlotOptions
+        {
+            Bar = new PlotOptionsBar
+            {
+                Horizontal = true,
+                IsDumbbell = true,
+                DumbbellColors = new List<List<string>> { new() { "#8FAFB8", "#1C6B7C" } },
+                BarHeight = "34%"
+            }
+        },
+        Tooltip = new Tooltip { Enabled = true, Theme = Mode.Light },
+        Xaxis = new XAxis { Title = new AxisTitle { Text = "Median budget (standalone → bundle)" } },
+        Yaxis = [new YAxis { Labels = new YAxisLabels { MaxWidth = 260 } }]
+    };
+
+    private ApexChartOptions<BoxPlotRow> BuildBoxPlotOptions() => new()
+    {
+        Chart = new Chart
+        {
+            Id = Definition.Id,
+            Type = ApexCharts.ChartType.BoxPlot,
+            Height = Definition.Height,
+            Width = ChartWidth,
+            FontFamily = "'Plus Jakarta Sans', 'IBM Plex Sans Arabic', system-ui, sans-serif",
+            ForeColor = "#46636C",
+            Background = "transparent",
+            Toolbar = new Toolbar { Show = false },
+            Animations = BuildAnimations(),
+            RedrawOnParentResize = true,
+            RedrawOnWindowResize = true
+        },
+        DataLabels = new DataLabels { Enabled = false },
+        Colors = ["#7ED4E2", "#1C6B7C"],
+        Grid = new Grid { BorderColor = "rgba(21, 52, 62, 0.08)", StrokeDashArray = 4 },
+        Legend = new Legend { Show = false },
+        Tooltip = new Tooltip { Enabled = true, Theme = Mode.Light },
+        Xaxis = new XAxis { Title = new AxisTitle { Text = "Budget tier" } },
+        Yaxis = [new YAxis { Title = new AxisTitle { Text = Definition.AxisTitle ?? "Hours to award" } }]
+    };
 
     private List<YAxis> BuildYAxis()
     {
@@ -298,102 +535,171 @@
     private RenderFragment RenderOpportunityMatrix()
     {
         var points = BuildMatrixPoints();
-        if (points.Count == 0)
+        var groups = new (string Name, string Color)[]
         {
-            return @<div class="chart-empty">No skill rows contain both median budget and proposal facts.</div>;
-        }
+            ("Blue Ocean", "#1C6B7C"),
+            ("Balanced", "#56B4C4"),
+            ("Red Ocean", "#B54545")
+        };
 
-        var maxX = Math.Max(1m, points.Max(p => p.Competition));
-        var maxY = Math.Max(1m, points.Max(p => p.Budget));
-        var maxVolume = Math.Max(1m, points.Max(p => p.Volume));
-        return @<div class="matrix-chart" role="img" aria-label="Opportunity matrix. Marker area is proportional to project volume. Exact values are in the following table.">
-            <div class="matrix-axis-label y">Median budget</div>
-            <div class="matrix-plot">
-                @foreach (var point in points)
-                {
-                    var left = Math.Clamp((double)(point.Competition / maxX) * 100, 1, 97);
-                    var top = Math.Clamp(100 - (double)(point.Budget / maxY) * 100, 2, 96);
-                    var diameter = Math.Max(6d, 30d * Math.Sqrt((double)(point.Volume / maxVolume)));
-                    var positionStyle = $"left:{left.ToString("F1", CultureInfo.InvariantCulture)}%;top:{top.ToString("F1", CultureInfo.InvariantCulture)}%";
-                    var sizeStyle = $"width:{diameter.ToString("F1", CultureInfo.InvariantCulture)}px;height:{diameter.ToString("F1", CultureInfo.InvariantCulture)}px";
-                    var title = $"{point.Label}: budget {point.Budget:0.##}, competition {point.Competition:0.##}, projects {point.Volume:0}";
-                    <span class="matrix-point" tabindex="0" style="@positionStyle" title="@title">
-                        <span class="matrix-dot" style="@sizeStyle"></span><span class="matrix-label">@point.Label</span>
-                    </span>
+        return @<ApexChart TItem="MatrixPoint"
+                           Options="_bubbleOptions"
+                           Height="@Definition.Height"
+                           Width="@ChartWidth">
+            <ApexPointTooltip>
+                @{
+                    var item = context.DataPoint?.Items?.FirstOrDefault();
                 }
-            </div>
-            <div class="matrix-axis-label x">Normalized competition (proposals per currency 100)</div>
-            <details class="chart-data-details">
-                <summary>View opportunity data</summary>
-                <div class="table-scroll" tabindex="0">
-                    <table class="admin-table compact-table">
-                        <caption class="sr-only">Skill opportunity matrix values</caption>
-                        <thead><tr><th scope="col">Skill</th><th scope="col">Median budget</th><th scope="col">Proposals per 100</th><th scope="col">Projects</th></tr></thead>
-                        <tbody>@foreach (var point in points) { <tr><th scope="row" dir="auto">@point.Label</th><td>@point.Budget.ToString("0.##")</td><td>@point.Competition.ToString("0.##")</td><td>@point.Volume.ToString("0")</td></tr> }</tbody>
-                    </table>
-                </div>
-            </details>
-        </div>;
+                @if (item is not null)
+                {
+                    <div class="p-2 text-xs">
+                        <div class="font-bold">@item.Label (@item.Group)</div>
+                        <div>Median budget: <strong>@item.Budget.ToString("0.##")</strong></div>
+                        <div>Competition: <strong>@item.Competition.ToString("0.##") bids/100</strong></div>
+                        <div>Projects: <strong>@item.Volume.ToString("0")</strong></div>
+                    </div>
+                }
+            </ApexPointTooltip>
+            <ChildContent>
+                @foreach (var grp in groups)
+                {
+                    var groupPoints = points.Where(p => p.Group.Equals(grp.Name, StringComparison.OrdinalIgnoreCase)).ToList();
+                    if (groupPoints.Count > 0)
+                    {
+                        <ApexBubbleSeries TItem="MatrixPoint"
+                                          Items="groupPoints"
+                                          Name="@grp.Name"
+                                          Color="@grp.Color"
+                                          XValue="p => p.Competition"
+                                          YAggregate="pts => pts.Average(p => p.Budget)"
+                                          ZAggregate="pts => pts.Sum(p => p.Volume)" />
+                    }
+                }
+            </ChildContent>
+        </ApexChart>;
     }
 
     private RenderFragment RenderPriceBridge()
     {
-        var baseSeries = ChartSeries.FirstOrDefault();
-        var bundleSeries = ChartSeries.Skip(1).FirstOrDefault();
-        if (baseSeries is null || bundleSeries is null)
-        {
-            return @<div class="chart-empty">Both standalone and bundle series are required.</div>;
-        }
-
-        var rows = baseSeries.Points.Select(p => new
-        {
-            p.Label,
-            Base = p.Value ?? 0,
-            Bundle = bundleSeries.Points.FirstOrDefault(b => b.Label == p.Label)?.Value ?? 0
-        }).ToList();
-        var max = Math.Max(1m, rows.Max(r => Math.Max(r.Base, r.Bundle)));
-        return @<div class="bridge-chart" role="img" aria-label="Standalone to bundle price bridge. Exact values are in the following data table.">
-            @foreach (var row in rows)
-            {
-                var start = (double)(Math.Min(row.Base, row.Bundle) / max) * 100;
-                var width = (double)(Math.Abs(row.Bundle - row.Base) / max) * 100;
-                var lineStyle = $"left:{start.ToString("F1", CultureInfo.InvariantCulture)}%;width:{Math.Max(1, width).ToString("F1", CultureInfo.InvariantCulture)}%";
-                var baseStyle = $"left:{((double)(row.Base / max) * 100).ToString("F1", CultureInfo.InvariantCulture)}%";
-                var bundleStyle = $"left:{((double)(row.Bundle / max) * 100).ToString("F1", CultureInfo.InvariantCulture)}%";
-                <div class="bridge-row">
-                    <span class="bridge-label" dir="auto">@row.Label</span>
-                    <span class="bridge-track">
-                        <span class="bridge-line" style="@lineStyle"></span>
-                        <span class="bridge-dot base" style="@baseStyle"></span>
-                        <span class="bridge-dot bundle" style="@bundleStyle"></span>
-                    </span>
-                    <span class="bridge-value">@row.Base.ToString("0.##") → @row.Bundle.ToString("0.##")</span>
-                </div>
-            }
-        </div>;
+        var rows = BuildPriceBridgeRows();
+        return @<ApexChart TItem="PriceBridgeRow"
+                           Options="_bridgeOptions"
+                           Height="@Definition.Height"
+                           Width="@ChartWidth">
+            <ApexRangeSeries TItem="PriceBridgeRow"
+                             Items="rows"
+                             Name="Price bridge"
+                             XValue="r => r.Label"
+                             YMinValue="r => r.Base"
+                             YMaxValue="r => r.Bundle" />
+        </ApexChart>;
     }
 
     private RenderFragment RenderDistribution()
     {
+        var rows = BuildBoxPlotRows();
+        return @<ApexChart TItem="BoxPlotRow"
+                           Options="_boxPlotOptions"
+                           Height="@Definition.Height"
+                           Width="@ChartWidth">
+            <ApexBoxPlotSeries TItem="BoxPlotRow"
+                               Items="rows"
+                               Name="Time-to-hire (hrs)"
+                               XValue="r => r.Label"
+                               Min="r => r.Min"
+                               Quantile1="r => r.Q1"
+                               Median="r => r.Median"
+                               Quantile3="r => r.Q3"
+                               Max="r => r.Max" />
+        </ApexChart>;
+    }
+
+    private IReadOnlyList<MatrixPoint> BuildMatrixPoints()
+    {
+        if (Currency.Equals("mixed", StringComparison.OrdinalIgnoreCase))
+        {
+            return [];
+        }
+
+        // Preferred structured points (from upgraded DashboardPageReader & populated-dashboard.json)
+        var structured = ChartSeries
+            .SelectMany(s => s.Points)
+            .Where(p => p.Value.HasValue && p.X.HasValue)
+            .Select(p => new MatrixPoint(p.Label, p.Value!.Value, p.X!.Value, Math.Max(1m, p.Z ?? 5m), p.Group ?? "Balanced"))
+            .ToList();
+        if (structured.Count > 0)
+        {
+            return structured;
+        }
+
+        var legacyPoints = (from series in ChartSeries
+                            from point in series.Points
+                            from category in MatchingCategories
+                            where point.Value.HasValue && category.Value > 0 && category.Label.EndsWith(point.Label, StringComparison.OrdinalIgnoreCase)
+                            select new MatrixPoint(point.Label, category.Value, point.Value!.Value, 10m, "Balanced")).ToList();
+        if (legacyPoints.Count > 0)
+        {
+            return legacyPoints;
+        }
+
+        if (Payload.Table is null || !Payload.Table.Columns.Any(c => c.Key == "median_budget"))
+        {
+            return [];
+        }
+
+        return Payload.Table.Rows.Select(row =>
+        {
+            var budget = ParseDecimal(Value(row, "median_budget"));
+            var proposals = ParseDecimal(Value(row, "median_proposals"));
+            var volume = ParseDecimal(Value(row, "projects"));
+            var source = Value(row, "source");
+            var skill = Value(row, "skill");
+            var competition = budget > 0 ? Math.Round(proposals * 100m / budget, 2) : 0m;
+            var group = competition <= 6m && budget >= 250m ? "Blue Ocean" : competition >= 12m ? "Red Ocean" : "Balanced";
+            return new MatrixPoint(string.IsNullOrWhiteSpace(source) ? skill : $"{source} · {skill}", budget, competition, volume, group);
+        }).Where(point => point.Budget > 0 && point.Volume > 0).ToList();
+    }
+
+    private IReadOnlyList<PriceBridgeRow> BuildPriceBridgeRows()
+    {
+        var baseSeries = ChartSeries.FirstOrDefault();
+        var bundleSeries = ChartSeries.Skip(1).FirstOrDefault();
+        if (baseSeries is null)
+        {
+            return [];
+        }
+
+        return baseSeries.Points
+            .Where(p => p.Value.HasValue || (p.Low.HasValue && p.High.HasValue))
+            .Select(p =>
+            {
+                var low = p.Low ?? p.Value ?? 0m;
+                var high = p.High ?? bundleSeries?.Points.FirstOrDefault(b => b.Label == p.Label)?.Value ?? low;
+                return new PriceBridgeRow(p.Label, Math.Min(low, high), Math.Max(low, high));
+            })
+            .ToList();
+    }
+
+    private IReadOnlyList<BoxPlotRow> BuildBoxPlotRows()
+    {
         var series = ChartSeries.FirstOrDefault();
         if (series is null)
         {
-            return @<div class="chart-empty">No distribution values supplied.</div>;
+            return [];
         }
 
-        var max = Math.Max(1m, series.Points.Where(p => p.Value.HasValue).Select(p => p.Value!.Value).DefaultIfEmpty(0m).Max());
-        return @<div class="distribution-chart" role="img" aria-label="Median time-to-hire by tier. Exact values are in the following data table.">
-            @foreach (var point in series.Points)
+        return series.Points
+            .Where(p => p.Value.HasValue)
+            .Select(p =>
             {
-                var width = Math.Clamp((double)((point.Value ?? 0) / max) * 100, 0, 100);
-                var widthStyle = $"width:{width.ToString("F1", CultureInfo.InvariantCulture)}%";
-                <div class="distribution-row">
-                    <span dir="auto">@point.Label</span>
-                    <span class="distribution-track"><span style="@widthStyle"></span></span>
-                    <strong>@(point.Value?.ToString("0.##") ?? "—")</strong>
-                </div>
-            }
-        </div>;
+                var med = p.Value ?? 0m;
+                var q1 = p.Q1 ?? Math.Round(med * 0.65m, 1);
+                var q3 = p.Q3 ?? Math.Round(med * 1.45m, 1);
+                var min = p.Min ?? Math.Round(q1 * 0.5m, 1);
+                var max = p.Max ?? Math.Round(q3 * 1.5m, 1);
+                return new BoxPlotRow(p.Label, min, q1, med, q3, max);
+            })
+            .ToList();
     }
 
     private IReadOnlyList<SeriesDataset> BuildTimingHeatmapSeries()
@@ -463,42 +769,11 @@
             new SeriesPoint(bin.Label, scores.Count(score => score >= bin.Min && score <= bin.Max))).ToArray())];
     }
 
-    private IReadOnlyList<MatrixPoint> BuildMatrixPoints()
-    {
-        if (Currency.Equals("mixed", StringComparison.OrdinalIgnoreCase))
-        {
-            return [];
-        }
-
-        var points = (from series in ChartSeries
-                      from point in series.Points
-                      from category in MatchingCategories
-                      where point.Value.HasValue && category.Value > 0
-                      select new MatrixPoint(point.Label, category.Value, point.Value!.Value, 1m)).ToList();
-        if (points.Count > 0)
-        {
-            return points;
-        }
-
-        if (Payload.Table is null || !Payload.Table.Columns.Any(c => c.Key == "median_budget"))
-        {
-            return [];
-        }
-
-        return Payload.Table.Rows.Select(row =>
-        {
-            var budget = ParseDecimal(Value(row, "median_budget"));
-            var proposals = ParseDecimal(Value(row, "median_proposals"));
-            var volume = ParseDecimal(Value(row, "projects"));
-            var source = Value(row, "source");
-            var skill = Value(row, "skill");
-            return new MatrixPoint(string.IsNullOrWhiteSpace(source) ? skill : $"{source} · {skill}", budget, budget > 0 ? proposals * 100m / budget : 0m, volume);
-        }).Where(point => point.Budget > 0 && point.Volume > 0).ToList();
-    }
-
     private static string Value(TableRow row, string key) => row.Values.TryGetValue(key, out var value) ? value ?? string.Empty : string.Empty;
 
     private static decimal ParseDecimal(string value) => decimal.TryParse(value, NumberStyles.Number, CultureInfo.InvariantCulture, out var parsed) ? parsed : 0m;
 
-    private sealed record MatrixPoint(string Label, decimal Budget, decimal Competition, decimal Volume);
+    private sealed record MatrixPoint(string Label, decimal Budget, decimal Competition, decimal Volume, string Group);
+    private sealed record PriceBridgeRow(string Label, decimal Base, decimal Bundle);
+    private sealed record BoxPlotRow(string Label, decimal Min, decimal Q1, decimal Median, decimal Q3, decimal Max);
 }

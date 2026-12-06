@@ -11,7 +11,6 @@
         <span><strong>As of:</strong> <time datetime="@Envelope.AsOfUtc.ToString("O")">@Envelope.AsOfUtc.Utc()</time></span>
         <span><strong>Projection lag:</strong> @FormatLag(Envelope.ProjectionLag)</span>
     </div>
-    <p class="query-definition">@Envelope.Definition</p>
     @if (IsStale)
     {
         <div class="inline-notice warning" role="status">
@@ -26,16 +25,23 @@
             <span>Partial result. Some panels or fields are unavailable for this scope.</span>
         </div>
     }
-    @if (Limitations.Count > 0)
+    @if (Limitations.Count > 0 || !string.IsNullOrWhiteSpace(Envelope.Definition))
     {
         <details class="analytics-limitations">
             <summary>Analytics limitations (@Limitations.Count)</summary>
-            <ul>
-                @foreach (var warning in Limitations)
-                {
-                    <li dir="auto">@warning</li>
-                }
-            </ul>
+            @if (!string.IsNullOrWhiteSpace(Envelope.Definition))
+            {
+                <p class="query-definition" style="margin-top:8px;">@Envelope.Definition</p>
+            }
+            @if (Limitations.Count > 0)
+            {
+                <ul>
+                    @foreach (var warning in Limitations)
+                    {
+                        <li dir="auto">@warning</li>
+                    }
+                </ul>
+            }
         </details>
     }
 </div>

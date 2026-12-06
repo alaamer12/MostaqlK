@@ -119,13 +119,16 @@ public sealed class ComponentTests
     {
         var dashboard = new FakeDashboardService((_, _) => Task.FromResult(Result<QueryEnvelope<DashboardPayload>>.Ok(Envelope(PopulatedPayload(), "ok"))));
         await using var context = CreateContext(dashboard);
+        var provider = context.Render<MudDialogProvider>();
 
         var cut = RenderDashboard(context, new AdminShellState(), "overview");
         await cut.WaitForAssertionAsync(() => Assert.Contains("Key metrics", cut.Markup));
-        cut.FindAll("input[type='date']")[0].Change("2026-01-01");
+        cut.FindAll("button").First(b => b.TextContent.Contains("Filters", StringComparison.Ordinal)).Click();
+        await provider.WaitForAssertionAsync(() => Assert.NotEmpty(provider.FindAll("input[type='date']")));
+        provider.FindAll("input[type='date']")[0].Change("2026-01-01");
         await cut.WaitForAssertionAsync(() => Assert.NotNull(dashboard.Queries.Last().FromUtc));
 
-        var cohort = cut.FindAll("select").Single(select => select.QuerySelector("option[value='observed14']") is not null);
+        var cohort = provider.FindAll("select").Single(select => select.QuerySelector("option[value='observed14']") is not null);
         cohort.Change("observed14");
         await cut.WaitForAssertionAsync(() => Assert.Equal("observed14", dashboard.Queries.Last().Cohort));
     }
@@ -135,10 +138,13 @@ public sealed class ComponentTests
     {
         var dashboard = new FakeDashboardService((_, _) => Task.FromResult(Result<QueryEnvelope<DashboardPayload>>.Ok(Envelope(PopulatedPayload(), "ok"))));
         await using var context = CreateContext(dashboard);
+        var provider = context.Render<MudDialogProvider>();
 
         var cut = RenderDashboard(context, new AdminShellState(), "clients");
         await cut.WaitForAssertionAsync(() => Assert.Contains("Key metrics", cut.Markup));
-        cut.Find("input[placeholder='Exact projected owner key']").Change("owner-42");
+        cut.FindAll("button").First(b => b.TextContent.Contains("Filters", StringComparison.Ordinal)).Click();
+        await provider.WaitForAssertionAsync(() => Assert.NotEmpty(provider.FindAll("input[placeholder='Exact projected owner key']")));
+        provider.Find("input[placeholder='Exact projected owner key']").Change("owner-42");
 
         await cut.WaitForAssertionAsync(() => Assert.Equal("owner-42", dashboard.Queries.Last().Filters?["owner_key"]));
     }
@@ -148,10 +154,13 @@ public sealed class ComponentTests
     {
         var dashboard = new FakeDashboardService((_, _) => Task.FromResult(Result<QueryEnvelope<DashboardPayload>>.Ok(Envelope(PopulatedPayload(), "ok"))));
         await using var context = CreateContext(dashboard);
+        var provider = context.Render<MudDialogProvider>();
 
         var cut = RenderDashboard(context, new AdminShellState(), "telemetry");
         await cut.WaitForAssertionAsync(() => Assert.Contains("Key metrics", cut.Markup));
-        cut.Find("input[list='status-options']").Change("failed");
+        cut.FindAll("button").First(b => b.TextContent.Contains("Filters", StringComparison.Ordinal)).Click();
+        await provider.WaitForAssertionAsync(() => Assert.NotEmpty(provider.FindAll("input[list='status-options']")));
+        provider.Find("input[list='status-options']").Change("failed");
 
         await cut.WaitForAssertionAsync(() => Assert.Equal("failed", dashboard.Queries.Last().Filters?["status"]));
     }
@@ -237,11 +246,13 @@ public sealed class ComponentTests
         var dashboard = new FakeDashboardService((_, _) => Task.FromResult(Result<QueryEnvelope<DashboardPayload>>.Ok(
             Envelope(LifecyclePayload(), "ok"))));
         await using var context = CreateContext(dashboard);
+        var provider = context.Render<MudDialogProvider>();
 
         var cut = RenderDashboard(context, new AdminShellState(), "lifecycle");
         await cut.WaitForAssertionAsync(() => Assert.Contains("Lifecycle &amp; Velocity records", cut.Markup));
-        Assert.True(cut.Markup.Contains("lt_100", StringComparison.Ordinal), cut.Markup);
-        var tierButton = cut.Find("option[value='lt_100']").ParentElement;
+        cut.FindAll("button").First(b => b.TextContent.Contains("Filters", StringComparison.Ordinal)).Click();
+        await provider.WaitForAssertionAsync(() => Assert.True(provider.Markup.Contains("lt_100", StringComparison.Ordinal), provider.Markup));
+        var tierButton = provider.Find("option[value='lt_100']").ParentElement;
         Assert.NotNull(tierButton);
         tierButton.Change("lt_100");
 

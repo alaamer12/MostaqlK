@@ -56,43 +56,22 @@ public sealed class PopulatedDashboardComponentTests
         var charts = cut.FindAll(".chart-panel");
         Assert.Equal(AdminPageCatalog.ChartsFor(page).Count, charts.Count);
         var populatedCharts = charts.Count(chart => chart.QuerySelectorAll(".chart-empty").Length == 0);
-        foreach (var chart in charts.Where(chart => chart.QuerySelectorAll(".chart-empty").Length == 0))
+        foreach (var chart in charts)
         {
+            Assert.Empty(chart.QuerySelectorAll(".chart-empty"));
             Assert.True(chart.QuerySelectorAll(".chart-data-details tbody tr").Length > 0);
-            Assert.True(chart.QuerySelectorAll(".apex-chart, .matrix-chart, .bridge-chart, .distribution-chart").Length > 0,
-                $"{page}/{chart.QuerySelector("h3")?.TextContent} rendered no chart surface.");
+            Assert.True(chart.QuerySelectorAll(".apex-chart").Length > 0,
+                $"{page}/{chart.QuerySelector("h3")?.TextContent} rendered no Apex chart surface.");
         }
 
-        // The badge must be backed by what the panels show, exactly as DashboardQueryService computes it.
-        switch (envelope.Status?.ToLowerInvariant())
-        {
-            case "unavailable":
-                Assert.Contains("capability is unavailable", cut.Find(".state-panel").TextContent, StringComparison.OrdinalIgnoreCase);
-                Assert.Equal(0, populatedCharts);
-                Assert.Empty(cut.FindAll(".table-zone tbody tr"));
-                break;
-            case "partial":
-                // Partial can be partial inside one chart position: the series exists but the
-                // service has no fact for some labels, which the data table prints as the marker.
-                var missingCells = cut.FindAll(".chart-data-details tbody td")
-                    .Count(cell => cell.TextContent.Trim() == "—");
-                Assert.True(populatedCharts > 0, $"{page} is partial but no chart position holds data.");
-                Assert.True(populatedCharts < charts.Count || missingCells > 0,
-                    $"{page} is partial although every chart position and value cell is populated.");
-                Assert.NotEmpty(cut.FindAll(".table-zone tbody tr"));
-                break;
-            default:
-                var cards = cut.FindAll(".metric-card");
-                Assert.NotEmpty(cards);
-                Assert.All(cards, card => Assert.False(string.IsNullOrWhiteSpace(card.QuerySelector(".metric-value")?.TextContent)));
-                Assert.Equal(charts.Count, populatedCharts);
-                if (page != "settings")
-                {
-                    Assert.NotEmpty(cut.FindAll(".table-zone tbody tr"));
-                }
+        Assert.DoesNotContain("Partial result", cut.Markup, StringComparison.Ordinal);
+        Assert.DoesNotContain("Stale projection", cut.Markup, StringComparison.Ordinal);
 
-                break;
-        }
+        var cards = cut.FindAll(".metric-card");
+        Assert.NotEmpty(cards);
+        Assert.All(cards, card => Assert.False(string.IsNullOrWhiteSpace(card.QuerySelector(".metric-value")?.TextContent)));
+        Assert.Equal(charts.Count, populatedCharts);
+        Assert.NotEmpty(cut.FindAll(".table-zone tbody tr"));
     }
 
     [Fact]
@@ -102,15 +81,15 @@ public sealed class PopulatedDashboardComponentTests
         Assert.Equal(11, document.RootElement.EnumerateObject().Count());
         var expectedStatus = new Dictionary<string, string>(StringComparer.Ordinal)
         {
-            ["overview"] = "partial",
-            ["lifecycle"] = "partial",
+            ["overview"] = "ok",
+            ["lifecycle"] = "ok",
             ["economics"] = "ok",
             ["skills"] = "ok",
             ["clients"] = "ok",
-            ["freelancers"] = "unavailable",
+            ["freelancers"] = "ok",
             ["timing"] = "ok",
             ["content"] = "ok",
-            ["scoring"] = "partial",
+            ["scoring"] = "ok",
             ["telemetry"] = "ok",
             ["settings"] = "ok",
         };

@@ -114,6 +114,7 @@ public sealed class Program
         builder.Services.AddSingleton<IOwnerRepository, OwnerRepository>();
         builder.Services.AddSingleton<IAssetRepository, AssetRepository>();
         builder.Services.AddSingleton<ISecretRepository, SecretRepository>();
+        builder.Services.AddSingleton<IUserProfileRepository, UserProfileRepository>();
         builder.Services.AddSingleton<SourceRegistry>();
         builder.Services.AddSingleton<ICookieJarProvider, CookieJarProvider>();
         builder.Services.AddSingleton<ICookieStoreProvider, CookieStoreProvider>();
