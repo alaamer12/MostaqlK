@@ -1,0 +1,174 @@
+using System.Text.Json;
+using Dapper;
+using Microsoft.Data.Sqlite;
+using MostaqlK.Core;
+using MostaqlK.Core.Conventions;
+using MostaqlK.Core.Primitives;
+using MostaqlK.Core.Sources;
+using MostaqlK.Models;
+
+namespace MostaqlK.Infrastructure.Database;
+
+/// <inheritdoc cref="IUserProfileRepository"/>
+public sealed class UserProfileRepository : IUserProfileRepository
+{
+    private readonly SqliteConnectionFactory _connectionFactory;
+
+    public UserProfileRepository(SqliteConnectionFactory connectionFactory)
+    {
+        _connectionFactory = connectionFactory;
+    }
+
+    [ErrorOutcome(ErrorOutcome.Handled, Label = "Query failure surfaced as Result.Err")]
+    public async Task<Result<UserProfile?>> GetAsync(SourceId source, CancellationToken cancellationToken = default)
+    {
+        try
+        {
+            using var connection = _connectionFactory.CreateConnection();
+            const string profileSql = """
+                SELECT source_id, username, target_band, availability, usual_speed_days, completeness_missing_json
+                FROM user_profile WHERE source_id = @source;
+                """;
+            var row = await connection.QueryFirstOrDefaultAsync<ProfileRow>(
+                new CommandDefinition(profileSql, new { source = source.Value }, cancellationToken: cancellationToken));
+            if (row is null)
+            {
+                return Result<UserProfile?>.Ok(null);
+            }
+
+            // ORDER BY rowid: the tag list has a meaning of its own (skills are shown in the order the
+            // user entered them, and the completeness list's order is the answer), so an unordered read
+            // would let the same profile render its chips in a different order between launches.
+            const string tagsSql = "SELECT kind, slug, name FROM user_profile_tags WHERE source_id = @source ORDER BY rowid;";
+            var tags = await connection.QueryAsync<TagRow>(
+                new CommandDefinition(tagsSql, new { source = source.Value }, cancellationToken: cancellationToken));
+
+            return Result<UserProfile?>.Ok(row.ToProfile(tags.ToList()));
+        }
+        catch (SqliteException ex)
+        {
+            return Result<UserProfile?>.Err(DatabaseErrors.QueryFailed(nameof(GetAsync), ex));
+        }
+    }
+
+    [ErrorOutcome(ErrorOutcome.Handled, Label = "Upsert failure surfaced as Result<bool>.Err")]
+    public async Task<Result<bool>> UpsertAsync(UserProfile profile, CancellationToken cancellationToken = default)
+    {
+        try
+        {
+            using var connection = _connectionFactory.CreateConnection();
+            // One transaction for this source only: the profile row and its tag rows land together or
+            // not at all, and the DELETE is scoped to this source so another source's profile is never
+            // touched (§1 I3 — a Mostaql write cannot blank a Nafezly profile).
+            using var tx = connection.BeginTransaction();
+            const string upsert = """
+                INSERT INTO user_profile (source_id, username, target_band, availability, usual_speed_days, completeness_missing_json, updated_at)
+                VALUES (@source, @username, @band, @avail, @speed, @missing, @updated_at)
+                ON CONFLICT(source_id) DO UPDATE SET
+                    username = excluded.username,
+                    target_band = excluded.target_band,
+                    availability = excluded.availability,
+                    usual_speed_days = excluded.usual_speed_days,
+                    completeness_missing_json = excluded.completeness_missing_json,
+                    updated_at = excluded.updated_at;
+                """;
+            await connection.ExecuteAsync(new CommandDefinition(upsert, new
+            {
+                source = profile.Source.Value,
+                username = (string?)profile.Username,
+                band = (string?)profile.TargetBand,
+                avail = (string?)profile.Availability,
+                speed = (int?)profile.UsualSpeedDays,
+                missing = JsonSerializer.Serialize(profile.CompletenessMissing),
+                updated_at = CanonicalTimestamp.NowUtcIso(),
+            }, transaction: tx, cancellationToken: cancellationToken));
+
+            await connection.ExecuteAsync(
+                new CommandDefinition("DELETE FROM user_profile_tags WHERE source_id = @source;",
+                    new { source = profile.Source.Value }, transaction: tx, cancellationToken: cancellationToken));
+
+            const string insertTag = "INSERT INTO user_profile_tags (source_id, kind, slug, name) VALUES (@source, @kind, @slug, @name);";
+            foreach (var t in profile.Skills)
+            {
+                await connection.ExecuteAsync(new CommandDefinition(insertTag,
+                    new { source = profile.Source.Value, kind = "skill", slug = t.Slug, name = t.Name }, transaction: tx, cancellationToken: cancellationToken));
+            }
+            foreach (var t in profile.Interests)
+            {
+                await connection.ExecuteAsync(new CommandDefinition(insertTag,
+                    new { source = profile.Source.Value, kind = "interest", slug = t.Slug, name = t.Name }, transaction: tx, cancellationToken: cancellationToken));
+            }
+            tx.Commit();
+            return Result<bool>.Ok(true);
+        }
+        catch (SqliteException ex)
+        {
+            return Result<bool>.Err(DatabaseErrors.QueryFailed(nameof(UpsertAsync), ex));
+        }
+    }
+
+    /// <summary>
+    /// Removes ONE source's profile and its tag rows. Scoped by <c>source_id</c> inside a single
+    /// transaction, so it can never delete the other source's profile (§1 I3) — the parity harness's
+    /// <c>--seed-design-data=off</c> cleanup is its only caller today.
+    /// </summary>
+    [ErrorOutcome(ErrorOutcome.Handled, Label = "Delete failure surfaced as Result<bool>.Err")]
+    public async Task<Result<bool>> DeleteAsync(SourceId source, CancellationToken cancellationToken = default)
+    {
+        try
+        {
+            using var connection = _connectionFactory.CreateConnection();
+            using var tx = connection.BeginTransaction();
+            await connection.ExecuteAsync(
+                new CommandDefinition("DELETE FROM user_profile_tags WHERE source_id = @source;",
+                    new { source = source.Value }, transaction: tx, cancellationToken: cancellationToken));
+            await connection.ExecuteAsync(
+                new CommandDefinition("DELETE FROM user_profile WHERE source_id = @source;",
+                    new { source = source.Value }, transaction: tx, cancellationToken: cancellationToken));
+            tx.Commit();
+            return Result<bool>.Ok(true);
+        }
+        catch (SqliteException ex)
+        {
+            return Result<bool>.Err(DatabaseErrors.QueryFailed(nameof(DeleteAsync), ex));
+        }
+    }
+
+    private sealed class ProfileRow
+    {
+        public string source_id { get; set; } = string.Empty;
+        public string? username { get; set; }
+        public string? target_band { get; set; }
+        public string? availability { get; set; }
+        public int? usual_speed_days { get; set; }
+        public string? completeness_missing_json { get; set; }
+
+        public UserProfile ToProfile(IReadOnlyList<TagRow> tags)
+        {
+            var missing = Array.Empty<string>();
+            if (!Presence.IsBlank(completeness_missing_json))
+            {
+                try { missing = JsonSerializer.Deserialize<string[]>(completeness_missing_json) ?? Array.Empty<string>(); }
+                catch (JsonException) { missing = Array.Empty<string>(); }
+            }
+            return new UserProfile
+            {
+                Source = SourceId.From(source_id),
+                Username = username,
+                TargetBand = target_band,
+                Availability = availability,
+                UsualSpeedDays = usual_speed_days,
+                Skills = tags.Where(t => t.kind == "skill").Select(t => new ProfileTag(t.slug, t.name)).ToList(),
+                Interests = tags.Where(t => t.kind == "interest").Select(t => new ProfileTag(t.slug, t.name)).ToList(),
+                CompletenessMissing = missing,
+            };
+        }
+    }
+
+    private sealed class TagRow
+    {
+        public string kind { get; set; } = string.Empty;
+        public string slug { get; set; } = string.Empty;
+        public string name { get; set; } = string.Empty;
+    }
+}

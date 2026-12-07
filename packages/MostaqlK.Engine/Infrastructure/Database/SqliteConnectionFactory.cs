@@ -1,0 +1,112 @@
+using Microsoft.Data.Sqlite;
+using MostaqlK.Infrastructure.Database.Schema;
+
+namespace MostaqlK.Infrastructure.Database;
+
+/// <summary>
+/// Creates configured, already-open <see cref="SqliteConnection"/> instances pointing at the
+/// app's local database file under app data, ensuring registered <see cref="ISchemaModule"/>
+/// migrations have been applied via <see cref="SchemaMigrationRunner"/>.
+/// </summary>
+public sealed class SqliteConnectionFactory
+{
+    public const int CurrentSchemaVersion = CoreSchemaModule.SchemaVersion;
+
+    private readonly string _connectionString;
+    private static readonly object SchemaGate = new();
+    private readonly bool _ensureSchema;
+    private readonly IReadOnlyList<ISchemaModule> _schemaModules;
+    private bool _schemaVerified;
+
+#if DEBUG
+    private static readonly bool DebugLatencyEnabled =
+        !string.IsNullOrEmpty(Environment.GetEnvironmentVariable("MOSTAQLK_DB_LATENCY"));
+
+    /// <summary>
+    /// DEBUG-only: when <c>MOSTAQLK_DB_LATENCY</c> is set, randomly pause the calling
+    /// thread before every connection/command to expose accidental UI-thread DB coupling.
+    /// </summary>
+    [System.Diagnostics.Conditional("DEBUG")]
+    private static void ApplyDebugLatencyPoison()
+    {
+        if (!DebugLatencyEnabled)
+        {
+            return;
+        }
+
+        int delayMs = Random.Shared.Next(100) < 5
+            ? Random.Shared.Next(800, 1200)
+            : Random.Shared.Next(0, 300);
+
+        if (delayMs > 0)
+        {
+            System.Diagnostics.Debug.WriteLine($"[MOSTAQLK_DB_LATENCY] injected {delayMs}ms before DB command");
+            Task.Delay(delayMs).GetAwaiter().GetResult();
+        }
+    }
+#endif
+
+    public SqliteConnectionFactory(
+        string dbPath,
+        bool ensureSchema = true,
+        IEnumerable<ISchemaModule>? schemaModules = null)
+    {
+        _connectionString = new SqliteConnectionStringBuilder { DataSource = dbPath }.ToString();
+        _ensureSchema = ensureSchema;
+        _schemaModules = schemaModules is null
+            ? [new CoreSchemaModule()]
+            : schemaModules.ToArray();
+    }
+
+    /// <summary>
+    /// Opens a new connection to the local database, applying uniform SQLite PRAGMAs
+    /// and ensuring registered schema modules are migrated when enabled.
+    /// </summary>
+    public SqliteConnection CreateConnection()
+    {
+#if DEBUG
+        ApplyDebugLatencyPoison();
+#endif
+
+        var connection = new SqliteConnection(_connectionString);
+        connection.Open();
+
+        using (SqliteCommand pragmaCommand = connection.CreateCommand())
+        {
+            pragmaCommand.CommandText = """
+                PRAGMA journal_mode = WAL;
+                PRAGMA busy_timeout = 5000;
+                PRAGMA foreign_keys = ON;
+                PRAGMA synchronous = NORMAL;
+                """;
+            pragmaCommand.ExecuteNonQuery();
+        }
+
+        if (_ensureSchema)
+        {
+            lock (SchemaGate)
+            {
+                if (!_schemaVerified)
+                {
+                    EnsureSchema(connection, _schemaModules);
+                    _schemaVerified = true;
+                }
+            }
+        }
+
+        return connection;
+    }
+
+    public static void EnsureSchema(
+        SqliteConnection connection,
+        IReadOnlyList<ISchemaModule>? schemaModules = null)
+    {
+        lock (SchemaGate)
+        {
+            IReadOnlyList<ISchemaModule> modules = schemaModules is { Count: > 0 }
+                ? schemaModules
+                : [new CoreSchemaModule()];
+            SchemaMigrationRunner.ApplyAll(connection, modules);
+        }
+    }
+}
