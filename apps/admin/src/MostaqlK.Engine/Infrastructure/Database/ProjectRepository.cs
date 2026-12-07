@@ -122,12 +122,14 @@ public sealed class ProjectRepository : IProjectRepository
                     INSERT INTO projects
                         (project_id, source_id, site_project_id, title, url, client_name,
                          publish_time_number, publish_time_text,
-                         proposal_count, proposal_count_text, description, budget, delivery_days,
+                         proposal_count, proposal_count_text, description, budget, project_type,
+                         renewal_period, delivery_days,
                          project_status, executor_name, owner_id, enrichment_status, discovered_at, enriched_at)
                     VALUES
                         (@project_id, @source_id, @site_project_id, @title, @url, @client_name,
                          @publish_time_number, @publish_time_text,
-                         @proposal_count, @proposal_count_text, @description, @budget, @delivery_days,
+                         @proposal_count, @proposal_count_text, @description, @budget, @project_type,
+                         @renewal_period, @delivery_days,
                          @project_status, @executor_name, @owner_id, @enrichment_status, @discovered_at, @enriched_at)
                     ON CONFLICT(project_id) DO UPDATE SET
                         title = excluded.title,
@@ -158,11 +160,15 @@ public sealed class ProjectRepository : IProjectRepository
                         END,
                         description = excluded.description,
                         budget = excluded.budget,
+                        project_type = excluded.project_type,
+                        renewal_period = excluded.renewal_period,
                         delivery_days = excluded.delivery_days,
                         project_status = excluded.project_status,
                         executor_name = excluded.executor_name,
                         owner_id = excluded.owner_id,
                         enrichment_status = excluded.enrichment_status,
+                        enrichment_error = NULL,
+                        enrichment_error_at = NULL,
                         enriched_at = excluded.enriched_at;
                     """;
                 upsertCommand.Parameters.AddWithValue("@project_id", internalId);
@@ -177,6 +183,8 @@ public sealed class ProjectRepository : IProjectRepository
                 upsertCommand.Parameters.AddWithValue("@proposal_count_text", details.ProposalCountText);
                 upsertCommand.Parameters.AddWithValue("@description", details.Description);
                 upsertCommand.Parameters.AddWithValue("@budget", details.Budget is null ? DBNull.Value : details.Budget);
+                upsertCommand.Parameters.AddWithValue("@project_type", details.ProjectType is null ? DBNull.Value : details.ProjectType);
+                upsertCommand.Parameters.AddWithValue("@renewal_period", details.RenewalPeriod is null ? DBNull.Value : details.RenewalPeriod);
                 upsertCommand.Parameters.AddWithValue("@delivery_days", details.DeliveryDays is null ? DBNull.Value : details.DeliveryDays);
                 upsertCommand.Parameters.AddWithValue("@project_status", details.ProjectStatus is null ? DBNull.Value : details.ProjectStatus);
                 upsertCommand.Parameters.AddWithValue("@executor_name", details.ExecutorName is null ? DBNull.Value : details.ExecutorName);
@@ -403,8 +411,9 @@ public sealed class ProjectRepository : IProjectRepository
             var internalId = InternalId(projectId);
 
             const string detailsSql = """
-                    SELECT p.project_id, p.source_id, p.title, p.url, p.description, p.budget, p.delivery_days,
-                           p.enrichment_status, p.enriched_at, p.project_status,
+                    SELECT p.project_id, p.source_id, p.title, p.url, p.description, p.budget, p.project_type,
+                           p.renewal_period, p.delivery_days,
+                           p.enrichment_status, p.enriched_at, p.enrichment_error, p.enrichment_error_at, p.project_status,
                            p.publish_time_number, p.publish_time_text,
                            p.proposal_count, p.proposal_count_text, p.discovered_at, p.executor_name,
                            o.owner_id, o.name, o.profile_url, o.avatar_url, o.rating,
@@ -590,12 +599,25 @@ public sealed class ProjectRepository : IProjectRepository
                     last_error_code = @error_code,
                     last_error_at = @error_at
                 WHERE source_id = @source_id AND project_id = @projectId;
+
+                -- The projects row gets the diagnosable half of the failure: the bounded
+                -- "CODE: message" detail plus its timestamp on every attempt, and the Failed
+                -- status only once the outcome is terminal (retryable work stays Pending).
+                -- A later successful UpsertDetailsAsync clears both columns again.
+                UPDATE projects
+                SET enrichment_status = CASE WHEN @terminal = 1 THEN 'Failed' ELSE enrichment_status END,
+                    enrichment_error = @error_detail,
+                    enrichment_error_at = @error_at
+                WHERE source_id = @source_id AND site_project_id = @site_project_id;
                 """;
             command.Parameters.AddWithValue("@status", terminal ? "failed" : "retryable");
             command.Parameters.AddWithValue("@error_code", error.Code);
             command.Parameters.AddWithValue("@error_at", DateTime.UtcNow.ToString("O"));
             command.Parameters.AddWithValue("@source_id", projectId.Source.Value);
             command.Parameters.AddWithValue("@projectId", InternalId(projectId));
+            command.Parameters.AddWithValue("@terminal", terminal ? 1 : 0);
+            command.Parameters.AddWithValue("@error_detail", error.PersistenceDetail());
+            command.Parameters.AddWithValue("@site_project_id", projectId.ProjectId);
 
             await command.ExecuteNonQueryAsync(cancellationToken);
             return Result<bool>.Ok(true);
@@ -795,8 +817,9 @@ public sealed class ProjectRepository : IProjectRepository
             var projectMap = new Dictionary<long, ProjectDetails>();
 
             const string detailsSql = """
-                    SELECT p.project_id, p.source_id, p.title, p.url, p.description, p.budget, p.delivery_days,
-                           p.enrichment_status, p.enriched_at, p.project_status,
+                    SELECT p.project_id, p.source_id, p.title, p.url, p.description, p.budget, p.project_type,
+                           p.renewal_period, p.delivery_days,
+                           p.enrichment_status, p.enriched_at, p.enrichment_error, p.enrichment_error_at, p.project_status,
                            p.publish_time_number, p.publish_time_text,
                            p.proposal_count, p.proposal_count_text, p.discovered_at, p.executor_name,
                            o.owner_id, o.name, o.profile_url, o.avatar_url, o.rating,

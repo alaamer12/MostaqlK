@@ -14,7 +14,7 @@ public sealed class SqliteConnectionFactory
     /// <c>Migrations/NNNN_*.sql</c> reference files; the executable copy of each step is the
     /// matching SQL constant below, applied in order by <see cref="EnsureSchema"/>.
     /// </summary>
-    public const int CurrentSchemaVersion = 8;
+    public const int CurrentSchemaVersion = 10;
 
     private readonly string _connectionString;
     private static readonly object SchemaGate = new();
@@ -164,6 +164,18 @@ public sealed class SqliteConnectionFactory
             if (currentVersion == 7)
             {
                 RunStep(connection, Migration0008Sql);
+                currentVersion = 8;
+            }
+
+            if (currentVersion == 8)
+            {
+                RunStep(connection, Migration0009Sql);
+                currentVersion = 9;
+            }
+
+            if (currentVersion == 9)
+            {
+                RunStep(connection, Migration0010Sql);
             }
             SetUserVersion(connection, CurrentSchemaVersion);
 
@@ -424,6 +436,27 @@ public sealed class SqliteConnectionFactory
         """;
 
     /// <summary>
+    /// v8 -&gt; v9 step (see <c>Migrations/0009_add_project_type.sql</c>): mostaql's recurring-contracts
+    /// feature added the «نوع المشروع»/«يتجدد كل» meta rows; both land as additive nullable TEXT
+    /// columns holding the scraped value verbatim. No rebuild/drop, FTS untouched.
+    /// </summary>
+    private const string Migration0009Sql = """
+        ALTER TABLE projects ADD COLUMN project_type TEXT;
+        ALTER TABLE projects ADD COLUMN renewal_period TEXT;
+        """;
+
+    /// <summary>
+    /// v9 -&gt; v10 step (see <c>Migrations/0010_add_enrichment_error.sql</c>): per-project scrape
+    /// failure detail — the last error's one-line "CODE: message" plus its UTC timestamp, so a
+    /// failed project can be diagnosed from the row itself instead of a transient log line.
+    /// Additive nullable TEXT; a successful detail upsert clears both.
+    /// </summary>
+    private const string Migration0010Sql = """
+        ALTER TABLE projects ADD COLUMN enrichment_error TEXT;
+        ALTER TABLE projects ADD COLUMN enrichment_error_at TEXT;
+        """;
+
+    /// <summary>
     /// Bootstrap ("version 0") schema - lands directly at the current schema version so new DBs
     /// never run the numbered steps; see <c>Migrations/0001_initial_schema.sql</c> for the
     /// historical v1 statements.
@@ -443,12 +476,16 @@ public sealed class SqliteConnectionFactory
             proposal_count_text TEXT,
             description TEXT,
             budget TEXT,
+            project_type TEXT,
+            renewal_period TEXT,
             delivery_days INTEGER,
             project_status TEXT,
             executor_name TEXT,
             owner_id INTEGER,
             is_unread INTEGER NOT NULL DEFAULT 1,
             enrichment_status TEXT NOT NULL DEFAULT 'Pending',
+            enrichment_error TEXT,
+            enrichment_error_at TEXT,
             discovered_at TEXT NOT NULL,
             enriched_at TEXT
         );

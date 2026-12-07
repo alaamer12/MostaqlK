@@ -5,9 +5,10 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased] — desktop development builds (`1.0.4.dev3` … `dev119`)
+## [Unreleased] — desktop development builds (`1.0.4.dev3` … `dev121`)
 
 ### Added
+
 
 - `Core/Sources/` multi-source contracts (`SourceId`, `SourceProjectId`, `ISourceDescriptor`, `SourceCapabilities`, `SourceRegistry`, discovery/enrichment + listing/detail strategy interfaces, `ISettingsRepository`) and `Sources/Mostaql/` — the first vertical source module holding every mostaql.com fact (descriptor, fetcher, parsers, listing/enrichment services, `AddMostaqlSource()` DI registration).
 - Versioned SQLite schema steps `PRAGMA user_version` 1→2→3 (`Migrations/0002_add_source_identity.sql`, `0003_add_source_unique_keys.sql`): `source_id` + `site_project_id` on projects, `source_id` on owners/backlog, unique `(source_id, site_project_id)` and `(source_id, owner_id)`, backlog rebuilt keyed `(source_id, project_id)`; Mostaql's internal-id band is 0 so all pre-existing rows, child tables, and FTS references stay valid untouched. Fresh installs bootstrap at the current version directly. Verified by the new `tools/DbMigrationTests` harness against synthetic v1 data, a real 757-project database copy, and the live user database on first dev8 launch.
@@ -306,6 +307,14 @@ Owner's own observation closed the hunt: "the data is there — when I scroll do
 - **Fix:** `ContentSettle.RefreshLayout(feed)` invalidates measure on BOTH sides — the MAUI `CollectionView` and the native items host — so the next layout pass arranges the containers that already exist. `ProjectFeedViewModel` raises a new `StructuralPatchApplied` event from the reset branch of the patch (the only moment the arrange state can go stale) and the feed host handles it on the next dispatcher frame; the batch-repopulated path calls it before the settle so the mount animation never runs against unarranged cards.
 - **Deliberately an invalidation, not `UpdateLayout()`:** the forced synchronous full-layout call on the settle frame is the cost the morph story explicitly removed (long-idle/layout postmortem), and a per-batch nudge does not get to buy it back.
 - **Still open:** the clipped pipeline-dashboard column (the `0%` strip off the right edge in the owner's screenshot) is a separate RTL track-ordering issue in `SyncShellColumns`, untouched here. The dev74-dev77 `FeedDiag.*` marks and `scratch/` probes stay in until the owner confirms on their machine, then come out in one cleanup commit.
+
+### Added (dev121 — scrape failures are diagnosable from the project row itself)
+
+- Schema step 10 adds `enrichment_error` + `enrichment_error_at` on `projects`: every enrichment failure now stamps the row with the bounded one-line "CODE: message" detail (`DomainError.PersistenceDetail`, 500-char cap, whitespace collapsed) and its UTC timestamp — retryable attempts included — while a terminal outcome also flips `enrichment_status` to `Failed` (previously a permanently failed project sat at `Pending` forever with the reason living only in a transient log line and the cleanable backlog row). A successful detail upsert clears both columns, so the fields always describe the *latest* state. The admin ingestion store mirrors the same stamp/clear on its own failure and commit paths, and `ProjectDetails` carries both values back out through the details readers for future UI use.
+
+### Added (dev120 — Mostaql's new project-type meta rows: fixed price vs recurring contract)
+
+- The scraper now reads the site's new «نوع المشروع» (مبلغ ثابت / عقد متجدد) and «يتجدد كل» (أسبوع / شهر / 3 أشهر) meta rows, persists them via schema step 9 (`project_type`, `renewal_period` columns on `projects`), and the schema-driven details card renders them in the site's own order — recurring contracts show both rows, fixed-price projects show the type only, and sources/pages without the rows omit them entirely. Both fields resolve structurally only (no inference profile — their cell text is never a value-shaped candidate, and an entry would perturb every other field's softmax share). Recurring pages carry no «مدة التنفيذ» row by design, so an inference-sourced delivery-days value is voided there specifically — without that guard the per-period budget ("$250.00") mis-latched as 250 days. Existing rows fill in on the next enrichment pass.
 
 ### Changed (dev119 — Phase 6's queue generalization: work items carry *which work*, and the resolver is explicitly not pretended)
 

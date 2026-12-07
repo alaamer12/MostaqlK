@@ -65,7 +65,9 @@ internal static class VersionContract
         // "newest" is the highest dev tag any entry names, not the first heading in the file: the
         // long-running Unreleased section at the top carries older dev numbers. Taking the maximum
         // catches a bump with no entry (the maximum lags) and an entry with no bump (it runs ahead).
-        var changelog = Read(Path.Combine(root, "CHANGELOG.md"));
+        // Per-app changelogs (the apps/ split): the dev-tag headings for the desktop client live
+        // in apps/maui/CHANGELOG.md; the repo-root CHANGELOG.md is now an index only.
+        var changelog = Read(Path.Combine(root, "apps", "maui", "CHANGELOG.md"));
         var documented = 0;
         foreach (Match entry in Regex.Matches(changelog, @"^###.*\bdev(\d+)", RegexOptions.Multiline))
         {

@@ -18,6 +18,8 @@ throws `DatabaseSchemaException` (no silent best-effort drift).
 | 6 | `0006_add_backlog_outcome.sql` | Backlog work items gain a durable `status` (pending/retryable/failed) plus `last_error_code`/`last_error_at`, so a crashed run resumes instead of re-driving the same failure. Existing rows stay `pending`. |
 | 7 | `0007_owners_composite_key.sql` | `owners` is keyed by `(source_id, owner_id)` instead of `owner_id` alone, so a numeric collision between sources cannot overwrite a row, and the v3 unique index folds into the primary key. Reads/joins carry `source_id`. |
 | 8 | `0008_add_competitor_analysis.sql` | v4 competitor analysis: `profile_snapshots` (append-only per crawl, `ok=1` read filter, last-20-per-source), `user_profile` + `user_profile_tags` (structured skills/interests, one row per source), `performers`, `project_bidders`, `user_bids`. Every table carries explicit `source_id` + composite natural key; no score column (R4.12 derives it); `fields_json` is public facts only. Additive only. |
+| 9 | `0009_add_project_type.sql` | Adds `project_type` («نوع المشروع»: مبلغ ثابت / عقد متجدد) and `renewal_period` («يتجدد كل») on `projects` — mostaql's recurring-contracts meta rows. Additive nullable `TEXT`, verbatim scraped values; existing rows stay NULL until re-enriched. |
+| 10 | `0010_add_enrichment_error.sql` | Adds `enrichment_error` (bounded one-line "CODE: message" of the last scrape failure) and `enrichment_error_at` (UTC) on `projects`, so a failed project is diagnosable from its own row. Additive nullable `TEXT`; a successful detail upsert clears both. |
 
 Fresh installs never replay steps: `InitialSchemaSql` (version 0) already lands at the current
 `CurrentSchemaVersion`, and the numbered steps only run for databases that predate it.

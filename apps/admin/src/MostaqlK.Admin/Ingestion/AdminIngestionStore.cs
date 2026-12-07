@@ -570,7 +570,7 @@ public sealed class AdminIngestionStore
         var enrichmentFailed = details.EnrichmentStatus != EnrichmentStatus.Enriched;
         if (enrichmentFailed)
         {
-            await MarkProjectEnrichmentFailedAsync(connection, transaction, key, cancellationToken);
+            await MarkProjectEnrichmentFailedAsync(connection, transaction, key, IngestionErrors.DetailsIncomplete(), cancellationToken);
         }
         else
         {
@@ -699,6 +699,25 @@ public sealed class AdminIngestionStore
         state.Parameters.AddWithValue("@source", lease.Source.Value);
         state.Parameters.AddWithValue("@project", lease.ProjectId);
         await state.ExecuteNonQueryAsync(cancellationToken);
+
+        // Same diagnosable-half rule as the desktop backlog path: the projects row carries the
+        // bounded failure detail on every attempt, and flips to Failed only when terminal —
+        // a later successful UpsertDetailsProjectAsync clears both columns again.
+        using var projectStamp = connection.CreateCommand();
+        projectStamp.Transaction = transaction;
+        projectStamp.CommandText = """
+            UPDATE projects
+            SET enrichment_status = CASE WHEN @terminal = 1 THEN 'Failed' ELSE enrichment_status END,
+                enrichment_error = @detail,
+                enrichment_error_at = @now
+            WHERE source_id = @source AND site_project_id = @project;
+            """;
+        projectStamp.Parameters.AddWithValue("@terminal", terminal ? 1 : 0);
+        projectStamp.Parameters.AddWithValue("@detail", error.PersistenceDetail());
+        projectStamp.Parameters.AddWithValue("@now", now.ToString("O"));
+        projectStamp.Parameters.AddWithValue("@source", lease.Source.Value);
+        projectStamp.Parameters.AddWithValue("@project", lease.ProjectId);
+        await projectStamp.ExecuteNonQueryAsync(cancellationToken);
 
         using var work = connection.CreateCommand();
         work.Transaction = transaction;
@@ -1349,16 +1368,22 @@ public sealed class AdminIngestionStore
         SqliteConnection connection,
         SqliteTransaction transaction,
         SourceProjectId key,
+        DomainError error,
         CancellationToken cancellationToken)
     {
         using var command = connection.CreateCommand();
         command.Transaction = transaction;
         command.CommandText = """
-            UPDATE projects SET enrichment_status = 'Failed'
+            UPDATE projects
+            SET enrichment_status = 'Failed',
+                enrichment_error = @detail,
+                enrichment_error_at = @at
             WHERE source_id = @source AND site_project_id = @project;
             """;
         command.Parameters.AddWithValue("@source", key.Source.Value);
         command.Parameters.AddWithValue("@project", key.ProjectId);
+        command.Parameters.AddWithValue("@detail", error.PersistenceDetail());
+        command.Parameters.AddWithValue("@at", DateTimeOffset.UtcNow.ToString("O"));
         await command.ExecuteNonQueryAsync(cancellationToken);
     }
 
@@ -1424,13 +1449,13 @@ public sealed class AdminIngestionStore
             INSERT INTO projects
                 (project_id, source_id, site_project_id, title, url, client_name,
                  publish_time_number, publish_time_text, proposal_count, proposal_count_text,
-                 description, budget, delivery_days, project_status, executor_name,
-                 owner_id, enrichment_status, discovered_at, enriched_at)
+                 description, budget, project_type, renewal_period, delivery_days, project_status,
+                 executor_name, owner_id, enrichment_status, discovered_at, enriched_at)
             VALUES
                 (@projectId, @source, @siteProjectId, @title, @url, @clientName,
                  @publishNumber, @publishText, @proposalCount, @proposalText,
-                 @description, @budget, @deliveryDays, @status, @executor,
-                 @ownerId, @enrichmentStatus, @discovered, @enriched)
+                 @description, @budget, @projectType, @renewalPeriod, @deliveryDays, @status,
+                 @executor, @ownerId, @enrichmentStatus, @discovered, @enriched)
             ON CONFLICT(source_id, site_project_id) DO UPDATE SET
                 title = excluded.title,
                 url = excluded.url,
@@ -1441,11 +1466,15 @@ public sealed class AdminIngestionStore
                 proposal_count_text = CASE WHEN excluded.proposal_count_text = '' THEN projects.proposal_count_text ELSE excluded.proposal_count_text END,
                 description = excluded.description,
                 budget = excluded.budget,
+                project_type = excluded.project_type,
+                renewal_period = excluded.renewal_period,
                 delivery_days = excluded.delivery_days,
                 project_status = COALESCE(excluded.project_status, projects.project_status),
                 executor_name = excluded.executor_name,
                 owner_id = excluded.owner_id,
                 enrichment_status = excluded.enrichment_status,
+                enrichment_error = NULL,
+                enrichment_error_at = NULL,
                 enriched_at = excluded.enriched_at;
             """;
         command.Parameters.AddWithValue("@projectId", internalId);
@@ -1460,6 +1489,8 @@ public sealed class AdminIngestionStore
         command.Parameters.AddWithValue("@proposalText", details.ProposalCountText);
         command.Parameters.AddWithValue("@description", details.Description);
         command.Parameters.AddWithValue("@budget", (object?)details.Budget ?? DBNull.Value);
+        command.Parameters.AddWithValue("@projectType", (object?)details.ProjectType ?? DBNull.Value);
+        command.Parameters.AddWithValue("@renewalPeriod", (object?)details.RenewalPeriod ?? DBNull.Value);
         command.Parameters.AddWithValue("@deliveryDays", (object?)details.DeliveryDays ?? DBNull.Value);
         command.Parameters.AddWithValue("@status", (object?)details.ProjectStatus ?? DBNull.Value);
         command.Parameters.AddWithValue("@executor", (object?)details.ExecutorName ?? DBNull.Value);
@@ -1857,6 +1888,8 @@ public sealed class AdminIngestionStore
             details.ProposalCount.ToString(CultureInfo.InvariantCulture),
             details.ProposalCountText,
             details.Budget,
+            details.ProjectType,
+            details.RenewalPeriod,
             details.DeliveryDays?.ToString(CultureInfo.InvariantCulture),
             details.ExecutorName,
             details.Owner.OwnerId.ToString(CultureInfo.InvariantCulture),

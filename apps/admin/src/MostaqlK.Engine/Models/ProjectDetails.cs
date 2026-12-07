@@ -22,6 +22,20 @@ public sealed class ProjectDetails
 
     public string? Budget { get; set; }
 
+    /// <summary>
+    /// The site's project-kind row (mostaql «نوع المشروع»: «مبلغ ثابت» one-off vs «عقد متجدد»
+    /// recurring contract), stored verbatim like the other meta values. Null on sources/pages
+    /// that do not carry the row (nafezly, pre-feature mostaql pages).
+    /// </summary>
+    public string? ProjectType { get; set; }
+
+    /// <summary>
+    /// The renewal cadence row (mostaql «يتجدد كل»: «أسبوع»/«شهر»/«3 أشهر»), present only on
+    /// recurring-contract projects. Separate from <see cref="ProjectType"/> so each stays an
+    /// atomic scraped fact; the UI composes them into rows via the source's SchemaMap.
+    /// </summary>
+    public string? RenewalPeriod { get; set; }
+
     public int? DeliveryDays { get; set; }
 
     public string? ProjectStatus { get; set; }
@@ -62,6 +76,17 @@ public sealed class ProjectDetails
     public DateTimeOffset DiscoveredAt { get; set; }
 
     public DateTimeOffset? EnrichedAt { get; set; }
+
+    /// <summary>
+    /// Bounded one-line detail of the last scrape failure ("CODE: message", see
+    /// <see cref="Core.DomainError.PersistenceDetail"/>), stamped by the worker/admin failure
+    /// paths and cleared by the next successful detail upsert. Null while the project has never
+    /// failed (or recovered). Diagnostics only — the UI does not render it.
+    /// </summary>
+    public string? EnrichmentError { get; set; }
+
+    /// <summary>UTC timestamp of the failure <see cref="EnrichmentError"/> describes.</summary>
+    public string? EnrichmentErrorAt { get; set; }
 
     /// <summary>
     /// Resolved value/source/confidence for every meta-row field considered by

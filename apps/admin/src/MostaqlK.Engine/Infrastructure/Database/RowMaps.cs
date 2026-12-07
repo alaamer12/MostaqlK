@@ -98,9 +98,13 @@ internal static class RowMaps
         public string url { get; set; } = string.Empty;
         public string? description { get; set; }
         public string? budget { get; set; }
+        public string? project_type { get; set; }
+        public string? renewal_period { get; set; }
         public int? delivery_days { get; set; }
         public string enrichment_status { get; set; } = string.Empty;
         public string? enriched_at { get; set; }
+        public string? enrichment_error { get; set; }
+        public string? enrichment_error_at { get; set; }
         public string? project_status { get; set; }
         public int? publish_time_number { get; set; }
         public string? publish_time_text { get; set; }
@@ -244,9 +248,13 @@ internal static class RowMaps
             Url = row.url,
             Description = row.description ?? string.Empty,
             Budget = row.budget,
+            ProjectType = row.project_type,
+            RenewalPeriod = row.renewal_period,
             DeliveryDays = row.delivery_days,
             EnrichmentStatus = Enum.Parse<EnrichmentStatus>(row.enrichment_status),
             EnrichedAt = row.enriched_at is null ? null : DateTimeOffset.Parse(row.enriched_at),
+            EnrichmentError = row.enrichment_error,
+            EnrichmentErrorAt = row.enrichment_error_at,
             ProjectStatus = row.project_status,
             ExecutorName = row.executor_name,
             PublishTimeNumber = row.publish_time_number ?? 0,

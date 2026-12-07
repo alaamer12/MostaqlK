@@ -97,6 +97,7 @@ public static class Program
         Run(nameof(TestNafezlyDescriptorIdentity), TestNafezlyDescriptorIdentity);
         Run(nameof(TestV4DescriptorCorrections), TestV4DescriptorCorrections);
         Run(nameof(TestMostaqlRealMarkupOwnerStats), TestMostaqlRealMarkupOwnerStats);
+        Run(nameof(TestMostaqlRecurringContractFields), TestMostaqlRecurringContractFields);
         Run(nameof(TestMostaqlRealFixturesPresent), TestMostaqlRealFixturesPresent);
         Run(nameof(TestMostaqlCatalogPerformers), TestMostaqlCatalogPerformers);
         Run(nameof(TestV4SchemaInvariants), TestV4SchemaInvariants);
@@ -917,6 +918,35 @@ public static class Program
                   $"{details.Owner.OngoingCommunicationsCount}");
         }
         Check("skills parsed from the real skills block", details.Skills.Count >= 1, $"{details.Skills.Count}");
+
+        // v9: the «نوع المشروع» row the site added with recurring contracts resolves on this
+        // fixed-price page; «يتجدد كل» is recurring-only, so it must stay null here.
+        Check("project type resolved from real meta row (مبلغ ثابت)", details.ProjectType == "مبلغ ثابت", details.ProjectType);
+        Check("renewal period absent on a fixed-price project", details.RenewalPeriod is null, details.RenewalPeriod);
+    }
+
+    /// <summary>v9 recurring contracts: the «نوع المشروع» = «عقد متجدد» + «يتجدد كل» = «شهر»
+    /// meta rows resolve from the recurring-contract markup shape (structure-only excerpt,
+    /// provenance in its .meta.json), and the SchemaMap surfaces both as details rows.</summary>
+    private static void TestMostaqlRecurringContractFields()
+    {
+        var details = DetailParser.Parse(1297604, LoadMostaqlFixture("detail_recurring_contract.html"));
+
+        Check("recurring project type resolved (عقد متجدد)", details.ProjectType == "عقد متجدد", details.ProjectType);
+        Check("renewal period resolved (شهر)", details.RenewalPeriod == "شهر", details.RenewalPeriod);
+        Check("recurring project has no delivery-day count", details.DeliveryDays is null, $"{details.DeliveryDays}");
+        Check("budget still resolves alongside the new rows", details.Budget == "$250.00", details.Budget);
+
+        var rows = DetailSchemaRenderer.Render(MostaqlSource.Instance, details)
+            .Where(r => r.Section == "project")
+            .ToList();
+        var typeRow = rows.FirstOrDefault(r => r.Key == "project_type");
+        var renewalRow = rows.FirstOrDefault(r => r.Key == "renewal_period");
+        Check("schema renders نوع المشروع row", typeRow is not null && typeRow.Value == "عقد متجدد", typeRow?.Value);
+        Check("schema renders يتجدد كل row", renewalRow is not null && renewalRow.Value == "شهر", renewalRow?.Value);
+        Check("نوع المشروع sits before الميزانية in render order",
+            typeRow is not null && rows.FindIndex(r => r.Key == "budget") > rows.IndexOf(typeRow),
+            string.Join(",", rows.Select(r => r.Key)));
     }
 
     /// <summary>v4 D48: the gate must prove selectors against REAL captured markup, not only the
@@ -1470,9 +1500,9 @@ public static class Program
                 || !descriptor.SchemaMap.Any(s => s.RequiresExecutorInfo));
         }
 
-        // 11 mostaql rows + 7 nafezly rows today. The floor is that count, so a source that loses a
+        // 13 mostaql rows + 7 nafezly rows today. The floor is that count, so a source that loses a
         // field entirely cannot pass by scanning nothing.
-        Check("every rendered field is self-describing", scanned >= 18, $"scanned={scanned}");
+        Check("every rendered field is self-describing", scanned >= 20, $"scanned={scanned}");
 
         // What this gate does NOT prove, stated rather than implied: the throw/report path itself is
         // never exercised here, because building a fake ISourceDescriptor means implementing ~30 members

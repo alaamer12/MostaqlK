@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased] — shared Engine and Blazor Admin
 
+### Added (1.0.2)
+
+- Scrape-failure diagnostics on the project row: schema step 10 (`projects.enrichment_error` + `enrichment_error_at`) stores the bounded "CODE: message" detail and timestamp of the last enrichment failure. The desktop worker stamps it via `MarkBacklogFailedAsync` (Failed status only when terminal) and the admin store stamps it on `MarkFailureAsync`/parser-level `MarkProjectEnrichmentFailedAsync`; both upsert paths clear it on success. `ProjectDetails` reads the columns back for future UI surfacing.
+
+### Added (1.0.1)
+
+- Mostaql recurring-contracts fields (site feature live 2026-11-12): the detail parser now resolves the «نوع المشروع» (`project_type`: مبلغ ثابت / عقد متجدد) and «يتجدد كل» (`renewal_period`) meta rows through the shared label-driven/structural combinator, `ProjectDetails` carries both verbatim, schema step 9 (`Migrations/0009_add_project_type.sql`) adds the two nullable `projects` columns, both repository upserts and details readers persist them, and Mostaql's `SchemaMap` renders them as «نوع المشروع»/«يتجدد كل» rows in site order. Nafezly and pre-feature pages simply omit the rows (capability truth — null ⇒ no row).
+
 ### Added (dev100)
 
 - Cross-source row identity (ADR-0016): `ISourceDescriptor.InternalIdCapacity`, `SourceRegistry` rejection of invalid and overlapping id windows and out-of-window site ids, and schema step 7 (`Migrations/0007_owners_composite_key.sql`) rebuilding `owners` on the composite `(source_id, owner_id)` key that the upserts already claimed to arbitrate.

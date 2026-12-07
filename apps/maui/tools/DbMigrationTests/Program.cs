@@ -88,6 +88,10 @@ internal static class Program
             var columns = ReadColumnNames(connection, "projects");
             Check(columns.Contains("source_id") && columns.Contains("site_project_id"), "projects has source_id + site_project_id");
             Check(columns.Contains("client_meta"), "projects has the v5 client_meta column");
+            Check(columns.Contains("project_type") && columns.Contains("renewal_period"),
+                "projects has the v9 project_type + renewal_period columns");
+            Check(columns.Contains("enrichment_error") && columns.Contains("enrichment_error_at"),
+                "projects has the v10 enrichment_error + enrichment_error_at columns");
             Check(ReadColumnNames(connection, "owners").Contains("source_id"), "owners has source_id");
             Check(ReadColumnNames(connection, "discovery_backlog").Contains("source_id"), "discovery_backlog has source_id");
             var backlogColumns = ReadColumnNames(connection, "discovery_backlog");
@@ -152,6 +156,10 @@ internal static class Program
         var columns = ReadColumnNames(connection, "projects");
         Check(columns.Contains("source_id") && columns.Contains("site_project_id"), "fresh projects table already carries the v2 columns");
         Check(columns.Contains("client_meta"), "fresh projects table carries the v5 client_meta column");
+        Check(columns.Contains("project_type") && columns.Contains("renewal_period"),
+            "fresh projects table carries the v9 project_type + renewal_period columns");
+        Check(columns.Contains("enrichment_error") && columns.Contains("enrichment_error_at"),
+            "fresh projects table carries the v10 enrichment_error + enrichment_error_at columns");
         var backlogColumns = ReadColumnNames(connection, "discovery_backlog");
         Check(backlogColumns.Contains("status") && backlogColumns.Contains("last_error_code") && backlogColumns.Contains("last_error_at"),
             "fresh discovery_backlog table carries durable outcome columns");
@@ -453,6 +461,12 @@ internal static class Program
         Check(GetUserVersion(connection) == SqliteConnectionFactory.CurrentSchemaVersion, "fresh db lands at the current schema version");
         Check(ReadColumnNames(connection, "projects").Contains("executor_name"), "fresh projects table already carries executor_name");
         Check(ReadColumnNames(connection, "projects").Contains("client_meta"), "fresh projects table already carries client_meta");
+        Check(ReadColumnNames(connection, "projects").Contains("project_type")
+                && ReadColumnNames(connection, "projects").Contains("renewal_period"),
+            "fresh projects table already carries project_type + renewal_period");
+        Check(ReadColumnNames(connection, "projects").Contains("enrichment_error")
+                && ReadColumnNames(connection, "projects").Contains("enrichment_error_at"),
+            "fresh projects table already carries enrichment_error + enrichment_error_at");
         Check(ReadColumnNames(connection, "discovery_backlog").Contains("status"), "fresh backlog table already carries status");
     }
 
@@ -471,6 +485,12 @@ internal static class Program
                 ALTER TABLE discovery_backlog DROP COLUMN status;
                 ALTER TABLE discovery_backlog DROP COLUMN last_error_code;
                 ALTER TABLE discovery_backlog DROP COLUMN last_error_at;
+                -- A real v5 database predates schema steps 9 and 10, so its projects table lacks
+                -- the columns the current bootstrap already carries.
+                ALTER TABLE projects DROP COLUMN project_type;
+                ALTER TABLE projects DROP COLUMN renewal_period;
+                ALTER TABLE projects DROP COLUMN enrichment_error;
+                ALTER TABLE projects DROP COLUMN enrichment_error_at;
                 INSERT INTO discovery_backlog (source_id, project_id, retry_count)
                 VALUES ('mostaql', 7001, 2);
                 PRAGMA user_version = 5;
@@ -484,6 +504,12 @@ internal static class Program
             var columns = ReadColumnNames(connection, "discovery_backlog");
             Check(columns.Contains("status") && columns.Contains("last_error_code") && columns.Contains("last_error_at"),
                 "v6 backlog outcome columns exist");
+            Check(ReadColumnNames(connection, "projects").Contains("project_type")
+                    && ReadColumnNames(connection, "projects").Contains("renewal_period"),
+                "v9 project_type + renewal_period columns exist after upgrade");
+            Check(ReadColumnNames(connection, "projects").Contains("enrichment_error")
+                    && ReadColumnNames(connection, "projects").Contains("enrichment_error_at"),
+                "v10 enrichment_error + enrichment_error_at columns exist after upgrade");
             using (var statusCommand = connection.CreateCommand())
             {
                 statusCommand.CommandText = "SELECT status FROM discovery_backlog WHERE project_id = 7001;";

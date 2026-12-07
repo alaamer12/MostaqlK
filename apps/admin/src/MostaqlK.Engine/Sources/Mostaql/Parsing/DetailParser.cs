@@ -184,6 +184,20 @@ public static class DetailParser
             }
         }
 
+        // Recurring contracts («يتجدد كل» present) carry no «مدة التنفيذ» row by site design —
+        // the renewal row replaces it — so an inference-sourced duration there is always a
+        // mis-latch (typically the per-period budget, e.g. "$250.00" → 250 days). The generic
+        // label-presence guard can't express this conditional, so it lives here; a structural
+        // duration is untouched, and pages with neither label keep the inference fallback.
+        bool LabelPresent(string field) =>
+            FieldToLabels.GetValueOrDefault(field)?.Select(HtmlStructureEngine.NormalizeLabel)
+                .Any(l => pageText.Contains(l, StringComparison.Ordinal)) == true;
+        if (LabelPresent("renewal_period") && !LabelPresent("duration")
+            && fields.TryGetValue("duration", out var durationRes) && durationRes.Source == "inference")
+        {
+            fields["duration"] = durationRes with { Value = null };
+        }
+
         var owner = new Owner
         {
             OwnerId = ExtractOwnerId(root),
@@ -221,6 +235,8 @@ public static class DetailParser
             Url = string.Empty,
             Description = description,
             Budget = fields.GetValueOrDefault("budget")?.Value,
+            ProjectType = fields.GetValueOrDefault("project_type")?.Value,
+            RenewalPeriod = fields.GetValueOrDefault("renewal_period")?.Value,
             DeliveryDays = ParseLeadingInt(fields.GetValueOrDefault("duration")?.Value),
             ProjectStatus = fields.GetValueOrDefault("project_status")?.Value,
             PublishTimeNumber = publishTimeNumber,

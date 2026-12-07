@@ -25,7 +25,9 @@ public static class MostaqlParseProfile
     {
         ["حالة المشروع"] = "project_status",
         ["تاريخ النشر"] = "published_date",
+        ["نوع المشروع"] = "project_type",
         ["الميزانية"] = "budget",
+        ["يتجدد كل"] = "renewal_period",
         ["مدة التنفيذ"] = "duration",
         ["تاريخ التسجيل"] = "registration_date",
         ["معدل التوظيف"] = "hire_rate",
@@ -257,7 +259,9 @@ public static class MostaqlParseProfile
         KnownLabels: [
             "حالة المشروع",
             "تاريخ النشر",
+            "نوع المشروع",
             "الميزانية",
+            "يتجدد كل",
             "مدة التنفيذ",
             "المهارات",
             "تاريخ التسجيل",
@@ -276,6 +280,12 @@ public static class MostaqlParseProfile
         FieldProfiles: FieldProfilesTable,
         LabelToField: LabelToFieldMap,
         CompletedOnlyFields: ["started_since", "deal_date", "delivery_date", "completed_projects_count"],
+        // NOTE: «نوع المشروع»/«يتجدد كل» deliberately have NO FieldProfileEntry. Their values
+        // («مبلغ ثابت» / «عقد متجدد» / «شهر» / «3 أشهر») are meta-row cell text resolved by the
+        // structural + label-driven passes; adding scorer entries would (a) let inference latch
+        // unrelated numbers onto legitimately-absent rows and (b) perturb every other field's
+        // softmax share — inference lookup simply finds no profile and yields null.
+
         NumericFields: new HashSet<string>(
         [
             "hire_rate", "budget", "duration", "open_projects_count", "in_progress_count",
