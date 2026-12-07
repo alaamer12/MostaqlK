@@ -1,5 +1,6 @@
 using MostaqlK.Admin.Components;
 using MostaqlK.Admin.Configuration;
+using MostaqlK.Core.Shorthands;
 using MostaqlK.Core.Sources;
 using MostaqlK.Infrastructure.Http;
 using MostaqlK.Services.Pipeline;
@@ -343,8 +344,7 @@ public sealed class SourceRateController : ISourceRequestGate
             return target < minimum ? minimum : target;
         }
 
-        var factor = 1.0 - jitterFraction + (Random.Shared.NextDouble() * (2 * jitterFraction));
-        var jittered = TimeSpan.FromSeconds(target.TotalSeconds * factor);
+        var jittered = TimeSpan.FromSeconds(Jitter.Apply(target.TotalSeconds, jitterFraction));
         return jittered < minimum ? minimum : jittered;
     }
 

@@ -4,7 +4,9 @@ using DuckDB.NET.Data;
 using Microsoft.Data.Sqlite;
 using MostaqlK.Admin.Configuration;
 using MostaqlK.Core;
+using MostaqlK.Core.Shorthands;
 using MostaqlK.Infrastructure.Database;
+using MostaqlK.Infrastructure.Database.Schema;
 
 namespace MostaqlK.Admin.Analytics;
 
@@ -41,7 +43,8 @@ public sealed partial class DuckDbAnalyticsProjection : IAnalyticsProjection, ID
         publish_time_number, publish_time_text, proposal_count, proposal_count_text,
         description_word_count, has_list_markers, budget_raw, budget_min, budget_max,
         budget_mid, budget_band, delivery_days, project_status, enrichment_status,
-        is_unread, discovered_at, enriched_at, observed_at, content_hash, skill_count, asset_count
+        is_unread, discovered_at, enriched_at, observed_at, content_hash, skill_count, asset_count,
+        client_meta, project_type, renewal_period, executor_name, enrichment_error, enrichment_error_at
         """;
 
     private const string ObservationColumns = """
@@ -52,36 +55,34 @@ public sealed partial class DuckDbAnalyticsProjection : IAnalyticsProjection, ID
         description_word_count, has_list_markers
         """;
 
-    private const string CurrentProjectionColumns = """
+    private static readonly string CurrentProjectionColumns = $"""
         p.project_id, p.source_id, p.site_project_id, p.title, p.url, p.client_name,
         p.publish_time_number, p.publish_time_text, p.proposal_count, p.proposal_count_text,
         p.description, p.budget, p.delivery_days, p.project_status, p.enrichment_status,
         p.owner_id, p.is_unread, p.discovered_at, p.enriched_at,
         (SELECT COUNT(*) FROM project_skills s WHERE s.project_id = p.project_id),
         (SELECT COUNT(*) FROM assets a WHERE a.project_id = p.project_id),
-        COALESCE((SELECT group_concat(name, '|') FROM (
-            SELECT name FROM project_skills s WHERE s.project_id = p.project_id ORDER BY name
-        )), ''),
-        COALESCE((SELECT group_concat(extension || ':' || COALESCE(CAST(size_bytes AS TEXT), '') || ':' || requires_auth, '|') FROM (
-            SELECT extension, size_bytes, requires_auth FROM assets a WHERE a.project_id = p.project_id
-            ORDER BY extension, size_bytes, requires_auth
-        )), '')
+        {CoreSchemaCatalog.SkillsAggregateSql("p.project_id")},
+        {CoreSchemaCatalog.AssetsAggregateSql("p.project_id")},
+        p.client_meta, p.project_type, p.renewal_period, p.executor_name,
+        p.enrichment_error, p.enrichment_error_at
         """;
 
-    private const string SnapshotProjectionColumns = """
+    private static readonly string SnapshotProjectionColumns = $"""
         p.project_id, p.source_id, p.site_project_id, COALESCE(s.title, p.title), COALESCE(s.url, p.url), COALESCE(s.client_name, p.client_name),
         COALESCE(s.publish_time_number, p.publish_time_number), COALESCE(s.publish_time_text, p.publish_time_text), s.proposal_count, COALESCE(s.proposal_count_text, p.proposal_count_text),
         COALESCE(s.description, p.description), s.budget_raw, COALESCE(s.delivery_days, p.delivery_days), s.status, s.enrichment_status,
         COALESCE(s.owner_id, p.owner_id), p.is_unread, p.discovered_at, COALESCE(s.enriched_at, p.enriched_at),
         COALESCE(s.skill_count, (SELECT COUNT(*) FROM project_skills sk WHERE sk.project_id = p.project_id)),
         COALESCE(s.asset_count, (SELECT COUNT(*) FROM assets a WHERE a.project_id = p.project_id)),
-        COALESCE(s.skills_text, COALESCE((SELECT group_concat(name, '|') FROM (
-            SELECT name FROM project_skills sk WHERE sk.project_id = p.project_id ORDER BY name
-        )), '')),
-        COALESCE(s.assets_text, COALESCE((SELECT group_concat(extension || ':' || COALESCE(CAST(size_bytes AS TEXT), '') || ':' || requires_auth, '|') FROM (
-            SELECT extension, size_bytes, requires_auth FROM assets a WHERE a.project_id = p.project_id
-            ORDER BY extension, size_bytes, requires_auth
-        )), ''))
+        COALESCE(s.skills_text, {CoreSchemaCatalog.SkillsAggregateSql("p.project_id")}),
+        COALESCE(s.assets_text, {CoreSchemaCatalog.AssetsAggregateSql("p.project_id")}),
+        COALESCE(s.client_meta, p.client_meta),
+        COALESCE(s.project_type, p.project_type),
+        COALESCE(s.renewal_period, p.renewal_period),
+        COALESCE(s.executor_name, p.executor_name),
+        COALESCE(s.enrichment_error, p.enrichment_error),
+        COALESCE(s.enrichment_error_at, p.enrichment_error_at)
         """;
 
     private readonly SqliteConnectionFactory _sqliteFactory;
@@ -538,7 +539,7 @@ public sealed partial class DuckDbAnalyticsProjection : IAnalyticsProjection, ID
         }
 
         await CreateSchemaLocked().ConfigureAwait(false);
-        if (!projectionExisted || previousSchemaVersion < 3)
+        if (!projectionExisted || previousSchemaVersion < 4)
         {
             await _outbox.ResetAsync(CancellationToken.None).ConfigureAwait(false);
         }
@@ -595,8 +596,20 @@ public sealed partial class DuckDbAnalyticsProjection : IAnalyticsProjection, ID
                 content_hash VARCHAR NOT NULL,
                 skill_count BIGINT,
                 asset_count BIGINT,
+                client_meta VARCHAR,
+                project_type VARCHAR,
+                renewal_period VARCHAR,
+                executor_name VARCHAR,
+                enrichment_error VARCHAR,
+                enrichment_error_at TIMESTAMP,
                 PRIMARY KEY (source_id, site_project_id)
             );
+            ALTER TABLE projection_projects ADD COLUMN IF NOT EXISTS client_meta VARCHAR;
+            ALTER TABLE projection_projects ADD COLUMN IF NOT EXISTS project_type VARCHAR;
+            ALTER TABLE projection_projects ADD COLUMN IF NOT EXISTS renewal_period VARCHAR;
+            ALTER TABLE projection_projects ADD COLUMN IF NOT EXISTS executor_name VARCHAR;
+            ALTER TABLE projection_projects ADD COLUMN IF NOT EXISTS enrichment_error VARCHAR;
+            ALTER TABLE projection_projects ADD COLUMN IF NOT EXISTS enrichment_error_at TIMESTAMP;
             CREATE TABLE IF NOT EXISTS projection_observations (
                 event_id VARCHAR,
                 source_id VARCHAR NOT NULL,
@@ -764,9 +777,9 @@ public sealed partial class DuckDbAnalyticsProjection : IAnalyticsProjection, ID
                 PRIMARY KEY (source_id, observed_date)
             );
             INSERT INTO projection_meta (id, schema_version, projected_rows, observation_rows)
-            VALUES (1, 3, 0, 0) ON CONFLICT(id) DO NOTHING;
+            VALUES (1, 4, 0, 0) ON CONFLICT(id) DO NOTHING;
             UPDATE projection_meta
-            SET schema_version = CASE WHEN schema_version < 3 THEN 3 ELSE schema_version END
+            SET schema_version = CASE WHEN schema_version < 4 THEN 4 ELSE schema_version END
             WHERE id = 1;
             """).ConfigureAwait(false);
     }
@@ -1017,6 +1030,12 @@ public sealed partial class DuckDbAnalyticsProjection : IAnalyticsProjection, ID
                         .AppendValue(value.ContentHash)
                         .AppendValue(value.SkillCount)
                         .AppendValue(value.AssetCount)
+                        .AppendValue(value.ClientMeta)
+                        .AppendValue(value.ProjectType)
+                        .AppendValue(value.RenewalPeriod)
+                        .AppendValue(value.ExecutorName)
+                        .AppendValue(value.EnrichmentError)
+                        .AppendValue(value.EnrichmentErrorAtUtc)
                         .AppendValue(value.EventId);
                 });
             }
@@ -1118,7 +1137,13 @@ public sealed partial class DuckDbAnalyticsProjection : IAnalyticsProjection, ID
                 observed_at = excluded.observed_at,
                 content_hash = excluded.content_hash,
                 skill_count = excluded.skill_count,
-                asset_count = excluded.asset_count
+                asset_count = excluded.asset_count,
+                client_meta = excluded.client_meta,
+                project_type = excluded.project_type,
+                renewal_period = excluded.renewal_period,
+                executor_name = excluded.executor_name,
+                enrichment_error = excluded.enrichment_error,
+                enrichment_error_at = excluded.enrichment_error_at
             WHERE excluded.observed_at >= projection_projects.observed_at;
             INSERT INTO seen_project_keys SELECT source_id, project_key FROM incoming_projects
             ON CONFLICT DO NOTHING;
@@ -1238,7 +1263,7 @@ public sealed partial class DuckDbAnalyticsProjection : IAnalyticsProjection, ID
                     var source = value.GetString(0);
                     var ownerId = value.GetInt64(1);
                     row.AppendValue(source)
-                        .AppendValue($"{source}:owner:{ownerId.ToString(CultureInfo.InvariantCulture)}")
+                        .AppendValue(CanonicalEntityKey.OwnerKey(source, ownerId))
                         .AppendValue(ownerId)
                         .AppendValue(value.IsDBNull(2) ? (double?)null : value.GetDouble(2))
                         .AppendValue(value.IsDBNull(3) ? (int?)null : value.GetInt32(3))
@@ -1370,7 +1395,7 @@ public sealed partial class DuckDbAnalyticsProjection : IAnalyticsProjection, ID
                     row.AppendValue(value.GetInt64(0))
                         .AppendValue(source)
                         .AppendValue(siteId)
-                        .AppendValue($"{source}:{siteId.ToString(CultureInfo.InvariantCulture)}")
+                        .AppendValue(CanonicalEntityKey.ProjectKey(source, siteId))
                         .AppendValue(ProjectionFactMapper.Bounded(value.GetString(3), 64))
                         .AppendValue(ProjectionFactMapper.Bounded(value.IsDBNull(4) ? null : value.GetString(4), 64))
                         .AppendValue(ProjectionFactMapper.Bounded(value.IsDBNull(5) ? null : value.GetString(5), 64))
@@ -1457,7 +1482,7 @@ public sealed partial class DuckDbAnalyticsProjection : IAnalyticsProjection, ID
                     var siteId = value.GetInt64(1);
                     row.AppendValue(source)
                         .AppendValue(siteId)
-                        .AppendValue($"{source}:{siteId.ToString(CultureInfo.InvariantCulture)}")
+                        .AppendValue(CanonicalEntityKey.ProjectKey(source, siteId))
                         .AppendValue(ProjectionFactMapper.Bounded(value.GetString(2), 128))
                         .AppendValue(value.IsDBNull(3) ? (double?)null : value.GetDouble(3))
                         .AppendValue(value.IsDBNull(4) ? (int?)null : value.GetInt32(4))

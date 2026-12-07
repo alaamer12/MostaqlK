@@ -8,6 +8,8 @@ using MostaqlK.Admin.Contracts;
 using MostaqlK.Admin.Security;
 using MostaqlK.Admin.Services;
 using MostaqlK.Core;
+using MostaqlK.Core.Conventions;
+using MostaqlK.Core.Primitives;
 
 namespace MostaqlK.Admin.Api;
 
@@ -179,18 +181,17 @@ public static class DashboardEndpoints
     private static bool TryParseDate(string? text, out DateTimeOffset? value)
     {
         value = null;
-        if (string.IsNullOrWhiteSpace(text))
+        if (Presence.IsBlank(text))
         {
             return true;
         }
 
-        if (!DateTimeOffset.TryParse(text, CultureInfo.InvariantCulture,
-                DateTimeStyles.AdjustToUniversal | DateTimeStyles.AssumeUniversal, out var parsed))
+        if (!CanonicalTimestamp.TryParseUtc(text, out var parsed))
         {
             return false;
         }
 
-        value = parsed.ToUniversalTime();
+        value = parsed;
         return true;
     }
 

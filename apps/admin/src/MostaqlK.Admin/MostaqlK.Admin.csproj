@@ -10,7 +10,7 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <ProjectReference Include="..\MostaqlK.Engine\MostaqlK.Engine.csproj" />
+    <ProjectReference Include="..\..\..\..\packages\MostaqlK.Engine\MostaqlK.Engine.csproj" />
   </ItemGroup>
 
   <ItemGroup>

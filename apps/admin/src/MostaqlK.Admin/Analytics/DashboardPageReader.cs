@@ -1,6 +1,8 @@
 using System.Globalization;
 using MostaqlK.Admin.Contracts;
 using MostaqlK.Core;
+using MostaqlK.Core.Business;
+using MostaqlK.Core.Primitives;
 using MostaqlK.Core.Sources;
 
 namespace MostaqlK.Admin.Analytics;
@@ -438,7 +440,7 @@ public sealed class DashboardPageReader(IAnalyticsProjection projection, Analyti
             {
                 ["project_key"] = row.Text("project_key"),
                 ["source"] = row.Text("source_id"),
-                ["observed_at"] = row.NullableUtcDateTime("observed_at")?.ToString("O", CultureInfo.InvariantCulture),
+                ["observed_at"] = row.NullableUtcDateTime("observed_at") is { } observed ? CanonicalTimestamp.FormatUtc(observed) : null,
                 ["status"] = row.NullableText("project_status"),
                 ["proposals"] = row.Long("proposal_count").ToString(CultureInfo.InvariantCulture),
                 ["budget_mid"] = row.NullableDecimal("budget_mid")?.ToString(CultureInfo.InvariantCulture),
@@ -502,11 +504,11 @@ public sealed class DashboardPageReader(IAnalyticsProjection projection, Analyti
         var tierWeekly = await QueryAsync($"""
             SELECT CAST(date_trunc('week', p.discovered_at) AS DATE) AS bucket,
                    CAST(COUNT(*) AS BIGINT) AS total,
-                   CAST(COUNT(*) FILTER (WHERE p.budget_band = 'lt_100') AS BIGINT) AS lt_100,
-                   CAST(COUNT(*) FILTER (WHERE p.budget_band = '100_499') AS BIGINT) AS b_100_499,
-                   CAST(COUNT(*) FILTER (WHERE p.budget_band = '500_999') AS BIGINT) AS b_500_999,
-                   CAST(COUNT(*) FILTER (WHERE p.budget_band = 'gte_1000') AS BIGINT) AS gte_1000,
-                   CAST(COUNT(*) FILTER (WHERE p.budget_band IS NULL OR p.budget_band NOT IN ('lt_100', '100_499', '500_999', 'gte_1000')) AS BIGINT) AS unk
+                   CAST(COUNT(*) FILTER (WHERE p.budget_band = '{BudgetBandProfile.Lt100}') AS BIGINT) AS lt_100,
+                   CAST(COUNT(*) FILTER (WHERE p.budget_band = '{BudgetBandProfile.Band100To499}') AS BIGINT) AS b_100_499,
+                   CAST(COUNT(*) FILTER (WHERE p.budget_band = '{BudgetBandProfile.Band500To999}') AS BIGINT) AS b_500_999,
+                   CAST(COUNT(*) FILTER (WHERE p.budget_band = '{BudgetBandProfile.Gte1000}') AS BIGINT) AS gte_1000,
+                   CAST(COUNT(*) FILTER (WHERE p.budget_band IS NULL OR p.budget_band NOT IN ('{BudgetBandProfile.Lt100}', '{BudgetBandProfile.Band100To499}', '{BudgetBandProfile.Band500To999}', '{BudgetBandProfile.Gte1000}')) AS BIGINT) AS unk
             FROM projection_projects p
             WHERE {predicate}
             GROUP BY bucket ORDER BY bucket LIMIT 512;
@@ -834,7 +836,13 @@ public sealed class DashboardPageReader(IAnalyticsProjection projection, Analyti
             GROUP BY band;
             """, scope.Parameters()).ConfigureAwait(false);
 
-        (string Key, string Label)[] bands = [("lt_100", "<100"), ("100_499", "100–499"), ("500_999", "500–999"), ("gte_1000", "1000+")];
+        (string Key, string Label)[] bands =
+        [
+            (BudgetBandProfile.Lt100, "<100"),
+            (BudgetBandProfile.Band100To499, "100–499"),
+            (BudgetBandProfile.Band500To999, "500–999"),
+            (BudgetBandProfile.Gte1000, "1000+"),
+        ];
         SeriesPoint[] MixSeries(string col) => bands.Select(band =>
         {
             var r = mixRows.FirstOrDefault(row => row.Text("band") == band.Key);
@@ -1144,7 +1152,7 @@ public sealed class DashboardPageReader(IAnalyticsProjection projection, Analyti
         {
             var inBin = rows.Where(r => r.Decimal("score") >= bin.Min && r.Decimal("score") <= bin.Max).ToArray();
             var pct = inBin.Length > 0
-                ? Math.Round(inBin.Count(r => r.NullableText("project_status")?.ToLowerInvariant() is "in_progress" or "completed" or "awarded") * 100m / inBin.Length, 1)
+                ? Math.Round(inBin.Count(r => TextNormalization.CanonicalKey(r.NullableText("project_status")) is "in_progress" or "completed" or "awarded") * 100m / inBin.Length, 1)
                 : 0m;
             return new SeriesPoint(bin.Label, pct);
         }).ToArray();
@@ -1168,7 +1176,7 @@ public sealed class DashboardPageReader(IAnalyticsProjection projection, Analyti
                 ["project_key"] = row.Text("project_key"),
                 ["source"] = row.Text("source_id"),
                 ["title"] = row.Text("title"),
-                ["observed_at"] = row.NullableUtcDateTime("discovered_at")?.ToString("O", CultureInfo.InvariantCulture),
+                ["observed_at"] = row.NullableUtcDateTime("discovered_at") is { } discovered ? CanonicalTimestamp.FormatUtc(discovered) : null,
                 ["budget_mid"] = row.NullableDecimal("budget_mid")?.ToString(CultureInfo.InvariantCulture),
                 ["proposals"] = row.Long("proposal_count").ToString(CultureInfo.InvariantCulture),
                 ["evidence_score"] = row.Decimal("score").ToString("0", CultureInfo.InvariantCulture),
@@ -1319,12 +1327,12 @@ public sealed class DashboardPageReader(IAnalyticsProjection projection, Analyti
     }
 
     private static string FormatDateBucket(string raw) =>
-        DateTime.TryParse(raw, CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out var dt)
+        CanonicalTimestamp.TryParseUtc(raw, out DateTimeOffset dt)
             ? dt.ToString("MMM dd", CultureInfo.InvariantCulture)
             : raw;
 
     private static string FormatHourBucket(string raw) =>
-        DateTime.TryParse(raw, CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out var dt)
+        CanonicalTimestamp.TryParseUtc(raw, out DateTimeOffset dt)
             ? dt.ToString("MM-dd HH:mm", CultureInfo.InvariantCulture)
             : raw;
 
@@ -1370,10 +1378,10 @@ public sealed class DashboardPageReader(IAnalyticsProjection projection, Analyti
 
     private static string BandLabel(string band) => band switch
     {
-        "lt_100" => "<100",
-        "100_499" => "100–499",
-        "500_999" => "500–999",
-        "gte_1000" => "1000+",
+        BudgetBandProfile.Lt100 => "<100",
+        BudgetBandProfile.Band100To499 => "100–499",
+        BudgetBandProfile.Band500To999 => "500–999",
+        BudgetBandProfile.Gte1000 => "1000+",
         _ => "Unknown",
     };
 

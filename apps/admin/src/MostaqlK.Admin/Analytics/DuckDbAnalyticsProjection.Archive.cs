@@ -4,6 +4,7 @@ using System.Text.Json;
 using DuckDB.NET.Data;
 using Microsoft.Data.Sqlite;
 using MostaqlK.Core;
+using MostaqlK.Core.Primitives;
 
 namespace MostaqlK.Admin.Analytics;
 
@@ -122,7 +123,7 @@ public sealed partial class DuckDbAnalyticsProjection
                     ORDER BY month_key
                     LIMIT $partition_limit;
                     """;
-                command.Parameters.AddWithValue("$cutoff", cutoff.ToString("O"));
+                command.Parameters.AddWithValue("$cutoff", CanonicalTimestamp.FormatUtc(cutoff));
                 command.Parameters.AddWithValue("$partition_limit", AnalyticsLimits.ArchivePartitionsPerRun);
                 await using var reader = await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
                 while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
@@ -238,8 +239,8 @@ public sealed partial class DuckDbAnalyticsProjection
                     ORDER BY s.snapshot_id
                     LIMIT $batchSize;
                     """;
-                command.Parameters.AddWithValue("$from", from.ToString("O"));
-                command.Parameters.AddWithValue("$to", to.ToString("O"));
+                command.Parameters.AddWithValue("$from", CanonicalTimestamp.FormatUtc(new DateTimeOffset(from, TimeSpan.Zero)));
+                command.Parameters.AddWithValue("$to", CanonicalTimestamp.FormatUtc(new DateTimeOffset(to, TimeSpan.Zero)));
                 command.Parameters.AddWithValue("$lastId", lastSnapshotId);
                 command.Parameters.AddWithValue("$batchSize", AnalyticsLimits.ProjectionBatchSize);
                 var facts = new List<ProjectionFact>(AnalyticsLimits.ProjectionBatchSize);
@@ -478,8 +479,8 @@ public sealed partial class DuckDbAnalyticsProjection
                     ORDER BY snapshot_id
                     LIMIT $batchSize;
                     """;
-                command.Parameters.AddWithValue("$from", from.ToString("O"));
-                command.Parameters.AddWithValue("$to", to.ToString("O"));
+                command.Parameters.AddWithValue("$from", CanonicalTimestamp.FormatUtc(new DateTimeOffset(from, TimeSpan.Zero)));
+                command.Parameters.AddWithValue("$to", CanonicalTimestamp.FormatUtc(new DateTimeOffset(to, TimeSpan.Zero)));
                 command.Parameters.AddWithValue("$lastId", lastSnapshotId);
                 command.Parameters.AddWithValue("$batchSize", AnalyticsLimits.ProjectionBatchSize);
                 await using var reader = await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);

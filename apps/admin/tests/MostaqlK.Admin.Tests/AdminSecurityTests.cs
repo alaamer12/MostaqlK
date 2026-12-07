@@ -112,7 +112,7 @@ public sealed class AdminSecurityTests
             command.CommandText = """
                 SELECT name FROM sqlite_master
                 WHERE type = 'table' AND name IN
-                ('project_bids','telemetry_events','projection_watermarks','archive_manifest','audit_log','ingestion_outbox');
+                ('project_bid_observations','telemetry_events','projection_watermarks','archive_manifest','audit_log','ingestion_outbox');
                 """;
             var names = new HashSet<string>();
             using var reader = command.ExecuteReader();

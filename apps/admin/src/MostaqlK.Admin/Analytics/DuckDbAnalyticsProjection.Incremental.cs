@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Text.Json;
 using Microsoft.Data.Sqlite;
 using MostaqlK.Core;
+using MostaqlK.Core.Shorthands;
 
 namespace MostaqlK.Admin.Analytics;
 
@@ -258,7 +259,7 @@ public sealed partial class DuckDbAnalyticsProjection
         await using var reader = await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
         while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
         {
-            facts.Add((ProjectionFactMapper.MapCurrent(reader), !reader.IsDBNull(27) && reader.GetInt64(27) != 0));
+            facts.Add((ProjectionFactMapper.MapCurrent(reader), !reader.IsDBNull(33) && reader.GetInt64(33) != 0));
         }
 
         return facts;
@@ -429,7 +430,7 @@ public sealed partial class DuckDbAnalyticsProjection
                     var source = value.GetString(0);
                     var ownerId = value.GetInt64(1);
                     row.AppendValue(source)
-                        .AppendValue($"{source}:owner:{ownerId.ToString(CultureInfo.InvariantCulture)}")
+                        .AppendValue(CanonicalEntityKey.OwnerKey(source, ownerId))
                         .AppendValue(ownerId)
                         .AppendValue(value.IsDBNull(2) ? (double?)null : value.GetDouble(2))
                         .AppendValue(value.IsDBNull(3) ? (int?)null : value.GetInt32(3))

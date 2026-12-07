@@ -1,4 +1,5 @@
 using Microsoft.Data.Sqlite;
+using MostaqlK.Core.Primitives;
 using MostaqlK.Infrastructure.Database;
 
 namespace MostaqlK.Admin.Analytics;
@@ -50,15 +51,15 @@ internal sealed class SqliteAnalyticsArchiveCatalog(SqliteConnectionFactory conn
             command.Parameters.AddWithValue("$rows", partition.RowCount);
             command.Parameters.AddWithValue("$bytes", File.Exists(path) ? new FileInfo(path).Length : 0);
             command.Parameters.AddWithValue("$checksum", partition.Sha256);
-            command.Parameters.AddWithValue("$created", partition.CreatedAtUtc.ToString("O"));
+            command.Parameters.AddWithValue("$created", CanonicalTimestamp.FormatUtc(partition.CreatedAtUtc));
             command.Parameters.AddWithValue("$schema", 2);
-            command.Parameters.AddWithValue("$from", partition.FromUtc.ToString("O"));
-            command.Parameters.AddWithValue("$to", partition.ToUtc.ToString("O"));
+            command.Parameters.AddWithValue("$from", CanonicalTimestamp.FormatUtc(partition.FromUtc));
+            command.Parameters.AddWithValue("$to", CanonicalTimestamp.FormatUtc(partition.ToUtc));
             command.Parameters.AddWithValue("$sources", partition.SourceCount);
             command.Parameters.AddWithValue("$projects", partition.ProjectCount);
             command.Parameters.AddWithValue("$highWater", partition.HighWaterSnapshotId);
             command.Parameters.AddWithValue("$authoritative", partition.Authoritative ? 1 : 0);
-            command.Parameters.AddWithValue("$verified", DateTimeOffset.UtcNow.ToString("O"));
+            command.Parameters.AddWithValue("$verified", CanonicalTimestamp.NowUtcIso());
             await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
         }
 

@@ -1,6 +1,8 @@
 using System.Globalization;
 using MostaqlK.Admin.Contracts;
 using MostaqlK.Core;
+using MostaqlK.Core.Business;
+using MostaqlK.Core.Primitives;
 using MostaqlK.Core.Sources;
 
 namespace MostaqlK.Admin.Analytics;
@@ -202,7 +204,7 @@ public static class AnalyticsQueryValidator
             return Result<AnalyticsScope>.Err(datesResult.Error);
         }
 
-        var cohort = (query.Cohort ?? "all").Trim().ToLowerInvariant();
+        var cohort = query.Cohort is null ? "all" : TextNormalization.CanonicalKey(query.Cohort);
         DateTimeOffset? cutoff = cohort switch
         {
             "all" => null,
@@ -265,7 +267,7 @@ public static class AnalyticsQueryValidator
 
     private static Result<string> ValidatePage(string? page)
     {
-        var normalized = (page ?? string.Empty).Trim().ToLowerInvariant();
+        string normalized = TextNormalization.CanonicalKey(page);
         return AdminPages.All.Any(definition => definition.Key == normalized)
             ? Result<string>.Ok(normalized)
             : Result<string>.Err(AnalyticsErrors.InvalidPage(page ?? string.Empty));
@@ -331,8 +333,8 @@ public static class AnalyticsQueryValidator
         var normalized = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         foreach (var (rawKey, rawValue) in filters)
         {
-            var key = (rawKey ?? string.Empty).Trim().ToLowerInvariant();
-            var value = (rawValue ?? string.Empty).Trim();
+            string key = TextNormalization.CanonicalKey(rawKey);
+            string value = (rawValue ?? string.Empty).Trim();
             if (key.Length == 0 || key.Length > AnalyticsLimits.MaxFilterKeyLength || !FilterKeys.Contains(key))
             {
                 return Result<IReadOnlyDictionary<string, string>>.Err(AnalyticsErrors.InvalidFilter(
@@ -350,7 +352,7 @@ public static class AnalyticsQueryValidator
                 return Result<IReadOnlyDictionary<string, string>>.Err(AnalyticsErrors.InvalidFilter(reason));
             }
 
-            normalized[key] = key is "has_assets" or "has_description" or "budget_band" ? value.ToLowerInvariant() : value;
+            normalized[key] = key is "has_assets" or "has_description" or "budget_band" ? TextNormalization.CanonicalKey(value) : value;
         }
 
         if (normalized.TryGetValue("min_proposals", out var minProposals)
@@ -406,8 +408,6 @@ public static class AnalyticsQueryValidator
                 reason = $"Filter '{key}' must be true or false.";
                 return false;
             }
-
-            value = value.ToLowerInvariant();
         }
         else if (key == "hour")
         {
@@ -427,13 +427,12 @@ public static class AnalyticsQueryValidator
         }
         else if (key == "budget_band")
         {
-            if (value.ToLowerInvariant() is not ("lt_100" or "100_499" or "500_999" or "gte_1000"))
+            string normalizedBand = TextNormalization.CanonicalKey(value);
+            if (normalizedBand is not (BudgetBandProfile.Lt100 or BudgetBandProfile.Band100To499 or BudgetBandProfile.Band500To999 or BudgetBandProfile.Gte1000))
             {
-                reason = "Filter 'budget_band' must be lt_100, 100_499, 500_999, or gte_1000.";
+                reason = $"Filter 'budget_band' must be {BudgetBandProfile.Lt100}, {BudgetBandProfile.Band100To499}, {BudgetBandProfile.Band500To999}, or {BudgetBandProfile.Gte1000}.";
                 return false;
             }
-
-            value = value.ToLowerInvariant();
         }
 
         return true;

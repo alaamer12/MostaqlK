@@ -1,5 +1,6 @@
 using Microsoft.Data.Sqlite;
 using MostaqlK.Admin.Persistence;
+using MostaqlK.Core.Primitives;
 using MostaqlK.Infrastructure.Database;
 
 namespace MostaqlK.Admin.Analytics;
@@ -134,7 +135,7 @@ internal sealed class SqliteAnalyticsOutboxStore(SqliteConnectionFactory connect
                 last_error_code = NULL
             WHERE sequence IN ({string.Join(',', sequenceParameters)});
             """;
-        command.Parameters.AddWithValue("$processedAt", DateTimeOffset.UtcNow.ToString("O"));
+        command.Parameters.AddWithValue("$processedAt", CanonicalTimestamp.NowUtcIso());
         await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
 
         foreach (var sourceGroup in batch.Events.GroupBy(item => item.SourceId, StringComparer.Ordinal))
@@ -147,7 +148,7 @@ internal sealed class SqliteAnalyticsOutboxStore(SqliteConnectionFactory connect
                 WHERE source_id = $source;
                 """;
             command.Parameters.AddWithValue("$sequence", sourceGroup.Max(item => item.Sequence));
-            command.Parameters.AddWithValue("$updatedAt", DateTimeOffset.UtcNow.ToString("O"));
+            command.Parameters.AddWithValue("$updatedAt", CanonicalTimestamp.NowUtcIso());
             command.Parameters.AddWithValue("$source", sourceGroup.Key);
             await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
         }
@@ -171,7 +172,7 @@ internal sealed class SqliteAnalyticsOutboxStore(SqliteConnectionFactory connect
             SET last_sequence = source_sequence,
                 updated_at_utc = $processedAt;
             """;
-        command.Parameters.AddWithValue("$processedAt", DateTimeOffset.UtcNow.ToString("O"));
+        command.Parameters.AddWithValue("$processedAt", CanonicalTimestamp.NowUtcIso());
         await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
         await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
     }
@@ -187,7 +188,7 @@ internal sealed class SqliteAnalyticsOutboxStore(SqliteConnectionFactory connect
             UPDATE ingestion_outbox SET processed_at = NULL WHERE processed_at IS NOT NULL;
             UPDATE projection_watermarks SET last_sequence = 0, updated_at_utc = $updatedAt;
             """;
-        command.Parameters.AddWithValue("$updatedAt", DateTimeOffset.UtcNow.ToString("O"));
+        command.Parameters.AddWithValue("$updatedAt", CanonicalTimestamp.NowUtcIso());
         await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
         await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
     }
@@ -206,6 +207,7 @@ internal sealed class SqliteAnalyticsOutboxStore(SqliteConnectionFactory connect
     }
 
     private static DateTimeOffset ParseTimestamp(string value) =>
-        DateTimeOffset.Parse(value, System.Globalization.CultureInfo.InvariantCulture,
-            System.Globalization.DateTimeStyles.RoundtripKind);
+        CanonicalTimestamp.TryParseUtc(value, out DateTimeOffset parsed)
+            ? parsed
+            : throw new FormatException($"Invalid outbox timestamp '{value}'.");
 }

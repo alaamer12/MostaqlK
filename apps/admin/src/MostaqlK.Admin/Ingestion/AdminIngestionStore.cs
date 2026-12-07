@@ -1,8 +1,12 @@
 using System.Globalization;
 using System.Security.Cryptography;
 using System.Text;
+using System.Text.Json;
 using Microsoft.Data.Sqlite;
+using Microsoft.Extensions.DependencyInjection;
 using MostaqlK.Core;
+using MostaqlK.Core.FeatureFlags;
+using MostaqlK.Core.Primitives;
 using MostaqlK.Core.Sources;
 using MostaqlK.Infrastructure.Database;
 using MostaqlK.Models;
@@ -18,13 +22,43 @@ public sealed class AdminIngestionStore
 
     private readonly SqliteConnectionFactory _connectionFactory;
     private readonly SourceRegistry _registry;
+    private readonly IProjectRepository _projects;
+    private readonly IOwnerRepository _owners;
+    private readonly IPerformerRepository _performers;
+    private readonly IProjectBidderRepository _bidders;
+    private readonly IFeatureFlagEvaluator _featureFlags;
 
-    public AdminIngestionStore(SqliteConnectionFactory connectionFactory, SourceRegistry registry)
+    [ActivatorUtilitiesConstructor]
+    public AdminIngestionStore(
+        SqliteConnectionFactory connectionFactory,
+        SourceRegistry registry,
+        IProjectRepository projects,
+        IOwnerRepository owners,
+        IPerformerRepository performers,
+        IProjectBidderRepository bidders,
+        IFeatureFlagEvaluator featureFlags)
     {
         _connectionFactory = connectionFactory;
         _registry = registry;
+        _projects = projects;
+        _owners = owners;
+        _performers = performers;
+        _bidders = bidders;
+        _featureFlags = featureFlags;
         IngestionSchema.Ensure(connectionFactory);
         InitializeSources(registry.All.Select(descriptor => descriptor.Id));
+    }
+
+    public AdminIngestionStore(SqliteConnectionFactory connectionFactory, SourceRegistry registry)
+        : this(
+            connectionFactory,
+            registry,
+            new ProjectRepository(connectionFactory, registry),
+            new OwnerRepository(connectionFactory, registry),
+            new PerformerRepository(connectionFactory),
+            new ProjectBidderRepository(connectionFactory),
+            new FeatureFlagEvaluator(FeatureSurface.AdminWeb))
+    {
     }
 
     public void InitializeSources(IEnumerable<SourceId> sources)
@@ -41,7 +75,7 @@ public sealed class AdminIngestionStore
                 VALUES (@source, @now, @rpm);
                 """;
             command.Parameters.AddWithValue("@source", source.Value);
-            command.Parameters.AddWithValue("@now", DateTimeOffset.UtcNow.ToString("O"));
+            command.Parameters.AddWithValue("@now", CanonicalTimestamp.NowUtcIso());
             command.Parameters.AddWithValue("@rpm", _registry.Get(source).DefaultRequestsPerMinute);
             command.ExecuteNonQuery();
         }
@@ -69,11 +103,11 @@ public sealed class AdminIngestionStore
             RETURNING source_id, discovery_lease_token;
             """;
         command.Parameters.AddWithValue("@token", token);
-        command.Parameters.AddWithValue("@leaseUntil", now.Add(WorkLeaseDuration).ToString("O"));
-        command.Parameters.AddWithValue("@next", now.Add(TimeSpan.FromMinutes(1)).ToString("O"));
+        command.Parameters.AddWithValue("@leaseUntil", CanonicalTimestamp.FormatUtc(now.Add(WorkLeaseDuration)));
+        command.Parameters.AddWithValue("@next", CanonicalTimestamp.FormatUtc(now.Add(TimeSpan.FromMinutes(1))));
         command.Parameters.AddWithValue("@force", force ? 1 : 0);
         command.Parameters.AddWithValue("@source", source.Value);
-        command.Parameters.AddWithValue("@now", now.ToString("O"));
+        command.Parameters.AddWithValue("@now", CanonicalTimestamp.FormatUtc(now));
 
         await using var reader = await command.ExecuteReaderAsync(cancellationToken);
         if (!await reader.ReadAsync(cancellationToken))
@@ -102,8 +136,8 @@ public sealed class AdminIngestionStore
                 last_error_code = CASE WHEN @succeeded = 1 THEN NULL ELSE @errorCode END
             WHERE source_id = @source AND discovery_lease_token = @token;
             """;
-        command.Parameters.AddWithValue("@next", now.Add(TimeSpan.FromMinutes(1)).ToString("O"));
-        command.Parameters.AddWithValue("@now", now.ToString("O"));
+        command.Parameters.AddWithValue("@next", CanonicalTimestamp.FormatUtc(now.Add(TimeSpan.FromMinutes(1))));
+        command.Parameters.AddWithValue("@now", CanonicalTimestamp.FormatUtc(now));
         command.Parameters.AddWithValue("@succeeded", error is null ? 1 : 0);
         command.Parameters.AddWithValue("@errorCode", (object?)error?.Code ?? DBNull.Value);
         command.Parameters.AddWithValue("@source", lease.Source.Value);
@@ -151,7 +185,7 @@ public sealed class AdminIngestionStore
             WHERE source_id = @source;
             """;
         command.Parameters.AddWithValue("@rpm", effectiveRpm);
-        command.Parameters.AddWithValue("@coldUntil", (object?)coldFrozenUntilUtc?.ToString("O") ?? DBNull.Value);
+        command.Parameters.AddWithValue("@coldUntil", (object?)CanonicalTimestamp.FormatUtcOrNull(coldFrozenUntilUtc) ?? DBNull.Value);
         command.Parameters.AddWithValue("@source", source.Value);
         await command.ExecuteNonQueryAsync(cancellationToken);
     }
@@ -182,7 +216,7 @@ public sealed class AdminIngestionStore
                 """;
             fence.Parameters.AddWithValue("@source", source.Value);
             fence.Parameters.AddWithValue("@token", discoveryFencingToken);
-            fence.Parameters.AddWithValue("@now", now.ToString("O"));
+            fence.Parameters.AddWithValue("@now", CanonicalTimestamp.FormatUtc(now));
             if (await fence.ExecuteScalarAsync(cancellationToken) is null)
             {
                 return new DiscoveryBatchOutcome(0, 0, 0, Fenced: true);
@@ -273,7 +307,7 @@ public sealed class AdminIngestionStore
                 """;
             fence.Parameters.AddWithValue("@source", source.Value);
             fence.Parameters.AddWithValue("@token", discoveryFencingToken);
-            fence.Parameters.AddWithValue("@now", DateTimeOffset.UtcNow.ToString("O"));
+            fence.Parameters.AddWithValue("@now", CanonicalTimestamp.NowUtcIso());
             if (await fence.ExecuteScalarAsync(cancellationToken) is null)
             {
                 return new DiscoveryBatchOutcome(0, 0, 0, Fenced: true);
@@ -308,7 +342,7 @@ public sealed class AdminIngestionStore
               );
             """;
         command.Parameters.AddWithValue("@source", source.Value);
-        command.Parameters.AddWithValue("@now", nowUtc.ToString("O"));
+        command.Parameters.AddWithValue("@now", CanonicalTimestamp.FormatUtc(nowUtc));
         var lanes = new HashSet<int>();
         await using var reader = await command.ExecuteReaderAsync(cancellationToken);
         while (await reader.ReadAsync(cancellationToken))
@@ -359,10 +393,10 @@ public sealed class AdminIngestionStore
             RETURNING id, source_id, site_project_id, kind, lane, attempt_count, lease_token;
             """;
         command.Parameters.AddWithValue("@token", token);
-        command.Parameters.AddWithValue("@leaseUntil", now.Add(WorkLeaseDuration).ToString("O"));
+        command.Parameters.AddWithValue("@leaseUntil", CanonicalTimestamp.FormatUtc(now.Add(WorkLeaseDuration)));
         command.Parameters.AddWithValue("@source", source.Value);
         command.Parameters.AddWithValue("@lane", lane);
-        command.Parameters.AddWithValue("@now", now.ToString("O"));
+        command.Parameters.AddWithValue("@now", CanonicalTimestamp.FormatUtc(now));
 
         WorkLease? claimed;
         await using (var reader = await command.ExecuteReaderAsync(cancellationToken))
@@ -376,7 +410,7 @@ public sealed class AdminIngestionStore
                 reader.GetInt64(0),
                 SourceId.From(reader.GetString(1)),
                 reader.GetInt64(2),
-                Enum.Parse<IngestionWorkKind>(reader.GetString(3), ignoreCase: true),
+                CanonicalEnum.TryParseOrDefault(reader.GetString(3), IngestionWorkKind.Enrichment),
                 reader.GetInt32(4),
                 reader.GetInt32(5),
                 reader.GetString(6),
@@ -411,7 +445,7 @@ public sealed class AdminIngestionStore
             ReopenedAtUtc = stateReader.IsDBNull(1) ? null : ParseDate(stateReader.GetString(1)),
             CurrentStatus = stateReader.IsDBNull(2) ? null : stateReader.GetString(2),
             CurrentProposalCount = stateReader.GetInt32(3),
-            TrackingState = Enum.Parse<TrackingState>(stateReader.GetString(4), ignoreCase: true),
+            TrackingState = CanonicalEnum.TryParseOrDefault(stateReader.GetString(4), TrackingState.Active),
             UnchangedStreak = stateReader.GetInt32(5),
             MissingCount = stateReader.GetInt32(6),
         };
@@ -431,7 +465,7 @@ public sealed class AdminIngestionStore
               AND next_recheck_at_utc <= @now;
             """;
         command.Parameters.AddWithValue("@source", source.Value);
-        command.Parameters.AddWithValue("@now", nowUtc.ToString("O"));
+        command.Parameters.AddWithValue("@now", CanonicalTimestamp.FormatUtc(nowUtc));
         return Convert.ToInt32(await command.ExecuteScalarAsync(cancellationToken));
     }
 
@@ -457,7 +491,7 @@ public sealed class AdminIngestionStore
               );
             """;
         command.Parameters.AddWithValue("@source", source.Value);
-        command.Parameters.AddWithValue("@now", nowUtc.ToString("O"));
+        command.Parameters.AddWithValue("@now", CanonicalTimestamp.FormatUtc(nowUtc));
         var lanes = new HashSet<int>();
         await using var reader = await command.ExecuteReaderAsync(cancellationToken);
         while (await reader.ReadAsync(cancellationToken))
@@ -502,7 +536,7 @@ public sealed class AdminIngestionStore
             """;
         select.Parameters.AddWithValue("@source", source.Value);
         select.Parameters.AddWithValue("@lane", lane);
-        select.Parameters.AddWithValue("@now", now.ToString("O"));
+        select.Parameters.AddWithValue("@now", CanonicalTimestamp.FormatUtc(now));
         select.Parameters.AddWithValue("@limit", Math.Clamp(limit, 1, MaxLifecycleBatch));
 
         var rows = new List<(long ProjectId, string DueAt, double Interval)>();
@@ -543,7 +577,7 @@ public sealed class AdminIngestionStore
             insert.Parameters.AddWithValue("@lane", lane);
             insert.Parameters.AddWithValue("@due", row.DueAt);
             insert.Parameters.AddWithValue("@interval", row.Interval);
-            insert.Parameters.AddWithValue("@created", now.ToString("O"));
+            insert.Parameters.AddWithValue("@created", CanonicalTimestamp.FormatUtc(now));
             await insert.ExecuteNonQueryAsync(cancellationToken);
         }
 
@@ -568,26 +602,24 @@ public sealed class AdminIngestionStore
 
         var key = new SourceProjectId(lease.Source, lease.ProjectId);
         var enrichmentFailed = details.EnrichmentStatus != EnrichmentStatus.Enriched;
+        var writeContext = new DbWriteContext(connection, transaction);
         if (enrichmentFailed)
         {
-            await MarkProjectEnrichmentFailedAsync(connection, transaction, key, IngestionErrors.DetailsIncomplete(), cancellationToken);
+            await MarkProjectEnrichmentFailedAsync(writeContext, key, IngestionErrors.DetailsIncomplete(), terminal: true, cancellationToken);
         }
         else
         {
             if (details.Owner.OwnerId > 0)
             {
                 details.Owner.Source = lease.Source;
-                await UpsertOwnerAsync(connection, transaction, details.Owner, now, cancellationToken);
+                await UpsertOwnerAsync(writeContext, details.Owner, now, cancellationToken);
             }
 
-            await UpsertDetailsProjectAsync(connection, transaction, details, now, cancellationToken);
-            await ReplaceSkillsAndAssetsAsync(connection, transaction, key, details, cancellationToken);
+            await UpsertDetailsProjectAsync(writeContext, details, cancellationToken);
             if (details.Bidders.Count > 0)
             {
-                await ReplaceBiddersAndObservationsAsync(connection, transaction, key, details, lease.ObservedAtUtc, cancellationToken);
+                await ReplaceBiddersAndObservationsAsync(writeContext, key, details, lease.ObservedAtUtc, cancellationToken);
             }
-
-            await RefreshProjectFtsAsync(connection, transaction, InternalId(key.Source, key.ProjectId), cancellationToken);
         }
 
         await InsertSnapshotAsync(
@@ -643,8 +675,8 @@ public sealed class AdminIngestionStore
             """;
         complete.Parameters.AddWithValue("@status", enrichmentFailed ? "failed" : "completed");
         complete.Parameters.AddWithValue("@error", enrichmentFailed ? IngestionErrors.DetailsIncomplete().Code : DBNull.Value);
-        complete.Parameters.AddWithValue("@errorAt", enrichmentFailed ? now.ToString("O") : DBNull.Value);
-        complete.Parameters.AddWithValue("@completed", now.ToString("O"));
+        complete.Parameters.AddWithValue("@errorAt", enrichmentFailed ? CanonicalTimestamp.FormatUtc(now) : DBNull.Value);
+        complete.Parameters.AddWithValue("@completed", CanonicalTimestamp.FormatUtc(now));
         complete.Parameters.AddWithValue("@id", lease.WorkItemId);
         complete.Parameters.AddWithValue("@token", lease.FencingToken);
         var completedRows = await complete.ExecuteNonQueryAsync(cancellationToken);
@@ -694,7 +726,7 @@ public sealed class AdminIngestionStore
             """;
         state.Parameters.AddWithValue("@missingCount", missingCount);
         state.Parameters.AddWithValue("@error", error.Code);
-        state.Parameters.AddWithValue("@now", now.ToString("O"));
+        state.Parameters.AddWithValue("@now", CanonicalTimestamp.FormatUtc(now));
         state.Parameters.AddWithValue("@markDeleted", missing && missingCount >= 2 ? 1 : 0);
         state.Parameters.AddWithValue("@source", lease.Source.Value);
         state.Parameters.AddWithValue("@project", lease.ProjectId);
@@ -703,21 +735,12 @@ public sealed class AdminIngestionStore
         // Same diagnosable-half rule as the desktop backlog path: the projects row carries the
         // bounded failure detail on every attempt, and flips to Failed only when terminal —
         // a later successful UpsertDetailsProjectAsync clears both columns again.
-        using var projectStamp = connection.CreateCommand();
-        projectStamp.Transaction = transaction;
-        projectStamp.CommandText = """
-            UPDATE projects
-            SET enrichment_status = CASE WHEN @terminal = 1 THEN 'Failed' ELSE enrichment_status END,
-                enrichment_error = @detail,
-                enrichment_error_at = @now
-            WHERE source_id = @source AND site_project_id = @project;
-            """;
-        projectStamp.Parameters.AddWithValue("@terminal", terminal ? 1 : 0);
-        projectStamp.Parameters.AddWithValue("@detail", error.PersistenceDetail());
-        projectStamp.Parameters.AddWithValue("@now", now.ToString("O"));
-        projectStamp.Parameters.AddWithValue("@source", lease.Source.Value);
-        projectStamp.Parameters.AddWithValue("@project", lease.ProjectId);
-        await projectStamp.ExecuteNonQueryAsync(cancellationToken);
+        await MarkProjectEnrichmentFailedAsync(
+            new DbWriteContext(connection, transaction),
+            key,
+            error,
+            terminal,
+            cancellationToken);
 
         using var work = connection.CreateCommand();
         work.Transaction = transaction;
@@ -734,10 +757,10 @@ public sealed class AdminIngestionStore
             """;
         work.Parameters.AddWithValue("@status", terminal ? "failed" : "retryable");
         work.Parameters.AddWithValue("@terminal", terminal ? 1 : 0);
-        work.Parameters.AddWithValue("@due", now.Add(delay).ToString("O"));
+        work.Parameters.AddWithValue("@due", CanonicalTimestamp.FormatUtc(now.Add(delay)));
         work.Parameters.AddWithValue("@error", error.Code);
-        work.Parameters.AddWithValue("@now", now.ToString("O"));
-        work.Parameters.AddWithValue("@completed", terminal ? now.ToString("O") : DBNull.Value);
+        work.Parameters.AddWithValue("@now", CanonicalTimestamp.FormatUtc(now));
+        work.Parameters.AddWithValue("@completed", terminal ? CanonicalTimestamp.FormatUtc(now) : DBNull.Value);
         work.Parameters.AddWithValue("@id", lease.WorkItemId);
         work.Parameters.AddWithValue("@token", lease.FencingToken);
         var rows = await work.ExecuteNonQueryAsync(cancellationToken);
@@ -772,7 +795,7 @@ public sealed class AdminIngestionStore
             UPDATE admin_work_items SET lease_until_utc = @leaseUntil
             WHERE id = @id AND lease_token = @token AND status = 'processing';
             """;
-        command.Parameters.AddWithValue("@leaseUntil", DateTimeOffset.UtcNow.Add(WorkLeaseDuration).ToString("O"));
+        command.Parameters.AddWithValue("@leaseUntil", CanonicalTimestamp.FormatUtc(DateTimeOffset.UtcNow.Add(WorkLeaseDuration)));
         command.Parameters.AddWithValue("@id", lease.WorkItemId);
         command.Parameters.AddWithValue("@token", lease.FencingToken);
         return await command.ExecuteNonQueryAsync(cancellationToken) == 1;
@@ -798,7 +821,7 @@ public sealed class AdminIngestionStore
               AND attempt_count = @expectedAttempt
             RETURNING attempt_count;
             """;
-        command.Parameters.AddWithValue("@leaseUntil", now.Add(WorkLeaseDuration).ToString("O"));
+        command.Parameters.AddWithValue("@leaseUntil", CanonicalTimestamp.FormatUtc(now.Add(WorkLeaseDuration)));
         command.Parameters.AddWithValue("@id", lease.WorkItemId);
         command.Parameters.AddWithValue("@token", lease.FencingToken);
         command.Parameters.AddWithValue("@expectedAttempt", lease.Attempt);
@@ -858,9 +881,9 @@ public sealed class AdminIngestionStore
                 completed_at_utc = NULL
             WHERE id = @id AND lease_token = @token AND status = 'processing';
             """;
-        work.Parameters.AddWithValue("@due", now.Add(retryDelay).ToString("O"));
+        work.Parameters.AddWithValue("@due", CanonicalTimestamp.FormatUtc(now.Add(retryDelay)));
         work.Parameters.AddWithValue("@error", error.Code);
-        work.Parameters.AddWithValue("@now", now.ToString("O"));
+        work.Parameters.AddWithValue("@now", CanonicalTimestamp.FormatUtc(now));
         work.Parameters.AddWithValue("@id", lease.WorkItemId);
         work.Parameters.AddWithValue("@token", lease.FencingToken);
         var rows = await work.ExecuteNonQueryAsync(cancellationToken);
@@ -984,7 +1007,7 @@ public sealed class AdminIngestionStore
         insert.Parameters.AddWithValue("@key", runKey);
         insert.Parameters.AddWithValue("@kind", kind);
         insert.Parameters.AddWithValue("@source", (object?)source ?? DBNull.Value);
-        insert.Parameters.AddWithValue("@created", now.ToString("O"));
+        insert.Parameters.AddWithValue("@created", CanonicalTimestamp.FormatUtc(now));
         await insert.ExecuteNonQueryAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);
         return (await GetRunAsync(runKey, cancellationToken))!;
@@ -1012,7 +1035,7 @@ public sealed class AdminIngestionStore
         insert.Parameters.AddWithValue("@kind", kind);
         insert.Parameters.AddWithValue("@source", (object?)source ?? DBNull.Value);
         insert.Parameters.AddWithValue("@jobId", (object?)hangfireJobId ?? DBNull.Value);
-        insert.Parameters.AddWithValue("@created", now.ToString("O"));
+        insert.Parameters.AddWithValue("@created", CanonicalTimestamp.FormatUtc(now));
         await insert.ExecuteNonQueryAsync(cancellationToken);
 
         using var update = connection.CreateCommand();
@@ -1024,7 +1047,7 @@ public sealed class AdminIngestionStore
             WHERE logical_run_key = @key AND status = 'queued';
             """;
         update.Parameters.AddWithValue("@token", token);
-        update.Parameters.AddWithValue("@now", now.ToString("O"));
+        update.Parameters.AddWithValue("@now", CanonicalTimestamp.FormatUtc(now));
         update.Parameters.AddWithValue("@jobId", (object?)hangfireJobId ?? DBNull.Value);
         update.Parameters.AddWithValue("@key", logicalRunKey);
         var updated = await update.ExecuteNonQueryAsync(cancellationToken);
@@ -1073,7 +1096,7 @@ public sealed class AdminIngestionStore
             WHERE logical_run_key = @key AND fence_token = @token AND status = 'running';
             """;
         command.Parameters.AddWithValue("@status", status);
-        command.Parameters.AddWithValue("@now", DateTimeOffset.UtcNow.ToString("O"));
+        command.Parameters.AddWithValue("@now", CanonicalTimestamp.NowUtcIso());
         command.Parameters.AddWithValue("@error", (object?)errorCode ?? DBNull.Value);
         command.Parameters.AddWithValue("@items", itemsProcessed);
         command.Parameters.AddWithValue("@key", lease.LogicalRunKey);
@@ -1109,7 +1132,7 @@ public sealed class AdminIngestionStore
             SET status = 'failed', finished_at_utc = @now, error_code = @error
             WHERE logical_run_key = @key AND status = 'queued';
             """;
-        command.Parameters.AddWithValue("@now", DateTimeOffset.UtcNow.ToString("O"));
+        command.Parameters.AddWithValue("@now", CanonicalTimestamp.NowUtcIso());
         command.Parameters.AddWithValue("@error", errorCode);
         command.Parameters.AddWithValue("@key", logicalRunKey);
         await command.ExecuteNonQueryAsync(cancellationToken);
@@ -1124,8 +1147,8 @@ public sealed class AdminIngestionStore
             SET status = 'failed', finished_at_utc = @now, error_code = 'INGEST-JOB-002'
             WHERE status = 'running' AND started_at_utc <= @cutoff;
             """;
-        command.Parameters.AddWithValue("@now", DateTimeOffset.UtcNow.ToString("O"));
-        command.Parameters.AddWithValue("@cutoff", DateTimeOffset.UtcNow.Subtract(TimeSpan.FromMinutes(10)).ToString("O"));
+        command.Parameters.AddWithValue("@now", CanonicalTimestamp.NowUtcIso());
+        command.Parameters.AddWithValue("@cutoff", CanonicalTimestamp.FormatUtc(DateTimeOffset.UtcNow.Subtract(TimeSpan.FromMinutes(10))));
         await command.ExecuteNonQueryAsync(cancellationToken);
     }
 
@@ -1197,7 +1220,7 @@ public sealed class AdminIngestionStore
         var value = await command.ExecuteScalarAsync(cancellationToken);
         return value is null or DBNull
             ? null
-            : Enum.Parse<TrackingState>(value.ToString()!, ignoreCase: true);
+            : CanonicalEnum.TryParseOrDefault(value.ToString(), TrackingState.Active);
     }
 
     private async Task UpsertSummaryAsync(
@@ -1207,52 +1230,17 @@ public sealed class AdminIngestionStore
         DateTimeOffset now,
         CancellationToken cancellationToken)
     {
-        var internalId = InternalId(summary.Source, summary.ProjectId);
-        using var command = connection.CreateCommand();
-        command.Transaction = transaction;
-        command.CommandText = """
-            INSERT INTO projects
-                (project_id, source_id, site_project_id, title, url, client_name, client_meta,
-                 publish_time_number, publish_time_text, proposal_count, proposal_count_text,
-                 description, budget, delivery_days, project_status, is_unread,
-                 enrichment_status, discovered_at)
-            VALUES
-                (@projectId, @source, @siteProjectId, @title, @url, @clientName, @clientMeta,
-                 @publishNumber, @publishText, @proposalCount, @proposalText,
-                 @description, @budget, @deliveryDays, @status, @unread,
-                 @enrichmentStatus, @discovered)
-            ON CONFLICT(source_id, site_project_id) DO UPDATE SET
-                title = excluded.title,
-                url = excluded.url,
-                client_name = excluded.client_name,
-                client_meta = excluded.client_meta,
-                publish_time_number = excluded.publish_time_number,
-                publish_time_text = excluded.publish_time_text,
-                proposal_count = excluded.proposal_count,
-                proposal_count_text = excluded.proposal_count_text,
-                description = CASE
-                    WHEN projects.enrichment_status = 'Enriched' AND projects.description <> '' THEN projects.description
-                    WHEN excluded.description = '' THEN projects.description
-                    ELSE excluded.description
-                END,
-                budget = COALESCE(excluded.budget, projects.budget),
-                delivery_days = COALESCE(excluded.delivery_days, projects.delivery_days),
-                project_status = COALESCE(excluded.project_status, projects.project_status);
-            """;
-        AddSummaryParameters(command, summary, internalId, now);
-        await command.ExecuteNonQueryAsync(cancellationToken);
+        if (summary.DiscoveredAt == default)
+        {
+            summary.DiscoveredAt = now;
+        }
 
-        using var fts = connection.CreateCommand();
-        fts.Transaction = transaction;
-        fts.CommandText = """
-            DELETE FROM projects_fts WHERE project_id = @projectId;
-            INSERT INTO projects_fts (project_id, title, description, skills)
-            SELECT project_id, title, COALESCE(description, ''),
-                   COALESCE((SELECT group_concat(name, ' ') FROM project_skills WHERE project_id = @projectId), '')
-            FROM projects WHERE project_id = @projectId;
-            """;
-        fts.Parameters.AddWithValue("@projectId", internalId);
-        await fts.ExecuteNonQueryAsync(cancellationToken);
+        var result = await _projects.InsertSummaryAsync(
+            summary,
+            ProjectSummaryWritePolicy.UpsertMutableFields,
+            new DbWriteContext(connection, transaction),
+            cancellationToken);
+        EnsureOk(result);
     }
 
     private static async Task UpsertListingStateAsync(
@@ -1290,7 +1278,7 @@ public sealed class AdminIngestionStore
             """;
         command.Parameters.AddWithValue("@source", key.Source.Value);
         command.Parameters.AddWithValue("@project", key.ProjectId);
-        command.Parameters.AddWithValue("@now", now.ToString("O"));
+        command.Parameters.AddWithValue("@now", CanonicalTimestamp.FormatUtc(now));
         command.Parameters.AddWithValue("@status", (object?)summary.ProjectStatus ?? DBNull.Value);
         command.Parameters.AddWithValue("@proposals", summary.ProposalCount);
         command.Parameters.AddWithValue("@reopened", reopened ? 1 : 0);
@@ -1323,7 +1311,7 @@ public sealed class AdminIngestionStore
               AND kind = 'lifecycle'
               AND status = 'failed';
             """;
-        command.Parameters.AddWithValue("@now", now.ToString("O"));
+        command.Parameters.AddWithValue("@now", CanonicalTimestamp.FormatUtc(now));
         command.Parameters.AddWithValue("@source", key.Source.Value);
         command.Parameters.AddWithValue("@project", key.ProjectId);
         await command.ExecuteNonQueryAsync(cancellationToken);
@@ -1359,165 +1347,48 @@ public sealed class AdminIngestionStore
             """;
         command.Parameters.AddWithValue("@source", key.Source.Value);
         command.Parameters.AddWithValue("@project", key.ProjectId);
-        command.Parameters.AddWithValue("@now", now.ToString("O"));
+        command.Parameters.AddWithValue("@now", CanonicalTimestamp.FormatUtc(now));
         command.Parameters.AddWithValue("@reset", resetAttempts ? 1 : 0);
         await command.ExecuteNonQueryAsync(cancellationToken);
     }
 
-    private static async Task MarkProjectEnrichmentFailedAsync(
-        SqliteConnection connection,
-        SqliteTransaction transaction,
+    private async Task MarkProjectEnrichmentFailedAsync(
+        DbWriteContext writeContext,
         SourceProjectId key,
         DomainError error,
+        bool terminal,
         CancellationToken cancellationToken)
     {
-        using var command = connection.CreateCommand();
-        command.Transaction = transaction;
-        command.CommandText = """
-            UPDATE projects
-            SET enrichment_status = 'Failed',
-                enrichment_error = @detail,
-                enrichment_error_at = @at
-            WHERE source_id = @source AND site_project_id = @project;
-            """;
-        command.Parameters.AddWithValue("@source", key.Source.Value);
-        command.Parameters.AddWithValue("@project", key.ProjectId);
-        command.Parameters.AddWithValue("@detail", error.PersistenceDetail());
-        command.Parameters.AddWithValue("@at", DateTimeOffset.UtcNow.ToString("O"));
-        await command.ExecuteNonQueryAsync(cancellationToken);
+        var result = await _projects.MarkEnrichmentFailedAsync(
+            key,
+            error,
+            terminal,
+            writeContext,
+            cancellationToken);
+        EnsureOk(result);
     }
 
     private async Task UpsertOwnerAsync(
-        SqliteConnection connection,
-        SqliteTransaction transaction,
+        DbWriteContext writeContext,
         Owner owner,
         DateTimeOffset now,
         CancellationToken cancellationToken)
     {
-        using var command = connection.CreateCommand();
-        command.Transaction = transaction;
-        command.CommandText = """
-            INSERT INTO owners
-                (owner_id, source_id, name, profile_url, avatar_url, rating,
-                 completed_projects_count, hiring_rate_percent, registered_at,
-                 open_projects_count, in_progress_projects_count,
-                 ongoing_communications_count, last_seen_at)
-            VALUES
-                (@ownerId, @source, @name, @profile, @avatar, @rating,
-                 @completed, @hiringRate, @registeredAt, @openProjects,
-                 @inProgress, @communications, @lastSeen)
-            ON CONFLICT(source_id, owner_id) DO UPDATE SET
-                last_seen_at = excluded.last_seen_at,
-                rating = excluded.rating,
-                completed_projects_count = excluded.completed_projects_count,
-                hiring_rate_percent = excluded.hiring_rate_percent,
-                registered_at = excluded.registered_at,
-                open_projects_count = excluded.open_projects_count,
-                in_progress_projects_count = excluded.in_progress_projects_count,
-                ongoing_communications_count = excluded.ongoing_communications_count;
-            """;
-        command.Parameters.AddWithValue("@ownerId", InternalId(owner.Source, owner.OwnerId));
-        command.Parameters.AddWithValue("@source", owner.Source.Value);
-        command.Parameters.AddWithValue("@name", owner.Name);
-        command.Parameters.AddWithValue("@profile", (object?)owner.ProfileUrl ?? DBNull.Value);
-        command.Parameters.AddWithValue("@avatar", (object?)owner.AvatarUrl ?? DBNull.Value);
-        command.Parameters.AddWithValue("@rating", (object?)owner.Rating ?? DBNull.Value);
-        command.Parameters.AddWithValue("@completed", (object?)owner.CompletedProjectsCount ?? DBNull.Value);
-        command.Parameters.AddWithValue("@hiringRate", (object?)owner.HiringRatePercent ?? DBNull.Value);
-        command.Parameters.AddWithValue("@registeredAt", (object?)owner.RegisteredAt ?? DBNull.Value);
-        command.Parameters.AddWithValue("@openProjects", (object?)owner.OpenProjectsCount ?? DBNull.Value);
-        command.Parameters.AddWithValue("@inProgress", (object?)owner.InProgressProjectsCount ?? DBNull.Value);
-        command.Parameters.AddWithValue("@communications", (object?)owner.OngoingCommunicationsCount ?? DBNull.Value);
-        command.Parameters.AddWithValue("@lastSeen", now.ToString("O"));
-        await command.ExecuteNonQueryAsync(cancellationToken);
+        var result = await _owners.UpsertAsync(owner, writeContext, now, cancellationToken);
+        EnsureOk(result);
     }
 
     private async Task UpsertDetailsProjectAsync(
-        SqliteConnection connection,
-        SqliteTransaction transaction,
+        DbWriteContext writeContext,
         ProjectDetails details,
-        DateTimeOffset now,
         CancellationToken cancellationToken)
     {
-        var internalId = InternalId(details.Source, details.ProjectId);
-        var internalOwnerId = details.Owner.OwnerId > 0
-            ? InternalId(details.Owner.Source, details.Owner.OwnerId)
-            : (long?)null;
-        using var command = connection.CreateCommand();
-        command.Transaction = transaction;
-        command.CommandText = """
-            INSERT INTO projects
-                (project_id, source_id, site_project_id, title, url, client_name,
-                 publish_time_number, publish_time_text, proposal_count, proposal_count_text,
-                 description, budget, project_type, renewal_period, delivery_days, project_status,
-                 executor_name, owner_id, enrichment_status, discovered_at, enriched_at)
-            VALUES
-                (@projectId, @source, @siteProjectId, @title, @url, @clientName,
-                 @publishNumber, @publishText, @proposalCount, @proposalText,
-                 @description, @budget, @projectType, @renewalPeriod, @deliveryDays, @status,
-                 @executor, @ownerId, @enrichmentStatus, @discovered, @enriched)
-            ON CONFLICT(source_id, site_project_id) DO UPDATE SET
-                title = excluded.title,
-                url = excluded.url,
-                client_name = excluded.client_name,
-                publish_time_number = CASE WHEN excluded.publish_time_number = 0 THEN projects.publish_time_number ELSE excluded.publish_time_number END,
-                publish_time_text = CASE WHEN excluded.publish_time_text = '' THEN projects.publish_time_text ELSE excluded.publish_time_text END,
-                proposal_count = CASE WHEN excluded.proposal_count = 0 THEN projects.proposal_count ELSE excluded.proposal_count END,
-                proposal_count_text = CASE WHEN excluded.proposal_count_text = '' THEN projects.proposal_count_text ELSE excluded.proposal_count_text END,
-                description = excluded.description,
-                budget = excluded.budget,
-                project_type = excluded.project_type,
-                renewal_period = excluded.renewal_period,
-                delivery_days = excluded.delivery_days,
-                project_status = COALESCE(excluded.project_status, projects.project_status),
-                executor_name = excluded.executor_name,
-                owner_id = excluded.owner_id,
-                enrichment_status = excluded.enrichment_status,
-                enrichment_error = NULL,
-                enrichment_error_at = NULL,
-                enriched_at = excluded.enriched_at;
-            """;
-        command.Parameters.AddWithValue("@projectId", internalId);
-        command.Parameters.AddWithValue("@source", details.Source.Value);
-        command.Parameters.AddWithValue("@siteProjectId", details.ProjectId);
-        command.Parameters.AddWithValue("@title", details.Title);
-        command.Parameters.AddWithValue("@url", details.Url);
-        command.Parameters.AddWithValue("@clientName", details.Owner.Name);
-        command.Parameters.AddWithValue("@publishNumber", details.PublishTimeNumber);
-        command.Parameters.AddWithValue("@publishText", details.PublishTimeText);
-        command.Parameters.AddWithValue("@proposalCount", details.ProposalCount);
-        command.Parameters.AddWithValue("@proposalText", details.ProposalCountText);
-        command.Parameters.AddWithValue("@description", details.Description);
-        command.Parameters.AddWithValue("@budget", (object?)details.Budget ?? DBNull.Value);
-        command.Parameters.AddWithValue("@projectType", (object?)details.ProjectType ?? DBNull.Value);
-        command.Parameters.AddWithValue("@renewalPeriod", (object?)details.RenewalPeriod ?? DBNull.Value);
-        command.Parameters.AddWithValue("@deliveryDays", (object?)details.DeliveryDays ?? DBNull.Value);
-        command.Parameters.AddWithValue("@status", (object?)details.ProjectStatus ?? DBNull.Value);
-        command.Parameters.AddWithValue("@executor", (object?)details.ExecutorName ?? DBNull.Value);
-        command.Parameters.AddWithValue("@ownerId", (object?)internalOwnerId ?? DBNull.Value);
-        command.Parameters.AddWithValue("@enrichmentStatus", details.EnrichmentStatus.ToString());
-        command.Parameters.AddWithValue("@discovered", details.DiscoveredAt == default ? now.ToString("O") : details.DiscoveredAt.ToString("O"));
-        command.Parameters.AddWithValue("@enriched", (object?)details.EnrichedAt?.ToString("O") ?? DBNull.Value);
-        await command.ExecuteNonQueryAsync(cancellationToken);
-    }
-
-    private static async Task RefreshProjectFtsAsync(
-        SqliteConnection connection,
-        SqliteTransaction transaction,
-        long projectId,
-        CancellationToken cancellationToken)
-    {
-        using var fts = connection.CreateCommand();
-        fts.Transaction = transaction;
-        fts.CommandText = """
-            DELETE FROM projects_fts WHERE project_id = @projectId;
-            INSERT INTO projects_fts (project_id, title, description, skills)
-            SELECT project_id, title, COALESCE(description, ''),
-                   COALESCE((SELECT group_concat(name, ' ') FROM project_skills WHERE project_id = @projectId), '')
-            FROM projects WHERE project_id = @projectId;
-            """;
-        fts.Parameters.AddWithValue("@projectId", projectId);
-        await fts.ExecuteNonQueryAsync(cancellationToken);
+        var result = await _projects.UpsertDetailsAsync(
+            details,
+            ProjectDetailsWritePolicy.PreserveExistingStatus,
+            writeContext,
+            cancellationToken);
+        EnsureOk(result);
     }
 
     public async Task RecordTelemetryEventAsync(
@@ -1535,154 +1406,86 @@ public sealed class AdminIngestionStore
             """;
         command.Parameters.AddWithValue("@source", source.Value);
         command.Parameters.AddWithValue("@eventType", eventType);
-        command.Parameters.AddWithValue("@occurredAt", DateTimeOffset.UtcNow.ToString("O"));
+        command.Parameters.AddWithValue("@occurredAt", CanonicalTimestamp.NowUtcIso());
         command.Parameters.AddWithValue("@severity", severity);
         command.Parameters.AddWithValue("@payload", payloadJson);
         await command.ExecuteNonQueryAsync(cancellationToken);
     }
 
-    private static async Task ReplaceBiddersAndObservationsAsync(
-        SqliteConnection connection,
-        SqliteTransaction transaction,
+    private async Task ReplaceBiddersAndObservationsAsync(
+        DbWriteContext writeContext,
         SourceProjectId key,
         ProjectDetails details,
         DateTimeOffset observedAtUtc,
         CancellationToken cancellationToken)
     {
-        using (var del = connection.CreateCommand())
-        {
-            del.Transaction = transaction;
-            del.CommandText = "DELETE FROM project_bidders WHERE source_id = @source AND site_project_id = @project;";
-            del.Parameters.AddWithValue("@source", key.Source.Value);
-            del.Parameters.AddWithValue("@project", key.ProjectId);
-            await del.ExecuteNonQueryAsync(cancellationToken);
-        }
+        var biddersResult = await _bidders.ReplaceForProjectAsync(
+            key.Source,
+            key.ProjectId,
+            details.Bidders,
+            observedAtUtc,
+            writeContext,
+            cancellationToken);
+        EnsureOk(biddersResult);
 
-        var observedIso = observedAtUtc.ToString("O");
+        var observedIso = CanonicalTimestamp.FormatUtc(observedAtUtc);
+        var recordBidHistory = _featureFlags.IsEnabled(FeatureFlags.CoreBidHistory);
         foreach (var bidder in details.Bidders)
         {
-            using (var upsertBidder = connection.CreateCommand())
+            if (recordBidHistory)
             {
-                upsertBidder.Transaction = transaction;
-                upsertBidder.CommandText = """
-                    INSERT INTO project_bidders
-                        (source_id, site_project_id, performer_key, display_name, bid_amount, delivered_days, state, bid_text, seen_at)
+                using var insertObservation = writeContext.Connection.CreateCommand();
+                insertObservation.Transaction = writeContext.Transaction;
+                insertObservation.CommandText = """
+                    INSERT OR IGNORE INTO project_bid_observations
+                        (source_id, site_project_id, performer_key, display_name, bid_amount,
+                         bid_amount_text, delivered_days, state, observed_at_utc, payload_json)
                     VALUES
-                        (@source, @project, @key, @name, @amount, @days, @state, @text, @seen)
-                    ON CONFLICT(source_id, site_project_id, performer_key) DO UPDATE SET
-                        display_name = excluded.display_name,
-                        bid_amount = excluded.bid_amount,
-                        delivered_days = excluded.delivered_days,
-                        state = excluded.state,
-                        bid_text = excluded.bid_text,
-                        seen_at = excluded.seen_at;
+                        (@source, @project, @key, @name, @amount, @amountText, @days, @state, @observed, @payload);
                     """;
-                upsertBidder.Parameters.AddWithValue("@source", key.Source.Value);
-                upsertBidder.Parameters.AddWithValue("@project", key.ProjectId);
-                upsertBidder.Parameters.AddWithValue("@key", bidder.PerformerKey);
-                upsertBidder.Parameters.AddWithValue("@name", (object?)bidder.DisplayName ?? DBNull.Value);
-                upsertBidder.Parameters.AddWithValue("@amount", (object?)bidder.BidAmount ?? DBNull.Value);
-                upsertBidder.Parameters.AddWithValue("@days", (object?)bidder.DeliveredDays ?? DBNull.Value);
-                upsertBidder.Parameters.AddWithValue("@state", (object?)bidder.State ?? DBNull.Value);
-                upsertBidder.Parameters.AddWithValue("@text", (object?)bidder.BidText ?? DBNull.Value);
-                upsertBidder.Parameters.AddWithValue("@seen", observedIso);
-                await upsertBidder.ExecuteNonQueryAsync(cancellationToken);
-            }
-
-            using (var insertBid = connection.CreateCommand())
-            {
-                insertBid.Transaction = transaction;
-                insertBid.CommandText = """
-                    INSERT OR IGNORE INTO project_bids
-                        (source_id, site_project_id, bidder_key, bid_amount_text, bid_days, observed_at, payload_json)
-                    VALUES
-                        (@source, @project, @key, @amountText, @days, @observed, @payload);
-                    """;
-                insertBid.Parameters.AddWithValue("@source", key.Source.Value);
-                insertBid.Parameters.AddWithValue("@project", key.ProjectId);
-                insertBid.Parameters.AddWithValue("@key", bidder.PerformerKey);
-                insertBid.Parameters.AddWithValue("@amountText", bidder.BidAmount.HasValue ? bidder.BidAmount.Value.ToString(System.Globalization.CultureInfo.InvariantCulture) : DBNull.Value);
-                insertBid.Parameters.AddWithValue("@days", (object?)bidder.DeliveredDays ?? DBNull.Value);
-                insertBid.Parameters.AddWithValue("@observed", observedIso);
-                insertBid.Parameters.AddWithValue("@payload", System.Text.Json.JsonSerializer.Serialize(new
+                insertObservation.Parameters.AddWithValue("@source", key.Source.Value);
+                insertObservation.Parameters.AddWithValue("@project", key.ProjectId);
+                insertObservation.Parameters.AddWithValue("@key", bidder.PerformerKey);
+                insertObservation.Parameters.AddWithValue("@name", (object?)bidder.DisplayName ?? DBNull.Value);
+                insertObservation.Parameters.AddWithValue("@amount", (object?)bidder.BidAmount ?? DBNull.Value);
+                insertObservation.Parameters.AddWithValue("@amountText", bidder.BidAmount.HasValue
+                    ? bidder.BidAmount.Value.ToString(CultureInfo.InvariantCulture)
+                    : DBNull.Value);
+                insertObservation.Parameters.AddWithValue("@days", (object?)bidder.DeliveredDays ?? DBNull.Value);
+                insertObservation.Parameters.AddWithValue("@state", (object?)bidder.State ?? DBNull.Value);
+                insertObservation.Parameters.AddWithValue("@observed", observedIso);
+                insertObservation.Parameters.AddWithValue("@payload", JsonSerializer.Serialize(new
                 {
                     amount = bidder.BidAmount,
                     days = bidder.DeliveredDays,
                     state = bidder.State
                 }));
-                await insertBid.ExecuteNonQueryAsync(cancellationToken);
+                await insertObservation.ExecuteNonQueryAsync(cancellationToken);
             }
 
             if (bidder.IsResolvedIdentity)
             {
-                using var upsertPerformer = connection.CreateCommand();
-                upsertPerformer.Transaction = transaction;
-                upsertPerformer.CommandText = """
-                    INSERT INTO performers (source_id, performer_key, display_name, last_seen_at)
-                    VALUES (@source, @key, @name, @seen)
-                    ON CONFLICT(source_id, performer_key) DO UPDATE SET
-                        display_name = COALESCE(excluded.display_name, performers.display_name),
-                        last_seen_at = excluded.last_seen_at;
-                    """;
-                upsertPerformer.Parameters.AddWithValue("@source", key.Source.Value);
-                upsertPerformer.Parameters.AddWithValue("@key", bidder.PerformerKey);
-                upsertPerformer.Parameters.AddWithValue("@name", (object?)bidder.DisplayName ?? DBNull.Value);
-                upsertPerformer.Parameters.AddWithValue("@seen", observedIso);
-                await upsertPerformer.ExecuteNonQueryAsync(cancellationToken);
+                var performerResult = await _performers.UpsertAsync(
+                    new Performer
+                    {
+                        Source = key.Source,
+                        PerformerKey = bidder.PerformerKey,
+                        DisplayName = bidder.DisplayName ?? string.Empty,
+                        LastSeenAt = observedAtUtc,
+                    },
+                    PerformerUpsertPolicy.PreferIncomingDisplayName,
+                    writeContext,
+                    cancellationToken);
+                EnsureOk(performerResult);
             }
         }
     }
 
-    private async Task ReplaceSkillsAndAssetsAsync(
-        SqliteConnection connection,
-        SqliteTransaction transaction,
-        SourceProjectId key,
-        ProjectDetails details,
-        CancellationToken cancellationToken)
+    private static void EnsureOk<T>(Result<T> result)
     {
-        var internalId = InternalId(key.Source, key.ProjectId);
-        using var delete = connection.CreateCommand();
-        delete.Transaction = transaction;
-        delete.CommandText = """
-            DELETE FROM project_skills WHERE project_id = @projectId;
-            DELETE FROM assets WHERE project_id = @projectId;
-            """;
-        delete.Parameters.AddWithValue("@projectId", internalId);
-        await delete.ExecuteNonQueryAsync(cancellationToken);
-
-        foreach (var skill in details.Skills)
+        if (result.IsError)
         {
-            using var command = connection.CreateCommand();
-            command.Transaction = transaction;
-            command.CommandText = "INSERT INTO project_skills (project_id, name, url) VALUES (@projectId, @name, @url);";
-            command.Parameters.AddWithValue("@projectId", internalId);
-            command.Parameters.AddWithValue("@name", skill.Name);
-            command.Parameters.AddWithValue("@url", (object?)skill.Url ?? DBNull.Value);
-            await command.ExecuteNonQueryAsync(cancellationToken);
-        }
-
-        foreach (var asset in details.Attachments)
-        {
-            using var command = connection.CreateCommand();
-            command.Transaction = transaction;
-            command.CommandText = """
-                INSERT INTO assets
-                    (project_id, file_name, url, raw_url, local_path, size_bytes,
-                     extension, requires_auth, size_text)
-                VALUES
-                    (@projectId, @fileName, @url, @rawUrl, @localPath, @size,
-                     @extension, @requiresAuth, @sizeText);
-                """;
-            command.Parameters.AddWithValue("@projectId", internalId);
-            command.Parameters.AddWithValue("@fileName", asset.FileName);
-            command.Parameters.AddWithValue("@url", (object?)asset.Url ?? DBNull.Value);
-            command.Parameters.AddWithValue("@rawUrl", (object?)asset.RawUrl ?? DBNull.Value);
-            command.Parameters.AddWithValue("@localPath", (object?)asset.LocalPath ?? DBNull.Value);
-            command.Parameters.AddWithValue("@size", (object?)asset.SizeBytes ?? DBNull.Value);
-            command.Parameters.AddWithValue("@extension", (object?)asset.Extension ?? DBNull.Value);
-            command.Parameters.AddWithValue("@requiresAuth", asset.RequiresAuth ? 1 : 0);
-            command.Parameters.AddWithValue("@sizeText", (object?)asset.SizeText ?? DBNull.Value);
-            await command.ExecuteNonQueryAsync(cancellationToken);
+            throw new InvalidOperationException(result.Error.InternalMessage);
         }
     }
 
@@ -1720,8 +1523,8 @@ public sealed class AdminIngestionStore
         command.Parameters.AddWithValue("@interval", decision.IntervalMinutes);
         command.Parameters.AddWithValue("@unchanged", decision.UnchangedStreak);
         command.Parameters.AddWithValue("@failed", enrichmentFailed ? 1 : 0);
-        command.Parameters.AddWithValue("@next", enrichmentFailed ? DBNull.Value : (object?)decision.NextCheckAtUtc?.ToString("O") ?? DBNull.Value);
-        command.Parameters.AddWithValue("@observed", lease.ObservedAtUtc.ToString("O"));
+        command.Parameters.AddWithValue("@next", enrichmentFailed ? DBNull.Value : (object?)CanonicalTimestamp.FormatUtcOrNull(decision.NextCheckAtUtc) ?? DBNull.Value);
+        command.Parameters.AddWithValue("@observed", CanonicalTimestamp.FormatUtc(lease.ObservedAtUtc));
         command.Parameters.AddWithValue("@error", enrichmentFailed ? IngestionErrors.DetailsIncomplete().Code : DBNull.Value);
         command.Parameters.AddWithValue("@source", lease.Source.Value);
         command.Parameters.AddWithValue("@project", lease.ProjectId);
@@ -1765,7 +1568,7 @@ public sealed class AdminIngestionStore
         command.Parameters.AddWithValue("@source", key.Source.Value);
         command.Parameters.AddWithValue("@siteProjectId", key.ProjectId);
         command.Parameters.AddWithValue("@projectId", InternalId(key.Source, key.ProjectId));
-        command.Parameters.AddWithValue("@observed", observedAtUtc.ToString("O"));
+        command.Parameters.AddWithValue("@observed", CanonicalTimestamp.FormatUtc(observedAtUtc));
         command.Parameters.AddWithValue("@status", (object?)status ?? DBNull.Value);
         command.Parameters.AddWithValue("@proposals", proposalCount);
         command.Parameters.AddWithValue("@budget", (object?)budget ?? DBNull.Value);
@@ -1811,7 +1614,7 @@ public sealed class AdminIngestionStore
         command.Parameters.AddWithValue("@previousState", (object?)previousState ?? DBNull.Value);
         command.Parameters.AddWithValue("@newState", (object?)newState ?? DBNull.Value);
         command.Parameters.AddWithValue("@token", evidenceToken);
-        command.Parameters.AddWithValue("@observed", observedAtUtc.ToString("O"));
+        command.Parameters.AddWithValue("@observed", CanonicalTimestamp.FormatUtc(observedAtUtc));
         command.Parameters.AddWithValue("@error", (object?)errorCode ?? DBNull.Value);
         await command.ExecuteNonQueryAsync(cancellationToken);
     }
@@ -1829,7 +1632,7 @@ public sealed class AdminIngestionStore
             UPDATE admin_work_items SET lease_until_utc = @leaseUntil
             WHERE id = @id AND lease_token = @token AND status = 'processing';
             """;
-        command.Parameters.AddWithValue("@leaseUntil", now.Add(WorkLeaseDuration).ToString("O"));
+        command.Parameters.AddWithValue("@leaseUntil", CanonicalTimestamp.FormatUtc(now.Add(WorkLeaseDuration)));
         command.Parameters.AddWithValue("@id", lease.WorkItemId);
         command.Parameters.AddWithValue("@token", lease.FencingToken);
         return await command.ExecuteNonQueryAsync(cancellationToken) == 1;
@@ -1837,28 +1640,6 @@ public sealed class AdminIngestionStore
 
     private long InternalId(SourceId source, long siteProjectId) =>
         _registry.ToInternalId(new SourceProjectId(source, siteProjectId));
-
-    private static void AddSummaryParameters(SqliteCommand command, ProjectSummary summary, long internalId, DateTimeOffset now)
-    {
-        command.Parameters.AddWithValue("@projectId", internalId);
-        command.Parameters.AddWithValue("@source", summary.Source.Value);
-        command.Parameters.AddWithValue("@siteProjectId", summary.ProjectId);
-        command.Parameters.AddWithValue("@title", summary.Title);
-        command.Parameters.AddWithValue("@url", summary.Url);
-        command.Parameters.AddWithValue("@clientName", summary.ClientName);
-        command.Parameters.AddWithValue("@clientMeta", (object?)summary.ClientMeta ?? DBNull.Value);
-        command.Parameters.AddWithValue("@publishNumber", summary.PublishTimeNumber);
-        command.Parameters.AddWithValue("@publishText", summary.PublishTimeText);
-        command.Parameters.AddWithValue("@proposalCount", summary.ProposalCount);
-        command.Parameters.AddWithValue("@proposalText", summary.ProposalCountText);
-        command.Parameters.AddWithValue("@description", summary.Description);
-        command.Parameters.AddWithValue("@budget", (object?)summary.Budget ?? DBNull.Value);
-        command.Parameters.AddWithValue("@deliveryDays", (object?)summary.DeliveryDays ?? DBNull.Value);
-        command.Parameters.AddWithValue("@status", (object?)summary.ProjectStatus ?? DBNull.Value);
-        command.Parameters.AddWithValue("@unread", summary.IsUnread ? 1 : 0);
-        command.Parameters.AddWithValue("@enrichmentStatus", summary.EnrichmentStatus.ToString());
-        command.Parameters.AddWithValue("@discovered", now.ToString("O"));
-    }
 
     private static string SummaryHash(ProjectSummary summary) =>
         Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(summary.Description))).ToLowerInvariant();
@@ -1925,7 +1706,7 @@ public sealed class AdminIngestionStore
         errorCode is "HTTP-002" or "INGEST-RATE-002";
 
     private static DateTimeOffset ParseDate(string value) =>
-        DateTimeOffset.Parse(value, CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind);
+        CanonicalTimestamp.ParseUtcOrDefault(value, DateTimeOffset.UnixEpoch);
 
     private static JobRunSnapshot ReadRun(SqliteDataReader reader) => new(
         reader.GetString(0),

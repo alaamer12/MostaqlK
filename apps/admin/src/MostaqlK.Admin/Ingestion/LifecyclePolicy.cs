@@ -1,4 +1,5 @@
 using MostaqlK.Admin.Components;
+using MostaqlK.Core.Shorthands;
 using MostaqlK.Core.Sources;
 using MostaqlK.Models;
 
@@ -147,8 +148,7 @@ public static class LifecyclePolicy
         }
 
         var pressure = dueCount >= 100 ? 1.75 : dueCount >= 30 ? 1.35 : 1.0;
-        var jitter = 1.0 - jitterFraction + (Random.Shared.NextDouble() * (2 * jitterFraction));
-        var interval = Math.Clamp(baseMinutes * pressure * jitter, minIntervalMinutes, MaxIntervalMinutes);
+        var interval = Math.Clamp(Jitter.Apply(baseMinutes * pressure, jitterFraction), minIntervalMinutes, MaxIntervalMinutes);
 
         return new LifecycleDecision(
             TrackingState.Active,

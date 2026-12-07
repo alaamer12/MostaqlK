@@ -4,9 +4,10 @@ using MostaqlK.Admin.Configuration;
 using MostaqlK.Admin.Contracts;
 using MostaqlK.Admin.Services;
 using MostaqlK.Core;
+using MostaqlK.Core.Primitives;
 using MostaqlK.Core.Sources;
-
 using MostaqlK.Services.Diagnostics;
+
 namespace MostaqlK.Admin.Analytics;
 
 public interface IStreamingExportService : IExportService
@@ -205,7 +206,7 @@ public sealed class ExportService(
             }
 
             Directory.CreateDirectory(_tempDirectory);
-            var format = request.Format.Trim().ToLowerInvariant();
+            var format = TextNormalization.CanonicalKey(request.Format);
             tempPath = Path.Combine(_tempDirectory, $".{Guid.NewGuid():N}.{format}.tmp");
             activeRegistration = AnalyticsTemporaryFiles.Register(tempPath);
             var fileName = ExportQueryCatalog.SafeFileName(scope.Page, scope.SourceValue, format, startedAt);
@@ -396,8 +397,8 @@ public sealed class ExportService(
 
     private static string FormatValue(object value) => value switch
     {
-        DateTime dateTime => DateTime.SpecifyKind(dateTime, DateTimeKind.Utc).ToString("O", CultureInfo.InvariantCulture),
-        DateTimeOffset dateTimeOffset => dateTimeOffset.ToUniversalTime().ToString("O", CultureInfo.InvariantCulture),
+        DateTime dateTime => CanonicalTimestamp.FormatUtc(dateTime),
+        DateTimeOffset dateTimeOffset => CanonicalTimestamp.FormatUtc(dateTimeOffset),
         decimal number => number.ToString(CultureInfo.InvariantCulture),
         double number => number.ToString("R", CultureInfo.InvariantCulture),
         float number => number.ToString("R", CultureInfo.InvariantCulture),

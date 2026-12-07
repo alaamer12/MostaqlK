@@ -1,8 +1,11 @@
 using System.Globalization;
 using System.Security.Cryptography;
 using System.Text;
-using System.Text.RegularExpressions;
 using Microsoft.Data.Sqlite;
+using MostaqlK.Core.Business;
+using MostaqlK.Core.Conventions;
+using MostaqlK.Core.Primitives;
+using MostaqlK.Core.Shorthands;
 
 namespace MostaqlK.Admin.Analytics;
 
@@ -41,30 +44,34 @@ internal sealed record ProjectionFact(
     DateTime ObservedAtUtc,
     string ContentHash,
     long SkillCount,
-    long AssetCount);
+    long AssetCount,
+    string? ClientMeta,
+    string? ProjectType,
+    string? RenewalPeriod,
+    string? ExecutorName,
+    string? EnrichmentError,
+    DateTime? EnrichmentErrorAtUtc);
 
 internal static class ProjectionFactMapper
 {
-    private static readonly Regex AmountPattern = new(@"\d[\d,]*(?:\.\d+)?", RegexOptions.CultureInvariant | RegexOptions.Compiled);
-
     public static ProjectionFact MapCurrent(SqliteDataReader reader)
     {
-        var observedAt = reader.IsDBNull(24)
+        DateTime observedAt = reader.IsDBNull(30)
             ? DateTime.UnixEpoch
-            : ParseUtc(reader.GetString(24)) ?? DateTime.UnixEpoch;
+            : ParseUtc(reader.GetString(30)) ?? DateTime.UnixEpoch;
         return Map(reader, reader.GetInt64(0), observedAt, eventId: null, contentHash: null);
     }
 
     public static ProjectionFact MapSnapshot(SqliteDataReader reader)
     {
-        if (reader.IsDBNull(23) || reader.IsDBNull(24) || reader.IsDBNull(25))
+        if (reader.IsDBNull(29) || reader.IsDBNull(30) || reader.IsDBNull(31))
         {
             throw new InvalidDataException("An authoritative project snapshot is missing its stable event identity or observation timestamp.");
         }
 
-        var observedAt = ParseUtc(reader.GetString(24))
+        DateTime observedAt = ParseUtc(reader.GetString(30))
             ?? throw new InvalidDataException("An authoritative project snapshot has an invalid observed_at_utc value.");
-        return Map(reader, reader.GetInt64(26), observedAt, reader.GetString(23), reader.GetString(25));
+        return Map(reader, reader.GetInt64(32), observedAt, reader.GetString(29), reader.GetString(31));
     }
 
     private static ProjectionFact Map(
@@ -74,52 +81,60 @@ internal static class ProjectionFactMapper
         string? eventId,
         string? contentHash)
     {
-        var source = reader.GetString(1);
-        var siteProjectId = reader.GetInt64(2);
-        var title = reader.GetString(3);
-        var url = reader.GetString(4);
-        var clientName = reader.IsDBNull(5) ? null : reader.GetString(5);
-        var publishTimeNumber = reader.IsDBNull(6) ? 0 : reader.GetInt32(6);
-        var publishTimeText = reader.IsDBNull(7) ? string.Empty : reader.GetString(7);
-        var proposalCount = reader.IsDBNull(8) ? 0 : reader.GetInt32(8);
-        var proposalCountText = reader.IsDBNull(9) ? string.Empty : reader.GetString(9);
-        var description = reader.IsDBNull(10) ? null : reader.GetString(10);
-        var budgetRaw = reader.IsDBNull(11) ? null : reader.GetString(11);
-        var deliveryDays = reader.IsDBNull(12) ? (int?)null : reader.GetInt32(12);
-        var projectStatus = reader.IsDBNull(13) ? null : reader.GetString(13);
-        var enrichmentStatus = reader.IsDBNull(14) ? "Pending" : reader.GetString(14);
-        var ownerId = reader.IsDBNull(15) ? (long?)null : reader.GetInt64(15);
-        var isUnread = !reader.IsDBNull(16) && reader.GetInt64(16) != 0;
-        var discoveredRaw = reader.IsDBNull(17) ? null : reader.GetString(17);
-        var enrichedRaw = reader.IsDBNull(18) ? null : reader.GetString(18);
-        var skillCount = reader.GetInt64(19);
-        var assetCount = reader.GetInt64(20);
-        var skillHash = reader.GetString(21);
-        var assetHash = reader.GetString(22);
+        string source = reader.GetString(1);
+        long siteProjectId = reader.GetInt64(2);
+        string title = reader.GetString(3);
+        string url = reader.GetString(4);
+        string? clientName = reader.IsDBNull(5) ? null : reader.GetString(5);
+        int publishTimeNumber = reader.IsDBNull(6) ? 0 : reader.GetInt32(6);
+        string publishTimeText = reader.IsDBNull(7) ? string.Empty : reader.GetString(7);
+        int proposalCount = reader.IsDBNull(8) ? 0 : reader.GetInt32(8);
+        string proposalCountText = reader.IsDBNull(9) ? string.Empty : reader.GetString(9);
+        string? description = reader.IsDBNull(10) ? null : reader.GetString(10);
+        string? budgetRaw = reader.IsDBNull(11) ? null : reader.GetString(11);
+        int? deliveryDays = reader.IsDBNull(12) ? null : reader.GetInt32(12);
+        string? projectStatus = reader.IsDBNull(13) ? null : reader.GetString(13);
+        string enrichmentStatus = reader.IsDBNull(14) ? "Pending" : reader.GetString(14);
+        long? ownerId = reader.IsDBNull(15) ? null : reader.GetInt64(15);
+        bool isUnread = !reader.IsDBNull(16) && reader.GetInt64(16) != 0;
+        string? discoveredRaw = reader.IsDBNull(17) ? null : reader.GetString(17);
+        string? enrichedRaw = reader.IsDBNull(18) ? null : reader.GetString(18);
+        long skillCount = reader.GetInt64(19);
+        long assetCount = reader.GetInt64(20);
+        string skillHash = reader.GetString(21);
+        string assetHash = reader.GetString(22);
+        string? clientMeta = reader.IsDBNull(23) ? null : reader.GetString(23);
+        string? projectType = reader.IsDBNull(24) ? null : reader.GetString(24);
+        string? renewalPeriod = reader.IsDBNull(25) ? null : reader.GetString(25);
+        string? executorName = reader.IsDBNull(26) ? null : reader.GetString(26);
+        string? enrichmentError = reader.IsDBNull(27) ? null : reader.GetString(27);
+        string? enrichmentErrorAtRaw = reader.IsDBNull(28) ? null : reader.GetString(28);
 
-        var discoveredAt = ParseUtc(discoveredRaw);
-        var enrichedAt = ParseUtc(enrichedRaw);
-        var (budgetMin, budgetMax, budgetMid, budgetBand) = ParseBudget(budgetRaw);
-        var ownerKey = OwnerKey(source, ownerId, clientName);
-        var projectKey = $"{source}:{siteProjectId.ToString(CultureInfo.InvariantCulture)}";
-        var effectiveContentHash = contentHash ?? Hash(
-            source, siteProjectId.ToString(CultureInfo.InvariantCulture), title, url, clientName,
+        DateTime? discoveredAt = ParseUtc(discoveredRaw);
+        DateTime? enrichedAt = ParseUtc(enrichedRaw);
+        DateTime? enrichmentErrorAt = ParseUtc(enrichmentErrorAtRaw);
+        (decimal? budgetMin, decimal? budgetMax, decimal? budgetMid, string? budgetBand) = ParseBudget(budgetRaw);
+        string? ownerKey = OwnerKey(source, ownerId, clientName);
+        string projectKey = CanonicalEntityKey.ProjectKey(source, siteProjectId);
+        string effectiveContentHash = contentHash ?? Hash(
+            source, siteProjectId.ToString(CultureInfo.InvariantCulture), title, url, clientName, clientMeta,
             publishTimeNumber.ToString(CultureInfo.InvariantCulture), publishTimeText,
             proposalCount.ToString(CultureInfo.InvariantCulture), proposalCountText, description,
-            budgetRaw, deliveryDays?.ToString(CultureInfo.InvariantCulture), projectStatus,
-            enrichmentStatus, ownerId?.ToString(CultureInfo.InvariantCulture), isUnread.ToString(),
+            budgetRaw, projectType, renewalPeriod, deliveryDays?.ToString(CultureInfo.InvariantCulture),
+            projectStatus, executorName, enrichmentStatus, enrichmentError, enrichmentErrorAtRaw,
+            ownerId?.ToString(CultureInfo.InvariantCulture), isUnread.ToString(),
             discoveredRaw, enrichedRaw, skillCount.ToString(CultureInfo.InvariantCulture),
             assetCount.ToString(CultureInfo.InvariantCulture), skillHash, assetHash);
-        var effectiveEventId = eventId
+        string effectiveEventId = eventId
             ?? $"project:{reader.GetInt64(0).ToString(CultureInfo.InvariantCulture)}:{observedAtUtc.Ticks.ToString(CultureInfo.InvariantCulture)}:{effectiveContentHash}";
 
         const int maximumDescriptionCharacters = 100_000;
-        var truncated = description is { Length: > maximumDescriptionCharacters };
-        var countableDescription = truncated ? description![..maximumDescriptionCharacters] : description;
-        var wordCount = countableDescription is null || string.IsNullOrWhiteSpace(countableDescription)
-            ? (int?)null
+        bool truncated = description is { Length: > maximumDescriptionCharacters };
+        string? countableDescription = truncated ? description![..maximumDescriptionCharacters] : description;
+        int? wordCount = Presence.IsBlank(countableDescription)
+            ? null
             : countableDescription.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries).Length;
-        var hasListMarkers = !string.IsNullOrEmpty(countableDescription) && (
+        bool hasListMarkers = !string.IsNullOrEmpty(countableDescription) && (
             countableDescription.Contains('\n') || countableDescription.Contains("•") || countableDescription.Contains("، "));
 
         return new ProjectionFact(
@@ -129,46 +144,32 @@ internal static class ProjectionFactMapper
             publishTimeNumber, Required(publishTimeText, 128), proposalCount, Required(proposalCountText, 128),
             wordCount, hasListMarkers, Bounded(budgetRaw, 512), budgetMin, budgetMax, budgetMid, budgetBand,
             deliveryDays, Bounded(projectStatus, 128), Required(enrichmentStatus, 64), isUnread,
-            discoveredAt, enrichedAt, observedAtUtc, effectiveContentHash, skillCount, assetCount);
+            discoveredAt, enrichedAt, observedAtUtc, effectiveContentHash, skillCount, assetCount,
+            Bounded(clientMeta, 512), Bounded(projectType, 128), Bounded(renewalPeriod, 128),
+            Bounded(executorName, 256), Bounded(enrichmentError, 1_000), enrichmentErrorAt);
     }
 
     public static DateTime? ParseUtc(string? value) =>
-        DateTime.TryParse(value, CultureInfo.InvariantCulture,
-            DateTimeStyles.AdjustToUniversal | DateTimeStyles.AssumeUniversal, out var parsed)
-            ? DateTime.SpecifyKind(parsed, DateTimeKind.Utc)
+        CanonicalTimestamp.TryParseUtc(value, out DateTimeOffset parsed)
+            ? parsed.UtcDateTime
             : null;
 
     private static (decimal? Min, decimal? Max, decimal? Mid, string? Band) ParseBudget(string? raw)
     {
-        if (string.IsNullOrWhiteSpace(raw))
+        if (DecimalRangeParser.TryParseRange(raw) is not { } range)
         {
             return (null, null, null, null);
         }
 
-        var amounts = new List<decimal>(2);
-        foreach (Match match in AmountPattern.Matches(raw))
-        {
-            if (decimal.TryParse(match.Value.Replace(",", string.Empty), NumberStyles.Any,
-                    CultureInfo.InvariantCulture, out var amount))
-            {
-                amounts.Add(amount);
-                if (amounts.Count == 2)
-                {
-                    break;
-                }
-            }
-        }
-
-        if (amounts.Count == 0 || amounts.Any(amount => amount > 9_999_999_999_999_999.99m))
+        const decimal maxDecimal18Scale2 = 9_999_999_999_999_999.99m;
+        if (range.Min > maxDecimal18Scale2 || range.Max > maxDecimal18Scale2)
         {
             return (null, null, null, null);
         }
 
-        var min = amounts.Count == 1 ? amounts[0] : Math.Min(amounts[0], amounts[1]);
-        var max = amounts.Count == 1 ? amounts[0] : Math.Max(amounts[0], amounts[1]);
-        var mid = (min + max) / 2m;
-        var band = mid < 100m ? "lt_100" : mid < 500m ? "100_499" : mid < 1000m ? "500_999" : "gte_1000";
-        return (min, max, mid, band);
+        decimal mid = (range.Min + range.Max) / 2m;
+        string? band = BudgetBandProfile.ResolveBand(range);
+        return (range.Min, range.Max, mid, band);
     }
 
     private static string Required(string? value, int maximumLength) => Bounded(value, maximumLength) ?? string.Empty;
@@ -180,7 +181,7 @@ internal static class ProjectionFactMapper
             return value;
         }
 
-        var length = maximumLength;
+        int length = maximumLength;
         if (length > 0 && char.IsHighSurrogate(value[length - 1]) && length < value.Length && char.IsLowSurrogate(value[length]))
         {
             length--;
@@ -193,24 +194,25 @@ internal static class ProjectionFactMapper
     {
         if (ownerId is { } id)
         {
-            return $"{source}:owner:{id.ToString(CultureInfo.InvariantCulture)}";
+            return CanonicalEntityKey.OwnerKey(source, id);
         }
 
-        if (string.IsNullOrWhiteSpace(clientName))
+        if (Presence.IsBlank(clientName))
         {
             return null;
         }
 
-        var digest = SHA256.HashData(Encoding.UTF8.GetBytes(source + "\n" + clientName.Trim().ToLowerInvariant()));
-        return $"{source}:name:{Convert.ToHexString(digest)[..16].ToLowerInvariant()}";
+        string canonicalSource = TextNormalization.CanonicalKey(source);
+        byte[] digest = SHA256.HashData(Encoding.UTF8.GetBytes(canonicalSource + "\n" + TextNormalization.CanonicalKey(clientName)));
+        return $"{canonicalSource}:name:{Convert.ToHexStringLower(digest)[..16]}";
     }
 
     private static string Hash(params string?[] values)
     {
         using var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
-        foreach (var value in values)
+        foreach (string? value in values)
         {
-            var bytes = Encoding.UTF8.GetBytes(value ?? string.Empty);
+            byte[] bytes = Encoding.UTF8.GetBytes(value ?? string.Empty);
             hash.AppendData(BitConverter.GetBytes(bytes.Length));
             hash.AppendData(bytes);
         }

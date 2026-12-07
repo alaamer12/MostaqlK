@@ -1,4 +1,5 @@
 using Microsoft.Data.Sqlite;
+using MostaqlK.Infrastructure.Database.Schema;
 
 namespace MostaqlK.Admin.Analytics;
 
@@ -200,30 +201,33 @@ internal static class AnalyticsPersistenceSchema
         SqliteTransaction transaction,
         CancellationToken cancellationToken)
     {
-        await ExecuteAsync(connection, transaction, """
+        await ExecuteAsync(connection, transaction, $"""
             UPDATE project_snapshots
             SET title = COALESCE(title, (SELECT title FROM projects WHERE project_id = project_snapshots.project_id)),
                 url = COALESCE(url, (SELECT url FROM projects WHERE project_id = project_snapshots.project_id)),
                 client_name = COALESCE(client_name, (SELECT client_name FROM projects WHERE project_id = project_snapshots.project_id)),
+                client_meta = COALESCE(client_meta, (SELECT client_meta FROM projects WHERE project_id = project_snapshots.project_id)),
                 publish_time_number = COALESCE(publish_time_number, (SELECT publish_time_number FROM projects WHERE project_id = project_snapshots.project_id)),
                 publish_time_text = COALESCE(publish_time_text, (SELECT publish_time_text FROM projects WHERE project_id = project_snapshots.project_id)),
                 proposal_count_text = COALESCE(proposal_count_text, (SELECT proposal_count_text FROM projects WHERE project_id = project_snapshots.project_id)),
                 description = COALESCE(description, (SELECT description FROM projects WHERE project_id = project_snapshots.project_id)),
+                project_type = COALESCE(project_type, (SELECT project_type FROM projects WHERE project_id = project_snapshots.project_id)),
+                renewal_period = COALESCE(renewal_period, (SELECT renewal_period FROM projects WHERE project_id = project_snapshots.project_id)),
                 delivery_days = COALESCE(delivery_days, (SELECT delivery_days FROM projects WHERE project_id = project_snapshots.project_id)),
+                executor_name = COALESCE(executor_name, (SELECT executor_name FROM projects WHERE project_id = project_snapshots.project_id)),
                 owner_id = COALESCE(owner_id, (SELECT owner_id FROM projects WHERE project_id = project_snapshots.project_id)),
+                enrichment_error = COALESCE(enrichment_error, (SELECT enrichment_error FROM projects WHERE project_id = project_snapshots.project_id)),
+                enrichment_error_at = COALESCE(enrichment_error_at, (SELECT enrichment_error_at FROM projects WHERE project_id = project_snapshots.project_id)),
                 enriched_at = COALESCE(enriched_at, (SELECT enriched_at FROM projects WHERE project_id = project_snapshots.project_id)),
                 skill_count = COALESCE(skill_count, (SELECT COUNT(*) FROM project_skills WHERE project_id = project_snapshots.project_id)),
                 asset_count = COALESCE(asset_count, (SELECT COUNT(*) FROM assets WHERE project_id = project_snapshots.project_id)),
-                skills_text = COALESCE(skills_text, COALESCE((SELECT group_concat(name, '|') FROM (
-                    SELECT name FROM project_skills WHERE project_id = project_snapshots.project_id ORDER BY name
-                )), '')),
-                assets_text = COALESCE(assets_text, COALESCE((SELECT group_concat(extension || ':' || COALESCE(CAST(size_bytes AS TEXT), '') || ':' || requires_auth, '|') FROM (
-                    SELECT extension, size_bytes, requires_auth FROM assets WHERE project_id = project_snapshots.project_id
-                    ORDER BY extension, size_bytes, requires_auth
-                )), ''))
-            WHERE title IS NULL OR url IS NULL OR client_name IS NULL OR publish_time_number IS NULL
-               OR publish_time_text IS NULL OR proposal_count_text IS NULL OR description IS NULL
-               OR delivery_days IS NULL OR owner_id IS NULL OR enriched_at IS NULL
+                skills_text = COALESCE(skills_text, {CoreSchemaCatalog.SkillsAggregateSql("project_snapshots.project_id")}),
+                assets_text = COALESCE(assets_text, {CoreSchemaCatalog.AssetsAggregateSql("project_snapshots.project_id")})
+            WHERE title IS NULL OR url IS NULL OR client_name IS NULL OR client_meta IS NULL
+               OR publish_time_number IS NULL OR publish_time_text IS NULL OR proposal_count_text IS NULL
+               OR description IS NULL OR project_type IS NULL OR renewal_period IS NULL
+               OR delivery_days IS NULL OR executor_name IS NULL OR owner_id IS NULL
+               OR enrichment_error IS NULL OR enrichment_error_at IS NULL OR enriched_at IS NULL
                OR skill_count IS NULL OR asset_count IS NULL OR skills_text IS NULL OR assets_text IS NULL;
             """, cancellationToken).ConfigureAwait(false);
     }
@@ -233,7 +237,7 @@ internal static class AnalyticsPersistenceSchema
         SqliteTransaction transaction,
         CancellationToken cancellationToken)
     {
-        await ExecuteAsync(connection, transaction, """
+        await ExecuteAsync(connection, transaction, $"""
             DROP TRIGGER IF EXISTS trg_project_snapshots_capture_facts;
             CREATE TRIGGER trg_project_snapshots_capture_facts
             AFTER INSERT ON project_snapshots
@@ -242,22 +246,23 @@ internal static class AnalyticsPersistenceSchema
                 SET title = COALESCE(NEW.title, (SELECT title FROM projects WHERE project_id = NEW.project_id)),
                     url = COALESCE(NEW.url, (SELECT url FROM projects WHERE project_id = NEW.project_id)),
                     client_name = COALESCE(NEW.client_name, (SELECT client_name FROM projects WHERE project_id = NEW.project_id)),
+                    client_meta = COALESCE(NEW.client_meta, (SELECT client_meta FROM projects WHERE project_id = NEW.project_id)),
                     publish_time_number = COALESCE(NEW.publish_time_number, (SELECT publish_time_number FROM projects WHERE project_id = NEW.project_id)),
                     publish_time_text = COALESCE(NEW.publish_time_text, (SELECT publish_time_text FROM projects WHERE project_id = NEW.project_id)),
                     proposal_count_text = COALESCE(NEW.proposal_count_text, (SELECT proposal_count_text FROM projects WHERE project_id = NEW.project_id)),
                     description = COALESCE(NEW.description, (SELECT description FROM projects WHERE project_id = NEW.project_id)),
+                    project_type = COALESCE(NEW.project_type, (SELECT project_type FROM projects WHERE project_id = NEW.project_id)),
+                    renewal_period = COALESCE(NEW.renewal_period, (SELECT renewal_period FROM projects WHERE project_id = NEW.project_id)),
                     delivery_days = COALESCE(NEW.delivery_days, (SELECT delivery_days FROM projects WHERE project_id = NEW.project_id)),
+                    executor_name = COALESCE(NEW.executor_name, (SELECT executor_name FROM projects WHERE project_id = NEW.project_id)),
                     owner_id = COALESCE(NEW.owner_id, (SELECT owner_id FROM projects WHERE project_id = NEW.project_id)),
+                    enrichment_error = COALESCE(NEW.enrichment_error, (SELECT enrichment_error FROM projects WHERE project_id = NEW.project_id)),
+                    enrichment_error_at = COALESCE(NEW.enrichment_error_at, (SELECT enrichment_error_at FROM projects WHERE project_id = NEW.project_id)),
                     enriched_at = COALESCE(NEW.enriched_at, (SELECT enriched_at FROM projects WHERE project_id = NEW.project_id)),
                     skill_count = COALESCE(NEW.skill_count, (SELECT COUNT(*) FROM project_skills WHERE project_id = NEW.project_id)),
                     asset_count = COALESCE(NEW.asset_count, (SELECT COUNT(*) FROM assets WHERE project_id = NEW.project_id)),
-                    skills_text = COALESCE(NEW.skills_text, COALESCE((SELECT group_concat(name, '|') FROM (
-                        SELECT name FROM project_skills WHERE project_id = NEW.project_id ORDER BY name
-                    )), '')),
-                    assets_text = COALESCE(NEW.assets_text, COALESCE((SELECT group_concat(extension || ':' || COALESCE(CAST(size_bytes AS TEXT), '') || ':' || requires_auth, '|') FROM (
-                        SELECT extension, size_bytes, requires_auth FROM assets WHERE project_id = NEW.project_id
-                        ORDER BY extension, size_bytes, requires_auth
-                    )), ''))
+                    skills_text = COALESCE(NEW.skills_text, {CoreSchemaCatalog.SkillsAggregateSql("NEW.project_id")}),
+                    assets_text = COALESCE(NEW.assets_text, {CoreSchemaCatalog.AssetsAggregateSql("NEW.project_id")})
                 WHERE snapshot_id = NEW.snapshot_id;
             END;
 
@@ -287,14 +292,21 @@ internal static class AnalyticsPersistenceSchema
                      json_object('project_id', NEW.project_id), strftime('%Y-%m-%dT%H:%M:%fZ', 'now'));
             END;
 
-            CREATE TRIGGER IF NOT EXISTS trg_projects_outbox_update
+            DROP TRIGGER IF EXISTS trg_projects_outbox_update;
+            CREATE TRIGGER trg_projects_outbox_update
             AFTER UPDATE ON projects
             WHEN NEW.title IS NOT OLD.title OR NEW.url IS NOT OLD.url OR NEW.client_name IS NOT OLD.client_name
+              OR NEW.client_meta IS NOT OLD.client_meta
               OR NEW.publish_time_number IS NOT OLD.publish_time_number OR NEW.publish_time_text IS NOT OLD.publish_time_text
               OR NEW.proposal_count IS NOT OLD.proposal_count OR NEW.proposal_count_text IS NOT OLD.proposal_count_text
               OR NEW.description IS NOT OLD.description OR NEW.budget IS NOT OLD.budget
+              OR NEW.project_type IS NOT OLD.project_type OR NEW.renewal_period IS NOT OLD.renewal_period
               OR NEW.delivery_days IS NOT OLD.delivery_days OR NEW.project_status IS NOT OLD.project_status
-              OR NEW.enrichment_status IS NOT OLD.enrichment_status OR NEW.owner_id IS NOT OLD.owner_id
+              OR NEW.executor_name IS NOT OLD.executor_name
+              OR NEW.enrichment_status IS NOT OLD.enrichment_status
+              OR NEW.enrichment_error IS NOT OLD.enrichment_error
+              OR NEW.enrichment_error_at IS NOT OLD.enrichment_error_at
+              OR NEW.owner_id IS NOT OLD.owner_id
               OR NEW.is_unread IS NOT OLD.is_unread OR NEW.discovered_at IS NOT OLD.discovered_at
               OR NEW.enriched_at IS NOT OLD.enriched_at
             BEGIN
@@ -391,9 +403,12 @@ internal static class AnalyticsPersistenceSchema
                      json_object('owner_id', NEW.owner_id), strftime('%Y-%m-%dT%H:%M:%fZ', 'now'));
             END;
 
-            CREATE TRIGGER IF NOT EXISTS trg_owners_outbox_update
+            DROP TRIGGER IF EXISTS trg_owners_outbox_update;
+            CREATE TRIGGER trg_owners_outbox_update
             AFTER UPDATE ON owners
-            WHEN NEW.name IS NOT OLD.name OR NEW.rating IS NOT OLD.rating
+            WHEN NEW.name IS NOT OLD.name
+              OR NEW.profile_url IS NOT OLD.profile_url OR NEW.avatar_url IS NOT OLD.avatar_url
+              OR NEW.rating IS NOT OLD.rating
               OR NEW.completed_projects_count IS NOT OLD.completed_projects_count
               OR NEW.hiring_rate_percent IS NOT OLD.hiring_rate_percent OR NEW.registered_at IS NOT OLD.registered_at
               OR NEW.open_projects_count IS NOT OLD.open_projects_count
@@ -478,20 +493,28 @@ internal static class AnalyticsPersistenceSchema
                      json_object('project_id', OLD.project_id), strftime('%Y-%m-%dT%H:%M:%fZ', 'now'));
             END;
 
-            CREATE TRIGGER IF NOT EXISTS trg_project_snapshots_facts_immutable
-            BEFORE UPDATE OF title, url, client_name, publish_time_number, publish_time_text,
-                             proposal_count_text, description, delivery_days, owner_id, enriched_at,
+            DROP TRIGGER IF EXISTS trg_project_snapshots_facts_immutable;
+            CREATE TRIGGER trg_project_snapshots_facts_immutable
+            BEFORE UPDATE OF title, url, client_name, client_meta, publish_time_number, publish_time_text,
+                             proposal_count_text, description, project_type, renewal_period, delivery_days,
+                             executor_name, owner_id, enrichment_error, enrichment_error_at, enriched_at,
                              skill_count, asset_count, skills_text, assets_text
             ON project_snapshots
             WHEN (OLD.title IS NOT NULL AND NEW.title IS NOT OLD.title)
               OR (OLD.url IS NOT NULL AND NEW.url IS NOT OLD.url)
               OR (OLD.client_name IS NOT NULL AND NEW.client_name IS NOT OLD.client_name)
+              OR (OLD.client_meta IS NOT NULL AND NEW.client_meta IS NOT OLD.client_meta)
               OR (OLD.publish_time_number IS NOT NULL AND NEW.publish_time_number IS NOT OLD.publish_time_number)
               OR (OLD.publish_time_text IS NOT NULL AND NEW.publish_time_text IS NOT OLD.publish_time_text)
               OR (OLD.proposal_count_text IS NOT NULL AND NEW.proposal_count_text IS NOT OLD.proposal_count_text)
               OR (OLD.description IS NOT NULL AND NEW.description IS NOT OLD.description)
+              OR (OLD.project_type IS NOT NULL AND NEW.project_type IS NOT OLD.project_type)
+              OR (OLD.renewal_period IS NOT NULL AND NEW.renewal_period IS NOT OLD.renewal_period)
               OR (OLD.delivery_days IS NOT NULL AND NEW.delivery_days IS NOT OLD.delivery_days)
+              OR (OLD.executor_name IS NOT NULL AND NEW.executor_name IS NOT OLD.executor_name)
               OR (OLD.owner_id IS NOT NULL AND NEW.owner_id IS NOT OLD.owner_id)
+              OR (OLD.enrichment_error IS NOT NULL AND NEW.enrichment_error IS NOT OLD.enrichment_error)
+              OR (OLD.enrichment_error_at IS NOT NULL AND NEW.enrichment_error_at IS NOT OLD.enrichment_error_at)
               OR (OLD.enriched_at IS NOT NULL AND NEW.enriched_at IS NOT OLD.enriched_at)
               OR (OLD.skill_count IS NOT NULL AND NEW.skill_count IS NOT OLD.skill_count)
               OR (OLD.asset_count IS NOT NULL AND NEW.asset_count IS NOT OLD.asset_count)
@@ -532,9 +555,9 @@ internal static class AnalyticsPersistenceSchema
 
             INSERT OR IGNORE INTO ingestion_outbox
                 (event_id, source_id, event_type, aggregate_key, payload_json, created_at)
-            SELECT 'backfill:owner:' || CAST(owner_id AS TEXT), source_id, 'owner_upsert',
+            SELECT 'backfill:owner:' || source_id || ':' || CAST(owner_id AS TEXT), source_id, 'owner_upsert',
                    source_id || ':owner:' || CAST(owner_id AS TEXT),
-                   json_object('owner_id', owner_id), last_seen_at
+                   json_object('source_id', source_id, 'owner_id', owner_id), last_seen_at
             FROM owners;
 
             INSERT OR IGNORE INTO ingestion_outbox

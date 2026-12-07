@@ -21,9 +21,11 @@ using MostaqlK.Admin.Jobs;
 using MostaqlK.Admin.Persistence;
 using MostaqlK.Admin.Security;
 using MostaqlK.Admin.Services;
+using MostaqlK.Core.FeatureFlags;
 using MostaqlK.Core.Platform;
 using MostaqlK.Core.Sources;
 using MostaqlK.Infrastructure.Database;
+using MostaqlK.Infrastructure.Database.Schema;
 using MostaqlK.Infrastructure.Http;
 using MostaqlK.Infrastructure.Security;
 using MostaqlK.Services;
@@ -98,9 +100,18 @@ public sealed class Program
         }
         builder.Services.AddSingleton<ISecretProtector, DataProtectionSecretProtector>();
         builder.Services.AddSingleton<IAdminAuditService, AdminAuditService>();
-        builder.Services.AddSingleton(new SqliteConnectionFactory(options.LiveDatabasePath, ensureSchema: false));
+        builder.Services.AddSingleton<ISchemaModule, CoreSchemaModule>();
+        builder.Services.AddSingleton<ISchemaModule, AdminIngestionSchemaModule>();
+        builder.Services.AddSingleton<ISchemaModule, AdminAnalyticsSchemaModule>();
+        builder.Services.AddSingleton(sp => new SqliteConnectionFactory(
+            options.LiveDatabasePath,
+            ensureSchema: false,
+            schemaModules: sp.GetServices<ISchemaModule>()));
         var settingsRepository = new JsonSettingsRepository(options.SettingsPath);
         builder.Services.AddSingleton<ISettingsRepository>(settingsRepository);
+        builder.Services.AddSingleton<IFeatureFlagEvaluator>(sp => new FeatureFlagEvaluator(
+            FeatureSurface.AdminWeb,
+            sp.GetRequiredService<ISettingsRepository>()));
         var runtimeSettingsState = new AdminRuntimeSettingsState(settingsRepository);
         builder.Services.AddSingleton(runtimeSettingsState);
         // An explicitly configured worker count is operator intent and outranks the value the
@@ -112,6 +123,8 @@ public sealed class Program
 
         builder.Services.AddSingleton<IProjectRepository, ProjectRepository>();
         builder.Services.AddSingleton<IOwnerRepository, OwnerRepository>();
+        builder.Services.AddSingleton<IPerformerRepository, PerformerRepository>();
+        builder.Services.AddSingleton<IProjectBidderRepository, ProjectBidderRepository>();
         builder.Services.AddSingleton<IAssetRepository, AssetRepository>();
         builder.Services.AddSingleton<ISecretRepository, SecretRepository>();
         builder.Services.AddSingleton<IUserProfileRepository, UserProfileRepository>();

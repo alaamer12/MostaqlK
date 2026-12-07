@@ -2,6 +2,7 @@ using System.Diagnostics;
 using System.Security.Claims;
 using System.Text.Json;
 using Microsoft.Data.Sqlite;
+using MostaqlK.Core.Primitives;
 using MostaqlK.Infrastructure.Database;
 
 namespace MostaqlK.Admin.Security;
@@ -86,7 +87,7 @@ public sealed class AdminAuditService(
             VALUES ($id, $occurredAt, $administratorId, $action, $target, $correlationId, $payloadJson);
             """;
         command.Parameters.AddWithValue("$id", Guid.NewGuid().ToString("N"));
-        command.Parameters.AddWithValue("$occurredAt", DateTimeOffset.UtcNow.ToString("O"));
+        command.Parameters.AddWithValue("$occurredAt", CanonicalTimestamp.NowUtcIso());
         command.Parameters.AddWithValue("$administratorId", administratorId);
         command.Parameters.AddWithValue("$action", action);
         command.Parameters.AddWithValue("$target", target);

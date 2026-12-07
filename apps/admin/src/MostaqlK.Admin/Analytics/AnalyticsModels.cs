@@ -1,5 +1,6 @@
 using DuckDB.NET.Data;
 using MostaqlK.Core;
+using MostaqlK.Core.Primitives;
 
 namespace MostaqlK.Admin.Analytics;
 
@@ -16,7 +17,7 @@ public sealed record AnalyticsRow(IReadOnlyDictionary<string, object?> Values)
     {
         null => string.Empty,
         DateTime dateTime => dateTime.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture),
-        DateTimeOffset dateTimeOffset => dateTimeOffset.ToUniversalTime().ToString("O", System.Globalization.CultureInfo.InvariantCulture),
+        DateTimeOffset dateTimeOffset => CanonicalTimestamp.FormatUtc(dateTimeOffset),
         var value => value.ToString() ?? string.Empty,
     };
 
@@ -65,9 +66,9 @@ public sealed record AnalyticsRow(IReadOnlyDictionary<string, object?> Values)
             null => null,
             DateTime dateTime => DateTime.SpecifyKind(dateTime, DateTimeKind.Utc),
             DateTimeOffset dateTimeOffset => dateTimeOffset.UtcDateTime,
-            _ => DateTime.TryParse(value.ToString(), System.Globalization.CultureInfo.InvariantCulture,
-                System.Globalization.DateTimeStyles.AdjustToUniversal | System.Globalization.DateTimeStyles.AssumeUniversal,
-                out var parsed) ? DateTime.SpecifyKind(parsed, DateTimeKind.Utc) : null,
+            _ => CanonicalTimestamp.TryParseUtc(value.ToString(), out DateTimeOffset parsed)
+                ? parsed.UtcDateTime
+                : null,
         };
     }
 }

@@ -1,99 +1,46 @@
+using System.Globalization;
 using Microsoft.Data.Sqlite;
-using MostaqlK.Admin.Analytics;
-using MostaqlK.Admin.Ingestion;
 using MostaqlK.Infrastructure.Database;
+using MostaqlK.Infrastructure.Database.Schema;
 
 namespace MostaqlK.Admin.Persistence;
 
+/// <summary>
+/// Entry point for installing and upgrading the Admin SQLite schema modules
+/// (<c>core</c>, <c>admin.ingestion</c>, and <c>admin.analytics</c>).
+/// </summary>
 public static class AdminDatabaseMigrator
 {
+    private static readonly ISchemaModule[] Modules =
+    [
+        new CoreSchemaModule(),
+        new AdminIngestionSchemaModule(),
+        new AdminAnalyticsSchemaModule(),
+    ];
+
     public static async Task InstallAsync(
         SqliteConnectionFactory factory,
         CancellationToken cancellationToken = default)
     {
         cancellationToken.ThrowIfCancellationRequested();
-        using var connection = factory.CreateConnection();
-        SqliteConnectionFactory.EnsureSchema(connection);
+        using SqliteConnection connection = factory.CreateConnection();
 
-        var legacyIngestion = await TableExistsAsync(connection, "admin_schema_migrations", cancellationToken).ConfigureAwait(false);
-        var legacyOperational = await TableExistsAsync(connection, "admin_operational_schema_migrations", cancellationToken).ConfigureAwait(false);
-
-        using var transaction = connection.BeginTransaction();
-        using var command = connection.CreateCommand();
-        command.Transaction = transaction;
-        command.CommandText = """
-            CREATE TABLE IF NOT EXISTS admin_schema_migrations (
-                version INTEGER PRIMARY KEY,
-                applied_at_utc TEXT NOT NULL
-            );
-            """;
-        await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
-
-        command.CommandText = "SELECT COALESCE(MAX(version), 0) FROM admin_schema_migrations;";
-        var current = Convert.ToInt32(await command.ExecuteScalarAsync(cancellationToken).ConfigureAwait(false));
-        if (current > AdminSchemaInstaller.Version)
+        if (await TableExistsAsync(connection, "admin_schema_migrations", cancellationToken).ConfigureAwait(false))
         {
-            throw new InvalidOperationException(
-                $"Admin database schema version {current} is newer than supported version {AdminSchemaInstaller.Version}.");
-        }
+            using SqliteCommand checkVersion = connection.CreateCommand();
+            checkVersion.CommandText = "SELECT COALESCE(MAX(version), 0) FROM admin_schema_migrations;";
+            int current = Convert.ToInt32(
+                await checkVersion.ExecuteScalarAsync(cancellationToken).ConfigureAwait(false),
+                CultureInfo.InvariantCulture);
 
-        if (legacyIngestion && current < 2)
-        {
-            await RecordVersionAsync(command, 1, cancellationToken).ConfigureAwait(false);
-            await RecordVersionAsync(command, 2, cancellationToken).ConfigureAwait(false);
-            current = 2;
-        }
-
-        if (current < 1)
-        {
-            await RecordVersionAsync(command, 1, cancellationToken).ConfigureAwait(false);
-            current = 1;
-        }
-
-        if (current < 2)
-        {
-            command.CommandText = IngestionSchema.SchemaSql;
-            await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
-            await RecordVersionAsync(command, 2, cancellationToken).ConfigureAwait(false);
-            current = 2;
-        }
-
-        if (current < 3)
-        {
-            if (!legacyOperational)
+            if (current > AdminSchemaInstaller.Version)
             {
-                command.CommandText = AdminSchemaInstaller.Migration0001Sql;
-                await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
+                throw new InvalidOperationException(
+                    $"Admin database schema version {current} is newer than supported version {AdminSchemaInstaller.Version}.");
             }
-
-            await RecordVersionAsync(command, 3, cancellationToken).ConfigureAwait(false);
         }
 
-        if (current < 4)
-        {
-            command.CommandText = IngestionSchema.SnapshotFactsMigrationSql;
-            await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
-            await RecordVersionAsync(command, 4, cancellationToken).ConfigureAwait(false);
-        }
-
-        await AnalyticsPersistenceSchema.EnsureAsync(connection, transaction, cancellationToken).ConfigureAwait(false);
-
-        await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
-    }
-
-    private static async Task RecordVersionAsync(
-        SqliteCommand command,
-        int version,
-        CancellationToken cancellationToken)
-    {
-        command.CommandText = """
-            INSERT OR IGNORE INTO admin_schema_migrations (version, applied_at_utc)
-            VALUES ($version, $appliedAt);
-            """;
-        command.Parameters.Clear();
-        command.Parameters.AddWithValue("$version", version);
-        command.Parameters.AddWithValue("$appliedAt", DateTimeOffset.UtcNow.ToString("O"));
-        await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
+        SqliteConnectionFactory.EnsureSchema(connection, Modules);
     }
 
     private static async Task<bool> TableExistsAsync(
@@ -101,7 +48,7 @@ public static class AdminDatabaseMigrator
         string tableName,
         CancellationToken cancellationToken)
     {
-        using var command = connection.CreateCommand();
+        using SqliteCommand command = connection.CreateCommand();
         command.CommandText = "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = $name;";
         command.Parameters.AddWithValue("$name", tableName);
         return await command.ExecuteScalarAsync(cancellationToken).ConfigureAwait(false) is not null;
