@@ -36,26 +36,12 @@ MostaqlK/
 │   │   └── docs/                        # PRODUCT.md, table-reference.md, adr/, postmoterm/,
 │   │                                    #   skill/, docfx/
 │   │
-│   ├── admin/                           # Blazor Server admin + the shared engine
-│   │   ├── src/MostaqlK.Engine/         # SHARED host-neutral engine (net10.0); referenced by
-│   │   │                                #   apps/maui/MostaqlK.csproj and MostaqlK.Admin
-│   │   │   ├── Core/                    # Kernel: Result/DomainError, Sources/ (the multi-source
-│   │   │   │                            #   contracts), Layers/, Platform/ (ChannelIdentity,
-│   │   │   │                            #   DeferredPreferences), Formatting/, Parsing/,
-│   │   │   │                            #   Analysis/ (v4 winnability/profile), Diagnostics/,
-│   │   │   │                            #   Domain/, Navigation/, Notifications/, Utilities/
-│   │   │   ├── Features/                # Engine-side feature logic: Projects/, Settings/
-│   │   │   │                            #   (SettingsCatalog)
-│   │   │   ├── Infrastructure/          # Database/ (+ Migrations/, SearchIndex/), Http/, Security/
-│   │   │   ├── Models/                  # Domain and persistence models
-│   │   │   ├── Services/                # Pipeline/ (PollService, DiffEngine/, WorkerPool/),
-│   │   │   │                            #   CookieStore(Provider), NotificationGrouper,
-│   │   │   │                            #   SourceFeedStore, INotificationSender, Diagnostics/
-│   │   │   └── Sources/                 # One vertical module per monitored website — the ONLY
-│   │   │                                #   place a site's facts may live: Mostaql/, Nafezly/
-│   │   │                                #   (descriptor/module, fetcher, Parsing/, Contributions/)
+│   ├── admin/                           # Blazor Server admin
+│   │   ├── MostaqlK.Web.slnx            # Non-MAUI solution (Engine + Admin + tests + headless tools)
+│   │   ├── Dockerfile                   # Copies packages/MostaqlK.Engine + apps/admin for Linux container
 │   │   ├── src/MostaqlK.Admin/          # Blazor Server product: Pages/, Components/, Analytics/
-│   │   │                                #   (DuckDB projection), Ingestion/, Hangfire/, Security/
+│   │   │                                #   (DuckDB projection), Ingestion/, Hangfire/, Persistence/
+│   │   │                                #   (AdminIngestionSchemaModule, AdminAnalyticsSchemaModule), Security/
 │   │   ├── tests/                       # MostaqlK.Engine.Tests, MostaqlK.Admin.Tests,
 │   │   │                                #   MostaqlK.E2E, Fixtures/
 │   │   ├── tools/                       # ParserTests, StressTest, admin-e2e.ps1
@@ -63,8 +49,30 @@ MostaqlK/
 │   │
 │   └── web/                             # Astro SSR site + academy; PocketBase runtime, bun toolchain
 │
-├── docs/                                # Repo-level docs: UNITS.md, platform ADRs, architecture
-│                                        #   overviews, toc.yml
+├── packages/
+│   └── MostaqlK.Engine/                 # SHARED host-neutral engine (net10.0); referenced by
+│       │                                #   apps/maui/MostaqlK.csproj and MostaqlK.Admin
+│       ├── Core/                        # Kernel: Result/DomainError, Conventions/, Primitives/,
+│       │                                #   Shorthands/, Business/, FeatureFlags/, Sources/
+│       │                                #   (multi-source contracts), Layers/, Platform/
+│       │                                #   (ChannelIdentity, DeferredPreferences), Formatting/,
+│       │                                #   Parsing/, Analysis/ (v4 winnability/profile),
+│       │                                #   Diagnostics/, Domain/, Navigation/, Notifications/, Utilities/
+│       ├── Features/                    # Engine-side feature logic: Projects/, Settings/ (SettingsCatalog)
+│       ├── Infrastructure/              # Database/ (Migrations/, Schema/ [ISchemaModule,
+│       │                                #   SchemaMigrationRunner, CoreSchemaCatalog, CoreSchemaModule],
+│       │                                #   SearchIndex/, DbWriteContext, WritePolicies), Http/, Security/
+│       ├── Models/                      # Domain and persistence models
+│       ├── Services/                    # Pipeline/ (PollService, DiffEngine/, WorkerPool/),
+│       │                                #   CookieStore(Provider), NotificationGrouper,
+│       │                                #   SourceFeedStore, INotificationSender, Diagnostics/
+│       └── Sources/                     # One vertical module per monitored website — the ONLY
+│                                        #   place a site's facts may live: Mostaql/, Nafezly/
+│                                        #   (descriptor/module, fetcher, Parsing/, Contributions/)
+│
+├── MostaqlK.slnx                        # Root solution (packages + admin + tests + headless tools)
+├── docs/                                # Repo-level docs: CONTRACTS.md, UNITS.md, decisions/,
+│                                        #   feature-flags/, adr/, sync-blocks.md, toc.yml
 ├── tools/quality-gate.ps1               # The one quality-gate entry point
 ├── .repertoire/                         # Steering docs (.steering/), design mockups (design/),
 │                                        #   agent reports (agents/)
@@ -72,8 +80,8 @@ MostaqlK/
 └── global.json                          # .NET SDK pin
 ```
 
-The MAUI entry points and project file live in `apps/maui/`; the shared, host-neutral layers live in
-`apps/admin/src/MostaqlK.Engine/` and the Blazor Server product in `apps/admin/src/MostaqlK.Admin/`,
+The MAUI entry points and project file live in `apps/maui/`; the shared, host-neutral engine lives in
+`packages/MostaqlK.Engine/` and the Blazor Server product in `apps/admin/src/MostaqlK.Admin/`,
 so both .NET hosts compile the same domain, parsing and persistence code. `apps/web/` is a separate
 JavaScript surface (Astro + bun + PocketBase) with no shared C# code. The conceptual layers below are
 unchanged; only their file locations moved.
@@ -98,9 +106,9 @@ unchanged; only their file locations moved.
 Implement the first vertical slice with these responsibilities:
 
 ```text
-apps/admin/src/MostaqlK.Engine/Services/Pipeline/        polling and pipeline orchestration (per-source pipelines)
-apps/admin/src/MostaqlK.Engine/Sources/Mostaql/          discover and enrich projects for that site
-apps/admin/src/MostaqlK.Engine/Infrastructure/Database/  persist projects in the embedded database
+packages/MostaqlK.Engine/Services/Pipeline/        polling and pipeline orchestration (per-source pipelines)
+packages/MostaqlK.Engine/Sources/Mostaql/          discover and enrich projects for that site
+packages/MostaqlK.Engine/Infrastructure/Database/  persist projects in the embedded database
 apps/maui/Infrastructure/Notifications/                  notify the user (desktop delivery)
 apps/maui/Platforms/Windows/                             tray-resident desktop behavior
 apps/maui/Features/Projects/                             project list and details window
