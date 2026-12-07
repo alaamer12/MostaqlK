@@ -11,6 +11,7 @@ using Microsoft.Win32.SafeHandles;
 using MostaqlK.Core;
 using MostaqlK.Core.Diagnostics;
 using MostaqlK.Core.Platform;
+using MostaqlK.Core.Primitives;
 
 namespace MostaqlK.Services.Diagnostics;
 
@@ -545,7 +546,7 @@ public static class CrashReporter
                                     scope.SetTag("crash_type", "native_seh");
                                     scope.SetTag("post_mortem", "true");
                                     scope.SetExtra("dump_size_kb", dumpSizeKb);
-                                    scope.SetExtra("crash_time_utc", crashTime.ToString("o"));
+                                    scope.SetExtra("crash_time_utc", CanonicalTimestamp.FormatUtc(crashTime));
                                     if (File.Exists(AppPaths.CrashLogFilePath))
                                     {
                                         scope.AddAttachment(AppPaths.CrashLogFilePath);

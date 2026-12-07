@@ -1,6 +1,7 @@
 using Microsoft.Maui;
 using Microsoft.Maui.Controls;
 using Microsoft.Maui.Layouts;
+using MostaqlK.Core.Primitives;
 using MostaqlK.Core.Sources;
 using MostaqlK.UI.DesignSystem.BrandTokens;
 using MostaqlK.UI.DesignSystem.Tokens;
@@ -560,7 +561,7 @@ public partial class SettingsRow : ContentView
             },
         };
 
-        if (!string.IsNullOrEmpty(d.IconName) && Enum.TryParse<UI.PlatformComponents.AppIconGlyph>(d.IconName, out var glyph))
+        if (!string.IsNullOrEmpty(d.IconName) && CanonicalEnum.TryParse<UI.PlatformComponents.AppIconGlyph>(d.IconName, out var glyph, ignoreCase: false))
         {
             title.Children.Insert(0, new UI.PlatformComponents.AppIcon
             {

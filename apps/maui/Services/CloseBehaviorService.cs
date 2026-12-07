@@ -1,3 +1,4 @@
+using MostaqlK.Core.Primitives;
 using MostaqlK.Core.Sources;
 
 namespace MostaqlK.Services;
@@ -49,7 +50,7 @@ public class CloseBehaviorService
         }
 
         var stored = _settings.GetGlobal(SettingsKeys.CloseBehaviorAction, nameof(CloseAction.MinimizeToTray));
-        return Enum.TryParse<CloseAction>(stored, out var action) ? action : CloseAction.MinimizeToTray;
+        return CanonicalEnum.TryParseOrDefault(stored, CloseAction.MinimizeToTray, ignoreCase: false);
     }
 
     /// <summary>

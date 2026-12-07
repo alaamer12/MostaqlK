@@ -2,7 +2,9 @@ using System.Reflection;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Microsoft.Maui.LifecycleEvents;
+using MostaqlK.Core.FeatureFlags;
 using MostaqlK.Core.Platform;
+using MostaqlK.Core.Primitives;
 using MostaqlK.Core.Sources;
 using MostaqlK.Features.Notifications.ViewModels;
 using MostaqlK.Features.Onboarding.ViewModels;
@@ -185,6 +187,9 @@ public static class MauiProgram
         // One isolated cookie jar + one namespaced settings store per registered source.
         builder.Services.AddSingleton<ICookieJarProvider, CookieJarProvider>();
         builder.Services.AddSingleton<ISettingsRepository, FilePreferencesSettingsRepository>();
+        builder.Services.AddSingleton<IFeatureFlagEvaluator>(sp => new FeatureFlagEvaluator(
+            CurrentPlatform.IsMobile ? FeatureSurface.MauiAndroid : FeatureSurface.MauiDesktop,
+            sp.GetRequiredService<ISettingsRepository>()));
         // Which platforms are switched on, and the at-least-one-enabled invariant. One instance for
         // the settings row, the pipeline start-up, and the toast dispatcher — the rule must not be
         // decided three ways.
@@ -344,10 +349,10 @@ public static class MauiProgram
             var grouper = new NotificationGrouper
             {
                 Enabled = settings.GetGlobal(SettingsKeys.NotificationGroupingEnabled, true),
-                Mode = Enum.TryParse<NotificationGroupingMode>(
-                    settings.GetGlobal(SettingsKeys.GroupingMode, nameof(NotificationGroupingMode.EndOfMinute)), out var mode)
-                    ? mode
-                    : NotificationGroupingMode.EndOfMinute,
+                Mode = CanonicalEnum.TryParseOrDefault(
+                    settings.GetGlobal(SettingsKeys.GroupingMode, nameof(NotificationGroupingMode.EndOfMinute)),
+                    NotificationGroupingMode.EndOfMinute,
+                    ignoreCase: false),
                 AfterCountThreshold = threshold,
                 AfterMinutesThreshold = threshold,
             };

@@ -3,6 +3,7 @@ using CommunityToolkit.Mvvm.Input;
 using Microsoft.Maui.ApplicationModel;
 using Microsoft.Maui.Storage;
 using MostaqlK.Core.Platform;
+using MostaqlK.Core.Primitives;
 using MostaqlK.Core.Sources;
 using MostaqlK.Infrastructure.Database;
 using MostaqlK.Services;
@@ -495,7 +496,7 @@ public sealed partial class SettingsViewModel : ObservableObject
             case SettingsKeys.MaxConcurrentDetailFetches: MaxConcurrentDetailFetches = ToInt(value, MaxConcurrentDetailFetches); return;
             case SettingsKeys.GroupingThreshold: GroupingThreshold = ToInt(value, GroupingThreshold); return;
             case SettingsKeys.GroupingMode:
-                if (Enum.TryParse<NotificationGroupingMode>(value?.ToString(), out var parsedMode))
+                if (CanonicalEnum.TryParse<NotificationGroupingMode>(value?.ToString(), out var parsedMode, ignoreCase: false))
                 {
                     GroupingMode = parsedMode;
                 }
@@ -1028,9 +1029,10 @@ public sealed partial class SettingsViewModel : ObservableObject
         };
 
         var storedMode = ReadSetting(SettingsKeys.GroupingMode, nameof(NotificationGroupingMode.EndOfMinute));
-        GroupingMode = Enum.TryParse<NotificationGroupingMode>(storedMode, out var parsedMode)
-            ? parsedMode
-            : NotificationGroupingMode.EndOfMinute;
+        GroupingMode = CanonicalEnum.TryParseOrDefault(
+            storedMode,
+            NotificationGroupingMode.EndOfMinute,
+            ignoreCase: false);
 
         _isLoading = false;
 

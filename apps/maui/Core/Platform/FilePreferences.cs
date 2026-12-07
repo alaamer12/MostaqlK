@@ -5,6 +5,7 @@ using System.IO;
 using System.Reflection;
 using System.Text.Json;
 using Microsoft.Maui.Storage;
+using MostaqlK.Core.Primitives;
 
 namespace MostaqlK.Core.Platform;
 
@@ -448,7 +449,7 @@ public sealed class FilePreferences : IPreferences
             if (targetType == typeof(DateTime))
             {
                 if (rawValue is DateTime dt) return (T)(object)dt;
-                if (DateTime.TryParse(rawValue.ToString(), CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind, out var parsedDt)) return (T)(object)parsedDt;
+                if (CanonicalTimestamp.TryParseRoundtripDateTime(rawValue.ToString(), out var parsedDt)) return (T)(object)parsedDt;
                 return defaultValue;
             }
 
@@ -510,7 +511,7 @@ public sealed class FilePreferences : IPreferences
         if (targetType == typeof(DateTime))
         {
             if (elem.ValueKind == JsonValueKind.String && elem.TryGetDateTime(out var dt)) return (T)(object)dt;
-            if (elem.ValueKind == JsonValueKind.String && DateTime.TryParse(elem.GetString(), CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind, out var parsedDt)) return (T)(object)parsedDt;
+            if (elem.ValueKind == JsonValueKind.String && CanonicalTimestamp.TryParseRoundtripDateTime(elem.GetString(), out var parsedDt)) return (T)(object)parsedDt;
             return defaultValue;
         }
 

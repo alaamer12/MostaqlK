@@ -2,6 +2,7 @@ using System.IO.Compression;
 using System.Text.Json;
 using MostaqlK.Core.Diagnostics;
 using MostaqlK.Core.Platform;
+using MostaqlK.Core.Primitives;
 using MostaqlK.Services.Diagnostics;
 
 namespace MostaqlK.Platforms.Windows;
@@ -321,8 +322,8 @@ internal static class NativeCrashForwarder
             evt.SetTag("exit_code", cluster.DominantExitCode);
             evt.SetFingerprint(NativeCrashIntake.BuildFingerprint(cluster));
             evt.SetExtra("deaths", cluster.Count);
-            evt.SetExtra("window_start_utc", cluster.WindowStartUtc.ToString("o"));
-            evt.SetExtra("window_end_utc", cluster.WindowEndUtc.ToString("o"));
+            evt.SetExtra("window_start_utc", CanonicalTimestamp.FormatUtc(cluster.WindowStartUtc));
+            evt.SetExtra("window_end_utc", CanonicalTimestamp.FormatUtc(cluster.WindowEndUtc));
             evt.SetExtra("exit_code_histogram", JsonSerializer.Serialize(cluster.ExitCodeHistogram));
             evt.SetExtra("uptimes_seconds", string.Join(',', cluster.Records
                 .Where(r => r.UptimeSeconds is not null).Select(r => r.UptimeSeconds!.Value.ToString("0"))));
@@ -393,7 +394,7 @@ internal static class NativeCrashForwarder
             evt.SetFingerprint(NativeCrashIntake.BuildSingleFingerprint(record));
             evt.SetExtra("pid", record.Pid);
             evt.SetExtra("uptime", uptime);
-            evt.SetExtra("crash_time_utc", record.DetectedAtUtc.ToString("o"));
+            evt.SetExtra("crash_time_utc", CanonicalTimestamp.FormatUtc(record.DetectedAtUtc));
             evt.SetExtra("dump_path", record.DumpPath ?? "<none>");
             var crashLocal = record.DetectedAtUtc.ToLocalTime();
 
