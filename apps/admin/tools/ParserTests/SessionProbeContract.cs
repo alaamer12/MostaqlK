@@ -55,7 +55,7 @@ internal static class SessionProbeContract
             ("Nafezly", "NafezlySessionProbe.cs", "NafezlySource.Instance.Id"),
         })
         {
-            var path = Path.Combine(root, "apps", "admin", "src", "MostaqlK.Engine", "Sources", module, probeFile);
+            var path = RepoPaths.EnginePath(root, "Sources", module, probeFile);
             check($"{probeFile} exists", File.Exists(path));
             if (!File.Exists(path))
             {
@@ -72,7 +72,7 @@ internal static class SessionProbeContract
         // Both modules register the probe, or the page can only ever say "not probed".
         foreach (var module in new[] { "Mostaql", "Nafezly" })
         {
-            var moduleFile = Path.Combine(root, "apps", "admin", "src", "MostaqlK.Engine", "Sources", module, module + "Module.cs");
+            var moduleFile = RepoPaths.EnginePath(root, "Sources", module, module + "Module.cs");
             check($"{module} registers a session probe",
                 File.Exists(moduleFile)
                 && File.ReadAllText(moduleFile).Contains("ISourceSessionProbe", StringComparison.Ordinal));

@@ -11,10 +11,11 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <ProjectReference Include="..\..\src\MostaqlK.Engine\MostaqlK.Engine.csproj" />
+    <ProjectReference Include="..\..\..\..\packages\MostaqlK.Engine\MostaqlK.Engine.csproj" />
     <Compile Include="..\..\..\maui\Core\Platform\FilePreferences.cs" Link="Platform\FilePreferences.cs" />
     <!-- One copy of the build-time brand contract: the ParserTests gate runs it, and these tests
          prove it still fails when the tree drifts. -->
+    <Compile Include="..\..\tools\ParserTests\RepoPaths.cs" Link="Contracts\RepoPaths.cs" />
     <Compile Include="..\..\tools\ParserTests\BrandIconContract.cs" Link="Contracts\BrandIconContract.cs" />
   </ItemGroup>
 

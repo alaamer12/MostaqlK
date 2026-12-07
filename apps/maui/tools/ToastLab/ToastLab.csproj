@@ -11,7 +11,7 @@
 	</PropertyGroup>
 
 	<ItemGroup>
-		<ProjectReference Include="..\..\apps\admin\src\MostaqlK.Engine\MostaqlK.Engine.csproj"
+		<ProjectReference Include="..\..\..\..\packages\MostaqlK.Engine\MostaqlK.Engine.csproj"
 		                 GlobalPropertiesToRemove="TargetFramework;TargetFrameworks"
 		                 SetTargetFramework="TargetFramework=net10.0"
 		                 SkipGetTargetFrameworkProperties="true" />

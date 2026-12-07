@@ -1,13 +1,14 @@
 FROM mcr.microsoft.com/dotnet/sdk:10.0 AS build
 WORKDIR /src
 
-COPY MostaqlK.Web.slnx .
-COPY src/MostaqlK.Engine/MostaqlK.Engine.csproj src/MostaqlK.Engine/
-COPY src/MostaqlK.Admin/MostaqlK.Admin.csproj src/MostaqlK.Admin/
-RUN dotnet restore src/MostaqlK.Admin/MostaqlK.Admin.csproj
+COPY apps/admin/MostaqlK.Web.slnx apps/admin/MostaqlK.Web.slnx
+COPY packages/MostaqlK.Engine/MostaqlK.Engine.csproj packages/MostaqlK.Engine/
+COPY apps/admin/src/MostaqlK.Admin/MostaqlK.Admin.csproj apps/admin/src/MostaqlK.Admin/
+RUN dotnet restore apps/admin/src/MostaqlK.Admin/MostaqlK.Admin.csproj
 
-COPY src/ src/
-RUN dotnet publish src/MostaqlK.Admin/MostaqlK.Admin.csproj \
+COPY packages/MostaqlK.Engine/ packages/MostaqlK.Engine/
+COPY apps/admin/src/MostaqlK.Admin/ apps/admin/src/MostaqlK.Admin/
+RUN dotnet publish apps/admin/src/MostaqlK.Admin/MostaqlK.Admin.csproj \
     -c Release \
     --no-restore \
     -r linux-x64 \

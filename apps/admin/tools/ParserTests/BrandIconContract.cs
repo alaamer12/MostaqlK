@@ -30,7 +30,7 @@ internal static class BrandIconContract
     /// </summary>
     internal static readonly string[] NotificationCodeDirs =
     [
-        "apps/admin/src/MostaqlK.Engine/Core/Notifications",
+        $"{RepoPaths.EngineRoot}/Core/Notifications",
         "apps/maui/Infrastructure/Notifications",
         "apps/maui/Features/Notifications",
         "apps/admin/src/MostaqlK.Admin/Components",

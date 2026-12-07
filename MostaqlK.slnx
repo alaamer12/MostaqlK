@@ -1,0 +1,19 @@
+<Solution>
+  <Folder Name="/packages/">
+    <Project Path="packages/MostaqlK.Engine/MostaqlK.Engine.csproj" />
+  </Folder>
+  <Folder Name="/apps/">
+    <Project Path="apps/admin/src/MostaqlK.Admin/MostaqlK.Admin.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="apps/admin/tests/MostaqlK.Admin.Tests/MostaqlK.Admin.Tests.csproj" />
+    <Project Path="apps/admin/tests/MostaqlK.E2E/MostaqlK.E2E.csproj" />
+    <Project Path="apps/admin/tests/MostaqlK.Engine.Tests/MostaqlK.Engine.Tests.csproj" />
+  </Folder>
+  <Folder Name="/tools/">
+    <Project Path="apps/maui/tools/CrashPathTests/CrashPathTests.csproj" />
+    <Project Path="apps/maui/tools/DbMigrationTests/DbMigrationTests.csproj" />
+    <Project Path="apps/admin/tools/ParserTests/ParserTests.csproj" />
+    <Project Path="apps/admin/tools/StressTest/StressTest.csproj" />
+  </Folder>
+</Solution>

@@ -29,7 +29,6 @@ nupkgs/
 *.snupkg
 .nuget/packages/
 .nuget/loader/
-packages/
 .github-token
 
 # Test results
@@ -71,6 +70,7 @@ apps/web/src/lib/pocketbase/generated.ts
 # Local planning and agent evidence
 .planner/
 .repertoire/agents/
+.subagents/
 scratch/
 
 # IDEs and Editors

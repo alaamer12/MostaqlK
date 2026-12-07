@@ -43,7 +43,7 @@ internal static class ProfileCrawlContract
         //    interface means a source that never says otherwise is never crawled — the safe direction
         //    for a default — and the unit is minutes because a live run proved a poll cycle takes as
         //    long as its rate-limited backlog, not as long as the interval.
-        var descriptor = Path.Combine(root, "apps", "admin", "src", "MostaqlK.Engine", "Core", "Sources", "ISourceDescriptor.cs");
+        var descriptor = RepoPaths.EnginePath(root, "Core", "Sources", "ISourceDescriptor.cs");
         var descriptorText = File.Exists(descriptor) ? File.ReadAllText(descriptor) : string.Empty;
         check("the profile cadence defaults to never",
             descriptorText.Contains("public int ProfileReadMinIntervalMinutes => 0;", StringComparison.Ordinal));
@@ -51,17 +51,17 @@ internal static class ProfileCrawlContract
             !descriptorText.Contains("ProfileReadEveryNCycles", StringComparison.Ordinal)
             && descriptorText.Contains("ProfileReadMinIntervalMinutes", StringComparison.Ordinal));
 
-        var mostaqlSource = Path.Combine(root, "apps", "admin", "src", "MostaqlK.Engine", "Sources", "Mostaql", "MostaqlSource.cs");
+        var mostaqlSource = RepoPaths.EnginePath(root, "Sources", "Mostaql", "MostaqlSource.cs");
         var mostaqlText = File.Exists(mostaqlSource) ? File.ReadAllText(mostaqlSource) : string.Empty;
         check("Mostaql opts in explicitly, and states its interval",
             mostaqlText.Contains("public int ProfileReadMinIntervalMinutes => 10;", StringComparison.Ordinal));
 
-        var runner = Path.Combine(root, "apps", "admin", "src", "MostaqlK.Engine", "Services", "Pipeline", "ProfileCrawlRunner.cs");
+        var runner = RepoPaths.EnginePath(root, "Services", "Pipeline", "ProfileCrawlRunner.cs");
         var runnerText = File.Exists(runner) ? File.ReadAllText(runner) : string.Empty;
 
         // 3. Rides the poll loop, owns no timer: the runner is asked on a successful cycle and keeps its
         //    own clock, so a second scheduler cannot drift out of the rate limiter's reach.
-        var poll = Path.Combine(root, "apps", "admin", "src", "MostaqlK.Engine", "Services", "Pipeline", "PollService.cs");
+        var poll = RepoPaths.EnginePath(root, "Services", "Pipeline", "PollService.cs");
         var pollText = File.Exists(poll) ? File.ReadAllText(poll) : string.Empty;
         check("the read is triggered from the poll loop, not a second timer",
             pollText.Contains("await _profileCrawls.RunIfDueAsync(cancellationToken)", StringComparison.Ordinal));
@@ -75,7 +75,7 @@ internal static class ProfileCrawlContract
             !pollText.Contains("DispatcherTimer", StringComparison.Ordinal));
 
         // 4. Per-source isolation and R2.8's retention, both stated in the runner's own text.
-        var factory = Path.Combine(root, "apps", "admin", "src", "MostaqlK.Engine", "Services", "Pipeline", "SourcePipelineFactory.cs");
+        var factory = RepoPaths.EnginePath(root, "Services", "Pipeline", "SourcePipelineFactory.cs");
         var factoryText = File.Exists(factory) ? File.ReadAllText(factory) : string.Empty;
         check("the pipeline picks its read by source id, never by a site name",
             factoryText.Contains("r.Source == descriptor.Id", StringComparison.Ordinal));
@@ -91,7 +91,7 @@ internal static class ProfileCrawlContract
         // dev117 moved the row mapping onto the result, so the "a failed read stores no fields"
         // guarantee has exactly one author. Asserted on that author, and asserted to be ABSENT from
         // the scheduler — a second place that builds rows is how the guarantee gets an exception.
-        var seam = Path.Combine(root, "apps", "admin", "src", "MostaqlK.Engine", "Core", "Sources", "ISourceProfileRead.cs");
+        var seam = RepoPaths.EnginePath(root, "Core", "Sources", "ISourceProfileRead.cs");
         var seamText = File.Exists(seam) ? File.ReadAllText(seam) : string.Empty;
         check("the failed read's fields are nulled by the one mapping that owns them",
             seamText.Contains("Ok && Fields.Count > 0 ? SerializeFields(Fields) : null", StringComparison.Ordinal));
@@ -109,7 +109,7 @@ internal static class ProfileCrawlContract
             && runnerText.Contains("CrashReporter.Report(", StringComparison.Ordinal));
 
         // Registration, or the seam is an interface nobody implements.
-        var module = Path.Combine(root, "apps", "admin", "src", "MostaqlK.Engine", "Sources", "Mostaql", "MostaqlModule.cs");
+        var module = RepoPaths.EnginePath(root, "Sources", "Mostaql", "MostaqlModule.cs");
         check("Mostaql registers an own-profile read",
             File.Exists(module)
             && File.ReadAllText(module).Contains("ISourceProfileRead, MostaqlProfileRead", StringComparison.Ordinal));
@@ -142,7 +142,7 @@ internal static class ProfileCrawlContract
         //    touching the owner's install — proven on 2026-11-06 by an end-to-end crawl row. Its one
         //    dangerous failure mode is pointing the "test" root AT the production root, so that guard
         //    is what gets asserted, along with single-source ownership of the variable.
-        var identity = Path.Combine(root, "apps", "admin", "src", "MostaqlK.Engine", "Core", "Platform", "ChannelIdentity.cs");
+        var identity = RepoPaths.EnginePath(root, "Core", "Platform", "ChannelIdentity.cs");
         var identityText = File.Exists(identity) ? File.ReadAllText(identity) : string.Empty;
         check("the isolated run gets its own single-instance key and named objects",
             identityText.Contains("AppInstanceKey => AppName + \".App.Singleton.Instance\" + RunDiscriminator", StringComparison.Ordinal)
@@ -162,7 +162,7 @@ internal static class ProfileCrawlContract
         // a tree that was actually correct.
         var declarations = 0;
         var envReads = 0;
-        foreach (var dir in new[] { "apps/maui/Core", "apps/maui/Services", "apps/maui/Infrastructure", "apps/maui/Platforms", "apps/maui/Features", "apps/maui/UI", "apps/admin/src/MostaqlK.Engine" })
+        foreach (var dir in new[] { "apps/maui/Core", "apps/maui/Services", "apps/maui/Infrastructure", "apps/maui/Platforms", "apps/maui/Features", "apps/maui/UI", RepoPaths.EngineRoot })
         {
             var full = Path.Combine(root, dir);
             if (!Directory.Exists(full))

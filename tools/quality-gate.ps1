@@ -194,7 +194,7 @@ if ($Build) {
         dotnet restore apps/maui/MostaqlK.csproj --no-dependencies -p:TargetFrameworks=$target
     }
     Invoke-Step "restore engine assets" {
-        dotnet restore apps/admin/apps/admin/src/MostaqlK.Engine/MostaqlK.Engine.csproj
+        dotnet restore packages/MostaqlK.Engine/MostaqlK.Engine.csproj
     }
     $buildFrameworkArgs = @("-p:TargetFrameworks=$target", "--no-restore")
     Invoke-Step "build windows canary" {

@@ -1,7 +1,9 @@
 <Solution>
+  <Folder Name="/packages/">
+    <Project Path="../../packages/MostaqlK.Engine/MostaqlK.Engine.csproj" />
+  </Folder>
   <Folder Name="/src/">
     <Project Path="src/MostaqlK.Admin/MostaqlK.Admin.csproj" />
-    <Project Path="src/MostaqlK.Engine/MostaqlK.Engine.csproj" />
   </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/MostaqlK.Admin.Tests/MostaqlK.Admin.Tests.csproj" />

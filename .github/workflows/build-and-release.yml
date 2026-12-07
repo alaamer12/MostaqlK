@@ -23,7 +23,7 @@ jobs:
       - name: Build Linux container
         run: |
           set -o pipefail
-          docker build --progress=plain -t mostaqlk-admin:ci -f apps/admin/Dockerfile apps/admin 2>&1 | tee linux-container-build.log
+          docker build --progress=plain -t mostaqlk-admin:ci -f apps/admin/Dockerfile . 2>&1 | tee linux-container-build.log
 
       - name: Inspect Linux container image
         run: docker image inspect mostaqlk-admin:ci > linux-container-image.json
