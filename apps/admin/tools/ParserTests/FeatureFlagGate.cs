@@ -1,0 +1,160 @@
+using System.Reflection;
+using System.Text.Json;
+using System.Text.RegularExpressions;
+using MostaqlK.Core.FeatureFlags;
+
+namespace ParserTests;
+
+/// <summary>
+/// Drift gate keeping <see cref="FeatureFlags"/>, <c>docs/feature-flags/ff.config.json</c>,
+/// <c>docs/feature-flags/README.md</c>, and caller usage aligned without raw string bypasses.
+/// </summary>
+internal static partial class FeatureFlagGate
+{
+    [GeneratedRegex(@"\bIsEnabled\s*\(\s*""", RegexOptions.CultureInvariant)]
+    private static partial Regex RawIsEnabledLiteralPattern();
+
+    public static void Verify(Action<string, bool, string?> check, string root)
+    {
+        string ffDir = Path.Combine(root, "docs", "feature-flags");
+        string configPath = Path.Combine(ffDir, "ff.config.json");
+        string readmePath = Path.Combine(ffDir, "README.md");
+
+        check("feature-flags: docs/feature-flags/ff.config.json exists",
+            File.Exists(configPath),
+            configPath);
+
+        bool configParsed = false;
+        string? tier = null;
+        if (File.Exists(configPath))
+        {
+            try
+            {
+                using JsonDocument doc = JsonDocument.Parse(File.ReadAllText(configPath));
+                if (doc.RootElement.ValueKind == JsonValueKind.Object
+                    && doc.RootElement.TryGetProperty("tier", out JsonElement tierElement)
+                    && tierElement.ValueKind == JsonValueKind.String)
+                {
+                    tier = tierElement.GetString();
+                    configParsed = !string.IsNullOrWhiteSpace(tier);
+                }
+            }
+            catch (JsonException)
+            {
+                configParsed = false;
+            }
+        }
+
+        check("feature-flags: ff.config.json parses with a non-blank tier",
+            configParsed,
+            $"tier={tier ?? "(none)"}");
+
+        check("feature-flags: docs/feature-flags/README.md exists",
+            File.Exists(readmePath),
+            readmePath);
+
+        string readmeText = File.Exists(readmePath) ? File.ReadAllText(readmePath) : string.Empty;
+
+        List<(string Name, string Value)> constants = typeof(FeatureFlags)
+            .GetFields(BindingFlags.Public | BindingFlags.Static)
+            .Where(f => f.IsLiteral && f.FieldType == typeof(string))
+            .Select(f => (f.Name, (string)f.GetValue(null)!))
+            .ToList();
+
+        check("feature-flags: FeatureFlags declares at least 2 flag constants",
+            constants.Count >= 2,
+            $"count={constants.Count}");
+
+        List<string> missingDefaults = constants
+            .Where(c => !FeatureFlags.Defaults.ContainsKey(c.Value))
+            .Select(c => c.Value)
+            .ToList();
+
+        check("feature-flags: every FeatureFlags constant is present in FeatureFlags.Defaults (and vice versa)",
+            missingDefaults.Count == 0 && FeatureFlags.Defaults.Count == constants.Count,
+            $"missingDefaults=[{string.Join(",", missingDefaults)}] defaultsCount={FeatureFlags.Defaults.Count} constantsCount={constants.Count}");
+
+        List<string> missingInReadme = constants
+            .Where(c => !readmeText.Contains($"`{c.Value}`", StringComparison.Ordinal)
+                || !readmeText.Contains($"FeatureFlags.{c.Name}", StringComparison.Ordinal))
+            .Select(c => $"{c.Name} ({c.Value})")
+            .ToList();
+
+        check("feature-flags: every FeatureFlags constant and key is documented in docs/feature-flags/README.md",
+            missingInReadme.Count == 0,
+            string.Join(", ", missingInReadme));
+
+        VerifyNoRawFlagLiteralBypasses(check, root);
+    }
+
+    private static void VerifyNoRawFlagLiteralBypasses(Action<string, bool, string?> check, string root)
+    {
+        string[] scanRoots =
+        [
+            RepoPaths.EnginePath(root),
+            Path.Combine(root, "apps", "admin", "src", "MostaqlK.Admin"),
+            Path.Combine(root, "apps", "maui"),
+        ];
+
+        int scanned = 0;
+        var violations = new List<string>();
+
+        foreach (string dir in scanRoots)
+        {
+            if (!Directory.Exists(dir))
+            {
+                continue;
+            }
+
+            foreach (string file in Directory.EnumerateFiles(dir, "*.cs", SearchOption.AllDirectories))
+            {
+                string rel = Path.GetRelativePath(root, file).Replace('\\', '/');
+                if (rel.Contains("/bin/", StringComparison.OrdinalIgnoreCase)
+                    || rel.Contains("/obj/", StringComparison.OrdinalIgnoreCase))
+                {
+                    continue;
+                }
+
+                scanned++;
+
+                string fileName = Path.GetFileName(file);
+                if (string.Equals(fileName, "FeatureFlags.cs", StringComparison.OrdinalIgnoreCase)
+                    || string.Equals(fileName, "FeatureFlagEvaluator.cs", StringComparison.OrdinalIgnoreCase)
+                    || string.Equals(fileName, "FeatureFlagsTests.cs", StringComparison.OrdinalIgnoreCase))
+                {
+                    continue;
+                }
+
+                string[] lines = File.ReadAllLines(file);
+                for (int i = 0; i < lines.Length; i++)
+                {
+                    string trimmed = lines[i].TrimStart();
+                    if (trimmed.StartsWith("//", StringComparison.Ordinal)
+                        || trimmed.StartsWith("/*", StringComparison.Ordinal)
+                        || trimmed.StartsWith("*", StringComparison.Ordinal))
+                    {
+                        continue;
+                    }
+
+                    if (lines[i].Contains("\"MOSTAQLK_FF_", StringComparison.Ordinal))
+                    {
+                        violations.Add($"{rel}:{i + 1} raw MOSTAQLK_FF_ literal");
+                    }
+
+                    if (RawIsEnabledLiteralPattern().IsMatch(lines[i]))
+                    {
+                        violations.Add($"{rel}:{i + 1} IsEnabled(\"...\") literal bypass");
+                    }
+                }
+            }
+        }
+
+        check("feature-flags: scanned Engine, Admin, and MAUI source trees",
+            scanned >= 150,
+            $"{scanned} files scanned");
+
+        check("feature-flags: no caller bypasses FeatureFlags.* constants with raw flag/env strings",
+            violations.Count == 0,
+            string.Join(" | ", violations));
+    }
+}
