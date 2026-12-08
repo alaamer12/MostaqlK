@@ -1,6 +1,7 @@
 using HtmlAgilityPack;
 using MostaqlK.Core.Formatting;
 using MostaqlK.Core.Parsing;
+using MostaqlK.Core.Primitives;
 using MostaqlK.Models;
 
 namespace MostaqlK.Sources.Mostaql.Parsing;
@@ -37,10 +38,7 @@ public static class DetailParser
             .GroupBy(kv => kv.Value)
             .ToDictionary(group => group.Key, group => group.Select(kv => kv.Key).ToArray());
 
-    // Mirrors analyzer.NOT_CALCULATED_MARKERS / ARABIC_DIGIT_RE used by pipeline.py's
-    // _is_placeholder/_sanity_ok.
-    private static readonly System.Text.RegularExpressions.Regex ArabicDigitRegex =
-        new("[٠١٢٣٤٥٦٧٨٩]", System.Text.RegularExpressions.RegexOptions.Compiled);
+    // Mirrors analyzer.NOT_CALCULATED_MARKERS used by pipeline.py's _is_placeholder/_sanity_ok.
 
     public static ProjectDetails Parse(long projectId, string html)
     {
@@ -275,7 +273,7 @@ public static class DetailParser
             // a recognized placeholder is a VALID (nullable) resolution, not a sanity failure.
             return true;
         }
-        var hasDigit = v.Any(char.IsDigit) || ArabicDigitRegex.IsMatch(v);
+        var hasDigit = TextNormalization.ToAsciiDigits(v).Any(char.IsAsciiDigit);
         if (Profile.NumericFields.Contains(field))
         {
             return hasDigit;

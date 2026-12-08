@@ -1,6 +1,7 @@
 using System.Text;
 using System.Text.RegularExpressions;
 using HtmlAgilityPack;
+using MostaqlK.Core.Primitives;
 
 namespace MostaqlK.Core.Utilities;
 
@@ -10,9 +11,6 @@ namespace MostaqlK.Core.Utilities;
 /// </summary>
 public static class StringNormalization
 {
-    private const string ArabicIndicDigits = "٠١٢٣٤٥٦٧٨٩";
-    private const string ExtendedArabicIndicDigits = "۰۱۲۳۴۵۶۷۸۹";
-
     private static readonly Regex ArabicDiacriticsRegex = new(@"[\u064B-\u065F\u0670\u0640]", RegexOptions.Compiled);
     public static readonly char[] LabelTrimChars = [':', '\uFF1A', '\u061B', ';', '.', '\u060C', ',', '-', '\u2013', '\u2014', ' '];
     private static readonly Regex WhitespaceRegex = new(@"\s+", RegexOptions.Compiled);
@@ -23,27 +21,10 @@ public static class StringNormalization
         string.IsNullOrEmpty(s) ? string.Empty : WhitespaceRegex.Replace(s, " ").Trim();
 
     /// <summary>
-    /// Converts Arabic-Indic (٠-٩) and extended/Persian Arabic-Indic (۰-۹) digits to ASCII (0-9).
+    /// Converts Unicode decimal digits (Arabic-Indic, Extended Arabic-Indic/Persian, and other scripts)
+    /// to ASCII digits (<c>0-9</c>) via <see cref="TextNormalization.ToAsciiDigits"/>.
     /// </summary>
-    public static string ToAsciiDigits(string? s)
-    {
-        if (string.IsNullOrEmpty(s))
-        {
-            return string.Empty;
-        }
-
-        var sb = new StringBuilder(s.Length);
-        foreach (var c in s)
-        {
-            var idx = ArabicIndicDigits.IndexOf(c);
-            if (idx < 0)
-            {
-                idx = ExtendedArabicIndicDigits.IndexOf(c);
-            }
-            sb.Append(idx >= 0 ? (char)('0' + idx) : c);
-        }
-        return sb.ToString();
-    }
+    public static string ToAsciiDigits(string? s) => TextNormalization.ToAsciiDigits(s);
 
     /// <summary>
     /// Removes Arabic diacritics (tashkeel and tatweel).

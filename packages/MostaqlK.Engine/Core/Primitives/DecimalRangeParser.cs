@@ -1,5 +1,4 @@
 using System.Globalization;
-using System.Text;
 using System.Text.RegularExpressions;
 using MostaqlK.Core.Conventions;
 
@@ -12,11 +11,11 @@ public readonly record struct DecimalRange(decimal Min, decimal Max);
 
 /// <summary>
 /// Single-origin parser for extracting ordered <see cref="DecimalRange"/> values from raw text
-/// (including comma-grouped decimals and Arabic-Indic numerals).
+/// (including comma/space/NBSP-grouped decimals and Unicode numerals).
 /// </summary>
 public static partial class DecimalRangeParser
 {
-    [GeneratedRegex(@"\d[\d,]*(?:\.\d+)?", RegexOptions.CultureInvariant)]
+    [GeneratedRegex(@"(?:\d{1,3}(?:[,\u00A0\u202F ]\d{3})+(?!\d)|\d[\d,]*)(?:\.\d+)?", RegexOptions.CultureInvariant)]
     private static partial Regex AmountPattern();
 
     /// <summary>
@@ -32,12 +31,16 @@ public static partial class DecimalRangeParser
             return null;
         }
 
-        string ascii = NormalizeDigits(raw);
+        string ascii = TextNormalization.ToAsciiDigits(raw);
         var amounts = new List<decimal>(2);
 
         foreach (Match match in AmountPattern().Matches(ascii))
         {
-            string normalized = match.Value.Replace(",", string.Empty, StringComparison.Ordinal);
+            string normalized = match.Value
+                .Replace(",", string.Empty, StringComparison.Ordinal)
+                .Replace(" ", string.Empty, StringComparison.Ordinal)
+                .Replace("\u00A0", string.Empty, StringComparison.Ordinal)
+                .Replace("\u202F", string.Empty, StringComparison.Ordinal);
             if (decimal.TryParse(normalized, NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out decimal amount))
             {
                 amounts.Add(amount);
@@ -61,32 +64,5 @@ public static partial class DecimalRangeParser
         decimal low = Math.Min(amounts[0], amounts[1]);
         decimal high = Math.Max(amounts[0], amounts[1]);
         return new DecimalRange(low, high);
-    }
-
-    private static string NormalizeDigits(string value)
-    {
-        StringBuilder? builder = null;
-        for (int i = 0; i < value.Length; i++)
-        {
-            char c = value[i];
-            char? ascii = c switch
-            {
-                >= '\u0660' and <= '\u0669' => (char)('0' + (c - '\u0660')),
-                >= '\u06F0' and <= '\u06F9' => (char)('0' + (c - '\u06F0')),
-                _ => null,
-            };
-
-            if (ascii is { } replacement)
-            {
-                builder ??= new StringBuilder(value, 0, i, value.Length);
-                builder.Append(replacement);
-            }
-            else if (builder is not null)
-            {
-                builder.Append(c);
-            }
-        }
-
-        return builder is null ? value : builder.ToString();
     }
 }

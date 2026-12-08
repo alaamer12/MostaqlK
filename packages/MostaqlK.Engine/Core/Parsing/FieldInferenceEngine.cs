@@ -1,6 +1,8 @@
 using System.Text;
 using System.Text.RegularExpressions;
 using HtmlAgilityPack;
+using MostaqlK.Core.Primitives;
+using MostaqlK.Core.Utilities;
 
 namespace MostaqlK.Core.Parsing;
 
@@ -40,10 +42,8 @@ public static class FieldInferenceEngine
     private const double LocalConfidenceMargin = 0.20;
 
     // -----------------------------------------------------------------
-    // Arabic digit normalization + crude stemming - mirrors inference.py lines 50-90.
+    // Crude Arabic stemming - mirrors inference.py lines 50-90.
     // -----------------------------------------------------------------
-    private const string ArabicDigits = "٠١٢٣٤٥٦٧٨٩";
-
     private static readonly string[] Prefixes = ["ال", "و", "ف", "ب", "ل", "لل"];
     private static readonly string[] Suffixes = ["ها", "هم", "ه", "ة", "ات", "ين", "ون", "ي", "ا"];
     private static readonly string[] PrefixesByLenDesc = Prefixes.OrderByDescending(p => p.Length).ToArray();
@@ -78,11 +78,6 @@ public static class FieldInferenceEngine
         return w;
     }
 
-    /// <summary>Mirrors normalize_ws.</summary>
-    private static string NormalizeWs(string? s) =>
-        string.IsNullOrEmpty(s) ? string.Empty : Regex.Replace(s, @"\s+", " ").Trim();
-
-    private static readonly Regex DiacriticsRegex = new(@"[\u064B-\u065F\u0670\u0640]", RegexOptions.Compiled);
     private static readonly char[] StemTrimChars = ['،', '.', ',', ':', '؛', ';', '(', ')', '[', ']', '{', '}', '»', '«', '"', '\''];
 
     /// <summary>
@@ -92,8 +87,8 @@ public static class FieldInferenceEngine
     /// </summary>
     public static string Stem(string word)
     {
-        var w = NormalizeWs(word);
-        w = DiacriticsRegex.Replace(w, string.Empty);
+        var w = StringNormalization.Normalize(word);
+        w = StringNormalization.StripDiacritics(w);
         w = w.Trim(StemTrimChars);
         return w.Length == 0 ? string.Empty : StripAffixes(w);
     }
@@ -121,18 +116,6 @@ public static class FieldInferenceEngine
     public static readonly string[] MonthNames =
         ["يناير", "فبراير", "مارس", "أبريل", "مايو", "يونيو", "يوليو", "أغسطس", "سبتمبر", "أكتوبر", "نوفمبر", "ديسمبر"];
 
-    /// <summary>Translates Arabic-Indic digits to ASCII digits (mirrors str.translate(ARABIC_TO_ASCII)).</summary>
-    private static string ToAsciiDigits(string s)
-    {
-        var sb = new StringBuilder(s.Length);
-        foreach (var c in s)
-        {
-            var idx = ArabicDigits.IndexOf(c);
-            sb.Append(idx >= 0 ? (char)('0' + idx) : c);
-        }
-        return sb.ToString();
-    }
-
     /// <summary>Mirrors classify_value_types.</summary>
     private static HashSet<string> ClassifyValueTypes(string tokenText)
     {
@@ -142,7 +125,7 @@ public static class FieldInferenceEngine
         {
             return types;
         }
-        var asciiT = ToAsciiDigits(t);
+        var asciiT = TextNormalization.ToAsciiDigits(t);
         var tLower = t.ToLowerInvariant();
         if (NotCalculatedMarkers.Any(m => tLower.Contains(m)))
         {
@@ -230,7 +213,7 @@ public static class FieldInferenceEngine
                     sb.Append(((HtmlTextNode)child).Text);
                 }
             }
-            var own = NormalizeWs(HtmlEntity.DeEntitize(sb.ToString()));
+            var own = StringNormalization.Normalize(HtmlEntity.DeEntitize(sb.ToString()));
             if (own.Length == 0)
             {
                 continue;

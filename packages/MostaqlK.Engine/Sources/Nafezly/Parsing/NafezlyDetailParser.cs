@@ -3,6 +3,7 @@ using System.Text.RegularExpressions;
 using HtmlAgilityPack;
 using MostaqlK.Core.Formatting;
 using MostaqlK.Core.Parsing;
+using MostaqlK.Core.Primitives;
 using MostaqlK.Models;
 
 namespace MostaqlK.Sources.Nafezly.Parsing;
@@ -31,7 +32,6 @@ public static class NafezlyDetailParser
             .GroupBy(kv => kv.Value)
             .ToDictionary(g => g.Key, g => g.Select(kv => kv.Key).ToArray());
 
-    private static readonly Regex ArabicDigitRegex = new("[٠١٢٣٤٥٦٧٨٩]", RegexOptions.Compiled);
     private static readonly Regex GroupedIntRegex = new(@"\d{1,3}(?:[.,]\d{3})+|\d+", RegexOptions.Compiled);
     private static readonly Regex ControlCharRegex = new(@"[\r\n\t]+", RegexOptions.Compiled);
     private static readonly Regex DateSqueezeRegex = new(@"\s*-\s*", RegexOptions.Compiled);
@@ -579,7 +579,7 @@ public static class NafezlyDetailParser
         }
         if (Profile.NumericFields.Contains(field))
         {
-            return v.Any(char.IsDigit) || ArabicDigitRegex.IsMatch(v);
+            return TextNormalization.ToAsciiDigits(v).Any(char.IsAsciiDigit);
         }
         return true;
     }
