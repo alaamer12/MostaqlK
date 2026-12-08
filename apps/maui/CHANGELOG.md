@@ -5,7 +5,12 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased] — desktop development builds (`1.0.4.dev3` … `dev121`)
+## [Unreleased] — desktop development builds (`1.0.4.dev3` … `dev122`)
+
+### Added (dev122)
+
+- Shared Engine (`packages/MostaqlK.Engine`): hierarchical `Core/Capabilities/` (`Feature` -> `Micro` -> `Column`), `Core/Terminology/` (`SourceLexicon`, `LexiconResolver`), polymorphic canonical value contracts with T→T+1 inference-first recovery (`Core/Canonical/`), rotating `FieldDriftLogger`, and populated `MostaqlSource` / `NafezlySource` manifests and lexicons (no desktop XAML/UI changes).
+- Shared Engine (`packages/MostaqlK.Engine`): OCP `Core/Languages/` dictionary tree (`LanguageDictionaryService`, `ILanguagePack`, `BuiltInLanguagePacks`, `LexicalNumericRule`, `DurationUnitScale`), universal digit/diacritic `TextNormalization` primitives, `/typing` three-tier `Core/Types/{Brands,Shapes}/`, single-origin `FieldCatalog`, dictionary-driven `CanonicalValueNormalizer` and `DetailSchemaRenderer` with zero hardcoded language strings, plus `BugfreeLayerAndGuardGate` / `CapabilityAndLexiconGate` mechanical parity checks (no desktop XAML/UI changes).
 
 ### Added
 

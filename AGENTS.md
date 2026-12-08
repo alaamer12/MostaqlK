@@ -69,7 +69,7 @@ documented in `.repertoire/.steering/v4/`.
 | [`.repertoire/.steering/v3/animation-safety.md`](.repertoire/.steering/v3/animation-safety.md) | Binding animation rules 1–6 — why no tick or animation callback may throw into WinUI (`TickerGuard`); each rule is a crash class with dump evidence. |
 | [`.repertoire/.steering/v1/product/configuration-reference.md`](.repertoire/.steering/v1/product/configuration-reference.md) | The settings table with its **storage** column and scope rulings — readable mirror of `SettingsCatalog.Builtin`, checked by `ParserTests` (a sync block, section 19). |
 | [`docs/UNITS.md`](docs/UNITS.md) | Catalog of every reusable UI builder block. **Read before any implementation or planning**; reuse/extend, and add a row in the same task if a new unit is introduced. |
-| [`docs/CONTRACTS.md`](docs/CONTRACTS.md) | Bugfree convention registry for `packages/MostaqlK.Engine/Core/{Conventions,Primitives,Shorthands,Business}/` and shared schema/repository contracts. |
+| [`docs/CONTRACTS.md`](docs/CONTRACTS.md) | Bugfree & `/typing` convention registry for `packages/MostaqlK.Engine/Core/{Conventions,Primitives,Shorthands,Business,Types,Languages}/` and shared schema/repository contracts. |
 | [`docs/feature-flags/README.md`](docs/feature-flags/README.md) | `lite`-tier `/ff` feature flag registry (`Core/FeatureFlags/`), override precedence, and data-safety rule. |
 | [`docs/decisions/`](docs/decisions/) | `/dtb` architectural decision records (one file per decision, anchored Date + Commit + App-Version). |
 | [`docs/sync-blocks.md`](docs/sync-blocks.md) | Multi-home meanings that must sync (settings catalog mirror, version declaration sites). |
@@ -134,11 +134,19 @@ created it is registered in section 2 and routed here). **Read this section befo
 - **New invariant?** Put the check in `apps/admin/tools/ParserTests` (`RepoPaths.EngineRoot = "packages/MostaqlK.Engine"`) as a source scan with a
   `scanned >= N` floor (a scan matching nothing must not pass silently), and state the rule in the
   steering doc that owns the topic. Active drift gates in `ParserTests` (`SchemaParityGate`,
-  `RepositoryOwnershipGate`, `BugfreeLayerAndGuardGate`, `FeatureFlagGate`) mechanically enforce
-  schema parity, core repository ownership, Bugfree layer direction/guards, and feature-flag hygiene;
+  `RepositoryOwnershipGate`, `BugfreeLayerAndGuardGate`, `FeatureFlagGate`,
+  `CapabilityAndLexiconGate`, `TestNoSourceIdStringLiteralsInSharedCode` covering MAUI, Engine, and
+  `apps/admin/src/MostaqlK.Admin`) mechanically enforce schema parity, core repository ownership,
+  Bugfree layer direction/guards (including duplicated digit-loop, diacritics-regex, and
+  `CanonicalValueNormalizer` vocabulary/Arabic-literal bans plus `Core/Languages` tree invariants),
+  feature-flag hygiene, and source capability/lexicon/dictionary/normalizer/`/typing` boundary
+  contracts (including zero hardcoded Arabic literals in Core logic and XML `<summary>` docstrings
+  across `Core/{Types,Languages,Capabilities,Terminology,Canonical}/`);
   unit/integration checks live in `apps/admin/tests/MostaqlK.Engine.Tests` (`BugfreeTests.cs`,
-  `FeatureFlagsTests.cs`, `SchemaModuleTests.cs`) and `apps/admin/tests/MostaqlK.Admin.Tests`
-  (`SchemaMigrationTests.cs`).
+  `FeatureFlagsTests.cs`, `SchemaModuleTests.cs`, `CapabilityOrchestratorTests.cs`,
+  `CanonicalNormalizerAndDriftTests.cs`, `FieldDriftLoggerTests.cs`, `TypingBrandsTests.cs`,
+  `LanguageDictionaryTests.cs`, `LanguageAndMultiscriptStressTests.cs`) and
+  `apps/admin/tests/MostaqlK.Admin.Tests` (`SchemaMigrationTests.cs`).
 
 ### Shell & commands
 
@@ -205,10 +213,13 @@ site. There are no `@kit/*` imports. The equivalents:
 |------|-----|
 | An operation that can fail | `packages/MostaqlK.Engine/Core/Result.cs` (`Result<T>`) + `Core/DomainError.cs` — errors are values; propagate `Result.IsError` or report via `InteractionLogger.Failure` |
 | Single-origin value conventions, parsing, keys, jitter, and policies | the 4 downward-only `/bugfree` layers in `packages/MostaqlK.Engine/Core/{Conventions,Primitives,Shorthands,Business}/`, indexed in [`docs/CONTRACTS.md`](docs/CONTRACTS.md) |
+| `/typing` validated domain brands & schema coordinates | `packages/MostaqlK.Engine/Core/Types/{Brands,Shapes}/` (`LanguageTag`, `LabelKey`, `FieldKey`, `SectionKey`, `CurrencyIso`, `FailureCode`, `AdminPageKey`, `BudgetBandKey`, `ExtractionPath`, `AnalyticsCohort`, `SchemaColumnRef`), indexed in [`docs/CONTRACTS.md`](docs/CONTRACTS.md) (`C-013`) |
+| OCP language packs, fallback chains, localized labels & lexical rules | `packages/MostaqlK.Engine/Core/Languages/` (`LanguageDictionaryService`, `BuiltInLanguagePacks`, `ILanguagePack`, `LexicalNumericRule`, `DurationUnitScale`), indexed in [`docs/CONTRACTS.md`](docs/CONTRACTS.md) (`C-012`) |
 | Modular SQLite schemas & transactional writes | `packages/MostaqlK.Engine/Infrastructure/Database/Schema/` (`ISchemaModule`, `SchemaMigrationRunner`, `CoreSchemaCatalog`, `CoreSchemaModule`) and `DbWriteContext` + `WritePolicies` on Engine repositories |
 | Runtime feature flags (`lite`-tier `/ff`) | `packages/MostaqlK.Engine/Core/FeatureFlags/` (`FeatureFlags`, `IFeatureFlagEvaluator`, `FeatureFlagEvaluator`, `FeatureSurface`) + [`docs/feature-flags/README.md`](docs/feature-flags/README.md) |
 | A reusable UI block or behavior | an existing unit from [`docs/UNITS.md`](docs/UNITS.md) — reuse/extend; add a row the same task if genuinely new |
-| Anything about a site/platform | `packages/MostaqlK.Engine/Core/Sources/` — `SourceId`, `ISourceDescriptor`, `SourceRegistry`, `PlatformEnablement`, `ScopedSettings`, `NotificationMute`, `SourceCadence`. Shared code must **not** name a platform; `ParserTests` enforces it |
+| Anything about a site/platform | `packages/MostaqlK.Engine/Core/Sources/` — `SourceId`, `ISourceDescriptor`, `SourceRegistry`, `FieldCatalog`, `PlatformEnablement`, `ScopedSettings`, `NotificationMute`, `SourceCadence`. Shared code must **not** name a platform; `ParserTests` enforces it |
+| Capabilities, bilingual lexicon, canonical normalization & field drift | `packages/MostaqlK.Engine/Core/{Capabilities,Terminology,Canonical}/` (`CapabilityEvaluator`, `SourceCapabilityManifest`, `LexiconResolver`, `CanonicalValueNormalizer`) + `Services/Diagnostics/FieldDriftLogger.cs`, indexed in [`docs/CONTRACTS.md`](docs/CONTRACTS.md) (`C-008`–`C-011`) and enforced by `CapabilityAndLexiconGate` |
 | Per-frame work on the UI thread | `TickerGuard.Run(...)` (`apps/maui/UI/PlatformComponents/TickerGuard.cs`) — nothing may throw into WinUI; honour `MotionPreferences.IsReducedMotionRequested` |
 | Splitting platform behavior | isolability axes — `packages/MostaqlK.Engine/Core/Layers/LayerResolver` + `*.Windows.cs`/`*.Android.cs`, `*.Canary.cs`/`*.Stable.cs`, per `v3/backend-ui-contract.md` |
 
@@ -223,7 +234,7 @@ site. There are no `@kit/*` imports. The equivalents:
 | [`.repertoire/design/postmvp/v4-analysis/`](.repertoire/design/postmvp/v4-analysis/) | **active wave (v4)** | `profile.html`, `bidders.html`, `performer-profile.html`, `projects.html`; a page is copied here the first time v4 edits it, else links across to `../v3-multisource/…` |
 | [`.repertoire/design/postmvp/mobile/`](.repertoire/design/postmvp/mobile/) | future | mobile scope |
 | [`.repertoire/design/postmvp/advanced-search.html`](.repertoire/design/postmvp/advanced-search.html) | future (v2) | advanced search |
-| [`.repertoire/design/admin/`](.repertoire/design/admin/) | admin surface | admin dashboard mockups (untracked work-in-progress) |
+| [`.repertoire/design/admin/`](.repertoire/design/admin/) | admin surface | admin dashboard mockups (`mostaqlk_multi_platform_admin_v3_5.html` + [`README.md`](.repertoire/design/admin/README.md) reconciliation; `/admin/parity` and `/admin/abuse` UI deferred) |
 | [`.repertoire/design/brand/`](.repertoire/design/brand/) | shared | brand assets |
 
 > **Trap, verified on disk:** `settings.html` exists in **three** places — `design/mvp/`,
@@ -473,7 +484,7 @@ tray work and gate runs are covered by section 3 and the per-app csproj/package.
 **This file is current or it is wrong.** Every session that changes a project rule updates this file
 in the same change — not in a follow-up.
 
-- **Last reviewed:** 2026-12-07
+- **Last reviewed:** 2026-12-08
 
 ### What must be written here, the moment it is decided
 
