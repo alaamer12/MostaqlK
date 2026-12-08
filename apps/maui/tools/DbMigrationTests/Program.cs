@@ -1037,7 +1037,10 @@ internal static class Program
 
         repo.UpsertAsync(new UserProfile
         {
-            Source = mq, Username = "amr", TargetBand = "25-50", UsualSpeedDays = 5,
+            Source = mq,
+            Username = "amr",
+            TargetBand = "25-50",
+            UsualSpeedDays = 5,
             Skills = [new ProfileTag("python", "Python"), new ProfileTag("design", "تصميم")],
             Interests = [new ProfileTag("ai", "ذكاء اصطناعي")],
             CompletenessMissing = ["portfolio", "certification"],

@@ -221,6 +221,7 @@ public static class Program
         Run(nameof(TestRepositoryOwnershipGate), TestRepositoryOwnershipGate);
         Run(nameof(TestBugfreeLayerAndGuardGate), TestBugfreeLayerAndGuardGate);
         Run(nameof(TestFeatureFlagGate), TestFeatureFlagGate);
+        Run(nameof(TestCapabilityAndLexiconGate), TestCapabilityAndLexiconGate);
 
         Console.WriteLine();
         Console.WriteLine(new string('=', 60));
@@ -3645,7 +3646,7 @@ public static class Program
     /// module that owns it.
     /// </summary>
     private static readonly string[] SharedCodeDirs =
-        ["apps/maui/Core", "apps/maui/Services", "apps/maui/Features", "apps/maui/UI", "apps/maui/Platforms", "apps/maui/Infrastructure", RepoPaths.EngineRoot];
+        ["apps/maui/Core", "apps/maui/Services", "apps/maui/Features", "apps/maui/UI", "apps/maui/Platforms", "apps/maui/Infrastructure", "apps/admin/src/MostaqlK.Admin", RepoPaths.EngineRoot];
 
     /// <summary>
     /// The «المنصات» requirement in enforceable form: shared code must not name a platform, so
@@ -3669,8 +3670,14 @@ public static class Program
 
             foreach (var file in Directory.EnumerateFiles(path, "*.cs", SearchOption.AllDirectories))
             {
-                scanned++;
                 var rel = Path.GetRelativePath(root, file).Replace('\\', '/');
+                if (rel.Contains("/bin/", StringComparison.OrdinalIgnoreCase)
+                    || rel.Contains("/obj/", StringComparison.OrdinalIgnoreCase))
+                {
+                    continue;
+                }
+
+                scanned++;
 
                 // Two documented places a site name may legally appear in these directories, each
                 // because it is the definition rather than a decision:
@@ -4816,6 +4823,8 @@ public static class Program
     private static void TestBugfreeLayerAndGuardGate() => BugfreeLayerAndGuardGate.Verify(Check, FindRepoRoot());
 
     private static void TestFeatureFlagGate() => FeatureFlagGate.Verify(Check, FindRepoRoot());
+
+    private static void TestCapabilityAndLexiconGate() => CapabilityAndLexiconGate.Verify(Check, FindRepoRoot());
 
     private static void TestNoHardcodedToastImages() => BrandIconContract.VerifyNoHardcodedToastImages(Check, FindRepoRoot());
 
