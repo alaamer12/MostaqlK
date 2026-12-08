@@ -174,6 +174,32 @@ internal static class IngestionSchema
         ALTER TABLE project_snapshots ADD COLUMN enrichment_error_at TEXT;
         """;
 
+    internal const string V6MigrationSql = """
+        ALTER TABLE project_snapshots ADD COLUMN budget_shape TEXT;
+        ALTER TABLE project_snapshots ADD COLUMN budget_currency_iso TEXT;
+        ALTER TABLE project_snapshots ADD COLUMN budget_billing_unit TEXT;
+        ALTER TABLE project_snapshots ADD COLUMN budget_quality_status TEXT NOT NULL DEFAULT 'valid';
+        ALTER TABLE project_snapshots ADD COLUMN drift_notes_json TEXT;
+
+        CREATE TABLE IF NOT EXISTS field_drift_events (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            source_id TEXT NOT NULL,
+            site_project_id INTEGER NOT NULL,
+            field_key TEXT NOT NULL,
+            expected_shape TEXT NOT NULL,
+            observed_shape TEXT NOT NULL,
+            extraction_path TEXT NOT NULL,
+            quality_status TEXT NOT NULL,
+            failure_code TEXT,
+            note TEXT,
+            raw_snippet TEXT,
+            observed_at_utc TEXT NOT NULL
+        );
+
+        CREATE INDEX IF NOT EXISTS idx_field_drift_events_source_time
+            ON field_drift_events (source_id, field_key, observed_at_utc DESC);
+        """;
+
     internal const string BootstrapSchemaSql = """
         CREATE TABLE IF NOT EXISTS admin_source_state (
             source_id TEXT PRIMARY KEY,
@@ -247,12 +273,35 @@ internal static class IngestionSchema
             executor_name TEXT,
             enrichment_error TEXT,
             enrichment_error_at TEXT,
+            budget_shape TEXT,
+            budget_currency_iso TEXT,
+            budget_billing_unit TEXT,
+            budget_quality_status TEXT NOT NULL DEFAULT 'valid',
+            drift_notes_json TEXT,
             UNIQUE (source_id, site_project_id, observed_at_utc, content_hash),
             FOREIGN KEY (project_id) REFERENCES projects(project_id)
         );
 
         CREATE INDEX IF NOT EXISTS idx_project_snapshots_project_time
             ON project_snapshots (source_id, site_project_id, observed_at_utc DESC);
+
+        CREATE TABLE IF NOT EXISTS field_drift_events (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            source_id TEXT NOT NULL,
+            site_project_id INTEGER NOT NULL,
+            field_key TEXT NOT NULL,
+            expected_shape TEXT NOT NULL,
+            observed_shape TEXT NOT NULL,
+            extraction_path TEXT NOT NULL,
+            quality_status TEXT NOT NULL,
+            failure_code TEXT,
+            note TEXT,
+            raw_snippet TEXT,
+            observed_at_utc TEXT NOT NULL
+        );
+
+        CREATE INDEX IF NOT EXISTS idx_field_drift_events_source_time
+            ON field_drift_events (source_id, field_key, observed_at_utc DESC);
 
         CREATE TABLE IF NOT EXISTS lifecycle_events (
             event_id INTEGER PRIMARY KEY AUTOINCREMENT,

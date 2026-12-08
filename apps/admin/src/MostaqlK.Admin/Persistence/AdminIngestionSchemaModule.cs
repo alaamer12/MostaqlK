@@ -8,7 +8,7 @@ namespace MostaqlK.Admin.Persistence;
 
 /// <summary>
 /// Composable SQLite schema module for Admin ingestion, snapshots, operational tables,
-/// and bid observation history (<c>ModuleId = "admin.ingestion"</c>, version 5).
+/// and bid observation history (<c>ModuleId = "admin.ingestion"</c>, version 6).
 /// </summary>
 public sealed class AdminIngestionSchemaModule : ISchemaModule
 {
@@ -21,6 +21,7 @@ public sealed class AdminIngestionSchemaModule : ISchemaModule
         CreateMigration(3, "admin_operational_tables", AdminSchemaInstaller.Migration0001Sql),
         CreateMigration(4, "snapshot_facts_columns", IngestionSchema.SnapshotFactsMigrationSql),
         CreateMigration(5, "bid_observations_and_snapshot_v5_columns", IngestionSchema.V5MigrationSql),
+        CreateMigration(6, "canonical_shapes_and_field_drift_events", IngestionSchema.V6MigrationSql),
     ]);
 
     public string ModuleId => IngestionModuleId;

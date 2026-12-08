@@ -6,6 +6,7 @@ using MostaqlK.Admin.Services;
 using MostaqlK.Core;
 using MostaqlK.Core.Primitives;
 using MostaqlK.Core.Sources;
+using MostaqlK.Core.Types.Brands;
 using MostaqlK.Services.Diagnostics;
 
 namespace MostaqlK.Admin.Analytics;
@@ -319,7 +320,7 @@ public sealed class ExportService(
         AnalyticsReadLease readLease)
     {
         var byteExpression = string.Join(" + ", columns.Select(column =>
-            $"COALESCE(octet_length(CAST(CAST(\"{column.Replace("\"", "\"\"")}\" AS VARCHAR) AS BLOB)), 0)"));
+            $"COALESCE(octet_length(encode(CAST(\"{column.Replace("\"", "\"\"")}\" AS VARCHAR))), 0)"));
         var sql = $"""
             SELECT CAST(COUNT(*) AS BIGINT) AS row_count,
                    CAST(COALESCE(SUM({byteExpression}), 0) AS BIGINT) AS byte_count
@@ -391,7 +392,7 @@ public sealed class ExportService(
         AnalyticsScope? scope,
         CancellationToken cancellationToken) =>
         operationLog.WriteAsync(new AnalyticsOperationRecord(
-            operationId, "export", page, format, source, scope?.FromUtc, scope?.ToUtc, scope?.Cohort ?? "all", rows, bytes,
+            operationId, "export", page, format, source, scope?.FromUtc, scope?.ToUtc, scope?.Cohort ?? AnalyticsCohort.All.ToWireString(), rows, bytes,
             outcome, errorCode, startedAt, _timeProvider.GetUtcNow(),
             (long)(_timeProvider.GetUtcNow() - startedAt).TotalMilliseconds), cancellationToken);
 

@@ -4,12 +4,17 @@ using System.Text;
 using System.Text.Json;
 using Microsoft.Data.Sqlite;
 using Microsoft.Extensions.DependencyInjection;
+using MostaqlK.Admin.Contracts;
 using MostaqlK.Core;
+using MostaqlK.Core.Canonical;
+using MostaqlK.Core.Conventions;
 using MostaqlK.Core.FeatureFlags;
 using MostaqlK.Core.Primitives;
 using MostaqlK.Core.Sources;
+using MostaqlK.Core.Types.Brands;
 using MostaqlK.Infrastructure.Database;
 using MostaqlK.Models;
+using MostaqlK.Services.Diagnostics;
 
 namespace MostaqlK.Admin.Ingestion;
 
@@ -27,6 +32,7 @@ public sealed class AdminIngestionStore
     private readonly IPerformerRepository _performers;
     private readonly IProjectBidderRepository _bidders;
     private readonly IFeatureFlagEvaluator _featureFlags;
+    private readonly FieldDriftLogger? _driftLogger;
 
     [ActivatorUtilitiesConstructor]
     public AdminIngestionStore(
@@ -36,7 +42,8 @@ public sealed class AdminIngestionStore
         IOwnerRepository owners,
         IPerformerRepository performers,
         IProjectBidderRepository bidders,
-        IFeatureFlagEvaluator featureFlags)
+        IFeatureFlagEvaluator featureFlags,
+        FieldDriftLogger? driftLogger = null)
     {
         _connectionFactory = connectionFactory;
         _registry = registry;
@@ -45,11 +52,15 @@ public sealed class AdminIngestionStore
         _performers = performers;
         _bidders = bidders;
         _featureFlags = featureFlags;
+        _driftLogger = driftLogger;
         IngestionSchema.Ensure(connectionFactory);
         InitializeSources(registry.All.Select(descriptor => descriptor.Id));
     }
 
-    public AdminIngestionStore(SqliteConnectionFactory connectionFactory, SourceRegistry registry)
+    public AdminIngestionStore(
+        SqliteConnectionFactory connectionFactory,
+        SourceRegistry registry,
+        FieldDriftLogger? driftLogger = null)
         : this(
             connectionFactory,
             registry,
@@ -57,7 +68,8 @@ public sealed class AdminIngestionStore
             new OwnerRepository(connectionFactory, registry),
             new PerformerRepository(connectionFactory),
             new ProjectBidderRepository(connectionFactory),
-            new FeatureFlagEvaluator(FeatureSurface.AdminWeb))
+            new FeatureFlagEvaluator(FeatureSurface.AdminWeb),
+            driftLogger)
     {
     }
 
@@ -201,6 +213,7 @@ public sealed class AdminIngestionStore
         var now = DateTimeOffset.UtcNow;
         var seen = 0;
         var reopened = 0;
+        var driftLineages = new List<FieldLineage>();
         using var connection = OpenConnection();
         using var transaction = connection.BeginTransaction();
 
@@ -250,13 +263,16 @@ public sealed class AdminIngestionStore
                 await ResetLifecycleWorkAsync(connection, transaction, key, now, cancellationToken);
             }
 
-            await InsertSnapshotAsync(
+            var drift = await InsertSnapshotAsync(
                 connection,
                 transaction,
                 key,
                 summary.ProjectStatus,
                 summary.ProposalCount,
                 summary.Budget,
+                projectType: null,
+                renewalPeriod: null,
+                extractionPath: ExtractionPath.Structural,
                 SummaryHash(summary),
                 SnapshotHash(summary),
                 summary.EnrichmentStatus,
@@ -264,6 +280,10 @@ public sealed class AdminIngestionStore
                 discoveryFencingToken ?? "discovery",
                 now,
                 cancellationToken);
+            if (drift is not null)
+            {
+                driftLineages.Add(drift);
+            }
 
             if (isNew || isReopened || newProjectIds.Contains(key))
             {
@@ -315,6 +335,11 @@ public sealed class AdminIngestionStore
         }
 
         await transaction.CommitAsync(cancellationToken);
+        foreach (var drift in driftLineages)
+        {
+            _driftLogger?.TryRecord(drift);
+        }
+
         return new DiscoveryBatchOutcome(seen, newProjectIds.Count, reopened);
     }
 
@@ -622,13 +647,21 @@ public sealed class AdminIngestionStore
             }
         }
 
-        await InsertSnapshotAsync(
+        ExtractionPath extractionPath = details.FieldProvenance.TryGetValue(FieldKey.Budget.Value, out var budgetProvenance)
+            && !Presence.IsBlank(budgetProvenance.Source)
+            ? ExtractionPathExtensions.ParseOrUnknown(budgetProvenance.Source)
+            : ExtractionPath.Structural;
+
+        var drift = await InsertSnapshotAsync(
             connection,
             transaction,
             key,
             details.ProjectStatus,
             details.ProposalCount,
             details.Budget,
+            details.ProjectType,
+            details.RenewalPeriod,
+            extractionPath,
             Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(details.Description))).ToLowerInvariant(),
             SnapshotHash(details),
             details.EnrichmentStatus,
@@ -686,6 +719,11 @@ public sealed class AdminIngestionStore
         }
 
         await transaction.CommitAsync(cancellationToken);
+        if (drift is not null)
+        {
+            _driftLogger?.TryRecord(drift);
+        }
+
         return new CommitOutcome(Fenced: false, enrichmentFailed);
     }
 
@@ -1531,13 +1569,16 @@ public sealed class AdminIngestionStore
         await command.ExecuteNonQueryAsync(cancellationToken);
     }
 
-    private async Task InsertSnapshotAsync(
+    private async Task<FieldLineage?> InsertSnapshotAsync(
         SqliteConnection connection,
         SqliteTransaction transaction,
         SourceProjectId key,
         string? status,
         int proposalCount,
         string? budget,
+        string? projectType,
+        string? renewalPeriod,
+        ExtractionPath extractionPath,
         string descriptionHash,
         string contentHash,
         EnrichmentStatus enrichmentStatus,
@@ -1546,16 +1587,45 @@ public sealed class AdminIngestionStore
         DateTimeOffset observedAtUtc,
         CancellationToken cancellationToken)
     {
+        ISourceDescriptor descriptor = _registry.Get(key.Source);
+        MoneyShape expectedShape = CanonicalEnum.TryParseOrDefault(
+            descriptor.ExpectedBudgetShape,
+            MoneyShape.Range,
+            ignoreCase: true);
+        NormalizedField<CanonicalMoney> normalized = descriptor.Normalizer.NormalizeBudget(
+            key.Source,
+            key.ProjectId,
+            budget,
+            expectedShape,
+            descriptor.Currency,
+            extractionPath,
+            descriptor.PrimaryLanguage,
+            projectType,
+            renewalPeriod);
+        FieldLineage lineage = normalized.Lineage;
+        string budgetShape = CanonicalLineageMapping.ToBudgetShapeCode(normalized.Value.Shape);
+        string? budgetCurrencyIso = normalized.Value.Currency?.Value;
+        string budgetBillingUnit = CanonicalLineageMapping.ToBillingUnitCode(normalized.Value.Unit);
+        string budgetQualityStatus = CanonicalLineageMapping.ToQualityStatusCode(lineage.QualityStatus);
+        string? failureCode = lineage.TypedFailureCode?.ToString();
+        string? driftNotesJson = lineage.RequiresDriftLog
+            ? JsonSerializer.Serialize(new[] { lineage.Note ?? failureCode ?? "drift" })
+            : null;
+
         using var command = connection.CreateCommand();
         command.Transaction = transaction;
         command.CommandText = """
             INSERT OR IGNORE INTO project_snapshots
                 (source_id, site_project_id, project_id, observed_at_utc, status,
-                 proposal_count, budget_raw, description_hash, content_hash,
+                 proposal_count, budget_raw, project_type, renewal_period,
+                 budget_shape, budget_currency_iso, budget_billing_unit, budget_quality_status,
+                 drift_notes_json, description_hash, content_hash,
                  enrichment_status, auth_mode, fencing_token)
             SELECT
                 @source, @siteProjectId, @projectId, @observed, @status,
-                @proposals, @budget, @descriptionHash, @contentHash,
+                @proposals, @budget, @projectType, @renewalPeriod,
+                @budgetShape, @budgetCurrencyIso, @budgetBillingUnit, @budgetQualityStatus,
+                @driftNotesJson, @descriptionHash, @contentHash,
                 @enrichmentStatus, @authMode, @token
             WHERE @contentHash IS NOT COALESCE((
                 SELECT content_hash
@@ -1572,12 +1642,48 @@ public sealed class AdminIngestionStore
         command.Parameters.AddWithValue("@status", (object?)status ?? DBNull.Value);
         command.Parameters.AddWithValue("@proposals", proposalCount);
         command.Parameters.AddWithValue("@budget", (object?)budget ?? DBNull.Value);
+        command.Parameters.AddWithValue("@projectType", (object?)projectType ?? DBNull.Value);
+        command.Parameters.AddWithValue("@renewalPeriod", (object?)renewalPeriod ?? DBNull.Value);
+        command.Parameters.AddWithValue("@budgetShape", budgetShape);
+        command.Parameters.AddWithValue("@budgetCurrencyIso", (object?)budgetCurrencyIso ?? DBNull.Value);
+        command.Parameters.AddWithValue("@budgetBillingUnit", budgetBillingUnit);
+        command.Parameters.AddWithValue("@budgetQualityStatus", budgetQualityStatus);
+        command.Parameters.AddWithValue("@driftNotesJson", (object?)driftNotesJson ?? DBNull.Value);
         command.Parameters.AddWithValue("@descriptionHash", descriptionHash);
         command.Parameters.AddWithValue("@contentHash", contentHash);
         command.Parameters.AddWithValue("@enrichmentStatus", enrichmentStatus.ToString());
         command.Parameters.AddWithValue("@authMode", authMode);
         command.Parameters.AddWithValue("@token", fencingToken);
-        await command.ExecuteNonQueryAsync(cancellationToken);
+        int insertedRows = await command.ExecuteNonQueryAsync(cancellationToken);
+
+        if (insertedRows > 0 && lineage.RequiresDriftLog)
+        {
+            using var driftCommand = connection.CreateCommand();
+            driftCommand.Transaction = transaction;
+            driftCommand.CommandText = """
+                INSERT INTO field_drift_events
+                    (source_id, site_project_id, field_key, expected_shape, observed_shape,
+                     extraction_path, quality_status, failure_code, note, raw_snippet, observed_at_utc)
+                VALUES
+                    (@source, @siteProjectId, @fieldKey, @expectedShape, @observedShape,
+                     @extractionPath, @qualityStatus, @failureCode, @note, @rawSnippet, @observedAtUtc);
+                """;
+            driftCommand.Parameters.AddWithValue("@source", lineage.Source.Value);
+            driftCommand.Parameters.AddWithValue("@siteProjectId", lineage.SiteProjectId);
+            driftCommand.Parameters.AddWithValue("@fieldKey", lineage.TypedFieldKey?.Value ?? lineage.FieldKey);
+            driftCommand.Parameters.AddWithValue("@expectedShape", lineage.ExpectedShape);
+            driftCommand.Parameters.AddWithValue("@observedShape", lineage.ObservedShape);
+            driftCommand.Parameters.AddWithValue("@extractionPath", lineage.ExtractionPathKind.ToWireString());
+            driftCommand.Parameters.AddWithValue("@qualityStatus", budgetQualityStatus);
+            driftCommand.Parameters.AddWithValue("@failureCode", (object?)failureCode ?? DBNull.Value);
+            driftCommand.Parameters.AddWithValue("@note", (object?)lineage.Note ?? DBNull.Value);
+            driftCommand.Parameters.AddWithValue("@rawSnippet", (object?)lineage.RawSnippet ?? DBNull.Value);
+            driftCommand.Parameters.AddWithValue("@observedAtUtc", CanonicalTimestamp.FormatUtc(lineage.ObservedAtUtc));
+            await driftCommand.ExecuteNonQueryAsync(cancellationToken);
+            return lineage;
+        }
+
+        return null;
     }
 
     private async Task InsertLifecycleEventAsync(

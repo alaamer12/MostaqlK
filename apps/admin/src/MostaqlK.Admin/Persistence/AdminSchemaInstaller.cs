@@ -5,7 +5,7 @@ namespace MostaqlK.Admin.Persistence;
 
 public static class AdminSchemaInstaller
 {
-    public const int Version = 5;
+    public const int Version = 6;
 
     public static Task InstallAsync(
         SqliteConnectionFactory factory,

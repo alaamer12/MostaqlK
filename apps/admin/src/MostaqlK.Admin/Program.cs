@@ -61,6 +61,7 @@ public sealed class Program
         builder.Services.AddSingleton(options);
         builder.Services.AddHttpContextAccessor();
         InteractionLogger.LogFilePathResolver = () => Path.Combine(options.DataRoot, "log", "interaction-log.txt");
+        builder.Services.AddSingleton(_ => new FieldDriftLogger(Path.Combine(options.DataRoot, "log")));
 
         foreach (var directory in new[]
         {

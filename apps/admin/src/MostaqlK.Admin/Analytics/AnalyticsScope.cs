@@ -2,8 +2,10 @@ using System.Globalization;
 using MostaqlK.Admin.Contracts;
 using MostaqlK.Core;
 using MostaqlK.Core.Business;
+using MostaqlK.Core.Conventions;
 using MostaqlK.Core.Primitives;
 using MostaqlK.Core.Sources;
+using MostaqlK.Core.Types.Brands;
 
 namespace MostaqlK.Admin.Analytics;
 
@@ -11,7 +13,7 @@ public sealed record ExportPolicy(int MaximumRows, long MaximumBytes);
 
 public sealed record AnalyticsScope(
     string Page,
-    SourceId? Source,
+    IReadOnlyList<SourceId> Sources,
     DateTimeOffset FromUtc,
     DateTimeOffset ToUtc,
     string Cohort,
@@ -19,7 +21,32 @@ public sealed record AnalyticsScope(
     IReadOnlyDictionary<string, string> Filters,
     DateTimeOffset EvaluatedAtUtc)
 {
-    public string SourceValue => Source?.Value ?? "all";
+    public AnalyticsScope(
+        string Page,
+        SourceId? Source,
+        DateTimeOffset FromUtc,
+        DateTimeOffset ToUtc,
+        string Cohort,
+        DateTimeOffset? CohortCutoffUtc,
+        IReadOnlyDictionary<string, string> Filters,
+        DateTimeOffset EvaluatedAtUtc)
+        : this(
+            Page,
+            Source is { } single ? [single] : [],
+            FromUtc,
+            ToUtc,
+            Cohort,
+            CohortCutoffUtc,
+            Filters,
+            EvaluatedAtUtc)
+    {
+    }
+
+    public SourceId? Source => Sources.Count == 1 ? Sources[0] : null;
+
+    public string SourceValue => Sources.Count == 0
+        ? "all"
+        : string.Join(",", Sources.Select(source => source.Value));
 
     public IReadOnlyList<AnalyticsParameter> Parameters()
     {
@@ -28,9 +55,9 @@ public sealed record AnalyticsScope(
             new("$from", FromUtc.UtcDateTime),
             new("$to", ToUtc.UtcDateTime),
         };
-        if (Source is { } source)
+        for (int index = 0; index < Sources.Count; index++)
         {
-            parameters.Add(new("$source", source.Value));
+            parameters.Add(new($"$source_{index}", Sources[index].Value));
         }
 
         if (CohortCutoffUtc is { } cutoff)
@@ -55,6 +82,13 @@ public sealed record AnalyticsScope(
         return parameters;
     }
 
+    public string? SourcePredicate(string alias) => Sources.Count switch
+    {
+        0 => null,
+        1 => $"{alias}.source_id = $source_0",
+        _ => $"{alias}.source_id IN ({string.Join(", ", Enumerable.Range(0, Sources.Count).Select(index => $"$source_{index}"))})",
+    };
+
     public string ProjectPredicate(string alias)
     {
         var clauses = new List<string>
@@ -62,9 +96,9 @@ public sealed record AnalyticsScope(
             $"{alias}.discovered_at >= $from",
             $"{alias}.discovered_at < $to",
         };
-        if (Source is not null)
+        if (SourcePredicate(alias) is { } sourceClause)
         {
-            clauses.Add($"{alias}.source_id = $source");
+            clauses.Add(sourceClause);
         }
 
         if (CohortCutoffUtc is not null)
@@ -83,9 +117,9 @@ public sealed record AnalyticsScope(
             $"{alias}.discovered_at >= $from",
             $"{alias}.discovered_at < $to",
         };
-        if (Source is not null)
+        if (SourcePredicate(alias) is { } sourceClause)
         {
-            clauses.Add($"{alias}.source_id = $source");
+            clauses.Add(sourceClause);
         }
 
         if (Filters.TryGetValue("status", out var status))
@@ -192,10 +226,10 @@ public static class AnalyticsQueryValidator
                 "Source, date, cohort, and project filters do not apply to Settings & Storage."));
         }
 
-        var sourceResult = ValidateSource(query.Source, registry);
-        if (sourceResult.IsError)
+        var sourcesResult = ValidateSources(query.Source, query.Sources, registry);
+        if (sourcesResult.IsError)
         {
-            return Result<AnalyticsScope>.Err(sourceResult.Error);
+            return Result<AnalyticsScope>.Err(sourcesResult.Error);
         }
 
         var datesResult = ValidateDates(query.FromUtc, query.ToUtc, nowUtc);
@@ -204,18 +238,19 @@ public static class AnalyticsQueryValidator
             return Result<AnalyticsScope>.Err(datesResult.Error);
         }
 
-        var cohort = query.Cohort is null ? "all" : TextNormalization.CanonicalKey(query.Cohort);
-        DateTimeOffset? cutoff = cohort switch
+        if (!TryParseCohort(query.Cohort, out AnalyticsCohort parsedCohort))
         {
-            "all" => null,
-            "observed14" => nowUtc.AddDays(-14),
-            "observed21" => nowUtc.AddDays(-21),
+            return Result<AnalyticsScope>.Err(AnalyticsErrors.InvalidCohort(TextNormalization.CanonicalKey(query.Cohort)));
+        }
+
+        string cohort = parsedCohort.ToWireString();
+        DateTimeOffset? cutoff = parsedCohort switch
+        {
+            AnalyticsCohort.All => null,
+            AnalyticsCohort.Observed14 => nowUtc.AddDays(-14),
+            AnalyticsCohort.Observed21 => nowUtc.AddDays(-21),
             _ => null,
         };
-        if (cutoff is null && cohort != "all")
-        {
-            return Result<AnalyticsScope>.Err(AnalyticsErrors.InvalidCohort(cohort));
-        }
 
         var filtersResult = ValidateFilters(query.Filters);
         if (filtersResult.IsError)
@@ -226,7 +261,7 @@ public static class AnalyticsQueryValidator
         var dates = datesResult.Value;
         return Result<AnalyticsScope>.Ok(new AnalyticsScope(
             pageResult.Value,
-            sourceResult.Value,
+            sourcesResult.Value,
             dates.From,
             dates.To,
             cohort,
@@ -247,7 +282,7 @@ public static class AnalyticsQueryValidator
         }
 
         return Validate(new DashboardQuery(request.Page, request.Source, request.FromUtc, request.ToUtc,
-            request.Cohort, request.Filters), registry, nowUtc);
+            request.Cohort, request.Filters, request.Sources), registry, nowUtc);
     }
 
     public static Result<ExportPolicy> ValidatePolicy(ExportPolicy policy)
@@ -267,25 +302,53 @@ public static class AnalyticsQueryValidator
 
     private static Result<string> ValidatePage(string? page)
     {
-        string normalized = TextNormalization.CanonicalKey(page);
-        return AdminPages.All.Any(definition => definition.Key == normalized)
-            ? Result<string>.Ok(normalized)
+        if (!AdminPageKey.TryFrom(page, out AdminPageKey pageKey))
+        {
+            return Result<string>.Err(AnalyticsErrors.InvalidPage(page ?? string.Empty));
+        }
+
+        return AdminPages.All.Any(definition => definition.Key == pageKey.Value)
+            ? Result<string>.Ok(pageKey.Value)
             : Result<string>.Err(AnalyticsErrors.InvalidPage(page ?? string.Empty));
     }
 
-    private static Result<SourceId?> ValidateSource(string? source, SourceRegistry registry)
+    private static Result<IReadOnlyList<SourceId>> ValidateSources(
+        string? legacySource,
+        IReadOnlyList<string>? sources,
+        SourceRegistry registry)
     {
-        if (string.IsNullOrWhiteSpace(source))
+        var seen = new HashSet<SourceId>();
+
+        if (!Presence.IsBlank(legacySource))
         {
-            return Result<SourceId?>.Ok(null);
+            if (!SourceId.TryFrom(legacySource, out var sourceId) || !registry.Contains(sourceId))
+            {
+                return Result<IReadOnlyList<SourceId>>.Err(AnalyticsErrors.InvalidSource(legacySource!));
+            }
+
+            seen.Add(sourceId);
         }
 
-        if (!SourceId.TryFrom(source, out var sourceId) || !registry.Contains(sourceId))
+        if (sources is not null)
         {
-            return Result<SourceId?>.Err(AnalyticsErrors.InvalidSource(source));
+            foreach (string? raw in sources)
+            {
+                if (Presence.IsBlank(raw))
+                {
+                    continue;
+                }
+
+                if (!SourceId.TryFrom(raw, out var sourceId) || !registry.Contains(sourceId))
+                {
+                    return Result<IReadOnlyList<SourceId>>.Err(AnalyticsErrors.InvalidSource(raw!));
+                }
+
+                seen.Add(sourceId);
+            }
         }
 
-        return Result<SourceId?>.Ok(sourceId);
+        return Result<IReadOnlyList<SourceId>>.Ok(
+            seen.OrderBy(id => id.Value, StringComparer.Ordinal).ToArray());
     }
 
     private static Result<(DateTimeOffset From, DateTimeOffset To)> ValidateDates(
@@ -427,8 +490,8 @@ public static class AnalyticsQueryValidator
         }
         else if (key == "budget_band")
         {
-            string normalizedBand = TextNormalization.CanonicalKey(value);
-            if (normalizedBand is not (BudgetBandProfile.Lt100 or BudgetBandProfile.Band100To499 or BudgetBandProfile.Band500To999 or BudgetBandProfile.Gte1000))
+            if (!BudgetBandKey.TryFrom(value, out BudgetBandKey bandKey)
+                || !BudgetBandProfile.Profiles.Any(profile => profile.BandKey == bandKey))
             {
                 reason = $"Filter 'budget_band' must be {BudgetBandProfile.Lt100}, {BudgetBandProfile.Band100To499}, {BudgetBandProfile.Band500To999}, or {BudgetBandProfile.Gte1000}.";
                 return false;
@@ -438,10 +501,28 @@ public static class AnalyticsQueryValidator
         return true;
     }
 
+    private static bool TryParseCohort(string? rawCohort, out AnalyticsCohort cohort)
+    {
+        if (rawCohort is null)
+        {
+            cohort = AnalyticsCohort.All;
+            return true;
+        }
+
+        if (Presence.IsBlank(rawCohort) || char.IsDigit(rawCohort.Trim()[0]))
+        {
+            cohort = default;
+            return false;
+        }
+
+        return CanonicalEnum.TryParse(rawCohort, out cohort, ignoreCase: true);
+    }
+
     private static bool HasProjectFilters(DashboardQuery query) =>
-        !string.IsNullOrWhiteSpace(query.Source)
+        !Presence.IsBlank(query.Source)
+        || (query.Sources is { Count: > 0 } && query.Sources.Any(source => !Presence.IsBlank(source)))
         || query.FromUtc is not null
         || query.ToUtc is not null
-        || !string.Equals(query.Cohort, "all", StringComparison.OrdinalIgnoreCase)
+        || (query.Cohort is not null && (!TryParseCohort(query.Cohort, out AnalyticsCohort cohort) || cohort != AnalyticsCohort.All))
         || query.Filters is { Count: > 0 };
 }

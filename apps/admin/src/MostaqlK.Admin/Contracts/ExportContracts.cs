@@ -7,7 +7,8 @@ public sealed record ExportRequest(
     DateTimeOffset? FromUtc = null,
     DateTimeOffset? ToUtc = null,
     string Cohort = "all",
-    IReadOnlyDictionary<string, string>? Filters = null);
+    IReadOnlyDictionary<string, string>? Filters = null,
+    IReadOnlyList<string>? Sources = null);
 
 public sealed record ExportFile(
     byte[] Content,

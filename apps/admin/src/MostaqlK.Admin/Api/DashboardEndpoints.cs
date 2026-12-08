@@ -55,7 +55,8 @@ public static class DashboardEndpoints
             dates.From,
             dates.To,
             ReadSingle(context, "cohort") ?? "all",
-            filters);
+            filters,
+            ReadSources(context));
         var result = await service.QueryAsync(query, cancellationToken).ConfigureAwait(false);
         return result.Match<IResult>(value => Results.Ok(value), error => Problem(error));
     }
@@ -98,7 +99,8 @@ public static class DashboardEndpoints
             dates.From,
             dates.To,
             ReadSingle(context, "cohort") ?? "all",
-            filters);
+            filters,
+            ReadSources(context));
         var rowsText = ReadSingle(context, "rows");
         var bytesText = ReadSingle(context, "maxBytes");
         if ((rowsText is not null && !int.TryParse(rowsText, NumberStyles.Integer, CultureInfo.InvariantCulture, out _))
@@ -116,6 +118,7 @@ public static class DashboardEndpoints
             {
                 format,
                 source = request.Source,
+                sources = request.Sources,
                 rows,
                 bytes,
             }, cancellationToken: cancellationToken).ConfigureAwait(false);
@@ -197,7 +200,7 @@ public static class DashboardEndpoints
 
     private static DomainError? ValidateSingleParameters(HttpContext context)
     {
-        foreach (var key in new[] { "source", "from", "to", "cohort", "format", "rows", "maxBytes" })
+        foreach (var key in new[] { "source", "sources", "from", "to", "cohort", "format", "rows", "maxBytes" })
         {
             if (context.Request.Query.TryGetValue(key, out var values) && values.Count != 1)
             {
@@ -217,7 +220,7 @@ public static class DashboardEndpoints
         var filters = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         foreach (var (key, values) in context.Request.Query)
         {
-            if (excluded.Contains(key) || key is "source" or "from" or "to" or "cohort")
+            if (excluded.Contains(key) || key is "source" or "sources" or "from" or "to" or "cohort")
             {
                 continue;
             }
@@ -232,6 +235,17 @@ public static class DashboardEndpoints
         }
 
         return filters;
+    }
+
+    private static IReadOnlyList<string>? ReadSources(HttpContext context)
+    {
+        var raw = ReadSingle(context, "sources");
+        if (Presence.IsBlank(raw))
+        {
+            return null;
+        }
+
+        return raw.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
     }
 
     private static string? ReadSingle(HttpContext context, string key)

@@ -4,6 +4,7 @@ using MostaqlK.Core;
 using MostaqlK.Core.Business;
 using MostaqlK.Core.Primitives;
 using MostaqlK.Core.Sources;
+using MostaqlK.Core.Types.Brands;
 
 namespace MostaqlK.Admin.Analytics;
 
@@ -520,10 +521,10 @@ public sealed class DashboardPageReader(IAnalyticsProjection projection, Analyti
             return new SeriesPoint(FormatDateBucket(r.Text("bucket")), tot > 0 ? Math.Round(r.Decimal(col) * 100m / tot, 1) : 0m);
         }).ToArray();
 
-        series.Add(new SeriesDataset("Tier <100 (%)", SharePoints("lt_100")));
-        series.Add(new SeriesDataset("Tier 100–499 (%)", SharePoints("b_100_499")));
-        series.Add(new SeriesDataset("Tier 500–999 (%)", SharePoints("b_500_999")));
-        series.Add(new SeriesDataset("Tier 1000+ (%)", SharePoints("gte_1000")));
+        series.Add(new SeriesDataset($"Tier {BudgetBandProfile.ResolveLabel(BudgetBandKey.Lt100, LanguageTag.English)} (%)", SharePoints("lt_100")));
+        series.Add(new SeriesDataset($"Tier {BudgetBandProfile.ResolveLabel(BudgetBandKey.Band100To499, LanguageTag.English)} (%)", SharePoints("b_100_499")));
+        series.Add(new SeriesDataset($"Tier {BudgetBandProfile.ResolveLabel(BudgetBandKey.Band500To999, LanguageTag.English)} (%)", SharePoints("b_500_999")));
+        series.Add(new SeriesDataset($"Tier {BudgetBandProfile.ResolveLabel(BudgetBandKey.Gte1000, LanguageTag.English)} (%)", SharePoints("gte_1000")));
         series.Add(new SeriesDataset("Tier Unknown (%)", SharePoints("unk")));
 
         var bands = await QueryAsync($"""
@@ -836,18 +837,12 @@ public sealed class DashboardPageReader(IAnalyticsProjection projection, Analyti
             GROUP BY band;
             """, scope.Parameters()).ConfigureAwait(false);
 
-        (string Key, string Label)[] bands =
-        [
-            (BudgetBandProfile.Lt100, "<100"),
-            (BudgetBandProfile.Band100To499, "100–499"),
-            (BudgetBandProfile.Band500To999, "500–999"),
-            (BudgetBandProfile.Gte1000, "1000+"),
-        ];
-        SeriesPoint[] MixSeries(string col) => bands.Select(band =>
+        SeriesPoint[] MixSeries(string col) => BudgetBandProfile.Profiles.Select(profile =>
         {
-            var r = mixRows.FirstOrDefault(row => row.Text("band") == band.Key);
+            var r = mixRows.FirstOrDefault(row => row.Text("band") == profile.Key);
             var tot = r?.Decimal("total") ?? 0m;
-            return new SeriesPoint(band.Label, tot > 0 ? Math.Round(r!.Decimal(col) * 100m / tot, 1) : 0m);
+            string label = BudgetBandProfile.ResolveLabel(profile.BandKey, LanguageTag.English);
+            return new SeriesPoint(label, tot > 0 ? Math.Round(r!.Decimal(col) * 100m / tot, 1) : 0m);
         }).ToArray();
 
         series.Add(new SeriesDataset("5.0★ rating (%)", MixSeries("star_5")));
@@ -1204,7 +1199,7 @@ public sealed class DashboardPageReader(IAnalyticsProjection projection, Analyti
         var pending = rows.Where(row => row.Text("status") is "pending" or "retryable").Sum(row => row.Long("items"));
         var failed = rows.Where(row => row.Text("status").Equals("failed", StringComparison.OrdinalIgnoreCase)).Sum(row => row.Long("items"));
 
-        var telFilter = scope.Source is null ? string.Empty : "WHERE t.source_id = $source";
+        var telFilter = scope.SourcePredicate("t") is { } telSource ? $"WHERE {telSource}" : string.Empty;
         var telRows = await QueryAsync($"""
             SELECT CAST(date_trunc('hour', t.occurred_at) AS TIMESTAMP) AS bucket,
                    CAST(COUNT(*) AS BIGINT) AS total,
@@ -1376,14 +1371,11 @@ public sealed class DashboardPageReader(IAnalyticsProjection projection, Analyti
             ? descriptor.CurrencySuffix
             : "source currency";
 
-    private static string BandLabel(string band) => band switch
-    {
-        BudgetBandProfile.Lt100 => "<100",
-        BudgetBandProfile.Band100To499 => "100–499",
-        BudgetBandProfile.Band500To999 => "500–999",
-        BudgetBandProfile.Gte1000 => "1000+",
-        _ => "Unknown",
-    };
+    private static string BandLabel(string band) =>
+        BudgetBandKey.TryFrom(band, out BudgetBandKey bandKey)
+        && BudgetBandProfile.Profiles.Any(profile => profile.BandKey == bandKey)
+            ? BudgetBandProfile.ResolveLabel(bandKey, LanguageTag.English)
+            : "Unknown";
 
     private static string BriefBucketLabel(string bucket) => bucket switch
     {

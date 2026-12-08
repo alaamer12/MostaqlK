@@ -1,5 +1,17 @@
 namespace MostaqlK.Admin.Contracts;
 
+/// <summary>
+/// Per-source normalization quality and cadence ceiling summary attached to dashboard responses.
+/// </summary>
+public sealed record SourceLineageSummary(
+    string SourceId,
+    string CurrencyIso,
+    long ValidRows,
+    long InferredDriftRows,
+    long UnrecoverableRows,
+    int PollFloorSeconds,
+    int MaxRpm);
+
 public sealed record QueryEnvelope<T>(
     T Data,
     string? Source,
@@ -10,7 +22,8 @@ public sealed record QueryEnvelope<T>(
     string Cohort,
     string Definition,
     IReadOnlyList<string> Warnings,
-    string Status);
+    string Status,
+    IReadOnlyList<SourceLineageSummary>? SourceLineage = null);
 
 public sealed record DashboardQuery(
     string Page,
@@ -18,7 +31,8 @@ public sealed record DashboardQuery(
     DateTimeOffset? FromUtc = null,
     DateTimeOffset? ToUtc = null,
     string Cohort = "all",
-    IReadOnlyDictionary<string, string>? Filters = null);
+    IReadOnlyDictionary<string, string>? Filters = null,
+    IReadOnlyList<string>? Sources = null);
 
 public sealed record MetricCard(
     string Key,

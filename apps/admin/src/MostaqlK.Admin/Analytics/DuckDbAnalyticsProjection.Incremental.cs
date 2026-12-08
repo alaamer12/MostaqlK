@@ -3,6 +3,7 @@ using System.Text.Json;
 using Microsoft.Data.Sqlite;
 using MostaqlK.Core;
 using MostaqlK.Core.Shorthands;
+using MostaqlK.Core.Sources;
 
 namespace MostaqlK.Admin.Analytics;
 
@@ -73,6 +74,7 @@ public sealed partial class DuckDbAnalyticsProjection
         return await TableCountDiffersAsync(sqlite, "lifecycle_events", "projection_lifecycle_events", cancellationToken).ConfigureAwait(false)
             || await TableCountDiffersAsync(sqlite, "performers", "projection_performers", cancellationToken).ConfigureAwait(false)
             || await TableCountDiffersAsync(sqlite, "project_bidders", "projection_bids", cancellationToken).ConfigureAwait(false)
+            || await TableCountDiffersAsync(sqlite, "project_bidders", "projection_bidders", cancellationToken).ConfigureAwait(false)
             || await TableCountDiffersAsync(sqlite, "telemetry_events", "projection_telemetry", cancellationToken).ConfigureAwait(false);
     }
 
@@ -160,7 +162,7 @@ public sealed partial class DuckDbAnalyticsProjection
 
         if (snapshotIds.Count > 0)
         {
-            var snapshotFacts = await ReadSnapshotFactsAsync(sqlite, snapshotIds, cancellationToken).ConfigureAwait(false);
+            var snapshotFacts = await ReadSnapshotFactsAsync(sqlite, snapshotIds, _registry, cancellationToken).ConfigureAwait(false);
             if (snapshotFacts.Count > 0)
             {
                 var write = await WriteProjectBatchLocked(snapshotFacts).ConfigureAwait(false);
@@ -174,7 +176,7 @@ public sealed partial class DuckDbAnalyticsProjection
         List<(ProjectionFact Fact, bool HasSnapshots)> currentFacts = [];
         if (projectIds.Count > 0)
         {
-            currentFacts = await ReadCurrentFactsAsync(sqlite, projectIds, cancellationToken).ConfigureAwait(false);
+            currentFacts = await ReadCurrentFactsAsync(sqlite, projectIds, _registry, cancellationToken).ConfigureAwait(false);
             var fallbackFacts = currentFacts.Where(item => !item.HasSnapshots).Select(item => item.Fact).ToArray();
             if (fallbackFacts.Length > 0)
             {
@@ -230,6 +232,7 @@ public sealed partial class DuckDbAnalyticsProjection
     private static async Task<List<(ProjectionFact Fact, bool HasSnapshots)>> ReadCurrentFactsAsync(
         SqliteConnection sqlite,
         IReadOnlySet<long> projectIds,
+        SourceRegistry? registry,
         CancellationToken cancellationToken)
     {
         var parameters = new List<AnalyticsParameter>();
@@ -259,7 +262,7 @@ public sealed partial class DuckDbAnalyticsProjection
         await using var reader = await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
         while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
         {
-            facts.Add((ProjectionFactMapper.MapCurrent(reader), !reader.IsDBNull(33) && reader.GetInt64(33) != 0));
+            facts.Add((ProjectionFactMapper.MapCurrent(reader, registry), !reader.IsDBNull(33) && reader.GetInt64(33) != 0));
         }
 
         return facts;
@@ -268,6 +271,7 @@ public sealed partial class DuckDbAnalyticsProjection
     private static async Task<List<ProjectionFact>> ReadSnapshotFactsAsync(
         SqliteConnection sqlite,
         IReadOnlySet<long> snapshotIds,
+        SourceRegistry? registry,
         CancellationToken cancellationToken)
     {
         var parameters = new List<AnalyticalParameterValue>();
@@ -283,7 +287,8 @@ public sealed partial class DuckDbAnalyticsProjection
         command.CommandText = $"""
             SELECT {SnapshotProjectionColumns},
                    'snapshot:' || CAST(s.snapshot_id AS TEXT), s.observed_at_utc, s.content_hash,
-                   s.snapshot_id
+                   s.snapshot_id,
+                   s.budget_shape, s.budget_currency_iso, s.budget_billing_unit, s.budget_quality_status
             FROM project_snapshots s
             JOIN projects p ON p.project_id = s.project_id
             WHERE s.snapshot_id IN ({string.Join(',', placeholders)})
@@ -298,7 +303,7 @@ public sealed partial class DuckDbAnalyticsProjection
         await using var reader = await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
         while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
         {
-            facts.Add(ProjectionFactMapper.MapSnapshot(reader));
+            facts.Add(ProjectionFactMapper.MapSnapshot(reader, registry));
         }
 
         return facts;

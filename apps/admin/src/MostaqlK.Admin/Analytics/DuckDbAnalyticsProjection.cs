@@ -5,6 +5,7 @@ using Microsoft.Data.Sqlite;
 using MostaqlK.Admin.Configuration;
 using MostaqlK.Core;
 using MostaqlK.Core.Shorthands;
+using MostaqlK.Core.Sources;
 using MostaqlK.Infrastructure.Database;
 using MostaqlK.Infrastructure.Database.Schema;
 
@@ -44,7 +45,8 @@ public sealed partial class DuckDbAnalyticsProjection : IAnalyticsProjection, ID
         description_word_count, has_list_markers, budget_raw, budget_min, budget_max,
         budget_mid, budget_band, delivery_days, project_status, enrichment_status,
         is_unread, discovered_at, enriched_at, observed_at, content_hash, skill_count, asset_count,
-        client_meta, project_type, renewal_period, executor_name, enrichment_error, enrichment_error_at
+        client_meta, project_type, renewal_period, executor_name, enrichment_error, enrichment_error_at,
+        budget_shape, budget_currency_iso, budget_billing_unit, budget_quality_status
         """;
 
     private const string ObservationColumns = """
@@ -52,7 +54,8 @@ public sealed partial class DuckDbAnalyticsProjection : IAnalyticsProjection, ID
         discovered_at, enriched_at, project_status, proposal_count,
         budget_min, budget_max, budget_mid, budget_band, delivery_days,
         enrichment_status, owner_key, skill_count, asset_count,
-        description_word_count, has_list_markers
+        description_word_count, has_list_markers,
+        budget_shape, budget_currency_iso, budget_billing_unit, budget_quality_status
         """;
 
     private static readonly string CurrentProjectionColumns = $"""
@@ -92,6 +95,7 @@ public sealed partial class DuckDbAnalyticsProjection : IAnalyticsProjection, ID
     private readonly IAnalyticsOutboxStore _outbox;
     private readonly IAnalyticsArchiveCatalog _archiveCatalog;
     private readonly TimeProvider _timeProvider;
+    private readonly SourceRegistry? _registry;
     private readonly SemaphoreSlim _gate = new(1, 1);
     private readonly string _tempDirectory;
     private DuckDBConnection? _connection;
@@ -106,7 +110,8 @@ public sealed partial class DuckDbAnalyticsProjection : IAnalyticsProjection, ID
         AdminOptions options,
         AnalyticsOperationLog operationLog,
         AnalyticsResourceProbe resources,
-        TimeProvider? timeProvider = null)
+        TimeProvider? timeProvider = null,
+        SourceRegistry? registry = null)
     {
         _sqliteFactory = sqliteFactory;
         _options = options;
@@ -115,6 +120,7 @@ public sealed partial class DuckDbAnalyticsProjection : IAnalyticsProjection, ID
         _outbox = new SqliteAnalyticsOutboxStore(sqliteFactory);
         _archiveCatalog = new SqliteAnalyticsArchiveCatalog(sqliteFactory, options.ArchiveDirectory);
         _timeProvider = timeProvider ?? TimeProvider.System;
+        _registry = registry;
         _tempDirectory = Path.Combine(options.DataRoot, "tmp", "analytics");
         Directory.CreateDirectory(_tempDirectory);
         Directory.CreateDirectory(options.ArchiveDirectory);
@@ -539,7 +545,7 @@ public sealed partial class DuckDbAnalyticsProjection : IAnalyticsProjection, ID
         }
 
         await CreateSchemaLocked().ConfigureAwait(false);
-        if (!projectionExisted || previousSchemaVersion < 4)
+        if (!projectionExisted || previousSchemaVersion < 5)
         {
             await _outbox.ResetAsync(CancellationToken.None).ConfigureAwait(false);
         }
@@ -602,6 +608,10 @@ public sealed partial class DuckDbAnalyticsProjection : IAnalyticsProjection, ID
                 executor_name VARCHAR,
                 enrichment_error VARCHAR,
                 enrichment_error_at TIMESTAMP,
+                budget_shape VARCHAR,
+                budget_currency_iso VARCHAR,
+                budget_billing_unit VARCHAR,
+                budget_quality_status VARCHAR,
                 PRIMARY KEY (source_id, site_project_id)
             );
             ALTER TABLE projection_projects ADD COLUMN IF NOT EXISTS client_meta VARCHAR;
@@ -610,6 +620,10 @@ public sealed partial class DuckDbAnalyticsProjection : IAnalyticsProjection, ID
             ALTER TABLE projection_projects ADD COLUMN IF NOT EXISTS executor_name VARCHAR;
             ALTER TABLE projection_projects ADD COLUMN IF NOT EXISTS enrichment_error VARCHAR;
             ALTER TABLE projection_projects ADD COLUMN IF NOT EXISTS enrichment_error_at TIMESTAMP;
+            ALTER TABLE projection_projects ADD COLUMN IF NOT EXISTS budget_shape VARCHAR;
+            ALTER TABLE projection_projects ADD COLUMN IF NOT EXISTS budget_currency_iso VARCHAR;
+            ALTER TABLE projection_projects ADD COLUMN IF NOT EXISTS budget_billing_unit VARCHAR;
+            ALTER TABLE projection_projects ADD COLUMN IF NOT EXISTS budget_quality_status VARCHAR;
             CREATE TABLE IF NOT EXISTS projection_observations (
                 event_id VARCHAR,
                 source_id VARCHAR NOT NULL,
@@ -632,6 +646,10 @@ public sealed partial class DuckDbAnalyticsProjection : IAnalyticsProjection, ID
                 asset_count BIGINT,
                 description_word_count INTEGER,
                 has_list_markers BOOLEAN,
+                budget_shape VARCHAR,
+                budget_currency_iso VARCHAR,
+                budget_billing_unit VARCHAR,
+                budget_quality_status VARCHAR,
                 PRIMARY KEY (source_id, site_project_id, observed_at, content_hash)
             );
             CREATE TABLE IF NOT EXISTS projection_project_skills (
@@ -734,6 +752,18 @@ public sealed partial class DuckDbAnalyticsProjection : IAnalyticsProjection, ID
                 observed_at TIMESTAMP NOT NULL,
                 PRIMARY KEY (source_id, site_project_id, performer_key)
             );
+            CREATE TABLE IF NOT EXISTS projection_bidders (
+                source_id VARCHAR NOT NULL,
+                site_project_id BIGINT NOT NULL,
+                project_key VARCHAR NOT NULL,
+                performer_key VARCHAR NOT NULL,
+                bid_amount DOUBLE,
+                bid_text VARCHAR,
+                delivered_days INTEGER,
+                state VARCHAR,
+                seen_at TIMESTAMP NOT NULL,
+                PRIMARY KEY (source_id, site_project_id, performer_key)
+            );
             CREATE TABLE IF NOT EXISTS projection_telemetry (
                 id BIGINT PRIMARY KEY,
                 source_id VARCHAR NOT NULL,
@@ -761,6 +791,10 @@ public sealed partial class DuckDbAnalyticsProjection : IAnalyticsProjection, ID
             CREATE INDEX IF NOT EXISTS idx_projection_skills_name
                 ON projection_project_skills(source_id, skill_name);
             ALTER TABLE projection_observations ADD COLUMN IF NOT EXISTS event_id VARCHAR;
+            ALTER TABLE projection_observations ADD COLUMN IF NOT EXISTS budget_shape VARCHAR;
+            ALTER TABLE projection_observations ADD COLUMN IF NOT EXISTS budget_currency_iso VARCHAR;
+            ALTER TABLE projection_observations ADD COLUMN IF NOT EXISTS budget_billing_unit VARCHAR;
+            ALTER TABLE projection_observations ADD COLUMN IF NOT EXISTS budget_quality_status VARCHAR;
             UPDATE projection_observations
             SET event_id = 'legacy:' || source_id || ':' || CAST(site_project_id AS VARCHAR) || ':' ||
                            CAST(observed_at AS VARCHAR) || ':' || content_hash
@@ -777,9 +811,9 @@ public sealed partial class DuckDbAnalyticsProjection : IAnalyticsProjection, ID
                 PRIMARY KEY (source_id, observed_date)
             );
             INSERT INTO projection_meta (id, schema_version, projected_rows, observation_rows)
-            VALUES (1, 4, 0, 0) ON CONFLICT(id) DO NOTHING;
+            VALUES (1, 5, 0, 0) ON CONFLICT(id) DO NOTHING;
             UPDATE projection_meta
-            SET schema_version = CASE WHEN schema_version < 4 THEN 4 ELSE schema_version END
+            SET schema_version = CASE WHEN schema_version < 5 THEN 5 ELSE schema_version END
             WHERE id = 1;
             """).ConfigureAwait(false);
     }
@@ -807,6 +841,7 @@ public sealed partial class DuckDbAnalyticsProjection : IAnalyticsProjection, ID
             DROP TABLE IF EXISTS projection_lifecycle_events;
             DROP TABLE IF EXISTS projection_performers;
             DROP TABLE IF EXISTS projection_bids;
+            DROP TABLE IF EXISTS projection_bidders;
             DROP TABLE IF EXISTS projection_telemetry;
             DROP TABLE IF EXISTS projection_storage_history;
             """).ConfigureAwait(false);
@@ -846,7 +881,8 @@ public sealed partial class DuckDbAnalyticsProjection : IAnalyticsProjection, ID
                     command.CommandText = $"""
                         SELECT {SnapshotProjectionColumns},
                                'snapshot:' || CAST(s.snapshot_id AS TEXT), s.observed_at_utc, s.content_hash,
-                               s.snapshot_id
+                               s.snapshot_id,
+                               s.budget_shape, s.budget_currency_iso, s.budget_billing_unit, s.budget_quality_status
                         FROM project_snapshots s
                         JOIN projects p ON p.project_id = s.project_id
                         WHERE s.snapshot_id > @last_id
@@ -860,7 +896,7 @@ public sealed partial class DuckDbAnalyticsProjection : IAnalyticsProjection, ID
                     {
                         while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
                         {
-                            batch.Add(ProjectionFactMapper.MapSnapshot(reader));
+                            batch.Add(ProjectionFactMapper.MapSnapshot(reader, _registry));
                         }
                     }
 
@@ -902,7 +938,7 @@ public sealed partial class DuckDbAnalyticsProjection : IAnalyticsProjection, ID
                 {
                     while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
                     {
-                        var fact = ProjectionFactMapper.MapCurrent(reader);
+                        var fact = ProjectionFactMapper.MapCurrent(reader, _registry);
                         batch.Add(fact);
                         if (fact.ObservedAtUtc == DateTime.UnixEpoch)
                         {
@@ -1036,6 +1072,10 @@ public sealed partial class DuckDbAnalyticsProjection : IAnalyticsProjection, ID
                         .AppendValue(value.ExecutorName)
                         .AppendValue(value.EnrichmentError)
                         .AppendValue(value.EnrichmentErrorAtUtc)
+                        .AppendValue(value.BudgetShape)
+                        .AppendValue(value.BudgetCurrencyIso)
+                        .AppendValue(value.BudgetBillingUnit)
+                        .AppendValue(value.BudgetQualityStatus)
                         .AppendValue(value.EventId);
                 });
             }
@@ -1143,7 +1183,11 @@ public sealed partial class DuckDbAnalyticsProjection : IAnalyticsProjection, ID
                 renewal_period = excluded.renewal_period,
                 executor_name = excluded.executor_name,
                 enrichment_error = excluded.enrichment_error,
-                enrichment_error_at = excluded.enrichment_error_at
+                enrichment_error_at = excluded.enrichment_error_at,
+                budget_shape = excluded.budget_shape,
+                budget_currency_iso = excluded.budget_currency_iso,
+                budget_billing_unit = excluded.budget_billing_unit,
+                budget_quality_status = excluded.budget_quality_status
             WHERE excluded.observed_at >= projection_projects.observed_at;
             INSERT INTO seen_project_keys SELECT source_id, project_key FROM incoming_projects
             ON CONFLICT DO NOTHING;
@@ -1358,6 +1402,7 @@ public sealed partial class DuckDbAnalyticsProjection : IAnalyticsProjection, ID
         await ProjectLifecycleEventsAsync(sqlite, cancellationToken).ConfigureAwait(false);
         await ProjectPerformersAsync(sqlite, cancellationToken).ConfigureAwait(false);
         await ProjectBidsAsync(sqlite, cancellationToken).ConfigureAwait(false);
+        await ProjectBiddersAsync(sqlite, cancellationToken).ConfigureAwait(false);
         await ProjectTelemetryAsync(sqlite, cancellationToken).ConfigureAwait(false);
         await RecordStorageHistoryAsync(refreshedAtUtc).ConfigureAwait(false);
     }
@@ -1493,6 +1538,53 @@ public sealed partial class DuckDbAnalyticsProjection : IAnalyticsProjection, ID
         }
 
         await ExecuteNonQueryLocked("INSERT INTO projection_bids SELECT * FROM incoming_bids;", transaction: transaction).ConfigureAwait(false);
+        transaction.Commit();
+    }
+
+    private async Task ProjectBiddersAsync(SqliteConnection sqlite, CancellationToken cancellationToken)
+    {
+        if (!await TableExistsAsync(sqlite, "project_bidders", cancellationToken).ConfigureAwait(false))
+        {
+            return;
+        }
+
+        await ExecuteNonQueryLocked("""
+            DROP TABLE IF EXISTS incoming_bidders;
+            CREATE TEMP TABLE incoming_bidders AS SELECT * FROM projection_bidders LIMIT 0;
+            """).ConfigureAwait(false);
+
+        using var command = sqlite.CreateCommand();
+        command.CommandText = """
+            SELECT source_id, site_project_id, performer_key, bid_amount, bid_text, delivered_days, state, seen_at
+            FROM project_bidders
+            ORDER BY source_id, site_project_id, performer_key;
+            """;
+        using var reader = await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
+        using var transaction = _connection!.BeginTransaction();
+        await ExecuteNonQueryLocked("DELETE FROM projection_bidders;", transaction: transaction).ConfigureAwait(false);
+        using (var appender = _connection.CreateAppender("incoming_bidders"))
+        {
+            while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                appender.AppendRow(reader, static (row, value) =>
+                {
+                    var source = value.GetString(0);
+                    var siteId = value.GetInt64(1);
+                    row.AppendValue(source)
+                        .AppendValue(siteId)
+                        .AppendValue(CanonicalEntityKey.ProjectKey(source, siteId))
+                        .AppendValue(ProjectionFactMapper.Bounded(value.GetString(2), 128))
+                        .AppendValue(value.IsDBNull(3) ? (double?)null : value.GetDouble(3))
+                        .AppendValue(ProjectionFactMapper.Bounded(value.IsDBNull(4) ? null : value.GetString(4), 256))
+                        .AppendValue(value.IsDBNull(5) ? (int?)null : value.GetInt32(5))
+                        .AppendValue(ProjectionFactMapper.Bounded(value.IsDBNull(6) ? null : value.GetString(6), 64))
+                        .AppendValue(ProjectionFactMapper.ParseUtc(value.IsDBNull(7) ? null : value.GetString(7)) ?? DateTime.UnixEpoch);
+                });
+            }
+        }
+
+        await ExecuteNonQueryLocked("INSERT INTO projection_bidders SELECT * FROM incoming_bidders;", transaction: transaction).ConfigureAwait(false);
         transaction.Commit();
     }
 

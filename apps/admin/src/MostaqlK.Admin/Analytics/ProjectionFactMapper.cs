@@ -2,10 +2,14 @@ using System.Globalization;
 using System.Security.Cryptography;
 using System.Text;
 using Microsoft.Data.Sqlite;
+using MostaqlK.Admin.Contracts;
 using MostaqlK.Core.Business;
+using MostaqlK.Core.Canonical;
 using MostaqlK.Core.Conventions;
 using MostaqlK.Core.Primitives;
 using MostaqlK.Core.Shorthands;
+using MostaqlK.Core.Sources;
+using MostaqlK.Core.Types.Brands;
 
 namespace MostaqlK.Admin.Analytics;
 
@@ -50,19 +54,23 @@ internal sealed record ProjectionFact(
     string? RenewalPeriod,
     string? ExecutorName,
     string? EnrichmentError,
-    DateTime? EnrichmentErrorAtUtc);
+    DateTime? EnrichmentErrorAtUtc,
+    string BudgetShape,
+    string? BudgetCurrencyIso,
+    string BudgetBillingUnit,
+    string BudgetQualityStatus);
 
 internal static class ProjectionFactMapper
 {
-    public static ProjectionFact MapCurrent(SqliteDataReader reader)
+    public static ProjectionFact MapCurrent(SqliteDataReader reader, SourceRegistry? registry = null)
     {
         DateTime observedAt = reader.IsDBNull(30)
             ? DateTime.UnixEpoch
             : ParseUtc(reader.GetString(30)) ?? DateTime.UnixEpoch;
-        return Map(reader, reader.GetInt64(0), observedAt, eventId: null, contentHash: null);
+        return Map(reader, reader.GetInt64(0), observedAt, eventId: null, contentHash: null, isSnapshot: false, registry);
     }
 
-    public static ProjectionFact MapSnapshot(SqliteDataReader reader)
+    public static ProjectionFact MapSnapshot(SqliteDataReader reader, SourceRegistry? registry = null)
     {
         if (reader.IsDBNull(29) || reader.IsDBNull(30) || reader.IsDBNull(31))
         {
@@ -71,7 +79,7 @@ internal static class ProjectionFactMapper
 
         DateTime observedAt = ParseUtc(reader.GetString(30))
             ?? throw new InvalidDataException("An authoritative project snapshot has an invalid observed_at_utc value.");
-        return Map(reader, reader.GetInt64(32), observedAt, reader.GetString(29), reader.GetString(31));
+        return Map(reader, reader.GetInt64(32), observedAt, reader.GetString(29), reader.GetString(31), isSnapshot: true, registry);
     }
 
     private static ProjectionFact Map(
@@ -79,7 +87,9 @@ internal static class ProjectionFactMapper
         long sourceEventId,
         DateTime observedAtUtc,
         string? eventId,
-        string? contentHash)
+        string? contentHash,
+        bool isSnapshot,
+        SourceRegistry? registry)
     {
         string source = reader.GetString(1);
         long siteProjectId = reader.GetInt64(2);
@@ -109,18 +119,41 @@ internal static class ProjectionFactMapper
         string? executorName = reader.IsDBNull(26) ? null : reader.GetString(26);
         string? enrichmentError = reader.IsDBNull(27) ? null : reader.GetString(27);
         string? enrichmentErrorAtRaw = reader.IsDBNull(28) ? null : reader.GetString(28);
+        string? persistedBudgetShape = isSnapshot && reader.FieldCount > 33 && !reader.IsDBNull(33) ? reader.GetString(33) : null;
+        string? persistedBudgetCurrencyIso = isSnapshot && reader.FieldCount > 34 && !reader.IsDBNull(34) ? reader.GetString(34) : null;
+        string? persistedBudgetBillingUnit = isSnapshot && reader.FieldCount > 35 && !reader.IsDBNull(35) ? reader.GetString(35) : null;
+        string? persistedBudgetQualityStatus = isSnapshot && reader.FieldCount > 36 && !reader.IsDBNull(36) ? reader.GetString(36) : null;
 
         DateTime? discoveredAt = ParseUtc(discoveredRaw);
         DateTime? enrichedAt = ParseUtc(enrichedRaw);
         DateTime? enrichmentErrorAt = ParseUtc(enrichmentErrorAtRaw);
-        (decimal? budgetMin, decimal? budgetMax, decimal? budgetMid, string? budgetBand) = ParseBudget(budgetRaw);
+        (
+            decimal? budgetMin,
+            decimal? budgetMax,
+            decimal? budgetMid,
+            string? budgetBand,
+            string budgetShape,
+            string? budgetCurrencyIso,
+            string budgetBillingUnit,
+            string budgetQualityStatus) = NormalizeBudget(
+                source,
+                siteProjectId,
+                budgetRaw,
+                projectType,
+                renewalPeriod,
+                persistedBudgetShape,
+                persistedBudgetCurrencyIso,
+                persistedBudgetBillingUnit,
+                persistedBudgetQualityStatus,
+                registry);
         string? ownerKey = OwnerKey(source, ownerId, clientName);
         string projectKey = CanonicalEntityKey.ProjectKey(source, siteProjectId);
         string effectiveContentHash = contentHash ?? Hash(
             source, siteProjectId.ToString(CultureInfo.InvariantCulture), title, url, clientName, clientMeta,
             publishTimeNumber.ToString(CultureInfo.InvariantCulture), publishTimeText,
             proposalCount.ToString(CultureInfo.InvariantCulture), proposalCountText, description,
-            budgetRaw, projectType, renewalPeriod, deliveryDays?.ToString(CultureInfo.InvariantCulture),
+            budgetRaw, budgetShape, budgetCurrencyIso, budgetBillingUnit, budgetQualityStatus,
+            projectType, renewalPeriod, deliveryDays?.ToString(CultureInfo.InvariantCulture),
             projectStatus, executorName, enrichmentStatus, enrichmentError, enrichmentErrorAtRaw,
             ownerId?.ToString(CultureInfo.InvariantCulture), isUnread.ToString(),
             discoveredRaw, enrichedRaw, skillCount.ToString(CultureInfo.InvariantCulture),
@@ -146,7 +179,11 @@ internal static class ProjectionFactMapper
             deliveryDays, Bounded(projectStatus, 128), Required(enrichmentStatus, 64), isUnread,
             discoveredAt, enrichedAt, observedAtUtc, effectiveContentHash, skillCount, assetCount,
             Bounded(clientMeta, 512), Bounded(projectType, 128), Bounded(renewalPeriod, 128),
-            Bounded(executorName, 256), Bounded(enrichmentError, 1_000), enrichmentErrorAt);
+            Bounded(executorName, 256), Bounded(enrichmentError, 1_000), enrichmentErrorAt,
+            Bounded(budgetShape, 32) ?? "unset",
+            Bounded(budgetCurrencyIso, 16),
+            Bounded(budgetBillingUnit, 32) ?? "unknown",
+            Bounded(budgetQualityStatus, 32) ?? CanonicalLineageMapping.Valid);
     }
 
     public static DateTime? ParseUtc(string? value) =>
@@ -154,22 +191,84 @@ internal static class ProjectionFactMapper
             ? parsed.UtcDateTime
             : null;
 
-    private static (decimal? Min, decimal? Max, decimal? Mid, string? Band) ParseBudget(string? raw)
+    private static (
+        decimal? Min,
+        decimal? Max,
+        decimal? Mid,
+        string? Band,
+        string Shape,
+        string? CurrencyIso,
+        string BillingUnit,
+        string QualityStatus) NormalizeBudget(
+            string source,
+            long siteProjectId,
+            string? raw,
+            string? projectType,
+            string? renewalPeriod,
+            string? persistedShape,
+            string? persistedCurrencyIso,
+            string? persistedBillingUnit,
+            string? persistedQualityStatus,
+            SourceRegistry? registry)
     {
-        if (DecimalRangeParser.TryParseRange(raw) is not { } range)
+        ISourceDescriptor? descriptor = registry is not null
+            && SourceId.TryFrom(source, out SourceId parsedId)
+            && registry.TryGet(parsedId, out ISourceDescriptor? found)
+            ? found
+            : null;
+        ISourceNormalizer normalizer = descriptor?.Normalizer ?? CanonicalValueNormalizer.Default;
+        MoneyShape expectedShape = CanonicalEnum.TryParseOrDefault(
+            descriptor?.ExpectedBudgetShape,
+            MoneyShape.Range,
+            ignoreCase: true);
+        CurrencyIso defaultCurrency = descriptor?.Currency ?? CurrencyIso.Usd;
+        LanguageTag primaryLanguage = descriptor?.PrimaryLanguage ?? LanguageTag.Arabic;
+        SourceId resolvedSource = SourceId.TryFrom(source, out SourceId validSource)
+            ? validSource
+            : SourceId.LegacyDefaultSource;
+
+        NormalizedField<CanonicalMoney> normalized = normalizer.NormalizeBudget(
+            resolvedSource,
+            siteProjectId,
+            raw,
+            expectedShape,
+            defaultCurrency,
+            ExtractionPath.Projection,
+            primaryLanguage,
+            projectType,
+            renewalPeriod);
+
+        bool hasPersistedShape = !Presence.IsBlank(persistedShape);
+        string shape = hasPersistedShape
+            ? TextNormalization.CanonicalKey(persistedShape)
+            : CanonicalLineageMapping.ToBudgetShapeCode(normalized.Value.Shape);
+        string? currencyIso = hasPersistedShape
+            ? Presence.NullIfBlank(persistedCurrencyIso)
+            : normalized.Value.Currency?.Value;
+        string billingUnit = hasPersistedShape
+            ? Presence.NullIfBlank(persistedBillingUnit) ?? CanonicalLineageMapping.ToBillingUnitCode(normalized.Value.Unit)
+            : CanonicalLineageMapping.ToBillingUnitCode(normalized.Value.Unit);
+        string qualityStatus = hasPersistedShape
+            ? CanonicalLineageMapping.NormalizeQualityStatusCode(persistedQualityStatus)
+            : CanonicalLineageMapping.ToQualityStatusCode(normalized.Lineage.QualityStatus);
+
+        if (string.Equals(qualityStatus, CanonicalLineageMapping.Unrecoverable, StringComparison.Ordinal)
+            || normalized.Lineage.QualityStatus == FieldQualityStatus.Unrecoverable
+            || normalized.Value.MinAmount is not { } minAmount
+            || normalized.Value.MaxAmount is not { } maxAmount)
         {
-            return (null, null, null, null);
+            return (null, null, null, null, shape, currencyIso, billingUnit, qualityStatus);
         }
 
         const decimal maxDecimal18Scale2 = 9_999_999_999_999_999.99m;
-        if (range.Min > maxDecimal18Scale2 || range.Max > maxDecimal18Scale2)
+        if (minAmount > maxDecimal18Scale2 || maxAmount > maxDecimal18Scale2)
         {
-            return (null, null, null, null);
+            return (null, null, null, null, shape, currencyIso, billingUnit, qualityStatus);
         }
 
-        decimal mid = (range.Min + range.Max) / 2m;
-        string? band = BudgetBandProfile.ResolveBand(range);
-        return (range.Min, range.Max, mid, band);
+        decimal mid = normalized.Value.Midpoint ?? ((minAmount + maxAmount) / 2m);
+        string? band = BudgetBandProfile.ResolveBand(new DecimalRange(minAmount, maxAmount));
+        return (minAmount, maxAmount, mid, band, shape, currencyIso, billingUnit, qualityStatus);
     }
 
     private static string Required(string? value, int maximumLength) => Bounded(value, maximumLength) ?? string.Empty;

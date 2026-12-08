@@ -3,6 +3,7 @@ using MostaqlK.Admin.Contracts;
 using MostaqlK.Admin.Services;
 using MostaqlK.Core;
 using MostaqlK.Core.Sources;
+using MostaqlK.Core.Types.Brands;
 
 namespace MostaqlK.Admin.Services;
 
@@ -55,13 +56,14 @@ public sealed class DashboardQueryService(
                 return Result<QueryEnvelope<DashboardPayload>>.Err(pageResult.Error);
             }
 
+            var sourceLineage = await ReadSourceLineageAsync(scope, cancellationToken, readLease).ConfigureAwait(false);
             var page = pageResult.Value;
             var warnings = new List<string>();
             if (scope.Page != "settings")
             {
                 warnings.Add("Date filters use discovered_at (first observation), not exact source publication time.");
                 warnings.Add("Long projected text fields are bounded; source content hashes still cover the complete authoritative row.");
-                if (scope.Cohort != "all")
+                if (scope.Cohort != AnalyticsCohort.All.ToWireString())
                 {
                     warnings.Add($"Cohort '{scope.Cohort}' filters first-observed age.");
                 }
@@ -111,7 +113,8 @@ public sealed class DashboardQueryService(
                 scope.Cohort,
                 definition,
                 warnings.Distinct(StringComparer.Ordinal).ToArray(),
-                statusText);
+                statusText,
+                sourceLineage);
             await operationLog.WriteAsync(new AnalyticsOperationRecord(
                 operationId, "dashboard-query", scope.Page, null, scope.SourceValue,
                 scope.FromUtc, scope.ToUtc, scope.Cohort, sampleCount, 0, statusText, status.LastErrorCode,
@@ -128,7 +131,7 @@ public sealed class DashboardQueryService(
             if (operationId is not null)
             {
                 await operationLog.WriteAsync(new AnalyticsOperationRecord(
-                    operationId, "dashboard-query", null, null, null, null, null, "all",
+                    operationId, "dashboard-query", null, null, null, null, null, AnalyticsCohort.All.ToWireString(),
                     0, 0, "error", "query_failed", startedAt, _timeProvider.GetUtcNow(),
                     (long)(_timeProvider.GetUtcNow() - startedAt).TotalMilliseconds), CancellationToken.None).ConfigureAwait(false);
             }
@@ -201,6 +204,81 @@ public sealed class DashboardQueryService(
         }
 
         return (sampleCount, rows.Select(row => row.Text("source_id")).ToArray());
+    }
+
+    private async Task<IReadOnlyList<SourceLineageSummary>> ReadSourceLineageAsync(
+        AnalyticsScope scope,
+        CancellationToken cancellationToken,
+        AnalyticsReadLease readLease)
+    {
+        string sql = scope.Page == "settings"
+            ? """
+                SELECT p.source_id,
+                       COALESCE(p.budget_quality_status, 'valid') AS quality_status,
+                       CAST(COUNT(*) AS BIGINT) AS row_count
+                FROM projection_projects p
+                GROUP BY p.source_id, quality_status
+                ORDER BY p.source_id;
+                """
+            : $"""
+                SELECT p.source_id,
+                       COALESCE(p.budget_quality_status, 'valid') AS quality_status,
+                       CAST(COUNT(*) AS BIGINT) AS row_count
+                FROM projection_projects p
+                WHERE {scope.ProjectPredicate("p")}
+                GROUP BY p.source_id, quality_status
+                ORDER BY p.source_id;
+                """;
+        IReadOnlyList<AnalyticsParameter> parameters = scope.Page == "settings" ? [] : scope.Parameters();
+        var result = await projection.QueryRowsAsync(
+            sql,
+            parameters,
+            AnalyticsLimits.MaxDashboardSamples,
+            cancellationToken,
+            readLease).ConfigureAwait(false);
+        if (result.IsError)
+        {
+            throw new InvalidOperationException(result.Error.Code);
+        }
+
+        var countsBySource = new Dictionary<string, (long Valid, long InferredDrift, long Unrecoverable)>(StringComparer.Ordinal);
+        foreach (var row in result.Value)
+        {
+            string sourceId = row.Text("source_id");
+            string status = CanonicalLineageMapping.NormalizeQualityStatusCode(row.NullableText("quality_status"));
+            long count = row.Long("row_count");
+            countsBySource.TryGetValue(sourceId, out var current);
+            countsBySource[sourceId] = status switch
+            {
+                CanonicalLineageMapping.InferredDrift => (current.Valid, current.InferredDrift + count, current.Unrecoverable),
+                CanonicalLineageMapping.Unrecoverable => (current.Valid, current.InferredDrift, current.Unrecoverable + count),
+                CanonicalLineageMapping.Valid => (current.Valid + count, current.InferredDrift, current.Unrecoverable),
+                _ => current,
+            };
+        }
+
+        IReadOnlyList<SourceId> activeSources = scope.Sources.Count > 0
+            ? scope.Sources
+            : registry.All.Select(descriptor => descriptor.Id)
+                .OrderBy(id => id.Value, StringComparer.Ordinal)
+                .ToArray();
+
+        var summaries = new List<SourceLineageSummary>(activeSources.Count);
+        foreach (SourceId sourceId in activeSources)
+        {
+            ISourceDescriptor descriptor = registry.Get(sourceId);
+            countsBySource.TryGetValue(sourceId.Value, out var counts);
+            summaries.Add(new SourceLineageSummary(
+                sourceId.Value,
+                descriptor.Currency.Value,
+                counts.Valid,
+                counts.InferredDrift,
+                counts.Unrecoverable,
+                descriptor.MinSafePollIntervalSeconds,
+                descriptor.MaxRequestsPerMinute));
+        }
+
+        return summaries;
     }
 
     private string Currency(string source) =>

@@ -37,9 +37,19 @@ public sealed partial class DuckDbAnalyticsProjection
         budget_min, budget_max, budget_mid, budget_band, delivery_days,
         enrichment_status, owner_key, skill_count, asset_count,
         description_word_count, has_list_markers,
+        budget_shape, budget_currency_iso, budget_billing_unit, budget_quality_status,
         title, url, client_name, description, owner_id, skills_text, assets_text,
         snapshot_id, authoritative
         """;
+
+    private static readonly IReadOnlyDictionary<string, string> OptionalArchiveColumns =
+        new Dictionary<string, string>(StringComparer.Ordinal)
+        {
+            ["budget_shape"] = "VARCHAR",
+            ["budget_currency_iso"] = "VARCHAR",
+            ["budget_billing_unit"] = "VARCHAR",
+            ["budget_quality_status"] = "VARCHAR",
+        };
 
     private static readonly IReadOnlyDictionary<string, string> FullArchiveColumns =
         new Dictionary<string, string>(StringComparer.Ordinal)
@@ -82,10 +92,13 @@ public sealed partial class DuckDbAnalyticsProjection
         };
 
     private static readonly IReadOnlyDictionary<string, string> AllArchiveColumnTypes =
-        RequiredArchiveColumns.Concat(FullArchiveColumns).ToDictionary(
-            item => item.Key,
-            item => item.Value,
-            StringComparer.Ordinal);
+        RequiredArchiveColumns
+            .Concat(OptionalArchiveColumns)
+            .Concat(FullArchiveColumns)
+            .ToDictionary(
+                item => item.Key,
+                item => item.Value,
+                StringComparer.Ordinal);
 
     public async Task<Result<bool>> ArchiveAsync(CancellationToken cancellationToken = default)
     {
@@ -209,6 +222,10 @@ public sealed partial class DuckDbAnalyticsProjection
                 asset_count BIGINT,
                 description_word_count INTEGER,
                 has_list_markers BOOLEAN,
+                budget_shape VARCHAR,
+                budget_currency_iso VARCHAR,
+                budget_billing_unit VARCHAR,
+                budget_quality_status VARCHAR,
                 title VARCHAR,
                 url VARCHAR,
                 client_name VARCHAR,
@@ -231,7 +248,8 @@ public sealed partial class DuckDbAnalyticsProjection
                 command.CommandText = $"""
                     SELECT {SnapshotProjectionColumns},
                            'snapshot:' || CAST(s.snapshot_id AS TEXT), s.observed_at_utc, s.content_hash,
-                           s.snapshot_id
+                           s.snapshot_id,
+                           s.budget_shape, s.budget_currency_iso, s.budget_billing_unit, s.budget_quality_status
                     FROM project_snapshots s
                     JOIN projects p ON p.project_id = s.project_id
                     WHERE s.observed_at_utc >= $from AND s.observed_at_utc < $to
@@ -248,7 +266,7 @@ public sealed partial class DuckDbAnalyticsProjection
                 {
                     while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
                     {
-                        facts.Add(ProjectionFactMapper.MapSnapshot(reader));
+                        facts.Add(ProjectionFactMapper.MapSnapshot(reader, _registry));
                     }
                 }
 
@@ -284,6 +302,10 @@ public sealed partial class DuckDbAnalyticsProjection
                                 .AppendValue(value.AssetCount)
                                 .AppendValue(value.DescriptionWordCount)
                                 .AppendValue(value.HasListMarkers)
+                                .AppendValue(value.BudgetShape)
+                                .AppendValue(value.BudgetCurrencyIso)
+                                .AppendValue(value.BudgetBillingUnit)
+                                .AppendValue(value.BudgetQualityStatus)
                                 .AppendValue(value.Title)
                                 .AppendValue(value.Url)
                                 .AppendValue(value.ClientName)
@@ -779,12 +801,31 @@ public sealed partial class DuckDbAnalyticsProjection
         var partitionPaths = _archiveManifest.Partitions
             .Select(partition => Path.Combine(_options.ArchiveDirectory, partition.FileName))
             .ToArray();
-        var archiveSql = partitionPaths.Length == 0
-            ? string.Empty
-            : $"""
-                UNION ALL
-                SELECT {ObservationColumns} FROM read_parquet([{string.Join(", ", partitionPaths.Select(QuoteSqlLiteral))}], union_by_name = true)
-                """;
+        string archiveSql;
+        if (partitionPaths.Length == 0)
+        {
+            archiveSql = string.Empty;
+        }
+        else
+        {
+            string[] observationColumns = ObservationColumns
+                .Split(',')
+                .Select(column => column.Trim())
+                .Where(column => column.Length > 0)
+                .ToArray();
+            var partitionSelects = new List<string>(partitionPaths.Length);
+            foreach (string path in partitionPaths)
+            {
+                HashSet<string> schema = await ReadParquetSchemaAsync(path).ConfigureAwait(false);
+                IEnumerable<string> selectExpressions = observationColumns.Select(column =>
+                    schema.Contains(column)
+                        ? column
+                        : $"CAST(NULL AS {AllArchiveColumnTypes[column]}) AS {column}");
+                partitionSelects.Add($"SELECT {string.Join(", ", selectExpressions)} FROM read_parquet({QuoteSqlLiteral(path)})");
+            }
+
+            archiveSql = "\nUNION ALL\n" + string.Join("\nUNION ALL\n", partitionSelects);
+        }
         await ExecuteNonQueryLocked($"""
             CREATE OR REPLACE VIEW analytics_observations AS
             SELECT {ObservationColumns}

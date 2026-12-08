@@ -31,6 +31,7 @@ public sealed class SchemaMigrationTests
             WHERE type = 'table' AND name IN
                 ('admin_source_state','admin_project_state','project_snapshots','lifecycle_events','admin_work_items','job_runs');
             """));
+        Assert.True(await fixture.TableExistsAsync("field_drift_events"));
     }
 
     [Fact]
@@ -119,11 +120,12 @@ public sealed class SchemaMigrationTests
         Assert.False(await fixture.TableExistsAsync("project_bids"));
         Assert.True(await fixture.TableExistsAsync("project_bid_observations"));
         Assert.Equal(4L, await fixture.ReadInt64Async("SELECT COUNT(*) FROM project_bid_observations;"));
-        Assert.Equal(5L, await fixture.ReadInt64Async("SELECT MAX(version) FROM admin_schema_migrations;"));
-        Assert.Equal(5L, await fixture.ReadInt64Async(
+        Assert.Equal((long)AdminSchemaInstaller.Version, await fixture.ReadInt64Async("SELECT MAX(version) FROM admin_schema_migrations;"));
+        Assert.Equal((long)AdminSchemaInstaller.Version, await fixture.ReadInt64Async(
             "SELECT MAX(version) FROM schema_module_migrations WHERE module_id = 'admin.ingestion';"));
         Assert.Equal(1L, await fixture.ReadInt64Async(
             "SELECT MAX(version) FROM schema_module_migrations WHERE module_id = 'admin.analytics';"));
+        Assert.True(await fixture.TableExistsAsync("field_drift_events"));
 
         using (SqliteConnection verify = fixture.Factory.CreateConnection())
         {
@@ -193,6 +195,11 @@ public sealed class SchemaMigrationTests
             Assert.Contains("executor_name", snapshotColumns);
             Assert.Contains("enrichment_error", snapshotColumns);
             Assert.Contains("enrichment_error_at", snapshotColumns);
+            Assert.Contains("budget_shape", snapshotColumns);
+            Assert.Contains("budget_currency_iso", snapshotColumns);
+            Assert.Contains("budget_billing_unit", snapshotColumns);
+            Assert.Contains("budget_quality_status", snapshotColumns);
+            Assert.Contains("drift_notes_json", snapshotColumns);
         }
     }
 
