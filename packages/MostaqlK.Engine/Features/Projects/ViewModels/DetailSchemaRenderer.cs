@@ -1,5 +1,8 @@
+using MostaqlK.Core.Conventions;
 using MostaqlK.Core.Formatting;
+using MostaqlK.Core.Languages;
 using MostaqlK.Core.Sources;
+using MostaqlK.Core.Types.Brands;
 using MostaqlK.Models;
 
 namespace MostaqlK.Features.Projects.ViewModels;
@@ -76,7 +79,10 @@ public static class DetailSchemaRenderer
     /// <summary>Keys the host renders as whole sections rather than as label/value rows.</summary>
     private static readonly HashSet<string> StructuralKeys =
     [
-        "title", "description", "skills", "attachments",
+        FieldKey.Title.Value,
+        FieldKey.Description.Value,
+        FieldKey.Skills.Value,
+        FieldKey.Attachments.Value,
     ];
 
     /// <summary>
@@ -88,19 +94,34 @@ public static class DetailSchemaRenderer
     public static Action<string, Exception?>? FaultSink { get; set; }
 
     /// <summary>
+    /// Localized header for a SchemaMap <c>Section</c> id in <paramref name="language"/> using
+    /// <paramref name="dictionary"/> (defaulting to <see cref="LanguageDictionaryService.Default"/>).
+    /// Unknown sections fall back to the raw id so a future source's new section never renders blank.
+    /// </summary>
+    public static string SectionTitle(
+        string section,
+        LanguageTag language,
+        LanguageDictionaryService? dictionary = null)
+    {
+        if (Presence.IsBlank(section) || !SectionKey.TryFrom(section, out SectionKey sectionKey))
+        {
+            return section;
+        }
+
+        LanguageDictionaryService service = dictionary ?? LanguageDictionaryService.Default;
+        LabelKey labelKey = LabelKey.From($"section.{sectionKey.Value}");
+        string resolved = service.ResolveLabel(labelKey, language);
+        return string.Equals(resolved, labelKey.Value, StringComparison.Ordinal)
+            ? section
+            : resolved;
+    }
+
+    /// <summary>
     /// Arabic header for a SchemaMap <c>Section</c> id, used by the host to title a group. Unknown
     /// sections fall back to the raw id so a future source's new section never renders blank.
     /// </summary>
-    public static string SectionTitleAr(string section) => section switch
-    {
-        "project" => "بطاقة المشروع",
-        "owner" => "صاحب المشروع",
-        "executor" => "معلومات المنفذ",
-        "summary" => "الوصف",
-        "skills" => "المهارات المطلوبة",
-        "attachments" => "المرفقات",
-        _ => section,
-    };
+    public static string SectionTitleAr(string section) =>
+        SectionTitle(section, LanguageTag.Arabic);
 
     /// <summary>
     /// True when the currency suffix is a Latin/other non-Arabic symbol (nafezly "$") that reads

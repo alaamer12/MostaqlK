@@ -1,5 +1,10 @@
 using MostaqlK.Core.Analysis;
+using MostaqlK.Core.Canonical;
+using MostaqlK.Core.Capabilities;
+using MostaqlK.Core.Languages;
 using MostaqlK.Core.Parsing;
+using MostaqlK.Core.Terminology;
+using MostaqlK.Core.Types.Brands;
 
 namespace MostaqlK.Core.Sources;
 
@@ -94,6 +99,42 @@ public interface ISourceDescriptor
 
     /// <summary>Suffix appended to parsed budgets; currency is a source fact.</summary>
     public string CurrencySuffix { get; }
+
+    /// <summary>Branded ISO-4217 currency code for monetary figures reported by this source.</summary>
+    public CurrencyIso Currency => CurrencyIso.Usd;
+
+    /// <summary>ISO-4217 currency code for monetary figures reported by this source.</summary>
+    public string CurrencyIsoCode => Currency.Value;
+
+    /// <summary>Primary BCP-47 language tag of pages published by this source.</summary>
+    public LanguageTag PrimaryLanguage => LanguageTag.Arabic;
+
+    /// <summary>Optional source-contributed language packs merged via <see cref="LanguageDictionaryService.WithPacks(IEnumerable{ILanguagePack})"/>.</summary>
+    public IReadOnlyList<ILanguagePack> LanguagePacks => [];
+
+    /// <summary>
+    /// Expected canonical budget shape at time T (e.g. <c>"Range"</c> or <c>"Exact"</c>),
+    /// used by <see cref="Normalizer"/> to classify T+1 schema evolution cleanly.
+    /// </summary>
+    public string ExpectedBudgetShape => nameof(MoneyShape.Range);
+
+    /// <summary>
+    /// OCP field normalizer converting raw extracted bytes/strings into canonical domain shapes
+    /// paired with non-blocking <see cref="FieldLineage"/> provenance.
+    /// </summary>
+    public ISourceNormalizer Normalizer => CanonicalValueNormalizer.Default;
+
+    /// <summary>
+    /// Declarative capability manifest describing what features, micro-capabilities, and schema
+    /// columns this source exposes publicly, behind auth, exclusively, or not at all.
+    /// </summary>
+    public SourceCapabilityManifest CapabilityManifest => SourceCapabilityManifest.Empty;
+
+    /// <summary>
+    /// Platform-native terminology overrides used when this source is viewed individually.
+    /// Defaults to <see cref="SourceLexicon.Neutral"/>.
+    /// </summary>
+    public SourceLexicon Lexicon => SourceLexicon.Neutral;
 
     /// <summary>
     /// Whether this site prints its marker before or after an amount (§4.1 measured both forms on real

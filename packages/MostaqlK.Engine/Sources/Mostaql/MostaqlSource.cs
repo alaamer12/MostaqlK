@@ -1,6 +1,9 @@
+using MostaqlK.Core.Capabilities;
 using MostaqlK.Core.Formatting;
 using MostaqlK.Core.Parsing;
 using MostaqlK.Core.Sources;
+using MostaqlK.Core.Terminology;
+using MostaqlK.Core.Types.Brands;
 
 namespace MostaqlK.Sources.Mostaql;
 
@@ -40,6 +43,12 @@ public sealed class MostaqlSource : ISourceDescriptor
 
     public string CurrencySuffix => "$";
 
+    /// <summary>Mostaql prices projects in USD.</summary>
+    public CurrencyIso Currency => CurrencyIso.Usd;
+
+    /// <summary>Mostaql prices projects in USD.</summary>
+    public string CurrencyIsoCode => Currency.Value;
+
     /// <summary>
     /// §4.1 measured this site printing <c>الميزانية $100.00 - $250.00</c> on real pages — marker first —
     /// while Nafezly prints <c>10 - 25 $</c>. The shared formatter takes the placement from here, so the
@@ -53,6 +62,76 @@ public sealed class MostaqlSource : ISourceDescriptor
         HasExecutorInfo: false,
         HasSupervisedFlag: false,
         NeedsSessionForFullEnrichment: true);
+
+    /// <summary>
+    /// Declarative capability manifest for Mostaql across feature, micro, and schema-column levels.
+    /// </summary>
+    public SourceCapabilityManifest CapabilityManifest { get; } = new(
+    [
+        CapabilityCatalog.ForSource(CapabilityCatalog.MarketPulse, CapabilityAvailability.Public),
+        CapabilityCatalog.ForSource(CapabilityCatalog.AwardOutcomes, CapabilityAvailability.Public),
+        CapabilityCatalog.ForSource(CapabilityCatalog.BidVelocity, CapabilityAvailability.Public),
+        CapabilityCatalog.ForSource(CapabilityCatalog.Economics, CapabilityAvailability.Public),
+        CapabilityCatalog.ForSource(CapabilityCatalog.Skills, CapabilityAvailability.Public),
+        CapabilityCatalog.ForSource(CapabilityCatalog.Clients, CapabilityAvailability.Public),
+        CapabilityCatalog.ForSource(
+            CapabilityCatalog.BidderProfiles,
+            CapabilityAvailability.Unsupported,
+            "Mostaql public project pages do not expose individual bidder lists",
+            "Use aggregate proposal counts and bid velocity, or browse the freelancer directory separately."),
+        CapabilityCatalog.ForSource(
+            CapabilityCatalog.BidderPriceAndDuration,
+            CapabilityAvailability.Unsupported,
+            "Mostaql does not expose other bidders' bid amounts or delivery durations",
+            "Inspect only your own committed bids under /dashboard/bids."),
+        CapabilityCatalog.ForSource(CapabilityCatalog.Timing, CapabilityAvailability.Public),
+        CapabilityCatalog.ForSource(CapabilityCatalog.ContentBriefs, CapabilityAvailability.Public),
+        CapabilityCatalog.ForSource(CapabilityCatalog.Attachments, CapabilityAvailability.Public),
+        CapabilityCatalog.ForSource(CapabilityCatalog.SniperScoring, CapabilityAvailability.Public),
+        CapabilityCatalog.ForSource(CapabilityCatalog.CatalogProjects, CapabilityAvailability.Public),
+        CapabilityCatalog.ForSource(
+            CapabilityCatalog.CatalogServices,
+            CapabilityAvailability.Unsupported,
+            "Mostaql lists freelance projects only",
+            "Include Nafezly in scope to compare packaged services alongside projects."),
+        CapabilityCatalog.ForSource(
+            CapabilityCatalog.ColumnExecutorName,
+            CapabilityAvailability.Unsupported,
+            "Mostaql does not publish the awarded freelancer name on project pages",
+            "Track project status transitions and closure timing instead."),
+        CapabilityCatalog.ForSource(
+            CapabilityCatalog.ColumnProjectType,
+            CapabilityAvailability.Exclusive,
+            "Mostaql distinguishes fixed-price projects from recurring contracts."),
+        CapabilityCatalog.ForSource(
+            CapabilityCatalog.ColumnRenewalPeriod,
+            CapabilityAvailability.Exclusive,
+            "Mostaql reports renewal cadence on recurring-contract projects."),
+        CapabilityCatalog.ForSource(CapabilityCatalog.ColumnOwnerHireRate, CapabilityAvailability.Public),
+        CapabilityCatalog.ForSource(
+            CapabilityCatalog.ColumnOwnerCountry,
+            CapabilityAvailability.Unsupported,
+            "Mostaql project pages do not display client country",
+            "Use owner hiring rate and activity counters for client evaluation."),
+        CapabilityCatalog.ForSource(
+            CapabilityCatalog.LifecycleAutoClose21d,
+            CapabilityAvailability.Exclusive,
+            "Mostaql enforces a 21-day automatic closure lifecycle."),
+    ]);
+
+    /// <summary>Platform-native terminology overrides when Mostaql is active alone.</summary>
+    public SourceLexicon Lexicon { get; } = new(
+        new Dictionary<SemanticTerm, TermForm>
+        {
+            [SemanticTerm.Performer] = new("مستقل", "مستقلون", "Freelancer", "Freelancers"),
+            [SemanticTerm.WorkItem] = new("مشروع", "مشاريع", "Project", "Projects"),
+            [SemanticTerm.ServiceItem] = new("خدمة", "خدمات", "Service", "Services"),
+            [SemanticTerm.Offer] = new("عرض", "عروض", "Bid", "Bids"),
+            [SemanticTerm.Client] = new("صاحب مشروع", "أصحاب مشاريع", "Project Owner", "Project Owners"),
+            [SemanticTerm.Budget] = new("الميزانية", "الميزانيات", "Budget", "Budgets"),
+            [SemanticTerm.Duration] = new("مدة التنفيذ", "مدد التنفيذ", "Delivery Duration", "Delivery Durations"),
+            [SemanticTerm.AwardedStatus] = new("تم التوظيف", "تم التوظيف", "Hired", "Hired"),
+        });
 
     // Analysis vocabulary and DOM selectors the shared Core/Parsing engines consume for this
     // source (byte-copied from the pre-A1 parser constants; see the data files for provenance).
@@ -87,23 +166,23 @@ public sealed class MostaqlSource : ISourceDescriptor
     // growing a new one changes this array and nothing else.
     public IReadOnlyList<FieldSpec> SchemaMap { get; } =
     [
-        new("title", "summary", 0),
-        new("description", "summary", 1),
-        new("project_status", "project", 2, "حالة المشروع", d => FieldValueText.NonEmpty(d.ProjectStatus)),
-        new("published_date", "project", 3, "تاريخ النشر", d => FieldValueText.NonEmpty(d.PublishTimeText)),
-        new("project_type", "project", 4, "نوع المشروع", d => FieldValueText.NonEmpty(d.ProjectType)),
-        new("budget", "project", 5, "الميزانية", d => FieldValueText.NonEmpty(d.Budget), IsMoney: true),
-        new("renewal_period", "project", 6, "يتجدد كل", d => FieldValueText.NonEmpty(d.RenewalPeriod)),
-        new("duration", "project", 7, "مدة التنفيذ", d => FieldValueText.Days(d.DeliveryDays)),
-        new("proposal_count", "project", 8, "العروض المقدمة", d => FieldValueText.Proposals(d.ProposalCount)),
-        new("skills", "skills", 9),
-        new("attachments", "attachments", 10),
-        new("owner_name", "owner", 11, "صاحب المشروع", d => FieldValueText.NonEmpty(d.Owner?.Name)),
-        new("registration_date", "owner", 12, "تاريخ التسجيل", d => FieldValueText.NonEmpty(d.Owner?.RegisteredAt)),
-        new("hire_rate", "owner", 13, "معدل التوظيف", d => FieldValueText.Percent(d.Owner?.HiringRatePercent)),
-        new("open_projects_count", "owner", 14, "المشاريع المفتوحة", d => FieldValueText.Count(d.Owner?.OpenProjectsCount)),
-        new("in_progress_count", "owner", 15, "قيد التنفيذ", d => FieldValueText.Count(d.Owner?.InProgressProjectsCount)),
-        new("ongoing_conversations", "owner", 16, "التواصلات الجارية", d => FieldValueText.Count(d.Owner?.OngoingCommunicationsCount)),
+        FieldCatalog.Standard(FieldKey.Title, 0),
+        FieldCatalog.Standard(FieldKey.Description, 1),
+        FieldCatalog.Standard(FieldKey.ProjectStatus, 2),
+        FieldCatalog.Standard(FieldKey.PublishedDate, 3),
+        FieldCatalog.Standard(FieldKey.ProjectType, 4),
+        FieldCatalog.Standard(FieldKey.Budget, 5),
+        FieldCatalog.Standard(FieldKey.RenewalPeriod, 6),
+        FieldCatalog.Standard(FieldKey.Duration, 7),
+        FieldCatalog.Standard(FieldKey.ProposalCount, 8),
+        FieldCatalog.Standard(FieldKey.Skills, 9),
+        FieldCatalog.Standard(FieldKey.Attachments, 10),
+        FieldCatalog.Standard(FieldKey.OwnerName, 11),
+        FieldCatalog.Standard(FieldKey.RegistrationDate, 12),
+        FieldCatalog.Standard(FieldKey.HireRate, 13),
+        FieldCatalog.Standard(FieldKey.OpenProjectsCount, 14),
+        FieldCatalog.Standard(FieldKey.InProgressCount, 15),
+        FieldCatalog.Standard(FieldKey.OngoingConversations, 16),
     ];
 
     public string CookieSecretKey => "cookie_mostaql";

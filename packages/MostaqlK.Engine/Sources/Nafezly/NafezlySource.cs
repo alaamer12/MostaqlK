@@ -1,6 +1,9 @@
-﻿using MostaqlK.Core.Formatting;
+﻿using MostaqlK.Core.Capabilities;
+using MostaqlK.Core.Formatting;
 using MostaqlK.Core.Parsing;
 using MostaqlK.Core.Sources;
+using MostaqlK.Core.Terminology;
+using MostaqlK.Core.Types.Brands;
 
 namespace MostaqlK.Sources.Nafezly;
 
@@ -54,6 +57,12 @@ public sealed class NafezlySource : ISourceDescriptor
     // BudgetFormatter suffix stays "$" and renders LTR-isolated inside the RTL page (§7).
     public string CurrencySuffix => "$";
 
+    /// <summary>Nafezly prices projects and services in USD.</summary>
+    public CurrencyIso Currency => CurrencyIso.Usd;
+
+    /// <summary>Nafezly prices projects and services in USD.</summary>
+    public string CurrencyIsoCode => Currency.Value;
+
     // Nafezly renders a real owner name + country per project, so unlike Mostaql there is no
     // fabricated fallback card string — leave it null and let the UI use the scraped owner.
     public string? OwnerFallbackMeta => null;
@@ -71,6 +80,77 @@ public sealed class NafezlySource : ISourceDescriptor
         // which is the failure SourceCapabilities exists to prevent; TestV4CapabilityNeedsExtractor
         // keeps that ordering enforced.
         HasBidderRows: true);
+
+    /// <summary>
+    /// Declarative capability manifest for Nafezly across feature, micro, and schema-column levels.
+    /// </summary>
+    public SourceCapabilityManifest CapabilityManifest { get; } = new(
+    [
+        CapabilityCatalog.ForSource(CapabilityCatalog.MarketPulse, CapabilityAvailability.Public),
+        CapabilityCatalog.ForSource(CapabilityCatalog.AwardOutcomes, CapabilityAvailability.Public),
+        CapabilityCatalog.ForSource(CapabilityCatalog.BidVelocity, CapabilityAvailability.Public),
+        CapabilityCatalog.ForSource(CapabilityCatalog.Economics, CapabilityAvailability.Public),
+        CapabilityCatalog.ForSource(CapabilityCatalog.Skills, CapabilityAvailability.Public),
+        CapabilityCatalog.ForSource(CapabilityCatalog.Clients, CapabilityAvailability.Public),
+        CapabilityCatalog.ForSource(CapabilityCatalog.BidderProfiles, CapabilityAvailability.Public),
+        CapabilityCatalog.ForSource(
+            CapabilityCatalog.BidderPriceAndDuration,
+            CapabilityAvailability.AuthenticatedOnly,
+            "Nafezly bidder offer amounts and durations require an authenticated session",
+            "Upload a Nafezly session cookie in Settings or rely on public bidder identity and score signals."),
+        CapabilityCatalog.ForSource(CapabilityCatalog.Timing, CapabilityAvailability.Public),
+        CapabilityCatalog.ForSource(CapabilityCatalog.ContentBriefs, CapabilityAvailability.Public),
+        CapabilityCatalog.ForSource(
+            CapabilityCatalog.Attachments,
+            CapabilityAvailability.Unsupported,
+            "Nafezly hides brief attachments behind authenticated bidder sessions",
+            "Open the project on Nafezly while signed in to inspect attached files."),
+        CapabilityCatalog.ForSource(CapabilityCatalog.SniperScoring, CapabilityAvailability.Public),
+        CapabilityCatalog.ForSource(CapabilityCatalog.CatalogProjects, CapabilityAvailability.Public),
+        CapabilityCatalog.ForSource(
+            CapabilityCatalog.CatalogServices,
+            CapabilityAvailability.Exclusive,
+            "Nafezly catalog supports both projects and packaged services."),
+        CapabilityCatalog.ForSource(
+            CapabilityCatalog.ColumnExecutorName,
+            CapabilityAvailability.Exclusive,
+            "Nafezly exposes the awarded executor name on completed project pages."),
+        CapabilityCatalog.ForSource(
+            CapabilityCatalog.ColumnProjectType,
+            CapabilityAvailability.Unsupported,
+            "Nafezly does not categorize projects into recurring contracts",
+            "Treat Nafezly listings as standard fixed-scope projects."),
+        CapabilityCatalog.ForSource(
+            CapabilityCatalog.ColumnRenewalPeriod,
+            CapabilityAvailability.Unsupported,
+            "Nafezly does not expose recurring renewal periods",
+            "Renewal cadence applies only to recurring contracts."),
+        CapabilityCatalog.ForSource(
+            CapabilityCatalog.ColumnOwnerHireRate,
+            CapabilityAvailability.Unsupported,
+            "Nafezly public project pages do not publish client hire rate",
+            "Evaluate client country and project posting history instead."),
+        CapabilityCatalog.ForSource(CapabilityCatalog.ColumnOwnerCountry, CapabilityAvailability.Public),
+        CapabilityCatalog.ForSource(
+            CapabilityCatalog.LifecycleAutoClose21d,
+            CapabilityAvailability.Unsupported,
+            "Nafezly does not apply a fixed 21-day auto-close lifecycle rule",
+            "Monitor observed project status changes directly."),
+    ]);
+
+    /// <summary>Platform-native terminology overrides when Nafezly is active alone.</summary>
+    public SourceLexicon Lexicon { get; } = new(
+        new Dictionary<SemanticTerm, TermForm>
+        {
+            [SemanticTerm.Performer] = new("منفّذ", "منفّذون", "Executor", "Executors"),
+            [SemanticTerm.WorkItem] = new("مشروع أو خدمة", "مشاريع وخدمات", "Project or Service", "Projects & Services"),
+            [SemanticTerm.ServiceItem] = new("خدمة", "خدمات", "Service", "Services"),
+            [SemanticTerm.Offer] = new("عرض", "عروض", "Offer", "Offers"),
+            [SemanticTerm.Client] = new("صاحب المشروع", "أصحاب المشاريع", "Client", "Clients"),
+            [SemanticTerm.Budget] = new("الميزانية", "الميزانيات", "Budget", "Budgets"),
+            [SemanticTerm.Duration] = new("المدة المتاحة", "المدد المتاحة", "Available Duration", "Available Durations"),
+            [SemanticTerm.AwardedStatus] = new("مكتمل", "مكتمل", "Completed", "Completed"),
+        });
 
     // Analysis vocabulary and DOM selectors the shared Core/Parsing engines consume for this
     // source — derived from the A2 capture manifest, see the data files for provenance.
@@ -95,17 +175,16 @@ public sealed class NafezlySource : ISourceDescriptor
     // executor row says which capability it needs — the shared renderer no longer knows the key.
     public IReadOnlyList<FieldSpec> SchemaMap { get; } =
     [
-        new("title", "summary", 0),
-        new("description", "summary", 1),
-        new("project_status", "project", 2, "حالة المشروع", d => FieldValueText.NonEmpty(d.ProjectStatus)),
-        new("published_date", "project", 3, "تاريخ النشر", d => FieldValueText.NonEmpty(d.PublishTimeText)),
-        new("duration", "project", 4, "مدة التنفيذ", d => FieldValueText.Days(d.DeliveryDays)),
-        new("budget", "project", 5, "الميزانية", d => FieldValueText.NonEmpty(d.Budget), IsMoney: true),
-        new("proposal_count", "project", 6, "العروض المقدمة", d => FieldValueText.Proposals(d.ProposalCount)),
-        new("skills", "skills", 7),
-        new("owner_name", "owner", 8, "صاحب المشروع", d => FieldValueText.NonEmpty(d.Owner?.Name)),
-        new("executor_name", "executor", 9, "المنفذ", d => FieldValueText.NonEmpty(d.ExecutorName),
-            RequiresExecutorInfo: true),
+        FieldCatalog.Standard(FieldKey.Title, 0),
+        FieldCatalog.Standard(FieldKey.Description, 1),
+        FieldCatalog.Standard(FieldKey.ProjectStatus, 2),
+        FieldCatalog.Standard(FieldKey.PublishedDate, 3),
+        FieldCatalog.Standard(FieldKey.Duration, 4),
+        FieldCatalog.Standard(FieldKey.Budget, 5),
+        FieldCatalog.Standard(FieldKey.ProposalCount, 6),
+        FieldCatalog.Standard(FieldKey.Skills, 7),
+        FieldCatalog.Standard(FieldKey.OwnerName, 8),
+        FieldCatalog.Standard(FieldKey.ExecutorName, 9),
     ];
 
     public string CookieSecretKey => "cookie_nafezly";
