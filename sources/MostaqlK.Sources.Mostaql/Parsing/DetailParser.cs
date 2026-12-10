@@ -230,7 +230,7 @@ public static class DetailParser
         {
             ProjectId = projectId,
             Title = title,
-            Url = string.Empty,
+            Url = ExtractCanonicalUrl(root),
             Description = description,
             Budget = fields.GetValueOrDefault("budget")?.Value,
             ProjectType = fields.GetValueOrDefault("project_type")?.Value,
@@ -664,14 +664,7 @@ public static class DetailParser
 
         if (username != null)
         {
-            // Generate a stable hash for the username to use as a numeric ID if none found.
-            // Using a simple Fowler-Noll-Vo hash or similar stable numeric reduction.
-            long hash = 0;
-            foreach (char c in username)
-            {
-                hash = (hash * 31) + c;
-            }
-            return Math.Abs(hash);
+            return StableOwnerHash(username);
         }
 
         // Last resort: if we have a name, hash it
@@ -684,15 +677,34 @@ public static class DetailParser
         var ownerName = nameNode != null ? HtmlStructureEngine.Normalize(HtmlEntity.DeEntitize(nameNode.InnerText)) : null;
         if (!string.IsNullOrEmpty(ownerName))
         {
-            long hash = 0;
-            foreach (char c in ownerName)
-            {
-                hash = (hash * 31) + c;
-            }
-            return Math.Abs(hash);
+            return StableOwnerHash(ownerName);
         }
 
         return 0;
+    }
+
+    private static long StableOwnerHash(string value)
+    {
+        // Keep fallback owner hashes strictly inside Mostaql's declared InternalIdCapacity window
+        // so OwnerRepository.ToInternalId never rejects a hashed owner without a numeric profile ID.
+        ulong hash = 0;
+        foreach (char c in value)
+        {
+            hash = unchecked((hash * 31UL) + c);
+        }
+
+        ulong capacity = (ulong)((Core.Sources.ISourceDescriptor)MostaqlSource.Instance).InternalIdCapacity;
+        return checked((long)(hash % capacity));
+    }
+
+    private static string ExtractCanonicalUrl(HtmlNode root)
+    {
+        var canonical = root.SelectSingleNode("//link[@rel='canonical']")?.GetAttributeValue("href", string.Empty)
+                     ?? root.SelectSingleNode("//meta[@property='og:url']")?.GetAttributeValue("content", string.Empty);
+
+        return string.IsNullOrWhiteSpace(canonical)
+            ? string.Empty
+            : MostaqlSource.Instance.BuildAbsoluteUrl(canonical.Trim());
     }
 
     private static readonly System.Text.RegularExpressions.Regex PercentNumberRegex =
