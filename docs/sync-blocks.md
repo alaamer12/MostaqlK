@@ -16,7 +16,7 @@ in prose; `ParserTests` fails the build on drift.
 
 | Location | Line anchor | What this home carries |
 |---|---|---|
-| `packages/MostaqlK.Engine/Core/Sources/` & `packages/MostaqlK.Engine/Features/Settings/` (`SettingsCatalog.Builtin` + `SettingsKeys`) | class members | The authoritative set of setting names, scopes (`SettingsDescriptor.Scope`), shapes, and defaults |
+| `packages/MostaqlK.Foundation/Core/Sources/`, `capabilities/MostaqlK.Capabilities/Core/Sources/` & `runtime/MostaqlK.Runtime/Features/Settings/` (`SettingsCatalog.Builtin` + `SettingsKeys`) | class members | The authoritative set of setting names, scopes (`SettingsDescriptor.Scope`), shapes, and defaults |
 | `.repertoire/.steering/v1/product/configuration-reference.md` | the settings table + "who owns a scope" rulings | The readable mirror of the catalog — same names, scopes, storage column |
 | `apps/admin/tools/ParserTests` | `TestSettingsCallSiteScopesMatchCatalog` + catalog-mirror scans | The enforcement: call-site scopes must match the catalog; the doc mirror is checked |
 
@@ -29,7 +29,7 @@ released headings are the public record of the same numbers.
 |---|---|---|
 | `apps/maui/MostaqlK.csproj` | `ApplicationDisplayVersion` / `ApplicationVersion` / `Version` / `InformationalVersion` / `FileVersion` / `AssemblyVersion` property group | The MAUI app's full tag (`1.0.4.devN`), build code, and assembly versions — bumped together per AGENTS.md §3 |
 | `apps/maui/CHANGELOG.md` | `## [X.Y.Z]` headings | The released SemVer tags the dev series promotes into |
-| `apps/admin/src/MostaqlK.Admin/MostaqlK.Admin.csproj` | `<Version>` property | The Admin/Engine SemVer (Engine versions implicitly with Admin) |
+| `apps/admin/src/MostaqlK.Admin/MostaqlK.Admin.csproj` | `<Version>` property | The Admin/shared-tiers SemVer (shared tiers version with Admin) |
 | `apps/admin/CHANGELOG.md` | `## [Unreleased]` / `## [X.Y.Z]` headings | Admin release history |
 | `apps/web/package.json` | `"version"` field | The web app's SemVer |
 | `apps/web/CHANGELOG.md` | `## [Unreleased]` / `## [X.Y.Z]` headings | Web release history |

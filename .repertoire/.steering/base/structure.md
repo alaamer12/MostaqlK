@@ -4,9 +4,11 @@ This document describes the intended source structure for MostaqlK. It is a livi
 
 ## Current application layout
 
-The repository is a multi-app workspace. The Windows desktop MAUI client is the shipped product;
-the Blazor admin and the Astro web app are separate hosts. Host-neutral domain, parsing, persistence
-and pipeline code lives once in the shared `MostaqlK.Engine` library, which both .NET hosts compile.
+The repository is a multi-app workspace organized in a 5-tier root topology (`apps/`, `capabilities/`, `sources/`, `runtime/`, `packages/`). The Windows desktop MAUI client is the shipped product;
+the Blazor admin and the Astro web app are separate hosts. Host-neutral domain, parsing, persistence,
+and pipeline code lives across the shared `net10.0` tier libraries (`packages/MostaqlK.Types`,
+`packages/MostaqlK.Foundation`, `capabilities/MostaqlK.Capabilities`, `runtime/MostaqlK.Runtime`, and
+`sources/MostaqlK.Sources.*`), which both .NET hosts compile.
 
 ```text
 MostaqlK/
@@ -37,8 +39,8 @@ MostaqlK/
 │   │                                    #   skill/, docfx/
 │   │
 │   ├── admin/                           # Blazor Server admin
-│   │   ├── MostaqlK.Web.slnx            # Non-MAUI solution (Engine + Admin + tests + headless tools)
-│   │   ├── Dockerfile                   # Copies packages/MostaqlK.Engine + apps/admin for Linux container
+│   │   ├── MostaqlK.Web.slnx            # Non-MAUI solution (5-tier shared libraries + Admin + tests + headless tools)
+│   │   ├── Dockerfile                   # Copies packages/, capabilities/, runtime/, sources/ + apps/admin for Linux container
 │   │   ├── src/MostaqlK.Admin/          # Blazor Server product: Pages/, Components/, Analytics/
 │   │   │                                #   (DuckDB projection), Ingestion/, Hangfire/, Persistence/
 │   │   │                                #   (AdminIngestionSchemaModule, AdminAnalyticsSchemaModule), Security/
@@ -49,28 +51,26 @@ MostaqlK/
 │   │
 │   └── web/                             # Astro SSR site + academy; PocketBase runtime, bun toolchain
 │
-├── packages/
-│   └── MostaqlK.Engine/                 # SHARED host-neutral engine (net10.0); referenced by
-│       │                                #   apps/maui/MostaqlK.csproj and MostaqlK.Admin
-│       ├── Core/                        # Kernel: Result/DomainError, Conventions/, Primitives/,
-│       │                                #   Shorthands/, Business/, FeatureFlags/, Sources/
-│       │                                #   (multi-source contracts), Layers/, Platform/
-│       │                                #   (ChannelIdentity, DeferredPreferences), Formatting/,
-│       │                                #   Parsing/, Analysis/ (v4 winnability/profile),
-│       │                                #   Diagnostics/, Domain/, Navigation/, Notifications/, Utilities/
-│       ├── Features/                    # Engine-side feature logic: Projects/, Settings/ (SettingsCatalog)
-│       ├── Infrastructure/              # Database/ (Migrations/, Schema/ [ISchemaModule,
-│       │                                #   SchemaMigrationRunner, CoreSchemaCatalog, CoreSchemaModule],
-│       │                                #   SearchIndex/, DbWriteContext, WritePolicies), Http/, Security/
-│       ├── Models/                      # Domain and persistence models
-│       ├── Services/                    # Pipeline/ (PollService, DiffEngine/, WorkerPool/),
-│       │                                #   CookieStore(Provider), NotificationGrouper,
-│       │                                #   SourceFeedStore, INotificationSender, Diagnostics/
-│       └── Sources/                     # One vertical module per monitored website — the ONLY
-│                                        #   place a site's facts may live: Mostaql/, Nafezly/
-│                                        #   (descriptor/module, fetcher, Parsing/, Contributions/)
+├── capabilities/                        # PURE host-neutral domain capabilities (zero I/O, zero NuGet)
+│   └── MostaqlK.Capabilities/           # Core/{Analysis,Business,Canonical,Capabilities,Domain,Formatting,
+│                                        #   Notifications,Parsing/{ParseProfile,SelectorMap},Sources,Terminology},
+│                                        #   Models/
+├── sources/                             # One isolated .csproj per monitored website (acyclic over runtime/)
+│   ├── MostaqlK.Sources.Mostaql/        # MostaqlModule, MostaqlSource, MostaqlFetcher, Parsing/, Contributions/
+│   └── MostaqlK.Sources.Nafezly/        # NafezlyModule, NafezlySource, NafezlyFetcher, Parsing/, Contributions/
+├── runtime/                             # Stateful local execution kernel (net10.0; persistence, HTTP, pipelines)
+│   └── MostaqlK.Runtime/                # Authority/InProcessAuthorityBus, Core/{Parsing/{FieldInferenceEngine,
+│                                        #   HtmlStructureEngine},Sources/ISourceModule}, Features/{Projects,Settings},
+│                                        #   Infrastructure/{Database,Http,Security}, Services/ (Pipeline/,
+│                                        #   CookieStore*, NotificationGrouper, SourceFeedStore, Diagnostics/)
+├── packages/                            # Foundational contracts & neutral utilities (net10.0)
+│   ├── MostaqlK.Types/                  # Three-tier /typing Primitives/, Brands/, Shapes/ (zero deps)
+│   └── MostaqlK.Foundation/             # Authority/ (IAuthorityBus contracts), Core/{Conventions,Primitives,
+│                                        #   Shorthands,Languages,FeatureFlags,Platform,Layers,Diagnostics,
+│                                        #   Navigation,Utilities/StringNormalization,Sources/{ISettingsRepository,
+│                                        #   SettingsScope},Result,DomainError}, Infrastructure/Http/HttpErrors.cs
 │
-├── MostaqlK.slnx                        # Root solution (packages + admin + tests + headless tools)
+├── MostaqlK.slnx                        # Root solution (5-tier libs + admin + tests + headless tools)
 ├── docs/                                # Repo-level docs: CONTRACTS.md, UNITS.md, decisions/,
 │                                        #   feature-flags/, adr/, sync-blocks.md, toc.yml
 ├── tools/quality-gate.ps1               # The one quality-gate entry point
@@ -80,8 +80,9 @@ MostaqlK/
 └── global.json                          # .NET SDK pin
 ```
 
-The MAUI entry points and project file live in `apps/maui/`; the shared, host-neutral engine lives in
-`packages/MostaqlK.Engine/` and the Blazor Server product in `apps/admin/src/MostaqlK.Admin/`,
+The MAUI entry points and project file live in `apps/maui/`; the shared, host-neutral `.NET 10` libraries live in
+`packages/` (`MostaqlK.Types`, `MostaqlK.Foundation`), `capabilities/` (`MostaqlK.Capabilities`),
+`runtime/` (`MostaqlK.Runtime`), and `sources/` (`MostaqlK.Sources.*`), and the Blazor Server product lives in `apps/admin/src/MostaqlK.Admin/`,
 so both .NET hosts compile the same domain, parsing and persistence code. `apps/web/` is a separate
 JavaScript surface (Astro + bun + PocketBase) with no shared C# code. The conceptual layers below are
 unchanged; only their file locations moved.
@@ -95,7 +96,7 @@ unchanged; only their file locations moved.
 - Use dependency injection from `MauiProgram.cs` to connect interfaces to implementations.
 - Keep Arabic-first data handling and bilingual search behavior in shared layers, not in Windows-only code.
 - Treat `Resources/` and `Platforms/` as MAUI convention directories; change their project configuration only when the default conventions are insufficient.
-- **Per-source module rule:** everything a specific website knows — URL shapes, display name, cadence/rate defaults and their ceilings, currency suffix, cookie secret key, settings container, internal-id band and window, parsing logic, request-policy literals — lives in `Sources/<Name>/` behind `Core/Sources/` contracts. Adding a monitored website means: one new `Sources/<Name>/` module folder, its registration line in each host (`apps/maui/MauiProgram.cs` for the desktop, `apps/admin/src/MostaqlK.Admin/Program.cs` for the Admin), and its rail/banner artwork; the brand-icon contract enumerates registered sources rather than a hardcoded list, and `SourceRegistry` refuses a module whose internal-id window overlaps a source already registered. Shared code (`Services/`, `Core/`, `Features/`, `UI/`, `Infrastructure/`) never hardcodes a site (`mostaql.com`, site display names, site-shaped budgets) — it reads `ISourceDescriptor` through `SourceRegistry`/`SourceRegistryProvider`.
+- **Per-source module rule:** everything a specific website knows — URL shapes, display name, cadence/rate defaults and their ceilings, currency suffix, cookie secret key, settings container, internal-id band and window, parsing logic, request-policy literals — lives in `sources/MostaqlK.Sources.<Name>/` behind `capabilities/MostaqlK.Capabilities/Core/Sources/` and `runtime/MostaqlK.Runtime/Core/Sources/ISourceModule.cs` contracts. Adding a monitored website means: one new `sources/MostaqlK.Sources.<Name>/` `.csproj` project, its registration line in each host (`apps/maui/MauiProgram.cs` for the desktop, `apps/admin/src/MostaqlK.Admin/Program.cs` for the Admin), and its rail/banner artwork; the brand-icon contract enumerates registered sources rather than a hardcoded list, and `SourceRegistry` refuses a module whose internal-id window overlaps a source already registered. Shared code (`capabilities/`, `runtime/`, `packages/`, `apps/maui/{Services,Core,Features,UI,Infrastructure}`, `apps/admin`) never hardcodes a site (`mostaql.com`, site display names, site-shaped budgets) — it reads `ISourceDescriptor` through `SourceRegistry`/`SourceRegistryProvider`.
 - Name every `UI/PlatformConcepts/` entry after its conceptual role (e.g. `NavigationControl`, `ModalPresenter`), never after a single platform's native widget name; see [`cross-platform-ui-conventions.md`](../v1/tech/cross-platform-ui-conventions.md) for the full convention and the `PlatformComponents/` vs `PlatformConcepts/` decision guide.
 - Express platform variance only via `X.cs`/`X.Windows.cs`/`X.Android.cs`/`X.iOS.cs`/`X.MaciOS.cs`/`_X.{Family}.cs` per-platform files, never via in-body `#if PLATFORM` outside the two canonical exempt files (`Core/Platform/CurrentPlatform.cs` and `UI/PlatformComponents/PlatformSelect.cs`); see [`cross-platform-ui-conventions.md`](../v1/tech/cross-platform-ui-conventions.md) for the full rule and examples.
 
@@ -106,9 +107,9 @@ unchanged; only their file locations moved.
 Implement the first vertical slice with these responsibilities:
 
 ```text
-packages/MostaqlK.Engine/Services/Pipeline/        polling and pipeline orchestration (per-source pipelines)
-packages/MostaqlK.Engine/Sources/Mostaql/          discover and enrich projects for that site
-packages/MostaqlK.Engine/Infrastructure/Database/  persist projects in the embedded database
+runtime/MostaqlK.Runtime/Services/Pipeline/        polling and pipeline orchestration (per-source pipelines)
+sources/MostaqlK.Sources.Mostaql/                  discover and enrich projects for that site
+runtime/MostaqlK.Runtime/Infrastructure/Database/  persist projects in the embedded database
 apps/maui/Infrastructure/Notifications/                  notify the user (desktop delivery)
 apps/maui/Platforms/Windows/                             tray-resident desktop behavior
 apps/maui/Features/Projects/                             project list and details window

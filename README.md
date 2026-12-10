@@ -6,12 +6,12 @@ MostaqlK monitors freelance-project marketplaces — `mostaql.com` and `nafezly.
 
 | Surface | Path | Stack | What it is |
 |---------|------|-------|------------|
-| Desktop & mobile client | [`apps/maui`](apps/maui) | .NET 10 MAUI (Windows primary; Android, iOS, MacCatalyst targets) | Tray-resident watcher: poll → discover → enrich → store → toast. Shares `MostaqlK.Engine` with the admin. |
-| Admin & engine | [`apps/admin`](apps/admin) | .NET 10 Blazor Server + `MostaqlK.Engine` | Scraper dashboard, DuckDB analytics projection, Hangfire jobs, ASP.NET Identity; Docker/Railway deploy. |
+| Desktop & mobile client | [`apps/maui`](apps/maui) | .NET 10 MAUI (Windows primary; Android, iOS, MacCatalyst targets) | Tray-resident watcher: poll → discover → enrich → store → toast. Composes shared `packages/`, `capabilities/`, `runtime/`, and `sources/`. |
+| Admin workbench | [`apps/admin`](apps/admin) | .NET 10 Blazor Server + DuckDB + Hangfire | Scraper dashboard, DuckDB analytics projection, Hangfire jobs, ASP.NET Identity; Docker/Railway deploy. |
 | Website & academy | [`apps/web`](apps/web) | Astro SSR + PocketBase, bun toolchain | Arabic-first public site, academy content, authenticated editor studio. |
 | Repo docs & gates | [`docs`](docs), [`tools`](tools) | Markdown, PowerShell, Python | Units catalog (`docs/UNITS.md`), ADRs, DocFX toc, the `quality-gate.ps1` harness. |
 
-`MostaqlK.Engine` (`apps/admin/src/MostaqlK.Engine`) is the shared host-neutral core — domain model, source descriptors, parsers, HTTP, SQLite, settings, and pipeline — compiled by both the MAUI app and the Admin. Shared code never names a platform; `ParserTests` enforces that.
+The shared `.NET 10` layers follow the 5-tier topology (`packages/MostaqlK.Types`, `packages/MostaqlK.Foundation`, `capabilities/MostaqlK.Capabilities`, `runtime/MostaqlK.Runtime`, and isolated per-platform `sources/MostaqlK.Sources.*`) compiled by both the MAUI app and the Admin. Shared code never names a platform; `ParserTests` (`TopologyBoundaryGate`) enforces the boundary DAG.
 
 ## Quick start
 
@@ -29,7 +29,7 @@ Per-app guides: [`apps/maui/README.md`](apps/maui/README.md) · [`apps/admin/REA
 Each app versions and documents itself:
 
 - **`apps/maui`** — `MAJOR.MINOR.PATCH.TAG{n}` (e.g. `1.0.4.dev119`) in `apps/maui/MostaqlK.csproj`; canary/stable release channels via CI. History: [`apps/maui/CHANGELOG.md`](apps/maui/CHANGELOG.md)
-- **`apps/admin` + `MostaqlK.Engine`** — `<Version>` in `apps/admin/src/MostaqlK.Admin/MostaqlK.Admin.csproj`; the Engine versions with the Admin. History: [`apps/admin/CHANGELOG.md`](apps/admin/CHANGELOG.md)
+- **`apps/admin` + shared `.NET` tiers** — `<Version>` in `apps/admin/src/MostaqlK.Admin/MostaqlK.Admin.csproj`. History: [`apps/admin/CHANGELOG.md`](apps/admin/CHANGELOG.md)
 - **`apps/web`** — `package.json` semver. History: [`apps/web/CHANGELOG.md`](apps/web/CHANGELOG.md)
 - Repo-level [`CHANGELOG.md`](CHANGELOG.md) is only an index — new entries always go to the app they ship in.
 

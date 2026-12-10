@@ -1,8 +1,8 @@
-# MostaqlK Admin & Scraper Engine (`apps/admin`)
+# MostaqlK Admin Workbench (`apps/admin`)
 
-The `.NET 10` Blazor Admin dashboard (`MostaqlK.Admin`) and shared scraping/parsing engine (`MostaqlK.Engine`) used by both the Admin web portal and the MAUI app.
+The `.NET 10` Blazor Admin dashboard (`MostaqlK.Admin`) composing the shared 5-tier `.NET` assemblies (`packages/`, `capabilities/`, `runtime/`, `sources/`) used across both the Admin web portal and the MAUI app.
 
-**Version:** `<Version>` in `src/MostaqlK.Admin/MostaqlK.Admin.csproj`; `MostaqlK.Engine` versions implicitly with the Admin. Release history: [`CHANGELOG.md`](CHANGELOG.md) (this directory). ADRs: [`docs/adr/`](docs/adr/); deployment runbook: [`docs/deployment/railway.md`](docs/deployment/railway.md); decision log: [`docs/decisions/states.md`](docs/decisions/states.md).
+**Version:** `<Version>` in `src/MostaqlK.Admin/MostaqlK.Admin.csproj`. Release history: [`CHANGELOG.md`](CHANGELOG.md) (this directory). ADRs: [`docs/adr/`](docs/adr/); deployment runbook: [`docs/deployment/railway.md`](docs/deployment/railway.md); decision log: [`docs/decisions/states.md`](docs/decisions/states.md).
 
 ## Quick Start
 
@@ -20,9 +20,8 @@ powershell -NoProfile -ExecutionPolicy Bypass -File apps\admin\scripts\run-admin
 
 ## Directory Layout
 
-- `MostaqlK.Web.slnx` — Solution covering `MostaqlK.Admin`, `MostaqlK.Engine`, their test suites, and engine/MAUI verification tools
+- `MostaqlK.Web.slnx` — Solution covering `MostaqlK.Admin`, the shared 5-tier `.NET` assemblies (`packages/`, `capabilities/`, `runtime/`, `sources/`), test suites, and verification tools
 - `src/MostaqlK.Admin/` — Blazor Server Admin UI, DuckDB analytics projection, Hangfire jobs, and ASP.NET Core Identity
-- `src/MostaqlK.Engine/` — Shared multi-source scraping, parsing, normalization, rate-limiting, and SQLite domain engine
 - `tests/` — `MostaqlK.Engine.Tests`, `MostaqlK.Admin.Tests`, `MostaqlK.E2E`, and `Fixtures/`
 - `tools/` — `ParserTests` (668+ headless parser & contract checks), `StressTest`, and `admin-e2e.ps1`
 - `scripts/` — `run-admin.ps1`

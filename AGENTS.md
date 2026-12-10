@@ -4,10 +4,8 @@ Instructions for AI agents working in this repository. Follow them on every task
 subagents. This file is a rulebook: it states what you must do and what you must read. It does not describe
 the system — the files it points to do that.
 
-> **Reconciled with the filesystem on 2026-10-28, 2026-12-06, 2026-12-07, and 2026-12-10** (the `apps/` split +
-> `packages/MostaqlK.Engine` + `packages/MostaqlK.Types` three-tier `/typing` assembly + modular schema/Bugfree/`lite`-tier `/ff` additions): the
-> repo is `apps/maui` (MAUI client), `apps/admin` (Blazor admin), `packages/MostaqlK.Engine` (shared
-> `net10.0` engine), `packages/MostaqlK.Types` (shared `net10.0` `/typing` Primitives/Brands/Shapes), and `apps/web` (Astro + bun + PocketBase), anchored by root `MostaqlK.slnx`.
+> **Reconciled with the filesystem on 2026-10-28, 2026-12-06, 2026-12-07, and 2026-12-10** (5-tier `/topology` split retiring the legacy Engine monolith + `packages/MostaqlK.Types` three-tier `/typing` assembly + modular schema/Bugfree/`lite`-tier `/ff` additions): the
+> repo follows a 5-tier root layout — `apps/` (`apps/maui` MAUI client, `apps/admin` Blazor admin, `apps/web` Astro + bun + PocketBase), `capabilities/MostaqlK.Capabilities` (pure zero-I/O, zero-NuGet domain capabilities), `sources/MostaqlK.Sources.{Mostaql,Nafezly}` (isolated per-site modules), `runtime/MostaqlK.Runtime` (stateful persistence/HTTP/pipelines/`InProcessAuthorityBus`), and `packages/` (`packages/MostaqlK.Types` `/typing` Primitives/Brands/Shapes + `packages/MostaqlK.Foundation` Bugfree/contracts/`IAuthorityBus`) — anchored by root `MostaqlK.slnx`.
 > **If a path or rule in this file does not exist or contradicts the code, the filesystem wins — fix
 > this file and say so, rather than following the stale instruction.**
 
@@ -47,7 +45,7 @@ repo-root-relative.
 |---|---|---|---|
 | Wave | **v4** (personalization + competitor analysis) | Which `.repertoire/.steering/<wave>/` folder and which `.repertoire/design/postmvp/` folder own the feature's rules and mockups; higher wave wins on conflict (`v4 > v3 > v1 > base`) | `v2/` — future scope, ignore unless the task explicitly is v2 |
 | Channel | **canary** (integration branch; stable ships from `main`) | `-p:Channel=canary` build flag → `CHANNEL_CANARY` → `.Canary` suffix on every persistent OS identity and a separate `%LocalAppData%\MostaqlK.Canary` data root | stable-only assumptions (e.g. expecting a `dev` tag on a `main` build) |
-| App | the surface the task touches: `apps/maui`, `apps/admin`, `packages/MostaqlK.Engine`, or `apps/web` | File paths; each app has its own version declaration and `CHANGELOG.md` (section 3) | rules of a sibling app that do not apply (e.g. bun tooling inside `apps/maui`) |
+| App | the surface the task touches: `apps/maui`, `apps/admin`, `apps/web`, or a shared 5-tier library (`packages/`, `capabilities/`, `runtime/`, `sources/`) | File paths; each app has its own version declaration and `CHANGELOG.md` (section 3) | rules of a sibling app that do not apply (e.g. bun tooling inside `apps/maui`) |
 
 Never mix documentation, requirements, or rules across dimensions. If a file belongs to an excluded context,
 treat it as absent. Named exception, recorded not hidden: v4 *claims* the chrome reversal (rail
@@ -69,8 +67,9 @@ documented in `.repertoire/.steering/v4/`.
 | [`.repertoire/.steering/v3/animation-safety.md`](.repertoire/.steering/v3/animation-safety.md) | Binding animation rules 1–6 — why no tick or animation callback may throw into WinUI (`TickerGuard`); each rule is a crash class with dump evidence. |
 | [`.repertoire/.steering/v1/product/configuration-reference.md`](.repertoire/.steering/v1/product/configuration-reference.md) | The settings table with its **storage** column and scope rulings — readable mirror of `SettingsCatalog.Builtin`, checked by `ParserTests` (a sync block, section 19). |
 | [`docs/UNITS.md`](docs/UNITS.md) | Catalog of every reusable UI builder block. **Read before any implementation or planning**; reuse/extend, and add a row in the same task if a new unit is introduced. |
-| [`docs/CONTRACTS.md`](docs/CONTRACTS.md) | Bugfree & `/typing` convention registry for `packages/MostaqlK.Types/` + `packages/MostaqlK.Engine/Core/{Conventions,Primitives,Shorthands,Business,Languages}/` and shared schema/repository contracts. |
-| [`docs/TYPES_CATALOG.md`](docs/TYPES_CATALOG.md) | Authoritative `/typing` Tier-1/2/3 registry (`Primitives`, `Brands`, `Shapes`) and explicit Boundary Classification Table across `Types`, `Engine`, `Admin`, and `MAUI`, enforced by `TypingTiersGate`. |
+| [`docs/CONTRACTS.md`](docs/CONTRACTS.md) | Bugfree & `/typing` convention registry for `packages/MostaqlK.Types/`, `packages/MostaqlK.Foundation/`, `capabilities/MostaqlK.Capabilities/`, and `runtime/MostaqlK.Runtime/` shared contracts. |
+| [`docs/TYPES_CATALOG.md`](docs/TYPES_CATALOG.md) | Authoritative `/typing` Tier-1/2/3 registry (`Primitives`, `Brands`, `Shapes`) and explicit Boundary Classification Table across `Types`, `Foundation`, `Capabilities`, `Runtime`, `Sources`, `Admin`, and `MAUI`, enforced by `TypingTiersGate`. |
+| [`docs/decisions/repository-topology.md`](docs/decisions/repository-topology.md) | **Active 5-tier Topology ADR:** defining binary placement rules, dependency DAG matrix, `IAuthorityBus` seam, and `TopologyBoundaryGate` enforcement across `apps/`, `capabilities/`, `sources/`, `runtime/`, and `packages/`. |
 | [`docs/feature-flags/README.md`](docs/feature-flags/README.md) | `lite`-tier `/ff` feature flag registry (`Core/FeatureFlags/`), override precedence, and data-safety rule. |
 | [`docs/decisions/`](docs/decisions/) | `/dtb` architectural decision records (one file per decision, anchored Date + Commit + App-Version). |
 | [`docs/sync-blocks.md`](docs/sync-blocks.md) | Multi-home meanings that must sync (settings catalog mirror, version declaration sites). |
@@ -97,7 +96,7 @@ created it is registered in section 2 and routed here). **Read this section befo
   branches (e.g. `canary-all`) get the `quality` job but no release.
 - **Channel isolation:** the canary build appends `.Canary` to every persistent OS identity (data root,
   mutexes, AppInstance key, AUMID, toast COM CLSID, HKCU Run value, tray temp dir) so stable and canary run
-  side by side. Single source: `packages/MostaqlK.Engine/Core/Platform/ChannelIdentity.cs`; CI
+  side by side. Single source: `packages/MostaqlK.Foundation/Core/Platform/ChannelIdentity.cs`; CI
   passes `-p:Channel=canary`.
 - **Database:** canary carries the newest schema; an older `main` build cannot open a canary DB.
 
@@ -106,7 +105,7 @@ created it is registered in section 2 and routed here). **Read this section befo
 | App | Version declared in | Format | Changelog |
 |---|---|---|---|
 | `apps/maui` | `apps/maui/MostaqlK.csproj` (`ApplicationDisplayVersion`, `ApplicationVersion`, `Version`, `InformationalVersion`) | `MAJOR.MINOR.PATCH.TAG{n}`, e.g. `1.0.4.dev119`; stable drops the `dev` tag | `apps/maui/CHANGELOG.md` |
-| `apps/admin` + `packages/MostaqlK.Engine` | `apps/admin/src/MostaqlK.Admin/MostaqlK.Admin.csproj` (`<Version>`) | SemVer; Engine versions implicitly with Admin | `apps/admin/CHANGELOG.md` |
+| `apps/admin` + shared `.NET` libraries (`packages/`, `capabilities/`, `runtime/`, `sources/`) | `apps/admin/src/MostaqlK.Admin/MostaqlK.Admin.csproj` (`<Version>`) | SemVer; shared tier libraries version implicitly with Admin | `apps/admin/CHANGELOG.md` |
 | `apps/web` | `apps/web/package.json` (`version`) | SemVer | `apps/web/CHANGELOG.md` |
 
 - **Every change that needs a rebuild increments the owning app's tag** (`dev1` → `dev2` … for MAUI;
@@ -129,21 +128,19 @@ created it is registered in section 2 and routed here). **Read this section befo
   `suggestion` on purpose (one TFM cannot see another platform's partial members).
 - **Hooks are opt-in and the owner's:** `git config core.hooksPath .githooks` enables
   `.githooks/pre-commit`/`pre-push`. Agents must not run that `git config`.
-- **Solutions:** root `MostaqlK.slnx` spans `packages/MostaqlK.Engine`, `apps/admin`, tests, and
-  headless tools; `apps/admin/MostaqlK.Web.slnx` covers the non-MAUI web/engine subset used in Linux
-  container builds and CI formatting.
-- **New invariant?** Put the check in `apps/admin/tools/ParserTests` (`RepoPaths.EngineRoot = "packages/MostaqlK.Engine"`) as a source scan with a
+- **Solutions:** root `MostaqlK.slnx` spans `packages/` (`MostaqlK.Types`, `MostaqlK.Foundation`), `capabilities/` (`MostaqlK.Capabilities`), `runtime/` (`MostaqlK.Runtime`), `sources/` (`MostaqlK.Sources.Mostaql`, `MostaqlK.Sources.Nafezly`), `apps/admin`, tests, and headless tools; `apps/admin/MostaqlK.Web.slnx` covers the non-MAUI subset used in Linux container builds and CI formatting.
+- **New invariant?** Put the check in `apps/admin/tools/ParserTests` (`RepoPaths.cs` — root/tier path helpers covering `packages/MostaqlK.Types`, `packages/MostaqlK.Foundation`, `capabilities/MostaqlK.Capabilities`, `runtime/MostaqlK.Runtime`, and `sources/MostaqlK.Sources.*`) as a source scan with a
   `scanned >= N` floor (a scan matching nothing must not pass silently), and state the rule in the
-  steering doc that owns the topic. Active drift gates in `ParserTests` (`SchemaParityGate`,
+  steering doc that owns the topic. Active drift gates in `ParserTests` (`TopologyBoundaryGate`, `SchemaParityGate`,
   `RepositoryOwnershipGate`, `BugfreeLayerAndGuardGate`, `FeatureFlagGate`,
-  `FeatureFlagGate`, `CapabilityAndLexiconGate`, `TypingTiersGate`, `TestNoSourceIdStringLiteralsInSharedCode` covering MAUI, Engine, and
-  `apps/admin/src/MostaqlK.Admin`) mechanically enforce schema parity, core repository ownership,
+  `CapabilityAndLexiconGate`, `TypingTiersGate`, `TestNoSourceIdStringLiteralsInSharedCode` covering MAUI, shared 5-tier libraries, and
+  `apps/admin/src/MostaqlK.Admin`) mechanically enforce 5-tier `.csproj` DAG boundaries, schema parity, core repository ownership,
   Bugfree layer direction/guards (including duplicated digit-loop, diacritics-regex, and
   `CanonicalValueNormalizer` vocabulary/Arabic-literal bans plus `Core/Languages` tree invariants),
   feature-flag hygiene, and source capability/lexicon/dictionary/normalizer/`/typing` tiers
   contracts (including zero hardcoded Arabic literals in Core logic, zero raw CLR primitive leaks in
   `MostaqlK.Types/{Brands,Shapes}` or audited pure domain code, and XML `<summary>` docstrings
-  across `MostaqlK.Types/{Primitives,Brands,Shapes}` + `Engine/Core/{Languages,Capabilities,Terminology,Canonical}/`);
+  across `MostaqlK.Types/{Primitives,Brands,Shapes}`, `Foundation/Core/Languages/`, and `Capabilities/Core/{Capabilities,Terminology,Canonical}/`);
   unit/integration checks live in `apps/admin/tests/MostaqlK.Engine.Tests` (`BugfreeTests.cs`,
   `FeatureFlagsTests.cs`, `SchemaModuleTests.cs`, `CapabilityOrchestratorTests.cs`,
   `CanonicalNormalizerAndDriftTests.cs`, `FieldDriftLoggerTests.cs`, `TypingPrimitivesTests.cs`,
@@ -171,12 +168,12 @@ created it is registered in section 2 and routed here). **Read this section befo
 
 | Surface | Where it lives | Owner in code |
 |---|---|---|
-| User settings | `preferences.dat` in the channel root: JSON containers keyed `""` (system/flat), `"mostaql"`, `"nafezly"` | `ISettingsRepository` (`packages/MostaqlK.Engine/Core/Sources/ISettingsRepository.cs`); `ScopedSettings` routes by `SettingsDescriptor.Scope`; every persisted name is in `SettingsKeys` |
-| Feature flags (`lite` `/ff`) | Default ON (`true`) across `MauiDesktop`, `MauiAndroid`, `AdminWeb`; overrides via `runtimeOverrides`, `MOSTAQLK_FF_*` env vars, or global `ff_*` in `preferences.dat` | `packages/MostaqlK.Engine/Core/FeatureFlags/` (`FeatureFlags`, `IFeatureFlagEvaluator`, `FeatureFlagEvaluator`, `FeatureSurface`) + [`docs/feature-flags/`](docs/feature-flags/README.md) |
-| Project data | `mostaqlk.db` / `admin_live.db` (SQLite; `schema_module_migrations` + `PRAGMA user_version` for Core) | `packages/MostaqlK.Engine/Infrastructure/Database/` (`Schema/` with `ISchemaModule`, `SchemaMigrationRunner`, `CoreSchemaCatalog`, `CoreSchemaModule`; `Migrations/`; `DbWriteContext`, `WritePolicies`) |
-| Session cookies | Encrypted rows in the DB, per-descriptor `CookieSecretKey` | `packages/MostaqlK.Engine/Services/CookieStore.cs`, `CookieStoreProvider.cs` |
+| User settings | `preferences.dat` in the channel root: JSON containers keyed `""` (system/flat), `"mostaql"`, `"nafezly"` | `ISettingsRepository` (`packages/MostaqlK.Foundation/Core/Sources/ISettingsRepository.cs`); `ScopedSettings` (`capabilities/MostaqlK.Capabilities/Core/Sources/ScopedSettings.cs`) routes by `SettingsDescriptor.Scope`; every persisted name is in `SettingsKeys` |
+| Feature flags (`lite` `/ff`) | Default ON (`true`) across `MauiDesktop`, `MauiAndroid`, `AdminWeb`; overrides via `runtimeOverrides`, `MOSTAQLK_FF_*` env vars, or global `ff_*` in `preferences.dat` | `packages/MostaqlK.Foundation/Core/FeatureFlags/` (`FeatureFlags`, `IFeatureFlagEvaluator`, `FeatureFlagEvaluator`, `FeatureSurface`) + [`docs/feature-flags/`](docs/feature-flags/README.md) |
+| Project data | `mostaqlk.db` / `admin_live.db` (SQLite; `schema_module_migrations` + `PRAGMA user_version` for Core) | `runtime/MostaqlK.Runtime/Infrastructure/Database/` (`Schema/` with `ISchemaModule`, `SchemaMigrationRunner`, `CoreSchemaCatalog`, `CoreSchemaModule`; `Migrations/`; `DbWriteContext`, `WritePolicies`) |
+| Session cookies | Encrypted rows in the DB, per-descriptor `CookieSecretKey` | `runtime/MostaqlK.Runtime/Services/CookieStore.cs`, `CookieStoreProvider.cs` |
 | Start-with-system | HKCU `…\CurrentVersion\Run`, channel-isolated value name | `apps/maui/Services/StartupService.cs` + `apps/maui/Platforms/Windows/StartupService.Windows.cs` |
-| Channel identity | Compiled via `-p:Channel=canary\|stable`; all persistent OS identity derives from one file | `packages/MostaqlK.Engine/Core/Platform/ChannelIdentity.cs` — never hand-write a `.Canary` suffix, mutex name, AUMID or CLSID |
+| Channel identity | Compiled via `-p:Channel=canary\|stable`; all persistent OS identity derives from one file | `packages/MostaqlK.Foundation/Core/Platform/ChannelIdentity.cs` — never hand-write a `.Canary` suffix, mutex name, AUMID or CLSID |
 
 - **Opt-in diagnostic env vars** (all off in normal launches): `MOSTAQLK_DIAG_COM=1` (first-chance
   exceptions with live stack), `MOSTAQLK_DIAG_NET=1` (every outbound site request),
@@ -204,26 +201,43 @@ created it is registered in section 2 and routed here). **Read this section befo
 - Scratch debug files read configuration from the same surfaces above — never hardcode a secret or
   connection string — and are deleted when finished.
 
+### Repository topology & tier contracts (5-tier architecture)
+
+Top-level `.NET 10` structure follows [`docs/decisions/repository-topology.md`](docs/decisions/repository-topology.md). Every new module or `<ProjectReference>` edge must satisfy its tier's defining question and the acyclic DAG:
+
+| Tier | Project(s) | Allowed Outbound Deps | Prohibited |
+|---|---|---|---|
+| `apps/` | `apps/maui`, `apps/admin`, `apps/web` (no .NET deps) | `capabilities/`, `sources/`, `runtime/`, `packages/` | Cross-app imports (`maui` <-> `admin`); authoring reusable cross-target domain scoring/classification solely inside one app |
+| `capabilities/` | `capabilities/MostaqlK.Capabilities` | `packages/` only | Zero I/O, zero NuGet deps (no SQLite, DuckDB, `HttpClient`, `HtmlAgilityPack`, Hangfire, MAUI, Blazor, OS APIs) |
+| `sources/` | `sources/MostaqlK.Sources.Mostaql`, `sources/MostaqlK.Sources.Nafezly` | `packages/`, `capabilities/`, `runtime/` (acyclic) | Referencing sibling `MostaqlK.Sources.*` projects, UI/notification hosts, or analytics DBs |
+| `runtime/` | `runtime/MostaqlK.Runtime` | `packages/`, `capabilities/` | Referencing `sources/*` or `apps/*`; embedding UI frameworks or site-specific HTML literals |
+| `packages/` | `packages/MostaqlK.Types`, `packages/MostaqlK.Foundation` | `Foundation` -> `Types`; `Types` -> none | Referencing `apps/`, `capabilities/`, `sources/`, or `runtime/` |
+
+- **Intra-app live mutations flow through `IAuthorityBus`:** UI/Settings Writers never reach directly into running background pipelines; they publish typed authority signals (`packages/MostaqlK.Foundation/Authority/`) dispatched by `InProcessAuthorityBus` (`runtime/MostaqlK.Runtime/Authority/`).
+- **No junk drawers:** Never re-create the retired `MostaqlK.Engine`, or root `common/`, `utils/`, `helpers/`, or `shared/` folders.
+
 ### Shared primitives — reuse instead of inventing
 
-This is a multi-app repo with a shared package: `apps/maui` is the MAUI client, `apps/admin` hosts
-the Blazor admin, `packages/MostaqlK.Engine` is the shared `net10.0` engine both .NET hosts compile
+This is a multi-app repo using a 5-tier `.NET 10` library split: `apps/maui` is the MAUI client, `apps/admin` hosts
+the Blazor admin, shared libraries live in `packages/` (`MostaqlK.Types`, `MostaqlK.Foundation`),
+`capabilities/` (`MostaqlK.Capabilities`), `runtime/` (`MostaqlK.Runtime`), and `sources/` (`MostaqlK.Sources.*`)
 (wired via root `MostaqlK.slnx` and `apps/admin/MostaqlK.Web.slnx`), and `apps/web` is the Astro/bun
 site. There are no `@kit/*` imports. The equivalents:
 
 | Need | Use |
 |------|-----|
-| An operation that can fail | `packages/MostaqlK.Engine/Core/Result.cs` (`Result<T>`) + `Core/DomainError.cs` — errors are values; propagate `Result.IsError` or report via `InteractionLogger.Failure` |
-| Single-origin value conventions, parsing, keys, jitter, and policies | the 4 downward-only `/bugfree` layers in `packages/MostaqlK.Engine/Core/{Conventions,Primitives,Shorthands,Business}/`, indexed in [`docs/CONTRACTS.md`](docs/CONTRACTS.md) |
+| An operation that can fail | `packages/MostaqlK.Foundation/Core/Result.cs` (`Result<T>`) + `packages/MostaqlK.Foundation/Core/DomainError.cs` — errors are values; propagate `Result.IsError` or report via `InteractionLogger.Failure` |
+| Intra-app live authority signaling | `packages/MostaqlK.Foundation/Authority/` (`IAuthorityBus`, `IAuthoritySignal`, `AuthorityEnvelope`, `AuthoritySignals`) + `runtime/MostaqlK.Runtime/Authority/InProcessAuthorityBus.cs` |
+| Single-origin value conventions, parsing, keys, jitter, and policies | the 4 downward-only `/bugfree` layers across `packages/MostaqlK.Foundation/Core/{Conventions,Primitives,Shorthands}/` and `capabilities/MostaqlK.Capabilities/Core/Business/`, indexed in [`docs/CONTRACTS.md`](docs/CONTRACTS.md) |
 | `/typing` three-tier Primitives, Brands & Shapes | `packages/MostaqlK.Types/{Primitives,Brands,Shapes}/` (`Plain*`, `NonEmptyString`, `LowercaseString`, `UppercaseString`, `NonNegative*`, `Positive*`, `PercentageDecimal`, `FiniteDouble`, `UtcInstant`, `EnumPrimitives`, `SourceId`, `CapabilityId`, `FeatureFlagKey`, `SettingKey`, `LanguageTag`, `LabelKey`, `FieldKey`, `SectionKey`, `CurrencyIso`, `FailureCode`, `AdminPageKey`, `BudgetBandKey`, `ExtractionPath`, `AnalyticsCohort`, `SiteProjectId`, `InternalProjectId`, `OwnerId`, `EntityCompositeKey`, `SecretCookie`, `AuthToken`, `DurationDays`, `ProposalCount`, `RateLimitRpm`, `PollIntervalSeconds`, `ProjectTitle`, `ProjectUrl`, `SkillName`, `VersionTag`, `FilePathBrand`, `UtcTimestamp`, `DiagnosticMessage`, `TableName`, `ColumnName`, `SchemaColumnRef`, `AsyncOperationState<TData>`), indexed in [`docs/TYPES_CATALOG.md`](docs/TYPES_CATALOG.md) & [`docs/CONTRACTS.md`](docs/CONTRACTS.md) (`C-013`) |
-| OCP language packs, fallback chains, localized labels & lexical rules | `packages/MostaqlK.Engine/Core/Languages/` (`LanguageDictionaryService`, `BuiltInLanguagePacks`, `ILanguagePack`, `LexicalNumericRule`, `DurationUnitScale`), indexed in [`docs/CONTRACTS.md`](docs/CONTRACTS.md) (`C-012`) |
-| Modular SQLite schemas & transactional writes | `packages/MostaqlK.Engine/Infrastructure/Database/Schema/` (`ISchemaModule`, `SchemaMigrationRunner`, `CoreSchemaCatalog`, `CoreSchemaModule`) and `DbWriteContext` + `WritePolicies` on Engine repositories |
-| Runtime feature flags (`lite`-tier `/ff`) | `packages/MostaqlK.Engine/Core/FeatureFlags/` (`FeatureFlags`, `IFeatureFlagEvaluator`, `FeatureFlagEvaluator`, `FeatureSurface`) + [`docs/feature-flags/README.md`](docs/feature-flags/README.md) |
+| OCP language packs, fallback chains, localized labels & lexical rules | `packages/MostaqlK.Foundation/Core/Languages/` (`LanguageDictionaryService`, `BuiltInLanguagePacks`, `ILanguagePack`, `LexicalNumericRule`, `DurationUnitScale`), indexed in [`docs/CONTRACTS.md`](docs/CONTRACTS.md) (`C-012`) |
+| Modular SQLite schemas & transactional writes | `runtime/MostaqlK.Runtime/Infrastructure/Database/Schema/` (`ISchemaModule`, `SchemaMigrationRunner`, `CoreSchemaCatalog`, `CoreSchemaModule`) and `DbWriteContext` + `WritePolicies` on Runtime repositories |
+| Runtime feature flags (`lite`-tier `/ff`) | `packages/MostaqlK.Foundation/Core/FeatureFlags/` (`FeatureFlags`, `IFeatureFlagEvaluator`, `FeatureFlagEvaluator`, `FeatureSurface`) + [`docs/feature-flags/README.md`](docs/feature-flags/README.md) |
 | A reusable UI block or behavior | an existing unit from [`docs/UNITS.md`](docs/UNITS.md) — reuse/extend; add a row the same task if genuinely new |
-| Anything about a site/platform | `packages/MostaqlK.Engine/Core/Sources/` — `SourceId`, `ISourceDescriptor`, `SourceRegistry`, `FieldCatalog`, `PlatformEnablement`, `ScopedSettings`, `NotificationMute`, `SourceCadence`. Shared code must **not** name a platform; `ParserTests` enforces it |
-| Capabilities, bilingual lexicon, canonical normalization & field drift | `packages/MostaqlK.Engine/Core/{Capabilities,Terminology,Canonical}/` (`CapabilityEvaluator`, `SourceCapabilityManifest`, `LexiconResolver`, `CanonicalValueNormalizer`) + `Services/Diagnostics/FieldDriftLogger.cs`, indexed in [`docs/CONTRACTS.md`](docs/CONTRACTS.md) (`C-008`–`C-011`) and enforced by `CapabilityAndLexiconGate` |
+| Anything about a site/platform | `capabilities/MostaqlK.Capabilities/Core/Sources/` (`ISourceDescriptor`, `SourceRegistry`, `FieldCatalog`, `PlatformEnablement`, `ScopedSettings`, `NotificationMute`, `SourceCadence`, `SourceProjectId`) + `packages/MostaqlK.Foundation/Core/Sources/` (`ISettingsRepository`, `SettingsScope`) + `runtime/MostaqlK.Runtime/Core/Sources/ISourceModule.cs`. Shared code must **not** name a platform; `ParserTests` enforces it |
+| Capabilities, bilingual lexicon, canonical normalization & field drift | `capabilities/MostaqlK.Capabilities/Core/{Capabilities,Terminology,Canonical}/` (`CapabilityEvaluator`, `SourceCapabilityManifest`, `LexiconResolver`, `CanonicalValueNormalizer`) + `runtime/MostaqlK.Runtime/Services/Diagnostics/FieldDriftLogger.cs`, indexed in [`docs/CONTRACTS.md`](docs/CONTRACTS.md) (`C-008`–`C-011`) and enforced by `CapabilityAndLexiconGate` |
 | Per-frame work on the UI thread | `TickerGuard.Run(...)` (`apps/maui/UI/PlatformComponents/TickerGuard.cs`) — nothing may throw into WinUI; honour `MotionPreferences.IsReducedMotionRequested` |
-| Splitting platform behavior | isolability axes — `packages/MostaqlK.Engine/Core/Layers/LayerResolver` + `*.Windows.cs`/`*.Android.cs`, `*.Canary.cs`/`*.Stable.cs`, per `v3/backend-ui-contract.md` |
+| Splitting platform behavior | isolability axes — `packages/MostaqlK.Foundation/Core/Layers/LayerResolver.cs` + `*.Windows.cs`/`*.Android.cs`, `*.Canary.cs`/`*.Stable.cs`, per `v3/backend-ui-contract.md` |
 
 ---
 
@@ -334,7 +348,7 @@ privacy rules apply to every artifact you write.
    ISettingsRepository + ScopedSettings + SettingsKeys; feature flags = Core/FeatureFlags/ (lite-tier
    /ff, docs/feature-flags/); data = mostaqlk.db via ISchemaModule + SchemaMigrationRunner +
    CoreSchemaCatalog; cookies = encrypted DB rows; channel identity only from
-   packages/MostaqlK.Engine/Core/Platform/ChannelIdentity.cs. Never paste, log, or commit a cookie,
+   packages/MostaqlK.Foundation/Core/Platform/ChannelIdentity.cs. Never paste, log, or commit a cookie,
    secret, or user row.
 6. DEBUG — Logs first (%LocalAppData%\MostaqlK[.Canary]\<ver>\log\<date>\), then read-only SQLite
    or apps/maui/tools/DbMigrationTests, then service-layer isolation, then the minidump recipe in
@@ -358,11 +372,12 @@ privacy rules apply to every artifact you write.
     force-push, --no-verify.
 14. GOLDEN — Nothing throws into WinUI (TickerGuard + ParserTests); shared code never names a
     platform; settings only via ISettingsRepository/ScopedSettings/SettingsKeys; single-origin value
-    rules in packages/MostaqlK.Engine/Core/{Conventions,Primitives,Shorthands,Business}/
-    (docs/CONTRACTS.md); channel identity only via ChannelIdentity.cs; secrets never
-    logged/committed; rebuild ⇒ version bump + changelog entry; new UI unit ⇒ UNITS.md row same
-    task.
-15. FACTS — Section 16's verified facts WIN OVER training memory (plain-net10.0 Engine,
+    rules in packages/MostaqlK.Foundation/Core/{Conventions,Primitives,Shorthands}/ and
+    capabilities/MostaqlK.Capabilities/Core/Business/ (docs/CONTRACTS.md); channel identity only via
+    ChannelIdentity.cs; secrets never logged/committed; rebuild ⇒ version bump + changelog entry; new
+    UI unit ⇒ UNITS.md row same task; 5-tier DAG boundaries + IAuthorityBus respected
+    (docs/decisions/repository-topology.md).
+15. FACTS — Section 16's verified facts WIN OVER training memory (plain-net10.0 shared tier libs,
     stowed-exception fail-fasts, animatable CompositionGeometricClip.Radius, PS 5.1 ANSI pitfall,
     inert in-process bundle-extraction env var, canary-all ships nothing).
 16. VOICE — User replies: concise, answer-first, mirror the user's language. Public docs
@@ -486,7 +501,7 @@ tray work and gate runs are covered by section 3 and the per-app csproj/package.
 **This file is current or it is wrong.** Every session that changes a project rule updates this file
 in the same change — not in a follow-up.
 
-- **Last reviewed:** 2026-12-08
+- **Last reviewed:** 2026-12-10
 
 ### What must be written here, the moment it is decided
 
@@ -617,9 +632,9 @@ would assume**. The rules are fixed:
 - **Bullet format:** `- **<subject>** — <the truth here>. Prior belief: <what memory said>. Verified
   <YYYY-MM-DD> by <method / source>.`
 
-- **`MostaqlK.Engine` is a plain `net10.0` library, not MAUI.** It cannot use MAUI APIs; each host calls
+- **The shared 5-tier libraries (`packages/MostaqlK.Types`, `packages/MostaqlK.Foundation`, `capabilities/MostaqlK.Capabilities`, `runtime/MostaqlK.Runtime`, `sources/MostaqlK.Sources.*`) are plain `net10.0` libraries, not MAUI.** They cannot use MAUI APIs; each host calls
   `CurrentPlatform.Initialize` once (MAUI via `#if`, Admin selects `Headless`). Prior belief: shared
-  engine code could use MAUI types. Verified 2026-12-06 by `MostaqlK.Engine.csproj` + call sites.
+  libraries could use MAUI types. Verified 2026-12-10 by the 5-tier `.csproj` files + call sites (historical baseline: retired `MostaqlK.Engine.csproj`).
 - **WinUI dispatcher-timer exceptions are stowed, not thrown.** They bypass `Application.UnhandledException`
   and surface as `0xC000027B`/`0xC0000409` process kills — fifteen dumps parsed to the same
   `CXcpDispatcher::MessageTimerCallback` frame. Prior belief: the unhandled-exception hook catches

@@ -1,7 +1,7 @@
 # ParserTests
 
-Headless, offline test harness for the Mostaql HTML parsers
-(`Infrastructure/Http/Parsers/*`). It is the C# counterpart of the Python prototype's
+Headless, offline test harness for the Mostaql and Nafezly HTML parsers
+(`sources/MostaqlK.Sources.{Mostaql,Nafezly}/Parsing/*`) and repository architecture gates. It is the C# counterpart of the Python prototype's
 `.repertoire/progress/python/parser/scratch/test_analyzer.py`, and intentionally stricter:
 the Python tests asserted "the field was found", these assert the exact parsed value.
 
@@ -31,7 +31,7 @@ the bytes under `bin/.../attachments` (reporting `AUTHFAIL` if the server return
 login page instead of a file).
 
 The cookie file may be either a Netscape/curl export or plain `name=value` lines copied from
-DevTools — both are handled by `Infrastructure/Http/CookieJar.cs`, which is shared with the
+DevTools — both are handled by `runtime/MostaqlK.Runtime/Infrastructure/Http/CookieJar.cs`, which is shared with the
 app's `MostaqlScraper` and `AssetDownloadService`. When no path is given, it falls back to
 `MOSTAQL_COOKIE`, `MOSTAQL_COOKIE_FILE`, then a `cookies.txt` found by walking up from the
 working directory. `cookies.txt` is git-ignored — never commit a real session.
