@@ -4,10 +4,10 @@ Instructions for AI agents working in this repository. Follow them on every task
 subagents. This file is a rulebook: it states what you must do and what you must read. It does not describe
 the system — the files it points to do that.
 
-> **Reconciled with the filesystem on 2026-10-28, 2026-12-06, and 2026-12-07** (the `apps/` split +
-> `packages/MostaqlK.Engine` relocation + modular schema/Bugfree/`lite`-tier `/ff` additions): the
+> **Reconciled with the filesystem on 2026-10-28, 2026-12-06, 2026-12-07, and 2026-12-10** (the `apps/` split +
+> `packages/MostaqlK.Engine` + `packages/MostaqlK.Types` three-tier `/typing` assembly + modular schema/Bugfree/`lite`-tier `/ff` additions): the
 > repo is `apps/maui` (MAUI client), `apps/admin` (Blazor admin), `packages/MostaqlK.Engine` (shared
-> `net10.0` engine), and `apps/web` (Astro + bun + PocketBase), anchored by root `MostaqlK.slnx`.
+> `net10.0` engine), `packages/MostaqlK.Types` (shared `net10.0` `/typing` Primitives/Brands/Shapes), and `apps/web` (Astro + bun + PocketBase), anchored by root `MostaqlK.slnx`.
 > **If a path or rule in this file does not exist or contradicts the code, the filesystem wins — fix
 > this file and say so, rather than following the stale instruction.**
 
@@ -69,7 +69,8 @@ documented in `.repertoire/.steering/v4/`.
 | [`.repertoire/.steering/v3/animation-safety.md`](.repertoire/.steering/v3/animation-safety.md) | Binding animation rules 1–6 — why no tick or animation callback may throw into WinUI (`TickerGuard`); each rule is a crash class with dump evidence. |
 | [`.repertoire/.steering/v1/product/configuration-reference.md`](.repertoire/.steering/v1/product/configuration-reference.md) | The settings table with its **storage** column and scope rulings — readable mirror of `SettingsCatalog.Builtin`, checked by `ParserTests` (a sync block, section 19). |
 | [`docs/UNITS.md`](docs/UNITS.md) | Catalog of every reusable UI builder block. **Read before any implementation or planning**; reuse/extend, and add a row in the same task if a new unit is introduced. |
-| [`docs/CONTRACTS.md`](docs/CONTRACTS.md) | Bugfree & `/typing` convention registry for `packages/MostaqlK.Engine/Core/{Conventions,Primitives,Shorthands,Business,Types,Languages}/` and shared schema/repository contracts. |
+| [`docs/CONTRACTS.md`](docs/CONTRACTS.md) | Bugfree & `/typing` convention registry for `packages/MostaqlK.Types/` + `packages/MostaqlK.Engine/Core/{Conventions,Primitives,Shorthands,Business,Languages}/` and shared schema/repository contracts. |
+| [`docs/TYPES_CATALOG.md`](docs/TYPES_CATALOG.md) | Authoritative `/typing` Tier-1/2/3 registry (`Primitives`, `Brands`, `Shapes`) and explicit Boundary Classification Table across `Types`, `Engine`, `Admin`, and `MAUI`, enforced by `TypingTiersGate`. |
 | [`docs/feature-flags/README.md`](docs/feature-flags/README.md) | `lite`-tier `/ff` feature flag registry (`Core/FeatureFlags/`), override precedence, and data-safety rule. |
 | [`docs/decisions/`](docs/decisions/) | `/dtb` architectural decision records (one file per decision, anchored Date + Commit + App-Version). |
 | [`docs/sync-blocks.md`](docs/sync-blocks.md) | Multi-home meanings that must sync (settings catalog mirror, version declaration sites). |
@@ -135,17 +136,18 @@ created it is registered in section 2 and routed here). **Read this section befo
   `scanned >= N` floor (a scan matching nothing must not pass silently), and state the rule in the
   steering doc that owns the topic. Active drift gates in `ParserTests` (`SchemaParityGate`,
   `RepositoryOwnershipGate`, `BugfreeLayerAndGuardGate`, `FeatureFlagGate`,
-  `CapabilityAndLexiconGate`, `TestNoSourceIdStringLiteralsInSharedCode` covering MAUI, Engine, and
+  `FeatureFlagGate`, `CapabilityAndLexiconGate`, `TypingTiersGate`, `TestNoSourceIdStringLiteralsInSharedCode` covering MAUI, Engine, and
   `apps/admin/src/MostaqlK.Admin`) mechanically enforce schema parity, core repository ownership,
   Bugfree layer direction/guards (including duplicated digit-loop, diacritics-regex, and
   `CanonicalValueNormalizer` vocabulary/Arabic-literal bans plus `Core/Languages` tree invariants),
-  feature-flag hygiene, and source capability/lexicon/dictionary/normalizer/`/typing` boundary
-  contracts (including zero hardcoded Arabic literals in Core logic and XML `<summary>` docstrings
-  across `Core/{Types,Languages,Capabilities,Terminology,Canonical}/`);
+  feature-flag hygiene, and source capability/lexicon/dictionary/normalizer/`/typing` tiers
+  contracts (including zero hardcoded Arabic literals in Core logic, zero raw CLR primitive leaks in
+  `MostaqlK.Types/{Brands,Shapes}` or audited pure domain code, and XML `<summary>` docstrings
+  across `MostaqlK.Types/{Primitives,Brands,Shapes}` + `Engine/Core/{Languages,Capabilities,Terminology,Canonical}/`);
   unit/integration checks live in `apps/admin/tests/MostaqlK.Engine.Tests` (`BugfreeTests.cs`,
   `FeatureFlagsTests.cs`, `SchemaModuleTests.cs`, `CapabilityOrchestratorTests.cs`,
-  `CanonicalNormalizerAndDriftTests.cs`, `FieldDriftLoggerTests.cs`, `TypingBrandsTests.cs`,
-  `LanguageDictionaryTests.cs`, `LanguageAndMultiscriptStressTests.cs`) and
+  `CanonicalNormalizerAndDriftTests.cs`, `FieldDriftLoggerTests.cs`, `TypingPrimitivesTests.cs`,
+  `TypingBrandsTests.cs`, `LanguageDictionaryTests.cs`, `LanguageAndMultiscriptStressTests.cs`) and
   `apps/admin/tests/MostaqlK.Admin.Tests` (`SchemaMigrationTests.cs`).
 
 ### Shell & commands
@@ -213,7 +215,7 @@ site. There are no `@kit/*` imports. The equivalents:
 |------|-----|
 | An operation that can fail | `packages/MostaqlK.Engine/Core/Result.cs` (`Result<T>`) + `Core/DomainError.cs` — errors are values; propagate `Result.IsError` or report via `InteractionLogger.Failure` |
 | Single-origin value conventions, parsing, keys, jitter, and policies | the 4 downward-only `/bugfree` layers in `packages/MostaqlK.Engine/Core/{Conventions,Primitives,Shorthands,Business}/`, indexed in [`docs/CONTRACTS.md`](docs/CONTRACTS.md) |
-| `/typing` validated domain brands & schema coordinates | `packages/MostaqlK.Engine/Core/Types/{Brands,Shapes}/` (`LanguageTag`, `LabelKey`, `FieldKey`, `SectionKey`, `CurrencyIso`, `FailureCode`, `AdminPageKey`, `BudgetBandKey`, `ExtractionPath`, `AnalyticsCohort`, `SchemaColumnRef`), indexed in [`docs/CONTRACTS.md`](docs/CONTRACTS.md) (`C-013`) |
+| `/typing` three-tier Primitives, Brands & Shapes | `packages/MostaqlK.Types/{Primitives,Brands,Shapes}/` (`Plain*`, `NonEmptyString`, `LowercaseString`, `UppercaseString`, `NonNegative*`, `Positive*`, `PercentageDecimal`, `FiniteDouble`, `UtcInstant`, `EnumPrimitives`, `SourceId`, `CapabilityId`, `FeatureFlagKey`, `SettingKey`, `LanguageTag`, `LabelKey`, `FieldKey`, `SectionKey`, `CurrencyIso`, `FailureCode`, `AdminPageKey`, `BudgetBandKey`, `ExtractionPath`, `AnalyticsCohort`, `SiteProjectId`, `InternalProjectId`, `OwnerId`, `EntityCompositeKey`, `SecretCookie`, `AuthToken`, `DurationDays`, `ProposalCount`, `RateLimitRpm`, `PollIntervalSeconds`, `ProjectTitle`, `ProjectUrl`, `SkillName`, `VersionTag`, `FilePathBrand`, `UtcTimestamp`, `DiagnosticMessage`, `TableName`, `ColumnName`, `SchemaColumnRef`, `AsyncOperationState<TData>`), indexed in [`docs/TYPES_CATALOG.md`](docs/TYPES_CATALOG.md) & [`docs/CONTRACTS.md`](docs/CONTRACTS.md) (`C-013`) |
 | OCP language packs, fallback chains, localized labels & lexical rules | `packages/MostaqlK.Engine/Core/Languages/` (`LanguageDictionaryService`, `BuiltInLanguagePacks`, `ILanguagePack`, `LexicalNumericRule`, `DurationUnitScale`), indexed in [`docs/CONTRACTS.md`](docs/CONTRACTS.md) (`C-012`) |
 | Modular SQLite schemas & transactional writes | `packages/MostaqlK.Engine/Infrastructure/Database/Schema/` (`ISchemaModule`, `SchemaMigrationRunner`, `CoreSchemaCatalog`, `CoreSchemaModule`) and `DbWriteContext` + `WritePolicies` on Engine repositories |
 | Runtime feature flags (`lite`-tier `/ff`) | `packages/MostaqlK.Engine/Core/FeatureFlags/` (`FeatureFlags`, `IFeatureFlagEvaluator`, `FeatureFlagEvaluator`, `FeatureSurface`) + [`docs/feature-flags/README.md`](docs/feature-flags/README.md) |
