@@ -1,6 +1,7 @@
 <Solution>
   <Folder Name="/packages/">
     <Project Path="packages/MostaqlK.Engine/MostaqlK.Engine.csproj" />
+    <Project Path="packages/MostaqlK.Types/MostaqlK.Types.csproj" />
   </Folder>
   <Folder Name="/apps/">
     <Project Path="apps/admin/src/MostaqlK.Admin/MostaqlK.Admin.csproj" />
