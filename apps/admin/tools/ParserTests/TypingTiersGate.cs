@@ -14,7 +14,9 @@ namespace ParserTests;
 
 /// <summary>
 /// Mechanical <c>/typing tiers</c> enforcement gate across <c>packages/MostaqlK.Types</c>,
-/// <c>packages/MostaqlK.Engine</c>, <c>apps/admin/src/MostaqlK.Admin</c>, and <c>apps/maui</c>.
+/// <c>packages/MostaqlK.Foundation</c>, <c>capabilities/MostaqlK.Capabilities</c>,
+/// <c>runtime/MostaqlK.Runtime</c>, <c>sources/MostaqlK.Sources.*</c>,
+/// <c>apps/admin/src/MostaqlK.Admin</c>, and <c>apps/maui</c>.
 /// Verifies three-tier dependency direction (<c>Shapes -&gt; Brands -&gt; Primitives</c>), private
 /// refined constructors, absence of implicit raw CLR unwrapping operators, 100% parity with
 /// <c>docs/TYPES_CATALOG.md</c>, and zero raw CLR primitive leaks in <c>Brands/</c>,
@@ -105,25 +107,25 @@ internal static partial class TypingTiersGate
 
     private static readonly string[] AuditedDomainRelativeFiles =
     [
-        "packages/MostaqlK.Engine/Core/Domain/ItemFailure.cs",
-        "packages/MostaqlK.Engine/Core/Domain/BatchResult.cs",
-        "packages/MostaqlK.Engine/Core/Business/HttpFailurePolicy.cs",
-        "packages/MostaqlK.Engine/Core/Business/BudgetBandProfile.cs",
-        "packages/MostaqlK.Engine/Core/FeatureFlags/FeatureFlags.cs",
-        "packages/MostaqlK.Engine/Core/FeatureFlags/IFeatureFlagEvaluator.cs",
-        "packages/MostaqlK.Engine/Core/FeatureFlags/FeatureFlagEvaluator.cs",
-        "packages/MostaqlK.Engine/Core/Capabilities/CapabilityDeclaration.cs",
-        "packages/MostaqlK.Engine/Core/Capabilities/CapabilityCatalog.cs",
-        "packages/MostaqlK.Engine/Core/Capabilities/SourceCapabilityManifest.cs",
-        "packages/MostaqlK.Engine/Core/Capabilities/CapabilityEvaluator.cs",
-        "packages/MostaqlK.Engine/Core/Terminology/LocalizedTerm.cs",
-        "packages/MostaqlK.Engine/Core/Terminology/TermForm.cs",
-        "packages/MostaqlK.Engine/Core/Terminology/SourceLexicon.cs",
-        "packages/MostaqlK.Engine/Core/Terminology/LexiconResolver.cs",
-        "packages/MostaqlK.Engine/Core/Analysis/Winnability/WinnabilityProfile.cs",
-        "packages/MostaqlK.Engine/Core/Analysis/Winnability/WinnabilityModels.cs",
-        "packages/MostaqlK.Engine/Core/Analysis/Winnability/WinnabilityEngine.cs",
-        "packages/MostaqlK.Engine/Core/Sources/PlatformEnablement.cs",
+        $"{RepoPaths.CapabilitiesRoot}/Core/Domain/ItemFailure.cs",
+        $"{RepoPaths.CapabilitiesRoot}/Core/Domain/BatchResult.cs",
+        $"{RepoPaths.CapabilitiesRoot}/Core/Business/HttpFailurePolicy.cs",
+        $"{RepoPaths.CapabilitiesRoot}/Core/Business/BudgetBandProfile.cs",
+        $"{RepoPaths.FoundationRoot}/Core/FeatureFlags/FeatureFlags.cs",
+        $"{RepoPaths.FoundationRoot}/Core/FeatureFlags/IFeatureFlagEvaluator.cs",
+        $"{RepoPaths.FoundationRoot}/Core/FeatureFlags/FeatureFlagEvaluator.cs",
+        $"{RepoPaths.CapabilitiesRoot}/Core/Capabilities/CapabilityDeclaration.cs",
+        $"{RepoPaths.CapabilitiesRoot}/Core/Capabilities/CapabilityCatalog.cs",
+        $"{RepoPaths.CapabilitiesRoot}/Core/Capabilities/SourceCapabilityManifest.cs",
+        $"{RepoPaths.CapabilitiesRoot}/Core/Capabilities/CapabilityEvaluator.cs",
+        $"{RepoPaths.CapabilitiesRoot}/Core/Terminology/LocalizedTerm.cs",
+        $"{RepoPaths.CapabilitiesRoot}/Core/Terminology/TermForm.cs",
+        $"{RepoPaths.CapabilitiesRoot}/Core/Terminology/SourceLexicon.cs",
+        $"{RepoPaths.CapabilitiesRoot}/Core/Terminology/LexiconResolver.cs",
+        $"{RepoPaths.CapabilitiesRoot}/Core/Analysis/Winnability/WinnabilityProfile.cs",
+        $"{RepoPaths.CapabilitiesRoot}/Core/Analysis/Winnability/WinnabilityModels.cs",
+        $"{RepoPaths.CapabilitiesRoot}/Core/Analysis/Winnability/WinnabilityEngine.cs",
+        $"{RepoPaths.CapabilitiesRoot}/Core/Sources/PlatformEnablement.cs",
         "apps/admin/src/MostaqlK.Admin/Ingestion/SourceAccessPolicy.cs",
         "apps/maui/Services/SourceMorph.cs",
         "apps/maui/Services/Onboarding/OnboardingStateService.cs",
@@ -147,8 +149,7 @@ internal static partial class TypingTiersGate
 
         string[] scanRoots =
         [
-            Path.Combine(root, "packages", "MostaqlK.Types"),
-            Path.Combine(root, "packages", "MostaqlK.Engine"),
+            .. RepoPaths.AllCoreTierRoots.Select(t => RepoPaths.TierPath(root, t)),
             Path.Combine(root, "apps", "admin", "src", "MostaqlK.Admin"),
             Path.Combine(root, "apps", "maui"),
         ];
@@ -175,8 +176,8 @@ internal static partial class TypingTiersGate
 
                 totalScanned++;
 
-                if (!rel.StartsWith("packages/MostaqlK.Types/Primitives/", StringComparison.Ordinal)
-                    && !rel.StartsWith("packages/MostaqlK.Engine/Core/Primitives/", StringComparison.Ordinal)
+                if (!rel.StartsWith($"{RepoPaths.TypesRoot}/Primitives/", StringComparison.Ordinal)
+                    && !rel.StartsWith($"{RepoPaths.FoundationRoot}/Core/Primitives/", StringComparison.Ordinal)
                     && (rel.Contains("/Primitives/", StringComparison.Ordinal)
                         || rel.EndsWith("BooleanPrimitives.cs", StringComparison.Ordinal)))
                 {

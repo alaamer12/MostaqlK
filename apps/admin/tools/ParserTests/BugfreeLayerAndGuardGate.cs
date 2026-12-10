@@ -73,7 +73,7 @@ internal static partial class BugfreeLayerAndGuardGate
 
         foreach ((string subdir, Func<Regex> forbiddenPattern) in layers)
         {
-            string dir = RepoPaths.EnginePath(root, "Core", subdir);
+            string dir = RepoPaths.FoundationPath(root, "Core", subdir);
             if (!Directory.Exists(dir))
             {
                 continue;
@@ -113,7 +113,7 @@ internal static partial class BugfreeLayerAndGuardGate
     {
         string[] scanRoots =
         [
-            RepoPaths.EnginePath(root),
+            .. RepoPaths.AllCoreTierRoots.Select(t => RepoPaths.TierPath(root, t)),
             Path.Combine(root, "apps", "admin", "src", "MostaqlK.Admin"),
             Path.Combine(root, "apps", "maui"),
         ];
@@ -147,27 +147,28 @@ internal static partial class BugfreeLayerAndGuardGate
 
                 scanned++;
 
-                bool isPrimitives = rel.StartsWith($"{RepoPaths.EngineRoot}/Core/Primitives/", StringComparison.OrdinalIgnoreCase);
+                bool isPrimitives = rel.StartsWith($"{RepoPaths.FoundationRoot}/Core/Primitives/", StringComparison.OrdinalIgnoreCase)
+                    || rel.StartsWith($"{RepoPaths.TypesRoot}/Primitives/", StringComparison.OrdinalIgnoreCase);
                 bool isTextNormalization = string.Equals(
                     rel,
-                    $"{RepoPaths.EngineRoot}/Core/Primitives/TextNormalization.cs",
+                    $"{RepoPaths.FoundationRoot}/Core/Primitives/TextNormalization.cs",
                     StringComparison.OrdinalIgnoreCase);
                 bool isStringNormalization = string.Equals(
                     rel,
-                    $"{RepoPaths.EngineRoot}/Core/Utilities/StringNormalization.cs",
+                    $"{RepoPaths.FoundationRoot}/Core/Utilities/StringNormalization.cs",
                     StringComparison.OrdinalIgnoreCase);
                 // InteractionLogger intentionally writes local-offset "O" log prefixes pinned by TestFaultDigestFormatMatchesTheSink.
                 bool isInteractionLogger = string.Equals(
                     rel,
-                    $"{RepoPaths.EngineRoot}/Services/Diagnostics/InteractionLogger.cs",
+                    $"{RepoPaths.RuntimeRoot}/Services/Diagnostics/InteractionLogger.cs",
                     StringComparison.OrdinalIgnoreCase);
                 bool isDecimalRangeParser = string.Equals(
                     rel,
-                    $"{RepoPaths.EngineRoot}/Core/Primitives/DecimalRangeParser.cs",
+                    $"{RepoPaths.FoundationRoot}/Core/Primitives/DecimalRangeParser.cs",
                     StringComparison.OrdinalIgnoreCase);
                 bool isDetailSchemaRenderer = string.Equals(
                     rel,
-                    $"{RepoPaths.EngineRoot}/Features/Projects/ViewModels/DetailSchemaRenderer.cs",
+                    $"{RepoPaths.RuntimeRoot}/Features/Projects/ViewModels/DetailSchemaRenderer.cs",
                     StringComparison.OrdinalIgnoreCase);
 
                 string[] lines = File.ReadAllLines(file);
@@ -258,7 +259,7 @@ internal static partial class BugfreeLayerAndGuardGate
 
     private static void VerifyCanonicalNormalizerPurity(Action<string, bool, string?> check, string root)
     {
-        string normalizerPath = RepoPaths.EnginePath(root, "Core", "Canonical", "CanonicalValueNormalizer.cs");
+        string normalizerPath = RepoPaths.CapabilitiesPath(root, "Core", "Canonical", "CanonicalValueNormalizer.cs");
         bool exists = File.Exists(normalizerPath);
         check("bugfree-guards: CanonicalValueNormalizer.cs exists", exists, normalizerPath);
         if (!exists)
@@ -301,7 +302,7 @@ internal static partial class BugfreeLayerAndGuardGate
 
     private static void VerifyLanguageTreeContracts(Action<string, bool, string?> check, string root)
     {
-        string languagesDir = RepoPaths.EnginePath(root, "Core", "Languages");
+        string languagesDir = RepoPaths.FoundationPath(root, "Core", "Languages");
         bool dirExists = Directory.Exists(languagesDir);
         check("language-tree: Core/Languages directory exists", dirExists, languagesDir);
 
@@ -376,7 +377,7 @@ internal static partial class BugfreeLayerAndGuardGate
     {
         string[] sqlRoots =
         [
-            RepoPaths.EnginePath(root, "Infrastructure", "Database"),
+            RepoPaths.RuntimePath(root, "Infrastructure", "Database"),
             Path.Combine(root, "apps", "admin", "src", "MostaqlK.Admin"),
         ];
         int repoFilesScanned = 0;

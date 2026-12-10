@@ -93,7 +93,7 @@ internal static partial class FeatureFlagGate
     {
         string[] scanRoots =
         [
-            RepoPaths.EnginePath(root),
+            .. RepoPaths.AllCoreTierRoots.Select(t => RepoPaths.TierPath(root, t)),
             Path.Combine(root, "apps", "admin", "src", "MostaqlK.Admin"),
             Path.Combine(root, "apps", "maui"),
         ];
@@ -151,7 +151,7 @@ internal static partial class FeatureFlagGate
             }
         }
 
-        check("feature-flags: scanned Engine, Admin, and MAUI source trees",
+        check("feature-flags: scanned core tiers, Admin, and MAUI source trees",
             scanned >= 150,
             $"{scanned} files scanned");
 

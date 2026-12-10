@@ -154,7 +154,7 @@ internal static class V4Completeness
             && !onMostaql.MissingKeys.Contains("rating", StringComparer.Ordinal),
             $"nafezly=[{string.Join(',', onNafezly.MissingKeys)}]");
 
-        var engineText = File.ReadAllText(RepoPaths.EnginePath(
+        var engineText = File.ReadAllText(RepoPaths.CapabilitiesPath(
             root, "Core", "Analysis", "ProfileCompleteness", "ProfileCompletenessEngine.cs"));
         check("the completeness engine holds no field list and no source name",
             !engineText.Contains("\"mostaql\"", StringComparison.OrdinalIgnoreCase)

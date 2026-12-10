@@ -4,7 +4,7 @@ namespace ParserTests;
 
 /// <summary>
 /// Drift gate ensuring core SQLite tables are mutated only inside
-/// <c>packages/MostaqlK.Engine/Infrastructure/Database/</c> repositories (or explicit
+/// <c>runtime/MostaqlK.Runtime/Infrastructure/Database/</c> repositories (or explicit
 /// Admin schema/trigger owners). <c>SELECT</c> reads remain unrestricted.
 /// </summary>
 internal static partial class RepositoryOwnershipGate
@@ -27,6 +27,7 @@ internal static partial class RepositoryOwnershipGate
     {
         string[] scanRoots =
         [
+            .. RepoPaths.AllCoreTierRoots.Select(t => RepoPaths.TierPath(root, t)),
             Path.Combine(root, "apps", "admin", "src", "MostaqlK.Admin"),
             Path.Combine(root, "apps", "maui"),
         ];
@@ -53,7 +54,8 @@ internal static partial class RepositoryOwnershipGate
 
                 scanned++;
 
-                if (ExemptSchemaAndTriggerFiles.Contains(rel))
+                if (ExemptSchemaAndTriggerFiles.Contains(rel)
+                    || rel.StartsWith($"{RepoPaths.RuntimeRoot}/Infrastructure/Database/", StringComparison.OrdinalIgnoreCase))
                 {
                     continue;
                 }
@@ -67,11 +69,11 @@ internal static partial class RepositoryOwnershipGate
             }
         }
 
-        check("repo-ownership: scanned Admin and MAUI source files",
+        check("repo-ownership: scanned core tiers, Admin, and MAUI source files",
             scanned >= 60,
             $"{scanned} files scanned");
 
-        check("repo-ownership: no raw SQL mutations on core tables outside Engine Infrastructure/Database",
+        check("repo-ownership: no raw SQL mutations on core tables outside Runtime Infrastructure/Database",
             violations.Count == 0,
             string.Join(" | ", violations));
     }

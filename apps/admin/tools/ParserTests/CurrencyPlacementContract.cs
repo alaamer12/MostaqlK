@@ -44,7 +44,7 @@ internal static class CurrencyPlacementContract
         check("omitting the placement keeps the shipped suffix form",
             BudgetFormatter.Format("10 - 25 $", "$") == "10 - 25 $");
 
-        var formatterText = File.ReadAllText(RepoPaths.EnginePath(root, "Core", "Formatting", "BudgetFormatter.cs"));
+        var formatterText = File.ReadAllText(RepoPaths.CapabilitiesPath(root, "Core", "Formatting", "BudgetFormatter.cs"));
 
         // The house form of this rule (§1 of the plan): quoted site literals and `SourceId.<Site>`
         // member access, not the bare word — the app's own namespace is MostaqlK, and a gate that

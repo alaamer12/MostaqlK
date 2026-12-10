@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Reflection;
 using System.Text.RegularExpressions;
 using MostaqlK.Core.Sources;
 
@@ -30,7 +31,7 @@ internal static class BrandIconContract
     /// </summary>
     internal static readonly string[] NotificationCodeDirs =
     [
-        $"{RepoPaths.EngineRoot}/Core/Notifications",
+        $"{RepoPaths.CapabilitiesRoot}/Core/Notifications",
         "apps/maui/Infrastructure/Notifications",
         "apps/maui/Features/Notifications",
         "apps/admin/src/MostaqlK.Admin/Components",
@@ -152,9 +153,82 @@ internal static class BrandIconContract
             offenders.Count == 0 ? $"{scanned} files scanned" : string.Join("; ", offenders));
     }
 
-    private static IEnumerable<Type> ModuleTypes() => typeof(ISourceModule).Assembly
-        .GetTypes()
-        .Where(type => typeof(ISourceModule).IsAssignableFrom(type) && !type.IsAbstract && !type.IsInterface);
+    internal static IEnumerable<Type> ModuleTypes()
+    {
+        var seenTypes = new HashSet<Type>();
+        foreach (var assembly in CandidateModuleAssemblies())
+        {
+            Type[] types;
+            try
+            {
+                types = assembly.GetTypes();
+            }
+            catch (ReflectionTypeLoadException ex)
+            {
+                types = ex.Types.Where(t => t is not null).Cast<Type>().ToArray();
+            }
+
+            foreach (var type in types)
+            {
+                if (typeof(ISourceModule).IsAssignableFrom(type)
+                    && !type.IsAbstract
+                    && !type.IsInterface
+                    && seenTypes.Add(type))
+                {
+                    yield return type;
+                }
+            }
+        }
+    }
+
+    private static IEnumerable<Assembly> CandidateModuleAssemblies()
+    {
+        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var assembly in AppDomain.CurrentDomain.GetAssemblies())
+        {
+            var name = assembly.GetName().Name;
+            if (name is not null && seen.Add(name))
+            {
+                yield return assembly;
+            }
+        }
+
+        if (!Directory.Exists(AppContext.BaseDirectory))
+        {
+            yield break;
+        }
+
+        foreach (var dll in Directory.EnumerateFiles(AppContext.BaseDirectory, "MostaqlK.Sources.*.dll", SearchOption.TopDirectoryOnly))
+        {
+            AssemblyName assemblyName;
+            try
+            {
+                assemblyName = AssemblyName.GetAssemblyName(dll);
+            }
+            catch
+            {
+                continue;
+            }
+
+            if (assemblyName.Name is not null && seen.Add(assemblyName.Name))
+            {
+                Assembly? loaded = null;
+                try
+                {
+                    loaded = Assembly.Load(assemblyName);
+                }
+                catch
+                {
+                    // Ignore assemblies that cannot be loaded in a partial test host.
+                }
+
+                if (loaded is not null)
+                {
+                    yield return loaded;
+                }
+            }
+        }
+    }
 
     private static IEnumerable<ISourceDescriptor> RegisteredModules()
     {

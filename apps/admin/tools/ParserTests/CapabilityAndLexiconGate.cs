@@ -52,9 +52,7 @@ internal static partial class CapabilityAndLexiconGate
     /// </summary>
     public static void Verify(Action<string, bool, string?> check, string root)
     {
-        List<Type> moduleTypes = typeof(ISourceModule).Assembly
-            .GetTypes()
-            .Where(t => typeof(ISourceModule).IsAssignableFrom(t) && !t.IsAbstract && !t.IsInterface)
+        List<Type> moduleTypes = BrandIconContract.ModuleTypes()
             .OrderBy(t => t.FullName, StringComparer.Ordinal)
             .ToList();
 
@@ -397,15 +395,15 @@ internal static partial class CapabilityAndLexiconGate
     {
         string[] directories =
         [
-            RepoPaths.EnginePath(root, "Core", "Capabilities"),
-            RepoPaths.EnginePath(root, "Core", "Canonical"),
-            RepoPaths.EnginePath(root, "Core", "Business"),
+            RepoPaths.CapabilitiesPath(root, "Core", "Capabilities"),
+            RepoPaths.CapabilitiesPath(root, "Core", "Canonical"),
+            RepoPaths.CapabilitiesPath(root, "Core", "Business"),
         ];
 
         string[] singleFiles =
         [
-            RepoPaths.EnginePath(root, "Core", "Sources", "FieldCatalog.cs"),
-            RepoPaths.EnginePath(root, "Features", "Projects", "ViewModels", "DetailSchemaRenderer.cs"),
+            RepoPaths.CapabilitiesPath(root, "Core", "Sources", "FieldCatalog.cs"),
+            RepoPaths.RuntimePath(root, "Features", "Projects", "ViewModels", "DetailSchemaRenderer.cs"),
         ];
 
         int filesScanned = 0;
@@ -441,8 +439,8 @@ internal static partial class CapabilityAndLexiconGate
 
         string[] sourceFiles =
         [
-            RepoPaths.EnginePath(root, "Sources", "Mostaql", "MostaqlSource.cs"),
-            RepoPaths.EnginePath(root, "Sources", "Nafezly", "NafezlySource.cs"),
+            RepoPaths.SourceMostaqlPath(root, "MostaqlSource.cs"),
+            RepoPaths.SourceNafezlyPath(root, "NafezlySource.cs"),
         ];
 
         int schemaMapBlocksScanned = 0;
@@ -660,10 +658,10 @@ internal static partial class CapabilityAndLexiconGate
             RepoPaths.TypesPath(root, "Primitives"),
             RepoPaths.TypesPath(root, "Brands"),
             RepoPaths.TypesPath(root, "Shapes"),
-            RepoPaths.EnginePath(root, "Core", "Languages"),
-            RepoPaths.EnginePath(root, "Core", "Capabilities"),
-            RepoPaths.EnginePath(root, "Core", "Terminology"),
-            RepoPaths.EnginePath(root, "Core", "Canonical"),
+            RepoPaths.FoundationPath(root, "Core", "Languages"),
+            RepoPaths.CapabilitiesPath(root, "Core", "Capabilities"),
+            RepoPaths.CapabilitiesPath(root, "Core", "Terminology"),
+            RepoPaths.CapabilitiesPath(root, "Core", "Canonical"),
         ];
 
         int scanned = 0;

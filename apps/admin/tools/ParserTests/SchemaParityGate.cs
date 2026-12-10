@@ -171,7 +171,7 @@ internal static class SchemaParityGate
     {
         string[] searchRoots =
         [
-            RepoPaths.EnginePath(root),
+            .. RepoPaths.AllCoreTierRoots.Select(t => RepoPaths.TierPath(root, t)),
             Path.Combine(root, "apps", "admin", "src", "MostaqlK.Admin"),
             Path.Combine(root, "apps", "maui"),
         ];

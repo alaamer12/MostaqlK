@@ -11,7 +11,8 @@ internal static class WafMintContract
     /// <summary>Directories that must stay engine-free; everything here compiles for every platform.</summary>
     private static readonly string[] SharedDirectories =
     [
-        "apps/maui/Core", "apps/maui/Services", "apps/maui/Features", "apps/maui/Infrastructure", "apps/maui/UI", RepoPaths.EngineRoot,
+        "apps/maui/Core", "apps/maui/Services", "apps/maui/Features", "apps/maui/Infrastructure", "apps/maui/UI",
+        .. RepoPaths.AllCoreTierRoots,
     ];
 
     /// <summary>
@@ -43,7 +44,10 @@ internal static class WafMintContract
 
             foreach (var file in Directory.EnumerateFiles(full, "*.cs", SearchOption.AllDirectories))
             {
-                if (file.EndsWith(".Windows.cs", StringComparison.OrdinalIgnoreCase))
+                var rel = Path.GetRelativePath(root, file).Replace('\\', '/');
+                if (rel.Contains("/bin/", StringComparison.OrdinalIgnoreCase)
+                    || rel.Contains("/obj/", StringComparison.OrdinalIgnoreCase)
+                    || file.EndsWith(".Windows.cs", StringComparison.OrdinalIgnoreCase))
                 {
                     continue;
                 }
@@ -69,7 +73,7 @@ internal static class WafMintContract
             File.Exists(mauiProgram)
             && File.ReadAllText(mauiProgram).Contains("ITokenMint, MostaqlK.Platforms.Windows.WebView2TokenMint", StringComparison.Ordinal));
 
-        var sharedModule = RepoPaths.EnginePath(root, "Sources", "Mostaql", "MostaqlModule.cs");
+        var sharedModule = RepoPaths.SourceMostaqlPath(root, "MostaqlModule.cs");
         var sharedModuleText = File.Exists(sharedModule) ? File.ReadAllText(sharedModule) : string.Empty;
         check("the shared module keeps the honest UnavailableTokenMint fallback",
             sharedModuleText.Contains("TryAddSingleton<ITokenMint, UnavailableTokenMint>", StringComparison.Ordinal));
@@ -82,7 +86,7 @@ internal static class WafMintContract
         // 3. Mint identity == replay identity. The provider must hand the descriptor's User-Agent to
         //    the engine, and the engine must apply it, or the token is issued to one client and
         //    presented by another.
-        var providerFile = RepoPaths.EnginePath(root, "Sources", "Mostaql", "MostaqlWafTokenProvider.cs");
+        var providerFile = RepoPaths.SourceMostaqlPath(root, "MostaqlWafTokenProvider.cs");
         var providerText = File.Exists(providerFile) ? File.ReadAllText(providerFile) : string.Empty;
         check("the provider mints under the descriptor's own User-Agent",
             providerText.Contains("_mint.MintAsync(", StringComparison.Ordinal)

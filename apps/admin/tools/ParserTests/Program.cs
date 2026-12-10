@@ -225,6 +225,7 @@ public static class Program
         Run(nameof(TestFeatureFlagGate), TestFeatureFlagGate);
         Run(nameof(TestCapabilityAndLexiconGate), TestCapabilityAndLexiconGate);
         Run(nameof(TestTypingTiersGate), TestTypingTiersGate);
+        Run(nameof(TestTopologyBoundaryGate), TestTopologyBoundaryGate);
 
         Console.WriteLine();
         Console.WriteLine(new string('=', 60));
@@ -1002,7 +1003,7 @@ public static class Program
     private static void TestV4SchemaInvariants()
     {
         var root = FindRepoRoot();
-        var sql = File.ReadAllText(RepoPaths.EnginePath(root, "Infrastructure", "Database", "Migrations", "0008_add_competitor_analysis.sql"));
+        var sql = File.ReadAllText(RepoPaths.RuntimePath(root, "Infrastructure", "Database", "Migrations", "0008_add_competitor_analysis.sql"));
 
         // G-iso: every v4 table declares an explicit source_id (band disjointness is not the only guard, 0003's rule).
         var tables = System.Text.RegularExpressions.Regex.Matches(
@@ -1031,7 +1032,7 @@ public static class Program
         Check("G-nosecret: no secret-bearing column in migration 0008", secretCol.Count == 0, $"count={secretCol.Count}");
 
         // G-nostoredscore: the winnability index is derived at read time (R4.12), never a column anywhere.
-        var bootstrap = File.ReadAllText(RepoPaths.EnginePath(root, "Infrastructure", "Database", "Migrations", "0000_bootstrap_v10.sql"));
+        var bootstrap = File.ReadAllText(RepoPaths.RuntimePath(root, "Infrastructure", "Database", "Migrations", "0000_bootstrap_v10.sql"));
         var scoreCol = System.Text.RegularExpressions.Regex.Matches(
             sql + "\n" + bootstrap, @"^\s*(score|winnability|win_rate|win_chance|chance)\w*\s+(INTEGER|REAL|TEXT)",
             System.Text.RegularExpressions.RegexOptions.Multiline | System.Text.RegularExpressions.RegexOptions.IgnoreCase);
@@ -1158,11 +1159,18 @@ public static class Program
     {
         var root = FindRepoRoot();
         var contributions = new List<string>();
-        var sourcesDir = RepoPaths.EnginePath(root, "Sources");
+        var sourcesDir = Path.Combine(root, RepoPaths.SourcesRoot);
         if (Directory.Exists(sourcesDir))
         {
             foreach (var file in Directory.EnumerateFiles(sourcesDir, "*.cs", SearchOption.AllDirectories))
             {
+                var rel = Path.GetRelativePath(root, file).Replace('\\', '/');
+                if (rel.Contains("/bin/", StringComparison.OrdinalIgnoreCase)
+                    || rel.Contains("/obj/", StringComparison.OrdinalIgnoreCase))
+                {
+                    continue;
+                }
+
                 if (File.ReadAllText(file).Contains(": ISourcePageContribution", StringComparison.Ordinal))
                 {
                     contributions.Add(file);
@@ -1280,9 +1288,12 @@ public static class Program
         var root = FindRepoRoot();
         var claims = 0;
 
-        foreach (var module in new[] { "Mostaql", "Nafezly" })
+        foreach (var (module, dir) in new[]
         {
-            var dir = RepoPaths.EnginePath(root, "Sources", module);
+            ("Mostaql", RepoPaths.SourceMostaqlPath(root)),
+            ("Nafezly", RepoPaths.SourceNafezlyPath(root)),
+        })
+        {
             if (!Directory.Exists(dir))
             {
                 continue;
@@ -1290,6 +1301,8 @@ public static class Program
 
             var descriptorText = string.Join('\n',
                 Directory.EnumerateFiles(dir, "*.cs", SearchOption.AllDirectories)
+                    .Where(f => !f.Contains($"{Path.DirectorySeparatorChar}bin{Path.DirectorySeparatorChar}", StringComparison.OrdinalIgnoreCase)
+                        && !f.Contains($"{Path.DirectorySeparatorChar}obj{Path.DirectorySeparatorChar}", StringComparison.OrdinalIgnoreCase))
                     .Select(f => File.ReadAllText(f)));
             var moduleHasBidderExtractor = descriptorText.Contains("NafezlyBidderParser", StringComparison.Ordinal)
                 || descriptorText.Contains("MostaqlBidderParser", StringComparison.Ordinal);
@@ -1306,7 +1319,7 @@ public static class Program
 
         // R4.9, stated as a fact rather than a comment: Mostaql's offer count has never been shown
         // extractable on a real page, so its surface must not light up.
-        var mostaqlText = File.ReadAllText(RepoPaths.EnginePath(root, "Sources", "Mostaql", "MostaqlSource.cs"));
+        var mostaqlText = File.ReadAllText(RepoPaths.SourceMostaqlPath(root, "MostaqlSource.cs"));
         Check("Mostaql does NOT claim bidder rows (R4.9 — no real page has proven it)",
             !mostaqlText.Contains("HasBidderRows: true", StringComparison.Ordinal));
 
@@ -1340,7 +1353,7 @@ public static class Program
             body.Contains("Path.Combine(DataDirectory", StringComparison.Ordinal),
             body[..Math.Min(200, body.Length)].Replace('\n', ' '));
 
-        var store = File.ReadAllText(RepoPaths.EnginePath(root, "Services", "ProfileAvatarStore.cs"));
+        var store = File.ReadAllText(RepoPaths.RuntimePath(root, "Services", "ProfileAvatarStore.cs"));
         var mauiProgram = File.ReadAllText(Path.Combine(root, "apps", "maui", "MauiProgram.cs"));
         Check("the avatar store writes through AppPaths.AvatarDirectory and nowhere else",
             mauiProgram.Contains("new ProfileAvatarStore(AppPaths.AvatarDirectory)", StringComparison.Ordinal));
@@ -1362,7 +1375,7 @@ public static class Program
     private static void TestV4NoSecretsAndNoTokenVocabularyInSharedCode()
     {
         var root = FindRepoRoot();
-        var bannedDirs = new[] { $"{RepoPaths.EngineRoot}/Core/Analysis", "apps/maui/Features", "apps/maui/UI", "apps/maui/Services", $"{RepoPaths.EngineRoot}/Services", $"{RepoPaths.EngineRoot}/Infrastructure/Database" };
+        var bannedDirs = new[] { $"{RepoPaths.CapabilitiesRoot}/Core/Analysis", "apps/maui/Features", "apps/maui/UI", "apps/maui/Services", $"{RepoPaths.RuntimeRoot}/Services", $"{RepoPaths.RuntimeRoot}/Infrastructure/Database" };
         var tokenVocabulary = new[] { "aws-waf-token", "IWafTokenProvider", "ITokenMint", "WafToken", "gokuProps" };
         var scanned = 0;
         var hits = new List<string>();
@@ -1411,20 +1424,20 @@ public static class Program
             .Replace("cancellationToken", "ct", StringComparison.OrdinalIgnoreCase);
 
         var snapshotSql = StripCancellation(StripComments(File.ReadAllText(
-            RepoPaths.EnginePath(root, "Infrastructure", "Database", "ProfileSnapshotRepository.cs"))));
+            RepoPaths.RuntimePath(root, "Infrastructure", "Database", "ProfileSnapshotRepository.cs"))));
         Check("the snapshot writer never names a cookie or a token",
             !snapshotSql.Contains("cookie", StringComparison.OrdinalIgnoreCase)
             && !snapshotSql.Contains("token", StringComparison.OrdinalIgnoreCase));
 
         var migrationSql = StripComments(File.ReadAllText(
-            RepoPaths.EnginePath(root, "Infrastructure", "Database", "Migrations", "0008_add_competitor_analysis.sql")));
+            RepoPaths.RuntimePath(root, "Infrastructure", "Database", "Migrations", "0008_add_competitor_analysis.sql")));
         Check("no v4 migration declares a cookie/token column",
             !migrationSql.Contains("cookie", StringComparison.OrdinalIgnoreCase)
             && !migrationSql.Contains("token", StringComparison.OrdinalIgnoreCase));
 
         // And the provider that DOES hold a token must never log the value — only its counters.
         var provider = File.ReadAllText(
-            RepoPaths.EnginePath(root, "Sources", "Mostaql", "MostaqlWafTokenProvider.cs"));
+            RepoPaths.SourceMostaqlPath(root, "MostaqlWafTokenProvider.cs"));
         var logged = string.Concat(provider.Split('\n')
             .SkipWhile(_ => false)
             .Where(l => l.Contains("InteractionLogger.Mark", StringComparison.Ordinal)
@@ -2596,7 +2609,7 @@ public static class Program
         };
 
         var violations = new List<string>();
-        foreach (var dir in new[] { "apps/maui/Core", "apps/maui/Features", "apps/maui/Infrastructure", "apps/maui/Platforms", "apps/maui/Services", "apps/maui/UI", RepoPaths.EngineRoot })
+        foreach (var dir in new[] { "apps/maui/Core", "apps/maui/Features", "apps/maui/Infrastructure", "apps/maui/Platforms", "apps/maui/Services", "apps/maui/UI" }.Concat(RepoPaths.AllCoreTierRoots))
         {
             var path = Path.Combine(root, dir);
             if (!Directory.Exists(path))
@@ -3042,7 +3055,7 @@ public static class Program
 
         var violations = new List<string>();
         var scanned = 0;
-        foreach (var dir in new[] { "apps/maui/Core", "apps/maui/Features", "apps/maui/Infrastructure", "apps/maui/Services", "apps/maui/Platforms", "apps/maui/UI", RepoPaths.EngineRoot })
+        foreach (var dir in new[] { "apps/maui/Core", "apps/maui/Features", "apps/maui/Infrastructure", "apps/maui/Services", "apps/maui/Platforms", "apps/maui/UI" }.Concat(RepoPaths.AllCoreTierRoots))
         {
             var path = Path.Combine(root, dir);
             if (!Directory.Exists(path))
@@ -3052,7 +3065,13 @@ public static class Program
 
             foreach (var file in Directory.EnumerateFiles(path, "*.cs", SearchOption.AllDirectories))
             {
-                var rel = Path.GetRelativePath(root, file);
+                var rel = Path.GetRelativePath(root, file).Replace('\\', '/');
+                if (rel.Contains("/bin/", StringComparison.OrdinalIgnoreCase)
+                    || rel.Contains("/obj/", StringComparison.OrdinalIgnoreCase))
+                {
+                    continue;
+                }
+
                 // The catalog declares scopes; the key table defines them. Neither is a call site.
                 if (rel.Contains("SettingsCatalog", StringComparison.Ordinal)
                     || rel.EndsWith("ISettingsRepository.cs", StringComparison.Ordinal)
@@ -3453,7 +3472,7 @@ public static class Program
         var gatedCallSites = 0;
         var scanned = 0;
 
-        foreach (var dir in new[] { "apps/maui/Core", "apps/maui/Features", "apps/maui/Infrastructure", "apps/maui/Services", "apps/maui/Platforms", "apps/maui/UI", RepoPaths.EngineRoot })
+        foreach (var dir in new[] { "apps/maui/Core", "apps/maui/Features", "apps/maui/Infrastructure", "apps/maui/Services", "apps/maui/Platforms", "apps/maui/UI" }.Concat(RepoPaths.AllCoreTierRoots))
         {
             var path = Path.Combine(root, dir);
             if (!Directory.Exists(path))
@@ -3463,7 +3482,13 @@ public static class Program
 
             foreach (var file in Directory.EnumerateFiles(path, "*.cs", SearchOption.AllDirectories))
             {
-                var rel = Path.GetRelativePath(root, file);
+                var rel = Path.GetRelativePath(root, file).Replace('\\', '/');
+                if (rel.Contains("/bin/", StringComparison.OrdinalIgnoreCase)
+                    || rel.Contains("/obj/", StringComparison.OrdinalIgnoreCase))
+                {
+                    continue;
+                }
+
                 scanned++;
                 var lines = File.ReadAllLines(file);
                 for (var i = 0; i < lines.Length; i++)
@@ -3495,7 +3520,7 @@ public static class Program
         Check("feed-diagnostics: the scan sees the gated FeedTrace emitters (anti-vacuity)",
             gatedCallSites >= 10, $"gated emitter call sites seen = {gatedCallSites}, files scanned = {scanned}");
 
-        var gate = RepoPaths.EnginePath(root, "Services", "Diagnostics", "FeedTrace.cs");
+        var gate = RepoPaths.RuntimePath(root, "Services", "Diagnostics", "FeedTrace.cs");
         var gateText = File.Exists(gate) ? File.ReadAllText(gate) : "";
         Check("feed-diagnostics: FeedTrace keeps its Debug-on / Release-opt-in gate",
             gateText.Contains("#if DEBUG") && gateText.Contains("MOSTAQLK_TRACE_FEED"),
@@ -3569,7 +3594,7 @@ public static class Program
     private static void TestCaughtFaultsReachSentryThroughOneFunnel()
     {
         var root = FindRepoRoot();
-        var logger = File.ReadAllText(RepoPaths.EnginePath(root, "Services", "Diagnostics", "InteractionLogger.cs"));
+        var logger = File.ReadAllText(RepoPaths.RuntimePath(root, "Services", "Diagnostics", "InteractionLogger.cs"));
         var reporter = File.ReadAllText(Path.Combine(root, "apps", "maui", "Services", "Diagnostics", "CrashReporter.cs"));
 
         Check("funnel: InteractionLogger references no Sentry SDK (harness-linked file)",
@@ -3606,8 +3631,8 @@ public static class Program
     private static void TestFaultDigestFormatMatchesTheSink()
     {
         var root = FindRepoRoot();
-        var logger = File.ReadAllText(RepoPaths.EnginePath(root, "Services", "Diagnostics", "InteractionLogger.cs"));
-        var digest = File.ReadAllText(RepoPaths.EnginePath(root, "Core", "Diagnostics", "CrashCauseDigest.cs"));
+        var logger = File.ReadAllText(RepoPaths.RuntimePath(root, "Services", "Diagnostics", "InteractionLogger.cs"));
+        var digest = File.ReadAllText(RepoPaths.FoundationPath(root, "Core", "Diagnostics", "CrashCauseDigest.cs"));
 
         var tokens = 0;
         if (logger.Contains(".Append(\" | pid=\")", StringComparison.Ordinal))
@@ -3649,7 +3674,7 @@ public static class Program
     /// module that owns it.
     /// </summary>
     private static readonly string[] SharedCodeDirs =
-        ["apps/maui/Core", "apps/maui/Services", "apps/maui/Features", "apps/maui/UI", "apps/maui/Platforms", "apps/maui/Infrastructure", "apps/admin/src/MostaqlK.Admin", RepoPaths.EngineRoot];
+        ["apps/maui/Core", "apps/maui/Services", "apps/maui/Features", "apps/maui/UI", "apps/maui/Platforms", "apps/maui/Infrastructure", "apps/admin/src/MostaqlK.Admin", .. RepoPaths.AllCoreTierRoots];
 
     /// <summary>
     /// The «المنصات» requirement in enforceable form: shared code must not name a platform, so
@@ -3690,8 +3715,8 @@ public static class Program
                 //       id behind indirection would not remove the coupling, only the honesty.
                 // Everything else must ask the registry or the descriptor, so a third source needs no
                 // shared edit.
-                if (rel.StartsWith($"{RepoPaths.EngineRoot}/Sources/", StringComparison.Ordinal)
-                    || rel.EndsWith("Core/Sources/SourceId.cs", StringComparison.Ordinal)
+                if (rel.StartsWith($"{RepoPaths.SourcesRoot}/", StringComparison.Ordinal)
+                    || rel.Equals($"{RepoPaths.TypesRoot}/Brands/SourceBrands.cs", StringComparison.Ordinal)
                     || rel.EndsWith("Infrastructure/Database/DesignDataSeeder.cs", StringComparison.Ordinal))
                 {
                     continue;
@@ -3744,7 +3769,7 @@ public static class Program
 
         var violations = new List<string>();
         var files = 0;
-        foreach (var dir in new[] { "apps/maui/UI", "apps/maui/Features", "apps/maui/Infrastructure", "apps/maui/Core", RepoPaths.EngineRoot })
+        foreach (var dir in new[] { "apps/maui/UI", "apps/maui/Features", "apps/maui/Infrastructure", "apps/maui/Core" }.Concat(RepoPaths.AllCoreTierRoots))
         {
             var path = Path.Combine(root, dir);
             if (!Directory.Exists(path))
@@ -3754,11 +3779,17 @@ public static class Program
 
             foreach (var file in Directory.EnumerateFiles(path, "*.cs", SearchOption.AllDirectories))
             {
-                files++;
                 var rel = Path.GetRelativePath(root, file).Replace('\\', '/');
+                if (rel.Contains("/bin/", StringComparison.OrdinalIgnoreCase)
+                    || rel.Contains("/obj/", StringComparison.OrdinalIgnoreCase))
+                {
+                    continue;
+                }
+
+                files++;
                 if (rel.Equals(TokenTableExemption, StringComparison.Ordinal)
-                    || rel.EndsWith("/Sources/Mostaql/MostaqlSource.cs", StringComparison.Ordinal)
-                    || rel.EndsWith("/Sources/Nafezly/NafezlySource.cs", StringComparison.Ordinal))
+                    || rel.Equals($"{RepoPaths.SourcesMostaqlRoot}/MostaqlSource.cs", StringComparison.Ordinal)
+                    || rel.Equals($"{RepoPaths.SourcesNafezlyRoot}/NafezlySource.cs", StringComparison.Ordinal))
                 {
                     continue;
                 }
@@ -3900,13 +3931,13 @@ public static class Program
         {
             "apps/maui/UI/DesignSystem/Tokens/NeutralTokenSet.cs",
             "apps/maui/UI/PlatformComponents/AppIcon/AppIconGlyphExtensions.cs",
-            $"{RepoPaths.EngineRoot}/Sources/Mostaql/MostaqlSource.cs",
-            $"{RepoPaths.EngineRoot}/Sources/Nafezly/NafezlySource.cs",
+            $"{RepoPaths.SourcesMostaqlRoot}/MostaqlSource.cs",
+            $"{RepoPaths.SourcesNafezlyRoot}/NafezlySource.cs",
         };
         var hex = new System.Text.RegularExpressions.Regex("#[0-9A-Fa-f]{3,8}\\b");
         var violations = new List<string>();
         var files = 0;
-        foreach (var dir in new[] { "apps/maui/UI", "apps/maui/Features", "apps/maui/Platforms", "apps/maui/Core", "apps/maui/Services", "apps/maui/Infrastructure", RepoPaths.EngineRoot })
+        foreach (var dir in new[] { "apps/maui/UI", "apps/maui/Features", "apps/maui/Platforms", "apps/maui/Core", "apps/maui/Services", "apps/maui/Infrastructure" }.Concat(RepoPaths.AllCoreTierRoots))
         {
             var path = Path.Combine(root, dir);
             if (!Directory.Exists(path))
@@ -3916,8 +3947,14 @@ public static class Program
 
             foreach (var file in Directory.EnumerateFiles(path, "*.cs", SearchOption.AllDirectories))
             {
-                files++;
                 var rel = Path.GetRelativePath(root, file).Replace('\\', '/');
+                if (rel.Contains("/bin/", StringComparison.OrdinalIgnoreCase)
+                    || rel.Contains("/obj/", StringComparison.OrdinalIgnoreCase))
+                {
+                    continue;
+                }
+
+                files++;
                 if (allowed.Contains(rel))
                 {
                     continue;
@@ -4830,6 +4867,8 @@ public static class Program
     private static void TestCapabilityAndLexiconGate() => CapabilityAndLexiconGate.Verify(Check, FindRepoRoot());
 
     private static void TestTypingTiersGate() => TypingTiersGate.Verify(Check, FindRepoRoot());
+
+    private static void TestTopologyBoundaryGate() => TopologyBoundaryGate.Verify(Check, FindRepoRoot());
 
     private static void TestNoHardcodedToastImages() => BrandIconContract.VerifyNoHardcodedToastImages(Check, FindRepoRoot());
 

@@ -49,13 +49,13 @@ internal static class SessionProbeContract
         // Each source's probe answers for its own source. Asserted as a source scan rather than by
         // constructing the probes: a probe needs its module's fetcher, and linking the HTTP stack into
         // this headless harness would make the check slower than the bug it guards against.
-        foreach (var (module, probeFile, descriptorId) in new[]
+        foreach (var (module, tierRoot, probeFile, descriptorId) in new[]
         {
-            ("Mostaql", "MostaqlSessionProbe.cs", "MostaqlSource.Instance.Id"),
-            ("Nafezly", "NafezlySessionProbe.cs", "NafezlySource.Instance.Id"),
+            ("Mostaql", RepoPaths.SourcesMostaqlRoot, "MostaqlSessionProbe.cs", "MostaqlSource.Instance.Id"),
+            ("Nafezly", RepoPaths.SourcesNafezlyRoot, "NafezlySessionProbe.cs", "NafezlySource.Instance.Id"),
         })
         {
-            var path = RepoPaths.EnginePath(root, "Sources", module, probeFile);
+            var path = RepoPaths.TierPath(root, tierRoot, probeFile);
             check($"{probeFile} exists", File.Exists(path));
             if (!File.Exists(path))
             {
@@ -70,9 +70,13 @@ internal static class SessionProbeContract
         }
 
         // Both modules register the probe, or the page can only ever say "not probed".
-        foreach (var module in new[] { "Mostaql", "Nafezly" })
+        foreach (var (module, tierRoot) in new[]
         {
-            var moduleFile = RepoPaths.EnginePath(root, "Sources", module, module + "Module.cs");
+            ("Mostaql", RepoPaths.SourcesMostaqlRoot),
+            ("Nafezly", RepoPaths.SourcesNafezlyRoot),
+        })
+        {
+            var moduleFile = RepoPaths.TierPath(root, tierRoot, module + "Module.cs");
             check($"{module} registers a session probe",
                 File.Exists(moduleFile)
                 && File.ReadAllText(moduleFile).Contains("ISourceSessionProbe", StringComparison.Ordinal));

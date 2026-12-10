@@ -79,7 +79,7 @@ internal static class EnrichmentQueueContract
         //    is fine, a silent no-op producer is the failure mode this gate exists to prevent.
         var producers = 0;
         var routedGuard = false;
-        foreach (var dir in new[] { "apps/maui/Services", "apps/maui/Features", "apps/maui/UI", RepoPaths.EngineRoot })
+        foreach (var dir in new[] { "apps/maui/Services", "apps/maui/Features", "apps/maui/UI" }.Concat(RepoPaths.AllCoreTierRoots))
         {
             var full = Path.Combine(root, dir);
             if (!Directory.Exists(full))
@@ -89,6 +89,13 @@ internal static class EnrichmentQueueContract
 
             foreach (var file in Directory.EnumerateFiles(full, "*.cs", SearchOption.AllDirectories))
             {
+                string rel = Path.GetRelativePath(root, file).Replace('\\', '/');
+                if (rel.Contains("/bin/", StringComparison.OrdinalIgnoreCase)
+                    || rel.Contains("/obj/", StringComparison.OrdinalIgnoreCase))
+                {
+                    continue;
+                }
+
                 var text = File.ReadAllText(file);
                 if (Path.GetFileName(file) != "EnrichmentWorkItem.cs" && text.Contains("ForBidders(", StringComparison.Ordinal))
                 {
