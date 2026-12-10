@@ -224,6 +224,7 @@ public static class Program
         Run(nameof(TestBugfreeLayerAndGuardGate), TestBugfreeLayerAndGuardGate);
         Run(nameof(TestFeatureFlagGate), TestFeatureFlagGate);
         Run(nameof(TestCapabilityAndLexiconGate), TestCapabilityAndLexiconGate);
+        Run(nameof(TestTypingTiersGate), TestTypingTiersGate);
 
         Console.WriteLine();
         Console.WriteLine(new string('=', 60));
@@ -4827,6 +4828,8 @@ public static class Program
     private static void TestFeatureFlagGate() => FeatureFlagGate.Verify(Check, FindRepoRoot());
 
     private static void TestCapabilityAndLexiconGate() => CapabilityAndLexiconGate.Verify(Check, FindRepoRoot());
+
+    private static void TestTypingTiersGate() => TypingTiersGate.Verify(Check, FindRepoRoot());
 
     private static void TestNoHardcodedToastImages() => BrandIconContract.VerifyNoHardcodedToastImages(Check, FindRepoRoot());
 
