@@ -1,14 +1,14 @@
 using System.Diagnostics;
-using System.Runtime.InteropServices;
 using System.Globalization;
+using System.Runtime.InteropServices;
 using System.Runtime.InteropServices.ComTypes;
 using System.Text;
-using Windows.Data.Xml.Dom;
-using Windows.UI.Notifications;
 using MostaqlK.Core.Notifications;
 using MostaqlK.Core.Sources;
 using MostaqlK.Sources.Mostaql;
 using MostaqlK.Sources.Nafezly;
+using Windows.Data.Xml.Dom;
+using Windows.UI.Notifications;
 
 namespace ToastLab;
 
@@ -77,7 +77,7 @@ internal static class Program
             {
                 ISourceDescriptor? descriptor = run.Neutral || run.Source is null
                     ? null
-                    : Descriptors.FirstOrDefault(d => string.Equals(d.Id.Value, run.Source, StringComparison.OrdinalIgnoreCase));
+                    : Descriptors.FirstOrDefault(d => string.Equals(d.Id.ToString(), run.Source, StringComparison.OrdinalIgnoreCase));
 
                 if (!run.Neutral && run.Source is not null && descriptor is null)
                 {
@@ -172,13 +172,13 @@ internal static class Program
             var glyphRaster = ToastAssets.ResolveGlyph(descriptor, contentRoot);
             if (glyphRaster is null)
             {
-                Console.WriteLine($"SKIP  {descriptor.Id.Value} — no baked tile under {contentRoot ?? "(no content root)"}");
+                Console.WriteLine($"SKIP  {descriptor.Id.ToString()} — no baked tile under {contentRoot ?? "(no content root)"}");
                 continue;
             }
 
             if (!ToastAssets.TryResolveRamp(descriptor, out var top, out var bottom))
             {
-                Console.WriteLine($"SKIP  {descriptor.Id.Value} — palette does not parse");
+                Console.WriteLine($"SKIP  {descriptor.Id.ToString()} — palette does not parse");
                 continue;
             }
 
@@ -211,13 +211,13 @@ internal static class Program
                         continue;
                     }
 
-                    Save(options.OutDir, $"{descriptor.Id.Value}_{name}_{BrandBadge.DefaultSizePx}px.png",
+                    Save(options.OutDir, $"{descriptor.Id.ToString()}_{name}_{BrandBadge.DefaultSizePx}px.png",
                         BrandImageEncoder.EncodeRgba(BrandBadge.DefaultSizePx, BrandBadge.DefaultSizePx, real));
-                    Save(options.OutDir, $"{descriptor.Id.Value}_{name}_3x.png",
+                    Save(options.OutDir, $"{descriptor.Id.ToString()}_{name}_3x.png",
                         BrandImageEncoder.EncodeRgba(Preview, Preview, large));
-                    Save(options.OutDir, $"{descriptor.Id.Value}_{name}_3x-on-light-toast.png",
+                    Save(options.OutDir, $"{descriptor.Id.ToString()}_{name}_3x-on-light-toast.png",
                         OnToastGround(large, Preview, lightSurface: true));
-                    Save(options.OutDir, $"{descriptor.Id.Value}_{name}_3x-on-dark-toast.png",
+                    Save(options.OutDir, $"{descriptor.Id.ToString()}_{name}_3x-on-dark-toast.png",
                         OnToastGround(large, Preview, lightSurface: false));
                     written += 3;
                 }
@@ -229,12 +229,12 @@ internal static class Program
                     : Path.Combine(contentRoot, "Resources", "Images", $"{descriptor.ToastBannerImageName}.png");
                 if (banner is not null && File.Exists(banner))
                 {
-                    File.Copy(banner, Path.Combine(options.OutDir, $"{descriptor.Id.Value}_hero.png"), overwrite: true);
+                    File.Copy(banner, Path.Combine(options.OutDir, $"{descriptor.Id.ToString()}_hero.png"), overwrite: true);
                     written++;
                 }
                 else
                 {
-                    Console.WriteLine($"WARN  {descriptor.Id.Value} — no authored banner at {banner}");
+                    Console.WriteLine($"WARN  {descriptor.Id.ToString()} — no authored banner at {banner}");
                 }
             }
         }
@@ -280,15 +280,15 @@ internal static class Program
 
     private static List<Run> SmokeMatrix() =>
     [
-        new(MostaqlSource.Instance.Id.Value, false, false, 1,
+        new(MostaqlSource.Instance.Id.ToString(), false, false, 1,
             "مشروع جديد: تصميم واجهة مستخدم", "وصف مختصر لعرضه في الإشعار"),
-        new(NafezlySource.Instance.Id.Value, false, false, 1,
+        new(NafezlySource.Instance.Id.ToString(), false, false, 1,
             "مشروع جديد: تحليل بيانات مبيعات", "وصف مختصر لعرضه في الإشعار"),
-        new(MostaqlSource.Instance.Id.Value, false, false, 1,
+        new(MostaqlSource.Instance.Id.ToString(), false, false, 1,
             "مشروع جديد (داكن)", "نفس النص على اللوحة الداكنة"),
-        new(NafezlySource.Instance.Id.Value, false, false, 3, string.Empty, string.Empty),
+        new(NafezlySource.Instance.Id.ToString(), false, false, 3, string.Empty, string.Empty),
         new(null, true, false, 1, "إشعار محايد", "الشعار العام بدون لوحة ألوان"),
-        new(MostaqlSource.Instance.Id.Value, false, true, 1, "بدون لوحة اللون", "الشعار فقط"),
+        new(MostaqlSource.Instance.Id.ToString(), false, true, 1, "بدون لوحة اللون", "الشعار فقط"),
     ];
 
     private static string BuildTemplateXml(string title, string body, string caption, string? baseLogoFileUri)

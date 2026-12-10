@@ -2,11 +2,19 @@ FROM mcr.microsoft.com/dotnet/sdk:10.0 AS build
 WORKDIR /src
 
 COPY apps/admin/MostaqlK.Web.slnx apps/admin/MostaqlK.Web.slnx
-COPY packages/MostaqlK.Engine/MostaqlK.Engine.csproj packages/MostaqlK.Engine/
+COPY packages/MostaqlK.Types/MostaqlK.Types.csproj packages/MostaqlK.Types/
+COPY packages/MostaqlK.Foundation/MostaqlK.Foundation.csproj packages/MostaqlK.Foundation/
+COPY capabilities/MostaqlK.Capabilities/MostaqlK.Capabilities.csproj capabilities/MostaqlK.Capabilities/
+COPY runtime/MostaqlK.Runtime/MostaqlK.Runtime.csproj runtime/MostaqlK.Runtime/
+COPY sources/MostaqlK.Sources.Mostaql/MostaqlK.Sources.Mostaql.csproj sources/MostaqlK.Sources.Mostaql/
+COPY sources/MostaqlK.Sources.Nafezly/MostaqlK.Sources.Nafezly.csproj sources/MostaqlK.Sources.Nafezly/
 COPY apps/admin/src/MostaqlK.Admin/MostaqlK.Admin.csproj apps/admin/src/MostaqlK.Admin/
 RUN dotnet restore apps/admin/src/MostaqlK.Admin/MostaqlK.Admin.csproj
 
-COPY packages/MostaqlK.Engine/ packages/MostaqlK.Engine/
+COPY packages/ packages/
+COPY capabilities/ capabilities/
+COPY runtime/ runtime/
+COPY sources/ sources/
 COPY apps/admin/src/MostaqlK.Admin/ apps/admin/src/MostaqlK.Admin/
 RUN dotnet publish apps/admin/src/MostaqlK.Admin/MostaqlK.Admin.csproj \
     -c Release \

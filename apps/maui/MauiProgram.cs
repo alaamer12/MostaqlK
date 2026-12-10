@@ -2,6 +2,7 @@ using System.Reflection;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Microsoft.Maui.LifecycleEvents;
+using MostaqlK.Core.Authority;
 using MostaqlK.Core.FeatureFlags;
 using MostaqlK.Core.Platform;
 using MostaqlK.Core.Primitives;
@@ -19,6 +20,7 @@ using MostaqlK.Infrastructure.Database;
 using MostaqlK.Infrastructure.Http;
 using MostaqlK.Infrastructure.Notifications;
 using MostaqlK.Infrastructure.Security;
+using MostaqlK.Runtime.Authority;
 using MostaqlK.Services;
 using MostaqlK.Services.Diagnostics;
 using MostaqlK.Services.Onboarding;
@@ -191,6 +193,7 @@ public static class MauiProgram
         builder.Services.AddSingleton<IFeatureFlagEvaluator>(sp => new FeatureFlagEvaluator(
             CurrentPlatform.IsMobile ? FeatureSurface.MauiAndroid : FeatureSurface.MauiDesktop,
             sp.GetRequiredService<ISettingsRepository>()));
+        builder.Services.AddSingleton<IAuthorityBus, InProcessAuthorityBus>();
         // Which platforms are switched on, and the at-least-one-enabled invariant. One instance for
         // the settings row, the pipeline start-up, and the toast dispatcher — the rule must not be
         // decided three ways.

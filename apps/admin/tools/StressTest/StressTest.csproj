@@ -7,6 +7,9 @@
     <InvariantGlobalization>false</InvariantGlobalization>
   </PropertyGroup>
   <ItemGroup>
-    <ProjectReference Include="..\..\..\..\packages\MostaqlK.Engine\MostaqlK.Engine.csproj" />
+    <ProjectReference Include="..\..\..\..\packages\MostaqlK.Foundation\MostaqlK.Foundation.csproj" />
+    <ProjectReference Include="..\..\..\..\capabilities\MostaqlK.Capabilities\MostaqlK.Capabilities.csproj" />
+    <ProjectReference Include="..\..\..\..\runtime\MostaqlK.Runtime\MostaqlK.Runtime.csproj" />
+    <ProjectReference Include="..\..\..\..\sources\MostaqlK.Sources.Nafezly\MostaqlK.Sources.Nafezly.csproj" />
   </ItemGroup>
 </Project>

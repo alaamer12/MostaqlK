@@ -193,8 +193,18 @@ if ($Build) {
     Invoke-Step "restore windows assets (no dependencies)" {
         dotnet restore apps/maui/MostaqlK.csproj --no-dependencies -p:TargetFrameworks=$target
     }
-    Invoke-Step "restore engine assets" {
-        dotnet restore packages/MostaqlK.Engine/MostaqlK.Engine.csproj
+    Invoke-Step "restore tier assets" {
+        foreach ($proj in @(
+            "packages/MostaqlK.Types/MostaqlK.Types.csproj",
+            "packages/MostaqlK.Foundation/MostaqlK.Foundation.csproj",
+            "capabilities/MostaqlK.Capabilities/MostaqlK.Capabilities.csproj",
+            "runtime/MostaqlK.Runtime/MostaqlK.Runtime.csproj",
+            "sources/MostaqlK.Sources.Mostaql/MostaqlK.Sources.Mostaql.csproj",
+            "sources/MostaqlK.Sources.Nafezly/MostaqlK.Sources.Nafezly.csproj"
+        )) {
+            dotnet restore $proj
+            if ($LASTEXITCODE -ne 0) { throw "dotnet restore failed for $proj (exit $LASTEXITCODE)" }
+        }
     }
     $buildFrameworkArgs = @("-p:TargetFrameworks=$target", "--no-restore")
     Invoke-Step "build windows canary" {
