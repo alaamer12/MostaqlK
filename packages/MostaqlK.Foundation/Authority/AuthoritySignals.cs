@@ -1,0 +1,35 @@
+using MostaqlK.Types.Brands;
+using MostaqlK.Types.Primitives;
+
+namespace MostaqlK.Core.Authority;
+
+/// <summary>
+/// Emitted when an authoritative platform enablement state changes so active poll/ingestion loops
+/// immediately enforce network silence or resume scheduling for <paramref name="Source"/>.
+/// </summary>
+/// <param name="Source">Canonical external source identifier.</param>
+/// <param name="IsEnabled">New effective enablement state.</param>
+public readonly record struct SourceEnablementChanged(SourceId Source, PlainBool IsEnabled) : IAuthoritySignal;
+
+/// <summary>
+/// Emitted when notification delivery or muting policy changes either globally (<c>Source == null</c>)
+/// or for a single monitored source.
+/// </summary>
+/// <param name="Source">Target source identifier, or <c>null</c> for global policy updates.</param>
+/// <param name="IsMuted">Effective suppression state.</param>
+public readonly record struct NotificationPolicyChanged(SourceId? Source, PlainBool IsMuted) : IAuthoritySignal;
+
+/// <summary>
+/// Emitted after stored credentials/cookies for <paramref name="Source"/> are cleared or
+/// invalidated so active crawlers and HTTP jars evict stale headers immediately.
+/// </summary>
+/// <param name="Source">Source whose session cookies were invalidated.</param>
+public readonly record struct SessionCookiesInvalidated(SourceId Source) : IAuthoritySignal;
+
+/// <summary>
+/// Emitted when a runtime feature flag override changes so evaluators and surface guards observe
+/// the override immediately.
+/// </summary>
+/// <param name="Flag">Normalized feature flag key.</param>
+/// <param name="IsEnabled">Updated effective override state.</param>
+public readonly record struct FeatureFlagOverridden(FeatureFlagKey Flag, PlainBool IsEnabled) : IAuthoritySignal;

@@ -28,9 +28,6 @@ public enum SettingsShape
     FilePicker,
 }
 
-/// <summary>Where the value persists: the flat global container or the source's namespaced one.</summary>
-public enum SettingsScope { Global, PerSource }
-
 /// <summary>The CLR type the row reads/writes through <c>ISettingsRepository</c>.</summary>
 public enum SettingsValueKind { Bool, Int, String, Enum }
 

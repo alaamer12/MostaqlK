@@ -1,6 +1,6 @@
+using System.Net;
 using System.Text;
 using System.Text.RegularExpressions;
-using HtmlAgilityPack;
 using MostaqlK.Core.Primitives;
 
 namespace MostaqlK.Core.Utilities;
@@ -72,7 +72,7 @@ public static class StringNormalization
             return string.Empty;
         }
 
-        var text = HtmlEntity.DeEntitize(input).Trim();
+        var text = WebUtility.HtmlDecode(input).Trim();
         text = HtmlTagsRegex.Replace(text, string.Empty);
         return text.Trim('"', '\'', ' ', '\t', '\r', '\n');
     }

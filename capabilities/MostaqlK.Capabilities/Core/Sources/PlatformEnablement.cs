@@ -1,3 +1,4 @@
+using MostaqlK.Core.Authority;
 using MostaqlK.Types.Brands;
 using MostaqlK.Types.Primitives;
 
@@ -40,12 +41,17 @@ public sealed class PlatformEnablement
 
     private readonly ISettingsRepository _settings;
     private readonly SourceRegistry _registry;
+    private readonly IAuthorityBus? _authorityBus;
     private readonly object _syncLock = new();
 
-    public PlatformEnablement(ISettingsRepository settings, SourceRegistry registry)
+    public PlatformEnablement(
+        ISettingsRepository settings,
+        SourceRegistry registry,
+        IAuthorityBus? authorityBus = null)
     {
         _settings = settings;
         _registry = registry;
+        _authorityBus = authorityBus;
     }
 
     /// <summary>Every registered platform id, in registry order — the rows the settings switcher renders.</summary>
@@ -103,8 +109,10 @@ public sealed class PlatformEnablement
             }
 
             _settings.SetGlobal(SettingsKeys.DisabledPlatforms, string.Join(Separator, disabled.Select(id => id.ToString()).Order(StringComparer.Ordinal)));
-            return new PlatformEnablementResult(PlainBool.True, null);
         }
+
+        _authorityBus?.Publish(new SourceEnablementChanged(source, enabled));
+        return new PlatformEnablementResult(PlainBool.True, null);
     }
 
     private HashSet<SourceId> ReadDisabled()

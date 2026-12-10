@@ -126,7 +126,7 @@ internal sealed class SourceHttpRequestException : HttpRequestException
 /// each actual send. Source fetchers and attachment downloads therefore share one security and
 /// rate-boundary implementation instead of maintaining three copies.
 /// </summary>
-internal sealed class SourceHttpRequestExecutor
+public sealed class SourceHttpRequestExecutor
 {
     private readonly HttpClient _client;
     private readonly ISourceDescriptor _descriptor;

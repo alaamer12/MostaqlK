@@ -11,23 +11,13 @@
 
 	<ItemGroup>
 		<InternalsVisibleTo Include="MostaqlK.Engine.Tests" />
-	</ItemGroup>
-
-	<ItemGroup>
-		<EmbeddedResource Include="Infrastructure\Database\Migrations\*.sql" />
+		<InternalsVisibleTo Include="MostaqlK.Capabilities" />
+		<InternalsVisibleTo Include="MostaqlK.Runtime" />
+		<InternalsVisibleTo Include="ParserTests" />
 	</ItemGroup>
 
 	<ItemGroup>
 		<ProjectReference Include="..\MostaqlK.Types\MostaqlK.Types.csproj" />
-	</ItemGroup>
-
-	<ItemGroup>
-		<PackageReference Include="CommunityToolkit.Mvvm" Version="8.4.2" />
-		<PackageReference Include="Dapper" Version="2.1.89" />
-		<PackageReference Include="HtmlAgilityPack" Version="1.12.4" />
-		<PackageReference Include="Microsoft.Data.Sqlite" Version="10.0.10" />
-		<PackageReference Include="Microsoft.Extensions.DependencyInjection.Abstractions" Version="10.0.0" />
-		<PackageReference Include="SQLitePCLRaw.bundle_e_sqlite3" Version="3.0.5" />
 	</ItemGroup>
 
 	<ItemGroup Condition="'$(Channel)' != 'canary'">

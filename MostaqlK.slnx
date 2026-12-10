@@ -1,7 +1,17 @@
 <Solution>
   <Folder Name="/packages/">
-    <Project Path="packages/MostaqlK.Engine/MostaqlK.Engine.csproj" />
+    <Project Path="packages/MostaqlK.Foundation/MostaqlK.Foundation.csproj" />
     <Project Path="packages/MostaqlK.Types/MostaqlK.Types.csproj" />
+  </Folder>
+  <Folder Name="/capabilities/">
+    <Project Path="capabilities/MostaqlK.Capabilities/MostaqlK.Capabilities.csproj" />
+  </Folder>
+  <Folder Name="/runtime/">
+    <Project Path="runtime/MostaqlK.Runtime/MostaqlK.Runtime.csproj" />
+  </Folder>
+  <Folder Name="/sources/">
+    <Project Path="sources/MostaqlK.Sources.Mostaql/MostaqlK.Sources.Mostaql.csproj" />
+    <Project Path="sources/MostaqlK.Sources.Nafezly/MostaqlK.Sources.Nafezly.csproj" />
   </Folder>
   <Folder Name="/apps/">
     <Project Path="apps/admin/src/MostaqlK.Admin/MostaqlK.Admin.csproj" />

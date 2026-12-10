@@ -1,3 +1,4 @@
+using MostaqlK.Core.Authority;
 using MostaqlK.Core.Sources;
 using MostaqlK.Infrastructure.Database;
 using MostaqlK.Infrastructure.Http;
@@ -36,11 +37,15 @@ public sealed class CookieStoreProvider : ICookieStoreProvider
 {
     private readonly Dictionary<SourceId, CookieStore> _stores = new();
 
-    public CookieStoreProvider(IEnumerable<ISourceDescriptor> descriptors, ISecretRepository secrets, ICookieJarProvider cookieJars)
+    public CookieStoreProvider(
+        IEnumerable<ISourceDescriptor> descriptors,
+        ISecretRepository secrets,
+        ICookieJarProvider cookieJars,
+        IAuthorityBus? authorityBus = null)
     {
         foreach (var descriptor in descriptors)
         {
-            _stores[descriptor.Id] = new CookieStore(secrets, descriptor, cookieJars);
+            _stores[descriptor.Id] = new CookieStore(secrets, descriptor, cookieJars, authorityBus);
         }
     }
 

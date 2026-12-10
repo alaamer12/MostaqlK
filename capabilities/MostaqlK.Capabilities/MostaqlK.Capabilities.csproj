@@ -1,0 +1,22 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+	<PropertyGroup>
+		<TargetFramework>net10.0</TargetFramework>
+		<RootNamespace>MostaqlK</RootNamespace>
+		<ImplicitUsings>enable</ImplicitUsings>
+		<Nullable>enable</Nullable>
+		<EnforceCodeStyleInBuild>true</EnforceCodeStyleInBuild>
+	</PropertyGroup>
+
+	<ItemGroup>
+		<InternalsVisibleTo Include="MostaqlK.Engine.Tests" />
+		<InternalsVisibleTo Include="MostaqlK.Runtime" />
+		<InternalsVisibleTo Include="ParserTests" />
+	</ItemGroup>
+
+	<ItemGroup>
+		<ProjectReference Include="..\..\packages\MostaqlK.Types\MostaqlK.Types.csproj" />
+		<ProjectReference Include="..\..\packages\MostaqlK.Foundation\MostaqlK.Foundation.csproj" />
+	</ItemGroup>
+
+</Project>

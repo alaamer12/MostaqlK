@@ -1,4 +1,5 @@
 using MostaqlK.Core;
+using MostaqlK.Core.Authority;
 using MostaqlK.Core.Sources;
 using MostaqlK.Infrastructure.Database;
 using MostaqlK.Infrastructure.Http;
@@ -29,14 +30,20 @@ public sealed class CookieStore
     private readonly ISecretRepository _secrets;
     private readonly ISourceDescriptor _descriptor;
     private readonly ICookieJar _cookieJar;
+    private readonly IAuthorityBus? _authorityBus;
     private string? _cookieHeader;
 
-    public CookieStore(ISecretRepository secrets, ISourceDescriptor descriptor, ICookieJarProvider cookieJars)
+    public CookieStore(
+        ISecretRepository secrets,
+        ISourceDescriptor descriptor,
+        ICookieJarProvider cookieJars,
+        IAuthorityBus? authorityBus = null)
     {
         _secrets = secrets;
         _descriptor = descriptor;
         _cookieJar = cookieJars.For(descriptor.Id);
         _cookieJar.SecureProvider = () => _cookieHeader;
+        _authorityBus = authorityBus;
     }
 
     /// <summary>Number of cookies currently held, or 0 when none is configured.</summary>
@@ -146,6 +153,7 @@ public sealed class CookieStore
 
         _cookieHeader = null;
         UpdatedAtUtc = null;
+        _authorityBus?.Publish(new SessionCookiesInvalidated(_descriptor.Id));
         return Result<bool>.Ok(true);
     }
 }
