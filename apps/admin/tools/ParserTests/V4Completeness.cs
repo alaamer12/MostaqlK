@@ -4,6 +4,7 @@ using MostaqlK.Core.Sources;
 using MostaqlK.Models;
 using MostaqlK.Sources.Mostaql;
 using MostaqlK.Sources.Nafezly;
+using MostaqlK.Types.Brands;
 
 namespace ParserTests;
 

@@ -1,4 +1,5 @@
 using MostaqlK.Models;
+using MostaqlK.Types.Brands;
 
 namespace MostaqlK.Core.Sources;
 

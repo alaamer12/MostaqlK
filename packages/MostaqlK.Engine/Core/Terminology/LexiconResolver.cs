@@ -1,6 +1,7 @@
 using MostaqlK.Core.Languages;
 using MostaqlK.Core.Sources;
-using MostaqlK.Core.Types.Brands;
+using MostaqlK.Types.Brands;
+using MostaqlK.Types.Primitives;
 
 namespace MostaqlK.Core.Terminology;
 
@@ -8,12 +9,12 @@ namespace MostaqlK.Core.Terminology;
 /// Result of resolving a <see cref="SemanticTerm"/> for the currently selected sources.
 /// </summary>
 /// <param name="Form">Primary bilingual term form to render (native on single-source scope, neutral on multi-source/empty scope).</param>
-/// <param name="IsNative"><see langword="true"/> when a single source is selected and supplies a native override.</param>
+/// <param name="IsNative"><see cref="PlainBool.True"/> when a single source is selected and supplies a native override.</param>
 /// <param name="NativeSourceId">The single source supplying the native form, or <see langword="null"/> when neutral.</param>
 /// <param name="PerSourceForms">Resolved term form for every distinct source in the selection.</param>
 public sealed record ResolvedTerm(
     TermForm Form,
-    bool IsNative,
+    PlainBool IsNative,
     SourceId? NativeSourceId,
     IReadOnlyDictionary<SourceId, TermForm> PerSourceForms);
 
@@ -22,13 +23,13 @@ public sealed record ResolvedTerm(
 /// </summary>
 /// <param name="Form">Resolved singular/plural form for the matched language.</param>
 /// <param name="ResolvedLanguage">The actual <see cref="LanguageTag"/> that satisfied the fallback lookup.</param>
-/// <param name="IsNative"><see langword="true"/> when a single source is selected and supplies a native override.</param>
+/// <param name="IsNative"><see cref="PlainBool.True"/> when a single source is selected and supplies a native override.</param>
 /// <param name="NativeSourceId">The single source supplying the native form, or <see langword="null"/> when neutral.</param>
 /// <param name="PerSourceForms">Language-resolved term form for every distinct source in the selection.</param>
 public sealed record ResolvedLocalizedTerm(
     LocalizedTerm Form,
     LanguageTag ResolvedLanguage,
-    bool IsNative,
+    PlainBool IsNative,
     SourceId? NativeSourceId,
     IReadOnlyDictionary<SourceId, LocalizedTerm> PerSourceForms);
 
@@ -72,7 +73,7 @@ public static class LexiconResolver
             {
                 return new ResolvedTerm(
                     nativeForm,
-                    IsNative: true,
+                    IsNative: PlainBool.True,
                     NativeSourceId: single.Id,
                     perSourceForms.AsReadOnly());
             }
@@ -80,7 +81,7 @@ public static class LexiconResolver
 
         return new ResolvedTerm(
             SourceLexicon.Neutral.Resolve(term),
-            IsNative: false,
+            IsNative: PlainBool.False,
             NativeSourceId: null,
             perSourceForms.AsReadOnly());
     }

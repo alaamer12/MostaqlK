@@ -11,6 +11,8 @@ using MostaqlK.Core.Sources;
 using MostaqlK.Infrastructure.Database;
 using MostaqlK.Sources.Mostaql;
 using MostaqlK.Sources.Nafezly;
+using MostaqlK.Types.Brands;
+using MostaqlK.Types.Primitives;
 
 namespace MostaqlK.Admin.Tests;
 
@@ -124,7 +126,7 @@ public sealed class AnalyticsTests : IDisposable
 
         var result = await _dashboard.QueryAsync(new DashboardQuery(
             page,
-            page == "settings" ? null : SourceId.Mostaql.Value));
+            page == "settings" ? null : SourceId.Mostaql.ToString()));
 
         Assert.True(result.IsOk, result.IsError ? $"{result.Error} Cause: {result.Error.Cause}" : null);
         var envelope = result.Value;
@@ -168,7 +170,7 @@ public sealed class AnalyticsTests : IDisposable
         var refreshed = await _projection.RefreshAsync();
         Assert.True(refreshed.IsOk, refreshed.IsError ? refreshed.Error.ToString() : null);
 
-        var result = await _dashboard.QueryAsync(new DashboardQuery("freelancers", SourceId.Mostaql.Value));
+        var result = await _dashboard.QueryAsync(new DashboardQuery("freelancers", SourceId.Mostaql.ToString()));
         Assert.True(result.IsOk);
         var envelope = result.Value;
         Assert.Equal("unavailable", envelope.Status);
@@ -204,7 +206,7 @@ public sealed class AnalyticsTests : IDisposable
 
         var refreshed = await _projection.RefreshAsync();
         Assert.True(refreshed.IsOk, refreshed.IsError ? $"{refreshed.Error} Cause: {refreshed.Error.Cause}" : null);
-        var result = await _dashboard.QueryAsync(new DashboardQuery("telemetry", SourceId.Mostaql.Value));
+        var result = await _dashboard.QueryAsync(new DashboardQuery("telemetry", SourceId.Mostaql.ToString()));
         Assert.True(result.IsOk, result.IsError ? result.Error.ToString() : null);
         Assert.Equal("2", Assert.Single(result.Value.Data.Cards, card => card.Key == "pending_backlog").Value);
         Assert.Equal("1", Assert.Single(result.Value.Data.Cards, card => card.Key == "failed_backlog").Value);
@@ -214,9 +216,9 @@ public sealed class AnalyticsTests : IDisposable
     public async Task Same_site_project_id_stays_source_scoped()
     {
         SeedProject(SourceId.Mostaql, 7, "Mostaql synthetic", "100 $");
-        SeedProject(SourceId.From("nafezly"), 7, "Nafezly synthetic", "20 $");
+        SeedProject(SourceId.From(PlainString.From("nafezly")), 7, "Nafezly synthetic", "20 $");
 
-        var mostaql = await _dashboard.QueryAsync(new DashboardQuery("overview", SourceId.Mostaql.Value));
+        var mostaql = await _dashboard.QueryAsync(new DashboardQuery("overview", SourceId.Mostaql.ToString()));
         var nafezly = await _dashboard.QueryAsync(new DashboardQuery("overview", "nafezly"));
 
         Assert.True(mostaql.IsOk);
@@ -307,13 +309,13 @@ public sealed class AnalyticsTests : IDisposable
     public async Task EnsureFresh_detects_multi_source_backfill_with_an_older_timestamp()
     {
         SeedProject(SourceId.Mostaql, 16, "Mostaql recent synthetic", "100", discoveredAt: _clock.GetUtcNow().AddHours(-1));
-        SeedProject(SourceId.From("nafezly"), 17, "Nafezly recent synthetic", "20 $", discoveredAt: _clock.GetUtcNow().AddHours(-2));
+        SeedProject(SourceId.From(PlainString.From("nafezly")), 17, "Nafezly recent synthetic", "20 $", discoveredAt: _clock.GetUtcNow().AddHours(-2));
         var first = await _projection.EnsureFreshAsync(TimeSpan.FromMinutes(5));
         Assert.True(first.IsOk);
         Assert.Equal(2, first.Value.ProjectedProjects);
 
         _clock.UtcNow = _clock.UtcNow.AddSeconds(1);
-        SeedProject(SourceId.From("nafezly"), 18, "Nafezly backfill synthetic", "30 $", discoveredAt: _clock.GetUtcNow().AddHours(-10));
+        SeedProject(SourceId.From(PlainString.From("nafezly")), 18, "Nafezly backfill synthetic", "30 $", discoveredAt: _clock.GetUtcNow().AddHours(-10));
         var second = await _projection.EnsureFreshAsync(TimeSpan.FromMinutes(5));
         Assert.True(second.IsOk, second.IsError ? second.Error.ToString() : null);
         Assert.Equal(3, second.Value.ProjectedProjects);
@@ -383,7 +385,7 @@ public sealed class AnalyticsTests : IDisposable
         var dashboardTracking = new LeaseTrackingProjection(_projection);
         var dashboard = new DashboardQueryService(
             dashboardTracking, _registry, new AnalyticsResourceProbe(_root), new AnalyticsOperationLog(_root), _clock);
-        var dashboardResult = await dashboard.QueryAsync(new DashboardQuery("overview", SourceId.Mostaql.Value));
+        var dashboardResult = await dashboard.QueryAsync(new DashboardQuery("overview", SourceId.Mostaql.ToString()));
 
         Assert.True(dashboardResult.IsOk, dashboardResult.IsError ? dashboardResult.Error.ToString() : null);
         Assert.Equal(1, dashboardTracking.LeaseAcquisitions);
@@ -394,7 +396,7 @@ public sealed class AnalyticsTests : IDisposable
         var exports = new ExportService(
             exportTracking, _registry, _options, new AnalyticsResourceProbe(_root), new AnalyticsOperationLog(_root), _clock);
         var exportResult = await exports.PrepareAsync(
-            new ExportRequest("economics", "csv", SourceId.Mostaql.Value),
+            new ExportRequest("economics", "csv", SourceId.Mostaql.ToString()),
             new ExportPolicy(100, AnalyticsLimits.MaxExportBytes));
 
         Assert.True(exportResult.IsOk, exportResult.IsError ? exportResult.Error.ToString() : null);
@@ -412,7 +414,7 @@ public sealed class AnalyticsTests : IDisposable
             SeedProject(SourceId.Mostaql, 100 + index, $"Synthetic {index}", (100 + index * 10).ToString(CultureInfo.InvariantCulture), "dotnet");
         }
 
-        var result = await _dashboard.QueryAsync(new DashboardQuery("economics", SourceId.Mostaql.Value));
+        var result = await _dashboard.QueryAsync(new DashboardQuery("economics", SourceId.Mostaql.ToString()));
 
         Assert.True(result.IsOk, result.IsError ? $"{result.Error} Cause: {result.Error.Cause}" : null);
         Assert.Equal(10, result.Value.SampleCount);
@@ -431,8 +433,8 @@ public sealed class AnalyticsTests : IDisposable
             new ExportRequest("overview", "json"),
             new ExportRequest("not-a-page", "csv"),
             new ExportRequest("overview", "csv", "not-a-source"),
-            new ExportRequest("overview", "csv", SourceId.Mostaql.Value, _clock.GetUtcNow().AddDays(-1), _clock.GetUtcNow().AddDays(-2)),
-            new ExportRequest("overview", "csv", SourceId.Mostaql.Value, Filters: new Dictionary<string, string> { ["unknown"] = "value" }),
+            new ExportRequest("overview", "csv", SourceId.Mostaql.ToString(), _clock.GetUtcNow().AddDays(-1), _clock.GetUtcNow().AddDays(-2)),
+            new ExportRequest("overview", "csv", SourceId.Mostaql.ToString(), Filters: new Dictionary<string, string> { ["unknown"] = "value" }),
         };
 
         foreach (var request in requests)
@@ -451,7 +453,7 @@ public sealed class AnalyticsTests : IDisposable
     {
         SeedProject(SourceId.Mostaql, 5, "=HYPERLINK(\"https://example.invalid\")", "125");
 
-        var result = await _exports.ExportAsync(new ExportRequest("economics", "csv", SourceId.Mostaql.Value));
+        var result = await _exports.ExportAsync(new ExportRequest("economics", "csv", SourceId.Mostaql.ToString()));
 
         Assert.True(result.IsOk, result.IsError ? $"{result.Error} Cause: {result.Error.Cause}" : null);
         Assert.Equal("text/csv; charset=utf-8", result.Value.ContentType);
@@ -467,7 +469,7 @@ public sealed class AnalyticsTests : IDisposable
     {
         SeedProject(SourceId.Mostaql, 9, "Parquet synthetic", "250");
 
-        var result = await _exports.ExportAsync(new ExportRequest("economics", "parquet", SourceId.Mostaql.Value));
+        var result = await _exports.ExportAsync(new ExportRequest("economics", "parquet", SourceId.Mostaql.ToString()));
 
         Assert.True(result.IsOk, result.IsError ? $"{result.Error} Cause: {result.Error.Cause}" : null);
         var bytes = result.Value.Content;
@@ -486,7 +488,7 @@ public sealed class AnalyticsTests : IDisposable
     public async Task A_second_exclusive_export_is_rejected_while_first_is_prepared()
     {
         SeedProject(SourceId.Mostaql, 13, "Exclusive synthetic", "100");
-        var request = new ExportRequest("overview", "csv", SourceId.Mostaql.Value);
+        var request = new ExportRequest("overview", "csv", SourceId.Mostaql.ToString());
         var first = await _exports.PrepareAsync(request, new ExportPolicy(100, AnalyticsLimits.MaxExportBytes));
         Assert.True(first.IsOk);
         using var prepared = first.Value;
@@ -761,7 +763,7 @@ public sealed class AnalyticsTests : IDisposable
                  $proposalCount, '150', 'description-hash', $contentHash,
                  'Enriched', 'anonymous', 'snapshot-test');
             """;
-        command.Parameters.AddWithValue("$source", source.Value);
+        command.Parameters.AddWithValue("$source", source.ToString());
         command.Parameters.AddWithValue("$siteProjectId", siteProjectId);
         command.Parameters.AddWithValue("$projectId", internalId);
         command.Parameters.AddWithValue("$observedAt", observedAtUtc.ToString("O", CultureInfo.InvariantCulture));
@@ -807,10 +809,10 @@ public sealed class AnalyticsTests : IDisposable
                  $budget, 7, 'Open', 'Enriched', $discovered, $enriched);
             """;
         command.Parameters.AddWithValue("$id", internalId);
-        command.Parameters.AddWithValue("$source", source.Value);
+        command.Parameters.AddWithValue("$source", source.ToString());
         command.Parameters.AddWithValue("$site_id", siteProjectId);
         command.Parameters.AddWithValue("$title", title);
-        command.Parameters.AddWithValue("$url", $"https://example.invalid/{source.Value}/{siteProjectId}");
+        command.Parameters.AddWithValue("$url", $"https://example.invalid/{source.ToString()}/{siteProjectId}");
         command.Parameters.AddWithValue("$budget", budget);
         command.Parameters.AddWithValue("$discovered", discovered.ToString("O", CultureInfo.InvariantCulture));
         command.Parameters.AddWithValue("$enriched", discovered.AddMinutes(1).ToString("O", CultureInfo.InvariantCulture));

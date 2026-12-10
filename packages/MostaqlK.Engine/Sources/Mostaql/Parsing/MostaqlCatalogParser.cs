@@ -4,6 +4,7 @@ using HtmlAgilityPack;
 using MostaqlK.Core.Sources;
 using MostaqlK.Models;
 using MostaqlK.Sources.Mostaql.Parsing;
+using MostaqlK.Types.Brands;
 
 namespace MostaqlK.Sources.Mostaql.Parsing;
 

@@ -9,6 +9,8 @@ using MostaqlK.Core.Parsing;
 using MostaqlK.Core.Sources;
 using MostaqlK.Sources.Mostaql;
 using MostaqlK.Sources.Nafezly;
+using MostaqlK.Types.Brands;
+using MostaqlK.Types.Primitives;
 
 namespace MostaqlK.Admin.Tests;
 
@@ -28,13 +30,13 @@ public sealed class SourceCadenceSchedulingTests
     [InlineData(3600, "0 */1 * * *")]
     public void Recurring_cron_derives_from_the_sources_declared_floor(int minSafeSeconds, string expected)
     {
-        Assert.Equal(expected, JobRegistry.RecurringCronFor(new FloorSource(SourceId.From("floorsrc"), minSafeSeconds)));
+        Assert.Equal(expected, JobRegistry.RecurringCronFor(new FloorSource(SourceId.From(PlainString.From("floorsrc")), minSafeSeconds)));
     }
 
     [Fact]
     public void Every_registered_source_gets_its_own_dispatcher_pair()
     {
-        var slow = new FloorSource(SourceId.From("slowsite"), 900);
+        var slow = new FloorSource(SourceId.From(PlainString.From("slowsite")), 900);
         var registry = new SourceRegistry([MostaqlSource.Instance, slow]);
         var manager = new RecordingRecurringJobManager();
 
@@ -65,10 +67,10 @@ public sealed class SourceCadenceSchedulingTests
         var recorder = new RecordingDispatcher();
         var jobs = new PipelineJobs(recorder);
 
-        await jobs.PipelineDispatcher(null, null, MostaqlSource.Instance.Id.Value, CancellationToken.None);
-        await jobs.PipelineDispatcher(null, null, NafezlySource.Instance.Id.Value, CancellationToken.None);
-        await jobs.LifecycleRePollerDispatcher(null, null, MostaqlSource.Instance.Id.Value, CancellationToken.None);
-        await jobs.LifecycleRePollerDispatcher(null, null, NafezlySource.Instance.Id.Value, CancellationToken.None);
+        await jobs.PipelineDispatcher(null, null, MostaqlSource.Instance.Id.ToString(), CancellationToken.None);
+        await jobs.PipelineDispatcher(null, null, NafezlySource.Instance.Id.ToString(), CancellationToken.None);
+        await jobs.LifecycleRePollerDispatcher(null, null, MostaqlSource.Instance.Id.ToString(), CancellationToken.None);
+        await jobs.LifecycleRePollerDispatcher(null, null, NafezlySource.Instance.Id.ToString(), CancellationToken.None);
 
         // The recurring run key is generated per minute, so it has to carry the source: two per-source
         // ticks in the same minute would otherwise fight over one job_runs row and one would skip.
@@ -123,8 +125,8 @@ public sealed class SourceCadenceSchedulingTests
         public string DisplayNameLatin => "Synthetic";
         public string Domain => "example.invalid";
         public string RailGlyph => "س";
-        public string RailIconImageName => $"icon_{Id.Value}";
-        public string ToastBannerImageName => $"banner_{Id.Value}";
+        public string RailIconImageName => $"icon_{Id.ToString()}";
+        public string ToastBannerImageName => $"banner_{Id.ToString()}";
         public BrandTokenSet Brands => Source.Brands;
         public int MinSafePollIntervalSeconds => minSafePollIntervalSeconds;
         public int DefaultRequestsPerMinute => Source.DefaultRequestsPerMinute;

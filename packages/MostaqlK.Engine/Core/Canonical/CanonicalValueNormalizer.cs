@@ -2,7 +2,8 @@ using MostaqlK.Core.Conventions;
 using MostaqlK.Core.Languages;
 using MostaqlK.Core.Primitives;
 using MostaqlK.Core.Sources;
-using MostaqlK.Core.Types.Brands;
+using MostaqlK.Types.Brands;
+using MostaqlK.Types.Primitives;
 
 namespace MostaqlK.Core.Canonical;
 
@@ -14,7 +15,7 @@ namespace MostaqlK.Core.Canonical;
 /// </summary>
 public sealed class CanonicalValueNormalizer : ISourceNormalizer
 {
-    private static readonly FieldKey CompletionMetricFieldKey = FieldKey.From("completion_metric");
+    private static readonly FieldKey CompletionMetricFieldKey = FieldKey.From(PlainString.From("completion_metric"));
 
     private readonly LanguageDictionaryService _dictionary;
     private readonly LanguageTag _defaultLanguage;
@@ -36,7 +37,7 @@ public sealed class CanonicalValueNormalizer : ISourceNormalizer
     {
         ArgumentNullException.ThrowIfNull(dictionary);
         _dictionary = dictionary;
-        _defaultLanguage = defaultLanguage is { } tag && !Presence.IsBlank(tag.Value)
+        _defaultLanguage = defaultLanguage is { } tag && !Presence.IsBlank(tag.ToString())
             ? tag
             : LanguageTag.Arabic;
     }
@@ -57,7 +58,7 @@ public sealed class CanonicalValueNormalizer : ISourceNormalizer
         TimeProvider? clock = null)
     {
         MoneyShape parsedExpected = CanonicalEnum.TryParseOrDefault(expectedShape, MoneyShape.Range, ignoreCase: true);
-        CurrencyIso? parsedCurrency = CurrencyIso.TryFrom(defaultCurrencyIso, out CurrencyIso currency)
+        CurrencyIso? parsedCurrency = CurrencyIso.TryFrom(PlainString.From(defaultCurrencyIso), out CurrencyIso currency)
             ? currency
             : null;
         ExtractionPath parsedPath = CanonicalEnum.TryParseOrDefault(extractionPath, ExtractionPath.Unknown, ignoreCase: true);
@@ -90,7 +91,7 @@ public sealed class CanonicalValueNormalizer : ISourceNormalizer
     {
         DateTimeOffset observedAtUtc = CaptureUtc(clock);
         LanguageTag effectiveLanguage = ResolveLanguage(language);
-        string normalizedPath = extractionPath.ToWireString();
+        string normalizedPath = extractionPath.ToWire().Value;
         string normalizedExpected = expectedShape.ToString();
         string? trimmedRaw = Presence.NullIfBlank(raw);
 
@@ -128,13 +129,13 @@ public sealed class CanonicalValueNormalizer : ISourceNormalizer
                 new FieldLineage(
                     source,
                     siteProjectId,
-                    FieldKey.Budget.Value,
+                    FieldKey.Budget.ToString(),
                     normalizedExpected,
                     nameof(MoneyShape.Unset),
                     normalizedPath,
                     Version,
                     FieldQualityStatus.Unrecoverable,
-                    FailureCode.ParseContradictoryCurrency.Value,
+                    FailureCode.ParseContradictoryCurrency.ToString(),
                     "Conflicting currency markers detected in budget text",
                     FieldLineage.SanitizeSnippet(trimmedRaw),
                     observedAtUtc));
@@ -147,21 +148,21 @@ public sealed class CanonicalValueNormalizer : ISourceNormalizer
                 new FieldLineage(
                     source,
                     siteProjectId,
-                    FieldKey.Budget.Value,
+                    FieldKey.Budget.ToString(),
                     normalizedExpected,
                     nameof(MoneyShape.Unset),
                     normalizedPath,
                     Version,
                     FieldQualityStatus.Unrecoverable,
-                    FailureCode.ParseUnrecognizedCurrency.Value,
+                    FailureCode.ParseUnrecognizedCurrency.ToString(),
                     "Unrecognized or malformed currency token detected in budget text",
                     FieldLineage.SanitizeSnippet(trimmedRaw),
                     observedAtUtc));
         }
 
-        string? explicitIso = hasCurrency && detectedIso is { } explicitBrand ? explicitBrand.Value : null;
-        string? fallbackIso = defaultCurrency is { } defaultBrand && !Presence.IsBlank(defaultBrand.Value)
-            ? defaultBrand.Value
+        string? explicitIso = hasCurrency && detectedIso is { } explicitBrand ? explicitBrand.ToString() : null;
+        string? fallbackIso = defaultCurrency is { } defaultBrand && !Presence.IsBlank(defaultBrand.ToString())
+            ? defaultBrand.ToString()
             : null;
         string? resolvedIso = explicitIso ?? fallbackIso;
 
@@ -230,13 +231,13 @@ public sealed class CanonicalValueNormalizer : ISourceNormalizer
             new FieldLineage(
                 source,
                 siteProjectId,
-                FieldKey.Budget.Value,
+                FieldKey.Budget.ToString(),
                 normalizedExpected,
                 nameof(MoneyShape.Unset),
                 normalizedPath,
                 Version,
                 FieldQualityStatus.Unrecoverable,
-                FailureCode.ParseUnrecoverableBudget.Value,
+                FailureCode.ParseUnrecoverableBudget.ToString(),
                 "Could not extract valid monetary range or qualitative band",
                 FieldLineage.SanitizeSnippet(trimmedRaw),
                 observedAtUtc));
@@ -275,7 +276,7 @@ public sealed class CanonicalValueNormalizer : ISourceNormalizer
     {
         DateTimeOffset observedAtUtc = CaptureUtc(clock);
         LanguageTag effectiveLanguage = ResolveLanguage(language);
-        string normalizedPath = extractionPath.ToWireString();
+        string normalizedPath = extractionPath.ToWire().Value;
         const string expectedShape = nameof(QuantityShape.Exact);
         string? trimmedRaw = Presence.NullIfBlank(raw);
 
@@ -304,13 +305,13 @@ public sealed class CanonicalValueNormalizer : ISourceNormalizer
                     new FieldLineage(
                         source,
                         siteProjectId,
-                        FieldKey.ProposalCount.Value,
+                        FieldKey.ProposalCount.ToString(),
                         expectedShape,
                         nameof(QuantityShape.Unset),
                         normalizedPath,
                         Version,
                         FieldQualityStatus.Unrecoverable,
-                        FailureCode.ParseUnrecoverableProposalCount.Value,
+                        FailureCode.ParseUnrecoverableProposalCount.ToString(),
                         "Parsed proposal count cannot be negative",
                         null,
                         observedAtUtc));
@@ -423,13 +424,13 @@ public sealed class CanonicalValueNormalizer : ISourceNormalizer
             new FieldLineage(
                 source,
                 siteProjectId,
-                FieldKey.ProposalCount.Value,
+                FieldKey.ProposalCount.ToString(),
                 expectedShape,
                 nameof(QuantityShape.Unset),
                 normalizedPath,
                 Version,
                 FieldQualityStatus.Unrecoverable,
-                FailureCode.ParseUnrecoverableProposalCount.Value,
+                FailureCode.ParseUnrecoverableProposalCount.ToString(),
                 "Could not extract valid proposal count or qualitative band",
                 FieldLineage.SanitizeSnippet(trimmedRaw),
                 observedAtUtc));
@@ -471,7 +472,7 @@ public sealed class CanonicalValueNormalizer : ISourceNormalizer
     {
         DateTimeOffset observedAtUtc = CaptureUtc(clock);
         LanguageTag effectiveLanguage = ResolveLanguage(language);
-        string normalizedPath = extractionPath.ToWireString();
+        string normalizedPath = extractionPath.ToWire().Value;
         string? trimmedRaw = Presence.NullIfBlank(raw);
         string? trimmedRenewal = Presence.NullIfBlank(renewalPeriod);
 
@@ -522,13 +523,13 @@ public sealed class CanonicalValueNormalizer : ISourceNormalizer
                     new FieldLineage(
                         source,
                         siteProjectId,
-                        FieldKey.Duration.Value,
+                        FieldKey.Duration.ToString(),
                         expectedShape,
                         nameof(DurationShape.Unset),
                         normalizedPath,
                         Version,
                         FieldQualityStatus.Unrecoverable,
-                        FailureCode.ParseUnrecoverableDuration.Value,
+                        FailureCode.ParseUnrecoverableDuration.ToString(),
                         "Parsed duration in days must be positive",
                         null,
                         observedAtUtc));
@@ -569,13 +570,13 @@ public sealed class CanonicalValueNormalizer : ISourceNormalizer
                     new FieldLineage(
                         source,
                         siteProjectId,
-                        FieldKey.Duration.Value,
+                        FieldKey.Duration.ToString(),
                         expectedShape,
                         nameof(DurationShape.Unset),
                         normalizedPath,
                         Version,
                         FieldQualityStatus.Unrecoverable,
-                        FailureCode.ParseUnrecoverableDuration.Value,
+                        FailureCode.ParseUnrecoverableDuration.ToString(),
                         "Duration must be positive",
                         FieldLineage.SanitizeSnippet(trimmedRaw),
                         observedAtUtc));
@@ -639,13 +640,13 @@ public sealed class CanonicalValueNormalizer : ISourceNormalizer
             new FieldLineage(
                 source,
                 siteProjectId,
-                FieldKey.Duration.Value,
+                FieldKey.Duration.ToString(),
                 expectedShape,
                 nameof(DurationShape.Unset),
                 normalizedPath,
                 Version,
                 FieldQualityStatus.Unrecoverable,
-                FailureCode.ParseUnrecoverableDuration.Value,
+                FailureCode.ParseUnrecoverableDuration.ToString(),
                 "Could not extract valid duration in days or recurring period",
                 FieldLineage.SanitizeSnippet(trimmedRaw),
                 observedAtUtc));
@@ -685,7 +686,7 @@ public sealed class CanonicalValueNormalizer : ISourceNormalizer
     {
         DateTimeOffset observedAtUtc = CaptureUtc(clock);
         LanguageTag effectiveLanguage = ResolveLanguage(language);
-        string normalizedPath = extractionPath.ToWireString();
+        string normalizedPath = extractionPath.ToWire().Value;
         string normalizedExpected = expectedShape.ToString();
         string? trimmedRaw = Presence.NullIfBlank(raw);
 
@@ -703,7 +704,7 @@ public sealed class CanonicalValueNormalizer : ISourceNormalizer
                 new FieldLineage(
                     source,
                     siteProjectId,
-                    CompletionMetricFieldKey.Value,
+                    CompletionMetricFieldKey.ToString(),
                     normalizedExpected,
                     nameof(QuantityShape.Unset),
                     normalizedPath,
@@ -725,13 +726,13 @@ public sealed class CanonicalValueNormalizer : ISourceNormalizer
                     new FieldLineage(
                         source,
                         siteProjectId,
-                        CompletionMetricFieldKey.Value,
+                        CompletionMetricFieldKey.ToString(),
                         normalizedExpected,
                         nameof(QuantityShape.Unset),
                         normalizedPath,
                         Version,
                         FieldQualityStatus.Unrecoverable,
-                        FailureCode.ParseUnrecoverableCompletion.Value,
+                        FailureCode.ParseUnrecoverableCompletion.ToString(),
                         "Completion percentage must be within 0..100",
                         FieldLineage.SanitizeSnippet(trimmedRaw),
                         observedAtUtc));
@@ -785,20 +786,20 @@ public sealed class CanonicalValueNormalizer : ISourceNormalizer
             new FieldLineage(
                 source,
                 siteProjectId,
-                CompletionMetricFieldKey.Value,
+                CompletionMetricFieldKey.ToString(),
                 normalizedExpected,
                 nameof(QuantityShape.Unset),
                 normalizedPath,
                 Version,
                 FieldQualityStatus.Unrecoverable,
-                FailureCode.ParseUnrecoverableCompletion.Value,
+                FailureCode.ParseUnrecoverableCompletion.ToString(),
                 "Could not extract completion percentage or qualitative band",
                 FieldLineage.SanitizeSnippet(trimmedRaw),
                 observedAtUtc));
     }
 
     private LanguageTag ResolveLanguage(LanguageTag? language) =>
-        language is { } tag && !Presence.IsBlank(tag.Value) ? tag : _defaultLanguage;
+        language is { } tag && !Presence.IsBlank(tag.ToString()) ? tag : _defaultLanguage;
 
     private bool MatchesBudgetMarker(
         string raw,
@@ -822,7 +823,7 @@ public sealed class CanonicalValueNormalizer : ISourceNormalizer
         new(
             source,
             siteProjectId,
-            fieldKey.Value,
+            fieldKey.ToString(),
             expectedShape,
             observedShape,
             extractionPath,
@@ -843,7 +844,7 @@ public sealed class CanonicalValueNormalizer : ISourceNormalizer
         string? raw,
         DateTimeOffset observedAtUtc)
     {
-        string extractionPathString = extractionPath.ToWireString();
+        string extractionPathString = extractionPath.ToWire().Value;
         bool shapeChanged = !string.Equals(observedShape, expectedShape, StringComparison.OrdinalIgnoreCase);
         bool usedInference = extractionPath == ExtractionPath.Inference;
 
@@ -852,7 +853,7 @@ public sealed class CanonicalValueNormalizer : ISourceNormalizer
             return new FieldLineage(
                 source,
                 siteProjectId,
-                fieldKey.Value,
+                fieldKey.ToString(),
                 expectedShape,
                 observedShape,
                 extractionPathString,
@@ -865,14 +866,14 @@ public sealed class CanonicalValueNormalizer : ISourceNormalizer
         }
 
         string failureCode = shapeChanged
-            ? FailureCode.DriftShapeChanged.Value
-            : FailureCode.DriftExtractionInference.Value;
+            ? FailureCode.DriftShapeChanged.ToString()
+            : FailureCode.DriftExtractionInference.ToString();
         string note = $"Expected {expectedShape}, observed {observedShape}; recovered via {extractionPathString}";
 
         return new FieldLineage(
             source,
             siteProjectId,
-            fieldKey.Value,
+            fieldKey.ToString(),
             expectedShape,
             observedShape,
             extractionPathString,

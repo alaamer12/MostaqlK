@@ -2,6 +2,8 @@ using MostaqlK.Admin.Analytics;
 using MostaqlK.Admin.Configuration;
 using MostaqlK.Core.Sources;
 using MostaqlK.Services.Pipeline;
+using MostaqlK.Types.Brands;
+using MostaqlK.Types.Primitives;
 using Xunit;
 
 namespace MostaqlK.Admin.Tests;
@@ -12,7 +14,7 @@ public sealed class ResourceBoundTests
     public async Task Discovery_queue_remains_bounded_when_consumers_stall()
     {
         var queue = new DiscoveryQueue(2);
-        var source = SourceId.From("resource-test");
+        var source = SourceId.From(PlainString.From("resource-test"));
         await queue.EnqueueAsync(new SourceProjectId(source, 1));
         await queue.EnqueueAsync(new SourceProjectId(source, 2));
         using var cancellation = new CancellationTokenSource();

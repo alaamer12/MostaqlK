@@ -5,6 +5,8 @@ using MostaqlK.Core.Primitives;
 using MostaqlK.Core.Sources;
 using MostaqlK.Models;
 using MostaqlK.Services.Diagnostics;
+using MostaqlK.Types.Brands;
+using MostaqlK.Types.Primitives;
 
 namespace MostaqlK.Infrastructure.Database;
 
@@ -23,7 +25,7 @@ public sealed class ProjectRepository : IProjectRepository
     private long InternalId(SourceProjectId key) => _registry.ToInternalId(key);
 
     private SourceProjectId KeyFromRow(string sourceId, long internalId) =>
-        _registry.FromInternalId(SourceId.From(sourceId), internalId);
+        _registry.FromInternalId(SourceId.From(PlainString.From(sourceId)), internalId);
 
     [ErrorOutcome(ErrorOutcome.Handled, Label = "Query failure surfaced as Result<bool>.Err")]
     public Task<Result<bool>> InsertSummaryAsync(ProjectSummary project, CancellationToken cancellationToken = default) =>
@@ -168,7 +170,7 @@ public sealed class ProjectRepository : IProjectRepository
         string discoveredAt)
     {
         command.Parameters.AddWithValue("@project_id", internalId);
-        command.Parameters.AddWithValue("@source_id", project.Source.Value);
+        command.Parameters.AddWithValue("@source_id", project.Source.ToString());
         command.Parameters.AddWithValue("@site_project_id", project.ProjectId);
         command.Parameters.AddWithValue("@title", project.Title);
         command.Parameters.AddWithValue("@url", project.Url);
@@ -276,7 +278,7 @@ public sealed class ProjectRepository : IProjectRepository
                         enriched_at = excluded.enriched_at;
                     """;
                 upsertCommand.Parameters.AddWithValue("@project_id", internalId);
-                upsertCommand.Parameters.AddWithValue("@source_id", details.Source.Value);
+                upsertCommand.Parameters.AddWithValue("@source_id", details.Source.ToString());
                 upsertCommand.Parameters.AddWithValue("@site_project_id", details.ProjectId);
                 upsertCommand.Parameters.AddWithValue("@title", details.Title);
                 upsertCommand.Parameters.AddWithValue("@url", details.Url);
@@ -350,7 +352,7 @@ public sealed class ProjectRepository : IProjectRepository
             command.Parameters.AddWithValue("@terminal", terminal ? 1 : 0);
             command.Parameters.AddWithValue("@error_detail", error.PersistenceDetail());
             command.Parameters.AddWithValue("@error_at", CanonicalTimestamp.NowUtcIso());
-            command.Parameters.AddWithValue("@source_id", projectId.Source.Value);
+            command.Parameters.AddWithValue("@source_id", projectId.Source.ToString());
             command.Parameters.AddWithValue("@site_project_id", projectId.ProjectId);
 
             int rowsAffected = await command.ExecuteNonQueryAsync(cancellationToken);
@@ -509,7 +511,7 @@ public sealed class ProjectRepository : IProjectRepository
             {
                 var rows = await connection.QueryAsync<long>(new CommandDefinition(
                     sql,
-                    new { source_id = source.Value, siteProjectIds = chunk },
+                    new { source_id = source.ToString(), siteProjectIds = chunk },
                     cancellationToken: cancellationToken));
                 foreach (var siteProjectId in rows)
                 {
@@ -552,7 +554,7 @@ public sealed class ProjectRepository : IProjectRepository
                 LIMIT @limit;
                 """;
             var rows = await connection.QueryAsync<RowMaps.ProjectSummaryRow>(
-                new CommandDefinition(sql, new { source_id = source.Value, limit }, cancellationToken: cancellationToken));
+                new CommandDefinition(sql, new { source_id = source.ToString(), limit }, cancellationToken: cancellationToken));
 
             var results = new List<ProjectSummary>();
             foreach (var row in rows)
@@ -586,7 +588,7 @@ public sealed class ProjectRepository : IProjectRepository
                 LIMIT 1;
                 """;
             var row = await connection.QueryFirstOrDefaultAsync<RowMaps.ProjectKeyRow>(
-                new CommandDefinition(sql, new { source_id = source.Value }, cancellationToken: cancellationToken));
+                new CommandDefinition(sql, new { source_id = source.ToString() }, cancellationToken: cancellationToken));
             if (row is null)
             {
                 return Result<SourceProjectId?>.Ok(null);
@@ -673,7 +675,7 @@ public sealed class ProjectRepository : IProjectRepository
             const string sql = "SELECT COUNT(*) FROM projects WHERE source_id = @source_id AND date(discovered_at) = date('now');";
 
             var result = await connection.ExecuteScalarAsync<object>(
-                new CommandDefinition(sql, new { source_id = source.Value }, cancellationToken: cancellationToken));
+                new CommandDefinition(sql, new { source_id = source.ToString() }, cancellationToken: cancellationToken));
             var count = result is null || result is DBNull ? 0 : Convert.ToInt32(result);
             return Result<int>.Ok(count);
         }
@@ -692,7 +694,7 @@ public sealed class ProjectRepository : IProjectRepository
             using var command = connection.CreateCommand();
             command.CommandText = "INSERT OR IGNORE INTO discovery_backlog (project_id, source_id) VALUES (@projectId, @source_id);";
             command.Parameters.AddWithValue("@projectId", InternalId(projectId));
-            command.Parameters.AddWithValue("@source_id", projectId.Source.Value);
+            command.Parameters.AddWithValue("@source_id", projectId.Source.ToString());
 
             await command.ExecuteNonQueryAsync(cancellationToken);
             return Result<bool>.Ok(true);
@@ -711,7 +713,7 @@ public sealed class ProjectRepository : IProjectRepository
             using var connection = _connectionFactory.CreateConnection();
             using var command = connection.CreateCommand();
             command.CommandText = "DELETE FROM discovery_backlog WHERE source_id = @source_id AND project_id = @projectId;";
-            command.Parameters.AddWithValue("@source_id", projectId.Source.Value);
+            command.Parameters.AddWithValue("@source_id", projectId.Source.ToString());
             command.Parameters.AddWithValue("@projectId", InternalId(projectId));
 
             await command.ExecuteNonQueryAsync(cancellationToken);
@@ -759,7 +761,7 @@ public sealed class ProjectRepository : IProjectRepository
                 after is null ? firstPageSql : nextPageSql,
                 new
                 {
-                    source_id = source.Value,
+                    source_id = source.ToString(),
                     limit,
                     after_discovered_at = after?.DiscoveredAt,
                     after_project_id = after?.ProjectId ?? 0,
@@ -811,7 +813,7 @@ public sealed class ProjectRepository : IProjectRepository
             command.Parameters.AddWithValue("@status", terminal ? "failed" : "retryable");
             command.Parameters.AddWithValue("@error_code", error.Code);
             command.Parameters.AddWithValue("@error_at", CanonicalTimestamp.NowUtcIso());
-            command.Parameters.AddWithValue("@source_id", projectId.Source.Value);
+            command.Parameters.AddWithValue("@source_id", projectId.Source.ToString());
             command.Parameters.AddWithValue("@projectId", InternalId(projectId));
             command.Parameters.AddWithValue("@terminal", terminal ? 1 : 0);
             command.Parameters.AddWithValue("@error_detail", error.PersistenceDetail());
@@ -856,7 +858,7 @@ public sealed class ProjectRepository : IProjectRepository
             const string sql = "SELECT COUNT(*) AS tracked, COALESCE(SUM(is_unread), 0) AS unread FROM projects WHERE source_id = @source_id;";
 
             var row = await connection.QueryFirstOrDefaultAsync<RowMaps.CountersRow>(
-                new CommandDefinition(sql, new { source_id = source.Value }, cancellationToken: cancellationToken));
+                new CommandDefinition(sql, new { source_id = source.ToString() }, cancellationToken: cancellationToken));
             if (row is null)
             {
                 return Result<(int, int)>.Ok((0, 0));
@@ -899,7 +901,7 @@ public sealed class ProjectRepository : IProjectRepository
             using var connection = _connectionFactory.CreateConnection();
             using var command = connection.CreateCommand();
             command.CommandText = "UPDATE projects SET is_unread = 0 WHERE is_unread = 1 AND source_id = @source_id;";
-            command.Parameters.AddWithValue("@source_id", source.Value);
+            command.Parameters.AddWithValue("@source_id", source.ToString());
 
             await command.ExecuteNonQueryAsync(cancellationToken);
             return Result<bool>.Ok(true);
@@ -954,7 +956,7 @@ public sealed class ProjectRepository : IProjectRepository
                     DELETE FROM assets
                     WHERE project_id IN (SELECT project_id FROM projects WHERE source_id = @source AND site_project_id BETWEEN @min_id AND @max_id);
                     """;
-                deleteAssetsCommand.Parameters.AddWithValue("@source", source.Value);
+                deleteAssetsCommand.Parameters.AddWithValue("@source", source.ToString());
                 deleteAssetsCommand.Parameters.AddWithValue("@min_id", minSiteProjectId);
                 deleteAssetsCommand.Parameters.AddWithValue("@max_id", maxSiteProjectId);
                 await deleteAssetsCommand.ExecuteNonQueryAsync(cancellationToken);
@@ -967,7 +969,7 @@ public sealed class ProjectRepository : IProjectRepository
                     DELETE FROM project_skills
                     WHERE project_id IN (SELECT project_id FROM projects WHERE source_id = @source AND site_project_id BETWEEN @min_id AND @max_id);
                     """;
-                deleteSkillsCommand.Parameters.AddWithValue("@source", source.Value);
+                deleteSkillsCommand.Parameters.AddWithValue("@source", source.ToString());
                 deleteSkillsCommand.Parameters.AddWithValue("@min_id", minSiteProjectId);
                 deleteSkillsCommand.Parameters.AddWithValue("@max_id", maxSiteProjectId);
                 await deleteSkillsCommand.ExecuteNonQueryAsync(cancellationToken);
@@ -980,7 +982,7 @@ public sealed class ProjectRepository : IProjectRepository
                     DELETE FROM projects_fts
                     WHERE project_id IN (SELECT project_id FROM projects WHERE source_id = @source AND site_project_id BETWEEN @min_id AND @max_id);
                     """;
-                deleteFtsCommand.Parameters.AddWithValue("@source", source.Value);
+                deleteFtsCommand.Parameters.AddWithValue("@source", source.ToString());
                 deleteFtsCommand.Parameters.AddWithValue("@min_id", minSiteProjectId);
                 deleteFtsCommand.Parameters.AddWithValue("@max_id", maxSiteProjectId);
                 await deleteFtsCommand.ExecuteNonQueryAsync(cancellationToken);
@@ -990,7 +992,7 @@ public sealed class ProjectRepository : IProjectRepository
             {
                 deleteProjectsCommand.Transaction = transaction;
                 deleteProjectsCommand.CommandText = "DELETE FROM projects WHERE source_id = @source AND site_project_id BETWEEN @min_id AND @max_id;";
-                deleteProjectsCommand.Parameters.AddWithValue("@source", source.Value);
+                deleteProjectsCommand.Parameters.AddWithValue("@source", source.ToString());
                 deleteProjectsCommand.Parameters.AddWithValue("@min_id", minSiteProjectId);
                 deleteProjectsCommand.Parameters.AddWithValue("@max_id", maxSiteProjectId);
                 rowsAffected = await deleteProjectsCommand.ExecuteNonQueryAsync(cancellationToken);

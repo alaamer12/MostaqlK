@@ -1,5 +1,6 @@
 using MostaqlK.Core.Sources;
 using MostaqlK.Infrastructure.Http;
+using MostaqlK.Types.Brands;
 
 namespace MostaqlK.Sources.Nafezly;
 

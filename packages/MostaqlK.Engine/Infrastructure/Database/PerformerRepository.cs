@@ -4,6 +4,8 @@ using MostaqlK.Core;
 using MostaqlK.Core.Primitives;
 using MostaqlK.Core.Sources;
 using MostaqlK.Models;
+using MostaqlK.Types.Brands;
+using MostaqlK.Types.Primitives;
 
 namespace MostaqlK.Infrastructure.Database;
 
@@ -80,7 +82,7 @@ public sealed class PerformerRepository : IPerformerRepository
 
             await connection.ExecuteAsync(new CommandDefinition(sql, new
             {
-                source = performer.Source.Value,
+                source = performer.Source.ToString(),
                 key = performer.PerformerKey,
                 name = performer.DisplayName,
                 profile = (string?)performer.ProfileUrl,
@@ -112,7 +114,7 @@ public sealed class PerformerRepository : IPerformerRepository
                 WHERE source_id = @source AND performer_key = @key;
                 """;
             var row = await connection.QueryFirstOrDefaultAsync<PerformerRow>(
-                new CommandDefinition(sql, new { source = source.Value, key = performerKey }, cancellationToken: cancellationToken));
+                new CommandDefinition(sql, new { source = source.ToString(), key = performerKey }, cancellationToken: cancellationToken));
             return Result<Performer?>.Ok(row?.ToPerformer());
         }
         catch (SqliteException ex)
@@ -134,7 +136,7 @@ public sealed class PerformerRepository : IPerformerRepository
                 WHERE source_id = @source;
                 """;
             var rows = await connection.QueryAsync<PerformerRow>(
-                new CommandDefinition(sql, new { source = source.Value }, cancellationToken: cancellationToken));
+                new CommandDefinition(sql, new { source = source.ToString() }, cancellationToken: cancellationToken));
             return Result<IReadOnlyList<Performer>>.Ok(rows.Select(r => r.ToPerformer()).ToList());
         }
         catch (SqliteException ex)
@@ -158,7 +160,7 @@ public sealed class PerformerRepository : IPerformerRepository
 
         public Performer ToPerformer() => new()
         {
-            Source = SourceId.From(source_id),
+            Source = SourceId.From(PlainString.From(source_id)),
             PerformerKey = performer_key,
             DisplayName = display_name ?? string.Empty,
             ProfileUrl = profile_url,

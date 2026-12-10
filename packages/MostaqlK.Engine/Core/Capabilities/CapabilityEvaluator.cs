@@ -1,8 +1,8 @@
-using MostaqlK.Core.Conventions;
 using MostaqlK.Core.FeatureFlags;
 using MostaqlK.Core.Languages;
 using MostaqlK.Core.Sources;
-using MostaqlK.Core.Types.Brands;
+using MostaqlK.Types.Brands;
+using MostaqlK.Types.Primitives;
 
 namespace MostaqlK.Core.Capabilities;
 
@@ -26,8 +26,8 @@ public enum CapabilityCoverageMode
 /// </summary>
 public sealed record UnsupportedCapabilitySource(
     ISourceDescriptor Source,
-    string Reason,
-    string? Workaround);
+    NonEmptyString Reason,
+    NonEmptyString? Workaround);
 
 /// <summary>
 /// Result of evaluating a <see cref="CapabilityId"/> against selected and registered sources.
@@ -44,29 +44,28 @@ public sealed record CapabilityEvaluation(
 /// </summary>
 public sealed record ParitySourceSummary(
     SourceId SourceId,
-    string DisplayNameLatin,
-    string DisplayNameAr,
-    int HaveCount,
-    int HaveMoreCount,
-    int HaveNotCount,
-    int BaselineCoveragePercent);
+    NonEmptyString DisplayNameLatin,
+    NonEmptyString DisplayNameAr,
+    NonNegativeInt HaveCount,
+    NonNegativeInt HaveMoreCount,
+    NonNegativeInt HaveNotCount,
+    NonNegativeInt BaselineCoveragePercent);
 
 /// <summary>
 /// Single capability row in a cross-source parity comparison matrix.
 /// </summary>
 public sealed record ParityMatrixRow(
     CapabilityId Id,
-    string LabelEn,
-    string LabelAr,
+    NonEmptyString LabelEn,
+    NonEmptyString LabelAr,
     CapabilityGranularity Granularity,
-    bool IsBaseline,
-    bool IsExclusive,
-    string? AdminRoute,
+    PlainBool IsBaseline,
+    PlainBool IsExclusive,
+    AdminPageKey? PageKey,
     IReadOnlyDictionary<SourceId, CapabilityAvailability> AvailabilityBySource,
-    bool IsFullParity,
-    bool HasGap,
-    LabelKey? LabelKey = null,
-    AdminPageKey? PageKey = null);
+    PlainBool IsFullParity,
+    PlainBool HasGap,
+    LabelKey? LabelKey = null);
 
 /// <summary>
 /// Complete cross-source capability parity report.
@@ -81,7 +80,8 @@ public sealed record ParityReport(
 /// </summary>
 public static class CapabilityEvaluator
 {
-    private const string DefaultUnsupportedReason = "Capability is not supported by this source.";
+    private static readonly NonEmptyString DefaultUnsupportedReason =
+        NonEmptyString.From(PlainString.From("Capability is not supported by this source."));
 
     /// <summary>
     /// Evaluates <paramref name="capabilityId"/> over <paramref name="selectedSources"/> and suggests
@@ -114,9 +114,8 @@ public static class CapabilityEvaluator
             else
             {
                 CapabilityDeclaration? declaration = source.CapabilityManifest.Find(capabilityId);
-                string reason = Presence.NullIfBlank(declaration?.Reason) ?? DefaultUnsupportedReason;
-                string? workaround = Presence.NullIfBlank(declaration?.Workaround);
-                unsupported.Add(new UnsupportedCapabilitySource(source, reason, workaround));
+                NonEmptyString reason = declaration?.Reason ?? DefaultUnsupportedReason;
+                unsupported.Add(new UnsupportedCapabilitySource(source, reason, declaration?.Workaround));
             }
         }
 
@@ -152,7 +151,7 @@ public static class CapabilityEvaluator
 
     /// <summary>
     /// Evaluates <paramref name="capabilityId"/> with optional <c>lite</c>-tier feature-flag gating.
-    /// When <paramref name="featureFlagKey"/> is non-blank and disabled on <paramref name="flagEvaluator"/>,
+    /// When <paramref name="featureFlagKey"/> is specified and disabled on <paramref name="flagEvaluator"/>,
     /// returns <see cref="CapabilityCoverageMode.Unavailable"/> with empty source lists.
     /// </summary>
     public static CapabilityEvaluation EvaluateWithFlag(
@@ -160,7 +159,7 @@ public static class CapabilityEvaluator
         CapabilityId capabilityId,
         IReadOnlyList<ISourceDescriptor> allRegisteredSources,
         IFeatureFlagEvaluator flagEvaluator,
-        string? featureFlagKey,
+        MostaqlK.Types.Brands.FeatureFlagKey? featureFlagKey,
         FeatureSurface surface)
     {
         ArgumentNullException.ThrowIfNull(selectedSources);
@@ -172,7 +171,7 @@ public static class CapabilityEvaluator
             throw new ArgumentOutOfRangeException(nameof(surface), surface, "Unknown feature surface.");
         }
 
-        if (!Presence.IsBlank(featureFlagKey) && !flagEvaluator.IsEnabled(featureFlagKey))
+        if (featureFlagKey is { } key && key != default && !flagEvaluator.IsEnabled(key).Value)
         {
             return new CapabilityEvaluation(
                 capabilityId,
@@ -281,14 +280,13 @@ public static class CapabilityEvaluator
                 metadata.ResolveLabel(LanguageTag.English, resolvedDictionary),
                 metadata.ResolveLabel(LanguageTag.Arabic, resolvedDictionary),
                 metadata.Granularity,
-                IsBaseline: baseline is not null,
-                IsExclusive: isExclusive,
-                metadata.AdminRoute,
+                IsBaseline: PlainBool.From(baseline is not null),
+                IsExclusive: PlainBool.From(isExclusive),
+                PageKey: metadata.PageKey,
                 availabilityBySource.AsReadOnly(),
-                IsFullParity: allSupported,
-                HasGap: anyUnsupported,
-                metadata.LabelKey,
-                metadata.PageKey));
+                IsFullParity: PlainBool.From(allSupported),
+                HasGap: PlainBool.From(anyUnsupported),
+                metadata.LabelKey));
         }
 
         int baselineTotal = CapabilityCatalog.BaselineDefinitions.Count;
@@ -316,7 +314,7 @@ public static class CapabilityEvaluator
                     haveNotCount++;
                 }
 
-                if (row.IsBaseline && SourceCapabilityManifest.IsSupportedAvailability(availability))
+                if (row.IsBaseline.Value && SourceCapabilityManifest.IsSupportedAvailability(availability))
                 {
                     baselineSupported++;
                 }
@@ -328,12 +326,12 @@ public static class CapabilityEvaluator
 
             summaries.Add(new ParitySourceSummary(
                 source.Id,
-                source.DisplayNameLatin,
-                source.DisplayNameAr,
-                haveCount,
-                haveMoreCount,
-                haveNotCount,
-                baselineCoveragePercent));
+                NonEmptyString.From(PlainString.From(source.DisplayNameLatin)),
+                NonEmptyString.From(PlainString.From(source.DisplayNameAr)),
+                NonNegativeInt.From(PlainInt.From(haveCount)),
+                NonNegativeInt.From(PlainInt.From(haveMoreCount)),
+                NonNegativeInt.From(PlainInt.From(haveNotCount)),
+                NonNegativeInt.From(PlainInt.From(baselineCoveragePercent))));
         }
 
         return new ParityReport(summaries.AsReadOnly(), rows.AsReadOnly());

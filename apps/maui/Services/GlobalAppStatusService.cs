@@ -1,6 +1,7 @@
-﻿using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.ComponentModel;
 using MostaqlK.Core.Sources;
 using MostaqlK.Services.Pipeline;
+using MostaqlK.Types.Brands;
 
 namespace MostaqlK.Services;
 

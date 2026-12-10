@@ -2,6 +2,7 @@ using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using MostaqlK.Core.Sources;
 using MostaqlK.Services.Onboarding;
+using MostaqlK.Types.Brands;
 using MostaqlK.UI.DesignSystem.Tokens;
 
 namespace MostaqlK.Features.Onboarding.ViewModels;
@@ -42,8 +43,8 @@ public sealed class PlatformChoiceItem : ObservableObject
     public string StateText => IsEnabled ? "قيد المراقبة" : "غير مرقّبة";
 
     public bool HasTagline => !string.IsNullOrEmpty(TaglineAr);
-    public string CardAutomationId => $"onboarding-platform-card-{Id.Value}";
-    public string SwitchAutomationId => $"onboarding-platform-switch-{Id.Value}";
+    public string CardAutomationId => $"onboarding-platform-card-{Id.ToString()}";
+    public string SwitchAutomationId => $"onboarding-platform-switch-{Id.ToString()}";
 
     public Color GlyphFill { get; private set; } = Colors.Transparent;
     public Color GlyphOnText { get; private set; } = Colors.White;
@@ -239,8 +240,8 @@ public sealed partial class OnboardingViewModel : ObservableObject
     /// authority, so skipping mid-wizard or completing it both persist what the switches show.</summary>
     public void SetPlatformEnabled(PlatformChoiceItem item, bool enabled)
     {
-        var result = _enablement.TrySetEnabled(item.Id, enabled);
-        LockNoticeVisible = !result.Applied && result.ReasonKey == PlatformEnablement.ReasonLastEnabledPlatform;
+        var result = _enablement.TrySetEnabled(item.Id, MostaqlK.Types.Primitives.PlainBool.From(enabled));
+        LockNoticeVisible = !result.Applied.Value && result.ReasonKey == PlatformEnablement.ReasonLastEnabledPlatform;
 
         foreach (var platform in Platforms)
         {
@@ -286,8 +287,8 @@ public sealed partial class OnboardingViewModel : ObservableObject
         await Advance(forward: false);
     }
 
-    private IReadOnlyList<string> SelectedInterestValues() =>
-        [.. Interests.Where(i => i.IsSelected).Select(i => i.Value)];
+    private IReadOnlyList<MostaqlK.Types.Primitives.NonEmptyString> SelectedInterestValues() =>
+        [.. Interests.Where(i => i.IsSelected).Select(i => MostaqlK.Types.Primitives.NonEmptyString.From(MostaqlK.Types.Primitives.PlainString.From(i.Value)))];
 
     private void RefreshGroupSummaries()
     {

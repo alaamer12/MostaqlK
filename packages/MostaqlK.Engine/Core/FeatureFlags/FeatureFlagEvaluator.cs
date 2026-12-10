@@ -1,4 +1,6 @@
 using MostaqlK.Core.Sources;
+using MostaqlK.Types.Brands;
+using MostaqlK.Types.Primitives;
 
 namespace MostaqlK.Core.FeatureFlags;
 
@@ -9,48 +11,57 @@ namespace MostaqlK.Core.FeatureFlags;
 public sealed class FeatureFlagEvaluator : IFeatureFlagEvaluator
 {
     private readonly ISettingsRepository? _settings;
-    private readonly IReadOnlyDictionary<string, bool>? _runtimeOverrides;
-    private readonly Func<string, string?> _readEnv;
+    private readonly IReadOnlyDictionary<FeatureFlagKey, PlainBool>? _runtimeOverrides;
+    private readonly Func<NonEmptyString, PlainString?> _readEnv;
 
+    /// <summary>
+    /// Initializes a <see cref="FeatureFlagEvaluator"/> for <paramref name="surface"/>.
+    /// </summary>
     public FeatureFlagEvaluator(
         FeatureSurface surface,
         ISettingsRepository? settings = null,
-        IReadOnlyDictionary<string, bool>? runtimeOverrides = null,
-        Func<string, string?>? readEnv = null)
+        IReadOnlyDictionary<FeatureFlagKey, PlainBool>? runtimeOverrides = null,
+        Func<NonEmptyString, PlainString?>? readEnv = null)
     {
         Surface = surface;
         _settings = settings;
         _runtimeOverrides = runtimeOverrides;
-        _readEnv = readEnv ?? Environment.GetEnvironmentVariable;
+        _readEnv = readEnv ?? (static envName => PlainString.From(Environment.GetEnvironmentVariable(envName.Value)));
     }
 
+    /// <inheritdoc />
     public FeatureSurface Surface { get; }
 
-    public bool IsEnabled(string flagKey)
+    /// <inheritdoc />
+    public PlainBool IsEnabled(FeatureFlagKey flagKey)
     {
-        ArgumentException.ThrowIfNullOrWhiteSpace(flagKey);
+        if (flagKey == default)
+        {
+            throw new ArgumentException("FeatureFlagKey must be initialized.", nameof(flagKey));
+        }
 
-        if (_runtimeOverrides is not null && _runtimeOverrides.TryGetValue(flagKey, out bool runtimeValue))
+        if (_runtimeOverrides is not null && _runtimeOverrides.TryGetValue(flagKey, out PlainBool runtimeValue))
         {
             return runtimeValue;
         }
 
-        string envName = FeatureFlags.ToEnvironmentVariableName(flagKey);
-        if (TryParseEnvBoolean(_readEnv(envName), out bool envValue))
+        NonEmptyString envName = FeatureFlags.ToEnvironmentVariableName(flagKey);
+        if (TryParseEnvBoolean(_readEnv(envName), out PlainBool envValue))
         {
             return envValue;
         }
 
-        bool defaultValue = FeatureFlags.Defaults.GetValueOrDefault(flagKey, false);
+        PlainBool defaultValue = FeatureFlags.Defaults.GetValueOrDefault(flagKey, PlainBool.False);
 
         if (_settings is not null)
         {
-            string settingsKey = FeatureFlags.ToSettingsKey(flagKey);
+            SettingKey settingsKey = FeatureFlags.ToSettingsKey(flagKey);
+            string storageKey = settingsKey.ToString();
             try
             {
-                if (_settings.ContainsGlobal(settingsKey))
+                if (_settings.ContainsGlobal(storageKey))
                 {
-                    return _settings.GetGlobal(settingsKey, defaultValue);
+                    return PlainBool.From(_settings.GetGlobal(storageKey, defaultValue.Value));
                 }
             }
             catch (Exception)
@@ -62,20 +73,26 @@ public sealed class FeatureFlagEvaluator : IFeatureFlagEvaluator
         return defaultValue;
     }
 
-    private static bool TryParseEnvBoolean(string? raw, out bool value)
+    private static bool TryParseEnvBoolean(PlainString? raw, out PlainBool value)
     {
-        if (string.IsNullOrWhiteSpace(raw))
+        if (raw is not { } rawText)
         {
-            value = false;
+            value = PlainBool.False;
             return false;
         }
 
-        string normalized = raw.Trim();
+        string normalized = rawText.Trim().Value;
+        if (normalized.Length == 0)
+        {
+            value = PlainBool.False;
+            return false;
+        }
+
         if (string.Equals(normalized, "true", StringComparison.OrdinalIgnoreCase)
             || string.Equals(normalized, "1", StringComparison.Ordinal)
             || string.Equals(normalized, "on", StringComparison.OrdinalIgnoreCase))
         {
-            value = true;
+            value = PlainBool.True;
             return true;
         }
 
@@ -83,11 +100,11 @@ public sealed class FeatureFlagEvaluator : IFeatureFlagEvaluator
             || string.Equals(normalized, "0", StringComparison.Ordinal)
             || string.Equals(normalized, "off", StringComparison.OrdinalIgnoreCase))
         {
-            value = false;
+            value = PlainBool.False;
             return true;
         }
 
-        value = false;
+        value = PlainBool.False;
         return false;
     }
 }

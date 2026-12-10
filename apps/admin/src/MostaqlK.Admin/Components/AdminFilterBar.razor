@@ -44,7 +44,7 @@ else
                 <option value="">All sources</option>
                 @foreach (var descriptor in Sources)
                 {
-                    <option value="@descriptor.Id.Value">@descriptor.DisplayNameLatin (@descriptor.Domain)</option>
+                    <option value="@descriptor.Id.ToString()">@descriptor.DisplayNameLatin (@descriptor.Domain)</option>
                 }
             </select>
         </label>

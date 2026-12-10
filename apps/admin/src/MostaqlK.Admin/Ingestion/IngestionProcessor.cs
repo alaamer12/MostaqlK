@@ -2,6 +2,8 @@ using MostaqlK.Admin.Infrastructure.Memory;
 using MostaqlK.Core;
 using MostaqlK.Core.Sources;
 using MostaqlK.Models;
+using MostaqlK.Types.Brands;
+using MostaqlK.Types.Primitives;
 
 namespace MostaqlK.Admin.Ingestion;
 
@@ -44,7 +46,7 @@ public sealed class IngestionProcessor(
 
     public async Task<int> ProcessOneAsync(CancellationToken cancellationToken)
     {
-        if (!signal.IsAcceptingWork || !settings.GetGlobal(SettingsKeys.IsPollingActive, true))
+        if (!signal.IsAcceptingWork.Value || !settings.GetGlobal(SettingsKeys.IsPollingActive, true))
         {
             return 0;
         }
@@ -92,7 +94,7 @@ public sealed class IngestionProcessor(
             Task? heartbeatTask = null;
             try
             {
-                if (!signal.IsAcceptingWork || !settings.GetGlobal(SettingsKeys.IsPollingActive, true))
+                if (!signal.IsAcceptingWork.Value || !settings.GetGlobal(SettingsKeys.IsPollingActive, true))
                 {
                     await TryReleaseAsync(lease, IngestionErrors.Paused(), TimeSpan.FromSeconds(30), cancellationToken);
                     return 1;
@@ -114,13 +116,13 @@ public sealed class IngestionProcessor(
 
                 if (!_enrichments.TryGetValue(source, out var enrichment))
                 {
-                    var error = IngestionErrors.SourceUnknown(source.Value);
+                    var error = IngestionErrors.SourceUnknown(source.ToString());
                     runtime.MarkError(error.Code);
                     await TryReleaseAsync(lease, error, TimeSpan.FromMinutes(10), cancellationToken);
                     return 1;
                 }
 
-                var accessResult = await access.PrepareAsync(source, requireFullEnrichment: true, cancellationToken);
+                var accessResult = await access.PrepareAsync(source, PlainBool.True, cancellationToken);
                 if (accessResult.IsError)
                 {
                     runtime.MarkError(accessResult.Error.Code);
@@ -148,13 +150,13 @@ public sealed class IngestionProcessor(
                     return 1;
                 }
 
-                if (!signal.IsAcceptingWork || !settings.GetGlobal(SettingsKeys.IsPollingActive, true))
+                if (!signal.IsAcceptingWork.Value || !settings.GetGlobal(SettingsKeys.IsPollingActive, true))
                 {
                     await TryReleaseAsync(lease, IngestionErrors.Paused(), TimeSpan.FromSeconds(30), cancellationToken);
                     return 1;
                 }
 
-                accessResult = await access.PrepareAsync(source, requireFullEnrichment: true, cancellationToken);
+                accessResult = await access.PrepareAsync(source, PlainBool.True, cancellationToken);
                 if (accessResult.IsError)
                 {
                     runtime.MarkError(accessResult.Error.Code);
@@ -171,7 +173,7 @@ public sealed class IngestionProcessor(
                 {
                     logger.LogWarning(
                         "Discarded stale ingestion lease for {Source}/{ProjectId} before network access.",
-                        source.Value,
+                        source.ToString(),
                         lease.ProjectId);
                     return 1;
                 }
@@ -245,12 +247,12 @@ public sealed class IngestionProcessor(
                     DateTimeOffset.UtcNow,
                     dueCount,
                     runtime.Settings);
-                var commit = await store.CommitAsync(executionLease, details, decision, accessResult.Value, cancellationToken);
+                var commit = await store.CommitAsync(executionLease, details, decision, accessResult.Value.Value, cancellationToken);
                 if (commit.Fenced)
                 {
                     logger.LogWarning(
                         "Discarded stale ingestion result for {Source}/{ProjectId}; fencing token no longer matches.",
-                        source.Value,
+                        source.ToString(),
                         lease.ProjectId);
                     return 1;
                 }
@@ -282,7 +284,7 @@ public sealed class IngestionProcessor(
                     }),
                     cancellationToken);
 
-                signal.Pulse(1);
+                signal.Pulse();
                 return 1;
             }
             catch (OperationCanceledException)
@@ -310,7 +312,7 @@ public sealed class IngestionProcessor(
                 runtime.MarkError(error.Code);
                 logger.LogWarning(
                     "Ingestion worker retained {Source}/{ProjectId} as retryable after {ErrorCode}.",
-                    source.Value,
+                    source.ToString(),
                     lease.ProjectId,
                     error.Code);
                 if (executionLease is null)
@@ -363,7 +365,7 @@ public sealed class IngestionProcessor(
                 {
                     logger.LogWarning(
                         "Ingestion lease for {Source}/{ProjectId} could not be renewed; cancelling execution before commit.",
-                        lease.Source.Value,
+                        lease.Source.ToString(),
                         lease.ProjectId);
                     heartbeatCts.Cancel();
                     return;
@@ -397,7 +399,7 @@ public sealed class IngestionProcessor(
         {
             logger.LogWarning(
                 "Could not checkpoint ingestion failure for {Source}/{ProjectId}; lease expiry will recover it ({ErrorCode}).",
-                lease.Source.Value,
+                lease.Source.ToString(),
                 lease.ProjectId,
                 error.Code);
         }
@@ -417,7 +419,7 @@ public sealed class IngestionProcessor(
         {
             logger.LogWarning(
                 "Could not release ingestion lease for {Source}/{ProjectId}; lease expiry will recover it ({ErrorCode}).",
-                lease.Source.Value,
+                lease.Source.ToString(),
                 lease.ProjectId,
                 error.Code);
         }

@@ -12,6 +12,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\..\src\MostaqlK.Admin\MostaqlK.Admin.csproj" />
+    <ProjectReference Include="..\..\..\..\packages\MostaqlK.Types\MostaqlK.Types.csproj" />
   </ItemGroup>
 
   <ItemGroup>

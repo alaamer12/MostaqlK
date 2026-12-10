@@ -2,8 +2,9 @@ using MostaqlK.Core.Conventions;
 using MostaqlK.Core.Formatting;
 using MostaqlK.Core.Languages;
 using MostaqlK.Core.Sources;
-using MostaqlK.Core.Types.Brands;
 using MostaqlK.Models;
+using MostaqlK.Types.Brands;
+using MostaqlK.Types.Primitives;
 
 namespace MostaqlK.Features.Projects.ViewModels;
 
@@ -79,10 +80,10 @@ public static class DetailSchemaRenderer
     /// <summary>Keys the host renders as whole sections rather than as label/value rows.</summary>
     private static readonly HashSet<string> StructuralKeys =
     [
-        FieldKey.Title.Value,
-        FieldKey.Description.Value,
-        FieldKey.Skills.Value,
-        FieldKey.Attachments.Value,
+        FieldKey.Title.ToString(),
+        FieldKey.Description.ToString(),
+        FieldKey.Skills.ToString(),
+        FieldKey.Attachments.ToString(),
     ];
 
     /// <summary>
@@ -103,15 +104,15 @@ public static class DetailSchemaRenderer
         LanguageTag language,
         LanguageDictionaryService? dictionary = null)
     {
-        if (Presence.IsBlank(section) || !SectionKey.TryFrom(section, out SectionKey sectionKey))
+        if (Presence.IsBlank(section) || !SectionKey.TryFrom(PlainString.From(section), out SectionKey sectionKey))
         {
             return section;
         }
 
         LanguageDictionaryService service = dictionary ?? LanguageDictionaryService.Default;
-        LabelKey labelKey = LabelKey.From($"section.{sectionKey.Value}");
+        LabelKey labelKey = LabelKey.From(PlainString.From($"section.{sectionKey.ToString()}"));
         string resolved = service.ResolveLabel(labelKey, language);
-        return string.Equals(resolved, labelKey.Value, StringComparison.Ordinal)
+        return string.Equals(resolved, labelKey.ToString(), StringComparison.Ordinal)
             ? section
             : resolved;
     }

@@ -9,7 +9,8 @@ using MostaqlK.Core.Conventions;
 using MostaqlK.Core.Primitives;
 using MostaqlK.Core.Shorthands;
 using MostaqlK.Core.Sources;
-using MostaqlK.Core.Types.Brands;
+using MostaqlK.Types.Brands;
+using MostaqlK.Types.Primitives;
 
 namespace MostaqlK.Admin.Analytics;
 
@@ -212,7 +213,7 @@ internal static class ProjectionFactMapper
             SourceRegistry? registry)
     {
         ISourceDescriptor? descriptor = registry is not null
-            && SourceId.TryFrom(source, out SourceId parsedId)
+            && SourceId.TryFrom(PlainString.From(source), out SourceId parsedId)
             && registry.TryGet(parsedId, out ISourceDescriptor? found)
             ? found
             : null;
@@ -223,7 +224,7 @@ internal static class ProjectionFactMapper
             ignoreCase: true);
         CurrencyIso defaultCurrency = descriptor?.Currency ?? CurrencyIso.Usd;
         LanguageTag primaryLanguage = descriptor?.PrimaryLanguage ?? LanguageTag.Arabic;
-        SourceId resolvedSource = SourceId.TryFrom(source, out SourceId validSource)
+        SourceId resolvedSource = SourceId.TryFrom(PlainString.From(source), out SourceId validSource)
             ? validSource
             : SourceId.LegacyDefaultSource;
 
@@ -244,7 +245,7 @@ internal static class ProjectionFactMapper
             : CanonicalLineageMapping.ToBudgetShapeCode(normalized.Value.Shape);
         string? currencyIso = hasPersistedShape
             ? Presence.NullIfBlank(persistedCurrencyIso)
-            : normalized.Value.Currency?.Value;
+            : normalized.Value.Currency?.ToString();
         string billingUnit = hasPersistedShape
             ? Presence.NullIfBlank(persistedBillingUnit) ?? CanonicalLineageMapping.ToBillingUnitCode(normalized.Value.Unit)
             : CanonicalLineageMapping.ToBillingUnitCode(normalized.Value.Unit);
@@ -267,7 +268,7 @@ internal static class ProjectionFactMapper
         }
 
         decimal mid = normalized.Value.Midpoint ?? ((minAmount + maxAmount) / 2m);
-        string? band = BudgetBandProfile.ResolveBand(new DecimalRange(minAmount, maxAmount));
+        string? band = BudgetBandProfile.ResolveBand(new DecimalRange(minAmount, maxAmount))?.ToString();
         return (minAmount, maxAmount, mid, band, shape, currencyIso, billingUnit, qualityStatus);
     }
 

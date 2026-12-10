@@ -73,7 +73,7 @@
                                     <option value="all">All sources</option>
                                     @foreach (var source in _sources)
                                     {
-                                        <option value="@source.Id.Value">@source.DisplayNameLatin</option>
+                                        <option value="@source.Id.ToString()">@source.DisplayNameLatin</option>
                                     }
                                 </select>
                             </label>

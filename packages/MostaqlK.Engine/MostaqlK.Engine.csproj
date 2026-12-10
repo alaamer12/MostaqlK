@@ -18,6 +18,10 @@
 	</ItemGroup>
 
 	<ItemGroup>
+		<ProjectReference Include="..\MostaqlK.Types\MostaqlK.Types.csproj" />
+	</ItemGroup>
+
+	<ItemGroup>
 		<PackageReference Include="CommunityToolkit.Mvvm" Version="8.4.2" />
 		<PackageReference Include="Dapper" Version="2.1.89" />
 		<PackageReference Include="HtmlAgilityPack" Version="1.12.4" />

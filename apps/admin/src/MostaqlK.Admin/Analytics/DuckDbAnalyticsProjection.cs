@@ -8,6 +8,7 @@ using MostaqlK.Core.Shorthands;
 using MostaqlK.Core.Sources;
 using MostaqlK.Infrastructure.Database;
 using MostaqlK.Infrastructure.Database.Schema;
+using MostaqlK.Types.Brands;
 
 namespace MostaqlK.Admin.Analytics;
 

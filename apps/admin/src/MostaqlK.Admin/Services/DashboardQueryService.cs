@@ -3,7 +3,8 @@ using MostaqlK.Admin.Contracts;
 using MostaqlK.Admin.Services;
 using MostaqlK.Core;
 using MostaqlK.Core.Sources;
-using MostaqlK.Core.Types.Brands;
+using MostaqlK.Types.Brands;
+using MostaqlK.Types.Primitives;
 
 namespace MostaqlK.Admin.Services;
 
@@ -63,7 +64,7 @@ public sealed class DashboardQueryService(
             {
                 warnings.Add("Date filters use discovered_at (first observation), not exact source publication time.");
                 warnings.Add("Long projected text fields are bounded; source content hashes still cover the complete authoritative row.");
-                if (scope.Cohort != AnalyticsCohort.All.ToWireString())
+                if (scope.Cohort != AnalyticsCohort.All.ToWire().Value)
                 {
                     warnings.Add($"Cohort '{scope.Cohort}' filters first-observed age.");
                 }
@@ -131,7 +132,7 @@ public sealed class DashboardQueryService(
             if (operationId is not null)
             {
                 await operationLog.WriteAsync(new AnalyticsOperationRecord(
-                    operationId, "dashboard-query", null, null, null, null, null, AnalyticsCohort.All.ToWireString(),
+                    operationId, "dashboard-query", null, null, null, null, null, AnalyticsCohort.All.ToWire().Value,
                     0, 0, "error", "query_failed", startedAt, _timeProvider.GetUtcNow(),
                     (long)(_timeProvider.GetUtcNow() - startedAt).TotalMilliseconds), CancellationToken.None).ConfigureAwait(false);
             }
@@ -260,17 +261,17 @@ public sealed class DashboardQueryService(
         IReadOnlyList<SourceId> activeSources = scope.Sources.Count > 0
             ? scope.Sources
             : registry.All.Select(descriptor => descriptor.Id)
-                .OrderBy(id => id.Value, StringComparer.Ordinal)
+                .OrderBy(id => id.ToString(), StringComparer.Ordinal)
                 .ToArray();
 
         var summaries = new List<SourceLineageSummary>(activeSources.Count);
         foreach (SourceId sourceId in activeSources)
         {
             ISourceDescriptor descriptor = registry.Get(sourceId);
-            countsBySource.TryGetValue(sourceId.Value, out var counts);
+            countsBySource.TryGetValue(sourceId.ToString(), out var counts);
             summaries.Add(new SourceLineageSummary(
-                sourceId.Value,
-                descriptor.Currency.Value,
+                sourceId.ToString(),
+                descriptor.Currency.ToString(),
                 counts.Valid,
                 counts.InferredDrift,
                 counts.Unrecoverable,
@@ -282,7 +283,7 @@ public sealed class DashboardQueryService(
     }
 
     private string Currency(string source) =>
-        SourceId.TryFrom(source, out var id) && registry.TryGet(id, out var descriptor)
+        SourceId.TryFrom(PlainString.From(source), out var id) && registry.TryGet(id, out var descriptor)
             ? descriptor.CurrencySuffix
             : "source currency";
 }

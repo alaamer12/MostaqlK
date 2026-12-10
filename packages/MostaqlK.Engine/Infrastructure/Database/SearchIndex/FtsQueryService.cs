@@ -3,6 +3,7 @@ using Microsoft.Data.Sqlite;
 using MostaqlK.Core;
 using MostaqlK.Core.Sources;
 using MostaqlK.Models;
+using MostaqlK.Types.Brands;
 
 namespace MostaqlK.Infrastructure.Database.SearchIndex;
 
@@ -68,7 +69,7 @@ public sealed class FtsQueryService
 
             var results = new List<ProjectSummary>();
             var rows = await connection.QueryAsync<RowMaps.FtsProjectSummaryRow>(
-                new CommandDefinition(sql, new { query = enhancedQuery, source_id = source.Value, limit }, cancellationToken: cancellationToken));
+                new CommandDefinition(sql, new { query = enhancedQuery, source_id = source.ToString(), limit }, cancellationToken: cancellationToken));
             foreach (var row in rows)
             {
                 results.Add(row.ToFtsSummary(_registry));

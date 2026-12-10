@@ -5,6 +5,7 @@ using MostaqlK.Infrastructure.Http;
 using MostaqlK.Models;
 using MostaqlK.Sources.Mostaql;
 using MostaqlK.Sources.Nafezly;
+using MostaqlK.Types.Brands;
 
 namespace MostaqlK.Admin.Tests;
 
@@ -162,23 +163,23 @@ public sealed class EngineRuntimeArchitectureTests
         private readonly Dictionary<string, Dictionary<string, object>> _sources = new(StringComparer.Ordinal);
 
         public T Get<T>(SourceId source, string key, T fallback)
-            => _sources.TryGetValue(source.Value, out var values) && values.TryGetValue(key, out var value)
+            => _sources.TryGetValue(source.ToString(), out var values) && values.TryGetValue(key, out var value)
                 ? (T)value
                 : fallback;
 
         public void Set<T>(SourceId source, string key, T value)
         {
-            if (!_sources.TryGetValue(source.Value, out var values))
+            if (!_sources.TryGetValue(source.ToString(), out var values))
             {
                 values = new Dictionary<string, object>(StringComparer.Ordinal);
-                _sources[source.Value] = values;
+                _sources[source.ToString()] = values;
             }
 
             values[key] = value!;
         }
 
         public bool Contains(SourceId source, string key)
-            => _sources.TryGetValue(source.Value, out var values) && values.ContainsKey(key);
+            => _sources.TryGetValue(source.ToString(), out var values) && values.ContainsKey(key);
 
         public T GetGlobal<T>(string key, T fallback)
             => _global.TryGetValue(key, out var value) ? (T)value : fallback;

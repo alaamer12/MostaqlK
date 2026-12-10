@@ -12,6 +12,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\..\..\..\packages\MostaqlK.Engine\MostaqlK.Engine.csproj" />
+    <ProjectReference Include="..\..\..\..\packages\MostaqlK.Types\MostaqlK.Types.csproj" />
     <Compile Include="..\..\..\maui\Core\Platform\FilePreferences.cs" Link="Platform\FilePreferences.cs" />
     <!-- One copy of the build-time brand contract: the ParserTests gate runs it, and these tests
          prove it still fails when the tree drifts. -->

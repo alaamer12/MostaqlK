@@ -113,7 +113,7 @@ public sealed class WorkerPool
             var page = await _projectRepository.GetBacklogPageAsync(_status.Source, cursor, 100, cancellationToken);
             if (page.IsError)
             {
-                InteractionLogger.Failure("WorkerPool.HydrateBacklog", page.Error, new { Source = _status.Source.Value });
+                InteractionLogger.Failure("WorkerPool.HydrateBacklog", page.Error, new { Source = _status.Source.ToString() });
                 return;
             }
 

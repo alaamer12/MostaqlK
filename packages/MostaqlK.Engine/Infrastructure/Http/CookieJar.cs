@@ -1,4 +1,5 @@
 using MostaqlK.Core.Sources;
+using MostaqlK.Types.Brands;
 
 namespace MostaqlK.Infrastructure.Http;
 
@@ -66,7 +67,7 @@ public sealed class CookieJar : ICookieJar
     private readonly ISourceDescriptor _descriptor;
 
     /// <summary>Generic, source-derived inline env name, e.g. <c>MOSTAQLK_COOKIE_MOSTAQL</c>.</summary>
-    private string GenericInlineEnvVar => "MOSTAQLK_COOKIE_" + _descriptor.Id.Value.ToUpperInvariant();
+    private string GenericInlineEnvVar => "MOSTAQLK_COOKIE_" + _descriptor.Id.ToString().ToUpperInvariant();
 
     /// <summary>Generic, source-derived cookie-file env name, e.g. <c>MOSTAQLK_COOKIE_MOSTAQL_FILE</c>.</summary>
     private string GenericFileEnvVar => GenericInlineEnvVar + "_FILE";

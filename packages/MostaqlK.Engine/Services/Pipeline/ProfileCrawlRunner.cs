@@ -85,7 +85,7 @@ public sealed class ProfileCrawlRunner
             {
                 // Nothing to read it as: no stored username/session. Not a failure, and deliberately
                 // not a row — a user who never linked an account must not appear to have a broken crawl.
-                InteractionLogger.Mark("ProfileCrawl.NotAttempted", "S", new { source = _read.Source.Value });
+                InteractionLogger.Mark("ProfileCrawl.NotAttempted", "S", new { source = _read.Source.ToString() });
                 return;
             }
 
@@ -98,14 +98,14 @@ public sealed class ProfileCrawlRunner
             if (inserted.IsError)
             {
                 InteractionLogger.Failure("ProfileCrawl.Insert", inserted.Error,
-                    new { source = _read.Source.Value, ok = result.Ok, kind = result.ErrorKind });
+                    new { source = _read.Source.ToString(), ok = result.Ok, kind = result.ErrorKind });
                 return;
             }
 
             var pruned = await _snapshots.PruneToNewestAsync(_read.Source, SnapshotsKeptPerSource, cancellationToken);
             if (pruned.IsError)
             {
-                InteractionLogger.Failure("ProfileCrawl.Prune", pruned.Error, new { source = _read.Source.Value });
+                InteractionLogger.Failure("ProfileCrawl.Prune", pruned.Error, new { source = _read.Source.ToString() });
             }
 
             // Counts and shapes only. The field values are the user's profile data and the cookie that
@@ -113,7 +113,7 @@ public sealed class ProfileCrawlRunner
             InteractionLogger.Mark("ProfileCrawl", result.Ok ? "OK" : "E",
                 new
                 {
-                    source = _read.Source.Value,
+                    source = _read.Source.ToString(),
                     fields = result.Fields.Count,
                     kind = result.ErrorKind,
                     status = result.HttpStatus,

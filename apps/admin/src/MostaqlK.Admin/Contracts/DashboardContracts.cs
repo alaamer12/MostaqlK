@@ -1,3 +1,5 @@
+using MostaqlK.Types.Brands;
+
 namespace MostaqlK.Admin.Contracts;
 
 /// <summary>

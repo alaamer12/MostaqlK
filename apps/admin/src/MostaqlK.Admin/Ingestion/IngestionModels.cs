@@ -1,5 +1,6 @@
 using MostaqlK.Core;
 using MostaqlK.Core.Sources;
+using MostaqlK.Types.Brands;
 
 namespace MostaqlK.Admin.Ingestion;
 
@@ -107,13 +108,13 @@ public static class IngestionErrors
 
     public static DomainError SourceIdentityMismatch(SourceId expected, SourceId actual) => new(
         Code: "INGEST-SOURCE-002",
-        InternalMessage: $"Source service returned '{actual.Value}' while processing '{expected.Value}'.",
+        InternalMessage: $"Source service returned '{actual.ToString()}' while processing '{expected.ToString()}'.",
         ExternalMessage: "أعاد المصدر بيانات لهوية مختلفة.",
         FixMessage: "راجع سجل المصدر؛ تم إيقاف هذه المحاولة دون حفظ بيانات مزيفة.");
 
     public static DomainError SessionRequired(SourceId source) => new(
         Code: "INGEST-SESSION-001",
-        InternalMessage: $"Source '{source.Value}' requires an authorized session for full enrichment.",
+        InternalMessage: $"Source '{source.ToString()}' requires an authorized session for full enrichment.",
         ExternalMessage: "يلزم جلسة مصرح بها لإكمال جلب التفاصيل.",
         FixMessage: "احفظ ملف جلسة صالحاً لهذا المصدر ثم أعد المحاولة.");
 

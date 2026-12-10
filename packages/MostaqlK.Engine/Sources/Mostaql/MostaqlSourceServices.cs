@@ -3,6 +3,7 @@ using MostaqlK.Core.Sources;
 using MostaqlK.Infrastructure.Http;
 using MostaqlK.Models;
 using MostaqlK.Sources.Mostaql.Parsing;
+using MostaqlK.Types.Brands;
 
 namespace MostaqlK.Sources.Mostaql;
 

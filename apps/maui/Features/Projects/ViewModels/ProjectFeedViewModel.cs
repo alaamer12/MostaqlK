@@ -1,4 +1,4 @@
-﻿using System.Collections.ObjectModel;
+using System.Collections.ObjectModel;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Microsoft.Extensions.DependencyInjection;
@@ -11,6 +11,7 @@ using MostaqlK.Models;
 using MostaqlK.Services;
 using MostaqlK.Services.Diagnostics;
 using MostaqlK.Services.Pipeline;
+using MostaqlK.Types.Brands;
 using MostaqlK.UI.DesignSystem;
 using MostaqlK.UI.PlatformComponents;
 
@@ -356,7 +357,7 @@ public sealed partial class ProjectFeedViewModel : ObservableObject
         Diag("FeedDiag.VM_Ctor", "A", new
         {
             vm = _vmId,
-            source = _source.Value,
+            source = _source.ToString(),
             warmItems = _store.Peek(_source)?.Items.Count ?? -1,
             warmGen = _store.Peek(_source)?.Generation ?? -1,
             warmQuery = _store.Peek(_source)?.Query,
@@ -439,7 +440,7 @@ public sealed partial class ProjectFeedViewModel : ObservableObject
     /// <summary>Fire-and-forget re-enqueue of the current source's refresh; the store coalesces bursts and runs the queries off the UI path.</summary>
     private void RequestStoreRefresh(string reason)
     {
-        Diag("FeedDiag.ReEnqueue", reason, new { vm = _vmId, source = _source.Value, query = EffectiveQuery });
+        Diag("FeedDiag.ReEnqueue", reason, new { vm = _vmId, source = _source.ToString(), query = EffectiveQuery });
         _ = _store.RefreshAsync(_source, EffectiveQuery);
     }
 
@@ -456,7 +457,7 @@ public sealed partial class ProjectFeedViewModel : ObservableObject
         var active = _globalStatus.ActiveSource;
         if ((e.PropertyName is null or "" or nameof(GlobalAppStatusService.ActiveSource)) && active != _source)
         {
-            Diag("FeedDiag.Repoint", e.PropertyName ?? "all", new { vm = _vmId, from = _source.Value, to = active.Value });
+            Diag("FeedDiag.Repoint", e.PropertyName ?? "all", new { vm = _vmId, from = _source.ToString(), to = active.ToString() });
             SwitchSource(active);
         }
     }
@@ -482,7 +483,7 @@ public sealed partial class ProjectFeedViewModel : ObservableObject
         Diag("FeedDiag.SwitchSource", "A", new
         {
             vm = _vmId,
-            to = source.Value,
+            to = source.ToString(),
             rowsBefore = Projects.Count,
             warmItems = _store.Peek(source)?.Items.Count ?? -1,
             warmGen = _store.Peek(source)?.Generation ?? -1,
@@ -529,8 +530,8 @@ public sealed partial class ProjectFeedViewModel : ObservableObject
             Diag("FeedDiag.BatchSkipped", "B", new
             {
                 vm = _vmId,
-                batchSource = snapshot.Source.Value,
-                mySource = _source.Value,
+                batchSource = snapshot.Source.ToString(),
+                mySource = _source.ToString(),
                 gen = snapshot.Generation,
             });
             return;
@@ -548,7 +549,7 @@ public sealed partial class ProjectFeedViewModel : ObservableObject
             Diag("FeedDiag.ApplyDropped", "A", new
             {
                 vm = _vmId,
-                source = snapshot.Source.Value,
+                source = snapshot.Source.ToString(),
                 gen = snapshot.Generation,
                 lastAppliedGen = _lastAppliedGeneration,
                 items = snapshot.Items.Count,
@@ -570,7 +571,7 @@ public sealed partial class ProjectFeedViewModel : ObservableObject
         Diag("FeedDiag.Apply", snapshot.IsProvisional ? "prov" : (snapshot.Error is null ? "ok" : "err"), new
         {
             vm = _vmId,
-            source = snapshot.Source.Value,
+            source = snapshot.Source.ToString(),
             gen = snapshot.Generation,
             query = snapshot.Query,
             search = SearchQuery,
@@ -664,7 +665,7 @@ public sealed partial class ProjectFeedViewModel : ObservableObject
         {
             vm = _vmId,
             gen = snapshot.Generation,
-            src = snapshot.Source.Value,
+            src = snapshot.Source.ToString(),
             reorder,
             before = prevIds.Count,
             after = ordered.Count,
@@ -832,7 +833,7 @@ public sealed partial class ProjectFeedViewModel : ObservableObject
         Diag("FeedDiag.ApplyEnd", "A", new
         {
             vm = _vmId,
-            source = _source.Value,
+            source = _source.ToString(),
             gen = snapshot.Generation,
             rowsAfter = Projects.Count,
             tracked = TrackedCount,
@@ -889,7 +890,7 @@ public sealed partial class ProjectFeedViewModel : ObservableObject
         Diag("FeedDiag.Load", "A", new
         {
             vm = _vmId,
-            source = _source.Value,
+            source = _source.ToString(),
             query = EffectiveQuery,
             rows = Projects.Count,
             navStack = Shell.Current?.Navigation.NavigationStack.Count ?? -1,
@@ -904,7 +905,7 @@ public sealed partial class ProjectFeedViewModel : ObservableObject
     {
         SearchQuery = query ?? string.Empty;
         _reorderPending = true; // a query result page is ranked by relevance
-        Diag("FeedDiag.Search", "A", new { vm = _vmId, source = _source.Value, query, rows = Projects.Count });
+        Diag("FeedDiag.Search", "A", new { vm = _vmId, source = _source.ToString(), query, rows = Projects.Count });
         // The search page is the store's bounded FTS pass (hard LIMIT now — the raw MATCH set was
         // unbounded before this wave). No DB call from the renderer.
         return _store.RefreshAsync(_source, EffectiveQuery);
@@ -915,7 +916,7 @@ public sealed partial class ProjectFeedViewModel : ObservableObject
     {
         SearchQuery = string.Empty;
         _reorderPending = true;
-        Diag("FeedDiag.ClearSearch", "A", new { vm = _vmId, source = _source.Value, rows = Projects.Count });
+        Diag("FeedDiag.ClearSearch", "A", new { vm = _vmId, source = _source.ToString(), rows = Projects.Count });
         return _store.RefreshAsync(_source, null);
     }
 
@@ -1028,7 +1029,7 @@ public sealed partial class ProjectFeedViewModel : ObservableObject
         // Deferred DB truth through the last-wins queue — without the eventual write the next
         // refined CountTracked would resurrect every row still unread in the store (the historic
         // "badge jumps back to 7" bug the comment in the old async version documented).
-        DeferredPreferences.Enqueue($"read:all:{_source.Value}", async () =>
+        DeferredPreferences.Enqueue($"read:all:{_source.ToString()}", async () =>
         {
             var result = await _projectRepository.MarkAllAsReadAsync(_source);
             if (!result.IsOk)
@@ -1065,13 +1066,13 @@ public sealed partial class ProjectFeedViewModel : ObservableObject
             Diag("FeedDiag.OpenProject", "A", new
             {
                 vm = _vmId,
-                source = identity.Source.Value,
+                source = identity.Source.ToString(),
                 projectId = identity.ProjectId,
-                mySource = _source.Value,
+                mySource = _source.ToString(),
                 rows = Projects.Count,
                 route = AppRoutes.ProjectDetails(identity.Source, identity.ProjectId).Path,
             });
-            DeferredPreferences.Enqueue($"read:{identity.Source.Value}:{identity.ProjectId}", async () =>
+            DeferredPreferences.Enqueue($"read:{identity.Source.ToString()}:{identity.ProjectId}", async () =>
             {
                 var result = await _projectRepository.MarkAsReadAsync(identity);
                 if (!result.IsOk)

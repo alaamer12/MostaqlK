@@ -1,5 +1,6 @@
 using MostaqlK.Core;
 using MostaqlK.Core.Sources;
+using MostaqlK.Types.Brands;
 
 namespace MostaqlK.Services;
 
@@ -38,7 +39,7 @@ public sealed class ProfileAvatarStore(string avatarDirectory) : IProfileAvatarS
     private const string FileNameTemplate = "avatar_{0}";
 
     private string FilePathFor(SourceId source) =>
-        Path.Combine(_avatarDirectory, string.Format(FileNameTemplate, source.Value) + ".img");
+        Path.Combine(_avatarDirectory, string.Format(FileNameTemplate, source.ToString()) + ".img");
 
     public string? TryGetPhotoPath(SourceId source)
     {

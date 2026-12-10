@@ -10,12 +10,12 @@ using MostaqlK.Core;
 using MostaqlK.Core.Business;
 using MostaqlK.Core.Primitives;
 using MostaqlK.Core.Sources;
-using MostaqlK.Core.Types.Brands;
 using MostaqlK.Infrastructure.Database;
 using MostaqlK.Models;
 using MostaqlK.Services.Diagnostics;
 using MostaqlK.Sources.Mostaql;
 using MostaqlK.Sources.Nafezly;
+using MostaqlK.Types.Brands;
 
 namespace MostaqlK.Admin.Tests;
 
@@ -81,7 +81,7 @@ public sealed class MultiSourceLineageTests : IDisposable
             _registry,
             now);
         Assert.True(allResult.IsOk);
-        Assert.Equal(AnalyticsCohort.All.ToWireString(), allResult.Value.Cohort);
+        Assert.Equal(AnalyticsCohort.All.ToWire().Value, allResult.Value.Cohort);
         Assert.Null(allResult.Value.CohortCutoffUtc);
 
         Result<AnalyticsScope> observed14Result = AnalyticsQueryValidator.Validate(
@@ -89,7 +89,7 @@ public sealed class MultiSourceLineageTests : IDisposable
             _registry,
             now);
         Assert.True(observed14Result.IsOk);
-        Assert.Equal(AnalyticsCohort.Observed14.ToWireString(), observed14Result.Value.Cohort);
+        Assert.Equal(AnalyticsCohort.Observed14.ToWire().Value, observed14Result.Value.Cohort);
         Assert.Equal(now.AddDays(-14), observed14Result.Value.CohortCutoffUtc);
 
         Result<AnalyticsScope> observed21Result = AnalyticsQueryValidator.Validate(
@@ -97,7 +97,7 @@ public sealed class MultiSourceLineageTests : IDisposable
             _registry,
             now);
         Assert.True(observed21Result.IsOk);
-        Assert.Equal(AnalyticsCohort.Observed21.ToWireString(), observed21Result.Value.Cohort);
+        Assert.Equal(AnalyticsCohort.Observed21.ToWire().Value, observed21Result.Value.Cohort);
         Assert.Equal(now.AddDays(-21), observed21Result.Value.CohortCutoffUtc);
 
         foreach (string badCohort in new[] { "", "   ", "observed7", "1", "999" })
@@ -462,7 +462,7 @@ public sealed class MultiSourceLineageTests : IDisposable
         Assert.True(freelancersDash.IsOk, freelancersDash.IsError ? freelancersDash.Error.ToString() : null);
         SeriesDataset qualityMix = Assert.Single(freelancersDash.Value.Data.Series, s => s.Label == "5.0★ rating (%)");
         Assert.Equal(
-            BudgetBandProfile.Profiles.Select(p => BudgetBandProfile.ResolveLabel(p.BandKey, LanguageTag.English)).ToArray(),
+            BudgetBandProfile.Profiles.Select(p => BudgetBandProfile.ResolveLabel(p.BandKey, LanguageTag.English).Value).ToArray(),
             qualityMix.Points.Select(p => p.Label).ToArray());
     }
 

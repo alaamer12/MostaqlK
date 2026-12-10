@@ -23,7 +23,7 @@ public static partial class SettingsCatalog
         IReadOnlyList<ISourceSettingsContribution> contributions,
         IReadOnlyList<SettingsDescriptor>? baseLayer = null)
     {
-        var ctx = LayerContext.For(source.Id.Value);
+        var ctx = LayerContext.For(source.Id.ToString());
         var rows = new Dictionary<string, List<LayerRegistration<SettingsDescriptor>>>();
 
         void Register(LayerKey key, SettingsDescriptor d)
@@ -45,7 +45,7 @@ public static partial class SettingsCatalog
         var patches = new List<LayerRegistration<SettingsDescriptorPatch>>();
         foreach (var c in contributions)
         {
-            var key = LayerKey.For(LayerAxis.Source, c.Source.Value);
+            var key = LayerKey.For(LayerAxis.Source, c.Source.ToString());
             foreach (var d in c.Adds)
             {
                 Register(key, d);

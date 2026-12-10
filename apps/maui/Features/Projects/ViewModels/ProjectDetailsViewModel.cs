@@ -1,4 +1,4 @@
-﻿using System.Collections.ObjectModel;
+using System.Collections.ObjectModel;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using MostaqlK.Core.Formatting;
@@ -10,6 +10,7 @@ using MostaqlK.Models;
 using MostaqlK.Services;
 using MostaqlK.Services.Diagnostics;
 using MostaqlK.Services.Pipeline;
+using MostaqlK.Types.Brands;
 using MostaqlK.UI.DesignSystem.Badges;
 using MostaqlK.UI.PlatformComponents;
 
@@ -415,7 +416,7 @@ public sealed partial class ProjectDetailsViewModel : ObservableObject
 
         var identity = new SourceProjectId(details.Source, details.ProjectId);
         _store.ApplyOptimisticRead(identity.Source, identity.ProjectId);
-        DeferredPreferences.Enqueue($"read:{identity.Source.Value}:{identity.ProjectId}", async () =>
+        DeferredPreferences.Enqueue($"read:{identity.Source.ToString()}:{identity.ProjectId}", async () =>
         {
             var result = await _projectRepository.MarkAsReadAsync(identity);
             if (!result.IsOk)

@@ -1,6 +1,6 @@
 using System.Collections.Frozen;
 using MostaqlK.Core.Conventions;
-using MostaqlK.Core.Types.Brands;
+using MostaqlK.Types.Brands;
 
 namespace MostaqlK.Core.Languages;
 
@@ -25,12 +25,12 @@ public sealed class LanguagePack : ILanguagePack
         IReadOnlyDictionary<string, LexicalNumericRule>? durationWordDays = null,
         IReadOnlyDictionary<string, DurationUnitScale>? durationUnitScales = null)
     {
-        if (Presence.IsBlank(tag.Value))
+        if (Presence.IsBlank(tag.ToString()))
         {
             throw new ArgumentException("Language pack tag must be non-blank.", nameof(tag));
         }
 
-        if (parentOverride is { } parent && Presence.IsBlank(parent.Value))
+        if (parentOverride is { } parent && Presence.IsBlank(parent.ToString()))
         {
             throw new ArgumentException("Parent override tag must be non-blank when specified.", nameof(parentOverride));
         }

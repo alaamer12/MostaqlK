@@ -331,9 +331,9 @@
             return;
         }
 
-        if (SourceId.TryFrom(SourceParameter.Trim(), out var sourceId) && SourceRegistry.Contains(sourceId))
+        if (SourceId.TryFrom(PlainString.From(SourceParameter.Trim()), out var sourceId) && SourceRegistry.Contains(sourceId))
         {
-            _source = sourceId.Value;
+            _source = sourceId.ToString();
         }
         else
         {

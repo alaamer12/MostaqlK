@@ -2,6 +2,7 @@ using MostaqlK.Core.Notifications;
 using MostaqlK.Core.Platform;
 using MostaqlK.Core.Sources;
 using MostaqlK.Services.Diagnostics;
+using MostaqlK.Types.Brands;
 
 namespace MostaqlK.Infrastructure.Notifications;
 
@@ -47,7 +48,7 @@ internal static class ToastBrandingResolver
         }
         catch (Exception ex)
         {
-            InteractionLogger.Fault("ToastBrandingResolver.For", ex, new { Source = source.Value });
+            InteractionLogger.Fault("ToastBrandingResolver.For", ex, new { Source = source.ToString() });
             return ToastBrandVisual.Neutral(ToastBranding.ToFileUri(AppLogoPath));
         }
     }

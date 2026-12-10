@@ -1,6 +1,8 @@
 using MostaqlK.Core.Sources;
 using MostaqlK.Models;
 using MostaqlK.Services.Diagnostics;
+using MostaqlK.Types.Brands;
+using MostaqlK.Types.Primitives;
 
 namespace MostaqlK.Services;
 
@@ -41,7 +43,7 @@ public static class NotificationProbe
         for (var i = 0; i < args.Length - 1; i++)
         {
             if (string.Equals(args[i], Argument, StringComparison.OrdinalIgnoreCase)
-                && SourceId.TryFrom(args[i + 1], out var named))
+                && SourceId.TryFrom(PlainString.From(args[i + 1]), out var named))
             {
                 return named;
             }
@@ -67,7 +69,7 @@ public static class NotificationProbe
             return false;
         }
 
-        var site = descriptor?.Domain ?? source.Value;
+        var site = descriptor?.Domain ?? source.ToString();
         var project = new ProjectSummary
         {
             Source = source,
@@ -88,16 +90,16 @@ public static class NotificationProbe
                 // make a dev probe a minute-long wait. FlushNow is the same path the app shutdown uses,
                 // so nothing is bypassed — only the clock is.
                 grouper?.FlushNow();
-                InteractionLogger.Mark("NotificationProbe.Run", "A", new { Source = source.Value });
+                InteractionLogger.Mark("NotificationProbe.Run", "A", new { Source = source.ToString() });
                 return true;
             }
 
-            InteractionLogger.Mark("NotificationProbe.Run", "B", new { Source = source.Value, Error = result.Error.ToString() });
+            InteractionLogger.Mark("NotificationProbe.Run", "B", new { Source = source.ToString(), Error = result.Error.ToString() });
             return false;
         }
         catch (Exception ex)
         {
-            InteractionLogger.Fault("NotificationProbe.Run", ex, new { Source = source.Value });
+            InteractionLogger.Fault("NotificationProbe.Run", ex, new { Source = source.ToString() });
             return false;
         }
     }

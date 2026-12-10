@@ -1,6 +1,7 @@
 using MostaqlK.Core.Navigation;
 using MostaqlK.Core.Sources;
 using MostaqlK.Features.Settings.ViewModels;
+using MostaqlK.Types.Brands;
 
 namespace MostaqlK.Features.Settings.Views.Layouts;
 

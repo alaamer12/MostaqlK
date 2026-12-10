@@ -1,4 +1,5 @@
 using MostaqlK.Core.Sources;
+using MostaqlK.Types.Brands;
 
 namespace MostaqlK.Features.Settings;
 
@@ -74,7 +75,7 @@ public static class SettingsScopeHarvest
                 }
 
                 settings.SetGlobal(key, ReadAs(settings, kind, source, key));
-                moved.Add($"{key}<{source.Value}");
+                moved.Add($"{key}<{source.ToString()}");
                 break;
             }
         }

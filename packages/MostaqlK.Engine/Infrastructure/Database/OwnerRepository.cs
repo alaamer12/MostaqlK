@@ -4,6 +4,7 @@ using MostaqlK.Core;
 using MostaqlK.Core.Primitives;
 using MostaqlK.Core.Sources;
 using MostaqlK.Models;
+using MostaqlK.Types.Brands;
 
 namespace MostaqlK.Infrastructure.Database;
 
@@ -61,7 +62,7 @@ public sealed class OwnerRepository : IOwnerRepository
                     ongoing_communications_count = excluded.ongoing_communications_count;
                 """;
             command.Parameters.AddWithValue("@owner_id", InternalId(owner));
-            command.Parameters.AddWithValue("@source_id", owner.Source.Value);
+            command.Parameters.AddWithValue("@source_id", owner.Source.ToString());
             command.Parameters.AddWithValue("@name", owner.Name);
             command.Parameters.AddWithValue("@profile_url", owner.ProfileUrl is null ? DBNull.Value : owner.ProfileUrl);
             command.Parameters.AddWithValue("@avatar_url", owner.AvatarUrl is null ? DBNull.Value : owner.AvatarUrl);
@@ -99,7 +100,7 @@ public sealed class OwnerRepository : IOwnerRepository
             var row = await connection.QueryFirstOrDefaultAsync<RowMaps.OwnerRow>(
                 new CommandDefinition(sql, new
                 {
-                    source = source.Value,
+                    source = source.ToString(),
                     owner_id = _registry.ToInternalId(new SourceProjectId(source, ownerId)),
                 }, cancellationToken: cancellationToken));
             if (row is null)
@@ -123,7 +124,7 @@ public sealed class OwnerRepository : IOwnerRepository
             using var connection = _connectionFactory.CreateConnection();
             using var command = connection.CreateCommand();
             command.CommandText = "DELETE FROM owners WHERE source_id = @source AND owner_id BETWEEN @min_id AND @max_id;";
-            command.Parameters.AddWithValue("@source", source.Value);
+            command.Parameters.AddWithValue("@source", source.ToString());
             command.Parameters.AddWithValue("@min_id", _registry.ToInternalId(new SourceProjectId(source, minOwnerId)));
             command.Parameters.AddWithValue("@max_id", _registry.ToInternalId(new SourceProjectId(source, maxOwnerId)));
 

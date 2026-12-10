@@ -1,9 +1,10 @@
-﻿using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Maui.Controls.Shapes;
 using MostaqlK.Core.Navigation;
 using MostaqlK.Core.Sources;
 using MostaqlK.Services;
 using MostaqlK.Services.Diagnostics;
+using MostaqlK.Types.Brands;
 using MostaqlK.UI.DesignSystem.BrandTokens;
 
 namespace MostaqlK.UI.PlatformComponents.SourceRail;
@@ -531,7 +532,7 @@ public partial class SourceRail : ContentView
                 // the optimistic paint the reveal animates over.
                 MostaqlK.Services.SourceMorph.DeferSet(
                     IPlatformApplication.Current?.Services.GetService<ISettingsRepository>(),
-                    SettingsKeys.IsDarkMode,
+                    MostaqlK.Types.Brands.SettingKey.From(MostaqlK.Types.Primitives.PlainString.From(SettingsKeys.IsDarkMode)),
                     isDark);
 
                 if (Application.Current is { } app)

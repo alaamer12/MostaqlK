@@ -10,6 +10,8 @@ using MostaqlK.Infrastructure.Http;
 using MostaqlK.Models;
 using MostaqlK.Services.Pipeline;
 using MostaqlK.Sources.Mostaql;
+using MostaqlK.Types.Brands;
+using MostaqlK.Types.Primitives;
 
 namespace MostaqlK.Engine.Tests;
 
@@ -610,7 +612,7 @@ public sealed class HardeningTests
             var repository = new ProjectRepository(factory, registry);
             var first = new SourceProjectId(SourceId.Mostaql, 1001);
             var second = new SourceProjectId(SourceId.Mostaql, 1002);
-            var otherSource = new SourceProjectId(SourceId.From("nafezly"), 1001);
+            var otherSource = new SourceProjectId(SourceId.From(PlainString.From("nafezly")), 1001);
             Assert.True((await repository.AddToBacklogAsync(first)).IsOk);
             Assert.True((await repository.AddToBacklogAsync(second)).IsOk);
             Assert.True((await repository.AddToBacklogAsync(otherSource)).IsOk);

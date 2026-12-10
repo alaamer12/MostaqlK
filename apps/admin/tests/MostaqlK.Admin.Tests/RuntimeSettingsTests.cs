@@ -9,6 +9,7 @@ using MostaqlK.Core.Sources;
 using MostaqlK.Infrastructure.Http;
 using MostaqlK.Models;
 using MostaqlK.Sources.Mostaql;
+using MostaqlK.Types.Brands;
 using MudBlazor;
 using MudBlazor.Services;
 

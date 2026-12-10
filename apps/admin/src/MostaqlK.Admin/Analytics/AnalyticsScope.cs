@@ -5,7 +5,8 @@ using MostaqlK.Core.Business;
 using MostaqlK.Core.Conventions;
 using MostaqlK.Core.Primitives;
 using MostaqlK.Core.Sources;
-using MostaqlK.Core.Types.Brands;
+using MostaqlK.Types.Brands;
+using MostaqlK.Types.Primitives;
 
 namespace MostaqlK.Admin.Analytics;
 
@@ -46,7 +47,7 @@ public sealed record AnalyticsScope(
 
     public string SourceValue => Sources.Count == 0
         ? "all"
-        : string.Join(",", Sources.Select(source => source.Value));
+        : string.Join(",", Sources.Select(source => source.ToString()));
 
     public IReadOnlyList<AnalyticsParameter> Parameters()
     {
@@ -57,7 +58,7 @@ public sealed record AnalyticsScope(
         };
         for (int index = 0; index < Sources.Count; index++)
         {
-            parameters.Add(new($"$source_{index}", Sources[index].Value));
+            parameters.Add(new($"$source_{index}", Sources[index].ToString()));
         }
 
         if (CohortCutoffUtc is { } cutoff)
@@ -243,7 +244,7 @@ public static class AnalyticsQueryValidator
             return Result<AnalyticsScope>.Err(AnalyticsErrors.InvalidCohort(TextNormalization.CanonicalKey(query.Cohort)));
         }
 
-        string cohort = parsedCohort.ToWireString();
+        string cohort = parsedCohort.ToWire().Value;
         DateTimeOffset? cutoff = parsedCohort switch
         {
             AnalyticsCohort.All => null,
@@ -302,13 +303,13 @@ public static class AnalyticsQueryValidator
 
     private static Result<string> ValidatePage(string? page)
     {
-        if (!AdminPageKey.TryFrom(page, out AdminPageKey pageKey))
+        if (!AdminPageKey.TryFrom(PlainString.From(page), out AdminPageKey pageKey))
         {
             return Result<string>.Err(AnalyticsErrors.InvalidPage(page ?? string.Empty));
         }
 
-        return AdminPages.All.Any(definition => definition.Key == pageKey.Value)
-            ? Result<string>.Ok(pageKey.Value)
+        return AdminPages.All.Any(definition => definition.Key == pageKey.ToString())
+            ? Result<string>.Ok(pageKey.ToString())
             : Result<string>.Err(AnalyticsErrors.InvalidPage(page ?? string.Empty));
     }
 
@@ -321,7 +322,7 @@ public static class AnalyticsQueryValidator
 
         if (!Presence.IsBlank(legacySource))
         {
-            if (!SourceId.TryFrom(legacySource, out var sourceId) || !registry.Contains(sourceId))
+            if (!SourceId.TryFrom(PlainString.From(legacySource), out var sourceId) || !registry.Contains(sourceId))
             {
                 return Result<IReadOnlyList<SourceId>>.Err(AnalyticsErrors.InvalidSource(legacySource!));
             }
@@ -338,7 +339,7 @@ public static class AnalyticsQueryValidator
                     continue;
                 }
 
-                if (!SourceId.TryFrom(raw, out var sourceId) || !registry.Contains(sourceId))
+                if (!SourceId.TryFrom(PlainString.From(raw), out var sourceId) || !registry.Contains(sourceId))
                 {
                     return Result<IReadOnlyList<SourceId>>.Err(AnalyticsErrors.InvalidSource(raw!));
                 }
@@ -348,7 +349,7 @@ public static class AnalyticsQueryValidator
         }
 
         return Result<IReadOnlyList<SourceId>>.Ok(
-            seen.OrderBy(id => id.Value, StringComparer.Ordinal).ToArray());
+            seen.OrderBy(id => id.ToString(), StringComparer.Ordinal).ToArray());
     }
 
     private static Result<(DateTimeOffset From, DateTimeOffset To)> ValidateDates(
@@ -490,10 +491,10 @@ public static class AnalyticsQueryValidator
         }
         else if (key == "budget_band")
         {
-            if (!BudgetBandKey.TryFrom(value, out BudgetBandKey bandKey)
+            if (!BudgetBandKey.TryFrom(PlainString.From(value), out BudgetBandKey bandKey)
                 || !BudgetBandProfile.Profiles.Any(profile => profile.BandKey == bandKey))
             {
-                reason = $"Filter 'budget_band' must be {BudgetBandProfile.Lt100}, {BudgetBandProfile.Band100To499}, {BudgetBandProfile.Band500To999}, or {BudgetBandProfile.Gte1000}.";
+                reason = $"Filter 'budget_band' must be {BudgetBandKey.Lt100}, {BudgetBandKey.Band100To499}, {BudgetBandKey.Band500To999}, or {BudgetBandKey.Gte1000}.";
                 return false;
             }
         }

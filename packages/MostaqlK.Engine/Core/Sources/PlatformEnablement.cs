@@ -1,12 +1,15 @@
+using MostaqlK.Types.Brands;
+using MostaqlK.Types.Primitives;
+
 namespace MostaqlK.Core.Sources;
 
 /// <summary>What the caller asked for and whether the system allowed it.</summary>
-/// <param name="Applied">False when the write was refused (the invariant below).</param>
+/// <param name="Applied"><see cref="PlainBool.False"/> when the write was refused (the invariant below).</param>
 /// <param name="ReasonKey">
 /// A stable key the UI maps to Arabic copy — never a user-facing sentence, because the row that owns
 /// the copy is a descriptor, not this class.
 /// </param>
-public readonly record struct PlatformEnablementResult(bool Applied, string? ReasonKey);
+public readonly record struct PlatformEnablementResult(PlainBool Applied, NonEmptyString? ReasonKey);
 
 /// <summary>
 /// Which platforms are switched on, and the one invariant that keeps the app from switching itself
@@ -30,7 +33,10 @@ public readonly record struct PlatformEnablementResult(bool Applied, string? Rea
 public sealed class PlatformEnablement
 {
     private const char Separator = ',';
-    public const string ReasonLastEnabledPlatform = "last-enabled-platform";
+
+    /// <summary>Stable reason key returned when attempting to disable the last enabled platform.</summary>
+    public static NonEmptyString ReasonLastEnabledPlatform { get; } =
+        NonEmptyString.From(PlainString.From("last-enabled-platform"));
 
     private readonly ISettingsRepository _settings;
     private readonly SourceRegistry _registry;
@@ -70,7 +76,7 @@ public sealed class PlatformEnablement
     /// Enables or disables one platform. Refuses the write that would leave zero enabled platforms —
     /// the UI also renders that switch locked, so this is the belt for a stale view or a second window.
     /// </summary>
-    public PlatformEnablementResult TrySetEnabled(SourceId source, bool enabled)
+    public PlatformEnablementResult TrySetEnabled(SourceId source, PlainBool enabled)
     {
         // The invariant belongs to the complete read-check-write transaction. Without this lock two
         // callers can both observe the same last-enabled source and both disable it.
@@ -78,26 +84,26 @@ public sealed class PlatformEnablement
         {
             var disabled = ReadDisabled();
 
-            if (!enabled && !disabled.Contains(source))
+            if (!enabled.Value && !disabled.Contains(source))
             {
                 if (disabled.Count >= AllSources.Count - 1)
                 {
-                    return new PlatformEnablementResult(false, ReasonLastEnabledPlatform);
+                    return new PlatformEnablementResult(PlainBool.False, ReasonLastEnabledPlatform);
                 }
 
                 disabled.Add(source);
             }
-            else if (enabled)
+            else if (enabled.Value)
             {
                 disabled.Remove(source);
             }
             else
             {
-                return new PlatformEnablementResult(true, null); // already disabled: nothing to write
+                return new PlatformEnablementResult(PlainBool.True, null); // already disabled: nothing to write
             }
 
-            _settings.SetGlobal(SettingsKeys.DisabledPlatforms, string.Join(Separator, disabled.Select(id => id.Value).Order(StringComparer.Ordinal)));
-            return new PlatformEnablementResult(true, null);
+            _settings.SetGlobal(SettingsKeys.DisabledPlatforms, string.Join(Separator, disabled.Select(id => id.ToString()).Order(StringComparer.Ordinal)));
+            return new PlatformEnablementResult(PlainBool.True, null);
         }
     }
 
@@ -111,7 +117,7 @@ public sealed class PlatformEnablement
         {
             // Unknown ids are skipped, not fatal: a platform that no longer exists must not take the
             // settings page (or the pipeline) down, and a typo in this key is invisible to users.
-            if (SourceId.TryFrom(token, out var source) && known.Contains(source))
+            if (SourceId.TryFrom(PlainString.From(token), out var source) && known.Contains(source))
             {
                 disabled.Add(source);
             }

@@ -1,5 +1,6 @@
 using System.Windows.Input;
 using MostaqlK.Core.Sources;
+using MostaqlK.Types.Brands;
 
 namespace MostaqlK.UI.PlatformComponents.SettingsRow;
 

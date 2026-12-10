@@ -2,6 +2,7 @@ using Microsoft.Data.Sqlite;
 using MostaqlK.Admin.Persistence;
 using MostaqlK.Core.Primitives;
 using MostaqlK.Infrastructure.Database;
+using MostaqlK.Types.Brands;
 
 namespace MostaqlK.Admin.Analytics;
 

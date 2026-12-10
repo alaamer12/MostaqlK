@@ -1,6 +1,7 @@
 using System.Globalization;
 using MostaqlK.Core.Primitives;
 using MostaqlK.Core.Sources;
+using MostaqlK.Types.Brands;
 
 namespace MostaqlK.Core.Shorthands;
 
@@ -13,7 +14,7 @@ public static class CanonicalEntityKey
     /// Builds the canonical composite key for a project (<c>"{canonicalSourceId}:{siteProjectId}"</c>).
     /// </summary>
     public static string ProjectKey(SourceId sourceId, long siteProjectId) =>
-        $"{sourceId.Value}:{siteProjectId.ToString(CultureInfo.InvariantCulture)}";
+        $"{sourceId.ToString()}:{siteProjectId.ToString(CultureInfo.InvariantCulture)}";
 
     /// <summary>
     /// Builds the canonical composite key for a project (<c>"{canonicalSourceId}:{siteProjectId}"</c>).
@@ -25,7 +26,7 @@ public static class CanonicalEntityKey
     /// Builds the canonical composite key for an owner (<c>"{canonicalSourceId}:owner:{ownerId}"</c>).
     /// </summary>
     public static string OwnerKey(SourceId sourceId, long ownerId) =>
-        $"{sourceId.Value}:owner:{ownerId.ToString(CultureInfo.InvariantCulture)}";
+        $"{sourceId.ToString()}:owner:{ownerId.ToString(CultureInfo.InvariantCulture)}";
 
     /// <summary>
     /// Builds the canonical composite key for an owner (<c>"{canonicalSourceId}:owner:{ownerId}"</c>).

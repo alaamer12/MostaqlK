@@ -2,6 +2,7 @@ using System.Linq;
 using MostaqlK.Core.Sources;
 using MostaqlK.Models;
 using MostaqlK.Services.Diagnostics;
+using MostaqlK.Types.Brands;
 
 namespace MostaqlK.Services;
 
@@ -102,7 +103,7 @@ public sealed class NotificationGrouper : IDisposable
                 continue;
             }
 
-            InteractionLogger.Mark("NotificationGrouper.Flush", "A", new { Reason = "immediate", Source = batch[0].Source.Value, Count = batch.Count });
+            InteractionLogger.Mark("NotificationGrouper.Flush", "A", new { Reason = "immediate", Source = batch[0].Source.ToString(), Count = batch.Count });
             OnFlush?.Invoke(batch);
         }
     }
@@ -134,7 +135,7 @@ public sealed class NotificationGrouper : IDisposable
             }
 
             flushed += batch.Count;
-            InteractionLogger.Mark("NotificationGrouper.Flush", "A", new { Reason = "timer-or-force", Source = batch[0].Source.Value, Count = batch.Count });
+            InteractionLogger.Mark("NotificationGrouper.Flush", "A", new { Reason = "timer-or-force", Source = batch[0].Source.ToString(), Count = batch.Count });
             OnFlush?.Invoke(batch);
         }
 
@@ -185,7 +186,7 @@ public sealed class NotificationGrouper : IDisposable
 
         var batches = _buckets
             .OrderBy(entry => FirstSeen(entry.Value))
-            .ThenBy(entry => entry.Key.Value)
+            .ThenBy(entry => entry.Key.ToString())
             .Select(entry => (IReadOnlyList<ProjectSummary>)entry.Value.ToArray())
             .ToList();
 

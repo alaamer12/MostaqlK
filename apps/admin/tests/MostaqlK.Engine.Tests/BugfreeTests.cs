@@ -6,6 +6,8 @@ using MostaqlK.Core.Conventions;
 using MostaqlK.Core.Primitives;
 using MostaqlK.Core.Shorthands;
 using MostaqlK.Infrastructure.Http;
+using MostaqlK.Types.Brands;
+using MostaqlK.Types.Primitives;
 
 namespace MostaqlK.Engine.Tests;
 
@@ -308,73 +310,73 @@ public sealed class BugfreeTests
     {
         Assert.Equal(
             [
-                BudgetBandProfile.Lt100,
-                BudgetBandProfile.Band100To499,
-                BudgetBandProfile.Band500To999,
-                BudgetBandProfile.Gte1000,
+                BudgetBandKey.Lt100,
+                BudgetBandKey.Band100To499,
+                BudgetBandKey.Band500To999,
+                BudgetBandKey.Gte1000,
             ],
-            BudgetBandProfile.Profiles.Select(p => p.Key).ToArray());
-        Assert.All(BudgetBandProfile.Profiles, spec => Assert.False(Presence.IsBlank(spec.LabelAr)));
+            BudgetBandProfile.Profiles.Select(p => p.BandKey).ToArray());
+        Assert.All(BudgetBandProfile.Profiles, spec => Assert.NotEqual(default, spec.LabelKey));
 
         Assert.Null(BudgetBandProfile.ResolveBand(null));
-        Assert.Equal(BudgetBandProfile.Lt100, BudgetBandProfile.ResolveBand(new DecimalRange(0m, 0m)));
-        Assert.Equal(BudgetBandProfile.Lt100, BudgetBandProfile.ResolveBand(new DecimalRange(99.99m, 99.99m)));
-        Assert.Equal(BudgetBandProfile.Band100To499, BudgetBandProfile.ResolveBand(new DecimalRange(100m, 100m)));
-        Assert.Equal(BudgetBandProfile.Band100To499, BudgetBandProfile.ResolveBand(new DecimalRange(499.99m, 499.99m)));
-        Assert.Equal(BudgetBandProfile.Band500To999, BudgetBandProfile.ResolveBand(new DecimalRange(500m, 500m)));
-        Assert.Equal(BudgetBandProfile.Band500To999, BudgetBandProfile.ResolveBand(new DecimalRange(999.99m, 999.99m)));
-        Assert.Equal(BudgetBandProfile.Gte1000, BudgetBandProfile.ResolveBand(new DecimalRange(1000m, 1000m)));
+        Assert.Equal(BudgetBandKey.Lt100, BudgetBandProfile.ResolveBand(new DecimalRange(0m, 0m)));
+        Assert.Equal(BudgetBandKey.Lt100, BudgetBandProfile.ResolveBand(new DecimalRange(99.99m, 99.99m)));
+        Assert.Equal(BudgetBandKey.Band100To499, BudgetBandProfile.ResolveBand(new DecimalRange(100m, 100m)));
+        Assert.Equal(BudgetBandKey.Band100To499, BudgetBandProfile.ResolveBand(new DecimalRange(499.99m, 499.99m)));
+        Assert.Equal(BudgetBandKey.Band500To999, BudgetBandProfile.ResolveBand(new DecimalRange(500m, 500m)));
+        Assert.Equal(BudgetBandKey.Band500To999, BudgetBandProfile.ResolveBand(new DecimalRange(999.99m, 999.99m)));
+        Assert.Equal(BudgetBandKey.Gte1000, BudgetBandProfile.ResolveBand(new DecimalRange(1000m, 1000m)));
 
         // Midpoint semantics: (50 + 200) / 2 = 125 -> 100_499; (50 + 149) / 2 = 99.5 -> lt_100.
-        Assert.Equal(BudgetBandProfile.Band100To499, BudgetBandProfile.ResolveBand(new DecimalRange(50m, 200m)));
-        Assert.Equal(BudgetBandProfile.Lt100, BudgetBandProfile.ResolveBand(new DecimalRange(50m, 149m)));
+        Assert.Equal(BudgetBandKey.Band100To499, BudgetBandProfile.ResolveBand(new DecimalRange(50m, 200m)));
+        Assert.Equal(BudgetBandKey.Lt100, BudgetBandProfile.ResolveBand(new DecimalRange(50m, 149m)));
     }
 
     [Fact]
     public void Http_failure_policy_classifies_direct_status_nested_exception_and_not_found_code()
     {
         Assert.Equal(
-            new HttpFailureOutcome(RateLimited: true, Missing: false),
+            new HttpFailureOutcome(RateLimited: PlainBool.True, Missing: PlainBool.False),
             HttpFailurePolicy.Classify(new DomainError("HTTP-002", "rate", "rate", HttpStatusCode: 429)));
 
         Assert.Equal(
-            new HttpFailureOutcome(RateLimited: true, Missing: false),
+            new HttpFailureOutcome(RateLimited: PlainBool.True, Missing: PlainBool.False),
             HttpFailurePolicy.Classify(new DomainError("HTTP-002", "forbidden", "forbidden", HttpStatusCode: 403)));
 
         Assert.Equal(
-            new HttpFailureOutcome(RateLimited: false, Missing: true),
+            new HttpFailureOutcome(RateLimited: PlainBool.False, Missing: PlainBool.True),
             HttpFailurePolicy.Classify(new DomainError("HTTP-002", "not found", "not found", HttpStatusCode: 404)));
 
         Assert.Equal(
-            new HttpFailureOutcome(RateLimited: false, Missing: true),
+            new HttpFailureOutcome(RateLimited: PlainBool.False, Missing: PlainBool.True),
             HttpFailurePolicy.Classify(new DomainError("HTTP-002", "gone", "gone", HttpStatusCode: 410)));
 
         Assert.Equal(
-            new HttpFailureOutcome(RateLimited: false, Missing: true),
+            new HttpFailureOutcome(RateLimited: PlainBool.False, Missing: PlainBool.True),
             HttpFailurePolicy.Classify(new DomainError(HttpErrors.NotFoundCode, "missing", "missing", HttpStatusCode: null)));
 
         Assert.Equal(
-            new HttpFailureOutcome(RateLimited: false, Missing: true),
+            new HttpFailureOutcome(RateLimited: PlainBool.False, Missing: PlainBool.True),
             HttpFailurePolicy.Classify(HttpErrors.NotFound("https://example.invalid/item")));
 
         var nested429 = new InvalidOperationException(
             "outer",
             new HttpRequestException("too many", null, HttpStatusCode.TooManyRequests));
         Assert.Equal(
-            new HttpFailureOutcome(RateLimited: true, Missing: false),
+            new HttpFailureOutcome(RateLimited: PlainBool.True, Missing: PlainBool.False),
             HttpFailurePolicy.Classify(new DomainError("HTTP-001", "wrapped", "wrapped", Cause: nested429)));
 
         var nested410 = new HttpRequestException("gone", null, HttpStatusCode.Gone);
         Assert.Equal(
-            new HttpFailureOutcome(RateLimited: false, Missing: true),
+            new HttpFailureOutcome(RateLimited: PlainBool.False, Missing: PlainBool.True),
             HttpFailurePolicy.Classify(new DomainError("HTTP-001", "wrapped", "wrapped", Cause: nested410)));
 
         Assert.Equal(
-            new HttpFailureOutcome(RateLimited: false, Missing: false),
+            new HttpFailureOutcome(RateLimited: PlainBool.False, Missing: PlainBool.False),
             HttpFailurePolicy.Classify(HttpErrors.WafChallenge("https://example.invalid", 202, "site")));
 
         Assert.Equal(
-            new HttpFailureOutcome(RateLimited: false, Missing: false),
+            new HttpFailureOutcome(RateLimited: PlainBool.False, Missing: PlainBool.False),
             HttpFailurePolicy.Classify(new DomainError("HTTP-002", "server", "server", HttpStatusCode: 500)));
 
         Assert.Throws<ArgumentNullException>(() => HttpFailurePolicy.Classify(null!));

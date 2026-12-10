@@ -1,5 +1,6 @@
 using Microsoft.Maui.Controls;
 using MostaqlK.Core.Sources;
+using MostaqlK.Types.Brands;
 
 namespace MostaqlK.Core.Navigation;
 
@@ -77,7 +78,7 @@ public static class AppRoutes
     public static AppRoute ProjectDetails(SourceId source, long projectId) =>
         source == SourceId.LegacyDefaultSource
             ? new($"{ProjectDetailsPageName}?{ProjectIdQueryParam}={projectId}")
-            : new($"{ProjectDetailsPageName}?{SourceIdQueryParam}={Uri.EscapeDataString(source.Value)}&{ProjectIdQueryParam}={projectId}");
+            : new($"{ProjectDetailsPageName}?{SourceIdQueryParam}={Uri.EscapeDataString(source.ToString())}&{ProjectIdQueryParam}={projectId}");
 
     public static AppRoute ProjectDetails(string? projectId = null) =>
         string.IsNullOrWhiteSpace(projectId)

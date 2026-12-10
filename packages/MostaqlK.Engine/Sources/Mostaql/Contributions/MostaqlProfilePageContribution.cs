@@ -1,5 +1,6 @@
 using MostaqlK.Core.Navigation;
 using MostaqlK.Core.Sources;
+using MostaqlK.Types.Brands;
 
 namespace MostaqlK.Sources.Mostaql.Contributions;
 

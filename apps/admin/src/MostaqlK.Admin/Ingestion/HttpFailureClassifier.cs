@@ -8,6 +8,6 @@ internal static class HttpFailureClassifier
     public static (bool RateLimited, bool Missing) Classify(DomainError error)
     {
         var outcome = HttpFailurePolicy.Classify(error);
-        return (outcome.RateLimited, outcome.Missing);
+        return (outcome.RateLimited.Value, outcome.Missing.Value);
     }
 }

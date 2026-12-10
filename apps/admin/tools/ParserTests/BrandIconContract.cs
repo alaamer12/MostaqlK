@@ -20,7 +20,7 @@ internal static class BrandIconContract
     /// without anything failing, because nothing here knew it existed.
     /// </summary>
     private static readonly ISourceDescriptor[] Modules = RegisteredModules()
-        .OrderBy(descriptor => descriptor.Id.Value, StringComparer.Ordinal)
+        .OrderBy(descriptor => descriptor.Id.ToString(), StringComparer.Ordinal)
         .ToArray();
 
     /// <summary>
@@ -68,29 +68,29 @@ internal static class BrandIconContract
         foreach (var module in Modules)
         {
             var name = module.RailIconImageName;
-            check($"brand: {module.Id.Value} names the icon its toast art is built from",
+            check($"brand: {module.Id.ToString()} names the icon its toast art is built from",
                 !string.IsNullOrWhiteSpace(name), name ?? "null");
             if (string.IsNullOrWhiteSpace(name))
             {
                 continue;
             }
 
-            check($"brand: {module.Id.Value} follows the icon_{{source}} convention",
-                name == $"icon_{module.Id.Value}", name);
+            check($"brand: {module.Id.ToString()} follows the icon_{{source}} convention",
+                name == $"icon_{module.Id.ToString()}", name);
 
             var svg = Path.Combine(images, $"{name}.svg");
-            check($"brand: {module.Id.Value} ships Resources/Images/{name}.svg",
+            check($"brand: {module.Id.ToString()} ships Resources/Images/{name}.svg",
                 File.Exists(svg), svg);
 
             // The hero area is a fixed box the shell stretches any image to fill (364x180 at 100%),
             // so the band cannot be generated from colors the way the badge can Ã¢â‚¬â€ it has to be cut by
             // hand. Requiring the file is what stops a new module shipping a distorted band.
             var bannerName = module.ToastBannerImageName;
-            check($"brand: {module.Id.Value} names its toast banner",
-                !string.IsNullOrWhiteSpace(bannerName) && bannerName == $"banner_{module.Id.Value}",
+            check($"brand: {module.Id.ToString()} names its toast banner",
+                !string.IsNullOrWhiteSpace(bannerName) && bannerName == $"banner_{module.Id.ToString()}",
                 bannerName ?? "null");
             var banner = Path.Combine(images, $"{bannerName}.png");
-            check($"brand: {module.Id.Value} ships Resources/Images/{bannerName}.png",
+            check($"brand: {module.Id.ToString()} ships Resources/Images/{bannerName}.png",
                 File.Exists(banner), banner);
         }
     }

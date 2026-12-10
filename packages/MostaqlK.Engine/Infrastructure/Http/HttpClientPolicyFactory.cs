@@ -3,6 +3,7 @@ using System.Net;
 using System.Net.Sockets;
 using MostaqlK.Core.Sources;
 using MostaqlK.Services.Diagnostics;
+using MostaqlK.Types.Brands;
 
 namespace MostaqlK.Infrastructure.Http;
 
@@ -210,7 +211,7 @@ internal sealed class SourceHttpRequestExecutor
                 await gate.WaitAsync(_requestPolicies.GetCurrentRequestKind(_descriptor.Id), cancellationToken);
             }
 
-            InteractionLogger.Request(_descriptor.Id.Value, HttpMethod.Get.Method, currentUri.ToString());
+            InteractionLogger.Request(_descriptor.Id.ToString(), HttpMethod.Get.Method, currentUri.ToString());
             var response = await _client.SendAsync(request, completionOption, cancellationToken);
             if (IsRedirect(response.StatusCode))
             {

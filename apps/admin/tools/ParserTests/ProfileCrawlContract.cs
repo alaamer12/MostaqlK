@@ -1,4 +1,5 @@
 using MostaqlK.Sources.Mostaql;
+using MostaqlK.Types.Brands;
 
 namespace ParserTests;
 

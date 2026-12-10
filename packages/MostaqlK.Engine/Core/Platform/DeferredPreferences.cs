@@ -1,4 +1,5 @@
 using MostaqlK.Core.Sources;
+using MostaqlK.Types.Brands;
 
 namespace MostaqlK.Core.Platform;
 
@@ -78,7 +79,7 @@ public static class DeferredPreferences
     /// <summary>Defers <see cref="ISettingsRepository.Set{T}"/> for one source; key = source + setting key, so repeated keystrokes collapse to the newest value.</summary>
     public static void Set<T>(ISettingsRepository settings, SourceId source, string key, T value)
     {
-        Enqueue($"settings:{source.Value}:{key}", () => settings.Set(source, key, value));
+        Enqueue($"settings:{source.ToString()}:{key}", () => settings.Set(source, key, value));
     }
 
     /// <summary>Defers <see cref="ISettingsRepository.SetGlobal{T}"/>; key = setting key.</summary>

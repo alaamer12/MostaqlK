@@ -1,12 +1,13 @@
 using System.Net;
 using MostaqlK.Infrastructure.Http;
+using MostaqlK.Types.Primitives;
 
 namespace MostaqlK.Core.Business;
 
 /// <summary>
 /// Semantic classification of an HTTP transport/domain failure for ingestion retry and removal policies.
 /// </summary>
-public readonly record struct HttpFailureOutcome(bool RateLimited, bool Missing);
+public readonly record struct HttpFailureOutcome(PlainBool RateLimited, PlainBool Missing);
 
 /// <summary>
 /// Single-origin classifier mapping <see cref="DomainError"/> instances (direct status code,
@@ -27,9 +28,9 @@ public static class HttpFailurePolicy
             ? (HttpStatusCode)statusCode
             : FindStatus(error.Cause);
 
-        bool rateLimited = status is HttpStatusCode.TooManyRequests or HttpStatusCode.Forbidden;
-        bool missing = status is HttpStatusCode.NotFound or HttpStatusCode.Gone
-            || string.Equals(error.Code, HttpErrors.NotFoundCode, StringComparison.Ordinal);
+        PlainBool rateLimited = PlainBool.From(status is HttpStatusCode.TooManyRequests or HttpStatusCode.Forbidden);
+        PlainBool missing = PlainBool.From(status is HttpStatusCode.NotFound or HttpStatusCode.Gone
+            || string.Equals(error.Code, HttpErrors.NotFoundCode, StringComparison.Ordinal));
 
         return new HttpFailureOutcome(rateLimited, missing);
     }

@@ -1,3 +1,6 @@
+using MostaqlK.Types.Brands;
+using MostaqlK.Types.Primitives;
+
 namespace MostaqlK.Core.FeatureFlags;
 
 /// <summary>
@@ -5,7 +8,9 @@ namespace MostaqlK.Core.FeatureFlags;
 /// </summary>
 public interface IFeatureFlagEvaluator
 {
+    /// <summary>Host application surface evaluated by this instance.</summary>
     public FeatureSurface Surface { get; }
 
-    public bool IsEnabled(string flagKey);
+    /// <summary>Evaluates whether <paramref name="flagKey"/> is enabled for <see cref="Surface"/>.</summary>
+    public PlainBool IsEnabled(FeatureFlagKey flagKey);
 }

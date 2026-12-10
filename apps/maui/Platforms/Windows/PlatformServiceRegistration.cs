@@ -372,7 +372,7 @@ internal static class PlatformServiceRegistration
                             var onboardingServices = appRef?.Services ?? Microsoft.Maui.Controls.Application.Current?.Handler?.MauiContext?.Services;
                             if (onboardingServices?.GetService<OnboardingStateService>() is { } onboardingStateService)
                             {
-                                if (onboardingStateService.IsCompleted)
+                                if (onboardingStateService.IsCompleted.Value)
                                 {
                                     presenter.IsResizable = true;
                                     presenter.IsMaximizable = true;

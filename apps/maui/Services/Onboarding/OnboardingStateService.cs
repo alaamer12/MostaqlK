@@ -4,6 +4,8 @@ using MostaqlK.Infrastructure.Database;
 using MostaqlK.Models;
 using MostaqlK.Services.Diagnostics;
 using MostaqlK.Services.Pipeline;
+using MostaqlK.Types.Brands;
+using MostaqlK.Types.Primitives;
 
 namespace MostaqlK.Services.Onboarding;
 
@@ -13,7 +15,7 @@ public sealed class OnboardingStateService
     // Not a per-source settings key: a single app-global "has the user onboarded yet" latch, so it
     // stays on the raw flat Preferences store. The personalization query is a per-source setting
     // (SettingsKeys.QueryParams) and goes through the settings repository.
-    public const string CompletionPreferenceKey = "onboarding_completed";
+    public static SettingKey CompletionPreferenceKey { get; } = SettingKey.From(PlainString.From("onboarding_completed"));
 
     private readonly IPollService _pollService;
     private readonly ISettingsRepository _settings;
@@ -34,15 +36,15 @@ public sealed class OnboardingStateService
         _profiles = profiles;
     }
 
-    public bool IsCompleted => Preferences.Get(CompletionPreferenceKey, false);
+    public PlainBool IsCompleted => PlainBool.From(Preferences.Get(CompletionPreferenceKey.ToString(), false));
 
-    public string QueryParams => _settings.Get(_source, SettingsKeys.QueryParams, string.Empty);
+    public PlainString QueryParams => PlainString.From(_settings.Get(_source, SettingsKeys.QueryParams, string.Empty));
 
     public event EventHandler? Completed;
 
     public void ApplySavedQuery()
     {
-        _pollService.QueryParams = QueryParams;
+        _pollService.QueryParams = QueryParams.Value;
     }
 
     /// <summary>
@@ -58,13 +60,14 @@ public sealed class OnboardingStateService
     /// re-derives the same string, so the two writers cannot disagree.
     /// </para>
     /// </summary>
-    public async Task<bool> CompleteAsync(IReadOnlyList<string> selectedInterests)
+    public async Task<PlainBool> CompleteAsync(IReadOnlyList<NonEmptyString> selectedInterests)
     {
-        if (Interlocked.Exchange(ref _completionRecorded, 1) != 0 || IsCompleted)
+        if (Interlocked.Exchange(ref _completionRecorded, 1) != 0 || IsCompleted.Value)
         {
-            return false;
+            return PlainBool.False;
         }
 
+        List<string> rawInterests = [.. selectedInterests.Select(static i => i.Value)];
         foreach (var descriptor in _registry.All)
         {
             var existing = await _profiles.GetAsync(descriptor.Id);
@@ -72,7 +75,7 @@ public sealed class OnboardingStateService
                     ? existing.Value
                     : new UserProfile { Source = descriptor.Id })
                 with
-            { Interests = selectedInterests.Select(value => new ProfileTag(value, value)).ToList() };
+            { Interests = rawInterests.Select(value => new ProfileTag(value, value)).ToList() };
 
             var written = await _profiles.UpsertAsync(profile);
             if (!written.IsOk)
@@ -82,7 +85,7 @@ public sealed class OnboardingStateService
                 InteractionLogger.Failure("Onboarding.ProfileWrite", written.Error);
             }
 
-            var query = OnboardingQueryComposer.BuildQueryFor(descriptor, selectedInterests);
+            var query = OnboardingQueryComposer.BuildQueryFor(descriptor, rawInterests);
             _settings.Set(descriptor.Id, SettingsKeys.QueryParams, query);
             if (descriptor.Id == _source)
             {
@@ -90,9 +93,9 @@ public sealed class OnboardingStateService
             }
         }
 
-        Preferences.Set(CompletionPreferenceKey, true);
+        Preferences.Set(CompletionPreferenceKey.ToString(), true);
         _settings.SetGlobal(SettingsKeys.IsPollingActive, true);
         Completed?.Invoke(this, EventArgs.Empty);
-        return true;
+        return PlainBool.True;
     }
 }

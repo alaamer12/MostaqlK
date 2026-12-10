@@ -4,6 +4,7 @@ using MostaqlK.Infrastructure.Database;
 using MostaqlK.Infrastructure.Http;
 using MostaqlK.Services.Diagnostics;
 using MostaqlK.Sources.Mostaql.Parsing;
+using MostaqlK.Types.Brands;
 
 namespace MostaqlK.Sources.Mostaql;
 

@@ -1,4 +1,6 @@
 using MostaqlK.Core.Primitives;
+using MostaqlK.Types.Brands;
+using MostaqlK.Types.Primitives;
 
 namespace MostaqlK.Core.FeatureFlags;
 
@@ -8,36 +10,48 @@ namespace MostaqlK.Core.FeatureFlags;
 public static class FeatureFlags
 {
     // owner: platform · type: ops · review-by: 2027-06-01
-    public const string CorePersonalization = "core.personalization";
+    public static FeatureFlagKey CorePersonalization { get; } =
+        FeatureFlagKey.From(PlainString.From("core.personalization"));
 
     // owner: platform · type: ops · review-by: 2027-06-01
-    public const string CoreBidHistory = "core.bid_history";
+    public static FeatureFlagKey CoreBidHistory { get; } =
+        FeatureFlagKey.From(PlainString.From("core.bid_history"));
 
     /// <summary>
-    /// Built-in flag defaults. All declared flags are enabled (<see langword="true"/>) by default.
+    /// Built-in flag defaults. All declared flags are enabled (<see cref="PlainBool.True"/>) by default.
     /// </summary>
-    public static IReadOnlyDictionary<string, bool> Defaults { get; } =
-        new Dictionary<string, bool>(StringComparer.Ordinal)
+    public static IReadOnlyDictionary<FeatureFlagKey, PlainBool> Defaults { get; } =
+        new Dictionary<FeatureFlagKey, PlainBool>
         {
-            [CorePersonalization] = true,
-            [CoreBidHistory] = true
+            [CorePersonalization] = PlainBool.True,
+            [CoreBidHistory] = PlainBool.True,
         }.AsReadOnly();
 
     /// <summary>
-    /// Maps a flag key to its environment variable override name.
+    /// Maps a typed <paramref name="flagKey"/> to its environment variable override name.
     /// </summary>
-    public static string ToEnvironmentVariableName(string flagKey)
+    public static NonEmptyString ToEnvironmentVariableName(FeatureFlagKey flagKey)
     {
-        ArgumentException.ThrowIfNullOrWhiteSpace(flagKey);
-        return "MOSTAQLK_FF_" + flagKey.Trim().ToUpperInvariant().Replace('.', '_').Replace('-', '_');
+        if (flagKey == default)
+        {
+            throw new ArgumentException("FeatureFlagKey must be initialized.", nameof(flagKey));
+        }
+
+        return NonEmptyString.From(PlainString.From(
+            "MOSTAQLK_FF_" + flagKey.ToString().ToUpperInvariant().Replace('.', '_').Replace('-', '_')));
     }
 
     /// <summary>
-    /// Maps a flag key to its global settings key in <c>preferences.dat</c>.
+    /// Maps a typed <paramref name="flagKey"/> to its global settings key in <c>preferences.dat</c>.
     /// </summary>
-    public static string ToSettingsKey(string flagKey)
+    public static SettingKey ToSettingsKey(FeatureFlagKey flagKey)
     {
-        ArgumentException.ThrowIfNullOrWhiteSpace(flagKey);
-        return "ff_" + TextNormalization.CanonicalKey(flagKey).Replace('.', '_');
+        if (flagKey == default)
+        {
+            throw new ArgumentException("FeatureFlagKey must be initialized.", nameof(flagKey));
+        }
+
+        return SettingKey.From(PlainString.From(
+            "ff_" + TextNormalization.CanonicalKey(flagKey.ToString()).Replace('.', '_')));
     }
 }

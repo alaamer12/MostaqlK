@@ -2,6 +2,8 @@ using System.Runtime.InteropServices;
 using MostaqlK.Core.Navigation;
 using MostaqlK.Core.Platform;
 using MostaqlK.Services.Diagnostics;
+using MostaqlK.Types.Brands;
+using MostaqlK.Types.Primitives;
 
 namespace MostaqlK.Infrastructure.Notifications;
 
@@ -107,7 +109,7 @@ public static class ToastActivator
                 if (args.TryGetValue(AppRoutes.ProjectIdQueryParam, out var projectIdStr) && long.TryParse(projectIdStr, out var projectId))
                 {
                     if (!args.TryGetValue(AppRoutes.SourceIdQueryParam, out var sourceStr)
-                        || !MostaqlK.Core.Sources.SourceId.TryFrom(sourceStr, out var source))
+                        || !MostaqlK.Types.Brands.SourceId.TryFrom(PlainString.From(sourceStr), out var source))
                     {
                         InteractionLogger.Mark("ToastActivator.NavigateFromActivation", "Ignored-MissingSourceId", new { Arguments = invokedArgs, ProjectId = projectId });
                         return;
@@ -126,7 +128,7 @@ public static class ToastActivator
                 // §6 morph-first (owner decision): permanently morph to the clicked project's
                 // source before navigating (no-op when already active). See SourceMorph.
                 if (args.TryGetValue(AppRoutes.SourceIdQueryParam, out var morphStr)
-                    && MostaqlK.Core.Sources.SourceId.TryFrom(morphStr, out var morphSource))
+                    && MostaqlK.Types.Brands.SourceId.TryFrom(PlainString.From(morphStr), out var morphSource))
                 {
                     MostaqlK.Services.SourceMorph.Apply(
                         services.GetService<MostaqlK.Core.Sources.ISettingsRepository>(),

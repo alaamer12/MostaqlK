@@ -1,7 +1,9 @@
-﻿using MostaqlK.Core;
+using MostaqlK.Core;
 using MostaqlK.Core.Sources;
 using MostaqlK.Models;
 using MostaqlK.Services.Diagnostics;
+using MostaqlK.Types.Brands;
+using MostaqlK.Types.Primitives;
 
 namespace MostaqlK.Infrastructure.Database;
 
@@ -191,7 +193,7 @@ public sealed class DesignDataSeeder
     /// <summary>The v3 Nafezly identity (fixture data only — this seeder is parity harness
     /// infrastructure, its rows are explicitly the mockups' two platforms). The id is built
     /// through the canonical <see cref="SourceId"/> factory, never compared as a string.</summary>
-    private static SourceId V3Nafezly => SourceId.From("nafezly");
+    private static SourceId V3Nafezly => SourceId.From(PlainString.From("nafezly"));
 
     public Task<Result<int>> SeedAsync(CancellationToken cancellationToken = default)
         => SeedAsync(SeedMode.Mvp, cancellationToken);

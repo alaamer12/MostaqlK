@@ -1,5 +1,5 @@
-using MostaqlK.Core.Conventions;
-using MostaqlK.Core.Types.Shapes;
+using MostaqlK.Types.Brands;
+using MostaqlK.Types.Shapes;
 
 namespace MostaqlK.Core.Capabilities;
 
@@ -40,15 +40,7 @@ public sealed class SourceCapabilityManifest
                     nameof(declarations));
             }
 
-            SchemaColumnRef? columnKey = declaration.ColumnRef;
-            if (columnKey is null
-                && !Presence.IsBlank(declaration.SchemaTable)
-                && !Presence.IsBlank(declaration.SchemaColumn))
-            {
-                columnKey = new SchemaColumnRef(declaration.SchemaTable, declaration.SchemaColumn);
-            }
-
-            if (columnKey is { } key && !byColumn.TryAdd(key, declaration))
+            if (declaration.ColumnRef is { } key && !byColumn.TryAdd(key, declaration))
             {
                 throw new ArgumentException(
                     $"Duplicate schema column mapping '{key}'.",
@@ -100,28 +92,13 @@ public sealed class SourceCapabilityManifest
     /// </summary>
     public bool TryGetForColumn(SchemaColumnRef columnRef, out CapabilityDeclaration? declaration)
     {
-        if (Presence.IsBlank(columnRef.Table) || Presence.IsBlank(columnRef.Column))
+        if (columnRef.Table == default || columnRef.Column == default)
         {
             declaration = null;
             return false;
         }
 
         return _byColumn.TryGetValue(columnRef, out declaration);
-    }
-
-    /// <summary>
-    /// Resolves a capability declaration mapped to <paramref name="schemaTable"/> and
-    /// <paramref name="schemaColumn"/> (normalized via <see cref="SchemaColumnRef"/>).
-    /// </summary>
-    public bool TryGetForColumn(string schemaTable, string schemaColumn, out CapabilityDeclaration? declaration)
-    {
-        if (!SchemaColumnRef.TryCreate(schemaTable, schemaColumn, out SchemaColumnRef columnRef))
-        {
-            declaration = null;
-            return false;
-        }
-
-        return TryGetForColumn(columnRef, out declaration);
     }
 
     internal static bool IsSupportedAvailability(CapabilityAvailability availability) =>

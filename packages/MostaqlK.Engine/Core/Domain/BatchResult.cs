@@ -1,3 +1,5 @@
+using MostaqlK.Types.Primitives;
+
 namespace MostaqlK.Core.Domain;
 
 /// <summary>
@@ -10,7 +12,7 @@ public sealed class BatchResult<T>
 
     public List<ItemFailure> Failures { get; } = [];
 
-    public int TotalCount => Succeeded.Count + Failures.Count;
+    public NonNegativeInt TotalCount => NonNegativeInt.From(PlainInt.From(Succeeded.Count + Failures.Count));
 
     public void AddSuccess(T item) => Succeeded.Add(item);
 

@@ -1,9 +1,11 @@
-﻿using Dapper;
+using Dapper;
 using Microsoft.Data.Sqlite;
 using MostaqlK.Core;
 using MostaqlK.Core.Primitives;
 using MostaqlK.Core.Sources;
 using MostaqlK.Models;
+using MostaqlK.Types.Brands;
+using MostaqlK.Types.Primitives;
 
 namespace MostaqlK.Infrastructure.Database;
 
@@ -32,7 +34,7 @@ public sealed class ProjectBidderRepository : IProjectBidderRepository
                 ORDER BY rowid;
                 """;
             var rows = await connection.QueryAsync<BidderRow>(new CommandDefinition(
-                sql, new { source = source.Value, project = siteProjectId }, cancellationToken: cancellationToken));
+                sql, new { source = source.ToString(), project = siteProjectId }, cancellationToken: cancellationToken));
             return Result<IReadOnlyList<ProjectBidder>>.Ok(
                 [.. rows.Select(r => r.ToBidder())]);
         }
@@ -66,7 +68,7 @@ public sealed class ProjectBidderRepository : IProjectBidderRepository
             // stored as "this crawl found no offers" rather than silently keeping the old ones.
             await connection.ExecuteAsync(new CommandDefinition(
                 "DELETE FROM project_bidders WHERE source_id = @source AND site_project_id = @project;",
-                new { source = source.Value, project = siteProjectId },
+                new { source = source.ToString(), project = siteProjectId },
                 transaction: tx, cancellationToken: cancellationToken));
 
             string seenAt = CanonicalTimestamp.FormatUtc(observedAtUtc ?? TimeProvider.System.GetUtcNow());
@@ -85,7 +87,7 @@ public sealed class ProjectBidderRepository : IProjectBidderRepository
             {
                 await connection.ExecuteAsync(new CommandDefinition(insert, new
                 {
-                    source = source.Value,
+                    source = source.ToString(),
                     project = siteProjectId,
                     key = b.PerformerKey,
                     name = (string?)b.DisplayName,
@@ -123,7 +125,7 @@ public sealed class ProjectBidderRepository : IProjectBidderRepository
 
         public ProjectBidder ToBidder() => new()
         {
-            Source = SourceId.From(source_id),
+            Source = SourceId.From(PlainString.From(source_id)),
             SiteProjectId = site_project_id,
             PerformerKey = performer_key,
             DisplayName = display_name,

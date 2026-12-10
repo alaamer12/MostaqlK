@@ -1,6 +1,7 @@
 using MostaqlK.Core.Conventions;
-using MostaqlK.Core.Types.Brands;
-using MostaqlK.Core.Types.Shapes;
+using MostaqlK.Types.Brands;
+using MostaqlK.Types.Primitives;
+using MostaqlK.Types.Shapes;
 
 namespace MostaqlK.Core.Capabilities;
 
@@ -11,64 +12,64 @@ namespace MostaqlK.Core.Capabilities;
 public static class CapabilityCatalog
 {
     /// <summary>Market pulse and overview metrics capability.</summary>
-    public static CapabilityId MarketPulse { get; } = CapabilityId.From("market_pulse");
+    public static CapabilityId MarketPulse { get; } = CapabilityId.From(PlainString.From("market_pulse"));
 
     /// <summary>Project award and closure outcome tracking capability.</summary>
-    public static CapabilityId AwardOutcomes { get; } = CapabilityId.From("award_outcomes");
+    public static CapabilityId AwardOutcomes { get; } = CapabilityId.From(PlainString.From("award_outcomes"));
 
     /// <summary>Bid velocity and proposal rate capability.</summary>
-    public static CapabilityId BidVelocity { get; } = CapabilityId.From("bid_velocity");
+    public static CapabilityId BidVelocity { get; } = CapabilityId.From(PlainString.From("bid_velocity"));
 
     /// <summary>Economics, pricing, and budget distribution capability.</summary>
-    public static CapabilityId Economics { get; } = CapabilityId.From("economics");
+    public static CapabilityId Economics { get; } = CapabilityId.From(PlainString.From("economics"));
 
     /// <summary>Skills and niche taxonomy analytics capability.</summary>
-    public static CapabilityId Skills { get; } = CapabilityId.From("skills");
+    public static CapabilityId Skills { get; } = CapabilityId.From(PlainString.From("skills"));
 
     /// <summary>Client and project owner intelligence capability.</summary>
-    public static CapabilityId Clients { get; } = CapabilityId.From("clients");
+    public static CapabilityId Clients { get; } = CapabilityId.From(PlainString.From("clients"));
 
     /// <summary>Per-project bidder and performer profile visibility capability.</summary>
-    public static CapabilityId BidderProfiles { get; } = CapabilityId.From("bidder_profiles");
+    public static CapabilityId BidderProfiles { get; } = CapabilityId.From(PlainString.From("bidder_profiles"));
 
     /// <summary>Individual bidder price and delivery duration micro-capability.</summary>
-    public static CapabilityId BidderPriceAndDuration { get; } = CapabilityId.From("bidder_profiles.price_and_duration");
+    public static CapabilityId BidderPriceAndDuration { get; } = CapabilityId.From(PlainString.From("bidder_profiles.price_and_duration"));
 
     /// <summary>Posting timing and activity heatmap capability.</summary>
-    public static CapabilityId Timing { get; } = CapabilityId.From("timing");
+    public static CapabilityId Timing { get; } = CapabilityId.From(PlainString.From("timing"));
 
     /// <summary>Project content briefs and description capability.</summary>
-    public static CapabilityId ContentBriefs { get; } = CapabilityId.From("content_briefs");
+    public static CapabilityId ContentBriefs { get; } = CapabilityId.From(PlainString.From("content_briefs"));
 
     /// <summary>Project brief file attachments micro-capability.</summary>
-    public static CapabilityId Attachments { get; } = CapabilityId.From("content_briefs.attachments");
+    public static CapabilityId Attachments { get; } = CapabilityId.From(PlainString.From("content_briefs.attachments"));
 
     /// <summary>Sniper and personalized winnability scoring capability.</summary>
-    public static CapabilityId SniperScoring { get; } = CapabilityId.From("sniper_scoring");
+    public static CapabilityId SniperScoring { get; } = CapabilityId.From(PlainString.From("sniper_scoring"));
 
     /// <summary>Open freelance projects catalog capability.</summary>
-    public static CapabilityId CatalogProjects { get; } = CapabilityId.From("catalog_projects");
+    public static CapabilityId CatalogProjects { get; } = CapabilityId.From(PlainString.From("catalog_projects"));
 
     /// <summary>Packaged freelance services catalog capability.</summary>
-    public static CapabilityId CatalogServices { get; } = CapabilityId.From("catalog_services");
+    public static CapabilityId CatalogServices { get; } = CapabilityId.From(PlainString.From("catalog_services"));
 
     /// <summary>Awarded executor name column on <c>projects.executor_name</c>.</summary>
-    public static CapabilityId ColumnExecutorName { get; } = CapabilityId.From("award_outcomes.executor_name");
+    public static CapabilityId ColumnExecutorName { get; } = CapabilityId.From(PlainString.From("award_outcomes.executor_name"));
 
     /// <summary>Project type column on <c>projects.project_type</c>.</summary>
-    public static CapabilityId ColumnProjectType { get; } = CapabilityId.From("catalog_projects.project_type");
+    public static CapabilityId ColumnProjectType { get; } = CapabilityId.From(PlainString.From("catalog_projects.project_type"));
 
     /// <summary>Recurring renewal period column on <c>projects.renewal_period</c>.</summary>
-    public static CapabilityId ColumnRenewalPeriod { get; } = CapabilityId.From("catalog_projects.renewal_period");
+    public static CapabilityId ColumnRenewalPeriod { get; } = CapabilityId.From(PlainString.From("catalog_projects.renewal_period"));
 
     /// <summary>Owner hiring rate column on <c>owners.hiring_rate_percent</c>.</summary>
-    public static CapabilityId ColumnOwnerHireRate { get; } = CapabilityId.From("clients.owner_hire_rate");
+    public static CapabilityId ColumnOwnerHireRate { get; } = CapabilityId.From(PlainString.From("clients.owner_hire_rate"));
 
     /// <summary>Owner country/sub-line column on <c>projects.client_meta</c>.</summary>
-    public static CapabilityId ColumnOwnerCountry { get; } = CapabilityId.From("clients.owner_country");
+    public static CapabilityId ColumnOwnerCountry { get; } = CapabilityId.From(PlainString.From("clients.owner_country"));
 
     /// <summary>Automatic 21-day project closure lifecycle micro-capability.</summary>
-    public static CapabilityId LifecycleAutoClose21d { get; } = CapabilityId.From("award_outcomes.auto_close_21d");
+    public static CapabilityId LifecycleAutoClose21d { get; } = CapabilityId.From(PlainString.From("award_outcomes.auto_close_21d"));
 
     /// <summary>
     /// Canonical baseline capability declarations defining labels, granularity, schema pointers,
@@ -83,20 +84,23 @@ public static class CapabilityCatalog
         Baseline(Skills, CapabilityGranularity.Feature, CapabilityAvailability.Public, AdminPageKey.Skills),
         Baseline(Clients, CapabilityGranularity.Feature, CapabilityAvailability.Public, AdminPageKey.Clients),
         Baseline(BidderProfiles, CapabilityGranularity.Feature, CapabilityAvailability.Public, AdminPageKey.Freelancers),
-        Baseline(BidderPriceAndDuration, CapabilityGranularity.Micro, CapabilityAvailability.AuthenticatedOnly, AdminPageKey.Freelancers, new SchemaColumnRef("project_bid_observations", "bid_amount")),
+        Baseline(BidderPriceAndDuration, CapabilityGranularity.Micro, CapabilityAvailability.AuthenticatedOnly, AdminPageKey.Freelancers, Col("project_bid_observations", "bid_amount")),
         Baseline(Timing, CapabilityGranularity.Feature, CapabilityAvailability.Public, AdminPageKey.Timing),
         Baseline(ContentBriefs, CapabilityGranularity.Feature, CapabilityAvailability.Public, AdminPageKey.Content),
-        Baseline(Attachments, CapabilityGranularity.Micro, CapabilityAvailability.Public, AdminPageKey.Content, new SchemaColumnRef("assets", "file_name")),
+        Baseline(Attachments, CapabilityGranularity.Micro, CapabilityAvailability.Public, AdminPageKey.Content, Col("assets", "file_name")),
         Baseline(SniperScoring, CapabilityGranularity.Feature, CapabilityAvailability.Public, AdminPageKey.Scoring),
         Baseline(CatalogProjects, CapabilityGranularity.Feature, CapabilityAvailability.Public, AdminPageKey.Overview),
         Baseline(CatalogServices, CapabilityGranularity.Feature, CapabilityAvailability.Exclusive, AdminPageKey.Overview),
-        Baseline(ColumnExecutorName, CapabilityGranularity.Column, CapabilityAvailability.Exclusive, AdminPageKey.Lifecycle, new SchemaColumnRef("projects", "executor_name")),
-        Baseline(ColumnProjectType, CapabilityGranularity.Column, CapabilityAvailability.Exclusive, AdminPageKey.Overview, new SchemaColumnRef("projects", "project_type")),
-        Baseline(ColumnRenewalPeriod, CapabilityGranularity.Column, CapabilityAvailability.Exclusive, AdminPageKey.Overview, new SchemaColumnRef("projects", "renewal_period")),
-        Baseline(ColumnOwnerHireRate, CapabilityGranularity.Column, CapabilityAvailability.Public, AdminPageKey.Clients, new SchemaColumnRef("owners", "hiring_rate_percent")),
-        Baseline(ColumnOwnerCountry, CapabilityGranularity.Column, CapabilityAvailability.Public, AdminPageKey.Clients, new SchemaColumnRef("projects", "client_meta")),
+        Baseline(ColumnExecutorName, CapabilityGranularity.Column, CapabilityAvailability.Exclusive, AdminPageKey.Lifecycle, Col("projects", "executor_name")),
+        Baseline(ColumnProjectType, CapabilityGranularity.Column, CapabilityAvailability.Exclusive, AdminPageKey.Overview, Col("projects", "project_type")),
+        Baseline(ColumnRenewalPeriod, CapabilityGranularity.Column, CapabilityAvailability.Exclusive, AdminPageKey.Overview, Col("projects", "renewal_period")),
+        Baseline(ColumnOwnerHireRate, CapabilityGranularity.Column, CapabilityAvailability.Public, AdminPageKey.Clients, Col("owners", "hiring_rate_percent")),
+        Baseline(ColumnOwnerCountry, CapabilityGranularity.Column, CapabilityAvailability.Public, AdminPageKey.Clients, Col("projects", "client_meta")),
         Baseline(LifecycleAutoClose21d, CapabilityGranularity.Micro, CapabilityAvailability.Exclusive, AdminPageKey.Lifecycle),
     ];
+
+    private static SchemaColumnRef Col(string table, string column) =>
+        new(TableName.From(PlainString.From(table)), ColumnName.From(PlainString.From(column)));
 
     private static CapabilityDeclaration Baseline(
         CapabilityId id,
@@ -108,7 +112,7 @@ public static class CapabilityCatalog
             id,
             granularity,
             availability,
-            labelKey: LabelKey.From($"cap.{id.Value}"),
+            labelKey: LabelKey.From(PlainString.From($"cap.{id}")),
             columnRef: columnRef,
             pageKey: pageKey);
 
@@ -128,8 +132,8 @@ public static class CapabilityCatalog
     public static CapabilityDeclaration ForSource(
         CapabilityId id,
         CapabilityAvailability availability,
-        string? reason = null,
-        string? workaround = null)
+        NonEmptyString? reason = null,
+        NonEmptyString? workaround = null)
     {
         CapabilityDeclaration? baseline = FindBaseline(id);
         if (baseline is null)
@@ -140,8 +144,23 @@ public static class CapabilityCatalog
         return baseline with
         {
             Availability = availability,
-            Reason = Presence.NullIfBlank(reason),
-            Workaround = Presence.NullIfBlank(workaround),
+            Reason = reason,
+            Workaround = workaround,
         };
     }
+
+    /// <summary>
+    /// Convenience boundary helper deriving a source-specific <see cref="CapabilityDeclaration"/>
+    /// from raw literal <paramref name="reason"/> and <paramref name="workaround"/> strings.
+    /// </summary>
+    public static CapabilityDeclaration ForSource(
+        CapabilityId id,
+        CapabilityAvailability availability,
+        PlainString? reason,
+        PlainString? workaround = null) =>
+        ForSource(
+            id,
+            availability,
+            reason is { } r && r.TryToNonEmpty(out NonEmptyString nonEmptyReason) ? nonEmptyReason : null,
+            workaround is { } w && w.TryToNonEmpty(out NonEmptyString nonEmptyWorkaround) ? nonEmptyWorkaround : null);
 }

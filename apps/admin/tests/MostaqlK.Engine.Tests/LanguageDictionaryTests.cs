@@ -5,9 +5,10 @@ using MostaqlK.Core.Conventions;
 using MostaqlK.Core.Languages;
 using MostaqlK.Core.Parsing;
 using MostaqlK.Core.Primitives;
-using MostaqlK.Core.Types.Brands;
 using MostaqlK.Core.Utilities;
 using MostaqlK.Features.Projects.ViewModels;
+using MostaqlK.Types.Brands;
+using MostaqlK.Types.Primitives;
 
 namespace MostaqlK.Engine.Tests;
 
@@ -83,13 +84,13 @@ public sealed class LanguageDictionaryTests
     [Fact]
     public void Language_dictionary_resolves_fallback_chain_and_stops_on_cycles()
     {
-        IReadOnlyList<LanguageTag> defaultChain = LanguageDictionaryService.Default.ResolveFallbackChain(LanguageTag.From("ar-eg"));
+        IReadOnlyList<LanguageTag> defaultChain = LanguageDictionaryService.Default.ResolveFallbackChain(LanguageTag.From(PlainString.From("ar-eg")));
         Assert.Equal(
-            [LanguageTag.From("ar-eg"), LanguageTag.Arabic, LanguageTag.Root],
+            [LanguageTag.From(PlainString.From("ar-eg")), LanguageTag.Arabic, LanguageTag.Root],
             defaultChain);
 
-        var tagA = LanguageTag.From("xx");
-        var tagB = LanguageTag.From("yy");
+        var tagA = LanguageTag.From(PlainString.From("xx"));
+        var tagB = LanguageTag.From(PlainString.From("yy"));
         var cyclicService = LanguageDictionaryService.Default.WithPacks(
             new LanguagePack(tagA, parentOverride: tagB),
             new LanguagePack(tagB, parentOverride: tagA));
@@ -166,13 +167,13 @@ public sealed class LanguageDictionaryTests
     {
         bool ok = LanguageDictionaryService.Default.TryResolveCurrency(
             raw,
-            LanguageTag.From(langTag),
+            LanguageTag.From(PlainString.From(langTag)),
             out CurrencyIso? currency,
             out bool hasUnrecognized,
             out bool hasContradictory);
 
         Assert.Equal(expectedResolved, ok);
-        Assert.Equal(expectedIso, currency?.Value);
+        Assert.Equal(expectedIso, currency?.ToString());
         Assert.Equal(expectedUnrecognized, hasUnrecognized);
         Assert.Equal(expectedContradictory, hasContradictory);
     }
@@ -186,7 +187,7 @@ public sealed class LanguageDictionaryTests
 
         foreach (FieldKey field in FieldKey.AllStandardFields)
         {
-            LabelKey key = LabelKey.From($"field.{field.Value}");
+            LabelKey key = LabelKey.From(PlainString.From($"field.{field.ToString()}"));
             Assert.True(BuiltInLanguagePacks.EnglishLanguagePack.Labels.ContainsKey(key), $"Missing EN label for {key}");
             Assert.True(BuiltInLanguagePacks.ArabicLanguagePack.Labels.ContainsKey(key), $"Missing AR label for {key}");
             Assert.False(Presence.IsBlank(svc.ResolveLabel(key, LanguageTag.English)));
@@ -195,35 +196,34 @@ public sealed class LanguageDictionaryTests
 
         foreach (SectionKey section in SectionKey.AllStandardSections)
         {
-            LabelKey key = LabelKey.From($"section.{section.Value}");
+            LabelKey key = LabelKey.From(PlainString.From($"section.{section.ToString()}"));
             Assert.True(BuiltInLanguagePacks.EnglishLanguagePack.Labels.ContainsKey(key), $"Missing EN label for {key}");
             Assert.True(BuiltInLanguagePacks.ArabicLanguagePack.Labels.ContainsKey(key), $"Missing AR label for {key}");
-            Assert.Equal(DetailSchemaRenderer.SectionTitleAr(section.Value), svc.ResolveLabel(key, LanguageTag.Arabic));
+            Assert.Equal(DetailSchemaRenderer.SectionTitleAr(section.ToString()), svc.ResolveLabel(key, LanguageTag.Arabic));
         }
 
         foreach (CapabilityDeclaration cap in CapabilityCatalog.BaselineDefinitions)
         {
-            LabelKey key = LabelKey.From($"cap.{cap.Id.Value}");
-            Assert.Equal(cap.LabelEn, svc.ResolveLabel(key, LanguageTag.English));
-            Assert.Equal(cap.LabelAr, svc.ResolveLabel(key, LanguageTag.Arabic));
+            LabelKey key = LabelKey.From(PlainString.From($"cap.{cap.Id.ToString()}"));
+            Assert.Equal(cap.ResolveLabel(LanguageTag.English).Value, svc.ResolveLabel(key, LanguageTag.English));
+            Assert.Equal(cap.ResolveLabel(LanguageTag.Arabic).Value, svc.ResolveLabel(key, LanguageTag.Arabic));
         }
 
         foreach (BudgetBandSpec band in BudgetBandProfile.Profiles)
         {
-            LabelKey key = LabelKey.From($"band.{band.Key}");
-            Assert.True(BuiltInLanguagePacks.EnglishLanguagePack.Labels.ContainsKey(key), $"Missing EN label for {key}");
-            Assert.Equal(band.LabelAr, svc.ResolveLabel(key, LanguageTag.Arabic));
+            Assert.True(BuiltInLanguagePacks.EnglishLanguagePack.Labels.ContainsKey(band.LabelKey), $"Missing EN label for {band.LabelKey}");
+            Assert.Equal(BudgetBandProfile.ResolveLabel(band.BandKey, LanguageTag.Arabic).Value, svc.ResolveLabel(band.LabelKey, LanguageTag.Arabic));
         }
 
-        LabelKey undeclared = LabelKey.From("custom.missing_key");
+        LabelKey undeclared = LabelKey.From(PlainString.From("custom.missing_key"));
         Assert.Equal("custom.missing_key", svc.ResolveLabel(undeclared, LanguageTag.Arabic));
     }
 
     [Fact]
     public void Language_dictionary_supports_ocp_pack_registration_without_mutating_default()
     {
-        LanguageTag customLang = LanguageTag.From("zz-test");
-        LabelKey customLabel = LabelKey.From("field.budget");
+        LanguageTag customLang = LanguageTag.From(PlainString.From("zz-test"));
+        LabelKey customLabel = LabelKey.From(PlainString.From("field.budget"));
         var customPack = new LanguagePack(
             tag: customLang,
             vocabularies: new Dictionary<VocabularyCategory, IReadOnlyList<string>>
@@ -232,8 +232,8 @@ public sealed class LanguageDictionaryTests
             },
             currencyTokens: new Dictionary<string, CurrencyIso>(StringComparer.OrdinalIgnoreCase)
             {
-                ["kc"] = CurrencyIso.From("CZK"),
-                ["kč"] = CurrencyIso.From("CZK"),
+                ["kc"] = CurrencyIso.From(PlainString.From("CZK")),
+                ["kč"] = CurrencyIso.From(PlainString.From("CZK")),
             },
             labels: new Dictionary<LabelKey, string>
             {
@@ -243,10 +243,10 @@ public sealed class LanguageDictionaryTests
         LanguageDictionaryService extended = LanguageDictionaryService.Default.WithPacks(customPack);
 
         Assert.Equal("Rozpocet", extended.ResolveLabel(customLabel, customLang));
-        Assert.Equal("Title", extended.ResolveLabel(LabelKey.From("field.title"), customLang));
+        Assert.Equal("Title", extended.ResolveLabel(LabelKey.From(PlainString.From("field.title")), customLang));
         Assert.True(extended.MatchesVocabulary("Cena dohodou", VocabularyCategory.QualitativeBudget, customLang));
         Assert.True(extended.TryResolveCurrency("1 500 - 3 000 Kč", customLang, out CurrencyIso? czk, out bool unrecognized, out bool contradictory));
-        Assert.Equal(CurrencyIso.From("CZK"), czk);
+        Assert.Equal(CurrencyIso.From(PlainString.From("CZK")), czk);
         Assert.False(unrecognized);
         Assert.False(contradictory);
 

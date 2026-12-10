@@ -1,5 +1,6 @@
 using MostaqlK.Core.Languages;
-using MostaqlK.Core.Types.Brands;
+using MostaqlK.Types.Brands;
+using MostaqlK.Types.Primitives;
 
 namespace MostaqlK.Core.Terminology;
 
@@ -18,14 +19,14 @@ public sealed class SourceLexicon
     public static SourceLexicon Neutral { get; } = new(
         new Dictionary<SemanticTerm, TermForm>
         {
-            [SemanticTerm.Performer] = new("المنفّذ / المستقل", "المنفّذون / المستقلون", "Performer", "Performers"),
-            [SemanticTerm.WorkItem] = new("فرصة", "فرص / أعمال", "Work Item", "Opportunities"),
-            [SemanticTerm.ServiceItem] = new("خدمة", "خدمات", "Service", "Services"),
-            [SemanticTerm.Offer] = new("عرض", "عروض", "Offer", "Offers"),
-            [SemanticTerm.Client] = new("عميل", "عملاء", "Client", "Clients"),
-            [SemanticTerm.Budget] = new("الميزانية", "الميزانيات", "Budget", "Budgets"),
-            [SemanticTerm.Duration] = new("المدة", "المدد", "Duration", "Durations"),
-            [SemanticTerm.AwardedStatus] = new("مكتمل / تم التوظيف", "مكتمل / تم التوظيف", "Awarded", "Awarded"),
+            [SemanticTerm.Performer] = new(PlainString.From("المنفّذ / المستقل"), PlainString.From("المنفّذون / المستقلون"), PlainString.From("Performer"), PlainString.From("Performers")),
+            [SemanticTerm.WorkItem] = new(PlainString.From("فرصة"), PlainString.From("فرص / أعمال"), PlainString.From("Work Item"), PlainString.From("Opportunities")),
+            [SemanticTerm.ServiceItem] = new(PlainString.From("خدمة"), PlainString.From("خدمات"), PlainString.From("Service"), PlainString.From("Services")),
+            [SemanticTerm.Offer] = new(PlainString.From("عرض"), PlainString.From("عروض"), PlainString.From("Offer"), PlainString.From("Offers")),
+            [SemanticTerm.Client] = new(PlainString.From("عميل"), PlainString.From("عملاء"), PlainString.From("Client"), PlainString.From("Clients")),
+            [SemanticTerm.Budget] = new(PlainString.From("الميزانية"), PlainString.From("الميزانيات"), PlainString.From("Budget"), PlainString.From("Budgets")),
+            [SemanticTerm.Duration] = new(PlainString.From("المدة"), PlainString.From("المدد"), PlainString.From("Duration"), PlainString.From("Durations")),
+            [SemanticTerm.AwardedStatus] = new(PlainString.From("مكتمل / تم التوظيف"), PlainString.From("مكتمل / تم التوظيف"), PlainString.From("Awarded"), PlainString.From("Awarded")),
         });
 
     /// <summary>

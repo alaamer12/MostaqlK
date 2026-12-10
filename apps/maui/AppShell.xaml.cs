@@ -1,7 +1,9 @@
-﻿using MostaqlK.Core.Navigation;
+using MostaqlK.Core.Navigation;
 using MostaqlK.Core.Platform;
 using MostaqlK.Features.Projects.ViewModels;
 using MostaqlK.Features.Projects.Views;
+using MostaqlK.Types.Brands;
+using MostaqlK.Types.Primitives;
 
 namespace MostaqlK;
 
@@ -32,9 +34,9 @@ public partial class AppShell : Shell
     private async void OnLoaded(object? sender, EventArgs e)
     {
         Loaded -= OnLoaded;
-        MostaqlK.Core.Sources.SourceId detailsSource = MostaqlK.Core.Sources.SourceId.TryFrom(_startup.SourceId, out var parsedSource)
+        MostaqlK.Types.Brands.SourceId detailsSource = MostaqlK.Types.Brands.SourceId.TryFrom(PlainString.From(_startup.SourceId), out var parsedSource)
             ? parsedSource
-            : MostaqlK.Core.Sources.SourceId.LegacyDefaultSource;
+            : MostaqlK.Types.Brands.SourceId.LegacyDefaultSource;
         var route = _startup.DefaultPage switch
         {
             StartupPage.Settings => AppRoutes.Settings,

@@ -1,4 +1,4 @@
-﻿using System.Globalization;
+using System.Globalization;
 using CsvHelper;
 using MostaqlK.Admin.Configuration;
 using MostaqlK.Admin.Contracts;
@@ -6,8 +6,8 @@ using MostaqlK.Admin.Services;
 using MostaqlK.Core;
 using MostaqlK.Core.Primitives;
 using MostaqlK.Core.Sources;
-using MostaqlK.Core.Types.Brands;
 using MostaqlK.Services.Diagnostics;
+using MostaqlK.Types.Brands;
 
 namespace MostaqlK.Admin.Analytics;
 
@@ -392,7 +392,7 @@ public sealed class ExportService(
         AnalyticsScope? scope,
         CancellationToken cancellationToken) =>
         operationLog.WriteAsync(new AnalyticsOperationRecord(
-            operationId, "export", page, format, source, scope?.FromUtc, scope?.ToUtc, scope?.Cohort ?? AnalyticsCohort.All.ToWireString(), rows, bytes,
+            operationId, "export", page, format, source, scope?.FromUtc, scope?.ToUtc, scope?.Cohort ?? AnalyticsCohort.All.ToWire().Value, rows, bytes,
             outcome, errorCode, startedAt, _timeProvider.GetUtcNow(),
             (long)(_timeProvider.GetUtcNow() - startedAt).TotalMilliseconds), cancellationToken);
 

@@ -4,6 +4,7 @@ using Microsoft.Data.Sqlite;
 using MostaqlK.Core;
 using MostaqlK.Core.Shorthands;
 using MostaqlK.Core.Sources;
+using MostaqlK.Types.Brands;
 
 namespace MostaqlK.Admin.Analytics;
 

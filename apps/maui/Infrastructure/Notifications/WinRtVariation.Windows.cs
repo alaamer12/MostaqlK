@@ -77,7 +77,7 @@ public sealed class WinRtVariation : IToastVariation
         // than silently routed to the default source's same-numbered project. Only the raw launch
         // ARGUMENT grows; AppRoutes still omits `&sourceId=` on the mostaql ROUTE, so deep-link/route
         // behavior is unchanged.
-        var sourceParam = $"&amp;sourceId={Uri.EscapeDataString(project.Source.Value)}";
+        var sourceParam = $"&amp;sourceId={Uri.EscapeDataString(project.Source.ToString())}";
 
         var toastXmlString = $@"
 <toast lang='ar-SA' launch='projectId={project.ProjectId}{sourceParam}'>
@@ -116,7 +116,7 @@ public sealed class WinRtVariation : IToastVariation
         // ToastActivator.OnActivated fire for a grouped click too, so a Nafezly notification opens the
         // app on Nafezly rather than on whichever source happened to be active.
         var toastXmlString = $@"
-<toast lang='ar-SA' launch='filter=unread&amp;sourceId={Uri.EscapeDataString(source.Value)}'>
+<toast lang='ar-SA' launch='filter=unread&amp;sourceId={Uri.EscapeDataString(source.ToString())}'>
     <visual lang='ar-SA'>
         <binding template='ToastGeneric'>
             <text>{System.Security.SecurityElement.Escape(header)}</text>

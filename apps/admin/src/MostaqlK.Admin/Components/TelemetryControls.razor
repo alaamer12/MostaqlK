@@ -20,7 +20,7 @@
             <select value="@_selectedSource" @onchange="SelectedSourceChanged">
                 @foreach (var source in _sources)
                 {
-                    <option value="@source.Id.Value">@source.DisplayNameLatin</option>
+                    <option value="@source.Id.ToString()">@source.DisplayNameLatin</option>
                 }
             </select>
         </label>
@@ -113,14 +113,14 @@
     protected override void OnInitialized()
     {
         _sources = SourceRegistry.All;
-        _selectedSource = Shell.Source ?? _sources.FirstOrDefault()?.Id.Value;
+        _selectedSource = Shell.Source ?? _sources.FirstOrDefault()?.Id.ToString();
         Shell.RefreshRequested += OnRefreshRequested;
         Shell.SourceChanged += OnSourceChanged;
     }
 
     private void OnSourceChanged()
     {
-        _selectedSource = Shell.Source ?? _sources.FirstOrDefault()?.Id.Value;
+        _selectedSource = Shell.Source ?? _sources.FirstOrDefault()?.Id.ToString();
         _operationMessage = null;
         InvokeAsync(StateHasChanged);
     }
@@ -165,7 +165,7 @@
                 _status = result.Value;
                 if (string.IsNullOrWhiteSpace(_selectedSource))
                 {
-                    _selectedSource = _status.Sources.FirstOrDefault()?.Source ?? _sources.FirstOrDefault()?.Id.Value;
+                    _selectedSource = _status.Sources.FirstOrDefault()?.Source ?? _sources.FirstOrDefault()?.Id.ToString();
                 }
             }
         }

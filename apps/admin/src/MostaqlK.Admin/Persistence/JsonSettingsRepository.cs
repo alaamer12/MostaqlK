@@ -1,5 +1,6 @@
 using System.Text.Json;
 using MostaqlK.Core.Sources;
+using MostaqlK.Types.Brands;
 
 namespace MostaqlK.Admin.Persistence;
 
@@ -180,5 +181,5 @@ public sealed class JsonSettingsRepository : ISettingsRepository
     }
 
     private static string GlobalKey(string key) => "global:" + key;
-    private static string SourceKey(SourceId source, string key) => $"source:{source.Value}:{key}";
+    private static string SourceKey(SourceId source, string key) => $"source:{source.ToString()}:{key}";
 }

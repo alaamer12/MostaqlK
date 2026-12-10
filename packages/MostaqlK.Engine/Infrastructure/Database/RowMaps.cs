@@ -3,6 +3,8 @@ using Dapper;
 using MostaqlK.Core.Primitives;
 using MostaqlK.Core.Sources;
 using MostaqlK.Models;
+using MostaqlK.Types.Brands;
+using MostaqlK.Types.Primitives;
 
 namespace MostaqlK.Infrastructure.Database;
 
@@ -206,7 +208,7 @@ internal static class RowMaps
     /// <summary>Replicates the old ordinal <c>ReadSummary</c> reader, including defaults.</summary>
     internal static ProjectSummary ToSummary(this ProjectSummaryRow row, SourceRegistry registry)
     {
-        var rowSource = SourceId.From(row.source_id);
+        var rowSource = SourceId.From(PlainString.From(row.source_id));
         return new ProjectSummary
         {
             // The row carries the internal id; the model carries the site-local id.
@@ -240,7 +242,7 @@ internal static class RowMaps
     /// </summary>
     internal static ProjectDetails ToDetails(this ProjectDetailsRow row, SourceRegistry registry)
     {
-        var rowSource = SourceId.From(row.source_id);
+        var rowSource = SourceId.From(PlainString.From(row.source_id));
         return new ProjectDetails
         {
             Source = rowSource,
@@ -286,7 +288,7 @@ internal static class RowMaps
     /// <summary>Replicates <c>OwnerRepository</c>'s readers, including the owner-id band subtraction.</summary>
     internal static Owner ToOwner(this OwnerRow row, SourceRegistry registry)
     {
-        var rowSource = SourceId.From(row.source_id);
+        var rowSource = SourceId.From(PlainString.From(row.source_id));
         return new Owner
         {
             Source = rowSource,
@@ -327,7 +329,7 @@ internal static class RowMaps
     /// </summary>
     internal static ProjectSummary ToFtsSummary(this FtsProjectSummaryRow row, SourceRegistry registry)
     {
-        var rowSource = SourceId.From(row.source_id);
+        var rowSource = SourceId.From(PlainString.From(row.source_id));
         return new ProjectSummary
         {
             ProjectId = registry.ToSiteProjectId(rowSource, row.project_id),

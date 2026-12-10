@@ -3,7 +3,8 @@ using MostaqlK.Core.Formatting;
 using MostaqlK.Core.Parsing;
 using MostaqlK.Core.Sources;
 using MostaqlK.Core.Terminology;
-using MostaqlK.Core.Types.Brands;
+using MostaqlK.Types.Brands;
+using MostaqlK.Types.Primitives;
 
 namespace MostaqlK.Sources.Mostaql;
 
@@ -47,7 +48,7 @@ public sealed class MostaqlSource : ISourceDescriptor
     public CurrencyIso Currency => CurrencyIso.Usd;
 
     /// <summary>Mostaql prices projects in USD.</summary>
-    public string CurrencyIsoCode => Currency.Value;
+    public string CurrencyIsoCode => Currency.ToString();
 
     /// <summary>
     /// §4.1 measured this site printing <c>الميزانية $100.00 - $250.00</c> on real pages — marker first —
@@ -77,13 +78,13 @@ public sealed class MostaqlSource : ISourceDescriptor
         CapabilityCatalog.ForSource(
             CapabilityCatalog.BidderProfiles,
             CapabilityAvailability.Unsupported,
-            "Mostaql public project pages do not expose individual bidder lists",
-            "Use aggregate proposal counts and bid velocity, or browse the freelancer directory separately."),
+            NonEmptyString.From(PlainString.From("Mostaql public project pages do not expose individual bidder lists")),
+            NonEmptyString.From(PlainString.From("Use aggregate proposal counts and bid velocity, or browse the freelancer directory separately."))),
         CapabilityCatalog.ForSource(
             CapabilityCatalog.BidderPriceAndDuration,
             CapabilityAvailability.Unsupported,
-            "Mostaql does not expose other bidders' bid amounts or delivery durations",
-            "Inspect only your own committed bids under /dashboard/bids."),
+            NonEmptyString.From(PlainString.From("Mostaql does not expose other bidders' bid amounts or delivery durations")),
+            NonEmptyString.From(PlainString.From("Inspect only your own committed bids under /dashboard/bids."))),
         CapabilityCatalog.ForSource(CapabilityCatalog.Timing, CapabilityAvailability.Public),
         CapabilityCatalog.ForSource(CapabilityCatalog.ContentBriefs, CapabilityAvailability.Public),
         CapabilityCatalog.ForSource(CapabilityCatalog.Attachments, CapabilityAvailability.Public),
@@ -92,45 +93,45 @@ public sealed class MostaqlSource : ISourceDescriptor
         CapabilityCatalog.ForSource(
             CapabilityCatalog.CatalogServices,
             CapabilityAvailability.Unsupported,
-            "Mostaql lists freelance projects only",
-            "Include Nafezly in scope to compare packaged services alongside projects."),
+            NonEmptyString.From(PlainString.From("Mostaql lists freelance projects only")),
+            NonEmptyString.From(PlainString.From("Include Nafezly in scope to compare packaged services alongside projects."))),
         CapabilityCatalog.ForSource(
             CapabilityCatalog.ColumnExecutorName,
             CapabilityAvailability.Unsupported,
-            "Mostaql does not publish the awarded freelancer name on project pages",
-            "Track project status transitions and closure timing instead."),
+            NonEmptyString.From(PlainString.From("Mostaql does not publish the awarded freelancer name on project pages")),
+            NonEmptyString.From(PlainString.From("Track project status transitions and closure timing instead."))),
         CapabilityCatalog.ForSource(
             CapabilityCatalog.ColumnProjectType,
             CapabilityAvailability.Exclusive,
-            "Mostaql distinguishes fixed-price projects from recurring contracts."),
+            NonEmptyString.From(PlainString.From("Mostaql distinguishes fixed-price projects from recurring contracts."))),
         CapabilityCatalog.ForSource(
             CapabilityCatalog.ColumnRenewalPeriod,
             CapabilityAvailability.Exclusive,
-            "Mostaql reports renewal cadence on recurring-contract projects."),
+            NonEmptyString.From(PlainString.From("Mostaql reports renewal cadence on recurring-contract projects."))),
         CapabilityCatalog.ForSource(CapabilityCatalog.ColumnOwnerHireRate, CapabilityAvailability.Public),
         CapabilityCatalog.ForSource(
             CapabilityCatalog.ColumnOwnerCountry,
             CapabilityAvailability.Unsupported,
-            "Mostaql project pages do not display client country",
-            "Use owner hiring rate and activity counters for client evaluation."),
+            NonEmptyString.From(PlainString.From("Mostaql project pages do not display client country")),
+            NonEmptyString.From(PlainString.From("Use owner hiring rate and activity counters for client evaluation."))),
         CapabilityCatalog.ForSource(
             CapabilityCatalog.LifecycleAutoClose21d,
             CapabilityAvailability.Exclusive,
-            "Mostaql enforces a 21-day automatic closure lifecycle."),
+            NonEmptyString.From(PlainString.From("Mostaql enforces a 21-day automatic closure lifecycle."))),
     ]);
 
     /// <summary>Platform-native terminology overrides when Mostaql is active alone.</summary>
     public SourceLexicon Lexicon { get; } = new(
         new Dictionary<SemanticTerm, TermForm>
         {
-            [SemanticTerm.Performer] = new("مستقل", "مستقلون", "Freelancer", "Freelancers"),
-            [SemanticTerm.WorkItem] = new("مشروع", "مشاريع", "Project", "Projects"),
-            [SemanticTerm.ServiceItem] = new("خدمة", "خدمات", "Service", "Services"),
-            [SemanticTerm.Offer] = new("عرض", "عروض", "Bid", "Bids"),
-            [SemanticTerm.Client] = new("صاحب مشروع", "أصحاب مشاريع", "Project Owner", "Project Owners"),
-            [SemanticTerm.Budget] = new("الميزانية", "الميزانيات", "Budget", "Budgets"),
-            [SemanticTerm.Duration] = new("مدة التنفيذ", "مدد التنفيذ", "Delivery Duration", "Delivery Durations"),
-            [SemanticTerm.AwardedStatus] = new("تم التوظيف", "تم التوظيف", "Hired", "Hired"),
+            [SemanticTerm.Performer] = new(PlainString.From("مستقل"), PlainString.From("مستقلون"), PlainString.From("Freelancer"), PlainString.From("Freelancers")),
+            [SemanticTerm.WorkItem] = new(PlainString.From("مشروع"), PlainString.From("مشاريع"), PlainString.From("Project"), PlainString.From("Projects")),
+            [SemanticTerm.ServiceItem] = new(PlainString.From("خدمة"), PlainString.From("خدمات"), PlainString.From("Service"), PlainString.From("Services")),
+            [SemanticTerm.Offer] = new(PlainString.From("عرض"), PlainString.From("عروض"), PlainString.From("Bid"), PlainString.From("Bids")),
+            [SemanticTerm.Client] = new(PlainString.From("صاحب مشروع"), PlainString.From("أصحاب مشاريع"), PlainString.From("Project Owner"), PlainString.From("Project Owners")),
+            [SemanticTerm.Budget] = new(PlainString.From("الميزانية"), PlainString.From("الميزانيات"), PlainString.From("Budget"), PlainString.From("Budgets")),
+            [SemanticTerm.Duration] = new(PlainString.From("مدة التنفيذ"), PlainString.From("مدد التنفيذ"), PlainString.From("Delivery Duration"), PlainString.From("Delivery Durations")),
+            [SemanticTerm.AwardedStatus] = new(PlainString.From("تم التوظيف"), PlainString.From("تم التوظيف"), PlainString.From("Hired"), PlainString.From("Hired")),
         });
 
     // Analysis vocabulary and DOM selectors the shared Core/Parsing engines consume for this

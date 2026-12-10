@@ -7,6 +7,7 @@ using MostaqlK.Infrastructure.Database;
 using MostaqlK.Models;
 using MostaqlK.Services;
 using MostaqlK.Services.Pipeline;
+using MostaqlK.Types.Brands;
 
 namespace MostaqlK.Features.Profile.ViewModels;
 

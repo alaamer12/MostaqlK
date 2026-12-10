@@ -4,7 +4,8 @@ using MostaqlK.Core;
 using MostaqlK.Core.Business;
 using MostaqlK.Core.Primitives;
 using MostaqlK.Core.Sources;
-using MostaqlK.Core.Types.Brands;
+using MostaqlK.Types.Brands;
+using MostaqlK.Types.Primitives;
 
 namespace MostaqlK.Admin.Analytics;
 
@@ -505,11 +506,11 @@ public sealed class DashboardPageReader(IAnalyticsProjection projection, Analyti
         var tierWeekly = await QueryAsync($"""
             SELECT CAST(date_trunc('week', p.discovered_at) AS DATE) AS bucket,
                    CAST(COUNT(*) AS BIGINT) AS total,
-                   CAST(COUNT(*) FILTER (WHERE p.budget_band = '{BudgetBandProfile.Lt100}') AS BIGINT) AS lt_100,
-                   CAST(COUNT(*) FILTER (WHERE p.budget_band = '{BudgetBandProfile.Band100To499}') AS BIGINT) AS b_100_499,
-                   CAST(COUNT(*) FILTER (WHERE p.budget_band = '{BudgetBandProfile.Band500To999}') AS BIGINT) AS b_500_999,
-                   CAST(COUNT(*) FILTER (WHERE p.budget_band = '{BudgetBandProfile.Gte1000}') AS BIGINT) AS gte_1000,
-                   CAST(COUNT(*) FILTER (WHERE p.budget_band IS NULL OR p.budget_band NOT IN ('{BudgetBandProfile.Lt100}', '{BudgetBandProfile.Band100To499}', '{BudgetBandProfile.Band500To999}', '{BudgetBandProfile.Gte1000}')) AS BIGINT) AS unk
+                   CAST(COUNT(*) FILTER (WHERE p.budget_band = '{BudgetBandKey.Lt100}') AS BIGINT) AS lt_100,
+                   CAST(COUNT(*) FILTER (WHERE p.budget_band = '{BudgetBandKey.Band100To499}') AS BIGINT) AS b_100_499,
+                   CAST(COUNT(*) FILTER (WHERE p.budget_band = '{BudgetBandKey.Band500To999}') AS BIGINT) AS b_500_999,
+                   CAST(COUNT(*) FILTER (WHERE p.budget_band = '{BudgetBandKey.Gte1000}') AS BIGINT) AS gte_1000,
+                   CAST(COUNT(*) FILTER (WHERE p.budget_band IS NULL OR p.budget_band NOT IN ('{BudgetBandKey.Lt100}', '{BudgetBandKey.Band100To499}', '{BudgetBandKey.Band500To999}', '{BudgetBandKey.Gte1000}')) AS BIGINT) AS unk
             FROM projection_projects p
             WHERE {predicate}
             GROUP BY bucket ORDER BY bucket LIMIT 512;
@@ -839,9 +840,9 @@ public sealed class DashboardPageReader(IAnalyticsProjection projection, Analyti
 
         SeriesPoint[] MixSeries(string col) => BudgetBandProfile.Profiles.Select(profile =>
         {
-            var r = mixRows.FirstOrDefault(row => row.Text("band") == profile.Key);
+            var r = mixRows.FirstOrDefault(row => row.Text("band") == profile.BandKey.ToString());
             var tot = r?.Decimal("total") ?? 0m;
-            string label = BudgetBandProfile.ResolveLabel(profile.BandKey, LanguageTag.English);
+            string label = BudgetBandProfile.ResolveLabel(profile.BandKey, LanguageTag.English).Value;
             return new SeriesPoint(label, tot > 0 ? Math.Round(r!.Decimal(col) * 100m / tot, 1) : 0m);
         }).ToArray();
 
@@ -1362,19 +1363,19 @@ public sealed class DashboardPageReader(IAnalyticsProjection projection, Analyti
     }
 
     private static string SourceLabel(SourceRegistry registry, string source) =>
-        SourceId.TryFrom(source, out var id) && registry.TryGet(id, out var descriptor)
+        SourceId.TryFrom(PlainString.From(source), out var id) && registry.TryGet(id, out var descriptor)
             ? descriptor.DisplayNameLatin
             : source;
 
     private static string Currency(SourceRegistry registry, string source) =>
-        SourceId.TryFrom(source, out var id) && registry.TryGet(id, out var descriptor)
+        SourceId.TryFrom(PlainString.From(source), out var id) && registry.TryGet(id, out var descriptor)
             ? descriptor.CurrencySuffix
             : "source currency";
 
     private static string BandLabel(string band) =>
-        BudgetBandKey.TryFrom(band, out BudgetBandKey bandKey)
+        BudgetBandKey.TryFrom(PlainString.From(band), out BudgetBandKey bandKey)
         && BudgetBandProfile.Profiles.Any(profile => profile.BandKey == bandKey)
-            ? BudgetBandProfile.ResolveLabel(bandKey, LanguageTag.English)
+            ? BudgetBandProfile.ResolveLabel(bandKey, LanguageTag.English).Value
             : "Unknown";
 
     private static string BriefBucketLabel(string bucket) => bucket switch

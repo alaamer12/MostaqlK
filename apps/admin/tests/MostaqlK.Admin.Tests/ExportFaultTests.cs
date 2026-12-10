@@ -17,6 +17,7 @@ using MostaqlK.Core;
 using MostaqlK.Core.Sources;
 using MostaqlK.Infrastructure.Database;
 using MostaqlK.Sources.Mostaql;
+using MostaqlK.Types.Brands;
 using Xunit;
 
 namespace MostaqlK.Admin.Tests;

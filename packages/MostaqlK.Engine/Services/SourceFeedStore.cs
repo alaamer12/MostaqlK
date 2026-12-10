@@ -3,6 +3,7 @@ using MostaqlK.Core;
 using MostaqlK.Core.Sources;
 using MostaqlK.Infrastructure.Database;
 using MostaqlK.Models;
+using MostaqlK.Types.Brands;
 
 namespace MostaqlK.Services;
 
@@ -316,7 +317,7 @@ public sealed class SourceFeedStore
     {
         Diag("FeedDiag.Request", background ? "BG" : "UI", new
         {
-            source = source.Value,
+            source = source.ToString(),
             query,
             gen = CurrentGeneration(source),
             snapItems = Peek(source)?.Items.Count ?? -1,
@@ -399,7 +400,7 @@ public sealed class SourceFeedStore
             // FEED BUG HUNT (dev74): the card-tap overlay — re-publishes under the SAME generation.
             Diag("FeedDiag.OptimisticRead", "A", new
             {
-                source = source.Value,
+                source = source.ToString(),
                 projectId,
                 gen = Volatile.Read(ref state.Generation),
                 snapItems = state.Snapshot?.Items.Count ?? -1,
@@ -629,7 +630,7 @@ public sealed class SourceFeedStore
         // query truth is visible even when the apply below is dropped as superseded.
         Diag("FeedDiag.QueryResult", query is null ? "recent" : "search", new
         {
-            source = source.Value,
+            source = source.ToString(),
             gen = generation,
             query,
             userInitiated,
@@ -645,7 +646,7 @@ public sealed class SourceFeedStore
             {
                 Diag("FeedDiag.PassDropped", "A", new
                 {
-                    source = source.Value,
+                    source = source.ToString(),
                     gen = generation,
                     currentGen = Volatile.Read(ref state.Generation),
                     cancelled = token.IsCancellationRequested,
@@ -812,7 +813,7 @@ public sealed class SourceFeedStore
         // feed row list passes through, so a collapsed list must appear here or not at all.
         Diag("FeedDiag.Publish", snapshot.Query is null ? "recent" : "search", new
         {
-            source = snapshot.Source.Value,
+            source = snapshot.Source.ToString(),
             gen = snapshot.Generation,
             query = snapshot.Query,
             items = snapshot.Items.Count,

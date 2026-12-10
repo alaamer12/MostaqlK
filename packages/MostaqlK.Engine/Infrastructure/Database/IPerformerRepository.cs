@@ -1,6 +1,7 @@
 using MostaqlK.Core;
 using MostaqlK.Core.Sources;
 using MostaqlK.Models;
+using MostaqlK.Types.Brands;
 
 namespace MostaqlK.Infrastructure.Database;
 

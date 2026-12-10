@@ -6,6 +6,8 @@ using MostaqlK.Core.Conventions;
 using MostaqlK.Core.Primitives;
 using MostaqlK.Core.Sources;
 using MostaqlK.Models;
+using MostaqlK.Types.Brands;
+using MostaqlK.Types.Primitives;
 
 namespace MostaqlK.Infrastructure.Database;
 
@@ -30,7 +32,7 @@ public sealed class UserProfileRepository : IUserProfileRepository
                 FROM user_profile WHERE source_id = @source;
                 """;
             var row = await connection.QueryFirstOrDefaultAsync<ProfileRow>(
-                new CommandDefinition(profileSql, new { source = source.Value }, cancellationToken: cancellationToken));
+                new CommandDefinition(profileSql, new { source = source.ToString() }, cancellationToken: cancellationToken));
             if (row is null)
             {
                 return Result<UserProfile?>.Ok(null);
@@ -41,7 +43,7 @@ public sealed class UserProfileRepository : IUserProfileRepository
             // would let the same profile render its chips in a different order between launches.
             const string tagsSql = "SELECT kind, slug, name FROM user_profile_tags WHERE source_id = @source ORDER BY rowid;";
             var tags = await connection.QueryAsync<TagRow>(
-                new CommandDefinition(tagsSql, new { source = source.Value }, cancellationToken: cancellationToken));
+                new CommandDefinition(tagsSql, new { source = source.ToString() }, cancellationToken: cancellationToken));
 
             return Result<UserProfile?>.Ok(row.ToProfile(tags.ToList()));
         }
@@ -74,7 +76,7 @@ public sealed class UserProfileRepository : IUserProfileRepository
                 """;
             await connection.ExecuteAsync(new CommandDefinition(upsert, new
             {
-                source = profile.Source.Value,
+                source = profile.Source.ToString(),
                 username = (string?)profile.Username,
                 band = (string?)profile.TargetBand,
                 avail = (string?)profile.Availability,
@@ -85,18 +87,18 @@ public sealed class UserProfileRepository : IUserProfileRepository
 
             await connection.ExecuteAsync(
                 new CommandDefinition("DELETE FROM user_profile_tags WHERE source_id = @source;",
-                    new { source = profile.Source.Value }, transaction: tx, cancellationToken: cancellationToken));
+                    new { source = profile.Source.ToString() }, transaction: tx, cancellationToken: cancellationToken));
 
             const string insertTag = "INSERT INTO user_profile_tags (source_id, kind, slug, name) VALUES (@source, @kind, @slug, @name);";
             foreach (var t in profile.Skills)
             {
                 await connection.ExecuteAsync(new CommandDefinition(insertTag,
-                    new { source = profile.Source.Value, kind = "skill", slug = t.Slug, name = t.Name }, transaction: tx, cancellationToken: cancellationToken));
+                    new { source = profile.Source.ToString(), kind = "skill", slug = t.Slug, name = t.Name }, transaction: tx, cancellationToken: cancellationToken));
             }
             foreach (var t in profile.Interests)
             {
                 await connection.ExecuteAsync(new CommandDefinition(insertTag,
-                    new { source = profile.Source.Value, kind = "interest", slug = t.Slug, name = t.Name }, transaction: tx, cancellationToken: cancellationToken));
+                    new { source = profile.Source.ToString(), kind = "interest", slug = t.Slug, name = t.Name }, transaction: tx, cancellationToken: cancellationToken));
             }
             tx.Commit();
             return Result<bool>.Ok(true);
@@ -121,10 +123,10 @@ public sealed class UserProfileRepository : IUserProfileRepository
             using var tx = connection.BeginTransaction();
             await connection.ExecuteAsync(
                 new CommandDefinition("DELETE FROM user_profile_tags WHERE source_id = @source;",
-                    new { source = source.Value }, transaction: tx, cancellationToken: cancellationToken));
+                    new { source = source.ToString() }, transaction: tx, cancellationToken: cancellationToken));
             await connection.ExecuteAsync(
                 new CommandDefinition("DELETE FROM user_profile WHERE source_id = @source;",
-                    new { source = source.Value }, transaction: tx, cancellationToken: cancellationToken));
+                    new { source = source.ToString() }, transaction: tx, cancellationToken: cancellationToken));
             tx.Commit();
             return Result<bool>.Ok(true);
         }
@@ -153,7 +155,7 @@ public sealed class UserProfileRepository : IUserProfileRepository
             }
             return new UserProfile
             {
-                Source = SourceId.From(source_id),
+                Source = SourceId.From(PlainString.From(source_id)),
                 Username = username,
                 TargetBand = target_band,
                 Availability = availability,

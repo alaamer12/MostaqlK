@@ -2,6 +2,8 @@ using System.Reflection;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using MostaqlK.Core.FeatureFlags;
+using MostaqlK.Types.Brands;
+using MostaqlK.Types.Primitives;
 
 namespace ParserTests;
 
@@ -55,10 +57,10 @@ internal static partial class FeatureFlagGate
 
         string readmeText = File.Exists(readmePath) ? File.ReadAllText(readmePath) : string.Empty;
 
-        List<(string Name, string Value)> constants = typeof(FeatureFlags)
-            .GetFields(BindingFlags.Public | BindingFlags.Static)
-            .Where(f => f.IsLiteral && f.FieldType == typeof(string))
-            .Select(f => (f.Name, (string)f.GetValue(null)!))
+        List<(string Name, FeatureFlagKey Key)> constants = typeof(FeatureFlags)
+            .GetProperties(BindingFlags.Public | BindingFlags.Static)
+            .Where(p => p.PropertyType == typeof(FeatureFlagKey))
+            .Select(p => (p.Name, (FeatureFlagKey)p.GetValue(null)!))
             .ToList();
 
         check("feature-flags: FeatureFlags declares at least 2 flag constants",
@@ -66,8 +68,8 @@ internal static partial class FeatureFlagGate
             $"count={constants.Count}");
 
         List<string> missingDefaults = constants
-            .Where(c => !FeatureFlags.Defaults.ContainsKey(c.Value))
-            .Select(c => c.Value)
+            .Where(c => !FeatureFlags.Defaults.ContainsKey(c.Key))
+            .Select(c => c.Key.ToString())
             .ToList();
 
         check("feature-flags: every FeatureFlags constant is present in FeatureFlags.Defaults (and vice versa)",
@@ -75,9 +77,9 @@ internal static partial class FeatureFlagGate
             $"missingDefaults=[{string.Join(",", missingDefaults)}] defaultsCount={FeatureFlags.Defaults.Count} constantsCount={constants.Count}");
 
         List<string> missingInReadme = constants
-            .Where(c => !readmeText.Contains($"`{c.Value}`", StringComparison.Ordinal)
+            .Where(c => !readmeText.Contains($"`{c.Key}`", StringComparison.Ordinal)
                 || !readmeText.Contains($"FeatureFlags.{c.Name}", StringComparison.Ordinal))
-            .Select(c => $"{c.Name} ({c.Value})")
+            .Select(c => $"{c.Name} ({c.Key})")
             .ToList();
 
         check("feature-flags: every FeatureFlags constant and key is documented in docs/feature-flags/README.md",

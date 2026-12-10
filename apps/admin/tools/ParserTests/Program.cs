@@ -21,6 +21,8 @@ using MostaqlK.Sources.Mostaql.Parsing;
 using MostaqlK.Sources.Nafezly;
 using MostaqlK.Sources.Nafezly.Contributions;
 using MostaqlK.Sources.Nafezly.Parsing;
+using MostaqlK.Types.Brands;
+using MostaqlK.Types.Primitives;
 
 namespace ParserTests;
 
@@ -823,7 +825,7 @@ public static class Program
     private static void TestNafezlyDescriptorIdentity()
     {
         var d = NafezlySource.Instance;
-        Check("nafezly id", d.Id == SourceId.From("nafezly"), d.Id.ToString());
+        Check("nafezly id", d.Id == SourceId.From(PlainString.From("nafezly")), d.Id.ToString());
         Check("DisplayNameAr تنفيذلي", d.DisplayNameAr == "نفذلي", d.DisplayNameAr);
         Check("DisplayNameLatin Nafezly", d.DisplayNameLatin == "Nafezly", d.DisplayNameLatin);
         Check("RailGlyph ن", d.RailGlyph == "ن", d.RailGlyph);
@@ -969,7 +971,7 @@ public static class Program
         var a = performers.FirstOrDefault(p => p.PerformerKey == "fixture-user-A");
         var b = performers.FirstOrDefault(p => p.PerformerKey == "fixture-user-B");
         Check("catalog: username slug is the identity key", a is not null && b is not null);
-        Check("catalog: source stamped Mostaql", performers.All(p => p.Source == SourceId.From("mostaql")));
+        Check("catalog: source stamped Mostaql", performers.All(p => p.Source == SourceId.From(PlainString.From("mostaql"))));
         Check("catalog: star count becomes the rating", a is not null && a.Rating == 5.0, $"{a?.Rating}");
         Check("catalog: online card carries live presence", a is not null && !string.IsNullOrEmpty(a.LivePresence), a?.LivePresence ?? "null");
         Check("catalog: offline card carries NO presence", b is not null && b.LivePresence is null, b?.LivePresence ?? "null");
@@ -1227,7 +1229,7 @@ public static class Program
 
         Check("bidders are read off the real offer rows", open.Count > 0, $"count={open.Count}");
         Check("every bidder row carries the site's project number and this source",
-            open.All(b => b.SiteProjectId == 56540 && b.Source == SourceId.From("nafezly")));
+            open.All(b => b.SiteProjectId == 56540 && b.Source == SourceId.From(PlainString.From("nafezly"))));
         Check("identity is the numeric avatar id (R3.2)",
             open.Count(b => b.IsResolvedIdentity) == open.Count - 1
             && open.Where(b => b.IsResolvedIdentity).All(b => b.PerformerKey.All(char.IsDigit) && b.PerformerKey.Length >= 5),
@@ -1257,7 +1259,7 @@ public static class Program
             open.Count == detail.ProposalCount, $"bidders={open.Count} proposals={detail.ProposalCount}");
         Check("the detail model carries the rows into the pipeline (R3.5 capture-with-detail)",
             detail.Bidders.Count == open.Count
-            && detail.Bidders.All(b => b.Source == SourceId.From("nafezly") && b.SiteProjectId == 56540),
+            && detail.Bidders.All(b => b.Source == SourceId.From(PlainString.From("nafezly")) && b.SiteProjectId == 56540),
             $"on model={detail.Bidders.Count}");
 
         var scanned = open.Count + inProgress.Count;
@@ -1551,13 +1553,13 @@ public static class Program
     {
         var registry = new SourceContributionRegistry([], [new NafezlySettingsContribution()]);
 
-        var nafezly = registry.SettingsContribsFor(SourceId.From("nafezly"));
+        var nafezly = registry.SettingsContribsFor(SourceId.From(PlainString.From("nafezly")));
         var mostaql = registry.SettingsContribsFor(SourceId.Mostaql);
 
         Check("registry returns nafezly's settings contribution", nafezly.Count == 1, $"{nafezly.Count}");
         Check("registry returns nothing for mostaql", mostaql.Count == 0, $"{mostaql.Count}");
-        Check("nafezly section has no page contribution yet (B2)", registry.PagesFor(SourceId.From("nafezly")).Count == 0);
-        Check("contribution source is nafezly", nafezly[0].Source == SourceId.From("nafezly"), nafezly[0].Source.ToString());
+        Check("nafezly section has no page contribution yet (B2)", registry.PagesFor(SourceId.From(PlainString.From("nafezly"))).Count == 0);
+        Check("contribution source is nafezly", nafezly[0].Source == SourceId.From(PlainString.From("nafezly")), nafezly[0].Source.ToString());
         Check("contribution adds four rows and overrides exactly one field",
             nafezly[0].Adds.Count == 4
             && nafezly[0].Overrides.Count == 1
@@ -2213,18 +2215,18 @@ public static class Program
     /// <summary>Deterministic fake behind <see cref="ISourceFeedDataProvider"/> with per-source lists, per-source gates (to stall a pass) and call counters.</summary>
     private sealed class FakeFeedData : MostaqlK.Services.ISourceFeedDataProvider
     {
-        private readonly Dictionary<MostaqlK.Core.Sources.SourceId, List<MostaqlK.Models.ProjectSummary>> _recent = [];
-        private readonly Dictionary<MostaqlK.Core.Sources.SourceId, TaskCompletionSource<bool>> _gates = [];
+        private readonly Dictionary<SourceId, List<MostaqlK.Models.ProjectSummary>> _recent = [];
+        private readonly Dictionary<SourceId, TaskCompletionSource<bool>> _gates = [];
         private readonly Dictionary<string, int> _calls = [];
-        private readonly HashSet<MostaqlK.Core.Sources.SourceId> _failing = [];
+        private readonly HashSet<SourceId> _failing = [];
 
-        public void SetRecent(MostaqlK.Core.Sources.SourceId source, params MostaqlK.Models.ProjectSummary[] items) => _recent[source] = items.ToList();
+        public void SetRecent(SourceId source, params MostaqlK.Models.ProjectSummary[] items) => _recent[source] = items.ToList();
 
-        public void Gate(MostaqlK.Core.Sources.SourceId source, TaskCompletionSource<bool> tcs) => _gates[source] = tcs;
+        public void Gate(SourceId source, TaskCompletionSource<bool> tcs) => _gates[source] = tcs;
 
-        public void ClearGate(MostaqlK.Core.Sources.SourceId source) => _gates.Remove(source);
+        public void ClearGate(SourceId source) => _gates.Remove(source);
 
-        public void Fail(MostaqlK.Core.Sources.SourceId source, bool value = true)
+        public void Fail(SourceId source, bool value = true)
         {
             if (value)
             {
@@ -2239,10 +2241,10 @@ public static class Program
         public int Calls(string bucket) => _calls.GetValueOrDefault(bucket);
 
         public async Task<Result<IReadOnlyList<MostaqlK.Models.ProjectSummary>>> GetRecentAsync(
-            MostaqlK.Core.Sources.SourceId source, int limit, CancellationToken cancellationToken)
+            SourceId source, int limit, CancellationToken cancellationToken)
         {
-            _calls["recent:" + source.Value] = Calls("recent:" + source.Value) + 1;
-            _calls["limit:recent:" + source.Value] = limit;
+            _calls["recent:" + source.ToString()] = Calls("recent:" + source.ToString()) + 1;
+            _calls["limit:recent:" + source.ToString()] = limit;
             if (_gates.TryGetValue(source, out var gate))
             {
                 await gate.Task.WaitAsync(cancellationToken);
@@ -2259,30 +2261,30 @@ public static class Program
         }
 
         public Task<Result<IReadOnlyList<MostaqlK.Models.ProjectSummary>>> SearchAsync(
-            MostaqlK.Core.Sources.SourceId source, string query, int limit, CancellationToken cancellationToken)
+            SourceId source, string query, int limit, CancellationToken cancellationToken)
         {
-            _calls["search:" + source.Value] = Calls("search:" + source.Value) + 1;
-            _calls["limit:search:" + source.Value] = limit;
+            _calls["search:" + source.ToString()] = Calls("search:" + source.ToString()) + 1;
+            _calls["limit:search:" + source.ToString()] = limit;
             return Task.FromResult(Result<IReadOnlyList<MostaqlK.Models.ProjectSummary>>.Ok(
                 (IReadOnlyList<MostaqlK.Models.ProjectSummary>)(_recent.TryGetValue(source, out var list) ? list : [])));
         }
 
         public Task<Result<(int Tracked, int Unread)>> CountTrackedAsync(
-            MostaqlK.Core.Sources.SourceId source, CancellationToken cancellationToken)
+            SourceId source, CancellationToken cancellationToken)
         {
-            _calls["tracked:" + source.Value] = Calls("tracked:" + source.Value) + 1;
+            _calls["tracked:" + source.ToString()] = Calls("tracked:" + source.ToString()) + 1;
             return Task.FromResult(Result<(int, int)>.Ok((7, 3)));
         }
 
         public Task<Result<int>> CountAddedTodayAsync(
-            MostaqlK.Core.Sources.SourceId source, CancellationToken cancellationToken)
+            SourceId source, CancellationToken cancellationToken)
         {
-            _calls["today:" + source.Value] = Calls("today:" + source.Value) + 1;
+            _calls["today:" + source.ToString()] = Calls("today:" + source.ToString()) + 1;
             return Task.FromResult(Result<int>.Ok(1));
         }
     }
 
-    private static MostaqlK.Models.ProjectSummary StoreSummary(MostaqlK.Core.Sources.SourceId source, long id, bool unread = true) =>
+    private static MostaqlK.Models.ProjectSummary StoreSummary(SourceId source, long id, bool unread = true) =>
         new() { Source = source, ProjectId = id, Title = $"store-{id}", IsUnread = unread };
 
     private static void WaitUntilStore(Func<bool> condition, string because)
@@ -2299,8 +2301,8 @@ public static class Program
     /// <summary>Burst of refreshes over the coalescing window = ONE query pass; cold paint precedes it as a Provisional shell.</summary>
     private static void TestStoreCoalescingWindow()
     {
-        var nafezly = MostaqlK.Core.Sources.SourceId.From("nafezly");
-        var mostaql = MostaqlK.Core.Sources.SourceId.LegacyDefaultSource;
+        var nafezly = MostaqlK.Types.Brands.SourceId.From(PlainString.From("nafezly"));
+        var mostaql = MostaqlK.Types.Brands.SourceId.LegacyDefaultSource;
         var fake = new FakeFeedData();
         fake.SetRecent(mostaql, StoreSummary(mostaql, 10), StoreSummary(mostaql, 11));
         fake.SetRecent(nafezly, StoreSummary(nafezly, 90));
@@ -2344,8 +2346,8 @@ public static class Program
     /// <summary>A superseded pass is CANCELLED and its results are DROPPED — only the newest generation ever paints.</summary>
     private static void TestStoreGenerationCancelDrop()
     {
-        var mostaql = MostaqlK.Core.Sources.SourceId.LegacyDefaultSource;
-        var nafezly = MostaqlK.Core.Sources.SourceId.From("nafezly");
+        var mostaql = MostaqlK.Types.Brands.SourceId.LegacyDefaultSource;
+        var nafezly = MostaqlK.Types.Brands.SourceId.From(PlainString.From("nafezly"));
         var fake = new FakeFeedData();
         fake.SetRecent(mostaql, StoreSummary(mostaql, 10), StoreSummary(mostaql, 11));
 
@@ -2377,8 +2379,8 @@ public static class Program
     /// <summary>Provisional → Confirmed → (Stale dim) → Broken-with-retry → Confirmed again. Items always exist.</summary>
     private static void TestStoreRowStateMachine()
     {
-        var mostaql = MostaqlK.Core.Sources.SourceId.LegacyDefaultSource;
-        var nafezly = MostaqlK.Core.Sources.SourceId.From("nafezly");
+        var mostaql = MostaqlK.Types.Brands.SourceId.LegacyDefaultSource;
+        var nafezly = MostaqlK.Types.Brands.SourceId.From(PlainString.From("nafezly"));
         var fake = new FakeFeedData();
         fake.SetRecent(mostaql, StoreSummary(mostaql, 10));
         fake.Fail(mostaql);
@@ -2425,8 +2427,8 @@ public static class Program
     /// <summary>After the active apply, the OTHER registered sources are prefetched at lowest priority; a user refresh supersedes the chain.</summary>
     private static void TestStoreWarmPeerPrefetch()
     {
-        var mostaql = MostaqlK.Core.Sources.SourceId.LegacyDefaultSource;
-        var nafezly = MostaqlK.Core.Sources.SourceId.From("nafezly");
+        var mostaql = MostaqlK.Types.Brands.SourceId.LegacyDefaultSource;
+        var nafezly = MostaqlK.Types.Brands.SourceId.From(PlainString.From("nafezly"));
         var fake = new FakeFeedData();
         fake.SetRecent(mostaql, StoreSummary(mostaql, 10));
         fake.SetRecent(nafezly, StoreSummary(nafezly, 90));
@@ -2447,7 +2449,7 @@ public static class Program
         Check("hot peer skipped within its prefetch TTL", fake.Calls("recent:nafezly") == peerCallsBefore);
 
         // Supersession: user morphs to nafezly WHILE its prefetch is stalled → the user intent wins.
-        var nafezly2 = MostaqlK.Core.Sources.SourceId.From("nafezly");
+        var nafezly2 = MostaqlK.Types.Brands.SourceId.From(PlainString.From("nafezly"));
         var fake2 = new FakeFeedData();
         fake2.SetRecent(mostaql, StoreSummary(mostaql, 10));
         fake2.SetRecent(nafezly2, StoreSummary(nafezly2, 90));
@@ -2469,8 +2471,8 @@ public static class Program
     /// <summary>Card-tap optimistic flip: same-generation overlay, badge decrement, and no flicker back when a refine lands before the deferred DB write.</summary>
     private static void TestStoreOptimisticReadOverlay()
     {
-        var mostaql = MostaqlK.Core.Sources.SourceId.LegacyDefaultSource;
-        var nafezly = MostaqlK.Core.Sources.SourceId.From("nafezly");
+        var mostaql = MostaqlK.Types.Brands.SourceId.LegacyDefaultSource;
+        var nafezly = MostaqlK.Types.Brands.SourceId.From(PlainString.From("nafezly"));
         var fake = new FakeFeedData();
         fake.SetRecent(mostaql, StoreSummary(mostaql, 10), StoreSummary(mostaql, 11));
 
@@ -2984,8 +2986,8 @@ public static class Program
     private static void TestScopedSettingsRoutesByScope()
     {
         var repo = new FakeSettingsRepository();
-        var mostaql = SourceId.From("mostaql");
-        var nafezly = SourceId.From("nafezly");
+        var mostaql = SourceId.From(PlainString.From("mostaql"));
+        var nafezly = SourceId.From(PlainString.From("nafezly"));
 
         var globalRow = new SettingsDescriptor("g_rate", SettingsShape.Toggle, SettingsScope.Global, "x", "system", 1);
         var sourceRow = new SettingsDescriptor("p_rate", SettingsShape.Toggle, SettingsScope.PerSource, "x", "platform", 1);
@@ -3144,8 +3146,8 @@ public static class Program
     /// </summary>
     private static void TestSettingsScopeHarvestPrecedence()
     {
-        var mostaql = SourceId.From("mostaql");
-        var nafezly = SourceId.From("nafezly");
+        var mostaql = SourceId.From(PlainString.From("mostaql"));
+        var nafezly = SourceId.From(PlainString.From("nafezly"));
         var all = new[] { mostaql, nafezly };
 
         var repo = new FakeSettingsRepository();
@@ -3226,8 +3228,8 @@ public static class Program
     private static void TestPlatformNotificationMute()
     {
         var repo = new FakeSettingsRepository();
-        var mostaql = SourceId.From("mostaql");
-        var nafezly = SourceId.From("nafezly");
+        var mostaql = SourceId.From(PlainString.From("mostaql"));
+        var nafezly = SourceId.From(PlainString.From("nafezly"));
 
         Check("mute: an unconfigured platform still notifies (the row predates any stored value)",
             !repo.IsMuted(mostaql));
@@ -3252,28 +3254,28 @@ public static class Program
         var repo = new FakeSettingsRepository();
         var enablement = new PlatformEnablement(
             repo, new SourceRegistry([MostaqlSource.Instance, NafezlySource.Instance]));
-        var mostaql = SourceId.From("mostaql");
-        var nafezly = SourceId.From("nafezly");
+        var mostaql = SourceId.From(PlainString.From("mostaql"));
+        var nafezly = SourceId.From(PlainString.From("nafezly"));
 
         Check("enablement: every registered platform starts enabled (an absent set means all on)",
             enablement.IsEnabled(mostaql) && enablement.IsEnabled(nafezly));
         Check("enablement: nothing is locked while more than one platform is on",
             enablement.LockedSource is null);
 
-        var first = enablement.TrySetEnabled(nafezly, false);
+        var first = enablement.TrySetEnabled(nafezly, PlainBool.False);
         Check("enablement: a platform may be switched off while another stays on",
-            first.Applied && !enablement.IsEnabled(nafezly),
+            first.Applied.Value && !enablement.IsEnabled(nafezly),
             $"applied={first.Applied} reason={first.ReasonKey}");
         Check("enablement: the remaining platform becomes the locked one",
             enablement.LockedSource == mostaql);
 
-        var refused = enablement.TrySetEnabled(mostaql, false);
+        var refused = enablement.TrySetEnabled(mostaql, PlainBool.False);
         Check("enablement: switching off the last platform is refused, not applied",
-            !refused.Applied && refused.ReasonKey == PlatformEnablement.ReasonLastEnabledPlatform
+            !refused.Applied.Value && refused.ReasonKey == PlatformEnablement.ReasonLastEnabledPlatform
             && enablement.IsEnabled(mostaql),
             $"applied={refused.Applied} reason={refused.ReasonKey}");
 
-        enablement.TrySetEnabled(nafezly, true);
+        enablement.TrySetEnabled(nafezly, PlainBool.True);
         Check("enablement: re-enabling releases the lock",
             enablement.LockedSource is null && enablement.IsEnabled(nafezly));
 
@@ -4697,12 +4699,12 @@ public static class Program
             batches.Count == 2, $"{batches.Count} flushes");
         Check("groups: every flushed batch has exactly one source",
             batches.All(b => b.Count > 0 && b.All(p => p.Source == b[0].Source)),
-            string.Join(" | ", batches.Select(b => $"{b[0].Source.Value}x{b.Count}")));
+            string.Join(" | ", batches.Select(b => $"{b[0].Source.ToString()}x{b.Count}")));
         Check("groups: no buffered project was lost in the split",
             batches.Sum(b => b.Count) == 3, $"{batches.Sum(b => b.Count)} projects");
         Check("groups: the batch order is stable across sources",
             batches[0][0].Source == mostaql && batches[1][0].Source == nafezly,
-            string.Join(",", batches.Select(b => b[0].Source.Value)));
+            string.Join(",", batches.Select(b => b[0].Source.ToString())));
 
         batches.Clear();
         grouper.FlushNow();
@@ -4722,11 +4724,11 @@ public static class Program
         counted.Add(NewProject(mostaql, 13));
         Check("groups: reaching the threshold flushes only that source",
             batches.Count == 1 && batches[0].Count == 3 && batches[0].All(p => p.Source == mostaql),
-            string.Join(" | ", batches.Select(b => $"{b[0].Source.Value}x{b.Count}")));
+            string.Join(" | ", batches.Select(b => $"{b[0].Source.ToString()}x{b.Count}")));
         counted.FlushNow();
         Check("groups: the other source's timer survived the partial flush and its work is kept",
             batches.Count == 2 && batches[1].Count == 1 && batches[1][0].Source == nafezly,
-            string.Join(" | ", batches.Select(b => $"{b[0].Source.Value}x{b.Count}")));
+            string.Join(" | ", batches.Select(b => $"{b[0].Source.ToString()}x{b.Count}")));
 
         batches.Clear();
         var disabled = new NotificationGrouper { Enabled = false };
@@ -5035,7 +5037,7 @@ public static class Program
 
         public T Get<T>(SourceId source, string key, T fallback)
         {
-            if (Namespaced(source.Value).TryGetValue(key, out var namespaced))
+            if (Namespaced(source.ToString()).TryGetValue(key, out var namespaced))
             {
                 return (T)namespaced!;
             }
@@ -5043,10 +5045,10 @@ public static class Program
             return Flat.TryGetValue(key, out var legacy) ? (T)legacy! : fallback;
         }
 
-        public void Set<T>(SourceId source, string key, T value) => Namespaced(source.Value)[key] = value;
+        public void Set<T>(SourceId source, string key, T value) => Namespaced(source.ToString())[key] = value;
 
         public bool Contains(SourceId source, string key) =>
-            Namespaced(source.Value).ContainsKey(key) || Flat.ContainsKey(key);
+            Namespaced(source.ToString()).ContainsKey(key) || Flat.ContainsKey(key);
 
         public T GetGlobal<T>(string key, T fallback) =>
             Flat.TryGetValue(key, out var stored) ? (T)stored! : fallback;

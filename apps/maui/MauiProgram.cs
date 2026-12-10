@@ -29,6 +29,7 @@ using MostaqlK.UI.DesignSystem;
 using MostaqlK.UI.TrayIcon;
 #if WINDOWS
 using MostaqlK.Platforms.Windows;
+using MostaqlK.Types.Brands;
 #endif
 
 namespace MostaqlK;

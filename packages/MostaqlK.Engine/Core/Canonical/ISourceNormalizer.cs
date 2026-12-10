@@ -1,5 +1,5 @@
 using MostaqlK.Core.Sources;
-using MostaqlK.Core.Types.Brands;
+using MostaqlK.Types.Brands;
 
 namespace MostaqlK.Core.Canonical;
 
@@ -47,8 +47,8 @@ public interface ISourceNormalizer
             siteProjectId,
             raw,
             expectedShape.ToString(),
-            defaultCurrency?.Value ?? string.Empty,
-            extractionPath.ToWireString(),
+            defaultCurrency?.ToString() ?? string.Empty,
+            extractionPath.ToWire().Value,
             projectType,
             renewalPeriod,
             clock);
@@ -80,7 +80,7 @@ public interface ISourceNormalizer
             siteProjectId,
             raw,
             parsedCount,
-            extractionPath.ToWireString(),
+            extractionPath.ToWire().Value,
             clock);
 
     /// <summary>
@@ -113,7 +113,7 @@ public interface ISourceNormalizer
             raw,
             parsedDays,
             renewalPeriod,
-            extractionPath.ToWireString(),
+            extractionPath.ToWire().Value,
             clock);
 
     /// <summary>
@@ -143,6 +143,6 @@ public interface ISourceNormalizer
             siteProjectId,
             raw,
             expectedShape.ToString(),
-            extractionPath.ToWireString(),
+            extractionPath.ToWire().Value,
             clock);
 }

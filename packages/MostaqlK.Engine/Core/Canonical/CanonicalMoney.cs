@@ -1,4 +1,5 @@
-using MostaqlK.Core.Types.Brands;
+using MostaqlK.Types.Brands;
+using MostaqlK.Types.Primitives;
 
 namespace MostaqlK.Core.Canonical;
 
@@ -25,7 +26,7 @@ public sealed record CanonicalMoney(
         CurrencyIso currency,
         BillingUnit unit,
         string? rawText)
-        : this(shape, minAmount, maxAmount, midpoint, currency.Value, unit, rawText)
+        : this(shape, minAmount, maxAmount, midpoint, currency.ToString(), unit, rawText)
     {
     }
 
@@ -34,5 +35,5 @@ public sealed record CanonicalMoney(
     /// or <see langword="null"/> when absent or non-canonical.
     /// </summary>
     public CurrencyIso? Currency =>
-        Types.Brands.CurrencyIso.TryFrom(CurrencyIso, out CurrencyIso parsed) ? parsed : null;
+        Types.Brands.CurrencyIso.TryFrom(PlainString.From(CurrencyIso), out CurrencyIso parsed) ? parsed : null;
 }

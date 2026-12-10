@@ -3,6 +3,7 @@ using MostaqlK.Core.Navigation;
 using MostaqlK.Core.Sources;
 using MostaqlK.Features.Projects.ViewModels;
 using MostaqlK.Services.Diagnostics;
+using MostaqlK.Types.Brands;
 
 namespace MostaqlK.Features.Projects.Views.Layouts;
 
@@ -107,7 +108,7 @@ public partial class ProjectDetailsWindowsLayout : ContentView
     /// </summary>
     private async void OnRailSourceChanged(object? sender, SourceId source)
     {
-        FeedTrace.Diag("FeedDiag.BackToFeed", "railSourceSwitch", new { route = AppRoutes.Projects.Path, to = source.Value });
+        FeedTrace.Diag("FeedDiag.BackToFeed", "railSourceSwitch", new { route = AppRoutes.Projects.Path, to = source.ToString() });
         await Task.Delay(650);
         await AppRoutes.NavigateAsync(AppRoutes.Projects);
     }

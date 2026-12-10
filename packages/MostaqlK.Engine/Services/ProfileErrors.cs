@@ -1,5 +1,6 @@
 using MostaqlK.Core;
 using MostaqlK.Core.Sources;
+using MostaqlK.Types.Brands;
 
 namespace MostaqlK.Services;
 
@@ -25,7 +26,7 @@ public static class ProfileErrors
     /// <summary>Copying into the per-source slot failed (disk, permissions, or a cancel mid-write).</summary>
     public static DomainError AvatarCopyFailed(SourceId source, string reason) => new(
         Code: AvatarCopyFailedCode,
-        InternalMessage: $"Failed to store the avatar for source '{source.Value}': {reason}",
+        InternalMessage: $"Failed to store the avatar for source '{source.ToString()}': {reason}",
         ExternalMessage: "تعذّر حفظ الصورة.",
         FixMessage: "الصورة الحالية لم تتغيّر؛ أعد المحاولة أو اختر ملفًا أصغر.",
         Cause: null);
@@ -33,7 +34,7 @@ public static class ProfileErrors
     /// <summary>Removing the slot failed, so the picture will still show even though the user asked for none.</summary>
     public static DomainError AvatarDeleteFailed(SourceId source, string reason) => new(
         Code: AvatarDeleteFailedCode,
-        InternalMessage: $"Failed to delete the avatar for source '{source.Value}': {reason}",
+        InternalMessage: $"Failed to delete the avatar for source '{source.ToString()}': {reason}",
         ExternalMessage: "تعذّر حذف الصورة.",
         FixMessage: "قد تبقى الصورة القديمة ظاهرة حتى يُسمح للتطبيق بالحذف.",
         Cause: null);

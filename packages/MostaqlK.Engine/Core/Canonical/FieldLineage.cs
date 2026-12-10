@@ -2,7 +2,8 @@ using System.Text;
 using System.Text.Json.Serialization;
 using MostaqlK.Core.Conventions;
 using MostaqlK.Core.Sources;
-using MostaqlK.Core.Types.Brands;
+using MostaqlK.Types.Brands;
+using MostaqlK.Types.Primitives;
 
 namespace MostaqlK.Core.Canonical;
 
@@ -27,7 +28,7 @@ public sealed record FieldLineage(
     /// Strongly-typed <see cref="Types.Brands.ExtractionPath"/> parsed from <see cref="ExtractionPath"/>.
     /// </summary>
     [JsonIgnore]
-    public ExtractionPath ExtractionPathKind => ExtractionPathExtensions.ParseOrUnknown(ExtractionPath);
+    public ExtractionPath ExtractionPathKind => ExtractionPathExtensions.ParseOrUnknown(PlainString.From(ExtractionPath));
 
     /// <summary>
     /// Strongly-typed <see cref="Types.Brands.FieldKey"/> parsed from <see cref="FieldKey"/>,
@@ -35,7 +36,7 @@ public sealed record FieldLineage(
     /// </summary>
     [JsonIgnore]
     public FieldKey? TypedFieldKey =>
-        Types.Brands.FieldKey.TryFrom(FieldKey, out FieldKey key) ? key : null;
+        Types.Brands.FieldKey.TryFrom(PlainString.From(FieldKey), out FieldKey key) ? key : null;
 
     /// <summary>
     /// Strongly-typed <see cref="Types.Brands.FailureCode"/> parsed from <see cref="FailureCode"/>,
@@ -43,7 +44,7 @@ public sealed record FieldLineage(
     /// </summary>
     [JsonIgnore]
     public FailureCode? TypedFailureCode =>
-        Types.Brands.FailureCode.TryFrom(FailureCode, out FailureCode code) ? code : null;
+        Types.Brands.FailureCode.TryFrom(PlainString.From(FailureCode), out FailureCode code) ? code : null;
 
     /// <summary>
     /// Returns <see langword="true"/> when this field encountered schema drift or an

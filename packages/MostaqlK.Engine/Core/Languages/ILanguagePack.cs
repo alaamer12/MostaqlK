@@ -1,4 +1,4 @@
-using MostaqlK.Core.Types.Brands;
+using MostaqlK.Types.Brands;
 
 namespace MostaqlK.Core.Languages;
 

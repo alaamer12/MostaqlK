@@ -4,7 +4,7 @@ using MostaqlK.Core.Capabilities;
 using MostaqlK.Core.Languages;
 using MostaqlK.Core.Parsing;
 using MostaqlK.Core.Terminology;
-using MostaqlK.Core.Types.Brands;
+using MostaqlK.Types.Brands;
 
 namespace MostaqlK.Core.Sources;
 
@@ -104,7 +104,7 @@ public interface ISourceDescriptor
     public CurrencyIso Currency => CurrencyIso.Usd;
 
     /// <summary>ISO-4217 currency code for monetary figures reported by this source.</summary>
-    public string CurrencyIsoCode => Currency.Value;
+    public string CurrencyIsoCode => Currency.ToString();
 
     /// <summary>Primary BCP-47 language tag of pages published by this source.</summary>
     public LanguageTag PrimaryLanguage => LanguageTag.Arabic;

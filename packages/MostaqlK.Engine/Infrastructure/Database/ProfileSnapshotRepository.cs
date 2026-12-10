@@ -4,6 +4,8 @@ using MostaqlK.Core;
 using MostaqlK.Core.Primitives;
 using MostaqlK.Core.Sources;
 using MostaqlK.Models;
+using MostaqlK.Types.Brands;
+using MostaqlK.Types.Primitives;
 
 namespace MostaqlK.Infrastructure.Database;
 
@@ -39,7 +41,7 @@ public sealed class ProfileSnapshotRepository : IProfileSnapshotRepository
 
             var id = await connection.QuerySingleAsync<long>(new CommandDefinition(sql, new
             {
-                source = snapshot.Source.Value,
+                source = snapshot.Source.ToString(),
                 crawled_at = CanonicalTimestamp.FormatUtc(snapshot.CrawledAt),
                 ok = snapshot.Ok ? 1 : 0,
                 fields_json = (string?)fieldsJson,
@@ -74,7 +76,7 @@ public sealed class ProfileSnapshotRepository : IProfileSnapshotRepository
                 """;
 
             var row = await connection.QueryFirstOrDefaultAsync<SnapshotRow>(
-                new CommandDefinition(sql, new { source = source.Value }, cancellationToken: cancellationToken));
+                new CommandDefinition(sql, new { source = source.ToString() }, cancellationToken: cancellationToken));
 
             return Result<ProfileSnapshot?>.Ok(row?.ToSnapshot());
         }
@@ -106,7 +108,7 @@ public sealed class ProfileSnapshotRepository : IProfileSnapshotRepository
                 """;
 
             var removed = await connection.ExecuteAsync(
-                new CommandDefinition(sql, new { source = source.Value, keep }, cancellationToken: cancellationToken));
+                new CommandDefinition(sql, new { source = source.ToString(), keep }, cancellationToken: cancellationToken));
             return Result<int>.Ok(removed);
         }
         catch (SqliteException ex)
@@ -129,7 +131,7 @@ public sealed class ProfileSnapshotRepository : IProfileSnapshotRepository
 
         public ProfileSnapshot ToSnapshot() => new(
             id,
-            SourceId.From(source_id),
+            SourceId.From(PlainString.From(source_id)),
             ok == 1,
             fields_json,
             error_kind,

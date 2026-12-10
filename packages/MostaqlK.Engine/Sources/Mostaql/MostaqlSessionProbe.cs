@@ -1,6 +1,7 @@
-﻿using MostaqlK.Core;
+using MostaqlK.Core;
 using MostaqlK.Core.Sources;
 using MostaqlK.Infrastructure.Http;
+using MostaqlK.Types.Brands;
 
 namespace MostaqlK.Sources.Mostaql;
 

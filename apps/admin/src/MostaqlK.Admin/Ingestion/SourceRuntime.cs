@@ -4,6 +4,7 @@ using MostaqlK.Core.Shorthands;
 using MostaqlK.Core.Sources;
 using MostaqlK.Infrastructure.Http;
 using MostaqlK.Services.Pipeline;
+using MostaqlK.Types.Brands;
 
 namespace MostaqlK.Admin.Ingestion;
 

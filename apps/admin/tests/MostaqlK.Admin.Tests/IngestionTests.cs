@@ -19,6 +19,8 @@ using MostaqlK.Services;
 using MostaqlK.Services.Pipeline;
 using MostaqlK.Sources.Mostaql;
 using MostaqlK.Sources.Nafezly;
+using MostaqlK.Types.Brands;
+using MostaqlK.Types.Primitives;
 
 namespace MostaqlK.Admin.Tests;
 
@@ -54,18 +56,18 @@ public sealed class IngestionTests
         Assert.True(stale.Fenced);
         Assert.Equal("synthetic summary", await fixture.ReadStringAsync(
             "SELECT description FROM projects WHERE source_id = @source AND site_project_id = @id;",
-            ("@source", nafezly.Value),
+            ("@source", nafezly.ToString()),
             ("@id", 7)));
 
         var committed = await fixture.Store.CommitAsync(recovered, details, decision, "anonymous", CancellationToken.None);
         Assert.True(committed.Committed);
         Assert.Equal("first", await fixture.ReadStringAsync(
             "SELECT description FROM projects WHERE source_id = @source AND site_project_id = @id;",
-            ("@source", nafezly.Value),
+            ("@source", nafezly.ToString()),
             ("@id", 7)));
         Assert.Equal(1L, await fixture.ReadInt64Async(
             "SELECT COUNT(*) FROM owners WHERE source_id = @source AND owner_id = @ownerId;",
-            ("@source", nafezly.Value),
+            ("@source", nafezly.ToString()),
             ("@ownerId", fixture.Registry.ToInternalId(new SourceProjectId(nafezly, 42)))));
     }
 
@@ -95,11 +97,11 @@ public sealed class IngestionTests
 
         Assert.Equal("full detail description", await fixture.ReadStringAsync(
             "SELECT description FROM projects WHERE source_id = @source AND site_project_id = @id;",
-            ("@source", source.Value),
+            ("@source", source.ToString()),
             ("@id", 61)));
         Assert.Equal("Enriched", await fixture.ReadStringAsync(
             "SELECT enrichment_status FROM projects WHERE source_id = @source AND site_project_id = @id;",
-            ("@source", source.Value),
+            ("@source", source.ToString()),
             ("@id", 61)));
         Assert.Equal(3L, await fixture.ReadInt64Async("SELECT COUNT(*) FROM project_snapshots;"));
     }
@@ -120,7 +122,7 @@ public sealed class IngestionTests
                 await fixture.ExecuteNonQueryAsync(
                     "UPDATE admin_work_items SET status = 'retryable', due_at_utc = @now WHERE source_id = @source AND site_project_id = @id;",
                     ("@now", DateTimeOffset.UtcNow.ToString("O")),
-                    ("@source", source.Value),
+                    ("@source", source.ToString()),
                     ("@id", 11));
             }
 
@@ -130,15 +132,15 @@ public sealed class IngestionTests
         Assert.Equal(AdminIngestionStore.MaxAttempts, fixture.Enrichment.CallCount);
         Assert.Equal("failed", await fixture.ReadStringAsync(
             "SELECT status FROM admin_work_items WHERE source_id = @source AND site_project_id = @id;",
-            ("@source", source.Value),
+            ("@source", source.ToString()),
             ("@id", 11)));
         Assert.Equal(AdminIngestionStore.MaxAttempts, await fixture.ReadInt64Async(
             "SELECT attempt_count FROM admin_work_items WHERE source_id = @source AND site_project_id = @id;",
-            ("@source", source.Value),
+            ("@source", source.ToString()),
             ("@id", 11)));
         Assert.Equal("synthetic 11", await fixture.ReadStringAsync(
             "SELECT title FROM projects WHERE source_id = @source AND site_project_id = @id;",
-            ("@source", source.Value),
+            ("@source", source.ToString()),
             ("@id", 11)));
     }
 
@@ -166,7 +168,7 @@ public sealed class IngestionTests
                 """,
                 ("@now", DateTimeOffset.UtcNow.ToString("O")),
                 ("@attempts", AdminIngestionStore.MaxAttempts),
-                ("@source", source.Value),
+                ("@source", source.ToString()),
                 ("@id", 12));
 
             var lease = await fixture.Store.ClaimNextAsync(source, 1, CancellationToken.None);
@@ -174,7 +176,7 @@ public sealed class IngestionTests
             Assert.Equal(AdminIngestionStore.MaxAttempts, lease.Attempt);
             Assert.Equal(AdminIngestionStore.MaxAttempts, await fixture.ReadInt64Async(
                 "SELECT attempt_count FROM admin_work_items WHERE source_id = @source AND site_project_id = @id;",
-                ("@source", source.Value),
+                ("@source", source.ToString()),
                 ("@id", 12)));
 
             await fixture.Store.ReleaseLeaseAsync(
@@ -185,15 +187,15 @@ public sealed class IngestionTests
 
             Assert.Equal("retryable", await fixture.ReadStringAsync(
                 "SELECT status FROM admin_work_items WHERE source_id = @source AND site_project_id = @id;",
-                ("@source", source.Value),
+                ("@source", source.ToString()),
                 ("@id", 12)));
             Assert.Equal(AdminIngestionStore.MaxAttempts, await fixture.ReadInt64Async(
                 "SELECT attempt_count FROM admin_work_items WHERE source_id = @source AND site_project_id = @id;",
-                ("@source", source.Value),
+                ("@source", source.ToString()),
                 ("@id", 12)));
             Assert.Equal(reason.Code, await fixture.ReadStringAsync(
                 "SELECT last_error_code FROM admin_work_items WHERE source_id = @source AND site_project_id = @id;",
-                ("@source", source.Value),
+                ("@source", source.ToString()),
                 ("@id", 12)));
         }
     }
@@ -210,7 +212,7 @@ public sealed class IngestionTests
             WHERE source_id = @source AND site_project_id = @id;
             """,
             ("@attempts", AdminIngestionStore.MaxAttempts - 1),
-            ("@source", source.Value),
+            ("@source", source.ToString()),
             ("@id", 13));
 
         var lease = await fixture.Store.ClaimNextAsync(source, 1, CancellationToken.None);
@@ -221,7 +223,7 @@ public sealed class IngestionTests
         Assert.Null(await fixture.Store.StartWorkExecutionAsync(lease, CancellationToken.None));
         Assert.Equal(AdminIngestionStore.MaxAttempts, await fixture.ReadInt64Async(
             "SELECT attempt_count FROM admin_work_items WHERE source_id = @source AND site_project_id = @id;",
-            ("@source", source.Value),
+            ("@source", source.ToString()),
             ("@id", 13)));
 
         await fixture.Store.MarkFailureAsync(
@@ -234,7 +236,7 @@ public sealed class IngestionTests
 
         Assert.Equal("failed", await fixture.ReadStringAsync(
             "SELECT status FROM admin_work_items WHERE source_id = @source AND site_project_id = @id;",
-            ("@source", source.Value),
+            ("@source", source.ToString()),
             ("@id", 13)));
     }
 
@@ -278,11 +280,11 @@ public sealed class IngestionTests
     {
         using var fixture = new IngestionFixture();
         var source = NafezlySource.Instance.Id;
-        Assert.True(fixture.Enablement.TrySetEnabled(source, enabled: false).Applied);
+        Assert.True(fixture.Enablement.TrySetEnabled(source, PlainBool.False).Applied.Value);
         await fixture.EnqueueAsync(source, 21);
 
         Assert.Equal(0, await fixture.Processor.ProcessOneAsync(CancellationToken.None));
-        await fixture.Coordinator.ExecutePipelineAsync("pipeline:disabled-test", source.Value, null, CancellationToken.None);
+        await fixture.Coordinator.ExecutePipelineAsync("pipeline:disabled-test", source.ToString(), null, CancellationToken.None);
         Assert.Equal(0, fixture.Discovery.CallCount);
         Assert.Equal(0, fixture.Enrichment.CallCount);
     }
@@ -300,9 +302,9 @@ public sealed class IngestionTests
             """,
             ("@token", "other-worker"),
             ("@until", DateTimeOffset.UtcNow.AddMinutes(5).ToString("O")),
-            ("@source", source.Value));
+            ("@source", source.ToString()));
 
-        await fixture.Coordinator.ExecutePipelineAsync("pipeline:busy-test", source.Value, null, CancellationToken.None);
+        await fixture.Coordinator.ExecutePipelineAsync("pipeline:busy-test", source.ToString(), null, CancellationToken.None);
 
         Assert.Equal(0, fixture.Discovery.CallCount);
         Assert.Equal("skipped", await fixture.ReadStringAsync(
@@ -329,7 +331,7 @@ public sealed class IngestionTests
         Assert.Equal(10, fixture.Enrichment.CallCount);
         Assert.Equal(65, await fixture.ReadInt64Async(
             "SELECT COUNT(*) FROM admin_work_items WHERE source_id = @source AND status IN ('pending', 'retryable', 'processing');",
-            ("@source", source.Value)));
+            ("@source", source.ToString())));
     }
 
     [Fact]
@@ -339,8 +341,8 @@ public sealed class IngestionTests
         var source = NafezlySource.Instance.Id;
         await fixture.EnqueueAsync(source, 31);
 
-        var firstRequest = fixture.Coordinator.RunNowAsync(source.Value, CancellationToken.None);
-        var secondRequest = fixture.Coordinator.RunNowAsync(source.Value, CancellationToken.None);
+        var firstRequest = fixture.Coordinator.RunNowAsync(source.ToString(), CancellationToken.None);
+        var secondRequest = fixture.Coordinator.RunNowAsync(source.ToString(), CancellationToken.None);
         var responses = await Task.WhenAll(firstRequest, secondRequest);
         var first = responses[0];
         var second = responses[1];
@@ -358,16 +360,16 @@ public sealed class IngestionTests
         Assert.Equal(1, status.Value.QueueDepth);
         Assert.Equal(status.Value.Sources.Sum(item => item.RequestsPerMinute), status.Value.RequestsPerMinute);
         Assert.All(status.Value.Sources, item => Assert.InRange(item.RequestsPerMinute, 1, 28));
-        Assert.Contains(status.Value.Sources, item => item.Source == source.Value && item.Enabled);
+        Assert.Contains(status.Value.Sources, item => item.Source == source.ToString() && item.Enabled);
 
         await fixture.Coordinator.SetRunningAsync(false, CancellationToken.None);
         Assert.False(fixture.Settings.GetGlobal(SettingsKeys.IsPollingActive, true));
-        Assert.False(fixture.Signal.IsAcceptingWork);
+        Assert.False(fixture.Signal.IsAcceptingWork.Value);
         var paused = await fixture.Coordinator.GetStatusAsync(CancellationToken.None);
         Assert.False(paused.Value.IsRunning);
 
         await fixture.Coordinator.SetRunningAsync(true, CancellationToken.None);
-        Assert.True(fixture.Signal.IsAcceptingWork);
+        Assert.True(fixture.Signal.IsAcceptingWork.Value);
     }
 
     [Theory]
@@ -378,7 +380,7 @@ public sealed class IngestionTests
         using var fixture = new IngestionFixture();
         var source = NafezlySource.Instance.Id;
 
-        var first = await fixture.Coordinator.RunNowAsync(source.Value, CancellationToken.None);
+        var first = await fixture.Coordinator.RunNowAsync(source.ToString(), CancellationToken.None);
         Assert.True(first.IsOk);
         await fixture.ExecuteNonQueryAsync(
             """
@@ -390,7 +392,7 @@ public sealed class IngestionTests
             ("@finished", DateTimeOffset.UtcNow.ToString("O")),
             ("@key", first.Value.OperationId));
 
-        var second = await fixture.Coordinator.RunNowAsync(source.Value, CancellationToken.None);
+        var second = await fixture.Coordinator.RunNowAsync(source.ToString(), CancellationToken.None);
         Assert.True(second.IsOk);
         Assert.NotEqual(first.Value.OperationId, second.Value.OperationId);
         Assert.Equal(2, fixture.Jobs.Created.Count);
@@ -402,17 +404,17 @@ public sealed class IngestionTests
     {
         using var fixture = new IngestionFixture();
         var source = NafezlySource.Instance.Id;
-        var orphan = await fixture.Store.CreateManualRunAsync("pipeline", source.Value, CancellationToken.None);
+        var orphan = await fixture.Store.CreateManualRunAsync("pipeline", source.ToString(), CancellationToken.None);
         Assert.Null(orphan.HangfireJobId);
 
         var restarted = fixture.CreateCoordinator();
         Assert.True(await restarted.RecoverManualRunsAsync(CancellationToken.None));
-        var retry = await restarted.RunNowAsync(source.Value, CancellationToken.None);
+        var retry = await restarted.RunNowAsync(source.ToString(), CancellationToken.None);
 
         Assert.True(retry.IsOk);
         Assert.Equal(orphan.LogicalRunKey, retry.Value.OperationId);
         Assert.Single(fixture.Jobs.Created);
-        await ExecuteManualJobsAsync(fixture, restarted, source.Value);
+        await ExecuteManualJobsAsync(fixture, restarted, source.ToString());
         Assert.Equal(1, fixture.Discovery.CallCount);
         Assert.Equal("succeeded", await fixture.ReadStringAsync(
             "SELECT status FROM job_runs WHERE logical_run_key = @key;",
@@ -424,7 +426,7 @@ public sealed class IngestionTests
     {
         using var fixture = new IngestionFixture();
         var source = NafezlySource.Instance.Id;
-        var orphan = await fixture.Store.CreateManualRunAsync("pipeline", source.Value, CancellationToken.None);
+        var orphan = await fixture.Store.CreateManualRunAsync("pipeline", source.ToString(), CancellationToken.None);
         var restarted = fixture.CreateCoordinator();
 
         await restarted.StartAsync(CancellationToken.None);
@@ -457,7 +459,7 @@ public sealed class IngestionTests
         fixture.Jobs.AfterCreateFailure = new OperationCanceledException("simulated crash after enqueue");
 
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
-            fixture.Coordinator.RunNowAsync(source.Value, CancellationToken.None));
+            fixture.Coordinator.RunNowAsync(source.ToString(), CancellationToken.None));
         var runKey = await fixture.ReadStringAsync(
             "SELECT logical_run_key FROM job_runs ORDER BY created_at_utc DESC LIMIT 1;");
         Assert.NotNull(runKey);
@@ -469,12 +471,12 @@ public sealed class IngestionTests
 
         fixture.Jobs.AfterCreateFailure = null;
         var restarted = fixture.CreateCoordinator();
-        var retry = await restarted.RunNowAsync(source.Value, CancellationToken.None);
+        var retry = await restarted.RunNowAsync(source.ToString(), CancellationToken.None);
 
         Assert.True(retry.IsOk);
         Assert.Equal(runKey, retry.Value.OperationId);
         Assert.Equal(2, fixture.Jobs.Created.Count);
-        await ExecuteManualJobsAsync(fixture, restarted, source.Value);
+        await ExecuteManualJobsAsync(fixture, restarted, source.ToString());
         Assert.Equal(1, fixture.Discovery.CallCount);
         Assert.Equal("succeeded", await fixture.ReadStringAsync(
             "SELECT status FROM job_runs WHERE logical_run_key = @key;",
@@ -489,7 +491,7 @@ public sealed class IngestionTests
         fixture.Audit.SuccessFailure = new OperationCanceledException("simulated crash after bind");
 
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
-            fixture.Coordinator.RunNowAsync(source.Value, CancellationToken.None));
+            fixture.Coordinator.RunNowAsync(source.ToString(), CancellationToken.None));
         var runKey = await fixture.ReadStringAsync(
             "SELECT logical_run_key FROM job_runs ORDER BY created_at_utc DESC LIMIT 1;");
         Assert.NotNull(runKey);
@@ -501,12 +503,12 @@ public sealed class IngestionTests
 
         fixture.Audit.SuccessFailure = null;
         var restarted = fixture.CreateCoordinator();
-        var retry = await restarted.RunNowAsync(source.Value, CancellationToken.None);
+        var retry = await restarted.RunNowAsync(source.ToString(), CancellationToken.None);
 
         Assert.True(retry.IsOk);
         Assert.Equal(runKey, retry.Value.OperationId);
         Assert.Single(fixture.Jobs.Created);
-        await ExecuteManualJobsAsync(fixture, restarted, source.Value);
+        await ExecuteManualJobsAsync(fixture, restarted, source.ToString());
         Assert.Equal(1, fixture.Discovery.CallCount);
         Assert.Equal("succeeded", await fixture.ReadStringAsync(
             "SELECT status FROM job_runs WHERE logical_run_key = @key;",
@@ -519,18 +521,18 @@ public sealed class IngestionTests
         using var fixture = new IngestionFixture();
         var mostaql = MostaqlSource.Instance.Id;
         var nafezly = NafezlySource.Instance.Id;
-        Assert.True((await fixture.Coordinator.SetSourceEnabledAsync(nafezly.Value, false, CancellationToken.None)).IsOk);
+        Assert.True((await fixture.Coordinator.SetSourceEnabledAsync(nafezly.ToString(), false, CancellationToken.None)).IsOk);
         Assert.False(fixture.Enablement.IsEnabled(nafezly));
-        Assert.Contains(nafezly.Value, fixture.Settings.GetGlobal(SettingsKeys.DisabledPlatforms, string.Empty).Split(','));
+        Assert.Contains(nafezly.ToString(), fixture.Settings.GetGlobal(SettingsKeys.DisabledPlatforms, string.Empty).Split(','));
         var disabledStatus = await fixture.Coordinator.GetStatusAsync(CancellationToken.None);
         Assert.Equal(28, disabledStatus.Value.RequestsPerMinute);
 
-        var refused = await fixture.Coordinator.SetSourceEnabledAsync(mostaql.Value, false, CancellationToken.None);
+        var refused = await fixture.Coordinator.SetSourceEnabledAsync(mostaql.ToString(), false, CancellationToken.None);
         Assert.True(refused.IsError);
         Assert.Equal(IngestionErrors.LastEnabledSource().Code, refused.Error.Code);
         Assert.True(fixture.Enablement.IsEnabled(mostaql));
 
-        Assert.True((await fixture.Coordinator.SetSourceEnabledAsync(nafezly.Value, true, CancellationToken.None)).IsOk);
+        Assert.True((await fixture.Coordinator.SetSourceEnabledAsync(nafezly.ToString(), true, CancellationToken.None)).IsOk);
         Assert.True(fixture.Enablement.IsEnabled(nafezly));
     }
 
@@ -556,15 +558,15 @@ public sealed class IngestionTests
 
         Assert.Equal("retryable", await fixture.ReadStringAsync(
             "SELECT status FROM admin_work_items WHERE source_id = @source AND site_project_id = @id;",
-            ("@source", source.Value),
+            ("@source", source.ToString()),
             ("@id", 41)));
         Assert.Null(await fixture.ReadStringAsync(
             "SELECT lease_token FROM admin_work_items WHERE source_id = @source AND site_project_id = @id;",
-            ("@source", source.Value),
+            ("@source", source.ToString()),
             ("@id", 41)));
         Assert.Equal(1, await fixture.ReadInt64Async(
             "SELECT attempt_count FROM admin_work_items WHERE source_id = @source AND site_project_id = @id;",
-            ("@source", source.Value),
+            ("@source", source.ToString()),
             ("@id", 41)));
     }
 
@@ -578,12 +580,12 @@ public sealed class IngestionTests
         {
             var before = await fixture.ReadStringAsync(
                 "SELECT lease_until_utc FROM admin_work_items WHERE source_id = @source AND site_project_id = @id;",
-                ("@source", key.Source.Value),
+                ("@source", key.Source.ToString()),
                 ("@id", key.ProjectId));
             await Task.Delay(120);
             var after = await fixture.ReadStringAsync(
                 "SELECT lease_until_utc FROM admin_work_items WHERE source_id = @source AND site_project_id = @id;",
-                ("@source", key.Source.Value),
+                ("@source", key.Source.ToString()),
                 ("@id", key.ProjectId));
             Assert.True(DateTimeOffset.Parse(after!) > DateTimeOffset.Parse(before!));
             return Result<ProjectDetails>.Ok(FixtureDetails(key.Source, key.ProjectId, "heartbeat"));
@@ -631,7 +633,7 @@ public sealed class IngestionTests
                 await fixture.ExecuteNonQueryAsync(
                     "UPDATE admin_work_items SET status = 'retryable', due_at_utc = @now WHERE source_id = @source AND site_project_id = @id;",
                     ("@now", DateTimeOffset.UtcNow.ToString("O")),
-                    ("@source", source.Value),
+                    ("@source", source.ToString()),
                     ("@id", 12));
             }
 
@@ -640,11 +642,11 @@ public sealed class IngestionTests
 
         Assert.Equal("Active", await fixture.ReadStringAsync(
             "SELECT tracking_state FROM admin_project_state WHERE source_id = @source AND site_project_id = @id;",
-            ("@source", source.Value),
+            ("@source", source.ToString()),
             ("@id", 12)));
         Assert.Equal(0, await fixture.ReadInt64Async(
             "SELECT missing_count FROM admin_project_state WHERE source_id = @source AND site_project_id = @id;",
-            ("@source", source.Value),
+            ("@source", source.ToString()),
             ("@id", 12)));
     }
 
@@ -662,15 +664,15 @@ public sealed class IngestionTests
         await fixture.ExecuteNonQueryAsync(
             "UPDATE admin_project_state SET next_recheck_at_utc = @now WHERE source_id = @source AND site_project_id = @id;",
             ("@now", DateTimeOffset.UtcNow.AddMinutes(-1).ToString("O")),
-            ("@source", source.Value),
+            ("@source", source.ToString()),
             ("@id", 51));
         fixture.Enrichment.Handler = (key, _) => Task.FromResult(
             Result<ProjectDetails>.Ok(FixtureDetails(key.Source, key.ProjectId, "second", proposalCount: 2)));
 
-        await fixture.Coordinator.ExecuteLifecycleAsync("lifecycle:test", source.Value, null, CancellationToken.None);
+        await fixture.Coordinator.ExecuteLifecycleAsync("lifecycle:test", source.ToString(), null, CancellationToken.None);
         Assert.Equal(1L, await fixture.ReadInt64Async(
             "SELECT COUNT(*) FROM admin_work_items WHERE source_id = @source AND kind = 'lifecycle' AND status = 'pending';",
-            ("@source", source.Value)));
+            ("@source", source.ToString())));
         Assert.Equal(1, await fixture.Processor.ProcessOneAsync(CancellationToken.None));
         Assert.Equal(3L, await fixture.ReadInt64Async("SELECT COUNT(*) FROM project_snapshots;"));
         Assert.True(await fixture.ReadInt64Async("SELECT COUNT(*) FROM lifecycle_events;") >= 2);
@@ -691,7 +693,7 @@ public sealed class IngestionTests
                 next_recheck_at_utc = NULL
             WHERE source_id = @source AND site_project_id = @id;
             """,
-            ("@source", source.Value),
+            ("@source", source.ToString()),
             ("@id", 52));
         await fixture.ExecuteNonQueryAsync(
             """
@@ -703,7 +705,7 @@ public sealed class IngestionTests
                 (@source, @id, 'lifecycle', 'failed', 3, @now, 60, 5, @now,
                  'TEST-FAILED', @now, @now);
             """,
-            ("@source", source.Value),
+            ("@source", source.ToString()),
             ("@id", 52),
             ("@now", now.ToString("O")));
 
@@ -717,47 +719,47 @@ public sealed class IngestionTests
         Assert.Equal(1, reopened.Reopened);
         Assert.Equal("Active", await fixture.ReadStringAsync(
             "SELECT tracking_state FROM admin_project_state WHERE source_id = @source AND site_project_id = @id;",
-            ("@source", source.Value),
+            ("@source", source.ToString()),
             ("@id", 52)));
         Assert.Equal(0, await fixture.ReadInt64Async(
             "SELECT missing_count FROM admin_project_state WHERE source_id = @source AND site_project_id = @id;",
-            ("@source", source.Value),
+            ("@source", source.ToString()),
             ("@id", 52)));
         Assert.Null(await fixture.ReadStringAsync(
             "SELECT close_reason FROM admin_project_state WHERE source_id = @source AND site_project_id = @id;",
-            ("@source", source.Value),
+            ("@source", source.ToString()),
             ("@id", 52)));
         Assert.NotNull(await fixture.ReadStringAsync(
             "SELECT next_recheck_at_utc FROM admin_project_state WHERE source_id = @source AND site_project_id = @id;",
-            ("@source", source.Value),
+            ("@source", source.ToString()),
             ("@id", 52)));
         Assert.Equal("pending", await fixture.ReadStringAsync(
             """
             SELECT status FROM admin_work_items
             WHERE source_id = @source AND site_project_id = @id AND kind = 'lifecycle';
             """,
-            ("@source", source.Value),
+            ("@source", source.ToString()),
             ("@id", 52)));
         Assert.Equal(1, await fixture.ReadInt64Async(
             """
             SELECT lane FROM admin_work_items
             WHERE source_id = @source AND site_project_id = @id AND kind = 'lifecycle';
             """,
-            ("@source", source.Value),
+            ("@source", source.ToString()),
             ("@id", 52)));
         Assert.Equal(0, await fixture.ReadInt64Async(
             """
             SELECT attempt_count FROM admin_work_items
             WHERE source_id = @source AND site_project_id = @id AND kind = 'lifecycle';
             """,
-            ("@source", source.Value),
+            ("@source", source.ToString()),
             ("@id", 52)));
         Assert.Null(await fixture.ReadStringAsync(
             """
             SELECT last_error_code FROM admin_work_items
             WHERE source_id = @source AND site_project_id = @id AND kind = 'lifecycle';
             """,
-            ("@source", source.Value),
+            ("@source", source.ToString()),
             ("@id", 52)));
 
         await fixture.ExecuteNonQueryAsync(
@@ -765,7 +767,7 @@ public sealed class IngestionTests
             UPDATE admin_work_items SET status = 'completed'
             WHERE source_id = @source AND site_project_id = @id AND kind = 'enrichment';
             """,
-            ("@source", source.Value),
+            ("@source", source.ToString()),
             ("@id", 52));
         var lifecycleLease = await fixture.Store.ClaimNextAsync(source, 1, CancellationToken.None);
         Assert.NotNull(lifecycleLease);
@@ -794,15 +796,15 @@ public sealed class IngestionTests
         Assert.Equal(0, fixture.Enrichment.CallCount);
         Assert.Equal(0, await fixture.ReadInt64Async(
             "SELECT attempt_count FROM admin_work_items WHERE source_id = @source AND site_project_id = @id;",
-            ("@source", source.Value),
+            ("@source", source.ToString()),
             ("@id", 14)));
         Assert.Equal("retryable", await fixture.ReadStringAsync(
             "SELECT status FROM admin_work_items WHERE source_id = @source AND site_project_id = @id;",
-            ("@source", source.Value),
+            ("@source", source.ToString()),
             ("@id", 14)));
         Assert.Equal(IngestionErrors.Paused().Code, await fixture.ReadStringAsync(
             "SELECT last_error_code FROM admin_work_items WHERE source_id = @source AND site_project_id = @id;",
-            ("@source", source.Value),
+            ("@source", source.ToString()),
             ("@id", 14)));
     }
 
@@ -831,17 +833,17 @@ public sealed class IngestionTests
         fixture.MostaqlDiscovery.Handler = _ => Task.FromResult(
             Result<IReadOnlyList<ProjectSummary>>.Ok([FixtureSummary(source, 71)]));
 
-        await fixture.Coordinator.ExecutePipelineAsync("pipeline:anonymous-test", source.Value, null, CancellationToken.None);
+        await fixture.Coordinator.ExecutePipelineAsync("pipeline:anonymous-test", source.ToString(), null, CancellationToken.None);
         Assert.Equal(1, fixture.MostaqlDiscovery.CallCount);
         Assert.Equal("anonymous", await fixture.ReadStringAsync(
             "SELECT auth_mode FROM admin_source_state WHERE source_id = @source;",
-            ("@source", source.Value)));
+            ("@source", source.ToString())));
 
         Assert.Equal(1, await fixture.Processor.ProcessOneAsync(CancellationToken.None));
         Assert.Equal(0, fixture.MostaqlEnrichment.CallCount);
         Assert.Equal(IngestionErrors.SessionRequired(source).Code, await fixture.ReadStringAsync(
             "SELECT last_error_code FROM admin_work_items WHERE source_id = @source AND site_project_id = @id;",
-            ("@source", source.Value),
+            ("@source", source.ToString()),
             ("@id", 71)));
     }
 
@@ -862,15 +864,15 @@ public sealed class IngestionTests
         Assert.Equal(1, await fixture.Processor.ProcessOneAsync(CancellationToken.None));
         Assert.Equal("failed", await fixture.ReadStringAsync(
             "SELECT status FROM admin_work_items WHERE source_id = @source AND site_project_id = @id;",
-            ("@source", source.Value),
+            ("@source", source.ToString()),
             ("@id", 81)));
         Assert.Equal("synthetic summary", await fixture.ReadStringAsync(
             "SELECT description FROM projects WHERE source_id = @source AND site_project_id = @id;",
-            ("@source", source.Value),
+            ("@source", source.ToString()),
             ("@id", 81)));
         Assert.Equal("Failed", await fixture.ReadStringAsync(
             "SELECT enrichment_status FROM projects WHERE source_id = @source AND site_project_id = @id;",
-            ("@source", source.Value),
+            ("@source", source.ToString()),
             ("@id", 81)));
     }
 
@@ -934,9 +936,9 @@ public sealed class IngestionTests
             fixture.Options,
             NullLogger<IngestionBackgroundService>.Instance);
         await service.StartAsync(CancellationToken.None);
-        Assert.True(fixture.Signal.IsAcceptingWork);
+        Assert.True(fixture.Signal.IsAcceptingWork.Value);
         await service.StopAsync(CancellationToken.None);
-        Assert.False(fixture.Signal.IsAcceptingWork);
+        Assert.False(fixture.Signal.IsAcceptingWork.Value);
     }
 
     private static LifecycleDecision ActiveDecision() => new(
@@ -951,7 +953,7 @@ public sealed class IngestionTests
         Source = source,
         ProjectId = id,
         Title = $"synthetic {id}",
-        Url = $"https://invalid.example/{source.Value}/{id}",
+        Url = $"https://invalid.example/{source.ToString()}/{id}",
         ClientName = "synthetic owner",
         Description = "synthetic summary",
         ProposalCount = 0,
@@ -967,7 +969,7 @@ public sealed class IngestionTests
             Source = source,
             ProjectId = id,
             Title = $"synthetic {id}",
-            Url = $"https://invalid.example/{source.Value}/{id}",
+            Url = $"https://invalid.example/{source.ToString()}/{id}",
             Description = description,
             ProjectStatus = "synthetic-open",
             ProposalCount = proposalCount,
@@ -1189,7 +1191,7 @@ public sealed class IngestionTests
         {
             lock (_gate)
             {
-                if (_sources.TryGetValue(source.Value, out var values) && values.TryGetValue(key, out var value))
+                if (_sources.TryGetValue(source.ToString(), out var values) && values.TryGetValue(key, out var value))
                 {
                     return (T)value;
                 }
@@ -1202,10 +1204,10 @@ public sealed class IngestionTests
         {
             lock (_gate)
             {
-                if (!_sources.TryGetValue(source.Value, out var values))
+                if (!_sources.TryGetValue(source.ToString(), out var values))
                 {
                     values = new Dictionary<string, object>(StringComparer.Ordinal);
-                    _sources[source.Value] = values;
+                    _sources[source.ToString()] = values;
                 }
 
                 values[key] = value!;
@@ -1216,7 +1218,7 @@ public sealed class IngestionTests
         {
             lock (_gate)
             {
-                return (_sources.TryGetValue(source.Value, out var values) && values.ContainsKey(key))
+                return (_sources.TryGetValue(source.ToString(), out var values) && values.ContainsKey(key))
                     || _global.ContainsKey(key);
             }
         }

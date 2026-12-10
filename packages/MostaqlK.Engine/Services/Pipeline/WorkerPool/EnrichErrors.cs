@@ -11,7 +11,7 @@ public static class EnrichErrors
 {
     public static DomainError MaxAttemptsExhausted(SourceProjectId projectId, int attempts, DomainError lastError) => new(
         Code: "ENRICH-001",
-        InternalMessage: $"Project {projectId.Source.Value}/{projectId.ProjectId} failed enrichment after {attempts} attempts. Last error: {lastError.InternalMessage}",
+        InternalMessage: $"Project {projectId.Source.ToString()}/{projectId.ProjectId} failed enrichment after {attempts} attempts. Last error: {lastError.InternalMessage}",
         ExternalMessage: "تعذر جلب تفاصيل المشروع بعد عدة محاولات.",
         FixMessage: "تم حفظ المشروع كفشل نهائي في قائمة الانتظار؛ راجع سجل الأحداث قبل إعادة المحاولة.",
         Cause: lastError.Cause);
@@ -23,7 +23,7 @@ public static class EnrichErrors
     /// </summary>
     public static DomainError Unexpected(SourceProjectId projectId, Exception cause) => new(
         Code: "ENRICH-002",
-        InternalMessage: $"Unexpected exception while enriching project {projectId.Source.Value}/{projectId.ProjectId}: {cause.Message}",
+        InternalMessage: $"Unexpected exception while enriching project {projectId.Source.ToString()}/{projectId.ProjectId}: {cause.Message}",
         ExternalMessage: "حدث خطأ غير متوقع أثناء معالجة أحد المشاريع.",
         FixMessage: "تم حفظ المشروع كمحاولة قابلة لإعادة التشغيل؛ راجع سجل الأحداث للتفاصيل.",
         Cause: cause);

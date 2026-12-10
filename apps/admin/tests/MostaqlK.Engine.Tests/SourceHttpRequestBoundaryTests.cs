@@ -7,6 +7,7 @@ using MostaqlK.Models;
 using MostaqlK.Services.Pipeline;
 using MostaqlK.Sources.Mostaql;
 using MostaqlK.Sources.Nafezly;
+using MostaqlK.Types.Brands;
 
 namespace MostaqlK.Engine.Tests;
 

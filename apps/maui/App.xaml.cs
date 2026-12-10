@@ -1,4 +1,4 @@
-﻿using System.IO;
+using System.IO;
 using System.Linq;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Maui.ApplicationModel;
@@ -7,6 +7,8 @@ using MostaqlK.Infrastructure.Database;
 using MostaqlK.Services;
 using MostaqlK.Services.Onboarding;
 using MostaqlK.Services.Pipeline;
+using MostaqlK.Types.Brands;
+using MostaqlK.Types.Primitives;
 
 namespace MostaqlK;
 
@@ -39,7 +41,7 @@ public partial class App : Application
         if (MostaqlK.Services.ParityLaunchFlags.HasSkipOnboarding(startupArgs))
         {
             Microsoft.Maui.Storage.Preferences.Set(
-                MostaqlK.Services.Onboarding.OnboardingStateService.CompletionPreferenceKey, true);
+                MostaqlK.Services.Onboarding.OnboardingStateService.CompletionPreferenceKey.ToString(), true);
         }
 
         MostaqlK.Services.ParityLaunchFlags.ApplyPipelinePanelState(startupArgs);
@@ -84,8 +86,8 @@ public partial class App : Application
         var explicitStartupSource = startupArgs
             .FirstOrDefault(arg => arg.StartsWith("--source-id=", StringComparison.OrdinalIgnoreCase))?["--source-id=".Length..];
         var requestedSource = !string.IsNullOrWhiteSpace(explicitStartupSource) ? explicitStartupSource : storedActiveSource;
-        if (MostaqlK.Core.Sources.SourceId.TryFrom(requestedSource, out var activeSource)
-            && activeSource != MostaqlK.Core.Sources.SourceId.LegacyDefaultSource)
+        if (MostaqlK.Types.Brands.SourceId.TryFrom(PlainString.From(requestedSource), out var activeSource)
+            && activeSource != MostaqlK.Types.Brands.SourceId.LegacyDefaultSource)
         {
             // Same order as the rail's SwitchTo: status facade first, then the brand palette.
             services.GetRequiredService<MostaqlK.Services.GlobalAppStatusService>()
@@ -101,9 +103,9 @@ public partial class App : Application
         // default and leave what the user actually set sitting unread in a platform container.
         if (MostaqlK.Features.Settings.SettingsScopeHarvest.ShouldRun(settings))
         {
-            var harvestActive = MostaqlK.Core.Sources.SourceId.TryFrom(requestedSource, out var harvestSource)
+            var harvestActive = MostaqlK.Types.Brands.SourceId.TryFrom(PlainString.From(requestedSource), out var harvestSource)
                 ? harvestSource
-                : MostaqlK.Core.Sources.SourceId.LegacyDefaultSource;
+                : MostaqlK.Types.Brands.SourceId.LegacyDefaultSource;
             var moved = MostaqlK.Features.Settings.SettingsScopeHarvest.Run(
                 settings,
                 harvestActive,
@@ -199,7 +201,7 @@ public partial class App : Application
         }
 
         var onboardingStateService = _services.GetRequiredService<OnboardingStateService>();
-        if (!onboardingStateService.IsCompleted)
+        if (!onboardingStateService.IsCompleted.Value)
         {
             // Reset flag so it will start when onboarding completes
             Interlocked.Exchange(ref _pipelineStartedFlag, 0);
@@ -346,7 +348,7 @@ public partial class App : Application
     protected override Window CreateWindow(IActivationState? activationState)
     {
         var onboarding = _services.GetRequiredService<OnboardingStateService>();
-        if (!onboarding.IsCompleted)
+        if (!onboarding.IsCompleted.Value)
         {
             _onboardingWindow = new Window(_services.GetRequiredService<OnboardingPage>());
             var display = DeviceDisplay.MainDisplayInfo;

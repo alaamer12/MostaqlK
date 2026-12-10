@@ -3,6 +3,8 @@ using MostaqlK.Core.Canonical;
 using MostaqlK.Core.Primitives;
 using MostaqlK.Core.Sources;
 using MostaqlK.Services.Diagnostics;
+using MostaqlK.Types.Brands;
+using MostaqlK.Types.Primitives;
 
 namespace MostaqlK.Engine.Tests;
 
@@ -17,7 +19,7 @@ public sealed class FieldDriftLoggerTests
         public void SetUtcNow(DateTimeOffset now) => _now = now;
     }
 
-    private static readonly SourceId AlphaSource = SourceId.From("alpha");
+    private static readonly SourceId AlphaSource = SourceId.From(PlainString.From("alpha"));
 
     private static FieldLineage CreateLineage(
         FieldQualityStatus status,

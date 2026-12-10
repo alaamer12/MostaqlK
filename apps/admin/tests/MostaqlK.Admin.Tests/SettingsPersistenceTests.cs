@@ -1,5 +1,6 @@
 using MostaqlK.Admin.Persistence;
 using MostaqlK.Core.Sources;
+using MostaqlK.Types.Brands;
 
 namespace MostaqlK.Admin.Tests;
 

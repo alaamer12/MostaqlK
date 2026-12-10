@@ -3,6 +3,7 @@ using MostaqlK.Core.Sources;
 using MostaqlK.Infrastructure.Http;
 using MostaqlK.Models;
 using MostaqlK.Sources.Nafezly.Parsing;
+using MostaqlK.Types.Brands;
 
 namespace MostaqlK.Sources.Nafezly;
 

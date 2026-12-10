@@ -18,7 +18,7 @@ public sealed class RuntimeRecoveryTests
             var factory = new SqliteConnectionFactory(Path.Combine(directory, "admin_live.db"));
             var registry = new SourceRegistry([MostaqlSource.Instance]);
             var store = new AdminIngestionStore(factory, registry);
-            var queued = await store.CreateManualRunAsync("pipeline", MostaqlSource.Instance.Id.Value, CancellationToken.None);
+            var queued = await store.CreateManualRunAsync("pipeline", MostaqlSource.Instance.Id.ToString(), CancellationToken.None);
             var running = await store.CreateManualRunAsync("pipeline", null, CancellationToken.None);
             var lease = await store.StartRunAsync("pipeline", running.LogicalRunKey, null, "job-running", CancellationToken.None);
             Assert.True(lease.CanExecute);

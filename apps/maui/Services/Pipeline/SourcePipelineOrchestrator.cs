@@ -1,4 +1,5 @@
-﻿using MostaqlK.Core.Sources;
+using MostaqlK.Core.Sources;
+using MostaqlK.Types.Brands;
 
 namespace MostaqlK.Services.Pipeline;
 
@@ -111,7 +112,7 @@ public sealed class SourcePipelineOrchestrator
             SetPlatformEnabled(pipeline.Source, platformEnabled);
             MostaqlK.Services.Diagnostics.InteractionLogger.Mark("Pipeline.PlatformGate", "A", new
             {
-                source = pipeline.Source.Value,
+                source = pipeline.Source.ToString(),
                 enabled = platformEnabled,
             });
 

@@ -1,7 +1,9 @@
-﻿using MostaqlK.Core.Sources;
+using MostaqlK.Core.Sources;
 using MostaqlK.Features.Projects.ViewModels;
 using MostaqlK.Features.Projects.Views.Layouts;
 using MostaqlK.Infrastructure.Database;
+using MostaqlK.Types.Brands;
+using MostaqlK.Types.Primitives;
 using MostaqlK.UI.PlatformComponents;
 
 namespace MostaqlK.Features.Projects.Views;
@@ -45,7 +47,7 @@ public partial class ProjectDetailsPage : ContentPage
             projectId = ProjectId ?? "(none)",
             navStack = Shell.Current?.Navigation.NavigationStack.Count ?? -1,
         });
-        var source = SourceId.TryFrom(SourceIdParam, out var parsedSource)
+        var source = SourceId.TryFrom(PlainString.From(SourceIdParam), out var parsedSource)
             ? parsedSource
             : SourceId.LegacyDefaultSource;
         if (string.IsNullOrWhiteSpace(ProjectId))

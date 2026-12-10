@@ -1,4 +1,4 @@
-﻿using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Microsoft.Maui.ApplicationModel;
 using Microsoft.Maui.Storage;
@@ -10,6 +10,7 @@ using MostaqlK.Services;
 using MostaqlK.Services.Diagnostics;
 using MostaqlK.Services.Pipeline;
 using MostaqlK.Services.Pipeline.WorkerPool;
+using MostaqlK.Types.Brands;
 using MostaqlK.UI.DesignSystem;
 using MostaqlK.UI.PlatformComponents.SettingsRow;
 
@@ -422,7 +423,7 @@ public sealed partial class SettingsViewModel : ObservableObject
             _registry.Get(source).DisplayNameAr,
             _enablement.IsEnabled(source),
             IsLocked: locked is not null && locked == source,
-            AutomationId: $"Settings_PlatformSwitch_{source.Value}")).ToList();
+            AutomationId: $"Settings_PlatformSwitch_{source.ToString()}")).ToList();
     }
 
     /// <summary>
@@ -433,17 +434,17 @@ public sealed partial class SettingsViewModel : ObservableObject
     /// </summary>
     private void OnPlatformSwitchToggled(SourceId source, bool enabled)
     {
-        var result = _enablement.TrySetEnabled(source, enabled);
+        var result = _enablement.TrySetEnabled(source, MostaqlK.Types.Primitives.PlainBool.From(enabled));
 
         MostaqlK.Services.Diagnostics.InteractionLogger.Mark("SettingsViewModel.PlatformSwitch", "A", new
         {
-            Source = source.Value,
+            Source = source.ToString(),
             enabled,
-            result.Applied,
-            result.ReasonKey,
+            Applied = result.Applied.Value,
+            ReasonKey = result.ReasonKey?.Value,
         });
 
-        if (result.Applied)
+        if (result.Applied.Value)
         {
             _services.GetRequiredService<MostaqlK.Services.Pipeline.SourcePipelineOrchestrator>()
                 .SetPlatformEnabled(source, enabled);

@@ -1,6 +1,8 @@
 using System.Threading.Channels;
 using MostaqlK.Core.Sources;
 using MostaqlK.Services.Pipeline;
+using MostaqlK.Types.Brands;
+using MostaqlK.Types.Primitives;
 
 namespace ParserTests;
 
@@ -18,8 +20,8 @@ internal static class EnrichmentQueueContract
     {
         void check(string name, bool condition, string? detail = null) => report(name, condition, detail);
 
-        var mostaql = SourceId.From("mostaql");
-        var nafezly = SourceId.From("nafezly");
+        var mostaql = SourceId.From(PlainString.From("mostaql"));
+        var nafezly = SourceId.From(PlainString.From("nafezly"));
         var mqProject = new SourceProjectId(mostaql, 1271465);
         var nfProject = new SourceProjectId(nafezly, 1271465);
 

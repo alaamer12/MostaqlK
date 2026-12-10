@@ -6,18 +6,19 @@ using MostaqlK.Core.Languages;
 using MostaqlK.Core.Primitives;
 using MostaqlK.Core.Sources;
 using MostaqlK.Core.Terminology;
-using MostaqlK.Core.Types.Brands;
 using MostaqlK.Services.Diagnostics;
 using MostaqlK.Sources.Mostaql;
 using MostaqlK.Sources.Nafezly;
+using MostaqlK.Types.Brands;
+using MostaqlK.Types.Primitives;
 
 namespace MostaqlK.Engine.Tests;
 
 public sealed class LanguageAndMultiscriptStressTests
 {
-    private static readonly SourceId CzechMockSource = SourceId.From("czech-board");
-    private static readonly SourceId DeMockSource = SourceId.From("de-board");
-    private static readonly SourceId JpMockSource = SourceId.From("jp-board");
+    private static readonly SourceId CzechMockSource = SourceId.From(PlainString.From("czech-board"));
+    private static readonly SourceId DeMockSource = SourceId.From(PlainString.From("de-board"));
+    private static readonly SourceId JpMockSource = SourceId.From(PlainString.From("jp-board"));
 
     private static LanguagePack CreateCzechPack(LanguageTag tag) =>
         new(
@@ -35,10 +36,10 @@ public sealed class LanguageAndMultiscriptStressTests
             },
             currencyTokens: new Dictionary<string, CurrencyIso>(StringComparer.OrdinalIgnoreCase)
             {
-                ["kč"] = CurrencyIso.From("CZK"),
-                ["kc"] = CurrencyIso.From("CZK"),
-                ["czk"] = CurrencyIso.From("CZK"),
-                ["korun"] = CurrencyIso.From("CZK"),
+                ["kč"] = CurrencyIso.From(PlainString.From("CZK")),
+                ["kc"] = CurrencyIso.From(PlainString.From("CZK")),
+                ["czk"] = CurrencyIso.From(PlainString.From("CZK")),
+                ["korun"] = CurrencyIso.From(PlainString.From("CZK")),
             },
             proposalWordCounts: new Dictionary<string, LexicalNumericRule>(StringComparer.OrdinalIgnoreCase)
             {
@@ -61,9 +62,9 @@ public sealed class LanguageAndMultiscriptStressTests
     [Fact]
     public void Czech_pack_normalizes_budgets_hourly_diacritics_proposals_and_inherits_fallback_tree()
     {
-        LanguageTag csTag = LanguageTag.From("cs");
-        LanguageTag csCzTag = LanguageTag.From("cs-CZ");
-        CurrencyIso czk = CurrencyIso.From("CZK");
+        LanguageTag csTag = LanguageTag.From(PlainString.From("cs"));
+        LanguageTag csCzTag = LanguageTag.From(PlainString.From("cs-CZ"));
+        CurrencyIso czk = CurrencyIso.From(PlainString.From("CZK"));
 
         LanguageDictionaryService dictionary = LanguageDictionaryService.Default.WithPacks(CreateCzechPack(csTag));
         var normalizer = new CanonicalValueNormalizer(dictionary, csCzTag);
@@ -203,8 +204,8 @@ public sealed class LanguageAndMultiscriptStressTests
     {
         LanguageDictionaryService dict = LanguageDictionaryService.Default;
 
-        Assert.Equal("strasse / gross", dict.NormalizeText("Straße / Groß", LanguageTag.From("de-DE")));
-        Assert.Equal("a bientot / tres urgent", dict.NormalizeText("À bientôt / très urgent", LanguageTag.From("fr-FR")));
+        Assert.Equal("strasse / gross", dict.NormalizeText("Straße / Groß", LanguageTag.From(PlainString.From("de-DE"))));
+        Assert.Equal("a bientot / tres urgent", dict.NormalizeText("À bientôt / très urgent", LanguageTag.From(PlainString.From("fr-FR"))));
 
         NormalizedField<CanonicalMoney> germanBudget = CanonicalValueNormalizer.Default.NormalizeBudget(
             DeMockSource,
@@ -213,7 +214,7 @@ public sealed class LanguageAndMultiscriptStressTests
             MoneyShape.Exact,
             CurrencyIso.Usd,
             ExtractionPath.Structural,
-            LanguageTag.From("de-DE"));
+            LanguageTag.From(PlainString.From("de-DE")));
 
         Assert.Equal(MoneyShape.Exact, germanBudget.Value.Shape);
         Assert.Equal(2500m, germanBudget.Value.MinAmount);
@@ -259,8 +260,8 @@ public sealed class LanguageAndMultiscriptStressTests
         Assert.Equal(1000m, fullwidth.Value.MinAmount);
         Assert.Equal("EUR", fullwidth.Value.CurrencyIso);
 
-        LanguageTag jaTag = LanguageTag.From("ja");
-        CurrencyIso jpy = CurrencyIso.From("JPY");
+        LanguageTag jaTag = LanguageTag.From(PlainString.From("ja"));
+        CurrencyIso jpy = CurrencyIso.From(PlainString.From("JPY"));
         var jpPack = new LanguagePack(
             tag: jaTag,
             currencyTokens: new Dictionary<string, CurrencyIso>(StringComparer.OrdinalIgnoreCase)
@@ -316,13 +317,13 @@ public sealed class LanguageAndMultiscriptStressTests
     [Fact]
     public async Task High_volume_concurrency_stress_test_completes_with_zero_errors_and_full_drift_integrity()
     {
-        LanguageTag csCzTag = LanguageTag.From("cs-CZ");
-        LanguageTag jaTag = LanguageTag.From("ja");
-        CurrencyIso czk = CurrencyIso.From("CZK");
-        CurrencyIso jpy = CurrencyIso.From("JPY");
+        LanguageTag csCzTag = LanguageTag.From(PlainString.From("cs-CZ"));
+        LanguageTag jaTag = LanguageTag.From(PlainString.From("ja"));
+        CurrencyIso czk = CurrencyIso.From(PlainString.From("CZK"));
+        CurrencyIso jpy = CurrencyIso.From(PlainString.From("JPY"));
 
         LanguageDictionaryService dictionary = LanguageDictionaryService.Default.WithPacks(
-            CreateCzechPack(LanguageTag.From("cs")),
+            CreateCzechPack(LanguageTag.From(PlainString.From("cs"))),
             new LanguagePack(
                 tag: jaTag,
                 currencyTokens: new Dictionary<string, CurrencyIso>(StringComparer.OrdinalIgnoreCase)
@@ -440,9 +441,9 @@ public sealed class LanguageAndMultiscriptStressTests
                     }
 
                     ResolvedTerm singleTerm = LexiconResolver.Resolve(SemanticTerm.Performer, singleMostaql);
-                    Assert.True(singleTerm.IsNative);
+                    Assert.True(singleTerm.IsNative.Value);
                     ResolvedTerm multiTerm = LexiconResolver.Resolve(SemanticTerm.Performer, bothSources);
-                    Assert.False(multiTerm.IsNative);
+                    Assert.False(multiTerm.IsNative.Value);
                 }
             })).ToArray();
 

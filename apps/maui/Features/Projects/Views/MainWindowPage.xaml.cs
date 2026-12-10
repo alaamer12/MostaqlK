@@ -28,7 +28,7 @@ public partial class MainWindowPage : ContentPage
             page = _pageId,
             vm = _viewModel.DiagVmId,
             rows = _viewModel.Projects.Count,
-            source = _viewModel.CurrentSourceId.Value,
+            source = _viewModel.CurrentSourceId.ToString(),
             navStack = stack?.Count ?? -1,
             isTop = stack is not null && stack.Count > 0 && ReferenceEquals(stack[stack.Count - 1], this),
             modals = Shell.Current?.Navigation.ModalStack.Count ?? -1,

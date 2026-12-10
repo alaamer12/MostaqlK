@@ -1,4 +1,5 @@
 using MostaqlK.Core.Sources;
+using MostaqlK.Types.Brands;
 
 namespace MostaqlK.Core.Sources;
 
@@ -47,7 +48,7 @@ public sealed record ProfileReadResult(
     /// is deliberate redundancy on the side of «a failed crawl overwrites nothing».
     /// </para>
     /// </summary>
-    public MostaqlK.Models.ProfileSnapshot ToSnapshot(MostaqlK.Core.Sources.SourceId source)
+    public MostaqlK.Models.ProfileSnapshot ToSnapshot(SourceId source)
     {
         var fieldsJson = Ok && Fields.Count > 0 ? SerializeFields(Fields) : null;
 

@@ -1,7 +1,8 @@
 using MostaqlK.Core.Conventions;
 using MostaqlK.Core.Languages;
 using MostaqlK.Core.Primitives;
-using MostaqlK.Core.Types.Brands;
+using MostaqlK.Types.Brands;
+using MostaqlK.Types.Primitives;
 
 namespace MostaqlK.Core.Business;
 
@@ -12,57 +13,35 @@ public sealed record BudgetBandSpec
 {
     /// <summary>
     /// Initializes a <see cref="BudgetBandSpec"/> from a typed <see cref="BudgetBandKey"/>,
-    /// resolving <see cref="LabelAr"/> from <see cref="LanguageDictionaryService.Default"/>.
+    /// deriving its <see cref="LabelKey"/> automatically.
     /// </summary>
     public BudgetBandSpec(
         BudgetBandKey bandKey,
-        decimal? minInclusive,
-        decimal? maxExclusive)
-        : this(
-            bandKey.Value,
-            LanguageDictionaryService.Default.ResolveLabel(LabelKey.From($"band.{bandKey.Value}"), LanguageTag.Arabic),
-            minInclusive,
-            maxExclusive,
-            bandKey)
+        NonNegativeDecimal? minInclusive,
+        PositiveDecimal? maxExclusive)
     {
-    }
+        if (bandKey == default)
+        {
+            throw new ArgumentException("BudgetBandKey must be initialized.", nameof(bandKey));
+        }
 
-    /// <summary>
-    /// Initializes a <see cref="BudgetBandSpec"/> preserving legacy positional construction.
-    /// </summary>
-    /// <param name="Key">Canonical band key string.</param>
-    /// <param name="LabelAr">Arabic display label for the band.</param>
-    /// <param name="MinInclusive">Inclusive lower midpoint bound, or <see langword="null"/> when unbounded below.</param>
-    /// <param name="MaxExclusive">Exclusive upper midpoint bound, or <see langword="null"/> when unbounded above.</param>
-    /// <param name="BandKey">Optional typed <see cref="BudgetBandKey"/>.</param>
-    public BudgetBandSpec(
-        string Key,
-        string LabelAr,
-        decimal? MinInclusive,
-        decimal? MaxExclusive,
-        BudgetBandKey? BandKey = null)
-    {
-        this.BandKey = BandKey ?? BudgetBandKey.From(Key);
-        this.Key = this.BandKey.Value;
-        this.LabelAr = LabelAr;
-        this.MinInclusive = MinInclusive;
-        this.MaxExclusive = MaxExclusive;
+        BandKey = bandKey;
+        LabelKey = LabelKey.From(PlainString.From($"band.{bandKey}"));
+        MinInclusive = minInclusive;
+        MaxExclusive = maxExclusive;
     }
 
     /// <summary>Typed canonical budget band identifier.</summary>
     public BudgetBandKey BandKey { get; init; }
 
-    /// <summary>Canonical wire/storage band key string.</summary>
-    public string Key { get; init; }
-
-    /// <summary>Arabic display label resolved from the built-in Arabic language pack.</summary>
-    public string LabelAr { get; init; }
+    /// <summary>Dictionary <see cref="Types.Brands.LabelKey"/> resolving localized band labels.</summary>
+    public LabelKey LabelKey { get; init; }
 
     /// <summary>Inclusive lower midpoint bound, or <see langword="null"/> when unbounded below.</summary>
-    public decimal? MinInclusive { get; init; }
+    public NonNegativeDecimal? MinInclusive { get; init; }
 
     /// <summary>Exclusive upper midpoint bound, or <see langword="null"/> when unbounded above.</summary>
-    public decimal? MaxExclusive { get; init; }
+    public PositiveDecimal? MaxExclusive { get; init; }
 }
 
 /// <summary>
@@ -71,34 +50,22 @@ public sealed record BudgetBandSpec
 /// </summary>
 public static class BudgetBandProfile
 {
-    /// <summary>Band key for midpoint strictly below 100.</summary>
-    public const string Lt100 = "lt_100";
-
-    /// <summary>Band key for midpoint in <c>[100, 500)</c>.</summary>
-    public const string Band100To499 = "100_499";
-
-    /// <summary>Band key for midpoint in <c>[500, 1000)</c>.</summary>
-    public const string Band500To999 = "500_999";
-
-    /// <summary>Band key for midpoint <c>&gt;= 1000</c>.</summary>
-    public const string Gte1000 = "gte_1000";
-
     /// <summary>
     /// Ordered budget band definitions driving classification and display labels.
     /// </summary>
     public static IReadOnlyList<BudgetBandSpec> Profiles { get; } =
     [
-        new BudgetBandSpec(BudgetBandKey.Lt100, minInclusive: null, maxExclusive: 100m),
-        new BudgetBandSpec(BudgetBandKey.Band100To499, minInclusive: 100m, maxExclusive: 500m),
-        new BudgetBandSpec(BudgetBandKey.Band500To999, minInclusive: 500m, maxExclusive: 1000m),
-        new BudgetBandSpec(BudgetBandKey.Gte1000, minInclusive: 1000m, maxExclusive: null),
+        new BudgetBandSpec(BudgetBandKey.Lt100, minInclusive: null, maxExclusive: PositiveDecimal.From(PlainDecimal.From(100m))),
+        new BudgetBandSpec(BudgetBandKey.Band100To499, minInclusive: NonNegativeDecimal.From(PlainDecimal.From(100m)), maxExclusive: PositiveDecimal.From(PlainDecimal.From(500m))),
+        new BudgetBandSpec(BudgetBandKey.Band500To999, minInclusive: NonNegativeDecimal.From(PlainDecimal.From(500m)), maxExclusive: PositiveDecimal.From(PlainDecimal.From(1000m))),
+        new BudgetBandSpec(BudgetBandKey.Gte1000, minInclusive: NonNegativeDecimal.From(PlainDecimal.From(1000m)), maxExclusive: null),
     ];
 
     /// <summary>
-    /// Resolves the canonical budget band key from the midpoint of <paramref name="range"/>,
+    /// Resolves the typed canonical budget band key from the midpoint of <paramref name="range"/>,
     /// or <see langword="null"/> when <paramref name="range"/> is <see langword="null"/>.
     /// </summary>
-    public static string? ResolveBand(DecimalRange? range)
+    public static BudgetBandKey? ResolveBand(DecimalRange? range)
     {
         if (range is not { } value)
         {
@@ -108,11 +75,11 @@ public static class BudgetBandProfile
         decimal mid = (value.Min + value.Max) / 2m;
         foreach (BudgetBandSpec profile in Profiles)
         {
-            bool meetsMin = profile.MinInclusive is null || mid >= profile.MinInclusive.Value;
-            bool underMax = profile.MaxExclusive is null || mid < profile.MaxExclusive.Value;
+            bool meetsMin = profile.MinInclusive is null || mid >= profile.MinInclusive.Value.Value;
+            bool underMax = profile.MaxExclusive is null || mid < profile.MaxExclusive.Value.Value;
             if (meetsMin && underMax)
             {
-                return profile.Key;
+                return profile.BandKey;
             }
         }
 
@@ -120,44 +87,46 @@ public static class BudgetBandProfile
     }
 
     /// <summary>
-    /// Resolves the localized display label for <paramref name="bandKey"/> in <paramref name="language"/>
+    /// Resolves the localized display label for a boundary <paramref name="bandKey"/> in <paramref name="language"/>
     /// using <paramref name="dictionary"/> (defaulting to <see cref="LanguageDictionaryService.Default"/>),
-    /// falling back to the raw <paramref name="bandKey"/> string when unknown.
+    /// returning the trimmed input or empty string when unrecognized or blank.
     /// </summary>
-    public static string ResolveLabel(
-        string bandKey,
+    public static PlainString ResolveLabel(
+        PlainString bandKey,
         LanguageTag language,
         LanguageDictionaryService? dictionary = null)
     {
-        if (Presence.IsBlank(bandKey))
+        PlainString trimmed = bandKey.Trim();
+        if (trimmed.Value.Length == 0)
         {
-            return string.Empty;
+            return PlainString.Empty;
         }
 
-        return BudgetBandKey.TryFrom(bandKey, out BudgetBandKey typedKey)
+        return BudgetBandKey.TryFrom(trimmed, out BudgetBandKey typedKey)
             ? ResolveLabel(typedKey, language, dictionary)
-            : bandKey;
+            : trimmed;
     }
 
     /// <summary>
     /// Resolves the localized display label for <paramref name="bandKey"/> in <paramref name="language"/>
     /// using <paramref name="dictionary"/> (defaulting to <see cref="LanguageDictionaryService.Default"/>).
     /// </summary>
-    public static string ResolveLabel(
+    public static NonEmptyString ResolveLabel(
         BudgetBandKey bandKey,
         LanguageTag language,
         LanguageDictionaryService? dictionary = null)
     {
-        if (Presence.IsBlank(bandKey.Value))
+        if (bandKey == default)
         {
-            return string.Empty;
+            throw new ArgumentException("BudgetBandKey must be initialized.", nameof(bandKey));
         }
 
         LanguageDictionaryService service = dictionary ?? LanguageDictionaryService.Default;
-        LabelKey labelKey = LabelKey.From($"band.{bandKey.Value}");
+        LabelKey labelKey = LabelKey.From(PlainString.From($"band.{bandKey}"));
         string resolved = service.ResolveLabel(labelKey, language);
-        return string.Equals(resolved, labelKey.Value, StringComparison.Ordinal)
-            ? bandKey.Value
+        string text = string.Equals(resolved, labelKey.ToString(), StringComparison.Ordinal)
+            ? bandKey.ToString()
             : resolved;
+        return NonEmptyString.From(PlainString.From(text));
     }
 }

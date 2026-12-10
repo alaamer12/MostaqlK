@@ -6,6 +6,7 @@ using MostaqlK.Admin.Persistence;
 using MostaqlK.Core.Sources;
 using MostaqlK.Infrastructure.Database;
 using MostaqlK.Sources.Mostaql;
+using MostaqlK.Types.Brands;
 
 namespace MostaqlK.Admin.Tests;
 

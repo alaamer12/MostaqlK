@@ -2,6 +2,8 @@ using MostaqlK.Core;
 using MostaqlK.Core.Sources;
 using MostaqlK.Services;
 using MostaqlK.Services.Pipeline;
+using MostaqlK.Types.Brands;
+using MostaqlK.Types.Primitives;
 
 namespace MostaqlK.Admin.Ingestion;
 
@@ -12,9 +14,12 @@ public sealed class SourceAccessPolicy(
     AdminIngestionStore store,
     ILogger<SourceAccessPolicy> logger)
 {
-    public async Task<Result<string>> PrepareAsync(
+    private static readonly LowercaseString AuthenticatedMode = LowercaseString.FromNormalized(PlainString.From("authenticated"));
+    private static readonly LowercaseString AnonymousMode = LowercaseString.FromNormalized(PlainString.From("anonymous"));
+
+    public async Task<Result<LowercaseString>> PrepareAsync(
         SourceId source,
-        bool requireFullEnrichment,
+        PlainBool requireFullEnrichment,
         CancellationToken cancellationToken)
     {
         try
@@ -27,44 +32,48 @@ public sealed class SourceAccessPolicy(
         }
         catch (Exception ex)
         {
-            return Result<string>.Err(IngestionErrors.ReadinessFailed(ex));
+            return Result<LowercaseString>.Err(IngestionErrors.ReadinessFailed(ex));
         }
 
         var descriptor = registry.Get(source);
         var storeForSource = cookies.For(source);
         var hasCookie = storeForSource.HasCookie;
-        if (requireFullEnrichment && descriptor.Capabilities.NeedsSessionForFullEnrichment && !hasCookie)
+        if (requireFullEnrichment.Value && descriptor.Capabilities.NeedsSessionForFullEnrichment && !hasCookie)
         {
             var error = IngestionErrors.SessionRequired(source);
             await store.UpdateSourceErrorAsync(source, error.Code, cancellationToken);
-            return Result<string>.Err(error);
+            return Result<LowercaseString>.Err(error);
         }
 
-        var authMode = hasCookie ? "authenticated" : "anonymous";
-        await store.UpdateSourceAuthModeAsync(source, authMode, cancellationToken);
+        LowercaseString authMode = hasCookie ? AuthenticatedMode : AnonymousMode;
+        await store.UpdateSourceAuthModeAsync(source, authMode.Value, cancellationToken);
         logger.LogInformation(
             "Admin ingestion source {Source} entered {AuthMode} mode; cookie values are never logged.",
-            source.Value,
-            authMode);
-        return Result<string>.Ok(authMode);
+            source.ToString(),
+            authMode.Value);
+        return Result<LowercaseString>.Ok(authMode);
     }
 }
 
 public sealed class IngestionWorkSignal
 {
+    private static readonly PositiveInt DefaultPulseCount = PositiveInt.From(PlainInt.From(1));
+
     private readonly SemaphoreSlim _signal = new(0, 128);
     private volatile bool _isAcceptingWork = true;
 
-    public bool IsAcceptingWork => _isAcceptingWork;
+    public PlainBool IsAcceptingWork => PlainBool.From(_isAcceptingWork);
 
-    public void Pulse(int count = 1)
+    public void Pulse() => Pulse(DefaultPulseCount);
+
+    public void Pulse(PositiveInt count)
     {
         if (!_isAcceptingWork)
         {
             return;
         }
 
-        var pulses = Math.Clamp(count, 1, 128);
+        var pulses = Math.Clamp(count.Value, 1, 128);
         for (var index = 0; index < pulses; index++)
         {
             try

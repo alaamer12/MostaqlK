@@ -1,6 +1,8 @@
 using MostaqlK.Core.Sources;
 using MostaqlK.Sources.Mostaql;
 using MostaqlK.Sources.Nafezly;
+using MostaqlK.Types.Brands;
+using MostaqlK.Types.Primitives;
 
 namespace MostaqlK.Engine.Tests;
 
@@ -17,20 +19,20 @@ public sealed class PlatformEnablementConcurrencyTests
         var first = Task.Run(async () =>
         {
             await start.Task;
-            return enablement.TrySetEnabled(MostaqlSource.Instance.Id, enabled: false);
+            return enablement.TrySetEnabled(MostaqlSource.Instance.Id, PlainBool.False);
         });
         var second = Task.Run(async () =>
         {
             await start.Task;
-            return enablement.TrySetEnabled(NafezlySource.Instance.Id, enabled: false);
+            return enablement.TrySetEnabled(NafezlySource.Instance.Id, PlainBool.False);
         });
 
         start.SetResult();
         var results = await Task.WhenAll(first, second);
 
-        Assert.Single(results, result => result.Applied);
-        Assert.Single(results, result => !result.Applied);
-        Assert.Equal(PlatformEnablement.ReasonLastEnabledPlatform, Assert.Single(results, result => !result.Applied).ReasonKey);
+        Assert.Single(results, result => result.Applied.Value);
+        Assert.Single(results, result => !result.Applied.Value);
+        Assert.Equal(PlatformEnablement.ReasonLastEnabledPlatform, Assert.Single(results, result => !result.Applied.Value).ReasonKey);
         Assert.Equal(1, registry.All.Count(descriptor => enablement.IsEnabled(descriptor.Id)));
     }
 
@@ -44,7 +46,7 @@ public sealed class PlatformEnablementConcurrencyTests
         {
             lock (_gate)
             {
-                if (_sources.TryGetValue(source.Value, out var values) && values.TryGetValue(key, out var value))
+                if (_sources.TryGetValue(source.ToString(), out var values) && values.TryGetValue(key, out var value))
                 {
                     return (T)value;
                 }
@@ -57,10 +59,10 @@ public sealed class PlatformEnablementConcurrencyTests
         {
             lock (_gate)
             {
-                if (!_sources.TryGetValue(source.Value, out var values))
+                if (!_sources.TryGetValue(source.ToString(), out var values))
                 {
                     values = new Dictionary<string, object>(StringComparer.Ordinal);
-                    _sources[source.Value] = values;
+                    _sources[source.ToString()] = values;
                 }
 
                 values[key] = value!;
@@ -71,7 +73,7 @@ public sealed class PlatformEnablementConcurrencyTests
         {
             lock (_gate)
             {
-                return (_sources.TryGetValue(source.Value, out var values) && values.ContainsKey(key))
+                return (_sources.TryGetValue(source.ToString(), out var values) && values.ContainsKey(key))
                     || _global.ContainsKey(key);
             }
         }

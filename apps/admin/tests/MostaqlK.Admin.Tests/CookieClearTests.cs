@@ -13,6 +13,7 @@ using MostaqlK.Infrastructure.Database;
 using MostaqlK.Infrastructure.Http;
 using MostaqlK.Services;
 using MostaqlK.Sources.Mostaql;
+using MostaqlK.Types.Brands;
 using MudBlazor;
 using MudBlazor.Services;
 
@@ -34,7 +35,7 @@ public sealed class CookieClearTests
         };
         var store = await CreateStoreAsync(repository);
         await using var context = CreateContext(store);
-        var shell = new AdminShellState { Source = MostaqlSource.Instance.Id.Value };
+        var shell = new AdminShellState { Source = MostaqlSource.Instance.Id.ToString() };
         var provider = context.Render<MudDialogProvider>();
         var cut = RenderVault(context, shell);
 
@@ -61,7 +62,7 @@ public sealed class CookieClearTests
         var repository = new StubSecretRepository();
         var store = await CreateStoreAsync(repository);
         await using var context = CreateContext(store);
-        var shell = new AdminShellState { Source = MostaqlSource.Instance.Id.Value };
+        var shell = new AdminShellState { Source = MostaqlSource.Instance.Id.ToString() };
         var provider = context.Render<MudDialogProvider>();
         var cut = RenderVault(context, shell);
 

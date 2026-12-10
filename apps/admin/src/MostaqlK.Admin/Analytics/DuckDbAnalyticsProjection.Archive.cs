@@ -5,6 +5,7 @@ using DuckDB.NET.Data;
 using Microsoft.Data.Sqlite;
 using MostaqlK.Core;
 using MostaqlK.Core.Primitives;
+using MostaqlK.Types.Brands;
 
 namespace MostaqlK.Admin.Analytics;
 

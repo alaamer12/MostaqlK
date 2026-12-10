@@ -148,6 +148,10 @@
 		                 GlobalPropertiesToRemove="TargetFramework;TargetFrameworks"
 		                 SetTargetFramework="TargetFramework=net10.0"
 		                 SkipGetTargetFrameworkProperties="true" />
+		<ProjectReference Include="..\..\packages\MostaqlK.Types\MostaqlK.Types.csproj"
+		                 GlobalPropertiesToRemove="TargetFramework;TargetFrameworks"
+		                 SetTargetFramework="TargetFramework=net10.0"
+		                 SkipGetTargetFrameworkProperties="true" />
 	</ItemGroup>
 
 	<!-- Platform-neutral domain, source, persistence, HTTP, and pipeline code is owned by Engine.

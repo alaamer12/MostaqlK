@@ -7,6 +7,7 @@ using MostaqlK.Core.Canonical;
 using MostaqlK.Core.Conventions;
 using MostaqlK.Core.Platform;
 using MostaqlK.Core.Primitives;
+using MostaqlK.Types.Brands;
 
 namespace MostaqlK.Services.Diagnostics;
 
@@ -263,7 +264,7 @@ public sealed class FieldDriftLogger : IAsyncDisposable
         }
 
         var entry = new DriftLogEntry(
-            lineage.Source.Value,
+            lineage.Source.ToString(),
             lineage.SiteProjectId,
             lineage.FieldKey,
             lineage.ExpectedShape,

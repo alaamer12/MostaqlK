@@ -3,6 +3,7 @@ using MostaqlK.Features.Settings;
 using MostaqlK.Services;
 using MostaqlK.Sources.Mostaql;
 using MostaqlK.Sources.Nafezly;
+using MostaqlK.Types.Brands;
 using MostaqlK.UI.PlatformComponents.SettingsRow;
 
 namespace MostaqlK.Features.Settings.Views;
@@ -294,7 +295,7 @@ public partial class SettingsShapesPage : ContentPage
             source.DisplayNameAr,
             flags[index],
             IsLocked: flags[index] && enabledCount == 1,
-            AutomationId: $"Settings_PlatformSwitch_{source.Id.Value}")).ToList();
+            AutomationId: $"Settings_PlatformSwitch_{source.Id.ToString()}")).ToList();
     }
 
     private static SettingsDescriptor GroupingMode(string key) =>

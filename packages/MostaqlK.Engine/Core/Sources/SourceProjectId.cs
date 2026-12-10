@@ -1,3 +1,5 @@
+using MostaqlK.Types.Brands;
+
 namespace MostaqlK.Core.Sources;
 
 /// <summary>
@@ -11,5 +13,5 @@ public readonly record struct SourceProjectId(SourceId Source, long ProjectId)
     /// <summary>Convenience for single-source call sites that already know the source.</summary>
     public static SourceProjectId Of(SourceId source, long projectId) => new(source, projectId);
 
-    public override string ToString() => $"{Source.Value}:{ProjectId}";
+    public override string ToString() => $"{Source.ToString()}:{ProjectId}";
 }

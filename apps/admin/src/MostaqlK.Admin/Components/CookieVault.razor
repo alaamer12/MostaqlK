@@ -16,7 +16,7 @@
         <span class="status-badge @(_store?.HasCookie == true ? "ok" : "warning")">@(_store?.HasCookie == true ? "Session configured" : "No stored session")</span>
     </div>
     <div class="filter-controls">
-        <label class="filter-field"><span>Source</span><select value="@_selectedSource" @onchange="SourceChanged"><option value="">Select a source</option>@foreach (var source in _sources) { <option value="@source.Id.Value">@source.DisplayNameLatin</option> }</select></label>
+        <label class="filter-field"><span>Source</span><select value="@_selectedSource" @onchange="SourceChanged"><option value="">Select a source</option>@foreach (var source in _sources) { <option value="@source.Id.ToString()">@source.DisplayNameLatin</option> }</select></label>
     </div>
     <div class="cookie-summary">
         <div><strong>Cookie count</strong><span>@(_store?.CookieCount.ToString() ?? "Unavailable")</span></div>
@@ -87,14 +87,14 @@
     {
         AdminOptions = Configuration.GetSection(MostaqlK.Admin.Configuration.AdminOptions.SectionName).Get<AdminOptions>() ?? new AdminOptions();
         _sources = SourceRegistry.All;
-        _selectedSource = Shell.Source ?? _sources.FirstOrDefault()?.Id.Value;
+        _selectedSource = Shell.Source ?? _sources.FirstOrDefault()?.Id.ToString();
         Shell.SourceChanged += OnSourceChanged;
         ResolveStore();
     }
 
     private async void OnSourceChanged()
     {
-        _selectedSource = Shell.Source ?? _sources.FirstOrDefault()?.Id.Value;
+        _selectedSource = Shell.Source ?? _sources.FirstOrDefault()?.Id.ToString();
         _error = null;
         _message = null;
         _clearFailed = false;
@@ -105,7 +105,7 @@
     private void ResolveStore()
     {
         _store = null;
-        if (SourceId.TryFrom(_selectedSource, out var sourceId))
+        if (SourceId.TryFrom(PlainString.From(_selectedSource), out var sourceId))
         {
             try
             {
@@ -144,7 +144,7 @@
             _error = "The cookie file exceeds the configured upload limit.";
             return;
         }
-        if (_store is null || !SourceId.TryFrom(_selectedSource, out _))
+        if (_store is null || !SourceId.TryFrom(PlainString.From(_selectedSource), out _))
         {
             _error = "Select a registered source before uploading a session.";
             return;

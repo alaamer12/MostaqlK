@@ -7,6 +7,8 @@ using MostaqlK.Core.Navigation;
 using MostaqlK.Core.Notifications;
 using MostaqlK.Models;
 using MostaqlK.Services.Diagnostics;
+using MostaqlK.Types.Brands;
+using MostaqlK.Types.Primitives;
 
 namespace MostaqlK.Infrastructure.Notifications;
 
@@ -103,7 +105,7 @@ public sealed class WinAppSdkVariation : IToastVariation
     /// app to that source before navigating, so the details page, palette, feed and live pipeline
     /// consumers all agree with what the user clicked. No-op when already on that source.
     /// </summary>
-    private static async Task RevealAndMorphAsync(MostaqlK.Core.Sources.SourceId source)
+    private static async Task RevealAndMorphAsync(SourceId source)
     {
         await RevealAsync();
 
@@ -120,11 +122,11 @@ public sealed class WinAppSdkVariation : IToastVariation
     /// arrive without it (it simply does not morph); an individual project toast may not, because
     /// guessing a source would open a same-numbered project on the wrong site.
     /// </summary>
-    private static bool TryReadSource(IDictionary<string, string> arguments, out MostaqlK.Core.Sources.SourceId source)
+    private static bool TryReadSource(IDictionary<string, string> arguments, out SourceId source)
     {
         source = default;
         return arguments.TryGetValue("sourceId", out var value)
-            && MostaqlK.Core.Sources.SourceId.TryFrom(value, out source);
+            && SourceId.TryFrom(PlainString.From(value), out source);
     }
 
     /// <summary>Brings the window back from the tray, if it was hidden.</summary>
@@ -202,7 +204,7 @@ public sealed class WinAppSdkVariation : IToastVariation
         // falls back to the default, so a stale/garbled payload is ignored rather than mis-routed. Only
         // the raw toast ARGUMENT gained its source; the navigated ROUTE is unchanged for mostaql (its
         // AppRoutes.ProjectDetails still omits `&sourceId=`, see contract §6 first row).
-        builder.AddArgument("sourceId", project.Source.Value);
+        builder.AddArgument("sourceId", project.Source.ToString());
 
         if (!string.IsNullOrWhiteSpace(project.Url))
         {
@@ -223,7 +225,7 @@ public sealed class WinAppSdkVariation : IToastVariation
         var builder = new AppNotificationBuilder()
             .AddText(header)
             .AddArgument("filter", "unread")
-            .AddArgument("sourceId", source.Value);
+            .AddArgument("sourceId", source.ToString());
 
         var firstUrlProject = projects.FirstOrDefault(p => !string.IsNullOrWhiteSpace(p.Url));
         if (firstUrlProject is not null)

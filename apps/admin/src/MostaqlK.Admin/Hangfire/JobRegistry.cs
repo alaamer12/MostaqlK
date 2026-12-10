@@ -47,12 +47,12 @@ public static class JobRegistry
         {
             var cron = RecurringCronFor(descriptor);
             Register(
-                $"{PipelineDispatcherKey}:{descriptor.Id.Value}",
-                Job.FromExpression<PipelineJobs>(job => job.PipelineDispatcher(null!, null, descriptor.Id.Value, CancellationToken.None), PipelineQueue),
+                $"{PipelineDispatcherKey}:{descriptor.Id.ToString()}",
+                Job.FromExpression<PipelineJobs>(job => job.PipelineDispatcher(null!, null, descriptor.Id.ToString(), CancellationToken.None), PipelineQueue),
                 cron);
             Register(
-                $"{LifecycleRePollerDispatcherKey}:{descriptor.Id.Value}",
-                Job.FromExpression<PipelineJobs>(job => job.LifecycleRePollerDispatcher(null!, null, descriptor.Id.Value, CancellationToken.None), PipelineQueue),
+                $"{LifecycleRePollerDispatcherKey}:{descriptor.Id.ToString()}",
+                Job.FromExpression<PipelineJobs>(job => job.LifecycleRePollerDispatcher(null!, null, descriptor.Id.ToString(), CancellationToken.None), PipelineQueue),
                 cron);
         }
 

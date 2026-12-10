@@ -87,7 +87,7 @@ public sealed class NotificationDispatcher : INotificationDispatcher
             InteractionLogger.Mark("NotificationDispatcher.NotifyNewProjectsAsync", "B", new
             {
                 Reason = "platform-notifications-muted",
-                Muted = string.Join(",", mutedSources.Select(source => source.Value)),
+                Muted = string.Join(",", mutedSources.Select(source => source.ToString())),
                 Count = projects.Count
             });
         }

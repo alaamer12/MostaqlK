@@ -3,6 +3,8 @@ using MostaqlK.Core;
 using MostaqlK.Core.Sources;
 using MostaqlK.Infrastructure.Database;
 using MostaqlK.Models;
+using MostaqlK.Types.Brands;
+using MostaqlK.Types.Primitives;
 
 namespace DbMigrationTests;
 
@@ -183,11 +185,11 @@ internal static class Program
     {
         Console.WriteLine("== composite identity across sources ==");
         var mostaql = new StubDescriptor(SourceId.Mostaql, 0);
-        var nafezly = new StubDescriptor(SourceId.From("nafezly"), 1_000_000);
+        var nafezly = new StubDescriptor(SourceId.From(PlainString.From("nafezly")), 1_000_000);
         var registry = new SourceRegistry([mostaql, nafezly]);
 
         var keyA = new SourceProjectId(SourceId.Mostaql, 101);
-        var keyB = new SourceProjectId(SourceId.From("nafezly"), 101);
+        var keyB = new SourceProjectId(SourceId.From(PlainString.From("nafezly")), 101);
         var internalA = registry.ToInternalId(keyA);
         var internalB = registry.ToInternalId(keyB);
 
@@ -223,7 +225,7 @@ internal static class Program
             using var reader = query.ExecuteReader();
             while (reader.Read())
             {
-                committed.Add(registry.FromInternalId(SourceId.From(reader.GetString(0)), reader.GetInt64(1)));
+                committed.Add(registry.FromInternalId(SourceId.From(PlainString.From(reader.GetString(0))), reader.GetInt64(1)));
             }
         }
 
@@ -263,9 +265,9 @@ internal static class Program
         const long nafezlyBand = 1_000_000_000_000;
         const long sharedSiteId = 101;
 
-        var registry = new SourceRegistry([new StubDescriptor(SourceId.Mostaql, 0), new StubDescriptor(SourceId.From("nafezly"), nafezlyBand)]);
+        var registry = new SourceRegistry([new StubDescriptor(SourceId.Mostaql, 0), new StubDescriptor(SourceId.From(PlainString.From("nafezly")), nafezlyBand)]);
         var mostaqlKey = new SourceProjectId(SourceId.Mostaql, sharedSiteId);
-        var nafezlyKey = new SourceProjectId(SourceId.From("nafezly"), sharedSiteId);
+        var nafezlyKey = new SourceProjectId(SourceId.From(PlainString.From("nafezly")), sharedSiteId);
         var mostaqlInternal = registry.ToInternalId(mostaqlKey);
         var nafezlyInternal = registry.ToInternalId(nafezlyKey);
 
@@ -370,7 +372,7 @@ internal static class Program
             using var reader = query.ExecuteReader();
             while (reader.Read())
             {
-                roundTripped.Add(registry.FromInternalId(SourceId.From(reader.GetString(0)), reader.GetInt64(1)));
+                roundTripped.Add(registry.FromInternalId(SourceId.From(PlainString.From(reader.GetString(0))), reader.GetInt64(1)));
             }
         }
 
@@ -736,12 +738,12 @@ internal static class Program
     private sealed class StubDescriptor(SourceId id, long band, long capacity = 1_000_000) : ISourceDescriptor
     {
         public SourceId Id { get; } = id;
-        public string DisplayNameAr => Id.Value;
-        public string DisplayNameLatin => Id.Value;
-        public string Domain => Id.Value + ".test";
+        public string DisplayNameAr => Id.ToString();
+        public string DisplayNameLatin => Id.ToString();
+        public string Domain => Id.ToString() + ".test";
         public string RailGlyph => "X";
-        public string RailIconImageName => $"icon_{Id.Value}";
-        public string ToastBannerImageName => $"banner_{Id.Value}";
+        public string RailIconImageName => $"icon_{Id.ToString()}";
+        public string ToastBannerImageName => $"banner_{Id.ToString()}";
         public BrandTokenSet Brands => new("#000000", "#000000", "#000000", "#FFFFFF", "#0000FF", "#4040FF", "#555555", "#555555", "#24555555", "#111111");
         public int DefaultRequestsPerMinute => 2;
         public string CurrencySuffix => "";
@@ -758,12 +760,12 @@ internal static class Program
         public string BuildQueryFromFacets(IReadOnlyDictionary<string, IReadOnlyList<string>> selections) => string.Empty;
         public IReadOnlyDictionary<string, IReadOnlyList<string>> ParseFacetSelection(string? queryParams) =>
             new Dictionary<string, IReadOnlyList<string>>();
-        public string CookieSecretKey => "cookie_" + Id.Value;
+        public string CookieSecretKey => "cookie_" + Id.ToString();
         public string? SessionCookieName => null;
-        public string LegacyCookieSecretKey => "cookie_legacy_" + Id.Value;
-        public string LegacyCookieEnvInlineVar => "TEST_COOKIE_" + Id.Value.ToUpperInvariant();
-        public string LegacyCookieEnvFileVar => "TEST_COOKIE_" + Id.Value.ToUpperInvariant() + "_FILE";
-        public string SettingsContainerId => Id.Value;
+        public string LegacyCookieSecretKey => "cookie_legacy_" + Id.ToString();
+        public string LegacyCookieEnvInlineVar => "TEST_COOKIE_" + Id.ToString().ToUpperInvariant();
+        public string LegacyCookieEnvFileVar => "TEST_COOKIE_" + Id.ToString().ToUpperInvariant() + "_FILE";
+        public string SettingsContainerId => Id.ToString();
         public string UserAgent => "test-agent";
         public string AcceptHeader => "text/html";
         public string AcceptLanguageHeader => "en";
@@ -900,8 +902,8 @@ internal static class Program
         using (factory.CreateConnection()) { } // applies migrations → v6, profile_snapshots exists
 
         var repo = new ProfileSnapshotRepository(factory);
-        var mq = SourceId.From("mostaql");
-        var nf = SourceId.From("nafezly");
+        var mq = SourceId.From(PlainString.From("mostaql"));
+        var nf = SourceId.From(PlainString.From("nafezly"));
         var now = DateTimeOffset.UtcNow;
 
         long goodId = repo.InsertAsync(new ProfileSnapshot(0, mq, true, "{\"hire\":36}", null, 200, 200000, 4, now.AddMinutes(-10))).GetAwaiter().GetResult().Value;
@@ -941,7 +943,7 @@ internal static class Program
         using (factory.CreateConnection()) { }
 
         var repo = new ProfileSnapshotRepository(factory);
-        var mq = SourceId.From("mostaql");
+        var mq = SourceId.From(PlainString.From("mostaql"));
         var fields = new Dictionary<string, string?>
         {
             ["name"] = "فلان",
@@ -1003,22 +1005,22 @@ internal static class Program
         var repo = new PerformerRepository(factory);
 
         var sameKey = "12345"; // a Mostaql username that equals a Nafezly numeric id as a string
-        repo.UpsertAsync(new Performer { Source = SourceId.From("mostaql"), PerformerKey = sameKey, DisplayName = "Mostaql Joe", Rating = 4.8, CompletionRate = 92.0, LivePresence = "\u0645\u062a\u0635\u0644 \u0627\u0644\u0622\u0646" }).GetAwaiter().GetResult();
-        repo.UpsertAsync(new Performer { Source = SourceId.From("nafezly"), PerformerKey = sameKey, DisplayName = "Nafezly Joe", Rating = 3.1 }).GetAwaiter().GetResult();
+        repo.UpsertAsync(new Performer { Source = SourceId.From(PlainString.From("mostaql")), PerformerKey = sameKey, DisplayName = "Mostaql Joe", Rating = 4.8, CompletionRate = 92.0, LivePresence = "\u0645\u062a\u0635\u0644 \u0627\u0644\u0622\u0646" }).GetAwaiter().GetResult();
+        repo.UpsertAsync(new Performer { Source = SourceId.From(PlainString.From("nafezly")), PerformerKey = sameKey, DisplayName = "Nafezly Joe", Rating = 3.1 }).GetAwaiter().GetResult();
 
-        var mq = repo.GetByKeyAsync(SourceId.From("mostaql"), sameKey).GetAwaiter().GetResult().Value;
-        var nf = repo.GetByKeyAsync(SourceId.From("nafezly"), sameKey).GetAwaiter().GetResult().Value;
+        var mq = repo.GetByKeyAsync(SourceId.From(PlainString.From("mostaql")), sameKey).GetAwaiter().GetResult().Value;
+        var nf = repo.GetByKeyAsync(SourceId.From(PlainString.From("nafezly")), sameKey).GetAwaiter().GetResult().Value;
         Check(mq is not null && nf is not null && mq.DisplayName == "Mostaql Joe" && nf.DisplayName == "Nafezly Joe",
             "identical key strings stay two distinct per-source rows (no cross-source overwrite)");
         Check(mq!.CompletionRate == 92.0 && mq.LivePresence is not null && nf!.CompletionRate is null,
             "each source keeps its own fields");
 
         // Upsert same (source,key): stats refresh, identity kept, row count unchanged.
-        repo.UpsertAsync(new Performer { Source = SourceId.From("mostaql"), PerformerKey = sameKey, DisplayName = "IGNORED-IDENTITY", Rating = 5.0 }).GetAwaiter().GetResult();
-        var mq2 = repo.GetByKeyAsync(SourceId.From("mostaql"), sameKey).GetAwaiter().GetResult().Value;
+        repo.UpsertAsync(new Performer { Source = SourceId.From(PlainString.From("mostaql")), PerformerKey = sameKey, DisplayName = "IGNORED-IDENTITY", Rating = 5.0 }).GetAwaiter().GetResult();
+        var mq2 = repo.GetByKeyAsync(SourceId.From(PlainString.From("mostaql")), sameKey).GetAwaiter().GetResult().Value;
         Check(mq2 is not null && mq2.Rating == 5.0 && mq2.DisplayName == "Mostaql Joe" && mq2.ProfileUrl == mq.ProfileUrl,
             "upsert refreshes stats but not identity, and does not duplicate (composite conflict)");
-        Check(repo.ListBySourceAsync(SourceId.From("mostaql")).GetAwaiter().GetResult().Value!.Count == 1,
+        Check(repo.ListBySourceAsync(SourceId.From(PlainString.From("mostaql"))).GetAwaiter().GetResult().Value!.Count == 1,
             "nafezly row never appears in a mostaql listing (per-source read scoping)");
     }
 
@@ -1032,8 +1034,8 @@ internal static class Program
         var factory = new SqliteConnectionFactory(dbPath);
         using (factory.CreateConnection()) { }
         var repo = new UserProfileRepository(factory);
-        var mq = SourceId.From("mostaql");
-        var nf = SourceId.From("nafezly");
+        var mq = SourceId.From(PlainString.From("mostaql"));
+        var nf = SourceId.From(PlainString.From("nafezly"));
 
         repo.UpsertAsync(new UserProfile
         {
@@ -1089,8 +1091,8 @@ internal static class Program
         var factory = new SqliteConnectionFactory(dbPath);
         using (factory.CreateConnection()) { }
         var repo = new ProjectBidderRepository(factory);
-        var mq = SourceId.From("mostaql");
-        var nf = SourceId.From("nafezly");
+        var mq = SourceId.From(PlainString.From("mostaql"));
+        var nf = SourceId.From(PlainString.From("nafezly"));
 
         // The two sources carry the SAME site project number and the SAME performer key on purpose:
         // only the source column can tell them apart (§1 I2 — band disjointness is not the guard).

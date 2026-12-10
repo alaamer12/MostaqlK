@@ -1,7 +1,8 @@
 using MostaqlK.Core.Capabilities;
 using MostaqlK.Core.Languages;
-using MostaqlK.Core.Types.Brands;
 using MostaqlK.Models;
+using MostaqlK.Types.Brands;
+using MostaqlK.Types.Primitives;
 
 namespace MostaqlK.Core.Sources;
 
@@ -45,10 +46,10 @@ public sealed record FieldSpec
         CapabilityId? RequiredCapability = null,
         LabelKey? LabelKey = null)
     {
-        TypedKey = FieldKey.From(Key);
-        TypedSection = SectionKey.From(Section);
-        this.Key = TypedKey.Value;
-        this.Section = TypedSection.Value;
+        TypedKey = FieldKey.From(PlainString.From(Key));
+        TypedSection = SectionKey.From(PlainString.From(Section));
+        this.Key = TypedKey.ToString();
+        this.Section = TypedSection.ToString();
         this.Order = Order;
         this.LabelKey = LabelKey;
         this.LabelAr = LabelAr ?? (LabelKey is { } labelKey
@@ -75,8 +76,8 @@ public sealed record FieldSpec
         CapabilityId? requiredCapability = null,
         string? labelAr = null)
         : this(
-            key.Value,
-            section.Value,
+            key.ToString(),
+            section.ToString(),
             order,
             labelAr,
             resolve,

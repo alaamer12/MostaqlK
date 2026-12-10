@@ -4,7 +4,7 @@ using System.Text;
 using System.Text.RegularExpressions;
 using MostaqlK.Core.Conventions;
 using MostaqlK.Core.Primitives;
-using MostaqlK.Core.Types.Brands;
+using MostaqlK.Types.Brands;
 
 namespace MostaqlK.Core.Languages;
 
@@ -89,7 +89,7 @@ public sealed partial class LanguageDictionaryService
     /// </summary>
     public IReadOnlyList<LanguageTag> ResolveFallbackChain(LanguageTag tag)
     {
-        if (Presence.IsBlank(tag.Value))
+        if (Presence.IsBlank(tag.ToString()))
         {
             return [LanguageTag.Root];
         }
@@ -98,7 +98,7 @@ public sealed partial class LanguageDictionaryService
         var visited = new HashSet<LanguageTag>();
         LanguageTag? current = tag;
 
-        while (current is { } active && !Presence.IsBlank(active.Value) && visited.Add(active))
+        while (current is { } active && !Presence.IsBlank(active.ToString()) && visited.Add(active))
         {
             chain.Add(active);
             if (active == LanguageTag.Root)
@@ -377,7 +377,7 @@ public sealed partial class LanguageDictionaryService
     /// </summary>
     public string ResolveLabel(LabelKey key, LanguageTag language)
     {
-        if (Presence.IsBlank(key.Value))
+        if (Presence.IsBlank(key.ToString()))
         {
             return string.Empty;
         }
@@ -390,7 +390,7 @@ public sealed partial class LanguageDictionaryService
             }
         }
 
-        return key.Value;
+        return key.ToString();
     }
 
     /// <summary>

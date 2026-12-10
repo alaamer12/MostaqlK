@@ -5,12 +5,13 @@ using MostaqlK.Core.Languages;
 using MostaqlK.Core.Parsing;
 using MostaqlK.Core.Sources;
 using MostaqlK.Core.Terminology;
-using MostaqlK.Core.Types.Brands;
-using MostaqlK.Core.Types.Shapes;
 using MostaqlK.Features.Projects.ViewModels;
 using MostaqlK.Models;
 using MostaqlK.Sources.Mostaql;
 using MostaqlK.Sources.Nafezly;
+using MostaqlK.Types.Brands;
+using MostaqlK.Types.Primitives;
+using MostaqlK.Types.Shapes;
 
 namespace MostaqlK.Engine.Tests;
 
@@ -24,9 +25,9 @@ public sealed class CapabilityOrchestratorTests
         CapabilityId column = CapabilityCatalog.ColumnExecutorName;
         CapabilityId parentAward = CapabilityCatalog.AwardOutcomes;
 
-        Assert.Equal("bidder_profiles", feature.Value);
-        Assert.Equal("bidder_profiles.price_and_duration", micro.Value);
-        Assert.Equal("award_outcomes.executor_name", column.Value);
+        Assert.Equal("bidder_profiles", feature.ToString());
+        Assert.Equal("bidder_profiles.price_and_duration", micro.ToString());
+        Assert.Equal("award_outcomes.executor_name", column.ToString());
 
         Assert.Null(feature.Parent);
         Assert.Equal(feature, micro.Parent);
@@ -35,14 +36,14 @@ public sealed class CapabilityOrchestratorTests
         Assert.Equal(parentAward, column.Parent);
         Assert.True(column.IsChildOf(parentAward));
 
-        CapabilityId mixedCase = CapabilityId.From("  Bidder_Profiles.Price_And_Duration  ");
+        CapabilityId mixedCase = CapabilityId.From(PlainString.From("  Bidder_Profiles.Price_And_Duration  "));
         Assert.Equal(micro, mixedCase);
-        Assert.True(CapabilityId.TryFrom("  MARKET_PULSE ", out CapabilityId parsed));
+        Assert.True(CapabilityId.TryFrom(PlainString.From("  MARKET_PULSE "), out CapabilityId parsed));
         Assert.Equal(CapabilityCatalog.MarketPulse, parsed);
 
-        Assert.False(CapabilityId.TryFrom(null, out _));
-        Assert.False(CapabilityId.TryFrom("   ", out _));
-        Assert.Throws<ArgumentException>(() => CapabilityId.From("   "));
+        Assert.False(CapabilityId.TryFrom(PlainString.From(null), out _));
+        Assert.False(CapabilityId.TryFrom(PlainString.From("   "), out _));
+        Assert.Throws<ArgumentException>(() => CapabilityId.From(PlainString.From("   ")));
         Assert.Equal(string.Empty, default(CapabilityId).ToString());
         Assert.Null(default(CapabilityId).Parent);
         Assert.False(default(CapabilityId).IsChildOf(feature));
@@ -63,40 +64,49 @@ public sealed class CapabilityOrchestratorTests
         Assert.Throws<ArgumentException>(() => new SourceCapabilityManifest(
         [
             new CapabilityDeclaration(
-                CapabilityId.From("custom.one"),
-                "One",
-                "واحد",
+                CapabilityId.From(PlainString.From("custom.one")),
+                NonEmptyString.From(PlainString.From("One")),
+                NonEmptyString.From(PlainString.From("واحد")),
                 CapabilityGranularity.Column,
                 CapabilityAvailability.Public,
-                SchemaTable: "projects",
-                SchemaColumn: "executor_name"),
+                columnRef: new SchemaColumnRef(
+                    TableName.From(PlainString.From("projects")),
+                    ColumnName.From(PlainString.From("executor_name")))),
             new CapabilityDeclaration(
-                CapabilityId.From("custom.two"),
-                "Two",
-                "اثنان",
+                CapabilityId.From(PlainString.From("custom.two")),
+                NonEmptyString.From(PlainString.From("Two")),
+                NonEmptyString.From(PlainString.From("اثنان")),
                 CapabilityGranularity.Column,
                 CapabilityAvailability.Public,
-                SchemaTable: "PROJECTS",
-                SchemaColumn: "  Executor_Name "),
+                columnRef: new SchemaColumnRef(
+                    TableName.From(PlainString.From("PROJECTS")),
+                    ColumnName.From(PlainString.From("  Executor_Name ")))),
         ]));
 
-        Assert.True(NafezlySource.Instance.CapabilityManifest.TryGetForColumn("projects", "executor_name", out CapabilityDeclaration? executorDecl));
+        Assert.True(NafezlySource.Instance.CapabilityManifest.TryGetForColumn(
+            new SchemaColumnRef(TableName.From(PlainString.From("projects")), ColumnName.From(PlainString.From("executor_name"))),
+            out CapabilityDeclaration? executorDecl));
         Assert.NotNull(executorDecl);
         Assert.Equal(CapabilityCatalog.ColumnExecutorName, executorDecl.Id);
         Assert.Equal(CapabilityAvailability.Exclusive, executorDecl.Availability);
 
-        Assert.True(MostaqlSource.Instance.CapabilityManifest.TryGetForColumn("OWNERS", "  HIRING_RATE_PERCENT ", out CapabilityDeclaration? hireRateDecl));
+        Assert.True(MostaqlSource.Instance.CapabilityManifest.TryGetForColumn(
+            new SchemaColumnRef(TableName.From(PlainString.From("OWNERS")), ColumnName.From(PlainString.From("  HIRING_RATE_PERCENT "))),
+            out CapabilityDeclaration? hireRateDecl));
         Assert.NotNull(hireRateDecl);
         Assert.Equal(CapabilityCatalog.ColumnOwnerHireRate, hireRateDecl.Id);
         Assert.Equal(CapabilityAvailability.Public, hireRateDecl.Availability);
 
-        Assert.True(NafezlySource.Instance.CapabilityManifest.TryGetForColumn("projects", "client_meta", out CapabilityDeclaration? countryDecl));
+        Assert.True(NafezlySource.Instance.CapabilityManifest.TryGetForColumn(
+            new SchemaColumnRef(TableName.From(PlainString.From("projects")), ColumnName.From(PlainString.From("client_meta"))),
+            out CapabilityDeclaration? countryDecl));
         Assert.NotNull(countryDecl);
         Assert.Equal(CapabilityCatalog.ColumnOwnerCountry, countryDecl.Id);
         Assert.Equal(CapabilityAvailability.Public, countryDecl.Availability);
 
-        Assert.False(MostaqlSource.Instance.CapabilityManifest.TryGetForColumn("", "project_type", out _));
-        Assert.False(MostaqlSource.Instance.CapabilityManifest.TryGetForColumn("projects", "nonexistent_col", out _));
+        Assert.False(MostaqlSource.Instance.CapabilityManifest.TryGetForColumn(
+            new SchemaColumnRef(TableName.From(PlainString.From("projects")), ColumnName.From(PlainString.From("nonexistent_col"))),
+            out _));
     }
 
     [Fact]
@@ -162,8 +172,8 @@ public sealed class CapabilityOrchestratorTests
         Assert.Single(partialBidders.SupportedSources, s => s.Id == NafezlySource.Instance.Id);
         UnsupportedCapabilitySource unsupportedMostaql = Assert.Single(partialBidders.UnsupportedSources);
         Assert.Equal(MostaqlSource.Instance.Id, unsupportedMostaql.Source.Id);
-        Assert.Contains("bidder", unsupportedMostaql.Reason, StringComparison.OrdinalIgnoreCase);
-        Assert.False(string.IsNullOrWhiteSpace(unsupportedMostaql.Workaround));
+        Assert.Contains("bidder", unsupportedMostaql.Reason.Value, StringComparison.OrdinalIgnoreCase);
+        Assert.NotNull(unsupportedMostaql.Workaround);
         Assert.Empty(partialBidders.SuggestedSourcesToAdd);
 
         CapabilityEvaluation unavailableBiddersOnMostaql = CapabilityEvaluator.Evaluate(
@@ -195,9 +205,9 @@ public sealed class CapabilityOrchestratorTests
 
         var enabledEvaluator = new FeatureFlagEvaluator(
             surface,
-            runtimeOverrides: new Dictionary<string, bool>(StringComparer.Ordinal)
+            runtimeOverrides: new Dictionary<FeatureFlagKey, PlainBool>
             {
-                [FeatureFlags.CoreBidHistory] = true,
+                [FeatureFlags.CoreBidHistory] = PlainBool.True,
             },
             readEnv: static _ => null);
 
@@ -213,9 +223,9 @@ public sealed class CapabilityOrchestratorTests
 
         var disabledEvaluator = new FeatureFlagEvaluator(
             surface,
-            runtimeOverrides: new Dictionary<string, bool>(StringComparer.Ordinal)
+            runtimeOverrides: new Dictionary<FeatureFlagKey, PlainBool>
             {
-                [FeatureFlags.CoreBidHistory] = false,
+                [FeatureFlags.CoreBidHistory] = PlainBool.False,
             },
             readEnv: static _ => null);
 
@@ -231,14 +241,14 @@ public sealed class CapabilityOrchestratorTests
         Assert.Empty(whenDisabled.UnsupportedSources);
         Assert.Empty(whenDisabled.SuggestedSourcesToAdd);
 
-        CapabilityEvaluation whenBlankKey = CapabilityEvaluator.EvaluateWithFlag(
+        CapabilityEvaluation whenNullKey = CapabilityEvaluator.EvaluateWithFlag(
             allSources,
             CapabilityCatalog.MarketPulse,
             allSources,
             disabledEvaluator,
-            "   ",
+            null,
             surface);
-        Assert.Equal(CapabilityCoverageMode.Full, whenBlankKey.CoverageMode);
+        Assert.Equal(CapabilityCoverageMode.Full, whenNullKey.CoverageMode);
     }
 
     [Fact]
@@ -249,31 +259,31 @@ public sealed class CapabilityOrchestratorTests
 
         Assert.Equal(2, report.Sources.Count);
         Assert.Equal(CapabilityCatalog.BaselineDefinitions.Count, report.Rows.Count);
-        Assert.All(report.Rows, row => Assert.True(row.IsBaseline));
+        Assert.All(report.Rows, row => Assert.True(row.IsBaseline.Value));
 
         ParitySourceSummary mostaqlSummary = Assert.Single(report.Sources, s => s.SourceId == MostaqlSource.Instance.Id);
         ParitySourceSummary nafezlySummary = Assert.Single(report.Sources, s => s.SourceId == NafezlySource.Instance.Id);
 
-        Assert.Equal(report.Rows.Count, mostaqlSummary.HaveCount + mostaqlSummary.HaveMoreCount + mostaqlSummary.HaveNotCount);
-        Assert.Equal(report.Rows.Count, nafezlySummary.HaveCount + nafezlySummary.HaveMoreCount + nafezlySummary.HaveNotCount);
-        Assert.Equal(3, mostaqlSummary.HaveMoreCount); // project_type, renewal_period, auto_close_21d
-        Assert.Equal(5, mostaqlSummary.HaveNotCount);  // bidder_profiles, price_and_duration, catalog_services, executor_name, owner_country
-        Assert.Equal(75, mostaqlSummary.BaselineCoveragePercent); // 15 / 20 = 75%
+        Assert.Equal(report.Rows.Count, mostaqlSummary.HaveCount.Value + mostaqlSummary.HaveMoreCount.Value + mostaqlSummary.HaveNotCount.Value);
+        Assert.Equal(report.Rows.Count, nafezlySummary.HaveCount.Value + nafezlySummary.HaveMoreCount.Value + nafezlySummary.HaveNotCount.Value);
+        Assert.Equal(3, mostaqlSummary.HaveMoreCount.Value); // project_type, renewal_period, auto_close_21d
+        Assert.Equal(5, mostaqlSummary.HaveNotCount.Value);  // bidder_profiles, price_and_duration, catalog_services, executor_name, owner_country
+        Assert.Equal(75, mostaqlSummary.BaselineCoveragePercent.Value); // 15 / 20 = 75%
 
-        Assert.Equal(2, nafezlySummary.HaveMoreCount); // catalog_services, executor_name
-        Assert.Equal(5, nafezlySummary.HaveNotCount);  // attachments, project_type, renewal_period, owner_hire_rate, auto_close_21d
-        Assert.Equal(75, nafezlySummary.BaselineCoveragePercent); // 15 / 20 = 75%
+        Assert.Equal(2, nafezlySummary.HaveMoreCount.Value); // catalog_services, executor_name
+        Assert.Equal(5, nafezlySummary.HaveNotCount.Value);  // attachments, project_type, renewal_period, owner_hire_rate, auto_close_21d
+        Assert.Equal(75, nafezlySummary.BaselineCoveragePercent.Value); // 15 / 20 = 75%
 
         ParityMatrixRow marketPulseRow = Assert.Single(report.Rows, r => r.Id == CapabilityCatalog.MarketPulse);
-        Assert.True(marketPulseRow.IsFullParity);
-        Assert.False(marketPulseRow.HasGap);
-        Assert.False(marketPulseRow.IsExclusive);
-        Assert.Equal("/admin/overview", marketPulseRow.AdminRoute);
+        Assert.True(marketPulseRow.IsFullParity.Value);
+        Assert.False(marketPulseRow.HasGap.Value);
+        Assert.False(marketPulseRow.IsExclusive.Value);
+        Assert.Equal(AdminPageKey.Overview, marketPulseRow.PageKey);
 
         ParityMatrixRow projectTypeRow = Assert.Single(report.Rows, r => r.Id == CapabilityCatalog.ColumnProjectType);
-        Assert.False(projectTypeRow.IsFullParity);
-        Assert.True(projectTypeRow.HasGap);
-        Assert.True(projectTypeRow.IsExclusive);
+        Assert.False(projectTypeRow.IsFullParity.Value);
+        Assert.True(projectTypeRow.HasGap.Value);
+        Assert.True(projectTypeRow.IsExclusive.Value);
         Assert.Equal(CapabilityGranularity.Column, projectTypeRow.Granularity);
     }
 
@@ -281,28 +291,28 @@ public sealed class CapabilityOrchestratorTests
     public void Lexicon_resolver_returns_native_single_source_terms_and_neutral_multi_source_terms()
     {
         ResolvedTerm mostaqlPerformer = LexiconResolver.Resolve(SemanticTerm.Performer, [MostaqlSource.Instance]);
-        Assert.True(mostaqlPerformer.IsNative);
+        Assert.True(mostaqlPerformer.IsNative.Value);
         Assert.Equal(MostaqlSource.Instance.Id, mostaqlPerformer.NativeSourceId);
-        Assert.Equal("مستقل", mostaqlPerformer.Form.SingularAr);
-        Assert.Equal("Freelancer", mostaqlPerformer.Form.SingularEn);
+        Assert.Equal("مستقل", mostaqlPerformer.Form.SingularAr.Value);
+        Assert.Equal("Freelancer", mostaqlPerformer.Form.SingularEn.Value);
 
         ResolvedTerm nafezlyPerformer = LexiconResolver.Resolve(SemanticTerm.Performer, [NafezlySource.Instance]);
-        Assert.True(nafezlyPerformer.IsNative);
+        Assert.True(nafezlyPerformer.IsNative.Value);
         Assert.Equal(NafezlySource.Instance.Id, nafezlyPerformer.NativeSourceId);
-        Assert.Equal("منفّذ", nafezlyPerformer.Form.SingularAr);
-        Assert.Equal("Executor", nafezlyPerformer.Form.SingularEn);
+        Assert.Equal("منفّذ", nafezlyPerformer.Form.SingularAr.Value);
+        Assert.Equal("Executor", nafezlyPerformer.Form.SingularEn.Value);
 
         ResolvedTerm combinedPerformer = LexiconResolver.Resolve(
             SemanticTerm.Performer,
             [MostaqlSource.Instance, NafezlySource.Instance]);
-        Assert.False(combinedPerformer.IsNative);
+        Assert.False(combinedPerformer.IsNative.Value);
         Assert.Null(combinedPerformer.NativeSourceId);
         Assert.Equal(SourceLexicon.Neutral.Resolve(SemanticTerm.Performer), combinedPerformer.Form);
-        Assert.Equal("مستقل", combinedPerformer.PerSourceForms[MostaqlSource.Instance.Id].SingularAr);
-        Assert.Equal("منفّذ", combinedPerformer.PerSourceForms[NafezlySource.Instance.Id].SingularAr);
+        Assert.Equal("مستقل", combinedPerformer.PerSourceForms[MostaqlSource.Instance.Id].SingularAr.Value);
+        Assert.Equal("منفّذ", combinedPerformer.PerSourceForms[NafezlySource.Instance.Id].SingularAr.Value);
 
         ResolvedTerm emptySelection = LexiconResolver.Resolve(SemanticTerm.WorkItem, []);
-        Assert.False(emptySelection.IsNative);
+        Assert.False(emptySelection.IsNative.Value);
         Assert.Null(emptySelection.NativeSourceId);
         Assert.Equal(SourceLexicon.Neutral.Resolve(SemanticTerm.WorkItem), emptySelection.Form);
         Assert.Empty(emptySelection.PerSourceForms);
@@ -311,9 +321,9 @@ public sealed class CapabilityOrchestratorTests
         var partialLexicon = new SourceLexicon(
             new Dictionary<SemanticTerm, TermForm>
             {
-                [SemanticTerm.Offer] = new("مقترح", "مقترحات", "Proposal", "Proposals"),
+                [SemanticTerm.Offer] = new(PlainString.From("مقترح"), PlainString.From("مقترحات"), PlainString.From("Proposal"), PlainString.From("Proposals")),
             });
-        Assert.Equal("مقترح", partialLexicon.Resolve(SemanticTerm.Offer).SingularAr);
+        Assert.Equal("مقترح", partialLexicon.Resolve(SemanticTerm.Offer).SingularAr.Value);
         Assert.Equal(SourceLexicon.Neutral.Resolve(SemanticTerm.Budget), partialLexicon.Resolve(SemanticTerm.Budget));
     }
 
@@ -327,7 +337,9 @@ public sealed class CapabilityOrchestratorTests
         Assert.Equal("USD", thirdSource.CurrencyIsoCode);
         Assert.True(thirdSource.CapabilityManifest.IsSupported(CapabilityCatalog.BidderProfiles));
         Assert.True(thirdSource.CapabilityManifest.IsSupported(FakeUpworkStyleSource.ConnectsCost));
-        Assert.True(thirdSource.CapabilityManifest.TryGetForColumn("upwork_meta", "connects_required", out CapabilityDeclaration? customCol));
+        Assert.True(thirdSource.CapabilityManifest.TryGetForColumn(
+            new SchemaColumnRef(TableName.From(PlainString.From("upwork_meta")), ColumnName.From(PlainString.From("connects_required"))),
+            out CapabilityDeclaration? customCol));
         Assert.Equal(FakeUpworkStyleSource.ConnectsCost, customCol?.Id);
 
         // CapabilityEvaluator suggests both Nafezly and thirdSource when evaluating BidderProfiles on Mostaql alone
@@ -346,31 +358,31 @@ public sealed class CapabilityOrchestratorTests
         Assert.Equal(CapabilityCatalog.BaselineDefinitions.Count + 1, report.Rows.Count);
 
         ParityMatrixRow customRow = Assert.Single(report.Rows, r => r.Id == FakeUpworkStyleSource.ConnectsCost);
-        Assert.False(customRow.IsBaseline);
-        Assert.True(customRow.IsExclusive);
-        Assert.False(customRow.IsFullParity);
-        Assert.True(customRow.HasGap);
+        Assert.False(customRow.IsBaseline.Value);
+        Assert.True(customRow.IsExclusive.Value);
+        Assert.False(customRow.IsFullParity.Value);
+        Assert.True(customRow.HasGap.Value);
         Assert.Equal(CapabilityAvailability.Exclusive, customRow.AvailabilityBySource[thirdSource.Id]);
         Assert.Equal(CapabilityAvailability.Unsupported, customRow.AvailabilityBySource[MostaqlSource.Instance.Id]);
         Assert.Equal(CapabilityAvailability.Unsupported, customRow.AvailabilityBySource[NafezlySource.Instance.Id]);
 
         ParitySourceSummary thirdSummary = Assert.Single(report.Sources, s => s.SourceId == thirdSource.Id);
-        Assert.Equal(report.Rows.Count, thirdSummary.HaveCount + thirdSummary.HaveMoreCount + thirdSummary.HaveNotCount);
-        Assert.Equal(1, thirdSummary.HaveMoreCount);
+        Assert.Equal(report.Rows.Count, thirdSummary.HaveCount.Value + thirdSummary.HaveMoreCount.Value + thirdSummary.HaveNotCount.Value);
+        Assert.Equal(1, thirdSummary.HaveMoreCount.Value);
 
         // LexiconResolver picks up thirdSource's native terms when alone and falls back to Neutral when combined
         ResolvedTerm nativeThird = LexiconResolver.Resolve(SemanticTerm.Performer, [thirdSource]);
-        Assert.True(nativeThird.IsNative);
+        Assert.True(nativeThird.IsNative.Value);
         Assert.Equal(thirdSource.Id, nativeThird.NativeSourceId);
-        Assert.Equal("Talent", nativeThird.Form.SingularEn);
+        Assert.Equal("Talent", nativeThird.Form.SingularEn.Value);
 
         ResolvedTerm omittedTerm = LexiconResolver.Resolve(SemanticTerm.AwardedStatus, [thirdSource]);
-        Assert.False(omittedTerm.IsNative);
+        Assert.False(omittedTerm.IsNative.Value);
         Assert.Equal(SourceLexicon.Neutral.Resolve(SemanticTerm.AwardedStatus), omittedTerm.Form);
 
         ResolvedTerm multiWithThird = LexiconResolver.Resolve(SemanticTerm.Performer, allThree);
-        Assert.False(multiWithThird.IsNative);
-        Assert.Equal("Talent", multiWithThird.PerSourceForms[thirdSource.Id].SingularEn);
+        Assert.False(multiWithThird.IsNative.Value);
+        Assert.Equal("Talent", multiWithThird.PerSourceForms[thirdSource.Id].SingularEn.Value);
     }
 
     [Fact]
@@ -392,7 +404,7 @@ public sealed class CapabilityOrchestratorTests
             FieldSpec spec = FieldCatalog.Standard(key, i);
 
             Assert.Equal(key, spec.TypedKey);
-            Assert.Equal(key.Value, spec.Key);
+            Assert.Equal(key.ToString(), spec.Key);
             Assert.Equal(i, spec.Order);
             Assert.Equal(key == FieldKey.Budget, spec.IsMoney);
             Assert.Equal(key == FieldKey.ExecutorName, spec.RequiresExecutorInfo);
@@ -402,11 +414,11 @@ public sealed class CapabilityOrchestratorTests
                 Assert.Null(spec.LabelKey);
                 Assert.Null(spec.LabelAr);
                 Assert.Null(spec.Resolve);
-                Assert.Equal(key.Value, spec.ResolveLabel(LanguageTag.English));
+                Assert.Equal(key.ToString(), spec.ResolveLabel(LanguageTag.English));
             }
             else
             {
-                LabelKey expectedLabelKey = LabelKey.From($"field.{key.Value}");
+                LabelKey expectedLabelKey = LabelKey.From(PlainString.From($"field.{key.ToString()}"));
                 Assert.Equal(expectedLabelKey, spec.LabelKey);
                 Assert.NotNull(spec.Resolve);
                 Assert.Equal(
@@ -421,10 +433,10 @@ public sealed class CapabilityOrchestratorTests
         FieldSpec overridden = FieldCatalog.Standard(
             FieldKey.Budget,
             order: 3,
-            labelKeyOverride: LabelKey.From("cap.economics"));
+            labelKeyOverride: LabelKey.From(PlainString.From("cap.economics")));
         Assert.Equal("الاقتصاد والتسعير", overridden.LabelAr);
         Assert.Equal("Economics & Pricing", overridden.ResolveLabel(LanguageTag.English));
-        Assert.Throws<ArgumentException>(() => FieldCatalog.Standard(FieldKey.From("unknown_field"), 0));
+        Assert.Throws<ArgumentException>(() => FieldCatalog.Standard(FieldKey.From(PlainString.From("unknown_field")), 0));
 
         // Mostaql and Nafezly SchemaMaps preserve exact field order and extractors via FieldCatalog
         Assert.Equal(17, MostaqlSource.Instance.SchemaMap.Count);
@@ -452,91 +464,97 @@ public sealed class CapabilityOrchestratorTests
     [Fact]
     public void Term_form_and_lexicon_resolver_support_multi_language_fallback_chains()
     {
-        var baseForm = new TermForm("مستقل", "مستقلون", "Freelancer", "Freelancers");
+        var baseForm = new TermForm(
+            PlainString.From("مستقل"),
+            PlainString.From("مستقلون"),
+            PlainString.From("Freelancer"),
+            PlainString.From("Freelancers"));
         TermForm extended = baseForm
-            .WithTranslation(LanguageTag.From("cs"), new LocalizedTerm("Odborník", "Odborníci"))
-            .WithTranslation(LanguageTag.From("fr-ca"), new LocalizedTerm("Pigiste CA", "Pigistes CA"));
+            .WithTranslation(LanguageTag.From(PlainString.From("cs")), new LocalizedTerm(PlainString.From("Odborník"), PlainString.From("Odborníci")))
+            .WithTranslation(LanguageTag.From(PlainString.From("fr-ca")), new LocalizedTerm(PlainString.From("Pigiste CA"), PlainString.From("Pigistes CA")));
 
         // Original remains unchanged and value equality holds across identical maps
         Assert.Equal(2, baseForm.Translations.Count);
         Assert.Equal(4, extended.Translations.Count);
-        Assert.Equal(baseForm, new TermForm("مستقل", "مستقلون", "Freelancer", "Freelancers"));
-        Assert.Equal(baseForm.GetHashCode(), new TermForm("مستقل", "مستقلون", "Freelancer", "Freelancers").GetHashCode());
+        Assert.Equal(baseForm, new TermForm(PlainString.From("مستقل"), PlainString.From("مستقلون"), PlainString.From("Freelancer"), PlainString.From("Freelancers")));
+        Assert.Equal(baseForm.GetHashCode(), new TermForm(PlainString.From("مستقل"), PlainString.From("مستقلون"), PlainString.From("Freelancer"), PlainString.From("Freelancers")).GetHashCode());
 
         // Fallback chain: cs-cz -> cs -> en
-        LocalizedTerm czechRegional = extended.ResolveFor(LanguageTag.From("cs-CZ"));
-        Assert.Equal("Odborník", czechRegional.Singular);
-        Assert.Equal("Odborníci", czechRegional.Plural);
+        LocalizedTerm czechRegional = extended.ResolveFor(LanguageTag.From(PlainString.From("cs-CZ")));
+        Assert.Equal("Odborník", czechRegional.Singular.Value);
+        Assert.Equal("Odborníci", czechRegional.Plural.Value);
 
-        LocalizedTerm unknownToEnglish = extended.ResolveFor(LanguageTag.From("ja-JP"));
-        Assert.Equal("Freelancer", unknownToEnglish.Singular);
+        LocalizedTerm unknownToEnglish = extended.ResolveFor(LanguageTag.From(PlainString.From("ja-JP")));
+        Assert.Equal("Freelancer", unknownToEnglish.Singular.Value);
 
         // Non-English-first custom dictionary without English falls back to first translation
         var onlyGerman = new TermForm(
             new Dictionary<LanguageTag, LocalizedTerm>
             {
-                [LanguageTag.From("de")] = new("Freiberufler", "Freiberufler"),
+                [LanguageTag.From(PlainString.From("de"))] = new(PlainString.From("Freiberufler"), PlainString.From("Freiberufler")),
             });
-        Assert.Equal("Freiberufler", onlyGerman.ResolveFor(LanguageTag.From("es")).Singular);
+        Assert.Equal("Freiberufler", onlyGerman.ResolveFor(LanguageTag.From(PlainString.From("es"))).Singular.Value);
 
         // LexiconResolver localized overload tracks Matched language, IsNative, and PerSourceForms
         ResolvedLocalizedTerm multiLocalized = LexiconResolver.Resolve(
             SemanticTerm.Performer,
             [MostaqlSource.Instance, NafezlySource.Instance],
-            LanguageTag.From("en-US"));
-        Assert.False(multiLocalized.IsNative);
+            LanguageTag.From(PlainString.From("en-US")));
+        Assert.False(multiLocalized.IsNative.Value);
         Assert.Null(multiLocalized.NativeSourceId);
         Assert.Equal(LanguageTag.English, multiLocalized.ResolvedLanguage);
-        Assert.Equal("Performer", multiLocalized.Form.Singular);
-        Assert.Equal("Freelancer", multiLocalized.PerSourceForms[MostaqlSource.Instance.Id].Singular);
-        Assert.Equal("Executor", multiLocalized.PerSourceForms[NafezlySource.Instance.Id].Singular);
+        Assert.Equal("Performer", multiLocalized.Form.Singular.Value);
+        Assert.Equal("Freelancer", multiLocalized.PerSourceForms[MostaqlSource.Instance.Id].Singular.Value);
+        Assert.Equal("Executor", multiLocalized.PerSourceForms[NafezlySource.Instance.Id].Singular.Value);
 
         ResolvedLocalizedTerm singleArabic = LexiconResolver.Resolve(
             SemanticTerm.WorkItem,
             [MostaqlSource.Instance],
-            LanguageTag.From("ar-EG"));
-        Assert.True(singleArabic.IsNative);
+            LanguageTag.From(PlainString.From("ar-EG")));
+        Assert.True(singleArabic.IsNative.Value);
         Assert.Equal(MostaqlSource.Instance.Id, singleArabic.NativeSourceId);
         Assert.Equal(LanguageTag.Arabic, singleArabic.ResolvedLanguage);
-        Assert.Equal("مشروع", singleArabic.Form.Singular);
+        Assert.Equal("مشروع", singleArabic.Form.Singular.Value);
     }
 
     [Fact]
     public void Schema_column_ref_capability_catalog_and_budget_band_profile_resolve_typed_labels()
     {
         // SchemaColumnRef lookup overload on SourceCapabilityManifest
-        var execColRef = new SchemaColumnRef("projects", "executor_name");
+        var execColRef = new SchemaColumnRef(
+            TableName.From(PlainString.From("projects")),
+            ColumnName.From(PlainString.From("executor_name")));
         Assert.True(NafezlySource.Instance.CapabilityManifest.TryGetForColumn(execColRef, out CapabilityDeclaration? execDecl));
         Assert.NotNull(execDecl);
         Assert.Equal(execColRef, execDecl.ColumnRef);
         Assert.Equal(AdminPageKey.Lifecycle, execDecl.PageKey);
-        Assert.Equal(LabelKey.From("cap.award_outcomes.executor_name"), execDecl.LabelKey);
-        Assert.Equal("Awarded Executor Name", execDecl.ResolveLabel(LanguageTag.English));
-        Assert.Equal("اسم المنفّذ الفائز", execDecl.ResolveLabel(LanguageTag.Arabic));
+        Assert.Equal(LabelKey.From(PlainString.From("cap.award_outcomes.executor_name")), execDecl.LabelKey);
+        Assert.Equal("Awarded Executor Name", execDecl.ResolveLabel(LanguageTag.English).Value);
+        Assert.Equal("اسم المنفّذ الفائز", execDecl.ResolveLabel(LanguageTag.Arabic).Value);
         Assert.False(NafezlySource.Instance.CapabilityManifest.TryGetForColumn(default(SchemaColumnRef), out _));
 
         // CapabilityCatalog baseline declarations match BuiltInLanguagePacks 1-to-1
         foreach (CapabilityDeclaration baseline in CapabilityCatalog.BaselineDefinitions)
         {
-            LabelKey expectedKey = LabelKey.From($"cap.{baseline.Id.Value}");
+            LabelKey expectedKey = LabelKey.From(PlainString.From($"cap.{baseline.Id.ToString()}"));
             Assert.Equal(expectedKey, baseline.LabelKey);
             Assert.NotNull(baseline.PageKey);
             Assert.Equal(
                 LanguageDictionaryService.Default.ResolveLabel(expectedKey, LanguageTag.English),
-                baseline.LabelEn);
+                baseline.ResolveLabel(LanguageTag.English).Value);
             Assert.Equal(
                 LanguageDictionaryService.Default.ResolveLabel(expectedKey, LanguageTag.Arabic),
-                baseline.LabelAr);
+                baseline.ResolveLabel(LanguageTag.Arabic).Value);
         }
 
-        // BudgetBandProfile.ResolveLabel resolves both string and BudgetBandKey in ar/en
-        Assert.Equal("<100", BudgetBandProfile.ResolveLabel("lt_100", LanguageTag.English));
-        Assert.Equal("أقل من 100", BudgetBandProfile.ResolveLabel("lt_100", LanguageTag.Arabic));
-        Assert.Equal("100–499", BudgetBandProfile.ResolveLabel(BudgetBandKey.Band100To499, LanguageTag.English));
-        Assert.Equal("500 - 999", BudgetBandProfile.ResolveLabel(BudgetBandKey.Band500To999, LanguageTag.Arabic));
-        Assert.Equal("1000+", BudgetBandProfile.ResolveLabel(BudgetBandKey.Gte1000, LanguageTag.English));
-        Assert.Equal("unknown_band", BudgetBandProfile.ResolveLabel("unknown_band", LanguageTag.English));
-        Assert.Equal(string.Empty, BudgetBandProfile.ResolveLabel("   ", LanguageTag.English));
+        // BudgetBandProfile.ResolveLabel resolves both PlainString and BudgetBandKey in ar/en
+        Assert.Equal("<100", BudgetBandProfile.ResolveLabel(PlainString.From("lt_100"), LanguageTag.English).Value);
+        Assert.Equal("أقل من 100", BudgetBandProfile.ResolveLabel(PlainString.From("lt_100"), LanguageTag.Arabic).Value);
+        Assert.Equal("100–499", BudgetBandProfile.ResolveLabel(BudgetBandKey.Band100To499, LanguageTag.English).Value);
+        Assert.Equal("500 - 999", BudgetBandProfile.ResolveLabel(BudgetBandKey.Band500To999, LanguageTag.Arabic).Value);
+        Assert.Equal("1000+", BudgetBandProfile.ResolveLabel(BudgetBandKey.Gte1000, LanguageTag.English).Value);
+        Assert.Equal("unknown_band", BudgetBandProfile.ResolveLabel(PlainString.From("unknown_band"), LanguageTag.English).Value);
+        Assert.Equal(string.Empty, BudgetBandProfile.ResolveLabel(PlainString.From("   "), LanguageTag.English).Value);
 
         // DetailSchemaRenderer section localization and ISourceDescriptor typed defaults
         Assert.Equal("Project Card", DetailSchemaRenderer.SectionTitle("project", LanguageTag.English));
@@ -551,9 +569,9 @@ public sealed class CapabilityOrchestratorTests
 
     private sealed class FakeUpworkStyleSource : ISourceDescriptor
     {
-        public static CapabilityId ConnectsCost { get; } = CapabilityId.From("sniper_scoring.connects_cost");
+        public static CapabilityId ConnectsCost { get; } = CapabilityId.From(PlainString.From("sniper_scoring.connects_cost"));
 
-        public SourceId Id { get; } = SourceId.From("upwork-mock");
+        public SourceId Id { get; } = SourceId.From(PlainString.From("upwork-mock"));
         public string DisplayNameAr => "أبوورك";
         public string DisplayNameLatin => "UpworkMock";
         public string Domain => "upwork.example.invalid";
@@ -588,20 +606,21 @@ public sealed class CapabilityOrchestratorTests
             CapabilityCatalog.ForSource(CapabilityCatalog.BidderPriceAndDuration, CapabilityAvailability.Public),
             new CapabilityDeclaration(
                 ConnectsCost,
-                "Connects Bid Cost",
-                "تكلفة نقاط التقديم",
+                NonEmptyString.From(PlainString.From("Connects Bid Cost")),
+                NonEmptyString.From(PlainString.From("تكلفة نقاط التقديم")),
                 CapabilityGranularity.Column,
                 CapabilityAvailability.Exclusive,
-                SchemaTable: "upwork_meta",
-                SchemaColumn: "connects_required",
-                AdminRoute: "/admin/scoring"),
+                columnRef: new SchemaColumnRef(
+                    TableName.From(PlainString.From("upwork_meta")),
+                    ColumnName.From(PlainString.From("connects_required"))),
+                pageKey: AdminPageKey.Scoring),
         ]);
 
         public SourceLexicon Lexicon { get; } = new(
             new Dictionary<SemanticTerm, TermForm>
             {
-                [SemanticTerm.Performer] = new("موهبة", "مواهب", "Talent", "Talents"),
-                [SemanticTerm.WorkItem] = new("وظيفة", "وظائف", "Job Post", "Job Posts"),
+                [SemanticTerm.Performer] = new(PlainString.From("موهبة"), PlainString.From("مواهب"), PlainString.From("Talent"), PlainString.From("Talents")),
+                [SemanticTerm.WorkItem] = new(PlainString.From("وظيفة"), PlainString.From("وظائف"), PlainString.From("Job Post"), PlainString.From("Job Posts")),
             });
 
         public string BuildQueryFromFacets(IReadOnlyDictionary<string, IReadOnlyList<string>> selections) => string.Empty;

@@ -1,3 +1,6 @@
+using MostaqlK.Types.Brands;
+using MostaqlK.Types.Primitives;
+
 namespace MostaqlK.Core.Analysis;
 
 /// <summary>
@@ -14,20 +17,20 @@ namespace MostaqlK.Core.Analysis;
 public sealed record WinFactorData
 {
     /// <summary>Field keys this factor needs. If any is unavailable the factor contributes nothing.</summary>
-    public required IReadOnlyList<string> RequiredFields { get; init; }
+    public required IReadOnlyList<FieldKey> RequiredFields { get; init; }
 
     /// <summary>Relative contribution 0..1. Hand-authored, never fitted (D17); values deferred by D44.</summary>
-    public required double Weight { get; init; }
+    public required FiniteDouble Weight { get; init; }
 
     /// <summary>True when a HIGHER raw value is WORSE (bidder count, black-hole ratio) — the engine inverts the sub-score.</summary>
-    public bool Invert { get; init; }
+    public PlainBool Invert { get; init; }
 
     /// <summary>True when this factor's input ages. Only these are multiplied by the staleness decay f(t) (R4.11).</summary>
-    public bool TimeSensitive { get; init; }
+    public PlainBool TimeSensitive { get; init; }
 }
 
 /// <summary>One (factor key, factor data) pair. List order is the engine's iteration order.</summary>
-public sealed record WinFactorEntry(string Key, WinFactorData Factor);
+public sealed record WinFactorEntry(FieldKey Key, WinFactorData Factor);
 
 /// <summary>
 /// A source's complete winnability table, consumed by <see cref="WinnabilityEngine.Score"/>.

@@ -2,6 +2,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Maui.Controls.Shapes;
 using MostaqlK.Core.Sources;
 using MostaqlK.Services;
+using MostaqlK.Types.Brands;
 using MostaqlK.UI.DesignSystem.BrandTokens;
 
 namespace MostaqlK.UI.PlatformComponents.SourceRail;
@@ -207,7 +208,7 @@ public sealed class SourceSwitchTiles : ContentView
             Text = string.Empty,
             Padding = 0,
         };
-        hit.AutomationId = $"Sidebar_SourceTile_{descriptor.Id.Value}";
+        hit.AutomationId = $"Sidebar_SourceTile_{descriptor.Id.ToString()}";
         // Mockup tile aria-label "تحويل التطبيق إلى {source}" — composed from the descriptor's own
         // Arabic name, never a hardcoded site string.
         SemanticProperties.SetDescription(hit, $"تحويل التطبيق إلى {descriptor.DisplayNameAr}");
@@ -233,7 +234,7 @@ public sealed class SourceSwitchTiles : ContentView
         // Click-path timing evidence (plan step 5): the pair Morph.Click → Morph.RevealStarted in
         // interaction.log is the click→reveal-start budget; under MOSTAQLK_DB_LATENCY (DEBUG) it
         // must stay < one frame because nothing on this path awaits the database.
-        MostaqlK.Services.Diagnostics.InteractionLogger.Mark("Morph.Click", source.Value);
+        MostaqlK.Services.Diagnostics.InteractionLogger.Mark("Morph.Click", source.ToString());
 
         // The single canonical mutation path, unchanged (contract §6): pure projection — the
         // status facade, the brand palette repaint — never the pipeline. It runs as ONE atomic

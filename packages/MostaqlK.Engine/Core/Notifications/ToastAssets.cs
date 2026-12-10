@@ -180,7 +180,7 @@ public static class ToastAssets
             "badge|", BrandBadge.ArtRecipeVersion.ToString(CultureInfo.InvariantCulture), "|",
             rampTop.ToString(), "|", rampBottom.ToString(),
             "|", Stamp(glyphFile), "|", Stamp(appLogoPath), "|", BrandBadge.DefaultSizePx.ToString(CultureInfo.InvariantCulture)));
-        var path = Path.Combine(cacheDirectory, $"badge_{descriptor.Id.Value}_{token}.png");
+        var path = Path.Combine(cacheDirectory, $"badge_{descriptor.Id.ToString()}_{token}.png");
         if (IsCached(path))
         {
             return ToastBranding.ToFileUri(path);

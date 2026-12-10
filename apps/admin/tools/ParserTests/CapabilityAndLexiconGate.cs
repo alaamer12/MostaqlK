@@ -9,10 +9,11 @@ using MostaqlK.Core.Conventions;
 using MostaqlK.Core.Languages;
 using MostaqlK.Core.Sources;
 using MostaqlK.Core.Terminology;
-using MostaqlK.Core.Types.Brands;
-using MostaqlK.Core.Types.Shapes;
 using MostaqlK.Infrastructure.Database;
 using MostaqlK.Infrastructure.Database.Schema;
+using MostaqlK.Types.Brands;
+using MostaqlK.Types.Primitives;
+using MostaqlK.Types.Shapes;
 
 namespace ParserTests;
 
@@ -97,7 +98,7 @@ internal static partial class CapabilityAndLexiconGate
 
         foreach (ISourceDescriptor source in sources)
         {
-            string id = source.Id.Value;
+            string id = source.Id.ToString();
 
             check($"capability-gate: {id} declares non-empty CapabilityManifest.Declarations",
                 source.CapabilityManifest.Declarations.Count > 0,
@@ -117,8 +118,8 @@ internal static partial class CapabilityAndLexiconGate
                 source.Normalizer?.GetType().Name);
 
             check($"capability-gate: {id} declares a non-blank non-root PrimaryLanguage",
-                !Presence.IsBlank(source.PrimaryLanguage.Value) && source.PrimaryLanguage != LanguageTag.Root,
-                source.PrimaryLanguage.Value);
+                !Presence.IsBlank(source.PrimaryLanguage.ToString()) && source.PrimaryLanguage != LanguageTag.Root,
+                source.PrimaryLanguage.ToString());
 
             var blankTerms = new List<string>();
             foreach (SemanticTerm term in allTerms)
@@ -126,14 +127,14 @@ internal static partial class CapabilityAndLexiconGate
                 TermForm form = source.Lexicon.Resolve(term);
                 LocalizedTerm arForm = form.ResolveFor(LanguageTag.Arabic);
                 LocalizedTerm enForm = form.ResolveFor(LanguageTag.English);
-                if (Presence.IsBlank(form.SingularAr)
-                    || Presence.IsBlank(form.PluralAr)
-                    || Presence.IsBlank(form.SingularEn)
-                    || Presence.IsBlank(form.PluralEn)
-                    || Presence.IsBlank(arForm.Singular)
-                    || Presence.IsBlank(arForm.Plural)
-                    || Presence.IsBlank(enForm.Singular)
-                    || Presence.IsBlank(enForm.Plural))
+                if (form.SingularAr == default
+                    || form.PluralAr == default
+                    || form.SingularEn == default
+                    || form.PluralEn == default
+                    || arForm.Singular == default
+                    || arForm.Plural == default
+                    || enForm.Singular == default
+                    || enForm.Plural == default)
                 {
                     blankTerms.Add(term.ToString());
                 }
@@ -147,7 +148,7 @@ internal static partial class CapabilityAndLexiconGate
             {
                 ValidateSchemaPointer(id, decl, knownSchema, schemaPointerErrors);
 
-                if (decl.Availability == CapabilityAvailability.Unsupported && Presence.IsBlank(decl.Reason))
+                if (decl.Availability == CapabilityAvailability.Unsupported && decl.Reason is null)
                 {
                     unsupportedReasonErrors.Add($"{id}:{decl.Id}");
                 }
@@ -180,21 +181,13 @@ internal static partial class CapabilityAndLexiconGate
         IReadOnlyDictionary<string, HashSet<string>> knownSchema,
         List<string> errors)
     {
-        bool hasTable = !Presence.IsBlank(declaration.SchemaTable);
-        bool hasColumn = !Presence.IsBlank(declaration.SchemaColumn);
-        if (!hasTable && !hasColumn)
+        if (declaration.ColumnRef is not { } columnRef)
         {
             return;
         }
 
-        if (hasTable != hasColumn)
-        {
-            errors.Add($"{owner}:{declaration.Id} specifies only one of SchemaTable/SchemaColumn");
-            return;
-        }
-
-        string table = declaration.SchemaTable!.Trim();
-        string column = declaration.SchemaColumn!.Trim();
+        string table = columnRef.Table.ToString();
+        string column = columnRef.Column.ToString();
         if (!knownSchema.TryGetValue(table, out HashSet<string>? columns))
         {
             errors.Add($"{owner}:{declaration.Id} references unknown table '{table}'");
@@ -309,7 +302,7 @@ internal static partial class CapabilityAndLexiconGate
 
         check("capability-gate: LanguageDictionaryService.Default resolves Root, Arabic, and English packs cleanly",
             packsPresent,
-            $"packs=[{string.Join(", ", builtInTags.Select(static t => t.Value))}]");
+            $"packs=[{string.Join(", ", builtInTags.Select(static t => t.ToString()))}]");
 
         var labelKeys = new HashSet<LabelKey>();
         foreach (FieldKey field in FieldKey.AllStandardFields)
@@ -331,28 +324,28 @@ internal static partial class CapabilityAndLexiconGate
 
         foreach (BudgetBandSpec band in BudgetBandProfile.Profiles)
         {
-            labelKeys.Add(LabelKey.From($"band.{band.Key}"));
+            labelKeys.Add(band.LabelKey);
         }
 
         foreach (SectionKey section in SectionKey.AllStandardSections)
         {
-            labelKeys.Add(LabelKey.From($"section.{section.Value}"));
+            labelKeys.Add(LabelKey.From(PlainString.From($"section.{section.ToString()}")));
         }
 
         var unresolved = new List<string>();
-        foreach (LabelKey key in labelKeys.OrderBy(static k => k.Value, StringComparer.Ordinal))
+        foreach (LabelKey key in labelKeys.OrderBy(static k => k.ToString(), StringComparer.Ordinal))
         {
             string ar = dictionary.ResolveLabel(key, LanguageTag.Arabic);
             string en = dictionary.ResolveLabel(key, LanguageTag.English);
 
-            if (Presence.IsBlank(ar) || string.Equals(ar, key.Value, StringComparison.Ordinal))
+            if (Presence.IsBlank(ar) || string.Equals(ar, key.ToString(), StringComparison.Ordinal))
             {
-                unresolved.Add($"ar:{key.Value}");
+                unresolved.Add($"ar:{key.ToString()}");
             }
 
-            if (Presence.IsBlank(en) || string.Equals(en, key.Value, StringComparison.Ordinal))
+            if (Presence.IsBlank(en) || string.Equals(en, key.ToString(), StringComparison.Ordinal))
             {
-                unresolved.Add($"en:{key.Value}");
+                unresolved.Add($"en:{key.ToString()}");
             }
         }
 
@@ -664,7 +657,9 @@ internal static partial class CapabilityAndLexiconGate
     {
         string[] dirs =
         [
-            RepoPaths.EnginePath(root, "Core", "Types"),
+            RepoPaths.TypesPath(root, "Primitives"),
+            RepoPaths.TypesPath(root, "Brands"),
+            RepoPaths.TypesPath(root, "Shapes"),
             RepoPaths.EnginePath(root, "Core", "Languages"),
             RepoPaths.EnginePath(root, "Core", "Capabilities"),
             RepoPaths.EnginePath(root, "Core", "Terminology"),

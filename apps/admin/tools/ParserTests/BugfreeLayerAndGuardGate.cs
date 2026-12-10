@@ -1,6 +1,7 @@
 using System.Text.RegularExpressions;
 using MostaqlK.Core.Languages;
-using MostaqlK.Core.Types.Brands;
+using MostaqlK.Types.Brands;
+using MostaqlK.Types.Primitives;
 
 namespace ParserTests;
 
@@ -332,21 +333,21 @@ internal static partial class BugfreeLayerAndGuardGate
             builtInTags.Contains(LanguageTag.Root)
             && builtInTags.Contains(LanguageTag.English)
             && builtInTags.Contains(LanguageTag.Arabic),
-            string.Join(", ", builtInTags.Select(static t => t.Value)));
+            string.Join(", ", builtInTags.Select(static t => t.ToString())));
 
         LanguageDictionaryService svc = LanguageDictionaryService.Default;
-        IReadOnlyList<LanguageTag> arEgChain = svc.ResolveFallbackChain(LanguageTag.From("ar-eg"));
-        IReadOnlyList<LanguageTag> enUsChain = svc.ResolveFallbackChain(LanguageTag.From("en-us"));
+        IReadOnlyList<LanguageTag> arEgChain = svc.ResolveFallbackChain(LanguageTag.From(PlainString.From("ar-eg")));
+        IReadOnlyList<LanguageTag> enUsChain = svc.ResolveFallbackChain(LanguageTag.From(PlainString.From("en-us")));
         IReadOnlyList<LanguageTag> rootChain = svc.ResolveFallbackChain(LanguageTag.Root);
 
         check("language-tree: fallback chains resolve regional tags through parent to Root",
-            arEgChain.SequenceEqual([LanguageTag.From("ar-eg"), LanguageTag.Arabic, LanguageTag.Root])
-            && enUsChain.SequenceEqual([LanguageTag.From("en-us"), LanguageTag.English, LanguageTag.Root])
+            arEgChain.SequenceEqual([LanguageTag.From(PlainString.From("ar-eg")), LanguageTag.Arabic, LanguageTag.Root])
+            && enUsChain.SequenceEqual([LanguageTag.From(PlainString.From("en-us")), LanguageTag.English, LanguageTag.Root])
             && rootChain.SequenceEqual([LanguageTag.Root]),
             $"ar-eg=[{string.Join("->", arEgChain)}], en-us=[{string.Join("->", enUsChain)}]");
 
-        LanguageTag tagA = LanguageTag.From("qax");
-        LanguageTag tagB = LanguageTag.From("qay");
+        LanguageTag tagA = LanguageTag.From(PlainString.From("qax"));
+        LanguageTag tagB = LanguageTag.From(PlainString.From("qay"));
         LanguageDictionaryService cyclic = svc.WithPacks(
             new LanguagePack(tagA, parentOverride: tagB),
             new LanguagePack(tagB, parentOverride: tagA));
@@ -355,11 +356,11 @@ internal static partial class BugfreeLayerAndGuardGate
             cyclicChain.SequenceEqual([tagA, tagB, LanguageTag.Root]),
             string.Join("->", cyclicChain));
 
-        bool invalidRejected = !LanguageTag.TryFrom("  ", out _) && !LanguageTag.TryFrom("bad_tag!", out _);
-        LanguageTag normalized = LanguageTag.From("AR-EG");
+        bool invalidRejected = !LanguageTag.TryFrom(PlainString.From("  "), out _) && !LanguageTag.TryFrom(PlainString.From("bad_tag!"), out _);
+        LanguageTag normalized = LanguageTag.From(PlainString.From("AR-EG"));
         check("language-tree: LanguageTag normalizes casing and rejects invalid tags",
-            invalidRejected && normalized == LanguageTag.From("ar-eg"),
-            normalized.Value);
+            invalidRejected && normalized == LanguageTag.From(PlainString.From("ar-eg")),
+            normalized.ToString());
 
         bool openRangeResolved = svc.MatchesVocabulary("أكثر من 5", VocabularyCategory.OpenRangeMarker, LanguageTag.Arabic)
             && svc.MatchesVocabulary("more than 5", VocabularyCategory.OpenRangeMarker, LanguageTag.English);

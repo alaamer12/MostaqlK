@@ -1,6 +1,7 @@
 using CommunityToolkit.Mvvm.ComponentModel;
 using MostaqlK.Core.Formatting;
 using MostaqlK.Models;
+using MostaqlK.Types.Brands;
 
 namespace MostaqlK.Features.Notifications.ViewModels;
 
@@ -25,7 +26,7 @@ public sealed partial class NotificationItemViewModel : ObservableObject
 
     public long ProjectId => Project.ProjectId;
 
-    public MostaqlK.Core.Sources.SourceId Source => Project.Source;
+    public SourceId Source => Project.Source;
 
     public string Title => Project.Title;
 

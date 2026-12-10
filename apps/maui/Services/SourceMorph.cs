@@ -1,6 +1,8 @@
 using MostaqlK.Core.Platform;
 using MostaqlK.Core.Sources;
 using MostaqlK.Services.Diagnostics;
+using MostaqlK.Types.Brands;
+using MostaqlK.Types.Primitives;
 using MostaqlK.UI.DesignSystem.BrandTokens;
 
 namespace MostaqlK.Services;
@@ -39,7 +41,7 @@ public static class SourceMorph
             return;
         }
 
-        settings?.SetGlobal(SettingsKeys.ActiveSource, source.Value);
+        settings?.SetGlobal(SettingsKeys.ActiveSource, source.ToString());
         globalStatus?.SetActiveProjection(source);
         tokenProvider?.SwapTo(source);
     }
@@ -64,16 +66,16 @@ public static class SourceMorph
             return;
         }
 
-        DeferSet(settings, SettingsKeys.ActiveSource, source.Value);
+        DeferSet(settings, SettingKey.From(PlainString.From(SettingsKeys.ActiveSource)), source.ToString());
         globalStatus?.SetActiveProjection(source);
         tokenProvider?.SwapTo(source);
     }
 
-    public static void DeferSet<T>(ISettingsRepository? settings, string key, T value)
+    public static void DeferSet<T>(ISettingsRepository? settings, SettingKey key, T value)
     {
         if (settings is not null)
         {
-            DeferredPreferences.SetGlobal(settings, key, value);
+            DeferredPreferences.SetGlobal(settings, key.ToString(), value);
         }
     }
 

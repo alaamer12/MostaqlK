@@ -1,9 +1,10 @@
-﻿using MostaqlK.Core.Capabilities;
+using MostaqlK.Core.Capabilities;
 using MostaqlK.Core.Formatting;
 using MostaqlK.Core.Parsing;
 using MostaqlK.Core.Sources;
 using MostaqlK.Core.Terminology;
-using MostaqlK.Core.Types.Brands;
+using MostaqlK.Types.Brands;
+using MostaqlK.Types.Primitives;
 
 namespace MostaqlK.Sources.Nafezly;
 
@@ -18,7 +19,7 @@ public sealed class NafezlySource : ISourceDescriptor
 {
     public static NafezlySource Instance { get; } = new();
 
-    public SourceId Id => SourceId.From("nafezly");
+    public SourceId Id => SourceId.From(PlainString.From("nafezly"));
 
     public string DisplayNameAr => "نفذلي";
     public string DisplayNameLatin => "Nafezly";
@@ -61,7 +62,7 @@ public sealed class NafezlySource : ISourceDescriptor
     public CurrencyIso Currency => CurrencyIso.Usd;
 
     /// <summary>Nafezly prices projects and services in USD.</summary>
-    public string CurrencyIsoCode => Currency.Value;
+    public string CurrencyIsoCode => Currency.ToString();
 
     // Nafezly renders a real owner name + country per project, so unlike Mostaql there is no
     // fabricated fallback card string — leave it null and let the UI use the scraped owner.
@@ -96,60 +97,60 @@ public sealed class NafezlySource : ISourceDescriptor
         CapabilityCatalog.ForSource(
             CapabilityCatalog.BidderPriceAndDuration,
             CapabilityAvailability.AuthenticatedOnly,
-            "Nafezly bidder offer amounts and durations require an authenticated session",
-            "Upload a Nafezly session cookie in Settings or rely on public bidder identity and score signals."),
+            NonEmptyString.From(PlainString.From("Nafezly bidder offer amounts and durations require an authenticated session")),
+            NonEmptyString.From(PlainString.From("Upload a Nafezly session cookie in Settings or rely on public bidder identity and score signals."))),
         CapabilityCatalog.ForSource(CapabilityCatalog.Timing, CapabilityAvailability.Public),
         CapabilityCatalog.ForSource(CapabilityCatalog.ContentBriefs, CapabilityAvailability.Public),
         CapabilityCatalog.ForSource(
             CapabilityCatalog.Attachments,
             CapabilityAvailability.Unsupported,
-            "Nafezly hides brief attachments behind authenticated bidder sessions",
-            "Open the project on Nafezly while signed in to inspect attached files."),
+            NonEmptyString.From(PlainString.From("Nafezly hides brief attachments behind authenticated bidder sessions")),
+            NonEmptyString.From(PlainString.From("Open the project on Nafezly while signed in to inspect attached files."))),
         CapabilityCatalog.ForSource(CapabilityCatalog.SniperScoring, CapabilityAvailability.Public),
         CapabilityCatalog.ForSource(CapabilityCatalog.CatalogProjects, CapabilityAvailability.Public),
         CapabilityCatalog.ForSource(
             CapabilityCatalog.CatalogServices,
             CapabilityAvailability.Exclusive,
-            "Nafezly catalog supports both projects and packaged services."),
+            NonEmptyString.From(PlainString.From("Nafezly catalog supports both projects and packaged services."))),
         CapabilityCatalog.ForSource(
             CapabilityCatalog.ColumnExecutorName,
             CapabilityAvailability.Exclusive,
-            "Nafezly exposes the awarded executor name on completed project pages."),
+            NonEmptyString.From(PlainString.From("Nafezly exposes the awarded executor name on completed project pages."))),
         CapabilityCatalog.ForSource(
             CapabilityCatalog.ColumnProjectType,
             CapabilityAvailability.Unsupported,
-            "Nafezly does not categorize projects into recurring contracts",
-            "Treat Nafezly listings as standard fixed-scope projects."),
+            NonEmptyString.From(PlainString.From("Nafezly does not categorize projects into recurring contracts")),
+            NonEmptyString.From(PlainString.From("Treat Nafezly listings as standard fixed-scope projects."))),
         CapabilityCatalog.ForSource(
             CapabilityCatalog.ColumnRenewalPeriod,
             CapabilityAvailability.Unsupported,
-            "Nafezly does not expose recurring renewal periods",
-            "Renewal cadence applies only to recurring contracts."),
+            NonEmptyString.From(PlainString.From("Nafezly does not expose recurring renewal periods")),
+            NonEmptyString.From(PlainString.From("Renewal cadence applies only to recurring contracts."))),
         CapabilityCatalog.ForSource(
             CapabilityCatalog.ColumnOwnerHireRate,
             CapabilityAvailability.Unsupported,
-            "Nafezly public project pages do not publish client hire rate",
-            "Evaluate client country and project posting history instead."),
+            NonEmptyString.From(PlainString.From("Nafezly public project pages do not publish client hire rate")),
+            NonEmptyString.From(PlainString.From("Evaluate client country and project posting history instead."))),
         CapabilityCatalog.ForSource(CapabilityCatalog.ColumnOwnerCountry, CapabilityAvailability.Public),
         CapabilityCatalog.ForSource(
             CapabilityCatalog.LifecycleAutoClose21d,
             CapabilityAvailability.Unsupported,
-            "Nafezly does not apply a fixed 21-day auto-close lifecycle rule",
-            "Monitor observed project status changes directly."),
+            NonEmptyString.From(PlainString.From("Nafezly does not apply a fixed 21-day auto-close lifecycle rule")),
+            NonEmptyString.From(PlainString.From("Monitor observed project status changes directly."))),
     ]);
 
     /// <summary>Platform-native terminology overrides when Nafezly is active alone.</summary>
     public SourceLexicon Lexicon { get; } = new(
         new Dictionary<SemanticTerm, TermForm>
         {
-            [SemanticTerm.Performer] = new("منفّذ", "منفّذون", "Executor", "Executors"),
-            [SemanticTerm.WorkItem] = new("مشروع أو خدمة", "مشاريع وخدمات", "Project or Service", "Projects & Services"),
-            [SemanticTerm.ServiceItem] = new("خدمة", "خدمات", "Service", "Services"),
-            [SemanticTerm.Offer] = new("عرض", "عروض", "Offer", "Offers"),
-            [SemanticTerm.Client] = new("صاحب المشروع", "أصحاب المشاريع", "Client", "Clients"),
-            [SemanticTerm.Budget] = new("الميزانية", "الميزانيات", "Budget", "Budgets"),
-            [SemanticTerm.Duration] = new("المدة المتاحة", "المدد المتاحة", "Available Duration", "Available Durations"),
-            [SemanticTerm.AwardedStatus] = new("مكتمل", "مكتمل", "Completed", "Completed"),
+            [SemanticTerm.Performer] = new(PlainString.From("منفّذ"), PlainString.From("منفّذون"), PlainString.From("Executor"), PlainString.From("Executors")),
+            [SemanticTerm.WorkItem] = new(PlainString.From("مشروع أو خدمة"), PlainString.From("مشاريع وخدمات"), PlainString.From("Project or Service"), PlainString.From("Projects & Services")),
+            [SemanticTerm.ServiceItem] = new(PlainString.From("خدمة"), PlainString.From("خدمات"), PlainString.From("Service"), PlainString.From("Services")),
+            [SemanticTerm.Offer] = new(PlainString.From("عرض"), PlainString.From("عروض"), PlainString.From("Offer"), PlainString.From("Offers")),
+            [SemanticTerm.Client] = new(PlainString.From("صاحب المشروع"), PlainString.From("أصحاب المشاريع"), PlainString.From("Client"), PlainString.From("Clients")),
+            [SemanticTerm.Budget] = new(PlainString.From("الميزانية"), PlainString.From("الميزانيات"), PlainString.From("Budget"), PlainString.From("Budgets")),
+            [SemanticTerm.Duration] = new(PlainString.From("المدة المتاحة"), PlainString.From("المدد المتاحة"), PlainString.From("Available Duration"), PlainString.From("Available Durations")),
+            [SemanticTerm.AwardedStatus] = new(PlainString.From("مكتمل"), PlainString.From("مكتمل"), PlainString.From("Completed"), PlainString.From("Completed")),
         });
 
     // Analysis vocabulary and DOM selectors the shared Core/Parsing engines consume for this

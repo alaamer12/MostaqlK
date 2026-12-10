@@ -1,4 +1,5 @@
 using MostaqlK.Core.Sources;
+using MostaqlK.Types.Brands;
 // The namespace MostaqlK.Services.Pipeline.WorkerPool shadows the class of the same name
 // from inside this namespace, so the pool type needs an explicit alias.
 using EnrichmentWorkerPool = MostaqlK.Services.Pipeline.WorkerPool.WorkerPool;
