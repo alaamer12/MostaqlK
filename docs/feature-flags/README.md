@@ -9,6 +9,7 @@ All declared features are **UP (`true`) by default** across every surface (`Maui
 |---|---|---|---|---|---|---|
 | `core.personalization` | `FeatureFlags.CorePersonalization` | `true` | platform | ops | 2027-06-01 | Profile & personalization features |
 | `core.bid_history` | `FeatureFlags.CoreBidHistory` | `true` | platform | ops | 2027-06-01 | Bid history & competitor analysis |
+| `core.parity_metrics` | `FeatureFlags.CoreParityMetrics` | `true` | platform | ops | 2027-06-01 | Passive parity/drift metrics observer |
 
 ## Evaluation & Overrides
 
@@ -18,10 +19,12 @@ All declared features are **UP (`true`) by default** across every surface (`Maui
 2. **Environment variable** named `MOSTAQLK_FF_<FLAG_KEY>` where `.` and `-` become `_` and letters are uppercased:
    - `core.personalization` → `MOSTAQLK_FF_CORE_PERSONALIZATION`
    - `core.bid_history` → `MOSTAQLK_FF_CORE_BID_HISTORY`
+   - `core.parity_metrics` → `MOSTAQLK_FF_CORE_PARITY_METRICS`
    - Accepted values (case-insensitive): `true`, `1`, `on` (enabled) and `false`, `0`, `off` (disabled). Malformed values are ignored and fall through.
 3. **Global settings repository** (`ISettingsRepository.ContainsGlobal` / `GetGlobal`) using key `ff_<flag_key>` with `.` replaced by `_` and lowercased:
    - `core.personalization` → `ff_core_personalization`
    - `core.bid_history` → `ff_core_bid_history`
+   - `core.parity_metrics` → `ff_core_parity_metrics`
    - Provider exceptions fall back to the safe default.
 4. **Built-in defaults** (`FeatureFlags.Defaults`): `true` for declared flags, `false` for unknown flags.
 
