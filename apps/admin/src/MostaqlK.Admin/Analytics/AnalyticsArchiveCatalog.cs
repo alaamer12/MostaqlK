@@ -1,6 +1,7 @@
 using Microsoft.Data.Sqlite;
 using MostaqlK.Core.Primitives;
 using MostaqlK.Infrastructure.Database;
+using MostaqlK.Types.Brands;
 
 namespace MostaqlK.Admin.Analytics;
 
@@ -9,7 +10,7 @@ internal interface IAnalyticsArchiveCatalog
     internal Task SyncAsync(IReadOnlyList<ArchivePartition> partitions, CancellationToken cancellationToken = default);
 }
 
-internal sealed class SqliteAnalyticsArchiveCatalog(SqliteConnectionFactory connectionFactory, string archiveDirectory) : IAnalyticsArchiveCatalog
+internal sealed class SqliteAnalyticsArchiveCatalog(SqliteConnectionFactory connectionFactory, FilePathBrand archiveDirectory) : IAnalyticsArchiveCatalog
 {
     public async Task SyncAsync(IReadOnlyList<ArchivePartition> partitions, CancellationToken cancellationToken = default)
     {
@@ -44,21 +45,21 @@ internal sealed class SqliteAnalyticsArchiveCatalog(SqliteConnectionFactory conn
         foreach (var partition in partitions)
         {
             command.Parameters.Clear();
-            var path = Path.GetFullPath(Path.Combine(archiveDirectory, partition.FileName));
-            command.Parameters.AddWithValue("$id", partition.PartitionId);
-            command.Parameters.AddWithValue("$partition", partition.PartitionId);
-            command.Parameters.AddWithValue("$path", partition.FileName);
-            command.Parameters.AddWithValue("$rows", partition.RowCount);
+            var path = Path.GetFullPath(Path.Combine(archiveDirectory.Primitive.Value, partition.FileName.Value));
+            command.Parameters.AddWithValue("$id", partition.PartitionId.Value);
+            command.Parameters.AddWithValue("$partition", partition.PartitionId.Value);
+            command.Parameters.AddWithValue("$path", partition.FileName.Value);
+            command.Parameters.AddWithValue("$rows", partition.RowCount.Value);
             command.Parameters.AddWithValue("$bytes", File.Exists(path) ? new FileInfo(path).Length : 0);
-            command.Parameters.AddWithValue("$checksum", partition.Sha256);
-            command.Parameters.AddWithValue("$created", CanonicalTimestamp.FormatUtc(partition.CreatedAtUtc));
+            command.Parameters.AddWithValue("$checksum", partition.Sha256.ToString());
+            command.Parameters.AddWithValue("$created", CanonicalTimestamp.FormatUtc(partition.CreatedAtUtc.Primitive));
             command.Parameters.AddWithValue("$schema", 2);
-            command.Parameters.AddWithValue("$from", CanonicalTimestamp.FormatUtc(partition.FromUtc));
-            command.Parameters.AddWithValue("$to", CanonicalTimestamp.FormatUtc(partition.ToUtc));
-            command.Parameters.AddWithValue("$sources", partition.SourceCount);
-            command.Parameters.AddWithValue("$projects", partition.ProjectCount);
-            command.Parameters.AddWithValue("$highWater", partition.HighWaterSnapshotId);
-            command.Parameters.AddWithValue("$authoritative", partition.Authoritative ? 1 : 0);
+            command.Parameters.AddWithValue("$from", CanonicalTimestamp.FormatUtc(partition.FromUtc.Primitive));
+            command.Parameters.AddWithValue("$to", CanonicalTimestamp.FormatUtc(partition.ToUtc.Primitive));
+            command.Parameters.AddWithValue("$sources", partition.SourceCount.Value);
+            command.Parameters.AddWithValue("$projects", partition.ProjectCount.Value);
+            command.Parameters.AddWithValue("$highWater", partition.HighWaterSnapshotId.Value);
+            command.Parameters.AddWithValue("$authoritative", partition.Authoritative.Value ? 1 : 0);
             command.Parameters.AddWithValue("$verified", CanonicalTimestamp.NowUtcIso());
             await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
         }

@@ -1,4 +1,5 @@
 using Microsoft.Maui.Controls;
+using MostaqlK.Types.Primitives;
 using MostaqlK.UI.PlatformComponents;
 
 namespace MostaqlK.UI.PlatformConcepts;
@@ -18,11 +19,11 @@ public static class Drawer
     /// <summary>
     /// Composes a main view with an overlay drawer container.
     /// </summary>
-    public static View Build(View mainContent, View drawerContent, bool isOpen = false) => PlatformSelect.For<Func<View, View, bool, View>>(
+    public static View Build(View mainContent, View drawerContent, PlainBool isOpen = default) => PlatformSelect.For<Func<View, View, bool, View>>(
         android: BuildMobileDrawer,
         ios: BuildMobileDrawer,
         windows: BuildDesktopFlyout,
-        macCatalyst: BuildDesktopFlyout)?.Invoke(mainContent, drawerContent, isOpen) ?? mainContent;
+        macCatalyst: BuildDesktopFlyout)?.Invoke(mainContent, drawerContent, isOpen.Value) ?? mainContent;
 
     private static View CreateFlyout()
     {

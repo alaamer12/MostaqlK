@@ -1,3 +1,5 @@
+using MostaqlK.Types.Primitives;
+
 namespace MostaqlK.Core.Languages;
 
 /// <summary>
@@ -10,5 +12,5 @@ namespace MostaqlK.Core.Languages;
 /// equals the key exactly; otherwise substring matching applies.
 /// </param>
 public readonly record struct LexicalNumericRule(
-    int Value,
-    bool WholeTextOnly = false);
+    NonNegativeInt Value,
+    PlainBool WholeTextOnly = default);

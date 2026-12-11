@@ -1,5 +1,6 @@
 using System.Security.Cryptography;
 using System.Text;
+using MostaqlK.Types.Primitives;
 
 namespace MostaqlK.Admin.Security;
 
@@ -8,38 +9,29 @@ namespace MostaqlK.Admin.Security;
 /// </summary>
 public sealed class LoginThrottle
 {
-    public const int DefaultPermitLimit = 5;
-    public const int DefaultCapacity = 1024;
+    public static readonly PositiveInt DefaultPermitLimit = PositiveInt.From(PlainInt.From(5));
+    public static readonly PositiveInt DefaultCapacity = PositiveInt.From(PlainInt.From(1024));
     public static readonly TimeSpan DefaultWindow = TimeSpan.FromMinutes(5);
 
     private readonly object _gate = new();
     private readonly Dictionary<ThrottleKey, Entry> _entries = new();
     private readonly TimeProvider _timeProvider;
-    private readonly int _permitLimit;
+    private readonly PositiveInt _permitLimit;
     private readonly TimeSpan _window;
-    private readonly int _capacity;
+    private readonly PositiveInt _capacity;
 
     public LoginThrottle(TimeProvider timeProvider)
         : this(timeProvider, DefaultPermitLimit, DefaultWindow, DefaultCapacity)
     {
     }
 
-    public LoginThrottle(TimeProvider timeProvider, int permitLimit, TimeSpan window, int capacity)
+    public LoginThrottle(TimeProvider timeProvider, PositiveInt permitLimit, TimeSpan window, PositiveInt capacity)
     {
         ArgumentNullException.ThrowIfNull(timeProvider);
-        if (permitLimit <= 0)
-        {
-            throw new ArgumentOutOfRangeException(nameof(permitLimit));
-        }
 
         if (window <= TimeSpan.Zero)
         {
             throw new ArgumentOutOfRangeException(nameof(window));
-        }
-
-        if (capacity <= 0)
-        {
-            throw new ArgumentOutOfRangeException(nameof(capacity));
         }
 
         _timeProvider = timeProvider;
@@ -48,9 +40,9 @@ public sealed class LoginThrottle
         _capacity = capacity;
     }
 
-    public bool TryAcquire(string? remoteIpAddress, string? account, out TimeSpan retryAfter)
+    public PlainBool TryAcquire(PlainString? remoteIpAddress, PlainString? account, out TimeSpan retryAfter)
     {
-        var key = CreateKey(remoteIpAddress, account);
+        var key = CreateKey(remoteIpAddress?.Value, account?.Value);
         var now = _timeProvider.GetUtcNow();
 
         lock (_gate)
@@ -62,41 +54,41 @@ public sealed class LoginThrottle
                 {
                     _entries[key] = new Entry(now);
                     retryAfter = TimeSpan.Zero;
-                    return true;
+                    return PlainBool.True;
                 }
 
-                if (entry.Attempts >= _permitLimit)
+                if (entry.Attempts >= _permitLimit.Value)
                 {
                     retryAfter = _window - PositiveOrZero(elapsed);
-                    return false;
+                    return PlainBool.False;
                 }
 
                 entry.Attempts++;
                 retryAfter = TimeSpan.Zero;
-                return true;
+                return PlainBool.True;
             }
 
-            if (_entries.Count >= _capacity)
+            if (_entries.Count >= _capacity.Value)
             {
                 PruneExpired(now);
             }
 
-            if (_entries.Count >= _capacity)
+            if (_entries.Count >= _capacity.Value)
             {
                 // Fail closed for new keys rather than evicting an active counter under attack.
                 retryAfter = _window;
-                return false;
+                return PlainBool.False;
             }
 
             _entries.Add(key, new Entry(now));
             retryAfter = TimeSpan.Zero;
-            return true;
+            return PlainBool.True;
         }
     }
 
-    public void Reset(string? remoteIpAddress, string? account)
+    public void Reset(PlainString? remoteIpAddress, PlainString? account)
     {
-        var key = CreateKey(remoteIpAddress, account);
+        var key = CreateKey(remoteIpAddress?.Value, account?.Value);
         lock (_gate)
         {
             _entries.Remove(key);

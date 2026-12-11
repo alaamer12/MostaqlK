@@ -1,6 +1,7 @@
 using System.Security.Cryptography;
 using System.Text;
 using MostaqlK.Core.Platform;
+using MostaqlK.Types.Primitives;
 
 namespace MostaqlK.Infrastructure.Security;
 
@@ -20,13 +21,13 @@ public static partial class SecretProtector
     internal static readonly byte[] Entropy = Encoding.UTF8.GetBytes(ChannelIdentity.AppName + ".v1.secret-store");
 
     /// <summary>True when hardware/OS-keystore backed protection is in effect for the current platform.</summary>
-    public static partial bool IsHardwareBacked { get; }
+    public static partial PlainBool IsHardwareBacked { get; }
 
     /// <summary>Encrypts <paramref name="plaintext"/> and returns a Base64 blob safe to store as TEXT.</summary>
-    public static string Protect(string plaintext)
+    public static NonEmptyString Protect(NonEmptyString plaintext)
     {
-        var bytes = Encoding.UTF8.GetBytes(plaintext);
-        return Convert.ToBase64String(PlatformProtect(bytes));
+        var bytes = Encoding.UTF8.GetBytes(plaintext.Value);
+        return NonEmptyString.From(PlainString.From(Convert.ToBase64String(PlatformProtect(bytes))));
     }
 
     /// <summary>
@@ -34,18 +35,18 @@ public static partial class SecretProtector
     /// corrupt or was written by a different user/machine - a wrong or foreign secret must degrade
     /// to "no cookie configured", never crash the pipeline at startup.
     /// </summary>
-    public static string? TryUnprotect(string? cipherBase64)
+    public static PlainString? TryUnprotect(PlainString? cipherBase64)
     {
-        if (string.IsNullOrWhiteSpace(cipherBase64))
+        if (cipherBase64 is null || cipherBase64.Value.IsNullOrWhiteSpace)
         {
             return null;
         }
 
         try
         {
-            var cipher = Convert.FromBase64String(cipherBase64);
+            var cipher = Convert.FromBase64String(cipherBase64.Value.Value);
             var plain = PlatformUnprotect(cipher);
-            return plain != null ? Encoding.UTF8.GetString(plain) : null;
+            return plain != null ? PlainString.From(Encoding.UTF8.GetString(plain)) : null;
         }
         catch (Exception ex) when (ex is FormatException or CryptographicException or ArgumentException)
         {

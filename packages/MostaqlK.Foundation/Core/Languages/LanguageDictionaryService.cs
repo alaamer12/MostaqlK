@@ -5,6 +5,7 @@ using System.Text.RegularExpressions;
 using MostaqlK.Core.Conventions;
 using MostaqlK.Core.Primitives;
 using MostaqlK.Types.Brands;
+using MostaqlK.Types.Primitives;
 
 namespace MostaqlK.Core.Languages;
 
@@ -89,7 +90,7 @@ public sealed partial class LanguageDictionaryService
     /// </summary>
     public IReadOnlyList<LanguageTag> ResolveFallbackChain(LanguageTag tag)
     {
-        if (Presence.IsBlank(tag.ToString()))
+        if (Presence.IsBlank(tag.AsPlain()).Value)
         {
             return [LanguageTag.Root];
         }
@@ -98,7 +99,7 @@ public sealed partial class LanguageDictionaryService
         var visited = new HashSet<LanguageTag>();
         LanguageTag? current = tag;
 
-        while (current is { } active && !Presence.IsBlank(active.ToString()) && visited.Add(active))
+        while (current is { } active && !Presence.IsBlank(active.AsPlain()).Value && visited.Add(active))
         {
             chain.Add(active);
             if (active == LanguageTag.Root)
@@ -131,22 +132,21 @@ public sealed partial class LanguageDictionaryService
     /// ASCII, folds Unicode diacritics and BiDi controls, applies pack strip/replacement rules across
     /// the fallback chain, collapses whitespace, and applies <see cref="TextNormalization.CanonicalKey"/>.
     /// </summary>
-    public string NormalizeText(string? raw, LanguageTag language)
+    public PlainString NormalizeText(PlainString raw, LanguageTag language)
     {
-        if (Presence.IsBlank(raw))
+        if (Presence.IsBlank(raw).Value)
         {
-            return string.Empty;
+            return PlainString.Empty;
         }
 
-        string asciiDigits = TextNormalization.ToAsciiDigits(raw);
-        string folded = TextNormalization.FoldUnicodeDiacritics(asciiDigits);
+        string folded = TextNormalization.FoldUnicodeDiacritics(TextNormalization.ToAsciiDigits(raw)).Value;
         if (folded.Length == 0)
         {
-            return string.Empty;
+            return PlainString.Empty;
         }
 
         var stripChars = new HashSet<char>();
-        var replacements = new Dictionary<char, string>();
+        var replacements = new Dictionary<char, PlainString>();
         foreach (LanguageTag tag in ResolveFallbackChain(language))
         {
             if (!_packs.TryGetValue(tag, out ILanguagePack? pack))
@@ -159,7 +159,7 @@ public sealed partial class LanguageDictionaryService
                 stripChars.Add(strip);
             }
 
-            foreach ((char key, string replacement) in pack.CharacterReplacements)
+            foreach ((char key, PlainString replacement) in pack.CharacterReplacements)
             {
                 replacements.TryAdd(key, replacement);
             }
@@ -188,9 +188,9 @@ public sealed partial class LanguageDictionaryService
             }
 
             lastWasSpace = false;
-            if (replacements.TryGetValue(c, out string? replacement))
+            if (replacements.TryGetValue(c, out PlainString replacement))
             {
-                builder.Append(replacement);
+                builder.Append(replacement.Value);
             }
             else
             {
@@ -198,7 +198,7 @@ public sealed partial class LanguageDictionaryService
             }
         }
 
-        return TextNormalization.CanonicalKey(builder.ToString());
+        return TextNormalization.CanonicalKey(PlainString.From(builder.ToString()));
     }
 
     /// <summary>
@@ -206,92 +206,92 @@ public sealed partial class LanguageDictionaryService
     /// the fallback chain for <paramref name="language"/> plus <see cref="LanguageTag.English"/> and
     /// <see cref="LanguageTag.Root"/>.
     /// </summary>
-    public bool MatchesVocabulary(
-        string? raw,
+    public PlainBool MatchesVocabulary(
+        PlainString raw,
         VocabularyCategory category,
         LanguageTag language,
-        bool exactMatch = false)
+        PlainBool exactMatch = default)
     {
-        if (Presence.IsBlank(raw))
+        if (Presence.IsBlank(raw).Value)
         {
-            return false;
+            return PlainBool.False;
         }
 
-        string normalizedInput = NormalizeText(raw, language);
+        string normalizedInput = NormalizeText(raw, language).Value;
         if (normalizedInput.Length == 0)
         {
-            return false;
+            return PlainBool.False;
         }
 
         foreach (ILanguagePack pack in EnumerateLookupPacks(language))
         {
-            if (!pack.Vocabularies.TryGetValue(category, out IReadOnlyList<string>? terms))
+            if (!pack.Vocabularies.TryGetValue(category, out IReadOnlyList<NonEmptyString>? terms))
             {
                 continue;
             }
 
             for (int i = 0; i < terms.Count; i++)
             {
-                string normalizedTerm = NormalizeText(terms[i], language);
+                string normalizedTerm = NormalizeText(terms[i], language).Value;
                 if (normalizedTerm.Length == 0)
                 {
                     continue;
                 }
 
-                if (exactMatch)
+                if (exactMatch.Value)
                 {
                     if (string.Equals(normalizedInput, normalizedTerm, StringComparison.Ordinal))
                     {
-                        return true;
+                        return PlainBool.True;
                     }
                 }
                 else if (normalizedInput.Contains(normalizedTerm, StringComparison.Ordinal))
                 {
-                    return true;
+                    return PlainBool.True;
                 }
             }
         }
 
-        return false;
+        return PlainBool.False;
     }
 
     /// <summary>
     /// Returns <see langword="true"/> when <paramref name="token"/> matches a benign uppercase
     /// non-currency abbreviation (e.g. <c>TBD</c>, <c>MAX</c>) for <paramref name="language"/>.
     /// </summary>
-    public bool IsBenignUppercaseToken(string token, LanguageTag language) =>
-        !Presence.IsBlank(token)
-        && MatchesVocabulary(token, VocabularyCategory.BenignUppercaseToken, language, exactMatch: true);
+    public PlainBool IsBenignUppercaseToken(PlainString token, LanguageTag language) =>
+        PlainBool.From(!Presence.IsBlank(token).Value
+        && MatchesVocabulary(token, VocabularyCategory.BenignUppercaseToken, language, exactMatch: PlainBool.True).Value);
 
     /// <summary>
     /// Resolves an explicit currency token from <paramref name="raw"/> using registered currency tokens
     /// across <paramref name="language"/>'s fallback chain plus <see cref="LanguageTag.English"/> and
     /// <see cref="LanguageTag.Root"/>, flagging unrecognized tokens or contradictory currencies.
     /// </summary>
-    public bool TryResolveCurrency(
-        string? raw,
+    public PlainBool TryResolveCurrency(
+        PlainString raw,
         LanguageTag language,
         out CurrencyIso? currency,
-        out bool hasUnrecognizedToken,
-        out bool hasContradictoryCurrencies)
+        out PlainBool hasUnrecognizedToken,
+        out PlainBool hasContradictoryCurrencies)
     {
         currency = null;
-        hasUnrecognizedToken = false;
-        hasContradictoryCurrencies = false;
+        hasUnrecognizedToken = PlainBool.False;
+        hasContradictoryCurrencies = PlainBool.False;
 
-        if (Presence.IsBlank(raw))
+        if (Presence.IsBlank(raw).Value)
         {
-            return false;
+            return PlainBool.False;
         }
 
         var tokenMap = new Dictionary<string, CurrencyIso>(StringComparer.OrdinalIgnoreCase);
         var normalizedTokenMap = new Dictionary<string, CurrencyIso>(StringComparer.Ordinal);
         foreach (ILanguagePack pack in EnumerateLookupPacks(language))
         {
-            foreach ((string token, CurrencyIso iso) in pack.CurrencyTokens)
+            foreach ((NonEmptyString token, CurrencyIso iso) in pack.CurrencyTokens)
             {
-                tokenMap.TryAdd(token, iso);
-                string normalizedToken = NormalizeText(token, language);
+                tokenMap.TryAdd(token.Value, iso);
+                string normalizedToken = NormalizeText(token, language).Value;
                 if (normalizedToken.Length > 0)
                 {
                     normalizedTokenMap.TryAdd(normalizedToken, iso);
@@ -299,7 +299,7 @@ public sealed partial class LanguageDictionaryService
             }
         }
 
-        string normalizedInput = NormalizeText(raw, language);
+        string normalizedInput = NormalizeText(raw, language).Value;
         var recognized = new HashSet<CurrencyIso>();
 
         foreach ((string normalizedToken, CurrencyIso iso) in normalizedTokenMap)
@@ -319,14 +319,14 @@ public sealed partial class LanguageDictionaryService
 
         if (recognized.Count > 1)
         {
-            hasContradictoryCurrencies = true;
-            return false;
+            hasContradictoryCurrencies = PlainBool.True;
+            return PlainBool.False;
         }
 
         bool hasUnrecognizedSymbol = false;
-        for (int i = 0; i < raw.Length; i++)
+        for (int i = 0; i < raw.Value.Length; i++)
         {
-            char c = raw[i];
+            char c = raw.Value[i];
             if (c == '\uFFFD' || CharUnicodeInfo.GetUnicodeCategory(c) == UnicodeCategory.CurrencySymbol)
             {
                 string symbol = c.ToString();
@@ -339,16 +339,16 @@ public sealed partial class LanguageDictionaryService
         }
 
         bool hasUnrecognizedIsoCode = false;
-        foreach (Match match in UppercaseThreeLetterCodePattern().Matches(raw))
+        foreach (Match match in UppercaseThreeLetterCodePattern().Matches(raw.Value))
         {
             string code = match.Groups[1].Value;
-            string normalizedCode = NormalizeText(code, language);
+            string normalizedCode = NormalizeText(PlainString.From(code), language).Value;
             if (normalizedTokenMap.ContainsKey(normalizedCode) || tokenMap.ContainsKey(code))
             {
                 continue;
             }
 
-            if (!IsBenignUppercaseToken(code, language))
+            if (!IsBenignUppercaseToken(PlainString.From(code), language).Value)
             {
                 hasUnrecognizedIsoCode = true;
                 break;
@@ -357,17 +357,17 @@ public sealed partial class LanguageDictionaryService
 
         if (hasUnrecognizedSymbol || hasUnrecognizedIsoCode)
         {
-            hasUnrecognizedToken = true;
-            return false;
+            hasUnrecognizedToken = PlainBool.True;
+            return PlainBool.False;
         }
 
         if (recognized.Count == 1)
         {
             currency = recognized.First();
-            return true;
+            return PlainBool.True;
         }
 
-        return false;
+        return PlainBool.False;
     }
 
     /// <summary>
@@ -375,36 +375,36 @@ public sealed partial class LanguageDictionaryService
     /// <see cref="ResolveFallbackChain"/>, then <see cref="LanguageTag.English"/>, then
     /// <see cref="LanguageTag.Root"/>, falling back to <see cref="LabelKey.Value"/> when undeclared.
     /// </summary>
-    public string ResolveLabel(LabelKey key, LanguageTag language)
+    public PlainString ResolveLabel(LabelKey key, LanguageTag language)
     {
-        if (Presence.IsBlank(key.ToString()))
+        if (Presence.IsBlank(key.AsPlain()).Value)
         {
-            return string.Empty;
+            return PlainString.Empty;
         }
 
         foreach (ILanguagePack pack in EnumerateLookupPacks(language))
         {
-            if (pack.Labels.TryGetValue(key, out string? label) && !Presence.IsBlank(label))
+            if (pack.Labels.TryGetValue(key, out NonEmptyString label) && !Presence.IsBlank(label).Value)
             {
                 return label;
             }
         }
 
-        return key.ToString();
+        return key.AsPlain();
     }
 
     /// <summary>
     /// Resolves a lexical proposal word expression (for example singular or dual words) to
     /// an exact count across the fallback chain for <paramref name="language"/>.
     /// </summary>
-    public int? TryResolveProposalWordCount(string? raw, LanguageTag language) =>
+    public NonNegativeInt? TryResolveProposalWordCount(PlainString raw, LanguageTag language) =>
         TryResolveLexicalNumericRule(raw, language, static pack => pack.ProposalWordCounts);
 
     /// <summary>
     /// Resolves a lexical duration word expression (for example "يوم واحد" or "two weeks") to
     /// an exact day count across the fallback chain for <paramref name="language"/>.
     /// </summary>
-    public int? TryResolveDurationWordDays(string? raw, LanguageTag language) =>
+    public NonNegativeInt? TryResolveDurationWordDays(PlainString raw, LanguageTag language) =>
         TryResolveLexicalNumericRule(raw, language, static pack => pack.DurationWordDays);
 
     /// <summary>
@@ -412,19 +412,19 @@ public sealed partial class LanguageDictionaryService
     /// <see cref="VocabularyCategory.HourlyMarker"/> and <see cref="ILanguagePack.DurationUnitScales"/>
     /// across the fallback chain for <paramref name="language"/>, defaulting to <see cref="DurationUnitScale.Daily"/>.
     /// </summary>
-    public DurationUnitScale ResolveDurationUnitScale(string? raw, LanguageTag language)
+    public DurationUnitScale ResolveDurationUnitScale(PlainString raw, LanguageTag language)
     {
-        if (Presence.IsBlank(raw))
+        if (Presence.IsBlank(raw).Value)
         {
             return DurationUnitScale.Daily;
         }
 
-        if (MatchesVocabulary(raw, VocabularyCategory.HourlyMarker, language))
+        if (MatchesVocabulary(raw, VocabularyCategory.HourlyMarker, language).Value)
         {
             return DurationUnitScale.Hourly;
         }
 
-        string normalizedInput = NormalizeText(raw, language);
+        string normalizedInput = NormalizeText(raw, language).Value;
         if (normalizedInput.Length == 0)
         {
             return DurationUnitScale.Daily;
@@ -438,9 +438,9 @@ public sealed partial class LanguageDictionaryService
             }
 
             List<(string Token, DurationUnitScale Scale)> candidates = new(pack.DurationUnitScales.Count);
-            foreach ((string token, DurationUnitScale scale) in pack.DurationUnitScales)
+            foreach ((NonEmptyString token, DurationUnitScale scale) in pack.DurationUnitScales)
             {
-                string normalizedToken = NormalizeText(token, language);
+                string normalizedToken = NormalizeText(token, language).Value;
                 if (normalizedToken.Length > 0)
                 {
                     candidates.Add((normalizedToken, scale));
@@ -467,17 +467,17 @@ public sealed partial class LanguageDictionaryService
         return DurationUnitScale.Daily;
     }
 
-    private int? TryResolveLexicalNumericRule(
-        string? raw,
+    private NonNegativeInt? TryResolveLexicalNumericRule(
+        PlainString raw,
         LanguageTag language,
-        Func<ILanguagePack, IReadOnlyDictionary<string, LexicalNumericRule>> selector)
+        Func<ILanguagePack, IReadOnlyDictionary<NonEmptyString, LexicalNumericRule>> selector)
     {
-        if (Presence.IsBlank(raw))
+        if (Presence.IsBlank(raw).Value)
         {
             return null;
         }
 
-        string normalizedInput = NormalizeText(raw, language);
+        string normalizedInput = NormalizeText(raw, language).Value;
         if (normalizedInput.Length == 0)
         {
             return null;
@@ -486,16 +486,16 @@ public sealed partial class LanguageDictionaryService
         string trimmedWord = normalizedInput.Trim(WordTrimChars);
         foreach (ILanguagePack pack in EnumerateLookupPacks(language))
         {
-            IReadOnlyDictionary<string, LexicalNumericRule> rules = selector(pack);
+            IReadOnlyDictionary<NonEmptyString, LexicalNumericRule> rules = selector(pack);
             if (rules.Count == 0)
             {
                 continue;
             }
 
             List<(string Phrase, LexicalNumericRule Rule)> candidates = new(rules.Count);
-            foreach ((string phrase, LexicalNumericRule rule) in rules)
+            foreach ((NonEmptyString phrase, LexicalNumericRule rule) in rules)
             {
-                string normalizedPhrase = NormalizeText(phrase, language);
+                string normalizedPhrase = NormalizeText(phrase, language).Value;
                 if (normalizedPhrase.Length > 0)
                 {
                     candidates.Add((normalizedPhrase, rule));
@@ -513,7 +513,7 @@ public sealed partial class LanguageDictionaryService
             for (int i = 0; i < candidates.Count; i++)
             {
                 (string normalizedPhrase, LexicalNumericRule rule) = candidates[i];
-                bool matched = rule.WholeTextOnly
+                bool matched = rule.WholeTextOnly.Value
                     ? string.Equals(trimmedWord, normalizedPhrase, StringComparison.Ordinal)
                     : normalizedInput.Contains(normalizedPhrase, StringComparison.Ordinal);
                 if (matched)

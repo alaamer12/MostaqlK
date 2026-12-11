@@ -2,6 +2,8 @@ using Microsoft.Maui.ApplicationModel;
 using Microsoft.Web.WebView2.Core;
 using MostaqlK.Core.Sources;
 using MostaqlK.Sources.Mostaql;
+using MostaqlK.Types.Brands;
+using MostaqlK.Types.Primitives;
 
 namespace MostaqlK.Platforms.Windows;
 
@@ -63,17 +65,16 @@ public sealed class WebView2TokenMint : ITokenMint
         }
         catch (Exception ex)
         {
-            MostaqlK.Services.Diagnostics.InteractionLogger.Mark(
-                "Mostaql.WafMint", "NO-RUNTIME", new { error = ex.GetType().Name });
+            MostaqlK.Services.Diagnostics.InteractionLogger.Mark(PlainString.From("Mostaql.WafMint"), PlainString.From("NO-RUNTIME"), new { error = ex.GetType().Name });
             return false;
         }
     }
 
-    public bool IsAvailable => RuntimePresent.Value;
+    public PlainBool IsAvailable => PlainBool.From(RuntimePresent.Value);
 
-    public async Task<string?> MintAsync(string url, string cookieName, string userAgent, CancellationToken cancellationToken)
+    public async Task<AuthToken?> MintAsync(HttpUrl url, CookieName cookieName, NonEmptyString userAgent, CancellationToken cancellationToken)
     {
-        if (!IsAvailable || string.IsNullOrWhiteSpace(cookieName))
+        if (!IsAvailable.Value)
         {
             return null;
         }
@@ -95,7 +96,7 @@ public sealed class WebView2TokenMint : ITokenMint
         {
             try
             {
-                completion.TrySetResult(await MintOnUIThreadAsync(url, cookieName, userAgent, hwnd, cancellationToken));
+                completion.TrySetResult(await MintOnUIThreadAsync(url.Primitive.Value, cookieName.Primitive.Value, userAgent.Value, hwnd, cancellationToken));
             }
             catch (Exception ex)
             {
@@ -105,12 +106,12 @@ public sealed class WebView2TokenMint : ITokenMint
 
         try
         {
-            return await completion.Task;
+            var token = await completion.Task;
+            return string.IsNullOrWhiteSpace(token) ? null : AuthToken.From(PlainString.From(token));
         }
         catch (Exception ex)
         {
-            MostaqlK.Services.Diagnostics.InteractionLogger.Mark(
-                "Mostaql.WafMint", "E", new { error = ex.GetType().Name });
+            MostaqlK.Services.Diagnostics.InteractionLogger.Mark(PlainString.From("Mostaql.WafMint"), PlainString.From("E"), new { error = ex.GetType().Name });
             return null;
         }
     }
@@ -129,8 +130,7 @@ public sealed class WebView2TokenMint : ITokenMint
         }
         catch (Exception ex)
         {
-            MostaqlK.Services.Diagnostics.InteractionLogger.Mark(
-                "Mostaql.WafMint", "NO-HWND", new { error = ex.GetType().Name });
+            MostaqlK.Services.Diagnostics.InteractionLogger.Mark(PlainString.From("Mostaql.WafMint"), PlainString.From("NO-HWND"), new { error = ex.GetType().Name });
             return IntPtr.Zero;
         }
     }
@@ -192,14 +192,12 @@ public sealed class WebView2TokenMint : ITokenMint
                     }
 
                     // Length only — never the value (R1.10 / G-nosecret).
-                    MostaqlK.Services.Diagnostics.InteractionLogger.Mark(
-                        "Mostaql.WafMint", "OK", new { cookie = cookieName, length = cookie.Value.Length });
+                    MostaqlK.Services.Diagnostics.InteractionLogger.Mark(PlainString.From("Mostaql.WafMint"), PlainString.From("OK"), new { cookie = cookieName, length = cookie.Value.Length });
                     return cookie.Value;
                 }
             }
 
-            MostaqlK.Services.Diagnostics.InteractionLogger.Mark(
-                "Mostaql.WafMint", "TIMEOUT", new { budgetSeconds = MintBudgetSeconds });
+            MostaqlK.Services.Diagnostics.InteractionLogger.Mark(PlainString.From("Mostaql.WafMint"), PlainString.From("TIMEOUT"), new { budgetSeconds = MintBudgetSeconds });
             return null;
         }
         catch (OperationCanceledException)
@@ -208,8 +206,7 @@ public sealed class WebView2TokenMint : ITokenMint
         }
         catch (Exception ex)
         {
-            MostaqlK.Services.Diagnostics.InteractionLogger.Mark(
-                "Mostaql.WafMint", "E", new { error = ex.GetType().Name });
+            MostaqlK.Services.Diagnostics.InteractionLogger.Mark(PlainString.From("Mostaql.WafMint"), PlainString.From("E"), new { error = ex.GetType().Name });
             return null;
         }
         finally

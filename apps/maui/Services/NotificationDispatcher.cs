@@ -2,6 +2,7 @@ using MostaqlK.Core;
 using MostaqlK.Core.Sources;
 using MostaqlK.Models;
 using MostaqlK.Services.Diagnostics;
+using MostaqlK.Types.Primitives;
 
 namespace MostaqlK.Services;
 
@@ -52,7 +53,7 @@ public sealed class NotificationDispatcher : INotificationDispatcher
         _grouper.OnFlush += HandleFlush;
     }
 
-    public Task<Result<bool>> NotifyNewProjectsAsync(IReadOnlyList<ProjectSummary> projects, CancellationToken cancellationToken = default)
+    public Task<Result<PlainBool>> NotifyNewProjectsAsync(IReadOnlyList<ProjectSummary> projects, CancellationToken cancellationToken = default)
     {
         // Each project is fed into the grouper, which owns the timing/count thresholds and the
         // single-item bypass rule (system-components.md #12): whatever batch size it ends up
@@ -69,7 +70,7 @@ public sealed class NotificationDispatcher : INotificationDispatcher
         var mutedSources = projects
             .Select(project => project.Source)
             .Distinct()
-            .Where(source => _settings.IsMuted(source) || !_enablement.IsEnabled(source))
+            .Where(source => _settings.IsMuted(source).Value || !_enablement.IsEnabled(source).Value)
             .ToList();
 
         foreach (var project in projects)
@@ -84,7 +85,7 @@ public sealed class NotificationDispatcher : INotificationDispatcher
 
         if (mutedSources.Count > 0)
         {
-            InteractionLogger.Mark("NotificationDispatcher.NotifyNewProjectsAsync", "B", new
+            InteractionLogger.Mark(PlainString.From("NotificationDispatcher.NotifyNewProjectsAsync"), PlainString.From("B"), new
             {
                 Reason = "platform-notifications-muted",
                 Muted = string.Join(",", mutedSources.Select(source => source.ToString())),
@@ -119,16 +120,16 @@ public sealed class NotificationDispatcher : INotificationDispatcher
                 }
             }
 
-            _globalStatus.IncrementUnreadNotificationCount(projects.Count);
+            _globalStatus.IncrementUnreadNotificationCount(PositiveInt.From(PlainInt.From(projects.Count)));
             HistoryChanged?.Invoke();
         }
 
-        return Task.FromResult(Result<bool>.Ok(true));
+        return Task.FromResult(Result<PlainBool>.Ok(PlainBool.True));
     }
 
     private void HandleFlush(IReadOnlyList<ProjectSummary> batch)
     {
-        InteractionLogger.Mark("NotificationDispatcher.HandleFlush", "A", new { Count = batch.Count });
+        InteractionLogger.Mark(PlainString.From("NotificationDispatcher.HandleFlush"), PlainString.From("A"), new { Count = batch.Count });
 
         // History + unread badge are written by NotifyNewProjectsAsync the instant a project
         // becomes unread (see the FIX comment there); this handler owns toast delivery only.
@@ -149,22 +150,22 @@ public sealed class NotificationDispatcher : INotificationDispatcher
         {
             _ = _toastSender.SendAsync(batch).ContinueWith(task =>
             {
-                if (task.IsCompletedSuccessfully && task.Result.IsError)
+                if (task.IsCompletedSuccessfully && task.Result.IsError.Value)
                 {
                     // No null-conditional here: `Result.Error` throws rather than returning null, so
                     // `?.` would not protect anything — it would only hide the fact that the guard
                     // above is what makes this access safe.
-                    InteractionLogger.Mark("NotificationDispatcher.HandleFlush", "B", new { Reason = "toast-send-failed", Error = task.Result.Error.ToString() });
+                    InteractionLogger.Mark(PlainString.From("NotificationDispatcher.HandleFlush"), PlainString.From("B"), new { Reason = "toast-send-failed", Error = task.Result.Error.ToString() });
                 }
                 else if (task.IsFaulted)
                 {
-                    InteractionLogger.Fault("NotificationDispatcher.HandleFlush", task.Exception ?? new Exception("Unknown toast send failure"));
+                    InteractionLogger.Fault(PlainString.From("NotificationDispatcher.HandleFlush"), task.Exception ?? new Exception("Unknown toast send failure"));
                 }
             }, TaskScheduler.Default);
         }
         catch (Exception ex)
         {
-            InteractionLogger.Fault("NotificationDispatcher.HandleFlush", ex);
+            InteractionLogger.Fault(PlainString.From("NotificationDispatcher.HandleFlush"), ex);
         }
     }
 
@@ -174,7 +175,7 @@ public sealed class NotificationDispatcher : INotificationDispatcher
         {
             foreach (var project in _history)
             {
-                project.IsUnread = false;
+                project.IsUnread = PlainBool.False;
             }
         }
 

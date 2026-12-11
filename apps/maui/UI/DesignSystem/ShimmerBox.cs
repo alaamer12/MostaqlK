@@ -1,3 +1,4 @@
+using MostaqlK.Types.Primitives;
 using MostaqlK.UI.PlatformComponents;
 
 namespace MostaqlK.UI.DesignSystem;
@@ -52,13 +53,13 @@ public class ShimmerBox : ContentView
     {
         _baseBox = new BoxView
         {
-            Color = Tokens.ThemeTokens.Get("ShimmerBase"),
+            Color = Tokens.ThemeTokens.Get(PlainString.From("ShimmerBase")),
             CornerRadius = 8,
         };
 
         _sweep = new BoxView
         {
-            Color = Tokens.ThemeTokens.Get("ShimmerHighlight"),
+            Color = Tokens.ThemeTokens.Get(PlainString.From("ShimmerHighlight")),
             CornerRadius = 8,
             WidthRequest = 60,
             Opacity = 0.6,
@@ -175,7 +176,7 @@ public class ShimmerBox : ContentView
         _startTicks = Environment.TickCount64;
         _sharedTicker = dispatcher.CreateTimer();
         _sharedTicker.Interval = TimeSpan.FromMilliseconds(33); // ~30fps — smooth enough for the slow sweep.
-        _sharedTicker.Tick += (_, _) => TickerGuard.Run(_sharedTicker, "ShimmerBox", () =>
+        _sharedTicker.Tick += (_, _) => TickerGuard.Run(_sharedTicker, NonEmptyString.From(PlainString.From("ShimmerBox")), () =>
         {
             var nowMs = (double)(Environment.TickCount64 - _startTicks);
             ShimmerBox[] snapshot;

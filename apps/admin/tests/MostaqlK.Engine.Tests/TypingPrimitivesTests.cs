@@ -108,4 +108,39 @@ public sealed class TypingPrimitivesTests
         Assert.Throws<JsonException>(() => JsonSerializer.Deserialize<NonEmptyString>("\"   \""));
         Assert.Throws<JsonException>(() => JsonSerializer.Deserialize<PercentageDecimal>("101"));
     }
+
+    [Fact]
+    public void Extended_double_string_and_bool_primitives_enforce_invariants_and_roundtrip_json()
+    {
+        Assert.False(NonNegativeDouble.TryFrom(PlainDouble.From(-0.01d), out _));
+        Assert.False(NonNegativeDouble.TryFrom(PlainDouble.From(double.NaN), out _));
+        NonNegativeDouble nnZero = NonNegativeDouble.From(PlainDouble.From(-0.0d));
+        Assert.False(double.IsNegative(nnZero.Value));
+        Assert.Equal(0.0d, nnZero.Value);
+
+        Assert.False(PositiveDouble.TryFrom(PlainDouble.From(0.0d), out _));
+        Assert.False(PositiveDouble.TryFrom(PlainDouble.From(double.PositiveInfinity), out _));
+        PositiveDouble posDouble = PositiveDouble.From(PlainDouble.From(2.5d));
+        NonNegativeDouble widenedNn = posDouble;
+        FiniteDouble widenedFinite = posDouble;
+        Assert.Equal(2.5d, widenedNn.Value);
+        Assert.Equal(2.5d, widenedFinite.Value);
+
+        Assert.False(UnitIntervalDouble.TryFrom(PlainDouble.From(-0.001d), out _));
+        Assert.False(UnitIntervalDouble.TryFrom(PlainDouble.From(1.001d), out _));
+        Assert.True(UnitIntervalDouble.TryFrom(PlainDouble.From(0.0d), out UnitIntervalDouble unitZero));
+        Assert.True(UnitIntervalDouble.TryFrom(PlainDouble.From(1.0d), out UnitIntervalDouble unitOne));
+        Assert.Equal(0.0d, unitZero.Value);
+        Assert.Equal(1.0d, unitOne.Value);
+        Assert.Equal(UnitIntervalDouble.From(PlainDouble.From(0.75d)), JsonSerializer.Deserialize<UnitIntervalDouble>("0.75"));
+        Assert.Throws<JsonException>(() => JsonSerializer.Deserialize<UnitIntervalDouble>("1.5"));
+
+        PlainString hello = PlainString.From("Hello");
+        Assert.Equal(5, hello.Length);
+        Assert.False(hello.IsEmpty);
+        Assert.True(hello.EqualsOrdinalIgnoreCase(PlainString.From("HELLO")));
+        Assert.Equal("a, b", PlainString.Join(PlainString.From(", "), [PlainString.From("a"), PlainString.From("b")]).Value);
+        Assert.True((!PlainBool.False).Value);
+        Assert.False((!PlainBool.True).Value);
+    }
 }

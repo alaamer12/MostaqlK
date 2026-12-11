@@ -23,24 +23,31 @@ internal static class RepoPaths
         SourcesNafezlyRoot,
     ];
 
+    // boundary: System.IO repo-path composition strings consumed by File/Directory APIs
     public static string TypesPath(string root, params string[] segments) =>
         TierPath(root, TypesRoot, segments);
 
+    // boundary: System.IO repo-path composition strings consumed by File/Directory APIs
     public static string FoundationPath(string root, params string[] segments) =>
         TierPath(root, FoundationRoot, segments);
 
+    // boundary: System.IO repo-path composition strings consumed by File/Directory APIs
     public static string CapabilitiesPath(string root, params string[] segments) =>
         TierPath(root, CapabilitiesRoot, segments);
 
+    // boundary: System.IO repo-path composition strings consumed by File/Directory APIs
     public static string RuntimePath(string root, params string[] segments) =>
         TierPath(root, RuntimeRoot, segments);
 
+    // boundary: System.IO repo-path composition strings consumed by File/Directory APIs
     public static string SourceMostaqlPath(string root, params string[] segments) =>
         TierPath(root, SourcesMostaqlRoot, segments);
 
+    // boundary: System.IO repo-path composition strings consumed by File/Directory APIs
     public static string SourceNafezlyPath(string root, params string[] segments) =>
         TierPath(root, SourcesNafezlyRoot, segments);
 
+    // boundary: System.IO repo-path composition strings consumed by File/Directory APIs
     public static string TierPath(string root, string tierRoot, params string[] segments)
     {
         string[] rootSegments = tierRoot.Split('/', StringSplitOptions.RemoveEmptyEntries);

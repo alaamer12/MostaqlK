@@ -27,7 +27,7 @@ internal static class SchemaParityGate
         "user_bids",
     };
 
-    public static void Verify(Action<string, bool, string?> check, string root)
+    public static void Verify(Action<string, bool, string?> check, string root) // boundary: gate report callback + repo-root path strings
     {
         using var connection = new SqliteConnection("Data Source=:memory:");
         connection.Open();
@@ -51,12 +51,13 @@ internal static class SchemaParityGate
             $"count={coreTables.Count} ({string.Join(", ", coreTables)})");
 
         var sqliteProjectsSet = new HashSet<string>(projectsColumns, StringComparer.OrdinalIgnoreCase);
-        var catalogProjectsSet = new HashSet<string>(CoreSchemaCatalog.ProjectsColumns, StringComparer.OrdinalIgnoreCase);
+        var catalogProjectsSet = new HashSet<string>(CoreSchemaCatalog.ProjectsColumns.Select(c => c.Primitive.Value), StringComparer.OrdinalIgnoreCase);
 
         List<string> missingFromCatalog = projectsColumns
             .Where(col => !catalogProjectsSet.Contains(col))
             .ToList();
         List<string> extraInCatalog = CoreSchemaCatalog.ProjectsColumns
+            .Select(c => c.Primitive.Value)
             .Where(col => !sqliteProjectsSet.Contains(col))
             .ToList();
 
@@ -65,7 +66,7 @@ internal static class SchemaParityGate
             $"missingFromCatalog=[{string.Join(",", missingFromCatalog)}] extraInCatalog=[{string.Join(",", extraInCatalog)}]");
 
         check("schema-parity: CoreSchemaCatalog.OwnersPrimaryKeyColumns matches PRAGMA table_info(owners) PKs",
-            ownersPrimaryKeys.SequenceEqual(CoreSchemaCatalog.OwnersPrimaryKeyColumns, StringComparer.OrdinalIgnoreCase),
+            ownersPrimaryKeys.SequenceEqual(CoreSchemaCatalog.OwnersPrimaryKeyColumns.Select(c => c.Primitive.Value), StringComparer.OrdinalIgnoreCase),
             $"sqlite=[{string.Join(",", ownersPrimaryKeys)}] catalog=[{string.Join(",", CoreSchemaCatalog.OwnersPrimaryKeyColumns)}]");
 
         VerifyAdminProjectColumnCoverage(check, root, projectsColumns, sqliteProjectsSet);

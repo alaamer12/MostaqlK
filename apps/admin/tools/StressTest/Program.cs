@@ -5,6 +5,8 @@ using MostaqlK.Core.Sources;
 using MostaqlK.Models;
 using MostaqlK.Sources.Nafezly;
 using MostaqlK.Sources.Nafezly.Parsing;
+using MostaqlK.Types.Brands;
+using MostaqlK.Types.Primitives;
 
 // Nafezly stress harness — see StressTest.csproj header for usage. Modes:
 //   fixtures (default): parse every fixture page offline; safe anywhere.
@@ -28,50 +30,53 @@ var budgetRx = new Regex(@"^[\d.,]+\s*[-–]\s*[\d.,]+\s*\$?");
 
 void ConsumeDetail(long id, string html, string pageName)
 {
-    var d = NafezlyDetailParser.Parse(id, html);
+    var d = NafezlyDetailParser.Parse(SiteProjectId.From(PlainLong.From(id)), PlainString.From(html));
     detailsParsed++;
     var prov = d.FieldProvenance;
     foreach (var kv in prov)
-        tierHist[kv.Value.Source] = tierHist.GetValueOrDefault(kv.Value.Source) + 1;
+    {
+        var sourceKey = kv.Value.Source.ToWire().Value;
+        tierHist[sourceKey] = tierHist.GetValueOrDefault(sourceKey) + 1;
+    }
     dump.Add(new
     {
-        page = pageName, kind = "detail", id = d.ProjectId, title = d.Title, status = d.ProjectStatus,
-        budget = d.Budget, deliveryDays = d.DeliveryDays, proposals = d.ProposalCount,
-        proposalText = d.ProposalCountText, publish = d.PublishTimeText, skills = d.Skills,
-        owner = d.Owner.Name, executor = d.ExecutorName, enrichment = d.EnrichmentStatus.ToString(),
-        provenance = prov.ToDictionary(p => p.Key, p => new { p.Value.Source, p.Value.Confidence, p.Value.Value }),
+        page = pageName, kind = "detail", id = d.ProjectId.Primitive.Value, title = d.Title.Primitive.Value, status = d.ProjectStatus?.Value,
+        budget = d.Budget?.Value, deliveryDays = d.DeliveryDays?.Primitive.Value, proposals = d.ProposalCount.Primitive.Value,
+        proposalText = d.ProposalCountText.Value, publish = d.PublishTimeText.Value, skills = d.Skills,
+        owner = d.Owner.Name.Value, executor = d.ExecutorName?.Value, enrichment = d.EnrichmentStatus.ToString(),
+        provenance = prov.ToDictionary(p => p.Key.ToString(), p => new { Source = p.Value.Source.ToWire().Value, Confidence = p.Value.Confidence.Value, Value = p.Value.Value?.Value }),
     });
-    if (d.ProjectStatus is not null && !states.Contains(d.ProjectStatus))
-        anomalies.Add($"{pageName}: state outside vocabulary: '{d.ProjectStatus}'");
-    if (d.Budget is not null && !budgetRx.IsMatch(d.Budget.Trim()))
-        anomalies.Add($"{pageName}: budget shape unusual: '{d.Budget}'");
-    foreach (var p in prov.Where(p => p.Value.Source == "inference" && p.Value.Confidence < 0.5))
-        anomalies.Add($"{pageName}: low-confidence inference on core field {p.Key}@{p.Value.Confidence:F2}");
+    if (d.ProjectStatus is { } status && !states.Contains(status.Value))
+        anomalies.Add($"{pageName}: state outside vocabulary: '{status.Value}'");
+    if (d.Budget is { } budget && !budgetRx.IsMatch(budget.Value.Trim()))
+        anomalies.Add($"{pageName}: budget shape unusual: '{budget.Value}'");
+    foreach (var p in prov.Where(p => p.Value.Source == ExtractionPath.Inference && p.Value.Confidence.Value < 0.5))
+        anomalies.Add($"{pageName}: low-confidence inference on core field {p.Key}@{p.Value.Confidence.Value:F2}");
     if (d.EnrichmentStatus == EnrichmentStatus.Failed)
         anomalies.Add($"{pageName}: EnrichmentStatus.Failed");
 }
 
 void ConsumeListing(string html, string pageName)
 {
-    var rows = NafezlyListingParser.Parse(html);
+    var rows = NafezlyListingParser.Parse(PlainString.From(html));
     listingRows += rows.Count;
     foreach (var s in rows)
     {
         dump.Add(new
         {
-            page = pageName, kind = "listing", id = s.ProjectId, title = s.Title, state = s.ProjectStatus,
-            budget = s.Budget, proposals = s.ProposalCount, proposalText = s.ProposalCountText,
-            time = s.PublishTimeText, url = s.Url,
+            page = pageName, kind = "listing", id = s.ProjectId.Primitive.Value, title = s.Title.Primitive.Value, state = s.ProjectStatus?.Value,
+            budget = s.Budget?.Value, proposals = s.ProposalCount.Primitive.Value, proposalText = s.ProposalCountText.Value,
+            time = s.PublishTimeText.Value, url = s.Url.Primitive.Value,
         });
-        if (s.ProjectId <= 0) anomalies.Add($"{pageName}: non-positive id in '{Trunc(s.Title)}'");
-        if (s.ProjectStatus is not null && !states.Contains(s.ProjectStatus))
-            anomalies.Add($"{pageName}: listing state outside vocabulary: '{s.ProjectStatus}'");
-        if (s.ProposalCount == 0 && !string.IsNullOrEmpty(s.ProposalCountText) && s.ProposalCountText.Any(char.IsDigit) && !s.ProposalCountText.Contains('0'))
-            anomalies.Add($"{pageName}: proposal text/number mismatch '{s.ProposalCountText}'");
+        if (s.ProjectId.Primitive.Value <= 0) anomalies.Add($"{pageName}: non-positive id in '{Trunc(s.Title.Primitive.Value)}'");
+        if (s.ProjectStatus is { } sStatus && !states.Contains(sStatus.Value))
+            anomalies.Add($"{pageName}: listing state outside vocabulary: '{sStatus.Value}'");
+        if (s.ProposalCount.Primitive.Value == 0 && !string.IsNullOrEmpty(s.ProposalCountText.Value) && s.ProposalCountText.Value.Any(char.IsDigit) && !s.ProposalCountText.Value.Contains('0'))
+            anomalies.Add($"{pageName}: proposal text/number mismatch '{s.ProposalCountText.Value}'");
     }
-    var (prev, next) = NafezlyListingParser.ParsePagination(html);
-    if (next is not null && next.Contains("&amp;"))
-        anomalies.Add($"{pageName}: pagination href still entity-encoded: {Trunc(next)}");
+    var (prev, next) = NafezlyListingParser.ParsePagination(PlainString.From(html));
+    if (next is { } nextUrl && nextUrl.Primitive.Value.Contains("&amp;", StringComparison.Ordinal))
+        anomalies.Add($"{pageName}: pagination href still entity-encoded: {Trunc(nextUrl.Primitive.Value)}");
 }
 
 if (opts.Mode == "fixtures")
@@ -98,16 +103,16 @@ else
     var rnd = new Random(opts.Seed ?? Environment.TickCount);
     using var http = new HttpClient();
     var d = NafezlySource.Instance;
-    http.DefaultRequestHeaders.TryAddWithoutValidation("User-Agent", d.UserAgent);
-    http.DefaultRequestHeaders.TryAddWithoutValidation("Accept", d.AcceptHeader);
-    http.DefaultRequestHeaders.TryAddWithoutValidation("Accept-Language", d.AcceptLanguageHeader);
+    http.DefaultRequestHeaders.TryAddWithoutValidation("User-Agent", d.UserAgent.Value);
+    http.DefaultRequestHeaders.TryAddWithoutValidation("Accept", d.AcceptHeader.Value);
+    http.DefaultRequestHeaders.TryAddWithoutValidation("Accept-Language", d.AcceptLanguageHeader.Value);
     http.Timeout = TimeSpan.FromSeconds(30);
 
     var pages = PickPages(rnd, opts);
     var seenIds = new List<long>();
     foreach (var pg in pages)
     {
-        var url = d.BuildListingUrl($"page={pg}");
+        var url = d.BuildListingUrl(QueryString.From(PlainString.From($"page={pg}"))).Primitive.Value;
         var (html, name) = await FetchAsync(http, url, $"live-page{pg}");
         if (html is null) { failures++; if (failures == pages.Count) { ReportBlocked(); return 3; } continue; }
         try { ConsumeListing(html, name); }
@@ -121,7 +126,7 @@ else
         .Select(x => (long)x.GetType().GetProperty("id")!.GetValue(x)!).Distinct().ToList();
     foreach (var id in ids.OrderBy(_ => rnd.Next()).Take(opts.Details))
     {
-        var (html, name) = await FetchAsync(http, d.BuildProjectUrl(id), $"live-detail{id}");
+        var (html, name) = await FetchAsync(http, d.BuildProjectUrl(SiteProjectId.From(PlainLong.From(id))).Primitive.Value, $"live-detail{id}");
         if (html is null) { failures++; continue; }
         try { ConsumeDetail(id, html, name); }
         catch (Exception ex) { failures++; anomalies.Add($"{name}: parse threw {ex.GetType().Name}"); }

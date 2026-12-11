@@ -2,6 +2,8 @@ using MostaqlK.Core.Sources;
 using MostaqlK.Infrastructure.Database;
 using MostaqlK.Infrastructure.Http;
 using MostaqlK.Services.Pipeline.DiffEngine;
+using MostaqlK.Types.Brands;
+using MostaqlK.Types.Primitives;
 // The namespace MostaqlK.Services.Pipeline.WorkerPool shadows the class of the same name
 // from inside this namespace, so the pool type needs an explicit alias.
 using EnrichmentWorkerPool = MostaqlK.Services.Pipeline.WorkerPool.WorkerPool;
@@ -69,8 +71,11 @@ public sealed class SourcePipelineFactory
         // on one site are irrelevant to another); the spacing policy is a SYSTEM fact (how strictly the
         // app behaves anywhere). See ISourceSettingsContribution's scope rulings.
         var limiter = new TokenBucketRateLimiter(
-            _settings.Get(descriptor.Id, SettingsKeys.MaxRequestsPerMinute, descriptor.DefaultRequestsPerMinute),
-            _settings.GetGlobal(SettingsKeys.SafeRequests, true));
+            RateLimitRpm.From(PlainInt.From(Math.Max(1, _settings.Get(
+                descriptor.Id,
+                SettingsKeys.MaxRequestsPerMinute,
+                descriptor.DefaultRequestsPerMinute.Primitive.Value)))),
+            PlainBool.From(_settings.GetGlobal(SettingsKeys.SafeRequests, true)));
 
         var enrichmentService = new EnrichmentService(enrichment, limiter, _assetDownloadService);
         var diffEngine = new DiffEngine.DiffEngine(new SqliteCommittedProvider(_projectRepository), new InFlightSetProvider(tracker));
@@ -83,7 +88,9 @@ public sealed class SourcePipelineFactory
         // pipeline code stays source-blind while still wiring a per-site capability.
         var profileRead = _profileReads.FirstOrDefault(r => r.Source == descriptor.Id);
         var profileCrawls = new ProfileCrawlRunner(
-            profileRead, _snapshotRepository, descriptor.ProfileReadMinIntervalMinutes);
+            profileRead,
+            _snapshotRepository,
+            NonNegativeInt.From(PlainInt.From(Math.Max(0, descriptor.ProfileReadMinIntervalMinutes.Value))));
         var poll = new PollService(discovery, diffEngine, queue, tracker, _projectRepository, status, limiter, _maintenance, profileCrawls);
 
         var pool = new EnrichmentWorkerPool(queue, enrichmentService, tracker, _projectRepository, _ownerRepository, status, _notificationDispatcher, _maintenance, _bidderRepository);
@@ -91,8 +98,8 @@ public sealed class SourcePipelineFactory
         // Seed the pool from the SYSTEM row before StartAsync spawns it. WorkerCount defaulted to 3
         // and only ever changed when someone opened the settings page, so an install that never
         // touched Settings ran a concurrency the settings screen had never claimed.
-        pool.Reconfigure(Math.Max(1, _settings.GetGlobal(
-            SettingsKeys.MaxConcurrentDetailFetches, SourceCadence.DefaultParallelDetailFetches)));
+        pool.Reconfigure(PositiveInt.From(PlainInt.From(Math.Max(1, _settings.GetGlobal(
+            SettingsKeys.MaxConcurrentDetailFetches, SourceCadence.DefaultParallelDetailFetches.Value)))));
 
         return new SourcePipeline(descriptor, status, queue, tracker, limiter, enrichmentService, poll, pool);
     }

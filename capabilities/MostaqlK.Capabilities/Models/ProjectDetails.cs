@@ -1,5 +1,6 @@
 using MostaqlK.Core.Sources;
 using MostaqlK.Types.Brands;
+using MostaqlK.Types.Primitives;
 
 namespace MostaqlK.Models;
 
@@ -13,33 +14,33 @@ public sealed class ProjectDetails
     public SourceId Source { get; set; } = SourceId.LegacyDefaultSource;
 
     /// <summary>The site-local numeric id, unique only within <see cref="Source"/>.</summary>
-    public long ProjectId { get; set; }
+    public SiteProjectId ProjectId { get; set; }
 
-    public string Title { get; set; } = string.Empty;
+    public ProjectTitle Title { get; set; }
 
-    public string Url { get; set; } = string.Empty;
+    public ProjectUrl Url { get; set; }
 
-    public string Description { get; set; } = string.Empty;
+    public PlainString Description { get; set; } = PlainString.Empty;
 
-    public string? Budget { get; set; }
+    public NonEmptyString? Budget { get; set; }
 
     /// <summary>
     /// The site's project-kind row (mostaql «نوع المشروع»: «مبلغ ثابت» one-off vs «عقد متجدد»
     /// recurring contract), stored verbatim like the other meta values. Null on sources/pages
     /// that do not carry the row (nafezly, pre-feature mostaql pages).
     /// </summary>
-    public string? ProjectType { get; set; }
+    public NonEmptyString? ProjectType { get; set; }
 
     /// <summary>
     /// The renewal cadence row (mostaql «يتجدد كل»: «أسبوع»/«شهر»/«3 أشهر»), present only on
     /// recurring-contract projects. Separate from <see cref="ProjectType"/> so each stays an
     /// atomic scraped fact; the UI composes them into rows via the source's SchemaMap.
     /// </summary>
-    public string? RenewalPeriod { get; set; }
+    public NonEmptyString? RenewalPeriod { get; set; }
 
-    public int? DeliveryDays { get; set; }
+    public DurationDays? DeliveryDays { get; set; }
 
-    public string? ProjectStatus { get; set; }
+    public NonEmptyString? ProjectStatus { get; set; }
 
     /// <summary>
     /// The freelancer a project was awarded to (منفذ المشروع), scraped from the detail page.
@@ -48,15 +49,15 @@ public sealed class ProjectDetails
     /// everywhere else (mostaql never carries it, nafezly open projects have none yet). The UI
     /// renders the executor block iff the capability holds AND a value is present.
     /// </summary>
-    public string? ExecutorName { get; set; }
+    public NonEmptyString? ExecutorName { get; set; }
 
-    public int PublishTimeNumber { get; set; }
+    public NonNegativeInt PublishTimeNumber { get; set; }
 
-    public string PublishTimeText { get; set; } = string.Empty;
+    public PlainString PublishTimeText { get; set; } = PlainString.Empty;
 
-    public int ProposalCount { get; set; }
+    public ProposalCount ProposalCount { get; set; }
 
-    public string ProposalCountText { get; set; } = string.Empty;
+    public PlainString ProposalCountText { get; set; } = PlainString.Empty;
 
     public List<ProjectSkill> Skills { get; set; } = [];
 
@@ -74,9 +75,9 @@ public sealed class ProjectDetails
 
     public EnrichmentStatus EnrichmentStatus { get; set; } = EnrichmentStatus.Pending;
 
-    public DateTimeOffset DiscoveredAt { get; set; }
+    public UtcTimestamp DiscoveredAt { get; set; }
 
-    public DateTimeOffset? EnrichedAt { get; set; }
+    public UtcTimestamp? EnrichedAt { get; set; }
 
     /// <summary>
     /// Bounded one-line detail of the last scrape failure ("CODE: message", see
@@ -84,10 +85,10 @@ public sealed class ProjectDetails
     /// paths and cleared by the next successful detail upsert. Null while the project has never
     /// failed (or recovered). Diagnostics only — the UI does not render it.
     /// </summary>
-    public string? EnrichmentError { get; set; }
+    public DiagnosticMessage? EnrichmentError { get; set; }
 
     /// <summary>UTC timestamp of the failure <see cref="EnrichmentError"/> describes.</summary>
-    public string? EnrichmentErrorAt { get; set; }
+    public UtcTimestamp? EnrichmentErrorAt { get; set; }
 
     /// <summary>
     /// Resolved value/source/confidence for every meta-row field considered by
@@ -96,7 +97,7 @@ public sealed class ProjectDetails
     /// (e.g. "project_status", "published_date", "hire_rate"). Populated for drift-detection
     /// and debugging purposes even for fields with no dedicated property above.
     /// </summary>
-    public Dictionary<string, FieldResolution> FieldProvenance { get; set; } = new();
+    public Dictionary<FieldKey, FieldResolution> FieldProvenance { get; set; } = new();
 
     /// <summary>
     /// Fields where the structural and inference-engine values disagreed (mirrors
@@ -106,7 +107,7 @@ public sealed class ProjectDetails
 }
 
 /// <summary>Resolved value plus provenance for a single meta-row field. See <see cref="ProjectDetails.FieldProvenance"/>.</summary>
-public sealed record FieldResolution(string? Value, string Source, double Confidence);
+public sealed record FieldResolution(PlainString? Value, ExtractionPath Source, UnitIntervalDouble Confidence);
 
 /// <summary>A structural/inference disagreement recorded for a single field. See <see cref="ProjectDetails.Mismatches"/>.</summary>
-public sealed record FieldMismatch(string Field, string? StructuralValue, string? InferenceValue);
+public sealed record FieldMismatch(FieldKey Field, PlainString? StructuralValue, PlainString? InferenceValue);

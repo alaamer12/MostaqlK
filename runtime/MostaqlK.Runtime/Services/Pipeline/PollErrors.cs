@@ -1,4 +1,5 @@
 using MostaqlK.Core;
+using MostaqlK.Types.Primitives;
 
 namespace MostaqlK.Services.Pipeline;
 
@@ -8,15 +9,17 @@ namespace MostaqlK.Services.Pipeline;
 /// </summary>
 public static class PollErrors
 {
+    private static NonEmptyString Text(string value) => NonEmptyString.From(PlainString.From(value));
+
     public static DomainError ListingFetchFailed(Exception cause) => new(
-        Code: "POLL-001",
-        InternalMessage: $"Failed to fetch listing page: {cause.Message}",
-        ExternalMessage: "تعذر تحديث قائمة المشاريع.",
-        FixMessage: "سيتم إعادة المحاولة عند دورة الفحص التالية.",
+        Code: Text("POLL-001"),
+        InternalMessage: Text($"Failed to fetch listing page: {cause.Message}"),
+        ExternalMessage: Text("تعذر تحديث قائمة المشاريع."),
+        FixMessage: Text("سيتم إعادة المحاولة عند دورة الفحص التالية."),
         Cause: cause);
 
     public static DomainError PollCancelled() => new(
-        Code: "POLL-002",
-        InternalMessage: "Poll cycle was cancelled.",
-        ExternalMessage: "تم إيقاف الفحص.");
+        Code: Text("POLL-002"),
+        InternalMessage: Text("Poll cycle was cancelled."),
+        ExternalMessage: Text("تم إيقاف الفحص."));
 }

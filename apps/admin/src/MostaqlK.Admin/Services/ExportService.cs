@@ -8,6 +8,8 @@ using MostaqlK.Core.Primitives;
 using MostaqlK.Core.Sources;
 using MostaqlK.Services.Diagnostics;
 using MostaqlK.Types.Brands;
+using MostaqlK.Types.Primitives;
+using static MostaqlK.Admin.Analytics.TypedArgs;
 
 namespace MostaqlK.Admin.Analytics;
 
@@ -22,17 +24,17 @@ public interface IStreamingExportService : IExportService
 public sealed class PreparedExport : IDisposable
 {
     private readonly SemaphoreSlim _gate;
-    private readonly string _path;
+    private readonly FilePathBrand _path;
     private readonly IDisposable _activeRegistration;
     private int _disposed;
 
     internal PreparedExport(
-        string path,
-        long length,
-        long rowCount,
-        string fileName,
-        string contentType,
-        string operationId,
+        FilePathBrand path,
+        NonNegativeLong length,
+        NonNegativeLong rowCount,
+        NonEmptyString fileName,
+        NonEmptyString contentType,
+        OperationId operationId,
         SemaphoreSlim gate,
         IDisposable activeRegistration)
     {
@@ -46,12 +48,12 @@ public sealed class PreparedExport : IDisposable
         OperationId = operationId;
     }
 
-    public string Path => _path;
-    public long Length { get; }
-    public long RowCount { get; }
-    public string FileName { get; }
-    public string ContentType { get; }
-    public string OperationId { get; }
+    public FilePathBrand Path => _path;
+    public NonNegativeLong Length { get; }
+    public NonNegativeLong RowCount { get; }
+    public NonEmptyString FileName { get; }
+    public NonEmptyString ContentType { get; }
+    public OperationId OperationId { get; }
 
     public void Dispose()
     {
@@ -62,9 +64,9 @@ public sealed class PreparedExport : IDisposable
 
         try
         {
-            if (File.Exists(_path))
+            if (File.Exists(_path.Primitive.Value))
             {
-                File.Delete(_path);
+                File.Delete(_path.Primitive.Value);
             }
         }
         catch (IOException) { }
@@ -91,8 +93,13 @@ public sealed class ExportService(
 
     public async Task<Result<ExportFile>> ExportAsync(ExportRequest request, CancellationToken cancellationToken = default)
     {
-        var preparedResult = await PrepareAsync(request, new ExportPolicy(AnalyticsLimits.MaxExportRows, AnalyticsLimits.MaxExportBytes), cancellationToken).ConfigureAwait(false);
-        if (preparedResult.IsError)
+        var preparedResult = await PrepareAsync(
+            request,
+            new ExportPolicy(
+                PositiveInt.From(PlainInt.From(AnalyticsLimits.MaxExportRows)),
+                PositiveLong.From(PlainLong.From(AnalyticsLimits.MaxExportBytes))),
+            cancellationToken).ConfigureAwait(false);
+        if (preparedResult.IsError.Value)
         {
             return Result<ExportFile>.Err(preparedResult.Error);
         }
@@ -100,7 +107,7 @@ public sealed class ExportService(
         using var prepared = preparedResult.Value;
         try
         {
-            var content = await File.ReadAllBytesAsync(prepared.Path, cancellationToken).ConfigureAwait(false);
+            var content = await File.ReadAllBytesAsync(prepared.Path.Primitive.Value, cancellationToken).ConfigureAwait(false);
             if (content.LongLength > AnalyticsLimits.MaxExportBytes)
             {
                 return Result<ExportFile>.Err(AnalyticsErrors.ExportTooLarge());
@@ -114,8 +121,10 @@ public sealed class ExportService(
         }
         catch (Exception exception)
         {
-            InteractionLogger.Fault("ExportService.BoundedExportRead", exception);
-            return Result<ExportFile>.Err(AnalyticsErrors.ProjectionUnavailable("Bounded export read", exception));
+            InteractionLogger.Fault(PlainString.From("ExportService.BoundedExportRead"), exception);
+            return Result<ExportFile>.Err(AnalyticsErrors.ProjectionUnavailable(
+                NonEmptyString.From(PlainString.From("Bounded export read")),
+                exception));
         }
     }
 
@@ -124,8 +133,9 @@ public sealed class ExportService(
         ExportPolicy policy,
         CancellationToken cancellationToken = default)
     {
-        var startedAt = _timeProvider.GetUtcNow();
-        var operationId = Guid.NewGuid().ToString("N");
+        var startedAtRaw = _timeProvider.GetUtcNow();
+        var startedAt = UtcTimestamp.From(UtcInstant.From(startedAtRaw));
+        var operationId = OperationId.From(PlainString.From(Guid.NewGuid().ToString("N")));
         var acquired = false;
         string? tempPath = null;
         IDisposable? activeRegistration = null;
@@ -133,60 +143,115 @@ public sealed class ExportService(
         try
         {
             var scopeResult = AnalyticsQueryValidator.Validate(request, registry, startedAt);
-            if (scopeResult.IsError)
+            if (scopeResult.IsError.Value)
             {
-                await WriteAuditAsync(operationId, null, null, null, 0, 0, "rejected", scopeResult.Error.Code, startedAt, null, CancellationToken.None).ConfigureAwait(false);
+                await WriteAuditAsync(
+                    operationId,
+                    null,
+                    null,
+                    null,
+                    0,
+                    0,
+                    NonEmptyString.From(PlainString.From("rejected")),
+                    FailureCode.TryFrom(PlainString.From(scopeResult.Error.Code.Value), out var validationCode) ? validationCode : null,
+                    startedAt,
+                    null,
+                    CancellationToken.None).ConfigureAwait(false);
                 return Result<PreparedExport>.Err(scopeResult.Error);
             }
 
             var scope = scopeResult.Value;
             var policyResult = AnalyticsQueryValidator.ValidatePolicy(policy);
-            if (policyResult.IsError)
+            if (policyResult.IsError.Value)
             {
                 return Result<PreparedExport>.Err(policyResult.Error);
             }
 
             var resourceSnapshot = resources.Snapshot();
-            if (resourceSnapshot.HardMemoryPressure)
+            if (resourceSnapshot.HardMemoryPressure.Value)
             {
-                await WriteAuditAsync(operationId, scope.Page, request.Format, scope.SourceValue, 0, 0, "rejected", "memory_pressure", startedAt, scope, CancellationToken.None).ConfigureAwait(false);
+                await WriteAuditAsync(
+                    operationId,
+                    scope.Page,
+                    request.Format,
+                    scope.SourceValue,
+                    0,
+                    0,
+                    NonEmptyString.From(PlainString.From("rejected")),
+                    FailureCode.From(PlainString.From("MEMORY_PRESSURE")),
+                    startedAt,
+                    scope,
+                    CancellationToken.None).ConfigureAwait(false);
                 return Result<PreparedExport>.Err(AnalyticsErrors.MemoryPressure());
             }
 
-            if (resourceSnapshot.CriticalDiskPressure)
+            if (resourceSnapshot.CriticalDiskPressure.Value)
             {
-                await WriteAuditAsync(operationId, scope.Page, request.Format, scope.SourceValue, 0, 0, "rejected", "disk_pressure", startedAt, scope, CancellationToken.None).ConfigureAwait(false);
+                await WriteAuditAsync(
+                    operationId,
+                    scope.Page,
+                    request.Format,
+                    scope.SourceValue,
+                    0,
+                    0,
+                    NonEmptyString.From(PlainString.From("rejected")),
+                    FailureCode.From(PlainString.From("DISK_PRESSURE")),
+                    startedAt,
+                    scope,
+                    CancellationToken.None).ConfigureAwait(false);
                 return Result<PreparedExport>.Err(AnalyticsErrors.DiskPressure());
             }
 
             if (!await _exportGate.WaitAsync(TimeSpan.Zero, cancellationToken).ConfigureAwait(false))
             {
-                await WriteAuditAsync(operationId, scope.Page, request.Format, scope.SourceValue, 0, 0, "rejected", "export_busy", startedAt, scope, CancellationToken.None).ConfigureAwait(false);
+                await WriteAuditAsync(
+                    operationId,
+                    scope.Page,
+                    request.Format,
+                    scope.SourceValue,
+                    0,
+                    0,
+                    NonEmptyString.From(PlainString.From("rejected")),
+                    FailureCode.From(PlainString.From("EXPORT_BUSY")),
+                    startedAt,
+                    scope,
+                    CancellationToken.None).ConfigureAwait(false);
                 return Result<PreparedExport>.Err(AnalyticsErrors.ExportBusy());
             }
 
             acquired = true;
             var leaseResult = await projection.AcquireReadLeaseAsync(cancellationToken).ConfigureAwait(false);
-            if (leaseResult.IsError)
+            if (leaseResult.IsError.Value)
             {
                 return Result<PreparedExport>.Err(leaseResult.Error);
             }
 
             using var readLease = leaseResult.Value;
             var fresh = await projection.EnsureFreshAsync(TimeSpan.FromMinutes(5), cancellationToken, readLease).ConfigureAwait(false);
-            if (fresh.IsError)
+            if (fresh.IsError.Value)
             {
                 return Result<PreparedExport>.Err(fresh.Error);
             }
 
             if (fresh.Value.Lag(startedAt) > TimeSpan.FromMinutes(AnalyticsLimits.StaleProjectionMinutes))
             {
-                await WriteAuditAsync(operationId, scope.Page, request.Format, scope.SourceValue, 0, 0, "rejected", "projection_stale", startedAt, scope, CancellationToken.None).ConfigureAwait(false);
+                await WriteAuditAsync(
+                    operationId,
+                    scope.Page,
+                    request.Format,
+                    scope.SourceValue,
+                    0,
+                    0,
+                    NonEmptyString.From(PlainString.From("rejected")),
+                    FailureCode.From(PlainString.From("PROJECTION_STALE")),
+                    startedAt,
+                    scope,
+                    CancellationToken.None).ConfigureAwait(false);
                 return Result<PreparedExport>.Err(AnalyticsErrors.ProjectionStale());
             }
 
             var queryResult = ExportQueryCatalog.Build(scope);
-            if (queryResult.IsError)
+            if (queryResult.IsError.Value)
             {
                 return Result<PreparedExport>.Err(queryResult.Error);
             }
@@ -194,35 +259,38 @@ public sealed class ExportService(
             var definition = queryResult.Value;
             var parameters = ExportQueryCatalog.AddThresholdParameters(scope, definition);
             var limitedSql = $"SELECT * FROM ({definition.Sql}) AS export_rows LIMIT $export_limit";
-            var allParameters = parameters.Append(new AnalyticsParameter("$export_limit", policy.MaximumRows)).ToArray();
+            var allParameters = parameters.Append(new AnalyticsParameter(NonEmptyString.From(PlainString.From("$export_limit")), policy.MaximumRows.Value)).ToArray();
             var estimate = await EstimateAsync(limitedSql, allParameters, definition.Columns, cancellationToken, readLease).ConfigureAwait(false);
-            if (estimate.IsError)
+            if (estimate.IsError.Value)
             {
                 return Result<PreparedExport>.Err(estimate.Error);
             }
 
-            if (estimate.Value.Bytes > policy.MaximumBytes)
+            if (estimate.Value.Bytes > policy.MaximumBytes.Value)
             {
                 return Result<PreparedExport>.Err(AnalyticsErrors.ExportTooLarge());
             }
 
             Directory.CreateDirectory(_tempDirectory);
-            var format = TextNormalization.CanonicalKey(request.Format);
+            var format = request.Format.ToWire().Value;
             tempPath = Path.Combine(_tempDirectory, $".{Guid.NewGuid():N}.{format}.tmp");
-            activeRegistration = AnalyticsTemporaryFiles.Register(tempPath);
-            var fileName = ExportQueryCatalog.SafeFileName(scope.Page, scope.SourceValue, format, startedAt);
-            var contentType = format == "parquet" ? "application/vnd.apache.parquet" : "text/csv; charset=utf-8";
-            if (format == "parquet")
+            activeRegistration = AnalyticsTemporaryFiles.Register(FP(tempPath));
+            var fileName = ExportQueryCatalog.SafeFileName(scope.Page, scope.SourceValue, request.Format, startedAt);
+            var contentType = request.Format == ExportFormat.Parquet ? "application/vnd.apache.parquet" : "text/csv; charset=utf-8";
+            if (request.Format == ExportFormat.Parquet)
             {
-                var copied = await projection.CopyParquetAsync(limitedSql, allParameters, tempPath, cancellationToken, readLease).ConfigureAwait(false);
-                if (copied.IsError)
+                var copied = await projection.CopyParquetAsync(NES(limitedSql),
+                    allParameters,
+                    FilePathBrand.From(PlainString.From(tempPath)),
+                    cancellationToken,
+                    readLease).ConfigureAwait(false);
+                if (copied.IsError.Value)
                 {
                     return Result<PreparedExport>.Err(copied.Error);
                 }
 
-                var verified = await projection.StreamRowsAsync(
-                    "SELECT CAST(COUNT(*) AS BIGINT) FROM read_parquet($path);",
-                    [new("$path", tempPath)],
+                var verified = await projection.StreamRowsAsync(NES("SELECT CAST(COUNT(*) AS BIGINT) FROM read_parquet($path);"),
+                    [new(NonEmptyString.From(PlainString.From("$path")), tempPath)],
                     (reader, _) =>
                     {
                         if (Convert.ToInt64(reader.GetValue(0), CultureInfo.InvariantCulture) != estimate.Value.Rows)
@@ -232,42 +300,63 @@ public sealed class ExportService(
 
                         return Task.CompletedTask;
                     }, cancellationToken, readLease).ConfigureAwait(false);
-                if (verified.IsError)
+                if (verified.IsError.Value)
                 {
                     return Result<PreparedExport>.Err(verified.Error);
                 }
 
-                if (verified.Value != 1)
+                if (verified.Value.Value != 1)
                 {
                     return Result<PreparedExport>.Err(AnalyticsErrors.ProjectionUnavailable(
-                        "Parquet verification", new InvalidDataException("Parquet verification did not return exactly one aggregate row.")));
+                        NonEmptyString.From(PlainString.From("Parquet verification")),
+                        new InvalidDataException("Parquet verification did not return exactly one aggregate row.")));
                 }
             }
             else
             {
                 var written = await WriteCsvAsync(limitedSql, allParameters, definition.Columns, tempPath, cancellationToken, readLease).ConfigureAwait(false);
-                if (written.IsError)
+                if (written.IsError.Value)
                 {
                     return Result<PreparedExport>.Err(written.Error);
                 }
 
                 if (written.Value != estimate.Value.Rows)
                 {
-                    return Result<PreparedExport>.Err(new DomainError("analytics.export_count_mismatch",
-                        "CSV export row count did not match the bounded estimate.", "Export verification failed. No file was returned."));
+                    return Result<PreparedExport>.Err(new DomainError(
+                        NonEmptyString.From(PlainString.From("analytics.export_count_mismatch")),
+                        NonEmptyString.From(PlainString.From("CSV export row count did not match the bounded estimate.")),
+                        NonEmptyString.From(PlainString.From("Export verification failed. No file was returned."))));
                 }
             }
 
             var length = new FileInfo(tempPath).Length;
-            if (length > policy.MaximumBytes)
+            if (length > policy.MaximumBytes.Value)
             {
                 return Result<PreparedExport>.Err(AnalyticsErrors.ExportTooLarge());
             }
 
-            await WriteAuditAsync(operationId, scope.Page, format, scope.SourceValue, estimate.Value.Rows, length, "prepared", null, startedAt, scope, cancellationToken).ConfigureAwait(false);
+            await WriteAuditAsync(
+                operationId,
+                scope.Page,
+                request.Format,
+                scope.SourceValue,
+                estimate.Value.Rows,
+                length,
+                NonEmptyString.From(PlainString.From("prepared")),
+                null,
+                startedAt,
+                scope,
+                cancellationToken).ConfigureAwait(false);
             ownershipTransferred = true;
             return Result<PreparedExport>.Ok(new PreparedExport(
-                tempPath, length, estimate.Value.Rows, fileName, contentType, operationId, _exportGate, activeRegistration!));
+                FilePathBrand.From(PlainString.From(tempPath)),
+                NonNegativeLong.From(PlainLong.From(length)),
+                NonNegativeLong.From(PlainLong.From(estimate.Value.Rows)),
+                fileName,
+                NonEmptyString.From(PlainString.From(contentType)),
+                operationId,
+                _exportGate,
+                activeRegistration!));
         }
         catch (OperationCanceledException)
         {
@@ -281,9 +370,22 @@ public sealed class ExportService(
         }
         catch (Exception exception)
         {
-            InteractionLogger.Fault("ExportService.Prepare", exception);
-            await WriteAuditAsync(operationId, null, null, null, 0, 0, "error", "export_failed", startedAt, null, CancellationToken.None).ConfigureAwait(false);
-            return Result<PreparedExport>.Err(AnalyticsErrors.ProjectionUnavailable("Bounded export", exception));
+            InteractionLogger.Fault(PlainString.From("ExportService.Prepare"), exception);
+            await WriteAuditAsync(
+                operationId,
+                null,
+                null,
+                null,
+                0,
+                0,
+                NonEmptyString.From(PlainString.From("error")),
+                FailureCode.From(PlainString.From("EXPORT_FAILED")),
+                startedAt,
+                null,
+                CancellationToken.None).ConfigureAwait(false);
+            return Result<PreparedExport>.Err(AnalyticsErrors.ProjectionUnavailable(
+                NonEmptyString.From(PlainString.From("Bounded export")),
+                exception));
         }
         finally
         {
@@ -315,27 +417,27 @@ public sealed class ExportService(
     private async Task<Result<(long Rows, long Bytes)>> EstimateAsync(
         string limitedSql,
         IReadOnlyList<AnalyticsParameter> parameters,
-        IReadOnlyList<string> columns,
+        IReadOnlyList<ColumnName> columns,
         CancellationToken cancellationToken,
         AnalyticsReadLease readLease)
     {
         var byteExpression = string.Join(" + ", columns.Select(column =>
-            $"COALESCE(octet_length(encode(CAST(\"{column.Replace("\"", "\"\"")}\" AS VARCHAR))), 0)"));
+            $"COALESCE(octet_length(encode(CAST(\"{column.ToString().Replace("\"", "\"\"")}\" AS VARCHAR))), 0)"));
         var sql = $"""
             SELECT CAST(COUNT(*) AS BIGINT) AS row_count,
                    CAST(COALESCE(SUM({byteExpression}), 0) AS BIGINT) AS byte_count
             FROM ({limitedSql}) AS estimate_rows;
             """;
-        var result = await projection.QueryRowsAsync(sql, parameters, 1, cancellationToken, readLease).ConfigureAwait(false);
+        var result = await projection.QueryRowsAsync(NES(sql), parameters, PositiveInt.From(PlainInt.From(1)), cancellationToken, readLease).ConfigureAwait(false);
         return result.Match(
-            rows => Result<(long, long)>.Ok((rows[0].Long("row_count"), rows[0].Long("byte_count"))),
+            rows => Result<(long, long)>.Ok((rows[0].Long(K("row_count")).Value, rows[0].Long(K("byte_count")).Value)),
             error => Result<(long, long)>.Err(error));
     }
 
     private async Task<Result<long>> WriteCsvAsync(
         string limitedSql,
         IReadOnlyList<AnalyticsParameter> parameters,
-        IReadOnlyList<string> columns,
+        IReadOnlyList<ColumnName> columns,
         string path,
         CancellationToken cancellationToken,
         AnalyticsReadLease readLease)
@@ -352,9 +454,9 @@ public sealed class ExportService(
                 Injection = CsvInjection.Escape,
             };
             await using var writer = CsvWriter.Create(stream, csvOptions, leaveOpen: false);
-            await writer.WriteRecordAsync(columns.ToArray(), cancellationToken).ConfigureAwait(false);
+            await writer.WriteRecordAsync(columns.Select(static column => column.ToString()).ToArray(), cancellationToken).ConfigureAwait(false);
             long rows = 0;
-            var streamed = await projection.StreamRowsAsync(limitedSql, parameters, async (reader, token) =>
+            var streamed = await projection.StreamRowsAsync(NES(limitedSql), parameters, async (reader, token) =>
             {
                 var values = new string?[reader.FieldCount];
                 for (var index = 0; index < reader.FieldCount; index++)
@@ -366,7 +468,7 @@ public sealed class ExportService(
                 rows++;
             }, cancellationToken, readLease).ConfigureAwait(false);
             await writer.FlushAsync(cancellationToken).ConfigureAwait(false);
-            return streamed.IsError ? Result<long>.Err(streamed.Error) : Result<long>.Ok(rows);
+            return streamed.IsError.Value ? Result<long>.Err(streamed.Error) : Result<long>.Ok(rows);
         }
         catch (OperationCanceledException)
         {
@@ -374,32 +476,50 @@ public sealed class ExportService(
         }
         catch (Exception exception)
         {
-            InteractionLogger.Fault("ExportService.StreamCsv", exception);
-            return Result<long>.Err(AnalyticsErrors.ProjectionUnavailable("CSV export", exception));
+            InteractionLogger.Fault(PlainString.From("ExportService.StreamCsv"), exception);
+            return Result<long>.Err(AnalyticsErrors.ProjectionUnavailable(
+                NonEmptyString.From(PlainString.From("CSV export")),
+                exception));
         }
     }
 
     private Task WriteAuditAsync(
-        string operationId,
-        string? page,
-        string? format,
-        string? source,
+        OperationId operationId,
+        AdminPageKey? page,
+        ExportFormat? format,
+        NonEmptyString? source,
         long rows,
         long bytes,
-        string outcome,
-        string? errorCode,
-        DateTimeOffset startedAt,
+        NonEmptyString outcome,
+        FailureCode? errorCode,
+        UtcTimestamp startedAt,
         AnalyticsScope? scope,
-        CancellationToken cancellationToken) =>
-        operationLog.WriteAsync(new AnalyticsOperationRecord(
-            operationId, "export", page, format, source, scope?.FromUtc, scope?.ToUtc, scope?.Cohort ?? AnalyticsCohort.All.ToWire().Value, rows, bytes,
-            outcome, errorCode, startedAt, _timeProvider.GetUtcNow(),
-            (long)(_timeProvider.GetUtcNow() - startedAt).TotalMilliseconds), cancellationToken);
+        CancellationToken cancellationToken)
+    {
+        var finishedAtRaw = _timeProvider.GetUtcNow();
+        return operationLog.WriteAsync(new AnalyticsOperationRecord(
+            operationId,
+            NonEmptyString.From(PlainString.From("export")),
+            page,
+            format,
+            source,
+            scope?.FromUtc,
+            scope?.ToUtc,
+            scope?.Cohort ?? AnalyticsCohort.All,
+            NonNegativeLong.From(PlainLong.From(Math.Max(0L, rows))),
+            NonNegativeLong.From(PlainLong.From(Math.Max(0L, bytes))),
+            outcome,
+            errorCode,
+            startedAt,
+            UtcTimestamp.From(UtcInstant.From(finishedAtRaw)),
+            NonNegativeLong.From(PlainLong.From(Math.Max(0L, (long)(finishedAtRaw - startedAt.Primitive.Value).TotalMilliseconds)))),
+            cancellationToken);
+    }
 
     private static string FormatValue(object value) => value switch
     {
         DateTime dateTime => CanonicalTimestamp.FormatUtc(dateTime),
-        DateTimeOffset dateTimeOffset => CanonicalTimestamp.FormatUtc(dateTimeOffset),
+        DateTimeOffset dateTimeOffset => CanonicalTimestamp.FormatUtc(UtcInstant.From(dateTimeOffset)),
         decimal number => number.ToString(CultureInfo.InvariantCulture),
         double number => number.ToString("R", CultureInfo.InvariantCulture),
         float number => number.ToString("R", CultureInfo.InvariantCulture),

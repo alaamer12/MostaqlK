@@ -7,6 +7,8 @@ using MostaqlK.Core.Notifications;
 using MostaqlK.Core.Sources;
 using MostaqlK.Sources.Mostaql;
 using MostaqlK.Sources.Nafezly;
+using MostaqlK.Types.Brands;
+using MostaqlK.Types.Primitives;
 using Windows.Data.Xml.Dom;
 using Windows.UI.Notifications;
 
@@ -46,7 +48,8 @@ internal static class Program
         var appLogoPath = repoRoot is null
             ? null
             : Path.Combine(repoRoot, "Resources", "Images", "logo.png");
-        var appLogo = ToastBranding.ToFileUri(appLogoPath);
+        FilePathBrand? appLogoPathBrand = appLogoPath is null ? null : FilePathBrand.From(PlainString.From(appLogoPath));
+        var appLogo = ToastBranding.ToFileUri(appLogoPathBrand);
         // MAUI bakes each module's .svg into {name}.scale-200.png at the app's CONTENT ROOT, not under
         // Resources/Images — pointing at the source folder asked for an SVG the runtime never sees.
         // The app's content root: where MAUI bakes each module's icon AND where the authored banners
@@ -54,6 +57,7 @@ internal static class Program
         var contentRoot = repoRoot is null
             ? null
             : Path.Combine(repoRoot, "bin", "Debug", "net10.0-windows10.0.19041.0", "win-x64");
+        FilePathBrand? contentRootBrand = contentRoot is null ? null : FilePathBrand.From(PlainString.From(contentRoot));
 
         if (options.ArtOnly)
         {
@@ -87,10 +91,10 @@ internal static class Program
 
                 var visual = ToastAssets.For(
                     descriptor,
-                    options.OutDir,
+                    FilePathBrand.From(PlainString.From(options.OutDir)),
                     appLogo,
-                    contentRoot,
-                    appLogoPath);
+                    contentRootBrand,
+                    appLogoPathBrand);
 
                 if (run.NoHero)
                 {
@@ -102,9 +106,11 @@ internal static class Program
                     ? $"يوجد {count} مشاريع جديدة — تفقدها هنا"
                     : run.Title;
                 var body = count > 1 ? string.Empty : run.Body;
-                var caption = descriptor is null ? "ToastLab" : descriptor.DisplayNameAr;
+                var caption = descriptor is null ? "ToastLab" : descriptor.DisplayNameAr.Value;
 
-                var xml = ToastBranding.ApplyToBindingXml(BuildTemplateXml(title, body, caption, appLogo), visual);
+                var xml = ToastBranding.ApplyToBindingXml(
+                    PlainString.From(BuildTemplateXml(title, body, caption, appLogo?.Value)),
+                    visual).Value;
 
                 if (options.DumpXml is { } dumpPath)
                 {
@@ -125,8 +131,8 @@ internal static class Program
                 notifier.Show(toast);
 
                 outcomes.Add($"SENT  {label}"
-                    + $" | hero={(visual.HeroFileUri is null ? "none" : Path.GetFileName(new Uri(visual.HeroFileUri).LocalPath))}"
-                    + $" | logo={(visual.LogoFileUri is null ? "none" : Path.GetFileName(new Uri(visual.LogoFileUri).LocalPath))}"
+                    + $" | hero={(visual.HeroFileUri is null ? "none" : Path.GetFileName(new Uri(visual.HeroFileUri.Value.Value).LocalPath))}"
+                    + $" | logo={(visual.LogoFileUri is null ? "none" : Path.GetFileName(new Uri(visual.LogoFileUri.Value.Value).LocalPath))}"
                     + (dumpTargets.Count > 0 ? $" | xml={dumpTargets[^1]}" : string.Empty));
             }
             catch (Exception ex)
@@ -164,19 +170,20 @@ internal static class Program
     private static int WriteArt(Options options, string? appLogoPath, string? contentRoot)
     {
         Directory.CreateDirectory(options.OutDir);
-        var mark = ToastAssets.LoadRaster(appLogoPath);
+        var mark = ToastAssets.LoadRaster(appLogoPath is null ? null : FilePathBrand.From(PlainString.From(appLogoPath)));
+        var contentRootBrand = contentRoot is null ? (FilePathBrand?)null : FilePathBrand.From(PlainString.From(contentRoot));
         var written = 0;
 
         foreach (var descriptor in Descriptors)
         {
-            var glyphRaster = ToastAssets.ResolveGlyph(descriptor, contentRoot);
+            var glyphRaster = ToastAssets.ResolveGlyph(descriptor, contentRootBrand);
             if (glyphRaster is null)
             {
                 Console.WriteLine($"SKIP  {descriptor.Id.ToString()} — no baked tile under {contentRoot ?? "(no content root)"}");
                 continue;
             }
 
-            if (!ToastAssets.TryResolveRamp(descriptor, out var top, out var bottom))
+            if (!ToastAssets.TryResolveRamp(descriptor, out var top, out var bottom).Value)
             {
                 Console.WriteLine($"SKIP  {descriptor.Id.ToString()} — palette does not parse");
                 continue;
@@ -203,22 +210,24 @@ internal static class Program
                     // 3x, because TryBuild caps the canvas at 512px to keep an unbounded size from
                     // becoming an unbounded allocation on the notification path — and a preview that
                     // silently failed that cap would have written nothing at all, as it just did.
-                    const int Preview = BrandBadge.DefaultSizePx * 3;
-                    var real = BrandBadge.TryBuild(art, BrandBadge.DefaultSizePx);
-                    var large = BrandBadge.TryBuild(art, Preview);
+                    var previewPixels = BrandBadge.DefaultSizePx.Value * 3;
+                    var defaultSize = BrandBadge.DefaultSizePx;
+                    var previewSize = PositiveInt.From(PlainInt.From(previewPixels));
+                    var real = BrandBadge.TryBuild(art, defaultSize);
+                    var large = BrandBadge.TryBuild(art, previewSize);
                     if (real is null || large is null)
                     {
                         continue;
                     }
 
                     Save(options.OutDir, $"{descriptor.Id.ToString()}_{name}_{BrandBadge.DefaultSizePx}px.png",
-                        BrandImageEncoder.EncodeRgba(BrandBadge.DefaultSizePx, BrandBadge.DefaultSizePx, real));
+                        BrandImageEncoder.EncodeRgba(defaultSize, defaultSize, real));
                     Save(options.OutDir, $"{descriptor.Id.ToString()}_{name}_3x.png",
-                        BrandImageEncoder.EncodeRgba(Preview, Preview, large));
+                        BrandImageEncoder.EncodeRgba(previewSize, previewSize, large));
                     Save(options.OutDir, $"{descriptor.Id.ToString()}_{name}_3x-on-light-toast.png",
-                        OnToastGround(large, Preview, lightSurface: true));
+                        OnToastGround(large, previewPixels, lightSurface: true));
                     Save(options.OutDir, $"{descriptor.Id.ToString()}_{name}_3x-on-dark-toast.png",
-                        OnToastGround(large, Preview, lightSurface: false));
+                        OnToastGround(large, previewPixels, lightSurface: false));
                     written += 3;
                 }
 
@@ -226,7 +235,7 @@ internal static class Program
                 // same file the app reads from its content root.
                 var banner = contentRoot is null
                     ? null
-                    : Path.Combine(contentRoot, "Resources", "Images", $"{descriptor.ToastBannerImageName}.png");
+                    : Path.Combine(contentRoot, "Resources", "Images", $"{descriptor.ToastBannerImageName.Value}.png");
                 if (banner is not null && File.Exists(banner))
                 {
                     File.Copy(banner, Path.Combine(options.OutDir, $"{descriptor.Id.ToString()}_hero.png"), overwrite: true);
@@ -265,7 +274,8 @@ internal static class Program
             output[p + 3] = 255;
         }
 
-        return BrandImageEncoder.EncodeRgba(size, size, output);
+        var sizeTyped = PositiveInt.From(PlainInt.From(size));
+        return BrandImageEncoder.EncodeRgba(sizeTyped, sizeTyped, output);
     }
 
     private static void Save(string directory, string fileName, byte[] bytes)
@@ -298,17 +308,17 @@ internal static class Program
             : $"<image placement='appLogoOverride' src='{baseLogoFileUri}' />";
 
         var text = new StringBuilder();
-        text.Append("<text>").Append(ToastBranding.EscapeXmlText(title)).Append("</text>");
+        text.Append("<text>").Append(ToastBranding.EscapeXmlText(PlainString.From(title)).Value).Append("</text>");
         if (!string.IsNullOrWhiteSpace(body))
         {
-            text.Append("<text>").Append(ToastBranding.EscapeXmlText(body)).Append("</text>");
+            text.Append("<text>").Append(ToastBranding.EscapeXmlText(PlainString.From(body)).Value).Append("</text>");
         }
 
         return "<toast lang='ar-SA' activationType='protocol' launch='toastlab=1'>"
             + "<visual lang='ar-SA'>"
             + $"<binding template='ToastGeneric'>{logo}{text}</binding>"
             + "</visual>"
-            + $"<actions><action activationType='protocol' content='عرض على {ToastBranding.EscapeXmlText(caption)}' arguments='openUrl=https://example.com' /></actions>"
+            + $"<actions><action activationType='protocol' content='عرض على {ToastBranding.EscapeXmlText(PlainString.From(caption)).Value}' arguments='openUrl=https://example.com' /></actions>"
             + "</toast>";
     }
 
@@ -380,6 +390,7 @@ internal static class Program
     private static extern int SetCurrentProcessExplicitAppUserModelID(string appId);
 
     [StructLayout(LayoutKind.Sequential)]
+    // boundary: COM property-key struct mirrors the native PROPERTYKEY layout
     private struct PropertyKey
     {
         public Guid fmtid;
@@ -411,27 +422,28 @@ internal static class Program
     // "abbreviated" interface that declares only the three methods this file uses makes SetPath
     // execute GetPath's slot, which is exactly the access violation the first run of this harness
     // died on. Slots the harness does not call are declared as placeholders for that reason.
+    // boundary: COM interop vtable signatures must match the native IShellLinkW layout exactly
     [ComImport, InterfaceType(ComInterfaceType.InterfaceIsIUnknown), Guid("000214F9-0000-0000-C000-000000000046")]
     private interface IShellLinkW
     {
-        public void GetPath(StringBuilder pszFile, int cchMaxPath, IntPtr pfd, uint fFlags);
+        public void GetPath(StringBuilder pszFile, int cchMaxPath, IntPtr pfd, uint fFlags); // boundary: COM interop vtable signature
         public void GetIDList(out IntPtr ppidl);
         public void SetIDList(IntPtr pidl);
-        public void GetDescription(StringBuilder pszName, int cchMaxName);
-        public void SetDescription(string pszName);
-        public void GetWorkingDirectory(StringBuilder pszDir, int cchMaxPath);
-        public void SetWorkingDirectory(string pszDir);
-        public void GetArguments(StringBuilder pszArgs, int cchMaxPath);
-        public void SetArguments(string pszArgs);
-        public void GetHotkey(out short pwHotkey);
-        public void SetHotkey(short wHotkey);
-        public void GetShowCmd(out int piShowCmd);
-        public void SetShowCmd(int iShowCmd);
-        public void GetIconLocation(StringBuilder pszIconPath, int cchIconPath, out int piIcon);
-        public void SetIconLocation(string pszIconPath, int iIcon);
-        public void SetRelativePath(string pszPathRel, uint dwReserved);
+        public void GetDescription(StringBuilder pszName, int cchMaxName); // boundary: COM interop vtable signature
+        public void SetDescription(string pszName); // boundary: COM interop vtable signature
+        public void GetWorkingDirectory(StringBuilder pszDir, int cchMaxPath); // boundary: COM interop vtable signature
+        public void SetWorkingDirectory(string pszDir); // boundary: COM interop vtable signature
+        public void GetArguments(StringBuilder pszArgs, int cchMaxPath); // boundary: COM interop vtable signature
+        public void SetArguments(string pszArgs); // boundary: COM interop vtable signature
+        public void GetHotkey(out short pwHotkey); // boundary: COM interop vtable signature
+        public void SetHotkey(short wHotkey); // boundary: COM interop vtable signature
+        public void GetShowCmd(out int piShowCmd); // boundary: COM interop vtable signature
+        public void SetShowCmd(int iShowCmd); // boundary: COM interop vtable signature
+        public void GetIconLocation(StringBuilder pszIconPath, int cchIconPath, out int piIcon); // boundary: COM interop vtable signature
+        public void SetIconLocation(string pszIconPath, int iIcon); // boundary: COM interop vtable signature
+        public void SetRelativePath(string pszPathRel, uint dwReserved); // boundary: COM interop vtable signature
         public void Resolve(IntPtr hwnd, uint fFlags);
-        public void SetPath(string pszFile);
+        public void SetPath(string pszFile); // boundary: COM interop vtable signature
     }
 
     [ComImport, InterfaceType(ComInterfaceType.InterfaceIsIUnknown), Guid("886d8eeb-8cf2-4446-8d02-cdba1dbdcf99")]
@@ -480,6 +492,7 @@ internal static class Program
             + "  --art-only           write the brand art to --out-dir and exit (no toast, no identity)\n"
             + "  --wait MS            stay alive long enough for Windows to take the toast\n";
 
+        // boundary: CLI argument entry point mirrors string[] args
         public static Options Parse(string[] args)
         {
             string? source = null;

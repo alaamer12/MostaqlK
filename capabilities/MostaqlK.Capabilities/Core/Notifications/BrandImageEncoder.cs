@@ -3,6 +3,8 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
 using System.IO.Compression;
+using MostaqlK.Types.Brands;
+using MostaqlK.Types.Primitives;
 
 namespace MostaqlK.Core.Notifications;
 
@@ -37,28 +39,31 @@ public static class BrandImageEncoder
     /// row-major, non-premultiplied — the same shape <see cref="BrandImageDecoder"/> hands back, so a
     /// raster can be read, recomposed and written without an intermediate format.
     /// </summary>
-    public static byte[] EncodeRgba(int widthPx, int heightPx, byte[] rgba)
+    // boundary: byte[] RGBA pixel buffer and PNG output are binary payloads.
+    public static byte[] EncodeRgba(PositiveInt widthPx, PositiveInt heightPx, byte[] rgba)
     {
-        if (!IsSaneSize(widthPx, heightPx) || rgba.Length < widthPx * heightPx * 4)
+        int w = widthPx.Value;
+        int h = heightPx.Value;
+        if (!IsSaneSize(w, h) || rgba.Length < w * h * 4)
         {
             return [];
         }
 
-        var stride = 1 + (widthPx * 4); // filter byte + RGBA per pixel
-        var raw = new byte[stride * heightPx];
-        for (var y = 0; y < heightPx; y++)
+        var stride = 1 + (w * 4); // filter byte + RGBA per pixel
+        var raw = new byte[stride * h];
+        for (var y = 0; y < h; y++)
         {
             // Filter byte 0 ("none"): every band we generate is authored, not photographed, so
             // sub-pixel prediction would buy nothing and would make the writer longer than the
             // format requires.
-            Array.Copy(rgba, y * (widthPx * 4), raw, (y * stride) + 1, widthPx * 4);
+            Array.Copy(rgba, y * (w * 4), raw, (y * stride) + 1, w * 4);
         }
 
         var png = new List<byte>(raw.Length / 8 + 128);
         png.AddRange([0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A]);
         AddChunk(png, "IHDR", [
-            (byte)(widthPx >> 24), (byte)(widthPx >> 16), (byte)(widthPx >> 8), (byte)widthPx,
-            (byte)(heightPx >> 24), (byte)(heightPx >> 16), (byte)(heightPx >> 8), (byte)heightPx,
+            (byte)(w >> 24), (byte)(w >> 16), (byte)(w >> 8), (byte)w,
+            (byte)(h >> 24), (byte)(h >> 16), (byte)(h >> 8), (byte)h,
             8,   // bit depth
             6,   // color type: RGBA
             0, 0, 0, // compression, filter, interlace
@@ -73,18 +78,21 @@ public static class BrandImageEncoder
     /// <paramref name="to"/> at the bottom. Shared by the hero band and the badge's background so the
     /// two pieces of one source's art always agree on the gradient.
     /// </summary>
-    public static void FillVerticalRamp(byte[] rgba, int widthPx, int heightPx, Rgb from, Rgb to)
+    // boundary: byte[] RGBA pixel buffer is a binary payload.
+    public static void FillVerticalRamp(byte[] rgba, PositiveInt widthPx, PositiveInt heightPx, Rgb from, Rgb to)
     {
-        for (var y = 0; y < heightPx; y++)
+        int w = widthPx.Value;
+        int h = heightPx.Value;
+        for (var y = 0; y < h; y++)
         {
-            var t01 = heightPx == 1 ? 0d : (double)y / (heightPx - 1);
+            var t01 = h == 1 ? 0d : (double)y / (h - 1);
             var r = (byte)Math.Round(from.R + ((to.R - from.R) * t01));
             var g = (byte)Math.Round(from.G + ((to.G - from.G) * t01));
             var b = (byte)Math.Round(from.B + ((to.B - from.B) * t01));
 
-            for (var x = 0; x < widthPx; x++)
+            for (var x = 0; x < w; x++)
             {
-                var p = ((y * widthPx) + x) * 4;
+                var p = ((y * w) + x) * 4;
                 rgba[p] = r;
                 rgba[p + 1] = g;
                 rgba[p + 2] = b;
@@ -105,15 +113,21 @@ public static class BrandImageEncoder
     /// The ARGB form is not hypothetical: <c>BrandTokenSet.BrandSoftDark</c> values carry an alpha
     /// prefix (e.g. <c>#245CA8DE</c>); it is dropped here because a toast band is opaque by design.
     /// </summary>
-    public static bool TryParseColorHex(string? hex, out Rgb color)
+    public static PlainBool TryParseColorHex(HexColor hex, out Rgb color) =>
+        TryParseColorHex(PlainString.From(hex.ToString()), out color);
+
+    /// <summary>
+    /// <c>#rgb</c>, <c>#rrggbb</c> or <c>#aarrggbb</c> → color, false when unparseable.
+    /// </summary>
+    public static PlainBool TryParseColorHex(PlainString? hex, out Rgb color)
     {
         color = default;
-        if (string.IsNullOrWhiteSpace(hex))
+        if (hex is not { Value: var raw } || string.IsNullOrWhiteSpace(raw))
         {
-            return false;
+            return PlainBool.False;
         }
 
-        var value = hex.Trim().TrimStart('#');
+        var value = raw.Trim().TrimStart('#');
         if (value.Length is 3 or 6 or 8)
         {
             // An 8-digit token is AARRGGBB in this repo's palette, 6-digit is RRGGBB, 3-digit shorthand.
@@ -131,17 +145,17 @@ public static class BrandImageEncoder
                 && byte.TryParse(value.AsSpan(4, 2), NumberStyles.HexNumber, CultureInfo.InvariantCulture, out var b))
             {
                 color = new Rgb(r, g, b);
-                return true;
+                return PlainBool.True;
             }
         }
 
-        return false;
+        return PlainBool.False;
     }
 
-    /// <summary>Blend a color toward white (<paramref name="toWhite"/> true) or black, by 0..1.</summary>
-    public static Rgb Mix(Rgb from, Rgb toward, double amount)
+    /// <summary>Blend a color toward <paramref name="toward"/> by <paramref name="amount"/> in [0, 1].</summary>
+    public static Rgb Mix(Rgb from, Rgb toward, UnitIntervalDouble amount)
     {
-        var t = Math.Clamp(amount, 0d, 1d);
+        var t = amount.Value;
         return new Rgb(
             (byte)Math.Round(from.R + ((toward.R - from.R) * t)),
             (byte)Math.Round(from.G + ((toward.G - from.G) * t)),

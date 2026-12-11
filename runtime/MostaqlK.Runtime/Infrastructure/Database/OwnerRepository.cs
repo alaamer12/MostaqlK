@@ -5,6 +5,7 @@ using MostaqlK.Core.Primitives;
 using MostaqlK.Core.Sources;
 using MostaqlK.Models;
 using MostaqlK.Types.Brands;
+using MostaqlK.Types.Primitives;
 
 namespace MostaqlK.Infrastructure.Database;
 
@@ -20,17 +21,18 @@ public sealed class OwnerRepository : IOwnerRepository
         _registry = registry;
     }
 
-    private long InternalId(Owner owner) => _registry.ToInternalId(new SourceProjectId(owner.Source, owner.OwnerId));
+    private long InternalId(Owner owner) =>
+        _registry.ToInternalProjectId(new SourceProjectId(owner.Source, SiteProjectId.From(owner.OwnerId.Primitive))).Primitive.Value;
 
-    [ErrorOutcome(ErrorOutcome.Handled, Label = "Query failure surfaced as Result<bool>.Err")]
-    public Task<Result<bool>> UpsertAsync(Owner owner, CancellationToken cancellationToken = default) =>
+    [ErrorOutcome(ErrorOutcome.Handled, Label = "Query failure surfaced as Result<PlainBool>.Err")]
+    public Task<Result<PlainBool>> UpsertAsync(Owner owner, CancellationToken cancellationToken = default) =>
         UpsertAsync(owner, context: null, observedAtUtc: null, cancellationToken);
 
-    [ErrorOutcome(ErrorOutcome.Handled, Label = "Query failure surfaced as Result<bool>.Err")]
-    public async Task<Result<bool>> UpsertAsync(
+    [ErrorOutcome(ErrorOutcome.Handled, Label = "Query failure surfaced as Result<PlainBool>.Err")]
+    public async Task<Result<PlainBool>> UpsertAsync(
         Owner owner,
         DbWriteContext? context,
-        DateTimeOffset? observedAtUtc = null,
+        UtcTimestamp? observedAtUtc = null,
         CancellationToken cancellationToken = default)
     {
         try
@@ -63,29 +65,29 @@ public sealed class OwnerRepository : IOwnerRepository
                 """;
             command.Parameters.AddWithValue("@owner_id", InternalId(owner));
             command.Parameters.AddWithValue("@source_id", owner.Source.ToString());
-            command.Parameters.AddWithValue("@name", owner.Name);
-            command.Parameters.AddWithValue("@profile_url", owner.ProfileUrl is null ? DBNull.Value : owner.ProfileUrl);
-            command.Parameters.AddWithValue("@avatar_url", owner.AvatarUrl is null ? DBNull.Value : owner.AvatarUrl);
-            command.Parameters.AddWithValue("@rating", owner.Rating is null ? DBNull.Value : owner.Rating);
-            command.Parameters.AddWithValue("@completed_projects_count", owner.CompletedProjectsCount is null ? DBNull.Value : owner.CompletedProjectsCount);
-            command.Parameters.AddWithValue("@hiring_rate_percent", owner.HiringRatePercent is null ? DBNull.Value : owner.HiringRatePercent);
-            command.Parameters.AddWithValue("@registered_at", owner.RegisteredAt is null ? DBNull.Value : owner.RegisteredAt);
-            command.Parameters.AddWithValue("@open_projects_count", owner.OpenProjectsCount is null ? DBNull.Value : owner.OpenProjectsCount);
-            command.Parameters.AddWithValue("@in_progress_projects_count", owner.InProgressProjectsCount is null ? DBNull.Value : owner.InProgressProjectsCount);
-            command.Parameters.AddWithValue("@ongoing_communications_count", owner.OngoingCommunicationsCount is null ? DBNull.Value : owner.OngoingCommunicationsCount);
-            command.Parameters.AddWithValue("@last_seen_at", CanonicalTimestamp.FormatUtc(observedAtUtc ?? TimeProvider.System.GetUtcNow()));
+            command.Parameters.AddWithValue("@name", owner.Name.Value);
+            command.Parameters.AddWithValue("@profile_url", owner.ProfileUrl is null ? DBNull.Value : owner.ProfileUrl.Value.ToString());
+            command.Parameters.AddWithValue("@avatar_url", owner.AvatarUrl is null ? DBNull.Value : owner.AvatarUrl.Value.ToString());
+            command.Parameters.AddWithValue("@rating", owner.Rating is null ? DBNull.Value : owner.Rating.Value.Primitive.Value);
+            command.Parameters.AddWithValue("@completed_projects_count", owner.CompletedProjectsCount is null ? DBNull.Value : owner.CompletedProjectsCount.Value.Value);
+            command.Parameters.AddWithValue("@hiring_rate_percent", owner.HiringRatePercent is null ? DBNull.Value : (double)owner.HiringRatePercent.Value.Value);
+            command.Parameters.AddWithValue("@registered_at", owner.RegisteredAt is null ? DBNull.Value : owner.RegisteredAt.Value.Value);
+            command.Parameters.AddWithValue("@open_projects_count", owner.OpenProjectsCount is null ? DBNull.Value : owner.OpenProjectsCount.Value.Value);
+            command.Parameters.AddWithValue("@in_progress_projects_count", owner.InProgressProjectsCount is null ? DBNull.Value : owner.InProgressProjectsCount.Value.Value);
+            command.Parameters.AddWithValue("@ongoing_communications_count", owner.OngoingCommunicationsCount is null ? DBNull.Value : owner.OngoingCommunicationsCount.Value.Value);
+            command.Parameters.AddWithValue("@last_seen_at", CanonicalTimestamp.FormatUtc(observedAtUtc?.Primitive ?? UtcInstant.Now()));
 
             await command.ExecuteNonQueryAsync(cancellationToken);
-            return Result<bool>.Ok(true);
+            return Result<PlainBool>.Ok(PlainBool.True);
         }
         catch (SqliteException ex)
         {
-            return Result<bool>.Err(DatabaseErrors.QueryFailed(nameof(UpsertAsync), ex));
+            return Result<PlainBool>.Err(DatabaseErrors.QueryFailed(PlainString.From(nameof(UpsertAsync)), ex));
         }
     }
 
     [ErrorOutcome(ErrorOutcome.Handled, Label = "Query failure surfaced as Result.Err")]
-    public async Task<Result<Owner?>> GetByIdAsync(SourceId source, long ownerId, CancellationToken cancellationToken = default)
+    public async Task<Result<Owner?>> GetByIdAsync(SourceId source, OwnerId ownerId, CancellationToken cancellationToken = default)
     {
         try
         {
@@ -101,7 +103,7 @@ public sealed class OwnerRepository : IOwnerRepository
                 new CommandDefinition(sql, new
                 {
                     source = source.ToString(),
-                    owner_id = _registry.ToInternalId(new SourceProjectId(source, ownerId)),
+                    owner_id = _registry.ToInternalProjectId(new SourceProjectId(source, SiteProjectId.From(ownerId.Primitive))).Primitive.Value,
                 }, cancellationToken: cancellationToken));
             if (row is null)
             {
@@ -112,12 +114,12 @@ public sealed class OwnerRepository : IOwnerRepository
         }
         catch (SqliteException ex)
         {
-            return Result<Owner?>.Err(DatabaseErrors.QueryFailed(nameof(GetByIdAsync), ex));
+            return Result<Owner?>.Err(DatabaseErrors.QueryFailed(PlainString.From(nameof(GetByIdAsync)), ex));
         }
     }
 
-    [ErrorOutcome(ErrorOutcome.Handled, Label = "Query failure surfaced as Result<int>.Err")]
-    public async Task<Result<int>> DeleteByIdRangeAsync(SourceId source, long minOwnerId, long maxOwnerId, CancellationToken cancellationToken = default)
+    [ErrorOutcome(ErrorOutcome.Handled, Label = "Query failure surfaced as Result<NonNegativeInt>.Err")]
+    public async Task<Result<NonNegativeInt>> DeleteByIdRangeAsync(SourceId source, OwnerId minOwnerId, OwnerId maxOwnerId, CancellationToken cancellationToken = default)
     {
         try
         {
@@ -125,15 +127,15 @@ public sealed class OwnerRepository : IOwnerRepository
             using var command = connection.CreateCommand();
             command.CommandText = "DELETE FROM owners WHERE source_id = @source AND owner_id BETWEEN @min_id AND @max_id;";
             command.Parameters.AddWithValue("@source", source.ToString());
-            command.Parameters.AddWithValue("@min_id", _registry.ToInternalId(new SourceProjectId(source, minOwnerId)));
-            command.Parameters.AddWithValue("@max_id", _registry.ToInternalId(new SourceProjectId(source, maxOwnerId)));
+            command.Parameters.AddWithValue("@min_id", _registry.ToInternalProjectId(new SourceProjectId(source, SiteProjectId.From(minOwnerId.Primitive))).Primitive.Value);
+            command.Parameters.AddWithValue("@max_id", _registry.ToInternalProjectId(new SourceProjectId(source, SiteProjectId.From(maxOwnerId.Primitive))).Primitive.Value);
 
             var rowsAffected = await command.ExecuteNonQueryAsync(cancellationToken);
-            return Result<int>.Ok(rowsAffected);
+            return Result<NonNegativeInt>.Ok(NonNegativeInt.From(PlainInt.From(Math.Max(0, rowsAffected))));
         }
         catch (SqliteException ex)
         {
-            return Result<int>.Err(DatabaseErrors.QueryFailed(nameof(DeleteByIdRangeAsync), ex));
+            return Result<NonNegativeInt>.Err(DatabaseErrors.QueryFailed(PlainString.From(nameof(DeleteByIdRangeAsync)), ex));
         }
     }
 
@@ -161,7 +163,7 @@ public sealed class OwnerRepository : IOwnerRepository
         }
         catch (SqliteException ex)
         {
-            return Result<IReadOnlyList<Owner>>.Err(DatabaseErrors.QueryFailed(nameof(GetAllAsync), ex));
+            return Result<IReadOnlyList<Owner>>.Err(DatabaseErrors.QueryFailed(PlainString.From(nameof(GetAllAsync)), ex));
         }
     }
 }

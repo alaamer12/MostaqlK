@@ -2,6 +2,7 @@ using MostaqlK.Core.Platform;
 using MostaqlK.Core.Sources;
 using MostaqlK.Services.Diagnostics;
 using MostaqlK.Types.Brands;
+using MostaqlK.Types.Primitives;
 using MostaqlK.UI.DesignSystem.BrandTokens;
 using MostaqlK.UI.PlatformComponents;
 using MostaqlK.UI.PlatformComponents.SourceRail;
@@ -129,7 +130,7 @@ public partial class AppSidebar : ContentView
         // AutomationId/click; plain Border + tap never surfaces one to Windows UI Automation).
         var glyph = new Label
         {
-            Text = item.Glyph,
+            Text = item.Glyph.Value,
             FontFamily = "TajawalBold",
             FontSize = 16,
             WidthRequest = 20,
@@ -140,7 +141,7 @@ public partial class AppSidebar : ContentView
 
         var title = new Label
         {
-            Text = item.TitleAr,
+            Text = item.TitleAr.Value,
             FontSize = 14,
             FontFamily = "Tajawal",
             VerticalOptions = LayoutOptions.Center,
@@ -172,8 +173,8 @@ public partial class AppSidebar : ContentView
             Margin = 0,
             FontFamily = "TajawalMedium",
         };
-        hit.AutomationId = $"Sidebar_Contribution_{item.Route}";
-        hit.Clicked += async (_, _) => await Core.Navigation.AppRoutes.NavigateAsync(new Core.Navigation.AppRoute(item.Route));
+        hit.AutomationId = $"Sidebar_Contribution_{item.Route.Value}";
+        hit.Clicked += async (_, _) => await Core.Navigation.AppRoutes.NavigateAsync(MostaqlK.Types.Brands.AppRoutePath.From(item.Route));
 
         var cell = new Grid();
         cell.Children.Add(border);
@@ -244,7 +245,7 @@ public partial class AppSidebar : ContentView
             return;
         }
 
-        using var _ = TraceScope.Begin("Sidebar_DarkModeToggle");
+        using var _ = TraceScope.Begin(PlainString.From("Sidebar_DarkModeToggle"));
         try
         {
             // Persist through the shared settings repository (global dark-mode key), the same one
@@ -304,7 +305,7 @@ public partial class AppSidebar : ContentView
     [MostaqlK.Core.ErrorOutcome(MostaqlK.Core.ErrorOutcome.Rethrown, Label = "Sidebar_ProjectsButton")]
     private void OnProjectsClicked(object? sender, EventArgs e)
     {
-        using var _ = TraceScope.Begin("Sidebar_ProjectsButton");
+        using var _ = TraceScope.Begin(PlainString.From("Sidebar_ProjectsButton"));
         try
         {
             ProjectsClicked?.Invoke(this, EventArgs.Empty);
@@ -320,7 +321,7 @@ public partial class AppSidebar : ContentView
     [MostaqlK.Core.ErrorOutcome(MostaqlK.Core.ErrorOutcome.Rethrown, Label = "Sidebar_AdvancedSearchButton")]
     private void OnAdvancedSearchClicked(object? sender, EventArgs e)
     {
-        using var _ = TraceScope.Begin("Sidebar_AdvancedSearchButton");
+        using var _ = TraceScope.Begin(PlainString.From("Sidebar_AdvancedSearchButton"));
         try
         {
             AdvancedSearchClicked?.Invoke(this, EventArgs.Empty);
@@ -337,7 +338,7 @@ public partial class AppSidebar : ContentView
     [MostaqlK.Core.ErrorOutcome(MostaqlK.Core.ErrorOutcome.Rethrown, Label = "Sidebar_SettingsButton")]
     private void OnSettingsClicked(object? sender, EventArgs e)
     {
-        using var _ = TraceScope.Begin("Sidebar_SettingsButton");
+        using var _ = TraceScope.Begin(PlainString.From("Sidebar_SettingsButton"));
         try
         {
             SettingsClicked?.Invoke(this, EventArgs.Empty);
@@ -353,7 +354,7 @@ public partial class AppSidebar : ContentView
     [MostaqlK.Core.ErrorOutcome(MostaqlK.Core.ErrorOutcome.Rethrown, Label = "Sidebar_AboutButton")]
     private void OnAboutClicked(object? sender, EventArgs e)
     {
-        using var _ = TraceScope.Begin("Sidebar_AboutButton");
+        using var _ = TraceScope.Begin(PlainString.From("Sidebar_AboutButton"));
         try
         {
             AboutClicked?.Invoke(this, EventArgs.Empty);

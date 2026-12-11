@@ -54,7 +54,7 @@ internal static class BrandIconContract
     /// this repo has been bitten by a vacuous-green assertion before.
     /// </para>
     /// </summary>
-    public static void Verify(Action<string, bool, string?> check, string root)
+    public static void Verify(Action<string, bool, string?> check, string root) // boundary: gate report callback + repo-root path strings
     {
         var images = Path.Combine(root, "apps", "maui", "Resources", "Images");
         var moduleTypes = ModuleTypes().Count();
@@ -68,7 +68,7 @@ internal static class BrandIconContract
 
         foreach (var module in Modules)
         {
-            var name = module.RailIconImageName;
+            var name = module.RailIconImageName.Value;
             check($"brand: {module.Id.ToString()} names the icon its toast art is built from",
                 !string.IsNullOrWhiteSpace(name), name ?? "null");
             if (string.IsNullOrWhiteSpace(name))
@@ -86,7 +86,7 @@ internal static class BrandIconContract
             // The hero area is a fixed box the shell stretches any image to fill (364x180 at 100%),
             // so the band cannot be generated from colors the way the badge can Ã¢â‚¬â€ it has to be cut by
             // hand. Requiring the file is what stops a new module shipping a distorted band.
-            var bannerName = module.ToastBannerImageName;
+            var bannerName = module.ToastBannerImageName.Value;
             check($"brand: {module.Id.ToString()} names its toast banner",
                 !string.IsNullOrWhiteSpace(bannerName) && bannerName == $"banner_{module.Id.ToString()}",
                 bannerName ?? "null");
@@ -101,10 +101,10 @@ internal static class BrandIconContract
     /// the module. A literal here would be a second, quieter source of truth that stops following a
     /// rename the moment one happens.
     /// </summary>
-    public static void VerifyNoHardcodedToastImages(Action<string, bool, string?> check, string root)
+    public static void VerifyNoHardcodedToastImages(Action<string, bool, string?> check, string root) // boundary: gate report callback + repo-root path strings
     {
         var declared = Modules
-            .SelectMany(m => new[] { m.RailIconImageName, m.ToastBannerImageName })
+            .SelectMany(m => new[] { m.RailIconImageName.Value, m.ToastBannerImageName.Value })
             .Where(n => !string.IsNullOrWhiteSpace(n))
             .Select(n => n!)
             .ToHashSet(StringComparer.OrdinalIgnoreCase);

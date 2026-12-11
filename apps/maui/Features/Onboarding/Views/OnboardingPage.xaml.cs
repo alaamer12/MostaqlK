@@ -1,6 +1,7 @@
 using System.ComponentModel;
 using MostaqlK.Core.Platform;
 using MostaqlK.Features.Onboarding.ViewModels;
+using MostaqlK.Types.Primitives;
 using MostaqlK.UI.PlatformComponents;
 
 namespace MostaqlK.Features.Onboarding.Views;
@@ -86,7 +87,7 @@ public partial class OnboardingPage : ContentPage
             return;
         }
 
-        ViewModel.SetPlatformEnabled(item, e.Value);
+        ViewModel.SetPlatformEnabled(item, PlainBool.From(e.Value));
         if (sw.IsToggled != item.IsEnabled)
         {
             _syncingPlatformSwitch = true;
@@ -254,8 +255,8 @@ public partial class OnboardingPage : ContentPage
     /// snapping the width/color of the step indicator instantly.</summary>
     private void UpdateStepDots(int currentStep, bool animate = true)
     {
-        var inactiveColor = MostaqlK.UI.DesignSystem.Tokens.ThemeTokens.Get("OnboardingDotInactive");
-        var activeColor = MostaqlK.UI.DesignSystem.Tokens.ThemeTokens.Get("OnboardingDotActive");
+        var inactiveColor = MostaqlK.UI.DesignSystem.Tokens.ThemeTokens.Get(PlainString.From("OnboardingDotInactive"));
+        var activeColor = MostaqlK.UI.DesignSystem.Tokens.ThemeTokens.Get(PlainString.From("OnboardingDotActive"));
         var dots = new[] { StepDot0, StepDot1, StepDot2, StepDot3, StepDot4, StepDot5 };
 
         for (var i = 0; i < dots.Length; i++)

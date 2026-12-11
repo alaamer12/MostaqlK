@@ -4,6 +4,7 @@ using MostaqlK.Core.Sources;
 using MostaqlK.Infrastructure.Database;
 using MostaqlK.Models;
 using MostaqlK.Types.Brands;
+using MostaqlK.Types.Primitives;
 
 namespace MostaqlK.Services;
 
@@ -38,9 +39,9 @@ public enum SnapshotFreshness
 }
 
 /// <summary>Whole-store totals carried alongside a snapshot so the footer never queries the DB either.</summary>
-public sealed record CountsSnapshot(int Tracked, int Unread, int Today)
+public sealed record CountsSnapshot(NonNegativeInt Tracked, NonNegativeInt Unread, NonNegativeInt Today)
 {
-    public static CountsSnapshot Zero { get; } = new(0, 0, 0);
+    public static CountsSnapshot Zero { get; } = new(NonNegativeInt.Zero, NonNegativeInt.Zero, NonNegativeInt.Zero);
 }
 
 /// <summary>
@@ -50,24 +51,21 @@ public sealed record CountsSnapshot(int Tracked, int Unread, int Today)
 /// </summary>
 public sealed record FeedItem
 {
-    /// <summary>Placeholder id of a Broken row — a real project id is never negative.</summary>
-    public const long BrokenSentinelId = -1;
-
     public required SourceId Source { get; init; }
-    public required long ProjectId { get; init; }
+    public SiteProjectId? ProjectId { get; init; }
     public required FeedRowState State { get; init; }
 
     /// <summary>The row's data once confirmed (dimmed while <see cref="FeedRowState.Stale"/>).</summary>
     public ProjectSummary? Summary { get; init; }
 
     /// <summary>Honest failure copy shown by a <see cref="FeedRowState.Broken"/> placeholder.</summary>
-    public string? ErrorMessage { get; init; }
+    public DiagnosticMessage? ErrorMessage { get; init; }
 
-    public bool IsUnread => Summary?.IsUnread ?? false;
+    public PlainBool IsUnread => Summary?.IsUnread ?? PlainBool.False;
 
-    /// <summary>Skeleton rows get distinct negative ids so a diff-apply never collides them with real projects.</summary>
-    public static FeedItem Provisional(SourceId source, int skeletonIndex) =>
-        new() { Source = source, ProjectId = -100 - skeletonIndex, State = FeedRowState.Provisional };
+    /// <summary>Skeleton row with no project identity.</summary>
+    public static FeedItem Provisional(SourceId source) =>
+        new() { Source = source, ProjectId = null, State = FeedRowState.Provisional };
 
     public static FeedItem ConfirmedProject(ProjectSummary summary) =>
         new() { Source = summary.Source, ProjectId = summary.ProjectId, State = FeedRowState.Confirmed, Summary = summary };
@@ -75,8 +73,8 @@ public sealed record FeedItem
     public static FeedItem StaleProject(ProjectSummary summary) =>
         new() { Source = summary.Source, ProjectId = summary.ProjectId, State = FeedRowState.Stale, Summary = summary };
 
-    public static FeedItem Broken(SourceId source, string message) =>
-        new() { Source = source, ProjectId = BrokenSentinelId, State = FeedRowState.Broken, ErrorMessage = message };
+    public static FeedItem Broken(SourceId source, DiagnosticMessage message) =>
+        new() { Source = source, ProjectId = null, State = FeedRowState.Broken, ErrorMessage = message };
 }
 
 /// <summary>
@@ -92,30 +90,30 @@ public sealed record FeedSnapshot
     public required CountsSnapshot Counts { get; init; }
 
     /// <summary>Monotonic per-source batch counter; 0 = provisional shell, ≥1 = a real apply.</summary>
-    public required long Generation { get; init; }
+    public required NonNegativeLong Generation { get; init; }
 
-    /// <summary>UTC stamp of the apply that produced this snapshot (the plan's "Instant StampedAt" — .NET has no Instant; DateTimeOffset UTC is the canonical stand-in).</summary>
-    public required DateTimeOffset StampedAt { get; init; }
+    /// <summary>UTC stamp of the apply that produced this snapshot.</summary>
+    public required UtcTimestamp StampedAt { get; init; }
 
     public required SnapshotFreshness Freshness { get; init; }
 
     /// <summary>The active search term this snapshot answers (null = the recent list).</summary>
-    public string? Query { get; init; }
+    public QueryString? Query { get; init; }
 
     /// <summary>Pass-level failure copy (query failed ⇒ the snapshot is a Broken page with retry, never a blank list).</summary>
-    public string? Error { get; init; }
+    public DiagnosticMessage? Error { get; init; }
 
-    public bool IsProvisional => Generation == 0 && Error is null;
+    public PlainBool IsProvisional => PlainBool.From(Generation.Value == 0 && Error is null);
 
     /// <summary>Peek-time freshness reclassification — pure arithmetic on the stamp, never a query.</summary>
-    public FeedSnapshot ReclassifiedAt(DateTimeOffset now, TimeSpan staleAfter)
+    public FeedSnapshot ReclassifiedAt(UtcTimestamp now, TimeSpan staleAfter)
     {
         if (Freshness == SnapshotFreshness.Cold)
         {
             return this;
         }
 
-        var want = now - StampedAt > staleAfter ? SnapshotFreshness.Stale : SnapshotFreshness.Fresh;
+        var want = now.Primitive.Value - StampedAt.Primitive.Value > staleAfter ? SnapshotFreshness.Stale : SnapshotFreshness.Fresh;
         return want == Freshness ? this : this with { Freshness = want };
     }
 }
@@ -130,13 +128,13 @@ public sealed record FeedSnapshot
 /// </summary>
 public interface ISourceFeedDataProvider
 {
-    public Task<Result<IReadOnlyList<ProjectSummary>>> GetRecentAsync(SourceId source, int limit, CancellationToken cancellationToken);
+    public Task<Result<IReadOnlyList<ProjectSummary>>> GetRecentAsync(SourceId source, PositiveInt limit, CancellationToken cancellationToken);
 
-    public Task<Result<IReadOnlyList<ProjectSummary>>> SearchAsync(SourceId source, string query, int limit, CancellationToken cancellationToken);
+    public Task<Result<IReadOnlyList<ProjectSummary>>> SearchAsync(SourceId source, QueryString query, PositiveInt limit, CancellationToken cancellationToken);
 
-    public Task<Result<(int Tracked, int Unread)>> CountTrackedAsync(SourceId source, CancellationToken cancellationToken);
+    public Task<Result<(NonNegativeInt Tracked, NonNegativeInt Unread)>> CountTrackedAsync(SourceId source, CancellationToken cancellationToken);
 
-    public Task<Result<int>> CountAddedTodayAsync(SourceId source, CancellationToken cancellationToken);
+    public Task<Result<NonNegativeInt>> CountAddedTodayAsync(SourceId source, CancellationToken cancellationToken);
 }
 
 /// <summary>
@@ -148,26 +146,26 @@ public interface ISourceFeedDataProvider
 public sealed class RepositorySourceFeedDataProvider : ISourceFeedDataProvider
 {
     private readonly IProjectRepository _projects;
-    private readonly Func<SourceId, string, int, CancellationToken, Task<Result<IReadOnlyList<ProjectSummary>>>> _search;
+    private readonly Func<SourceId, QueryString, PositiveInt, CancellationToken, Task<Result<IReadOnlyList<ProjectSummary>>>> _search;
 
     public RepositorySourceFeedDataProvider(
         IProjectRepository projects,
-        Func<SourceId, string, int, CancellationToken, Task<Result<IReadOnlyList<ProjectSummary>>>> search)
+        Func<SourceId, QueryString, PositiveInt, CancellationToken, Task<Result<IReadOnlyList<ProjectSummary>>>> search)
     {
         _projects = projects;
         _search = search;
     }
 
-    public Task<Result<IReadOnlyList<ProjectSummary>>> GetRecentAsync(SourceId source, int limit, CancellationToken cancellationToken) =>
+    public Task<Result<IReadOnlyList<ProjectSummary>>> GetRecentAsync(SourceId source, PositiveInt limit, CancellationToken cancellationToken) =>
         _projects.GetRecentAsync(source, limit, cancellationToken);
 
-    public Task<Result<IReadOnlyList<ProjectSummary>>> SearchAsync(SourceId source, string query, int limit, CancellationToken cancellationToken) =>
+    public Task<Result<IReadOnlyList<ProjectSummary>>> SearchAsync(SourceId source, QueryString query, PositiveInt limit, CancellationToken cancellationToken) =>
         _search(source, query, limit, cancellationToken);
 
-    public Task<Result<(int Tracked, int Unread)>> CountTrackedAsync(SourceId source, CancellationToken cancellationToken) =>
+    public Task<Result<(NonNegativeInt Tracked, NonNegativeInt Unread)>> CountTrackedAsync(SourceId source, CancellationToken cancellationToken) =>
         _projects.CountTrackedAsync(source, cancellationToken);
 
-    public Task<Result<int>> CountAddedTodayAsync(SourceId source, CancellationToken cancellationToken) =>
+    public Task<Result<NonNegativeInt>> CountAddedTodayAsync(SourceId source, CancellationToken cancellationToken) =>
         _projects.CountAddedTodayAsync(source, cancellationToken);
 }
 
@@ -198,10 +196,10 @@ public sealed class RepositorySourceFeedDataProvider : ISourceFeedDataProvider
 public sealed class SourceFeedStore
 {
     /// <summary>Hard bound on the recent page the store asks the provider for (same 100 the feed always used).</summary>
-    public const int RecentPageLimit = 100;
+    public static PositiveInt RecentPageLimit { get; } = PositiveInt.From(PlainInt.From(100));
 
     /// <summary>Hard bound on the FTS page (the raw <c>MATCH</c> result set was unbounded before this wave).</summary>
-    public const int SearchPageLimit = 50;
+    public static PositiveInt SearchPageLimit { get; } = PositiveInt.From(PlainInt.From(50));
 
     /// <summary>Burst window: refresh requests arriving within this quiet period collapse into ONE query pass / apply.</summary>
     public static readonly TimeSpan CoalesceWindow = TimeSpan.FromMilliseconds(60);
@@ -213,21 +211,21 @@ public sealed class SourceFeedStore
     public static readonly TimeSpan PeerPrefetchTtl = TimeSpan.FromSeconds(30);
 
     /// <summary>Number of Provisional skeleton rows a cold shell paints (roughly a viewport of cards).</summary>
-    public const int ProvisionalSkeletonRows = 5;
+    public static PositiveInt ProvisionalSkeletonRows { get; } = PositiveInt.From(PlainInt.From(5));
 
     private readonly ISourceFeedDataProvider _data;
     private readonly IReadOnlyList<SourceId> _sources;
     private readonly Action<Action> _marshal;
-    private readonly Func<DateTimeOffset> _clock;
+    private readonly Func<UtcTimestamp> _clock;
     private readonly TimeSpan _staleAfter;
-    private readonly Action<string, Exception?>? _faultSink;
+    private readonly Action<PlainString, Exception?>? _faultSink;
 
     /// <summary>
     /// FEED BUG HUNT (2026-11-01, dev74): optional diagnostics sink for the <c>FeedDiag.*</c>
     /// checkpoints. Null in headless hosts (ParserTests builds this file too and must stay silent);
     /// the app wires it to <c>InteractionLogger.Mark</c>. Remove with the hunt.
     /// </summary>
-    private readonly Action<string, string, object?>? _diag;
+    private readonly Action<PlainString, PlainString, object?>? _diag;
     private readonly ConcurrentDictionary<SourceId, SourceState> _states = new();
     private readonly object _prefetchGate = new();
     private CancellationTokenSource? _prefetchCts;
@@ -242,16 +240,16 @@ public sealed class SourceFeedStore
         ISourceFeedDataProvider data,
         IReadOnlyList<SourceId> sources,
         Action<Action>? marshal = null,
-        Func<DateTimeOffset>? clock = null,
+        Func<UtcTimestamp>? clock = null,
         TimeSpan? staleAfter = null,
-        Action<string, Exception?>? faultSink = null,
-        Action<string, string, object?>? diag = null)
+        Action<PlainString, Exception?>? faultSink = null,
+        Action<PlainString, PlainString, object?>? diag = null)
     {
         _data = data;
         _sources = sources;
         // Default marshal is identity (headless/test hosts); the app passes the dispatcher post.
         _marshal = marshal ??= action => action();
-        _clock = clock ??= () => DateTimeOffset.UtcNow;
+        _clock = clock ??= () => UtcTimestamp.Now();
         _staleAfter = staleAfter ?? DefaultStaleAfter;
         _faultSink = faultSink;
         _diag = diag;
@@ -262,7 +260,7 @@ public sealed class SourceFeedStore
     {
         try
         {
-            _diag?.Invoke(checkpoint, variant, data);
+            _diag?.Invoke(PlainString.From(checkpoint), PlainString.From(variant), data);
         }
         catch
         {
@@ -295,8 +293,10 @@ public sealed class SourceFeedStore
     }
 
     /// <summary>The generation currently authoritative for a source (0 before any pass applied).</summary>
-    public long CurrentGeneration(SourceId source) =>
-        _states.TryGetValue(source, out var state) ? Volatile.Read(ref state.Generation) : 0;
+    public NonNegativeLong CurrentGeneration(SourceId source) =>
+        _states.TryGetValue(source, out var state)
+            ? state.Generation
+            : NonNegativeLong.Zero;
 
     // -----------------------------------------------------------------
     // Writer surface — off the click path, coalesced, generation-guarded
@@ -309,17 +309,17 @@ public sealed class SourceFeedStore
     /// even if the provider ignores cancellation) and cancels the outstanding warm-peer prefetch.
     /// Returns the task that finishes when the batch loop goes quiet again.
     /// </summary>
-    public Task RefreshAsync(SourceId source, string? query = null, CancellationToken cancellationToken = default) =>
+    public Task RefreshAsync(SourceId source, QueryString? query = null, CancellationToken cancellationToken = default) =>
         RefreshCoreAsync(source, query, cancellationToken, background: false);
 
     /// <summary>Internal form: <paramref name="background"/> marks warm-peer prefetch (never cancels the interactive chain, never chains another prefetch).</summary>
-    private Task RefreshCoreAsync(SourceId source, string? query, CancellationToken cancellationToken, bool background)
+    private Task RefreshCoreAsync(SourceId source, QueryString? query, CancellationToken cancellationToken, bool background)
     {
         Diag("FeedDiag.Request", background ? "BG" : "UI", new
         {
             source = source.ToString(),
-            query,
-            gen = CurrentGeneration(source),
+            query = query?.ToString(),
+            gen = CurrentGeneration(source).Value,
             snapItems = Peek(source)?.Items.Count ?? -1,
             loopRunning = StateFor(source).BatchLoop is { IsCompleted: false },
         });
@@ -329,10 +329,10 @@ public sealed class SourceFeedStore
         {
             state.RequestedQuery = query;
             state.CallerToken = cancellationToken;
-            state.BatchRequested = true;
+            state.BatchRequested = PlainBool.True;
             if (!background)
             {
-                state.UserRequested = true;
+                state.UserRequested = PlainBool.True;
 
                 // Supersession of an in-flight pass: kill its token now so the running queries
                 // stop early; the batch loop (already awake through BatchRequested) starts the
@@ -392,7 +392,7 @@ public sealed class SourceFeedStore
     /// unread flag (no flicker). Re-publishes the snapshot under the SAME generation (an overlay,
     /// not a new batch), so renderers reconcile by id without churn.
     /// </summary>
-    public void ApplyOptimisticRead(SourceId source, long projectId)
+    public void ApplyOptimisticRead(SourceId source, SiteProjectId projectId)
     {
         var state = StateFor(source);
         lock (state.Gate)
@@ -401,17 +401,17 @@ public sealed class SourceFeedStore
             Diag("FeedDiag.OptimisticRead", "A", new
             {
                 source = source.ToString(),
-                projectId,
-                gen = Volatile.Read(ref state.Generation),
+                projectId = projectId.Primitive.Value,
+                gen = state.Generation.Value,
                 snapItems = state.Snapshot?.Items.Count ?? -1,
             });
             state.OptimisticReads.Add(projectId);
             if (state.Snapshot is { } snapshot)
             {
-                var wasUnread = snapshot.Items.Any(item => item.ProjectId == projectId && item.IsUnread);
+                var wasUnread = snapshot.Items.Any(item => item.ProjectId == projectId && item.IsUnread.Value);
                 var items = ApplyOverlay(snapshot.Items, projectId);
                 var counts = wasUnread
-                    ? snapshot.Counts with { Unread = Math.Max(0, snapshot.Counts.Unread - 1) }
+                    ? snapshot.Counts with { Unread = NonNegativeInt.From(PlainInt.From(Math.Max(0, snapshot.Counts.Unread.Value - 1))) }
                     : snapshot.Counts;
                 PublishLocked(state, snapshot with { Items = items, Counts = counts });
             }
@@ -446,7 +446,7 @@ public sealed class SourceFeedStore
                     }
 
                     var existing = Peek(peer);
-                    if (existing is { Generation: > 0 } && _clock() - existing.StampedAt < PeerPrefetchTtl)
+                    if (existing is { Generation.Value: > 0 } && _clock().Primitive.Value - existing.StampedAt.Primitive.Value < PeerPrefetchTtl)
                     {
                         continue; // already hot — don't spend the shared DB budget
                     }
@@ -461,7 +461,7 @@ public sealed class SourceFeedStore
                     }
                     catch (Exception ex)
                     {
-                        _faultSink?.Invoke("SourceFeedStore.PrefetchPeers", ex);
+                        _faultSink?.Invoke(PlainString.From("SourceFeedStore.PrefetchPeers"), ex);
                     }
                 }
             }
@@ -494,17 +494,24 @@ public sealed class SourceFeedStore
         /// <summary>The swapped pointer — volatile so lock-free readers see whole immutable snapshots.</summary>
         public volatile FeedSnapshot? Snapshot;
 
-        public long Generation;
+        /// <summary>Raw monotonic batch counter behind <see cref="Generation"/> (0 = provisional shell, ≥1 = a real apply).</summary>
+        private long generation;
+
+        /// <summary>The current batch counter, read atomically for the generation-checked apply guard.</summary>
+        public NonNegativeLong Generation => NonNegativeLong.From(PlainLong.From(Volatile.Read(ref generation)));
+
+        /// <summary>Advances the counter and returns the new generation (callers hold <c>Gate</c>).</summary>
+        public NonNegativeLong IncrementGeneration() => NonNegativeLong.From(PlainLong.From(++generation));
 
         /// <summary>The query of the newest pending request (last-wins inside the coalesce window).</summary>
-        public string? RequestedQuery;
+        public QueryString? RequestedQuery;
 
         public CancellationToken CallerToken;
 
-        public bool BatchRequested;
+        public PlainBool BatchRequested;
 
         /// <summary>True while the newest queued request is user intent (vs warm-peer prefetch).</summary>
-        public bool UserRequested;
+        public PlainBool UserRequested;
 
         public Task? BatchLoop;
 
@@ -512,7 +519,7 @@ public sealed class SourceFeedStore
         public CancellationTokenSource? RunCts;
 
         /// <summary>Project ids optimistically marked read whose DB write may not have landed yet — refine passes re-apply the overlay so unread never flickers back.</summary>
-        public readonly HashSet<long> OptimisticReads = [];
+        public readonly HashSet<SiteProjectId> OptimisticReads = [];
     }
 
     private SourceState StateFor(SourceId source) =>
@@ -528,14 +535,14 @@ public sealed class SourceFeedStore
     {
         while (true)
         {
-            string? query;
+            QueryString? query;
             long generation;
             CancellationToken passToken;
             bool userInitiated;
 
             lock (state.Gate)
             {
-                if (!state.BatchRequested)
+                if (!state.BatchRequested.Value)
                 {
                     state.BatchLoop = null;
                     return;
@@ -561,15 +568,15 @@ public sealed class SourceFeedStore
             CancellationTokenSource passCts;
             lock (state.Gate)
             {
-                if (!state.BatchRequested)
+                if (!state.BatchRequested.Value)
                 {
                     state.BatchLoop = null;
                     return;
                 }
 
                 query = state.RequestedQuery;
-                userInitiated = state.UserRequested;
-                generation = ++state.Generation;
+                userInitiated = state.UserRequested.Value;
+                generation = state.IncrementGeneration().Value;
 
                 // Supersession of anything still running under the previous token, then install
                 // this pass's token: the next user request cancels THIS one.
@@ -577,8 +584,8 @@ public sealed class SourceFeedStore
                 passCts = state.RunCts = new CancellationTokenSource();
                 passToken = CancellationTokenSource.CreateLinkedTokenSource(passCts.Token, state.CallerToken).Token;
 
-                state.BatchRequested = false;
-                state.UserRequested = false;
+                state.BatchRequested = PlainBool.False;
+                state.UserRequested = PlainBool.False;
             }
 
             try
@@ -591,7 +598,7 @@ public sealed class SourceFeedStore
             }
             catch (Exception ex)
             {
-                _faultSink?.Invoke("SourceFeedStore.BatchLoop", ex);
+                _faultSink?.Invoke(PlainString.From("SourceFeedStore.BatchLoop"), ex);
             }
         }
     }
@@ -602,7 +609,7 @@ public sealed class SourceFeedStore
     /// DROPPED (never applied) when the pass was superseded — the formal generation-checked batch
     /// apply that replaced the old <c>_loadRequestToken</c> guard.
     /// </summary>
-    private async Task RunPassAsync(SourceState state, SourceId source, string? query, long generation, CancellationToken token, bool userInitiated)
+    private async Task RunPassAsync(SourceState state, SourceId source, QueryString? query, long generation, CancellationToken token, bool userInitiated)
     {
         // Stale-while-revalidate: a refine pass over existing confirmed rows dims them FIRST,
         // so the UI shows "waiting for refine" instead of freezing on the old paint.
@@ -610,7 +617,7 @@ public sealed class SourceFeedStore
         lock (state.Gate)
         {
             before = state.Snapshot;
-            if (before is { Generation: > 0, Error: null } && before.Query == query && before.Items.Count > 0)
+            if (before is { Generation.Value: > 0, Error: null } && before.Query == query && before.Items.Count > 0)
             {
                 PublishLocked(state, DimToStale(before));
             }
@@ -618,13 +625,13 @@ public sealed class SourceFeedStore
 
         var listTask = query is null
             ? _data.GetRecentAsync(source, RecentPageLimit, token)
-            : _data.SearchAsync(source, query, SearchPageLimit, token);
+            : _data.SearchAsync(source, query.Value, SearchPageLimit, token);
         var todayTask = _data.CountAddedTodayAsync(source, token);
         var trackedTask = query is null ? _data.CountTrackedAsync(source, token) : null;
 
         var list = await listTask;
         var today = await todayTask;
-        Result<(int Tracked, int Unread)>? tracked = trackedTask is null ? null : await trackedTask;
+        Result<(NonNegativeInt Tracked, NonNegativeInt Unread)>? tracked = trackedTask is null ? null : await trackedTask;
 
         // FEED BUG HUNT (dev74): what the DB actually answered, recorded OUTSIDE the gate so the
         // query truth is visible even when the apply below is dropped as superseded.
@@ -632,45 +639,46 @@ public sealed class SourceFeedStore
         {
             source = source.ToString(),
             gen = generation,
-            query,
+            query = query?.ToString(),
             userInitiated,
-            listError = list.IsError ? list.Error.ExternalMessage : null,
-            listCount = list.IsOk ? list.Value.Count : -1,
-            head = list.IsOk ? list.Value.Take(3).Select(static s => s.ProjectId).ToArray() : Array.Empty<long>(),
+            listError = list.IsError.Value ? list.Error.ExternalMessage.Value : null,
+            listCount = list.IsOk.Value ? list.Value.Count : -1,
+            head = list.IsOk.Value ? list.Value.Take(3).Select(static s => s.ProjectId.Primitive.Value).ToArray() : Array.Empty<long>(),
         });
 
         // ---- generation-checked apply: a superseded batch is dropped, never painted ----
         lock (state.Gate)
         {
-            if (Volatile.Read(ref state.Generation) != generation || token.IsCancellationRequested)
+            if (state.Generation.Value != generation || token.IsCancellationRequested)
             {
                 Diag("FeedDiag.PassDropped", "A", new
                 {
                     source = source.ToString(),
                     gen = generation,
-                    currentGen = Volatile.Read(ref state.Generation),
+                    currentGen = state.Generation.Value,
                     cancelled = token.IsCancellationRequested,
                 });
                 return;
             }
 
-            if (list.IsError)
+            if (list.IsError.Value)
             {
+                var errorMessage = DiagnosticMessage.From(list.Error.ExternalMessage);
                 // Broken page state: the LIST still exists — prior rows survive dimmed (if any),
                 // plus the honest error copy a renderer shows with its retry affordance.
-                var retained = before is { Generation: > 0, Items.Count: > 0 }
+                var retained = before is { Generation.Value: > 0, Items.Count: > 0 }
                     ? DimToStale(before).Items
-                    : new List<FeedItem> { FeedItem.Broken(source, list.Error.ExternalMessage) };
+                    : new List<FeedItem> { FeedItem.Broken(source, errorMessage) };
                 PublishLocked(state, new FeedSnapshot
                 {
                     Source = source,
                     Items = retained,
                     Counts = before?.Counts ?? CountsSnapshot.Zero,
-                    Generation = generation,
+                    Generation = NonNegativeLong.From(PlainLong.From(generation)),
                     StampedAt = _clock(),
                     Freshness = SnapshotFreshness.Fresh,
                     Query = query,
-                    Error = list.Error.ExternalMessage,
+                    Error = errorMessage,
                 });
             }
             else
@@ -685,12 +693,12 @@ public sealed class SourceFeedStore
                 // output — that would re-flicker the row on the following pass).
                 if (state.OptimisticReads.Count > 0)
                 {
-                    var dbRead = list.Value.Where(static s => !s.IsUnread).Select(static s => s.ProjectId).ToHashSet();
+                    var dbRead = list.Value.Where(static s => !s.IsUnread.Value).Select(static s => s.ProjectId).ToHashSet();
                     state.OptimisticReads.RemoveWhere(id => dbRead.Contains(id));
 
                     for (int i = 0; i < items.Count; i++)
                     {
-                        if (items[i].Summary is { IsUnread: true } unread && state.OptimisticReads.Contains(unread.ProjectId))
+                        if (items[i].Summary is { IsUnread.Value: true } unread && state.OptimisticReads.Contains(unread.ProjectId))
                         {
                             items[i] = items[i] with { Summary = CloneRead(unread) };
                         }
@@ -698,7 +706,7 @@ public sealed class SourceFeedStore
                 }
 
                 var counts = before?.Counts ?? CountsSnapshot.Zero;
-                if (tracked is { } trackedResult && trackedResult.IsOk)
+                if (tracked is { } trackedResult && trackedResult.IsOk.Value)
                 {
                     // The DB's unread total still counts rows whose mark-read write is deferred (or
                     // whose overlay was just applied); subtract the outstanding overlays so the
@@ -706,11 +714,11 @@ public sealed class SourceFeedStore
                     counts = counts with
                     {
                         Tracked = trackedResult.Value.Tracked,
-                        Unread = Math.Max(0, trackedResult.Value.Unread - state.OptimisticReads.Count),
+                        Unread = NonNegativeInt.From(PlainInt.From(Math.Max(0, trackedResult.Value.Unread.Value - state.OptimisticReads.Count))),
                     };
                 }
 
-                if (today.IsOk)
+                if (today.IsOk.Value)
                 {
                     counts = counts with { Today = today.Value };
                 }
@@ -720,7 +728,7 @@ public sealed class SourceFeedStore
                     Source = source,
                     Items = items,
                     Counts = counts,
-                    Generation = generation,
+                    Generation = NonNegativeLong.From(PlainLong.From(generation)),
                     StampedAt = _clock(),
                     Freshness = SnapshotFreshness.Fresh,
                     Query = query,
@@ -766,20 +774,20 @@ public sealed class SourceFeedStore
             SkillsText = summary.SkillsText,
             Description = summary.Description,
             ProjectStatus = summary.ProjectStatus,
-            IsUnread = false,
+            IsUnread = PlainBool.False,
             EnrichmentStatus = summary.EnrichmentStatus,
             DiscoveredAt = summary.DiscoveredAt,
             EnrichedAt = summary.EnrichedAt,
         };
     }
 
-    private static IReadOnlyList<FeedItem> ApplyOverlay(IReadOnlyList<FeedItem> items, long projectId)
+    private static IReadOnlyList<FeedItem> ApplyOverlay(IReadOnlyList<FeedItem> items, SiteProjectId projectId)
     {
         var changed = false;
         var next = new List<FeedItem>(items.Count);
         foreach (var item in items)
         {
-            if (item.ProjectId == projectId && item.Summary is { IsUnread: true } summary)
+            if (item.ProjectId == projectId && item.Summary is { IsUnread.Value: true } summary)
             {
                 next.Add(item with { Summary = CloneRead(summary) });
                 changed = true;
@@ -793,14 +801,14 @@ public sealed class SourceFeedStore
         return changed ? next : items;
     }
 
-    private static FeedSnapshot BuildProvisionalShell(SourceId source, string? query) =>
+    private static FeedSnapshot BuildProvisionalShell(SourceId source, QueryString? query) =>
         new()
         {
             Source = source,
-            Items = Enumerable.Range(0, ProvisionalSkeletonRows).Select(i => FeedItem.Provisional(source, i)).ToList(),
+            Items = Enumerable.Range(0, ProvisionalSkeletonRows.Value).Select(_ => FeedItem.Provisional(source)).ToList(),
             Counts = CountsSnapshot.Zero,
-            Generation = 0,
-            StampedAt = DateTimeOffset.MinValue,
+            Generation = NonNegativeLong.Zero,
+            StampedAt = UtcTimestamp.From(UtcInstant.From(DateTimeOffset.MinValue)),
             Freshness = SnapshotFreshness.Cold,
             Query = query,
         };
@@ -814,12 +822,12 @@ public sealed class SourceFeedStore
         Diag("FeedDiag.Publish", snapshot.Query is null ? "recent" : "search", new
         {
             source = snapshot.Source.ToString(),
-            gen = snapshot.Generation,
-            query = snapshot.Query,
+            gen = snapshot.Generation.Value,
+            query = snapshot.Query?.ToString(),
             items = snapshot.Items.Count,
-            provisional = snapshot.IsProvisional,
+            provisional = snapshot.IsProvisional.Value,
             freshness = snapshot.Freshness.ToString(),
-            error = snapshot.Error,
+            error = snapshot.Error?.ToString(),
             subs = SnapshotUpdated is null ? 0 : SnapshotUpdated.GetInvocationList().Length,
         });
         var handler = SnapshotUpdated;
@@ -836,7 +844,7 @@ public sealed class SourceFeedStore
             }
             catch (Exception ex)
             {
-                _faultSink?.Invoke("SourceFeedStore.SnapshotUpdated", ex);
+                _faultSink?.Invoke(PlainString.From("SourceFeedStore.SnapshotUpdated"), ex);
             }
         });
     }

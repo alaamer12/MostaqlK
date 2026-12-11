@@ -1,4 +1,5 @@
 using MostaqlK.Core.Sources;
+using MostaqlK.Types.Primitives;
 
 namespace MostaqlK.UI.PlatformComponents.SourceRail;
 
@@ -19,12 +20,12 @@ public static class SourceGlyphImage
 {
     /// <summary>The descriptor's baked tile icon, or <c>null</c> (no name set / file missing).</summary>
     public static ImageSource? TryLoad(ISourceDescriptor? descriptor) =>
-        descriptor?.RailIconImageName is { Length: > 0 } baseName ? TryLoad(baseName) : null;
+        descriptor?.RailIconImageName is { } baseName ? TryLoad(baseName) : null;
 
     /// <summary>Baked raster for a resource base name (e.g. <c>"icon_mostaql"</c>), or <c>null</c>.</summary>
-    public static ImageSource? TryLoad(string imageBaseName)
+    public static ImageSource? TryLoad(PlainString imageBaseName)
     {
-        var fullPath = Path.Combine(AppContext.BaseDirectory, $"{imageBaseName}.scale-200.png");
+        var fullPath = Path.Combine(AppContext.BaseDirectory, $"{imageBaseName.Value}.scale-200.png");
         return File.Exists(fullPath) ? ImageSource.FromFile(fullPath) : null;
     }
 }

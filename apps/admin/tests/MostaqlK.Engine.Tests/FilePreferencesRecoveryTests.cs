@@ -40,12 +40,12 @@ public sealed class FilePreferencesRecoveryTests
             // still on disk byte-for-byte: a blocked write must never destroy recoverable settings.
             Assert.Equal(1, parseFaults);
             Assert.Contains(@"""theme"":""dark""", File.ReadAllText(path), StringComparison.Ordinal);
-            Assert.False(preferences.TryReload());
+            Assert.False(preferences.TryReload().Value);
             Assert.Equal(2, parseFaults);
 
             File.WriteAllText(path, """{"system":{"theme":"dark"}}""");
 
-            Assert.True(preferences.TryReload());
+            Assert.True(preferences.TryReload().Value);
             Assert.Equal("dark", preferences.Get("theme", "light", "system"));
             preferences.Set("sidebar", "collapsed", "system");
             Assert.Null(preferences.LastError);

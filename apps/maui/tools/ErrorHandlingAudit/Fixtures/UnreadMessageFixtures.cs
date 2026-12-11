@@ -4,6 +4,7 @@ namespace ErrorHandlingAudit.Fixtures;
 
 internal static class UnreadMessageCompliant1
 {
+    // boundary: audit fixture mirrors app-shaped raw-string signatures
     internal static string Present(MostaqlK.Core.DomainError error)
     {
         // Simulates binding into LabelWithSubText.
@@ -31,6 +32,7 @@ internal static class UnreadMessageViolation1
 // VIOLATION #2 — only InternalMessage is used; ExternalMessage/FixMessage dropped.
 internal static class UnreadMessageViolation2
 {
+    // boundary: audit fixture mirrors app-shaped raw-string signatures
     internal static string Present(MostaqlK.Core.DomainError error)
     {
         return error.InternalMessage;

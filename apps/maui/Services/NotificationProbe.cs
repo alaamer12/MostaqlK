@@ -27,23 +27,23 @@ public static class NotificationProbe
 {
     public const string Argument = "--test-toast";
 
-    public static bool IsRequested(string[] args) =>
+    public static PlainBool IsRequested(IReadOnlyList<PlainString> args) =>
 #if DEBUG
-        args is not null && Array.Exists(args, a => string.Equals(a, Argument, StringComparison.OrdinalIgnoreCase));
+        PlainBool.From(args.Any(a => string.Equals(a.Value, Argument, StringComparison.OrdinalIgnoreCase)));
 #else
-        false;
+        PlainBool.False;
 #endif
 
     /// <summary>
     /// Which source to pretend produced it: <c>--test-toast nafezly</c>, or the source the app is
     /// currently projecting when no name follows the flag.
     /// </summary>
-    public static SourceId RequestedSource(string[] args, SourceId activeSource)
+    public static SourceId RequestedSource(IReadOnlyList<PlainString> args, SourceId activeSource)
     {
-        for (var i = 0; i < args.Length - 1; i++)
+        for (var i = 0; i < args.Count - 1; i++)
         {
-            if (string.Equals(args[i], Argument, StringComparison.OrdinalIgnoreCase)
-                && SourceId.TryFrom(PlainString.From(args[i + 1]), out var named))
+            if (string.Equals(args[i].Value, Argument, StringComparison.OrdinalIgnoreCase)
+                && SourceId.TryFrom(PlainString.From(args[i + 1].Value), out var named))
             {
                 return named;
             }
@@ -56,7 +56,7 @@ public static class NotificationProbe
     /// Sends one synthetic project. Returns false (and logs why) rather than throwing: a probe that
     /// faults must not take the app down with it.
     /// </summary>
-    public static async Task<bool> RunAsync(
+    public static async Task<PlainBool> RunAsync(
         INotificationDispatcher? dispatcher,
         NotificationGrouper? grouper,
         ISourceDescriptor? descriptor,
@@ -65,42 +65,42 @@ public static class NotificationProbe
     {
         if (dispatcher is null)
         {
-            InteractionLogger.Mark("NotificationProbe.Run", "B", "no-dispatcher");
-            return false;
+            InteractionLogger.Mark(PlainString.From("NotificationProbe.Run"), PlainString.From("B"), "no-dispatcher");
+            return PlainBool.False;
         }
 
-        var site = descriptor?.Domain ?? source.ToString();
+        var site = descriptor?.Domain.ToString() ?? source.ToString();
         var project = new ProjectSummary
         {
             Source = source,
-            ProjectId = 1,
-            Title = "إشعار تجريبي — تحقق من الشعار والنطاق العلوي",
-            Url = $"https://{site}/project/1",
-            ClientName = "ToastLab",
-            Description = "مشروع اصطناعي يمر بمسار الإشعارات الحقيقي داخل التطبيق للتأكد من دقة المسارات.",
+            ProjectId = SiteProjectId.From(PlainLong.From(1)),
+            Title = ProjectTitle.From(PlainString.From("إشعار تجريبي — تحقق من الشعار والنطاق العلوي")),
+            Url = ProjectUrl.From(PlainString.From($"https://{site}/project/1")),
+            ClientName = PlainString.From("ToastLab"),
+            Description = PlainString.From("مشروع اصطناعي يمر بمسار الإشعارات الحقيقي داخل التطبيق للتأكد من دقة المسارات."),
         };
 
         try
         {
             // The two branches stay apart because Result throws when Error is read on an ok value.
             var result = await dispatcher.NotifyNewProjectsAsync([project], cancellationToken);
-            if (result.IsOk)
+            if (result.IsOk.Value)
             {
                 // Grouping is on by default and its mode may wait for the minute boundary, which would
                 // make a dev probe a minute-long wait. FlushNow is the same path the app shutdown uses,
                 // so nothing is bypassed — only the clock is.
                 grouper?.FlushNow();
-                InteractionLogger.Mark("NotificationProbe.Run", "A", new { Source = source.ToString() });
-                return true;
+                InteractionLogger.Mark(PlainString.From("NotificationProbe.Run"), PlainString.From("A"), new { Source = source.ToString() });
+                return PlainBool.True;
             }
 
-            InteractionLogger.Mark("NotificationProbe.Run", "B", new { Source = source.ToString(), Error = result.Error.ToString() });
-            return false;
+            InteractionLogger.Mark(PlainString.From("NotificationProbe.Run"), PlainString.From("B"), new { Source = source.ToString(), Error = result.Error.ToString() });
+            return PlainBool.False;
         }
         catch (Exception ex)
         {
-            InteractionLogger.Fault("NotificationProbe.Run", ex, new { Source = source.ToString() });
-            return false;
+            InteractionLogger.Fault(PlainString.From("NotificationProbe.Run"), ex, new { Source = source.ToString() });
+            return PlainBool.False;
         }
     }
 }

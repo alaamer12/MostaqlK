@@ -1,4 +1,5 @@
 using MostaqlK.Services.Diagnostics;
+using MostaqlK.Types.Primitives;
 
 namespace MostaqlK.Services;
 
@@ -8,25 +9,25 @@ namespace MostaqlK.Services;
 /// </summary>
 public sealed class AppLifecycleService
 {
-    private bool _isInBackground;
-    private bool _isReadyToNotify;
+    private PlainBool _isInBackground = PlainBool.False;
+    private PlainBool _isReadyToNotify = PlainBool.False;
 
     /// <summary>
     /// Raised whenever <see cref="IsInBackground"/> changes.
     /// </summary>
-    public event Action<bool>? IsInBackgroundChanged;
+    public event Action<PlainBool>? IsInBackgroundChanged;
 
     /// <summary>
     /// Gets whether the application window is currently hidden (minimized to tray).
     /// </summary>
-    public bool IsInBackground
+    public PlainBool IsInBackground
     {
         get => _isInBackground;
         set
         {
             if (_isInBackground == value) return;
             _isInBackground = value;
-            InteractionLogger.Mark("AppLifecycle.IsInBackgroundChanged", "A", new { IsInBackground = value });
+            InteractionLogger.Mark(PlainString.From("AppLifecycle.IsInBackgroundChanged"), PlainString.From("A"), new { IsInBackground = value.Value });
             IsInBackgroundChanged?.Invoke(value);
         }
     }
@@ -36,14 +37,14 @@ public sealed class AppLifecycleService
     /// emit user-facing notifications. This prevents "stale" or early notifications
     /// during the initial backlog poll.
     /// </summary>
-    public bool IsReadyToNotify
+    public PlainBool IsReadyToNotify
     {
         get => _isReadyToNotify;
         set
         {
             if (_isReadyToNotify == value) return;
             _isReadyToNotify = value;
-            InteractionLogger.Mark("AppLifecycle.IsReadyToNotifyChanged", "A", new { IsReadyToNotify = value });
+            InteractionLogger.Mark(PlainString.From("AppLifecycle.IsReadyToNotifyChanged"), PlainString.From("A"), new { IsReadyToNotify = value.Value });
         }
     }
 }

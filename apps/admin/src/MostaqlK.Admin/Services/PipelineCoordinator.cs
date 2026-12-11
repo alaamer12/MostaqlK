@@ -77,10 +77,10 @@ public sealed class PipelineCoordinator : IPipelineCoordinator, IIngestionJobDis
             _runtimes.RefreshFromSettings();
             var snapshots = await _store.GetSourceSnapshotsAsync(cancellationToken);
             var bySource = snapshots.ToDictionary(snapshot => snapshot.Source);
-            var isRunning = _signal.IsAcceptingWork.Value && _settings.GetGlobal(SettingsKeys.IsPollingActive, true);
+            var isRunning = PlainBool.From(_signal.IsAcceptingWork.Value && _settings.GetGlobal(SettingsKeys.IsPollingActive, true));
             var sources = new List<AdminSourcePipelineStatus>();
-            DateTimeOffset? lastSuccess = null;
-            string? lastError = null;
+            UtcTimestamp? lastSuccess = null;
+            FailureCode? lastError = null;
 
             foreach (var descriptor in _registry.All)
             {
@@ -88,20 +88,20 @@ public sealed class PipelineCoordinator : IPipelineCoordinator, IIngestionJobDis
                 bySource.TryGetValue(descriptor.Id, out var snapshot);
                 var enabled = _enablement.IsEnabled(descriptor.Id);
                 var activeWorkers = runtime.ActiveWorkers;
-                var discoveryActive = snapshot?.DiscoveryLeaseUntilUtc is { } leaseUntil && leaseUntil > DateTimeOffset.UtcNow;
+                var discoveryActive = snapshot?.DiscoveryLeaseUntilUtc is { } leaseUntil && leaseUntil.Primitive.Value > DateTimeOffset.UtcNow;
                 var sourceSuccess = runtime.LastSuccessUtc ?? snapshot?.LastSuccessAtUtc;
                 var sourceError = runtime.LastErrorCode ?? snapshot?.LastErrorCode;
                 sources.Add(new AdminSourcePipelineStatus(
-                    Source: descriptor.Id.ToString(),
+                    Source: descriptor.Id,
                     Enabled: enabled,
-                    IsPolling: activeWorkers > 0 || discoveryActive,
-                    QueueDepth: snapshot?.QueueDepth ?? 0,
+                    IsPolling: PlainBool.From(activeWorkers.Value > 0 || discoveryActive),
+                    QueueDepth: snapshot?.QueueDepth ?? NonNegativeInt.Zero,
                     ActiveWorkers: activeWorkers,
                     RequestsPerMinute: runtime.Rate.EffectiveRpm,
                     LastScanUtc: runtime.LastDiscoveryUtc ?? snapshot?.LastDiscoveryAtUtc,
                     LastErrorCode: sourceError));
 
-                if (sourceSuccess is { } success && (lastSuccess is null || success > lastSuccess))
+                if (sourceSuccess is { } success && (lastSuccess is null || success.Primitive.Value > lastSuccess.Value.Primitive.Value))
                 {
                     lastSuccess = success;
                 }
@@ -112,9 +112,9 @@ public sealed class PipelineCoordinator : IPipelineCoordinator, IIngestionJobDis
             return Result<AdminPipelineStatus>.Ok(new AdminPipelineStatus(
                 isRunning,
                 _runtimes.ConfiguredWorkers,
-                sources.Sum(source => source.ActiveWorkers),
-                sources.Sum(source => source.QueueDepth),
-                sources.Where(source => source.Enabled).Sum(source => source.RequestsPerMinute),
+                NonNegativeInt.From(PlainInt.From(sources.Sum(source => source.ActiveWorkers.Value))),
+                NonNegativeInt.From(PlainInt.From(sources.Sum(source => source.QueueDepth.Value))),
+                NonNegativeDouble.From(PlainDouble.From(sources.Where(source => source.Enabled.Value).Sum(source => source.RequestsPerMinute.Value))),
                 lastSuccess,
                 lastError,
                 sources));
@@ -153,7 +153,7 @@ public sealed class PipelineCoordinator : IPipelineCoordinator, IIngestionJobDis
 
     public Task StopAsync(CancellationToken cancellationToken = default) => Task.CompletedTask;
 
-    public async Task<bool> RecoverManualRunsAsync(CancellationToken cancellationToken = default)
+    public async Task<PlainBool> RecoverManualRunsAsync(CancellationToken cancellationToken = default)
     {
         await _manualRunGate.WaitAsync(cancellationToken);
         try
@@ -164,17 +164,17 @@ public sealed class PipelineCoordinator : IPipelineCoordinator, IIngestionJobDis
             foreach (var run in pendingRuns)
             {
                 var result = await EnsureManualRunScheduledAsync(run, run.Source, cancellationToken);
-                if (result.IsError)
+                if (result.IsError.Value)
                 {
                     recovered = false;
                     _logger.LogWarning(
                         "Manual pipeline run {LogicalRunKey} remains queued after recovery with {ErrorCode}.",
                         run.LogicalRunKey,
-                        result.Error.Code);
+                        result.Error.Code.Value);
                 }
             }
 
-            return recovered;
+            return PlainBool.From(recovered);
         }
         finally
         {
@@ -183,7 +183,7 @@ public sealed class PipelineCoordinator : IPipelineCoordinator, IIngestionJobDis
     }
 
     public async Task<Result<OperationReference>> RunNowAsync(
-        string source,
+        SourceId? source,
         CancellationToken cancellationToken = default)
     {
         await _manualRunGate.WaitAsync(cancellationToken);
@@ -198,29 +198,26 @@ public sealed class PipelineCoordinator : IPipelineCoordinator, IIngestionJobDis
     }
 
     private async Task<Result<OperationReference>> RunNowCoreAsync(
-        string source,
+        SourceId? source,
         CancellationToken cancellationToken)
     {
-        var resolved = ResolveSources(source);
-        if (resolved.IsError)
+        if (source is { } requested && !_registry.Contains(requested).Value)
         {
-            return Result<OperationReference>.Err(resolved.Error);
+            return Result<OperationReference>.Err(IngestionErrors.SourceUnknown(PlainString.From(requested.ToString())));
         }
 
-        var sourceValue = resolved.Value.Count == 1 ? resolved.Value[0].ToString() : null;
         JobRunSnapshot? manualRun = null;
         try
         {
-            var run = await _store.CreateManualRunAsync("pipeline", sourceValue, cancellationToken);
+            var run = await _store.CreateManualRunAsync(NonEmptyString.From(PlainString.From("pipeline")), source, cancellationToken);
             manualRun = run;
-            if (run.Status != "queued")
+            if (run.Status != JobRunStatus.Queued)
             {
-                return Result<OperationReference>.Ok(
-                    new OperationReference(run.LogicalRunKey, run.Status, run.CreatedAtUtc));
+                return Result<OperationReference>.Ok(new OperationReference(run.LogicalRunKey, run.Status, run.CreatedAtUtc));
             }
 
-            var scheduled = await EnsureManualRunScheduledAsync(run, sourceValue, cancellationToken);
-            if (scheduled.IsError)
+            var scheduled = await EnsureManualRunScheduledAsync(run, source, cancellationToken);
+            if (scheduled.IsError.Value)
             {
                 return Result<OperationReference>.Err(scheduled.Error);
             }
@@ -228,7 +225,7 @@ public sealed class PipelineCoordinator : IPipelineCoordinator, IIngestionJobDis
             var persisted = await _store.GetRunAsync(run.LogicalRunKey, cancellationToken);
             return Result<OperationReference>.Ok(new OperationReference(
                 run.LogicalRunKey,
-                persisted?.Status ?? "queued",
+                persisted?.Status ?? JobRunStatus.Queued,
                 run.CreatedAtUtc));
         }
         catch (OperationCanceledException)
@@ -240,24 +237,27 @@ public sealed class PipelineCoordinator : IPipelineCoordinator, IIngestionJobDis
             var error = IngestionErrors.EnqueueFailed(ex);
             if (manualRun is not null)
             {
-                await _store.MarkRunEnqueueFailedAsync(manualRun.LogicalRunKey, error.Code, CancellationToken.None);
+                await _store.MarkRunEnqueueFailedAsync(
+                    manualRun.LogicalRunKey,
+                    ToFailureCode(error) ?? FailureCode.From(PlainString.From("ENQUEUE_FAILED")),
+                    CancellationToken.None);
             }
 
-            _logger.LogWarning("Manual pipeline enqueue failed with {ErrorCode}.", error.Code);
+            _logger.LogWarning("Manual pipeline enqueue failed with {ErrorCode}.", error.Code.Value);
             return Result<OperationReference>.Err(error);
         }
     }
 
     private async Task<Result<bool>> EnsureManualRunScheduledAsync(
         JobRunSnapshot run,
-        string? source,
+        SourceId? source,
         CancellationToken cancellationToken)
     {
         try
         {
             await _audit.RecordAsync(
                 "pipeline.run",
-                run.LogicalRunKey,
+                run.LogicalRunKey.ToString(),
                 "attempt",
                 payload: new { source },
                 cancellationToken: cancellationToken);
@@ -269,30 +269,37 @@ public sealed class PipelineCoordinator : IPipelineCoordinator, IIngestionJobDis
         catch (Exception exception)
         {
             var error = IngestionErrors.AuditFailed(exception);
-            await _store.MarkRunEnqueueFailedAsync(run.LogicalRunKey, error.Code, CancellationToken.None);
+            await _store.MarkRunEnqueueFailedAsync(
+                run.LogicalRunKey,
+                ToFailureCode(error) ?? FailureCode.From(PlainString.From("AUDIT_FAILED")),
+                CancellationToken.None);
             return Result<bool>.Err(error);
         }
 
         try
         {
-            if (string.IsNullOrEmpty(run.HangfireJobId))
+            if (run.HangfireJobId is null || string.IsNullOrEmpty(run.HangfireJobId.Value.Value))
             {
                 // Hangfire and SQLite cannot share a transaction. A crash after enqueue can leave
                 // the durable row unbound, so recovery may create a duplicate physical job. The
                 // queued -> running transition in StartRunAsync is the idempotency fence that lets
                 // only one of those jobs perform the effective pipeline execution.
+                var sourceArg = source?.ToString();
                 var jobId = _jobs.Enqueue<PipelineJobs>(
                     "pipeline",
-                    job => job.PipelineDispatcher(null!, run.LogicalRunKey, source, CancellationToken.None));
+                    job => job.PipelineDispatcher(null!, run.LogicalRunKey.Primitive.Value, sourceArg, CancellationToken.None));
                 if (string.IsNullOrEmpty(jobId))
                 {
                     var error = IngestionErrors.EnqueueFailed(
                         new InvalidOperationException("Hangfire returned no job id."));
-                    await _store.MarkRunEnqueueFailedAsync(run.LogicalRunKey, error.Code, cancellationToken);
+                    await _store.MarkRunEnqueueFailedAsync(
+                        run.LogicalRunKey,
+                        ToFailureCode(error) ?? FailureCode.From(PlainString.From("ENQUEUE_FAILED")),
+                        cancellationToken);
                     return Result<bool>.Err(error);
                 }
 
-                await _store.BindHangfireJobAsync(run.LogicalRunKey, jobId, cancellationToken);
+                await _store.BindHangfireJobAsync(run.LogicalRunKey, NonEmptyString.From(PlainString.From(jobId)), cancellationToken);
             }
 
             var persisted = await _store.GetRunAsync(run.LogicalRunKey, cancellationToken);
@@ -300,12 +307,12 @@ public sealed class PipelineCoordinator : IPipelineCoordinator, IIngestionJobDis
             {
                 await _audit.RecordAsync(
                     "pipeline.run",
-                    run.LogicalRunKey,
+                    run.LogicalRunKey.ToString(),
                     "success",
                     payload: new
                     {
                         source,
-                        hangfireJobId = persisted?.HangfireJobId,
+                        hangfireJobId = persisted?.HangfireJobId?.Value,
                     },
                     cancellationToken: cancellationToken);
             }
@@ -327,29 +334,32 @@ public sealed class PipelineCoordinator : IPipelineCoordinator, IIngestionJobDis
         catch (Exception exception)
         {
             var error = IngestionErrors.EnqueueFailed(exception);
-            await _store.MarkRunEnqueueFailedAsync(run.LogicalRunKey, error.Code, CancellationToken.None);
+            await _store.MarkRunEnqueueFailedAsync(
+                run.LogicalRunKey,
+                ToFailureCode(error) ?? FailureCode.From(PlainString.From("ENQUEUE_FAILED")),
+                CancellationToken.None);
             return Result<bool>.Err(error);
         }
     }
 
-    public async Task<Result<bool>> SetRunningAsync(bool isRunning, CancellationToken cancellationToken = default)
+    public async Task<Result<PlainBool>> SetRunningAsync(PlainBool isRunning, CancellationToken cancellationToken = default)
     {
         try
         {
-            await _audit.RecordAsync("pipeline.running", "global", "attempt", payload: new { isRunning }, cancellationToken: cancellationToken);
+            await _audit.RecordAsync("pipeline.running", "global", "attempt", payload: new { isRunning = isRunning.Value }, cancellationToken: cancellationToken);
         }
         catch (Exception exception)
         {
-            return Result<bool>.Err(IngestionErrors.AuditFailed(exception));
+            return Result<PlainBool>.Err(IngestionErrors.AuditFailed(exception));
         }
 
         try
         {
-            _settings.SetGlobal(SettingsKeys.IsPollingActive, isRunning);
-            if (isRunning)
+            _settings.SetGlobal(SettingsKeys.IsPollingActive, isRunning.Value);
+            if (isRunning.Value)
             {
                 _signal.StartAccepting();
-                _signal.Pulse(PositiveInt.From(PlainInt.From(_runtimes.ConfiguredWorkers)));
+                _signal.Pulse(_runtimes.ConfiguredWorkers);
             }
             else
             {
@@ -358,85 +368,85 @@ public sealed class PipelineCoordinator : IPipelineCoordinator, IIngestionJobDis
 
             try
             {
-                await _audit.RecordAsync("pipeline.running", "global", "success", payload: new { isRunning }, cancellationToken: cancellationToken);
+                await _audit.RecordAsync("pipeline.running", "global", "success", payload: new { isRunning = isRunning.Value }, cancellationToken: cancellationToken);
             }
             catch (Exception exception)
             {
-                return Result<bool>.Err(IngestionErrors.AuditFailed(exception));
+                return Result<PlainBool>.Err(IngestionErrors.AuditFailed(exception));
             }
 
-            return Result<bool>.Ok(true);
+            return Result<PlainBool>.Ok(PlainBool.True);
         }
         catch (Exception ex)
         {
             var error = IngestionErrors.PersistenceFailed(ex);
-            await _audit.RecordSystemAsync("pipeline.running", "global", "failure", error.Code, cancellationToken: cancellationToken);
-            return Result<bool>.Err(error);
+            await _audit.RecordSystemAsync("pipeline.running", "global", "failure", error.Code.Value, cancellationToken: cancellationToken);
+            return Result<PlainBool>.Err(error);
         }
     }
 
-    public async Task<Result<bool>> SetSourceEnabledAsync(
-        string source,
-        bool enabled,
+    public async Task<Result<PlainBool>> SetSourceEnabledAsync(
+        SourceId source,
+        PlainBool enabled,
         CancellationToken cancellationToken = default)
     {
-        if (!SourceId.TryFrom(PlainString.From(source), out var sourceId) || !_registry.Contains(sourceId))
+        if (!_registry.Contains(source).Value)
         {
-            return Result<bool>.Err(IngestionErrors.SourceUnknown(source));
+            return Result<PlainBool>.Err(IngestionErrors.SourceUnknown(PlainString.From(source.ToString())));
         }
 
         try
         {
-            await _audit.RecordAsync("pipeline.source", sourceId.ToString(), "attempt", payload: new { enabled }, cancellationToken: cancellationToken);
+            await _audit.RecordAsync("pipeline.source", source.ToString(), "attempt", payload: new { enabled = enabled.Value }, cancellationToken: cancellationToken);
         }
         catch (Exception exception)
         {
-            return Result<bool>.Err(IngestionErrors.AuditFailed(exception));
+            return Result<PlainBool>.Err(IngestionErrors.AuditFailed(exception));
         }
 
         try
         {
-            var result = _enablement.TrySetEnabled(sourceId, PlainBool.From(enabled));
+            var result = _enablement.TrySetEnabled(source, enabled);
             if (!result.Applied.Value)
             {
-                await _audit.RecordSystemAsync("pipeline.source", sourceId.ToString(), "failure", IngestionErrors.LastEnabledSource().Code, cancellationToken: cancellationToken);
-                return Result<bool>.Err(IngestionErrors.LastEnabledSource());
+                await _audit.RecordSystemAsync("pipeline.source", source.ToString(), "failure", IngestionErrors.LastEnabledSource().Code.Value, cancellationToken: cancellationToken);
+                return Result<PlainBool>.Err(IngestionErrors.LastEnabledSource());
             }
 
-            if (enabled)
+            if (enabled.Value)
             {
-                _signal.Pulse(PositiveInt.From(PlainInt.From(_runtimes.ConfiguredWorkers)));
+                _signal.Pulse(_runtimes.ConfiguredWorkers);
             }
 
             try
             {
-                await _audit.RecordAsync("pipeline.source", sourceId.ToString(), "success", payload: new { enabled }, cancellationToken: cancellationToken);
+                await _audit.RecordAsync("pipeline.source", source.ToString(), "success", payload: new { enabled = enabled.Value }, cancellationToken: cancellationToken);
             }
             catch (Exception exception)
             {
-                return Result<bool>.Err(IngestionErrors.AuditFailed(exception));
+                return Result<PlainBool>.Err(IngestionErrors.AuditFailed(exception));
             }
 
-            return Result<bool>.Ok(true);
+            return Result<PlainBool>.Ok(PlainBool.True);
         }
         catch (Exception ex)
         {
             var error = IngestionErrors.PersistenceFailed(ex);
-            await _audit.RecordSystemAsync("pipeline.source", sourceId.ToString(), "failure", error.Code, cancellationToken: cancellationToken);
-            return Result<bool>.Err(error);
+            await _audit.RecordSystemAsync("pipeline.source", source.ToString(), "failure", error.Code.Value, cancellationToken: cancellationToken);
+            return Result<PlainBool>.Err(error);
         }
     }
 
     public async Task ExecutePipelineAsync(
-        string logicalRunKey,
-        string? source,
-        string? hangfireJobId,
+        OperationId logicalRunKey,
+        SourceId? source,
+        NonEmptyString? hangfireJobId,
         CancellationToken cancellationToken)
     {
         JobRunLease? run = null;
         try
         {
-            if (logicalRunKey.StartsWith("pipeline:manual:", StringComparison.Ordinal))
+            if (logicalRunKey.Primitive.Value.StartsWith("pipeline:manual:", StringComparison.Ordinal))
             {
                 await _store.RecoverInterruptedRunsAsync(cancellationToken);
             }
@@ -446,25 +456,25 @@ public sealed class PipelineCoordinator : IPipelineCoordinator, IIngestionJobDis
             }
 
             var resolved = ResolveSources(source);
-            if (resolved.IsError)
+            if (resolved.IsError.Value)
             {
-                _logger.LogWarning("Pipeline job rejected source with {ErrorCode}.", resolved.Error.Code);
+                _logger.LogWarning("Pipeline job rejected source with {ErrorCode}.", resolved.Error.Code.Value);
                 return;
             }
 
-            run = await _store.StartRunAsync("pipeline", logicalRunKey, source, hangfireJobId, cancellationToken);
-            if (!run.CanExecute)
+            run = await _store.StartRunAsync(NonEmptyString.From(PlainString.From("pipeline")), logicalRunKey, source, hangfireJobId, cancellationToken);
+            if (!run.CanExecute.Value)
             {
                 return;
             }
 
             if (!_settings.GetGlobal(SettingsKeys.IsPollingActive, true))
             {
-                await _store.CompleteRunAsync(run, "skipped", null, 0, cancellationToken);
+                await _store.CompleteRunAsync(run, JobRunStatus.Skipped, null, NonNegativeInt.Zero, cancellationToken);
                 return;
             }
 
-            var force = logicalRunKey.StartsWith("pipeline:manual:", StringComparison.Ordinal);
+            var force = logicalRunKey.Primitive.Value.StartsWith("pipeline:manual:", StringComparison.Ordinal);
             _runtimes.RefreshFromSettings();
             var attempted = 0;
             var skipped = 0;
@@ -473,20 +483,20 @@ public sealed class PipelineCoordinator : IPipelineCoordinator, IIngestionJobDis
             foreach (var sourceId in resolved.Value)
             {
                 cancellationToken.ThrowIfCancellationRequested();
-                if (!_enablement.IsEnabled(sourceId))
+                if (!_enablement.IsEnabled(sourceId).Value)
                 {
                     continue;
                 }
 
-                var outcome = await DiscoverOnceAsync(sourceId, force, cancellationToken);
-                if (outcome.Skipped)
+                var outcome = await DiscoverOnceAsync(sourceId, PlainBool.From(force), cancellationToken);
+                if (outcome.Skipped.Value)
                 {
                     skipped++;
                     continue;
                 }
 
                 attempted++;
-                seen += outcome.Seen;
+                seen += outcome.Seen.Value;
                 if (outcome.ErrorCode is not null)
                 {
                     errors++;
@@ -494,17 +504,17 @@ public sealed class PipelineCoordinator : IPipelineCoordinator, IIngestionJobDis
             }
 
             var status = errors > 0
-                ? attempted == errors ? "failed" : "partial"
+                ? attempted == errors ? JobRunStatus.Failed : JobRunStatus.Partial
                 : attempted > 0
-                    ? skipped > 0 ? "partial" : "succeeded"
-                    : "skipped";
-            await _store.CompleteRunAsync(run, status, errors > 0 ? "INGEST-DISCOVERY-001" : null, seen, cancellationToken);
+                    ? skipped > 0 ? JobRunStatus.Partial : JobRunStatus.Succeeded
+                    : JobRunStatus.Skipped;
+            await _store.CompleteRunAsync(run, status, errors > 0 ? FailureCode.From(PlainString.From("INGEST-DISCOVERY-001")) : null, NonNegativeInt.From(PlainInt.From(seen)), cancellationToken);
         }
         catch (OperationCanceledException)
         {
-            if (run is { CanExecute: true })
+            if (run is { CanExecute: { Value: true } })
             {
-                await _store.CompleteRunAsync(run, "cancelled", IngestionErrors.Cancelled().Code, 0, CancellationToken.None);
+                await _store.CompleteRunAsync(run, JobRunStatus.Cancelled, ToFailureCode(IngestionErrors.Cancelled()), NonNegativeInt.Zero, CancellationToken.None);
             }
 
             throw;
@@ -512,18 +522,18 @@ public sealed class PipelineCoordinator : IPipelineCoordinator, IIngestionJobDis
         catch (Exception ex)
         {
             var error = IngestionErrors.PersistenceFailed(ex);
-            _logger.LogWarning("Pipeline dispatcher failed with {ErrorCode}; durable work was retained.", error.Code);
-            if (run is { CanExecute: true })
+            _logger.LogWarning("Pipeline dispatcher failed with {ErrorCode}; durable work was retained.", error.Code.Value);
+            if (run is { CanExecute: { Value: true } })
             {
-                await _store.CompleteRunAsync(run, "failed", error.Code, 0, CancellationToken.None);
+                await _store.CompleteRunAsync(run, JobRunStatus.Failed, ToFailureCode(error), NonNegativeInt.Zero, CancellationToken.None);
             }
         }
     }
 
     public async Task ExecuteLifecycleAsync(
-        string logicalRunKey,
-        string? source,
-        string? hangfireJobId,
+        OperationId logicalRunKey,
+        SourceId? source,
+        NonEmptyString? hangfireJobId,
         CancellationToken cancellationToken)
     {
         JobRunLease? run = null;
@@ -531,21 +541,21 @@ public sealed class PipelineCoordinator : IPipelineCoordinator, IIngestionJobDis
         {
             await _store.RecoverInterruptedRunsAsync(cancellationToken);
             var resolved = ResolveSources(source);
-            if (resolved.IsError)
+            if (resolved.IsError.Value)
             {
-                _logger.LogWarning("Lifecycle job rejected source with {ErrorCode}.", resolved.Error.Code);
+                _logger.LogWarning("Lifecycle job rejected source with {ErrorCode}.", resolved.Error.Code.Value);
                 return;
             }
 
-            run = await _store.StartRunAsync("lifecycle", logicalRunKey, source, hangfireJobId, cancellationToken);
-            if (!run.CanExecute)
+            run = await _store.StartRunAsync(NonEmptyString.From(PlainString.From("lifecycle")), logicalRunKey, source, hangfireJobId, cancellationToken);
+            if (!run.CanExecute.Value)
             {
                 return;
             }
 
             if (!_settings.GetGlobal(SettingsKeys.IsPollingActive, true))
             {
-                await _store.CompleteRunAsync(run, "skipped", null, 0, cancellationToken);
+                await _store.CompleteRunAsync(run, JobRunStatus.Skipped, null, NonNegativeInt.Zero, cancellationToken);
                 return;
             }
 
@@ -553,7 +563,7 @@ public sealed class PipelineCoordinator : IPipelineCoordinator, IIngestionJobDis
             var enqueued = 0;
             foreach (var sourceId in resolved.Value)
             {
-                if (!_enablement.IsEnabled(sourceId))
+                if (!_enablement.IsEnabled(sourceId).Value)
                 {
                     continue;
                 }
@@ -563,7 +573,7 @@ public sealed class PipelineCoordinator : IPipelineCoordinator, IIngestionJobDis
                 while (sourceBudget > 0)
                 {
                     cancellationToken.ThrowIfCancellationRequested();
-                    var now = DateTimeOffset.UtcNow;
+                    var now = UtcTimestamp.Now();
                     var lanes = await _store.GetDueLifecycleLanesAsync(sourceId, now, cancellationToken);
                     var lane = runtime.Scheduler.SelectLane(lanes, now);
                     if (lane is null)
@@ -571,11 +581,11 @@ public sealed class PipelineCoordinator : IPipelineCoordinator, IIngestionJobDis
                         break;
                     }
 
-                    var count = await _store.EnqueueDueLifecycleBatchAsync(
+                    var count = (await _store.EnqueueDueLifecycleBatchAsync(
                         sourceId,
                         lane.Value,
-                        Math.Min(25, sourceBudget),
-                        cancellationToken);
+                        PositiveInt.From(PlainInt.From(Math.Min(25, sourceBudget))),
+                        cancellationToken)).Value;
                     if (count == 0)
                     {
                         runtime.Scheduler.NoteLaneEmpty(lane.Value);
@@ -589,16 +599,16 @@ public sealed class PipelineCoordinator : IPipelineCoordinator, IIngestionJobDis
 
             if (enqueued > 0)
             {
-                _signal.Pulse(PositiveInt.From(PlainInt.From(_runtimes.ConfiguredWorkers)));
+                _signal.Pulse(_runtimes.ConfiguredWorkers);
             }
 
-            await _store.CompleteRunAsync(run, enqueued > 0 ? "succeeded" : "skipped", null, enqueued, cancellationToken);
+            await _store.CompleteRunAsync(run, enqueued > 0 ? JobRunStatus.Succeeded : JobRunStatus.Skipped, null, NonNegativeInt.From(PlainInt.From(enqueued)), cancellationToken);
         }
         catch (OperationCanceledException)
         {
-            if (run is { CanExecute: true })
+            if (run is { CanExecute: { Value: true } })
             {
-                await _store.CompleteRunAsync(run, "cancelled", IngestionErrors.Cancelled().Code, 0, CancellationToken.None);
+                await _store.CompleteRunAsync(run, JobRunStatus.Cancelled, ToFailureCode(IngestionErrors.Cancelled()), NonNegativeInt.Zero, CancellationToken.None);
             }
 
             throw;
@@ -606,75 +616,78 @@ public sealed class PipelineCoordinator : IPipelineCoordinator, IIngestionJobDis
         catch (Exception ex)
         {
             var error = IngestionErrors.PersistenceFailed(ex);
-            _logger.LogWarning("Lifecycle dispatcher failed with {ErrorCode}; durable work was retained.", error.Code);
-            if (run is { CanExecute: true })
+            _logger.LogWarning("Lifecycle dispatcher failed with {ErrorCode}; durable work was retained.", error.Code.Value);
+            if (run is { CanExecute: { Value: true } })
             {
-                await _store.CompleteRunAsync(run, "failed", error.Code, 0, CancellationToken.None);
+                await _store.CompleteRunAsync(run, JobRunStatus.Failed, ToFailureCode(error), NonNegativeInt.Zero, CancellationToken.None);
             }
         }
     }
 
     private async Task<DiscoveryAttempt> DiscoverOnceAsync(
         SourceId source,
-        bool force,
+        PlainBool force,
         CancellationToken cancellationToken)
     {
         var runtime = _runtimes.For(source);
         var lease = await _store.ReserveDiscoveryAsync(source, force, cancellationToken);
         if (lease is null)
         {
-            return new DiscoveryAttempt(0, true, null);
+            return new DiscoveryAttempt(NonNegativeInt.Zero, PlainBool.True, null);
         }
 
         try
         {
             if (!_discoveries.TryGetValue(source, out var discovery))
             {
-                var error = IngestionErrors.SourceUnknown(source.ToString());
-                runtime.MarkError(error.Code);
+                var error = IngestionErrors.SourceUnknown(source.AsPlain());
+                var code = ToFailureCode(error);
+                runtime.MarkError(code);
                 await _store.ReleaseDiscoveryAsync(lease, error, cancellationToken);
-                return new DiscoveryAttempt(0, false, error.Code);
+                return new DiscoveryAttempt(NonNegativeInt.Zero, PlainBool.False, code);
             }
 
             var access = await _access.PrepareAsync(source, PlainBool.False, cancellationToken);
-            if (access.IsError)
+            if (access.IsError.Value)
             {
-                runtime.MarkError(access.Error.Code);
+                var code = ToFailureCode(access.Error);
+                runtime.MarkError(code);
                 await _store.ReleaseDiscoveryAsync(lease, access.Error, cancellationToken);
-                return new DiscoveryAttempt(0, false, access.Error.Code);
+                return new DiscoveryAttempt(NonNegativeInt.Zero, PlainBool.False, code);
             }
 
-            runtime.Rate.MaybeRecover(DateTimeOffset.UtcNow);
+            runtime.Rate.MaybeRecover(UtcTimestamp.Now());
             await runtime.Rate.WaitForDiscoveryAsync(cancellationToken);
             cancellationToken.ThrowIfCancellationRequested();
-            if (!_enablement.IsEnabled(source))
+            if (!_enablement.IsEnabled(source).Value)
             {
                 var error = IngestionErrors.Disabled();
                 await _store.ReleaseDiscoveryAsync(lease, error, cancellationToken);
-                return new DiscoveryAttempt(0, false, error.Code);
+                return new DiscoveryAttempt(NonNegativeInt.Zero, PlainBool.False, ToFailureCode(error));
             }
 
             if (!_settings.GetGlobal(SettingsKeys.IsPollingActive, true))
             {
                 var error = IngestionErrors.Paused();
                 await _store.ReleaseDiscoveryAsync(lease, error, cancellationToken);
-                return new DiscoveryAttempt(0, false, error.Code);
+                return new DiscoveryAttempt(NonNegativeInt.Zero, PlainBool.False, ToFailureCode(error));
             }
 
             access = await _access.PrepareAsync(source, PlainBool.False, cancellationToken);
-            if (access.IsError)
+            if (access.IsError.Value)
             {
-                runtime.MarkError(access.Error.Code);
+                var code = ToFailureCode(access.Error);
+                runtime.MarkError(code);
                 await _store.ReleaseDiscoveryAsync(lease, access.Error, cancellationToken);
-                return new DiscoveryAttempt(0, false, access.Error.Code);
+                return new DiscoveryAttempt(NonNegativeInt.Zero, PlainBool.False, code);
             }
 
             var query = _settings.Get(source, SettingsKeys.QueryParams, string.Empty);
-            var result = await discovery.DiscoverAsync(query, cancellationToken);
-            if (result.IsError)
+            var result = await discovery.DiscoverAsync(MostaqlK.Types.Brands.QueryString.From(PlainString.From(query)), cancellationToken);
+            if (result.IsError.Value)
             {
-                var (rateLimited, _) = HttpFailureClassifier.Classify(result.Error);
-                if (rateLimited)
+                var outcome = HttpFailureClassifier.Classify(result.Error);
+                if (outcome.RateLimited.Value)
                 {
                     runtime.Rate.OnRateLimited();
                     runtime.Scheduler.FreezeColdLane(runtime.Rate.Backoff);
@@ -685,42 +698,45 @@ public sealed class PipelineCoordinator : IPipelineCoordinator, IIngestionJobDis
                         cancellationToken);
                 }
 
-                runtime.MarkError(result.Error.Code);
-                await _store.UpdateSourceErrorAsync(source, result.Error.Code, cancellationToken);
+                var code = ToFailureCode(result.Error);
+                runtime.MarkError(code);
+                await _store.UpdateSourceErrorAsync(source, code, cancellationToken);
                 await _store.ReleaseDiscoveryAsync(lease, result.Error, cancellationToken);
-                return new DiscoveryAttempt(0, false, result.Error.Code);
+                return new DiscoveryAttempt(NonNegativeInt.Zero, PlainBool.False, code);
             }
 
             var summaries = result.Value
-                .Where(summary => summary.Source == source && summary.ProjectId > 0)
+                .Where(summary => summary.Source == source && summary.ProjectId.Primitive.Value > 0)
                 .GroupBy(summary => summary.ProjectId)
                 .Select(group => group.First())
                 .Take(AdminIngestionStore.MaxDiscoveryRows)
                 .ToArray();
             var diff = await _diffEngine.DiffAsync(summaries, cancellationToken);
-            if (diff.IsError)
+            if (diff.IsError.Value)
             {
-                runtime.MarkError(diff.Error.Code);
+                var code = ToFailureCode(diff.Error);
+                runtime.MarkError(code);
                 await _store.ReleaseDiscoveryAsync(lease, diff.Error, cancellationToken);
-                return new DiscoveryAttempt(0, false, diff.Error.Code);
+                return new DiscoveryAttempt(NonNegativeInt.Zero, PlainBool.False, code);
             }
 
             var batch = await _store.SaveDiscoveryBatchAsync(
                 source,
                 summaries,
                 diff.Value.NewProjectIds.ToHashSet(),
-                access.Value.Value,
+                access.Value,
                 cancellationToken,
                 lease.FencingToken);
-            if (batch.Fenced)
+            if (batch.Fenced.Value)
             {
                 var error = IngestionErrors.DiscoveryLeaseLost();
-                runtime.MarkError(error.Code);
-                return new DiscoveryAttempt(0, false, error.Code);
+                var code = ToFailureCode(error);
+                runtime.MarkError(code);
+                return new DiscoveryAttempt(NonNegativeInt.Zero, PlainBool.False, code);
             }
 
-            runtime.Rate.OnSuccess(DateTimeOffset.UtcNow);
-            runtime.MarkSuccess(DateTimeOffset.UtcNow, discovery: true);
+            runtime.Rate.OnSuccess(UtcTimestamp.Now());
+            runtime.MarkSuccess(UtcTimestamp.Now(), discovery: PlainBool.True);
             await _store.UpdateSourceErrorAsync(source, null, cancellationToken);
             await _store.UpdateSourcePolicyAsync(
                 source,
@@ -728,12 +744,12 @@ public sealed class PipelineCoordinator : IPipelineCoordinator, IIngestionJobDis
                 runtime.Rate.RateLimitedUntilUtc,
                 cancellationToken);
             await _store.ReleaseDiscoveryAsync(lease, null, cancellationToken);
-            if (batch.New > 0 || batch.Reopened > 0)
+            if (batch.New.Value > 0 || batch.Reopened.Value > 0)
             {
-                _signal.Pulse(PositiveInt.From(PlainInt.From(_runtimes.ConfiguredWorkers)));
+                _signal.Pulse(_runtimes.ConfiguredWorkers);
             }
 
-            return new DiscoveryAttempt(batch.Seen, false, null);
+            return new DiscoveryAttempt(batch.Seen, PlainBool.False, null);
         }
         catch (OperationCanceledException)
         {
@@ -743,29 +759,33 @@ public sealed class PipelineCoordinator : IPipelineCoordinator, IIngestionJobDis
         catch (Exception ex)
         {
             var error = IngestionErrors.DiscoveryFailed(ex);
-            runtime.MarkError(error.Code);
-            _logger.LogWarning("Discovery for {Source} failed with {ErrorCode}; prior data was retained.", source.ToString(), error.Code);
+            var code = ToFailureCode(error);
+            runtime.MarkError(code);
+            _logger.LogWarning("Discovery for {Source} failed with {ErrorCode}; prior data was retained.", source.ToString(), error.Code.Value);
             await _store.ReleaseDiscoveryAsync(lease, error, CancellationToken.None);
-            return new DiscoveryAttempt(0, false, error.Code);
+            return new DiscoveryAttempt(NonNegativeInt.Zero, PlainBool.False, code);
         }
     }
 
-    private Result<IReadOnlyList<SourceId>> ResolveSources(string? source)
+    private Result<IReadOnlyList<SourceId>> ResolveSources(SourceId? source)
     {
-        if (string.IsNullOrWhiteSpace(source))
+        if (source is not { } sourceId)
         {
             return Result<IReadOnlyList<SourceId>>.Ok(_registry.All.Select(descriptor => descriptor.Id).ToArray());
         }
 
-        if (!SourceId.TryFrom(PlainString.From(source), out var sourceId) || !_registry.Contains(sourceId))
+        if (!_registry.Contains(sourceId).Value)
         {
-            return Result<IReadOnlyList<SourceId>>.Err(IngestionErrors.SourceUnknown(source));
+            return Result<IReadOnlyList<SourceId>>.Err(IngestionErrors.SourceUnknown(sourceId.AsPlain()));
         }
 
         return Result<IReadOnlyList<SourceId>>.Ok([sourceId]);
     }
 
-    private sealed record DiscoveryAttempt(int Seen, bool Skipped, string? ErrorCode);
+    private static FailureCode? ToFailureCode(DomainError error) =>
+        FailureCode.TryFrom(error.Code, out var parsed) ? parsed : null;
+
+    private sealed record DiscoveryAttempt(NonNegativeInt Seen, PlainBool Skipped, FailureCode? ErrorCode);
 }
 
 public sealed class PipelineCoordinatorHostingStartup : IHostingStartup

@@ -212,25 +212,27 @@ internal static class RowMaps
         return new ProjectSummary
         {
             // The row carries the internal id; the model carries the site-local id.
-            ProjectId = registry.ToSiteProjectId(rowSource, row.project_id),
+            ProjectId = registry.ToSiteProjectId(rowSource, InternalProjectId.From(PlainLong.From(row.project_id))),
             Source = rowSource,
-            Title = row.title,
-            Url = row.url,
-            ClientName = row.client_name ?? string.Empty,
-            ClientMeta = row.client_meta,
-            PublishTimeNumber = row.publish_time_number ?? 0,
-            PublishTimeText = row.publish_time_text ?? string.Empty,
-            ProposalCount = row.proposal_count ?? 0,
-            ProposalCountText = row.proposal_count_text ?? string.Empty,
-            Description = row.description ?? string.Empty,
-            Budget = row.budget,
-            DeliveryDays = row.delivery_days,
-            IsUnread = row.is_unread is not null && row.is_unread != 0,
-            EnrichmentStatus = CanonicalEnum.TryParseOrDefault(row.enrichment_status, EnrichmentStatus.Pending),
-            DiscoveredAt = CanonicalTimestamp.ParseUtcOrDefault(row.discovered_at, DateTimeOffset.UtcNow),
-            ProjectStatus = row.project_status,
-            SkillsText = row.skills_text ?? string.Empty,
-            EnrichedAt = CanonicalTimestamp.TryParseUtc(row.enriched_at, out DateTimeOffset enrichedAt) ? enrichedAt : null,
+            Title = ProjectTitle.From(PlainString.From(row.title)),
+            Url = ProjectUrl.From(PlainString.From(row.url)),
+            ClientName = PlainString.From(row.client_name),
+            ClientMeta = ToNonEmpty(row.client_meta),
+            PublishTimeNumber = NonNegativeInt.From(PlainInt.From(Math.Max(0, row.publish_time_number ?? 0))),
+            PublishTimeText = PlainString.From(row.publish_time_text),
+            ProposalCount = ProposalCount.From(PlainInt.From(Math.Max(0, row.proposal_count ?? 0))),
+            ProposalCountText = PlainString.From(row.proposal_count_text),
+            Description = PlainString.From(row.description),
+            Budget = ToNonEmpty(row.budget),
+            DeliveryDays = ToDurationDays(row.delivery_days),
+            IsUnread = PlainBool.From(row.is_unread is not null && row.is_unread != 0),
+            EnrichmentStatus = CanonicalEnum.TryParseOrDefault(PlainString.From(row.enrichment_status), EnrichmentStatus.Pending),
+            DiscoveredAt = UtcTimestamp.From(CanonicalTimestamp.ParseUtcOrDefault(PlainString.From(row.discovered_at), UtcInstant.Now())),
+            ProjectStatus = ToNonEmpty(row.project_status),
+            SkillsText = PlainString.From(row.skills_text),
+            EnrichedAt = CanonicalTimestamp.TryParseUtc(row.enriched_at, out DateTimeOffset enrichedAt)
+                ? UtcTimestamp.From(UtcInstant.From(enrichedAt))
+                : null,
         };
     }
 
@@ -246,41 +248,48 @@ internal static class RowMaps
         return new ProjectDetails
         {
             Source = rowSource,
-            ProjectId = registry.ToSiteProjectId(rowSource, row.project_id),
-            Title = row.title,
-            Url = row.url,
-            Description = row.description ?? string.Empty,
-            Budget = row.budget,
-            ProjectType = row.project_type,
-            RenewalPeriod = row.renewal_period,
-            DeliveryDays = row.delivery_days,
-            EnrichmentStatus = CanonicalEnum.TryParseOrDefault(row.enrichment_status, EnrichmentStatus.Pending),
-            EnrichedAt = CanonicalTimestamp.TryParseUtc(row.enriched_at, out DateTimeOffset enrichedAt) ? enrichedAt : null,
-            EnrichmentError = row.enrichment_error,
-            EnrichmentErrorAt = row.enrichment_error_at,
-            ProjectStatus = row.project_status,
-            ExecutorName = row.executor_name,
-            PublishTimeNumber = row.publish_time_number ?? 0,
-            PublishTimeText = row.publish_time_text ?? string.Empty,
-            ProposalCount = row.proposal_count ?? 0,
-            ProposalCountText = row.proposal_count_text ?? string.Empty,
-            DiscoveredAt = CanonicalTimestamp.ParseUtcOrDefault(row.discovered_at, DateTimeOffset.UtcNow),
-            Owner = row.owner_id is null
+            ProjectId = registry.ToSiteProjectId(rowSource, InternalProjectId.From(PlainLong.From(row.project_id))),
+            Title = ProjectTitle.From(PlainString.From(row.title)),
+            Url = ProjectUrl.From(PlainString.From(row.url)),
+            Description = PlainString.From(row.description),
+            Budget = ToNonEmpty(row.budget),
+            ProjectType = ToNonEmpty(row.project_type),
+            RenewalPeriod = ToNonEmpty(row.renewal_period),
+            DeliveryDays = ToDurationDays(row.delivery_days),
+            EnrichmentStatus = CanonicalEnum.TryParseOrDefault(PlainString.From(row.enrichment_status), EnrichmentStatus.Pending),
+            EnrichedAt = CanonicalTimestamp.TryParseUtc(row.enriched_at, out DateTimeOffset enrichedAt)
+                ? UtcTimestamp.From(UtcInstant.From(enrichedAt))
+                : null,
+            EnrichmentError = DiagnosticMessage.TryFrom(PlainString.From(row.enrichment_error), out var enrichmentError)
+                ? enrichmentError
+                : null,
+            EnrichmentErrorAt = CanonicalTimestamp.TryParseUtc(row.enrichment_error_at, out DateTimeOffset enrichmentErrorAt)
+                ? UtcTimestamp.From(UtcInstant.From(enrichmentErrorAt))
+                : null,
+            ProjectStatus = ToNonEmpty(row.project_status),
+            ExecutorName = ToNonEmpty(row.executor_name),
+            PublishTimeNumber = NonNegativeInt.From(PlainInt.From(Math.Max(0, row.publish_time_number ?? 0))),
+            PublishTimeText = PlainString.From(row.publish_time_text),
+            ProposalCount = ProposalCount.From(PlainInt.From(Math.Max(0, row.proposal_count ?? 0))),
+            ProposalCountText = PlainString.From(row.proposal_count_text),
+            DiscoveredAt = UtcTimestamp.From(CanonicalTimestamp.ParseUtcOrDefault(PlainString.From(row.discovered_at), UtcInstant.Now())),
+            Owner = row.owner_id is null or <= 0
                 ? new Owner()
                 : new Owner
                 {
                     Source = rowSource,
-                    OwnerId = registry.ToSiteProjectId(rowSource, row.owner_id.Value),
-                    Name = row.name ?? string.Empty,
-                    ProfileUrl = row.profile_url,
-                    AvatarUrl = row.avatar_url,
-                    Rating = row.rating,
-                    CompletedProjectsCount = row.completed_projects_count,
-                    HiringRatePercent = row.hiring_rate_percent,
-                    RegisteredAt = row.registered_at,
-                    OpenProjectsCount = row.open_projects_count,
-                    InProgressProjectsCount = row.in_progress_projects_count,
-                    OngoingCommunicationsCount = row.ongoing_communications_count,
+                    OwnerId = OwnerId.From(PlainLong.From(
+                        registry.ToSiteProjectId(rowSource, InternalProjectId.From(PlainLong.From(row.owner_id.Value))).Primitive.Value)),
+                    Name = PlainString.From(row.name),
+                    ProfileUrl = ToHttpUrl(row.profile_url),
+                    AvatarUrl = ToHttpUrl(row.avatar_url),
+                    Rating = ToRatingScore(row.rating),
+                    CompletedProjectsCount = ToNonNegativeInt(row.completed_projects_count),
+                    HiringRatePercent = ToPercentage(row.hiring_rate_percent),
+                    RegisteredAt = ToNonEmpty(row.registered_at),
+                    OpenProjectsCount = ToNonNegativeInt(row.open_projects_count),
+                    InProgressProjectsCount = ToNonNegativeInt(row.in_progress_projects_count),
+                    OngoingCommunicationsCount = ToNonNegativeInt(row.ongoing_communications_count),
                 },
         };
     }
@@ -292,34 +301,35 @@ internal static class RowMaps
         return new Owner
         {
             Source = rowSource,
-            OwnerId = registry.ToSiteProjectId(rowSource, row.owner_id),
-            Name = row.name,
-            ProfileUrl = row.profile_url,
-            AvatarUrl = row.avatar_url,
-            Rating = row.rating,
-            CompletedProjectsCount = row.completed_projects_count,
-            HiringRatePercent = row.hiring_rate_percent,
-            RegisteredAt = row.registered_at,
-            OpenProjectsCount = row.open_projects_count,
-            InProgressProjectsCount = row.in_progress_projects_count,
-            OngoingCommunicationsCount = row.ongoing_communications_count,
+            OwnerId = OwnerId.From(PlainLong.From(
+                registry.ToSiteProjectId(rowSource, InternalProjectId.From(PlainLong.From(row.owner_id))).Primitive.Value)),
+            Name = PlainString.From(row.name),
+            ProfileUrl = ToHttpUrl(row.profile_url),
+            AvatarUrl = ToHttpUrl(row.avatar_url),
+            Rating = ToRatingScore(row.rating),
+            CompletedProjectsCount = ToNonNegativeInt(row.completed_projects_count),
+            HiringRatePercent = ToPercentage(row.hiring_rate_percent),
+            RegisteredAt = ToNonEmpty(row.registered_at),
+            OpenProjectsCount = ToNonNegativeInt(row.open_projects_count),
+            InProgressProjectsCount = ToNonNegativeInt(row.in_progress_projects_count),
+            OngoingCommunicationsCount = ToNonNegativeInt(row.ongoing_communications_count),
         };
     }
 
     /// <summary>Replicates the old ordinal <c>ReadAsset</c> reader, including defaults.</summary>
     internal static Asset ToAsset(this AssetRow row) => new()
     {
-        AssetId = row.asset_id,
+        AssetId = row.asset_id > 0 ? AssetId.From(PlainLong.From(row.asset_id)) : default,
         // Internal row id of the owning project (child tables key on it).
-        ProjectId = row.project_id,
-        FileName = row.file_name,
-        Url = row.url ?? string.Empty,
-        RawUrl = row.raw_url,
-        LocalPath = row.local_path,
-        SizeBytes = row.size_bytes,
-        Extension = row.extension,
-        RequiresAuth = row.requires_auth is not null && row.requires_auth != 0,
-        SizeText = row.size_text,
+        ProjectId = row.project_id > 0 ? SiteProjectId.From(PlainLong.From(row.project_id)) : default,
+        FileName = PlainString.From(row.file_name),
+        Url = ToHttpUrl(row.url),
+        RawUrl = ToNonEmpty(row.raw_url),
+        LocalPath = ToNonEmpty(row.local_path) is { } localPath ? FilePathBrand.From(localPath) : null,
+        SizeBytes = row.size_bytes is >= 0 ? ByteSize.From(PlainLong.From(row.size_bytes.Value)) : null,
+        Extension = FileExtension.TryFrom(PlainString.From(row.extension), out var ext) ? ext : null,
+        RequiresAuth = PlainBool.From(row.requires_auth is not null && row.requires_auth != 0),
+        SizeText = ToNonEmpty(row.size_text),
     };
 
     /// <summary>
@@ -332,24 +342,42 @@ internal static class RowMaps
         var rowSource = SourceId.From(PlainString.From(row.source_id));
         return new ProjectSummary
         {
-            ProjectId = registry.ToSiteProjectId(rowSource, row.project_id),
+            ProjectId = registry.ToSiteProjectId(rowSource, InternalProjectId.From(PlainLong.From(row.project_id))),
             Source = rowSource,
-            Title = row.title,
-            Url = row.url,
-            ClientName = row.client_name ?? string.Empty,
-            ClientMeta = row.client_meta,
-            PublishTimeNumber = row.publish_time_number ?? 0,
-            PublishTimeText = row.publish_time_text ?? string.Empty,
-            ProposalCount = row.proposal_count ?? 0,
-            ProposalCountText = row.proposal_count_text ?? string.Empty,
-            IsUnread = row.is_unread is not null && row.is_unread != 0,
-            EnrichmentStatus = CanonicalEnum.TryParseOrDefault(row.enrichment_status, EnrichmentStatus.Pending),
-            DiscoveredAt = CanonicalTimestamp.ParseUtcOrDefault(row.discovered_at, DateTimeOffset.UtcNow),
-            Description = row.description ?? string.Empty,
-            Budget = row.budget,
-            DeliveryDays = row.delivery_days,
-            ProjectStatus = row.project_status,
-            SkillsText = row.skills_text ?? string.Empty,
+            Title = ProjectTitle.From(PlainString.From(row.title)),
+            Url = ProjectUrl.From(PlainString.From(row.url)),
+            ClientName = PlainString.From(row.client_name),
+            ClientMeta = ToNonEmpty(row.client_meta),
+            PublishTimeNumber = NonNegativeInt.From(PlainInt.From(Math.Max(0, row.publish_time_number ?? 0))),
+            PublishTimeText = PlainString.From(row.publish_time_text),
+            ProposalCount = ProposalCount.From(PlainInt.From(Math.Max(0, row.proposal_count ?? 0))),
+            ProposalCountText = PlainString.From(row.proposal_count_text),
+            IsUnread = PlainBool.From(row.is_unread is not null && row.is_unread != 0),
+            EnrichmentStatus = CanonicalEnum.TryParseOrDefault(PlainString.From(row.enrichment_status), EnrichmentStatus.Pending),
+            DiscoveredAt = UtcTimestamp.From(CanonicalTimestamp.ParseUtcOrDefault(PlainString.From(row.discovered_at), UtcInstant.Now())),
+            Description = PlainString.From(row.description),
+            Budget = ToNonEmpty(row.budget),
+            DeliveryDays = ToDurationDays(row.delivery_days),
+            ProjectStatus = ToNonEmpty(row.project_status),
+            SkillsText = PlainString.From(row.skills_text),
         };
     }
+
+    private static NonEmptyString? ToNonEmpty(string? value) =>
+        NonEmptyString.TryFrom(PlainString.From(value), out var result) ? result : null;
+
+    private static DurationDays? ToDurationDays(int? value) =>
+        value is > 0 ? DurationDays.From(PlainInt.From(value.Value)) : null;
+
+    private static HttpUrl? ToHttpUrl(string? value) =>
+        HttpUrl.TryFrom(PlainString.From(value), out var result) ? result : null;
+
+    private static RatingScore? ToRatingScore(double? value) =>
+        value is { } v && RatingScore.TryFrom(PlainDouble.From(v), out var result) ? result : null;
+
+    private static NonNegativeInt? ToNonNegativeInt(int? value) =>
+        value is >= 0 ? NonNegativeInt.From(PlainInt.From(value.Value)) : null;
+
+    private static PercentageDecimal? ToPercentage(double? value) =>
+        value is { } v && PercentageDecimal.TryFrom(PlainDecimal.From((decimal)v), out var result) ? result : null;
 }

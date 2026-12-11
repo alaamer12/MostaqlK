@@ -1,6 +1,8 @@
 using MostaqlK.Features.Notifications.ViewModels;
 using MostaqlK.Features.Projects.ViewModels;
 using MostaqlK.Features.Projects.Views.Layouts;
+using MostaqlK.Types.Brands;
+using MostaqlK.Types.Primitives;
 using MostaqlK.UI.PlatformComponents;
 
 namespace MostaqlK.Features.Projects.Views;
@@ -23,7 +25,7 @@ public partial class MainWindowPage : ContentPage
         // One gated emitter (FeedTrace.Diag): on by default in Debug, opt-in in Release. It used to
         // call InteractionLogger.Mark directly as well, which is exactly the ungated path the
         // ParserTests scan now forbids.
-        MostaqlK.Services.Diagnostics.FeedTrace.Diag(checkpoint, variant, new
+        MostaqlK.Services.Diagnostics.FeedTrace.Diag(PlainString.From(checkpoint), PlainString.From(variant), new
         {
             page = _pageId,
             vm = _viewModel.DiagVmId,
@@ -40,7 +42,7 @@ public partial class MainWindowPage : ContentPage
         NotificationCenterViewModel notificationCenterViewModel,
         Services.AppLifecycleService appLifecycleService)
     {
-        MostaqlK.Services.Diagnostics.InteractionLogger.Mark("MainWindowPage.Ctor", "A");
+        MostaqlK.Services.Diagnostics.InteractionLogger.Mark(PlainString.From("MainWindowPage.Ctor"), PlainString.From("A"));
         InitializeComponent();
         _viewModel = viewModel;
         _notificationCenterViewModel = notificationCenterViewModel;
@@ -85,7 +87,7 @@ public partial class MainWindowPage : ContentPage
 
         await _viewModel.LoadAsync();
         Diag("FeedDiag.PageAppearing", "after-load");
-        _appLifecycleService.IsReadyToNotify = true;
+        _appLifecycleService.IsReadyToNotify = PlainBool.True;
 
         // FEED BUG HUNT (dev74): one re-check after the batch + settle have had time to land, so a
         // list that collapsed AFTER the data arrived (renderer side) is distinguishable from one
@@ -135,7 +137,7 @@ public partial class MainWindowPage : ContentPage
         if (_activeLayout is not null && FindFilterModal(_activeLayout) is { IsVisible: true } modal)
         {
             modal.IsVisible = false;
-            MostaqlK.Services.Diagnostics.InteractionLogger.Mark("MainWindowPage.FilterModalClosedOnNav", "A");
+            MostaqlK.Services.Diagnostics.InteractionLogger.Mark(PlainString.From("MainWindowPage.FilterModalClosedOnNav"), PlainString.From("A"));
         }
     }
 
@@ -148,8 +150,8 @@ public partial class MainWindowPage : ContentPage
     /// </summary>
     private void ApplyParityFiltersState()
     {
-        var args = Environment.GetCommandLineArgs();
-        if (Services.ParityLaunchFlags.ShouldOpenFiltersModal(args))
+        var args = Environment.GetCommandLineArgs().Select(static arg => PlainString.From(arg)).ToArray();
+        if (Services.ParityLaunchFlags.ShouldOpenFiltersModal(args).Value)
         {
             OpenFilterModalForParity();
             return;
@@ -160,7 +162,7 @@ public partial class MainWindowPage : ContentPage
         if (_activeLayout is not null && FindFilterModal(_activeLayout) is { } modal && modal.IsVisible)
         {
             modal.IsVisible = false;
-            MostaqlK.Services.Diagnostics.InteractionLogger.Mark("MainWindowPage.ParityFiltersClosed", "A");
+            MostaqlK.Services.Diagnostics.InteractionLogger.Mark(PlainString.From("MainWindowPage.ParityFiltersClosed"), PlainString.From("A"));
         }
     }
 
@@ -174,7 +176,7 @@ public partial class MainWindowPage : ContentPage
 
         if (FindFilterModal(_activeLayout) is not { } modal)
         {
-            MostaqlK.Services.Diagnostics.InteractionLogger.Mark("MainWindowPage.ParityFiltersOpen", "B", new { reason = "modal not found in layout" });
+            MostaqlK.Services.Diagnostics.InteractionLogger.Mark(PlainString.From("MainWindowPage.ParityFiltersOpen"), PlainString.From("B"), new { reason = "modal not found in layout" });
             return;
         }
 
@@ -183,9 +185,9 @@ public partial class MainWindowPage : ContentPage
             return;
         }
 
-        modal.Open(descriptor, _viewModel.FilterStoredQuery);
+        modal.Open(descriptor, QueryString.From(PlainString.From(_viewModel.FilterStoredQuery)));
         modal.IsVisible = true;
-        MostaqlK.Services.Diagnostics.InteractionLogger.Mark("MainWindowPage.ParityFiltersOpen", "A");
+        MostaqlK.Services.Diagnostics.InteractionLogger.Mark(PlainString.From("MainWindowPage.ParityFiltersOpen"), PlainString.From("A"));
     }
 
     /// <summary>

@@ -5,9 +5,6 @@ namespace MostaqlK.Admin.Ingestion;
 
 internal static class HttpFailureClassifier
 {
-    public static (bool RateLimited, bool Missing) Classify(DomainError error)
-    {
-        var outcome = HttpFailurePolicy.Classify(error);
-        return (outcome.RateLimited.Value, outcome.Missing.Value);
-    }
+    public static HttpFailureOutcome Classify(DomainError error) =>
+        HttpFailurePolicy.Classify(error);
 }

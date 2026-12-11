@@ -1,3 +1,4 @@
+using MostaqlK.Types.Primitives;
 using MostaqlK.UI.PlatformConcepts;
 
 namespace MostaqlK.UI.DesignSystem;
@@ -24,7 +25,7 @@ public static partial class ConfirmationBox
     /// (destructive) button — any other dismissal is the safe/non-destructive outcome. Shape is
     /// identical to <see cref="ModalPresenter.ConfirmationResult"/>.
     /// </summary>
-    public sealed record Result(bool IsSecondary, bool Remember);
+    public sealed record Result(PlainBool IsSecondary, PlainBool Remember);
 
     /// <summary>
     /// Shows a confirmation dialog on <paramref name="window"/> (the platform-native window
@@ -34,21 +35,21 @@ public static partial class ConfirmationBox
     /// </summary>
     public static async Task<Result> ShowAsync(
         object? window,
-        string title,
-        string message,
-        string primaryText,
-        string secondaryText,
-        string? rememberText = null)
+        PlainString title,
+        PlainString message,
+        PlainString primaryText,
+        PlainString secondaryText,
+        PlainString? rememberText = null)
     {
         var result = await ModalPresenter.ShowConfirmationAsync(
             window,
             new ModalPresenter.ConfirmationOptions
             {
-                Title = title,
-                Message = message,
-                PrimaryButtonText = primaryText,
-                SecondaryButtonText = secondaryText,
-                RememberCheckBoxText = rememberText,
+                Title = title.Value,
+                Message = message.Value,
+                PrimaryButtonText = primaryText.Value,
+                SecondaryButtonText = secondaryText.Value,
+                RememberCheckBoxText = rememberText?.Value,
             });
 
         return new Result(result.IsSecondary, result.Remember);

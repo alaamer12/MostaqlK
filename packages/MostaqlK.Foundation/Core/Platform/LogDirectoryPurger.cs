@@ -1,4 +1,6 @@
 using System.Globalization;
+using MostaqlK.Types.Brands;
+using MostaqlK.Types.Primitives;
 
 namespace MostaqlK.Core.Platform;
 
@@ -8,17 +10,19 @@ namespace MostaqlK.Core.Platform;
 /// </summary>
 public static class LogDirectoryPurger
 {
-    public static void Purge(string baseLogsDir, int retentionDays, DateTime utcNow)
+    public static void Purge(FilePathBrand baseLogsDir, PositiveInt retentionDays, UtcTimestamp utcNow)
     {
-        if (string.IsNullOrWhiteSpace(baseLogsDir) || !Directory.Exists(baseLogsDir))
+        var baseDirPath = baseLogsDir.Primitive.Value;
+        if (!Directory.Exists(baseDirPath))
         {
             return;
         }
 
-        var todayUtc = utcNow.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
-        var cutoffDate = utcNow.Date.AddDays(-Math.Max(1, retentionDays));
+        var nowUtc = utcNow.Primitive.Value.UtcDateTime;
+        var todayUtc = nowUtc.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+        var cutoffDate = nowUtc.Date.AddDays(-retentionDays.Value);
 
-        foreach (var subDir in Directory.GetDirectories(baseLogsDir))
+        foreach (var subDir in Directory.GetDirectories(baseDirPath))
         {
             try
             {
@@ -37,7 +41,7 @@ public static class LogDirectoryPurger
                 {
                     if (dirDate < cutoffDate)
                     {
-                        TryDeleteDirectorySafely(subDir);
+                        TryDeleteDirectorySafely(FilePathBrand.From(PlainString.From(subDir)));
                     }
                 }
                 else
@@ -45,7 +49,7 @@ public static class LogDirectoryPurger
                     var lastWrite = Directory.GetLastWriteTimeUtc(subDir);
                     if (lastWrite < cutoffDate)
                     {
-                        TryDeleteDirectorySafely(subDir);
+                        TryDeleteDirectorySafely(FilePathBrand.From(PlainString.From(subDir)));
                     }
                 }
             }
@@ -55,14 +59,14 @@ public static class LogDirectoryPurger
             }
         }
 
-        foreach (var file in Directory.GetFiles(baseLogsDir))
+        foreach (var file in Directory.GetFiles(baseDirPath))
         {
             try
             {
                 var lastWrite = File.GetLastWriteTimeUtc(file);
                 if (lastWrite < cutoffDate)
                 {
-                    TryDeleteFileSafely(file);
+                    TryDeleteFileSafely(FilePathBrand.From(PlainString.From(file)));
                 }
             }
             catch
@@ -77,21 +81,23 @@ public static class LogDirectoryPurger
     /// a sibling version folder once it holds no files and has been idle past the retention period.
     /// Never touches the current build's folder or the shared app data in the root.
     /// </summary>
-    public static void PruneSiblingVersions(string appRootDir, string currentTag, int retentionDays, DateTime utcNow)
+    public static void PruneSiblingVersions(FilePathBrand appRootDir, VersionTag currentTag, PositiveInt retentionDays, UtcTimestamp utcNow)
     {
-        if (string.IsNullOrWhiteSpace(appRootDir) || !Directory.Exists(appRootDir))
+        var rootPath = appRootDir.Primitive.Value;
+        if (!Directory.Exists(rootPath))
         {
             return;
         }
 
-        var cutoffDate = utcNow.Date.AddDays(-Math.Max(1, retentionDays));
+        var cutoffDate = utcNow.Primitive.Value.UtcDateTime.Date.AddDays(-retentionDays.Value);
+        var currentTagText = currentTag.Primitive.Value;
 
-        foreach (var versionDir in Directory.GetDirectories(appRootDir))
+        foreach (var versionDir in Directory.GetDirectories(rootPath))
         {
             try
             {
                 var name = Path.GetFileName(versionDir);
-                if (string.Equals(name, currentTag, StringComparison.OrdinalIgnoreCase)
+                if (string.Equals(name, currentTagText, StringComparison.OrdinalIgnoreCase)
                     || name.Length == 0
                     || !char.IsDigit(name[0]))
                 {
@@ -101,7 +107,7 @@ public static class LogDirectoryPurger
                 var siblingLogs = Path.Combine(versionDir, "log");
                 if (Directory.Exists(siblingLogs))
                 {
-                    Purge(siblingLogs, retentionDays, utcNow);
+                    Purge(FilePathBrand.From(PlainString.From(siblingLogs)), retentionDays, utcNow);
                 }
 
                 var hasFiles = Directory.GetFiles(versionDir, "*", SearchOption.AllDirectories).Length > 0;
@@ -117,16 +123,17 @@ public static class LogDirectoryPurger
         }
     }
 
-    public static void TryDeleteDirectorySafely(string dirPath)
+    public static void TryDeleteDirectorySafely(FilePathBrand dirPath)
     {
         try
         {
-            foreach (var file in Directory.GetFiles(dirPath, "*", SearchOption.AllDirectories))
+            var dir = dirPath.Primitive.Value;
+            foreach (var file in Directory.GetFiles(dir, "*", SearchOption.AllDirectories))
             {
-                TryDeleteFileSafely(file);
+                TryDeleteFileSafely(FilePathBrand.From(PlainString.From(file)));
             }
 
-            Directory.Delete(dirPath, recursive: true);
+            Directory.Delete(dir, recursive: true);
         }
         catch
         {
@@ -134,17 +141,18 @@ public static class LogDirectoryPurger
         }
     }
 
-    public static void TryDeleteFileSafely(string filePath)
+    public static void TryDeleteFileSafely(FilePathBrand filePath)
     {
         try
         {
-            var attrs = File.GetAttributes(filePath);
+            var path = filePath.Primitive.Value;
+            var attrs = File.GetAttributes(path);
             if ((attrs & FileAttributes.ReadOnly) != 0)
             {
-                File.SetAttributes(filePath, attrs & ~FileAttributes.ReadOnly);
+                File.SetAttributes(path, attrs & ~FileAttributes.ReadOnly);
             }
 
-            File.Delete(filePath);
+            File.Delete(path);
         }
         catch
         {

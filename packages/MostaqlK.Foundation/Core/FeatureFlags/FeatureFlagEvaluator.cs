@@ -56,12 +56,11 @@ public sealed class FeatureFlagEvaluator : IFeatureFlagEvaluator
         if (_settings is not null)
         {
             SettingKey settingsKey = FeatureFlags.ToSettingsKey(flagKey);
-            string storageKey = settingsKey.ToString();
             try
             {
-                if (_settings.ContainsGlobal(storageKey))
+                if (_settings.ContainsGlobal(settingsKey).Value)
                 {
-                    return PlainBool.From(_settings.GetGlobal(storageKey, defaultValue.Value));
+                    return PlainBool.From(_settings.GetGlobal(settingsKey, defaultValue.Value));
                 }
             }
             catch (Exception)

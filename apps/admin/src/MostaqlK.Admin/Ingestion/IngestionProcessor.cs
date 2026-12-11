@@ -1,5 +1,6 @@
 using MostaqlK.Admin.Infrastructure.Memory;
 using MostaqlK.Core;
+using MostaqlK.Core.Business;
 using MostaqlK.Core.Sources;
 using MostaqlK.Models;
 using MostaqlK.Types.Brands;
@@ -25,15 +26,15 @@ public sealed class IngestionProcessor(
     private readonly Dictionary<SourceId, ISourceEnrichment> _enrichments = BuildMap(enrichments);
     private int _sourceCursor = -1;
 
-    public async Task<int> ProcessBatchAsync(int maxItems, CancellationToken cancellationToken)
+    public async Task<NonNegativeInt> ProcessBatchAsync(PositiveInt maxItems, CancellationToken cancellationToken)
     {
-        var limit = Math.Clamp(maxItems, 1, MaxBatchSize);
+        var limit = Math.Clamp(maxItems.Value, 1, MaxBatchSize);
         var processed = 0;
         while (processed < limit)
         {
             cancellationToken.ThrowIfCancellationRequested();
             var claimed = await ProcessOneAsync(cancellationToken);
-            if (claimed == 0)
+            if (claimed.Value == 0)
             {
                 break;
             }
@@ -41,39 +42,39 @@ public sealed class IngestionProcessor(
             processed++;
         }
 
-        return processed;
+        return NonNegativeInt.From(PlainInt.From(processed));
     }
 
-    public async Task<int> ProcessOneAsync(CancellationToken cancellationToken)
+    public async Task<NonNegativeInt> ProcessOneAsync(CancellationToken cancellationToken)
     {
         if (!signal.IsAcceptingWork.Value || !settings.GetGlobal(SettingsKeys.IsPollingActive, true))
         {
-            return 0;
+            return NonNegativeInt.Zero;
         }
 
         var sources = registry.All.Select(descriptor => descriptor.Id).ToArray();
         if (sources.Length == 0)
         {
-            return 0;
+            return NonNegativeInt.Zero;
         }
 
         for (var attempt = 0; attempt < sources.Length; attempt++)
         {
             cancellationToken.ThrowIfCancellationRequested();
             var source = NextSource(sources);
-            if (!enablement.IsEnabled(source))
+            if (!enablement.IsEnabled(source).Value)
             {
                 continue;
             }
 
-            if (governor?.Snapshot().HardPressure == true)
+            if (governor?.Snapshot().HardPressure.Value == true)
             {
                 continue;
             }
 
             var runtime = runtimes.For(source);
-            runtime.Rate.MaybeRecover(DateTimeOffset.UtcNow);
-            var now = DateTimeOffset.UtcNow;
+            var now = UtcTimestamp.Now();
+            runtime.Rate.MaybeRecover(now);
             var lanes = await store.GetDueWorkLanesAsync(source, now, cancellationToken);
             var lane = runtime.Scheduler.SelectLane(lanes, now);
             if (lane is null)
@@ -97,75 +98,75 @@ public sealed class IngestionProcessor(
                 if (!signal.IsAcceptingWork.Value || !settings.GetGlobal(SettingsKeys.IsPollingActive, true))
                 {
                     await TryReleaseAsync(lease, IngestionErrors.Paused(), TimeSpan.FromSeconds(30), cancellationToken);
-                    return 1;
+                    return NonNegativeInt.From(PlainInt.From(1));
                 }
 
-                if (!enablement.IsEnabled(source))
+                if (!enablement.IsEnabled(source).Value)
                 {
                     await TryReleaseAsync(lease, IngestionErrors.Disabled(), TimeSpan.FromSeconds(30), cancellationToken);
-                    return 1;
+                    return NonNegativeInt.From(PlainInt.From(1));
                 }
 
-                if (runtime.Rate.IsBackingOff)
+                if (runtime.Rate.IsBackingOff.Value)
                 {
                     var error = IngestionErrors.RateBudgetExhausted();
-                    runtime.MarkError(error.Code);
+                    runtime.MarkError(FailureCode.From(error.Code));
                     await TryReleaseAsync(lease, error, runtime.Rate.Backoff, cancellationToken);
-                    return 1;
+                    return NonNegativeInt.From(PlainInt.From(1));
                 }
 
                 if (!_enrichments.TryGetValue(source, out var enrichment))
                 {
-                    var error = IngestionErrors.SourceUnknown(source.ToString());
-                    runtime.MarkError(error.Code);
+                    var error = IngestionErrors.SourceUnknown(source.AsPlain());
+                    runtime.MarkError(FailureCode.From(error.Code));
                     await TryReleaseAsync(lease, error, TimeSpan.FromMinutes(10), cancellationToken);
-                    return 1;
+                    return NonNegativeInt.From(PlainInt.From(1));
                 }
 
                 var accessResult = await access.PrepareAsync(source, PlainBool.True, cancellationToken);
-                if (accessResult.IsError)
+                if (accessResult.IsError.Value)
                 {
-                    runtime.MarkError(accessResult.Error.Code);
+                    runtime.MarkError(FailureCode.From(accessResult.Error.Code));
                     await TryReleaseAsync(
                         lease,
                         accessResult.Error,
                         TimeSpan.FromMinutes(10),
                         cancellationToken);
-                    return 1;
+                    return NonNegativeInt.From(PlainInt.From(1));
                 }
 
-                if (!runtime.Rate.HasWorkBudget)
+                if (!runtime.Rate.HasWorkBudget.Value)
                 {
                     var error = IngestionErrors.RateBudgetExhausted();
-                    runtime.MarkError(error.Code);
+                    runtime.MarkError(FailureCode.From(error.Code));
                     await TryReleaseAsync(lease, error, TimeSpan.FromMinutes(1), cancellationToken);
-                    return 1;
+                    return NonNegativeInt.From(PlainInt.From(1));
                 }
 
                 await runtime.Rate.WaitForWorkAsync(cancellationToken);
                 cancellationToken.ThrowIfCancellationRequested();
-                if (!enablement.IsEnabled(source))
+                if (!enablement.IsEnabled(source).Value)
                 {
                     await TryReleaseAsync(lease, IngestionErrors.Disabled(), TimeSpan.FromSeconds(30), cancellationToken);
-                    return 1;
+                    return NonNegativeInt.From(PlainInt.From(1));
                 }
 
                 if (!signal.IsAcceptingWork.Value || !settings.GetGlobal(SettingsKeys.IsPollingActive, true))
                 {
                     await TryReleaseAsync(lease, IngestionErrors.Paused(), TimeSpan.FromSeconds(30), cancellationToken);
-                    return 1;
+                    return NonNegativeInt.From(PlainInt.From(1));
                 }
 
                 accessResult = await access.PrepareAsync(source, PlainBool.True, cancellationToken);
-                if (accessResult.IsError)
+                if (accessResult.IsError.Value)
                 {
-                    runtime.MarkError(accessResult.Error.Code);
+                    runtime.MarkError(FailureCode.From(accessResult.Error.Code));
                     await TryReleaseAsync(
                         lease,
                         accessResult.Error,
                         TimeSpan.FromMinutes(10),
                         cancellationToken);
-                    return 1;
+                    return NonNegativeInt.From(PlainInt.From(1));
                 }
 
                 executionLease = await store.StartWorkExecutionAsync(lease, cancellationToken);
@@ -174,8 +175,8 @@ public sealed class IngestionProcessor(
                     logger.LogWarning(
                         "Discarded stale ingestion lease for {Source}/{ProjectId} before network access.",
                         source.ToString(),
-                        lease.ProjectId);
-                    return 1;
+                        lease.ProjectId.Primitive.Value);
+                    return NonNegativeInt.From(PlainInt.From(1));
                 }
 
                 heartbeatCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
@@ -185,21 +186,23 @@ public sealed class IngestionProcessor(
                     new SourceProjectId(source, executionLease.ProjectId),
                     heartbeatCts.Token);
                 var latencyMs = (long)System.Diagnostics.Stopwatch.GetElapsedTime(startedTicks).TotalMilliseconds;
-                if (result.IsError)
+                if (result.IsError.Value)
                 {
-                    var (rateLimited, missing) = HttpFailureClassifier.Classify(result.Error);
+                    var outcome = HttpFailurePolicy.Classify(result.Error);
+                    var rateLimited = outcome.RateLimited;
+                    var missing = outcome.Missing;
                     await TryRecordTelemetryAsync(
                         source,
-                        "enrichment_http",
-                        rateLimited ? "warn" : "error",
-                        System.Text.Json.JsonSerializer.Serialize(new
+                        NonEmptyString.From(PlainString.From("enrichment_http")),
+                        LowercaseString.FromNormalized(PlainString.From(rateLimited.Value ? "warn" : "error")),
+                        PlainString.From(System.Text.Json.JsonSerializer.Serialize(new
                         {
-                            status = rateLimited ? 429 : (missing ? 404 : 500),
+                            status = rateLimited.Value ? 429 : (missing.Value ? 404 : 500),
                             latency_ms = latencyMs,
-                            error_code = result.Error.Code
-                        }),
+                            error_code = result.Error.Code.Value
+                        })),
                         cancellationToken);
-                    if (rateLimited)
+                    if (rateLimited.Value)
                     {
                         runtime.Rate.OnRateLimited();
                         runtime.Scheduler.FreezeColdLane(runtime.Rate.Backoff);
@@ -207,29 +210,30 @@ public sealed class IngestionProcessor(
                             source,
                             runtime.Rate.EffectiveRpm,
                             runtime.Rate.RateLimitedUntilUtc
-                                ?? DateTimeOffset.UtcNow.Add(runtime.Rate.Backoff),
+                                ?? UtcTimestamp.From(UtcInstant.From(DateTimeOffset.UtcNow.Add(runtime.Rate.Backoff))),
                             cancellationToken);
                     }
 
-                    runtime.MarkError(result.Error.Code);
+                    runtime.MarkError(FailureCode.From(result.Error.Code));
                     await TryFailAsync(
                         executionLease,
                         result.Error,
-                        terminal: false,
+                        terminal: PlainBool.False,
                         missing,
-                        rateLimited ? runtime.Rate.Backoff : null,
+                        rateLimited.Value ? runtime.Rate.Backoff : null,
                         cancellationToken);
-                    return 1;
+                    return NonNegativeInt.From(PlainInt.From(1));
                 }
 
-                runtime.Rate.OnSuccess(DateTimeOffset.UtcNow);
+                var observedNow = UtcTimestamp.Now();
+                runtime.Rate.OnSuccess(observedNow);
                 var details = result.Value;
                 if (details.Source != source || details.ProjectId != executionLease.ProjectId)
                 {
                     var error = IngestionErrors.SourceIdentityMismatch(source, details.Source);
-                    runtime.MarkError(error.Code);
-                    await TryFailAsync(executionLease, error, terminal: true, missing: false, null, cancellationToken);
-                    return 1;
+                    runtime.MarkError(FailureCode.From(error.Code));
+                    await TryFailAsync(executionLease, error, terminal: PlainBool.True, missing: PlainBool.False, null, cancellationToken);
+                    return NonNegativeInt.From(PlainInt.From(1));
                 }
 
                 details.Source = source;
@@ -239,53 +243,54 @@ public sealed class IngestionProcessor(
                     details.DiscoveredAt = executionLease.FirstObservedAtUtc;
                 }
 
-                var dueCount = await store.GetDueLifecycleCountAsync(source, DateTimeOffset.UtcNow, cancellationToken);
+                var dueCount = await store.GetDueLifecycleCountAsync(source, observedNow, cancellationToken);
                 var decision = LifecyclePolicy.Compute(
                     runtime.Descriptor,
                     executionLease,
                     details,
-                    DateTimeOffset.UtcNow,
+                    observedNow,
                     dueCount,
                     runtime.Settings);
-                var commit = await store.CommitAsync(executionLease, details, decision, accessResult.Value.Value, cancellationToken);
-                if (commit.Fenced)
+                var commit = await store.CommitAsync(executionLease, details, decision, accessResult.Value, cancellationToken);
+                if (commit.Fenced.Value)
                 {
                     logger.LogWarning(
                         "Discarded stale ingestion result for {Source}/{ProjectId}; fencing token no longer matches.",
                         source.ToString(),
-                        lease.ProjectId);
-                    return 1;
+                        lease.ProjectId.Primitive.Value);
+                    return NonNegativeInt.From(PlainInt.From(1));
                 }
 
-                if (commit.EnrichmentFailed)
+                if (commit.EnrichmentFailed.Value)
                 {
                     var error = IngestionErrors.DetailsIncomplete();
-                    runtime.MarkError(error.Code);
-                    await store.UpdateSourceErrorAsync(source, error.Code, cancellationToken);
+                    var errorCode = FailureCode.From(error.Code);
+                    runtime.MarkError(errorCode);
+                    await store.UpdateSourceErrorAsync(source, errorCode, cancellationToken);
                 }
                 else
                 {
-                    runtime.MarkSuccess(DateTimeOffset.UtcNow, discovery: false);
+                    runtime.MarkSuccess(UtcTimestamp.Now(), discovery: PlainBool.False);
                     await store.UpdateSourceErrorAsync(source, null, cancellationToken);
                 }
 
                 await TryRecordTelemetryAsync(
                     source,
-                    "enrichment_http",
-                    commit.EnrichmentFailed ? "warn" : "info",
-                    System.Text.Json.JsonSerializer.Serialize(new
+                    NonEmptyString.From(PlainString.From("enrichment_http")),
+                    LowercaseString.FromNormalized(PlainString.From(commit.EnrichmentFailed.Value ? "warn" : "info")),
+                    PlainString.From(System.Text.Json.JsonSerializer.Serialize(new
                     {
                         status = 200,
                         latency_ms = latencyMs,
-                        title_missing = string.IsNullOrWhiteSpace(details.Title),
-                        budget_missing = string.IsNullOrWhiteSpace(details.Budget),
+                        title_missing = string.IsNullOrWhiteSpace(details.Title.Primitive.Value),
+                        budget_missing = details.Budget is null,
                         skills_missing = details.Skills.Count == 0,
-                        proposals_missing = details.ProposalCount <= 0 && string.IsNullOrWhiteSpace(details.ProposalCountText)
-                    }),
+                        proposals_missing = details.ProposalCount.Primitive.Value <= 0 && string.IsNullOrWhiteSpace(details.ProposalCountText.Value)
+                    })),
                     cancellationToken);
 
                 signal.Pulse();
-                return 1;
+                return NonNegativeInt.From(PlainInt.From(1));
             }
             catch (OperationCanceledException)
             {
@@ -298,8 +303,8 @@ public sealed class IngestionProcessor(
                     await TryFailAsync(
                         executionLease,
                         IngestionErrors.Cancelled(),
-                        terminal: false,
-                        missing: false,
+                        terminal: PlainBool.False,
+                        missing: PlainBool.False,
                         TimeSpan.FromSeconds(5),
                         CancellationToken.None);
                 }
@@ -309,22 +314,22 @@ public sealed class IngestionProcessor(
             catch (Exception ex)
             {
                 var error = IngestionErrors.EnrichmentFailed(ex);
-                runtime.MarkError(error.Code);
+                runtime.MarkError(FailureCode.From(error.Code));
                 logger.LogWarning(
                     "Ingestion worker retained {Source}/{ProjectId} as retryable after {ErrorCode}.",
                     source.ToString(),
-                    lease.ProjectId,
-                    error.Code);
+                    lease.ProjectId.Primitive.Value,
+                    error.Code.Value);
                 if (executionLease is null)
                 {
                     await TryReleaseAsync(lease, error, TimeSpan.FromMinutes(1), CancellationToken.None);
                 }
                 else
                 {
-                    await TryFailAsync(executionLease, error, terminal: false, missing: false, null, CancellationToken.None);
+                    await TryFailAsync(executionLease, error, terminal: PlainBool.False, missing: PlainBool.False, null, CancellationToken.None);
                 }
 
-                return 1;
+                return NonNegativeInt.From(PlainInt.From(1));
             }
             finally
             {
@@ -349,7 +354,7 @@ public sealed class IngestionProcessor(
             }
         }
 
-        return 0;
+        return NonNegativeInt.Zero;
     }
 
     private async Task RenewLeaseHeartbeatAsync(
@@ -361,12 +366,12 @@ public sealed class IngestionProcessor(
         {
             while (await timer.WaitForNextTickAsync(heartbeatCts.Token))
             {
-                if (!await store.RenewWorkLeaseAsync(lease, heartbeatCts.Token))
+                if (!(await store.RenewWorkLeaseAsync(lease, heartbeatCts.Token)).Value)
                 {
                     logger.LogWarning(
                         "Ingestion lease for {Source}/{ProjectId} could not be renewed; cancelling execution before commit.",
                         lease.Source.ToString(),
-                        lease.ProjectId);
+                        lease.ProjectId.Primitive.Value);
                     heartbeatCts.Cancel();
                     return;
                 }
@@ -386,8 +391,8 @@ public sealed class IngestionProcessor(
     private async Task TryFailAsync(
         WorkLease lease,
         DomainError error,
-        bool terminal,
-        bool missing,
+        PlainBool terminal,
+        PlainBool missing,
         TimeSpan? retryDelay,
         CancellationToken cancellationToken)
     {
@@ -400,8 +405,8 @@ public sealed class IngestionProcessor(
             logger.LogWarning(
                 "Could not checkpoint ingestion failure for {Source}/{ProjectId}; lease expiry will recover it ({ErrorCode}).",
                 lease.Source.ToString(),
-                lease.ProjectId,
-                error.Code);
+                lease.ProjectId.Primitive.Value,
+                error.Code.Value);
         }
     }
 
@@ -420,16 +425,16 @@ public sealed class IngestionProcessor(
             logger.LogWarning(
                 "Could not release ingestion lease for {Source}/{ProjectId}; lease expiry will recover it ({ErrorCode}).",
                 lease.Source.ToString(),
-                lease.ProjectId,
-                error.Code);
+                lease.ProjectId.Primitive.Value,
+                error.Code.Value);
         }
     }
 
     private async Task TryRecordTelemetryAsync(
         SourceId source,
-        string eventType,
-        string severity,
-        string payloadJson,
+        NonEmptyString eventType,
+        LowercaseString severity,
+        PlainString payloadJson,
         CancellationToken cancellationToken)
     {
         try

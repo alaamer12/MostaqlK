@@ -23,9 +23,9 @@ public sealed class SqliteCommittedProvider : IKnownStateProvider
                 sourceGroup.Key,
                 sourceGroup.Select(project => project.ProjectId).ToArray(),
                 cancellationToken);
-            if (result.IsError)
+            if (result.IsError.Value)
             {
-                throw new InvalidOperationException(result.Error.InternalMessage, result.Error.Cause);
+                throw new InvalidOperationException(result.Error.InternalMessage.Value, result.Error.Cause);
             }
 
             known.UnionWith(result.Value);

@@ -1,4 +1,5 @@
 using MostaqlK.Core.Platform;
+using MostaqlK.Types.Brands;
 
 namespace MostaqlK.Services;
 
@@ -33,9 +34,9 @@ public static class FileRevealService
 /// </summary>
 internal sealed class DefaultFileRevealService : IFileRevealService
 {
-    public async Task RevealAsync(string localPath)
+    public async Task RevealAsync(FilePathBrand localPath)
     {
-        var folder = Path.GetDirectoryName(localPath);
+        var folder = Path.GetDirectoryName(localPath.Primitive.Value);
         if (!string.IsNullOrEmpty(folder))
         {
             await Launcher.Default.OpenAsync($"file://{folder}");
@@ -50,9 +51,9 @@ internal sealed class DefaultFileRevealService : IFileRevealService
 [System.Runtime.Versioning.SupportedOSPlatform("windows")]
 internal sealed class WindowsFileRevealService : IFileRevealService
 {
-    public Task RevealAsync(string localPath)
+    public Task RevealAsync(FilePathBrand localPath)
     {
-        System.Diagnostics.Process.Start("explorer.exe", $"/select,\"{localPath}\"");
+        System.Diagnostics.Process.Start("explorer.exe", $"/select,\"{localPath.Primitive.Value}\"");
         return Task.CompletedTask;
     }
 }

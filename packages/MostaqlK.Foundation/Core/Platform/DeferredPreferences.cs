@@ -1,5 +1,6 @@
 using MostaqlK.Core.Sources;
 using MostaqlK.Types.Brands;
+using MostaqlK.Types.Primitives;
 
 namespace MostaqlK.Core.Platform;
 
@@ -40,33 +41,33 @@ public static class DeferredPreferences
     }
 
     /// <summary>Optional fault reporter (wired by the app to <c>InteractionLogger.Fault</c>); tests leave it null.</summary>
-    public static Action<string, Exception?>? FaultSink { get; set; }
+    public static Action<NonEmptyString, Exception?>? FaultSink { get; set; }
 
     /// <summary>
     /// Defers one async write under <paramref name="key"/>. A pending write with the same key is
     /// REPLACED (last-wins); distinct keys keep request order. Fire-and-forget — never awaited by
     /// the click path.
     /// </summary>
-    public static void Enqueue(string key, Func<Task> write)
+    public static void Enqueue(NonEmptyString key, Func<Task> write)
     {
-        ArgumentNullException.ThrowIfNull(key);
         ArgumentNullException.ThrowIfNull(write);
+        var keyText = key.Value;
 
         lock (Gate)
         {
-            if (!Pending.ContainsKey(key))
+            if (!Pending.ContainsKey(keyText))
             {
-                Order.Enqueue(key);
+                Order.Enqueue(keyText);
             }
 
-            Pending[key] = write;
+            Pending[keyText] = write;
 
             _drainLoop ??= Task.Run(DrainAsync);
         }
     }
 
     /// <summary>Fire-and-forget synchronous-body write (preferences sets are sync calls behind the seam).</summary>
-    public static void Enqueue(string key, Action write)
+    public static void Enqueue(NonEmptyString key, Action write)
     {
         ArgumentNullException.ThrowIfNull(write);
         Enqueue(key, () =>
@@ -77,15 +78,15 @@ public static class DeferredPreferences
     }
 
     /// <summary>Defers <see cref="ISettingsRepository.Set{T}"/> for one source; key = source + setting key, so repeated keystrokes collapse to the newest value.</summary>
-    public static void Set<T>(ISettingsRepository settings, SourceId source, string key, T value)
+    public static void Set<T>(ISettingsRepository settings, SourceId source, SettingKey key, T value)
     {
-        Enqueue($"settings:{source.ToString()}:{key}", () => settings.Set(source, key, value));
+        Enqueue(NonEmptyString.From(PlainString.From($"settings:{source}:{key}")), () => settings.Set(source, key, value));
     }
 
     /// <summary>Defers <see cref="ISettingsRepository.SetGlobal{T}"/>; key = setting key.</summary>
-    public static void SetGlobal<T>(ISettingsRepository settings, string key, T value)
+    public static void SetGlobal<T>(ISettingsRepository settings, SettingKey key, T value)
     {
-        Enqueue($"settings:global:{key}", () => settings.SetGlobal(key, value));
+        Enqueue(NonEmptyString.From(PlainString.From($"settings:global:{key}")), () => settings.SetGlobal(key, value));
     }
 
     /// <summary>
@@ -93,7 +94,7 @@ public static class DeferredPreferences
     /// a platform container by whichever call site happened to write it. Queue keys keep the two
     /// namespaces distinct, exactly as <see cref="Set{T}"/> and <see cref="SetGlobal{T}"/> already do.
     /// </summary>
-    public static void SetScoped<T>(ISettingsRepository settings, SettingsScope scope, SourceId source, string key, T value)
+    public static void SetScoped<T>(ISettingsRepository settings, SettingsScope scope, SourceId source, SettingKey key, T value)
     {
         if (scope == SettingsScope.Global)
         {
@@ -205,7 +206,7 @@ public static class DeferredPreferences
                     _lastFailure = ex;
                     _failurePendingSurface = true;
                 }
-                FaultSink?.Invoke("DeferredPreferences", ex);
+                FaultSink?.Invoke(NonEmptyString.From(PlainString.From("DeferredPreferences")), ex);
             }
         }
     }

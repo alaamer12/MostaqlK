@@ -1,6 +1,8 @@
-namespace MostaqlK.Core.Diagnostics;
-
 using System.Runtime.CompilerServices;
+using MostaqlK.Types.Brands;
+using MostaqlK.Types.Primitives;
+
+namespace MostaqlK.Core.Diagnostics;
 
 /// <summary>
 /// Pure sampling rules for forwarding a CAUGHT exception to telemetry (the seam that makes a
@@ -39,31 +41,31 @@ public enum HandledReportDecision
 public static class HandledReportingPolicy
 {
     /// <summary>Fresh sends allowed per key before suppression starts.</summary>
-    public const int InitialBudgetPerKey = 3;
+    public static readonly PositiveInt InitialBudgetPerKey = PositiveInt.From(PlainInt.From(3));
 
     /// <summary>Quiet interval after which a still-occurring key re-reports once (with the suppressed count).</summary>
     public static readonly TimeSpan ReReportInterval = TimeSpan.FromMinutes(10);
 
     /// <summary>Hard cap on forwards per process, across all keys (queue-eviction protection).</summary>
-    public const int PerProcessReportCeiling = 40;
+    public static readonly PositiveInt PerProcessReportCeiling = PositiveInt.From(PlainInt.From(40));
 
     /// <summary>
     /// Checkpoints whose sink or caller already owns a telemetry send, or whose firehose must
     /// never reach the network: the first-chance probe logs every throw under the diag flag;
     /// the two unhandled paths send through <c>CrashReporter.Report</c> themselves.
     /// </summary>
-    public static string[] ExemptCheckpoints { get; } =
+    public static IReadOnlyList<NonEmptyString> ExemptCheckpoints { get; } =
     [
-        "FirstChance",
-        "AppDomain.UnhandledException",
-        "TaskScheduler.UnobservedTaskException",
+        NonEmptyString.From(PlainString.From("FirstChance")),
+        NonEmptyString.From(PlainString.From("AppDomain.UnhandledException")),
+        NonEmptyString.From(PlainString.From("TaskScheduler.UnobservedTaskException")),
     ];
 
     private sealed class KeyState
     {
         public int Reported;
         public int SuppressedSinceLastSend;
-        public DateTime LastReportUtc;
+        public DateTimeOffset LastReportUtc;
     }
 
     private static readonly object Gate = new();
@@ -71,14 +73,25 @@ public static class HandledReportingPolicy
     private static readonly ConditionalWeakTable<Exception, object> Forwarded = new();
     private static int _totalForwarded;
 
-    public static bool IsExempt(string checkpoint) =>
-        Array.Exists(ExemptCheckpoints, c => string.Equals(c, checkpoint, StringComparison.Ordinal));
+    public static PlainBool IsExempt(NonEmptyString checkpoint)
+    {
+        foreach (var exempt in ExemptCheckpoints)
+        {
+            if (string.Equals(exempt.Value, checkpoint.Value, StringComparison.Ordinal))
+            {
+                return PlainBool.True;
+            }
+        }
+
+        return PlainBool.False;
+    }
 
     /// <summary>Decides whether this occurrence may be forwarded. Thread-safe; never throws.</summary>
-    public static HandledReportDecision Decide(string checkpoint, Exception exception, DateTime utcNow)
+    public static HandledReportDecision Decide(NonEmptyString checkpoint, Exception exception, UtcTimestamp utcNow)
     {
         ArgumentNullException.ThrowIfNull(exception);
-        return Decide(checkpoint, exception.GetType().FullName ?? exception.GetType().Name, utcNow);
+        var discriminator = NonEmptyString.From(PlainString.From(exception.GetType().FullName ?? exception.GetType().Name));
+        return Decide(checkpoint, discriminator, utcNow);
     }
 
     /// <summary>
@@ -86,21 +99,19 @@ public static class HandledReportingPolicy
     /// is not a type name — a <c>DomainError</c> forwards under its <c>Code</c>, so a permanent 403
     /// on every poll cycle is ONE budgeted signal, not an event per cycle.
     /// </summary>
-    public static HandledReportDecision Decide(string checkpoint, string discriminator, DateTime utcNow)
+    public static HandledReportDecision Decide(NonEmptyString checkpoint, NonEmptyString discriminator, UtcTimestamp utcNow)
     {
-        ArgumentNullException.ThrowIfNull(checkpoint);
-        ArgumentNullException.ThrowIfNull(discriminator);
-
-        if (IsExempt(checkpoint))
+        if (IsExempt(checkpoint).Value)
         {
             return HandledReportDecision.Exempt;
         }
 
-        var key = checkpoint + "|" + discriminator;
+        var key = checkpoint.Value + "|" + discriminator.Value;
+        var now = utcNow.Primitive.Value;
 
         lock (Gate)
         {
-            if (_totalForwarded >= PerProcessReportCeiling)
+            if (_totalForwarded >= PerProcessReportCeiling.Value)
             {
                 return HandledReportDecision.Suppress;
             }
@@ -111,20 +122,20 @@ public static class HandledReportingPolicy
                 Keys[key] = state;
             }
 
-            if (state.Reported < InitialBudgetPerKey)
+            if (state.Reported < InitialBudgetPerKey.Value)
             {
                 state.Reported++;
-                state.LastReportUtc = utcNow;
+                state.LastReportUtc = now;
                 _totalForwarded++;
                 return state.SuppressedSinceLastSend > 0
                     ? HandledReportDecision.ReportWithSuppressed
                     : HandledReportDecision.Report;
             }
 
-            if (utcNow - state.LastReportUtc >= ReReportInterval)
+            if (now - state.LastReportUtc >= ReReportInterval)
             {
                 state.Reported++;
-                state.LastReportUtc = utcNow;
+                state.LastReportUtc = now;
                 _totalForwarded++;
                 // The re-report carries the count; only ReportWithSuppressed when it actually hides something.
                 return state.SuppressedSinceLastSend > 0
@@ -138,29 +149,37 @@ public static class HandledReportingPolicy
     }
 
     /// <summary>Occurrences suppressed since the last forward for this key; also RESETS the counter (the event carries it).</summary>
-    public static int TakeSuppressedCount(string checkpoint, Exception exception) =>
-        TakeSuppressedCount(checkpoint, exception.GetType().FullName ?? exception.GetType().Name);
+    public static NonNegativeInt TakeSuppressedCount(NonEmptyString checkpoint, Exception exception) =>
+        TakeSuppressedCount(
+            checkpoint,
+            NonEmptyString.From(PlainString.From(exception.GetType().FullName ?? exception.GetType().Name)));
 
-    /// <summary>Discriminator form, matching <see cref="Decide(string,string,DateTime)"/>.</summary>
-    public static int TakeSuppressedCount(string checkpoint, string discriminator)
+    /// <summary>Discriminator form, matching <see cref="Decide(NonEmptyString,NonEmptyString,UtcTimestamp)"/>.</summary>
+    public static NonNegativeInt TakeSuppressedCount(NonEmptyString checkpoint, NonEmptyString discriminator)
     {
-        var key = checkpoint + "|" + discriminator;
+        var key = checkpoint.Value + "|" + discriminator.Value;
         lock (Gate)
         {
             if (Keys.TryGetValue(key, out var state))
             {
                 var n = state.SuppressedSinceLastSend;
                 state.SuppressedSinceLastSend = 0;
-                return n;
+                return NonNegativeInt.From(PlainInt.From(n));
             }
         }
 
-        return 0;
+        return NonNegativeInt.Zero;
     }
 
-    public static int TotalForwarded
+    public static NonNegativeInt TotalForwarded
     {
-        get { lock (Gate) { return _totalForwarded; } }
+        get
+        {
+            lock (Gate)
+            {
+                return NonNegativeInt.From(PlainInt.From(_totalForwarded));
+            }
+        }
     }
 
     /// <summary>
@@ -169,17 +188,17 @@ public static class HandledReportingPolicy
     /// would send again) produce one event, whichever ran first. Identity-based, so a new throw
     /// with the same message is a new candidate — Sentry's own grouping collapses true repeats.
     /// </summary>
-    public static bool TryMarkExceptionForwarded(Exception exception)
+    public static PlainBool TryMarkExceptionForwarded(Exception exception)
     {
         lock (Gate)
         {
             if (Forwarded.TryGetValue(exception, out _))
             {
-                return false;
+                return PlainBool.False;
             }
 
             Forwarded.Add(exception, new object());
-            return true;
+            return PlainBool.True;
         }
     }
 

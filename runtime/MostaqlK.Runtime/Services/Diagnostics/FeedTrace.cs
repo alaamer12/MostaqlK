@@ -1,4 +1,5 @@
 using System.Text.Json;
+using MostaqlK.Types.Primitives;
 
 namespace MostaqlK.Services.Diagnostics;
 
@@ -54,7 +55,7 @@ public static class FeedTrace
     /// Gated emitter for the <c>FeedDiag.*</c> checkpoints. Call sites use this instead of
     /// <see cref="InteractionLogger.Mark"/> so the Debug/Release rule above holds in one place.
     /// </summary>
-    public static void Diag(string checkpoint, string variant, object? data = null)
+    public static void Diag(PlainString checkpoint, PlainString variant, object? data = null)
     {
         if (!Enabled)
         {
@@ -68,7 +69,7 @@ public static class FeedTrace
     /// One trace line: <c>FeedTrace.&lt;area&gt;</c> with a variant that names the moment. Keep the
     /// payload small and comparable — ids, indexes, counts, offsets — never titles or user content.
     /// </summary>
-    public static void Log(string area, string moment, object? data = null)
+    public static void Log(PlainString area, PlainString moment, object? data = null)
     {
         if (!Enabled)
         {
@@ -84,7 +85,7 @@ public static class FeedTrace
             }
         }
 
-        InteractionLogger.Mark($"FeedTrace.{area}", moment, envelope);
+        InteractionLogger.Mark(PlainString.From($"FeedTrace.{area.Value}"), moment, envelope);
     }
 
     private static IEnumerable<KeyValuePair<string, object?>> Flatten(object data)

@@ -1,3 +1,5 @@
+using MostaqlK.Types.Primitives;
+
 namespace MostaqlK.Core.Formatting;
 
 /// <summary>
@@ -5,63 +7,68 @@ namespace MostaqlK.Core.Formatting;
 /// </summary>
 public static class TextTruncator
 {
-    public const string DefaultEllipsis = "...";
+    /// <summary>Default ellipsis appended when truncating text.</summary>
+    public static NonEmptyString DefaultEllipsis { get; } = NonEmptyString.From(PlainString.From("..."));
 
     /// <summary>
     /// Truncates <paramref name="text"/> so that the resulting string, including <paramref name="ellipsis"/>,
     /// does not exceed <paramref name="maxLength"/>.
     /// </summary>
-    public static string Truncate(string? text, int maxLength, string ellipsis = DefaultEllipsis)
+    public static PlainString Truncate(PlainString? text, PositiveInt maxLength, PlainString? ellipsis = null)
     {
-        if (string.IsNullOrEmpty(text) || maxLength <= 0)
+        if (text is not { } rawText || rawText.IsEmpty)
         {
-            return string.Empty;
+            return PlainString.Empty;
         }
 
-        if (text.Length <= maxLength)
+        string value = rawText.Value;
+        int limit = maxLength.Value;
+        if (value.Length <= limit)
         {
-            return text;
+            return rawText;
         }
 
-        ellipsis ??= string.Empty;
-        if (maxLength <= ellipsis.Length)
+        string ellipsisText = (ellipsis ?? DefaultEllipsis.AsPlain()).Value;
+        if (limit <= ellipsisText.Length)
         {
-            return text[..maxLength];
+            return PlainString.From(value[..limit]);
         }
 
-        var cutoff = maxLength - ellipsis.Length;
-        return string.Concat(text.AsSpan(0, cutoff), ellipsis);
+        int cutoff = limit - ellipsisText.Length;
+        return PlainString.From(string.Concat(value.AsSpan(0, cutoff), ellipsisText));
     }
 
     /// <summary>
     /// Truncates <paramref name="text"/> at the nearest whitespace boundary before <paramref name="maxLength"/>
     /// where possible, appending <paramref name="ellipsis"/>.
     /// </summary>
-    public static string TruncateWords(string? text, int maxLength, string ellipsis = DefaultEllipsis)
+    public static PlainString TruncateWords(PlainString? text, PositiveInt maxLength, PlainString? ellipsis = null)
     {
-        if (string.IsNullOrEmpty(text) || maxLength <= 0)
+        if (text is not { } rawText || rawText.IsEmpty)
         {
-            return string.Empty;
+            return PlainString.Empty;
         }
 
-        if (text.Length <= maxLength)
+        string value = rawText.Value;
+        int limit = maxLength.Value;
+        if (value.Length <= limit)
         {
-            return text;
+            return rawText;
         }
 
-        ellipsis ??= string.Empty;
-        if (maxLength <= ellipsis.Length)
+        string ellipsisText = (ellipsis ?? DefaultEllipsis.AsPlain()).Value;
+        if (limit <= ellipsisText.Length)
         {
-            return text[..maxLength];
+            return PlainString.From(value[..limit]);
         }
 
-        var maxContentLength = maxLength - ellipsis.Length;
-        var lastSpace = text.LastIndexOfAny([' ', '\t', '\r', '\n'], maxContentLength);
+        int maxContentLength = limit - ellipsisText.Length;
+        int lastSpace = value.LastIndexOfAny([' ', '\t', '\r', '\n'], maxContentLength);
         if (lastSpace > 0 && lastSpace >= maxContentLength / 2)
         {
-            return string.Concat(text.AsSpan(0, lastSpace).TrimEnd(), ellipsis);
+            return PlainString.From(string.Concat(value.AsSpan(0, lastSpace).TrimEnd(), ellipsisText));
         }
 
-        return string.Concat(text.AsSpan(0, maxContentLength), ellipsis);
+        return PlainString.From(string.Concat(value.AsSpan(0, maxContentLength), ellipsisText));
     }
 }

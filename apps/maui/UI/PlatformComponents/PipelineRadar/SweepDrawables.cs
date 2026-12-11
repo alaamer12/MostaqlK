@@ -1,4 +1,5 @@
 using Microsoft.Maui.Graphics;
+using MostaqlK.Types.Primitives;
 
 namespace MostaqlK.UI.PlatformComponents.PipelineRadar;
 
@@ -11,14 +12,16 @@ namespace MostaqlK.UI.PlatformComponents.PipelineRadar;
 internal static class RadarSweepPalette
 {
     // Same hues as the main drawable so the overlays and the rings never disagree.
-    public static Color DiscoveryColor(bool isDarkTheme) =>
-        isDarkTheme
+    public static Color DiscoveryColor(PlainBool isDarkTheme) =>
+        isDarkTheme.Value
             ? MostaqlK.UI.DesignSystem.BrandTokens.BrandPalette.AccentDark
             : MostaqlK.UI.DesignSystem.Tokens.ThemeTokens.DataDiscovery;
 
-    public static Color SweepColor(bool isDarkTheme) =>
-        isDarkTheme ? Colors.White : MostaqlK.UI.DesignSystem.Tokens.ThemeTokens.Get("RadarSweepLight");
+    public static Color SweepColor(PlainBool isDarkTheme) =>
+        isDarkTheme.Value ? Colors.White : MostaqlK.UI.DesignSystem.Tokens.ThemeTokens.Get(PlainString.From("RadarSweepLight"));
 
+    // boundary: ICanvas/RectF/Color are MAUI graphics types and the float/double parameters are
+    // canvas-pixel math mandated by the drawing API — kept raw at this framework edge.
     public static void Polar(float cx, float cy, float r, double angleDegrees, out float x, out float y)
     {
         var rad = angleDegrees * Math.PI / 180.0;
@@ -53,7 +56,7 @@ public sealed class ScannerSweepDrawable : IDrawable
     public ScannerSweepDrawable(RadarPipelineState state) => _state = state;
 
     /// <summary>Set by the host alongside the main drawable's; mirrors the app theme.</summary>
-    public bool IsDarkTheme { get; set; } = true;
+    public PlainBool IsDarkTheme { get; set; } = PlainBool.From(true);
 
     public void Draw(ICanvas canvas, RectF dirtyRect)
     {
@@ -127,7 +130,7 @@ public sealed class SnapshotSweepDrawable : IDrawable
 
     public SnapshotSweepDrawable(RadarPipelineState state) => _state = state;
 
-    public bool IsDarkTheme { get; set; } = true;
+    public PlainBool IsDarkTheme { get; set; } = PlainBool.From(true);
 
     public void Draw(ICanvas canvas, RectF dirtyRect)
     {
@@ -152,7 +155,7 @@ public sealed class SnapshotSweepDrawable : IDrawable
         const float head = -90f;
         for (var i = 0; i < 12; i++)
         {
-            var alpha = (1f - (i / 12f)) * (IsDarkTheme ? 0.18f : 0.26f);
+            var alpha = (1f - (i / 12f)) * (IsDarkTheme.Value ? 0.18f : 0.26f);
             RadarSweepPalette.Polar(cx, cy, radius, head - (i * 2.5f), out var x, out var y);
             canvas.StrokeColor = color.WithAlpha(alpha);
             canvas.DrawLine(cx, cy, x, y);

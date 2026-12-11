@@ -19,12 +19,12 @@ public sealed class PerformerRepository : IPerformerRepository
         _connectionFactory = connectionFactory;
     }
 
-    [ErrorOutcome(ErrorOutcome.Handled, Label = "Upsert failure surfaced as Result<bool>.Err")]
-    public Task<Result<bool>> UpsertAsync(Performer performer, CancellationToken cancellationToken = default) =>
+    [ErrorOutcome(ErrorOutcome.Handled, Label = "Upsert failure surfaced as Result<PlainBool>.Err")]
+    public Task<Result<PlainBool>> UpsertAsync(Performer performer, CancellationToken cancellationToken = default) =>
         UpsertAsync(performer, PerformerUpsertPolicy.PreserveDisplayName, context: null, cancellationToken);
 
-    [ErrorOutcome(ErrorOutcome.Handled, Label = "Upsert failure surfaced as Result<bool>.Err")]
-    public async Task<Result<bool>> UpsertAsync(
+    [ErrorOutcome(ErrorOutcome.Handled, Label = "Upsert failure surfaced as Result<PlainBool>.Err")]
+    public async Task<Result<PlainBool>> UpsertAsync(
         Performer performer,
         PerformerUpsertPolicy policy,
         DbWriteContext? context = null,
@@ -83,26 +83,26 @@ public sealed class PerformerRepository : IPerformerRepository
             await connection.ExecuteAsync(new CommandDefinition(sql, new
             {
                 source = performer.Source.ToString(),
-                key = performer.PerformerKey,
-                name = performer.DisplayName,
-                profile = (string?)performer.ProfileUrl,
-                avatar = (string?)performer.AvatarUrl,
-                rating = (double?)performer.Rating,
-                completed = (int?)performer.CompletedProjectsCount,
-                completion = (double?)performer.CompletionRate,
-                presence = (string?)performer.LivePresence,
-                seen = CanonicalTimestamp.FormatUtc(performer.LastSeenAt),
+                key = performer.PerformerKey.ToString(),
+                name = performer.DisplayName.Value,
+                profile = performer.ProfileUrl?.ToString(),
+                avatar = performer.AvatarUrl?.ToString(),
+                rating = performer.Rating?.Primitive.Value,
+                completed = performer.CompletedProjectsCount?.Value,
+                completion = performer.CompletionRate is { } cr ? (double?)cr.Value : null,
+                presence = performer.LivePresence?.Value,
+                seen = CanonicalTimestamp.FormatUtc(performer.LastSeenAt.Primitive),
             }, transaction: transaction, cancellationToken: cancellationToken));
-            return Result<bool>.Ok(true);
+            return Result<PlainBool>.Ok(PlainBool.True);
         }
         catch (SqliteException ex)
         {
-            return Result<bool>.Err(DatabaseErrors.QueryFailed(nameof(UpsertAsync), ex));
+            return Result<PlainBool>.Err(DatabaseErrors.QueryFailed(PlainString.From(nameof(UpsertAsync)), ex));
         }
     }
 
     [ErrorOutcome(ErrorOutcome.Handled, Label = "Query failure surfaced as Result.Err")]
-    public async Task<Result<Performer?>> GetByKeyAsync(SourceId source, string performerKey, CancellationToken cancellationToken = default)
+    public async Task<Result<Performer?>> GetByKeyAsync(SourceId source, PerformerKey performerKey, CancellationToken cancellationToken = default)
     {
         try
         {
@@ -114,12 +114,12 @@ public sealed class PerformerRepository : IPerformerRepository
                 WHERE source_id = @source AND performer_key = @key;
                 """;
             var row = await connection.QueryFirstOrDefaultAsync<PerformerRow>(
-                new CommandDefinition(sql, new { source = source.ToString(), key = performerKey }, cancellationToken: cancellationToken));
+                new CommandDefinition(sql, new { source = source.ToString(), key = performerKey.ToString() }, cancellationToken: cancellationToken));
             return Result<Performer?>.Ok(row?.ToPerformer());
         }
         catch (SqliteException ex)
         {
-            return Result<Performer?>.Err(DatabaseErrors.QueryFailed(nameof(GetByKeyAsync), ex));
+            return Result<Performer?>.Err(DatabaseErrors.QueryFailed(PlainString.From(nameof(GetByKeyAsync)), ex));
         }
     }
 
@@ -141,7 +141,7 @@ public sealed class PerformerRepository : IPerformerRepository
         }
         catch (SqliteException ex)
         {
-            return Result<IReadOnlyList<Performer>>.Err(DatabaseErrors.QueryFailed(nameof(ListBySourceAsync), ex));
+            return Result<IReadOnlyList<Performer>>.Err(DatabaseErrors.QueryFailed(PlainString.From(nameof(ListBySourceAsync)), ex));
         }
     }
 
@@ -161,15 +161,15 @@ public sealed class PerformerRepository : IPerformerRepository
         public Performer ToPerformer() => new()
         {
             Source = SourceId.From(PlainString.From(source_id)),
-            PerformerKey = performer_key,
-            DisplayName = display_name ?? string.Empty,
-            ProfileUrl = profile_url,
-            AvatarUrl = avatar_url,
-            Rating = rating,
-            CompletedProjectsCount = completed_projects_count,
-            CompletionRate = completion_rate,
-            LivePresence = live_presence,
-            LastSeenAt = CanonicalTimestamp.ParseUtcOrDefault(last_seen_at, DateTimeOffset.UtcNow),
+            PerformerKey = PerformerKey.From(PlainString.From(performer_key)),
+            DisplayName = PlainString.From(display_name),
+            ProfileUrl = HttpUrl.TryFrom(PlainString.From(profile_url), out var pu) ? pu : null,
+            AvatarUrl = HttpUrl.TryFrom(PlainString.From(avatar_url), out var au) ? au : null,
+            Rating = rating is { } r && RatingScore.TryFrom(PlainDouble.From(r), out var rs) ? rs : null,
+            CompletedProjectsCount = completed_projects_count is >= 0 ? NonNegativeInt.From(PlainInt.From(completed_projects_count.Value)) : null,
+            CompletionRate = completion_rate is { } cr && PercentageDecimal.TryFrom(PlainDecimal.From((decimal)cr), out var pc) ? pc : null,
+            LivePresence = NonEmptyString.TryFrom(PlainString.From(live_presence), out var lp) ? lp : null,
+            LastSeenAt = UtcTimestamp.From(CanonicalTimestamp.ParseUtcOrDefault(PlainString.From(last_seen_at), UtcInstant.Now())),
         };
     }
 }

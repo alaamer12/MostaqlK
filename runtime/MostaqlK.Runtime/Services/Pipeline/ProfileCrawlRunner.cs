@@ -2,6 +2,8 @@ using MostaqlK.Core.Sources;
 using MostaqlK.Infrastructure.Database;
 using MostaqlK.Models;
 using MostaqlK.Services.Diagnostics;
+using MostaqlK.Types.Brands;
+using MostaqlK.Types.Primitives;
 
 namespace MostaqlK.Services.Pipeline;
 
@@ -35,14 +37,14 @@ public sealed class ProfileCrawlRunner
 {
     /// <summary>R2.8's retention: the newest twenty attempts per source, enough history to see a
     /// session that keeps dying without letting the table grow unbounded.</summary>
-    public const int SnapshotsKeptPerSource = 20;
+    public static PositiveInt SnapshotsKeptPerSource { get; } = PositiveInt.From(PlainInt.From(20));
 
     private readonly ISourceProfileRead? _read;
     private readonly IProfileSnapshotRepository _snapshots;
-    private readonly int _minIntervalMinutes;
-    private DateTimeOffset _lastAttemptUtc = DateTimeOffset.MinValue;
+    private readonly NonNegativeInt _minIntervalMinutes;
+    private UtcTimestamp? _lastAttemptUtc;
 
-    public ProfileCrawlRunner(ISourceProfileRead? read, IProfileSnapshotRepository snapshots, int minIntervalMinutes)
+    public ProfileCrawlRunner(ISourceProfileRead? read, IProfileSnapshotRepository snapshots, NonNegativeInt minIntervalMinutes)
     {
         _read = read;
         _snapshots = snapshots;
@@ -51,7 +53,7 @@ public sealed class ProfileCrawlRunner
 
     /// <summary>False when the source ships no read, or when its descriptor turns the crawl off by
     /// asking for zero minutes. Reported so a surface can say «never read» instead of «read failed».</summary>
-    public bool IsEnabled => _read is not null && _minIntervalMinutes > 0;
+    public PlainBool IsEnabled => PlainBool.From(_read is not null && _minIntervalMinutes.Value > 0);
 
     /// <summary>
     /// Called after every completed poll cycle. Does nothing until the descriptor's minimum interval
@@ -65,13 +67,14 @@ public sealed class ProfileCrawlRunner
     /// </summary>
     public async Task RunIfDueAsync(CancellationToken cancellationToken)
     {
-        if (!IsEnabled)
+        if (!IsEnabled.Value)
         {
             return;
         }
 
-        var now = DateTimeOffset.UtcNow;
-        if (now - _lastAttemptUtc < TimeSpan.FromMinutes(_minIntervalMinutes))
+        var now = UtcTimestamp.Now();
+        if (_lastAttemptUtc is { } lastAttempt
+            && now.Primitive.Value - lastAttempt.Primitive.Value < TimeSpan.FromMinutes(_minIntervalMinutes.Value))
         {
             return;
         }
@@ -85,7 +88,7 @@ public sealed class ProfileCrawlRunner
             {
                 // Nothing to read it as: no stored username/session. Not a failure, and deliberately
                 // not a row — a user who never linked an account must not appear to have a broken crawl.
-                InteractionLogger.Mark("ProfileCrawl.NotAttempted", "S", new { source = _read.Source.ToString() });
+                InteractionLogger.Mark(PlainString.From("ProfileCrawl.NotAttempted"), PlainString.From("S"), new { source = _read.Source.ToString() });
                 return;
             }
 
@@ -95,31 +98,29 @@ public sealed class ProfileCrawlRunner
             var row = result.ToSnapshot(_read.Source);
 
             var inserted = await _snapshots.InsertAsync(row, cancellationToken);
-            if (inserted.IsError)
+            if (inserted.IsError.Value)
             {
-                InteractionLogger.Failure("ProfileCrawl.Insert", inserted.Error,
-                    new { source = _read.Source.ToString(), ok = result.Ok, kind = result.ErrorKind });
+                InteractionLogger.Failure(PlainString.From("ProfileCrawl.Insert"), inserted.Error, new { source = _read.Source.ToString(), ok = result.Ok, kind = result.ErrorKind });
                 return;
             }
 
             var pruned = await _snapshots.PruneToNewestAsync(_read.Source, SnapshotsKeptPerSource, cancellationToken);
-            if (pruned.IsError)
+            if (pruned.IsError.Value)
             {
-                InteractionLogger.Failure("ProfileCrawl.Prune", pruned.Error, new { source = _read.Source.ToString() });
+                InteractionLogger.Failure(PlainString.From("ProfileCrawl.Prune"), pruned.Error, new { source = _read.Source.ToString() });
             }
 
             // Counts and shapes only. The field values are the user's profile data and the cookie that
             // made them readable is never in here at all (R2.8, G-nosecret).
-            InteractionLogger.Mark("ProfileCrawl", result.Ok ? "OK" : "E",
-                new
-                {
-                    source = _read.Source.ToString(),
-                    fields = result.Fields.Count,
-                    kind = result.ErrorKind,
-                    status = result.HttpStatus,
-                    bytes = result.BodyBytes,
-                    snapshot = inserted.Value,
-                });
+            InteractionLogger.Mark(PlainString.From("ProfileCrawl"), PlainString.From(result.Ok.Value ? "OK" : "E"), new
+            {
+                source = _read.Source.ToString(),
+                fields = result.Fields.Count,
+                kind = result.ErrorKind,
+                status = result.HttpStatus,
+                bytes = result.BodyBytes,
+                snapshot = inserted.Value,
+            });
         }
         catch (OperationCanceledException)
         {
@@ -129,8 +130,8 @@ public sealed class ProfileCrawlRunner
         {
             // A crawl is never a reason to lose a poll cycle: the listing work already completed, and
             // an exception escaping here would take the caller's loop down with it.
-            InteractionLogger.Mark("ProfileCrawl", "FAULT", new { error = ex.GetType().Name });
-            EngineCrashReporter.Report("ProfileCrawlRunner.RunIfDueAsync", ex);
+            InteractionLogger.Mark(PlainString.From("ProfileCrawl"), PlainString.From("FAULT"), new { error = ex.GetType().Name });
+            EngineCrashReporter.Report(PlainString.From("ProfileCrawlRunner.RunIfDueAsync"), ex);
         }
     }
 }

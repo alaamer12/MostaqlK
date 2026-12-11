@@ -1,4 +1,5 @@
 using MostaqlK.Types.Brands;
+using MostaqlK.Types.Primitives;
 
 namespace MostaqlK.Core.Sources;
 
@@ -14,16 +15,16 @@ public interface ISourcePageContribution
     public SourceId Source { get; }
 
     /// <summary>Shell route the module registered (e.g. <c>"SomeSourceInsightsPage"</c>), navigated via <see cref="MostaqlK.Core.Navigation.AppRoute"/>.</summary>
-    public string Route { get; }
+    public AppRoutePath Route { get; }
 
     /// <summary>Rail label in Arabic.</summary>
-    public string TitleAr { get; }
+    public NonEmptyString TitleAr { get; }
 
     /// <summary>Single-glyph rail icon, same convention as <c>ISourceDescriptor.RailGlyph</c>.</summary>
-    public string Glyph { get; }
+    public NonEmptyString Glyph { get; }
 
     /// <summary>Order among the active source's own contributions (standard nav items always lead).</summary>
-    public int Order { get; }
+    public NonNegativeInt Order { get; }
 }
 
 /// <summary>
@@ -56,7 +57,7 @@ public sealed class SourceContributionRegistry
         IEnumerable<ISourcePageContribution> pages,
         IEnumerable<ISourceSettingsContribution> settings)
     {
-        _pages = pages.OrderBy(p => p.Order).ToList();
+        _pages = pages.OrderBy(p => p.Order.Value).ToList();
         _settings = settings.ToList();
     }
 

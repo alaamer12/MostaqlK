@@ -1,5 +1,7 @@
 using MostaqlK.Core;
 using MostaqlK.Models;
+using MostaqlK.Types.Brands;
+using MostaqlK.Types.Primitives;
 
 namespace MostaqlK.Infrastructure.Database;
 
@@ -8,9 +10,9 @@ namespace MostaqlK.Infrastructure.Database;
 /// </summary>
 public interface IAssetRepository
 {
-    public Task<Result<bool>> InsertAsync(Asset asset, CancellationToken cancellationToken = default);
+    public Task<Result<PlainBool>> InsertAsync(Asset asset, CancellationToken cancellationToken = default);
 
-    public Task<Result<bool>> InsertAsync(Asset asset, DbWriteContext? context, CancellationToken cancellationToken = default);
+    public Task<Result<PlainBool>> InsertAsync(Asset asset, DbWriteContext? context, CancellationToken cancellationToken = default);
 
-    public Task<Result<IReadOnlyList<Asset>>> GetByProjectIdAsync(long projectId, CancellationToken cancellationToken = default);
+    public Task<Result<IReadOnlyList<Asset>>> GetByProjectIdAsync(InternalProjectId projectId, CancellationToken cancellationToken = default);
 }

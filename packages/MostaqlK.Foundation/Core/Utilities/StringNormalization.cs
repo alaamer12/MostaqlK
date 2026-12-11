@@ -2,6 +2,7 @@ using System.Net;
 using System.Text;
 using System.Text.RegularExpressions;
 using MostaqlK.Core.Primitives;
+using MostaqlK.Types.Primitives;
 
 namespace MostaqlK.Core.Utilities;
 
@@ -17,34 +18,35 @@ public static class StringNormalization
     private static readonly Regex HtmlTagsRegex = new(@"<.*?>", RegexOptions.Compiled);
 
     /// <summary>Collapse runs of whitespace to a single space and trim.</summary>
-    public static string Normalize(string? s) =>
-        string.IsNullOrEmpty(s) ? string.Empty : WhitespaceRegex.Replace(s, " ").Trim();
+    public static PlainString Normalize(PlainString s) =>
+        s.IsEmpty ? PlainString.Empty : PlainString.From(WhitespaceRegex.Replace(s.Value, " ").Trim());
 
     /// <summary>
     /// Converts Unicode decimal digits (Arabic-Indic, Extended Arabic-Indic/Persian, and other scripts)
     /// to ASCII digits (<c>0-9</c>) via <see cref="TextNormalization.ToAsciiDigits"/>.
     /// </summary>
-    public static string ToAsciiDigits(string? s) => TextNormalization.ToAsciiDigits(s);
+    public static PlainString ToAsciiDigits(PlainString s) =>
+        TextNormalization.ToAsciiDigits(s);
 
     /// <summary>
     /// Removes Arabic diacritics (tashkeel and tatweel).
     /// </summary>
-    public static string StripDiacritics(string? s) =>
-        string.IsNullOrEmpty(s) ? string.Empty : ArabicDiacriticsRegex.Replace(s, string.Empty);
+    public static PlainString StripDiacritics(PlainString s) =>
+        s.IsEmpty ? PlainString.Empty : PlainString.From(ArabicDiacriticsRegex.Replace(s.Value, string.Empty));
 
     /// <summary>
     /// Canonical form used to compare Arabic labels regardless of orthographic variations,
     /// trailing colons/punctuation, diacritics, or alef/ya/ta-marbuta spellings.
     /// </summary>
-    public static string NormalizeLabel(string? s)
+    public static PlainString NormalizeLabel(PlainString s)
     {
-        var text = Normalize(s);
+        var text = Normalize(s).Value;
         if (text.Length == 0)
         {
-            return string.Empty;
+            return PlainString.Empty;
         }
 
-        text = StripDiacritics(text);
+        text = StripDiacritics(PlainString.From(text)).Value;
         var sb = new StringBuilder(text.Length);
         foreach (var c in text)
         {
@@ -59,21 +61,21 @@ public static class StringNormalization
             });
         }
 
-        return sb.ToString().Trim(LabelTrimChars);
+        return PlainString.From(sb.ToString().Trim(LabelTrimChars));
     }
 
     /// <summary>
     /// De-entitizes HTML entities, removes markup tags, and trims quotes and whitespace.
     /// </summary>
-    public static string CleanHtml(string? input)
+    public static PlainString CleanHtml(PlainString input)
     {
-        if (string.IsNullOrWhiteSpace(input))
+        if (input.IsNullOrWhiteSpace)
         {
-            return string.Empty;
+            return PlainString.Empty;
         }
 
-        var text = WebUtility.HtmlDecode(input).Trim();
+        var text = WebUtility.HtmlDecode(input.Value).Trim();
         text = HtmlTagsRegex.Replace(text, string.Empty);
-        return text.Trim('"', '\'', ' ', '\t', '\r', '\n');
+        return PlainString.From(text.Trim('"', '\'', ' ', '\t', '\r', '\n'));
     }
 }

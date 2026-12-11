@@ -3,6 +3,7 @@ using System.Runtime.ExceptionServices;
 using Microsoft.UI.Composition;
 using Microsoft.UI.Xaml.Hosting;
 using Microsoft.UI.Xaml.Media.Imaging;
+using MostaqlK.Types.Primitives;
 using MostaqlK.UI.DesignSystem.BrandTokens;
 using WinUICanvas = Microsoft.UI.Xaml.Controls.Canvas;
 using WinUIColor = Windows.UI.Color;
@@ -175,7 +176,7 @@ public static partial class SourceMorphTransition
             return null;
         }
 
-        timer.Tick += (_, _) => TickerGuard.Run(timer, "SourceMorphCleanup", OnCleanupTick);
+        timer.Tick += (_, _) => TickerGuard.Run(timer, NonEmptyString.From(PlainString.From("SourceMorphCleanup")), OnCleanupTick);
         _cleanupTimer = timer;
         return timer;
     }
@@ -236,7 +237,7 @@ public static partial class SourceMorphTransition
             return null;
         }
 
-        timer.Tick += (_, _) => TickerGuard.Run(timer, "SourceMorphRefresh", OnRefreshTick);
+        timer.Tick += (_, _) => TickerGuard.Run(timer, NonEmptyString.From(PlainString.From("SourceMorphRefresh")), OnRefreshTick);
         _refreshTimer = timer;
         return timer;
     }
@@ -312,7 +313,7 @@ public static partial class SourceMorphTransition
         catch (Exception ex)
         {
             // A failed background refresh must never surface; the ladder just captures at click.
-            MostaqlK.Services.Diagnostics.InteractionLogger.Fault("Morph.CacheRefresh", ex);
+            MostaqlK.Services.Diagnostics.InteractionLogger.Fault(PlainString.From("Morph.CacheRefresh"), ex);
             InvalidateCache();
         }
     }
@@ -436,7 +437,7 @@ public static partial class SourceMorphTransition
         }
         catch (Exception ex)
         {
-            MostaqlK.Services.Diagnostics.InteractionLogger.Fault("Morph.TryResolveAnchor", ex);
+            MostaqlK.Services.Diagnostics.InteractionLogger.Fault(PlainString.From("Morph.TryResolveAnchor"), ex);
             return false;
         }
     }
@@ -486,7 +487,7 @@ public static partial class SourceMorphTransition
         catch (Exception ex)
         {
             // MAUI/WinUI capture surprise — degrade to the dissolve instead of failing the morph.
-            MostaqlK.Services.Diagnostics.InteractionLogger.Fault("Morph.Capture", ex);
+            MostaqlK.Services.Diagnostics.InteractionLogger.Fault(PlainString.From("Morph.Capture"), ex);
             return null;
         }
     }
@@ -578,7 +579,7 @@ public static partial class SourceMorphTransition
                 {
                     // Same guarantee the capture continuation gives: whatever failed mid-build,
                     // the mutation lands exactly once and the half-built surface is restored.
-                    MostaqlK.Services.Diagnostics.InteractionLogger.Fault("Morph.CachedBuild", ex);
+                    MostaqlK.Services.Diagnostics.InteractionLogger.Fault(PlainString.From("Morph.CachedBuild"), ex);
                     ApplyOnce();
                     Finish();
                 }
@@ -638,7 +639,7 @@ public static partial class SourceMorphTransition
             }
             catch (Exception ex)
             {
-                MostaqlK.Services.Diagnostics.InteractionLogger.Fault("Morph.Reveal", ex);
+                MostaqlK.Services.Diagnostics.InteractionLogger.Fault(PlainString.From("Morph.Reveal"), ex);
                 var rethrow = ex;
                 try
                 {
@@ -647,7 +648,7 @@ public static partial class SourceMorphTransition
                 catch (Exception applyEx)
                 {
                     // the mutation itself failed — surface that, not the decoration
-                    MostaqlK.Services.Diagnostics.InteractionLogger.Fault("Morph.ApplyOnce.Fallback", applyEx);
+                    MostaqlK.Services.Diagnostics.InteractionLogger.Fault(PlainString.From("Morph.ApplyOnce.Fallback"), applyEx);
                     rethrow = applyEx;
                 }
 
@@ -658,7 +659,7 @@ public static partial class SourceMorphTransition
                 catch (Exception finishEx)
                 {
                     // teardown swallows; the rethrow below carries the real failure
-                    MostaqlK.Services.Diagnostics.InteractionLogger.Fault("Morph.Finish.AfterFailure", finishEx);
+                    MostaqlK.Services.Diagnostics.InteractionLogger.Fault(PlainString.From("Morph.Finish.AfterFailure"), finishEx);
                 }
 
                 RethrowOnDispatcher(rethrow);
@@ -841,8 +842,7 @@ public static partial class SourceMorphTransition
 
             // Click→reveal-start evidence (plan step 5): "cached" proves the pre-capture path
             // (reveal began inside the click frame, no capture on it); "captured" is the cold rung.
-            MostaqlK.Services.Diagnostics.InteractionLogger.Mark(
-                "Morph.RevealStarted", fromCache ? "cached" : "captured", new { durationMs = _durationMs });
+            MostaqlK.Services.Diagnostics.InteractionLogger.Mark(PlainString.From("Morph.RevealStarted"), PlainString.From(fromCache ? "cached" : "captured"), new { durationMs = _durationMs });
         }
 
         /// <summary>
@@ -902,13 +902,12 @@ public static partial class SourceMorphTransition
                 ArmCleanup(_durationMs);
 
                 // Degraded rung — evidence that the effect still started in the invoking frame.
-                MostaqlK.Services.Diagnostics.InteractionLogger.Mark(
-                    "Morph.RevealStarted", "dissolve", new { durationMs = _durationMs });
+                MostaqlK.Services.Diagnostics.InteractionLogger.Mark(PlainString.From("Morph.RevealStarted"), PlainString.From("dissolve"), new { durationMs = _durationMs });
             }
             catch (Exception ex)
             {
                 // A decorative dissolve must never take the app down; the mutation already landed.
-                MostaqlK.Services.Diagnostics.InteractionLogger.Fault("Morph.Dissolve", ex);
+                MostaqlK.Services.Diagnostics.InteractionLogger.Fault(PlainString.From("Morph.Dissolve"), ex);
                 Finish();
             }
         }
@@ -981,7 +980,7 @@ public static partial class SourceMorphTransition
                 catch (Exception ex)
                 {
                     // best-effort release; object may already be torn down with the visual tree
-                    MostaqlK.Services.Diagnostics.InteractionLogger.Fault("Morph.StopAnimation", ex);
+                    MostaqlK.Services.Diagnostics.InteractionLogger.Fault(PlainString.From("Morph.StopAnimation"), ex);
                 }
             }
 
@@ -999,7 +998,7 @@ public static partial class SourceMorphTransition
             catch (Exception ex)
             {
                 // visual tree already gone — nothing to restore
-                MostaqlK.Services.Diagnostics.InteractionLogger.Fault("Morph.Restore.Clip", ex);
+                MostaqlK.Services.Diagnostics.InteractionLogger.Fault(PlainString.From("Morph.Restore.Clip"), ex);
             }
 
             try
@@ -1012,7 +1011,7 @@ public static partial class SourceMorphTransition
             catch (Exception ex)
             {
                 // same as above
-                MostaqlK.Services.Diagnostics.InteractionLogger.Fault("Morph.Restore.Opacity", ex);
+                MostaqlK.Services.Diagnostics.InteractionLogger.Fault(PlainString.From("Morph.Restore.Opacity"), ex);
             }
 
             // Remove the overlay layers (idempotent; a window close mid-morph simply no-ops).
@@ -1036,7 +1035,7 @@ public static partial class SourceMorphTransition
             catch (Exception ex)
             {
                 // best-effort layer removal
-                MostaqlK.Services.Diagnostics.InteractionLogger.Fault("Morph.Restore.Layers", ex);
+                MostaqlK.Services.Diagnostics.InteractionLogger.Fault(PlainString.From("Morph.Restore.Layers"), ex);
             }
 
             _snapshotLayer = null;
@@ -1057,7 +1056,7 @@ public static partial class SourceMorphTransition
                 catch (Exception ex)
                 {
                     // best-effort release; a composition object may already be gone
-                    MostaqlK.Services.Diagnostics.InteractionLogger.Fault("Morph.Dispose", ex);
+                    MostaqlK.Services.Diagnostics.InteractionLogger.Fault(PlainString.From("Morph.Dispose"), ex);
                 }
             }
 

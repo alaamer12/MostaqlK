@@ -1,5 +1,6 @@
 using MostaqlK.Core.Sources;
 using MostaqlK.Types.Brands;
+using MostaqlK.Types.Primitives;
 
 namespace MostaqlK.Sources.Mostaql;
 
@@ -12,7 +13,7 @@ namespace MostaqlK.Sources.Mostaql;
 public interface ITokenMint
 {
     /// <summary>False on a platform with no JS-capable engine wired yet; the caller then reports honestly.</summary>
-    public bool IsAvailable { get; }
+    public PlainBool IsAvailable { get; }
 
     /// <summary>
     /// Opens <paramref name="url"/>, waits for <paramref name="cookieName"/>, returns its value or null.
@@ -24,7 +25,7 @@ public interface ITokenMint
     /// self-consistent one is what ships.
     /// </para>
     /// </summary>
-    public Task<string?> MintAsync(string url, string cookieName, string userAgent, CancellationToken cancellationToken);
+    public Task<AuthToken?> MintAsync(HttpUrl url, CookieName cookieName, NonEmptyString userAgent, CancellationToken cancellationToken);
 }
 
 /// <summary>
@@ -46,19 +47,20 @@ public sealed class MostaqlWafTokenProvider : IWafTokenProvider
     /// The prior scraper assumes 300 s and lets a 202 correct it; the same posture here, as a named
     /// constant a successor can see is tuned rather than derived (§4.8).
     /// </summary>
-    public const int TokenTtlSeconds = 300;
+    public static readonly PositiveInt TokenTtlSeconds = PositiveInt.From(PlainInt.From(300));
 
-    public const string TokenCookie = "aws-waf-token";
+    public static readonly CookieName TokenCookie = CookieName.From(PlainString.From("aws-waf-token"));
 
     /// <summary>Settings key for the per-source kill switch; the literal lives in the module's settings-keys file.</summary>
-    public const string KillSwitchKey = MostaqlK.Sources.Mostaql.Contributions.MostaqlSettingsKeys.WafBootstrapEnabled;
+    public static readonly SettingKey KillSwitchKey = SettingKey.From(PlainString.From(MostaqlK.Sources.Mostaql.Contributions.MostaqlSettingsKeys.WafBootstrapEnabled));
+
+    private sealed record CachedTokenEntry(AuthToken Token, UtcTimestamp CachedAt);
 
     private readonly ISettingsRepository _settings;
     private readonly ITokenMint _mint;
     private readonly SemaphoreSlim _gate = new(1, 1);
 
-    private string? _cachedToken;
-    private DateTimeOffset _cachedAt = DateTimeOffset.MinValue;
+    private CachedTokenEntry? _cached;
     private int _mintAttempts;
     private int _mintSuccesses;
 
@@ -70,34 +72,34 @@ public sealed class MostaqlWafTokenProvider : IWafTokenProvider
 
     public SourceId Source => MostaqlSource.Instance.Id;
 
-    public string TokenCookieName => TokenCookie;
+    public CookieName? TokenCookieName { get; } = TokenCookie;
 
     /// <summary>
     /// On by default (D54) and switched off per source from Settings. Availability is ANDed in, so a
     /// platform with no JS engine never advertises a path it will fail on.
     /// </summary>
-    public bool IsEnabled =>
-        _mint.IsAvailable
-        && _settings.Get(Source, KillSwitchKey, true);
+    public PlainBool IsEnabled => PlainBool.From(
+        _mint.IsAvailable.Value
+        && _settings.Get(Source, KillSwitchKey, true));
 
-    public int MintAttempts => _mintAttempts;
+    public NonNegativeInt MintAttempts => NonNegativeInt.From(PlainInt.From(Volatile.Read(ref _mintAttempts)));
 
-    public int MintSuccesses => _mintSuccesses;
+    public NonNegativeInt MintSuccesses => NonNegativeInt.From(PlainInt.From(Volatile.Read(ref _mintSuccesses)));
 
-    public async Task<string?> TryMintAsync(string challengeUrl, CancellationToken cancellationToken = default)
+    public async Task<AuthToken?> TryMintAsync(HttpUrl challengeUrl, CancellationToken cancellationToken = default)
     {
-        if (!IsEnabled)
+        if (!IsEnabled.Value)
         {
             return null;
         }
 
         // Fresh token wins without touching the engine: the whole point of the bootstrap is that a
         // mint is expensive and a challenge is cheap to answer from cache.
-        var cached = Volatile.Read(ref _cachedToken);
-        if (cached is { Length: > 0 }
-            && (DateTimeOffset.UtcNow - _cachedAt).TotalSeconds < TokenTtlSeconds)
+        var cached = Volatile.Read(ref _cached);
+        if (cached is not null
+            && (UtcTimestamp.Now().Primitive.Value - cached.CachedAt.Primitive.Value).TotalSeconds < TokenTtlSeconds.Value)
         {
-            return cached;
+            return cached.Token;
         }
 
         // Single-flight: concurrent 202s on different projects must not open several engines.
@@ -108,28 +110,26 @@ public sealed class MostaqlWafTokenProvider : IWafTokenProvider
 
         try
         {
-            cached = Volatile.Read(ref _cachedToken);
-            if (cached is { Length: > 0 }
-                && (DateTimeOffset.UtcNow - _cachedAt).TotalSeconds < TokenTtlSeconds)
+            cached = Volatile.Read(ref _cached);
+            if (cached is not null
+                && (UtcTimestamp.Now().Primitive.Value - cached.CachedAt.Primitive.Value).TotalSeconds < TokenTtlSeconds.Value)
             {
-                return cached;
+                return cached.Token;
             }
 
-            _mintAttempts++;
+            var attempts = Interlocked.Increment(ref _mintAttempts);
             var minted = await _mint.MintAsync(
                 challengeUrl, TokenCookie, MostaqlSource.Instance.UserAgent, cancellationToken);
-            if (string.IsNullOrWhiteSpace(minted))
+            if (minted is not { } token)
             {
                 return null;
             }
 
-            _mintSuccesses++;
-            _cachedToken = minted;
-            _cachedAt = DateTimeOffset.UtcNow;
+            var successes = Interlocked.Increment(ref _mintSuccesses);
+            Volatile.Write(ref _cached, new CachedTokenEntry(token, UtcTimestamp.Now()));
             // The value itself is secret material: the counter is reportable, the token never is.
-            MostaqlK.Services.Diagnostics.InteractionLogger.Mark(
-                "Mostaql.WafBootstrap", "OK", new { attempts = _mintAttempts, successes = _mintSuccesses });
-            return minted;
+            MostaqlK.Services.Diagnostics.InteractionLogger.Mark(PlainString.From("Mostaql.WafBootstrap"), PlainString.From("OK"), new { attempts, successes });
+            return token;
         }
         catch (OperationCanceledException)
         {
@@ -137,8 +137,7 @@ public sealed class MostaqlWafTokenProvider : IWafTokenProvider
         }
         catch (Exception ex)
         {
-            MostaqlK.Services.Diagnostics.InteractionLogger.Mark(
-                "Mostaql.WafBootstrap", "E", new { error = ex.GetType().Name });
+            MostaqlK.Services.Diagnostics.InteractionLogger.Mark(PlainString.From("Mostaql.WafBootstrap"), PlainString.From("E"), new { error = ex.GetType().Name });
             return null;
         }
         finally
@@ -148,11 +147,7 @@ public sealed class MostaqlWafTokenProvider : IWafTokenProvider
     }
 
     /// <summary>A 202 after a cached token means the token aged out, not that the site changed: drop it and let the next call re-mint.</summary>
-    public void Invalidate()
-    {
-        _cachedToken = null;
-        _cachedAt = DateTimeOffset.MinValue;
-    }
+    public void Invalidate() => Volatile.Write(ref _cached, null);
 }
 
 /// <summary>
@@ -162,8 +157,8 @@ public sealed class MostaqlWafTokenProvider : IWafTokenProvider
 /// </summary>
 public sealed class UnavailableTokenMint : ITokenMint
 {
-    public bool IsAvailable => false;
+    public PlainBool IsAvailable => PlainBool.False;
 
-    public Task<string?> MintAsync(string url, string cookieName, string userAgent, CancellationToken cancellationToken)
-        => Task.FromResult<string?>(null);
+    public Task<AuthToken?> MintAsync(HttpUrl url, CookieName cookieName, NonEmptyString userAgent, CancellationToken cancellationToken)
+        => Task.FromResult<AuthToken?>(null);
 }

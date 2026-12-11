@@ -2,6 +2,7 @@ using MostaqlK.Core;
 using MostaqlK.Core.Sources;
 using MostaqlK.Models;
 using MostaqlK.Types.Brands;
+using MostaqlK.Types.Primitives;
 
 namespace MostaqlK.Infrastructure.Database;
 
@@ -13,11 +14,11 @@ namespace MostaqlK.Infrastructure.Database;
 public interface IProfileSnapshotRepository
 {
     /// <summary>Insert one crawl attempt. Never touches an existing row (append-only).</summary>
-    public Task<Result<long>> InsertAsync(ProfileSnapshot snapshot, CancellationToken cancellationToken = default);
+    public Task<Result<SnapshotId>> InsertAsync(ProfileSnapshot snapshot, CancellationToken cancellationToken = default);
 
     /// <summary>The newest usable (<c>ok = 1</c>) snapshot for one source, or null. Cross-source reads are impossible by construction.</summary>
     public Task<Result<ProfileSnapshot?>> GetLatestOkAsync(SourceId source, CancellationToken cancellationToken = default);
 
     /// <summary>Trim to the newest <paramref name="keep"/> rows for ONE source only; other sources are never touched.</summary>
-    public Task<Result<int>> PruneToNewestAsync(SourceId source, int keep, CancellationToken cancellationToken = default);
+    public Task<Result<NonNegativeInt>> PruneToNewestAsync(SourceId source, PositiveInt keep, CancellationToken cancellationToken = default);
 }

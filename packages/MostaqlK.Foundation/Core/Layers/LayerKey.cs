@@ -1,9 +1,10 @@
 using System.Collections.Immutable;
+using MostaqlK.Types.Primitives;
 
 namespace MostaqlK.Core.Layers;
 
 /// <summary>One (axis, value) coordinate of a <see cref="LayerKey"/>.</summary>
-public sealed record LayerCoordinate(LayerAxis Axis, string Value);
+public sealed record LayerCoordinate(LayerAxis Axis, NonEmptyString Value);
 
 /// <summary>
 /// The explicit coordinates a layer applies to. An empty key is the base layer; a one-pair key is
@@ -31,33 +32,36 @@ public sealed class LayerKey : IEquatable<LayerKey>
     }
 
     /// <summary>Number of coordinates — how specific this layer is. Base is 0.</summary>
-    public int Specificity => _coordinates.Length;
+    public NonNegativeInt Specificity => NonNegativeInt.From(PlainInt.From(_coordinates.Length));
 
     public IReadOnlyList<LayerCoordinate> Coordinates => _coordinates;
 
     /// <summary>True when every coordinate equals the context's value for that axis.</summary>
-    public bool Matches(IReadOnlyDictionary<LayerAxis, string> context)
+    public PlainBool Matches(IReadOnlyDictionary<LayerAxis, NonEmptyString> context)
     {
         foreach (var coordinate in _coordinates)
         {
             if (!context.TryGetValue(coordinate.Axis, out var current)
-                || !string.Equals(current, coordinate.Value, StringComparison.Ordinal))
+                || !string.Equals(current.Value, coordinate.Value.Value, StringComparison.Ordinal))
             {
-                return false;
+                return PlainBool.False;
             }
         }
 
-        return true;
+        return PlainBool.True;
     }
 
-    /// <summary>Convenience: <c>LayerKey.For(LayerAxis.Source, "nafezly")</c>.</summary>
-    public static LayerKey For(LayerAxis axis, string value) => new(new LayerCoordinate(axis, value));
+    /// <summary>Convenience: <c>LayerKey.For(LayerAxis.Source, ...)</c>.</summary>
+    public static LayerKey For(LayerAxis axis, NonEmptyString value) => new(new LayerCoordinate(axis, value));
 
+    // boundary: IEquatable<LayerKey> interface-mandated signature.
     public bool Equals(LayerKey? other) =>
         other is not null && _coordinates.SequenceEqual(other._coordinates);
 
+    // boundary: object override — mandated signature.
     public override bool Equals(object? obj) => Equals(obj as LayerKey);
 
+    // boundary: object override — mandated signature.
     public override int GetHashCode()
     {
         var hash = new HashCode();

@@ -5,6 +5,8 @@ using MostaqlK.Core.Formatting;
 using MostaqlK.Core.Sources;
 using MostaqlK.Models;
 using MostaqlK.Services;
+using MostaqlK.Types.Brands;
+using MostaqlK.Types.Primitives;
 using MostaqlK.UI.DesignSystem.Badges;
 using MostaqlK.UI.PlatformComponents;
 
@@ -109,12 +111,14 @@ public sealed partial class ProjectCardViewModel : ObservableObject
         var card = new ProjectCardViewModel(item.Summary ?? new ProjectSummary
         {
             Source = item.Source,
-            ProjectId = item.ProjectId,
-            Title = item.ErrorMessage ?? string.Empty,
+            ProjectId = item.ProjectId ?? default,
+            Title = item.ErrorMessage is { } errMsg
+                ? ProjectTitle.From(errMsg.Primitive.AsPlain())
+                : ProjectTitle.From(PlainString.From("—")),
         }, onSelected)
         {
             RowState = item.State,
-            BrokenMessage = item.ErrorMessage,
+            BrokenMessage = item.ErrorMessage?.Primitive.Value,
         };
 
         if (onRetry is not null)
@@ -134,7 +138,7 @@ public sealed partial class ProjectCardViewModel : ObservableObject
         }
 
         RowState = item.State;
-        BrokenMessage = item.ErrorMessage;
+        BrokenMessage = item.ErrorMessage?.Primitive.Value;
     }
 
     public ProjectCardViewModel(ProjectSummary project, Action<ProjectCardViewModel>? onSelected = null)
@@ -164,34 +168,34 @@ public sealed partial class ProjectCardViewModel : ObservableObject
         }
         catch (Exception ex)
         {
-            MostaqlK.Services.Diagnostics.InteractionLogger.Fault("ProjectCardViewModel.OpenOnSourceAsync", ex);
+            MostaqlK.Services.Diagnostics.InteractionLogger.Fault(PlainString.From("ProjectCardViewModel.OpenOnSourceAsync"), ex);
         }
     }
 
     /// <summary>Live listing URL for this project. Falls back to the source's canonical detail-page URL (built by the source's own descriptor) when the scraped <see cref="ProjectSummary.Url"/> is missing.</summary>
-    public string SourceUrl => string.IsNullOrWhiteSpace(Project.Url)
-        ? (Project.ProjectId > 0 ? Descriptor?.BuildProjectUrl(Project.ProjectId) ?? string.Empty : string.Empty)
-        : Project.Url;
+    public string SourceUrl => string.IsNullOrWhiteSpace(Project.Url.ToString())
+        ? (Project.ProjectId.Primitive.Value > 0 ? Descriptor?.BuildProjectUrl(Project.ProjectId).ToString() ?? string.Empty : string.Empty)
+        : Project.Url.ToString();
 
     /// <summary>The project's source descriptor, resolved from the app container (null only in design-time hosts).</summary>
     private ISourceDescriptor? Descriptor => SourceRegistryProvider.DescriptorFor(Project.Source);
 
-    public bool IsUnread => Project.IsUnread;
+    public bool IsUnread => Project.IsUnread.Value;
 
-    public string Title => Project.Title;
+    public string Title => Project.Title.ToString();
 
-    public string ClientName => string.IsNullOrWhiteSpace(Project.ClientName) ? "عميل" : Project.ClientName;
+    public string ClientName => Project.ClientName.IsNullOrWhiteSpace ? "عميل" : Project.ClientName.Value;
 
-    public string ClientInitials => ArabicNameFormatter.GetInitials(ClientName);
+    public string ClientInitials => ArabicNameFormatter.GetInitials(PlainString.From(ClientName)).Value;
 
     /// <summary>
     /// Secondary client line under the name. Summary feed has no country/member-since fields,
     /// so this shows the source's fallback owner meta (a fixture until real per-source owner
     /// fields arrive in v3); "—" when no descriptor is resolvable.
     /// </summary>
-    public string ClientMeta => !string.IsNullOrWhiteSpace(Project.ClientMeta)
-        ? Project.ClientMeta
-        : Descriptor?.OwnerFallbackMeta ?? "—";
+    public string ClientMeta => Project.ClientMeta is { } meta
+        ? meta.Value
+        : Descriptor?.OwnerFallbackMeta?.Value ?? "—";
 
     /// <summary>
     /// Relative post time shown on the card (projects.html "منذ 3 دقائق"). The SITE's own scraped
@@ -200,9 +204,9 @@ public sealed partial class ProjectCardViewModel : ObservableObject
     /// from <c>discovered_at</c> is the documented fallback for rows without scraped text
     /// (mostaql discovery rows / design-seeded cards).
     /// </summary>
-    public string PublishTimeText => string.IsNullOrWhiteSpace(Project.PublishTimeText)
-        ? ArabicRelativeTime.Since(Project.DiscoveredAt)
-        : Project.PublishTimeText.Trim();
+    public string PublishTimeText => Project.PublishTimeText.IsNullOrWhiteSpace
+        ? ArabicRelativeTime.Since(Project.DiscoveredAt).Value
+        : Project.PublishTimeText.Value.Trim();
 
     /// <summary>
     /// Scraped project-state text shown VERBATIM (contract §7: "UI shows scraped text verbatim";
@@ -210,7 +214,7 @@ public sealed partial class ProjectCardViewModel : ObservableObject
     /// whose listing carries no state render no status block at all — never a placeholder, never a
     /// source-id check.
     /// </summary>
-    public string? StatusText => string.IsNullOrWhiteSpace(Project.ProjectStatus) ? null : Project.ProjectStatus.Trim();
+    public string? StatusText => Project.ProjectStatus is { } status ? status.Value.Trim() : null;
 
     public bool HasStatusText => StatusText is not null;
 
@@ -229,12 +233,15 @@ public sealed partial class ProjectCardViewModel : ObservableObject
     /// </summary>
     public string ProposalFactLabel => HasStatusText ? "العروض المقدمة" : "عدد المقترحات";
 
-    public int ProposalCount => Project.ProposalCount;
+    public int ProposalCount => Project.ProposalCount.Primitive.Value;
 
-    public string ProposalCountText => ArabicProposalParser.Format(Project.ProposalCount);
+    public string ProposalCountText => ArabicProposalParser.Format(Project.ProposalCount).Value;
 
     /// <summary>Budget in the mockup's presentation form (grouped amounts + the source's currency suffix), not the raw scraped string.</summary>
-    public string Budget => BudgetFormatter.Format(Project.Budget, Descriptor?.CurrencySuffix ?? string.Empty, Descriptor?.CurrencyPlacement ?? Core.Sources.CurrencyPlacement.Suffix);
+    public string Budget => BudgetFormatter.Format(
+        Project.Budget?.AsPlain(),
+        Descriptor?.CurrencySuffix.AsPlain() ?? PlainString.Empty,
+        Descriptor?.CurrencyPlacement ?? Core.Sources.CurrencyPlacement.Suffix).Value;
 
     /// <summary>
     /// W3 LTR-isolation flag: only a foreign-currency ("$") budget run is directionally isolated to
@@ -243,7 +250,7 @@ public sealed partial class ProjectCardViewModel : ObservableObject
     /// </summary>
     public bool BudgetIsForeignCurrency => Budget.Contains('$');
 
-    public string Delivery => Project.DeliveryDays is int days ? ArabicRelativeTime.Days(days) : "—";
+    public string Delivery => Project.DeliveryDays is { } days ? ArabicRelativeTime.Days(days).Value : "—";
 
     /// <summary>
     /// Real execution-duration ("مدة التنفيذ") persisted from the detail page's scraped
@@ -251,16 +258,16 @@ public sealed partial class ProjectCardViewModel : ObservableObject
     /// stored in the projects table's <c>delivery_days</c> column. No value is fabricated: cards
     /// discovered but not yet enriched show the placeholder until enrichment fills it in.
     /// </summary>
-    public string Execution => Project.DeliveryDays is int days
-        ? ArabicRelativeTime.Days(days)
+    public string Execution => Project.DeliveryDays is { } days
+        ? ArabicRelativeTime.Days(days).Value
         : "—";
 
-    public string Skills => Project.SkillsText;
+    public string Skills => Project.SkillsText.Value;
 
-    public IReadOnlyList<string> SkillTags => SkillsFormatter.ParseTags(Project.SkillsText);
+    public IReadOnlyList<string> SkillTags => SkillsFormatter.ParseTags(Project.SkillsText).Select(static t => t.Value).ToArray();
 
     /// <summary>Compact skill chip line for the feed card.</summary>
-    public string SkillsDisplay => SkillsFormatter.FormatDisplay(Project.SkillsText);
+    public string SkillsDisplay => SkillsFormatter.FormatDisplay(Project.SkillsText).Value;
 
     /// <summary>Skill chips as bindable items for pill borders in the card template.</summary>
     public IReadOnlyList<SkillTagItem> SkillItems =>
@@ -269,13 +276,13 @@ public sealed partial class ProjectCardViewModel : ObservableObject
     /// <summary>True when the row carries at least one skill chip (band-3 presence-by-data gate).</summary>
     public bool HasSkills => SkillTags.Count > 0;
 
-    public string Description => Project.Description;
+    public string Description => Project.Description.Value;
 
-    public string EnrichmentBadgeText => EnrichmentBadgeStyle.GetText(Project.EnrichmentStatus);
+    public string EnrichmentBadgeText => EnrichmentBadgeStyle.GetText(Project.EnrichmentStatus).Value;
 
-    public string EnrichmentBadgeBackground => EnrichmentBadgeStyle.GetBackgroundHex(Project.EnrichmentStatus);
+    public string EnrichmentBadgeBackground => EnrichmentBadgeStyle.GetBackgroundHex(Project.EnrichmentStatus).Value;
 
-    public string EnrichmentBadgeForeground => EnrichmentBadgeStyle.GetForegroundHex(Project.EnrichmentStatus);
+    public string EnrichmentBadgeForeground => EnrichmentBadgeStyle.GetForegroundHex(Project.EnrichmentStatus).Value;
 
     /// <summary>
     /// W3 continuous-row enrichment pill background: the badge's own STATE colour at ~12% alpha
@@ -309,12 +316,12 @@ public sealed partial class ProjectCardViewModel : ObservableObject
     {
         // TODO: persist the read state via IProjectRepository once an UpdateReadStateAsync
         // method is added to the repository — the AppCard/UI reflects it immediately either way.
-        if (!Project.IsUnread)
+        if (!Project.IsUnread.Value)
         {
             return;
         }
 
-        Project.IsUnread = false;
+        Project.IsUnread = PlainBool.False;
         OnPropertyChanged(nameof(IsUnread));
     }
 }

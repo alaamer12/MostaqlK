@@ -1,3 +1,5 @@
+using MostaqlK.Types.Primitives;
+
 namespace MostaqlK.Core.Layers;
 
 /// <summary>
@@ -17,6 +19,6 @@ public enum LayerAxis
 /// <summary>Typed identifiers for <see cref="LayerAxis.Channel"/> values, so a typo is a compile error.</summary>
 public static class ChannelLayer
 {
-    public const string Stable = "stable";
-    public const string Canary = "canary";
+    public static LowercaseString Stable { get; } = LowercaseString.FromNormalized(PlainString.From("stable"));
+    public static LowercaseString Canary { get; } = LowercaseString.FromNormalized(PlainString.From("canary"));
 }

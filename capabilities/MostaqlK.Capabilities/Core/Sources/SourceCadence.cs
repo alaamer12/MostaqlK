@@ -1,3 +1,6 @@
+using MostaqlK.Types.Brands;
+using MostaqlK.Types.Primitives;
+
 namespace MostaqlK.Core.Sources;
 
 /// <summary>
@@ -25,22 +28,34 @@ namespace MostaqlK.Core.Sources;
 public static class SourceCadence
 {
     /// <summary>Ceiling the poll loop never exceeds, whatever is stored (the settings row validates the same band).</summary>
-    public const int MaxPollIntervalSeconds = 3600;
+    public static PollIntervalSeconds MaxPollIntervalSeconds { get; } = PollIntervalSeconds.From(PlainInt.From(3600));
 
     /// <summary>Untouched-install cadence; the system row's default literal is this same number.</summary>
-    public const int DefaultPollIntervalSeconds = 30;
+    public static PollIntervalSeconds DefaultPollIntervalSeconds { get; } = PollIntervalSeconds.From(PlainInt.From(30));
 
     /// <summary>Untouched-install detail-fetch concurrency; the system row's default literal is this same number.</summary>
-    public const int DefaultParallelDetailFetches = 2;
+    public static PositiveInt DefaultParallelDetailFetches { get; } = PositiveInt.From(PlainInt.From(2));
 
-    public static int ClampPollInterval(this ISourceDescriptor descriptor, int requestedSeconds) =>
-        Math.Clamp(requestedSeconds, descriptor.MinSafePollIntervalSeconds, MaxPollIntervalSeconds);
+    public static PollIntervalSeconds ClampPollInterval(this ISourceDescriptor descriptor, PollIntervalSeconds requestedSeconds)
+    {
+        int clamped = Math.Clamp(
+            requestedSeconds.Primitive.Value,
+            descriptor.MinSafePollIntervalSeconds.Primitive.Value,
+            MaxPollIntervalSeconds.Primitive.Value);
+        return PollIntervalSeconds.From(PlainInt.From(clamped));
+    }
 
     /// <summary>
     /// The operator's requests-per-minute, never above what this site's module declares safe. The
     /// lower bound keeps a zeroed or negative setting from switching a source off by accident; the
     /// host's own global band is applied by the caller on top of this.
     /// </summary>
-    public static int ClampRequestsPerMinute(this ISourceDescriptor descriptor, int requestedPerMinute) =>
-        Math.Clamp(requestedPerMinute, 1, descriptor.MaxRequestsPerMinute);
+    public static RateLimitRpm ClampRequestsPerMinute(this ISourceDescriptor descriptor, RateLimitRpm requestedPerMinute)
+    {
+        int clamped = Math.Clamp(
+            requestedPerMinute.Primitive.Value,
+            1,
+            descriptor.MaxRequestsPerMinute.Primitive.Value);
+        return RateLimitRpm.From(PlainInt.From(clamped));
+    }
 }

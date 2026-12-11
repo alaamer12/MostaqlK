@@ -1,6 +1,8 @@
 using System.Reflection;
 using System.Security.Cryptography;
 using System.Text;
+using MostaqlK.Types.Brands;
+using MostaqlK.Types.Primitives;
 
 namespace MostaqlK.Infrastructure.Database.Schema;
 
@@ -10,43 +12,38 @@ namespace MostaqlK.Infrastructure.Database.Schema;
 /// </summary>
 public static class EmbeddedSqlLoader
 {
-    public static string LoadText(Assembly assembly, string resourceSuffix)
+    public static NonEmptyString LoadText(Assembly assembly, NonEmptyString resourceSuffix)
     {
-        if (string.IsNullOrWhiteSpace(resourceSuffix))
-        {
-            throw new ArgumentException("Resource suffix must not be blank.", nameof(resourceSuffix));
-        }
-
         string? match = assembly
             .GetManifestResourceNames()
-            .FirstOrDefault(name => name.EndsWith(resourceSuffix, StringComparison.OrdinalIgnoreCase));
+            .FirstOrDefault(name => name.EndsWith(resourceSuffix.Value, StringComparison.OrdinalIgnoreCase));
 
         if (match is null)
         {
             throw new InvalidOperationException(
-                $"Embedded SQL resource ending with '{resourceSuffix}' was not found in assembly '{assembly.GetName().Name}'.");
+                $"Embedded SQL resource ending with '{resourceSuffix.Value}' was not found in assembly '{assembly.GetName().Name}'.");
         }
 
         using Stream stream = assembly.GetManifestResourceStream(match)
             ?? throw new InvalidOperationException($"Failed to open embedded SQL stream '{match}'.");
         using var reader = new StreamReader(stream, Encoding.UTF8);
-        return reader.ReadToEnd();
+        return NonEmptyString.From(PlainString.From(reader.ReadToEnd()));
     }
 
     public static SchemaMigration LoadMigration(
         Assembly assembly,
-        int version,
-        string name,
-        string resourceSuffix)
+        PositiveInt version,
+        NonEmptyString name,
+        NonEmptyString resourceSuffix)
     {
-        string sql = LoadText(assembly, resourceSuffix);
+        NonEmptyString sql = LoadText(assembly, resourceSuffix);
         return new SchemaMigration(version, name, sql, ComputeChecksum(sql));
     }
 
-    public static string ComputeChecksum(string sql)
+    public static Sha256Hex ComputeChecksum(PlainString sql)
     {
-        string normalized = sql.Replace("\r\n", "\n", StringComparison.Ordinal);
+        string normalized = sql.Value.Replace("\r\n", "\n", StringComparison.Ordinal);
         byte[] hash = SHA256.HashData(Encoding.UTF8.GetBytes(normalized));
-        return Convert.ToHexStringLower(hash);
+        return Sha256Hex.From(PlainString.From(Convert.ToHexStringLower(hash)));
     }
 }

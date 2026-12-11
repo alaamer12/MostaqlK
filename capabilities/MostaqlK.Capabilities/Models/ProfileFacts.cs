@@ -1,6 +1,7 @@
 using System.Text.Json;
 using MostaqlK.Core.Sources;
 using MostaqlK.Types.Brands;
+using MostaqlK.Types.Primitives;
 
 namespace MostaqlK.Models;
 
@@ -15,20 +16,26 @@ namespace MostaqlK.Models;
 /// written by tomorrow's extractor is found by today's measurement without a rename.
 /// </para>
 /// </summary>
-public sealed record ProfileFacts(UserProfile Profile, IReadOnlyDictionary<string, string?> Scraped)
+public sealed record ProfileFacts(UserProfile Profile, IReadOnlyDictionary<ProfileCanonKey, PlainString?> Scraped)
 {
     /// <summary>No crawl has been usable: every read slot is unanswered, which is a fact, not a number.</summary>
-    public static readonly IReadOnlyDictionary<string, string?> NoScrape =
-        new Dictionary<string, string?>(StringComparer.Ordinal);
+    public static readonly IReadOnlyDictionary<ProfileCanonKey, PlainString?> NoScrape =
+        new Dictionary<ProfileCanonKey, PlainString?>();
 
     public static ProfileFacts ManualOnly(UserProfile? profile) =>
         new(profile ?? new UserProfile { Source = SourceId.LegacyDefaultSource }, NoScrape);
 
     /// <summary>True when the crawl actually produced a value for this canon key (blank is not a value).</summary>
-    public bool HasScraped(string key) => Scraped.TryGetValue(key, out var value) && !string.IsNullOrWhiteSpace(value);
+    public PlainBool HasScraped(ProfileCanonKey key) =>
+        PlainBool.From(Scraped.TryGetValue(key, out PlainString? value) && value is { } plain && !plain.IsNullOrWhiteSpace);
 
     /// <summary>The value as the site printed it, or null. Read-only: nothing here re-formats a fact.</summary>
-    public string? ScrapedValue(string key) => Scraped.TryGetValue(key, out var value) && !string.IsNullOrWhiteSpace(value) ? value : null;
+    public NonEmptyString? ScrapedValue(ProfileCanonKey key) =>
+        Scraped.TryGetValue(key, out PlainString? value)
+        && value is { } plain
+        && NonEmptyString.TryFrom(plain, out NonEmptyString nonEmpty)
+            ? nonEmpty
+            : null;
 
     /// <summary>
     /// The <c>fields_json</c> of one snapshot as a flat canon-key map. Non-strings are kept as the text
@@ -36,25 +43,30 @@ public sealed record ProfileFacts(UserProfile Profile, IReadOnlyDictionary<strin
     /// is not a JSON object of scalars yields no facts rather than throwing, because a malformed read is
     /// the extractor's problem to fix and not this page's to crash over.
     /// </summary>
-    public static IReadOnlyDictionary<string, string?> ParseScrapedFields(string? fieldsJson)
+    public static IReadOnlyDictionary<ProfileCanonKey, PlainString?> ParseScrapedFields(PlainString? fieldsJson)
     {
-        if (string.IsNullOrWhiteSpace(fieldsJson))
+        if (fieldsJson is not { } json || json.IsNullOrWhiteSpace)
         {
             return NoScrape;
         }
 
         try
         {
-            using var doc = JsonDocument.Parse(fieldsJson);
+            using var doc = JsonDocument.Parse(json.Value);
             if (doc.RootElement.ValueKind != JsonValueKind.Object)
             {
                 return NoScrape;
             }
 
-            var fields = new Dictionary<string, string?>(StringComparer.Ordinal);
+            var fields = new Dictionary<ProfileCanonKey, PlainString?>();
             foreach (var property in doc.RootElement.EnumerateObject())
             {
-                fields[property.Name] = property.Value.ValueKind switch
+                if (!ProfileCanonKey.TryFrom(PlainString.From(property.Name), out ProfileCanonKey canonKey))
+                {
+                    continue;
+                }
+
+                string? rawValue = property.Value.ValueKind switch
                 {
                     JsonValueKind.String => property.Value.GetString(),
                     JsonValueKind.Null => null,
@@ -64,6 +76,7 @@ public sealed record ProfileFacts(UserProfile Profile, IReadOnlyDictionary<strin
                         : null,
                     _ => property.Value.GetRawText(),
                 };
+                fields[canonKey] = rawValue is null ? null : PlainString.From(rawValue);
             }
 
             return fields;

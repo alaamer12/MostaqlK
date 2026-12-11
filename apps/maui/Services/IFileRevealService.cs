@@ -1,3 +1,5 @@
+using MostaqlK.Types.Brands;
+
 namespace MostaqlK.Services;
 
 /// <summary>
@@ -12,5 +14,5 @@ public interface IFileRevealService
     /// Reveals <paramref name="localPath"/> in the platform file manager. On Windows this opens
     /// Explorer with the file selected; elsewhere it opens the containing folder.
     /// </summary>
-    public Task RevealAsync(string localPath);
+    public Task RevealAsync(FilePathBrand localPath);
 }

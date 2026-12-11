@@ -7,30 +7,31 @@ using MostaqlK.Core.Primitives;
 using MostaqlK.Core.Sources;
 using MostaqlK.Types.Brands;
 using MostaqlK.Types.Primitives;
+using static MostaqlK.Admin.Analytics.TypedArgs;
 
 namespace MostaqlK.Admin.Analytics;
 
-public sealed record ExportPolicy(int MaximumRows, long MaximumBytes);
+public sealed record ExportPolicy(PositiveInt MaximumRows, PositiveLong MaximumBytes);
 
 public sealed record AnalyticsScope(
-    string Page,
+    AdminPageKey Page,
     IReadOnlyList<SourceId> Sources,
-    DateTimeOffset FromUtc,
-    DateTimeOffset ToUtc,
-    string Cohort,
-    DateTimeOffset? CohortCutoffUtc,
-    IReadOnlyDictionary<string, string> Filters,
-    DateTimeOffset EvaluatedAtUtc)
+    UtcTimestamp FromUtc,
+    UtcTimestamp ToUtc,
+    AnalyticsCohort Cohort,
+    UtcTimestamp? CohortCutoffUtc,
+    IReadOnlyDictionary<FilterKey, NonEmptyString> Filters,
+    UtcTimestamp EvaluatedAtUtc)
 {
     public AnalyticsScope(
-        string Page,
+        AdminPageKey Page,
         SourceId? Source,
-        DateTimeOffset FromUtc,
-        DateTimeOffset ToUtc,
-        string Cohort,
-        DateTimeOffset? CohortCutoffUtc,
-        IReadOnlyDictionary<string, string> Filters,
-        DateTimeOffset EvaluatedAtUtc)
+        UtcTimestamp FromUtc,
+        UtcTimestamp ToUtc,
+        AnalyticsCohort Cohort,
+        UtcTimestamp? CohortCutoffUtc,
+        IReadOnlyDictionary<FilterKey, NonEmptyString> Filters,
+        UtcTimestamp EvaluatedAtUtc)
         : this(
             Page,
             Source is { } single ? [single] : [],
@@ -45,37 +46,38 @@ public sealed record AnalyticsScope(
 
     public SourceId? Source => Sources.Count == 1 ? Sources[0] : null;
 
-    public string SourceValue => Sources.Count == 0
-        ? "all"
-        : string.Join(",", Sources.Select(source => source.ToString()));
+    public NonEmptyString SourceValue => NonEmptyString.From(PlainString.From(
+        Sources.Count == 0
+            ? "all"
+            : string.Join(",", Sources.Select(source => source.ToString()))));
 
     public IReadOnlyList<AnalyticsParameter> Parameters()
     {
         var parameters = new List<AnalyticsParameter>
         {
-            new("$from", FromUtc.UtcDateTime),
-            new("$to", ToUtc.UtcDateTime),
+            new(NonEmptyString.From(PlainString.From("$from")), FromUtc.Primitive.Value.UtcDateTime),
+            new(NonEmptyString.From(PlainString.From("$to")), ToUtc.Primitive.Value.UtcDateTime),
         };
         for (int index = 0; index < Sources.Count; index++)
         {
-            parameters.Add(new($"$source_{index}", Sources[index].ToString()));
+            parameters.Add(new(NonEmptyString.From(PlainString.From($"$source_{index}")), Sources[index].ToString()));
         }
 
         if (CohortCutoffUtc is { } cutoff)
         {
-            parameters.Add(new("$cohort_cutoff", cutoff.UtcDateTime));
+            parameters.Add(new(NonEmptyString.From(PlainString.From("$cohort_cutoff")), cutoff.Primitive.Value.UtcDateTime));
         }
 
         foreach (var (key, value) in Filters)
         {
-            var name = "$filter_" + key;
-            object? typed = key switch
+            var name = NonEmptyString.From(PlainString.From("$filter_" + key));
+            object? typed = key.ToString() switch
             {
                 "min_proposals" or "max_proposals" or "min_delivery_days" or "max_delivery_days" or "min_skills" or "hour" or "weekday"
-                    => int.Parse(value, CultureInfo.InvariantCulture),
-                "min_budget" or "max_budget" => decimal.Parse(value, CultureInfo.InvariantCulture),
-                "has_assets" or "has_description" => bool.Parse(value),
-                _ => value,
+                    => int.Parse(value.Value, CultureInfo.InvariantCulture),
+                "min_budget" or "max_budget" => decimal.Parse(value.Value, CultureInfo.InvariantCulture),
+                "has_assets" or "has_description" => bool.Parse(value.Value),
+                _ => value.Value,
             };
             parameters.Add(new(name, typed));
         }
@@ -83,14 +85,14 @@ public sealed record AnalyticsScope(
         return parameters;
     }
 
-    public string? SourcePredicate(string alias) => Sources.Count switch
+    public PlainString? SourcePredicate(PlainString alias) => Sources.Count switch
     {
         0 => null,
-        1 => $"{alias}.source_id = $source_0",
-        _ => $"{alias}.source_id IN ({string.Join(", ", Enumerable.Range(0, Sources.Count).Select(index => $"$source_{index}"))})",
+        1 => PlainString.From($"{alias}.source_id = $source_0"),
+        _ => PlainString.From($"{alias}.source_id IN ({string.Join(", ", Enumerable.Range(0, Sources.Count).Select(index => $"$source_{index}"))})"),
     };
 
-    public string ProjectPredicate(string alias)
+    public PlainString ProjectPredicate(PlainString alias)
     {
         var clauses = new List<string>
         {
@@ -99,7 +101,7 @@ public sealed record AnalyticsScope(
         };
         if (SourcePredicate(alias) is { } sourceClause)
         {
-            clauses.Add(sourceClause);
+            clauses.Add(sourceClause.Value);
         }
 
         if (CohortCutoffUtc is not null)
@@ -107,11 +109,11 @@ public sealed record AnalyticsScope(
             clauses.Add($"{alias}.discovered_at <= $cohort_cutoff");
         }
 
-        AppendFilters(clauses, alias);
-        return string.Join(" AND ", clauses);
+        AppendFilters(clauses, alias.Value);
+        return PlainString.From(string.Join(" AND ", clauses));
     }
 
-    public string BacklogPredicate(string alias)
+    public PlainString BacklogPredicate(PlainString alias)
     {
         var clauses = new List<string>
         {
@@ -120,78 +122,78 @@ public sealed record AnalyticsScope(
         };
         if (SourcePredicate(alias) is { } sourceClause)
         {
-            clauses.Add(sourceClause);
+            clauses.Add(sourceClause.Value);
         }
 
-        if (Filters.TryGetValue("status", out var status))
+        if (Filters.TryGetValue(FilterKey.Status, out _))
         {
             clauses.Add($"lower({alias}.status) = lower($filter_status)");
         }
 
-        return string.Join(" AND ", clauses);
+        return PlainString.From(string.Join(" AND ", clauses));
     }
 
     private void AppendFilters(List<string> clauses, string alias)
     {
-        if (Filters.TryGetValue("status", out var status))
+        if (Filters.TryGetValue(FilterKey.Status, out _))
         {
             clauses.Add($"lower({alias}.project_status) = lower($filter_status)");
         }
 
-        if (Filters.TryGetValue("enrichment", out var enrichment))
+        if (Filters.TryGetValue(FilterKey.Enrichment, out _))
         {
             clauses.Add($"lower({alias}.enrichment_status) = lower($filter_enrichment)");
         }
 
-        if (Filters.TryGetValue("skill", out var skill))
+        if (Filters.TryGetValue(FilterKey.Skill, out _))
         {
             clauses.Add($"EXISTS (SELECT 1 FROM projection_project_skills sk WHERE sk.project_key = {alias}.project_key AND lower(sk.skill_name) = lower($filter_skill))");
         }
 
-        if (Filters.TryGetValue("owner_key", out var owner))
+        if (Filters.TryGetValue(FilterKey.OwnerKey, out _))
         {
             clauses.Add($"{alias}.owner_key = $filter_owner_key");
         }
 
-        if (Filters.TryGetValue("budget_band", out var band))
+        if (Filters.TryGetValue(FilterKey.BudgetBand, out _))
         {
             clauses.Add($"{alias}.budget_band = $filter_budget_band");
         }
 
-        AddNumeric(clauses, alias, "proposal_count", "min_proposals", ">=");
-        AddNumeric(clauses, alias, "proposal_count", "max_proposals", "<=");
-        AddNumeric(clauses, alias, "budget_mid", "min_budget", ">=");
-        AddNumeric(clauses, alias, "budget_mid", "max_budget", "<=");
-        AddNumeric(clauses, alias, "delivery_days", "min_delivery_days", ">=");
-        AddNumeric(clauses, alias, "delivery_days", "max_delivery_days", "<=");
-        AddNumeric(clauses, alias, "skill_count", "min_skills", ">=");
+        AddNumeric(clauses, alias, "proposal_count", FilterKey.MinProposals, ">=");
+        AddNumeric(clauses, alias, "proposal_count", FilterKey.MaxProposals, "<=");
+        AddNumeric(clauses, alias, "budget_mid", FilterKey.MinBudget, ">=");
+        AddNumeric(clauses, alias, "budget_mid", FilterKey.MaxBudget, "<=");
+        AddNumeric(clauses, alias, "delivery_days", FilterKey.MinDeliveryDays, ">=");
+        AddNumeric(clauses, alias, "delivery_days", FilterKey.MaxDeliveryDays, "<=");
+        AddNumeric(clauses, alias, "skill_count", FilterKey.MinSkills, ">=");
 
-        if (Filters.TryGetValue("has_assets", out var hasAssets))
+        if (Filters.TryGetValue(FilterKey.HasAssets, out var hasAssets))
         {
-            clauses.Add(hasAssets == "true"
+            clauses.Add(hasAssets.Value == "true"
                 ? $"EXISTS (SELECT 1 FROM projection_assets aa WHERE aa.project_key = {alias}.project_key)"
                 : $"NOT EXISTS (SELECT 1 FROM projection_assets aa WHERE aa.project_key = {alias}.project_key)");
         }
 
-        if (Filters.TryGetValue("has_description", out var hasDescription))
+        if (Filters.TryGetValue(FilterKey.HasDescription, out var hasDescription))
         {
-            clauses.Add(hasDescription == "true"
+            clauses.Add(hasDescription.Value == "true"
                 ? $"{alias}.description_word_count IS NOT NULL"
                 : $"{alias}.description_word_count IS NULL");
         }
 
-        if (Filters.TryGetValue("hour", out var hour))
+        if (Filters.TryGetValue(FilterKey.Hour, out _))
         {
             clauses.Add($"CAST(date_part('hour', {alias}.discovered_at) AS INTEGER) = $filter_hour");
         }
 
-        if (Filters.TryGetValue("weekday", out var weekday))
+        if (Filters.TryGetValue(FilterKey.Weekday, out _))
         {
             clauses.Add($"CAST(date_part('dow', {alias}.discovered_at) AS INTEGER) = $filter_weekday");
         }
     }
 
-    private void AddNumeric(List<string> clauses, string alias, string column, string filter, string op)
+    private void AddNumeric(List<string> clauses, string alias, string column, FilterKey filter, string op)
     {
         if (Filters.ContainsKey(filter))
         {
@@ -202,59 +204,52 @@ public sealed record AnalyticsScope(
 
 public static class AnalyticsQueryValidator
 {
-    private static readonly HashSet<string> FilterKeys = new(StringComparer.OrdinalIgnoreCase)
-    {
-        "status", "enrichment", "skill", "owner_key", "budget_band",
-        "min_proposals", "max_proposals", "min_budget", "max_budget",
-        "min_delivery_days", "max_delivery_days", "min_skills",
-        "has_assets", "has_description", "hour", "weekday",
-    };
+    private static NonEmptyString Text(string value) => NonEmptyString.From(PlainString.From(value));
 
     public static Result<AnalyticsScope> Validate(
         DashboardQuery query,
         SourceRegistry registry,
-        DateTimeOffset nowUtc)
+        UtcTimestamp nowUtc)
     {
         var pageResult = ValidatePage(query.Page);
-        if (pageResult.IsError)
+        if (pageResult.IsError.Value)
         {
             return Result<AnalyticsScope>.Err(pageResult.Error);
         }
 
-        if (pageResult.Value == "settings" && HasProjectFilters(query))
+        if (pageResult.Value == AdminPageKey.Settings && HasProjectFilters(query))
         {
             return Result<AnalyticsScope>.Err(AnalyticsErrors.InvalidFilter(
-                "Source, date, cohort, and project filters do not apply to Settings & Storage."));
+                Text("Source, date, cohort, and project filters do not apply to Settings & Storage.")));
         }
 
         var sourcesResult = ValidateSources(query.Source, query.Sources, registry);
-        if (sourcesResult.IsError)
+        if (sourcesResult.IsError.Value)
         {
             return Result<AnalyticsScope>.Err(sourcesResult.Error);
         }
 
         var datesResult = ValidateDates(query.FromUtc, query.ToUtc, nowUtc);
-        if (datesResult.IsError)
+        if (datesResult.IsError.Value)
         {
             return Result<AnalyticsScope>.Err(datesResult.Error);
         }
 
-        if (!TryParseCohort(query.Cohort, out AnalyticsCohort parsedCohort))
+        if (!Enum.IsDefined(query.Cohort))
         {
-            return Result<AnalyticsScope>.Err(AnalyticsErrors.InvalidCohort(TextNormalization.CanonicalKey(query.Cohort)));
+            return Result<AnalyticsScope>.Err(AnalyticsErrors.InvalidCohort(PlainString.From(query.Cohort.ToString())));
         }
 
-        string cohort = parsedCohort.ToWire().Value;
-        DateTimeOffset? cutoff = parsedCohort switch
+        UtcTimestamp? cutoff = query.Cohort switch
         {
             AnalyticsCohort.All => null,
-            AnalyticsCohort.Observed14 => nowUtc.AddDays(-14),
-            AnalyticsCohort.Observed21 => nowUtc.AddDays(-21),
+            AnalyticsCohort.Observed14 => UtcTimestamp.From(UtcInstant.From(nowUtc.Primitive.Value.AddDays(-14))),
+            AnalyticsCohort.Observed21 => UtcTimestamp.From(UtcInstant.From(nowUtc.Primitive.Value.AddDays(-21))),
             _ => null,
         };
 
         var filtersResult = ValidateFilters(query.Filters);
-        if (filtersResult.IsError)
+        if (filtersResult.IsError.Value)
         {
             return Result<AnalyticsScope>.Err(filtersResult.Error);
         }
@@ -265,7 +260,7 @@ public static class AnalyticsQueryValidator
             sourcesResult.Value,
             dates.From,
             dates.To,
-            cohort,
+            query.Cohort,
             cutoff,
             filtersResult.Value,
             nowUtc));
@@ -274,12 +269,11 @@ public static class AnalyticsQueryValidator
     public static Result<AnalyticsScope> Validate(
         ExportRequest request,
         SourceRegistry registry,
-        DateTimeOffset nowUtc)
+        UtcTimestamp nowUtc)
     {
-        if (!string.Equals(request.Format?.Trim(), "csv", StringComparison.OrdinalIgnoreCase)
-            && !string.Equals(request.Format?.Trim(), "parquet", StringComparison.OrdinalIgnoreCase))
+        if (!Enum.IsDefined(request.Format))
         {
-            return Result<AnalyticsScope>.Err(AnalyticsErrors.InvalidFormat(request.Format ?? string.Empty));
+            return Result<AnalyticsScope>.Err(AnalyticsErrors.InvalidFormat(PlainString.From(request.Format.ToString())));
         }
 
         return Validate(new DashboardQuery(request.Page, request.Source, request.FromUtc, request.ToUtc,
@@ -288,60 +282,48 @@ public static class AnalyticsQueryValidator
 
     public static Result<ExportPolicy> ValidatePolicy(ExportPolicy policy)
     {
-        if (policy.MaximumRows is < 1 or > AnalyticsLimits.MaxExportRows)
+        if (policy.MaximumRows.Value > AnalyticsLimits.MaxExportRows)
         {
-            return Result<ExportPolicy>.Err(AnalyticsErrors.InvalidLimit("Row limit is outside the server bounds."));
+            return Result<ExportPolicy>.Err(AnalyticsErrors.InvalidLimit(Text("Row limit is outside the server bounds.")));
         }
 
-        if (policy.MaximumBytes is < 1024 or > AnalyticsLimits.MaxExportBytes)
+        if (policy.MaximumBytes.Value is < 1024 or > AnalyticsLimits.MaxExportBytes)
         {
-            return Result<ExportPolicy>.Err(AnalyticsErrors.InvalidLimit("Byte limit is outside the server bounds."));
+            return Result<ExportPolicy>.Err(AnalyticsErrors.InvalidLimit(Text("Byte limit is outside the server bounds.")));
         }
 
         return Result<ExportPolicy>.Ok(policy);
     }
 
-    private static Result<string> ValidatePage(string? page)
-    {
-        if (!AdminPageKey.TryFrom(PlainString.From(page), out AdminPageKey pageKey))
-        {
-            return Result<string>.Err(AnalyticsErrors.InvalidPage(page ?? string.Empty));
-        }
-
-        return AdminPages.All.Any(definition => definition.Key == pageKey.ToString())
-            ? Result<string>.Ok(pageKey.ToString())
-            : Result<string>.Err(AnalyticsErrors.InvalidPage(page ?? string.Empty));
-    }
+    private static Result<AdminPageKey> ValidatePage(AdminPageKey page) =>
+        AdminPages.All.Any(definition => definition.Key == page)
+            ? Result<AdminPageKey>.Ok(page)
+            : Result<AdminPageKey>.Err(AnalyticsErrors.InvalidPage(page.AsPlain()));
 
     private static Result<IReadOnlyList<SourceId>> ValidateSources(
-        string? legacySource,
-        IReadOnlyList<string>? sources,
+        SourceId? legacySource,
+        IReadOnlyList<SourceId>? sources,
         SourceRegistry registry)
     {
         var seen = new HashSet<SourceId>();
 
-        if (!Presence.IsBlank(legacySource))
+        if (legacySource is { } single)
         {
-            if (!SourceId.TryFrom(PlainString.From(legacySource), out var sourceId) || !registry.Contains(sourceId))
+            if (!registry.Contains(single).Value)
             {
-                return Result<IReadOnlyList<SourceId>>.Err(AnalyticsErrors.InvalidSource(legacySource!));
+                return Result<IReadOnlyList<SourceId>>.Err(AnalyticsErrors.InvalidSource(single.AsPlain()));
             }
 
-            seen.Add(sourceId);
+            seen.Add(single);
         }
 
         if (sources is not null)
         {
-            foreach (string? raw in sources)
+            foreach (SourceId sourceId in sources)
             {
-                if (Presence.IsBlank(raw))
+                if (!registry.Contains(sourceId).Value)
                 {
-                    continue;
-                }
-
-                if (!SourceId.TryFrom(PlainString.From(raw), out var sourceId) || !registry.Contains(sourceId))
-                {
-                    return Result<IReadOnlyList<SourceId>>.Err(AnalyticsErrors.InvalidSource(raw!));
+                    return Result<IReadOnlyList<SourceId>>.Err(AnalyticsErrors.InvalidSource(sourceId.AsPlain()));
                 }
 
                 seen.Add(sourceId);
@@ -352,104 +334,103 @@ public static class AnalyticsQueryValidator
             seen.OrderBy(id => id.ToString(), StringComparer.Ordinal).ToArray());
     }
 
-    private static Result<(DateTimeOffset From, DateTimeOffset To)> ValidateDates(
-        DateTimeOffset? from,
-        DateTimeOffset? to,
-        DateTimeOffset nowUtc)
+    private static Result<(UtcTimestamp From, UtcTimestamp To)> ValidateDates(
+        UtcTimestamp? from,
+        UtcTimestamp? to,
+        UtcTimestamp nowUtc)
     {
-        var normalizedTo = to?.ToUniversalTime() ?? nowUtc;
-        var normalizedFrom = from?.ToUniversalTime() ?? normalizedTo.AddDays(-90);
+        var nowDto = nowUtc.Primitive.Value;
+        var normalizedTo = to?.Primitive.Value.ToUniversalTime() ?? nowDto;
+        var normalizedFrom = from?.Primitive.Value.ToUniversalTime() ?? normalizedTo.AddDays(-90);
         if (normalizedFrom >= normalizedTo)
         {
-            return Result<(DateTimeOffset, DateTimeOffset)>.Err(AnalyticsErrors.InvalidDateRange(
-                "The start must be earlier than the exclusive end."));
+            return Result<(UtcTimestamp, UtcTimestamp)>.Err(AnalyticsErrors.InvalidDateRange(
+                Text("The start must be earlier than the exclusive end.")));
         }
 
-        if (normalizedTo > nowUtc.AddMinutes(1))
+        if (normalizedTo > nowDto.AddMinutes(1))
         {
-            return Result<(DateTimeOffset, DateTimeOffset)>.Err(AnalyticsErrors.InvalidDateRange(
-                "The end cannot be in the future."));
+            return Result<(UtcTimestamp, UtcTimestamp)>.Err(AnalyticsErrors.InvalidDateRange(
+                Text("The end cannot be in the future.")));
         }
 
         if (normalizedTo - normalizedFrom > TimeSpan.FromDays(AnalyticsLimits.MaxDateRangeDays))
         {
-            return Result<(DateTimeOffset, DateTimeOffset)>.Err(AnalyticsErrors.InvalidDateRange(
-                $"The requested range exceeds {AnalyticsLimits.MaxDateRangeDays} days."));
+            return Result<(UtcTimestamp, UtcTimestamp)>.Err(AnalyticsErrors.InvalidDateRange(
+                Text($"The requested range exceeds {AnalyticsLimits.MaxDateRangeDays} days.")));
         }
 
-        return Result<(DateTimeOffset, DateTimeOffset)>.Ok((normalizedFrom, normalizedTo));
+        return Result<(UtcTimestamp, UtcTimestamp)>.Ok((
+            UtcTimestamp.From(UtcInstant.From(normalizedFrom)),
+            UtcTimestamp.From(UtcInstant.From(normalizedTo))));
     }
 
-    private static Result<IReadOnlyDictionary<string, string>> ValidateFilters(
-        IReadOnlyDictionary<string, string>? filters)
+    private static Result<IReadOnlyDictionary<FilterKey, NonEmptyString>> ValidateFilters(
+        IReadOnlyDictionary<FilterKey, NonEmptyString>? filters)
     {
         if (filters is null || filters.Count == 0)
         {
-            return Result<IReadOnlyDictionary<string, string>>.Ok(new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase));
+            return Result<IReadOnlyDictionary<FilterKey, NonEmptyString>>.Ok(new Dictionary<FilterKey, NonEmptyString>());
         }
 
         if (filters.Count > AnalyticsLimits.MaxFilters)
         {
-            return Result<IReadOnlyDictionary<string, string>>.Err(AnalyticsErrors.InvalidFilter(
-                $"At most {AnalyticsLimits.MaxFilters} filters are allowed."));
+            return Result<IReadOnlyDictionary<FilterKey, NonEmptyString>>.Err(AnalyticsErrors.InvalidFilter(
+                Text($"At most {AnalyticsLimits.MaxFilters} filters are allowed.")));
         }
 
-        var normalized = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
-        foreach (var (rawKey, rawValue) in filters)
+        var normalized = new Dictionary<FilterKey, NonEmptyString>();
+        foreach (var (key, rawValue) in filters)
         {
-            string key = TextNormalization.CanonicalKey(rawKey);
-            string value = (rawValue ?? string.Empty).Trim();
-            if (key.Length == 0 || key.Length > AnalyticsLimits.MaxFilterKeyLength || !FilterKeys.Contains(key))
-            {
-                return Result<IReadOnlyDictionary<string, string>>.Err(AnalyticsErrors.InvalidFilter(
-                    $"Filter key '{rawKey}' is not allowlisted."));
-            }
-
+            string value = rawValue.Value.Trim();
             if (value.Length == 0 || value.Length > AnalyticsLimits.MaxFilterValueLength)
             {
-                return Result<IReadOnlyDictionary<string, string>>.Err(AnalyticsErrors.InvalidFilter(
-                    $"Filter '{key}' must contain 1..{AnalyticsLimits.MaxFilterValueLength} characters."));
+                return Result<IReadOnlyDictionary<FilterKey, NonEmptyString>>.Err(AnalyticsErrors.InvalidFilter(
+                    Text($"Filter '{key}' must contain 1..{AnalyticsLimits.MaxFilterValueLength} characters.")));
             }
 
             if (!ValidateFilterValue(key, value, out var reason))
             {
-                return Result<IReadOnlyDictionary<string, string>>.Err(AnalyticsErrors.InvalidFilter(reason));
+                return Result<IReadOnlyDictionary<FilterKey, NonEmptyString>>.Err(AnalyticsErrors.InvalidFilter(Text(reason)));
             }
 
-            normalized[key] = key is "has_assets" or "has_description" or "budget_band" ? TextNormalization.CanonicalKey(value) : value;
+            string storedValue = key == FilterKey.HasAssets || key == FilterKey.HasDescription || key == FilterKey.BudgetBand
+                ? TextNormalization.CanonicalKey(PlainString.From(value)).Value
+                : value;
+            normalized[key] = NonEmptyString.From(PlainString.From(storedValue));
         }
 
-        if (normalized.TryGetValue("min_proposals", out var minProposals)
-            && normalized.TryGetValue("max_proposals", out var maxProposals)
-            && int.Parse(minProposals, CultureInfo.InvariantCulture) > int.Parse(maxProposals, CultureInfo.InvariantCulture))
+        if (normalized.TryGetValue(FilterKey.MinProposals, out var minProposals)
+            && normalized.TryGetValue(FilterKey.MaxProposals, out var maxProposals)
+            && int.Parse(minProposals.Value, CultureInfo.InvariantCulture) > int.Parse(maxProposals.Value, CultureInfo.InvariantCulture))
         {
-            return Result<IReadOnlyDictionary<string, string>>.Err(AnalyticsErrors.InvalidFilter(
-                "min_proposals cannot exceed max_proposals."));
+            return Result<IReadOnlyDictionary<FilterKey, NonEmptyString>>.Err(AnalyticsErrors.InvalidFilter(
+                Text("min_proposals cannot exceed max_proposals.")));
         }
 
-        if (normalized.TryGetValue("min_budget", out var minBudget)
-            && normalized.TryGetValue("max_budget", out var maxBudget)
-            && decimal.Parse(minBudget, CultureInfo.InvariantCulture) > decimal.Parse(maxBudget, CultureInfo.InvariantCulture))
+        if (normalized.TryGetValue(FilterKey.MinBudget, out var minBudget)
+            && normalized.TryGetValue(FilterKey.MaxBudget, out var maxBudget)
+            && decimal.Parse(minBudget.Value, CultureInfo.InvariantCulture) > decimal.Parse(maxBudget.Value, CultureInfo.InvariantCulture))
         {
-            return Result<IReadOnlyDictionary<string, string>>.Err(AnalyticsErrors.InvalidFilter(
-                "min_budget cannot exceed max_budget."));
+            return Result<IReadOnlyDictionary<FilterKey, NonEmptyString>>.Err(AnalyticsErrors.InvalidFilter(
+                Text("min_budget cannot exceed max_budget.")));
         }
 
-        if (normalized.TryGetValue("min_delivery_days", out var minDelivery)
-            && normalized.TryGetValue("max_delivery_days", out var maxDelivery)
-            && int.Parse(minDelivery, CultureInfo.InvariantCulture) > int.Parse(maxDelivery, CultureInfo.InvariantCulture))
+        if (normalized.TryGetValue(FilterKey.MinDeliveryDays, out var minDelivery)
+            && normalized.TryGetValue(FilterKey.MaxDeliveryDays, out var maxDelivery)
+            && int.Parse(minDelivery.Value, CultureInfo.InvariantCulture) > int.Parse(maxDelivery.Value, CultureInfo.InvariantCulture))
         {
-            return Result<IReadOnlyDictionary<string, string>>.Err(AnalyticsErrors.InvalidFilter(
-                "min_delivery_days cannot exceed max_delivery_days."));
+            return Result<IReadOnlyDictionary<FilterKey, NonEmptyString>>.Err(AnalyticsErrors.InvalidFilter(
+                Text("min_delivery_days cannot exceed max_delivery_days.")));
         }
 
-        return Result<IReadOnlyDictionary<string, string>>.Ok(normalized);
+        return Result<IReadOnlyDictionary<FilterKey, NonEmptyString>>.Ok(normalized);
     }
 
-    private static bool ValidateFilterValue(string key, string value, out string reason)
+    private static bool ValidateFilterValue(FilterKey key, string value, out string reason)
     {
         reason = string.Empty;
-        if (key is "min_proposals" or "max_proposals" or "min_delivery_days" or "max_delivery_days" or "min_skills")
+        if (key == FilterKey.MinProposals || key == FilterKey.MaxProposals || key == FilterKey.MinDeliveryDays || key == FilterKey.MaxDeliveryDays || key == FilterKey.MinSkills)
         {
             if (!int.TryParse(value, NumberStyles.Integer, CultureInfo.InvariantCulture, out var number) || number is < 0 or > 1_000_000)
             {
@@ -457,7 +438,7 @@ public static class AnalyticsQueryValidator
                 return false;
             }
         }
-        else if (key is "min_budget" or "max_budget")
+        else if (key == FilterKey.MinBudget || key == FilterKey.MaxBudget)
         {
             if (!decimal.TryParse(value, NumberStyles.Number, CultureInfo.InvariantCulture, out var number) || number is < 0 or > 1_000_000_000_000m)
             {
@@ -465,7 +446,7 @@ public static class AnalyticsQueryValidator
                 return false;
             }
         }
-        else if (key is "has_assets" or "has_description")
+        else if (key == FilterKey.HasAssets || key == FilterKey.HasDescription)
         {
             if (!bool.TryParse(value, out _))
             {
@@ -473,7 +454,7 @@ public static class AnalyticsQueryValidator
                 return false;
             }
         }
-        else if (key == "hour")
+        else if (key == FilterKey.Hour)
         {
             if (!int.TryParse(value, NumberStyles.Integer, CultureInfo.InvariantCulture, out var hour) || hour is < 0 or > 23)
             {
@@ -481,7 +462,7 @@ public static class AnalyticsQueryValidator
                 return false;
             }
         }
-        else if (key == "weekday")
+        else if (key == FilterKey.Weekday)
         {
             if (!int.TryParse(value, NumberStyles.Integer, CultureInfo.InvariantCulture, out var day) || day is < 0 or > 6)
             {
@@ -489,7 +470,7 @@ public static class AnalyticsQueryValidator
                 return false;
             }
         }
-        else if (key == "budget_band")
+        else if (key == FilterKey.BudgetBand)
         {
             if (!BudgetBandKey.TryFrom(PlainString.From(value), out BudgetBandKey bandKey)
                 || !BudgetBandProfile.Profiles.Any(profile => profile.BandKey == bandKey))
@@ -502,28 +483,11 @@ public static class AnalyticsQueryValidator
         return true;
     }
 
-    private static bool TryParseCohort(string? rawCohort, out AnalyticsCohort cohort)
-    {
-        if (rawCohort is null)
-        {
-            cohort = AnalyticsCohort.All;
-            return true;
-        }
-
-        if (Presence.IsBlank(rawCohort) || char.IsDigit(rawCohort.Trim()[0]))
-        {
-            cohort = default;
-            return false;
-        }
-
-        return CanonicalEnum.TryParse(rawCohort, out cohort, ignoreCase: true);
-    }
-
     private static bool HasProjectFilters(DashboardQuery query) =>
-        !Presence.IsBlank(query.Source)
-        || (query.Sources is { Count: > 0 } && query.Sources.Any(source => !Presence.IsBlank(source)))
+        query.Source is not null
+        || query.Sources is { Count: > 0 }
         || query.FromUtc is not null
         || query.ToUtc is not null
-        || (query.Cohort is not null && (!TryParseCohort(query.Cohort, out AnalyticsCohort cohort) || cohort != AnalyticsCohort.All))
+        || query.Cohort != AnalyticsCohort.All
         || query.Filters is { Count: > 0 };
 }

@@ -1,3 +1,6 @@
+using MostaqlK.Types.Brands;
+using MostaqlK.Types.Primitives;
+
 namespace MostaqlK.Core.Sources;
 
 /// <summary>
@@ -15,12 +18,12 @@ namespace MostaqlK.Core.Sources;
 /// <param name="MinDefault">Range kind: placeholder/fallback lower bound (null = unset).</param>
 /// <param name="MaxDefault">Range kind: placeholder/fallback upper bound (null = unset).</param>
 public sealed record FilterFacetSpec(
-    string Key,
+    FilterFacetKey Key,
     FilterFacetKind Kind,
-    string LabelAr,
+    NonEmptyString LabelAr,
     IReadOnlyList<FilterFacetOption> Options,
-    string? MinDefault = null,
-    string? MaxDefault = null);
+    PlainString? MinDefault = null,
+    PlainString? MaxDefault = null);
 
 public enum FilterFacetKind
 {
@@ -34,5 +37,5 @@ public enum FilterFacetKind
 /// <param name="Value">Query value slug, opaque to the UI.</param>
 /// <param name="LabelAr">Option caption in Arabic.</param>
 public sealed record FilterFacetOption(
-    string Value,
-    string LabelAr);
+    FilterFacetValue Value,
+    NonEmptyString LabelAr);

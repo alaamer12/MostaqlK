@@ -1,5 +1,6 @@
 using System.Collections.Concurrent;
 using MostaqlK.Core.Sources;
+using MostaqlK.Types.Primitives;
 
 namespace MostaqlK.Services.Pipeline;
 
@@ -12,11 +13,11 @@ public sealed class InFlightTracker
 {
     private readonly ConcurrentDictionary<SourceProjectId, byte> _inFlight = new();
 
-    public bool TryMarkInFlight(SourceProjectId projectId) => _inFlight.TryAdd(projectId, 0);
+    public PlainBool TryMarkInFlight(SourceProjectId projectId) => PlainBool.From(_inFlight.TryAdd(projectId, 0));
 
     public void MarkComplete(SourceProjectId projectId) => _inFlight.TryRemove(projectId, out _);
 
-    public bool IsInFlight(SourceProjectId projectId) => _inFlight.ContainsKey(projectId);
+    public PlainBool IsInFlight(SourceProjectId projectId) => PlainBool.From(_inFlight.ContainsKey(projectId));
 
     public IReadOnlyCollection<SourceProjectId> Snapshot() => _inFlight.Keys.ToList();
 }

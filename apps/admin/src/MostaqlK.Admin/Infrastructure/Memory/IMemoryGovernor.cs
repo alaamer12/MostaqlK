@@ -1,11 +1,13 @@
+using MostaqlK.Types.Primitives;
+
 namespace MostaqlK.Admin.Infrastructure.Memory;
 
 public sealed record MemoryPressureSnapshot(
-    long CurrentBytes,
-    long LimitBytes,
-    double UsageRatio,
-    bool SoftPressure,
-    bool HardPressure);
+    NonNegativeLong CurrentBytes,
+    NonNegativeLong LimitBytes,
+    UnitIntervalDouble UsageRatio,
+    PlainBool SoftPressure,
+    PlainBool HardPressure);
 
 public interface IMemoryGovernor
 {

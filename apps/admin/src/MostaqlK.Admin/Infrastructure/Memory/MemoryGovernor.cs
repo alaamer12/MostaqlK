@@ -1,3 +1,5 @@
+using MostaqlK.Types.Primitives;
+
 namespace MostaqlK.Admin.Infrastructure.Memory;
 
 public sealed class MemoryGovernor
@@ -10,14 +12,22 @@ public sealed class MemoryGovernor
     private bool _softPressure;
     private bool _hardPressure;
 
-    public MemoryPressureSnapshot Evaluate(long currentBytes, long limitBytes)
+    public MemoryPressureSnapshot Evaluate(NonNegativeLong currentBytes, NonNegativeLong limitBytes)
     {
-        var ratio = limitBytes > 0 ? Math.Clamp((double)currentBytes / limitBytes, 0, 1) : 0;
+        var ratioValue = limitBytes.Value > 0
+            ? Math.Clamp((double)currentBytes.Value / limitBytes.Value, 0, 1)
+            : 0;
+        var ratio = UnitIntervalDouble.From(PlainDouble.From(ratioValue));
         lock (_gate)
         {
-            _hardPressure = _hardPressure ? ratio > HardRecovery : ratio >= HardThreshold;
-            _softPressure = _softPressure ? ratio > SoftRecovery : ratio >= SoftThreshold;
-            return new MemoryPressureSnapshot(currentBytes, limitBytes, ratio, _softPressure, _hardPressure);
+            _hardPressure = _hardPressure ? ratioValue > HardRecovery : ratioValue >= HardThreshold;
+            _softPressure = _softPressure ? ratioValue > SoftRecovery : ratioValue >= SoftThreshold;
+            return new MemoryPressureSnapshot(
+                currentBytes,
+                limitBytes,
+                ratio,
+                PlainBool.From(_softPressure),
+                PlainBool.From(_hardPressure));
         }
     }
 }

@@ -1,6 +1,7 @@
 using CommunityToolkit.Mvvm.ComponentModel;
 using MostaqlK.Core.Sources;
 using MostaqlK.Types.Brands;
+using MostaqlK.Types.Primitives;
 
 namespace MostaqlK.Services.Pipeline;
 
@@ -32,7 +33,7 @@ public sealed partial class SourcePipelineStatus : ObservableObject
         _marshal = marshal;
     }
 
-    private long Token(SourceProjectId key) => _registry.ToInternalId(key);
+    private InternalProjectId Token(SourceProjectId key) => _registry.ToInternalProjectId(key);
 
     /// <summary>
     /// Every property here is written from the pipeline's own background loops (<c>PollService</c>,
@@ -61,49 +62,49 @@ public sealed partial class SourcePipelineStatus : ObservableObject
         }
         catch (Exception ex)
         {
-            MostaqlK.Services.Diagnostics.InteractionLogger.Fault("SourcePipelineStatus.OnPropertyChanged.DispatchFailed", ex);
+            MostaqlK.Services.Diagnostics.InteractionLogger.Fault(PlainString.From("SourcePipelineStatus.OnPropertyChanged.DispatchFailed"), ex);
         }
     }
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(ProjectsAddedTodayText))]
-    public partial int ProjectsAddedTodayCount { get; set; }
+    public partial NonNegativeInt ProjectsAddedTodayCount { get; set; } = NonNegativeInt.Zero;
 
     // --- Pipeline Radar Metrics ---
 
     /// <summary>Discovery Tier (Outer Ring): 0 to 1.0 represents scan progress.</summary>
     [ObservableProperty]
-    public partial double DiscoveryProgress { get; set; }
+    public partial UnitIntervalDouble DiscoveryProgress { get; set; } = UnitIntervalDouble.Zero;
 
     /// <summary>Queue Tier (Middle Ring): 0 to 1.0 represents backlog pressure.</summary>
     [ObservableProperty]
-    public partial double QueuePressure { get; set; }
+    public partial UnitIntervalDouble QueuePressure { get; set; } = UnitIntervalDouble.Zero;
 
     /// <summary>Enrichment Tier (Inner Ring): Bitmask or float representing worker activity.</summary>
     [ObservableProperty]
-    public partial double EnrichmentActivity { get; set; }
+    public partial UnitIntervalDouble EnrichmentActivity { get; set; } = UnitIntervalDouble.Zero;
 
     private readonly object _workerSync = new();
     private WorkerState[] _workerStates = new WorkerState[3];
     private WorkerTelemetry[] _workers =
     [
-        new WorkerTelemetry(0),
-        new WorkerTelemetry(1),
-        new WorkerTelemetry(2),
+        new WorkerTelemetry(NonNegativeInt.From(PlainInt.From(0))),
+        new WorkerTelemetry(NonNegativeInt.From(PlainInt.From(1))),
+        new WorkerTelemetry(NonNegativeInt.From(PlainInt.From(2))),
     ];
 
-    public int ConfiguredWorkerCount { get; private set; } = 3;
+    public PositiveInt ConfiguredWorkerCount { get; private set; } = PositiveInt.From(PlainInt.From(3));
 
     public WorkerState[] WorkerStates => _workerStates;
 
     public WorkerTelemetry[] Workers => _workers;
 
-    public void EnsureWorkerCapacity(int workerCount)
+    public void EnsureWorkerCapacity(PositiveInt workerCount)
     {
-        var count = Math.Clamp(workerCount, 1, 16);
+        var count = Math.Clamp(workerCount.Value, 1, 16);
         lock (_workerSync)
         {
-            ConfiguredWorkerCount = count;
+            ConfiguredWorkerCount = PositiveInt.From(PlainInt.From(count));
             if (count <= _workerStates.Length)
             {
                 return;
@@ -113,34 +114,34 @@ public sealed partial class SourcePipelineStatus : ObservableObject
             Array.Resize(ref _workers, count);
             for (var i = 0; i < count; i++)
             {
-                _workers[i] ??= new WorkerTelemetry(i);
+                _workers[i] ??= new WorkerTelemetry(NonNegativeInt.From(PlainInt.From(i)));
             }
         }
     }
 
     /// <summary>Backlog capacity the queue ring/utilisation percentage is measured against.</summary>
     [ObservableProperty]
-    public partial int QueueCapacity { get; set; } = 50;
+    public partial PositiveInt QueueCapacity { get; set; } = PositiveInt.From(PlainInt.From(50));
 
     /// <summary>Number of project ids currently waiting in the discovery backlog.</summary>
     [ObservableProperty]
-    public partial int QueueCount { get; set; }
+    public partial NonNegativeInt QueueCount { get; set; } = NonNegativeInt.Zero;
 
     /// <summary>Total projects discovered since the app started (radar discovery tooltip).</summary>
     [ObservableProperty]
-    public partial int ProjectsDiscoveredCount { get; set; }
+    public partial NonNegativeInt ProjectsDiscoveredCount { get; set; } = NonNegativeInt.Zero;
 
     /// <summary>When the last listing scan completed, used for "Last scan: 1.4s ago".</summary>
     [ObservableProperty]
-    public partial DateTimeOffset? LastScanCompletedAt { get; set; }
+    public partial UtcTimestamp? LastScanCompletedAt { get; set; }
 
     /// <summary>Configured poll interval, mirrored from <c>PollService.PollIntervalSeconds</c>.</summary>
     [ObservableProperty]
-    public partial int ScanIntervalSeconds { get; set; } = 30;
+    public partial PollIntervalSeconds ScanIntervalSeconds { get; set; } = SourceCadence.DefaultPollIntervalSeconds;
 
     /// <summary>True while a listing scan is in flight (drives the radar's scanning segment).</summary>
     [ObservableProperty]
-    public partial bool IsScanning { get; set; }
+    public partial PlainBool IsScanning { get; set; } = PlainBool.False;
 
     // --- Scan outcome ---
     // A scan that fails, and a scan that succeeds but finds nothing new, used to look identical to
@@ -150,25 +151,25 @@ public sealed partial class SourcePipelineStatus : ObservableObject
 
     /// <summary>When the last scan attempt started, successful or not.</summary>
     [ObservableProperty]
-    public partial DateTimeOffset? LastScanAttemptedAt { get; set; }
+    public partial UtcTimestamp? LastScanAttemptedAt { get; set; }
 
     /// <summary>Number of scan attempts since the app started.</summary>
     [ObservableProperty]
-    public partial int ScanAttemptCount { get; set; }
+    public partial NonNegativeInt ScanAttemptCount { get; set; } = NonNegativeInt.Zero;
 
     /// <summary>Projects returned by the last successful listing fetch (new + already known).</summary>
     [ObservableProperty]
-    public partial int LastScanSeenCount { get; set; }
+    public partial NonNegativeInt LastScanSeenCount { get; set; } = NonNegativeInt.Zero;
 
     /// <summary>Genuinely new projects enqueued by the last successful scan.</summary>
     [ObservableProperty]
-    public partial int LastScanNewCount { get; set; }
+    public partial NonNegativeInt LastScanNewCount { get; set; } = NonNegativeInt.Zero;
 
     /// <summary>True when the most recent scan attempt failed; drives the panel's error line.</summary>
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(ConnectionText))]
     [NotifyPropertyChangedFor(nameof(IsConnectionHealthy))]
-    public partial bool LastScanFailed { get; set; }
+    public partial PlainBool LastScanFailed { get; set; } = PlainBool.False;
 
     /// <summary>
     /// True while the user has this platform switched off in Settings. The footer needs its own word
@@ -177,31 +178,31 @@ public sealed partial class SourcePipelineStatus : ObservableObject
     /// </summary>
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(ConnectionText))]
-    public partial bool IsPlatformDisabled { get; set; }
+    public partial PlainBool IsPlatformDisabled { get; set; } = PlainBool.False;
 
     /// <summary>
     /// Footer connection line. It used to be the hard-coded string "الاتصال: متصل" next to a
     /// permanently green dot, so the app cheerfully claimed to be connected while every single scan
     /// was being rejected.
     /// </summary>
-    public string ConnectionText => IsPlatformDisabled
+    public NonEmptyString ConnectionText => NonEmptyString.From(PlainString.From(IsPlatformDisabled.Value
         ? "الاتصال: المنصة معطّلة"
-        : LastScanFailed ? "الاتصال: فشل الفحص" : "الاتصال: متصل";
+        : LastScanFailed.Value ? "الاتصال: فشل الفحص" : "الاتصال: متصل"));
 
     /// <summary>Drives which of the two footer dots is shown (green vs red).</summary>
-    public bool IsConnectionHealthy => !LastScanFailed;
+    public PlainBool IsConnectionHealthy => !LastScanFailed;
 
     /// <summary>The failing error's code (e.g. <c>HTTP.UNEXPECTED_STATUS</c>) for the log/diagnostics.</summary>
     [ObservableProperty]
-    public partial string? LastScanErrorCode { get; set; }
+    public partial NonEmptyString? LastScanErrorCode { get; set; }
 
     /// <summary>The user-facing half of the failing <see cref="Core.DomainError"/>.</summary>
     [ObservableProperty]
-    public partial string? LastScanErrorMessage { get; set; }
+    public partial NonEmptyString? LastScanErrorMessage { get; set; }
 
     /// <summary>The failing error's remediation hint, when it carries one.</summary>
     [ObservableProperty]
-    public partial string? LastScanFixMessage { get; set; }
+    public partial NonEmptyString? LastScanFixMessage { get; set; }
 
     /// <summary>
     /// Publishes a failed scan attempt. Callers must also log through
@@ -209,22 +210,22 @@ public sealed partial class SourcePipelineStatus : ObservableObject
     /// </summary>
     public void NotifyScanFailed(Core.DomainError error)
     {
-        LastScanFailed = true;
+        LastScanFailed = PlainBool.True;
         LastScanErrorCode = error.Code;
         LastScanErrorMessage = error.ExternalMessage;
         LastScanFixMessage = error.FixMessage;
     }
 
     /// <summary>Publishes a successful scan attempt, clearing any previous failure.</summary>
-    public void NotifyScanSucceeded(int seenCount, int newCount)
+    public void NotifyScanSucceeded(NonNegativeInt seenCount, NonNegativeInt newCount)
     {
-        LastScanFailed = false;
+        LastScanFailed = PlainBool.False;
         LastScanErrorCode = null;
         LastScanErrorMessage = null;
         LastScanFixMessage = null;
         LastScanSeenCount = seenCount;
         LastScanNewCount = newCount;
-        LastScanCompletedAt = DateTimeOffset.UtcNow;
+        LastScanCompletedAt = UtcTimestamp.Now();
     }
 
     // Enqueue timestamps, so the queue tooltip can report the oldest item and the average wait.
@@ -241,7 +242,7 @@ public sealed partial class SourcePipelineStatus : ObservableObject
     private int _waitSamples;
 
     /// <summary>Age of the oldest item still waiting in the backlog, in seconds.</summary>
-    public double OldestQueuedItemSeconds
+    public NonNegativeDouble OldestQueuedItemSeconds
     {
         get
         {
@@ -249,7 +250,7 @@ public sealed partial class SourcePipelineStatus : ObservableObject
             {
                 if (_queueEnqueuedAt.Count == 0)
                 {
-                    return 0;
+                    return NonNegativeDouble.Zero;
                 }
 
                 var oldest = DateTimeOffset.MaxValue;
@@ -261,55 +262,57 @@ public sealed partial class SourcePipelineStatus : ObservableObject
                     }
                 }
 
-                return Math.Max(0, (DateTimeOffset.UtcNow - oldest).TotalSeconds);
+                return NonNegativeDouble.From(PlainDouble.From(Math.Max(0, (DateTimeOffset.UtcNow - oldest).TotalSeconds)));
             }
         }
     }
 
     /// <summary>Rolling average time a project spent queued before a worker claimed it.</summary>
-    public double AverageQueueWaitSeconds
+    public NonNegativeDouble AverageQueueWaitSeconds
     {
         get
         {
             lock (_queueSync)
             {
-                return _waitSamples == 0 ? 0 : _waitSecondsTotal / _waitSamples;
+                return _waitSamples == 0
+                    ? NonNegativeDouble.Zero
+                    : NonNegativeDouble.From(PlainDouble.From(Math.Max(0, _waitSecondsTotal / _waitSamples)));
             }
         }
     }
 
-    public event Action<int, WorkerState>? WorkerStateChanged;
+    public event Action<NonNegativeInt, WorkerState>? WorkerStateChanged;
 
-    public void UpdateWorkerState(int index, WorkerState state)
+    public void UpdateWorkerState(NonNegativeInt index, WorkerState state)
     {
-        if (index < 0 || index >= _workerStates.Length) return;
-        if (WorkerStates[index] == state) return;
+        if (index.Value >= _workerStates.Length) return;
+        if (WorkerStates[index.Value] == state) return;
 
-        WorkerStates[index] = state;
-        var worker = Workers[index];
+        WorkerStates[index.Value] = state;
+        var worker = Workers[index.Value];
         worker.State = state;
 
         switch (state)
         {
             case WorkerState.Processing:
-                worker.ProcessingStartedAt = DateTimeOffset.UtcNow;
+                worker.ProcessingStartedAt = UtcTimestamp.Now();
                 break;
 
             case WorkerState.Completed:
-                worker.CompletedCount++;
+                worker.CompletedCount = NonNegativeInt.From(PlainInt.From(worker.CompletedCount.Value + 1));
                 worker.LastProcessingSeconds = worker.ElapsedSeconds;
                 worker.ProcessingStartedAt = null;
                 break;
 
             case WorkerState.Error:
-                worker.ErrorCount++;
+                worker.ErrorCount = NonNegativeInt.From(PlainInt.From(worker.ErrorCount.Value + 1));
                 worker.LastProcessingSeconds = worker.ElapsedSeconds;
                 worker.ProcessingStartedAt = null;
                 break;
 
             default:
                 worker.ProcessingStartedAt = null;
-                worker.CurrentProjectTitle = string.Empty;
+                worker.CurrentProjectTitle = PlainString.Empty;
                 worker.CurrentProjectId = null;
                 break;
         }
@@ -318,25 +321,26 @@ public sealed partial class SourcePipelineStatus : ObservableObject
     }
 
     /// <summary>Raised when a brand new project id enters the pipeline (discovery -> backlog).</summary>
-    public event Action<long, string>? ProjectDiscovered;
+    public event Action<InternalProjectId, PlainString>? ProjectDiscovered;
 
     /// <summary>Raised when a worker claims a queued project (backlog -> enrichment).</summary>
-    public event Action<int, long, string>? ProjectAssignedToWorker;
+    public event Action<NonNegativeInt, InternalProjectId, PlainString>? ProjectAssignedToWorker;
 
     /// <summary>Raised when a queued project leaves the pipeline without being enriched.</summary>
-    public event Action<long>? ProjectRemovedFromQueue;
+    public event Action<InternalProjectId>? ProjectRemovedFromQueue;
 
-    public void NotifyProjectDiscovered(SourceProjectId projectId, string title = "")
+    public void NotifyProjectDiscovered(SourceProjectId projectId, PlainString? title = null)
     {
-        ProjectsDiscoveredCount++;
+        ProjectsDiscoveredCount = NonNegativeInt.From(PlainInt.From(ProjectsDiscoveredCount.Value + 1));
         var token = Token(projectId);
+        var plainTitle = title ?? PlainString.Empty;
         lock (_queueSync)
         {
-            _queueEnqueuedAt[token] = DateTimeOffset.UtcNow;
-            RegisterTitle(token, title);
+            _queueEnqueuedAt[token.Primitive.Value] = DateTimeOffset.UtcNow;
+            RegisterTitle(token.Primitive.Value, plainTitle.Value);
         }
 
-        ProjectDiscovered?.Invoke(token, title);
+        ProjectDiscovered?.Invoke(token, plainTitle);
     }
 
     /// <summary>
@@ -367,37 +371,40 @@ public sealed partial class SourcePipelineStatus : ObservableObject
     }
 
     /// <summary>The remembered title for a project, or an empty string when we never saw one.</summary>
-    public string TitleOf(long projectId)
+    public PlainString TitleOf(InternalProjectId projectId)
     {
         lock (_queueSync)
         {
-            return _projectTitles.TryGetValue(projectId, out var title) ? title : string.Empty;
+            return _projectTitles.TryGetValue(projectId.Primitive.Value, out var title)
+                ? PlainString.From(title)
+                : PlainString.Empty;
         }
     }
 
-    public void NotifyProjectAssignedToWorker(int workerIndex, SourceProjectId projectId, string title = "")
+    public void NotifyProjectAssignedToWorker(NonNegativeInt workerIndex, SourceProjectId projectId, PlainString? title = null)
     {
-        if (workerIndex < 0 || workerIndex >= _workerStates.Length) return;
+        if (workerIndex.Value >= _workerStates.Length) return;
 
         var token = Token(projectId);
         lock (_queueSync)
         {
-            if (_queueEnqueuedAt.Remove(token, out var enqueuedAt))
+            if (_queueEnqueuedAt.Remove(token.Primitive.Value, out var enqueuedAt))
             {
                 _waitSecondsTotal += Math.Max(0, (DateTimeOffset.UtcNow - enqueuedAt).TotalSeconds);
                 _waitSamples++;
             }
         }
 
-        var resolved = string.IsNullOrWhiteSpace(title) ? TitleOf(token) : title.Trim();
+        var rawTitle = title?.Value;
+        var resolved = string.IsNullOrWhiteSpace(rawTitle) ? TitleOf(token).Value : rawTitle.Trim();
 
-        var worker = Workers[workerIndex];
-        worker.CurrentProjectId = token;
+        var worker = Workers[workerIndex.Value];
+        worker.CurrentProjectId = projectId.ProjectId;
         // The id is only a last resort now: the caller's title wins, then the title remembered from
         // discovery, and `#id` only remains for a project recovered from the persisted backlog whose
         // listing row this process never saw (it is replaced by the real title the moment the detail
         // page is parsed - see UpdateWorkerProjectTitle).
-        worker.CurrentProjectTitle = string.IsNullOrEmpty(resolved) ? $"#{token}" : resolved;
+        worker.CurrentProjectTitle = PlainString.From(string.IsNullOrEmpty(resolved) ? $"#{token.Primitive.Value}" : resolved);
 
         ProjectAssignedToWorker?.Invoke(workerIndex, token, worker.CurrentProjectTitle);
     }
@@ -406,20 +413,20 @@ public sealed partial class SourcePipelineStatus : ObservableObject
     /// Replaces a worker's current project title once a better one is known (the enriched detail
     /// page). Ignored if the worker has already moved on to another project.
     /// </summary>
-    public void UpdateWorkerProjectTitle(int workerIndex, SourceProjectId projectId, string title)
+    public void UpdateWorkerProjectTitle(NonNegativeInt workerIndex, SourceProjectId projectId, NonEmptyString title)
     {
-        if (workerIndex < 0 || workerIndex >= _workerStates.Length || string.IsNullOrWhiteSpace(title)) return;
+        if (workerIndex.Value >= _workerStates.Length) return;
 
         var token = Token(projectId);
         lock (_queueSync)
         {
-            RegisterTitle(token, title);
+            RegisterTitle(token.Primitive.Value, title.Value);
         }
 
-        var worker = Workers[workerIndex];
-        if (worker.CurrentProjectId != token) return;
+        var worker = Workers[workerIndex.Value];
+        if (worker.CurrentProjectId != projectId.ProjectId) return;
 
-        worker.CurrentProjectTitle = title.Trim();
+        worker.CurrentProjectTitle = PlainString.From(title.Value.Trim());
         ProjectAssignedToWorker?.Invoke(workerIndex, token, worker.CurrentProjectTitle);
     }
 
@@ -428,31 +435,32 @@ public sealed partial class SourcePipelineStatus : ObservableObject
         var token = Token(projectId);
         lock (_queueSync)
         {
-            _queueEnqueuedAt.Remove(token);
+            _queueEnqueuedAt.Remove(token.Primitive.Value);
         }
 
         ProjectRemovedFromQueue?.Invoke(token);
     }
 
     /// <summary>Publishes the backlog size, keeping <see cref="QueuePressure"/> in sync with it.</summary>
-    public void UpdateQueueCount(int count)
+    public void UpdateQueueCount(NonNegativeInt count)
     {
-        QueueCount = Math.Max(0, count);
-        QueuePressure = QueueCapacity <= 0 ? 0 : Math.Min(1.0, QueueCount / (double)QueueCapacity);
+        QueueCount = count;
+        QueuePressure = UnitIntervalDouble.ClampFrom(
+            FiniteDouble.From(PlainDouble.From(QueueCapacity.Value <= 0 ? 0.0 : QueueCount.Value / (double)QueueCapacity.Value)));
     }
 
     /// <summary>Triggered whenever a snapshot is taken, driving the radar sweep.</summary>
     [ObservableProperty]
-    public partial bool IsSnapshotActive { get; set; }
+    public partial PlainBool IsSnapshotActive { get; set; } = PlainBool.False;
 
-    public string ProjectsAddedTodayText => ProjectsAddedTodayCount.ToString();
+    public NonEmptyString ProjectsAddedTodayText => NonEmptyString.From(PlainString.From(ProjectsAddedTodayCount.ToString()));
 
     public void IncrementProjectsAddedToday()
     {
-        ProjectsAddedTodayCount++;
+        ProjectsAddedTodayCount = NonNegativeInt.From(PlainInt.From(ProjectsAddedTodayCount.Value + 1));
     }
 
-    public void SetProjectsAddedToday(int count)
+    public void SetProjectsAddedToday(NonNegativeInt count)
     {
         ProjectsAddedTodayCount = count;
     }

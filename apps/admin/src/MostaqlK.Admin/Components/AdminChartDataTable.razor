@@ -22,7 +22,7 @@
                         @foreach (var series in Series)
                         {
                             var point = series.Points.FirstOrDefault(p => p.Label == category);
-                            <td dir="auto">@(point?.Value?.ToString("0.##") ?? "—")</td>
+                            <td dir="auto">@(point?.Value?.Value.ToString("0.##") ?? "—")</td>
                         }
                     </tr>
                 }
@@ -32,11 +32,12 @@
 </details>
 
 @code {
+    // boundary: Blazor edge — [Parameter]/[SupplyParameterFromQuery]/[JSInvokable]/EditForm signatures are raw CLR by framework contract.
     [Parameter, EditorRequired] public string Caption { get; set; } = string.Empty;
     [Parameter, EditorRequired] public IReadOnlyList<SeriesDataset> Series { get; set; } = [];
-    [Parameter, EditorRequired] public IReadOnlyList<string> Categories { get; set; } = [];
+    [Parameter, EditorRequired] public IReadOnlyList<NonEmptyString> Categories { get; set; } = [];
 
-    private IReadOnlyList<string> CategoriesValue => Categories.Count > 0
+    private IReadOnlyList<NonEmptyString> CategoriesValue => Categories.Count > 0
         ? Categories
-        : Series.SelectMany(s => s.Points).Select(p => p.Label).Distinct(StringComparer.Ordinal).ToList();
+        : Series.SelectMany(s => s.Points).Select(p => p.Label).Distinct().ToList();
 }

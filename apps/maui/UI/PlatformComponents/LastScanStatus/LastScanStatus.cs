@@ -1,6 +1,8 @@
 using System.Windows.Input;
 using MostaqlK.Core.Formatting;
 using MostaqlK.Services.Diagnostics;
+using MostaqlK.Types.Brands;
+using MostaqlK.Types.Primitives;
 
 namespace MostaqlK.UI.PlatformComponents.LastScanStatus;
 
@@ -35,7 +37,7 @@ public partial class LastScanStatus : ContentView
     /// <summary>Defaults to the muted metadata slate both hosts already use.</summary>
     public static readonly BindableProperty TextColorProperty = BindableProperty.Create(
         nameof(TextColor), typeof(Color), typeof(LastScanStatus),
-        MostaqlK.UI.DesignSystem.Tokens.ThemeTokens.Get("FixedInkMuted"));
+        MostaqlK.UI.DesignSystem.Tokens.ThemeTokens.Get(PlainString.From("FixedInkMuted")));
 
     /// <summary>
     /// Set on the inner <see cref="Label"/>, not on this view: the UI tests read the text of
@@ -140,7 +142,7 @@ public partial class LastScanStatus : ContentView
         if (_timer is not null)
         {
             _timer.Interval = TimeSpan.FromSeconds(1);
-            _timer.Tick += (_, _) => TickerGuard.Run(_timer, "LastScanStatus", ApplyText);
+            _timer.Tick += (_, _) => TickerGuard.Run(_timer, NonEmptyString.From(PlainString.From("LastScanStatus")), ApplyText);
         }
     }
 
@@ -193,9 +195,10 @@ public partial class LastScanStatus : ContentView
     {
         // While an actual scan is running, the wording follows it 1:1 instead of the stale
         // "since N seconds" figure, matching the design's "جاري الفحص..." copy.
+        UtcTimestamp? scanTimestamp = LastScanAt is { } dt ? UtcTimestamp.From(UtcInstant.From(dt)) : null;
         var text = IsChecking
             ? "جاري الفحص..."
-            : ShowLabel ? LastScanText.Labelled(LastScanAt) : LastScanText.Elapsed(LastScanAt);
+            : (ShowLabel ? LastScanText.Labelled(scanTimestamp) : LastScanText.Elapsed(scanTimestamp)).Value;
 
         // Only assign on change: this runs every second, and a needless Text write costs a layout
         // pass on the whole footer/panel row.
@@ -234,7 +237,7 @@ public partial class LastScanStatus : ContentView
     [MostaqlK.Core.ErrorOutcome(MostaqlK.Core.ErrorOutcome.Rethrown, Label = "LastScanStatus_Refresh")]
     private void OnRefreshClicked(object? sender, EventArgs e)
     {
-        using var _ = TraceScope.Begin("LastScanStatus_Refresh");
+        using var _ = TraceScope.Begin(PlainString.From("LastScanStatus_Refresh"));
         try
         {
             var command = RefreshCommand;

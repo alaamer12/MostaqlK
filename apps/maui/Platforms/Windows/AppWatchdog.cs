@@ -2,6 +2,8 @@ using System.Diagnostics;
 using System.Runtime.InteropServices;
 using MostaqlK.Core.Diagnostics;
 using MostaqlK.Core.Platform;
+using MostaqlK.Types.Brands;
+using MostaqlK.Types.Primitives;
 
 namespace MostaqlK.Platforms.Windows;
 
@@ -42,12 +44,14 @@ internal static class AppWatchdog
     /// Called by the primary app instance (after it owns the singleton mutex, before WinUI starts).
     /// Creates the clean-exit event and, unless supervised already, spawns the supervisor.
     /// </summary>
-    public static void InitializeForPrimaryInstance(string[] args, Action<string> log)
+    // boundary: args are the raw OS command line at the process entry edge (Main(string[] args)).
+    public static void InitializeForPrimaryInstance(string[] args, Action<PlainString> log)
     {
         var pid = Environment.ProcessId;
+        var plainArgs = args.Select(PlainString.From).ToArray();
         try
         {
-            _cleanExitEvent = new EventWaitHandle(false, EventResetMode.ManualReset, WatchdogPolicy.CleanExitEventName(pid));
+            _cleanExitEvent = new EventWaitHandle(false, EventResetMode.ManualReset, WatchdogPolicy.CleanExitEventName(PositiveInt.From(PlainInt.From(pid))).Value);
             ExitIntent.Handler = () => _cleanExitEvent?.Set();
             // Runs for every orderly managed exit (Application.Exit -> Main returns, Environment.Exit),
             // never for RoFailFast / RtlFailFast / unhandled exceptions - exactly the split we need.
@@ -55,13 +59,14 @@ internal static class AppWatchdog
         }
         catch (Exception ex)
         {
-            log($"[Watchdog] clean-exit event setup failed: {ex.Message}");
+            log(PlainString.From($"[Watchdog] clean-exit event setup failed: {ex.Message}"));
         }
 
-        var disable = Environment.GetEnvironmentVariable(WatchdogPolicy.DisableEnvVar);
-        if (!WatchdogPolicy.ShouldSpawnWatchdog(args, Debugger.IsAttached, disable))
+        var disable = Environment.GetEnvironmentVariable(WatchdogPolicy.DisableEnvVar.Value);
+        var disablePlain = disable is null ? (PlainString?)null : PlainString.From(disable);
+        if (!WatchdogPolicy.ShouldSpawnWatchdog(plainArgs, PlainBool.From(Debugger.IsAttached), disablePlain).Value)
         {
-            log($"[Watchdog] not spawning (supervised={WatchdogPolicy.IsSupervised(args)}, debugger={Debugger.IsAttached}, {WatchdogPolicy.DisableEnvVar}={disable ?? "<unset>"})");
+            log(PlainString.From($"[Watchdog] not spawning (supervised={WatchdogPolicy.IsSupervised(plainArgs)}, debugger={Debugger.IsAttached}, {WatchdogPolicy.DisableEnvVar.Value}={disable ?? "<unset>"})"));
             return;
         }
 
@@ -70,19 +75,19 @@ internal static class AppWatchdog
             var exe = Environment.ProcessPath;
             if (string.IsNullOrEmpty(exe) || !File.Exists(exe))
             {
-                log("[Watchdog] cannot spawn: ProcessPath missing");
+                log(PlainString.From("[Watchdog] cannot spawn: ProcessPath missing"));
                 return;
             }
 
             var psi = CreateStartInfo(exe);
-            psi.ArgumentList.Add(WatchdogPolicy.WatchdogArg);
+            psi.ArgumentList.Add(WatchdogPolicy.WatchdogArg.Value);
             psi.ArgumentList.Add(pid.ToString(System.Globalization.CultureInfo.InvariantCulture));
             using var watchdog = Process.Start(psi);
-            log($"[Watchdog] supervisor spawned pid={watchdog?.Id} for app pid={pid}");
+            log(PlainString.From($"[Watchdog] supervisor spawned pid={watchdog?.Id} for app pid={pid}"));
         }
         catch (Exception ex)
         {
-            log($"[Watchdog] spawn failed: {ex}");
+            log(PlainString.From($"[Watchdog] spawn failed: {ex}"));
         }
     }
 
@@ -92,23 +97,24 @@ internal static class AppWatchdog
     /// If this process was started as <c>--watchdog &lt;pid&gt;</c>, runs the supervisor loop to completion and
     /// returns <c>true</c> (the caller must then return from <c>Main</c> without touching WinUI).
     /// </summary>
-    public static bool TryRunAsWatchdog(string[] args)
+    // boundary: args are the raw OS command line at the process entry edge (Main(string[] args)).
+    public static PlainBool TryRunAsWatchdog(string[] args)
     {
-        if (!WatchdogPolicy.TryParseWatchdogArgs(args, out var targetPid))
+        if (!WatchdogPolicy.TryParseWatchdogArgs(args.Select(PlainString.From).ToArray(), out var targetPid))
         {
-            return false;
+            return PlainBool.From(false);
         }
 
         try
         {
-            RunSupervisor(targetPid);
+            RunSupervisor(targetPid.Value);
         }
         catch (Exception ex)
         {
             Log($"supervisor crashed: {ex}");
         }
 
-        return true;
+        return PlainBool.From(true);
     }
 
     private static void RunSupervisor(int targetPid)
@@ -155,7 +161,7 @@ internal static class AppWatchdog
 
     private static void Supervise(int pid)
     {
-        var restarts = new List<DateTime>();
+        var restarts = new List<UtcTimestamp>();
 
         while (true)
         {
@@ -163,16 +169,16 @@ internal static class AppWatchdog
 
             var cleanExit = watched.CleanExitSignaled;
             var shuttingDown = IsSystemShuttingDown();
-            var exitName = watched.ExitCode is int code ? NativeExceptionPolicy.NameFor(unchecked((uint)code)) : "<unknown>";
+            var exitName = watched.ExitCode is int code ? NativeExceptionPolicy.NameFor(unchecked((uint)code)).Value : "<unknown>";
             Log($"app pid={pid} exited: code={exitName}, cleanExit={cleanExit}, uptime={watched.Uptime?.ToString(@"d\.hh\:mm\:ss") ?? "<unknown>"}, systemShuttingDown={shuttingDown}");
 
-            var decision = WatchdogPolicy.Decide(cleanExit, shuttingDown, restarts, DateTime.UtcNow);
+            var decision = WatchdogPolicy.Decide(PlainBool.From(cleanExit), PlainBool.From(shuttingDown), restarts, UtcTimestamp.Now());
             if (decision != WatchdogDecision.Relaunch)
             {
                 Log($"not relaunching: {decision}");
                 if (decision == WatchdogDecision.StopCrashLoop)
                 {
-                    NativeCrashForwarder.WritePendingCrash(pid, watched.ExitCode, exitName, watched.Uptime, LogLatestCrashDump(pid), Log);
+                    WritePendingCrashRecord(pid, watched, exitName, LogLatestCrashDump(pid));
                 }
 
                 return;
@@ -182,7 +188,7 @@ internal static class AppWatchdog
             Thread.Sleep(WatchdogPolicy.RelaunchDelay);
             var dumpPath = LogLatestCrashDump(pid);
             // Hand the crash to the next app launch, which forwards it to Sentry (this process has no Sentry).
-            NativeCrashForwarder.WritePendingCrash(pid, watched.ExitCode, exitName, watched.Uptime, dumpPath, Log);
+            WritePendingCrashRecord(pid, watched, exitName, dumpPath);
 
             if (IsSystemShuttingDown())
             {
@@ -205,13 +211,25 @@ internal static class AppWatchdog
                 return;
             }
 
-            restarts.Add(DateTime.UtcNow);
-            Log($"relaunched app as pid={relaunched} (restart {restarts.Count}, max {WatchdogPolicy.MaxRestartsInWindow} per {WatchdogPolicy.RestartWindow.TotalMinutes:0} min)");
+            restarts.Add(UtcTimestamp.Now());
+            Log($"relaunched app as pid={relaunched} (restart {restarts.Count}, max {WatchdogPolicy.MaxRestartsInWindow.Value} per {WatchdogPolicy.RestartWindow.TotalMinutes:0} min)");
             pid = relaunched.Value;
         }
     }
 
     private readonly record struct WatchResult(int? ExitCode, bool CleanExitSignaled, TimeSpan? Uptime);
+
+    /// <summary>Converts the raw OS/process readings into the typed pending-crash record seam.</summary>
+    private static void WritePendingCrashRecord(int pid, WatchResult watched, string exitName, string? dumpPath)
+    {
+        NativeCrashForwarder.WritePendingCrash(
+            NonNegativeInt.From(PlainInt.From(pid)),
+            watched.ExitCode is { } exitCode ? PlainInt.From(exitCode) : (PlainInt?)null,
+            PlainString.From(exitName),
+            watched.Uptime,
+            dumpPath is { } dp ? FilePathBrand.From(PlainString.From(dp)) : (FilePathBrand?)null,
+            static m => Log(m.Value));
+    }
 
     private static WatchResult Watch(int pid)
     {
@@ -239,7 +257,8 @@ internal static class AppWatchdog
             var deadline = DateTime.UtcNow.AddSeconds(60);
             while (cleanEvent is null && DateTime.UtcNow < deadline)
             {
-                if (EventWaitHandle.TryOpenExisting(WatchdogPolicy.CleanExitEventName(pid), out var opened))
+                if (PositiveInt.TryFrom(PlainInt.From(pid), out var validPid)
+                    && EventWaitHandle.TryOpenExisting(WatchdogPolicy.CleanExitEventName(validPid).Value, out var opened))
                 {
                     cleanEvent = opened;
                     break;
@@ -295,7 +314,7 @@ internal static class AppWatchdog
             var psi = CreateStartInfo(exe);
             foreach (var arg in WatchdogPolicy.RelaunchArgs())
             {
-                psi.ArgumentList.Add(arg);
+                psi.ArgumentList.Add(arg.Value);
             }
 
             using var child = Process.Start(psi);
@@ -333,7 +352,8 @@ internal static class AppWatchdog
                         continue;
                     }
 
-                    if (EventWaitHandle.TryOpenExisting(WatchdogPolicy.CleanExitEventName(candidate.Id), out var evt))
+                    if (PositiveInt.TryFrom(PlainInt.From(candidate.Id), out var candidatePid)
+                        && EventWaitHandle.TryOpenExisting(WatchdogPolicy.CleanExitEventName(candidatePid).Value, out var evt))
                     {
                         evt.Dispose();
                         pid = candidate.Id;
@@ -363,7 +383,7 @@ internal static class AppWatchdog
         try
         {
             // Keep the single-file extraction out of %TEMP% for every process we start.
-            psi.Environment[BundleExtractPolicy.ExtractBaseEnvVar] = MostaqlK.Core.Platform.AppPaths.BundleCacheDirectory;
+            psi.Environment[BundleExtractPolicy.ExtractBaseEnvVar.Value] = MostaqlK.Core.Platform.AppPaths.BundleCacheDirectory;
         }
         catch
         {

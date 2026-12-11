@@ -3,6 +3,8 @@ using MostaqlK.Core.Sources;
 using MostaqlK.Infrastructure.Database;
 using MostaqlK.Services.Diagnostics;
 using MostaqlK.Services.Pipeline.DiffEngine;
+using MostaqlK.Types.Brands;
+using MostaqlK.Types.Primitives;
 
 namespace MostaqlK.Services.Pipeline;
 
@@ -30,7 +32,7 @@ public sealed class PollService : IPollService
     /// Poll interval in seconds. Settable at runtime (see <c>SettingsViewModel</c>); the loop
     /// re-reads this value on every tick instead of capturing it once at startup.
     /// </summary>
-    public int PollIntervalSeconds { get; set; } = MostaqlK.Core.Sources.SourceCadence.DefaultPollIntervalSeconds;
+    public PollIntervalSeconds PollIntervalSeconds { get; set; } = SourceCadence.DefaultPollIntervalSeconds;
 
     /// <summary>Current observable status, mirrored to the tray icon (see <c>TrayIconService</c>).</summary>
     public PollServiceStatus Status { get; private set; } = PollServiceStatus.Idle;
@@ -39,14 +41,14 @@ public sealed class PollService : IPollService
     public event Action<PollServiceStatus>? StatusChanged;
 
     /// <summary>Whether the periodic loop is currently paused (manually, via the tray icon).</summary>
-    public bool IsPaused => _isPaused;
+    public PlainBool IsPaused => PlainBool.From(_isPaused);
 
     /// <summary>
     /// Optional query parameters (e.g. category=development&amp;sort=latest) appended to
     /// the polled source's listing URL. Settable at runtime. The string is source-shaped —
     /// this service never interprets it.
     /// </summary>
-    public string QueryParams { get; set; } = string.Empty;
+    public QueryString QueryParams { get; set; } = QueryString.Empty;
 
     public PollService(
         ISourceDiscovery discovery,
@@ -70,11 +72,11 @@ public sealed class PollService : IPollService
         _profileCrawls = profileCrawls;
     }
 
-    public Task<Result<bool>> StartAsync(CancellationToken cancellationToken = default)
+    public Task<Result<PlainBool>> StartAsync(CancellationToken cancellationToken = default)
     {
         _loopCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         _loopTask = RunLoopAsync(_loopCts.Token);
-        return Task.FromResult(Result<bool>.Ok(true));
+        return Task.FromResult(Result<PlainBool>.Ok(PlainBool.True));
     }
 
     public Task StopAsync(CancellationToken cancellationToken = default)
@@ -84,7 +86,7 @@ public sealed class PollService : IPollService
     }
 
     /// <summary>Toggles the paused flag (wired to the tray icon's "Pause / Resume" menu entry).</summary>
-    public void SetPaused(bool paused) => _isPaused = paused;
+    public void SetPaused(PlainBool paused) => _isPaused = paused.Value;
 
     /// <summary>
     /// False while the user has this platform switched off in Settings. Unlike <see cref="IsPaused"/>
@@ -92,7 +94,7 @@ public sealed class PollService : IPollService
     /// site at all — the feed says why nothing is arriving instead. The loop keeps ticking (cheaply)
     /// so re-enabling resumes on the next tick without a restart.
     /// </summary>
-    public bool PlatformEnabled { get; set; } = true;
+    public PlainBool PlatformEnabled { get; set; } = PlainBool.True;
 
     /// <summary>Forces an immediate poll cycle outside of the regular timer, without waiting for the next tick.</summary>
     public void RequestCheckNow()
@@ -111,7 +113,7 @@ public sealed class PollService : IPollService
             // Run an immediate first poll rather than waiting a full interval on startup,
             // unless the service is already paused (e.g. from a persisted preference) or its platform
             // is switched off.
-            if (PlatformEnabled && !_isPaused)
+            if (PlatformEnabled.Value && !_isPaused)
             {
                 ReportCycle(await PollOnceAsync(cancellationToken));
             }
@@ -119,7 +121,7 @@ public sealed class PollService : IPollService
             while (!cancellationToken.IsCancellationRequested)
             {
                 using var tickDelayCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-                var delayTask = Task.Delay(TimeSpan.FromSeconds(Math.Max(1, PollIntervalSeconds)), tickDelayCts.Token);
+                var delayTask = Task.Delay(TimeSpan.FromSeconds(Math.Max(1, PollIntervalSeconds.Primitive.Value)), tickDelayCts.Token);
                 var checkNowTask = _checkNowSignal.WaitAsync(tickDelayCts.Token);
 
                 var completed = await Task.WhenAny(delayTask, checkNowTask);
@@ -135,7 +137,7 @@ public sealed class PollService : IPollService
                 // regular timer tick, which is exactly why clicking it while paused looked like
                 // the button did nothing. A regular timer tick still honours the pause.
                 var isManualCheckNow = completed == checkNowTask;
-                if (PlatformEnabled && (isManualCheckNow || !_isPaused))
+                if (PlatformEnabled.Value && (isManualCheckNow || !_isPaused))
                 {
                     // The loop used to discard this Result entirely, which is the exact point where a
                     // permanent listing failure became invisible. Every cycle now reports its outcome.
@@ -155,7 +157,7 @@ public sealed class PollService : IPollService
                         }
                         catch (Exception ex)
                         {
-                            EngineCrashReporter.Report("PollService.Maintenance", ex);
+                            EngineCrashReporter.Report(PlainString.From("PollService.Maintenance"), ex);
                         }
                     }, cancellationToken);
                 }
@@ -167,26 +169,26 @@ public sealed class PollService : IPollService
         }
         catch (Exception ex)
         {
-            EngineCrashReporter.Report("PollService.RunLoopAsync.Fatal", ex);
+            EngineCrashReporter.Report(PlainString.From("PollService.RunLoopAsync.Fatal"), ex);
         }
     }
 
     [ErrorOutcome(ErrorOutcome.Rethrown, Label = "Caller-initiated cancellation rethrown, not swallowed")]
-    [ErrorOutcome(ErrorOutcome.Handled, Label = "Listing/diff failures and unexpected exceptions surfaced as Result<int>.Err")]
-    public async Task<Result<int>> PollOnceAsync(CancellationToken cancellationToken = default)
+    [ErrorOutcome(ErrorOutcome.Handled, Label = "Listing/diff failures and unexpected exceptions surfaced as Result<NonNegativeInt>.Err")]
+    public async Task<Result<NonNegativeInt>> PollOnceAsync(CancellationToken cancellationToken = default)
     {
         try
         {
             SetStatus(PollServiceStatus.Polling);
             // Radar discovery tier: the scanning segment runs for as long as this flag is set.
-            _status.IsScanning = true;
-            _status.LastScanAttemptedAt = DateTimeOffset.UtcNow;
-            _status.ScanAttemptCount++;
+            _status.IsScanning = PlainBool.True;
+            _status.LastScanAttemptedAt = UtcTimestamp.Now();
+            _status.ScanAttemptCount = NonNegativeInt.From(PlainInt.From(_status.ScanAttemptCount.Value + 1));
             _status.ScanIntervalSeconds = PollIntervalSeconds;
-            _status.DiscoveryProgress = 0.1; // Start pulse
+            _status.DiscoveryProgress = UnitIntervalDouble.From(PlainDouble.From(0.1)); // Start pulse
             await _rateLimiter.WaitForTokenAsync(cancellationToken);
 
-            _status.DiscoveryProgress = 0.3;
+            _status.DiscoveryProgress = UnitIntervalDouble.From(PlainDouble.From(0.3));
             var listingResult = await _discovery.DiscoverAsync(QueryParams, cancellationToken);
 
             // The temporary debug delay that used to sit here has been removed: it only ever
@@ -194,31 +196,31 @@ public sealed class PollService : IPollService
             // why a burst of ~20 requests could still go out inside ten seconds while this delay
             // was in place. Request spacing now belongs entirely to TokenBucketRateLimiter, the one
             // place every outbound request passes through.
-            if (listingResult.IsError)
+            if (listingResult.IsError.Value)
             {
-                _status.DiscoveryProgress = 0;
-                _status.IsScanning = false;
+                _status.DiscoveryProgress = UnitIntervalDouble.Zero;
+                _status.IsScanning = PlainBool.False;
                 Fail(listingResult.Error, "PollService.FetchListing");
-                return Result<int>.Err(listingResult.Error);
+                return Result<NonNegativeInt>.Err(listingResult.Error);
             }
 
-            _status.DiscoveryProgress = 0.6;
-            _status.IsSnapshotActive = true; // Trigger Radar Sweep
+            _status.DiscoveryProgress = UnitIntervalDouble.From(PlainDouble.From(0.6));
+            _status.IsSnapshotActive = PlainBool.True; // Trigger Radar Sweep
             var diffResult = await _diffEngine.DiffAsync(listingResult.Value, cancellationToken);
-            _status.IsSnapshotActive = false;
+            _status.IsSnapshotActive = PlainBool.False;
 
-            if (diffResult.IsError)
+            if (diffResult.IsError.Value)
             {
-                _status.DiscoveryProgress = 0;
-                _status.IsScanning = false;
+                _status.DiscoveryProgress = UnitIntervalDouble.Zero;
+                _status.IsScanning = PlainBool.False;
                 Fail(diffResult.Error, "PollService.Diff");
-                return Result<int>.Err(diffResult.Error);
+                return Result<NonNegativeInt>.Err(diffResult.Error);
             }
 
-            _status.DiscoveryProgress = 0.9;
+            _status.DiscoveryProgress = UnitIntervalDouble.From(PlainDouble.From(0.9));
 
             var summariesById = listingResult.Value
-                .Where(summary => summary.ProjectId > 0)
+                .Where(summary => summary.ProjectId.Primitive.Value > 0)
                 .GroupBy(summary => new SourceProjectId(summary.Source, summary.ProjectId))
                 .ToDictionary(group => group.Key, group => group.First());
 
@@ -227,11 +229,11 @@ public sealed class PollService : IPollService
             {
                 if (!summariesById.TryGetValue(projectId, out var summary))
                 {
-                    InteractionLogger.Mark("PollService.MissingSummary", "B", new { projectId });
+                    InteractionLogger.Mark(PlainString.From("PollService.MissingSummary"), PlainString.From("B"), new { projectId });
                     continue;
                 }
 
-                if (!_inFlightTracker.TryMarkInFlight(projectId))
+                if (!_inFlightTracker.TryMarkInFlight(projectId).Value)
                 {
                     // Race with another poll cycle/worker - already claimed, skip.
                     continue;
@@ -244,23 +246,23 @@ public sealed class PollService : IPollService
                     // no summary may be committed: the next diff would otherwise skip the
                     // project even though no recovery row exists.
                     var backlogResult = await _projectRepository.AddToBacklogAsync(projectId, cancellationToken);
-                    if (backlogResult.IsError)
+                    if (backlogResult.IsError.Value)
                     {
-                        _status.DiscoveryProgress = 0;
-                        _status.IsScanning = false;
+                        _status.DiscoveryProgress = UnitIntervalDouble.Zero;
+                        _status.IsScanning = PlainBool.False;
                         Fail(backlogResult.Error, "PollService.AddToBacklog");
-                        return Result<int>.Err(backlogResult.Error);
+                        return Result<NonNegativeInt>.Err(backlogResult.Error);
                     }
 
                     // FIX: Discovery summarizes must be persisted immediately, otherwise they only
                     // hit the DB after enrichment (which might be minutes later or never).
                     var summaryResult = await _projectRepository.InsertSummaryAsync(summary, cancellationToken);
-                    if (summaryResult.IsError)
+                    if (summaryResult.IsError.Value)
                     {
-                        _status.DiscoveryProgress = 0;
-                        _status.IsScanning = false;
+                        _status.DiscoveryProgress = UnitIntervalDouble.Zero;
+                        _status.IsScanning = PlainBool.False;
                         Fail(summaryResult.Error, "PollService.InsertSummary");
-                        return Result<int>.Err(summaryResult.Error);
+                        return Result<NonNegativeInt>.Err(summaryResult.Error);
                     }
 
                     await _discoveryQueue.EnqueueAsync(projectId, cancellationToken);
@@ -277,18 +279,18 @@ public sealed class PollService : IPollService
                 }
 
                 // Radar: detection pulse -> token -> queue slot; the ring grows on arrival.
-                _status.NotifyProjectDiscovered(
-                    projectId,
-                    summary.Title ?? string.Empty);
+                _status.NotifyProjectDiscovered(projectId, summary.Title.Primitive);
                 _status.UpdateQueueCount(_discoveryQueue.Count);
                 enqueued++;
             }
 
             SetStatus(enqueued > 0 ? PollServiceStatus.BacklogDraining : PollServiceStatus.Idle);
-            _status.DiscoveryProgress = 1.0;
+            _status.DiscoveryProgress = UnitIntervalDouble.One;
             // "Saw 41 projects, 0 of them new" is a completely different story from "the request
             // failed", and the UI could not tell them apart before.
-            _status.NotifyScanSucceeded(summariesById.Count, enqueued);
+            _status.NotifyScanSucceeded(
+                NonNegativeInt.From(PlainInt.From(summariesById.Count)),
+                NonNegativeInt.From(PlainInt.From(enqueued)));
 
             // v4 R2.8: the own-profile read rides this loop rather than owning a timer of its own, so it
             // inherits the platform gate, the pause, «check now» and the shared rate limiter. Reached
@@ -300,23 +302,23 @@ public sealed class PollService : IPollService
             }
             _ = Task.Delay(1000).ContinueWith(_ =>
             {
-                _status.DiscoveryProgress = 0;
-                _status.IsScanning = false;
+                _status.DiscoveryProgress = UnitIntervalDouble.Zero;
+                _status.IsScanning = PlainBool.False;
             });
-            return Result<int>.Ok(enqueued);
+            return Result<NonNegativeInt>.Ok(NonNegativeInt.From(PlainInt.From(enqueued)));
         }
         catch (OperationCanceledException)
         {
-            _status.IsScanning = false;
+            _status.IsScanning = PlainBool.False;
             throw;
         }
         catch (Exception ex)
         {
-            _status.IsScanning = false;
+            _status.IsScanning = PlainBool.False;
             SetStatus(PollServiceStatus.Error);
             var error = PollErrors.ListingFetchFailed(ex);
             Fail(error, "PollService.Unexpected");
-            return Result<int>.Err(error);
+            return Result<NonNegativeInt>.Err(error);
         }
     }
 
@@ -324,7 +326,7 @@ public sealed class PollService : IPollService
     private void Fail(DomainError error, string checkpoint)
     {
         SetStatus(PollServiceStatus.Error);
-        InteractionLogger.Failure(checkpoint, error, new { PollIntervalSeconds, _status.ScanAttemptCount });
+        InteractionLogger.Failure(PlainString.From(checkpoint), error, new { PollIntervalSeconds = PollIntervalSeconds.Primitive.Value, ScanAttemptCount = _status.ScanAttemptCount.Value });
         _status.NotifyScanFailed(error);
     }
 
@@ -332,11 +334,11 @@ public sealed class PollService : IPollService
     /// Last line of defence: whatever <see cref="PollOnceAsync"/> returns is accounted for, so a
     /// future failure path that forgets to call <see cref="Fail"/> still leaves a trace in the log.
     /// </summary>
-    private static void ReportCycle(Result<int> cycle)
+    private static void ReportCycle(Result<NonNegativeInt> cycle)
     {
-        if (cycle.IsError)
+        if (cycle.IsError.Value)
         {
-            InteractionLogger.Failure("PollService.Cycle", cycle.Error);
+            InteractionLogger.Failure(PlainString.From("PollService.Cycle"), cycle.Error);
         }
     }
 

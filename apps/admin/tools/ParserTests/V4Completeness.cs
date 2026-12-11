@@ -5,6 +5,7 @@ using MostaqlK.Models;
 using MostaqlK.Sources.Mostaql;
 using MostaqlK.Sources.Nafezly;
 using MostaqlK.Types.Brands;
+using MostaqlK.Types.Primitives;
 
 namespace ParserTests;
 
@@ -18,7 +19,7 @@ internal static class V4Completeness
     private static readonly ISourceDescriptor[] Modules = [MostaqlSource.Instance, NafezlySource.Instance];
 
     /// <summary>Each module's canon is well-formed, and the engine over it behaves as the requirements say.</summary>
-    public static void VerifyCanonIsFieldData(Action<string, bool, string?> report)
+    public static void VerifyCanonIsFieldData(Action<string, bool, string?> report) // boundary: gate report callback strings
     {
         void check(string name, bool condition, string? detail = null) => report(name, condition, detail);
         var scanned = 0;
@@ -36,7 +37,7 @@ internal static class V4Completeness
 
             // A repeated slug would count one fact twice and make the stored missing list ambiguous, so
             // uniqueness is checked before anything is measured.
-            var keys = canon.Fields.Select(field => field.Key).ToList();
+            var keys = canon.Fields.Select(field => field.Key.ToString()).ToList();
             check($"{descriptor.Id} canon keys are unique",
                 keys.Count == keys.Distinct(StringComparer.Ordinal).Count(),
                 $"keys={string.Join(',', keys)}");
@@ -46,14 +47,14 @@ internal static class V4Completeness
             foreach (var field in canon.Fields)
             {
                 check($"{descriptor.Id}.{field.Key} has an Arabic label",
-                    !string.IsNullOrWhiteSpace(field.LabelAr), field.LabelAr ?? "(null)");
+                    !string.IsNullOrWhiteSpace(field.LabelAr.Value), field.LabelAr.Value);
                 check($"{descriptor.Id}.{field.Key} has a display axis",
-                    !string.IsNullOrWhiteSpace(field.AxisAr), field.AxisAr ?? "(null)");
+                    !string.IsNullOrWhiteSpace(field.AxisAr.Value), field.AxisAr.Value);
 
                 // The key IS the vocabulary of both the stored missing list (R2.6) and tomorrow's
                 // fields_json, so it stays a snake_case slug and never a display string.
                 check($"{descriptor.Id}.{field.Key} is a canon slug",
-                    Regex.IsMatch(field.Key, "^[a-z][a-z0-9_]*$"), field.Key);
+                    Regex.IsMatch(field.Key.ToString(), "^[a-z][a-z0-9_]*$"), field.Key.ToString());
 
                 if (field.Fill == ProfileCanonFill.UserEdits)
                 {
@@ -78,7 +79,7 @@ internal static class V4Completeness
             var empty = new UserProfile { Source = descriptor.Id };
             var nothing = ProfileCompletenessEngine.Measure(canon, new ProfileFacts(empty, ProfileFacts.NoScrape));
             check($"{descriptor.Id}: an unread, unfilled profile is all gaps",
-                nothing.Total == canon.Total && nothing.Filled == 0 && nothing.Gaps.Count == canon.Total,
+                nothing.Total.Value == canon.Total.Value && nothing.Filled.Value == 0 && nothing.Gaps.Count == canon.Total.Value,
                 $"total={nothing.Total} filled={nothing.Filled} gaps={nothing.Gaps.Count}");
 
             // R2.5, proven as an inequality rather than asserted in prose: filling the form rows moves
@@ -86,21 +87,21 @@ internal static class V4Completeness
             var typed = new UserProfile
             {
                 Source = descriptor.Id,
-                TargetBand = "25–50",
-                Availability = "نعم",
-                UsualSpeedDays = 5,
-                Skills = [new ProfileTag("python", "Python")],
+                TargetBand = NonEmptyString.From(PlainString.From("25–50")),
+                Availability = NonEmptyString.From(PlainString.From("نعم")),
+                UsualSpeedDays = DurationDays.From(PlainInt.From(5)),
+                Skills = [new ProfileTag(NonEmptyString.From(PlainString.From("python")), NonEmptyString.From(PlainString.From("Python")))],
             };
             var afterTyping = ProfileCompletenessEngine.Measure(canon, new ProfileFacts(typed, ProfileFacts.NoScrape));
             check($"{descriptor.Id}: filling the form raises اكتمال",
-                afterTyping.Filled > nothing.Filled,
+                afterTyping.Filled.Value > nothing.Filled.Value,
                 $"{nothing.Filled} -> {afterTyping.Filled}");
 
             // A read slot is judged by the read: a fields_json carrying every read key leaves only the
             // form's own slots missing.
             var scraped = canon.Fields
                 .Where(field => field.Fill != ProfileCanonFill.UserEdits)
-                .ToDictionary(field => field.Key, _ => (string?)"x", StringComparer.Ordinal);
+                .ToDictionary(field => field.Key, _ => (PlainString?)PlainString.From("x"));
             var withRead = ProfileCompletenessEngine.Measure(canon, new ProfileFacts(empty, scraped));
             check($"{descriptor.Id}: a read fills exactly the read slots",
                 withRead.Gaps.Count == canon.Fields.Count(field => field.Fill == ProfileCanonFill.UserEdits),
@@ -116,7 +117,7 @@ internal static class V4Completeness
     /// reference sets score the SAME facts differently, and the shared engine holds no field list and no
     /// source name of its own.
     /// </summary>
-    public static void VerifyDenominatorsArePerSource(Action<string, bool, string?> report, string root)
+    public static void VerifyDenominatorsArePerSource(Action<string, bool, string?> report, string root) // boundary: gate report callback + repo-root path strings
     {
         void check(string name, bool condition, string? detail = null) => report(name, condition, detail);
         var mostaql = MostaqlSource.Instance.ProfileCanon;
@@ -133,10 +134,14 @@ internal static class V4Completeness
             new UserProfile
             {
                 Source = SourceId.Mostaql,
-                TargetBand = "25–50",
-                Skills = [new ProfileTag("python", "Python")],
+                TargetBand = NonEmptyString.From(PlainString.From("25–50")),
+                Skills = [new ProfileTag(NonEmptyString.From(PlainString.From("python")), NonEmptyString.From(PlainString.From("Python")))],
             },
-            new Dictionary<string, string?>(StringComparer.Ordinal) { ["rating"] = "4.8", ["bio"] = "نبذة" });
+            new Dictionary<ProfileCanonKey, PlainString?>
+            {
+                [ProfileCanonKey.From(PlainString.From("rating"))] = PlainString.From("4.8"),
+                [ProfileCanonKey.From(PlainString.From("bio"))] = PlainString.From("نبذة"),
+            });
 
         var onMostaql = ProfileCompletenessEngine.Measure(mostaql, facts);
         var onNafezly = ProfileCompletenessEngine.Measure(nafezly, facts);
@@ -144,14 +149,15 @@ internal static class V4Completeness
         // Same values, different denominators: the figures differ because the reference files differ,
         // and nothing anywhere compares the two numbers with each other.
         check("one fact set scores differently on each source's own reference",
-            Math.Abs(onMostaql.Ratio - onNafezly.Ratio) > 0.001,
-            $"{onMostaql.Ratio:0.###} vs {onNafezly.Ratio:0.###}");
+            Math.Abs(onMostaql.Ratio.Value - onNafezly.Ratio.Value) > 0.001,
+            $"{onMostaql.Ratio.Value:0.###} vs {onNafezly.Ratio.Value:0.###}");
 
         // «rating» is a Mostaql slot and not a Nafezly one: a read value must never be counted by a
         // source that does not list that field, and must never appear in its missing list either.
+        var ratingKey = ProfileCanonKey.From(PlainString.From("rating"));
         check("a slot this site does not carry is neither counted nor demanded",
-            !onNafezly.MissingKeys.Contains("rating", StringComparer.Ordinal)
-            && !onMostaql.MissingKeys.Contains("rating", StringComparer.Ordinal),
+            !onNafezly.MissingKeys.Contains(ratingKey)
+            && !onMostaql.MissingKeys.Contains(ratingKey),
             $"nafezly=[{string.Join(',', onNafezly.MissingKeys)}]");
 
         var engineText = File.ReadAllText(RepoPaths.CapabilitiesPath(
@@ -176,30 +182,30 @@ internal static class V4Completeness
     /// a blank, an empty list and a non-object are all «not read», and a malformed row degrades to no
     /// facts instead of throwing on its way into a page.
     /// </summary>
-    public static void VerifyScrapedFieldParsingIsStrict(Action<string, bool, string?> report)
+    public static void VerifyScrapedFieldParsingIsStrict(Action<string, bool, string?> report) // boundary: gate report callback strings
     {
         void check(string name, bool condition, string? detail = null) => report(name, condition, detail);
         check("a null read yields no facts",
             ProfileFacts.ParseScrapedFields(null).Count == 0);
         check("a malformed read yields no facts rather than throwing",
-            ProfileFacts.ParseScrapedFields("{not json").Count == 0);
+            ProfileFacts.ParseScrapedFields(PlainString.From("{not json")).Count == 0);
         check("a JSON array is not a field set",
-            ProfileFacts.ParseScrapedFields("[1,2]").Count == 0);
+            ProfileFacts.ParseScrapedFields(PlainString.From("[1,2]")).Count == 0);
 
         var facts = new ProfileFacts(
             new UserProfile { Source = SourceId.Mostaql },
-            ProfileFacts.ParseScrapedFields("""
+            ProfileFacts.ParseScrapedFields(PlainString.From("""
                 {"rating":"4.8","blank":"","empty_list":[],"list":["a"],"zero":0,"nothing":null,"yes":true}
-                """));
+                """)));
 
-        check("a real value counts", facts.HasScraped("rating"));
-        check("a list with items counts", facts.HasScraped("list"));
-        check("a measured zero counts", facts.HasScraped("zero"));
-        check("an answered boolean counts", facts.HasScraped("yes"));
-        check("an empty string is not a value", !facts.HasScraped("blank"));
-        check("an empty list is not a value", !facts.HasScraped("empty_list"));
-        check("a null is not a value", !facts.HasScraped("nothing"));
-        check("an absent key is not a value", !facts.HasScraped("never_written"));
+        check("a real value counts", facts.HasScraped(ProfileCanonKey.From(PlainString.From("rating"))).Value);
+        check("a list with items counts", facts.HasScraped(ProfileCanonKey.From(PlainString.From("list"))).Value);
+        check("a measured zero counts", facts.HasScraped(ProfileCanonKey.From(PlainString.From("zero"))).Value);
+        check("an answered boolean counts", facts.HasScraped(ProfileCanonKey.From(PlainString.From("yes"))).Value);
+        check("an empty string is not a value", !facts.HasScraped(ProfileCanonKey.From(PlainString.From("blank"))).Value);
+        check("an empty list is not a value", !facts.HasScraped(ProfileCanonKey.From(PlainString.From("empty_list"))).Value);
+        check("a null is not a value", !facts.HasScraped(ProfileCanonKey.From(PlainString.From("nothing"))).Value);
+        check("an absent key is not a value", !facts.HasScraped(ProfileCanonKey.From(PlainString.From("never_written"))).Value);
     }
 
     /// <summary>
@@ -209,7 +215,7 @@ internal static class V4Completeness
     /// printed no word, while every value was correct. The rule is therefore that the constructor paints
     /// the default state itself.
     /// </summary>
-    public static void VerifyPortraitControlsApplyTheirDefaultState(Action<string, bool, string?> report, string root)
+    public static void VerifyPortraitControlsApplyTheirDefaultState(Action<string, bool, string?> report, string root) // boundary: gate report callback + repo-root path strings
     {
         void check(string name, bool condition, string? detail = null) => report(name, condition, detail);
 
@@ -269,7 +275,7 @@ internal static class V4Completeness
     /// SITE filled (the typed facts already wear an editable cell, and one value shown twice is two
     /// chances to disagree), and its text is the read's own string, not something the page reformats.
     /// </summary>
-    public static void VerifyShownFactsAreReadSlots(Action<string, bool, string?> report)
+    public static void VerifyShownFactsAreReadSlots(Action<string, bool, string?> report) // boundary: gate report callback strings
     {
         void check(string name, bool condition, string? detail = null) => report(name, condition, detail);
 
@@ -282,7 +288,7 @@ internal static class V4Completeness
                 continue;
             }
 
-            foreach (var field in canon.Fields.Where(field => field.ShownAsFact))
+            foreach (var field in canon.Fields.Where(field => field.ShownAsFact.Value))
             {
                 shown++;
                 check($"{descriptor.Id}.{field.Key} is a read slot, not a typed one",
@@ -297,22 +303,22 @@ internal static class V4Completeness
             // is what R6.9 means and what the app's IsVisible binds to.
             var unread = ProfileCompletenessEngine.Measure(canon, new ProfileFacts(empty, ProfileFacts.NoScrape));
             check($"{descriptor.Id} shows no fact card before any read",
-                !unread.HasFacts && unread.Facts.Count == 0);
+                !unread.HasFacts.Value && unread.Facts.Count == 0);
 
             // A read that fills every shown slot produces exactly those cards, in the module's order,
             // carrying the site's text verbatim.
-            var read = canon.Fields.Where(field => field.ShownAsFact)
-                .ToDictionary(field => field.Key, field => (string?)("قيمة-" + field.Key), StringComparer.Ordinal);
+            var read = canon.Fields.Where(field => field.ShownAsFact.Value)
+                .ToDictionary(field => field.Key, field => (PlainString?)PlainString.From("قيمة-" + field.Key));
             var measured = ProfileCompletenessEngine.Measure(
                 canon, new ProfileFacts(empty, read));
-            var expected = canon.Fields.Where(field => field.ShownAsFact).Select(field => field.Key).ToList();
+            var expected = canon.Fields.Where(field => field.ShownAsFact.Value).Select(field => field.Key).ToList();
             check($"{descriptor.Id} shows exactly the slots it marked, in its own order",
-                measured.Facts.Select(fact => fact.Key).SequenceEqual(expected, StringComparer.Ordinal),
+                measured.Facts.Select(fact => fact.Key).SequenceEqual(expected),
                 string.Join(',', measured.Facts.Select(fact => fact.Key)));
             check($"{descriptor.Id} prints the read's text, not a reformatted one",
-                measured.Facts.All(fact => fact.Value == read[fact.Key]));
+                measured.Facts.All(fact => fact.Value.Value == read[fact.Key]?.Value));
             check($"{descriptor.Id}'s cards carry their display group",
-                measured.Facts.All(fact => !string.IsNullOrWhiteSpace(fact.AxisAr)));
+                measured.Facts.All(fact => !string.IsNullOrWhiteSpace(fact.AxisAr.Value)));
         }
 
         // Floor: the six Mostaql cards plus Nafezly's are scanned, so the gate cannot pass on an empty list.
@@ -325,7 +331,7 @@ internal static class V4Completeness
     /// try/finally that ends the loading state, so a slow site left the whole page on a shimmer. Ordering
     /// is the invariant, so the gate asserts the order in the file rather than trusting a comment.
     /// </summary>
-    public static void VerifyProfileRenderDoesNotWaitOnNetwork(Action<string, bool, string?> report, string root)
+    public static void VerifyProfileRenderDoesNotWaitOnNetwork(Action<string, bool, string?> report, string root) // boundary: gate report callback + repo-root path strings
     {
         void check(string name, bool condition, string? detail = null) => report(name, condition, detail);
 

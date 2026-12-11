@@ -71,7 +71,7 @@ internal static class TransformReuseMapping
         catch (Exception ex)
         {
             // A torn-down native peer must never take the process down over a decorative transform.
-            MostaqlK.Services.Diagnostics.CrashReporter.Report("TransformReuseMapping.Apply", ex, isFatal: false);
+            MostaqlK.Services.Diagnostics.CrashReporter.Report(MostaqlK.Types.Primitives.NonEmptyString.From(MostaqlK.Types.Primitives.PlainString.From("TransformReuseMapping.Apply")), ex, isFatal: MostaqlK.Types.Primitives.PlainBool.False);
         }
     }
 

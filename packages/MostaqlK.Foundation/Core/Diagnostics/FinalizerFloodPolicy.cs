@@ -1,3 +1,5 @@
+using MostaqlK.Types.Primitives;
+
 namespace MostaqlK.Core.Diagnostics;
 
 /// <summary>
@@ -17,18 +19,19 @@ namespace MostaqlK.Core.Diagnostics;
 public static class FinalizerFloodPolicy
 {
     /// <summary>Backlog at which a beat becomes a candidate for the alarm (chosen from the incident: deaths froze at ~6,100).</summary>
-    public const long Threshold = 4000;
+    public static readonly PositiveLong Threshold = PositiveLong.From(PlainLong.From(4000L));
 
     /// <summary>
     /// True when the PREVIOUS beat was at/above <see cref="Threshold"/> and this beat has drained
     /// less than half of it — the backlog is sustaining, not transient.
     /// </summary>
-    public static bool IsSustaining(long previousPending, long currentPending) =>
-        previousPending >= Threshold && currentPending > previousPending / 2;
+    public static PlainBool IsSustaining(NonNegativeLong previousPending, NonNegativeLong currentPending) =>
+        PlainBool.From(previousPending.Value >= Threshold.Value && currentPending.Value > previousPending.Value / 2L);
 
     /// <summary>
     /// Episode latch reset with hysteresis: an alarm episode ends only once the backlog has fallen
     /// to half the threshold, so a value oscillating around 4,000 cannot re-fire every two minutes.
     /// </summary>
-    public static bool EpisodeOver(long currentPending) => currentPending < Threshold / 2;
+    public static PlainBool EpisodeOver(NonNegativeLong currentPending) =>
+        PlainBool.From(currentPending.Value < Threshold.Value / 2L);
 }

@@ -1,4 +1,6 @@
 using MostaqlK.Core.Sources;
+using MostaqlK.Types.Brands;
+using MostaqlK.Types.Primitives;
 
 namespace MostaqlK.Sources.Nafezly;
 
@@ -12,70 +14,76 @@ namespace MostaqlK.Sources.Nafezly;
 /// </summary>
 public static class NafezlyQueryVocabulary
 {
+    private static FilterFacetKey K(string value) => FilterFacetKey.From(PlainString.From(value));
+    private static FilterFacetValue V(string value) => FilterFacetValue.From(PlainString.From(value));
+    private static NonEmptyString N(string value) => NonEmptyString.From(PlainString.From(value));
+
     /// <summary>The projects-listing route polled for this source.</summary>
-    public const string ListingPath = "/projects";
+    public static NonEmptyString ListingPath { get; } = N("/projects");
 
     /// <summary>Facet parameter names, in the exact order nafezly echoes them in paged URLs (§2).</summary>
-    public const string SpecializeParam = "specialize";
-    public const string SkillsParam = "skills";
-    public const string PricingParam = "pricing";
-    public const string PageParam = "page";
+    public static FilterFacetKey SpecializeParam { get; } = K("specialize");
+    public static FilterFacetKey SkillsParam { get; } = K("skills");
+    public static FilterFacetKey PricingParam { get; } = K("pricing");
+    public static FilterFacetKey PageParam { get; } = K("page");
 
     /// <summary>
     /// One specialize facet: the slug that goes in the query and the Arabic label the site renders
     /// for it (capture-manifest §3, verbatim from each <c>&lt;label for="{slug}"&gt;</c>).
     /// </summary>
-    public sealed record SpecializeFacet(string Slug, string LabelAr);
+    public sealed record SpecializeFacet(FilterFacetValue Slug, NonEmptyString LabelAr);
 
     /// <summary>The seven confirmed category slugs (§3), in the site's own sidebar order.</summary>
     public static IReadOnlyList<SpecializeFacet> SpecializeFacets { get; } =
     [
-        new("business", "أعمال وخدمات استشارية وإدارية"),
-        new("development", "برمجة، تطوير المواقع والتطبيقات"),
-        new("design", "تصميم وأعمال فنية وإبداعية"),
-        new("marketing", "تسويق الكتروني ومبيعات"),
-        new("writing-translation", "كتابة، صناعة محتوى، ترجمة ولغات"),
-        new("training", "تدريب، تعليم ومساعدة عن بعد"),
-        new("other", "أمور أخرى"),
+        new(V("business"), N("أعمال وخدمات استشارية وإدارية")),
+        new(V("development"), N("برمجة، تطوير المواقع والتطبيقات")),
+        new(V("design"), N("تصميم وأعمال فنية وإبداعية")),
+        new(V("marketing"), N("تسويق الكتروني ومبيعات")),
+        new(V("writing-translation"), N("كتابة، صناعة محتوى، ترجمة ولغات")),
+        new(V("training"), N("تدريب، تعليم ومساعدة عن بعد")),
+        new(V("other"), N("أمور أخرى")),
     ];
 
     /// <summary>The slug set a filter builder validates a chosen <c>specialize</c> value against.</summary>
-    public static IReadOnlySet<string> SpecializeSlugs { get; } =
-        new HashSet<string>(SpecializeFacets.Select(f => f.Slug), StringComparer.OrdinalIgnoreCase);
+    public static IReadOnlySet<FilterFacetValue> SpecializeSlugs { get; } =
+        new HashSet<FilterFacetValue>(SpecializeFacets.Select(f => f.Slug));
 
     /// <summary>
     /// Compose the query string nafezly expects: <c>specialize</c>/<c>skills</c> are comma-joined
     /// (the site encodes commas as <c>%2C</c>), <c>pricing</c> is <c>min,max</c>, <c>page</c> last.
     /// Empty/null facet parts are omitted, matching how the site's own JS builds the URL (§3).
     /// </summary>
-    public static string BuildQuery(
-        IReadOnlyList<string>? specialize,
-        IReadOnlyList<string>? skills,
-        (long Min, long Max)? pricing,
-        int? page)
+    public static QueryString BuildQuery(
+        IReadOnlyList<FilterFacetValue>? specialize,
+        IReadOnlyList<FilterFacetValue>? skills,
+        (NonNegativeLong Min, NonNegativeLong Max)? pricing,
+        PositiveInt? page)
     {
         var parts = new List<string>();
         if (specialize is { Count: > 0 })
         {
-            parts.Add($"{SpecializeParam}={string.Join(",", specialize)}");
+            parts.Add($"{SpecializeParam}={string.Join(",", specialize.Select(s => s.AsPlain().Value))}");
         }
 
         if (skills is { Count: > 0 })
         {
-            parts.Add($"{SkillsParam}={string.Join(",", skills)}");
+            parts.Add($"{SkillsParam}={string.Join(",", skills.Select(s => s.AsPlain().Value))}");
         }
 
         if (pricing is { } band)
         {
-            parts.Add($"{PricingParam}={band.Min},{band.Max}");
+            parts.Add($"{PricingParam}={band.Min.Value},{band.Max.Value}");
         }
 
-        if (page is > 0)
+        if (page is { } p)
         {
-            parts.Add($"{PageParam}={page}");
+            parts.Add($"{PageParam}={p.Value}");
         }
 
-        return parts.Count == 0 ? string.Empty : "?" + string.Join("&", parts);
+        return parts.Count == 0
+            ? QueryString.Empty
+            : QueryString.From(PlainString.From("?" + string.Join("&", parts)));
     }
 
     /// <summary>
@@ -90,10 +98,21 @@ public static class NafezlyQueryVocabulary
     /// </summary>
     public static IReadOnlyList<FilterFacetSpec> FacetSpecs { get; } =
     [
-        new(SpecializeParam, FilterFacetKind.MultiChoice, "التصنيفات",
+        new(
+            SpecializeParam,
+            FilterFacetKind.MultiChoice,
+            N("التصنيفات"),
             [.. SpecializeFacets.Select(f => new FilterFacetOption(f.Slug, f.LabelAr))]),
-        new(SkillsParam, FilterFacetKind.MultiChoice, "المهارات", []),
-        new(PricingParam, FilterFacetKind.Range, "الميزانية", []),
+        new(
+            SkillsParam,
+            FilterFacetKind.MultiChoice,
+            N("المهارات"),
+            []),
+        new(
+            PricingParam,
+            FilterFacetKind.Range,
+            N("الميزانية"),
+            []),
     ];
 
     /// <summary>
@@ -102,31 +121,37 @@ public static class NafezlyQueryVocabulary
     /// their original order, so values the modal never rendered (skills slugs, <c>page</c>, unknown
     /// params) survive Apply untouched.
     /// </summary>
-    public static string BuildQueryFromFacetSelection(IReadOnlyDictionary<string, IReadOnlyList<string>> selections)
+    public static QueryString BuildQueryFromFacetSelection(IReadOnlyDictionary<FilterFacetKey, IReadOnlyList<FilterFacetValue>> selections)
     {
-        var known = new HashSet<string>(StringComparer.Ordinal) { SpecializeParam, SkillsParam, PricingParam, PageParam };
+        var known = new HashSet<FilterFacetKey> { SpecializeParam, SkillsParam, PricingParam, PageParam };
 
-        IReadOnlyList<string>? specialize = Take(SpecializeParam), skills = Take(SkillsParam);
-        (long Min, long Max)? pricing = null;
+        IReadOnlyList<FilterFacetValue>? specialize = Take(SpecializeParam), skills = Take(SkillsParam);
+        (NonNegativeLong Min, NonNegativeLong Max)? pricing = null;
         if (selections.TryGetValue(PricingParam, out var band) && band.Count >= 2
-            && long.TryParse(band[0], out var min) && long.TryParse(band[1], out var max))
+            && long.TryParse(band[0].AsPlain().Value, out var minRaw)
+            && long.TryParse(band[1].AsPlain().Value, out var maxRaw)
+            && NonNegativeLong.TryFrom(PlainLong.From(minRaw), out var min)
+            && NonNegativeLong.TryFrom(PlainLong.From(maxRaw), out var max))
         {
             pricing = (min, max);
         }
 
-        int? page = null;
+        PositiveInt? page = null;
         if (selections.TryGetValue(PageParam, out var pageNo) && pageNo.Count > 0
-            && int.TryParse(pageNo[0], out var parsedPage) && parsedPage > 0)
+            && int.TryParse(pageNo[0].AsPlain().Value, out var parsedPage)
+            && PositiveInt.TryFrom(PlainInt.From(parsedPage), out var positivePage))
         {
-            page = parsedPage;
+            page = positivePage;
         }
 
-        IReadOnlyList<string>? Take(string key) =>
+        IReadOnlyList<FilterFacetValue>? Take(FilterFacetKey key) =>
             selections.TryGetValue(key, out var values) && values.Count > 0 ? values : null;
 
         var extras = selections
             .Where(kv => !known.Contains(kv.Key))
-            .Select(kv => kv.Value.Count > 0 ? $"{kv.Key}={string.Join(",", kv.Value)}" : kv.Key)
+            .Select(kv => kv.Value.Count > 0
+                ? $"{kv.Key}={string.Join(",", kv.Value.Select(v => v.AsPlain().Value))}"
+                : kv.Key.ToString())
             .ToList();
 
         var baseQuery = BuildQuery(specialize, skills, pricing, page);
@@ -136,7 +161,9 @@ public static class NafezlyQueryVocabulary
         }
 
         var extrasQuery = string.Join("&", extras);
-        return baseQuery.Length == 0 ? "?" + extrasQuery : baseQuery + "&" + extrasQuery;
+        return baseQuery.Primitive.IsEmpty
+            ? QueryString.From(PlainString.From("?" + extrasQuery))
+            : QueryString.From(PlainString.From(baseQuery.Primitive.Value + "&" + extrasQuery));
     }
 
     /// <summary>
@@ -148,10 +175,10 @@ public static class NafezlyQueryVocabulary
     /// '=' stays raw. A leading '?' (which <see cref="BuildQuery"/> emits and Settings may omit) is
     /// not data and is dropped.
     /// </summary>
-    public static IReadOnlyDictionary<string, IReadOnlyList<string>> ParseFacetSelection(string? queryParams)
+    public static IReadOnlyDictionary<FilterFacetKey, IReadOnlyList<FilterFacetValue>> ParseFacetSelection(QueryString? queryParams)
     {
-        var result = new Dictionary<string, IReadOnlyList<string>>(StringComparer.Ordinal);
-        var raw = queryParams?.Trim() ?? string.Empty;
+        var result = new Dictionary<FilterFacetKey, IReadOnlyList<FilterFacetValue>>();
+        var raw = queryParams?.Primitive.Value.Trim() ?? string.Empty;
         if (raw.Length == 0)
         {
             return result;
@@ -165,12 +192,18 @@ public static class NafezlyQueryVocabulary
         foreach (var segment in raw.Split('&', StringSplitOptions.RemoveEmptyEntries))
         {
             var separator = segment.IndexOf('=');
-            var key = separator < 0 ? segment : segment[..separator];
+            var rawKey = separator < 0 ? segment : segment[..separator];
+            if (!FilterFacetKey.TryFrom(PlainString.From(rawKey), out var key))
+            {
+                continue;
+            }
+
             var valueText = separator < 0 ? string.Empty : segment[(separator + 1)..];
 
-            IReadOnlyList<string> values = valueText.Length == 0
+            IReadOnlyList<FilterFacetValue> values = valueText.Length == 0
                 ? []
-                : [.. SplitValues(Uri.UnescapeDataString(valueText))];
+                : [.. SplitValues(Uri.UnescapeDataString(valueText))
+                    .Select(v => FilterFacetValue.TryFrom(PlainString.From(v), out var fv) ? fv : default)];
 
             result[key] = result.TryGetValue(key, out var existing)
                 ? [.. existing, .. values]

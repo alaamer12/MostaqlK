@@ -4,6 +4,7 @@ using MostaqlK.Features.Notifications.ViewModels;
 using MostaqlK.Features.Projects.ViewModels;
 using MostaqlK.Services.Diagnostics;
 using MostaqlK.Types.Brands;
+using MostaqlK.Types.Primitives;
 using MostaqlK.UI.PlatformComponents.ContentSettle;
 using MostaqlK.UI.PlatformComponents.PipelineDashboard;
 using MostaqlK.UI.PlatformComponents.SourceRail;
@@ -106,7 +107,7 @@ public partial class MainWindowWindowsLayout : ContentView
             return;
         }
 
-        FiltersModal.Open(descriptor, feed.FilterStoredQuery);
+        FiltersModal.Open(descriptor, QueryString.From(PlainString.From(feed.FilterStoredQuery)));
         FiltersModal.IsVisible = true;
     }
 
@@ -114,7 +115,13 @@ public partial class MainWindowWindowsLayout : ContentView
     {
         if (BindingContext is ProjectFeedViewModel feed)
         {
-            feed.ApplyFilterSelection(selection);
+            // boundary: the FilterModal event still carries raw wire strings (Entry.Text / facet
+            // option wire values); the typed facet brands are minted here at the UI edge.
+            feed.ApplyFilterSelection(selection.ToDictionary(
+                kvp => FilterFacetKey.From(PlainString.From(kvp.Key)),
+                kvp => (IReadOnlyList<FilterFacetValue>)kvp.Value
+                    .Select(v => FilterFacetValue.From(PlainString.From(v)))
+                    .ToList()));
         }
 
         FiltersModal.IsVisible = false;
@@ -135,7 +142,7 @@ public partial class MainWindowWindowsLayout : ContentView
     {
         NotificationsFlyout.IsVisible = visible;
         NotificationsBackdrop.IsVisible = visible;
-        _notificationCenterViewModel.SetInboxOpen(visible);
+        _notificationCenterViewModel.SetInboxOpen(PlainBool.From(visible));
         if (visible)
         {
             _notificationCenterViewModel.MarkAllAsSeen();
@@ -239,7 +246,7 @@ public partial class MainWindowWindowsLayout : ContentView
         }
 
         _lastScrollTrace = now;
-        FeedTrace.Log("Scroll", "move", new
+        FeedTrace.Log(PlainString.From("Scroll"), PlainString.From("move"), new
         {
             offset = Math.Round(e.VerticalOffset, 1),
             first = e.FirstVisibleItemIndex,
@@ -261,7 +268,7 @@ public partial class MainWindowWindowsLayout : ContentView
         }
 
         _lastCollectionTrace = now;
-        FeedTrace.Log("Collection", e.Action.ToString(), new
+        FeedTrace.Log(PlainString.From("Collection"), PlainString.From(e.Action.ToString()), new
         {
             index = e.NewStartingIndex >= 0 ? e.NewStartingIndex : e.OldStartingIndex,
             count = e.NewItems?.Count ?? e.OldItems?.Count ?? 0,
@@ -281,7 +288,7 @@ public partial class MainWindowWindowsLayout : ContentView
     {
         if (ProjectsCollectionView is not null)
         {
-            Dispatcher.Dispatch(() => ContentSettle.Probe(ProjectsCollectionView, "structural"));
+            Dispatcher.Dispatch(() => ContentSettle.Probe(ProjectsCollectionView, PlainString.From("structural")));
         }
     }
 
@@ -319,7 +326,7 @@ public partial class MainWindowWindowsLayout : ContentView
                 Dispatcher.DispatchDelayed(TimeSpan.FromMilliseconds(delayMs), () =>
                 {
                     var feed = BindingContext as ProjectFeedViewModel;
-                    MostaqlK.Services.Diagnostics.FeedTrace.Diag("FeedDiag.VmList", tag, new
+                    MostaqlK.Services.Diagnostics.FeedTrace.Diag(PlainString.From("FeedDiag.VmList"), PlainString.From(tag), new
                     {
                         vm = feed?.DiagVmId ?? -1,
                         rows = feed?.Projects.Count ?? -1,
@@ -329,7 +336,7 @@ public partial class MainWindowWindowsLayout : ContentView
                         isEmpty = feed?.IsEmpty,
                         hasError = feed?.HasError,
                     });
-                    ContentSettle.Probe(ProjectsCollectionView, tag);
+                    ContentSettle.Probe(ProjectsCollectionView, PlainString.From(tag));
                 });
             }
         });
@@ -348,7 +355,7 @@ public partial class MainWindowWindowsLayout : ContentView
 
         _lastScrollDiagUtc = DateTime.UtcNow;
         var feed = BindingContext as ProjectFeedViewModel;
-        MostaqlK.Services.Diagnostics.FeedTrace.Diag("FeedDiag.Scroll", "A", new
+        MostaqlK.Services.Diagnostics.FeedTrace.Diag(PlainString.From("FeedDiag.Scroll"), PlainString.From("A"), new
         {
             vm = feed?.DiagVmId ?? -1,
             rows = feed?.Projects.Count ?? -1,

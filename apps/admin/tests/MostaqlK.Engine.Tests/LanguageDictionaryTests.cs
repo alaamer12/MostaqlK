@@ -18,67 +18,67 @@ public sealed class LanguageDictionaryTests
     public void Text_normalization_to_ascii_digits_handles_all_scripts_and_zero_allocates_on_ascii()
     {
         const string ascii = "Budget 1500 - 3000 USD";
-        string result = TextNormalization.ToAsciiDigits(ascii);
+        string result = TextNormalization.ToAsciiDigits(PlainString.From(ascii)).Value;
         Assert.True(ReferenceEquals(ascii, result));
 
-        Assert.Equal(string.Empty, TextNormalization.ToAsciiDigits(null));
-        Assert.Equal(string.Empty, TextNormalization.ToAsciiDigits(string.Empty));
+        Assert.Equal(string.Empty, TextNormalization.ToAsciiDigits(null).Value);
+        Assert.Equal(string.Empty, TextNormalization.ToAsciiDigits(PlainString.From(string.Empty)).Value);
 
-        Assert.Equal("0123456789", TextNormalization.ToAsciiDigits("٠١٢٣٤٥٦٧٨٩")); // Arabic-Indic
-        Assert.Equal("0123456789", TextNormalization.ToAsciiDigits("۰۱۲۳۴۵۶۷۸۹")); // Extended Arabic-Indic / Persian
-        Assert.Equal("0123456789", TextNormalization.ToAsciiDigits("०१२३४५६७८९")); // Devanagari
-        Assert.Equal("0123456789", TextNormalization.ToAsciiDigits("๐๑๒๓๔๕๖๗๘๙")); // Thai
-        Assert.Equal("0123456789", TextNormalization.ToAsciiDigits("০১২৩৪৫৬৭৮৯")); // Bengali
-        Assert.Equal("0123456789", TextNormalization.ToAsciiDigits("０１２３４５６７８９")); // Fullwidth
-        Assert.Equal("Budget 150 - 300", TextNormalization.ToAsciiDigits("Budget १५० - ๓๐๐"));
+        Assert.Equal("0123456789", TextNormalization.ToAsciiDigits(PlainString.From("٠١٢٣٤٥٦٧٨٩")).Value); // Arabic-Indic
+        Assert.Equal("0123456789", TextNormalization.ToAsciiDigits(PlainString.From("۰۱۲۳۴۵۶۷۸۹")).Value); // Extended Arabic-Indic / Persian
+        Assert.Equal("0123456789", TextNormalization.ToAsciiDigits(PlainString.From("०१२३४५६७८९")).Value); // Devanagari
+        Assert.Equal("0123456789", TextNormalization.ToAsciiDigits(PlainString.From("๐๑๒๓๔๕๖๗๘๙")).Value); // Thai
+        Assert.Equal("0123456789", TextNormalization.ToAsciiDigits(PlainString.From("০১২৩৪৫৬৭৮৯")).Value); // Bengali
+        Assert.Equal("0123456789", TextNormalization.ToAsciiDigits(PlainString.From("０１２３４５６７８９")).Value); // Fullwidth
+        Assert.Equal("Budget 150 - 300", TextNormalization.ToAsciiDigits(PlainString.From("Budget १५० - ๓๐๐")).Value);
     }
 
     [Fact]
     public void Text_normalization_strip_bidi_controls_and_fold_unicode_diacritics_cover_latin_and_bidi()
     {
         const string clean = "Plain text 123";
-        Assert.True(ReferenceEquals(clean, TextNormalization.StripBidiControls(clean)));
+        Assert.True(ReferenceEquals(clean, TextNormalization.StripBidiControls(PlainString.From(clean)).Value));
 
         string withControls = "\uFEFF\u200F\u202AHello\u202C\u200B \u2066World\u2069\u200E";
-        Assert.Equal("Hello World", TextNormalization.StripBidiControls(withControls));
+        Assert.Equal("Hello World", TextNormalization.StripBidiControls(PlainString.From(withControls)).Value);
 
         Assert.Equal(
             "Prilis zlutoucky kun upel dabelske ody",
-            TextNormalization.FoldUnicodeDiacritics("Příliš žluťoučký kůň úpěl ďábelské ódy"));
+            TextNormalization.FoldUnicodeDiacritics(PlainString.From("Příliš žluťoučký kůň úpěl ďábelské ódy")).Value);
         Assert.Equal(
             "Creme brulee oeuf oeuf",
-            TextNormalization.FoldUnicodeDiacritics("Crème brûlée œuf Œuf"));
+            TextNormalization.FoldUnicodeDiacritics(PlainString.From("Crème brûlée œuf Œuf")).Value);
         Assert.Equal(
             "Grosse Strasse ss",
-            TextNormalization.FoldUnicodeDiacritics("Große Straße ẞ"));
+            TextNormalization.FoldUnicodeDiacritics(PlainString.From("Große Straße ẞ")).Value);
         Assert.Equal(
             "lodz oresund dakovo aegir",
-            TextNormalization.FoldUnicodeDiacritics("Łódź øresund Đakovo ægir"));
+            TextNormalization.FoldUnicodeDiacritics(PlainString.From("Łódź øresund Đakovo ægir")).Value);
         Assert.Equal(
             "100 USD",
-            TextNormalization.FoldUnicodeDiacritics("\u200F100\u200E USD\uFEFF"));
+            TextNormalization.FoldUnicodeDiacritics(PlainString.From("\u200F100\u200E USD\uFEFF")).Value);
     }
 
     [Fact]
     public void Decimal_range_parser_supports_strict_space_and_nbsp_thousands_without_merging_short_pairs()
     {
-        Assert.Equal(new DecimalRange(1500m, 3000m), DecimalRangeParser.TryParseRange("1 500 - 3 000 Kč"));
-        Assert.Equal(new DecimalRange(1500m, 3000m), DecimalRangeParser.TryParseRange("1\u00A0500 - 3\u202F000"));
-        Assert.Equal(new DecimalRange(1500000.50m, 1500000.50m), DecimalRangeParser.TryParseRange("1 500 000.50"));
-        Assert.Equal(new DecimalRange(250m, 500m), DecimalRangeParser.TryParseRange("500 - 250 $"));
-        Assert.Equal(new DecimalRange(10m, 25m), DecimalRangeParser.TryParseRange("10 25"));
-        Assert.Equal(new DecimalRange(1m, 2345m), DecimalRangeParser.TryParseRange("1 2345"));
-        Assert.Equal(new DecimalRange(150m, 300m), DecimalRangeParser.TryParseRange("१५० - ๓๐๐"));
+        Assert.Equal(new DecimalRange(1500m, 3000m), DecimalRangeParser.TryParseRange(PlainString.From("1 500 - 3 000 Kč")));
+        Assert.Equal(new DecimalRange(1500m, 3000m), DecimalRangeParser.TryParseRange(PlainString.From("1\u00A0500 - 3\u202F000")));
+        Assert.Equal(new DecimalRange(1500000.50m, 1500000.50m), DecimalRangeParser.TryParseRange(PlainString.From("1 500 000.50")));
+        Assert.Equal(new DecimalRange(250m, 500m), DecimalRangeParser.TryParseRange(PlainString.From("500 - 250 $")));
+        Assert.Equal(new DecimalRange(10m, 25m), DecimalRangeParser.TryParseRange(PlainString.From("10 25")));
+        Assert.Equal(new DecimalRange(1m, 2345m), DecimalRangeParser.TryParseRange(PlainString.From("1 2345")));
+        Assert.Equal(new DecimalRange(150m, 300m), DecimalRangeParser.TryParseRange(PlainString.From("१५० - ๓๐๐")));
     }
 
     [Fact]
     public void String_normalization_and_field_inference_stem_preserve_existing_semantics()
     {
-        Assert.Equal("15 يوما 2024", StringNormalization.ToAsciiDigits("١٥ يوما ۲۰۲۴"));
-        Assert.Equal("الميزانيه", StringNormalization.NormalizeLabel("  المِيزَانِيَّةُ:  "));
-        Assert.Equal("متاح", StringNormalization.NormalizeLabel("مُتَاح"));
-        Assert.Equal("مشروع", FieldInferenceEngine.Stem("المَشْرُوعُ:"));
-        Assert.Equal("عروض", FieldInferenceEngine.Stem("عُرُوض"));
+        Assert.Equal("15 يوما 2024", StringNormalization.ToAsciiDigits(PlainString.From("١٥ يوما ۲۰۲۴")).Value);
+        Assert.Equal("الميزانيه", StringNormalization.NormalizeLabel(PlainString.From("  المِيزَانِيَّةُ:  ")).Value);
+        Assert.Equal("متاح", StringNormalization.NormalizeLabel(PlainString.From("مُتَاح")).Value);
+        Assert.Equal("مشروع", FieldInferenceEngine.Stem(PlainString.From("المَشْرُوعُ:")).Value);
+        Assert.Equal("عروض", FieldInferenceEngine.Stem(PlainString.From("عُرُوض")).Value);
     }
 
     [Fact]
@@ -105,14 +105,14 @@ public sealed class LanguageDictionaryTests
     {
         LanguageDictionaryService svc = LanguageDictionaryService.Default;
 
-        string arNormalized = svc.NormalizeText("  \u200F١٠٠\u0640  بالسَّاعَةِ  إلى  مؤتمن  ", LanguageTag.Arabic);
+        string arNormalized = svc.NormalizeText(PlainString.From("  \u200F١٠٠\u0640  بالسَّاعَةِ  إلى  مؤتمن  "), LanguageTag.Arabic).Value;
         Assert.Equal("100 بالساعه الي موتمن", arNormalized);
 
         CultureInfo previous = CultureInfo.CurrentCulture;
         try
         {
             CultureInfo.CurrentCulture = CultureInfo.GetCultureInfo("tr-TR");
-            string enNormalized = svc.NormalizeText("  III  Große   Strasse  ", LanguageTag.English);
+            string enNormalized = svc.NormalizeText(PlainString.From("  III  Große   Strasse  "), LanguageTag.English).Value;
             Assert.Equal("iii grosse strasse", enNormalized);
         }
         finally
@@ -126,19 +126,19 @@ public sealed class LanguageDictionaryTests
     {
         LanguageDictionaryService svc = LanguageDictionaryService.Default;
 
-        Assert.True(svc.MatchesVocabulary("غير محدد", VocabularyCategory.QualitativeBudget, LanguageTag.Arabic));
-        Assert.True(svc.MatchesVocabulary("To Be Determined", VocabularyCategory.QualitativeBudget, LanguageTag.Arabic));
-        Assert.True(svc.MatchesVocabulary("150 بالساعة", VocabularyCategory.HourlyMarker, LanguageTag.Arabic));
-        Assert.True(svc.MatchesVocabulary("$40 /hr", VocabularyCategory.HourlyMarker, LanguageTag.English));
-        Assert.True(svc.MatchesVocabulary("شهريا", VocabularyCategory.RecurringMarker, LanguageTag.Arabic, exactMatch: true));
-        Assert.True(svc.MatchesVocabulary("أضف أول عرض", VocabularyCategory.ZeroProposalMarker, LanguageTag.Arabic));
-        Assert.False(svc.MatchesVocabulary("10 bids", VocabularyCategory.ZeroProposalMarker, LanguageTag.English));
-        Assert.True(svc.MatchesVocabulary("لم يحسب بعد", VocabularyCategory.CompletionPlaceholder, LanguageTag.Arabic));
-        Assert.True(svc.MatchesVocabulary("جيد جداً", VocabularyCategory.QualitativeCompletion, LanguageTag.Arabic));
+        Assert.True(svc.MatchesVocabulary(PlainString.From("غير محدد"), VocabularyCategory.QualitativeBudget, LanguageTag.Arabic).Value);
+        Assert.True(svc.MatchesVocabulary(PlainString.From("To Be Determined"), VocabularyCategory.QualitativeBudget, LanguageTag.Arabic).Value);
+        Assert.True(svc.MatchesVocabulary(PlainString.From("150 بالساعة"), VocabularyCategory.HourlyMarker, LanguageTag.Arabic).Value);
+        Assert.True(svc.MatchesVocabulary(PlainString.From("$40 /hr"), VocabularyCategory.HourlyMarker, LanguageTag.English).Value);
+        Assert.True(svc.MatchesVocabulary(PlainString.From("شهريا"), VocabularyCategory.RecurringMarker, LanguageTag.Arabic, exactMatch: PlainBool.True).Value);
+        Assert.True(svc.MatchesVocabulary(PlainString.From("أضف أول عرض"), VocabularyCategory.ZeroProposalMarker, LanguageTag.Arabic).Value);
+        Assert.False(svc.MatchesVocabulary(PlainString.From("10 bids"), VocabularyCategory.ZeroProposalMarker, LanguageTag.English).Value);
+        Assert.True(svc.MatchesVocabulary(PlainString.From("لم يحسب بعد"), VocabularyCategory.CompletionPlaceholder, LanguageTag.Arabic).Value);
+        Assert.True(svc.MatchesVocabulary(PlainString.From("جيد جداً"), VocabularyCategory.QualitativeCompletion, LanguageTag.Arabic).Value);
 
-        Assert.True(svc.IsBenignUppercaseToken("TBD", LanguageTag.English));
-        Assert.True(svc.IsBenignUppercaseToken("MAX", LanguageTag.Arabic));
-        Assert.False(svc.IsBenignUppercaseToken("GBP", LanguageTag.English));
+        Assert.True(svc.IsBenignUppercaseToken(PlainString.From("TBD"), LanguageTag.English).Value);
+        Assert.True(svc.IsBenignUppercaseToken(PlainString.From("MAX"), LanguageTag.Arabic).Value);
+        Assert.False(svc.IsBenignUppercaseToken(PlainString.From("GBP"), LanguageTag.English).Value);
     }
 
     [Theory]
@@ -157,7 +157,7 @@ public sealed class LanguageDictionaryTests
     [InlineData("100 GBP", "en", null, true, false, false)]
     [InlineData("$100 - 200 EUR", "en", null, false, true, false)]
     [InlineData("100 ريال أو 50 دولار", "ar", null, false, true, false)]
-    public void Language_dictionary_resolves_currencies_and_detects_contradictions_or_unknowns(
+    public void Language_dictionary_resolves_currencies_and_detects_contradictions_or_unknowns( // boundary: xUnit MemberData supplies raw literals
         string raw,
         string langTag,
         string? expectedIso,
@@ -165,17 +165,17 @@ public sealed class LanguageDictionaryTests
         bool expectedContradictory,
         bool expectedResolved)
     {
-        bool ok = LanguageDictionaryService.Default.TryResolveCurrency(
-            raw,
+        PlainBool ok = LanguageDictionaryService.Default.TryResolveCurrency(
+            PlainString.From(raw),
             LanguageTag.From(PlainString.From(langTag)),
             out CurrencyIso? currency,
-            out bool hasUnrecognized,
-            out bool hasContradictory);
+            out PlainBool hasUnrecognized,
+            out PlainBool hasContradictory);
 
-        Assert.Equal(expectedResolved, ok);
+        Assert.Equal(expectedResolved, ok.Value);
         Assert.Equal(expectedIso, currency?.ToString());
-        Assert.Equal(expectedUnrecognized, hasUnrecognized);
-        Assert.Equal(expectedContradictory, hasContradictory);
+        Assert.Equal(expectedUnrecognized, hasUnrecognized.Value);
+        Assert.Equal(expectedContradictory, hasContradictory.Value);
     }
 
     [Fact]
@@ -190,8 +190,8 @@ public sealed class LanguageDictionaryTests
             LabelKey key = LabelKey.From(PlainString.From($"field.{field.ToString()}"));
             Assert.True(BuiltInLanguagePacks.EnglishLanguagePack.Labels.ContainsKey(key), $"Missing EN label for {key}");
             Assert.True(BuiltInLanguagePacks.ArabicLanguagePack.Labels.ContainsKey(key), $"Missing AR label for {key}");
-            Assert.False(Presence.IsBlank(svc.ResolveLabel(key, LanguageTag.English)));
-            Assert.False(Presence.IsBlank(svc.ResolveLabel(key, LanguageTag.Arabic)));
+            Assert.False(Presence.IsBlank(svc.ResolveLabel(key, LanguageTag.English)).Value);
+            Assert.False(Presence.IsBlank(svc.ResolveLabel(key, LanguageTag.Arabic)).Value);
         }
 
         foreach (SectionKey section in SectionKey.AllStandardSections)
@@ -199,24 +199,24 @@ public sealed class LanguageDictionaryTests
             LabelKey key = LabelKey.From(PlainString.From($"section.{section.ToString()}"));
             Assert.True(BuiltInLanguagePacks.EnglishLanguagePack.Labels.ContainsKey(key), $"Missing EN label for {key}");
             Assert.True(BuiltInLanguagePacks.ArabicLanguagePack.Labels.ContainsKey(key), $"Missing AR label for {key}");
-            Assert.Equal(DetailSchemaRenderer.SectionTitleAr(section.ToString()), svc.ResolveLabel(key, LanguageTag.Arabic));
+            Assert.Equal(DetailSchemaRenderer.SectionTitleAr(section.Primitive).Value, svc.ResolveLabel(key, LanguageTag.Arabic).Value);
         }
 
         foreach (CapabilityDeclaration cap in CapabilityCatalog.BaselineDefinitions)
         {
             LabelKey key = LabelKey.From(PlainString.From($"cap.{cap.Id.ToString()}"));
-            Assert.Equal(cap.ResolveLabel(LanguageTag.English).Value, svc.ResolveLabel(key, LanguageTag.English));
-            Assert.Equal(cap.ResolveLabel(LanguageTag.Arabic).Value, svc.ResolveLabel(key, LanguageTag.Arabic));
+            Assert.Equal(cap.ResolveLabel(LanguageTag.English).Value, svc.ResolveLabel(key, LanguageTag.English).Value);
+            Assert.Equal(cap.ResolveLabel(LanguageTag.Arabic).Value, svc.ResolveLabel(key, LanguageTag.Arabic).Value);
         }
 
         foreach (BudgetBandSpec band in BudgetBandProfile.Profiles)
         {
             Assert.True(BuiltInLanguagePacks.EnglishLanguagePack.Labels.ContainsKey(band.LabelKey), $"Missing EN label for {band.LabelKey}");
-            Assert.Equal(BudgetBandProfile.ResolveLabel(band.BandKey, LanguageTag.Arabic).Value, svc.ResolveLabel(band.LabelKey, LanguageTag.Arabic));
+            Assert.Equal(BudgetBandProfile.ResolveLabel(band.BandKey, LanguageTag.Arabic).Value, svc.ResolveLabel(band.LabelKey, LanguageTag.Arabic).Value);
         }
 
         LabelKey undeclared = LabelKey.From(PlainString.From("custom.missing_key"));
-        Assert.Equal("custom.missing_key", svc.ResolveLabel(undeclared, LanguageTag.Arabic));
+        Assert.Equal("custom.missing_key", svc.ResolveLabel(undeclared, LanguageTag.Arabic).Value);
     }
 
     [Fact]
@@ -226,31 +226,31 @@ public sealed class LanguageDictionaryTests
         LabelKey customLabel = LabelKey.From(PlainString.From("field.budget"));
         var customPack = new LanguagePack(
             tag: customLang,
-            vocabularies: new Dictionary<VocabularyCategory, IReadOnlyList<string>>
+            vocabularies: new Dictionary<VocabularyCategory, IReadOnlyList<NonEmptyString>>
             {
-                [VocabularyCategory.QualitativeBudget] = ["dohodou"],
+                [VocabularyCategory.QualitativeBudget] = [NonEmptyString.From(PlainString.From("dohodou"))],
             },
-            currencyTokens: new Dictionary<string, CurrencyIso>(StringComparer.OrdinalIgnoreCase)
+            currencyTokens: new Dictionary<NonEmptyString, CurrencyIso>
             {
-                ["kc"] = CurrencyIso.From(PlainString.From("CZK")),
-                ["kč"] = CurrencyIso.From(PlainString.From("CZK")),
+                [NonEmptyString.From(PlainString.From("kc"))] = CurrencyIso.From(PlainString.From("CZK")),
+                [NonEmptyString.From(PlainString.From("kč"))] = CurrencyIso.From(PlainString.From("CZK")),
             },
-            labels: new Dictionary<LabelKey, string>
+            labels: new Dictionary<LabelKey, NonEmptyString>
             {
-                [customLabel] = "Rozpocet",
+                [customLabel] = NonEmptyString.From(PlainString.From("Rozpocet")),
             });
 
         LanguageDictionaryService extended = LanguageDictionaryService.Default.WithPacks(customPack);
 
-        Assert.Equal("Rozpocet", extended.ResolveLabel(customLabel, customLang));
-        Assert.Equal("Title", extended.ResolveLabel(LabelKey.From(PlainString.From("field.title")), customLang));
-        Assert.True(extended.MatchesVocabulary("Cena dohodou", VocabularyCategory.QualitativeBudget, customLang));
-        Assert.True(extended.TryResolveCurrency("1 500 - 3 000 Kč", customLang, out CurrencyIso? czk, out bool unrecognized, out bool contradictory));
+        Assert.Equal("Rozpocet", extended.ResolveLabel(customLabel, customLang).Value);
+        Assert.Equal("Title", extended.ResolveLabel(LabelKey.From(PlainString.From("field.title")), customLang).Value);
+        Assert.True(extended.MatchesVocabulary(PlainString.From("Cena dohodou"), VocabularyCategory.QualitativeBudget, customLang).Value);
+        Assert.True(extended.TryResolveCurrency(PlainString.From("1 500 - 3 000 Kč"), customLang, out CurrencyIso? czk, out PlainBool unrecognized, out PlainBool contradictory).Value);
         Assert.Equal(CurrencyIso.From(PlainString.From("CZK")), czk);
-        Assert.False(unrecognized);
-        Assert.False(contradictory);
+        Assert.False(unrecognized.Value);
+        Assert.False(contradictory.Value);
 
         // Default remains unmodified and ships only UniversalRoot + English + Arabic.
-        Assert.Equal("Budget", LanguageDictionaryService.Default.ResolveLabel(customLabel, customLang));
+        Assert.Equal("Budget", LanguageDictionaryService.Default.ResolveLabel(customLabel, customLang).Value);
     }
 }

@@ -37,10 +37,10 @@ public sealed partial class StatusBarViewModel : ObservableObject, IDisposable
     {
         _rateLimiter = rateLimiter;
         _pollService = pollService;
-        RateLimitCapacity = rateLimiter.Capacity;
-        AvailableTokens = rateLimiter.AvailableTokens;
+        RateLimitCapacity = rateLimiter.Capacity.Value;
+        AvailableTokens = rateLimiter.AvailableTokens.Value;
 
-        _rateBudgetTimer = new Timer(_ => AvailableTokens = _rateLimiter.AvailableTokens, null, PollInterval, PollInterval);
+        _rateBudgetTimer = new Timer(_ => AvailableTokens = _rateLimiter.AvailableTokens.Value, null, PollInterval, PollInterval);
     }
 
     public void Dispose() => _rateBudgetTimer.Dispose();

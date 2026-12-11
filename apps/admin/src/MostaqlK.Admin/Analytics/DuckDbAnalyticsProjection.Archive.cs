@@ -6,30 +6,32 @@ using Microsoft.Data.Sqlite;
 using MostaqlK.Core;
 using MostaqlK.Core.Primitives;
 using MostaqlK.Types.Brands;
+using MostaqlK.Types.Primitives;
+using static MostaqlK.Admin.Analytics.TypedArgs;
 
 namespace MostaqlK.Admin.Analytics;
 
-internal sealed record ArchiveManifest(int SchemaVersion, IReadOnlyList<ArchivePartition> Partitions);
+internal sealed record ArchiveManifest(NonNegativeInt SchemaVersion, IReadOnlyList<ArchivePartition> Partitions);
 
 internal sealed record ArchivePartition(
-    string PartitionId,
-    string FileName,
-    DateTimeOffset FromUtc,
-    DateTimeOffset ToUtc,
-    long RowCount,
-    int SourceCount,
-    long ProjectCount,
-    string Sha256,
-    DateTimeOffset CreatedAtUtc,
-    bool Verified)
+    NonEmptyString PartitionId,
+    NonEmptyString FileName,
+    UtcTimestamp FromUtc,
+    UtcTimestamp ToUtc,
+    NonNegativeLong RowCount,
+    NonNegativeInt SourceCount,
+    NonNegativeLong ProjectCount,
+    Sha256Hex Sha256,
+    UtcTimestamp CreatedAtUtc,
+    PlainBool Verified)
 {
-    public long HighWaterSnapshotId { get; init; }
-    public bool Authoritative { get; init; }
+    public NonNegativeLong HighWaterSnapshotId { get; init; }
+    public PlainBool Authoritative { get; init; }
 }
 
 public sealed partial class DuckDbAnalyticsProjection
 {
-    private ArchiveManifest _archiveManifest = new(2, []);
+    private ArchiveManifest _archiveManifest = new(NonNegativeInt.From(PlainInt.From(2)), []);
     private string ManifestPath => Path.Combine(_options.ArchiveDirectory, "manifest.json");
 
     private const string ArchiveColumns = """
@@ -101,7 +103,7 @@ public sealed partial class DuckDbAnalyticsProjection
                 item => item.Value,
                 StringComparer.Ordinal);
 
-    public async Task<Result<bool>> ArchiveAsync(CancellationToken cancellationToken = default)
+    public async Task<Result<PlainBool>> ArchiveAsync(CancellationToken cancellationToken = default)
     {
         await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
         var startedAt = _timeProvider.GetUtcNow();
@@ -112,14 +114,16 @@ public sealed partial class DuckDbAnalyticsProjection
             await EnsureInitializedLocked().ConfigureAwait(false);
             if (_archiveErrorCode is not null)
             {
-                return Result<bool>.Err(new DomainError("analytics.archive_manifest_invalid",
-                    "Archive manifest could not be verified.", "Archiving is blocked until the archive manifest is repaired. No source rows were deleted."));
+                return Result<PlainBool>.Err(new DomainError(
+                    NonEmptyString.From(PlainString.From("analytics.archive_manifest_invalid")),
+                    NonEmptyString.From(PlainString.From("Archive manifest could not be verified.")),
+                    NonEmptyString.From(PlainString.From("Archiving is blocked until the archive manifest is repaired. No source rows were deleted."))));
             }
 
             var resources = _resources.Snapshot();
-            if (resources.CriticalDiskPressure)
+            if (resources.CriticalDiskPressure.Value)
             {
-                return Result<bool>.Err(AnalyticsErrors.DiskPressure());
+                return Result<PlainBool>.Err(AnalyticsErrors.DiskPressure());
             }
 
             await RecoverArchivedRangesLocked(cancellationToken).ConfigureAwait(false);
@@ -137,7 +141,7 @@ public sealed partial class DuckDbAnalyticsProjection
                     ORDER BY month_key
                     LIMIT $partition_limit;
                     """;
-                command.Parameters.AddWithValue("$cutoff", CanonicalTimestamp.FormatUtc(cutoff));
+                command.Parameters.AddWithValue("$cutoff", CanonicalTimestamp.FormatUtc(UtcInstant.From(cutoff)));
                 command.Parameters.AddWithValue("$partition_limit", AnalyticsLimits.ArchivePartitionsPerRun);
                 await using var reader = await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
                 while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
@@ -158,7 +162,7 @@ public sealed partial class DuckDbAnalyticsProjection
                 var from = DateTime.SpecifyKind(monthStart, DateTimeKind.Utc);
                 var to = from.AddMonths(1);
                 var partitionId = "observations_" + from.ToString("yyyy_MM", CultureInfo.InvariantCulture);
-                var existing = _archiveManifest.Partitions.FirstOrDefault(partition => partition.PartitionId == partitionId);
+                var existing = _archiveManifest.Partitions.FirstOrDefault(partition => partition.PartitionId.Value == partitionId);
                 archivedRows += await ArchiveMonthLocked(
                     partitionId, from, to, existing, highWaterSnapshotId, startedAt, cancellationToken).ConfigureAwait(false);
             }
@@ -166,10 +170,22 @@ public sealed partial class DuckDbAnalyticsProjection
             await _archiveCatalog.SyncAsync(_archiveManifest.Partitions, cancellationToken).ConfigureAwait(false);
             var finishedAt = _timeProvider.GetUtcNow();
             await _operationLog.WriteAsync(new AnalyticsOperationRecord(
-                Guid.NewGuid().ToString("N"), "parquet-archive", null, "parquet", null, null, null, "all",
-                archivedRows, 0, "ok", null, startedAt, finishedAt,
-                (long)(finishedAt - startedAt).TotalMilliseconds), cancellationToken).ConfigureAwait(false);
-            return Result<bool>.Ok(true);
+                OperationId.From(PlainString.From(Guid.NewGuid().ToString("N"))),
+                NonEmptyString.From(PlainString.From("parquet-archive")),
+                null,
+                ExportFormat.Parquet,
+                null,
+                null,
+                null,
+                AnalyticsCohort.All,
+                NonNegativeLong.From(PlainLong.From(Math.Max(0L, archivedRows))),
+                NonNegativeLong.Zero,
+                NonEmptyString.From(PlainString.From("ok")),
+                null,
+                UtcTimestamp.From(UtcInstant.From(startedAt)),
+                UtcTimestamp.From(UtcInstant.From(finishedAt)),
+                NonNegativeLong.From(PlainLong.From(Math.Max(0L, (long)(finishedAt - startedAt).TotalMilliseconds)))), cancellationToken).ConfigureAwait(false);
+            return Result<PlainBool>.Ok(PlainBool.True);
         }
         catch (OperationCanceledException)
         {
@@ -179,10 +195,23 @@ public sealed partial class DuckDbAnalyticsProjection
         {
             var finishedAt = _timeProvider.GetUtcNow();
             await _operationLog.WriteAsync(new AnalyticsOperationRecord(
-                Guid.NewGuid().ToString("N"), "parquet-archive", null, "parquet", null, null, null, "all",
-                archivedRows, 0, "error", "archive_failed", startedAt, finishedAt,
-                (long)(finishedAt - startedAt).TotalMilliseconds), CancellationToken.None).ConfigureAwait(false);
-            return Result<bool>.Err(AnalyticsErrors.ArchiveFailed("Parquet archive", exception));
+                OperationId.From(PlainString.From(Guid.NewGuid().ToString("N"))),
+                NonEmptyString.From(PlainString.From("parquet-archive")),
+                null,
+                ExportFormat.Parquet,
+                null,
+                null,
+                null,
+                AnalyticsCohort.All,
+                NonNegativeLong.From(PlainLong.From(Math.Max(0L, archivedRows))),
+                NonNegativeLong.Zero,
+                NonEmptyString.From(PlainString.From("error")),
+                FailureCode.From(PlainString.From("ARCHIVE_FAILED")),
+                UtcTimestamp.From(UtcInstant.From(startedAt)),
+                UtcTimestamp.From(UtcInstant.From(finishedAt)),
+                NonNegativeLong.From(PlainLong.From(Math.Max(0L, (long)(finishedAt - startedAt).TotalMilliseconds)))), CancellationToken.None).ConfigureAwait(false);
+            return Result<PlainBool>.Err(AnalyticsErrors.ArchiveFailed(
+                NonEmptyString.From(PlainString.From("Parquet archive")), exception));
         }
         finally
         {
@@ -258,8 +287,8 @@ public sealed partial class DuckDbAnalyticsProjection
                     ORDER BY s.snapshot_id
                     LIMIT $batchSize;
                     """;
-                command.Parameters.AddWithValue("$from", CanonicalTimestamp.FormatUtc(new DateTimeOffset(from, TimeSpan.Zero)));
-                command.Parameters.AddWithValue("$to", CanonicalTimestamp.FormatUtc(new DateTimeOffset(to, TimeSpan.Zero)));
+                command.Parameters.AddWithValue("$from", CanonicalTimestamp.FormatUtc(UtcInstant.From(new DateTimeOffset(from, TimeSpan.Zero))));
+                command.Parameters.AddWithValue("$to", CanonicalTimestamp.FormatUtc(UtcInstant.From(new DateTimeOffset(to, TimeSpan.Zero))));
                 command.Parameters.AddWithValue("$lastId", lastSnapshotId);
                 command.Parameters.AddWithValue("$batchSize", AnalyticsLimits.ProjectionBatchSize);
                 var facts = new List<ProjectionFact>(AnalyticsLimits.ProjectionBatchSize);
@@ -282,45 +311,45 @@ public sealed partial class DuckDbAnalyticsProjection
                     {
                         appender.AppendRow(fact, static (row, value) =>
                         {
-                            row.AppendValue(value.EventId)
-                                .AppendValue(value.SourceId)
-                                .AppendValue(value.SiteProjectId)
-                                .AppendValue(value.ProjectKey)
-                                .AppendValue(value.ObservedAtUtc)
-                                .AppendValue(value.ContentHash)
-                                .AppendValue(value.DiscoveredAtUtc)
-                                .AppendValue(value.EnrichedAtUtc)
-                                .AppendValue(value.ProjectStatus)
-                                .AppendValue(value.ProposalCount)
-                                .AppendValue(value.BudgetMin)
-                                .AppendValue(value.BudgetMax)
-                                .AppendValue(value.BudgetMid)
-                                .AppendValue(value.BudgetBand)
-                                .AppendValue(value.DeliveryDays)
-                                .AppendValue(value.EnrichmentStatus)
-                                .AppendValue(value.OwnerKey)
-                                .AppendValue(value.SkillCount)
-                                .AppendValue(value.AssetCount)
-                                .AppendValue(value.DescriptionWordCount)
-                                .AppendValue(value.HasListMarkers)
-                                .AppendValue(value.BudgetShape)
-                                .AppendValue(value.BudgetCurrencyIso)
-                                .AppendValue(value.BudgetBillingUnit)
-                                .AppendValue(value.BudgetQualityStatus)
-                                .AppendValue(value.Title)
-                                .AppendValue(value.Url)
-                                .AppendValue(value.ClientName)
-                                .AppendValue(value.Description)
-                                .AppendValue(value.OwnerId)
-                                .AppendValue(value.SkillsText)
-                                .AppendValue(value.AssetsText)
-                                .AppendValue(value.SourceEventId)
+                            row.AppendValue(value.EventId.Value)
+                                .AppendValue(value.SourceId.Value)
+                                .AppendValue(value.SiteProjectId.Primitive.Value)
+                                .AppendValue(value.ProjectKey.Primitive.Value)
+                                .AppendValue(value.ObservedAtUtc.Value.UtcDateTime)
+                                .AppendValue(value.ContentHash.Value)
+                                .AppendValue(value.DiscoveredAtUtc?.Value.UtcDateTime)
+                                .AppendValue(value.EnrichedAtUtc?.Value.UtcDateTime)
+                                .AppendValue(value.ProjectStatus?.Value)
+                                .AppendValue(value.ProposalCount.Value)
+                                .AppendValue(value.BudgetMin?.Value)
+                                .AppendValue(value.BudgetMax?.Value)
+                                .AppendValue(value.BudgetMid?.Value)
+                                .AppendValue(value.BudgetBand?.Primitive.Value)
+                                .AppendValue(value.DeliveryDays?.Value)
+                                .AppendValue(value.EnrichmentStatus.Value)
+                                .AppendValue(value.OwnerKey?.Primitive.Value)
+                                .AppendValue(value.SkillCount.Value)
+                                .AppendValue(value.AssetCount.Value)
+                                .AppendValue(value.DescriptionWordCount?.Value)
+                                .AppendValue(value.HasListMarkers.Value)
+                                .AppendValue(value.BudgetShape.Value)
+                                .AppendValue(value.BudgetCurrencyIso?.Value)
+                                .AppendValue(value.BudgetBillingUnit.Value)
+                                .AppendValue(value.BudgetQualityStatus.Value)
+                                .AppendValue(value.Title.Value)
+                                .AppendValue(value.Url.Value)
+                                .AppendValue(value.ClientName?.Value)
+                                .AppendValue(value.Description?.Value)
+                                .AppendValue(value.OwnerId?.Primitive.Value)
+                                .AppendValue(value.SkillsText.Value)
+                                .AppendValue(value.AssetsText.Value)
+                                .AppendValue(value.SourceEventId.Value)
                                 .AppendValue(true);
                         });
                     }
                 }
 
-                lastSnapshotId = facts[^1].SourceEventId;
+                lastSnapshotId = facts[^1].SourceEventId.Value;
                 if (facts.Count < AnalyticsLimits.ProjectionBatchSize)
                 {
                     break;
@@ -330,7 +359,7 @@ public sealed partial class DuckDbAnalyticsProjection
 
         if (existing is not null)
         {
-            var existingPath = Path.Combine(_options.ArchiveDirectory, existing.FileName);
+            var existingPath = Path.Combine(_options.ArchiveDirectory, existing.FileName.Value);
             await ExecuteNonQueryLocked("""
                 DELETE FROM incoming_archive i
                 WHERE EXISTS (
@@ -338,7 +367,7 @@ public sealed partial class DuckDbAnalyticsProjection
                     WHERE p.source_id = i.source_id AND p.site_project_id = i.site_project_id
                       AND p.observed_at = i.observed_at AND p.content_hash = i.content_hash
                 );
-                """, [new("$path", existingPath)]).ConfigureAwait(false);
+                """, [new(NonEmptyString.From(PlainString.From("$path")), existingPath)]).ConfigureAwait(false);
         }
 
         await ExecuteNonQueryLocked("""
@@ -359,20 +388,20 @@ public sealed partial class DuckDbAnalyticsProjection
         var newRows = await QueryRowsAsyncLocked(
             "SELECT CAST(COUNT(*) AS BIGINT) AS row_count, CAST(COALESCE(MAX(snapshot_id), 0) AS BIGINT) AS high_water FROM incoming_archive;",
             [], 1).ConfigureAwait(false);
-        var addedRows = newRows[0].Long("row_count");
-        if (existing is null && addedRows == 0)
+        var addedRows = newRows[0].Long(K("row_count"));
+        if (existing is null && addedRows.Value == 0)
         {
             return 0;
         }
 
-        if (existing is not null && addedRows == 0)
+        if (existing is not null && addedRows.Value == 0)
         {
             await RecoverPartitionLocked(existing, cancellationToken).ConfigureAwait(false);
             await PruneArchivedSnapshotsAsync(existing, from, to, cancellationToken).ConfigureAwait(false);
             return 0;
         }
 
-        var expectedRows = (existing?.RowCount ?? 0) + addedRows;
+        var expectedRows = (existing?.RowCount.Value ?? 0L) + addedRows.Value;
         var finalFileName = existing is null
             ? partitionId + ".parquet"
             : partitionId + "." + Guid.NewGuid().ToString("N")[..16] + ".parquet";
@@ -386,7 +415,7 @@ public sealed partial class DuckDbAnalyticsProjection
                 var sourceSql = $"SELECT {ArchiveColumns} FROM incoming_archive";
                 if (existing is not null)
                 {
-                    var existingPath = Path.Combine(_options.ArchiveDirectory, existing.FileName);
+                    var existingPath = Path.Combine(_options.ArchiveDirectory, existing.FileName.Value);
                     var existingSchema = await ReadParquetSchemaAsync(existingPath).ConfigureAwait(false);
                     var existingColumns = ArchiveColumns.Split(',').Select(column => column.Trim())
                         .Select(column => existingSchema.Contains(column)
@@ -404,7 +433,7 @@ public sealed partial class DuckDbAnalyticsProjection
                     """;
                 if (existing is not null)
                 {
-                    command.Parameters.Add(new DuckDBParameter("existingPath", Path.Combine(_options.ArchiveDirectory, existing.FileName)));
+                    command.Parameters.Add(new DuckDBParameter("existingPath", Path.Combine(_options.ArchiveDirectory, existing.FileName.Value)));
                 }
 
                 command.Parameters.Add(new DuckDBParameter("destination", tempPath));
@@ -438,27 +467,27 @@ public sealed partial class DuckDbAnalyticsProjection
             SELECT CAST(COUNT(DISTINCT source_id) AS BIGINT) AS source_count,
                    CAST(COUNT(DISTINCT project_key) AS BIGINT) AS project_count
             FROM read_parquet($path);
-            """, [new("$path", finalPath)], 1).ConfigureAwait(false);
+            """, [new(NonEmptyString.From(PlainString.From("$path")), finalPath)], 1).ConfigureAwait(false);
         var partition = new ArchivePartition(
-            partitionId,
-            finalFileName,
-            new DateTimeOffset(from, TimeSpan.Zero),
-            new DateTimeOffset(to, TimeSpan.Zero),
-            expectedRows,
-            counts[0].Int("source_count"),
-            counts[0].Long("project_count"),
-            checksum,
-            startedAt,
-            true)
+            NonEmptyString.From(PlainString.From(partitionId)),
+            NonEmptyString.From(PlainString.From(finalFileName)),
+            UtcTimestamp.From(UtcInstant.From(new DateTimeOffset(from, TimeSpan.Zero))),
+            UtcTimestamp.From(UtcInstant.From(new DateTimeOffset(to, TimeSpan.Zero))),
+            NonNegativeLong.From(PlainLong.From(Math.Max(0L, expectedRows))),
+            NonNegativeInt.From(PlainInt.From(Math.Max(0, counts[0].Int(K("source_count")).Value))),
+            NonNegativeLong.From(PlainLong.From(Math.Max(0L, counts[0].Long(K("project_count")).Value))),
+            Sha256Hex.From(PlainString.From(checksum)),
+            UtcTimestamp.From(UtcInstant.From(startedAt)),
+            PlainBool.True)
         {
-            HighWaterSnapshotId = Math.Max(existing?.HighWaterSnapshotId ?? 0, Math.Max(highWaterSnapshotId, newRows[0].Long("high_water"))),
-            Authoritative = true,
+            HighWaterSnapshotId = NonNegativeLong.From(PlainLong.From(Math.Max(existing?.HighWaterSnapshotId.Value ?? 0L, Math.Max(highWaterSnapshotId, newRows[0].Long(K("high_water")).Value)))),
+            Authoritative = PlainBool.True,
         };
         _archiveManifest = _archiveManifest with
         {
-            SchemaVersion = 2,
-            Partitions = _archiveManifest.Partitions.Where(value => value.PartitionId != partitionId).Append(partition)
-                .OrderBy(value => value.PartitionId, StringComparer.Ordinal).ToArray(),
+            SchemaVersion = NonNegativeInt.From(PlainInt.From(2)),
+            Partitions = _archiveManifest.Partitions.Where(value => value.PartitionId.Value != partitionId).Append(partition)
+                .OrderBy(value => value.PartitionId.Value, StringComparer.Ordinal).ToArray(),
         };
         await WriteManifestAtomicAsync(cancellationToken).ConfigureAwait(false);
         await _archiveCatalog.SyncAsync(_archiveManifest.Partitions, cancellationToken).ConfigureAwait(false);
@@ -466,12 +495,12 @@ public sealed partial class DuckDbAnalyticsProjection
         await SyncArchiveStateLocked(cancellationToken).ConfigureAwait(false);
         await PruneArchivedSnapshotsAsync(partition, from, to, cancellationToken).ConfigureAwait(false);
 
-        if (existing is not null && !string.Equals(existing.FileName, finalFileName, StringComparison.Ordinal))
+        if (existing is not null && !string.Equals(existing.FileName.Value, finalFileName, StringComparison.Ordinal))
         {
-            TryDelete(Path.Combine(_options.ArchiveDirectory, existing.FileName));
+            TryDelete(Path.Combine(_options.ArchiveDirectory, existing.FileName.Value));
         }
 
-        return addedRows;
+        return addedRows.Value;
     }
 
     private async Task PruneArchivedSnapshotsAsync(
@@ -480,12 +509,12 @@ public sealed partial class DuckDbAnalyticsProjection
         DateTime to,
         CancellationToken cancellationToken)
     {
-        if (!partition.Authoritative)
+        if (!partition.Authoritative.Value)
         {
             return;
         }
 
-        var path = Path.Combine(_options.ArchiveDirectory, partition.FileName);
+        var path = Path.Combine(_options.ArchiveDirectory, partition.FileName.Value);
         var lastSnapshotId = long.MinValue;
         while (true)
         {
@@ -502,8 +531,8 @@ public sealed partial class DuckDbAnalyticsProjection
                     ORDER BY snapshot_id
                     LIMIT $batchSize;
                     """;
-                command.Parameters.AddWithValue("$from", CanonicalTimestamp.FormatUtc(new DateTimeOffset(from, TimeSpan.Zero)));
-                command.Parameters.AddWithValue("$to", CanonicalTimestamp.FormatUtc(new DateTimeOffset(to, TimeSpan.Zero)));
+                command.Parameters.AddWithValue("$from", CanonicalTimestamp.FormatUtc(UtcInstant.From(new DateTimeOffset(from, TimeSpan.Zero))));
+                command.Parameters.AddWithValue("$to", CanonicalTimestamp.FormatUtc(UtcInstant.From(new DateTimeOffset(to, TimeSpan.Zero))));
                 command.Parameters.AddWithValue("$lastId", lastSnapshotId);
                 command.Parameters.AddWithValue("$batchSize", AnalyticsLimits.ProjectionBatchSize);
                 await using var reader = await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
@@ -513,7 +542,7 @@ public sealed partial class DuckDbAnalyticsProjection
                         reader.GetInt64(0),
                         reader.GetString(1),
                         reader.GetInt64(2),
-                        ProjectionFactMapper.ParseUtc(reader.GetString(3))
+                        ProjectionFactMapper.ParseUtc(PlainString.From(reader.GetString(3)))?.Value.UtcDateTime
                             ?? throw new InvalidDataException("A snapshot has an invalid observed_at_utc value."),
                         reader.GetString(4)));
                 }
@@ -558,7 +587,7 @@ public sealed partial class DuckDbAnalyticsProjection
                       AND p.observed_at = c.observed_at AND p.content_hash = c.content_hash
                 )
                 ORDER BY c.snapshot_id;
-                """, [new("$path", path)], AnalyticsLimits.ProjectionBatchSize).ConfigureAwait(false);
+                """, [new(NonEmptyString.From(PlainString.From("$path")), path)], AnalyticsLimits.ProjectionBatchSize).ConfigureAwait(false);
             if (archived.Count > 0)
             {
                 using var sqlite = _sqliteFactory.CreateConnection();
@@ -570,7 +599,7 @@ public sealed partial class DuckDbAnalyticsProjection
                 {
                     var name = "$snapshot" + index;
                     parameters.Add(name);
-                    delete.Parameters.AddWithValue(name, archived[index].Long("snapshot_id"));
+                    delete.Parameters.AddWithValue(name, archived[index].Long(K("snapshot_id")).Value);
                 }
 
                 delete.CommandText = $"DELETE FROM project_snapshots WHERE snapshot_id IN ({string.Join(',', parameters)});";
@@ -591,7 +620,7 @@ public sealed partial class DuckDbAnalyticsProjection
         _archiveErrorCode = null;
         if (!File.Exists(ManifestPath))
         {
-            _archiveManifest = new ArchiveManifest(2, []);
+            _archiveManifest = new ArchiveManifest(NonNegativeInt.From(PlainInt.From(2)), []);
             _archivePartitions = 0;
             return;
         }
@@ -599,7 +628,7 @@ public sealed partial class DuckDbAnalyticsProjection
         try
         {
             var manifest = JsonSerializer.Deserialize<ArchiveManifest>(File.ReadAllText(ManifestPath));
-            if (manifest is null || manifest.Partitions is null || manifest.SchemaVersion is not (1 or 2))
+            if (manifest is null || manifest.Partitions is null || manifest.SchemaVersion.Value is not (1 or 2))
             {
                 throw new InvalidDataException("Archive manifest schema is unsupported.");
             }
@@ -608,36 +637,31 @@ public sealed partial class DuckDbAnalyticsProjection
             foreach (var partition in manifest.Partitions)
             {
                 if (partition is null
-                    || string.IsNullOrWhiteSpace(partition.PartitionId)
-                    || partition.PartitionId.Length > 128
-                    || !partition.PartitionId.All(character => char.IsAsciiLetterOrDigit(character) || character is '_' or '-')
+                    || partition.PartitionId == default
+                    || partition.PartitionId.Value.Length > 128
+                    || !partition.PartitionId.Value.All(character => char.IsAsciiLetterOrDigit(character) || character is '_' or '-')
                     || !IsSafeArchiveFileName(partition)
-                    || partition.FromUtc >= partition.ToUtc
-                    || partition.RowCount < 0
-                    || partition.SourceCount < 0
-                    || partition.ProjectCount < 0
-                    || string.IsNullOrEmpty(partition.Sha256)
-                    || partition.Sha256.Length != 64
-                    || !partition.Sha256.All(Uri.IsHexDigit)
-                    || !partition.Verified
-                    || !partitionIds.Add(partition.PartitionId))
+                    || partition.FromUtc.Primitive.Value >= partition.ToUtc.Primitive.Value
+                    || partition.Sha256 == default
+                    || !partition.Verified.Value
+                    || !partitionIds.Add(partition.PartitionId.Value))
                 {
                     throw new InvalidDataException("Archive partition metadata is invalid.");
                 }
 
-                var path = Path.Combine(_options.ArchiveDirectory, partition.FileName);
+                var path = Path.Combine(_options.ArchiveDirectory, partition.FileName.Value);
                 if (!File.Exists(path))
                 {
                     throw new FileNotFoundException("A manifested Parquet partition is missing.", path);
                 }
             }
 
-            _archiveManifest = manifest with { SchemaVersion = 2 };
+            _archiveManifest = manifest with { SchemaVersion = NonNegativeInt.From(PlainInt.From(2)) };
             _archivePartitions = manifest.Partitions.Count;
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or JsonException or InvalidDataException or ArgumentException or NullReferenceException)
         {
-            _archiveManifest = new ArchiveManifest(2, []);
+            _archiveManifest = new ArchiveManifest(NonNegativeInt.From(PlainInt.From(2)), []);
             _archivePartitions = 0;
             _archiveErrorCode = "archive_manifest_invalid";
         }
@@ -656,10 +680,10 @@ public sealed partial class DuckDbAnalyticsProjection
 
     private async Task RecoverPartitionLocked(ArchivePartition partition, CancellationToken cancellationToken)
     {
-        var path = Path.Combine(_options.ArchiveDirectory, partition.FileName);
-        await VerifyParquetPartitionAsync(path, partition.RowCount, cancellationToken, partition.Authoritative).ConfigureAwait(false);
+        var path = Path.Combine(_options.ArchiveDirectory, partition.FileName.Value);
+        await VerifyParquetPartitionAsync(path, partition.RowCount.Value, cancellationToken, partition.Authoritative.Value).ConfigureAwait(false);
         var checksum = await HashFileAsync(path, cancellationToken).ConfigureAwait(false);
-        if (!string.Equals(checksum, partition.Sha256, StringComparison.OrdinalIgnoreCase))
+        if (!string.Equals(checksum, partition.Sha256.ToString(), StringComparison.OrdinalIgnoreCase))
         {
             throw new InvalidDataException("A manifested Parquet partition failed checksum verification.");
         }
@@ -677,14 +701,14 @@ public sealed partial class DuckDbAnalyticsProjection
             foreach (var partition in _archiveManifest.Partitions)
             {
                 cancellationToken.ThrowIfCancellationRequested();
-                var path = Path.Combine(_options.ArchiveDirectory, partition.FileName);
+                var path = Path.Combine(_options.ArchiveDirectory, partition.FileName.Value);
                 var checksum = await HashFileAsync(path, cancellationToken).ConfigureAwait(false);
-                if (!string.Equals(checksum, partition.Sha256, StringComparison.OrdinalIgnoreCase))
+                if (!string.Equals(checksum, partition.Sha256.ToString(), StringComparison.OrdinalIgnoreCase))
                 {
                     throw new InvalidDataException($"Archive partition '{partition.PartitionId}' failed checksum verification.");
                 }
 
-                await VerifyParquetPartitionAsync(path, partition.RowCount, cancellationToken, partition.Authoritative).ConfigureAwait(false);
+                await VerifyParquetPartitionAsync(path, partition.RowCount.Value, cancellationToken, partition.Authoritative.Value).ConfigureAwait(false);
             }
 
             return true;
@@ -695,7 +719,7 @@ public sealed partial class DuckDbAnalyticsProjection
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or DuckDBException or InvalidDataException)
         {
-            _archiveManifest = new ArchiveManifest(2, []);
+            _archiveManifest = new ArchiveManifest(NonNegativeInt.From(PlainInt.From(2)), []);
             _archivePartitions = 0;
             _archiveErrorCode = "archive_manifest_invalid";
             return false;
@@ -706,9 +730,9 @@ public sealed partial class DuckDbAnalyticsProjection
     {
         var described = await QueryRowsAsyncLocked(
             "DESCRIBE SELECT * FROM read_parquet($path);",
-            [new("$path", path)],
+            [new(NonEmptyString.From(PlainString.From("$path")), path)],
             64).ConfigureAwait(false);
-        return described.Select(column => column.Text("column_name"))
+        return described.Select(column => column.Text(K("column_name")).Value)
             .ToHashSet(StringComparer.OrdinalIgnoreCase);
     }
 
@@ -720,12 +744,12 @@ public sealed partial class DuckDbAnalyticsProjection
     {
         var described = await QueryRowsAsyncLocked(
             "DESCRIBE SELECT * FROM read_parquet($path);",
-            [new("$path", path)],
+            [new(NonEmptyString.From(PlainString.From("$path")), path)],
             64).ConfigureAwait(false);
         var schema = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         foreach (var column in described)
         {
-            schema[column.Text("column_name")] = column.Text("column_type");
+            schema[column.Text(K("column_name")).Value] = column.Text(K("column_type")).Value;
         }
 
         foreach (var (name, expectedType) in RequiredArchiveColumns)
@@ -772,19 +796,19 @@ public sealed partial class DuckDbAnalyticsProjection
                 VALUES ($id, $from, $to, $created) ON CONFLICT(partition_id) DO NOTHING;
                 """,
             [
-                new("$id", partition.PartitionId),
-                new("$from", partition.FromUtc.UtcDateTime),
-                new("$to", partition.ToUtc.UtcDateTime),
-                new("$created", partition.CreatedAtUtc.UtcDateTime),
+                new(NonEmptyString.From(PlainString.From("$id")), partition.PartitionId.Value),
+                new(NonEmptyString.From(PlainString.From("$from")), partition.FromUtc.Primitive.Value.UtcDateTime),
+                new(NonEmptyString.From(PlainString.From("$to")), partition.ToUtc.Primitive.Value.UtcDateTime),
+                new(NonEmptyString.From(PlainString.From("$created")), partition.CreatedAtUtc.Primitive.Value.UtcDateTime),
             ]).ConfigureAwait(false);
-            var path = Path.Combine(_options.ArchiveDirectory, partition.FileName);
+            var path = Path.Combine(_options.ArchiveDirectory, partition.FileName.Value);
             await ExecuteNonQueryLocked("""
                 INSERT INTO projection_archived_keys
                     (source_id, site_project_id, observed_at, content_hash)
                 SELECT source_id, site_project_id, observed_at, content_hash
                 FROM read_parquet($path)
                 ON CONFLICT DO NOTHING;
-                """, [new("$path", path)]).ConfigureAwait(false);
+                """, [new(NonEmptyString.From(PlainString.From("$path")), path)]).ConfigureAwait(false);
         }
 
         _archivePartitions = _archiveManifest.Partitions.Count;
@@ -800,7 +824,7 @@ public sealed partial class DuckDbAnalyticsProjection
     private async Task RebuildObservationViewLocked()
     {
         var partitionPaths = _archiveManifest.Partitions
-            .Select(partition => Path.Combine(_options.ArchiveDirectory, partition.FileName))
+            .Select(partition => Path.Combine(_options.ArchiveDirectory, partition.FileName.Value))
             .ToArray();
         string archiveSql;
         if (partitionPaths.Length == 0)
@@ -876,10 +900,10 @@ public sealed partial class DuckDbAnalyticsProjection
         var rows = new List<AnalyticsRow>(maximumRows);
         while (rows.Count < maximumRows && await reader.ReadAsync().ConfigureAwait(false))
         {
-            var values = new Dictionary<string, object?>(reader.FieldCount, StringComparer.Ordinal);
+            var values = new Dictionary<NonEmptyString, object?>(reader.FieldCount, EqualityComparer<NonEmptyString>.Default);
             for (var index = 0; index < reader.FieldCount; index++)
             {
-                values[reader.GetName(index)] = reader.IsDBNull(index) ? null : reader.GetValue(index);
+                values[K(reader.GetName(index))] = reader.IsDBNull(index) ? null : reader.GetValue(index);
             }
 
             rows.Add(new AnalyticsRow(values));
@@ -890,17 +914,17 @@ public sealed partial class DuckDbAnalyticsProjection
 
     private static bool IsSafeArchiveFileName(ArchivePartition partition)
     {
-        var simpleName = partition.PartitionId + ".parquet";
-        if (string.Equals(partition.FileName, simpleName, StringComparison.Ordinal))
+        var simpleName = partition.PartitionId.Value + ".parquet";
+        if (string.Equals(partition.FileName.Value, simpleName, StringComparison.Ordinal))
         {
             return true;
         }
 
-        var prefix = partition.PartitionId + ".";
-        return partition.FileName.StartsWith(prefix, StringComparison.Ordinal)
-            && partition.FileName.EndsWith(".parquet", StringComparison.Ordinal)
-            && partition.FileName.Length == prefix.Length + 16 + ".parquet".Length
-            && partition.FileName.AsSpan(prefix.Length, 16).ToArray().All(character =>
+        var prefix = partition.PartitionId.Value + ".";
+        return partition.FileName.Value.StartsWith(prefix, StringComparison.Ordinal)
+            && partition.FileName.Value.EndsWith(".parquet", StringComparison.Ordinal)
+            && partition.FileName.Value.Length == prefix.Length + 16 + ".parquet".Length
+            && partition.FileName.Value.AsSpan(prefix.Length, 16).ToArray().All(character =>
                 character is >= '0' and <= '9' or >= 'a' and <= 'f');
     }
 

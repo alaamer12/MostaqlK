@@ -1,5 +1,7 @@
 using System.Diagnostics;
 using MostaqlK.Services.Diagnostics;
+using MostaqlK.Types.Brands;
+using MostaqlK.Types.Primitives;
 
 namespace MostaqlK.Infrastructure.Notifications;
 
@@ -18,33 +20,43 @@ namespace MostaqlK.Infrastructure.Notifications;
 public static class NotificationUrlLauncher
 {
     /// <summary>
-    /// Opens <paramref name="url"/> in the system's default browser, logging the attempt and its
-    /// outcome under <paramref name="checkpoint"/> so a "button does not work" report can be traced
-    /// end-to-end in <c>interaction-log.txt</c>.
+    /// Validates raw <paramref name="url"/> into a <see cref="ProjectUrl"/> and opens it in the
+    /// system's default browser, logging the attempt and outcome under <paramref name="checkpoint"/>.
     /// </summary>
-    public static void OpenUrl(string url, string checkpoint)
+    public static void OpenUrl(PlainString url, NonEmptyString checkpoint)
     {
-        InteractionLogger.Mark($"{checkpoint}.OpenUrl", "A", new { Url = url });
-
-        if (string.IsNullOrWhiteSpace(url) || !Uri.TryCreate(url, UriKind.Absolute, out var uri))
+        if (!ProjectUrl.TryFrom(url, out var projectUrl))
         {
-            InteractionLogger.Mark($"{checkpoint}.OpenUrl", "B", new { Reason = "invalid-url", Url = url });
+            InteractionLogger.Mark(PlainString.From($"{checkpoint.Value}.OpenUrl"), PlainString.From("A"), new { Url = url.Value });
+            InteractionLogger.Mark(PlainString.From($"{checkpoint.Value}.OpenUrl"), PlainString.From("B"), new { Reason = "invalid-url", Url = url.Value });
             return;
         }
+
+        OpenUrl(projectUrl, checkpoint);
+    }
+
+    /// <summary>
+    /// Opens a validated <paramref name="url"/> in the system's default browser, logging the attempt
+    /// and its outcome under <paramref name="checkpoint"/>.
+    /// </summary>
+    public static void OpenUrl(ProjectUrl url, NonEmptyString checkpoint)
+    {
+        var rawUrl = url.ToString();
+        InteractionLogger.Mark(PlainString.From($"{checkpoint.Value}.OpenUrl"), PlainString.From("A"), new { Url = rawUrl });
 
         try
         {
 #if WINDOWS || MACCATALYST
-            Process.Start(new ProcessStartInfo(uri.AbsoluteUri) { UseShellExecute = true });
-            InteractionLogger.Mark($"{checkpoint}.OpenUrl", "C", new { Reason = "process-started", Url = url });
+            Process.Start(new ProcessStartInfo(new Uri(rawUrl, UriKind.Absolute).AbsoluteUri) { UseShellExecute = true });
+            InteractionLogger.Mark(PlainString.From($"{checkpoint.Value}.OpenUrl"), PlainString.From("C"), new { Reason = "process-started", Url = rawUrl });
 #else
-            _ = Microsoft.Maui.ApplicationModel.Launcher.Default.OpenAsync(uri);
-            InteractionLogger.Mark($"{checkpoint}.OpenUrl", "C", new { Reason = "launcher-opened", Url = url });
+            _ = Microsoft.Maui.ApplicationModel.Launcher.Default.OpenAsync(new Uri(rawUrl, UriKind.Absolute));
+            InteractionLogger.Mark(PlainString.From($"{checkpoint.Value}.OpenUrl"), PlainString.From("C"), new { Reason = "launcher-opened", Url = rawUrl });
 #endif
         }
         catch (Exception ex)
         {
-            InteractionLogger.Fault($"{checkpoint}.OpenUrl", ex, new { Url = url });
+            InteractionLogger.Fault(PlainString.From($"{checkpoint.Value}.OpenUrl"), ex, new { Url = rawUrl });
         }
     }
 }

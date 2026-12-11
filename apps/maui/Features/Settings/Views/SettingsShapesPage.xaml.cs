@@ -4,6 +4,7 @@ using MostaqlK.Services;
 using MostaqlK.Sources.Mostaql;
 using MostaqlK.Sources.Nafezly;
 using MostaqlK.Types.Brands;
+using MostaqlK.Types.Primitives;
 using MostaqlK.UI.PlatformComponents.SettingsRow;
 
 namespace MostaqlK.Features.Settings.Views;
@@ -36,9 +37,9 @@ public partial class SettingsShapesPage : ContentPage
     public SettingsShapesPage()
     {
         InitializeComponent();
-        var args = Environment.GetCommandLineArgs();
-        _shapeFilter = ParityLaunchFlags.ParityShape(args);
-        _stateFilter = ParityLaunchFlags.ParityStateFilter(args);
+        var args = Environment.GetCommandLineArgs().Select(static arg => PlainString.From(arg)).ToArray();
+        _shapeFilter = ParityLaunchFlags.ParityShape(args)?.Value;
+        _stateFilter = ParityLaunchFlags.ParityStateFilter(args)?.Value;
         Build();
     }
 
@@ -107,12 +108,12 @@ public partial class SettingsShapesPage : ContentPage
                 [
                     new Cell("صحيح — مفعّل", "valid",
                         Toggle("gallery.toggle.on", "تنبيهات هذه المنصة") with
-                        { HintAr = "لن تصلك تنبيهات من هذه المنصة أثناء الإيقاف" }, Value: true),
+                        { HintAr = S("لن تصلك تنبيهات من هذه المنصة أثناء الإيقاف") }, Value: true),
                     new Cell("صحيح — متوقف", "off",
                         Toggle("gallery.toggle.off", "تخطي المشاريع المغلقة"), Value: false),
                     new Cell("معطّل (لا تملكه هذه المنصة)", "disabled",
                         Toggle("gallery.toggle.disabled", "تجميع التنبيهات") with
-                        { HintAr = "متاح على مستوى النظام فقط" }, Value: true, Disabled: true),
+                        { HintAr = S("متاح على مستوى النظام فقط") }, Value: true, Disabled: true),
                 ]),
 
             new("numeric", "NumericBounded", "رقم ذو حدَّين",
@@ -121,8 +122,8 @@ public partial class SettingsShapesPage : ContentPage
                     new Cell("صحيح", "valid", Numeric("gallery.numeric.interval", "فاصل الفحص", "ثانية"), Value: 30),
                     new Cell("مقصوص عند الحد", "clamped", Numeric("gallery.numeric.clamped", "حد الطلبات", "طلب/دقيقة") with
                     {
-                        Max = 60,
-                        HintAr = "ضُبط تلقائيًا على الحد الأقصى (60)",
+                        Max = Pos(60),
+                        HintAr = S("ضُبط تلقائيًا على الحد الأقصى (60)"),
                         HintTone = SettingsHintTone.Brand,
                     }, Value: 60),
                     new Cell("خطأ — خارج المدى", "error", Numeric("gallery.numeric.error", "فاصل الفحص", "ثانية"),
@@ -136,7 +137,7 @@ public partial class SettingsShapesPage : ContentPage
                 [
                     new Cell("صحيح — معزول LTR", "valid",
                         Text("gallery.text.params", "معاملات البحث") with
-                        { HintAr = "تُضاف كما هي إلى رابط بحث المنصة" },
+                        { HintAr = S("تُضاف كما هي إلى رابط بحث المنصة") },
                         Value: "category=development&sort=latest"),
                     new Cell("خطأ — ترميز غير مقبول", "error", Text("gallery.text.error", "معاملات البحث"),
                         Value: "q=<script>", ErrorText: "الحرف \"<\" غير مسموح في روابط المنصات."),
@@ -154,7 +155,7 @@ public partial class SettingsShapesPage : ContentPage
                 [
                     new Cell("مرتبط", "valid",
                         Cookie("gallery.cookie.linked", "ارفع ملف ال cookies الخاص بك") with
-                        { SecondaryLabelAr = "إلغاء الربط", HintTone = SettingsHintTone.Success },
+                        { SecondaryLabelAr = S("إلغاء الربط"), HintTone = SettingsHintTone.Success },
                         ValueText: "جلسة محفوظة (24 كوكيز) — آخر تحديث 2026-10-27 09:14"),
                     new Cell("قيد التحقق", "busy",
                         Cookie("gallery.cookie.busy", "ارفع ملف ال cookies الخاص بك") with
@@ -162,11 +163,11 @@ public partial class SettingsShapesPage : ContentPage
                         ValueText: "جارٍ التحقق من الملف وتشفيره…", Disabled: true),
                     new Cell("فشل التحليل", "error",
                         Cookie("gallery.cookie.failed", "ارفع ملف ال cookies الخاص بك") with
-                        { ActionLabelAr = "أعد المحاولة" },
+                        { ActionLabelAr = S("أعد المحاولة") },
                         ErrorText: "لم يُعثر على أي كوكيز صالحة في الملف. صدّر الملف بصيغة Netscape من متصفحك."),
                     new Cell("نص متجاوز جزئيًا (نفذلي)", "overridden",
                         overriddenCookie with
-                        { HintAr = "نفس الشكل والقيم — النص فقط تجاوزته المنصة" },
+                        { HintAr = S("نفس الشكل والقيم — النص فقط تجاوزته المنصة") },
                         ValueText: null),
                 ]),
 
@@ -177,43 +178,43 @@ public partial class SettingsShapesPage : ContentPage
                         Platforms: SwitchItems(secondOn: true)),
                     new Cell("منصة معطّلة — الباقية مقفلة", "locked",
                         PlatformSwitches("gallery.switches.locked") with
-                        { HintAr = "منصة واحدة على الأقل يجب أن تبقى مفعّلة — لا يمكن إيقاف آخر منصة مفعّلة." },
+                        { HintAr = S("منصة واحدة على الأقل يجب أن تبقى مفعّلة — لا يمكن إيقاف آخر منصة مفعّلة.") },
                         Platforms: SwitchItems(secondOn: false)),
                 ]),
 
             new("stat", "ReadOnlyStat", "إحصاء + فعل", null, false,
                 [
                     new Cell("صحيح", "valid",
-                        new SettingsDescriptor("gallery.stat.archive", SettingsShape.ReadOnlyStat, SettingsScope.PerSource,
-                            "الأرشيف", "gallery", 0) { SecondaryLabelAr = "عرض", CommandName = "ViewArchive" },
+                        new SettingsDescriptor(K("gallery.stat.archive"), SettingsShape.ReadOnlyStat, SettingsScope.PerSource,
+                            S("الأرشيف"), S("gallery"), N(0)) { SecondaryLabelAr = S("عرض"), CommandName = S("ViewArchive") },
                         ValueText: "98 مشروعًا"),
                 ]),
 
             new("action", "ActionButton", "زر فعل", null, true,
                 [
                     new Cell("أساسي / شبحي", "valid",
-                        new SettingsDescriptor("gallery.action.save", SettingsShape.ActionButton, SettingsScope.Global,
-                            "حفظ التغييرات", "gallery", 0)
-                        { ActionLabelAr = "حفظ", SecondaryLabelAr = "إعادة تعيين", CommandName = "Save" }),
+                        new SettingsDescriptor(K("gallery.action.save"), SettingsShape.ActionButton, SettingsScope.Global,
+                            S("حفظ التغييرات"), S("gallery"), N(0))
+                        { ActionLabelAr = S("حفظ"), SecondaryLabelAr = S("إعادة تعيين"), CommandName = S("Save") }),
                     new Cell("معطّل (لا تغييرات)", "disabled",
-                        new SettingsDescriptor("gallery.action.saveDisabled", SettingsShape.ActionButton, SettingsScope.Global,
-                            "حفظ التغييرات", "gallery", 0) { ActionLabelAr = "حفظ", CommandName = "Save" },
+                        new SettingsDescriptor(K("gallery.action.saveDisabled"), SettingsShape.ActionButton, SettingsScope.Global,
+                            S("حفظ التغييرات"), S("gallery"), N(0)) { ActionLabelAr = S("حفظ"), CommandName = S("Save") },
                         Disabled: true),
                 ]),
 
             new("link", "LinkOut", "رابط خارجي", null, false,
                 [
                     new Cell("صحيح", "valid",
-                        new SettingsDescriptor("gallery.link.source", SettingsShape.LinkOut, SettingsScope.PerSource,
-                            "صفحة المنصة", "gallery", 0)
-                        { ActionLabelAr = "عرض في مستقل", CommandName = "OpenSource" }),
+                        new SettingsDescriptor(K("gallery.link.source"), SettingsShape.LinkOut, SettingsScope.PerSource,
+                            S("صفحة المنصة"), S("gallery"), N(0))
+                        { ActionLabelAr = S("عرض في مستقل"), CommandName = S("OpenSource") }),
                 ]),
 
             new("info", "InfoBanner", "تنويه", null, false,
                 [
                     new Cell("صحيح", "valid",
-                        new SettingsDescriptor("gallery.info.v1", SettingsShape.InfoBanner, SettingsScope.Global,
-                            "هذه إعدادات النسخة الأولى؛ التخصيص الذكي لكل منصة يصل لاحقًا.", "gallery", 0)),
+                        new SettingsDescriptor(K("gallery.info.v1"), SettingsShape.InfoBanner, SettingsScope.Global,
+                            S("هذه إعدادات النسخة الأولى؛ التخصيص الذكي لكل منصة يصل لاحقًا."), S("gallery"), N(0))),
                 ]),
 
             // The mockup renders this shape AS its own section head, so the section has no pad.
@@ -245,37 +246,44 @@ public partial class SettingsShapesPage : ContentPage
             new("file", "FilePicker", "اختيار ملف", "اسم الملف فقط يظهر؛ المحتوى لا يُنسخ لأي مكان.", true,
                 [
                     new Cell("ملف مختار", "valid",
-                        new SettingsDescriptor("gallery.file.picked", SettingsShape.FilePicker, SettingsScope.PerSource,
-                            "ملف الجلسة", "gallery", 0) { SecondaryLabelAr = "تغيير", CommandName = "PickFile" },
+                        new SettingsDescriptor(K("gallery.file.picked"), SettingsShape.FilePicker, SettingsScope.PerSource,
+                            S("ملف الجلسة"), S("gallery"), N(0)) { SecondaryLabelAr = S("تغيير"), CommandName = S("PickFile") },
                         ValueText: "cookies.txt"),
                     new Cell("فارغ", "empty",
-                        new SettingsDescriptor("gallery.file.empty", SettingsShape.FilePicker, SettingsScope.PerSource,
-                            "ملف الجلسة", "gallery", 0)
-                        { HintAr = "لم يُختر ملف بعد", ActionLabelAr = "اختيار ملف…", CommandName = "PickFile" }),
+                        new SettingsDescriptor(K("gallery.file.empty"), SettingsShape.FilePicker, SettingsScope.PerSource,
+                            S("ملف الجلسة"), S("gallery"), N(0))
+                        { HintAr = S("لم يُختر ملف بعد"), ActionLabelAr = S("اختيار ملف…"), CommandName = S("PickFile") }),
                 ]),
         ];
     }
 
+    private static NonEmptyString S(string value) => NonEmptyString.From(PlainString.From(value));
+    private static PlainString P(string value) => PlainString.From(value);
+    private static SettingKey K(string value) => SettingKey.From(PlainString.From(value));
+    private static NonNegativeInt N(int value) => NonNegativeInt.From(PlainInt.From(value));
+    private static PositiveInt Pos(int value) => PositiveInt.From(PlainInt.From(value));
+    private static FilterFacetOption Opt(string value, string labelAr) => new(FilterFacetValue.From(PlainString.From(value)), S(labelAr));
+
     private static SettingsDescriptor Toggle(string key, string label) =>
-        new(key, SettingsShape.Toggle, SettingsScope.PerSource, label, "gallery", 0) { Value = SettingsValueKind.Bool };
+        new(K(key), SettingsShape.Toggle, SettingsScope.PerSource, S(label), S("gallery"), N(0)) { Value = SettingsValueKind.Bool };
 
     private static SettingsDescriptor Numeric(string key, string label, string unit) =>
-        new(key, SettingsShape.NumericBounded, SettingsScope.PerSource, label, "gallery", 0)
-        { Min = 10, Max = 3600, UnitAr = unit, Value = SettingsValueKind.Int, Validation = SettingsValidationKind.IntRange };
+        new(K(key), SettingsShape.NumericBounded, SettingsScope.PerSource, S(label), S("gallery"), N(0))
+        { Min = N(10), Max = Pos(3600), UnitAr = S(unit), Value = SettingsValueKind.Int, Validation = SettingsValidationKind.IntRange };
 
     private static SettingsDescriptor Text(string key, string label) =>
-        new(key, SettingsShape.TextEntry, SettingsScope.PerSource, label, "gallery", 0)
-        { Value = SettingsValueKind.String, IsLtr = true };
+        new(K(key), SettingsShape.TextEntry, SettingsScope.PerSource, S(label), S("gallery"), N(0))
+        { Value = SettingsValueKind.String, IsLtr = PlainBool.True };
 
     private static SettingsDescriptor Cookie(string key, string label) =>
-        new(key, SettingsShape.CookieEditor, SettingsScope.PerSource, label, "gallery", 0)
-        { ActionLabelAr = "رفع ملف", AutomationId = key };
+        new(K(key), SettingsShape.CookieEditor, SettingsScope.PerSource, S(label), S("gallery"), N(0))
+        { ActionLabelAr = S("رفع ملف"), AutomationId = P(key) };
 
     private static SettingsDescriptor PlatformSwitches(string key) =>
-        new(key, SettingsShape.PlatformSwitches, SettingsScope.Global, "المنصات", "gallery", 0)
+        new(K(key), SettingsShape.PlatformSwitches, SettingsScope.Global, S("المنصات"), S("gallery"), N(0))
         {
-            HintAr = "منصة واحدة على الأقل يجب أن تبقى مفعّلة. الإيقاف يوقف الفحص والإثراء والتنبيهات فقط — المشاريع المحفوظة والتنقّل والروابط تبقى كما هي.",
-            AutomationId = key,
+            HintAr = S("منصة واحدة على الأقل يجب أن تبقى مفعّلة. الإيقاف يوقف الفحص والإثراء والتنبيهات فقط — المشاريع المحفوظة والتنقّل والروابط تبقى كما هي."),
+            AutomationId = P(key),
         };
 
     /// <summary>
@@ -293,34 +301,34 @@ public partial class SettingsShapesPage : ContentPage
         return sources.Select((source, index) => new SettingsPlatformSwitchItem(
             source.Id,
             source.DisplayNameAr,
-            flags[index],
-            IsLocked: flags[index] && enabledCount == 1,
-            AutomationId: $"Settings_PlatformSwitch_{source.Id.ToString()}")).ToList();
+            PlainBool.From(flags[index]),
+            PlainBool.From(flags[index] && enabledCount == 1),
+            P($"Settings_PlatformSwitch_{source.Id.ToString()}"))).ToList();
     }
 
     private static SettingsDescriptor GroupingMode(string key) =>
-        new(key, SettingsShape.EnumPicker, SettingsScope.Global, "نمط التجميع", "gallery", 0)
+        new(K(key), SettingsShape.EnumPicker, SettingsScope.Global, S("نمط التجميع"), S("gallery"), N(0))
         {
             Value = SettingsValueKind.Enum,
-            Options = [new("platform", "حسب المنصة"), new("batch", "دفعة واحدة"), new("single", "فردي")],
+            Options = [Opt("platform", "حسب المنصة"), Opt("batch", "دفعة واحدة"), Opt("single", "فردي")],
         };
 
     private static SettingsDescriptor RateSlider(string key, string label) =>
-        new(key, SettingsShape.Slider, SettingsScope.PerSource, label, "gallery", 0)
-        { Min = 1, Max = 60, Value = SettingsValueKind.Int };
+        new(K(key), SettingsShape.Slider, SettingsScope.PerSource, S(label), S("gallery"), N(0))
+        { Min = N(1), Max = Pos(60), Value = SettingsValueKind.Int };
 
     private static SettingsDescriptor Skills(string key) =>
-        new(key, SettingsShape.MultiChoiceChips, SettingsScope.PerSource, "المهارات المتابَعة", "gallery", 0)
+        new(K(key), SettingsShape.MultiChoiceChips, SettingsScope.PerSource, S("المهارات المتابَعة"), S("gallery"), N(0))
         {
             Value = SettingsValueKind.String,
-            Options = [new("web", "تطوير الويب"), new("design", "تصميم جرافيك"), new("content", "كتابة محتوى")],
+            Options = [Opt("web", "تطوير الويب"), Opt("design", "تصميم جرافيك"), Opt("content", "كتابة محتوى")],
         };
 
     private static SettingsDescriptor Appearance(string key) =>
-        new(key, SettingsShape.SegmentedButtons, SettingsScope.Global, "المظهر", "gallery", 0)
+        new(K(key), SettingsShape.SegmentedButtons, SettingsScope.Global, S("المظهر"), S("gallery"), N(0))
         {
             Value = SettingsValueKind.Enum,
-            Options = [new("light", "فاتح"), new("dark", "داكن"), new("auto", "تلقائي")],
+            Options = [Opt("light", "فاتح"), Opt("dark", "داكن"), Opt("auto", "تلقائي")],
         };
 
     /// <summary>
@@ -330,7 +338,7 @@ public partial class SettingsShapesPage : ContentPage
     private static SettingsDescriptor ComposedCookieRow()
     {
         var composed = SettingsCatalog.Compose(NafezlySource.Instance, [new CookieLabelOverride()]);
-        return composed.Descriptors.FirstOrDefault(d => d.Key == "session-cookie")
+        return composed.Descriptors.FirstOrDefault(d => d.Key.AsPlain().Value == "session-cookie")
             ?? Cookie("session-cookie", "ارفع ملف ال cookies الخاص بك لموقع نفذلي");
     }
 
@@ -342,7 +350,7 @@ public partial class SettingsShapesPage : ContentPage
 
         public IReadOnlyList<SettingsDescriptorPatch> Overrides =>
         [
-            new("session-cookie") { LabelAr = "ارفع ملف ال cookies الخاص بك لموقع نفذلي" },
+            new(K("session-cookie")) { LabelAr = S("ارفع ملف ال cookies الخاص بك لموقع نفذلي") },
         ];
     }
 
@@ -429,10 +437,10 @@ public partial class SettingsShapesPage : ContentPage
     private static BrandTokenSet MostaqlBrands => MostaqlSource.Instance.Brands;
     private static BrandTokenSet NafezlyBrands => NafezlySource.Instance.Brands;
 
-    private static Color MostaqlBrush => Color.FromArgb(IsDark ? MostaqlBrands.BrandDark : MostaqlBrands.Brand);
-    private static Color MostaqlOnBrush => Color.FromArgb(IsDark ? MostaqlBrands.OnBrandDark : MostaqlBrands.OnBrand);
-    private static Color NafezlyBrush => Color.FromArgb(IsDark ? NafezlyBrands.BrandDark : NafezlyBrands.Brand);
-    private static Color NafezlyOnBrush => Color.FromArgb(NafezlyBrands.OnBrand);
+    private static Color MostaqlBrush => Color.FromArgb((IsDark ? MostaqlBrands.BrandDark : MostaqlBrands.Brand).ToString());
+    private static Color MostaqlOnBrush => Color.FromArgb((IsDark ? MostaqlBrands.OnBrandDark : MostaqlBrands.OnBrand).ToString());
+    private static Color NafezlyBrush => Color.FromArgb((IsDark ? NafezlyBrands.BrandDark : NafezlyBrands.Brand).ToString());
+    private static Color NafezlyOnBrush => Color.FromArgb(NafezlyBrands.OnBrand.ToString());
 
     /// <summary>Which tile is lit: the source the app actually launched with (the harness passes <c>--source-id</c>).
     /// Compared as <see cref="SourceId"/>, never as a string literal — the shared-code gate forbids the latter.</summary>
@@ -620,15 +628,16 @@ public partial class SettingsShapesPage : ContentPage
 
     private View Row(Cell cell)
     {
+        var keyText = cell.Descriptor.Key.AsPlain().Value;
         if (cell.Value is not null)
         {
-            _store[cell.Descriptor.Key] = cell.Value;
+            _store[keyText] = cell.Value;
         }
 
         var row = new SettingsRowViewModel(
             cell.Descriptor,
-            read: () => _store.TryGetValue(cell.Descriptor.Key, out var v) ? v : cell.Descriptor.DefaultLiteral,
-            write: v => _store[cell.Descriptor.Key] = v,
+            read: () => _store.TryGetValue(keyText, out var v) ? v : cell.Descriptor.DefaultLiteral?.Value,
+            write: v => _store[keyText] = v,
             valueText: cell.ValueText)
         {
             ShowTopDivider = false,

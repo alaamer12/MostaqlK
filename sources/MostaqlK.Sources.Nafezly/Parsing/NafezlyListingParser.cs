@@ -3,6 +3,8 @@ using HtmlAgilityPack;
 using MostaqlK.Core.Formatting;
 using MostaqlK.Core.Parsing;
 using MostaqlK.Models;
+using MostaqlK.Types.Brands;
+using MostaqlK.Types.Primitives;
 
 namespace MostaqlK.Sources.Nafezly.Parsing;
 
@@ -27,29 +29,29 @@ public static class NafezlyListingParser
 
     // Naive state colours are ignored — the manifest is explicit that only the scraped TEXT is the
     // truth (contract §7); this set only documents the observed vocabulary and a defensive مغلق.
-    internal static readonly IReadOnlyList<string> StateVocabulary = ["مفتوح", "تحت التنفيذ", "مكتمل", "مغلق"];
+    internal static IReadOnlyList<NonEmptyString> StateVocabulary => NafezlyStates.All;
 
     private static readonly Regex ProjectIdRegex =
-        new(S.ProjectIdUrlPattern, RegexOptions.Compiled);
+        new(S.ProjectIdUrlPattern.Value, RegexOptions.Compiled);
 
-    public static IReadOnlyList<ProjectSummary> Parse(string html)
+    public static IReadOnlyList<ProjectSummary> Parse(PlainString html)
     {
-        if (string.IsNullOrWhiteSpace(html))
+        if (html.IsNullOrWhiteSpace)
         {
-            throw NafezlyParseErrors.EmptyHtml(nameof(NafezlyListingParser));
+            throw NafezlyParseErrors.EmptyHtml(NonEmptyString.From(PlainString.From(nameof(NafezlyListingParser))));
         }
 
         var doc = new HtmlDocument();
-        doc.LoadHtml(html);
+        doc.LoadHtml(html.Value);
         var root = doc.DocumentNode;
 
         var summaries = new List<ProjectSummary>();
         var seenIds = new HashSet<long>();
 
-        foreach (var row in HtmlStructureEngine.SelectByClassContains(root, "div", S.ListingRowClass))
+        foreach (var row in HtmlStructureEngine.SelectByClassContains(root, PlainString.From("div"), PlainString.From(S.ListingRowClass.Value)))
         {
             var summary = ParseRow(row);
-            if (summary is not null && summary.ProjectId > 0 && seenIds.Add(summary.ProjectId))
+            if (summary is not null && summary.ProjectId.Primitive.Value > 0 && seenIds.Add(summary.ProjectId.Primitive.Value))
             {
                 summaries.Add(summary);
             }
@@ -63,7 +65,7 @@ public static class NafezlyListingParser
             {
                 var href = link.GetAttributeValue("href", string.Empty);
                 var id = ExtractProjectIdFromUrl(href);
-                var title = HtmlStructureEngine.Normalize(HtmlEntity.DeEntitize(link.InnerText));
+                var title = HtmlStructureEngine.Normalize(PlainString.From(HtmlEntity.DeEntitize(link.InnerText))).Value;
                 if (id <= 0 || string.IsNullOrWhiteSpace(title) || !seenIds.Add(id))
                 {
                     continue;
@@ -71,10 +73,10 @@ public static class NafezlyListingParser
 
                 summaries.Add(new ProjectSummary
                 {
-                    ProjectId = id,
-                    Title = title,
-                    Url = href,
-                    DiscoveredAt = DateTimeOffset.UtcNow,
+                    ProjectId = SiteProjectId.From(PlainLong.From(id)),
+                    Title = ProjectTitle.From(PlainString.From(title)),
+                    Url = ResolveProjectUrl(href),
+                    DiscoveredAt = UtcTimestamp.Now(),
                 });
             }
         }
@@ -97,15 +99,14 @@ public static class NafezlyListingParser
 
         var href = titleLink.GetAttributeValue("href", string.Empty);
         var projectId = ExtractProjectIdFromUrl(href);
-        var title = HtmlStructureEngine.Normalize(HtmlEntity.DeEntitize(titleLink.InnerText));
+        var title = HtmlStructureEngine.Normalize(PlainString.From(HtmlEntity.DeEntitize(titleLink.InnerText))).Value;
         if (projectId <= 0 || string.IsNullOrWhiteSpace(title))
         {
             return null;
         }
 
         // Snippet / brief (h3.naskh, truncated to the visible card height).
-        var brief = HtmlStructureEngine.Normalize(
-            HtmlEntity.DeEntitize(row.SelectSingleNode($".//*[contains(concat(' ', normalize-space(@class), ' '), ' {S.ListingBriefClass} ')]")?.InnerText ?? string.Empty));
+        var brief = HtmlStructureEngine.Normalize(PlainString.From(HtmlEntity.DeEntitize(row.SelectSingleNode($".//*[contains(concat(' ', normalize-space(@class), ' '), ' {S.ListingBriefClass} ')]")?.InnerText ?? string.Empty))).Value;
 
         // Meta-column facts, each located by its FontAwesome icon and read from the wrapping text span.
         var budget = MetaIconText(row, "fa-usd-circle");
@@ -122,32 +123,42 @@ public static class NafezlyListingParser
         // first, the name second). Take the one that carries text, then read the country from the
         // same block; the row-wide fallback handles a future markup that drops the wrapper div.
         var ownerNameAnchor = row.SelectSingleNode(".//a[@data-profile-role='owner' and not(img)]");
-        var ownerName = HtmlStructureEngine.Normalize(HtmlEntity.DeEntitize(ownerNameAnchor?.InnerText ?? string.Empty));
+        var ownerName = HtmlStructureEngine.Normalize(PlainString.From(HtmlEntity.DeEntitize(ownerNameAnchor?.InnerText ?? string.Empty))).Value;
         var clientMeta = ExtractOwnerCountry(ownerNameAnchor);
 
-        var (proposalNum, proposalText) = ArabicProposalParser.Parse(proposals);
-        var publishNum = IsRelativeTime(publish) ? ArabicRelativeTime.ParseRelativeNumber(publish) : 0;
+        var (proposalCount, proposalText) = ArabicProposalParser.Parse(PlainString.From(proposals));
+        var publishNum = IsRelativeTime(publish) ? ArabicRelativeTime.ParseRelativeNumber(PlainString.From(publish)) : NonNegativeInt.Zero;
 
         return new ProjectSummary
         {
-            ProjectId = projectId,
-            Title = title,
-            Url = href,
-            Description = brief,
-            ClientName = ownerName,
-            ClientMeta = string.IsNullOrEmpty(clientMeta) ? null : clientMeta,
-            Budget = string.IsNullOrEmpty(budget) ? null : budget,
-            ProjectStatus = string.IsNullOrEmpty(status) ? null : status,
-            ProposalCount = proposalNum,
-            ProposalCountText = proposalText ?? proposals,
+            ProjectId = SiteProjectId.From(PlainLong.From(projectId)),
+            Title = ProjectTitle.From(PlainString.From(title)),
+            Url = ResolveProjectUrl(href),
+            Description = PlainString.From(brief),
+            ClientName = PlainString.From(ownerName),
+            ClientMeta = ToNonEmpty(clientMeta),
+            Budget = ToNonEmpty(budget),
+            ProjectStatus = ToNonEmpty(status),
+            ProposalCount = proposalCount,
+            ProposalCountText = proposalText.IsEmpty ? PlainString.From(proposals) : proposalText,
             PublishTimeNumber = publishNum,
-            PublishTimeText = publish,
+            PublishTimeText = PlainString.From(publish),
             // DeliveryDays stays null on the listing (the detail page supplies the authoritative
             // JSON-LD workHours); the duration text is not a structured day count here.
             DeliveryDays = null,
-            DiscoveredAt = DateTimeOffset.UtcNow,
+            DiscoveredAt = UtcTimestamp.Now(),
         };
     }
+
+    private static NonEmptyString? ToNonEmpty(string? value) =>
+        value is not null && NonEmptyString.TryFrom(PlainString.From(value), out var nonEmpty)
+            ? nonEmpty
+            : null;
+
+    private static ProjectUrl ResolveProjectUrl(string href) =>
+        ProjectUrl.TryFrom(PlainString.From(href), out var parsed)
+            ? parsed
+            : ProjectUrl.From(NafezlySource.Instance.BuildAbsoluteUrl(PlainString.From(href)).Primitive);
 
     /// <summary>
     /// Reads one meta-column fact: the nafezly markup nests an empty icon <c>&lt;span class="fal fa-ballot"&gt;</c>
@@ -163,7 +174,7 @@ public static class NafezlyListingParser
             return string.Empty;
         }
 
-        return HtmlStructureEngine.Normalize(HtmlEntity.DeEntitize(container.InnerText));
+        return HtmlStructureEngine.Normalize(PlainString.From(HtmlEntity.DeEntitize(container.InnerText))).Value;
     }
 
     /// <summary>
@@ -180,11 +191,11 @@ public static class NafezlyListingParser
         var container = icon?.ParentNode;
         return container is null
             ? string.Empty
-            : HtmlStructureEngine.Normalize(HtmlEntity.DeEntitize(container.InnerText));
+            : HtmlStructureEngine.Normalize(PlainString.From(HtmlEntity.DeEntitize(container.InnerText))).Value;
     }
 
     private static bool IsRelativeTime(string text) =>
-        !string.IsNullOrEmpty(text) && Profile.RelativeTimeWords.Any(word => text.Contains(word, StringComparison.Ordinal));
+        !string.IsNullOrEmpty(text) && Profile.RelativeTimeWords.Any(word => text.Contains(word.Value, StringComparison.Ordinal));
 
     /// <summary>
     /// Nafezly project URLs are "https://nafezly.com/project/{id}-{arabic-slug}". The id is the first
@@ -217,24 +228,30 @@ public static class NafezlyListingParser
     /// disabled prev is a <c>&lt;span&gt;</c> (no <c>a</c>), so it reads back as null. Newest-first
     /// ordering means the feed itself does not depend on this — it is exposed for the paging seam.
     /// </summary>
-    public static (string? Prev, string? Next) ParsePagination(string html)
+    public static (HttpUrl? Prev, HttpUrl? Next) ParsePagination(PlainString html)
     {
-        if (string.IsNullOrWhiteSpace(html))
+        if (html.IsNullOrWhiteSpace)
         {
             return (null, null);
         }
 
         var doc = new HtmlDocument();
-        doc.LoadHtml(html);
+        doc.LoadHtml(html.Value);
         var root = doc.DocumentNode;
 
-        string? Read(string rel)
+        HttpUrl? Read(string rel)
         {
             var link = root.SelectSingleNode($"//ul[contains(@class, 'pagination')]//a[@rel='{rel}']");
             var href = link?.GetAttributeValue("href", string.Empty);
             // Attribute values arrive HTML-entity-encoded (&amp;amp; between facets) — the crawl
             // feeds these back as request URLs, so decode before returning (stress-audit P1).
-            return string.IsNullOrEmpty(href) ? null : HtmlEntity.DeEntitize(href);
+            if (string.IsNullOrEmpty(href))
+            {
+                return null;
+            }
+
+            var decoded = HtmlEntity.DeEntitize(href);
+            return HttpUrl.TryFrom(PlainString.From(decoded), out var url) ? url : null;
         }
 
         return (Read("prev"), Read("next"));

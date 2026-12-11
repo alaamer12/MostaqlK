@@ -3,6 +3,8 @@ using System.Globalization;
 using System.IO;
 using System.Text;
 using MostaqlK.Core.Sources;
+using MostaqlK.Types.Brands;
+using MostaqlK.Types.Primitives;
 
 namespace MostaqlK.Core.Notifications;
 
@@ -45,10 +47,10 @@ public static class ToastAssets
     /// </param>
     public static ToastBrandVisual For(
         ISourceDescriptor? descriptor,
-        string? cacheDirectory,
-        string? baseLogoFileUri,
-        string? contentRoot = null,
-        string? appLogoPath = null)
+        FilePathBrand? cacheDirectory,
+        NonEmptyString? baseLogoFileUri,
+        FilePathBrand? contentRoot = null,
+        FilePathBrand? appLogoPath = null)
     {
         if (descriptor is null)
         {
@@ -57,12 +59,12 @@ public static class ToastAssets
 
         try
         {
-            if (string.IsNullOrWhiteSpace(cacheDirectory))
+            if (cacheDirectory is not { } cacheDir)
             {
                 return ToastBrandVisual.Neutral(baseLogoFileUri);
             }
 
-            if (!TryResolveRamp(descriptor, out var rampTop, out var rampBottom))
+            if (!TryResolveRamp(descriptor, out var rampTop, out var rampBottom).Value)
             {
                 // A palette that does not parse is a data bug worth seeing, but not worth a lost toast.
                 return ToastBrandVisual.Neutral(baseLogoFileUri);
@@ -71,12 +73,12 @@ public static class ToastAssets
             // The band is authored artwork, not something we generate: the hero area is a fixed region
             // the shell stretches any image to fill, so only artwork cut to its ratio is safe.
             var hero = FindBanner(contentRoot, descriptor);
-            var badge = TryBuildBadge(cacheDirectory, descriptor, rampTop, rampBottom, contentRoot, appLogoPath);
+            var badge = TryBuildBadge(cacheDir.ToString(), descriptor, rampTop, rampBottom, contentRoot, appLogoPath);
 
             // CircleLogo stays false for our own art: the badge already draws its plate as a circle and
             // lets the app's mark hang off the edge, which is precisely what cropping to a circle would
             // slice away. The flag is still what the shell would do to a logo we did not compose.
-            return new ToastBrandVisual(badge ?? baseLogoFileUri, hero, CircleLogo: false);
+            return new ToastBrandVisual(badge ?? baseLogoFileUri, hero, PlainBool.False);
         }
         catch (IOException)
         {
@@ -97,7 +99,7 @@ public static class ToastAssets
     /// <c>BrandSoft</c> is deliberately not used — it is near-white, which read as a stripe through the
     /// middle of the band.
     /// </summary>
-    public static bool TryResolveRamp(
+    public static PlainBool TryResolveRamp(
         ISourceDescriptor descriptor,
         out BrandImageEncoder.Rgb top,
         out BrandImageEncoder.Rgb bottom)
@@ -105,8 +107,9 @@ public static class ToastAssets
         var brands = descriptor.Brands;
         top = default;
         bottom = default;
-        return BrandImageEncoder.TryParseColorHex(brands.BrandInkDark, out top)
-            && BrandImageEncoder.TryParseColorHex(brands.BrandDark, out bottom);
+        return PlainBool.From(
+            BrandImageEncoder.TryParseColorHex(brands.BrandInkDark, out top).Value
+            && BrandImageEncoder.TryParseColorHex(brands.BrandDark, out bottom).Value);
     }
 
     /// <summary>The one definition of what a source's badge is made of, shared by the app and by the harness a human uses to judge the art.</summary>
@@ -114,7 +117,7 @@ public static class ToastAssets
         ISourceDescriptor descriptor,
         BrandRaster? glyph,
         BrandRaster? mark) =>
-        TryResolveRamp(descriptor, out var top, out var bottom)
+        TryResolveRamp(descriptor, out var top, out var bottom).Value
             ? new BrandBadgeArt(top, bottom, glyph, mark)
             : null;
 
@@ -122,20 +125,21 @@ public static class ToastAssets
     /// Decodes the platform mark a module ships, or null. Public so the harness that lets a human
     /// judge these images composes them with the same rules the app runs, rather than a copy of them.
     /// </summary>
-    public static BrandRaster? ResolveGlyph(ISourceDescriptor descriptor, string? contentRoot) =>
-        LoadRaster(FindTile(contentRoot, descriptor.RailIconImageName));
+    public static BrandRaster? ResolveGlyph(ISourceDescriptor descriptor, FilePathBrand? contentRoot) =>
+        LoadRaster(FindTile(contentRoot, descriptor.RailIconImageName.ToString()));
 
     /// <summary>Reads and decodes one PNG file, tolerating anything wrong with either.</summary>
-    public static BrandRaster? LoadRaster(string? path)
+    public static BrandRaster? LoadRaster(FilePathBrand? path)
     {
-        if (string.IsNullOrWhiteSpace(path))
+        if (path is not { } filePath)
         {
             return null;
         }
 
         try
         {
-            return File.Exists(path) ? BrandImageDecoder.TryDecode(File.ReadAllBytes(path)) : null;
+            string raw = filePath.ToString();
+            return File.Exists(raw) ? BrandImageDecoder.TryDecode(File.ReadAllBytes(raw)) : null;
         }
         catch (IOException)
         {
@@ -148,18 +152,18 @@ public static class ToastAssets
     }
 
     /// <summary>The baked tile path for a module's mark, or null when it is not on disk.</summary>
-    public static string? ResolveGlyphPath(ISourceDescriptor descriptor, string? contentRoot) =>
-        FindTile(contentRoot, descriptor.RailIconImageName);
+    public static FilePathBrand? ResolveGlyphPath(ISourceDescriptor descriptor, FilePathBrand? contentRoot) =>
+        FindTile(contentRoot, descriptor.RailIconImageName.ToString());
 
-    private static string? TryBuildBadge(
+    private static NonEmptyString? TryBuildBadge(
         string cacheDirectory,
         ISourceDescriptor descriptor,
         BrandImageEncoder.Rgb rampTop,
         BrandImageEncoder.Rgb rampBottom,
-        string? contentRoot,
-        string? appLogoPath)
+        FilePathBrand? contentRoot,
+        FilePathBrand? appLogoPath)
     {
-        var glyphFile = FindTile(contentRoot, descriptor.RailIconImageName);
+        var glyphFile = FindTile(contentRoot, descriptor.RailIconImageName.ToString());
         if (glyphFile is null)
         {
             // No platform mark to place means no reason to override the app's own logo.
@@ -177,13 +181,13 @@ public static class ToastAssets
         // The fingerprint covers the inputs, not just the colors: re-baking a module's icon changes
         // the file's size or timestamp and therefore the name, so a stale badge cannot outlive it.
         var token = Fnv1aHex(string.Concat(
-            "badge|", BrandBadge.ArtRecipeVersion.ToString(CultureInfo.InvariantCulture), "|",
+            "badge|", BrandBadge.ArtRecipeVersion.Value.ToString(CultureInfo.InvariantCulture), "|",
             rampTop.ToString(), "|", rampBottom.ToString(),
-            "|", Stamp(glyphFile), "|", Stamp(appLogoPath), "|", BrandBadge.DefaultSizePx.ToString(CultureInfo.InvariantCulture)));
+            "|", Stamp(glyphFile?.ToString()), "|", Stamp(appLogoPath?.ToString()), "|", BrandBadge.DefaultSizePx.Value.ToString(CultureInfo.InvariantCulture)));
         var path = Path.Combine(cacheDirectory, $"badge_{descriptor.Id.ToString()}_{token}.png");
         if (IsCached(path))
         {
-            return ToastBranding.ToFileUri(path);
+            return ToastBranding.ToFileUri(FilePathBrand.From(PlainString.From(path)));
         }
 
         var rgba = BrandBadge.TryBuild(new BrandBadgeArt(rampTop, rampBottom, glyph, mark));
@@ -192,7 +196,8 @@ public static class ToastAssets
             return null;
         }
 
-        var bytes = BrandImageEncoder.EncodeRgba(BrandBadge.DefaultSizePx, BrandBadge.DefaultSizePx, rgba);
+        var size = BrandBadge.DefaultSizePx;
+        var bytes = BrandImageEncoder.EncodeRgba(size, size, rgba);
         return bytes.Length == 0 ? null : WriteAndLocate(path, bytes);
     }
 
@@ -205,17 +210,19 @@ public static class ToastAssets
     /// module's banner file is absent — <c>BrandIconContract</c> makes that a build failure rather than
     /// a runtime state, but a hand-deleted file must cost the user a band, not the notification.
     /// </summary>
-    private static string? FindBanner(string? contentRoot, ISourceDescriptor descriptor)
+    private static NonEmptyString? FindBanner(FilePathBrand? contentRoot, ISourceDescriptor descriptor)
     {
-        if (string.IsNullOrWhiteSpace(contentRoot))
+        if (contentRoot is not { } root)
         {
             return null;
         }
 
         try
         {
-            var path = Path.Combine(contentRoot, "Resources", "Images", $"{descriptor.ToastBannerImageName}.png");
-            return File.Exists(path) && new FileInfo(path).Length > 0 ? ToastBranding.ToFileUri(path) : null;
+            var path = Path.Combine(root.ToString(), "Resources", "Images", $"{descriptor.ToastBannerImageName.ToString()}.png");
+            return File.Exists(path) && new FileInfo(path).Length > 0
+                ? ToastBranding.ToFileUri(FilePathBrand.From(PlainString.From(path)))
+                : null;
         }
         catch (ArgumentException)
         {
@@ -227,25 +234,26 @@ public static class ToastAssets
         }
     }
 
-    private static string? FindTile(string? contentRoot, string iconName)
+    private static FilePathBrand? FindTile(FilePathBrand? contentRoot, string iconName)
     {
-        if (string.IsNullOrWhiteSpace(contentRoot))
+        if (contentRoot is not { } root)
         {
             return null;
         }
 
+        string rootStr = root.ToString();
         foreach (var candidate in new[]
                  {
-                     Path.Combine(contentRoot, $"{iconName}.scale-200.png"),
-                     Path.Combine(contentRoot, $"{iconName}.scale-150.png"),
-                     Path.Combine(contentRoot, $"{iconName}.png"),
+                     Path.Combine(rootStr, $"{iconName}.scale-200.png"),
+                     Path.Combine(rootStr, $"{iconName}.scale-150.png"),
+                     Path.Combine(rootStr, $"{iconName}.png"),
                  })
         {
             try
             {
                 if (File.Exists(candidate))
                 {
-                    return candidate;
+                    return FilePathBrand.From(PlainString.From(candidate));
                 }
             }
             catch (ArgumentException)
@@ -291,7 +299,7 @@ public static class ToastAssets
         }
     }
 
-    private static string? WriteAndLocate(string path, byte[] bytes)
+    private static NonEmptyString? WriteAndLocate(string path, byte[] bytes)
     {
         var directory = Path.GetDirectoryName(path);
         if (!string.IsNullOrWhiteSpace(directory))
@@ -304,7 +312,7 @@ public static class ToastAssets
         var temp = path + "." + Environment.ProcessId + ".tmp";
         File.WriteAllBytes(temp, bytes);
         File.Move(temp, path, overwrite: true);
-        return ToastBranding.ToFileUri(path);
+        return ToastBranding.ToFileUri(FilePathBrand.From(PlainString.From(path)));
     }
 
     private static string Fnv1aHex(string value)

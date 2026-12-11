@@ -5,6 +5,7 @@ using MostaqlK.Core.Sources;
 using MostaqlK.Infrastructure.Http;
 using MostaqlK.Services.Pipeline;
 using MostaqlK.Types.Brands;
+using MostaqlK.Types.Primitives;
 
 namespace MostaqlK.Admin.Ingestion;
 
@@ -36,19 +37,19 @@ public sealed class SourceRateController : ISourceRequestGate
     private Action<SourceRequestKind>? _requestKindSelected;
 
     public SourceRateController(
-        int baseRpm,
-        bool paceRequests = true,
+        RateLimitRpm baseRpm,
+        PlainBool? paceRequests = null,
         Action<SourceRequestKind>? requestKindSelected = null,
         AdminRuntimeSettings? settings = null)
     {
-        _baseRpm = Math.Clamp(baseRpm, 1, CeilingRpm);
-        _paceRequests = paceRequests;
+        _baseRpm = Math.Clamp(baseRpm.Primitive.Value, 1, CeilingRpm);
+        _paceRequests = paceRequests?.Value ?? true;
         _requestKindSelected = requestKindSelected;
-        _discovery = new TokenBucketRateLimiter(1, safeRequests: true);
+        _discovery = new TokenBucketRateLimiter(RateLimitRpm.From(PlainInt.From(1)), safeRequests: PlainBool.True);
         _currentWorkRpm = Math.Max(0, _baseRpm - 1);
         if (_currentWorkRpm > 0)
         {
-            _work = new TokenBucketRateLimiter((int)_currentWorkRpm, safeRequests: true);
+            _work = new TokenBucketRateLimiter(RateLimitRpm.From(PlainInt.From((int)_currentWorkRpm)), safeRequests: PlainBool.True);
         }
 
         if (settings is not null)
@@ -90,35 +91,35 @@ public sealed class SourceRateController : ISourceRequestGate
         }
     }
 
-    public double JitterFraction
+    public UnitIntervalDouble JitterFraction
     {
         get
         {
             lock (_policyGate)
             {
-                return _jitterFraction;
+                return UnitIntervalDouble.From(PlainDouble.From(Math.Clamp(_jitterFraction, 0.0, 1.0)));
             }
         }
     }
 
-    public bool IsBackingOff
+    public PlainBool IsBackingOff
     {
         get
         {
             lock (_policyGate)
             {
-                return _backoffUntilUtc is { } until && DateTimeOffset.UtcNow < until;
+                return PlainBool.From(_backoffUntilUtc is { } until && DateTimeOffset.UtcNow < until);
             }
         }
     }
 
-    public DateTimeOffset? RateLimitedUntilUtc
+    public UtcTimestamp? RateLimitedUntilUtc
     {
         get
         {
             lock (_policyGate)
             {
-                return _backoffUntilUtc;
+                return _backoffUntilUtc is { } until ? UtcTimestamp.From(UtcInstant.From(until)) : null;
             }
         }
     }
@@ -142,7 +143,7 @@ public sealed class SourceRateController : ISourceRequestGate
             _discoveryRpm = Math.Min(
                 _baseRpm,
                 Math.Max(1, (int)Math.Ceiling(60.0 / settings.P1FloorSeconds)));
-            _discovery.Reconfigure(_discoveryRpm, safeRequests: true);
+            _discovery.Reconfigure(RateLimitRpm.From(PlainInt.From(_discoveryRpm)), safeRequests: PlainBool.True);
 
             var nextWorkCeiling = Math.Max(0, _baseRpm - _discoveryRpm);
             var adaptivePenalty = Math.Max(0, previousWorkCeiling - _currentWorkRpm);
@@ -158,8 +159,9 @@ public sealed class SourceRateController : ISourceRequestGate
 
             if (_currentWorkRpm > 0)
             {
-                _work ??= new TokenBucketRateLimiter((int)_currentWorkRpm, safeRequests: true);
-                _work.Reconfigure(Math.Max(1, (int)Math.Round(_currentWorkRpm)), safeRequests: true);
+                var rpm = RateLimitRpm.From(PlainInt.From(Math.Max(1, (int)Math.Round(_currentWorkRpm))));
+                _work ??= new TokenBucketRateLimiter(rpm, safeRequests: PlainBool.True);
+                _work.Reconfigure(rpm, safeRequests: PlainBool.True);
             }
         }
     }
@@ -167,33 +169,33 @@ public sealed class SourceRateController : ISourceRequestGate
     internal void SetRequestKindSelector(Action<SourceRequestKind> requestKindSelected)
         => _requestKindSelected = requestKindSelected;
 
-    public bool HasWorkBudget
+    public PlainBool HasWorkBudget
     {
         get
         {
             lock (_policyGate)
             {
-                return _currentWorkRpm >= 1;
+                return PlainBool.From(_currentWorkRpm >= 1);
             }
         }
     }
 
-    public double EffectiveRpm
+    public NonNegativeDouble EffectiveRpm
     {
         get
         {
             lock (_policyGate)
             {
-                return _discoveryRpm + _currentWorkRpm;
+                return NonNegativeDouble.From(PlainDouble.From(Math.Max(0.0, _discoveryRpm + _currentWorkRpm)));
             }
         }
     }
 
-    public void RefreshBase(int requestsPerMinute)
+    public void RefreshBase(RateLimitRpm requestsPerMinute)
     {
         lock (_policyGate)
         {
-            var next = Math.Clamp(requestsPerMinute, 1, CeilingRpm);
+            var next = Math.Clamp(requestsPerMinute.Primitive.Value, 1, CeilingRpm);
             if (next == _baseRpm)
             {
                 return;
@@ -209,7 +211,7 @@ public sealed class SourceRateController : ISourceRequestGate
 
             _baseRpm = next;
             _discoveryRpm = nextDiscoveryRpm;
-            _discovery.Reconfigure(_discoveryRpm, safeRequests: true);
+            _discovery.Reconfigure(RateLimitRpm.From(PlainInt.From(_discoveryRpm)), safeRequests: PlainBool.True);
             _currentWorkRpm = Math.Clamp(nextCeiling - adaptivePenalty, 0, nextCeiling);
             if (_currentWorkRpm >= nextCeiling)
             {
@@ -225,8 +227,9 @@ public sealed class SourceRateController : ISourceRequestGate
 
             if (_currentWorkRpm > 0)
             {
-                _work ??= new TokenBucketRateLimiter((int)_currentWorkRpm, safeRequests: true);
-                _work.Reconfigure(Math.Max(1, (int)Math.Round(_currentWorkRpm)), safeRequests: true);
+                var rpm = RateLimitRpm.From(PlainInt.From(Math.Max(1, (int)Math.Round(_currentWorkRpm))));
+                _work ??= new TokenBucketRateLimiter(rpm, safeRequests: PlainBool.True);
+                _work.Reconfigure(rpm, safeRequests: PlainBool.True);
             }
         }
     }
@@ -248,7 +251,7 @@ public sealed class SourceRateController : ISourceRequestGate
     /// </summary>
     public Task WaitForWorkAsync(CancellationToken cancellationToken)
     {
-        if (!HasWorkBudget)
+        if (!HasWorkBudget.Value)
         {
             return Task.FromException(new InvalidOperationException("No detail-request budget is configured."));
         }
@@ -304,7 +307,7 @@ public sealed class SourceRateController : ISourceRequestGate
             }
             else
             {
-                MaybeRecover(DateTimeOffset.UtcNow);
+                MaybeRecover(UtcTimestamp.Now());
                 double currentRpm;
                 TimeSpan minimumSpacing;
                 double jitterFraction;
@@ -319,8 +322,9 @@ public sealed class SourceRateController : ISourceRequestGate
                     }
                 }
 
-                _work ??= new TokenBucketRateLimiter(Math.Max(1, (int)Math.Round(currentRpm)), safeRequests: true);
-                _work.Reconfigure(Math.Max(1, (int)Math.Round(currentRpm)), safeRequests: true);
+                var rpm = RateLimitRpm.From(PlainInt.From(Math.Max(1, (int)Math.Round(currentRpm))));
+                _work ??= new TokenBucketRateLimiter(rpm, safeRequests: PlainBool.True);
+                _work.Reconfigure(rpm, safeRequests: PlainBool.True);
                 var targetSeconds = Math.Max(minimumSpacing.TotalSeconds, 60.0 / Math.Max(1, currentRpm));
                 spacing = ApplyJitter(
                     TimeSpan.FromSeconds(targetSeconds),
@@ -345,7 +349,7 @@ public sealed class SourceRateController : ISourceRequestGate
             return target < minimum ? minimum : target;
         }
 
-        var jittered = TimeSpan.FromSeconds(Jitter.Apply(target.TotalSeconds, jitterFraction));
+        var jittered = TimeSpan.FromSeconds(Jitter.Apply(FiniteDouble.From(PlainDouble.From(target.TotalSeconds)), NonNegativeDouble.From(PlainDouble.From(jitterFraction))).Value);
         return jittered < minimum ? minimum : jittered;
     }
 
@@ -369,13 +373,13 @@ public sealed class SourceRateController : ISourceRequestGate
         }
     }
 
-    public void OnSuccess(DateTimeOffset nowUtc)
+    public void OnSuccess(UtcTimestamp nowUtc)
     {
         lock (_policyGate)
         {
             if (_cleanWindowStartedAtUtc is null && _currentWorkRpm < Math.Max(0, _baseRpm - _discoveryRpm))
             {
-                _cleanWindowStartedAtUtc = nowUtc;
+                _cleanWindowStartedAtUtc = nowUtc.Primitive.Value;
             }
         }
     }
@@ -395,21 +399,22 @@ public sealed class SourceRateController : ISourceRequestGate
                 _currentWorkRpm = 0;
             }
 
-            _work?.Reconfigure(Math.Max(1, (int)Math.Round(_currentWorkRpm)), safeRequests: true);
+            _work?.Reconfigure(RateLimitRpm.From(PlainInt.From(Math.Max(1, (int)Math.Round(_currentWorkRpm)))), safeRequests: PlainBool.True);
         }
     }
 
-    public void MaybeRecover(DateTimeOffset nowUtc)
+    public void MaybeRecover(UtcTimestamp nowUtc)
     {
         lock (_policyGate)
         {
+            var now = nowUtc.Primitive.Value;
             var ceiling = Math.Max(0, _baseRpm - _discoveryRpm);
             if (_currentWorkRpm >= ceiling || _cleanWindowStartedAtUtc is not { } started)
             {
                 return;
             }
 
-            if (nowUtc - started < TimeSpan.FromMinutes(5))
+            if (now - started < TimeSpan.FromMinutes(5))
             {
                 return;
             }
@@ -421,8 +426,8 @@ public sealed class SourceRateController : ISourceRequestGate
             }
 
             _currentWorkRpm = Math.Min(ceiling, recovered);
-            _work?.Reconfigure(Math.Max(1, (int)Math.Round(_currentWorkRpm)), safeRequests: true);
-            _cleanWindowStartedAtUtc = _currentWorkRpm >= ceiling ? null : nowUtc;
+            _work?.Reconfigure(RateLimitRpm.From(PlainInt.From(Math.Max(1, (int)Math.Round(_currentWorkRpm)))), safeRequests: PlainBool.True);
+            _cleanWindowStartedAtUtc = _currentWorkRpm >= ceiling ? null : now;
         }
     }
 
@@ -452,11 +457,11 @@ public sealed class SourceRuntime
     public SourceRateController Rate { get; }
     public DwrrScheduler Scheduler { get; }
     public AdminRuntimeSettings Settings { get; private set; }
-    public int ActiveWorkers => Volatile.Read(ref _activeWorkers);
-    public DateTimeOffset? LastSuccessUtc { get; private set; }
-    public DateTimeOffset? LastDiscoveryUtc { get; private set; }
-    public string? LastErrorCode { get; private set; }
-    public string AuthMode { get; private set; } = "unconfigured";
+    public NonNegativeInt ActiveWorkers => NonNegativeInt.From(PlainInt.From(Math.Max(0, Volatile.Read(ref _activeWorkers))));
+    public UtcTimestamp? LastSuccessUtc { get; private set; }
+    public UtcTimestamp? LastDiscoveryUtc { get; private set; }
+    public FailureCode? LastErrorCode { get; private set; }
+    public AuthMode AuthMode { get; private set; } = AuthMode.Unconfigured;
 
     public void UpdateSettings(AdminRuntimeSettings settings)
     {
@@ -467,12 +472,12 @@ public sealed class SourceRuntime
     public void IncrementWorkers() => Interlocked.Increment(ref _activeWorkers);
     public void DecrementWorkers() => Interlocked.Decrement(ref _activeWorkers);
 
-    public void MarkSuccess(DateTimeOffset nowUtc, bool discovery)
+    public void MarkSuccess(UtcTimestamp nowUtc, PlainBool discovery)
     {
         lock (_stateGate)
         {
             LastSuccessUtc = nowUtc;
-            if (discovery)
+            if (discovery.Value)
             {
                 LastDiscoveryUtc = nowUtc;
             }
@@ -481,7 +486,7 @@ public sealed class SourceRuntime
         }
     }
 
-    public void MarkDiscovery(DateTimeOffset nowUtc)
+    public void MarkDiscovery(UtcTimestamp nowUtc)
     {
         lock (_stateGate)
         {
@@ -489,7 +494,7 @@ public sealed class SourceRuntime
         }
     }
 
-    public void MarkError(string? code)
+    public void MarkError(FailureCode? code)
     {
         lock (_stateGate)
         {
@@ -497,7 +502,7 @@ public sealed class SourceRuntime
         }
     }
 
-    public void MarkAuthMode(string authMode)
+    public void MarkAuthMode(AuthMode authMode)
     {
         lock (_stateGate)
         {
@@ -524,9 +529,10 @@ public sealed class SourceRuntimeCollection : IDisposable
         _settings = settings;
         _runtimeSettings = runtimeSettings ?? new AdminRuntimeSettingsState(settings);
         _usesDefaultRateControllers = rateControllerFactory is null;
-        ConfiguredWorkers = _runtimeSettings.HasSavedValue
-            ? _runtimeSettings.Current.WorkerCount
-            : Math.Clamp(options.HangfireWorkerCount, 1, 4);
+        ConfiguredWorkers = PositiveInt.From(PlainInt.From(Math.Clamp(
+            _runtimeSettings.HasSavedValue ? _runtimeSettings.Current.WorkerCount : options.HangfireWorkerCount,
+            1,
+            4)));
         _runtimes = new Dictionary<SourceId, SourceRuntime>();
         var snapshot = _runtimeSettings.Current;
 
@@ -557,11 +563,11 @@ public sealed class SourceRuntimeCollection : IDisposable
         _runtimeSettings.Changed += OnRuntimeSettingsChanged;
     }
 
-    public int ConfiguredWorkers { get; }
-    public int SavedWorkerCount => _runtimeSettings.HasSavedValue
-        ? _runtimeSettings.Current.WorkerCount
+    public PositiveInt ConfiguredWorkers { get; }
+    public PositiveInt SavedWorkerCount => _runtimeSettings.HasSavedValue
+        ? PositiveInt.From(PlainInt.From(Math.Clamp(_runtimeSettings.Current.WorkerCount, 1, 4)))
         : ConfiguredWorkers;
-    public bool WorkerRestartRequired => SavedWorkerCount != ConfiguredWorkers;
+    public PlainBool WorkerRestartRequired => PlainBool.From(SavedWorkerCount != ConfiguredWorkers);
     public IReadOnlyList<SourceRuntime> All { get; }
 
     public SourceRuntime For(SourceId source) => _runtimes[source];
@@ -584,12 +590,13 @@ public sealed class SourceRuntimeCollection : IDisposable
         }
     }
 
-    private int ReadRpm(ISourceDescriptor descriptor, AdminRuntimeSettings settings)
+    private RateLimitRpm ReadRpm(ISourceDescriptor descriptor, AdminRuntimeSettings settings)
     {
-        var configured = _settings.Get(descriptor.Id, SettingsKeys.MaxRequestsPerMinute, descriptor.DefaultRequestsPerMinute);
+        var configured = _settings.Get(descriptor.Id, SettingsKeys.MaxRequestsPerMinute, descriptor.DefaultRequestsPerMinute.Primitive.Value);
         // Two independent bounds: the descriptor's own ceiling (ADR-0005's "source capability"), which
         // no operator setting may out-run, and the global steady cap.
-        return Math.Min(descriptor.ClampRequestsPerMinute(Math.Clamp(configured, 1, 28)), settings.SteadyMaxRpm);
+        var clamped = descriptor.ClampRequestsPerMinute(RateLimitRpm.From(PlainInt.From(Math.Clamp(configured, 1, 28))));
+        return RateLimitRpm.From(PlainInt.From(Math.Clamp(Math.Min(clamped.Primitive.Value, settings.SteadyMaxRpm), 1, 28)));
     }
 
     public void Dispose() => _runtimeSettings.Changed -= OnRuntimeSettingsChanged;

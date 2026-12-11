@@ -21,7 +21,7 @@ public sealed class ProjectBidderRepository : IProjectBidderRepository
 
     [ErrorOutcome(ErrorOutcome.Handled, Label = "Query failure surfaced as Result.Err")]
     public async Task<Result<IReadOnlyList<ProjectBidder>>> GetForProjectAsync(
-        SourceId source, long siteProjectId, CancellationToken cancellationToken = default)
+        SourceId source, SiteProjectId siteProjectId, CancellationToken cancellationToken = default)
     {
         try
         {
@@ -34,26 +34,26 @@ public sealed class ProjectBidderRepository : IProjectBidderRepository
                 ORDER BY rowid;
                 """;
             var rows = await connection.QueryAsync<BidderRow>(new CommandDefinition(
-                sql, new { source = source.ToString(), project = siteProjectId }, cancellationToken: cancellationToken));
+                sql, new { source = source.ToString(), project = siteProjectId.Primitive.Value }, cancellationToken: cancellationToken));
             return Result<IReadOnlyList<ProjectBidder>>.Ok(
                 [.. rows.Select(r => r.ToBidder())]);
         }
         catch (SqliteException ex)
         {
-            return Result<IReadOnlyList<ProjectBidder>>.Err(DatabaseErrors.QueryFailed(nameof(GetForProjectAsync), ex));
+            return Result<IReadOnlyList<ProjectBidder>>.Err(DatabaseErrors.QueryFailed(PlainString.From(nameof(GetForProjectAsync)), ex));
         }
     }
 
     [ErrorOutcome(ErrorOutcome.Handled, Label = "Replace failure surfaced as Result.Err")]
-    public Task<Result<int>> ReplaceForProjectAsync(
-        SourceId source, long siteProjectId, IReadOnlyList<ProjectBidder> bidders,
+    public Task<Result<NonNegativeInt>> ReplaceForProjectAsync(
+        SourceId source, SiteProjectId siteProjectId, IReadOnlyList<ProjectBidder> bidders,
         CancellationToken cancellationToken) =>
         ReplaceForProjectAsync(source, siteProjectId, bidders, observedAtUtc: null, context: null, cancellationToken);
 
     [ErrorOutcome(ErrorOutcome.Handled, Label = "Replace failure surfaced as Result.Err")]
-    public async Task<Result<int>> ReplaceForProjectAsync(
-        SourceId source, long siteProjectId, IReadOnlyList<ProjectBidder> bidders,
-        DateTimeOffset? observedAtUtc = null, DbWriteContext? context = null,
+    public async Task<Result<NonNegativeInt>> ReplaceForProjectAsync(
+        SourceId source, SiteProjectId siteProjectId, IReadOnlyList<ProjectBidder> bidders,
+        UtcTimestamp? observedAtUtc = null, DbWriteContext? context = null,
         CancellationToken cancellationToken = default)
     {
         try
@@ -68,10 +68,10 @@ public sealed class ProjectBidderRepository : IProjectBidderRepository
             // stored as "this crawl found no offers" rather than silently keeping the old ones.
             await connection.ExecuteAsync(new CommandDefinition(
                 "DELETE FROM project_bidders WHERE source_id = @source AND site_project_id = @project;",
-                new { source = source.ToString(), project = siteProjectId },
+                new { source = source.ToString(), project = siteProjectId.Primitive.Value },
                 transaction: tx, cancellationToken: cancellationToken));
 
-            string seenAt = CanonicalTimestamp.FormatUtc(observedAtUtc ?? TimeProvider.System.GetUtcNow());
+            string seenAt = CanonicalTimestamp.FormatUtc(observedAtUtc?.Primitive ?? UtcInstant.Now());
             const string insert = """
                 INSERT INTO project_bidders (source_id, site_project_id, performer_key, display_name, bid_amount, delivered_days, state, bid_text, seen_at)
                 VALUES (@source, @project, @key, @name, @amount, @days, @state, @text, @seen_at)
@@ -88,13 +88,13 @@ public sealed class ProjectBidderRepository : IProjectBidderRepository
                 await connection.ExecuteAsync(new CommandDefinition(insert, new
                 {
                     source = source.ToString(),
-                    project = siteProjectId,
-                    key = b.PerformerKey,
-                    name = (string?)b.DisplayName,
-                    amount = (double?)b.BidAmount,
-                    days = (int?)b.DeliveredDays,
-                    state = (string?)b.State,
-                    text = (string?)b.BidText,
+                    project = siteProjectId.Primitive.Value,
+                    key = b.PerformerKey.ToString(),
+                    name = b.DisplayName?.Value,
+                    amount = b.BidAmount is { } ba ? (double?)ba.Value : null,
+                    days = b.DeliveredDays?.Primitive.Value,
+                    state = b.State?.Value,
+                    text = b.BidText?.Value,
                     seen_at = seenAt,
                 }, transaction: tx, cancellationToken: cancellationToken));
             }
@@ -104,11 +104,11 @@ public sealed class ProjectBidderRepository : IProjectBidderRepository
                 await ownedTransaction.CommitAsync(cancellationToken);
             }
 
-            return Result<int>.Ok(bidders.Count);
+            return Result<NonNegativeInt>.Ok(NonNegativeInt.From(PlainInt.From(bidders.Count)));
         }
         catch (SqliteException ex)
         {
-            return Result<int>.Err(DatabaseErrors.QueryFailed(nameof(ReplaceForProjectAsync), ex));
+            return Result<NonNegativeInt>.Err(DatabaseErrors.QueryFailed(PlainString.From(nameof(ReplaceForProjectAsync)), ex));
         }
     }
 
@@ -126,13 +126,13 @@ public sealed class ProjectBidderRepository : IProjectBidderRepository
         public ProjectBidder ToBidder() => new()
         {
             Source = SourceId.From(PlainString.From(source_id)),
-            SiteProjectId = site_project_id,
-            PerformerKey = performer_key,
-            DisplayName = display_name,
-            BidAmount = bid_amount,
-            DeliveredDays = delivered_days,
-            State = state,
-            BidText = bid_text,
+            SiteProjectId = SiteProjectId.From(PlainLong.From(site_project_id)),
+            PerformerKey = PerformerKey.From(PlainString.From(performer_key)),
+            DisplayName = NonEmptyString.TryFrom(PlainString.From(display_name), out var dn) ? dn : null,
+            BidAmount = bid_amount is { } ba && NonNegativeDecimal.TryFrom(PlainDecimal.From((decimal)ba), out var nnd) ? nnd : null,
+            DeliveredDays = delivered_days is > 0 ? DurationDays.From(PlainInt.From(delivered_days.Value)) : null,
+            State = NonEmptyString.TryFrom(PlainString.From(state), out var st) ? st : null,
+            BidText = NonEmptyString.TryFrom(PlainString.From(bid_text), out var bt) ? bt : null,
         };
     }
 }

@@ -1,5 +1,6 @@
 using System.Globalization;
 using MostaqlK.Core.Conventions;
+using MostaqlK.Types.Primitives;
 
 namespace MostaqlK.Core.Primitives;
 
@@ -12,13 +13,15 @@ public static class CanonicalTimestamp
     /// Formats <paramref name="utc"/> in round-trip ISO-8601 (<c>"O"</c>) normalized to UTC
     /// using <see cref="CultureInfo.InvariantCulture"/>.
     /// </summary>
-    public static string FormatUtc(DateTimeOffset utc) =>
-        utc.ToUniversalTime().ToString("O", CultureInfo.InvariantCulture);
+    // boundary: wire edge — returns the ISO-8601 text bound verbatim into SQLite/HTTP parameters.
+    public static string FormatUtc(UtcInstant utc) =>
+        utc.Value.ToString("O", CultureInfo.InvariantCulture);
 
     /// <summary>
     /// Formats a <see cref="DateTime"/> in round-trip ISO-8601 (<c>"O"</c>) normalized to UTC
     /// using <see cref="CultureInfo.InvariantCulture"/>. Unspecified values are treated as UTC.
     /// </summary>
+    // boundary: wire edge — CLR <see cref="DateTime"/>.<see cref="DateTime.Kind"/> semantics have no typed equivalent.
     public static string FormatUtc(DateTime utc)
     {
         DateTime normalized = utc.Kind switch
@@ -31,17 +34,19 @@ public static class CanonicalTimestamp
     }
 
     /// <summary>
-    /// Formats a nullable UTC <see cref="DateTimeOffset"/>, returning <see langword="null"/> when unset.
+    /// Formats a nullable UTC instant, returning <see langword="null"/> when unset.
     /// </summary>
-    public static string? FormatUtcOrNull(DateTimeOffset? utc) =>
+    // boundary: wire edge — nullable ISO-8601 text; null means "no timestamp stored".
+    public static string? FormatUtcOrNull(UtcInstant? utc) =>
         utc.HasValue ? FormatUtc(utc.Value) : null;
 
     /// <summary>
     /// Captures the current UTC instant from <paramref name="clock"/> (or <see cref="TimeProvider.System"/>)
     /// in canonical ISO-8601 UTC format.
     /// </summary>
+    // boundary: wire edge — returns ISO-8601 text bound verbatim into SQLite parameters.
     public static string NowUtcIso(TimeProvider? clock = null) =>
-        FormatUtc((clock ?? TimeProvider.System).GetUtcNow());
+        FormatUtc(UtcInstant.Now(clock));
 
     /// <summary>
     /// Attempts to parse <paramref name="raw"/> as a UTC <see cref="DateTimeOffset"/> using
@@ -50,7 +55,7 @@ public static class CanonicalTimestamp
     /// </summary>
     public static bool TryParseUtc(string? raw, out DateTimeOffset utc)
     {
-        if (Presence.IsBlank(raw))
+        if (Presence.IsBlank(PlainString.From(raw)).Value)
         {
             utc = default;
             return false;
@@ -69,7 +74,7 @@ public static class CanonicalTimestamp
     /// </summary>
     public static bool TryParseRoundtripDateTime(string? raw, out DateTime parsed)
     {
-        if (Presence.IsBlank(raw))
+        if (Presence.IsBlank(PlainString.From(raw)).Value)
         {
             parsed = default;
             return false;
@@ -89,7 +94,7 @@ public static class CanonicalTimestamp
     /// </summary>
     public static bool TryParseExactOffset(string? raw, out DateTimeOffset parsed)
     {
-        if (Presence.IsBlank(raw))
+        if (Presence.IsBlank(PlainString.From(raw)).Value)
         {
             parsed = default;
             return false;
@@ -106,6 +111,8 @@ public static class CanonicalTimestamp
     /// Parses <paramref name="raw"/> via <see cref="TryParseUtc"/> and returns <paramref name="fallback"/>
     /// when the input is blank or malformed. Never throws on bad data.
     /// </summary>
-    public static DateTimeOffset ParseUtcOrDefault(string? raw, DateTimeOffset fallback) =>
-        TryParseUtc(raw, out DateTimeOffset parsed) ? parsed : fallback;
+    public static UtcInstant ParseUtcOrDefault(PlainString? raw, UtcInstant fallback) =>
+        TryParseUtc((raw ?? PlainString.Empty).Value, out DateTimeOffset parsed)
+            ? UtcInstant.From(parsed)
+            : fallback;
 }

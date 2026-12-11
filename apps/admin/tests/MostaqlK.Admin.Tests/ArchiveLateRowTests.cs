@@ -6,6 +6,7 @@ using MostaqlK.Core.Sources;
 using MostaqlK.Infrastructure.Database;
 using MostaqlK.Sources.Mostaql;
 using MostaqlK.Types.Brands;
+using MostaqlK.Types.Primitives;
 using Xunit;
 
 namespace MostaqlK.Admin.Tests;
@@ -22,14 +23,14 @@ public sealed class ArchiveLateRowTests : IDisposable
     {
         Directory.CreateDirectory(_root);
         _options = new AdminOptions { DataRoot = _root };
-        _sqliteFactory = new SqliteConnectionFactory(_options.LiveDatabasePath);
+        _sqliteFactory = new SqliteConnectionFactory(FilePathBrand.From(PlainString.From(_options.LiveDatabasePath)));
         _registry = new SourceRegistry([MostaqlSource.Instance]);
         _ = new AdminIngestionStore(_sqliteFactory, _registry);
         _projection = new DuckDbAnalyticsProjection(
             _sqliteFactory,
             _options,
-            new AnalyticsOperationLog(_root),
-            new AnalyticsResourceProbe(_root),
+            new AnalyticsOperationLog(FilePathBrand.From(PlainString.From(_root))),
+            new AnalyticsResourceProbe(FilePathBrand.From(PlainString.From(_root))),
             TimeProvider.System);
     }
 
@@ -38,24 +39,24 @@ public sealed class ArchiveLateRowTests : IDisposable
     {
         SeedProject(90, new DateTimeOffset(2026, 7, 15, 12, 0, 0, TimeSpan.Zero));
         SeedSnapshot(90, new DateTimeOffset(2026, 7, 15, 12, 0, 0, TimeSpan.Zero), "archived");
-        Assert.True((await _projection.RefreshAsync()).IsOk);
-        Assert.True((await _projection.ArchiveAsync()).IsOk);
+        Assert.True((await _projection.RefreshAsync()).IsOk.Value);
+        Assert.True((await _projection.ArchiveAsync()).IsOk.Value);
 
         SeedSnapshot(90, new DateTimeOffset(2026, 7, 20, 12, 0, 0, TimeSpan.Zero), "late");
-        Assert.True((await _projection.RefreshAsync()).IsOk);
+        Assert.True((await _projection.RefreshAsync()).IsOk.Value);
 
         var result = await _projection.QueryRowsAsync(
-            "SELECT event_id FROM analytics_observations WHERE event_id = 'snapshot:2';",
+            NonEmptyString.From(PlainString.From("SELECT event_id FROM analytics_observations WHERE event_id = 'snapshot:2';")),
             [],
-            1);
+            PositiveInt.From(PlainInt.From(1)));
 
-        Assert.True(result.IsOk, result.IsError ? result.Error.ToString() : null);
+        Assert.True(result.IsOk.Value, result.IsError.Value ? result.Error.ToString() : null);
         Assert.Single(result.Value);
     }
 
     private void SeedProject(long siteProjectId, DateTimeOffset discoveredAt)
     {
-        var internalId = _registry.ToInternalId(new SourceProjectId(SourceId.Mostaql, siteProjectId));
+        var internalId = _registry.ToInternalProjectId(new SourceProjectId(SourceId.Mostaql, SiteProjectId.From(PlainLong.From(siteProjectId)))).Primitive.Value;
         using var sqlite = _sqliteFactory.CreateConnection();
         using var command = sqlite.CreateCommand();
         command.CommandText = """
@@ -77,7 +78,7 @@ public sealed class ArchiveLateRowTests : IDisposable
 
     private void SeedSnapshot(long siteProjectId, DateTimeOffset observedAtUtc, string contentHash)
     {
-        var internalId = _registry.ToInternalId(new SourceProjectId(SourceId.Mostaql, siteProjectId));
+        var internalId = _registry.ToInternalProjectId(new SourceProjectId(SourceId.Mostaql, SiteProjectId.From(PlainLong.From(siteProjectId)))).Primitive.Value;
         using var sqlite = _sqliteFactory.CreateConnection();
         using var command = sqlite.CreateCommand();
         command.CommandText = """

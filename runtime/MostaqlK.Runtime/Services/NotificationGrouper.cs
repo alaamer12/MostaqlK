@@ -3,6 +3,7 @@ using MostaqlK.Core.Sources;
 using MostaqlK.Models;
 using MostaqlK.Services.Diagnostics;
 using MostaqlK.Types.Brands;
+using MostaqlK.Types.Primitives;
 
 namespace MostaqlK.Services;
 
@@ -43,13 +44,13 @@ public sealed class NotificationGrouper : IDisposable
     /// Mirrors `notification_grouping_enabled` (default: false). While disabled, every project
     /// flushes immediately as its own individual toast, bypassing timing/count thresholds entirely.
     /// </summary>
-    public bool Enabled { get; set; }
+    public PlainBool Enabled { get; set; } = PlainBool.False;
 
     public NotificationGroupingMode Mode { get; set; } = NotificationGroupingMode.EndOfMinute;
 
-    public int AfterMinutesThreshold { get; set; } = 1;
+    public PositiveInt AfterMinutesThreshold { get; set; } = PositiveInt.From(PlainInt.From(1));
 
-    public int AfterCountThreshold { get; set; } = 5;
+    public PositiveInt AfterCountThreshold { get; set; } = PositiveInt.From(PlainInt.From(5));
 
     /// <summary>
     /// Raised once per source whenever that source's batch is ready to be sent as a toast — either
@@ -77,11 +78,11 @@ public sealed class NotificationGrouper : IDisposable
 
             bucket.Add(project);
 
-            if (!Enabled)
+            if (!Enabled.Value)
             {
                 readyBatches = DrainAllLocked();
             }
-            else if (Mode == NotificationGroupingMode.AfterCount && bucket.Count >= AfterCountThreshold)
+            else if (Mode == NotificationGroupingMode.AfterCount && bucket.Count >= AfterCountThreshold.Value)
             {
                 // Only the bucket that tripped the threshold ships. The other platforms keep
                 // buffering toward their own toast, because "5 new projects" means five from one
@@ -92,7 +93,7 @@ public sealed class NotificationGrouper : IDisposable
             {
                 var dueTime = DueTimeFor(Mode);
                 _flushTimer = new Timer(_ => FlushDue(), null, dueTime, Timeout.InfiniteTimeSpan);
-                InteractionLogger.Mark("NotificationGrouper.Add", "A", new { Mode = Mode.ToString(), DueTimeSeconds = dueTime.TotalSeconds });
+                InteractionLogger.Mark(PlainString.From("NotificationGrouper.Add"), PlainString.From("A"), new { Mode = Mode.ToString(), DueTimeSeconds = dueTime.TotalSeconds });
             }
         }
 
@@ -103,7 +104,7 @@ public sealed class NotificationGrouper : IDisposable
                 continue;
             }
 
-            InteractionLogger.Mark("NotificationGrouper.Flush", "A", new { Reason = "immediate", Source = batch[0].Source.ToString(), Count = batch.Count });
+            InteractionLogger.Mark(PlainString.From("NotificationGrouper.Flush"), PlainString.From("A"), new { Reason = "immediate", Source = batch[0].Source.ToString(), Count = batch.Count });
             OnFlush?.Invoke(batch);
         }
     }
@@ -135,13 +136,13 @@ public sealed class NotificationGrouper : IDisposable
             }
 
             flushed += batch.Count;
-            InteractionLogger.Mark("NotificationGrouper.Flush", "A", new { Reason = "timer-or-force", Source = batch[0].Source.ToString(), Count = batch.Count });
+            InteractionLogger.Mark(PlainString.From("NotificationGrouper.Flush"), PlainString.From("A"), new { Reason = "timer-or-force", Source = batch[0].Source.ToString(), Count = batch.Count });
             OnFlush?.Invoke(batch);
         }
 
         if (flushed == 0)
         {
-            InteractionLogger.Mark("NotificationGrouper.Flush", "B", "nothing-pending");
+            InteractionLogger.Mark(PlainString.From("NotificationGrouper.Flush"), PlainString.From("B"), "nothing-pending");
         }
     }
 
@@ -198,12 +199,12 @@ public sealed class NotificationGrouper : IDisposable
     /// Bucket ordering key: the moment the bucket first became non-empty. Ties are broken by source id
     /// in the caller, so the order toasts appear in is the same every time.
     /// </summary>
-    private static long FirstSeen(IReadOnlyList<ProjectSummary> bucket) => bucket[0].PublishTimeNumber;
+    private static long FirstSeen(IReadOnlyList<ProjectSummary> bucket) => bucket[0].PublishTimeNumber.Value;
 
     private TimeSpan DueTimeFor(NotificationGroupingMode mode) => mode switch
     {
         NotificationGroupingMode.EndOfMinute => TimeUntilNextMinuteBoundary(),
-        NotificationGroupingMode.AfterMinutes => TimeSpan.FromMinutes(Math.Max(1, AfterMinutesThreshold)),
+        NotificationGroupingMode.AfterMinutes => TimeSpan.FromMinutes(Math.Max(1, AfterMinutesThreshold.Value)),
         // AfterCount has no timer — it flushes eagerly in Add() once the threshold is hit. If the
         // threshold is never reached, fall back to a generous safety-net flush so nothing is
         // buffered forever.

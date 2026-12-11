@@ -16,7 +16,7 @@ public sealed class PlatformIdentityTests
         try
         {
             Assert.Equal(AppPlatform.Headless, CurrentPlatform.Current);
-            Assert.True(CurrentPlatform.IsHeadless);
+            Assert.True(CurrentPlatform.IsHeadless.Value);
             Assert.Null(PlatformCapability<object>.WindowsOnly(() => new object()));
         }
         finally
@@ -33,7 +33,7 @@ public sealed class PlatformIdentityTests
         {
             CurrentPlatform.Initialize(AppPlatform.Windows);
 
-            Assert.True(CurrentPlatform.IsWindows);
+            Assert.True(CurrentPlatform.IsWindows.Value);
             var capability = new object();
             Assert.Same(capability, PlatformCapability<object>.WindowsOnly(() => capability));
             Assert.Throws<InvalidOperationException>(() => CurrentPlatform.Initialize(AppPlatform.Android));

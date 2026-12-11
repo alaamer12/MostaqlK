@@ -3,6 +3,8 @@ using Microsoft.Data.Sqlite;
 using MostaqlK.Admin.Configuration;
 using MostaqlK.Admin.Persistence;
 using MostaqlK.Infrastructure.Database;
+using MostaqlK.Types.Brands;
+using MostaqlK.Types.Primitives;
 using Xunit;
 
 namespace MostaqlK.Admin.Tests;
@@ -16,7 +18,7 @@ public sealed class StoreRestartTests : IDisposable
     {
         Directory.CreateDirectory(_root);
         var options = new AdminOptions { DataRoot = _root };
-        var factory = new SqliteConnectionFactory(options.LiveDatabasePath, ensureSchema: false);
+        var factory = new SqliteConnectionFactory(FilePathBrand.From(PlainString.From(options.LiveDatabasePath)), ensureSchema: false);
         await AdminSchemaInstaller.InstallAsync(factory);
         using (var sqlite = factory.CreateConnection())
         {
@@ -30,15 +32,16 @@ public sealed class StoreRestartTests : IDisposable
             command.ExecuteNonQuery();
         }
 
+        var markerKey = MostaqlK.Types.Brands.SettingKey.From(MostaqlK.Types.Primitives.PlainString.From("restart-marker"));
         var settings = new JsonSettingsRepository(options.SettingsPath);
-        settings.SetGlobal("restart-marker", "persisted");
+        settings.SetGlobal(markerKey, "persisted");
         var keysDirectory = Directory.CreateDirectory(options.KeysDirectory);
         string protectedValue;
         var provider = DataProtectionProvider.Create(keysDirectory);
         protectedValue = provider.CreateProtector("restart-test").Protect("synthetic-secret");
 
         SqliteConnection.ClearAllPools();
-        var reopenedFactory = new SqliteConnectionFactory(options.LiveDatabasePath, ensureSchema: false);
+        var reopenedFactory = new SqliteConnectionFactory(FilePathBrand.From(PlainString.From(options.LiveDatabasePath)), ensureSchema: false);
         using (var sqlite = reopenedFactory.CreateConnection())
         {
             using var command = sqlite.CreateCommand();
@@ -47,7 +50,7 @@ public sealed class StoreRestartTests : IDisposable
         }
 
         var reopenedSettings = new JsonSettingsRepository(options.SettingsPath);
-        Assert.Equal("persisted", reopenedSettings.GetGlobal("restart-marker", "missing"));
+        Assert.Equal("persisted", reopenedSettings.GetGlobal(markerKey, "missing"));
         var reopenedProvider = DataProtectionProvider.Create(keysDirectory);
         Assert.Equal("synthetic-secret", reopenedProvider.CreateProtector("restart-test").Unprotect(protectedValue));
     }

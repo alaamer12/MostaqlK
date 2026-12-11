@@ -1,3 +1,6 @@
+using MostaqlK.Types.Brands;
+using MostaqlK.Types.Primitives;
+
 namespace MostaqlK.Services.Pipeline;
 
 /// <summary>
@@ -24,7 +27,7 @@ namespace MostaqlK.Services.Pipeline;
 public sealed class TokenBucketRateLimiter
 {
     /// <summary>Default shared budget (<c>max_requests_per_minute</c>) per configuration-reference.md.</summary>
-    public const int DefaultRequestsPerMinute = 2;
+    public static RateLimitRpm DefaultRequestsPerMinute { get; } = RateLimitRpm.From(PlainInt.From(2));
 
     /// <summary>
     /// How much faster than the strict per-minute pacing the bucket refills while <c>safe
@@ -36,7 +39,7 @@ public sealed class TokenBucketRateLimiter
     /// mode is now always derived from the configured <c>rpm</c> (just refilling this many times
     /// faster, with no minimum spacing), so it can never diverge from what the user actually set.
     /// </summary>
-    public const double FastModeRefillMultiplier = 10.0;
+    public static PositiveDouble FastModeRefillMultiplier { get; } = PositiveDouble.From(PlainDouble.From(10.0));
 
     /// <summary>Spacing enforced between two requests while <c>safe requests</c> is on.</summary>
     public static readonly TimeSpan SafeModeMinimumSpacing = TimeSpan.FromSeconds(1);
@@ -50,13 +53,13 @@ public sealed class TokenBucketRateLimiter
     /// Bucket size. Settable at runtime (see <c>SettingsViewModel</c>) so the configured
     /// requests-per-minute can be applied to the running limiter without an app restart.
     /// </summary>
-    public int Capacity { get; set; }
+    public PositiveInt Capacity { get; set; }
 
     /// <summary>
     /// Tokens added per second. Settable at runtime for the same live-reconfiguration reason
     /// as <see cref="Capacity"/>.
     /// </summary>
-    public double RefillPerSecond { get; set; }
+    public PositiveDouble RefillPerSecond { get; set; }
 
     /// <summary>
     /// Current token count, refilled lazily on read (same refill-on-acquire pattern as
@@ -64,14 +67,14 @@ public sealed class TokenBucketRateLimiter
     /// <c>StatusBarViewModel</c>) can show a live rate-budget indicator without adding any
     /// background timer/event plumbing to the limiter itself.
     /// </summary>
-    public double AvailableTokens
+    public NonNegativeDouble AvailableTokens
     {
         get
         {
             lock (_gate)
             {
                 Refill();
-                return _tokens;
+                return NonNegativeDouble.From(PlainDouble.From(Math.Max(0.0, _tokens)));
             }
         }
     }
@@ -92,15 +95,15 @@ public sealed class TokenBucketRateLimiter
     /// spacing), which drains a large backlog far quicker at the cost of a much higher outbound
     /// request rate - while always staying tied to the configured budget.
     /// </summary>
-    public bool SafeRequests { get; private set; } = true;
+    public PlainBool SafeRequests { get; private set; } = PlainBool.True;
 
     /// <summary>
     /// Builds the bucket from the configured <c>max_requests_per_minute</c> budget and the
     /// <c>safe requests</c> switch.
     /// </summary>
-    public TokenBucketRateLimiter(int requestsPerMinute = DefaultRequestsPerMinute, bool safeRequests = true)
+    public TokenBucketRateLimiter(RateLimitRpm? requestsPerMinute = null, PlainBool? safeRequests = null)
     {
-        Apply(requestsPerMinute, safeRequests, fillBucket: true);
+        Apply(requestsPerMinute ?? DefaultRequestsPerMinute, safeRequests ?? PlainBool.True, fillBucket: true);
         _lastRefill = DateTimeOffset.UtcNow;
     }
 
@@ -109,7 +112,7 @@ public sealed class TokenBucketRateLimiter
     /// state, called live from <c>SettingsViewModel</c> when the user changes either setting.
     /// Clamps the current token count to the new capacity so a shrink takes effect immediately.
     /// </summary>
-    public void Reconfigure(int requestsPerMinute, bool safeRequests)
+    public void Reconfigure(RateLimitRpm requestsPerMinute, PlainBool safeRequests)
     {
         lock (_gate)
         {
@@ -118,25 +121,25 @@ public sealed class TokenBucketRateLimiter
     }
 
     /// <summary>Must be called while holding `_gate` (or from the constructor).</summary>
-    private void Apply(int requestsPerMinute, bool safeRequests, bool fillBucket)
+    private void Apply(RateLimitRpm requestsPerMinute, PlainBool safeRequests, bool fillBucket)
     {
-        var rpm = Math.Max(1, requestsPerMinute);
+        var rpm = requestsPerMinute.Primitive;
         SafeRequests = safeRequests;
 
-        if (safeRequests)
+        if (safeRequests.Value)
         {
             Capacity = rpm;
-            RefillPerSecond = rpm / 60.0;
+            RefillPerSecond = PositiveDouble.From(PlainDouble.From(rpm.Value / 60.0));
             MinimumSpacing = SafeModeMinimumSpacing;
         }
         else
         {
             Capacity = rpm;
-            RefillPerSecond = rpm / 60.0 * FastModeRefillMultiplier;
+            RefillPerSecond = PositiveDouble.From(PlainDouble.From(rpm.Value / 60.0 * FastModeRefillMultiplier.Value));
             MinimumSpacing = TimeSpan.Zero;
         }
 
-        _tokens = fillBucket ? Capacity : Math.Min(_tokens, Capacity);
+        _tokens = fillBucket ? Capacity.Value : Math.Min(_tokens, Capacity.Value);
     }
 
     /// <summary>
@@ -172,7 +175,7 @@ public sealed class TokenBucketRateLimiter
                 else
                 {
                     var missing = 1.0 - _tokens;
-                    var refillRate = Math.Max(0.001, RefillPerSecond);
+                    var refillRate = Math.Max(0.001, RefillPerSecond.Value);
                     var seconds = missing / refillRate;
                     if (double.IsNaN(seconds) || double.IsInfinity(seconds) || seconds > 3600)
                     {
@@ -201,7 +204,7 @@ public sealed class TokenBucketRateLimiter
             return;
         }
 
-        _tokens = Math.Min(Capacity, _tokens + (elapsedSeconds * RefillPerSecond));
+        _tokens = Math.Min(Capacity.Value, _tokens + (elapsedSeconds * RefillPerSecond.Value));
         _lastRefill = now;
     }
 }

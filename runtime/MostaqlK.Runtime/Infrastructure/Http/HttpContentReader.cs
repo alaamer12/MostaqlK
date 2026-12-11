@@ -1,29 +1,26 @@
-using System.Net;
 using System.Text;
+using MostaqlK.Types.Primitives;
 
 namespace MostaqlK.Infrastructure.Http;
 
 public static class HttpContentLimits
 {
-    public const long MaximumHtmlBytes = 8L * 1024 * 1024;
+    public static readonly PositiveLong MaximumHtmlBytes = PositiveLong.From(PlainLong.From(8L * 1024 * 1024));
 }
 
 public static class HttpContentReader
 {
+    // boundary: byte[] is a binary HTTP payload.
     public static async Task<byte[]> ReadLimitedBytesAsync(
         HttpResponseMessage response,
-        long maximumBytes,
+        PositiveLong maximumBytes,
         CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(response);
-        if (maximumBytes <= 0)
-        {
-            throw new ArgumentOutOfRangeException(nameof(maximumBytes));
-        }
 
-        if (response.Content.Headers.ContentLength is { } contentLength && contentLength > maximumBytes)
+        if (response.Content.Headers.ContentLength is { } contentLength && contentLength > maximumBytes.Value)
         {
-            throw new HttpRequestException($"Response content exceeds the {maximumBytes}-byte limit.");
+            throw new HttpRequestException($"Response content exceeds the {maximumBytes.Value}-byte limit.");
         }
 
         using var input = await response.Content.ReadAsStreamAsync(cancellationToken);
@@ -34,9 +31,9 @@ public static class HttpContentReader
         while ((read = await input.ReadAsync(buffer, cancellationToken)) > 0)
         {
             total += read;
-            if (total > maximumBytes)
+            if (total > maximumBytes.Value)
             {
-                throw new HttpRequestException($"Response content exceeds the {maximumBytes}-byte limit.");
+                throw new HttpRequestException($"Response content exceeds the {maximumBytes.Value}-byte limit.");
             }
 
             await output.WriteAsync(buffer.AsMemory(0, read), cancellationToken);
@@ -45,7 +42,7 @@ public static class HttpContentReader
         return output.ToArray();
     }
 
-    public static async Task<string> ReadLimitedHtmlAsync(
+    public static async Task<PlainString> ReadLimitedHtmlAsync(
         HttpResponseMessage response,
         CancellationToken cancellationToken = default)
     {
@@ -63,6 +60,6 @@ public static class HttpContentReader
             encoding = Encoding.UTF8;
         }
 
-        return encoding.GetString(bytes);
+        return PlainString.From(encoding.GetString(bytes));
     }
 }

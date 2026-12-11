@@ -1,4 +1,5 @@
 using MostaqlK.Core.Parsing;
+using MostaqlK.Types.Primitives;
 
 namespace MostaqlK.Sources.Mostaql;
 
@@ -11,44 +12,47 @@ namespace MostaqlK.Sources.Mostaql;
 /// </summary>
 public static class MostaqlSelectors
 {
+    private static PlainString P(string value) => PlainString.From(value);
+    private static NonEmptyString N(string value) => NonEmptyString.From(PlainString.From(value));
+
     public static SelectorMap Selectors { get; } = new(
         // Was the inline XPaths/attr names in StructuralExtractor.ExtractMetaFields.
-        MetaPanelId: "project-meta-panel",
-        MetaContainerClassSubstring: "meta-container",
-        MetaRowClassSubstring: "meta-row",
-        MetaLabelClassSubstring: "meta-label",
-        MetaValueClassSubstring: "meta-value",
+        MetaPanelId: P("project-meta-panel"),
+        MetaContainerClassSubstring: P("meta-container"),
+        MetaRowClassSubstring: P("meta-row"),
+        MetaLabelClassSubstring: P("meta-label"),
+        MetaValueClassSubstring: P("meta-value"),
         // Was the inline owner-card lookups in ExtractMetaFields / FindOwnerCard / DetailParser.
-        OwnerStatsTableClassSubstring: "table",
-        OwnerStatRowClassSubstring: "justify-between",
-        OwnerCardClassSubstrings: ["profile_card", "profile-card"],
-        OwnerCardWrapperClassSubstrings: ["card", "box"],
-        OwnerNameClassSubstring: "name",
-        OwnerUserIdAttribute: "data-user-id",
+        OwnerStatsTableClassSubstring: P("table"),
+        OwnerStatRowClassSubstring: P("justify-between"),
+        OwnerCardClassSubstrings: [N("profile_card"), N("profile-card")],
+        OwnerCardWrapperClassSubstrings: [N("card"), N("box")],
+        OwnerNameClassSubstring: P("name"),
+        OwnerUserIdAttribute: P("data-user-id"),
         // Was the inline details-area lookups repeated across the three parsers.
-        DetailsTabId: "projectDetailsTab",
-        ProjectDetailsClassSubstring: "project-details",
-        DescriptionClassSubstring: "text-wrapper-div",
+        DetailsTabId: P("projectDetailsTab"),
+        ProjectDetailsClassSubstring: P("project-details"),
+        DescriptionClassSubstring: P("text-wrapper-div"),
         // Was the inline skills lookups in DetailParser.ExtractSkills / LooksLikeSkillHref.
-        SkillsListClassSubstring: "skills",
-        SkillHrefSubstrings: ["/skills/", "skill=", "/tag/"],
+        SkillsListClassSubstring: P("skills"),
+        SkillHrefSubstrings: [N("/skills/"), N("skill="), N("/tag/")],
         // Was the inline user-profile link sniff ("/u/" href, "u" path token).
-        ProfileUrlPathSegment: "/u/",
-        ProfileUrlSegmentToken: "u",
+        ProfileUrlPathSegment: P("/u/"),
+        ProfileUrlSegmentToken: P("u"),
         // Was the inline DetailParser.CountBidItems attribute probe.
-        BidItemAttribute: "data-bid-item",
+        BidItemAttribute: P("data-bid-item"),
         // Was the inline attachment sniff in StructuralExtractor.AttachmentFromLink.
-        AttachmentItemClassSubstring: "attachment",
-        AttachmentFileTypeAttribute: "data-file-type",
-        AttachmentBadgeClassSubstring: "ext-file",
+        AttachmentItemClassSubstring: P("attachment"),
+        AttachmentFileTypeAttribute: P("data-file-type"),
+        AttachmentBadgeClassSubstring: P("ext-file"),
         // Was the inline ListingParser row/card/meta/brief XPaths.
-        ListingRowClass: "project-row",
-        ListingItemClass: "project-item",
-        ListingMetaClass: "project__meta",
-        ListingBriefClass: "project__brief",
-        ProposalIconSpanClass: "hsoub-file-signature-icon",
-        ProposalIconElementClass: "fa-users",
+        ListingRowClass: P("project-row"),
+        ListingItemClass: P("project-item"),
+        ListingMetaClass: P("project__meta"),
+        ListingBriefClass: P("project__brief"),
+        ProposalIconSpanClass: P("hsoub-file-signature-icon"),
+        ProposalIconElementClass: P("fa-users"),
         // Was the inline ListingParser project-link fallback + ProjectIdRegex pattern.
-        ProjectHrefPathSegment: "/project/",
-        ProjectIdUrlPattern: @"/project/(\d+)");
+        ProjectHrefPathSegment: P("/project/"),
+        ProjectIdUrlPattern: P(@"/project/(\d+)"));
 }

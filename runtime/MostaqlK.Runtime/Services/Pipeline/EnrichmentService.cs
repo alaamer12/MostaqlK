@@ -2,6 +2,7 @@ using MostaqlK.Core;
 using MostaqlK.Core.Sources;
 using MostaqlK.Infrastructure.Http;
 using MostaqlK.Models;
+using MostaqlK.Types.Primitives;
 
 namespace MostaqlK.Services.Pipeline;
 
@@ -12,7 +13,7 @@ public sealed class EnrichmentService : IEnrichmentService
     private readonly TokenBucketRateLimiter _rateLimiter;
     private readonly AssetDownloadService _assetDownloadService;
 
-    public bool DownloadAssets { get; set; }
+    public PlainBool DownloadAssets { get; set; } = PlainBool.False;
 
     public EnrichmentService(ISourceEnrichment enrichment, TokenBucketRateLimiter rateLimiter, AssetDownloadService assetDownloadService)
     {
@@ -26,7 +27,7 @@ public sealed class EnrichmentService : IEnrichmentService
         await _rateLimiter.WaitForTokenAsync(cancellationToken);
         var result = await _enrichment.EnrichAsync(projectId, cancellationToken);
 
-        if (result.IsOk && DownloadAssets)
+        if (result.IsOk.Value && DownloadAssets.Value)
         {
             var details = result.Value;
             foreach (var asset in details.Attachments)

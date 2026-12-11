@@ -16,6 +16,6 @@ public static class SourceRegistryProvider
     public static ISourceDescriptor? DescriptorFor(SourceId source)
     {
         var registry = Current;
-        return registry is not null && registry.TryGet(source, out var descriptor) ? descriptor : null;
+        return registry is not null && registry.TryGet(source, out var descriptor).Value ? descriptor : null;
     }
 }

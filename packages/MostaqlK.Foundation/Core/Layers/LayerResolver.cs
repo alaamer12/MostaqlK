@@ -1,3 +1,5 @@
+using MostaqlK.Types.Primitives;
+
 namespace MostaqlK.Core.Layers;
 
 /// <summary>
@@ -11,18 +13,21 @@ public static class LayerResolver
     /// most coordinates wins; equal-specificity collisions throw until a tie-breaker layer is
     /// registered; an absent base throws.
     /// </summary>
-    public static T Resolve<T>(string seamId, IReadOnlyList<LayerRegistration<T>> layers, IReadOnlyDictionary<LayerAxis, string> context)
+    public static T Resolve<T>(
+        NonEmptyString seamId,
+        IReadOnlyList<LayerRegistration<T>> layers,
+        IReadOnlyDictionary<LayerAxis, NonEmptyString> context)
     {
         EnsureNoDuplicateCells(seamId, layers);
 
-        var hits = layers.Where(l => l.Key.Matches(context)).ToList();
+        var hits = layers.Where(l => l.Key.Matches(context).Value).ToList();
         if (hits.Count == 0)
         {
             throw new MissingBaseException(seamId);
         }
 
-        var best = hits.Max(l => l.Key.Specificity);
-        var top = hits.Where(l => l.Key.Specificity == best).ToList();
+        var best = hits.Max(l => l.Key.Specificity.Value);
+        var top = hits.Where(l => l.Key.Specificity.Value == best).ToList();
         if (top.Count > 1)
         {
             throw new AmbiguousLayerException(seamId, top.Select(l => l.Key).ToList());
@@ -38,18 +43,22 @@ public static class LayerResolver
     /// specificity cross-axis collisions are detected by the caller's merge when two layers at the
     /// same level try to change the same field.
     /// </summary>
-    public static IReadOnlyList<LayerRegistration<T>> ResolveChain<T>(string seamId, IReadOnlyList<LayerRegistration<T>> layers, IReadOnlyDictionary<LayerAxis, string> context, bool requireBase = true)
+    public static IReadOnlyList<LayerRegistration<T>> ResolveChain<T>(
+        NonEmptyString seamId,
+        IReadOnlyList<LayerRegistration<T>> layers,
+        IReadOnlyDictionary<LayerAxis, NonEmptyString> context,
+        PlainBool? requireBase = null)
     {
         EnsureNoDuplicateCells(seamId, layers);
 
-        var hits = layers.Where(l => l.Key.Matches(context)).ToList();
+        var hits = layers.Where(l => l.Key.Matches(context).Value).ToList();
         if (hits.Count == 0)
         {
             // An implementation seam with nothing to fall back to is a configuration error. A
             // COLLECTION seam (settings rows, nav items) is additive: a layer registered for
             // coordinates the current context does not satisfy simply means "this entry is not
             // present for you", which the caller resolves by skipping it.
-            if (requireBase)
+            if (requireBase?.Value ?? true)
             {
                 throw new MissingBaseException(seamId);
             }
@@ -58,12 +67,12 @@ public static class LayerResolver
         }
 
         return hits
-            .OrderBy(l => l.Key.Specificity)
+            .OrderBy(l => l.Key.Specificity.Value)
             .ThenBy(l => l.Key, KeyOrderComparer.Instance)
             .ToList();
     }
 
-    private static void EnsureNoDuplicateCells<T>(string seamId, IReadOnlyList<LayerRegistration<T>> layers)
+    private static void EnsureNoDuplicateCells<T>(NonEmptyString seamId, IReadOnlyList<LayerRegistration<T>> layers)
     {
         var duplicate = layers.GroupBy(l => l.Key).FirstOrDefault(g => g.Count() > 1);
         if (duplicate is not null)
@@ -77,7 +86,7 @@ public static class LayerResolver
     {
         public static readonly KeyOrderComparer Instance = new();
 
-        public int Compare(LayerKey? x, LayerKey? y)
+        int IComparer<LayerKey>.Compare(LayerKey? x, LayerKey? y)
         {
             if (ReferenceEquals(x, y)) return 0;
             if (x is null) return -1;
@@ -90,7 +99,7 @@ public static class LayerResolver
                 var byAxis = left[i].Axis.CompareTo(right[i].Axis);
                 if (byAxis != 0) return byAxis;
 
-                var byValue = string.CompareOrdinal(left[i].Value, right[i].Value);
+                var byValue = string.CompareOrdinal(left[i].Value.Value, right[i].Value.Value);
                 if (byValue != 0) return byValue;
             }
 

@@ -3,6 +3,8 @@ using System.Text.Json;
 using System.Text.RegularExpressions;
 using HtmlAgilityPack;
 using MostaqlK.Core.Parsing;
+using MostaqlK.Types.Brands;
+using MostaqlK.Types.Primitives;
 
 namespace MostaqlK.Sources.Nafezly.Parsing;
 
@@ -14,12 +16,12 @@ namespace MostaqlK.Sources.Nafezly.Parsing;
 /// a strict JSON reader.
 /// </summary>
 public sealed record NafezlyJobPosting(
-    string? Title,
-    string? Description,
-    IReadOnlyList<string> Skills,
-    int? WorkHours,
-    string? DatePosted,
-    string? OccupationalCategory)
+    NonEmptyString? Title,
+    NonEmptyString? Description,
+    IReadOnlyList<SkillName> Skills,
+    NonNegativeInt? WorkHours,
+    NonEmptyString? DatePosted,
+    NonEmptyString? OccupationalCategory)
 {
     public static NafezlyJobPosting Empty { get; } =
         new(null, null, [], null, null, null);
@@ -218,13 +220,13 @@ public static class NafezlyJsonLd
     {
         var skills = GetString(posting, "skills");
         return new NafezlyJobPosting(
-            Title: Normalize(GetString(posting, "title")),
-            Description: NormalizeMultiline(GetString(posting, "description")),
+            Title: ToNonEmpty(Normalize(GetString(posting, "title"))),
+            Description: ToNonEmpty(NormalizeMultiline(GetString(posting, "description"))),
             Skills: SplitSkills(skills),
             // workHours is actually DAYS on nafezly (§1.2: workHours 3 ↔ "المدة المتاحة 3 أيام").
-            WorkHours: ParseInt(GetString(posting, "workHours")),
-            DatePosted: NormalizeDate(GetString(posting, "datePosted")),
-            OccupationalCategory: Normalize(GetString(posting, "occupationalCategory")));
+            WorkHours: ParseNonNegativeInt(GetString(posting, "workHours")),
+            DatePosted: ToNonEmpty(NormalizeDate(GetString(posting, "datePosted"))),
+            OccupationalCategory: ToNonEmpty(Normalize(GetString(posting, "occupationalCategory"))));
     }
 
     private static string? GetString(JsonElement element, string property) =>
@@ -232,7 +234,7 @@ public static class NafezlyJsonLd
             ? value.GetString()
             : null;
 
-    private static IReadOnlyList<string> SplitSkills(string? csv)
+    private static IReadOnlyList<SkillName> SplitSkills(string? csv)
     {
         if (string.IsNullOrWhiteSpace(csv))
         {
@@ -240,20 +242,28 @@ public static class NafezlyJsonLd
         }
 
         return csv.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
-            .Select(HtmlStructureEngine.Normalize)
-            .Where(s => s.Length > 0)
+            .Select(Normalize)
+            .Where(s => !string.IsNullOrWhiteSpace(s))
+            .Select(s => SkillName.From(PlainString.From(s)))
             .ToList();
     }
 
-    private static int? ParseInt(string? text)
+    private static NonNegativeInt? ParseNonNegativeInt(string? text)
     {
-        var ascii = HtmlStructureEngine.ToAsciiDigits(Normalize(text));
-        return int.TryParse(ascii, out var value) ? value : null;
+        var ascii = HtmlStructureEngine.ToAsciiDigits(PlainString.From(Normalize(text))).Value;
+        return int.TryParse(ascii, out var value) && NonNegativeInt.TryFrom(PlainInt.From(value), out var nonNegative)
+            ? nonNegative
+            : null;
     }
+
+    private static NonEmptyString? ToNonEmpty(string? text) =>
+        text is not null && NonEmptyString.TryFrom(PlainString.From(text), out var nonEmpty)
+            ? nonEmpty
+            : null;
 
     /// <summary>Collapse all whitespace (newlines + runs of spaces) into single spaces and trim.</summary>
     private static string? Normalize(string? text) =>
-        text is null ? null : HtmlStructureEngine.Normalize(text);
+        text is null ? null : HtmlStructureEngine.Normalize(PlainString.From(text)).Value;
 
     /// <summary>
     /// Turn nafezly's mangled <c>"\n    2026 - 10 - 22 "</c> into the compact <c>2026-10-22</c>: strip

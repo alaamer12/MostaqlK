@@ -1,7 +1,9 @@
+using MostaqlK.Types.Brands;
+
 namespace MostaqlK.Core.Sources;
 
 /// <summary>
-/// One source's palette as hex strings, kept platform-neutral (Core must not produce
+/// One source's palette as <see cref="HexColor"/> tokens, kept platform-neutral (Core must not produce
 /// MAUI <c>Color</c>s). The UI-side BrandTokens provider converts and swaps these;
 /// every value here is seeded to the exact color the app renders today.
 /// </summary>
@@ -16,13 +18,13 @@ namespace MostaqlK.Core.Sources;
 /// <param name="BrandSoftDark">Dark-theme counterpart of <paramref name="BrandSoft"/> (ARGB with alpha).</param>
 /// <param name="OnBrandDark">Dark-theme counterpart of <paramref name="OnBrand"/>.</param>
 public sealed record BrandTokenSet(
-    string Brand,
-    string BrandInk,
-    string BrandSoft,
-    string OnBrand,
-    string LinkLight,
-    string LinkDark,
-    string BrandDark,
-    string BrandInkDark,
-    string BrandSoftDark,
-    string OnBrandDark);
+    HexColor Brand,
+    HexColor BrandInk,
+    HexColor BrandSoft,
+    HexColor OnBrand,
+    HexColor LinkLight,
+    HexColor LinkDark,
+    HexColor BrandDark,
+    HexColor BrandInkDark,
+    HexColor BrandSoftDark,
+    HexColor OnBrandDark);

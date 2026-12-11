@@ -11,6 +11,7 @@ using MostaqlK.Core;
 using MostaqlK.Core.Sources;
 using MostaqlK.Sources.Mostaql;
 using MostaqlK.Types.Brands;
+using MostaqlK.Types.Primitives;
 using MudBlazor;
 using MudBlazor.Services;
 using Xunit;
@@ -60,14 +61,14 @@ public sealed class ComponentTests
         var cut = RenderDashboard(context, shell, "overview");
         Assert.Contains("Loading dashboard", cut.Markup);
 
-        completion.SetResult(Result<QueryEnvelope<DashboardPayload>>.Ok(Envelope(PopulatedPayload(), "ok")));
+        completion.SetResult(Result<QueryEnvelope<DashboardPayload>>.Ok(Envelope(PopulatedPayload(), EnvelopeStatus.Ok)));
         await cut.WaitForAssertionAsync(() => Assert.Contains("Key metrics", cut.Markup));
     }
 
     [Fact]
     public async Task DashboardShowsRouteSpecificEmptyState()
     {
-        var dashboard = new FakeDashboardService((_, _) => Task.FromResult(Result<QueryEnvelope<DashboardPayload>>.Ok(Envelope(EmptyPayload(), "ok", sampleCount: 0))));
+        var dashboard = new FakeDashboardService((_, _) => Task.FromResult(Result<QueryEnvelope<DashboardPayload>>.Ok(Envelope(EmptyPayload(), EnvelopeStatus.Ok, sampleCount: 0))));
         await using var context = CreateContext(dashboard);
 
         var cut = RenderDashboard(context, new AdminShellState(), "overview");
@@ -79,7 +80,10 @@ public sealed class ComponentTests
     public async Task DashboardShowsSafeErrorAndRetry()
     {
         var dashboard = new FakeDashboardService((_, _) => Task.FromResult(Result<QueryEnvelope<DashboardPayload>>.Err(
-            new DomainError("analytics.unavailable", "internal diagnostic", "Analytics is temporarily unavailable."))));
+            new DomainError(
+                NonEmptyString.From(PlainString.From("analytics.unavailable")),
+                NonEmptyString.From(PlainString.From("internal diagnostic")),
+                NonEmptyString.From(PlainString.From("Analytics is temporarily unavailable."))))));
         await using var context = CreateContext(dashboard);
 
         var cut = RenderDashboard(context, new AdminShellState(), "overview");
@@ -93,7 +97,7 @@ public sealed class ComponentTests
     public async Task DashboardShowsStaleProjectionAndWarnings()
     {
         var payload = EmptyPayload();
-        var envelope = Envelope(payload, "stale", projectionLag: TimeSpan.FromMinutes(42), warnings: ["Cohort history is incomplete"]);
+        var envelope = Envelope(payload, EnvelopeStatus.Stale, projectionLag: TimeSpan.FromMinutes(42), warnings: [NonEmptyString.From(PlainString.From("Cohort history is incomplete"))]);
         var dashboard = new FakeDashboardService((_, _) => Task.FromResult(Result<QueryEnvelope<DashboardPayload>>.Ok(envelope)));
         await using var context = CreateContext(dashboard);
 
@@ -107,8 +111,11 @@ public sealed class ComponentTests
     [Fact]
     public async Task DashboardShowsPermissionStateFromEnvelopeStatus()
     {
-        var dashboard = new FakeDashboardService((_, _) => Task.FromResult(Result<QueryEnvelope<DashboardPayload>>.Ok(
-            Envelope(PopulatedPayload(), "forbidden"))));
+        var dashboard = new FakeDashboardService((_, _) => Task.FromResult(Result<QueryEnvelope<DashboardPayload>>.Err(
+            new DomainError(
+                NonEmptyString.From(PlainString.From("forbidden")),
+                NonEmptyString.From(PlainString.From("forbidden")),
+                NonEmptyString.From(PlainString.From("Administrator access required."))))));
         await using var context = CreateContext(dashboard);
 
         var cut = RenderDashboard(context, new AdminShellState(), "overview");
@@ -118,7 +125,7 @@ public sealed class ComponentTests
     [Fact]
     public async Task DateAndCohortFiltersReinvokeTheService()
     {
-        var dashboard = new FakeDashboardService((_, _) => Task.FromResult(Result<QueryEnvelope<DashboardPayload>>.Ok(Envelope(PopulatedPayload(), "ok"))));
+        var dashboard = new FakeDashboardService((_, _) => Task.FromResult(Result<QueryEnvelope<DashboardPayload>>.Ok(Envelope(PopulatedPayload(), EnvelopeStatus.Ok))));
         await using var context = CreateContext(dashboard);
         var provider = context.Render<MudDialogProvider>();
 
@@ -131,13 +138,13 @@ public sealed class ComponentTests
 
         var cohort = provider.FindAll("select").Single(select => select.QuerySelector("option[value='observed14']") is not null);
         cohort.Change("observed14");
-        await cut.WaitForAssertionAsync(() => Assert.Equal("observed14", dashboard.Queries.Last().Cohort));
+        await cut.WaitForAssertionAsync(() => Assert.Equal(AnalyticsCohort.Observed14, dashboard.Queries.Last().Cohort));
     }
 
     [Fact]
     public async Task ClientsPageRendersOwnerFilterAndReinvokesTheService()
     {
-        var dashboard = new FakeDashboardService((_, _) => Task.FromResult(Result<QueryEnvelope<DashboardPayload>>.Ok(Envelope(PopulatedPayload(), "ok"))));
+        var dashboard = new FakeDashboardService((_, _) => Task.FromResult(Result<QueryEnvelope<DashboardPayload>>.Ok(Envelope(PopulatedPayload(), EnvelopeStatus.Ok))));
         await using var context = CreateContext(dashboard);
         var provider = context.Render<MudDialogProvider>();
 
@@ -147,13 +154,13 @@ public sealed class ComponentTests
         await provider.WaitForAssertionAsync(() => Assert.NotEmpty(provider.FindAll("input[placeholder='Exact projected owner key']")));
         provider.Find("input[placeholder='Exact projected owner key']").Change("owner-42");
 
-        await cut.WaitForAssertionAsync(() => Assert.Equal("owner-42", dashboard.Queries.Last().Filters?["owner_key"]));
+        await cut.WaitForAssertionAsync(() => Assert.Equal("owner-42", dashboard.Queries.Last().Filters?[FilterKey.OwnerKey].Value));
     }
 
     [Fact]
     public async Task TelemetryPageRendersBacklogStatusFilterAndReinvokesTheService()
     {
-        var dashboard = new FakeDashboardService((_, _) => Task.FromResult(Result<QueryEnvelope<DashboardPayload>>.Ok(Envelope(PopulatedPayload(), "ok"))));
+        var dashboard = new FakeDashboardService((_, _) => Task.FromResult(Result<QueryEnvelope<DashboardPayload>>.Ok(Envelope(PopulatedPayload(), EnvelopeStatus.Ok))));
         await using var context = CreateContext(dashboard);
         var provider = context.Render<MudDialogProvider>();
 
@@ -163,29 +170,30 @@ public sealed class ComponentTests
         await provider.WaitForAssertionAsync(() => Assert.NotEmpty(provider.FindAll("input[list='status-options']")));
         provider.Find("input[list='status-options']").Change("failed");
 
-        await cut.WaitForAssertionAsync(() => Assert.Equal("failed", dashboard.Queries.Last().Filters?["status"]));
+        await cut.WaitForAssertionAsync(() => Assert.Equal("failed", dashboard.Queries.Last().Filters?[FilterKey.Status].Value));
     }
 
     [Theory]
     [InlineData("mostaql", "mostaql")]
     [InlineData("all", null)]
-    public async Task DeepLinkedSourceSynchronizesTheShellWithoutARefreshLoop(string sourceParameter, string? expectedSource)
+    public async Task DeepLinkedSourceSynchronizesTheShellWithoutARefreshLoop(string sourceParameter, string? expectedSource) // boundary: xUnit InlineData supplies raw literals
     {
-        var dashboard = new FakeDashboardService((_, _) => Task.FromResult(Result<QueryEnvelope<DashboardPayload>>.Ok(Envelope(PopulatedPayload(), "ok"))));
+        var dashboard = new FakeDashboardService((_, _) => Task.FromResult(Result<QueryEnvelope<DashboardPayload>>.Ok(Envelope(PopulatedPayload(), EnvelopeStatus.Ok))));
         await using var context = CreateContext(dashboard, registry: new SourceRegistry([MostaqlSource.Instance]));
-        var shell = new AdminShellState { Source = "prior-source" };
+        var shell = new AdminShellState { Source = SourceId.From(PlainString.From("prior-source")) };
 
         var cut = RenderDashboard(context, shell, "overview", sourceParameter);
         await cut.WaitForAssertionAsync(() => Assert.Single(dashboard.Queries));
 
-        Assert.Equal(expectedSource, shell.Source);
-        Assert.Equal(expectedSource, dashboard.Queries[0].Source);
+        SourceId? expected = expectedSource is null ? null : SourceId.From(PlainString.From(expectedSource));
+        Assert.Equal(expected, shell.Source);
+        Assert.Equal(expected, dashboard.Queries[0].Source);
     }
 
     [Fact]
     public async Task DeepLinkUrlEnhancementFailureKeepsTheLoadedDataVisible()
     {
-        var dashboard = new FakeDashboardService((_, _) => Task.FromResult(Result<QueryEnvelope<DashboardPayload>>.Ok(Envelope(PopulatedPayload(), "ok"))));
+        var dashboard = new FakeDashboardService((_, _) => Task.FromResult(Result<QueryEnvelope<DashboardPayload>>.Ok(Envelope(PopulatedPayload(), EnvelopeStatus.Ok))));
         var js = new FakeAdminInterop
         {
             UrlFailure = new InvalidOperationException("JavaScript interop calls cannot be issued at this time.")
@@ -204,10 +212,10 @@ public sealed class ComponentTests
     [Fact]
     public async Task ExportFailureIsReportedInsteadOfASuccessToast()
     {
-        var dashboard = new FakeDashboardService((_, _) => Task.FromResult(Result<QueryEnvelope<DashboardPayload>>.Ok(Envelope(PopulatedPayload(), "ok"))));
+        var dashboard = new FakeDashboardService((_, _) => Task.FromResult(Result<QueryEnvelope<DashboardPayload>>.Ok(Envelope(PopulatedPayload(), EnvelopeStatus.Ok))));
         var js = new FakeAdminInterop
         {
-            ExportResult = new AdminExportDownload(false, 401, "Analytics request failed")
+            ExportResult = new AdminExportDownload(PlainBool.From(false), PlainInt.From(401), PlainString.From("Analytics request failed"))
         };
         await using var context = CreateContext(dashboard, js: js);
 
@@ -225,14 +233,21 @@ public sealed class ComponentTests
     [Fact]
     public async Task ScoringCapIsLabeledAsTopLoadedRowsWithoutKeysetPromises()
     {
-        var rows = Enumerable.Range(0, 100).Select(index => new TableRow(new Dictionary<string, string?>
+        var rows = Enumerable.Range(0, 100).Select(index => new TableRow(new Dictionary<NonEmptyString, PlainString?>
         {
-            ["score"] = index.ToString(System.Globalization.CultureInfo.InvariantCulture),
-            ["sort:score"] = index.ToString(System.Globalization.CultureInfo.InvariantCulture),
+            [NonEmptyString.From(PlainString.From("score"))] = PlainString.From(index.ToString(System.Globalization.CultureInfo.InvariantCulture)),
+            [NonEmptyString.From(PlainString.From("sort:score"))] = PlainString.From(index.ToString(System.Globalization.CultureInfo.InvariantCulture)),
         })).ToArray();
         var payload = new DashboardPayload([], [], [],
-            new DataTable([new TableColumn("score", "Score", "numeric")], rows, 500), []);
-        var dashboard = new FakeDashboardService((_, _) => Task.FromResult(Result<QueryEnvelope<DashboardPayload>>.Ok(Envelope(payload, "partial", sampleCount: 500))));
+            new DataTable(
+                [new TableColumn(
+                    NonEmptyString.From(PlainString.From("score")),
+                    NonEmptyString.From(PlainString.From("Score")),
+                    NonEmptyString.From(PlainString.From("numeric")))],
+                rows,
+                NonNegativeInt.From(PlainInt.From(500))),
+            []);
+        var dashboard = new FakeDashboardService((_, _) => Task.FromResult(Result<QueryEnvelope<DashboardPayload>>.Ok(Envelope(payload, EnvelopeStatus.Partial, sampleCount: 500))));
         await using var context = CreateContext(dashboard);
 
         var cut = RenderDashboard(context, new AdminShellState(), "scoring");
@@ -245,7 +260,7 @@ public sealed class ComponentTests
     public async Task LifecycleTierFilterReinvokesTheServiceWithTheRealQueryFilter()
     {
         var dashboard = new FakeDashboardService((_, _) => Task.FromResult(Result<QueryEnvelope<DashboardPayload>>.Ok(
-            Envelope(LifecyclePayload(), "ok"))));
+            Envelope(LifecyclePayload(), EnvelopeStatus.Ok))));
         await using var context = CreateContext(dashboard);
         var provider = context.Render<MudDialogProvider>();
 
@@ -260,16 +275,16 @@ public sealed class ComponentTests
         await cut.WaitForAssertionAsync(() =>
         {
             Assert.True(dashboard.Queries.Count >= 2);
-            Assert.Equal("lt_100", dashboard.Queries.Last().Filters?["budget_band"]);
-            Assert.Equal("lifecycle", dashboard.Queries.Last().Page);
+            Assert.Equal("lt_100", dashboard.Queries.Last().Filters?[FilterKey.BudgetBand].Value);
+            Assert.Equal(AdminPageKey.Lifecycle, dashboard.Queries.Last().Page);
         });
     }
 
     [Fact]
     public async Task ScoringInspectUsesTheSelectedServiceRow()
     {
-        var payload = new DashboardPayload([], [], [], ScoringTable(), ["Model v1 uses disclosed components"]);
-        var dashboard = new FakeDashboardService((_, _) => Task.FromResult(Result<QueryEnvelope<DashboardPayload>>.Ok(Envelope(payload, "ok"))));
+        var payload = new DashboardPayload([], [], [], ScoringTable(), [NonEmptyString.From(PlainString.From("Model v1 uses disclosed components"))]);
+        var dashboard = new FakeDashboardService((_, _) => Task.FromResult(Result<QueryEnvelope<DashboardPayload>>.Ok(Envelope(payload, EnvelopeStatus.Ok))));
         await using var context = CreateContext(dashboard);
         var provider = context.Render<MudDialogProvider>();
 
@@ -291,8 +306,15 @@ public sealed class ComponentTests
         var cut = RenderTelemetry(context, new AdminShellState());
         var runButton = cut.FindAll("button").Single(button => button.TextContent.Contains("Run poll now"));
         Assert.True(runButton.HasAttribute("disabled"));
-        completion.SetResult(Result<PipelineStatus>.Ok(new PipelineStatus(true, 2, 1, 4, 2.5, DateTimeOffset.UtcNow, null,
-            [new SourcePipelineStatus("mostaql", true, false, 4, 1, 2.5, DateTimeOffset.UtcNow, null)])));
+        completion.SetResult(Result<PipelineStatus>.Ok(new PipelineStatus(
+            PlainBool.True,
+            PositiveInt.From(PlainInt.From(2)),
+            NonNegativeInt.From(PlainInt.From(1)),
+            NonNegativeInt.From(PlainInt.From(4)),
+            NonNegativeDouble.From(PlainDouble.From(2.5)),
+            UtcTimestamp.Now(),
+            null,
+            [new SourcePipelineStatus(SourceId.Mostaql, PlainBool.True, PlainBool.False, NonNegativeInt.From(PlainInt.From(4)), NonNegativeInt.From(PlainInt.From(1)), NonNegativeDouble.From(PlainDouble.From(2.5)), UtcTimestamp.Now(), null)])));
         await cut.WaitForAssertionAsync(() => Assert.False(cut.FindAll("button")
             .Single(button => button.TextContent.Contains("Run poll now"))
             .HasAttribute("disabled")));
@@ -311,7 +333,7 @@ public sealed class ComponentTests
         Assert.Contains("Pause/resume and status refresh apply to the global pipeline", cut.Markup);
 
         cut.FindAll("button").Single(button => button.TextContent.Contains("Pause pipeline globally")).Click();
-        await cut.WaitForAssertionAsync(() => Assert.False(Assert.Single(pipeline.SetRunningCalls)));
+        await cut.WaitForAssertionAsync(() => Assert.Equal(PlainBool.False, Assert.Single(pipeline.SetRunningCalls)));
     }
 
     [Fact]
@@ -319,9 +341,19 @@ public sealed class ComponentTests
     {
         var pipeline = new FakePipelineCoordinator
         {
-            StatusHandler = _ => Task.FromResult(Result<PipelineStatus>.Ok(new PipelineStatus(true, 2, 1, 4, 2.5, DateTimeOffset.UtcNow, null,
-                [new SourcePipelineStatus("mostaql", true, false, 4, 1, 2.5, DateTimeOffset.UtcNow, null)]))),
-            RunHandler = (source, _) => Task.FromResult(Result<OperationReference>.Err(new DomainError("pipeline.busy", "internal", "The pipeline is already running a poll.")))
+            StatusHandler = _ => Task.FromResult(Result<PipelineStatus>.Ok(new PipelineStatus(
+                PlainBool.True,
+                PositiveInt.From(PlainInt.From(2)),
+                NonNegativeInt.From(PlainInt.From(1)),
+                NonNegativeInt.From(PlainInt.From(4)),
+                NonNegativeDouble.From(PlainDouble.From(2.5)),
+                UtcTimestamp.Now(),
+                null,
+                [new SourcePipelineStatus(SourceId.Mostaql, PlainBool.True, PlainBool.False, NonNegativeInt.From(PlainInt.From(4)), NonNegativeInt.From(PlainInt.From(1)), NonNegativeDouble.From(PlainDouble.From(2.5)), UtcTimestamp.Now(), null)]))),
+            RunHandler = (source, _) => Task.FromResult(Result<OperationReference>.Err(new DomainError(
+                NonEmptyString.From(PlainString.From("pipeline.busy")),
+                NonEmptyString.From(PlainString.From("internal")),
+                NonEmptyString.From(PlainString.From("The pipeline is already running a poll.")))))
         };
         await using var context = CreateContext(pipeline: pipeline);
 
@@ -354,11 +386,11 @@ public sealed class ComponentTests
         Assert.Empty(valid.Validate());
 
         valid.AutoCloseCheckDays = 10;
-        Assert.Contains(valid.Validate(), error => error.Contains("after the active cutoff", StringComparison.OrdinalIgnoreCase));
+        Assert.Contains(valid.Validate(), error => error.Primitive.Value.Contains("after the active cutoff", StringComparison.OrdinalIgnoreCase));
 
         valid.AutoCloseCheckDays = 21.5;
         valid.SteadyMaxRpm = 29;
-        Assert.Contains(valid.Validate(), error => error.Contains("between 1 and 28", StringComparison.OrdinalIgnoreCase));
+        Assert.Contains(valid.Validate(), error => error.Primitive.Value.Contains("between 1 and 28", StringComparison.OrdinalIgnoreCase));
     }
 
     private static BunitContext CreateContext(
@@ -375,7 +407,7 @@ public sealed class ComponentTests
         services.AddMudServices();
         services.AddApexCharts();
         services.AddSingleton<IDashboardQueryService>(dashboard ?? new FakeDashboardService((_, _) =>
-            Task.FromResult(Result<QueryEnvelope<DashboardPayload>>.Ok(Envelope(EmptyPayload(), "ok", sampleCount: 0)))));
+            Task.FromResult(Result<QueryEnvelope<DashboardPayload>>.Ok(Envelope(EmptyPayload(), EnvelopeStatus.Ok, sampleCount: 0)))));
         services.AddSingleton<IExportService>(new FakeExportService());
         services.AddSingleton<IPipelineCoordinator>(pipeline ?? new FakePipelineCoordinator());
         services.AddSingleton<ISettingsRepository>(settings ?? new FakeSettingsRepository());
@@ -410,7 +442,7 @@ public sealed class ComponentTests
             builder.AddAttribute(2, "ChildContent", (RenderFragment)(child =>
             {
                 child.OpenComponent<DashboardPage>(0);
-                child.AddAttribute(1, "PageKey", pageKey);
+                child.AddAttribute(1, "PageKey", AdminPageKey.From(PlainString.From(pageKey)));
                 child.CloseComponent();
             }));
             builder.CloseComponent();
@@ -436,29 +468,38 @@ public sealed class ComponentTests
 
     private static QueryEnvelope<DashboardPayload> Envelope(
         DashboardPayload payload,
-        string status,
+        EnvelopeStatus status,
         TimeSpan? projectionLag = null,
-        IReadOnlyList<string>? warnings = null,
+        IReadOnlyList<NonEmptyString>? warnings = null,
         int sampleCount = 120) => new(
         payload,
-        "mostaql",
-        "SAR",
-        DateTimeOffset.UtcNow,
+        NonEmptyString.From(PlainString.From("mostaql")),
+        NonEmptyString.From(PlainString.From("SAR")),
+        UtcTimestamp.Now(),
         projectionLag ?? TimeSpan.FromSeconds(4),
-        sampleCount,
-        "matured21d",
-        "Fixture-backed component-test envelope; not production evidence.",
+        NonNegativeInt.From(PlainInt.From(sampleCount)),
+        AnalyticsCohort.Observed21,
+        NonEmptyString.From(PlainString.From("Fixture-backed component-test envelope; not production evidence.")),
         warnings ?? [],
         status);
 
     private static DashboardPayload EmptyPayload() => new([], [], [], null, []);
 
     private static DashboardPayload PopulatedPayload() => new(
-        [new MetricCard("discoveries", "Discoveries", "124", "+6.9%", "ok", "Distinct projects first observed in 24 hours")],
+        [new MetricCard(
+            NonEmptyString.From(PlainString.From("discoveries")),
+            NonEmptyString.From(PlainString.From("Discoveries")),
+            NonEmptyString.From(PlainString.From("124")),
+            NonEmptyString.From(PlainString.From("+6.9%")),
+            MetricStatus.Positive,
+            NonEmptyString.From(PlainString.From("Distinct projects first observed in 24 hours")))],
         [],
         [],
-        new DataTable([new TableColumn("project", "Project")], [new TableRow(new Dictionary<string, string?> { ["project"] = "Fixture project" })], 1),
-        ["Parser fallback elevated on hire_rate"]);
+        new DataTable(
+            [new TableColumn(NonEmptyString.From(PlainString.From("project")), NonEmptyString.From(PlainString.From("Project")))],
+            [new TableRow(new Dictionary<NonEmptyString, PlainString?> { [NonEmptyString.From(PlainString.From("project"))] = PlainString.From("Fixture project") })],
+            NonNegativeInt.From(PlainInt.From(1))),
+        [NonEmptyString.From(PlainString.From("Parser fallback elevated on hire_rate"))]);
 
     private static DashboardPayload LifecyclePayload()
     {
@@ -470,9 +511,18 @@ public sealed class ComponentTests
     }
 
     private static DataTable ScoringTable() => new(
-        [new TableColumn("title", "Project"), new TableColumn("score", "Score"), new TableColumn("seriousness", "Client seriousness")],
-        [new TableRow(new Dictionary<string, string?> { ["title"] = "Real opportunity title", ["score"] = "94", ["seriousness"] = "96" })],
-        1);
+        [
+            new TableColumn(NonEmptyString.From(PlainString.From("title")), NonEmptyString.From(PlainString.From("Project"))),
+            new TableColumn(NonEmptyString.From(PlainString.From("score")), NonEmptyString.From(PlainString.From("Score"))),
+            new TableColumn(NonEmptyString.From(PlainString.From("seriousness")), NonEmptyString.From(PlainString.From("Client seriousness")))
+        ],
+        [new TableRow(new Dictionary<NonEmptyString, PlainString?>
+        {
+            [NonEmptyString.From(PlainString.From("title"))] = PlainString.From("Real opportunity title"),
+            [NonEmptyString.From(PlainString.From("score"))] = PlainString.From("94"),
+            [NonEmptyString.From(PlainString.From("seriousness"))] = PlainString.From("96"),
+        })],
+        NonNegativeInt.From(PlainInt.From(1)));
 
     private sealed class FakeDashboardService(Func<DashboardQuery, CancellationToken, Task<Result<QueryEnvelope<DashboardPayload>>>> handler) : IDashboardQueryService
     {
@@ -488,11 +538,14 @@ public sealed class ComponentTests
     {
         public Exception? UrlFailure { get; set; }
         public AdminExportDownload? ExportResult { get; set; }
+        // boundary: Blazor IJSRuntime interop identifiers are raw strings
         public List<string> Identifiers { get; } = [];
 
+        // boundary: Blazor IJSRuntime interop signature
         public ValueTask<TValue> InvokeAsync<TValue>(string identifier, object?[]? args) =>
             Invoke<TValue>(identifier);
 
+        // boundary: Blazor IJSRuntime interop signature
         public ValueTask<TValue> InvokeAsync<TValue>(string identifier, CancellationToken cancellationToken, object?[]? args) =>
             Invoke<TValue>(identifier);
 
@@ -519,9 +572,11 @@ public sealed class ComponentTests
 
         private sealed class FakeModule : IJSObjectReference
         {
+            // boundary: Blazor IJSObjectReference interop signature
             public ValueTask<TValue> InvokeAsync<TValue>(string identifier, object?[]? args) =>
                 ValueTask.FromResult(default(TValue)!);
 
+            // boundary: Blazor IJSObjectReference interop signature
             public ValueTask<TValue> InvokeAsync<TValue>(string identifier, CancellationToken cancellationToken, object?[]? args) =>
                 ValueTask.FromResult(default(TValue)!);
 
@@ -532,44 +587,50 @@ public sealed class ComponentTests
     private sealed class FakeExportService : IExportService
     {
         public Task<Result<ExportFile>> ExportAsync(ExportRequest request, CancellationToken cancellationToken = default) =>
-            Task.FromResult(Result<ExportFile>.Ok(new ExportFile("test"u8.ToArray(), "fixture.csv", "text/csv")));
+            Task.FromResult(Result<ExportFile>.Ok(new ExportFile(
+                "test"u8.ToArray(),
+                NonEmptyString.From(PlainString.From("fixture.csv")),
+                NonEmptyString.From(PlainString.From("text/csv")))));
     }
 
     private sealed class FakePipelineCoordinator : IPipelineCoordinator
     {
         public Func<CancellationToken, Task<Result<PipelineStatus>>> StatusHandler { get; set; } = _ => Task.FromResult(Result<PipelineStatus>.Ok(
-            new PipelineStatus(true, 2, 0, 0, 0, null, null, [])));
-        public Func<string, CancellationToken, Task<Result<OperationReference>>> RunHandler { get; set; } = (source, _) => Task.FromResult(
-            Result<OperationReference>.Ok(new OperationReference($"op-{source}", "queued", DateTimeOffset.UtcNow)));
-        public List<bool> SetRunningCalls { get; } = [];
+            new PipelineStatus(PlainBool.True, PositiveInt.From(PlainInt.From(2)), NonNegativeInt.Zero, NonNegativeInt.Zero, NonNegativeDouble.Zero, null, null, [])));
+        public Func<SourceId?, CancellationToken, Task<Result<OperationReference>>> RunHandler { get; set; } = (source, _) => Task.FromResult(
+            Result<OperationReference>.Ok(new OperationReference(OperationId.From(PlainString.From($"op-{source}")), JobRunStatus.Queued, UtcTimestamp.Now())));
+        public List<PlainBool> SetRunningCalls { get; } = [];
 
         public Task<Result<PipelineStatus>> GetStatusAsync(CancellationToken cancellationToken = default) => StatusHandler(cancellationToken);
-        public Task<Result<OperationReference>> RunNowAsync(string source, CancellationToken cancellationToken = default) => RunHandler(source, cancellationToken);
-        public Task<Result<bool>> SetRunningAsync(bool isRunning, CancellationToken cancellationToken = default)
+        public Task<Result<OperationReference>> RunNowAsync(SourceId? source, CancellationToken cancellationToken = default) => RunHandler(source, cancellationToken);
+        public Task<Result<PlainBool>> SetRunningAsync(PlainBool isRunning, CancellationToken cancellationToken = default)
         {
             SetRunningCalls.Add(isRunning);
-            return Task.FromResult(Result<bool>.Ok(true));
+            return Task.FromResult(Result<PlainBool>.Ok(PlainBool.True));
         }
-        public Task<Result<bool>> SetSourceEnabledAsync(string source, bool enabled, CancellationToken cancellationToken = default) => Task.FromResult(Result<bool>.Ok(true));
+        public Task<Result<PlainBool>> SetSourceEnabledAsync(SourceId source, PlainBool enabled, CancellationToken cancellationToken = default) => Task.FromResult(Result<PlainBool>.Ok(PlainBool.True));
     }
 
     private sealed class FakeAuditService : IAdminAuditService
     {
+        // boundary: IAdminAuditService contract is raw-string (src-owned interface)
         public Task RecordAsync(string action, string target, string outcome, string? errorCode = null, object? payload = null, CancellationToken cancellationToken = default) =>
             Task.CompletedTask;
 
+        // boundary: IAdminAuditService contract is raw-string (src-owned interface)
         public Task RecordSystemAsync(string action, string target, string outcome, string? errorCode = null, object? payload = null, CancellationToken cancellationToken = default) =>
             Task.CompletedTask;
     }
 
     private sealed class FakeSettingsRepository : ISettingsRepository
     {
+        // boundary: test settings container keyed by raw storage strings holding arbitrary typed values
         public Dictionary<string, object> Global { get; } = new(StringComparer.Ordinal);
-        public T Get<T>(SourceId source, string key, T fallback) => fallback;
-        public void Set<T>(SourceId source, string key, T value) => throw new NotSupportedException();
-        public bool Contains(SourceId source, string key) => false;
-        public T GetGlobal<T>(string key, T fallback) => Global.TryGetValue(key, out var value) && value is T typed ? typed : fallback;
-        public void SetGlobal<T>(string key, T value) => Global[key] = value!;
-        public bool ContainsGlobal(string key) => Global.ContainsKey(key);
+        public T Get<T>(SourceId source, SettingKey key, T fallback) => fallback;
+        public void Set<T>(SourceId source, SettingKey key, T value) => throw new NotSupportedException();
+        public PlainBool Contains(SourceId source, SettingKey key) => PlainBool.False;
+        public T GetGlobal<T>(SettingKey key, T fallback) => Global.TryGetValue(key.ToString(), out var value) && value is T typed ? typed : fallback;
+        public void SetGlobal<T>(SettingKey key, T value) => Global[key.ToString()] = value!;
+        public PlainBool ContainsGlobal(SettingKey key) => PlainBool.From(Global.ContainsKey(key.ToString()));
     }
 }

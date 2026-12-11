@@ -27,11 +27,12 @@ using MostaqlK.Services.Onboarding;
 using MostaqlK.Services.Pipeline;
 using MostaqlK.Sources.Mostaql;
 using MostaqlK.Sources.Nafezly;
+using MostaqlK.Types.Brands;
+using MostaqlK.Types.Primitives;
 using MostaqlK.UI.DesignSystem;
 using MostaqlK.UI.TrayIcon;
 #if WINDOWS
 using MostaqlK.Platforms.Windows;
-using MostaqlK.Types.Brands;
 #endif
 
 namespace MostaqlK;
@@ -96,14 +97,19 @@ public static class MauiProgram
         {
             if (ex is not null)
             {
-                Services.Diagnostics.InteractionLogger.Fault(label, ex);
+                Services.Diagnostics.InteractionLogger.Fault(PlainString.From(label), ex);
             }
         };
         Services.Diagnostics.InteractionLogger.LogFilePathResolver = () => AppPaths.LogFilePath;
         // The Engine's crash seam must land in the desktop's real crash record — the crash.log block
         // with thread/environment telemetry and the full exception tree — not only one FAULT line.
         EngineCrashReporter.Sink = static (checkpoint, exception, data) =>
-            CrashReporter.Report(checkpoint, exception, data);
+        {
+            if (NonEmptyString.TryFrom(PlainString.From(checkpoint), out var key))
+            {
+                CrashReporter.Report(key, exception, data);
+            }
+        };
         RegisterGlobalExceptionLogging();
 #if WINDOWS
 		MostaqlK.Platforms.Windows.PlatformServiceRegistration.HideCollectionViewScrollBars();
@@ -163,7 +169,7 @@ public static class MauiProgram
         builder.Services.AddSingleton<HttpClient>(sp =>
             sp.GetRequiredService<IHttpClientPolicyFactory>()
                 .Create(sp.GetRequiredService<SourceRegistry>().Get(SourceId.LegacyDefaultSource)));
-        builder.Services.AddSingleton(new SqliteConnectionFactory(AppPaths.DatabasePath));
+        builder.Services.AddSingleton(new SqliteConnectionFactory(FilePathBrand.From(PlainString.From(AppPaths.DatabasePath))));
         builder.Services.AddSingleton<SourceReadiness>();
         // Platform-specific WAF token mints are registered by the MAUI host BEFORE AddMostaqlSource()
         // so MostaqlK.Engine stays platform-neutral and Admin/headless hosts fall back to UnavailableTokenMint.
@@ -191,7 +197,7 @@ public static class MauiProgram
         builder.Services.AddSingleton<ICookieJarProvider, CookieJarProvider>();
         builder.Services.AddSingleton<ISettingsRepository, FilePreferencesSettingsRepository>();
         builder.Services.AddSingleton<IFeatureFlagEvaluator>(sp => new FeatureFlagEvaluator(
-            CurrentPlatform.IsMobile ? FeatureSurface.MauiAndroid : FeatureSurface.MauiDesktop,
+            CurrentPlatform.IsMobile.Value ? FeatureSurface.MauiAndroid : FeatureSurface.MauiDesktop,
             sp.GetRequiredService<ISettingsRepository>()));
         builder.Services.AddSingleton<IAuthorityBus, InProcessAuthorityBus>();
         // Which platforms are switched on, and the at-least-one-enabled invariant. One instance for
@@ -221,7 +227,7 @@ public static class MauiProgram
             new RepositorySourceFeedDataProvider(
                 sp.GetRequiredService<IProjectRepository>(),
                 (source, query, limit, ct) => sp.GetRequiredService<Infrastructure.Database.SearchIndex.FtsQueryService>()
-                    .SearchAsync(source, query, limit, ct)),
+                    .SearchAsync(source, query.Primitive, limit, ct)),
             sp.GetRequiredService<SourceRegistry>().All.Select(descriptor => descriptor.Id).ToArray(),
             marshal: static action =>
             {
@@ -240,7 +246,7 @@ public static class MauiProgram
                 }
                 catch (Exception ex)
                 {
-                    MostaqlK.Services.Diagnostics.InteractionLogger.Fault("SourceFeedStore.Marshal.DispatchFailed", ex);
+                    MostaqlK.Services.Diagnostics.InteractionLogger.Fault(PlainString.From("SourceFeedStore.Marshal.DispatchFailed"), ex);
                 }
             },
             faultSink: static (label, ex) =>
@@ -261,7 +267,7 @@ public static class MauiProgram
         {
             if (ex is not null)
             {
-                MostaqlK.Services.Diagnostics.InteractionLogger.Fault(label, ex);
+                MostaqlK.Services.Diagnostics.InteractionLogger.Fault(PlainString.From(label.Value), ex);
             }
         };
         builder.Services.AddSingleton(sp => new AssetDownloadService(
@@ -269,14 +275,13 @@ public static class MauiProgram
             sp.GetRequiredService<SourceRegistry>(),
             sp.GetRequiredService<ICookieJarProvider>(),
             sp.GetRequiredService<SourceReadiness>(),
-            new AssetDownloadOptions { AttachmentDirectory = AppPaths.AttachmentsDirectory }));
+            new AssetDownloadOptions { AttachmentDirectory = FilePathBrand.From(PlainString.From(AppPaths.AttachmentsDirectory)) }));
         builder.Services.AddSingleton<DesignDataSeeder>();
         // v4 D57: a source that declares a field without a label or a retrieval is a bug in that
         // source's own map. It used to become a silently missing row; now it reaches the log.
         MostaqlK.Features.Projects.ViewModels.DetailSchemaRenderer.FaultSink = static (label, ex) =>
         {
-            MostaqlK.Services.Diagnostics.InteractionLogger.Mark("SchemaRenderer.Field", ex is null ? "E" : "FAULT",
-                new { label, error = ex?.Message });
+            MostaqlK.Services.Diagnostics.InteractionLogger.Mark(PlainString.From("SchemaRenderer.Field"), PlainString.From(ex is null ? "E" : "FAULT"), new { label = label.Primitive.Value, error = ex?.Message });
         };
         // Session cookie uploaded from Settings, held encrypted in `app_secrets` (DPAPI/CurrentUser)
         // and republished into this source's cookie jar so the fetcher/downloader can resolve real
@@ -290,7 +295,7 @@ public static class MauiProgram
 
         // v4 D22/D52: the user's own avatar as one file per source under Data/avatars, so the
         // first-launch copy set carries it forward. Not a DB blob and not a secret.
-        builder.Services.AddSingleton<IProfileAvatarStore>(_ => new ProfileAvatarStore(AppPaths.AvatarDirectory));
+        builder.Services.AddSingleton<IProfileAvatarStore>(_ => new ProfileAvatarStore(FilePathBrand.From(PlainString.From(AppPaths.AvatarDirectory))));
 
         // Pipeline services: one full engine per registered source, assembled by the factory
         // and grouped by the orchestrator. The per-source components (queue, tracker, limiter,
@@ -324,10 +329,10 @@ public static class MauiProgram
                 }
                 catch (Exception ex)
                 {
-                    Services.Diagnostics.InteractionLogger.Fault("SourcePipelineStatus.Marshal.DispatchFailed", ex);
+                    Services.Diagnostics.InteractionLogger.Fault(PlainString.From("SourcePipelineStatus.Marshal.DispatchFailed"), ex);
                 }
             },
-            () => AppPaths.PurgeOldLogs(7)));
+            () => AppPaths.PurgeOldLogs(AppPaths.DefaultLogRetentionDays)));
         builder.Services.AddSingleton<SourcePipelineOrchestrator>();
         builder.Services.AddSingleton<ActivePipeline>();
         builder.Services.AddTransient(sp => sp.GetRequiredService<ActivePipeline>().Queue);
@@ -349,25 +354,25 @@ public static class MauiProgram
         builder.Services.AddSingleton(sp =>
         {
             var settings = sp.GetRequiredService<ISettingsRepository>();
-            var threshold = Math.Max(1, settings.GetGlobal(SettingsKeys.GroupingThreshold, 5));
+            var threshold = PositiveInt.From(PlainInt.From(Math.Max(1, settings.GetGlobal(SettingsKeys.GroupingThreshold, 5))));
             var grouper = new NotificationGrouper
             {
-                Enabled = settings.GetGlobal(SettingsKeys.NotificationGroupingEnabled, true),
+                Enabled = PlainBool.From(settings.GetGlobal(SettingsKeys.NotificationGroupingEnabled, true)),
                 Mode = CanonicalEnum.TryParseOrDefault(
-                    settings.GetGlobal(SettingsKeys.GroupingMode, nameof(NotificationGroupingMode.EndOfMinute)),
+                    PlainString.From(settings.GetGlobal(SettingsKeys.GroupingMode, nameof(NotificationGroupingMode.EndOfMinute))),
                     NotificationGroupingMode.EndOfMinute,
-                    ignoreCase: false),
+                    ignoreCase: PlainBool.False),
                 AfterCountThreshold = threshold,
                 AfterMinutesThreshold = threshold,
             };
 
             // Logged because "grouping silently off after a fresh launch" was the bug: the singleton's
             // start-up state is now whatever the store says, and this line is the evidence it did.
-            InteractionLogger.Mark("NotificationGrouper.Seeded", "A", new
+            InteractionLogger.Mark(PlainString.From("NotificationGrouper.Seeded"), PlainString.From("A"), new
             {
-                grouper.Enabled,
+                Enabled = grouper.Enabled.Value,
                 Mode = grouper.Mode.ToString(),
-                grouper.AfterCountThreshold,
+                AfterCountThreshold = grouper.AfterCountThreshold.Value,
             });
             return grouper;
         });

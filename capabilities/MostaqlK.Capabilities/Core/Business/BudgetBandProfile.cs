@@ -123,7 +123,7 @@ public static class BudgetBandProfile
 
         LanguageDictionaryService service = dictionary ?? LanguageDictionaryService.Default;
         LabelKey labelKey = LabelKey.From(PlainString.From($"band.{bandKey}"));
-        string resolved = service.ResolveLabel(labelKey, language);
+        string resolved = service.ResolveLabel(labelKey, language).Value;
         string text = string.Equals(resolved, labelKey.ToString(), StringComparison.Ordinal)
             ? bandKey.ToString()
             : resolved;

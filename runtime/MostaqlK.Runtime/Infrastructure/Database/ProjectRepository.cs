@@ -22,17 +22,17 @@ public sealed class ProjectRepository : IProjectRepository
         _registry = registry;
     }
 
-    private long InternalId(SourceProjectId key) => _registry.ToInternalId(key);
+    private long InternalId(SourceProjectId key) => _registry.ToInternalProjectId(key).Primitive.Value;
 
     private SourceProjectId KeyFromRow(string sourceId, long internalId) =>
-        _registry.FromInternalId(SourceId.From(PlainString.From(sourceId)), internalId);
+        _registry.FromInternalProjectId(SourceId.From(PlainString.From(sourceId)), InternalProjectId.From(PlainLong.From(internalId)));
 
-    [ErrorOutcome(ErrorOutcome.Handled, Label = "Query failure surfaced as Result<bool>.Err")]
-    public Task<Result<bool>> InsertSummaryAsync(ProjectSummary project, CancellationToken cancellationToken = default) =>
+    [ErrorOutcome(ErrorOutcome.Handled, Label = "Query failure surfaced as Result<PlainBool>.Err")]
+    public Task<Result<PlainBool>> InsertSummaryAsync(ProjectSummary project, CancellationToken cancellationToken = default) =>
         InsertSummaryAsync(project, ProjectSummaryWritePolicy.InsertIfMissing, context: null, cancellationToken);
 
-    [ErrorOutcome(ErrorOutcome.Handled, Label = "Query failure surfaced as Result<bool>.Err")]
-    public async Task<Result<bool>> InsertSummaryAsync(
+    [ErrorOutcome(ErrorOutcome.Handled, Label = "Query failure surfaced as Result<PlainBool>.Err")]
+    public async Task<Result<PlainBool>> InsertSummaryAsync(
         ProjectSummary project,
         ProjectSummaryWritePolicy policy,
         DbWriteContext? context = null,
@@ -47,7 +47,7 @@ public sealed class ProjectRepository : IProjectRepository
 
             long internalId = InternalId(new SourceProjectId(project.Source, project.ProjectId));
             string discoveredAt = project.DiscoveredAt != default
-                ? CanonicalTimestamp.FormatUtc(project.DiscoveredAt)
+                ? CanonicalTimestamp.FormatUtc(project.DiscoveredAt.Primitive)
                 : CanonicalTimestamp.NowUtcIso();
 
             int rowsAffected;
@@ -84,8 +84,8 @@ public sealed class ProjectRepository : IProjectRepository
                         VALUES (@project_id, @title, @description, '');
                         """;
                     insertFtsCommand.Parameters.AddWithValue("@project_id", internalId);
-                    insertFtsCommand.Parameters.AddWithValue("@title", project.Title);
-                    insertFtsCommand.Parameters.AddWithValue("@description", project.Description);
+                    insertFtsCommand.Parameters.AddWithValue("@title", project.Title.Primitive.Value);
+                    insertFtsCommand.Parameters.AddWithValue("@description", project.Description.Value);
                     await insertFtsCommand.ExecuteNonQueryAsync(cancellationToken);
                 }
             }
@@ -125,9 +125,9 @@ public sealed class ProjectRepository : IProjectRepository
                         project_status = COALESCE(excluded.project_status, projects.project_status);
                     """;
                 AddSummaryCommonParameters(command, project, internalId, discoveredAt);
-                command.Parameters.AddWithValue("@budget", (object?)project.Budget ?? DBNull.Value);
-                command.Parameters.AddWithValue("@delivery_days", (object?)project.DeliveryDays ?? DBNull.Value);
-                command.Parameters.AddWithValue("@project_status", (object?)project.ProjectStatus ?? DBNull.Value);
+                command.Parameters.AddWithValue("@budget", (object?)project.Budget?.Value ?? DBNull.Value);
+                command.Parameters.AddWithValue("@delivery_days", (object?)project.DeliveryDays?.Primitive.Value ?? DBNull.Value);
+                command.Parameters.AddWithValue("@project_status", (object?)project.ProjectStatus?.Value ?? DBNull.Value);
                 rowsAffected = await command.ExecuteNonQueryAsync(cancellationToken);
 
                 using var refreshFtsCommand = connection.CreateCommand();
@@ -155,11 +155,11 @@ public sealed class ProjectRepository : IProjectRepository
                 await ownedTransaction.CommitAsync(cancellationToken);
             }
 
-            return Result<bool>.Ok(rowsAffected > 0);
+            return Result<PlainBool>.Ok(PlainBool.From(rowsAffected > 0));
         }
         catch (SqliteException ex)
         {
-            return Result<bool>.Err(DatabaseErrors.QueryFailed(nameof(InsertSummaryAsync), ex));
+            return Result<PlainBool>.Err(DatabaseErrors.QueryFailed(PlainString.From(nameof(InsertSummaryAsync)), ex));
         }
     }
 
@@ -171,27 +171,27 @@ public sealed class ProjectRepository : IProjectRepository
     {
         command.Parameters.AddWithValue("@project_id", internalId);
         command.Parameters.AddWithValue("@source_id", project.Source.ToString());
-        command.Parameters.AddWithValue("@site_project_id", project.ProjectId);
-        command.Parameters.AddWithValue("@title", project.Title);
-        command.Parameters.AddWithValue("@url", project.Url);
-        command.Parameters.AddWithValue("@client_name", project.ClientName);
-        command.Parameters.AddWithValue("@client_meta", (object?)project.ClientMeta ?? DBNull.Value);
-        command.Parameters.AddWithValue("@publish_time_number", project.PublishTimeNumber);
-        command.Parameters.AddWithValue("@publish_time_text", project.PublishTimeText);
-        command.Parameters.AddWithValue("@proposal_count", project.ProposalCount);
-        command.Parameters.AddWithValue("@proposal_count_text", project.ProposalCountText);
-        command.Parameters.AddWithValue("@description", project.Description);
-        command.Parameters.AddWithValue("@is_unread", project.IsUnread ? 1 : 0);
+        command.Parameters.AddWithValue("@site_project_id", project.ProjectId.Primitive.Value);
+        command.Parameters.AddWithValue("@title", project.Title.Primitive.Value);
+        command.Parameters.AddWithValue("@url", project.Url.Primitive.Value);
+        command.Parameters.AddWithValue("@client_name", project.ClientName.Value);
+        command.Parameters.AddWithValue("@client_meta", (object?)project.ClientMeta?.Value ?? DBNull.Value);
+        command.Parameters.AddWithValue("@publish_time_number", project.PublishTimeNumber.Value);
+        command.Parameters.AddWithValue("@publish_time_text", project.PublishTimeText.Value);
+        command.Parameters.AddWithValue("@proposal_count", project.ProposalCount.Primitive.Value);
+        command.Parameters.AddWithValue("@proposal_count_text", project.ProposalCountText.Value);
+        command.Parameters.AddWithValue("@description", project.Description.Value);
+        command.Parameters.AddWithValue("@is_unread", project.IsUnread.Value ? 1 : 0);
         command.Parameters.AddWithValue("@enrichment_status", project.EnrichmentStatus.ToString());
         command.Parameters.AddWithValue("@discovered_at", discoveredAt);
     }
 
-    [ErrorOutcome(ErrorOutcome.Handled, Label = "Query failure surfaced as Result<bool>.Err")]
-    public Task<Result<bool>> UpsertDetailsAsync(ProjectDetails details, CancellationToken cancellationToken = default) =>
+    [ErrorOutcome(ErrorOutcome.Handled, Label = "Query failure surfaced as Result<PlainBool>.Err")]
+    public Task<Result<PlainBool>> UpsertDetailsAsync(ProjectDetails details, CancellationToken cancellationToken = default) =>
         UpsertDetailsAsync(details, ProjectDetailsWritePolicy.OverwriteStatus, context: null, cancellationToken);
 
-    [ErrorOutcome(ErrorOutcome.Handled, Label = "Query failure surfaced as Result<bool>.Err")]
-    public async Task<Result<bool>> UpsertDetailsAsync(
+    [ErrorOutcome(ErrorOutcome.Handled, Label = "Query failure surfaced as Result<PlainBool>.Err")]
+    public async Task<Result<PlainBool>> UpsertDetailsAsync(
         ProjectDetails details,
         ProjectDetailsWritePolicy policy,
         DbWriteContext? context = null,
@@ -206,9 +206,9 @@ public sealed class ProjectRepository : IProjectRepository
 
             long internalId = InternalId(new SourceProjectId(details.Source, details.ProjectId));
             // Owner ids are per-source too (some are username hashes); store the internal form.
-            long? internalOwnerId = details.Owner.OwnerId == 0
+            long? internalOwnerId = details.Owner.OwnerId == default
                 ? null
-                : InternalId(new SourceProjectId(details.Owner.Source, details.Owner.OwnerId));
+                : InternalId(new SourceProjectId(details.Owner.Source, SiteProjectId.From(details.Owner.OwnerId.Primitive)));
 
             string statusConflictExpression = policy switch
             {
@@ -279,25 +279,25 @@ public sealed class ProjectRepository : IProjectRepository
                     """;
                 upsertCommand.Parameters.AddWithValue("@project_id", internalId);
                 upsertCommand.Parameters.AddWithValue("@source_id", details.Source.ToString());
-                upsertCommand.Parameters.AddWithValue("@site_project_id", details.ProjectId);
-                upsertCommand.Parameters.AddWithValue("@title", details.Title);
-                upsertCommand.Parameters.AddWithValue("@url", details.Url);
-                upsertCommand.Parameters.AddWithValue("@client_name", details.Owner.Name);
-                upsertCommand.Parameters.AddWithValue("@publish_time_number", details.PublishTimeNumber);
-                upsertCommand.Parameters.AddWithValue("@publish_time_text", details.PublishTimeText);
-                upsertCommand.Parameters.AddWithValue("@proposal_count", details.ProposalCount);
-                upsertCommand.Parameters.AddWithValue("@proposal_count_text", details.ProposalCountText);
-                upsertCommand.Parameters.AddWithValue("@description", details.Description);
-                upsertCommand.Parameters.AddWithValue("@budget", details.Budget is null ? DBNull.Value : details.Budget);
-                upsertCommand.Parameters.AddWithValue("@project_type", details.ProjectType is null ? DBNull.Value : details.ProjectType);
-                upsertCommand.Parameters.AddWithValue("@renewal_period", details.RenewalPeriod is null ? DBNull.Value : details.RenewalPeriod);
-                upsertCommand.Parameters.AddWithValue("@delivery_days", details.DeliveryDays is null ? DBNull.Value : details.DeliveryDays);
-                upsertCommand.Parameters.AddWithValue("@project_status", details.ProjectStatus is null ? DBNull.Value : details.ProjectStatus);
-                upsertCommand.Parameters.AddWithValue("@executor_name", details.ExecutorName is null ? DBNull.Value : details.ExecutorName);
+                upsertCommand.Parameters.AddWithValue("@site_project_id", details.ProjectId.Primitive.Value);
+                upsertCommand.Parameters.AddWithValue("@title", details.Title.Primitive.Value);
+                upsertCommand.Parameters.AddWithValue("@url", details.Url.Primitive.Value);
+                upsertCommand.Parameters.AddWithValue("@client_name", details.Owner.Name.Value);
+                upsertCommand.Parameters.AddWithValue("@publish_time_number", details.PublishTimeNumber.Value);
+                upsertCommand.Parameters.AddWithValue("@publish_time_text", details.PublishTimeText.Value);
+                upsertCommand.Parameters.AddWithValue("@proposal_count", details.ProposalCount.Primitive.Value);
+                upsertCommand.Parameters.AddWithValue("@proposal_count_text", details.ProposalCountText.Value);
+                upsertCommand.Parameters.AddWithValue("@description", details.Description.Value);
+                upsertCommand.Parameters.AddWithValue("@budget", details.Budget is null ? DBNull.Value : details.Budget.Value.Value);
+                upsertCommand.Parameters.AddWithValue("@project_type", details.ProjectType is null ? DBNull.Value : details.ProjectType.Value.Value);
+                upsertCommand.Parameters.AddWithValue("@renewal_period", details.RenewalPeriod is null ? DBNull.Value : details.RenewalPeriod.Value.Value);
+                upsertCommand.Parameters.AddWithValue("@delivery_days", details.DeliveryDays is null ? DBNull.Value : details.DeliveryDays.Value.Primitive.Value);
+                upsertCommand.Parameters.AddWithValue("@project_status", details.ProjectStatus is null ? DBNull.Value : details.ProjectStatus.Value.Value);
+                upsertCommand.Parameters.AddWithValue("@executor_name", details.ExecutorName is null ? DBNull.Value : details.ExecutorName.Value.Value);
                 upsertCommand.Parameters.AddWithValue("@owner_id", internalOwnerId is null ? DBNull.Value : internalOwnerId);
                 upsertCommand.Parameters.AddWithValue("@enrichment_status", details.EnrichmentStatus.ToString());
-                upsertCommand.Parameters.AddWithValue("@discovered_at", details.DiscoveredAt != default ? CanonicalTimestamp.FormatUtc(details.DiscoveredAt) : CanonicalTimestamp.NowUtcIso());
-                upsertCommand.Parameters.AddWithValue("@enriched_at", details.EnrichedAt is null ? DBNull.Value : CanonicalTimestamp.FormatUtc(details.EnrichedAt.Value));
+                upsertCommand.Parameters.AddWithValue("@discovered_at", details.DiscoveredAt != default ? CanonicalTimestamp.FormatUtc(details.DiscoveredAt.Primitive) : CanonicalTimestamp.NowUtcIso());
+                upsertCommand.Parameters.AddWithValue("@enriched_at", details.EnrichedAt is null ? DBNull.Value : CanonicalTimestamp.FormatUtc(details.EnrichedAt.Value.Primitive));
                 await upsertCommand.ExecuteNonQueryAsync(cancellationToken);
             }
 
@@ -314,25 +314,25 @@ public sealed class ProjectRepository : IProjectRepository
                 await ownedTransaction.CommitAsync(cancellationToken);
             }
 
-            return Result<bool>.Ok(true);
+            return Result<PlainBool>.Ok(PlainBool.True);
         }
         catch (SqliteException ex)
         {
-            InteractionLogger.Failure(nameof(UpsertDetailsAsync), DatabaseErrors.QueryFailed(nameof(UpsertDetailsAsync), ex), new { details.ProjectId, ex.Message, ex.StackTrace });
-            return Result<bool>.Err(DatabaseErrors.QueryFailed(nameof(UpsertDetailsAsync), ex));
+            InteractionLogger.Failure(PlainString.From(nameof(UpsertDetailsAsync)), DatabaseErrors.QueryFailed(PlainString.From(nameof(UpsertDetailsAsync)), ex), new { details.ProjectId, ex.Message, ex.StackTrace });
+            return Result<PlainBool>.Err(DatabaseErrors.QueryFailed(PlainString.From(nameof(UpsertDetailsAsync)), ex));
         }
         catch (Exception ex)
         {
-            InteractionLogger.Fault(nameof(UpsertDetailsAsync), ex, new { details.ProjectId });
+            InteractionLogger.Fault(PlainString.From(nameof(UpsertDetailsAsync)), ex, new { details.ProjectId });
             throw;
         }
     }
 
-    [ErrorOutcome(ErrorOutcome.Handled, Label = "Command failure surfaced as Result<bool>.Err")]
-    public async Task<Result<bool>> MarkEnrichmentFailedAsync(
+    [ErrorOutcome(ErrorOutcome.Handled, Label = "Command failure surfaced as Result<PlainBool>.Err")]
+    public async Task<Result<PlainBool>> MarkEnrichmentFailedAsync(
         SourceProjectId projectId,
         DomainError error,
-        bool terminal = true,
+        FailureDisposition disposition = FailureDisposition.Terminal,
         DbWriteContext? context = null,
         CancellationToken cancellationToken = default)
     {
@@ -349,23 +349,23 @@ public sealed class ProjectRepository : IProjectRepository
                     enrichment_error_at = @error_at
                 WHERE source_id = @source_id AND site_project_id = @site_project_id;
                 """;
-            command.Parameters.AddWithValue("@terminal", terminal ? 1 : 0);
-            command.Parameters.AddWithValue("@error_detail", error.PersistenceDetail());
+            command.Parameters.AddWithValue("@terminal", disposition.IsTerminal().Value ? 1 : 0);
+            command.Parameters.AddWithValue("@error_detail", error.PersistenceDetail().Value);
             command.Parameters.AddWithValue("@error_at", CanonicalTimestamp.NowUtcIso());
             command.Parameters.AddWithValue("@source_id", projectId.Source.ToString());
-            command.Parameters.AddWithValue("@site_project_id", projectId.ProjectId);
+            command.Parameters.AddWithValue("@site_project_id", projectId.ProjectId.Primitive.Value);
 
             int rowsAffected = await command.ExecuteNonQueryAsync(cancellationToken);
-            return Result<bool>.Ok(rowsAffected > 0);
+            return Result<PlainBool>.Ok(PlainBool.From(rowsAffected > 0));
         }
         catch (SqliteException ex)
         {
-            return Result<bool>.Err(DatabaseErrors.CommandFailed(nameof(MarkEnrichmentFailedAsync), ex));
+            return Result<PlainBool>.Err(DatabaseErrors.CommandFailed(PlainString.From(nameof(MarkEnrichmentFailedAsync)), ex));
         }
     }
 
-    [ErrorOutcome(ErrorOutcome.Handled, Label = "Command failure surfaced as Result<bool>.Err")]
-    public async Task<Result<bool>> ReplaceSkillsAndAssetsAsync(
+    [ErrorOutcome(ErrorOutcome.Handled, Label = "Command failure surfaced as Result<PlainBool>.Err")]
+    public async Task<Result<PlainBool>> ReplaceSkillsAndAssetsAsync(
         SourceProjectId projectId,
         IReadOnlyList<ProjectSkill> skills,
         IReadOnlyList<Asset> attachments,
@@ -393,11 +393,11 @@ public sealed class ProjectRepository : IProjectRepository
                 await ownedTransaction.CommitAsync(cancellationToken);
             }
 
-            return Result<bool>.Ok(true);
+            return Result<PlainBool>.Ok(PlainBool.True);
         }
         catch (SqliteException ex)
         {
-            return Result<bool>.Err(DatabaseErrors.CommandFailed(nameof(ReplaceSkillsAndAssetsAsync), ex));
+            return Result<PlainBool>.Err(DatabaseErrors.CommandFailed(PlainString.From(nameof(ReplaceSkillsAndAssetsAsync)), ex));
         }
     }
 
@@ -426,8 +426,8 @@ public sealed class ProjectRepository : IProjectRepository
                 VALUES (@project_id, @name, @url);
                 """;
             skillCommand.Parameters.AddWithValue("@project_id", internalId);
-            skillCommand.Parameters.AddWithValue("@name", skill.Name);
-            skillCommand.Parameters.AddWithValue("@url", skill.Url is null ? DBNull.Value : skill.Url);
+            skillCommand.Parameters.AddWithValue("@name", skill.Name.Primitive.Value);
+            skillCommand.Parameters.AddWithValue("@url", skill.Url is null ? DBNull.Value : skill.Url.Value.ToString());
             await skillCommand.ExecuteNonQueryAsync(cancellationToken);
         }
 
@@ -451,18 +451,18 @@ public sealed class ProjectRepository : IProjectRepository
                     (@project_id, @file_name, @url, @raw_url, @local_path, @size_bytes, @extension, @requires_auth, @size_text);
                 """;
             assetCommand.Parameters.AddWithValue("@project_id", internalId);
-            assetCommand.Parameters.AddWithValue("@file_name", asset.FileName);
-            assetCommand.Parameters.AddWithValue("@url", asset.Url);
-            assetCommand.Parameters.AddWithValue("@raw_url", asset.RawUrl is null ? DBNull.Value : asset.RawUrl);
-            assetCommand.Parameters.AddWithValue("@local_path", asset.LocalPath is null ? DBNull.Value : asset.LocalPath);
-            assetCommand.Parameters.AddWithValue("@size_bytes", asset.SizeBytes is null ? DBNull.Value : asset.SizeBytes);
-            assetCommand.Parameters.AddWithValue("@extension", asset.Extension is null ? DBNull.Value : asset.Extension);
-            assetCommand.Parameters.AddWithValue("@requires_auth", asset.RequiresAuth ? 1 : 0);
-            assetCommand.Parameters.AddWithValue("@size_text", asset.SizeText is null ? DBNull.Value : asset.SizeText);
+            assetCommand.Parameters.AddWithValue("@file_name", asset.FileName.Value);
+            assetCommand.Parameters.AddWithValue("@url", asset.Url is null ? DBNull.Value : asset.Url.Value.ToString());
+            assetCommand.Parameters.AddWithValue("@raw_url", asset.RawUrl is null ? DBNull.Value : asset.RawUrl.Value.Value);
+            assetCommand.Parameters.AddWithValue("@local_path", asset.LocalPath is null ? DBNull.Value : asset.LocalPath.Value.ToString());
+            assetCommand.Parameters.AddWithValue("@size_bytes", asset.SizeBytes is null ? DBNull.Value : asset.SizeBytes.Value.Primitive.Value);
+            assetCommand.Parameters.AddWithValue("@extension", asset.Extension is null ? DBNull.Value : asset.Extension.Value.ToString());
+            assetCommand.Parameters.AddWithValue("@requires_auth", asset.RequiresAuth.Value ? 1 : 0);
+            assetCommand.Parameters.AddWithValue("@size_text", asset.SizeText is null ? DBNull.Value : asset.SizeText.Value.Value);
             await assetCommand.ExecuteNonQueryAsync(cancellationToken);
         }
 
-        string skillsText = string.Join(" ", skills.Select(s => s.Name));
+        string skillsText = string.Join(" ", skills.Select(s => s.Name.Primitive.Value));
         using (var deleteFtsCommand = connection.CreateCommand())
         {
             deleteFtsCommand.Transaction = transaction;
@@ -489,7 +489,7 @@ public sealed class ProjectRepository : IProjectRepository
     [ErrorOutcome(ErrorOutcome.Handled, Label = "Set-based known-state query failure surfaced as Result.Err")]
     public async Task<Result<IReadOnlySet<SourceProjectId>>> GetKnownProjectIdsAsync(
         SourceId source,
-        IReadOnlyCollection<long> siteProjectIds,
+        IReadOnlyCollection<SiteProjectId> siteProjectIds,
         CancellationToken cancellationToken = default)
     {
         if (siteProjectIds.Count == 0)
@@ -507,7 +507,7 @@ public sealed class ProjectRepository : IProjectRepository
                 WHERE source_id = @source_id AND site_project_id IN @siteProjectIds;
                 """;
 
-            foreach (var chunk in siteProjectIds.Distinct().Chunk(500))
+            foreach (var chunk in siteProjectIds.Select(id => id.Primitive.Value).Distinct().Chunk(500))
             {
                 var rows = await connection.QueryAsync<long>(new CommandDefinition(
                     sql,
@@ -515,7 +515,7 @@ public sealed class ProjectRepository : IProjectRepository
                     cancellationToken: cancellationToken));
                 foreach (var siteProjectId in rows)
                 {
-                    known.Add(new SourceProjectId(source, siteProjectId));
+                    known.Add(new SourceProjectId(source, SiteProjectId.From(PlainLong.From(siteProjectId))));
                 }
             }
 
@@ -523,12 +523,12 @@ public sealed class ProjectRepository : IProjectRepository
         }
         catch (SqliteException ex)
         {
-            return Result<IReadOnlySet<SourceProjectId>>.Err(DatabaseErrors.QueryFailed(nameof(GetKnownProjectIdsAsync), ex));
+            return Result<IReadOnlySet<SourceProjectId>>.Err(DatabaseErrors.QueryFailed(PlainString.From(nameof(GetKnownProjectIdsAsync)), ex));
         }
     }
 
     [ErrorOutcome(ErrorOutcome.Handled, Label = "Query failure surfaced as Result.Err")]
-    public async Task<Result<IReadOnlyList<ProjectSummary>>> GetRecentAsync(SourceId source, int limit, CancellationToken cancellationToken = default)
+    public async Task<Result<IReadOnlyList<ProjectSummary>>> GetRecentAsync(SourceId source, PositiveInt limit, CancellationToken cancellationToken = default)
     {
         try
         {
@@ -554,7 +554,7 @@ public sealed class ProjectRepository : IProjectRepository
                 LIMIT @limit;
                 """;
             var rows = await connection.QueryAsync<RowMaps.ProjectSummaryRow>(
-                new CommandDefinition(sql, new { source_id = source.ToString(), limit }, cancellationToken: cancellationToken));
+                new CommandDefinition(sql, new { source_id = source.ToString(), limit = limit.Value }, cancellationToken: cancellationToken));
 
             var results = new List<ProjectSummary>();
             foreach (var row in rows)
@@ -566,7 +566,7 @@ public sealed class ProjectRepository : IProjectRepository
         }
         catch (SqliteException ex)
         {
-            return Result<IReadOnlyList<ProjectSummary>>.Err(DatabaseErrors.QueryFailed(nameof(GetRecentAsync), ex));
+            return Result<IReadOnlyList<ProjectSummary>>.Err(DatabaseErrors.QueryFailed(PlainString.From(nameof(GetRecentAsync)), ex));
         }
     }
 
@@ -598,7 +598,7 @@ public sealed class ProjectRepository : IProjectRepository
         }
         catch (SqliteException ex)
         {
-            return Result<SourceProjectId?>.Err(DatabaseErrors.QueryFailed(nameof(GetNewestProjectIdAsync), ex));
+            return Result<SourceProjectId?>.Err(DatabaseErrors.QueryFailed(PlainString.From(nameof(GetNewestProjectIdAsync)), ex));
         }
     }
 
@@ -640,8 +640,8 @@ public sealed class ProjectRepository : IProjectRepository
             {
                 details.Skills.Add(new ProjectSkill
                 {
-                    Name = skillRow.name,
-                    Url = skillRow.url,
+                    Name = SkillName.From(PlainString.From(skillRow.name)),
+                    Url = HttpUrl.TryFrom(PlainString.From(skillRow.url), out var skillUrl) ? skillUrl : null,
                 });
             }
 
@@ -662,12 +662,12 @@ public sealed class ProjectRepository : IProjectRepository
         }
         catch (SqliteException ex)
         {
-            return Result<ProjectDetails?>.Err(DatabaseErrors.QueryFailed(nameof(GetDetailsAsync), ex));
+            return Result<ProjectDetails?>.Err(DatabaseErrors.QueryFailed(PlainString.From(nameof(GetDetailsAsync)), ex));
         }
     }
 
-    [ErrorOutcome(ErrorOutcome.Handled, Label = "Query failure surfaced as Result<int>.Err")]
-    public async Task<Result<int>> CountAddedTodayAsync(SourceId source, CancellationToken cancellationToken = default)
+    [ErrorOutcome(ErrorOutcome.Handled, Label = "Query failure surfaced as Result<NonNegativeInt>.Err")]
+    public async Task<Result<NonNegativeInt>> CountAddedTodayAsync(SourceId source, CancellationToken cancellationToken = default)
     {
         try
         {
@@ -677,16 +677,16 @@ public sealed class ProjectRepository : IProjectRepository
             var result = await connection.ExecuteScalarAsync<object>(
                 new CommandDefinition(sql, new { source_id = source.ToString() }, cancellationToken: cancellationToken));
             var count = result is null || result is DBNull ? 0 : Convert.ToInt32(result);
-            return Result<int>.Ok(count);
+            return Result<NonNegativeInt>.Ok(NonNegativeInt.From(PlainInt.From(Math.Max(0, count))));
         }
         catch (SqliteException ex)
         {
-            return Result<int>.Err(DatabaseErrors.QueryFailed(nameof(CountAddedTodayAsync), ex));
+            return Result<NonNegativeInt>.Err(DatabaseErrors.QueryFailed(PlainString.From(nameof(CountAddedTodayAsync)), ex));
         }
     }
 
     [ErrorOutcome(ErrorOutcome.Handled, Label = "Command failure surfaced as Result.Err")]
-    public async Task<Result<bool>> AddToBacklogAsync(SourceProjectId projectId, CancellationToken cancellationToken = default)
+    public async Task<Result<PlainBool>> AddToBacklogAsync(SourceProjectId projectId, CancellationToken cancellationToken = default)
     {
         try
         {
@@ -697,16 +697,16 @@ public sealed class ProjectRepository : IProjectRepository
             command.Parameters.AddWithValue("@source_id", projectId.Source.ToString());
 
             await command.ExecuteNonQueryAsync(cancellationToken);
-            return Result<bool>.Ok(true);
+            return Result<PlainBool>.Ok(PlainBool.True);
         }
         catch (SqliteException ex)
         {
-            return Result<bool>.Err(DatabaseErrors.CommandFailed(nameof(AddToBacklogAsync), ex));
+            return Result<PlainBool>.Err(DatabaseErrors.CommandFailed(PlainString.From(nameof(AddToBacklogAsync)), ex));
         }
     }
 
     [ErrorOutcome(ErrorOutcome.Handled, Label = "Command failure surfaced as Result.Err")]
-    public async Task<Result<bool>> RemoveFromBacklogAsync(SourceProjectId projectId, CancellationToken cancellationToken = default)
+    public async Task<Result<PlainBool>> RemoveFromBacklogAsync(SourceProjectId projectId, CancellationToken cancellationToken = default)
     {
         try
         {
@@ -717,11 +717,11 @@ public sealed class ProjectRepository : IProjectRepository
             command.Parameters.AddWithValue("@projectId", InternalId(projectId));
 
             await command.ExecuteNonQueryAsync(cancellationToken);
-            return Result<bool>.Ok(true);
+            return Result<PlainBool>.Ok(PlainBool.True);
         }
         catch (SqliteException ex)
         {
-            return Result<bool>.Err(DatabaseErrors.CommandFailed(nameof(RemoveFromBacklogAsync), ex));
+            return Result<PlainBool>.Err(DatabaseErrors.CommandFailed(PlainString.From(nameof(RemoveFromBacklogAsync)), ex));
         }
     }
 
@@ -729,16 +729,12 @@ public sealed class ProjectRepository : IProjectRepository
     public async Task<Result<IProjectRepository.BacklogPage>> GetBacklogPageAsync(
         SourceId source,
         IProjectRepository.BacklogCursor? after,
-        int limit,
+        PositiveInt limit,
         CancellationToken cancellationToken = default)
     {
         try
         {
-            if (limit <= 0)
-            {
-                throw new ArgumentOutOfRangeException(nameof(limit));
-            }
-
+            int pageLimit = limit.Value;
             using var connection = _connectionFactory.CreateConnection();
             const string firstPageSql = """
                 SELECT source_id, project_id, discovered_at
@@ -751,8 +747,8 @@ public sealed class ProjectRepository : IProjectRepository
                 SELECT source_id, project_id, discovered_at
                 FROM discovery_backlog
                 WHERE source_id = @source_id AND status IN ('pending', 'retryable')
-                  AND (discovered_at > @after_discovered_at
-                       OR (discovered_at = @after_discovered_at AND project_id > @after_project_id))
+                  AND (datetime(discovered_at) > datetime(@after_discovered_at)
+                       OR (datetime(discovered_at) = datetime(@after_discovered_at) AND project_id > @after_project_id))
                 ORDER BY discovered_at ASC, project_id ASC
                 LIMIT @limit;
                 """;
@@ -762,34 +758,37 @@ public sealed class ProjectRepository : IProjectRepository
                 new
                 {
                     source_id = source.ToString(),
-                    limit,
-                    after_discovered_at = after?.DiscoveredAt,
-                    after_project_id = after?.ProjectId ?? 0,
+                    limit = pageLimit,
+                    after_discovered_at = after is { } c ? CanonicalTimestamp.FormatUtc(c.DiscoveredAt.Primitive) : null,
+                    after_project_id = after is { } c2 ? InternalId(new SourceProjectId(source, c2.ProjectId)) : 0,
                 },
                 cancellationToken: cancellationToken))).ToList();
 
             var items = rows.Select(row => KeyFromRow(row.source_id, row.project_id)).ToList();
             var last = rows.LastOrDefault();
-            var nextCursor = last is not null && rows.Count == limit
-                ? new IProjectRepository.BacklogCursor(last.discovered_at, last.project_id)
+            var nextCursor = last is not null && rows.Count == pageLimit
+                ? new IProjectRepository.BacklogCursor(
+                    UtcTimestamp.From(CanonicalTimestamp.ParseUtcOrDefault(PlainString.From(last.discovered_at), UtcInstant.Now())),
+                    KeyFromRow(last.source_id, last.project_id).ProjectId)
                 : (IProjectRepository.BacklogCursor?)null;
             return Result<IProjectRepository.BacklogPage>.Ok(new(items, nextCursor));
         }
         catch (SqliteException ex)
         {
-            return Result<IProjectRepository.BacklogPage>.Err(DatabaseErrors.QueryFailed(nameof(GetBacklogPageAsync), ex));
+            return Result<IProjectRepository.BacklogPage>.Err(DatabaseErrors.QueryFailed(PlainString.From(nameof(GetBacklogPageAsync)), ex));
         }
     }
 
     [ErrorOutcome(ErrorOutcome.Handled, Label = "Command failure surfaced as Result.Err")]
-    public async Task<Result<bool>> MarkBacklogFailedAsync(
+    public async Task<Result<PlainBool>> MarkBacklogFailedAsync(
         SourceProjectId projectId,
         DomainError error,
-        bool terminal,
+        FailureDisposition disposition,
         CancellationToken cancellationToken = default)
     {
         try
         {
+            bool terminal = disposition.IsTerminal().Value;
             using var connection = _connectionFactory.CreateConnection();
             using var command = connection.CreateCommand();
             command.CommandText = """
@@ -811,44 +810,44 @@ public sealed class ProjectRepository : IProjectRepository
                 WHERE source_id = @source_id AND site_project_id = @site_project_id;
                 """;
             command.Parameters.AddWithValue("@status", terminal ? "failed" : "retryable");
-            command.Parameters.AddWithValue("@error_code", error.Code);
+            command.Parameters.AddWithValue("@error_code", error.Code.Value);
             command.Parameters.AddWithValue("@error_at", CanonicalTimestamp.NowUtcIso());
             command.Parameters.AddWithValue("@source_id", projectId.Source.ToString());
             command.Parameters.AddWithValue("@projectId", InternalId(projectId));
             command.Parameters.AddWithValue("@terminal", terminal ? 1 : 0);
-            command.Parameters.AddWithValue("@error_detail", error.PersistenceDetail());
-            command.Parameters.AddWithValue("@site_project_id", projectId.ProjectId);
+            command.Parameters.AddWithValue("@error_detail", error.PersistenceDetail().Value);
+            command.Parameters.AddWithValue("@site_project_id", projectId.ProjectId.Primitive.Value);
 
             await command.ExecuteNonQueryAsync(cancellationToken);
-            return Result<bool>.Ok(true);
+            return Result<PlainBool>.Ok(PlainBool.True);
         }
         catch (SqliteException ex)
         {
-            return Result<bool>.Err(DatabaseErrors.CommandFailed(nameof(MarkBacklogFailedAsync), ex));
+            return Result<PlainBool>.Err(DatabaseErrors.CommandFailed(PlainString.From(nameof(MarkBacklogFailedAsync)), ex));
         }
     }
 
     [ErrorOutcome(ErrorOutcome.Handled, Label = "Command failure surfaced as Result.Err")]
-    public async Task<Result<int>> CleanOldBacklogAsync(int days = 30, CancellationToken cancellationToken = default)
+    public async Task<Result<NonNegativeInt>> CleanOldBacklogAsync(PositiveInt days, CancellationToken cancellationToken = default)
     {
         try
         {
             using var connection = _connectionFactory.CreateConnection();
             using var command = connection.CreateCommand();
             command.CommandText = "DELETE FROM discovery_backlog WHERE discovered_at < datetime('now', '-' || @days || ' days');";
-            command.Parameters.AddWithValue("@days", days);
+            command.Parameters.AddWithValue("@days", days.Value);
 
             var count = await command.ExecuteNonQueryAsync(cancellationToken);
-            return Result<int>.Ok(count);
+            return Result<NonNegativeInt>.Ok(NonNegativeInt.From(PlainInt.From(Math.Max(0, count))));
         }
         catch (SqliteException ex)
         {
-            return Result<int>.Err(DatabaseErrors.CommandFailed(nameof(CleanOldBacklogAsync), ex));
+            return Result<NonNegativeInt>.Err(DatabaseErrors.CommandFailed(PlainString.From(nameof(CleanOldBacklogAsync)), ex));
         }
     }
 
     [ErrorOutcome(ErrorOutcome.Handled, Label = "Query failure surfaced as Result.Err")]
-    public async Task<Result<(int Tracked, int Unread)>> CountTrackedAsync(SourceId source, CancellationToken cancellationToken = default)
+    public async Task<Result<(NonNegativeInt Tracked, NonNegativeInt Unread)>> CountTrackedAsync(SourceId source, CancellationToken cancellationToken = default)
     {
         try
         {
@@ -861,19 +860,21 @@ public sealed class ProjectRepository : IProjectRepository
                 new CommandDefinition(sql, new { source_id = source.ToString() }, cancellationToken: cancellationToken));
             if (row is null)
             {
-                return Result<(int, int)>.Ok((0, 0));
+                return Result<(NonNegativeInt, NonNegativeInt)>.Ok((NonNegativeInt.Zero, NonNegativeInt.Zero));
             }
 
-            return Result<(int, int)>.Ok((row.tracked, row.unread));
+            return Result<(NonNegativeInt, NonNegativeInt)>.Ok((
+                NonNegativeInt.From(PlainInt.From(Math.Max(0, row.tracked))),
+                NonNegativeInt.From(PlainInt.From(Math.Max(0, row.unread)))));
         }
         catch (SqliteException ex)
         {
-            return Result<(int, int)>.Err(DatabaseErrors.QueryFailed(nameof(CountTrackedAsync), ex));
+            return Result<(NonNegativeInt, NonNegativeInt)>.Err(DatabaseErrors.QueryFailed(PlainString.From(nameof(CountTrackedAsync)), ex));
         }
     }
 
-    [ErrorOutcome(ErrorOutcome.Handled, Label = "Command failure surfaced as Result<bool>.Err")]
-    public async Task<Result<bool>> MarkAsReadAsync(SourceProjectId projectId, CancellationToken cancellationToken = default)
+    [ErrorOutcome(ErrorOutcome.Handled, Label = "Command failure surfaced as Result<PlainBool>.Err")]
+    public async Task<Result<PlainBool>> MarkAsReadAsync(SourceProjectId projectId, CancellationToken cancellationToken = default)
     {
         try
         {
@@ -885,16 +886,16 @@ public sealed class ProjectRepository : IProjectRepository
             command.Parameters.AddWithValue("@project_id", InternalId(projectId));
 
             await command.ExecuteNonQueryAsync(cancellationToken);
-            return Result<bool>.Ok(true);
+            return Result<PlainBool>.Ok(PlainBool.True);
         }
         catch (SqliteException ex)
         {
-            return Result<bool>.Err(DatabaseErrors.CommandFailed(nameof(MarkAsReadAsync), ex));
+            return Result<PlainBool>.Err(DatabaseErrors.CommandFailed(PlainString.From(nameof(MarkAsReadAsync)), ex));
         }
     }
 
-    [ErrorOutcome(ErrorOutcome.Handled, Label = "Command failure surfaced as Result<bool>.Err")]
-    public async Task<Result<bool>> MarkAllAsReadAsync(SourceId source, CancellationToken cancellationToken = default)
+    [ErrorOutcome(ErrorOutcome.Handled, Label = "Command failure surfaced as Result<PlainBool>.Err")]
+    public async Task<Result<PlainBool>> MarkAllAsReadAsync(SourceId source, CancellationToken cancellationToken = default)
     {
         try
         {
@@ -904,16 +905,16 @@ public sealed class ProjectRepository : IProjectRepository
             command.Parameters.AddWithValue("@source_id", source.ToString());
 
             await command.ExecuteNonQueryAsync(cancellationToken);
-            return Result<bool>.Ok(true);
+            return Result<PlainBool>.Ok(PlainBool.True);
         }
         catch (SqliteException ex)
         {
-            return Result<bool>.Err(DatabaseErrors.CommandFailed(nameof(MarkAllAsReadAsync), ex));
+            return Result<PlainBool>.Err(DatabaseErrors.CommandFailed(PlainString.From(nameof(MarkAllAsReadAsync)), ex));
         }
     }
 
-    [ErrorOutcome(ErrorOutcome.Handled, Label = "Query failure surfaced as Result<bool>.Err")]
-    public async Task<Result<bool>> ClearAllAsync(CancellationToken cancellationToken = default)
+    [ErrorOutcome(ErrorOutcome.Handled, Label = "Query failure surfaced as Result<PlainBool>.Err")]
+    public async Task<Result<PlainBool>> ClearAllAsync(CancellationToken cancellationToken = default)
     {
         try
         {
@@ -932,19 +933,21 @@ public sealed class ProjectRepository : IProjectRepository
             }
 
             await transaction.CommitAsync(cancellationToken);
-            return Result<bool>.Ok(true);
+            return Result<PlainBool>.Ok(PlainBool.True);
         }
         catch (SqliteException ex)
         {
-            return Result<bool>.Err(DatabaseErrors.QueryFailed(nameof(ClearAllAsync), ex));
+            return Result<PlainBool>.Err(DatabaseErrors.QueryFailed(PlainString.From(nameof(ClearAllAsync)), ex));
         }
     }
 
-    [ErrorOutcome(ErrorOutcome.Handled, Label = "Query failure surfaced as Result<int>.Err")]
-    public async Task<Result<int>> DeleteByProjectIdRangeAsync(SourceId source, long minSiteProjectId, long maxSiteProjectId, CancellationToken cancellationToken = default)
+    [ErrorOutcome(ErrorOutcome.Handled, Label = "Query failure surfaced as Result<NonNegativeInt>.Err")]
+    public async Task<Result<NonNegativeInt>> DeleteByProjectIdRangeAsync(SourceId source, SiteProjectId minSiteProjectId, SiteProjectId maxSiteProjectId, CancellationToken cancellationToken = default)
     {
         try
         {
+            long minId = minSiteProjectId.Primitive.Value;
+            long maxId = maxSiteProjectId.Primitive.Value;
             using var connection = _connectionFactory.CreateConnection();
             using var transaction = connection.BeginTransaction();
 
@@ -957,8 +960,8 @@ public sealed class ProjectRepository : IProjectRepository
                     WHERE project_id IN (SELECT project_id FROM projects WHERE source_id = @source AND site_project_id BETWEEN @min_id AND @max_id);
                     """;
                 deleteAssetsCommand.Parameters.AddWithValue("@source", source.ToString());
-                deleteAssetsCommand.Parameters.AddWithValue("@min_id", minSiteProjectId);
-                deleteAssetsCommand.Parameters.AddWithValue("@max_id", maxSiteProjectId);
+                deleteAssetsCommand.Parameters.AddWithValue("@min_id", minId);
+                deleteAssetsCommand.Parameters.AddWithValue("@max_id", maxId);
                 await deleteAssetsCommand.ExecuteNonQueryAsync(cancellationToken);
             }
 
@@ -970,8 +973,8 @@ public sealed class ProjectRepository : IProjectRepository
                     WHERE project_id IN (SELECT project_id FROM projects WHERE source_id = @source AND site_project_id BETWEEN @min_id AND @max_id);
                     """;
                 deleteSkillsCommand.Parameters.AddWithValue("@source", source.ToString());
-                deleteSkillsCommand.Parameters.AddWithValue("@min_id", minSiteProjectId);
-                deleteSkillsCommand.Parameters.AddWithValue("@max_id", maxSiteProjectId);
+                deleteSkillsCommand.Parameters.AddWithValue("@min_id", minId);
+                deleteSkillsCommand.Parameters.AddWithValue("@max_id", maxId);
                 await deleteSkillsCommand.ExecuteNonQueryAsync(cancellationToken);
             }
 
@@ -983,8 +986,8 @@ public sealed class ProjectRepository : IProjectRepository
                     WHERE project_id IN (SELECT project_id FROM projects WHERE source_id = @source AND site_project_id BETWEEN @min_id AND @max_id);
                     """;
                 deleteFtsCommand.Parameters.AddWithValue("@source", source.ToString());
-                deleteFtsCommand.Parameters.AddWithValue("@min_id", minSiteProjectId);
-                deleteFtsCommand.Parameters.AddWithValue("@max_id", maxSiteProjectId);
+                deleteFtsCommand.Parameters.AddWithValue("@min_id", minId);
+                deleteFtsCommand.Parameters.AddWithValue("@max_id", maxId);
                 await deleteFtsCommand.ExecuteNonQueryAsync(cancellationToken);
             }
 
@@ -993,17 +996,17 @@ public sealed class ProjectRepository : IProjectRepository
                 deleteProjectsCommand.Transaction = transaction;
                 deleteProjectsCommand.CommandText = "DELETE FROM projects WHERE source_id = @source AND site_project_id BETWEEN @min_id AND @max_id;";
                 deleteProjectsCommand.Parameters.AddWithValue("@source", source.ToString());
-                deleteProjectsCommand.Parameters.AddWithValue("@min_id", minSiteProjectId);
-                deleteProjectsCommand.Parameters.AddWithValue("@max_id", maxSiteProjectId);
+                deleteProjectsCommand.Parameters.AddWithValue("@min_id", minId);
+                deleteProjectsCommand.Parameters.AddWithValue("@max_id", maxId);
                 rowsAffected = await deleteProjectsCommand.ExecuteNonQueryAsync(cancellationToken);
             }
 
             await transaction.CommitAsync(cancellationToken);
-            return Result<int>.Ok(rowsAffected);
+            return Result<NonNegativeInt>.Ok(NonNegativeInt.From(PlainInt.From(Math.Max(0, rowsAffected))));
         }
         catch (SqliteException ex)
         {
-            return Result<int>.Err(DatabaseErrors.QueryFailed(nameof(DeleteByProjectIdRangeAsync), ex));
+            return Result<NonNegativeInt>.Err(DatabaseErrors.QueryFailed(PlainString.From(nameof(DeleteByProjectIdRangeAsync)), ex));
         }
     }
 
@@ -1052,8 +1055,8 @@ public sealed class ProjectRepository : IProjectRepository
                     {
                         details.Skills.Add(new ProjectSkill
                         {
-                            Name = skillRow.name,
-                            Url = skillRow.url,
+                            Name = SkillName.From(PlainString.From(skillRow.name)),
+                            Url = HttpUrl.TryFrom(PlainString.From(skillRow.url), out var skillUrl) ? skillUrl : null,
                         });
                     }
                 }
@@ -1067,7 +1070,7 @@ public sealed class ProjectRepository : IProjectRepository
                 foreach (var assetRow in assetRows)
                 {
                     var asset = assetRow.ToAsset();
-                    if (projectMap.TryGetValue(asset.ProjectId, out var details))
+                    if (projectMap.TryGetValue(asset.ProjectId.Primitive.Value, out var details))
                     {
                         details.Attachments.Add(asset);
                     }
@@ -1078,7 +1081,7 @@ public sealed class ProjectRepository : IProjectRepository
         }
         catch (SqliteException ex)
         {
-            return Result<IReadOnlyList<ProjectDetails>>.Err(DatabaseErrors.QueryFailed(nameof(GetAllDetailsAsync), ex));
+            return Result<IReadOnlyList<ProjectDetails>>.Err(DatabaseErrors.QueryFailed(PlainString.From(nameof(GetAllDetailsAsync)), ex));
         }
     }
 

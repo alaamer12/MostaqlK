@@ -1,3 +1,6 @@
+using MostaqlK.Types.Brands;
+using MostaqlK.Types.Primitives;
+
 namespace MostaqlK.Sources.Mostaql.Parsing;
 
 /// <summary>
@@ -8,12 +11,12 @@ namespace MostaqlK.Sources.Mostaql.Parsing;
 /// </summary>
 internal static class ParseErrors
 {
-    internal static ParseException EmptyHtml(string parserName) =>
-        new($"{parserName}.Parse received empty HTML.");
+    internal static ParseException EmptyHtml(NonEmptyString parserName) =>
+        new(DiagnosticMessage.From(PlainString.From($"{parserName.Value}.Parse received empty HTML.")));
 
-    internal static ParseException MissingTitle(long projectId) =>
-        new($"DetailParser.Parse could not locate a title (h1) for project {projectId}.");
+    internal static ParseException MissingTitle(SiteProjectId projectId) =>
+        new(DiagnosticMessage.From(PlainString.From($"DetailParser.Parse could not locate a title (h1) for project {projectId.Primitive.Value}.")));
 
     internal static ParseException NoProjectRows() =>
-        new("ListingParser.Parse could not locate any project rows (tr.project-row or div.project-card).");
+        new(DiagnosticMessage.From(PlainString.From("ListingParser.Parse could not locate any project rows (tr.project-row or div.project-card).")));
 }

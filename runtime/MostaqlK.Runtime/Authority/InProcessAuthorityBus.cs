@@ -47,12 +47,10 @@ public sealed class InProcessAuthorityBus : IAuthorityBus
             }
             catch (Exception ex)
             {
-                InteractionLogger.Failure(
-                    $"{nameof(InProcessAuthorityBus)}.{typeof(TSignal).Name}",
-                    new DomainError(
-                        Code: "AUTH-BUS-001",
-                        InternalMessage: $"Authority subscriber failed for '{typeof(TSignal).Name}': {ex.Message}",
-                        ExternalMessage: "تعذر تنفيذ تحديث داخلي في إحدى وحدات التشغيل.",
+                InteractionLogger.Failure(PlainString.From($"{nameof(InProcessAuthorityBus)}.{typeof(TSignal).Name}"), new DomainError(
+                        Code: NonEmptyString.From(PlainString.From("AUTH-BUS-001")),
+                        InternalMessage: NonEmptyString.From(PlainString.From($"Authority subscriber failed for '{typeof(TSignal).Name}': {ex.Message}")),
+                        ExternalMessage: NonEmptyString.From(PlainString.From("تعذر تنفيذ تحديث داخلي في إحدى وحدات التشغيل.")),
                         Cause: ex));
             }
         }

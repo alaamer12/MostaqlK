@@ -1,4 +1,6 @@
 using System.Globalization;
+using MostaqlK.Types.Brands;
+using MostaqlK.Types.Primitives;
 
 namespace MostaqlK.Admin.Components;
 
@@ -11,12 +13,18 @@ public static class AdminTimestampFormat
 {
     public const string UtcSuffix = " UTC";
 
-    public static string Utc(this DateTimeOffset value)
-        => value.ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture) + UtcSuffix;
+    public static NonEmptyString Utc(this UtcTimestamp value) =>
+        value.Primitive.Utc();
 
-    public static string? Utc(this DateTimeOffset? value)
-        => value is null ? null : value.Value.Utc();
+    public static NonEmptyString? Utc(this UtcTimestamp? value) =>
+        value is null ? null : value.Value.Utc();
 
-    public static string? Utc(this DateTime? value)
-        => value is null ? null : new DateTimeOffset(DateTime.SpecifyKind(value.Value, DateTimeKind.Utc)).Utc();
+    public static NonEmptyString Utc(this UtcInstant value) =>
+        Format(value.Value);
+
+    public static NonEmptyString? Utc(this UtcInstant? value) =>
+        value is null ? null : value.Value.Utc();
+
+    private static NonEmptyString Format(DateTimeOffset value) =>
+        NonEmptyString.From(PlainString.From(value.ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture) + UtcSuffix));
 }

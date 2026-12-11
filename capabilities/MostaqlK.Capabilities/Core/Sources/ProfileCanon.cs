@@ -1,4 +1,6 @@
 using MostaqlK.Models;
+using MostaqlK.Types.Brands;
+using MostaqlK.Types.Primitives;
 
 namespace MostaqlK.Core.Sources;
 
@@ -32,16 +34,16 @@ public sealed record ProfileCanonField
     /// both the lookup key into a scraped read and the string that lands in
     /// <see cref="UserProfile.CompletenessMissing"/> (R2.6), so one key never has two spellings.
     /// </summary>
-    public required string Key { get; init; }
+    public required ProfileCanonKey Key { get; init; }
 
     /// <summary>Arabic label shown in the missing list — the site's own wording, authored by the module.</summary>
-    public required string LabelAr { get; init; }
+    public required NonEmptyString LabelAr { get; init; }
 
     /// <summary>
     /// Which reference axis the slot belongs to. Display grouping ONLY (R2.4): the six axes are never a
     /// second source of truth and the engine never reads this to decide a number.
     /// </summary>
-    public required string AxisAr { get; init; }
+    public required NonEmptyString AxisAr { get; init; }
 
     public ProfileCanonFill Fill { get; init; } = ProfileCanonFill.PublicRead;
 
@@ -51,7 +53,7 @@ public sealed record ProfileCanonField
     /// supplied only where the app holds the fact in a typed column instead of a scraped key (the
     /// self-declared facts of R1.1's thin layer).
     /// </summary>
-    public Func<ProfileFacts, bool>? IsFilled { get; init; }
+    public Func<ProfileFacts, PlainBool>? IsFilled { get; init; }
 
     /// <summary>
     /// True when the profile page shows this slot as a read fact card. Which slots deserve a card is a
@@ -63,10 +65,11 @@ public sealed record ProfileCanonField
     /// a value that appears twice on one page is two chances to disagree.
     /// </para>
     /// </summary>
-    public bool ShownAsFact { get; init; }
+    public PlainBool ShownAsFact { get; init; }
 
     /// <summary>The one question the engine asks a slot; no threshold, no weight, no partial credit.</summary>
-    public bool Evaluate(ProfileFacts facts) => IsFilled?.Invoke(facts) ?? facts.HasScraped(Key);
+    public PlainBool Evaluate(ProfileFacts facts) =>
+        IsFilled?.Invoke(facts) ?? facts.HasScraped(Key);
 
     /// <summary>
     /// The text the fact card prints. The read stores what the site itself rendered — a percentage, an
@@ -74,7 +77,8 @@ public sealed record ProfileCanonField
     /// cannot re-format honestly (R6.9's «as read», and the reason no formatter here invents a unit).
     /// Null when nothing was read, which is the same answer as an unfilled slot.
     /// </summary>
-    public string? ReadValue(ProfileFacts facts) => facts.ScrapedValue(Key);
+    public NonEmptyString? ReadValue(ProfileFacts facts) =>
+        facts.ScrapedValue(Key);
 }
 
 /// <summary>
@@ -90,5 +94,5 @@ public sealed record ProfileCanonField
 public sealed record ProfileCanon(IReadOnlyList<ProfileCanonField> Fields)
 {
     /// <summary>Total slots, which is the denominator of اكتمال and the length of a fully missing list.</summary>
-    public int Total => Fields.Count;
+    public NonNegativeInt Total => NonNegativeInt.From(PlainInt.From(Fields.Count));
 }

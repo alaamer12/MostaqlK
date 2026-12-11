@@ -136,15 +136,15 @@ public static class BrandPalette
         var themed = _provider.CurrentFor(isDark ? AppTheme.Dark : AppTheme.Light);
         var source = _provider.Current;
 
-        _brand = Parse(themed.Brand);
-        _brandInk = Parse(themed.BrandInk);
-        _brandSoft = Parse(themed.BrandSoft);
-        _onBrand = Parse(themed.OnBrand);
-        _brandLink = Parse(isDark ? source.LinkDark : source.LinkLight);
-        _accentLight = Parse(source.Brand);
-        _accentDark = Parse(source.BrandDark);
-        _linkLight = Parse(source.LinkLight);
-        _linkDark = Parse(source.LinkDark);
+        _brand = Parse(themed.Brand.ToString());
+        _brandInk = Parse(themed.BrandInk.ToString());
+        _brandSoft = Parse(themed.BrandSoft.ToString());
+        _onBrand = Parse(themed.OnBrand.ToString());
+        _brandLink = Parse((isDark ? source.LinkDark : source.LinkLight).ToString());
+        _accentLight = Parse(source.Brand.ToString());
+        _accentDark = Parse(source.BrandDark.ToString());
+        _linkLight = Parse(source.LinkLight.ToString());
+        _linkDark = Parse(source.LinkDark.ToString());
 
         if (_app is { } app)
         {

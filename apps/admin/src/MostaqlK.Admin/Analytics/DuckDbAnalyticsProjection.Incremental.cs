@@ -5,6 +5,8 @@ using MostaqlK.Core;
 using MostaqlK.Core.Shorthands;
 using MostaqlK.Core.Sources;
 using MostaqlK.Types.Brands;
+using MostaqlK.Types.Primitives;
+using static MostaqlK.Admin.Analytics.TypedArgs;
 
 namespace MostaqlK.Admin.Analytics;
 
@@ -18,7 +20,7 @@ public sealed partial class DuckDbAnalyticsProjection
         while (true)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            var batch = await _outbox.ReadPendingAsync(AnalyticsLimits.ProjectionBatchSize, cancellationToken).ConfigureAwait(false);
+            var batch = await _outbox.ReadPendingAsync(PositiveInt.From(PlainInt.From(AnalyticsLimits.ProjectionBatchSize)), cancellationToken).ConfigureAwait(false);
             if (batch.Events.Count == 0)
             {
                 break;
@@ -30,7 +32,7 @@ public sealed partial class DuckDbAnalyticsProjection
             processedAny = true;
         }
 
-        if (!processedAny && previousStatus.IsReady && !await SupplementaryTablesOutOfSyncAsync(cancellationToken).ConfigureAwait(false))
+        if (!processedAny && previousStatus.IsReady.Value && !await SupplementaryTablesOutOfSyncAsync(cancellationToken).ConfigureAwait(false))
         {
             return Result<ProjectionStatus>.Ok(previousStatus);
         }
@@ -60,10 +62,10 @@ public sealed partial class DuckDbAnalyticsProjection
             WHERE id = 1;
             """,
         [
-            new("$now", refreshedAt),
-            new("$watermark", sourceWatermark),
-            new("$projects", counts[0].Long("projects")),
-            new("$observations", counts[0].Long("observations")),
+            new(NonEmptyString.From(PlainString.From("$now")), refreshedAt),
+            new(NonEmptyString.From(PlainString.From("$watermark")), sourceWatermark),
+            new(NonEmptyString.From(PlainString.From("$projects")), counts[0].Long(K("projects")).Value),
+            new(NonEmptyString.From(PlainString.From("$observations")), counts[0].Long(K("observations")).Value),
         ]).ConfigureAwait(false);
 
         return Result<ProjectionStatus>.Ok(await GetStatusLocked().ConfigureAwait(false));
@@ -114,37 +116,37 @@ public sealed partial class DuckDbAnalyticsProjection
 
         foreach (var item in batch.Events)
         {
-            switch (item.EventType)
+            switch (item.EventType.Value)
             {
                 case "project_upsert":
                 case "project_relations":
-                    if (TryReadInt64(item.PayloadJson, "project_id", out var projectId))
+                    if (TryReadInt64(item.PayloadJson.Value, "project_id", out var projectId))
                     {
                         projectIds.Add(projectId);
                     }
 
                     break;
                 case "project_deleted":
-                    if (TryReadInt64(item.PayloadJson, "project_id", out var deletedProjectId))
+                    if (TryReadInt64(item.PayloadJson.Value, "project_id", out var deletedProjectId))
                     {
                         projectIds.Add(deletedProjectId);
                     }
 
-                    if (TryParseProjectKey(item.AggregateKey, out var deletedSource, out var deletedKey))
+                    if (TryParseProjectKey(item.AggregateKey.Primitive.Value, out var deletedSource, out var deletedKey))
                     {
                         deletedProjectKeys.Add((deletedSource, deletedKey));
                     }
 
                     break;
                 case "snapshot_committed":
-                    if (TryReadInt64(item.PayloadJson, "snapshot_id", out var snapshotId))
+                    if (TryReadInt64(item.PayloadJson.Value, "snapshot_id", out var snapshotId))
                     {
                         snapshotIds.Add(snapshotId);
                     }
 
                     break;
                 case "owner_upsert":
-                    if (TryReadInt64(item.PayloadJson, "owner_id", out var ownerId))
+                    if (TryReadInt64(item.PayloadJson.Value, "owner_id", out var ownerId))
                     {
                         ownerIds.Add(ownerId);
                     }
@@ -242,7 +244,7 @@ public sealed partial class DuckDbAnalyticsProjection
         {
             var name = "$project" + placeholders.Count;
             placeholders.Add(name);
-            parameters.Add(new AnalyticsParameter(name, projectId));
+            parameters.Add(new AnalyticsParameter(NonEmptyString.From(PlainString.From(name)), projectId));
         }
 
         using var command = sqlite.CreateCommand();
@@ -256,7 +258,7 @@ public sealed partial class DuckDbAnalyticsProjection
             """;
         foreach (var parameter in parameters)
         {
-            command.Parameters.AddWithValue(parameter.Name, parameter.Value ?? DBNull.Value);
+            command.Parameters.AddWithValue(parameter.Name.Value, parameter.Value ?? DBNull.Value);
         }
 
         var facts = new List<(ProjectionFact, bool)>();
@@ -327,8 +329,8 @@ public sealed partial class DuckDbAnalyticsProjection
             var sourceName = "$source" + index;
             var keyName = "$key" + index;
             conditions.Add($"(source_id = {sourceName} AND project_key = {keyName})");
-            parameters.Add(new AnalyticsParameter(sourceName, projects[index].SourceId));
-            parameters.Add(new AnalyticsParameter(keyName, projects[index].ProjectKey));
+            parameters.Add(new AnalyticsParameter(NonEmptyString.From(PlainString.From(sourceName)), projects[index].SourceId));
+            parameters.Add(new AnalyticsParameter(NonEmptyString.From(PlainString.From(keyName)), projects[index].ProjectKey));
         }
 
         using var transaction = _connection!.BeginTransaction();
@@ -345,7 +347,7 @@ public sealed partial class DuckDbAnalyticsProjection
             {
                 var name = "$project" + index;
                 sqliteParameters.Add(name);
-                command.Parameters.AddWithValue(name, projectIds[index]);
+                command.Parameters.AddWithValue(name, projectIds[index].Primitive.Value);
             }
 
             command.CommandText = $"""
@@ -361,7 +363,7 @@ public sealed partial class DuckDbAnalyticsProjection
                 appender.AppendRow((reader.GetString(0), reader.GetString(1), reader.GetString(2)), static (row, state) =>
                 {
                     var (source, key, skill) = state;
-                    row.AppendValue(source).AppendValue(key).AppendValue(ProjectionFactMapper.Bounded(skill, 256));
+                    row.AppendValue(source).AppendValue(key).AppendValue(ProjectionFactMapper.Bounded(PlainString.From(skill), PlainInt.From(256))?.Value);
                 });
             }
         }
@@ -370,7 +372,7 @@ public sealed partial class DuckDbAnalyticsProjection
         {
             for (var index = 0; index < projectIds.Length; index++)
             {
-                command.Parameters.AddWithValue("$project" + index, projectIds[index]);
+                command.Parameters.AddWithValue("$project" + index, projectIds[index].Primitive.Value);
             }
 
             command.CommandText = $"""
@@ -388,7 +390,7 @@ public sealed partial class DuckDbAnalyticsProjection
                     row.AppendValue(value.GetString(0))
                         .AppendValue(value.GetString(1))
                         .AppendValue(value.GetInt64(2))
-                        .AppendValue(ProjectionFactMapper.Bounded(value.IsDBNull(3) ? null : value.GetString(3), 32))
+                        .AppendValue(ProjectionFactMapper.Bounded(value.IsDBNull(3) ? (PlainString?)null : PlainString.From(value.GetString(3)), PlainInt.From(32))?.Value)
                         .AppendValue(value.IsDBNull(4) ? (long?)null : value.GetInt64(4))
                         .AppendValue(!value.IsDBNull(5) && value.GetInt64(5) != 0);
                 });
@@ -436,16 +438,16 @@ public sealed partial class DuckDbAnalyticsProjection
                     var source = value.GetString(0);
                     var ownerId = value.GetInt64(1);
                     row.AppendValue(source)
-                        .AppendValue(CanonicalEntityKey.OwnerKey(source, ownerId))
+                        .AppendValue(CanonicalEntityKey.OwnerKey(NonEmptyString.From(PlainString.From(source)), OwnerId.From(PlainLong.From(ownerId))).Primitive.Value)
                         .AppendValue(ownerId)
                         .AppendValue(value.IsDBNull(2) ? (double?)null : value.GetDouble(2))
                         .AppendValue(value.IsDBNull(3) ? (int?)null : value.GetInt32(3))
                         .AppendValue(value.IsDBNull(4) ? (double?)null : value.GetDouble(4))
-                        .AppendValue(ProjectionFactMapper.Bounded(value.IsDBNull(5) ? null : value.GetString(5), 128))
+                        .AppendValue(ProjectionFactMapper.Bounded(value.IsDBNull(5) ? (PlainString?)null : PlainString.From(value.GetString(5)), PlainInt.From(128))?.Value)
                         .AppendValue(value.IsDBNull(6) ? (int?)null : value.GetInt32(6))
                         .AppendValue(value.IsDBNull(7) ? (int?)null : value.GetInt32(7))
                         .AppendValue(value.IsDBNull(8) ? (int?)null : value.GetInt32(8))
-                        .AppendValue(ProjectionFactMapper.ParseUtc(value.IsDBNull(9) ? null : value.GetString(9)));
+                        .AppendValue(ProjectionFactMapper.ParseUtc(value.IsDBNull(9) ? null : PlainString.From(value.GetString(9)))?.Value.UtcDateTime);
                 });
             }
         }
@@ -479,8 +481,8 @@ public sealed partial class DuckDbAnalyticsProjection
             var sourceName = "$source" + index;
             var keyName = "$key" + index;
             conditions.Add($"(source_id = {sourceName} AND project_key = {keyName})");
-            parameters.Add(new AnalyticsParameter(sourceName, source));
-            parameters.Add(new AnalyticsParameter(keyName, key));
+            parameters.Add(new AnalyticsParameter(NonEmptyString.From(PlainString.From(sourceName)), source));
+            parameters.Add(new AnalyticsParameter(NonEmptyString.From(PlainString.From(keyName)), key));
         }
 
         var conditionSql = string.Join(" OR ", conditions);
@@ -495,7 +497,7 @@ public sealed partial class DuckDbAnalyticsProjection
             DELETE FROM projection_project_skills WHERE {conditionSql};
             DELETE FROM projection_assets WHERE {conditionSql};
             """, parameters).ConfigureAwait(false);
-        return dates.Select(row => row.NullableUtcDateTime("observed_date") ?? throw new InvalidDataException("A deleted observation has an invalid date."))
+        return dates.Select(row => row.NullableUtcDateTime(K("observed_date"))?.Primitive.Value.UtcDateTime ?? throw new InvalidDataException("A deleted observation has an invalid date."))
             .ToArray();
     }
 

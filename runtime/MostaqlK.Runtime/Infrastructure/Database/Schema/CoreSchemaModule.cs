@@ -1,4 +1,6 @@
 using Microsoft.Data.Sqlite;
+using MostaqlK.Types.Brands;
+using MostaqlK.Types.Primitives;
 
 namespace MostaqlK.Infrastructure.Database.Schema;
 
@@ -10,54 +12,57 @@ public sealed class CoreSchemaModule : ISchemaModule
 {
     public const int SchemaVersion = 10;
 
-    private static readonly Lazy<string> BootstrapSqlLazy = new(() =>
-        EmbeddedSqlLoader.LoadText(typeof(CoreSchemaModule).Assembly, "Infrastructure.Database.Migrations.0000_bootstrap_v10.sql"));
+    private static NonEmptyString Text(string value) => NonEmptyString.From(PlainString.From(value));
+    private static PositiveInt Ver(int version) => PositiveInt.From(PlainInt.From(version));
+
+    private static readonly Lazy<NonEmptyString> BootstrapSqlLazy = new(() =>
+        EmbeddedSqlLoader.LoadText(typeof(CoreSchemaModule).Assembly, Text("Infrastructure.Database.Migrations.0000_bootstrap_v10.sql")));
 
     private static readonly Lazy<IReadOnlyList<SchemaMigration>> MigrationsLazy = new(() =>
     [
-        EmbeddedSqlLoader.LoadMigration(typeof(CoreSchemaModule).Assembly, 1, "initial_schema", "Infrastructure.Database.Migrations.0001_initial_schema.sql"),
-        EmbeddedSqlLoader.LoadMigration(typeof(CoreSchemaModule).Assembly, 2, "add_source_identity", "Infrastructure.Database.Migrations.0002_add_source_identity.sql"),
-        EmbeddedSqlLoader.LoadMigration(typeof(CoreSchemaModule).Assembly, 3, "add_source_unique_keys", "Infrastructure.Database.Migrations.0003_add_source_unique_keys.sql"),
-        EmbeddedSqlLoader.LoadMigration(typeof(CoreSchemaModule).Assembly, 4, "add_executor", "Infrastructure.Database.Migrations.0004_add_executor.sql"),
-        EmbeddedSqlLoader.LoadMigration(typeof(CoreSchemaModule).Assembly, 5, "add_client_meta", "Infrastructure.Database.Migrations.0005_add_client_meta.sql"),
-        EmbeddedSqlLoader.LoadMigration(typeof(CoreSchemaModule).Assembly, 6, "add_backlog_outcome", "Infrastructure.Database.Migrations.0006_add_backlog_outcome.sql"),
-        EmbeddedSqlLoader.LoadMigration(typeof(CoreSchemaModule).Assembly, 7, "owners_composite_key", "Infrastructure.Database.Migrations.0007_owners_composite_key.sql"),
-        EmbeddedSqlLoader.LoadMigration(typeof(CoreSchemaModule).Assembly, 8, "add_competitor_analysis", "Infrastructure.Database.Migrations.0008_add_competitor_analysis.sql"),
-        EmbeddedSqlLoader.LoadMigration(typeof(CoreSchemaModule).Assembly, 9, "add_project_type", "Infrastructure.Database.Migrations.0009_add_project_type.sql"),
-        EmbeddedSqlLoader.LoadMigration(typeof(CoreSchemaModule).Assembly, 10, "add_enrichment_error", "Infrastructure.Database.Migrations.0010_add_enrichment_error.sql"),
+        EmbeddedSqlLoader.LoadMigration(typeof(CoreSchemaModule).Assembly, Ver(1), Text("initial_schema"), Text("Infrastructure.Database.Migrations.0001_initial_schema.sql")),
+        EmbeddedSqlLoader.LoadMigration(typeof(CoreSchemaModule).Assembly, Ver(2), Text("add_source_identity"), Text("Infrastructure.Database.Migrations.0002_add_source_identity.sql")),
+        EmbeddedSqlLoader.LoadMigration(typeof(CoreSchemaModule).Assembly, Ver(3), Text("add_source_unique_keys"), Text("Infrastructure.Database.Migrations.0003_add_source_unique_keys.sql")),
+        EmbeddedSqlLoader.LoadMigration(typeof(CoreSchemaModule).Assembly, Ver(4), Text("add_executor"), Text("Infrastructure.Database.Migrations.0004_add_executor.sql")),
+        EmbeddedSqlLoader.LoadMigration(typeof(CoreSchemaModule).Assembly, Ver(5), Text("add_client_meta"), Text("Infrastructure.Database.Migrations.0005_add_client_meta.sql")),
+        EmbeddedSqlLoader.LoadMigration(typeof(CoreSchemaModule).Assembly, Ver(6), Text("add_backlog_outcome"), Text("Infrastructure.Database.Migrations.0006_add_backlog_outcome.sql")),
+        EmbeddedSqlLoader.LoadMigration(typeof(CoreSchemaModule).Assembly, Ver(7), Text("owners_composite_key"), Text("Infrastructure.Database.Migrations.0007_owners_composite_key.sql")),
+        EmbeddedSqlLoader.LoadMigration(typeof(CoreSchemaModule).Assembly, Ver(8), Text("add_competitor_analysis"), Text("Infrastructure.Database.Migrations.0008_add_competitor_analysis.sql")),
+        EmbeddedSqlLoader.LoadMigration(typeof(CoreSchemaModule).Assembly, Ver(9), Text("add_project_type"), Text("Infrastructure.Database.Migrations.0009_add_project_type.sql")),
+        EmbeddedSqlLoader.LoadMigration(typeof(CoreSchemaModule).Assembly, Ver(10), Text("add_enrichment_error"), Text("Infrastructure.Database.Migrations.0010_add_enrichment_error.sql")),
     ]);
 
-    public string ModuleId => CoreSchemaCatalog.CoreModuleId;
+    public SchemaModuleId ModuleId => CoreSchemaCatalog.CoreModuleId;
 
-    public int CurrentVersion => SchemaVersion;
+    public PositiveInt CurrentVersion { get; } = PositiveInt.From(PlainInt.From(SchemaVersion));
 
-    public IReadOnlyList<string> DependsOn { get; } = [];
+    public IReadOnlyList<SchemaModuleId> DependsOn { get; } = [];
 
-    public string BootstrapSql => BootstrapSqlLazy.Value;
+    public PlainString? BootstrapSql => BootstrapSqlLazy.Value;
 
     public IReadOnlyList<SchemaMigration> Migrations => MigrationsLazy.Value;
 
-    public bool IsAuthoritativeExternalVersion => true;
+    public PlainBool IsAuthoritativeExternalVersion => PlainBool.True;
 
-    public int? DetectLegacyVersion(SqliteConnection connection)
+    public NonNegativeInt? DetectLegacyVersion(SqliteConnection connection)
     {
         using SqliteCommand command = connection.CreateCommand();
         command.CommandText = "PRAGMA user_version;";
         long raw = (long)command.ExecuteScalar()!;
-        return checked((int)raw);
+        return NonNegativeInt.From(PlainInt.From(checked((int)raw)));
     }
 
-    public void OnAfterApply(SqliteConnection connection, int previousVersion, int appliedVersion)
+    public void OnAfterApply(SqliteConnection connection, NonNegativeInt previousVersion, NonNegativeInt appliedVersion)
     {
         SetUserVersion(connection, appliedVersion);
         BackfillMissingFtsRows(connection);
         EnsureSecretsTable(connection);
     }
 
-    private static void SetUserVersion(SqliteConnection connection, int version)
+    private static void SetUserVersion(SqliteConnection connection, NonNegativeInt version)
     {
         using SqliteCommand command = connection.CreateCommand();
-        command.CommandText = $"PRAGMA user_version = {version};";
+        command.CommandText = $"PRAGMA user_version = {version.Value};";
         command.ExecuteNonQuery();
     }
 

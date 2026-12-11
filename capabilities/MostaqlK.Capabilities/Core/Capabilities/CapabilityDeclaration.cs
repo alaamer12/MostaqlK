@@ -111,7 +111,7 @@ public sealed record CapabilityDeclaration
         LanguageDictionaryService service = dictionary ?? LanguageDictionaryService.Default;
         if (LabelKey is { } key)
         {
-            return NonEmptyString.From(PlainString.From(service.ResolveLabel(key, language)));
+            return NonEmptyString.From(service.ResolveLabel(key, language));
         }
 
         foreach (LanguageTag tag in service.ResolveFallbackChain(language))

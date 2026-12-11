@@ -37,75 +37,45 @@ public sealed class CanonicalValueNormalizer : ISourceNormalizer
     {
         ArgumentNullException.ThrowIfNull(dictionary);
         _dictionary = dictionary;
-        _defaultLanguage = defaultLanguage is { } tag && !Presence.IsBlank(tag.ToString())
+        _defaultLanguage = defaultLanguage is { } tag && !Presence.IsBlank(tag.AsPlain()).Value
             ? tag
             : LanguageTag.Arabic;
     }
 
     /// <inheritdoc />
-    public string Version => "v1";
+    public VersionTag Version { get; } = VersionTag.From(PlainString.From("v1"));
 
     /// <inheritdoc />
     public NormalizedField<CanonicalMoney> NormalizeBudget(
         SourceId source,
-        long siteProjectId,
-        string? raw,
-        string expectedShape,
-        string defaultCurrencyIso,
-        string extractionPath,
-        string? projectType = null,
-        string? renewalPeriod = null,
-        TimeProvider? clock = null)
-    {
-        MoneyShape parsedExpected = CanonicalEnum.TryParseOrDefault(expectedShape, MoneyShape.Range, ignoreCase: true);
-        CurrencyIso? parsedCurrency = CurrencyIso.TryFrom(PlainString.From(defaultCurrencyIso), out CurrencyIso currency)
-            ? currency
-            : null;
-        ExtractionPath parsedPath = CanonicalEnum.TryParseOrDefault(extractionPath, ExtractionPath.Unknown, ignoreCase: true);
-
-        return NormalizeBudget(
-            source,
-            siteProjectId,
-            raw,
-            parsedExpected,
-            parsedCurrency,
-            parsedPath,
-            language: null,
-            projectType,
-            renewalPeriod,
-            clock);
-    }
-
-    /// <inheritdoc />
-    public NormalizedField<CanonicalMoney> NormalizeBudget(
-        SourceId source,
-        long siteProjectId,
-        string? raw,
+        SiteProjectId siteProjectId,
+        PlainString? raw,
         MoneyShape expectedShape,
         CurrencyIso? defaultCurrency,
         ExtractionPath extractionPath,
         LanguageTag? language = null,
-        string? projectType = null,
-        string? renewalPeriod = null,
+        PlainString? projectType = null,
+        PlainString? renewalPeriod = null,
         TimeProvider? clock = null)
     {
-        DateTimeOffset observedAtUtc = CaptureUtc(clock);
+        UtcTimestamp observedAtUtc = CaptureUtc(clock);
         LanguageTag effectiveLanguage = ResolveLanguage(language);
-        string normalizedPath = extractionPath.ToWire().Value;
-        string normalizedExpected = expectedShape.ToString();
-        string? trimmedRaw = Presence.NullIfBlank(raw);
+        NonEmptyString normalizedExpected = NonEmptyString.From(PlainString.From(expectedShape.ToString()));
+        NonEmptyString unsetShape = NonEmptyString.From(PlainString.From(nameof(MoneyShape.Unset)));
+        NonEmptyString? trimmedRaw = Presence.NullIfBlank(PlainString.From(raw?.Value));
+        string? trimmedRawText = trimmedRaw?.Value;
 
-        if (trimmedRaw is null)
+        if (trimmedRawText is null)
         {
             return new NormalizedField<CanonicalMoney>(
                 new CanonicalMoney(MoneyShape.Unset, null, null, null, null, BillingUnit.Unknown, null),
-                CreateAbsentLineage(source, siteProjectId, FieldKey.Budget, normalizedExpected, nameof(MoneyShape.Unset), normalizedPath, observedAtUtc));
+                CreateAbsentLineage(source, siteProjectId, FieldKey.Budget, normalizedExpected, unsetShape, extractionPath, observedAtUtc));
         }
 
-        bool isHourly = MatchesBudgetMarker(trimmedRaw, projectType, VocabularyCategory.HourlyMarker, effectiveLanguage);
-        bool isMonthly = MatchesBudgetMarker(trimmedRaw, projectType, VocabularyCategory.MonthlyMarker, effectiveLanguage);
-        bool isRecurring = !Presence.IsBlank(renewalPeriod)
-            || (!isMonthly && MatchesBudgetMarker(trimmedRaw, projectType, VocabularyCategory.RecurringMarker, effectiveLanguage));
+        bool isHourly = MatchesBudgetMarker(PlainString.From(trimmedRawText), projectType, VocabularyCategory.HourlyMarker, effectiveLanguage);
+        bool isMonthly = MatchesBudgetMarker(PlainString.From(trimmedRawText), projectType, VocabularyCategory.MonthlyMarker, effectiveLanguage);
+        bool isRecurring = (renewalPeriod is { } renewalPeriodValue && !Presence.IsBlank(renewalPeriodValue).Value)
+            || (!isMonthly && MatchesBudgetMarker(PlainString.From(trimmedRawText), projectType, VocabularyCategory.RecurringMarker, effectiveLanguage));
 
         BillingUnit unit = isHourly
             ? BillingUnit.Hourly
@@ -116,57 +86,57 @@ public sealed class CanonicalValueNormalizer : ISourceNormalizer
                     : BillingUnit.Unknown;
 
         bool hasCurrency = _dictionary.TryResolveCurrency(
-            trimmedRaw,
+            PlainString.From(trimmedRawText),
             effectiveLanguage,
             out CurrencyIso? detectedIso,
-            out bool hasUnrecognizedToken,
-            out bool hasContradictoryCurrencies);
+            out PlainBool hasUnrecognizedToken,
+            out PlainBool hasContradictoryCurrencies).Value;
 
-        if (hasContradictoryCurrencies)
+        if (hasContradictoryCurrencies.Value)
         {
             return new NormalizedField<CanonicalMoney>(
                 new CanonicalMoney(MoneyShape.Unset, null, null, null, null, BillingUnit.Unknown, trimmedRaw),
                 new FieldLineage(
                     source,
                     siteProjectId,
-                    FieldKey.Budget.ToString(),
+                    FieldKey.Budget,
                     normalizedExpected,
-                    nameof(MoneyShape.Unset),
-                    normalizedPath,
+                    unsetShape,
+                    extractionPath,
                     Version,
                     FieldQualityStatus.Unrecoverable,
-                    FailureCode.ParseContradictoryCurrency.ToString(),
-                    "Conflicting currency markers detected in budget text",
-                    FieldLineage.SanitizeSnippet(trimmedRaw),
+                    FailureCode.ParseContradictoryCurrency,
+                    DiagnosticMessage.From(PlainString.From("Conflicting currency markers detected in budget text")),
+                    FieldLineage.SanitizeSnippet(trimmedRaw?.AsPlain()),
                     observedAtUtc));
         }
 
-        if (hasUnrecognizedToken)
+        if (hasUnrecognizedToken.Value)
         {
             return new NormalizedField<CanonicalMoney>(
                 new CanonicalMoney(MoneyShape.Unset, null, null, null, null, BillingUnit.Unknown, trimmedRaw),
                 new FieldLineage(
                     source,
                     siteProjectId,
-                    FieldKey.Budget.ToString(),
+                    FieldKey.Budget,
                     normalizedExpected,
-                    nameof(MoneyShape.Unset),
-                    normalizedPath,
+                    unsetShape,
+                    extractionPath,
                     Version,
                     FieldQualityStatus.Unrecoverable,
-                    FailureCode.ParseUnrecognizedCurrency.ToString(),
-                    "Unrecognized or malformed currency token detected in budget text",
-                    FieldLineage.SanitizeSnippet(trimmedRaw),
+                    FailureCode.ParseUnrecognizedCurrency,
+                    DiagnosticMessage.From(PlainString.From("Unrecognized or malformed currency token detected in budget text")),
+                    FieldLineage.SanitizeSnippet(trimmedRaw?.AsPlain()),
                     observedAtUtc));
         }
 
-        string? explicitIso = hasCurrency && detectedIso is { } explicitBrand ? explicitBrand.ToString() : null;
-        string? fallbackIso = defaultCurrency is { } defaultBrand && !Presence.IsBlank(defaultBrand.ToString())
-            ? defaultBrand.ToString()
+        CurrencyIso? explicitIso = hasCurrency && detectedIso is { } explicitBrand ? explicitBrand : null;
+        CurrencyIso? fallbackIso = defaultCurrency is { } defaultBrand && !Presence.IsBlank(defaultBrand.AsPlain()).Value
+            ? defaultBrand
             : null;
-        string? resolvedIso = explicitIso ?? fallbackIso;
+        CurrencyIso? resolvedIso = explicitIso ?? fallbackIso;
 
-        DecimalRange? range = DecimalRangeParser.TryParseRange(trimmedRaw);
+        DecimalRange? range = DecimalRangeParser.TryParseRange(PlainString.From(trimmedRawText));
         if (range is { } amounts)
         {
             MoneyShape shape = isHourly
@@ -177,13 +147,13 @@ public sealed class CanonicalValueNormalizer : ISourceNormalizer
 
             BillingUnit resolvedUnit = unit == BillingUnit.Unknown ? BillingUnit.Fixed : unit;
             decimal midpoint = (amounts.Min + amounts.Max) / 2m;
-            string observedShape = shape.ToString();
+            NonEmptyString observedShape = NonEmptyString.From(PlainString.From(shape.ToString()));
 
             var value = new CanonicalMoney(
                 shape,
-                amounts.Min,
-                amounts.Max,
-                midpoint,
+                NonNegativeDecimal.From(PlainDecimal.From(amounts.Min)),
+                NonNegativeDecimal.From(PlainDecimal.From(amounts.Max)),
+                NonNegativeDecimal.From(PlainDecimal.From(midpoint)),
                 resolvedIso,
                 resolvedUnit,
                 trimmedRaw);
@@ -195,15 +165,15 @@ public sealed class CanonicalValueNormalizer : ISourceNormalizer
                 normalizedExpected,
                 observedShape,
                 extractionPath,
-                trimmedRaw,
+                trimmedRaw?.AsPlain(),
                 observedAtUtc);
 
             return new NormalizedField<CanonicalMoney>(value, lineage);
         }
 
-        if (_dictionary.MatchesVocabulary(trimmedRaw, VocabularyCategory.QualitativeBudget, effectiveLanguage))
+        if (_dictionary.MatchesVocabulary(PlainString.From(trimmedRawText), VocabularyCategory.QualitativeBudget, effectiveLanguage).Value)
         {
-            string observedShape = nameof(MoneyShape.Qualitative);
+            NonEmptyString observedShape = NonEmptyString.From(PlainString.From(nameof(MoneyShape.Qualitative)));
             var value = new CanonicalMoney(
                 MoneyShape.Qualitative,
                 null,
@@ -220,7 +190,7 @@ public sealed class CanonicalValueNormalizer : ISourceNormalizer
                 normalizedExpected,
                 observedShape,
                 extractionPath,
-                trimmedRaw,
+                trimmedRaw?.AsPlain(),
                 observedAtUtc);
 
             return new NormalizedField<CanonicalMoney>(value, lineage);
@@ -231,110 +201,77 @@ public sealed class CanonicalValueNormalizer : ISourceNormalizer
             new FieldLineage(
                 source,
                 siteProjectId,
-                FieldKey.Budget.ToString(),
+                FieldKey.Budget,
                 normalizedExpected,
-                nameof(MoneyShape.Unset),
-                normalizedPath,
+                unsetShape,
+                extractionPath,
                 Version,
                 FieldQualityStatus.Unrecoverable,
-                FailureCode.ParseUnrecoverableBudget.ToString(),
-                "Could not extract valid monetary range or qualitative band",
-                FieldLineage.SanitizeSnippet(trimmedRaw),
+                FailureCode.ParseUnrecoverableBudget,
+                DiagnosticMessage.From(PlainString.From("Could not extract valid monetary range or qualitative band")),
+                FieldLineage.SanitizeSnippet(trimmedRaw?.AsPlain()),
                 observedAtUtc));
     }
 
     /// <inheritdoc />
     public NormalizedField<CanonicalQuantity> NormalizeProposalCount(
         SourceId source,
-        long siteProjectId,
-        string? raw,
-        int? parsedCount,
-        string extractionPath,
-        TimeProvider? clock = null)
-    {
-        ExtractionPath parsedPath = CanonicalEnum.TryParseOrDefault(extractionPath, ExtractionPath.Unknown, ignoreCase: true);
-
-        return NormalizeProposalCount(
-            source,
-            siteProjectId,
-            raw,
-            parsedCount,
-            parsedPath,
-            language: null,
-            clock);
-    }
-
-    /// <inheritdoc />
-    public NormalizedField<CanonicalQuantity> NormalizeProposalCount(
-        SourceId source,
-        long siteProjectId,
-        string? raw,
-        int? parsedCount,
+        SiteProjectId siteProjectId,
+        PlainString? raw,
+        NonNegativeInt? parsedCount,
         ExtractionPath extractionPath,
         LanguageTag? language = null,
         TimeProvider? clock = null)
     {
-        DateTimeOffset observedAtUtc = CaptureUtc(clock);
+        UtcTimestamp observedAtUtc = CaptureUtc(clock);
         LanguageTag effectiveLanguage = ResolveLanguage(language);
-        string normalizedPath = extractionPath.ToWire().Value;
-        const string expectedShape = nameof(QuantityShape.Exact);
-        string? trimmedRaw = Presence.NullIfBlank(raw);
+        NonEmptyString expectedShape = NonEmptyString.From(PlainString.From(nameof(QuantityShape.Exact)));
+        NonEmptyString unsetShape = NonEmptyString.From(PlainString.From(nameof(QuantityShape.Unset)));
+        NonEmptyString? trimmedRaw = Presence.NullIfBlank(PlainString.From(raw?.Value));
+        string? trimmedRawText = trimmedRaw?.Value;
 
-        if (trimmedRaw is null)
+        if (trimmedRawText is null)
         {
-            if (parsedCount is >= 0)
+            if (parsedCount is { } pc)
             {
-                decimal count = parsedCount.Value;
+                NonNegativeDecimal count = NonNegativeDecimal.From(PlainDecimal.From(pc.Value));
                 var value = new CanonicalQuantity(QuantityShape.Exact, count, count, count, null, null);
                 FieldLineage lineage = BuildRecoveredLineage(
                     source,
                     siteProjectId,
                     FieldKey.ProposalCount,
                     expectedShape,
-                    nameof(QuantityShape.Exact),
+                    expectedShape,
                     extractionPath,
                     null,
                     observedAtUtc);
                 return new NormalizedField<CanonicalQuantity>(value, lineage);
             }
 
-            if (parsedCount is < 0)
-            {
-                return new NormalizedField<CanonicalQuantity>(
-                    new CanonicalQuantity(QuantityShape.Unset, null, null, null, null, null),
-                    new FieldLineage(
-                        source,
-                        siteProjectId,
-                        FieldKey.ProposalCount.ToString(),
-                        expectedShape,
-                        nameof(QuantityShape.Unset),
-                        normalizedPath,
-                        Version,
-                        FieldQualityStatus.Unrecoverable,
-                        FailureCode.ParseUnrecoverableProposalCount.ToString(),
-                        "Parsed proposal count cannot be negative",
-                        null,
-                        observedAtUtc));
-            }
-
             return new NormalizedField<CanonicalQuantity>(
                 new CanonicalQuantity(QuantityShape.Unset, null, null, null, null, null),
-                CreateAbsentLineage(source, siteProjectId, FieldKey.ProposalCount, expectedShape, nameof(QuantityShape.Unset), normalizedPath, observedAtUtc));
+                CreateAbsentLineage(source, siteProjectId, FieldKey.ProposalCount, expectedShape, unsetShape, extractionPath, observedAtUtc));
         }
 
-        if (_dictionary.MatchesVocabulary(trimmedRaw, VocabularyCategory.ZeroProposalMarker, effectiveLanguage))
+        if (_dictionary.MatchesVocabulary(PlainString.From(trimmedRawText), VocabularyCategory.ZeroProposalMarker, effectiveLanguage).Value)
         {
-            if (parsedCount == 0)
+            if (parsedCount is { Value: 0 })
             {
-                var exactZero = new CanonicalQuantity(QuantityShape.Exact, 0m, 0m, 0m, null, trimmedRaw);
+                var exactZero = new CanonicalQuantity(
+                    QuantityShape.Exact,
+                    NonNegativeDecimal.Zero,
+                    NonNegativeDecimal.Zero,
+                    NonNegativeDecimal.Zero,
+                    null,
+                    trimmedRaw);
                 FieldLineage zeroLineage = BuildRecoveredLineage(
                     source,
                     siteProjectId,
                     FieldKey.ProposalCount,
                     expectedShape,
-                    nameof(QuantityShape.Exact),
+                    expectedShape,
                     extractionPath,
-                    trimmedRaw,
+                    trimmedRaw?.AsPlain(),
                     observedAtUtc);
                 return new NormalizedField<CanonicalQuantity>(exactZero, zeroLineage);
             }
@@ -345,66 +282,75 @@ public sealed class CanonicalValueNormalizer : ISourceNormalizer
                 siteProjectId,
                 FieldKey.ProposalCount,
                 expectedShape,
-                nameof(QuantityShape.QualitativeBand),
+                NonEmptyString.From(PlainString.From(nameof(QuantityShape.QualitativeBand))),
                 extractionPath,
-                trimmedRaw,
+                trimmedRaw?.AsPlain(),
                 observedAtUtc);
             return new NormalizedField<CanonicalQuantity>(bandValue, bandLineage);
         }
 
-        DecimalRange? range = DecimalRangeParser.TryParseRange(trimmedRaw);
+        DecimalRange? range = DecimalRangeParser.TryParseRange(PlainString.From(trimmedRawText));
         if (range is { } counts)
         {
-            bool hasOpenUpperBound = trimmedRaw.Contains('+', StringComparison.Ordinal)
-                || _dictionary.MatchesVocabulary(trimmedRaw, VocabularyCategory.OpenRangeMarker, effectiveLanguage);
+            bool hasOpenUpperBound = trimmedRawText.Contains('+', StringComparison.Ordinal)
+                || _dictionary.MatchesVocabulary(PlainString.From(trimmedRawText), VocabularyCategory.OpenRangeMarker, effectiveLanguage).Value;
 
             if (hasOpenUpperBound || counts.Min != counts.Max)
             {
-                decimal? max = hasOpenUpperBound && counts.Min == counts.Max ? null : counts.Max;
-                var coarseValue = new CanonicalQuantity(QuantityShape.CoarseRange, null, counts.Min, max, null, trimmedRaw);
+                NonNegativeDecimal? max = hasOpenUpperBound && counts.Min == counts.Max
+                    ? null
+                    : NonNegativeDecimal.From(PlainDecimal.From(counts.Max));
+                var coarseValue = new CanonicalQuantity(
+                    QuantityShape.CoarseRange,
+                    null,
+                    NonNegativeDecimal.From(PlainDecimal.From(counts.Min)),
+                    max,
+                    null,
+                    trimmedRaw);
                 FieldLineage coarseLineage = BuildRecoveredLineage(
                     source,
                     siteProjectId,
                     FieldKey.ProposalCount,
                     expectedShape,
-                    nameof(QuantityShape.CoarseRange),
+                    NonEmptyString.From(PlainString.From(nameof(QuantityShape.CoarseRange))),
                     extractionPath,
-                    trimmedRaw,
+                    trimmedRaw?.AsPlain(),
                     observedAtUtc);
                 return new NormalizedField<CanonicalQuantity>(coarseValue, coarseLineage);
             }
 
-            var exactValue = new CanonicalQuantity(QuantityShape.Exact, counts.Min, counts.Min, counts.Min, null, trimmedRaw);
+            NonNegativeDecimal exactMin = NonNegativeDecimal.From(PlainDecimal.From(counts.Min));
+            var exactValue = new CanonicalQuantity(QuantityShape.Exact, exactMin, exactMin, exactMin, null, trimmedRaw);
             FieldLineage exactLineage = BuildRecoveredLineage(
                 source,
                 siteProjectId,
                 FieldKey.ProposalCount,
                 expectedShape,
-                nameof(QuantityShape.Exact),
+                expectedShape,
                 extractionPath,
-                trimmedRaw,
+                trimmedRaw?.AsPlain(),
                 observedAtUtc);
             return new NormalizedField<CanonicalQuantity>(exactValue, exactLineage);
         }
 
-        int? wordCount = _dictionary.TryResolveProposalWordCount(trimmedRaw, effectiveLanguage);
+        NonNegativeInt? wordCount = _dictionary.TryResolveProposalWordCount(PlainString.From(trimmedRawText), effectiveLanguage);
         if (wordCount is { } resolvedWordCount)
         {
-            decimal count = resolvedWordCount;
+            NonNegativeDecimal count = NonNegativeDecimal.From(PlainDecimal.From(resolvedWordCount.Value));
             var wordValue = new CanonicalQuantity(QuantityShape.Exact, count, count, count, null, trimmedRaw);
             FieldLineage wordLineage = BuildRecoveredLineage(
                 source,
                 siteProjectId,
                 FieldKey.ProposalCount,
                 expectedShape,
-                nameof(QuantityShape.Exact),
+                expectedShape,
                 extractionPath,
-                trimmedRaw,
+                trimmedRaw?.AsPlain(),
                 observedAtUtc);
             return new NormalizedField<CanonicalQuantity>(wordValue, wordLineage);
         }
 
-        if (_dictionary.MatchesVocabulary(trimmedRaw, VocabularyCategory.QualitativeProposal, effectiveLanguage))
+        if (_dictionary.MatchesVocabulary(PlainString.From(trimmedRawText), VocabularyCategory.QualitativeProposal, effectiveLanguage).Value)
         {
             var qualValue = new CanonicalQuantity(QuantityShape.QualitativeBand, null, null, null, trimmedRaw, trimmedRaw);
             FieldLineage qualLineage = BuildRecoveredLineage(
@@ -412,9 +358,9 @@ public sealed class CanonicalValueNormalizer : ISourceNormalizer
                 siteProjectId,
                 FieldKey.ProposalCount,
                 expectedShape,
-                nameof(QuantityShape.QualitativeBand),
+                NonEmptyString.From(PlainString.From(nameof(QuantityShape.QualitativeBand))),
                 extractionPath,
-                trimmedRaw,
+                trimmedRaw?.AsPlain(),
                 observedAtUtc);
             return new NormalizedField<CanonicalQuantity>(qualValue, qualLineage);
         }
@@ -424,128 +370,86 @@ public sealed class CanonicalValueNormalizer : ISourceNormalizer
             new FieldLineage(
                 source,
                 siteProjectId,
-                FieldKey.ProposalCount.ToString(),
+                FieldKey.ProposalCount,
                 expectedShape,
-                nameof(QuantityShape.Unset),
-                normalizedPath,
+                unsetShape,
+                extractionPath,
                 Version,
                 FieldQualityStatus.Unrecoverable,
-                FailureCode.ParseUnrecoverableProposalCount.ToString(),
-                "Could not extract valid proposal count or qualitative band",
-                FieldLineage.SanitizeSnippet(trimmedRaw),
+                FailureCode.ParseUnrecoverableProposalCount,
+                DiagnosticMessage.From(PlainString.From("Could not extract valid proposal count or qualitative band")),
+                FieldLineage.SanitizeSnippet(trimmedRaw?.AsPlain()),
                 observedAtUtc));
     }
 
     /// <inheritdoc />
     public NormalizedField<CanonicalDuration> NormalizeDuration(
         SourceId source,
-        long siteProjectId,
-        string? raw,
-        int? parsedDays,
-        string? renewalPeriod,
-        string extractionPath,
-        TimeProvider? clock = null)
-    {
-        ExtractionPath parsedPath = CanonicalEnum.TryParseOrDefault(extractionPath, ExtractionPath.Unknown, ignoreCase: true);
-
-        return NormalizeDuration(
-            source,
-            siteProjectId,
-            raw,
-            parsedDays,
-            renewalPeriod,
-            parsedPath,
-            language: null,
-            clock);
-    }
-
-    /// <inheritdoc />
-    public NormalizedField<CanonicalDuration> NormalizeDuration(
-        SourceId source,
-        long siteProjectId,
-        string? raw,
-        int? parsedDays,
-        string? renewalPeriod,
+        SiteProjectId siteProjectId,
+        PlainString? raw,
+        DurationDays? parsedDays,
+        PlainString? renewalPeriod,
         ExtractionPath extractionPath,
         LanguageTag? language = null,
         TimeProvider? clock = null)
     {
-        DateTimeOffset observedAtUtc = CaptureUtc(clock);
+        UtcTimestamp observedAtUtc = CaptureUtc(clock);
         LanguageTag effectiveLanguage = ResolveLanguage(language);
-        string normalizedPath = extractionPath.ToWire().Value;
-        string? trimmedRaw = Presence.NullIfBlank(raw);
-        string? trimmedRenewal = Presence.NullIfBlank(renewalPeriod);
+        NonEmptyString? trimmedRaw = Presence.NullIfBlank(PlainString.From(raw?.Value));
+        string? trimmedRawText = trimmedRaw?.Value;
+        NonEmptyString? trimmedRenewal = Presence.NullIfBlank(PlainString.From(renewalPeriod?.Value));
+        NonEmptyString unsetShape = NonEmptyString.From(PlainString.From(nameof(DurationShape.Unset)));
 
-        if (trimmedRenewal is not null)
+        if (trimmedRenewal is { } renewal)
         {
-            const string expectedRecurring = nameof(DurationShape.RecurringPeriod);
-            int? days = parsedDays is > 0 ? parsedDays : null;
+            NonEmptyString expectedRecurring = NonEmptyString.From(PlainString.From(nameof(DurationShape.RecurringPeriod)));
             var recurringValue = new CanonicalDuration(
                 DurationShape.RecurringPeriod,
-                days,
-                days,
-                trimmedRenewal,
-                trimmedRaw ?? trimmedRenewal);
+                parsedDays,
+                parsedDays,
+                renewal,
+                trimmedRaw ?? renewal);
             FieldLineage recurringLineage = BuildRecoveredLineage(
                 source,
                 siteProjectId,
                 FieldKey.Duration,
                 expectedRecurring,
-                nameof(DurationShape.RecurringPeriod),
+                expectedRecurring,
                 extractionPath,
-                trimmedRaw ?? trimmedRenewal,
+                (trimmedRaw ?? renewal).AsPlain(),
                 observedAtUtc);
             return new NormalizedField<CanonicalDuration>(recurringValue, recurringLineage);
         }
 
-        const string expectedShape = nameof(DurationShape.ExactDays);
-        if (trimmedRaw is null)
+        NonEmptyString expectedShape = NonEmptyString.From(PlainString.From(nameof(DurationShape.ExactDays)));
+        if (trimmedRawText is null)
         {
-            if (parsedDays is > 0)
+            if (parsedDays is { } daysValue)
             {
-                var value = new CanonicalDuration(DurationShape.ExactDays, parsedDays.Value, parsedDays.Value, null, null);
+                var value = new CanonicalDuration(DurationShape.ExactDays, daysValue, daysValue, null, null);
                 FieldLineage lineage = BuildRecoveredLineage(
                     source,
                     siteProjectId,
                     FieldKey.Duration,
                     expectedShape,
-                    nameof(DurationShape.ExactDays),
+                    expectedShape,
                     extractionPath,
                     null,
                     observedAtUtc);
                 return new NormalizedField<CanonicalDuration>(value, lineage);
             }
 
-            if (parsedDays is <= 0)
-            {
-                return new NormalizedField<CanonicalDuration>(
-                    new CanonicalDuration(DurationShape.Unset, null, null, null, null),
-                    new FieldLineage(
-                        source,
-                        siteProjectId,
-                        FieldKey.Duration.ToString(),
-                        expectedShape,
-                        nameof(DurationShape.Unset),
-                        normalizedPath,
-                        Version,
-                        FieldQualityStatus.Unrecoverable,
-                        FailureCode.ParseUnrecoverableDuration.ToString(),
-                        "Parsed duration in days must be positive",
-                        null,
-                        observedAtUtc));
-            }
-
             return new NormalizedField<CanonicalDuration>(
                 new CanonicalDuration(DurationShape.Unset, null, null, null, null),
-                CreateAbsentLineage(source, siteProjectId, FieldKey.Duration, expectedShape, nameof(DurationShape.Unset), normalizedPath, observedAtUtc));
+                CreateAbsentLineage(source, siteProjectId, FieldKey.Duration, expectedShape, unsetShape, extractionPath, observedAtUtc));
         }
 
-        if (_dictionary.MatchesVocabulary(trimmedRaw, VocabularyCategory.RecurringMarker, effectiveLanguage))
+        if (_dictionary.MatchesVocabulary(PlainString.From(trimmedRawText), VocabularyCategory.RecurringMarker, effectiveLanguage).Value)
         {
             var recurringValue = new CanonicalDuration(
                 DurationShape.RecurringPeriod,
-                parsedDays is > 0 ? parsedDays : null,
-                parsedDays is > 0 ? parsedDays : null,
+                parsedDays,
+                parsedDays,
                 trimmedRaw,
                 trimmedRaw);
             FieldLineage recurringLineage = BuildRecoveredLineage(
@@ -553,14 +457,14 @@ public sealed class CanonicalValueNormalizer : ISourceNormalizer
                 siteProjectId,
                 FieldKey.Duration,
                 expectedShape,
-                nameof(DurationShape.RecurringPeriod),
+                NonEmptyString.From(PlainString.From(nameof(DurationShape.RecurringPeriod))),
                 extractionPath,
-                trimmedRaw,
+                trimmedRaw?.AsPlain(),
                 observedAtUtc);
             return new NormalizedField<CanonicalDuration>(recurringValue, recurringLineage);
         }
 
-        DecimalRange? range = DecimalRangeParser.TryParseRange(trimmedRaw);
+        DecimalRange? range = DecimalRangeParser.TryParseRange(PlainString.From(trimmedRawText));
         if (range is { } span)
         {
             if (span.Min <= 0m || span.Max <= 0m)
@@ -570,69 +474,87 @@ public sealed class CanonicalValueNormalizer : ISourceNormalizer
                     new FieldLineage(
                         source,
                         siteProjectId,
-                        FieldKey.Duration.ToString(),
+                        FieldKey.Duration,
                         expectedShape,
-                        nameof(DurationShape.Unset),
-                        normalizedPath,
+                        unsetShape,
+                        extractionPath,
                         Version,
                         FieldQualityStatus.Unrecoverable,
-                        FailureCode.ParseUnrecoverableDuration.ToString(),
-                        "Duration must be positive",
-                        FieldLineage.SanitizeSnippet(trimmedRaw),
+                        FailureCode.ParseUnrecoverableDuration,
+                        DiagnosticMessage.From(PlainString.From("Duration must be positive")),
+                        FieldLineage.SanitizeSnippet(trimmedRaw?.AsPlain()),
                         observedAtUtc));
             }
 
-            DurationUnitScale unitScale = _dictionary.ResolveDurationUnitScale(trimmedRaw, effectiveLanguage);
-            int minDays = unitScale.ConvertToDays(span.Min);
-            int maxDays = unitScale.ConvertToDays(span.Max);
-            if (minDays > maxDays)
+            DurationUnitScale unitScale = _dictionary.ResolveDurationUnitScale(PlainString.From(trimmedRawText), effectiveLanguage);
+            PositiveInt minDays = unitScale.ConvertToDays(PositiveDecimal.From(PlainDecimal.From(span.Min)));
+            PositiveInt maxDays = unitScale.ConvertToDays(PositiveDecimal.From(PlainDecimal.From(span.Max)));
+            if (minDays.Value > maxDays.Value)
             {
                 (minDays, maxDays) = (maxDays, minDays);
             }
 
+            DurationDays minBrand = DurationDays.From(PlainInt.From(minDays.Value));
+            DurationDays maxBrand = DurationDays.From(PlainInt.From(maxDays.Value));
+
             if (span.Min != span.Max)
             {
-                var rangeValue = new CanonicalDuration(DurationShape.RangeDays, minDays, maxDays, null, trimmedRaw);
+                var rangeValue = new CanonicalDuration(DurationShape.RangeDays, minBrand, maxBrand, null, trimmedRaw);
                 FieldLineage rangeLineage = BuildRecoveredLineage(
                     source,
                     siteProjectId,
                     FieldKey.Duration,
                     expectedShape,
-                    nameof(DurationShape.RangeDays),
+                    NonEmptyString.From(PlainString.From(nameof(DurationShape.RangeDays))),
                     extractionPath,
-                    trimmedRaw,
+                    trimmedRaw?.AsPlain(),
                     observedAtUtc);
                 return new NormalizedField<CanonicalDuration>(rangeValue, rangeLineage);
             }
 
-            var exactValue = new CanonicalDuration(DurationShape.ExactDays, minDays, minDays, null, trimmedRaw);
+            var exactValue = new CanonicalDuration(DurationShape.ExactDays, minBrand, minBrand, null, trimmedRaw);
             FieldLineage exactLineage = BuildRecoveredLineage(
                 source,
                 siteProjectId,
                 FieldKey.Duration,
                 expectedShape,
-                nameof(DurationShape.ExactDays),
+                expectedShape,
                 extractionPath,
-                trimmedRaw,
+                trimmedRaw?.AsPlain(),
                 observedAtUtc);
             return new NormalizedField<CanonicalDuration>(exactValue, exactLineage);
         }
 
-        int? wordDays = _dictionary.TryResolveDurationWordDays(trimmedRaw, effectiveLanguage)
-            ?? (parsedDays is > 0 ? parsedDays : null);
-        if (wordDays is > 0)
+        NonNegativeInt? wordDays = _dictionary.TryResolveDurationWordDays(PlainString.From(trimmedRawText), effectiveLanguage);
+        if (wordDays is { } resolvedDays && resolvedDays.Value > 0)
         {
-            var wordValue = new CanonicalDuration(DurationShape.ExactDays, wordDays.Value, wordDays.Value, null, trimmedRaw);
+            DurationDays wordBrand = DurationDays.From(PlainInt.From(resolvedDays.Value));
+            var wordValue = new CanonicalDuration(DurationShape.ExactDays, wordBrand, wordBrand, null, trimmedRaw);
             FieldLineage wordLineage = BuildRecoveredLineage(
                 source,
                 siteProjectId,
                 FieldKey.Duration,
                 expectedShape,
-                nameof(DurationShape.ExactDays),
+                expectedShape,
                 extractionPath,
-                trimmedRaw,
+                trimmedRaw?.AsPlain(),
                 observedAtUtc);
             return new NormalizedField<CanonicalDuration>(wordValue, wordLineage);
+        }
+
+        if (parsedDays is { } fallbackDays)
+        {
+            var fallbackValue = new CanonicalDuration(DurationShape.ExactDays, fallbackDays, fallbackDays, null, trimmedRaw);
+            FieldLineage fallbackLineage = BuildRecoveredLineage(
+                source,
+                siteProjectId,
+                FieldKey.Duration,
+                expectedShape,
+                expectedShape,
+                extractionPath,
+                trimmedRaw?.AsPlain(),
+                observedAtUtc);
+            return new NormalizedField<CanonicalDuration>(fallbackValue, fallbackLineage);
         }
 
         return new NormalizedField<CanonicalDuration>(
@@ -640,83 +562,62 @@ public sealed class CanonicalValueNormalizer : ISourceNormalizer
             new FieldLineage(
                 source,
                 siteProjectId,
-                FieldKey.Duration.ToString(),
+                FieldKey.Duration,
                 expectedShape,
-                nameof(DurationShape.Unset),
-                normalizedPath,
+                unsetShape,
+                extractionPath,
                 Version,
                 FieldQualityStatus.Unrecoverable,
-                FailureCode.ParseUnrecoverableDuration.ToString(),
-                "Could not extract valid duration in days or recurring period",
-                FieldLineage.SanitizeSnippet(trimmedRaw),
+                FailureCode.ParseUnrecoverableDuration,
+                DiagnosticMessage.From(PlainString.From("Could not extract valid duration in days or recurring period")),
+                FieldLineage.SanitizeSnippet(trimmedRaw?.AsPlain()),
                 observedAtUtc));
     }
 
     /// <inheritdoc />
     public NormalizedField<CanonicalQuantity> NormalizeCompletionMetric(
         SourceId source,
-        long siteProjectId,
-        string? raw,
-        string expectedShape,
-        string extractionPath,
-        TimeProvider? clock = null)
-    {
-        QuantityShape parsedExpected = CanonicalEnum.TryParseOrDefault(expectedShape, QuantityShape.Exact, ignoreCase: true);
-        ExtractionPath parsedPath = CanonicalEnum.TryParseOrDefault(extractionPath, ExtractionPath.Unknown, ignoreCase: true);
-
-        return NormalizeCompletionMetric(
-            source,
-            siteProjectId,
-            raw,
-            parsedExpected,
-            parsedPath,
-            language: null,
-            clock);
-    }
-
-    /// <inheritdoc />
-    public NormalizedField<CanonicalQuantity> NormalizeCompletionMetric(
-        SourceId source,
-        long siteProjectId,
-        string? raw,
+        SiteProjectId siteProjectId,
+        PlainString? raw,
         QuantityShape expectedShape,
         ExtractionPath extractionPath,
         LanguageTag? language = null,
         TimeProvider? clock = null)
     {
-        DateTimeOffset observedAtUtc = CaptureUtc(clock);
+        UtcTimestamp observedAtUtc = CaptureUtc(clock);
         LanguageTag effectiveLanguage = ResolveLanguage(language);
-        string normalizedPath = extractionPath.ToWire().Value;
-        string normalizedExpected = expectedShape.ToString();
-        string? trimmedRaw = Presence.NullIfBlank(raw);
+        NonEmptyString normalizedExpected = NonEmptyString.From(PlainString.From(expectedShape.ToString()));
+        NonEmptyString unsetShape = NonEmptyString.From(PlainString.From(nameof(QuantityShape.Unset)));
+        NonEmptyString? trimmedRaw = Presence.NullIfBlank(PlainString.From(raw?.Value));
+        string? trimmedRawText = trimmedRaw?.Value;
 
-        if (trimmedRaw is null)
+        if (trimmedRawText is null)
         {
             return new NormalizedField<CanonicalQuantity>(
                 new CanonicalQuantity(QuantityShape.Unset, null, null, null, null, null),
-                CreateAbsentLineage(source, siteProjectId, CompletionMetricFieldKey, normalizedExpected, nameof(QuantityShape.Unset), normalizedPath, observedAtUtc));
+                CreateAbsentLineage(source, siteProjectId, CompletionMetricFieldKey, normalizedExpected, unsetShape, extractionPath, observedAtUtc));
         }
 
-        if (_dictionary.MatchesVocabulary(trimmedRaw, VocabularyCategory.CompletionPlaceholder, effectiveLanguage))
+        if (_dictionary.MatchesVocabulary(PlainString.From(trimmedRawText), VocabularyCategory.CompletionPlaceholder, effectiveLanguage).Value)
         {
             return new NormalizedField<CanonicalQuantity>(
                 new CanonicalQuantity(QuantityShape.Unset, null, null, null, null, trimmedRaw),
                 new FieldLineage(
                     source,
                     siteProjectId,
-                    CompletionMetricFieldKey.ToString(),
+                    CompletionMetricFieldKey,
                     normalizedExpected,
-                    nameof(QuantityShape.Unset),
-                    normalizedPath,
+                    unsetShape,
+                    extractionPath,
                     Version,
                     FieldQualityStatus.Absent,
                     null,
                     null,
-                    FieldLineage.SanitizeSnippet(trimmedRaw),
+                    FieldLineage.SanitizeSnippet(trimmedRaw?.AsPlain()),
                     observedAtUtc));
         }
 
-        DecimalRange? range = DecimalRangeParser.TryParseRange(trimmedRaw);
+        DecimalRange? range = DecimalRangeParser.TryParseRange(PlainString.From(trimmedRawText));
         if (range is { } pct)
         {
             if (pct.Min < 0m || pct.Max > 100m)
@@ -726,47 +627,54 @@ public sealed class CanonicalValueNormalizer : ISourceNormalizer
                     new FieldLineage(
                         source,
                         siteProjectId,
-                        CompletionMetricFieldKey.ToString(),
+                        CompletionMetricFieldKey,
                         normalizedExpected,
-                        nameof(QuantityShape.Unset),
-                        normalizedPath,
+                        unsetShape,
+                        extractionPath,
                         Version,
                         FieldQualityStatus.Unrecoverable,
-                        FailureCode.ParseUnrecoverableCompletion.ToString(),
-                        "Completion percentage must be within 0..100",
-                        FieldLineage.SanitizeSnippet(trimmedRaw),
+                        FailureCode.ParseUnrecoverableCompletion,
+                        DiagnosticMessage.From(PlainString.From("Completion percentage must be within 0..100")),
+                        FieldLineage.SanitizeSnippet(trimmedRaw?.AsPlain()),
                         observedAtUtc));
             }
 
             if (pct.Min == pct.Max)
             {
-                var exactValue = new CanonicalQuantity(QuantityShape.Exact, pct.Min, pct.Min, pct.Min, null, trimmedRaw);
+                NonNegativeDecimal exactPct = NonNegativeDecimal.From(PlainDecimal.From(pct.Min));
+                var exactValue = new CanonicalQuantity(QuantityShape.Exact, exactPct, exactPct, exactPct, null, trimmedRaw);
                 FieldLineage exactLineage = BuildRecoveredLineage(
                     source,
                     siteProjectId,
                     CompletionMetricFieldKey,
                     normalizedExpected,
-                    nameof(QuantityShape.Exact),
+                    NonEmptyString.From(PlainString.From(nameof(QuantityShape.Exact))),
                     extractionPath,
-                    trimmedRaw,
+                    trimmedRaw?.AsPlain(),
                     observedAtUtc);
                 return new NormalizedField<CanonicalQuantity>(exactValue, exactLineage);
             }
 
-            var rangeValue = new CanonicalQuantity(QuantityShape.CoarseRange, null, pct.Min, pct.Max, null, trimmedRaw);
+            var rangeValue = new CanonicalQuantity(
+                QuantityShape.CoarseRange,
+                null,
+                NonNegativeDecimal.From(PlainDecimal.From(pct.Min)),
+                NonNegativeDecimal.From(PlainDecimal.From(pct.Max)),
+                null,
+                trimmedRaw);
             FieldLineage rangeLineage = BuildRecoveredLineage(
                 source,
                 siteProjectId,
                 CompletionMetricFieldKey,
                 normalizedExpected,
-                nameof(QuantityShape.CoarseRange),
+                NonEmptyString.From(PlainString.From(nameof(QuantityShape.CoarseRange))),
                 extractionPath,
-                trimmedRaw,
+                trimmedRaw?.AsPlain(),
                 observedAtUtc);
             return new NormalizedField<CanonicalQuantity>(rangeValue, rangeLineage);
         }
 
-        if (_dictionary.MatchesVocabulary(trimmedRaw, VocabularyCategory.QualitativeCompletion, effectiveLanguage))
+        if (_dictionary.MatchesVocabulary(PlainString.From(trimmedRawText), VocabularyCategory.QualitativeCompletion, effectiveLanguage).Value)
         {
             var qualValue = new CanonicalQuantity(QuantityShape.QualitativeBand, null, null, null, trimmedRaw, trimmedRaw);
             FieldLineage qualLineage = BuildRecoveredLineage(
@@ -774,9 +682,9 @@ public sealed class CanonicalValueNormalizer : ISourceNormalizer
                 siteProjectId,
                 CompletionMetricFieldKey,
                 normalizedExpected,
-                nameof(QuantityShape.QualitativeBand),
+                NonEmptyString.From(PlainString.From(nameof(QuantityShape.QualitativeBand))),
                 extractionPath,
-                trimmedRaw,
+                trimmedRaw?.AsPlain(),
                 observedAtUtc);
             return new NormalizedField<CanonicalQuantity>(qualValue, qualLineage);
         }
@@ -786,44 +694,46 @@ public sealed class CanonicalValueNormalizer : ISourceNormalizer
             new FieldLineage(
                 source,
                 siteProjectId,
-                CompletionMetricFieldKey.ToString(),
+                CompletionMetricFieldKey,
                 normalizedExpected,
-                nameof(QuantityShape.Unset),
-                normalizedPath,
+                unsetShape,
+                extractionPath,
                 Version,
                 FieldQualityStatus.Unrecoverable,
-                FailureCode.ParseUnrecoverableCompletion.ToString(),
-                "Could not extract completion percentage or qualitative band",
-                FieldLineage.SanitizeSnippet(trimmedRaw),
+                FailureCode.ParseUnrecoverableCompletion,
+                DiagnosticMessage.From(PlainString.From("Could not extract completion percentage or qualitative band")),
+                FieldLineage.SanitizeSnippet(trimmedRaw?.AsPlain()),
                 observedAtUtc));
     }
 
     private LanguageTag ResolveLanguage(LanguageTag? language) =>
-        language is { } tag && !Presence.IsBlank(tag.ToString()) ? tag : _defaultLanguage;
+        language is { } tag && !Presence.IsBlank(tag.AsPlain()).Value ? tag : _defaultLanguage;
 
     private bool MatchesBudgetMarker(
-        string raw,
-        string? projectType,
+        PlainString raw,
+        PlainString? projectType,
         VocabularyCategory category,
         LanguageTag language) =>
-        _dictionary.MatchesVocabulary(raw, category, language)
-        || (!Presence.IsBlank(projectType) && _dictionary.MatchesVocabulary(projectType, category, language));
+        _dictionary.MatchesVocabulary(raw, category, language).Value
+        || (projectType is { } typedProjectType
+            && !Presence.IsBlank(typedProjectType).Value
+            && _dictionary.MatchesVocabulary(typedProjectType, category, language).Value);
 
-    private static DateTimeOffset CaptureUtc(TimeProvider? clock) =>
-        (clock ?? TimeProvider.System).GetUtcNow().ToUniversalTime();
+    private static UtcTimestamp CaptureUtc(TimeProvider? clock) =>
+        UtcTimestamp.Now(clock);
 
     private FieldLineage CreateAbsentLineage(
         SourceId source,
-        long siteProjectId,
+        SiteProjectId siteProjectId,
         FieldKey fieldKey,
-        string expectedShape,
-        string observedShape,
-        string extractionPath,
-        DateTimeOffset observedAtUtc) =>
+        NonEmptyString expectedShape,
+        NonEmptyString observedShape,
+        ExtractionPath extractionPath,
+        UtcTimestamp observedAtUtc) =>
         new(
             source,
             siteProjectId,
-            fieldKey.ToString(),
+            fieldKey,
             expectedShape,
             observedShape,
             extractionPath,
@@ -836,16 +746,16 @@ public sealed class CanonicalValueNormalizer : ISourceNormalizer
 
     private FieldLineage BuildRecoveredLineage(
         SourceId source,
-        long siteProjectId,
+        SiteProjectId siteProjectId,
         FieldKey fieldKey,
-        string expectedShape,
-        string observedShape,
+        NonEmptyString expectedShape,
+        NonEmptyString observedShape,
         ExtractionPath extractionPath,
-        string? raw,
-        DateTimeOffset observedAtUtc)
+        PlainString? raw,
+        UtcTimestamp observedAtUtc)
     {
         string extractionPathString = extractionPath.ToWire().Value;
-        bool shapeChanged = !string.Equals(observedShape, expectedShape, StringComparison.OrdinalIgnoreCase);
+        bool shapeChanged = !string.Equals(observedShape.Value, expectedShape.Value, StringComparison.OrdinalIgnoreCase);
         bool usedInference = extractionPath == ExtractionPath.Inference;
 
         if (!shapeChanged && !usedInference)
@@ -853,10 +763,10 @@ public sealed class CanonicalValueNormalizer : ISourceNormalizer
             return new FieldLineage(
                 source,
                 siteProjectId,
-                fieldKey.ToString(),
+                fieldKey,
                 expectedShape,
                 observedShape,
-                extractionPathString,
+                extractionPath,
                 Version,
                 FieldQualityStatus.Valid,
                 null,
@@ -865,18 +775,19 @@ public sealed class CanonicalValueNormalizer : ISourceNormalizer
                 observedAtUtc);
         }
 
-        string failureCode = shapeChanged
-            ? FailureCode.DriftShapeChanged.ToString()
-            : FailureCode.DriftExtractionInference.ToString();
-        string note = $"Expected {expectedShape}, observed {observedShape}; recovered via {extractionPathString}";
+        FailureCode failureCode = shapeChanged
+            ? FailureCode.DriftShapeChanged
+            : FailureCode.DriftExtractionInference;
+        DiagnosticMessage note = DiagnosticMessage.From(PlainString.From(
+            $"Expected {expectedShape}, observed {observedShape}; recovered via {extractionPathString}"));
 
         return new FieldLineage(
             source,
             siteProjectId,
-            fieldKey.ToString(),
+            fieldKey,
             expectedShape,
             observedShape,
-            extractionPathString,
+            extractionPath,
             Version,
             FieldQualityStatus.InferredDrift,
             failureCode,

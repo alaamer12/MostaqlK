@@ -3,6 +3,8 @@ using MostaqlK.Core.Formatting;
 using MostaqlK.Core.Parsing;
 using MostaqlK.Core.Primitives;
 using MostaqlK.Models;
+using MostaqlK.Types.Brands;
+using MostaqlK.Types.Primitives;
 
 namespace MostaqlK.Sources.Mostaql.Parsing;
 
@@ -23,32 +25,32 @@ public static class DetailParser
     private static ParseProfile Profile => MostaqlParseProfile.Profile;
     private static SelectorMap S => MostaqlSelectors.Selectors;
 
-    private static readonly Dictionary<string, string> FieldToLabel =
+    private static readonly Dictionary<FieldKey, NonEmptyString> FieldToLabel =
         Profile.LabelToField
             .GroupBy(kv => kv.Value)
-            .ToDictionary(group => group.Key, group => group.First().Value);
+            .ToDictionary(group => group.Key, group => group.First().Key);
 
     // Some fields have more than one Arabic label synonym on the page (e.g. proposal_count is
     // labeled "عدد العروض" on some layouts and "عدد المقترحات" on others). The label-presence
     // check must accept ANY of a field's known labels, not just the first one that happened to
     // be inserted into FieldToLabel, otherwise a page using the other synonym gets wrongly
     // treated as "label absent".
-    private static readonly Dictionary<string, string[]> FieldToLabels =
+    private static readonly Dictionary<FieldKey, NonEmptyString[]> FieldToLabels =
         Profile.LabelToField
             .GroupBy(kv => kv.Value)
             .ToDictionary(group => group.Key, group => group.Select(kv => kv.Key).ToArray());
 
     // Mirrors analyzer.NOT_CALCULATED_MARKERS used by pipeline.py's _is_placeholder/_sanity_ok.
 
-    public static ProjectDetails Parse(long projectId, string html)
+    public static ProjectDetails Parse(SiteProjectId projectId, PlainString html)
     {
-        if (string.IsNullOrWhiteSpace(html))
+        if (html.IsNullOrWhiteSpace)
         {
-            throw ParseErrors.EmptyHtml(nameof(DetailParser));
+            throw ParseErrors.EmptyHtml(NonEmptyString.From(PlainString.From(nameof(DetailParser))));
         }
 
         var doc = new HtmlDocument();
-        doc.LoadHtml(html);
+        doc.LoadHtml(html.Value);
         var root = doc.DocumentNode;
 
         var title = ExtractTitle(root);
@@ -62,10 +64,10 @@ public static class DetailParser
 
         // ---- structural-first / inference-fallback combinator per label/field. ----
         var structural = HtmlStructureEngine.ExtractMetaFields(root, Profile, S);
-        var labelDriven = HtmlStructureEngine.LabelDrivenExtract(root, Profile.KnownLabels);
+        var labelDriven = HtmlStructureEngine.LabelDrivenExtract(root, Profile.KnownLabels.Select(l => l.Value).ToArray());
 
         Dictionary<string, FieldInferenceResult>? inferenceResults = null; // computed lazily, once per page.
-        var fields = new Dictionary<string, FieldResolution>();
+        var fields = new Dictionary<FieldKey, FieldResolution>();
         var mismatches = new List<FieldMismatch>();
 
         foreach (var (field, labels) in FieldToLabels)
@@ -75,7 +77,7 @@ public static class DetailParser
             string? sVal = null;
             foreach (var label in labels)
             {
-                var labelKey = HtmlStructureEngine.NormalizeLabel(label);
+                var labelKey = HtmlStructureEngine.NormalizeLabel(PlainString.From(label.Value)).Value;
                 if (structural.TryGetValue(labelKey, out var sv) || labelDriven.TryGetValue(labelKey, out sv))
                 {
                     sVal = sv;
@@ -86,32 +88,32 @@ public static class DetailParser
             var sOk = SanityOk(field, sVal);
 
             string? value;
-            string source;
+            ExtractionPath source;
             double confidence;
 
             if (sOk)
             {
                 value = sVal;
-                source = "structural";
+                source = ExtractionPath.Structural;
                 confidence = 1.0;
             }
             else
             {
                 inferenceResults ??= FieldInferenceEngine.InferFields(root, Profile.FieldProfiles);
-                var infRes = inferenceResults.GetValueOrDefault(field);
-                value = infRes?.Value;
-                confidence = infRes?.Confidence ?? 0.0;
-                source = value is not null ? "inference" : "none";
+                var infRes = inferenceResults.GetValueOrDefault(field.AsPlain().Value);
+                value = infRes?.Value?.Value;
+                confidence = infRes?.Confidence.Value ?? 0.0;
+                source = value is not null ? ExtractionPath.Inference : ExtractionPath.Unknown;
             }
 
             // Cross-validate even when the structural fast path was trusted, as long as
             // inference has already been computed (cheap - it runs once for the whole page).
             if (inferenceResults is not null && sVal is not null)
             {
-                var infVal = inferenceResults.GetValueOrDefault(field)?.Value;
+                var infVal = inferenceResults.GetValueOrDefault(field.AsPlain().Value)?.Value?.Value;
                 if (infVal is not null && !ValuesAgree(sVal, infVal))
                 {
-                    mismatches.Add(new FieldMismatch(field, sVal, infVal));
+                    mismatches.Add(new FieldMismatch(field, PlainString.From(sVal), PlainString.From(infVal)));
                     if (!sOk)
                     {
                         value = infVal;
@@ -124,7 +126,10 @@ public static class DetailParser
                 value = null;
             }
 
-            fields[field] = new FieldResolution(value, source, confidence);
+            fields[field] = new FieldResolution(
+                value is null ? null : PlainString.From(value),
+                source,
+                UnitIntervalDouble.From(PlainDouble.From(Math.Clamp(confidence, 0.0, 1.0))));
         }
 
         // Enforce nullable-by-design completed-only fields and label-presence validation.
@@ -132,15 +137,15 @@ public static class DetailParser
         // an inference-sourced value has nothing genuine to latch onto - force null.
         // Compared through NormalizeLabel so an orthographic variant of the label on the page
         // (trailing colon, diacritics, alef/ya spelling) still counts as "the label is present".
-        var pageText = HtmlStructureEngine.NormalizeLabel(HtmlEntity.DeEntitize(root.InnerText));
+        var pageText = HtmlStructureEngine.NormalizeLabel(PlainString.From(HtmlEntity.DeEntitize(root.InnerText))).Value;
         foreach (var f in Profile.CompletedOnlyFields)
         {
-            if (fields.TryGetValue(f, out var res) && res.Source == "inference")
+            if (fields.TryGetValue(f, out var res) && res.Source == ExtractionPath.Inference)
             {
-                var labels = FieldToLabels.GetValueOrDefault(f)?.Select(HtmlStructureEngine.NormalizeLabel).ToArray() ?? [];
+                var labels = FieldToLabels.GetValueOrDefault(f)?.Select(l => HtmlStructureEngine.NormalizeLabel(PlainString.From(l.Value)).Value).ToArray() ?? [];
                 if (labels.Length > 0 && !labels.Any(l => pageText.Contains(l, StringComparison.Ordinal)))
                 {
-                    fields[f] = new FieldResolution(null, "none", 0.0);
+                    fields[f] = new FieldResolution(null, ExtractionPath.Unknown, UnitIntervalDouble.Zero);
                 }
             }
         }
@@ -155,27 +160,32 @@ public static class DetailParser
         // and only keeps a text-derived value when the real label genuinely is present on the
         // page and there are no bid rows to count (future-proofing against a layout that does
         // add an explicit counter).
-        var proposalLabels = FieldToLabels.GetValueOrDefault("proposal_count")?.Select(HtmlStructureEngine.NormalizeLabel).ToArray()
+        var proposalLabels = FieldToLabels.GetValueOrDefault(FieldKey.ProposalCount)?.Select(l => HtmlStructureEngine.NormalizeLabel(PlainString.From(l.Value)).Value).ToArray()
             ?? [];
         var proposalLabelPresent = proposalLabels.Any(l => pageText.Contains(l, StringComparison.Ordinal));
         var bidCount = CountBidItems(root);
         if (bidCount > 0)
         {
-            fields["proposal_count"] = new FieldResolution($"{bidCount}{Profile.ProposalCountSuffix}", "structural", 1.0);
+            fields[FieldKey.ProposalCount] = new FieldResolution(
+                PlainString.From($"{bidCount}{Profile.ProposalCountSuffix}"),
+                ExtractionPath.Structural,
+                UnitIntervalDouble.One);
         }
         else if (!proposalLabelPresent)
         {
-            fields["proposal_count"] = new FieldResolution(null, "none", 0.0);
+            fields[FieldKey.ProposalCount] = new FieldResolution(null, ExtractionPath.Unknown, UnitIntervalDouble.Zero);
         }
 
         // (2) Regardless of (1), these fields are only meaningful when the project is
         // actually completed.
-        var statusValue = fields.GetValueOrDefault("project_status")?.Value;
-        if (statusValue is null || !statusValue.Contains(Profile.CompletedStatusText, StringComparison.Ordinal))
+        var completedProjectsField = FieldKey.From(PlainString.From("completed_projects_count"));
+        var startedSinceField = FieldKey.From(PlainString.From("started_since"));
+        var statusValue = fields.GetValueOrDefault(FieldKey.ProjectStatus)?.Value?.Value;
+        if (statusValue is null || !statusValue.Contains(Profile.CompletedStatusText.Value, StringComparison.Ordinal))
         {
             foreach (var f in Profile.CompletedOnlyFields)
             {
-                if (f != "completed_projects_count" && fields.TryGetValue(f, out var res))
+                if (f != completedProjectsField && fields.TryGetValue(f, out var res))
                 {
                     fields[f] = res with { Value = null };
                 }
@@ -187,77 +197,95 @@ public static class DetailParser
         // mis-latch (typically the per-period budget, e.g. "$250.00" → 250 days). The generic
         // label-presence guard can't express this conditional, so it lives here; a structural
         // duration is untouched, and pages with neither label keep the inference fallback.
-        bool LabelPresent(string field) =>
-            FieldToLabels.GetValueOrDefault(field)?.Select(HtmlStructureEngine.NormalizeLabel)
+        bool LabelPresent(FieldKey field) =>
+            FieldToLabels.GetValueOrDefault(field)?.Select(l => HtmlStructureEngine.NormalizeLabel(PlainString.From(l.Value)).Value)
                 .Any(l => pageText.Contains(l, StringComparison.Ordinal)) == true;
-        if (LabelPresent("renewal_period") && !LabelPresent("duration")
-            && fields.TryGetValue("duration", out var durationRes) && durationRes.Source == "inference")
+        if (LabelPresent(FieldKey.RenewalPeriod) && !LabelPresent(FieldKey.Duration)
+            && fields.TryGetValue(FieldKey.Duration, out var durationRes) && durationRes.Source == ExtractionPath.Inference)
         {
-            fields["duration"] = durationRes with { Value = null };
+            fields[FieldKey.Duration] = durationRes with { Value = null };
         }
 
+        var rawOwnerId = ExtractOwnerId(root);
+        var ownerProfileUrl = ExtractOwnerProfileUrl(root);
         var owner = new Owner
         {
-            OwnerId = ExtractOwnerId(root),
-            Name = ExtractOwnerName(root, labelDriven) ?? string.Empty,
-            ProfileUrl = ExtractOwnerProfileUrl(root),
-            HiringRatePercent = ParsePercent(fields.GetValueOrDefault("hire_rate")?.Value),
-            CompletedProjectsCount = ParseLeadingInt(fields.GetValueOrDefault("completed_projects_count")?.Value),
-            RegisteredAt = fields.GetValueOrDefault("registration_date")?.Value,
-            OpenProjectsCount = ParseLeadingInt(fields.GetValueOrDefault("open_projects_count")?.Value),
-            InProgressProjectsCount = ParseLeadingInt(fields.GetValueOrDefault("in_progress_count")?.Value),
-            OngoingCommunicationsCount = ParseLeadingInt(fields.GetValueOrDefault("ongoing_conversations")?.Value),
+            OwnerId = OwnerId.TryFrom(PlainLong.From(rawOwnerId), out var parsedOwnerId) ? parsedOwnerId : default,
+            Name = PlainString.From(ExtractOwnerName(root, labelDriven) ?? string.Empty),
+            ProfileUrl = ownerProfileUrl is not null && HttpUrl.TryFrom(PlainString.From(ownerProfileUrl), out var parsedOwnerUrl)
+                ? parsedOwnerUrl
+                : null,
+            HiringRatePercent = ParsePercent(fields.GetValueOrDefault(FieldKey.HireRate)?.Value?.Value) is { } hr
+                && PercentageDecimal.TryFrom(PlainDecimal.From((decimal)hr), out var hrPct)
+                ? hrPct
+                : null,
+            CompletedProjectsCount = ParseLeadingNonNegativeInt(fields.GetValueOrDefault(completedProjectsField)?.Value?.Value),
+            RegisteredAt = ToNonEmpty(fields.GetValueOrDefault(FieldKey.RegistrationDate)?.Value),
+            OpenProjectsCount = ParseLeadingNonNegativeInt(fields.GetValueOrDefault(FieldKey.OpenProjectsCount)?.Value?.Value),
+            InProgressProjectsCount = ParseLeadingNonNegativeInt(fields.GetValueOrDefault(FieldKey.InProgressCount)?.Value?.Value),
+            OngoingCommunicationsCount = ParseLeadingNonNegativeInt(fields.GetValueOrDefault(FieldKey.OngoingConversations)?.Value?.Value),
         };
 
         var attachmentCandidates = HtmlStructureEngine.ExtractAttachments(root, Profile, S);
         var attachments = attachmentCandidates.Select(a => new Asset
         {
             ProjectId = projectId,
-            FileName = a.Filename,
-            Url = a.Url ?? string.Empty,
-            Extension = a.Extension,
-            RawUrl = a.RawUrl,
-            RequiresAuth = a.RequiresAuth,
-            SizeText = a.SizeText,
+            FileName = PlainString.From(a.Filename),
+            Url = a.Url is not null && HttpUrl.TryFrom(PlainString.From(a.Url), out var assetUrl) ? assetUrl : null,
+            Extension = a.Extension is not null && FileExtension.TryFrom(PlainString.From(a.Extension), out var ext) ? ext : null,
+            RawUrl = a.RawUrl is not null && NonEmptyString.TryFrom(PlainString.From(a.RawUrl), out var rawUrl) ? rawUrl : null,
+            RequiresAuth = PlainBool.From(a.RequiresAuth),
+            SizeText = a.SizeText is not null && NonEmptyString.TryFrom(PlainString.From(a.SizeText), out var sizeText) ? sizeText : null,
         }).ToList();
 
-        var publishedDateText = fields.GetValueOrDefault("published_date")?.Value;
+        var publishedDateText = fields.GetValueOrDefault(FieldKey.PublishedDate)?.Value;
         var publishTimeNumber = ArabicRelativeTime.ParseRelativeNumber(publishedDateText);
-        var proposalText = fields.GetValueOrDefault("proposal_count")?.Value;
-        var (proposalNum, originalProposalText) = ArabicProposalParser.Parse(proposalText);
+        var proposalText = fields.GetValueOrDefault(FieldKey.ProposalCount)?.Value;
+        var (proposalCount, originalProposalText) = ArabicProposalParser.Parse(proposalText);
+        var deliveryDays = ParseLeadingInt(fields.GetValueOrDefault(FieldKey.Duration)?.Value?.Value);
+        var canonicalUrl = ExtractCanonicalUrl(root);
+        var now = UtcTimestamp.Now();
 
         return new ProjectDetails
         {
             ProjectId = projectId,
-            Title = title,
-            Url = ExtractCanonicalUrl(root),
-            Description = description,
-            Budget = fields.GetValueOrDefault("budget")?.Value,
-            ProjectType = fields.GetValueOrDefault("project_type")?.Value,
-            RenewalPeriod = fields.GetValueOrDefault("renewal_period")?.Value,
-            DeliveryDays = ParseLeadingInt(fields.GetValueOrDefault("duration")?.Value),
-            ProjectStatus = fields.GetValueOrDefault("project_status")?.Value,
+            Title = ProjectTitle.From(PlainString.From(title)),
+            Url = ProjectUrl.TryFrom(PlainString.From(canonicalUrl), out var parsedCanonicalUrl) ? parsedCanonicalUrl : default,
+            Description = PlainString.From(description),
+            Budget = ToNonEmpty(fields.GetValueOrDefault(FieldKey.Budget)?.Value),
+            ProjectType = ToNonEmpty(fields.GetValueOrDefault(FieldKey.ProjectType)?.Value),
+            RenewalPeriod = ToNonEmpty(fields.GetValueOrDefault(FieldKey.RenewalPeriod)?.Value),
+            DeliveryDays = deliveryDays is > 0 ? DurationDays.From(PlainInt.From(deliveryDays.Value)) : null,
+            ProjectStatus = ToNonEmpty(fields.GetValueOrDefault(FieldKey.ProjectStatus)?.Value),
             PublishTimeNumber = publishTimeNumber,
-            PublishTimeText = publishedDateText ?? string.Empty,
-            ProposalCount = proposalNum,
-            ProposalCountText = originalProposalText ?? string.Empty,
+            PublishTimeText = publishedDateText ?? PlainString.Empty,
+            ProposalCount = proposalCount,
+            ProposalCountText = originalProposalText,
             Skills = skills,
             Owner = owner,
             Attachments = attachments,
             EnrichmentStatus = EnrichmentStatus.Enriched,
-            DiscoveredAt = DateTimeOffset.UtcNow,
-            EnrichedAt = DateTimeOffset.UtcNow,
+            DiscoveredAt = now,
+            EnrichedAt = now,
             FieldProvenance = fields,
             Mismatches = mismatches,
         };
     }
+
+    private static NonEmptyString? ToNonEmpty(PlainString? value) =>
+        value is { } plain && NonEmptyString.TryFrom(plain, out var nonEmpty) ? nonEmpty : null;
+
+    private static NonNegativeInt? ParseLeadingNonNegativeInt(string? text) =>
+        ParseLeadingInt(text) is { } parsed && NonNegativeInt.TryFrom(PlainInt.From(parsed), out var nonNeg)
+            ? nonNeg
+            : null;
 
     /// <summary>
     /// Mirrors pipeline.py's _sanity_ok: cheap type-shape check on the structural fast-path
     /// value; if it fails, the selector result isn't trusted and the caller falls back to
     /// inference.
     /// </summary>
-    private static bool SanityOk(string field, string? value)
+    private static bool SanityOk(FieldKey field, string? value)
     {
         if (value is null)
         {
@@ -273,7 +301,7 @@ public static class DetailParser
             // a recognized placeholder is a VALID (nullable) resolution, not a sanity failure.
             return true;
         }
-        var hasDigit = TextNormalization.ToAsciiDigits(v).Any(char.IsAsciiDigit);
+        var hasDigit = TextNormalization.ToAsciiDigits(PlainString.From(v)).Value.Any(char.IsAsciiDigit);
         if (Profile.NumericFields.Contains(field))
         {
             return hasDigit;
@@ -284,7 +312,7 @@ public static class DetailParser
 
     /// <summary>Mirrors pipeline.py's _is_placeholder.</summary>
     private static bool IsPlaceholder(string? value) =>
-        value is not null && Profile.NotCalculatedMarkers.Any(value.Contains);
+        value is not null && Profile.NotCalculatedMarkers.Any(m => value.Contains(m.Value));
 
     /// <summary>
     /// Counts the actual bid rows rendered under the "العروض المقدمة" (submitted proposals)
@@ -320,7 +348,7 @@ public static class DetailParser
         var h1 = root.SelectSingleNode("//h1");
         if (h1 is not null)
         {
-            var text = HtmlStructureEngine.Normalize(HtmlEntity.DeEntitize(h1.InnerText));
+            var text = HtmlStructureEngine.Normalize(PlainString.From(HtmlEntity.DeEntitize(h1.InnerText))).Value;
             if (text.Length > 0)
             {
                 var stripped = StripSiteSuffix(text);
@@ -330,7 +358,7 @@ public static class DetailParser
 
         // 2. OpenGraph: Usually contains the project title.
         var og = root.SelectSingleNode("//meta[@property='og:title' or @name='og:title']");
-        var ogTitle = HtmlStructureEngine.Normalize(HtmlEntity.DeEntitize(og?.GetAttributeValue("content", string.Empty) ?? string.Empty));
+        var ogTitle = HtmlStructureEngine.Normalize(PlainString.From(HtmlEntity.DeEntitize(og?.GetAttributeValue("content", string.Empty) ?? string.Empty))).Value;
         if (ogTitle.Length > 0)
         {
             var stripped = StripSiteSuffix(ogTitle);
@@ -340,7 +368,7 @@ public static class DetailParser
         // 3. Fallback: The <title> tag.
         var titleTag = root.SelectSingleNode("//title");
         var docTitle = titleTag is not null
-            ? HtmlStructureEngine.Normalize(HtmlEntity.DeEntitize(titleTag.InnerText))
+            ? HtmlStructureEngine.Normalize(PlainString.From(HtmlEntity.DeEntitize(titleTag.InnerText))).Value
             : string.Empty;
         return StripSiteSuffix(docTitle);
     }
@@ -350,11 +378,11 @@ public static class DetailParser
         // Remove common site name suffixes from the end
         foreach (var sep in Profile.TitleSuffixSeparators)
         {
-            var idx = title.LastIndexOf(sep, StringComparison.Ordinal);
+            var idx = title.LastIndexOf(sep.Value, StringComparison.Ordinal);
             if (idx > 0)
             {
-                var suffix = title[(idx + sep.Length)..];
-                if (Profile.TitleSiteKeywords.Any(k => suffix.Contains(k, StringComparison.OrdinalIgnoreCase)))
+                var suffix = title[(idx + sep.Value.Length)..];
+                if (Profile.TitleSiteKeywords.Any(k => suffix.Contains(k.Value, StringComparison.OrdinalIgnoreCase)))
                 {
                     title = title[..idx].Trim();
                 }
@@ -364,9 +392,9 @@ public static class DetailParser
         // Also handle cases where the keyword is just part of the string without a separator
         foreach (var keyword in Profile.TitleSiteKeywords)
         {
-            if (title.EndsWith(keyword, StringComparison.OrdinalIgnoreCase))
+            if (title.EndsWith(keyword.Value, StringComparison.OrdinalIgnoreCase))
             {
-                title = title[..^keyword.Length].Trim();
+                title = title[..^keyword.Value.Length].Trim();
             }
         }
 
@@ -385,11 +413,11 @@ public static class DetailParser
         HtmlNode? desc;
         if (detailsTab is not null)
         {
-            desc = HtmlStructureEngine.SelectByClassContains(detailsTab, "div", S.DescriptionClassSubstring).FirstOrDefault() ?? detailsTab;
+            desc = HtmlStructureEngine.SelectByClassContains(detailsTab, PlainString.From("div"), PlainString.From(S.DescriptionClassSubstring.Value)).FirstOrDefault() ?? detailsTab;
         }
         else
         {
-            desc = HtmlStructureEngine.SelectByClassContains(root, "div", S.DescriptionClassSubstring).FirstOrDefault();
+            desc = HtmlStructureEngine.SelectByClassContains(root, PlainString.From("div"), PlainString.From(S.DescriptionClassSubstring.Value)).FirstOrDefault();
         }
         // Uses NormalizeMultiline (not Normalize) so the description keeps its paragraph/line
         // structure - Normalize collapses ALL whitespace (including newlines) into a single
@@ -397,7 +425,7 @@ public static class DetailParser
         // ("المهام:\n\n...") into one run-on sentence.
         if (desc is not null)
         {
-            var text = HtmlStructureEngine.NormalizeMultiline(desc);
+            var text = HtmlStructureEngine.NormalizeMultiline(desc).Value;
             if (text.Length > 0)
             {
                 return text;
@@ -408,12 +436,12 @@ public static class DetailParser
         // prototype had. If "text-wrapper-div" ever gets renamed, the description would
         // previously come back as an empty string with no error at all (a silent data loss).
         var og = root.SelectSingleNode("//meta[@property='og:description' or @name='description']");
-        var ogText = HtmlStructureEngine.Normalize(HtmlEntity.DeEntitize(og?.GetAttributeValue("content", string.Empty) ?? string.Empty));
+        var ogText = HtmlStructureEngine.Normalize(PlainString.From(HtmlEntity.DeEntitize(og?.GetAttributeValue("content", string.Empty) ?? string.Empty))).Value;
 
         var densest = FindDensestTextBlock(root);
         if (densest is not null)
         {
-            var text = HtmlStructureEngine.NormalizeMultiline(densest);
+            var text = HtmlStructureEngine.NormalizeMultiline(densest).Value;
             // Only prefer the heuristic block over og:description when it is meaningfully
             // richer - og:description is usually a truncated teaser of the real brief.
             if (text.Length > ogText.Length)
@@ -444,7 +472,7 @@ public static class DetailParser
                 continue;
             }
 
-            var text = HtmlStructureEngine.Normalize(HtmlEntity.DeEntitize(node.InnerText));
+            var text = HtmlStructureEngine.Normalize(PlainString.From(HtmlEntity.DeEntitize(node.InnerText))).Value;
             if (text.Length > bestLength)
             {
                 best = node;
@@ -458,14 +486,14 @@ public static class DetailParser
     private static List<ProjectSkill> ExtractSkills(HtmlNode root)
     {
         var skillsList = root.SelectSingleNode($"//ul[contains(concat(' ', normalize-space(@class), ' '), ' {S.SkillsListClassSubstring} ')]")
-                         ?? HtmlStructureEngine.SelectByClassContains(root, "ul", S.SkillsListClassSubstring).FirstOrDefault();
+                         ?? HtmlStructureEngine.SelectByClassContains(root, PlainString.From("ul"), PlainString.From(S.SkillsListClassSubstring.Value)).FirstOrDefault();
 
         var result = new List<ProjectSkill>();
         if (skillsList is not null)
         {
             foreach (var li in skillsList.SelectNodes("./li") ?? Enumerable.Empty<HtmlNode>())
             {
-                var name = HtmlStructureEngine.Normalize(HtmlEntity.DeEntitize(li.InnerText));
+                var name = HtmlStructureEngine.Normalize(PlainString.From(HtmlEntity.DeEntitize(li.InnerText))).Value;
                 if (string.IsNullOrEmpty(name))
                 {
                     continue;
@@ -474,8 +502,8 @@ public static class DetailParser
                 var link = li.SelectSingleNode(".//a");
                 result.Add(new ProjectSkill
                 {
-                    Name = name,
-                    Url = link?.Attributes["href"]?.Value,
+                    Name = SkillName.From(PlainString.From(name)),
+                    Url = ResolveSkillUrl(link?.Attributes["href"]?.Value),
                 });
             }
         }
@@ -498,20 +526,38 @@ public static class DetailParser
                 continue;
             }
 
-            var name = HtmlStructureEngine.Normalize(HtmlEntity.DeEntitize(a.InnerText));
+            var name = HtmlStructureEngine.Normalize(PlainString.From(HtmlEntity.DeEntitize(a.InnerText))).Value;
             if (name.Length == 0 || name.Length > 60 || !seen.Add(name))
             {
                 continue;
             }
 
-            result.Add(new ProjectSkill { Name = name, Url = href });
+            result.Add(new ProjectSkill { Name = SkillName.From(PlainString.From(name)), Url = ResolveSkillUrl(href) });
         }
 
         return result;
     }
 
+    private static HttpUrl? ResolveSkillUrl(string? href)
+    {
+        if (string.IsNullOrWhiteSpace(href))
+        {
+            return null;
+        }
+
+        var trimmed = href.Trim();
+        if (HttpUrl.TryFrom(PlainString.From(trimmed), out var absolute))
+        {
+            return absolute;
+        }
+
+        return trimmed.StartsWith('/')
+            ? MostaqlSource.Instance.BuildAbsoluteUrl(PlainString.From(trimmed))
+            : null;
+    }
+
     private static bool LooksLikeSkillHref(string href) =>
-        S.SkillHrefSubstrings.Any(fragment => href.Contains(fragment, StringComparison.OrdinalIgnoreCase));
+        S.SkillHrefSubstrings.Any(fragment => href.Contains(fragment.Value, StringComparison.OrdinalIgnoreCase));
 
     /// <summary>
     /// Resolves the project owner's display name through a fallback chain. The prototype only
@@ -524,7 +570,7 @@ public static class DetailParser
     private static string? ExtractOwnerName(HtmlNode root, Dictionary<string, string> labelDriven)
     {
         // 1. Look specifically within the profile card/owner section
-        var ownerCard = HtmlStructureEngine.FindOwnerCard(root, S, Profile.OwnerLabel);
+        var ownerCard = HtmlStructureEngine.FindOwnerCard(root, S, PlainString.From(Profile.OwnerLabel.Value));
 
         if (ownerCard is not null)
         {
@@ -537,13 +583,13 @@ public static class DetailParser
 
             if (nameNode is not null)
             {
-                var text = HtmlStructureEngine.Normalize(HtmlEntity.DeEntitize(nameNode.InnerText));
+                var text = HtmlStructureEngine.Normalize(PlainString.From(HtmlEntity.DeEntitize(nameNode.InnerText))).Value;
                 if (text.Length > 0) return text;
             }
         }
 
         // 2. Fallback to the label-driven approach if identified as the owner label
-        var labelled = labelDriven.GetValueOrDefault(HtmlStructureEngine.NormalizeLabel(Profile.OwnerLabel));
+        var labelled = labelDriven.GetValueOrDefault(HtmlStructureEngine.NormalizeLabel(PlainString.From(Profile.OwnerLabel.Value)).Value);
         if (!string.IsNullOrEmpty(labelled) && labelled.Length <= 80)
         {
             return labelled;
@@ -557,12 +603,12 @@ public static class DetailParser
         var profileLink = ((detailsArea ?? root).SelectNodes($".//a[contains(@href, '{S.ProfileUrlPathSegment}')]") ?? Enumerable.Empty<HtmlNode>())
             .FirstOrDefault(a =>
             {
-                var text = HtmlStructureEngine.Normalize(HtmlEntity.DeEntitize(a.InnerText));
+                var text = HtmlStructureEngine.Normalize(PlainString.From(HtmlEntity.DeEntitize(a.InnerText))).Value;
                 return text.Length is > 0 and <= 60;
             });
 
         return profileLink is not null
-            ? HtmlStructureEngine.Normalize(HtmlEntity.DeEntitize(profileLink.InnerText))
+            ? HtmlStructureEngine.Normalize(PlainString.From(HtmlEntity.DeEntitize(profileLink.InnerText))).Value
             : null;
     }
 
@@ -572,7 +618,7 @@ public static class DetailParser
     /// </summary>
     private static string? ExtractOwnerProfileUrl(HtmlNode root)
     {
-        var ownerCard = HtmlStructureEngine.FindOwnerCard(root, S, Profile.OwnerLabel);
+        var ownerCard = HtmlStructureEngine.FindOwnerCard(root, S, PlainString.From(Profile.OwnerLabel.Value));
         if (ownerCard is not null)
         {
             var profileLink = ownerCard.SelectSingleNode($".//a[contains(@href, '{S.ProfileUrlPathSegment}')]");
@@ -583,7 +629,7 @@ public static class DetailParser
                 {
                     if (!url.StartsWith("http", StringComparison.OrdinalIgnoreCase))
                     {
-                        url = MostaqlSource.Instance.BuildAbsoluteUrl(url);
+                        url = MostaqlSource.Instance.BuildAbsoluteUrl(PlainString.From(url)).Primitive.Value;
                     }
                     return url;
                 }
@@ -600,7 +646,7 @@ public static class DetailParser
         var fallbackUrl = anyProfileLink?.GetAttributeValue("href", string.Empty);
         if (!string.IsNullOrEmpty(fallbackUrl) && !fallbackUrl.StartsWith("http", StringComparison.OrdinalIgnoreCase))
         {
-            fallbackUrl = MostaqlSource.Instance.BuildAbsoluteUrl(fallbackUrl);
+            fallbackUrl = MostaqlSource.Instance.BuildAbsoluteUrl(PlainString.From(fallbackUrl)).Primitive.Value;
         }
         return string.IsNullOrEmpty(fallbackUrl) ? null : fallbackUrl;
     }
@@ -612,16 +658,16 @@ public static class DetailParser
     /// </summary>
     private static long ExtractOwnerId(HtmlNode root)
     {
-        var ownerCard = HtmlStructureEngine.FindOwnerCard(root, S, Profile.OwnerLabel);
+        var ownerCard = HtmlStructureEngine.FindOwnerCard(root, S, PlainString.From(Profile.OwnerLabel.Value));
         string? username = null;
 
         if (ownerCard is not null)
         {
             // Look for the numeric-id data attribute or similar
-            var idAttr = ownerCard.GetAttributeValue(S.OwnerUserIdAttribute, string.Empty);
+            var idAttr = ownerCard.GetAttributeValue(S.OwnerUserIdAttribute.Value, string.Empty);
             if (string.IsNullOrEmpty(idAttr))
             {
-                idAttr = ownerCard.SelectSingleNode($".//*[@{S.OwnerUserIdAttribute}]")?.GetAttributeValue(S.OwnerUserIdAttribute, string.Empty);
+                idAttr = ownerCard.SelectSingleNode($".//*[@{S.OwnerUserIdAttribute}]")?.GetAttributeValue(S.OwnerUserIdAttribute.Value, string.Empty);
             }
 
             if (long.TryParse(idAttr, out var id)) return id;
@@ -633,7 +679,7 @@ public static class DetailParser
             {
                 // Mostaql URLs are usually /u/username
                 var parts = href.Split('/', StringSplitOptions.RemoveEmptyEntries);
-                var uIdx = Array.IndexOf(parts, S.ProfileUrlSegmentToken);
+                var uIdx = Array.IndexOf(parts, S.ProfileUrlSegmentToken.Value);
                 if (uIdx >= 0 && uIdx + 1 < parts.Length)
                 {
                     username = parts[uIdx + 1];
@@ -654,7 +700,7 @@ public static class DetailParser
             if (!string.IsNullOrEmpty(href))
             {
                 var parts = href.Split('/', StringSplitOptions.RemoveEmptyEntries);
-                var uIdx = Array.IndexOf(parts, S.ProfileUrlSegmentToken);
+                var uIdx = Array.IndexOf(parts, S.ProfileUrlSegmentToken.Value);
                 if (uIdx >= 0 && uIdx + 1 < parts.Length)
                 {
                     username = parts[uIdx + 1];
@@ -668,13 +714,13 @@ public static class DetailParser
         }
 
         // Last resort: if we have a name, hash it
-        var nameNode = (HtmlStructureEngine.FindOwnerCard(root, S, Profile.OwnerLabel) ?? root).SelectSingleNode($".//h5[contains(@class, '{S.OwnerNameClassSubstring}')]")
-                    ?? (HtmlStructureEngine.FindOwnerCard(root, S, Profile.OwnerLabel) ?? root).SelectSingleNode($".//h3[contains(@class, '{S.OwnerNameClassSubstring}')]")
-                    ?? (HtmlStructureEngine.FindOwnerCard(root, S, Profile.OwnerLabel) ?? root).SelectSingleNode($".//a[contains(@href, '{S.ProfileUrlPathSegment}')]")
-                    ?? (HtmlStructureEngine.FindOwnerCard(root, S, Profile.OwnerLabel) ?? root).SelectSingleNode(".//h5")
-                    ?? (HtmlStructureEngine.FindOwnerCard(root, S, Profile.OwnerLabel) ?? root).SelectSingleNode(".//h3");
+        var nameNode = (HtmlStructureEngine.FindOwnerCard(root, S, PlainString.From(Profile.OwnerLabel.Value)) ?? root).SelectSingleNode($".//h5[contains(@class, '{S.OwnerNameClassSubstring}')]")
+                    ?? (HtmlStructureEngine.FindOwnerCard(root, S, PlainString.From(Profile.OwnerLabel.Value)) ?? root).SelectSingleNode($".//h3[contains(@class, '{S.OwnerNameClassSubstring}')]")
+                    ?? (HtmlStructureEngine.FindOwnerCard(root, S, PlainString.From(Profile.OwnerLabel.Value)) ?? root).SelectSingleNode($".//a[contains(@href, '{S.ProfileUrlPathSegment}')]")
+                    ?? (HtmlStructureEngine.FindOwnerCard(root, S, PlainString.From(Profile.OwnerLabel.Value)) ?? root).SelectSingleNode(".//h5")
+                    ?? (HtmlStructureEngine.FindOwnerCard(root, S, PlainString.From(Profile.OwnerLabel.Value)) ?? root).SelectSingleNode(".//h3");
 
-        var ownerName = nameNode != null ? HtmlStructureEngine.Normalize(HtmlEntity.DeEntitize(nameNode.InnerText)) : null;
+        var ownerName = nameNode != null ? HtmlStructureEngine.Normalize(PlainString.From(HtmlEntity.DeEntitize(nameNode.InnerText))).Value : null;
         if (!string.IsNullOrEmpty(ownerName))
         {
             return StableOwnerHash(ownerName);
@@ -693,7 +739,7 @@ public static class DetailParser
             hash = unchecked((hash * 31UL) + c);
         }
 
-        ulong capacity = (ulong)((Core.Sources.ISourceDescriptor)MostaqlSource.Instance).InternalIdCapacity;
+        ulong capacity = (ulong)((Core.Sources.ISourceDescriptor)MostaqlSource.Instance).InternalIdCapacity.Value;
         return checked((long)(hash % capacity));
     }
 
@@ -704,7 +750,7 @@ public static class DetailParser
 
         return string.IsNullOrWhiteSpace(canonical)
             ? string.Empty
-            : MostaqlSource.Instance.BuildAbsoluteUrl(canonical.Trim());
+            : MostaqlSource.Instance.BuildAbsoluteUrl(PlainString.From(canonical.Trim())).Primitive.Value;
     }
 
     private static readonly System.Text.RegularExpressions.Regex PercentNumberRegex =
@@ -722,7 +768,7 @@ public static class DetailParser
             return null;
         }
 
-        var match = PercentNumberRegex.Match(HtmlStructureEngine.ToAsciiDigits(text));
+        var match = PercentNumberRegex.Match(HtmlStructureEngine.ToAsciiDigits(PlainString.From(text)).Value);
         if (!match.Success)
         {
             return null;
@@ -746,7 +792,7 @@ public static class DetailParser
             return null;
         }
 
-        var ascii = HtmlStructureEngine.ToAsciiDigits(text);
+        var ascii = HtmlStructureEngine.ToAsciiDigits(PlainString.From(text)).Value;
         var match = GroupedIntRegex.Match(ascii);
         if (!match.Success)
         {

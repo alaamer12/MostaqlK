@@ -5,6 +5,8 @@ using MostaqlK.Infrastructure.Database;
 using MostaqlK.Models;
 using MostaqlK.Services;
 using MostaqlK.Services.Diagnostics;
+using MostaqlK.Types.Brands;
+using MostaqlK.Types.Primitives;
 
 namespace MostaqlK.Services.Pipeline.WorkerPool;
 
@@ -24,7 +26,7 @@ public sealed class EnrichmentWorker
         TimeSpan.FromMinutes(15),
     ];
 
-    private readonly int _workerId;
+    private readonly NonNegativeInt _workerId;
     private readonly DiscoveryQueue _discoveryQueue;
     private readonly IEnrichmentService _enrichmentService;
     private readonly InFlightTracker _inFlightTracker;
@@ -37,10 +39,10 @@ public sealed class EnrichmentWorker
     private readonly record struct EnrichmentOutcome(bool Success, DomainError? Error = null, bool Terminal = false);
 
     /// <summary>True while this pipeline's platform is switched off in Settings.</summary>
-    private readonly Func<bool> _platformSuspended;
+    private readonly Func<PlainBool> _platformSuspended;
 
     public EnrichmentWorker(
-        int workerId,
+        NonNegativeInt workerId,
         DiscoveryQueue discoveryQueue,
         IEnrichmentService enrichmentService,
         InFlightTracker inFlightTracker,
@@ -49,7 +51,7 @@ public sealed class EnrichmentWorker
         IProjectBidderRepository? bidderRepository,
         SourcePipelineStatus status,
         INotificationDispatcher notificationDispatcher,
-        Func<bool> platformSuspended,
+        Func<PlainBool> platformSuspended,
         CancellationToken dequeueToken,
         CancellationToken processingToken)
     {
@@ -72,7 +74,7 @@ public sealed class EnrichmentWorker
     /// </summary>
     private async Task WaitForPlatformEnabledAsync(CancellationToken cancellationToken)
     {
-        while (_platformSuspended())
+        while (_platformSuspended().Value)
         {
             await Task.Delay(250, cancellationToken);
         }
@@ -94,8 +96,7 @@ public sealed class EnrichmentWorker
                     // and when the resolver lands this branch becomes its dispatch.
                     if (item.Kind != EnrichmentKind.Detail)
                     {
-                        InteractionLogger.Mark("EnrichmentWorker.KindUnrouted", "S",
-                            new { kind = item.Kind.ToString(), projectId });
+                        InteractionLogger.Mark(PlainString.From("EnrichmentWorker.KindUnrouted"), PlainString.From("S"), new { kind = item.Kind.ToString(), projectId });
                         _status.UpdateQueueCount(_discoveryQueue.Count);
                         continue;
                     }
@@ -113,18 +114,21 @@ public sealed class EnrichmentWorker
                     if (outcome.Success)
                     {
                         var removed = await _projectRepository.RemoveFromBacklogAsync(projectId, processingToken);
-                        if (removed.IsError)
+                        if (removed.IsError.Value)
                         {
-                            throw new InvalidOperationException(removed.Error.InternalMessage, removed.Error.Cause);
+                            throw new InvalidOperationException(removed.Error.InternalMessage.Value, removed.Error.Cause);
                         }
                     }
                     else
                     {
                         var marked = await _projectRepository.MarkBacklogFailedAsync(
-                            projectId, outcome.Error!, outcome.Terminal, processingToken);
-                        if (marked.IsError)
+                            projectId,
+                            outcome.Error!,
+                            outcome.Terminal ? FailureDisposition.Terminal : FailureDisposition.Retryable,
+                            processingToken);
+                        if (marked.IsError.Value)
                         {
-                            InteractionLogger.Failure("EnrichmentWorker.MarkBacklogFailed", marked.Error, new { projectId });
+                            InteractionLogger.Failure(PlainString.From("EnrichmentWorker.MarkBacklogFailed"), marked.Error, new { projectId });
                         }
                     }
                     _status.UpdateWorkerState(_workerId, outcome.Success ? WorkerState.Completed : WorkerState.Error);
@@ -139,15 +143,12 @@ public sealed class EnrichmentWorker
                     // A single project's failure must not cost the app a worker or its backlog row.
                     _status.UpdateWorkerState(_workerId, WorkerState.Error);
                     var error = EnrichErrors.Unexpected(projectId, ex);
-                    InteractionLogger.Failure(
-                        "EnrichmentWorker.Unexpected",
-                        error,
-                        new { WorkerId = _workerId, ProjectId = projectId });
-                    EngineCrashReporter.Report("EnrichmentWorker.Unexpected", ex, new { WorkerId = _workerId, ProjectId = projectId });
-                    var marked = await _projectRepository.MarkBacklogFailedAsync(projectId, error, false, processingToken);
-                    if (marked.IsError)
+                    InteractionLogger.Failure(PlainString.From("EnrichmentWorker.Unexpected"), error, new { WorkerId = _workerId, ProjectId = projectId });
+                    EngineCrashReporter.Report(PlainString.From("EnrichmentWorker.Unexpected"), ex, new { WorkerId = _workerId, ProjectId = projectId });
+                    var marked = await _projectRepository.MarkBacklogFailedAsync(projectId, error, FailureDisposition.Retryable, processingToken);
+                    if (marked.IsError.Value)
                     {
-                        InteractionLogger.Failure("EnrichmentWorker.MarkBacklogFailed", marked.Error, new { projectId });
+                        InteractionLogger.Failure(PlainString.From("EnrichmentWorker.MarkBacklogFailed"), marked.Error, new { projectId });
                     }
                 }
                 finally
@@ -175,7 +176,7 @@ public sealed class EnrichmentWorker
         }
         catch (Exception ex)
         {
-            EngineCrashReporter.Report("EnrichmentWorker.RunAsync.Fatal", ex, new { WorkerId = _workerId });
+            EngineCrashReporter.Report(PlainString.From("EnrichmentWorker.RunAsync.Fatal"), ex, new { WorkerId = _workerId });
         }
     }
 
@@ -194,17 +195,15 @@ public sealed class EnrichmentWorker
 
         var stored = await _bidderRepository.ReplaceForProjectAsync(
             projectId.Source, projectId.ProjectId, details.Bidders, cancellationToken);
-        if (!stored.IsOk)
+        if (!stored.IsOk.Value)
         {
             // A bidder write failing cannot lose the project the user is waiting for: the details row
             // already landed, so this is reported and the loop continues.
-            InteractionLogger.Failure("EnrichmentWorker.BiddersStored", stored.Error,
-                new { projectId, rows = details.Bidders.Count });
+            InteractionLogger.Failure(PlainString.From("EnrichmentWorker.BiddersStored"), stored.Error, new { projectId, rows = details.Bidders.Count });
         }
         else
         {
-            InteractionLogger.Mark("EnrichmentWorker.BiddersStored", "D",
-                new { projectId, rows = stored.Value });
+            InteractionLogger.Mark(PlainString.From("EnrichmentWorker.BiddersStored"), PlainString.From("D"), new { projectId, rows = stored.Value });
         }
     }
 
@@ -216,20 +215,17 @@ public sealed class EnrichmentWorker
 
         for (var attempt = 1; attempt <= RetryDelays.Length; attempt++)
         {
-            InteractionLogger.Mark("EnrichmentWorker.AttemptStart", "D", new { projectId, attempt });
+            InteractionLogger.Mark(PlainString.From("EnrichmentWorker.AttemptStart"), PlainString.From("D"), new { projectId, attempt });
             var result = await _enrichmentService.EnrichAsync(projectId, cancellationToken);
-            if (result.IsOk)
+            if (result.IsOk.Value)
             {
                 details = result.Value;
-                InteractionLogger.Mark("EnrichmentWorker.FetchSuccess", "D", new { projectId, title = details.Title });
+                InteractionLogger.Mark(PlainString.From("EnrichmentWorker.FetchSuccess"), PlainString.From("D"), new { projectId, title = details.Title });
                 break;
             }
 
             lastError = result.Error;
-            InteractionLogger.Failure(
-                "EnrichmentWorker.Attempt",
-                lastError,
-                new { WorkerId = _workerId, ProjectId = projectId, Attempt = attempt });
+            InteractionLogger.Failure(PlainString.From("EnrichmentWorker.Attempt"), lastError, new { WorkerId = _workerId, ProjectId = projectId, Attempt = attempt });
 
             if (attempt < RetryDelays.Length)
             {
@@ -239,39 +235,39 @@ public sealed class EnrichmentWorker
 
         if (details is null)
         {
-            var exhausted = EnrichErrors.MaxAttemptsExhausted(projectId, RetryDelays.Length, lastError!);
-            InteractionLogger.Failure(
-                "EnrichmentWorker.MaxAttemptsExhausted",
-                exhausted,
-                new { WorkerId = _workerId, ProjectId = projectId });
+            var exhausted = EnrichErrors.MaxAttemptsExhausted(
+                projectId,
+                PositiveInt.From(PlainInt.From(RetryDelays.Length)),
+                lastError!);
+            InteractionLogger.Failure(PlainString.From("EnrichmentWorker.MaxAttemptsExhausted"), exhausted, new { WorkerId = _workerId.Value, ProjectId = projectId });
             return new(false, exhausted, true);
         }
 
         // The detail page is the authoritative title, and for a project rehydrated from the
         // persisted backlog it is the *first* title this process ever sees - so the worker card
         // stops showing `#id` as soon as enrichment succeeds.
-        _status.UpdateWorkerProjectTitle(_workerId, projectId, details.Title);
+        _status.UpdateWorkerProjectTitle(_workerId, projectId, details.Title.Primitive);
 
         try
         {
-            if (details.Owner.Name.Length > 0 || details.Owner.OwnerId > 0)
+            if (details.Owner.Name.Length > 0 || details.Owner.OwnerId != default)
             {
                 var ownerResult = await _ownerRepository.UpsertAsync(details.Owner, cancellationToken);
-                if (ownerResult.IsError)
+                if (ownerResult.IsError.Value)
                 {
-                    InteractionLogger.Failure("EnrichmentWorker.OwnerUpsertFailed", ownerResult.Error, new { projectId });
+                    InteractionLogger.Failure(PlainString.From("EnrichmentWorker.OwnerUpsertFailed"), ownerResult.Error, new { projectId });
                     return new(false, ownerResult.Error);
                 }
             }
 
-            InteractionLogger.Mark("EnrichmentWorker.UpsertStart", "D", new { projectId });
+            InteractionLogger.Mark(PlainString.From("EnrichmentWorker.UpsertStart"), PlainString.From("D"), new { projectId });
             var upsertResult = await _projectRepository.UpsertDetailsAsync(details, cancellationToken);
-            if (upsertResult.IsError)
+            if (upsertResult.IsError.Value)
             {
-                InteractionLogger.Failure("EnrichmentWorker.UpsertFailed", upsertResult.Error, new { projectId });
+                InteractionLogger.Failure(PlainString.From("EnrichmentWorker.UpsertFailed"), upsertResult.Error, new { projectId });
                 return new(false, upsertResult.Error);
             }
-            InteractionLogger.Mark("EnrichmentWorker.UpsertSuccess", "D", new { projectId });
+            InteractionLogger.Mark(PlainString.From("EnrichmentWorker.UpsertSuccess"), PlainString.From("D"), new { projectId });
             await PersistBiddersAsync(details, projectId, cancellationToken);
         }
         catch (OperationCanceledException)
@@ -280,7 +276,7 @@ public sealed class EnrichmentWorker
         }
         catch (Exception ex)
         {
-            EngineCrashReporter.Report("EnrichmentWorker.UpsertException", ex, new { projectId });
+            EngineCrashReporter.Report(PlainString.From("EnrichmentWorker.UpsertException"), ex, new { projectId });
             return new(false, EnrichErrors.Unexpected(projectId, ex));
         }
 
@@ -297,7 +293,7 @@ public sealed class EnrichmentWorker
         catch (Exception ex)
         {
             // The data commit is already durable; notification failure must not restore backlog work.
-            EngineCrashReporter.Report("EnrichmentWorker.NotificationException", ex, new { projectId });
+            EngineCrashReporter.Report(PlainString.From("EnrichmentWorker.NotificationException"), ex, new { projectId });
         }
 
         return new(true);
@@ -312,12 +308,12 @@ public sealed class EnrichmentWorker
             Title = details.Title,
             Url = details.Url,
             Description = details.Description,
-            ClientName = details.Owner?.Name ?? string.Empty,
+            ClientName = details.Owner?.Name ?? PlainString.Empty,
             ProposalCount = details.ProposalCount,
             ProjectStatus = details.ProjectStatus,
             Budget = details.Budget,
             DeliveryDays = details.DeliveryDays,
-            DiscoveredAt = details.DiscoveredAt != default ? details.DiscoveredAt : DateTimeOffset.UtcNow,
+            DiscoveredAt = details.DiscoveredAt != default ? details.DiscoveredAt : UtcTimestamp.From(UtcInstant.Now()),
             // The moment enrichment actually completed (stamped by DetailParser), not this
             // notification's dispatch time - this is what the feed's ORDER BY sorts on, so a
             // project only moves to the top once its enrichment has genuinely finished.

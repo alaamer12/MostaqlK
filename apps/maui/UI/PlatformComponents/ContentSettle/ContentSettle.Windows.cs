@@ -3,6 +3,7 @@ using Microsoft.UI.Composition;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Hosting;
 using MostaqlK.Services.Diagnostics;
+using MostaqlK.Types.Primitives;
 using WinUIDependencyObject = Microsoft.UI.Xaml.DependencyObject;
 using WinUIElement = Microsoft.UI.Xaml.UIElement;
 using WinUIListViewBase = Microsoft.UI.Xaml.Controls.ListViewBase;
@@ -103,7 +104,7 @@ public static partial class ContentSettle
                         }
                         catch (Exception ex)
                         {
-                            InteractionLogger.Fault("ContentSettle.Pass.Apply", ex);
+                            InteractionLogger.Fault(PlainString.From("ContentSettle.Pass.Apply"), ex);
                             DetachPass(pass);
                         }
 
@@ -118,7 +119,7 @@ public static partial class ContentSettle
         catch (Exception ex)
         {
             // A decorative mount pass must never take the app down; land at rest and move on.
-            InteractionLogger.Fault("ContentSettle.Run", ex);
+            InteractionLogger.Fault(PlainString.From("ContentSettle.Run"), ex);
             AbortInFlightCore();
         }
     }
@@ -148,7 +149,7 @@ public static partial class ContentSettle
         }
         catch (Exception ex)
         {
-            InteractionLogger.Fault("ContentSettle.ContainerAnimate", ex);
+            InteractionLogger.Fault(PlainString.From("ContentSettle.ContainerAnimate"), ex);
             DetachPass(pass);
             return;
         }
@@ -194,7 +195,7 @@ public static partial class ContentSettle
         catch (Exception ex)
         {
             // best-effort: the host may already be torn down with the page.
-            InteractionLogger.Fault("ContentSettle.Detach.Event", ex);
+            InteractionLogger.Fault(PlainString.From("ContentSettle.Detach.Event"), ex);
         }
 
         if (ReferenceEquals(_pendingPass, pass))
@@ -227,7 +228,7 @@ public static partial class ContentSettle
             catch (Exception ex)
             {
                 // best-effort release; a visual may already be torn down with its container.
-                InteractionLogger.Fault("ContentSettle.Visual.StopAnimation", ex);
+                InteractionLogger.Fault(PlainString.From("ContentSettle.Visual.StopAnimation"), ex);
             }
         }
 
@@ -336,7 +337,7 @@ public static partial class ContentSettle
             }
             catch (Exception ex)
             {
-                InteractionLogger.Fault("ContentSettle.AnimationCache.Dispose", ex);
+                InteractionLogger.Fault(PlainString.From("ContentSettle.AnimationCache.Dispose"), ex);
             }
         }
 
@@ -354,15 +355,13 @@ public static partial class ContentSettle
     {
         if (feed.Handler?.PlatformView is not WinUIDependencyObject platformRoot)
         {
-            MostaqlK.Services.Diagnostics.FeedTrace.Diag("FeedDiag.NativeList", tag,
-                new { reason = "feed.Handler?.PlatformView is null" });
+            MostaqlK.Services.Diagnostics.FeedTrace.Diag(PlainString.From("FeedDiag.NativeList"), PlainString.From(tag), new { reason = "feed.Handler?.PlatformView is null" });
             return;
         }
 
         if (ResolveItemsHost(platformRoot) is not WinUIListViewBase host)
         {
-            MostaqlK.Services.Diagnostics.FeedTrace.Diag("FeedDiag.NativeList", tag,
-                new { reason = "items host not found in visual tree" });
+            MostaqlK.Services.Diagnostics.FeedTrace.Diag(PlainString.From("FeedDiag.NativeList"), PlainString.From(tag), new { reason = "items host not found in visual tree" });
             return;
         }
 
@@ -499,7 +498,7 @@ public static partial class ContentSettle
             || (viewport > 0 && extent > 0 && extent < viewport * 1.6));
         if (stuck)
         {
-            MostaqlK.Services.Diagnostics.FeedTrace.Diag("FeedDiag.Collapse", tag, new
+            MostaqlK.Services.Diagnostics.FeedTrace.Diag(PlainString.From("FeedDiag.Collapse"), PlainString.From(tag), new
             {
                 nativeItems = items,
                 realized,
@@ -519,7 +518,7 @@ public static partial class ContentSettle
             });
         }
 
-        MostaqlK.Services.Diagnostics.FeedTrace.Diag("FeedDiag.NativeList", tag, new
+        MostaqlK.Services.Diagnostics.FeedTrace.Diag(PlainString.From("FeedDiag.NativeList"), PlainString.From(tag), new
         {
             nativeItems = items,
             realized,
@@ -609,7 +608,7 @@ public static partial class ContentSettle
 
         _containerWatchEvents++;
         var item = args.Item;
-        MostaqlK.Services.Diagnostics.FeedTrace.Log("Container", args.InRecycleQueue ? "recycle" : "bind", new
+        MostaqlK.Services.Diagnostics.FeedTrace.Log(PlainString.From("Container"), PlainString.From(args.InRecycleQueue ? "recycle" : "bind"), new
         {
             idx = args.ItemIndex,
             item = item is null ? "null" : item.GetType().Name + "#" + System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(item),
@@ -647,7 +646,7 @@ public static partial class ContentSettle
             // CollectionView after navigation, which would explain containers that exist, are
             // loaded, and are still not laid out by the panel the screen is showing.
             var lb = (Microsoft.UI.Xaml.FrameworkElement)childDo;
-            MostaqlK.Services.Diagnostics.FeedTrace.Log("Hosts", "listviewbase", new
+            MostaqlK.Services.Diagnostics.FeedTrace.Log(PlainString.From("Hosts"), PlainString.From("listviewbase"), new
             {
                 depth,
                 w = Math.Round(lb.ActualWidth, 0),
@@ -660,7 +659,7 @@ public static partial class ContentSettle
 
         if (childDo is Microsoft.UI.Xaml.Controls.ItemsPresenter)
         {
-            MostaqlK.Services.Diagnostics.FeedTrace.Log("Hosts", "itemsPresenter", new
+            MostaqlK.Services.Diagnostics.FeedTrace.Log(PlainString.From("Hosts"), PlainString.From("itemsPresenter"), new
             {
                 depth,
                 children = WinUIVisualTreeHelper.GetChildrenCount(childDo),

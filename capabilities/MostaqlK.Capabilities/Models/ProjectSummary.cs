@@ -1,5 +1,6 @@
 using MostaqlK.Core.Sources;
 using MostaqlK.Types.Brands;
+using MostaqlK.Types.Primitives;
 
 namespace MostaqlK.Models;
 
@@ -13,43 +14,43 @@ public sealed class ProjectSummary
     public SourceId Source { get; set; } = SourceId.LegacyDefaultSource;
 
     /// <summary>The site-local numeric id (what the site's own URLs carry), unique only within <see cref="Source"/>.</summary>
-    public long ProjectId { get; set; }
+    public SiteProjectId ProjectId { get; set; }
 
-    public string Title { get; set; } = string.Empty;
+    public ProjectTitle Title { get; set; }
 
-    public string Url { get; set; } = string.Empty;
+    public ProjectUrl Url { get; set; }
 
-    public string ClientName { get; set; } = string.Empty;
+    public PlainString ClientName { get; set; } = PlainString.Empty;
 
     /// <summary>
     /// The listing card's owner sub-line (nafezly: the country under the name, e.g. "مصر"). Stored
     /// per project; the card falls back to the descriptor's <c>OwnerFallbackMeta</c> when absent.
     /// </summary>
-    public string? ClientMeta { get; set; }
+    public NonEmptyString? ClientMeta { get; set; }
 
-    public int PublishTimeNumber { get; set; }
+    public NonNegativeInt PublishTimeNumber { get; set; }
 
-    public string PublishTimeText { get; set; } = string.Empty;
+    public PlainString PublishTimeText { get; set; } = PlainString.Empty;
 
-    public int ProposalCount { get; set; }
+    public ProposalCount ProposalCount { get; set; }
 
-    public string ProposalCountText { get; set; } = string.Empty;
+    public PlainString ProposalCountText { get; set; } = PlainString.Empty;
 
-    public string? Budget { get; set; }
+    public NonEmptyString? Budget { get; set; }
 
-    public int? DeliveryDays { get; set; }
+    public DurationDays? DeliveryDays { get; set; }
 
-    public string SkillsText { get; set; } = string.Empty;
+    public PlainString SkillsText { get; set; } = PlainString.Empty;
 
-    public string Description { get; set; } = string.Empty;
+    public PlainString Description { get; set; } = PlainString.Empty;
 
-    public string? ProjectStatus { get; set; }
+    public NonEmptyString? ProjectStatus { get; set; }
 
-    public bool IsUnread { get; set; } = true;
+    public PlainBool IsUnread { get; set; } = PlainBool.True;
 
     public EnrichmentStatus EnrichmentStatus { get; set; } = EnrichmentStatus.Pending;
 
-    public DateTimeOffset DiscoveredAt { get; set; }
+    public UtcTimestamp DiscoveredAt { get; set; }
 
     /// <summary>
     /// Timestamp at which this project's enrichment fully completed — set by whichever source
@@ -58,5 +59,5 @@ public sealed class ProjectSummary
     /// <see cref="DiscoveredAt"/> — is what the feed sorts by, so a project only jumps to the
     /// top of the list once its enrichment has genuinely finished.
     /// </summary>
-    public DateTimeOffset? EnrichedAt { get; set; }
+    public UtcTimestamp? EnrichedAt { get; set; }
 }

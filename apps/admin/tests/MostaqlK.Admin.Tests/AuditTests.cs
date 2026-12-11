@@ -6,6 +6,8 @@ using Microsoft.Extensions.Logging.Abstractions;
 using MostaqlK.Admin.Persistence;
 using MostaqlK.Admin.Security;
 using MostaqlK.Infrastructure.Database;
+using MostaqlK.Types.Brands;
+using MostaqlK.Types.Primitives;
 using Xunit;
 
 namespace MostaqlK.Admin.Tests;
@@ -19,7 +21,7 @@ public sealed class AuditTests
         Directory.CreateDirectory(directory);
         try
         {
-            var factory = new SqliteConnectionFactory(Path.Combine(directory, "admin.db"));
+            var factory = new SqliteConnectionFactory(FilePathBrand.From(PlainString.From(Path.Combine(directory, "admin.db"))));
             await AdminSchemaInstaller.InstallAsync(factory);
             var context = new DefaultHttpContext { TraceIdentifier = "trace-123" };
             context.User = new ClaimsPrincipal(new ClaimsIdentity(
@@ -58,7 +60,7 @@ public sealed class AuditTests
         Directory.CreateDirectory(directory);
         try
         {
-            var factory = new SqliteConnectionFactory(Path.Combine(directory, "admin.db"));
+            var factory = new SqliteConnectionFactory(FilePathBrand.From(PlainString.From(Path.Combine(directory, "admin.db"))));
             await AdminSchemaInstaller.InstallAsync(factory);
             using (var connection = factory.CreateConnection())
             using (var command = connection.CreateCommand())
@@ -92,7 +94,7 @@ public sealed class AuditTests
         Directory.CreateDirectory(directory);
         try
         {
-            var factory = new SqliteConnectionFactory(Path.Combine(directory, "admin.db"));
+            var factory = new SqliteConnectionFactory(FilePathBrand.From(PlainString.From(Path.Combine(directory, "admin.db"))));
             await AdminSchemaInstaller.InstallAsync(factory);
             using (var connection = factory.CreateConnection())
             using (var command = connection.CreateCommand())
@@ -129,7 +131,8 @@ public sealed class AuditTests
     {
         public List<LogEntry> Entries { get; } = [];
         public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
-        public bool IsEnabled(LogLevel logLevel) => true;
+        public bool IsEnabled(LogLevel logLevel) => true; // boundary: Microsoft.Extensions.Logging.ILogger signature
+        // boundary: Microsoft.Extensions.Logging.ILogger signature
         public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter) =>
             Entries.Add(new LogEntry(logLevel, formatter(state, exception)));
     }

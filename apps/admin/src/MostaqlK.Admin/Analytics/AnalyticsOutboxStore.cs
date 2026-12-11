@@ -3,14 +3,15 @@ using MostaqlK.Admin.Persistence;
 using MostaqlK.Core.Primitives;
 using MostaqlK.Infrastructure.Database;
 using MostaqlK.Types.Brands;
+using MostaqlK.Types.Primitives;
 
 namespace MostaqlK.Admin.Analytics;
 
 internal interface IAnalyticsOutboxStore
 {
-    internal Task<bool> HasPendingAsync(CancellationToken cancellationToken = default);
+    internal Task<PlainBool> HasPendingAsync(CancellationToken cancellationToken = default);
 
-    internal Task<AnalyticsChangeBatch> ReadPendingAsync(int limit, CancellationToken cancellationToken = default);
+    internal Task<AnalyticsChangeBatch> ReadPendingAsync(PositiveInt limit, CancellationToken cancellationToken = default);
 
     internal Task<IReadOnlyList<AnalyticsSourceCheckpoint>> ReadCheckpointsAsync(CancellationToken cancellationToken = default);
 
@@ -22,38 +23,38 @@ internal interface IAnalyticsOutboxStore
 }
 
 internal sealed record AnalyticsOutboxEvent(
-    long Sequence,
-    string SourceId,
-    string EventType,
-    string AggregateKey,
-    string PayloadJson);
+    PositiveLong Sequence,
+    SourceId SourceId,
+    NonEmptyString EventType,
+    EntityCompositeKey AggregateKey,
+    NonEmptyString PayloadJson);
 
 internal sealed record AnalyticsChangeBatch(IReadOnlyList<AnalyticsOutboxEvent> Events)
 {
-    public long MaxSequence => Events.Count == 0 ? 0 : Events[^1].Sequence;
+    public NonNegativeLong MaxSequence => Events.Count == 0 ? NonNegativeLong.Zero : Events[^1].Sequence;
 }
 
 internal sealed record AnalyticsSourceCheckpoint(
-    string SourceId,
-    long LastSequence,
-    long SourceSequence,
-    DateTimeOffset? SourceWatermarkUtc,
-    DateTimeOffset UpdatedAtUtc);
+    SourceId SourceId,
+    NonNegativeLong LastSequence,
+    NonNegativeLong SourceSequence,
+    UtcTimestamp? SourceWatermarkUtc,
+    UtcTimestamp UpdatedAtUtc);
 
 internal sealed class SqliteAnalyticsOutboxStore(SqliteConnectionFactory connectionFactory) : IAnalyticsOutboxStore
 {
-    public async Task<bool> HasPendingAsync(CancellationToken cancellationToken = default)
+    public async Task<PlainBool> HasPendingAsync(CancellationToken cancellationToken = default)
     {
         await EnsureSchemaAsync(cancellationToken).ConfigureAwait(false);
         using var connection = connectionFactory.CreateConnection();
         using var command = connection.CreateCommand();
         command.CommandText = "SELECT EXISTS(SELECT 1 FROM ingestion_outbox WHERE processed_at IS NULL LIMIT 1);";
-        return Convert.ToInt64(await command.ExecuteScalarAsync(cancellationToken).ConfigureAwait(false)) == 1;
+        return PlainBool.From(Convert.ToInt64(await command.ExecuteScalarAsync(cancellationToken).ConfigureAwait(false)) == 1);
     }
 
-    public async Task<AnalyticsChangeBatch> ReadPendingAsync(int limit, CancellationToken cancellationToken = default)
+    public async Task<AnalyticsChangeBatch> ReadPendingAsync(PositiveInt limit, CancellationToken cancellationToken = default)
     {
-        if (limit is < 1 or > 5_000)
+        if (limit.Value > 5_000)
         {
             throw new ArgumentOutOfRangeException(nameof(limit));
         }
@@ -68,17 +69,17 @@ internal sealed class SqliteAnalyticsOutboxStore(SqliteConnectionFactory connect
             ORDER BY sequence
             LIMIT $limit;
             """;
-        command.Parameters.AddWithValue("$limit", limit);
-        var events = new List<AnalyticsOutboxEvent>(Math.Min(limit, 128));
+        command.Parameters.AddWithValue("$limit", limit.Value);
+        var events = new List<AnalyticsOutboxEvent>(Math.Min(limit.Value, 128));
         await using var reader = await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
         while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
         {
             events.Add(new AnalyticsOutboxEvent(
-                reader.GetInt64(0),
-                reader.GetString(1),
-                reader.GetString(2),
-                reader.GetString(3),
-                reader.GetString(4)));
+                PositiveLong.From(PlainLong.From(reader.GetInt64(0))),
+                SourceId.From(PlainString.From(reader.GetString(1))),
+                NonEmptyString.From(PlainString.From(reader.GetString(2))),
+                EntityCompositeKey.From(PlainString.From(reader.GetString(3))),
+                NonEmptyString.From(PlainString.From(reader.GetString(4)))));
         }
 
         return new AnalyticsChangeBatch(events);
@@ -99,9 +100,9 @@ internal sealed class SqliteAnalyticsOutboxStore(SqliteConnectionFactory connect
         while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
         {
             checkpoints.Add(new AnalyticsSourceCheckpoint(
-                reader.GetString(0),
-                reader.GetInt64(1),
-                reader.GetInt64(2),
+                SourceId.From(PlainString.From(reader.GetString(0))),
+                NonNegativeLong.From(PlainLong.From(reader.GetInt64(1))),
+                NonNegativeLong.From(PlainLong.From(reader.GetInt64(2))),
                 reader.IsDBNull(3) ? null : ParseTimestamp(reader.GetString(3)),
                 ParseTimestamp(reader.GetString(4))));
         }
@@ -126,7 +127,7 @@ internal sealed class SqliteAnalyticsOutboxStore(SqliteConnectionFactory connect
         {
             var name = $"$sequence{index}";
             sequenceParameters.Add(name);
-            command.Parameters.AddWithValue(name, batch.Events[index].Sequence);
+            command.Parameters.AddWithValue(name, batch.Events[index].Sequence.Value);
         }
 
         command.CommandText = $"""
@@ -139,7 +140,7 @@ internal sealed class SqliteAnalyticsOutboxStore(SqliteConnectionFactory connect
         command.Parameters.AddWithValue("$processedAt", CanonicalTimestamp.NowUtcIso());
         await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
 
-        foreach (var sourceGroup in batch.Events.GroupBy(item => item.SourceId, StringComparer.Ordinal))
+        foreach (var sourceGroup in batch.Events.GroupBy(item => item.SourceId))
         {
             command.Parameters.Clear();
             command.CommandText = """
@@ -148,9 +149,9 @@ internal sealed class SqliteAnalyticsOutboxStore(SqliteConnectionFactory connect
                     updated_at_utc = $updatedAt
                 WHERE source_id = $source;
                 """;
-            command.Parameters.AddWithValue("$sequence", sourceGroup.Max(item => item.Sequence));
+            command.Parameters.AddWithValue("$sequence", sourceGroup.Max(item => item.Sequence.Value));
             command.Parameters.AddWithValue("$updatedAt", CanonicalTimestamp.NowUtcIso());
-            command.Parameters.AddWithValue("$source", sourceGroup.Key);
+            command.Parameters.AddWithValue("$source", sourceGroup.Key.ToString());
             await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
         }
 
@@ -207,8 +208,8 @@ internal sealed class SqliteAnalyticsOutboxStore(SqliteConnectionFactory connect
         await AdminDatabaseMigrator.InstallAsync(connectionFactory, cancellationToken).ConfigureAwait(false);
     }
 
-    private static DateTimeOffset ParseTimestamp(string value) =>
+    private static UtcTimestamp ParseTimestamp(string value) =>
         CanonicalTimestamp.TryParseUtc(value, out DateTimeOffset parsed)
-            ? parsed
+            ? UtcTimestamp.From(UtcInstant.From(parsed))
             : throw new FormatException($"Invalid outbox timestamp '{value}'.");
 }

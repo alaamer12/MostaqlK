@@ -1,5 +1,6 @@
 using MostaqlK.Core.Sources;
 using MostaqlK.Types.Brands;
+using MostaqlK.Types.Primitives;
 
 namespace MostaqlK.Models;
 
@@ -18,21 +19,21 @@ public sealed class Performer
     public required SourceId Source { get; init; }
 
     /// <summary>Site-local stable key (numeric id for Nafezly, username for Mostaql). Never a global id.</summary>
-    public required string PerformerKey { get; init; }
+    public required PerformerKey PerformerKey { get; init; }
 
-    public string DisplayName { get; init; } = string.Empty;
+    public PlainString DisplayName { get; init; } = PlainString.Empty;
 
-    public string? ProfileUrl { get; init; }
-    public string? AvatarUrl { get; init; }
+    public HttpUrl? ProfileUrl { get; init; }
+    public HttpUrl? AvatarUrl { get; init; }
 
-    public double? Rating { get; init; }
-    public int? CompletedProjectsCount { get; init; }
+    public RatingScore? Rating { get; init; }
+    public NonNegativeInt? CompletedProjectsCount { get; init; }
 
     /// <summary>Completion rate (Mostaql catalog exposes this; a distinct signal from hire rate).</summary>
-    public double? CompletionRate { get; init; }
+    public PercentageDecimal? CompletionRate { get; init; }
 
     /// <summary>Live presence text as the site prints it (Mostaql «متصل الآن»); null = absent/offline.</summary>
-    public string? LivePresence { get; init; }
+    public NonEmptyString? LivePresence { get; init; }
 
-    public DateTimeOffset LastSeenAt { get; init; } = DateTimeOffset.UtcNow;
+    public UtcTimestamp LastSeenAt { get; init; } = UtcTimestamp.Now();
 }

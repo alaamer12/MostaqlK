@@ -36,6 +36,7 @@ using MostaqlK.Services.Pipeline;
 using MostaqlK.Sources.Mostaql;
 using MostaqlK.Sources.Nafezly;
 using MostaqlK.Types.Brands;
+using MostaqlK.Types.Primitives;
 using MudBlazor.Services;
 using IPNetwork = System.Net.IPNetwork;
 
@@ -46,7 +47,7 @@ public sealed class Program
     public static async Task Main(string[] args)
     {
         CurrentPlatform.Initialize(AppPlatform.Headless);
-        DotEnvLoader.LoadIfPresent(Directory.GetCurrentDirectory());
+        DotEnvLoader.LoadIfPresent(PlainString.From(Directory.GetCurrentDirectory()));
         var builder = WebApplication.CreateBuilder(args);
         // Published output carries its own wwwroot; the manifest-backed asset pipeline is a
         // development-time facility and its runtime manifest is deliberately not published.
@@ -56,7 +57,7 @@ public sealed class Program
         }
         builder.Host.ConfigureHostOptions(configure => configure.ShutdownTimeout = TimeSpan.FromSeconds(15));
         var options = builder.Configuration.GetSection(AdminOptions.SectionName).Get<AdminOptions>() ?? new AdminOptions();
-        options.DataRoot = DotEnvLoader.ResolveDataRoot(builder.Configuration, builder.Environment);
+        options.DataRoot = DotEnvLoader.ResolveDataRoot(builder.Configuration, builder.Environment).Primitive.Value;
         options.AdminEmail = builder.Configuration["ADMIN_EMAIL"] ?? builder.Configuration["AdminBootstrap:Email"];
         options.AdminPassword = builder.Configuration["ADMIN_PASSWORD"] ?? builder.Configuration["AdminBootstrap:Password"];
         var bootstrapConfigured = !string.IsNullOrWhiteSpace(options.AdminEmail) && !string.IsNullOrWhiteSpace(options.AdminPassword);
@@ -64,7 +65,7 @@ public sealed class Program
         builder.Services.AddSingleton(options);
         builder.Services.AddHttpContextAccessor();
         InteractionLogger.LogFilePathResolver = () => Path.Combine(options.DataRoot, "log", "interaction-log.txt");
-        builder.Services.AddSingleton(_ => new FieldDriftLogger(Path.Combine(options.DataRoot, "log")));
+        builder.Services.AddSingleton(_ => new FieldDriftLogger(FilePathBrand.From(PlainString.From(Path.Combine(options.DataRoot, "log")))));
 
         foreach (var directory in new[]
         {
@@ -108,7 +109,7 @@ public sealed class Program
         builder.Services.AddSingleton<ISchemaModule, AdminIngestionSchemaModule>();
         builder.Services.AddSingleton<ISchemaModule, AdminAnalyticsSchemaModule>();
         builder.Services.AddSingleton(sp => new SqliteConnectionFactory(
-            options.LiveDatabasePath,
+            FilePathBrand.From(PlainString.From(options.LiveDatabasePath)),
             ensureSchema: false,
             schemaModules: sp.GetServices<ISchemaModule>()));
         var settingsRepository = new JsonSettingsRepository(options.SettingsPath);
@@ -147,16 +148,16 @@ public sealed class Program
             sp.GetRequiredService<SourceReadiness>(),
             new AssetDownloadOptions
             {
-                MaxBytes = options.MaxAttachmentBytes,
-                AttachmentDirectory = options.AttachmentsDirectory,
+                MaxBytes = PositiveLong.From(PlainLong.From(options.MaxAttachmentBytes)),
+                AttachmentDirectory = FilePathBrand.From(PlainString.From(options.AttachmentsDirectory)),
             }));
         builder.Services.AddMostaqlSource();
         builder.Services.AddNafezlySource();
 
         builder.Services.AddSingleton(TimeProvider.System);
         builder.Services.AddSingleton<LoginThrottle>();
-        builder.Services.AddSingleton<AnalyticsOperationLog>(_ => new AnalyticsOperationLog(options.DataRoot));
-        builder.Services.AddSingleton(_ => new AnalyticsResourceProbe(options.DataRoot));
+        builder.Services.AddSingleton<AnalyticsOperationLog>(_ => new AnalyticsOperationLog(FilePathBrand.From(PlainString.From(options.DataRoot))));
+        builder.Services.AddSingleton(_ => new AnalyticsResourceProbe(FilePathBrand.From(PlainString.From(options.DataRoot))));
         builder.Services.AddSingleton<IMemoryGovernor>(sp => sp.GetRequiredService<AnalyticsResourceProbe>());
         builder.Services.AddSingleton<IAnalyticsProjection, DuckDbAnalyticsProjection>();
         var e2eDashboardFixture = builder.Configuration["MOSTAQLK_E2E_FIXTURE_PATH"];
@@ -172,7 +173,7 @@ public sealed class Program
                     "MOSTAQLK_E2E_FIXTURE_PATH is an offline test seam. It requires MOSTAQLK_E2E_ALLOW_FIXTURE=1 and cannot be used in a real Production deployment.");
             }
 
-            builder.Services.AddSingleton<IDashboardQueryService>(_ => new E2EFixtureDashboardQueryService(e2eDashboardFixture));
+            builder.Services.AddSingleton<IDashboardQueryService>(_ => new E2EFixtureDashboardQueryService(FilePathBrand.From(PlainString.From(e2eDashboardFixture))));
         }
         else
         {
@@ -242,7 +243,7 @@ public sealed class Program
             .SetDataCompatibilityLevel(CompatibilityLevel.Version_180)
             .UseSimpleAssemblyNameTypeSerializer()
             .UseRecommendedSerializerSettings()
-            .UseStorage(HangfireStorageFactory.CreateStorage(options.HangfireDatabasePath)));
+            .UseStorage(HangfireStorageFactory.CreateStorage(FilePathBrand.From(PlainString.From(options.HangfireDatabasePath)))));
         if (bootstrapConfigured)
         {
             builder.Services.AddHangfireServer(configure =>
@@ -286,7 +287,7 @@ public sealed class Program
         }
 
         app.Logger.LogInformation("Initializing the administrator account.");
-        var administratorReady = await AdministratorBootstrap.InitializeAsync(app.Services, options, app.Lifetime.ApplicationStopping);
+        var administratorReady = (await AdministratorBootstrap.InitializeAsync(app.Services, options, app.Lifetime.ApplicationStopping)).Value;
         if (!administratorReady)
         {
             app.Logger.LogWarning("Administrator bootstrap is not configured; starting in health-only mode.");
@@ -299,7 +300,7 @@ public sealed class Program
 
         var projection = app.Services.GetRequiredService<IAnalyticsProjection>();
         var projectionStatus = await projection.EnsureFreshAsync(TimeSpan.FromMinutes(5), app.Lifetime.ApplicationStopping);
-        if (projectionStatus.IsError)
+        if (projectionStatus.IsError.Value)
         {
             throw new InvalidOperationException("Admin analytics projection could not be initialized.", projectionStatus.Error.Cause);
         }

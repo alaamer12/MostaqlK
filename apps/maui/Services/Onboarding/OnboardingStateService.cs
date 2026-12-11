@@ -44,7 +44,7 @@ public sealed class OnboardingStateService
 
     public void ApplySavedQuery()
     {
-        _pollService.QueryParams = QueryParams.Value;
+        _pollService.QueryParams = QueryString.From(QueryParams);
     }
 
     /// <summary>
@@ -67,29 +67,30 @@ public sealed class OnboardingStateService
             return PlainBool.False;
         }
 
-        List<string> rawInterests = [.. selectedInterests.Select(static i => i.Value)];
+        IReadOnlyList<FilterFacetValue> facetInterests =
+            [.. selectedInterests.Select(static i => FilterFacetValue.From(i.AsPlain()))];
         foreach (var descriptor in _registry.All)
         {
             var existing = await _profiles.GetAsync(descriptor.Id);
-            var profile = (existing.IsOk && existing.Value is not null
+            var profile = (existing.IsOk.Value && existing.Value is not null
                     ? existing.Value
                     : new UserProfile { Source = descriptor.Id })
                 with
-            { Interests = rawInterests.Select(value => new ProfileTag(value, value)).ToList() };
+            { Interests = selectedInterests.Select(value => new ProfileTag(value, value)).ToList() };
 
             var written = await _profiles.UpsertAsync(profile);
-            if (!written.IsOk)
+            if (!written.IsOk.Value)
             {
                 // The wizard still completes: an unwritten profile degrades to "the page has nothing
                 // saved yet", which is honest. What must never happen is the failure being invisible.
-                InteractionLogger.Failure("Onboarding.ProfileWrite", written.Error);
+                InteractionLogger.Failure(PlainString.From("Onboarding.ProfileWrite"), written.Error);
             }
 
-            var query = OnboardingQueryComposer.BuildQueryFor(descriptor, rawInterests);
+            var query = OnboardingQueryComposer.BuildQueryFor(descriptor, facetInterests).ToString();
             _settings.Set(descriptor.Id, SettingsKeys.QueryParams, query);
             if (descriptor.Id == _source)
             {
-                _pollService.QueryParams = query;
+                _pollService.QueryParams = QueryString.From(PlainString.From(query));
             }
         }
 

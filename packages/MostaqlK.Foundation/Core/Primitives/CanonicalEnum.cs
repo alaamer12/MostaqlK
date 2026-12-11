@@ -1,4 +1,5 @@
 using MostaqlK.Core.Conventions;
+using MostaqlK.Types.Primitives;
 
 namespace MostaqlK.Core.Primitives;
 
@@ -13,16 +14,17 @@ public static class CanonicalEnum
     /// that the value is defined by <typeparamref name="TEnum"/>. Rejects blank strings and
     /// undefined numeric values.
     /// </summary>
-    public static bool TryParse<TEnum>(string? raw, out TEnum parsed, bool ignoreCase = true)
+    public static bool TryParse<TEnum>(PlainString? raw, out TEnum parsed, PlainBool? ignoreCase = null)
         where TEnum : struct, Enum
     {
-        if (Presence.IsBlank(raw))
+        PlainString v = raw ?? PlainString.Empty;
+        if (Presence.IsBlank(v).Value)
         {
             parsed = default;
             return false;
         }
 
-        return Enum.TryParse(raw.Trim(), ignoreCase, out parsed) && Enum.IsDefined(parsed);
+        return Enum.TryParse(v.Value.Trim(), ignoreCase?.Value ?? true, out parsed) && Enum.IsDefined(parsed);
     }
 
     /// <summary>
@@ -30,7 +32,7 @@ public static class CanonicalEnum
     /// value is defined by the enum; returns <paramref name="fallback"/> on blank, invalid,
     /// or undefined numeric inputs.
     /// </summary>
-    public static TEnum TryParseOrDefault<TEnum>(string? raw, TEnum fallback, bool ignoreCase = true)
+    public static TEnum TryParseOrDefault<TEnum>(PlainString? raw, TEnum fallback, PlainBool? ignoreCase = null)
         where TEnum : struct, Enum =>
         TryParse(raw, out TEnum parsed, ignoreCase) ? parsed : fallback;
 
@@ -39,21 +41,22 @@ public static class CanonicalEnum
     /// <see cref="ArgumentException"/> naming <paramref name="settingName"/> if the value
     /// is blank, unparseable, or not a defined member of <typeparamref name="TEnum"/>.
     /// </summary>
-    public static TEnum ParseConfigStrict<TEnum>(string? raw, string settingName)
+    public static TEnum ParseConfigStrict<TEnum>(PlainString? raw, PlainString settingName)
         where TEnum : struct, Enum
     {
-        if (Presence.IsBlank(raw))
+        PlainString v = raw ?? PlainString.Empty;
+        if (Presence.IsBlank(v).Value)
         {
             throw new ArgumentException(
                 $"Configuration setting '{settingName}' cannot be blank for {typeof(TEnum).Name}.",
-                settingName);
+                settingName.Value);
         }
 
-        if (!TryParse(raw, out TEnum parsed, ignoreCase: true))
+        if (!TryParse(v, out TEnum parsed))
         {
             throw new ArgumentException(
-                $"Configuration setting '{settingName}' has invalid value '{raw}' for {typeof(TEnum).Name}.",
-                settingName);
+                $"Configuration setting '{settingName}' has invalid value '{v}' for {typeof(TEnum).Name}.",
+                settingName.Value);
         }
 
         return parsed;

@@ -5,6 +5,7 @@ using MostaqlK.Infrastructure.Http;
 using MostaqlK.Services.Diagnostics;
 using MostaqlK.Sources.Mostaql.Parsing;
 using MostaqlK.Types.Brands;
+using MostaqlK.Types.Primitives;
 
 namespace MostaqlK.Sources.Mostaql;
 
@@ -43,53 +44,55 @@ public sealed class MostaqlProfileRead : ISourceProfileRead
         // crawl, and that is a different fact from a crawl that failed — so it returns null and writes
         // no row, rather than inventing an ErrorKind the R2.8 enum does not have.
         var stored = await _profiles.GetAsync(Source, cancellationToken);
-        var username = stored.IsOk ? stored.Value?.Username : null;
-        if (string.IsNullOrWhiteSpace(username))
+        var username = stored.IsOk.Value ? stored.Value?.Username : null;
+        if (username is not { } nonEmptyUsername)
         {
             return null;
         }
 
-        var url = MostaqlProfileRoute.For(username);
-        if (url is null)
+        var url = MostaqlProfileRoute.For(nonEmptyUsername.AsPlain());
+        if (url is not { } profileUrl)
         {
             return null;
         }
-        var fetched = await _fetcher.GetStringAsync(url, cancellationToken);
-        if (fetched.IsError)
+        var fetched = await _fetcher.GetStringAsync(profileUrl, cancellationToken);
+        if (fetched.IsError.Value)
         {
-            return Failure(fetched.Error, url);
+            return Failure(fetched.Error);
         }
 
         var body = fetched.Value;
-        var bytes = System.Text.Encoding.UTF8.GetByteCount(body);
+        var bytes = ByteSize.From(PlainLong.From(System.Text.Encoding.UTF8.GetByteCount(body.Value)));
+        var okStatus = HttpStatusCodeValue.From(PlainInt.From(200));
+        var onePage = PositiveInt.From(PlainInt.From(1));
 
         // A logged-out Mostaql session is HTTP 200 carrying the SPA shell, so the status line cannot
         // tell a dead cookie from an empty profile (§3, D10). The body can.
         if (MostaqlSessionSignal.Classify(body) == SessionProbeState.Expired)
         {
-            return new ProfileReadResult(false, Empty, "session_expired", 200, bytes, PagesRead: 1);
+            return new ProfileReadResult(PlainBool.False, Empty, ProfileReadErrorKind.SessionExpired, okStatus, bytes, PagesRead: onePage);
         }
 
-        Dictionary<string, string?> fields;
+        IReadOnlyDictionary<ProfileCanonKey, PlainString?> fields;
         try
         {
             fields = MostaqlProfileParser.Parse(body);
         }
         catch (ParseException)
         {
-            return new ProfileReadResult(false, Empty, "parse_empty", 200, bytes, PagesRead: 1);
+            return new ProfileReadResult(PlainBool.False, Empty, ProfileReadErrorKind.ParseEmpty, okStatus, bytes, PagesRead: onePage);
         }
 
         if (fields.Count == 0)
         {
-            return new ProfileReadResult(false, Empty, "parse_empty", 200, bytes, PagesRead: 1);
+            return new ProfileReadResult(PlainBool.False, Empty, ProfileReadErrorKind.ParseEmpty, okStatus, bytes, PagesRead: onePage);
         }
 
-        return new ProfileReadResult(true, fields, null, 200, bytes, PagesRead: 1);
+        return new ProfileReadResult(PlainBool.True, fields, null, okStatus, bytes, PagesRead: onePage);
     }
 
-    private static readonly IReadOnlyDictionary<string, string?> Empty =
-        new Dictionary<string, string?>(StringComparer.Ordinal);
+    private static readonly IReadOnlyDictionary<ProfileCanonKey, PlainString?> Empty =
+        new Dictionary<ProfileCanonKey, PlainString?>();
 
     /// <summary>
     /// Maps the fetcher's typed error onto one of R2.8's five kinds. The distinction that matters is
@@ -97,16 +100,15 @@ public sealed class MostaqlProfileRead : ISourceProfileRead
     /// actionable from Settings, the second means nothing about the account. D33's point is that a
     /// challenge recorded as a network blip becomes an unexplainable empty profile.
     /// </summary>
-    private static ProfileReadResult Failure(DomainError error, string url)
+    private static ProfileReadResult Failure(DomainError error)
     {
-        var kind = error.Code switch
-        {
-            HttpErrors.WafChallengeCode => "waf_challenge",
-            HttpErrors.NotFoundCode => "not_found",
-            _ => "network",
-        };
+        var kind = error.Code == HttpErrors.WafChallengeCode
+            ? ProfileReadErrorKind.WafChallenge
+            : error.Code == HttpErrors.NotFoundCode
+                ? ProfileReadErrorKind.NotFound
+                : ProfileReadErrorKind.Network;
 
-        InteractionLogger.Mark("Mostaql.ProfileRead", kind, new { error = error.Code });
-        return new ProfileReadResult(false, Empty, kind, HttpStatus: null, BodyBytes: null, PagesRead: 1);
+        InteractionLogger.Mark(PlainString.From("Mostaql.ProfileRead"), PlainString.From(kind.ToWire().Value), new { error = error.Code.Value });
+        return new ProfileReadResult(PlainBool.False, Empty, kind, HttpStatus: null, BodyBytes: null, PagesRead: PositiveInt.From(PlainInt.From(1)));
     }
 }

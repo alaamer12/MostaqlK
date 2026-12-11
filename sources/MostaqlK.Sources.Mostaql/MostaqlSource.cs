@@ -19,36 +19,46 @@ public sealed class MostaqlSource : ISourceDescriptor
 
     public SourceId Id => SourceId.Mostaql;
 
-    public string DisplayNameAr => "مستقل";
-    public string DisplayNameLatin => "Mostaql";
-    public string? TaglineAr => "أكبر سوق للمشروعات العربية";
-    public string DescriptionAr => "مشروعات بالتحرير والمزايدة في التصميم والبرمجة والكتابة.";
+    public NonEmptyString DisplayNameAr { get; } = NonEmptyString.From(PlainString.From("مستقل"));
+    public NonEmptyString DisplayNameLatin { get; } = NonEmptyString.From(PlainString.From("Mostaql"));
+    public NonEmptyString? TaglineAr { get; } = NonEmptyString.From(PlainString.From("أكبر سوق للمشروعات العربية"));
+    public PlainString DescriptionAr { get; } = PlainString.From("مشروعات بالتحرير والمزايدة في التصميم والبرمجة والكتابة.");
 
     // The site's host, stated once for the whole module: every URL this class builds and every
     // parser absolutization goes through these two constants.
     private const string Host = "mostaql.com";
     private const string SiteRoot = "https://" + Host;
 
-    public string Domain => Host;
+    public DomainName Domain { get; } = DomainName.From(PlainString.From(Host));
 
-    public string RailGlyph => "م";
+    public NonEmptyString RailGlyph { get; } = NonEmptyString.From(PlainString.From("م"));
 
-    public string RailIconImageName => "icon_mostaql";
-    public string ToastBannerImageName => "banner_mostaql";
+    public NonEmptyString RailIconImageName { get; } = NonEmptyString.From(PlainString.From("icon_mostaql"));
+    public NonEmptyString ToastBannerImageName { get; } = NonEmptyString.From(PlainString.From("banner_mostaql"));
 
     // Seeded to the exact colors the app renders today (DesignTokens/inline hexes);
     // the UI phase will swap in the real per-source brand palette.
-    public BrandTokenSet Brands { get; } = new("#2386C8", "#1A6DA6", "#EFF6FB", "#ffffff", "#2563EB", "#60A5FA", "#5CA8DE", "#5CA8DE", "#245CA8DE", "#0b1c2a");
+    public BrandTokenSet Brands { get; } = new(
+        HexColor.From(PlainString.From("#2386C8")),
+        HexColor.From(PlainString.From("#1A6DA6")),
+        HexColor.From(PlainString.From("#EFF6FB")),
+        HexColor.From(PlainString.From("#ffffff")),
+        HexColor.From(PlainString.From("#2563EB")),
+        HexColor.From(PlainString.From("#60A5FA")),
+        HexColor.From(PlainString.From("#5CA8DE")),
+        HexColor.From(PlainString.From("#5CA8DE")),
+        HexColor.From(PlainString.From("#245CA8DE")),
+        HexColor.From(PlainString.From("#0b1c2a")));
 
-    public int DefaultRequestsPerMinute => 2;
+    public RateLimitRpm DefaultRequestsPerMinute { get; } = RateLimitRpm.From(PlainInt.From(2));
 
-    public string CurrencySuffix => "$";
+    public NonEmptyString CurrencySuffix { get; } = NonEmptyString.From(PlainString.From("$"));
 
     /// <summary>Mostaql prices projects in USD.</summary>
     public CurrencyIso Currency => CurrencyIso.Usd;
 
     /// <summary>Mostaql prices projects in USD.</summary>
-    public string CurrencyIsoCode => Currency.ToString();
+    public UppercaseString CurrencyIsoCode => Currency.Primitive;
 
     /// <summary>
     /// §4.1 measured this site printing <c>الميزانية $100.00 - $250.00</c> on real pages — marker first —
@@ -57,12 +67,12 @@ public sealed class MostaqlSource : ISourceDescriptor
     /// </summary>
     public CurrencyPlacement CurrencyPlacement => CurrencyPlacement.Prefix;
 
-    public string? OwnerFallbackMeta => null;
+    public NonEmptyString? OwnerFallbackMeta => null;
 
     public SourceCapabilities Capabilities { get; } = new(
-        HasExecutorInfo: false,
-        HasSupervisedFlag: false,
-        NeedsSessionForFullEnrichment: true);
+        HasExecutorInfo: PlainBool.False,
+        HasSupervisedFlag: PlainBool.False,
+        NeedsSessionForFullEnrichment: PlainBool.True);
 
     /// <summary>
     /// Declarative capability manifest for Mostaql across feature, micro, and schema-column levels.
@@ -154,7 +164,7 @@ public sealed class MostaqlSource : ISourceDescriptor
     /// ceiling is negligible, and Mostaql's ceiling is still unproven (§3), which is exactly why the
     /// read rides the limiter instead of racing it.
     /// </summary>
-    public int ProfileReadMinIntervalMinutes => 10;
+    public NonNegativeInt ProfileReadMinIntervalMinutes { get; } = NonNegativeInt.From(PlainInt.From(10));
 
     /// <summary>
     /// Seeds the CURRENT field order the desktop details/card UI assumes (title + description
@@ -167,42 +177,42 @@ public sealed class MostaqlSource : ISourceDescriptor
     // growing a new one changes this array and nothing else.
     public IReadOnlyList<FieldSpec> SchemaMap { get; } =
     [
-        FieldCatalog.Standard(FieldKey.Title, 0),
-        FieldCatalog.Standard(FieldKey.Description, 1),
-        FieldCatalog.Standard(FieldKey.ProjectStatus, 2),
-        FieldCatalog.Standard(FieldKey.PublishedDate, 3),
-        FieldCatalog.Standard(FieldKey.ProjectType, 4),
-        FieldCatalog.Standard(FieldKey.Budget, 5),
-        FieldCatalog.Standard(FieldKey.RenewalPeriod, 6),
-        FieldCatalog.Standard(FieldKey.Duration, 7),
-        FieldCatalog.Standard(FieldKey.ProposalCount, 8),
-        FieldCatalog.Standard(FieldKey.Skills, 9),
-        FieldCatalog.Standard(FieldKey.Attachments, 10),
-        FieldCatalog.Standard(FieldKey.OwnerName, 11),
-        FieldCatalog.Standard(FieldKey.RegistrationDate, 12),
-        FieldCatalog.Standard(FieldKey.HireRate, 13),
-        FieldCatalog.Standard(FieldKey.OpenProjectsCount, 14),
-        FieldCatalog.Standard(FieldKey.InProgressCount, 15),
-        FieldCatalog.Standard(FieldKey.OngoingConversations, 16),
+        FieldCatalog.Standard(FieldKey.Title, NonNegativeInt.From(PlainInt.From(0))),
+        FieldCatalog.Standard(FieldKey.Description, NonNegativeInt.From(PlainInt.From(1))),
+        FieldCatalog.Standard(FieldKey.ProjectStatus, NonNegativeInt.From(PlainInt.From(2))),
+        FieldCatalog.Standard(FieldKey.PublishedDate, NonNegativeInt.From(PlainInt.From(3))),
+        FieldCatalog.Standard(FieldKey.ProjectType, NonNegativeInt.From(PlainInt.From(4))),
+        FieldCatalog.Standard(FieldKey.Budget, NonNegativeInt.From(PlainInt.From(5))),
+        FieldCatalog.Standard(FieldKey.RenewalPeriod, NonNegativeInt.From(PlainInt.From(6))),
+        FieldCatalog.Standard(FieldKey.Duration, NonNegativeInt.From(PlainInt.From(7))),
+        FieldCatalog.Standard(FieldKey.ProposalCount, NonNegativeInt.From(PlainInt.From(8))),
+        FieldCatalog.Standard(FieldKey.Skills, NonNegativeInt.From(PlainInt.From(9))),
+        FieldCatalog.Standard(FieldKey.Attachments, NonNegativeInt.From(PlainInt.From(10))),
+        FieldCatalog.Standard(FieldKey.OwnerName, NonNegativeInt.From(PlainInt.From(11))),
+        FieldCatalog.Standard(FieldKey.RegistrationDate, NonNegativeInt.From(PlainInt.From(12))),
+        FieldCatalog.Standard(FieldKey.HireRate, NonNegativeInt.From(PlainInt.From(13))),
+        FieldCatalog.Standard(FieldKey.OpenProjectsCount, NonNegativeInt.From(PlainInt.From(14))),
+        FieldCatalog.Standard(FieldKey.InProgressCount, NonNegativeInt.From(PlainInt.From(15))),
+        FieldCatalog.Standard(FieldKey.OngoingConversations, NonNegativeInt.From(PlainInt.From(16))),
     ];
 
-    public string CookieSecretKey => "cookie_mostaql";
+    public SecretKey CookieSecretKey { get; } = SecretKey.From(PlainString.From("cookie_mostaql"));
 
     // Name of the site's own session cookie (Laravel default wiring); lets Settings wrap a bare
     // pasted value into a valid header. Source fact, so it lives here, not in shared UI.
-    public string? SessionCookieName => "mostaqlweb";
+    public CookieName? SessionCookieName { get; } = CookieName.From(PlainString.From("mostaqlweb"));
 
     // Pre-namespacing secret key (see ISourceDescriptor.LegacyCookieSecretKey): the row an older
     // build wrote. CookieStore rewrites it under CookieSecretKey on first load, then stops using it.
-    public string LegacyCookieSecretKey => "mostaql_cookie";
+    public SecretKey? LegacyCookieSecretKey { get; } = SecretKey.From(PlainString.From("mostaql_cookie"));
 
     // Legacy DEBUG env aliases for the developer cookie workflow; the primary names are derived
     // generically from the source id (MOSTAQLK_COOKIE_MOSTAQL / _FILE).
-    public string LegacyCookieEnvInlineVar => "MOSTAQL_COOKIE";
+    public NonEmptyString LegacyCookieEnvInlineVar { get; } = NonEmptyString.From(PlainString.From("MOSTAQL_COOKIE"));
 
-    public string LegacyCookieEnvFileVar => "MOSTAQL_COOKIE_FILE";
+    public NonEmptyString LegacyCookieEnvFileVar { get; } = NonEmptyString.From(PlainString.From("MOSTAQL_COOKIE_FILE"));
 
-    public string SettingsContainerId => "mostaql";
+    public NonEmptyString SettingsContainerId { get; } = NonEmptyString.From(PlainString.From("mostaql"));
 
     // mostaql.com sits behind a bot filter that answers a *header-less* request with HTTP 403
     // before any HTML is produced. A bare HttpClient sends no User-Agent at all, so every poll
@@ -211,26 +221,27 @@ public sealed class MostaqlSource : ISourceDescriptor
     // Windows desktop Chrome to satisfy that filter; it describes what the SCRAPED SITE sees, not
     // the OS this app runs on, so it is intentionally identical on every target (Android included)
     // and does not need per-platform extraction.
-    public string UserAgent =>
-        "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36";
+    public NonEmptyString UserAgent { get; } = NonEmptyString.From(PlainString.From(
+        "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36"));
 
-    public string AcceptHeader => "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8";
+    public NonEmptyString AcceptHeader { get; } = NonEmptyString.From(PlainString.From(
+        "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8"));
 
-    public string AcceptLanguageHeader => "ar,en-US;q=0.9,en;q=0.8";
+    public NonEmptyString AcceptLanguageHeader { get; } = NonEmptyString.From(PlainString.From("ar,en-US;q=0.9,en;q=0.8"));
 
     // Internal row ids stay equal to mostaql.com's own project/owner ids, so every
     // pre-v2 DB row, child-table reference and FTS rowid remains valid without rewriting.
-    public long InternalIdBand => 0;
+    public NonNegativeLong InternalIdBand { get; } = NonNegativeLong.From(PlainLong.From(0));
 
     // Site ids are ordinary auto-increment integers; the window stops where Nafezly's band starts.
-    public long InternalIdCapacity => 1_000_000_000_000;
+    public PositiveLong InternalIdCapacity { get; } = PositiveLong.From(PlainLong.From(1_000_000_000_000));
 
-    public string BuildListingUrl(string? queryParams)
+    public HttpUrl BuildListingUrl(QueryString? queryParams)
     {
         var url = SiteRoot + "/projects";
-        if (!string.IsNullOrWhiteSpace(queryParams))
+        if (queryParams is { } qp && !qp.Primitive.IsNullOrWhiteSpace)
         {
-            var normalized = queryParams.Trim();
+            var normalized = qp.Primitive.Value.Trim();
             if (!normalized.StartsWith('?'))
             {
                 normalized = "?" + normalized;
@@ -239,10 +250,11 @@ public sealed class MostaqlSource : ISourceDescriptor
             url += normalized;
         }
 
-        return url;
+        return HttpUrl.From(PlainString.From(url));
     }
 
-    public string BuildProjectUrl(long siteProjectId) => $"{SiteRoot}/project/{siteProjectId}";
+    public ProjectUrl BuildProjectUrl(SiteProjectId siteProjectId) =>
+        ProjectUrl.From(PlainString.From($"{SiteRoot}/project/{siteProjectId.Primitive.Value}"));
 
     /// <summary>
     /// Scheme-rooted absolutization for hrefs the parsers found: absolute URLs pass through,
@@ -250,16 +262,21 @@ public sealed class MostaqlSource : ISourceDescriptor
     /// module's own static parsers (via <see cref="Instance"/>) and any consumer holding the
     /// descriptor, so every URL this site emits is built one way.
     /// </summary>
-    public string BuildAbsoluteUrl(string pathOrUrl) =>
-        pathOrUrl.StartsWith("http", StringComparison.OrdinalIgnoreCase)
-            ? pathOrUrl
-            : SiteRoot + (pathOrUrl.StartsWith('/') ? "" : "/") + pathOrUrl;
+    public HttpUrl BuildAbsoluteUrl(PlainString pathOrUrl)
+    {
+        var raw = pathOrUrl.Value;
+        var resolved = raw.StartsWith("http", StringComparison.OrdinalIgnoreCase)
+            ? raw
+            : SiteRoot + (raw.StartsWith('/') ? "" : "/") + raw;
+        return HttpUrl.From(PlainString.From(resolved));
+    }
 
-    public bool IsSameSiteUrl(string url) =>
-        Uri.TryCreate(url, UriKind.Absolute, out var uri)
-        && (uri.Scheme == Uri.UriSchemeHttp || uri.Scheme == Uri.UriSchemeHttps)
-        && uri.UserInfo.Length == 0
-        && string.Equals(uri.Host, Host, StringComparison.OrdinalIgnoreCase);
+    public PlainBool IsSameSiteUrl(HttpUrl url) =>
+        PlainBool.From(
+            Uri.TryCreate(url.Primitive.Value, UriKind.Absolute, out var uri)
+            && (uri.Scheme == Uri.UriSchemeHttp || uri.Scheme == Uri.UriSchemeHttps)
+            && uri.UserInfo.Length == 0
+            && string.Equals(uri.Host, Host, StringComparison.OrdinalIgnoreCase));
 
     /// <summary>
     /// Mostaql's typed category vocabulary (the nine site slugs). The shared FilterModal renders it
@@ -274,23 +291,29 @@ public sealed class MostaqlSource : ISourceDescriptor
     /// duplicates, a leading <c>?</c> — re-emits the echoed segments byte-identically, exactly as
     /// before (verified in ParserTests).
     /// </summary>
-    public string BuildQueryFromFacets(IReadOnlyDictionary<string, IReadOnlyList<string>> selections) =>
-        MostaqlQueryVocabulary.TryBuildTyped(selections, out var typed)
-            ? typed
-            : string.Join("&", selections.SelectMany(kv => kv.Value.Select(_ => kv.Key)));
+    public QueryString BuildQueryFromFacets(IReadOnlyDictionary<FilterFacetKey, IReadOnlyList<FilterFacetValue>> selections)
+    {
+        if (MostaqlQueryVocabulary.TryBuildTyped(selections, out var typed))
+        {
+            return typed;
+        }
+
+        var built = string.Join("&", selections.SelectMany(kv => kv.Value.Select(_ => kv.Key.AsPlain().Value)));
+        return QueryString.From(PlainString.From(built));
+    }
 
     /// <summary>
     /// Parses the canonical typed shape into facet keys; every other stored string keeps the legacy
     /// echo parse — each '&amp;' segment becomes an opaque key — so Parse → Build survives byte-for-byte
     /// for free-text Settings values and old presets (see <see cref="BuildQueryFromFacets"/>).
     /// </summary>
-    public IReadOnlyDictionary<string, IReadOnlyList<string>> ParseFacetSelection(string? queryParams) =>
+    public IReadOnlyDictionary<FilterFacetKey, IReadOnlyList<FilterFacetValue>> ParseFacetSelection(QueryString? queryParams) =>
         MostaqlQueryVocabulary.TryParseTyped(queryParams) ?? EchoParse(queryParams);
 
-    private static IReadOnlyDictionary<string, IReadOnlyList<string>> EchoParse(string? queryParams)
+    private static IReadOnlyDictionary<FilterFacetKey, IReadOnlyList<FilterFacetValue>> EchoParse(QueryString? queryParams)
     {
-        var segments = new Dictionary<string, IReadOnlyList<string>>(StringComparer.Ordinal);
-        var raw = queryParams?.Trim() ?? string.Empty;
+        var segments = new Dictionary<FilterFacetKey, IReadOnlyList<FilterFacetValue>>();
+        var raw = queryParams?.Primitive.Value.Trim() ?? string.Empty;
         if (raw.Length == 0)
         {
             return segments;
@@ -299,9 +322,12 @@ public sealed class MostaqlSource : ISourceDescriptor
         // Split WITHOUT removing empties, so "a&&b" and "a=1&" echo back byte-identically too.
         foreach (var segment in raw.Split('&'))
         {
-            segments[segment] = segments.TryGetValue(segment, out var seen)
-                ? [.. seen, string.Empty]
-                : [string.Empty];
+            var key = FilterFacetKey.TryFrom(PlainString.From(segment), out var parsedKey)
+                ? parsedKey
+                : default;
+            segments[key] = segments.TryGetValue(key, out var seen)
+                ? [.. seen, default]
+                : [default];
         }
 
         return segments;

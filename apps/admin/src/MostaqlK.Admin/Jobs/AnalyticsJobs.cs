@@ -3,6 +3,9 @@ using MostaqlK.Admin.Analytics;
 using MostaqlK.Admin.Ingestion;
 using MostaqlK.Admin.Services;
 using MostaqlK.Core;
+using MostaqlK.Types.Brands;
+using MostaqlK.Types.Primitives;
+using static MostaqlK.Admin.Analytics.TypedArgs;
 
 namespace MostaqlK.Admin.Jobs;
 
@@ -11,63 +14,66 @@ public sealed class AnalyticsJobs(
     AnalyticsOperationLog operationLog,
     AdminIngestionStore store) : IAnalyticsMaintenanceService
 {
+    private static NonEmptyString Text(string value) => NonEmptyString.From(PlainString.From(value));
+
     [AutomaticRetry(Attempts = 2)]
     [Queue("analytics")]
     public async Task ParquetArchiveAsync(CancellationToken cancellationToken = default)
     {
-        var result = await RunJobAsync("parquet-archive", () => projection.ArchiveAsync(cancellationToken), cancellationToken).ConfigureAwait(false);
-        if (result.IsError)
+        var result = await RunJobAsync(Text("parquet-archive"), () => projection.ArchiveAsync(cancellationToken), cancellationToken).ConfigureAwait(false);
+        if (result.IsError.Value)
         {
-            throw SafeJobFailure("parquet-archive", result.Error);
+            throw SafeJobFailure(Text("parquet-archive"), result.Error);
         }
     }
 
     [AutomaticRetry(Attempts = 2)]
     [Queue("maintenance")]
-    public async Task<Result<bool>> MaintainDatabaseAsync(CancellationToken cancellationToken = default)
+    public async Task<Result<PlainBool>> MaintainDatabaseAsync(CancellationToken cancellationToken = default)
     {
-        var result = await RunJobAsync("database-maintenance", () => projection.MaintainAsync(cancellationToken), cancellationToken).ConfigureAwait(false);
-        return result.IsError ? throw SafeJobFailure("database-maintenance", result.Error) : result;
+        var result = await RunJobAsync(Text("database-maintenance"), () => projection.MaintainAsync(cancellationToken), cancellationToken).ConfigureAwait(false);
+        return result.IsError.Value ? throw SafeJobFailure(Text("database-maintenance"), result.Error) : result;
     }
 
     [AutomaticRetry(Attempts = 2)]
     [Queue("analytics")]
-    public async Task<Result<bool>> RefreshRollupsAsync(CancellationToken cancellationToken = default)
+    public async Task<Result<PlainBool>> RefreshRollupsAsync(CancellationToken cancellationToken = default)
     {
-        var result = await RunJobAsync("anomaly-and-rollup", () => projection.RefreshRollupsAsync(cancellationToken), cancellationToken).ConfigureAwait(false);
-        return result.IsError ? throw SafeJobFailure("anomaly-and-rollup", result.Error) : result;
+        var result = await RunJobAsync(Text("anomaly-and-rollup"), () => projection.RefreshRollupsAsync(cancellationToken), cancellationToken).ConfigureAwait(false);
+        return result.IsError.Value ? throw SafeJobFailure(Text("anomaly-and-rollup"), result.Error) : result;
     }
 
     [AutomaticRetry(Attempts = 2)]
     [Queue("maintenance")]
-    public async Task<Result<bool>> CheckHealthAndDiskAsync(CancellationToken cancellationToken = default)
+    public async Task<Result<PlainBool>> CheckHealthAndDiskAsync(CancellationToken cancellationToken = default)
     {
-        var result = await RunJobAsync("health-and-disk-guard", () => projection.CheckHealthAsync(cancellationToken), cancellationToken).ConfigureAwait(false);
-        return result.IsError ? throw SafeJobFailure("health-and-disk-guard", result.Error) : result;
+        var result = await RunJobAsync(Text("health-and-disk-guard"), () => projection.CheckHealthAsync(cancellationToken), cancellationToken).ConfigureAwait(false);
+        return result.IsError.Value ? throw SafeJobFailure(Text("health-and-disk-guard"), result.Error) : result;
     }
 
-    public Task<Result<bool>> RebuildProjectionAsync(CancellationToken cancellationToken = default) =>
-        projection.RebuildAsync(cancellationToken);
+    public async Task<Result<PlainBool>> RebuildProjectionAsync(CancellationToken cancellationToken = default) =>
+        await projection.RebuildAsync(cancellationToken).ConfigureAwait(false);
 
     [AutomaticRetry(Attempts = 2)]
     [Queue("analytics")]
-    public async Task<Result<bool>> ArchiveAsync(CancellationToken cancellationToken = default)
+    public async Task<Result<PlainBool>> ArchiveAsync(CancellationToken cancellationToken = default)
     {
         await ParquetArchiveAsync(cancellationToken).ConfigureAwait(false);
-        return Result<bool>.Ok(true);
+        return Result<PlainBool>.Ok(PlainBool.True);
     }
 
     [AutomaticRetry(Attempts = 2)]
     [Queue("analytics")]
     public async Task RunManualAsync(
         string logicalRunKey,
-        string operation,
+        MaintenanceOperation operation,
         CancellationToken cancellationToken = default)
     {
-        var separator = logicalRunKey.IndexOf(":manual:", StringComparison.Ordinal);
-        var kind = separator > 0 ? logicalRunKey[..separator] : "analytics";
-        var run = await store.StartRunAsync(kind, logicalRunKey, null, null, cancellationToken).ConfigureAwait(false);
-        if (!run.CanExecute)
+        var runKey = NonEmptyString.From(PlainString.From(logicalRunKey));
+        var separator = runKey.Value.IndexOf(":manual:", StringComparison.Ordinal);
+        var kind = separator > 0 ? runKey.Value[..separator] : "analytics";
+        var run = await store.StartRunAsync(Text(kind), OperationId.From(runKey), null, null, cancellationToken).ConfigureAwait(false);
+        if (!run.CanExecute.Value)
         {
             return;
         }
@@ -76,39 +82,39 @@ public sealed class AnalyticsJobs(
         {
             switch (operation)
             {
-                case "rebuild":
+                case MaintenanceOperation.Rebuild:
                     await RebuildProjectionAsync(cancellationToken).ConfigureAwait(false);
                     break;
-                case "archive":
+                case MaintenanceOperation.Archive:
                     await ArchiveAsync(cancellationToken).ConfigureAwait(false);
                     break;
-                case "maintain":
+                case MaintenanceOperation.Maintain:
                     await MaintainDatabaseAsync(cancellationToken).ConfigureAwait(false);
                     break;
-                case "rollups":
+                case MaintenanceOperation.Rollups:
                     await RefreshRollupsAsync(cancellationToken).ConfigureAwait(false);
                     break;
                 default:
                     throw new InvalidOperationException("Unsupported analytics maintenance operation.");
             }
 
-            await store.CompleteRunAsync(run, "succeeded", null, 0, cancellationToken).ConfigureAwait(false);
+            await store.CompleteRunAsync(run, JobRunStatus.Succeeded, null, NonNegativeInt.Zero, cancellationToken).ConfigureAwait(false);
         }
         catch (OperationCanceledException)
         {
-            await store.CompleteRunAsync(run, "cancelled", "ANALYTICS-JOB-CANCELLED", 0, CancellationToken.None).ConfigureAwait(false);
+            await store.CompleteRunAsync(run, JobRunStatus.Cancelled, FailureCode.From(PlainString.From("ANALYTICS-JOB-CANCELLED")), NonNegativeInt.Zero, CancellationToken.None).ConfigureAwait(false);
             throw;
         }
         catch (Exception)
         {
-            await store.CompleteRunAsync(run, "failed", "ANALYTICS-JOB-002", 0, CancellationToken.None).ConfigureAwait(false);
+            await store.CompleteRunAsync(run, JobRunStatus.Failed, FailureCode.From(PlainString.From("ANALYTICS-JOB-002")), NonNegativeInt.Zero, CancellationToken.None).ConfigureAwait(false);
             throw;
         }
     }
 
-    private async Task<Result<bool>> RunJobAsync(
-        string jobName,
-        Func<Task<Result<bool>>> operation,
+    private async Task<Result<PlainBool>> RunJobAsync(
+        NonEmptyString jobName,
+        Func<Task<Result<PlainBool>>> operation,
         CancellationToken cancellationToken)
     {
         var startedAt = DateTimeOffset.UtcNow;
@@ -118,22 +124,46 @@ public sealed class AnalyticsJobs(
             var result = await operation().ConfigureAwait(false);
             var finishedAt = DateTimeOffset.UtcNow;
             await operationLog.WriteAsync(new AnalyticsOperationRecord(
-                Guid.NewGuid().ToString("N"), jobName, null, null, null, null, null, "all",
-                0, 0, result.IsOk ? "ok" : "error", result.IsError ? result.Error.Code : null,
-                startedAt, finishedAt, (long)(finishedAt - startedAt).TotalMilliseconds), CancellationToken.None).ConfigureAwait(false);
+                OperationId.From(PlainString.From(Guid.NewGuid().ToString("N"))),
+                jobName,
+                null,
+                null,
+                null,
+                null,
+                null,
+                AnalyticsCohort.All,
+                NonNegativeLong.Zero,
+                NonNegativeLong.Zero,
+                Text(result.IsOk.Value ? "ok" : "error"),
+                result.IsError.Value ? FailureCode.From(result.Error.Code) : null,
+                UtcTimestamp.From(UtcInstant.From(startedAt)),
+                UtcTimestamp.From(UtcInstant.From(finishedAt)),
+                NonNegativeLong.From(PlainLong.From(Math.Max(0L, (long)(finishedAt - startedAt).TotalMilliseconds)))), CancellationToken.None).ConfigureAwait(false);
             return result;
         }
         catch (OperationCanceledException)
         {
             var finishedAt = DateTimeOffset.UtcNow;
             await operationLog.WriteAsync(new AnalyticsOperationRecord(
-                Guid.NewGuid().ToString("N"), jobName, null, null, null, null, null, "all",
-                0, 0, "cancelled", "job_cancelled", startedAt, finishedAt,
-                (long)(finishedAt - startedAt).TotalMilliseconds), CancellationToken.None).ConfigureAwait(false);
+                OperationId.From(PlainString.From(Guid.NewGuid().ToString("N"))),
+                jobName,
+                null,
+                null,
+                null,
+                null,
+                null,
+                AnalyticsCohort.All,
+                NonNegativeLong.Zero,
+                NonNegativeLong.Zero,
+                Text("cancelled"),
+                FailureCode.From(PlainString.From("JOB_CANCELLED")),
+                UtcTimestamp.From(UtcInstant.From(startedAt)),
+                UtcTimestamp.From(UtcInstant.From(finishedAt)),
+                NonNegativeLong.From(PlainLong.From(Math.Max(0L, (long)(finishedAt - startedAt).TotalMilliseconds)))), CancellationToken.None).ConfigureAwait(false);
             throw;
         }
     }
 
-    private static InvalidOperationException SafeJobFailure(string jobName, DomainError error) =>
+    private static InvalidOperationException SafeJobFailure(NonEmptyString jobName, DomainError error) =>
         new($"Analytics job '{jobName}' failed with safe code '{error.Code}'.");
 }

@@ -28,7 +28,7 @@ internal static class Program
         {
             // Real-data mode: the caller passes a COPY of a live v1 database (never the original).
             Console.WriteLine($"== upgrading real database copy: {args[0]} ==");
-            var factory = new SqliteConnectionFactory(args[0]);
+            var factory = new SqliteConnectionFactory(FilePathBrand.From(PlainString.From(args[0])));
             using var connection = factory.CreateConnection();
             using var command = connection.CreateCommand();
             command.CommandText = "PRAGMA user_version;";
@@ -81,7 +81,7 @@ internal static class Program
         var beforeIds = ReadIds(dbPath, "projects", "project_id");
         var beforeCounts = ReadCounts(dbPath);
 
-        var factory = new SqliteConnectionFactory(dbPath);
+        var factory = new SqliteConnectionFactory(FilePathBrand.From(PlainString.From(dbPath)));
         using (var connection = factory.CreateConnection())
         {
             var version = GetUserVersion(connection);
@@ -133,7 +133,7 @@ internal static class Program
 
         // A brand-new factory instance = fresh _schemaVerified=false, exactly what a second app
         // launch does against the already-migrated file.
-        var factory = new SqliteConnectionFactory(dbPath);
+        var factory = new SqliteConnectionFactory(FilePathBrand.From(PlainString.From(dbPath)));
         using (var connection = factory.CreateConnection())
         {
             Check(GetUserVersion(connection) == SqliteConnectionFactory.CurrentSchemaVersion, "user_version stays at the current version");
@@ -150,7 +150,7 @@ internal static class Program
     {
         Console.WriteLine("== fresh install bootstraps at v2 ==");
         File.Delete(dbPath);
-        var factory = new SqliteConnectionFactory(dbPath);
+        var factory = new SqliteConnectionFactory(FilePathBrand.From(PlainString.From(dbPath)));
         using var connection = factory.CreateConnection();
 
         Check(GetUserVersion(connection) == SqliteConnectionFactory.CurrentSchemaVersion, "fresh db reaches the current user_version without running numbered steps");
@@ -188,17 +188,17 @@ internal static class Program
         var nafezly = new StubDescriptor(SourceId.From(PlainString.From("nafezly")), 1_000_000);
         var registry = new SourceRegistry([mostaql, nafezly]);
 
-        var keyA = new SourceProjectId(SourceId.Mostaql, 101);
-        var keyB = new SourceProjectId(SourceId.From(PlainString.From("nafezly")), 101);
-        var internalA = registry.ToInternalId(keyA);
-        var internalB = registry.ToInternalId(keyB);
+        var keyA = new SourceProjectId(SourceId.Mostaql, SiteProjectId.From(PlainLong.From(101)));
+        var keyB = new SourceProjectId(SourceId.From(PlainString.From("nafezly")), SiteProjectId.From(PlainLong.From(101)));
+        var internalA = registry.ToInternalProjectId(keyA).Primitive.Value;
+        var internalB = registry.ToInternalProjectId(keyB).Primitive.Value;
 
         Check(internalA == 101, "mostaql band 0 keeps site id as internal id (v1 rows untouched)");
         Check(internalA != internalB, $"colliding site ids map to distinct internal ids ({internalA} vs {internalB})");
-        Check(registry.FromInternalId(SourceId.Mostaql, internalA) == keyA, "round-trip mostaql");
-        Check(registry.FromInternalId(nafezly.Id, internalB) == keyB, "round-trip nafezly");
+        Check(registry.FromInternalProjectId(SourceId.Mostaql, InternalProjectId.From(PlainLong.From(internalA))) == keyA, "round-trip mostaql");
+        Check(registry.FromInternalProjectId(nafezly.Id, InternalProjectId.From(PlainLong.From(internalB))) == keyB, "round-trip nafezly");
 
-        var factory = new SqliteConnectionFactory(dbPath);
+        var factory = new SqliteConnectionFactory(FilePathBrand.From(PlainString.From(dbPath)));
         using var connection = factory.CreateConnection();
 
         // The migrated (mostaql, 101) row already exists at internal id 101; inserting nafezly's
@@ -225,7 +225,9 @@ internal static class Program
             using var reader = query.ExecuteReader();
             while (reader.Read())
             {
-                committed.Add(registry.FromInternalId(SourceId.From(PlainString.From(reader.GetString(0))), reader.GetInt64(1)));
+                committed.Add(registry.FromInternalProjectId(
+                    SourceId.From(PlainString.From(reader.GetString(0))),
+                    InternalProjectId.From(PlainLong.From(reader.GetInt64(1)))));
             }
         }
 
@@ -266,16 +268,16 @@ internal static class Program
         const long sharedSiteId = 101;
 
         var registry = new SourceRegistry([new StubDescriptor(SourceId.Mostaql, 0), new StubDescriptor(SourceId.From(PlainString.From("nafezly")), nafezlyBand)]);
-        var mostaqlKey = new SourceProjectId(SourceId.Mostaql, sharedSiteId);
-        var nafezlyKey = new SourceProjectId(SourceId.From(PlainString.From("nafezly")), sharedSiteId);
-        var mostaqlInternal = registry.ToInternalId(mostaqlKey);
-        var nafezlyInternal = registry.ToInternalId(nafezlyKey);
+        var mostaqlKey = new SourceProjectId(SourceId.Mostaql, SiteProjectId.From(PlainLong.From(sharedSiteId)));
+        var nafezlyKey = new SourceProjectId(SourceId.From(PlainString.From("nafezly")), SiteProjectId.From(PlainLong.From(sharedSiteId)));
+        var mostaqlInternal = registry.ToInternalProjectId(mostaqlKey).Primitive.Value;
+        var nafezlyInternal = registry.ToInternalProjectId(nafezlyKey).Primitive.Value;
 
         Check(mostaqlInternal == sharedSiteId, "mostaql band 0 keeps site id as internal id");
         Check(nafezlyInternal == nafezlyBand + sharedSiteId, $"nafezly band maps site {sharedSiteId} to {nafezlyBand + sharedSiteId} (got {nafezlyInternal})");
         Check(mostaqlInternal != nafezlyInternal, "identical site ids never share an internal id across sources");
 
-        var factory = new SqliteConnectionFactory(dbPath);
+        var factory = new SqliteConnectionFactory(FilePathBrand.From(PlainString.From(dbPath)));
         using var connection = factory.CreateConnection();
 
         // Two projects, SAME site id 101, distinct source — inserted the way ProjectRepository would
@@ -372,7 +374,9 @@ internal static class Program
             using var reader = query.ExecuteReader();
             while (reader.Read())
             {
-                roundTripped.Add(registry.FromInternalId(SourceId.From(PlainString.From(reader.GetString(0))), reader.GetInt64(1)));
+                roundTripped.Add(registry.FromInternalProjectId(
+                    SourceId.From(PlainString.From(reader.GetString(0))),
+                    InternalProjectId.From(PlainLong.From(reader.GetInt64(1)))));
             }
         }
 
@@ -411,7 +415,7 @@ internal static class Program
         var beforeIds = ReadIds(dbPath, "projects", "project_id");
         var beforeCounts = ReadCounts(dbPath);
 
-        var factory = new SqliteConnectionFactory(dbPath);
+        var factory = new SqliteConnectionFactory(FilePathBrand.From(PlainString.From(dbPath)));
         using (var connection = factory.CreateConnection())
         {
             Check(GetUserVersion(connection) == SqliteConnectionFactory.CurrentSchemaVersion, "user_version advanced 3 -> 4 -> 5 -> 6 -> 7 -> current");
@@ -436,7 +440,7 @@ internal static class Program
 
         // Idempotent re-run: a brand-new factory against the already-v4 file must neither re-ALTER
         // nor error (the ALTER would otherwise throw duplicate-column).
-        var factory2 = new SqliteConnectionFactory(dbPath);
+        var factory2 = new SqliteConnectionFactory(FilePathBrand.From(PlainString.From(dbPath)));
         using (var connection2 = factory2.CreateConnection())
         {
             Check(GetUserVersion(connection2) == SqliteConnectionFactory.CurrentSchemaVersion, "user_version stays at the current version on re-run");
@@ -457,7 +461,7 @@ internal static class Program
     {
         Console.WriteLine("== fresh install v4 carries executor_name ==");
         File.Delete(dbPath);
-        var factory = new SqliteConnectionFactory(dbPath);
+        var factory = new SqliteConnectionFactory(FilePathBrand.From(PlainString.From(dbPath)));
         using var connection = factory.CreateConnection();
 
         Check(GetUserVersion(connection) == SqliteConnectionFactory.CurrentSchemaVersion, "fresh db lands at the current schema version");
@@ -477,7 +481,7 @@ internal static class Program
         Console.WriteLine("== v5 -> v6 durable backlog outcome upgrade ==");
         File.Delete(dbPath);
 
-        var current = new SqliteConnectionFactory(dbPath);
+        var current = new SqliteConnectionFactory(FilePathBrand.From(PlainString.From(dbPath)));
         using (current.CreateConnection()) { }
 
         using (var connection = new SqliteConnection(new SqliteConnectionStringBuilder { DataSource = dbPath }.ToString()))
@@ -499,7 +503,7 @@ internal static class Program
                 """);
         }
 
-        var upgraded = new SqliteConnectionFactory(dbPath);
+        var upgraded = new SqliteConnectionFactory(FilePathBrand.From(PlainString.From(dbPath)));
         using (var connection = upgraded.CreateConnection())
         {
             Check(GetUserVersion(connection) == CurrentSchemaVersion, "v5 database upgraded to the current version");
@@ -521,7 +525,7 @@ internal static class Program
                 "existing retry count is preserved");
         }
 
-        var rerun = new SqliteConnectionFactory(dbPath);
+        var rerun = new SqliteConnectionFactory(FilePathBrand.From(PlainString.From(dbPath)));
         using (var connection = rerun.CreateConnection())
         {
             Check(GetUserVersion(connection) == CurrentSchemaVersion, "the v6 and v7 steps are idempotent on re-run");
@@ -737,18 +741,24 @@ internal static class Program
 
     private sealed class StubDescriptor(SourceId id, long band, long capacity = 1_000_000) : ISourceDescriptor
     {
+        private static NonEmptyString NE(string s) => NonEmptyString.From(PlainString.From(s));
+        private static HexColor Hex(string s) => HexColor.From(PlainString.From(s));
+
         public SourceId Id { get; } = id;
-        public string DisplayNameAr => Id.ToString();
-        public string DisplayNameLatin => Id.ToString();
-        public string Domain => Id.ToString() + ".test";
-        public string RailGlyph => "X";
-        public string RailIconImageName => $"icon_{Id.ToString()}";
-        public string ToastBannerImageName => $"banner_{Id.ToString()}";
-        public BrandTokenSet Brands => new("#000000", "#000000", "#000000", "#FFFFFF", "#0000FF", "#4040FF", "#555555", "#555555", "#24555555", "#111111");
-        public int DefaultRequestsPerMinute => 2;
-        public string CurrencySuffix => "";
-        public string? OwnerFallbackMeta => null;
-        public SourceCapabilities Capabilities => new(true, true, false);
+        public NonEmptyString DisplayNameAr => NE(Id.ToString());
+        public NonEmptyString DisplayNameLatin => NE(Id.ToString());
+        public DomainName Domain => DomainName.From(PlainString.From(Id.ToString() + ".test"));
+        public NonEmptyString RailGlyph => NE("X");
+        public NonEmptyString RailIconImageName => NE($"icon_{Id.ToString()}");
+        public NonEmptyString ToastBannerImageName => NE($"banner_{Id.ToString()}");
+        public BrandTokenSet Brands => new(
+            Hex("#000000"), Hex("#000000"), Hex("#000000"), Hex("#FFFFFF"),
+            Hex("#0000FF"), Hex("#4040FF"), Hex("#555555"), Hex("#555555"),
+            Hex("#24555555"), Hex("#111111"));
+        public RateLimitRpm DefaultRequestsPerMinute => RateLimitRpm.From(PlainInt.From(2));
+        public NonEmptyString CurrencySuffix => NE("$");
+        public NonEmptyString? OwnerFallbackMeta => null;
+        public SourceCapabilities Capabilities => new(PlainBool.True, PlainBool.True, PlainBool.False);
         // A1 added Profile/Selectors/SchemaMap to ISourceDescriptor; the migration harness never
         // parses or renders, so it answers with the shared empty data singletons.
         public MostaqlK.Core.Parsing.ParseProfile Profile => MostaqlK.Core.Parsing.ParseProfile.Empty;
@@ -757,24 +767,27 @@ internal static class Program
         // The B3 facet-vocabulary members the migration harness never exercises (it only checks
         // schema/identity), answered with the empty-data shapes so the stub stays valid.
         public IReadOnlyList<MostaqlK.Core.Sources.FilterFacetSpec> FilterFacets => [];
-        public string BuildQueryFromFacets(IReadOnlyDictionary<string, IReadOnlyList<string>> selections) => string.Empty;
-        public IReadOnlyDictionary<string, IReadOnlyList<string>> ParseFacetSelection(string? queryParams) =>
-            new Dictionary<string, IReadOnlyList<string>>();
-        public string CookieSecretKey => "cookie_" + Id.ToString();
-        public string? SessionCookieName => null;
-        public string LegacyCookieSecretKey => "cookie_legacy_" + Id.ToString();
-        public string LegacyCookieEnvInlineVar => "TEST_COOKIE_" + Id.ToString().ToUpperInvariant();
-        public string LegacyCookieEnvFileVar => "TEST_COOKIE_" + Id.ToString().ToUpperInvariant() + "_FILE";
-        public string SettingsContainerId => Id.ToString();
-        public string UserAgent => "test-agent";
-        public string AcceptHeader => "text/html";
-        public string AcceptLanguageHeader => "en";
-        public long InternalIdBand => band;
-        public long InternalIdCapacity => capacity;
-        public string BuildListingUrl(string? queryParams) => $"https://{Domain}/projects";
-        public string BuildProjectUrl(long siteProjectId) => $"https://{Domain}/projects/{siteProjectId}";
-        public string BuildAbsoluteUrl(string pathOrUrl) => pathOrUrl;
-        public bool IsSameSiteUrl(string url) => url.Contains(Domain, StringComparison.OrdinalIgnoreCase);
+        public QueryString BuildQueryFromFacets(IReadOnlyDictionary<FilterFacetKey, IReadOnlyList<FilterFacetValue>> selections) => QueryString.Empty;
+        public IReadOnlyDictionary<FilterFacetKey, IReadOnlyList<FilterFacetValue>> ParseFacetSelection(QueryString? queryParams) =>
+            new Dictionary<FilterFacetKey, IReadOnlyList<FilterFacetValue>>();
+        public SecretKey CookieSecretKey => SecretKey.From(PlainString.From("cookie_" + Id.ToString()));
+        public CookieName? SessionCookieName => null;
+        public SecretKey? LegacyCookieSecretKey => SecretKey.From(PlainString.From("cookie_legacy_" + Id.ToString()));
+        public NonEmptyString LegacyCookieEnvInlineVar => NE("TEST_COOKIE_" + Id.ToString().ToUpperInvariant());
+        public NonEmptyString LegacyCookieEnvFileVar => NE("TEST_COOKIE_" + Id.ToString().ToUpperInvariant() + "_FILE");
+        public NonEmptyString SettingsContainerId => NE(Id.ToString());
+        public NonEmptyString UserAgent => NE("test-agent");
+        public NonEmptyString AcceptHeader => NE("text/html");
+        public NonEmptyString AcceptLanguageHeader => NE("en");
+        public NonNegativeLong InternalIdBand => NonNegativeLong.From(PlainLong.From(band));
+        public PositiveLong InternalIdCapacity => PositiveLong.From(PlainLong.From(capacity));
+        public HttpUrl BuildListingUrl(QueryString? queryParams) => HttpUrl.From(PlainString.From($"https://{Domain}/projects"));
+        public ProjectUrl BuildProjectUrl(SiteProjectId siteProjectId) => ProjectUrl.From(PlainString.From($"https://{Domain}/projects/{siteProjectId.Primitive.Value}"));
+        public HttpUrl BuildAbsoluteUrl(PlainString pathOrUrl) => HttpUrl.From(PlainString.From(
+            pathOrUrl.Value.StartsWith("http", StringComparison.OrdinalIgnoreCase)
+                ? pathOrUrl.Value
+                : $"https://{Domain}/{pathOrUrl.Value.TrimStart('/')}"));
+        public PlainBool IsSameSiteUrl(HttpUrl url) => PlainBool.From(url.ToString().Contains(Domain.ToString(), StringComparison.OrdinalIgnoreCase));
     }
 
     // ---------------------------------------------------------------- helpers
@@ -898,7 +911,7 @@ internal static class Program
     {
         Console.WriteLine("== v4 profile_snapshots: ok=1-only read, per-source isolation, retention ==");
         File.Delete(dbPath);
-        var factory = new SqliteConnectionFactory(dbPath);
+        var factory = new SqliteConnectionFactory(FilePathBrand.From(PlainString.From(dbPath)));
         using (factory.CreateConnection()) { } // applies migrations → v6, profile_snapshots exists
 
         var repo = new ProfileSnapshotRepository(factory);
@@ -906,23 +919,36 @@ internal static class Program
         var nf = SourceId.From(PlainString.From("nafezly"));
         var now = DateTimeOffset.UtcNow;
 
-        long goodId = repo.InsertAsync(new ProfileSnapshot(0, mq, true, "{\"hire\":36}", null, 200, 200000, 4, now.AddMinutes(-10))).GetAwaiter().GetResult().Value;
-        long badId = repo.InsertAsync(new ProfileSnapshot(0, mq, false, "MUST-BE-DROPPED", "session_expired", 200, 2219, 0, now)).GetAwaiter().GetResult().Value;
-        repo.InsertAsync(new ProfileSnapshot(0, nf, true, "{\"nf\":1}", null, 200, 150000, 3, now)).GetAwaiter().GetResult();
+        var http200 = HttpStatusCodeValue.From(PlainInt.From(200));
+        long goodId = repo.InsertAsync(new ProfileSnapshot(
+            default, mq, PlainBool.True, PlainString.From("{\"hire\":36}"), null,
+            http200, ByteSize.From(PlainLong.From(200000)), NonNegativeInt.From(PlainInt.From(4)),
+            UtcTimestamp.From(UtcInstant.From(now.AddMinutes(-10))))).GetAwaiter().GetResult().Value.Primitive.Value;
+        long badId = repo.InsertAsync(new ProfileSnapshot(
+            default, mq, PlainBool.False, PlainString.From("MUST-BE-DROPPED"), ProfileReadErrorKind.SessionExpired,
+            http200, ByteSize.From(PlainLong.From(2219)), NonNegativeInt.Zero,
+            UtcTimestamp.From(UtcInstant.From(now)))).GetAwaiter().GetResult().Value.Primitive.Value;
+        repo.InsertAsync(new ProfileSnapshot(
+            default, nf, PlainBool.True, PlainString.From("{\"nf\":1}"), null,
+            http200, ByteSize.From(PlainLong.From(150000)), NonNegativeInt.From(PlainInt.From(3)),
+            UtcTimestamp.From(UtcInstant.From(now)))).GetAwaiter().GetResult();
 
         var latest = repo.GetLatestOkAsync(mq).GetAwaiter().GetResult().Value;
-        Check(latest is not null && latest.Ok && latest.Id == goodId && latest.FieldsJson == "{\"hire\":36}",
+        Check(latest is not null && latest.Ok.Value && latest.Id.Primitive.Value == goodId && latest.FieldsJson?.Value == "{\"hire\":36}",
             "newest ok=1 wins over a later failed attempt (read filters ok=1)");
         Check(StoredFieldsJson(dbPath, badId) is null,
             "failed snapshot stored fields_json = NULL though the caller passed a value (insert invariant)");
         var nfLatest = repo.GetLatestOkAsync(nf).GetAwaiter().GetResult().Value;
-        Check(nfLatest is not null && nfLatest.FieldsJson == "{\"nf\":1}", "nafezly read never returns mostaql data");
+        Check(nfLatest is not null && nfLatest.FieldsJson?.Value == "{\"nf\":1}", "nafezly read never returns mostaql data");
 
         for (int i = 0; i < 23; i++)
         {
-            repo.InsertAsync(new ProfileSnapshot(0, mq, true, "{\"i\":" + i + "}", null, 200, 1000, 4, now.AddSeconds(i))).GetAwaiter().GetResult();
+            repo.InsertAsync(new ProfileSnapshot(
+                default, mq, PlainBool.True, PlainString.From("{\"i\":" + i + "}"), null,
+                http200, ByteSize.From(PlainLong.From(1000)), NonNegativeInt.From(PlainInt.From(4)),
+                UtcTimestamp.From(UtcInstant.From(now.AddSeconds(i))))).GetAwaiter().GetResult();
         }
-        repo.PruneToNewestAsync(mq, 20).GetAwaiter().GetResult();
+        repo.PruneToNewestAsync(mq, PositiveInt.From(PlainInt.From(20))).GetAwaiter().GetResult();
         Check(CountSource(dbPath, "mostaql") == 20, $"mostaql pruned to newest 20 (got {CountSource(dbPath, "mostaql")})");
         Check(CountSource(dbPath, "nafezly") == 1, "pruning mostaql deleted zero nafezly rows (retention is per-source)");
     }
@@ -939,56 +965,60 @@ internal static class Program
     {
         Console.WriteLine("== v4 ProfileReadResult -> snapshot mapping and writer/reader agreement ==");
         File.Delete(dbPath);
-        var factory = new SqliteConnectionFactory(dbPath);
+        var factory = new SqliteConnectionFactory(FilePathBrand.From(PlainString.From(dbPath)));
         using (factory.CreateConnection()) { }
 
         var repo = new ProfileSnapshotRepository(factory);
         var mq = SourceId.From(PlainString.From("mostaql"));
-        var fields = new Dictionary<string, string?>
+        var fields = new Dictionary<ProfileCanonKey, PlainString?>
         {
-            ["name"] = "فلان",
-            ["completion_rate"] = "جيد جدًا",
-            ["rating"] = "0",
-            ["skills"] = "a, b, c",
-            ["bio"] = null,
+            [ProfileCanonKey.From(PlainString.From("name"))] = PlainString.From("فلان"),
+            [ProfileCanonKey.From(PlainString.From("completion_rate"))] = PlainString.From("جيد جدًا"),
+            [ProfileCanonKey.From(PlainString.From("rating"))] = PlainString.From("0"),
+            [ProfileCanonKey.From(PlainString.From("skills"))] = PlainString.From("a, b, c"),
+            [ProfileCanonKey.From(PlainString.From("bio"))] = null,
         };
 
-        var goodRow = new ProfileReadResult(true, fields, null, 200, 75_864, 1).ToSnapshot(mq);
-        Check(goodRow.Ok && goodRow.ErrorKind is null, "an ok read maps to an ok row with no error kind");
-        Check(goodRow.FieldsJson is not null && !goodRow.FieldsJson.Contains("75864"),
+        var http200 = HttpStatusCodeValue.From(PlainInt.From(200));
+        var goodRow = new ProfileReadResult(
+            PlainBool.True, fields, null, http200, ByteSize.From(PlainLong.From(75_864)), PositiveInt.From(PlainInt.From(1))).ToSnapshot(mq);
+        Check(goodRow.Ok.Value && goodRow.ErrorKind is null, "an ok read maps to an ok row with no error kind");
+        Check(goodRow.FieldsJson is not null && !goodRow.FieldsJson.Value.Value.Contains("75864"),
             "the ok row carries fields, and measurement bytes are not inside the payload");
 
         // The D39 line: a failed attempt that still hands over fields must not be able to store them.
-        var deadRow = new ProfileReadResult(false, fields, "session_expired", 200, 2_219, 0).ToSnapshot(mq);
-        Check(!deadRow.Ok && deadRow.FieldsJson is null,
+        var deadRow = new ProfileReadResult(
+            PlainBool.False, fields, ProfileReadErrorKind.SessionExpired, http200, ByteSize.From(PlainLong.From(2_219)), null).ToSnapshot(mq);
+        Check(!deadRow.Ok.Value && deadRow.FieldsJson is null,
             "a failed read maps to FieldsJson=NULL even though the caller supplied field values");
-        Check(deadRow.ErrorKind == "session_expired", "the failure kind survives the mapping for the UI to name");
+        Check(deadRow.ErrorKind == ProfileReadErrorKind.SessionExpired, "the failure kind survives the mapping for the UI to name");
 
         // An "ok" answer that found nothing is not a profile: it must degrade to parse_empty rather
         // than write an empty-but-successful row the projection would read as a real profile.
         var nothingRow = new ProfileReadResult(
-            true, new Dictionary<string, string?>(StringComparer.Ordinal), null, 200, 500, 1).ToSnapshot(mq);
-        Check(!nothingRow.Ok && nothingRow.ErrorKind == "parse_empty",
+            PlainBool.True, new Dictionary<ProfileCanonKey, PlainString?>(), null, http200, ByteSize.From(PlainLong.From(500)), PositiveInt.From(PlainInt.From(1))).ToSnapshot(mq);
+        Check(!nothingRow.Ok.Value && nothingRow.ErrorKind == ProfileReadErrorKind.ParseEmpty,
             "an ok read with zero fields becomes a parse_empty failure, not an empty success");
 
-        long mappedGood = repo.InsertAsync(goodRow).GetAwaiter().GetResult().Value;
+        long mappedGood = repo.InsertAsync(goodRow).GetAwaiter().GetResult().Value.Primitive.Value;
         repo.InsertAsync(nothingRow).GetAwaiter().GetResult();
         repo.InsertAsync(deadRow).GetAwaiter().GetResult();
         var surviving = repo.GetLatestOkAsync(mq).GetAwaiter().GetResult().Value;
-        Check(surviving is not null && surviving.Id == mappedGood,
-            $"the two later failures cannot displace the earlier good read (got id={surviving?.Id})");
+        Check(surviving is not null && surviving.Id.Primitive.Value == mappedGood,
+            $"the two later failures cannot displace the earlier good read (got id={surviving?.Id.Primitive.Value})");
         Check(StoredFieldsJson(dbPath, mappedGood) is not null, "the good mapped row kept its fields on disk");
 
         // Writer and reader must agree: this is the exact pair dev115's parser and dev116's runner
         // produce, and the canon judges whatever this call returns.
         var parsedBack = ProfileFacts.ParseScrapedFields(surviving!.FieldsJson);
-        Check(parsedBack.TryGetValue("completion_rate", out var completion) && completion == "جيد جدًا",
+        Check(parsedBack.TryGetValue(ProfileCanonKey.From(PlainString.From("completion_rate")), out var completion) && completion?.Value == "جيد جدًا",
             $"the band word round-trips through the writer and reader (got «{completion}»)");
-        Check(parsedBack.TryGetValue("rating", out var ratingBack) && ratingBack == "0",
+        Check(parsedBack.TryGetValue(ProfileCanonKey.From(PlainString.From("rating")), out var ratingBack) && ratingBack?.Value == "0",
             "an answered-but-zero rating survives as an answer, not as an absence");
-        Check(parsedBack.TryGetValue("skills", out var skillsBack) && skillsBack == "a, b, c",
+        Check(parsedBack.TryGetValue(ProfileCanonKey.From(PlainString.From("skills")), out var skillsBack) && skillsBack?.Value == "a, b, c",
             $"the flattened skill list comes back intact (got «{skillsBack}»)");
-        Check(!parsedBack.ContainsKey("bio") || parsedBack["bio"] is null,
+        var bioKey = ProfileCanonKey.From(PlainString.From("bio"));
+        Check(!parsedBack.ContainsKey(bioKey) || parsedBack[bioKey] is null,
             "a null field stays unfilled rather than reading as an answer");
     }
 
@@ -1000,25 +1030,45 @@ internal static class Program
     {
         Console.WriteLine("== v4 performers: composite (source, key) isolation + upsert ==");
         File.Delete(dbPath);
-        var factory = new SqliteConnectionFactory(dbPath);
+        var factory = new SqliteConnectionFactory(FilePathBrand.From(PlainString.From(dbPath)));
         using (factory.CreateConnection()) { } // schema at v6
         var repo = new PerformerRepository(factory);
 
-        var sameKey = "12345"; // a Mostaql username that equals a Nafezly numeric id as a string
-        repo.UpsertAsync(new Performer { Source = SourceId.From(PlainString.From("mostaql")), PerformerKey = sameKey, DisplayName = "Mostaql Joe", Rating = 4.8, CompletionRate = 92.0, LivePresence = "\u0645\u062a\u0635\u0644 \u0627\u0644\u0622\u0646" }).GetAwaiter().GetResult();
-        repo.UpsertAsync(new Performer { Source = SourceId.From(PlainString.From("nafezly")), PerformerKey = sameKey, DisplayName = "Nafezly Joe", Rating = 3.1 }).GetAwaiter().GetResult();
+        var sameKey = PerformerKey.From(PlainString.From("12345")); // a Mostaql username that equals a Nafezly numeric id as a string
+        repo.UpsertAsync(new Performer
+        {
+            Source = SourceId.From(PlainString.From("mostaql")),
+            PerformerKey = sameKey,
+            DisplayName = PlainString.From("Mostaql Joe"),
+            Rating = RatingScore.From(PlainDouble.From(4.8)),
+            CompletionRate = PercentageDecimal.From(PlainDecimal.From(92.0m)),
+            LivePresence = NonEmptyString.From(PlainString.From("\u0645\u062a\u0635\u0644 \u0627\u0644\u0622\u0646")),
+        }).GetAwaiter().GetResult();
+        repo.UpsertAsync(new Performer
+        {
+            Source = SourceId.From(PlainString.From("nafezly")),
+            PerformerKey = sameKey,
+            DisplayName = PlainString.From("Nafezly Joe"),
+            Rating = RatingScore.From(PlainDouble.From(3.1)),
+        }).GetAwaiter().GetResult();
 
         var mq = repo.GetByKeyAsync(SourceId.From(PlainString.From("mostaql")), sameKey).GetAwaiter().GetResult().Value;
         var nf = repo.GetByKeyAsync(SourceId.From(PlainString.From("nafezly")), sameKey).GetAwaiter().GetResult().Value;
-        Check(mq is not null && nf is not null && mq.DisplayName == "Mostaql Joe" && nf.DisplayName == "Nafezly Joe",
+        Check(mq is not null && nf is not null && mq.DisplayName.Value == "Mostaql Joe" && nf.DisplayName.Value == "Nafezly Joe",
             "identical key strings stay two distinct per-source rows (no cross-source overwrite)");
-        Check(mq!.CompletionRate == 92.0 && mq.LivePresence is not null && nf!.CompletionRate is null,
+        Check(mq!.CompletionRate?.Value == 92.0m && mq.LivePresence is not null && nf!.CompletionRate is null,
             "each source keeps its own fields");
 
         // Upsert same (source,key): stats refresh, identity kept, row count unchanged.
-        repo.UpsertAsync(new Performer { Source = SourceId.From(PlainString.From("mostaql")), PerformerKey = sameKey, DisplayName = "IGNORED-IDENTITY", Rating = 5.0 }).GetAwaiter().GetResult();
+        repo.UpsertAsync(new Performer
+        {
+            Source = SourceId.From(PlainString.From("mostaql")),
+            PerformerKey = sameKey,
+            DisplayName = PlainString.From("IGNORED-IDENTITY"),
+            Rating = RatingScore.From(PlainDouble.From(5.0)),
+        }).GetAwaiter().GetResult();
         var mq2 = repo.GetByKeyAsync(SourceId.From(PlainString.From("mostaql")), sameKey).GetAwaiter().GetResult().Value;
-        Check(mq2 is not null && mq2.Rating == 5.0 && mq2.DisplayName == "Mostaql Joe" && mq2.ProfileUrl == mq.ProfileUrl,
+        Check(mq2 is not null && mq2.Rating?.Primitive.Value == 5.0 && mq2.DisplayName.Value == "Mostaql Joe" && mq2.ProfileUrl == mq.ProfileUrl,
             "upsert refreshes stats but not identity, and does not duplicate (composite conflict)");
         Check(repo.ListBySourceAsync(SourceId.From(PlainString.From("mostaql"))).GetAwaiter().GetResult().Value!.Count == 1,
             "nafezly row never appears in a mostaql listing (per-source read scoping)");
@@ -1031,41 +1081,48 @@ internal static class Program
     {
         Console.WriteLine("== v4 user_profile: structured tags + per-source atomic write ==");
         File.Delete(dbPath);
-        var factory = new SqliteConnectionFactory(dbPath);
+        var factory = new SqliteConnectionFactory(FilePathBrand.From(PlainString.From(dbPath)));
         using (factory.CreateConnection()) { }
         var repo = new UserProfileRepository(factory);
         var mq = SourceId.From(PlainString.From("mostaql"));
         var nf = SourceId.From(PlainString.From("nafezly"));
 
+        static ProfileTag Tag(string slug, string name) =>
+            new(NonEmptyString.From(PlainString.From(slug)), NonEmptyString.From(PlainString.From(name)));
+
         repo.UpsertAsync(new UserProfile
         {
             Source = mq,
-            Username = "amr",
-            TargetBand = "25-50",
-            UsualSpeedDays = 5,
-            Skills = [new ProfileTag("python", "Python"), new ProfileTag("design", "تصميم")],
-            Interests = [new ProfileTag("ai", "ذكاء اصطناعي")],
-            CompletenessMissing = ["portfolio", "certification"],
+            Username = NonEmptyString.From(PlainString.From("amr")),
+            TargetBand = NonEmptyString.From(PlainString.From("25-50")),
+            UsualSpeedDays = DurationDays.From(PlainInt.From(5)),
+            Skills = [Tag("python", "Python"), Tag("design", "تصميم")],
+            Interests = [Tag("ai", "ذكاء اصطناعي")],
+            CompletenessMissing = [ProfileCanonKey.From(PlainString.From("portfolio")), ProfileCanonKey.From(PlainString.From("certification"))],
         }).GetAwaiter().GetResult();
-        repo.UpsertAsync(new UserProfile { Source = nf, TargetBand = "10-25", Skills = [new ProfileTag("excel", "Excel")] })
-            .GetAwaiter().GetResult();
+        repo.UpsertAsync(new UserProfile
+        {
+            Source = nf,
+            TargetBand = NonEmptyString.From(PlainString.From("10-25")),
+            Skills = [Tag("excel", "Excel")],
+        }).GetAwaiter().GetResult();
 
         var p = repo.GetAsync(mq).GetAwaiter().GetResult().Value;
         Check(p is not null && p.Skills.Count == 2 && p.Interests.Count == 1,
             "skills/interests come back as structured rows, not a parsed string");
-        Check(p is not null && p.CompletenessMissing.Count == 2 && p.UsualSpeedDays == 5 && p.TargetBand == "25-50",
+        Check(p is not null && p.CompletenessMissing.Count == 2 && p.UsualSpeedDays?.Primitive.Value == 5 && p.TargetBand?.Value == "25-50",
             "manual facts + maturity list round-trip");
 
         var pn = repo.GetAsync(nf).GetAwaiter().GetResult().Value;
-        Check(pn is not null && pn.Skills.Count == 1 && pn.Skills[0].Slug == "excel" && pn.Interests.Count == 0,
+        Check(pn is not null && pn.Skills.Count == 1 && pn.Skills[0].Slug.Value == "excel" && pn.Interests.Count == 0,
             "nafezly profile is its own record; a mostaql write left it intact");
 
         // Re-write mostaql with different skills: tags REPLACE (no accumulation), nafezly untouched.
-        repo.UpsertAsync(new UserProfile { Source = mq, Skills = [new ProfileTag("flutter", "Flutter")] }).GetAwaiter().GetResult();
+        repo.UpsertAsync(new UserProfile { Source = mq, Skills = [Tag("flutter", "Flutter")] }).GetAwaiter().GetResult();
         var p2 = repo.GetAsync(mq).GetAwaiter().GetResult().Value;
-        Check(p2 is not null && p2.Skills.Count == 1 && p2.Skills[0].Slug == "flutter",
+        Check(p2 is not null && p2.Skills.Count == 1 && p2.Skills[0].Slug.Value == "flutter",
             "re-write replaces the skill set rather than appending");
-        Check(repo.GetAsync(nf).GetAwaiter().GetResult().Value!.Skills[0].Slug == "excel",
+        Check(repo.GetAsync(nf).GetAwaiter().GetResult().Value!.Skills[0].Slug.Value == "excel",
             "the mostaql re-write did not touch nafezly tags (per-source transaction)");
 
         // The parity harness's cleanup path deletes by source, so a mostaql purge must leave nafezly's
@@ -1074,7 +1131,7 @@ internal static class Program
         Check(repo.GetAsync(mq).GetAwaiter().GetResult().Value is null,
             "DeleteAsync removes the profile it was asked to remove");
         var afterDelete = repo.GetAsync(nf).GetAwaiter().GetResult().Value;
-        Check(afterDelete is not null && afterDelete.Skills.Count == 1 && afterDelete.Skills[0].Slug == "excel",
+        Check(afterDelete is not null && afterDelete.Skills.Count == 1 && afterDelete.Skills[0].Slug.Value == "excel",
             "a mostaql profile delete left nafezly's row and tags untouched");
     }
 
@@ -1088,54 +1145,59 @@ internal static class Program
     {
         Console.WriteLine("== v4 project_bidders: replace-scoped by source AND project ==");
         File.Delete(dbPath);
-        var factory = new SqliteConnectionFactory(dbPath);
+        var factory = new SqliteConnectionFactory(FilePathBrand.From(PlainString.From(dbPath)));
         using (factory.CreateConnection()) { }
         var repo = new ProjectBidderRepository(factory);
         var mq = SourceId.From(PlainString.From("mostaql"));
         var nf = SourceId.From(PlainString.From("nafezly"));
 
+        var site56540 = SiteProjectId.From(PlainLong.From(56540));
+        var site57334 = SiteProjectId.From(PlainLong.From(57334));
+        var perf318530 = PerformerKey.From(PlainString.From("318530"));
+        var perfUnresolved = PerformerKey.From(PlainString.From(ProjectBidder.UnresolvedKeyPrefix.Value + "422149"));
+
         // The two sources carry the SAME site project number and the SAME performer key on purpose:
         // only the source column can tell them apart (§1 I2 — band disjointness is not the guard).
-        repo.ReplaceForProjectAsync(mq, 56540,
+        repo.ReplaceForProjectAsync(mq, site56540,
             [
-                new ProjectBidder { Source = mq, SiteProjectId = 56540, PerformerKey = "318530", DisplayName = "أحمد" },
-                new ProjectBidder { Source = mq, SiteProjectId = 56540, PerformerKey = "offer:422149", DisplayName = "محمود" },
+                new ProjectBidder { Source = mq, SiteProjectId = site56540, PerformerKey = perf318530, DisplayName = NonEmptyString.From(PlainString.From("أحمد")) },
+                new ProjectBidder { Source = mq, SiteProjectId = site56540, PerformerKey = perfUnresolved, DisplayName = NonEmptyString.From(PlainString.From("محمود")) },
             ]).GetAwaiter().GetResult();
-        repo.ReplaceForProjectAsync(nf, 56540,
-            [new ProjectBidder { Source = nf, SiteProjectId = 56540, PerformerKey = "318530", DisplayName = "Ahmed Waleed", BidText = "نص العرض" }])
+        repo.ReplaceForProjectAsync(nf, site56540,
+            [new ProjectBidder { Source = nf, SiteProjectId = site56540, PerformerKey = perf318530, DisplayName = NonEmptyString.From(PlainString.From("Ahmed Waleed")), BidText = NonEmptyString.From(PlainString.From("نص العرض")) }])
             .GetAwaiter().GetResult();
 
-        var mostaql = repo.GetForProjectAsync(mq, 56540).GetAwaiter().GetResult().Value;
-        var nafezly = repo.GetForProjectAsync(nf, 56540).GetAwaiter().GetResult().Value;
+        var mostaql = repo.GetForProjectAsync(mq, site56540).GetAwaiter().GetResult().Value;
+        var nafezly = repo.GetForProjectAsync(nf, site56540).GetAwaiter().GetResult().Value;
         Check(mostaql.Count == 2 && nafezly.Count == 1,
             $"same site project id + same performer id stay two rows, one per source (mq={mostaql.Count} nf={nafezly.Count})");
         Check(mostaql.All(b => b.Source == mq) && nafezly.All(b => b.Source == nf),
             "each source reads only its own bidder rows");
-        Check(mostaql.Count(b => !b.IsResolvedIdentity) == 1,
+        Check(mostaql.Count(b => !b.IsResolvedIdentity.Value) == 1,
             "the unresolved-identity marker survives the round trip");
         Check(nafezly[0].BidAmount is null && nafezly[0].DeliveredDays is null,
             "a missing price stays missing, never zero");
 
         // Re-crawl finds fewer offers: the stale row must go, and the other source must not notice.
-        repo.ReplaceForProjectAsync(mq, 56540,
-            [new ProjectBidder { Source = mq, SiteProjectId = 56540, PerformerKey = "318530", DisplayName = "أحمد" }])
+        repo.ReplaceForProjectAsync(mq, site56540,
+            [new ProjectBidder { Source = mq, SiteProjectId = site56540, PerformerKey = perf318530, DisplayName = NonEmptyString.From(PlainString.From("أحمد")) }])
             .GetAwaiter().GetResult();
-        Check(repo.GetForProjectAsync(mq, 56540).GetAwaiter().GetResult().Value.Count == 1,
+        Check(repo.GetForProjectAsync(mq, site56540).GetAwaiter().GetResult().Value.Count == 1,
             "a re-crawl replaces the set instead of appending");
-        Check(repo.GetForProjectAsync(nf, 56540).GetAwaiter().GetResult().Value.Count == 1,
+        Check(repo.GetForProjectAsync(nf, site56540).GetAwaiter().GetResult().Value.Count == 1,
             "the mostaql re-crawl left nafezly's bidder row standing");
 
         // A different project on the same source is a different set, even with the same performer id.
-        repo.ReplaceForProjectAsync(mq, 57334,
-            [new ProjectBidder { Source = mq, SiteProjectId = 57334, PerformerKey = "318530" }]).GetAwaiter().GetResult();
-        Check(repo.GetForProjectAsync(mq, 57334).GetAwaiter().GetResult().Value.Count == 1
-            && repo.GetForProjectAsync(mq, 56540).GetAwaiter().GetResult().Value.Count == 1,
+        repo.ReplaceForProjectAsync(mq, site57334,
+            [new ProjectBidder { Source = mq, SiteProjectId = site57334, PerformerKey = perf318530 }]).GetAwaiter().GetResult();
+        Check(repo.GetForProjectAsync(mq, site57334).GetAwaiter().GetResult().Value.Count == 1
+            && repo.GetForProjectAsync(mq, site56540).GetAwaiter().GetResult().Value.Count == 1,
             "the same bidder on two projects is two rows, and neither project loses its own");
     }
 
     private static long CountSource(string dbPath, string source)
     {
-        using var c = new SqliteConnectionFactory(dbPath).CreateConnection();
+        using var c = new SqliteConnectionFactory(FilePathBrand.From(PlainString.From(dbPath))).CreateConnection();
         using var cmd = c.CreateCommand();
         cmd.CommandText = "SELECT COUNT(*) FROM profile_snapshots WHERE source_id = @s;";
         cmd.Parameters.AddWithValue("@s", source);
@@ -1144,7 +1206,7 @@ internal static class Program
 
     private static string? StoredFieldsJson(string dbPath, long id)
     {
-        using var c = new SqliteConnectionFactory(dbPath).CreateConnection();
+        using var c = new SqliteConnectionFactory(FilePathBrand.From(PlainString.From(dbPath))).CreateConnection();
         using var cmd = c.CreateCommand();
         cmd.CommandText = "SELECT fields_json FROM profile_snapshots WHERE id = @id;";
         cmd.Parameters.AddWithValue("@id", id);

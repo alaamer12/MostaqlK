@@ -2,9 +2,11 @@ namespace MostaqlK.Core.Diagnostics;
 
 using System.Globalization;
 using MostaqlK.Core.Primitives;
+using MostaqlK.Types.Brands;
+using MostaqlK.Types.Primitives;
 
 /// <summary>One distinct fault line, as the dead process recorded it.</summary>
-public readonly record struct FaultSummary(string Checkpoint, string ExceptionType, string Message, int Count);
+public readonly record struct FaultSummary(NonEmptyString Checkpoint, PlainString ExceptionType, PlainString Message, PositiveInt Count);
 
 /// <summary>
 /// Pulls the CAUSE out of a dead instance's own interaction log: the last distinct
@@ -17,27 +19,28 @@ public readonly record struct FaultSummary(string Checkpoint, string ExceptionTy
 /// </summary>
 public static class CrashCauseDigest
 {
-    public const int DefaultTailBytes = 256 * 1024;
-    public const int MaxTailBytes = 1024 * 1024;
-    public const int MaxLines = 4000;
-    public const int MessageTrim = 200;
+    public static readonly PositiveInt DefaultTailBytes = PositiveInt.From(PlainInt.From(256 * 1024));
+    public static readonly PositiveInt MaxTailBytes = PositiveInt.From(PlainInt.From(1024 * 1024));
+    public static readonly PositiveInt MaxLines = PositiveInt.From(PlainInt.From(4000));
+    public static readonly PositiveInt MessageTrim = PositiveInt.From(PlainInt.From(200));
 
     /// <summary>
     /// Reads at most <paramref name="maxBytes"/> from the END of the file (a shared log can be
     /// hundreds of KB and every instance of the channel appends to it — never read it whole).
-    /// The first possibly-partial line is discarded. Returns "" for a missing/unreadable file.
+    /// The first possibly-partial line is discarded. Returns empty for a missing/unreadable file.
     /// </summary>
-    public static IReadOnlyList<string> ReadBoundedTail(string path, int maxBytes)
+    public static IReadOnlyList<PlainString> ReadBoundedTail(FilePathBrand path, PositiveInt maxBytes)
     {
-        var cap = Math.Clamp(maxBytes, 1, MaxTailBytes);
+        var cap = Math.Clamp(maxBytes.Value, 1, MaxTailBytes.Value);
         try
         {
-            if (!File.Exists(path))
+            var rawPath = path.Primitive.Value;
+            if (!File.Exists(rawPath))
             {
-                return Array.Empty<string>();
+                return Array.Empty<PlainString>();
             }
 
-            using var fs = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
+            using var fs = new FileStream(rawPath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
             var take = (long)Math.Min(cap, fs.Length);
             fs.Seek(fs.Length - take, SeekOrigin.Begin);
             using var reader = new StreamReader(fs);
@@ -55,18 +58,18 @@ public static class CrashCauseDigest
                 end--;
             }
 
-            var kept = Math.Max(0, end - MaxLines);
-            var result = new List<string>(end - kept);
+            var kept = Math.Max(0, end - MaxLines.Value);
+            var result = new List<PlainString>(end - kept);
             for (var i = kept; i < end; i++)
             {
-                result.Add(lines[i].TrimEnd('\r'));
+                result.Add(PlainString.From(lines[i].TrimEnd('\r')));
             }
 
             return result;
         }
         catch
         {
-            return Array.Empty<string>();
+            return Array.Empty<PlainString>();
         }
     }
 
@@ -77,57 +80,66 @@ public static class CrashCauseDigest
     /// foreign formats) are skipped, never guessed at.
     /// </summary>
     public static IReadOnlyList<FaultSummary> Extract(
-        IEnumerable<string> lines,
-        int pid,
-        DateTime fromUtc,
-        DateTime toUtc,
-        int maxDistinct = 3)
+        IEnumerable<PlainString> lines,
+        NonNegativeInt pid,
+        UtcTimestamp fromUtc,
+        UtcTimestamp toUtc,
+        PositiveInt? maxDistinct = null)
     {
         ArgumentNullException.ThrowIfNull(lines);
 
+        var cap = maxDistinct?.Value ?? 3;
+        var from = fromUtc.Primitive.Value;
+        var to = toUtc.Primitive.Value;
         var found = new List<FaultSummary>();
         foreach (var line in lines.Reverse())
         {
-            if (!TryParse(line, out var ts, out var linePid, out var kind, out var checkpoint, out var exceptionPart))
+            if (!TryParse(line, out var ts, out var linePid, out var kind, out var checkpoint, out var exceptionPart).Value)
             {
                 continue;
             }
 
-            if (kind != "FAULT" || linePid != pid)
+            if (kind.Value != "FAULT" || linePid.Value != pid.Value)
             {
                 continue;
             }
 
-            var utc = ts.ToUniversalTime();
-            if (utc < fromUtc || utc > toUtc)
+            var utc = ts.Primitive.Value;
+            if (utc < from || utc > to)
             {
                 continue;
             }
 
+            var exText = exceptionPart.Value;
             string type = "";
-            string message = exceptionPart;
-            var colon = exceptionPart.IndexOf(": ", StringComparison.Ordinal);
+            string message = exText;
+            var colon = exText.IndexOf(": ", StringComparison.Ordinal);
             if (colon > 0)
             {
-                type = exceptionPart[..colon];
-                message = exceptionPart[(colon + 2)..];
+                type = exText[..colon];
+                message = exText[(colon + 2)..];
             }
 
-            if (message.Length > MessageTrim)
+            if (message.Length > MessageTrim.Value)
             {
-                message = message[..MessageTrim] + "…";
+                message = message[..MessageTrim.Value] + "…";
             }
 
-            var index = found.FindIndex(f => f.Checkpoint == checkpoint && f.ExceptionType == type && f.Message == message);
+            var typePlain = PlainString.From(type);
+            var messagePlain = PlainString.From(message);
+            var index = found.FindIndex(f =>
+                string.Equals(f.Checkpoint.Value, checkpoint.Value, StringComparison.Ordinal)
+                && f.ExceptionType.EqualsOrdinal(typePlain)
+                && f.Message.EqualsOrdinal(messagePlain));
             if (index >= 0)
             {
                 var f = found[index];
-                found[index] = f with { Count = f.Count + 1 };
+                found[index] = f with { Count = PositiveInt.From(PlainInt.From(f.Count.Value + 1)) };
                 continue;
             }
 
-            found.Add(new FaultSummary(checkpoint, type, message, 1));
-            if (found.Count >= maxDistinct)
+            found.Add(new FaultSummary(checkpoint, typePlain, messagePlain, PositiveInt.From(PlainInt.From(1))));
+            if (found.Count >= cap)
             {
                 break;
             }
@@ -139,57 +151,64 @@ public static class CrashCauseDigest
     /// <summary>
     /// Parses the exact <c>InteractionLogger</c> line shape:
     /// <c>{ DateTimeOffset:O } | pid=N | KIND | checkpoint [| variant=V | data=… | exception=Type: msg]</c>.
-    /// Timestamps are LOCAL-with-offset in the file; comparisons stay in UTC via <see cref="DateTimeOffset.ToUniversalTime"/>.
+    /// Timestamps are LOCAL-with-offset in the file; comparisons stay in UTC via <see cref="UtcTimestamp"/>.
     /// </summary>
-    public static bool TryParse(
-        string line,
-        out DateTimeOffset timestamp,
-        out int pid,
-        out string kind,
-        out string checkpoint,
-        out string exceptionPart)
+    public static PlainBool TryParse(
+        PlainString line,
+        out UtcTimestamp timestamp,
+        out NonNegativeInt pid,
+        out NonEmptyString kind,
+        out NonEmptyString checkpoint,
+        out PlainString exceptionPart)
     {
         timestamp = default;
-        pid = 0;
-        kind = "";
-        checkpoint = "";
-        exceptionPart = "";
+        pid = NonNegativeInt.Zero;
+        kind = default;
+        checkpoint = default;
+        exceptionPart = PlainString.Empty;
 
-        if (string.IsNullOrWhiteSpace(line))
+        if (line.IsNullOrWhiteSpace)
         {
-            return false;
+            return PlainBool.False;
         }
 
-        var parts = line.Split(" | ", StringSplitOptions.None);
+        var parts = line.Value.Split(" | ", StringSplitOptions.None);
         if (parts.Length < 4)
         {
-            return false;
+            return PlainBool.False;
         }
 
         // The timestamp must parse strictly: a continuation line (an embedded newline from a
         // multi-line exception message) starts with arbitrary text and must fall out here, not
         // be guessed at. The "O" round-trip format never contains " | ", so field splitting is safe.
-        if (!CanonicalTimestamp.TryParseExactOffset(parts[0], out timestamp))
+        if (!CanonicalTimestamp.TryParseExactOffset(parts[0], out var dto))
         {
-            return false;
+            return PlainBool.False;
         }
 
-        if (!parts[1].StartsWith("pid=", StringComparison.Ordinal) || !int.TryParse(parts[1].AsSpan(4), out pid))
+        if (!parts[1].StartsWith("pid=", StringComparison.Ordinal)
+            || !int.TryParse(parts[1].AsSpan(4), out var rawPid)
+            || !NonNegativeInt.TryFrom(PlainInt.From(rawPid), out pid))
         {
-            return false;
+            return PlainBool.False;
         }
 
-        kind = parts[2];
-        checkpoint = parts[3];
+        if (!NonEmptyString.TryFrom(PlainString.From(parts[2]), out kind)
+            || !NonEmptyString.TryFrom(PlainString.From(parts[3]), out checkpoint))
+        {
+            return PlainBool.False;
+        }
+
+        timestamp = UtcTimestamp.From(UtcInstant.From(dto.ToUniversalTime()));
         foreach (var part in parts)
         {
             if (part.StartsWith("exception=", StringComparison.Ordinal))
             {
-                exceptionPart = part["exception=".Length..];
+                exceptionPart = PlainString.From(part["exception=".Length..]);
             }
         }
 
-        return true;
+        return PlainBool.True;
     }
 
     /// <summary>
@@ -198,21 +217,22 @@ public static class CrashCauseDigest
     /// the digest). Version folders are the digit-prefixed entries of the channel root — the same
     /// convention <c>LogDirectoryPurger.PruneSiblingVersions</c> relies on.
     /// </summary>
-    public static string? ResolveLogPath(string channelRoot, string? versionTag, DateTime crashLocalDate)
+    public static FilePathBrand? ResolveLogPath(FilePathBrand channelRoot, VersionTag? versionTag, UtcTimestamp crashLocalDate)
     {
         try
         {
-            var day = crashLocalDate.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
-            if (!string.IsNullOrWhiteSpace(versionTag))
+            var rootPath = channelRoot.Primitive.Value;
+            var day = crashLocalDate.Primitive.Value.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+            if (versionTag is { } tag)
             {
-                var direct = Path.Combine(channelRoot, versionTag, "log", day);
+                var direct = Path.Combine(rootPath, tag.Primitive.Value, "log", day);
                 if (Directory.Exists(direct))
                 {
-                    return direct;
+                    return FilePathBrand.From(PlainString.From(direct));
                 }
             }
 
-            if (!Directory.Exists(channelRoot))
+            if (!Directory.Exists(rootPath))
             {
                 return null;
             }
@@ -221,7 +241,7 @@ public static class CrashCauseDigest
             // ordinal on the name is not a reliable sort; write time of the log dir is).
             string? best = null;
             DateTime bestWrite = default;
-            foreach (var dir in Directory.GetDirectories(channelRoot))
+            foreach (var dir in Directory.GetDirectories(rootPath))
             {
                 var name = Path.GetFileName(dir);
                 if (name.Length == 0 || !char.IsAsciiDigit(name[0]))
@@ -243,7 +263,7 @@ public static class CrashCauseDigest
                 }
             }
 
-            return best;
+            return best is null ? null : FilePathBrand.From(PlainString.From(best));
         }
         catch
         {

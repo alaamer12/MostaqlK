@@ -101,11 +101,11 @@ public readonly partial record struct CapabilityId
             : null;
 
     /// <summary>Returns <see langword="true"/> when this capability sits strictly below <paramref name="ancestor"/>.</summary>
-    public bool IsChildOf(CapabilityId ancestor)
+    public PlainBool IsChildOf(CapabilityId ancestor)
     {
         if (_primitive == default || ancestor._primitive == default)
         {
-            return false;
+            return PlainBool.False;
         }
 
         CapabilityId? cursor = Parent;
@@ -113,13 +113,13 @@ public readonly partial record struct CapabilityId
         {
             if (parent == ancestor)
             {
-                return true;
+                return PlainBool.True;
             }
 
             cursor = parent.Parent;
         }
 
-        return false;
+        return PlainBool.False;
     }
 
     /// <inheritdoc />

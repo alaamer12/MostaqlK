@@ -1,11 +1,14 @@
 using MostaqlK.Admin.Persistence;
 using MostaqlK.Core.Sources;
 using MostaqlK.Types.Brands;
+using MostaqlK.Types.Primitives;
 
 namespace MostaqlK.Admin.Tests;
 
 public sealed class SettingsPersistenceTests
 {
+    private static SettingKey Key(string raw) => SettingKey.From(PlainString.From(raw));
+
     [Fact]
     public void Failed_temp_write_does_not_publish_the_candidate_values()
     {
@@ -15,9 +18,9 @@ public sealed class SettingsPersistenceTests
         {
             var settings = new JsonSettingsRepository(Path.Combine(blockerPath, "settings.json"));
 
-            Assert.ThrowsAny<IOException>(() => settings.SetGlobal("poll", 30));
+            Assert.ThrowsAny<IOException>(() => settings.SetGlobal(Key("poll"), 30));
 
-            Assert.Equal(10, settings.GetGlobal("poll", 10));
+            Assert.Equal(10, settings.GetGlobal(Key("poll"), 10));
             Assert.Equal("not-a-directory", File.ReadAllText(blockerPath));
         }
         finally
@@ -33,17 +36,17 @@ public sealed class SettingsPersistenceTests
         try
         {
             var settings = new JsonSettingsRepository(path);
-            settings.SetGlobal("poll", 10);
+            settings.SetGlobal(Key("poll"), 10);
 
             using var blocker = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.None);
-            var saveError = Record.Exception(() => settings.Set(SourceId.Mostaql, "poll", 30));
+            var saveError = Record.Exception(() => settings.Set(SourceId.Mostaql, Key("poll"), 30));
             Assert.True(saveError is IOException or UnauthorizedAccessException,
                 $"Expected the locked target file to reject replacement, but got {saveError?.GetType().Name ?? "no exception"}.");
-            Assert.Equal(10, settings.Get(SourceId.Mostaql, "poll", -1));
+            Assert.Equal(10, settings.Get(SourceId.Mostaql, Key("poll"), -1));
             blocker.Dispose();
 
             var reloaded = new JsonSettingsRepository(path);
-            Assert.Equal(10, reloaded.Get(SourceId.Mostaql, "poll", -1));
+            Assert.Equal(10, reloaded.Get(SourceId.Mostaql, Key("poll"), -1));
         }
         finally
         {
@@ -61,13 +64,13 @@ public sealed class SettingsPersistenceTests
         {
             var settings = new JsonSettingsRepository(path);
 
-            var readError = Assert.Throws<IOException>(() => settings.GetGlobal("poll", 30));
+            var readError = Assert.Throws<IOException>(() => settings.GetGlobal(Key("poll"), 30));
             Assert.Contains("poll", readError.Message);
-            Assert.Throws<IOException>(() => settings.SetGlobal("poll", 60));
+            Assert.Throws<IOException>(() => settings.SetGlobal(Key("poll"), 60));
             Assert.Equal(corrupt, File.ReadAllText(path));
 
             var reloaded = new JsonSettingsRepository(path);
-            Assert.Throws<IOException>(() => reloaded.GetGlobal("poll", 30));
+            Assert.Throws<IOException>(() => reloaded.GetGlobal(Key("poll"), 30));
             Assert.Equal(corrupt, File.ReadAllText(path));
         }
         finally
@@ -83,26 +86,26 @@ public sealed class SettingsPersistenceTests
         try
         {
             var settings = new JsonSettingsRepository(path);
-            settings.SetGlobal("committed", 1);
+            settings.SetGlobal(Key("committed"), 1);
 
             using var blocker = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.None);
-            var saveError = Record.Exception(() => settings.SetGlobal("transient", 2));
+            var saveError = Record.Exception(() => settings.SetGlobal(Key("transient"), 2));
             Assert.True(saveError is IOException or UnauthorizedAccessException,
                 $"Expected the locked target file to reject replacement, but got {saveError?.GetType().Name ?? "no exception"}.");
 
-            Assert.Equal(1, settings.GetGlobal("committed", -1));
-            Assert.Equal(-1, settings.GetGlobal("transient", -1));
+            Assert.Equal(1, settings.GetGlobal(Key("committed"), -1));
+            Assert.Equal(-1, settings.GetGlobal(Key("transient"), -1));
             blocker.Dispose();
 
             var reloaded = new JsonSettingsRepository(path);
-            Assert.Equal(1, reloaded.GetGlobal("committed", -1));
-            Assert.Equal(-1, reloaded.GetGlobal("transient", -1));
+            Assert.Equal(1, reloaded.GetGlobal(Key("committed"), -1));
+            Assert.Equal(-1, reloaded.GetGlobal(Key("transient"), -1));
 
-            settings.SetGlobal("later", 3);
+            settings.SetGlobal(Key("later"), 3);
             reloaded = new JsonSettingsRepository(path);
-            Assert.Equal(1, reloaded.GetGlobal("committed", -1));
-            Assert.Equal(-1, reloaded.GetGlobal("transient", -1));
-            Assert.Equal(3, reloaded.GetGlobal("later", -1));
+            Assert.Equal(1, reloaded.GetGlobal(Key("committed"), -1));
+            Assert.Equal(-1, reloaded.GetGlobal(Key("transient"), -1));
+            Assert.Equal(3, reloaded.GetGlobal(Key("later"), -1));
             Assert.Empty(Directory.GetFiles(
                 Path.GetDirectoryName(path)!,
                 Path.GetFileName(path) + ".*.tmp"));

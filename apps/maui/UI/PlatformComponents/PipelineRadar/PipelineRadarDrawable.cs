@@ -1,4 +1,5 @@
 using Microsoft.Maui.Graphics;
+using MostaqlK.Types.Primitives;
 
 namespace MostaqlK.UI.PlatformComponents.PipelineRadar;
 
@@ -35,12 +36,12 @@ public sealed class PipelineRadarDrawable : IDrawable
     /// <c>RequestedThemeChanged</c>; it is a plain field read in the draw loop, so switching themes
     /// costs nothing beyond one invalidation.
     /// </summary>
-    public bool IsDarkTheme { get; set; } = true;
+    public PlainBool IsDarkTheme { get; set; } = PlainBool.From(true);
 
     // The DISCOVERY ring is brand identity, not pipeline state: its dark variant is the live brand
     // palette's dark accent so a source morph re-tints it; its light variant keeps the legacy
     // deeper hue (a deliberate, value-preserved exception). Pipeline state hues are palette tokens.
-    private Color DiscoveryColor => IsDarkTheme
+    private Color DiscoveryColor => IsDarkTheme.Value
         ? MostaqlK.UI.DesignSystem.BrandTokens.BrandPalette.AccentDark
         : MostaqlK.UI.DesignSystem.Tokens.ThemeTokens.DataDiscovery;
 
@@ -86,7 +87,7 @@ public sealed class PipelineRadarDrawable : IDrawable
         var emphasis = (float)_state.DiscoveryEmphasis;
 
         // Idle: a static dashed ring with an extremely subtle ambient breath - no rotation.
-        var baseline = IsDarkTheme ? BaselineDiscoveryDark : BaselineDiscoveryLight;
+        var baseline = IsDarkTheme.Value ? BaselineDiscoveryDark : BaselineDiscoveryLight;
         var ambient = baseline + (0.05f * (float)Math.Sin(_state.AmbientPhase * 1.1));
         canvas.StrokeDashPattern = DiscoveryDash;
         canvas.StrokeSize = 1.8f + (0.6f * emphasis);
@@ -105,7 +106,7 @@ public sealed class PipelineRadarDrawable : IDrawable
         var emphasis = (float)_state.QueueEmphasis;
 
         canvas.StrokeSize = 3.4f + (1.2f * emphasis);
-        canvas.StrokeColor = QueueColor.WithAlpha((IsDarkTheme ? BaselineQueueDark : BaselineQueueLight) * dim);
+        canvas.StrokeColor = QueueColor.WithAlpha((IsDarkTheme.Value ? BaselineQueueDark : BaselineQueueLight) * dim);
         canvas.DrawCircle(cx, cy, r);
 
         var utilisation = (float)_state.QueueDisplayed;
@@ -147,7 +148,7 @@ public sealed class PipelineRadarDrawable : IDrawable
 
             // Idle: low intensity, static.
             canvas.StrokeSize = 4.5f + (1.5f * emphasis);
-            var workerBaseline = IsDarkTheme ? BaselineWorkerDark : BaselineWorkerLight;
+            var workerBaseline = IsDarkTheme.Value ? BaselineWorkerDark : BaselineWorkerLight;
             canvas.StrokeColor = color.WithAlpha(Math.Min(1f, (workerBaseline + (0.14f * emphasis)) * dim));
             DrawArcSegment(canvas, cx, cy, r, start, end);
 
@@ -198,7 +199,7 @@ public sealed class PipelineRadarDrawable : IDrawable
             }
 
             // Ease-out expansion with a linear fade.
-            var t = (float)RadarPipelineState.Ease(RadarEase.Out, pulse.Progress);
+            var t = (float)RadarPipelineState.Ease(RadarEase.Out, FiniteDouble.From(PlainDouble.From(pulse.Progress))).Value;
             var alpha = 1f - (float)pulse.Progress;
 
             if (pulse.Kind == RadarPulseKind.Detection)
@@ -281,13 +282,13 @@ public sealed class PipelineRadarDrawable : IDrawable
         }
 
         var worker = _state.FocusedWorker;
-        var token = _state.TokenOfWorker(worker);
-        var fromAngle = token?.Angle ?? RadarPipelineState.WorkerCenterAngle(worker);
+        var token = _state.TokenOfWorker(PlainInt.From(worker));
+        var fromAngle = token?.Angle ?? RadarPipelineState.WorkerCenterAngle(PlainInt.From(worker)).Value;
         var fromR = radius * (float)RadarPipelineState.QueueRadius;
         var toR = radius * (float)RadarPipelineState.WorkerRadius;
 
         Polar(cx, cy, fromR, fromAngle, out var x1, out var y1);
-        Polar(cx, cy, toR, RadarPipelineState.WorkerCenterAngle(worker), out var x2, out var y2);
+        Polar(cx, cy, toR, RadarPipelineState.WorkerCenterAngle(PlainInt.From(worker)).Value, out var x2, out var y2);
 
         var x = x1 + ((x2 - x1) * reveal);
         var y = y1 + ((y2 - y1) * reveal);

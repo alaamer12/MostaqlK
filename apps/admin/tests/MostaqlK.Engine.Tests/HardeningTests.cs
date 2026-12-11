@@ -21,8 +21,8 @@ public sealed class HardeningTests
     public void Headless_identity_is_explicit()
     {
         Assert.Equal(AppPlatform.Headless, CurrentPlatform.Current);
-        Assert.True(CurrentPlatform.IsHeadless);
-        Assert.False(CurrentPlatform.IsWindows);
+        Assert.True(CurrentPlatform.IsHeadless.Value);
+        Assert.False(CurrentPlatform.IsWindows.Value);
     }
 
     [Theory]
@@ -36,9 +36,9 @@ public sealed class HardeningTests
     [InlineData("fc00::1")]
     [InlineData("fe80::1")]
     [InlineData("2001:db8::1")]
-    public void Non_public_addresses_are_rejected(string value)
+    public void Non_public_addresses_are_rejected(string value) // boundary: xUnit MemberData supplies raw literals
     {
-        Assert.False(PublicNetworkPolicy.IsPublicAddress(IPAddress.Parse(value)));
+        Assert.False(PublicNetworkPolicy.IsPublicAddress(IPAddress.Parse(value)).Value);
     }
 
     [Fact]
@@ -47,17 +47,17 @@ public sealed class HardeningTests
         var descriptor = MostaqlSource.Instance;
         var jars = new CookieJarProvider([descriptor]);
         var cookieLoads = 0;
-        jars.For(descriptor.Id).SecureProvider = () => { cookieLoads++; return "session=secret"; };
+        jars.For(descriptor.Id).SecureProvider = () => { cookieLoads++; return SecretCookie.From(PlainString.From("session=secret")); };
         var handler = new StubHandler((_, _) => throw new InvalidOperationException("Network must not be called."));
         var factory = new StubHttpClientFactory(handler);
         var service = new AssetDownloadService(factory, new SourceRegistry([descriptor]), jars, ReadyReadiness());
-        var asset = new Asset { FileName = "brief.pdf", RawUrl = "https://mostaql.com.attacker.example/brief.pdf", RequiresAuth = true };
+        var asset = new Asset { FileName = PlainString.From("brief.pdf"), RawUrl = NonEmptyString.From(PlainString.From("https://mostaql.com.attacker.example/brief.pdf")), RequiresAuth = PlainBool.True };
 
         var result = await service.ResolveAsync(descriptor.Id, asset);
 
         Assert.Equal(AttachmentStatus.ManualDownloadRequired, result.Status);
-        Assert.Equal(0, factory.CreateCount);
-        Assert.Equal(0, handler.RequestCount);
+        Assert.Equal(0, factory.CreateCount.Value);
+        Assert.Equal(0, handler.RequestCount.Value);
         Assert.Equal(0, cookieLoads);
     }
 
@@ -66,7 +66,7 @@ public sealed class HardeningTests
     {
         var descriptor = MostaqlSource.Instance;
         var jars = new CookieJarProvider([descriptor]);
-        jars.For(descriptor.Id).SecureProvider = () => "session=secret";
+        jars.For(descriptor.Id).SecureProvider = () => SecretCookie.From(PlainString.From("session=secret"));
         string? cookie = null;
         var handler = new StubHandler((request, _) =>
         {
@@ -85,14 +85,14 @@ public sealed class HardeningTests
                 new SourceRegistry([descriptor]),
                 jars,
                 ReadyReadiness(),
-                new AssetDownloadOptions { AttachmentDirectory = directory });
-            var asset = new Asset { FileName = "../../brief.pdf", RawUrl = "https://mostaql.com/file/1", RequiresAuth = true };
+                new AssetDownloadOptions { AttachmentDirectory = FilePathBrand.From(PlainString.From(directory)) });
+            var asset = new Asset { FileName = PlainString.From("../../brief.pdf"), RawUrl = NonEmptyString.From(PlainString.From("https://mostaql.com/file/1")), RequiresAuth = PlainBool.True };
 
             var result = await service.ResolveAsync(descriptor.Id, asset);
 
             Assert.Equal(AttachmentStatus.Downloaded, result.Status);
-            Assert.Equal(directory, Path.GetDirectoryName(result.LocalPath));
-            Assert.Equal("hello", await File.ReadAllTextAsync(result.LocalPath!));
+            Assert.Equal(directory, Path.GetDirectoryName(result.LocalPath?.Primitive.Value));
+            Assert.Equal("hello", await File.ReadAllTextAsync(result.LocalPath!.Value.Primitive.Value));
             Assert.Equal("session=secret", cookie);
             Assert.Empty(Directory.GetFiles(directory, "*.part"));
         }
@@ -105,11 +105,11 @@ public sealed class HardeningTests
     [Theory]
     [InlineData(true)]
     [InlineData(false)]
-    public async Task Oversized_attachment_stream_is_rejected_for_chunked_and_false_length_responses(bool chunked)
+    public async Task Oversized_attachment_stream_is_rejected_for_chunked_and_false_length_responses(bool chunked) // boundary: xUnit InlineData supplies raw literals
     {
         var descriptor = MostaqlSource.Instance;
         var jars = new CookieJarProvider([descriptor]);
-        jars.For(descriptor.Id).SecureProvider = () => "session=secret";
+        jars.For(descriptor.Id).SecureProvider = () => SecretCookie.From(PlainString.From("session=secret"));
         string? cookie = null;
         var content = new StreamContent(new ChunkedTestStream("123456"u8.ToArray(), chunkSize: 2));
         if (chunked)
@@ -135,16 +135,16 @@ public sealed class HardeningTests
                 new SourceRegistry([descriptor]),
                 jars,
                 ReadyReadiness(),
-                new AssetDownloadOptions { MaxBytes = 4, AttachmentDirectory = directory });
-            var asset = new Asset { FileName = "brief.pdf", RawUrl = "https://mostaql.com/file/1", RequiresAuth = true };
+                new AssetDownloadOptions { MaxBytes = PositiveLong.From(PlainLong.From(4)), AttachmentDirectory = FilePathBrand.From(PlainString.From(directory)) });
+            var asset = new Asset { FileName = PlainString.From("brief.pdf"), RawUrl = NonEmptyString.From(PlainString.From("https://mostaql.com/file/1")), RequiresAuth = PlainBool.True };
 
             var result = await service.ResolveAsync(descriptor.Id, asset);
 
             Assert.Equal(AttachmentStatus.ManualDownloadRequired, result.Status);
-            Assert.Contains("download limit", result.Message, StringComparison.OrdinalIgnoreCase);
+            Assert.Contains("download limit", result.Message?.Primitive.Value, StringComparison.OrdinalIgnoreCase);
             Assert.Null(result.LocalPath);
             Assert.Equal("session=secret", cookie);
-            Assert.Equal(1, handler.RequestCount);
+            Assert.Equal(1, handler.RequestCount.Value);
             Assert.Empty(Directory.GetFiles(directory, "*", SearchOption.AllDirectories));
         }
         finally
@@ -173,15 +173,15 @@ public sealed class HardeningTests
                 new SourceRegistry([descriptor]),
                 jars,
                 ReadyReadiness(),
-                new AssetDownloadOptions { AttachmentDirectory = directory });
-            var asset = new Asset { FileName = "brief.pdf", RawUrl = "https://mostaql.com/file/1" };
+                new AssetDownloadOptions { AttachmentDirectory = FilePathBrand.From(PlainString.From(directory)) });
+            var asset = new Asset { FileName = PlainString.From("brief.pdf"), RawUrl = NonEmptyString.From(PlainString.From("https://mostaql.com/file/1")) };
 
             var download = service.ResolveAsync(descriptor.Id, asset, cancellation.Token);
             await stream.FirstRead.Task.WaitAsync(TimeSpan.FromSeconds(5));
             cancellation.Cancel();
 
             await Assert.ThrowsAnyAsync<OperationCanceledException>(() => download);
-            Assert.Equal(1, handler.RequestCount);
+            Assert.Equal(1, handler.RequestCount.Value);
             Assert.Empty(Directory.GetFiles(directory, "*", SearchOption.AllDirectories));
         }
         finally
@@ -208,13 +208,13 @@ public sealed class HardeningTests
                 new SourceRegistry([descriptor]),
                 jars,
                 ReadyReadiness(),
-                new AssetDownloadOptions { AttachmentDirectory = directory });
-            var asset = new Asset { FileName = "brief.pdf", RawUrl = "https://mostaql.com/file/1" };
+                new AssetDownloadOptions { AttachmentDirectory = FilePathBrand.From(PlainString.From(directory)) });
+            var asset = new Asset { FileName = PlainString.From("brief.pdf"), RawUrl = NonEmptyString.From(PlainString.From("https://mostaql.com/file/1")) };
 
             var result = await service.ResolveAsync(descriptor.Id, asset);
 
             Assert.Equal(AttachmentStatus.ManualDownloadRequired, result.Status);
-            Assert.Contains("download failed", result.Message, StringComparison.OrdinalIgnoreCase);
+            Assert.Contains("download failed", result.Message?.Primitive.Value, StringComparison.OrdinalIgnoreCase);
             Assert.Null(result.LocalPath);
             Assert.Empty(Directory.GetFiles(directory, "*", SearchOption.AllDirectories));
         }
@@ -243,13 +243,13 @@ public sealed class HardeningTests
                 new SourceRegistry([descriptor]),
                 jars,
                 ReadyReadiness(),
-                new AssetDownloadOptions { AttachmentDirectory = directory });
-            var asset = new Asset { FileName = "brief.pdf", RawUrl = "https://mostaql.com/file/1" };
+                new AssetDownloadOptions { AttachmentDirectory = FilePathBrand.From(PlainString.From(directory)) });
+            var asset = new Asset { FileName = PlainString.From("brief.pdf"), RawUrl = NonEmptyString.From(PlainString.From("https://mostaql.com/file/1")) };
 
             var result = await service.ResolveAsync(descriptor.Id, asset);
 
             Assert.Equal(AttachmentStatus.ManualDownloadRequired, result.Status);
-            Assert.Contains("download failed", result.Message, StringComparison.OrdinalIgnoreCase);
+            Assert.Contains("download failed", result.Message?.Primitive.Value, StringComparison.OrdinalIgnoreCase);
             Assert.Null(result.LocalPath);
             Assert.Empty(Directory.GetFiles(directory, "*", SearchOption.AllDirectories));
         }
@@ -264,7 +264,7 @@ public sealed class HardeningTests
     {
         var descriptor = new LocalDnsDescriptor();
         var jars = new CookieJarProvider([descriptor]);
-        jars.For(descriptor.Id).SecureProvider = () => "session=secret";
+        jars.For(descriptor.Id).SecureProvider = () => SecretCookie.From(PlainString.From("session=secret"));
         var directory = Path.Combine(Path.GetTempPath(), "mostaqlk-engine-attachment-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(directory);
         try
@@ -274,16 +274,16 @@ public sealed class HardeningTests
                 new SourceRegistry([descriptor]),
                 jars,
                 ReadyReadiness(),
-                new AssetDownloadOptions { AttachmentDirectory = directory });
-            var asset = new Asset { FileName = "brief.pdf", RawUrl = "https://localhost:1/file/1", RequiresAuth = true };
-            Assert.True(descriptor.IsSameSiteUrl(asset.RawUrl!));
+                new AssetDownloadOptions { AttachmentDirectory = FilePathBrand.From(PlainString.From(directory)) });
+            var asset = new Asset { FileName = PlainString.From("brief.pdf"), RawUrl = NonEmptyString.From(PlainString.From("https://localhost:1/file/1")), RequiresAuth = PlainBool.True };
+            Assert.True(descriptor.IsSameSiteUrl(HttpUrl.From(PlainString.From(asset.RawUrl!.Value.Value))).Value);
 
             var result = await service.ResolveAsync(descriptor.Id, asset);
 
             Assert.True(result.Status is AttachmentStatus.ManualDownloadRequired or AttachmentStatus.AuthFailed,
-                $"Expected a safe rejection, got {result.Status}: {result.Message}");
-            Assert.True(result.Message?.Contains("non-public", StringComparison.OrdinalIgnoreCase) == true
-                || result.Message?.Contains("private", StringComparison.OrdinalIgnoreCase) == true, result.Message);
+                $"Expected a safe rejection, got {result.Status}: {result.Message?.Primitive.Value}");
+            Assert.True(result.Message?.Primitive.Value.Contains("non-public", StringComparison.OrdinalIgnoreCase) == true
+                || result.Message?.Primitive.Value.Contains("private", StringComparison.OrdinalIgnoreCase) == true, result.Message?.Primitive.Value);
             Assert.Null(result.LocalPath);
             Assert.Empty(Directory.GetFiles(directory, "*", SearchOption.AllDirectories));
         }
@@ -298,7 +298,7 @@ public sealed class HardeningTests
     {
         var descriptor = MostaqlSource.Instance;
         var jars = new CookieJarProvider([descriptor]);
-        jars.For(descriptor.Id).SecureProvider = () => "session=secret";
+        jars.For(descriptor.Id).SecureProvider = () => SecretCookie.From(PlainString.From("session=secret"));
         string? cookie = null;
         var handler = new StubHandler((request, _) =>
         {
@@ -317,16 +317,16 @@ public sealed class HardeningTests
                 new SourceRegistry([descriptor]),
                 jars,
                 ReadyReadiness(),
-                new AssetDownloadOptions { AttachmentDirectory = directory });
-            var asset = new Asset { FileName = "brief.pdf", RawUrl = "https://mostaql.com/file/1", RequiresAuth = true };
+                new AssetDownloadOptions { AttachmentDirectory = FilePathBrand.From(PlainString.From(directory)) });
+            var asset = new Asset { FileName = PlainString.From("brief.pdf"), RawUrl = NonEmptyString.From(PlainString.From("https://mostaql.com/file/1")), RequiresAuth = PlainBool.True };
 
             var result = await service.ResolveAsync(descriptor.Id, asset);
 
             Assert.Equal(AttachmentStatus.AuthFailed, result.Status);
-            Assert.Contains("HTML", result.Message, StringComparison.OrdinalIgnoreCase);
+            Assert.Contains("HTML", result.Message?.Primitive.Value, StringComparison.OrdinalIgnoreCase);
             Assert.Null(result.LocalPath);
             Assert.Equal("session=secret", cookie);
-            Assert.Equal(1, handler.RequestCount);
+            Assert.Equal(1, handler.RequestCount.Value);
             Assert.Empty(Directory.GetFiles(directory, "*", SearchOption.AllDirectories));
         }
         finally
@@ -352,16 +352,16 @@ public sealed class HardeningTests
                 new SourceRegistry([descriptor]),
                 jars,
                 ReadyReadiness(),
-                new AssetDownloadOptions { AttachmentDirectory = directory });
-            var asset = new Asset { FileName = "brief.pdf", RawUrl = "https://mostaql.com/file/1", RequiresAuth = true };
+                new AssetDownloadOptions { AttachmentDirectory = FilePathBrand.From(PlainString.From(directory)) });
+            var asset = new Asset { FileName = PlainString.From("brief.pdf"), RawUrl = NonEmptyString.From(PlainString.From("https://mostaql.com/file/1")), RequiresAuth = PlainBool.True };
 
             var result = await service.ResolveAsync(descriptor.Id, asset);
 
             Assert.Equal(AttachmentStatus.ManualDownloadRequired, result.Status);
-            Assert.Contains("No session cookie", result.Message, StringComparison.OrdinalIgnoreCase);
+            Assert.Contains("No session cookie", result.Message?.Primitive.Value, StringComparison.OrdinalIgnoreCase);
             Assert.Null(result.LocalPath);
-            Assert.Equal(0, factory.CreateCount);
-            Assert.Equal(0, handler.RequestCount);
+            Assert.Equal(0, factory.CreateCount.Value);
+            Assert.Equal(0, handler.RequestCount.Value);
             Assert.Empty(Directory.GetFiles(directory, "*", SearchOption.AllDirectories));
         }
         finally
@@ -376,7 +376,7 @@ public sealed class HardeningTests
         var descriptor = MostaqlSource.Instance;
         var jars = new CookieJarProvider([descriptor]);
         var cookieLoads = 0;
-        jars.For(descriptor.Id).SecureProvider = () => { cookieLoads++; return "session=secret"; };
+        jars.For(descriptor.Id).SecureProvider = () => { cookieLoads++; return SecretCookie.From(PlainString.From("session=secret")); };
         var handler = new StubHandler((_, _) => Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
         {
             Content = new ByteArrayContent("hello"u8.ToArray()),
@@ -398,21 +398,21 @@ public sealed class HardeningTests
                 new SourceRegistry([descriptor]),
                 jars,
                 readiness,
-                new AssetDownloadOptions { AttachmentDirectory = directory });
-            var asset = new Asset { FileName = "brief.pdf", RawUrl = "https://mostaql.com/file/1", RequiresAuth = true };
+                new AssetDownloadOptions { AttachmentDirectory = FilePathBrand.From(PlainString.From(directory)) });
+            var asset = new Asset { FileName = PlainString.From("brief.pdf"), RawUrl = NonEmptyString.From(PlainString.From("https://mostaql.com/file/1")), RequiresAuth = PlainBool.True };
 
             var download = service.ResolveAsync(descriptor.Id, asset);
             await readinessEntered.Task.WaitAsync(TimeSpan.FromSeconds(5));
 
             Assert.False(download.IsCompleted);
             Assert.Equal(0, cookieLoads);
-            Assert.Equal(0, handler.RequestCount);
+            Assert.Equal(0, handler.RequestCount.Value);
             releaseReadiness.SetResult();
 
             var result = await download.WaitAsync(TimeSpan.FromSeconds(5));
             Assert.Equal(AttachmentStatus.Downloaded, result.Status);
             Assert.Equal(1, cookieLoads);
-            Assert.Equal(1, handler.RequestCount);
+            Assert.Equal(1, handler.RequestCount.Value);
         }
         finally
         {
@@ -427,7 +427,7 @@ public sealed class HardeningTests
         var descriptor = MostaqlSource.Instance;
         var jars = new CookieJarProvider([descriptor]);
         var cookieLoads = 0;
-        jars.For(descriptor.Id).SecureProvider = () => { cookieLoads++; return "session=secret"; };
+        jars.For(descriptor.Id).SecureProvider = () => { cookieLoads++; return SecretCookie.From(PlainString.From("session=secret")); };
         string? cookie = null;
         var handler = new StubHandler((request, _) =>
         {
@@ -446,15 +446,15 @@ public sealed class HardeningTests
                 new SourceRegistry([descriptor]),
                 jars,
                 ReadyReadiness(),
-                new AssetDownloadOptions { AttachmentDirectory = directory });
-            var asset = new Asset { FileName = "brief.pdf", RawUrl = "http://mostaql.com/file/1" };
+                new AssetDownloadOptions { AttachmentDirectory = FilePathBrand.From(PlainString.From(directory)) });
+            var asset = new Asset { FileName = PlainString.From("brief.pdf"), RawUrl = NonEmptyString.From(PlainString.From("http://mostaql.com/file/1")) };
 
             var result = await service.ResolveAsync(descriptor.Id, asset);
 
             Assert.Equal(AttachmentStatus.Downloaded, result.Status);
             Assert.Null(cookie);
             Assert.Equal(0, cookieLoads);
-            Assert.Equal("hello", await File.ReadAllTextAsync(result.LocalPath!));
+            Assert.Equal("hello", await File.ReadAllTextAsync(result.LocalPath!.Value.Primitive.Value));
         }
         finally
         {
@@ -468,18 +468,18 @@ public sealed class HardeningTests
         var descriptor = MostaqlSource.Instance;
         var jars = new CookieJarProvider([descriptor]);
         var cookieLoads = 0;
-        jars.For(descriptor.Id).SecureProvider = () => { cookieLoads++; return "session=secret"; };
+        jars.For(descriptor.Id).SecureProvider = () => { cookieLoads++; return SecretCookie.From(PlainString.From("session=secret")); };
         var handler = new StubHandler((_, _) => throw new InvalidOperationException("Network must not be called."));
         var factory = new StubHttpClientFactory(handler);
         var service = new AssetDownloadService(factory, new SourceRegistry([descriptor]), jars, ReadyReadiness());
-        var asset = new Asset { FileName = "brief.pdf", RawUrl = "http://mostaql.com/file/1", RequiresAuth = true };
+        var asset = new Asset { FileName = PlainString.From("brief.pdf"), RawUrl = NonEmptyString.From(PlainString.From("http://mostaql.com/file/1")), RequiresAuth = PlainBool.True };
 
         var result = await service.ResolveAsync(descriptor.Id, asset);
 
         Assert.Equal(AttachmentStatus.ManualDownloadRequired, result.Status);
-        Assert.Contains("require HTTPS", result.Message, StringComparison.OrdinalIgnoreCase);
-        Assert.Equal(0, factory.CreateCount);
-        Assert.Equal(0, handler.RequestCount);
+        Assert.Contains("require HTTPS", result.Message?.Primitive.Value, StringComparison.OrdinalIgnoreCase);
+        Assert.Equal(0, factory.CreateCount.Value);
+        Assert.Equal(0, handler.RequestCount.Value);
         Assert.Equal(0, cookieLoads);
     }
 
@@ -488,7 +488,7 @@ public sealed class HardeningTests
     {
         var descriptor = MostaqlSource.Instance;
         var jars = new CookieJarProvider([descriptor]);
-        jars.For(descriptor.Id).SecureProvider = () => "session=secret";
+        jars.For(descriptor.Id).SecureProvider = () => SecretCookie.From(PlainString.From("session=secret"));
         var handler = new StubHandler((request, _) =>
         {
             if (string.Equals(request.RequestUri?.Scheme, Uri.UriSchemeHttps, StringComparison.OrdinalIgnoreCase))
@@ -506,18 +506,18 @@ public sealed class HardeningTests
             new SourceRegistry([descriptor]),
             jars,
             ReadyReadiness());
-        var limiter = new TokenBucketRateLimiter(requestsPerMinute: 2, safeRequests: false)
+        var limiter = new TokenBucketRateLimiter(requestsPerMinute: RateLimitRpm.From(PlainInt.From(2)), safeRequests: PlainBool.False)
         {
-            RefillPerSecond = 0,
+            RefillPerSecond = PositiveDouble.From(PlainDouble.From(1e-9)),
         };
-        var asset = new Asset { FileName = "brief.pdf", RawUrl = "https://mostaql.com/file/1", RequiresAuth = true };
+        var asset = new Asset { FileName = PlainString.From("brief.pdf"), RawUrl = NonEmptyString.From(PlainString.From("https://mostaql.com/file/1")), RequiresAuth = PlainBool.True };
 
         var result = await service.ResolveAsync(descriptor.Id, asset, limiter);
 
         Assert.Equal(AttachmentStatus.ManualDownloadRequired, result.Status);
-        Assert.Contains("downgraded", result.Message, StringComparison.OrdinalIgnoreCase);
-        Assert.Equal(1, handler.RequestCount);
-        Assert.InRange(limiter.AvailableTokens, 1, 1.0001);
+        Assert.Contains("downgraded", result.Message?.Primitive.Value, StringComparison.OrdinalIgnoreCase);
+        Assert.Equal(1, handler.RequestCount.Value);
+        Assert.InRange(limiter.AvailableTokens.Value, 1, 1.0001);
     }
 
     [Fact]
@@ -544,31 +544,31 @@ public sealed class HardeningTests
         Directory.CreateDirectory(directory);
         try
         {
-            var limiter = new TokenBucketRateLimiter(requestsPerMinute: 3, safeRequests: false)
+            var limiter = new TokenBucketRateLimiter(requestsPerMinute: RateLimitRpm.From(PlainInt.From(3)), safeRequests: PlainBool.False)
             {
-                RefillPerSecond = 0,
+                RefillPerSecond = PositiveDouble.From(PlainDouble.From(1e-9)),
             };
             var assetService = new AssetDownloadService(
                 new StubHttpClientFactory(handler),
                 new SourceRegistry([descriptor]),
                 jars,
                 ReadyReadiness(),
-                new AssetDownloadOptions { AttachmentDirectory = directory });
+                new AssetDownloadOptions { AttachmentDirectory = FilePathBrand.From(PlainString.From(directory)) });
             var details = new ProjectDetails
             {
                 Source = descriptor.Id,
-                Attachments = [new Asset { FileName = "brief.pdf", RawUrl = "https://mostaql.com/file/1" }],
+                Attachments = [new Asset { FileName = PlainString.From("brief.pdf"), RawUrl = NonEmptyString.From(PlainString.From("https://mostaql.com/file/1")) }],
             };
             var service = new EnrichmentService(new StubEnrichment(details), limiter, assetService)
             {
-                DownloadAssets = true,
+                DownloadAssets = PlainBool.True,
             };
 
-            var result = await service.EnrichAsync(new SourceProjectId(descriptor.Id, 1001));
+            var result = await service.EnrichAsync(new SourceProjectId(descriptor.Id, SiteProjectId.From(PlainLong.From(1001))));
 
-            Assert.True(result.IsOk);
-            Assert.Equal(2, handler.RequestCount);
-            Assert.InRange(limiter.AvailableTokens, 0, 0.0001);
+            Assert.True(result.IsOk.Value);
+            Assert.Equal(2, handler.RequestCount.Value);
+            Assert.InRange(limiter.AvailableTokens.Value, 0, 0.0001);
         }
         finally
         {
@@ -585,7 +585,7 @@ public sealed class HardeningTests
         };
         response.Content.Headers.ContentLength = null;
         await Assert.ThrowsAsync<HttpRequestException>(() =>
-            HttpContentReader.ReadLimitedBytesAsync(response, 4));
+            HttpContentReader.ReadLimitedBytesAsync(response, PositiveLong.From(PlainLong.From(4))));
     }
 
     [Fact]
@@ -595,7 +595,7 @@ public sealed class HardeningTests
         {
             Content = new ByteArrayContent("hello"u8.ToArray()),
         };
-        Assert.Equal("hello", await HttpContentReader.ReadLimitedHtmlAsync(response));
+        Assert.Equal("hello", (await HttpContentReader.ReadLimitedHtmlAsync(response)).Value);
     }
 
     [Fact]
@@ -606,32 +606,35 @@ public sealed class HardeningTests
         try
         {
             var databasePath = Path.Combine(directory, "test.db");
-            var factory = new SqliteConnectionFactory(databasePath);
+            var factory = new SqliteConnectionFactory(FilePathBrand.From(PlainString.From(databasePath)));
             using (factory.CreateConnection()) { }
             var registry = new SourceRegistry([MostaqlSource.Instance, Sources.Nafezly.NafezlySource.Instance]);
             var repository = new ProjectRepository(factory, registry);
-            var first = new SourceProjectId(SourceId.Mostaql, 1001);
-            var second = new SourceProjectId(SourceId.Mostaql, 1002);
-            var otherSource = new SourceProjectId(SourceId.From(PlainString.From("nafezly")), 1001);
-            Assert.True((await repository.AddToBacklogAsync(first)).IsOk);
-            Assert.True((await repository.AddToBacklogAsync(second)).IsOk);
-            Assert.True((await repository.AddToBacklogAsync(otherSource)).IsOk);
+            var first = new SourceProjectId(SourceId.Mostaql, SiteProjectId.From(PlainLong.From(1001)));
+            var second = new SourceProjectId(SourceId.Mostaql, SiteProjectId.From(PlainLong.From(1002)));
+            var otherSource = new SourceProjectId(SourceId.From(PlainString.From("nafezly")), SiteProjectId.From(PlainLong.From(1001)));
+            Assert.True((await repository.AddToBacklogAsync(first)).IsOk.Value);
+            Assert.True((await repository.AddToBacklogAsync(second)).IsOk.Value);
+            Assert.True((await repository.AddToBacklogAsync(otherSource)).IsOk.Value);
 
-            var firstPage = await repository.GetBacklogPageAsync(SourceId.Mostaql, null, 1);
-            Assert.True(firstPage.IsOk);
+            var firstPage = await repository.GetBacklogPageAsync(SourceId.Mostaql, null, PositiveInt.From(PlainInt.From(1)));
+            Assert.True(firstPage.IsOk.Value);
             Assert.Single(firstPage.Value.Items);
             Assert.NotNull(firstPage.Value.NextCursor);
-            var secondPage = await repository.GetBacklogPageAsync(SourceId.Mostaql, firstPage.Value.NextCursor, 1);
-            Assert.True(secondPage.IsOk);
+            var secondPage = await repository.GetBacklogPageAsync(SourceId.Mostaql, firstPage.Value.NextCursor, PositiveInt.From(PlainInt.From(1)));
+            Assert.True(secondPage.IsOk.Value);
             Assert.Single(secondPage.Value.Items);
             Assert.NotEqual(firstPage.Value.Items[0], secondPage.Value.Items[0]);
             Assert.DoesNotContain(otherSource, firstPage.Value.Items);
             Assert.DoesNotContain(otherSource, secondPage.Value.Items);
 
-            var error = new DomainError("TEST-001", "synthetic", "synthetic");
-            Assert.True((await repository.MarkBacklogFailedAsync(first, error, terminal: true)).IsOk);
-            var remaining = await repository.GetBacklogPageAsync(SourceId.Mostaql, null, 10);
-            Assert.True(remaining.IsOk);
+            var error = new DomainError(
+                NonEmptyString.From(PlainString.From("TEST-001")),
+                NonEmptyString.From(PlainString.From("synthetic")),
+                NonEmptyString.From(PlainString.From("synthetic")));
+            Assert.True((await repository.MarkBacklogFailedAsync(first, error, FailureDisposition.Terminal)).IsOk.Value);
+            var remaining = await repository.GetBacklogPageAsync(SourceId.Mostaql, null, PositiveInt.From(PlainInt.From(10)));
+            Assert.True(remaining.IsOk.Value);
             Assert.DoesNotContain(first, remaining.Value.Items);
             Assert.Contains(second, remaining.Value.Items);
 
@@ -654,7 +657,9 @@ public sealed class HardeningTests
     public async Task Deferred_write_failure_is_surfaced_by_flush()
     {
         await DeferredPreferences.FlushAsync();
-        DeferredPreferences.Enqueue("xunit-synthetic", () => Task.FromException(new IOException("synthetic")));
+        DeferredPreferences.Enqueue(
+            NonEmptyString.From(PlainString.From("xunit-synthetic")),
+            () => Task.FromException(new IOException("synthetic")));
         await Assert.ThrowsAsync<IOException>(() => DeferredPreferences.FlushAsync());
         Assert.IsType<IOException>(DeferredPreferences.LastFailure);
         await DeferredPreferences.FlushAsync();
@@ -671,61 +676,63 @@ public sealed class HardeningTests
     {
         private static MostaqlSource Source => MostaqlSource.Instance;
         public SourceId Id => Source.Id;
-        public string DisplayNameAr => Source.DisplayNameAr;
-        public string DisplayNameLatin => Source.DisplayNameLatin;
-        public string Domain => "localhost";
-        public string RailGlyph => Source.RailGlyph;
-        public string RailIconImageName => Source.RailIconImageName;
-        public string ToastBannerImageName => Source.ToastBannerImageName;
+        public NonEmptyString DisplayNameAr => Source.DisplayNameAr;
+        public NonEmptyString DisplayNameLatin => Source.DisplayNameLatin;
+        public DomainName Domain => DomainName.From(PlainString.From("localhost"));
+        public NonEmptyString RailGlyph => Source.RailGlyph;
+        public NonEmptyString RailIconImageName => Source.RailIconImageName;
+        public NonEmptyString ToastBannerImageName => Source.ToastBannerImageName;
         public BrandTokenSet Brands => Source.Brands;
-        public int DefaultRequestsPerMinute => Source.DefaultRequestsPerMinute;
-        public string CurrencySuffix => Source.CurrencySuffix;
-        public string? OwnerFallbackMeta => Source.OwnerFallbackMeta;
+        public RateLimitRpm DefaultRequestsPerMinute => Source.DefaultRequestsPerMinute;
+        public NonEmptyString CurrencySuffix => Source.CurrencySuffix;
+        public NonEmptyString? OwnerFallbackMeta => Source.OwnerFallbackMeta;
         public SourceCapabilities Capabilities => Source.Capabilities;
         public ParseProfile Profile => Source.Profile;
         public SelectorMap Selectors => Source.Selectors;
         public IReadOnlyList<FieldSpec> SchemaMap => Source.SchemaMap;
-        public string CookieSecretKey => Source.CookieSecretKey;
-        public string? SessionCookieName => Source.SessionCookieName;
-        public string LegacyCookieSecretKey => Source.LegacyCookieSecretKey;
-        public string LegacyCookieEnvInlineVar => Source.LegacyCookieEnvInlineVar;
-        public string LegacyCookieEnvFileVar => Source.LegacyCookieEnvFileVar;
-        public string SettingsContainerId => Source.SettingsContainerId;
-        public string UserAgent => Source.UserAgent;
-        public string AcceptHeader => Source.AcceptHeader;
-        public string AcceptLanguageHeader => Source.AcceptLanguageHeader;
-        public long InternalIdBand => Source.InternalIdBand;
+        public SecretKey CookieSecretKey => Source.CookieSecretKey;
+        public CookieName? SessionCookieName => Source.SessionCookieName;
+        public SecretKey? LegacyCookieSecretKey => Source.LegacyCookieSecretKey;
+        public NonEmptyString LegacyCookieEnvInlineVar => Source.LegacyCookieEnvInlineVar;
+        public NonEmptyString LegacyCookieEnvFileVar => Source.LegacyCookieEnvFileVar;
+        public NonEmptyString SettingsContainerId => Source.SettingsContainerId;
+        public NonEmptyString UserAgent => Source.UserAgent;
+        public NonEmptyString AcceptHeader => Source.AcceptHeader;
+        public NonEmptyString AcceptLanguageHeader => Source.AcceptLanguageHeader;
+        public NonNegativeLong InternalIdBand => Source.InternalIdBand;
         public IReadOnlyList<FilterFacetSpec> FilterFacets => Source.FilterFacets;
-        public string BuildQueryFromFacets(IReadOnlyDictionary<string, IReadOnlyList<string>> selections) => Source.BuildQueryFromFacets(selections);
-        public IReadOnlyDictionary<string, IReadOnlyList<string>> ParseFacetSelection(string? queryParams) => Source.ParseFacetSelection(queryParams);
-        public string BuildListingUrl(string? queryParams) => Source.BuildListingUrl(queryParams);
-        public string BuildProjectUrl(long siteProjectId) => Source.BuildProjectUrl(siteProjectId);
-        public string BuildAbsoluteUrl(string pathOrUrl) => Source.BuildAbsoluteUrl(pathOrUrl);
-        public bool IsSameSiteUrl(string url) => Uri.TryCreate(url, UriKind.Absolute, out var uri)
+        public QueryString BuildQueryFromFacets(IReadOnlyDictionary<FilterFacetKey, IReadOnlyList<FilterFacetValue>> selections) => Source.BuildQueryFromFacets(selections);
+        public IReadOnlyDictionary<FilterFacetKey, IReadOnlyList<FilterFacetValue>> ParseFacetSelection(QueryString? queryParams) => Source.ParseFacetSelection(queryParams);
+        public HttpUrl BuildListingUrl(QueryString? queryParams) => Source.BuildListingUrl(queryParams);
+        public ProjectUrl BuildProjectUrl(SiteProjectId siteProjectId) => Source.BuildProjectUrl(siteProjectId);
+        public HttpUrl BuildAbsoluteUrl(PlainString pathOrUrl) => Source.BuildAbsoluteUrl(pathOrUrl);
+        public PlainBool IsSameSiteUrl(HttpUrl url) => PlainBool.From(
+            Uri.TryCreate(url.Primitive.Value, UriKind.Absolute, out var uri)
             && (uri.Scheme == Uri.UriSchemeHttp || uri.Scheme == Uri.UriSchemeHttps)
-            && uri.Host.Equals("localhost", StringComparison.OrdinalIgnoreCase);
+            && uri.Host.Equals("localhost", StringComparison.OrdinalIgnoreCase));
     }
 
+    // boundary: System.IO.Stream overrides keep BCL raw signatures
     private sealed class ChunkedTestStream(byte[] bytes, int chunkSize) : Stream
     {
         private int _position;
-        public override bool CanRead => true;
-        public override bool CanSeek => false;
-        public override bool CanWrite => false;
-        public override long Length => throw new NotSupportedException();
-        public override long Position { get => throw new NotSupportedException(); set => throw new NotSupportedException(); }
+        public override bool CanRead => true; // boundary: System.IO.Stream override signature
+        public override bool CanSeek => false; // boundary: System.IO.Stream override signature
+        public override bool CanWrite => false; // boundary: System.IO.Stream override signature
+        public override long Length => throw new NotSupportedException(); // boundary: System.IO.Stream override signature
+        public override long Position { get => throw new NotSupportedException(); set => throw new NotSupportedException(); } // boundary: System.IO.Stream override signature
         public override void Flush() { }
-        public override int Read(byte[] buffer, int offset, int count) => ReadChunk(buffer.AsSpan(offset, count));
-        public override Task<int> ReadAsync(byte[] buffer, int offset, int count, CancellationToken cancellationToken) =>
+        public override int Read(byte[] buffer, int offset, int count) => ReadChunk(buffer.AsSpan(offset, count)); // boundary: System.IO.Stream override signature
+        public override Task<int> ReadAsync(byte[] buffer, int offset, int count, CancellationToken cancellationToken) => // boundary: System.IO.Stream override signature
             Task.FromResult(ReadChunk(buffer.AsSpan(offset, count)));
-        public override ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken = default)
+        public override ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken = default) // boundary: System.IO.Stream override signature
         {
             cancellationToken.ThrowIfCancellationRequested();
             return ValueTask.FromResult(ReadChunk(buffer.Span));
         }
-        public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
-        public override void SetLength(long value) => throw new NotSupportedException();
-        public override void Write(byte[] buffer, int offset, int count) => throw new NotSupportedException();
+        public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException(); // boundary: System.IO.Stream override signature
+        public override void SetLength(long value) => throw new NotSupportedException(); // boundary: System.IO.Stream override signature
+        public override void Write(byte[] buffer, int offset, int count) => throw new NotSupportedException(); // boundary: System.IO.Stream override signature
         private int ReadChunk(Span<byte> destination)
         {
             var count = Math.Min(destination.Length, Math.Min(chunkSize, bytes.Length - _position));
@@ -735,18 +742,19 @@ public sealed class HardeningTests
         }
     }
 
+    // boundary: System.IO.Stream overrides keep BCL raw signatures
     private sealed class GatedTestStream(byte[] bytes, int chunkSize) : Stream
     {
         private bool _firstRead = true;
         public TaskCompletionSource FirstRead { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
-        public override bool CanRead => true;
-        public override bool CanSeek => false;
-        public override bool CanWrite => false;
-        public override long Length => throw new NotSupportedException();
-        public override long Position { get => throw new NotSupportedException(); set => throw new NotSupportedException(); }
+        public override bool CanRead => true; // boundary: System.IO.Stream override signature
+        public override bool CanSeek => false; // boundary: System.IO.Stream override signature
+        public override bool CanWrite => false; // boundary: System.IO.Stream override signature
+        public override long Length => throw new NotSupportedException(); // boundary: System.IO.Stream override signature
+        public override long Position { get => throw new NotSupportedException(); set => throw new NotSupportedException(); } // boundary: System.IO.Stream override signature
         public override void Flush() { }
-        public override int Read(byte[] buffer, int offset, int count) => throw new NotSupportedException();
-        public override ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken = default)
+        public override int Read(byte[] buffer, int offset, int count) => throw new NotSupportedException(); // boundary: System.IO.Stream override signature
+        public override ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken = default) // boundary: System.IO.Stream override signature
         {
             if (_firstRead)
             {
@@ -764,22 +772,23 @@ public sealed class HardeningTests
             await Task.Delay(Timeout.Infinite, cancellationToken);
             return 0;
         }
-        public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
-        public override void SetLength(long value) => throw new NotSupportedException();
-        public override void Write(byte[] buffer, int offset, int count) => throw new NotSupportedException();
+        public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException(); // boundary: System.IO.Stream override signature
+        public override void SetLength(long value) => throw new NotSupportedException(); // boundary: System.IO.Stream override signature
+        public override void Write(byte[] buffer, int offset, int count) => throw new NotSupportedException(); // boundary: System.IO.Stream override signature
     }
 
+    // boundary: System.IO.Stream overrides keep BCL raw signatures
     private sealed class FailingTestStream(byte[] bytes, int chunkSize) : Stream
     {
         private bool _firstRead = true;
-        public override bool CanRead => true;
-        public override bool CanSeek => false;
-        public override bool CanWrite => false;
-        public override long Length => throw new NotSupportedException();
-        public override long Position { get => throw new NotSupportedException(); set => throw new NotSupportedException(); }
+        public override bool CanRead => true; // boundary: System.IO.Stream override signature
+        public override bool CanSeek => false; // boundary: System.IO.Stream override signature
+        public override bool CanWrite => false; // boundary: System.IO.Stream override signature
+        public override long Length => throw new NotSupportedException(); // boundary: System.IO.Stream override signature
+        public override long Position { get => throw new NotSupportedException(); set => throw new NotSupportedException(); } // boundary: System.IO.Stream override signature
         public override void Flush() { }
-        public override int Read(byte[] buffer, int offset, int count) => throw new NotSupportedException();
-        public override ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken = default)
+        public override int Read(byte[] buffer, int offset, int count) => throw new NotSupportedException(); // boundary: System.IO.Stream override signature
+        public override ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken = default) // boundary: System.IO.Stream override signature
         {
             if (_firstRead)
             {
@@ -791,9 +800,9 @@ public sealed class HardeningTests
 
             return ValueTask.FromException<int>(new IOException("Synthetic attachment disk failure."));
         }
-        public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
-        public override void SetLength(long value) => throw new NotSupportedException();
-        public override void Write(byte[] buffer, int offset, int count) => throw new NotSupportedException();
+        public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException(); // boundary: System.IO.Stream override signature
+        public override void SetLength(long value) => throw new NotSupportedException(); // boundary: System.IO.Stream override signature
+        public override void Write(byte[] buffer, int offset, int count) => throw new NotSupportedException(); // boundary: System.IO.Stream override signature
     }
 
     private sealed class StubEnrichment(ProjectDetails details) : ISourceEnrichment
@@ -809,24 +818,26 @@ public sealed class HardeningTests
     private sealed class StubHandler(Func<HttpRequestMessage, CancellationToken, Task<HttpResponseMessage>> send)
         : HttpMessageHandler
     {
-        public int RequestCount { get; private set; }
+        private int _requestCount;
+        public NonNegativeInt RequestCount => NonNegativeInt.From(PlainInt.From(_requestCount));
 
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
         {
-            RequestCount++;
+            _requestCount++;
             return send(request, cancellationToken);
         }
     }
 
     private sealed class StubHttpClientFactory(HttpMessageHandler handler) : IHttpClientPolicyFactory
     {
-        public int CreateCount { get; private set; }
+        private int _createCount;
+        public NonNegativeInt CreateCount => NonNegativeInt.From(PlainInt.From(_createCount));
 
         public HttpClient Create(ISourceDescriptor descriptor) => throw new InvalidOperationException("Use the policy overload.");
 
         public HttpClient Create(ISourceDescriptor descriptor, SourceHttpClientOptions options)
         {
-            CreateCount++;
+            _createCount++;
             return new HttpClient(handler);
         }
     }

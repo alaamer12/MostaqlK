@@ -1,5 +1,6 @@
 using Microsoft.Data.Sqlite;
 using MostaqlK.Infrastructure.Database.Schema;
+using MostaqlK.Types.Primitives;
 
 namespace MostaqlK.Admin.Analytics;
 
@@ -221,8 +222,8 @@ internal static class AnalyticsPersistenceSchema
                 enriched_at = COALESCE(enriched_at, (SELECT enriched_at FROM projects WHERE project_id = project_snapshots.project_id)),
                 skill_count = COALESCE(skill_count, (SELECT COUNT(*) FROM project_skills WHERE project_id = project_snapshots.project_id)),
                 asset_count = COALESCE(asset_count, (SELECT COUNT(*) FROM assets WHERE project_id = project_snapshots.project_id)),
-                skills_text = COALESCE(skills_text, {CoreSchemaCatalog.SkillsAggregateSql("project_snapshots.project_id")}),
-                assets_text = COALESCE(assets_text, {CoreSchemaCatalog.AssetsAggregateSql("project_snapshots.project_id")})
+                skills_text = COALESCE(skills_text, {CoreSchemaCatalog.SkillsAggregateSql(NonEmptyString.From(PlainString.From("project_snapshots.project_id"))).Value}),
+                assets_text = COALESCE(assets_text, {CoreSchemaCatalog.AssetsAggregateSql(NonEmptyString.From(PlainString.From("project_snapshots.project_id"))).Value})
             WHERE title IS NULL OR url IS NULL OR client_name IS NULL OR client_meta IS NULL
                OR publish_time_number IS NULL OR publish_time_text IS NULL OR proposal_count_text IS NULL
                OR description IS NULL OR project_type IS NULL OR renewal_period IS NULL
@@ -261,8 +262,8 @@ internal static class AnalyticsPersistenceSchema
                     enriched_at = COALESCE(NEW.enriched_at, (SELECT enriched_at FROM projects WHERE project_id = NEW.project_id)),
                     skill_count = COALESCE(NEW.skill_count, (SELECT COUNT(*) FROM project_skills WHERE project_id = NEW.project_id)),
                     asset_count = COALESCE(NEW.asset_count, (SELECT COUNT(*) FROM assets WHERE project_id = NEW.project_id)),
-                    skills_text = COALESCE(NEW.skills_text, {CoreSchemaCatalog.SkillsAggregateSql("NEW.project_id")}),
-                    assets_text = COALESCE(NEW.assets_text, {CoreSchemaCatalog.AssetsAggregateSql("NEW.project_id")})
+                    skills_text = COALESCE(NEW.skills_text, {CoreSchemaCatalog.SkillsAggregateSql(NonEmptyString.From(PlainString.From("NEW.project_id"))).Value}),
+                    assets_text = COALESCE(NEW.assets_text, {CoreSchemaCatalog.AssetsAggregateSql(NonEmptyString.From(PlainString.From("NEW.project_id"))).Value})
                 WHERE snapshot_id = NEW.snapshot_id;
             END;
 

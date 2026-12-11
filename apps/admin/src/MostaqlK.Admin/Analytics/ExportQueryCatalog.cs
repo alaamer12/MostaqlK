@@ -1,15 +1,18 @@
 using System.Globalization;
 using MostaqlK.Core;
+using MostaqlK.Types.Brands;
+using MostaqlK.Types.Primitives;
+using static MostaqlK.Admin.Analytics.TypedArgs;
 
 namespace MostaqlK.Admin.Analytics;
 
-public sealed record ExportQueryDefinition(string Sql, IReadOnlyList<string> Columns);
+public sealed record ExportQueryDefinition(NonEmptyString Sql, IReadOnlyList<ColumnName> Columns);
 
 public static class ExportQueryCatalog
 {
     public static Result<ExportQueryDefinition> Build(AnalyticsScope scope)
     {
-        var predicate = scope.ProjectPredicate("p");
+        var predicate = scope.ProjectPredicate(PS("p"));
         var scoreExpression = """
             (CASE WHEN p.description_word_count >= 100 THEN 20 ELSE 0 END) +
             (CASE WHEN p.budget_mid IS NOT NULL THEN 20 ELSE 0 END) +
@@ -18,7 +21,7 @@ public static class ExportQueryCatalog
             (CASE WHEN lower(p.enrichment_status) = 'enriched' THEN 15 ELSE 0 END) +
             (CASE WHEN p.owner_key IS NOT NULL THEN 10 ELSE 0 END)
             """;
-        return scope.Page switch
+        return scope.Page.ToString() switch
         {
             "overview" => Ok($"""
                 SELECT p.source_id,
@@ -35,7 +38,7 @@ public static class ExportQueryCatalog
                        o.proposal_count, o.budget_min, o.budget_max, o.budget_mid,
                        o.budget_shape, o.budget_currency_iso, o.budget_billing_unit, o.budget_quality_status,
                        o.delivery_days, o.enrichment_status, o.skill_count, o.asset_count, o.description_word_count
-                FROM analytics_observations o WHERE {scope.ProjectPredicate("o")}
+                FROM analytics_observations o WHERE {scope.ProjectPredicate(PS("o"))}
                 ORDER BY o.observed_at, o.source_id, o.site_project_id
                 """, "source_id", "project_key", "observed_at", "discovered_at", "project_status",
                 "proposal_count", "budget_min", "budget_max", "budget_mid",
@@ -121,7 +124,7 @@ public static class ExportQueryCatalog
             "telemetry" => Ok($"""
                 SELECT 'backlog' AS kind, b.source_id, COALESCE(NULLIF(b.status, ''), 'unknown') AS status,
                        CAST(COUNT(*) AS BIGINT) AS items
-                FROM projection_backlog b WHERE {scope.BacklogPredicate("b")}
+                FROM projection_backlog b WHERE {scope.BacklogPredicate(PS("b"))}
                 GROUP BY b.source_id, status
                 UNION ALL
                 SELECT 'enrichment' AS kind, p.source_id,
@@ -142,11 +145,13 @@ public static class ExportQueryCatalog
                     ('archive_retention_days', '90')
                 ) AS settings(setting, value)
                 """, "setting", "value"),
-            _ => Result<ExportQueryDefinition>.Err(AnalyticsErrors.InvalidPage(scope.Page)),
+            _ => Result<ExportQueryDefinition>.Err(AnalyticsErrors.InvalidPage(scope.Page.AsPlain())),
         };
 
         static Result<ExportQueryDefinition> Ok(string sql, params string[] columns) =>
-            Result<ExportQueryDefinition>.Ok(new ExportQueryDefinition(sql, columns));
+            Result<ExportQueryDefinition>.Ok(new ExportQueryDefinition(
+                NonEmptyString.From(PlainString.From(sql)),
+                columns.Select(column => ColumnName.From(PlainString.From(column))).ToArray()));
     }
 
     public static IReadOnlyList<AnalyticsParameter> AddThresholdParameters(
@@ -154,19 +159,21 @@ public static class ExportQueryCatalog
         ExportQueryDefinition definition)
     {
         var parameters = scope.Parameters().ToList();
-        if (scope.Page is "skills" or "clients")
+        if (scope.Page == AdminPageKey.Skills || scope.Page == AdminPageKey.Clients)
         {
-            parameters.Add(new AnalyticsParameter("$minimum", AnalyticsLimits.MinimumProjectSample));
+            parameters.Add(new AnalyticsParameter(NonEmptyString.From(PlainString.From("$minimum")), AnalyticsLimits.MinimumProjectSample));
         }
 
         return parameters;
     }
 
-    public static string SafeFileName(string page, string? source, string format, DateTimeOffset nowUtc)
+    public static NonEmptyString SafeFileName(AdminPageKey page, NonEmptyString? source, ExportFormat format, UtcTimestamp nowUtc)
     {
-        var sourcePart = string.IsNullOrWhiteSpace(source) || source == "all" ? "all-sources" : source;
+        var sourcePart = source is null || string.IsNullOrWhiteSpace(source.Value.Value) || source.Value.Value == "all"
+            ? "all-sources"
+            : source.Value.Value;
         var safeSource = new string(sourcePart.Select(character => char.IsAsciiLetterOrDigit(character) || character is '-' or '_' ? character : '_').ToArray());
-        var extension = format.Equals("parquet", StringComparison.OrdinalIgnoreCase) ? "parquet" : "csv";
-        return $"mostaqlk-{page}-{safeSource}-{nowUtc.ToString("yyyyMMdd-HHmmss", CultureInfo.InvariantCulture)}.{extension}";
+        var extension = format.ToWire().Value;
+        return NonEmptyString.From(PlainString.From($"mostaqlk-{page}-{safeSource}-{nowUtc.Primitive.Value.ToString("yyyyMMdd-HHmmss", CultureInfo.InvariantCulture)}.{extension}"));
     }
 }

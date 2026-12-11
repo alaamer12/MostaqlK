@@ -1,3 +1,5 @@
+using MostaqlK.Types.Primitives;
+
 namespace MostaqlK.Core.Diagnostics;
 
 /// <summary>
@@ -15,7 +17,7 @@ public static class ExitIntent
     public static Action? Handler { get; set; }
 
     /// <summary>True once <see cref="MarkIntentional"/> ran in this process.</summary>
-    public static bool IsMarked => Volatile.Read(ref _marked) == 1;
+    public static PlainBool IsMarked => PlainBool.From(Volatile.Read(ref _marked) == 1);
 
     /// <summary>Records that the coming process exit is intentional. Idempotent and fail-safe.</summary>
     public static void MarkIntentional()

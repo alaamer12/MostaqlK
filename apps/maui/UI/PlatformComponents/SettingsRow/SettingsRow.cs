@@ -3,6 +3,7 @@ using Microsoft.Maui.Controls;
 using Microsoft.Maui.Layouts;
 using MostaqlK.Core.Primitives;
 using MostaqlK.Core.Sources;
+using MostaqlK.Types.Primitives;
 using MostaqlK.UI.DesignSystem.BrandTokens;
 using MostaqlK.UI.DesignSystem.Tokens;
 
@@ -159,9 +160,9 @@ public partial class SettingsRow : ContentView
         var d = row.Descriptor;
 
         _divider.IsVisible = row.ShowTopDivider && d.Shape != SettingsShape.SectionHeader;
-        _titleLabel.Text = d.LabelAr;
-        _hintLabel.Text = d.HintAr ?? string.Empty;
-        _hintLabel.IsVisible = !string.IsNullOrEmpty(d.HintAr);
+        _titleLabel.Text = d.LabelAr.Value;
+        _hintLabel.Text = d.HintAr?.Value ?? string.Empty;
+        _hintLabel.IsVisible = d.HintAr is not null;
 
         _valueCell.Children.Clear();
         switch (d.Shape)
@@ -237,13 +238,13 @@ public partial class SettingsRow : ContentView
             {
                 OnColor = BrandPalette.Brand,
                 ThumbColor = Colors.White,
-                IsToggled = item.IsEnabled,
-                IsEnabled = !item.IsLocked,
+                IsToggled = item.IsEnabled.Value,
+                IsEnabled = !item.IsLocked.Value,
             };
-            ApplyId(toggle, item.AutomationId);
-            toggle.Toggled += (_, e) => row.RaisePlatformSwitchToggled(item.Source, e.Value);
+            ApplyId(toggle, item.AutomationId.Value);
+            toggle.Toggled += (_, e) => row.RaisePlatformSwitchToggled(item.Source, PlainBool.From(e.Value));
 
-            line.Children.Add(new Label { Text = item.NameAr, VerticalOptions = LayoutOptions.Center });
+            line.Children.Add(new Label { Text = item.NameAr.Value, VerticalOptions = LayoutOptions.Center });
             line.Children.Add(toggle);
             column.Children.Add(line);
         }
@@ -259,9 +260,9 @@ public partial class SettingsRow : ContentView
         // 60 rather than the RTL context's Arabic-Indic form, same as every URL/params field.
         entry.FlowDirection = FlowDirection.LeftToRight;
         entry.HorizontalTextAlignment = TextAlignment.Center;
-        entry.Text = row.Read()?.ToString() ?? d.DefaultLiteral ?? string.Empty;
+        entry.Text = row.Read()?.ToString() ?? d.DefaultLiteral?.Value ?? string.Empty;
         entry.TextChanged += (_, e) => row.Write(ParseInt(e.NewTextValue));
-        if (d.BareEditor)
+        if (d.BareEditor.Value)
         {
             entry.WidthRequest = 56;
             entry.BackgroundColor = Colors.Transparent;
@@ -273,16 +274,16 @@ public partial class SettingsRow : ContentView
             _valueCell.Children.Add(NumBox(entry, width: 92));
         }
 
-        if (d.UnitAr is not null)
+        if (d.UnitAr is { } unitAr)
         {
-            _valueCell.Children.Add(UnitLabel(d.UnitAr));
+            _valueCell.Children.Add(UnitLabel(unitAr.Value));
         }
 
         // settings.html's value line carries a تغيير link; with an always-editable field its only
         // honest job is to focus the field, which is what it does.
-        if (d.SecondaryLabelAr is not null)
+        if (d.SecondaryLabelAr is { } secondaryLabel)
         {
-            var edit = Link(d.SecondaryLabelAr, null, IdFor(d, "Edit"));
+            var edit = Link(secondaryLabel.Value, null, IdFor(d, "Edit"));
             edit.Clicked += (_, _) => entry.Focus();
             _valueCell.Children.Add(edit);
         }
@@ -293,7 +294,7 @@ public partial class SettingsRow : ContentView
         var entry = NewEntry(row, keyboard: Keyboard.Plain);
         entry.Text = row.Read()?.ToString() ?? string.Empty;
         entry.TextChanged += (_, e) => row.Write(e.NewTextValue);
-        if (row.Descriptor.BareEditor)
+        if (row.Descriptor.BareEditor.Value)
         {
             entry.WidthRequest = 220;
             entry.BackgroundColor = Colors.Transparent;
@@ -331,7 +332,7 @@ public partial class SettingsRow : ContentView
         var d = row.Descriptor;
         var picker = new Picker
         {
-            Title = d.PlaceholderAr,
+            Title = d.PlaceholderAr?.Value,
             FontFamily = "TajawalBold",
             FontSize = 13,
             WidthRequest = 150,
@@ -341,16 +342,16 @@ public partial class SettingsRow : ContentView
         var options = d.Options ?? [];
         foreach (var o in options)
         {
-            picker.Items.Add(o.LabelAr);
+            picker.Items.Add(o.LabelAr.Value);
         }
 
         var current = row.Read()?.ToString();
-        picker.SelectedIndex = options.ToList().FindIndex(o => o.Value == current);
+        picker.SelectedIndex = options.ToList().FindIndex(o => o.Value.ToString() == current);
         picker.SelectedIndexChanged += (_, _) =>
         {
             if (picker.SelectedIndex >= 0 && picker.SelectedIndex < options.Count)
             {
-                row.Write(options[picker.SelectedIndex].Value);
+                row.Write(options[picker.SelectedIndex].Value.ToString());
             }
         };
         picker.TextColor = ThemeTokens.TextPrimary;
@@ -365,24 +366,25 @@ public partial class SettingsRow : ContentView
         var selected = (row.Read() as IEnumerable<string>)?.ToHashSet(StringComparer.Ordinal) ?? new HashSet<string>(StringComparer.Ordinal);
         foreach (var option in d.Options ?? [])
         {
+            var optionValue = option.Value.ToString();
             var chip = new Button
             {
-                Text = option.LabelAr,
+                Text = option.LabelAr.Value,
                 FontFamily = "TajawalBold",
                 FontSize = 12,
                 Padding = new Thickness(13, 5),
                 BorderWidth = 1,
                 CornerRadius = 999,
                 MinimumHeightRequest = 0,
-                AutomationId = $"{d.AutomationId}_Chip_{option.Value}",
+                AutomationId = $"{d.AutomationId.Value}_Chip_{optionValue}",
             };
             chip.Clicked += (_, _) =>
             {
-                if (!selected.Remove(option.Value)) selected.Add(option.Value);
+                if (!selected.Remove(optionValue)) selected.Add(optionValue);
                 row.Write(selected.ToList());
-                PaintChip(chip, selected.Contains(option.Value));
+                PaintChip(chip, selected.Contains(optionValue));
             };
-            PaintChip(chip, selected.Contains(option.Value));
+            PaintChip(chip, selected.Contains(optionValue));
             host.Children.Add(chip);
         }
         _valueCell.Children.Add(host);
@@ -405,10 +407,11 @@ public partial class SettingsRow : ContentView
         var current = row.Read()?.ToString();
         foreach (var option in options)
         {
-            var selectedNow = option.Value == current;
+            var optionValue = option.Value.ToString();
+            var selectedNow = optionValue == current;
             var b = new Button
             {
-                Text = option.LabelAr,
+                Text = option.LabelAr.Value,
                 FontFamily = "TajawalBold",
                 FontSize = 12,
                 Padding = new Thickness(12, 5),
@@ -417,9 +420,9 @@ public partial class SettingsRow : ContentView
                 MinimumHeightRequest = 0,
                 BackgroundColor = selectedNow ? ThemeTokens.SurfaceRaised : Colors.Transparent,
                 TextColor = selectedNow ? ThemeTokens.TextPrimary : ThemeTokens.TextMuted,
-                AutomationId = $"{d.AutomationId}_{option.Value}",
+                AutomationId = $"{d.AutomationId.Value}_{optionValue}",
             };
-            b.Clicked += (_, _) => { row.Write(option.Value); SetRow(row); };
+            b.Clicked += (_, _) => { row.Write(optionValue); SetRow(row); };
             inner.Children.Add(b);
         }
         _valueCell.Children.Add(seg);
@@ -428,8 +431,8 @@ public partial class SettingsRow : ContentView
     private void BuildSlider(SettingsRowViewModel row)
     {
         var d = row.Descriptor;
-        var min = d.Min ?? 0;
-        var max = d.Max ?? 100;
+        var min = d.Min?.Value ?? 0;
+        var max = d.Max?.Value ?? 100;
         var value = ToInt(row.Read(), min);
         var slider = new Slider(min, max, value) { WidthRequest = 160, VerticalOptions = LayoutOptions.Center };
         SetAutomationId(slider, d);
@@ -473,24 +476,24 @@ public partial class SettingsRow : ContentView
                 FontSize = LabelSize,
                 LabelFontFamily = "TajawalBold",
                 VerticalOptions = LayoutOptions.Center,
-                LabelAutomationId = d.AutomationId,
+                LabelAutomationId = d.AutomationId.Value,
             };
             row.LastScanAtChanged += () => scan.LastScanAt = row.LastScanAt ?? default;
             _valueCell.Children.Add(scan);
         }
         if (d.SecondaryLabelAr is not null || d.CommandName is not null)
         {
-            _valueCell.Children.Add(LinkAction(d.SecondaryLabelAr ?? "عرض", d, row, "View"));
+            _valueCell.Children.Add(LinkAction(d.SecondaryLabelAr?.Value ?? "عرض", d, row, "View"));
         }
     }
 
     private void BuildAction(SettingsRowViewModel row)
     {
         var d = row.Descriptor;
-        _valueCell.Children.Add(PrimaryButton(d.ActionLabelAr ?? d.LabelAr, d, row, "Invoke"));  // primary → d.AutomationId
-        if (d.SecondaryLabelAr is not null)
+        _valueCell.Children.Add(PrimaryButton((d.ActionLabelAr ?? d.LabelAr).Value, d, row, "Invoke"));  // primary → d.AutomationId
+        if (d.SecondaryLabelAr is { } secondaryLabel)
         {
-            _valueCell.Children.Add(GhostButton(d.SecondaryLabelAr, d, row, "Secondary"));
+            _valueCell.Children.Add(GhostButton(secondaryLabel.Value, d, row, "Secondary"));
         }
     }
 
@@ -498,7 +501,7 @@ public partial class SettingsRow : ContentView
     {
         var d = row.Descriptor;
         // The external-link glyph belongs to the shape, not to the copy.
-        _valueCell.Children.Add(LinkAction((d.ActionLabelAr ?? d.LabelAr) + "  ↗", d, row, "Open"));
+        _valueCell.Children.Add(LinkAction((d.ActionLabelAr ?? d.LabelAr).Value + "  ↗", d, row, "Open"));
     }
 
     private void BuildInfoBanner(SettingsRowViewModel row)
@@ -519,7 +522,7 @@ public partial class SettingsRow : ContentView
                     new Label { Text = "ⓘ", FontFamily = "TajawalBold", FontSize = 13, TextColor = BrandPalette.BrandInk, VerticalOptions = LayoutOptions.Start },
                     new Label
                     {
-                        Text = d.HintAr ?? d.LabelAr,
+                        Text = (d.HintAr ?? d.LabelAr).Value,
                         FontFamily = "Tajawal",
                         FontSize = 12,
                         TextColor = ThemeTokens.TextSecondaryStrong,
@@ -552,7 +555,7 @@ public partial class SettingsRow : ContentView
             {
                 new Label
                 {
-                    Text = d.LabelAr,
+                    Text = d.LabelAr.Value,
                     FontFamily = "TajawalBold",
                     FontSize = 16,
                     TextColor = ThemeTokens.TextPrimary,
@@ -561,7 +564,7 @@ public partial class SettingsRow : ContentView
             },
         };
 
-        if (!string.IsNullOrEmpty(d.IconName) && CanonicalEnum.TryParse<UI.PlatformComponents.AppIconGlyph>(d.IconName, out var glyph, ignoreCase: false))
+        if (d.IconName is { } iconName && CanonicalEnum.TryParse<UI.PlatformComponents.AppIconGlyph>(PlainString.From(iconName.Value), out var glyph, ignoreCase: PlainBool.False))
         {
             title.Children.Insert(0, new UI.PlatformComponents.AppIcon
             {
@@ -580,11 +583,11 @@ public partial class SettingsRow : ContentView
             Children = { title },
         };
 
-        if (!string.IsNullOrEmpty(d.HintAr))
+        if (d.HintAr is { } hintAr)
         {
             band.Children.Add(new Label
             {
-                Text = d.HintAr,
+                Text = hintAr.Value,
                 FontFamily = "Tajawal",
                 FontSize = 12,
                 TextColor = ThemeTokens.TextMuted,
@@ -605,7 +608,7 @@ public partial class SettingsRow : ContentView
         var name = row.ValueText;
         if (string.IsNullOrEmpty(name))
         {
-            _valueCell.Children.Add(GhostButton(d.ActionLabelAr ?? "اختيار ملف…", d, row, "Browse"));
+            _valueCell.Children.Add(GhostButton(d.ActionLabelAr?.Value ?? "اختيار ملف…", d, row, "Browse"));
             return;
         }
 
@@ -618,7 +621,7 @@ public partial class SettingsRow : ContentView
             FlowDirection = FlowDirection.LeftToRight,
             VerticalOptions = LayoutOptions.Center,
         });
-        _valueCell.Children.Add(LinkAction(d.SecondaryLabelAr ?? "تغيير", d, row, "Change"));
+        _valueCell.Children.Add(LinkAction(d.SecondaryLabelAr?.Value ?? "تغيير", d, row, "Change"));
     }
 
     private void BuildCookieEditor(SettingsRowViewModel row)
@@ -647,19 +650,19 @@ public partial class SettingsRow : ContentView
         {
             // Closed: the two states are mutually exclusive, and which one applies is the command's
             // CanExecute — the renderer never learns what "has a session" means for a setting.
-            _valueCell.Children.Add(Link(d.ActionLabelAr ?? "ربط كوكيز", row.CommandNamed("Open"), d.AutomationId));
-            _valueCell.Children.Add(Link(d.SecondaryLabelAr ?? "إلغاء الربط", row.CommandNamed("Clear"), IdFor(d, "Unlink")));
+            _valueCell.Children.Add(Link(d.ActionLabelAr?.Value ?? "ربط كوكيز", row.CommandNamed(NonEmptyString.From(PlainString.From("Open"))), d.AutomationId.Value));
+            _valueCell.Children.Add(Link(d.SecondaryLabelAr?.Value ?? "إلغاء الربط", row.CommandNamed(NonEmptyString.From(PlainString.From("Clear"))), IdFor(d, "Unlink")));
             return;
         }
 
         // Expanded: paste field + save/clear in a band under the row, exactly as the shipped card
         // laid them out, with the row itself reduced to its label and a close affordance.
-        _valueCell.Children.Add(Link("إغلاق", row.CommandNamed("Close"), IdFor(d, "Close")));
+        _valueCell.Children.Add(Link("إغلاق", row.CommandNamed(NonEmptyString.From(PlainString.From("Close"))), IdFor(d, "Close")));
 
         var entry = new AppEntry
         {
             Text = row.EditText,
-            Placeholder = d.PlaceholderAr,
+            Placeholder = d.PlaceholderAr?.Value,
             IsPassword = true,
             FlowDirection = FlowDirection.LeftToRight,
             FontFamily = "Tajawal",
@@ -668,8 +671,8 @@ public partial class SettingsRow : ContentView
         entry.TextChanged += (_, e) => row.EditText = e.NewTextValue ?? string.Empty;
 
         var actions = new HorizontalStackLayout { Spacing = 10 };
-        actions.Children.Add(Filled("حفظ الكوكي", row.CommandNamed("Save"), IdFor(d, "Save")));
-        actions.Children.Add(Outlined("مسح الكوكي", row.CommandNamed("Clear"), IdFor(d, "Clear")));
+        actions.Children.Add(Filled("حفظ الكوكي", row.CommandNamed(NonEmptyString.From(PlainString.From("Save"))), IdFor(d, "Save")));
+        actions.Children.Add(Outlined("مسح الكوكي", row.CommandNamed(NonEmptyString.From(PlainString.From("Clear"))), IdFor(d, "Clear")));
 
         var editor = new VerticalStackLayout { Spacing = 10, Padding = new Thickness(32, 0, 32, 12) };
         editor.Children.Add(Boxed(entry, radius: 8, padding: new Thickness(10, 6)));
@@ -688,9 +691,11 @@ public partial class SettingsRow : ContentView
 
     /// <summary>Descriptor-declared id for one of a composite's sub-controls.</summary>
     private static string IdFor(SettingsDescriptor d, string role) =>
-        d.ControlAutomationIds is not null && d.ControlAutomationIds.TryGetValue(role, out var id)
-            ? id
-            : (string.IsNullOrEmpty(d.AutomationId) ? $"{d.Key}_{role}" : d.AutomationId + role);
+        d.ControlAutomationIds is not null
+        && NonEmptyString.TryFrom(PlainString.From(role), out var roleKey)
+        && d.ControlAutomationIds.TryGetValue(roleKey, out var id)
+            ? id.Value
+            : (d.AutomationId.IsEmpty ? $"{d.Key.AsPlain().Value}_{role}" : d.AutomationId.Value + role);
 
     /// <summary>Borderless brand text button, shown only while its command applies.</summary>
     private Button Link(string text, System.Windows.Input.ICommand? command, string automationId)
@@ -855,7 +860,7 @@ public partial class SettingsRow : ContentView
     {
         if (isPrimary)
         {
-            return string.IsNullOrEmpty(d.AutomationId) ? $"{d.Key}_{role}" : d.AutomationId;
+            return d.AutomationId.IsEmpty ? $"{d.Key.AsPlain().Value}_{role}" : d.AutomationId.Value;
         }
 
         return IdFor(d, role);
@@ -878,10 +883,10 @@ public partial class SettingsRow : ContentView
             Keyboard = keyboard,
             FontFamily = "TajawalBold",
             FontSize = 13,
-            HorizontalTextAlignment = d.IsLtr ? TextAlignment.Center : TextAlignment.End,
-            FlowDirection = d.IsLtr ? FlowDirection.LeftToRight : FlowDirection.RightToLeft,
-            IsPassword = d.IsPassword,
-            Placeholder = d.PlaceholderAr,
+            HorizontalTextAlignment = d.IsLtr.Value ? TextAlignment.Center : TextAlignment.End,
+            FlowDirection = d.IsLtr.Value ? FlowDirection.LeftToRight : FlowDirection.RightToLeft,
+            IsPassword = d.IsPassword.Value,
+            Placeholder = d.PlaceholderAr?.Value,
         };
         SetAutomationId(entry, d);
         return entry;
@@ -902,8 +907,8 @@ public partial class SettingsRow : ContentView
     /// </summary>
     private static string PlatformId(SettingsDescriptor d) =>
         Microsoft.Maui.Devices.DeviceInfo.Current.Platform == DevicePlatform.WinUI
-            ? d.AutomationId
-            : (string.IsNullOrEmpty(d.AutomationIdMobile) ? d.AutomationId : d.AutomationIdMobile!);
+            ? d.AutomationId.Value
+            : (d.AutomationIdMobile?.Value ?? d.AutomationId.Value);
 
     private static void SetAutomationId(View v, SettingsDescriptor d) => ApplyId(v, PlatformId(d));
 

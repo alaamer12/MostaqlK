@@ -4,6 +4,7 @@ using MostaqlK.Core.Sources;
 using MostaqlK.Infrastructure.Database;
 using MostaqlK.Sources.Mostaql;
 using MostaqlK.Types.Brands;
+using MostaqlK.Types.Primitives;
 using Xunit;
 
 namespace MostaqlK.Admin.Tests;
@@ -18,9 +19,9 @@ public sealed class SnapshotFactsTests
         try
         {
             var registry = new SourceRegistry([MostaqlSource.Instance]);
-            var factory = new SqliteConnectionFactory(Path.Combine(directory, "admin_live.db"), ensureSchema: false);
+            var factory = new SqliteConnectionFactory(FilePathBrand.From(PlainString.From(Path.Combine(directory, "admin_live.db"))), ensureSchema: false);
             _ = new AdminIngestionStore(factory, registry);
-            var projectId = registry.ToInternalId(new SourceProjectId(SourceId.Mostaql, 101));
+            var projectId = registry.ToInternalProjectId(new SourceProjectId(SourceId.Mostaql, SiteProjectId.From(PlainLong.From(101)))).Primitive.Value;
             using (var connection = factory.CreateConnection())
             {
                 using var command = connection.CreateCommand();

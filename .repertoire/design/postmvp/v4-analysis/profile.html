@@ -457,6 +457,7 @@
                     <span class="kicker">أربعة حقول · لا تُقرأ من الموقع · اضغط أي واحد لتعديله في مكانه</span>
                 </div>
                 <div class="section-block">
+                    <p class="field-why" id="empty-note" hidden>لم تُجب عن هذه الحقول بعد — أول إدخال هنا يحفظ ملفك لهذه المنصة.</p>
                     <div class="skills" id="skills"></div>
                     <p class="field-why">أثقل عامل في الدرجة: <b>تقاطع المهارات</b> مع متطلبات كل مشروع. وسوم المنصة المعلنة لا تعرف ما تنفّذه فعلًا — أضف مهارة واحدة = عامل جديد يعمل في كل بطاقة مشروع.</p>
                     <div class="cells" id="cells-mine"></div>
@@ -512,8 +513,8 @@
 var EDITABLE = [
   { key: 'targetBand', group: 'mine', kind: 'edit', val: '25–50', lab: 'نطاقك السعري',   sub: '$', sub2: 'لا يُقرأ من الموقع', axis: '—', ltr: true,
     editor: { type: 'select', options: ['10–25', '25–50', '50–100', '100–250', '+250'] } },
-  { key: 'delivery',   group: 'mine', kind: 'edit', val: '≤ 5',   lab: 'تسليمك المعتاد', sub: 'أيام', sub2: 'يقارن بموعد المشروع', axis: '—', ltr: true,
-    editor: { type: 'select', options: ['≤ 3', '≤ 5', '≤ 7', '≤ 14', 'أبطأ'] } },
+  { key: 'delivery',   group: 'mine', kind: 'edit', val: '5',   lab: 'تسليمك المعتاد', sub: 'أيام', sub2: 'يقارن بموعد المشروع', axis: '—', ltr: true,
+    editor: { type: 'number', min: 1, max: 365 } },
   { key: 'available',  group: 'mine', kind: 'edit', val: 'نعم',   lab: 'متاح الآن',      sub: 'لمشروع جديد', sub2: 'بلاه أنت خارج المنافسة', axis: '—',
     editor: { type: 'select', options: ['نعم', 'لا', 'بعد أسبوع'] } }
 ];
@@ -793,7 +794,7 @@ document.addEventListener('click', function (e) {
 });
 </script>
 <script data-purpose="profile-states">
-var COOKIES = true, BIDS = true, CLIENTS = true, READ = 'idle', FAILNEXT = false;
+var COOKIES = true, BIDS = true, CLIENTS = true, READ = 'idle', FAILNEXT = false, EMPTY = false;
 
 var OUTCOMES = [['مكتمل', 12, 46, 'var(--accent-positive)'], ['مستبعد', 7, 27, 'var(--accent-neg)'],
                 ['مغلق', 4, 15, 'var(--ink-3)'], ['بانتظار موافقة', 2, 8, 'var(--accent-warn)'], ['ملغي', 1, 4, 'var(--accent-loss)']];
@@ -851,7 +852,7 @@ function renderAll() {
   document.getElementById('switches').innerHTML = opts.map(function (o) {
     return '<button class="sw-chip" data-flag="' + o[0] + '" aria-pressed="' + (o[2] && o[3]) + '" ' + (o[3] ? '' : 'disabled') + '>'
       + '<i class="fa-solid ' + (o[2] && o[3] ? 'fa-toggle-on' : 'fa-toggle-off') + '"></i> ' + o[1] + '</button>';
-  }).join('') + '<span class="kicker">الحالات في الرابط: <span dir="ltr">?bids= · ?clients= · ?read=none</span></span>';
+  }).join('') + '<span class="kicker">الحالات في الرابط: <span dir="ltr">?bids= · ?clients= · ?read=none · ?form=empty</span></span>';
 
   var maxP = 140;
   var priceHTML = !(live && BIDS)
@@ -1043,7 +1044,7 @@ function paintReadbar() {
   }
 }
 
-function go(src) { location.href = 'profile.html?source=' + src + '&cookies=' + COOKIES + '&bids=' + BIDS + '&clients=' + CLIENTS + '&reread=' + READ + '&read=' + (HAS_READ ? 'public' : 'none'); }
+function go(src) { location.href = 'profile.html?source=' + src + '&cookies=' + COOKIES + '&bids=' + BIDS + '&clients=' + CLIENTS + '&reread=' + READ + '&read=' + (HAS_READ ? 'public' : 'none') + (EMPTY ? '&form=empty' : ''); }
 
 (function () {
   var q = new URLSearchParams(location.search);
@@ -1058,7 +1059,11 @@ function go(src) { location.href = 'profile.html?source=' + src + '&cookies=' + 
   FAILNEXT = (rr === 'fail');
   var src = q.get('source') === 'mostaql' ? 'mostaql' : 'nafezly';
   SRC = src;
-  SKILLS = (SKILLS_BY_SOURCE[src] || SKILLS_BY_SOURCE.mostaql).slice();
+  /* `?form=empty` is the wizard-skipped state (R1.7): the app's IsNewProfile — no saved row, so the
+     manual cells and skills are empty and the note above them states it as a fact, not blanks. */
+  EMPTY = q.get('form') === 'empty';
+  SKILLS = EMPTY ? [] : (SKILLS_BY_SOURCE[src] || SKILLS_BY_SOURCE.mostaql).slice();
+  if (EMPTY) { EDITABLE.forEach(function (f) { f.val = ''; }); }
   document.documentElement.setAttribute('data-source', src);
   document.querySelectorAll('.rail .src-tile').forEach(function (t) { t.classList.toggle('active', t.getAttribute('data-src') === src); });
   /* Derived from the read fixture, never re-typed: the day this file carried the same fact twice in two
@@ -1069,6 +1074,7 @@ function go(src) { location.href = 'profile.html?source=' + src + '&cookies=' + 
       + mr.registration_date + ' · آخر تواجد ' + mr.last_seen;
   }
   document.getElementById('hdr-src').textContent = src === 'mostaql' ? 'مستقل' : 'نفذلي';
+  document.getElementById('empty-note').hidden = !EMPTY;
 
   renderSkills(); renderAll(); paintReadbar();
 

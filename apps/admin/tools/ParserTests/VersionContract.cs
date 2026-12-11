@@ -26,7 +26,7 @@ internal static class VersionContract
         "InformationalVersion",
     ];
 
-    public static void Verify(Action<string, bool, string?> check, string root)
+    public static void Verify(Action<string, bool, string?> check, string root) // boundary: gate report callback + repo-root path strings
     {
         var project = Read(Path.Combine(root, "apps", "maui", "MostaqlK.csproj"));
         var values = new Dictionary<string, string>();

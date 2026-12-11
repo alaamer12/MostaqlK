@@ -3,17 +3,18 @@
 <nav class="rail-nav" aria-label="Admin routes">
     @foreach (var group in Pages.GroupBy(p => p.Group))
     {
-        var groupId = "nav-group-" + group.Key.Replace(" ", "-").Replace("&", "and").ToLowerInvariant();
+        var groupId = "nav-group-" + group.Key.Value.Replace(" ", "-").Replace("&", "and").ToLowerInvariant();
         <section class="nav-group" aria-labelledby="@groupId">
             <h2 class="nav-group-label" id="@groupId">@group.Key</h2>
             <ul class="nav-list">
                 @foreach (var item in group)
                 {
-                    var active = string.Equals(CurrentPath, AdminPages.Route(item.Key), StringComparison.OrdinalIgnoreCase);
+                    var route = AdminPages.Route(item.Key).Value;
+                    var active = string.Equals(CurrentPath, route, StringComparison.OrdinalIgnoreCase);
                     <li>
-                        <a class="nav-link @(active ? "active" : "")" href="@AdminPages.Route(item.Key)"
+                        <a class="nav-link @(active ? "active" : "")" href="@route"
                            aria-current="@(active ? "page" : null)" data-nav-index="@Index(item)">
-                            <AdminIcon Name="@item.Icon" Class="nav-icon" />
+                            <AdminIcon Name="@item.Icon.Value" Class="nav-icon" />
                             <span class="nav-label">@item.Title</span>
                         </a>
                     </li>
@@ -25,6 +26,7 @@
 
 @code {
     [Parameter, EditorRequired] public IReadOnlyList<AdminPageDefinition> Pages { get; set; } = [];
+    // boundary: Blazor edge — [Parameter]/[SupplyParameterFromQuery]/[JSInvokable]/EditForm signatures are raw CLR by framework contract.
     [Parameter, EditorRequired] public string CurrentPath { get; set; } = "/admin/overview";
 
     private int Index(AdminPageDefinition page) => Pages.ToList().IndexOf(page);

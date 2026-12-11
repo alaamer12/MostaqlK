@@ -3,6 +3,8 @@ using Microsoft.Data.Sqlite;
 using MostaqlK.Admin.Ingestion;
 using MostaqlK.Core.Primitives;
 using MostaqlK.Infrastructure.Database.Schema;
+using MostaqlK.Types.Brands;
+using MostaqlK.Types.Primitives;
 
 namespace MostaqlK.Admin.Persistence;
 
@@ -12,7 +14,7 @@ namespace MostaqlK.Admin.Persistence;
 /// </summary>
 public sealed class AdminIngestionSchemaModule : ISchemaModule
 {
-    public const string IngestionModuleId = "admin.ingestion";
+    public static readonly SchemaModuleId IngestionModuleId = SchemaModuleId.From(PlainString.From("admin.ingestion"));
 
     private static readonly Lazy<IReadOnlyList<SchemaMigration>> MigrationsLazy = new(() =>
     [
@@ -24,17 +26,17 @@ public sealed class AdminIngestionSchemaModule : ISchemaModule
         CreateMigration(6, "canonical_shapes_and_field_drift_events", IngestionSchema.V6MigrationSql),
     ]);
 
-    public string ModuleId => IngestionModuleId;
+    public SchemaModuleId ModuleId => IngestionModuleId;
 
-    public int CurrentVersion => AdminSchemaInstaller.Version;
+    public PositiveInt CurrentVersion => PositiveInt.From(PlainInt.From(AdminSchemaInstaller.Version));
 
-    public IReadOnlyList<string> DependsOn { get; } = [CoreSchemaCatalog.CoreModuleId];
+    public IReadOnlyList<SchemaModuleId> DependsOn { get; } = [CoreSchemaCatalog.CoreModuleId];
 
-    public string BootstrapSql => IngestionSchema.BootstrapSchemaSql;
+    public PlainString? BootstrapSql => PlainString.From(IngestionSchema.BootstrapSchemaSql);
 
     public IReadOnlyList<SchemaMigration> Migrations => MigrationsLazy.Value;
 
-    public int? DetectLegacyVersion(SqliteConnection connection)
+    public NonNegativeInt? DetectLegacyVersion(SqliteConnection connection)
     {
         if (!TableExists(connection, "admin_schema_migrations"))
         {
@@ -44,17 +46,23 @@ public sealed class AdminIngestionSchemaModule : ISchemaModule
         using SqliteCommand command = connection.CreateCommand();
         command.CommandText = "SELECT MAX(version) FROM admin_schema_migrations;";
         object? scalar = command.ExecuteScalar();
-        return scalar is null or DBNull ? null : Convert.ToInt32(scalar, CultureInfo.InvariantCulture);
+        return scalar is null or DBNull
+            ? null
+            : NonNegativeInt.From(PlainInt.From(Convert.ToInt32(scalar, CultureInfo.InvariantCulture)));
     }
 
-    public void OnAfterApply(SqliteConnection connection, int previousVersion, int appliedVersion)
+    public void OnAfterApply(SqliteConnection connection, NonNegativeInt previousVersion, NonNegativeInt appliedVersion)
     {
         MigrateLegacyProjectBidsIfPresent(connection);
-        SyncLegacyMigrationsTable(connection, appliedVersion);
+        SyncLegacyMigrationsTable(connection, appliedVersion.Value);
     }
 
     private static SchemaMigration CreateMigration(int version, string name, string sql) =>
-        new(version, name, sql, EmbeddedSqlLoader.ComputeChecksum(sql));
+        new(
+            PositiveInt.From(PlainInt.From(version)),
+            NonEmptyString.From(PlainString.From(name)),
+            NonEmptyString.From(PlainString.From(sql)),
+            EmbeddedSqlLoader.ComputeChecksum(PlainString.From(sql)));
 
     private static void MigrateLegacyProjectBidsIfPresent(SqliteConnection connection)
     {

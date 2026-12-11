@@ -1,4 +1,6 @@
 using MostaqlK.Core;
+using MostaqlK.Types.Brands;
+using MostaqlK.Types.Primitives;
 
 namespace MostaqlK.Infrastructure.Http;
 
@@ -9,42 +11,44 @@ namespace MostaqlK.Infrastructure.Http;
 /// </summary>
 public static class HttpErrors
 {
-    public static DomainError RequestFailed(string url, Exception cause, string siteName) => new(
-        Code: "HTTP-001",
-        InternalMessage: $"HTTP request to '{url}' failed: {cause.Message}",
-        ExternalMessage: $"تعذر الاتصال بموقع {siteName}.",
-        FixMessage: "تحقق من اتصال الإنترنت وحاول مرة أخرى.",
+    private static NonEmptyString Text(string value) => NonEmptyString.From(PlainString.From(value));
+
+    public static DomainError RequestFailed(HttpUrl url, Exception cause, NonEmptyString siteName) => new(
+        Code: Text("HTTP-001"),
+        InternalMessage: Text($"HTTP request to '{url}' failed: {cause.Message}"),
+        ExternalMessage: Text($"تعذر الاتصال بموقع {siteName}."),
+        FixMessage: Text("تحقق من اتصال الإنترنت وحاول مرة أخرى."),
         Cause: cause);
 
-    public static DomainError UnexpectedStatusCode(string url, int statusCode, string siteName) => new(
-        Code: "HTTP-002",
-        InternalMessage: $"Request to '{url}' returned unexpected status code {statusCode}.",
-        ExternalMessage: $"استجابة غير متوقعة من موقع {siteName}.",
+    public static DomainError UnexpectedStatusCode(HttpUrl url, HttpStatusCodeValue statusCode, NonEmptyString siteName) => new(
+        Code: Text("HTTP-002"),
+        InternalMessage: Text($"Request to '{url}' returned unexpected status code {statusCode}."),
+        ExternalMessage: Text($"استجابة غير متوقعة من موقع {siteName}."),
         HttpStatusCode: statusCode);
 
-    public static DomainError Timeout(string url, Exception cause, string siteName) => new(
-        Code: "HTTP-003",
-        InternalMessage: $"Request to '{url}' timed out: {cause.Message}",
-        ExternalMessage: $"استغرق الاتصال بموقع {siteName} وقتاً طويلاً.",
-        FixMessage: "تحقق من اتصال الإنترنت وحاول مرة أخرى.",
+    public static DomainError Timeout(HttpUrl url, Exception cause, NonEmptyString siteName) => new(
+        Code: Text("HTTP-003"),
+        InternalMessage: Text($"Request to '{url}' timed out: {cause.Message}"),
+        ExternalMessage: Text($"استغرق الاتصال بموقع {siteName} وقتاً طويلاً."),
+        FixMessage: Text("تحقق من اتصال الإنترنت وحاول مرة أخرى."),
         Cause: cause);
 
-    public static DomainError NotFound(string url) => new(
+    public static DomainError NotFound(HttpUrl url) => new(
         Code: NotFoundCode,
-        InternalMessage: $"Request to '{url}' returned 404 Not Found.",
-        ExternalMessage: "المشروع غير موجود.",
-        HttpStatusCode: 404);
+        InternalMessage: Text($"Request to '{url}' returned 404 Not Found."),
+        ExternalMessage: Text("المشروع غير موجود."),
+        HttpStatusCode: HttpStatusCodeValue.From(PlainInt.From(404)));
 
-    public static DomainError Unexpected(string url, Exception cause, string siteName) => new(
-        Code: "HTTP-005",
-        InternalMessage: $"Unexpected error requesting '{url}': {cause.Message}",
-        ExternalMessage: $"حدث خطأ غير متوقع أثناء الاتصال بموقع {siteName}.",
+    public static DomainError Unexpected(HttpUrl url, Exception cause, NonEmptyString siteName) => new(
+        Code: Text("HTTP-005"),
+        InternalMessage: Text($"Unexpected error requesting '{url}': {cause.Message}"),
+        ExternalMessage: Text($"حدث خطأ غير متوقع أثناء الاتصال بموقع {siteName}."),
         Cause: cause);
 
-    public static DomainError ParseFailed(string url, Exception cause, string siteName) => new(
-        Code: "HTTP-006",
-        InternalMessage: $"Failed to parse response from '{url}': {cause.Message}",
-        ExternalMessage: $"تعذر تحليل بيانات موقع {siteName}.",
+    public static DomainError ParseFailed(HttpUrl url, Exception cause, NonEmptyString siteName) => new(
+        Code: Text("HTTP-006"),
+        InternalMessage: Text($"Failed to parse response from '{url}': {cause.Message}"),
+        ExternalMessage: Text($"تعذر تحليل بيانات موقع {siteName}."),
         Cause: cause);
 
     // v4 R1.10: an AWS WAF JavaScript challenge answers HTTP 202 (a 2xx, so it is NOT caught by
@@ -53,14 +57,15 @@ public static class HttpErrors
     // error so the caller records it honestly (snapshot error_kind = waf_challenge) and so the
     // module's fetcher can force-refresh and retry once on exactly this signal — the code, never the
     // message, is what that retry matches on.
-    public const string WafChallengeCode = "HTTP-007";
+    public static readonly NonEmptyString WafChallengeCode = Text("HTTP-007");
 
     /// <summary>Named like <c>WafChallengeCode</c> above: callers that must distinguish a 404 from a
     /// transport failure compare codes, and a literal here would drift from the factory that emits it.</summary>
-    public const string NotFoundCode = "HTTP-004";
+    public static readonly NonEmptyString NotFoundCode = Text("HTTP-004");
 
-    public static DomainError WafChallenge(string url, int statusCode, string siteName) => new(
+    public static DomainError WafChallenge(HttpUrl url, HttpStatusCodeValue statusCode, NonEmptyString siteName) => new(
         Code: WafChallengeCode,
-        InternalMessage: $"Request to '{url}' returned WAF challenge (status {statusCode}); no page content.",
-        ExternalMessage: $"انتظر الموقع للتحقق من أنك لست روبوتًا قبل إظهار محتوى {siteName}.");
+        InternalMessage: Text($"Request to '{url}' returned WAF challenge (status {statusCode}); no page content."),
+        ExternalMessage: Text($"انتظر الموقع للتحقق من أنك لست روبوتًا قبل إظهار محتوى {siteName}."),
+        HttpStatusCode: statusCode);
 }

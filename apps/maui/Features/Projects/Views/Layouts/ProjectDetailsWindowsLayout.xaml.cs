@@ -4,6 +4,7 @@ using MostaqlK.Core.Sources;
 using MostaqlK.Features.Projects.ViewModels;
 using MostaqlK.Services.Diagnostics;
 using MostaqlK.Types.Brands;
+using MostaqlK.Types.Primitives;
 
 namespace MostaqlK.Features.Projects.Views.Layouts;
 
@@ -30,7 +31,7 @@ public partial class ProjectDetailsWindowsLayout : ContentView
     // FEED BUG HUNT (dev74): which control actually drove the return to the feed, and with what route
     // (absolute //MainWindowPage vs a Shell pop). Temporary; remove with the hunt.
     private static void DiagBack(string via) =>
-        FeedTrace.Diag("FeedDiag.BackToFeed", via, new { route = AppRoutes.Projects.Path });
+        FeedTrace.Diag(PlainString.From("FeedDiag.BackToFeed"), PlainString.From(via), new { route = AppRoutes.Projects.Primitive.Value });
 
     private async void OnProjectsNavClicked(object? sender, EventArgs e)
     {
@@ -67,7 +68,7 @@ public partial class ProjectDetailsWindowsLayout : ContentView
     /// <summary>Footer "نسخ رابط المشروع": copies the project's source URL to the clipboard.</summary>
     private async void OnCopyLinkClicked(object? sender, EventArgs e)
     {
-        var url = ViewModel?.Details?.Url;
+        var url = ViewModel?.Details?.Url.ToString();
         if (string.IsNullOrWhiteSpace(url))
         {
             return;
@@ -79,7 +80,7 @@ public partial class ProjectDetailsWindowsLayout : ContentView
         }
         catch (Exception ex)
         {
-            InteractionLogger.Mark("ProjectDetails.CopyLinkFailed", "E", new { Url = url, Error = ex.Message });
+            InteractionLogger.Mark(PlainString.From("ProjectDetails.CopyLinkFailed"), PlainString.From("E"), new { Url = url, Error = ex.Message });
         }
     }
 
@@ -108,7 +109,7 @@ public partial class ProjectDetailsWindowsLayout : ContentView
     /// </summary>
     private async void OnRailSourceChanged(object? sender, SourceId source)
     {
-        FeedTrace.Diag("FeedDiag.BackToFeed", "railSourceSwitch", new { route = AppRoutes.Projects.Path, to = source.ToString() });
+        FeedTrace.Diag(PlainString.From("FeedDiag.BackToFeed"), PlainString.From("railSourceSwitch"), new { route = AppRoutes.Projects.Primitive.Value, to = source.ToString() });
         await Task.Delay(650);
         await AppRoutes.NavigateAsync(AppRoutes.Projects);
     }

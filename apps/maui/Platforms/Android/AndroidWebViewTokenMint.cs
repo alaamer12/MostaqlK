@@ -2,6 +2,8 @@ using Android.Webkit;
 using Microsoft.Maui.ApplicationModel;
 using MostaqlK.Core.Sources;
 using MostaqlK.Sources.Mostaql;
+using MostaqlK.Types.Brands;
+using MostaqlK.Types.Primitives;
 // MAUI's Controls namespace is in scope through the project's implicit usings, and it owns a type
 // called WebView too — the alias is the only way to say which engine this file means.
 using WebView = Android.Webkit.WebView;
@@ -43,11 +45,11 @@ public sealed class AndroidWebViewTokenMint : ITokenMint
     /// platform APIs without a device to test on is the failure mode this project has been correcting
     /// all wave — so the claim is dropped rather than invented again.
     /// </summary>
-    public bool IsAvailable => true;
+    public PlainBool IsAvailable => PlainBool.True;
 
-    public async Task<string?> MintAsync(string url, string cookieName, string userAgent, CancellationToken cancellationToken)
+    public async Task<AuthToken?> MintAsync(HttpUrl url, CookieName cookieName, NonEmptyString userAgent, CancellationToken cancellationToken)
     {
-        if (!IsAvailable || string.IsNullOrWhiteSpace(cookieName))
+        if (!IsAvailable.Value)
         {
             return null;
         }
@@ -59,7 +61,7 @@ public sealed class AndroidWebViewTokenMint : ITokenMint
         {
             try
             {
-                completion.TrySetResult(await MintOnMainThreadAsync(url, cookieName, userAgent, cancellationToken));
+                completion.TrySetResult(await MintOnMainThreadAsync(url.Value, cookieName.Value, userAgent.Value, cancellationToken));
             }
             catch (Exception ex)
             {
@@ -69,12 +71,12 @@ public sealed class AndroidWebViewTokenMint : ITokenMint
 
         try
         {
-            return await completion.Task;
+            var token = await completion.Task;
+            return string.IsNullOrWhiteSpace(token) ? null : AuthToken.From(PlainString.From(token));
         }
         catch (Exception ex)
         {
-            MostaqlK.Services.Diagnostics.InteractionLogger.Mark(
-                "Mostaql.WafMint", "E", new { platform = "android", error = ex.GetType().Name });
+            MostaqlK.Services.Diagnostics.InteractionLogger.Mark(PlainString.From("Mostaql.WafMint"), PlainString.From("E"), new { platform = "android", error = ex.GetType().Name });
             return null;
         }
     }
@@ -103,8 +105,7 @@ public sealed class AndroidWebViewTokenMint : ITokenMint
             if (manager is null)
             {
                 // No cookie jar means no way to read the answer, which is a normal null outcome.
-                MostaqlK.Services.Diagnostics.InteractionLogger.Mark(
-                    "Mostaql.WafMint", "NO-JAR", new { platform = "android" });
+                MostaqlK.Services.Diagnostics.InteractionLogger.Mark(PlainString.From("Mostaql.WafMint"), PlainString.From("NO-JAR"), new { platform = "android" });
                 return null;
             }
 
@@ -124,20 +125,18 @@ public sealed class AndroidWebViewTokenMint : ITokenMint
                 cancellationToken.ThrowIfCancellationRequested();
                 await Task.Delay(PollStepMs, cancellationToken);
 
-                var value = FindCookie(manager.GetCookie(origin), cookieName);
-                if (value is not null)
+                var value = FindCookie(PlainString.From(manager.GetCookie(origin)), NonEmptyString.From(PlainString.From(cookieName)));
+                if (value is { } cookie)
                 {
                     // Without Flush the cookie can sit in the in-memory jar and never reach the
                     // database the HttpClient-side cookie store would read.
                     manager.Flush();
-                    MostaqlK.Services.Diagnostics.InteractionLogger.Mark(
-                        "Mostaql.WafMint", "OK", new { platform = "android", cookie = cookieName, length = value.Length });
-                    return value;
+                    MostaqlK.Services.Diagnostics.InteractionLogger.Mark(PlainString.From("Mostaql.WafMint"), PlainString.From("OK"), new { platform = "android", cookie = cookieName, length = cookie.Length });
+                    return cookie.Value;
                 }
             }
 
-            MostaqlK.Services.Diagnostics.InteractionLogger.Mark(
-                "Mostaql.WafMint", "TIMEOUT", new { platform = "android", budgetSeconds = MintBudgetSeconds });
+            MostaqlK.Services.Diagnostics.InteractionLogger.Mark(PlainString.From("Mostaql.WafMint"), PlainString.From("TIMEOUT"), new { platform = "android", budgetSeconds = MintBudgetSeconds });
             return null;
         }
         catch (OperationCanceledException)
@@ -146,8 +145,7 @@ public sealed class AndroidWebViewTokenMint : ITokenMint
         }
         catch (Exception ex)
         {
-            MostaqlK.Services.Diagnostics.InteractionLogger.Mark(
-                "Mostaql.WafMint", "E", new { platform = "android", error = ex.GetType().Name });
+            MostaqlK.Services.Diagnostics.InteractionLogger.Mark(PlainString.From("Mostaql.WafMint"), PlainString.From("E"), new { platform = "android", error = ex.GetType().Name });
             return null;
         }
         finally
@@ -162,8 +160,7 @@ public sealed class AndroidWebViewTokenMint : ITokenMint
                 }
                 catch (Exception ex)
                 {
-                    MostaqlK.Services.Diagnostics.InteractionLogger.Mark(
-                        "Mostaql.WafMint", "TEARDOWN", new { error = ex.GetType().Name });
+                    MostaqlK.Services.Diagnostics.InteractionLogger.Mark(PlainString.From("Mostaql.WafMint"), PlainString.From("TEARDOWN"), new { error = ex.GetType().Name });
                 }
             }
         }
@@ -174,14 +171,14 @@ public sealed class AndroidWebViewTokenMint : ITokenMint
     /// origin, so the wanted cookie is picked out of it. Only the length of the value we return is ever
     /// logged.
     /// </summary>
-    internal static string? FindCookie(string? cookieHeader, string cookieName)
+    internal static PlainString? FindCookie(PlainString cookieHeader, NonEmptyString cookieName)
     {
-        if (string.IsNullOrWhiteSpace(cookieHeader))
+        if (cookieHeader.IsNullOrWhiteSpace)
         {
             return null;
         }
 
-        foreach (var pair in cookieHeader.Split(';', StringSplitOptions.RemoveEmptyEntries))
+        foreach (var pair in cookieHeader.Value.Split(';', StringSplitOptions.RemoveEmptyEntries))
         {
             var equal = pair.IndexOf('=');
             if (equal <= 0)
@@ -189,7 +186,7 @@ public sealed class AndroidWebViewTokenMint : ITokenMint
                 continue;
             }
 
-            if (!string.Equals(pair[..equal].Trim(), cookieName, StringComparison.Ordinal))
+            if (!string.Equals(pair[..equal].Trim(), cookieName.Value, StringComparison.Ordinal))
             {
                 continue;
             }
@@ -197,7 +194,7 @@ public sealed class AndroidWebViewTokenMint : ITokenMint
             var value = pair[(equal + 1)..].Trim();
             if (value.Length > 0)
             {
-                return value;
+                return PlainString.From(value);
             }
         }
 

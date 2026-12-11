@@ -8,6 +8,7 @@ using MostaqlK.Services.Pipeline;
 using MostaqlK.Sources.Mostaql;
 using MostaqlK.Sources.Nafezly;
 using MostaqlK.Types.Brands;
+using MostaqlK.Types.Primitives;
 
 namespace MostaqlK.Engine.Tests;
 
@@ -16,7 +17,7 @@ public sealed class SourceHttpRequestBoundaryTests
     [Theory]
     [InlineData("mostaql")]
     [InlineData("nafezly")]
-    public async Task Every_redirect_send_acquires_its_own_request_permit(string source)
+    public async Task Every_redirect_send_acquires_its_own_request_permit(string source) // boundary: xUnit MemberData supplies raw literals
     {
         var descriptor = Source(source);
         var gate = new RecordingGate();
@@ -37,7 +38,7 @@ public sealed class SourceHttpRequestBoundaryTests
 
         var result = await fetcher.GetStringAsync($"https://{descriptor.Domain}/start", CancellationToken.None);
 
-        Assert.True(result.IsOk);
+        Assert.True(result.IsOk.Value);
         Assert.Equal("safe response", result.Value);
         Assert.Equal(2, gate.Kinds.Count);
         Assert.All(gate.Kinds, kind => Assert.Equal(SourceRequestKind.Discovery, kind));
@@ -65,10 +66,10 @@ public sealed class SourceHttpRequestBoundaryTests
         factory.SetCurrentRequestKind(descriptor.Id, SourceRequestKind.Work);
         using var fetcher = new NafezlyFetcher(factory, CreateJars(descriptor), ReadyReadiness());
 
-        var result = await fetcher.GetStringAsync($"https://{descriptor.Domain}/start", CancellationToken.None);
+        var result = await fetcher.GetStringAsync(HttpUrl.From(PlainString.From($"https://{descriptor.Domain}/start")), CancellationToken.None);
 
-        Assert.True(result.IsOk);
-        Assert.Equal("retried response", result.Value);
+        Assert.True(result.IsOk.Value);
+        Assert.Equal("retried response", result.Value.Value);
         Assert.Equal(2, requests);
         Assert.Equal(2, gate.Kinds.Count);
         Assert.All(gate.Kinds, kind => Assert.Equal(SourceRequestKind.Work, kind));
@@ -96,9 +97,9 @@ public sealed class SourceHttpRequestBoundaryTests
         });
         var factory = new GateHttpClientFactory(gate, handler);
         factory.SetCurrentRequestKind(descriptor.Id, SourceRequestKind.Work);
-        var limiter = new TokenBucketRateLimiter(2, safeRequests: false)
+        var limiter = new TokenBucketRateLimiter(RateLimitRpm.From(PlainInt.From(2)), safeRequests: PlainBool.False)
         {
-            RefillPerSecond = 0,
+            RefillPerSecond = PositiveDouble.From(PlainDouble.From(1e-9)),
         };
         var directory = Path.Combine(Path.GetTempPath(), "mostaqlk-request-boundary-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(directory);
@@ -109,15 +110,19 @@ public sealed class SourceHttpRequestBoundaryTests
                 new SourceRegistry([descriptor]),
                 CreateJars(descriptor),
                 ReadyReadiness(),
-                new AssetDownloadOptions { AttachmentDirectory = directory });
-            var asset = new Asset { FileName = "brief.pdf", RawUrl = "https://mostaql.com/file/1" };
+                new AssetDownloadOptions { AttachmentDirectory = FilePathBrand.From(PlainString.From(directory)) });
+            var asset = new Asset
+            {
+                FileName = PlainString.From("brief.pdf"),
+                RawUrl = NonEmptyString.From(PlainString.From("https://mostaql.com/file/1")),
+            };
 
             var result = await service.ResolveAsync(descriptor.Id, asset, limiter);
 
             Assert.Equal(AttachmentStatus.Downloaded, result.Status);
-            Assert.Equal(2, handler.RequestCount);
+            Assert.Equal(2, handler.RequestCount.Value);
             Assert.Equal(2, gate.Kinds.Count);
-            Assert.InRange(limiter.AvailableTokens, 0, 0.0001);
+            Assert.InRange(limiter.AvailableTokens.Value, 0, 0.0001);
         }
         finally
         {
@@ -135,7 +140,7 @@ public sealed class SourceHttpRequestBoundaryTests
     private static CookieJarProvider CreateJars(ISourceDescriptor descriptor)
     {
         var jars = new CookieJarProvider([descriptor]);
-        jars.For(descriptor.Id).SecureProvider = () => "session=secret";
+        jars.For(descriptor.Id).SecureProvider = () => SecretCookie.From(PlainString.From("session=secret"));
         return jars;
     }
 
@@ -152,11 +157,19 @@ public sealed class SourceHttpRequestBoundaryTests
         if (source == "mostaql")
         {
             var fetcher = new MostaqlFetcher(factory, jars, readiness);
-            return new FetcherHarness(fetcher.GetStringAsync, fetcher);
+            return new FetcherHarness(async (url, ct) =>
+            {
+                var r = await fetcher.GetStringAsync(HttpUrl.From(PlainString.From(url)), ct);
+                return r.IsOk.Value ? MostaqlK.Core.Result<string>.Ok(r.Value.Value) : MostaqlK.Core.Result<string>.Err(r.Error);
+            }, fetcher);
         }
 
         var nafezly = new NafezlyFetcher(factory, jars, readiness);
-        return new FetcherHarness(nafezly.GetStringAsync, nafezly);
+        return new FetcherHarness(async (url, ct) =>
+        {
+            var r = await nafezly.GetStringAsync(HttpUrl.From(PlainString.From(url)), ct);
+            return r.IsOk.Value ? MostaqlK.Core.Result<string>.Ok(r.Value.Value) : MostaqlK.Core.Result<string>.Err(r.Error);
+        }, nafezly);
     }
 
     private static HttpResponseMessage Ok(string content) => new(HttpStatusCode.OK)
@@ -193,11 +206,12 @@ public sealed class SourceHttpRequestBoundaryTests
     private sealed class StubHandler(Func<HttpRequestMessage, CancellationToken, Task<HttpResponseMessage>> send)
         : HttpMessageHandler
     {
-        public int RequestCount { get; private set; }
+        private int _requestCount;
+        public NonNegativeInt RequestCount => NonNegativeInt.From(PlainInt.From(_requestCount));
 
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
         {
-            RequestCount++;
+            _requestCount++;
             return send(request, cancellationToken);
         }
     }

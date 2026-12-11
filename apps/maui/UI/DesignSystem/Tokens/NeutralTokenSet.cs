@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using System.Linq;
+using MostaqlK.Types.Primitives;
 
 namespace MostaqlK.UI.DesignSystem.Tokens;
 
@@ -221,6 +222,6 @@ public static class NeutralTokenSet
     private static readonly Dictionary<string, SemanticToken> ByName =
         All.ToDictionary(static token => token.Name, StringComparer.Ordinal);
 
-    public static SemanticToken? Find(string name) =>
-        ByName.TryGetValue(name, out var token) ? token : null;
+    public static SemanticToken? Find(PlainString name) =>
+        ByName.TryGetValue(name.Value, out var token) ? token : null;
 }

@@ -1,10 +1,12 @@
-﻿using System.Text.Json;
+using System.Text.Json;
 using System.Text.RegularExpressions;
 using HtmlAgilityPack;
 using MostaqlK.Core.Formatting;
 using MostaqlK.Core.Parsing;
 using MostaqlK.Core.Primitives;
 using MostaqlK.Models;
+using MostaqlK.Types.Brands;
+using MostaqlK.Types.Primitives;
 
 namespace MostaqlK.Sources.Nafezly.Parsing;
 
@@ -27,7 +29,7 @@ public static class NafezlyDetailParser
     private static SelectorMap S => NafezlySelectors.Selectors;
 
     // Field key → its Arabic panel label(s), derived from the profile's LabelToField synonyms.
-    private static readonly Dictionary<string, string[]> FieldToLabels =
+    private static readonly Dictionary<FieldKey, NonEmptyString[]> FieldToLabels =
         Profile.LabelToField
             .GroupBy(kv => kv.Value)
             .ToDictionary(g => g.Key, g => g.Select(kv => kv.Key).ToArray());
@@ -37,15 +39,15 @@ public static class NafezlyDetailParser
     private static readonly Regex DateSqueezeRegex = new(@"\s*-\s*", RegexOptions.Compiled);
     private static readonly Regex WorkspaceRegex = new(@"\s+", RegexOptions.Compiled);
 
-    public static ProjectDetails Parse(long projectId, string html)
+    public static ProjectDetails Parse(SiteProjectId projectId, PlainString html)
     {
-        if (string.IsNullOrWhiteSpace(html))
+        if (html.IsNullOrWhiteSpace)
         {
-            throw NafezlyParseErrors.EmptyHtml(nameof(NafezlyDetailParser));
+            throw NafezlyParseErrors.EmptyHtml(NonEmptyString.From(PlainString.From(nameof(NafezlyDetailParser))));
         }
 
         var doc = new HtmlDocument();
-        doc.LoadHtml(html);
+        doc.LoadHtml(html.Value);
         var root = doc.DocumentNode;
 
         var jobPosting = TryGetJobPosting(root);
@@ -55,10 +57,10 @@ public static class NafezlyDetailParser
         var structural = metaCard is not null
             ? HtmlStructureEngine.ExtractMetaFields(metaCard, Profile, S)
             : new Dictionary<string, string>();
-        var labelDriven = HtmlStructureEngine.LabelDrivenExtract(root, Profile.KnownLabels);
+        var labelDriven = HtmlStructureEngine.LabelDrivenExtract(root, Profile.KnownLabels.Select(l => l.Value).ToArray());
 
         Dictionary<string, FieldInferenceResult>? inferenceResults = null;
-        var fields = new Dictionary<string, FieldResolution>();
+        var fields = new Dictionary<FieldKey, FieldResolution>();
         var mismatches = new List<FieldMismatch>();
 
         foreach (var (field, labels) in FieldToLabels)
@@ -66,7 +68,7 @@ public static class NafezlyDetailParser
             string? sVal = null;
             foreach (var label in labels)
             {
-                var key = HtmlStructureEngine.NormalizeLabel(label);
+                var key = HtmlStructureEngine.NormalizeLabel(PlainString.From(label.Value)).Value;
                 if (structural.TryGetValue(key, out var sv) || labelDriven.TryGetValue(key, out sv))
                 {
                     sVal = sv;
@@ -76,30 +78,30 @@ public static class NafezlyDetailParser
 
             var sOk = SanityOk(field, sVal);
             string? value;
-            string source;
+            ExtractionPath source;
             double confidence;
 
             if (sOk)
             {
                 value = sVal;
-                source = "structural";
+                source = ExtractionPath.Structural;
                 confidence = 1.0;
             }
             else
             {
                 inferenceResults ??= FieldInferenceEngine.InferFields(root, Profile.FieldProfiles);
-                var infRes = inferenceResults.GetValueOrDefault(field);
-                value = infRes?.Value;
-                confidence = infRes?.Confidence ?? 0.0;
-                source = value is not null ? "inference" : "none";
+                var infRes = inferenceResults.GetValueOrDefault(field.AsPlain().Value);
+                value = infRes?.Value?.Value;
+                confidence = infRes?.Confidence.Value ?? 0.0;
+                source = value is not null ? ExtractionPath.Inference : ExtractionPath.Unknown;
             }
 
             if (inferenceResults is not null && sVal is not null)
             {
-                var infVal = inferenceResults.GetValueOrDefault(field)?.Value;
+                var infVal = inferenceResults.GetValueOrDefault(field.AsPlain().Value)?.Value?.Value;
                 if (infVal is not null && !ValuesAgree(sVal, infVal))
                 {
-                    mismatches.Add(new FieldMismatch(field, sVal, infVal));
+                    mismatches.Add(new FieldMismatch(field, PlainString.From(sVal), PlainString.From(infVal)));
                     if (!sOk)
                     {
                         value = infVal;
@@ -112,7 +114,10 @@ public static class NafezlyDetailParser
                 value = null;
             }
 
-            fields[field] = new FieldResolution(value, source, confidence);
+            fields[field] = new FieldResolution(
+                value is null ? null : PlainString.From(value),
+                source,
+                UnitIntervalDouble.From(PlainDouble.From(Math.Clamp(confidence, 0.0, 1.0))));
         }
 
         // ---- title: JSON-LD primary → h1 → og:title → <title> (site suffix stripped). ----
@@ -121,8 +126,8 @@ public static class NafezlyDetailParser
             ldTitle,
             ExtractH1(root),
             ExtractMetaContent(root, "//meta[@property='og:title' or @name='og:title']"),
-            StripSiteSuffix(HtmlStructureEngine.Normalize(HtmlEntity.DeEntitize(
-                root.SelectSingleNode("//title")?.InnerText ?? string.Empty)))) ?? string.Empty;
+            StripSiteSuffix(HtmlStructureEngine.Normalize(PlainString.From(HtmlEntity.DeEntitize(
+                root.SelectSingleNode("//title")?.InnerText ?? string.Empty))).Value)) ?? string.Empty;
 
         if (string.IsNullOrEmpty(title))
         {
@@ -140,44 +145,44 @@ public static class NafezlyDetailParser
         // ---- duration (days): JSON-LD workHours (which is actually DAYS on nafezly) primary, and
         //      recorded as the provenance source when it wins. ----
         int? ldWorkHours = ParseIntSafe(GetString(jobPosting, "workHours"));
-        int? deliveryDays = ldWorkHours ?? ParseLeadingInt(fields.GetValueOrDefault("duration")?.Value);
+        int? deliveryDays = ldWorkHours ?? ParseLeadingInt(fields.GetValueOrDefault(FieldKey.Duration)?.Value?.Value);
         if (ldWorkHours is not null)
         {
-            fields["duration"] = new FieldResolution($"{ldWorkHours}", "jsonld", 1.0);
+            fields[FieldKey.Duration] = new FieldResolution(PlainString.From($"{ldWorkHours}"), ExtractionPath.JsonLd, UnitIntervalDouble.One);
         }
 
         // ---- budget: meta الميزانية (display string verbatim, e.g. "10 - 25 $"). ----
-        var budget = fields.GetValueOrDefault("budget")?.Value;
+        var budget = fields.GetValueOrDefault(FieldKey.Budget)?.Value;
 
         // ---- state: meta حالة المشروع, scraped text verbatim (no colour → no retint). ----
-        var projectStatus = fields.GetValueOrDefault("project_status")?.Value;
+        var projectStatus = fields.GetValueOrDefault(FieldKey.ProjectStatus)?.Value;
 
         // ---- proposals: deterministic offer-row count == عدد المتقدمين; else the label value. ----
-        var offerCount = HtmlStructureEngine.SelectByClassContains(root, "div", "offer-order").Count();
+        var offerCount = HtmlStructureEngine.SelectByClassContains(root, PlainString.From("div"), PlainString.From("offer-order")).Count();
         // The count and the identities come off the SAME root in the SAME pass, so the feed's
         // «عدد المتقدمين» and the bidder list can never become two truths about one page (asserted
         // equal by TestNafezlyBidderRows).
         var bidders = NafezlyBidderParser.Parse(root, projectId);
-        var proposalLabelText = fields.GetValueOrDefault("proposal_count")?.Value;
+        var proposalLabelText = fields.GetValueOrDefault(FieldKey.ProposalCount)?.Value?.Value;
         int proposalNum;
         string proposalText;
         if (offerCount > 0)
         {
             proposalNum = offerCount;
             proposalText = $"{offerCount}{Profile.ProposalCountSuffix}";
-            fields["proposal_count"] = new FieldResolution(proposalText, "structural", 1.0);
+            fields[FieldKey.ProposalCount] = new FieldResolution(PlainString.From(proposalText), ExtractionPath.Structural, UnitIntervalDouble.One);
         }
         else
         {
-            var (n, t) = ArabicProposalParser.Parse(proposalLabelText);
-            proposalNum = n;
-            proposalText = t ?? proposalLabelText ?? string.Empty;
+            var (n, t) = ArabicProposalParser.Parse(PlainString.From(proposalLabelText));
+            proposalNum = n.Primitive.Value;
+            proposalText = t.IsEmpty ? (proposalLabelText ?? string.Empty) : t.Value;
         }
 
         // ---- publish: relative text from the meta panel (JSON-LD datePosted has no relative form;
         //      the panel is the only display-shape source for "منذ …"). ----
-        var publishedText = fields.GetValueOrDefault("published_date")?.Value ?? string.Empty;
-        var publishNumber = ArabicRelativeTime.ParseRelativeNumber(publishedText);
+        var publishedText = fields.GetValueOrDefault(FieldKey.PublishedDate)?.Value?.Value ?? string.Empty;
+        var publishNumber = ArabicRelativeTime.ParseRelativeNumber(PlainString.From(publishedText));
 
         // ---- owner (poster): app-gated, so read the owner anchor text + avatar directly. ----
         var owner = ExtractOwner(root);
@@ -196,33 +201,37 @@ public static class NafezlyDetailParser
         // worker stores the summary and moves on). Otherwise Enriched.
         var hasAnyCoreFact = budget is not null || projectStatus is not null || proposalNum > 0 || deliveryDays is not null;
         var status = hasAnyCoreFact ? EnrichmentStatus.Enriched : EnrichmentStatus.Failed;
+        var now = UtcTimestamp.Now();
 
         return new ProjectDetails
         {
             ProjectId = projectId,
-            Title = title,
-            Url = string.Empty,
-            Description = description,
-            Budget = budget,
-            DeliveryDays = deliveryDays,
-            ProjectStatus = projectStatus,
+            Title = ProjectTitle.From(PlainString.From(title)),
+            Url = default,
+            Description = PlainString.From(description),
+            Budget = ToNonEmpty(budget),
+            DeliveryDays = deliveryDays is > 0 ? DurationDays.From(PlainInt.From(deliveryDays.Value)) : null,
+            ProjectStatus = ToNonEmpty(projectStatus),
             PublishTimeNumber = publishNumber,
-            PublishTimeText = publishedText,
-            ProposalCount = proposalNum,
-            ProposalCountText = proposalText,
+            PublishTimeText = PlainString.From(publishedText),
+            ProposalCount = ProposalCount.From(PlainInt.From(Math.Max(0, proposalNum))),
+            ProposalCountText = PlainString.From(proposalText),
             Skills = skills,
             Owner = owner,
-            ExecutorName = executorName,
+            ExecutorName = executorName is not null && NonEmptyString.TryFrom(PlainString.From(executorName), out var exec) ? exec : null,
             Attachments = attachments,
             Bidders = [.. bidders],
             EnrichmentStatus = status,
-            DiscoveredAt = DateTimeOffset.UtcNow,
+            DiscoveredAt = now,
             // Only stamp EnrichedAt when enrichment truly succeeded (the feed sorts on it).
-            EnrichedAt = status == EnrichmentStatus.Enriched ? DateTimeOffset.UtcNow : null,
+            EnrichedAt = status == EnrichmentStatus.Enriched ? now : null,
             FieldProvenance = fields,
             Mismatches = mismatches,
         };
     }
+
+    private static NonEmptyString? ToNonEmpty(PlainString? value) =>
+        value is { } plain && NonEmptyString.TryFrom(plain, out var nonEmpty) ? nonEmpty : null;
 
     // ----------------------------------------------------------------- JSON-LD
 
@@ -333,7 +342,7 @@ public static class NafezlyDetailParser
     /// </summary>
     private static HtmlNode? FindMetaCard(HtmlNode root)
     {
-        foreach (var header in HtmlStructureEngine.FindLabelElements(root, "بطاقة المشروع"))
+        foreach (var header in HtmlStructureEngine.FindLabelElements(root, PlainString.From("بطاقة المشروع")))
         {
             var ancestor = header.ParentNode;
             while (ancestor is not null && ancestor.NodeType == HtmlNodeType.Element)
@@ -363,10 +372,10 @@ public static class NafezlyDetailParser
         {
             foreach (var part in csv.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
             {
-                var name = HtmlStructureEngine.Normalize(part);
+                var name = HtmlStructureEngine.Normalize(PlainString.From(part)).Value;
                 if (name.Length > 0 && seen.Add(name))
                 {
-                    result.Add(new ProjectSkill { Name = name, Url = null });
+                    result.Add(new ProjectSkill { Name = SkillName.From(PlainString.From(name)), Url = null });
                 }
             }
             if (result.Count > 0)
@@ -379,17 +388,35 @@ public static class NafezlyDetailParser
         foreach (var a in root.SelectNodes("//a[@href]") ?? Enumerable.Empty<HtmlNode>())
         {
             var href = a.GetAttributeValue("href", string.Empty);
-            if (!S.SkillHrefSubstrings.Any(fragment => href.Contains(fragment, StringComparison.OrdinalIgnoreCase)))
+            if (!S.SkillHrefSubstrings.Any(fragment => href.Contains(fragment.Value, StringComparison.OrdinalIgnoreCase)))
             {
                 continue;
             }
-            var name = HtmlStructureEngine.Normalize(HtmlEntity.DeEntitize(a.InnerText));
+            var name = HtmlStructureEngine.Normalize(PlainString.From(HtmlEntity.DeEntitize(a.InnerText))).Value;
             if (name.Length is > 0 and <= 60 && seen.Add(name))
             {
-                result.Add(new ProjectSkill { Name = name, Url = href });
+                result.Add(new ProjectSkill { Name = SkillName.From(PlainString.From(name)), Url = ResolveSkillUrl(href) });
             }
         }
         return result;
+    }
+
+    private static HttpUrl? ResolveSkillUrl(string? href)
+    {
+        if (string.IsNullOrWhiteSpace(href))
+        {
+            return null;
+        }
+
+        var trimmed = href.Trim();
+        if (HttpUrl.TryFrom(PlainString.From(trimmed), out var absolute))
+        {
+            return absolute;
+        }
+
+        return trimmed.StartsWith('/')
+            ? NafezlySource.Instance.BuildAbsoluteUrl(PlainString.From(trimmed))
+            : null;
     }
 
     private static Owner ExtractOwner(HtmlNode root)
@@ -397,7 +424,7 @@ public static class NafezlyDetailParser
         var owner = new Owner
         {
             Source = NafezlySource.Instance.Id,
-            Name = string.Empty,
+            Name = PlainString.Empty,
         };
 
         // Every person anchor is a js-profile-app-gate button; the poster carries data-profile-role="owner".
@@ -408,7 +435,7 @@ public static class NafezlyDetailParser
             return owner;
         }
 
-        var name = HtmlStructureEngine.Normalize(HtmlEntity.DeEntitize(ownerAnchor.InnerText));
+        var name = HtmlStructureEngine.Normalize(PlainString.From(HtmlEntity.DeEntitize(ownerAnchor.InnerText))).Value;
         // The avatar <img alt> mirrors the name; prefer the anchor's own text, fall back to alt.
         if (string.IsNullOrEmpty(name))
         {
@@ -421,12 +448,16 @@ public static class NafezlyDetailParser
             name = FindNearbyAvatarAlt(ownerAnchor);
         }
 
-        owner.Name = name;
+        owner.Name = PlainString.From(name);
         // Profile URLs do not exist in anonymous HTML (href="javascript:void(0)") → null, not guessed.
         owner.ProfileUrl = null;
-        owner.AvatarUrl = FindNearbyAvatarUrl(ownerAnchor);
+        var avatarUrl = FindNearbyAvatarUrl(ownerAnchor);
+        owner.AvatarUrl = avatarUrl is not null && HttpUrl.TryFrom(PlainString.From(avatarUrl), out var parsedAvatar)
+            ? parsedAvatar
+            : null;
         // No numeric owner id is exposed anonymously → a stable hash of the name keeps the row keyed.
-        owner.OwnerId = name.Length > 0 ? StableHash(name) : 0;
+        var rawOwnerId = name.Length > 0 ? StableHash(name) : 0;
+        owner.OwnerId = OwnerId.TryFrom(PlainLong.From(rawOwnerId), out var parsedOwnerId) ? parsedOwnerId : default;
         // rating / completed-projects-count are app-gated → stay null.
         return owner;
     }
@@ -442,7 +473,7 @@ public static class NafezlyDetailParser
     /// </summary>
     private static string? ExtractExecutorName(HtmlNode root)
     {
-        foreach (var label in HtmlStructureEngine.FindLabelElements(root, "منفذ المشروع"))
+        foreach (var label in HtmlStructureEngine.FindLabelElements(root, PlainString.From("منفذ المشروع")))
         {
             // The label's own wrapper (col-12) is followed by the person-row block holding the anchor.
             var sibling = label.ParentNode?.NextSibling;
@@ -467,7 +498,7 @@ public static class NafezlyDetailParser
             // the owner path) when the text anchor is empty.
             foreach (var anchor in row.SelectNodes(".//a[@data-profile-role='freelancer']") ?? Enumerable.Empty<HtmlNode>())
             {
-                var name = HtmlStructureEngine.Normalize(HtmlEntity.DeEntitize(anchor.InnerText));
+                var name = HtmlStructureEngine.Normalize(PlainString.From(HtmlEntity.DeEntitize(anchor.InnerText))).Value;
                 if (name.Length > 0)
                 {
                     return name;
@@ -491,7 +522,7 @@ public static class NafezlyDetailParser
     {
         var scope = anchor.ParentNode;
         var img = scope?.SelectSingleNode(".//img") ?? anchor.SelectSingleNode(".//ancestor::div[1]//img");
-        return img is null ? string.Empty : HtmlStructureEngine.Normalize(img.GetAttributeValue("alt", string.Empty));
+        return img is null ? string.Empty : HtmlStructureEngine.Normalize(PlainString.From(img.GetAttributeValue("alt", string.Empty))).Value;
     }
 
     private static string? FindNearbyAvatarUrl(HtmlNode anchor)
@@ -507,24 +538,24 @@ public static class NafezlyDetailParser
     private static string ExtractH1(HtmlNode root)
     {
         var h1 = root.SelectSingleNode("//h1");
-        return h1 is null ? string.Empty : StripSiteSuffix(HtmlStructureEngine.Normalize(HtmlEntity.DeEntitize(h1.InnerText)));
+        return h1 is null ? string.Empty : StripSiteSuffix(HtmlStructureEngine.Normalize(PlainString.From(HtmlEntity.DeEntitize(h1.InnerText))).Value);
     }
 
     private static string ExtractMetaContent(HtmlNode root, string xpath)
     {
         var meta = root.SelectSingleNode(xpath);
-        return HtmlStructureEngine.Normalize(HtmlEntity.DeEntitize(meta?.GetAttributeValue("content", string.Empty) ?? string.Empty));
+        return HtmlStructureEngine.Normalize(PlainString.From(HtmlEntity.DeEntitize(meta?.GetAttributeValue("content", string.Empty) ?? string.Empty))).Value;
     }
 
     private static string StripSiteSuffix(string title)
     {
         foreach (var sep in Profile.TitleSuffixSeparators)
         {
-            var idx = title.LastIndexOf(sep, StringComparison.Ordinal);
+            var idx = title.LastIndexOf(sep.Value, StringComparison.Ordinal);
             if (idx > 0)
             {
-                var suffix = title[(idx + sep.Length)..];
-                if (Profile.TitleSiteKeywords.Any(k => suffix.Contains(k, StringComparison.OrdinalIgnoreCase)))
+                var suffix = title[(idx + sep.Value.Length)..];
+                if (Profile.TitleSiteKeywords.Any(k => suffix.Contains(k.Value, StringComparison.OrdinalIgnoreCase)))
                 {
                     title = title[..idx].Trim();
                 }
@@ -532,9 +563,9 @@ public static class NafezlyDetailParser
         }
         foreach (var keyword in Profile.TitleSiteKeywords)
         {
-            if (title.EndsWith(keyword, StringComparison.OrdinalIgnoreCase))
+            if (title.EndsWith(keyword.Value, StringComparison.OrdinalIgnoreCase))
             {
-                title = title[..^keyword.Length].Trim();
+                title = title[..^keyword.Value.Length].Trim();
             }
         }
         return title;
@@ -550,19 +581,19 @@ public static class NafezlyDetailParser
             {
                 continue;
             }
-            var text = HtmlStructureEngine.Normalize(HtmlEntity.DeEntitize(node.InnerText));
+            var text = HtmlStructureEngine.Normalize(PlainString.From(HtmlEntity.DeEntitize(node.InnerText))).Value;
             if (text.Length > bestLength)
             {
                 best = node;
                 bestLength = text.Length;
             }
         }
-        return best is null ? string.Empty : HtmlStructureEngine.NormalizeMultiline(best);
+        return best is null ? string.Empty : HtmlStructureEngine.NormalizeMultiline(best).Value;
     }
 
     // ----------------------------------------------------------------- sanity / numeric helpers
 
-    private static bool SanityOk(string field, string? value)
+    private static bool SanityOk(FieldKey field, string? value)
     {
         if (value is null)
         {
@@ -579,13 +610,13 @@ public static class NafezlyDetailParser
         }
         if (Profile.NumericFields.Contains(field))
         {
-            return TextNormalization.ToAsciiDigits(v).Any(char.IsAsciiDigit);
+            return TextNormalization.ToAsciiDigits(PlainString.From(v)).Value.Any(char.IsAsciiDigit);
         }
         return true;
     }
 
     private static bool IsPlaceholder(string? value) =>
-        value is not null && Profile.NotCalculatedMarkers.Any(value.Contains);
+        value is not null && Profile.NotCalculatedMarkers.Any(m => value.Contains(m.Value));
 
     private static bool ValuesAgree(string? a, string? b)
     {
@@ -604,7 +635,7 @@ public static class NafezlyDetailParser
         {
             return null;
         }
-        var ascii = HtmlStructureEngine.ToAsciiDigits(text);
+        var ascii = HtmlStructureEngine.ToAsciiDigits(PlainString.From(text)).Value;
         var match = GroupedIntRegex.Match(ascii);
         if (!match.Success)
         {
@@ -620,7 +651,7 @@ public static class NafezlyDetailParser
         {
             return null;
         }
-        var ascii = HtmlStructureEngine.ToAsciiDigits(text).Trim();
+        var ascii = HtmlStructureEngine.ToAsciiDigits(PlainString.From(text)).Value.Trim();
         return int.TryParse(ascii, out var value) ? value : ParseLeadingInt(ascii);
     }
 

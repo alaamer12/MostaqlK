@@ -6,6 +6,8 @@ using System.Reflection;
 using System.Text.Json;
 using Microsoft.Maui.Storage;
 using MostaqlK.Core.Primitives;
+using MostaqlK.Types.Brands;
+using MostaqlK.Types.Primitives;
 
 namespace MostaqlK.Core.Platform;
 
@@ -73,9 +75,11 @@ public sealed class FilePreferences : IPreferences
     /// shared between the stable and canary binaries. Callers log it and keep running (the DI-registered
     /// <see cref="IPreferences"/> is still this instance, so the repository path stays isolated).
     /// </returns>
-    public static bool Install(string? customFilePath = null)
+    public static PlainBool Install(FilePathBrand? customFilePath = null)
     {
-        var instance = customFilePath != null ? new FilePreferences(customFilePath) : Default;
+        var instance = customFilePath is { } path
+            ? new FilePreferences(path.Primitive.Value)
+            : Default;
 
         try
         {
@@ -101,10 +105,10 @@ public sealed class FilePreferences : IPreferences
             // Verified below; a hard failure here degrades to the fallback store, which must be reported.
         }
 
-        if (ReferenceEquals(InstalledDefault(), instance)) return true;
+        if (ReferenceEquals(InstalledDefault(), instance)) return PlainBool.True;
 
         TryReportFallback(InstalledDefault()?.GetType().Name ?? "unknown");
-        return false;
+        return PlainBool.False;
     }
 
     /// <summary>
@@ -148,6 +152,19 @@ public sealed class FilePreferences : IPreferences
         }
     }
 
+    public PlainBool ContainsKey(SettingKey key, SourceId? source = null) =>
+        PlainBool.From(ContainsKey(key.AsPlain().Value, source?.ToString()));
+
+    public void Remove(SettingKey key, SourceId? source = null) =>
+        Remove(key.AsPlain().Value, source?.ToString());
+
+    public void Set<T>(SettingKey key, T value, SourceId? source = null) =>
+        Set(key.AsPlain().Value, value, source?.ToString());
+
+    public T Get<T>(SettingKey key, T defaultValue, SourceId? source = null) =>
+        Get(key.AsPlain().Value, defaultValue, source?.ToString());
+
+    // boundary: raw string key/sharedName — MAUI IPreferences interface signature.
     public bool ContainsKey(string key, string? sharedName = null)
     {
         if (key == null) throw new ArgumentNullException(nameof(key));
@@ -160,6 +177,7 @@ public sealed class FilePreferences : IPreferences
         }
     }
 
+    // boundary: raw string key/sharedName — MAUI IPreferences interface signature.
     public void Remove(string key, string? sharedName = null)
     {
         if (key == null) throw new ArgumentNullException(nameof(key));
@@ -180,6 +198,7 @@ public sealed class FilePreferences : IPreferences
         }
     }
 
+    // boundary: raw string sharedName — MAUI IPreferences interface signature.
     public void Clear(string? sharedName = null)
     {
         lock (_syncLock)
@@ -198,6 +217,7 @@ public sealed class FilePreferences : IPreferences
         }
     }
 
+    // boundary: raw string key/sharedName — MAUI IPreferences interface signature.
     public void Set<T>(string key, T value, string? sharedName = null)
     {
         if (key == null) throw new ArgumentNullException(nameof(key));
@@ -227,6 +247,7 @@ public sealed class FilePreferences : IPreferences
         }
     }
 
+    // boundary: raw string key/sharedName — MAUI IPreferences interface signature.
     public T Get<T>(string key, T defaultValue, string? sharedName = null)
     {
         if (key == null) throw new ArgumentNullException(nameof(key));
@@ -261,17 +282,17 @@ public sealed class FilePreferences : IPreferences
     /// <see cref="LoadRetryDelay"/> has elapsed. Writes stay blocked while the file is unreadable, so
     /// a reload can never overwrite settings the user could still recover.
     /// </summary>
-    public bool TryReload()
+    public PlainBool TryReload()
     {
         lock (_syncLock)
         {
             if (_loaded && !_loadFailed)
             {
-                return true;
+                return PlainBool.True;
             }
 
             Load();
-            return !_loadFailed;
+            return PlainBool.From(!_loadFailed);
         }
     }
 
@@ -399,6 +420,25 @@ public sealed class FilePreferences : IPreferences
                 return ConvertJsonElement<T>(elem, defaultValue);
             }
 
+            if (targetType == typeof(PlainBool))
+            {
+                if (rawValue is bool b) return (T)(object)PlainBool.From(b);
+                if (bool.TryParse(rawValue.ToString(), out var parsedBool)) return (T)(object)PlainBool.From(parsedBool);
+                return defaultValue;
+            }
+
+            if (targetType == typeof(PlainString))
+            {
+                return (T)(object)PlainString.From(rawValue.ToString());
+            }
+
+            if (targetType == typeof(NonEmptyString))
+            {
+                return NonEmptyString.TryFrom(PlainString.From(rawValue.ToString()), out var nes)
+                    ? (T)(object)nes
+                    : defaultValue;
+            }
+
             if (targetType == typeof(bool))
             {
                 if (rawValue is bool b) return (T)(object)b;
@@ -464,6 +504,29 @@ public sealed class FilePreferences : IPreferences
     private static T ConvertJsonElement<T>(JsonElement elem, T defaultValue)
     {
         var targetType = typeof(T);
+
+        if (targetType == typeof(PlainBool))
+        {
+            if (elem.ValueKind == JsonValueKind.True) return (T)(object)PlainBool.True;
+            if (elem.ValueKind == JsonValueKind.False) return (T)(object)PlainBool.False;
+            if (elem.ValueKind == JsonValueKind.String && bool.TryParse(elem.GetString(), out var b)) return (T)(object)PlainBool.From(b);
+            if (elem.ValueKind == JsonValueKind.Number && elem.TryGetInt32(out var num)) return (T)(object)PlainBool.From(num != 0);
+            return defaultValue;
+        }
+
+        if (targetType == typeof(PlainString))
+        {
+            if (elem.ValueKind == JsonValueKind.String) return (T)(object)PlainString.From(elem.GetString());
+            return (T)(object)PlainString.From(elem.ToString());
+        }
+
+        if (targetType == typeof(NonEmptyString))
+        {
+            var raw = elem.ValueKind == JsonValueKind.String ? elem.GetString() : elem.ToString();
+            return NonEmptyString.TryFrom(PlainString.From(raw), out var nes)
+                ? (T)(object)nes
+                : defaultValue;
+        }
 
         if (targetType == typeof(bool))
         {

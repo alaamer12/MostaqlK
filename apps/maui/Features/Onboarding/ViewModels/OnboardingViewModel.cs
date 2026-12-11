@@ -3,6 +3,7 @@ using CommunityToolkit.Mvvm.Input;
 using MostaqlK.Core.Sources;
 using MostaqlK.Services.Onboarding;
 using MostaqlK.Types.Brands;
+using MostaqlK.Types.Primitives;
 using MostaqlK.UI.DesignSystem.Tokens;
 
 namespace MostaqlK.Features.Onboarding.ViewModels;
@@ -18,10 +19,10 @@ public sealed class PlatformChoiceItem : ObservableObject
         _descriptor = descriptor;
         _enablement = enablement;
         Id = descriptor.Id;
-        NameAr = descriptor.DisplayNameAr;
-        TaglineAr = descriptor.TaglineAr;
-        DescriptionAr = descriptor.DescriptionAr;
-        Glyph = descriptor.RailGlyph;
+        NameAr = descriptor.DisplayNameAr.Value;
+        TaglineAr = descriptor.TaglineAr?.Value;
+        DescriptionAr = descriptor.DescriptionAr.Value;
+        Glyph = descriptor.RailGlyph.Value;
         CadenceText = $"فحص كل {effectivePollSeconds} ثانية";
     }
 
@@ -35,7 +36,7 @@ public sealed class PlatformChoiceItem : ObservableObject
     public string Glyph { get; }
     public string CadenceText { get; }
 
-    public bool IsEnabled => _enablement.IsEnabled(Id);
+    public bool IsEnabled => _enablement.IsEnabled(Id).Value;
 
     /// <summary>The only platform left on: its switch renders locked, mirroring the settings page.</summary>
     public bool IsLocked => _enablement.LockedSource == Id;
@@ -54,10 +55,10 @@ public sealed class PlatformChoiceItem : ObservableObject
     public void Refresh()
     {
         var isDark = Application.Current?.RequestedTheme == AppTheme.Dark;
-        GlyphFill = ParseBrand(isDark ? _descriptor.Brands.BrandDark : _descriptor.Brands.Brand);
-        GlyphOnText = ParseBrand(isDark ? _descriptor.Brands.OnBrandDark : _descriptor.Brands.OnBrand);
-        CardStroke = IsEnabled ? GlyphFill : ThemeTokens.Get("BorderSubtle");
-        StateTextColor = IsEnabled ? ThemeTokens.Get("PositiveAccent") : ThemeTokens.Get("TextMuted");
+        GlyphFill = ParseBrand(PlainString.From((isDark ? _descriptor.Brands.BrandDark : _descriptor.Brands.Brand).ToString()));
+        GlyphOnText = ParseBrand(PlainString.From((isDark ? _descriptor.Brands.OnBrandDark : _descriptor.Brands.OnBrand).ToString()));
+        CardStroke = IsEnabled ? GlyphFill : ThemeTokens.Get(PlainString.From("BorderSubtle"));
+        StateTextColor = IsEnabled ? ThemeTokens.Get(PlainString.From("PositiveAccent")) : ThemeTokens.Get(PlainString.From("TextMuted"));
 
         OnPropertyChanged(nameof(IsEnabled));
         OnPropertyChanged(nameof(IsLocked));
@@ -68,7 +69,7 @@ public sealed class PlatformChoiceItem : ObservableObject
         OnPropertyChanged(nameof(StateTextColor));
     }
 
-    private static Color ParseBrand(string hex) => Color.TryParse(hex, out var color) ? color : Colors.Transparent;
+    private static Color ParseBrand(PlainString hex) => Color.TryParse(hex.Value, out var color) ? color : Colors.Transparent;
 }
 
 /// <summary>One interest chip: a category slug every registered site carries, with the first
@@ -77,8 +78,8 @@ public sealed partial class InterestChoiceItem : ObservableObject
 {
     public InterestChoiceItem(FilterFacetOption option)
     {
-        Value = option.Value;
-        LabelAr = option.LabelAr;
+        Value = option.Value.ToString();
+        LabelAr = option.LabelAr.Value;
     }
 
     public string Value { get; }
@@ -95,9 +96,9 @@ public sealed partial class InterestChoiceItem : ObservableObject
     /// <summary>The tick lives in the text itself so the chip stays a plain Button (invokable,
     /// keyboard-reachable, UIA-measurable) instead of a view-content template.</summary>
     public string ChipDisplayText => (IsSelected ? "✓ " : "") + LabelAr;
-    public Color ChipBackground => IsSelected ? ThemeTokens.Get("AccentSoft") : ThemeTokens.Get("Surface");
-    public Color ChipBorder => IsSelected ? ThemeTokens.Get("Accent") : ThemeTokens.Get("BorderSubtle");
-    public Color ChipTextColor => IsSelected ? ThemeTokens.Get("TextPrimary") : ThemeTokens.Get("TextSecondary");
+    public Color ChipBackground => IsSelected ? ThemeTokens.Get(PlainString.From("AccentSoft")) : ThemeTokens.Get(PlainString.From("Surface"));
+    public Color ChipBorder => IsSelected ? ThemeTokens.Get(PlainString.From("Accent")) : ThemeTokens.Get(PlainString.From("BorderSubtle"));
+    public Color ChipTextColor => IsSelected ? ThemeTokens.Get(PlainString.From("TextPrimary")) : ThemeTokens.Get(PlainString.From("TextSecondary"));
 
     public void RaiseColorsChanged()
     {
@@ -228,9 +229,11 @@ public sealed partial class OnboardingViewModel : ObservableObject
     {
         _stateService = stateService;
         _enablement = enablement;
-        var requestedSeconds = settings.GetGlobal(SettingsKeys.PollIntervalSeconds, SourceCadence.DefaultPollIntervalSeconds);
+        var requestedSeconds = settings.GetGlobal(SettingsKeys.PollIntervalSeconds, SourceCadence.DefaultPollIntervalSeconds.Primitive.Value);
         Platforms = [.. enablement.AllSources.Select(id => new PlatformChoiceItem(
-            registry.Get(id), enablement, registry.Get(id).ClampPollInterval(requestedSeconds)))];
+            registry.Get(id),
+            enablement,
+            registry.Get(id).ClampPollInterval(PollIntervalSeconds.From(MostaqlK.Types.Primitives.PlainInt.From(requestedSeconds))).Primitive.Value))];
         Interests = [.. SharedFilterVocabulary.CommonCategoryOptions(registry).Select(o => new InterestChoiceItem(o))];
         CurrentStep = 0;
         RefreshGroupSummaries();
@@ -238,9 +241,9 @@ public sealed partial class OnboardingViewModel : ObservableObject
 
     /// <summary>Applied live, exactly like the settings page: the enablement store is the single
     /// authority, so skipping mid-wizard or completing it both persist what the switches show.</summary>
-    public void SetPlatformEnabled(PlatformChoiceItem item, bool enabled)
+    public void SetPlatformEnabled(PlatformChoiceItem item, PlainBool enabled)
     {
-        var result = _enablement.TrySetEnabled(item.Id, MostaqlK.Types.Primitives.PlainBool.From(enabled));
+        var result = _enablement.TrySetEnabled(item.Id, enabled);
         LockNoticeVisible = !result.Applied.Value && result.ReasonKey == PlatformEnablement.ReasonLastEnabledPlatform;
 
         foreach (var platform in Platforms)
@@ -277,14 +280,14 @@ public sealed partial class OnboardingViewModel : ObservableObject
             return;
         }
 
-        await Advance(forward: true);
+        await Advance(PlainBool.True);
     }
 
     [RelayCommand]
     private async Task Back()
     {
         if (CurrentStep == 0 || IsTransitioning) return;
-        await Advance(forward: false);
+        await Advance(PlainBool.False);
     }
 
     private IReadOnlyList<MostaqlK.Types.Primitives.NonEmptyString> SelectedInterestValues() =>
@@ -302,12 +305,12 @@ public sealed partial class OnboardingViewModel : ObservableObject
             : "سيصلك الجديد في كل المجالات.";
     }
 
-    private async Task Advance(bool forward)
+    private async Task Advance(PlainBool forward)
     {
         IsTransitioning = true;
-        if (BeginExitAnimation != null) await BeginExitAnimation(forward);
-        CurrentStep += forward ? 1 : -1;
-        if (BeginEnterAnimation != null) await BeginEnterAnimation(forward);
+        if (BeginExitAnimation != null) await BeginExitAnimation(forward.Value);
+        CurrentStep += forward.Value ? 1 : -1;
+        if (BeginEnterAnimation != null) await BeginEnterAnimation(forward.Value);
         IsTransitioning = false;
     }
 }

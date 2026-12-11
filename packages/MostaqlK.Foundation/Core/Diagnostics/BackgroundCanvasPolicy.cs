@@ -1,3 +1,5 @@
+using MostaqlK.Types.Primitives;
+
 namespace MostaqlK.Core.Diagnostics;
 
 /// <summary>
@@ -9,11 +11,11 @@ public static class BackgroundCanvasPolicy
     /// <summary>
     /// True when a new animation loop may start.
     /// </summary>
-    public static bool AllowWake(bool isFrozen, bool isTicking, bool hasHandler, bool isInBackground) =>
-        !isFrozen && !isTicking && hasHandler && !isInBackground;
+    public static PlainBool AllowWake(PlainBool isFrozen, PlainBool isTicking, PlainBool hasHandler, PlainBool isInBackground) =>
+        PlainBool.From(!isFrozen.Value && !isTicking.Value && hasHandler.Value && !isInBackground.Value);
 
     /// <summary>
     /// True when the current frame may invalidate the swapchain.
     /// </summary>
-    public static bool AllowFrame(bool isInBackground) => !isInBackground;
+    public static PlainBool AllowFrame(PlainBool isInBackground) => PlainBool.From(!isInBackground.Value);
 }

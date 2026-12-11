@@ -2,6 +2,7 @@ using MostaqlK.Core;
 using MostaqlK.Core.Sources;
 using MostaqlK.Models;
 using MostaqlK.Types.Brands;
+using MostaqlK.Types.Primitives;
 
 namespace MostaqlK.Infrastructure.Database;
 
@@ -13,15 +14,15 @@ namespace MostaqlK.Infrastructure.Database;
 /// </summary>
 public interface IPerformerRepository
 {
-    public Task<Result<bool>> UpsertAsync(Performer performer, CancellationToken cancellationToken = default);
+    public Task<Result<PlainBool>> UpsertAsync(Performer performer, CancellationToken cancellationToken = default);
 
-    public Task<Result<bool>> UpsertAsync(
+    public Task<Result<PlainBool>> UpsertAsync(
         Performer performer,
         PerformerUpsertPolicy policy,
         DbWriteContext? context = null,
         CancellationToken cancellationToken = default);
 
-    public Task<Result<Performer?>> GetByKeyAsync(SourceId source, string performerKey, CancellationToken cancellationToken = default);
+    public Task<Result<Performer?>> GetByKeyAsync(SourceId source, PerformerKey performerKey, CancellationToken cancellationToken = default);
 
     public Task<Result<IReadOnlyList<Performer>>> ListBySourceAsync(SourceId source, CancellationToken cancellationToken = default);
 }

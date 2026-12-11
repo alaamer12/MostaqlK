@@ -107,7 +107,7 @@ public static class CapabilityEvaluator
                 continue;
             }
 
-            if (source.CapabilityManifest.IsSupported(capabilityId))
+            if (source.CapabilityManifest.IsSupported(capabilityId).Value)
             {
                 supported.Add(source);
             }
@@ -134,7 +134,7 @@ public static class CapabilityEvaluator
                 ArgumentNullException.ThrowIfNull(candidate);
                 if (!selectedIds.Contains(candidate.Id)
                     && suggestedIds.Add(candidate.Id)
-                    && candidate.CapabilityManifest.IsSupported(capabilityId))
+                    && candidate.CapabilityManifest.IsSupported(capabilityId).Value)
                 {
                     suggested.Add(candidate);
                 }
@@ -268,7 +268,7 @@ public static class CapabilityEvaluator
                     isExclusive = true;
                 }
 
-                if (!SourceCapabilityManifest.IsSupportedAvailability(availability))
+                if (!SourceCapabilityManifest.IsSupportedAvailability(availability).Value)
                 {
                     allSupported = false;
                     anyUnsupported = true;
@@ -305,7 +305,7 @@ public static class CapabilityEvaluator
                 {
                     haveMoreCount++;
                 }
-                else if (SourceCapabilityManifest.IsSupportedAvailability(availability))
+                else if (SourceCapabilityManifest.IsSupportedAvailability(availability).Value)
                 {
                     haveCount++;
                 }
@@ -314,7 +314,7 @@ public static class CapabilityEvaluator
                     haveNotCount++;
                 }
 
-                if (row.IsBaseline.Value && SourceCapabilityManifest.IsSupportedAvailability(availability))
+                if (row.IsBaseline.Value && SourceCapabilityManifest.IsSupportedAvailability(availability).Value)
                 {
                     baselineSupported++;
                 }
@@ -326,8 +326,8 @@ public static class CapabilityEvaluator
 
             summaries.Add(new ParitySourceSummary(
                 source.Id,
-                NonEmptyString.From(PlainString.From(source.DisplayNameLatin)),
-                NonEmptyString.From(PlainString.From(source.DisplayNameAr)),
+                source.DisplayNameLatin,
+                source.DisplayNameAr,
                 NonNegativeInt.From(PlainInt.From(haveCount)),
                 NonNegativeInt.From(PlainInt.From(haveMoreCount)),
                 NonNegativeInt.From(PlainInt.From(haveNotCount)),

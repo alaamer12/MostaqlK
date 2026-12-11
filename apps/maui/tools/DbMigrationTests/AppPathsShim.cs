@@ -7,5 +7,6 @@ namespace MostaqlK.Core.Platform;
 /// </summary>
 public static class AppPaths
 {
+    // boundary: file-system path string mirroring production AppPaths (System.IO boundary)
     public static string DatabasePath => string.Empty;
 }

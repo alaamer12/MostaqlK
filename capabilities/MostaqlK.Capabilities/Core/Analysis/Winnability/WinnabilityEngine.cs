@@ -115,7 +115,7 @@ public static class WinnabilityEngine
     {
         for (int i = 0; i < fields.Count; i++)
         {
-            if (!project.Has(fields[i]))
+            if (!project.Has(fields[i]).Value)
             {
                 return false;
             }

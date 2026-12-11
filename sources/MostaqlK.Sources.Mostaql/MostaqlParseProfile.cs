@@ -1,4 +1,6 @@
 using MostaqlK.Core.Parsing;
+using MostaqlK.Types.Brands;
+using MostaqlK.Types.Primitives;
 
 namespace MostaqlK.Sources.Mostaql;
 
@@ -13,39 +15,46 @@ namespace MostaqlK.Sources.Mostaql;
 /// </summary>
 public static class MostaqlParseProfile
 {
+    private static PlainString P(string value) => PlainString.From(value);
+    private static NonEmptyString N(string value) => NonEmptyString.From(PlainString.From(value));
+    private static FieldKey F(string value) => FieldKey.From(PlainString.From(value));
+    private static NonEmptyString Stem(string word) => N(FieldInferenceEngine.Stem(PlainString.From(word)).Value);
+    private static IReadOnlyList<NonEmptyString> NL(params string[] values) => values.Select(N).ToArray();
+    private static IReadOnlySet<NonEmptyString> NS(params string[] values) => values.Select(N).ToHashSet();
+
     /// <summary>Unit hints for "started_since" — mirrors the old StartedSinceUnitHints computation exactly.</summary>
-    private static readonly string[] StartedSinceUnitHints =
-        FieldInferenceEngine.RelativeDateWords.Concat(FieldInferenceEngine.DurationUnits).ToArray();
+    private static readonly IReadOnlyList<NonEmptyString> StartedSinceUnitHints =
+        FieldInferenceEngine.RelativeDateWords.Concat(FieldInferenceEngine.DurationUnits).Select(N).ToArray();
 
     // NOTE: static field/property initializers run in textual order, so the tables above MUST
     // be declared before Profile consumes them.
 
     /// <summary>Arabic label -> inference field key. Byte-copied from DetailParser.LabelToField; insertion order preserved.</summary>
-    private static readonly Dictionary<string, string> LabelToFieldMap = new()
+    private static readonly Dictionary<NonEmptyString, FieldKey> LabelToFieldMap = new()
     {
-        ["حالة المشروع"] = "project_status",
-        ["تاريخ النشر"] = "published_date",
-        ["نوع المشروع"] = "project_type",
-        ["الميزانية"] = "budget",
-        ["يتجدد كل"] = "renewal_period",
-        ["مدة التنفيذ"] = "duration",
-        ["تاريخ التسجيل"] = "registration_date",
-        ["معدل التوظيف"] = "hire_rate",
-        ["نسبة التوظيف"] = "hire_rate",
-        ["المشاريع المفتوحة"] = "open_projects_count",
-        ["مشاريع مفتوحة"] = "open_projects_count",
-        ["مشاريع قيد التنفيذ"] = "in_progress_count",
-        ["المشاريع قيد التنفيذ"] = "in_progress_count",
-        ["مشاريع منجزة"] = "completed_projects_count",
-        ["مشاريع مكتملة"] = "completed_projects_count",
-        ["المشاريع المكتملة"] = "completed_projects_count",
-        ["المشاريع المنجزة"] = "completed_projects_count",
-        ["التواصلات الجارية"] = "ongoing_conversations",
-        ["بدأ تنفيذه منذ"] = "started_since",
-        ["تاريخ الصفقة"] = "deal_date",
-        ["موعد التسليم"] = "delivery_date",
-        ["عدد العروض"] = "proposal_count",
-        ["عدد المقترحات"] = "proposal_count",
+        [N("حالة المشروع")] = F("project_status"),
+        [N("تاريخ النشر")] = F("published_date"),
+        [N("نوع المشروع")] = F("project_type"),
+        [N("الميزانية")] = F("budget"),
+        [N("يتجدد كل")] = F("renewal_period"),
+        [N("مدة التنفيذ")] = F("duration"),
+        [N("تاريخ التسجيل")] = F("registration_date"),
+        [N("معدل التوظيف")] = F("hire_rate"),
+        [N("نسبة التوظيف")] = F("hire_rate"),
+        [N("المشاريع المفتوحة")] = F("open_projects_count"),
+        [N("مشاريع مفتوحة")] = F("open_projects_count"),
+        [N("مشاريع قيد التنفيذ")] = F("in_progress_count"),
+        [N("المشاريع قيد التنفيذ")] = F("in_progress_count"),
+        [N("مشاريع منجزة")] = F("completed_projects_count"),
+        [N("مشاريع مكتملة")] = F("completed_projects_count"),
+        [N("المشاريع المكتملة")] = F("completed_projects_count"),
+        [N("المشاريع المنجزة")] = F("completed_projects_count"),
+        [N("التواصلات الجارية")] = F("ongoing_conversations"),
+        [N("بدأ تنفيذه منذ")] = F("started_since"),
+        [N("تاريخ الصفقة")] = F("deal_date"),
+        [N("موعد التسليم")] = F("delivery_date"),
+        [N("عدد العروض")] = F("proposal_count"),
+        [N("عدد المقترحات")] = F("proposal_count"),
     };
 
     // -----------------------------------------------------------------
@@ -54,107 +63,107 @@ public static class MostaqlParseProfile
     // -----------------------------------------------------------------
     private static readonly FieldProfileTable FieldProfilesTable = new(
     [
-        new FieldProfileEntry("project_status", new FieldProfileData
+        new FieldProfileEntry(F("project_status"), new FieldProfileData
         {
-            CoreStems = [FieldInferenceEngine.Stem("حالة"), FieldInferenceEngine.Stem("المشروع")],
-            ExpectedTypes = new HashSet<string> { "TEXT" },
+            CoreStems = [Stem("حالة"), Stem("المشروع")],
+            ExpectedTypes = NS("TEXT"),
             UnitHints = [],
-            RequiresUnit = false,
+            RequiresUnit = PlainBool.False,
         }),
-        new FieldProfileEntry("published_date", new FieldProfileData
+        new FieldProfileEntry(F("published_date"), new FieldProfileData
         {
-            CoreStems = [FieldInferenceEngine.Stem("نشر"), FieldInferenceEngine.Stem("تاريخ")],
-            ExpectedTypes = new HashSet<string> { "DATE" },
-            ExpectedTypesWeak = new HashSet<string> { "NUMBER" },
-            UnitHints = FieldInferenceEngine.MonthNames,
-            RequiresUnit = false,
+            CoreStems = [Stem("نشر"), Stem("تاريخ")],
+            ExpectedTypes = NS("DATE"),
+            ExpectedTypesWeak = NS("NUMBER"),
+            UnitHints = FieldInferenceEngine.MonthNames.Select(N).ToArray(),
+            RequiresUnit = PlainBool.False,
         }),
-        new FieldProfileEntry("budget", new FieldProfileData
+        new FieldProfileEntry(F("budget"), new FieldProfileData
         {
-            CoreStems = [FieldInferenceEngine.Stem("ميزانية"), FieldInferenceEngine.Stem("تكلفة"), FieldInferenceEngine.Stem("سعر")],
-            ExpectedTypes = new HashSet<string> { "NUMBER", "FLOAT", "RANGE", "PLACEHOLDER" },
-            UnitHints = FieldInferenceEngine.CurrencySyms,
-            RequiresUnit = true,
+            CoreStems = [Stem("ميزانية"), Stem("تكلفة"), Stem("سعر")],
+            ExpectedTypes = NS("NUMBER", "FLOAT", "RANGE", "PLACEHOLDER"),
+            UnitHints = FieldInferenceEngine.CurrencySyms.Select(N).ToArray(),
+            RequiresUnit = PlainBool.True,
         }),
-        new FieldProfileEntry("duration", new FieldProfileData
+        new FieldProfileEntry(F("duration"), new FieldProfileData
         {
-            CoreStems = [FieldInferenceEngine.Stem("مدة"), FieldInferenceEngine.Stem("تنفيذ"), FieldInferenceEngine.Stem("وقت"), FieldInferenceEngine.Stem("لازم")],
-            ExpectedTypes = new HashSet<string> { "NUMBER", "FLOAT" },
-            UnitHints = FieldInferenceEngine.DurationUnits,
-            RequiresUnit = true,
+            CoreStems = [Stem("مدة"), Stem("تنفيذ"), Stem("وقت"), Stem("لازم")],
+            ExpectedTypes = NS("NUMBER", "FLOAT"),
+            UnitHints = FieldInferenceEngine.DurationUnits.Select(N).ToArray(),
+            RequiresUnit = PlainBool.True,
         }),
-        new FieldProfileEntry("registration_date", new FieldProfileData
+        new FieldProfileEntry(F("registration_date"), new FieldProfileData
         {
-            CoreStems = [FieldInferenceEngine.Stem("تسجيل"), FieldInferenceEngine.Stem("تاريخ")],
-            ExpectedTypes = new HashSet<string> { "DATE" },
-            ExpectedTypesWeak = new HashSet<string> { "NUMBER" },
-            UnitHints = FieldInferenceEngine.MonthNames,
-            RequiresUnit = false,
+            CoreStems = [Stem("تسجيل"), Stem("تاريخ")],
+            ExpectedTypes = NS("DATE"),
+            ExpectedTypesWeak = NS("NUMBER"),
+            UnitHints = FieldInferenceEngine.MonthNames.Select(N).ToArray(),
+            RequiresUnit = PlainBool.False,
         }),
-        new FieldProfileEntry("hire_rate", new FieldProfileData
+        new FieldProfileEntry(F("hire_rate"), new FieldProfileData
         {
-            CoreStems = [FieldInferenceEngine.Stem("معدل"), FieldInferenceEngine.Stem("توظيف")],
-            ExpectedTypes = new HashSet<string> { "PERCENT", "NUMBER" },
-            UnitHints = ["%"],
-            RequiresUnit = true,
+            CoreStems = [Stem("معدل"), Stem("توظيف")],
+            ExpectedTypes = NS("PERCENT", "NUMBER"),
+            UnitHints = [N("%")],
+            RequiresUnit = PlainBool.True,
         }),
-        new FieldProfileEntry("open_projects_count", new FieldProfileData
+        new FieldProfileEntry(F("open_projects_count"), new FieldProfileData
         {
-            CoreStems = [FieldInferenceEngine.Stem("مشاريع"), FieldInferenceEngine.Stem("مفتوحة")],
-            ExpectedTypes = new HashSet<string> { "NUMBER" },
+            CoreStems = [Stem("مشاريع"), Stem("مفتوحة")],
+            ExpectedTypes = NS("NUMBER"),
             UnitHints = [],
-            RequiresUnit = false,
+            RequiresUnit = PlainBool.False,
         }),
-        new FieldProfileEntry("in_progress_count", new FieldProfileData
+        new FieldProfileEntry(F("in_progress_count"), new FieldProfileData
         {
-            CoreStems = [FieldInferenceEngine.Stem("مشاريع"), FieldInferenceEngine.Stem("تنفيذ")],
-            ExpectedTypes = new HashSet<string> { "NUMBER" },
+            CoreStems = [Stem("مشاريع"), Stem("تنفيذ")],
+            ExpectedTypes = NS("NUMBER"),
             UnitHints = [],
-            RequiresUnit = false,
+            RequiresUnit = PlainBool.False,
         }),
-        new FieldProfileEntry("completed_projects_count", new FieldProfileData
+        new FieldProfileEntry(F("completed_projects_count"), new FieldProfileData
         {
-            CoreStems = [FieldInferenceEngine.Stem("مشاريع"), FieldInferenceEngine.Stem("منجزة")],
-            ExpectedTypes = new HashSet<string> { "NUMBER" },
+            CoreStems = [Stem("مشاريع"), Stem("منجزة")],
+            ExpectedTypes = NS("NUMBER"),
             UnitHints = [],
-            RequiresUnit = false,
+            RequiresUnit = PlainBool.False,
         }),
-        new FieldProfileEntry("ongoing_conversations", new FieldProfileData
+        new FieldProfileEntry(F("ongoing_conversations"), new FieldProfileData
         {
-            CoreStems = [FieldInferenceEngine.Stem("تواصلات"), FieldInferenceEngine.Stem("جارية")],
-            ExpectedTypes = new HashSet<string> { "NUMBER" },
+            CoreStems = [Stem("تواصلات"), Stem("جارية")],
+            ExpectedTypes = NS("NUMBER"),
             UnitHints = [],
-            RequiresUnit = false,
+            RequiresUnit = PlainBool.False,
         }),
-        new FieldProfileEntry("started_since", new FieldProfileData
+        new FieldProfileEntry(F("started_since"), new FieldProfileData
         {
-            CoreStems = [FieldInferenceEngine.Stem("بدأ"), FieldInferenceEngine.Stem("تنفيذه"), FieldInferenceEngine.Stem("منذ")],
-            ExpectedTypes = new HashSet<string> { "DATE", "NUMBER" },
+            CoreStems = [Stem("بدأ"), Stem("تنفيذه"), Stem("منذ")],
+            ExpectedTypes = NS("DATE", "NUMBER"),
             UnitHints = StartedSinceUnitHints,
-            RequiresUnit = false,
+            RequiresUnit = PlainBool.False,
         }),
-        new FieldProfileEntry("deal_date", new FieldProfileData
+        new FieldProfileEntry(F("deal_date"), new FieldProfileData
         {
-            CoreStems = [FieldInferenceEngine.Stem("تاريخ"), FieldInferenceEngine.Stem("الصفقة")],
-            ExpectedTypes = new HashSet<string> { "DATE" },
-            ExpectedTypesWeak = new HashSet<string> { "NUMBER" },
-            UnitHints = FieldInferenceEngine.MonthNames,
-            RequiresUnit = false,
+            CoreStems = [Stem("تاريخ"), Stem("الصفقة")],
+            ExpectedTypes = NS("DATE"),
+            ExpectedTypesWeak = NS("NUMBER"),
+            UnitHints = FieldInferenceEngine.MonthNames.Select(N).ToArray(),
+            RequiresUnit = PlainBool.False,
         }),
-        new FieldProfileEntry("delivery_date", new FieldProfileData
+        new FieldProfileEntry(F("delivery_date"), new FieldProfileData
         {
-            CoreStems = [FieldInferenceEngine.Stem("موعد"), FieldInferenceEngine.Stem("التسليم")],
-            ExpectedTypes = new HashSet<string> { "DATE" },
-            ExpectedTypesWeak = new HashSet<string> { "NUMBER" },
-            UnitHints = FieldInferenceEngine.MonthNames,
-            RequiresUnit = false,
+            CoreStems = [Stem("موعد"), Stem("التسليم")],
+            ExpectedTypes = NS("DATE"),
+            ExpectedTypesWeak = NS("NUMBER"),
+            UnitHints = FieldInferenceEngine.MonthNames.Select(N).ToArray(),
+            RequiresUnit = PlainBool.False,
         }),
-        new FieldProfileEntry("proposal_count", new FieldProfileData
+        new FieldProfileEntry(F("proposal_count"), new FieldProfileData
         {
-            CoreStems = [FieldInferenceEngine.Stem("عدد"), FieldInferenceEngine.Stem("المقترحات"), FieldInferenceEngine.Stem("عروض"), FieldInferenceEngine.Stem("مقترحات")],
-            ExpectedTypes = new HashSet<string> { "NUMBER" },
-            UnitHints = ["عرض", "عروض", "عرضان", "عرضين"],
-            RequiresUnit = false,
+            CoreStems = [Stem("عدد"), Stem("المقترحات"), Stem("عروض"), Stem("مقترحات")],
+            ExpectedTypes = NS("NUMBER"),
+            UnitHints = NL("عرض", "عروض", "عرضان", "عرضين"),
+            RequiresUnit = PlainBool.False,
         }),
     ]);
 
@@ -164,7 +173,7 @@ public static class MostaqlParseProfile
     /// source for). Covers the extensions realistically seen on the site's project pages.
     /// Byte-copied from the old StructuralExtractor.KnownFileExtensions.
     /// </summary>
-    private static readonly HashSet<string> KnownFileExtensionsSet = new(StringComparer.OrdinalIgnoreCase)
+    private static readonly HashSet<FileExtension> KnownFileExtensionsSet = new string[]
     {
         // ==========================================
         // 1. DOCUMENTS & OFFICE SUITES
@@ -252,11 +261,11 @@ public static class MostaqlParseProfile
         "epub", "mobi", "azw", "azw3", "djvu", "cbz", "cbr",
         // Fonts
         "ttf", "otf", "woff", "woff2", "eot", "fon"
-    };
+    }.Select(ext => FileExtension.From(P(ext))).ToHashSet();
 
     /// <summary>The assembled Mostaql vocabulary consumed by the shared engines and thin parsers.</summary>
     public static ParseProfile Profile { get; } = new(
-        KnownLabels: [
+        KnownLabels: NL(
             "حالة المشروع",
             "تاريخ النشر",
             "نوع المشروع",
@@ -275,43 +284,40 @@ public static class MostaqlParseProfile
             "موعد التسليم",
             "صاحب المشروع",
             "عدد العروض",
-            "عدد المقترحات",
-        ],
+            "عدد المقترحات"),
         FieldProfiles: FieldProfilesTable,
         LabelToField: LabelToFieldMap,
-        CompletedOnlyFields: ["started_since", "deal_date", "delivery_date", "completed_projects_count"],
+        CompletedOnlyFields: [F("started_since"), F("deal_date"), F("delivery_date"), F("completed_projects_count")],
         // NOTE: «نوع المشروع»/«يتجدد كل» deliberately have NO FieldProfileEntry. Their values
         // («مبلغ ثابت» / «عقد متجدد» / «شهر» / «3 أشهر») are meta-row cell text resolved by the
         // structural + label-driven passes; adding scorer entries would (a) let inference latch
         // unrelated numbers onto legitimately-absent rows and (b) perturb every other field's
         // softmax share — inference lookup simply finds no profile and yields null.
 
-        NumericFields: new HashSet<string>(
+        NumericFields: new HashSet<FieldKey>(
         [
-            "hire_rate", "budget", "duration", "open_projects_count", "in_progress_count",
-            "completed_projects_count", "ongoing_conversations", "proposal_count",
+            F("hire_rate"), F("budget"), F("duration"), F("open_projects_count"), F("in_progress_count"),
+            F("completed_projects_count"), F("ongoing_conversations"), F("proposal_count"),
         ]),
-        CompletedStatusText: "مكتمل",
-        NotCalculatedMarkers: ["لم يحسب بعد", "غير محدد", "N/A", "لا يوجد"],
+        CompletedStatusText: P("مكتمل"),
+        NotCalculatedMarkers: NL("لم يحسب بعد", "غير محدد", "N/A", "لا يوجد"),
         TitleSiteKeywords:
         [
             MostaqlSource.Instance.DisplayNameAr,
             MostaqlSource.Instance.DisplayNameLatin,
-            "Mostaqlk", // the app's OWN display name also shows up in page titles — product identity, not a site fact
+            N("Mostaqlk"), // the app's OWN display name also shows up in page titles — product identity, not a site fact
         ],
-        TitleSuffixSeparators: [" - ", " | ", " – "],
+        TitleSuffixSeparators: NL(" - ", " | ", " – "),
         // Was the inline RequiresAuth sniff in StructuralExtractor.AttachmentFromLink; the
         // host-rooted attachments path is built from the descriptor so it follows the domain.
-        AttachmentAuthUrlSubstrings:
-        [
+        AttachmentAuthUrlSubstrings: NL(
             "/register",
             "/login",
             "/download/",
-            $"{MostaqlSource.Instance.Domain}/attachments/",
-        ],
+            $"{MostaqlSource.Instance.Domain}/attachments/"),
         KnownFileExtensions: KnownFileExtensionsSet,
-        OwnerLabel: "صاحب المشروع",
-        ProposalCountSuffix: " عروض",
-        ProposalWords: ["عرض", "عروض"],
-        RelativeTimeWords: ["منذ", "ساعة", "يوم", "لحظات"]);
+        OwnerLabel: P("صاحب المشروع"),
+        ProposalCountSuffix: P(" عروض"),
+        ProposalWords: NL("عرض", "عروض"),
+        RelativeTimeWords: NL("منذ", "ساعة", "يوم", "لحظات"));
 }

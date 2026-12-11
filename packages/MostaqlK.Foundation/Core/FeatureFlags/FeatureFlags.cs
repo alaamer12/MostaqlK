@@ -52,6 +52,6 @@ public static class FeatureFlags
         }
 
         return SettingKey.From(PlainString.From(
-            "ff_" + TextNormalization.CanonicalKey(flagKey.ToString()).Replace('.', '_')));
+            "ff_" + TextNormalization.CanonicalKey(flagKey.AsPlain()).Value.Replace('.', '_')));
     }
 }

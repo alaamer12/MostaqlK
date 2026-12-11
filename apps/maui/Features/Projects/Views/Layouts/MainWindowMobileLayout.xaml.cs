@@ -1,4 +1,5 @@
 using MostaqlK.Features.Notifications.ViewModels;
+using MostaqlK.Types.Primitives;
 
 namespace MostaqlK.Features.Projects.Views.Layouts;
 
@@ -24,7 +25,7 @@ public partial class MainWindowMobileLayout : ContentView
     {
         NotificationsFlyout.IsVisible = visible;
         NotificationsBackdrop.IsVisible = visible;
-        _notificationCenterViewModel.SetInboxOpen(visible);
+        _notificationCenterViewModel.SetInboxOpen(PlainBool.From(visible));
         if (visible)
         {
             _notificationCenterViewModel.MarkAllAsSeen();

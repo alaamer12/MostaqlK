@@ -15,59 +15,58 @@ using MostaqlK.Types.Primitives;
 namespace MostaqlK.Admin.Analytics;
 
 internal sealed record ProjectionFact(
-    long InternalProjectId,
-    long SourceEventId,
-    string EventId,
-    string SourceId,
-    long SiteProjectId,
-    string ProjectKey,
-    string Title,
-    string Url,
-    string? ClientName,
-    string? Description,
-    string? OwnerKey,
-    long? OwnerId,
-    string SkillsText,
-    string AssetsText,
-    int PublishTimeNumber,
-    string PublishTimeText,
-    int ProposalCount,
-    string ProposalCountText,
-    int? DescriptionWordCount,
-    bool HasListMarkers,
-    string? BudgetRaw,
-    decimal? BudgetMin,
-    decimal? BudgetMax,
-    decimal? BudgetMid,
-    string? BudgetBand,
-    int? DeliveryDays,
-    string? ProjectStatus,
-    string EnrichmentStatus,
-    bool IsUnread,
-    DateTime? DiscoveredAtUtc,
-    DateTime? EnrichedAtUtc,
-    DateTime ObservedAtUtc,
-    string ContentHash,
-    long SkillCount,
-    long AssetCount,
-    string? ClientMeta,
-    string? ProjectType,
-    string? RenewalPeriod,
-    string? ExecutorName,
-    string? EnrichmentError,
-    DateTime? EnrichmentErrorAtUtc,
-    string BudgetShape,
-    string? BudgetCurrencyIso,
-    string BudgetBillingUnit,
-    string BudgetQualityStatus);
+    InternalProjectId InternalProjectId,
+    PlainLong SourceEventId,
+    NonEmptyString EventId,
+    NonEmptyString SourceId,
+    SiteProjectId SiteProjectId,
+    EntityCompositeKey ProjectKey,
+    PlainString Title,
+    PlainString Url,
+    PlainString? ClientName,
+    PlainString? Description,
+    EntityCompositeKey? OwnerKey,
+    OwnerId? OwnerId,
+    PlainString SkillsText,
+    PlainString AssetsText,
+    PlainInt PublishTimeNumber,
+    PlainString PublishTimeText,
+    PlainInt ProposalCount,
+    PlainString ProposalCountText,
+    PlainInt? DescriptionWordCount,
+    PlainBool HasListMarkers,
+    PlainString? BudgetRaw,
+    PlainDecimal? BudgetMin,
+    PlainDecimal? BudgetMax,
+    PlainDecimal? BudgetMid,
+    BudgetBandKey? BudgetBand,
+    PlainInt? DeliveryDays,
+    PlainString? ProjectStatus,
+    PlainString EnrichmentStatus,
+    PlainBool IsUnread,
+    UtcInstant? DiscoveredAtUtc,
+    UtcInstant? EnrichedAtUtc,
+    UtcInstant ObservedAtUtc,
+    NonEmptyString ContentHash,
+    PlainLong SkillCount,
+    PlainLong AssetCount,
+    PlainString? ClientMeta,
+    PlainString? ProjectType,
+    PlainString? RenewalPeriod,
+    PlainString? ExecutorName,
+    PlainString? EnrichmentError,
+    UtcInstant? EnrichmentErrorAtUtc,
+    PlainString BudgetShape,
+    PlainString? BudgetCurrencyIso,
+    PlainString BudgetBillingUnit,
+    PlainString BudgetQualityStatus);
 
 internal static class ProjectionFactMapper
 {
     public static ProjectionFact MapCurrent(SqliteDataReader reader, SourceRegistry? registry = null)
     {
-        DateTime observedAt = reader.IsDBNull(30)
-            ? DateTime.UnixEpoch
-            : ParseUtc(reader.GetString(30)) ?? DateTime.UnixEpoch;
+        UtcInstant observedAt = ParseUtc(reader.IsDBNull(30) ? null : PlainString.From(reader.GetString(30)))
+            ?? UtcInstant.From(new DateTimeOffset(DateTime.UnixEpoch));
         return Map(reader, reader.GetInt64(0), observedAt, eventId: null, contentHash: null, isSnapshot: false, registry);
     }
 
@@ -78,7 +77,7 @@ internal static class ProjectionFactMapper
             throw new InvalidDataException("An authoritative project snapshot is missing its stable event identity or observation timestamp.");
         }
 
-        DateTime observedAt = ParseUtc(reader.GetString(30))
+        UtcInstant observedAt = ParseUtc(PlainString.From(reader.GetString(30)))
             ?? throw new InvalidDataException("An authoritative project snapshot has an invalid observed_at_utc value.");
         return Map(reader, reader.GetInt64(32), observedAt, reader.GetString(29), reader.GetString(31), isSnapshot: true, registry);
     }
@@ -86,7 +85,7 @@ internal static class ProjectionFactMapper
     private static ProjectionFact Map(
         SqliteDataReader reader,
         long sourceEventId,
-        DateTime observedAtUtc,
+        UtcInstant observedAtUtc,
         string? eventId,
         string? contentHash,
         bool isSnapshot,
@@ -125,17 +124,17 @@ internal static class ProjectionFactMapper
         string? persistedBudgetBillingUnit = isSnapshot && reader.FieldCount > 35 && !reader.IsDBNull(35) ? reader.GetString(35) : null;
         string? persistedBudgetQualityStatus = isSnapshot && reader.FieldCount > 36 && !reader.IsDBNull(36) ? reader.GetString(36) : null;
 
-        DateTime? discoveredAt = ParseUtc(discoveredRaw);
-        DateTime? enrichedAt = ParseUtc(enrichedRaw);
-        DateTime? enrichmentErrorAt = ParseUtc(enrichmentErrorAtRaw);
+        UtcInstant? discoveredAt = ParseUtc(discoveredRaw is null ? null : PlainString.From(discoveredRaw));
+        UtcInstant? enrichedAt = ParseUtc(enrichedRaw is null ? null : PlainString.From(enrichedRaw));
+        UtcInstant? enrichmentErrorAt = ParseUtc(enrichmentErrorAtRaw is null ? null : PlainString.From(enrichmentErrorAtRaw));
         (
             decimal? budgetMin,
             decimal? budgetMax,
             decimal? budgetMid,
-            string? budgetBand,
+            BudgetBandKey? budgetBand,
             string budgetShape,
             string? budgetCurrencyIso,
-            string budgetBillingUnit,
+            string billingUnit,
             string budgetQualityStatus) = NormalizeBudget(
                 source,
                 siteProjectId,
@@ -147,56 +146,95 @@ internal static class ProjectionFactMapper
                 persistedBudgetBillingUnit,
                 persistedBudgetQualityStatus,
                 registry);
-        string? ownerKey = OwnerKey(source, ownerId, clientName);
-        string projectKey = CanonicalEntityKey.ProjectKey(source, siteProjectId);
+        EntityCompositeKey? ownerKey = OwnerKey(source, ownerId, clientName);
+        SiteProjectId siteId = SiteProjectId.TryFrom(PlainLong.From(siteProjectId), out SiteProjectId parsedSiteId)
+            ? parsedSiteId
+            : SiteProjectId.From(PlainLong.From(1));
+        EntityCompositeKey projectKey = CanonicalEntityKey.ProjectKey(
+            NonEmptyString.From(PlainString.From(source)),
+            siteId);
         string effectiveContentHash = contentHash ?? Hash(
             source, siteProjectId.ToString(CultureInfo.InvariantCulture), title, url, clientName, clientMeta,
             publishTimeNumber.ToString(CultureInfo.InvariantCulture), publishTimeText,
             proposalCount.ToString(CultureInfo.InvariantCulture), proposalCountText, description,
-            budgetRaw, budgetShape, budgetCurrencyIso, budgetBillingUnit, budgetQualityStatus,
+            budgetRaw, budgetShape, budgetCurrencyIso, billingUnit, budgetQualityStatus,
             projectType, renewalPeriod, deliveryDays?.ToString(CultureInfo.InvariantCulture),
             projectStatus, executorName, enrichmentStatus, enrichmentError, enrichmentErrorAtRaw,
             ownerId?.ToString(CultureInfo.InvariantCulture), isUnread.ToString(),
             discoveredRaw, enrichedRaw, skillCount.ToString(CultureInfo.InvariantCulture),
             assetCount.ToString(CultureInfo.InvariantCulture), skillHash, assetHash);
         string effectiveEventId = eventId
-            ?? $"project:{reader.GetInt64(0).ToString(CultureInfo.InvariantCulture)}:{observedAtUtc.Ticks.ToString(CultureInfo.InvariantCulture)}:{effectiveContentHash}";
+            ?? $"project:{reader.GetInt64(0).ToString(CultureInfo.InvariantCulture)}:{observedAtUtc.Value.UtcTicks.ToString(CultureInfo.InvariantCulture)}:{effectiveContentHash}";
 
         const int maximumDescriptionCharacters = 100_000;
         bool truncated = description is { Length: > maximumDescriptionCharacters };
         string? countableDescription = truncated ? description![..maximumDescriptionCharacters] : description;
-        int? wordCount = Presence.IsBlank(countableDescription)
+        int? wordCount = Presence.IsBlank(PlainString.From(countableDescription)).Value
             ? null
-            : countableDescription.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries).Length;
+            : countableDescription!.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries).Length;
         bool hasListMarkers = !string.IsNullOrEmpty(countableDescription) && (
             countableDescription.Contains('\n') || countableDescription.Contains("•") || countableDescription.Contains("، "));
 
         return new ProjectionFact(
-            reader.GetInt64(0), sourceEventId, effectiveEventId, source, siteProjectId, projectKey,
-            title ?? string.Empty, url ?? string.Empty, clientName, description, ownerKey, ownerId,
-            skillHash, assetHash,
-            publishTimeNumber, Required(publishTimeText, 128), proposalCount, Required(proposalCountText, 128),
-            wordCount, hasListMarkers, Bounded(budgetRaw, 512), budgetMin, budgetMax, budgetMid, budgetBand,
-            deliveryDays, Bounded(projectStatus, 128), Required(enrichmentStatus, 64), isUnread,
-            discoveredAt, enrichedAt, observedAtUtc, effectiveContentHash, skillCount, assetCount,
-            Bounded(clientMeta, 512), Bounded(projectType, 128), Bounded(renewalPeriod, 128),
-            Bounded(executorName, 256), Bounded(enrichmentError, 1_000), enrichmentErrorAt,
-            Bounded(budgetShape, 32) ?? "unset",
-            Bounded(budgetCurrencyIso, 16),
-            Bounded(budgetBillingUnit, 32) ?? "unknown",
-            Bounded(budgetQualityStatus, 32) ?? CanonicalLineageMapping.Valid);
+            InternalProjectId.From(PlainLong.From(reader.GetInt64(0))),
+            PlainLong.From(sourceEventId),
+            NonEmptyString.From(PlainString.From(effectiveEventId)),
+            NonEmptyString.From(PlainString.From(source)),
+            siteId,
+            projectKey,
+            PlainString.From(title),
+            PlainString.From(url),
+            clientName is null ? null : PlainString.From(clientName),
+            description is null ? null : PlainString.From(description),
+            ownerKey,
+            ownerId is { } parsedOwnerId && OwnerId.TryFrom(PlainLong.From(parsedOwnerId), out OwnerId typedOwnerId)
+                ? typedOwnerId
+                : null,
+            PlainString.From(skillHash),
+            PlainString.From(assetHash),
+            PlainInt.From(publishTimeNumber),
+            PlainString.From(Required(publishTimeText, 128)),
+            PlainInt.From(proposalCount),
+            PlainString.From(Required(proposalCountText, 128)),
+            wordCount is { } parsedWordCount ? PlainInt.From(parsedWordCount) : null,
+            PlainBool.From(hasListMarkers),
+            Bounded(PlainString.From(budgetRaw), PlainInt.From(512)),
+            budgetMin is { } parsedBudgetMin ? PlainDecimal.From(parsedBudgetMin) : null,
+            budgetMax is { } parsedBudgetMax ? PlainDecimal.From(parsedBudgetMax) : null,
+            budgetMid is { } parsedBudgetMid ? PlainDecimal.From(parsedBudgetMid) : null,
+            budgetBand,
+            deliveryDays is { } parsedDeliveryDays ? PlainInt.From(parsedDeliveryDays) : null,
+            Bounded(PlainString.From(projectStatus), PlainInt.From(128)),
+            PlainString.From(Required(enrichmentStatus, 64)),
+            PlainBool.From(isUnread),
+            discoveredAt,
+            enrichedAt,
+            observedAtUtc,
+            NonEmptyString.From(PlainString.From(effectiveContentHash)),
+            PlainLong.From(skillCount),
+            PlainLong.From(assetCount),
+            Bounded(PlainString.From(clientMeta), PlainInt.From(512)),
+            Bounded(PlainString.From(projectType), PlainInt.From(128)),
+            Bounded(PlainString.From(renewalPeriod), PlainInt.From(128)),
+            Bounded(PlainString.From(executorName), PlainInt.From(256)),
+            Bounded(PlainString.From(enrichmentError), PlainInt.From(1_000)),
+            enrichmentErrorAt,
+            Bounded(PlainString.From(budgetShape), PlainInt.From(32)) ?? PlainString.From("unset"),
+            Bounded(PlainString.From(budgetCurrencyIso), PlainInt.From(16)),
+            Bounded(PlainString.From(billingUnit), PlainInt.From(32)) ?? PlainString.From("unknown"),
+            Bounded(PlainString.From(budgetQualityStatus), PlainInt.From(32)) ?? CanonicalLineageMapping.Valid);
     }
 
-    public static DateTime? ParseUtc(string? value) =>
-        CanonicalTimestamp.TryParseUtc(value, out DateTimeOffset parsed)
-            ? parsed.UtcDateTime
+    public static UtcInstant? ParseUtc(PlainString? value) =>
+        value is { } text && CanonicalTimestamp.TryParseUtc(text.Value, out DateTimeOffset parsed)
+            ? UtcInstant.From(parsed)
             : null;
 
     private static (
         decimal? Min,
         decimal? Max,
         decimal? Mid,
-        string? Band,
+        BudgetBandKey? Band,
         string Shape,
         string? CurrencyIso,
         string BillingUnit,
@@ -214,46 +252,49 @@ internal static class ProjectionFactMapper
     {
         ISourceDescriptor? descriptor = registry is not null
             && SourceId.TryFrom(PlainString.From(source), out SourceId parsedId)
-            && registry.TryGet(parsedId, out ISourceDescriptor? found)
+            && registry.TryGet(parsedId, out ISourceDescriptor? found).Value
             ? found
             : null;
         ISourceNormalizer normalizer = descriptor?.Normalizer ?? CanonicalValueNormalizer.Default;
         MoneyShape expectedShape = CanonicalEnum.TryParseOrDefault(
-            descriptor?.ExpectedBudgetShape,
+            PlainString.From(descriptor?.ExpectedBudgetShape.Value),
             MoneyShape.Range,
-            ignoreCase: true);
+            ignoreCase: PlainBool.True);
         CurrencyIso defaultCurrency = descriptor?.Currency ?? CurrencyIso.Usd;
         LanguageTag primaryLanguage = descriptor?.PrimaryLanguage ?? LanguageTag.Arabic;
         SourceId resolvedSource = SourceId.TryFrom(PlainString.From(source), out SourceId validSource)
             ? validSource
             : SourceId.LegacyDefaultSource;
 
+        SiteProjectId resolvedSiteProjectId = SiteProjectId.TryFrom(PlainLong.From(siteProjectId), out var parsedSiteId)
+            ? parsedSiteId
+            : SiteProjectId.From(PlainLong.From(1));
         NormalizedField<CanonicalMoney> normalized = normalizer.NormalizeBudget(
             resolvedSource,
-            siteProjectId,
-            raw,
+            resolvedSiteProjectId,
+            raw is null ? null : PlainString.From(raw),
             expectedShape,
             defaultCurrency,
             ExtractionPath.Projection,
             primaryLanguage,
-            projectType,
-            renewalPeriod);
+            projectType is null ? null : PlainString.From(projectType),
+            renewalPeriod is null ? null : PlainString.From(renewalPeriod));
 
-        bool hasPersistedShape = !Presence.IsBlank(persistedShape);
+        bool hasPersistedShape = !Presence.IsBlank(PlainString.From(persistedShape)).Value;
         string shape = hasPersistedShape
-            ? TextNormalization.CanonicalKey(persistedShape)
-            : CanonicalLineageMapping.ToBudgetShapeCode(normalized.Value.Shape);
+            ? TextNormalization.CanonicalKey(PlainString.From(persistedShape!)).Value
+            : CanonicalLineageMapping.ToBudgetShapeCode(normalized.Value.Shape).Value;
         string? currencyIso = hasPersistedShape
-            ? Presence.NullIfBlank(persistedCurrencyIso)
+            ? Presence.NullIfBlank(PlainString.From(persistedCurrencyIso))?.Value
             : normalized.Value.Currency?.ToString();
         string billingUnit = hasPersistedShape
-            ? Presence.NullIfBlank(persistedBillingUnit) ?? CanonicalLineageMapping.ToBillingUnitCode(normalized.Value.Unit)
-            : CanonicalLineageMapping.ToBillingUnitCode(normalized.Value.Unit);
+            ? Presence.NullIfBlank(PlainString.From(persistedBillingUnit))?.Value ?? CanonicalLineageMapping.ToBillingUnitCode(normalized.Value.Unit).Value
+            : CanonicalLineageMapping.ToBillingUnitCode(normalized.Value.Unit).Value;
         string qualityStatus = hasPersistedShape
-            ? CanonicalLineageMapping.NormalizeQualityStatusCode(persistedQualityStatus)
-            : CanonicalLineageMapping.ToQualityStatusCode(normalized.Lineage.QualityStatus);
+            ? CanonicalLineageMapping.NormalizeQualityStatusCode(PlainString.From(persistedQualityStatus)).Value
+            : CanonicalLineageMapping.ToQualityStatusCode(normalized.Lineage.QualityStatus).Value;
 
-        if (string.Equals(qualityStatus, CanonicalLineageMapping.Unrecoverable, StringComparison.Ordinal)
+        if (string.Equals(qualityStatus, CanonicalLineageMapping.Unrecoverable.Value, StringComparison.Ordinal)
             || normalized.Lineage.QualityStatus == FieldQualityStatus.Unrecoverable
             || normalized.Value.MinAmount is not { } minAmount
             || normalized.Value.MaxAmount is not { } maxAmount)
@@ -262,49 +303,53 @@ internal static class ProjectionFactMapper
         }
 
         const decimal maxDecimal18Scale2 = 9_999_999_999_999_999.99m;
-        if (minAmount > maxDecimal18Scale2 || maxAmount > maxDecimal18Scale2)
+        decimal minDecimal = minAmount.Value;
+        decimal maxDecimal = maxAmount.Value;
+        if (minDecimal > maxDecimal18Scale2 || maxDecimal > maxDecimal18Scale2)
         {
             return (null, null, null, null, shape, currencyIso, billingUnit, qualityStatus);
         }
 
-        decimal mid = normalized.Value.Midpoint ?? ((minAmount + maxAmount) / 2m);
-        string? band = BudgetBandProfile.ResolveBand(new DecimalRange(minAmount, maxAmount))?.ToString();
-        return (minAmount, maxAmount, mid, band, shape, currencyIso, billingUnit, qualityStatus);
+        decimal mid = normalized.Value.Midpoint?.Value ?? ((minDecimal + maxDecimal) / 2m);
+        BudgetBandKey? band = BudgetBandProfile.ResolveBand(new DecimalRange(minDecimal, maxDecimal));
+        return (minDecimal, maxDecimal, mid, band, shape, currencyIso, billingUnit, qualityStatus);
     }
 
-    private static string Required(string? value, int maximumLength) => Bounded(value, maximumLength) ?? string.Empty;
+    private static string Required(string? value, int maximumLength) => Bounded(PlainString.From(value), PlainInt.From(maximumLength))?.Value ?? string.Empty;
 
-    internal static string? Bounded(string? value, int maximumLength)
+    internal static PlainString? Bounded(PlainString? value, PlainInt maximumLength)
     {
-        if (value is null || value.Length <= maximumLength)
+        if (value is not { } text || text.Length <= maximumLength.Value)
         {
             return value;
         }
 
-        int length = maximumLength;
-        if (length > 0 && char.IsHighSurrogate(value[length - 1]) && length < value.Length && char.IsLowSurrogate(value[length]))
+        int length = maximumLength.Value;
+        if (length > 0 && char.IsHighSurrogate(text.Value[length - 1]) && length < text.Value.Length && char.IsLowSurrogate(text.Value[length]))
         {
             length--;
         }
 
-        return value[..length];
+        return PlainString.From(text.Value[..length]);
     }
 
-    private static string? OwnerKey(string source, long? ownerId, string? clientName)
+    private static EntityCompositeKey? OwnerKey(string source, long? ownerId, string? clientName)
     {
-        if (ownerId is { } id)
+        if (ownerId is { } id && OwnerId.TryFrom(PlainLong.From(id), out OwnerId typedOwnerId))
         {
-            return CanonicalEntityKey.OwnerKey(source, id);
+            return CanonicalEntityKey.OwnerKey(
+                NonEmptyString.From(PlainString.From(source)),
+                typedOwnerId);
         }
 
-        if (Presence.IsBlank(clientName))
+        if (Presence.IsBlank(PlainString.From(clientName)).Value)
         {
             return null;
         }
 
-        string canonicalSource = TextNormalization.CanonicalKey(source);
-        byte[] digest = SHA256.HashData(Encoding.UTF8.GetBytes(canonicalSource + "\n" + TextNormalization.CanonicalKey(clientName)));
-        return $"{canonicalSource}:name:{Convert.ToHexStringLower(digest)[..16]}";
+        string canonicalSource = TextNormalization.CanonicalKey(PlainString.From(source)).Value;
+        byte[] digest = SHA256.HashData(Encoding.UTF8.GetBytes(canonicalSource + "\n" + TextNormalization.CanonicalKey(PlainString.From(clientName!)).Value));
+        return EntityCompositeKey.From(PlainString.From($"{canonicalSource}:name:{Convert.ToHexStringLower(digest)[..16]}"));
     }
 
     private static string Hash(params string?[] values)

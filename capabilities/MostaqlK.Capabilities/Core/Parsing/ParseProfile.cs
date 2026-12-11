@@ -1,3 +1,6 @@
+using MostaqlK.Types.Brands;
+using MostaqlK.Types.Primitives;
+
 namespace MostaqlK.Core.Parsing;
 
 /// <summary>
@@ -10,15 +13,15 @@ namespace MostaqlK.Core.Parsing;
 /// </summary>
 public sealed record FieldProfileData
 {
-    public required IReadOnlyList<string> CoreStems { get; init; }
-    public required IReadOnlySet<string> ExpectedTypes { get; init; }
-    public IReadOnlySet<string> ExpectedTypesWeak { get; init; } = new HashSet<string>();
-    public required IReadOnlyList<string> UnitHints { get; init; }
-    public required bool RequiresUnit { get; init; }
+    public required IReadOnlyList<NonEmptyString> CoreStems { get; init; }
+    public required IReadOnlySet<NonEmptyString> ExpectedTypes { get; init; }
+    public IReadOnlySet<NonEmptyString> ExpectedTypesWeak { get; init; } = new HashSet<NonEmptyString>();
+    public required IReadOnlyList<NonEmptyString> UnitHints { get; init; }
+    public required PlainBool RequiresUnit { get; init; }
 }
 
 /// <summary>One (field key, profile) pair. List order = the old dictionary's insertion order, which the engine preserves.</summary>
-public sealed record FieldProfileEntry(string Field, FieldProfileData Profile);
+public sealed record FieldProfileEntry(FieldKey Field, FieldProfileData Profile);
 
 /// <summary>
 /// A source's complete field-profile table, passed into <see cref="FieldInferenceEngine.InferFields"/>.
@@ -64,21 +67,21 @@ public sealed record FieldProfileTable(IReadOnlyList<FieldProfileEntry> Entries)
 /// <param name="RelativeTimeWords">Words marking a published-relative-time text on a
 /// listing row (was the inline since/hour/day/moment Contains checks in ListingParser).</param>
 public sealed record ParseProfile(
-    IReadOnlyList<string> KnownLabels,
+    IReadOnlyList<NonEmptyString> KnownLabels,
     FieldProfileTable FieldProfiles,
-    IReadOnlyDictionary<string, string> LabelToField,
-    IReadOnlyList<string> CompletedOnlyFields,
-    IReadOnlySet<string> NumericFields,
-    string CompletedStatusText,
-    IReadOnlyList<string> NotCalculatedMarkers,
-    IReadOnlyList<string> TitleSiteKeywords,
-    IReadOnlyList<string> TitleSuffixSeparators,
-    IReadOnlyList<string> AttachmentAuthUrlSubstrings,
-    IReadOnlySet<string> KnownFileExtensions,
-    string OwnerLabel,
-    string ProposalCountSuffix,
-    IReadOnlyList<string> ProposalWords,
-    IReadOnlyList<string> RelativeTimeWords)
+    IReadOnlyDictionary<NonEmptyString, FieldKey> LabelToField,
+    IReadOnlyList<FieldKey> CompletedOnlyFields,
+    IReadOnlySet<FieldKey> NumericFields,
+    PlainString CompletedStatusText,
+    IReadOnlyList<NonEmptyString> NotCalculatedMarkers,
+    IReadOnlyList<NonEmptyString> TitleSiteKeywords,
+    IReadOnlyList<NonEmptyString> TitleSuffixSeparators,
+    IReadOnlyList<NonEmptyString> AttachmentAuthUrlSubstrings,
+    IReadOnlySet<FileExtension> KnownFileExtensions,
+    PlainString OwnerLabel,
+    PlainString ProposalCountSuffix,
+    IReadOnlyList<NonEmptyString> ProposalWords,
+    IReadOnlyList<NonEmptyString> RelativeTimeWords)
 {
     /// <summary>
     /// An all-empty profile for non-parsing consumers (test stubs, placeholder descriptors).
@@ -87,17 +90,17 @@ public sealed record ParseProfile(
     public static ParseProfile Empty { get; } = new(
         KnownLabels: [],
         FieldProfiles: new FieldProfileTable([]),
-        LabelToField: new Dictionary<string, string>(),
+        LabelToField: new Dictionary<NonEmptyString, FieldKey>(),
         CompletedOnlyFields: [],
-        NumericFields: new HashSet<string>(),
-        CompletedStatusText: string.Empty,
+        NumericFields: new HashSet<FieldKey>(),
+        CompletedStatusText: PlainString.Empty,
         NotCalculatedMarkers: [],
         TitleSiteKeywords: [],
         TitleSuffixSeparators: [],
         AttachmentAuthUrlSubstrings: [],
-        KnownFileExtensions: new HashSet<string>(),
-        OwnerLabel: string.Empty,
-        ProposalCountSuffix: string.Empty,
+        KnownFileExtensions: new HashSet<FileExtension>(),
+        OwnerLabel: PlainString.Empty,
+        ProposalCountSuffix: PlainString.Empty,
         ProposalWords: [],
         RelativeTimeWords: []);
 }

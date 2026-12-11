@@ -132,13 +132,17 @@ internal static class Program
     }
 }
 
+// boundary: audit report DTO over file paths and source-line snippets
 internal sealed record Violation(string File, int Line, string Rule, string Snippet);
 
+// boundary: Roslyn SyntaxNode/SyntaxFactory API boundary
 internal static class SyntaxHelpers
 {
+    // boundary: Roslyn SyntaxNode line-span API
     public static int LineOf(SyntaxNode node) =>
         node.SyntaxTree.GetLineSpan(node.Span).StartLinePosition.Line + 1;
 
+    // boundary: Roslyn SyntaxNode.ToString() text boundary
     public static string OneLine(SyntaxNode node)
     {
         var text = node.ToString();
@@ -146,12 +150,14 @@ internal static class SyntaxHelpers
         return firstLine.Length > 100 ? firstLine[..100] + "..." : firstLine;
     }
 
+    // boundary: Roslyn SyntaxNode ancestor API
     public static string? EnclosingClassName(SyntaxNode node) =>
         node.Ancestors().OfType<ClassDeclarationSyntax>().FirstOrDefault()?.Identifier.Text;
 
     public static MethodDeclarationSyntax? EnclosingMethod(SyntaxNode node) =>
         node.Ancestors().OfType<MethodDeclarationSyntax>().FirstOrDefault();
 
+    // boundary: Roslyn SyntaxNode attribute-text boundary
     public static bool HasAttribute(MethodDeclarationSyntax? method, params string[] attributeNameFragments)
     {
         if (method == null)
@@ -167,6 +173,7 @@ internal static class SyntaxHelpers
 /// <summary>Rule A — DomainError/exception construction bypassing a module's Errors.cs factory.</summary>
 internal static class RuleA
 {
+    // boundary: Roslyn SyntaxNode + file-path boundary
     public static IEnumerable<Violation> Check(string file, SyntaxNode root)
     {
         var fileName = Path.GetFileName(file);
@@ -225,6 +232,7 @@ internal static class RuleA
 /// <summary>Rule B — caught-and-swallowed exceptions.</summary>
 internal static class RuleB
 {
+    // boundary: Roslyn SyntaxNode + file-path boundary
     public static IEnumerable<Violation> Check(string file, SyntaxNode root)
     {
         foreach (var catchClause in root.DescendantNodes().OfType<CatchClauseSyntax>())
@@ -263,6 +271,7 @@ internal static class RuleB
 /// <summary>Rule C — DomainError sites whose ExternalMessage/FixMessage is never read.</summary>
 internal static class RuleC
 {
+    // boundary: Roslyn SyntaxNode + file-path boundary
     public static IEnumerable<Violation> Check(string file, SyntaxNode root)
     {
         foreach (var method in root.DescendantNodes().OfType<MethodDeclarationSyntax>())
@@ -393,6 +402,7 @@ internal static class RuleC
 /// <summary>Rule D — catch clauses / Result&lt;T&gt;.Err sites missing [ErrorCode]/[ErrorOutcome] tagging.</summary>
 internal static class RuleD
 {
+    // boundary: Roslyn SyntaxNode + file-path boundary
     public static IEnumerable<Violation> Check(string file, SyntaxNode root)
     {
         foreach (var catchClause in root.DescendantNodes().OfType<CatchClauseSyntax>())

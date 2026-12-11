@@ -1,5 +1,6 @@
 using MostaqlK.Core.Sources;
 using MostaqlK.Types.Brands;
+using MostaqlK.Types.Primitives;
 
 namespace MostaqlK.Infrastructure.Http;
 
@@ -22,7 +23,7 @@ public interface ICookieJar
     public SourceId Source { get; }
 
     /// <summary>Describes where <see cref="Load"/> last found its cookies (for diagnostics/logging).</summary>
-    public string? LastSource { get; }
+    public NonEmptyString? LastSource { get; }
 
     /// <summary>
     /// The primary, production source: the cookie the user uploaded in Settings, held encrypted in
@@ -30,14 +31,20 @@ public interface ICookieJar
     /// installs itself here at startup for its own source. A delegate so this MAUI-free type stays
     /// usable by the parser harness (which has no database).
     /// </summary>
-    public Func<string?>? SecureProvider { get; set; }
+    public Func<SecretCookie?>? SecureProvider { get; set; }
 
     /// <summary>
     /// True when the env/cookie-file fallbacks are compiled in, i.e. this is a development build.
     /// The settings screen uses it to explain where a cookie came from when the user has not
     /// uploaded one.
     /// </summary>
-    public bool DevelopmentFallbacksEnabled { get; }
+    public PlainBool DevelopmentFallbacksEnabled { get; }
+
+    /// <summary>True when a session cookie is currently resolvable for this source.</summary>
+    public PlainBool HasCookie { get; }
+
+    /// <summary>Number of cookies currently resolvable for this source.</summary>
+    public NonNegativeInt CookieCount { get; }
 
     /// <summary>
     /// Resolves a cookie header, trying in order: the explicit <paramref name="explicitPath"/>,
@@ -46,14 +53,14 @@ public interface ICookieJar
     /// Returns <c>null</c> when nothing usable is configured - callers treat that as "manual
     /// download required", not an error.
     /// </summary>
-    public string? Load(string? explicitPath = null);
+    public SecretCookie? Load(FilePathBrand? explicitPath = null);
 
     /// <summary>
     /// Parses raw cookie-file text and filters it to this source's domain, so an uploaded session
     /// never carries another site's cookies. Used by <see cref="Services.CookieStore"/> before it
     /// persists a user's upload.
     /// </summary>
-    public string? ParseForStorage(string rawFileContent);
+    public SecretCookie? ParseForStorage(PlainString rawFileContent);
 }
 
 /// <summary>
@@ -64,6 +71,7 @@ public interface ICookieJar
 /// </summary>
 public sealed class CookieJar : ICookieJar
 {
+    private static readonly NonEmptyString EncryptedStoreLabel = NonEmptyString.From(PlainString.From("encrypted store"));
     private readonly ISourceDescriptor _descriptor;
 
     /// <summary>Generic, source-derived inline env name, e.g. <c>MOSTAQLK_COOKIE_MOSTAQL</c>.</summary>
@@ -79,32 +87,42 @@ public sealed class CookieJar : ICookieJar
 
     public SourceId Source => _descriptor.Id;
 
-    public string? LastSource { get; private set; }
+    public NonEmptyString? LastSource { get; private set; }
 
-    public Func<string?>? SecureProvider { get; set; }
+    public Func<SecretCookie?>? SecureProvider { get; set; }
 
-    public bool DevelopmentFallbacksEnabled =>
+    public PlainBool DevelopmentFallbacksEnabled =>
 #if DEBUG
-        true;
+        PlainBool.True;
 #else
-        false;
+        PlainBool.False;
 #endif
 
-    public string? ParseForStorage(string rawFileContent) => CookieParser.ParseFile(rawFileContent, _descriptor.Domain);
+    public PlainBool HasCookie => PlainBool.From(Load() is not null);
 
-    public string? Load(string? explicitPath = null)
+    public NonNegativeInt CookieCount => Load() is { } cookie
+        ? NonNegativeInt.From(PlainInt.From(cookie.ExposeSecretForBoundary().Value.Split(';', StringSplitOptions.RemoveEmptyEntries).Length))
+        : NonNegativeInt.Zero;
+
+    public SecretCookie? ParseForStorage(PlainString rawFileContent)
+    {
+        PlainString? parsed = CookieParser.ParseFile(rawFileContent, PlainString.From(_descriptor.Domain.ToString()));
+        return parsed is { } cookieHeader ? SecretCookie.From(cookieHeader) : null;
+    }
+
+    public SecretCookie? Load(FilePathBrand? explicitPath = null)
     {
         LastSource = null;
 
-        if (!string.IsNullOrWhiteSpace(explicitPath) && File.Exists(explicitPath))
+        if (explicitPath is { } path && File.Exists(path.Primitive.Value))
         {
-            LastSource = explicitPath;
-            return ParseForStorage(File.ReadAllText(explicitPath));
+            LastSource = path.Primitive;
+            return ParseForStorage(PlainString.From(File.ReadAllText(path.Primitive.Value)));
         }
 
-        if (SecureProvider?.Invoke() is { Length: > 0 } stored)
+        if (SecureProvider?.Invoke() is { } stored)
         {
-            LastSource = "encrypted store";
+            LastSource = EncryptedStoreLabel;
             return stored;
         }
 
@@ -115,31 +133,31 @@ public sealed class CookieJar : ICookieJar
         // executable cannot silently authenticate a real user's app. The primary env names are
         // derived from the source id; the descriptor's legacy names stay honored for backward
         // compatibility with the old developer workflow.
-        foreach (var name in new[] { GenericInlineEnvVar, _descriptor.LegacyCookieEnvInlineVar })
+        foreach (var name in new[] { GenericInlineEnvVar, _descriptor.LegacyCookieEnvInlineVar.Value })
         {
             var inline = Environment.GetEnvironmentVariable(name);
             if (!string.IsNullOrWhiteSpace(inline))
             {
-                LastSource = name + " (dev)";
-                return ParseForStorage(inline);
+                LastSource = NonEmptyString.From(PlainString.From(name + " (dev)"));
+                return ParseForStorage(PlainString.From(inline));
             }
         }
 
-        foreach (var name in new[] { GenericFileEnvVar, _descriptor.LegacyCookieEnvFileVar })
+        foreach (var name in new[] { GenericFileEnvVar, _descriptor.LegacyCookieEnvFileVar.Value })
         {
             var envPath = Environment.GetEnvironmentVariable(name);
             if (!string.IsNullOrWhiteSpace(envPath) && File.Exists(envPath))
             {
-                LastSource = envPath + " (dev)";
-                return ParseForStorage(File.ReadAllText(envPath));
+                LastSource = NonEmptyString.From(PlainString.From(envPath + " (dev)"));
+                return ParseForStorage(PlainString.From(File.ReadAllText(envPath)));
             }
         }
 
-        var discovered = CookieParser.FindUpwards("cookies.txt");
-        if (discovered is not null)
+        var discovered = CookieParser.FindUpwards(PlainString.From("cookies.txt"));
+        if (discovered is { } discoveredPath)
         {
-            LastSource = discovered + " (dev)";
-            return ParseForStorage(File.ReadAllText(discovered));
+            LastSource = NonEmptyString.From(PlainString.From(discoveredPath.Primitive.Value + " (dev)"));
+            return ParseForStorage(PlainString.From(File.ReadAllText(discoveredPath.Primitive.Value)));
         }
 #endif
 

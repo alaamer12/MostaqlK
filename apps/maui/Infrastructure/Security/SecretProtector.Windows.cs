@@ -1,4 +1,5 @@
 using System.Security.Cryptography;
+using MostaqlK.Types.Primitives;
 
 namespace MostaqlK.Infrastructure.Security;
 
@@ -7,7 +8,7 @@ namespace MostaqlK.Infrastructure.Security;
 /// </summary>
 public static partial class SecretProtector
 {
-    public static partial bool IsHardwareBacked => true;
+    public static partial PlainBool IsHardwareBacked => PlainBool.True;
 
     static partial void PlatformProtectInternal(byte[] plainBytes, ref byte[]? cipherBytes)
     {

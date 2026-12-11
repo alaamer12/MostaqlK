@@ -2,6 +2,7 @@ using MostaqlK.Core;
 using MostaqlK.Core.Sources;
 using MostaqlK.Models;
 using MostaqlK.Types.Brands;
+using MostaqlK.Types.Primitives;
 
 namespace MostaqlK.Infrastructure.Database;
 
@@ -13,7 +14,7 @@ namespace MostaqlK.Infrastructure.Database;
 public interface IProjectBidderRepository
 {
     public Task<Result<IReadOnlyList<ProjectBidder>>> GetForProjectAsync(
-        SourceId source, long siteProjectId, CancellationToken cancellationToken = default);
+        SourceId source, SiteProjectId siteProjectId, CancellationToken cancellationToken = default);
 
     /// <summary>
     /// Replaces this project's bidder set inside ONE transaction belonging to ONE source: a re-crawl
@@ -21,16 +22,16 @@ public interface IProjectBidderRepository
     /// set intact and touches no other source's rows (§1 I3, R2.8's "a failed attempt never replaces
     /// good evidence" applied to bidders).
     /// </summary>
-    public Task<Result<int>> ReplaceForProjectAsync(
-        SourceId source, long siteProjectId, IReadOnlyList<ProjectBidder> bidders,
+    public Task<Result<NonNegativeInt>> ReplaceForProjectAsync(
+        SourceId source, SiteProjectId siteProjectId, IReadOnlyList<ProjectBidder> bidders,
         CancellationToken cancellationToken);
 
     /// <summary>
     /// Replaces this project's bidder set inside ONE transaction belonging to ONE source, using
     /// an explicit <paramref name="observedAtUtc"/> timestamp and optional ambient <paramref name="context"/>.
     /// </summary>
-    public Task<Result<int>> ReplaceForProjectAsync(
-        SourceId source, long siteProjectId, IReadOnlyList<ProjectBidder> bidders,
-        DateTimeOffset? observedAtUtc = null, DbWriteContext? context = null,
+    public Task<Result<NonNegativeInt>> ReplaceForProjectAsync(
+        SourceId source, SiteProjectId siteProjectId, IReadOnlyList<ProjectBidder> bidders,
+        UtcTimestamp? observedAtUtc = null, DbWriteContext? context = null,
         CancellationToken cancellationToken = default);
 }

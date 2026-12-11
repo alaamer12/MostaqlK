@@ -14,7 +14,7 @@ public interface ISourceDiscovery
 
     /// <summary><paramref name="queryParams"/> is source-shaped (its own URL query string); null/empty = default listing.</summary>
     public Task<Result<IReadOnlyList<ProjectSummary>>> DiscoverAsync(
-        string? queryParams,
+        QueryString? queryParams,
         CancellationToken cancellationToken = default);
 }
 

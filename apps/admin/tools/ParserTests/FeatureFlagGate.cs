@@ -16,7 +16,7 @@ internal static partial class FeatureFlagGate
     [GeneratedRegex(@"\bIsEnabled\s*\(\s*""", RegexOptions.CultureInvariant)]
     private static partial Regex RawIsEnabledLiteralPattern();
 
-    public static void Verify(Action<string, bool, string?> check, string root)
+    public static void Verify(Action<string, bool, string?> check, string root) // boundary: gate report callback + repo-root path strings
     {
         string ffDir = Path.Combine(root, "docs", "feature-flags");
         string configPath = Path.Combine(ffDir, "ff.config.json");

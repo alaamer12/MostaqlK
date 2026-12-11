@@ -21,7 +21,7 @@ public sealed class ChannelIdentityHostTests
     [InlineData("WatchdogMutexName")]
     [InlineData("StartupRunValueName")]
     [InlineData("TrayIconTempDirectoryName")]
-    public void Identity_is_read_at_runtime_and_cannot_be_inlined(string name)
+    public void Identity_is_read_at_runtime_and_cannot_be_inlined(string name) // boundary: xUnit MemberData supplies raw literals
     {
         var literal = typeof(ChannelIdentity)
             .GetField(name, BindingFlags.Public | BindingFlags.Static)

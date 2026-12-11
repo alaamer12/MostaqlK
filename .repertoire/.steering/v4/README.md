@@ -38,8 +38,13 @@ relative to that profile.
 
 ## Still blocking implementation
 
-1. Whether the app adopts a **JS-capable fetch path** — Mostaql `/u/` opens for a browser engine,
-   anonymously, and the profile carries a dozen fields the catalog does not (§9.2 item 7).
+1. ~~Whether the app adopts a **JS-capable fetch path**~~ — resolved: D53/ADR-0018. The WebView2 token
+   bootstrap ships on Windows (measured); Android ships `AndroidWebViewTokenMint` declared-unverified
+   on device, degrading honestly to `waf_challenge`.
 2. Executing nothing further of **D50** — the move is done; the v4 copies of `project-details.html`,
    `settings.html` and `onboarding.html` happen when those surfaces are actually edited.
-3. The **dimmed-pill wording** on awarded/closed projects (D45) and the **small-sample rule** (§9.2).
+3. ~~The **dimmed-pill wording**~~ (D55) ~~and the **small-sample rule**~~ (D56) — both closed
+   2026-11-05.
+4. **Phase 7 remainder:** factor `Evaluate` shapes and their per-factor weights land together per
+   ADR-0019; the score pill ships when coverage is meaningful. Rival-threat rendering follows D66/D67
+   (0–100 index, brand-scale tints).

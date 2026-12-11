@@ -1,3 +1,4 @@
+using MostaqlK.Types.Primitives;
 using WinUICheckBox = Microsoft.UI.Xaml.Controls.CheckBox;
 using WinUIContentDialog = Microsoft.UI.Xaml.Controls.ContentDialog;
 using WinUIContentDialogButton = Microsoft.UI.Xaml.Controls.ContentDialogButton;
@@ -35,7 +36,7 @@ public static partial class ModalPresenter
         {
             // No native window/XamlRoot available (e.g. called before the window fully loads) —
             // treat as the safe/non-destructive outcome rather than throwing.
-            return new ConfirmationResult(IsSecondary: false, Remember: false);
+            return new ConfirmationResult(IsSecondary: PlainBool.False, Remember: PlainBool.False);
         }
 
         WinUICheckBox? rememberCheckBox = null;
@@ -88,6 +89,6 @@ public static partial class ModalPresenter
         var isSecondary = contentDialogResult == WinUIContentDialogResult.Secondary;
         var remember = rememberCheckBox?.IsChecked == true;
 
-        return new ConfirmationResult(isSecondary, remember);
+        return new ConfirmationResult(PlainBool.From(isSecondary), PlainBool.From(remember));
     }
 }

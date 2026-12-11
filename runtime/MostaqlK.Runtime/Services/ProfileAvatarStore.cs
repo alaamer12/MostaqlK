@@ -1,6 +1,7 @@
 using MostaqlK.Core;
 using MostaqlK.Core.Sources;
 using MostaqlK.Types.Brands;
+using MostaqlK.Types.Primitives;
 
 namespace MostaqlK.Services;
 
@@ -12,24 +13,22 @@ namespace MostaqlK.Services;
 public interface IProfileAvatarStore
 {
     /// <summary>Full path of this source's avatar, or null when the user has never set one there.</summary>
-    public string? TryGetPhotoPath(SourceId source);
+    public FilePathBrand? TryGetPhotoPath(SourceId source);
 
     /// <summary>
     /// Copies a picked image into this source's slot. The source file is never moved or deleted —
     /// it belongs to whatever app the user picked it from, and this one has no claim on it.
     /// </summary>
-    public Task<Result<string>> SetFromLocalFileAsync(SourceId source, string pickedFilePath,
+    public Task<Result<FilePathBrand>> SetFromLocalFileAsync(SourceId source, FilePathBrand pickedFilePath,
         CancellationToken cancellationToken = default);
 
-    public Result<bool> Clear(SourceId source);
+    public Result<PlainBool> Clear(SourceId source);
 }
 
 /// <inheritdoc cref="IProfileAvatarStore"/>
-public sealed class ProfileAvatarStore(string avatarDirectory) : IProfileAvatarStore
+public sealed class ProfileAvatarStore(FilePathBrand avatarDirectory) : IProfileAvatarStore
 {
-    private readonly string _avatarDirectory = string.IsNullOrWhiteSpace(avatarDirectory)
-        ? throw new ArgumentException("Avatar directory is required.", nameof(avatarDirectory))
-        : avatarDirectory;
+    private readonly string _avatarDirectory = avatarDirectory.Primitive.Value;
 
     /// <summary>
     /// The extension is deliberately not preserved: the slot is one filename per source, so switching
@@ -41,21 +40,22 @@ public sealed class ProfileAvatarStore(string avatarDirectory) : IProfileAvatarS
     private string FilePathFor(SourceId source) =>
         Path.Combine(_avatarDirectory, string.Format(FileNameTemplate, source.ToString()) + ".img");
 
-    public string? TryGetPhotoPath(SourceId source)
+    public FilePathBrand? TryGetPhotoPath(SourceId source)
     {
         var path = FilePathFor(source);
-        return File.Exists(path) ? path : null;
+        return File.Exists(path) ? FilePathBrand.From(PlainString.From(path)) : null;
     }
 
     [ErrorOutcome(ErrorOutcome.Handled, Label = "Avatar copy failure surfaced as Result.Err")]
-    public Task<Result<string>> SetFromLocalFileAsync(SourceId source, string pickedFilePath,
+    public Task<Result<FilePathBrand>> SetFromLocalFileAsync(SourceId source, FilePathBrand pickedFilePath,
         CancellationToken cancellationToken = default)
     {
+        var sourcePath = pickedFilePath.Primitive.Value;
         try
         {
-            if (string.IsNullOrWhiteSpace(pickedFilePath) || !File.Exists(pickedFilePath))
+            if (!File.Exists(sourcePath))
             {
-                return Task.FromResult(Result<string>.Err(
+                return Task.FromResult(Result<FilePathBrand>.Err(
                     ProfileErrors.AvatarSourceMissing(pickedFilePath)));
             }
 
@@ -64,7 +64,7 @@ public sealed class ProfileAvatarStore(string avatarDirectory) : IProfileAvatarS
             var temp = target + ".part";
             // Written to a side name first, then moved over: an interrupted copy cannot leave the rail
             // pointing at half an image.
-            File.Copy(pickedFilePath, temp, overwrite: true);
+            File.Copy(sourcePath, temp, overwrite: true);
             cancellationToken.ThrowIfCancellationRequested();
             if (File.Exists(target))
             {
@@ -72,17 +72,17 @@ public sealed class ProfileAvatarStore(string avatarDirectory) : IProfileAvatarS
             }
 
             File.Move(temp, target);
-            return Task.FromResult(Result<string>.Ok(target));
+            return Task.FromResult(Result<FilePathBrand>.Ok(FilePathBrand.From(PlainString.From(target))));
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or OperationCanceledException)
         {
-            return Task.FromResult(Result<string>.Err(
-                ProfileErrors.AvatarCopyFailed(source, ex.Message)));
+            return Task.FromResult(Result<FilePathBrand>.Err(
+                ProfileErrors.AvatarCopyFailed(source, PlainString.From(ex.Message))));
         }
     }
 
     [ErrorOutcome(ErrorOutcome.Handled, Label = "Avatar delete failure surfaced as Result.Err")]
-    public Result<bool> Clear(SourceId source)
+    public Result<PlainBool> Clear(SourceId source)
     {
         try
         {
@@ -92,11 +92,11 @@ public sealed class ProfileAvatarStore(string avatarDirectory) : IProfileAvatarS
                 File.Delete(path);
             }
 
-            return Result<bool>.Ok(true);
+            return Result<PlainBool>.Ok(PlainBool.True);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
-            return Result<bool>.Err(ProfileErrors.AvatarDeleteFailed(source, ex.Message));
+            return Result<PlainBool>.Err(ProfileErrors.AvatarDeleteFailed(source, PlainString.From(ex.Message)));
         }
     }
 }

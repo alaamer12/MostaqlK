@@ -1,6 +1,8 @@
 using System.Globalization;
 using System.Text.RegularExpressions;
 using MostaqlK.Core.Utilities;
+using MostaqlK.Types.Brands;
+using MostaqlK.Types.Primitives;
 
 namespace MostaqlK.Core.Formatting;
 
@@ -20,10 +22,11 @@ public static class ArabicProposalParser
     /// 3..10 -> "{count} عروض"
     /// 11+ -> "{count} عرضاً"
     /// </summary>
-    public static string Format(int count)
+    public static NonEmptyString Format(ProposalCount count)
     {
-        var num = count.ToString(CultureInfo.InvariantCulture);
-        return count switch
+        int value = count.Primitive.Value;
+        string num = value.ToString(CultureInfo.InvariantCulture);
+        string formatted = value switch
         {
             <= 0 => "0 عرض",
             1 => "عرض واحد",
@@ -31,48 +34,50 @@ public static class ArabicProposalParser
             >= 3 and <= 10 => $"{num} عروض",
             _ => $"{num} عرضاً",
         };
+        return NonEmptyString.From(PlainString.From(formatted));
     }
 
     /// <summary>
     /// Parses an Arabic proposal count string into a numeric value and the original text.
     /// Handles cases like "عرض واحد", "عرضان", "3 عروض", "أضف أول عرض".
     /// </summary>
-    public static (int Number, string Text) Parse(string? input)
+    public static (ProposalCount Number, PlainString Text) Parse(PlainString? input)
     {
-        if (string.IsNullOrWhiteSpace(input))
+        if (input is not { } rawInput || rawInput.IsNullOrWhiteSpace)
         {
-            return (0, string.Empty);
+            return (ProposalCount.From(PlainInt.From(0)), PlainString.Empty);
         }
 
         // 0. Clean input from HTML tags and common surrounding symbols/quotes that might
         // leak from attribute-heavy or redesigned markup.
-        var text = StringNormalization.CleanHtml(input);
+        string text = StringNormalization.CleanHtml(rawInput).Value;
+        PlainString plainText = PlainString.From(text);
 
-        var normalizedText = StringNormalization.NormalizeLabel(text);
-        var asciiText = StringNormalization.ToAsciiDigits(normalizedText);
+        string normalizedText = StringNormalization.NormalizeLabel(plainText).Value;
+        string asciiText = StringNormalization.ToAsciiDigits(PlainString.From(normalizedText)).Value;
 
         // 1. Check for specific non-numeric markers
         if (normalizedText.Contains("اضف اول عرض"))
         {
-            return (0, text);
+            return (ProposalCount.From(PlainInt.From(0)), plainText);
         }
 
         // 2. Check for singular/dual words
         if (normalizedText.Contains("عرض واحد") || normalizedText == "عرض")
         {
-            return (1, text);
+            return (ProposalCount.From(PlainInt.From(1)), plainText);
         }
 
         if (normalizedText.Contains("عرضان") || normalizedText.Contains("عرضين"))
         {
-            return (2, text);
+            return (ProposalCount.From(PlainInt.From(2)), plainText);
         }
 
         // 3. Extract digits for cases like "5 عروض" or "10 عرض"
-        var match = DigitRegex.Match(asciiText);
-        if (match.Success && int.TryParse(match.Value, out var number))
+        Match match = DigitRegex.Match(asciiText);
+        if (match.Success && int.TryParse(match.Value, out int number))
         {
-            return (number, text);
+            return (ProposalCount.From(PlainInt.From(Math.Max(0, number))), plainText);
         }
 
         // 4. Last resort: if it contains "عرض" but no digits/markers, it might be 1?
@@ -81,9 +86,9 @@ public static class ArabicProposalParser
         {
             // If we didn't match digits, and it's not "واحد" or dual, it might just be "عرض" (1)
             // or some other form. Let's be conservative.
-            return (0, text);
+            return (ProposalCount.From(PlainInt.From(0)), plainText);
         }
 
-        return (0, text);
+        return (ProposalCount.From(PlainInt.From(0)), plainText);
     }
 }

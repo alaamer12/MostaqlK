@@ -4,6 +4,7 @@ using MostaqlK.Core;
 using MostaqlK.Core.Sources;
 using MostaqlK.Models;
 using MostaqlK.Types.Brands;
+using MostaqlK.Types.Primitives;
 
 namespace MostaqlK.Infrastructure.Database.SearchIndex;
 
@@ -32,21 +33,21 @@ public sealed class FtsQueryService
     public const int MaxSearchResults = 50;
 
     [ErrorOutcome(ErrorOutcome.Handled, Label = "Query failure surfaced as Result.Err")]
-    public async Task<Result<IReadOnlyList<ProjectSummary>>> SearchAsync(SourceId source, string query, int limit = MaxSearchResults, CancellationToken cancellationToken = default)
+    public async Task<Result<IReadOnlyList<ProjectSummary>>> SearchAsync(SourceId source, PlainString query, PositiveInt? limit = null, CancellationToken cancellationToken = default)
     {
-        if (string.IsNullOrWhiteSpace(query))
+        if (query.IsNullOrWhiteSpace)
         {
             return Result<IReadOnlyList<ProjectSummary>>.Ok(new List<ProjectSummary>());
         }
 
         // Clamp the caller's bound: the page limit is a hard contract, not a suggestion.
-        limit = Math.Clamp(limit, 1, MaxSearchResults);
+        int effectiveLimit = Math.Clamp(limit?.Value ?? MaxSearchResults, 1, MaxSearchResults);
 
         try
         {
             // Professional search: support prefix matching for each term.
             // Transforms "تصمي" to "تصمي*" and "تصميم موقع" to "تصميم* موقع*".
-            var terms = query.Split(' ', StringSplitOptions.RemoveEmptyEntries)
+            var terms = query.Value.Split(' ', StringSplitOptions.RemoveEmptyEntries)
                              .Select(t => t.Trim().Replace("\"", "\"\""))
                              .Where(t => !string.IsNullOrEmpty(t))
                              .Select(t => $"\"{t}\"*");
@@ -69,7 +70,7 @@ public sealed class FtsQueryService
 
             var results = new List<ProjectSummary>();
             var rows = await connection.QueryAsync<RowMaps.FtsProjectSummaryRow>(
-                new CommandDefinition(sql, new { query = enhancedQuery, source_id = source.ToString(), limit }, cancellationToken: cancellationToken));
+                new CommandDefinition(sql, new { query = enhancedQuery, source_id = source.ToString(), limit = effectiveLimit }, cancellationToken: cancellationToken));
             foreach (var row in rows)
             {
                 results.Add(row.ToFtsSummary(_registry));
@@ -79,7 +80,7 @@ public sealed class FtsQueryService
         }
         catch (SqliteException ex)
         {
-            return Result<IReadOnlyList<ProjectSummary>>.Err(DatabaseErrors.QueryFailed(nameof(SearchAsync), ex));
+            return Result<IReadOnlyList<ProjectSummary>>.Err(DatabaseErrors.QueryFailed(PlainString.From(nameof(SearchAsync)), ex));
         }
     }
 }

@@ -1,6 +1,7 @@
 using MostaqlK.Core;
 using MostaqlK.Core.Sources;
 using MostaqlK.Models;
+using MostaqlK.Types.Primitives;
 
 namespace MostaqlK.Services.Pipeline;
 
@@ -10,7 +11,7 @@ namespace MostaqlK.Services.Pipeline;
 /// </summary>
 public interface IEnrichmentService
 {
-    public bool DownloadAssets { get; set; }
+    public PlainBool DownloadAssets { get; set; }
 
     public Task<Result<ProjectDetails>> EnrichAsync(SourceProjectId projectId, CancellationToken cancellationToken = default);
 }

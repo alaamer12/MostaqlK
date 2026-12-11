@@ -5,6 +5,7 @@ using MostaqlK.Core.Sources;
 using MostaqlK.Services;
 using MostaqlK.Services.Diagnostics;
 using MostaqlK.Types.Brands;
+using MostaqlK.Types.Primitives;
 using MostaqlK.UI.DesignSystem.BrandTokens;
 
 namespace MostaqlK.UI.PlatformComponents.SourceRail;
@@ -132,7 +133,7 @@ public partial class SourceRail : ContentView
         }
 
         var source = status.ActiveSource;
-        Avatar.PhotoPath = avatars.TryGetPhotoPath(source);
+        Avatar.PhotoPath = avatars.TryGetPhotoPath(source)?.Primitive.Value;
         _ = RefreshInitialsAsync(profiles, source);
     }
 
@@ -142,7 +143,7 @@ public partial class SourceRail : ContentView
         try
         {
             var read = await profiles.GetAsync(source);
-            var username = read.IsOk ? read.Value?.Username : null;
+            var username = read.IsOk.Value ? read.Value?.Username?.Value : null;
             // The rail is 64px wide and the cell 40: two letters, taken from the name's first words,
             // is all the mockup's own avatar stage ever shows.
             Avatar.Initials = InitialsOf(username);
@@ -150,8 +151,7 @@ public partial class SourceRail : ContentView
         catch (Exception ex)
         {
             // An avatar is decoration; it must never become a crash path or a stuck spinner.
-            MostaqlK.Services.Diagnostics.InteractionLogger.Mark("SourceRail.AvatarRead", "E",
-                new { error = ex.Message });
+            MostaqlK.Services.Diagnostics.InteractionLogger.Mark(PlainString.From("SourceRail.AvatarRead"), PlainString.From("E"), new { error = ex.Message });
         }
     }
 
@@ -275,7 +275,7 @@ public partial class SourceRail : ContentView
         // surfaces one to Windows UI Automation — dotnet/maui#4715).
         var glyph = new Label
         {
-            Text = item.Glyph,
+            Text = item.Glyph.Value,
             FontFamily = "TajawalBold",
             FontSize = 17,
             HorizontalTextAlignment = TextAlignment.Center,
@@ -307,10 +307,10 @@ public partial class SourceRail : ContentView
             Margin = 0,
             FontFamily = "TajawalMedium",
         };
-        hit.AutomationId = $"Sidebar_Contribution_{item.Route}";
-        ToolTipProperties.SetText(hit, item.TitleAr);
-        SemanticProperties.SetDescription(hit, item.TitleAr);
-        hit.Clicked += async (_, _) => await AppRoutes.NavigateAsync(new AppRoute(item.Route));
+        hit.AutomationId = $"Sidebar_Contribution_{item.Route.Value}";
+        ToolTipProperties.SetText(hit, item.TitleAr.Value);
+        SemanticProperties.SetDescription(hit, item.TitleAr.Value);
+        hit.Clicked += async (_, _) => await AppRoutes.NavigateAsync(MostaqlK.Types.Brands.AppRoutePath.From(item.Route));
 
         var cell = new Grid
         {
@@ -434,7 +434,7 @@ public partial class SourceRail : ContentView
     [MostaqlK.Core.ErrorOutcome(MostaqlK.Core.ErrorOutcome.Rethrown, Label = "Sidebar_ProjectsButton")]
     private void OnProjectsClicked(object? sender, EventArgs e)
     {
-        using var _ = TraceScope.Begin("Sidebar_ProjectsButton");
+        using var _ = TraceScope.Begin(PlainString.From("Sidebar_ProjectsButton"));
         try
         {
             ProjectsClicked?.Invoke(this, EventArgs.Empty);
@@ -450,7 +450,7 @@ public partial class SourceRail : ContentView
     [MostaqlK.Core.ErrorOutcome(MostaqlK.Core.ErrorOutcome.Rethrown, Label = "Sidebar_AdvancedSearchButton")]
     private void OnAdvancedSearchClicked(object? sender, EventArgs e)
     {
-        using var _ = TraceScope.Begin("Sidebar_AdvancedSearchButton");
+        using var _ = TraceScope.Begin(PlainString.From("Sidebar_AdvancedSearchButton"));
         try
         {
             AdvancedSearchClicked?.Invoke(this, EventArgs.Empty);
@@ -466,7 +466,7 @@ public partial class SourceRail : ContentView
     [MostaqlK.Core.ErrorOutcome(MostaqlK.Core.ErrorOutcome.Rethrown, Label = "Sidebar_SettingsButton")]
     private void OnSettingsClicked(object? sender, EventArgs e)
     {
-        using var _ = TraceScope.Begin("Sidebar_SettingsButton");
+        using var _ = TraceScope.Begin(PlainString.From("Sidebar_SettingsButton"));
         try
         {
             SettingsClicked?.Invoke(this, EventArgs.Empty);
@@ -482,7 +482,7 @@ public partial class SourceRail : ContentView
     [MostaqlK.Core.ErrorOutcome(MostaqlK.Core.ErrorOutcome.Rethrown, Label = "Sidebar_AboutButton")]
     private void OnAboutClicked(object? sender, EventArgs e)
     {
-        using var _ = TraceScope.Begin("Sidebar_AboutButton");
+        using var _ = TraceScope.Begin(PlainString.From("Sidebar_AboutButton"));
         try
         {
             AboutClicked?.Invoke(this, EventArgs.Empty);
@@ -498,7 +498,7 @@ public partial class SourceRail : ContentView
     [MostaqlK.Core.ErrorOutcome(MostaqlK.Core.ErrorOutcome.Rethrown, Label = "Sidebar_NotificationsButton")]
     private void OnNotificationsClicked(object? sender, EventArgs e)
     {
-        using var _ = TraceScope.Begin("Sidebar_NotificationsButton");
+        using var _ = TraceScope.Begin(PlainString.From("Sidebar_NotificationsButton"));
         try
         {
             NotificationsClicked?.Invoke(this, EventArgs.Empty);
@@ -519,7 +519,7 @@ public partial class SourceRail : ContentView
         // setter in the app — including BrandPalette's repaint — already rides. The change itself
         // stays a single atomic mutation; SourceMorphTransition is a presentation wrapper around it
         // (contract §4.2), instant under reduced motion / off Windows, so behavior never changes.
-        using var _ = TraceScope.Begin("Sidebar_DarkModeToggle");
+        using var _ = TraceScope.Begin(PlainString.From("Sidebar_DarkModeToggle"));
         try
         {
             void ApplyTheme()
@@ -532,7 +532,7 @@ public partial class SourceRail : ContentView
                 // the optimistic paint the reveal animates over.
                 MostaqlK.Services.SourceMorph.DeferSet(
                     IPlatformApplication.Current?.Services.GetService<ISettingsRepository>(),
-                    MostaqlK.Types.Brands.SettingKey.From(MostaqlK.Types.Primitives.PlainString.From(SettingsKeys.IsDarkMode)),
+                    SettingsKeys.IsDarkMode,
                     isDark);
 
                 if (Application.Current is { } app)

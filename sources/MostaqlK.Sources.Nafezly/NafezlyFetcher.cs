@@ -3,6 +3,8 @@ using MostaqlK.Core;
 using MostaqlK.Infrastructure.Http;
 using MostaqlK.Services.Diagnostics;
 using MostaqlK.Services.Pipeline;
+using MostaqlK.Types.Brands;
+using MostaqlK.Types.Primitives;
 using HttpErrors = MostaqlK.Infrastructure.Http.HttpErrors;
 
 namespace MostaqlK.Sources.Nafezly;
@@ -24,8 +26,8 @@ namespace MostaqlK.Sources.Nafezly;
 public sealed class NafezlyFetcher : IDisposable
 {
     private static readonly TimeSpan RequestTimeout = TimeSpan.FromSeconds(20);
-    private const int Max429Retries = 3;
-    private const int MaxRedirects = 3;
+    private static readonly PositiveInt Max429Retries = PositiveInt.From(PlainInt.From(3));
+    private static readonly NonNegativeInt MaxRedirects = NonNegativeInt.From(PlainInt.From(3));
     private static readonly TimeSpan BackoffCap = TimeSpan.FromSeconds(45);
 
     private readonly HttpClient _httpClient;
@@ -39,16 +41,16 @@ public sealed class NafezlyFetcher : IDisposable
         _httpClientPolicyFactory = httpClientPolicyFactory;
         // The module builds a client from its OWN descriptor's headers …
         _httpClient = httpClientPolicyFactory.Create(NafezlySource.Instance, new SourceHttpClientOptions(
-            AllowAutoRedirect: false,
-            RejectPrivateDestinations: true,
+            AllowAutoRedirect: PlainBool.False,
+            RejectPrivateDestinations: PlainBool.True,
             Timeout: RequestTimeout));
         // … and reaches only for its OWN source's cookie jar, so no other source's session leaks in.
         _cookieJar = cookieJarProvider.For(NafezlySource.Instance.Id);
     }
 
-    [ErrorOutcome(ErrorOutcome.Handled, Label = "Non-success/timeout/exception responses returned as Result<string>.Err")]
+    [ErrorOutcome(ErrorOutcome.Handled, Label = "Non-success/timeout/exception responses returned as Result<PlainString>.Err")]
     [ErrorOutcome(ErrorOutcome.Rethrown, Label = "Caller-initiated cancellation rethrown, not swallowed")]
-    public async Task<Result<string>> GetStringAsync(string url, CancellationToken cancellationToken)
+    public async Task<Result<PlainString>> GetStringAsync(HttpUrl url, CancellationToken cancellationToken)
     {
         var siteName = NafezlySource.Instance.DisplayNameAr;
 
@@ -60,6 +62,7 @@ public sealed class NafezlyFetcher : IDisposable
             try
             {
                 await _readiness.WaitAsync(cancellationToken);
+
                 // Validate before touching the cookie jar: an unapproved URL must not even load a secret.
                 SourceHttpRequestExecutor.RequireApprovedUri(NafezlySource.Instance, url);
                 var cookie = _cookieJar.Load();
@@ -73,10 +76,10 @@ public sealed class NafezlyFetcher : IDisposable
                 using var response = await executor.SendAsync(
                     url, HttpCompletionOption.ResponseHeadersRead, timeoutCts.Token);
 
-                if ((int)response.StatusCode == 429 && attempt < Max429Retries)
+                if ((int)response.StatusCode == 429 && attempt < Max429Retries.Value)
                 {
                     // Rate-limited: wait (Retry-After, else exponential) and retry within this call.
-                    var delay = GetBackoffDelay(response, attempt);
+                    var delay = GetBackoffDelay(response, NonNegativeInt.From(PlainInt.From(attempt)));
                     response.Dispose();
                     await Task.Delay(delay, cancellationToken);
                     continue;
@@ -85,13 +88,15 @@ public sealed class NafezlyFetcher : IDisposable
                 if ((int)response.StatusCode == 403)
                 {
                     // Session/bot gate — do NOT retry; the caller degrades to a summary-only row.
-                    return Result<string>.Err(HttpErrors.UnexpectedStatusCode(url, 403, siteName));
+                    return Result<PlainString>.Err(HttpErrors.UnexpectedStatusCode(
+                        url, HttpStatusCodeValue.From(PlainInt.From(403)), siteName));
                 }
 
                 if ((int)response.StatusCode == 429)
                 {
                     // Rate-limited and retries exhausted — surface, never loop forever.
-                    return Result<string>.Err(HttpErrors.UnexpectedStatusCode(url, 429, siteName));
+                    return Result<PlainString>.Err(HttpErrors.UnexpectedStatusCode(
+                        url, HttpStatusCodeValue.From(PlainInt.From(429)), siteName));
                 }
 
                 response.EnsureSuccessStatusCode();
@@ -100,12 +105,14 @@ public sealed class NafezlyFetcher : IDisposable
                 var bytes = await HttpContentReader.ReadLimitedBytesAsync(
                     response, HttpContentLimits.MaximumHtmlBytes, timeoutCts.Token);
                 var html = System.Text.Encoding.UTF8.GetString(bytes);
-                return Result<string>.Ok(html);
+                return Result<PlainString>.Ok(PlainString.From(html));
             }
             catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
             {
-                return Result<string>.Err(HttpErrors.Timeout(
-                    url, new TimeoutException($"Request to '{url}' exceeded {RequestTimeout.TotalSeconds}s."), siteName));
+                return Result<PlainString>.Err(HttpErrors.Timeout(
+                    url,
+                    new TimeoutException($"Request to '{url}' exceeded {RequestTimeout.TotalSeconds}s."),
+                    siteName));
             }
             catch (OperationCanceledException)
             {
@@ -113,11 +120,11 @@ public sealed class NafezlyFetcher : IDisposable
             }
             catch (HttpRequestException ex)
             {
-                return Result<string>.Err(HttpErrors.RequestFailed(url, ex, siteName));
+                return Result<PlainString>.Err(HttpErrors.RequestFailed(url, ex, siteName));
             }
             catch (Exception ex)
             {
-                return Result<string>.Err(HttpErrors.Unexpected(url, ex, siteName));
+                return Result<PlainString>.Err(HttpErrors.Unexpected(url, ex, siteName));
             }
         }
     }
@@ -126,14 +133,14 @@ public sealed class NafezlyFetcher : IDisposable
     /// Retry delay for a 429: the server's <c>Retry-After</c> (seconds) when present and sane, else an
     /// exponential 5/10/20s ladder capped at <see cref="BackoffCap"/>.
     /// </summary>
-    private static TimeSpan GetBackoffDelay(HttpResponseMessage response, int attempt)
+    private static TimeSpan GetBackoffDelay(HttpResponseMessage response, NonNegativeInt attempt)
     {
         if (response.Headers.RetryAfter?.Delta is { } retry && retry > TimeSpan.Zero)
         {
             return retry > BackoffCap ? BackoffCap : retry;
         }
 
-        var seconds = Math.Min(BackoffCap.TotalSeconds, 5 * Math.Pow(2, attempt));
+        var seconds = Math.Min(BackoffCap.TotalSeconds, 5 * Math.Pow(2, attempt.Value));
         return TimeSpan.FromSeconds(seconds);
     }
 

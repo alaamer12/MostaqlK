@@ -6,6 +6,7 @@ using MostaqlK.Models;
 using MostaqlK.Services.Diagnostics;
 using MostaqlK.Services.Pipeline;
 using MostaqlK.Types.Brands;
+using MostaqlK.Types.Primitives;
 
 namespace MostaqlK.Infrastructure.Http;
 
@@ -17,13 +18,17 @@ public enum AttachmentStatus
     AuthFailed,
 }
 
-public sealed record AttachmentResolution(AttachmentStatus Status, string? Url, string? LocalPath, string? Message);
+public sealed record AttachmentResolution(
+    AttachmentStatus Status,
+    HttpUrl? Url,
+    FilePathBrand? LocalPath,
+    DiagnosticMessage? Message);
 
 public sealed class AssetDownloadOptions
 {
-    public long MaxBytes { get; init; } = 25L * 1024 * 1024;
-    public int MaxRedirects { get; init; } = 3;
-    public string? AttachmentDirectory { get; init; }
+    public PositiveLong MaxBytes { get; init; } = PositiveLong.From(PlainLong.From(25L * 1024 * 1024));
+    public NonNegativeInt MaxRedirects { get; init; } = NonNegativeInt.From(PlainInt.From(3));
+    public FilePathBrand? AttachmentDirectory { get; init; }
 }
 
 public sealed class AssetDownloadService
@@ -49,10 +54,6 @@ public sealed class AssetDownloadService
         _cookieJars = cookieJars;
         _readiness = readiness;
         _options = options ?? new AssetDownloadOptions();
-        if (_options.MaxBytes <= 0 || _options.MaxRedirects < 0)
-        {
-            throw new ArgumentOutOfRangeException(nameof(options));
-        }
     }
 
     public Task<AttachmentResolution> ResolveAsync(SourceId source, Asset asset, CancellationToken cancellationToken = default)
@@ -77,40 +78,41 @@ public sealed class AssetDownloadService
     {
         await _readiness.WaitAsync(cancellationToken);
         var descriptor = _registry.Get(source);
-        var targetUrl = asset.RawUrl ?? asset.Url;
+        var targetUrl = asset.RawUrl?.Value ?? asset.Url?.ToString();
         if (!Uri.TryCreate(targetUrl, UriKind.Absolute, out var initialUri) || !IsApprovedUri(descriptor, initialUri))
         {
             return Rejected(asset, "The attachment URL is not an approved HTTP(S) URL for this source.");
         }
 
         var initialIsHttps = IsHttps(initialUri);
-        if (asset.RequiresAuth && !initialIsHttps)
+        if (asset.RequiresAuth.Value && !initialIsHttps)
         {
             return Rejected(asset, "Authenticated attachments require HTTPS.");
         }
 
-        string? cookieHeader = null;
+        SecretCookie? cookieHeader = null;
         if (initialIsHttps)
         {
             var cookieJar = _cookieJars.For(source);
             cookieHeader = cookieJar.Load();
-            InteractionLogger.Mark("AssetDownloadService.CookieSource", "A", new { Source = cookieJar.LastSource, HasCookie = !string.IsNullOrEmpty(cookieHeader) });
+            InteractionLogger.Mark(PlainString.From("AssetDownloadService.CookieSource"), PlainString.From("A"), new { Source = cookieJar.LastSource?.Value, HasCookie = cookieHeader is not null });
         }
 
-        if (asset.RequiresAuth && string.IsNullOrWhiteSpace(cookieHeader))
+        if (asset.RequiresAuth.Value && cookieHeader is null)
         {
             return new AttachmentResolution(
                 AttachmentStatus.ManualDownloadRequired,
                 null,
                 null,
-                $"'{asset.FileName}' requires a logged-in {descriptor.DisplayNameAr} session on {descriptor.Domain}. " +
-                "No session cookie is configured, so it was not fetched. " +
-                $"Open this link in your own logged-in browser: {initialUri}");
+                DiagnosticMessage.From(PlainString.From(
+                    $"'{asset.FileName}' requires a logged-in {descriptor.DisplayNameAr} session on {descriptor.Domain}. " +
+                    "No session cookie is configured, so it was not fetched. " +
+                    $"Open this link in your own logged-in browser: {initialUri}")));
         }
 
         using var httpClient = _httpClients.Create(descriptor, new SourceHttpClientOptions(
-            AllowAutoRedirect: false,
-            RejectPrivateDestinations: true,
+            AllowAutoRedirect: PlainBool.False,
+            RejectPrivateDestinations: PlainBool.True,
             Timeout: TimeSpan.FromSeconds(30)));
         var executor = new SourceHttpRequestExecutor(
             httpClient,
@@ -125,15 +127,15 @@ public sealed class AssetDownloadService
         try
         {
             using var response = await executor.SendAsync(
-                initialUri.ToString(), HttpCompletionOption.ResponseHeadersRead, cancellationToken);
+                HttpUrl.From(PlainString.From(initialUri.AbsoluteUri)), HttpCompletionOption.ResponseHeadersRead, cancellationToken);
             if (!response.IsSuccessStatusCode)
             {
                 return Failed(asset, initialUri, $"The attachment server returned HTTP {(int)response.StatusCode}.");
             }
 
-            if (response.Content.Headers.ContentLength is { } contentLength && contentLength > _options.MaxBytes)
+            if (response.Content.Headers.ContentLength is { } contentLength && contentLength > _options.MaxBytes.Value)
             {
-                return Rejected(asset, $"The attachment exceeds the {_options.MaxBytes:N0}-byte download limit.");
+                return Rejected(asset, $"The attachment exceeds the {_options.MaxBytes.Value:N0}-byte download limit.");
             }
 
             return await SaveAsync(asset, response, cancellationToken);
@@ -146,7 +148,7 @@ public sealed class AssetDownloadService
         {
             return Rejected(asset, "The attachment destination resolves to a private, loopback, or link-local address.");
         }
-        catch (SourceHttpRequestException ex) when (ex.IsSecurityViolation)
+        catch (SourceHttpRequestException ex) when (ex.IsSecurityViolation.Value)
         {
             return Rejected(asset, ex.Message);
         }
@@ -161,10 +163,10 @@ public sealed class AssetDownloadService
         HttpResponseMessage response,
         CancellationToken cancellationToken)
     {
-        var destinationDirectory = Path.GetFullPath(_options.AttachmentDirectory
+        var destinationDirectory = Path.GetFullPath(_options.AttachmentDirectory?.Primitive.Value
             ?? throw new InvalidOperationException("An attachment directory must be configured before downloading files."));
         Directory.CreateDirectory(destinationDirectory);
-        var fileName = SanitizeFileName(asset.FileName);
+        var fileName = SanitizeFileName(asset.FileName).Value;
         var localPath = Path.Combine(destinationDirectory, fileName);
         var rootPrefix = destinationDirectory.EndsWith(Path.DirectorySeparatorChar)
             ? destinationDirectory
@@ -189,9 +191,9 @@ public sealed class AssetDownloadService
                 while ((read = await input.ReadAsync(buffer, cancellationToken)) > 0)
                 {
                     totalBytes += read;
-                    if (totalBytes > _options.MaxBytes)
+                    if (totalBytes > _options.MaxBytes.Value)
                     {
-                        return Rejected(asset, $"The attachment exceeds the {_options.MaxBytes:N0}-byte download limit.");
+                        return Rejected(asset, $"The attachment exceeds the {_options.MaxBytes.Value:N0}-byte download limit.");
                     }
 
                     var sniff = Math.Min(read, HtmlSniffLength - headLength);
@@ -214,12 +216,13 @@ public sealed class AssetDownloadService
                     AttachmentStatus.AuthFailed,
                     null,
                     null,
-                    $"The configured session was not accepted for '{asset.FileName}'; an HTML page was returned instead of a file.");
+                    DiagnosticMessage.From(PlainString.From(
+                        $"The configured session was not accepted for '{asset.FileName}'; an HTML page was returned instead of a file.")));
             }
 
             File.Move(tempPath, localPath, overwrite: true);
             tempPath = string.Empty;
-            return new AttachmentResolution(AttachmentStatus.Downloaded, null, localPath, null);
+            return new AttachmentResolution(AttachmentStatus.Downloaded, null, FilePathBrand.From(PlainString.From(localPath)), null);
         }
         finally
         {
@@ -234,16 +237,17 @@ public sealed class AssetDownloadService
         AttachmentStatus.ManualDownloadRequired,
         null,
         null,
-        $"'{asset.FileName}' was not downloaded automatically. {message}");
+        DiagnosticMessage.From(PlainString.From($"'{asset.FileName}' was not downloaded automatically. {message}")));
 
     private static AttachmentResolution Failed(Asset asset, Uri approvedUri, string message) => new(
-        asset.RequiresAuth ? AttachmentStatus.AuthFailed : AttachmentStatus.ManualDownloadRequired,
-        asset.RequiresAuth ? null : approvedUri.ToString(),
+        asset.RequiresAuth.Value ? AttachmentStatus.AuthFailed : AttachmentStatus.ManualDownloadRequired,
+        asset.RequiresAuth.Value ? null : HttpUrl.From(PlainString.From(approvedUri.ToString())),
         null,
-        $"'{asset.FileName}': {message}");
+        DiagnosticMessage.From(PlainString.From($"'{asset.FileName}': {message}")));
 
     private static bool IsApprovedUri(ISourceDescriptor descriptor, Uri uri) =>
-        descriptor.IsSameSiteUrl(uri.AbsoluteUri);
+        HttpUrl.TryFrom(PlainString.From(uri.AbsoluteUri), out var httpUrl)
+        && descriptor.IsSameSiteUrl(httpUrl).Value;
 
     private static bool IsHttp(Uri uri) =>
         string.Equals(uri.Scheme, Uri.UriSchemeHttp, StringComparison.OrdinalIgnoreCase);
@@ -258,9 +262,9 @@ public sealed class AssetDownloadService
             || text.Contains("<HTML", StringComparison.OrdinalIgnoreCase);
     }
 
-    public static string SanitizeFileName(string? fileName)
+    public static NonEmptyString SanitizeFileName(PlainString fileName)
     {
-        var raw = string.IsNullOrWhiteSpace(fileName) ? "attachment" : fileName.Trim();
+        var raw = string.IsNullOrWhiteSpace(fileName.Value) ? "attachment" : fileName.Value.Trim();
         var invalid = Path.GetInvalidFileNameChars();
         var chars = raw.Select(character => character == '/' || character == '\\' || invalid.Contains(character) ? '_' : character).ToArray();
         var sanitized = new string(chars).Trim('.', ' ');
@@ -285,6 +289,6 @@ public sealed class AssetDownloadService
             sanitized = "_" + sanitized;
         }
 
-        return sanitized;
+        return NonEmptyString.From(PlainString.From(sanitized));
     }
 }

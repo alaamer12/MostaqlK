@@ -3,6 +3,7 @@ using MostaqlK.Core.Sources;
 using MostaqlK.Sources.Mostaql;
 using MostaqlK.Sources.Nafezly;
 using MostaqlK.Types.Brands;
+using MostaqlK.Types.Primitives;
 
 namespace ParserTests;
 
@@ -13,7 +14,7 @@ namespace ParserTests;
 /// </summary>
 internal static class CurrencyPlacementContract
 {
-    public static void Verify(Action<string, bool, string?> report, string root)
+    public static void Verify(Action<string, bool, string?> report, string root) // boundary: gate report callback + repo-root path strings
     {
         void check(string name, bool condition, string? detail = null) => report(name, condition, detail);
 
@@ -30,19 +31,19 @@ internal static class CurrencyPlacementContract
 
         // The §4.1 strings themselves, in the shape each page shows them.
         check("a prefix site's budget reads like its own page",
-            BudgetFormatter.Format("الميزانية $100.00 - $250.00", mostaql.CurrencySuffix, mostaql.CurrencyPlacement)
+            BudgetFormatter.Format(PlainString.From("الميزانية $100.00 - $250.00"), mostaql.CurrencySuffix, mostaql.CurrencyPlacement).Value
             == "$ 100 - 250",
-            BudgetFormatter.Format("الميزانية $100.00 - $250.00", "$", CurrencyPlacement.Prefix));
+            BudgetFormatter.Format(PlainString.From("الميزانية $100.00 - $250.00"), PlainString.From("$"), CurrencyPlacement.Prefix).Value);
         check("a suffix site's budget reads like its own fixture",
-            BudgetFormatter.Format("10 - 25 $", nafezly.CurrencySuffix, nafezly.CurrencyPlacement)
+            BudgetFormatter.Format(PlainString.From("10 - 25 $"), nafezly.CurrencySuffix, nafezly.CurrencyPlacement).Value
             == "10 - 25 $");
         check("a single amount keeps its site's placement",
-            BudgetFormatter.Format("$420.00", "$", CurrencyPlacement.Prefix) == "$ 420"
-            && BudgetFormatter.Format("420 $", "$", CurrencyPlacement.Suffix) == "420 $");
+            BudgetFormatter.Format(PlainString.From("$420.00"), PlainString.From("$"), CurrencyPlacement.Prefix).Value == "$ 420"
+            && BudgetFormatter.Format(PlainString.From("420 $"), PlainString.From("$"), CurrencyPlacement.Suffix).Value == "420 $");
 
         // The default must not silently change what the shipped app already prints.
         check("omitting the placement keeps the shipped suffix form",
-            BudgetFormatter.Format("10 - 25 $", "$") == "10 - 25 $");
+            BudgetFormatter.Format(PlainString.From("10 - 25 $"), PlainString.From("$")).Value == "10 - 25 $");
 
         var formatterText = File.ReadAllText(RepoPaths.CapabilitiesPath(root, "Core", "Formatting", "BudgetFormatter.cs"));
 

@@ -2,6 +2,7 @@ using MostaqlK.Core;
 using MostaqlK.Core.Sources;
 using MostaqlK.Infrastructure.Http;
 using MostaqlK.Types.Brands;
+using MostaqlK.Types.Primitives;
 
 namespace MostaqlK.Sources.Mostaql;
 
@@ -19,7 +20,7 @@ namespace MostaqlK.Sources.Mostaql;
 public sealed class MostaqlSessionProbe : ISourceSessionProbe
 {
     /// <summary>The session-only route whose title proves the session is live.</summary>
-    public const string ProbePath = "/dashboard/bids";
+    public static readonly NonEmptyString ProbePath = NonEmptyString.From(PlainString.From("/dashboard/bids"));
 
     private readonly MostaqlFetcher _fetcher;
 
@@ -30,13 +31,13 @@ public sealed class MostaqlSessionProbe : ISourceSessionProbe
 
     public SourceId Source => MostaqlSource.Instance.Id;
 
-    public bool IsAvailable => true;
+    public PlainBool IsAvailable => PlainBool.True;
 
     public async Task<SessionProbeState> ProbeAsync(CancellationToken cancellationToken = default)
     {
-        var url = MostaqlSource.Instance.BuildAbsoluteUrl(ProbePath);
+        var url = MostaqlSource.Instance.BuildAbsoluteUrl(ProbePath.AsPlain());
         var result = await _fetcher.GetStringAsync(url, cancellationToken);
-        if (!result.IsOk)
+        if (!result.IsOk.Value)
         {
             return ClassifyFailure(result.Error);
         }

@@ -1,4 +1,6 @@
 using MostaqlK.Core.Sources;
+using MostaqlK.Types.Brands;
+using MostaqlK.Types.Primitives;
 
 namespace MostaqlK.Sources.Mostaql;
 
@@ -24,145 +26,148 @@ namespace MostaqlK.Sources.Mostaql;
 /// </summary>
 public static class MostaqlProfileCanon
 {
-    private const string FileAxis = "ملف";
-    private const string WorkAxis = "أعمال";
-    private const string VerificationAxis = "توثيق";
-    private const string ProjectsAxis = "مشاريع";
-    private const string PremiumAxis = "حساب متميز";
-    private const string DeclaredAxis = "ما تُدخله أنت";
+    private static ProfileCanonKey K(string value) => ProfileCanonKey.From(PlainString.From(value));
+    private static NonEmptyString N(string value) => NonEmptyString.From(PlainString.From(value));
+
+    private static readonly NonEmptyString FileAxis = N("ملف");
+    private static readonly NonEmptyString WorkAxis = N("أعمال");
+    private static readonly NonEmptyString VerificationAxis = N("توثيق");
+    private static readonly NonEmptyString ProjectsAxis = N("مشاريع");
+    private static readonly NonEmptyString PremiumAxis = N("حساب متميز");
+    private static readonly NonEmptyString DeclaredAxis = N("ما تُدخله أنت");
 
     public static ProfileCanon Build { get; } = new(
     [
         new ProfileCanonField
         {
-            Key = "name",
-            LabelAr = "الاسم على المنصة",
+            Key = K("name"),
+            LabelAr = N("الاسم على المنصة"),
             AxisAr = FileAxis,
             Fill = ProfileCanonFill.PublicRead,
             // D12's one derived shape, judged from either side of it: a read projects the name into
             // UserProfile.Username and also leaves it in the raw field set, and either is proof.
-            IsFilled = facts => !string.IsNullOrWhiteSpace(facts.Profile.Username) || facts.HasScraped("name"),
+            IsFilled = facts => PlainBool.From(facts.Profile.Username is not null || facts.HasScraped(K("name")).Value),
         },
         new ProfileCanonField
         {
-            Key = "title",
-            LabelAr = "المسمى المهني",
+            Key = K("title"),
+            LabelAr = N("المسمى المهني"),
             AxisAr = FileAxis,
         },
         new ProfileCanonField
         {
-            Key = "category",
-            LabelAr = "التصنيف",
+            Key = K("category"),
+            LabelAr = N("التصنيف"),
             AxisAr = FileAxis,
         },
         new ProfileCanonField
         {
-            Key = "location",
-            LabelAr = "الموقع",
+            Key = K("location"),
+            LabelAr = N("الموقع"),
             AxisAr = FileAxis,
         },
         new ProfileCanonField
         {
-            Key = "bio",
-            LabelAr = "النبذة",
+            Key = K("bio"),
+            LabelAr = N("النبذة"),
             AxisAr = FileAxis,
         },
         new ProfileCanonField
         {
-            Key = "skills",
-            LabelAr = "المهارات",
+            Key = K("skills"),
+            LabelAr = N("المهارات"),
             AxisAr = FileAxis,
             Fill = ProfileCanonFill.UserEdits,
-            IsFilled = facts => facts.Profile.Skills.Count > 0,
+            IsFilled = facts => PlainBool.From(facts.Profile.Skills.Count > 0),
         },
         new ProfileCanonField
         {
-            Key = "registration_date",
-            LabelAr = "تاريخ التسجيل",
+            Key = K("registration_date"),
+            LabelAr = N("تاريخ التسجيل"),
             AxisAr = FileAxis,
         },
         new ProfileCanonField
         {
-            Key = "last_seen",
-            LabelAr = "آخر تواجد",
+            Key = K("last_seen"),
+            LabelAr = N("آخر تواجد"),
             AxisAr = FileAxis,
         },
         new ProfileCanonField
         {
-            Key = "portfolio_count",
-            LabelAr = "معرض الأعمال",
+            Key = K("portfolio_count"),
+            LabelAr = N("معرض الأعمال"),
             AxisAr = WorkAxis,
-            ShownAsFact = true,
+            ShownAsFact = PlainBool.True,
         },
         new ProfileCanonField
         {
-            Key = "verifications",
-            LabelAr = "التوثيقات (بريد/هاتف/هوية)",
+            Key = K("verifications"),
+            LabelAr = N("التوثيقات (بريد/هاتف/هوية)"),
             AxisAr = VerificationAxis,
         },
         new ProfileCanonField
         {
-            Key = "badges",
-            LabelAr = "الأوسمة",
+            Key = K("badges"),
+            LabelAr = N("الأوسمة"),
             AxisAr = PremiumAxis,
         },
         new ProfileCanonField
         {
-            Key = "rating",
-            LabelAr = "التقييم",
+            Key = K("rating"),
+            LabelAr = N("التقييم"),
             AxisAr = ProjectsAxis,
-            ShownAsFact = true,
+            ShownAsFact = PlainBool.True,
         },
         new ProfileCanonField
         {
-            Key = "reviews_count",
-            LabelAr = "عدد التقييمات",
+            Key = K("reviews_count"),
+            LabelAr = N("عدد التقييمات"),
             AxisAr = ProjectsAxis,
-            ShownAsFact = true,
+            ShownAsFact = PlainBool.True,
         },
         new ProfileCanonField
         {
-            Key = "total_completed_projects",
-            LabelAr = "المشاريع المكتملة",
+            Key = K("total_completed_projects"),
+            LabelAr = N("المشاريع المكتملة"),
             AxisAr = ProjectsAxis,
-            ShownAsFact = true,
+            ShownAsFact = PlainBool.True,
         },
         new ProfileCanonField
         {
-            Key = "active_projects",
-            LabelAr = "المشاريع النشطة",
+            Key = K("active_projects"),
+            LabelAr = N("المشاريع النشطة"),
             AxisAr = ProjectsAxis,
-            ShownAsFact = true,
+            ShownAsFact = PlainBool.True,
         },
         new ProfileCanonField
         {
-            Key = "received_projects",
-            LabelAr = "المشاريع التي استلمتها",
-            AxisAr = ProjectsAxis,
-        },
-        new ProfileCanonField
-        {
-            Key = "completion_rate",
-            LabelAr = "إكمال المشاريع",
-            AxisAr = ProjectsAxis,
-            ShownAsFact = true,
-        },
-        new ProfileCanonField
-        {
-            Key = "ontime_delivery_rate",
-            LabelAr = "التسليم بالموعد",
+            Key = K("received_projects"),
+            LabelAr = N("المشاريع التي استلمتها"),
             AxisAr = ProjectsAxis,
         },
         new ProfileCanonField
         {
-            Key = "rehire_rate",
-            LabelAr = "إعادة التوظيف",
+            Key = K("completion_rate"),
+            LabelAr = N("إكمال المشاريع"),
+            AxisAr = ProjectsAxis,
+            ShownAsFact = PlainBool.True,
+        },
+        new ProfileCanonField
+        {
+            Key = K("ontime_delivery_rate"),
+            LabelAr = N("التسليم بالموعد"),
             AxisAr = ProjectsAxis,
         },
         new ProfileCanonField
         {
-            Key = "communication_success_rate",
-            LabelAr = "نجاح التواصلات",
+            Key = K("rehire_rate"),
+            LabelAr = N("إعادة التوظيف"),
+            AxisAr = ProjectsAxis,
+        },
+        new ProfileCanonField
+        {
+            Key = K("communication_success_rate"),
+            LabelAr = N("نجاح التواصلات"),
             AxisAr = ProjectsAxis,
         },
         new ProfileCanonField
@@ -170,42 +175,42 @@ public static class MostaqlProfileCanon
             // Peter's normaliser files 1440 minutes for "never measured" (§4.8). An extractor that
             // stored that default would fill the slot with a guess, so the read must omit the field
             // instead — and this slot stays missing until a real measurement exists.
-            Key = "avg_response_time_minutes",
-            LabelAr = "متوسط سرعة الرد",
+            Key = K("avg_response_time_minutes"),
+            LabelAr = N("متوسط سرعة الرد"),
             AxisAr = ProjectsAxis,
         },
         new ProfileCanonField
         {
             // Money is the one thing this site never sends an anonymous reader (§4.6, §2 pass 2):
             // the ledger at /payments is a session route, so this slot is locked, not unfilled.
-            Key = "financial_deals",
-            LabelAr = "الصفقات المالية",
+            Key = K("financial_deals"),
+            LabelAr = N("الصفقات المالية"),
             AxisAr = ProjectsAxis,
             Fill = ProfileCanonFill.SessionRead,
         },
         new ProfileCanonField
         {
-            Key = "target_band",
-            LabelAr = "نطاقك السعري",
+            Key = K("target_band"),
+            LabelAr = N("نطاقك السعري"),
             AxisAr = DeclaredAxis,
             Fill = ProfileCanonFill.UserEdits,
-            IsFilled = facts => !string.IsNullOrWhiteSpace(facts.Profile.TargetBand),
+            IsFilled = facts => PlainBool.From(facts.Profile.TargetBand is not null),
         },
         new ProfileCanonField
         {
-            Key = "usual_speed_days",
-            LabelAr = "تسليمك المعتاد",
+            Key = K("usual_speed_days"),
+            LabelAr = N("تسليمك المعتاد"),
             AxisAr = DeclaredAxis,
             Fill = ProfileCanonFill.UserEdits,
-            IsFilled = facts => facts.Profile.UsualSpeedDays is > 0,
+            IsFilled = facts => PlainBool.From(facts.Profile.UsualSpeedDays is { } speed && speed.Primitive.Value > 0),
         },
         new ProfileCanonField
         {
-            Key = "availability",
-            LabelAr = "متاح الآن",
+            Key = K("availability"),
+            LabelAr = N("متاح الآن"),
             AxisAr = DeclaredAxis,
             Fill = ProfileCanonFill.UserEdits,
-            IsFilled = facts => !string.IsNullOrWhiteSpace(facts.Profile.Availability),
+            IsFilled = facts => PlainBool.From(facts.Profile.Availability is not null),
         },
     ]);
 }

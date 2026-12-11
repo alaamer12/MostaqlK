@@ -7,7 +7,7 @@
     {
         <div>
             <dt>@column.Label</dt>
-            <dd dir="auto">@(Row.Values.TryGetValue(column.Key, out var value) && !string.IsNullOrWhiteSpace(value) ? value : "Not available")</dd>
+            <dd dir="auto">@(Row.Values.TryGetValue(column.Key, out var value) && value is not null && !string.IsNullOrWhiteSpace(value.Value.Value) ? value.Value.Value : "Not available")</dd>
         </div>
     }
 </dl>

@@ -16,21 +16,21 @@ namespace ParserTests;
 /// </summary>
 internal static class EnrichmentQueueContract
 {
-    public static void Verify(Action<string, bool, string?> report, string root)
+    public static void Verify(Action<string, bool, string?> report, string root) // boundary: gate report callback + repo-root path strings
     {
         void check(string name, bool condition, string? detail = null) => report(name, condition, detail);
 
         var mostaql = SourceId.From(PlainString.From("mostaql"));
         var nafezly = SourceId.From(PlainString.From("nafezly"));
-        var mqProject = new SourceProjectId(mostaql, 1271465);
-        var nfProject = new SourceProjectId(nafezly, 1271465);
+        var mqProject = new SourceProjectId(mostaql, SiteProjectId.From(PlainLong.From(1271465)));
+        var nfProject = new SourceProjectId(nafezly, SiteProjectId.From(PlainLong.From(1271465)));
 
         var queue = new DiscoveryQueue();
 
         // 1. The legacy producer keeps its meaning: handing it a bare id asks for detail work.
         queue.EnqueueAsync(mqProject).AsTask().GetAwaiter().GetResult();
         queue.EnqueueAsync(EnrichmentWorkItem.ForBidders(nfProject)).AsTask().GetAwaiter().GetResult();
-        check("queue counts items, not projects", queue.Count == 2, $"count={queue.Count}");
+        check("queue counts items, not projects", queue.Count.Value == 2, $"count={queue.Count}");
 
         var first = ReadOne(queue);
         check("a bare id enqueues Detail work",
@@ -50,9 +50,9 @@ internal static class EnrichmentQueueContract
 
         // 3. FIFO across kinds — a batch request must not jump the line and starve discovery.
         var order = new DiscoveryQueue();
-        order.EnqueueAsync(new SourceProjectId(mostaql, 1)).AsTask().GetAwaiter().GetResult();
-        order.EnqueueAsync(EnrichmentWorkItem.ForBidders(new SourceProjectId(mostaql, 2))).AsTask().GetAwaiter().GetResult();
-        order.EnqueueAsync(new SourceProjectId(mostaql, 3)).AsTask().GetAwaiter().GetResult();
+        order.EnqueueAsync(new SourceProjectId(mostaql, SiteProjectId.From(PlainLong.From(1)))).AsTask().GetAwaiter().GetResult();
+        order.EnqueueAsync(EnrichmentWorkItem.ForBidders(new SourceProjectId(mostaql, SiteProjectId.From(PlainLong.From(2))))).AsTask().GetAwaiter().GetResult();
+        order.EnqueueAsync(new SourceProjectId(mostaql, SiteProjectId.From(PlainLong.From(3)))).AsTask().GetAwaiter().GetResult();
         var ids = ReadThree(order);
         check("order is preserved across kinds", ids.Count == 3 && ids[0] == 1 && ids[1] == 2 && ids[2] == 3,
             $"ids=[{string.Join(",", ids)}]");
@@ -132,7 +132,7 @@ internal static class EnrichmentQueueContract
         var enumerator = queue.ReadAllAsync().GetAsyncEnumerator();
         while (ids.Count < 3 && enumerator.MoveNextAsync().AsTask().GetAwaiter().GetResult())
         {
-            ids.Add(enumerator.Current.Project.ProjectId);
+            ids.Add(enumerator.Current.Project.ProjectId.Primitive.Value);
         }
 
         return ids;

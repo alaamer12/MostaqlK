@@ -20,6 +20,7 @@ using MostaqlK.Core;
 using MostaqlK.Core.Sources;
 using MostaqlK.Sources.Mostaql;
 using MostaqlK.Types.Brands;
+using MostaqlK.Types.Primitives;
 using MudBlazor;
 using MudBlazor.Services;
 using Xunit;
@@ -74,13 +75,16 @@ public sealed class UiDisplayTests
     {
         using var context = CreateComponentContext();
         var table = new DataTable(
-            [new TableColumn("score", "Score", "numeric")],
+            [new TableColumn(
+                NonEmptyString.From(PlainString.From("score")),
+                NonEmptyString.From(PlainString.From("Score")),
+                NonEmptyString.From(PlainString.From("numeric")))],
             [
                 Row("100", "100"),
                 Row("20", "20"),
                 Row("—", null),
             ],
-            TotalCount: 500);
+            TotalCount: NonNegativeInt.From(PlainInt.From(500)));
         var cut = context.Render<AdminDataTable>(parameters => parameters
             .Add(component => component.Table, table)
             .Add(component => component.Caption, "Scores"));
@@ -96,10 +100,14 @@ public sealed class UiDisplayTests
     [Theory]
     [InlineData("empty", "No results")]
     [InlineData("unavailable", "Unavailable")]
-    public void EmptyAndUnavailableStatusesAreNotLabeledPartial(string status, string expectedLabel)
+    public void EmptyAndUnavailableStatusesAreNotLabeledPartial(string status, string expectedLabel) // boundary: xUnit MemberData supplies raw literals
     {
         using var context = CreateComponentContext();
-        var envelope = StatusEnvelope(status, ["Unavailable: required facts are absent.", "Date filters use first observation."]);
+        Assert.True(EnvelopeStatusExtensions.TryParse(PlainString.From(status), out var parsedStatus));
+        var envelope = StatusEnvelope(parsedStatus, [
+            NonEmptyString.From(PlainString.From("Unavailable: required facts are absent.")),
+            NonEmptyString.From(PlainString.From("Date filters use first observation."))
+        ]);
         var cut = context.Render<AdminQueryStatus>(parameters => parameters.Add(component => component.Envelope, envelope));
 
         Assert.Contains(expectedLabel, cut.Markup);
@@ -113,7 +121,11 @@ public sealed class UiDisplayTests
     public void MetricDefinitionTogglesForTouchAndKeyboardAndTheValueIsIsolated()
     {
         using var context = CreateComponentContext();
-        var metric = new MetricCard("score", "Evidence score", "94", Definition: "Deterministic completeness score; not predictive.");
+        var metric = new MetricCard(
+            NonEmptyString.From(PlainString.From("score")),
+            NonEmptyString.From(PlainString.From("Evidence score")),
+            NonEmptyString.From(PlainString.From("94")),
+            Definition: NonEmptyString.From(PlainString.From("Deterministic completeness score; not predictive.")));
         var cut = context.Render<AdminMetricCard>(parameters => parameters.Add(component => component.Metric, metric));
         var button = cut.Find("button.definition-button");
 
@@ -130,30 +142,31 @@ public sealed class UiDisplayTests
     public async Task ScoringReaderReportsTheLoadedCapInsteadOfTheFullSampleCount()
     {
         var now = DateTimeOffset.UtcNow;
-        var rows = Enumerable.Range(0, 100).Select(index => new AnalyticsRow(new Dictionary<string, object?>
+        var rows = Enumerable.Range(0, 100).Select(index => new AnalyticsRow(new Dictionary<NonEmptyString, object?>
         {
-            ["project_key"] = $"mostaql:{index}",
-            ["source_id"] = "mostaql",
-            ["title"] = $"Project {index}",
-            ["discovered_at"] = now.UtcDateTime,
-            ["budget_mid"] = 100m + index,
-            ["proposal_count"] = (long)index,
-            ["score"] = (decimal)(100 - index),
+            [NonEmptyString.From(PlainString.From("project_key"))] = $"mostaql:{index}",
+            [NonEmptyString.From(PlainString.From("source_id"))] = "mostaql",
+            [NonEmptyString.From(PlainString.From("title"))] = $"Project {index}",
+            [NonEmptyString.From(PlainString.From("discovered_at"))] = now.UtcDateTime,
+            [NonEmptyString.From(PlainString.From("budget_mid"))] = 100m + index,
+            [NonEmptyString.From(PlainString.From("proposal_count"))] = (long)index,
+            [NonEmptyString.From(PlainString.From("score"))] = (decimal)(100 - index),
         })).ToArray();
         var projection = new ScoringProjection(rows);
         var reader = new DashboardPageReader(projection, null!);
-        var scope = new AnalyticsScope("scoring", SourceId.Mostaql, now.AddDays(-1), now, "all", null,
-            new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase), now);
+        var nowUtc = UtcTimestamp.From(UtcInstant.From(now));
+        var scope = new AnalyticsScope(AdminPageKey.Scoring, SourceId.Mostaql, UtcTimestamp.From(UtcInstant.From(now.AddDays(-1))), nowUtc, AnalyticsCohort.All, null,
+            new Dictionary<FilterKey, NonEmptyString>(), nowUtc);
 
-        var result = await reader.ReadAsync(scope, 500, new ProjectionStatus(true, 1, now, now, 500, 0, 0, null),
-            new SourceRegistry([MostaqlSource.Instance]), AnalyticsResourceSnapshot.Unknown("."), CancellationToken.None);
+        var result = await reader.ReadAsync(scope, NonNegativeInt.From(PlainInt.From(500)), new ProjectionStatus(PlainBool.True, NonNegativeInt.From(PlainInt.From(1)), nowUtc, nowUtc, NonNegativeLong.From(PlainLong.From(500)), NonNegativeLong.Zero, NonNegativeInt.Zero, null),
+            new SourceRegistry([MostaqlSource.Instance]), AnalyticsResourceSnapshot.Unknown(FilePathBrand.From(PlainString.From("."))), CancellationToken.None);
 
-        Assert.False(result.IsError);
+        Assert.False(result.IsError.Value);
         var table = result.Value.Payload.Table!;
-        Assert.Equal(100, table.TotalCount);
+        Assert.Equal(100, table.TotalCount.Value);
         Assert.Equal(100, table.Rows.Count);
-        Assert.Equal("numeric", table.Columns.Single(column => column.Key == "evidence_score").Format);
-        Assert.Equal("100", table.Rows[0].Values["sort:evidence_score"]);
+        Assert.Equal("numeric", table.Columns.Single(column => column.Key == NonEmptyString.From(PlainString.From("evidence_score"))).Format?.Value);
+        Assert.Equal("100", table.Rows[0].Values[NonEmptyString.From(PlainString.From("sort:evidence_score"))]?.Value);
     }
 
     [Fact]
@@ -218,7 +231,7 @@ public sealed class UiDisplayTests
         var clock = new MutableTimeProvider(new DateTimeOffset(2026, 11, 28, 12, 0, 0, TimeSpan.Zero));
         await using var context = CreateShellContext(clock);
         var envelope = new QueryEnvelope<DashboardPayload>(new DashboardPayload([], [], [], null, []),
-            "all", "SAR", clock.UtcNow, TimeSpan.FromSeconds(4), 120, "all", "Fixture freshness envelope", [], "ok");
+            NonEmptyString.From(PlainString.From("all")), NonEmptyString.From(PlainString.From("SAR")), UtcTimestamp.From(clock.UtcNow), TimeSpan.FromSeconds(4), NonNegativeInt.From(PlainInt.From(120)), AnalyticsCohort.All, NonEmptyString.From(PlainString.From("Fixture freshness envelope")), [], EnvelopeStatus.Ok);
         RenderFragment page = builder =>
         {
             builder.OpenComponent<AdminQueryStatus>(0);
@@ -320,11 +333,11 @@ public sealed class UiDisplayTests
 
     private sealed class MutableTimeProvider(DateTimeOffset utcNow) : TimeProvider
     {
-        public DateTimeOffset UtcNow { get; set; } = utcNow;
+        public UtcInstant UtcNow { get; set; } = UtcInstant.From(utcNow);
 
-        public void Advance(TimeSpan amount) => UtcNow += amount;
+        public void Advance(TimeSpan amount) => UtcNow = UtcInstant.From(UtcNow.Value.Add(amount));
 
-        public override DateTimeOffset GetUtcNow() => UtcNow;
+        public override DateTimeOffset GetUtcNow() => UtcNow.Value; // boundary: TimeProvider.GetUtcNow BCL signature
     }
 
     private static BunitContext CreateComponentContext()
@@ -336,14 +349,14 @@ public sealed class UiDisplayTests
         return context;
     }
 
-    private static QueryEnvelope<DashboardPayload> StatusEnvelope(string status, IReadOnlyList<string> warnings) =>
-        new(new DashboardPayload([], [], [], null, []), "all", "mixed", DateTimeOffset.UtcNow, TimeSpan.Zero,
-            0, "all", "Fixture status", warnings, status);
+    private static QueryEnvelope<DashboardPayload> StatusEnvelope(EnvelopeStatus status, IReadOnlyList<NonEmptyString> warnings) =>
+        new(new DashboardPayload([], [], [], null, []), NonEmptyString.From(PlainString.From("all")), NonEmptyString.From(PlainString.From("mixed")), UtcTimestamp.Now(), TimeSpan.Zero,
+            NonNegativeInt.Zero, AnalyticsCohort.All, NonEmptyString.From(PlainString.From("Fixture status")), warnings, status);
 
-    private static TableRow Row(string display, string? sort) => new(new Dictionary<string, string?>
+    private static TableRow Row(string display, string? sort) => new(new Dictionary<NonEmptyString, PlainString?>
     {
-        ["score"] = display,
-        ["sort:score"] = sort,
+        [NonEmptyString.From(PlainString.From("score"))] = PlainString.From(display),
+        [NonEmptyString.From(PlainString.From("sort:score"))] = sort is null ? null : PlainString.From(sort),
     });
 
     private static string RepoFile(params string[] segments)
@@ -419,15 +432,15 @@ public sealed class UiDisplayTests
 
     private sealed class ScoringProjection(IReadOnlyList<AnalyticsRow> scoringRows) : IAnalyticsProjection
     {
-        public Task<Result<IReadOnlyList<AnalyticsRow>>> QueryRowsAsync(string sql, IReadOnlyList<AnalyticsParameter> parameters,
-            int maximumRows, CancellationToken cancellationToken = default, AnalyticsReadLease? readLease = null)
+        public Task<Result<IReadOnlyList<AnalyticsRow>>> QueryRowsAsync(NonEmptyString sql, IReadOnlyList<AnalyticsParameter> parameters,
+            PositiveInt maximumRows, CancellationToken cancellationToken = default, AnalyticsReadLease? readLease = null)
         {
-            IReadOnlyList<AnalyticsRow> rows = sql.Contains("MEDIAN(score)", StringComparison.Ordinal)
-                ? [new AnalyticsRow(new Dictionary<string, object?>
+            IReadOnlyList<AnalyticsRow> rows = sql.Value.Contains("MEDIAN(score)", StringComparison.Ordinal)
+                ? [new AnalyticsRow(new Dictionary<NonEmptyString, object?>
                 {
-                    ["scored"] = 500L,
-                    ["median_score"] = 50d,
-                    ["high_evidence"] = 100L,
+                    [NonEmptyString.From(PlainString.From("scored"))] = 500L,
+                    [NonEmptyString.From(PlainString.From("median_score"))] = 50d,
+                    [NonEmptyString.From(PlainString.From("high_evidence"))] = 100L,
                 })]
                 : scoringRows;
             return Task.FromResult(Result<IReadOnlyList<AnalyticsRow>>.Ok(rows));
@@ -435,22 +448,24 @@ public sealed class UiDisplayTests
 
         public Task<Result<AnalyticsReadLease>> AcquireReadLeaseAsync(CancellationToken cancellationToken = default) => throw new NotSupportedException();
         public Task<Result<ProjectionStatus>> EnsureFreshAsync(TimeSpan maximumAge, CancellationToken cancellationToken = default, AnalyticsReadLease? readLease = null) => throw new NotSupportedException();
-        public Task<Result<ProjectionStatus>> RefreshAsync(CancellationToken cancellationToken = default, bool rebuild = false) => throw new NotSupportedException();
+        public Task<Result<ProjectionStatus>> RefreshAsync(CancellationToken cancellationToken = default, PlainBool rebuild = default) => throw new NotSupportedException();
         public Task<Result<ProjectionStatus>> GetStatusAsync(CancellationToken cancellationToken = default) => throw new NotSupportedException();
-        public Task<Result<long>> StreamRowsAsync(string sql, IReadOnlyList<AnalyticsParameter> parameters, Func<DuckDBDataReader, CancellationToken, Task> consume, CancellationToken cancellationToken = default, AnalyticsReadLease? readLease = null) => throw new NotSupportedException();
-        public Task<Result<bool>> CopyParquetAsync(string selectSql, IReadOnlyList<AnalyticsParameter> parameters, string destinationPath, CancellationToken cancellationToken = default, AnalyticsReadLease? readLease = null) => throw new NotSupportedException();
-        public Task<Result<bool>> RebuildAsync(CancellationToken cancellationToken = default) => throw new NotSupportedException();
-        public Task<Result<bool>> ArchiveAsync(CancellationToken cancellationToken = default) => throw new NotSupportedException();
-        public Task<Result<bool>> MaintainAsync(CancellationToken cancellationToken = default) => throw new NotSupportedException();
-        public Task<Result<bool>> RefreshRollupsAsync(CancellationToken cancellationToken = default) => throw new NotSupportedException();
-        public Task<Result<bool>> CheckHealthAsync(CancellationToken cancellationToken = default) => throw new NotSupportedException();
+        public Task<Result<NonNegativeLong>> StreamRowsAsync(NonEmptyString sql, IReadOnlyList<AnalyticsParameter> parameters, Func<DuckDBDataReader, CancellationToken, Task> consume, CancellationToken cancellationToken = default, AnalyticsReadLease? readLease = null) => throw new NotSupportedException();
+        public Task<Result<PlainBool>> CopyParquetAsync(NonEmptyString selectSql, IReadOnlyList<AnalyticsParameter> parameters, FilePathBrand destinationPath, CancellationToken cancellationToken = default, AnalyticsReadLease? readLease = null) => throw new NotSupportedException();
+        public Task<Result<PlainBool>> RebuildAsync(CancellationToken cancellationToken = default) => throw new NotSupportedException();
+        public Task<Result<PlainBool>> ArchiveAsync(CancellationToken cancellationToken = default) => throw new NotSupportedException();
+        public Task<Result<PlainBool>> MaintainAsync(CancellationToken cancellationToken = default) => throw new NotSupportedException();
+        public Task<Result<PlainBool>> RefreshRollupsAsync(CancellationToken cancellationToken = default) => throw new NotSupportedException();
+        public Task<Result<PlainBool>> CheckHealthAsync(CancellationToken cancellationToken = default) => throw new NotSupportedException();
     }
 
     private sealed class AllowAuthorizationService : IAuthorizationService
     {
+        // boundary: ASP.NET Core IAuthorizationService signature
         public Task<AuthorizationResult> AuthorizeAsync(ClaimsPrincipal user, object? resource,
             IEnumerable<IAuthorizationRequirement> requirements) => Task.FromResult(AuthorizationResult.Success());
 
+        // boundary: ASP.NET Core IAuthorizationService signature
         public Task<AuthorizationResult> AuthorizeAsync(ClaimsPrincipal user, object? resource, string policyName) =>
             Task.FromResult(AuthorizationResult.Success());
     }
@@ -465,10 +480,10 @@ public sealed class UiDisplayTests
     private sealed class ShellPipelineCoordinator : IPipelineCoordinator
     {
         public Task<Result<PipelineStatus>> GetStatusAsync(CancellationToken cancellationToken = default) =>
-            Task.FromResult(Result<PipelineStatus>.Ok(new PipelineStatus(true, 0, 0, 0, 0, null, null, [])));
-        public Task<Result<OperationReference>> RunNowAsync(string source, CancellationToken cancellationToken = default) => throw new NotSupportedException();
-        public Task<Result<bool>> SetRunningAsync(bool isRunning, CancellationToken cancellationToken = default) => throw new NotSupportedException();
-        public Task<Result<bool>> SetSourceEnabledAsync(string source, bool enabled, CancellationToken cancellationToken = default) => throw new NotSupportedException();
+            Task.FromResult(Result<PipelineStatus>.Ok(new PipelineStatus(PlainBool.True, PositiveInt.From(PlainInt.From(1)), NonNegativeInt.Zero, NonNegativeInt.Zero, NonNegativeDouble.Zero, null, null, [])));
+        public Task<Result<OperationReference>> RunNowAsync(SourceId? source, CancellationToken cancellationToken = default) => throw new NotSupportedException();
+        public Task<Result<PlainBool>> SetRunningAsync(PlainBool isRunning, CancellationToken cancellationToken = default) => throw new NotSupportedException();
+        public Task<Result<PlainBool>> SetSourceEnabledAsync(SourceId source, PlainBool enabled, CancellationToken cancellationToken = default) => throw new NotSupportedException();
     }
 
     private sealed class TestSignInManager : SignInManager<IdentityUser>
@@ -489,18 +504,19 @@ public sealed class UiDisplayTests
         public Task<ClaimsPrincipal> CreateAsync(IdentityUser user) => Task.FromResult(new ClaimsPrincipal());
     }
 
+    // boundary: ASP.NET Core Identity IUserStore overrides use raw-string signatures
     private sealed class NoopUserStore : IUserStore<IdentityUser>
     {
-        public Task<string> GetUserIdAsync(IdentityUser user, CancellationToken cancellationToken) => throw new NotSupportedException();
-        public Task<string?> GetUserNameAsync(IdentityUser user, CancellationToken cancellationToken) => throw new NotSupportedException();
-        public Task<string?> GetNormalizedUserNameAsync(IdentityUser user, CancellationToken cancellationToken) => throw new NotSupportedException();
-        public Task SetUserNameAsync(IdentityUser user, string? userName, CancellationToken cancellationToken) => throw new NotSupportedException();
-        public Task SetNormalizedUserNameAsync(IdentityUser user, string? normalizedUserName, CancellationToken cancellationToken) => throw new NotSupportedException();
+        public Task<string> GetUserIdAsync(IdentityUser user, CancellationToken cancellationToken) => throw new NotSupportedException(); // boundary: ASP.NET Core Identity IUserStore override signature
+        public Task<string?> GetUserNameAsync(IdentityUser user, CancellationToken cancellationToken) => throw new NotSupportedException(); // boundary: ASP.NET Core Identity IUserStore override signature
+        public Task<string?> GetNormalizedUserNameAsync(IdentityUser user, CancellationToken cancellationToken) => throw new NotSupportedException(); // boundary: ASP.NET Core Identity IUserStore override signature
+        public Task SetUserNameAsync(IdentityUser user, string? userName, CancellationToken cancellationToken) => throw new NotSupportedException(); // boundary: ASP.NET Core Identity IUserStore override signature
+        public Task SetNormalizedUserNameAsync(IdentityUser user, string? normalizedUserName, CancellationToken cancellationToken) => throw new NotSupportedException(); // boundary: ASP.NET Core Identity IUserStore override signature
         public Task<IdentityResult> CreateAsync(IdentityUser user, CancellationToken cancellationToken) => throw new NotSupportedException();
         public Task<IdentityResult> UpdateAsync(IdentityUser user, CancellationToken cancellationToken) => throw new NotSupportedException();
         public Task<IdentityResult> DeleteAsync(IdentityUser user, CancellationToken cancellationToken) => throw new NotSupportedException();
-        public Task<IdentityUser?> FindByIdAsync(string userId, CancellationToken cancellationToken) => throw new NotSupportedException();
-        public Task<IdentityUser?> FindByNameAsync(string normalizedUserName, CancellationToken cancellationToken) => throw new NotSupportedException();
+        public Task<IdentityUser?> FindByIdAsync(string userId, CancellationToken cancellationToken) => throw new NotSupportedException(); // boundary: ASP.NET Core Identity IUserStore override signature
+        public Task<IdentityUser?> FindByNameAsync(string normalizedUserName, CancellationToken cancellationToken) => throw new NotSupportedException(); // boundary: ASP.NET Core Identity IUserStore override signature
         public void Dispose()
         {
         }

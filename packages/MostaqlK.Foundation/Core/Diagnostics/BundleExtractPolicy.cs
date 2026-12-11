@@ -1,4 +1,5 @@
 using MostaqlK.Core.Platform;
+using MostaqlK.Types.Primitives;
 
 namespace MostaqlK.Core.Diagnostics;
 
@@ -11,18 +12,18 @@ namespace MostaqlK.Core.Diagnostics;
 /// </summary>
 public static class BundleExtractPolicy
 {
-    public const string RelocateArg = "--bundle-extract-relocated";
-    public const string ExtractBaseEnvVar = "DOTNET_BUNDLE_EXTRACT_BASE_DIR";
+    public static readonly NonEmptyString RelocateArg = NonEmptyString.From(PlainString.From("--bundle-extract-relocated"));
+    public static readonly NonEmptyString ExtractBaseEnvVar = NonEmptyString.From(PlainString.From("DOTNET_BUNDLE_EXTRACT_BASE_DIR"));
 
-    public static bool IsVolatileExtractDirectory(string? extractDirectory, string tempDirectory)
+    public static PlainBool IsVolatileExtractDirectory(PlainString extractDirectory, PlainString tempDirectory)
     {
-        if (string.IsNullOrWhiteSpace(extractDirectory) || string.IsNullOrWhiteSpace(tempDirectory))
+        if (extractDirectory.IsNullOrWhiteSpace || tempDirectory.IsNullOrWhiteSpace)
         {
-            return false;
+            return PlainBool.False;
         }
 
-        var extract = Path.GetFullPath(extractDirectory);
-        var temp = Path.GetFullPath(tempDirectory);
+        var extract = Path.GetFullPath(extractDirectory.Value);
+        var temp = Path.GetFullPath(tempDirectory.Value);
         if (!temp.EndsWith(Path.DirectorySeparatorChar) && !temp.EndsWith(Path.AltDirectorySeparatorChar))
         {
             temp += Path.DirectorySeparatorChar;
@@ -30,38 +31,39 @@ public static class BundleExtractPolicy
 
         if (!extract.StartsWith(temp, StringComparison.OrdinalIgnoreCase))
         {
-            return false;
+            return PlainBool.False;
         }
 
         var relative = extract[temp.Length..];
-        return relative.StartsWith(".net", StringComparison.OrdinalIgnoreCase)
-               || relative.StartsWith(Path.Combine(".net"), StringComparison.OrdinalIgnoreCase);
+        return PlainBool.From(
+            relative.StartsWith(".net", StringComparison.OrdinalIgnoreCase)
+            || relative.StartsWith(Path.Combine(".net"), StringComparison.OrdinalIgnoreCase));
     }
 
-    public static bool ShouldRelaunch(
-        string? extractDirectory,
-        string tempDirectory,
-        string persistentExtractBase,
-        bool alreadyRelocated)
+    public static PlainBool ShouldRelaunch(
+        PlainString extractDirectory,
+        PlainString tempDirectory,
+        PlainString persistentExtractBase,
+        PlainBool alreadyRelocated)
     {
-        if (alreadyRelocated)
+        if (alreadyRelocated.Value)
         {
-            return false;
+            return PlainBool.False;
         }
 
-        if (string.IsNullOrWhiteSpace(persistentExtractBase))
+        if (persistentExtractBase.IsNullOrWhiteSpace)
         {
-            return false;
+            return PlainBool.False;
         }
 
-        if (!IsVolatileExtractDirectory(extractDirectory, tempDirectory))
+        if (!IsVolatileExtractDirectory(extractDirectory, tempDirectory).Value)
         {
-            return false;
+            return PlainBool.False;
         }
 
-        var extract = Path.GetFullPath(extractDirectory!);
-        var persistent = Path.GetFullPath(persistentExtractBase);
-        return !extract.StartsWith(persistent, StringComparison.OrdinalIgnoreCase);
+        var extract = Path.GetFullPath(extractDirectory.Value);
+        var persistent = Path.GetFullPath(persistentExtractBase.Value);
+        return PlainBool.From(!extract.StartsWith(persistent, StringComparison.OrdinalIgnoreCase));
     }
 
     /// <summary>
@@ -71,35 +73,35 @@ public static class BundleExtractPolicy
     /// leaves the current launch running out of the other channel's folder. Relaunching with this
     /// channel's persistent directory is the only way to move the process out.
     /// </summary>
-    public static bool ShouldRelaunchFromForeignChannelRoot(
-        string? extractDirectory,
-        string persistentExtractBase,
-        string localAppDataDirectory,
-        bool alreadyRelocated)
+    public static PlainBool ShouldRelaunchFromForeignChannelRoot(
+        PlainString extractDirectory,
+        PlainString persistentExtractBase,
+        PlainString localAppDataDirectory,
+        PlainBool alreadyRelocated)
     {
-        if (alreadyRelocated)
+        if (alreadyRelocated.Value)
         {
-            return false;
+            return PlainBool.False;
         }
 
-        if (string.IsNullOrWhiteSpace(extractDirectory) ||
-            string.IsNullOrWhiteSpace(persistentExtractBase) ||
-            string.IsNullOrWhiteSpace(localAppDataDirectory))
+        if (extractDirectory.IsNullOrWhiteSpace ||
+            persistentExtractBase.IsNullOrWhiteSpace ||
+            localAppDataDirectory.IsNullOrWhiteSpace)
         {
-            return false;
+            return PlainBool.False;
         }
 
-        var extract = Path.GetFullPath(extractDirectory);
-        var persistent = Path.GetFullPath(persistentExtractBase);
+        var extract = Path.GetFullPath(extractDirectory.Value);
+        var persistent = Path.GetFullPath(persistentExtractBase.Value);
         if (extract.StartsWith(persistent, StringComparison.OrdinalIgnoreCase))
         {
-            return false;
+            return PlainBool.False;
         }
 
-        var localAppData = Path.GetFullPath(localAppDataDirectory);
+        var localAppData = Path.GetFullPath(localAppDataDirectory.Value);
         if (!extract.StartsWith(localAppData, StringComparison.OrdinalIgnoreCase))
         {
-            return false;
+            return PlainBool.False;
         }
 
         var relative = extract[localAppData.Length..]
@@ -107,29 +109,30 @@ public static class BundleExtractPolicy
         var firstSegment = relative.Split(
             new[] { Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar }, 2)[0];
 
-        return firstSegment.StartsWith(ChannelIdentity.BaseAppName, StringComparison.OrdinalIgnoreCase)
-               && relative.Contains("bundle-cache", StringComparison.OrdinalIgnoreCase);
+        return PlainBool.From(
+            firstSegment.StartsWith(ChannelIdentity.BaseAppName, StringComparison.OrdinalIgnoreCase)
+            && relative.Contains("bundle-cache", StringComparison.OrdinalIgnoreCase));
     }
 
-    public static bool HasRelocateArg(IReadOnlyList<string> args)
+    public static PlainBool HasRelocateArg(IReadOnlyList<PlainString> args)
     {
         for (var i = 0; i < args.Count; i++)
         {
-            if (string.Equals(args[i], RelocateArg, StringComparison.OrdinalIgnoreCase))
+            if (args[i].EqualsOrdinalIgnoreCase(RelocateArg))
             {
-                return true;
+                return PlainBool.True;
             }
         }
 
-        return false;
+        return PlainBool.False;
     }
 
-    public static string[] ArgsWithoutRelocate(IReadOnlyList<string> args)
+    public static PlainString[] ArgsWithoutRelocate(IReadOnlyList<PlainString> args)
     {
-        var result = new List<string>(args.Count);
+        var result = new List<PlainString>(args.Count);
         for (var i = 0; i < args.Count; i++)
         {
-            if (!string.Equals(args[i], RelocateArg, StringComparison.OrdinalIgnoreCase))
+            if (!args[i].EqualsOrdinalIgnoreCase(RelocateArg))
             {
                 result.Add(args[i]);
             }

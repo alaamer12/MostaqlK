@@ -1,3 +1,6 @@
+using MostaqlK.Types.Brands;
+using MostaqlK.Types.Primitives;
+
 namespace MostaqlK.Services;
 
 /// <summary>
@@ -7,38 +10,41 @@ namespace MostaqlK.Services;
 /// </summary>
 public sealed class WorkerTelemetry
 {
-    public WorkerTelemetry(int index) => Index = index;
+    public WorkerTelemetry(NonNegativeInt index) => Index = index;
 
-    public int Index { get; }
+    public NonNegativeInt Index { get; }
 
     public WorkerState State { get; set; } = WorkerState.Idle;
 
-    public long? CurrentProjectId { get; set; }
+    public SiteProjectId? CurrentProjectId { get; set; }
 
-    public string CurrentProjectTitle { get; set; } = string.Empty;
+    public PlainString CurrentProjectTitle { get; set; } = PlainString.Empty;
 
     /// <summary>Set while the worker is processing; null once it finished.</summary>
-    public DateTimeOffset? ProcessingStartedAt { get; set; }
+    public UtcTimestamp? ProcessingStartedAt { get; set; }
 
-    public int CompletedCount { get; set; }
+    public NonNegativeInt CompletedCount { get; set; } = NonNegativeInt.Zero;
 
-    public int ErrorCount { get; set; }
+    public NonNegativeInt ErrorCount { get; set; } = NonNegativeInt.Zero;
 
     /// <summary>Duration of the most recently finished enrichment, in seconds.</summary>
-    public double LastProcessingSeconds { get; set; }
+    public NonNegativeDouble LastProcessingSeconds { get; set; } = NonNegativeDouble.Zero;
 
     /// <summary>Seconds spent on the current project, or the last one once idle.</summary>
-    public double ElapsedSeconds => ProcessingStartedAt is null
+    public NonNegativeDouble ElapsedSeconds => ProcessingStartedAt is null
         ? LastProcessingSeconds
-        : Math.Max(0, (DateTimeOffset.UtcNow - ProcessingStartedAt.Value).TotalSeconds);
+        : NonNegativeDouble.From(PlainDouble.From(
+            Math.Max(0, (DateTimeOffset.UtcNow - ProcessingStartedAt.Value.Primitive.Value).TotalSeconds)));
 
     /// <summary>Share of attempts that completed successfully (1.0 when nothing ran yet).</summary>
-    public double SuccessRate
+    public UnitIntervalDouble SuccessRate
     {
         get
         {
-            var total = CompletedCount + ErrorCount;
-            return total == 0 ? 1.0 : CompletedCount / (double)total;
+            var total = CompletedCount.Value + ErrorCount.Value;
+            return total == 0
+                ? UnitIntervalDouble.One
+                : UnitIntervalDouble.ClampFrom(FiniteDouble.From(PlainDouble.From(CompletedCount.Value / (double)total)));
         }
     }
 }

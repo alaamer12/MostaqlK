@@ -1,4 +1,6 @@
 using System.Text;
+using MostaqlK.Types.Brands;
+using MostaqlK.Types.Primitives;
 
 namespace MostaqlK.Infrastructure.Http;
 
@@ -33,26 +35,28 @@ public static class CookieParser
     /// The parse-only entry point the test harness and the pre-storage validation path use when a
     /// single source is all that exists. Public so it can be unit tested.
     /// </summary>
-    public static string? ParseFile(string raw) => ParseFile(raw, domain: null);
+    public static PlainString? ParseFile(PlainString raw) => ParseFile(raw, domain: null);
 
     /// <summary>
     /// Parses raw cookie-file text, keeping only cookies that belong to <paramref name="domain"/>
     /// when a Netscape domain column is present (subdomain-tolerant). Pass <c>null</c> to keep
     /// every row regardless of domain.
     /// </summary>
-    public static string? ParseFile(string raw, string? domain)
+    public static PlainString? ParseFile(PlainString raw, PlainString? domain)
     {
-        if (string.IsNullOrWhiteSpace(raw))
+        if (raw.IsNullOrWhiteSpace)
         {
             return null;
         }
+
+        var rawText = raw.Value;
 
         // Preserve insertion order but keep only the last value seen for a given name, which is
         // how a browser would resolve duplicate entries from a re-login.
         var jar = new Dictionary<string, string>(StringComparer.Ordinal);
         var order = new List<string>();
 
-        foreach (var line in raw.Split('\n'))
+        foreach (var line in rawText.Split('\n'))
         {
             var text = line.Trim().TrimEnd('\r');
             if (text.Length == 0 || text.StartsWith('#'))
@@ -60,7 +64,7 @@ public static class CookieParser
                 continue;
             }
 
-            foreach (var (name, value) in ParseLine(text, domain))
+            foreach (var (name, value) in ParseLine(text, domain?.Value))
             {
                 if (name.Length == 0 || IgnoredCookiePrefixes.Any(p => name.StartsWith(p, StringComparison.OrdinalIgnoreCase)))
                 {
@@ -89,7 +93,7 @@ public static class CookieParser
             }
             sb.Append(name).Append('=').Append(jar[name]);
         }
-        return sb.ToString();
+        return PlainString.From(sb.ToString());
     }
 
     private static IEnumerable<(string Name, string Value)> ParseLine(string text, string? domain)
@@ -151,15 +155,15 @@ public static class CookieParser
     /// Walks up from the current directory looking for <paramref name="fileName"/>. Development
     /// builds only, so a shipped app can never pick a session up off the filesystem.
     /// </summary>
-    public static string? FindUpwards(string fileName)
+    public static FilePathBrand? FindUpwards(PlainString fileName)
     {
         var dir = new DirectoryInfo(Directory.GetCurrentDirectory());
         while (dir is not null)
         {
-            var candidate = Path.Combine(dir.FullName, fileName);
+            var candidate = Path.Combine(dir.FullName, fileName.Value);
             if (File.Exists(candidate))
             {
-                return candidate;
+                return FilePathBrand.From(PlainString.From(candidate));
             }
             dir = dir.Parent;
         }

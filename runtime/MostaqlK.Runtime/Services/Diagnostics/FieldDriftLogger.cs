@@ -8,6 +8,7 @@ using MostaqlK.Core.Conventions;
 using MostaqlK.Core.Platform;
 using MostaqlK.Core.Primitives;
 using MostaqlK.Types.Brands;
+using MostaqlK.Types.Primitives;
 
 namespace MostaqlK.Services.Diagnostics;
 
@@ -15,11 +16,32 @@ namespace MostaqlK.Services.Diagnostics;
 /// Configuration for <see cref="FieldDriftLogger"/> size rotation, daily segment cap,
 /// retention window, and bounded channel capacity.
 /// </summary>
-public sealed record FieldDriftLoggerOptions(
-    int MaxFileBytes = 5 * 1024 * 1024,
-    int MaxFilesPerDay = 20,
-    int RetentionDays = 7,
-    int ChannelCapacity = 4096);
+public sealed record FieldDriftLoggerOptions
+{
+    public static PositiveInt DefaultMaxBytesPerFile { get; } = PositiveInt.From(PlainInt.From(5 * 1024 * 1024));
+    public static PositiveInt DefaultMaxFilesPerDay { get; } = PositiveInt.From(PlainInt.From(20));
+    public static PositiveInt DefaultRetentionDays { get; } = PositiveInt.From(PlainInt.From(7));
+    public static PositiveInt DefaultChannelCapacity { get; } = PositiveInt.From(PlainInt.From(4096));
+
+    public PositiveInt MaxBytesPerFile { get; init; } = DefaultMaxBytesPerFile;
+    public PositiveInt MaxFilesPerDay { get; init; } = DefaultMaxFilesPerDay;
+    public PositiveInt RetentionDays { get; init; } = DefaultRetentionDays;
+    public PositiveInt ChannelCapacity { get; init; } = DefaultChannelCapacity;
+
+    public FieldDriftLoggerOptions() { }
+
+    public FieldDriftLoggerOptions(
+        PositiveInt? maxBytesPerFile = null,
+        PositiveInt? maxFilesPerDay = null,
+        PositiveInt? retentionDays = null,
+        PositiveInt? channelCapacity = null)
+    {
+        MaxBytesPerFile = maxBytesPerFile ?? DefaultMaxBytesPerFile;
+        MaxFilesPerDay = maxFilesPerDay ?? DefaultMaxFilesPerDay;
+        RetentionDays = retentionDays ?? DefaultRetentionDays;
+        ChannelCapacity = channelCapacity ?? DefaultChannelCapacity;
+    }
+}
 
 /// <summary>
 /// Dedicated asynchronous JSONL logger for schema-drift and unrecoverable field-parse events
@@ -68,27 +90,17 @@ public sealed class FieldDriftLogger : IAsyncDisposable
     /// <c>{baseLogsDir}/drift/{yyyy-MM-dd}/field-drift-001.jsonl</c>.
     /// </summary>
     public FieldDriftLogger(
-        string baseLogsDir,
+        FilePathBrand baseLogsDir,
         FieldDriftLoggerOptions? options = null,
         TimeProvider? clock = null)
     {
-        if (Presence.IsBlank(baseLogsDir))
-        {
-            throw new ArgumentException("Base logs directory must be non-blank.", nameof(baseLogsDir));
-        }
-
         _options = options ?? new FieldDriftLoggerOptions();
-        ArgumentOutOfRangeException.ThrowIfLessThanOrEqual(_options.MaxFileBytes, 0, nameof(options));
-        ArgumentOutOfRangeException.ThrowIfLessThanOrEqual(_options.MaxFilesPerDay, 0, nameof(options));
-        ArgumentOutOfRangeException.ThrowIfLessThanOrEqual(_options.RetentionDays, 0, nameof(options));
-        ArgumentOutOfRangeException.ThrowIfLessThanOrEqual(_options.ChannelCapacity, 0, nameof(options));
-
         _clock = clock ?? TimeProvider.System;
-        _driftRootDir = Path.Combine(baseLogsDir, "drift");
+        _driftRootDir = Path.Combine(baseLogsDir.Primitive.Value, "drift");
 
         TryPurgeOldDirectories(_clock.GetUtcNow().UtcDateTime);
 
-        var channelOptions = new BoundedChannelOptions(_options.ChannelCapacity)
+        var channelOptions = new BoundedChannelOptions(_options.ChannelCapacity.Value)
         {
             FullMode = BoundedChannelFullMode.DropOldest,
             SingleReader = true,
@@ -102,47 +114,47 @@ public sealed class FieldDriftLogger : IAsyncDisposable
     /// <summary>
     /// Number of queued lineage items evicted because the bounded channel reached capacity.
     /// </summary>
-    public long DroppedCount => Interlocked.Read(ref _droppedCount);
+    public NonNegativeLong DroppedCount => NonNegativeLong.From(PlainLong.From(Interlocked.Read(ref _droppedCount)));
 
     /// <summary>
     /// Number of drift records successfully written to disk.
     /// </summary>
-    public long WrittenCount => Interlocked.Read(ref _writtenCount);
+    public NonNegativeLong WrittenCount => NonNegativeLong.From(PlainLong.From(Interlocked.Read(ref _writtenCount)));
 
     /// <summary>
     /// Number of drift records suppressed after reaching <see cref="FieldDriftLoggerOptions.MaxFilesPerDay"/>.
     /// </summary>
-    public long OverflowSuppressedCount => Interlocked.Read(ref _overflowSuppressedCount);
+    public NonNegativeLong OverflowSuppressedCount => NonNegativeLong.From(PlainLong.From(Interlocked.Read(ref _overflowSuppressedCount)));
 
     /// <summary>
     /// Enqueues <paramref name="lineage"/> when <see cref="FieldLineage.RequiresDriftLog"/> is
     /// <see langword="true"/>; skips <see cref="FieldQualityStatus.Valid"/> and
     /// <see cref="FieldQualityStatus.Absent"/> records without blocking.
     /// </summary>
-    public bool TryRecord(FieldLineage lineage)
+    public PlainBool TryRecord(FieldLineage lineage)
     {
         ArgumentNullException.ThrowIfNull(lineage);
 
-        if (!lineage.RequiresDriftLog)
+        if (!lineage.RequiresDriftLog.Value)
         {
-            return false;
+            return PlainBool.False;
         }
 
         lock (_enqueueLock)
         {
             if (_disposed != 0)
             {
-                return false;
+                return PlainBool.False;
             }
 
             Interlocked.Increment(ref _enqueuedCount);
             if (!_channel.Writer.TryWrite(lineage))
             {
                 Interlocked.Increment(ref _settledCount);
-                return false;
+                return PlainBool.False;
             }
 
-            return true;
+            return PlainBool.True;
         }
     }
 
@@ -265,26 +277,26 @@ public sealed class FieldDriftLogger : IAsyncDisposable
 
         var entry = new DriftLogEntry(
             lineage.Source.ToString(),
-            lineage.SiteProjectId,
-            lineage.FieldKey,
-            lineage.ExpectedShape,
-            lineage.ObservedShape,
-            lineage.ExtractionPath,
-            lineage.NormalizerVersion,
+            lineage.SiteProjectId.Primitive.Value,
+            lineage.FieldKey.ToString(),
+            lineage.ExpectedShape.Value,
+            lineage.ObservedShape.Value,
+            lineage.ExtractionPathKind.ToString(),
+            lineage.NormalizerVersion.ToString(),
             lineage.QualityStatus.ToString(),
-            Presence.NullIfBlank(lineage.FailureCode),
-            Presence.NullIfBlank(lineage.Note),
-            FieldLineage.SanitizeSnippet(lineage.RawSnippet),
-            CanonicalTimestamp.FormatUtc(lineage.ObservedAtUtc));
+            Presence.NullIfBlank(PlainString.From(lineage.TypedFailureCode?.ToString()))?.Value,
+            Presence.NullIfBlank(PlainString.From(lineage.Note?.ToString()))?.Value,
+            FieldLineage.SanitizeSnippet(lineage.RawSnippet)?.Value,
+            CanonicalTimestamp.FormatUtc(lineage.ObservedAtUtc.Primitive));
 
         string jsonLine = JsonSerializer.Serialize(entry, JsonOptions) + "\n";
         int incomingBytes = Utf8NoBom.GetByteCount(jsonLine);
 
-        while (_currentFileBytes > 0 && _currentFileBytes + incomingBytes > _options.MaxFileBytes)
+        while (_currentFileBytes > 0 && _currentFileBytes + incomingBytes > _options.MaxBytesPerFile.Value)
         {
             CloseActiveWriterSafe();
             _currentSegmentIndex++;
-            if (_currentSegmentIndex > _options.MaxFilesPerDay)
+            if (_currentSegmentIndex > _options.MaxFilesPerDay.Value)
             {
                 _dayOverflowed = true;
                 Interlocked.Increment(ref _overflowSuppressedCount);
@@ -331,9 +343,9 @@ public sealed class FieldDriftLogger : IAsyncDisposable
             }
         }
 
-        if (highestExisting > _options.MaxFilesPerDay)
+        if (highestExisting > _options.MaxFilesPerDay.Value)
         {
-            _currentSegmentIndex = _options.MaxFilesPerDay + 1;
+            _currentSegmentIndex = _options.MaxFilesPerDay.Value + 1;
             _dayOverflowed = true;
             return;
         }
@@ -413,7 +425,10 @@ public sealed class FieldDriftLogger : IAsyncDisposable
         try
         {
             Directory.CreateDirectory(_driftRootDir);
-            LogDirectoryPurger.Purge(_driftRootDir, _options.RetentionDays, utcNow);
+            LogDirectoryPurger.Purge(
+                FilePathBrand.From(PlainString.From(_driftRootDir)),
+                _options.RetentionDays,
+                UtcTimestamp.From(UtcInstant.From(new DateTimeOffset(DateTime.SpecifyKind(utcNow, DateTimeKind.Utc)))));
         }
         catch
         {

@@ -1,3 +1,5 @@
+using MostaqlK.Types.Brands;
+
 namespace MostaqlK.Sources.Nafezly.Parsing;
 
 /// <summary>
@@ -7,11 +9,17 @@ namespace MostaqlK.Sources.Nafezly.Parsing;
 /// </summary>
 public sealed class NafezlyParseException : Exception
 {
-    public NafezlyParseException(string message) : base(message)
+    public FailureCode Code { get; }
+
+    public NafezlyParseException(FailureCode code, DiagnosticMessage message)
+        : base(message.Primitive.Value)
     {
+        Code = code;
     }
 
-    public NafezlyParseException(string message, Exception innerException) : base(message, innerException)
+    public NafezlyParseException(FailureCode code, DiagnosticMessage message, Exception innerException)
+        : base(message.Primitive.Value, innerException)
     {
+        Code = code;
     }
 }

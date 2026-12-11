@@ -41,7 +41,7 @@ public partial class ProjectDetailsPage : ContentPage
     protected override async void OnAppearing()
     {
         base.OnAppearing();
-        MostaqlK.Services.Diagnostics.FeedTrace.Log("Details", "appear", new
+        MostaqlK.Services.Diagnostics.FeedTrace.Log(PlainString.From("Details"), PlainString.From("appear"), new
         {
             source = SourceIdParam ?? "default",
             projectId = ProjectId ?? "(none)",
@@ -53,9 +53,9 @@ public partial class ProjectDetailsPage : ContentPage
         if (string.IsNullOrWhiteSpace(ProjectId))
         {
             var newest = await _projectRepository.GetNewestProjectIdAsync(source);
-            if (!newest.IsOk)
+            if (!newest.IsOk.Value)
             {
-                _viewModel.SetError(newest.Error.ExternalMessage);
+                _viewModel.SetError(PlainString.From(newest.Error.ExternalMessage.Value));
             }
             else if (newest.Value is SourceProjectId newestId)
             {
@@ -63,16 +63,16 @@ public partial class ProjectDetailsPage : ContentPage
             }
             else
             {
-                _viewModel.SetError("لا توجد مشاريع محفوظة لعرضها.");
+                _viewModel.SetError(PlainString.From("لا توجد مشاريع محفوظة لعرضها."));
             }
         }
         else if (long.TryParse(ProjectId, out var projectId) && projectId > 0)
         {
-            await _viewModel.LoadAsync(new SourceProjectId(source, projectId));
+            await _viewModel.LoadAsync(new SourceProjectId(source, SiteProjectId.From(PlainLong.From(projectId))));
         }
         else
         {
-            _viewModel.SetError("معرّف المشروع غير صالح.");
+            _viewModel.SetError(PlainString.From("معرّف المشروع غير صالح."));
         }
     }
 }

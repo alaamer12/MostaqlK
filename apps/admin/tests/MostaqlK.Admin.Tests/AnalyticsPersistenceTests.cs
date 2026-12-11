@@ -7,6 +7,7 @@ using MostaqlK.Core.Sources;
 using MostaqlK.Infrastructure.Database;
 using MostaqlK.Sources.Mostaql;
 using MostaqlK.Types.Brands;
+using MostaqlK.Types.Primitives;
 
 namespace MostaqlK.Admin.Tests;
 
@@ -20,12 +21,12 @@ public sealed class AnalyticsPersistenceTests : IDisposable
     public async Task Legacy_outbox_is_migrated_without_data_loss_and_backfilled_for_incremental_projection()
     {
         var options = new AdminOptions { DataRoot = _root };
-        var factory = new SqliteConnectionFactory(options.LiveDatabasePath, ensureSchema: false);
+        var factory = new SqliteConnectionFactory(FilePathBrand.From(PlainString.From(options.LiveDatabasePath)), ensureSchema: false);
         await AdminSchemaInstaller.InstallAsync(factory);
         await DowngradeOutboxShapeAsync(factory);
 
         var registry = new SourceRegistry([MostaqlSource.Instance]);
-        var projectId = registry.ToInternalId(new SourceProjectId(SourceId.Mostaql, 701));
+        var projectId = registry.ToInternalProjectId(new SourceProjectId(SourceId.Mostaql, SiteProjectId.From(PlainLong.From(701)))).Primitive.Value;
         using (var sqlite = factory.CreateConnection())
         {
             using var command = sqlite.CreateCommand();
@@ -61,14 +62,14 @@ public sealed class AnalyticsPersistenceTests : IDisposable
         var projection = new DuckDbAnalyticsProjection(
             factory,
             options,
-            new AnalyticsOperationLog(_root),
-            new AnalyticsResourceProbe(_root));
+            new AnalyticsOperationLog(FilePathBrand.From(PlainString.From(_root))),
+            new AnalyticsResourceProbe(FilePathBrand.From(PlainString.From(_root))));
         using (projection)
         {
             var refreshed = await projection.RefreshAsync();
-            Assert.True(refreshed.IsOk, refreshed.IsError ? refreshed.Error.ToString() : null);
-            Assert.Equal(1, refreshed.Value.ProjectedProjects);
-            Assert.Equal(1, refreshed.Value.ProjectedObservations);
+            Assert.True(refreshed.IsOk.Value, refreshed.IsError.Value ? refreshed.Error.ToString() : null);
+            Assert.Equal(1L, refreshed.Value.ProjectedProjects.Value);
+            Assert.Equal(1L, refreshed.Value.ProjectedObservations.Value);
         }
 
         Assert.Equal(0L, Convert.ToInt64(await ScalarAsync(factory,
@@ -84,10 +85,10 @@ public sealed class AnalyticsPersistenceTests : IDisposable
     public async Task Snapshot_and_outbox_writes_roll_back_together()
     {
         var options = new AdminOptions { DataRoot = _root };
-        var factory = new SqliteConnectionFactory(options.LiveDatabasePath, ensureSchema: false);
+        var factory = new SqliteConnectionFactory(FilePathBrand.From(PlainString.From(options.LiveDatabasePath)), ensureSchema: false);
         await AdminSchemaInstaller.InstallAsync(factory);
         var registry = new SourceRegistry([MostaqlSource.Instance]);
-        var projectId = registry.ToInternalId(new SourceProjectId(SourceId.Mostaql, 702));
+        var projectId = registry.ToInternalProjectId(new SourceProjectId(SourceId.Mostaql, SiteProjectId.From(PlainLong.From(702)))).Primitive.Value;
         using (var sqlite = factory.CreateConnection())
         {
             using var command = sqlite.CreateCommand();
@@ -135,10 +136,10 @@ public sealed class AnalyticsPersistenceTests : IDisposable
     public async Task Incremental_projection_updates_current_facts_relations_and_deletes()
     {
         var options = new AdminOptions { DataRoot = _root };
-        var factory = new SqliteConnectionFactory(options.LiveDatabasePath, ensureSchema: false);
+        var factory = new SqliteConnectionFactory(FilePathBrand.From(PlainString.From(options.LiveDatabasePath)), ensureSchema: false);
         await AdminSchemaInstaller.InstallAsync(factory);
         var registry = new SourceRegistry([MostaqlSource.Instance]);
-        var projectId = registry.ToInternalId(new SourceProjectId(SourceId.Mostaql, 703));
+        var projectId = registry.ToInternalProjectId(new SourceProjectId(SourceId.Mostaql, SiteProjectId.From(PlainLong.From(703)))).Primitive.Value;
         using (var sqlite = factory.CreateConnection())
         {
             using var command = sqlite.CreateCommand();
@@ -162,12 +163,12 @@ public sealed class AnalyticsPersistenceTests : IDisposable
         using var projection = new DuckDbAnalyticsProjection(
             factory,
             options,
-            new AnalyticsOperationLog(_root),
-            new AnalyticsResourceProbe(_root));
+            new AnalyticsOperationLog(FilePathBrand.From(PlainString.From(_root))),
+            new AnalyticsResourceProbe(FilePathBrand.From(PlainString.From(_root))));
         var first = await projection.RefreshAsync();
-        Assert.True(first.IsOk, first.IsError ? first.Error.ToString() : null);
-        Assert.Equal(1, first.Value.ProjectedProjects);
-        Assert.Equal(1, first.Value.ProjectedObservations);
+        Assert.True(first.IsOk.Value, first.IsError.Value ? first.Error.ToString() : null);
+        Assert.Equal(1L, first.Value.ProjectedProjects.Value);
+        Assert.Equal(1L, first.Value.ProjectedObservations.Value);
 
         using (var sqlite = factory.CreateConnection())
         {
@@ -181,19 +182,19 @@ public sealed class AnalyticsPersistenceTests : IDisposable
         }
 
         var second = await projection.RefreshAsync();
-        Assert.True(second.IsOk, second.IsError ? second.Error.ToString() : null);
-        Assert.Equal(1, second.Value.ProjectedProjects);
-        Assert.Equal(1, second.Value.ProjectedObservations);
+        Assert.True(second.IsOk.Value, second.IsError.Value ? second.Error.ToString() : null);
+        Assert.Equal(1L, second.Value.ProjectedProjects.Value);
+        Assert.Equal(1L, second.Value.ProjectedObservations.Value);
         var projects = await projection.QueryRowsAsync(
-            "SELECT title FROM projection_projects WHERE source_id = 'mostaql' AND project_key = 'mostaql:703';",
-            [], 1);
-        Assert.True(projects.IsOk, projects.IsError ? projects.Error.ToString() : null);
-        Assert.Equal("After incremental update", Assert.Single(projects.Value).Text("title"));
+            NonEmptyString.From(PlainString.From("SELECT title FROM projection_projects WHERE source_id = 'mostaql' AND project_key = 'mostaql:703';")),
+            [], PositiveInt.From(PlainInt.From(1)));
+        Assert.True(projects.IsOk.Value, projects.IsError.Value ? projects.Error.ToString() : null);
+        Assert.Equal("After incremental update", Assert.Single(projects.Value).Text(NonEmptyString.From(PlainString.From("title"))).Value);
         var skills = await projection.QueryRowsAsync(
-            "SELECT skill_name FROM projection_project_skills WHERE source_id = 'mostaql' AND project_key = 'mostaql:703';",
-            [], 10);
-        Assert.True(skills.IsOk, skills.IsError ? skills.Error.ToString() : null);
-        Assert.Equal("Incremental skill", Assert.Single(skills.Value).Text("skill_name"));
+            NonEmptyString.From(PlainString.From("SELECT skill_name FROM projection_project_skills WHERE source_id = 'mostaql' AND project_key = 'mostaql:703';")),
+            [], PositiveInt.From(PlainInt.From(10)));
+        Assert.True(skills.IsOk.Value, skills.IsError.Value ? skills.Error.ToString() : null);
+        Assert.Equal("Incremental skill", Assert.Single(skills.Value).Text(NonEmptyString.From(PlainString.From("skill_name"))).Value);
 
         using (var sqlite = factory.CreateConnection())
         {
@@ -208,9 +209,9 @@ public sealed class AnalyticsPersistenceTests : IDisposable
         }
 
         var third = await projection.RefreshAsync();
-        Assert.True(third.IsOk, third.IsError ? third.Error.ToString() : null);
-        Assert.Equal(0, third.Value.ProjectedProjects);
-        Assert.Equal(0, third.Value.ProjectedObservations);
+        Assert.True(third.IsOk.Value, third.IsError.Value ? third.Error.ToString() : null);
+        Assert.Equal(0L, third.Value.ProjectedProjects.Value);
+        Assert.Equal(0L, third.Value.ProjectedObservations.Value);
         Assert.Equal(0L, Convert.ToInt64(await ScalarAsync(factory,
             "SELECT COUNT(*) FROM ingestion_outbox WHERE processed_at IS NULL;")));
     }

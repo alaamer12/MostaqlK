@@ -1,4 +1,5 @@
 using System.Reflection;
+using MostaqlK.Types.Primitives;
 
 namespace MostaqlK.UI.DesignSystem;
 
@@ -94,8 +95,8 @@ public partial class PressableEffect
 
         // Modern elegant hover color: slightly lighter in dark, slightly darker in light
         var defaultHover = Application.Current?.RequestedTheme == AppTheme.Dark
-            ? Tokens.ThemeTokens.Get("OverlayLight") // Subtle light overlay for dark theme
-            : Tokens.ThemeTokens.Get("OverlayDark"); // Very subtle dark overlay for light theme
+            ? Tokens.ThemeTokens.Get(PlainString.From("OverlayLight")) // Subtle light overlay for dark theme
+            : Tokens.ThemeTokens.Get(PlainString.From("OverlayDark")); // Very subtle dark overlay for light theme
 
         var highlight = HoverColor ?? defaultHover;
 

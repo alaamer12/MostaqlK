@@ -1,5 +1,7 @@
 using MostaqlK.Core;
 using MostaqlK.Core.Sources;
+using MostaqlK.Types.Brands;
+using MostaqlK.Types.Primitives;
 
 namespace MostaqlK.Services.Pipeline.WorkerPool;
 
@@ -9,11 +11,13 @@ namespace MostaqlK.Services.Pipeline.WorkerPool;
 /// </summary>
 public static class EnrichErrors
 {
-    public static DomainError MaxAttemptsExhausted(SourceProjectId projectId, int attempts, DomainError lastError) => new(
-        Code: "ENRICH-001",
-        InternalMessage: $"Project {projectId.Source.ToString()}/{projectId.ProjectId} failed enrichment after {attempts} attempts. Last error: {lastError.InternalMessage}",
-        ExternalMessage: "تعذر جلب تفاصيل المشروع بعد عدة محاولات.",
-        FixMessage: "تم حفظ المشروع كفشل نهائي في قائمة الانتظار؛ راجع سجل الأحداث قبل إعادة المحاولة.",
+    private static NonEmptyString Text(string value) => NonEmptyString.From(PlainString.From(value));
+
+    public static DomainError MaxAttemptsExhausted(SourceProjectId projectId, PositiveInt attempts, DomainError lastError) => new(
+        Code: Text("ENRICH-001"),
+        InternalMessage: Text($"Project {projectId.Source.ToString()}/{projectId.ProjectId} failed enrichment after {attempts.Value} attempts. Last error: {lastError.InternalMessage.Value}"),
+        ExternalMessage: Text("تعذر جلب تفاصيل المشروع بعد عدة محاولات."),
+        FixMessage: Text("تم حفظ المشروع كفشل نهائي في قائمة الانتظار؛ راجع سجل الأحداث قبل إعادة المحاولة."),
         Cause: lastError.Cause);
 
     /// <summary>
@@ -22,9 +26,19 @@ public static class EnrichErrors
     /// instead of ending its loop.
     /// </summary>
     public static DomainError Unexpected(SourceProjectId projectId, Exception cause) => new(
-        Code: "ENRICH-002",
-        InternalMessage: $"Unexpected exception while enriching project {projectId.Source.ToString()}/{projectId.ProjectId}: {cause.Message}",
-        ExternalMessage: "حدث خطأ غير متوقع أثناء معالجة أحد المشاريع.",
-        FixMessage: "تم حفظ المشروع كمحاولة قابلة لإعادة التشغيل؛ راجع سجل الأحداث للتفاصيل.",
+        Code: Text("ENRICH-002"),
+        InternalMessage: Text($"Unexpected exception while enriching project {projectId.Source.ToString()}/{projectId.ProjectId}: {cause.Message}"),
+        ExternalMessage: Text("حدث خطأ غير متوقع أثناء معالجة أحد المشاريع."),
+        FixMessage: Text("تم حفظ المشروع كمحاولة قابلة لإعادة التشغيل؛ راجع سجل الأحداث للتفاصيل."),
+        Cause: cause);
+
+    /// <summary>
+    /// An exception escaping pool startup for <paramref name="source"/>.
+    /// </summary>
+    public static DomainError Unexpected(SourceId source, Exception cause) => new(
+        Code: Text("ENRICH-002"),
+        InternalMessage: Text($"Unexpected exception in enrichment worker pool for '{source}': {cause.Message}"),
+        ExternalMessage: Text("حدث خطأ غير متوقع أثناء تشغيل معالجة المشاريع."),
+        FixMessage: Text("راجع سجل الأحداث للتفاصيل."),
         Cause: cause);
 }

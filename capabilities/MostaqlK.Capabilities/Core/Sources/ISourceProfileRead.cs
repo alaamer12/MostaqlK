@@ -1,5 +1,6 @@
 using MostaqlK.Core.Sources;
 using MostaqlK.Types.Brands;
+using MostaqlK.Types.Primitives;
 
 namespace MostaqlK.Core.Sources;
 
@@ -24,12 +25,12 @@ namespace MostaqlK.Core.Sources;
 /// <param name="PagesRead">How many of the pages this source's read spans completed. Mostaql answers in
 /// one page; a source that needs four reports four, and a partial read is visible as such.</param>
 public sealed record ProfileReadResult(
-    bool Ok,
-    IReadOnlyDictionary<string, string?> Fields,
-    string? ErrorKind,
-    int? HttpStatus,
-    long? BodyBytes,
-    int? PagesRead)
+    PlainBool Ok,
+    IReadOnlyDictionary<ProfileCanonKey, PlainString?> Fields,
+    ProfileReadErrorKind? ErrorKind,
+    HttpStatusCodeValue? HttpStatus,
+    ByteSize? BodyBytes,
+    PositiveInt? PagesRead)
 {
     /// <summary>Nothing to record: the read was not attempted because there was nothing to read it
     /// <i>as</i> (no username or no session stored). Deliberately distinct from a failed attempt, so a
@@ -50,24 +51,33 @@ public sealed record ProfileReadResult(
     /// </summary>
     public MostaqlK.Models.ProfileSnapshot ToSnapshot(SourceId source)
     {
-        var fieldsJson = Ok && Fields.Count > 0 ? SerializeFields(Fields) : null;
+        var fieldsJson = Ok.Value && Fields.Count > 0 ? SerializeFields(Fields) : null;
+        bool isOk = Ok.Value && fieldsJson is not null;
 
         return new MostaqlK.Models.ProfileSnapshot(
-            Id: 0,
+            Id: default,
             Source: source,
-            Ok: Ok && fieldsJson is not null,
-            FieldsJson: fieldsJson,
-            ErrorKind: Ok && fieldsJson is not null ? null : ErrorKind ?? "parse_empty",
+            Ok: PlainBool.From(isOk),
+            FieldsJson: fieldsJson is null ? null : PlainString.From(fieldsJson),
+            ErrorKind: isOk ? null : (ErrorKind ?? ProfileReadErrorKind.ParseEmpty),
             HttpStatus: HttpStatus,
             BodyBytes: BodyBytes,
-            PagesRead: PagesRead,
-            CrawledAt: System.DateTimeOffset.UtcNow);
+            PagesRead: PagesRead is { } pages ? (NonNegativeInt)pages : null,
+            CrawledAt: UtcTimestamp.Now());
     }
 
     /// <summary>Canon-keyed values in the derived shape manual entry produces (R1.6), so the two
     /// writers are indistinguishable to the reader. Arabic text round-trips through escaped JSON.</summary>
-    private static string SerializeFields(IReadOnlyDictionary<string, string?> fields)
-        => System.Text.Json.JsonSerializer.Serialize(new Dictionary<string, string?>(fields, StringComparer.Ordinal));
+    private static string SerializeFields(IReadOnlyDictionary<ProfileCanonKey, PlainString?> fields)
+    {
+        var raw = new Dictionary<string, string?>(fields.Count, StringComparer.Ordinal);
+        foreach (var pair in fields)
+        {
+            raw[pair.Key.ToString()] = pair.Value?.Value;
+        }
+
+        return System.Text.Json.JsonSerializer.Serialize(raw);
+    }
 }
 
 /// <summary>

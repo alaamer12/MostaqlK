@@ -1,3 +1,6 @@
+using MostaqlK.Types.Brands;
+using MostaqlK.Types.Primitives;
+
 namespace MostaqlK.Core.Sources;
 
 /// <summary>
@@ -57,15 +60,15 @@ public enum SettingsHintTone { Muted, Brand, Success }
 /// and the settings page renders whatever the composed list contains with zero shared-UI edits.
 /// </summary>
 public sealed record SettingsDescriptor(
-    string Key,
+    SettingKey Key,
     SettingsShape Shape,
     SettingsScope Scope,
-    string LabelAr,
-    string Section,
-    int Order)
+    NonEmptyString LabelAr,
+    NonEmptyString Section,
+    NonNegativeInt Order)
 {
-    public string? HintAr { get; init; }
-    public string? PlaceholderAr { get; init; }
+    public NonEmptyString? HintAr { get; init; }
+    public NonEmptyString? PlaceholderAr { get; init; }
 
     /// <summary>Paint of <see cref="HintAr"/> — neutral note, auto-clamp notice, or saved-session success.</summary>
     public SettingsHintTone HintTone { get; init; } = SettingsHintTone.Muted;
@@ -74,16 +77,16 @@ public sealed record SettingsDescriptor(
     /// Text of the row's primary control when it is not the row label: the ActionButton's button,
     /// the LinkOut's link, the FilePicker's browse button, the CookieEditor's upload button.
     /// </summary>
-    public string? ActionLabelAr { get; init; }
+    public NonEmptyString? ActionLabelAr { get; init; }
 
     /// <summary>Text of the secondary, link-styled control next to the primary one (إلغاء الربط، تغيير…).</summary>
-    public string? SecondaryLabelAr { get; init; }
+    public NonEmptyString? SecondaryLabelAr { get; init; }
 
     /// <summary>
     /// <c>AppIconGlyph</c> name for the shapes that carry an icon (a section header's plug/sliders
     /// mark). Data, because which mark a section wears is a design fact the renderer must not own.
     /// </summary>
-    public string? IconName { get; init; }
+    public NonEmptyString? IconName { get; init; }
 
     /// <summary>
     /// AutomationIds for the extra controls a composite shape builds (the cookie editor's paste
@@ -91,14 +94,14 @@ public sealed record SettingsDescriptor(
     /// always used — they live here because a composite's control set is descriptor data, and the
     /// renderer must not hardcode either the names or a derivation of them.
     /// </summary>
-    public IReadOnlyDictionary<string, string>? ControlAutomationIds { get; init; }
+    public IReadOnlyDictionary<NonEmptyString, NonEmptyString>? ControlAutomationIds { get; init; }
 
     /// <summary>Unit rendered after a numeric/text value (ثانية، طلب/دقيقة…).</summary>
-    public string? UnitAr { get; init; }
+    public NonEmptyString? UnitAr { get; init; }
 
-    public int? Min { get; init; }
-    public int? Max { get; init; }
-    public int Step { get; init; } = 1;
+    public NonNegativeInt? Min { get; init; }
+    public PositiveInt? Max { get; init; }
+    public PositiveInt Step { get; init; } = PositiveInt.From(PlainInt.From(1));
 
     /// <summary>Choices for EnumPicker/SegmentedButtons/MultiChoiceChips (Value + Arabic label).</summary>
     public IReadOnlyList<FilterFacetOption>? Options { get; init; }
@@ -107,28 +110,28 @@ public sealed record SettingsDescriptor(
     public SettingsValidationKind Validation { get; init; } = SettingsValidationKind.None;
 
     /// <summary>Error template; {0}=min, {1}=max, {2}=offending value.</summary>
-    public string? ErrorAr { get; init; }
+    public NonEmptyString? ErrorAr { get; init; }
 
-    public string? DefaultLiteral { get; init; }
+    public PlainString? DefaultLiteral { get; init; }
     public DefaultFact DefaultFrom { get; init; } = DefaultFact.None;
 
     /// <summary>Windows AutomationId (the UI tests' selectors).</summary>
-    public string AutomationId { get; init; } = "";
+    public PlainString AutomationId { get; init; } = PlainString.Empty;
 
     /// <summary>Mobile AutomationId; the two platforms' historical names do not follow one rule.</summary>
-    public string? AutomationIdMobile { get; init; }
+    public NonEmptyString? AutomationIdMobile { get; init; }
 
-    public bool Visible { get; init; } = true;
+    public PlainBool Visible { get; init; } = PlainBool.True;
 
     /// <summary>
     /// Named condition evaluated against the live <see cref="ISourceDescriptor"/>
     /// (e.g. NeedsSessionForFullEnrichment, HasSupervisedFlag, HasCurrencySuffix).
     /// Empty means always visible.
     /// </summary>
-    public string VisibilityFlag { get; init; } = "";
+    public PlainString VisibilityFlag { get; init; } = PlainString.Empty;
 
     /// <summary>Render the editable value LTR-isolated (URLs, cookie names, numbers).</summary>
-    public bool IsLtr { get; init; }
+    public PlainBool IsLtr { get; init; }
 
     /// <summary>
     /// <c>false</c> (the gallery default): the editable value sits in its own hairline field
@@ -137,12 +140,12 @@ public sealed record SettingsDescriptor(
     /// <c>settings.html</c> draws the same shape. The shipped page is bare because a bordered
     /// MAUI entry beside a 13px label both fights the typography and adds ~14px to every row.
     /// </summary>
-    public bool BareEditor { get; init; }
+    public PlainBool BareEditor { get; init; }
 
-    public bool IsPassword { get; init; }
+    public PlainBool IsPassword { get; init; }
 
     /// <summary>Action/stat rows bind a named command instead of a stored value.</summary>
-    public string? CommandName { get; init; }
+    public NonEmptyString? CommandName { get; init; }
 }
 
 /// <summary>
@@ -151,73 +154,73 @@ public sealed record SettingsDescriptor(
 /// just the cookie row's Arabic without touching the row's behavior. Contributing a complete
 /// <see cref="SettingsDescriptor"/> for the same key instead is a full replace.
 /// </summary>
-public sealed record SettingsDescriptorPatch(string Key)
+public sealed record SettingsDescriptorPatch(SettingKey Key)
 {
     public SettingsShape? Shape { get; init; }
     public SettingsScope? Scope { get; init; }
-    public string? LabelAr { get; init; }
-    public string? HintAr { get; init; }
-    public string? PlaceholderAr { get; init; }
+    public NonEmptyString? LabelAr { get; init; }
+    public NonEmptyString? HintAr { get; init; }
+    public NonEmptyString? PlaceholderAr { get; init; }
     public SettingsHintTone? HintTone { get; init; }
-    public string? ActionLabelAr { get; init; }
-    public string? SecondaryLabelAr { get; init; }
-    public string? IconName { get; init; }
-    public bool? BareEditor { get; init; }
-    public IReadOnlyDictionary<string, string>? ControlAutomationIds { get; init; }
-    public string? UnitAr { get; init; }
-    public int? Min { get; init; }
-    public int? Max { get; init; }
-    public int? Step { get; init; }
+    public NonEmptyString? ActionLabelAr { get; init; }
+    public NonEmptyString? SecondaryLabelAr { get; init; }
+    public NonEmptyString? IconName { get; init; }
+    public PlainBool? BareEditor { get; init; }
+    public IReadOnlyDictionary<NonEmptyString, NonEmptyString>? ControlAutomationIds { get; init; }
+    public NonEmptyString? UnitAr { get; init; }
+    public NonNegativeInt? Min { get; init; }
+    public PositiveInt? Max { get; init; }
+    public PositiveInt? Step { get; init; }
     public IReadOnlyList<FilterFacetOption>? Options { get; init; }
     public SettingsValueKind? Value { get; init; }
     public SettingsValidationKind? Validation { get; init; }
-    public string? ErrorAr { get; init; }
-    public string? DefaultLiteral { get; init; }
+    public NonEmptyString? ErrorAr { get; init; }
+    public PlainString? DefaultLiteral { get; init; }
     public DefaultFact? DefaultFrom { get; init; }
-    public string? AutomationId { get; init; }
-    public string? AutomationIdMobile { get; init; }
-    public bool? Visible { get; init; }
-    public string? VisibilityFlag { get; init; }
-    public bool? IsLtr { get; init; }
-    public bool? IsPassword { get; init; }
-    public string? CommandName { get; init; }
-    public string? Section { get; init; }
-    public int? Order { get; init; }
+    public PlainString? AutomationId { get; init; }
+    public NonEmptyString? AutomationIdMobile { get; init; }
+    public PlainBool? Visible { get; init; }
+    public PlainString? VisibilityFlag { get; init; }
+    public PlainBool? IsLtr { get; init; }
+    public PlainBool? IsPassword { get; init; }
+    public NonEmptyString? CommandName { get; init; }
+    public NonEmptyString? Section { get; init; }
+    public NonNegativeInt? Order { get; init; }
 
     /// <summary>Field names this patch sets — the catalog uses them to detect two same-specificity
     /// layers touching one field (a collision that must fail loudly, not resolve by order).</summary>
-    public IEnumerable<string> SetFields()
+    public IEnumerable<NonEmptyString> SetFields()
     {
-        if (Shape is not null) yield return nameof(Shape);
-        if (Scope is not null) yield return nameof(Scope);
-        if (LabelAr is not null) yield return nameof(LabelAr);
-        if (HintAr is not null) yield return nameof(HintAr);
-        if (PlaceholderAr is not null) yield return nameof(PlaceholderAr);
-        if (HintTone is not null) yield return nameof(HintTone);
-        if (ActionLabelAr is not null) yield return nameof(ActionLabelAr);
-        if (SecondaryLabelAr is not null) yield return nameof(SecondaryLabelAr);
-        if (IconName is not null) yield return nameof(IconName);
-        if (BareEditor is not null) yield return nameof(BareEditor);
-        if (ControlAutomationIds is not null) yield return nameof(ControlAutomationIds);
-        if (UnitAr is not null) yield return nameof(UnitAr);
-        if (Min is not null) yield return nameof(Min);
-        if (Max is not null) yield return nameof(Max);
-        if (Step is not null) yield return nameof(Step);
-        if (Options is not null) yield return nameof(Options);
-        if (Value is not null) yield return nameof(Value);
-        if (Validation is not null) yield return nameof(Validation);
-        if (ErrorAr is not null) yield return nameof(ErrorAr);
-        if (DefaultLiteral is not null) yield return nameof(DefaultLiteral);
-        if (DefaultFrom is not null) yield return nameof(DefaultFrom);
-        if (AutomationId is not null) yield return nameof(AutomationId);
-        if (AutomationIdMobile is not null) yield return nameof(AutomationIdMobile);
-        if (Visible is not null) yield return nameof(Visible);
-        if (VisibilityFlag is not null) yield return nameof(VisibilityFlag);
-        if (IsLtr is not null) yield return nameof(IsLtr);
-        if (IsPassword is not null) yield return nameof(IsPassword);
-        if (CommandName is not null) yield return nameof(CommandName);
-        if (Section is not null) yield return nameof(Section);
-        if (Order is not null) yield return nameof(Order);
+        if (Shape is not null) yield return NonEmptyString.From(PlainString.From(nameof(Shape)));
+        if (Scope is not null) yield return NonEmptyString.From(PlainString.From(nameof(Scope)));
+        if (LabelAr is not null) yield return NonEmptyString.From(PlainString.From(nameof(LabelAr)));
+        if (HintAr is not null) yield return NonEmptyString.From(PlainString.From(nameof(HintAr)));
+        if (PlaceholderAr is not null) yield return NonEmptyString.From(PlainString.From(nameof(PlaceholderAr)));
+        if (HintTone is not null) yield return NonEmptyString.From(PlainString.From(nameof(HintTone)));
+        if (ActionLabelAr is not null) yield return NonEmptyString.From(PlainString.From(nameof(ActionLabelAr)));
+        if (SecondaryLabelAr is not null) yield return NonEmptyString.From(PlainString.From(nameof(SecondaryLabelAr)));
+        if (IconName is not null) yield return NonEmptyString.From(PlainString.From(nameof(IconName)));
+        if (BareEditor is not null) yield return NonEmptyString.From(PlainString.From(nameof(BareEditor)));
+        if (ControlAutomationIds is not null) yield return NonEmptyString.From(PlainString.From(nameof(ControlAutomationIds)));
+        if (UnitAr is not null) yield return NonEmptyString.From(PlainString.From(nameof(UnitAr)));
+        if (Min is not null) yield return NonEmptyString.From(PlainString.From(nameof(Min)));
+        if (Max is not null) yield return NonEmptyString.From(PlainString.From(nameof(Max)));
+        if (Step is not null) yield return NonEmptyString.From(PlainString.From(nameof(Step)));
+        if (Options is not null) yield return NonEmptyString.From(PlainString.From(nameof(Options)));
+        if (Value is not null) yield return NonEmptyString.From(PlainString.From(nameof(Value)));
+        if (Validation is not null) yield return NonEmptyString.From(PlainString.From(nameof(Validation)));
+        if (ErrorAr is not null) yield return NonEmptyString.From(PlainString.From(nameof(ErrorAr)));
+        if (DefaultLiteral is not null) yield return NonEmptyString.From(PlainString.From(nameof(DefaultLiteral)));
+        if (DefaultFrom is not null) yield return NonEmptyString.From(PlainString.From(nameof(DefaultFrom)));
+        if (AutomationId is not null) yield return NonEmptyString.From(PlainString.From(nameof(AutomationId)));
+        if (AutomationIdMobile is not null) yield return NonEmptyString.From(PlainString.From(nameof(AutomationIdMobile)));
+        if (Visible is not null) yield return NonEmptyString.From(PlainString.From(nameof(Visible)));
+        if (VisibilityFlag is not null) yield return NonEmptyString.From(PlainString.From(nameof(VisibilityFlag)));
+        if (IsLtr is not null) yield return NonEmptyString.From(PlainString.From(nameof(IsLtr)));
+        if (IsPassword is not null) yield return NonEmptyString.From(PlainString.From(nameof(IsPassword)));
+        if (CommandName is not null) yield return NonEmptyString.From(PlainString.From(nameof(CommandName)));
+        if (Section is not null) yield return NonEmptyString.From(PlainString.From(nameof(Section)));
+        if (Order is not null) yield return NonEmptyString.From(PlainString.From(nameof(Order)));
     }
 
     public SettingsDescriptor ApplyTo(SettingsDescriptor baseDescriptor) => baseDescriptor with

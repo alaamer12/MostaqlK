@@ -1,3 +1,5 @@
+using MostaqlK.Types.Primitives;
+
 namespace MostaqlK.Core.Sources;
 
 /// <summary>
@@ -19,10 +21,10 @@ namespace MostaqlK.Core.Sources;
 /// <param name="HasOutcomeHistory">Past win/loss outcomes are available to feed the band win-rate factor (v4 C1).</param>
 /// <param name="HasWafTokenPath">Reaching this site's data needs a WAF token bootstrap (v4 R1.10) — a source fact, so the token decision stays module-side and never becomes a name check in shared HTTP.</param>
 public sealed record SourceCapabilities(
-    bool HasExecutorInfo,
-    bool HasSupervisedFlag,
-    bool NeedsSessionForFullEnrichment,
-    bool HasBidderRows = false,
-    bool HasOwnProfileRead = false,
-    bool HasOutcomeHistory = false,
-    bool HasWafTokenPath = false);
+    PlainBool HasExecutorInfo,
+    PlainBool HasSupervisedFlag,
+    PlainBool NeedsSessionForFullEnrichment,
+    PlainBool HasBidderRows = default,
+    PlainBool HasOwnProfileRead = default,
+    PlainBool HasOutcomeHistory = default,
+    PlainBool HasWafTokenPath = default);

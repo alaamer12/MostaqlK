@@ -2,6 +2,8 @@ using Dapper;
 using Microsoft.Data.Sqlite;
 using MostaqlK.Core;
 using MostaqlK.Models;
+using MostaqlK.Types.Brands;
+using MostaqlK.Types.Primitives;
 
 namespace MostaqlK.Infrastructure.Database;
 
@@ -15,12 +17,12 @@ public sealed class AssetRepository : IAssetRepository
         _connectionFactory = connectionFactory;
     }
 
-    [ErrorOutcome(ErrorOutcome.Handled, Label = "Query failure surfaced as Result<bool>.Err")]
-    public Task<Result<bool>> InsertAsync(Asset asset, CancellationToken cancellationToken = default) =>
+    [ErrorOutcome(ErrorOutcome.Handled, Label = "Query failure surfaced as Result<PlainBool>.Err")]
+    public Task<Result<PlainBool>> InsertAsync(Asset asset, CancellationToken cancellationToken = default) =>
         InsertAsync(asset, context: null, cancellationToken);
 
-    [ErrorOutcome(ErrorOutcome.Handled, Label = "Query failure surfaced as Result<bool>.Err")]
-    public async Task<Result<bool>> InsertAsync(Asset asset, DbWriteContext? context, CancellationToken cancellationToken = default)
+    [ErrorOutcome(ErrorOutcome.Handled, Label = "Query failure surfaced as Result<PlainBool>.Err")]
+    public async Task<Result<PlainBool>> InsertAsync(Asset asset, DbWriteContext? context, CancellationToken cancellationToken = default)
     {
         try
         {
@@ -36,27 +38,27 @@ public sealed class AssetRepository : IAssetRepository
                 VALUES
                     (@project_id, @file_name, @url, @raw_url, @local_path, @size_bytes, @extension, @requires_auth, @size_text);
                 """;
-            command.Parameters.AddWithValue("@project_id", asset.ProjectId);
-            command.Parameters.AddWithValue("@file_name", asset.FileName);
-            command.Parameters.AddWithValue("@url", asset.Url);
-            command.Parameters.AddWithValue("@raw_url", asset.RawUrl is null ? DBNull.Value : asset.RawUrl);
-            command.Parameters.AddWithValue("@local_path", asset.LocalPath is null ? DBNull.Value : asset.LocalPath);
-            command.Parameters.AddWithValue("@size_bytes", asset.SizeBytes is null ? DBNull.Value : asset.SizeBytes);
-            command.Parameters.AddWithValue("@extension", asset.Extension is null ? DBNull.Value : asset.Extension);
-            command.Parameters.AddWithValue("@requires_auth", asset.RequiresAuth ? 1 : 0);
-            command.Parameters.AddWithValue("@size_text", asset.SizeText is null ? DBNull.Value : asset.SizeText);
+            command.Parameters.AddWithValue("@project_id", asset.ProjectId.Primitive.Value);
+            command.Parameters.AddWithValue("@file_name", asset.FileName.Value);
+            command.Parameters.AddWithValue("@url", asset.Url is null ? DBNull.Value : asset.Url.Value.ToString());
+            command.Parameters.AddWithValue("@raw_url", asset.RawUrl is null ? DBNull.Value : asset.RawUrl.Value.Value);
+            command.Parameters.AddWithValue("@local_path", asset.LocalPath is null ? DBNull.Value : asset.LocalPath.Value.ToString());
+            command.Parameters.AddWithValue("@size_bytes", asset.SizeBytes is null ? DBNull.Value : asset.SizeBytes.Value.Primitive.Value);
+            command.Parameters.AddWithValue("@extension", asset.Extension is null ? DBNull.Value : asset.Extension.Value.ToString());
+            command.Parameters.AddWithValue("@requires_auth", asset.RequiresAuth.Value ? 1 : 0);
+            command.Parameters.AddWithValue("@size_text", asset.SizeText is null ? DBNull.Value : asset.SizeText.Value.Value);
 
             await command.ExecuteNonQueryAsync(cancellationToken);
-            return Result<bool>.Ok(true);
+            return Result<PlainBool>.Ok(PlainBool.True);
         }
         catch (SqliteException ex)
         {
-            return Result<bool>.Err(DatabaseErrors.QueryFailed(nameof(InsertAsync), ex));
+            return Result<PlainBool>.Err(DatabaseErrors.QueryFailed(PlainString.From(nameof(InsertAsync)), ex));
         }
     }
 
     [ErrorOutcome(ErrorOutcome.Handled, Label = "Query failure surfaced as Result.Err")]
-    public async Task<Result<IReadOnlyList<Asset>>> GetByProjectIdAsync(long projectId, CancellationToken cancellationToken = default)
+    public async Task<Result<IReadOnlyList<Asset>>> GetByProjectIdAsync(InternalProjectId projectId, CancellationToken cancellationToken = default)
     {
         try
         {
@@ -70,7 +72,7 @@ public sealed class AssetRepository : IAssetRepository
 
             var assets = new List<Asset>();
             var rows = await connection.QueryAsync<RowMaps.AssetRow>(
-                new CommandDefinition(sql, new { project_id = projectId }, cancellationToken: cancellationToken));
+                new CommandDefinition(sql, new { project_id = projectId.Primitive.Value }, cancellationToken: cancellationToken));
             foreach (var row in rows)
             {
                 assets.Add(row.ToAsset());
@@ -80,7 +82,7 @@ public sealed class AssetRepository : IAssetRepository
         }
         catch (SqliteException ex)
         {
-            return Result<IReadOnlyList<Asset>>.Err(DatabaseErrors.QueryFailed(nameof(GetByProjectIdAsync), ex));
+            return Result<IReadOnlyList<Asset>>.Err(DatabaseErrors.QueryFailed(PlainString.From(nameof(GetByProjectIdAsync)), ex));
         }
     }
 }

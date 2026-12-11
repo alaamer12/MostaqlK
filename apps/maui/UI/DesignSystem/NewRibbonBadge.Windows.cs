@@ -1,4 +1,5 @@
 using Microsoft.Maui.Controls.Handlers;
+using MostaqlK.Types.Primitives;
 using MostaqlK.UI.DesignSystem.BrandTokens;
 using MostaqlK.UI.PlatformComponents;
 using WinBorder = Microsoft.UI.Xaml.Controls.Border;
@@ -370,7 +371,7 @@ public partial class NewRibbonBadge
         _startTicks = Environment.TickCount64;
         _sharedTicker = dispatcher.CreateTimer();
         _sharedTicker.Interval = TimeSpan.FromMilliseconds(33); // ~30fps — smooth enough for a slow sheen.
-        _sharedTicker.Tick += (_, _) => TickerGuard.Run(_sharedTicker, "NewRibbonBadge", OnSharedTickerTick);
+        _sharedTicker.Tick += (_, _) => TickerGuard.Run(_sharedTicker, NonEmptyString.From(PlainString.From("NewRibbonBadge")), OnSharedTickerTick);
         _sharedTicker.Start();
     }
 

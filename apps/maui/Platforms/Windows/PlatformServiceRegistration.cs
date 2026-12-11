@@ -2,6 +2,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Maui.LifecycleEvents;
 using MostaqlK.Services;
 using MostaqlK.Services.Onboarding;
+using MostaqlK.Types.Primitives;
 using MostaqlK.UI.DesignSystem;
 using MostaqlK.UI.TrayIcon;
 
@@ -226,7 +227,7 @@ internal static class PlatformServiceRegistration
                             var services = appRef?.Services ?? Microsoft.Maui.Controls.Application.Current?.Handler?.MauiContext?.Services;
                             if (services?.GetService<AppLifecycleService>() is { } lifecycleService)
                             {
-                                lifecycleService.IsInBackground = true;
+                                lifecycleService.IsInBackground = PlainBool.True;
                             }
                         }
                     };
@@ -278,11 +279,11 @@ internal static class PlatformServiceRegistration
                                 {
                                     appWindow.Show();
                                     window.Activate();
-                                    appLifecycleService.IsInBackground = false;
+                                    appLifecycleService.IsInBackground = PlainBool.False;
                                 }
                                 catch (Exception ex)
                                 {
-                                    MostaqlK.Services.Diagnostics.CrashReporter.Report("PlatformServiceRegistration.RestoreRequested", ex, isFatal: false);
+                                    MostaqlK.Services.Diagnostics.CrashReporter.Report(MostaqlK.Types.Primitives.NonEmptyString.From(MostaqlK.Types.Primitives.PlainString.From("PlatformServiceRegistration.RestoreRequested")), ex, isFatal: PlainBool.False);
                                 }
                             });
 
@@ -322,7 +323,7 @@ internal static class PlatformServiceRegistration
                                 {
                                     var (chosenAction, remember) = await ExitConfirmationBox.ShowAsync(window);
                                     action = chosenAction;
-                                    if (remember)
+                                    if (remember.Value)
                                     {
                                         closeBehaviorService.RememberAction(action);
                                     }
@@ -347,7 +348,7 @@ internal static class PlatformServiceRegistration
                                 // (PollService/WorkerPool) keeps running untouched and the tray icon
                                 // stays put; "Open" (tray menu/click) restores it via RestoreRequested.
                                 appWindow.Hide();
-                                appLifecycleService.IsInBackground = true;
+                                appLifecycleService.IsInBackground = PlainBool.True;
                             }
                         };
                     }
@@ -439,14 +440,14 @@ internal static class PlatformServiceRegistration
         var lifecycle = app.Services.GetService<AppLifecycleService>();
         if (lifecycle is not null)
         {
-            MostaqlK.UI.PlatformComponents.MotionPreferences.IsAmbientMotionSuspended = lifecycle.IsInBackground;
+            MostaqlK.UI.PlatformComponents.MotionPreferences.IsAmbientMotionSuspended = lifecycle.IsInBackground.Value;
             lifecycle.IsInBackgroundChanged += isInBackground =>
             {
-                MostaqlK.UI.PlatformComponents.MotionPreferences.IsAmbientMotionSuspended = isInBackground;
-                MostaqlK.Services.Diagnostics.ProcessHeartbeat.Mark(isInBackground ? "to-background" : "to-foreground");
+                MostaqlK.UI.PlatformComponents.MotionPreferences.IsAmbientMotionSuspended = isInBackground.Value;
+                MostaqlK.Services.Diagnostics.ProcessHeartbeat.Mark(PlainString.From(isInBackground.Value ? "to-background" : "to-foreground"));
                 try
                 {
-                    Sentry.SentrySdk.AddBreadcrumb(isInBackground ? "Window hidden to tray" : "Window restored", "app.lifecycle");
+                    Sentry.SentrySdk.AddBreadcrumb(isInBackground.Value ? "Window hidden to tray" : "Window restored", "app.lifecycle");
                 }
                 catch
                 {
@@ -456,7 +457,7 @@ internal static class PlatformServiceRegistration
         }
 
         MostaqlK.Services.Diagnostics.ProcessHeartbeat.Start(() =>
-            lifecycle is null ? "bg=?" : lifecycle.IsInBackground ? "bg=1" : "bg=0");
+            PlainString.From(lifecycle is null ? "bg=?" : lifecycle.IsInBackground.Value ? "bg=1" : "bg=0"));
 
         // Post-mortem: send native fail-fast crashes (watchdog records + WER dumps) to Sentry.
         NativeCrashForwarder.ScheduleForward();

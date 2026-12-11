@@ -1,5 +1,6 @@
 using Microsoft.Maui.Handlers;
 using Microsoft.UI.Xaml.Controls;
+using MostaqlK.Types.Primitives;
 using MostaqlK.UI.DesignSystem.BrandTokens;
 using WinGradientStop = Microsoft.UI.Xaml.Media.GradientStop;
 using WinLinearGradientBrush = Microsoft.UI.Xaml.Media.LinearGradientBrush;
@@ -250,7 +251,7 @@ public partial class ChromeValueLabel
         {
             // Purely decorative — a stale/disposed handler must never surface as a crash.
             // Unregister() bounds this to one line per handler lifetime.
-            MostaqlK.Services.Diagnostics.InteractionLogger.Fault("ChromeValueLabel.Tick", ex);
+            MostaqlK.Services.Diagnostics.InteractionLogger.Fault(PlainString.From("ChromeValueLabel.Tick"), ex);
             Unregister();
         }
     }
@@ -409,7 +410,7 @@ public partial class ChromeValueLabel
         _startTicks = Environment.TickCount64;
         _sharedTicker = dispatcher.CreateTimer();
         _sharedTicker.Interval = TimeSpan.FromMilliseconds(33); // ~30fps — smooth enough for a slow sheen.
-        _sharedTicker.Tick += (_, _) => TickerGuard.Run(_sharedTicker, "ChromeValueLabel", OnSharedTickerTick);
+        _sharedTicker.Tick += (_, _) => TickerGuard.Run(_sharedTicker, NonEmptyString.From(PlainString.From("ChromeValueLabel")), OnSharedTickerTick);
         _sharedTicker.Start();
     }
 

@@ -1,4 +1,5 @@
 using System;
+using MostaqlK.Types.Primitives;
 
 namespace MostaqlK.Core.Platform;
 
@@ -37,13 +38,13 @@ public static class CurrentPlatform
     }
 
     /// <summary>True when running on the Windows desktop target.</summary>
-    public static bool IsWindows => Current == AppPlatform.Windows;
+    public static PlainBool IsWindows => PlainBool.From(Current == AppPlatform.Windows);
 
     /// <summary>True when running on a touch/mobile target (Android or iOS).</summary>
-    public static bool IsMobile => Current is AppPlatform.Android or AppPlatform.iOS;
+    public static PlainBool IsMobile => PlainBool.From(Current is AppPlatform.Android or AppPlatform.iOS);
 
     /// <summary>True when running without a MAUI platform host, including the Linux Admin and headless tests.</summary>
-    public static bool IsHeadless => Current == AppPlatform.Headless;
+    public static PlainBool IsHeadless => PlainBool.From(Current == AppPlatform.Headless);
 
     public static void Initialize(AppPlatform platform)
     {

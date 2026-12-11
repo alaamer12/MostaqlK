@@ -2,6 +2,7 @@ using System.Globalization;
 using MostaqlK.Core.Conventions;
 using MostaqlK.Core.Primitives;
 using MostaqlK.Core.Sources;
+using MostaqlK.Types.Primitives;
 
 namespace MostaqlK.Core.Formatting;
 
@@ -20,28 +21,29 @@ namespace MostaqlK.Core.Formatting;
 /// </summary>
 public static class BudgetFormatter
 {
-    public static string Format(
-        string? rawBudget,
-        string currencySuffix,
+    /// <summary>Formats a raw budget string with the given currency suffix and placement.</summary>
+    public static NonEmptyString Format(
+        PlainString? rawBudget,
+        PlainString currencySuffix,
         CurrencyPlacement placement = CurrencyPlacement.Suffix)
     {
-        if (Presence.IsBlank(rawBudget))
+        if (rawBudget is not { } raw || Presence.IsBlank(raw).Value)
         {
-            return Placeholder.Unknown;
+            return NonEmptyString.From(PlainString.From(Placeholder.Unknown));
         }
 
-        DecimalRange? parsed = DecimalRangeParser.TryParseRange(rawBudget);
+        DecimalRange? parsed = DecimalRangeParser.TryParseRange(raw);
         if (parsed is not { } range)
         {
-            return rawBudget.Trim();
+            return NonEmptyString.From(PlainString.From(raw.Value.Trim()));
         }
 
         if (range.Min == range.Max)
         {
-            return WithCurrency(Amount(range.Min), currencySuffix, placement);
+            return NonEmptyString.From(PlainString.From(WithCurrency(Amount(range.Min), currencySuffix.Value, placement)));
         }
 
-        return WithCurrency($"{Amount(range.Min)} - {Amount(range.Max)}", currencySuffix, placement);
+        return NonEmptyString.From(PlainString.From(WithCurrency($"{Amount(range.Min)} - {Amount(range.Max)}", currencySuffix.Value, placement)));
     }
 
     private static string WithCurrency(

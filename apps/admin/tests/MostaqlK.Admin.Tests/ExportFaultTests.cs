@@ -18,6 +18,7 @@ using MostaqlK.Core.Sources;
 using MostaqlK.Infrastructure.Database;
 using MostaqlK.Sources.Mostaql;
 using MostaqlK.Types.Brands;
+using MostaqlK.Types.Primitives;
 using Xunit;
 
 namespace MostaqlK.Admin.Tests;
@@ -28,9 +29,9 @@ public sealed class ExportFaultTests
     public async Task Row_cap_limits_the_streamed_csv_and_releases_the_temp_file()
     {
         using var fixture = new ExportFixture();
-        fixture.SeedProject(1, "First synthetic");
-        fixture.SeedProject(2, "Second synthetic");
-        fixture.SeedProject(3, "Third synthetic");
+        fixture.SeedProject(SiteProjectId.From(PlainLong.From(1)), NonEmptyString.From(PlainString.From("First synthetic")));
+        fixture.SeedProject(SiteProjectId.From(PlainLong.From(2)), NonEmptyString.From(PlainString.From("Second synthetic")));
+        fixture.SeedProject(SiteProjectId.From(PlainLong.From(3)), NonEmptyString.From(PlainString.From("Third synthetic")));
         var audit = new RecordingAuditService();
         var exports = new CountingExportService(fixture.CreateExport());
 
@@ -42,8 +43,8 @@ public sealed class ExportFaultTests
         var lines = csv.Split(["\r\n", "\n"], StringSplitOptions.RemoveEmptyEntries);
         Assert.Equal(2, lines.Length);
         Assert.Contains("project_key", lines[0], StringComparison.Ordinal);
-        Assert.Contains(audit.Outcomes, outcome => outcome == "interactive:attempt:");
-        Assert.Contains(audit.Outcomes, outcome => outcome == "system:prepared:");
+        Assert.Contains(audit.Outcomes, outcome => outcome.Value == "interactive:attempt:");
+        Assert.Contains(audit.Outcomes, outcome => outcome.Value == "system:prepared:");
         fixture.AssertNoTempFiles();
     }
 
@@ -51,15 +52,15 @@ public sealed class ExportFaultTests
     public async Task Byte_cap_rejects_the_export_and_the_next_export_recovers()
     {
         using var fixture = new ExportFixture();
-        fixture.SeedProject(1, new string('x', 2048));
+        fixture.SeedProject(SiteProjectId.From(PlainLong.From(1)), NonEmptyString.From(PlainString.From(new string('x', 2048))));
         var audit = new RecordingAuditService();
         var exports = new CountingExportService(fixture.CreateExport());
 
         var rejected = await InvokeExportAsync("economics", "format=csv&source=mostaql&maxBytes=1024", exports, audit);
 
         Assert.Equal((int)HttpStatusCode.RequestEntityTooLarge, rejected.Response.StatusCode);
-        Assert.Contains(audit.Outcomes, outcome => outcome == "system:failure:analytics.export_too_large");
-        Assert.DoesNotContain(audit.Outcomes, outcome => outcome.Contains("prepared", StringComparison.Ordinal));
+        Assert.Contains(audit.Outcomes, outcome => outcome.Value == "system:failure:analytics.export_too_large");
+        Assert.DoesNotContain(audit.Outcomes, outcome => outcome.Value.Contains("prepared", StringComparison.Ordinal));
         fixture.AssertNoTempFiles();
 
         var recovered = await InvokeExportAsync("economics", "format=csv&source=mostaql", exports, audit);
@@ -73,8 +74,8 @@ public sealed class ExportFaultTests
     public async Task Cancellation_after_the_first_exported_row_cleans_temp_and_allows_recovery()
     {
         using var fixture = new ExportFixture();
-        fixture.SeedProject(1, "Cancellation synthetic one");
-        fixture.SeedProject(2, "Cancellation synthetic two");
+        fixture.SeedProject(SiteProjectId.From(PlainLong.From(1)), NonEmptyString.From(PlainString.From("Cancellation synthetic one")));
+        fixture.SeedProject(SiteProjectId.From(PlainLong.From(2)), NonEmptyString.From(PlainString.From("Cancellation synthetic two")));
         var projection = new FaultProjection(fixture.Projection);
         var audit = new RecordingAuditService();
         var exports = new CountingExportService(fixture.CreateExport(projection));
@@ -85,15 +86,15 @@ public sealed class ExportFaultTests
         projection.StreamGate.SetResult();
         await projection.FirstRow.Task.WaitAsync(TimeSpan.FromSeconds(5));
         var tempPath = Assert.Single(Directory.GetFiles(fixture.TempDirectory, "*.tmp"));
-        Assert.True(AnalyticsTemporaryFiles.IsActive(tempPath));
+        Assert.True(AnalyticsTemporaryFiles.IsActive(FilePathBrand.From(PlainString.From(tempPath))).Value);
         Assert.False(request.IsCompleted);
 
         cancellation.Cancel();
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => request);
 
         Assert.False(File.Exists(tempPath));
-        Assert.False(AnalyticsTemporaryFiles.IsActive(tempPath));
-        Assert.DoesNotContain(audit.Outcomes, outcome => outcome.Contains("success", StringComparison.Ordinal));
+        Assert.False(AnalyticsTemporaryFiles.IsActive(FilePathBrand.From(PlainString.From(tempPath))).Value);
+        Assert.DoesNotContain(audit.Outcomes, outcome => outcome.Value.Contains("success", StringComparison.Ordinal));
         fixture.AssertNoTempFiles();
 
         var recovered = await InvokeExportAsync("economics", "format=csv&source=mostaql", exports, audit);
@@ -106,8 +107,8 @@ public sealed class ExportFaultTests
     public async Task Injected_disk_failure_removes_partial_parquet_and_the_next_export_recovers()
     {
         using var fixture = new ExportFixture();
-        fixture.SeedProject(1, "Disk failure synthetic");
-        var projection = new FaultProjection(fixture.Projection) { FailParquetCopy = true };
+        fixture.SeedProject(SiteProjectId.From(PlainLong.From(1)), NonEmptyString.From(PlainString.From("Disk failure synthetic")));
+        var projection = new FaultProjection(fixture.Projection) { FailParquetCopy = PlainBool.True };
         var audit = new RecordingAuditService();
         var exports = new CountingExportService(fixture.CreateExport(projection));
 
@@ -115,13 +116,13 @@ public sealed class ExportFaultTests
 
         Assert.Equal((int)HttpStatusCode.ServiceUnavailable, failed.Response.StatusCode);
         Assert.NotNull(projection.LastCopyDestination);
-        Assert.False(File.Exists(projection.LastCopyDestination));
-        Assert.False(AnalyticsTemporaryFiles.IsActive(projection.LastCopyDestination));
-        Assert.Contains(audit.Outcomes, outcome => outcome == "system:failure:analytics.projection_unavailable");
-        Assert.DoesNotContain(audit.Outcomes, outcome => outcome.Contains("prepared", StringComparison.Ordinal));
+        Assert.False(File.Exists(projection.LastCopyDestination.Value.Primitive.Value));
+        Assert.False(AnalyticsTemporaryFiles.IsActive(projection.LastCopyDestination.Value).Value);
+        Assert.Contains(audit.Outcomes, outcome => outcome.Value == "system:failure:analytics.projection_unavailable");
+        Assert.DoesNotContain(audit.Outcomes, outcome => outcome.Value.Contains("prepared", StringComparison.Ordinal));
         fixture.AssertNoTempFiles();
 
-        projection.FailParquetCopy = false;
+        projection.FailParquetCopy = PlainBool.False;
         projection.StreamGate.SetResult();
         var recovered = await InvokeExportAsync("economics", "format=csv&source=mostaql", exports, audit);
         Assert.Equal((int)HttpStatusCode.OK, recovered.Response.StatusCode);
@@ -133,22 +134,22 @@ public sealed class ExportFaultTests
     public async Task Required_attempt_audit_failure_prevents_export_and_a_later_request_recovers()
     {
         using var fixture = new ExportFixture();
-        fixture.SeedProject(1, "Audit failure synthetic");
-        var audit = new RecordingAuditService { FailInteractive = true };
+        fixture.SeedProject(SiteProjectId.From(PlainLong.From(1)), NonEmptyString.From(PlainString.From("Audit failure synthetic")));
+        var audit = new RecordingAuditService { FailInteractive = PlainBool.True };
         var exports = new CountingExportService(fixture.CreateExport());
 
         var failed = await InvokeExportAsync("economics", "format=csv&source=mostaql", exports, audit);
 
         Assert.Equal((int)HttpStatusCode.InternalServerError, failed.Response.StatusCode);
-        Assert.Equal(0, exports.PrepareCalls);
+        Assert.Equal(0, exports.PrepareCalls.Value);
         Assert.Empty(audit.Outcomes);
         fixture.AssertNoTempFiles();
 
-        audit.FailInteractive = false;
+        audit.FailInteractive = PlainBool.False;
         var recovered = await InvokeExportAsync("economics", "format=csv&source=mostaql", exports, audit);
         Assert.Equal((int)HttpStatusCode.OK, recovered.Response.StatusCode);
         Assert.True(((MemoryStream)recovered.Response.Body).Length > 0);
-        Assert.Equal(1, exports.PrepareCalls);
+        Assert.Equal(1, exports.PrepareCalls.Value);
         fixture.AssertNoTempFiles();
     }
 
@@ -156,14 +157,14 @@ public sealed class ExportFaultTests
     public async Task Duplicate_reserved_query_parameters_are_rejected_before_export()
     {
         using var fixture = new ExportFixture();
-        fixture.SeedProject(1, "Duplicate parameter synthetic");
+        fixture.SeedProject(SiteProjectId.From(PlainLong.From(1)), NonEmptyString.From(PlainString.From("Duplicate parameter synthetic")));
         var audit = new RecordingAuditService();
         var exports = new CountingExportService(fixture.CreateExport());
 
         var response = await InvokeExportAsync("economics", "format=csv&format=parquet&source=mostaql", exports, audit);
 
         Assert.Equal((int)HttpStatusCode.BadRequest, response.Response.StatusCode);
-        Assert.Equal(0, exports.PrepareCalls);
+        Assert.Equal(0, exports.PrepareCalls.Value);
         Assert.Empty(audit.Outcomes);
         fixture.AssertNoTempFiles();
     }
@@ -171,16 +172,16 @@ public sealed class ExportFaultTests
     [Theory]
     [InlineData("format=csv&source=mostaql&rows=1&rows=2")]
     [InlineData("format=csv&source=mostaql&source=nafezly")]
-    public async Task Duplicate_limit_and_source_parameters_are_rejected_before_export(string query)
+    public async Task Duplicate_limit_and_source_parameters_are_rejected_before_export(string query) // boundary: xUnit MemberData supplies raw literals
     {
         using var fixture = new ExportFixture();
-        fixture.SeedProject(1, "Duplicate reserved parameter synthetic");
+        fixture.SeedProject(SiteProjectId.From(PlainLong.From(1)), NonEmptyString.From(PlainString.From("Duplicate reserved parameter synthetic")));
         var audit = new RecordingAuditService();
         var exports = new CountingExportService(fixture.CreateExport());
         var response = await InvokeExportAsync("economics", query, exports, audit);
 
         Assert.Equal((int)HttpStatusCode.BadRequest, response.Response.StatusCode);
-        Assert.Equal(0, exports.PrepareCalls);
+        Assert.Equal(0, exports.PrepareCalls.Value);
         Assert.Empty(audit.Outcomes);
         fixture.AssertNoTempFiles();
     }
@@ -189,14 +190,14 @@ public sealed class ExportFaultTests
     public async Task Duplicate_filter_parameters_are_rejected_before_export()
     {
         using var fixture = new ExportFixture();
-        fixture.SeedProject(1, "Duplicate filter synthetic");
+        fixture.SeedProject(SiteProjectId.From(PlainLong.From(1)), NonEmptyString.From(PlainString.From("Duplicate filter synthetic")));
         var audit = new RecordingAuditService();
         var exports = new CountingExportService(fixture.CreateExport());
 
         var response = await InvokeExportAsync("economics", "format=csv&source=mostaql&skill=dotnet&skill=csharp", exports, audit);
 
         Assert.Equal((int)HttpStatusCode.BadRequest, response.Response.StatusCode);
-        Assert.Equal(0, exports.PrepareCalls);
+        Assert.Equal(0, exports.PrepareCalls.Value);
         Assert.Empty(audit.Outcomes);
         fixture.AssertNoTempFiles();
     }
@@ -212,7 +213,7 @@ public sealed class ExportFaultTests
         var context = new DefaultHttpContext { RequestServices = services };
         context.Request.Method = "GET";
         context.Request.Path = $"/api/v1/exports/{page}";
-        context.Request.QueryString = new QueryString("?" + query);
+        context.Request.QueryString = new Microsoft.AspNetCore.Http.QueryString("?" + query);
         context.RequestAborted = cancellationToken;
         context.Response.Body = new MemoryStream();
         var handler = typeof(DashboardEndpoints).GetMethod("HandleExportAsync", BindingFlags.NonPublic | BindingFlags.Static)
@@ -226,9 +227,10 @@ public sealed class ExportFaultTests
 
     private sealed class RecordingAuditService : IAdminAuditService
     {
-        public ConcurrentQueue<string> Outcomes { get; } = new();
-        public bool FailInteractive { get; set; }
+        public ConcurrentQueue<PlainString> Outcomes { get; } = new();
+        public PlainBool FailInteractive { get; set; }
 
+        // boundary: IAdminAuditService contract is raw-string (src-owned interface)
         public Task RecordAsync(
             string action,
             string target,
@@ -237,15 +239,16 @@ public sealed class ExportFaultTests
             object? payload = null,
             CancellationToken cancellationToken = default)
         {
-            if (FailInteractive)
+            if (FailInteractive.Value)
             {
                 throw new IOException("Synthetic audit failure.");
             }
 
-            Outcomes.Enqueue($"interactive:{outcome}:{errorCode}");
+            Outcomes.Enqueue(PlainString.From($"interactive:{outcome}:{errorCode}"));
             return Task.CompletedTask;
         }
 
+        // boundary: IAdminAuditService contract is raw-string (src-owned interface)
         public Task RecordSystemAsync(
             string action,
             string target,
@@ -254,7 +257,7 @@ public sealed class ExportFaultTests
             object? payload = null,
             CancellationToken cancellationToken = default)
         {
-            Outcomes.Enqueue($"system:{outcome}:{errorCode}");
+            Outcomes.Enqueue(PlainString.From($"system:{outcome}:{errorCode}"));
             return Task.CompletedTask;
         }
     }
@@ -262,7 +265,7 @@ public sealed class ExportFaultTests
     private sealed class CountingExportService(IStreamingExportService inner) : IStreamingExportService
     {
         private int _prepareCalls;
-        public int PrepareCalls => Volatile.Read(ref _prepareCalls);
+        public NonNegativeInt PrepareCalls => NonNegativeInt.From(PlainInt.From(Volatile.Read(ref _prepareCalls)));
         public Task<Result<ExportFile>> ExportAsync(ExportRequest request, CancellationToken cancellationToken = default) =>
             inner.ExportAsync(request, cancellationToken);
         public Task<Result<PreparedExport>> PrepareAsync(
@@ -288,23 +291,25 @@ public sealed class ExportFaultTests
             Root = Path.Combine(Path.GetTempPath(), "mostaqlk-export-fault-" + Guid.NewGuid().ToString("N"));
             Directory.CreateDirectory(Root);
             _options = new AdminOptions { DataRoot = Root };
-            _sqlite = new SqliteConnectionFactory(_options.LiveDatabasePath);
+            _sqlite = new SqliteConnectionFactory(FilePathBrand.From(PlainString.From(_options.LiveDatabasePath)));
             _registry = new SourceRegistry([MostaqlSource.Instance]);
-            _resources = new AnalyticsResourceProbe(Root);
-            _log = new AnalyticsOperationLog(Root);
+            _resources = new AnalyticsResourceProbe(FilePathBrand.From(PlainString.From(Root)));
+            _log = new AnalyticsOperationLog(FilePathBrand.From(PlainString.From(Root)));
             Projection = new DuckDbAnalyticsProjection(_sqlite, _options, _log, _resources);
         }
 
+        // boundary: file-system paths consumed by System.IO APIs
         public string Root { get; }
+        // boundary: file-system paths consumed by System.IO APIs
         public string TempDirectory => Path.Combine(Root, "tmp", "exports");
         public DuckDbAnalyticsProjection Projection { get; }
 
         public ExportService CreateExport(IAnalyticsProjection? projection = null) =>
             new(projection ?? Projection, _registry, _options, _resources, _log);
 
-        public void SeedProject(long siteProjectId, string title)
+        public void SeedProject(SiteProjectId siteProjectId, NonEmptyString title)
         {
-            var internalId = _registry.ToInternalId(new SourceProjectId(SourceId.Mostaql, siteProjectId));
+            var internalId = _registry.ToInternalProjectId(new SourceProjectId(SourceId.Mostaql, siteProjectId)).Primitive.Value;
             var discoveredAt = DateTimeOffset.UtcNow.AddHours(-1);
             using var connection = _sqlite.CreateConnection();
             using var command = connection.CreateCommand();
@@ -319,8 +324,8 @@ public sealed class ExportFaultTests
                      '100', 7, 'Open', 'Enriched', $discovered, $enriched);
                 """;
             command.Parameters.AddWithValue("$id", internalId);
-            command.Parameters.AddWithValue("$site_id", siteProjectId);
-            command.Parameters.AddWithValue("$title", title);
+            command.Parameters.AddWithValue("$site_id", siteProjectId.Primitive.Value);
+            command.Parameters.AddWithValue("$title", title.Value);
             command.Parameters.AddWithValue("$url", $"https://example.invalid/{siteProjectId}");
             command.Parameters.AddWithValue("$discovered", discoveredAt.ToString("O", CultureInfo.InvariantCulture));
             command.Parameters.AddWithValue("$enriched", discoveredAt.AddMinutes(1).ToString("O", CultureInfo.InvariantCulture));
@@ -355,8 +360,8 @@ public sealed class ExportFaultTests
         public TaskCompletionSource StreamStarted { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
         public TaskCompletionSource StreamGate { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
         public TaskCompletionSource FirstRow { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
-        public bool FailParquetCopy { get; set; }
-        public string? LastCopyDestination { get; private set; }
+        public PlainBool FailParquetCopy { get; set; }
+        public FilePathBrand? LastCopyDestination { get; private set; }
 
         public Task<Result<AnalyticsReadLease>> AcquireReadLeaseAsync(CancellationToken cancellationToken = default) =>
             inner.AcquireReadLeaseAsync(cancellationToken);
@@ -365,26 +370,26 @@ public sealed class ExportFaultTests
             CancellationToken cancellationToken = default,
             AnalyticsReadLease? readLease = null) =>
             inner.EnsureFreshAsync(maximumAge, cancellationToken, readLease);
-        public Task<Result<ProjectionStatus>> RefreshAsync(CancellationToken cancellationToken = default, bool rebuild = false) =>
+        public Task<Result<ProjectionStatus>> RefreshAsync(CancellationToken cancellationToken = default, PlainBool rebuild = default) =>
             inner.RefreshAsync(cancellationToken, rebuild);
         public Task<Result<ProjectionStatus>> GetStatusAsync(CancellationToken cancellationToken = default) =>
             inner.GetStatusAsync(cancellationToken);
         public Task<Result<IReadOnlyList<AnalyticsRow>>> QueryRowsAsync(
-            string sql,
+            NonEmptyString sql,
             IReadOnlyList<AnalyticsParameter> parameters,
-            int maximumRows,
+            PositiveInt maximumRows,
             CancellationToken cancellationToken = default,
             AnalyticsReadLease? readLease = null) =>
             inner.QueryRowsAsync(sql, parameters, maximumRows, cancellationToken, readLease);
 
-        public async Task<Result<long>> StreamRowsAsync(
-            string sql,
+        public async Task<Result<NonNegativeLong>> StreamRowsAsync(
+            NonEmptyString sql,
             IReadOnlyList<AnalyticsParameter> parameters,
             Func<DuckDBDataReader, CancellationToken, Task> consume,
             CancellationToken cancellationToken = default,
             AnalyticsReadLease? readLease = null)
         {
-            if (!sql.StartsWith("SELECT * FROM (", StringComparison.Ordinal))
+            if (!sql.Value.StartsWith("SELECT * FROM (", StringComparison.Ordinal))
             {
                 return await inner.StreamRowsAsync(sql, parameters, consume, cancellationToken, readLease);
             }
@@ -398,27 +403,28 @@ public sealed class ExportFaultTests
             }, cancellationToken, readLease);
         }
 
-        public async Task<Result<bool>> CopyParquetAsync(
-            string selectSql,
+        public async Task<Result<PlainBool>> CopyParquetAsync(
+            NonEmptyString selectSql,
             IReadOnlyList<AnalyticsParameter> parameters,
-            string destinationPath,
+            FilePathBrand destinationPath,
             CancellationToken cancellationToken = default,
             AnalyticsReadLease? readLease = null)
         {
-            if (!FailParquetCopy)
+            if (!FailParquetCopy.Value)
             {
                 return await inner.CopyParquetAsync(selectSql, parameters, destinationPath, cancellationToken, readLease);
             }
 
+            var path = destinationPath.Primitive.Value;
             LastCopyDestination = destinationPath;
-            await File.WriteAllTextAsync(destinationPath, "partial parquet", cancellationToken);
+            await File.WriteAllTextAsync(path, "partial parquet", cancellationToken);
             throw new IOException("Synthetic disk-full failure.");
         }
 
-        public Task<Result<bool>> RebuildAsync(CancellationToken cancellationToken = default) => inner.RebuildAsync(cancellationToken);
-        public Task<Result<bool>> ArchiveAsync(CancellationToken cancellationToken = default) => inner.ArchiveAsync(cancellationToken);
-        public Task<Result<bool>> MaintainAsync(CancellationToken cancellationToken = default) => inner.MaintainAsync(cancellationToken);
-        public Task<Result<bool>> RefreshRollupsAsync(CancellationToken cancellationToken = default) => inner.RefreshRollupsAsync(cancellationToken);
-        public Task<Result<bool>> CheckHealthAsync(CancellationToken cancellationToken = default) => inner.CheckHealthAsync(cancellationToken);
+        public Task<Result<PlainBool>> RebuildAsync(CancellationToken cancellationToken = default) => inner.RebuildAsync(cancellationToken);
+        public Task<Result<PlainBool>> ArchiveAsync(CancellationToken cancellationToken = default) => inner.ArchiveAsync(cancellationToken);
+        public Task<Result<PlainBool>> MaintainAsync(CancellationToken cancellationToken = default) => inner.MaintainAsync(cancellationToken);
+        public Task<Result<PlainBool>> RefreshRollupsAsync(CancellationToken cancellationToken = default) => inner.RefreshRollupsAsync(cancellationToken);
+        public Task<Result<PlainBool>> CheckHealthAsync(CancellationToken cancellationToken = default) => inner.CheckHealthAsync(cancellationToken);
     }
 }

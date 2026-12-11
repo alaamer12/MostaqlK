@@ -1,4 +1,5 @@
 using System;
+using MostaqlK.Types.Primitives;
 
 namespace MostaqlK.Core.Notifications;
 
@@ -36,14 +37,14 @@ public static class BrandBadge
     /// what the same inputs draw. The cache file name is keyed on the inputs alone, so without this a
     /// build that moved the mark would keep handing every user the badge the previous build wrote.
     /// </summary>
-    public const int ArtRecipeVersion = 4;
+    public static PositiveInt ArtRecipeVersion { get; } = PositiveInt.From(PlainInt.From(4));
 
     /// <summary>
     /// 160px. The shell draws this at roughly 48 logical pixels and Action Center at less, so this is
     /// already generous — but the app's mark is a small fraction of the canvas, and a mark that small
     /// needs source pixels left over after the downscale or it turns to mush.
     /// </summary>
-    public const int DefaultSizePx = 160;
+    public static PositiveInt DefaultSizePx { get; } = PositiveInt.From(PlainInt.From(160));
 
     /// <summary>
     /// The platform's mark fills four fifths of the plate. The baked tiles carry their own transparent
@@ -51,49 +52,52 @@ public static class BrandBadge
     /// square instead of the artwork inside it is what made the first version read as a small ring on
     /// a big disc.
     /// </summary>
-    public const double GlyphRatio = 0.80;
+    public static UnitIntervalDouble GlyphRatio { get; } = UnitIntervalDouble.From(PlainDouble.From(0.80));
 
     /// <summary>
     /// The app's own mark, as a fraction of the plate. Secondary to the platform's glyph by design, but
     /// large enough that the letter inside it survives the shell drawing this at ~48 pixels.
     /// </summary>
-    public const double MarkRatio = 0.26;
+    public static UnitIntervalDouble MarkRatio { get; } = UnitIntervalDouble.From(PlainDouble.From(0.26));
 
     /// <summary>How far the mark sits in from the bottom-right bounds.</summary>
-    public const double MarkMarginRatio = 0.054;
+    public static UnitIntervalDouble MarkMarginRatio { get; } = UnitIntervalDouble.From(PlainDouble.From(0.054));
 
     /// <summary>Corner rounding of the plate itself, as a fraction of the canvas.</summary>
-    public const double PlateCornerRatio = 0.16;
+    public static UnitIntervalDouble PlateCornerRatio { get; } = UnitIntervalDouble.From(PlainDouble.From(0.16));
 
     /// <summary>
     /// Builds the badge's RGBA buffer, or returns null when the size is unusable. The caller encodes
     /// it to PNG and decides where the file lives.
     /// </summary>
-    public static byte[]? TryBuild(BrandBadgeArt art, int sizePx = DefaultSizePx)
+    // boundary: returns a raw RGBA pixel buffer (binary payload) and TryBuild's null-on-failure shape is a Try* pattern.
+    public static byte[]? TryBuild(BrandBadgeArt art, PositiveInt? sizePx = null)
     {
-        if (sizePx <= 8 || sizePx > 512)
+        int size = (sizePx ?? DefaultSizePx).Value;
+        if (size <= 8 || size > 512)
         {
             return null;
         }
 
-        var canvas = new byte[sizePx * sizePx * 4];
-        BrandImageEncoder.FillVerticalRamp(canvas, sizePx, sizePx, art.RampTop, art.RampBottom);
+        var canvas = new byte[size * size * 4];
+        var sizeTyped = PositiveInt.From(PlainInt.From(size));
+        BrandImageEncoder.FillVerticalRamp(canvas, sizeTyped, sizeTyped, art.RampTop, art.RampBottom);
 
         // A full-bleed rounded square rather than a disc: the app's mark lives in the corner, and a
         // circular plate would leave it floating on nothing. Windows is not asked to crop this image,
         // so the shape is ours to draw.
-        RoundCorners(canvas, sizePx);
+        RoundCorners(canvas, size);
 
         if (art.Glyph is { } glyph)
         {
-            var glyphPx = Math.Max(4, (int)Math.Round(sizePx * GlyphRatio));
-            var scaled = Resample(TrimToContent(glyph), glyphPx);
-            BlendOver(canvas, sizePx, scaled, (sizePx - glyphPx) / 2, (sizePx - glyphPx) / 2);
+            var glyphPx = Math.Max(4, (int)Math.Round(size * GlyphRatio.Value));
+            var scaled = Resample(TrimToContent(glyph), PositiveInt.From(PlainInt.From(glyphPx)));
+            BlendOver(canvas, size, scaled, (size - glyphPx) / 2, (size - glyphPx) / 2);
         }
 
         if (art.CornerMark is not null)
         {
-            DrawCornerMark(canvas, sizePx, art);
+            DrawCornerMark(canvas, size, art);
         }
 
         return canvas;
@@ -104,18 +108,21 @@ public static class BrandBadge
     /// image when there are none), so a requested scale means the size of the artwork, not the size of
     /// the canvas it was authored on.
     /// </summary>
+    // boundary: alphaThreshold is a single byte in the PNG pixel domain (0-255 alpha).
     public static BrandRaster TrimToContent(BrandRaster source, byte alphaThreshold = 8)
     {
-        var minX = source.Width;
-        var minY = source.Height;
+        var sourceWidth = source.Width.Value;
+        var sourceHeight = source.Height.Value;
+        var minX = sourceWidth;
+        var minY = sourceHeight;
         var maxX = -1;
         var maxY = -1;
 
-        for (var y = 0; y < source.Height; y++)
+        for (var y = 0; y < sourceHeight; y++)
         {
-            for (var x = 0; x < source.Width; x++)
+            for (var x = 0; x < sourceWidth; x++)
             {
-                if (source.Rgba[((y * source.Width) + x) * 4 + 3] > alphaThreshold)
+                if (source.Rgba[((y * sourceWidth) + x) * 4 + 3] > alphaThreshold)
                 {
                     if (x < minX)
                     {
@@ -147,7 +154,7 @@ public static class BrandBadge
 
         var width = maxX - minX + 1;
         var height = maxY - minY + 1;
-        if (width == source.Width && height == source.Height)
+        if (width == sourceWidth && height == sourceHeight)
         {
             return source;
         }
@@ -155,10 +162,10 @@ public static class BrandBadge
         var pixels = new byte[width * height * 4];
         for (var y = 0; y < height; y++)
         {
-            Array.Copy(source.Rgba, (((y + minY) * source.Width) + minX) * 4, pixels, y * width * 4, width * 4);
+            Array.Copy(source.Rgba, (((y + minY) * sourceWidth) + minX) * 4, pixels, y * width * 4, width * 4);
         }
 
-        return new BrandRaster(width, height, pixels);
+        return new BrandRaster(PositiveInt.From(PlainInt.From(width)), PositiveInt.From(PlainInt.From(height)), pixels);
     }
 
     /// <summary>
@@ -167,7 +174,7 @@ public static class BrandBadge
     /// </summary>
     private static void RoundCorners(byte[] canvas, int sizePx)
     {
-        var radius = sizePx * PlateCornerRatio;
+        var radius = sizePx * PlateCornerRatio.Value;
 
         for (var y = 0; y < sizePx; y++)
         {
@@ -218,13 +225,15 @@ public static class BrandBadge
     private static void DrawCornerMark(byte[] canvas, int sizePx, BrandBadgeArt art)
     {
         var mark = art.CornerMark!;
-        var markPx = Math.Max(4, (int)Math.Round(sizePx * MarkRatio));
+        var markPx = Math.Max(4, (int)Math.Round(sizePx * MarkRatio.Value));
         var innerRadius = markPx / 2d;
 
         // Inset from the bounds by MarkMarginRatio, so the mark reads as a control placed on the plate
         // rather than something the plate ran out of room for.
-        var center = sizePx - (sizePx * MarkMarginRatio) - innerRadius;
-        var scaled = Resample(TrimToContent(mark), markPx);
+        var center = sizePx - (sizePx * MarkMarginRatio.Value) - innerRadius;
+        var scaled = Resample(TrimToContent(mark), PositiveInt.From(PlainInt.From(markPx)));
+        var scaledWidth = scaled.Width.Value;
+        var scaledHeight = scaled.Height.Value;
 
         for (var y = 0; y < sizePx; y++)
         {
@@ -239,14 +248,14 @@ public static class BrandBadge
                 }
 
                 var p = ((y * sizePx) + x) * 4;
-                var sx = (int)Math.Floor((x - (center - innerRadius)) * (scaled.Width / (double)markPx));
-                var sy = (int)Math.Floor((y - (center - innerRadius)) * (scaled.Height / (double)markPx));
-                if (sx < 0 || sy < 0 || sx >= scaled.Width || sy >= scaled.Height)
+                var sx = (int)Math.Floor((x - (center - innerRadius)) * (scaledWidth / (double)markPx));
+                var sy = (int)Math.Floor((y - (center - innerRadius)) * (scaledHeight / (double)markPx));
+                if (sx < 0 || sy < 0 || sx >= scaledWidth || sy >= scaledHeight)
                 {
                     continue;
                 }
 
-                scaled.Pixel(sx, sy, out var mr, out var mg, out var mb, out var ma);
+                scaled.Pixel(NonNegativeInt.From(PlainInt.From(sx)), NonNegativeInt.From(PlainInt.From(sy)), out var mr, out var mg, out var mb, out var ma);
                 var coverage = Math.Clamp(innerRadius - distance + 0.5, 0d, 1d) * (ma / 255d);
                 if (coverage <= 0d)
                 {
@@ -267,17 +276,18 @@ public static class BrandBadge
     /// 400px and land in a 55px slot, and nearest-neighbour through that ratio shredded the glyph's
     /// thin strokes.
     /// </summary>
-    public static BrandRaster Resample(BrandRaster source, int targetPx)
+    public static BrandRaster Resample(BrandRaster source, PositiveInt targetPx)
     {
-        var output = new byte[targetPx * targetPx * 4];
+        var target = targetPx.Value;
+        var output = new byte[target * target * 4];
 
-        if (source.Width <= targetPx || source.Height <= targetPx)
+        if (source.Width.Value <= target || source.Height.Value <= target)
         {
-            Bilinear(source, output, targetPx);
+            Bilinear(source, output, target);
         }
         else
         {
-            AreaAverage(source, output, targetPx);
+            AreaAverage(source, output, target);
         }
 
         return new BrandRaster(targetPx, targetPx, output);
@@ -285,18 +295,20 @@ public static class BrandBadge
 
     private static void AreaAverage(BrandRaster source, byte[] output, int targetPx)
     {
-        var boxX = (double)source.Width / targetPx;
-        var boxY = (double)source.Height / targetPx;
+        var sourceWidth = source.Width.Value;
+        var sourceHeight = source.Height.Value;
+        var boxX = (double)sourceWidth / targetPx;
+        var boxY = (double)sourceHeight / targetPx;
 
         for (var ty = 0; ty < targetPx; ty++)
         {
             var y0 = (int)Math.Floor(ty * boxY);
-            var y1 = Math.Min(source.Height, Math.Max(y0 + 1, (int)Math.Ceiling((ty + 1) * boxY)));
+            var y1 = Math.Min(sourceHeight, Math.Max(y0 + 1, (int)Math.Ceiling((ty + 1) * boxY)));
 
             for (var tx = 0; tx < targetPx; tx++)
             {
                 var x0 = (int)Math.Floor(tx * boxX);
-                var x1 = Math.Min(source.Width, Math.Max(x0 + 1, (int)Math.Ceiling((tx + 1) * boxX)));
+                var x1 = Math.Min(sourceWidth, Math.Max(x0 + 1, (int)Math.Ceiling((tx + 1) * boxX)));
 
                 // Averaged in premultiplied space. Blending the raw RGB of transparent pixels into a
                 // glyph's edge would tint it with whatever the (invisible) background color was.
@@ -306,7 +318,7 @@ public static class BrandBadge
                 {
                     for (var sx = x0; sx < x1; sx++)
                     {
-                        source.Pixel(sx, sy, out var pr, out var pg, out var pb, out var pa);
+                        source.Pixel(NonNegativeInt.From(PlainInt.From(sx)), NonNegativeInt.From(PlainInt.From(sy)), out var pr, out var pg, out var pb, out var pa);
                         r += pr * pa;
                         g += pg * pa;
                         b += pb * pa;
@@ -330,27 +342,29 @@ public static class BrandBadge
 
     private static void Bilinear(BrandRaster source, byte[] output, int targetPx)
     {
-        var scaleX = (double)source.Width / targetPx;
-        var scaleY = (double)source.Height / targetPx;
+        var sourceWidth = source.Width.Value;
+        var sourceHeight = source.Height.Value;
+        var scaleX = (double)sourceWidth / targetPx;
+        var scaleY = (double)sourceHeight / targetPx;
 
         for (var ty = 0; ty < targetPx; ty++)
         {
-            var fy = Math.Min(source.Height - 1, Math.Max(0, ((ty + 0.5) * scaleY) - 0.5));
+            var fy = Math.Min(sourceHeight - 1, Math.Max(0, ((ty + 0.5) * scaleY) - 0.5));
             var y0 = (int)Math.Floor(fy);
-            var y1 = Math.Min(source.Height - 1, y0 + 1);
+            var y1 = Math.Min(sourceHeight - 1, y0 + 1);
             var wy = fy - y0;
 
             for (var tx = 0; tx < targetPx; tx++)
             {
-                var fx = Math.Min(source.Width - 1, Math.Max(0, ((tx + 0.5) * scaleX) - 0.5));
+                var fx = Math.Min(sourceWidth - 1, Math.Max(0, ((tx + 0.5) * scaleX) - 0.5));
                 var x0 = (int)Math.Floor(fx);
-                var x1 = Math.Min(source.Width - 1, x0 + 1);
+                var x1 = Math.Min(sourceWidth - 1, x0 + 1);
                 var wx = fx - x0;
 
-                source.Pixel(x0, y0, out var tlr, out var tlg, out var tlb, out var tla);
-                source.Pixel(x1, y0, out var trr, out var trg, out var trb, out var tra);
-                source.Pixel(x0, y1, out var blr, out var blg, out var blb, out var bla);
-                source.Pixel(x1, y1, out var brr, out var brg, out var brb, out var bra);
+                source.Pixel(NonNegativeInt.From(PlainInt.From(x0)), NonNegativeInt.From(PlainInt.From(y0)), out var tlr, out var tlg, out var tlb, out var tla);
+                source.Pixel(NonNegativeInt.From(PlainInt.From(x1)), NonNegativeInt.From(PlainInt.From(y0)), out var trr, out var trg, out var trb, out var tra);
+                source.Pixel(NonNegativeInt.From(PlainInt.From(x0)), NonNegativeInt.From(PlainInt.From(y1)), out var blr, out var blg, out var blb, out var bla);
+                source.Pixel(NonNegativeInt.From(PlainInt.From(x1)), NonNegativeInt.From(PlainInt.From(y1)), out var brr, out var brg, out var brb, out var bra);
 
                 var top = 1 - wx;
                 var bottom = wx;
@@ -379,7 +393,9 @@ public static class BrandBadge
     /// <summary>Source-over compositing of <paramref name="src"/> onto <paramref name="canvas"/> at an offset.</summary>
     private static void BlendOver(byte[] canvas, int canvasSize, BrandRaster src, int offsetX, int offsetY)
     {
-        for (var y = 0; y < src.Height; y++)
+        var srcWidth = src.Width.Value;
+        var srcHeight = src.Height.Value;
+        for (var y = 0; y < srcHeight; y++)
         {
             var dy = offsetY + y;
             if (dy < 0 || dy >= canvasSize)
@@ -387,7 +403,7 @@ public static class BrandBadge
                 continue;
             }
 
-            for (var x = 0; x < src.Width; x++)
+            for (var x = 0; x < srcWidth; x++)
             {
                 var dx = offsetX + x;
                 if (dx < 0 || dx >= canvasSize)
@@ -395,7 +411,7 @@ public static class BrandBadge
                     continue;
                 }
 
-                src.Pixel(x, y, out var sr, out var sg, out var sb, out var sa);
+                src.Pixel(NonNegativeInt.From(PlainInt.From(x)), NonNegativeInt.From(PlainInt.From(y)), out var sr, out var sg, out var sb, out var sa);
                 if (sa == 0)
                 {
                     continue;

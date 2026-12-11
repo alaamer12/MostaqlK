@@ -3,6 +3,7 @@ using MostaqlK.Core.Sources;
 using MostaqlK.Sources.Mostaql;
 using MostaqlK.Sources.Nafezly;
 using MostaqlK.Types.Brands;
+using MostaqlK.Types.Primitives;
 using Xunit;
 
 namespace MostaqlK.Engine.Tests;
@@ -19,18 +20,18 @@ public sealed class SourceIdWindowTests
     {
         var registry = new SourceRegistry([MostaqlSource.Instance, NafezlySource.Instance]);
 
-        var mostaql = registry.ToInternalId(new SourceProjectId(MostaqlSource.Instance.Id, 900));
-        var nafezly = registry.ToInternalId(new SourceProjectId(NafezlySource.Instance.Id, 900));
+        var mostaql = registry.ToInternalProjectId(new SourceProjectId(MostaqlSource.Instance.Id, SiteProjectId.From(PlainLong.From(900))));
+        var nafezly = registry.ToInternalProjectId(new SourceProjectId(NafezlySource.Instance.Id, SiteProjectId.From(PlainLong.From(900))));
 
-        Assert.Equal(900, mostaql);
-        Assert.Equal(NafezlySource.Instance.InternalIdBand + 900, nafezly);
+        Assert.Equal(900, mostaql.Primitive.Value);
+        Assert.Equal(NafezlySource.Instance.InternalIdBand.Value + 900, nafezly.Primitive.Value);
         Assert.NotEqual(mostaql, nafezly);
     }
 
     [Fact]
     public void Overlapping_id_windows_are_rejected_when_the_source_is_registered()
     {
-        var clash = new WindowedDescriptor(NafezlySource.Instance, band: 0, capacity: MostaqlSource.Instance.InternalIdCapacity);
+        var clash = new WindowedDescriptor(NafezlySource.Instance, band: 0, capacity: MostaqlSource.Instance.InternalIdCapacity.Value);
 
         var error = Assert.Throws<InvalidOperationException>(() => new SourceRegistry([MostaqlSource.Instance, clash]));
         Assert.Contains("overlapping internal id windows", error.Message, StringComparison.Ordinal);
@@ -39,11 +40,11 @@ public sealed class SourceIdWindowTests
     [Theory]
     [InlineData(-1, 1_000)]
     [InlineData(0, 0)]
-    public void Invalid_id_windows_are_rejected_when_the_source_is_registered(long band, long capacity)
+    public void Invalid_id_windows_are_rejected_when_the_source_is_registered(long band, long capacity) // boundary: xUnit MemberData supplies raw literals
     {
         var invalid = new WindowedDescriptor(MostaqlSource.Instance, band, capacity);
 
-        Assert.Throws<InvalidOperationException>(() => new SourceRegistry([MostaqlSource.Instance, invalid]));
+        Assert.Throws<ArgumentOutOfRangeException>(() => new SourceRegistry([MostaqlSource.Instance, invalid]));
     }
 
     [Fact]
@@ -52,23 +53,23 @@ public sealed class SourceIdWindowTests
         var registry = new SourceRegistry([MostaqlSource.Instance, NafezlySource.Instance]);
 
         Assert.Throws<ArgumentOutOfRangeException>(() =>
-            registry.ToInternalId(new SourceProjectId(MostaqlSource.Instance.Id, MostaqlSource.Instance.InternalIdCapacity)));
+            registry.ToInternalProjectId(new SourceProjectId(MostaqlSource.Instance.Id, SiteProjectId.From(PlainLong.From(MostaqlSource.Instance.InternalIdCapacity.Value)))));
         Assert.Throws<ArgumentOutOfRangeException>(() =>
-            registry.ToInternalId(new SourceProjectId(MostaqlSource.Instance.Id, -1)));
+            registry.ToInternalProjectId(new SourceProjectId(MostaqlSource.Instance.Id, SiteProjectId.From(PlainLong.From(-1)))));
     }
 
     [Fact]
     public void Nafezly_owner_id_folding_stays_inside_its_own_window()
     {
         var descriptor = NafezlySource.Instance;
-        var capacity = descriptor.InternalIdCapacity;
+        var capacity = descriptor.InternalIdCapacity.Value;
 
         Assert.True((capacity & (capacity - 1)) == 0, "The owner id space must be a power of two so a mask folds into it.");
         foreach (var name in new[] { "م. أحمد", "شركة النهلة", "", "x", string.Concat(Enumerable.Repeat("عميل", 400)) })
         {
             var folded = StableHash(name) & (capacity - 1);
             Assert.InRange(folded, 0, capacity - 1);
-            Assert.InRange(descriptor.InternalIdBand + folded, descriptor.InternalIdBand, descriptor.InternalIdBand + capacity - 1);
+            Assert.InRange(descriptor.InternalIdBand.Value + folded, descriptor.InternalIdBand.Value, descriptor.InternalIdBand.Value + capacity - 1);
         }
     }
 
@@ -87,38 +88,38 @@ public sealed class SourceIdWindowTests
     private sealed class WindowedDescriptor(ISourceDescriptor inner, long band, long capacity) : ISourceDescriptor
     {
         public SourceId Id => inner.Id;
-        public string DisplayNameAr => inner.DisplayNameAr;
-        public string DisplayNameLatin => inner.DisplayNameLatin;
-        public string Domain => inner.Domain;
-        public string RailGlyph => inner.RailGlyph;
-        public string RailIconImageName => inner.RailIconImageName;
-        public string ToastBannerImageName => inner.ToastBannerImageName;
+        public NonEmptyString DisplayNameAr => inner.DisplayNameAr;
+        public NonEmptyString DisplayNameLatin => inner.DisplayNameLatin;
+        public DomainName Domain => inner.Domain;
+        public NonEmptyString RailGlyph => inner.RailGlyph;
+        public NonEmptyString RailIconImageName => inner.RailIconImageName;
+        public NonEmptyString ToastBannerImageName => inner.ToastBannerImageName;
         public BrandTokenSet Brands => inner.Brands;
-        public int MinSafePollIntervalSeconds => inner.MinSafePollIntervalSeconds;
-        public int DefaultRequestsPerMinute => inner.DefaultRequestsPerMinute;
-        public string CurrencySuffix => inner.CurrencySuffix;
-        public string? OwnerFallbackMeta => inner.OwnerFallbackMeta;
+        public PollIntervalSeconds MinSafePollIntervalSeconds => inner.MinSafePollIntervalSeconds;
+        public RateLimitRpm DefaultRequestsPerMinute => inner.DefaultRequestsPerMinute;
+        public NonEmptyString CurrencySuffix => inner.CurrencySuffix;
+        public NonEmptyString? OwnerFallbackMeta => inner.OwnerFallbackMeta;
         public SourceCapabilities Capabilities => inner.Capabilities;
         public ParseProfile Profile => inner.Profile;
         public SelectorMap Selectors => inner.Selectors;
         public IReadOnlyList<FieldSpec> SchemaMap => inner.SchemaMap;
-        public string CookieSecretKey => inner.CookieSecretKey;
-        public string? SessionCookieName => inner.SessionCookieName;
-        public string LegacyCookieSecretKey => inner.LegacyCookieSecretKey;
-        public string LegacyCookieEnvInlineVar => inner.LegacyCookieEnvInlineVar;
-        public string LegacyCookieEnvFileVar => inner.LegacyCookieEnvFileVar;
-        public string SettingsContainerId => inner.SettingsContainerId;
-        public string UserAgent => inner.UserAgent;
-        public string AcceptHeader => inner.AcceptHeader;
-        public string AcceptLanguageHeader => inner.AcceptLanguageHeader;
-        public long InternalIdBand => band;
-        public long InternalIdCapacity => capacity;
+        public SecretKey CookieSecretKey => inner.CookieSecretKey;
+        public CookieName? SessionCookieName => inner.SessionCookieName;
+        public SecretKey? LegacyCookieSecretKey => inner.LegacyCookieSecretKey;
+        public NonEmptyString LegacyCookieEnvInlineVar => inner.LegacyCookieEnvInlineVar;
+        public NonEmptyString LegacyCookieEnvFileVar => inner.LegacyCookieEnvFileVar;
+        public NonEmptyString SettingsContainerId => inner.SettingsContainerId;
+        public NonEmptyString UserAgent => inner.UserAgent;
+        public NonEmptyString AcceptHeader => inner.AcceptHeader;
+        public NonEmptyString AcceptLanguageHeader => inner.AcceptLanguageHeader;
+        public NonNegativeLong InternalIdBand => NonNegativeLong.From(PlainLong.From(band));
+        public PositiveLong InternalIdCapacity => PositiveLong.From(PlainLong.From(capacity));
         public IReadOnlyList<FilterFacetSpec> FilterFacets => inner.FilterFacets;
-        public string BuildQueryFromFacets(IReadOnlyDictionary<string, IReadOnlyList<string>> selections) => inner.BuildQueryFromFacets(selections);
-        public IReadOnlyDictionary<string, IReadOnlyList<string>> ParseFacetSelection(string? queryParams) => inner.ParseFacetSelection(queryParams);
-        public string BuildListingUrl(string? queryParams) => inner.BuildListingUrl(queryParams);
-        public string BuildProjectUrl(long siteProjectId) => inner.BuildProjectUrl(siteProjectId);
-        public string BuildAbsoluteUrl(string pathOrUrl) => inner.BuildAbsoluteUrl(pathOrUrl);
-        public bool IsSameSiteUrl(string url) => inner.IsSameSiteUrl(url);
+        public QueryString BuildQueryFromFacets(IReadOnlyDictionary<FilterFacetKey, IReadOnlyList<FilterFacetValue>> selections) => inner.BuildQueryFromFacets(selections);
+        public IReadOnlyDictionary<FilterFacetKey, IReadOnlyList<FilterFacetValue>> ParseFacetSelection(QueryString? queryParams) => inner.ParseFacetSelection(queryParams);
+        public HttpUrl BuildListingUrl(QueryString? queryParams) => inner.BuildListingUrl(queryParams);
+        public ProjectUrl BuildProjectUrl(SiteProjectId siteProjectId) => inner.BuildProjectUrl(siteProjectId);
+        public HttpUrl BuildAbsoluteUrl(PlainString pathOrUrl) => inner.BuildAbsoluteUrl(pathOrUrl);
+        public PlainBool IsSameSiteUrl(HttpUrl url) => inner.IsSameSiteUrl(url);
     }
 }

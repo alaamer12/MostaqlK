@@ -4,19 +4,21 @@ using MostaqlK.Infrastructure.Http;
 using MostaqlK.Models;
 using MostaqlK.Sources.Nafezly.Parsing;
 using MostaqlK.Types.Brands;
+using MostaqlK.Types.Primitives;
 
 namespace MostaqlK.Sources.Nafezly;
 
 /// <summary>Parser seams so the fetch/parse split stays swappable inside the module (mirrors Mostaql).</summary>
 public sealed class NafezlyListingStrategy : IListingStrategy
 {
-    public IReadOnlyList<ProjectSummary> ParseListing(string html) => NafezlyListingParser.Parse(html);
+    public IReadOnlyList<ProjectSummary> ParseListing(PlainString html) => NafezlyListingParser.Parse(html);
 }
 
 /// <inheritdoc cref="IDetailStrategy"/>
 public sealed class NafezlyDetailStrategy : IDetailStrategy
 {
-    public ProjectDetails ParseDetail(long siteProjectId, string html) => NafezlyDetailParser.Parse(siteProjectId, html);
+    public ProjectDetails ParseDetail(SiteProjectId siteProjectId, PlainString html) =>
+        NafezlyDetailParser.Parse(siteProjectId, html);
 }
 
 /// <inheritdoc cref="ISourceDiscovery"/>
@@ -40,12 +42,12 @@ public sealed class NafezlyDiscovery : ISourceDiscovery
     [ErrorOutcome(ErrorOutcome.Rethrown, Label = "Propagates fetch failure via htmlResult.Error")]
     [ErrorOutcome(ErrorOutcome.Handled, Label = "Parse failure wrapped as HttpErrors.ParseFailed")]
     public async Task<Result<IReadOnlyList<ProjectSummary>>> DiscoverAsync(
-        string? queryParams,
+        QueryString? queryParams,
         CancellationToken cancellationToken = default)
     {
         var url = NafezlySource.Instance.BuildListingUrl(queryParams);
         var htmlResult = await _fetcher.GetStringAsync(url, cancellationToken);
-        if (htmlResult.IsError)
+        if (htmlResult.IsError.Value)
         {
             return Result<IReadOnlyList<ProjectSummary>>.Err(htmlResult.Error);
         }
@@ -65,7 +67,10 @@ public sealed class NafezlyDiscovery : ISourceDiscovery
         catch (Exception ex)
         {
             return Result<IReadOnlyList<ProjectSummary>>.Err(
-                HttpErrors.ParseFailed(url, ex, NafezlySource.Instance.DisplayNameAr));
+                HttpErrors.ParseFailed(
+                    url,
+                    ex,
+                    NafezlySource.Instance.DisplayNameAr));
         }
     }
 }
@@ -91,8 +96,10 @@ public sealed class NafezlyEnrichment : ISourceEnrichment
         CancellationToken cancellationToken = default)
     {
         var url = NafezlySource.Instance.BuildProjectUrl(projectId.ProjectId);
-        var htmlResult = await _fetcher.GetStringAsync(url, cancellationToken);
-        if (htmlResult.IsError)
+        var htmlResult = await _fetcher.GetStringAsync(
+            HttpUrl.From(MostaqlK.Types.Primitives.PlainString.From(url.Primitive.Value)),
+            cancellationToken);
+        if (htmlResult.IsError.Value)
         {
             // A hard transport/gate failure (429-after-backoff, 403, timeout) is surfaced as an error:
             // the worker's capped retry then drains the backlog entry, so the in-memory queue is
@@ -114,7 +121,10 @@ public sealed class NafezlyEnrichment : ISourceEnrichment
         catch (Exception ex)
         {
             return Result<ProjectDetails>.Err(
-                HttpErrors.ParseFailed(url, ex, NafezlySource.Instance.DisplayNameAr));
+                HttpErrors.ParseFailed(
+                    HttpUrl.From(url.Primitive),
+                    ex,
+                    NafezlySource.Instance.DisplayNameAr));
         }
     }
 }

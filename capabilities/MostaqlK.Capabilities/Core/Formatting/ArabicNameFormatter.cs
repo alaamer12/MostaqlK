@@ -1,3 +1,5 @@
+using MostaqlK.Types.Primitives;
+
 namespace MostaqlK.Core.Formatting;
 
 /// <summary>
@@ -7,37 +9,39 @@ namespace MostaqlK.Core.Formatting;
 public static class ArabicNameFormatter
 {
     private const string DefiniteArticle = "ال";
+    private static readonly NonEmptyString DefaultFallback = NonEmptyString.From(PlainString.From("؟"));
 
     /// <summary>
     /// Strips the Arabic definite article ("ال") from the beginning of a word if the word contains
     /// letters beyond the article itself (e.g., "العتيبي" -> "عتيبي", "المطيري" -> "مطيري", "ال" -> "ال").
     /// </summary>
-    public static string StripArticle(string word)
+    public static PlainString StripArticle(PlainString word)
     {
-        if (string.IsNullOrWhiteSpace(word))
+        if (word.IsNullOrWhiteSpace)
         {
-            return string.Empty;
+            return PlainString.Empty;
         }
 
-        var trimmed = word.Trim();
-        return trimmed.Length > DefiniteArticle.Length && trimmed.StartsWith(DefiniteArticle, StringComparison.Ordinal)
-            ? trimmed[DefiniteArticle.Length..]
-            : trimmed;
+        string trimmed = word.Value.Trim();
+        return PlainString.From(
+            trimmed.Length > DefiniteArticle.Length && trimmed.StartsWith(DefiniteArticle, StringComparison.Ordinal)
+                ? trimmed[DefiniteArticle.Length..]
+                : trimmed);
     }
 
     /// <summary>
     /// Returns the initial letter of a single name word, skipping the Arabic definite article "ال"
     /// when another letter follows it (e.g. "العتيبي" -> "ع", "أحمد" -> "أ").
     /// </summary>
-    public static string GetFirstLetter(string word)
+    public static PlainString GetFirstLetter(PlainString word)
     {
-        if (string.IsNullOrWhiteSpace(word))
+        if (word.IsNullOrWhiteSpace)
         {
-            return string.Empty;
+            return PlainString.Empty;
         }
 
-        var stripped = StripArticle(word);
-        return stripped.Length > 0 ? stripped[..1] : word.Trim()[..1];
+        PlainString stripped = StripArticle(word);
+        return PlainString.From(stripped.Length > 0 ? stripped.Value[..1] : word.Value.Trim()[..1]);
     }
 
     /// <summary>
@@ -46,27 +50,34 @@ public static class ArabicNameFormatter
     /// - Single-word name: first 2 letters if length >= 2 (e.g. "عميل" -> "عم"), otherwise the word itself.
     /// - Null/empty/whitespace: returns <paramref name="fallback"/> ("؟").
     /// </summary>
-    public static string GetInitials(string? name, string fallback = "؟")
+    public static NonEmptyString GetInitials(PlainString? name, NonEmptyString? fallback = null)
     {
-        if (string.IsNullOrWhiteSpace(name))
+        NonEmptyString effectiveFallback = fallback ?? DefaultFallback;
+        if (name is not { } rawName || rawName.IsNullOrWhiteSpace)
         {
-            return fallback;
+            return effectiveFallback;
         }
 
-        var parts = name.Split([' ', '\t', '\r', '\n'], StringSplitOptions.RemoveEmptyEntries);
+        string[] parts = rawName.Value.Split([' ', '\t', '\r', '\n'], StringSplitOptions.RemoveEmptyEntries);
         if (parts.Length == 0)
         {
-            return fallback;
+            return effectiveFallback;
         }
 
         if (parts.Length > 1)
         {
-            var first = GetFirstLetter(parts[0]);
-            var last = GetFirstLetter(parts[^1]);
-            return string.Concat(first, last);
+            PlainString first = GetFirstLetter(PlainString.From(parts[0]));
+            PlainString last = GetFirstLetter(PlainString.From(parts[^1]));
+            string combined = string.Concat(first.Value, last.Value);
+            return NonEmptyString.TryFrom(PlainString.From(combined), out NonEmptyString multi)
+                ? multi
+                : effectiveFallback;
         }
 
-        var single = parts[0].Trim();
-        return single.Length >= 2 ? single[..2] : single;
+        string single = parts[0].Trim();
+        string result = single.Length >= 2 ? single[..2] : single;
+        return NonEmptyString.TryFrom(PlainString.From(result), out NonEmptyString singleResult)
+            ? singleResult
+            : effectiveFallback;
     }
 }

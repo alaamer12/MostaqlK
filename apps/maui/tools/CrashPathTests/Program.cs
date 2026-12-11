@@ -1,5 +1,12 @@
 using MostaqlK.Core.Diagnostics;
 using MostaqlK.Core.Platform;
+using MostaqlK.Types.Brands;
+using MostaqlK.Types.Primitives;
+
+static NonEmptyString Text(string s) => NonEmptyString.From(PlainString.From(s));
+static UtcTimestamp Utc(DateTime dt) => UtcTimestamp.From(UtcInstant.From(new DateTimeOffset(DateTime.SpecifyKind(dt, DateTimeKind.Utc), TimeSpan.Zero)));
+static FilePathBrand PathBrand(string path) => FilePathBrand.From(PlainString.From(path));
+static NonNegativeLong NonNegLong(long value) => NonNegativeLong.From(PlainLong.From(value));
 
 var failures = 0;
 
@@ -42,7 +49,7 @@ try
         locked.WriteByte(1);
         locked.Flush();
 
-        LogDirectoryPurger.Purge(root, retentionDays: 7, utcNow: now);
+        LogDirectoryPurger.Purge(PathBrand(root), retentionDays: PositiveInt.From(PlainInt.From(7)), utcNow: Utc(now));
 
         Check("today dir survives midnight UTC purge", Directory.Exists(today));
         Check("today active log not deleted", File.Exists(Path.Combine(today, "interaction-log.txt")));
@@ -66,7 +73,7 @@ try
         {
             try
             {
-                LogDirectoryPurger.Purge(root, 7, soakNow);
+                LogDirectoryPurger.Purge(PathBrand(root), PositiveInt.From(PlainInt.From(7)), Utc(soakNow));
             }
             catch
             {
@@ -93,7 +100,7 @@ try
         var threw = false;
         try
         {
-            LogDirectoryPurger.Purge(root, retentionDays: 1, utcNow: nextDay);
+            LogDirectoryPurger.Purge(PathBrand(root), retentionDays: PositiveInt.From(PlainInt.From(1)), utcNow: Utc(nextDay));
         }
         catch
         {
@@ -112,20 +119,20 @@ finally
 // --- Radar / DXGI (the ~2h crash) --------------------------------------------
 
 Check("wake blocked in background",
-    !BackgroundCanvasPolicy.AllowWake(isFrozen: false, isTicking: false, hasHandler: true, isInBackground: true));
+    !BackgroundCanvasPolicy.AllowWake(isFrozen: PlainBool.False, isTicking: PlainBool.False, hasHandler: PlainBool.True, isInBackground: PlainBool.True).Value);
 Check("wake allowed in foreground",
-    BackgroundCanvasPolicy.AllowWake(isFrozen: false, isTicking: false, hasHandler: true, isInBackground: false));
+    BackgroundCanvasPolicy.AllowWake(isFrozen: PlainBool.False, isTicking: PlainBool.False, hasHandler: PlainBool.True, isInBackground: PlainBool.False).Value);
 Check("wake blocked while frozen",
-    !BackgroundCanvasPolicy.AllowWake(isFrozen: true, isTicking: false, hasHandler: true, isInBackground: false));
+    !BackgroundCanvasPolicy.AllowWake(isFrozen: PlainBool.True, isTicking: PlainBool.False, hasHandler: PlainBool.True, isInBackground: PlainBool.False).Value);
 Check("frame blocked in background (no swapchain invalidate)",
-    !BackgroundCanvasPolicy.AllowFrame(isInBackground: true));
+    !BackgroundCanvasPolicy.AllowFrame(isInBackground: PlainBool.True).Value);
 Check("frame allowed in foreground",
-    BackgroundCanvasPolicy.AllowFrame(isInBackground: false));
+    BackgroundCanvasPolicy.AllowFrame(isInBackground: PlainBool.False).Value);
 
 var framesWouldInvalidate = 0;
 for (var i = 0; i < 60 * 60 * 2; i++) // 2 hours at 1 "would-be" fps check
 {
-    if (BackgroundCanvasPolicy.AllowFrame(isInBackground: true))
+    if (BackgroundCanvasPolicy.AllowFrame(isInBackground: PlainBool.True).Value)
     {
         framesWouldInvalidate++;
     }
@@ -135,43 +142,44 @@ Check("2h simulated background ticks never invalidate canvas", framesWouldInvali
 // --- Native filter policy ----------------------------------------------------
 
 Check("CLR exception skips minidump",
-    !NativeExceptionPolicy.ShouldWriteMinidump(NativeExceptionPolicy.ClrManagedException));
+    !NativeExceptionPolicy.ShouldWriteMinidump(NativeExceptionPolicy.ClrManagedException).Value);
 Check("AV still dumps",
-    NativeExceptionPolicy.ShouldWriteMinidump(NativeExceptionPolicy.StatusAccessViolation));
+    NativeExceptionPolicy.ShouldWriteMinidump(NativeExceptionPolicy.StatusAccessViolation).Value);
 Check("DXGI device-removed is named",
-    NativeExceptionPolicy.NameFor(NativeExceptionPolicy.DxgiErrorDeviceRemoved).Contains("DXGI", StringComparison.Ordinal));
+    NativeExceptionPolicy.NameFor(NativeExceptionPolicy.DxgiErrorDeviceRemoved).Value.Contains("DXGI", StringComparison.Ordinal));
 Check("stowed exception is named",
-    NativeExceptionPolicy.NameFor(NativeExceptionPolicy.StatusStowedException).Contains("STOWED", StringComparison.Ordinal));
+    NativeExceptionPolicy.NameFor(NativeExceptionPolicy.StatusStowedException).Value.Contains("STOWED", StringComparison.Ordinal));
 
 // --- Watchdog (native fail-fast relaunch) ------------------------------------
 
 Check("watchdog args parsed",
-    WatchdogPolicy.TryParseWatchdogArgs(new[] { WatchdogPolicy.WatchdogArg, "1234" }, out var wpid) && wpid == 1234);
+    WatchdogPolicy.TryParseWatchdogArgs(new[] { WatchdogPolicy.WatchdogArg.AsPlain(), PlainString.From("1234") }, out var wpid) && wpid.Value == 1234);
 Check("normal launch is not a watchdog",
-    !WatchdogPolicy.TryParseWatchdogArgs(new[] { "--silent-start" }, out _));
+    !WatchdogPolicy.TryParseWatchdogArgs(new[] { PlainString.From("--silent-start") }, out _));
 Check("bad pid is not a watchdog",
-    !WatchdogPolicy.TryParseWatchdogArgs(new[] { WatchdogPolicy.WatchdogArg, "abc" }, out _));
+    !WatchdogPolicy.TryParseWatchdogArgs(new[] { WatchdogPolicy.WatchdogArg.AsPlain(), PlainString.From("abc") }, out _));
 Check("primary spawns watchdog",
-    WatchdogPolicy.ShouldSpawnWatchdog(Array.Empty<string>(), isDebuggerAttached: false, disableEnvValue: null));
+    WatchdogPolicy.ShouldSpawnWatchdog(Array.Empty<PlainString>(), isDebuggerAttached: PlainBool.False, disableEnvValue: null).Value);
 Check("supervised relaunch does not spawn a second watchdog",
-    !WatchdogPolicy.ShouldSpawnWatchdog(WatchdogPolicy.RelaunchArgs(), false, null));
+    !WatchdogPolicy.ShouldSpawnWatchdog(WatchdogPolicy.RelaunchArgs().Select(a => a.AsPlain()).ToArray(), PlainBool.False, null).Value);
 Check("debugger suppresses watchdog",
-    !WatchdogPolicy.ShouldSpawnWatchdog(Array.Empty<string>(), true, null));
+    !WatchdogPolicy.ShouldSpawnWatchdog(Array.Empty<PlainString>(), PlainBool.True, null).Value);
 Check("env var suppresses watchdog",
-    !WatchdogPolicy.ShouldSpawnWatchdog(Array.Empty<string>(), false, "1"));
+    !WatchdogPolicy.ShouldSpawnWatchdog(Array.Empty<PlainString>(), PlainBool.False, PlainString.From("1")).Value);
 var wnow = new DateTime(2026, 10, 19, 13, 49, 35, DateTimeKind.Utc);
+var wnowTs = Utc(wnow);
 Check("fail-fast is relaunched",
-    WatchdogPolicy.Decide(false, false, Array.Empty<DateTime>(), wnow) == WatchdogDecision.Relaunch);
+    WatchdogPolicy.Decide(PlainBool.False, PlainBool.False, Array.Empty<UtcTimestamp>(), wnowTs) == WatchdogDecision.Relaunch);
 Check("intentional exit is not relaunched",
-    WatchdogPolicy.Decide(true, false, Array.Empty<DateTime>(), wnow) == WatchdogDecision.StopCleanExit);
+    WatchdogPolicy.Decide(PlainBool.True, PlainBool.False, Array.Empty<UtcTimestamp>(), wnowTs) == WatchdogDecision.StopCleanExit);
 Check("system shutdown is not relaunched",
-    WatchdogPolicy.Decide(false, true, Array.Empty<DateTime>(), wnow) == WatchdogDecision.StopSystemShutdown);
+    WatchdogPolicy.Decide(PlainBool.False, PlainBool.True, Array.Empty<UtcTimestamp>(), wnowTs) == WatchdogDecision.StopSystemShutdown);
 Check("crash loop stops relaunching",
-    WatchdogPolicy.Decide(false, false, Enumerable.Range(1, WatchdogPolicy.MaxRestartsInWindow).Select(i => wnow.AddMinutes(-i)).ToArray(), wnow) == WatchdogDecision.StopCrashLoop);
+    WatchdogPolicy.Decide(PlainBool.False, PlainBool.False, Enumerable.Range(1, WatchdogPolicy.MaxRestartsInWindow.Value).Select(i => Utc(wnow.AddMinutes(-i))).ToArray(), wnowTs) == WatchdogDecision.StopCrashLoop);
 Check("old restarts outside window do not count",
-    WatchdogPolicy.Decide(false, false, Enumerable.Range(1, 10).Select(i => wnow.AddHours(-i)).ToArray(), wnow) == WatchdogDecision.Relaunch);
+    WatchdogPolicy.Decide(PlainBool.False, PlainBool.False, Enumerable.Range(1, 10).Select(i => Utc(wnow.AddHours(-i))).ToArray(), wnowTs) == WatchdogDecision.Relaunch);
 Check("relaunch goes back to tray, supervised",
-    WatchdogPolicy.RelaunchArgs() is ["--silent-start", WatchdogPolicy.SupervisedArg]);
+    WatchdogPolicy.RelaunchArgs() is [var relaunchArg0, var relaunchArg1] && relaunchArg0.Value == "--silent-start" && relaunchArg1 == WatchdogPolicy.SupervisedArg);
 
 // --- Portable single-file extract (TEMP eviction) ----------------------------
 
@@ -183,19 +191,19 @@ Directory.CreateDirectory(persistentExtract);
 try
 {
     Check("TEMP\\.net extract is volatile",
-        BundleExtractPolicy.IsVolatileExtractDirectory(volatileExtract, tempRoot));
+        BundleExtractPolicy.IsVolatileExtractDirectory(PlainString.From(volatileExtract), PlainString.From(tempRoot)).Value);
     Check("LocalAppData extract is not volatile",
-        !BundleExtractPolicy.IsVolatileExtractDirectory(persistentExtract, tempRoot));
+        !BundleExtractPolicy.IsVolatileExtractDirectory(PlainString.From(persistentExtract), PlainString.From(tempRoot)).Value);
     Check("portable first launch must relaunch out of TEMP",
-        BundleExtractPolicy.ShouldRelaunch(volatileExtract, tempRoot, persistentExtract, alreadyRelocated: false));
+        BundleExtractPolicy.ShouldRelaunch(PlainString.From(volatileExtract), PlainString.From(tempRoot), PlainString.From(persistentExtract), PlainBool.False).Value);
     Check("second process after relocate flag does not loop",
-        !BundleExtractPolicy.ShouldRelaunch(volatileExtract, tempRoot, persistentExtract, alreadyRelocated: true));
+        !BundleExtractPolicy.ShouldRelaunch(PlainString.From(volatileExtract), PlainString.From(tempRoot), PlainString.From(persistentExtract), PlainBool.True).Value);
     Check("already-persistent extract does not relaunch",
-        !BundleExtractPolicy.ShouldRelaunch(Path.Combine(persistentExtract, "token"), tempRoot, persistentExtract, alreadyRelocated: false));
+        !BundleExtractPolicy.ShouldRelaunch(PlainString.From(Path.Combine(persistentExtract, "token")), PlainString.From(tempRoot), PlainString.From(persistentExtract), PlainBool.False).Value);
     Check("relocate arg is detected",
-        BundleExtractPolicy.HasRelocateArg(new[] { "--silent-start", BundleExtractPolicy.RelocateArg }));
+        BundleExtractPolicy.HasRelocateArg(new PlainString[] { PlainString.From("--silent-start"), BundleExtractPolicy.RelocateArg.AsPlain() }).Value);
     Check("relocate arg stripped for child argv",
-        BundleExtractPolicy.ArgsWithoutRelocate(new[] { BundleExtractPolicy.RelocateArg, "--silent-start" }) is ["--silent-start"]);
+        BundleExtractPolicy.ArgsWithoutRelocate(new PlainString[] { BundleExtractPolicy.RelocateArg.AsPlain(), PlainString.From("--silent-start") }) is [var strippedArg] && strippedArg.Value == "--silent-start");
 }
 finally
 {
@@ -207,32 +215,33 @@ finally
 HandledReportingPolicy.ResetForTests();
 var hEx = new InvalidOperationException("synthetic radar throw");
 var t0 = new DateTime(2026, 11, 1, 12, 0, 0, DateTimeKind.Utc);
+var radarCheckpoint = Text("Radar.Start");
 Check("policy: first three per key report",
-    HandledReportingPolicy.Decide("Radar.Start", hEx, t0) == HandledReportDecision.Report &&
-    HandledReportingPolicy.Decide("Radar.Start", hEx, t0.AddSeconds(1)) == HandledReportDecision.Report &&
-    HandledReportingPolicy.Decide("Radar.Start", hEx, t0.AddSeconds(2)) == HandledReportDecision.Report);
+    HandledReportingPolicy.Decide(radarCheckpoint, hEx, Utc(t0)) == HandledReportDecision.Report &&
+    HandledReportingPolicy.Decide(radarCheckpoint, hEx, Utc(t0.AddSeconds(1))) == HandledReportDecision.Report &&
+    HandledReportingPolicy.Decide(radarCheckpoint, hEx, Utc(t0.AddSeconds(2))) == HandledReportDecision.Report);
 Check("policy: fourth within window suppresses",
-    HandledReportingPolicy.Decide("Radar.Start", hEx, t0.AddSeconds(3)) == HandledReportDecision.Suppress);
+    HandledReportingPolicy.Decide(radarCheckpoint, hEx, Utc(t0.AddSeconds(3))) == HandledReportDecision.Suppress);
 Check("policy: re-report after quiet interval carries suppressed count",
-    HandledReportingPolicy.Decide("Radar.Start", hEx, t0.AddMinutes(11)) == HandledReportDecision.ReportWithSuppressed &&
-    HandledReportingPolicy.TakeSuppressedCount("Radar.Start", hEx) == 1);
+    HandledReportingPolicy.Decide(radarCheckpoint, hEx, Utc(t0.AddMinutes(11))) == HandledReportDecision.ReportWithSuppressed &&
+    HandledReportingPolicy.TakeSuppressedCount(radarCheckpoint, hEx).Value == 1);
 Check("policy: first-chance firehose is exempt",
-    HandledReportingPolicy.Decide("FirstChance", hEx, t0) == HandledReportDecision.Exempt &&
-    HandledReportingPolicy.IsExempt("AppDomain.UnhandledException"));
+    HandledReportingPolicy.Decide(Text("FirstChance"), hEx, Utc(t0)) == HandledReportDecision.Exempt &&
+    HandledReportingPolicy.IsExempt(Text("AppDomain.UnhandledException")).Value);
 Check("policy: same exception object forwards once",
-    HandledReportingPolicy.TryMarkExceptionForwarded(hEx) &&
-    !HandledReportingPolicy.TryMarkExceptionForwarded(hEx));
+    HandledReportingPolicy.TryMarkExceptionForwarded(hEx).Value &&
+    !HandledReportingPolicy.TryMarkExceptionForwarded(hEx).Value);
 Check("policy: distinct equal exceptions both forward",
-    HandledReportingPolicy.TryMarkExceptionForwarded(new InvalidOperationException("synthetic radar throw")) &&
-    HandledReportingPolicy.TryMarkExceptionForwarded(new InvalidOperationException("synthetic radar throw")));
+    HandledReportingPolicy.TryMarkExceptionForwarded(new InvalidOperationException("synthetic radar throw")).Value &&
+    HandledReportingPolicy.TryMarkExceptionForwarded(new InvalidOperationException("synthetic radar throw")).Value);
 HandledReportingPolicy.ResetForTests();
 var ceilingKeyOk = true;
-for (var i = 0; i < HandledReportingPolicy.PerProcessReportCeiling; i++)
+for (var i = 0; i < HandledReportingPolicy.PerProcessReportCeiling.Value; i++)
 {
-    ceilingKeyOk &= HandledReportingPolicy.Decide("Storm" + i, new Exception("x"), t0) == HandledReportDecision.Report;
+    ceilingKeyOk &= HandledReportingPolicy.Decide(Text("Storm" + i), new Exception("x"), Utc(t0)) == HandledReportDecision.Report;
 }
 Check("policy: per-process ceiling evicts nothing further",
-    ceilingKeyOk && HandledReportingPolicy.Decide("StormAfterCeiling", new Exception("y"), t0) == HandledReportDecision.Suppress);
+    ceilingKeyOk && HandledReportingPolicy.Decide(Text("StormAfterCeiling"), new Exception("y"), Utc(t0)) == HandledReportDecision.Suppress);
 HandledReportingPolicy.ResetForTests();
 
 // --- Native crash intake: the REAL Oct-31 crash-loop backlog ------------------
@@ -247,13 +256,13 @@ PendingCrashRecord[] Oct31Backlog()
     {
         list.Add(new PendingCrashRecord
         {
-            Pid = pids[i],
-            ExitCode = codes[i] == "0xFFFFFFFF" ? -1 : 1,
-            ExitCodeName = codes[i],
-            UptimeSeconds = uptimes[i],
-            DumpPath = $"C:\\dumps\\MostaqlK.exe.{pids[i]}.dmp",
-            DetectedAtUtc = new DateTime(2026, 10, 31, 20, 49, 0, DateTimeKind.Utc).AddMinutes(i * 3 + 1),
-            VersionTag = "1.0.4.dev69+06374f3",
+            Pid = NonNegativeInt.From(PlainInt.From(pids[i])),
+            ExitCode = PlainInt.From(codes[i] == "0xFFFFFFFF" ? -1 : 1),
+            ExitCodeName = PlainString.From(codes[i]),
+            UptimeSeconds = NonNegativeDouble.From(PlainDouble.From(uptimes[i])),
+            DumpPath = PathBrand($"C:\\dumps\\MostaqlK.exe.{pids[i]}.dmp"),
+            DetectedAtUtc = Utc(new DateTime(2026, 10, 31, 20, 49, 0, DateTimeKind.Utc).AddMinutes(i * 3 + 1)),
+            VersionTag = VersionTag.From(PlainString.From("1.0.4.dev69+06374f3")),
         });
     }
 
@@ -263,34 +272,38 @@ PendingCrashRecord[] Oct31Backlog()
 var backlog = Oct31Backlog();
 var launchNow = new DateTime(2026, 10, 31, 21, 18, 0, DateTimeKind.Utc);
 var clusters = NativeCrashIntake.Cluster(backlog, NativeCrashIntake.ClusterWindow, NativeCrashIntake.LoopThreshold);
-Check("intake: 8 deaths in 25 min form ONE cluster", clusters.Count == 1 && clusters[0].Count == 8);
-Check("intake: cluster is a LOOP at threshold 3", clusters[0].IsLoop);
+Check("intake: 8 deaths in 25 min form ONE cluster", clusters.Count == 1 && clusters[0].Count.Value == 8);
+Check("intake: cluster is a LOOP at threshold 3", clusters[0].IsLoop.Value);
 Check("intake: exit-code histogram counts both codes",
-    clusters[0].ExitCodeHistogram["0xFFFFFFFF"] == 5 && clusters[0].ExitCodeHistogram["0x00000001"] == 3);
-Check("intake: uptime spread 21-143 s", clusters[0].MinUptimeSeconds == 21 && clusters[0].MaxUptimeSeconds == 143);
+    clusters[0].ExitCodeHistogram[PlainString.From("0xFFFFFFFF")].Value == 5 && clusters[0].ExitCodeHistogram[PlainString.From("0x00000001")].Value == 3);
+Check("intake: uptime spread 21-143 s", clusters[0].MinUptimeSeconds?.Value == 21 && clusters[0].MaxUptimeSeconds?.Value == 143);
 var loopMessage = NativeCrashIntake.BuildMessage(clusters[0]);
 Check("intake: loop message is legible alone",
-    loopMessage.Contains("LOOP", StringComparison.Ordinal) &&
-    loopMessage.Contains("8 deaths", StringComparison.Ordinal) &&
-    loopMessage.Contains("0xFFFFFFFF x5", StringComparison.Ordinal));
+    loopMessage.Primitive.Value.Contains("LOOP", StringComparison.Ordinal) &&
+    loopMessage.Primitive.Value.Contains("8 deaths", StringComparison.Ordinal) &&
+    loopMessage.Primitive.Value.Contains("0xFFFFFFFF x5", StringComparison.Ordinal));
+var loopFingerprint = NativeCrashIntake.BuildFingerprint(clusters[0]);
 Check("intake: loop fingerprint is version-scoped",
-    NativeCrashIntake.BuildFingerprint(clusters[0]) is ["native-fail-fast-loop", "0xFFFFFFFF", "1.0.4.dev69+06374f3"]);
+    loopFingerprint.Length == 3 &&
+    loopFingerprint[0].Value == "native-fail-fast-loop" &&
+    loopFingerprint[1].Value == "0xFFFFFFFF" &&
+    loopFingerprint[2].Value == "1.0.4.dev69+06374f3");
 Check("intake: window split at 30 min makes two clusters",
     NativeCrashIntake.Cluster(backlog.Append(new PendingCrashRecord
     {
-        Pid = 1,
-        ExitCodeName = "0x1",
-        DumpPath = "C:\\dumps\\other.dmp",
-        DetectedAtUtc = launchNow.AddHours(-2),
+        Pid = NonNegativeInt.From(PlainInt.From(1)),
+        ExitCodeName = PlainString.From("0x1"),
+        DumpPath = PathBrand("C:\\dumps\\other.dmp"),
+        DetectedAtUtc = Utc(launchNow.AddHours(-2)),
     }).ToArray(), NativeCrashIntake.ClusterWindow, NativeCrashIntake.LoopThreshold).Count == 2);
 
-var reported = new List<string>();
+var reported = new List<NonEmptyString>();
 // Decide is pure: the CALLER spends the budget (the forwarder's loop shape, pinned here).
 var backlogActions = new List<IntakeAction>();
 var budgetSpent = 0;
 foreach (var r in backlog)
 {
-    var a = NativeCrashIntake.Decide(r, launchNow, reported, budgetSpent);
+    var a = NativeCrashIntake.Decide(r, Utc(launchNow), reported, NonNegativeInt.From(PlainInt.From(budgetSpent)));
     if (a == IntakeAction.Send && r.DumpPath is not null)
     {
         budgetSpent++;
@@ -303,14 +316,14 @@ Check("intake: the other FIVE defer — NEVER drop (the bug that ate 5 of 8 reco
     backlogActions.Count(a => a == IntakeAction.DeferBudget) == 5 &&
     backlogActions.All(a => a is not IntakeAction.DropDuplicate and not IntakeAction.DropTooOld));
 Check("intake: reported key dedupes to delete-safe DropDuplicate",
-    NativeCrashIntake.Decide(backlog[0], launchNow, new[] { NativeCrashIntake.KeyFor(backlog[0]) }, 0) == IntakeAction.DropDuplicate);
+    NativeCrashIntake.Decide(backlog[0], Utc(launchNow), new[] { NativeCrashIntake.KeyFor(backlog[0]) }, NonNegativeInt.Zero) == IntakeAction.DropDuplicate);
 Check("intake: 8-day-old record ages out (its log attachments are already purged)",
-    NativeCrashIntake.Decide(backlog[0], backlog[0].DetectedAtUtc.AddDays(8), reported, 0) == IntakeAction.DropTooOld);
+    NativeCrashIntake.Decide(backlog[0], Utc(backlog[0].DetectedAtUtc.Primitive.Value.UtcDateTime.AddDays(8)), reported, NonNegativeInt.Zero) == IntakeAction.DropTooOld);
 Check("intake: dumpless witness record still sends (message-only event survives)",
-    NativeCrashIntake.Decide(new PendingCrashRecord { Pid = 23368, ExitCodeName = "0xFFFFFFFF", DetectedAtUtc = launchNow },
-        launchNow, reported, NativeCrashIntake.MaxDumpsPerLaunch) == IntakeAction.Send);
+    NativeCrashIntake.Decide(new PendingCrashRecord { Pid = NonNegativeInt.From(PlainInt.From(23368)), ExitCodeName = PlainString.From("0xFFFFFFFF"), DetectedAtUtc = Utc(launchNow) },
+        Utc(launchNow), reported, NativeCrashIntake.MaxDumpsPerLaunch) == IntakeAction.Send);
 Check("intake: dumpless key falls back to pid+time",
-    NativeCrashIntake.KeyFor(new PendingCrashRecord { Pid = 7 }).StartsWith("pid-7-", StringComparison.Ordinal));
+    NativeCrashIntake.KeyFor(new PendingCrashRecord { Pid = NonNegativeInt.From(PlainInt.From(7)) }).Value.StartsWith("pid-7-", StringComparison.Ordinal));
 
 // --- Crash cause digest: reading the CAUSE out of the dead build's own log ----
 
@@ -331,20 +344,23 @@ try
 
     // 22:55:43+02:00 == 20:55:43 UTC; window 20:53–20:57 UTC must include it (kills a naive
     // parse-As-UTC bug: without ToUniversalTime the +02:00 stamp looks 2 hours out of range).
+    var samplePlain = sample.Select(PlainString.From).ToArray();
+    var targetPid = NonNegativeInt.From(PlainInt.From(15036));
     var found = CrashCauseDigest.Extract(
-        sample, 15036,
-        new DateTime(2026, 10, 31, 20, 53, 0, DateTimeKind.Utc),
-        new DateTime(2026, 10, 31, 20, 57, 0, DateTimeKind.Utc));
+        samplePlain, targetPid,
+        Utc(new DateTime(2026, 10, 31, 20, 53, 0, DateTimeKind.Utc)),
+        Utc(new DateTime(2026, 10, 31, 20, 57, 0, DateTimeKind.Utc)));
     Check("digest: +02:00 stamp inside UTC window is found", found.Count >= 1);
     Check("digest: counts identical faults",
-        found.Any(f => f.Count == 2 && f.ExceptionType == "ArgumentException"));
-    Check("digest: foreign pid excluded", found.All(f => f.Checkpoint != "Radar.Start" || f.Message != "different pid line"));
-    Check("digest: out-of-window fault excluded", found.All(f => f.Message != "outside window"));
+        found.Any(f => f.Count.Value == 2 && f.ExceptionType.Value == "ArgumentException"));
+    Check("digest: foreign pid excluded", found.All(f => f.Checkpoint.Value != "Radar.Start" || f.Message.Value != "different pid line"));
+    Check("digest: out-of-window fault excluded", found.All(f => f.Message.Value != "outside window"));
     Check("digest: unparseable continuation line skipped", found.All(f => f.Message.Length < 300));
     Check("digest: maxDistinct caps the list",
-        CrashCauseDigest.Extract(sample, 15036,
-            new DateTime(2026, 10, 31, 0, 0, 0, DateTimeKind.Utc),
-            new DateTime(2026, 11, 1, 0, 0, 0, DateTimeKind.Utc), 1).Count == 1);
+        CrashCauseDigest.Extract(samplePlain, targetPid,
+            Utc(new DateTime(2026, 10, 31, 0, 0, 0, DateTimeKind.Utc)),
+            Utc(new DateTime(2026, 11, 1, 0, 0, 0, DateTimeKind.Utc)),
+            PositiveInt.From(PlainInt.From(1))).Count == 1);
 
     var big = Path.Combine(digestRoot, "big.log");
     using (var w = new StreamWriter(big))
@@ -356,20 +372,20 @@ try
         }
     }
 
-    var tail = CrashCauseDigest.ReadBoundedTail(big, CrashCauseDigest.DefaultTailBytes);
-    Check("digest: bounded tail never slurps the whole file", tail.Count > 0 && tail.Count <= CrashCauseDigest.MaxLines);
-    Check("digest: missing file returns empty, never throws", CrashCauseDigest.ReadBoundedTail(Path.Combine(digestRoot, "nope.log"), 1024).Count == 0);
+    var tail = CrashCauseDigest.ReadBoundedTail(PathBrand(big), CrashCauseDigest.DefaultTailBytes);
+    Check("digest: bounded tail never slurps the whole file", tail.Count > 0 && tail.Count <= CrashCauseDigest.MaxLines.Value);
+    Check("digest: missing file returns empty, never throws", CrashCauseDigest.ReadBoundedTail(PathBrand(Path.Combine(digestRoot, "nope.log")), PositiveInt.From(PlainInt.From(1024))).Count == 0);
 
     // ResolveLogPath: version dir wins, sibling fallback, none → null.
     var chanRoot = Path.Combine(digestRoot, "channel");
     Directory.CreateDirectory(Path.Combine(chanRoot, "1.0.4.dev70+abc", "log", "2026-10-31"));
     Directory.CreateDirectory(Path.Combine(chanRoot, "Settings"));
     Check("digest: version-tag day dir resolves",
-        CrashCauseDigest.ResolveLogPath(chanRoot, "1.0.4.dev70+abc", new DateTime(2026, 10, 31)) is not null);
+        CrashCauseDigest.ResolveLogPath(PathBrand(chanRoot), VersionTag.From(PlainString.From("1.0.4.dev70+abc")), Utc(new DateTime(2026, 10, 31, 0, 0, 0, DateTimeKind.Utc))) is not null);
     Check("digest: stale version tag falls back to a sibling that has the day",
-        CrashCauseDigest.ResolveLogPath(chanRoot, "1.0.4.dev99+zzz", new DateTime(2026, 10, 31)) is not null);
+        CrashCauseDigest.ResolveLogPath(PathBrand(chanRoot), VersionTag.From(PlainString.From("1.0.4.dev99+zzz")), Utc(new DateTime(2026, 10, 31, 0, 0, 0, DateTimeKind.Utc))) is not null);
     Check("digest: no day anywhere resolves to null (digest skipped, not faked)",
-        CrashCauseDigest.ResolveLogPath(chanRoot, "1.0.4.dev70+abc", new DateTime(2025, 1, 1)) is null);
+        CrashCauseDigest.ResolveLogPath(PathBrand(chanRoot), VersionTag.From(PlainString.From("1.0.4.dev70+abc")), Utc(new DateTime(2025, 1, 1, 0, 0, 0, DateTimeKind.Utc))) is null);
 }
 finally
 {
@@ -379,29 +395,29 @@ finally
 // --- Finalizer-flood alarm (postmortem A3): replay the incident's REAL beats --
 
 Check("flood: first spike above threshold is not yet an alarm",
-    !FinalizerFloodPolicy.IsSustaining(2277, 6138));
+    !FinalizerFloodPolicy.IsSustaining(NonNegLong(2277), NonNegLong(6138)).Value);
 Check("flood: a frozen 6,138 (the dev69 death pattern) sustains",
-    FinalizerFloodPolicy.IsSustaining(6138, 6138));
+    FinalizerFloodPolicy.IsSustaining(NonNegLong(6138), NonNegLong(6138)).Value);
 Check("flood: the dev70 soak drain (9,350 -> 214) never alarms",
-    !FinalizerFloodPolicy.IsSustaining(9350, 214));
+    !FinalizerFloodPolicy.IsSustaining(NonNegLong(9350), NonNegLong(214)).Value);
 Check("flood: boundary — half exactly is drained, just above is not",
-    !FinalizerFloodPolicy.IsSustaining(4000, 2000) && FinalizerFloodPolicy.IsSustaining(4000, 2001));
+    !FinalizerFloodPolicy.IsSustaining(NonNegLong(4000), NonNegLong(2000)).Value && FinalizerFloodPolicy.IsSustaining(NonNegLong(4000), NonNegLong(2001)).Value);
 Check("flood: below threshold never sustains",
-    !FinalizerFloodPolicy.IsSustaining(3999, 3999));
+    !FinalizerFloodPolicy.IsSustaining(NonNegLong(3999), NonNegLong(3999)).Value);
 Check("flood: episode resets only under half the threshold (hysteresis)",
-    FinalizerFloodPolicy.EpisodeOver(1999) && !FinalizerFloodPolicy.EpisodeOver(3000));
+    FinalizerFloodPolicy.EpisodeOver(NonNegLong(1999)).Value && !FinalizerFloodPolicy.EpisodeOver(NonNegLong(3000)).Value);
 
 // --- First-chance storm detector (the net under the catch audit) --------------
 
 FirstChanceStormPolicy.ResetForTests();
 var stormKey = FirstChanceStormPolicy.KeyFor(new InvalidOperationException("repeated swallowed setter throw"));
 Check("storm: key is type + trimmed message prefix",
-    stormKey.StartsWith("System.InvalidOperationException|", StringComparison.Ordinal));
+    stormKey.Value.StartsWith("System.InvalidOperationException|", StringComparison.Ordinal));
 var promotions = 0;
 var sNow = new DateTime(2026, 11, 1, 10, 0, 0, DateTimeKind.Utc);
 for (var i = 0; i < 60; i++)
 {
-    if (FirstChanceStormPolicy.NoteThrow(stormKey, sNow.AddSeconds(i)))
+    if (FirstChanceStormPolicy.NoteThrow(stormKey, Utc(sNow.AddSeconds(i))).Value)
     {
         promotions++;
     }
@@ -411,28 +427,28 @@ Check("storm: 60 repeats in one window promote exactly once", promotions == 1);
 // threshold-th throw of the NEW window promotes a second time.
 var t = sNow.AddSeconds(300);
 var secondEpisode = false;
-for (var i = 0; i <= FirstChanceStormPolicy.StormCountThreshold; i++)
+for (var i = 0; i <= FirstChanceStormPolicy.StormCountThreshold.Value; i++)
 {
-    secondEpisode |= FirstChanceStormPolicy.NoteThrow(stormKey, t.AddSeconds(i));
+    secondEpisode |= FirstChanceStormPolicy.NoteThrow(stormKey, Utc(t.AddSeconds(i))).Value;
 }
 Check("storm: a fresh window lets the same key storm again", secondEpisode);
 FirstChanceStormPolicy.ResetForTests();
 // Fill the tracker to the cap with near-threshold keys (none promote), then verify an entirely
 // new key is ignored once the cap is reached — the memory bound is the assertion.
-for (var i = 0; i < FirstChanceStormPolicy.MaxTrackedKeys; i++)
+for (var i = 0; i < FirstChanceStormPolicy.MaxTrackedKeys.Value; i++)
 {
-    for (var r = 0; r < FirstChanceStormPolicy.StormCountThreshold - 1; r++)
+    for (var r = 0; r < FirstChanceStormPolicy.StormCountThreshold.Value - 1; r++)
     {
-        if (FirstChanceStormPolicy.NoteThrow("Flood" + i, sNow))
+        if (FirstChanceStormPolicy.NoteThrow(Text("Flood" + i), Utc(sNow)).Value)
         {
             Check("storm: filler keys must not promote", false);
         }
     }
 }
 var overCapPromoted = false;
-for (var r = 0; r < FirstChanceStormPolicy.StormCountThreshold; r++)
+for (var r = 0; r < FirstChanceStormPolicy.StormCountThreshold.Value; r++)
 {
-    overCapPromoted |= FirstChanceStormPolicy.NoteThrow("BeyondCap", sNow);
+    overCapPromoted |= FirstChanceStormPolicy.NoteThrow(Text("BeyondCap"), Utc(sNow)).Value;
 }
 Check("storm: keys beyond the tracked cap never promote (bounded memory)", !overCapPromoted);
 FirstChanceStormPolicy.ResetForTests();

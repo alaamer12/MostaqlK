@@ -1,6 +1,7 @@
 using MostaqlK.Core.Navigation;
 using MostaqlK.Core.Sources;
 using MostaqlK.Types.Brands;
+using MostaqlK.Types.Primitives;
 
 namespace MostaqlK.Sources.Nafezly.Contributions;
 
@@ -13,11 +14,11 @@ public sealed class NafezlyProfilePageContribution : ISourcePageContribution
 {
     public SourceId Source => NafezlySource.Instance.Id;
 
-    public string Route => AppRouteNames.ProfilePageName;
+    public AppRoutePath Route { get; } = AppRoutePath.From(PlainString.From(AppRouteNames.ProfilePageName));
 
-    public string TitleAr => "ملفي";
+    public NonEmptyString TitleAr { get; } = NonEmptyString.From(PlainString.From("ملفي"));
 
-    public string Glyph => "أ";
+    public NonEmptyString Glyph { get; } = NonEmptyString.From(PlainString.From("أ"));
 
-    public int Order => 0;
+    public NonNegativeInt Order => NonNegativeInt.Zero;
 }

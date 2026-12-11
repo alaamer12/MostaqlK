@@ -9,9 +9,13 @@
 </section>
 
 @code {
+    // boundary: Blazor edge — [Parameter]/[SupplyParameterFromQuery]/[JSInvokable]/EditForm signatures are raw CLR by framework contract.
     [Parameter, EditorRequired] public string Title { get; set; } = string.Empty;
+    // boundary: Blazor edge — [Parameter]/[SupplyParameterFromQuery]/[JSInvokable]/EditForm signatures are raw CLR by framework contract.
     [Parameter, EditorRequired] public string Description { get; set; } = string.Empty;
+    // boundary: Blazor edge — [Parameter]/[SupplyParameterFromQuery]/[JSInvokable]/EditForm signatures are raw CLR by framework contract.
     [Parameter] public string Tone { get; set; } = "neutral";
+    // boundary: Blazor edge — [Parameter]/[SupplyParameterFromQuery]/[JSInvokable]/EditForm signatures are raw CLR by framework contract.
     [Parameter] public string Icon { get; set; } = "info";
     [Parameter] public RenderFragment? Actions { get; set; }
 }

@@ -1,3 +1,6 @@
+using MostaqlK.Types.Brands;
+using MostaqlK.Types.Primitives;
+
 namespace MostaqlK.Infrastructure.Database.Schema;
 
 /// <summary>
@@ -7,46 +10,50 @@ namespace MostaqlK.Infrastructure.Database.Schema;
 /// </summary>
 public static class CoreSchemaCatalog
 {
-    public const string CoreModuleId = "core";
+    public static readonly SchemaModuleId CoreModuleId = SchemaModuleId.From(PlainString.From("core"));
 
-    public static readonly IReadOnlyList<string> ProjectsColumns =
+    private static ColumnName Col(string name) => ColumnName.From(PlainString.From(name));
+
+    public static readonly IReadOnlyList<ColumnName> ProjectsColumns =
     [
-        "project_id",
-        "source_id",
-        "site_project_id",
-        "title",
-        "url",
-        "client_name",
-        "client_meta",
-        "publish_time_number",
-        "publish_time_text",
-        "proposal_count",
-        "proposal_count_text",
-        "description",
-        "budget",
-        "project_type",
-        "renewal_period",
-        "delivery_days",
-        "project_status",
-        "executor_name",
-        "owner_id",
-        "is_unread",
-        "enrichment_status",
-        "enrichment_error",
-        "enrichment_error_at",
-        "discovered_at",
-        "enriched_at",
+        Col("project_id"),
+        Col("source_id"),
+        Col("site_project_id"),
+        Col("title"),
+        Col("url"),
+        Col("client_name"),
+        Col("client_meta"),
+        Col("publish_time_number"),
+        Col("publish_time_text"),
+        Col("proposal_count"),
+        Col("proposal_count_text"),
+        Col("description"),
+        Col("budget"),
+        Col("project_type"),
+        Col("renewal_period"),
+        Col("delivery_days"),
+        Col("project_status"),
+        Col("executor_name"),
+        Col("owner_id"),
+        Col("is_unread"),
+        Col("enrichment_status"),
+        Col("enrichment_error"),
+        Col("enrichment_error_at"),
+        Col("discovered_at"),
+        Col("enriched_at"),
     ];
 
-    public static readonly IReadOnlyList<string> OwnersPrimaryKeyColumns =
+    public static readonly IReadOnlyList<ColumnName> OwnersPrimaryKeyColumns =
     [
-        "source_id",
-        "owner_id",
+        Col("source_id"),
+        Col("owner_id"),
     ];
 
-    public static string SkillsAggregateSql(string projectIdExpr) =>
-        $"COALESCE((SELECT group_concat(name, '|') FROM (SELECT name FROM project_skills WHERE project_id = {projectIdExpr} ORDER BY name)), '')";
+    public static NonEmptyString SkillsAggregateSql(NonEmptyString projectIdExpr) =>
+        NonEmptyString.From(PlainString.From(
+            $"COALESCE((SELECT group_concat(name, '|') FROM (SELECT name FROM project_skills WHERE project_id = {projectIdExpr.Value} ORDER BY name)), '')"));
 
-    public static string AssetsAggregateSql(string projectIdExpr) =>
-        $"COALESCE((SELECT group_concat(extension || ':' || COALESCE(CAST(size_bytes AS TEXT), '') || ':' || requires_auth, '|') FROM (SELECT extension, size_bytes, requires_auth FROM assets WHERE project_id = {projectIdExpr} ORDER BY extension, size_bytes, requires_auth)), '')";
+    public static NonEmptyString AssetsAggregateSql(NonEmptyString projectIdExpr) =>
+        NonEmptyString.From(PlainString.From(
+            $"COALESCE((SELECT group_concat(extension || ':' || COALESCE(CAST(size_bytes AS TEXT), '') || ':' || requires_auth, '|') FROM (SELECT extension, size_bytes, requires_auth FROM assets WHERE project_id = {projectIdExpr.Value} ORDER BY extension, size_bytes, requires_auth)), '')"));
 }

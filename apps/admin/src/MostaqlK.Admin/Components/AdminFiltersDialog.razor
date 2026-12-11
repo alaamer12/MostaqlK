@@ -43,22 +43,25 @@
 
 @code {
     [CascadingParameter] private IMudDialogInstance MudDialog { get; set; } = default!;
-    [Parameter, EditorRequired] public string PageKey { get; set; } = string.Empty;
-    [Parameter] public string? Source { get; set; }
+    [Parameter, EditorRequired] public AdminPageKey PageKey { get; set; }
+    [Parameter] public SourceId? Source { get; set; }
     [Parameter] public IReadOnlyList<ISourceDescriptor> Sources { get; set; } = [];
-    [Parameter] public DateTimeOffset? FromUtc { get; set; }
-    [Parameter] public DateTimeOffset? ToUtc { get; set; }
-    [Parameter] public string Cohort { get; set; } = "all";
-    [Parameter] public EventCallback<string?> SourceChanged { get; set; }
-    [Parameter] public EventCallback<DateTimeOffset?> FromChanged { get; set; }
-    [Parameter] public EventCallback<DateTimeOffset?> ToChanged { get; set; }
-    [Parameter] public EventCallback<string> CohortChanged { get; set; }
+    [Parameter] public UtcTimestamp? FromUtc { get; set; }
+    [Parameter] public UtcTimestamp? ToUtc { get; set; }
+    [Parameter] public AnalyticsCohort Cohort { get; set; } = AnalyticsCohort.All;
+    [Parameter] public EventCallback<SourceId?> SourceChanged { get; set; }
+    [Parameter] public EventCallback<UtcTimestamp?> FromChanged { get; set; }
+    [Parameter] public EventCallback<UtcTimestamp?> ToChanged { get; set; }
+    [Parameter] public EventCallback<AnalyticsCohort> CohortChanged { get; set; }
     [Parameter] public EventCallback ResetRequested { get; set; }
+    // boundary: Blazor edge — [Parameter]/[SupplyParameterFromQuery]/[JSInvokable]/EditForm signatures are raw CLR by framework contract.
     [Parameter] public bool HasPageFilters { get; set; }
-    [Parameter] public IReadOnlyDictionary<string, string> Filters { get; set; } = new Dictionary<string, string>();
+    [Parameter] public IReadOnlyDictionary<FilterKey, NonEmptyString> Filters { get; set; } = new Dictionary<FilterKey, NonEmptyString>();
     [Parameter] public DashboardPayload? Payload { get; set; }
+    // boundary: Blazor edge — [Parameter]/[SupplyParameterFromQuery]/[JSInvokable]/EditForm signatures are raw CLR by framework contract.
     [Parameter] public string SearchText { get; set; } = string.Empty;
-    [Parameter] public EventCallback<KeyValuePair<string, string>> FilterChanged { get; set; }
+    [Parameter] public EventCallback<KeyValuePair<FilterKey, PlainString>> FilterChanged { get; set; }
+    // boundary: Blazor edge — [Parameter]/[SupplyParameterFromQuery]/[JSInvokable]/EditForm signatures are raw CLR by framework contract.
     [Parameter] public EventCallback<string> SearchChanged { get; set; }
 
     private void Close() => MudDialog.Close();

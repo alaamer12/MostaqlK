@@ -84,7 +84,7 @@ public sealed class SourceLexicon
     /// Attempts to retrieve a native override declared directly by this lexicon without falling
     /// back to <see cref="Neutral"/>.
     /// </summary>
-    public bool TryGetNative(SemanticTerm term, out TermForm form)
+    public PlainBool TryGetNative(SemanticTerm term, out TermForm form)
     {
         if (!Enum.IsDefined(term))
         {
@@ -94,10 +94,10 @@ public sealed class SourceLexicon
         if (_terms.TryGetValue(term, out TermForm? found))
         {
             form = found;
-            return true;
+            return PlainBool.True;
         }
 
         form = null!;
-        return false;
+        return PlainBool.False;
     }
 }

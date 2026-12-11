@@ -6,34 +6,18 @@ namespace MostaqlK.Core.Canonical;
 /// <summary>
 /// Canonical normalized representation of a project budget or monetary amount.
 /// </summary>
+/// <param name="Shape">Canonical structural shape of the monetary value.</param>
+/// <param name="MinAmount">Minimum non-negative monetary amount, if numeric.</param>
+/// <param name="MaxAmount">Maximum non-negative monetary amount, if numeric.</param>
+/// <param name="Midpoint">Midpoint non-negative monetary amount, if numeric.</param>
+/// <param name="Currency">Strongly-typed ISO-4217 currency code, or <see langword="null"/> when absent.</param>
+/// <param name="Unit">Billing cadence or unit associated with the amount.</param>
+/// <param name="RawText">Original non-blank source text, if present.</param>
 public sealed record CanonicalMoney(
     MoneyShape Shape,
-    decimal? MinAmount,
-    decimal? MaxAmount,
-    decimal? Midpoint,
-    string? CurrencyIso,
+    NonNegativeDecimal? MinAmount,
+    NonNegativeDecimal? MaxAmount,
+    NonNegativeDecimal? Midpoint,
+    CurrencyIso? Currency,
     BillingUnit Unit,
-    string? RawText)
-{
-    /// <summary>
-    /// Initializes a <see cref="CanonicalMoney"/> with a strongly-typed <see cref="Types.Brands.CurrencyIso"/>.
-    /// </summary>
-    public CanonicalMoney(
-        MoneyShape shape,
-        decimal? minAmount,
-        decimal? maxAmount,
-        decimal? midpoint,
-        CurrencyIso currency,
-        BillingUnit unit,
-        string? rawText)
-        : this(shape, minAmount, maxAmount, midpoint, currency.ToString(), unit, rawText)
-    {
-    }
-
-    /// <summary>
-    /// Strongly-typed <see cref="Types.Brands.CurrencyIso"/> representation of <see cref="CurrencyIso"/>,
-    /// or <see langword="null"/> when absent or non-canonical.
-    /// </summary>
-    public CurrencyIso? Currency =>
-        Types.Brands.CurrencyIso.TryFrom(PlainString.From(CurrencyIso), out CurrencyIso parsed) ? parsed : null;
-}
+    NonEmptyString? RawText);

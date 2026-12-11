@@ -5,10 +5,12 @@ using Microsoft.Playwright;
 
 namespace MostaqlK.E2E;
 
+// boundary: rendered-page title/status text + DOM chart-count expectation DTO
 internal sealed record AdminRouteExpectation(string Title, string Status, int ChartCount, bool RequiresRows = true);
 
 internal static class PopulatedAdminFixture
 {
+    // boundary: Playwright page-key route table keys are raw URL path segments
     internal static IReadOnlyDictionary<string, AdminRouteExpectation> Routes { get; } =
         new Dictionary<string, AdminRouteExpectation>(StringComparer.Ordinal)
         {
@@ -94,6 +96,7 @@ internal static class PopulatedAdminFixture
     /// </summary>
     internal static void InvalidateProjectionReadiness() => _projectionReady = false;
 
+    // boundary: Playwright base-URL boundary
     internal static async Task EnsureProjectionEmptyAsync(string baseUrl, IAPIRequestContext api)
     {
         var deadline = DateTimeOffset.UtcNow.AddSeconds(30);
@@ -124,6 +127,7 @@ internal static class PopulatedAdminFixture
     /// triggered through the real maintenance queue and verified through the streaming export, because
     /// a dashboard poll would only report the offline fixture envelope in fixture mode.
     /// </summary>
+    // boundary: Playwright base-URL boundary
     internal static async Task EnsureProjectionPopulatedAsync(IPage page, string baseUrl, IAPIRequestContext api)
     {
         await EnsureSeededAsync().ConfigureAwait(false);
@@ -244,6 +248,7 @@ internal static class PopulatedAdminFixture
         }).ConfigureAwait(false);
     }
 
+    // boundary: Playwright page-key/status text boundary
     internal static async Task WaitForTerminalAsync(IPage page, string pageKey, string expectedStatus = "ok")
     {
         await page.WaitForFunctionAsync(
@@ -261,6 +266,7 @@ internal static class PopulatedAdminFixture
         }
     }
 
+    // boundary: Playwright page-key text boundary
     internal static async Task AssertPopulatedRouteAsync(IPage page, string pageKey)
     {
         var expectation = Routes[pageKey];
@@ -302,6 +308,7 @@ internal static class PopulatedAdminFixture
         await AssertChartPositionsAsync(page, pageKey, expectation.Status).ConfigureAwait(false);
     }
 
+    // boundary: Playwright page-key text boundary
     internal static async Task AssertEveryChartPositionAsync(IPage page, string pageKey)
     {
         var expectation = Routes[pageKey];

@@ -1,11 +1,13 @@
+using MostaqlK.Types.Primitives;
+
 namespace MostaqlK.Admin.Infrastructure.Memory;
 
-public sealed record MemorySnapshot(long LimitBytes, long UsageBytes, long AvailableBytes, bool IsContainerized)
+public sealed record MemorySnapshot(NonNegativeLong LimitBytes, NonNegativeLong UsageBytes, NonNegativeLong AvailableBytes, PlainBool IsContainerized)
 {
-    public long RecommendedDuckDbBytes => Math.Clamp(LimitBytes / 4, 64L * 1024 * 1024, 256L * 1024 * 1024);
+    public NonNegativeLong RecommendedDuckDbBytes => NonNegativeLong.From(PlainLong.From(Math.Clamp(LimitBytes.Value / 4, 64L * 1024 * 1024, 256L * 1024 * 1024)));
 }
 
-public sealed class CgroupMemoryReader(long? limitOverrideBytes = null)
+public sealed class CgroupMemoryReader(PlainLong? limitOverrideBytes = null)
 {
     // cgroup v1 reports "no limit" as a huge page-aligned number rather than a sentinel string,
     // and treating it as a real ceiling makes memory pressure unreachable.
@@ -13,7 +15,7 @@ public sealed class CgroupMemoryReader(long? limitOverrideBytes = null)
 
     public MemorySnapshot Read()
     {
-        var overrideValue = limitOverrideBytes
+        var overrideValue = limitOverrideBytes?.Value
             ?? (long.TryParse(Environment.GetEnvironmentVariable("MOSTAQLK_MEMORY_LIMIT_BYTES"), out var parsed) ? parsed : null);
 
         if (TryReadCgroupV2(out var limit, out var usage) || TryReadCgroupV1(out limit, out usage))
@@ -21,21 +23,23 @@ public sealed class CgroupMemoryReader(long? limitOverrideBytes = null)
             // An explicit limit wins over the cgroup ceiling: the operator knows the container size,
             // and the cgroup file may describe a host-wide slice instead of this service's budget.
             var effectiveLimit = overrideValue is > 0 ? overrideValue.Value : limit;
-            return new MemorySnapshot(effectiveLimit, usage, Math.Max(0, effectiveLimit - usage), true);
+            return new MemorySnapshot(Bytes(effectiveLimit), Bytes(usage), Bytes(Math.Max(0, effectiveLimit - usage)), PlainBool.True);
         }
 
         if (overrideValue is > 0)
         {
             var workingSet = Environment.WorkingSet;
-            return new MemorySnapshot(overrideValue.Value, workingSet,
-                Math.Max(0, overrideValue.Value - workingSet), true);
+            return new MemorySnapshot(Bytes(overrideValue.Value), Bytes(workingSet),
+                Bytes(Math.Max(0, overrideValue.Value - workingSet)), PlainBool.True);
         }
 
         var fallback = Math.Max(256L * 1024 * 1024, GC.GetGCMemoryInfo().TotalAvailableMemoryBytes);
         var hostWorkingSet = Environment.WorkingSet;
-        return new MemorySnapshot(fallback, hostWorkingSet, Math.Max(0, fallback - hostWorkingSet),
-            Environment.GetEnvironmentVariable("DOTNET_RUNNING_IN_CONTAINER") == "true");
+        return new MemorySnapshot(Bytes(fallback), Bytes(hostWorkingSet), Bytes(Math.Max(0, fallback - hostWorkingSet)),
+            PlainBool.From(Environment.GetEnvironmentVariable("DOTNET_RUNNING_IN_CONTAINER") == "true"));
     }
+
+    private static NonNegativeLong Bytes(long value) => NonNegativeLong.From(PlainLong.From(value));
 
     private static bool TryReadCgroupV2(out long limit, out long usage)
     {

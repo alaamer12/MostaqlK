@@ -24,17 +24,17 @@
 </section>
 
 @code {
-    private sealed record JobDefinition(string Key, string Label, string Description);
+    private sealed record JobDefinition(MaintenanceOperation Key, string Label, string Description);
     private static readonly JobDefinition[] Jobs =
     [
-        new("rebuild", "Rebuild projection", "Replay committed operational events into the analytics projection."),
-        new("archive", "Archive old partitions", "Move eligible analytics partitions into the configured archive."),
-        new("maintain", "Maintain databases", "Run bounded SQLite and DuckDB maintenance work."),
-        new("rollups", "Refresh rollups", "Rebuild aggregate rollups used by dashboard pages.")
+        new(MaintenanceOperation.Rebuild, "Rebuild projection", "Replay committed operational events into the analytics projection."),
+        new(MaintenanceOperation.Archive, "Archive old partitions", "Move eligible analytics partitions into the configured archive."),
+        new(MaintenanceOperation.Maintain, "Maintain databases", "Run bounded SQLite and DuckDB maintenance work."),
+        new(MaintenanceOperation.Rollups, "Refresh rollups", "Rebuild aggregate rollups used by dashboard pages.")
     ];
 
-    private readonly Dictionary<string, string> LastResults = new(StringComparer.Ordinal);
-    private string? _busyJob;
+    private readonly Dictionary<MaintenanceOperation, string> LastResults = new();
+    private MaintenanceOperation? _busyJob;
     private string? _error;
 
     [Inject] private IAnalyticsMaintenanceDispatcher Dispatcher { get; set; } = default!;
@@ -51,16 +51,16 @@
         try
         {
             var result = await Dispatcher.RunNowAsync(job.Key);
-            if (result.IsError)
+            if (result.IsError.Value)
             {
                 LastResults[job.Key] = $"Failed: {result.Error.Code}";
-                _error = string.IsNullOrWhiteSpace(result.Error.ExternalMessage)
+                _error = string.IsNullOrWhiteSpace(result.Error.ExternalMessage.Value)
                     ? $"{job.Label} could not be queued ({result.Error.Code})."
-                    : result.Error.ExternalMessage;
+                    : result.Error.ExternalMessage.Value;
             }
             else
             {
-                LastResults[job.Key] = $"Queued: {result.Value.OperationId} ({result.Value.Status})";
+                LastResults[job.Key] = $"Queued: {result.Value.OperationId} ({result.Value.Status.ToWire()})";
             }
         }
         catch (Exception)

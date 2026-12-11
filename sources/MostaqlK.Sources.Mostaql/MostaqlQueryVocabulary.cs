@@ -1,4 +1,6 @@
 using MostaqlK.Core.Sources;
+using MostaqlK.Types.Brands;
+using MostaqlK.Types.Primitives;
 
 namespace MostaqlK.Sources.Mostaql;
 
@@ -20,32 +22,42 @@ namespace MostaqlK.Sources.Mostaql;
 public static class MostaqlQueryVocabulary
 {
     /// <summary>Facet parameter names the site uses in its listing URLs.</summary>
-    public const string CategoryParam = "category";
-    public const string SortParam = "sort";
+    public static readonly FilterFacetKey CategoryParam = FilterFacetKey.From(PlainString.From("category"));
+    public static readonly FilterFacetKey SortParam = FilterFacetKey.From(PlainString.From("sort"));
 
     /// <summary>The only sort value the typed builder emits; anything else is legacy free text.</summary>
-    public const string SortLatest = "latest";
+    public static readonly FilterFacetValue SortLatest = FilterFacetValue.From(PlainString.From("latest"));
 
     /// <summary>One category facet: the slug that goes in the query and the Arabic label the site renders.</summary>
-    public sealed record CategoryFacet(string Slug, string LabelAr);
+    public sealed record CategoryFacet(FilterFacetValue Slug, NonEmptyString LabelAr);
 
     /// <summary>The nine confirmed category slugs, in the site's own sidebar order.</summary>
     public static IReadOnlyList<CategoryFacet> CategoryFacets { get; } =
     [
-        new("business", "أعمال وخدمات استشارية وإدارية"),
-        new("development", "برمجة وتطوير المواقع والتطبيقات"),
-        new("ai-machine-learning", "ذكاء اصطناعي وتعلم الآلة"),
-        new("engineering-architecture", "هندسة وعمارة"),
-        new("design", "تصميم وأعمال فنية وإبداعية"),
-        new("marketing", "تسويق إلكتروني ومبيعات"),
-        new("writing-translation", "كتابة وترجمة ولغات"),
-        new("support", "دعم ومساندة"),
-        new("training", "تدريب وتعليم"),
+        new(FilterFacetValue.From(PlainString.From("business")), NonEmptyString.From(PlainString.From("أعمال وخدمات استشارية وإدارية"))),
+        new(FilterFacetValue.From(PlainString.From("development")), NonEmptyString.From(PlainString.From("برمجة وتطوير المواقع والتطبيقات"))),
+        new(FilterFacetValue.From(PlainString.From("ai-machine-learning")), NonEmptyString.From(PlainString.From("ذكاء اصطناعي وتعلم الآلة"))),
+        new(FilterFacetValue.From(PlainString.From("engineering-architecture")), NonEmptyString.From(PlainString.From("هندسة وعمارة"))),
+        new(FilterFacetValue.From(PlainString.From("design")), NonEmptyString.From(PlainString.From("تصميم وأعمال فنية وإبداعية"))),
+        new(FilterFacetValue.From(PlainString.From("marketing")), NonEmptyString.From(PlainString.From("تسويق إلكتروني ومبيعات"))),
+        new(FilterFacetValue.From(PlainString.From("writing-translation")), NonEmptyString.From(PlainString.From("كتابة وترجمة ولغات"))),
+        new(FilterFacetValue.From(PlainString.From("support")), NonEmptyString.From(PlainString.From("دعم ومساندة"))),
+        new(FilterFacetValue.From(PlainString.From("training")), NonEmptyString.From(PlainString.From("تدريب وتعليم"))),
     ];
 
     /// <summary>The slug set a filter builder validates a chosen <c>category</c> value against.</summary>
-    public static IReadOnlySet<string> CategorySlugs { get; } =
-        new HashSet<string>(CategoryFacets.Select(f => f.Slug), StringComparer.OrdinalIgnoreCase);
+    public static IReadOnlySet<FilterFacetValue> CategorySlugs { get; } =
+        new HashSet<FilterFacetValue>(CategoryFacets.Select(f => f.Slug), OrdinalIgnoreCaseFacetValueComparer.Instance);
+
+    private sealed class OrdinalIgnoreCaseFacetValueComparer : IEqualityComparer<FilterFacetValue>
+    {
+        public static OrdinalIgnoreCaseFacetValueComparer Instance { get; } = new();
+        // boundary: IEqualityComparer<FilterFacetValue>.Equals - signature mandated by the interface.
+        public bool Equals(FilterFacetValue x, FilterFacetValue y) =>
+            string.Equals(x.Primitive.Value, y.Primitive.Value, StringComparison.OrdinalIgnoreCase);
+        int IEqualityComparer<FilterFacetValue>.GetHashCode(FilterFacetValue obj) =>
+            StringComparer.OrdinalIgnoreCase.GetHashCode(obj.Primitive.Value);
+    }
 
     /// <summary>
     /// The typed facet vocabulary the shared FilterModal renders for this source: one MultiChoice of
@@ -53,7 +65,10 @@ public static class MostaqlQueryVocabulary
     /// </summary>
     public static IReadOnlyList<FilterFacetSpec> FacetSpecs { get; } =
     [
-        new(CategoryParam, FilterFacetKind.MultiChoice, "التصنيفات",
+        new(
+            CategoryParam,
+            FilterFacetKind.MultiChoice,
+            NonEmptyString.From(PlainString.From("التصنيفات")),
             [.. CategoryFacets.Select(f => new FilterFacetOption(f.Slug, f.LabelAr))]),
     ];
 
@@ -63,25 +78,26 @@ public static class MostaqlQueryVocabulary
     /// leading <c>?</c> (the app's own stored canonical form), no empty segments and no other keys.
     /// Everything else — legacy presets, free text, odd encodings — must stay on the echo path.
     /// </summary>
-    public static bool IsCanonicalTypedQuery(string? rawQuery) => TryParseTyped(rawQuery) is not null;
+    public static PlainBool IsCanonicalTypedQuery(QueryString? rawQuery) =>
+        PlainBool.From(TryParseTyped(rawQuery) is not null);
 
     /// <summary>
     /// Parses the canonical typed shape into the facet-selection form ({category:[slugs...],
     /// [sort:[latest]]}); returns null for anything that is not exactly that shape, so the caller
     /// falls through to the byte-identical legacy echo parse.
     /// </summary>
-    public static IReadOnlyDictionary<string, IReadOnlyList<string>>? TryParseTyped(string? queryParams)
+    public static IReadOnlyDictionary<FilterFacetKey, IReadOnlyList<FilterFacetValue>>? TryParseTyped(QueryString? queryParams)
     {
-        var raw = queryParams?.Trim() ?? string.Empty;
+        var raw = queryParams?.Primitive.Value.Trim() ?? string.Empty;
         if (raw.Length == 0 || raw[0] is '?' or '&')
         {
             // Empty is the echo's "nothing to build"; a leading ?/& marks a hand-typed legacy string.
-            return raw.Length == 0 ? new Dictionary<string, IReadOnlyList<string>>(StringComparer.Ordinal) : null;
+            return raw.Length == 0 ? new Dictionary<FilterFacetKey, IReadOnlyList<FilterFacetValue>>() : null;
         }
 
         var segments = raw.Split('&');
-        List<string>? categories = null;
-        List<string>? sorts = null;
+        List<FilterFacetValue>? categories = null;
+        List<FilterFacetValue>? sorts = null;
 
         foreach (var segment in segments)
         {
@@ -98,7 +114,7 @@ public static class MostaqlQueryVocabulary
                 return null; // empty values are legacy
             }
 
-            if (key.Equals(CategoryParam, StringComparison.Ordinal))
+            if (key.Equals(CategoryParam.Primitive.Value, StringComparison.Ordinal))
             {
                 if (categories is not null)
                 {
@@ -106,21 +122,28 @@ public static class MostaqlQueryVocabulary
                 }
 
                 var slugs = value.Split(',');
-                if (slugs.Any(s => s.Length == 0 || !CategorySlugs.Contains(s)))
+                var parsedSlugs = new List<FilterFacetValue>(slugs.Length);
+                foreach (var slug in slugs)
                 {
-                    return null; // unknown slugs stay legacy free text
+                    if (!FilterFacetValue.TryFrom(PlainString.From(slug), out var facetValue)
+                        || !CategorySlugs.Contains(facetValue))
+                    {
+                        return null; // unknown slugs stay legacy free text
+                    }
+
+                    parsedSlugs.Add(facetValue);
                 }
 
-                categories = [.. slugs];
+                categories = parsedSlugs;
             }
-            else if (key.Equals(SortParam, StringComparison.Ordinal))
+            else if (key.Equals(SortParam.Primitive.Value, StringComparison.Ordinal))
             {
-                if (sorts is not null || !value.Equals(SortLatest, StringComparison.Ordinal))
+                if (sorts is not null || !value.Equals(SortLatest.Primitive.Value, StringComparison.Ordinal))
                 {
                     return null; // only sort=latest is typed
                 }
 
-                sorts = [value];
+                sorts = [SortLatest];
             }
             else
             {
@@ -133,7 +156,7 @@ public static class MostaqlQueryVocabulary
             return null; // a bare unknown-shaped string is legacy, not an empty selection
         }
 
-        var result = new Dictionary<string, IReadOnlyList<string>>(StringComparer.Ordinal);
+        var result = new Dictionary<FilterFacetKey, IReadOnlyList<FilterFacetValue>>();
         if (categories is not null)
         {
             result[CategoryParam] = categories;
@@ -153,19 +176,20 @@ public static class MostaqlQueryVocabulary
     /// Returns false when the selection carries any key outside the typed vocabulary (an echo-shaped
     /// dict from a legacy parse), so the caller keeps byte-echoing it.
     /// </summary>
+    // boundary: Try* pattern with out parameter.
     public static bool TryBuildTyped(
-        IReadOnlyDictionary<string, IReadOnlyList<string>> selections,
-        out string query)
+        IReadOnlyDictionary<FilterFacetKey, IReadOnlyList<FilterFacetValue>> selections,
+        out QueryString query)
     {
-        query = string.Empty;
+        query = QueryString.Empty;
         var hasCategory = false;
         var parts = new List<string>();
 
         foreach (var (key, values) in selections)
         {
-            if (key.Equals(CategoryParam, StringComparison.Ordinal))
+            if (key == CategoryParam)
             {
-                if (hasCategory || values.Any(v => v.Length == 0))
+                if (hasCategory)
                 {
                     return false;
                 }
@@ -173,22 +197,22 @@ public static class MostaqlQueryVocabulary
                 hasCategory = true;
                 if (values.Count > 0)
                 {
-                    parts.Add($"{CategoryParam}={string.Join(",", values)}");
+                    parts.Add($"{CategoryParam.Primitive.Value}={string.Join(",", values.Select(v => v.Primitive.Value))}");
                 }
             }
-            else if (key.Equals(SortParam, StringComparison.Ordinal))
+            else if (key == SortParam)
             {
                 if (values.Count == 0)
                 {
                     continue;
                 }
 
-                if (values.Count > 1 || !SortLatest.Equals(values[0], StringComparison.Ordinal))
+                if (values.Count > 1 || values[0] != SortLatest)
                 {
                     return false;
                 }
 
-                parts.Add($"{SortParam}={SortLatest}");
+                parts.Add($"{SortParam.Primitive.Value}={SortLatest.Primitive.Value}");
             }
             else
             {
@@ -196,7 +220,7 @@ public static class MostaqlQueryVocabulary
             }
         }
 
-        query = string.Join("&", parts);
+        query = QueryString.From(PlainString.From(string.Join("&", parts)));
         return true;
     }
 }

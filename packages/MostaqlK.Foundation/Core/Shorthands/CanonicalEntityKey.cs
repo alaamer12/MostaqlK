@@ -1,7 +1,7 @@
 using System.Globalization;
 using MostaqlK.Core.Primitives;
-using MostaqlK.Core.Sources;
 using MostaqlK.Types.Brands;
+using MostaqlK.Types.Primitives;
 
 namespace MostaqlK.Core.Shorthands;
 
@@ -13,24 +13,28 @@ public static class CanonicalEntityKey
     /// <summary>
     /// Builds the canonical composite key for a project (<c>"{canonicalSourceId}:{siteProjectId}"</c>).
     /// </summary>
-    public static string ProjectKey(SourceId sourceId, long siteProjectId) =>
-        $"{sourceId.ToString()}:{siteProjectId.ToString(CultureInfo.InvariantCulture)}";
+    public static EntityCompositeKey ProjectKey(SourceId sourceId, SiteProjectId siteProjectId) =>
+        EntityCompositeKey.From(PlainString.From(
+            $"{sourceId}:{siteProjectId.Primitive.Value.ToString(CultureInfo.InvariantCulture)}"));
 
     /// <summary>
     /// Builds the canonical composite key for a project (<c>"{canonicalSourceId}:{siteProjectId}"</c>).
     /// </summary>
-    public static string ProjectKey(string sourceId, long siteProjectId) =>
-        $"{TextNormalization.CanonicalKey(sourceId)}:{siteProjectId.ToString(CultureInfo.InvariantCulture)}";
+    public static EntityCompositeKey ProjectKey(NonEmptyString sourceId, SiteProjectId siteProjectId) =>
+        EntityCompositeKey.From(PlainString.From(
+            $"{TextNormalization.CanonicalKey(sourceId.AsPlain())}:{siteProjectId.Primitive.Value.ToString(CultureInfo.InvariantCulture)}"));
 
     /// <summary>
     /// Builds the canonical composite key for an owner (<c>"{canonicalSourceId}:owner:{ownerId}"</c>).
     /// </summary>
-    public static string OwnerKey(SourceId sourceId, long ownerId) =>
-        $"{sourceId.ToString()}:owner:{ownerId.ToString(CultureInfo.InvariantCulture)}";
+    public static EntityCompositeKey OwnerKey(SourceId sourceId, OwnerId ownerId) =>
+        EntityCompositeKey.From(PlainString.From(
+            $"{sourceId}:owner:{ownerId.Primitive.Value.ToString(CultureInfo.InvariantCulture)}"));
 
     /// <summary>
     /// Builds the canonical composite key for an owner (<c>"{canonicalSourceId}:owner:{ownerId}"</c>).
     /// </summary>
-    public static string OwnerKey(string sourceId, long ownerId) =>
-        $"{TextNormalization.CanonicalKey(sourceId)}:owner:{ownerId.ToString(CultureInfo.InvariantCulture)}";
+    public static EntityCompositeKey OwnerKey(NonEmptyString sourceId, OwnerId ownerId) =>
+        EntityCompositeKey.From(PlainString.From(
+            $"{TextNormalization.CanonicalKey(sourceId.AsPlain())}:owner:{ownerId.Primitive.Value.ToString(CultureInfo.InvariantCulture)}"));
 }

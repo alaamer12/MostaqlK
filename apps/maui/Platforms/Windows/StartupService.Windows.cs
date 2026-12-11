@@ -2,6 +2,7 @@ using System.Diagnostics;
 using Microsoft.Win32;
 using MostaqlK.Core.Platform;
 using MostaqlK.Services;
+using MostaqlK.Types.Primitives;
 
 namespace MostaqlK.Platforms.Windows;
 
@@ -25,43 +26,43 @@ internal sealed class WindowsStartupService : IStartupService
     private const string RunKeyPath = @"SOFTWARE\Microsoft\Windows\CurrentVersion\Run";
 
     /// <inheritdoc />
-    public bool IsSupported => true;
+    public PlainBool IsSupported => PlainBool.True;
 
     /// <inheritdoc />
-    public bool IsStartupEnabled
+    public PlainBool IsStartupEnabled
     {
         get
         {
             try
             {
                 using var key = Registry.CurrentUser.OpenSubKey(RunKeyPath, writable: false);
-                return key?.GetValue(ChannelIdentity.StartupRunValueName) is not null;
+                return PlainBool.From(key?.GetValue(ChannelIdentity.StartupRunValueName) is not null);
             }
             catch
             {
-                return false;
+                return PlainBool.False;
             }
         }
     }
 
     /// <inheritdoc />
-    public bool SetStartup(bool enable)
+    public PlainBool SetStartup(PlainBool enable)
     {
         try
         {
             using var key = Registry.CurrentUser.OpenSubKey(RunKeyPath, writable: true);
             if (key is null)
             {
-                return false;
+                return PlainBool.False;
             }
 
-            if (enable)
+            if (enable.Value)
             {
                 // Always quote the path: installer paths frequently contain spaces.
                 var exePath = Process.GetCurrentProcess().MainModule?.FileName;
                 if (string.IsNullOrEmpty(exePath))
                 {
-                    return false;
+                    return PlainBool.False;
                 }
 
                 // --silent-start tells the process to skip the splash screen and start
@@ -74,16 +75,16 @@ internal sealed class WindowsStartupService : IStartupService
                 key.DeleteValue(ChannelIdentity.StartupRunValueName, throwOnMissingValue: false);
             }
 
-            return true;
+            return PlainBool.True;
         }
         catch
         {
             // Registry access may fail in sandbox/restricted environments; surface as false
             // so the ViewModel can revert the UI toggle instead of silently lying.
-            return false;
+            return PlainBool.False;
         }
     }
 
     /// <inheritdoc />
-    public bool SetStartupEnabled(bool enable) => SetStartup(enable);
+    public PlainBool SetStartupEnabled(PlainBool enable) => SetStartup(enable);
 }

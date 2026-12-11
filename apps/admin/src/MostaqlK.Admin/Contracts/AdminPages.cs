@@ -1,29 +1,29 @@
 using MostaqlK.Types.Brands;
 using MostaqlK.Types.Primitives;
+using static MostaqlK.Admin.Analytics.TypedArgs;
 
 namespace MostaqlK.Admin.Contracts;
 
 public static class AdminPages
 {
+    private static NonEmptyString Text(string value) => NonEmptyString.From(PlainString.From(value));
+
     public static readonly IReadOnlyList<AdminPageDefinition> All =
     [
-        new(AdminPageKey.Overview.ToString(), "Overview", "Market Overview", "layout-grid"),
-        new(AdminPageKey.Lifecycle.ToString(), "Lifecycle & Velocity", "Market Overview", "clock"),
-        new(AdminPageKey.Economics.ToString(), "Economics & Pricing", "Market Overview", "trending-up"),
-        new(AdminPageKey.Skills.ToString(), "Skills & Niches", "Supply & Demand", "scatter-chart"),
-        new(AdminPageKey.Clients.ToString(), "Clients & Owners", "Supply & Demand", "building-2"),
-        new(AdminPageKey.Freelancers.ToString(), "Freelancers & Bidders", "Supply & Demand", "users"),
-        new(AdminPageKey.Timing.ToString(), "Timing & Heatmaps", "Intelligence", "calendar-clock"),
-        new(AdminPageKey.Content.ToString(), "Content & Briefs", "Intelligence", "file-text"),
-        new(AdminPageKey.Scoring.ToString(), "Sniper & Scoring", "Intelligence", "crosshair"),
-        new(AdminPageKey.Telemetry.ToString(), "Scraper & Telemetry", "Operations", "activity"),
-        new(AdminPageKey.Settings.ToString(), "Settings & Storage", "Operations", "sliders-horizontal"),
+        new(AdminPageKey.Overview, Text("Overview"), Text("Market Overview"), Text("layout-grid")),
+        new(AdminPageKey.Lifecycle, Text("Lifecycle & Velocity"), Text("Market Overview"), Text("clock")),
+        new(AdminPageKey.Economics, Text("Economics & Pricing"), Text("Market Overview"), Text("trending-up")),
+        new(AdminPageKey.Skills, Text("Skills & Niches"), Text("Supply & Demand"), Text("scatter-chart")),
+        new(AdminPageKey.Clients, Text("Clients & Owners"), Text("Supply & Demand"), Text("building-2")),
+        new(AdminPageKey.Freelancers, Text("Freelancers & Bidders"), Text("Supply & Demand"), Text("users")),
+        new(AdminPageKey.Timing, Text("Timing & Heatmaps"), Text("Intelligence"), Text("calendar-clock")),
+        new(AdminPageKey.Content, Text("Content & Briefs"), Text("Intelligence"), Text("file-text")),
+        new(AdminPageKey.Scoring, Text("Sniper & Scoring"), Text("Intelligence"), Text("crosshair")),
+        new(AdminPageKey.Telemetry, Text("Scraper & Telemetry"), Text("Operations"), Text("activity")),
+        new(AdminPageKey.Settings, Text("Settings & Storage"), Text("Operations"), Text("sliders-horizontal")),
     ];
 
-    public static string Route(string key) =>
-        AdminPageKey.TryFrom(PlainString.From(key), out AdminPageKey pageKey)
-            ? pageKey.ToRoute().Value
-            : $"/admin/{key}";
+    public static NonEmptyString Route(AdminPageKey key) => key.ToRoute();
 }
 
-public sealed record AdminPageDefinition(string Key, string Title, string Group, string Icon);
+public sealed record AdminPageDefinition(AdminPageKey Key, NonEmptyString Title, NonEmptyString Group, NonEmptyString Icon);

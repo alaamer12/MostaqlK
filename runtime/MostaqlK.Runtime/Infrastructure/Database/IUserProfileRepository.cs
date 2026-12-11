@@ -1,7 +1,7 @@
 using MostaqlK.Core;
-using MostaqlK.Core.Sources;
 using MostaqlK.Models;
 using MostaqlK.Types.Brands;
+using MostaqlK.Types.Primitives;
 
 namespace MostaqlK.Infrastructure.Database;
 
@@ -15,8 +15,8 @@ public interface IUserProfileRepository
     public Task<Result<UserProfile?>> GetAsync(SourceId source, CancellationToken cancellationToken = default);
 
     /// <summary>Replace this source's profile row + its skill/interest rows atomically (the two writers converge here).</summary>
-    public Task<Result<bool>> UpsertAsync(UserProfile profile, CancellationToken cancellationToken = default);
+    public Task<Result<PlainBool>> UpsertAsync(UserProfile profile, CancellationToken cancellationToken = default);
 
     /// <summary>Delete exactly one source's profile and tag rows; never the other source's (§1 I3).</summary>
-    public Task<Result<bool>> DeleteAsync(SourceId source, CancellationToken cancellationToken = default);
+    public Task<Result<PlainBool>> DeleteAsync(SourceId source, CancellationToken cancellationToken = default);
 }

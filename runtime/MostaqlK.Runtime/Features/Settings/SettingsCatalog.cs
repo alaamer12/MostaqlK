@@ -1,12 +1,14 @@
 using MostaqlK.Core.Layers;
 using MostaqlK.Core.Sources;
+using MostaqlK.Types.Brands;
+using MostaqlK.Types.Primitives;
 
 namespace MostaqlK.Features.Settings;
 
 /// <summary>The composed settings rows for one source, plus overrides that named a missing key.</summary>
 public sealed record ComposedSettings(
     IReadOnlyList<SettingsDescriptor> Descriptors,
-    IReadOnlyList<string> IgnoredOverrides);
+    IReadOnlyList<SettingKey> IgnoredOverrides);
 
 /// <summary>
 /// Folds the settings layers into the effective row list for the active source:
@@ -23,8 +25,8 @@ public static partial class SettingsCatalog
         IReadOnlyList<ISourceSettingsContribution> contributions,
         IReadOnlyList<SettingsDescriptor>? baseLayer = null)
     {
-        var ctx = LayerContext.For(source.Id.ToString());
-        var rows = new Dictionary<string, List<LayerRegistration<SettingsDescriptor>>>();
+        var ctx = LayerContext.For(source.Id);
+        var rows = new Dictionary<SettingKey, List<LayerRegistration<SettingsDescriptor>>>();
 
         void Register(LayerKey key, SettingsDescriptor d)
         {
@@ -45,7 +47,7 @@ public static partial class SettingsCatalog
         var patches = new List<LayerRegistration<SettingsDescriptorPatch>>();
         foreach (var c in contributions)
         {
-            var key = LayerKey.For(LayerAxis.Source, c.Source.ToString());
+            var key = LayerKey.For(LayerAxis.Source, c.Source.Primitive.AsNonEmpty());
             foreach (var d in c.Adds)
             {
                 Register(key, d);
@@ -65,17 +67,17 @@ public static partial class SettingsCatalog
 
         foreach (var (key, registrations) in rows)
         {
-            var seam = $"settings:{key}";
+            var seam = NonEmptyString.From(PlainString.From($"settings:{key}"));
             // Additive seam: a row a source contributed for coordinates this context does not
             // satisfy is simply absent here (not a missing-base failure).
-            var chain = LayerResolver.ResolveChain(seam, registrations, ctx, requireBase: false);
+            var chain = LayerResolver.ResolveChain(seam, registrations, ctx, requireBase: PlainBool.False);
             if (chain.Count == 0)
             {
                 continue;
             }
 
             var descriptor = chain[0].Value;
-            var fieldOwners = new Dictionary<string, (int Specificity, LayerKey Key)>();
+            var fieldOwners = new Dictionary<NonEmptyString, (int Specificity, LayerKey Key)>();
 
             foreach (var layer in chain.Skip(1))
             {
@@ -83,22 +85,24 @@ public static partial class SettingsCatalog
                 fieldOwners.Clear();
             }
 
-            foreach (var reg in patches.Where(p => p.Value.Key == key).OrderBy(p => p.Key.Specificity))
+            foreach (var reg in patches.Where(p => p.Value.Key == key).OrderBy(p => p.Key.Specificity.Value))
             {
                 foreach (var field in reg.Value.SetFields())
                 {
-                    if (fieldOwners.TryGetValue(field, out var owner) && owner.Specificity == reg.Key.Specificity)
+                    if (fieldOwners.TryGetValue(field, out var owner) && owner.Specificity == reg.Key.Specificity.Value)
                     {
-                        throw new AmbiguousLayerException($"{seam}.{field}", [owner.Key, reg.Key]);
+                        throw new AmbiguousLayerException(
+                            NonEmptyString.From(PlainString.From($"{seam}.{field}")),
+                            [owner.Key, reg.Key]);
                     }
 
-                    fieldOwners[field] = (reg.Key.Specificity, reg.Key);
+                    fieldOwners[field] = (reg.Key.Specificity.Value, reg.Key);
                 }
 
                 descriptor = reg.Value.ApplyTo(descriptor);
             }
 
-            if (descriptor.Visible && EvaluateFlag(descriptor.VisibilityFlag, source))
+            if (descriptor.Visible.Value && EvaluateFlag(descriptor.VisibilityFlag, source).Value)
             {
                 result.Add(descriptor);
             }
@@ -111,18 +115,19 @@ public static partial class SettingsCatalog
         // small Order (the save button's 10) would jump above the band that ranks at 90. Every other
         // row's Order is purely its position inside its band. A section with no header keeps appearance
         // order, after every ranked one.
-        var headerRank = new Dictionary<string, int>(StringComparer.Ordinal);
-        var appearance = new List<string>();
+        var headerRank = new Dictionary<NonEmptyString, int>();
+        var appearance = new List<NonEmptyString>();
         foreach (var d in result)
         {
-            if (d.Shape == SettingsShape.SectionHeader && !headerRank.ContainsKey(d.Section))
+            var section = d.Section;
+            if (d.Shape == SettingsShape.SectionHeader && !headerRank.ContainsKey(section))
             {
-                headerRank[d.Section] = d.Order;
+                headerRank[section] = d.Order.Value;
             }
 
-            if (!appearance.Contains(d.Section))
+            if (!appearance.Contains(section))
             {
-                appearance.Add(d.Section);
+                appearance.Add(section);
             }
         }
 
@@ -130,31 +135,31 @@ public static partial class SettingsCatalog
             .OrderBy(s => headerRank.TryGetValue(s, out var rank) ? rank : int.MaxValue)
             .ThenBy(appearance.IndexOf)
             .Select((section, index) => (section, index))
-            .ToDictionary(x => x.section, x => x.index, StringComparer.Ordinal);
+            .ToDictionary(x => x.section, x => x.index);
 
         return new ComposedSettings(
             result
                 .OrderBy(d => sectionRank.TryGetValue(d.Section, out var s) ? s : int.MaxValue)
                 .ThenBy(d => d.Shape == SettingsShape.SectionHeader ? 0 : 1)
-                .ThenBy(d => d.Order)
+                .ThenBy(d => d.Order.Value)
                 .ToList(),
             ignored);
     }
 
     /// <summary>Named visibility conditions evaluated against the live source descriptor.</summary>
-    private static bool EvaluateFlag(string flag, ISourceDescriptor source) => flag switch
+    private static PlainBool EvaluateFlag(PlainString flag, ISourceDescriptor source) => flag.Value switch
     {
-        "" => true,
+        "" => PlainBool.True,
         "NeedsSessionForFullEnrichment" => source.Capabilities.NeedsSessionForFullEnrichment,
         // The negation exists as its own name so a module can contribute the "this source works
         // without a session" read-out as data. Without it the module would have to ask the shared
         // page to branch on a capability, which is the branch this seam exists to remove.
         "WorksWithoutSession" => !source.Capabilities.NeedsSessionForFullEnrichment,
         "HasSupervisedFlag" => source.Capabilities.HasSupervisedFlag,
-        "HasCurrencySuffix" => !string.IsNullOrEmpty(source.CurrencySuffix),
-        "Never" => false,
+        "HasCurrencySuffix" => PlainBool.From(!string.IsNullOrEmpty(source.CurrencySuffix.Value)),
+        "Never" => PlainBool.False,
         // An unknown flag stays visible: a typo hides nothing and fails loudly in review,
         // while silently hiding a row would look like a data-loss bug to users.
-        _ => true,
+        _ => PlainBool.True,
     };
 }

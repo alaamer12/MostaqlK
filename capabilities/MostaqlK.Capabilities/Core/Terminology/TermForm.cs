@@ -139,6 +139,7 @@ public sealed record TermForm
     }
 
     /// <inheritdoc />
+    // boundary: IEquatable<TermForm> implementation - signature mandated by the interface.
     public bool Equals(TermForm? other)
     {
         if (ReferenceEquals(this, other))
@@ -163,6 +164,7 @@ public sealed record TermForm
     }
 
     /// <inheritdoc />
+    // boundary: object.GetHashCode override - signature mandated by the base class.
     public override int GetHashCode()
     {
         int hash = _translations.Count;

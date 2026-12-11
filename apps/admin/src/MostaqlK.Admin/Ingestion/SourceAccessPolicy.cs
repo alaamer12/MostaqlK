@@ -14,10 +14,7 @@ public sealed class SourceAccessPolicy(
     AdminIngestionStore store,
     ILogger<SourceAccessPolicy> logger)
 {
-    private static readonly LowercaseString AuthenticatedMode = LowercaseString.FromNormalized(PlainString.From("authenticated"));
-    private static readonly LowercaseString AnonymousMode = LowercaseString.FromNormalized(PlainString.From("anonymous"));
-
-    public async Task<Result<LowercaseString>> PrepareAsync(
+    public async Task<Result<AuthMode>> PrepareAsync(
         SourceId source,
         PlainBool requireFullEnrichment,
         CancellationToken cancellationToken)
@@ -32,26 +29,26 @@ public sealed class SourceAccessPolicy(
         }
         catch (Exception ex)
         {
-            return Result<LowercaseString>.Err(IngestionErrors.ReadinessFailed(ex));
+            return Result<AuthMode>.Err(IngestionErrors.ReadinessFailed(ex));
         }
 
         var descriptor = registry.Get(source);
         var storeForSource = cookies.For(source);
         var hasCookie = storeForSource.HasCookie;
-        if (requireFullEnrichment.Value && descriptor.Capabilities.NeedsSessionForFullEnrichment && !hasCookie)
+        if (requireFullEnrichment.Value && descriptor.Capabilities.NeedsSessionForFullEnrichment.Value && !hasCookie.Value)
         {
             var error = IngestionErrors.SessionRequired(source);
-            await store.UpdateSourceErrorAsync(source, error.Code, cancellationToken);
-            return Result<LowercaseString>.Err(error);
+            await store.UpdateSourceErrorAsync(source, FailureCode.From(error.Code), cancellationToken);
+            return Result<AuthMode>.Err(error);
         }
 
-        LowercaseString authMode = hasCookie ? AuthenticatedMode : AnonymousMode;
-        await store.UpdateSourceAuthModeAsync(source, authMode.Value, cancellationToken);
+        AuthMode authMode = hasCookie.Value ? AuthMode.Authenticated : AuthMode.Anonymous;
+        await store.UpdateSourceAuthModeAsync(source, authMode, cancellationToken);
         logger.LogInformation(
             "Admin ingestion source {Source} entered {AuthMode} mode; cookie values are never logged.",
             source.ToString(),
-            authMode.Value);
-        return Result<LowercaseString>.Ok(authMode);
+            authMode.ToWire().Value);
+        return Result<AuthMode>.Ok(authMode);
     }
 }
 

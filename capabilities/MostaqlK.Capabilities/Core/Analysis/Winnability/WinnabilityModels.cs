@@ -21,7 +21,7 @@ public sealed record WinnableProject
     public required UtcTimestamp CrawledAt { get; init; }
 
     /// <summary>True when a field was measured and is usable as a factor input.</summary>
-    public bool Has(FieldKey field) => Measurements.ContainsKey(field);
+    public PlainBool Has(FieldKey field) => PlainBool.From(Measurements.ContainsKey(field));
 }
 
 /// <summary>One factor's contribution, so the details page can show the breakdown (R5.1) and the

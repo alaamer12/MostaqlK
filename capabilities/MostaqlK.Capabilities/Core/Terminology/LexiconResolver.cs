@@ -69,7 +69,7 @@ public static class LexiconResolver
         if (distinctSources.Count == 1)
         {
             ISourceDescriptor single = distinctSources[0];
-            if (single.Lexicon.TryGetNative(term, out TermForm nativeForm))
+            if (single.Lexicon.TryGetNative(term, out TermForm nativeForm).Value)
             {
                 return new ResolvedTerm(
                     nativeForm,

@@ -16,6 +16,7 @@ using MostaqlK.Services.Diagnostics;
 using MostaqlK.Sources.Mostaql;
 using MostaqlK.Sources.Nafezly;
 using MostaqlK.Types.Brands;
+using MostaqlK.Types.Primitives;
 
 namespace MostaqlK.Admin.Tests;
 
@@ -27,6 +28,8 @@ public sealed class MultiSourceLineageTests : IDisposable
 
     private readonly SourceRegistry _registry = new([MostaqlSource.Instance, NafezlySource.Instance]);
 
+    private static NonEmptyString K(string value) => NonEmptyString.From(PlainString.From(value));
+
     public MultiSourceLineageTests()
     {
         Directory.CreateDirectory(_root);
@@ -36,78 +39,80 @@ public sealed class MultiSourceLineageTests : IDisposable
     public void AnalyticsScope_validates_deduplicates_and_formats_multi_source_predicates()
     {
         var now = new DateTimeOffset(2026, 12, 8, 12, 0, 0, TimeSpan.Zero);
+        var nowUtc = UtcTimestamp.From(UtcInstant.From(now));
         var query = new DashboardQuery(
-            "overview",
-            Source: "mostaql",
-            Sources: ["nafezly", "mostaql", "nafezly"]);
+            AdminPageKey.Overview,
+            Source: SourceId.Mostaql,
+            Sources: [NafezlySource.Instance.Id, SourceId.Mostaql, NafezlySource.Instance.Id]);
 
-        var result = AnalyticsQueryValidator.Validate(query, _registry, now);
+        var result = AnalyticsQueryValidator.Validate(query, _registry, nowUtc);
 
-        Assert.True(result.IsOk, result.IsError ? result.Error.ToString() : null);
+        Assert.True(result.IsOk.Value, result.IsError.Value ? result.Error.ToString() : null);
         AnalyticsScope scope = result.Value;
         Assert.Equal([SourceId.Mostaql, NafezlySource.Instance.Id], scope.Sources);
         Assert.Null(scope.Source);
-        Assert.Equal("mostaql,nafezly", scope.SourceValue);
-        Assert.Contains("p.source_id IN ($source_0, $source_1)", scope.ProjectPredicate("p"), StringComparison.Ordinal);
-        Assert.Contains("b.source_id IN ($source_0, $source_1)", scope.BacklogPredicate("b"), StringComparison.Ordinal);
+        Assert.Equal("mostaql,nafezly", scope.SourceValue.Value);
+        Assert.Contains("p.source_id IN ($source_0, $source_1)", scope.ProjectPredicate(PlainString.From("p")).Value, StringComparison.Ordinal);
+        Assert.Contains("b.source_id IN ($source_0, $source_1)", scope.BacklogPredicate(PlainString.From("b")).Value, StringComparison.Ordinal);
 
         IReadOnlyList<AnalyticsParameter> parameters = scope.Parameters();
-        Assert.Contains(parameters, p => p.Name == "$source_0" && Equals(p.Value, "mostaql"));
-        Assert.Contains(parameters, p => p.Name == "$source_1" && Equals(p.Value, "nafezly"));
+        Assert.Contains(parameters, p => p.Name.Value == "$source_0" && Equals(p.Value, "mostaql"));
+        Assert.Contains(parameters, p => p.Name.Value == "$source_1" && Equals(p.Value, "nafezly"));
 
         var singleResult = AnalyticsQueryValidator.Validate(
-            new DashboardQuery("overview", Source: "nafezly"),
+            new DashboardQuery(AdminPageKey.Overview, Source: NafezlySource.Instance.Id),
             _registry,
-            now);
-        Assert.True(singleResult.IsOk);
-        Assert.Contains("p.source_id = $source_0", singleResult.Value.ProjectPredicate("p"), StringComparison.Ordinal);
+            nowUtc);
+        Assert.True(singleResult.IsOk.Value);
+        Assert.Contains("p.source_id = $source_0", singleResult.Value.ProjectPredicate(PlainString.From("p")).Value, StringComparison.Ordinal);
         Assert.Equal(NafezlySource.Instance.Id, singleResult.Value.Source);
 
         var invalidResult = AnalyticsQueryValidator.Validate(
-            new DashboardQuery("overview", Sources: ["mostaql", "unknown-source"]),
+            new DashboardQuery(AdminPageKey.Overview, Sources: [SourceId.Mostaql, SourceId.From(PlainString.From("unknown-source"))]),
             _registry,
-            now);
-        Assert.True(invalidResult.IsError);
-        Assert.Equal("analytics.invalid_source", invalidResult.Error.Code);
+            nowUtc);
+        Assert.True(invalidResult.IsError.Value);
+        Assert.Equal("analytics.invalid_source", invalidResult.Error.Code.Value);
     }
 
     [Fact]
     public void AnalyticsScope_validates_cohorts_and_cutoffs_via_AnalyticsCohort()
     {
         var now = new DateTimeOffset(2026, 12, 8, 12, 0, 0, TimeSpan.Zero);
+        var nowUtc = UtcTimestamp.From(UtcInstant.From(now));
 
         Result<AnalyticsScope> allResult = AnalyticsQueryValidator.Validate(
-            new DashboardQuery("overview", Cohort: "all"),
+            new DashboardQuery(AdminPageKey.Overview, Cohort: AnalyticsCohort.All),
             _registry,
-            now);
-        Assert.True(allResult.IsOk);
-        Assert.Equal(AnalyticsCohort.All.ToWire().Value, allResult.Value.Cohort);
+            nowUtc);
+        Assert.True(allResult.IsOk.Value);
+        Assert.Equal(AnalyticsCohort.All, allResult.Value.Cohort);
         Assert.Null(allResult.Value.CohortCutoffUtc);
 
         Result<AnalyticsScope> observed14Result = AnalyticsQueryValidator.Validate(
-            new DashboardQuery("overview", Cohort: "  OBSERVED14 "),
+            new DashboardQuery(AdminPageKey.Overview, Cohort: AnalyticsCohort.Observed14),
             _registry,
-            now);
-        Assert.True(observed14Result.IsOk);
-        Assert.Equal(AnalyticsCohort.Observed14.ToWire().Value, observed14Result.Value.Cohort);
-        Assert.Equal(now.AddDays(-14), observed14Result.Value.CohortCutoffUtc);
+            nowUtc);
+        Assert.True(observed14Result.IsOk.Value);
+        Assert.Equal(AnalyticsCohort.Observed14, observed14Result.Value.Cohort);
+        Assert.Equal(UtcTimestamp.From(UtcInstant.From(now.AddDays(-14))), observed14Result.Value.CohortCutoffUtc);
 
         Result<AnalyticsScope> observed21Result = AnalyticsQueryValidator.Validate(
-            new DashboardQuery("overview", Cohort: "observed21"),
+            new DashboardQuery(AdminPageKey.Overview, Cohort: AnalyticsCohort.Observed21),
             _registry,
-            now);
-        Assert.True(observed21Result.IsOk);
-        Assert.Equal(AnalyticsCohort.Observed21.ToWire().Value, observed21Result.Value.Cohort);
-        Assert.Equal(now.AddDays(-21), observed21Result.Value.CohortCutoffUtc);
+            nowUtc);
+        Assert.True(observed21Result.IsOk.Value);
+        Assert.Equal(AnalyticsCohort.Observed21, observed21Result.Value.Cohort);
+        Assert.Equal(UtcTimestamp.From(UtcInstant.From(now.AddDays(-21))), observed21Result.Value.CohortCutoffUtc);
 
-        foreach (string badCohort in new[] { "", "   ", "observed7", "1", "999" })
+        foreach (AnalyticsCohort badCohort in new[] { (AnalyticsCohort)(-1), (AnalyticsCohort)7, (AnalyticsCohort)999 })
         {
             Result<AnalyticsScope> badResult = AnalyticsQueryValidator.Validate(
-                new DashboardQuery("overview", Cohort: badCohort),
+                new DashboardQuery(AdminPageKey.Overview, Cohort: badCohort),
                 _registry,
-                now);
-            Assert.True(badResult.IsError);
-            Assert.Equal("analytics.invalid_cohort", badResult.Error.Code);
+                nowUtc);
+            Assert.True(badResult.IsError.Value);
+            Assert.Equal("analytics.invalid_cohort", badResult.Error.Code.Value);
         }
     }
 
@@ -115,44 +120,44 @@ public sealed class MultiSourceLineageTests : IDisposable
     public async Task AdminIngestionStore_records_budget_lineage_and_drift_events_without_aborting_ingestion()
     {
         var options = new AdminOptions { DataRoot = _root };
-        var factory = new SqliteConnectionFactory(options.LiveDatabasePath);
-        await using var driftLogger = new FieldDriftLogger(Path.Combine(_root, "log"));
+        var factory = new SqliteConnectionFactory(FilePathBrand.From(PlainString.From(options.LiveDatabasePath)));
+        await using var driftLogger = new FieldDriftLogger(FilePathBrand.From(PlainString.From(Path.Combine(_root, "log"))));
         var store = new AdminIngestionStore(factory, _registry, driftLogger);
 
         var validSummary = new ProjectSummary
         {
             Source = SourceId.Mostaql,
-            ProjectId = 101,
-            Title = "Valid range project",
-            Url = "https://example.invalid/mostaql/101",
-            Budget = "$50.00 - $150.00",
-            ProjectStatus = "Open",
-            ProposalCount = 3,
-            Description = "Valid range description",
+            ProjectId = SiteProjectId.From(PlainLong.From(101)),
+            Title = ProjectTitle.From(PlainString.From("Valid range project")),
+            Url = ProjectUrl.From(PlainString.From("https://example.invalid/mostaql/101")),
+            Budget = NonEmptyString.From(PlainString.From("$50.00 - $150.00")),
+            ProjectStatus = NonEmptyString.From(PlainString.From("Open")),
+            ProposalCount = ProposalCount.From(PlainInt.From(3)),
+            Description = PlainString.From("Valid range description"),
             EnrichmentStatus = EnrichmentStatus.Pending,
         };
         var exactDriftSummary = new ProjectSummary
         {
             Source = SourceId.Mostaql,
-            ProjectId = 102,
-            Title = "Exact shape drift project",
-            Url = "https://example.invalid/mostaql/102",
-            Budget = "100 $",
-            ProjectStatus = "Open",
-            ProposalCount = 2,
-            Description = "Exact shape drift description",
+            ProjectId = SiteProjectId.From(PlainLong.From(102)),
+            Title = ProjectTitle.From(PlainString.From("Exact shape drift project")),
+            Url = ProjectUrl.From(PlainString.From("https://example.invalid/mostaql/102")),
+            Budget = NonEmptyString.From(PlainString.From("100 $")),
+            ProjectStatus = NonEmptyString.From(PlainString.From("Open")),
+            ProposalCount = ProposalCount.From(PlainInt.From(2)),
+            Description = PlainString.From("Exact shape drift description"),
             EnrichmentStatus = EnrichmentStatus.Pending,
         };
         var unrecoverableSummary = new ProjectSummary
         {
             Source = SourceId.Mostaql,
-            ProjectId = 103,
-            Title = "Unrecoverable budget project",
-            Url = "https://example.invalid/mostaql/103",
-            Budget = "100 £",
-            ProjectStatus = "Open",
-            ProposalCount = 1,
-            Description = "Unrecoverable currency description",
+            ProjectId = SiteProjectId.From(PlainLong.From(103)),
+            Title = ProjectTitle.From(PlainString.From("Unrecoverable budget project")),
+            Url = ProjectUrl.From(PlainString.From("https://example.invalid/mostaql/103")),
+            Budget = NonEmptyString.From(PlainString.From("100 £")),
+            ProjectStatus = NonEmptyString.From(PlainString.From("Open")),
+            ProposalCount = ProposalCount.From(PlainInt.From(1)),
+            Description = PlainString.From("Unrecoverable currency description"),
             EnrichmentStatus = EnrichmentStatus.Pending,
         };
 
@@ -161,17 +166,17 @@ public sealed class MultiSourceLineageTests : IDisposable
             [validSummary, exactDriftSummary, unrecoverableSummary],
             new HashSet<SourceProjectId>
             {
-                new(SourceId.Mostaql, 101),
-                new(SourceId.Mostaql, 102),
-                new(SourceId.Mostaql, 103),
+                new(SourceId.Mostaql, SiteProjectId.From(PlainLong.From(101))),
+                new(SourceId.Mostaql, SiteProjectId.From(PlainLong.From(102))),
+                new(SourceId.Mostaql, SiteProjectId.From(PlainLong.From(103))),
             },
-            "anonymous",
+            AuthMode.Anonymous,
             CancellationToken.None);
 
-        Assert.False(outcome.Fenced);
-        Assert.Equal(3, outcome.Seen);
+        Assert.False(outcome.Fenced.Value);
+        Assert.Equal(3, outcome.Seen.Value);
 
-        WorkLease? lease = await store.ClaimNextAsync(SourceId.Mostaql, 1, CancellationToken.None);
+        WorkLease? lease = await store.ClaimNextAsync(SourceId.Mostaql, WorkLane.Discovery, CancellationToken.None);
         Assert.NotNull(lease);
         WorkLease? execLease = await store.StartWorkExecutionAsync(lease, CancellationToken.None);
         Assert.NotNull(execLease);
@@ -180,29 +185,29 @@ public sealed class MultiSourceLineageTests : IDisposable
         {
             Source = SourceId.Mostaql,
             ProjectId = execLease.ProjectId,
-            Title = "Detail inference project",
-            Url = $"https://example.invalid/mostaql/{execLease.ProjectId}",
-            Description = "Enriched detail with inferred extraction path",
-            Budget = "$50.00 - $150.00",
-            ProjectStatus = "Open",
-            ProposalCount = 5,
+            Title = ProjectTitle.From(PlainString.From("Detail inference project")),
+            Url = ProjectUrl.From(PlainString.From($"https://example.invalid/mostaql/{execLease.ProjectId}")),
+            Description = PlainString.From("Enriched detail with inferred extraction path"),
+            Budget = NonEmptyString.From(PlainString.From("$50.00 - $150.00")),
+            ProjectStatus = NonEmptyString.From(PlainString.From("Open")),
+            ProposalCount = ProposalCount.From(PlainInt.From(5)),
             EnrichmentStatus = EnrichmentStatus.Enriched,
-            FieldProvenance = new Dictionary<string, FieldResolution>
+            FieldProvenance = new Dictionary<FieldKey, FieldResolution>
             {
-                ["budget"] = new("$50.00 - $150.00", "Inference", 0.75),
+                [FieldKey.Budget] = new(PlainString.From("$50.00 - $150.00"), ExtractionPath.Inference, UnitIntervalDouble.From(PlainDouble.From(0.75))),
             },
         };
 
         CommitOutcome commit = await store.CommitAsync(
             execLease,
             inferredDetails,
-            new LifecycleDecision(TrackingState.Active, 1, 2, DateTimeOffset.UtcNow.AddMinutes(5), 0),
-            "anonymous",
+            new LifecycleDecision(TrackingState.Active, WorkLane.Discovery, NonNegativeDouble.From(PlainDouble.From(2)), UtcTimestamp.From(UtcInstant.From(DateTimeOffset.UtcNow.AddMinutes(5))), NonNegativeInt.Zero),
+            AuthMode.Anonymous,
             CancellationToken.None);
-        Assert.True(commit.Committed);
+        Assert.True(commit.Committed.Value);
 
         await driftLogger.FlushAsync();
-        Assert.True(driftLogger.WrittenCount >= 3);
+        Assert.True(driftLogger.WrittenCount.Value >= 3);
 
         string driftDir = Path.Combine(_root, "log", "drift");
         Assert.True(Directory.Exists(driftDir));
@@ -250,12 +255,12 @@ public sealed class MultiSourceLineageTests : IDisposable
     {
         var clock = new FixedTimeProvider(new DateTimeOffset(2026, 12, 8, 12, 0, 0, TimeSpan.Zero));
         var options = new AdminOptions { DataRoot = _root };
-        var factory = new SqliteConnectionFactory(options.LiveDatabasePath);
-        await using var driftLogger = new FieldDriftLogger(Path.Combine(_root, "log"), clock: clock);
+        var factory = new SqliteConnectionFactory(FilePathBrand.From(PlainString.From(options.LiveDatabasePath)));
+        await using var driftLogger = new FieldDriftLogger(FilePathBrand.From(PlainString.From(Path.Combine(_root, "log"))), clock: clock);
         var store = new AdminIngestionStore(factory, _registry, driftLogger);
 
-        var log = new AnalyticsOperationLog(_root);
-        var resources = new AnalyticsResourceProbe(_root);
+        var log = new AnalyticsOperationLog(FilePathBrand.From(PlainString.From(_root)));
+        var resources = new AnalyticsResourceProbe(FilePathBrand.From(PlainString.From(_root)));
         using var projection = new DuckDbAnalyticsProjection(factory, options, log, resources, clock, _registry);
         var dashboard = new DashboardQueryService(projection, _registry, resources, log, clock);
         var exports = new ExportService(projection, _registry, options, resources, log, clock);
@@ -268,42 +273,42 @@ public sealed class MultiSourceLineageTests : IDisposable
                 new ProjectSummary
                 {
                     Source = SourceId.Mostaql,
-                    ProjectId = 201,
-                    Title = "Mostaql valid",
-                    Url = "https://example.invalid/mostaql/201",
-                    Budget = "$50.00 - $150.00",
-                    ProjectStatus = "Open",
-                    ProposalCount = 3,
-                    Description = "Mostaql valid brief",
-                    DiscoveredAt = clock.GetUtcNow().AddHours(-2),
+                    ProjectId = SiteProjectId.From(PlainLong.From(201)),
+                    Title = ProjectTitle.From(PlainString.From("Mostaql valid")),
+                    Url = ProjectUrl.From(PlainString.From("https://example.invalid/mostaql/201")),
+                    Budget = NonEmptyString.From(PlainString.From("$50.00 - $150.00")),
+                    ProjectStatus = NonEmptyString.From(PlainString.From("Open")),
+                    ProposalCount = ProposalCount.From(PlainInt.From(3)),
+                    Description = PlainString.From("Mostaql valid brief"),
+                    DiscoveredAt = UtcTimestamp.From(UtcInstant.From(clock.GetUtcNow().AddHours(-2))),
                 },
                 new ProjectSummary
                 {
                     Source = SourceId.Mostaql,
-                    ProjectId = 202,
-                    Title = "Mostaql inferred",
-                    Url = "https://example.invalid/mostaql/202",
-                    Budget = "200 $",
-                    ProjectStatus = "Open",
-                    ProposalCount = 4,
-                    Description = "Mostaql exact brief",
-                    DiscoveredAt = clock.GetUtcNow().AddHours(-2),
+                    ProjectId = SiteProjectId.From(PlainLong.From(202)),
+                    Title = ProjectTitle.From(PlainString.From("Mostaql inferred")),
+                    Url = ProjectUrl.From(PlainString.From("https://example.invalid/mostaql/202")),
+                    Budget = NonEmptyString.From(PlainString.From("200 $")),
+                    ProjectStatus = NonEmptyString.From(PlainString.From("Open")),
+                    ProposalCount = ProposalCount.From(PlainInt.From(4)),
+                    Description = PlainString.From("Mostaql exact brief"),
+                    DiscoveredAt = UtcTimestamp.From(UtcInstant.From(clock.GetUtcNow().AddHours(-2))),
                 },
                 new ProjectSummary
                 {
                     Source = SourceId.Mostaql,
-                    ProjectId = 203,
-                    Title = "Mostaql unrecoverable",
-                    Url = "https://example.invalid/mostaql/203",
-                    Budget = "100 £",
-                    ProjectStatus = "Open",
-                    ProposalCount = 1,
-                    Description = "Mostaql unrecoverable brief",
-                    DiscoveredAt = clock.GetUtcNow().AddHours(-2),
+                    ProjectId = SiteProjectId.From(PlainLong.From(203)),
+                    Title = ProjectTitle.From(PlainString.From("Mostaql unrecoverable")),
+                    Url = ProjectUrl.From(PlainString.From("https://example.invalid/mostaql/203")),
+                    Budget = NonEmptyString.From(PlainString.From("100 £")),
+                    ProjectStatus = NonEmptyString.From(PlainString.From("Open")),
+                    ProposalCount = ProposalCount.From(PlainInt.From(1)),
+                    Description = PlainString.From("Mostaql unrecoverable brief"),
+                    DiscoveredAt = UtcTimestamp.From(UtcInstant.From(clock.GetUtcNow().AddHours(-2))),
                 },
             ],
             new HashSet<SourceProjectId>(),
-            "anonymous",
+            AuthMode.Anonymous,
             CancellationToken.None);
 
         // Seed Nafezly project with bidders.
@@ -314,21 +319,21 @@ public sealed class MultiSourceLineageTests : IDisposable
                 new ProjectSummary
                 {
                     Source = nafezly,
-                    ProjectId = 301,
-                    Title = "Nafezly valid",
-                    Url = "https://example.invalid/nafezly/301",
-                    Budget = "$200.00 - $400.00",
-                    ProjectStatus = "Open",
-                    ProposalCount = 2,
-                    Description = "Nafezly valid brief",
-                    DiscoveredAt = clock.GetUtcNow().AddHours(-1),
+                    ProjectId = SiteProjectId.From(PlainLong.From(301)),
+                    Title = ProjectTitle.From(PlainString.From("Nafezly valid")),
+                    Url = ProjectUrl.From(PlainString.From("https://example.invalid/nafezly/301")),
+                    Budget = NonEmptyString.From(PlainString.From("$200.00 - $400.00")),
+                    ProjectStatus = NonEmptyString.From(PlainString.From("Open")),
+                    ProposalCount = ProposalCount.From(PlainInt.From(2)),
+                    Description = PlainString.From("Nafezly valid brief"),
+                    DiscoveredAt = UtcTimestamp.From(UtcInstant.From(clock.GetUtcNow().AddHours(-1))),
                 },
             ],
-            new HashSet<SourceProjectId> { new(nafezly, 301) },
-            "anonymous",
+            new HashSet<SourceProjectId> { new(nafezly, SiteProjectId.From(PlainLong.From(301))) },
+            AuthMode.Anonymous,
             CancellationToken.None);
 
-        WorkLease? lease = await store.ClaimNextAsync(nafezly, 1, CancellationToken.None);
+        WorkLease? lease = await store.ClaimNextAsync(nafezly, WorkLane.Discovery, CancellationToken.None);
         Assert.NotNull(lease);
         WorkLease? execLease = await store.StartWorkExecutionAsync(lease, CancellationToken.None);
         Assert.NotNull(execLease);
@@ -336,26 +341,26 @@ public sealed class MultiSourceLineageTests : IDisposable
         var nafezlyDetails = new ProjectDetails
         {
             Source = nafezly,
-            ProjectId = 301,
-            Title = "Nafezly valid",
-            Url = "https://example.invalid/nafezly/301",
-            Description = "Nafezly detailed brief with bidder rows",
-            Budget = "$200.00 - $400.00",
-            ProjectStatus = "Open",
-            ProposalCount = 2,
+            ProjectId = SiteProjectId.From(PlainLong.From(301)),
+            Title = ProjectTitle.From(PlainString.From("Nafezly valid")),
+            Url = ProjectUrl.From(PlainString.From("https://example.invalid/nafezly/301")),
+            Description = PlainString.From("Nafezly detailed brief with bidder rows"),
+            Budget = NonEmptyString.From(PlainString.From("$200.00 - $400.00")),
+            ProjectStatus = NonEmptyString.From(PlainString.From("Open")),
+            ProposalCount = ProposalCount.From(PlainInt.From(2)),
             EnrichmentStatus = EnrichmentStatus.Enriched,
             Bidders =
             [
                 new ProjectBidder
                 {
                     Source = nafezly,
-                    SiteProjectId = 301,
-                    PerformerKey = "performer-nafezly-1",
-                    DisplayName = "Performer One",
-                    BidAmount = 250d,
-                    BidText = "Can deliver cleanly in 5 days",
-                    DeliveredDays = 5,
-                    State = "submitted",
+                    SiteProjectId = SiteProjectId.From(PlainLong.From(301)),
+                    PerformerKey = PerformerKey.From(PlainString.From("performer-nafezly-1")),
+                    DisplayName = NonEmptyString.From(PlainString.From("Performer One")),
+                    BidAmount = NonNegativeDecimal.From(PlainDecimal.From(250m)),
+                    BidText = NonEmptyString.From(PlainString.From("Can deliver cleanly in 5 days")),
+                    DeliveredDays = DurationDays.From(PlainInt.From(5)),
+                    State = NonEmptyString.From(PlainString.From("submitted")),
                 },
             ],
         };
@@ -363,83 +368,83 @@ public sealed class MultiSourceLineageTests : IDisposable
         CommitOutcome commit = await store.CommitAsync(
             execLease,
             nafezlyDetails,
-            new LifecycleDecision(TrackingState.Active, 1, 2, clock.GetUtcNow().AddMinutes(10), 0),
-            "anonymous",
+            new LifecycleDecision(TrackingState.Active, WorkLane.Discovery, NonNegativeDouble.From(PlainDouble.From(2)), UtcTimestamp.From(UtcInstant.From(clock.GetUtcNow().AddMinutes(10))), NonNegativeInt.Zero),
+            AuthMode.Anonymous,
             CancellationToken.None);
-        Assert.True(commit.Committed);
+        Assert.True(commit.Committed.Value);
 
         Result<ProjectionStatus> refreshed = await projection.RefreshAsync();
-        Assert.True(refreshed.IsOk, refreshed.IsError ? refreshed.Error.ToString() : null);
-        Assert.Equal(5, refreshed.Value.SchemaVersion);
-        Assert.Equal(4, refreshed.Value.ProjectedProjects);
+        Assert.True(refreshed.IsOk.Value, refreshed.IsError.Value ? refreshed.Error.ToString() : null);
+        Assert.Equal(5, refreshed.Value.SchemaVersion.Value);
+        Assert.Equal(4, refreshed.Value.ProjectedProjects.Value);
 
         // Verify unrecoverable rows have NULL budget_mid and are excluded from numeric budget aggregates.
-        Result<IReadOnlyList<AnalyticsRow>> aggRows = await projection.QueryRowsAsync("""
+        Result<IReadOnlyList<AnalyticsRow>> aggRows = await projection.QueryRowsAsync(K("""
             SELECT source_id,
                    CAST(AVG(budget_mid) AS DOUBLE) AS avg_mid,
                    CAST(SUM(budget_mid) AS DOUBLE) AS sum_mid
             FROM projection_projects
             WHERE source_id = 'mostaql'
             GROUP BY source_id;
-            """, [], 1);
-        Assert.True(aggRows.IsOk);
+            """), [], PositiveInt.From(PlainInt.From(1)));
+        Assert.True(aggRows.IsOk.Value);
         AnalyticsRow mostaqlAgg = Assert.Single(aggRows.Value);
-        Assert.Equal(150d, mostaqlAgg.NullableDouble("avg_mid")!.Value, precision: 2);
-        Assert.Equal(300d, mostaqlAgg.NullableDouble("sum_mid")!.Value, precision: 2);
+        Assert.Equal(150d, mostaqlAgg.NullableDouble(K("avg_mid"))!.Value.Value, precision: 2);
+        Assert.Equal(300d, mostaqlAgg.NullableDouble(K("sum_mid"))!.Value.Value, precision: 2);
 
         // Verify projection_bidders is populated from project_bidders.
         Result<IReadOnlyList<AnalyticsRow>> bidderRows = await projection.QueryRowsAsync(
-            "SELECT source_id, site_project_id, performer_key, bid_amount FROM projection_bidders;",
+            K("SELECT source_id, site_project_id, performer_key, bid_amount FROM projection_bidders;"),
             [],
-            10);
-        Assert.True(bidderRows.IsOk);
+            PositiveInt.From(PlainInt.From(10)));
+        Assert.True(bidderRows.IsOk.Value);
         AnalyticsRow bidder = Assert.Single(bidderRows.Value);
-        Assert.Equal("nafezly", bidder.Text("source_id"));
-        Assert.Equal(301L, bidder.Long("site_project_id"));
-        Assert.Equal("performer-nafezly-1", bidder.Text("performer_key"));
-        Assert.Equal(250d, bidder.NullableDouble("bid_amount")!.Value, precision: 2);
+        Assert.Equal("nafezly", bidder.Text(K("source_id")).Value);
+        Assert.Equal(301L, bidder.Long(K("site_project_id")).Value);
+        Assert.Equal("performer-nafezly-1", bidder.Text(K("performer_key")).Value);
+        Assert.Equal(250d, bidder.NullableDouble(K("bid_amount"))!.Value.Value, precision: 2);
 
         // Verify multi-source DashboardQuery + SourceLineageSummary.
         Result<QueryEnvelope<DashboardPayload>> dashResult = await dashboard.QueryAsync(
-            new DashboardQuery("overview", Sources: ["nafezly", "mostaql"]));
-        Assert.True(dashResult.IsOk, dashResult.IsError ? dashResult.Error.ToString() : null);
+            new DashboardQuery(AdminPageKey.Overview, Sources: [NafezlySource.Instance.Id, SourceId.Mostaql]));
+        Assert.True(dashResult.IsOk.Value, dashResult.IsError.Value ? dashResult.Error.ToString() : null);
         QueryEnvelope<DashboardPayload> envelope = dashResult.Value;
-        Assert.Equal("mostaql,nafezly", envelope.Source);
-        Assert.Equal(4, envelope.SampleCount);
+        Assert.Equal("mostaql,nafezly", envelope.Source?.Value);
+        Assert.Equal(4, envelope.SampleCount.Value);
         Assert.NotNull(envelope.SourceLineage);
         Assert.Equal(2, envelope.SourceLineage.Count);
 
         ISourceDescriptor mostaqlDescriptor = MostaqlSource.Instance;
         ISourceDescriptor nafezlyDescriptor = NafezlySource.Instance;
 
-        SourceLineageSummary mostaqlLineage = Assert.Single(envelope.SourceLineage, s => s.SourceId == "mostaql");
-        Assert.Equal("USD", mostaqlLineage.CurrencyIso);
-        Assert.Equal(1L, mostaqlLineage.ValidRows);
-        Assert.Equal(1L, mostaqlLineage.InferredDriftRows);
-        Assert.Equal(1L, mostaqlLineage.UnrecoverableRows);
-        Assert.Equal(mostaqlDescriptor.MinSafePollIntervalSeconds, mostaqlLineage.PollFloorSeconds);
-        Assert.Equal(mostaqlDescriptor.MaxRequestsPerMinute, mostaqlLineage.MaxRpm);
+        SourceLineageSummary mostaqlLineage = Assert.Single(envelope.SourceLineage, s => s.SourceId == SourceId.Mostaql);
+        Assert.Equal("USD", mostaqlLineage.CurrencyIso.Primitive.Value);
+        Assert.Equal(1L, mostaqlLineage.ValidRows.Value);
+        Assert.Equal(1L, mostaqlLineage.InferredDriftRows.Value);
+        Assert.Equal(1L, mostaqlLineage.UnrecoverableRows.Value);
+        Assert.Equal(mostaqlDescriptor.MinSafePollIntervalSeconds.Primitive.Value, mostaqlLineage.PollFloorSeconds.Primitive.Value);
+        Assert.Equal(mostaqlDescriptor.MaxRequestsPerMinute.Primitive.Value, mostaqlLineage.MaxRpm.Primitive.Value);
 
-        SourceLineageSummary nafezlyLineage = Assert.Single(envelope.SourceLineage, s => s.SourceId == "nafezly");
-        Assert.Equal("USD", nafezlyLineage.CurrencyIso);
-        Assert.Equal(1L, nafezlyLineage.ValidRows);
-        Assert.Equal(0L, nafezlyLineage.InferredDriftRows);
-        Assert.Equal(0L, nafezlyLineage.UnrecoverableRows);
-        Assert.Equal(nafezlyDescriptor.MinSafePollIntervalSeconds, nafezlyLineage.PollFloorSeconds);
-        Assert.Equal(nafezlyDescriptor.MaxRequestsPerMinute, nafezlyLineage.MaxRpm);
+        SourceLineageSummary nafezlyLineage = Assert.Single(envelope.SourceLineage, s => s.SourceId == NafezlySource.Instance.Id);
+        Assert.Equal("USD", nafezlyLineage.CurrencyIso.Primitive.Value);
+        Assert.Equal(1L, nafezlyLineage.ValidRows.Value);
+        Assert.Equal(0L, nafezlyLineage.InferredDriftRows.Value);
+        Assert.Equal(0L, nafezlyLineage.UnrecoverableRows.Value);
+        Assert.Equal(nafezlyDescriptor.MinSafePollIntervalSeconds.Primitive.Value, nafezlyLineage.PollFloorSeconds.Primitive.Value);
+        Assert.Equal(nafezlyDescriptor.MaxRequestsPerMinute.Primitive.Value, nafezlyLineage.MaxRpm.Primitive.Value);
 
         // Verify freelancers export backed by projection_bidders.
         Result<ExportFile> freelancersExport = await exports.ExportAsync(
-            new ExportRequest("freelancers", "csv", Sources: ["mostaql", "nafezly"]));
-        Assert.True(freelancersExport.IsOk, freelancersExport.IsError ? $"{freelancersExport.Error} Cause: {freelancersExport.Error.Cause}" : null);
+            new ExportRequest(AdminPageKey.Freelancers, ExportFormat.Csv, Sources: [SourceId.Mostaql, NafezlySource.Instance.Id]));
+        Assert.True(freelancersExport.IsOk.Value, freelancersExport.IsError.Value ? $"{freelancersExport.Error} Cause: {freelancersExport.Error.Cause}" : null);
         string freelancersCsv = Encoding.UTF8.GetString(freelancersExport.Value.Content);
         Assert.Contains("source_id,performer_key,bids,median_bid,median_days,rating,completed_projects", freelancersCsv, StringComparison.Ordinal);
         Assert.Contains("nafezly,performer-nafezly-1,1,250,5", freelancersCsv, StringComparison.Ordinal);
 
         // Verify economics export includes canonical lineage columns across both sources.
         Result<ExportFile> economicsExport = await exports.ExportAsync(
-            new ExportRequest("economics", "csv", Sources: ["mostaql", "nafezly"]));
-        Assert.True(economicsExport.IsOk, economicsExport.IsError ? $"{economicsExport.Error} Cause: {economicsExport.Error.Cause}" : null);
+            new ExportRequest(AdminPageKey.Economics, ExportFormat.Csv, Sources: [SourceId.Mostaql, NafezlySource.Instance.Id]));
+        Assert.True(economicsExport.IsOk.Value, economicsExport.IsError.Value ? $"{economicsExport.Error} Cause: {economicsExport.Error.Cause}" : null);
         string economicsCsv = Encoding.UTF8.GetString(economicsExport.Value.Content);
         Assert.Contains("budget_shape,budget_currency_iso,budget_billing_unit,budget_quality_status", economicsCsv, StringComparison.Ordinal);
         Assert.Contains("mostaql:201", economicsCsv, StringComparison.Ordinal);
@@ -448,22 +453,22 @@ public sealed class MultiSourceLineageTests : IDisposable
 
         // Verify BudgetBandProfile English label rendering parity in DashboardPageReader.
         Result<QueryEnvelope<DashboardPayload>> economicsDash = await dashboard.QueryAsync(
-            new DashboardQuery("economics", Sources: ["mostaql", "nafezly"]));
-        Assert.True(economicsDash.IsOk, economicsDash.IsError ? economicsDash.Error.ToString() : null);
-        Assert.Contains(economicsDash.Value.Data.Series, s => s.Label == "Tier <100 (%)");
-        Assert.Contains(economicsDash.Value.Data.Series, s => s.Label == "Tier 100–499 (%)");
-        Assert.Contains(economicsDash.Value.Data.Series, s => s.Label == "Tier 500–999 (%)");
-        Assert.Contains(economicsDash.Value.Data.Series, s => s.Label == "Tier 1000+ (%)");
-        Assert.Contains(economicsDash.Value.Data.Categories, c => c.Label.EndsWith("· 100–499", StringComparison.Ordinal));
-        Assert.Contains(economicsDash.Value.Data.Categories, c => c.Label.EndsWith("· Unknown", StringComparison.Ordinal));
+            new DashboardQuery(AdminPageKey.Economics, Sources: [SourceId.Mostaql, NafezlySource.Instance.Id]));
+        Assert.True(economicsDash.IsOk.Value, economicsDash.IsError.Value ? economicsDash.Error.ToString() : null);
+        Assert.Contains(economicsDash.Value.Data.Series, s => s.Label.Value == "Tier <100 (%)");
+        Assert.Contains(economicsDash.Value.Data.Series, s => s.Label.Value == "Tier 100–499 (%)");
+        Assert.Contains(economicsDash.Value.Data.Series, s => s.Label.Value == "Tier 500–999 (%)");
+        Assert.Contains(economicsDash.Value.Data.Series, s => s.Label.Value == "Tier 1000+ (%)");
+        Assert.Contains(economicsDash.Value.Data.Categories, c => c.Label.Value.EndsWith("· 100–499", StringComparison.Ordinal));
+        Assert.Contains(economicsDash.Value.Data.Categories, c => c.Label.Value.EndsWith("· Unknown", StringComparison.Ordinal));
 
         Result<QueryEnvelope<DashboardPayload>> freelancersDash = await dashboard.QueryAsync(
-            new DashboardQuery("freelancers", Sources: ["mostaql", "nafezly"]));
-        Assert.True(freelancersDash.IsOk, freelancersDash.IsError ? freelancersDash.Error.ToString() : null);
-        SeriesDataset qualityMix = Assert.Single(freelancersDash.Value.Data.Series, s => s.Label == "5.0★ rating (%)");
+            new DashboardQuery(AdminPageKey.Freelancers, Sources: [SourceId.Mostaql, NafezlySource.Instance.Id]));
+        Assert.True(freelancersDash.IsOk.Value, freelancersDash.IsError.Value ? freelancersDash.Error.ToString() : null);
+        SeriesDataset qualityMix = Assert.Single(freelancersDash.Value.Data.Series, s => s.Label.Value == "5.0★ rating (%)");
         Assert.Equal(
             BudgetBandProfile.Profiles.Select(p => BudgetBandProfile.ResolveLabel(p.BandKey, LanguageTag.English).Value).ToArray(),
-            qualityMix.Points.Select(p => p.Label).ToArray());
+            qualityMix.Points.Select(p => p.Label.Value).ToArray());
     }
 
     public void Dispose()
@@ -480,6 +485,6 @@ public sealed class MultiSourceLineageTests : IDisposable
 
     private sealed class FixedTimeProvider(DateTimeOffset utcNow) : TimeProvider
     {
-        public override DateTimeOffset GetUtcNow() => utcNow;
+        public override DateTimeOffset GetUtcNow() => utcNow; // boundary: TimeProvider.GetUtcNow BCL signature
     }
 }

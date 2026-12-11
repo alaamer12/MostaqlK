@@ -1,5 +1,6 @@
 using MostaqlK.Core;
 using MostaqlK.Models;
+using MostaqlK.Types.Primitives;
 
 namespace MostaqlK.Services;
 
@@ -13,5 +14,5 @@ public interface INotificationSender
     /// <summary>
     /// Delivers a toast (or platform-equivalent) for the given batch of projects.
     /// </summary>
-    public Task<Result<bool>> SendAsync(IReadOnlyList<ProjectSummary> projects, CancellationToken cancellationToken = default);
+    public Task<Result<PlainBool>> SendAsync(IReadOnlyList<ProjectSummary> projects, CancellationToken cancellationToken = default);
 }

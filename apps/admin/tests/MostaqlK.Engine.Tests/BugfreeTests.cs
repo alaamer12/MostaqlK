@@ -21,8 +21,12 @@ public sealed class BugfreeTests
 
     private sealed class StubTimeProvider(DateTimeOffset now) : TimeProvider
     {
-        public override DateTimeOffset GetUtcNow() => now;
+        public override DateTimeOffset GetUtcNow() => now; // boundary: TimeProvider.GetUtcNow BCL signature
     }
+
+    private static FiniteDouble FD(double value) => FiniteDouble.From(PlainDouble.From(value));
+
+    private static NonNegativeDouble NND(double value) => NonNegativeDouble.From(PlainDouble.From(value));
 
     [Theory]
     [InlineData(null, true)]
@@ -31,9 +35,9 @@ public sealed class BugfreeTests
     [InlineData("\t\r\n", true)]
     [InlineData("a", false)]
     [InlineData("  a  ", false)]
-    public void Presence_is_blank_handles_null_empty_and_whitespace(string? input, bool expected)
+    public void Presence_is_blank_handles_null_empty_and_whitespace(string? input, bool expected) // boundary: xUnit MemberData supplies raw literals
     {
-        Assert.Equal(expected, Presence.IsBlank(input));
+        Assert.Equal(expected, Presence.IsBlank(PlainString.From(input)).Value);
     }
 
     [Theory]
@@ -43,9 +47,9 @@ public sealed class BugfreeTests
     [InlineData("\t\n", null)]
     [InlineData("  value  ", "value")]
     [InlineData("clean", "clean")]
-    public void Presence_null_if_blank_trims_non_blank_and_collapses_blank_to_null(string? input, string? expected)
+    public void Presence_null_if_blank_trims_non_blank_and_collapses_blank_to_null(string? input, string? expected) // boundary: xUnit MemberData supplies raw literals
     {
-        Assert.Equal(expected, Presence.NullIfBlank(input));
+        Assert.Equal(expected, Presence.NullIfBlank(PlainString.From(input))?.Value);
     }
 
     [Fact]
@@ -62,7 +66,7 @@ public sealed class BugfreeTests
         try
         {
             CultureInfo.CurrentCulture = CultureInfo.GetCultureInfo("ar-EG");
-            string formatted = CanonicalTimestamp.FormatUtc(local);
+            string formatted = CanonicalTimestamp.FormatUtc(UtcInstant.From(local));
 
             Assert.Equal("2026-06-15T12:30:45.0000000+00:00", formatted);
         }
@@ -96,7 +100,7 @@ public sealed class BugfreeTests
     [InlineData("")]
     [InlineData("   ")]
     [InlineData("not-a-timestamp")]
-    public void Canonical_timestamp_try_parse_utc_rejects_blank_and_malformed_inputs(string? raw)
+    public void Canonical_timestamp_try_parse_utc_rejects_blank_and_malformed_inputs(string? raw) // boundary: xUnit MemberData supplies raw literals
     {
         bool ok = CanonicalTimestamp.TryParseUtc(raw, out DateTimeOffset utc);
 
@@ -131,12 +135,12 @@ public sealed class BugfreeTests
     {
         var fallback = new DateTimeOffset(2020, 1, 1, 0, 0, 0, TimeSpan.Zero);
 
-        Assert.Equal(fallback, CanonicalTimestamp.ParseUtcOrDefault(null, fallback));
-        Assert.Equal(fallback, CanonicalTimestamp.ParseUtcOrDefault("   ", fallback));
-        Assert.Equal(fallback, CanonicalTimestamp.ParseUtcOrDefault("garbage", fallback));
+        Assert.Equal(fallback, CanonicalTimestamp.ParseUtcOrDefault(null, UtcInstant.From(fallback)).Value);
+        Assert.Equal(fallback, CanonicalTimestamp.ParseUtcOrDefault(PlainString.From("   "), UtcInstant.From(fallback)).Value);
+        Assert.Equal(fallback, CanonicalTimestamp.ParseUtcOrDefault(PlainString.From("garbage"), UtcInstant.From(fallback)).Value);
         Assert.Equal(
             new DateTimeOffset(2026, 1, 2, 3, 4, 5, TimeSpan.Zero),
-            CanonicalTimestamp.ParseUtcOrDefault("2026-01-02T03:04:05Z", fallback));
+            CanonicalTimestamp.ParseUtcOrDefault(PlainString.From("2026-01-02T03:04:05Z"), UtcInstant.From(fallback)).Value);
     }
 
     [Fact]
@@ -156,7 +160,7 @@ public sealed class BugfreeTests
     {
         Assert.Null(CanonicalTimestamp.FormatUtcOrNull(null));
         var value = new DateTimeOffset(2026, 6, 15, 14, 30, 0, TimeSpan.FromHours(2));
-        Assert.Equal("2026-06-15T12:30:00.0000000+00:00", CanonicalTimestamp.FormatUtcOrNull(value));
+        Assert.Equal("2026-06-15T12:30:00.0000000+00:00", CanonicalTimestamp.FormatUtcOrNull(UtcInstant.From(value)));
     }
 
     [Fact]
@@ -177,10 +181,10 @@ public sealed class BugfreeTests
     public void Canonical_enum_try_parse_rejects_blank_and_undefined_numeric_values()
     {
         Assert.False(CanonicalEnum.TryParse<SampleMode>(null, out _));
-        Assert.False(CanonicalEnum.TryParse<SampleMode>("   ", out _));
-        Assert.False(CanonicalEnum.TryParse<SampleMode>("999", out _));
-        Assert.False(CanonicalEnum.TryParse<SampleMode>("alpha", out _, ignoreCase: false));
-        Assert.True(CanonicalEnum.TryParse<SampleMode>("  alpha ", out SampleMode parsed));
+        Assert.False(CanonicalEnum.TryParse<SampleMode>(PlainString.From("   "), out _));
+        Assert.False(CanonicalEnum.TryParse<SampleMode>(PlainString.From("999"), out _));
+        Assert.False(CanonicalEnum.TryParse<SampleMode>(PlainString.From("alpha"), out _, ignoreCase: PlainBool.False));
+        Assert.True(CanonicalEnum.TryParse<SampleMode>(PlainString.From("  alpha "), out SampleMode parsed));
         Assert.Equal(SampleMode.Alpha, parsed);
     }
 
@@ -195,12 +199,12 @@ public sealed class BugfreeTests
     [InlineData("unknown", true, SampleMode.Beta)]
     [InlineData("999", true, SampleMode.Beta)]
     [InlineData("-1", true, SampleMode.Beta)]
-    public void Canonical_enum_try_parse_or_default_guards_undefined_numeric_and_bad_values(
+    public void Canonical_enum_try_parse_or_default_guards_undefined_numeric_and_bad_values( // boundary: xUnit MemberData supplies raw literals
         string? raw,
         bool ignoreCase,
         SampleMode expected)
     {
-        SampleMode actual = CanonicalEnum.TryParseOrDefault(raw, SampleMode.Beta, ignoreCase);
+        SampleMode actual = CanonicalEnum.TryParseOrDefault(PlainString.From(raw), SampleMode.Beta, PlainBool.From(ignoreCase));
 
         Assert.Equal(expected, actual);
     }
@@ -208,13 +212,13 @@ public sealed class BugfreeTests
     [Fact]
     public void Canonical_enum_parse_config_strict_parses_valid_and_fails_fast_with_setting_name()
     {
-        Assert.Equal(SampleMode.Alpha, CanonicalEnum.ParseConfigStrict<SampleMode>("  alpha ", "FeedMode"));
-        Assert.Equal(SampleMode.Beta, CanonicalEnum.ParseConfigStrict<SampleMode>("2", "FeedMode"));
+        Assert.Equal(SampleMode.Alpha, CanonicalEnum.ParseConfigStrict<SampleMode>(PlainString.From("  alpha "), PlainString.From("FeedMode")));
+        Assert.Equal(SampleMode.Beta, CanonicalEnum.ParseConfigStrict<SampleMode>(PlainString.From("2"), PlainString.From("FeedMode")));
 
         foreach (string? bad in new[] { null, "", "   ", "gamma", "999" })
         {
             ArgumentException ex = Assert.Throws<ArgumentException>(() =>
-                CanonicalEnum.ParseConfigStrict<SampleMode>(bad, "FeedMode"));
+                CanonicalEnum.ParseConfigStrict<SampleMode>(PlainString.From(bad), PlainString.From("FeedMode")));
             Assert.Contains("FeedMode", ex.Message, StringComparison.Ordinal);
             Assert.Equal("FeedMode", ex.ParamName);
         }
@@ -223,16 +227,16 @@ public sealed class BugfreeTests
     [Fact]
     public void Text_normalization_canonical_key_trims_and_lowercases_invariantly()
     {
-        Assert.Equal(string.Empty, TextNormalization.CanonicalKey(null));
-        Assert.Equal(string.Empty, TextNormalization.CanonicalKey(""));
-        Assert.Equal(string.Empty, TextNormalization.CanonicalKey("   "));
-        Assert.Equal("alpha_key", TextNormalization.CanonicalKey("  Alpha_Key  "));
+        Assert.Equal(string.Empty, TextNormalization.CanonicalKey(null).Value);
+        Assert.Equal(string.Empty, TextNormalization.CanonicalKey(PlainString.From("")).Value);
+        Assert.Equal(string.Empty, TextNormalization.CanonicalKey(PlainString.From("   ")).Value);
+        Assert.Equal("alpha_key", TextNormalization.CanonicalKey(PlainString.From("  Alpha_Key  ")).Value);
 
         CultureInfo previous = CultureInfo.CurrentCulture;
         try
         {
             CultureInfo.CurrentCulture = CultureInfo.GetCultureInfo("tr-TR");
-            Assert.Equal("iii", TextNormalization.CanonicalKey("III"));
+            Assert.Equal("iii", TextNormalization.CanonicalKey(PlainString.From("III")).Value);
         }
         finally
         {
@@ -246,26 +250,26 @@ public sealed class BugfreeTests
     [InlineData("   ")]
     [InlineData("غير محدد")]
     [InlineData("999999999999999999999999999999999999")]
-    public void Decimal_range_parser_returns_null_for_blank_numberless_or_overflow_inputs(string? raw)
+    public void Decimal_range_parser_returns_null_for_blank_numberless_or_overflow_inputs(string? raw) // boundary: xUnit MemberData supplies raw literals
     {
-        Assert.Null(DecimalRangeParser.TryParseRange(raw));
+        Assert.Null(DecimalRangeParser.TryParseRange(PlainString.From(raw)));
     }
 
     [Fact]
     public void Decimal_range_parser_handles_single_range_reversed_commas_arabic_and_locale()
     {
-        Assert.Equal(new DecimalRange(250m, 250m), DecimalRangeParser.TryParseRange("$250.00"));
-        Assert.Equal(new DecimalRange(250m, 500m), DecimalRangeParser.TryParseRange("$250.00 - $500.00"));
-        Assert.Equal(new DecimalRange(250m, 500m), DecimalRangeParser.TryParseRange("500 - 250 $"));
-        Assert.Equal(new DecimalRange(1250.50m, 2500.75m), DecimalRangeParser.TryParseRange("الميزانية $1,250.50 - $2,500.75"));
-        Assert.Equal(new DecimalRange(100m, 250m), DecimalRangeParser.TryParseRange("١٠٠ - ٢٥٠ $"));
-        Assert.Equal(new DecimalRange(100m, 300m), DecimalRangeParser.TryParseRange("$100 - $300 (avg 200)"));
+        Assert.Equal(new DecimalRange(250m, 250m), DecimalRangeParser.TryParseRange(PlainString.From("$250.00")));
+        Assert.Equal(new DecimalRange(250m, 500m), DecimalRangeParser.TryParseRange(PlainString.From("$250.00 - $500.00")));
+        Assert.Equal(new DecimalRange(250m, 500m), DecimalRangeParser.TryParseRange(PlainString.From("500 - 250 $")));
+        Assert.Equal(new DecimalRange(1250.50m, 2500.75m), DecimalRangeParser.TryParseRange(PlainString.From("الميزانية $1,250.50 - $2,500.75")));
+        Assert.Equal(new DecimalRange(100m, 250m), DecimalRangeParser.TryParseRange(PlainString.From("١٠٠ - ٢٥٠ $")));
+        Assert.Equal(new DecimalRange(100m, 300m), DecimalRangeParser.TryParseRange(PlainString.From("$100 - $300 (avg 200)")));
 
         CultureInfo previous = CultureInfo.CurrentCulture;
         try
         {
             CultureInfo.CurrentCulture = CultureInfo.GetCultureInfo("de-DE");
-            Assert.Equal(new DecimalRange(1250.50m, 2500m), DecimalRangeParser.TryParseRange("1,250.50 - 2,500"));
+            Assert.Equal(new DecimalRange(1250.50m, 2500m), DecimalRangeParser.TryParseRange(PlainString.From("1,250.50 - 2,500")));
         }
         finally
         {
@@ -276,22 +280,22 @@ public sealed class BugfreeTests
     [Fact]
     public void Canonical_entity_key_formats_project_and_owner_keys_consistently()
     {
-        Assert.Equal("alpha:12345", CanonicalEntityKey.ProjectKey("  Alpha ", 12345));
-        Assert.Equal("alpha:owner:67890", CanonicalEntityKey.OwnerKey("  ALPHA ", 67890));
-        Assert.Equal(":1", CanonicalEntityKey.ProjectKey("   ", 1));
+        Assert.Equal("alpha:12345", CanonicalEntityKey.ProjectKey(SourceId.From(PlainString.From("  Alpha ")), SiteProjectId.From(PlainLong.From(12345))).ToString());
+        Assert.Equal("alpha:owner:67890", CanonicalEntityKey.OwnerKey(SourceId.From(PlainString.From("  ALPHA ")), OwnerId.From(PlainLong.From(67890))).ToString());
+        Assert.Equal(":1", CanonicalEntityKey.ProjectKey(default(SourceId), SiteProjectId.From(PlainLong.From(1))).ToString());
     }
 
     [Fact]
     public void Jitter_apply_respects_zero_bounds_and_rejects_negative_or_nan_config()
     {
-        Assert.Equal(1000.0, Jitter.Apply(1000.0, 0.0, new Random(1)));
+        Assert.Equal(1000.0, Jitter.Apply(FD(1000.0), NND(0.0), new Random(1)).Value);
 
         var rng = new Random(42);
         double minSeen = double.MaxValue;
         double maxSeen = double.MinValue;
         for (int i = 0; i < 500; i++)
         {
-            double sample = Jitter.Apply(100.0, 0.2, rng);
+            double sample = Jitter.Apply(FD(100.0), NND(0.2), rng).Value;
             Assert.InRange(sample, 80.0, 120.0);
             Assert.True(sample < 120.0);
             minSeen = Math.Min(minSeen, sample);
@@ -299,10 +303,10 @@ public sealed class BugfreeTests
         }
 
         Assert.True(maxSeen > minSeen);
-        Assert.InRange(Jitter.Apply(50.0, 0.1), 45.0, 55.0);
+        Assert.InRange(Jitter.Apply(FD(50.0), NND(0.1)).Value, 45.0, 55.0);
 
-        Assert.Throws<ArgumentOutOfRangeException>(() => Jitter.Apply(100.0, -0.01));
-        Assert.Throws<ArgumentOutOfRangeException>(() => Jitter.Apply(100.0, double.NaN));
+        Assert.Throws<ArgumentOutOfRangeException>(() => Jitter.Apply(FD(100.0), NND(-0.01)));
+        Assert.Throws<ArgumentOutOfRangeException>(() => Jitter.Apply(FD(100.0), NND(double.NaN)));
     }
 
     [Fact]
@@ -335,49 +339,52 @@ public sealed class BugfreeTests
     [Fact]
     public void Http_failure_policy_classifies_direct_status_nested_exception_and_not_found_code()
     {
-        Assert.Equal(
-            new HttpFailureOutcome(RateLimited: PlainBool.True, Missing: PlainBool.False),
-            HttpFailurePolicy.Classify(new DomainError("HTTP-002", "rate", "rate", HttpStatusCode: 429)));
+        static NonEmptyString Text(string value) => NonEmptyString.From(PlainString.From(value));
+        static HttpStatusCodeValue Status(int code) => HttpStatusCodeValue.From(PlainInt.From(code));
 
         Assert.Equal(
             new HttpFailureOutcome(RateLimited: PlainBool.True, Missing: PlainBool.False),
-            HttpFailurePolicy.Classify(new DomainError("HTTP-002", "forbidden", "forbidden", HttpStatusCode: 403)));
+            HttpFailurePolicy.Classify(new DomainError(Text("HTTP-002"), Text("rate"), Text("rate"), HttpStatusCode: Status(429))));
+
+        Assert.Equal(
+            new HttpFailureOutcome(RateLimited: PlainBool.True, Missing: PlainBool.False),
+            HttpFailurePolicy.Classify(new DomainError(Text("HTTP-002"), Text("forbidden"), Text("forbidden"), HttpStatusCode: Status(403))));
 
         Assert.Equal(
             new HttpFailureOutcome(RateLimited: PlainBool.False, Missing: PlainBool.True),
-            HttpFailurePolicy.Classify(new DomainError("HTTP-002", "not found", "not found", HttpStatusCode: 404)));
+            HttpFailurePolicy.Classify(new DomainError(Text("HTTP-002"), Text("not found"), Text("not found"), HttpStatusCode: Status(404))));
 
         Assert.Equal(
             new HttpFailureOutcome(RateLimited: PlainBool.False, Missing: PlainBool.True),
-            HttpFailurePolicy.Classify(new DomainError("HTTP-002", "gone", "gone", HttpStatusCode: 410)));
+            HttpFailurePolicy.Classify(new DomainError(Text("HTTP-002"), Text("gone"), Text("gone"), HttpStatusCode: Status(410))));
 
         Assert.Equal(
             new HttpFailureOutcome(RateLimited: PlainBool.False, Missing: PlainBool.True),
-            HttpFailurePolicy.Classify(new DomainError(HttpErrors.NotFoundCode, "missing", "missing", HttpStatusCode: null)));
+            HttpFailurePolicy.Classify(new DomainError(HttpErrors.NotFoundCode, Text("missing"), Text("missing"), HttpStatusCode: null)));
 
         Assert.Equal(
             new HttpFailureOutcome(RateLimited: PlainBool.False, Missing: PlainBool.True),
-            HttpFailurePolicy.Classify(HttpErrors.NotFound("https://example.invalid/item")));
+            HttpFailurePolicy.Classify(HttpErrors.NotFound(HttpUrl.From(PlainString.From("https://example.invalid/item")))));
 
         var nested429 = new InvalidOperationException(
             "outer",
             new HttpRequestException("too many", null, HttpStatusCode.TooManyRequests));
         Assert.Equal(
             new HttpFailureOutcome(RateLimited: PlainBool.True, Missing: PlainBool.False),
-            HttpFailurePolicy.Classify(new DomainError("HTTP-001", "wrapped", "wrapped", Cause: nested429)));
+            HttpFailurePolicy.Classify(new DomainError(Text("HTTP-001"), Text("wrapped"), Text("wrapped"), Cause: nested429)));
 
         var nested410 = new HttpRequestException("gone", null, HttpStatusCode.Gone);
         Assert.Equal(
             new HttpFailureOutcome(RateLimited: PlainBool.False, Missing: PlainBool.True),
-            HttpFailurePolicy.Classify(new DomainError("HTTP-001", "wrapped", "wrapped", Cause: nested410)));
+            HttpFailurePolicy.Classify(new DomainError(Text("HTTP-001"), Text("wrapped"), Text("wrapped"), Cause: nested410)));
 
         Assert.Equal(
             new HttpFailureOutcome(RateLimited: PlainBool.False, Missing: PlainBool.False),
-            HttpFailurePolicy.Classify(HttpErrors.WafChallenge("https://example.invalid", 202, "site")));
+            HttpFailurePolicy.Classify(HttpErrors.WafChallenge(HttpUrl.From(PlainString.From("https://example.invalid")), Status(202), Text("site"))));
 
         Assert.Equal(
             new HttpFailureOutcome(RateLimited: PlainBool.False, Missing: PlainBool.False),
-            HttpFailurePolicy.Classify(new DomainError("HTTP-002", "server", "server", HttpStatusCode: 500)));
+            HttpFailurePolicy.Classify(new DomainError(Text("HTTP-002"), Text("server"), Text("server"), HttpStatusCode: Status(500))));
 
         Assert.Throws<ArgumentNullException>(() => HttpFailurePolicy.Classify(null!));
     }

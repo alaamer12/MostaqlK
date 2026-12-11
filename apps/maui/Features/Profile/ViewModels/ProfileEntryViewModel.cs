@@ -8,6 +8,7 @@ using MostaqlK.Models;
 using MostaqlK.Services;
 using MostaqlK.Services.Pipeline;
 using MostaqlK.Types.Brands;
+using MostaqlK.Types.Primitives;
 
 namespace MostaqlK.Features.Profile.ViewModels;
 
@@ -16,8 +17,8 @@ public sealed class ProfileTagItem
 {
     public ProfileTagItem(ProfileTag tag)
     {
-        Slug = tag.Slug;
-        Name = tag.Name;
+        Slug = tag.Slug.Value;
+        Name = tag.Name.Value;
     }
 
     public string Slug { get; }
@@ -207,7 +208,7 @@ public sealed partial class ProfileEntryViewModel : ObservableObject
     private ProfileCanon? _canon;
 
     /// <summary>The field set of the newest usable crawl, keyed by canon slug. Empty until a read exists.</summary>
-    private IReadOnlyDictionary<string, string?> _scraped = ProfileFacts.NoScrape;
+    private IReadOnlyDictionary<ProfileCanonKey, PlainString?> _scraped = ProfileFacts.NoScrape;
 
     private CompletenessResult _completeness = CompletenessResult.NoCanon;
 
@@ -270,19 +271,19 @@ public sealed partial class ProfileEntryViewModel : ObservableObject
                 return;
             }
 
-            var stored = await _avatars.SetFromLocalFileAsync(_source, picked.FullPath);
-            if (!stored.IsOk)
+            var stored = await _avatars.SetFromLocalFileAsync(_source, FilePathBrand.From(PlainString.From(picked.FullPath)));
+            if (!stored.IsOk.Value)
             {
-                StatusMessage = stored.Error.ExternalMessage;
+                StatusMessage = stored.Error.ExternalMessage.Value;
                 return;
             }
 
-            AvatarPhotoPath = stored.Value;
+            AvatarPhotoPath = stored.Value.Primitive.Value;
             OnPropertyChanged(nameof(HasAvatarPhoto));
         }
         catch (Exception ex)
         {
-            MostaqlK.Services.Diagnostics.InteractionLogger.Mark("Profile.AvatarPick", "E", new { error = ex.Message });
+            MostaqlK.Services.Diagnostics.InteractionLogger.Mark(PlainString.From("Profile.AvatarPick"), PlainString.From("E"), new { error = ex.Message });
             StatusMessage = "تعذّر اختيار الصورة.";
         }
     }
@@ -291,9 +292,9 @@ public sealed partial class ProfileEntryViewModel : ObservableObject
     private void ClearPhoto()
     {
         var cleared = _avatars.Clear(_source);
-        if (!cleared.IsOk)
+        if (!cleared.IsOk.Value)
         {
-            StatusMessage = cleared.Error.ExternalMessage;
+            StatusMessage = cleared.Error.ExternalMessage.Value;
             return;
         }
 
@@ -400,7 +401,7 @@ public sealed partial class ProfileEntryViewModel : ObservableObject
     public ObservableCollection<string> MissingNeedsSession { get; } = [];
 
     /// <summary>False when the source ships no reference file: the whole section is omitted, not zeroed.</summary>
-    public bool HasCompleteness => _completeness.HasCanon;
+    public bool HasCompleteness => _completeness.HasCanon.Value;
 
     public bool HasGaps => _completeness.Gaps.Count > 0;
 
@@ -412,15 +413,15 @@ public sealed partial class ProfileEntryViewModel : ObservableObject
     public bool HasMissingNeedsSession => MissingNeedsSession.Count > 0;
 
     /// <summary>The swept share the ring draws — the engine's ratio, unmodified.</summary>
-    public double CompletenessRatio => _completeness.Ratio;
+    public double CompletenessRatio => _completeness.Ratio.Value;
 
     public string CompletenessBadgeText =>
-        _completeness.HasCanon ? FormatScore(_completeness.ScoreOutOf10) + "/10" : string.Empty;
+        _completeness.HasCanon.Value ? FormatScore(_completeness.ScoreOutOf10.Value) + "/10" : string.Empty;
 
     /// <summary>The mockup's own line («اكتمال 7.5/10 مقابل الملف المرجعي»), with this source's figure.</summary>
     public string CompletenessCaptionAr =>
-        _completeness.HasCanon
-            ? "اكتمال " + FormatScore(_completeness.ScoreOutOf10) + "/10 مقابل الملف المرجعي لهذه المنصة"
+        _completeness.HasCanon.Value
+            ? "اكتمال " + FormatScore(_completeness.ScoreOutOf10.Value) + "/10 مقابل الملف المرجعي لهذه المنصة"
             : string.Empty;
 
     /// <summary>
@@ -428,9 +429,9 @@ public sealed partial class ProfileEntryViewModel : ObservableObject
     /// (R1.9). Every slot counts once and nothing is weighted — the reason this page can state a number
     /// while the winnability weights are still deferred (D44, §9.2 item 10).
     /// </summary>
-    public string CompletenessLegendAr => _completeness.HasCanon
-        ? "كل خانة من " + _completeness.Total + " خانات المرجع تُحسب مرة واحدة بلا أوزان: "
-          + _completeness.Filled + " موجودة = " + FormatScore(_completeness.ScoreOutOf10) + " من 10. "
+    public string CompletenessLegendAr => _completeness.HasCanon.Value
+        ? "كل خانة من " + _completeness.Total.Value + " خانات المرجع تُحسب مرة واحدة بلا أوزان: "
+          + _completeness.Filled.Value + " موجودة = " + FormatScore(_completeness.ScoreOutOf10.Value) + " من 10. "
           + "هذا نضج الملف لا جودة صاحبه، والمرجع نفسه يختلف بين المنصتين."
         : string.Empty;
 
@@ -446,11 +447,11 @@ public sealed partial class ProfileEntryViewModel : ObservableObject
     /// </summary>
     public IReadOnlyList<ProfileFact> SiteFacts => _completeness.Facts;
 
-    public bool HasSiteFacts => _completeness.HasFacts;
+    public bool HasSiteFacts => _completeness.HasFacts.Value;
 
     /// <summary>How many of the cards below are the whole read, stated so the count is not a claim.</summary>
     public string SiteFactsKickerAr => HasSiteFacts
-        ? $"{SiteFacts.Count} من {_completeness.Total} خانات المرجع قرأها التطبيق · لا تُعدَّل هنا"
+        ? $"{SiteFacts.Count} من {_completeness.Total.Value} خانات المرجع قرأها التطبيق · لا تُعدَّل هنا"
         : string.Empty;
 
     /// <summary>
@@ -475,13 +476,13 @@ public sealed partial class ProfileEntryViewModel : ObservableObject
             switch (gap.Fill)
             {
                 case ProfileCanonFill.UserEdits:
-                    MissingToEnter.Add(gap.LabelAr);
+                    MissingToEnter.Add(gap.LabelAr.Value);
                     break;
                 case ProfileCanonFill.SessionRead:
-                    MissingNeedsSession.Add(gap.LabelAr);
+                    MissingNeedsSession.Add(gap.LabelAr.Value);
                     break;
                 default:
-                    MissingFromPublicRead.Add(gap.LabelAr);
+                    MissingFromPublicRead.Add(gap.LabelAr.Value);
                     break;
             }
         }
@@ -495,13 +496,13 @@ public sealed partial class ProfileEntryViewModel : ObservableObject
         IsLoading = true;
         _source = source;
         var descriptor = _registry.Get(source);
-        SourceNameAr = descriptor.DisplayNameAr;
-        CurrencySuffix = descriptor.CurrencySuffix;
+        SourceNameAr = descriptor.DisplayNameAr.Value;
+        CurrencySuffix = descriptor.CurrencySuffix.Value;
         _canon = descriptor.ProfileCanon;
         EnsureCells();
-        Cell(TargetBandKey).SubAr = descriptor.CurrencySuffix;
-        AvatarPhotoPath = _avatars.TryGetPhotoPath(source);
-        InitialsText = InitialsOf(_loaded?.Username);
+        Cell(TargetBandKey).SubAr = descriptor.CurrencySuffix.Value;
+        AvatarPhotoPath = _avatars.TryGetPhotoPath(source)?.Primitive.Value;
+        InitialsText = InitialsOf(PlainString.From(_loaded?.Username?.Value))?.Value;
 
         // Not yet asked, so the session section stays absent. Probing is a network call and this page
         // has everything it needs on disk — see the probe below the render, not before it.
@@ -510,8 +511,8 @@ public sealed partial class ProfileEntryViewModel : ObservableObject
         try
         {
             var read = await _profiles.GetAsync(source);
-            _loaded = read.IsOk ? read.Value : null;
-            StatusMessage = read.IsOk ? string.Empty : read.Error.ExternalMessage;
+            _loaded = read.IsOk.Value ? read.Value : null;
+            StatusMessage = read.IsOk.Value ? string.Empty : read.Error.ExternalMessage.Value;
 
             Skills.Clear();
             foreach (var tag in _loaded?.Skills ?? Array.Empty<ProfileTag>())
@@ -526,9 +527,9 @@ public sealed partial class ProfileEntryViewModel : ObservableObject
             }
 
             EnsureCells();
-            Cell(TargetBandKey).Value = _loaded?.TargetBand;
-            Cell(AvailabilityKey).Value = _loaded?.Availability;
-            Cell(DeliveryKey).Value = _loaded?.UsualSpeedDays?.ToString();
+            Cell(TargetBandKey).Value = _loaded?.TargetBand?.Value;
+            Cell(AvailabilityKey).Value = _loaded?.Availability?.Value;
+            Cell(DeliveryKey).Value = _loaded?.UsualSpeedDays?.Primitive.Value.ToString();
             foreach (var cell in Cells)
             {
                 cell.TypedNumber = cell.Value ?? string.Empty;
@@ -536,7 +537,7 @@ public sealed partial class ProfileEntryViewModel : ObservableObject
                 cell.IsEditing = false;
             }
 
-            InitialsText = InitialsOf(_loaded?.Username);
+            InitialsText = InitialsOf(PlainString.From(_loaded?.Username?.Value))?.Value;
             IsDirty = false;
             await LoadScrapedFieldsAsync(source);
         }
@@ -545,7 +546,7 @@ public sealed partial class ProfileEntryViewModel : ObservableObject
             // A page must never throw back into an async-void OnAppearing (the crash class the
             // animation-safety rules exist for). The repository reports failure as a value; this is
             // the unexpected path, and it is logged rather than swallowed.
-            MostaqlK.Services.Diagnostics.InteractionLogger.Mark("Profile.Load", "E", new { Error = ex.Message });
+            MostaqlK.Services.Diagnostics.InteractionLogger.Mark(PlainString.From("Profile.Load"), PlainString.From("E"), new { Error = ex.Message });
             StatusMessage = "تعذّر قراءة ملفك لهذه المنصة.";
         }
         finally
@@ -572,9 +573,9 @@ public sealed partial class ProfileEntryViewModel : ObservableObject
     private async Task LoadScrapedFieldsAsync(SourceId source)
     {
         var latest = await _snapshots.GetLatestOkAsync(source);
-        if (!latest.IsOk)
+        if (!latest.IsOk.Value)
         {
-            MostaqlK.Services.Diagnostics.InteractionLogger.Failure("Profile.Snapshots", latest.Error);
+            MostaqlK.Services.Diagnostics.InteractionLogger.Failure(PlainString.From("Profile.Snapshots"), latest.Error);
             _scraped = ProfileFacts.NoScrape;
             return;
         }
@@ -596,7 +597,8 @@ public sealed partial class ProfileEntryViewModel : ObservableObject
             return;
         }
 
-        Skills.Add(new ProfileTagItem(new ProfileTag(text, text)));
+        var nonEmpty = NonEmptyString.From(PlainString.From(text));
+        Skills.Add(new ProfileTagItem(new ProfileTag(nonEmpty, nonEmpty)));
         MarkDirty();
         RaiseShape();
     }
@@ -635,9 +637,9 @@ public sealed partial class ProfileEntryViewModel : ObservableObject
             next = next with { CompletenessMissing = measured.MissingKeys };
 
             var written = await _profiles.UpsertAsync(next);
-            if (!written.IsOk)
+            if (!written.IsOk.Value)
             {
-                StatusMessage = written.Error.ExternalMessage;
+                StatusMessage = written.Error.ExternalMessage.Value;
                 return;
             }
 
@@ -650,7 +652,7 @@ public sealed partial class ProfileEntryViewModel : ObservableObject
         }
         catch (Exception ex)
         {
-            MostaqlK.Services.Diagnostics.InteractionLogger.Mark("Profile.Save", "E", new { Error = ex.Message });
+            MostaqlK.Services.Diagnostics.InteractionLogger.Mark(PlainString.From("Profile.Save"), PlainString.From("E"), new { Error = ex.Message });
             StatusMessage = "لم يُحفظ — أعد المحاولة.";
         }
         finally
@@ -661,23 +663,23 @@ public sealed partial class ProfileEntryViewModel : ObservableObject
     }
 
     /// <summary>Two letters at most — the rail cell is 40px and the mockup's stage shows two.</summary>
-    private static string? InitialsOf(string? username)
+    private static PlainString? InitialsOf(PlainString username)
     {
-        if (string.IsNullOrWhiteSpace(username))
+        if (username.IsNullOrWhiteSpace)
         {
             return null;
         }
 
-        var words = username.Split(new[] { ' ', '-', '_', '.' },
+        var words = username.Value.Split(new[] { ' ', '-', '_', '.' },
             StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
         if (words.Length == 0)
         {
             return null;
         }
 
-        return words.Length == 1
+        return PlainString.From(words.Length == 1
             ? words[0].Length <= 2 ? words[0] : words[0][..2]
-            : new string(new[] { words[0][0], words[1][0] });
+            : new string(new[] { words[0][0], words[1][0] }));
     }
 
     /// <summary>
@@ -694,10 +696,10 @@ public sealed partial class ProfileEntryViewModel : ObservableObject
         // No probe is run where the source does not need a session at all, and none where no session
         // has been stored: probing without a cookie would report "expired" for a user who never
         // claimed to have one.
-        if (!descriptor.Capabilities.NeedsSessionForFullEnrichment
+        if (!descriptor.Capabilities.NeedsSessionForFullEnrichment.Value
             || !_probes.TryGetValue(source, out ISourceSessionProbe? probe)
-            || probe is not { IsAvailable: true }
-            || !HasStoredSession(source))
+            || probe is not { IsAvailable.Value: true }
+            || !HasStoredSession(source).Value)
         {
             SessionState = SessionProbeState.NotProbed;
             RaiseShape();
@@ -716,7 +718,7 @@ public sealed partial class ProfileEntryViewModel : ObservableObject
         }
         catch (Exception ex)
         {
-            MostaqlK.Services.Diagnostics.InteractionLogger.Mark("Profile.Probe", "E", new { Error = ex.Message });
+            MostaqlK.Services.Diagnostics.InteractionLogger.Mark(PlainString.From("Profile.Probe"), PlainString.From("E"), new { Error = ex.Message });
             SessionState = SessionProbeState.Unknown;
         }
 
@@ -727,18 +729,18 @@ public sealed partial class ProfileEntryViewModel : ObservableObject
     /// A session is "stored" when this source's cookie jar can produce a header. Asked through the
     /// same provider the fetcher uses, so the page cannot claim a session the pipeline would not send.
     /// </summary>
-    private bool HasStoredSession(SourceId source)
+    private PlainBool HasStoredSession(SourceId source)
     {
         try
         {
             var jar = IPlatformApplication.Current?.Services?
                 .GetService<MostaqlK.Infrastructure.Http.ICookieJarProvider>()?.For(source);
-            return jar?.Load() is { Length: > 0 };
+            return PlainBool.From(jar?.Load() is not null);
         }
         catch (Exception)
         {
             // The jar reads the encrypted store; a failure here means "unknown", never "expired".
-            return false;
+            return PlainBool.False;
         }
     }
 
@@ -751,11 +753,21 @@ public sealed partial class ProfileEntryViewModel : ObservableObject
     /// </summary>
     private UserProfile BuildDraft() => (_loaded ?? new UserProfile { Source = _source }) with
     {
-        TargetBand = Cell(TargetBandKey).Value,
-        Availability = Cell(AvailabilityKey).Value,
-        UsualSpeedDays = Cell(DeliveryKey).NumberOrNull,
-        Skills = Skills.Select(s => new ProfileTag(s.Slug, s.Name)).ToList(),
-        Interests = Interests.Select(i => new ProfileTag(i.Slug, i.Name)).ToList(),
+        TargetBand = NonEmptyString.TryFrom(PlainString.From(Cell(TargetBandKey).Value), out var targetBand)
+            ? targetBand
+            : null,
+        Availability = NonEmptyString.TryFrom(PlainString.From(Cell(AvailabilityKey).Value), out var availability)
+            ? availability
+            : null,
+        UsualSpeedDays = Cell(DeliveryKey).NumberOrNull is { } deliveryDays
+            ? DurationDays.From(PlainInt.From(deliveryDays))
+            : null,
+        Skills = Skills.Select(s => new ProfileTag(
+            NonEmptyString.From(PlainString.From(s.Slug)),
+            NonEmptyString.From(PlainString.From(s.Name)))).ToList(),
+        Interests = Interests.Select(i => new ProfileTag(
+            NonEmptyString.From(PlainString.From(i.Slug)),
+            NonEmptyString.From(PlainString.From(i.Name)))).ToList(),
     };
 
     /// <summary>
@@ -765,8 +777,10 @@ public sealed partial class ProfileEntryViewModel : ObservableObject
     private void DeriveQuery()
     {
         var query = OnboardingQueryComposer.BuildQueryFor(
-            _registry.Get(_source), Interests.Select(i => i.Slug).ToList());
-        _settings.Set(_source, SettingsKeys.QueryParams, query);
+            _registry.Get(_source),
+            Interests.Select(i => FilterFacetValue.From(PlainString.From(i.Slug))).ToList());
+        var queryText = query.ToString();
+        _settings.Set(_source, SettingsKeys.QueryParams, queryText);
         if (_source == _globalStatus.ActiveSource)
         {
             _activePipeline.Poll.QueryParams = query;

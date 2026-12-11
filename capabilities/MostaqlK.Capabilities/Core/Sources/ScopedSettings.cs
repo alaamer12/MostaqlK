@@ -1,4 +1,5 @@
 using MostaqlK.Types.Brands;
+using MostaqlK.Types.Primitives;
 
 namespace MostaqlK.Core.Sources;
 
@@ -18,18 +19,20 @@ namespace MostaqlK.Core.Sources;
 /// </summary>
 public static class ScopedSettings
 {
-    public static T ReadScoped<T>(this ISettingsRepository repository, SettingsScope scope, SourceId source, string key, T fallback) =>
-        scope switch
+    public static T ReadScoped<T>(this ISettingsRepository repository, SettingsScope scope, SourceId source, SettingKey key, T fallback)
+    {
+        return scope switch
         {
             SettingsScope.Global => repository.GetGlobal(key, fallback),
             _ => repository.Get(source, key, fallback),
         };
+    }
 
     public static T ReadScoped<T>(this ISettingsRepository repository, SettingsDescriptor descriptor, SourceId source, T fallback) =>
         repository.ReadScoped(descriptor.Scope, source, descriptor.Key, fallback);
 
     /// <summary>Immediate (non-deferred) write. UI keystroke paths use <c>DeferredPreferences.SetScoped</c> instead.</summary>
-    public static void SaveScoped<T>(this ISettingsRepository repository, SettingsScope scope, SourceId source, string key, T value)
+    public static void SaveScoped<T>(this ISettingsRepository repository, SettingsScope scope, SourceId source, SettingKey key, T value)
     {
         if (scope == SettingsScope.Global)
         {
@@ -50,13 +53,15 @@ public static class ScopedSettings
     /// tri-state seed (dark mode: "unset" vs "set to the default") must ask through the same scope
     /// the value is read through, or it answers a question about a different container.
     /// </summary>
-    public static bool HasValueScoped(this ISettingsRepository repository, SettingsScope scope, SourceId source, string key) =>
-        scope switch
+    public static PlainBool HasValueScoped(this ISettingsRepository repository, SettingsScope scope, SourceId source, SettingKey key)
+    {
+        return scope switch
         {
             SettingsScope.Global => repository.ContainsGlobal(key),
             _ => repository.Contains(source, key),
         };
+    }
 
-    public static bool HasValueScoped(this ISettingsRepository repository, SettingsDescriptor descriptor, SourceId source) =>
+    public static PlainBool HasValueScoped(this ISettingsRepository repository, SettingsDescriptor descriptor, SourceId source) =>
         repository.HasValueScoped(descriptor.Scope, source, descriptor.Key);
 }

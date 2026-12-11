@@ -1,17 +1,21 @@
+using MostaqlK.Types.Brands;
+using MostaqlK.Types.Primitives;
+
 namespace MostaqlK.Admin.Contracts;
 
 public sealed record ExportRequest(
-    string Page,
-    string Format,
-    string? Source = null,
-    DateTimeOffset? FromUtc = null,
-    DateTimeOffset? ToUtc = null,
-    string Cohort = "all",
-    IReadOnlyDictionary<string, string>? Filters = null,
-    IReadOnlyList<string>? Sources = null);
+    AdminPageKey Page,
+    ExportFormat Format,
+    SourceId? Source = null,
+    UtcTimestamp? FromUtc = null,
+    UtcTimestamp? ToUtc = null,
+    AnalyticsCohort Cohort = AnalyticsCohort.All,
+    IReadOnlyDictionary<FilterKey, NonEmptyString>? Filters = null,
+    IReadOnlyList<SourceId>? Sources = null);
 
 public sealed record ExportFile(
+    // boundary: byte[] is the serialized export payload (Parquet/CSV bytes) crossing the HTTP edge.
     byte[] Content,
-    string FileName,
-    string ContentType,
-    string? OperationId = null);
+    NonEmptyString FileName,
+    NonEmptyString ContentType,
+    OperationId? OperationId = null);

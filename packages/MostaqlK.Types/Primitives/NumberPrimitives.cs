@@ -16,7 +16,7 @@ public readonly record struct PlainInt(int Value)
 
 /// <summary>Tier 1 integer refinement guaranteeing <c>Value &gt;= 0</c>.</summary>
 [JsonConverter(typeof(NonNegativeIntJsonConverter))]
-public readonly record struct NonNegativeInt
+public readonly record struct NonNegativeInt : IComparable<NonNegativeInt>, IComparable
 {
     /// <summary>Validated non-negative integer value.</summary>
     public int Value { get; }
@@ -49,12 +49,21 @@ public readonly record struct NonNegativeInt
     public static implicit operator PlainInt(NonNegativeInt value) => new(value.Value);
 
     /// <inheritdoc />
+    public int CompareTo(NonNegativeInt other) => Value.CompareTo(other.Value);
+
+    /// <inheritdoc />
+    public int CompareTo(object? obj) =>
+        obj is NonNegativeInt other
+            ? CompareTo(other)
+            : throw new ArgumentException($"Object must be of type {nameof(NonNegativeInt)}.", nameof(obj));
+
+    /// <inheritdoc />
     public override string ToString() => Value.ToString(CultureInfo.InvariantCulture);
 }
 
 /// <summary>Tier 1 integer refinement guaranteeing <c>Value &gt; 0</c>.</summary>
 [JsonConverter(typeof(PositiveIntJsonConverter))]
-public readonly record struct PositiveInt
+public readonly record struct PositiveInt : IComparable<PositiveInt>, IComparable
 {
     /// <summary>Validated strictly positive integer value.</summary>
     public int Value { get; }
@@ -86,6 +95,15 @@ public readonly record struct PositiveInt
 
     /// <summary>Implicit upward widening to <see cref="PlainInt"/>.</summary>
     public static implicit operator PlainInt(PositiveInt value) => new(value.Value);
+
+    /// <inheritdoc />
+    public int CompareTo(PositiveInt other) => Value.CompareTo(other.Value);
+
+    /// <inheritdoc />
+    public int CompareTo(object? obj) =>
+        obj is PositiveInt other
+            ? CompareTo(other)
+            : throw new ArgumentException($"Object must be of type {nameof(PositiveInt)}.", nameof(obj));
 
     /// <inheritdoc />
     public override string ToString() => Value.ToString(CultureInfo.InvariantCulture);
@@ -347,6 +365,153 @@ public readonly record struct FiniteDouble
 
     /// <summary>Implicit upward widening to <see cref="PlainDouble"/>.</summary>
     public static implicit operator PlainDouble(FiniteDouble value) => new(value.Value);
+
+    /// <inheritdoc />
+    public override string ToString() => Value.ToString("R", CultureInfo.InvariantCulture);
+}
+
+/// <summary>
+/// Tier 1 floating-point refinement guaranteeing a finite, non-negative value (<c>&gt;= 0.0</c>,
+/// with <c>-0.0</c> normalized to <c>+0.0</c>).
+/// </summary>
+[JsonConverter(typeof(NonNegativeDoubleJsonConverter))]
+public readonly record struct NonNegativeDouble
+{
+    /// <summary>Zero non-negative double.</summary>
+    public static NonNegativeDouble Zero { get; } = new(0.0d);
+
+    /// <summary>Validated finite non-negative double value.</summary>
+    public double Value { get; }
+
+    private NonNegativeDouble(double value) => Value = value == 0.0d ? 0.0d : value;
+
+    /// <summary>Refines <paramref name="input"/> into a <see cref="NonNegativeDouble"/> or throws.</summary>
+    public static NonNegativeDouble From(PlainDouble input) =>
+        TryFrom(input, out NonNegativeDouble parsed)
+            ? parsed
+            : throw new ArgumentOutOfRangeException(nameof(input), input.Value, "Expected finite non-negative double.");
+
+    /// <summary>Attempts to refine <paramref name="input"/> into a <see cref="NonNegativeDouble"/>.</summary>
+    public static bool TryFrom(PlainDouble input, out NonNegativeDouble result)
+    {
+        if (!double.IsFinite(input.Value) || input.Value < 0.0d)
+        {
+            result = default;
+            return false;
+        }
+
+        result = new NonNegativeDouble(input.Value);
+        return true;
+    }
+
+    /// <summary>Upward total conversion to <see cref="FiniteDouble"/>.</summary>
+    public FiniteDouble AsFinite() => FiniteDouble.From(new PlainDouble(Value));
+
+    /// <summary>Implicit upward widening to <see cref="FiniteDouble"/>.</summary>
+    public static implicit operator FiniteDouble(NonNegativeDouble value) => value.AsFinite();
+
+    /// <summary>Implicit upward widening to <see cref="PlainDouble"/>.</summary>
+    public static implicit operator PlainDouble(NonNegativeDouble value) => new(value.Value);
+
+    /// <inheritdoc />
+    public override string ToString() => Value.ToString("R", CultureInfo.InvariantCulture);
+}
+
+/// <summary>
+/// Tier 1 floating-point refinement guaranteeing a strictly positive finite value (<c>&gt; 0.0</c>).
+/// </summary>
+[JsonConverter(typeof(PositiveDoubleJsonConverter))]
+public readonly record struct PositiveDouble
+{
+    /// <summary>Validated finite strictly positive double value.</summary>
+    public double Value { get; }
+
+    private PositiveDouble(double value) => Value = value;
+
+    /// <summary>Refines <paramref name="input"/> into a <see cref="PositiveDouble"/> or throws.</summary>
+    public static PositiveDouble From(PlainDouble input) =>
+        TryFrom(input, out PositiveDouble parsed)
+            ? parsed
+            : throw new ArgumentOutOfRangeException(nameof(input), input.Value, "Expected finite strictly positive double.");
+
+    /// <summary>Attempts to refine <paramref name="input"/> into a <see cref="PositiveDouble"/>.</summary>
+    public static bool TryFrom(PlainDouble input, out PositiveDouble result)
+    {
+        if (!double.IsFinite(input.Value) || input.Value <= 0.0d)
+        {
+            result = default;
+            return false;
+        }
+
+        result = new PositiveDouble(input.Value);
+        return true;
+    }
+
+    /// <summary>Implicit upward widening to <see cref="NonNegativeDouble"/>.</summary>
+    public static implicit operator NonNegativeDouble(PositiveDouble value) =>
+        NonNegativeDouble.From(new PlainDouble(value.Value));
+
+    /// <summary>Implicit upward widening to <see cref="FiniteDouble"/>.</summary>
+    public static implicit operator FiniteDouble(PositiveDouble value) =>
+        FiniteDouble.From(new PlainDouble(value.Value));
+
+    /// <summary>Implicit upward widening to <see cref="PlainDouble"/>.</summary>
+    public static implicit operator PlainDouble(PositiveDouble value) => new(value.Value);
+
+    /// <inheritdoc />
+    public override string ToString() => Value.ToString("R", CultureInfo.InvariantCulture);
+}
+
+/// <summary>
+/// Tier 1 floating-point refinement guaranteeing a closed unit-interval ratio in <c>[0.0, 1.0]</c>.
+/// </summary>
+[JsonConverter(typeof(UnitIntervalDoubleJsonConverter))]
+public readonly record struct UnitIntervalDouble
+{
+    /// <summary>Zero unit-interval ratio (<c>0.0</c>).</summary>
+    public static UnitIntervalDouble Zero { get; } = new(0.0d);
+
+    /// <summary>Full unit-interval ratio (<c>1.0</c>).</summary>
+    public static UnitIntervalDouble One { get; } = new(1.0d);
+
+    /// <summary>Validated unit-interval ratio in <c>[0.0, 1.0]</c>.</summary>
+    public double Value { get; }
+
+    private UnitIntervalDouble(double value) => Value = value == 0.0d ? 0.0d : value;
+
+    /// <summary>Refines <paramref name="input"/> into a <see cref="UnitIntervalDouble"/> or throws.</summary>
+    public static UnitIntervalDouble From(PlainDouble input) =>
+        TryFrom(input, out UnitIntervalDouble parsed)
+            ? parsed
+            : throw new ArgumentOutOfRangeException(nameof(input), input.Value, "Expected finite ratio between 0.0 and 1.0.");
+
+    /// <summary>Attempts to refine <paramref name="input"/> into a <see cref="UnitIntervalDouble"/>.</summary>
+    public static bool TryFrom(PlainDouble input, out UnitIntervalDouble result)
+    {
+        if (!double.IsFinite(input.Value) || input.Value < 0.0d || input.Value > 1.0d)
+        {
+            result = default;
+            return false;
+        }
+
+        result = new UnitIntervalDouble(input.Value);
+        return true;
+    }
+
+    /// <summary>Clamps <paramref name="input"/> into <c>[0.0, 1.0]</c>; throws if non-finite.</summary>
+    public static UnitIntervalDouble ClampFrom(FiniteDouble input) =>
+        new(Math.Clamp(input.Value, 0.0d, 1.0d));
+
+    /// <summary>Implicit upward widening to <see cref="NonNegativeDouble"/>.</summary>
+    public static implicit operator NonNegativeDouble(UnitIntervalDouble value) =>
+        NonNegativeDouble.From(new PlainDouble(value.Value));
+
+    /// <summary>Implicit upward widening to <see cref="FiniteDouble"/>.</summary>
+    public static implicit operator FiniteDouble(UnitIntervalDouble value) =>
+        FiniteDouble.From(new PlainDouble(value.Value));
+
+    /// <summary>Implicit upward widening to <see cref="PlainDouble"/>.</summary>
+    public static implicit operator PlainDouble(UnitIntervalDouble value) => new(value.Value);
 
     /// <inheritdoc />
     public override string ToString() => Value.ToString("R", CultureInfo.InvariantCulture);

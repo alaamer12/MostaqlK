@@ -4,6 +4,7 @@ using System.Runtime.InteropServices.ComTypes;
 using System.Text;
 using MostaqlK.Core.Platform;
 using MostaqlK.Services.Diagnostics;
+using MostaqlK.Types.Primitives;
 
 namespace MostaqlK.Infrastructure.Notifications;
 
@@ -51,11 +52,11 @@ public static class ToastAumidRegistrar
                 var hr = SetCurrentProcessExplicitAppUserModelID(Aumid);
                 if (hr != 0)
                 {
-                    InteractionLogger.Mark("ToastAumidRegistrar.SetAumid", "B", new { hr });
+                    InteractionLogger.Mark(PlainString.From("ToastAumidRegistrar.SetAumid"), PlainString.From("B"), new { hr });
                 }
                 else
                 {
-                    InteractionLogger.Mark("ToastAumidRegistrar.SetAumid", "A", new { Aumid });
+                    InteractionLogger.Mark(PlainString.From("ToastAumidRegistrar.SetAumid"), PlainString.From("A"), new { Aumid });
                 }
 
                 EnsureShortcut();
@@ -63,7 +64,7 @@ public static class ToastAumidRegistrar
             }
             catch (Exception ex)
             {
-                InteractionLogger.Fault("ToastAumidRegistrar.EnsureRegistered", ex);
+                InteractionLogger.Fault(PlainString.From("ToastAumidRegistrar.EnsureRegistered"), ex);
             }
             finally
             {
@@ -88,7 +89,7 @@ public static class ToastAumidRegistrar
         using var key = Microsoft.Win32.Registry.CurrentUser.CreateSubKey(
             $@"Software\Classes\CLSID\{{{ToastActivator.ClsidString}}}\LocalServer32");
         key.SetValue(null, $"\"{exePath}\"");
-        InteractionLogger.Mark("ToastAumidRegistrar.EnsureActivatorRegistryEntry", "A", new { exePath });
+        InteractionLogger.Mark(PlainString.From("ToastAumidRegistrar.EnsureActivatorRegistryEntry"), PlainString.From("A"), new { exePath });
     }
 
     private static void EnsureShortcut()
@@ -100,7 +101,7 @@ public static class ToastAumidRegistrar
         var exePath = Environment.ProcessPath ?? Process.GetCurrentProcess().MainModule?.FileName;
         if (string.IsNullOrWhiteSpace(exePath))
         {
-            InteractionLogger.Mark("ToastAumidRegistrar.EnsureShortcut", "B", "no-exe-path");
+            InteractionLogger.Mark(PlainString.From("ToastAumidRegistrar.EnsureShortcut"), PlainString.From("B"), "no-exe-path");
             return;
         }
 
@@ -118,7 +119,7 @@ public static class ToastAumidRegistrar
         // the shortcut is rewritten whenever it drifts.
         if (File.Exists(shortcutPath) && ShortcutMatches(shortcutPath, exePath))
         {
-            InteractionLogger.Mark("ToastAumidRegistrar.EnsureShortcut", "A", "already-present");
+            InteractionLogger.Mark(PlainString.From("ToastAumidRegistrar.EnsureShortcut"), PlainString.From("A"), "already-present");
             return;
         }
 
@@ -128,7 +129,7 @@ public static class ToastAumidRegistrar
 
         Directory.CreateDirectory(Path.GetDirectoryName(shortcutPath)!);
         CreateShortcutWithAumid(shortcutPath, exePath, Aumid);
-        InteractionLogger.Mark("ToastAumidRegistrar.EnsureShortcut", "A", new { shortcutPath, exePath, Recreated = File.Exists(shortcutPath) });
+        InteractionLogger.Mark(PlainString.From("ToastAumidRegistrar.EnsureShortcut"), PlainString.From("A"), new { shortcutPath, exePath, Recreated = File.Exists(shortcutPath) });
     }
 
     private static bool ShortcutMatches(string shortcutPath, string expectedExePath)
@@ -177,7 +178,7 @@ public static class ToastAumidRegistrar
             // Named, not swallowed: this used to be a bare `catch { return false; }`, so a fault here was
             // invisible except as a first-chance line, and the shortcut silently never matched - which
             // rewrote the .lnk on every launch.
-            InteractionLogger.Fault("ToastAumidRegistrar.ShortcutMatches", ex);
+            InteractionLogger.Fault(PlainString.From("ToastAumidRegistrar.ShortcutMatches"), ex);
             return false;
         }
         finally
@@ -255,7 +256,7 @@ public static class ToastAumidRegistrar
         }
         catch (Exception ex)
         {
-            InteractionLogger.Fault("ToastAumidRegistrar.ReleaseCom", ex);
+            InteractionLogger.Fault(PlainString.From("ToastAumidRegistrar.ReleaseCom"), ex);
         }
     }
 
@@ -302,6 +303,7 @@ public static class ToastAumidRegistrar
         [FieldOffset(8)] public IntPtr pwszVal;
     }
 
+    // boundary: COM interop — IShellLinkW/IPropertyStore require raw CLR signatures for Win32 P/Invoke.
     [ComImport, Guid("00021401-0000-0000-C000-000000000046")]
     private class CShellLink
     {

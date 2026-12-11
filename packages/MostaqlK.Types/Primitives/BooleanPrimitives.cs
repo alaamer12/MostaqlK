@@ -17,6 +17,9 @@ public readonly record struct PlainBool(bool Value)
     /// <summary>Wraps a raw boolean at a system boundary.</summary>
     public static PlainBool From(bool value) => new(value);
 
+    /// <summary>Logical negation returning <see cref="PlainBool"/>.</summary>
+    public static PlainBool operator !(PlainBool value) => From(!value.Value);
+
     /// <inheritdoc />
     public override string ToString() => Value ? "true" : "false";
 }

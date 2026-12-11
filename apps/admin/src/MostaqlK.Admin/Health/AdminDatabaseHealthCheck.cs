@@ -109,7 +109,7 @@ public sealed class AdminDatabaseHealthCheck(
             timeout.CancelAfter(TimeSpan.FromSeconds(5));
             await readiness.WaitAsync(timeout.Token);
             var projectionStatus = await projection.GetStatusAsync(timeout.Token);
-            if (projectionStatus.IsError || !projectionStatus.Value.IsReady)
+            if (projectionStatus.IsError.Value || !projectionStatus.Value.IsReady.Value)
             {
                 return HealthCheckResult.Unhealthy("Admin analytics projection is unavailable.");
             }

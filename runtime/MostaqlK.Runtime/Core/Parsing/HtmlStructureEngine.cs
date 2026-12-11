@@ -1,6 +1,8 @@
 using System.Text.RegularExpressions;
 using HtmlAgilityPack;
 using MostaqlK.Core.Utilities;
+using MostaqlK.Types.Brands;
+using MostaqlK.Types.Primitives;
 
 namespace MostaqlK.Core.Parsing;
 
@@ -27,7 +29,7 @@ public sealed record AttachmentCandidate(
 public static class HtmlStructureEngine
 {
     /// <summary>Collapse runs of whitespace to a single space and trim, mirroring Python's normalize().</summary>
-    public static string Normalize(string? s) => StringNormalization.Normalize(s);
+    public static PlainString Normalize(PlainString? s) => StringNormalization.Normalize(s ?? PlainString.Empty);
 
     /// <summary>
     /// Converts Arabic-Indic (٠-٩) and extended/Persian Arabic-Indic (۰-۹) digits to ASCII.
@@ -36,7 +38,7 @@ public static class HtmlStructureEngine
     /// silently parses as null. The Python prototype only did this inside its
     /// analyzer/inference scoring, never in the value parsers.
     /// </summary>
-    public static string ToAsciiDigits(string? s) => StringNormalization.ToAsciiDigits(s);
+    public static PlainString ToAsciiDigits(PlainString? s) => StringNormalization.ToAsciiDigits(s ?? PlainString.Empty);
 
     /// <summary>
     /// Canonical form used to compare an on-page label against a source's known-label set.
@@ -46,7 +48,7 @@ public static class HtmlStructureEngine
     /// orthographic variations, which is the single most common way a redesign/CMS change
     /// breaks label-driven extraction.
     /// </summary>
-    public static string NormalizeLabel(string? s) => StringNormalization.NormalizeLabel(s);
+    public static PlainString NormalizeLabel(PlainString? s) => StringNormalization.NormalizeLabel(s ?? PlainString.Empty);
 
     /// <summary>Block-level tags whose boundaries should become a line break when walking a node's text.</summary>
     private static readonly HashSet<string> BlockLevelTags = new(StringComparer.OrdinalIgnoreCase)
@@ -63,7 +65,7 @@ public static class HtmlStructureEngine
     /// description-newlines-turn-into-spaces bug. Horizontal whitespace within a line is
     /// still collapsed, and 3+ consecutive blank lines are folded down to a single paragraph gap.
     /// </summary>
-    public static string NormalizeMultiline(HtmlNode node)
+    public static PlainString NormalizeMultiline(HtmlNode node)
     {
         var sb = new System.Text.StringBuilder();
         AppendMultilineText(node, sb);
@@ -72,7 +74,7 @@ public static class HtmlStructureEngine
         text = Regex.Replace(text, @"[ \t]+", " ");
         text = Regex.Replace(text, @"[ \t]*\r?\n[ \t]*", "\n");
         text = Regex.Replace(text, @"\n{3,}", "\n\n");
-        return text.Trim();
+        return PlainString.From(text.Trim());
     }
 
     private static void AppendMultilineText(HtmlNode node, System.Text.StringBuilder sb)
@@ -112,7 +114,13 @@ public static class HtmlStructureEngine
         return sb.ToString().Trim();
     }
 
-    private static string GetText(HtmlNode node) => Normalize(HtmlEntity.DeEntitize(node.InnerText));
+    private static string GetText(HtmlNode node) => Normalize(PlainString.From(HtmlEntity.DeEntitize(node.InnerText))).Value;
+
+    // Raw-string conveniences over the typed public normalizers, for the string-keyed field
+    // dictionaries this engine still returns.
+    private static string NormalizeRaw(string? s) => Normalize(PlainString.From(s)).Value;
+
+    private static string NormalizeLabelRaw(string? s) => NormalizeLabel(PlainString.From(s)).Value;
 
     // -----------------------------------------------------------------
     // Structural (class/id based) extraction
@@ -130,17 +138,17 @@ public static class HtmlStructureEngine
         var results = new Dictionary<string, string>();
 
         var card = root.SelectSingleNode($"//div[@id='{selectors.MetaPanelId}']")
-                   ?? SelectByClassContains(root, "div", selectors.MetaContainerClassSubstring).FirstOrDefault();
+                   ?? SelectByClassContains(root, PlainString.From("div"), selectors.MetaContainerClassSubstring).FirstOrDefault();
 
         if (card is not null)
         {
-            foreach (var row in SelectByClassContains(card, "div", selectors.MetaRowClassSubstring))
+            foreach (var row in SelectByClassContains(card, PlainString.From("div"), selectors.MetaRowClassSubstring))
             {
-                var label = SelectByClassContains(row, "div", selectors.MetaLabelClassSubstring).FirstOrDefault();
-                var value = SelectByClassContains(row, "div", selectors.MetaValueClassSubstring).FirstOrDefault();
+                var label = SelectByClassContains(row, PlainString.From("div"), selectors.MetaLabelClassSubstring).FirstOrDefault();
+                var value = SelectByClassContains(row, PlainString.From("div"), selectors.MetaValueClassSubstring).FirstOrDefault();
                 if (label is not null && value is not null)
                 {
-                    results[NormalizeLabel(GetText(label))] = GetText(value);
+                    results[NormalizeLabelRaw(GetText(label))] = GetText(value);
                 }
             }
         }
@@ -148,7 +156,7 @@ public static class HtmlStructureEngine
         var ownerCard = FindOwnerCard(root, selectors, profile.OwnerLabel);
         if (ownerCard is not null)
         {
-            var ownerStats = SelectByClassContains(ownerCard, "table", selectors.OwnerStatsTableClassSubstring).FirstOrDefault();
+            var ownerStats = SelectByClassContains(ownerCard, PlainString.From("table"), selectors.OwnerStatsTableClassSubstring).FirstOrDefault();
             if (ownerStats is not null)
             {
                 foreach (var tr in ownerStats.SelectNodes(".//tr") ?? Enumerable.Empty<HtmlNode>())
@@ -157,7 +165,7 @@ public static class HtmlStructureEngine
                         .Where(n => n.Name == "td").ToList();
                     if (tdList.Count == 2)
                     {
-                        results[NormalizeLabel(GetText(tdList[0]))] = GetText(tdList[1]);
+                        results[NormalizeLabelRaw(GetText(tdList[0]))] = GetText(tdList[1]);
                     }
                 }
             }
@@ -177,7 +185,7 @@ public static class HtmlStructureEngine
                         var value = GetText(children[1]);
                         if (!string.IsNullOrEmpty(label) && !string.IsNullOrEmpty(value))
                         {
-                            results[NormalizeLabel(label)] = value;
+                            results[NormalizeLabelRaw(label)] = value;
                         }
                     }
                     else if (children.Count == 0)
@@ -196,8 +204,8 @@ public static class HtmlStructureEngine
                     if (string.IsNullOrEmpty(text)) continue;
 
                     // Check for exact matches of labels
-                    var norm = NormalizeLabel(text);
-                    if (knownLabels.Any(l => NormalizeLabel(l) == norm))
+                    var norm = NormalizeLabelRaw(text);
+                    if (knownLabels.Any(l => NormalizeLabelRaw(l.Value) == norm))
                     {
                         if (!results.ContainsKey(norm))
                         {
@@ -214,8 +222,8 @@ public static class HtmlStructureEngine
                         // Check for concatenated label + value (e.g. a rate label glued to its percentage)
                         foreach (var label in knownLabels)
                         {
-                            var normalizedLabel = NormalizeLabel(label);
-                            var normalizedText = NormalizeLabel(text);
+                            var normalizedLabel = NormalizeLabelRaw(label.Value);
+                            var normalizedText = NormalizeLabelRaw(text);
 
                             if (!results.ContainsKey(normalizedLabel) && normalizedText.StartsWith(normalizedLabel) && normalizedText.Length > normalizedLabel.Length)
                             {
@@ -223,9 +231,9 @@ public static class HtmlStructureEngine
                                 var rawText = text.Trim();
                                 // Find where the label ends in the raw text. 
                                 // This is tricky with Arabic, so we'll just take the part that isn't the label.
-                                if (rawText.Contains(label))
+                                if (rawText.Contains(label.Value))
                                 {
-                                    var value = rawText.Replace(label, "").Trim(StringNormalization.LabelTrimChars);
+                                    var value = rawText.Replace(label.Value, "").Trim(StringNormalization.LabelTrimChars);
                                     if (!string.IsNullOrEmpty(value))
                                     {
                                         results[normalizedLabel] = value;
@@ -245,13 +253,13 @@ public static class HtmlStructureEngine
     /// Attempts to locate the owner profile card/section on the page using both class-based
     /// and label-driven heuristics.
     /// </summary>
-    public static HtmlNode? FindOwnerCard(HtmlNode root, SelectorMap selectors, string ownerLabel)
+    public static HtmlNode? FindOwnerCard(HtmlNode root, SelectorMap selectors, PlainString ownerLabel)
     {
         // 1. Structural: sites often use specific profile-card classes.
         HtmlNode? card = null;
         foreach (var substring in selectors.OwnerCardClassSubstrings)
         {
-            card = SelectByClassContains(root, "div", substring).FirstOrDefault();
+            card = SelectByClassContains(root, PlainString.From("div"), substring).FirstOrDefault();
             if (card is not null) break;
         }
         if (card is not null) return card;
@@ -290,7 +298,7 @@ public static class HtmlStructureEngine
                     .FirstOrDefault(d =>
                     {
                         var cls = d.GetAttributeValue("class", string.Empty);
-                        return selectors.OwnerCardWrapperClassSubstrings.Any(sub => cls.Contains(sub));
+                        return selectors.OwnerCardWrapperClassSubstrings.Any(sub => cls.Contains(sub.Value));
                     });
                 if (cardCandidate != null) return cardCandidate;
             }
@@ -300,13 +308,13 @@ public static class HtmlStructureEngine
     }
 
     /// <summary>Finds descendants (self included) of the given tag whose class attribute contains the given substring.</summary>
-    public static IEnumerable<HtmlNode> SelectByClassContains(HtmlNode root, string tag, string classSubstring)
+    public static IEnumerable<HtmlNode> SelectByClassContains(HtmlNode root, PlainString tag, PlainString classSubstring)
     {
         var nodes = root.SelectNodes($".//{tag}") ?? Enumerable.Empty<HtmlNode>();
         foreach (var node in nodes)
         {
             var cls = node.GetAttributeValue("class", string.Empty);
-            if (cls.Split(' ', StringSplitOptions.RemoveEmptyEntries).Any(c => c.Contains(classSubstring, StringComparison.OrdinalIgnoreCase)))
+            if (cls.Split(' ', StringSplitOptions.RemoveEmptyEntries).Any(c => c.Contains(classSubstring.Value, StringComparison.OrdinalIgnoreCase)))
             {
                 yield return node;
             }
@@ -321,22 +329,22 @@ public static class HtmlStructureEngine
     /// Elements whose own/leaf text matches `label` exactly, regardless of tag/class/id.
     /// Mirrors find_label_elements.
     /// </summary>
-    public static List<HtmlNode> FindLabelElements(HtmlNode root, string label)
+    public static List<HtmlNode> FindLabelElements(HtmlNode root, PlainString label)
     {
         // Compared through NormalizeLabel on BOTH sides (see its docs) so trailing colons,
         // diacritics and alef/ya/ta-marbuta spelling variants still match - the Python
         // prototype's raw exact-equality check missed all of those.
-        var target = NormalizeLabel(label);
+        var target = NormalizeLabel(label).Value;
         var matches = new List<HtmlNode>();
         foreach (var el in root.SelectNodes(".//*") ?? Enumerable.Empty<HtmlNode>())
         {
-            if (NormalizeLabel(OwnText(el)) == target)
+            if (NormalizeLabelRaw(OwnText(el)) == target)
             {
                 matches.Add(el);
             }
             else
             {
-                var fullText = NormalizeLabel(GetText(el));
+                var fullText = NormalizeLabelRaw(GetText(el));
                 if (fullText == target && !el.ChildNodes.Any(c => c.NodeType == HtmlNodeType.Element))
                 {
                     matches.Add(el);
@@ -407,7 +415,7 @@ public static class HtmlStructureEngine
             var labelText = GetText(labelEl);
             if (parentText.StartsWith(labelText, StringComparison.Ordinal) && parentText != labelText)
             {
-                var remainder = Normalize(parentText[labelText.Length..].TrimStart(StringNormalization.LabelTrimChars));
+                var remainder = NormalizeRaw(parentText[labelText.Length..].TrimStart(StringNormalization.LabelTrimChars));
                 if (!string.IsNullOrEmpty(remainder))
                 {
                     return (remainder, "parent_text_minus_label");
@@ -430,7 +438,7 @@ public static class HtmlStructureEngine
                         continue;
                     }
                     var text = GetText(child);
-                    if (!string.IsNullOrEmpty(text) && NormalizeLabel(text) != NormalizeLabel(labelText))
+                    if (!string.IsNullOrEmpty(text) && NormalizeLabelRaw(text) != NormalizeLabelRaw(labelText))
                     {
                         return (text, "grandparent_sibling_cell");
                     }
@@ -447,7 +455,7 @@ public static class HtmlStructureEngine
         var results = new Dictionary<string, string>();
         foreach (var label in knownLabels)
         {
-            var els = FindLabelElements(root, label);
+            var els = FindLabelElements(root, PlainString.From(label));
             if (els.Count == 0)
             {
                 continue;
@@ -458,7 +466,7 @@ public static class HtmlStructureEngine
                 var (value, _) = WalkToValue(el);
                 if (!string.IsNullOrEmpty(value))
                 {
-                    results[NormalizeLabel(label)] = value;
+                    results[NormalizeLabelRaw(label)] = value;
                     break;
                 }
             }
@@ -507,13 +515,13 @@ public static class HtmlStructureEngine
     {
         var url = link.Attributes["href"]?.Value;
         var titleAttr = link.Attributes["title"]?.Value;
-        var filename = Normalize(!string.IsNullOrEmpty(titleAttr) ? titleAttr : HtmlEntity.DeEntitize(link.InnerText));
+        var filename = NormalizeRaw(!string.IsNullOrEmpty(titleAttr) ? titleAttr : HtmlEntity.DeEntitize(link.InnerText));
         if (string.IsNullOrEmpty(filename))
         {
             return null;
         }
 
-        var fileType = link.Attributes[selectors.AttachmentFileTypeAttribute]?.Value;
+        var fileType = link.Attributes[selectors.AttachmentFileTypeAttribute.Value]?.Value;
 
         // The <a> is nested inside an inner <li> (its own list-meta item); the badge/size
         // siblings live in OTHER list-meta items one level up, under the outer attachment
@@ -521,7 +529,7 @@ public static class HtmlStructureEngine
         // (identifier-blind: substring match, not exact), falling back to the immediate
         // <li>/parent if none found.
         string? extBadge = null;
-        var container = FindAncestorLiWithClassContaining(link, selectors.AttachmentItemClassSubstring)
+        var container = FindAncestorLiWithClassContaining(link, selectors.AttachmentItemClassSubstring.Value)
                         ?? FindAncestorLi(link)
                         ?? link.ParentNode;
 
@@ -532,7 +540,7 @@ public static class HtmlStructureEngine
                 {
                     var cls = t.GetAttributeValue("class", string.Empty);
                     return cls.Split(' ', StringSplitOptions.RemoveEmptyEntries)
-                        .Any(c => c.Contains(selectors.AttachmentBadgeClassSubstring, StringComparison.OrdinalIgnoreCase));
+                        .Any(c => c.Contains(selectors.AttachmentBadgeClassSubstring.Value, StringComparison.OrdinalIgnoreCase));
                 });
             if (badge is not null)
             {
@@ -548,7 +556,9 @@ public static class HtmlStructureEngine
         }
 
         var extension = fileType ?? extBadge ?? extFromName;
-        if (string.IsNullOrEmpty(extension) || !profile.KnownFileExtensions.Contains(extension))
+        if (string.IsNullOrEmpty(extension)
+            || !FileExtension.TryFrom(PlainString.From(extension), out var parsedExt)
+            || !profile.KnownFileExtensions.Contains(parsedExt))
         {
             // Not actually a downloadable-file link (e.g. a plain text link) - unless a
             // data-file-type/ext badge explicitly said so, skip it.
@@ -569,7 +579,7 @@ public static class HtmlStructureEngine
         }
 
         var requiresAuth = !string.IsNullOrEmpty(url) &&
-            profile.AttachmentAuthUrlSubstrings.Any(fragment => url.Contains(fragment));
+            profile.AttachmentAuthUrlSubstrings.Any(fragment => url.Contains(fragment.Value));
 
         return new AttachmentCandidate(
             Filename: filename,

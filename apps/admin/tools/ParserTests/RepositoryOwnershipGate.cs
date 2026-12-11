@@ -23,7 +23,7 @@ internal static partial class RepositoryOwnershipGate
         RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex CoreTableMutationPattern();
 
-    public static void Verify(Action<string, bool, string?> check, string root)
+    public static void Verify(Action<string, bool, string?> check, string root) // boundary: gate report callback + repo-root path strings
     {
         string[] scanRoots =
         [

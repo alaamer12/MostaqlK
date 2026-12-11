@@ -19,8 +19,8 @@ public sealed class ProfileSnapshotRepository : IProfileSnapshotRepository
         _connectionFactory = connectionFactory;
     }
 
-    [ErrorOutcome(ErrorOutcome.Handled, Label = "Insert failure surfaced as Result<long>.Err")]
-    public async Task<Result<long>> InsertAsync(ProfileSnapshot snapshot, CancellationToken cancellationToken = default)
+    [ErrorOutcome(ErrorOutcome.Handled, Label = "Insert failure surfaced as Result<SnapshotId>.Err")]
+    public async Task<Result<SnapshotId>> InsertAsync(ProfileSnapshot snapshot, CancellationToken cancellationToken = default)
     {
         try
         {
@@ -28,8 +28,8 @@ public sealed class ProfileSnapshotRepository : IProfileSnapshotRepository
             // R2.8 invariants enforced here so no caller can violate them: a failed attempt
             // stores NO fields (so it cannot be mistaken for profile data), and a success
             // stores NO error_kind. fields_json is public scraped facts only — never a secret.
-            var fieldsJson = snapshot.Ok ? snapshot.FieldsJson : null;
-            var errorKind = snapshot.Ok ? null : snapshot.ErrorKind;
+            var fieldsJson = snapshot.Ok.Value ? snapshot.FieldsJson : null;
+            var errorKind = snapshot.Ok.Value ? null : snapshot.ErrorKind;
 
             const string sql = """
                 INSERT INTO profile_snapshots
@@ -42,20 +42,20 @@ public sealed class ProfileSnapshotRepository : IProfileSnapshotRepository
             var id = await connection.QuerySingleAsync<long>(new CommandDefinition(sql, new
             {
                 source = snapshot.Source.ToString(),
-                crawled_at = CanonicalTimestamp.FormatUtc(snapshot.CrawledAt),
-                ok = snapshot.Ok ? 1 : 0,
-                fields_json = (string?)fieldsJson,
-                error_kind = (string?)errorKind,
-                http_status = snapshot.HttpStatus,
-                body_bytes = snapshot.BodyBytes,
-                pages_read = snapshot.PagesRead,
+                crawled_at = CanonicalTimestamp.FormatUtc(snapshot.CrawledAt.Primitive),
+                ok = snapshot.Ok.Value ? 1 : 0,
+                fields_json = fieldsJson?.Value,
+                error_kind = errorKind?.ToWire().Value,
+                http_status = snapshot.HttpStatus?.Primitive.Value,
+                body_bytes = snapshot.BodyBytes?.Primitive.Value,
+                pages_read = snapshot.PagesRead?.Value,
             }, cancellationToken: cancellationToken));
 
-            return Result<long>.Ok(id);
+            return Result<SnapshotId>.Ok(SnapshotId.From(PlainLong.From(id)));
         }
         catch (SqliteException ex)
         {
-            return Result<long>.Err(DatabaseErrors.QueryFailed(nameof(InsertAsync), ex));
+            return Result<SnapshotId>.Err(DatabaseErrors.QueryFailed(PlainString.From(nameof(InsertAsync)), ex));
         }
     }
 
@@ -82,12 +82,12 @@ public sealed class ProfileSnapshotRepository : IProfileSnapshotRepository
         }
         catch (SqliteException ex)
         {
-            return Result<ProfileSnapshot?>.Err(DatabaseErrors.QueryFailed(nameof(GetLatestOkAsync), ex));
+            return Result<ProfileSnapshot?>.Err(DatabaseErrors.QueryFailed(PlainString.From(nameof(GetLatestOkAsync)), ex));
         }
     }
 
-    [ErrorOutcome(ErrorOutcome.Handled, Label = "Query failure surfaced as Result<int>.Err")]
-    public async Task<Result<int>> PruneToNewestAsync(SourceId source, int keep, CancellationToken cancellationToken = default)
+    [ErrorOutcome(ErrorOutcome.Handled, Label = "Query failure surfaced as Result<NonNegativeInt>.Err")]
+    public async Task<Result<NonNegativeInt>> PruneToNewestAsync(SourceId source, PositiveInt keep, CancellationToken cancellationToken = default)
     {
         try
         {
@@ -108,12 +108,12 @@ public sealed class ProfileSnapshotRepository : IProfileSnapshotRepository
                 """;
 
             var removed = await connection.ExecuteAsync(
-                new CommandDefinition(sql, new { source = source.ToString(), keep }, cancellationToken: cancellationToken));
-            return Result<int>.Ok(removed);
+                new CommandDefinition(sql, new { source = source.ToString(), keep = keep.Value }, cancellationToken: cancellationToken));
+            return Result<NonNegativeInt>.Ok(NonNegativeInt.From(PlainInt.From(Math.Max(0, removed))));
         }
         catch (SqliteException ex)
         {
-            return Result<int>.Err(DatabaseErrors.QueryFailed(nameof(PruneToNewestAsync), ex));
+            return Result<NonNegativeInt>.Err(DatabaseErrors.QueryFailed(PlainString.From(nameof(PruneToNewestAsync)), ex));
         }
     }
 
@@ -130,14 +130,14 @@ public sealed class ProfileSnapshotRepository : IProfileSnapshotRepository
         public int? pages_read { get; set; }
 
         public ProfileSnapshot ToSnapshot() => new(
-            id,
+            SnapshotId.From(PlainLong.From(id)),
             SourceId.From(PlainString.From(source_id)),
-            ok == 1,
-            fields_json,
-            error_kind,
-            http_status,
-            body_bytes,
-            pages_read,
-            CanonicalTimestamp.ParseUtcOrDefault(crawled_at, DateTimeOffset.UtcNow));
+            PlainBool.From(ok == 1),
+            fields_json is null ? null : PlainString.From(fields_json),
+            ProfileReadErrorKindExtensions.TryParse(PlainString.From(error_kind), out var ek) ? ek : null,
+            http_status is { } hs && HttpStatusCodeValue.TryFrom(PlainInt.From(hs), out var hsc) ? hsc : null,
+            body_bytes is >= 0 ? ByteSize.From(PlainLong.From(body_bytes.Value)) : null,
+            pages_read is >= 0 ? NonNegativeInt.From(PlainInt.From(pages_read.Value)) : null,
+            UtcTimestamp.From(CanonicalTimestamp.ParseUtcOrDefault(PlainString.From(crawled_at), UtcInstant.Now())));
     }
 }

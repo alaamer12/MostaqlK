@@ -1,3 +1,5 @@
+using MostaqlK.Types.Primitives;
+
 namespace MostaqlK.Services;
 
 /// <summary>
@@ -11,26 +13,26 @@ public interface IStartupService
     /// <summary>
     /// Returns <c>true</c> if startup registration is supported on the current platform.
     /// </summary>
-    public bool IsSupported { get; }
+    public PlainBool IsSupported { get; }
 
     /// <summary>
     /// Returns <c>true</c> when the startup entry is currently registered in the OS.
     /// Reads from the OS state directly (not a cached preference) so it reflects any
     /// external edits (e.g. manual registry changes or an uninstaller).
     /// </summary>
-    public bool IsStartupEnabled { get; }
+    public PlainBool IsStartupEnabled { get; }
 
     /// <summary>
     /// Registers or unregisters the startup entry. Returns <c>true</c> on success and
     /// <c>false</c> if the OS operation failed (e.g. registry access denied), so the
     /// caller can revert the UI toggle rather than lying to the user.
     /// </summary>
-    public bool SetStartup(bool enable);
+    public PlainBool SetStartup(PlainBool enable);
 
     /// <summary>
     /// Alias for <see cref="SetStartup"/>.
     /// </summary>
-    public bool SetStartupEnabled(bool enable);
+    public PlainBool SetStartupEnabled(PlainBool enable);
 }
 
 /// <summary>
@@ -40,8 +42,8 @@ public interface IStartupService
 /// </summary>
 internal sealed class NullStartupService : IStartupService
 {
-    public bool IsSupported => false;
-    public bool IsStartupEnabled => false;
-    public bool SetStartup(bool enable) => false;
-    public bool SetStartupEnabled(bool enable) => false;
+    public PlainBool IsSupported => PlainBool.False;
+    public PlainBool IsStartupEnabled => PlainBool.False;
+    public PlainBool SetStartup(PlainBool enable) => PlainBool.False;
+    public PlainBool SetStartupEnabled(PlainBool enable) => PlainBool.False;
 }

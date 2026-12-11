@@ -31,10 +31,10 @@ public sealed class CapabilityOrchestratorTests
 
         Assert.Null(feature.Parent);
         Assert.Equal(feature, micro.Parent);
-        Assert.True(micro.IsChildOf(feature));
-        Assert.False(feature.IsChildOf(micro));
+        Assert.True(micro.IsChildOf(feature).Value);
+        Assert.False(feature.IsChildOf(micro).Value);
         Assert.Equal(parentAward, column.Parent);
-        Assert.True(column.IsChildOf(parentAward));
+        Assert.True(column.IsChildOf(parentAward).Value);
 
         CapabilityId mixedCase = CapabilityId.From(PlainString.From("  Bidder_Profiles.Price_And_Duration  "));
         Assert.Equal(micro, mixedCase);
@@ -46,14 +46,14 @@ public sealed class CapabilityOrchestratorTests
         Assert.Throws<ArgumentException>(() => CapabilityId.From(PlainString.From("   ")));
         Assert.Equal(string.Empty, default(CapabilityId).ToString());
         Assert.Null(default(CapabilityId).Parent);
-        Assert.False(default(CapabilityId).IsChildOf(feature));
+        Assert.False(default(CapabilityId).IsChildOf(feature).Value);
     }
 
     [Fact]
     public void Source_capability_manifest_enforces_uniqueness_and_resolves_by_id_and_schema_column()
     {
         Assert.Empty(SourceCapabilityManifest.Empty.Declarations);
-        Assert.False(SourceCapabilityManifest.Empty.IsSupported(CapabilityCatalog.MarketPulse));
+        Assert.False(SourceCapabilityManifest.Empty.IsSupported(CapabilityCatalog.MarketPulse).Value);
 
         Assert.Throws<ArgumentException>(() => new SourceCapabilityManifest(
         [
@@ -85,28 +85,28 @@ public sealed class CapabilityOrchestratorTests
 
         Assert.True(NafezlySource.Instance.CapabilityManifest.TryGetForColumn(
             new SchemaColumnRef(TableName.From(PlainString.From("projects")), ColumnName.From(PlainString.From("executor_name"))),
-            out CapabilityDeclaration? executorDecl));
+            out CapabilityDeclaration? executorDecl).Value);
         Assert.NotNull(executorDecl);
         Assert.Equal(CapabilityCatalog.ColumnExecutorName, executorDecl.Id);
         Assert.Equal(CapabilityAvailability.Exclusive, executorDecl.Availability);
 
         Assert.True(MostaqlSource.Instance.CapabilityManifest.TryGetForColumn(
             new SchemaColumnRef(TableName.From(PlainString.From("OWNERS")), ColumnName.From(PlainString.From("  HIRING_RATE_PERCENT "))),
-            out CapabilityDeclaration? hireRateDecl));
+            out CapabilityDeclaration? hireRateDecl).Value);
         Assert.NotNull(hireRateDecl);
         Assert.Equal(CapabilityCatalog.ColumnOwnerHireRate, hireRateDecl.Id);
         Assert.Equal(CapabilityAvailability.Public, hireRateDecl.Availability);
 
         Assert.True(NafezlySource.Instance.CapabilityManifest.TryGetForColumn(
             new SchemaColumnRef(TableName.From(PlainString.From("projects")), ColumnName.From(PlainString.From("client_meta"))),
-            out CapabilityDeclaration? countryDecl));
+            out CapabilityDeclaration? countryDecl).Value);
         Assert.NotNull(countryDecl);
         Assert.Equal(CapabilityCatalog.ColumnOwnerCountry, countryDecl.Id);
         Assert.Equal(CapabilityAvailability.Public, countryDecl.Availability);
 
         Assert.False(MostaqlSource.Instance.CapabilityManifest.TryGetForColumn(
             new SchemaColumnRef(TableName.From(PlainString.From("projects")), ColumnName.From(PlainString.From("nonexistent_col"))),
-            out _));
+            out _).Value);
     }
 
     [Fact]
@@ -115,39 +115,39 @@ public sealed class CapabilityOrchestratorTests
         MostaqlSource mostaql = MostaqlSource.Instance;
         NafezlySource nafezly = NafezlySource.Instance;
 
-        Assert.Equal("USD", mostaql.CurrencyIsoCode);
-        Assert.Equal("USD", nafezly.CurrencyIsoCode);
+        Assert.Equal("USD", mostaql.CurrencyIsoCode.Value);
+        Assert.Equal("USD", nafezly.CurrencyIsoCode.Value);
         Assert.Equal(20, CapabilityCatalog.BaselineDefinitions.Count);
 
         // Mostaql specifics
-        Assert.False(mostaql.CapabilityManifest.IsSupported(CapabilityCatalog.BidderProfiles));
-        Assert.False(mostaql.CapabilityManifest.IsSupported(CapabilityCatalog.BidderPriceAndDuration));
-        Assert.False(mostaql.CapabilityManifest.IsSupported(CapabilityCatalog.ColumnExecutorName));
-        Assert.False(mostaql.CapabilityManifest.IsSupported(CapabilityCatalog.CatalogServices));
-        Assert.False(mostaql.CapabilityManifest.IsSupported(CapabilityCatalog.ColumnOwnerCountry));
-        Assert.True(mostaql.CapabilityManifest.IsSupported(CapabilityCatalog.Attachments));
-        Assert.True(mostaql.CapabilityManifest.IsSupported(CapabilityCatalog.ColumnOwnerHireRate));
+        Assert.False(mostaql.CapabilityManifest.IsSupported(CapabilityCatalog.BidderProfiles).Value);
+        Assert.False(mostaql.CapabilityManifest.IsSupported(CapabilityCatalog.BidderPriceAndDuration).Value);
+        Assert.False(mostaql.CapabilityManifest.IsSupported(CapabilityCatalog.ColumnExecutorName).Value);
+        Assert.False(mostaql.CapabilityManifest.IsSupported(CapabilityCatalog.CatalogServices).Value);
+        Assert.False(mostaql.CapabilityManifest.IsSupported(CapabilityCatalog.ColumnOwnerCountry).Value);
+        Assert.True(mostaql.CapabilityManifest.IsSupported(CapabilityCatalog.Attachments).Value);
+        Assert.True(mostaql.CapabilityManifest.IsSupported(CapabilityCatalog.ColumnOwnerHireRate).Value);
         Assert.Contains(mostaql.CapabilityManifest.ExclusiveDeclarations, d => d.Id == CapabilityCatalog.ColumnProjectType);
         Assert.Contains(mostaql.CapabilityManifest.ExclusiveDeclarations, d => d.Id == CapabilityCatalog.ColumnRenewalPeriod);
         Assert.Contains(mostaql.CapabilityManifest.ExclusiveDeclarations, d => d.Id == CapabilityCatalog.LifecycleAutoClose21d);
 
         // Nafezly specifics
-        Assert.True(nafezly.CapabilityManifest.IsSupported(CapabilityCatalog.BidderProfiles));
+        Assert.True(nafezly.CapabilityManifest.IsSupported(CapabilityCatalog.BidderProfiles).Value);
         Assert.Equal(
             CapabilityAvailability.AuthenticatedOnly,
             nafezly.CapabilityManifest.Find(CapabilityCatalog.BidderPriceAndDuration)?.Availability);
-        Assert.True(nafezly.CapabilityManifest.IsSupported(CapabilityCatalog.BidderPriceAndDuration));
-        Assert.False(nafezly.CapabilityManifest.IsSupported(CapabilityCatalog.Attachments));
-        Assert.False(nafezly.CapabilityManifest.IsSupported(CapabilityCatalog.ColumnProjectType));
-        Assert.False(nafezly.CapabilityManifest.IsSupported(CapabilityCatalog.ColumnRenewalPeriod));
-        Assert.False(nafezly.CapabilityManifest.IsSupported(CapabilityCatalog.ColumnOwnerHireRate));
-        Assert.True(nafezly.CapabilityManifest.IsSupported(CapabilityCatalog.ColumnOwnerCountry));
+        Assert.True(nafezly.CapabilityManifest.IsSupported(CapabilityCatalog.BidderPriceAndDuration).Value);
+        Assert.False(nafezly.CapabilityManifest.IsSupported(CapabilityCatalog.Attachments).Value);
+        Assert.False(nafezly.CapabilityManifest.IsSupported(CapabilityCatalog.ColumnProjectType).Value);
+        Assert.False(nafezly.CapabilityManifest.IsSupported(CapabilityCatalog.ColumnRenewalPeriod).Value);
+        Assert.False(nafezly.CapabilityManifest.IsSupported(CapabilityCatalog.ColumnOwnerHireRate).Value);
+        Assert.True(nafezly.CapabilityManifest.IsSupported(CapabilityCatalog.ColumnOwnerCountry).Value);
         Assert.Contains(nafezly.CapabilityManifest.ExclusiveDeclarations, d => d.Id == CapabilityCatalog.ColumnExecutorName);
         Assert.Contains(nafezly.CapabilityManifest.ExclusiveDeclarations, d => d.Id == CapabilityCatalog.CatalogServices);
 
         // SchemaMap linkage
-        Assert.Contains(mostaql.SchemaMap, s => s.Key == "project_type" && s.RequiredCapability == CapabilityCatalog.ColumnProjectType);
-        Assert.Contains(nafezly.SchemaMap, s => s.Key == "executor_name" && s.RequiredCapability == CapabilityCatalog.ColumnExecutorName);
+        Assert.Contains(mostaql.SchemaMap, s => s.Key == FieldKey.ProjectType && s.RequiredCapability == CapabilityCatalog.ColumnProjectType);
+        Assert.Contains(nafezly.SchemaMap, s => s.Key == FieldKey.ExecutorName && s.RequiredCapability == CapabilityCatalog.ColumnExecutorName);
     }
 
     [Fact]
@@ -334,12 +334,12 @@ public sealed class CapabilityOrchestratorTests
         ISourceDescriptor[] allThree = [MostaqlSource.Instance, NafezlySource.Instance, thirdSource];
 
         // Default ISourceDescriptor properties work, and overridden CurrencyIsoCode/Manifest/Lexicon take effect
-        Assert.Equal("USD", thirdSource.CurrencyIsoCode);
-        Assert.True(thirdSource.CapabilityManifest.IsSupported(CapabilityCatalog.BidderProfiles));
-        Assert.True(thirdSource.CapabilityManifest.IsSupported(FakeUpworkStyleSource.ConnectsCost));
+        Assert.Equal("USD", thirdSource.CurrencyIsoCode.Value);
+        Assert.True(thirdSource.CapabilityManifest.IsSupported(CapabilityCatalog.BidderProfiles).Value);
+        Assert.True(thirdSource.CapabilityManifest.IsSupported(FakeUpworkStyleSource.ConnectsCost).Value);
         Assert.True(thirdSource.CapabilityManifest.TryGetForColumn(
             new SchemaColumnRef(TableName.From(PlainString.From("upwork_meta")), ColumnName.From(PlainString.From("connects_required"))),
-            out CapabilityDeclaration? customCol));
+            out CapabilityDeclaration? customCol).Value);
         Assert.Equal(FakeUpworkStyleSource.ConnectsCost, customCol?.Id);
 
         // CapabilityEvaluator suggests both Nafezly and thirdSource when evaluating BidderProfiles on Mostaql alone
@@ -401,20 +401,20 @@ public sealed class CapabilityOrchestratorTests
         for (int i = 0; i < FieldKey.AllStandardFields.Count; i++)
         {
             FieldKey key = FieldKey.AllStandardFields[i];
-            FieldSpec spec = FieldCatalog.Standard(key, i);
+            FieldSpec spec = FieldCatalog.Standard(key, NonNegativeInt.From(PlainInt.From(i)));
 
             Assert.Equal(key, spec.TypedKey);
-            Assert.Equal(key.ToString(), spec.Key);
-            Assert.Equal(i, spec.Order);
-            Assert.Equal(key == FieldKey.Budget, spec.IsMoney);
-            Assert.Equal(key == FieldKey.ExecutorName, spec.RequiresExecutorInfo);
+            Assert.Equal(key.ToString(), spec.Key.ToString());
+            Assert.Equal(i, spec.Order.Value);
+            Assert.Equal(key == FieldKey.Budget, spec.IsMoney.Value);
+            Assert.Equal(key == FieldKey.ExecutorName, spec.RequiresExecutorInfo.Value);
 
             if (structuralKeys.Contains(key))
             {
                 Assert.Null(spec.LabelKey);
                 Assert.Null(spec.LabelAr);
                 Assert.Null(spec.Resolve);
-                Assert.Equal(key.ToString(), spec.ResolveLabel(LanguageTag.English));
+                Assert.Equal(key.ToString(), spec.ResolveLabel(LanguageTag.English).Value);
             }
             else
             {
@@ -422,43 +422,47 @@ public sealed class CapabilityOrchestratorTests
                 Assert.Equal(expectedLabelKey, spec.LabelKey);
                 Assert.NotNull(spec.Resolve);
                 Assert.Equal(
-                    LanguageDictionaryService.Default.ResolveLabel(expectedLabelKey, LanguageTag.Arabic),
-                    spec.LabelAr);
+                    LanguageDictionaryService.Default.ResolveLabel(expectedLabelKey, LanguageTag.Arabic).Value,
+                    spec.LabelAr?.Value);
                 Assert.Equal(
-                    LanguageDictionaryService.Default.ResolveLabel(expectedLabelKey, LanguageTag.English),
-                    spec.ResolveLabel(LanguageTag.English));
+                    LanguageDictionaryService.Default.ResolveLabel(expectedLabelKey, LanguageTag.English).Value,
+                    spec.ResolveLabel(LanguageTag.English).Value);
             }
         }
 
         FieldSpec overridden = FieldCatalog.Standard(
             FieldKey.Budget,
-            order: 3,
+            order: NonNegativeInt.From(PlainInt.From(3)),
             labelKeyOverride: LabelKey.From(PlainString.From("cap.economics")));
-        Assert.Equal("الاقتصاد والتسعير", overridden.LabelAr);
-        Assert.Equal("Economics & Pricing", overridden.ResolveLabel(LanguageTag.English));
-        Assert.Throws<ArgumentException>(() => FieldCatalog.Standard(FieldKey.From(PlainString.From("unknown_field")), 0));
+        Assert.Equal("الاقتصاد والتسعير", overridden.LabelAr?.Value);
+        Assert.Equal("Economics & Pricing", overridden.ResolveLabel(LanguageTag.English).Value);
+        Assert.Throws<ArgumentException>(() => FieldCatalog.Standard(FieldKey.From(PlainString.From("unknown_field")), NonNegativeInt.From(PlainInt.From(0))));
 
         // Mostaql and Nafezly SchemaMaps preserve exact field order and extractors via FieldCatalog
         Assert.Equal(17, MostaqlSource.Instance.SchemaMap.Count);
         Assert.Equal(10, NafezlySource.Instance.SchemaMap.Count);
-        Assert.Equal("budget", MostaqlSource.Instance.SchemaMap[5].Key);
-        Assert.True(MostaqlSource.Instance.SchemaMap[5].IsMoney);
-        Assert.Equal("executor_name", NafezlySource.Instance.SchemaMap[9].Key);
-        Assert.True(NafezlySource.Instance.SchemaMap[9].RequiresExecutorInfo);
+        Assert.Equal(FieldKey.Budget, MostaqlSource.Instance.SchemaMap[5].Key);
+        Assert.True(MostaqlSource.Instance.SchemaMap[5].IsMoney.Value);
+        Assert.Equal(FieldKey.ExecutorName, NafezlySource.Instance.SchemaMap[9].Key);
+        Assert.True(NafezlySource.Instance.SchemaMap[9].RequiresExecutorInfo.Value);
         Assert.Equal(CapabilityCatalog.ColumnExecutorName, NafezlySource.Instance.SchemaMap[9].RequiredCapability);
 
         var sampleDetails = new ProjectDetails
         {
-            ProjectStatus = "مفتوح",
-            Budget = "$100 - $200",
-            DeliveryDays = 5,
-            ProposalCount = 3,
-            ExecutorName = "المنفذ التجريبي",
-            Owner = new Owner { Name = "صاحب", HiringRatePercent = 85 },
+            ProjectStatus = NonEmptyString.From(PlainString.From("مفتوح")),
+            Budget = NonEmptyString.From(PlainString.From("$100 - $200")),
+            DeliveryDays = DurationDays.From(PlainInt.From(5)),
+            ProposalCount = ProposalCount.From(PlainInt.From(3)),
+            ExecutorName = NonEmptyString.From(PlainString.From("المنفذ التجريبي")),
+            Owner = new Owner
+            {
+                Name = PlainString.From("صاحب"),
+                HiringRatePercent = PercentageDecimal.From(PlainDecimal.From(85)),
+            },
         };
-        Assert.Equal("$100 - $200", MostaqlSource.Instance.SchemaMap[5].Resolve!(sampleDetails));
-        Assert.Equal("85%", MostaqlSource.Instance.SchemaMap[13].Resolve!(sampleDetails));
-        Assert.Equal("المنفذ التجريبي", NafezlySource.Instance.SchemaMap[9].Resolve!(sampleDetails));
+        Assert.Equal("$100 - $200", MostaqlSource.Instance.SchemaMap[5].Resolve!(sampleDetails)?.Value);
+        Assert.Equal("85%", MostaqlSource.Instance.SchemaMap[13].Resolve!(sampleDetails)?.Value);
+        Assert.Equal("المنفذ التجريبي", NafezlySource.Instance.SchemaMap[9].Resolve!(sampleDetails)?.Value);
     }
 
     [Fact]
@@ -524,14 +528,14 @@ public sealed class CapabilityOrchestratorTests
         var execColRef = new SchemaColumnRef(
             TableName.From(PlainString.From("projects")),
             ColumnName.From(PlainString.From("executor_name")));
-        Assert.True(NafezlySource.Instance.CapabilityManifest.TryGetForColumn(execColRef, out CapabilityDeclaration? execDecl));
+        Assert.True(NafezlySource.Instance.CapabilityManifest.TryGetForColumn(execColRef, out CapabilityDeclaration? execDecl).Value);
         Assert.NotNull(execDecl);
         Assert.Equal(execColRef, execDecl.ColumnRef);
         Assert.Equal(AdminPageKey.Lifecycle, execDecl.PageKey);
         Assert.Equal(LabelKey.From(PlainString.From("cap.award_outcomes.executor_name")), execDecl.LabelKey);
         Assert.Equal("Awarded Executor Name", execDecl.ResolveLabel(LanguageTag.English).Value);
         Assert.Equal("اسم المنفّذ الفائز", execDecl.ResolveLabel(LanguageTag.Arabic).Value);
-        Assert.False(NafezlySource.Instance.CapabilityManifest.TryGetForColumn(default(SchemaColumnRef), out _));
+        Assert.False(NafezlySource.Instance.CapabilityManifest.TryGetForColumn(default(SchemaColumnRef), out _).Value);
 
         // CapabilityCatalog baseline declarations match BuiltInLanguagePacks 1-to-1
         foreach (CapabilityDeclaration baseline in CapabilityCatalog.BaselineDefinitions)
@@ -540,10 +544,10 @@ public sealed class CapabilityOrchestratorTests
             Assert.Equal(expectedKey, baseline.LabelKey);
             Assert.NotNull(baseline.PageKey);
             Assert.Equal(
-                LanguageDictionaryService.Default.ResolveLabel(expectedKey, LanguageTag.English),
+                LanguageDictionaryService.Default.ResolveLabel(expectedKey, LanguageTag.English).Value,
                 baseline.ResolveLabel(LanguageTag.English).Value);
             Assert.Equal(
-                LanguageDictionaryService.Default.ResolveLabel(expectedKey, LanguageTag.Arabic),
+                LanguageDictionaryService.Default.ResolveLabel(expectedKey, LanguageTag.Arabic).Value,
                 baseline.ResolveLabel(LanguageTag.Arabic).Value);
         }
 
@@ -557,9 +561,9 @@ public sealed class CapabilityOrchestratorTests
         Assert.Equal(string.Empty, BudgetBandProfile.ResolveLabel(PlainString.From("   "), LanguageTag.English).Value);
 
         // DetailSchemaRenderer section localization and ISourceDescriptor typed defaults
-        Assert.Equal("Project Card", DetailSchemaRenderer.SectionTitle("project", LanguageTag.English));
-        Assert.Equal("بطاقة المشروع", DetailSchemaRenderer.SectionTitleAr("project"));
-        Assert.Equal("custom_section", DetailSchemaRenderer.SectionTitle("custom_section", LanguageTag.English));
+        Assert.Equal("Project Card", DetailSchemaRenderer.SectionTitle(PlainString.From("project"), LanguageTag.English).Value);
+        Assert.Equal("بطاقة المشروع", DetailSchemaRenderer.SectionTitleAr(PlainString.From("project")).Value);
+        Assert.Equal("custom_section", DetailSchemaRenderer.SectionTitle(PlainString.From("custom_section"), LanguageTag.English).Value);
 
         ISourceDescriptor mostaqlDescriptor = MostaqlSource.Instance;
         Assert.Equal(CurrencyIso.Usd, mostaqlDescriptor.Currency);
@@ -572,31 +576,41 @@ public sealed class CapabilityOrchestratorTests
         public static CapabilityId ConnectsCost { get; } = CapabilityId.From(PlainString.From("sniper_scoring.connects_cost"));
 
         public SourceId Id { get; } = SourceId.From(PlainString.From("upwork-mock"));
-        public string DisplayNameAr => "أبوورك";
-        public string DisplayNameLatin => "UpworkMock";
-        public string Domain => "upwork.example.invalid";
-        public string RailGlyph => "أ";
-        public string RailIconImageName => "icon_upwork_mock";
-        public string ToastBannerImageName => "banner_upwork_mock";
-        public BrandTokenSet Brands { get; } = new("#14A800", "#108A00", "#EEF9EC", "#ffffff", "#14A800", "#4ADE80", "#4ADE80", "#4ADE80", "#244ADE80", "#052E16");
-        public int DefaultRequestsPerMinute => 4;
-        public string CurrencySuffix => "$";
-        public string CurrencyIsoCode => "USD";
-        public string? OwnerFallbackMeta => null;
-        public SourceCapabilities Capabilities { get; } = new(false, false, false, HasBidderRows: true);
+        public NonEmptyString DisplayNameAr { get; } = NonEmptyString.From(PlainString.From("أبوورك"));
+        public NonEmptyString DisplayNameLatin { get; } = NonEmptyString.From(PlainString.From("UpworkMock"));
+        public DomainName Domain { get; } = DomainName.From(PlainString.From("upwork.example.invalid"));
+        public NonEmptyString RailGlyph { get; } = NonEmptyString.From(PlainString.From("أ"));
+        public NonEmptyString RailIconImageName { get; } = NonEmptyString.From(PlainString.From("icon_upwork_mock"));
+        public NonEmptyString ToastBannerImageName { get; } = NonEmptyString.From(PlainString.From("banner_upwork_mock"));
+        public BrandTokenSet Brands { get; } = new(
+            HexColor.From(PlainString.From("#14A800")),
+            HexColor.From(PlainString.From("#108A00")),
+            HexColor.From(PlainString.From("#EEF9EC")),
+            HexColor.From(PlainString.From("#ffffff")),
+            HexColor.From(PlainString.From("#14A800")),
+            HexColor.From(PlainString.From("#4ADE80")),
+            HexColor.From(PlainString.From("#4ADE80")),
+            HexColor.From(PlainString.From("#4ADE80")),
+            HexColor.From(PlainString.From("#244ADE80")),
+            HexColor.From(PlainString.From("#052E16")));
+        public RateLimitRpm DefaultRequestsPerMinute { get; } = RateLimitRpm.From(PlainInt.From(4));
+        public NonEmptyString CurrencySuffix { get; } = NonEmptyString.From(PlainString.From("$"));
+        public UppercaseString CurrencyIsoCode => UppercaseString.FromNormalized(PlainString.From("USD"));
+        public NonEmptyString? OwnerFallbackMeta => null;
+        public SourceCapabilities Capabilities { get; } = new(PlainBool.False, PlainBool.False, PlainBool.False, HasBidderRows: PlainBool.True);
         public ParseProfile Profile => MostaqlSource.Instance.Profile;
         public SelectorMap Selectors => MostaqlSource.Instance.Selectors;
         public IReadOnlyList<FieldSpec> SchemaMap { get; } = [];
-        public string CookieSecretKey => "cookie_upwork_mock";
-        public string? SessionCookieName => null;
-        public string LegacyCookieSecretKey => string.Empty;
-        public string LegacyCookieEnvInlineVar => "MOSTAQLK_COOKIE_UPWORK_MOCK";
-        public string LegacyCookieEnvFileVar => "MOSTAQLK_COOKIE_UPWORK_MOCK_FILE";
-        public string SettingsContainerId => "upwork-mock";
-        public string UserAgent => MostaqlSource.Instance.UserAgent;
-        public string AcceptHeader => MostaqlSource.Instance.AcceptHeader;
-        public string AcceptLanguageHeader => MostaqlSource.Instance.AcceptLanguageHeader;
-        public long InternalIdBand => 2_000_000_000_000;
+        public SecretKey CookieSecretKey { get; } = SecretKey.From(PlainString.From("cookie_upwork_mock"));
+        public CookieName? SessionCookieName => null;
+        public SecretKey? LegacyCookieSecretKey { get; } = SecretKey.From(PlainString.From("legacy_cookie_upwork_mock"));
+        public NonEmptyString LegacyCookieEnvInlineVar { get; } = NonEmptyString.From(PlainString.From("MOSTAQLK_COOKIE_UPWORK_MOCK"));
+        public NonEmptyString LegacyCookieEnvFileVar { get; } = NonEmptyString.From(PlainString.From("MOSTAQLK_COOKIE_UPWORK_MOCK_FILE"));
+        public NonEmptyString SettingsContainerId { get; } = NonEmptyString.From(PlainString.From("upwork-mock"));
+        public NonEmptyString UserAgent => MostaqlSource.Instance.UserAgent;
+        public NonEmptyString AcceptHeader => MostaqlSource.Instance.AcceptHeader;
+        public NonEmptyString AcceptLanguageHeader => MostaqlSource.Instance.AcceptLanguageHeader;
+        public NonNegativeLong InternalIdBand { get; } = NonNegativeLong.From(PlainLong.From(2_000_000_000_000));
         public IReadOnlyList<FilterFacetSpec> FilterFacets => [];
 
         public SourceCapabilityManifest CapabilityManifest { get; } = new(
@@ -623,17 +637,17 @@ public sealed class CapabilityOrchestratorTests
                 [SemanticTerm.WorkItem] = new(PlainString.From("وظيفة"), PlainString.From("وظائف"), PlainString.From("Job Post"), PlainString.From("Job Posts")),
             });
 
-        public string BuildQueryFromFacets(IReadOnlyDictionary<string, IReadOnlyList<string>> selections) => string.Empty;
+        public QueryString BuildQueryFromFacets(IReadOnlyDictionary<FilterFacetKey, IReadOnlyList<FilterFacetValue>> selections) => QueryString.Empty;
 
-        public IReadOnlyDictionary<string, IReadOnlyList<string>> ParseFacetSelection(string? queryParams) =>
-            new Dictionary<string, IReadOnlyList<string>>(StringComparer.Ordinal);
+        public IReadOnlyDictionary<FilterFacetKey, IReadOnlyList<FilterFacetValue>> ParseFacetSelection(QueryString? queryParams) =>
+            new Dictionary<FilterFacetKey, IReadOnlyList<FilterFacetValue>>();
 
-        public string BuildListingUrl(string? queryParams) => "https://upwork.example.invalid/jobs";
+        public HttpUrl BuildListingUrl(QueryString? queryParams) => HttpUrl.From(PlainString.From("https://upwork.example.invalid/jobs"));
 
-        public string BuildProjectUrl(long siteProjectId) => $"https://upwork.example.invalid/jobs/{siteProjectId}";
+        public ProjectUrl BuildProjectUrl(SiteProjectId siteProjectId) => ProjectUrl.From(PlainString.From($"https://upwork.example.invalid/jobs/{siteProjectId.Primitive.Value}"));
 
-        public string BuildAbsoluteUrl(string pathOrUrl) => pathOrUrl;
+        public HttpUrl BuildAbsoluteUrl(PlainString pathOrUrl) => HttpUrl.From(pathOrUrl);
 
-        public bool IsSameSiteUrl(string url) => url.Contains(Domain, StringComparison.OrdinalIgnoreCase);
+        public PlainBool IsSameSiteUrl(HttpUrl url) => PlainBool.From(url.Primitive.Value.Contains(Domain.Primitive.Value, StringComparison.OrdinalIgnoreCase));
     }
 }

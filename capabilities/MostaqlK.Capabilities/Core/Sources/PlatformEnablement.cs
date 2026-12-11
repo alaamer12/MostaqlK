@@ -57,11 +57,11 @@ public sealed class PlatformEnablement
     /// <summary>Every registered platform id, in registry order — the rows the settings switcher renders.</summary>
     public IReadOnlyList<SourceId> AllSources => _registry.All.Select(descriptor => descriptor.Id).ToList();
 
-    public bool IsEnabled(SourceId source)
+    public PlainBool IsEnabled(SourceId source)
     {
         lock (_syncLock)
         {
-            return !ReadDisabled().Contains(source);
+            return PlainBool.From(!ReadDisabled().Contains(source));
         }
     }
 
@@ -72,7 +72,7 @@ public sealed class PlatformEnablement
         {
             lock (_syncLock)
             {
-                var enabled = AllSources.Where(IsEnabled).ToList();
+                var enabled = AllSources.Where(s => IsEnabled(s).Value).ToList();
                 return enabled.Count == 1 ? enabled[0] : null;
             }
         }

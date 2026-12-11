@@ -1,5 +1,6 @@
 using MostaqlK.Core.Sources;
 using MostaqlK.Sources.Nafezly;
+using MostaqlK.Types.Primitives;
 
 namespace ParserTests;
 
@@ -17,7 +18,7 @@ internal static class SessionProbeContract
     /// <summary>Measured 2026-11-05: the logged-out Mostaql shell.</summary>
     private const int MostaqlShellBytes = 2_219;
 
-    public static void Verify(Action<string, bool, string?> report, string root)
+    public static void Verify(Action<string, bool, string?> report, string root) // boundary: gate report callback + repo-root path strings
     {
         void check(string name, bool condition, string? detail = null) => report(name, condition, detail);
 
@@ -28,22 +29,22 @@ internal static class SessionProbeContract
         var tiny = "<html></html>";
 
         check("Nafezly's login page reads EXPIRED even though its status was 200",
-            NafezlySessionSignal.IsExpired(login));
+            NafezlySessionSignal.IsExpired(PlainString.From(login)).Value);
         check("Nafezly's login page is not mistaken for ALIVE",
-            !NafezlySessionSignal.IsAlive(login));
+            !NafezlySessionSignal.IsAlive(PlainString.From(login)).Value);
         check("an account page without the login title reads ALIVE",
-            NafezlySessionSignal.IsAlive(account) && !NafezlySessionSignal.IsExpired(account));
+            NafezlySessionSignal.IsAlive(PlainString.From(account)).Value && !NafezlySessionSignal.IsExpired(PlainString.From(account)).Value);
         check("an empty body is never an expired session",
-            !NafezlySessionSignal.IsExpired(string.Empty) && !NafezlySessionSignal.IsAlive(string.Empty));
+            !NafezlySessionSignal.IsExpired(PlainString.From(string.Empty)).Value && !NafezlySessionSignal.IsAlive(PlainString.From(string.Empty)).Value);
         check("a truncated transfer is not ALIVE either",
-            !NafezlySessionSignal.IsAlive(tiny), $"bytes={tiny.Length} floor={NafezlySessionSignal.EmptyBodyBytes}");
+            !NafezlySessionSignal.IsAlive(PlainString.From(tiny)).Value, $"bytes={tiny.Length} floor={NafezlySessionSignal.EmptyBodyBytes}");
 
         // The reason the rule is per-module rather than shared: the same byte ceiling that separates
         // Mostaql's two answers would call Nafezly's login page a live session.
         var shell = new string('x', MostaqlShellBytes);
         check("the two sites' failure shapes are far enough apart to need two rules",
-            NafezlyLoginBytes / 2 > MostaqlK.Sources.Mostaql.MostaqlSessionSignal.ShellBytesCeiling
-            && MostaqlShellBytes < MostaqlK.Sources.Mostaql.MostaqlSessionSignal.ShellBytesCeiling,
+            NafezlyLoginBytes / 2 > MostaqlK.Sources.Mostaql.MostaqlSessionSignal.ShellBytesCeiling.Value
+            && MostaqlShellBytes < MostaqlK.Sources.Mostaql.MostaqlSessionSignal.ShellBytesCeiling.Value,
             $"shell={MostaqlShellBytes} login={NafezlyLoginBytes} ceiling={MostaqlK.Sources.Mostaql.MostaqlSessionSignal.ShellBytesCeiling}");
 
         // Each source's probe answers for its own source. Asserted as a source scan rather than by

@@ -14,6 +14,7 @@ using MostaqlK.Admin.Security;
 using MostaqlK.Core.Sources;
 using MostaqlK.Infrastructure.Database;
 using MostaqlK.Types.Brands;
+using MostaqlK.Types.Primitives;
 
 namespace MostaqlK.Admin.Tests;
 
@@ -26,14 +27,16 @@ public sealed class AdminSecurityTests
         try
         {
             var settings = new JsonSettingsRepository(path);
-            settings.SetGlobal("poll", 30);
-            settings.Set(SourceId.Mostaql, "query", "category=design");
+            var pollKey = SettingKey.From(MostaqlK.Types.Primitives.PlainString.From("poll"));
+            var queryKey = SettingKey.From(MostaqlK.Types.Primitives.PlainString.From("query"));
+            settings.SetGlobal(pollKey, 30);
+            settings.Set(SourceId.Mostaql, queryKey, "category=design");
 
             var reloaded = new JsonSettingsRepository(path);
-            Assert.Equal(30, reloaded.GetGlobal("poll", 0));
-            Assert.Equal("category=design", reloaded.Get(SourceId.Mostaql, "query", string.Empty));
-            Assert.True(reloaded.ContainsGlobal("poll"));
-            Assert.True(reloaded.Contains(SourceId.Mostaql, "query"));
+            Assert.Equal(30, reloaded.GetGlobal(pollKey, 0));
+            Assert.Equal("category=design", reloaded.Get(SourceId.Mostaql, queryKey, string.Empty));
+            Assert.True(reloaded.ContainsGlobal(pollKey).Value);
+            Assert.True(reloaded.Contains(SourceId.Mostaql, queryKey).Value);
         }
         finally
         {
@@ -49,9 +52,10 @@ public sealed class AdminSecurityTests
         File.WriteAllText(path, corrupt);
         try
         {
+            var pollKey = SettingKey.From(MostaqlK.Types.Primitives.PlainString.From("poll"));
             var settings = new JsonSettingsRepository(path);
-            Assert.Throws<IOException>(() => settings.GetGlobal("poll", 30));
-            Assert.Throws<IOException>(() => settings.SetGlobal("poll", 60));
+            Assert.Throws<IOException>(() => settings.GetGlobal(pollKey, 30));
+            Assert.Throws<IOException>(() => settings.SetGlobal(pollKey, 60));
             Assert.Equal(corrupt, File.ReadAllText(path));
         }
         finally
@@ -73,12 +77,12 @@ public sealed class AdminSecurityTests
                 .PersistKeysToFileSystem(new DirectoryInfo(directory));
             using var provider = services.BuildServiceProvider();
             var protector = new DataProtectionSecretProtector(provider.GetRequiredService<IDataProtectionProvider>());
-            var protectedValue = protector.Protect("session=secret");
+            var protectedValue = protector.Protect(NonEmptyString.From(PlainString.From("session=secret")));
 
-            Assert.Equal("session=secret", protector.TryUnprotect(protectedValue));
-            Assert.NotEqual("session=secret", protectedValue);
+            Assert.Equal("session=secret", protector.TryUnprotect(PlainString.From(protectedValue.Value))?.Value);
+            Assert.NotEqual("session=secret", protectedValue.Value);
             var foreign = provider.GetRequiredService<IDataProtectionProvider>().CreateProtector("foreign");
-            Assert.Throws<CryptographicException>(() => foreign.Unprotect(protectedValue));
+            Assert.Throws<CryptographicException>(() => foreign.Unprotect(protectedValue.Value));
         }
         finally
         {
@@ -105,7 +109,7 @@ public sealed class AdminSecurityTests
         Directory.CreateDirectory(directory);
         try
         {
-            var factory = new SqliteConnectionFactory(Path.Combine(directory, "admin.db"));
+            var factory = new SqliteConnectionFactory(FilePathBrand.From(PlainString.From(Path.Combine(directory, "admin.db"))));
             await AdminSchemaInstaller.InstallAsync(factory);
             await AdminSchemaInstaller.InstallAsync(factory);
             using var connection = factory.CreateConnection();
@@ -139,7 +143,7 @@ public sealed class AdminSecurityTests
         try
         {
             var options = new SQLiteStorageOptions { DistributedLockLifetime = TimeSpan.FromMilliseconds(100) };
-            using var storage = new SQLiteStorage(HangfireStorageFactory.CreateConnectionFactory(databasePath), options);
+            using var storage = new SQLiteStorage(HangfireStorageFactory.CreateConnectionFactory(FilePathBrand.From(PlainString.From(databasePath))), options);
             using var context = storage.CreateAndOpenConnection();
             using var distributedLock = SQLiteDistributedLock.Acquire("shared-connection", TimeSpan.FromSeconds(5), context, options);
             var heartbeats = 0;
@@ -194,7 +198,7 @@ public sealed class AdminSecurityTests
 
         var ready = await AdministratorBootstrap.InitializeAsync(services, options, CancellationToken.None);
 
-        Assert.False(ready);
+        Assert.False(ready.Value);
     }
 
     [Fact]
@@ -220,7 +224,7 @@ public sealed class AdminSecurityTests
         var databasePath = Path.Combine(directory, "hangfire.db");
         try
         {
-            using var storage = HangfireStorageFactory.CreateStorage(databasePath);
+            using var storage = HangfireStorageFactory.CreateStorage(FilePathBrand.From(PlainString.From(databasePath)));
             var manager = new RecurringJobManager(storage);
             manager.AddOrUpdate("probe", Job.FromExpression<ProbeJob>(job => job.Run()), "* * * * *");
             using var connection = storage.GetConnection();
@@ -243,11 +247,11 @@ public sealed class AdminSecurityTests
     public void Memory_governor_honors_explicit_container_limit()
     {
         const long limit = 512L * 1024 * 1024;
-        var snapshot = new CgroupMemoryReader(limit).Read();
-        Assert.Equal(limit, snapshot.LimitBytes);
-        Assert.True(snapshot.IsContainerized);
-        Assert.True(snapshot.AvailableBytes <= limit);
-        Assert.InRange(snapshot.RecommendedDuckDbBytes, 64L * 1024 * 1024, 128L * 1024 * 1024);
+        var snapshot = new CgroupMemoryReader(PlainLong.From(limit)).Read();
+        Assert.Equal(limit, snapshot.LimitBytes.Value);
+        Assert.True(snapshot.IsContainerized.Value);
+        Assert.True(snapshot.AvailableBytes.Value <= limit);
+        Assert.InRange(snapshot.RecommendedDuckDbBytes.Value, 64L * 1024 * 1024, 128L * 1024 * 1024);
     }
 
     private sealed class ProbeJob

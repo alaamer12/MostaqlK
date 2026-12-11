@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Text;
 using MostaqlK.Core.Conventions;
+using MostaqlK.Types.Primitives;
 
 namespace MostaqlK.Core.Primitives;
 
@@ -11,27 +12,33 @@ public static class TextNormalization
 {
     /// <summary>
     /// Converts <paramref name="value"/> to its canonical trimmed lowercase key form,
-    /// or <see cref="string.Empty"/> when blank.
+    /// or <see cref="PlainString.Empty"/> when blank.
     /// </summary>
-    public static string CanonicalKey(string? value) =>
-        Presence.IsBlank(value) ? string.Empty : value.Trim().ToLowerInvariant();
+    public static PlainString CanonicalKey(PlainString? value)
+    {
+        PlainString v = value ?? PlainString.Empty;
+        return Presence.IsBlank(v).Value
+            ? PlainString.Empty
+            : PlainString.From(v.Value.Trim().ToLowerInvariant());
+    }
 
     /// <summary>
     /// Converts Unicode decimal digits across all scripts (Arabic-Indic, Extended Arabic-Indic/Persian,
     /// Devanagari, Thai, Bengali, Fullwidth, etc.) to ASCII <c>'0'..'9'</c>.
     /// Uses a zero-allocation fast path when all characters are 7-bit ASCII.
     /// </summary>
-    public static string ToAsciiDigits(string? value)
+    public static PlainString ToAsciiDigits(PlainString? value)
     {
-        if (string.IsNullOrEmpty(value))
+        string s = (value ?? PlainString.Empty).Value;
+        if (s.Length == 0)
         {
-            return string.Empty;
+            return PlainString.Empty;
         }
 
         bool allAscii = true;
-        for (int i = 0; i < value.Length; i++)
+        for (int i = 0; i < s.Length; i++)
         {
-            if (value[i] > '\x7F')
+            if (s[i] > '\x7F')
             {
                 allAscii = false;
                 break;
@@ -40,13 +47,13 @@ public static class TextNormalization
 
         if (allAscii)
         {
-            return value;
+            return value ?? PlainString.Empty;
         }
 
-        var builder = new StringBuilder(value.Length);
-        for (int i = 0; i < value.Length; i++)
+        var builder = new StringBuilder(s.Length);
+        for (int i = 0; i < s.Length; i++)
         {
-            char c = value[i];
+            char c = s[i];
             if (c > '\x7F')
             {
                 int digit = CharUnicodeInfo.GetDecimalDigitValue(c);
@@ -60,7 +67,7 @@ public static class TextNormalization
             builder.Append(c);
         }
 
-        return builder.ToString();
+        return PlainString.From(builder.ToString());
     }
 
     /// <summary>
@@ -68,17 +75,18 @@ public static class TextNormalization
     /// and BOM markers (<c>U+200B..U+200F</c>, <c>U+202A..U+202E</c>,
     /// <c>U+2066..U+2069</c>, <c>U+FEFF</c>).
     /// </summary>
-    public static string StripBidiControls(string? value)
+    public static PlainString StripBidiControls(PlainString? value)
     {
-        if (string.IsNullOrEmpty(value))
+        string s = (value ?? PlainString.Empty).Value;
+        if (s.Length == 0)
         {
-            return string.Empty;
+            return PlainString.Empty;
         }
 
         int firstControlIndex = -1;
-        for (int i = 0; i < value.Length; i++)
+        for (int i = 0; i < s.Length; i++)
         {
-            if (IsBidiOrBomControl(value[i]))
+            if (IsBidiOrBomControl(s[i]))
             {
                 firstControlIndex = i;
                 break;
@@ -87,20 +95,20 @@ public static class TextNormalization
 
         if (firstControlIndex < 0)
         {
-            return value;
+            return value ?? PlainString.Empty;
         }
 
-        var builder = new StringBuilder(value, 0, firstControlIndex, value.Length);
-        for (int i = firstControlIndex + 1; i < value.Length; i++)
+        var builder = new StringBuilder(s, 0, firstControlIndex, s.Length);
+        for (int i = firstControlIndex + 1; i < s.Length; i++)
         {
-            char c = value[i];
+            char c = s[i];
             if (!IsBidiOrBomControl(c))
             {
                 builder.Append(c);
             }
         }
 
-        return builder.ToString();
+        return PlainString.From(builder.ToString());
     }
 
     /// <summary>
@@ -109,12 +117,12 @@ public static class TextNormalization
     /// (<c>ß/ẞ→ss</c>, <c>ł/Ł→l</c>, <c>ø/Ø→o</c>, <c>đ/Đ→d</c>, <c>æ/Æ→ae</c>, <c>œ/Œ→oe</c>),
     /// and recomposes via <see cref="NormalizationForm.FormC"/>.
     /// </summary>
-    public static string FoldUnicodeDiacritics(string? value)
+    public static PlainString FoldUnicodeDiacritics(PlainString? value)
     {
-        string stripped = StripBidiControls(value);
+        string stripped = StripBidiControls(value).Value;
         if (stripped.Length == 0)
         {
-            return string.Empty;
+            return PlainString.Empty;
         }
 
         string decomposed = stripped.Normalize(NormalizationForm.FormKD);
@@ -159,7 +167,7 @@ public static class TextNormalization
             }
         }
 
-        return builder.ToString().Normalize(NormalizationForm.FormC);
+        return PlainString.From(builder.ToString().Normalize(NormalizationForm.FormC));
     }
 
     private static bool IsBidiOrBomControl(char c) =>

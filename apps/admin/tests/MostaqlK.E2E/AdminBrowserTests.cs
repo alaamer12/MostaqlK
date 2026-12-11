@@ -671,6 +671,7 @@ public sealed class AdminBrowserTests
         Assert.Equal(401, response.Status);
     }
 
+    // boundary: Playwright IPage + HTTP credential/URL boundary
     internal static async Task SignInAsync(IPage page, string baseUrl, string email, string password)
     {
         await page.GotoAsync(baseUrl + "/admin/account/login", new PageGotoOptions { Timeout = 60_000 });
@@ -696,6 +697,7 @@ public sealed class AdminBrowserTests
     /// transient refusals, so the harness waits for the terminal answer instead of asserting on a
     /// busy moment.
     /// </summary>
+    // boundary: Playwright IAPIRequestContext URL boundary
     internal static async Task<IAPIResponse> GetExportAsync(IAPIRequestContext api, string url)
     {
         // A queued rebuild drops projection_meta and rewrites it when it finishes, so every export is

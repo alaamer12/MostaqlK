@@ -1,4 +1,6 @@
 using System.Globalization;
+using MostaqlK.Types.Brands;
+using MostaqlK.Types.Primitives;
 
 namespace MostaqlK.Core.Formatting;
 
@@ -13,19 +15,28 @@ namespace MostaqlK.Core.Formatting;
 public static class FieldValueText
 {
     /// <summary>Whitespace and empty are the same answer as null: no value, so the row is omitted.</summary>
-    public static string? NonEmpty(string? value) => string.IsNullOrWhiteSpace(value) ? null : value;
+    public static NonEmptyString? NonEmpty(PlainString? value) =>
+        value is { } plain && NonEmptyString.TryFrom(plain, out NonEmptyString nonEmpty)
+            ? nonEmpty
+            : null;
 
     /// <summary>A day count in the site's own Arabic phrasing, or nothing when the source has no duration.</summary>
-    public static string? Days(int? days) => days is int value ? ArabicRelativeTime.Days(value) : null;
+    public static NonEmptyString? Days(DurationDays? days) =>
+        days is { } value ? ArabicRelativeTime.Days(value) : null;
 
     /// <summary>A count shown as a number; zero means "none recorded", which is not a fact worth a row.</summary>
-    public static string? Count(int? count) => count is > 0 ? count.Value.ToString(CultureInfo.InvariantCulture) : null;
+    public static NonEmptyString? Count(NonNegativeInt? count) =>
+        count is { } value && value.Value > 0
+            ? NonEmptyString.From(PlainString.From(value.Value.ToString(CultureInfo.InvariantCulture)))
+            : null;
 
     /// <summary>A percentage the site stated, in invariant digits so it never reorders inside Arabic text.</summary>
-    public static string? Percent(double? rate) => rate is double value
-        ? value.ToString("0.##", CultureInfo.InvariantCulture) + "%"
-        : null;
+    public static NonEmptyString? Percent(PercentageDecimal? rate) =>
+        rate is { } value
+            ? NonEmptyString.From(PlainString.From(value.Value.ToString("0.##", CultureInfo.InvariantCulture) + "%"))
+            : null;
 
     /// <summary>How many proposals a project has drawn, phrased the way the site phrases it.</summary>
-    public static string? Proposals(int? count) => count is > 0 ? ArabicProposalParser.Format(count.Value) : null;
+    public static NonEmptyString? Proposals(ProposalCount? count) =>
+        count is { } value && value.Primitive.Value > 0 ? ArabicProposalParser.Format(value) : null;
 }

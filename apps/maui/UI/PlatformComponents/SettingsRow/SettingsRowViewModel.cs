@@ -1,6 +1,7 @@
 using System.Windows.Input;
 using MostaqlK.Core.Sources;
 using MostaqlK.Types.Brands;
+using MostaqlK.Types.Primitives;
 
 namespace MostaqlK.UI.PlatformComponents.SettingsRow;
 
@@ -17,7 +18,7 @@ public sealed class SettingsRowViewModel
         Action<object?>? write = null,
         ICommand? command = null,
         string? valueText = null,
-        IReadOnlyDictionary<string, ICommand>? commands = null)
+        IReadOnlyDictionary<NonEmptyString, ICommand>? commands = null)
     {
         Descriptor = descriptor;
         _read = read;
@@ -31,14 +32,14 @@ public sealed class SettingsRowViewModel
 
     public ICommand? Command { get; }
 
-    private readonly IReadOnlyDictionary<string, ICommand>? _commands;
+    private readonly IReadOnlyDictionary<NonEmptyString, ICommand>? _commands;
 
     /// <summary>
     /// A composite row's extra commands (the cookie editor's open / save / clear), keyed by the role
     /// the renderer asks for. One <see cref="Command"/> cannot express a row with three buttons, and
     /// switching on a key here would move source knowledge back into shared code.
     /// </summary>
-    public ICommand? CommandNamed(string role) =>
+    public ICommand? CommandNamed(NonEmptyString role) =>
         _commands is not null && _commands.TryGetValue(role, out var command) ? command : Command;
 
     /// <summary>True while a composite row shows its expanded form (the cookie editor's paste field).</summary>
@@ -92,9 +93,9 @@ public sealed class SettingsRowViewModel
     /// change is allowed (the at-least-one-enabled invariant lives in the composition, not here) and
     /// then rebuilds the row, so a refused flip repaints the switch back ON instead of lying about it.
     /// </summary>
-    public event Action<SourceId, bool>? PlatformSwitchToggled;
+    public event Action<SourceId, PlainBool>? PlatformSwitchToggled;
 
-    public void RaisePlatformSwitchToggled(SourceId source, bool enabled) => PlatformSwitchToggled?.Invoke(source, enabled);
+    public void RaisePlatformSwitchToggled(SourceId source, PlainBool enabled) => PlatformSwitchToggled?.Invoke(source, enabled);
 
     /// <summary>
     /// Timestamp a <see cref="SettingsShape.ReadOnlyStat"/> row hosts through the
@@ -144,9 +145,9 @@ public sealed class SettingsRowViewModel
 
     public void Write(object? value) => _write?.Invoke(value);
 
-    public void SetValueText(string? text)
+    public void SetValueText(PlainString? text)
     {
-        _valueText = text;
+        _valueText = text?.Value;
         ValueTextChanged?.Invoke();
     }
 

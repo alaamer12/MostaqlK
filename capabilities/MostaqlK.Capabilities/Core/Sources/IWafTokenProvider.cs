@@ -1,4 +1,5 @@
 using MostaqlK.Types.Brands;
+using MostaqlK.Types.Primitives;
 
 namespace MostaqlK.Core.Sources;
 
@@ -21,17 +22,17 @@ public interface IWafTokenProvider
     /// True when this source can attempt a mint at all — a capability claim plus the user's kill
     /// switch (D54), resolved by the implementation so the caller never reads a setting name.
     /// </summary>
-    public bool IsEnabled { get; }
+    public PlainBool IsEnabled { get; }
 
     /// <summary>
     /// Produce a token value for <paramref name="challengeUrl"/>, or null. Implementations are
     /// single-flight (one mint at a time) and must treat the token as secret material: never logged,
     /// never stored in a snapshot row (R1.10, G-nosecret).
     /// </summary>
-    public Task<string?> TryMintAsync(string challengeUrl, CancellationToken cancellationToken = default);
+    public Task<AuthToken?> TryMintAsync(HttpUrl challengeUrl, CancellationToken cancellationToken = default);
 
     /// <summary>The cookie name the minted value must be sent under, as the site itself names it.</summary>
-    public string TokenCookieName { get; }
+    public CookieName? TokenCookieName { get; }
 }
 
 /// <summary>
@@ -50,10 +51,10 @@ public sealed class NoWafTokenProvider : IWafTokenProvider
 
     public SourceId Source => _source;
 
-    public bool IsEnabled => false;
+    public PlainBool IsEnabled => PlainBool.False;
 
-    public string TokenCookieName => string.Empty;
+    public CookieName? TokenCookieName => null;
 
-    public Task<string?> TryMintAsync(string challengeUrl, CancellationToken cancellationToken = default)
-        => Task.FromResult<string?>(null);
+    public Task<AuthToken?> TryMintAsync(HttpUrl challengeUrl, CancellationToken cancellationToken = default)
+        => Task.FromResult<AuthToken?>(null);
 }

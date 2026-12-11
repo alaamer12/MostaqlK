@@ -14,9 +14,9 @@ public sealed class FieldDriftLoggerTests
     {
         private DateTimeOffset _now = now;
 
-        public override DateTimeOffset GetUtcNow() => _now;
+        public override DateTimeOffset GetUtcNow() => _now; // boundary: TimeProvider.GetUtcNow BCL signature
 
-        public void SetUtcNow(DateTimeOffset now) => _now = now;
+        public void SetUtcNow(UtcInstant now) => _now = now.Value;
     }
 
     private static readonly SourceId AlphaSource = SourceId.From(PlainString.From("alpha"));
@@ -28,17 +28,17 @@ public sealed class FieldDriftLoggerTests
         string? rawSnippet = "100 - 200 USD") =>
         new(
             AlphaSource,
-            projectId,
-            "budget",
-            "Range",
-            status == FieldQualityStatus.InferredDrift ? "Exact" : "Range",
-            "Inference",
-            "v1",
+            SiteProjectId.From(PlainLong.From(projectId)),
+            FieldKey.Budget,
+            NonEmptyString.From(PlainString.From("Range")),
+            NonEmptyString.From(PlainString.From(status == FieldQualityStatus.InferredDrift ? "Exact" : "Range")),
+            ExtractionPath.Inference,
+            VersionTag.From(PlainString.From("v1")),
             status,
-            status == FieldQualityStatus.Unrecoverable ? "PARSE_UNRECOVERABLE_BUDGET" : "DRIFT_SHAPE_CHANGED",
-            "Expected Range, observed Exact; recovered via Inference",
-            rawSnippet,
-            observedAtUtc);
+            status == FieldQualityStatus.Unrecoverable ? FailureCode.ParseUnrecoverableBudget : FailureCode.DriftShapeChanged,
+            DiagnosticMessage.From(NonEmptyString.From(PlainString.From("Expected Range, observed Exact; recovered via Inference"))),
+            rawSnippet is null ? null : PlainString.From(rawSnippet),
+            UtcTimestamp.From(UtcInstant.From(observedAtUtc)));
 
     [Fact]
     public async Task Try_record_skips_valid_and_absent_and_writes_drift_jsonl()
@@ -49,18 +49,18 @@ public sealed class FieldDriftLoggerTests
 
         try
         {
-            await using var logger = new FieldDriftLogger(tempRoot, clock: clock);
+            await using var logger = new FieldDriftLogger(FilePathBrand.From(PlainString.From(tempRoot)), clock: clock);
 
-            Assert.False(logger.TryRecord(CreateLineage(FieldQualityStatus.Valid, now)));
-            Assert.False(logger.TryRecord(CreateLineage(FieldQualityStatus.Absent, now)));
-            Assert.True(logger.TryRecord(CreateLineage(FieldQualityStatus.InferredDrift, now, 101, "line1\r\n\tالميزانية")));
-            Assert.True(logger.TryRecord(CreateLineage(FieldQualityStatus.Unrecoverable, now, 102, "bad")));
+            Assert.False(logger.TryRecord(CreateLineage(FieldQualityStatus.Valid, now)).Value);
+            Assert.False(logger.TryRecord(CreateLineage(FieldQualityStatus.Absent, now)).Value);
+            Assert.True(logger.TryRecord(CreateLineage(FieldQualityStatus.InferredDrift, now, 101, "line1\r\n\tالميزانية")).Value);
+            Assert.True(logger.TryRecord(CreateLineage(FieldQualityStatus.Unrecoverable, now, 102, "bad")).Value);
 
             await logger.FlushAsync();
 
-            Assert.Equal(2, logger.WrittenCount);
-            Assert.Equal(0, logger.DroppedCount);
-            Assert.Equal(0, logger.OverflowSuppressedCount);
+            Assert.Equal(2, logger.WrittenCount.Value);
+            Assert.Equal(0, logger.DroppedCount.Value);
+            Assert.Equal(0, logger.OverflowSuppressedCount.Value);
 
             string expectedFile = Path.Combine(tempRoot, "drift", "2026-12-08", "field-drift-001.jsonl");
             Assert.True(File.Exists(expectedFile));
@@ -72,7 +72,7 @@ public sealed class FieldDriftLoggerTests
             Assert.Equal("alpha", first.RootElement.GetProperty("source").GetString());
             Assert.Equal(101, first.RootElement.GetProperty("siteProjectId").GetInt64());
             Assert.Equal("InferredDrift", first.RootElement.GetProperty("qualityStatus").GetString());
-            Assert.Equal(CanonicalTimestamp.FormatUtc(now), first.RootElement.GetProperty("observedAtUtc").GetString());
+            Assert.Equal(CanonicalTimestamp.FormatUtc(UtcInstant.From(now)), first.RootElement.GetProperty("observedAtUtc").GetString());
 
             string? snippet = first.RootElement.GetProperty("rawSnippet").GetString();
             Assert.NotNull(snippet);
@@ -96,15 +96,19 @@ public sealed class FieldDriftLoggerTests
         string tempRoot = Path.Combine(Path.GetTempPath(), "mostaqlk-drift-rot-" + Guid.NewGuid().ToString("N"));
         var now = new DateTimeOffset(2026, 12, 8, 12, 0, 0, TimeSpan.Zero);
         var clock = new MutableTimeProvider(now);
-        var options = new FieldDriftLoggerOptions(MaxFileBytes: 250, MaxFilesPerDay: 2, RetentionDays: 7, ChannelCapacity: 64);
+        var options = new FieldDriftLoggerOptions(
+            maxBytesPerFile: PositiveInt.From(PlainInt.From(250)),
+            maxFilesPerDay: PositiveInt.From(PlainInt.From(2)),
+            retentionDays: PositiveInt.From(PlainInt.From(7)),
+            channelCapacity: PositiveInt.From(PlainInt.From(64)));
 
         try
         {
-            await using var logger = new FieldDriftLogger(tempRoot, options, clock);
+            await using var logger = new FieldDriftLogger(FilePathBrand.From(PlainString.From(tempRoot)), options, clock);
 
             for (int i = 1; i <= 5; i++)
             {
-                Assert.True(logger.TryRecord(CreateLineage(FieldQualityStatus.InferredDrift, now, i, new string('x', 80))));
+                Assert.True(logger.TryRecord(CreateLineage(FieldQualityStatus.InferredDrift, now, i, new string('x', 80))).Value);
             }
 
             await logger.FlushAsync();
@@ -114,8 +118,8 @@ public sealed class FieldDriftLoggerTests
             Assert.True(File.Exists(Path.Combine(dayDir, "field-drift-002.jsonl")));
             Assert.False(File.Exists(Path.Combine(dayDir, "field-drift-003.jsonl")));
 
-            Assert.Equal(2, logger.WrittenCount);
-            Assert.Equal(3, logger.OverflowSuppressedCount);
+            Assert.Equal(2, logger.WrittenCount.Value);
+            Assert.Equal(3, logger.OverflowSuppressedCount.Value);
         }
         finally
         {
@@ -138,25 +142,25 @@ public sealed class FieldDriftLoggerTests
 
         var day1 = new DateTimeOffset(2026, 12, 8, 23, 55, 0, TimeSpan.Zero);
         var clock = new MutableTimeProvider(day1);
-        var options = new FieldDriftLoggerOptions(RetentionDays: 7);
+        var options = new FieldDriftLoggerOptions(retentionDays: PositiveInt.From(PlainInt.From(7)));
 
         try
         {
-            await using var logger = new FieldDriftLogger(tempRoot, options, clock);
+            await using var logger = new FieldDriftLogger(FilePathBrand.From(PlainString.From(tempRoot)), options, clock);
 
             // 2026-11-28 is older than 7 days from 2026-12-08 (cutoff 2026-12-01) -> purged on init
             Assert.False(Directory.Exists(Path.Combine(driftRoot, "2026-11-28")));
             // 2026-12-02 is within 7 days -> kept on init
             Assert.True(Directory.Exists(Path.Combine(driftRoot, "2026-12-02")));
 
-            Assert.True(logger.TryRecord(CreateLineage(FieldQualityStatus.InferredDrift, day1, 1)));
+            Assert.True(logger.TryRecord(CreateLineage(FieldQualityStatus.InferredDrift, day1, 1)).Value);
             await logger.FlushAsync();
             Assert.True(File.Exists(Path.Combine(driftRoot, "2026-12-08", "field-drift-001.jsonl")));
 
             // Roll over to 2026-12-10 (cutoff 2026-12-03) -> 2026-12-02 is now expired and purged
             DateTimeOffset day2 = day1.AddDays(2);
-            clock.SetUtcNow(day2);
-            Assert.True(logger.TryRecord(CreateLineage(FieldQualityStatus.InferredDrift, day2, 2)));
+            clock.SetUtcNow(UtcInstant.From(day2));
+            Assert.True(logger.TryRecord(CreateLineage(FieldQualityStatus.InferredDrift, day2, 2)).Value);
             await logger.FlushAsync();
 
             Assert.True(File.Exists(Path.Combine(driftRoot, "2026-12-10", "field-drift-001.jsonl")));
@@ -179,14 +183,14 @@ public sealed class FieldDriftLoggerTests
 
         try
         {
-            Assert.Throws<ArgumentException>(() => new FieldDriftLogger("   "));
-            Assert.Throws<ArgumentOutOfRangeException>(() => new FieldDriftLogger(tempRoot, new FieldDriftLoggerOptions(MaxFileBytes: 0)));
+            Assert.Throws<ArgumentException>(() => new FieldDriftLogger(FilePathBrand.From(PlainString.From("   "))));
+            Assert.Throws<ArgumentOutOfRangeException>(() => new FieldDriftLogger(FilePathBrand.From(PlainString.From(tempRoot)), new FieldDriftLoggerOptions(maxBytesPerFile: PositiveInt.From(PlainInt.From(0)))));
 
-            var logger = new FieldDriftLogger(tempRoot);
+            var logger = new FieldDriftLogger(FilePathBrand.From(PlainString.From(tempRoot)));
             await logger.DisposeAsync();
             await logger.DisposeAsync();
 
-            Assert.False(logger.TryRecord(CreateLineage(FieldQualityStatus.InferredDrift, now, 1)));
+            Assert.False(logger.TryRecord(CreateLineage(FieldQualityStatus.InferredDrift, now, 1)).Value);
         }
         finally
         {
@@ -202,21 +206,21 @@ public sealed class FieldDriftLoggerTests
     {
         string tempRoot = Path.Combine(Path.GetTempPath(), "mostaqlk-drift-burst-" + Guid.NewGuid().ToString("N"));
         var now = new DateTimeOffset(2026, 12, 8, 12, 0, 0, TimeSpan.Zero);
-        var options = new FieldDriftLoggerOptions(MaxFilesPerDay: 20, ChannelCapacity: 2);
+        var options = new FieldDriftLoggerOptions(maxFilesPerDay: PositiveInt.From(PlainInt.From(20)), channelCapacity: PositiveInt.From(PlainInt.From(2)));
 
         try
         {
-            await using var logger = new FieldDriftLogger(tempRoot, options);
+            await using var logger = new FieldDriftLogger(FilePathBrand.From(PlainString.From(tempRoot)), options);
             const int total = 200;
 
             for (int i = 0; i < total; i++)
             {
-                Assert.True(logger.TryRecord(CreateLineage(FieldQualityStatus.InferredDrift, now, i)));
+                Assert.True(logger.TryRecord(CreateLineage(FieldQualityStatus.InferredDrift, now, i + 1)).Value);
             }
 
             await logger.FlushAsync();
 
-            Assert.Equal(total, logger.WrittenCount + logger.DroppedCount + logger.OverflowSuppressedCount);
+            Assert.Equal(total, logger.WrittenCount.Value + logger.DroppedCount.Value + logger.OverflowSuppressedCount.Value);
         }
         finally
         {

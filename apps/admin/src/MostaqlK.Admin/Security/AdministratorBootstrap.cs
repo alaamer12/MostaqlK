@@ -2,6 +2,7 @@ using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using MostaqlK.Admin.Configuration;
 using MostaqlK.Admin.Persistence;
+using MostaqlK.Types.Primitives;
 
 namespace MostaqlK.Admin.Security;
 
@@ -9,11 +10,11 @@ public static class AdministratorBootstrap
 {
     public const string AdministratorRole = "Administrator";
 
-    public static async Task<bool> InitializeAsync(IServiceProvider services, AdminOptions options, CancellationToken cancellationToken)
+    public static async Task<PlainBool> InitializeAsync(IServiceProvider services, AdminOptions options, CancellationToken cancellationToken)
     {
         if (string.IsNullOrWhiteSpace(options.AdminEmail) || string.IsNullOrWhiteSpace(options.AdminPassword))
         {
-            return false;
+            return PlainBool.False;
         }
 
         if (options.AdminPassword.Length < 12)
@@ -48,7 +49,7 @@ public static class AdministratorBootstrap
             {
                 await userManager.AddToRoleAsync(users[0], AdministratorRole);
             }
-            return true;
+            return PlainBool.True;
         }
 
         var user = new IdentityUser
@@ -69,6 +70,6 @@ public static class AdministratorBootstrap
             throw new InvalidOperationException("Administrator role assignment failed: " + string.Join("; ", assigned.Errors.Select(error => error.Description)));
         }
 
-        return true;
+        return PlainBool.True;
     }
 }

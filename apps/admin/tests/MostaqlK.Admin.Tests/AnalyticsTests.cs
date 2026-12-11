@@ -31,10 +31,10 @@ public sealed class AnalyticsTests : IDisposable
     {
         Directory.CreateDirectory(_root);
         _options = new AdminOptions { DataRoot = _root };
-        _sqliteFactory = new SqliteConnectionFactory(_options.LiveDatabasePath);
+        _sqliteFactory = new SqliteConnectionFactory(FilePathBrand.From(PlainString.From(_options.LiveDatabasePath)));
         _registry = new SourceRegistry([MostaqlSource.Instance, NafezlySource.Instance]);
-        var log = new AnalyticsOperationLog(_root);
-        var resources = new AnalyticsResourceProbe(_root);
+        var log = new AnalyticsOperationLog(FilePathBrand.From(PlainString.From(_root)));
+        var resources = new AnalyticsResourceProbe(FilePathBrand.From(PlainString.From(_root)));
         _projection = new DuckDbAnalyticsProjection(_sqliteFactory, _options, log, resources, _clock);
         _dashboard = new DashboardQueryService(_projection, _registry, resources, log, _clock);
         _exports = new ExportService(_projection, _registry, _options, resources, log, _clock);
@@ -43,21 +43,21 @@ public sealed class AnalyticsTests : IDisposable
     [Fact]
     public async Task Empty_database_returns_honest_zero_sample_envelope()
     {
-        var result = await _dashboard.QueryAsync(new DashboardQuery("overview"));
+        var result = await _dashboard.QueryAsync(new DashboardQuery(AdminPageKey.Overview));
 
-        Assert.True(result.IsOk, result.IsError ? $"{result.Error} Cause: {result.Error.Cause}" : null);
+        Assert.True(result.IsOk.Value, result.IsError.Value ? $"{result.Error} Cause: {result.Error.Cause}" : null);
         var envelope = result.Value;
-        Assert.Equal(0, envelope.SampleCount);
-        Assert.Equal("empty", envelope.Status);
+        Assert.Equal(0, envelope.SampleCount.Value);
+        Assert.Equal(EnvelopeStatus.Empty, envelope.Status);
         Assert.Equal(TimeSpan.Zero, envelope.ProjectionLag);
-        Assert.Equal("n/a", envelope.Currency);
-        Assert.Contains(envelope.Warnings, warning => warning.Contains("first observation", StringComparison.Ordinal));
+        Assert.Equal("n/a", envelope.Currency.Value);
+        Assert.Contains(envelope.Warnings, warning => warning.Value.Contains("first observation", StringComparison.Ordinal));
         Assert.All(envelope.Data.Cards, card => Assert.NotNull(card.Definition));
-        var projects = Assert.Single(envelope.Data.Cards, card => card.Key == "projects");
-        Assert.Equal("0", projects.Value);
+        var projects = Assert.Single(envelope.Data.Cards, card => card.Key.Value == "projects");
+        Assert.Equal("0", projects.Value.Value);
         Assert.NotNull(envelope.Data.Table);
-        Assert.Contains(envelope.Data.Table.Columns, column => column.Key == "source");
-        Assert.Contains(envelope.Data.Table.Columns, column => column.Key == "projects");
+        Assert.Contains(envelope.Data.Table.Columns, column => column.Key.Value == "source");
+        Assert.Contains(envelope.Data.Table.Columns, column => column.Key.Value == "projects");
         Assert.Empty(envelope.Data.Table.Rows);
     }
 
@@ -65,8 +65,8 @@ public sealed class AnalyticsTests : IDisposable
     public async Task EnsureFresh_refreshes_immediately_when_source_watermark_advances()
     {
         var empty = await _projection.EnsureFreshAsync(TimeSpan.FromMinutes(5));
-        Assert.True(empty.IsOk, empty.IsError ? empty.Error.ToString() : null);
-        Assert.Equal(0, empty.Value.ProjectedProjects);
+        Assert.True(empty.IsOk.Value, empty.IsError.Value ? empty.Error.ToString() : null);
+        Assert.Equal(0L, empty.Value.ProjectedProjects.Value);
 
         SeedProject(SourceId.Mostaql, 57, "Watermark synthetic", "100");
         using (var sqlite = _sqliteFactory.CreateConnection())
@@ -77,8 +77,8 @@ public sealed class AnalyticsTests : IDisposable
         }
 
         var refreshed = await _projection.EnsureFreshAsync(TimeSpan.FromMinutes(5));
-        Assert.True(refreshed.IsOk, refreshed.IsError ? refreshed.Error.ToString() : null);
-        Assert.Equal(1, refreshed.Value.ProjectedProjects);
+        Assert.True(refreshed.IsOk.Value, refreshed.IsError.Value ? refreshed.Error.ToString() : null);
+        Assert.Equal(1L, refreshed.Value.ProjectedProjects.Value);
     }
 
     [Theory]
@@ -93,19 +93,19 @@ public sealed class AnalyticsTests : IDisposable
     [InlineData("scoring")]
     [InlineData("telemetry")]
     [InlineData("settings")]
-    public async Task Every_admin_page_returns_a_complete_empty_envelope(string page)
+    public async Task Every_admin_page_returns_a_complete_empty_envelope(string page) // boundary: xUnit MemberData supplies raw literals
     {
-        var result = await _dashboard.QueryAsync(new DashboardQuery(page));
+        var result = await _dashboard.QueryAsync(new DashboardQuery(AdminPageKey.From(PlainString.From(page))));
 
-        Assert.True(result.IsOk, result.IsError ? $"{result.Error} Cause: {result.Error.Cause}" : null);
+        Assert.True(result.IsOk.Value, result.IsError.Value ? $"{result.Error} Cause: {result.Error.Cause}" : null);
         Assert.NotNull(result.Value.Data);
-        Assert.Equal(0, result.Value.SampleCount);
-        Assert.NotEmpty(result.Value.Definition);
+        Assert.Equal(0, result.Value.SampleCount.Value);
+        Assert.NotEmpty(result.Value.Definition.Value);
         if (page != "settings")
         {
             Assert.NotEmpty(result.Value.Warnings);
         }
-        Assert.NotEqual("error", result.Value.Status);
+        Assert.NotEqual("error", result.Value.Status.ToWire().Value);
     }
 
     [Theory]
@@ -120,30 +120,30 @@ public sealed class AnalyticsTests : IDisposable
     [InlineData("scoring", "ok")]
     [InlineData("telemetry", "ok")]
     [InlineData("settings", "ok")]
-    public async Task Every_admin_page_returns_populated_terminal_cards_series_or_table_rows(string page, string expectedStatus)
+    public async Task Every_admin_page_returns_populated_terminal_cards_series_or_table_rows(string page, string expectedStatus) // boundary: xUnit MemberData supplies raw literals
     {
         await SeedPopulatedFixtureAsync();
 
         var result = await _dashboard.QueryAsync(new DashboardQuery(
-            page,
-            page == "settings" ? null : SourceId.Mostaql.ToString()));
+            AdminPageKey.From(PlainString.From(page)),
+            page == "settings" ? null : SourceId.Mostaql));
 
-        Assert.True(result.IsOk, result.IsError ? $"{result.Error} Cause: {result.Error.Cause}" : null);
+        Assert.True(result.IsOk.Value, result.IsError.Value ? $"{result.Error} Cause: {result.Error.Cause}" : null);
         var envelope = result.Value;
-        Assert.Equal(expectedStatus, envelope.Status);
-        Assert.NotEmpty(envelope.Definition);
+        Assert.Equal(expectedStatus, envelope.Status.ToWire().Value);
+        Assert.NotEmpty(envelope.Definition.Value);
         Assert.NotEmpty(envelope.Data.Cards);
         Assert.NotNull(envelope.Data.Table);
         Assert.NotEmpty(envelope.Data.Table.Rows);
         Assert.Contains(envelope.Data.Cards, card =>
-            !string.IsNullOrWhiteSpace(card.Value)
-            && card.Value != "—"
-            && card.Value != "0"
-            && !card.Value.StartsWith("0.0%", StringComparison.Ordinal));
+            !string.IsNullOrWhiteSpace(card.Value.Value)
+            && card.Value.Value != "—"
+            && card.Value.Value != "0"
+            && !card.Value.Value.StartsWith("0.0%", StringComparison.Ordinal));
 
         if (page is "overview" or "lifecycle" or "economics" or "freelancers" or "timing" or "telemetry" or "settings")
         {
-            Assert.Contains(envelope.Data.Series, series => series.Points.Any(point => point.Value is > 0));
+            Assert.Contains(envelope.Data.Series, series => series.Points.Any(point => point.Value is { Value: > 0 }));
         }
 
         if (page is "skills" or "content")
@@ -168,16 +168,16 @@ public sealed class AnalyticsTests : IDisposable
         _ = new AdminIngestionStore(_sqliteFactory, _registry);
         SeedProject(SourceId.Mostaql, 99, "Project without bidders", "200", "AI / LLM & RAG");
         var refreshed = await _projection.RefreshAsync();
-        Assert.True(refreshed.IsOk, refreshed.IsError ? refreshed.Error.ToString() : null);
+        Assert.True(refreshed.IsOk.Value, refreshed.IsError.Value ? refreshed.Error.ToString() : null);
 
-        var result = await _dashboard.QueryAsync(new DashboardQuery("freelancers", SourceId.Mostaql.ToString()));
-        Assert.True(result.IsOk);
+        var result = await _dashboard.QueryAsync(new DashboardQuery(AdminPageKey.Freelancers, SourceId.Mostaql));
+        Assert.True(result.IsOk.Value);
         var envelope = result.Value;
-        Assert.Equal("unavailable", envelope.Status);
-        Assert.Equal(0, envelope.SampleCount);
+        Assert.Equal(EnvelopeStatus.Unavailable, envelope.Status);
+        Assert.Equal(0, envelope.SampleCount.Value);
         Assert.Empty(envelope.Data.Table!.Rows);
-        var unavailable = Assert.Single(envelope.Data.Cards, card => card.Key == "bidder_sample");
-        Assert.Equal("—", unavailable.Value);
+        var unavailable = Assert.Single(envelope.Data.Cards, card => card.Key.Value == "bidder_sample");
+        Assert.Equal("—", unavailable.Value.Value);
     }
 
     [Fact]
@@ -205,11 +205,11 @@ public sealed class AnalyticsTests : IDisposable
         command.ExecuteNonQuery();
 
         var refreshed = await _projection.RefreshAsync();
-        Assert.True(refreshed.IsOk, refreshed.IsError ? $"{refreshed.Error} Cause: {refreshed.Error.Cause}" : null);
-        var result = await _dashboard.QueryAsync(new DashboardQuery("telemetry", SourceId.Mostaql.ToString()));
-        Assert.True(result.IsOk, result.IsError ? result.Error.ToString() : null);
-        Assert.Equal("2", Assert.Single(result.Value.Data.Cards, card => card.Key == "pending_backlog").Value);
-        Assert.Equal("1", Assert.Single(result.Value.Data.Cards, card => card.Key == "failed_backlog").Value);
+        Assert.True(refreshed.IsOk.Value, refreshed.IsError.Value ? $"{refreshed.Error} Cause: {refreshed.Error.Cause}" : null);
+        var result = await _dashboard.QueryAsync(new DashboardQuery(AdminPageKey.Telemetry, SourceId.Mostaql));
+        Assert.True(result.IsOk.Value, result.IsError.Value ? result.Error.ToString() : null);
+        Assert.Equal("2", Assert.Single(result.Value.Data.Cards, card => card.Key.Value == "pending_backlog").Value.Value);
+        Assert.Equal("1", Assert.Single(result.Value.Data.Cards, card => card.Key.Value == "failed_backlog").Value.Value);
     }
 
     [Fact]
@@ -218,19 +218,19 @@ public sealed class AnalyticsTests : IDisposable
         SeedProject(SourceId.Mostaql, 7, "Mostaql synthetic", "100 $");
         SeedProject(SourceId.From(PlainString.From("nafezly")), 7, "Nafezly synthetic", "20 $");
 
-        var mostaql = await _dashboard.QueryAsync(new DashboardQuery("overview", SourceId.Mostaql.ToString()));
-        var nafezly = await _dashboard.QueryAsync(new DashboardQuery("overview", "nafezly"));
+        var mostaql = await _dashboard.QueryAsync(new DashboardQuery(AdminPageKey.Overview, SourceId.Mostaql));
+        var nafezly = await _dashboard.QueryAsync(new DashboardQuery(AdminPageKey.Overview, SourceId.From(PlainString.From("nafezly"))));
 
-        Assert.True(mostaql.IsOk);
-        Assert.True(nafezly.IsOk);
-        Assert.Equal(1, mostaql.Value.SampleCount);
-        Assert.Equal(1, nafezly.Value.SampleCount);
-        Assert.Equal("mostaql", mostaql.Value.Source);
-        Assert.Equal("$", mostaql.Value.Currency);
-        Assert.Equal("$", nafezly.Value.Currency);
+        Assert.True(mostaql.IsOk.Value);
+        Assert.True(nafezly.IsOk.Value);
+        Assert.Equal(1, mostaql.Value.SampleCount.Value);
+        Assert.Equal(1, nafezly.Value.SampleCount.Value);
+        Assert.Equal("mostaql", mostaql.Value.Source?.Value);
+        Assert.Equal("$", mostaql.Value.Currency.Value);
+        Assert.Equal("$", nafezly.Value.Currency.Value);
         Assert.Single(mostaql.Value.Data.Table!.Rows);
         Assert.Single(nafezly.Value.Data.Table!.Rows);
-        Assert.DoesNotContain(mostaql.Value.Data.Table.Rows, row => row.Values["source"]?.ToString() == "Nafezly");
+        Assert.DoesNotContain(mostaql.Value.Data.Table.Rows, row => row.Values[NonEmptyString.From(PlainString.From("source"))]?.Value == "Nafezly");
     }
 
     [Fact]
@@ -240,14 +240,14 @@ public sealed class AnalyticsTests : IDisposable
         var first = await _projection.RefreshAsync();
         var second = await _projection.RefreshAsync();
 
-        Assert.True(first.IsOk);
-        Assert.True(second.IsOk);
+        Assert.True(first.IsOk.Value);
+        Assert.True(second.IsOk.Value);
         Assert.Equal(1, await ObservationCountAsync());
-        Assert.Equal(1, second.Value.ProjectedProjects);
+        Assert.Equal(1L, second.Value.ProjectedProjects.Value);
         Assert.NotNull(second.Value.SourceWatermarkUtc);
 
         var noOp = await _projection.RefreshAsync();
-        Assert.True(noOp.IsOk, noOp.IsError ? noOp.Error.ToString() : null);
+        Assert.True(noOp.IsOk.Value, noOp.IsError.Value ? noOp.Error.ToString() : null);
         Assert.Equal(second.Value.LastSuccessUtc, noOp.Value.LastSuccessUtc);
 
         using (var sqlite = _sqliteFactory.CreateConnection())
@@ -258,7 +258,7 @@ public sealed class AnalyticsTests : IDisposable
         }
 
         var third = await _projection.RefreshAsync();
-        Assert.True(third.IsOk);
+        Assert.True(third.IsOk.Value);
         Assert.Equal(2, await ObservationCountAsync());
     }
 
@@ -273,11 +273,11 @@ public sealed class AnalyticsTests : IDisposable
         SeedSnapshot(SourceId.Mostaql, 14, secondObservedAt, "InProgress", 7, "snapshot-hash-2");
 
         var refreshed = await _projection.RefreshAsync();
-        Assert.True(refreshed.IsOk, refreshed.IsError ? refreshed.Error.ToString() : null);
+        Assert.True(refreshed.IsOk.Value, refreshed.IsError.Value ? refreshed.Error.ToString() : null);
         var before = await ReadObservationHistoryAsync(_projection);
 
         var rebuilt = await _projection.RebuildAsync();
-        Assert.True(rebuilt.IsOk, rebuilt.IsError ? rebuilt.Error.ToString() : null);
+        Assert.True(rebuilt.IsOk.Value, rebuilt.IsError.Value ? rebuilt.Error.ToString() : null);
         var after = await ReadObservationHistoryAsync(_projection);
 
         Assert.Equal(new[] { "snapshot:1", "snapshot:2" }, before.Select(row => row.EventId));
@@ -294,14 +294,14 @@ public sealed class AnalyticsTests : IDisposable
         SeedProject(SourceId.Mostaql, 15, "Precise watermark synthetic", "100", discoveredAt: preciseTime);
 
         var first = await _projection.EnsureFreshAsync(TimeSpan.FromMinutes(5));
-        Assert.True(first.IsOk, first.IsError ? first.Error.ToString() : null);
+        Assert.True(first.IsOk.Value, first.IsError.Value ? first.Error.ToString() : null);
         var firstSuccess = first.Value.LastSuccessUtc;
         Assert.NotNull(firstSuccess);
 
-        _clock.UtcNow = _clock.UtcNow.AddSeconds(1);
+        _clock.UtcNow = UtcInstant.From(_clock.UtcNow.Value.AddSeconds(1));
         var second = await _projection.EnsureFreshAsync(TimeSpan.FromMinutes(5));
 
-        Assert.True(second.IsOk, second.IsError ? second.Error.ToString() : null);
+        Assert.True(second.IsOk.Value, second.IsError.Value ? second.Error.ToString() : null);
         Assert.Equal(firstSuccess, second.Value.LastSuccessUtc);
     }
 
@@ -311,19 +311,19 @@ public sealed class AnalyticsTests : IDisposable
         SeedProject(SourceId.Mostaql, 16, "Mostaql recent synthetic", "100", discoveredAt: _clock.GetUtcNow().AddHours(-1));
         SeedProject(SourceId.From(PlainString.From("nafezly")), 17, "Nafezly recent synthetic", "20 $", discoveredAt: _clock.GetUtcNow().AddHours(-2));
         var first = await _projection.EnsureFreshAsync(TimeSpan.FromMinutes(5));
-        Assert.True(first.IsOk);
-        Assert.Equal(2, first.Value.ProjectedProjects);
+        Assert.True(first.IsOk.Value);
+        Assert.Equal(2L, first.Value.ProjectedProjects.Value);
 
-        _clock.UtcNow = _clock.UtcNow.AddSeconds(1);
+        _clock.UtcNow = UtcInstant.From(_clock.UtcNow.Value.AddSeconds(1));
         SeedProject(SourceId.From(PlainString.From("nafezly")), 18, "Nafezly backfill synthetic", "30 $", discoveredAt: _clock.GetUtcNow().AddHours(-10));
         var second = await _projection.EnsureFreshAsync(TimeSpan.FromMinutes(5));
-        Assert.True(second.IsOk, second.IsError ? second.Error.ToString() : null);
-        Assert.Equal(3, second.Value.ProjectedProjects);
-        Assert.True(second.Value.LastSuccessUtc > first.Value.LastSuccessUtc);
+        Assert.True(second.IsOk.Value, second.IsError.Value ? second.Error.ToString() : null);
+        Assert.Equal(3L, second.Value.ProjectedProjects.Value);
+        Assert.True(second.Value.LastSuccessUtc!.Value.Primitive.Value > first.Value.LastSuccessUtc!.Value.Primitive.Value);
 
-        _clock.UtcNow = _clock.UtcNow.AddSeconds(1);
+        _clock.UtcNow = UtcInstant.From(_clock.UtcNow.Value.AddSeconds(1));
         var third = await _projection.EnsureFreshAsync(TimeSpan.FromMinutes(5));
-        Assert.True(third.IsOk);
+        Assert.True(third.IsOk.Value);
         Assert.Equal(second.Value.LastSuccessUtc, third.Value.LastSuccessUtc);
     }
 
@@ -338,10 +338,10 @@ public sealed class AnalyticsTests : IDisposable
         SeedSnapshot(SourceId.Mostaql, 41, new DateTimeOffset(2026, 7, 15, 12, 0, 0, TimeSpan.Zero), "Open", 4, "archive-41");
         SeedSnapshot(SourceId.Mostaql, 42, new DateTimeOffset(2026, 8, 15, 12, 0, 0, TimeSpan.Zero), "Open", 4, "archive-42");
         var refreshed = await _projection.RefreshAsync();
-        Assert.True(refreshed.IsOk);
+        Assert.True(refreshed.IsOk.Value);
         var archived = await _projection.ArchiveAsync();
-        Assert.True(archived.IsOk, archived.IsError ? archived.Error.ToString() : null);
-        Assert.Equal(2, (await _projection.GetStatusAsync()).Value.ArchivePartitions);
+        Assert.True(archived.IsOk.Value, archived.IsError.Value ? archived.Error.ToString() : null);
+        Assert.Equal(2, (await _projection.GetStatusAsync()).Value.ArchivePartitions.Value);
 
         var olderPartition = Path.Combine(_options.ArchiveDirectory, "observations_2026_07.parquet");
         Assert.True(File.Exists(olderPartition));
@@ -349,17 +349,17 @@ public sealed class AnalyticsTests : IDisposable
 
         _projection.Dispose();
         var reopened = new DuckDbAnalyticsProjection(
-            _sqliteFactory, _options, new AnalyticsOperationLog(_root), new AnalyticsResourceProbe(_root), _clock);
+            _sqliteFactory, _options, new AnalyticsOperationLog(FilePathBrand.From(PlainString.From(_root))), new AnalyticsResourceProbe(FilePathBrand.From(PlainString.From(_root))), _clock);
         using var reopenedOwnership = reopened;
         var recovered = await reopened.EnsureFreshAsync(TimeSpan.FromMinutes(5));
 
-        Assert.True(recovered.IsOk, recovered.IsError ? $"{recovered.Error} Cause: {recovered.Error.Cause}" : null);
-        Assert.Equal("archive_manifest_invalid", recovered.Value.LastErrorCode);
-        Assert.Equal(0, recovered.Value.ArchivePartitions);
+        Assert.True(recovered.IsOk.Value, recovered.IsError.Value ? $"{recovered.Error} Cause: {recovered.Error.Cause}" : null);
+        Assert.Equal(FailureCode.From(PlainString.From("archive_manifest_invalid")), recovered.Value.LastErrorCode);
+        Assert.Equal(0, recovered.Value.ArchivePartitions.Value);
         var observations = await reopened.QueryRowsAsync(
-            "SELECT CAST(COUNT(*) AS BIGINT) AS count FROM analytics_observations;", [], 1);
-        Assert.True(observations.IsOk, observations.IsError ? observations.Error.ToString() : null);
-        Assert.Equal(2, observations.Value[0].Long("count"));
+            NonEmptyString.From(PlainString.From("SELECT CAST(COUNT(*) AS BIGINT) AS count FROM analytics_observations;")), [], PositiveInt.From(PlainInt.From(1)));
+        Assert.True(observations.IsOk.Value, observations.IsError.Value ? observations.Error.ToString() : null);
+        Assert.Equal(2, observations.Value[0].Long(NonEmptyString.From(PlainString.From("count"))).Value);
     }
 
     [Fact]
@@ -367,7 +367,7 @@ public sealed class AnalyticsTests : IDisposable
     {
         SeedProject(SourceId.Mostaql, 43, "Lease synthetic", "100");
         var leaseResult = await _projection.AcquireReadLeaseAsync();
-        Assert.True(leaseResult.IsOk, leaseResult.IsError ? leaseResult.Error.ToString() : null);
+        Assert.True(leaseResult.IsOk.Value, leaseResult.IsError.Value ? leaseResult.Error.ToString() : null);
         var lease = leaseResult.Value;
 
         var refresh = _projection.RefreshAsync();
@@ -375,7 +375,7 @@ public sealed class AnalyticsTests : IDisposable
 
         lease.Dispose();
         var refreshed = await refresh;
-        Assert.True(refreshed.IsOk, refreshed.IsError ? refreshed.Error.ToString() : null);
+        Assert.True(refreshed.IsOk.Value, refreshed.IsError.Value ? refreshed.Error.ToString() : null);
     }
 
     [Fact]
@@ -384,26 +384,26 @@ public sealed class AnalyticsTests : IDisposable
         SeedProject(SourceId.Mostaql, 44, "Operation lease synthetic", "100");
         var dashboardTracking = new LeaseTrackingProjection(_projection);
         var dashboard = new DashboardQueryService(
-            dashboardTracking, _registry, new AnalyticsResourceProbe(_root), new AnalyticsOperationLog(_root), _clock);
-        var dashboardResult = await dashboard.QueryAsync(new DashboardQuery("overview", SourceId.Mostaql.ToString()));
+            dashboardTracking, _registry, new AnalyticsResourceProbe(FilePathBrand.From(PlainString.From(_root))), new AnalyticsOperationLog(FilePathBrand.From(PlainString.From(_root))), _clock);
+        var dashboardResult = await dashboard.QueryAsync(new DashboardQuery(AdminPageKey.Overview, SourceId.Mostaql));
 
-        Assert.True(dashboardResult.IsOk, dashboardResult.IsError ? dashboardResult.Error.ToString() : null);
-        Assert.Equal(1, dashboardTracking.LeaseAcquisitions);
-        Assert.True(dashboardTracking.QueryCalls >= 2);
-        Assert.True(dashboardTracking.AllReadsUsedOperationLease);
+        Assert.True(dashboardResult.IsOk.Value, dashboardResult.IsError.Value ? dashboardResult.Error.ToString() : null);
+        Assert.Equal(1, dashboardTracking.LeaseAcquisitions.Value);
+        Assert.True(dashboardTracking.QueryCalls.Value >= 2);
+        Assert.True(dashboardTracking.AllReadsUsedOperationLease.Value);
 
         var exportTracking = new LeaseTrackingProjection(_projection);
         var exports = new ExportService(
-            exportTracking, _registry, _options, new AnalyticsResourceProbe(_root), new AnalyticsOperationLog(_root), _clock);
+            exportTracking, _registry, _options, new AnalyticsResourceProbe(FilePathBrand.From(PlainString.From(_root))), new AnalyticsOperationLog(FilePathBrand.From(PlainString.From(_root))), _clock);
         var exportResult = await exports.PrepareAsync(
-            new ExportRequest("economics", "csv", SourceId.Mostaql.ToString()),
-            new ExportPolicy(100, AnalyticsLimits.MaxExportBytes));
+            new ExportRequest(AdminPageKey.Economics, ExportFormat.Csv, SourceId.Mostaql),
+            new ExportPolicy(PositiveInt.From(PlainInt.From(100)), PositiveLong.From(PlainLong.From(AnalyticsLimits.MaxExportBytes))));
 
-        Assert.True(exportResult.IsOk, exportResult.IsError ? exportResult.Error.ToString() : null);
+        Assert.True(exportResult.IsOk.Value, exportResult.IsError.Value ? exportResult.Error.ToString() : null);
         using var prepared = exportResult.Value;
-        Assert.Equal(1, exportTracking.LeaseAcquisitions);
-        Assert.True(exportTracking.QueryCalls >= 2);
-        Assert.True(exportTracking.AllReadsUsedOperationLease);
+        Assert.Equal(1, exportTracking.LeaseAcquisitions.Value);
+        Assert.True(exportTracking.QueryCalls.Value >= 2);
+        Assert.True(exportTracking.AllReadsUsedOperationLease.Value);
     }
 
     [Fact]
@@ -414,34 +414,34 @@ public sealed class AnalyticsTests : IDisposable
             SeedProject(SourceId.Mostaql, 100 + index, $"Synthetic {index}", (100 + index * 10).ToString(CultureInfo.InvariantCulture), "dotnet");
         }
 
-        var result = await _dashboard.QueryAsync(new DashboardQuery("economics", SourceId.Mostaql.ToString()));
+        var result = await _dashboard.QueryAsync(new DashboardQuery(AdminPageKey.Economics, SourceId.Mostaql));
 
-        Assert.True(result.IsOk, result.IsError ? $"{result.Error} Cause: {result.Error.Cause}" : null);
-        Assert.Equal(10, result.Value.SampleCount);
-        var gmv = Assert.Single(result.Value.Data.Cards, card => card.Key == "estimated_gmv_mostaql");
-        Assert.Contains("1,450", gmv.Value, StringComparison.Ordinal);
-        Assert.Contains("$", gmv.Value, StringComparison.Ordinal);
-        Assert.Contains("never realized", gmv.Definition, StringComparison.OrdinalIgnoreCase);
+        Assert.True(result.IsOk.Value, result.IsError.Value ? $"{result.Error} Cause: {result.Error.Cause}" : null);
+        Assert.Equal(10, result.Value.SampleCount.Value);
+        var gmv = Assert.Single(result.Value.Data.Cards, card => card.Key.Value == "estimated_gmv_mostaql");
+        Assert.Contains("1,450", gmv.Value.Value, StringComparison.Ordinal);
+        Assert.Contains("$", gmv.Value.Value, StringComparison.Ordinal);
+        Assert.Contains("never realized", gmv.Definition?.Value, StringComparison.OrdinalIgnoreCase);
     }
 
     [Fact]
     public async Task Invalid_export_requests_fail_before_creating_files()
     {
         SeedProject(SourceId.Mostaql, 1, "Synthetic", "100");
+        Assert.Throws<ArgumentException>(() => AdminPageKey.From(PlainString.From("not-a-page")));
+        Assert.Throws<ArgumentException>(() => FilterKey.From(PlainString.From("unknown")));
         var requests = new[]
         {
-            new ExportRequest("overview", "json"),
-            new ExportRequest("not-a-page", "csv"),
-            new ExportRequest("overview", "csv", "not-a-source"),
-            new ExportRequest("overview", "csv", SourceId.Mostaql.ToString(), _clock.GetUtcNow().AddDays(-1), _clock.GetUtcNow().AddDays(-2)),
-            new ExportRequest("overview", "csv", SourceId.Mostaql.ToString(), Filters: new Dictionary<string, string> { ["unknown"] = "value" }),
+            new ExportRequest(AdminPageKey.Overview, (ExportFormat)999),
+            new ExportRequest(AdminPageKey.Overview, ExportFormat.Csv, SourceId.From(PlainString.From("not-a-source"))),
+            new ExportRequest(AdminPageKey.Overview, ExportFormat.Csv, SourceId.Mostaql, UtcTimestamp.From(UtcInstant.From(_clock.GetUtcNow().AddDays(-1))), UtcTimestamp.From(UtcInstant.From(_clock.GetUtcNow().AddDays(-2)))),
         };
 
         foreach (var request in requests)
         {
             var result = await _exports.ExportAsync(request);
-            Assert.True(result.IsError, $"Request {request.Page}/{request.Format} unexpectedly succeeded.");
-            Assert.StartsWith("analytics.invalid_", result.Error.Code, StringComparison.Ordinal);
+            Assert.True(result.IsError.Value, $"Request {request.Page}/{request.Format} unexpectedly succeeded.");
+            Assert.StartsWith("analytics.invalid_", result.Error.Code.Value, StringComparison.Ordinal);
         }
 
         var exportDirectory = Path.Combine(_root, "tmp", "exports");
@@ -453,10 +453,10 @@ public sealed class AnalyticsTests : IDisposable
     {
         SeedProject(SourceId.Mostaql, 5, "=HYPERLINK(\"https://example.invalid\")", "125");
 
-        var result = await _exports.ExportAsync(new ExportRequest("economics", "csv", SourceId.Mostaql.ToString()));
+        var result = await _exports.ExportAsync(new ExportRequest(AdminPageKey.Economics, ExportFormat.Csv, SourceId.Mostaql));
 
-        Assert.True(result.IsOk, result.IsError ? $"{result.Error} Cause: {result.Error.Cause}" : null);
-        Assert.Equal("text/csv; charset=utf-8", result.Value.ContentType);
+        Assert.True(result.IsOk.Value, result.IsError.Value ? $"{result.Error} Cause: {result.Error.Cause}" : null);
+        Assert.Equal("text/csv; charset=utf-8", result.Value.ContentType.Value);
         var csv = Encoding.UTF8.GetString(result.Value.Content);
         Assert.Contains("project_key", csv, StringComparison.Ordinal);
         Assert.Contains("mostaql:5", csv, StringComparison.Ordinal);
@@ -469,32 +469,32 @@ public sealed class AnalyticsTests : IDisposable
     {
         SeedProject(SourceId.Mostaql, 9, "Parquet synthetic", "250");
 
-        var result = await _exports.ExportAsync(new ExportRequest("economics", "parquet", SourceId.Mostaql.ToString()));
+        var result = await _exports.ExportAsync(new ExportRequest(AdminPageKey.Economics, ExportFormat.Parquet, SourceId.Mostaql));
 
-        Assert.True(result.IsOk, result.IsError ? $"{result.Error} Cause: {result.Error.Cause}" : null);
+        Assert.True(result.IsOk.Value, result.IsError.Value ? $"{result.Error} Cause: {result.Error.Cause}" : null);
         var bytes = result.Value.Content;
         Assert.Equal("PAR1", Encoding.ASCII.GetString(bytes, 0, 4));
         Assert.Equal("PAR1", Encoding.ASCII.GetString(bytes, bytes.Length - 4, 4));
         var path = Path.Combine(_root, "readback-" + Guid.NewGuid().ToString("N") + ".parquet");
         await File.WriteAllBytesAsync(path, bytes);
         var count = await _projection.QueryRowsAsync(
-            "SELECT CAST(COUNT(*) AS BIGINT) AS count FROM read_parquet($path);",
-            [new("$path", path)], 1);
-        Assert.True(count.IsOk);
-        Assert.Equal(1, count.Value[0].Long("count"));
+            NonEmptyString.From(PlainString.From("SELECT CAST(COUNT(*) AS BIGINT) AS count FROM read_parquet($path);")),
+            [new(NonEmptyString.From(PlainString.From("$path")), path)], PositiveInt.From(PlainInt.From(1)));
+        Assert.True(count.IsOk.Value);
+        Assert.Equal(1, count.Value[0].Long(NonEmptyString.From(PlainString.From("count"))).Value);
     }
 
     [Fact]
     public async Task A_second_exclusive_export_is_rejected_while_first_is_prepared()
     {
         SeedProject(SourceId.Mostaql, 13, "Exclusive synthetic", "100");
-        var request = new ExportRequest("overview", "csv", SourceId.Mostaql.ToString());
-        var first = await _exports.PrepareAsync(request, new ExportPolicy(100, AnalyticsLimits.MaxExportBytes));
-        Assert.True(first.IsOk);
+        var request = new ExportRequest(AdminPageKey.Overview, ExportFormat.Csv, SourceId.Mostaql);
+        var first = await _exports.PrepareAsync(request, new ExportPolicy(PositiveInt.From(PlainInt.From(100)), PositiveLong.From(PlainLong.From(AnalyticsLimits.MaxExportBytes))));
+        Assert.True(first.IsOk.Value);
         using var prepared = first.Value;
         var second = await _exports.ExportAsync(request);
-        Assert.True(second.IsError);
-        Assert.Equal("analytics.export_busy", second.Error.Code);
+        Assert.True(second.IsError.Value);
+        Assert.Equal("analytics.export_busy", second.Error.Code.Value);
     }
 
     [Fact]
@@ -504,25 +504,25 @@ public sealed class AnalyticsTests : IDisposable
         SeedProject(SourceId.Mostaql, 21, "Archive synthetic", "300",
             discoveredAt: new DateTimeOffset(2026, 8, 15, 12, 0, 0, TimeSpan.Zero));
         SeedSnapshot(SourceId.Mostaql, 21, new DateTimeOffset(2026, 8, 15, 12, 0, 0, TimeSpan.Zero), "Open", 4, "archive-21");
-        _clock.UtcNow = _clock.GetUtcNow().AddDays(-100);
+        _clock.UtcNow = UtcInstant.From(_clock.GetUtcNow().AddDays(-100));
         var refreshed = await _projection.RefreshAsync();
-        Assert.True(refreshed.IsOk);
-        _clock.UtcNow = _clock.GetUtcNow().AddDays(100);
+        Assert.True(refreshed.IsOk.Value);
+        _clock.UtcNow = UtcInstant.From(_clock.GetUtcNow().AddDays(100));
 
         var archived = await _projection.ArchiveAsync();
-        Assert.True(archived.IsOk, archived.IsError ? archived.Error.ToString() : null);
+        Assert.True(archived.IsOk.Value, archived.IsError.Value ? archived.Error.ToString() : null);
         Assert.True(File.Exists(Path.Combine(_options.ArchiveDirectory, "manifest.json")));
         var partition = Path.Combine(_options.ArchiveDirectory, "observations_2026_08.parquet");
         Assert.True(File.Exists(partition));
         var signature = await File.ReadAllBytesAsync(partition);
         Assert.Equal("PAR1", Encoding.ASCII.GetString(signature, 0, 4));
-        Assert.Equal(1, (await _projection.GetStatusAsync()).Value.ArchivePartitions);
+        Assert.Equal(1, (await _projection.GetStatusAsync()).Value.ArchivePartitions.Value);
         Assert.Equal(1, await ObservationCountAsync());
 
         var rebuilt = await _projection.RebuildAsync();
-        Assert.True(rebuilt.IsOk, rebuilt.IsError ? rebuilt.Error.ToString() : null);
+        Assert.True(rebuilt.IsOk.Value, rebuilt.IsError.Value ? rebuilt.Error.ToString() : null);
         Assert.Equal(1, await ObservationCountAsync());
-        Assert.Equal(1, (await _projection.GetStatusAsync()).Value.ArchivePartitions);
+        Assert.Equal(1, (await _projection.GetStatusAsync()).Value.ArchivePartitions.Value);
     }
 
     [Fact]
@@ -534,37 +534,37 @@ public sealed class AnalyticsTests : IDisposable
         SeedProject(SourceId.Mostaql, 61, "Authoritative archive synthetic", "300", discoveredAt: oldObservation);
         SeedSnapshot(SourceId.Mostaql, 61, oldObservation, "Open", 4, "authoritative-old");
 
-        Assert.True((await _projection.RefreshAsync()).IsOk);
+        Assert.True((await _projection.RefreshAsync()).IsOk.Value);
         var archived = await _projection.ArchiveAsync();
-        Assert.True(archived.IsOk, archived.IsError ? archived.Error.ToString() : null);
+        Assert.True(archived.IsOk.Value, archived.IsError.Value ? archived.Error.ToString() : null);
         Assert.Equal(0, await SqliteScalarAsync("SELECT COUNT(*) FROM project_snapshots;"));
 
         var partition = Assert.Single(Directory.GetFiles(_options.ArchiveDirectory, "observations_2026_08*.parquet"));
         var archivedRows = await _projection.QueryRowsAsync(
-            "SELECT event_id, title, description, snapshot_id, authoritative FROM read_parquet($path);",
-            [new("$path", partition)], 10);
-        Assert.True(archivedRows.IsOk, archivedRows.IsError ? archivedRows.Error.ToString() : null);
+            NonEmptyString.From(PlainString.From("SELECT event_id, title, description, snapshot_id, authoritative FROM read_parquet($path);")),
+            [new(NonEmptyString.From(PlainString.From("$path")), partition)], PositiveInt.From(PlainInt.From(10)));
+        Assert.True(archivedRows.IsOk.Value, archivedRows.IsError.Value ? archivedRows.Error.ToString() : null);
         var archivedRow = Assert.Single(archivedRows.Value);
-        Assert.Equal("snapshot:1", archivedRow.Text("event_id"));
-        Assert.Equal("Authoritative archive synthetic", archivedRow.Text("title"));
-        Assert.Contains("Synthetic brief", archivedRow.Text("description"));
-        Assert.Equal(1, archivedRow.Long("snapshot_id"));
-        Assert.True(archivedRow.Bool("authoritative"));
+        Assert.Equal("snapshot:1", archivedRow.Text(NonEmptyString.From(PlainString.From("event_id"))).Value);
+        Assert.Equal("Authoritative archive synthetic", archivedRow.Text(NonEmptyString.From(PlainString.From("title"))).Value);
+        Assert.Contains("Synthetic brief", archivedRow.Text(NonEmptyString.From(PlainString.From("description"))).Value);
+        Assert.Equal(1, archivedRow.Long(NonEmptyString.From(PlainString.From("snapshot_id"))).Value);
+        Assert.True(archivedRow.Bool(NonEmptyString.From(PlainString.From("authoritative"))).Value);
 
         SeedSnapshot(SourceId.Mostaql, 61, lateObservation, "Open", 7, "authoritative-late");
-        Assert.True((await _projection.RefreshAsync()).IsOk);
+        Assert.True((await _projection.RefreshAsync()).IsOk.Value);
         Assert.Equal(1, await SqliteScalarAsync("SELECT COUNT(*) FROM project_snapshots;"));
         Assert.Equal(2, await ObservationCountAsync());
 
-        Assert.True((await _projection.RebuildAsync()).IsOk);
+        Assert.True((await _projection.RebuildAsync()).IsOk.Value);
         Assert.Equal(2, await ObservationCountAsync());
         Assert.Equal(1, await SqliteScalarAsync("SELECT COUNT(*) FROM project_snapshots;"));
 
-        Assert.True((await _projection.ArchiveAsync()).IsOk);
+        Assert.True((await _projection.ArchiveAsync()).IsOk.Value);
         Assert.Equal(0, await SqliteScalarAsync("SELECT COUNT(*) FROM project_snapshots;"));
-        Assert.Equal(1, (await _projection.GetStatusAsync()).Value.ArchivePartitions);
+        Assert.Equal(1, (await _projection.GetStatusAsync()).Value.ArchivePartitions.Value);
 
-        Assert.True((await _projection.RebuildAsync()).IsOk);
+        Assert.True((await _projection.RebuildAsync()).IsOk.Value);
         Assert.Equal(2, await ObservationCountAsync());
     }
 
@@ -575,9 +575,9 @@ public sealed class AnalyticsTests : IDisposable
         var maintained = await _projection.MaintainAsync();
         var rolledUp = await _projection.RefreshRollupsAsync();
         var health = await _projection.CheckHealthAsync();
-        Assert.True(maintained.IsOk, maintained.IsError ? maintained.Error.ToString() : null);
-        Assert.True(rolledUp.IsOk);
-        Assert.True(health.IsOk);
+        Assert.True(maintained.IsOk.Value, maintained.IsError.Value ? maintained.Error.ToString() : null);
+        Assert.True(rolledUp.IsOk.Value);
+        Assert.True(health.IsOk.Value);
     }
 
     private async Task SeedPopulatedFixtureAsync()
@@ -735,11 +735,11 @@ public sealed class AnalyticsTests : IDisposable
         }
 
         var refreshed = await _projection.RefreshAsync();
-        Assert.True(refreshed.IsOk, refreshed.IsError ? $"{refreshed.Error} Cause: {refreshed.Error.Cause}" : null);
+        Assert.True(refreshed.IsOk.Value, refreshed.IsError.Value ? $"{refreshed.Error} Cause: {refreshed.Error.Cause}" : null);
         var actualProjects = await _projection.QueryRowsAsync(
-            "SELECT CAST(COUNT(*) AS BIGINT) AS count FROM projection_projects;", [], 1);
-        Assert.True(refreshed.Value.ProjectedProjects == 24,
-            $"Metadata projects={refreshed.Value.ProjectedProjects}; table projects={actualProjects.Value[0].Long("count")}.");
+            NonEmptyString.From(PlainString.From("SELECT CAST(COUNT(*) AS BIGINT) AS count FROM projection_projects;")), [], PositiveInt.From(PlainInt.From(1)));
+        Assert.True(refreshed.Value.ProjectedProjects.Value == 24,
+            $"Metadata projects={refreshed.Value.ProjectedProjects}; table projects={actualProjects.Value[0].Long(NonEmptyString.From(PlainString.From("count"))).Value}.");
     }
 
     private void SeedSnapshot(
@@ -750,7 +750,7 @@ public sealed class AnalyticsTests : IDisposable
         int proposalCount,
         string contentHash)
     {
-        var internalId = _registry.ToInternalId(new SourceProjectId(source, siteProjectId));
+        var internalId = _registry.ToInternalProjectId(new SourceProjectId(source, SiteProjectId.From(PlainLong.From(siteProjectId)))).Primitive.Value;
         using var sqlite = _sqliteFactory.CreateConnection();
         using var command = sqlite.CreateCommand();
         command.CommandText = """
@@ -777,13 +777,15 @@ public sealed class AnalyticsTests : IDisposable
         DuckDbAnalyticsProjection projection)
     {
         var result = await projection.QueryRowsAsync(
-            "SELECT event_id, observed_at, proposal_count FROM analytics_observations ORDER BY observed_at, event_id;",
-            [], 10);
-        Assert.True(result.IsOk, result.IsError ? result.Error.ToString() : null);
+            NonEmptyString.From(PlainString.From("SELECT event_id, observed_at, proposal_count FROM analytics_observations ORDER BY observed_at, event_id;")),
+            [], PositiveInt.From(PlainInt.From(10)));
+        Assert.True(result.IsOk.Value, result.IsError.Value ? result.Error.ToString() : null);
         return result.Value.Select(row => new ObservationHistory(
-            row.Text("event_id"),
-            row.NullableUtcDateTime("observed_at") ?? throw new InvalidOperationException("Missing observation timestamp."),
-            row.Int("proposal_count"))).ToArray();
+            row.Text(NonEmptyString.From(PlainString.From("event_id"))).Value,
+            row.NullableUtcDateTime(NonEmptyString.From(PlainString.From("observed_at"))) is { } observedAt
+                ? observedAt.Primitive.Value.UtcDateTime
+                : throw new InvalidOperationException("Missing observation timestamp."),
+            row.Int(NonEmptyString.From(PlainString.From("proposal_count"))).Value)).ToArray();
     }
 
     private void SeedProject(
@@ -794,7 +796,7 @@ public sealed class AnalyticsTests : IDisposable
         string? skill = null,
         DateTimeOffset? discoveredAt = null)
     {
-        var internalId = _registry.ToInternalId(new SourceProjectId(source, siteProjectId));
+        var internalId = _registry.ToInternalProjectId(new SourceProjectId(source, SiteProjectId.From(PlainLong.From(siteProjectId)))).Primitive.Value;
         var discovered = discoveredAt ?? _clock.GetUtcNow().AddHours(-1);
         using var sqlite = _sqliteFactory.CreateConnection();
         using var command = sqlite.CreateCommand();
@@ -839,9 +841,9 @@ public sealed class AnalyticsTests : IDisposable
     private async Task<long> ObservationCountAsync()
     {
         var result = await _projection.QueryRowsAsync(
-            "SELECT CAST(COUNT(*) AS BIGINT) AS count FROM analytics_observations;", [], 1);
-        Assert.True(result.IsOk, result.IsError ? $"{result.Error} Cause: {result.Error.Cause}" : null);
-        return result.Value[0].Long("count");
+            NonEmptyString.From(PlainString.From("SELECT CAST(COUNT(*) AS BIGINT) AS count FROM analytics_observations;")), [], PositiveInt.From(PlainInt.From(1)));
+        Assert.True(result.IsOk.Value, result.IsError.Value ? $"{result.Error} Cause: {result.Error.Cause}" : null);
+        return result.Value[0].Long(NonEmptyString.From(PlainString.From("count"))).Value;
     }
 
     public void Dispose()
@@ -863,16 +865,19 @@ public sealed class AnalyticsTests : IDisposable
     {
         private AnalyticsReadLease? _operationLease;
 
-        public int LeaseAcquisitions { get; private set; }
-        public int QueryCalls { get; private set; }
-        public bool AllReadsUsedOperationLease { get; private set; } = true;
+        private int _leaseAcquisitions;
+        private int _queryCalls;
+
+        public NonNegativeInt LeaseAcquisitions => NonNegativeInt.From(PlainInt.From(_leaseAcquisitions));
+        public NonNegativeInt QueryCalls => NonNegativeInt.From(PlainInt.From(_queryCalls));
+        public PlainBool AllReadsUsedOperationLease { get; private set; } = PlainBool.True;
 
         public async Task<Result<AnalyticsReadLease>> AcquireReadLeaseAsync(CancellationToken cancellationToken = default)
         {
             var result = await inner.AcquireReadLeaseAsync(cancellationToken);
-            if (result.IsOk)
+            if (result.IsOk.Value)
             {
-                LeaseAcquisitions++;
+                _leaseAcquisitions++;
                 _operationLease = result.Value;
             }
 
@@ -889,75 +894,75 @@ public sealed class AnalyticsTests : IDisposable
         }
 
         public Task<Result<IReadOnlyList<AnalyticsRow>>> QueryRowsAsync(
-            string sql,
+            NonEmptyString sql,
             IReadOnlyList<AnalyticsParameter> parameters,
-            int maximumRows,
+            PositiveInt maximumRows,
             CancellationToken cancellationToken = default,
             AnalyticsReadLease? readLease = null)
         {
-            QueryCalls++;
+            _queryCalls++;
             NoteLease(readLease);
             return inner.QueryRowsAsync(sql, parameters, maximumRows, cancellationToken, readLease);
         }
 
-        public Task<Result<long>> StreamRowsAsync(
-            string sql,
+        public Task<Result<NonNegativeLong>> StreamRowsAsync(
+            NonEmptyString sql,
             IReadOnlyList<AnalyticsParameter> parameters,
             Func<DuckDBDataReader, CancellationToken, Task> consume,
             CancellationToken cancellationToken = default,
             AnalyticsReadLease? readLease = null)
         {
-            QueryCalls++;
+            _queryCalls++;
             NoteLease(readLease);
             return inner.StreamRowsAsync(sql, parameters, consume, cancellationToken, readLease);
         }
 
-        public Task<Result<bool>> CopyParquetAsync(
-            string selectSql,
+        public Task<Result<PlainBool>> CopyParquetAsync(
+            NonEmptyString selectSql,
             IReadOnlyList<AnalyticsParameter> parameters,
-            string destinationPath,
+            FilePathBrand destinationPath,
             CancellationToken cancellationToken = default,
             AnalyticsReadLease? readLease = null)
         {
-            QueryCalls++;
+            _queryCalls++;
             NoteLease(readLease);
             return inner.CopyParquetAsync(selectSql, parameters, destinationPath, cancellationToken, readLease);
         }
 
-        public Task<Result<ProjectionStatus>> RefreshAsync(CancellationToken cancellationToken = default, bool rebuild = false) =>
+        public Task<Result<ProjectionStatus>> RefreshAsync(CancellationToken cancellationToken = default, PlainBool rebuild = default) =>
             inner.RefreshAsync(cancellationToken, rebuild);
 
         public Task<Result<ProjectionStatus>> GetStatusAsync(CancellationToken cancellationToken = default) =>
             inner.GetStatusAsync(cancellationToken);
 
-        public Task<Result<bool>> RebuildAsync(CancellationToken cancellationToken = default) =>
+        public Task<Result<PlainBool>> RebuildAsync(CancellationToken cancellationToken = default) =>
             inner.RebuildAsync(cancellationToken);
 
-        public Task<Result<bool>> ArchiveAsync(CancellationToken cancellationToken = default) =>
+        public Task<Result<PlainBool>> ArchiveAsync(CancellationToken cancellationToken = default) =>
             inner.ArchiveAsync(cancellationToken);
 
-        public Task<Result<bool>> MaintainAsync(CancellationToken cancellationToken = default) =>
+        public Task<Result<PlainBool>> MaintainAsync(CancellationToken cancellationToken = default) =>
             inner.MaintainAsync(cancellationToken);
 
-        public Task<Result<bool>> RefreshRollupsAsync(CancellationToken cancellationToken = default) =>
+        public Task<Result<PlainBool>> RefreshRollupsAsync(CancellationToken cancellationToken = default) =>
             inner.RefreshRollupsAsync(cancellationToken);
 
-        public Task<Result<bool>> CheckHealthAsync(CancellationToken cancellationToken = default) =>
+        public Task<Result<PlainBool>> CheckHealthAsync(CancellationToken cancellationToken = default) =>
             inner.CheckHealthAsync(cancellationToken);
 
         private void NoteLease(AnalyticsReadLease? readLease)
         {
             if (_operationLease is null || !ReferenceEquals(_operationLease, readLease))
             {
-                AllReadsUsedOperationLease = false;
+                AllReadsUsedOperationLease = PlainBool.False;
             }
         }
     }
 
     private sealed class MutableTimeProvider(DateTimeOffset utcNow) : TimeProvider
     {
-        public DateTimeOffset UtcNow { get; set; } = utcNow;
+        public UtcInstant UtcNow { get; set; } = UtcInstant.From(utcNow);
 
-        public override DateTimeOffset GetUtcNow() => UtcNow;
+        public override DateTimeOffset GetUtcNow() => UtcNow.Value; // boundary: TimeProvider.GetUtcNow BCL signature
     }
 }

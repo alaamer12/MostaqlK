@@ -11,6 +11,7 @@ using MostaqlK.Services;
 using MostaqlK.Services.Diagnostics;
 using MostaqlK.Services.Pipeline;
 using MostaqlK.Types.Brands;
+using MostaqlK.Types.Primitives;
 using MostaqlK.UI.DesignSystem.Badges;
 using MostaqlK.UI.PlatformComponents;
 
@@ -24,9 +25,9 @@ public sealed partial class AttachmentItemViewModel : ObservableObject
 
     public Asset Asset { get; }
 
-    public string FileName => Asset.FileName;
+    public string FileName => Asset.FileName.Value;
 
-    public string? SizeText => Asset.SizeText;
+    public string? SizeText => Asset.SizeText?.Value;
 
     [ObservableProperty]
     public partial AttachmentStatus? Status { get; set; }
@@ -40,7 +41,7 @@ public sealed partial class AttachmentItemViewModel : ObservableObject
     [ObservableProperty]
     public partial bool IsDownloaded { get; set; }
 
-    private string? _localPath;
+    private FilePathBrand? _localPath;
 
     public AttachmentItemViewModel(Asset asset, AssetDownloadService assetDownloadService, SourceId source)
     {
@@ -49,17 +50,17 @@ public sealed partial class AttachmentItemViewModel : ObservableObject
         _source = source;
 
         // Initial state: if Asset already has a LocalPath, it's downloaded.
-        if (!string.IsNullOrEmpty(asset.LocalPath) && File.Exists(asset.LocalPath))
+        if (asset.LocalPath is { } localPath && File.Exists(localPath.Primitive.Value))
         {
             IsDownloaded = true;
-            _localPath = asset.LocalPath;
+            _localPath = localPath;
         }
     }
 
     [RelayCommand]
     public async Task BrowseAsync()
     {
-        var url = Asset.RawUrl ?? Asset.Url;
+        var url = Asset.RawUrl?.Value ?? Asset.Url?.ToString();
         if (!string.IsNullOrEmpty(url))
         {
             await Microsoft.Maui.ApplicationModel.Launcher.Default.OpenAsync(url);
@@ -69,17 +70,17 @@ public sealed partial class AttachmentItemViewModel : ObservableObject
     [RelayCommand]
     public async Task RevealAsync()
     {
-        if (string.IsNullOrEmpty(_localPath) || !File.Exists(_localPath)) return;
+        if (_localPath is not { } localPath || !File.Exists(localPath.Primitive.Value)) return;
 
         try
         {
             // Platform-specific reveal (Explorer /select on Windows, open folder elsewhere)
             // lives behind IFileRevealService — no ad hoc #if WINDOWS at this call site.
-            await FileRevealService.Current.RevealAsync(_localPath);
+            await FileRevealService.Current.RevealAsync(localPath);
         }
         catch (Exception ex)
         {
-            InteractionLogger.Mark("AttachmentItem.RevealFailed", "E", new { FileName, Error = ex.Message });
+            InteractionLogger.Mark(PlainString.From("AttachmentItem.RevealFailed"), PlainString.From("E"), new { FileName, Error = ex.Message });
         }
     }
 
@@ -88,35 +89,35 @@ public sealed partial class AttachmentItemViewModel : ObservableObject
     [RelayCommand]
     public async Task ResolveAsync()
     {
-        using var _ = TraceScope.Begin("ResolveCommand", new { FileName });
+        using var _ = TraceScope.Begin(PlainString.From("ResolveCommand"), new { FileName });
         IsResolving = true;
         StatusMessage = "جارٍ التحميل...";
         try
         {
             var resolution = await _assetDownloadService.ResolveAsync(_source, Asset);
             Status = resolution.Status;
-            StatusMessage = resolution.Message ?? resolution.LocalPath ?? resolution.Url;
+            StatusMessage = resolution.Message?.Primitive.Value ?? resolution.LocalPath?.Primitive.Value ?? resolution.Url?.ToString();
 
             // Actually act on the resolution: open the URL or the downloaded file.
-            if (resolution.Status == AttachmentStatus.ReadyUrl && !string.IsNullOrEmpty(resolution.Url))
+            if (resolution.Status == AttachmentStatus.ReadyUrl && resolution.Url is { } readyUrl)
             {
-                await Microsoft.Maui.ApplicationModel.Launcher.Default.OpenAsync(resolution.Url);
+                await Microsoft.Maui.ApplicationModel.Launcher.Default.OpenAsync(readyUrl.ToString());
             }
-            else if (resolution.Status == AttachmentStatus.Downloaded && !string.IsNullOrEmpty(resolution.LocalPath))
+            else if (resolution.Status == AttachmentStatus.Downloaded && resolution.LocalPath is { } localPath)
             {
                 IsDownloaded = true;
-                _localPath = resolution.LocalPath;
+                _localPath = localPath;
 
                 // On Windows, we can open the file directly.
                 await Microsoft.Maui.ApplicationModel.Launcher.Default.OpenAsync(new Microsoft.Maui.ApplicationModel.OpenFileRequest
                 {
-                    File = new Microsoft.Maui.Storage.ReadOnlyFile(resolution.LocalPath)
+                    File = new Microsoft.Maui.Storage.ReadOnlyFile(localPath.Primitive.Value)
                 });
             }
-            else if (resolution.Status == AttachmentStatus.ManualDownloadRequired && !string.IsNullOrEmpty(Asset.RawUrl))
+            else if (resolution.Status == AttachmentStatus.ManualDownloadRequired && Asset.RawUrl is { } rawUrl)
             {
                 // If manual download is required, we still want to help the user by opening the link.
-                await Microsoft.Maui.ApplicationModel.Launcher.Default.OpenAsync(Asset.RawUrl);
+                await Microsoft.Maui.ApplicationModel.Launcher.Default.OpenAsync(rawUrl.Value);
             }
         }
         catch (Exception ex)
@@ -228,52 +229,52 @@ public sealed partial class ProjectDetailsViewModel : ObservableObject
 
     public EnrichmentStatus EnrichmentStatus => Details?.EnrichmentStatus ?? EnrichmentStatus.Pending;
 
-    public string EnrichmentBadgeText => EnrichmentBadgeStyle.GetText(EnrichmentStatus);
+    public string EnrichmentBadgeText => EnrichmentBadgeStyle.GetText(EnrichmentStatus).Value;
 
-    public string EnrichmentBadgeBackground => EnrichmentBadgeStyle.GetBackgroundHex(EnrichmentStatus);
+    public string EnrichmentBadgeBackground => EnrichmentBadgeStyle.GetBackgroundHex(EnrichmentStatus).Value;
 
-    public string EnrichmentBadgeForeground => EnrichmentBadgeStyle.GetForegroundHex(EnrichmentStatus);
+    public string EnrichmentBadgeForeground => EnrichmentBadgeStyle.GetForegroundHex(EnrichmentStatus).Value;
 
     public AppIconGlyph EnrichmentBadgeIcon => EnrichmentBadgeStyle.GetIcon(EnrichmentStatus);
 
     /// <summary>Formatted budget with the project source's currency suffix (e.g., "2,500 - 5,500" + suffix).</summary>
-    public string Budget => Details?.Budget is not null ? BudgetFormatter.Format(
-                Details.Budget,
-                MostaqlK.Core.Sources.SourceRegistryProvider.DescriptorFor(Details.Source)?.CurrencySuffix ?? string.Empty,
+    public string Budget => Details?.Budget is { } rawBudget ? BudgetFormatter.Format(
+                rawBudget.AsPlain(),
+                MostaqlK.Core.Sources.SourceRegistryProvider.DescriptorFor(Details.Source)?.CurrencySuffix.AsPlain() ?? PlainString.Empty,
                 MostaqlK.Core.Sources.SourceRegistryProvider.DescriptorFor(Details.Source)?.CurrencyPlacement
-                    ?? MostaqlK.Core.Sources.CurrencyPlacement.Suffix) : "—";
+                    ?? MostaqlK.Core.Sources.CurrencyPlacement.Suffix).Value : "—";
 
     /// <summary>Formatted delivery duration in canonical Arabic plural form.</summary>
-    public string Duration => Details?.DeliveryDays is int days ? ArabicRelativeTime.Days(days) : "—";
+    public string Duration => Details?.DeliveryDays is { } days ? ArabicRelativeTime.Days(days).Value : "—";
 
     /// <summary>Relative publish time computed dynamically from discovered timestamp.</summary>
-    public string PublishTimeText => Details is not null ? ArabicRelativeTime.Since(Details.DiscoveredAt) : "—";
+    public string PublishTimeText => Details is not null ? ArabicRelativeTime.Since(Details.DiscoveredAt).Value : "—";
 
     /// <summary>Formatted proposal count in canonical Arabic plural form.</summary>
-    public string ProposalCountText => Details is not null ? ArabicProposalParser.Format(Details.ProposalCount) : "—";
+    public string ProposalCountText => Details is not null ? ArabicProposalParser.Format(Details.ProposalCount).Value : "—";
 
     /// <summary>Owner name or fallback.</summary>
-    public string OwnerName => !string.IsNullOrWhiteSpace(Details?.Owner?.Name) ? Details.Owner.Name : "—";
+    public string OwnerName => Details?.Owner?.Name is { } name && !name.IsNullOrWhiteSpace ? name.Value : "—";
 
     /// <summary>Owner registration date or fallback.</summary>
-    public string OwnerRegisteredAt => !string.IsNullOrWhiteSpace(Details?.Owner?.RegisteredAt) ? Details.Owner.RegisteredAt : "—";
+    public string OwnerRegisteredAt => Details?.Owner?.RegisteredAt is { } reg ? reg.Value : "—";
 
     /// <summary>Formatted owner hiring rate (e.g., "50%", "6.25%" or "لم يحسب بعد").</summary>
-    public string OwnerHiringRateText => Details?.Owner?.HiringRatePercent is double rate
-        ? $"{rate.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture)}%"
+    public string OwnerHiringRateText => Details?.Owner?.HiringRatePercent is { } rate
+        ? $"{rate.Value.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture)}%"
         : "لم يحسب بعد";
 
     /// <summary>Owner open projects count or fallback.</summary>
-    public string OwnerOpenProjectsText => Details?.Owner?.OpenProjectsCount is int count ? count.ToString() : "0";
+    public string OwnerOpenProjectsText => Details?.Owner?.OpenProjectsCount is { } count ? count.Value.ToString() : "0";
 
     /// <summary>Owner in-progress projects count or fallback.</summary>
-    public string OwnerInProgressProjectsText => Details?.Owner?.InProgressProjectsCount is int count ? count.ToString() : "0";
+    public string OwnerInProgressProjectsText => Details?.Owner?.InProgressProjectsCount is { } count ? count.Value.ToString() : "0";
 
     /// <summary>Owner ongoing communications count or fallback.</summary>
-    public string OwnerOngoingCommunicationsText => Details?.Owner?.OngoingCommunicationsCount is int count ? count.ToString() : "0";
+    public string OwnerOngoingCommunicationsText => Details?.Owner?.OngoingCommunicationsCount is { } count ? count.Value.ToString() : "0";
 
     /// <summary>Owner completed projects count or fallback.</summary>
-    public string OwnerCompletedProjectsText => Details?.Owner?.CompletedProjectsCount is int count ? count.ToString() : "0";
+    public string OwnerCompletedProjectsText => Details?.Owner?.CompletedProjectsCount is { } count ? count.Value.ToString() : "0";
 
     // -----------------------------------------------------------------
     // v3 details header / decision strip / owner card / description clamp
@@ -281,7 +282,7 @@ public sealed partial class ProjectDetailsViewModel : ObservableObject
     // -----------------------------------------------------------------
 
     /// <summary>The active source's Arabic display name, for the header caption chip (from the descriptor, never a literal).</summary>
-    public string SourceNameAr => SourceDescriptor?.DisplayNameAr ?? string.Empty;
+    public string SourceNameAr => SourceDescriptor?.DisplayNameAr.Value ?? string.Empty;
 
     /// <summary>
     /// Header CTA copy: the mockup's "عرض في {المنصة}" names the PROJECT's own source, not whatever
@@ -300,7 +301,7 @@ public sealed partial class ProjectDetailsViewModel : ObservableObject
     /// </summary>
     public string DiscoveredAtText => Details is null
         ? string.Empty
-        : $"{Details.DiscoveredAt.DateTime:dd} {ArabicMonth(Details.DiscoveredAt.Month)} {Details.DiscoveredAt.DateTime:yyyy HH:mm}";
+        : $"{Details.DiscoveredAt.Primitive.Value.DateTime:dd} {ArabicMonth(Details.DiscoveredAt.Primitive.Value.Month)} {Details.DiscoveredAt.Primitive.Value.DateTime:yyyy HH:mm}";
 
     private static string ArabicMonth(int month) => month is >= 1 and <= 12
         ? MonthNamesAr[month - 1]
@@ -317,14 +318,23 @@ public sealed partial class ProjectDetailsViewModel : ObservableObject
     /// strip must isolate in <c>FlowDirection=LeftToRight</c>; an Arabic currency stays in the RTL flow.
     /// Pure function of descriptor data (reuses <see cref="DetailSchemaRenderer.MoneyNeedsLtr"/>).
     /// </summary>
-    public bool BudgetIsMoney => Details is not null && DetailSchemaRenderer.MoneyNeedsLtr(SourceDescriptor?.CurrencySuffix);
+    public bool BudgetIsMoney => Details is not null && DetailSchemaRenderer.MoneyNeedsLtr(SourceDescriptor?.CurrencySuffix ?? PlainString.Empty).Value;
 
     /// <summary>
     /// The DECISION STRIP facts (الميزانية · مدة التسليم · العروض المقدمة · الحالة · نُشر), in the fixed
     /// approved order. Each entry is emitted ONLY when its underlying value is present, so a source that
     /// does not carry one of the fields simply shows fewer facts — never a placeholder, never a branch.
     /// </summary>
-    public IReadOnlyList<DecisionFact> DecisionFacts { get; private set; } = [];
+    // boundary: positional record properties are bound directly by XAML {Binding} in the details layouts.
+    public sealed record DetailMetaRowBinding(string Key, string Section, int Order, string LabelAr, string Value, bool IsMoney);
+
+    // boundary: positional record properties are bound directly by XAML {Binding} in the details layouts.
+    public sealed record DetailSectionGroupBinding(string Section, string HeaderAr, IReadOnlyList<DetailMetaRowBinding> Rows);
+
+    // boundary: positional record properties are bound directly by XAML {Binding} in the details layouts.
+    public sealed record DecisionFactBinding(string Key, string LabelAr, string Value, bool IsMoney, bool IsAccent, int Column = 0);
+
+    public IReadOnlyList<DecisionFactBinding> DecisionFacts { get; private set; } = [];
 
     /// <summary>Whether the decision strip has any fact to render (drives the strip + its divider visibility).</summary>
     public bool HasDecisionFacts => DecisionFacts.Count > 0;
@@ -334,15 +344,15 @@ public sealed partial class ProjectDetailsViewModel : ObservableObject
     /// registration-date fields (which the card renders as the identity line). Absent fields never appear,
     /// so nafezly (name-only owner schema) renders an owner card with no stat cells.
     /// </summary>
-    public IReadOnlyList<DetailMetaRow> OwnerStats { get; private set; } = [];
+    public IReadOnlyList<DetailMetaRowBinding> OwnerStats { get; private set; } = [];
 
     /// <summary>Whether the owner card has any inline stat cell to render.</summary>
     public bool HasOwnerStats => OwnerStats.Count > 0;
 
     /// <summary>Whether the owner card renders at all — true when the project carries any owner data.</summary>
     public bool ShowOwnerCard =>
-        !string.IsNullOrWhiteSpace(Details?.Owner?.Name)
-        || !string.IsNullOrWhiteSpace(Details?.Owner?.RegisteredAt)
+        (Details?.Owner?.Name is { } ownerName && !ownerName.IsNullOrWhiteSpace)
+        || Details?.Owner?.RegisteredAt is not null
         || OwnerStats.Count > 0;
 
     /// <summary>First letters of the owner's name for the brand-avatar (two-word names give two letters).</summary>
@@ -350,7 +360,7 @@ public sealed partial class ProjectDetailsViewModel : ObservableObject
     {
         get
         {
-            var name = Details?.Owner?.Name;
+            var name = Details?.Owner?.Name.Value;
             if (string.IsNullOrWhiteSpace(name))
             {
                 return string.Empty;
@@ -367,13 +377,13 @@ public sealed partial class ProjectDetailsViewModel : ObservableObject
     }
 
     /// <summary>Owner sub-line (member-since, as scraped). No country field exists, so none is invented.</summary>
-    public string OwnerSubLine => Details?.Owner?.RegisteredAt ?? string.Empty;
+    public string OwnerSubLine => Details?.Owner?.RegisteredAt?.Value ?? string.Empty;
 
     /// <summary>Whether the owner sub-line has data to show.</summary>
-    public bool HasOwnerSub => !string.IsNullOrWhiteSpace(Details?.Owner?.RegisteredAt);
+    public bool HasOwnerSub => Details?.Owner?.RegisteredAt is not null;
 
     /// <summary>Whether the project carries any description text (drives the الوصف section).</summary>
-    public bool HasDescription => !string.IsNullOrWhiteSpace(Details?.Description);
+    public bool HasDescription => Details?.Description is { } desc && !desc.IsNullOrWhiteSpace;
 
     /// <summary>Line-break mode for the description: truncated when clamped, wrapping when expanded.</summary>
     public LineBreakMode DescriptionLineBreakMode => IsDescriptionExpanded ? LineBreakMode.WordWrap : LineBreakMode.TailTruncation;
@@ -383,7 +393,7 @@ public sealed partial class ProjectDetailsViewModel : ObservableObject
 
     /// <summary>The toggle only appears when there is a description long enough that clamping actually hides text.</summary>
     public bool ShowDescriptionToggle =>
-        HasDescription && (IsDescriptionExpanded || LooksLongEnoughToClamp(Details!.Description));
+        HasDescription && (IsDescriptionExpanded || (NonEmptyString.TryFrom(Details!.Description, out var nonEmptyDesc) && LooksLongEnoughToClamp(nonEmptyDesc).Value));
 
     /// <summary>Toggle caption: "عرض المزيد" while clamped, "عرض أقل" while expanded.</summary>
     public string DescriptionToggleText => IsDescriptionExpanded ? "عرض أقل" : "عرض المزيد";
@@ -393,8 +403,8 @@ public sealed partial class ProjectDetailsViewModel : ObservableObject
     /// Approximate by character run + explicit line breaks; a false positive only shows a harmless
     /// "عرض المزيد" that reveals the same short text.
     /// </summary>
-    private static bool LooksLongEnoughToClamp(string text) =>
-        text.Length > 220 || text.Split('\n').Count(l => l.Trim().Length > 0) >= 3;
+    private static PlainBool LooksLongEnoughToClamp(NonEmptyString text) =>
+        PlainBool.From(text.Value.Length > 220 || text.Value.Split('\n').Count(l => l.Trim().Length > 0) >= 3);
 
     [RelayCommand]
     private void ToggleDescription() => IsDescriptionExpanded = !IsDescriptionExpanded;
@@ -416,12 +426,12 @@ public sealed partial class ProjectDetailsViewModel : ObservableObject
 
         var identity = new SourceProjectId(details.Source, details.ProjectId);
         _store.ApplyOptimisticRead(identity.Source, identity.ProjectId);
-        DeferredPreferences.Enqueue($"read:{identity.Source.ToString()}:{identity.ProjectId}", async () =>
+        DeferredPreferences.Enqueue(NonEmptyString.From(PlainString.From($"read:{identity.Source.ToString()}:{identity.ProjectId.Primitive.Value}")), async () =>
         {
             var result = await _projectRepository.MarkAsReadAsync(identity);
-            if (!result.IsOk)
+            if (!result.IsOk.Value)
             {
-                InteractionLogger.Fault("ProjectDetailsViewModel.MarkAsRead", new InvalidOperationException(result.Error.InternalMessage));
+                InteractionLogger.Fault(PlainString.From("ProjectDetailsViewModel.MarkAsRead"), new InvalidOperationException(result.Error.InternalMessage.Value));
             }
         });
 
@@ -440,7 +450,7 @@ public sealed partial class ProjectDetailsViewModel : ObservableObject
     /// <see cref="SourceCapabilities.HasExecutorInfo"/> holds AND the project carries an executor name.
     /// Empty ⇒ no section is rendered (never an empty header).
     /// </summary>
-    public IReadOnlyList<DetailSectionGroup> MetaSections { get; private set; } = [];
+    public IReadOnlyList<DetailSectionGroupBinding> MetaSections { get; private set; } = [];
 
     /// <summary>
     /// The Windows details layout's generic schema block: every <see cref="MetaSections"/> group EXCEPT
@@ -450,7 +460,7 @@ public sealed partial class ProjectDetailsViewModel : ObservableObject
     /// rendering the full <see cref="MetaSections"/>; this filter is by section id (schema data), never a
     /// source id.
     /// </summary>
-    public IReadOnlyList<DetailSectionGroup> SchemaSections { get; private set; } = [];
+    public IReadOnlyList<DetailSectionGroupBinding> SchemaSections { get; private set; } = [];
 
     /// <summary>Whether any generic schema section (nafezly's executor block, etc.) is present.</summary>
     public bool HasSchemaSections => SchemaSections.Count > 0;
@@ -461,11 +471,11 @@ public sealed partial class ProjectDetailsViewModel : ObservableObject
     /// The layout binds section visibility to this so an absent capability never renders empty.
     /// </summary>
     public bool ShowExecutorSection =>
-        SourceDescriptor?.Capabilities.HasExecutorInfo == true
-        && !string.IsNullOrWhiteSpace(Details?.ExecutorName);
+        SourceDescriptor?.Capabilities.HasExecutorInfo.Value == true
+        && Details?.ExecutorName is not null;
 
     /// <summary>The executor name for the gated block (only meaningful when <see cref="ShowExecutorSection"/>).</summary>
-    public string ExecutorName => Details?.ExecutorName ?? string.Empty;
+    public string ExecutorName => Details?.ExecutorName?.Value ?? string.Empty;
 
     /// <summary>
     /// §9 retry affordance: shown only on a project whose enrichment failed (reachable-but-gated page).
@@ -519,12 +529,12 @@ public sealed partial class ProjectDetailsViewModel : ObservableObject
     [RelayCommand]
     public async Task OpenOnSourceAsync()
     {
-        var url = Details?.Url;
+        var url = Details?.Url.ToString();
         if (string.IsNullOrWhiteSpace(url))
         {
-            if (Details?.ProjectId > 0)
+            if (Details is { } d && d.ProjectId.Primitive.Value > 0)
             {
-                url = MostaqlK.Core.Sources.SourceRegistryProvider.DescriptorFor(Details.Source)?.BuildProjectUrl(Details.ProjectId) ?? string.Empty;
+                url = MostaqlK.Core.Sources.SourceRegistryProvider.DescriptorFor(d.Source)?.BuildProjectUrl(d.ProjectId).ToString() ?? string.Empty;
             }
             else
             {
@@ -538,7 +548,7 @@ public sealed partial class ProjectDetailsViewModel : ObservableObject
         }
         catch (Exception ex)
         {
-            MostaqlK.Services.Diagnostics.InteractionLogger.Fault("ProjectDetailsViewModel.OpenOnSourceAsync", ex);
+            MostaqlK.Services.Diagnostics.InteractionLogger.Fault(PlainString.From("ProjectDetailsViewModel.OpenOnSourceAsync"), ex);
         }
     }
 
@@ -584,11 +594,11 @@ public sealed partial class ProjectDetailsViewModel : ObservableObject
                 return;
             }
 
-            if (!result.IsOk)
+            if (!result.IsOk.Value)
             {
                 // Broken state WITH navigation already done — honest error + retry, not a spinner block.
                 HasError = true;
-                ErrorMessage = result.Error.ExternalMessage;
+                ErrorMessage = result.Error.ExternalMessage.Value;
                 return;
             }
 
@@ -642,14 +652,14 @@ public sealed partial class ProjectDetailsViewModel : ObservableObject
     private async Task LoadBiddersAsync(SourceProjectId projectId)
     {
         Bidders.Clear();
-        if (SourceDescriptor?.Capabilities.HasBidderRows != true)
+        if (SourceDescriptor?.Capabilities.HasBidderRows.Value != true)
         {
             OnPropertyChanged(nameof(HasBidders));
             return;
         }
 
         var rows = await _bidderRepository.GetForProjectAsync(projectId.Source, projectId.ProjectId);
-        if (rows.IsOk)
+        if (rows.IsOk.Value)
         {
             foreach (var bidder in rows.Value)
             {
@@ -745,8 +755,18 @@ public sealed partial class ProjectDetailsViewModel : ObservableObject
             .GroupBy(r => r.Section)
             .Select(g => new DetailSectionGroup(
                 g.Key,
-                DetailSchemaRenderer.SectionTitleAr(g.Key),
-                g.OrderBy(r => r.Order).ToList()))
+                NonEmptyString.From(DetailSchemaRenderer.SectionTitleAr(PlainString.From(g.Key.ToString()))),
+                g.OrderBy(r => r.Order.Value).ToList()))
+            .Select(g => new DetailSectionGroupBinding(
+                g.Section.ToString(),
+                g.HeaderAr.Value,
+                g.Rows.Select(r => new DetailMetaRowBinding(
+                    r.Key.ToString(),
+                    r.Section.ToString(),
+                    r.Order.Value,
+                    r.LabelAr.Value,
+                    r.Value.Value,
+                    r.IsMoney.Value)).ToList()))
             .ToList();
 
         // Windows renders the project + owner sections specially (decision strip / owner card);
@@ -783,34 +803,65 @@ public sealed partial class ProjectDetailsViewModel : ObservableObject
         var facts = new List<DecisionFact>();
         if (Details is { } d)
         {
-            if (!string.IsNullOrWhiteSpace(d.Budget))
+            if (d.Budget is not null && NonEmptyString.TryFrom(PlainString.From(Budget), out var budgetText))
             {
-                facts.Add(new DecisionFact("budget", "الميزانية", Budget, BudgetIsMoney, IsAccent: true));
+                facts.Add(new DecisionFact(
+                    FieldKey.From(PlainString.From("budget")),
+                    NonEmptyString.From(PlainString.From("الميزانية")),
+                    budgetText,
+                    PlainBool.From(BudgetIsMoney),
+                    PlainBool.True));
             }
 
-            if (d.DeliveryDays is not null)
+            if (d.DeliveryDays is not null && NonEmptyString.TryFrom(PlainString.From(Duration), out var durationText))
             {
-                facts.Add(new DecisionFact("duration", "مدة التسليم", Duration, IsMoney: false, IsAccent: false));
+                facts.Add(new DecisionFact(
+                    FieldKey.From(PlainString.From("duration")),
+                    NonEmptyString.From(PlainString.From("مدة التسليم")),
+                    durationText,
+                    PlainBool.False,
+                    PlainBool.False));
             }
 
-            if (d.ProposalCount > 0)
+            if (d.ProposalCount.Primitive.Value > 0)
             {
-                facts.Add(new DecisionFact("proposals", "العروض المقدمة", d.ProposalCount.ToString(System.Globalization.CultureInfo.InvariantCulture), IsMoney: false, IsAccent: false));
+                facts.Add(new DecisionFact(
+                    FieldKey.From(PlainString.From("proposals")),
+                    NonEmptyString.From(PlainString.From("العروض المقدمة")),
+                    NonEmptyString.From(PlainString.From(d.ProposalCount.Primitive.Value.ToString(System.Globalization.CultureInfo.InvariantCulture))),
+                    PlainBool.False,
+                    PlainBool.False));
             }
 
-            if (!string.IsNullOrWhiteSpace(d.ProjectStatus))
+            if (d.ProjectStatus is { } status && NonEmptyString.TryFrom(PlainString.From(status.Value), out var statusText))
             {
-                facts.Add(new DecisionFact("status", "الحالة", d.ProjectStatus, IsMoney: false, IsAccent: true));
+                facts.Add(new DecisionFact(
+                    FieldKey.From(PlainString.From("status")),
+                    NonEmptyString.From(PlainString.From("الحالة")),
+                    statusText,
+                    PlainBool.False,
+                    PlainBool.True));
             }
 
-            if (d.DiscoveredAt != default)
+            if (d.DiscoveredAt != default && NonEmptyString.TryFrom(PlainString.From(PublishTimeText), out var publishText))
             {
-                facts.Add(new DecisionFact("published", "نُشر", PublishTimeText, IsMoney: false, IsAccent: false));
+                facts.Add(new DecisionFact(
+                    FieldKey.From(PlainString.From("published")),
+                    NonEmptyString.From(PlainString.From("نُشر")),
+                    publishText,
+                    PlainBool.False,
+                    PlainBool.False));
             }
         }
 
         DecisionFacts = facts
-            .Select((fact, index) => fact with { Column = index })
+            .Select((fact, index) => new DecisionFactBinding(
+                fact.Key.ToString(),
+                fact.LabelAr.Value,
+                fact.Value.Value,
+                fact.IsMoney.Value,
+                fact.IsAccent.Value,
+                index))
             .ToList();
         OnPropertyChanged(nameof(DecisionFacts));
         OnPropertyChanged(nameof(HasDecisionFacts));
@@ -819,13 +870,13 @@ public sealed partial class ProjectDetailsViewModel : ObservableObject
     /// <summary>Resets the transient UI state (description clamp) whenever a fresh project is loaded.</summary>
     private void ResetDescriptionState() => IsDescriptionExpanded = false;
 
-    public void SetError(string message)
+    public void SetError(PlainString message)
     {
         Details = null;
         Skills.Clear();
         Attachments.Clear();
         HasError = true;
-        ErrorMessage = message;
+        ErrorMessage = message.Value;
         IsLoading = false;
         OnPropertyChanged(nameof(ShowDetails));
     }

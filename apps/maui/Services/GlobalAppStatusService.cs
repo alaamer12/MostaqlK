@@ -2,6 +2,7 @@ using CommunityToolkit.Mvvm.ComponentModel;
 using MostaqlK.Core.Sources;
 using MostaqlK.Services.Pipeline;
 using MostaqlK.Types.Brands;
+using MostaqlK.Types.Primitives;
 
 namespace MostaqlK.Services;
 
@@ -120,25 +121,29 @@ public sealed partial class GlobalAppStatusService : ObservableObject
     // --- Cross-source aggregates (tray) ---
 
     /// <summary>Any source scanning right now.</summary>
-    public bool AnyScanning
+    public PlainBool AnyScanning
     {
         get
         {
             lock (_gate)
             {
-                return _statuses.Count == 0 ? _active.IsScanning : _statuses.Values.Any(s => s.IsScanning);
+                return _statuses.Count == 0
+                    ? _active.IsScanning
+                    : PlainBool.From(_statuses.Values.Any(s => s.IsScanning.Value));
             }
         }
     }
 
     /// <summary>Any source whose last scan attempt failed.</summary>
-    public bool AnyScanFailed
+    public PlainBool AnyScanFailed
     {
         get
         {
             lock (_gate)
             {
-                return _statuses.Count == 0 ? _active.LastScanFailed : _statuses.Values.Any(s => s.LastScanFailed);
+                return _statuses.Count == 0
+                    ? _active.LastScanFailed
+                    : PlainBool.From(_statuses.Values.Any(s => s.LastScanFailed.Value));
             }
         }
     }
@@ -169,7 +174,7 @@ public sealed partial class GlobalAppStatusService : ObservableObject
         }
         catch (Exception ex)
         {
-            MostaqlK.Services.Diagnostics.InteractionLogger.Fault("GlobalAppStatusService.OnPropertyChanged.DispatchFailed", ex);
+            MostaqlK.Services.Diagnostics.InteractionLogger.Fault(PlainString.From("GlobalAppStatusService.OnPropertyChanged.DispatchFailed"), ex);
         }
     }
 
@@ -180,43 +185,45 @@ public sealed partial class GlobalAppStatusService : ObservableObject
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(UnreadNotificationCountText))]
-    public partial int UnreadNotificationCount { get; set; }
+    public partial NonNegativeInt UnreadNotificationCount { get; set; } = NonNegativeInt.Zero;
 
-    public string UnreadNotificationCountText => UnreadNotificationCount.ToString();
+    public NonEmptyString UnreadNotificationCountText =>
+        NonEmptyString.From(PlainString.From(UnreadNotificationCount.Value.ToString()));
 
-    public void IncrementUnreadNotificationCount(int by = 1)
+    public void IncrementUnreadNotificationCount(PositiveInt? by = null)
     {
-        UnreadNotificationCount += by;
+        var delta = by ?? PositiveInt.From(PlainInt.From(1));
+        UnreadNotificationCount = NonNegativeInt.From(PlainInt.From(UnreadNotificationCount.Value + delta.Value));
     }
 
     public void ResetUnreadNotificationCount()
     {
-        UnreadNotificationCount = 0;
+        UnreadNotificationCount = NonNegativeInt.Zero;
     }
 
     // --- Active-source projection (get/set pass through; notifications re-raised) ---
 
-    public int ProjectsAddedTodayCount
+    public NonNegativeInt ProjectsAddedTodayCount
     {
         get => _active.ProjectsAddedTodayCount;
         set => _active.ProjectsAddedTodayCount = value;
     }
 
-    public string ProjectsAddedTodayText => _active.ProjectsAddedTodayText;
+    public NonEmptyString ProjectsAddedTodayText => _active.ProjectsAddedTodayText;
 
-    public double DiscoveryProgress
+    public UnitIntervalDouble DiscoveryProgress
     {
         get => _active.DiscoveryProgress;
         set => _active.DiscoveryProgress = value;
     }
 
-    public double QueuePressure
+    public UnitIntervalDouble QueuePressure
     {
         get => _active.QueuePressure;
         set => _active.QueuePressure = value;
     }
 
-    public double EnrichmentActivity
+    public UnitIntervalDouble EnrichmentActivity
     {
         get => _active.EnrichmentActivity;
         set => _active.EnrichmentActivity = value;
@@ -226,86 +233,92 @@ public sealed partial class GlobalAppStatusService : ObservableObject
 
     public WorkerTelemetry[] Workers => _active.Workers;
 
-    public int QueueCapacity
+    public PositiveInt QueueCapacity
     {
         get => _active.QueueCapacity;
         set => _active.QueueCapacity = value;
     }
 
-    public int QueueCount => _active.QueueCount;
+    public NonNegativeInt QueueCount => _active.QueueCount;
 
-    public int ProjectsDiscoveredCount => _active.ProjectsDiscoveredCount;
+    public NonNegativeInt ProjectsDiscoveredCount => _active.ProjectsDiscoveredCount;
 
-    public DateTimeOffset? LastScanCompletedAt => _active.LastScanCompletedAt;
+    public UtcTimestamp? LastScanCompletedAt => _active.LastScanCompletedAt;
 
-    public int ScanIntervalSeconds => _active.ScanIntervalSeconds;
+    public PollIntervalSeconds ScanIntervalSeconds => _active.ScanIntervalSeconds;
 
-    public bool IsScanning => _active.IsScanning;
+    public PlainBool IsScanning => _active.IsScanning;
 
-    public DateTimeOffset? LastScanAttemptedAt => _active.LastScanAttemptedAt;
+    public UtcTimestamp? LastScanAttemptedAt => _active.LastScanAttemptedAt;
 
-    public int ScanAttemptCount => _active.ScanAttemptCount;
+    public NonNegativeInt ScanAttemptCount => _active.ScanAttemptCount;
 
-    public int LastScanSeenCount => _active.LastScanSeenCount;
+    public NonNegativeInt LastScanSeenCount => _active.LastScanSeenCount;
 
-    public int LastScanNewCount => _active.LastScanNewCount;
+    public NonNegativeInt LastScanNewCount => _active.LastScanNewCount;
 
-    public bool LastScanFailed => _active.LastScanFailed;
+    public PlainBool LastScanFailed => _active.LastScanFailed;
 
-    public string ConnectionText => _active.ConnectionText;
+    public NonEmptyString ConnectionText => _active.ConnectionText;
 
-    public bool IsConnectionHealthy => _active.IsConnectionHealthy;
+    public PlainBool IsConnectionHealthy => _active.IsConnectionHealthy;
 
-    public string? LastScanErrorCode => _active.LastScanErrorCode;
+    public NonEmptyString? LastScanErrorCode => _active.LastScanErrorCode;
 
-    public string? LastScanErrorMessage => _active.LastScanErrorMessage;
+    public NonEmptyString? LastScanErrorMessage => _active.LastScanErrorMessage;
 
-    public string? LastScanFixMessage => _active.LastScanFixMessage;
+    public NonEmptyString? LastScanFixMessage => _active.LastScanFixMessage;
 
-    public double OldestQueuedItemSeconds => _active.OldestQueuedItemSeconds;
+    public NonNegativeDouble OldestQueuedItemSeconds => _active.OldestQueuedItemSeconds;
 
-    public double AverageQueueWaitSeconds => _active.AverageQueueWaitSeconds;
+    public NonNegativeDouble AverageQueueWaitSeconds => _active.AverageQueueWaitSeconds;
 
-    public bool IsSnapshotActive => _active.IsSnapshotActive;
+    public PlainBool IsSnapshotActive => _active.IsSnapshotActive;
 
     // The pipeline components write their own SourcePipelineStatus now; these remain for any
     // non-pipeline caller and forward to the active source.
 
     public void NotifyScanFailed(Core.DomainError error) => _active.NotifyScanFailed(error);
 
-    public void NotifyScanSucceeded(int seenCount, int newCount) => _active.NotifyScanSucceeded(seenCount, newCount);
+    public void NotifyScanSucceeded(NonNegativeInt seenCount, NonNegativeInt newCount) =>
+        _active.NotifyScanSucceeded(seenCount, newCount);
 
-    public void UpdateWorkerState(int index, WorkerState state) => _active.UpdateWorkerState(index, state);
+    public void UpdateWorkerState(NonNegativeInt index, WorkerState state) =>
+        _active.UpdateWorkerState(index, state);
 
-    public void NotifyProjectDiscovered(SourceProjectId projectId, string title = "") => _active.NotifyProjectDiscovered(projectId, title);
+    public void NotifyProjectDiscovered(SourceProjectId projectId, PlainString? title = null) =>
+        _active.NotifyProjectDiscovered(projectId, title);
 
-    public void NotifyProjectAssignedToWorker(int workerIndex, SourceProjectId projectId, string title = "")
-        => _active.NotifyProjectAssignedToWorker(workerIndex, projectId, title);
+    public void NotifyProjectAssignedToWorker(NonNegativeInt workerIndex, SourceProjectId projectId, PlainString? title = null) =>
+        _active.NotifyProjectAssignedToWorker(workerIndex, projectId, title);
 
-    public void UpdateWorkerProjectTitle(int workerIndex, SourceProjectId projectId, string title)
-        => _active.UpdateWorkerProjectTitle(workerIndex, projectId, title);
+    public void UpdateWorkerProjectTitle(NonNegativeInt workerIndex, SourceProjectId projectId, NonEmptyString title) =>
+        _active.UpdateWorkerProjectTitle(workerIndex, projectId, title);
 
     public void NotifyProjectRemovedFromQueue(SourceProjectId projectId) => _active.NotifyProjectRemovedFromQueue(projectId);
 
-    public void UpdateQueueCount(int count) => _active.UpdateQueueCount(count);
+    public void UpdateQueueCount(NonNegativeInt count) =>
+        _active.UpdateQueueCount(count);
 
-    public string TitleOf(long projectId) => _active.TitleOf(projectId);
+    public PlainString TitleOf(InternalProjectId projectId) =>
+        _active.TitleOf(projectId);
 
     public void IncrementProjectsAddedToday() => _active.IncrementProjectsAddedToday();
 
-    public void SetProjectsAddedToday(int count) => _active.SetProjectsAddedToday(count);
+    public void SetProjectsAddedToday(NonNegativeInt count) =>
+        _active.SetProjectsAddedToday(count);
 
     /// <summary>
     /// Event pass-through: radar/dashboard components subscribe here and receive the active
     /// source's events only; the bridge re-attaches whenever the projection target changes.
     /// </summary>
-    public event Action<int, WorkerState>? WorkerStateChanged;
+    public event Action<NonNegativeInt, WorkerState>? WorkerStateChanged;
 
-    public event Action<long, string>? ProjectDiscovered;
+    public event Action<InternalProjectId, PlainString>? ProjectDiscovered;
 
-    public event Action<int, long, string>? ProjectAssignedToWorker;
+    public event Action<NonNegativeInt, InternalProjectId, PlainString>? ProjectAssignedToWorker;
 
-    public event Action<long>? ProjectRemovedFromQueue;
+    public event Action<InternalProjectId>? ProjectRemovedFromQueue;
 
     private sealed class EventBridge
     {
@@ -330,12 +343,16 @@ public sealed partial class GlobalAppStatusService : ObservableObject
             _status.ProjectRemovedFromQueue -= OnProjectRemovedFromQueue;
         }
 
-        private void OnWorkerStateChanged(int index, WorkerState state) => _owner.WorkerStateChanged?.Invoke(index, state);
+        private void OnWorkerStateChanged(NonNegativeInt index, WorkerState state) =>
+            _owner.WorkerStateChanged?.Invoke(index, state);
 
-        private void OnProjectDiscovered(long id, string title) => _owner.ProjectDiscovered?.Invoke(id, title);
+        private void OnProjectDiscovered(InternalProjectId id, PlainString title) =>
+            _owner.ProjectDiscovered?.Invoke(id, title);
 
-        private void OnProjectAssignedToWorker(int workerIndex, long id, string title) => _owner.ProjectAssignedToWorker?.Invoke(workerIndex, id, title);
+        private void OnProjectAssignedToWorker(NonNegativeInt workerIndex, InternalProjectId id, PlainString title) =>
+            _owner.ProjectAssignedToWorker?.Invoke(workerIndex, id, title);
 
-        private void OnProjectRemovedFromQueue(long id) => _owner.ProjectRemovedFromQueue?.Invoke(id);
+        private void OnProjectRemovedFromQueue(InternalProjectId id) =>
+            _owner.ProjectRemovedFromQueue?.Invoke(id);
     }
 }

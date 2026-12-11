@@ -21,12 +21,12 @@ namespace MostaqlK.Features.Projects.ViewModels;
 /// <param name="Value">The resolved display value. A row is only emitted when this is non-empty.</param>
 /// <param name="IsMoney">True when <paramref name="Value"/> is a currency figure needing LTR isolation.</param>
 public sealed record DetailMetaRow(
-    string Key,
-    string Section,
-    int Order,
-    string LabelAr,
-    string Value,
-    bool IsMoney);
+    FieldKey Key,
+    SectionKey Section,
+    NonNegativeInt Order,
+    NonEmptyString LabelAr,
+    NonEmptyString Value,
+    PlainBool IsMoney);
 
 /// <summary>
 /// A group of <see cref="DetailMetaRow"/>s sharing one <see cref="ISourceDescriptor.SchemaMap"/>
@@ -38,8 +38,8 @@ public sealed record DetailMetaRow(
 /// <param name="HeaderAr">Arabic section header, from <see cref="DetailSchemaRenderer.SectionTitleAr"/>.</param>
 /// <param name="Rows">The section's rows in ascending <see cref="DetailMetaRow.Order"/>.</param>
 public sealed record DetailSectionGroup(
-    string Section,
-    string HeaderAr,
+    SectionKey Section,
+    NonEmptyString HeaderAr,
     IReadOnlyList<DetailMetaRow> Rows);
 
 /// <summary>
@@ -54,7 +54,13 @@ public sealed record DetailSectionGroup(
 /// <param name="Value">The formatted display value.</param>
 /// <param name="IsMoney">True when the value is a Latin-currency figure needing LTR isolation.</param>
 /// <param name="IsAccent">True when the value paints in the positive/state (green) ink rather than plain ink.</param>
-public sealed record DecisionFact(string Key, string LabelAr, string Value, bool IsMoney, bool IsAccent, int Column = 0);
+public sealed record DecisionFact(
+    FieldKey Key,
+    NonEmptyString LabelAr,
+    NonEmptyString Value,
+    PlainBool IsMoney,
+    PlainBool IsAccent,
+    NonNegativeInt Column = default);
 
 /// <summary>
 /// Turns a source's <see cref="ISourceDescriptor.SchemaMap"/> + a <see cref="ProjectDetails"/> into
@@ -78,12 +84,12 @@ public sealed record DecisionFact(string Key, string LabelAr, string Value, bool
 public static class DetailSchemaRenderer
 {
     /// <summary>Keys the host renders as whole sections rather than as label/value rows.</summary>
-    private static readonly HashSet<string> StructuralKeys =
+    private static readonly HashSet<FieldKey> StructuralKeys =
     [
-        FieldKey.Title.ToString(),
-        FieldKey.Description.ToString(),
-        FieldKey.Skills.ToString(),
-        FieldKey.Attachments.ToString(),
+        FieldKey.Title,
+        FieldKey.Description,
+        FieldKey.Skills,
+        FieldKey.Attachments,
     ];
 
     /// <summary>
@@ -92,27 +98,27 @@ public static class DetailSchemaRenderer
     /// the silent <c>_ =&gt; null</c> default this class used to carry is precisely how "a section that
     /// should have rendered" becomes invisible (D57).
     /// </summary>
-    public static Action<string, Exception?>? FaultSink { get; set; }
+    public static Action<DiagnosticMessage, Exception?>? FaultSink { get; set; }
 
     /// <summary>
     /// Localized header for a SchemaMap <c>Section</c> id in <paramref name="language"/> using
     /// <paramref name="dictionary"/> (defaulting to <see cref="LanguageDictionaryService.Default"/>).
     /// Unknown sections fall back to the raw id so a future source's new section never renders blank.
     /// </summary>
-    public static string SectionTitle(
-        string section,
+    public static PlainString SectionTitle(
+        PlainString section,
         LanguageTag language,
         LanguageDictionaryService? dictionary = null)
     {
-        if (Presence.IsBlank(section) || !SectionKey.TryFrom(PlainString.From(section), out SectionKey sectionKey))
+        if (Presence.IsBlank(section).Value || !SectionKey.TryFrom(section, out SectionKey sectionKey))
         {
             return section;
         }
 
         LanguageDictionaryService service = dictionary ?? LanguageDictionaryService.Default;
         LabelKey labelKey = LabelKey.From(PlainString.From($"section.{sectionKey.ToString()}"));
-        string resolved = service.ResolveLabel(labelKey, language);
-        return string.Equals(resolved, labelKey.ToString(), StringComparison.Ordinal)
+        PlainString resolved = service.ResolveLabel(labelKey, language);
+        return string.Equals(resolved.Value, labelKey.ToString(), StringComparison.Ordinal)
             ? section
             : resolved;
     }
@@ -121,7 +127,7 @@ public static class DetailSchemaRenderer
     /// Arabic header for a SchemaMap <c>Section</c> id, used by the host to title a group. Unknown
     /// sections fall back to the raw id so a future source's new section never renders blank.
     /// </summary>
-    public static string SectionTitleAr(string section) =>
+    public static PlainString SectionTitleAr(PlainString section) =>
         SectionTitle(section, LanguageTag.Arabic);
 
     /// <summary>
@@ -130,9 +136,10 @@ public static class DetailSchemaRenderer
     /// ("ر.س") and an empty suffix render fine in the page's RTL flow. Pure function of descriptor
     /// data — no source id consulted (the §7 "descriptor-driven, not a site literal" rule).
     /// </summary>
-    public static bool MoneyNeedsLtr(string? currencySuffix) =>
-        !string.IsNullOrEmpty(currencySuffix)
-        && !currencySuffix.Any(c => c is >= '٠' and <= 'ي' or >= '\u0600' and <= '\u06FF');
+    public static PlainBool MoneyNeedsLtr(PlainString currencySuffix) =>
+        PlainBool.From(
+            !string.IsNullOrEmpty(currencySuffix.Value)
+            && !currencySuffix.Value.Any(c => c is >= '٠' and <= 'ي' or >= '\u0600' and <= '\u06FF'));
 
     /// <summary>
     /// Builds the ordered meta rows for one project against its source descriptor. Rows are returned
@@ -147,19 +154,19 @@ public static class DetailSchemaRenderer
         // ("order within a section by Order") must not depend on the seed's array order alone.
         foreach (var spec in descriptor.SchemaMap.OrderBy(s => s.Order))
         {
-            if (StructuralKeys.Contains(spec.Key))
+            if (StructuralKeys.Contains(spec.TypedKey))
             {
                 continue;
             }
 
             // §7 executor gate, now data: the field says which capability it needs instead of the
             // shared renderer naming a key.
-            if (spec.RequiresExecutorInfo && !descriptor.Capabilities.HasExecutorInfo)
+            if (spec.RequiresExecutorInfo.Value && !descriptor.Capabilities.HasExecutorInfo.Value)
             {
                 continue;
             }
 
-            if (spec.LabelAr is null || spec.Resolve is null)
+            if (spec.LabelAr is not { } labelAr || spec.Resolve is null)
             {
                 // A declared field with no label or no retrieval is a bug in the source's own map, and
                 // it used to become an invisible missing row. Say it loudly where it can be seen.
@@ -167,12 +174,12 @@ public static class DetailSchemaRenderer
 #if DEBUG
                 throw new InvalidOperationException(reason);
 #else
-                FaultSink?.Invoke(reason, null);
+                FaultSink?.Invoke(DiagnosticMessage.From(PlainString.From(reason)), null);
                 continue;
 #endif
             }
 
-            string? value;
+            NonEmptyString? value;
             try
             {
                 value = spec.Resolve(details);
@@ -181,23 +188,23 @@ public static class DetailSchemaRenderer
             {
                 // A module-side resolver is still module code: one bad field must not tear down the
                 // whole details page. Report it, drop the row, keep the rest.
-                FaultSink?.Invoke($"SchemaMap field '{spec.Key}' resolver failed", ex);
+                FaultSink?.Invoke(DiagnosticMessage.From(PlainString.From($"SchemaMap field '{spec.Key}' resolver failed")), ex);
                 continue;
             }
 
-            if (string.IsNullOrWhiteSpace(value))
+            if (value is not { } resolvedValue)
             {
                 // Absent/null field ⇒ row omitted entirely, never an empty label (rule 2).
                 continue;
             }
 
             rows.Add(new DetailMetaRow(
-                spec.Key,
-                spec.Section,
+                spec.TypedKey,
+                spec.TypedSection,
                 spec.Order,
-                spec.LabelAr,
-                value,
-                spec.IsMoney && MoneyNeedsLtr(descriptor.CurrencySuffix)));
+                labelAr,
+                resolvedValue,
+                PlainBool.From(spec.IsMoney.Value && MoneyNeedsLtr(descriptor.CurrencySuffix).Value)));
         }
 
         return rows;

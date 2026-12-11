@@ -13,6 +13,8 @@ using MostaqlK.Core.Platform;
 using MostaqlK.Infrastructure.Notifications;
 using MostaqlK.Platforms.Windows;
 using MostaqlK.Services.Diagnostics;
+using MostaqlK.Types.Brands;
+using MostaqlK.Types.Primitives;
 
 namespace MostaqlK.WinUI;
 
@@ -139,7 +141,7 @@ public static class Program
         // Supervisor mode (`--watchdog <pid>`): a tiny sibling process that only waits for the tray app
         // to die and relaunches it after a native fail-fast. Must run before *anything* else - it never
         // touches WinUI, the singleton mutex, the splash screen or the bundle relocation logic.
-        if (AppWatchdog.TryRunAsWatchdog(args))
+        if (AppWatchdog.TryRunAsWatchdog(args).Value)
         {
             return;
         }
@@ -187,7 +189,7 @@ public static class Program
         StartWakeListener();
 
         // Primary instance only: clean-exit event + out-of-process supervisor (see AppWatchdog).
-        AppWatchdog.InitializeForPrimaryInstance(args, LogDebug);
+        AppWatchdog.InitializeForPrimaryInstance(args, static m => LogDebug(m.Value));
 
         try
         {
@@ -300,7 +302,10 @@ public static class Program
     {
         try
         {
-            CrashReporter.Report(source, ex, isFatal: true);
+            if (MostaqlK.Types.Primitives.NonEmptyString.TryFrom(MostaqlK.Types.Primitives.PlainString.From(source), out var key))
+            {
+                CrashReporter.Report(key, ex, isFatal: PlainBool.True);
+            }
             LogDebug($"CRASH in {source}: {ex}");
         }
         catch { }
@@ -317,12 +322,12 @@ public static class Program
         {
             var bundleCacheDir = MostaqlK.Core.Platform.AppPaths.BundleCacheDirectory;
 
-            var currentVal = Environment.GetEnvironmentVariable(BundleExtractPolicy.ExtractBaseEnvVar, EnvironmentVariableTarget.User);
+            var currentVal = Environment.GetEnvironmentVariable(BundleExtractPolicy.ExtractBaseEnvVar.Value, EnvironmentVariableTarget.User);
             if (!string.Equals(currentVal, bundleCacheDir, StringComparison.OrdinalIgnoreCase))
             {
-                Environment.SetEnvironmentVariable(BundleExtractPolicy.ExtractBaseEnvVar, bundleCacheDir, EnvironmentVariableTarget.User);
+                Environment.SetEnvironmentVariable(BundleExtractPolicy.ExtractBaseEnvVar.Value, bundleCacheDir, EnvironmentVariableTarget.User);
                 BroadcastEnvironmentChange();
-                LogDebug($"Configured {BundleExtractPolicy.ExtractBaseEnvVar} in User environment: {bundleCacheDir}");
+                LogDebug($"Configured {BundleExtractPolicy.ExtractBaseEnvVar.Value} in User environment: {bundleCacheDir}");
             }
         }
         catch (Exception ex)
@@ -342,14 +347,19 @@ public static class Program
         {
             var extractDir = AppContext.BaseDirectory;
             var persistent = MostaqlK.Core.Platform.AppPaths.BundleCacheDirectory;
-            var already = BundleExtractPolicy.HasRelocateArg(args);
-            var fromVolatileTemp = BundleExtractPolicy.ShouldRelaunch(extractDir, Path.GetTempPath(), persistent, already);
-            var fromForeignChannel = BundleExtractPolicy.ShouldRelaunchFromForeignChannelRoot(
-                extractDir,
-                persistent,
-                Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+            var plainArgs = args.Select(static a => MostaqlK.Types.Primitives.PlainString.From(a)).ToArray();
+            var already = BundleExtractPolicy.HasRelocateArg(plainArgs);
+            var fromVolatileTemp = BundleExtractPolicy.ShouldRelaunch(
+                MostaqlK.Types.Primitives.PlainString.From(extractDir),
+                MostaqlK.Types.Primitives.PlainString.From(Path.GetTempPath()),
+                MostaqlK.Types.Primitives.PlainString.From(persistent),
                 already);
-            if (!fromVolatileTemp && !fromForeignChannel)
+            var fromForeignChannel = BundleExtractPolicy.ShouldRelaunchFromForeignChannelRoot(
+                MostaqlK.Types.Primitives.PlainString.From(extractDir),
+                MostaqlK.Types.Primitives.PlainString.From(persistent),
+                MostaqlK.Types.Primitives.PlainString.From(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData)),
+                already);
+            if (!fromVolatileTemp.Value && !fromForeignChannel.Value)
             {
                 LogDebug($"Bundle extract dir is durable (or relocate already attempted): {extractDir}");
                 return false;
@@ -362,18 +372,18 @@ public static class Program
                 return false;
             }
 
-            var childArgs = BundleExtractPolicy.ArgsWithoutRelocate(args);
+            var childArgs = BundleExtractPolicy.ArgsWithoutRelocate(plainArgs);
             var psi = new ProcessStartInfo
             {
                 FileName = exe,
                 UseShellExecute = false,
                 WorkingDirectory = Path.GetDirectoryName(exe) ?? Environment.CurrentDirectory,
             };
-            psi.Environment[BundleExtractPolicy.ExtractBaseEnvVar] = persistent;
-            psi.ArgumentList.Add(BundleExtractPolicy.RelocateArg);
+            psi.Environment[BundleExtractPolicy.ExtractBaseEnvVar.Value] = persistent;
+            psi.ArgumentList.Add(BundleExtractPolicy.RelocateArg.Value);
             foreach (var arg in childArgs)
             {
-                psi.ArgumentList.Add(arg);
+                psi.ArgumentList.Add(arg.Value);
             }
 
             LogDebug($"Relaunching portable exe out of volatile/foreign extract into {persistent}");
@@ -411,7 +421,7 @@ public static class Program
                     {
                         // AppContext.BaseDirectory is the portable EXE's directory; the loaded module
                         // identifies the actual apphost extraction tree that holds loose bundle assets.
-                        var pinned = BundleExtractionGuard.PinDirectory(dir);
+                        var pinned = BundleExtractionGuard.PinDirectory(FilePathBrand.From(PlainString.From(dir)));
                         LogDebug($"BundleExtractionGuard pinned {pinned} file(s) under {dir}");
 
                         if (!dir.EndsWith('\\'))
@@ -616,7 +626,9 @@ public static class Program
                 toast.Arguments.TryGetValue("openUrl", out var url) &&
                 !string.IsNullOrWhiteSpace(url))
             {
-                NotificationUrlLauncher.OpenUrl(url, "Program.Activation");
+                NotificationUrlLauncher.OpenUrl(
+                    PlainString.From(url),
+                    NonEmptyString.From(PlainString.From("Program.Activation")));
             }
         }
         catch (Exception ex)

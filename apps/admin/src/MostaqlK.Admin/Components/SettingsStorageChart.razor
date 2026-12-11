@@ -25,7 +25,7 @@
             <div class="inline-notice warning" role="status">@_error Last successful storage values remain visible.</div>
         }
         <AdminQueryStatus Envelope="_envelope" />
-        @foreach (var chart in AdminPageCatalog.ChartsFor("settings"))
+        @foreach (var chart in AdminPageCatalog.ChartsFor(AdminPageKey.Settings))
         {
             <AdminChartPanel Definition="chart" Payload="_envelope.Data" SampleCount="_envelope.SampleCount" Currency="_envelope.Currency" />
         }
@@ -62,10 +62,10 @@
         _error = null;
         try
         {
-            var result = await DashboardQueryService.QueryAsync(new DashboardQuery("settings"));
-            if (result.IsError)
+            var result = await DashboardQueryService.QueryAsync(new DashboardQuery(AdminPageKey.Settings));
+            if (result.IsError.Value)
             {
-                _error = string.IsNullOrWhiteSpace(result.Error.ExternalMessage) ? $"Storage query failed ({result.Error.Code})." : result.Error.ExternalMessage;
+                _error = string.IsNullOrWhiteSpace(result.Error.ExternalMessage.Value) ? $"Storage query failed ({result.Error.Code})." : result.Error.ExternalMessage.Value;
             }
             else
             {

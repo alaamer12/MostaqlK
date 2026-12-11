@@ -1,6 +1,8 @@
 ﻿using System.Text.RegularExpressions;
 using HtmlAgilityPack;
 using MostaqlK.Models;
+using MostaqlK.Types.Brands;
+using MostaqlK.Types.Primitives;
 
 namespace MostaqlK.Sources.Nafezly.Parsing;
 
@@ -27,7 +29,7 @@ public static partial class NafezlyBidderParser
     [GeneratedRegex(@"/avatars/[^/""]*/(\d+)_", RegexOptions.CultureInvariant)]
     private static partial Regex AvatarUserId();
 
-    public static IReadOnlyList<ProjectBidder> Parse(HtmlNode root, long siteProjectId)
+    public static IReadOnlyList<ProjectBidder> Parse(HtmlNode root, SiteProjectId siteProjectId)
     {
         var bidders = new List<ProjectBidder>();
         var seen = new HashSet<string>(StringComparer.Ordinal);
@@ -41,7 +43,7 @@ public static partial class NafezlyBidderParser
             // gap is STATED, applied one row earlier than the batch resolver.
             var avatarKey = ExtractPerformerKey(row);
             var offerId = ExtractOfferId(row);
-            var key = avatarKey ?? (offerId is null ? null : ProjectBidder.UnresolvedKeyPrefix + offerId);
+            var key = avatarKey ?? (offerId is null ? null : ProjectBidder.UnresolvedKeyPrefix.Value + offerId);
             if (key is null || !seen.Add(key))
             {
                 continue;
@@ -51,12 +53,12 @@ public static partial class NafezlyBidderParser
             {
                 Source = NafezlySource.Instance.Id,
                 SiteProjectId = siteProjectId,
-                PerformerKey = key,
-                DisplayName = ExtractDisplayName(row),
-                OfferId = offerId,
+                PerformerKey = PerformerKey.From(PlainString.From(key)),
+                DisplayName = ToNonEmpty(ExtractDisplayName(row)),
+                OfferId = ToNonEmpty(offerId),
                 // The site truncates this itself («...») and the row carries no amount, so both stay
                 // verbatim-or-null: R3.1 stores the preview as-is, and nothing here invents a price.
-                BidText = ExtractOfferText(row),
+                BidText = ToNonEmpty(ExtractOfferText(row)),
             });
         }
 
@@ -114,4 +116,9 @@ public static partial class NafezlyBidderParser
         text = text?.Trim();
         return string.IsNullOrWhiteSpace(text) ? null : text;
     }
+
+    private static NonEmptyString? ToNonEmpty(string? value) =>
+        value is not null && NonEmptyString.TryFrom(PlainString.From(value), out var nonEmpty)
+            ? nonEmpty
+            : null;
 }

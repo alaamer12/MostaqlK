@@ -1,5 +1,6 @@
 using MostaqlK.Core.Sources;
 using MostaqlK.Types.Brands;
+using MostaqlK.Types.Primitives;
 
 namespace MostaqlK.Core.Platform;
 
@@ -33,42 +34,44 @@ public sealed class FilePreferencesSettingsRepository : ISettingsRepository
         _registry = registry;
     }
 
-    public T Get<T>(SourceId source, string key, T fallback)
+    public T Get<T>(SourceId source, SettingKey key, T fallback)
     {
-        var container = _registry.Get(source).SettingsContainerId;
+        var container = _registry.Get(source).SettingsContainerId.Value;
+        var keyText = key.AsPlain().Value;
 
         // Namespaced value wins once the user has touched the setting.
-        if (_preferences.ContainsKey(key, container))
+        if (_preferences.ContainsKey(keyText, container))
         {
-            return _preferences.Get(key, fallback, container);
+            return _preferences.Get(keyText, fallback, container);
         }
 
         // Read-through: fall back to the legacy flat (global) key so an existing install keeps the
         // value it already has, untouched, until the first write migrates it.
-        if (_preferences.ContainsKey(key))
+        if (_preferences.ContainsKey(keyText))
         {
-            return _preferences.Get(key, fallback);
+            return _preferences.Get(keyText, fallback);
         }
 
         return fallback;
     }
 
-    public void Set<T>(SourceId source, string key, T value)
+    public void Set<T>(SourceId source, SettingKey key, T value)
     {
         // Writing only the namespaced key is the lazy half of the migration: the legacy flat copy
         // becomes dead data the next read ignores (the namespaced hit wins), with no separate step.
-        _preferences.Set(key, value, _registry.Get(source).SettingsContainerId);
+        _preferences.Set(key.AsPlain().Value, value, _registry.Get(source).SettingsContainerId.Value);
     }
 
-    public bool Contains(SourceId source, string key)
+    public PlainBool Contains(SourceId source, SettingKey key)
     {
-        var container = _registry.Get(source).SettingsContainerId;
-        return _preferences.ContainsKey(key, container) || _preferences.ContainsKey(key);
+        var container = _registry.Get(source).SettingsContainerId.Value;
+        var keyText = key.AsPlain().Value;
+        return PlainBool.From(_preferences.ContainsKey(keyText, container) || _preferences.ContainsKey(keyText));
     }
 
-    public T GetGlobal<T>(string key, T fallback) => _preferences.Get(key, fallback);
+    public T GetGlobal<T>(SettingKey key, T fallback) => _preferences.Get(key.AsPlain().Value, fallback);
 
-    public void SetGlobal<T>(string key, T value) => _preferences.Set(key, value);
+    public void SetGlobal<T>(SettingKey key, T value) => _preferences.Set(key.AsPlain().Value, value);
 
-    public bool ContainsGlobal(string key) => _preferences.ContainsKey(key);
+    public PlainBool ContainsGlobal(SettingKey key) => PlainBool.From(_preferences.ContainsKey(key.AsPlain().Value));
 }

@@ -1,3 +1,5 @@
+using MostaqlK.Types.Brands;
+
 namespace MostaqlK.Core.Sources;
 
 /// <summary>
@@ -10,30 +12,34 @@ namespace MostaqlK.Core.Sources;
 /// </summary>
 public static class OnboardingQueryComposer
 {
-    public static string BuildQueryFor(ISourceDescriptor descriptor, IReadOnlyList<string> selectedInterests)
+    public static QueryString BuildQueryFor(ISourceDescriptor descriptor, IReadOnlyList<FilterFacetValue> selectedInterests)
     {
         if (selectedInterests.Count == 0)
         {
-            return string.Empty;
+            return QueryString.Empty;
         }
 
         var facet = descriptor.FilterFacets.FirstOrDefault(f =>
             f.Kind == FilterFacetKind.MultiChoice && f.Options.Count > 0);
         if (facet is null)
         {
-            return string.Empty;
+            return QueryString.Empty;
         }
 
+        var selectedSet = new HashSet<string>(
+            selectedInterests.Select(static s => s.ToString()),
+            StringComparer.OrdinalIgnoreCase);
+
         var subset = facet.Options
-            .Where(o => selectedInterests.Contains(o.Value, StringComparer.OrdinalIgnoreCase))
+            .Where(o => selectedSet.Contains(o.Value.ToString()))
             .Select(o => o.Value)
             .ToList();
         if (subset.Count == 0)
         {
-            return string.Empty;
+            return QueryString.Empty;
         }
 
-        var selection = new Dictionary<string, IReadOnlyList<string>>(StringComparer.Ordinal) { [facet.Key] = subset };
+        var selection = new Dictionary<FilterFacetKey, IReadOnlyList<FilterFacetValue>> { [facet.Key] = subset };
         return descriptor.BuildQueryFromFacets(selection);
     }
 }

@@ -2,6 +2,8 @@ using System;
 using System.IO;
 using System.Text;
 using System.Text.RegularExpressions;
+using MostaqlK.Types.Brands;
+using MostaqlK.Types.Primitives;
 
 namespace MostaqlK.Core.Notifications;
 
@@ -18,17 +20,17 @@ namespace MostaqlK.Core.Notifications;
 /// <param name="LogoFileUri"><c>appLogoOverride</c> image, or null to keep the app's own logo.</param>
 /// <param name="HeroFileUri"><c>hero</c> band — the one large surface a source's colors can occupy.</param>
 /// <param name="CircleLogo">Whether Windows crops the logo to a circle.</param>
-public sealed record ToastBrandVisual(string? LogoFileUri, string? HeroFileUri, bool CircleLogo = false)
+public sealed record ToastBrandVisual(NonEmptyString? LogoFileUri, NonEmptyString? HeroFileUri, PlainBool CircleLogo = default)
 {
     /// <summary>
     /// Today's chrome, and where every fallback lands: app logo only, no hero. Used when there is no
     /// descriptor, when brand art could not be produced, and for a genuinely multi-source batch — a
     /// toast must not wear one platform's colors for another platform's projects.
     /// </summary>
-    public static ToastBrandVisual Neutral(string? baseLogoFileUri) => new(baseLogoFileUri, null, false);
+    public static ToastBrandVisual Neutral(NonEmptyString? baseLogoFileUri) => new(baseLogoFileUri, null, PlainBool.False);
 
     /// <summary>Nothing to add; a caller may skip the rewrite entirely.</summary>
-    public bool IsEmpty => LogoFileUri is null && HeroFileUri is null;
+    public PlainBool IsEmpty => PlainBool.From(LogoFileUri is null && HeroFileUri is null);
 }
 
 /// <summary>
@@ -68,25 +70,26 @@ public static class ToastBranding
     /// whole brand band vanished and nothing on the toast explained why.
     /// </para>
     /// </summary>
-    public static string? ToFileUri(string? localPath)
+    public static NonEmptyString? ToFileUri(FilePathBrand? localPath)
     {
-        if (string.IsNullOrWhiteSpace(localPath))
+        if (localPath is not { } pathBrand)
         {
             return null;
         }
 
-        if (localPath.StartsWith("file:", StringComparison.OrdinalIgnoreCase)
-            || localPath.StartsWith("http", StringComparison.OrdinalIgnoreCase)
-            || localPath.StartsWith("ms-appx", StringComparison.OrdinalIgnoreCase)
-            || localPath.StartsWith("ms-appdata", StringComparison.OrdinalIgnoreCase))
+        string rawPath = pathBrand.ToString();
+        if (rawPath.StartsWith("file:", StringComparison.OrdinalIgnoreCase)
+            || rawPath.StartsWith("http", StringComparison.OrdinalIgnoreCase)
+            || rawPath.StartsWith("ms-appx", StringComparison.OrdinalIgnoreCase)
+            || rawPath.StartsWith("ms-appdata", StringComparison.OrdinalIgnoreCase))
         {
-            return localPath;
+            return NonEmptyString.From(PlainString.From(rawPath));
         }
 
         try
         {
             // Lexical only — this never touches the filesystem, so a not-yet-written file is fine.
-            localPath = Path.GetFullPath(localPath);
+            rawPath = Path.GetFullPath(rawPath);
         }
         catch (ArgumentException)
         {
@@ -99,7 +102,7 @@ public static class ToastBranding
         }
 
         var sb = new StringBuilder("file:///");
-        foreach (var c in localPath)
+        foreach (var c in rawPath)
         {
             if (c == '\\')
             {
@@ -118,15 +121,15 @@ public static class ToastBranding
             }
         }
 
-        return sb.ToString();
+        return NonEmptyString.From(PlainString.From(sb.ToString()));
     }
 
     /// <summary>The <c>&lt;image&gt;</c> markup for <paramref name="visual"/>, or an empty string.</summary>
-    public static string ImageElementsXml(ToastBrandVisual visual)
+    public static PlainString ImageElementsXml(ToastBrandVisual visual)
     {
-        if (visual.IsEmpty)
+        if (visual.IsEmpty.Value)
         {
-            return string.Empty;
+            return PlainString.Empty;
         }
 
         var sb = new StringBuilder();
@@ -134,18 +137,18 @@ public static class ToastBranding
         // Deliberately no whitespace between the elements: re-applying a visual strips the tags and
         // keeps whatever is around them, so a trailing newline here would accumulate on every pass
         // and "idempotent" would be a claim rather than a property.
-        if (visual.HeroFileUri is not null)
+        if (visual.HeroFileUri is { } hero)
         {
-            sb.Append("<image placement='hero' src='").Append(visual.HeroFileUri).Append("' />");
+            sb.Append("<image placement='hero' src='").Append(hero.ToString()).Append("' />");
         }
 
-        if (visual.LogoFileUri is not null)
+        if (visual.LogoFileUri is { } logo)
         {
-            sb.Append("<image placement='appLogoOverride' src='").Append(visual.LogoFileUri);
-            sb.Append(visual.CircleLogo ? "' hint-crop='circle' />" : "' />");
+            sb.Append("<image placement='appLogoOverride' src='").Append(logo.ToString());
+            sb.Append(visual.CircleLogo.Value ? "' hint-crop='circle' />" : "' />");
         }
 
-        return sb.ToString();
+        return PlainString.From(sb.ToString());
     }
 
     /// <summary>
@@ -153,36 +156,37 @@ public static class ToastBranding
     /// <paramref name="visual"/>'s, leaving every other element (text, actions, arguments) untouched.
     /// Idempotent: existing images are removed before the new ones are written.
     /// </summary>
-    public static string ApplyToBindingXml(string toastXml, ToastBrandVisual visual)
+    public static PlainString ApplyToBindingXml(PlainString toastXml, ToastBrandVisual visual)
     {
-        if (string.IsNullOrEmpty(toastXml))
+        string raw = toastXml.Value;
+        if (string.IsNullOrEmpty(raw))
         {
             return toastXml;
         }
 
         try
         {
-            var open = BindingOpen.Match(toastXml);
+            var open = BindingOpen.Match(raw);
             if (!open.Success)
             {
                 return toastXml; // no binding to brand; hand back the payload exactly as it arrived
             }
 
             var innerStart = open.Index + open.Length;
-            var closeIndex = toastXml.IndexOf("</binding>", innerStart, StringComparison.OrdinalIgnoreCase);
+            var closeIndex = raw.IndexOf("</binding>", innerStart, StringComparison.OrdinalIgnoreCase);
             if (closeIndex < 0)
             {
                 return toastXml; // self-closed or malformed: never risk producing broken XML
             }
 
-            var stripped = ImageElement.Replace(toastXml[innerStart..closeIndex], string.Empty);
-            var images = ImageElementsXml(visual);
+            var stripped = ImageElement.Replace(raw[innerStart..closeIndex], string.Empty);
+            var images = ImageElementsXml(visual).Value;
 
-            return string.Concat(
-                toastXml.AsSpan(0, innerStart),
+            return PlainString.From(string.Concat(
+                raw.AsSpan(0, innerStart),
                 images,
                 stripped,
-                toastXml.AsSpan(closeIndex));
+                raw.AsSpan(closeIndex)));
         }
         catch (ArgumentOutOfRangeException)
         {
@@ -191,10 +195,10 @@ public static class ToastBranding
     }
 
     /// <summary>XML escaping for a value placed inside an element — toast text is scraped user data.</summary>
-    public static string EscapeXmlText(string? value) =>
-        string.IsNullOrEmpty(value)
-            ? string.Empty
-            : value.Replace("&", "&amp;", StringComparison.Ordinal)
-                   .Replace("<", "&lt;", StringComparison.Ordinal)
-                   .Replace(">", "&gt;", StringComparison.Ordinal);
+    public static PlainString EscapeXmlText(PlainString? value) =>
+        value is not { Value: var raw } || string.IsNullOrEmpty(raw)
+            ? PlainString.Empty
+            : PlainString.From(raw.Replace("&", "&amp;", StringComparison.Ordinal)
+                                  .Replace("<", "&lt;", StringComparison.Ordinal)
+                                  .Replace(">", "&gt;", StringComparison.Ordinal));
 }

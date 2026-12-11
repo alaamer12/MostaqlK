@@ -1,4 +1,6 @@
 using MostaqlK.Core.Platform;
+using MostaqlK.Types.Brands;
+using MostaqlK.Types.Primitives;
 
 namespace MostaqlK.Core.Layers;
 
@@ -10,23 +12,23 @@ namespace MostaqlK.Core.Layers;
 public static class LayerContext
 {
     /// <summary>The current channel value: <see cref="ChannelLayer.Stable"/> or <see cref="ChannelLayer.Canary"/>.</summary>
-    public static string Channel => ChannelIdentity.IsCanary ? ChannelLayer.Canary : ChannelLayer.Stable;
+    public static LowercaseString Channel => ChannelIdentity.IsCanary ? ChannelLayer.Canary : ChannelLayer.Stable;
 
     /// <summary>
     /// Builds the context for a resolution. <paramref name="sourceKey"/> is the active source's id
     /// key; pass null when the seam does not vary by source. The channel coordinate is always
     /// present, so a channel-less registration can still match.
     /// </summary>
-    public static IReadOnlyDictionary<LayerAxis, string> For(string? sourceKey = null)
+    public static IReadOnlyDictionary<LayerAxis, NonEmptyString> For(SourceId? sourceKey = null)
     {
-        var context = new Dictionary<LayerAxis, string>
+        var context = new Dictionary<LayerAxis, NonEmptyString>
         {
-            [LayerAxis.Channel] = Channel,
+            [LayerAxis.Channel] = NonEmptyString.From(Channel),
         };
 
-        if (!string.IsNullOrEmpty(sourceKey))
+        if (sourceKey is { } activeSource)
         {
-            context[LayerAxis.Source] = sourceKey;
+            context[LayerAxis.Source] = NonEmptyString.From(activeSource.Primitive);
         }
 
         return context;

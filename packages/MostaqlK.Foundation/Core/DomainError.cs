@@ -1,3 +1,6 @@
+using MostaqlK.Types.Brands;
+using MostaqlK.Types.Primitives;
+
 namespace MostaqlK.Core;
 
 /// <summary>
@@ -6,12 +9,12 @@ namespace MostaqlK.Core;
 /// instances of this type with module-specific <see cref="Code"/> values.
 /// </summary>
 public sealed record DomainError(
-    string Code,
-    string InternalMessage,
-    string ExternalMessage,
-    string? FixMessage = null,
+    NonEmptyString Code,
+    NonEmptyString InternalMessage,
+    NonEmptyString ExternalMessage,
+    NonEmptyString? FixMessage = null,
     Exception? Cause = null,
-    int? HttpStatusCode = null)
+    HttpStatusCodeValue? HttpStatusCode = null)
 {
     public override string ToString() => $"[{Code}] {InternalMessage}";
 
@@ -20,9 +23,11 @@ public sealed record DomainError(
     /// row (e.g. <c>projects.enrichment_error</c>). Whitespace is collapsed so the value stays a
     /// single queryable line, and the result is capped so an exception dump cannot bloat the row.
     /// </summary>
-    public string PersistenceDetail(int maxLength = 500)
+    public NonEmptyString PersistenceDetail(PositiveInt? maxLength = null)
     {
+        var limit = maxLength?.Value ?? 500;
         var detail = string.Join(' ', $"{Code}: {InternalMessage}".Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
-        return detail.Length <= maxLength ? detail : detail[..maxLength];
+        var bounded = detail.Length <= limit ? detail : detail[..limit];
+        return NonEmptyString.From(PlainString.From(bounded));
     }
 }

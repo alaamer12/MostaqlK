@@ -680,7 +680,10 @@ engine — see D53.
    *Consequence, resolved 2026-11-05 by D45 + D55:* a project already awarded or closed still shows its
    score, **dimmed, with no caption** — the gate is on visibility, never on the arithmetic. Accepted cost:
    a dimmed number alone can read as a rendering bug, so the state must be spelled out on the details page.
-7. **R4.7** Weight **values** are deferred to a later experiment (§9.2). "Experiment" is still undefined.
+7. **R4.7** Weight **values** are deferred to a later experiment (§9.2). ~~"Experiment" is still undefined.~~
+   **DEFINED 2026-12-11 by ADR-0019**: each weight is authored in the same change that lands its factor's
+   `Evaluate` shape, with its §6 evidence level argued in a comment beside the constant; revision trigger
+   is the R3 outcome-join from ADR-0017.
 8. **R4.8** Sorting by the score **must remain a user action**. The feed carries a binding ordering
    invariant — *a live feed must not change the rank of rows already on screen without user intent*
    (`apps/maui/docs/postmoterm/feed-vanishing-project-cards-2026-11-01.md` §16 A5, the dev80 fix). Auto-ranking by
@@ -944,6 +947,8 @@ Weights are placeholders pending §9.2. "Evidence" uses §4's provenance levels.
 | D58 | **The profile page ships as the entry form first, reached through `ISourcePageContribution` rather than the D22 rail avatar** | DECIDED by agent judgment under delegation, 2026-11-05 — **owner may reverse** | Landed at dev95 (`Features/Profile/`). Two things drove this: the avatar's three states (D23) need a photo, and the photo path is D52's upload plus a `AppPaths` copy-set change that has not landed — an avatar that can only ever render its dot is a worse entry point than a labelled rail row. The seam was already declared with **no implementer since v3**, so this is its first real consumer and it proves the "growth without branches" claim in code: two module-side one-liners, zero shared-code edits, asserted by `TestV4ProfilePageContributions`. What it costs: `profile.html` draws the avatar as the affordance, so the rail is one deviation from the mockup until D22/D52 land |
 | D64 | **The own-profile crawl rides the listing poll as a cycle count on the descriptor — no new timer, no new setting** | DECIDED by agent judgment under delegation, 2026-11-06 — **owner may reverse; it is one integer** | R2.8 requires that a failed crawl leaves the last good read standing, which needs a crawl to actually run periodically, and nothing in v4 names an interval for it: the documents say the score recomputes on data change with *no timer* (R4.12) and bidder files pull on demand (R3.5), while §11's own reading is that any per-surface profile interval would be **invented**. So the question was not «what number» but «what owns the schedule». Options weighed: (a) a second `Task.Delay` loop per pipeline — a new thing to pause, gate, and rate-limit, and the repo has already had a background loop crash-class documented in `animation-safety`; (b) a user-facing setting — inventing a surface nobody asked for and a stored key for a value with no measured basis; (c) reuse the poll loop, counted. (c) wins because everything that must be true about a request is already true of a poll cycle: the platform gate, the pause, «check now», and above all `TokenBucketRateLimiter`, which is the only thing standing between a profile read and the 429/Cloudflare-1015 ceiling §3 measured at eight requests a minute. A second scheduler would have had to re-implement all four to be safe, and would have drifted. Exposed as `ISourceDescriptor.ProfileReadEveryNCycles`, defaulting to **0 = never**, so a source that says nothing is never crawled — the safe direction for an invented number. Mostaql sets 20 (one profile page per twenty listing cycles, ≈10 min at the 30 s default). Counted **only on successful cycles**, so a failing listing cannot spend a profile request on top of its own retries. Costs, stated: the interval is a function of a user setting rather than a wall-clock guarantee (a user polling hourly reads their profile hourly); 20 is a judgment, not a measurement; and Mostaql's true rate ceiling is still unproven (§3), so this cadence inherits that risk rather than resolving it. Landed dev116, gated by `ProfileCrawlContract` (+19). **AMENDED 2026-11-06 by dev118, because a live run disproved the unit:** the cycle count was replaced by `ProfileReadMinIntervalMinutes`. Measured on an isolated real launch (2 s poll interval, design data, backlog draining), a poll cycle took ~35 s, not 2 s — a cycle ends when the listing fetch plus the rate-limited enrichment behind it finish — so «every 20 cycles» arrived in 11½ minutes and would arrive later still on a heavier backlog. A count is not a freshness guarantee; minutes are. The read still fires only on a poll tick, so every reason this row gave for reusing the loop survives. The same run produced the wave's first end-to-end live proof in the shipped binary: `/u/` challenged, **the app minted a 346-char token through its own WebView2**, retried with it, got HTTP 200 / 116,490 bytes, and wrote `profile_snapshots` row #1 with 14 fields — with only lengths and counts logged. See D65 for how that run was made safe. |
 | D65 | **An opt-in isolated app-data root (`MOSTAQLK_TEST_DATA_ROOT`), so the shipped binary can be observed live without touching the owner's install** | DECIDED by agent judgment under delegation, 2026-11-06 — **owner may reverse; unset, nothing changes** | dev114's and dev116's claims were provable only by running the real app, and running it meant writing into `%LOCALAppData%\MostaqlK.Canary` — the owner's database, settings and logs. Rejected alternatives: asking the owner to run it (delegating a claim the agent can test itself — the exact failure this wave has been correcting), and testing against the production root (irreversible on someone else's data). So the override redirects the whole derived tree — Data, Settings, Cache, logs and the WebView2 profile all come from `AppDirectory` — and extends to the **named OS objects** for the same reason the channel suffix does: without a distinct `AppInstanceKey` a test launch silently redirects into the running production instance and measures nothing, and without distinct mutexes the two fight. Kept deliberately un-isolated: AUMID, the HKCU Run value and the tray temp folder, because those are *persisted* system writes and a test root must not leave artifacts behind. Two guards, both gated: the value must be absolute, and it must not resolve to the production root — pointing the isolation switch AT real data is the one way this feature could destroy what it exists to protect. Proof it works: the 2026-11-06 observation wrote only into a throwaway directory, the real canary root's mtime was unchanged, and destroying the test root removed every trace. |
+| D66 | **Rival threat is an index, not a state — `bidders.html` threat colors move to the brand scale** | DECIDED by agent judgment under delegation, 2026-12-11 — **owner may reverse** | §9.3 item 10 found the mockup painting threat bars red/amber/green while R5.2 reserves those hues for enrichment *state*. The ruling: threat is severity-ordered like the winnability score, so the distribution bar, legend swatches and the hidden odds-section zone bands now use `--brand` at three strengths, and only true states (pills, graph edges, the resolve-fail line) keep accent hues. Rejected: keeping state colors (teaches readers that "high threat" is an error state — it is not; a strong rival field is information, not a fault) and a third dedicated threat palette (a new hue family for one chart is design debt the token system cannot justify). |
+| D67 | **Rival threat is a 0–100 index — one scale for every index the app shows** | DECIDED by agent judgment under delegation, 2026-12-11 — **owner may reverse** | §9.3 item 13 tail recorded the mockup's threat column on a 0–10 decimal scale beside R4.1/D15's 0–100 winnability index with no ruling. Chosen: 0–100, integers, same family as the score. Rejected: keeping 0–10 (two number languages for the same kind of answer, and the app has no threat column yet so nothing shipped breaks) and inventing a probability-like percent (D15 forbids it for hand-authored indices; threat is no different). The mockup's column values, distribution bands (75+ / 45–74 / <45) and «أنت» marker are rescaled; the app-side threat computation lands with Phase 7 and must emit the same range. |
 | D63 | **The currency marker's placement becomes descriptor data** (`CurrencySuffix` + `CurrencyPlacement`), because the two sites print it on opposite sides of the amount | DECIDED by agent judgment under delegation, 2026-11-06 — **owner may reverse** | Found by putting the app beside the mockup, not by reading the code: the details page rendered «2,500 - 5,500 $» for a Mostaql project whose own page says «$100.00 - $250.00» (§4.1, real-page evidence), while Nafezly's fixture genuinely reads «10 - 25 $» (§4.1, real-fixture). One shared formatter cannot be right for both, so the fact moved to the modules and the engine stayed blind — the same shape as every other per-source behavior in this app. The name `CurrencySuffix` is kept even though it is now placement-neutral, because renaming a member every module implements is a worse trade than one doc line saying so. Cost: two more descriptor members to implement per source, and a default that silently keeps the shipped suffix form for any source that says nothing — which is the right default only until a third site is measured. Gated by `CurrencyPlacementContract` (+10 checks), which asserts the two measured strings come out looking like the pages they were read from. |
 | D62 | **اكتمال is a count over the module's own reference list — no weights, no thresholds, no axis arithmetic** | DECIDED by agent judgment under delegation, 2026-11-06 — **owner may reverse** | Landed at dev106. R2.4 makes the canon a real field set, R2.5 makes every empty slot a row to fill, and R2.6 stores the exact missing list, which is all satisfiable with one integer ratio and nothing else. So `ISourceDescriptor.ProfileCanon` carries the slots as data (slug, Arabic label, display group, and whether you type it, a public read yields it, or only a session does) and `ProfileCompletenessEngine` walks that list asking one yes/no question per slot. What it buys: the figure is defensible without the weight table §9.2 item 10 still holds open — a count earns no numbers nobody measured, and the two sources get different denominators because their sites publish different amounts about a freelancer (Mostaql 25 slots from §4.8, Nafezly 9 from §3), with no comparison between them anywhere. What it costs, stated plainly: it discards `profile.html`'s five-axis threshold curve (portfolio ≥4 ⇒ 10, ≥2 ⇒ 4) and its «7.5/10», so the mockup's portrait line, its `cmp-tip` arithmetic and its per-axis numbers are **design fiction the app does not implement** — a weighted curve authored by hand is exactly what D44 refused to ship for winnability, and authoring one here would contradict that ruling while the weights question is still open. The mockup correction belongs to §9.3 (Phase 9). Sub-selections, each with a reason: `avatar_url` stays out of the list (D52 already ruled a photo moves nothing); `skills_count`/`skills_str`/`member_since` are duplicates of slots already counted; `metadata`/`rank`/`scraped_at` are extractor plumbing, not facts about a person; the services group is absent because §3 found it empty in all ten files analysed, and a slot nothing ever fills subtracts from everyone while measuring nothing. |
 | D61 | **The rail avatar sits BELOW the app mark, not in its place** — D22's "top of the existing rail" implemented without invoking its "replace brand mark" fallback | DECIDED by agent judgment under delegation, 2026-11-06 — **owner may reverse; that is what the fallback is for** | D22 is explicitly a trial and names replacing the brand mark as the fallback if it disappoints. Implementing the replacement FIRST would delete a recognizable app identity to host a circle that is empty for every user until a profile read exists — the trial would then be measuring the wrong thing, and the rail would show it. The avatar is still at the top of the interactive area, still the entry point (dev102), and the mark survives. Reversing this is one XAML line. |
@@ -990,7 +995,7 @@ open unless it says so):
 |---|---|
 | 1. Unresolved rivals | **D43 / R4.13** — batch-resolve all, unresolved contribute nothing, failure stated, coverage shown |
 | 2. Where weights live and how correctness is enforced | **D44** — plain constants in the source module, no gate. Accepted knowingly |
-| 3. What "experiment" means | **folded into D44/R4.7** — with constants chosen and no gate, the experiment is deferred rather than defined; R4.7 still says "deferred" and that is now honest |
+| 3. What "experiment" means | **DEFINED 2026-12-11 by ADR-0019** — no separate experiment phase: weights are authored per-factor beside their `Evaluate` shapes, argued constants with recorded rationale, revisited on the R3 outcome-join |
 | 4. Pill on awarded/closed projects | **CLOSED 2026-11-05 by D55** — dimmed number, no caption. R4.6's consequence is resolved |
 | 5. Small-sample handling | **CLOSED 2026-11-05 by D56** — shrink toward the source prior, `k = 3` per source |
 | 6. How old is too old for a snapshot | **D42 / R4.11-R4.12** — logarithmic decay, never a hard cutoff, derived at read time |
@@ -1006,7 +1011,10 @@ open unless it says so):
    with `navigator.webdriver` hidden, measured at 346 chars in 0.5–3.0 s and a 200/75,864-byte replay
    (R1.10 carries the numbers). What was conditioned on this is now unconditional: Mostaql profile fields
    are reachable, so the catalog stops being the only performer source as soon as the read path lands.
-   **Android remains the open half** — `WebView` + `CookieManager` is unwired there and says so.
+   **Android — CLOSED 2026-12-11 by ADR-0018.** `AndroidWebViewTokenMint` is implemented and
+   registered (the "unwired" note predated the file landing); it ships declared-unverified-on-device,
+   `IsAvailable` reports the factual provider check only, and failure degrades to `waf_challenge`.
+   First real device run is the verification event.
 
 8. ~~**Executing D50**~~ — **DONE 2026-11-05.** `design/postmvp/v4-analysis/` now holds `profile.html`,
    `bidders.html`, `performer-profile.html`, `projects.html` and its own `README.md`; `v3-multisource/` and
@@ -1016,19 +1024,14 @@ open unless it says so):
    `../v3-multisource/…` instead of copying them.
 9. ~~**The dimmed-pill wording** and **the small-sample rule**~~ — **CLOSED 2026-11-05 (D55, D56)**. R4 has nothing left blocking it except the weight *values*, which D44 defers on purpose
 
-10. **D44 contradicts the approved implementation plan, and only the owner can settle it.** Found while
-    executing the plan, not while writing it. The plan's §2 puts the winnability weights in a
-    **declarative per-source table** (`WinnabilityProfileTable`, data on `ISourceDescriptor`, mirroring
-    `FieldProfileTable`) and its §6 adds a `G-weights` **ParserTests gate** for it; D44 ruled the
-    opposite — *"plain constants in the source module — no declarative table, no ParserTests floor, not
-    user-editable, not a shipped JSON"*, chosen **over** the gated option, with §9.2 item 2 recording the
-    accepted risk. Both cannot be true. The Phase 1 types that landed (`Core/Analysis/Winnability/*`)
-    follow the plan, because the plan is the more recent owner act and it is the only shape that gives
-    "each source gets its own calculation" without a source-id branch in shared code — but D44 is a
-    standing ruling against exactly that shape, so Phase 7 should not author the weight tables until the
-    owner says which one wins. The middle option, if the owner wants one: keep the table as the
-    *mechanical* form the engine consumes while the numbers themselves stay plain `const` fields in the
-    module (what D44 may have meant), and still add no gate. **This is a decision, not a research task.**
+10. ~~**D44 contradicts the approved implementation plan, and only the owner can settle it.**~~ —
+    **CLOSED 2026-12-11 by ADR-0017** (owner delegated the call): the typed
+    `WinnabilityProfileTable` on `ISourceDescriptor` is the mechanical carrier; weight values are
+    hand-authored named constants in each source module; **no gate asserts the numbers**. D44's
+    substance (no user-editable weights, no shipped JSON, no value gate) survives; the plan's shape
+    (one engine, per-source data, no source-id branch) survives. Phase 7 is unblocked. The deferred
+    "experiment" is defined minimally in the ADR: argued constants now, revisited when R3 bidder
+    outcomes can be joined against scores.
 
 ### 9.3 Contradictions inside the already-approved mockups
 
@@ -1053,10 +1056,19 @@ open unless it says so):
    inventing a number for «أبطأ» that the score then consumes as if it were measured. The app ships the
    four numeric options as a day entry and drops the fifth (**D59**); the mockup should gain a real
    boundary value («+14» or an explicit 30) or lose the option. **This is a mockup fix, not an app bug.**
+   — **FIXED 2026-12-11**: the mockup now matches what ships — the cell is a `number` editor
+   (`min 1, max 365`), `val: '5'`, and the select with its five options is gone. A boundary value was
+   the alternative; matching the shipped control is the stronger fix because the mockup's job is to
+   show what the app renders, and the app renders a free day entry, not a bucket select.
 7. **`profile.html` has no empty state.** Every cell is pre-filled, so the page never shows what the app
    must render when the wizard was skipped — the app added its own line («لم تُجب عن هذه الحقول بعد…»)
    rather than leaving six blanks that read as a failed read. Either the mockup gains the state or R1.7's
    six acquisition states stay unmocked, which is the decision §5 already flags.
+   — **FIXED 2026-12-11**: `?form=empty` is the wizard-skipped state. It empties the editable cells and
+   the skills list, shows the app's own sentence verbatim («لم تُجب عن هذه الحقول بعد — أول إدخال هنا
+   يحفظ ملفك لهذه المنصة.»), and — because `editFilled` reads the cells — the اكتمال count drops
+   honestly instead of the page pretending the form was answered. The state survives source switching
+   through `go()`.
 8. **The score pill was mocked as a placeholder, and its placeholder broke three rules at once.**
    `projects.html` drew «مطابقة 87٪» as a dashed chip titled "design concept — not implemented yet",
    while §7's headline deliverable is a solid band-tinted unit. Fixed 2026-11-06: the pill is now
@@ -1073,12 +1085,13 @@ open unless it says so):
    is at least mockable. The Arabic sentence for that line is the app's own (the plan flagged this as
    needing a wording decision; R4.13 already fixes the *content*, so the wording follows the app's
    «حقائق — لا توصيات» voice and is reversible).
-10. **New tension found while fixing 9, not yet a decision.** `bidders.html`'s threat distribution
-    paints its bars red / amber / green. R5.2 reserves those hues for enrichment *state* under
-    "source colour is identity, state colour is truth", and it names the *score bands* specifically —
-    a rival-threat meter is a third thing neither rule covers. Left as drawn rather than silently
-    recoloured: changing it is a design decision about whether threat is a state or an index, and the
-    app has not built the chart yet, so there is no code to contradict either way.
+10. ~~**New tension found while fixing 9, not yet a decision.**~~ — **CLOSED 2026-12-11 (D66)**:
+    `bidders.html`'s threat distribution no longer paints red / amber / green. R5.2's "source colour is
+    identity, state colour is truth" reserves those hues for enrichment state; a rival-threat *index*
+    is not a state, so the distribution bar, its legend and the hidden odds-section zone bands now use
+    the brand scale (`--brand` at three strengths) and the 0–100 thresholds, while the pills, edges and
+    failure line keep their state hues. Threat is ruled an index sibling of the winnability score —
+    severity-ordered, never pass/fail.
 11. **`profile.html`'s اكتمال arithmetic is design fiction the app does not implement, and now cannot.**
     The mockup derives five axis values from thresholds (`axes()`: portfolio ≥4 → 10, ≥2 → 4, else 0;
     «ملف» and «توثيق» hard-coded 10; a fixed «7.5» for projects) and prints their mean — «اكتمال 7.5/10»
@@ -1131,11 +1144,11 @@ open unless it says so):
     «مؤشر الفوز في هذا الزحام · 22 · مؤشر نسبي من 100 — ليس احتمالًا ولا نسبة مئوية», and the section's tip
     says «المؤشر محسوب من» instead of «الاحتمال تقديري». D16 says what the number *means* (chance of
     winning); that is not a licence for it to *claim* a probability, and the two mockups now agree on the
-    distinction. **What was left alone, because it is a unit question and not a wording one:** the
-    competitor table's threat column is drawn as `8.6 · 7.9 · 7.6 · 6.8 · 6.1` — a 0-10 scale with one
-    decimal — while R4.1/D15 rule the winnability index is 0-100. Nothing in the decisions sets a scale
-    for rival threat, so rescaling it here would be inventing a ruling; the app has not built the column
-    either. **This is the owner's call, like §9.2 item 10.**
+    distinction. ~~**What was left alone, because it is a unit question and not a wording one:**~~ —
+    **CLOSED 2026-12-11 (D67)**: rival threat is a **0–100 index**, same scale family as the winnability
+    score. The mockup's threat column, distribution thresholds (75+ / 45–74 / under 45) and «أنت» marker
+    are rescaled to integers on that range. One scale for every index the app shows; a second scale
+    would force every reader to learn two number languages for the same kind of answer.
 
 ### 9.4 Housekeeping — re-checked against the files on 2026-11-06, not against this list's memory
 
@@ -1161,15 +1174,16 @@ open unless it says so):
    `DefaultLiteral` reads that constant, so the doc, the catalog and the pool cannot drift apart);
    and `settings_notification_grouping_enabled` is **true** at both `:44` and `:77`, matching the
    catalog's `DefaultLiteral = "true"`. The old "2–3" and the false/true split are gone.
-5. **STILL BROKEN, and deliberately outside this wave.** Verified on disk 2026-11-06:
-   `.repertoire/.steering/v1/README.md` does not exist (AGENTS.md does not list it, so nothing is
-   blocked, but any doc that links it is dead); `v1/product/search-and-filtering.md` does not exist;
-   `v1/product/README.md:3` links `../base/product/README.md`, which resolves to
-   `v1/base/product/README.md` and misses — the correct depth from `v1/product/` is `../../base/`;
-   and `v3/backend-ui-contract.md:5` cites a Phase-2 plan `fresh-narrows-gull.md` that is not in the
-   repo. These are v1/v3-chain repairs, not v4 scope, and the plan's Phase 10 named four housekeeping
-   items — this was not one of them. Fixing them means editing shipped-version docs, which is the
-   owner's call, not an agent's side-quest.
+5. ~~**STILL BROKEN, and deliberately outside this wave.**~~ — **RE-VERIFIED 2026-12-11, mostly
+   stale.** On disk today: `v1/product/README.md:3` already reads `../../base/product/README.md`
+   (correct — resolves to `base/product/README.md`, which exists); every `search-and-filtering`
+   link in the repo points at `v2/product/search-and-filtering.md`, which exists — the missing
+   `v1/product/search-and-filtering.md` is linked by nothing; and `.repertoire/.steering/v1/README.md`
+   is absent but referenced by nothing either (only this item's own text named it). The one real
+   dead reference was `v3/backend-ui-contract.md:5` citing Phase-2 plan `fresh-narrows-gull.md`,
+   which was never committed — now annotated in place as historical provenance rather than a
+   readable document. No files were created or moved: the "fixes" the old text implied would have
+   invented structure nothing links to.
 
 
 11. **DONE dev106-dev112 — the parity baseline is measured, and the remaining distance is named.**
@@ -1184,36 +1198,45 @@ open unless it says so):
 
 ### 9.5 Out of scope for v4, found on this pass
 
-CI has been red on **every** run since 2026-08-26 (39 failures / 5 successes in the last 100) and **no
-release has published since v1.0.3**, for three mechanical reasons, each confirmed against the actual
-Actions log: the `quality` job runs on `ubuntu-latest` while two ParserTests checks assume Windows paths
-(`apps/admin/tools/ParserTests/Program.cs:1761,1764` backslash allowlist keys vs `Path.GetRelativePath`;
-`:3506` asserts `C:\temp\hero.png → file:///C:/temp/hero.png`) — `TOTAL: 614 passed, 2 failed`; and
-`scripts/github-release.ps1:101-106` splats an **array**, so the literal `"-Type"` binds positionally to
-a `ValidateSet("Portable","Directory")` parameter. `CrashPathTests` never executes in CI at all. The
-release pipeline itself is fine — the same call with named parameters publishes successfully.
+CI was red on every run from 2026-08-26 (39 failures / 5 successes in the last 100) and no release
+published after v1.0.3. **Re-verified against the workflow on 2026-12-11 — two of the three recorded
+causes are stale, one was real and is now fixed:**
 
-**Three Mostaql descriptor defects, found by the 2026-11-04 live pass** — none of them is a v4 feature
-bug, all three corrupt what the shipped app shows or stores today, and none is fixed here:
+- ~~the `quality` job runs on `ubuntu-latest`~~ — it now runs on `windows-latest` and executes
+  `tools/quality-gate.ps1 -Build -AdminE2E -AdminE2EProductionLike`, which includes ParserTests,
+  CrashPathTests, DbMigrationTests, EngineTests and AdminTests. The only `ubuntu-latest` job left is
+  `build-linux-container`, which builds the admin Docker image and runs no tests — so the Windows-path
+  assumptions in ParserTests (`Program.cs` `C:\temp` URI check, backslash allowlist keys) are correct
+  where they run. ~~`CrashPathTests` never executes in CI~~ — it does, inside the quality gate.
+- **REAL and FIXED 2026-12-11:** `apps/maui/scripts/github-release.ps1` built `$releaseScriptArgs` as
+  an array `@("-Type", "Portable", ...)` and splatted it — array splatting binds `-Type` *positionally*,
+  so the literal string failed `release-windows.ps1`'s `ValidateSet("Portable","Directory")` on every
+  release run (reproduced locally: `Cannot validate argument on parameter 'Type'`). Now a hashtable
+  splat (`@{ Type=…; Arch=…; Channel=… }`, `ResetDatabase` added as a key), verified binding correctly.
+  This was the release blocker; whether CI is green end-to-end is an Actions-run question, not a
+  code one — the next canary push is the proof.
 
-1. `MostaqlSource.cs:84` `SessionCookieName => "mostaql_session"`; the site issues **`mostaqlweb`**.
-   `SettingsViewModel.cs:140,143` uses the declared name to wrap a bare pasted value, so the paste path
-   can store a live session under a name mostaql.com ignores — and the failure is silent, because a dead
-   session answers **200** (§3).
-2. `MostaqlSource.cs:40` `CurrencySuffix => "ر.س"`; real budgets are USD (`$100.00 - $250.00`), and the
-   suffix is appended on the card and in details (`ProjectCardViewModel.cs:237`,
-   `ProjectDetailsViewModel.cs:238`). See correction **C9**.
-3. `MostaqlSource.cs:42` `OwnerFallbackMeta => "السعودية • عضو منذ 2021"` is rendered verbatim by
-   `ProjectCardViewModel.cs:194` whenever parsing yields no owner meta — **fabricated country and join
-   year shown as fact**, while the real page carries a genuine `تاريخ التسجيل 13 يناير 2015` and no
-   country at all. See correction **C10**.
+**Three Mostaql descriptor defects, found by the 2026-11-04 live pass** — ~~none of them is a v4 feature
+bug, all three corrupt what the shipped app shows or stores today, and none is fixed here~~ —
+**ALL THREE FIXED, verified in code 2026-12-11:** `MostaqlSource.cs:203` now declares
+`SessionCookieName = "mostaqlweb"` (the name the site actually issues); `:55`/`:68` declare
+`CurrencySuffix = "$"` with `CurrencyPlacement.Prefix` (D63 made placement descriptor data, and the
+value is USD, not «ر.س»); `:70` declares `OwnerFallbackMeta => null` — the fabricated
+«السعودية • عضو منذ 2021» fallback is gone. Original findings kept for the record: (1) the cookie name
+mismatch made the settings paste path store a live session under a name mostaql.com ignores, silently;
+(2) «ر.س» was appended to USD budgets on card and details; (3) the fallback meta rendered invented
+country and join year as fact.
 
-A fourth item is a testing gap rather than a defect: every Mostaql assertion in
-`apps/admin/tools/ParserTests/Fixtures/` is against hand-authored markup (`project_current_markup.html:2-9` admits
-it). The 21 real pages in `scratch/mostaql/` are the first real Mostaql evidence this repo has held;
-promoting two or three of them into fixtures would move §4.1 and §4.4 from *measured in a scratch
-directory* to *enforced by the gate*. That is a change to what the gate proves, so it is the owner's
-call, not a cleanup.
+**The fixture-promotion gap is also closed.** `apps/admin/tools/ParserTests/Fixtures/mostaql/` now
+holds four real captured pages — `detail_anon_1271465.html`, `detail_recurring_contract.html`,
+`profile_u_scrubbed.html`, `catalog_freelancers_excerpt.html` — each with a `.meta.json` provenance
+sidecar, and they are not merely present: `TestMostaqlRealMarkupOwnerStats`,
+`TestMostaqlRecurringContractFields`, `TestMostaqlCatalogPerformers` and
+`TestMostaqlProfileParserAgainstFixture` assert parsed values against them, while
+`TestMostaqlRealFixturesPresent` (D48) fails the build if the directory or any sidecar disappears.
+What moved from *measured in a scratch directory* to *enforced by the gate* is done. The remaining
+`Fixtures/*.html` at the top level are still hand-authored — that is their stated purpose (adversarial
+redesign shapes), not a gap.
 
 ---
 
@@ -1256,11 +1279,14 @@ The design is settled except for this list, ordered by what blocks what.
 6. **The chrome swap in real code** (D41): `SourceRail` re-indexed in three Windows layouts, the header's
    `ColumnSpan`, and the code-behind that keeps cols 0/1 in step with the panel's live width. The mockups
    already show the target.
-7. **Two wording decisions R4 cannot ship without**: the dimmed-pill label on awarded/closed projects
-   (D45), and the small-sample rule for the client-quality factor (deferred twice, still open).
-8. **The owner's standing call on ToS posture.** The token pattern has already been exercised at directory
-   scale in the owner's own tooling; v4 extends it inside a shipped product. That is a decision made once,
-   and it should be made deliberately rather than inherited by whoever implements.
+7. ~~**Two wording decisions R4 cannot ship without**~~ — **both closed 2026-11-05**: the dimmed-pill
+   label by D55 (dimmed number, no caption) and the small-sample rule by D56 (shrink toward the
+   source prior, `k = 3`). This line was stale; R4 has nothing left blocking it except weight values,
+   which ADR-0017 unblocked on shape (values remain argued constants by D44's deferral).
+8. ~~**The owner's standing call on ToS posture.**~~ — **ALREADY RULED by D54** (2026-11-05, owner):
+   bootstrap ships ON BY DEFAULT with kill switch, single-flight, counters, secret handling — all
+   implemented. §11's wording was stale; **confirmed 2026-12-11 by ADR-0018**, which also closed the
+   Android mint half (§9.2 item 7).
 
 ---
 

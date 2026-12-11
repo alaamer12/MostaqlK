@@ -4,6 +4,7 @@ namespace ErrorHandlingAudit.Fixtures;
 internal static class MissingTagCompliant1
 {
     [MostaqlK.Core.ErrorOutcome(MostaqlK.Core.ErrorOutcome.Handled, Label = "MissingTagCompliant1")]
+    // boundary: audit fixture mirrors app-shaped raw-string signatures
     internal static string Run()
     {
         try
@@ -58,6 +59,7 @@ internal static class MissingTagViolation1
 // VIOLATION #2 — same, different shape (Result.Err arm, no tagging at all).
 internal static class MissingTagViolation2
 {
+    // boundary: audit fixture mirrors app-shaped raw Result/string signatures
     internal static MostaqlK.Core.Result<string> Run(bool ok)
     {
         if (!ok)

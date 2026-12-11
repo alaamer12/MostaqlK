@@ -1,3 +1,5 @@
+using MostaqlK.Types.Primitives;
+
 namespace MostaqlK.Core.Diagnostics;
 
 /// <summary>
@@ -16,10 +18,10 @@ public static class NativeExceptionPolicy
     /// CLR already reports managed exceptions. Writing a second minidump from the native
     /// filter races WinUI fail-fast and can abort a process that would otherwise continue.
     /// </summary>
-    public static bool ShouldWriteMinidump(uint exceptionCode) =>
-        exceptionCode != ClrManagedException;
+    public static PlainBool ShouldWriteMinidump(uint exceptionCode) =>
+        PlainBool.From(exceptionCode != ClrManagedException);
 
-    public static string NameFor(uint exceptionCode) => exceptionCode switch
+    public static NonEmptyString NameFor(uint exceptionCode) => NonEmptyString.From(PlainString.From(exceptionCode switch
     {
         StatusAccessViolation => "STATUS_ACCESS_VIOLATION (0xC0000005)",
         0xC00000FD => "STATUS_STACK_OVERFLOW (0xC00000FD)",
@@ -31,5 +33,5 @@ public static class NativeExceptionPolicy
         DxgiErrorDeviceRemoved => "DXGI_ERROR_DEVICE_REMOVED (0x887A0005)",
         ClrManagedException => "CLR_EXCEPTION (0xE0434352)",
         _ => $"0x{exceptionCode:X8}"
-    };
+    }));
 }

@@ -1,3 +1,5 @@
+using MostaqlK.Types.Primitives;
+
 namespace MostaqlK.Services.Diagnostics;
 
 /// <summary>
@@ -15,7 +17,7 @@ public static class EngineCrashReporter
     /// </summary>
     public static Action<string, Exception, object?>? Sink { get; set; }
 
-    public static void Report(string checkpoint, Exception exception, object? data = null)
+    public static void Report(PlainString checkpoint, Exception exception, object? data = null)
     {
         var sink = Sink;
         try
@@ -23,7 +25,7 @@ public static class EngineCrashReporter
             // The sink goes first on purpose: it is the path that owns the crash-log block and the
             // terminal Sentry classification, and the desktop's own dedupe (HandledReportingPolicy)
             // then stops the FAULT line below from sending a second event for the same exception.
-            sink?.Invoke(checkpoint, exception, data);
+            sink?.Invoke(checkpoint.Value, exception, data);
         }
         catch
         {

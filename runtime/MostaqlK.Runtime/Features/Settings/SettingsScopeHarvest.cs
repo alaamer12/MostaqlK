@@ -1,5 +1,6 @@
 using MostaqlK.Core.Sources;
 using MostaqlK.Types.Brands;
+using MostaqlK.Types.Primitives;
 
 namespace MostaqlK.Features.Settings;
 
@@ -25,7 +26,7 @@ namespace MostaqlK.Features.Settings;
 public static class SettingsScopeHarvest
 {
     /// <summary>Stamped once the harvest has run; its presence is the whole "did this already happen".</summary>
-    public const string MarkerKey = "settings_scope_harvest_v1";
+    public static readonly SettingKey MarkerKey = SettingKey.From(PlainString.From("settings_scope_harvest_v1"));
 
     /// <summary>
     /// The keys that moved <see cref="SettingsScope.PerSource"/> → <see cref="SettingsScope.Global"/>
@@ -33,8 +34,8 @@ public static class SettingsScopeHarvest
     /// (<see cref="IPreferences"/>-style generic reads need the type; the catalog's
     /// <see cref="SettingsValueKind"/> is where the row declares it).
     /// </summary>
-    public static readonly IReadOnlyDictionary<string, SettingsValueKind> MovedToSystem =
-        new Dictionary<string, SettingsValueKind>(StringComparer.Ordinal)
+    public static readonly IReadOnlyDictionary<SettingKey, SettingsValueKind> MovedToSystem =
+        new Dictionary<SettingKey, SettingsValueKind>
         {
             [SettingsKeys.PollIntervalSeconds] = SettingsValueKind.Int,
             [SettingsKeys.SafeRequests] = SettingsValueKind.Bool,
@@ -44,23 +45,24 @@ public static class SettingsScopeHarvest
             [SettingsKeys.GroupingThreshold] = SettingsValueKind.Int,
         };
 
-    public static bool ShouldRun(ISettingsRepository settings) => !settings.ContainsGlobal(MarkerKey);
+    public static PlainBool ShouldRun(ISettingsRepository settings) =>
+        !settings.ContainsGlobal(MarkerKey);
 
     /// <summary>
-    /// Runs the harvest and returns what moved ("key&lt;source"), for the startup log. Idempotent: the
+    /// Runs the harvest and returns the keys that moved, for the startup log. Idempotent: the
     /// marker is stamped on the first call, and a key that already has a global value is skipped even
     /// when the marker is absent (a user who changed the system row before this ran wins).
     /// </summary>
-    public static IReadOnlyList<string> Run(
+    public static IReadOnlyList<SettingKey> Run(
         ISettingsRepository settings,
         SourceId active,
         IReadOnlyList<SourceId> allSources)
     {
-        var moved = new List<string>();
+        var moved = new List<SettingKey>();
 
-        foreach (var (key, kind) in MovedToSystem)
+        foreach (var (settingKey, kind) in MovedToSystem)
         {
-            if (settings.ContainsGlobal(key))
+            if (settings.ContainsGlobal(settingKey).Value)
             {
                 continue;
             }
@@ -69,13 +71,13 @@ public static class SettingsScopeHarvest
             {
                 // Contains() also reports the legacy flat key, but ContainsGlobal(key) was just false,
                 // so a hit here can only have come from this source's own container.
-                if (!settings.Contains(source, key))
+                if (!settings.Contains(source, settingKey).Value)
                 {
                     continue;
                 }
 
-                settings.SetGlobal(key, ReadAs(settings, kind, source, key));
-                moved.Add($"{key}<{source.ToString()}");
+                settings.SetGlobal(settingKey, ReadAs(settings, kind, source, settingKey));
+                moved.Add(settingKey);
                 break;
             }
         }
@@ -97,7 +99,7 @@ public static class SettingsScopeHarvest
         }
     }
 
-    private static object ReadAs(ISettingsRepository settings, SettingsValueKind kind, SourceId source, string key) =>
+    private static object ReadAs(ISettingsRepository settings, SettingsValueKind kind, SourceId source, SettingKey key) =>
         kind switch
         {
             SettingsValueKind.Int => settings.Get(source, key, 0),

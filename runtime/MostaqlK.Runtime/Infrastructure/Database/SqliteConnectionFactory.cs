@@ -1,5 +1,6 @@
 using Microsoft.Data.Sqlite;
 using MostaqlK.Infrastructure.Database.Schema;
+using MostaqlK.Types.Brands;
 
 namespace MostaqlK.Infrastructure.Database;
 
@@ -47,11 +48,11 @@ public sealed class SqliteConnectionFactory
 #endif
 
     public SqliteConnectionFactory(
-        string dbPath,
+        FilePathBrand dbPath,
         bool ensureSchema = true,
         IEnumerable<ISchemaModule>? schemaModules = null)
     {
-        _connectionString = new SqliteConnectionStringBuilder { DataSource = dbPath }.ToString();
+        _connectionString = new SqliteConnectionStringBuilder { DataSource = dbPath.Primitive.Value }.ToString();
         _ensureSchema = ensureSchema;
         _schemaModules = schemaModules is null
             ? [new CoreSchemaModule()]

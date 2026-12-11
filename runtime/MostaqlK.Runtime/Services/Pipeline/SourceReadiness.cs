@@ -1,4 +1,5 @@
 using MostaqlK.Services.Diagnostics;
+using MostaqlK.Types.Primitives;
 
 namespace MostaqlK.Services.Pipeline;
 
@@ -79,6 +80,6 @@ public sealed class SourceReadiness
             _faultReported = initialization;
         }
 
-        EngineCrashReporter.Report("SourceReadiness.Initialize", exception);
+        EngineCrashReporter.Report(PlainString.From("SourceReadiness.Initialize"), exception);
     }
 }

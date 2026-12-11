@@ -3,6 +3,7 @@ using System.Text.RegularExpressions;
 using HtmlAgilityPack;
 using MostaqlK.Core.Primitives;
 using MostaqlK.Core.Utilities;
+using MostaqlK.Types.Primitives;
 
 namespace MostaqlK.Core.Parsing;
 
@@ -12,7 +13,7 @@ namespace MostaqlK.Core.Parsing;
 /// value/confidence/strategy - runner-ups are not carried over since nothing downstream
 /// currently consumes them).
 /// </summary>
-public sealed record FieldInferenceResult(string? Value, double Confidence, string Strategy);
+public sealed record FieldInferenceResult(PlainString? Value, UnitIntervalDouble Confidence, PlainString Strategy);
 
 /// <summary>
 /// The generic, context-aware, structure-independent scoring engine, ported from the Python
@@ -85,12 +86,12 @@ public static class FieldInferenceEngine
     /// source's <see cref="FieldProfileTable"/> data can compute its core stems through the
     /// exact same function the scorer uses.
     /// </summary>
-    public static string Stem(string word)
+    public static PlainString Stem(PlainString word)
     {
-        var w = StringNormalization.Normalize(word);
-        w = StringNormalization.StripDiacritics(w);
+        var w = StringNormalization.Normalize(word).Value;
+        w = StringNormalization.StripDiacritics(PlainString.From(w)).Value;
         w = w.Trim(StemTrimChars);
-        return w.Length == 0 ? string.Empty : StripAffixes(w);
+        return PlainString.From(w.Length == 0 ? string.Empty : StripAffixes(w));
     }
 
     // -----------------------------------------------------------------
@@ -125,7 +126,7 @@ public static class FieldInferenceEngine
         {
             return types;
         }
-        var asciiT = TextNormalization.ToAsciiDigits(t);
+        var asciiT = TextNormalization.ToAsciiDigits(PlainString.From(t)).Value;
         var tLower = t.ToLowerInvariant();
         if (NotCalculatedMarkers.Any(m => tLower.Contains(m)))
         {
@@ -213,7 +214,7 @@ public static class FieldInferenceEngine
                     sb.Append(((HtmlTextNode)child).Text);
                 }
             }
-            var own = StringNormalization.Normalize(HtmlEntity.DeEntitize(sb.ToString()));
+            var own = StringNormalization.Normalize(PlainString.From(HtmlEntity.DeEntitize(sb.ToString()))).Value;
             if (own.Length == 0)
             {
                 continue;
@@ -396,7 +397,7 @@ public static class FieldInferenceEngine
         var counts = new Dictionary<string, int>();
         foreach (var tok in tokens)
         {
-            var s = Stem(tok.Text);
+            var s = Stem(PlainString.From(tok.Text)).Value;
             if (s.Length > 0)
             {
                 counts[s] = counts.GetValueOrDefault(s) + 1;
@@ -426,8 +427,8 @@ public static class FieldInferenceEngine
             double? bestStemHit = null;
             foreach (var t in nearby)
             {
-                var s = Stem(t.Text);
-                if (s.Length == 0 || !profile.CoreStems.Contains(s))
+                var s = Stem(PlainString.From(t.Text)).Value;
+                if (s.Length == 0 || !profile.CoreStems.Any(cs => string.Equals(cs.Value, s, StringComparison.Ordinal)))
                 {
                     continue;
                 }
@@ -460,12 +461,12 @@ public static class FieldInferenceEngine
             if (candidate.UnitNearby is not null)
             {
                 var unitLower = candidate.UnitNearby.ToLowerInvariant();
-                if (profile.UnitHints.Any(u => unitLower.Contains(u.ToLowerInvariant()) || u.ToLowerInvariant().Contains(unitLower)))
+                if (profile.UnitHints.Any(u => unitLower.Contains(u.Value.ToLowerInvariant()) || u.Value.ToLowerInvariant().Contains(unitLower)))
                 {
                     unitHit = true;
                 }
             }
-            else if (profile.UnitHints.Any(u => nearbyTextJoin.Contains(u.ToLowerInvariant())))
+            else if (profile.UnitHints.Any(u => nearbyTextJoin.Contains(u.Value.ToLowerInvariant())))
             {
                 unitHit = true;
             }
@@ -473,7 +474,7 @@ public static class FieldInferenceEngine
             {
                 score += UnitWeight;
             }
-            else if (profile.RequiresUnit)
+            else if (profile.RequiresUnit.Value)
             {
                 score += MissingUnitPenalty;
             }
@@ -483,17 +484,17 @@ public static class FieldInferenceEngine
             // whole-number NUMBER as expected: without this guard, unrelated decimal values
             // (e.g. a rating, or a trailing-dot artifact like "2.") would earn the same type
             // score as a genuine integer count and could outrank it by proximity alone.
-            var isFloatMismatch = candidate.Types.Contains("FLOAT") && !profile.ExpectedTypes.Contains("FLOAT");
-            if (!isFloatMismatch && candidate.Types.Overlaps(profile.ExpectedTypes))
+            var isFloatMismatch = candidate.Types.Contains("FLOAT") && !profile.ExpectedTypes.Any(t => t.Value == "FLOAT");
+            if (!isFloatMismatch && profile.ExpectedTypes.Any(t => candidate.Types.Contains(t.Value)))
             {
                 score += TypeWeight;
             }
-            else if (!isFloatMismatch && candidate.Types.Overlaps(profile.ExpectedTypesWeak))
+            else if (!isFloatMismatch && profile.ExpectedTypesWeak.Any(t => candidate.Types.Contains(t.Value)))
             {
                 score += TypeWeight * 0.25;
             }
 
-            candidate.Scores[field] = score;
+            candidate.Scores[field.ToString()] = score;
         }
     }
 
@@ -553,7 +554,7 @@ public static class FieldInferenceEngine
     // -----------------------------------------------------------------
     private static Dictionary<string, FieldInferenceResult> ResolveFields(List<Candidate> candidates, FieldProfileTable table)
     {
-        var perField = table.Entries.Select(e => e.Field).ToDictionary(f => f, _ => new List<(double Prob, Candidate Cand)>());
+        var perField = table.Entries.Select(e => e.Field.ToString()).ToDictionary(f => f, _ => new List<(double Prob, Candidate Cand)>());
         foreach (var c in candidates)
         {
             foreach (var (field, prob) in c.Probabilities)
@@ -567,7 +568,7 @@ public static class FieldInferenceEngine
         {
             if (scored.Count == 0)
             {
-                results[field] = new FieldInferenceResult(null, 0.0, "no_candidates_found");
+                results[field] = new FieldInferenceResult(null, UnitIntervalDouble.Zero, PlainString.From("no_candidates_found"));
                 continue;
             }
             scored.Sort((a, b) => b.Prob.CompareTo(a.Prob));
@@ -578,7 +579,10 @@ public static class FieldInferenceEngine
             var value = topCand.RawText + (topCand.UnitNearby is not null && !topCand.RawText.Contains(topCand.UnitNearby)
                 ? $" {topCand.UnitNearby}"
                 : string.Empty);
-            results[field] = new FieldInferenceResult(value, Math.Round(topProb, 3), strategy);
+            results[field] = new FieldInferenceResult(
+                PlainString.From(value),
+                UnitIntervalDouble.From(PlainDouble.From(Math.Round(topProb, 3))),
+                PlainString.From(strategy));
         }
         return results;
     }

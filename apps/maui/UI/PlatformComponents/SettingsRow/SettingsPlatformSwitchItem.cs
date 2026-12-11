@@ -1,5 +1,6 @@
 using MostaqlK.Core.Sources;
 using MostaqlK.Types.Brands;
+using MostaqlK.Types.Primitives;
 
 namespace MostaqlK.UI.PlatformComponents.SettingsRow;
 
@@ -15,7 +16,7 @@ namespace MostaqlK.UI.PlatformComponents.SettingsRow;
 /// </summary>
 public sealed record SettingsPlatformSwitchItem(
     SourceId Source,
-    string NameAr,
-    bool IsEnabled,
-    bool IsLocked,
-    string AutomationId);
+    PlainString NameAr,
+    PlainBool IsEnabled,
+    PlainBool IsLocked,
+    PlainString AutomationId);

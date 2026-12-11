@@ -5,6 +5,7 @@ namespace ErrorHandlingAudit.Fixtures;
 internal static class SwallowedCatchCompliant1
 {
     [MostaqlK.Core.ErrorOutcome(MostaqlK.Core.ErrorOutcome.Handled, Label = "SwallowedCatchCompliant1")]
+    // boundary: audit fixture mirrors app-shaped raw-string signatures
     internal static string Run()
     {
         try

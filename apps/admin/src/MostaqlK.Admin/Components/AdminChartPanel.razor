@@ -54,9 +54,9 @@
                                     {
                                         <ApexPointSeries TItem="SeriesPoint"
                                                          Items="dataset.Points"
-                                                         Name="@dataset.Label"
-                                                         XValue="p => p.Label"
-                                                         YValue="p => p.Value"
+                                                         Name="@dataset.Label.Value"
+                                                         XValue="p => p.Label.Value"
+                                                         YValue="p => p.Value?.Value"
                                                          SeriesType="SeriesTypeFor(dataset)" />
                                     }
                                 </ApexChart>
@@ -77,7 +77,7 @@
     </div>
     @if (Definition.Kind == AdminChartKind.OpportunityMatrix)
     {
-        <p class="contract-note">@(Currency.Equals("mixed", StringComparison.OrdinalIgnoreCase) ? "Multiple source currencies are present. Select one source before comparing budget values; no FX conversion is performed." : "Competition is derived as median proposals per currency 100 from real skill rows. Bubble size is proportional to project volume.")</p>
+        <p class="contract-note">@(Currency.Value.Equals("mixed", StringComparison.OrdinalIgnoreCase) ? "Multiple source currencies are present. Select one source before comparing budget values; no FX conversion is performed." : "Competition is derived as median proposals per currency 100 from real skill rows. Bubble size is proportional to project volume.")</p>
     }
     <AdminChartDataTable Caption="@Definition.Title" Series="ChartSeries" Categories="ChartCategories" />
 </section>
@@ -98,8 +98,8 @@
 
     [Parameter, EditorRequired] public AdminChartDefinition Definition { get; set; } = default!;
     [Parameter, EditorRequired] public DashboardPayload Payload { get; set; } = default!;
-    [Parameter] public int SampleCount { get; set; }
-    [Parameter] public string Currency { get; set; } = string.Empty;
+    [Parameter] public NonNegativeInt SampleCount { get; set; }
+    [Parameter] public NonEmptyString Currency { get; set; } = NonEmptyString.From(PlainString.From("n/a"));
     [Inject] private IJSRuntime JS { get; set; } = default!;
 
     private IReadOnlyList<SeriesDataset> ChartSeries
@@ -114,7 +114,7 @@
             var requiredLabel = RequiredSeriesLabel;
             if (requiredLabel is not null && sliced.Count > 0)
             {
-                var matched = sliced.Where(s => s.Label.Contains(requiredLabel, StringComparison.OrdinalIgnoreCase)).ToList();
+                var matched = sliced.Where(s => s.Label.Value.Contains(requiredLabel, StringComparison.OrdinalIgnoreCase)).ToList();
                 if (matched.Count > 0)
                 {
                     return matched;
@@ -161,11 +161,11 @@
         .Where(c => ChartSeries.Any(s => s.Points.Any(p => p.Label == c.Label)))
         .ToList();
 
-    private IReadOnlyList<string> ChartCategories
+    private IReadOnlyList<NonEmptyString> ChartCategories
     {
         get
         {
-            var labels = ChartSeries.SelectMany(s => s.Points).Select(p => p.Label).Distinct(StringComparer.Ordinal).ToList();
+            var labels = ChartSeries.SelectMany(s => s.Points).Select(p => p.Label).Distinct().ToList();
             return labels.Count > 0 ? labels : MatchingCategories.Select(c => c.Label).ToList();
         }
     }
@@ -178,7 +178,7 @@
         _ => ChartSeries.Any(s => s.Points.Any(p => p.Value.HasValue))
     };
 
-    private string SampleLabel => SampleCount > 0 ? $"N = {SampleCount:N0}" : "Sample count not supplied";
+    private string SampleLabel => SampleCount.Value > 0 ? $"N = {SampleCount.Value:N0}" : "Sample count not supplied";
 
     protected override void OnParametersSet()
     {
@@ -191,7 +191,7 @@
         {
             try
             {
-                _reducedMotion = await JS.ReducedMotionAsync();
+                _reducedMotion = (await JS.ReducedMotionAsync()).Value;
                 if (_reducedMotion || !HasChartData)
                 {
                     _isVisible = true;
@@ -202,7 +202,7 @@
 
                 _dotNetRef = DotNetObjectReference.Create(this);
                 var observed = await JS.ObserveChartVisibilityAsync(_surfaceRef, _dotNetRef);
-                if (!observed)
+                if (!observed.Value)
                 {
                     _isVisible = true;
                     RebuildAllOptions();
@@ -324,7 +324,7 @@
             Tooltip = new Tooltip { Enabled = true, Theme = Mode.Light },
             Xaxis = new XAxis
             {
-                Categories = labels.ToList(),
+                Categories = labels.Select(static l => l.Value).ToList(),
                 Title = new AxisTitle { Text = Definition.Kind == AdminChartKind.Heatmap ? "Hour (UTC)" : "Category" }
             },
             Yaxis = BuildYAxis()
@@ -507,8 +507,8 @@
         {
             return
             [
-                new YAxis { SeriesName = ChartSeries.FirstOrDefault()?.Label, Title = new AxisTitle { Text = Definition.AxisTitle ?? "Value" } },
-                new YAxis { SeriesName = ChartSeries.Skip(1).FirstOrDefault()?.Label, Opposite = true, Title = new AxisTitle { Text = "Median budget" } }
+                new YAxis { SeriesName = ChartSeries.FirstOrDefault()?.Label.Value, Title = new AxisTitle { Text = Definition.AxisTitle ?? "Value" } },
+                new YAxis { SeriesName = ChartSeries.Skip(1).FirstOrDefault()?.Label.Value, Opposite = true, Title = new AxisTitle { Text = "Median budget" } }
             ];
         }
 
@@ -616,7 +616,7 @@
 
     private IReadOnlyList<MatrixPoint> BuildMatrixPoints()
     {
-        if (Currency.Equals("mixed", StringComparison.OrdinalIgnoreCase))
+        if (Currency.Value.Equals("mixed", StringComparison.OrdinalIgnoreCase))
         {
             return [];
         }
@@ -625,7 +625,7 @@
         var structured = ChartSeries
             .SelectMany(s => s.Points)
             .Where(p => p.Value.HasValue && p.X.HasValue)
-            .Select(p => new MatrixPoint(p.Label, p.Value!.Value, p.X!.Value, Math.Max(1m, p.Z ?? 5m), p.Group ?? "Balanced"))
+            .Select(p => new MatrixPoint(p.Label.Value, p.Value!.Value.Value, p.X!.Value.Value, Math.Max(1m, p.Z?.Value ?? 5m), p.Group?.Value ?? "Balanced"))
             .ToList();
         if (structured.Count > 0)
         {
@@ -635,14 +635,14 @@
         var legacyPoints = (from series in ChartSeries
                             from point in series.Points
                             from category in MatchingCategories
-                            where point.Value.HasValue && category.Value > 0 && category.Label.EndsWith(point.Label, StringComparison.OrdinalIgnoreCase)
-                            select new MatrixPoint(point.Label, category.Value, point.Value!.Value, 10m, "Balanced")).ToList();
+                            where point.Value.HasValue && category.Value.Value > 0 && category.Label.Value.EndsWith(point.Label.Value, StringComparison.OrdinalIgnoreCase)
+                            select new MatrixPoint(point.Label.Value, category.Value.Value, point.Value!.Value.Value, 10m, "Balanced")).ToList();
         if (legacyPoints.Count > 0)
         {
             return legacyPoints;
         }
 
-        if (Payload.Table is null || !Payload.Table.Columns.Any(c => c.Key == "median_budget"))
+        if (Payload.Table is null || !Payload.Table.Columns.Any(c => c.Key.Value == "median_budget"))
         {
             return [];
         }
@@ -673,9 +673,9 @@
             .Where(p => p.Value.HasValue || (p.Low.HasValue && p.High.HasValue))
             .Select(p =>
             {
-                var low = p.Low ?? p.Value ?? 0m;
-                var high = p.High ?? bundleSeries?.Points.FirstOrDefault(b => b.Label == p.Label)?.Value ?? low;
-                return new PriceBridgeRow(p.Label, Math.Min(low, high), Math.Max(low, high));
+                var low = p.Low?.Value ?? p.Value?.Value ?? 0m;
+                var high = p.High?.Value ?? bundleSeries?.Points.FirstOrDefault(b => b.Label == p.Label)?.Value?.Value ?? low;
+                return new PriceBridgeRow(p.Label.Value, Math.Min(low, high), Math.Max(low, high));
             })
             .ToList();
     }
@@ -692,19 +692,19 @@
             .Where(p => p.Value.HasValue)
             .Select(p =>
             {
-                var med = p.Value ?? 0m;
-                var q1 = p.Q1 ?? Math.Round(med * 0.65m, 1);
-                var q3 = p.Q3 ?? Math.Round(med * 1.45m, 1);
-                var min = p.Min ?? Math.Round(q1 * 0.5m, 1);
-                var max = p.Max ?? Math.Round(q3 * 1.5m, 1);
-                return new BoxPlotRow(p.Label, min, q1, med, q3, max);
+                var med = p.Value?.Value ?? 0m;
+                var q1 = p.Q1?.Value ?? Math.Round(med * 0.65m, 1);
+                var q3 = p.Q3?.Value ?? Math.Round(med * 1.45m, 1);
+                var min = p.Min?.Value ?? Math.Round(q1 * 0.5m, 1);
+                var max = p.Max?.Value ?? Math.Round(q3 * 1.5m, 1);
+                return new BoxPlotRow(p.Label.Value, min, q1, med, q3, max);
             })
             .ToList();
     }
 
     private IReadOnlyList<SeriesDataset> BuildTimingHeatmapSeries()
     {
-        if (Payload.Table is null || !Payload.Table.Columns.Any(c => c.Key == "hour"))
+        if (Payload.Table is null || !Payload.Table.Columns.Any(c => c.Key.Value == "hour"))
         {
             return [];
         }
@@ -722,9 +722,11 @@
                 var points = Enumerable.Range(0, 24).Select(hour =>
                 {
                     var label = $"{hour:00}:00";
-                    return new SeriesPoint(label, cells.TryGetValue(label, out var count) ? count : null);
+                    return new SeriesPoint(
+                        NonEmptyString.From(PlainString.From(label)),
+                        cells.TryGetValue(label, out var count) ? PlainDecimal.From(count) : null);
                 }).ToArray();
-                series.Add(new SeriesDataset($"{source} · {day}", points));
+                series.Add(new SeriesDataset(NonEmptyString.From(PlainString.From($"{source} · {day}")), points));
             }
         }
         return series;
@@ -732,7 +734,7 @@
 
     private IReadOnlyList<SeriesDataset> BuildContentLengthSeries()
     {
-        if (Payload.Table is null || !Payload.Table.Columns.Any(c => c.Key == "brief_bucket"))
+        if (Payload.Table is null || !Payload.Table.Columns.Any(c => c.Key.Value == "brief_bucket"))
         {
             return [];
         }
@@ -747,14 +749,18 @@
             }).ToArray();
         return
         [
-            new SeriesDataset("Projects", rows.Select(row => new SeriesPoint(row.Bucket, row.Projects)).ToArray()),
-            new SeriesDataset("Projects with attachments", rows.Select(row => new SeriesPoint(row.Bucket, row.Attachments)).ToArray())
+            new SeriesDataset(
+                NonEmptyString.From(PlainString.From("Projects")),
+                rows.Select(row => new SeriesPoint(NonEmptyString.From(PlainString.From(row.Bucket)), PlainDecimal.From(row.Projects))).ToArray()),
+            new SeriesDataset(
+                NonEmptyString.From(PlainString.From("Projects with attachments")),
+                rows.Select(row => new SeriesPoint(NonEmptyString.From(PlainString.From(row.Bucket)), PlainDecimal.From(row.Attachments))).ToArray())
         ];
     }
 
     private IReadOnlyList<SeriesDataset> BuildScoringHistogram()
     {
-        if (Payload.Table is null || !Payload.Table.Columns.Any(c => c.Key == "evidence_score"))
+        if (Payload.Table is null || !Payload.Table.Columns.Any(c => c.Key.Value == "evidence_score"))
         {
             return [];
         }
@@ -765,11 +771,17 @@
             ("61–75", 61, 75), ("76–88", 76, 88), ("89–100", 89, 100)
         };
         var scores = Payload.Table.Rows.Select(row => (int)Math.Clamp(ParseDecimal(Value(row, "evidence_score")), 0, 100)).ToArray();
-        return [new SeriesDataset("Evidence-completeness score", bins.Select(bin =>
-            new SeriesPoint(bin.Label, scores.Count(score => score >= bin.Min && score <= bin.Max))).ToArray())];
+        return [new SeriesDataset(
+            NonEmptyString.From(PlainString.From("Evidence-completeness score")),
+            bins.Select(bin => new SeriesPoint(
+                NonEmptyString.From(PlainString.From(bin.Label)),
+                PlainDecimal.From(scores.Count(score => score >= bin.Min && score <= bin.Max)))).ToArray())];
     }
 
-    private static string Value(TableRow row, string key) => row.Values.TryGetValue(key, out var value) ? value ?? string.Empty : string.Empty;
+    private static string Value(TableRow row, string key) =>
+        row.Values.TryGetValue(NonEmptyString.From(PlainString.From(key)), out var value)
+            ? value?.Value ?? string.Empty
+            : string.Empty;
 
     private static decimal ParseDecimal(string value) => decimal.TryParse(value, NumberStyles.Number, CultureInfo.InvariantCulture, out var parsed) ? parsed : 0m;
 

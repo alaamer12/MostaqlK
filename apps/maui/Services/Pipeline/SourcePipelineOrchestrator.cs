@@ -1,5 +1,6 @@
 using MostaqlK.Core.Sources;
 using MostaqlK.Types.Brands;
+using MostaqlK.Types.Primitives;
 
 namespace MostaqlK.Services.Pipeline;
 
@@ -92,17 +93,17 @@ public sealed class SourcePipelineOrchestrator
             // user who wants mostaql.com checked every 15s must not be able to make nafezly.com answer
             // four requests a minute.
             pipeline.Poll.PollIntervalSeconds = pipeline.Descriptor.ClampPollInterval(
-                _settings.GetGlobal(SettingsKeys.PollIntervalSeconds, pipeline.Poll.PollIntervalSeconds));
+                PollIntervalSeconds.From(PlainInt.From(_settings.GetGlobal(SettingsKeys.PollIntervalSeconds, pipeline.Poll.PollIntervalSeconds.Primitive.Value))));
 
             // Persist the Start/Pause state: the app now "reserves the state it closed with".
             // Defaults to false (paused) on the very first run to satisfy the "first run not
             // activated" requirement.
-            pipeline.Poll.SetPaused(!isPollingActive);
+            pipeline.Poll.SetPaused(PlainBool.From(!isPollingActive));
 
             // Seed the per-platform search query the same way the cadence and the switch are seeded:
             // what onboarding (or Settings) wrote into this platform's container must govern its very
             // first poll, without anyone opening Settings to push it live.
-            pipeline.Poll.QueryParams = _settings.Get(pipeline.Source, SettingsKeys.QueryParams, string.Empty);
+            pipeline.Poll.QueryParams = QueryString.From(PlainString.From(_settings.Get(pipeline.Source, SettingsKeys.QueryParams, string.Empty)));
 
             // Seed the platform switch the same way the cadence is seeded: a platform that was off
             // when the app closed must still be off after it reopens, without the settings page ever
@@ -110,16 +111,16 @@ public sealed class SourcePipelineOrchestrator
             // indistinguishable from "this platform is slow" in the field.
             var platformEnabled = _enablement.IsEnabled(pipeline.Source);
             SetPlatformEnabled(pipeline.Source, platformEnabled);
-            MostaqlK.Services.Diagnostics.InteractionLogger.Mark("Pipeline.PlatformGate", "A", new
+            MostaqlK.Services.Diagnostics.InteractionLogger.Mark(PlainString.From("Pipeline.PlatformGate"), PlainString.From("A"), new
             {
                 source = pipeline.Source.ToString(),
-                enabled = platformEnabled,
+                enabled = platformEnabled.Value,
             });
 
             // If debug-via-json is requested, force-enable polling to ensure we have data to export.
             if (forceDebugPolling)
             {
-                pipeline.Poll.SetPaused(false);
+                pipeline.Poll.SetPaused(PlainBool.False);
             }
 
             _ = Task.Run(() => pipeline.Poll.StartAsync(pipelineToken), pipelineToken);
@@ -134,11 +135,11 @@ public sealed class SourcePipelineOrchestrator
     /// status projection reports the reason. Navigation, stored data and the unread badge are
     /// deliberately untouched — see <see cref="PlatformEnablement"/>.
     /// </summary>
-    public void SetPlatformEnabled(SourceId source, bool enabled)
+    public void SetPlatformEnabled(SourceId source, PlainBool enabled)
     {
         var pipeline = For(source);
         pipeline.Poll.PlatformEnabled = enabled;
-        pipeline.Pool.SetPaused(!enabled);
-        pipeline.Status.IsPlatformDisabled = !enabled;
+        pipeline.Pool.SetPaused(PlainBool.From(!enabled.Value));
+        pipeline.Status.IsPlatformDisabled = PlainBool.From(!enabled.Value);
     }
 }

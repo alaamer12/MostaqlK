@@ -3,6 +3,7 @@ using MostaqlK.Core.Platform;
 using MostaqlK.Core.Sources;
 using MostaqlK.Services.Diagnostics;
 using MostaqlK.Types.Brands;
+using MostaqlK.Types.Primitives;
 
 namespace MostaqlK.Infrastructure.Notifications;
 
@@ -22,9 +23,11 @@ namespace MostaqlK.Infrastructure.Notifications;
 /// </summary>
 internal static class ToastBrandingResolver
 {
-    private static readonly string ContentRoot = AppDomain.CurrentDomain.BaseDirectory;
+    private static readonly FilePathBrand ContentRoot =
+        FilePathBrand.From(PlainString.From(AppDomain.CurrentDomain.BaseDirectory));
 
-    private static readonly string AppLogoPath = Path.Combine(ContentRoot, "Resources", "Images", "logo.png");
+    private static readonly FilePathBrand AppLogoPath =
+        FilePathBrand.From(PlainString.From(Path.Combine(ContentRoot.Primitive.Value, "Resources", "Images", "logo.png")));
 
     public static ToastBrandVisual For(SourceId source)
     {
@@ -32,14 +35,14 @@ internal static class ToastBrandingResolver
         {
             ISourceDescriptor? descriptor = null;
             var registry = IPlatformApplication.Current?.Services?.GetService<SourceRegistry>();
-            if (registry is not null && registry.TryGet(source, out var found))
+            if (registry is not null && registry.TryGet(source, out var found).Value)
             {
                 descriptor = found;
             }
 
             return ToastAssets.For(
                 descriptor,
-                AppPaths.CacheDirectory,
+                FilePathBrand.From(PlainString.From(AppPaths.CacheDirectory)),
                 ToastBranding.ToFileUri(AppLogoPath),
                 // MAUI bakes each module's vector icon into {name}.scale-200.png at the content root,
                 // which is where a running unpackaged app finds its own artwork.
@@ -48,7 +51,7 @@ internal static class ToastBrandingResolver
         }
         catch (Exception ex)
         {
-            InteractionLogger.Fault("ToastBrandingResolver.For", ex, new { Source = source.ToString() });
+            InteractionLogger.Fault(PlainString.From("ToastBrandingResolver.For"), ex, new { Source = source.ToString() });
             return ToastBrandVisual.Neutral(ToastBranding.ToFileUri(AppLogoPath));
         }
     }

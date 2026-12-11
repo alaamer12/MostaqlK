@@ -5,6 +5,7 @@ using MostaqlK.Core.Sources;
 using MostaqlK.Models;
 using MostaqlK.Sources.Mostaql.Parsing;
 using MostaqlK.Types.Brands;
+using MostaqlK.Types.Primitives;
 
 namespace MostaqlK.Sources.Mostaql.Parsing;
 
@@ -25,15 +26,15 @@ public static class MostaqlCatalogParser
 {
     private static SourceId Source => MostaqlSource.Instance.Id;
 
-    public static IReadOnlyList<Performer> Parse(string html)
+    public static IReadOnlyList<Performer> Parse(PlainString html)
     {
-        if (string.IsNullOrWhiteSpace(html))
+        if (html.IsNullOrWhiteSpace)
         {
-            throw ParseErrors.EmptyHtml(nameof(MostaqlCatalogParser));
+            throw ParseErrors.EmptyHtml(NonEmptyString.From(PlainString.From(nameof(MostaqlCatalogParser))));
         }
 
         var doc = new HtmlDocument();
-        doc.LoadHtml(html);
+        doc.LoadHtml(html.Value);
         var rows = doc.DocumentNode.SelectNodes("//tr[contains(concat(' ', normalize-space(@class), ' '), ' freelancer-row ')]");
 
         var performers = new List<Performer>();
@@ -86,13 +87,17 @@ public static class MostaqlCatalogParser
         return new Performer
         {
             Source = Source,
-            PerformerKey = slug,
-            DisplayName = name,
-            ProfileUrl = profileUrl,
-            Rating = rating,
-            CompletionRate = completion,
-            LivePresence = presence,
-            LastSeenAt = DateTimeOffset.UtcNow,
+            PerformerKey = PerformerKey.From(PlainString.From(slug)),
+            DisplayName = PlainString.From(name),
+            ProfileUrl = profileUrl is null
+                ? null
+                : (HttpUrl.TryFrom(PlainString.From(profileUrl), out var parsedProfileUrl)
+                    ? parsedProfileUrl
+                    : MostaqlSource.Instance.BuildAbsoluteUrl(PlainString.From(profileUrl))),
+            Rating = rating is { } r && RatingScore.TryFrom(PlainDouble.From(r), out var rs) ? rs : null,
+            CompletionRate = completion is { } c && PercentageDecimal.TryFrom(PlainDecimal.From((decimal)c), out var pct) ? pct : null,
+            LivePresence = presence is not null && NonEmptyString.TryFrom(PlainString.From(presence), out var lp) ? lp : null,
+            LastSeenAt = UtcTimestamp.Now(),
         };
     }
 

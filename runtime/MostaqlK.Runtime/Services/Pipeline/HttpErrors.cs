@@ -1,4 +1,5 @@
 using MostaqlK.Core;
+using MostaqlK.Types.Primitives;
 
 namespace MostaqlK.Services.Pipeline;
 
@@ -10,7 +11,7 @@ namespace MostaqlK.Services.Pipeline;
 public static class HttpErrors
 {
     public static DomainError RateLimitExhausted() => new(
-        Code: "HTTP-101",
-        InternalMessage: "Rate limiter budget exhausted and wait was cancelled.",
-        ExternalMessage: "تم تجاوز الحد المسموح من الطلبات.");
+        Code: NonEmptyString.From(PlainString.From("HTTP-101")),
+        InternalMessage: NonEmptyString.From(PlainString.From("Rate limiter budget exhausted and wait was cancelled.")),
+        ExternalMessage: NonEmptyString.From(PlainString.From("تم تجاوز الحد المسموح من الطلبات.")));
 }

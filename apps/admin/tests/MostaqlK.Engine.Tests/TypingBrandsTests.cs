@@ -280,4 +280,51 @@ public sealed class TypingBrandsTests
         Assert.Equal(AnalyticsCohort.All, AnalyticsCohortExtensions.ParseOrDefault(PlainString.From(null)));
         Assert.Equal(AnalyticsCohort.Observed14, AnalyticsCohortExtensions.ParseOrDefault(PlainString.From("999"), AnalyticsCohort.Observed14));
     }
+
+    [Fact]
+    public void Wave0_operational_web_brands_and_closed_enums_validate_and_roundtrip_json()
+    {
+        Assert.Equal(AssetId.From(PlainLong.From(10L)), JsonSerializer.Deserialize<AssetId>("10"));
+        Assert.Throws<ArgumentOutOfRangeException>(() => AssetId.From(PlainLong.From(0L)));
+        Assert.Equal(WorkItemId.From(PlainLong.From(99L)), JsonSerializer.Deserialize<WorkItemId>("99"));
+        Assert.Equal(SnapshotId.From(PlainLong.From(3L)), JsonSerializer.Deserialize<SnapshotId>("3"));
+
+        AssertJsonRoundTrip(SecretKey.From(PlainString.From(" Mostaql.Cookie ")), "mostaql.cookie");
+        AssertJsonRoundTrip(SchemaModuleId.From(PlainString.From(" Core ")), "core");
+        AssertJsonRoundTrip(OperationId.From(PlainString.From("op-123")), "op-123");
+        AssertJsonRoundTrip(FencingToken.From(PlainString.From("tok-1")), "tok-1");
+        AssertJsonRoundTrip(ProfileCanonKey.From(PlainString.From("Headline")), "headline");
+        string hex64 = new('a', 64);
+        AssertJsonRoundTrip(Sha256Hex.From(PlainString.From(hex64.ToUpperInvariant())), hex64);
+        Assert.False(Sha256Hex.TryFrom(PlainString.From("short"), out _));
+
+        AssertJsonRoundTrip(HttpUrl.From(PlainString.From("https://mostaql.com/projects")), "https://mostaql.com/projects");
+        Assert.False(HttpUrl.TryFrom(PlainString.From("ftp://mostaql.com"), out _));
+        Assert.Equal(HttpStatusCodeValue.From(PlainInt.From(429)), JsonSerializer.Deserialize<HttpStatusCodeValue>("429"));
+        Assert.False(HttpStatusCodeValue.TryFrom(PlainInt.From(99), out _));
+        Assert.Equal(ByteSize.From(PlainLong.From(2048L)), JsonSerializer.Deserialize<ByteSize>("2048"));
+        Assert.Equal(RatingScore.From(PlainDouble.From(4.8d)), JsonSerializer.Deserialize<RatingScore>("4.8"));
+        Assert.False(RatingScore.TryFrom(PlainDouble.From(5.1d), out _));
+
+        AssertJsonRoundTrip(FileExtension.From(PlainString.From(".PDF")), "pdf");
+        AssertJsonRoundTrip(HexColor.From(PlainString.From("#14B8A6")), "#14B8A6");
+        AssertJsonRoundTrip(DomainName.From(PlainString.From("Mostaql.com")), "mostaql.com");
+        AssertJsonRoundTrip(FilterKey.BudgetBand, "budget_band");
+        Assert.Equal(16, FilterKey.All.Count);
+        Assert.False(FilterKey.TryFrom(PlainString.From("unknown_filter"), out _));
+        AssertJsonRoundTrip(AppRoutePath.From(PlainString.From("//MainWindowPage")), "//MainWindowPage");
+
+        Assert.Equal(1, WorkLane.Discovery.ToLaneNumber().Value);
+        Assert.Equal(WorkLane.Warm, WorkLaneExtensions.FromLaneNumber(PositiveInt.From(PlainInt.From(2))));
+        AssertJsonRoundTrip(WorkLane.Cold, "cold");
+        AssertJsonRoundTrip(ExportFormat.Parquet, "parquet");
+        AssertJsonRoundTrip(AuthMode.Authenticated, "authenticated");
+        AssertJsonRoundTrip(EnvelopeStatus.Unavailable, "unavailable");
+        AssertJsonRoundTrip(MetricStatus.Insufficient, "insufficient");
+        AssertJsonRoundTrip(JobRunStatus.Completed, "completed");
+        AssertJsonRoundTrip(MaintenanceOperation.Rollups, "rollups");
+        AssertJsonRoundTrip(ProfileReadErrorKind.SessionExpired, "session_expired");
+        AssertJsonRoundTrip(FailureDisposition.Terminal, "terminal");
+        Assert.True(FailureDisposition.Terminal.IsTerminal().Value);
+    }
 }

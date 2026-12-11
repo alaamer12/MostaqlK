@@ -1,4 +1,5 @@
 using MostaqlK.Services.Diagnostics;
+using MostaqlK.Types.Primitives;
 
 namespace MostaqlK.Engine.Tests;
 
@@ -24,7 +25,7 @@ public sealed class EngineCrashReporterSinkTests
         var checkpoint = $"EngineCrashReporterSinkTests.ExactlyOnce.{Guid.NewGuid():N}";
         try
         {
-            EngineCrashReporter.Report(checkpoint, fault, new { WorkerId = 1 });
+            EngineCrashReporter.Report(PlainString.From(checkpoint), fault, new { WorkerId = 1 });
 
             Assert.Equal(1, calls);
             Assert.Same(fault, seen);
@@ -43,7 +44,7 @@ public sealed class EngineCrashReporterSinkTests
         EngineCrashReporter.Sink = null;
         try
         {
-            EngineCrashReporter.Report(checkpoint, new IOException("synthetic headless fault"));
+            EngineCrashReporter.Report(PlainString.From(checkpoint), new IOException("synthetic headless fault"));
 
             Assert.Contains(
                 $"FAULT | {checkpoint}",
@@ -64,7 +65,7 @@ public sealed class EngineCrashReporterSinkTests
         EngineCrashReporter.Sink = static (_, _, _) => throw new IOException("synthetic sink failure");
         try
         {
-            EngineCrashReporter.Report(checkpoint, new InvalidOperationException("synthetic fault"));
+            EngineCrashReporter.Report(PlainString.From(checkpoint), new InvalidOperationException("synthetic fault"));
 
             Assert.Contains(
                 $"FAULT | {checkpoint}",

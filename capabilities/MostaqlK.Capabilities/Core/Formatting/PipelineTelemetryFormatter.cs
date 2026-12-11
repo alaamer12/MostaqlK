@@ -1,4 +1,5 @@
 using System.Globalization;
+using MostaqlK.Types.Primitives;
 
 namespace MostaqlK.Core.Formatting;
 
@@ -14,36 +15,36 @@ public static class PipelineTelemetryFormatter
     /// "Error" -> "خطأ"
     /// "Idle" / other -> "خامل"
     /// </summary>
-    public static string FormatWorkerState(string? state) => state?.Trim() switch
+    public static NonEmptyString FormatWorkerState(PlainString? state)
     {
-        "Processing" or "processing" or "يعالج" => "يعالج",
-        "Completed" or "completed" or "مكتمل" => "مكتمل",
-        "Error" or "error" or "خطأ" => "خطأ",
-        _ => "خامل",
-    };
+        string formatted = state?.Value.Trim() switch
+        {
+            "Processing" or "processing" or "يعالج" => "يعالج",
+            "Completed" or "completed" or "مكتمل" => "مكتمل",
+            "Error" or "error" or "خطأ" => "خطأ",
+            _ => "خامل",
+        };
+        return NonEmptyString.From(PlainString.From(formatted));
+    }
 
     /// <summary>
     /// Formats a worker state enum value into its canonical Arabic presentation text.
     /// </summary>
-    public static string FormatWorkerState<TEnum>(TEnum state) where TEnum : struct, Enum =>
-        FormatWorkerState(state.ToString());
+    public static NonEmptyString FormatWorkerState<TEnum>(TEnum state) where TEnum : struct, Enum =>
+        FormatWorkerState(PlainString.From(state.ToString()));
 
     /// <summary>
     /// Formats elapsed seconds to 1 decimal place (e.g. "12.4") or whole integer if >= 100 (e.g. "105").
     /// </summary>
-    public static string FormatSeconds(double seconds)
+    public static NonEmptyString FormatSeconds(NonNegativeDouble seconds)
     {
-        if (double.IsNaN(seconds) || double.IsInfinity(seconds) || seconds < 0)
-        {
-            seconds = 0;
-        }
-
-        return seconds.ToString(seconds >= 100 ? "0" : "0.0", CultureInfo.InvariantCulture);
+        double value = seconds.Value;
+        return NonEmptyString.From(PlainString.From(value.ToString(value >= 100 ? "0" : "0.0", CultureInfo.InvariantCulture)));
     }
 
     /// <summary>
     /// Formats elapsed seconds with Arabic seconds suffix (e.g. "12.4 ث").
     /// </summary>
-    public static string FormatSecondsSuffix(double seconds) =>
-        $"{FormatSeconds(seconds)} ث";
+    public static NonEmptyString FormatSecondsSuffix(NonNegativeDouble seconds) =>
+        NonEmptyString.From(PlainString.From($"{FormatSeconds(seconds)} ث"));
 }

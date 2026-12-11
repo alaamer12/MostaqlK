@@ -1,5 +1,6 @@
 using MostaqlK.Core.Sources;
 using MostaqlK.Types.Brands;
+using MostaqlK.Types.Primitives;
 
 namespace MostaqlK.Models;
 
@@ -22,17 +23,17 @@ public sealed class ProjectBidder
     public required SourceId Source { get; init; }
 
     /// <summary>The site's own project number, never the banded internal id (§1 I2).</summary>
-    public required long SiteProjectId { get; init; }
+    public required SiteProjectId SiteProjectId { get; init; }
 
     /// <summary>
     /// Marks a key that is NOT a person id: the page carried no avatar id, so the row is keyed by the
     /// site's offer id instead. One shared constant, because the prefix is the state — see
     /// <see cref="IsResolvedIdentity"/>.
     /// </summary>
-    public const string UnresolvedKeyPrefix = "offer:";
+    public static readonly NonEmptyString UnresolvedKeyPrefix = NonEmptyString.From(PlainString.From("offer:"));
 
     /// <summary>Numeric user id from the avatar URL prefix (R3.2), or <c>offer:</c> + the site's offer id.</summary>
-    public required string PerformerKey { get; init; }
+    public required PerformerKey PerformerKey { get; init; }
 
     /// <summary>
     /// False when the row's key is an offer id rather than a person id. Derived from the key instead of
@@ -41,23 +42,24 @@ public sealed class ProjectBidder
     /// An unresolved rival still counts toward depth; it just cannot feed a factor that needs to look
     /// the person up (R4.13: contribute nothing, state the gap).
     /// </summary>
-    public bool IsResolvedIdentity => !PerformerKey.StartsWith(UnresolvedKeyPrefix, StringComparison.Ordinal);
+    public PlainBool IsResolvedIdentity =>
+        PlainBool.From(!PerformerKey.Primitive.Value.StartsWith(UnresolvedKeyPrefix.Value, StringComparison.Ordinal));
 
-    public string? DisplayName { get; init; }
+    public NonEmptyString? DisplayName { get; init; }
 
     /// <summary>The site's own offer id (<c>data-type_id</c>). Captured because the page states it and it
     /// is the only handle on "the same offer across two crawls", but NOT stored: <c>project_bidders</c>
     /// has no such column and inventing a migration for a non-identifying field is not this row's job
     /// (R3.2 keys identity on the numeric user id). A parser test asserts it is read correctly.</summary>
-    public string? OfferId { get; init; }
+    public NonEmptyString? OfferId { get; init; }
 
-    public double? BidAmount { get; init; }
+    public NonNegativeDecimal? BidAmount { get; init; }
 
-    public int? DeliveredDays { get; init; }
+    public DurationDays? DeliveredDays { get; init; }
 
     /// <summary>The offer's own state text, verbatim from the page. Null when the page states none.</summary>
-    public string? State { get; init; }
+    public NonEmptyString? State { get; init; }
 
     /// <summary>Opening text of the offer, stored as-is (R3.1 — no truncation policy beyond the site's own).</summary>
-    public string? BidText { get; init; }
+    public NonEmptyString? BidText { get; init; }
 }

@@ -66,7 +66,7 @@ public static class SourceMorph
             return;
         }
 
-        DeferSet(settings, SettingKey.From(PlainString.From(SettingsKeys.ActiveSource)), source.ToString());
+        DeferSet(settings, SettingsKeys.ActiveSource, source.ToString());
         globalStatus?.SetActiveProjection(source);
         tokenProvider?.SwapTo(source);
     }
@@ -75,7 +75,7 @@ public static class SourceMorph
     {
         if (settings is not null)
         {
-            DeferredPreferences.SetGlobal(settings, key.ToString(), value);
+            DeferredPreferences.SetGlobal(settings, key, value);
         }
     }
 
@@ -87,7 +87,7 @@ public static class SourceMorph
         }
         catch (Exception ex)
         {
-            InteractionLogger.Fault("SourceMorph.FlushDeferredPersistence", ex);
+            InteractionLogger.Fault(PlainString.From("SourceMorph.FlushDeferredPersistence"), ex);
         }
     }
 }

@@ -1,4 +1,5 @@
 using MostaqlK.Services.Diagnostics;
+using MostaqlK.Types.Primitives;
 
 namespace MostaqlK.Engine.Tests;
 
@@ -18,7 +19,7 @@ public sealed class InteractionLoggerRotationTests
                 File.WriteAllText($"{path}.{index}", $"old-{index}");
             }
 
-            InteractionLogger.AppendLine(path, "next-line\n");
+            InteractionLogger.AppendLine(PlainString.From(path), PlainString.From("next-line\n"));
 
             Assert.Equal("next-line\n", File.ReadAllText(path));
             Assert.Equal(InteractionLogger.MaximumLogFileBytes, new FileInfo($"{path}.1").Length);

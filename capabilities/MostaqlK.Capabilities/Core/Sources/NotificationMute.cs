@@ -1,4 +1,5 @@
 using MostaqlK.Types.Brands;
+using MostaqlK.Types.Primitives;
 
 namespace MostaqlK.Core.Sources;
 
@@ -19,6 +20,6 @@ namespace MostaqlK.Core.Sources;
 public static class NotificationMute
 {
     /// <summary>Default ON: a platform that was never configured still notifies, exactly as it did before the row existed.</summary>
-    public static bool IsMuted(this ISettingsRepository settings, SourceId source) =>
-        !settings.Get(source, SettingsKeys.EnableSourceNotifications, true);
+    public static PlainBool IsMuted(this ISettingsRepository settings, SourceId source) =>
+        PlainBool.From(!settings.Get(source, SettingsKeys.EnableSourceNotifications, true));
 }

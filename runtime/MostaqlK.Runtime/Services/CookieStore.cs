@@ -4,6 +4,8 @@ using MostaqlK.Core.Sources;
 using MostaqlK.Infrastructure.Database;
 using MostaqlK.Infrastructure.Http;
 using MostaqlK.Services.Diagnostics;
+using MostaqlK.Types.Brands;
+using MostaqlK.Types.Primitives;
 
 namespace MostaqlK.Services;
 
@@ -31,7 +33,7 @@ public sealed class CookieStore
     private readonly ISourceDescriptor _descriptor;
     private readonly ICookieJar _cookieJar;
     private readonly IAuthorityBus? _authorityBus;
-    private string? _cookieHeader;
+    private SecretCookie? _cookieHeader;
 
     public CookieStore(
         ISecretRepository secrets,
@@ -47,16 +49,18 @@ public sealed class CookieStore
     }
 
     /// <summary>Number of cookies currently held, or 0 when none is configured.</summary>
-    public int CookieCount => _cookieHeader is null ? 0 : _cookieHeader.Split(';').Length;
+    public NonNegativeInt CookieCount => _cookieHeader is null
+        ? NonNegativeInt.Zero
+        : NonNegativeInt.From(PlainInt.From(_cookieHeader.Value.ExposeSecretForBoundary().Value.Split(';').Length));
 
     /// <summary>True when a session cookie is available to the pipeline right now.</summary>
-    public bool HasCookie => _cookieHeader is { Length: > 0 };
+    public PlainBool HasCookie => PlainBool.From(_cookieHeader is not null);
 
     /// <summary>True when this source's jar still accepts development cookie/env fallbacks.</summary>
-    public bool DevelopmentFallbacksEnabled => _cookieJar.DevelopmentFallbacksEnabled;
+    public PlainBool DevelopmentFallbacksEnabled => _cookieJar.DevelopmentFallbacksEnabled;
 
     /// <summary>When the stored cookie was last uploaded (UTC), or <c>null</c> if never.</summary>
-    public DateTime? UpdatedAtUtc { get; private set; }
+    public UtcTimestamp? UpdatedAtUtc { get; private set; }
 
     /// <summary>
     /// Loads the stored cookie into memory. Called once at startup, before the pipeline begins
@@ -67,33 +71,38 @@ public sealed class CookieStore
     public async Task InitializeAsync(CancellationToken cancellationToken = default)
     {
         var result = await _secrets.GetAsync(_descriptor.CookieSecretKey, cancellationToken);
-        if (result.IsError)
+        if (result.IsError.Value)
         {
-            InteractionLogger.Failure(nameof(InitializeAsync), result.Error);
+            InteractionLogger.Failure(PlainString.From(nameof(InitializeAsync)), result.Error);
             return;
         }
 
-        _cookieHeader = result.Value;
+        _cookieHeader = result.Value is { } raw && SecretCookie.TryFrom(raw, out var loadedCookie)
+            ? loadedCookie
+            : null;
 
         var updated = await _secrets.GetUpdatedAtAsync(_descriptor.CookieSecretKey, cancellationToken);
-        UpdatedAtUtc = updated.IsError ? null : updated.Value;
+        UpdatedAtUtc = updated.IsOk.Value ? updated.Value : null;
 
         // Seamless one-time migration from the pre-namespacing key.
-        if (string.IsNullOrEmpty(_cookieHeader) && !string.IsNullOrEmpty(_descriptor.LegacyCookieSecretKey))
+        if (_cookieHeader is null && _descriptor.LegacyCookieSecretKey is { } legacyKey)
         {
-            var legacy = await _secrets.GetAsync(_descriptor.LegacyCookieSecretKey, cancellationToken);
-            if (legacy.IsOk && !string.IsNullOrEmpty(legacy.Value))
+            var legacy = await _secrets.GetAsync(legacyKey, cancellationToken);
+            if (legacy.IsOk.Value && legacy.Value is { } legacyRaw && SecretCookie.TryFrom(legacyRaw, out var legacyCookie))
             {
                 // Capture the original upload timestamp before the rewrite resets it, then move the
                 // value to the namespaced key and drop the legacy row.
-                var legacyUpdated = await _secrets.GetUpdatedAtAsync(_descriptor.LegacyCookieSecretKey, cancellationToken);
-                _cookieHeader = legacy.Value;
-                UpdatedAtUtc = legacyUpdated.IsError ? null : legacyUpdated.Value;
+                var legacyUpdated = await _secrets.GetUpdatedAtAsync(legacyKey, cancellationToken);
+                _cookieHeader = legacyCookie;
+                UpdatedAtUtc = legacyUpdated.IsOk.Value ? legacyUpdated.Value : null;
 
-                var rewrite = await _secrets.SetAsync(_descriptor.CookieSecretKey, legacy.Value, cancellationToken);
-                if (rewrite.IsOk)
+                var rewrite = await _secrets.SetAsync(
+                    _descriptor.CookieSecretKey,
+                    legacyCookie.ExposeSecretForBoundary(),
+                    cancellationToken);
+                if (rewrite.IsOk.Value)
                 {
-                    await _secrets.DeleteAsync(_descriptor.LegacyCookieSecretKey, cancellationToken);
+                    await _secrets.DeleteAsync(legacyKey, cancellationToken);
                 }
             }
         }
@@ -101,28 +110,32 @@ public sealed class CookieStore
 
     /// <summary>
     /// Validates and stores the contents of a browser-exported cookie file, filtered to this
-    /// source's domain. Returns the number of cookies stored, or <c>null</c> when the file contained
-    /// nothing usable (so the caller can tell the user rather than silently storing an empty session).
+    /// source's domain. Returns the number of cookies stored, or an error when the file contained
+    /// nothing usable or persistence failed.
     /// </summary>
     [Core.ErrorOutcome(Core.ErrorOutcome.Handled, Label = "Secret write failure logged, nothing stored")]
-    public async Task<int?> SaveFromFileContentAsync(string rawFileContent, CancellationToken cancellationToken = default)
+    public async Task<Result<NonNegativeInt>> SaveFromFileContentAsync(PlainString rawFileContent, CancellationToken cancellationToken = default)
     {
-        var header = _cookieJar.ParseForStorage(rawFileContent);
-        if (header is null)
+        var parsedCookie = _cookieJar.ParseForStorage(rawFileContent);
+        if (parsedCookie is not { } cookie)
         {
-            return null;
+            return Result<NonNegativeInt>.Err(new DomainError(
+                Code: NonEmptyString.From(PlainString.From("COOKIE-001")),
+                InternalMessage: NonEmptyString.From(PlainString.From($"No usable cookies found for source '{_descriptor.Id}'.")),
+                ExternalMessage: NonEmptyString.From(PlainString.From("لم يحتوي الملف على كوكيز صالحة لهذا الموقع.")),
+                FixMessage: NonEmptyString.From(PlainString.From("تصدير الكوكيز من المتصفح بعد تسجيل الدخول ثم إعادة المحاولة."))));
         }
 
-        var result = await _secrets.SetAsync(_descriptor.CookieSecretKey, header, cancellationToken);
-        if (result.IsError)
+        var result = await _secrets.SetAsync(_descriptor.CookieSecretKey, cookie.ExposeSecretForBoundary(), cancellationToken);
+        if (result.IsError.Value)
         {
-            InteractionLogger.Failure(nameof(SaveFromFileContentAsync), result.Error);
-            return null;
+            InteractionLogger.Failure(PlainString.From(nameof(SaveFromFileContentAsync)), result.Error);
+            return Result<NonNegativeInt>.Err(result.Error);
         }
 
-        _cookieHeader = header;
-        UpdatedAtUtc = DateTime.UtcNow;
-        return CookieCount;
+        _cookieHeader = cookie;
+        UpdatedAtUtc = UtcTimestamp.Now();
+        return Result<NonNegativeInt>.Ok(CookieCount);
     }
 
     /// <summary>
@@ -131,29 +144,29 @@ public sealed class CookieStore
     /// intact and can be retried without a restart.
     /// </summary>
     [Core.ErrorOutcome(Core.ErrorOutcome.Handled, Label = "Secret delete failure surfaced and memory preserved")]
-    public async Task<Result<bool>> ClearAsync(CancellationToken cancellationToken = default)
+    public async Task<Result<PlainBool>> ClearAsync(CancellationToken cancellationToken = default)
     {
         var result = await _secrets.DeleteAsync(_descriptor.CookieSecretKey, cancellationToken);
-        if (result.IsError)
+        if (result.IsError.Value)
         {
-            InteractionLogger.Failure(nameof(ClearAsync), result.Error);
-            return Result<bool>.Err(result.Error);
+            InteractionLogger.Failure(PlainString.From(nameof(ClearAsync)), result.Error);
+            return Result<PlainBool>.Err(result.Error);
         }
 
-        if (!result.Value)
+        if (!result.Value.Value)
         {
             var error = new DomainError(
-                Code: "DB-004",
-                InternalMessage: $"Secret repository did not confirm deletion of cookie key '{_descriptor.CookieSecretKey}'.",
-                ExternalMessage: "The stored session could not be cleared. Retry after checking repository health.",
-                FixMessage: "Retry the clear operation after resolving secret repository availability.");
-            InteractionLogger.Failure(nameof(ClearAsync), error);
-            return Result<bool>.Err(error);
+                Code: NonEmptyString.From(PlainString.From("DB-004")),
+                InternalMessage: NonEmptyString.From(PlainString.From($"Secret repository did not confirm deletion of cookie key '{_descriptor.CookieSecretKey}'.")),
+                ExternalMessage: NonEmptyString.From(PlainString.From("The stored session could not be cleared. Retry after checking repository health.")),
+                FixMessage: NonEmptyString.From(PlainString.From("Retry the clear operation after resolving secret repository availability.")));
+            InteractionLogger.Failure(PlainString.From(nameof(ClearAsync)), error);
+            return Result<PlainBool>.Err(error);
         }
 
         _cookieHeader = null;
         UpdatedAtUtc = null;
         _authorityBus?.Publish(new SessionCookiesInvalidated(_descriptor.Id));
-        return Result<bool>.Ok(true);
+        return Result<PlainBool>.Ok(PlainBool.True);
     }
 }

@@ -1,28 +1,30 @@
 using System.Text.Json;
+using MostaqlK.Types.Brands;
+using MostaqlK.Types.Primitives;
 
 namespace MostaqlK.Admin.Analytics;
 
 public sealed record AnalyticsOperationRecord(
-    string OperationId,
-    string Operation,
-    string? Page,
-    string? Format,
-    string? Source,
-    DateTimeOffset? FromUtc,
-    DateTimeOffset? ToUtc,
-    string Cohort,
-    long Rows,
-    long Bytes,
-    string Outcome,
-    string? ErrorCode,
-    DateTimeOffset StartedAtUtc,
-    DateTimeOffset FinishedAtUtc,
-    long ElapsedMilliseconds);
+    OperationId OperationId,
+    NonEmptyString Operation,
+    AdminPageKey? Page,
+    ExportFormat? Format,
+    NonEmptyString? Source,
+    UtcTimestamp? FromUtc,
+    UtcTimestamp? ToUtc,
+    AnalyticsCohort Cohort,
+    NonNegativeLong Rows,
+    NonNegativeLong Bytes,
+    NonEmptyString Outcome,
+    FailureCode? ErrorCode,
+    UtcTimestamp StartedAtUtc,
+    UtcTimestamp FinishedAtUtc,
+    NonNegativeLong ElapsedMilliseconds);
 
-public sealed class AnalyticsOperationLog(string dataRoot) : IAsyncDisposable
+public sealed class AnalyticsOperationLog(FilePathBrand dataRoot) : IAsyncDisposable
 {
     private readonly SemaphoreSlim _writeGate = new(1, 1);
-    private readonly string _path = Path.Combine(dataRoot, "log", "analytics-operations.jsonl");
+    private readonly string _path = Path.Combine(dataRoot.Primitive.Value, "log", "analytics-operations.jsonl");
 
     public async Task WriteAsync(AnalyticsOperationRecord record, CancellationToken cancellationToken = default)
     {

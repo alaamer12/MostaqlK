@@ -16,31 +16,31 @@ else
 }
 
 @code {
-    [Parameter] public string PageKey { get; set; } = string.Empty;
-    [Parameter] public string? Source { get; set; }
+    [Parameter] public AdminPageKey PageKey { get; set; }
+    [Parameter] public SourceId? Source { get; set; }
     [Parameter] public IReadOnlyList<ISourceDescriptor> Sources { get; set; } = [];
-    [Parameter] public DateTimeOffset? FromUtc { get; set; }
-    [Parameter] public DateTimeOffset? ToUtc { get; set; }
-    [Parameter] public string Cohort { get; set; } = "all";
-    [Parameter] public EventCallback<string?> SourceChanged { get; set; }
-    [Parameter] public EventCallback<DateTimeOffset?> FromChanged { get; set; }
-    [Parameter] public EventCallback<DateTimeOffset?> ToChanged { get; set; }
-    [Parameter] public EventCallback<string> CohortChanged { get; set; }
+    [Parameter] public UtcTimestamp? FromUtc { get; set; }
+    [Parameter] public UtcTimestamp? ToUtc { get; set; }
+    [Parameter] public AnalyticsCohort Cohort { get; set; } = AnalyticsCohort.All;
+    [Parameter] public EventCallback<SourceId?> SourceChanged { get; set; }
+    [Parameter] public EventCallback<UtcTimestamp?> FromChanged { get; set; }
+    [Parameter] public EventCallback<UtcTimestamp?> ToChanged { get; set; }
+    [Parameter] public EventCallback<AnalyticsCohort> CohortChanged { get; set; }
     [Parameter] public EventCallback ResetRequested { get; set; }
 
     [CascadingParameter] private AdminShellState? Shell { get; set; }
 
-    private bool Compact => Shell?.CompactLayout == true;
+    private bool Compact => Shell?.CompactLayout.Value == true;
 
-    private bool HasActiveScope => !string.IsNullOrWhiteSpace(Source) || FromUtc is not null || ToUtc is not null
-        || !string.Equals(Cohort, "all", StringComparison.Ordinal);
+    private bool HasActiveScope => Source is not null || FromUtc is not null || ToUtc is not null
+        || Cohort != AnalyticsCohort.All;
 
     private string SummaryLabel => HasActiveScope ? "Scope filters (active)" : "Scope filters";
 
     private RenderFragment ScopeControls => @<div class="filter-bar" aria-label="Dashboard filters">
         <label class="filter-field">
             <span>Source</span>
-            <select value="@Source" @onchange="HandleSourceChanged">
+            <select value="@(Source?.ToString() ?? string.Empty)" @onchange="HandleSourceChanged">
                 <option value="">All sources</option>
                 @foreach (var descriptor in Sources)
                 {
@@ -56,14 +56,14 @@ else
             <span>To (UTC)</span>
             <input type="date" value="@FormatDate(ToUtc)" @onchange="HandleToChanged" />
         </label>
-        @if (PageKey != "telemetry")
+        @if (PageKey != AdminPageKey.Telemetry)
         {
             <label class="filter-field">
                 <span>Observation-age cohort</span>
-                <select value="@Cohort" @onchange="HandleCohortChanged">
-                    <option value="all">All observation ages</option>
-                    <option value="observed14">Observed at least 14 days ago</option>
-                    <option value="observed21">Observed at least 21 days ago</option>
+                <select value="@Cohort.ToWire().Value" @onchange="HandleCohortChanged">
+                    <option value="@AnalyticsCohort.All.ToWire().Value">All observation ages</option>
+                    <option value="@AnalyticsCohort.Observed14.ToWire().Value">Observed at least 14 days ago</option>
+                    <option value="@AnalyticsCohort.Observed21.ToWire().Value">Observed at least 21 days ago</option>
                 </select>
             </label>
         }
@@ -72,10 +72,18 @@ else
         </button>
     </div>;
 
-    private static string FormatDate(DateTimeOffset? value) => value?.UtcDateTime.ToString("yyyy-MM-dd") ?? string.Empty;
+    private static string FormatDate(UtcTimestamp? value) => value?.Primitive.Value.UtcDateTime.ToString("yyyy-MM-dd") ?? string.Empty;
 
-    private Task HandleSourceChanged(ChangeEventArgs e) =>
-        SourceChanged.InvokeAsync(e.Value?.ToString() ?? string.Empty);
+    private Task HandleSourceChanged(ChangeEventArgs e)
+    {
+        var raw = e.Value?.ToString();
+        var parsed = !string.IsNullOrWhiteSpace(raw)
+            && !raw.Equals("all", StringComparison.OrdinalIgnoreCase)
+            && SourceId.TryFrom(PlainString.From(raw), out var sourceId)
+            ? sourceId
+            : (SourceId?)null;
+        return SourceChanged.InvokeAsync(parsed);
+    }
 
     private Task HandleFromChanged(ChangeEventArgs e) =>
         FromChanged.InvokeAsync(ParseDate(e.Value, false));
@@ -84,9 +92,9 @@ else
         ToChanged.InvokeAsync(ParseDate(e.Value, true));
 
     private Task HandleCohortChanged(ChangeEventArgs e) =>
-        CohortChanged.InvokeAsync(e.Value?.ToString() ?? "all");
+        CohortChanged.InvokeAsync(AnalyticsCohortExtensions.ParseOrDefault(PlainString.From(e.Value?.ToString())));
 
-    private static DateTimeOffset? ParseDate(object? value, bool endOfDay)
+    private static UtcTimestamp? ParseDate(object? value, bool endOfDay)
     {
         if (value is not string text || !DateTime.TryParse(text, CultureInfo.InvariantCulture,
                 DateTimeStyles.AssumeUniversal | DateTimeStyles.AdjustToUniversal, out var parsed))
@@ -94,6 +102,7 @@ else
             return null;
         }
 
-        return endOfDay ? parsed.AddDays(1).AddTicks(-1) : parsed;
+        var dt = endOfDay ? parsed.AddDays(1).AddTicks(-1) : parsed;
+        return UtcTimestamp.From(UtcInstant.From(new DateTimeOffset(DateTime.SpecifyKind(dt, DateTimeKind.Utc))));
     }
 }

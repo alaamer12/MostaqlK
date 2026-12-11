@@ -3,7 +3,9 @@
 <Blazicon Class="@Class" Svg="@Resolve(Name)" aria-hidden="true" />
 
 @code {
+    // boundary: Blazor edge — [Parameter]/[SupplyParameterFromQuery]/[JSInvokable]/EditForm signatures are raw CLR by framework contract.
     [Parameter, EditorRequired] public string Name { get; set; } = "activity";
+    // boundary: Blazor edge — [Parameter]/[SupplyParameterFromQuery]/[JSInvokable]/EditForm signatures are raw CLR by framework contract.
     [Parameter] public string? Class { get; set; }
 
     private static Blazicons.SvgIcon Resolve(string name) => name switch

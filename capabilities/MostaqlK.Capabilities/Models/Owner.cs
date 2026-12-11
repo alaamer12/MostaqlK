@@ -1,5 +1,6 @@
 using MostaqlK.Core.Sources;
 using MostaqlK.Types.Brands;
+using MostaqlK.Types.Primitives;
 
 namespace MostaqlK.Models;
 
@@ -12,21 +13,21 @@ public sealed class Owner
     public SourceId Source { get; set; } = SourceId.LegacyDefaultSource;
 
     /// <summary>The site-local owner id (parsed or hashed per source), unique only within <see cref="Source"/>.</summary>
-    public long OwnerId { get; set; }
+    public OwnerId OwnerId { get; set; }
 
-    public string Name { get; set; } = string.Empty;
+    public PlainString Name { get; set; } = PlainString.Empty;
 
-    public string? ProfileUrl { get; set; }
+    public HttpUrl? ProfileUrl { get; set; }
 
-    public string? AvatarUrl { get; set; }
+    public HttpUrl? AvatarUrl { get; set; }
 
-    public double? Rating { get; set; }
+    public RatingScore? Rating { get; set; }
 
-    public int? CompletedProjectsCount { get; set; }
-    public double? HiringRatePercent { get; set; }
+    public NonNegativeInt? CompletedProjectsCount { get; set; }
+    public PercentageDecimal? HiringRatePercent { get; set; }
 
-    public string? RegisteredAt { get; set; }
-    public int? OpenProjectsCount { get; set; }
-    public int? InProgressProjectsCount { get; set; }
-    public int? OngoingCommunicationsCount { get; set; }
+    public NonEmptyString? RegisteredAt { get; set; }
+    public NonNegativeInt? OpenProjectsCount { get; set; }
+    public NonNegativeInt? InProgressProjectsCount { get; set; }
+    public NonNegativeInt? OngoingCommunicationsCount { get; set; }
 }

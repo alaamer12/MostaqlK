@@ -1,3 +1,6 @@
+using MostaqlK.Types.Brands;
+using MostaqlK.Types.Primitives;
+
 namespace MostaqlK.Sources.Nafezly;
 
 /// <summary>
@@ -18,20 +21,20 @@ namespace MostaqlK.Sources.Nafezly;
 public static class NafezlySessionSignal
 {
     /// <summary>The login page's title text. Present means the cookie was not accepted.</summary>
-    public const string LoginTitleMarker = "تسجيل الدخول";
+    public static NonEmptyString LoginTitleMarker { get; } = NonEmptyString.From(PlainString.From("تسجيل الدخول"));
 
     /// <summary>Positive proof of the account page: the offers feed the logged-in profile renders.</summary>
-    public const string AccountMarker = "offer-order";
+    public static NonEmptyString AccountMarker { get; } = NonEmptyString.From(PlainString.From("offer-order"));
 
     /// <summary>
     /// The login page is a full page, not a stub, so the byte count is not the signal here. The floor
     /// exists only to catch an empty body (a truncated transfer), which is "unknown", never "expired".
     /// </summary>
-    public const int EmptyBodyBytes = 512;
+    public static ByteSize EmptyBodyBytes { get; } = ByteSize.From(PlainLong.From(512));
 
-    public static bool IsExpired(string body) =>
-        !string.IsNullOrEmpty(body) && body.Contains(LoginTitleMarker, StringComparison.Ordinal);
+    public static PlainBool IsExpired(PlainString body) =>
+        PlainBool.From(!body.IsEmpty && body.Value.Contains(LoginTitleMarker.Value, StringComparison.Ordinal));
 
-    public static bool IsAlive(string body) =>
-        !string.IsNullOrEmpty(body) && !IsExpired(body) && body.Length > EmptyBodyBytes;
+    public static PlainBool IsAlive(PlainString body) =>
+        PlainBool.From(!body.IsEmpty && !IsExpired(body).Value && body.Length > EmptyBodyBytes.Primitive.Value);
 }

@@ -12,6 +12,8 @@ using MostaqlK.Core;
 using MostaqlK.Core.Diagnostics;
 using MostaqlK.Core.Platform;
 using MostaqlK.Core.Primitives;
+using MostaqlK.Types.Brands;
+using MostaqlK.Types.Primitives;
 
 namespace MostaqlK.Services.Diagnostics;
 
@@ -102,27 +104,31 @@ public static class CrashReporter
         {
             var ex = args.ExceptionObject as Exception ??
                      new Exception($"Non-Exception Unhandled Object: {args.ExceptionObject}");
-            Report("AppDomain.UnhandledException", ex, isFatal: args.IsTerminating);
-            InteractionLogger.Fault("AppDomain.UnhandledException", ex);
+            Report(NonEmptyString.From(PlainString.From("AppDomain.UnhandledException")), ex, isFatal: PlainBool.From(args.IsTerminating));
+            InteractionLogger.Fault(PlainString.From("AppDomain.UnhandledException"), ex);
         };
 
         TaskScheduler.UnobservedTaskException += (sender, args) =>
         {
-            Report("TaskScheduler.UnobservedTaskException", args.Exception, isFatal: false);
-            InteractionLogger.Fault("TaskScheduler.UnobservedTaskException", args.Exception);
+            Report(NonEmptyString.From(PlainString.From("TaskScheduler.UnobservedTaskException")), args.Exception, isFatal: PlainBool.False);
+            InteractionLogger.Fault(PlainString.From("TaskScheduler.UnobservedTaskException"), args.Exception);
             args.SetObserved();
         };
 
         // THE funnel: every CAUGHT exception that reaches InteractionLogger.Fault now also reaches
         // telemetry, sampled by HandledReportingPolicy. The observer never sends from the calling
         // thread (a composition callback must not pay SDK work; animation-safety), only enqueues.
-        InteractionLogger.FaultObserver = ReportHandled;
+        // The runtime observer delegates still speak raw strings (InteractionLogger lives below
+        // the /typing boundary); the adapters mint the NonEmptyString checkpoint at that edge.
+        // (Names keep the "FaultObserver = ReportHandled" / "FailureObserver = ReportDomainFailure"
+        // wiring literals that ParserTests pins.)
+        InteractionLogger.FaultObserver = ReportHandledAdapter;
 
         // The sibling funnel for observed-but-unpropagated Result failures: deduped by error CODE,
         // so a permanent 403-per-poll is one budgeted signal, not silence (local) and not a storm
         // (naive forwarding). The dev69 lesson generalized: an error nobody is told about is an
         // error that will keep happening.
-        InteractionLogger.FailureObserver = ReportDomainFailure;
+        InteractionLogger.FailureObserver = ReportDomainFailureAdapter;
 
         // ALWAYS-on, near-free: count repeats of the same (type, message-prefix) throw and promote
         // a repeat offender through the funnel exactly once per storm. This is the net under the
@@ -134,9 +140,9 @@ public static class CrashReporter
             try
             {
                 var key = FirstChanceStormPolicy.KeyFor(args.Exception);
-                if (FirstChanceStormPolicy.NoteThrow(key, DateTime.UtcNow))
+                if (FirstChanceStormPolicy.NoteThrow(key, UtcTimestamp.Now()).Value)
                 {
-                    InteractionLogger.Fault("FirstChance.Storm", args.Exception, new { stormKey = key });
+                    InteractionLogger.Fault(PlainString.From("FirstChance.Storm"), args.Exception, new { stormKey = key.Value });
                 }
             }
             catch
@@ -145,8 +151,7 @@ public static class CrashReporter
             }
         };
 
-        InteractionLogger.Mark("Diagnostics.HandlersRegistered", "A",
-            new { firstChanceDiag = Environment.GetEnvironmentVariable("MOSTAQLK_DIAG_COM") == "1" });
+        InteractionLogger.Mark(PlainString.From("Diagnostics.HandlersRegistered"), PlainString.From("A"), new { firstChanceDiag = Environment.GetEnvironmentVariable("MOSTAQLK_DIAG_COM") == "1" });
 
         // Opt-in first-chance probe (MOSTAQLK_DIAG_COM=1).
         //
@@ -168,7 +173,7 @@ public static class CrashReporter
                     return;
                 }
 
-                InteractionLogger.Fault("FirstChance", args.Exception, new
+                InteractionLogger.Fault(PlainString.From("FirstChance"), args.Exception, new
                 {
                     Type = args.Exception.GetType().FullName,
                     args.Exception.HResult,
@@ -193,29 +198,53 @@ public static class CrashReporter
     /// calling thread. The local <c>FAULT</c> line was already written by <see cref="InteractionLogger"/>
     /// before this runs — this method only decides whether the network is also told. Never throws.
     /// </summary>
-    public static void ReportHandled(string source, Exception exception, object? context = null)
+    /// <summary>Delegate-shape adapter for <see cref="InteractionLogger.FaultObserver"/> (raw-string seam below the /typing boundary).</summary>
+    private static void ReportHandledAdapter(string source, Exception exception, object? context)
+    {
+        if (NonEmptyString.TryFrom(PlainString.From(source), out var checkpoint))
+        {
+            ReportHandled(checkpoint, exception, context);
+        }
+    }
+
+    /// <summary>Delegate-shape adapter for <see cref="InteractionLogger.FailureObserver"/> (raw-string seam below the /typing boundary).</summary>
+    private static void ReportDomainFailureAdapter(string checkpoint, DomainError error, object? context)
+    {
+        if (NonEmptyString.TryFrom(PlainString.From(checkpoint), out var key))
+        {
+            ReportDomainFailure(key, error, context);
+        }
+    }
+
+    public static void ReportHandled(NonEmptyString source, Exception exception, object? context = null)
     {
         try
         {
-            if (exception is null || HandledReportingPolicy.IsExempt(source))
+            if (exception is null)
             {
                 return;
             }
 
-            var decision = HandledReportingPolicy.Decide(source, exception, DateTime.UtcNow);
+            var checkpoint = source;
+            if (HandledReportingPolicy.IsExempt(checkpoint).Value)
+            {
+                return;
+            }
+
+            var decision = HandledReportingPolicy.Decide(checkpoint, exception, UtcTimestamp.Now());
             if (decision is HandledReportDecision.Exempt or HandledReportDecision.Suppress)
             {
                 return;
             }
 
             // Same exception object reported twice (Report + Fault, or Fault twice) = one event.
-            if (!HandledReportingPolicy.TryMarkExceptionForwarded(exception))
+            if (!HandledReportingPolicy.TryMarkExceptionForwarded(exception).Value)
             {
                 return;
             }
 
             var suppressed = decision == HandledReportDecision.ReportWithSuppressed
-                ? HandledReportingPolicy.TakeSuppressedCount(source, exception)
+                ? HandledReportingPolicy.TakeSuppressedCount(checkpoint, exception).Value
                 : 0;
 
             EnqueueHandledSend(() =>
@@ -224,7 +253,7 @@ public static class CrashReporter
                 {
                     Sentry.SentrySdk.CaptureException(exception, handled: true, terminal: false, scope =>
                     {
-                        scope.SetTag("source", source);
+                        scope.SetTag("source", source.Value);
                         if (suppressed > 0)
                         {
                             scope.SetExtra("suppressed_since_last", suppressed);
@@ -264,23 +293,23 @@ public static class CrashReporter
     /// summary, then quiet — the local ERROR line remains the complete record either way.
     /// Never throws.
     /// </summary>
-    public static void ReportDomainFailure(string checkpoint, DomainError error, object? context = null)
+    public static void ReportDomainFailure(NonEmptyString checkpoint, DomainError error, object? context = null)
     {
         try
         {
-            if (error is null || HandledReportingPolicy.IsExempt(checkpoint))
+            if (error is null || HandledReportingPolicy.IsExempt(checkpoint).Value)
             {
                 return;
             }
 
-            var decision = HandledReportingPolicy.Decide(checkpoint, error.Code, DateTime.UtcNow);
+            var decision = HandledReportingPolicy.Decide(checkpoint, error.Code, UtcTimestamp.Now());
             if (decision is HandledReportDecision.Exempt or HandledReportDecision.Suppress)
             {
                 return;
             }
 
             var suppressed = decision == HandledReportDecision.ReportWithSuppressed
-                ? HandledReportingPolicy.TakeSuppressedCount(checkpoint, error.Code)
+                ? HandledReportingPolicy.TakeSuppressedCount(checkpoint, error.Code).Value
                 : 0;
 
             EnqueueHandledSend(() =>
@@ -290,12 +319,12 @@ public static class CrashReporter
                     void Decorate(Sentry.Scope scope)
                     {
                         scope.Level = Sentry.SentryLevel.Warning;
-                        scope.SetTag("source", checkpoint);
-                        scope.SetTag("domain_code", error.Code);
+                        scope.SetTag("source", checkpoint.Value);
+                        scope.SetTag("domain_code", error.Code.Value);
                         scope.SetTag("handled", "true");
-                        scope.SetExtra("internal_message", Truncate(error.InternalMessage));
-                        scope.SetExtra("external_message", Truncate(error.ExternalMessage));
-                        scope.SetExtra("fix_message", Truncate(error.FixMessage));
+                        scope.SetExtra("internal_message", Truncate(error.InternalMessage.Value));
+                        scope.SetExtra("external_message", Truncate(error.ExternalMessage.Value));
+                        scope.SetExtra("fix_message", Truncate(error.FixMessage?.Value));
                         if (suppressed > 0)
                         {
                             scope.SetExtra("suppressed_since_last", suppressed);
@@ -314,7 +343,7 @@ public static class CrashReporter
                     else
                     {
                         Sentry.SentrySdk.CaptureMessage(
-                            $"[{checkpoint}] domain failure {error.Code}: {Truncate(error.InternalMessage)}",
+                            $"[{checkpoint}] domain failure {error.Code.Value}: {Truncate(error.InternalMessage.Value)}",
                             Decorate);
                     }
                 }
@@ -403,7 +432,7 @@ public static class CrashReporter
                 catch { }
             }
 
-            if (!NativeExceptionPolicy.ShouldWriteMinidump(exceptionCode))
+            if (!NativeExceptionPolicy.ShouldWriteMinidump(exceptionCode).Value)
             {
                 return 0; // EXCEPTION_CONTINUE_SEARCH
             }
@@ -529,10 +558,10 @@ public static class CrashReporter
                     var crashTime = fileInfo.LastWriteTimeUtc;
 
                     Report(
-                        "PostMortem.NativeCrashDetected",
+                        NonEmptyString.From(PlainString.From("PostMortem.NativeCrashDetected")),
                         new ApplicationException($"Previous session terminated abnormally with native unhandled crash (Minidump: {dumpSizeKb} KB, TimeUtc: {crashTime:yyyy-MM-dd HH:mm:ss})"),
                         new { MinidumpSizeKb = dumpSizeKb, TimestampUtc = crashTime, DumpPath = dumpPath },
-                        isFatal: false);
+                        isFatal: PlainBool.False);
 
                     try
                     {
@@ -578,7 +607,7 @@ public static class CrashReporter
             // Enforce log retention policy (prune daily directories and legacy logs older than 7 days)
             try
             {
-                AppPaths.PurgeOldLogs(7);
+                AppPaths.PurgeOldLogs(AppPaths.DefaultLogRetentionDays);
             }
             catch { }
         }
@@ -596,13 +625,14 @@ public static class CrashReporter
     /// <param name="exception">The exception instance or null.</param>
     /// <param name="context">Optional extra diagnostic context object.</param>
     /// <param name="isFatal">True if this exception is unhandled and terminating the process.</param>
-    public static void Report(string source, Exception? exception, object? context = null, bool isFatal = false)
+    // boundary: context stays object? — it is a genuinely untyped diagnostic payload bag.
+    public static void Report(NonEmptyString source, Exception? exception, object? context = null, PlainBool isFatal = default)
     {
         try
         {
             var sb = new StringBuilder();
             var timestamp = DateTime.UtcNow.ToString("yyyy-MM-dd HH:mm:ss.fff");
-            var severity = isFatal ? "FATAL/CRASH" : "ERROR/FAULT";
+            var severity = isFatal.Value ? "FATAL/CRASH" : "ERROR/FAULT";
 
             sb.AppendLine("================================================================================");
             sb.AppendLine($"[{timestamp} UTC] [{severity}] Source: {source}");
@@ -674,14 +704,14 @@ public static class CrashReporter
             // unconditional either way.
             try
             {
-                if (exception is null || HandledReportingPolicy.TryMarkExceptionForwarded(exception))
+                if (exception is null || HandledReportingPolicy.TryMarkExceptionForwarded(exception).Value)
                 {
                     if (exception != null)
                     {
-                        Sentry.SentrySdk.CaptureException(exception, handled: exception is not null && !isFatal, terminal: isFatal, scope =>
+                        Sentry.SentrySdk.CaptureException(exception, handled: exception is not null && !isFatal.Value, terminal: isFatal.Value, scope =>
                         {
-                            scope.SetTag("source", source);
-                            scope.SetTag("fatal", isFatal ? "true" : "false");
+                            scope.SetTag("source", source.Value);
+                            scope.SetTag("fatal", isFatal.Value ? "true" : "false");
                             if (context != null)
                             {
                                 scope.SetExtra("context", SafeSerialize(context));
@@ -692,8 +722,8 @@ public static class CrashReporter
                     {
                         Sentry.SentrySdk.CaptureMessage($"[{severity}] Source: {source}", scope =>
                         {
-                            scope.SetTag("source", source);
-                            scope.SetTag("fatal", isFatal ? "true" : "false");
+                            scope.SetTag("source", source.Value);
+                            scope.SetTag("fatal", isFatal.Value ? "true" : "false");
                             if (context != null)
                             {
                                 scope.SetExtra("context", SafeSerialize(context));

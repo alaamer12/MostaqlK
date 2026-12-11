@@ -1,3 +1,6 @@
+using MostaqlK.Types.Brands;
+using MostaqlK.Types.Primitives;
+
 namespace MostaqlK.Admin.Ingestion;
 
 /// <summary>
@@ -7,9 +10,9 @@ namespace MostaqlK.Admin.Ingestion;
 public sealed class DwrrScheduler
 {
     public const int LaneCount = 3;
-    public const int DiscoveryLane = 1;
-    public const int WarmLane = 2;
-    public const int ColdLane = 3;
+    public const WorkLane DiscoveryLane = WorkLane.Discovery;
+    public const WorkLane WarmLane = WorkLane.Warm;
+    public const WorkLane ColdLane = WorkLane.Cold;
 
     private static readonly int[] DefaultQuanta = [6, 3, 2];
     private readonly int[] _quanta;
@@ -20,15 +23,15 @@ public sealed class DwrrScheduler
     private DateTimeOffset _coldFrozenUntilUtc = DateTimeOffset.MinValue;
 
     public DwrrScheduler(
-        IReadOnlyList<int>? quanta = null,
+        IReadOnlyList<PositiveInt>? quanta = null,
         TimeSpan? rateLimitFreezeDuration = null)
     {
-        if (quanta is { Count: not LaneCount } || quanta?.Any(value => value <= 0) == true)
+        if (quanta is { Count: not LaneCount })
         {
             throw new ArgumentException("DWRR requires three positive lane quanta.", nameof(quanta));
         }
 
-        _quanta = quanta?.ToArray() ?? DefaultQuanta.ToArray();
+        _quanta = quanta?.Select(value => value.Value).ToArray() ?? DefaultQuanta.ToArray();
         _deficit = new int[LaneCount];
         _rateLimitFreezeDuration = rateLimitFreezeDuration ?? TimeSpan.FromMinutes(10);
     }
@@ -57,16 +60,17 @@ public sealed class DwrrScheduler
         }
     }
 
-    public int? SelectLane(IReadOnlySet<int> availableLanes, DateTimeOffset nowUtc)
+    public WorkLane? SelectLane(IReadOnlySet<WorkLane> availableLanes, UtcTimestamp nowUtc)
     {
         lock (_gate)
         {
+            var now = nowUtc.Primitive.Value;
             for (var attempt = 0; attempt < _quanta.Sum(); attempt++)
             {
                 var index = _cursor;
-                var lane = index + 1;
+                var lane = WorkLaneExtensions.FromLaneNumber(PositiveInt.From(PlainInt.From(index + 1)));
 
-                if (lane == ColdLane && nowUtc < _coldFrozenUntilUtc)
+                if (lane == ColdLane && now < _coldFrozenUntilUtc)
                 {
                     _deficit[index] = 0;
                     _cursor = (_cursor + 1) % LaneCount;
@@ -98,16 +102,16 @@ public sealed class DwrrScheduler
         }
     }
 
-    public void NoteLaneEmpty(int lane)
+    public void NoteLaneEmpty(WorkLane lane)
     {
-        if (lane is < DiscoveryLane or > ColdLane)
+        if (!Enum.IsDefined(lane))
         {
             return;
         }
 
         lock (_gate)
         {
-            var index = lane - 1;
+            var index = (int)lane - 1;
             _deficit[index] = 0;
             if (_cursor == index)
             {
@@ -133,11 +137,11 @@ public sealed class DwrrScheduler
         }
     }
 
-    public bool IsColdFrozen(DateTimeOffset nowUtc)
+    public PlainBool IsColdFrozen(UtcTimestamp nowUtc)
     {
         lock (_gate)
         {
-            return nowUtc < _coldFrozenUntilUtc;
+            return PlainBool.From(nowUtc.Primitive.Value < _coldFrozenUntilUtc);
         }
     }
 }

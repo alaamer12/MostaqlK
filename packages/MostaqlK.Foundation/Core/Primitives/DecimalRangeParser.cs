@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Text.RegularExpressions;
 using MostaqlK.Core.Conventions;
+using MostaqlK.Types.Primitives;
 
 namespace MostaqlK.Core.Primitives;
 
@@ -24,14 +25,14 @@ public static partial class DecimalRangeParser
     /// numberless input, <c>(single, single)</c> for one number, or <c>(Min, Max)</c> ordered
     /// low-to-high for two or more numbers.
     /// </summary>
-    public static DecimalRange? TryParseRange(string? raw)
+    public static DecimalRange? TryParseRange(PlainString? raw)
     {
-        if (Presence.IsBlank(raw))
+        if (Presence.IsBlank(raw ?? PlainString.Empty).Value)
         {
             return null;
         }
 
-        string ascii = TextNormalization.ToAsciiDigits(raw);
+        string ascii = TextNormalization.ToAsciiDigits(raw).Value;
         var amounts = new List<decimal>(2);
 
         foreach (Match match in AmountPattern().Matches(ascii))

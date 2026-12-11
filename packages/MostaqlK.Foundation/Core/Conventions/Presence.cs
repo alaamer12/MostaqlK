@@ -1,4 +1,4 @@
-using System.Diagnostics.CodeAnalysis;
+using MostaqlK.Types.Primitives;
 
 namespace MostaqlK.Core.Conventions;
 
@@ -9,13 +9,13 @@ namespace MostaqlK.Core.Conventions;
 public static class Presence
 {
     /// <summary>
-    /// Returns <see langword="true"/> when <paramref name="value"/> is <see langword="null"/>,
-    /// empty, or consists solely of whitespace.
+    /// Returns <see cref="PlainBool.True"/> when <paramref name="value"/> is empty or consists solely of whitespace.
     /// </summary>
-    public static bool IsBlank([NotNullWhen(false)] string? value) => string.IsNullOrWhiteSpace(value);
+    public static PlainBool IsBlank(PlainString value) => PlainBool.From(value.IsNullOrWhiteSpace);
 
     /// <summary>
-    /// Returns <see langword="null"/> when <paramref name="value"/> is blank, or the trimmed string otherwise.
+    /// Returns <see langword="null"/> when <paramref name="value"/> is blank, or the trimmed <see cref="NonEmptyString"/> otherwise.
     /// </summary>
-    public static string? NullIfBlank(string? value) => IsBlank(value) ? null : value.Trim();
+    public static NonEmptyString? NullIfBlank(PlainString value) =>
+        NonEmptyString.TryFrom(value.Trim(), out NonEmptyString parsed) ? parsed : null;
 }

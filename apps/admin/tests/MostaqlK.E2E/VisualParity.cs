@@ -7,6 +7,7 @@ using Microsoft.Playwright;
 
 namespace MostaqlK.E2E;
 
+// boundary: visual-baseline JSON wire DTO (System.Text.Json)
 internal sealed record VisualThresholds(
     [property: JsonPropertyName("minimumPixelSimilarity")] double MinimumPixelSimilarity,
     [property: JsonPropertyName("minimumStructuralSimilarity")] double MinimumStructuralSimilarity,
@@ -15,8 +16,10 @@ internal sealed record VisualThresholds(
     [property: JsonPropertyName("minimumEdgeSimilarity")] double MinimumEdgeSimilarity,
     [property: JsonPropertyName("maximumGeometryDrift")] double MaximumGeometryDrift);
 
+// boundary: Playwright bounding-box geometry DTO
 internal sealed record VisualRect(double X, double Y, double Width, double Height);
 
+// boundary: visual-baseline JSON wire DTO (System.Text.Json)
 internal sealed record VisualStructure(
     [property: JsonPropertyName("navigationItems")] int NavigationItems,
     [property: JsonPropertyName("metricCards")] int MetricCards,
@@ -31,6 +34,7 @@ internal sealed record VisualStructure(
     [property: JsonPropertyName("scrollWidth")] int ScrollWidth,
     [property: JsonPropertyName("clientWidth")] int ClientWidth);
 
+// boundary: visual-baseline JSON wire DTO (System.Text.Json)
 internal sealed record VisualBaselineEntry(
     [property: JsonPropertyName("route")] string Route,
     [property: JsonPropertyName("breakpoint")] string Breakpoint,
@@ -42,10 +46,12 @@ internal sealed record VisualBaselineEntry(
     [property: JsonPropertyName("thresholds")] VisualThresholds Thresholds,
     [property: JsonPropertyName("enforceGeometryDrift")] bool EnforceGeometryDrift = false);
 
+// boundary: visual-baseline JSON wire DTO (System.Text.Json)
 internal sealed record PngSize(
     [property: JsonPropertyName("width")] int Width,
     [property: JsonPropertyName("height")] int Height);
 
+// boundary: visual-baseline JSON wire DTO (System.Text.Json)
 internal sealed record VisualBaselineManifest(
     [property: JsonPropertyName("schemaVersion")] int SchemaVersion,
     [property: JsonPropertyName("source")] string Source,
@@ -57,6 +63,7 @@ internal sealed record VisualBaselineManifest(
     [property: JsonPropertyName("evidenceRule")] string EvidenceRule,
     [property: JsonPropertyName("entries")] IReadOnlyList<VisualBaselineEntry> Entries);
 
+// boundary: visual-baseline JSON wire DTO (System.Text.Json)
 internal sealed record PixelMetrics(
     [property: JsonPropertyName("pixelSimilarity")] double PixelSimilarity,
     [property: JsonPropertyName("colorSimilarity")] double ColorSimilarity,
@@ -67,6 +74,7 @@ internal sealed record PixelMetrics(
     [property: JsonPropertyName("heatmapDistinctColors")] int HeatmapDistinctColors,
     [property: JsonPropertyName("heatmapPng")] string HeatmapPng);
 
+// boundary: visual-baseline JSON wire DTO (System.Text.Json)
 internal sealed record DomStructure(
     [property: JsonPropertyName("navigationItems")] int NavigationItems,
     [property: JsonPropertyName("metricCards")] int MetricCards,
@@ -82,6 +90,7 @@ internal sealed record DomStructure(
     [property: JsonPropertyName("scrollWidth")] int ScrollWidth,
     [property: JsonPropertyName("clientWidth")] int ClientWidth);
 
+// boundary: visual-baseline JSON wire DTO (System.Text.Json)
 internal sealed record VisualComparisonReport(
     string Route,
     string Breakpoint,
@@ -124,9 +133,11 @@ internal static class VisualParity
         return manifest;
     }
 
+    // boundary: visual-baseline manifest route/breakpoint keys
     internal static VisualBaselineEntry Entry(VisualBaselineManifest manifest, string route, string breakpoint) =>
         manifest.Entries.Single(entry => entry.Route == route && entry.Breakpoint == breakpoint);
 
+    // boundary: Playwright + visual-baseline JSON wire boundary
     internal static async Task<VisualComparisonReport> CompareAsync(
         IPage page,
         VisualBaselineEntry baseline,
@@ -223,6 +234,7 @@ internal static class VisualParity
         return report;
     }
 
+    // boundary: Playwright + visual-baseline JSON wire boundary
     internal static async Task<VisualBaselineEntry> CaptureApprovedAsync(
         IPage page,
         string route,
@@ -273,6 +285,7 @@ internal static class VisualParity
         File.WriteAllText(path, JsonSerializer.Serialize(manifest, JsonOptions));
     }
 
+    // boundary: PNG byte parsing boundary
     internal static PngSize ReadPngSize(byte[] bytes)
     {
         if (bytes.Length < 24 || Encoding.ASCII.GetString(bytes, 1, 3) != "PNG")

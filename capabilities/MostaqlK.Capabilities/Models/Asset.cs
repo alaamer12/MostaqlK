@@ -1,3 +1,6 @@
+using MostaqlK.Types.Brands;
+using MostaqlK.Types.Primitives;
+
 namespace MostaqlK.Models;
 
 /// <summary>
@@ -6,27 +9,27 @@ namespace MostaqlK.Models;
 /// </summary>
 public sealed class Asset
 {
-    public long AssetId { get; set; }
+    public AssetId AssetId { get; set; }
 
-    public long ProjectId { get; set; }
+    public SiteProjectId ProjectId { get; set; }
 
-    public string FileName { get; set; } = string.Empty;
+    public PlainString FileName { get; set; } = PlainString.Empty;
 
-    public string Url { get; set; } = string.Empty;
+    public HttpUrl? Url { get; set; }
 
-    public string? LocalPath { get; set; }
+    public FilePathBrand? LocalPath { get; set; }
 
-    public long? SizeBytes { get; set; }
+    public ByteSize? SizeBytes { get; set; }
 
     /// <summary>File extension (e.g. "docx", "pdf"), resolved from data-file-type, an ext badge, or the filename suffix.</summary>
-    public string? Extension { get; set; }
+    public FileExtension? Extension { get; set; }
 
     /// <summary>The original, unresolved href from the source page (kept even when <see cref="Url"/> is nulled out due to <see cref="RequiresAuth"/>).</summary>
-    public string? RawUrl { get; set; }
+    public NonEmptyString? RawUrl { get; set; }
 
     /// <summary>True when the link actually points at a login/register wall instead of the real file (anonymous session).</summary>
-    public bool RequiresAuth { get; set; }
+    public PlainBool RequiresAuth { get; set; } = PlainBool.False;
 
     /// <summary>Human-readable size text as displayed on the page (e.g. "(15.99KB)"), when available.</summary>
-    public string? SizeText { get; set; }
+    public NonEmptyString? SizeText { get; set; }
 }

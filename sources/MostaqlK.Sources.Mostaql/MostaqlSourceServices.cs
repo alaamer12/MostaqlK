@@ -4,13 +4,14 @@ using MostaqlK.Infrastructure.Http;
 using MostaqlK.Models;
 using MostaqlK.Sources.Mostaql.Parsing;
 using MostaqlK.Types.Brands;
+using MostaqlK.Types.Primitives;
 
 namespace MostaqlK.Sources.Mostaql;
 
 /// <summary>Parser seams so the fetch/parse split stays swappable inside the module.</summary>
 public sealed class MostaqlListingStrategy : IListingStrategy
 {
-    public IReadOnlyList<ProjectSummary> ParseListing(string html) => ListingParser.Parse(html);
+    public IReadOnlyList<ProjectSummary> ParseListing(PlainString html) => ListingParser.Parse(html);
 }
 
 /// <inheritdoc cref="IListingStrategy"/>
@@ -32,12 +33,12 @@ public sealed class MostaqlDiscovery : ISourceDiscovery
     [ErrorOutcome(ErrorOutcome.Rethrown, Label = "Propagates fetch failure via htmlResult.Error")]
     [ErrorOutcome(ErrorOutcome.Handled, Label = "Parse failure wrapped as HttpErrors.ParseFailed")]
     public async Task<Result<IReadOnlyList<ProjectSummary>>> DiscoverAsync(
-        string? queryParams,
+        QueryString? queryParams,
         CancellationToken cancellationToken = default)
     {
         var url = MostaqlSource.Instance.BuildListingUrl(queryParams);
         var htmlResult = await _fetcher.GetStringAsync(url, cancellationToken);
-        if (htmlResult.IsError)
+        if (htmlResult.IsError.Value)
         {
             return Result<IReadOnlyList<ProjectSummary>>.Err(htmlResult.Error);
         }
@@ -57,7 +58,10 @@ public sealed class MostaqlDiscovery : ISourceDiscovery
         catch (Exception ex)
         {
             return Result<IReadOnlyList<ProjectSummary>>.Err(
-                HttpErrors.ParseFailed(url, ex, MostaqlSource.Instance.DisplayNameAr));
+                HttpErrors.ParseFailed(
+                    url,
+                    ex,
+                    MostaqlSource.Instance.DisplayNameAr));
         }
     }
 }
@@ -82,8 +86,8 @@ public sealed class MostaqlEnrichment : ISourceEnrichment
         CancellationToken cancellationToken = default)
     {
         var url = MostaqlSource.Instance.BuildProjectUrl(projectId.ProjectId);
-        var htmlResult = await _fetcher.GetStringAsync(url, cancellationToken);
-        if (htmlResult.IsError)
+        var htmlResult = await _fetcher.GetStringAsync(HttpUrl.From(url.Primitive), cancellationToken);
+        if (htmlResult.IsError.Value)
         {
             return Result<ProjectDetails>.Err(htmlResult.Error);
         }
@@ -99,7 +103,10 @@ public sealed class MostaqlEnrichment : ISourceEnrichment
         catch (Exception ex)
         {
             return Result<ProjectDetails>.Err(
-                HttpErrors.ParseFailed(url, ex, MostaqlSource.Instance.DisplayNameAr));
+                HttpErrors.ParseFailed(
+                    HttpUrl.From(url.Primitive),
+                    ex,
+                    MostaqlSource.Instance.DisplayNameAr));
         }
     }
 }
@@ -107,5 +114,6 @@ public sealed class MostaqlEnrichment : ISourceEnrichment
 /// <summary>Wraps the static <see cref="DetailParser"/> behind <see cref="IDetailStrategy"/>.</summary>
 public sealed class MostaqlDetailStrategy : IDetailStrategy
 {
-    public ProjectDetails ParseDetail(long siteProjectId, string html) => DetailParser.Parse(siteProjectId, html);
+    public ProjectDetails ParseDetail(SiteProjectId siteProjectId, PlainString html) =>
+        DetailParser.Parse(siteProjectId, html);
 }

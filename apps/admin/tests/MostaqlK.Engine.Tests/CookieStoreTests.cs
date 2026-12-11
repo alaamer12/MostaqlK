@@ -6,6 +6,8 @@ using MostaqlK.Infrastructure.Http;
 using MostaqlK.Infrastructure.Security;
 using MostaqlK.Services;
 using MostaqlK.Sources.Mostaql;
+using MostaqlK.Types.Brands;
+using MostaqlK.Types.Primitives;
 
 namespace MostaqlK.Engine.Tests;
 
@@ -18,22 +20,24 @@ public sealed class CookieStoreTests
     {
         await RunWithStoreAsync(async (store, repository, jar, factory) =>
         {
-            Assert.Equal(1, await store.SaveFromFileContentAsync(CookieHeader));
+            var saveResult = await store.SaveFromFileContentAsync(PlainString.From(CookieHeader));
+            Assert.True(saveResult.IsOk.Value);
+            Assert.Equal(1, saveResult.Value.Value);
             var updatedAt = store.UpdatedAtUtc;
             BlockSecretDeletion(factory);
 
             var result = await store.ClearAsync();
 
-            Assert.True(result.IsError);
-            Assert.Equal("DB-002", result.Error.Code);
-            Assert.True(store.HasCookie);
-            Assert.Equal(1, store.CookieCount);
+            Assert.True(result.IsError.Value);
+            Assert.Equal("DB-002", result.Error.Code.Value);
+            Assert.True(store.HasCookie.Value);
+            Assert.Equal(1, store.CookieCount.Value);
             Assert.Equal(updatedAt, store.UpdatedAtUtc);
-            Assert.Equal(CookieHeader, jar.SecureProvider?.Invoke());
+            Assert.Equal(CookieHeader, jar.SecureProvider?.Invoke()?.ExposeSecretForBoundary().Value);
 
             var stored = await repository.GetAsync(MostaqlSource.Instance.CookieSecretKey);
-            Assert.True(stored.IsOk);
-            Assert.Equal(CookieHeader, stored.Value);
+            Assert.True(stored.IsOk.Value);
+            Assert.Equal(CookieHeader, stored.Value?.Value);
         });
     }
 
@@ -42,19 +46,21 @@ public sealed class CookieStoreTests
     {
         await RunWithStoreAsync(async (store, repository, jar, _) =>
         {
-            Assert.Equal(1, await store.SaveFromFileContentAsync(CookieHeader));
+            var saveResult = await store.SaveFromFileContentAsync(PlainString.From(CookieHeader));
+            Assert.True(saveResult.IsOk.Value);
+            Assert.Equal(1, saveResult.Value.Value);
 
             var result = await store.ClearAsync();
 
-            Assert.True(result.IsOk);
-            Assert.True(result.Value);
-            Assert.False(store.HasCookie);
-            Assert.Equal(0, store.CookieCount);
+            Assert.True(result.IsOk.Value);
+            Assert.True(result.Value.Value);
+            Assert.False(store.HasCookie.Value);
+            Assert.Equal(0, store.CookieCount.Value);
             Assert.Null(store.UpdatedAtUtc);
             Assert.Null(jar.SecureProvider?.Invoke());
 
             var stored = await repository.GetAsync(MostaqlSource.Instance.CookieSecretKey);
-            Assert.True(stored.IsOk);
+            Assert.True(stored.IsOk.Value);
             Assert.Null(stored.Value);
         });
     }
@@ -62,19 +68,21 @@ public sealed class CookieStoreTests
     [Fact]
     public async Task ClearAsync_WhenRepositoryDoesNotConfirmDeletion_ReturnsFailureAndPreservesSession()
     {
-        var repository = new StubSecretRepository { DeleteResult = false };
+        var repository = new StubSecretRepository { DeleteResult = PlainBool.False };
         var descriptor = MostaqlSource.Instance;
         var store = new CookieStore(repository, descriptor, new CookieJarProvider([descriptor]));
-        Assert.Equal(1, await store.SaveFromFileContentAsync(CookieHeader));
+        var saveResult = await store.SaveFromFileContentAsync(PlainString.From(CookieHeader));
+        Assert.True(saveResult.IsOk.Value);
+        Assert.Equal(1, saveResult.Value.Value);
 
         var result = await store.ClearAsync();
 
-        Assert.True(result.IsError);
-        Assert.Equal("DB-004", result.Error.Code);
-        Assert.True(store.HasCookie);
+        Assert.True(result.IsError.Value);
+        Assert.Equal("DB-004", result.Error.Code.Value);
+        Assert.True(store.HasCookie.Value);
         var stored = await repository.GetAsync(descriptor.CookieSecretKey);
-        Assert.True(stored.IsOk);
-        Assert.Equal(CookieHeader, stored.Value);
+        Assert.True(stored.IsOk.Value);
+        Assert.Equal(CookieHeader, stored.Value?.Value);
     }
 
     private static void BlockSecretDeletion(SqliteConnectionFactory factory)
@@ -98,7 +106,7 @@ public sealed class CookieStoreTests
         Directory.CreateDirectory(directory);
         try
         {
-            var factory = new SqliteConnectionFactory(Path.Combine(directory, "cookies.db"));
+            var factory = new SqliteConnectionFactory(FilePathBrand.From(PlainString.From(Path.Combine(directory, "cookies.db"))));
             var repository = new SecretRepository(factory, new PlaintextSecretProtector());
             var descriptor = MostaqlSource.Instance;
             var jars = new CookieJarProvider([descriptor]);
@@ -115,37 +123,37 @@ public sealed class CookieStoreTests
 
     private sealed class StubSecretRepository : ISecretRepository
     {
-        public bool DeleteResult { get; init; } = true;
+        public PlainBool DeleteResult { get; init; } = PlainBool.True;
         private readonly Dictionary<string, string> _values = new(StringComparer.Ordinal);
 
-        public Task<Result<string?>> GetAsync(string key, CancellationToken cancellationToken = default) =>
-            Task.FromResult(Result<string?>.Ok(_values.TryGetValue(key, out var value) ? value : null));
+        public Task<Result<PlainString?>> GetAsync(SecretKey key, CancellationToken cancellationToken = default) =>
+            Task.FromResult(Result<PlainString?>.Ok(_values.TryGetValue(key.ToString(), out var value) ? PlainString.From(value) : null));
 
-        public Task<Result<bool>> SetAsync(string key, string value, CancellationToken cancellationToken = default)
+        public Task<Result<PlainBool>> SetAsync(SecretKey key, NonEmptyString value, CancellationToken cancellationToken = default)
         {
-            _values[key] = value;
-            return Task.FromResult(Result<bool>.Ok(true));
+            _values[key.ToString()] = value.Value;
+            return Task.FromResult(Result<PlainBool>.Ok(PlainBool.True));
         }
 
-        public Task<Result<bool>> DeleteAsync(string key, CancellationToken cancellationToken = default)
+        public Task<Result<PlainBool>> DeleteAsync(SecretKey key, CancellationToken cancellationToken = default)
         {
-            if (!DeleteResult)
+            if (!DeleteResult.Value)
             {
-                return Task.FromResult(Result<bool>.Ok(false));
+                return Task.FromResult(Result<PlainBool>.Ok(PlainBool.False));
             }
 
-            _values.Remove(key);
-            return Task.FromResult(Result<bool>.Ok(true));
+            _values.Remove(key.ToString());
+            return Task.FromResult(Result<PlainBool>.Ok(PlainBool.True));
         }
 
-        public Task<Result<DateTime?>> GetUpdatedAtAsync(string key, CancellationToken cancellationToken = default) =>
-            Task.FromResult(Result<DateTime?>.Ok(_values.ContainsKey(key) ? DateTime.UtcNow : null));
+        public Task<Result<UtcTimestamp?>> GetUpdatedAtAsync(SecretKey key, CancellationToken cancellationToken = default) =>
+            Task.FromResult(Result<UtcTimestamp?>.Ok(_values.ContainsKey(key.ToString()) ? UtcTimestamp.Now() : null));
     }
 
     private sealed class PlaintextSecretProtector : ISecretProtector
     {
-        public bool IsHardwareBacked => false;
-        public string Protect(string plaintext) => plaintext;
-        public string? TryUnprotect(string? cipherBase64) => cipherBase64;
+        public PlainBool IsHardwareBacked => PlainBool.False;
+        public NonEmptyString Protect(NonEmptyString plaintext) => plaintext;
+        public PlainString? TryUnprotect(PlainString? cipherBase64) => cipherBase64;
     }
 }

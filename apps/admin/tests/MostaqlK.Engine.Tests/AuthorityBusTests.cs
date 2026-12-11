@@ -115,12 +115,12 @@ public sealed class AuthorityBusTests
         private readonly Dictionary<string, object> _global = new(StringComparer.Ordinal);
         private readonly Dictionary<string, Dictionary<string, object>> _sources = new(StringComparer.Ordinal);
 
-        public T Get<T>(SourceId source, string key, T fallback)
-            => _sources.TryGetValue(source.ToString(), out var values) && values.TryGetValue(key, out var value)
+        public T Get<T>(SourceId source, SettingKey key, T fallback)
+            => _sources.TryGetValue(source.ToString(), out var values) && values.TryGetValue(key.ToString(), out var value)
                 ? (T)value
                 : fallback;
 
-        public void Set<T>(SourceId source, string key, T value)
+        public void Set<T>(SourceId source, SettingKey key, T value)
         {
             if (!_sources.TryGetValue(source.ToString(), out var values))
             {
@@ -128,17 +128,17 @@ public sealed class AuthorityBusTests
                 _sources[source.ToString()] = values;
             }
 
-            values[key] = value!;
+            values[key.ToString()] = value!;
         }
 
-        public bool Contains(SourceId source, string key)
-            => _sources.TryGetValue(source.ToString(), out var values) && values.ContainsKey(key);
+        public PlainBool Contains(SourceId source, SettingKey key)
+            => PlainBool.From(_sources.TryGetValue(source.ToString(), out var values) && values.ContainsKey(key.ToString()));
 
-        public T GetGlobal<T>(string key, T fallback)
-            => _global.TryGetValue(key, out var value) ? (T)value : fallback;
+        public T GetGlobal<T>(SettingKey key, T fallback)
+            => _global.TryGetValue(key.ToString(), out var value) ? (T)value : fallback;
 
-        public void SetGlobal<T>(string key, T value) => _global[key] = value!;
+        public void SetGlobal<T>(SettingKey key, T value) => _global[key.ToString()] = value!;
 
-        public bool ContainsGlobal(string key) => _global.ContainsKey(key);
+        public PlainBool ContainsGlobal(SettingKey key) => PlainBool.From(_global.ContainsKey(key.ToString()));
     }
 }

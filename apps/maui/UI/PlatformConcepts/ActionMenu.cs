@@ -1,4 +1,5 @@
 using Microsoft.Maui.Controls;
+using MostaqlK.Types.Primitives;
 using MostaqlK.UI.PlatformComponents;
 
 namespace MostaqlK.UI.PlatformConcepts;
@@ -18,14 +19,16 @@ public static class ActionMenu
     /// <summary>
     /// Displays an action selection menu for the current platform.
     /// </summary>
-    public static async Task<string?> ShowAsync(
+    public static async Task<PlainString?> ShowAsync(
         Page page,
-        string title,
-        string cancel,
-        string? destruction,
-        params string[] buttons)
+        PlainString title,
+        PlainString cancel,
+        PlainString? destruction,
+        params PlainString[] buttons)
     {
-        return await page.DisplayActionSheetAsync(title, cancel, destruction, buttons);
+        // boundary: MAUI DisplayActionSheetAsync takes raw strings; typed values unwrap here.
+        var result = await page.DisplayActionSheetAsync(title.Value, cancel.Value, destruction?.Value, buttons.Select(static b => b.Value).ToArray());
+        return result is null ? (PlainString?)null : PlainString.From(result);
     }
 
     private static View CreateContextMenu()

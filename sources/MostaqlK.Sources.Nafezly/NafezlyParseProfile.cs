@@ -1,4 +1,6 @@
 using MostaqlK.Core.Parsing;
+using MostaqlK.Types.Brands;
+using MostaqlK.Types.Primitives;
 
 namespace MostaqlK.Sources.Nafezly;
 
@@ -12,21 +14,28 @@ namespace MostaqlK.Sources.Nafezly;
 /// </summary>
 public static class NafezlyParseProfile
 {
-    /// <summary>Unit hints for duration/publish — built from the engine's own shared Arabic arrays.</summary>
-    private static readonly string[] RelativeUnitHints =
-        FieldInferenceEngine.RelativeDateWords.Concat(FieldInferenceEngine.DurationUnits).ToArray();
+    private static PlainString P(string value) => PlainString.From(value);
+    private static NonEmptyString N(string value) => NonEmptyString.From(PlainString.From(value));
+    private static FieldKey F(string value) => FieldKey.From(PlainString.From(value));
+    private static NonEmptyString Stem(string word) => N(FieldInferenceEngine.Stem(PlainString.From(word)).Value);
+    private static IReadOnlyList<NonEmptyString> NL(params string[] values) => values.Select(N).ToArray();
+    private static IReadOnlySet<NonEmptyString> NS(params string[] values) => values.Select(N).ToHashSet();
 
-    // NOTE: static field/property initializers run in textual order, so the tables below MUST be
-    // declared before Profile consumes them.
+    /// <summary>Unit hints for duration/publish — built from the engine's own shared Arabic arrays.</summary>
+    private static readonly IReadOnlyList<NonEmptyString> RelativeUnitHints =
+        FieldInferenceEngine.RelativeDateWords.Concat(FieldInferenceEngine.DurationUnits).Select(N).ToArray();
+
+    // NOTE: static field/property initializers run in textual order, so the tables below MUST
+    // be declared before Profile consumes them.
 
     /// <summary>Arabic label → inference field key. Insertion order preserved (DetailParser derives synonym groups from it).</summary>
-    private static readonly Dictionary<string, string> LabelToFieldMap = new()
+    private static readonly Dictionary<NonEmptyString, FieldKey> LabelToFieldMap = new()
     {
-        ["حالة المشروع"] = "project_status",
-        ["تاريخ النشر"] = "published_date",
-        ["المدة المتاحة"] = "duration",
-        ["الميزانية"] = "budget",
-        ["عدد المتقدمين"] = "proposal_count",
+        [N("حالة المشروع")] = F("project_status"),
+        [N("تاريخ النشر")] = F("published_date"),
+        [N("المدة المتاحة")] = F("duration"),
+        [N("الميزانية")] = F("budget"),
+        [N("عدد المتقدمين")] = F("proposal_count"),
     };
 
     // -----------------------------------------------------------------
@@ -35,94 +44,91 @@ public static class NafezlyParseProfile
     // -----------------------------------------------------------------
     private static readonly FieldProfileTable FieldProfilesTable = new(
     [
-        new FieldProfileEntry("project_status", new FieldProfileData
+        new FieldProfileEntry(F("project_status"), new FieldProfileData
         {
-            CoreStems = [FieldInferenceEngine.Stem("حالة"), FieldInferenceEngine.Stem("المشروع")],
-            ExpectedTypes = new HashSet<string> { "TEXT" },
+            CoreStems = [Stem("حالة"), Stem("المشروع")],
+            ExpectedTypes = NS("TEXT"),
             UnitHints = [],
-            RequiresUnit = false,
+            RequiresUnit = PlainBool.False,
         }),
-        new FieldProfileEntry("published_date", new FieldProfileData
+        new FieldProfileEntry(F("published_date"), new FieldProfileData
         {
-            CoreStems = [FieldInferenceEngine.Stem("نشر"), FieldInferenceEngine.Stem("تاريخ")],
-            ExpectedTypes = new HashSet<string> { "DATE" },
-            ExpectedTypesWeak = new HashSet<string> { "NUMBER" },
-            UnitHints = FieldInferenceEngine.MonthNames,
-            RequiresUnit = false,
+            CoreStems = [Stem("نشر"), Stem("تاريخ")],
+            ExpectedTypes = NS("DATE"),
+            ExpectedTypesWeak = NS("NUMBER"),
+            UnitHints = FieldInferenceEngine.MonthNames.Select(N).ToArray(),
+            RequiresUnit = PlainBool.False,
         }),
-        new FieldProfileEntry("budget", new FieldProfileData
+        new FieldProfileEntry(F("budget"), new FieldProfileData
         {
-            CoreStems = [FieldInferenceEngine.Stem("ميزانية"), FieldInferenceEngine.Stem("تكلفة"), FieldInferenceEngine.Stem("سعر")],
-            ExpectedTypes = new HashSet<string> { "NUMBER", "FLOAT", "RANGE", "PLACEHOLDER" },
-            UnitHints = FieldInferenceEngine.CurrencySyms,
-            RequiresUnit = true,
+            CoreStems = [Stem("ميزانية"), Stem("تكلفة"), Stem("سعر")],
+            ExpectedTypes = NS("NUMBER", "FLOAT", "RANGE", "PLACEHOLDER"),
+            UnitHints = FieldInferenceEngine.CurrencySyms.Select(N).ToArray(),
+            RequiresUnit = PlainBool.True,
         }),
-        new FieldProfileEntry("duration", new FieldProfileData
+        new FieldProfileEntry(F("duration"), new FieldProfileData
         {
-            CoreStems = [FieldInferenceEngine.Stem("مدة"), FieldInferenceEngine.Stem("متاحة"), FieldInferenceEngine.Stem("وقت")],
-            ExpectedTypes = new HashSet<string> { "NUMBER", "FLOAT" },
-            UnitHints = FieldInferenceEngine.DurationUnits,
-            RequiresUnit = true,
+            CoreStems = [Stem("مدة"), Stem("متاحة"), Stem("وقت")],
+            ExpectedTypes = NS("NUMBER", "FLOAT"),
+            UnitHints = FieldInferenceEngine.DurationUnits.Select(N).ToArray(),
+            RequiresUnit = PlainBool.True,
         }),
-        new FieldProfileEntry("proposal_count", new FieldProfileData
+        new FieldProfileEntry(F("proposal_count"), new FieldProfileData
         {
-            CoreStems = [FieldInferenceEngine.Stem("عدد"), FieldInferenceEngine.Stem("المتقدمين"), FieldInferenceEngine.Stem("عروض")],
-            ExpectedTypes = new HashSet<string> { "NUMBER" },
-            UnitHints = ["عرض", "عروض"],
-            RequiresUnit = false,
+            CoreStems = [Stem("عدد"), Stem("المتقدمين"), Stem("عروض")],
+            ExpectedTypes = NS("NUMBER"),
+            UnitHints = NL("عرض", "عروض"),
+            RequiresUnit = PlainBool.False,
         }),
     ]);
 
     /// <summary>The assembled nafezly vocabulary consumed by the shared engines and thin parsers.</summary>
     public static ParseProfile Profile { get; } = new(
-        KnownLabels: [
+        KnownLabels: NL(
             "حالة المشروع",
             "تاريخ النشر",
             "المدة المتاحة",
             "الميزانية",
-            "عدد المتقدمين",
-        ],
+            "عدد المتقدمين"),
         FieldProfiles: FieldProfilesTable,
         LabelToField: LabelToFieldMap,
         // Nafezly has no "completed-only" numeric stats in the anonymous HTML (executor success
         // count is app-gated, capture-manifest §1.9) — nothing to force null on an unfinished project.
         CompletedOnlyFields: [],
-        NumericFields: new HashSet<string>(["budget", "duration", "proposal_count"]),
-        CompletedStatusText: "مكتمل",
+        NumericFields: new HashSet<FieldKey>([F("budget"), F("duration"), F("proposal_count")]),
+        CompletedStatusText: P("مكتمل"),
         // Placeholder texts that resolve to null. Deliberately excludes a bare "0": a nafezly
         // budget/number is full of zeros ("10 - 25 $"), and the shared IsPlaceholder test is a
         // substring match, so "0" here would null out every real money figure. The real
         // not-calculated markers are words/dashes, never a digit.
-        NotCalculatedMarkers: ["غير محدد", "N/A", "لا يوجد", "—"],
+        NotCalculatedMarkers: NL("غير محدد", "N/A", "لا يوجد", "—"),
         TitleSiteKeywords:
         [
             NafezlySource.Instance.DisplayNameAr,
             NafezlySource.Instance.DisplayNameLatin,
         ],
-        TitleSuffixSeparators: [" - ", " | ", " – "],
+        TitleSuffixSeparators: NL(" - ", " | ", " – "),
         // Attachments are absent for anonymous nafezly (capture-manifest §1.11), so the auth-URL
         // shapes here only matter if a session ever exposes them; the app-gate stub is the known
         // gating marker on this site.
-        AttachmentAuthUrlSubstrings:
-        [
+        AttachmentAuthUrlSubstrings: NL(
             "/register",
             "/login",
-            "js-profile-app-gate",
-        ],
+            "js-profile-app-gate"),
         // A modest extension set: nafezly has no anon attachment list, so this rarely drives a hit,
         // but a future session-scoped brief file should still be recognised.
-        KnownFileExtensions: new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+        KnownFileExtensions: new string[]
         {
             "pdf", "doc", "docx", "xls", "xlsx", "ppt", "pptx", "txt", "rtf", "odt", "csv",
             "zip", "rar", "7z", "png", "jpg", "jpeg", "gif", "webp", "svg", "psd", "ai",
             "mp4", "mov", "mp3", "wav",
-        },
+        }.Select(ext => FileExtension.From(P(ext))).ToHashSet(),
         // Owner is app-gated with no stable server-rendered owner-card shape, so the shared
         // owner-label scan is neutralised and NafezlyDetailParser reads the owner anchor directly.
-        OwnerLabel: "nafezly-owner-label-unused",
+        OwnerLabel: P("nafezly-owner-label-unused"),
         // Listing proposals render as "{n} عروض" (capture-manifest §2 meta column).
-        ProposalCountSuffix: " عروض",
-        ProposalWords: ["عرض", "عروض"],
+        ProposalCountSuffix: P(" عروض"),
+        ProposalWords: NL("عرض", "عروض"),
         // Publish text is relative-only ("منذ ساعة/يوم/أيام"), matching the shared Arabic matcher.
-        RelativeTimeWords: ["منذ", "ساعة", "ساعات", "يوم", "أيام", "أسبوع", "لحظات"]);
+        RelativeTimeWords: NL("منذ", "ساعة", "ساعات", "يوم", "أيام", "أسبوع", "لحظات"));
 }

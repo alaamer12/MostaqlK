@@ -31,10 +31,10 @@ public partial class App : MauiWinUIApplication
                 // only way to name the failing API instead of guessing from a dump offset.
                 var liveStack = new System.Diagnostics.StackTrace(true).ToString();
                 MostaqlK.Services.Diagnostics.CrashReporter.Report(
-                    "WinUI.UnhandledException",
+                    MostaqlK.Types.Primitives.NonEmptyString.From(MostaqlK.Types.Primitives.PlainString.From("WinUI.UnhandledException")),
                     e.Exception,
                     new { e.Message, LiveStack = liveStack },
-                    isFatal: false);
+                    isFatal: MostaqlK.Types.Primitives.PlainBool.False);
                 e.Handled = true;
             }
             catch

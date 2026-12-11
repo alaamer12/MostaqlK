@@ -2,7 +2,8 @@
 
 > **Rules.** The UI phase codes ONLY against rows marked **REAL**. A row flips planned→real only in the
 > same commit that makes it true, verified by that milestone's gate. Every name below is a real type/member
-> (or will be). Source: Phase-2 plan `fresh-narrows-gull.md`; product contract: `multi-source-requirements.md`.
+> (or will be). Source: the Phase-2 plan (working name `fresh-narrows-gull.md`, never committed —
+> treat as historical provenance, not a readable document); product contract: `multi-source-requirements.md`.
 
 ## 1. Source identity & registry — REAL (pre-phase)
 

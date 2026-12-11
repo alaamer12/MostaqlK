@@ -1,6 +1,8 @@
 using Microsoft.Data.Sqlite;
 using MostaqlK.Admin.Analytics;
 using MostaqlK.Infrastructure.Database.Schema;
+using MostaqlK.Types.Brands;
+using MostaqlK.Types.Primitives;
 
 namespace MostaqlK.Admin.Persistence;
 
@@ -10,22 +12,22 @@ namespace MostaqlK.Admin.Persistence;
 /// </summary>
 public sealed class AdminAnalyticsSchemaModule : ISchemaModule
 {
-    public const string AnalyticsModuleId = "admin.analytics";
+    public static readonly SchemaModuleId AnalyticsModuleId = SchemaModuleId.From(PlainString.From("admin.analytics"));
 
     private static readonly Lazy<IReadOnlyList<SchemaMigration>> MigrationsLazy = new(() =>
     [
         new SchemaMigration(
-            1,
-            "analytics_persistence_bootstrap",
-            "SELECT 1;",
-            EmbeddedSqlLoader.ComputeChecksum("SELECT 1;")),
+            PositiveInt.From(PlainInt.From(1)),
+            NonEmptyString.From(PlainString.From("analytics_persistence_bootstrap")),
+            NonEmptyString.From(PlainString.From("SELECT 1;")),
+            EmbeddedSqlLoader.ComputeChecksum(PlainString.From("SELECT 1;"))),
     ]);
 
-    public string ModuleId => AnalyticsModuleId;
+    public SchemaModuleId ModuleId => AnalyticsModuleId;
 
-    public int CurrentVersion => 1;
+    public PositiveInt CurrentVersion => PositiveInt.From(PlainInt.From(1));
 
-    public IReadOnlyList<string> DependsOn { get; } =
+    public IReadOnlyList<SchemaModuleId> DependsOn { get; } =
     [
         CoreSchemaCatalog.CoreModuleId,
         AdminIngestionSchemaModule.IngestionModuleId,
@@ -33,14 +35,14 @@ public sealed class AdminAnalyticsSchemaModule : ISchemaModule
 
     public IReadOnlyList<SchemaMigration> Migrations => MigrationsLazy.Value;
 
-    public int? DetectLegacyVersion(SqliteConnection connection)
+    public NonNegativeInt? DetectLegacyVersion(SqliteConnection connection)
     {
         using SqliteCommand command = connection.CreateCommand();
         command.CommandText = "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'analytics_outbox_backfill';";
-        return command.ExecuteScalar() is not null ? 1 : null;
+        return command.ExecuteScalar() is not null ? NonNegativeInt.From(PlainInt.From(1)) : null;
     }
 
-    public void OnAfterApply(SqliteConnection connection, int previousVersion, int appliedVersion)
+    public void OnAfterApply(SqliteConnection connection, NonNegativeInt previousVersion, NonNegativeInt appliedVersion)
     {
         using SqliteTransaction transaction = connection.BeginTransaction();
         AnalyticsPersistenceSchema.EnsureAsync(connection, transaction, CancellationToken.None).GetAwaiter().GetResult();

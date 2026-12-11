@@ -6,6 +6,8 @@ using MostaqlK.Infrastructure.Http;
 using MostaqlK.Services.Pipeline;
 using MostaqlK.Sources.Mostaql;
 using MostaqlK.Sources.Nafezly;
+using MostaqlK.Types.Brands;
+using MostaqlK.Types.Primitives;
 
 namespace MostaqlK.Engine.Tests;
 
@@ -14,7 +16,7 @@ public sealed class SourceRedirectTests
     [Theory]
     [InlineData("mostaql")]
     [InlineData("nafezly")]
-    public async Task Cross_host_redirect_is_rejected_before_second_request_and_cookie_is_not_forwarded(string source)
+    public async Task Cross_host_redirect_is_rejected_before_second_request_and_cookie_is_not_forwarded(string source) // boundary: xUnit MemberData supplies raw literals
     {
         var descriptor = GetDescriptor(source);
         var jars = CreateJars(descriptor);
@@ -37,20 +39,20 @@ public sealed class SourceRedirectTests
 
         var result = await fetcher.GetString(GetStartUrl(descriptor), CancellationToken.None);
 
-        Assert.True(result.IsError);
-        Assert.Contains("redirect", result.Error.InternalMessage, StringComparison.OrdinalIgnoreCase);
+        Assert.True(result.IsError.Value);
+        Assert.Contains("redirect", result.Error.InternalMessage.Value, StringComparison.OrdinalIgnoreCase);
         var request = Assert.Single(requests);
-        Assert.Equal(descriptor.Domain, request.Uri.Host);
+        Assert.Equal(descriptor.Domain.ToString(), request.Uri.Host);
         Assert.Equal("session=secret", request.Cookie);
         Assert.NotNull(factory.LastOptions);
-        Assert.False(factory.LastOptions.AllowAutoRedirect);
-        Assert.True(factory.LastOptions.RejectPrivateDestinations);
+        Assert.Equal(PlainBool.False, factory.LastOptions.AllowAutoRedirect);
+        Assert.True(factory.LastOptions.RejectPrivateDestinations.Value);
     }
 
     [Theory]
     [InlineData("mostaql")]
     [InlineData("nafezly")]
-    public async Task Safe_same_host_redirect_is_followed_with_cookie(string source)
+    public async Task Safe_same_host_redirect_is_followed_with_cookie(string source) // boundary: xUnit MemberData supplies raw literals
     {
         var descriptor = GetDescriptor(source);
         var jars = CreateJars(descriptor);
@@ -72,12 +74,12 @@ public sealed class SourceRedirectTests
 
         var result = await fetcher.GetString(GetStartUrl(descriptor), CancellationToken.None);
 
-        Assert.True(result.IsOk);
+        Assert.True(result.IsOk.Value);
         Assert.Equal("safe response", result.Value);
         Assert.Equal(2, requests.Count);
         Assert.All(requests, request =>
         {
-            Assert.Equal(descriptor.Domain, request.Uri.Host);
+            Assert.Equal(descriptor.Domain.ToString(), request.Uri.Host);
             Assert.Equal("session=secret", request.Cookie);
         });
         Assert.Equal("/final", requests[^1].Uri.AbsolutePath);
@@ -86,7 +88,7 @@ public sealed class SourceRedirectTests
     [Theory]
     [InlineData("mostaql")]
     [InlineData("nafezly")]
-    public async Task Https_to_http_redirect_is_rejected_without_second_request(string source)
+    public async Task Https_to_http_redirect_is_rejected_without_second_request(string source) // boundary: xUnit MemberData supplies raw literals
     {
         var descriptor = GetDescriptor(source);
         var jars = CreateJars(descriptor);
@@ -103,8 +105,8 @@ public sealed class SourceRedirectTests
 
         var result = await fetcher.GetString(GetStartUrl(descriptor), CancellationToken.None);
 
-        Assert.True(result.IsError);
-        Assert.Contains("downgraded", result.Error.InternalMessage, StringComparison.OrdinalIgnoreCase);
+        Assert.True(result.IsError.Value);
+        Assert.Contains("downgraded", result.Error.InternalMessage.Value, StringComparison.OrdinalIgnoreCase);
         var request = Assert.Single(requests);
         Assert.Equal(Uri.UriSchemeHttps, request.Uri.Scheme);
         Assert.Equal("session=secret", request.Cookie);
@@ -113,7 +115,7 @@ public sealed class SourceRedirectTests
     [Theory]
     [InlineData("mostaql")]
     [InlineData("nafezly")]
-    public async Task Redirect_with_user_info_is_rejected_without_second_request(string source)
+    public async Task Redirect_with_user_info_is_rejected_without_second_request(string source) // boundary: xUnit MemberData supplies raw literals
     {
         var descriptor = GetDescriptor(source);
         var jars = CreateJars(descriptor);
@@ -130,15 +132,15 @@ public sealed class SourceRedirectTests
 
         var result = await fetcher.GetString(GetStartUrl(descriptor), CancellationToken.None);
 
-        Assert.True(result.IsError);
-        Assert.Contains("redirect", result.Error.InternalMessage, StringComparison.OrdinalIgnoreCase);
+        Assert.True(result.IsError.Value);
+        Assert.Contains("redirect", result.Error.InternalMessage.Value, StringComparison.OrdinalIgnoreCase);
         Assert.Single(requests);
     }
 
     [Theory]
     [InlineData("mostaql")]
     [InlineData("nafezly")]
-    public async Task Redirect_chain_is_bounded(string source)
+    public async Task Redirect_chain_is_bounded(string source) // boundary: xUnit MemberData supplies raw literals
     {
         var descriptor = GetDescriptor(source);
         var jars = CreateJars(descriptor);
@@ -155,27 +157,27 @@ public sealed class SourceRedirectTests
 
         var result = await fetcher.GetString(GetStartUrl(descriptor), CancellationToken.None);
 
-        Assert.True(result.IsError);
-        Assert.Contains("redirect limit", result.Error.InternalMessage, StringComparison.OrdinalIgnoreCase);
+        Assert.True(result.IsError.Value);
+        Assert.Contains("redirect limit", result.Error.InternalMessage.Value, StringComparison.OrdinalIgnoreCase);
         Assert.Equal(4, requests.Count);
     }
 
     [Theory]
     [InlineData("mostaql")]
     [InlineData("nafezly")]
-    public async Task Unapproved_initial_url_sends_no_request_and_loads_no_cookie(string source)
+    public async Task Unapproved_initial_url_sends_no_request_and_loads_no_cookie(string source) // boundary: xUnit MemberData supplies raw literals
     {
         var descriptor = GetDescriptor(source);
         var jars = new CookieJarProvider([descriptor]);
         var cookieLoads = 0;
-        jars.For(descriptor.Id).SecureProvider = () => { cookieLoads++; return "session=secret"; };
+        jars.For(descriptor.Id).SecureProvider = () => { cookieLoads++; return SecretCookie.From(PlainString.From("session=secret")); };
         var handler = new StubHandler((_, _) => throw new InvalidOperationException("Network must not be called."));
         using var fetcher = CreateFetcher(source, new StubHttpClientFactory(handler), jars);
 
         var result = await fetcher.GetString($"https://{descriptor.Domain}.attacker.example/start", CancellationToken.None);
 
-        Assert.True(result.IsError);
-        Assert.Equal(0, handler.RequestCount);
+        Assert.True(result.IsError.Value);
+        Assert.Equal(0, handler.RequestCount.Value);
         Assert.Equal(0, cookieLoads);
     }
 
@@ -191,7 +193,7 @@ public sealed class SourceRedirectTests
     private static CookieJarProvider CreateJars(ISourceDescriptor descriptor)
     {
         var jars = new CookieJarProvider([descriptor]);
-        jars.For(descriptor.Id).SecureProvider = () => "session=secret";
+        jars.For(descriptor.Id).SecureProvider = () => SecretCookie.From(PlainString.From("session=secret"));
         return jars;
     }
 
@@ -202,13 +204,21 @@ public sealed class SourceRedirectTests
         if (source == "mostaql")
         {
             var fetcher = new MostaqlFetcher(factory, jars, readiness);
-            return new FetcherHarness(fetcher.GetStringAsync, fetcher);
+            return new FetcherHarness(async (url, ct) =>
+            {
+                var r = await fetcher.GetStringAsync(HttpUrl.From(PlainString.From(url)), ct);
+                return r.IsOk.Value ? Result<string>.Ok(r.Value.Value) : Result<string>.Err(r.Error);
+            }, fetcher);
         }
 
         if (source == "nafezly")
         {
-            var fetcher = new NafezlyFetcher(factory, jars, readiness);
-            return new FetcherHarness(fetcher.GetStringAsync, fetcher);
+            var nafezly = new NafezlyFetcher(factory, jars, readiness);
+            return new FetcherHarness(async (url, ct) =>
+            {
+                var r = await nafezly.GetStringAsync(HttpUrl.From(PlainString.From(url)), ct);
+                return r.IsOk.Value ? Result<string>.Ok(r.Value.Value) : Result<string>.Err(r.Error);
+            }, nafezly);
         }
 
         throw new ArgumentOutOfRangeException(nameof(source));
@@ -239,11 +249,12 @@ public sealed class SourceRedirectTests
     private sealed class StubHandler(Func<HttpRequestMessage, CancellationToken, Task<HttpResponseMessage>> send)
         : HttpMessageHandler
     {
-        public int RequestCount { get; private set; }
+        private int _requestCount;
+        public NonNegativeInt RequestCount => NonNegativeInt.From(PlainInt.From(_requestCount));
 
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
         {
-            RequestCount++;
+            _requestCount++;
             return send(request, cancellationToken);
         }
     }

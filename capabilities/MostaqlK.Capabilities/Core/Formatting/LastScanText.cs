@@ -1,3 +1,6 @@
+using MostaqlK.Types.Brands;
+using MostaqlK.Types.Primitives;
+
 namespace MostaqlK.Core.Formatting;
 
 /// <summary>
@@ -11,23 +14,24 @@ namespace MostaqlK.Core.Formatting;
 public static class LastScanText
 {
     /// <summary>The label prefix, kept here so no caller re-types it.</summary>
-    public const string Label = "آخر فحص";
+    public static NonEmptyString Label { get; } = NonEmptyString.From(PlainString.From("آخر فحص"));
 
     /// <summary>Wording used before the first scan of the session completes.</summary>
-    public const string Never = "لم يتم الفحص بعد";
+    public static NonEmptyString Never { get; } = NonEmptyString.From(PlainString.From("لم يتم الفحص بعد"));
 
     /// <summary>
     /// "منذ لحظات" / "منذ 42 ثانية" / "منذ 3 دقائق" - sub-minute precision matters here because the
     /// poll interval is measured in seconds, so falling straight to minutes reads as a stalled scan.
     /// </summary>
-    public static string Elapsed(DateTimeOffset? lastScan, DateTimeOffset? now = null)
+    public static NonEmptyString Elapsed(UtcTimestamp? lastScan, UtcTimestamp? now = null)
     {
-        if (lastScan is null)
+        if (lastScan is not { } scanTimestamp)
         {
             return Never;
         }
 
-        var elapsed = (now ?? DateTimeOffset.UtcNow) - lastScan.Value;
+        DateTimeOffset current = now?.Primitive.Value ?? DateTimeOffset.UtcNow;
+        TimeSpan elapsed = current - scanTimestamp.Primitive.Value;
         if (elapsed < TimeSpan.Zero)
         {
             elapsed = TimeSpan.Zero;
@@ -35,18 +39,18 @@ public static class LastScanText
 
         if (elapsed.TotalSeconds < 5)
         {
-            return "منذ لحظات";
+            return NonEmptyString.From(PlainString.From("منذ لحظات"));
         }
 
         if (elapsed.TotalMinutes < 1)
         {
-            return $"منذ {Math.Floor(elapsed.TotalSeconds)} ثانية";
+            return NonEmptyString.From(PlainString.From($"منذ {Math.Floor(elapsed.TotalSeconds)} ثانية"));
         }
 
-        return ArabicRelativeTime.Since(lastScan.Value, now);
+        return ArabicRelativeTime.Since(scanTimestamp, now);
     }
 
     /// <summary>The full labelled line: "آخر فحص: منذ لحظات".</summary>
-    public static string Labelled(DateTimeOffset? lastScan, DateTimeOffset? now = null) =>
-        $"{Label}: {Elapsed(lastScan, now)}";
+    public static NonEmptyString Labelled(UtcTimestamp? lastScan, UtcTimestamp? now = null) =>
+        NonEmptyString.From(PlainString.From($"{Label}: {Elapsed(lastScan, now)}"));
 }

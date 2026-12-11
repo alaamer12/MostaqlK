@@ -1,5 +1,6 @@
 using MostaqlK.Core;
 using MostaqlK.Models;
+using MostaqlK.Types.Primitives;
 
 namespace MostaqlK.Services;
 
@@ -8,7 +9,7 @@ namespace MostaqlK.Services;
 /// </summary>
 public interface INotificationDispatcher
 {
-    public Task<Result<bool>> NotifyNewProjectsAsync(IReadOnlyList<ProjectSummary> projects, CancellationToken cancellationToken = default);
+    public Task<Result<PlainBool>> NotifyNewProjectsAsync(IReadOnlyList<ProjectSummary> projects, CancellationToken cancellationToken = default);
 
     /// <summary>
     /// Bounded, newest-first in-memory history of recently dispatched notifications. Backs the

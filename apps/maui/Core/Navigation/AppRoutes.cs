@@ -1,28 +1,9 @@
 using Microsoft.Maui.Controls;
 using MostaqlK.Core.Sources;
 using MostaqlK.Types.Brands;
+using MostaqlK.Types.Primitives;
 
 namespace MostaqlK.Core.Navigation;
-
-/// <summary>
-/// Branded value object representing a verified, strongly-typed Shell navigation route.
-/// </summary>
-public readonly record struct AppRoute
-{
-    public string Path { get; }
-
-    public AppRoute(string path)
-    {
-        Path = path ?? string.Empty;
-    }
-
-    public override string ToString() => Path;
-
-    public static implicit operator string(AppRoute route) => route.Path;
-    public static explicit operator AppRoute(string path) => new(path);
-
-    public bool IsEmpty => string.IsNullOrWhiteSpace(Path);
-}
 
 /// <summary>
 /// Single authoritative ground for all application navigation routes, query parameters,
@@ -55,19 +36,19 @@ public static class AppRoutes
     public const string SourceIdQueryParam = "sourceId";
 
     // Typed Absolute Routes (Top-level Shell destinations)
-    public static readonly AppRoute MainWindow = new("//" + MainWindowPageName);
-    public static readonly AppRoute Projects = MainWindow;
-    public static readonly AppRoute Settings = new("//" + SettingsPanelName);
-    public static readonly AppRoute About = new("//" + AboutPageName);
-    public static readonly AppRoute Main = new("//" + MainPageName);
+    public static readonly AppRoutePath MainWindow = AppRoutePath.From(PlainString.From("//" + MainWindowPageName));
+    public static readonly AppRoutePath Projects = MainWindow;
+    public static readonly AppRoutePath Settings = AppRoutePath.From(PlainString.From("//" + SettingsPanelName));
+    public static readonly AppRoutePath About = AppRoutePath.From(PlainString.From("//" + AboutPageName));
+    public static readonly AppRoutePath Main = AppRoutePath.From(PlainString.From("//" + MainPageName));
     /// <summary>
     /// Registered via <c>Routing.RegisterRoute</c> (a detail route like ProjectDetails), so it
     /// navigates RELATIVE — absolute <c>//</c> routing to a non-ShellContent route throws.
     /// </summary>
-    public static readonly AppRoute SettingsShapes = new(SettingsShapesPageName);
+    public static readonly AppRoutePath SettingsShapes = AppRoutePath.From(PlainString.From(SettingsShapesPageName));
 
     /// <summary>The active source's own profile page — one route, per-source content (R1.1).</summary>
-    public static readonly AppRoute Profile = new(ProfilePageName);
+    public static readonly AppRoutePath Profile = AppRoutePath.From(PlainString.From(ProfilePageName));
 
     // Parameterized Route Builders
     /// <summary>
@@ -75,43 +56,44 @@ public static class AppRoutes
     /// so the composite is always carried; <c>sourceId</c> is omitted for the default source so
     /// deep links produced by older builds keep resolving.
     /// </summary>
-    public static AppRoute ProjectDetails(SourceId source, long projectId) =>
+    public static AppRoutePath ProjectDetails(SourceId source, SiteProjectId projectId) =>
         source == SourceId.LegacyDefaultSource
-            ? new($"{ProjectDetailsPageName}?{ProjectIdQueryParam}={projectId}")
-            : new($"{ProjectDetailsPageName}?{SourceIdQueryParam}={Uri.EscapeDataString(source.ToString())}&{ProjectIdQueryParam}={projectId}");
+            ? AppRoutePath.From(PlainString.From($"{ProjectDetailsPageName}?{ProjectIdQueryParam}={projectId.Primitive.Value}"))
+            : AppRoutePath.From(PlainString.From($"{ProjectDetailsPageName}?{SourceIdQueryParam}={Uri.EscapeDataString(source.ToString())}&{ProjectIdQueryParam}={projectId.Primitive.Value}"));
 
-    public static AppRoute ProjectDetails(string? projectId = null) =>
-        string.IsNullOrWhiteSpace(projectId)
-            ? new(ProjectDetailsPageName)
-            : new($"{ProjectDetailsPageName}?{ProjectIdQueryParam}={projectId}");
+    public static AppRoutePath ProjectDetails(PlainString? projectId = null) =>
+        string.IsNullOrWhiteSpace(projectId?.Value)
+            ? AppRoutePath.From(PlainString.From(ProjectDetailsPageName))
+            : AppRoutePath.From(PlainString.From($"{ProjectDetailsPageName}?{ProjectIdQueryParam}={projectId.Value.Value}"));
 
     /// <summary>
     /// Executes typed navigation on the current Shell instance.
     /// Safely switches to the main UI thread if not already running on it.
     /// </summary>
-    public static async Task NavigateAsync(AppRoute route, bool animate = true)
+    public static async Task NavigateAsync(AppRoutePath route, PlainBool? animate = null)
     {
-        if (Shell.Current is null || route.IsEmpty)
+        var animateFlag = animate?.Value ?? true;
+        if (Shell.Current is null || string.IsNullOrWhiteSpace(route.Primitive.Value))
         {
             return;
         }
 
         if (MainThread.IsMainThread)
         {
-            await Shell.Current.GoToAsync(route.Path, animate);
+            await Shell.Current.GoToAsync(route.Primitive.Value, animateFlag);
         }
         else
         {
-            await MainThread.InvokeOnMainThreadAsync(() => Shell.Current.GoToAsync(route.Path, animate));
+            await MainThread.InvokeOnMainThreadAsync(() => Shell.Current.GoToAsync(route.Primitive.Value, animateFlag));
         }
     }
 
     /// <summary>
     /// Extension method on Shell for typed route navigation.
     /// </summary>
-    public static Task GoToAsync(this Shell shell, AppRoute route, bool animate = true)
+    public static Task GoToAsync(this Shell shell, AppRoutePath route, PlainBool? animate = null)
     {
         ArgumentNullException.ThrowIfNull(shell);
-        return shell.GoToAsync(route.Path, animate);
+        return shell.GoToAsync(route.Primitive.Value, animate?.Value ?? true);
     }
 }

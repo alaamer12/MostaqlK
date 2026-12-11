@@ -98,9 +98,9 @@ if (-not $shouldRelease) {
 
 # 3. Build Windows Portable Single-File Executable
 $releaseScript = Join-Path $scriptDir "release-windows.ps1"
-$releaseScriptArgs = @("-Type", "Portable", "-Arch", $Arch, "-Channel", $Channel)
+$releaseScriptArgs = @{ Type = "Portable"; Arch = $Arch; Channel = $Channel }
 if ($ResetDatabase) {
-    $releaseScriptArgs += "-ResetDatabase"
+    $releaseScriptArgs.ResetDatabase = $true
 }
 Write-Host "Running release script: $releaseScript $($releaseScriptArgs -join ' ')" -ForegroundColor Cyan
 & $releaseScript @releaseScriptArgs

@@ -1,4 +1,6 @@
 using MostaqlK.Models;
+using MostaqlK.Types.Brands;
+using MostaqlK.Types.Primitives;
 
 namespace MostaqlK.Core.Sources;
 
@@ -9,7 +11,7 @@ namespace MostaqlK.Core.Sources;
 public interface IListingStrategy
 {
     /// <summary>Throws <c>ParseException</c> when the page shape is unrecognized.</summary>
-    public IReadOnlyList<ProjectSummary> ParseListing(string html);
+    public IReadOnlyList<ProjectSummary> ParseListing(PlainString html);
 }
 
 /// <summary>
@@ -19,5 +21,5 @@ public interface IListingStrategy
 public interface IDetailStrategy
 {
     /// <summary><paramref name="siteProjectId"/> is the site-local numeric id.</summary>
-    public ProjectDetails ParseDetail(long siteProjectId, string html);
+    public ProjectDetails ParseDetail(SiteProjectId siteProjectId, PlainString html);
 }

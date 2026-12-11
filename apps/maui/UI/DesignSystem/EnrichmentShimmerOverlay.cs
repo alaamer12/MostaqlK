@@ -1,3 +1,4 @@
+using MostaqlK.Types.Primitives;
 using MostaqlK.UI.PlatformComponents;
 
 namespace MostaqlK.UI.DesignSystem;
@@ -83,9 +84,9 @@ public class EnrichmentShimmerOverlay : ContentView
             InputTransparent = true,
             Background = new LinearGradientBrush(
                 [
-                    new GradientStop(Tokens.ThemeTokens.Get("ShimmerClear"), 0f),
-                    new GradientStop(Tokens.ThemeTokens.Get("ShimmerSoft"), 0.5f),
-                    new GradientStop(Tokens.ThemeTokens.Get("ShimmerClear"), 1f),
+                    new GradientStop(Tokens.ThemeTokens.Get(PlainString.From("ShimmerClear")), 0f),
+                    new GradientStop(Tokens.ThemeTokens.Get(PlainString.From("ShimmerSoft")), 0.5f),
+                    new GradientStop(Tokens.ThemeTokens.Get(PlainString.From("ShimmerClear")), 1f),
                 ],
                 new Point(0, 0),
                 new Point(1, 0)),
@@ -207,7 +208,7 @@ public class EnrichmentShimmerOverlay : ContentView
         _tickStartTicks = Environment.TickCount64;
         _sharedTicker = dispatcher.CreateTimer();
         _sharedTicker.Interval = TimeSpan.FromMilliseconds(33); // ~30fps - smooth enough for a slow, subtle sweep.
-        _sharedTicker.Tick += (_, _) => TickerGuard.Run(_sharedTicker, "EnrichmentShimmerOverlay", () =>
+        _sharedTicker.Tick += (_, _) => TickerGuard.Run(_sharedTicker, NonEmptyString.From(PlainString.From("EnrichmentShimmerOverlay")), () =>
         {
             var nowMs = (double)(Environment.TickCount64 - _tickStartTicks);
             EnrichmentShimmerOverlay[] snapshot;

@@ -2,6 +2,8 @@ using MostaqlK.Admin.Components;
 using MostaqlK.Core.Shorthands;
 using MostaqlK.Core.Sources;
 using MostaqlK.Models;
+using MostaqlK.Types.Brands;
+using MostaqlK.Types.Primitives;
 
 namespace MostaqlK.Admin.Ingestion;
 
@@ -26,17 +28,17 @@ public static class LifecyclePolicy
         ISourceDescriptor descriptor,
         WorkLease previous,
         ProjectDetails observed,
-        DateTimeOffset nowUtc,
-        int dueCount,
+        UtcTimestamp nowUtc,
+        NonNegativeInt dueCount,
         AdminRuntimeSettings? settings = null)
     {
-        var completedText = descriptor.Profile.CompletedStatusText;
+        var completedText = descriptor.Profile.CompletedStatusText.Value;
         var isCompleted = !string.IsNullOrWhiteSpace(completedText)
-            && observed.ProjectStatus?.Contains(completedText, StringComparison.Ordinal) == true;
+            && observed.ProjectStatus?.Value.Contains(completedText, StringComparison.Ordinal) == true;
 
-        var unchanged = string.Equals(previous.CurrentStatus, observed.ProjectStatus, StringComparison.Ordinal)
-            && previous.CurrentProposalCount == observed.ProposalCount
-                ? previous.UnchangedStreak + 1
+        var unchanged = string.Equals(previous.CurrentStatus?.Value, observed.ProjectStatus?.Value, StringComparison.Ordinal)
+            && previous.CurrentProposalCount.Primitive.Value == observed.ProposalCount.Primitive.Value
+                ? previous.UnchangedStreak.Value + 1
                 : 0;
 
         var activeCutoff = TimeSpan.FromDays(settings?.ActiveCutoffDays ?? DormantBoundary.TotalDays);
@@ -46,24 +48,25 @@ public static class LifecyclePolicy
         var minIntervalMinutes = settings?.P2HotMinutes ?? MinIntervalMinutes;
         var jitterFraction = settings is null ? JitterFraction : settings.JitterPercent / 100.0;
 
-        var anchor = previous.ReopenedAtUtc ?? previous.FirstObservedAtUtc;
-        var activeAge = nowUtc - anchor;
+        var now = nowUtc.Primitive.Value;
+        var anchor = (previous.ReopenedAtUtc ?? previous.FirstObservedAtUtc).Primitive.Value;
+        var activeAge = now - anchor;
 
         if (isCompleted)
         {
             if (activeAge >= CompletionMaxAge)
             {
-                return new LifecycleDecision(TrackingState.Settled, DwrrScheduler.ColdLane, 0, null, unchanged, "Completed");
+                return Decision(TrackingState.Settled, DwrrScheduler.ColdLane, 0, null, unchanged, "Completed");
             }
 
             if (activeAge < autoCloseCheck)
             {
                 var auditDelay = autoCloseCheck - activeAge;
-                return new LifecycleDecision(
+                return Decision(
                     TrackingState.PostCloseAudit,
                     DwrrScheduler.ColdLane,
                     auditDelay.TotalMinutes,
-                    nowUtc + auditDelay,
+                    now + auditDelay,
                     unchanged,
                     "Completed_AuditPending");
             }
@@ -71,11 +74,11 @@ public static class LifecyclePolicy
             if (settings is not null && activeAge < postCloseAuditCheckpoint)
             {
                 var auditDelay = postCloseAuditCheckpoint - activeAge;
-                return new LifecycleDecision(
+                return Decision(
                     TrackingState.CompletionWatcher,
                     DwrrScheduler.ColdLane,
                     auditDelay.TotalMinutes,
-                    nowUtc + auditDelay,
+                    now + auditDelay,
                     unchanged,
                     "Completed_Watching");
             }
@@ -89,39 +92,39 @@ public static class LifecyclePolicy
                 watchDelay = remaining;
             }
 
-            return new LifecycleDecision(
+            return Decision(
                 TrackingState.CompletionWatcher,
                 DwrrScheduler.ColdLane,
                 watchDelay.TotalMinutes,
-                nowUtc + watchDelay,
+                now + watchDelay,
                 unchanged,
                 "Completed_Watching");
         }
 
         if (activeAge >= CompletionMaxAge)
         {
-            return new LifecycleDecision(TrackingState.Settled, DwrrScheduler.ColdLane, 0, null, unchanged, "Expired_60d");
+            return Decision(TrackingState.Settled, DwrrScheduler.ColdLane, 0, null, unchanged, "Expired_60d");
         }
 
         if (activeAge >= autoCloseCheck)
         {
-            return new LifecycleDecision(
+            return Decision(
                 TrackingState.Settled, DwrrScheduler.ColdLane, 0, null, unchanged, "Expired_DelayedClose");
         }
 
         if (activeAge >= activeCutoff)
         {
             var dormantDelay = autoCloseCheck - activeAge;
-            return new LifecycleDecision(
+            return Decision(
                 TrackingState.DormantTail,
                 DwrrScheduler.ColdLane,
                 dormantDelay.TotalMinutes,
-                nowUtc + dormantDelay,
+                now + dormantDelay,
                 unchanged);
         }
 
         double baseMinutes;
-        int lane;
+        WorkLane lane;
         if (activeAge < HotBoundary)
         {
             lane = DwrrScheduler.DiscoveryLane;
@@ -147,14 +150,29 @@ public static class LifecyclePolicy
             baseMinutes = Math.Min(MaxIntervalMinutes, baseMinutes * 1.5);
         }
 
-        var pressure = dueCount >= 100 ? 1.75 : dueCount >= 30 ? 1.35 : 1.0;
-        var interval = Math.Clamp(Jitter.Apply(baseMinutes * pressure, jitterFraction), minIntervalMinutes, MaxIntervalMinutes);
+        var pressure = dueCount.Value >= 100 ? 1.75 : dueCount.Value >= 30 ? 1.35 : 1.0;
+        var interval = Math.Clamp(Jitter.Apply(FiniteDouble.From(PlainDouble.From(baseMinutes * pressure)), NonNegativeDouble.From(PlainDouble.From(jitterFraction))).Value, minIntervalMinutes, MaxIntervalMinutes);
 
-        return new LifecycleDecision(
+        return Decision(
             TrackingState.Active,
             lane,
             interval,
-            nowUtc + TimeSpan.FromMinutes(interval),
+            now + TimeSpan.FromMinutes(interval),
             unchanged);
     }
+
+    private static LifecycleDecision Decision(
+        TrackingState state,
+        WorkLane lane,
+        double intervalMinutes,
+        DateTimeOffset? nextCheckAtUtc,
+        int unchangedStreak,
+        string? closeReason = null) =>
+        new(
+            state,
+            lane,
+            NonNegativeDouble.From(PlainDouble.From(Math.Max(0.0, intervalMinutes))),
+            nextCheckAtUtc is { } next ? UtcTimestamp.From(UtcInstant.From(next)) : null,
+            NonNegativeInt.From(PlainInt.From(Math.Max(0, unchangedStreak))),
+            closeReason is null ? null : NonEmptyString.From(PlainString.From(closeReason)));
 }

@@ -22,7 +22,7 @@ internal static class TopologyBoundaryGate
         "Microsoft.AspNetCore",
     ];
 
-    public static void Verify(Action<string, bool, string?> check, string root)
+    public static void Verify(Action<string, bool, string?> check, string root) // boundary: gate report callback + repo-root path strings
     {
         int scannedCsproj = 0;
 

@@ -28,7 +28,7 @@
                             <span class="brand-mark">M</span>
                             <span class="brand-title">MostaqlK</span>
                             <span class="brand-role">Admin</span>
-                            <span class="brand-dot @(_pipelineStatus?.IsRunning == true ? "" : "paused")" title="@PipelineTitle"></span>
+                            <span class="brand-dot @(_pipelineStatus?.IsRunning.Value == true ? "" : "paused")" title="@PipelineTitle"></span>
                         </div>
                         <button type="button" class="rail-icon-button desktop-collapse" aria-label="@(_collapsed ? "Expand navigation" : "Collapse navigation")"
                                 aria-expanded="@(!_collapsed)" @onclick="ToggleCollapsed">
@@ -59,7 +59,7 @@
                             </button>
                             <span class="route-slug">@_currentPath</span>
                             <div class="sync-pill" title="@PipelineTitle">
-                                <span class="sync-dot @(_pipelineStatus?.IsRunning == true ? "" : "paused")"></span>
+                                <span class="sync-dot @(_pipelineStatus?.IsRunning.Value == true ? "" : "paused")"></span>
                                 <span>@PipelineSummary</span>
                                 <button type="button" class="sync-refresh" aria-label="Refresh dashboard and pipeline status" disabled="@_statusLoading" @onclick="RefreshAllAsync">
                                     <AdminIcon Name="refresh-cw" Class="icon-14" />
@@ -69,7 +69,7 @@
                         <div class="topbar-actions">
                             <label class="source-select">
                                 <span class="sr-only">Active source</span>
-                                <select value="@(_shellState.Source ?? "all")" @onchange="SourceSelected">
+                                <select value="@(_shellState.Source?.ToString() ?? "all")" @onchange="SourceSelected">
                                     <option value="all">All sources</option>
                                     @foreach (var source in _sources)
                                     {
@@ -145,13 +145,13 @@
 
     private string PipelineTitle => _statusError ?? (_pipelineStatus is null
         ? "Pipeline status has not loaded"
-        : $"{(_pipelineStatus.IsRunning ? "Running" : "Paused")} · queue {_pipelineStatus.QueueDepth} · {_pipelineStatus.ActiveWorkers}/{_pipelineStatus.ConfiguredWorkers} workers");
+        : $"{(_pipelineStatus.IsRunning.Value ? "Running" : "Paused")} · queue {_pipelineStatus.QueueDepth.Value} · {_pipelineStatus.ActiveWorkers.Value}/{_pipelineStatus.ConfiguredWorkers.Value} workers");
 
     private string PipelineSummary => _statusError is not null
         ? "Status unavailable"
         : _pipelineStatus is null
             ? "Loading status…"
-            : $"{(_pipelineStatus.IsRunning ? "Live" : "Paused")} · {_pipelineStatus.RequestsPerMinute:F1} RPM · {_pipelineStatus.QueueDepth} queued";
+            : $"{(_pipelineStatus.IsRunning.Value ? "Live" : "Paused")} · {_pipelineStatus.RequestsPerMinute.Value:F1} RPM · {_pipelineStatus.QueueDepth.Value} queued";
 
     protected override void OnInitialized()
     {
@@ -225,7 +225,7 @@
                 await Task.Delay(TimeSpan.FromSeconds(15), _statusCts.Token);
                 try
                 {
-                    if (await JS.IsDocumentVisibleAsync())
+                    if ((await JS.IsDocumentVisibleAsync()).Value)
                     {
                         await LoadPipelineStatusAsync(announce: false);
                     }
@@ -249,12 +249,12 @@
         try
         {
             var result = await PipelineCoordinator.GetStatusAsync();
-            if (result.IsError)
+            if (result.IsError.Value)
             {
-                InteractionLogger.Failure(nameof(AdminShell), result.Error);
-                _statusError = string.IsNullOrWhiteSpace(result.Error.ExternalMessage)
+                InteractionLogger.Failure(PlainString.From(nameof(AdminShell)), result.Error);
+                _statusError = string.IsNullOrWhiteSpace(result.Error.ExternalMessage.Value)
                     ? $"Pipeline status unavailable ({result.Error.Code})."
-                    : result.Error.ExternalMessage;
+                    : result.Error.ExternalMessage.Value;
             }
             else
             {
@@ -264,7 +264,7 @@
         }
         catch (Exception ex)
         {
-            InteractionLogger.Fault(nameof(AdminShell), ex);
+            InteractionLogger.Fault(PlainString.From(nameof(AdminShell)), ex);
             _statusError = "Pipeline status is temporarily unavailable.";
         }
         finally
@@ -288,9 +288,14 @@
 
     private Task SourceSelected(ChangeEventArgs args)
     {
-        var source = args.Value?.ToString();
+        var raw = args.Value?.ToString();
+        var source = !string.IsNullOrWhiteSpace(raw)
+            && !raw.Equals("all", StringComparison.OrdinalIgnoreCase)
+            && SourceId.TryFrom(PlainString.From(raw), out var sourceId)
+            ? sourceId
+            : (SourceId?)null;
         _shellState.SelectSource(source);
-        _announcement = string.IsNullOrWhiteSpace(source) || source == "all"
+        _announcement = source is null
             ? "Showing all registered sources"
             : $"Source changed to {source}";
         return Task.CompletedTask;
@@ -315,10 +320,11 @@
     }
 
     [JSInvokable]
+    // boundary: Blazor edge — [Parameter]/[SupplyParameterFromQuery]/[JSInvokable]/EditForm signatures are raw CLR by framework contract.
     public void SetMobileLayout(bool isMobile)
     {
         _isMobile = isMobile;
-        _shellState.SetCompactLayout(isMobile);
+        _shellState.SetCompactLayout(PlainBool.From(isMobile));
         if (!isMobile)
         {
             _drawerOpen = false;
@@ -335,6 +341,7 @@
     }
 
     [JSInvokable]
+    // boundary: Blazor edge — [Parameter]/[SupplyParameterFromQuery]/[JSInvokable]/EditForm signatures are raw CLR by framework contract.
     public void ReportConnectionState(string state)
     {
         var normalized = state switch
@@ -363,7 +370,7 @@
         }
         catch (Exception)
         {
-            _shellState.Notify("Sign-out failed. Check authentication service health and retry.", AdminToastSeverity.Error);
+            _shellState.Notify(NonEmptyString.From(PlainString.From("Sign-out failed. Check authentication service health and retry.")), AdminToastSeverity.Error);
         }
     }
 
@@ -371,7 +378,7 @@
     {
         _currentPath = CurrentRoute();
         _drawerOpen = false;
-        var page = AdminPages.All.FirstOrDefault(p => string.Equals(AdminPages.Route(p.Key), _currentPath, StringComparison.OrdinalIgnoreCase));
+        var page = AdminPages.All.FirstOrDefault(p => string.Equals(AdminPages.Route(p.Key).Value, _currentPath, StringComparison.OrdinalIgnoreCase));
         _announcement = page is null ? "Admin page changed" : $"Opened {page.Title}";
         InvokeAsync(StateHasChanged);
     }
@@ -382,7 +389,7 @@
         return string.IsNullOrEmpty(path) ? "/admin/overview" : path;
     }
 
-    private void EnqueueToast(string message, AdminToastSeverity severity)
+    private void EnqueueToast(NonEmptyString message, AdminToastSeverity severity)
     {
         var toast = new ToastMessage(Guid.NewGuid(), message, severity);
         _toasts.Add(toast);

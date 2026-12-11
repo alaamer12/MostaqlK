@@ -24,10 +24,10 @@ public partial class App : Application
 
     private readonly CancellationTokenSource _pipelineCts = new();
     private readonly IServiceProvider _services;
-    private readonly bool _explicitlySeededThisLaunch;
+    private readonly PlainBool _explicitlySeededThisLaunch;
     private int _pipelineStartedFlag;
     private Window? _onboardingWindow;
-    private bool _mainWindowOpened;
+    private PlainBool _mainWindowOpened;
 
     public App(IServiceProvider services)
     {
@@ -38,13 +38,14 @@ public partial class App : Application
         // preference before CreateWindow decides which window to open, and --parity-state
         // pre-seeds the pipeline panel's persisted collapse state. Both are no-ops when absent.
         var startupArgs = Environment.GetCommandLineArgs();
-        if (MostaqlK.Services.ParityLaunchFlags.HasSkipOnboarding(startupArgs))
+        var startupArgsPlain = startupArgs.Select(static arg => PlainString.From(arg)).ToArray();
+        if (MostaqlK.Services.ParityLaunchFlags.HasSkipOnboarding(startupArgsPlain).Value)
         {
             Microsoft.Maui.Storage.Preferences.Set(
                 MostaqlK.Services.Onboarding.OnboardingStateService.CompletionPreferenceKey.ToString(), true);
         }
 
-        MostaqlK.Services.ParityLaunchFlags.ApplyPipelinePanelState(startupArgs);
+        MostaqlK.Services.ParityLaunchFlags.ApplyPipelinePanelState(startupArgsPlain);
 
         services.GetRequiredService<OnboardingStateService>().Completed += OnboardingCompleted;
         services.GetRequiredService<OnboardingStateService>().ApplySavedQuery();
@@ -68,8 +69,8 @@ public partial class App : Application
         // captured deterministically in both themes during design-parity verification.
         // If no preference has been explicitly set, it defaults to matching system (AppTheme.Unspecified).
         var settings = services.GetRequiredService<MostaqlK.Core.Sources.ISettingsRepository>();
-        bool? storedIsDarkMode = settings.ContainsGlobal(MostaqlK.Core.Sources.SettingsKeys.IsDarkMode)
-            ? settings.GetGlobal(MostaqlK.Core.Sources.SettingsKeys.IsDarkMode, false)
+        PlainBool? storedIsDarkMode = settings.ContainsGlobal(MostaqlK.Core.Sources.SettingsKeys.IsDarkMode).Value
+            ? PlainBool.From(settings.GetGlobal(MostaqlK.Core.Sources.SettingsKeys.IsDarkMode, false))
             : null;
         UserAppTheme = StartupNavigation.ResolveTheme(Environment.GetCommandLineArgs(), storedIsDarkMode);
 
@@ -101,7 +102,7 @@ public partial class App : Application
         // grouper is seeded, and before any settings page reads them. A global read has no fall-through
         // into a container, so without this an upgraded install would answer every moved row with its
         // default and leave what the user actually set sitting unread in a platform container.
-        if (MostaqlK.Features.Settings.SettingsScopeHarvest.ShouldRun(settings))
+        if (MostaqlK.Features.Settings.SettingsScopeHarvest.ShouldRun(settings).Value)
         {
             var harvestActive = MostaqlK.Types.Brands.SourceId.TryFrom(PlainString.From(requestedSource), out var harvestSource)
                 ? harvestSource
@@ -114,8 +115,7 @@ public partial class App : Application
 
             if (moved.Count > 0)
             {
-                MostaqlK.Services.Diagnostics.InteractionLogger.Mark(
-                    "App.Startup.SettingsScopeHarvest", "A", new { moved = string.Join(",", moved) });
+                MostaqlK.Services.Diagnostics.InteractionLogger.Mark(PlainString.From("App.Startup.SettingsScopeHarvest"), PlainString.From("A"), new { moved = string.Join(",", moved) });
             }
         }
 
@@ -154,12 +154,10 @@ public partial class App : Application
         // CURRENT launch's explicit request (this run's argv) is allowed to keep the pipeline
         // offline; a stale persisted preference from a prior run is informational only (surfaced to
         // the UI/log) and must not silently strand the shipped app on frozen seed data forever.
-        _explicitlySeededThisLaunch = DesignDataSeeder.ParseArguments(Environment.GetCommandLineArgs()) == true;
+        _explicitlySeededThisLaunch = PlainBool.From(DesignDataSeeder.ParseArguments(
+            Environment.GetCommandLineArgs().Select(static arg => PlainString.From(arg)).ToArray())?.Value == true);
 
-        MostaqlK.Services.Diagnostics.InteractionLogger.Mark(
-            "App.Startup.DesignParityMode",
-            _explicitlySeededThisLaunch ? "A" : "B",
-            new { designDataMode, _explicitlySeededThisLaunch });
+        MostaqlK.Services.Diagnostics.InteractionLogger.Mark(PlainString.From("App.Startup.DesignParityMode"), PlainString.From(_explicitlySeededThisLaunch.Value ? "A" : "B"), new { designDataMode = designDataMode.Value, _explicitlySeededThisLaunch = _explicitlySeededThisLaunch.Value });
 
         // DEFERRED STARTUP PIPELINE:
         // Background polling and enrichment loops are no longer triggered immediately in the
@@ -219,16 +217,16 @@ public partial class App : Application
     /// start-up rule (the whole-window-freeze FIX) now live in
     /// <c>SourcePipelineOrchestrator.StartAll</c>.
     /// </summary>
-    private void StartPipeline(IServiceProvider services, bool explicitlySeededThisLaunch)
+    private void StartPipeline(IServiceProvider services, PlainBool explicitlySeededThisLaunch)
     {
-        if (!explicitlySeededThisLaunch)
+        if (!explicitlySeededThisLaunch.Value)
         {
             services.GetRequiredService<SourcePipelineOrchestrator>().StartAll(_pipelineCts.Token);
-            MostaqlK.Services.Diagnostics.InteractionLogger.Mark("App.Startup.PipelineStarted", "A");
+            MostaqlK.Services.Diagnostics.InteractionLogger.Mark(PlainString.From("App.Startup.PipelineStarted"), PlainString.From("A"));
         }
         else
         {
-            MostaqlK.Services.Diagnostics.InteractionLogger.Mark("App.Startup.PipelineSkipped", "B");
+            MostaqlK.Services.Diagnostics.InteractionLogger.Mark(PlainString.From("App.Startup.PipelineSkipped"), PlainString.From("B"));
         }
     }
 
@@ -248,7 +246,7 @@ public partial class App : Application
             var projectsResult = await projectRepo.GetAllDetailsAsync();
             var ownersResult = await ownerRepo.GetAllAsync();
 
-            if (projectsResult.IsOk && ownersResult.IsOk)
+            if (projectsResult.IsOk.Value && ownersResult.IsOk.Value)
             {
                 var exportData = new
                 {
@@ -265,10 +263,10 @@ public partial class App : Application
                 var scratchPath = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "scratch");
                 if (!Directory.Exists(scratchPath)) Directory.CreateDirectory(scratchPath);
 
-                var filePath = Path.Combine(scratchPath, "exported_data.json");
-                await File.WriteAllTextAsync(filePath, json);
+                var filePath = FilePathBrand.From(PlainString.From(Path.Combine(scratchPath, "exported_data.json")));
+                await File.WriteAllTextAsync(filePath.Primitive.Value, json);
 
-                MostaqlK.Services.Diagnostics.InteractionLogger.Mark("App.Debug.JsonExported", "A", new { filePath });
+                MostaqlK.Services.Diagnostics.InteractionLogger.Mark(PlainString.From("App.Debug.JsonExported"), PlainString.From("A"), new { filePath = filePath.Primitive.Value });
             }
 
             // Shutdown the app after export.
@@ -290,30 +288,28 @@ public partial class App : Application
     /// was previously mixed with seed data actually leaves it clean instead of merely flipping the
     /// preference back off.
     /// </summary>
-    private static bool ApplyDesignDataArgument(IServiceProvider services, string[] args)
+    private static PlainBool ApplyDesignDataArgument(IServiceProvider services, string[] args)
     {
-        var requested = DesignDataSeeder.ParseArguments(args);
+        var argsPlain = args.Select(static arg => PlainString.From(arg)).ToArray();
+        var requested = DesignDataSeeder.ParseArguments(argsPlain);
         if (requested is null)
         {
-            return Microsoft.Maui.Storage.Preferences.Get(DesignDataSeeder.PreferenceKey, false);
+            return PlainBool.From(Microsoft.Maui.Storage.Preferences.Get(DesignDataSeeder.PreferenceKey, false));
         }
 
         var seeder = services.GetRequiredService<DesignDataSeeder>();
-        if (requested.Value)
+        if (requested.Value.Value)
         {
-            var mode = DesignDataSeeder.ParseSeedMode(args) ?? DesignDataSeeder.SeedMode.Mvp;
+            var mode = DesignDataSeeder.ParseSeedMode(argsPlain) ?? DesignDataSeeder.SeedMode.Mvp;
             seeder.SeedAsync(mode).GetAwaiter().GetResult();
         }
         else
         {
             var purgeResult = seeder.PurgeSeededRowsAsync().GetAwaiter().GetResult();
-            MostaqlK.Services.Diagnostics.InteractionLogger.Mark(
-                "App.Startup.DesignDataPurge",
-                purgeResult.IsOk ? "A" : "B",
-                purgeResult.IsOk ? new { purgedProjectRows = purgeResult.Value } : null);
+            MostaqlK.Services.Diagnostics.InteractionLogger.Mark(PlainString.From("App.Startup.DesignDataPurge"), PlainString.From(purgeResult.IsOk.Value ? "A" : "B"), purgeResult.IsOk.Value ? new { purgedProjectRows = purgeResult.Value } : null);
         }
 
-        Microsoft.Maui.Storage.Preferences.Set(DesignDataSeeder.PreferenceKey, requested.Value);
+        Microsoft.Maui.Storage.Preferences.Set(DesignDataSeeder.PreferenceKey, requested.Value.Value);
         return requested.Value;
     }
 
@@ -329,7 +325,7 @@ public partial class App : Application
     {
         if (!_pipelineCts.IsCancellationRequested)
         {
-            MostaqlK.Services.Diagnostics.InteractionLogger.Mark("App.Shutdown.PipelineCancelled", "A");
+            MostaqlK.Services.Diagnostics.InteractionLogger.Mark(PlainString.From("App.Shutdown.PipelineCancelled"), PlainString.From("A"));
             _pipelineCts.Cancel();
         }
 
@@ -341,7 +337,7 @@ public partial class App : Application
         }
         catch (Exception ex)
         {
-            MostaqlK.Services.Diagnostics.InteractionLogger.Mark("App.Shutdown.DeferredPrefsFlushFault", "B", new { error = ex.Message });
+            MostaqlK.Services.Diagnostics.InteractionLogger.Mark(PlainString.From("App.Shutdown.DeferredPrefsFlushFault"), PlainString.From("B"), new { error = ex.Message });
         }
     }
 
@@ -411,11 +407,11 @@ public partial class App : Application
         // has settled. It is the only way to prove the notification path resolves its own cache
         // directory and content root, which a harness that passes those paths in cannot show.
         // Inert in Release: NotificationProbe.IsRequested is the single gate.
-        if (NotificationProbe.IsRequested(Environment.GetCommandLineArgs()))
+        var probeArgs = Environment.GetCommandLineArgs().Select(static arg => PlainString.From(arg)).ToArray();
+        if (NotificationProbe.IsRequested(probeArgs).Value)
         {
-            var startupArgs = Environment.GetCommandLineArgs();
             var probeSource = NotificationProbe.RequestedSource(
-                startupArgs,
+                probeArgs,
                 _services.GetRequiredService<GlobalAppStatusService>().ActiveSource);
             MostaqlK.Core.Sources.ISourceDescriptor? probeDescriptor = null;
             if (_services.GetService<MostaqlK.Core.Sources.SourceRegistry>() is { } registry)
@@ -433,16 +429,16 @@ public partial class App : Application
         return window;
     }
 
-    internal bool IsOnboardingWindowPending => _onboardingWindow is not null && !_mainWindowOpened;
+    internal bool IsOnboardingWindowPending => _onboardingWindow is not null && !_mainWindowOpened.Value;
 
     private void OnboardingCompleted(object? sender, EventArgs e)
     {
-        if (_mainWindowOpened)
+        if (_mainWindowOpened.Value)
         {
             return;
         }
 
-        _mainWindowOpened = true;
+        _mainWindowOpened = PlainBool.True;
         MainThread.BeginInvokeOnMainThread(() =>
         {
             // FIX (WinUI window swap crash 0xc000027b): instead of closing the onboarding window

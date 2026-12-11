@@ -16,6 +16,8 @@ using MostaqlK.Admin.Hangfire;
 using MostaqlK.Admin.Health;
 using MostaqlK.Core;
 using MostaqlK.Services.Pipeline;
+using MostaqlK.Types.Brands;
+using MostaqlK.Types.Primitives;
 
 namespace MostaqlK.Admin.Tests;
 
@@ -36,7 +38,7 @@ public sealed class HealthTests
     {
         using var fixture = new HealthFixture();
         File.Delete(fixture.Options.HangfireDatabasePath);
-        using (var storage = HangfireStorageFactory.CreateStorage(fixture.Options.HangfireDatabasePath))
+        using (var storage = HangfireStorageFactory.CreateStorage(FilePathBrand.From(PlainString.From(fixture.Options.HangfireDatabasePath))))
         {
             var manager = new RecurringJobManager(storage);
             manager.AddOrUpdate("probe", Job.FromExpression<ProbeJob>(job => job.Run()), "* * * * *");
@@ -134,12 +136,23 @@ public sealed class HealthTests
     [Theory]
     [InlineData(true)]
     [InlineData(false)]
-    public async Task Analytics_failure_makes_readiness_unhealthy(bool errorResult)
+    public async Task Analytics_failure_makes_readiness_unhealthy(bool errorResult) // boundary: xUnit InlineData supplies raw literals
     {
         using var fixture = new HealthFixture();
         fixture.Projection.Status = errorResult
-            ? Result<ProjectionStatus>.Err(new DomainError("TEST-ANALYTICS", "analytics failed", "analytics failed"))
-            : Result<ProjectionStatus>.Ok(new ProjectionStatus(false, 1, null, null, 0, 0, 0, "TEST-ANALYTICS"));
+            ? Result<ProjectionStatus>.Err(new DomainError(
+                NonEmptyString.From(PlainString.From("TEST-ANALYTICS")),
+                NonEmptyString.From(PlainString.From("analytics failed")),
+                NonEmptyString.From(PlainString.From("analytics failed"))))
+            : Result<ProjectionStatus>.Ok(new ProjectionStatus(
+                PlainBool.From(false),
+                NonNegativeInt.From(PlainInt.From(1)),
+                null,
+                null,
+                NonNegativeLong.From(PlainLong.From(0L)),
+                NonNegativeLong.From(PlainLong.From(0L)),
+                NonNegativeInt.From(PlainInt.From(0)),
+                FailureCode.From(PlainString.From("TEST-ANALYTICS"))));
 
         var result = await fixture.Check.CheckHealthAsync(new HealthCheckContext());
 
@@ -229,6 +242,7 @@ public sealed class HealthTests
             Check = new AdminDatabaseHealthCheck(Options, Readiness, Projection, Lifetime);
         }
 
+        // boundary: file-system path consumed by System.IO APIs
         public string Root { get; }
         public AdminOptions Options { get; }
         public SourceReadiness Readiness { get; }
@@ -236,6 +250,7 @@ public sealed class HealthTests
         public TestHostLifetime Lifetime { get; }
         public AdminDatabaseHealthCheck Check { get; }
 
+        // boundary: mirrors AdminOptions raw string database paths
         public string PathFor(StoreKind kind) => kind switch
         {
             StoreKind.Live => Options.LiveDatabasePath,
@@ -244,6 +259,7 @@ public sealed class HealthTests
             _ => throw new ArgumentOutOfRangeException(nameof(kind)),
         };
 
+        // boundary: mirrors AdminOptions raw string database paths
         public string MakeMissing(StoreKind kind)
         {
             var path = PathFor(kind);
@@ -253,6 +269,7 @@ public sealed class HealthTests
 
         public void MakeEmpty(StoreKind kind) => File.WriteAllBytes(PathFor(kind), []);
 
+        // boundary: mirrors AdminOptions raw string database paths
         public string MakeCorrupt(StoreKind kind)
         {
             var path = PathFor(kind);
@@ -305,7 +322,15 @@ public sealed class HealthTests
     private sealed class FakeProjection : IAnalyticsProjection
     {
         public Result<ProjectionStatus> Status { get; set; } = Result<ProjectionStatus>.Ok(
-            new ProjectionStatus(true, 1, DateTimeOffset.UtcNow, DateTimeOffset.UtcNow, 0, 0, 0, null));
+            new ProjectionStatus(
+                PlainBool.From(true),
+                NonNegativeInt.From(PlainInt.From(1)),
+                UtcTimestamp.Now(),
+                UtcTimestamp.Now(),
+                NonNegativeLong.From(PlainLong.From(0L)),
+                NonNegativeLong.From(PlainLong.From(0L)),
+                NonNegativeInt.From(PlainInt.From(0)),
+                null));
 
         public Task<Result<ProjectionStatus>> GetStatusAsync(CancellationToken cancellationToken = default) =>
             Task.FromResult(Status);
@@ -316,27 +341,27 @@ public sealed class HealthTests
         public Task<Result<ProjectionStatus>> EnsureFreshAsync(TimeSpan maximumAge, CancellationToken cancellationToken = default, AnalyticsReadLease? readLease = null) =>
             throw new NotSupportedException();
 
-        public Task<Result<ProjectionStatus>> RefreshAsync(CancellationToken cancellationToken = default, bool rebuild = false) =>
+        public Task<Result<ProjectionStatus>> RefreshAsync(CancellationToken cancellationToken = default, PlainBool rebuild = default) =>
             throw new NotSupportedException();
 
-        public Task<Result<IReadOnlyList<AnalyticsRow>>> QueryRowsAsync(string sql, IReadOnlyList<AnalyticsParameter> parameters, int maximumRows, CancellationToken cancellationToken = default, AnalyticsReadLease? readLease = null) =>
+        public Task<Result<IReadOnlyList<AnalyticsRow>>> QueryRowsAsync(NonEmptyString sql, IReadOnlyList<AnalyticsParameter> parameters, PositiveInt maximumRows, CancellationToken cancellationToken = default, AnalyticsReadLease? readLease = null) =>
             throw new NotSupportedException();
 
-        public Task<Result<long>> StreamRowsAsync(string sql, IReadOnlyList<AnalyticsParameter> parameters, Func<DuckDBDataReader, CancellationToken, Task> consume, CancellationToken cancellationToken = default, AnalyticsReadLease? readLease = null) =>
+        public Task<Result<NonNegativeLong>> StreamRowsAsync(NonEmptyString sql, IReadOnlyList<AnalyticsParameter> parameters, Func<DuckDBDataReader, CancellationToken, Task> consume, CancellationToken cancellationToken = default, AnalyticsReadLease? readLease = null) =>
             throw new NotSupportedException();
 
-        public Task<Result<bool>> CopyParquetAsync(string selectSql, IReadOnlyList<AnalyticsParameter> parameters, string destinationPath, CancellationToken cancellationToken = default, AnalyticsReadLease? readLease = null) =>
+        public Task<Result<PlainBool>> CopyParquetAsync(NonEmptyString selectSql, IReadOnlyList<AnalyticsParameter> parameters, FilePathBrand destinationPath, CancellationToken cancellationToken = default, AnalyticsReadLease? readLease = null) =>
             throw new NotSupportedException();
 
-        public Task<Result<bool>> RebuildAsync(CancellationToken cancellationToken = default) => throw new NotSupportedException();
+        public Task<Result<PlainBool>> RebuildAsync(CancellationToken cancellationToken = default) => throw new NotSupportedException();
 
-        public Task<Result<bool>> ArchiveAsync(CancellationToken cancellationToken = default) => throw new NotSupportedException();
+        public Task<Result<PlainBool>> ArchiveAsync(CancellationToken cancellationToken = default) => throw new NotSupportedException();
 
-        public Task<Result<bool>> MaintainAsync(CancellationToken cancellationToken = default) => throw new NotSupportedException();
+        public Task<Result<PlainBool>> MaintainAsync(CancellationToken cancellationToken = default) => throw new NotSupportedException();
 
-        public Task<Result<bool>> RefreshRollupsAsync(CancellationToken cancellationToken = default) => throw new NotSupportedException();
+        public Task<Result<PlainBool>> RefreshRollupsAsync(CancellationToken cancellationToken = default) => throw new NotSupportedException();
 
-        public Task<Result<bool>> CheckHealthAsync(CancellationToken cancellationToken = default) => throw new NotSupportedException();
+        public Task<Result<PlainBool>> CheckHealthAsync(CancellationToken cancellationToken = default) => throw new NotSupportedException();
     }
 
     private sealed class TestHostLifetime : IHostApplicationLifetime, IDisposable

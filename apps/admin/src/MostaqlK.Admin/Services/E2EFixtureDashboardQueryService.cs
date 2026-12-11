@@ -1,10 +1,12 @@
 using System.Text.Json;
 using MostaqlK.Admin.Contracts;
 using MostaqlK.Core;
+using MostaqlK.Types.Brands;
+using MostaqlK.Types.Primitives;
 
 namespace MostaqlK.Admin.Services;
 
-internal sealed class E2EFixtureDashboardQueryService(string fixturePath) : IDashboardQueryService
+internal sealed class E2EFixtureDashboardQueryService(FilePathBrand fixturePath) : IDashboardQueryService
 {
     private static readonly JsonSerializerOptions SerializerOptions = new()
     {
@@ -13,7 +15,7 @@ internal sealed class E2EFixtureDashboardQueryService(string fixturePath) : IDas
 
     private readonly Lazy<IReadOnlyDictionary<string, QueryEnvelope<DashboardPayload>>> _pages = new(() =>
     {
-        var json = File.ReadAllText(fixturePath);
+        var json = File.ReadAllText(fixturePath.Primitive.Value);
         return JsonSerializer.Deserialize<Dictionary<string, QueryEnvelope<DashboardPayload>>>(json, SerializerOptions)
             ?? throw new InvalidDataException("The E2E dashboard fixture is empty.");
     });
@@ -23,17 +25,20 @@ internal sealed class E2EFixtureDashboardQueryService(string fixturePath) : IDas
         CancellationToken cancellationToken = default)
     {
         cancellationToken.ThrowIfCancellationRequested();
-        if (!_pages.Value.TryGetValue(query.Page, out var envelope))
+        if (!_pages.Value.TryGetValue(query.Page.ToString(), out var envelope))
         {
             return Task.FromResult(Result<QueryEnvelope<DashboardPayload>>.Err(new DomainError(
-                "analytics.fixture_missing",
-                "The E2E dashboard fixture is missing a page.",
-                $"The isolated E2E fixture does not contain '{query.Page}'.")));
+                NonEmptyString.From(PlainString.From("analytics.fixture_missing")),
+                NonEmptyString.From(PlainString.From("The E2E dashboard fixture is missing a page.")),
+                NonEmptyString.From(PlainString.From($"The isolated E2E fixture does not contain '{query.Page}'.")))));
         }
 
-        if (!string.Equals(envelope.Status, "stale", StringComparison.OrdinalIgnoreCase))
+        if (envelope.Status != EnvelopeStatus.Stale)
         {
-            envelope = envelope with { AsOfUtc = DateTimeOffset.UtcNow - envelope.ProjectionLag };
+            envelope = envelope with
+            {
+                AsOfUtc = UtcTimestamp.From(UtcInstant.From(DateTimeOffset.UtcNow - envelope.ProjectionLag)),
+            };
         }
 
         return Task.FromResult(Result<QueryEnvelope<DashboardPayload>>.Ok(envelope));

@@ -1,3 +1,5 @@
+using MostaqlK.Types.Primitives;
+
 namespace MostaqlK.Services.Diagnostics;
 
 /// <summary>
@@ -11,6 +13,7 @@ namespace MostaqlK.Services.Diagnostics;
 /// backend call happened, not just that a UI click was registered.
 /// </summary>
 [AttributeUsage(AttributeTargets.Method)]
+// boundary: attribute constructor parameters must be raw CLR constants.
 public sealed class TraceInteractionAttribute(string name) : Attribute
 {
     /// <summary>Stable interaction name used as the <see cref="InteractionLogger"/> checkpoint key.</summary>
@@ -33,12 +36,12 @@ public sealed class TraceInteractionAttribute(string name) : Attribute
 /// </example>
 public sealed class TraceScope : IDisposable
 {
-    private readonly string _name;
+    private readonly PlainString _name;
     private bool _faulted;
 
-    private TraceScope(string name) => _name = name;
+    private TraceScope(PlainString name) => _name = name;
 
-    public static TraceScope Begin(string name, object? parameters = null)
+    public static TraceScope Begin(PlainString name, object? parameters = null)
     {
         InteractionLogger.Enter(name, parameters);
         return new TraceScope(name);

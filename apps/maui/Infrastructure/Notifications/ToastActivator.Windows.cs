@@ -53,11 +53,11 @@ public static class ToastActivator
                 _factory = new ClassFactory(() => new ActivatorComObject());
                 var clsid = Clsid;
                 var hr = CoRegisterClassObject(ref clsid, _factory, CLSCTX_LOCAL_SERVER, REGCLS_MULTIPLEUSE, out _cookie);
-                InteractionLogger.Mark("ToastActivator.Register", hr == 0 ? "A" : "B", new { hr });
+                InteractionLogger.Mark(PlainString.From("ToastActivator.Register"), PlainString.From(hr == 0 ? "A" : "B"), new { hr });
             }
             catch (Exception ex)
             {
-                InteractionLogger.Fault("ToastActivator.Register", ex);
+                InteractionLogger.Fault(PlainString.From("ToastActivator.Register"), ex);
             }
             finally
             {
@@ -73,13 +73,13 @@ public static class ToastActivator
     /// </summary>
     private static void OnActivated(string invokedArgs)
     {
-        InteractionLogger.Mark("ToastActivator.OnActivated", "A", new { Arguments = invokedArgs });
+        InteractionLogger.Mark(PlainString.From("ToastActivator.OnActivated"), PlainString.From("A"), new { Arguments = invokedArgs });
 
         var args = ParseArguments(invokedArgs);
 
         if (args.TryGetValue("openUrl", out var url) && !string.IsNullOrWhiteSpace(url))
         {
-            NotificationUrlLauncher.OpenUrl(url, "ToastActivator.OnActivated");
+            NotificationUrlLauncher.OpenUrl(PlainString.From(url), NonEmptyString.From(PlainString.From("ToastActivator.OnActivated")));
             return;
         }
 
@@ -90,7 +90,7 @@ public static class ToastActivator
                 var services = Microsoft.Maui.IPlatformApplication.Current?.Services;
                 if (services is null)
                 {
-                    InteractionLogger.Mark("ToastActivator.NavigateFromActivation", "NoServices");
+                    InteractionLogger.Mark(PlainString.From("ToastActivator.NavigateFromActivation"), PlainString.From("NoServices"));
                     return;
                 }
 
@@ -106,12 +106,14 @@ public static class ToastActivator
                 // the documented route-level default (an absent sourceId still means the default source
                 // in AppRoutes.ProjectDetails and ProjectDetailsPage.OnAppearing — both left unchanged).
                 var target = AppRoutes.Projects;
-                if (args.TryGetValue(AppRoutes.ProjectIdQueryParam, out var projectIdStr) && long.TryParse(projectIdStr, out var projectId))
+                if (args.TryGetValue(AppRoutes.ProjectIdQueryParam, out var projectIdStr)
+                    && long.TryParse(projectIdStr, out var rawProjectId)
+                    && SiteProjectId.TryFrom(PlainLong.From(rawProjectId), out var projectId))
                 {
                     if (!args.TryGetValue(AppRoutes.SourceIdQueryParam, out var sourceStr)
                         || !MostaqlK.Types.Brands.SourceId.TryFrom(PlainString.From(sourceStr), out var source))
                     {
-                        InteractionLogger.Mark("ToastActivator.NavigateFromActivation", "Ignored-MissingSourceId", new { Arguments = invokedArgs, ProjectId = projectId });
+                        InteractionLogger.Mark(PlainString.From("ToastActivator.NavigateFromActivation"), PlainString.From("Ignored-MissingSourceId"), new { Arguments = invokedArgs, ProjectId = rawProjectId });
                         return;
                     }
 
@@ -119,7 +121,7 @@ public static class ToastActivator
                 }
 
                 var appLifecycleService = services.GetService<Services.AppLifecycleService>();
-                if (appLifecycleService is { IsInBackground: true })
+                if (appLifecycleService is not null && appLifecycleService.IsInBackground.Value)
                 {
                     var trayService = services.GetService<UI.TrayIcon.TrayIconService>();
                     trayService?.OnOpen();
@@ -141,8 +143,8 @@ public static class ToastActivator
             }
             catch (Exception ex)
             {
-                InteractionLogger.Fault("ToastActivator.NavigateFromActivation", ex, new { Arguments = invokedArgs });
-                MostaqlK.Services.Diagnostics.CrashReporter.Report("ToastActivator.NavigateFromActivation", ex, new { Arguments = invokedArgs }, isFatal: false);
+                InteractionLogger.Fault(PlainString.From("ToastActivator.NavigateFromActivation"), ex, new { Arguments = invokedArgs });
+                MostaqlK.Services.Diagnostics.CrashReporter.Report(MostaqlK.Types.Primitives.NonEmptyString.From(MostaqlK.Types.Primitives.PlainString.From("ToastActivator.NavigateFromActivation")), ex, new { Arguments = invokedArgs }, isFatal: MostaqlK.Types.Primitives.PlainBool.False);
             }
         });
     }
@@ -175,6 +177,7 @@ public static class ToastActivator
         uint flags,
         out uint lpdwRegister);
 
+    // boundary: COM interop — the Windows toast activation contract requires raw CLR signatures.
     [ComImport, Guid("53E31837-6600-4A81-9395-75CFFE746F94"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
     private interface INotificationActivationCallback
     {

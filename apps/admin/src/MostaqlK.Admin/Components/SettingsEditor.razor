@@ -84,7 +84,7 @@
             }
             else
             {
-                stored = SettingsRepository.GetGlobal<AdminRuntimeSettings?>(AdminRuntimeSettings.StorageKey, null)
+                stored = SettingsRepository.GetGlobal<AdminRuntimeSettings?>(AdminRuntimeSettings.StorageSettingKey, null)
                     ?? new AdminRuntimeSettings();
             }
 
@@ -101,7 +101,7 @@
 
     private async Task SaveAsync()
     {
-        _validationErrors = _model.Validate().ToList();
+        _validationErrors = _model.Validate().Select(static error => error.ToString()).ToList();
         _error = null;
         _savedMessage = null;
         if (_validationErrors.Count > 0)
@@ -121,7 +121,7 @@
             }
             else
             {
-                SettingsRepository.SetGlobal(AdminRuntimeSettings.StorageKey, _model);
+                SettingsRepository.SetGlobal(AdminRuntimeSettings.StorageSettingKey, _model);
             }
 
             _savedSnapshot = JsonSerializer.Serialize(_model);
@@ -133,14 +133,14 @@
             catch (Exception)
             {
                 _error = "Configuration was saved, but the required audit record failed. Verify audit storage before retrying; full success is not claimed.";
-                Shell.Notify("Configuration saved without a complete audit record.", AdminToastSeverity.Error);
+                Shell.Notify(NonEmptyString.From(PlainString.From("Configuration saved without a complete audit record.")), AdminToastSeverity.Error);
                 return;
             }
 
             _savedMessage = workerCountChanged
                 ? "Configuration saved. Restart the Admin host to apply the new worker count; rate and lifecycle settings apply to subsequent work."
                 : "Configuration saved. Rate and lifecycle settings apply to subsequent work.";
-            Shell.Notify("Admin configuration saved.", AdminToastSeverity.Success);
+            Shell.Notify(NonEmptyString.From(PlainString.From("Admin configuration saved.")), AdminToastSeverity.Success);
         }
         catch (Exception exception)
         {

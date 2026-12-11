@@ -1,6 +1,7 @@
 using System.Net;
 using System.Net.Http;
 using System.Net.Sockets;
+using MostaqlK.Types.Primitives;
 
 namespace MostaqlK.Infrastructure.Http;
 
@@ -13,7 +14,7 @@ public sealed class NonPublicDestinationException : HttpRequestException
 
 public static class PublicNetworkPolicy
 {
-    public static bool IsPublicAddress(IPAddress address)
+    public static PlainBool IsPublicAddress(IPAddress address)
     {
         ArgumentNullException.ThrowIfNull(address);
 
@@ -29,26 +30,26 @@ public static class PublicNetworkPolicy
 
         if (address.AddressFamily != AddressFamily.InterNetworkV6)
         {
-            return false;
+            return PlainBool.False;
         }
 
         if (IPAddress.IsLoopback(address) || IPAddress.IPv6Loopback.Equals(address)
             || address.Equals(IPAddress.IPv6None) || address.Equals(IPAddress.Any)
             || address.IsIPv6LinkLocal || address.IsIPv6Multicast || address.IsIPv6SiteLocal)
         {
-            return false;
+            return PlainBool.False;
         }
 
         var bytes = address.GetAddressBytes();
         if ((bytes[0] & 0xfe) == 0xfc)
         {
-            return false;
+            return PlainBool.False;
         }
 
-        return !(bytes[0] == 0x20 && bytes[1] == 0x01 && bytes[2] == 0x0d && bytes[3] == 0xb8);
+        return PlainBool.From(!(bytes[0] == 0x20 && bytes[1] == 0x01 && bytes[2] == 0x0d && bytes[3] == 0xb8));
     }
 
-    private static bool IsPublicIPv4(byte[] bytes)
+    private static PlainBool IsPublicIPv4(byte[] bytes)
     {
         var a = bytes[0];
         var b = bytes[1];
@@ -56,7 +57,7 @@ public static class PublicNetworkPolicy
 
         if (a is 0 or 10 or 127 || a >= 224)
         {
-            return false;
+            return PlainBool.False;
         }
 
         if ((a == 169 && b == 254)
@@ -68,9 +69,9 @@ public static class PublicNetworkPolicy
             || (a == 198 && b == 51 && c == 100)
             || (a == 203 && b == 0 && c == 113))
         {
-            return false;
+            return PlainBool.False;
         }
 
-        return true;
+        return PlainBool.True;
     }
 }

@@ -1,6 +1,7 @@
 using MostaqlK.Core.Sources;
 using MostaqlK.Infrastructure.Http;
 using MostaqlK.Types.Brands;
+using MostaqlK.Types.Primitives;
 
 namespace MostaqlK.Sources.Nafezly;
 
@@ -19,7 +20,7 @@ namespace MostaqlK.Sources.Nafezly;
 public sealed class NafezlySessionProbe : ISourceSessionProbe
 {
     /// <summary>The session-only route: a live cookie gets the account page, a dead one gets the login page.</summary>
-    public const string ProbePath = "/profile";
+    public static NonEmptyString ProbePath { get; } = NonEmptyString.From(PlainString.From("/profile"));
 
     private readonly NafezlyFetcher _fetcher;
 
@@ -30,13 +31,13 @@ public sealed class NafezlySessionProbe : ISourceSessionProbe
 
     public SourceId Source => NafezlySource.Instance.Id;
 
-    public bool IsAvailable => true;
+    public PlainBool IsAvailable => PlainBool.True;
 
     public async Task<SessionProbeState> ProbeAsync(CancellationToken cancellationToken = default)
     {
         var url = NafezlySource.Instance.BuildAbsoluteUrl(ProbePath);
         var result = await _fetcher.GetStringAsync(url, cancellationToken);
-        if (!result.IsOk)
+        if (!result.IsOk.Value)
         {
             // A failed fetch is not evidence about the user's cookie (D10's Unknown), and Cloudflare's
             // 429/1015 is the ordinary way this site answers a burst — reporting that as "expired"
@@ -45,11 +46,11 @@ public sealed class NafezlySessionProbe : ISourceSessionProbe
         }
 
         var body = result.Value;
-        if (NafezlySessionSignal.IsExpired(body))
+        if (NafezlySessionSignal.IsExpired(body).Value)
         {
             return SessionProbeState.Expired;
         }
 
-        return NafezlySessionSignal.IsAlive(body) ? SessionProbeState.Alive : SessionProbeState.Unknown;
+        return NafezlySessionSignal.IsAlive(body).Value ? SessionProbeState.Alive : SessionProbeState.Unknown;
     }
 }

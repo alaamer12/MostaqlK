@@ -3,6 +3,7 @@ using MostaqlK.Core;
 using MostaqlK.Models;
 using MostaqlK.Services;
 using MostaqlK.Services.Diagnostics;
+using MostaqlK.Types.Primitives;
 
 namespace MostaqlK.Infrastructure.Notifications;
 
@@ -31,12 +32,12 @@ public sealed class WindowsToastSender : INotificationSender
     /// </summary>
     public static void EnsureRegisteredEagerly() => Initialize();
 
-    [ErrorOutcome(ErrorOutcome.Handled, Label = "Toast delivery failure surfaced as Result<bool>.Err")]
-    public Task<Result<bool>> SendAsync(IReadOnlyList<ProjectSummary> projects, CancellationToken cancellationToken = default)
+    [ErrorOutcome(ErrorOutcome.Handled, Label = "Toast delivery failure surfaced as Result<PlainBool>.Err")]
+    public Task<Result<PlainBool>> SendAsync(IReadOnlyList<ProjectSummary> projects, CancellationToken cancellationToken = default)
     {
         if (projects.Count == 0)
         {
-            return Task.FromResult(Result<bool>.Ok(true));
+            return Task.FromResult(Result<PlainBool>.Ok(PlainBool.True));
         }
 
         Initialize();
@@ -44,16 +45,16 @@ public sealed class WindowsToastSender : INotificationSender
         var isInBackground = _appLifecycleService.IsInBackground;
         var isReady = _appLifecycleService.IsReadyToNotify;
 
-        if (!isReady || !isInBackground)
+        if (!isReady.Value || !isInBackground.Value)
         {
-            InteractionLogger.Mark("WindowsToastSender.SendAsync", "C", new
+            InteractionLogger.Mark(PlainString.From("WindowsToastSender.SendAsync"), PlainString.From("C"), new
             {
                 Reason = "skip-not-in-background-or-not-ready",
                 IsReady = isReady,
                 IsInBackground = isInBackground,
                 Count = projects.Count
             });
-            return Task.FromResult(Result<bool>.Ok(true));
+            return Task.FromResult(Result<PlainBool>.Ok(PlainBool.True));
         }
 
         return _activeVariation!.SendAsync(projects);
@@ -74,19 +75,19 @@ public sealed class WindowsToastSender : INotificationSender
                 var sdkSetting = AppNotificationManager.Default.Setting;
                 if (sdkSetting != AppNotificationSetting.Unsupported)
                 {
-                    InteractionLogger.Mark("WindowsToastSender.Initialize", "A", new { Backend = "WinAppSdk", Setting = sdkSetting.ToString() });
+                    InteractionLogger.Mark(PlainString.From("WindowsToastSender.Initialize"), PlainString.From("A"), new { Backend = "WinAppSdk", Setting = sdkSetting.ToString() });
                     _activeVariation = new WinAppSdkVariation();
                 }
                 else
                 {
-                    InteractionLogger.Mark("WindowsToastSender.Initialize", "B", new { Backend = "WinRt", Reason = "WinAppSdkUnsupported" });
+                    InteractionLogger.Mark(PlainString.From("WindowsToastSender.Initialize"), PlainString.From("B"), new { Backend = "WinRt", Reason = "WinAppSdkUnsupported" });
                     _activeVariation = new WinRtVariation();
                 }
             }
             catch (Exception ex)
             {
                 // Catching initialization failures (e.g. missing DLLs) to ensure fallback.
-                InteractionLogger.Fault("WindowsToastSender.Initialize", ex, new { BackendFallback = "WinRt" });
+                InteractionLogger.Fault(PlainString.From("WindowsToastSender.Initialize"), ex, new { BackendFallback = "WinRt" });
                 _activeVariation = new WinRtVariation();
             }
 
@@ -102,8 +103,7 @@ public sealed class WindowsToastSender : INotificationSender
             }
             catch (Exception ex)
             {
-                InteractionLogger.Fault("WindowsToastSender.EnsureRegistered", ex,
-                    new { Backend = _activeVariation.GetType().Name, Toasts = "disabled-this-session" });
+                InteractionLogger.Fault(PlainString.From("WindowsToastSender.EnsureRegistered"), ex, new { Backend = _activeVariation.GetType().Name, Toasts = "disabled-this-session" });
             }
 
             _initialized = true;

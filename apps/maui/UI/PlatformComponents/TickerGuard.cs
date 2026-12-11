@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using Microsoft.Maui.Dispatching;
 using MostaqlK.Services.Diagnostics;
+using MostaqlK.Types.Primitives;
 
 namespace MostaqlK.UI.PlatformComponents;
 
@@ -30,8 +31,8 @@ public static class TickerGuard
     private const int ConsecutiveFailuresBeforeStop = 30;
 
     private static readonly object Gate = new();
-    private static readonly Dictionary<string, int> FailureStreak = [];
-    private static readonly HashSet<string> Reported = [];
+    private static readonly Dictionary<NonEmptyString, int> FailureStreak = [];
+    private static readonly HashSet<NonEmptyString> Reported = [];
 
     /// <summary>
     /// True once a ticker has failed <see cref="ConsecutiveFailuresBeforeStop"/> times in a row.
@@ -39,11 +40,11 @@ public static class TickerGuard
     /// this in its own repeat condition so a permanently broken frame loop parks itself instead of
     /// throwing sixty times a second for the life of the process.
     /// </summary>
-    public static bool ShouldStop(string ticker)
+    public static PlainBool ShouldStop(NonEmptyString ticker)
     {
         lock (Gate)
         {
-            return FailureStreak.TryGetValue(ticker, out var streak) && streak >= ConsecutiveFailuresBeforeStop;
+            return PlainBool.From(FailureStreak.TryGetValue(ticker, out var streak) && streak >= ConsecutiveFailuresBeforeStop);
         }
     }
 
@@ -53,7 +54,7 @@ public static class TickerGuard
     /// <param name="timer">The timer to park if this ticker proves permanently broken; null for callbacks that own no timer.</param>
     /// <param name="ticker">Stable log identity — the owning unit's name.</param>
     /// <param name="body">The tick work.</param>
-    public static void Run(IDispatcherTimer? timer, string ticker, Action body)
+    public static void Run(IDispatcherTimer? timer, NonEmptyString ticker, Action body)
     {
         try
         {
@@ -83,8 +84,12 @@ public static class TickerGuard
                 // never become a second way to lose the process, so it is wrapped too.
                 try
                 {
-                    CrashReporter.Report($"TickerGuard.{ticker}", ex, new { ticker, streak }, isFatal: false);
-                    InteractionLogger.Fault($"TickerGuard.{ticker}", ex, new { ticker, streak });
+                    CrashReporter.Report(
+                        MostaqlK.Types.Primitives.NonEmptyString.From(MostaqlK.Types.Primitives.PlainString.From($"TickerGuard.{ticker}")),
+                        ex,
+                        new { ticker, streak },
+                        isFatal: MostaqlK.Types.Primitives.PlainBool.False);
+                    InteractionLogger.Fault(PlainString.From($"TickerGuard.{ticker}"), ex, new { ticker, streak });
                 }
                 catch
                 {

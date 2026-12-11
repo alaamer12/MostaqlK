@@ -1,5 +1,6 @@
 using MostaqlK.Core.Sources;
 using MostaqlK.Types.Brands;
+using MostaqlK.Types.Primitives;
 
 namespace MostaqlK.Sources.Nafezly.Contributions;
 
@@ -11,7 +12,7 @@ namespace MostaqlK.Sources.Nafezly.Contributions;
 public static class NafezlySettingsKeys
 {
     /// <summary>Whether the pipeline should keep retrying enrichment that failed on a 403/429.</summary>
-    public const string EnrichmentRetryEnabled = "nafezly_enrichment_retry_enabled";
+    public static SettingKey EnrichmentRetryEnabled { get; } = SettingKey.From(PlainString.From("nafezly_enrichment_retry_enabled"));
 }
 
 /// <summary>
@@ -33,7 +34,7 @@ public static class NafezlySettingsKeys
 public sealed class NafezlySettingsContribution : ISourceSettingsContribution
 {
     /// <summary>The module's own section key; its header row supplies the Arabic caption.</summary>
-    public const string SectionKey = "nafezly";
+    public static NonEmptyString SectionKey { get; } = NonEmptyString.From(PlainString.From("nafezly"));
 
     public SourceId Source => NafezlySource.Instance.Id;
 
@@ -42,28 +43,28 @@ public sealed class NafezlySettingsContribution : ISourceSettingsContribution
         // Order 12 = this section's rank in the page: right after the platform band (10) and before
         // the actions band (90). A contributed section places itself with data; the shared catalog
         // never has to know nafezly exists.
-        new("nafezly-section-header", SettingsShape.SectionHeader, SettingsScope.PerSource,
-            "إعدادات نفذلي", SectionKey, 12),
+        new(SettingKey.From(PlainString.From("nafezly-section-header")), SettingsShape.SectionHeader, SettingsScope.PerSource,
+            NonEmptyString.From(PlainString.From("إعدادات نفذلي")), SectionKey, NonNegativeInt.From(PlainInt.From(12))),
         new(NafezlySettingsKeys.EnrichmentRetryEnabled, SettingsShape.Toggle, SettingsScope.PerSource,
-            "إعادة محاولة الإثراء التلقائي", SectionKey, 20)
+            NonEmptyString.From(PlainString.From("إعادة محاولة الإثراء التلقائي")), SectionKey, NonNegativeInt.From(PlainInt.From(20)))
         {
-            HintAr = "يعيد محاولة إثراء المشاريع التي فشلت بسبب حظر مؤقت (403/429)",
+            HintAr = NonEmptyString.From(PlainString.From("يعيد محاولة إثراء المشاريع التي فشلت بسبب حظر مؤقت (403/429)")),
             Value = SettingsValueKind.Bool,
-            DefaultLiteral = "true",
-            AutomationId = "Settings_NafezlyRetryToggle",
-            AutomationIdMobile = "Settings_Mobile_NafezlyRetryToggle",
+            DefaultLiteral = PlainString.From("true"),
+            AutomationId = PlainString.From("Settings_NafezlyRetryToggle"),
+            AutomationIdMobile = NonEmptyString.From(PlainString.From("Settings_Mobile_NafezlyRetryToggle")),
         },
-        new("nafezly-session-requires-login", SettingsShape.ReadOnlyStat, SettingsScope.PerSource,
-            "جلسة الإثراء", SectionKey, 30)
+        new(SettingKey.From(PlainString.From("nafezly-session-requires-login")), SettingsShape.ReadOnlyStat, SettingsScope.PerSource,
+            NonEmptyString.From(PlainString.From("جلسة الإثراء")), SectionKey, NonNegativeInt.From(PlainInt.From(30)))
         {
-            HintAr = "يتطلب تسجيل الدخول لبيانات كاملة",
-            VisibilityFlag = "NeedsSessionForFullEnrichment",
+            HintAr = NonEmptyString.From(PlainString.From("يتطلب تسجيل الدخول لبيانات كاملة")),
+            VisibilityFlag = PlainString.From("NeedsSessionForFullEnrichment"),
         },
-        new("nafezly-session-anonymous", SettingsShape.ReadOnlyStat, SettingsScope.PerSource,
-            "جلسة الإثراء", SectionKey, 30)
+        new(SettingKey.From(PlainString.From("nafezly-session-anonymous")), SettingsShape.ReadOnlyStat, SettingsScope.PerSource,
+            NonEmptyString.From(PlainString.From("جلسة الإثراء")), SectionKey, NonNegativeInt.From(PlainInt.From(30)))
         {
-            HintAr = "يعمل بدون تسجيل دخول (بيانات أساسية مجهولة المصدر)",
-            VisibilityFlag = "WorksWithoutSession",
+            HintAr = NonEmptyString.From(PlainString.From("يعمل بدون تسجيل دخول (بيانات أساسية مجهولة المصدر)")),
+            VisibilityFlag = PlainString.From("WorksWithoutSession"),
         },
     ];
 
@@ -74,6 +75,6 @@ public sealed class NafezlySettingsContribution : ISourceSettingsContribution
     /// </summary>
     public IReadOnlyList<SettingsDescriptorPatch> Overrides =>
     [
-        new("session-cookie") { LabelAr = "ارفع ملف ال cookies الخاص بك لموقع نفذلي" },
+        new(SettingKey.From(PlainString.From("session-cookie"))) { LabelAr = NonEmptyString.From(PlainString.From("ارفع ملف ال cookies الخاص بك لموقع نفذلي")) },
     ];
 }

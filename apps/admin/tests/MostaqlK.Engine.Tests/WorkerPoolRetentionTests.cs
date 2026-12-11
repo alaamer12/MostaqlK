@@ -9,6 +9,8 @@ using MostaqlK.Services;
 using MostaqlK.Services.Pipeline;
 using MostaqlK.Services.Pipeline.WorkerPool;
 using MostaqlK.Sources.Mostaql;
+using MostaqlK.Types.Brands;
+using MostaqlK.Types.Primitives;
 
 namespace MostaqlK.Engine.Tests;
 
@@ -21,7 +23,7 @@ public sealed class WorkerPoolRetentionTests
         Directory.CreateDirectory(directory);
         try
         {
-            var factory = new SqliteConnectionFactory(Path.Combine(directory, "test.db"));
+            var factory = new SqliteConnectionFactory(FilePathBrand.From(PlainString.From(Path.Combine(directory, "test.db"))));
             using (factory.CreateConnection()) { }
             var registry = new SourceRegistry([MostaqlSource.Instance]);
             var status = new SourcePipelineStatus(MostaqlSource.Instance.Id, registry);
@@ -34,8 +36,8 @@ public sealed class WorkerPoolRetentionTests
                 status,
                 new UnusedNotificationDispatcher());
 
-            Assert.True((await pool.StartAsync()).IsOk);
-            pool.Reconfigure(1);
+            Assert.True((await pool.StartAsync()).IsOk.Value);
+            pool.Reconfigure(PositiveInt.From(PlainInt.From(1)));
 
             var deadline = DateTimeOffset.UtcNow.AddSeconds(5);
             while (DateTimeOffset.UtcNow < deadline
@@ -65,7 +67,7 @@ public sealed class WorkerPoolRetentionTests
 
     private sealed class UnusedEnrichment : IEnrichmentService
     {
-        public bool DownloadAssets { get; set; }
+        public PlainBool DownloadAssets { get; set; }
 
         public Task<Result<ProjectDetails>> EnrichAsync(SourceProjectId projectId, CancellationToken cancellationToken = default)
             => throw new InvalidOperationException("The retention test must not enrich work.");
@@ -76,7 +78,7 @@ public sealed class WorkerPoolRetentionTests
         public IReadOnlyList<ProjectSummary> RecentHistory => [];
         public event Action? HistoryChanged { add { } remove { } }
         public void MarkHistoryAsRead() { }
-        public Task<Result<bool>> NotifyNewProjectsAsync(IReadOnlyList<ProjectSummary> projects, CancellationToken cancellationToken = default)
-            => Task.FromResult(Result<bool>.Ok(true));
+        public Task<Result<PlainBool>> NotifyNewProjectsAsync(IReadOnlyList<ProjectSummary> projects, CancellationToken cancellationToken = default)
+            => Task.FromResult(Result<PlainBool>.Ok(PlainBool.True));
     }
 }

@@ -1,3 +1,5 @@
+using MostaqlK.Types.Brands;
+
 namespace MostaqlK.Models;
 
 /// <summary>
@@ -5,7 +7,7 @@ namespace MostaqlK.Models;
 /// </summary>
 public sealed class ProjectSkill
 {
-    public string Name { get; set; } = string.Empty;
+    public SkillName Name { get; set; }
 
-    public string? Url { get; set; }
+    public HttpUrl? Url { get; set; }
 }

@@ -3,6 +3,8 @@ using MostaqlK.Admin.Ingestion;
 using MostaqlK.Core.Sources;
 using MostaqlK.Infrastructure.Database;
 using MostaqlK.Sources.Mostaql;
+using MostaqlK.Types.Brands;
+using MostaqlK.Types.Primitives;
 
 namespace MostaqlK.Admin.Tests;
 
@@ -15,13 +17,13 @@ public sealed class RuntimeRecoveryTests
         Directory.CreateDirectory(directory);
         try
         {
-            var factory = new SqliteConnectionFactory(Path.Combine(directory, "admin_live.db"));
+            var factory = new SqliteConnectionFactory(FilePathBrand.From(PlainString.From(Path.Combine(directory, "admin_live.db"))));
             var registry = new SourceRegistry([MostaqlSource.Instance]);
             var store = new AdminIngestionStore(factory, registry);
-            var queued = await store.CreateManualRunAsync("pipeline", MostaqlSource.Instance.Id.ToString(), CancellationToken.None);
-            var running = await store.CreateManualRunAsync("pipeline", null, CancellationToken.None);
-            var lease = await store.StartRunAsync("pipeline", running.LogicalRunKey, null, "job-running", CancellationToken.None);
-            Assert.True(lease.CanExecute);
+            var queued = await store.CreateManualRunAsync(NonEmptyString.From(PlainString.From("pipeline")), MostaqlSource.Instance.Id, CancellationToken.None);
+            var running = await store.CreateManualRunAsync(NonEmptyString.From(PlainString.From("pipeline")), null, CancellationToken.None);
+            var lease = await store.StartRunAsync(NonEmptyString.From(PlainString.From("pipeline")), running.LogicalRunKey, null, NonEmptyString.From(PlainString.From("job-running")), CancellationToken.None);
+            Assert.True(lease.CanExecute.Value);
 
             await ExecuteNonQueryAsync(
                 factory,
@@ -31,13 +33,13 @@ public sealed class RuntimeRecoveryTests
                 WHERE logical_run_key IN (@key, @runningKey);
                 """,
                 ("@old", DateTimeOffset.UtcNow.Subtract(TimeSpan.FromHours(1)).ToString("O")),
-                ("@key", queued.LogicalRunKey),
-                ("@runningKey", running.LogicalRunKey));
+                ("@key", queued.LogicalRunKey.Primitive.Value),
+                ("@runningKey", running.LogicalRunKey.Primitive.Value));
             await ExecuteNonQueryAsync(
                 factory,
                 "UPDATE job_runs SET started_at_utc = @old WHERE logical_run_key = @runningKey;",
                 ("@old", DateTimeOffset.UtcNow.Subtract(TimeSpan.FromHours(1)).ToString("O")),
-                ("@runningKey", running.LogicalRunKey));
+                ("@runningKey", running.LogicalRunKey.Primitive.Value));
 
             await store.RecoverInterruptedRunsAsync(CancellationToken.None);
 
@@ -45,10 +47,10 @@ public sealed class RuntimeRecoveryTests
             var runningAfterRecovery = await store.GetRunAsync(running.LogicalRunKey, CancellationToken.None);
             Assert.NotNull(queuedAfterRecovery);
             Assert.NotNull(runningAfterRecovery);
-            Assert.Equal("queued", queuedAfterRecovery.Status);
+            Assert.Equal(JobRunStatus.Queued, queuedAfterRecovery.Status);
             Assert.Null(queuedAfterRecovery.HangfireJobId);
-            Assert.Equal("failed", runningAfterRecovery.Status);
-            Assert.Equal("INGEST-JOB-002", runningAfterRecovery.ErrorCode);
+            Assert.Equal(JobRunStatus.Failed, runningAfterRecovery.Status);
+            Assert.Equal(FailureCode.From(PlainString.From("INGEST-JOB-002")), runningAfterRecovery.ErrorCode);
         }
         finally
         {

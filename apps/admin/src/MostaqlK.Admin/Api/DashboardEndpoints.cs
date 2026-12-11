@@ -10,6 +10,8 @@ using MostaqlK.Admin.Services;
 using MostaqlK.Core;
 using MostaqlK.Core.Conventions;
 using MostaqlK.Core.Primitives;
+using MostaqlK.Types.Brands;
+using MostaqlK.Types.Primitives;
 
 namespace MostaqlK.Admin.Api;
 
@@ -31,16 +33,39 @@ public static class DashboardEndpoints
         IDashboardQueryService service,
         CancellationToken cancellationToken)
     {
+        if (!AdminPageKey.TryFrom(PlainString.From(page), out AdminPageKey pageKey))
+        {
+            return Problem(AnalyticsErrors.InvalidPage(PlainString.From(page)));
+        }
+
         var multiple = ValidateSingleParameters(context);
         if (multiple is not null)
         {
             return Problem(multiple);
         }
 
+        var source = ReadSource(context, out var sourceError);
+        if (sourceError is not null)
+        {
+            return Problem(sourceError);
+        }
+
+        var sources = ReadSources(context, out var sourcesError);
+        if (sourcesError is not null)
+        {
+            return Problem(sourcesError);
+        }
+
         var dates = ReadDates(context, out var dateError);
         if (dateError is not null)
         {
             return Problem(dateError);
+        }
+
+        var cohort = ReadCohort(context, out var cohortError);
+        if (cohortError is not null)
+        {
+            return Problem(cohortError);
         }
 
         var filters = ReadFilters(context, ["format", "rows", "maxBytes"], out var filterError);
@@ -50,13 +75,13 @@ public static class DashboardEndpoints
         }
 
         var query = new DashboardQuery(
-            page,
-            ReadSingle(context, "source"),
+            pageKey,
+            source,
             dates.From,
             dates.To,
-            ReadSingle(context, "cohort") ?? "all",
+            cohort,
             filters,
-            ReadSources(context));
+            sources);
         var result = await service.QueryAsync(query, cancellationToken).ConfigureAwait(false);
         return result.Match<IResult>(value => Results.Ok(value), error => Problem(error));
     }
@@ -68,22 +93,46 @@ public static class DashboardEndpoints
         IAdminAuditService audit,
         CancellationToken cancellationToken)
     {
+        if (!AdminPageKey.TryFrom(PlainString.From(page), out AdminPageKey pageKey))
+        {
+            return Problem(AnalyticsErrors.InvalidPage(PlainString.From(page)));
+        }
+
         var multiple = ValidateSingleParameters(context);
         if (multiple is not null)
         {
             return Problem(multiple);
         }
 
-        var format = ReadSingle(context, "format");
-        if (string.IsNullOrWhiteSpace(format))
+        var rawFormat = ReadSingle(context, "format");
+        if (string.IsNullOrWhiteSpace(rawFormat)
+            || !ExportFormatExtensions.TryParse(PlainString.From(rawFormat), out ExportFormat format))
         {
-            return Problem(AnalyticsErrors.InvalidFormat(string.Empty));
+            return Problem(AnalyticsErrors.InvalidFormat(PlainString.From(rawFormat ?? string.Empty)));
+        }
+
+        var source = ReadSource(context, out var sourceError);
+        if (sourceError is not null)
+        {
+            return Problem(sourceError);
+        }
+
+        var sources = ReadSources(context, out var sourcesError);
+        if (sourcesError is not null)
+        {
+            return Problem(sourcesError);
         }
 
         var dates = ReadDates(context, out var dateError);
         if (dateError is not null)
         {
             return Problem(dateError);
+        }
+
+        var cohort = ReadCohort(context, out var cohortError);
+        if (cohortError is not null)
+        {
+            return Problem(cohortError);
         }
 
         var filters = ReadFilters(context, ["format", "rows", "maxBytes"], out var filterError);
@@ -93,72 +142,78 @@ public static class DashboardEndpoints
         }
 
         var request = new ExportRequest(
-            page,
+            pageKey,
             format,
-            ReadSingle(context, "source"),
+            source,
             dates.From,
             dates.To,
-            ReadSingle(context, "cohort") ?? "all",
+            cohort,
             filters,
-            ReadSources(context));
+            sources);
         var rowsText = ReadSingle(context, "rows");
         var bytesText = ReadSingle(context, "maxBytes");
         if ((rowsText is not null && !int.TryParse(rowsText, NumberStyles.Integer, CultureInfo.InvariantCulture, out _))
             || (bytesText is not null && !long.TryParse(bytesText, NumberStyles.Integer, CultureInfo.InvariantCulture, out _)))
         {
-            return Problem(AnalyticsErrors.InvalidLimit("Rows and maxBytes must be integers."));
+            return Problem(AnalyticsErrors.InvalidLimit(NonEmptyString.From(PlainString.From("Rows and maxBytes must be integers."))));
         }
 
-        var rows = ReadInteger(context, "rows", AnalyticsLimits.MaxExportRows);
-        var bytes = ReadInt64(context, "maxBytes", AnalyticsLimits.MaxExportBytes);
+        var rowsInt = ReadInteger(context, "rows", AnalyticsLimits.MaxExportRows);
+        var bytesLong = ReadInt64(context, "maxBytes", AnalyticsLimits.MaxExportBytes);
+        if (!PositiveInt.TryFrom(PlainInt.From(rowsInt), out PositiveInt rows)
+            || !PositiveLong.TryFrom(PlainLong.From(bytesLong), out PositiveLong bytes))
+        {
+            return Problem(AnalyticsErrors.InvalidLimit(NonEmptyString.From(PlainString.From("Rows and maxBytes must be positive integers."))));
+        }
+
         var policy = new ExportPolicy(rows, bytes);
         try
         {
-            await audit.RecordAsync("analytics.export", page, "attempt", payload: new
+            await audit.RecordAsync("analytics.export", pageKey.ToString(), "attempt", payload: new
             {
-                format,
-                source = request.Source,
-                sources = request.Sources,
-                rows,
-                bytes,
+                format = format.ToWire().Value,
+                source = request.Source?.ToString(),
+                sources = request.Sources?.Select(item => item.ToString()).ToArray(),
+                rows = rows.Value,
+                bytes = bytes.Value,
             }, cancellationToken: cancellationToken).ConfigureAwait(false);
         }
         catch (Exception)
         {
             return Problem(new DomainError(
-                "analytics.audit_failed",
-                "The export audit record could not be written.",
-                "The export was not started because its required audit record could not be written."));
+                NonEmptyString.From(PlainString.From("analytics.audit_failed")),
+                NonEmptyString.From(PlainString.From("The export audit record could not be written.")),
+                NonEmptyString.From(PlainString.From("The export was not started because its required audit record could not be written."))));
         }
 
         if (service is not IStreamingExportService streamingService)
         {
             var boundedResult = await service.ExportAsync(request, cancellationToken).ConfigureAwait(false);
-            if (boundedResult.IsError)
+            if (boundedResult.IsError.Value)
             {
-                await audit.RecordSystemAsync("analytics.export", page, "failure", boundedResult.Error.Code, cancellationToken: cancellationToken).ConfigureAwait(false);
+                await audit.RecordSystemAsync("analytics.export", pageKey.ToString(), "failure", boundedResult.Error.Code.Value, cancellationToken: cancellationToken).ConfigureAwait(false);
                 return Problem(boundedResult.Error);
             }
 
             var file = boundedResult.Value;
-            await audit.RecordSystemAsync("analytics.export", page, "success", payload: new
+            await audit.RecordSystemAsync("analytics.export", pageKey.ToString(), "success", payload: new
             {
-                operationId = file.OperationId,
+                operationId = file.OperationId?.Primitive.Value,
                 length = file.Content.LongLength,
             }, cancellationToken: cancellationToken).ConfigureAwait(false);
-            context.Response.Headers["X-Operation-Id"] = file.OperationId ?? string.Empty;
+            context.Response.Headers["X-Operation-Id"] = file.OperationId?.Primitive.Value ?? string.Empty;
             context.Response.Headers.CacheControl = "no-store";
-            return Results.File(file.Content, file.ContentType, file.FileName);
+            return Results.File(file.Content, file.ContentType.Value, file.FileName.Value);
         }
 
         var preparedResult = await streamingService.PrepareAsync(request, policy, cancellationToken).ConfigureAwait(false);
-        if (preparedResult.IsError)
+        if (preparedResult.IsError.Value)
         {
-            await audit.RecordSystemAsync("analytics.export", page, "failure", preparedResult.Error.Code, cancellationToken: cancellationToken).ConfigureAwait(false);
+            await audit.RecordSystemAsync("analytics.export", pageKey.ToString(), "failure", preparedResult.Error.Code.Value, cancellationToken: cancellationToken).ConfigureAwait(false);
             return Problem(preparedResult.Error);
         }
 
-        await audit.RecordSystemAsync("analytics.export", page, "prepared", payload: new
+        await audit.RecordSystemAsync("analytics.export", pageKey.ToString(), "prepared", payload: new
         {
             operationId = preparedResult.Value.OperationId,
             length = preparedResult.Value.Length,
@@ -166,25 +221,25 @@ public static class DashboardEndpoints
         return new PreparedExportResult(preparedResult.Value);
     }
 
-    private static (DateTimeOffset? From, DateTimeOffset? To) ReadDates(HttpContext context, out DomainError? error)
+    private static (UtcTimestamp? From, UtcTimestamp? To) ReadDates(HttpContext context, out DomainError? error)
     {
         error = null;
         var fromText = ReadSingle(context, "from");
         var toText = ReadSingle(context, "to");
-        DateTimeOffset? from = null;
-        DateTimeOffset? to = null;
+        UtcTimestamp? from = null;
+        UtcTimestamp? to = null;
         if (!TryParseDate(fromText, out from) || !TryParseDate(toText, out to))
         {
-            error = AnalyticsErrors.InvalidDateRange("Dates must be valid ISO-8601 UTC timestamps.");
+            error = AnalyticsErrors.InvalidDateRange(NonEmptyString.From(PlainString.From("Dates must be valid ISO-8601 UTC timestamps.")));
         }
 
         return (from, to);
     }
 
-    private static bool TryParseDate(string? text, out DateTimeOffset? value)
+    private static bool TryParseDate(string? text, out UtcTimestamp? value)
     {
         value = null;
-        if (Presence.IsBlank(text))
+        if (Presence.IsBlank(PlainString.From(text)).Value)
         {
             return true;
         }
@@ -194,7 +249,7 @@ public static class DashboardEndpoints
             return false;
         }
 
-        value = parsed;
+        value = UtcTimestamp.From(UtcInstant.From(parsed));
         return true;
     }
 
@@ -204,20 +259,20 @@ public static class DashboardEndpoints
         {
             if (context.Request.Query.TryGetValue(key, out var values) && values.Count != 1)
             {
-                return AnalyticsErrors.InvalidFilter($"Query parameter '{key}' must appear exactly once.");
+                return AnalyticsErrors.InvalidFilter(NonEmptyString.From(PlainString.From($"Query parameter '{key}' must appear exactly once.")));
             }
         }
 
         return null;
     }
 
-    private static IReadOnlyDictionary<string, string>? ReadFilters(
+    private static IReadOnlyDictionary<FilterKey, NonEmptyString>? ReadFilters(
         HttpContext context,
         HashSet<string> excluded,
         out DomainError? error)
     {
         error = null;
-        var filters = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        var filters = new Dictionary<FilterKey, NonEmptyString>();
         foreach (var (key, values) in context.Request.Query)
         {
             if (excluded.Contains(key) || key is "source" or "sources" or "from" or "to" or "cohort")
@@ -225,27 +280,83 @@ public static class DashboardEndpoints
                 continue;
             }
 
-            if (values.Count != 1 || string.IsNullOrWhiteSpace(values[0]))
+            if (!FilterKey.TryFrom(PlainString.From(key), out FilterKey filterKey))
             {
-                error = AnalyticsErrors.InvalidFilter($"Filter '{key}' must have exactly one non-empty value.");
+                error = AnalyticsErrors.InvalidFilter(NonEmptyString.From(PlainString.From($"Filter key '{key}' is not allowlisted.")));
                 return null;
             }
 
-            filters[key] = values[0]!;
+            if (values.Count != 1 || string.IsNullOrWhiteSpace(values[0]))
+            {
+                error = AnalyticsErrors.InvalidFilter(NonEmptyString.From(PlainString.From($"Filter '{key}' must have exactly one non-empty value.")));
+                return null;
+            }
+
+            filters[filterKey] = NonEmptyString.From(PlainString.From(values[0]!));
         }
 
         return filters;
     }
 
-    private static IReadOnlyList<string>? ReadSources(HttpContext context)
+    private static SourceId? ReadSource(HttpContext context, out DomainError? error)
     {
-        var raw = ReadSingle(context, "sources");
-        if (Presence.IsBlank(raw))
+        error = null;
+        var raw = ReadSingle(context, "source");
+        if (Presence.IsBlank(PlainString.From(raw)).Value)
         {
             return null;
         }
 
-        return raw.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        if (!SourceId.TryFrom(PlainString.From(raw), out SourceId sourceId))
+        {
+            error = AnalyticsErrors.InvalidSource(PlainString.From(raw));
+            return null;
+        }
+
+        return sourceId;
+    }
+
+    private static IReadOnlyList<SourceId>? ReadSources(HttpContext context, out DomainError? error)
+    {
+        error = null;
+        var raw = ReadSingle(context, "sources");
+        if (Presence.IsBlank(PlainString.From(raw)).Value)
+        {
+            return null;
+        }
+
+        var list = new List<SourceId>();
+        foreach (var item in raw!.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+        {
+            if (!SourceId.TryFrom(PlainString.From(item), out SourceId sourceId))
+            {
+                error = AnalyticsErrors.InvalidSource(PlainString.From(item));
+                return null;
+            }
+
+            list.Add(sourceId);
+        }
+
+        return list;
+    }
+
+    private static AnalyticsCohort ReadCohort(HttpContext context, out DomainError? error)
+    {
+        error = null;
+        var raw = ReadSingle(context, "cohort");
+        if (raw is null)
+        {
+            return AnalyticsCohort.All;
+        }
+
+        if (Presence.IsBlank(PlainString.From(raw)).Value || char.IsDigit(raw.Trim()[0])
+            || !CanonicalEnum.TryParse(PlainString.From(raw), out AnalyticsCohort cohort, ignoreCase: PlainBool.True))
+        {
+            error = AnalyticsErrors.InvalidCohort(PlainString.From(raw));
+            return AnalyticsCohort.All;
+        }
+
+        return cohort;
     }
 
     private static string? ReadSingle(HttpContext context, string key)
@@ -276,20 +387,21 @@ public static class DashboardEndpoints
 
     private static IResult Problem(DomainError error)
     {
-        var status = error.Code switch
+        var code = error.Code.Value;
+        var status = code switch
         {
             "analytics.export_busy" => StatusCodes.Status429TooManyRequests,
             "analytics.memory_pressure" or "analytics.disk_pressure" or "analytics.projection_unavailable" or "analytics.projection_stale" => StatusCodes.Status503ServiceUnavailable,
             "analytics.export_too_large" => StatusCodes.Status413PayloadTooLarge,
-            _ when error.Code.StartsWith("analytics.invalid_", StringComparison.Ordinal) => StatusCodes.Status400BadRequest,
+            _ when code.StartsWith("analytics.invalid_", StringComparison.Ordinal) => StatusCodes.Status400BadRequest,
             _ => StatusCodes.Status500InternalServerError,
         };
         return Results.Problem(statusCode: status, title: "Analytics request failed",
-            detail: error.ExternalMessage,
+            detail: error.ExternalMessage.Value,
             extensions: new Dictionary<string, object?>
             {
-                ["errorCode"] = error.Code,
-                ["fixMessage"] = error.FixMessage,
+                ["errorCode"] = code,
+                ["fixMessage"] = error.FixMessage?.Value,
             });
     }
 }
@@ -301,14 +413,14 @@ public sealed class PreparedExportResult(PreparedExport prepared) : IResult
         try
         {
             context.Response.StatusCode = StatusCodes.Status200OK;
-            context.Response.ContentType = prepared.ContentType;
-            context.Response.ContentLength = prepared.Length;
+            context.Response.ContentType = prepared.ContentType.Value;
+            context.Response.ContentLength = prepared.Length.Value;
             context.Response.Headers.CacheControl = "no-store";
             context.Response.Headers.Pragma = "no-cache";
-            context.Response.Headers["X-Operation-Id"] = prepared.OperationId;
-            var disposition = new ContentDispositionHeaderValue("attachment") { FileNameStar = prepared.FileName };
+            context.Response.Headers["X-Operation-Id"] = prepared.OperationId.Primitive.Value;
+            var disposition = new ContentDispositionHeaderValue("attachment") { FileNameStar = prepared.FileName.Value };
             context.Response.Headers.ContentDisposition = disposition.ToString();
-            await using var input = new FileStream(prepared.Path, FileMode.Open, FileAccess.Read, FileShare.Read,
+            await using var input = new FileStream(prepared.Path.Primitive.Value, FileMode.Open, FileAccess.Read, FileShare.Read,
                 AnalyticsLimits.CopyBufferBytes, FileOptions.Asynchronous | FileOptions.SequentialScan);
             var buffer = ArrayPool<byte>.Shared.Rent(AnalyticsLimits.CopyBufferBytes);
             try

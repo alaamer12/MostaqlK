@@ -2,6 +2,8 @@ using System.Globalization;
 using MostaqlK.Core.Formatting;
 using MostaqlK.Services;
 using MostaqlK.Services.Diagnostics;
+using MostaqlK.Types.Brands;
+using MostaqlK.Types.Primitives;
 using MostaqlK.UI.PlatformComponents.PipelineRadar;
 
 namespace MostaqlK.UI.PlatformComponents.PipelineDashboard;
@@ -83,7 +85,7 @@ public partial class PipelineDashboardPanel : ContentView
         if (_textTimer is not null)
         {
             _textTimer.Interval = TimeSpan.FromMilliseconds(TextRefreshMilliseconds);
-            _textTimer.Tick += (_, _) => TickerGuard.Run(_textTimer, "PipelineDashboardPanel", RefreshReadout);
+            _textTimer.Tick += (_, _) => TickerGuard.Run(_textTimer, NonEmptyString.From(PlainString.From("PipelineDashboardPanel")), RefreshReadout);
         }
 
         ApplyExpandedState(animate: false);
@@ -244,7 +246,7 @@ public partial class PipelineDashboardPanel : ContentView
         }.Commit(this, WidthAnimationName, length: (uint)ToggleDuration, finished: (_, _) =>
             // MAUI invokes this from its animation dispatcher timer; a throw escaping here would
             // fail-fast the process exactly like an unguarded IDispatcherTimer tick.
-            TickerGuard.Run(null, "PipelineDashboardSlide", () =>
+            TickerGuard.Run(null, NonEmptyString.From(PlainString.From("PipelineDashboardSlide")), () =>
         {
             Body.IsVisible = IsExpanded;
             Rail.IsVisible = !IsExpanded;
@@ -373,7 +375,7 @@ public partial class PipelineDashboardPanel : ContentView
     [MostaqlK.Core.ErrorOutcome(MostaqlK.Core.ErrorOutcome.Rethrown, Label = "Pipeline_PanelToggle")]
     private void OnToggleClicked(object? sender, EventArgs e)
     {
-        using var _ = TraceScope.Begin("Pipeline_PanelToggle");
+        using var _ = TraceScope.Begin(PlainString.From("Pipeline_PanelToggle"));
         try
         {
             IsExpanded = !IsExpanded;
@@ -396,11 +398,11 @@ public partial class PipelineDashboardPanel : ContentView
     [MostaqlK.Core.ErrorOutcome(MostaqlK.Core.ErrorOutcome.Rethrown, Label = "Pipeline_WorkerCard")]
     private void FocusWorker(int index)
     {
-        using var _ = TraceScope.Begin("Pipeline_WorkerCard", index.ToString(CultureInfo.InvariantCulture));
+        using var _ = TraceScope.Begin(PlainString.From("Pipeline_WorkerCard"), index.ToString(CultureInfo.InvariantCulture));
         try
         {
             // Clicking the already-focused row releases focus, same as clicking its dial segment.
-            Radar.FocusWorker(Radar.FocusedWorker == index ? -1 : index);
+            Radar.FocusWorker(PlainInt.From(Radar.FocusedWorker == index ? -1 : index));
         }
         catch (Exception ex)
         {
@@ -413,7 +415,7 @@ public partial class PipelineDashboardPanel : ContentView
 
     private void RefreshReadout()
     {
-        var capacity = Math.Max(1, _status?.QueueCapacity > 0 ? _status.QueueCapacity : QueueCapacity);
+        var capacity = Math.Max(1, _status?.QueueCapacity.Value > 0 ? _status.QueueCapacity.Value : QueueCapacity);
         var utilisation = Radar.DisplayedUtilisation;
         var queueCount = Radar.DisplayedQueueCount;
 
@@ -442,13 +444,13 @@ public partial class PipelineDashboardPanel : ContentView
         // MVP status/count/interval/result diagnostics are hidden-by-design (IsVisible=false in XAML);
         // their Assign calls are retired so nothing re-shows them on the timer. Discovery state and
         // error surfaces stay (they self-collapse when empty) so a failing poll still reads honestly.
-        DiscoveryLastScan.LastScanAt = _status?.LastScanCompletedAt;
+        DiscoveryLastScan.LastScanAt = _status?.LastScanCompletedAt?.Primitive.Value;
 
-        var failed = _status?.LastScanFailed == true;
+        var failed = _status?.LastScanFailed.Value == true;
         var errorText = failed
             ? $"فشل الفحص: {_status?.LastScanErrorMessage}"
             : string.Empty;
-        var fixText = failed ? _status?.LastScanFixMessage ?? string.Empty : string.Empty;
+        var fixText = failed ? _status?.LastScanFixMessage?.Value ?? string.Empty : string.Empty;
 
         // Assign already collapses a label whose text is empty, so a healthy pipeline shows no
         // error rows at all.
@@ -469,14 +471,14 @@ public partial class PipelineDashboardPanel : ContentView
     {
         for (var i = 0; i < _workerDots.Length; i++)
         {
-            var state = Radar.WorkerStateAt(i);
+            var state = Radar.WorkerStateAt(PlainInt.From(i));
             _workerDots[i].Color = ColorFor(state);
 
             var telemetry = _status?.Workers[i];
-            var project = !string.IsNullOrEmpty(telemetry?.CurrentProjectTitle)
-                ? telemetry!.CurrentProjectTitle
-                : Radar.ProjectTitleOfWorker(i) is { Length: > 0 } title
-                    ? title
+            var project = telemetry?.CurrentProjectTitle is { Value: { Length: > 0 } currentTitle }
+                ? currentTitle
+                : Radar.ProjectTitleOfWorker(PlainInt.From(i)) is { Length: > 0 } title
+                    ? title.Value
                     : StatusText(state);
 
             Assign(_workerProjectLabels[i], project);
@@ -484,8 +486,8 @@ public partial class PipelineDashboardPanel : ContentView
             // tooltip - a real title is far longer than the `#id` this used to show.
             ToolTipProperties.SetText(_workerProjectLabels[i], project);
             Assign(_workerTimeLabels[i], state == RadarWorkerState.Processing
-                ? $"{Format(telemetry?.ElapsedSeconds ?? 0)} ث"
-                : $"{telemetry?.CompletedCount ?? 0} مكتمل");
+                ? $"{Format(telemetry?.ElapsedSeconds.Value ?? 0)} ث"
+                : $"{telemetry?.CompletedCount.Value ?? 0} مكتمل");
         }
     }
 
@@ -493,7 +495,7 @@ public partial class PipelineDashboardPanel : ContentView
     {
         for (var i = 0; i < _railDots.Length; i++)
         {
-            _railDots[i].Color = ColorFor(Radar.WorkerStateAt(i));
+            _railDots[i].Color = ColorFor(Radar.WorkerStateAt(PlainInt.From(i)));
         }
 
         Assign(RailQueueLabel, $"{Math.Round(utilisation * 100)}%");
@@ -520,19 +522,21 @@ public partial class PipelineDashboardPanel : ContentView
         if (worker >= 0)
         {
             var telemetry = _status?.Workers[worker];
-            var state = Radar.WorkerStateAt(worker);
-            var project = !string.IsNullOrEmpty(telemetry?.CurrentProjectTitle)
-                ? telemetry!.CurrentProjectTitle
-                : Radar.ProjectTitleOfWorker(worker) ?? "-";
+            var state = Radar.WorkerStateAt(PlainInt.From(worker));
+            var project = telemetry?.CurrentProjectTitle is { Value: { Length: > 0 } currentTitle }
+                ? currentTitle
+                : Radar.ProjectTitleOfWorker(PlainInt.From(worker)) is { Length: > 0 } radarTitle
+                    ? radarTitle.Value
+                    : "-";
 
             SetDetail(
                 $"العامل {worker + 1}",
                 $"الحالة: {StatusText(state)}",
                 $"المشروع الحالي: {project}",
-                $"مدة المعالجة: {Format(telemetry?.ElapsedSeconds ?? 0)} ث",
-                $"آخر مدة معالجة: {Format(telemetry?.LastProcessingSeconds ?? 0)} ث",
-                $"مكتملة: {telemetry?.CompletedCount ?? 0}   أخطاء: {telemetry?.ErrorCount ?? 0}",
-                $"نسبة النجاح: {Math.Round((telemetry?.SuccessRate ?? 1) * 100)}%");
+                $"مدة المعالجة: {Format(telemetry?.ElapsedSeconds.Value ?? 0)} ث",
+                $"آخر مدة معالجة: {Format(telemetry?.LastProcessingSeconds.Value ?? 0)} ث",
+                $"مكتملة: {telemetry?.CompletedCount.Value ?? 0}   أخطاء: {telemetry?.ErrorCount.Value ?? 0}",
+                $"نسبة النجاح: {Math.Round((telemetry?.SuccessRate.Value ?? 1) * 100)}%");
             return;
         }
 
@@ -541,13 +545,13 @@ public partial class PipelineDashboardPanel : ContentView
             SetDetail(
                 $"الاستكشاف{pinnedSuffix}",
                 Radar.IsScanning ? "الحالة: جارٍ الفحص" : "الحالة: خامل",
-                LastScanText.Labelled(_status?.LastScanCompletedAt),
-                $"مشاريع مكتشفة: {_status?.ProjectsDiscoveredCount ?? 0}",
-                $"فترة الفحص: {_status?.ScanIntervalSeconds ?? 0} ث",
-                _status?.ScanAttemptCount is > 0
+                LastScanText.Labelled(_status?.LastScanCompletedAt).Value,
+                $"مشاريع مكتشفة: {_status?.ProjectsDiscoveredCount.Value ?? 0}",
+                $"فترة الفحص: {_status?.ScanIntervalSeconds.Primitive.Value ?? 0} ث",
+                _status?.ScanAttemptCount.Value > 0
                     ? $"آخر نتيجة: {_status.LastScanSeenCount} مشروع، {_status.LastScanNewCount} جديد"
                     : string.Empty,
-                _status?.LastScanFailed == true
+                _status?.LastScanFailed.Value == true
                     ? $"فشل الفحص [{_status.LastScanErrorCode}]: {_status.LastScanErrorMessage}"
                     : string.Empty);
             return;
@@ -559,8 +563,8 @@ public partial class PipelineDashboardPanel : ContentView
             $"قائمة الانتظار{pinnedSuffix}",
             $"{Math.Round(queueCount)} / {capacity}",
             $"{Math.Round(utilisation * 100)}% استخدام",
-            $"أقدم عنصر: {Format(_status?.OldestQueuedItemSeconds ?? 0)} ث",
-            $"متوسط الانتظار: {Format(_status?.AverageQueueWaitSeconds ?? 0)} ث",
+            $"أقدم عنصر: {Format(_status?.OldestQueuedItemSeconds.Value ?? 0)} ث",
+            $"متوسط الانتظار: {Format(_status?.AverageQueueWaitSeconds.Value ?? 0)} ث",
             QueuedTitlesText(),
             region == RadarRegion.Queue ? "انقر الحلقة مرة أخرى لإلغاء التثبيت" : "اختر عاملاً أو حلقة لعرض تفاصيلها");
     }
@@ -628,8 +632,8 @@ public partial class PipelineDashboardPanel : ContentView
     };
 
     private static string StatusText(RadarWorkerState state) =>
-        PipelineTelemetryFormatter.FormatWorkerState(state);
+        PipelineTelemetryFormatter.FormatWorkerState(state).Value;
 
     private static string Format(double seconds) =>
-        PipelineTelemetryFormatter.FormatSeconds(seconds);
+        PipelineTelemetryFormatter.FormatSeconds(NonNegativeDouble.From(PlainDouble.From(Math.Max(0, seconds)))).Value;
 }

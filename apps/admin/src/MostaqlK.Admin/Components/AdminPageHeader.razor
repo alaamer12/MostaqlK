@@ -9,7 +9,9 @@
 </div>
 
 @code {
+    // boundary: Blazor edge — [Parameter]/[SupplyParameterFromQuery]/[JSInvokable]/EditForm signatures are raw CLR by framework contract.
     [Parameter, EditorRequired] public string Title { get; set; } = string.Empty;
+    // boundary: Blazor edge — [Parameter]/[SupplyParameterFromQuery]/[JSInvokable]/EditForm signatures are raw CLR by framework contract.
     [Parameter, EditorRequired] public string Subtitle { get; set; } = string.Empty;
     [Parameter] public RenderFragment? Actions { get; set; }
 }

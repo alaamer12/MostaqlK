@@ -32,20 +32,22 @@ public sealed class WinAppSdkVariation : IToastVariation
         AppNotificationManager.Default.Register();
         _registered = true;
 
-        InteractionLogger.Mark("WinAppSdkVariation.EnsureRegistered", "A", new { Setting = AppNotificationManager.Default.Setting.ToString() });
+        InteractionLogger.Mark(PlainString.From("WinAppSdkVariation.EnsureRegistered"), PlainString.From("A"), new { Setting = AppNotificationManager.Default.Setting.ToString() });
     }
 
     private static void OnNotificationInvoked(AppNotificationManager sender, AppNotificationActivatedEventArgs args)
     {
-        InteractionLogger.Mark("WinAppSdkVariation.OnNotificationInvoked", "A", new { Arguments = args.Arguments });
+        InteractionLogger.Mark(PlainString.From("WinAppSdkVariation.OnNotificationInvoked"), PlainString.From("A"), new { Arguments = args.Arguments });
 
         if (args.Arguments.TryGetValue("openUrl", out var url) && !string.IsNullOrWhiteSpace(url))
         {
-            NotificationUrlLauncher.OpenUrl(url, "WinAppSdkVariation.OnNotificationInvoked");
+            NotificationUrlLauncher.OpenUrl(PlainString.From(url), NonEmptyString.From(PlainString.From("WinAppSdkVariation.OnNotificationInvoked")));
             return;
         }
 
-        if (args.Arguments.TryGetValue("projectId", out var projectIdStr) && long.TryParse(projectIdStr, out var projectId))
+        if (args.Arguments.TryGetValue("projectId", out var projectIdStr)
+            && long.TryParse(projectIdStr, out var rawProjectId)
+            && SiteProjectId.TryFrom(PlainLong.From(rawProjectId), out var projectId))
         {
             // §6 (B5 hardening): mirror ToastActivator — resolve the project's OWN source from the
             // sourceId argument and IGNORE the click when it is missing/unparsable rather than
@@ -55,7 +57,7 @@ public sealed class WinAppSdkVariation : IToastVariation
             // unchanged (AppRoutes / ProjectDetailsPage).
             if (!TryReadSource(args.Arguments, out var source))
             {
-                InteractionLogger.Mark("WinAppSdkVariation.OnNotificationInvoked", "Ignored-MissingSourceId", new { ProjectId = projectId });
+                InteractionLogger.Mark(PlainString.From("WinAppSdkVariation.OnNotificationInvoked"), PlainString.From("Ignored-MissingSourceId"), new { ProjectId = rawProjectId });
                 return;
             }
 
@@ -68,7 +70,7 @@ public sealed class WinAppSdkVariation : IToastVariation
                 }
                 catch (Exception ex)
                 {
-                    InteractionLogger.Fault("WinAppSdkVariation.NavigateToProject", ex, new { ProjectId = projectId });
+                    InteractionLogger.Fault(PlainString.From("WinAppSdkVariation.NavigateToProject"), ex, new { ProjectId = rawProjectId });
                 }
             });
             return;
@@ -95,7 +97,7 @@ public sealed class WinAppSdkVariation : IToastVariation
             }
             catch (Exception ex)
             {
-                InteractionLogger.Fault("WinAppSdkVariation.NavigateToProjects", ex);
+                InteractionLogger.Fault(PlainString.From("WinAppSdkVariation.NavigateToProjects"), ex);
             }
         });
     }
@@ -133,7 +135,7 @@ public sealed class WinAppSdkVariation : IToastVariation
     private static Task RevealAsync()
     {
         var services = IPlatformApplication.Current?.Services;
-        if (services?.GetService<Services.AppLifecycleService>() is { IsInBackground: true })
+        if (services?.GetService<Services.AppLifecycleService>() is { } lifecycle && lifecycle.IsInBackground.Value)
         {
             services.GetService<UI.TrayIcon.TrayIconService>()?.OnOpen();
         }
@@ -141,15 +143,15 @@ public sealed class WinAppSdkVariation : IToastVariation
         return Task.CompletedTask;
     }
 
-    public Task<Result<bool>> SendAsync(IReadOnlyList<ProjectSummary> projects)
+    public Task<Result<PlainBool>> SendAsync(IReadOnlyList<ProjectSummary> projects)
     {
         try
         {
             var setting = AppNotificationManager.Default.Setting;
             if (setting != AppNotificationSetting.Enabled)
             {
-                InteractionLogger.Mark("WinAppSdkVariation.SendAsync", "B", new { Reason = "notifications-disabled", Setting = setting.ToString(), Count = projects.Count });
-                return Task.FromResult(Result<bool>.Err(NotificationErrors.ToastDeliveryFailed(
+                InteractionLogger.Mark(PlainString.From("WinAppSdkVariation.SendAsync"), PlainString.From("B"), new { Reason = "notifications-disabled", Setting = setting.ToString(), Count = projects.Count });
+                return Task.FromResult(Result<PlainBool>.Err(NotificationErrors.ToastDeliveryFailed(
                     new InvalidOperationException($"App notifications are disabled (AppNotificationManager.Default.Setting = {setting})."))));
             }
 
@@ -162,7 +164,7 @@ public sealed class WinAppSdkVariation : IToastVariation
             // source's toast identically, and this file already rebuilt the payload for the lang
             // attribute.
             var notification = builder.BuildNotification();
-            var xml = ToastBranding.ApplyToBindingXml(notification.Payload, ToastBrandingResolver.For(projects[0].Source));
+            var xml = ToastBranding.ApplyToBindingXml(PlainString.From(notification.Payload), ToastBrandingResolver.For(projects[0].Source)).Value;
             if (!xml.Contains("lang="))
             {
                 // Inject lang attribute into the toast and visual tags
@@ -172,32 +174,33 @@ public sealed class WinAppSdkVariation : IToastVariation
 
             AppNotificationManager.Default.Show(new AppNotification(xml));
 
-            InteractionLogger.Mark("WinAppSdkVariation.SendAsync", "A", new { Count = projects.Count });
-            return Task.FromResult(Result<bool>.Ok(true));
+            InteractionLogger.Mark(PlainString.From("WinAppSdkVariation.SendAsync"), PlainString.From("A"), new { Count = projects.Count });
+            return Task.FromResult(Result<PlainBool>.Ok(PlainBool.True));
         }
         catch (Exception ex)
         {
-            InteractionLogger.Fault("WinAppSdkVariation.SendAsync", ex, new { Count = projects.Count });
-            return Task.FromResult(Result<bool>.Err(NotificationErrors.ToastDeliveryFailed(ex)));
+            InteractionLogger.Fault(PlainString.From("WinAppSdkVariation.SendAsync"), ex, new { Count = projects.Count });
+            return Task.FromResult(Result<PlainBool>.Err(NotificationErrors.ToastDeliveryFailed(ex)));
         }
     }
 
     private static AppNotificationBuilder BuildIndividualToast(ProjectSummary project)
     {
-        var originalDescription = project.Description ?? string.Empty;
-        var description = TextTruncator.Truncate(originalDescription, 200);
+        var originalDescription = project.Description;
+        var description = TextTruncator.Truncate(originalDescription, PositiveInt.From(PlainInt.From(200))).Value;
+        var title = project.Title.ToString();
 
-        InteractionLogger.Mark("WinAppSdkVariation.BuildIndividualToast", "A", new
+        InteractionLogger.Mark(PlainString.From("WinAppSdkVariation.BuildIndividualToast"), PlainString.From("A"), new
         {
-            TitleLength = project.Title?.Length ?? 0,
+            TitleLength = title.Length,
             DescriptionLength = originalDescription.Length,
             TruncatedLength = description.Length
         });
 
         var builder = new AppNotificationBuilder()
-            .AddText(project.Title, new AppNotificationTextProperties().SetMaxLines(1))
+            .AddText(title, new AppNotificationTextProperties().SetMaxLines(1))
             .AddText(description)
-            .AddArgument("projectId", project.ProjectId.ToString());
+            .AddArgument("projectId", project.ProjectId.Primitive.Value.ToString());
 
         // §6 (B5): every individual toast now carries its source id explicitly, including the default
         // source. Toast activation resolves the project's OWN source from this argument and no longer
@@ -206,10 +209,11 @@ public sealed class WinAppSdkVariation : IToastVariation
         // AppRoutes.ProjectDetails still omits `&sourceId=`, see contract §6 first row).
         builder.AddArgument("sourceId", project.Source.ToString());
 
-        if (!string.IsNullOrWhiteSpace(project.Url))
+        var projectUrl = project.Url.ToString();
+        if (!string.IsNullOrWhiteSpace(projectUrl))
         {
-            builder.AddButton(new AppNotificationButton(NotificationCopy.ViewOnSource(project.Source))
-                .AddArgument("openUrl", project.Url));
+            builder.AddButton(new AppNotificationButton(NotificationCopy.ViewOnSource(project.Source).Value)
+                .AddArgument("openUrl", projectUrl));
         }
 
         return builder;
@@ -221,17 +225,17 @@ public sealed class WinAppSdkVariation : IToastVariation
         // header names it and the activation arguments carry it — which is what makes the existing
         // morph-first path fire for a grouped click as well as an individual one.
         var source = projects[0].Source;
-        var header = NotificationCopy.GroupedHeader(source, projects.Count);
+        var header = NotificationCopy.GroupedHeader(source, PositiveInt.From(PlainInt.From(projects.Count))).Value;
         var builder = new AppNotificationBuilder()
             .AddText(header)
             .AddArgument("filter", "unread")
             .AddArgument("sourceId", source.ToString());
 
-        var firstUrlProject = projects.FirstOrDefault(p => !string.IsNullOrWhiteSpace(p.Url));
+        var firstUrlProject = projects.FirstOrDefault(p => !string.IsNullOrWhiteSpace(p.Url.ToString()));
         if (firstUrlProject is not null)
         {
-            builder.AddButton(new AppNotificationButton(NotificationCopy.ViewOnSource(firstUrlProject.Source))
-                .AddArgument("openUrl", firstUrlProject.Url));
+            builder.AddButton(new AppNotificationButton(NotificationCopy.ViewOnSource(firstUrlProject.Source).Value)
+                .AddArgument("openUrl", firstUrlProject.Url.ToString()));
         }
 
         return builder;

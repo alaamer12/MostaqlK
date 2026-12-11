@@ -8,10 +8,10 @@ namespace MostaqlK.Core.Sources;
 /// backlog, notifications, routes, repositories) carries its <see cref="SourceId"/>
 /// alongside it.
 /// </summary>
-public readonly record struct SourceProjectId(SourceId Source, long ProjectId)
+public readonly record struct SourceProjectId(SourceId Source, SiteProjectId ProjectId)
 {
     /// <summary>Convenience for single-source call sites that already know the source.</summary>
-    public static SourceProjectId Of(SourceId source, long projectId) => new(source, projectId);
+    public static SourceProjectId Of(SourceId source, SiteProjectId projectId) => new(source, projectId);
 
-    public override string ToString() => $"{Source.ToString()}:{ProjectId}";
+    public override string ToString() => $"{Source.ToString()}:{ProjectId.ToString()}";
 }

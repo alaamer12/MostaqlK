@@ -1,4 +1,5 @@
 using MostaqlK.Core;
+using MostaqlK.Types.Primitives;
 
 namespace MostaqlK.Infrastructure.Notifications;
 
@@ -9,8 +10,8 @@ namespace MostaqlK.Infrastructure.Notifications;
 public static class NotificationErrors
 {
     public static DomainError ToastDeliveryFailed(Exception cause) => new(
-        Code: "UI-001",
-        InternalMessage: $"Failed to deliver Windows toast: {cause.Message}",
-        ExternalMessage: "تعذر إرسال إشعار.",
+        Code: NonEmptyString.From(PlainString.From("UI-001")),
+        InternalMessage: NonEmptyString.From(PlainString.From($"Failed to deliver Windows toast: {cause.Message}")),
+        ExternalMessage: NonEmptyString.From(PlainString.From("تعذر إرسال إشعار.")),
         Cause: cause);
 }

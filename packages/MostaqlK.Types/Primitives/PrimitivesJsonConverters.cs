@@ -282,6 +282,60 @@ internal sealed class FiniteDoubleJsonConverter : JsonConverter<FiniteDouble>
         writer.WriteNumberValue(value.Value);
 }
 
+internal sealed class NonNegativeDoubleJsonConverter : JsonConverter<NonNegativeDouble>
+{
+    public override NonNegativeDouble Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options)
+    {
+        try
+        {
+            return NonNegativeDouble.From(PlainDouble.From(reader.GetDouble()));
+        }
+        catch (ArgumentOutOfRangeException ex)
+        {
+            throw new JsonException(ex.Message, ex);
+        }
+    }
+
+    public override void Write(Utf8JsonWriter writer, NonNegativeDouble value, JsonSerializerOptions options) =>
+        writer.WriteNumberValue(value.Value);
+}
+
+internal sealed class PositiveDoubleJsonConverter : JsonConverter<PositiveDouble>
+{
+    public override PositiveDouble Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options)
+    {
+        try
+        {
+            return PositiveDouble.From(PlainDouble.From(reader.GetDouble()));
+        }
+        catch (ArgumentOutOfRangeException ex)
+        {
+            throw new JsonException(ex.Message, ex);
+        }
+    }
+
+    public override void Write(Utf8JsonWriter writer, PositiveDouble value, JsonSerializerOptions options) =>
+        writer.WriteNumberValue(value.Value);
+}
+
+internal sealed class UnitIntervalDoubleJsonConverter : JsonConverter<UnitIntervalDouble>
+{
+    public override UnitIntervalDouble Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options)
+    {
+        try
+        {
+            return UnitIntervalDouble.From(PlainDouble.From(reader.GetDouble()));
+        }
+        catch (ArgumentOutOfRangeException ex)
+        {
+            throw new JsonException(ex.Message, ex);
+        }
+    }
+
+    public override void Write(Utf8JsonWriter writer, UnitIntervalDouble value, JsonSerializerOptions options) =>
+        writer.WriteNumberValue(value.Value);
+}
+
 internal sealed class PlainBoolJsonConverter : JsonConverter<PlainBool>
 {
     public override PlainBool Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options) =>

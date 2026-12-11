@@ -9,6 +9,7 @@ internal static class DuckDbParquetReader
     private static readonly object Sync = new();
     private static bool _resolverInstalled;
 
+    // boundary: DuckDB/Parquet file-path boundary
     internal static long CountRows(string parquetPath)
     {
         var assemblyDirectory = FindAdminAssemblyDirectory();

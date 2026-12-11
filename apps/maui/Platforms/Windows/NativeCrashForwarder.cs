@@ -4,6 +4,8 @@ using MostaqlK.Core.Diagnostics;
 using MostaqlK.Core.Platform;
 using MostaqlK.Core.Primitives;
 using MostaqlK.Services.Diagnostics;
+using MostaqlK.Types.Brands;
+using MostaqlK.Types.Primitives;
 
 namespace MostaqlK.Platforms.Windows;
 
@@ -41,7 +43,7 @@ internal static class NativeCrashForwarder
 
     // ------------------------------------------------------------ watchdog side
 
-    public static void WritePendingCrash(int pid, int? exitCode, string exitCodeName, TimeSpan? uptime, string? dumpPath, Action<string> log)
+    public static void WritePendingCrash(NonNegativeInt pid, PlainInt? exitCode, PlainString exitCodeName, TimeSpan? uptime, FilePathBrand? dumpPath, Action<PlainString> log)
     {
         try
         {
@@ -51,20 +53,23 @@ internal static class NativeCrashForwarder
                 Pid = pid,
                 ExitCode = exitCode,
                 ExitCodeName = exitCodeName,
-                UptimeSeconds = uptime?.TotalSeconds,
+                UptimeSeconds = uptime is { } up
+                    && NonNegativeDouble.TryFrom(PlainDouble.From(up.TotalSeconds), out var upSeconds)
+                        ? upSeconds
+                        : null,
                 DumpPath = dumpPath,
-                DetectedAtUtc = DateTime.UtcNow,
+                DetectedAtUtc = UtcTimestamp.Now(),
                 // The watchdog is a process of the SAME build as the one it watches, so this tag
                 // names the dead build's per-version log folder — where its day logs live.
-                VersionTag = AppPaths.VersionTag,
+                VersionTag = AppPaths.TypedVersionTag,
             };
-            var path = Path.Combine(PendingDirectory, $"crash-{DateTime.UtcNow:yyyyMMdd-HHmmss}-{pid}.json");
+            var path = Path.Combine(PendingDirectory, $"crash-{DateTime.UtcNow:yyyyMMdd-HHmmss}-{pid.Value}.json");
             File.WriteAllText(path, JsonSerializer.Serialize(record));
-            log($"pending crash record written for Sentry: {path}");
+            log(PlainString.From($"pending crash record written for Sentry: {path}"));
         }
         catch (Exception ex)
         {
-            log($"pending crash record failed: {ex.Message}");
+            log(PlainString.From($"pending crash record failed: {ex.Message}"));
         }
     }
 
@@ -105,7 +110,7 @@ internal static class NativeCrashForwarder
             }
             catch (Exception ex)
             {
-                CrashReporter.Report("NativeCrashForwarder", ex, isFatal: false);
+                CrashReporter.Report(NonEmptyString.From(PlainString.From("NativeCrashForwarder")), ex, isFatal: PlainBool.False);
             }
         });
     }
@@ -143,7 +148,7 @@ internal static class NativeCrashForwarder
         }
         catch (Exception ex)
         {
-            CrashReporter.Report("NativeCrashForwarder.ScanPending", ex, isFatal: false);
+            CrashReporter.Report(NonEmptyString.From(PlainString.From("NativeCrashForwarder.ScanPending")), ex, isFatal: PlainBool.False);
         }
 
         try
@@ -154,7 +159,7 @@ internal static class NativeCrashForwarder
             {
                 var covered = loaded
                     .Where(l => l.Record.DumpPath is not null)
-                    .Select(l => l.Record.DumpPath!)
+                    .Select(l => l.Record.DumpPath!.Value.Primitive.Value)
                     .ToHashSet(StringComparer.OrdinalIgnoreCase);
                 foreach (var dump in new DirectoryInfo(dumpsDir).GetFiles($"{exeName}.*.dmp")
                              .Where(f => DateTime.UtcNow - f.LastWriteTimeUtc <= MaxOrphanDumpAge)
@@ -162,17 +167,20 @@ internal static class NativeCrashForwarder
                 {
                     loaded.Add(new Loaded(new PendingCrashRecord
                     {
-                        Pid = int.TryParse(Path.GetFileNameWithoutExtension(dump.Name).Split('.').LastOrDefault(), out var p) ? p : 0,
-                        ExitCodeName = "<unknown: not witnessed by watchdog>",
-                        DumpPath = dump.FullName,
-                        DetectedAtUtc = dump.LastWriteTimeUtc,
+                        Pid = int.TryParse(Path.GetFileNameWithoutExtension(dump.Name).Split('.').LastOrDefault(), out var p)
+                            && NonNegativeInt.TryFrom(PlainInt.From(p), out var parsedPid)
+                                ? parsedPid
+                                : NonNegativeInt.Zero,
+                        ExitCodeName = PlainString.From("<unknown: not witnessed by watchdog>"),
+                        DumpPath = FilePathBrand.From(PlainString.From(dump.FullName)),
+                        DetectedAtUtc = ToUtcTimestamp(dump.LastWriteTimeUtc),
                     }, null));
                 }
             }
         }
         catch (Exception ex)
         {
-            CrashReporter.Report("NativeCrashForwarder.ScanWer", ex, isFatal: false);
+            CrashReporter.Report(NonEmptyString.From(PlainString.From("NativeCrashForwarder.ScanWer")), ex, isFatal: PlainBool.False);
         }
 
         return loaded
@@ -185,7 +193,7 @@ internal static class NativeCrashForwarder
         try
         {
             File.Move(file, file + ".bad", overwrite: true);
-            InteractionLogger.Mark("SentryCrashForward", "quarantined-corrupt", new { file = Path.GetFileName(file) });
+            InteractionLogger.Mark(PlainString.From("SentryCrashForward"), PlainString.From("quarantined-corrupt"), new { file = Path.GetFileName(file) });
         }
         catch
         {
@@ -211,14 +219,14 @@ internal static class NativeCrashForwarder
         var anythingSent = false;
         foreach (var cluster in clusters)
         {
-            if (!cluster.IsLoop || reported.Contains(NativeCrashIntake.ClusterKey(cluster)))
+            if (!cluster.IsLoop.Value || reported.Contains(NativeCrashIntake.ClusterKey(cluster).Value))
             {
                 continue;
             }
 
             if (SendClusterEvent(cluster))
             {
-                reported.Add(NativeCrashIntake.ClusterKey(cluster));
+                reported.Add(NativeCrashIntake.ClusterKey(cluster).Value);
                 SaveReported(reported);
                 anythingSent = true;
             }
@@ -242,13 +250,17 @@ internal static class NativeCrashForwarder
         {
             foreach (var item in backlog)
             {
-                var action = NativeCrashIntake.Decide(item.Record, DateTime.UtcNow, reported, sent);
+                var action = NativeCrashIntake.Decide(
+                    item.Record,
+                    UtcTimestamp.Now(),
+                    reported.Select(k => NonEmptyString.From(PlainString.From(k))).ToArray(),
+                    NonNegativeInt.From(PlainInt.From(sent)));
                 switch (action)
                 {
                     case IntakeAction.Send:
                         if (SendDumpEvent(item, tempFiles))
                         {
-                            reported.Add(NativeCrashIntake.KeyFor(item.Record));
+                            reported.Add(NativeCrashIntake.KeyFor(item.Record).Value);
                             SaveReported(reported);
                             if (item.Record.DumpPath is not null)
                             {
@@ -262,26 +274,24 @@ internal static class NativeCrashForwarder
                             // Send failed: KEEP the record — the old code deleted it anyway, which
                             // is how five of eight witnessed deaths vanished unreported. Stop
                             // spending budget this launch; next launch retries from the top.
-                            InteractionLogger.Mark("SentryCrashForward", "send-failed-kept",
-                                new { pid = item.Record.Pid, exit = item.Record.ExitCodeName });
+                            InteractionLogger.Mark(PlainString.From("SentryCrashForward"), PlainString.From("send-failed-kept"), new { pid = item.Record.Pid, exit = item.Record.ExitCodeName });
                             return;
                         }
 
                         break;
 
                     case IntakeAction.DeferBudget:
-                        InteractionLogger.Mark("SentryCrashForward", "deferred", new { pid = item.Record.Pid });
+                        InteractionLogger.Mark(PlainString.From("SentryCrashForward"), PlainString.From("deferred"), new { pid = item.Record.Pid });
                         break;
 
                     case IntakeAction.DropDuplicate:
                         DeletePendingFile(item);
-                        InteractionLogger.Mark("SentryCrashForward", "duplicate", new { pid = item.Record.Pid });
+                        InteractionLogger.Mark(PlainString.From("SentryCrashForward"), PlainString.From("duplicate"), new { pid = item.Record.Pid });
                         break;
 
                     case IntakeAction.DropTooOld:
                         DeletePendingFile(item);
-                        InteractionLogger.Mark("SentryCrashForward", "aged-out",
-                            new { pid = item.Record.Pid, detected = item.Record.DetectedAtUtc });
+                        InteractionLogger.Mark(PlainString.From("SentryCrashForward"), PlainString.From("aged-out"), new { pid = item.Record.Pid, detected = item.Record.DetectedAtUtc });
                         break;
                 }
             }
@@ -314,47 +324,49 @@ internal static class NativeCrashForwarder
         {
             var evt = new Sentry.SentryEvent
             {
-                Message = NativeCrashIntake.BuildMessage(cluster),
+                Message = NativeCrashIntake.BuildMessage(cluster).Primitive.Value,
                 Level = Sentry.SentryLevel.Fatal,
             };
             evt.SetTag("crash_type", "native_fail_fast_loop");
             evt.SetTag("post_mortem", "true");
-            evt.SetTag("exit_code", cluster.DominantExitCode);
-            evt.SetFingerprint(NativeCrashIntake.BuildFingerprint(cluster));
-            evt.SetExtra("deaths", cluster.Count);
-            evt.SetExtra("window_start_utc", CanonicalTimestamp.FormatUtc(cluster.WindowStartUtc));
-            evt.SetExtra("window_end_utc", CanonicalTimestamp.FormatUtc(cluster.WindowEndUtc));
+            evt.SetTag("exit_code", cluster.DominantExitCode.Value);
+            evt.SetFingerprint([.. NativeCrashIntake.BuildFingerprint(cluster).Select(f => f.Value)]);
+            evt.SetExtra("deaths", cluster.Count.Value);
+            evt.SetExtra("window_start_utc", CanonicalTimestamp.FormatUtc(cluster.WindowStartUtc.Primitive));
+            evt.SetExtra("window_end_utc", CanonicalTimestamp.FormatUtc(cluster.WindowEndUtc.Primitive));
             evt.SetExtra("exit_code_histogram", JsonSerializer.Serialize(cluster.ExitCodeHistogram));
             evt.SetExtra("uptimes_seconds", string.Join(',', cluster.Records
-                .Where(r => r.UptimeSeconds is not null).Select(r => r.UptimeSeconds!.Value.ToString("0"))));
-            evt.SetExtra("pids", string.Join(',', cluster.Records.Select(r => r.Pid)));
-            if (cluster.VersionTag is not null)
+                .Where(r => r.UptimeSeconds is not null).Select(r => r.UptimeSeconds!.Value.Value.ToString("0"))));
+            evt.SetExtra("pids", string.Join(',', cluster.Records.Select(r => r.Pid.Value)));
+            if (cluster.VersionTag is { } clusterTag)
             {
-                evt.SetExtra("dead_build", cluster.VersionTag);
+                evt.SetExtra("dead_build", clusterTag.Primitive.Value);
             }
 
             var newest = cluster.Records[0];
 
             // The watchdog's own account of the burst is plain text and tiny — attach it when found;
             // never a dump here (that is what makes this event cheap enough to send FIRST).
-            var dayDir = CrashCauseDigest.ResolveLogPath(AppPaths.AppDirectory, cluster.VersionTag, cluster.WindowEndUtc.ToLocalTime());
+            var dayDir = CrashCauseDigest.ResolveLogPath(
+                FilePathBrand.From(PlainString.From(AppPaths.AppDirectory)),
+                cluster.VersionTag,
+                cluster.WindowEndUtc);
 
             var id = Sentry.SentrySdk.CaptureEvent(evt, scope =>
             {
-                if (dayDir is not null)
+                if (dayDir is { } resolvedDir)
                 {
-                    TryAttachText(scope, Path.Combine(dayDir, "watchdog.log"));
+                    TryAttachText(scope, Path.Combine(resolvedDir.Primitive.Value, "watchdog.log"));
                 }
 
                 AttachCause(scope, cluster.VersionTag, newest.DetectedAtUtc, newest.Pid, "fault_digest_loop");
             });
-            InteractionLogger.Mark("SentryCrashForward", id != Sentry.SentryId.Empty ? "group-sent" : "group-failed",
-                new { id = id.ToString(), deaths = cluster.Count, exit = cluster.DominantExitCode });
+            InteractionLogger.Mark(PlainString.From("SentryCrashForward"), PlainString.From(id != Sentry.SentryId.Empty ? "group-sent" : "group-failed"), new { id = id.ToString(), deaths = cluster.Count, exit = cluster.DominantExitCode });
             return id != Sentry.SentryId.Empty;
         }
         catch (Exception ex)
         {
-            CrashReporter.Report("NativeCrashForwarder.SendCluster", ex, isFatal: false);
+            CrashReporter.Report(NonEmptyString.From(PlainString.From("NativeCrashForwarder.SendCluster")), ex, isFatal: PlainBool.False);
             return false;
         }
     }
@@ -364,15 +376,16 @@ internal static class NativeCrashForwarder
         var record = item.Record;
         try
         {
-            var uptime = record.UptimeSeconds is double s
-                ? TimeSpan.FromSeconds(s).ToString(@"d\.hh\:mm\:ss")
+            var uptime = record.UptimeSeconds is { } upSeconds
+                ? TimeSpan.FromSeconds(upSeconds.Value).ToString(@"d\.hh\:mm\:ss")
                 : "unknown";
 
             string? gzDump = null;
-            if (record.DumpPath is not null && File.Exists(record.DumpPath))
+            if (record.DumpPath is { } dumpPath && File.Exists(dumpPath.Primitive.Value))
             {
-                gzDump = Path.Combine(Path.GetTempPath(), $"mostaqlk-{Path.GetFileName(record.DumpPath)}.gz");
-                using (var input = File.OpenRead(record.DumpPath))
+                var rawDumpPath = dumpPath.Primitive.Value;
+                gzDump = Path.Combine(Path.GetTempPath(), $"mostaqlk-{Path.GetFileName(rawDumpPath)}.gz");
+                using (var input = File.OpenRead(rawDumpPath))
                 using (var output = File.Create(gzDump))
                 using (var gzip = new GZipStream(output, CompressionLevel.Optimal))
                 {
@@ -384,23 +397,26 @@ internal static class NativeCrashForwarder
 
             var evt = new Sentry.SentryEvent
             {
-                Message = NativeCrashIntake.BuildSingleMessage(record),
+                Message = NativeCrashIntake.BuildSingleMessage(record).Primitive.Value,
                 Level = Sentry.SentryLevel.Fatal,
             };
             evt.SetTag("crash_type", "native_fail_fast");
             evt.SetTag("post_mortem", "true");
-            evt.SetTag("exit_code", record.ExitCodeName);
+            evt.SetTag("exit_code", record.ExitCodeName.Value);
             evt.SetTag("witnessed_by_watchdog", record.ExitCode is null ? "false" : "true");
-            evt.SetFingerprint(NativeCrashIntake.BuildSingleFingerprint(record));
-            evt.SetExtra("pid", record.Pid);
+            evt.SetFingerprint([.. NativeCrashIntake.BuildSingleFingerprint(record).Select(f => f.Value)]);
+            evt.SetExtra("pid", record.Pid.Value);
             evt.SetExtra("uptime", uptime);
-            evt.SetExtra("crash_time_utc", CanonicalTimestamp.FormatUtc(record.DetectedAtUtc));
-            evt.SetExtra("dump_path", record.DumpPath ?? "<none>");
-            var crashLocal = record.DetectedAtUtc.ToLocalTime();
+            evt.SetExtra("crash_time_utc", CanonicalTimestamp.FormatUtc(record.DetectedAtUtc.Primitive));
+            evt.SetExtra("dump_path", record.DumpPath?.Primitive.Value ?? "<none>");
+            var crashLocal = record.DetectedAtUtc.Primitive.Value.ToLocalTime();
 
             // Prefer the DEAD build's own day dir (its logs describe its death); fall back to the
             // running build's for pre-dev71 records that carry no version tag.
-            var dayDir = CrashCauseDigest.ResolveLogPath(AppPaths.AppDirectory, record.VersionTag, crashLocal)
+            var dayDir = CrashCauseDigest.ResolveLogPath(
+                    FilePathBrand.From(PlainString.From(AppPaths.AppDirectory)),
+                    record.VersionTag,
+                    record.DetectedAtUtc)?.Primitive.Value
                 ?? Path.Combine(AppPaths.BaseLogsDirectory, crashLocal.ToString("yyyy-MM-dd"));
             var gzCopy = gzDump;
             var id = Sentry.SentrySdk.CaptureEvent(evt, scope =>
@@ -418,13 +434,12 @@ internal static class NativeCrashForwarder
                 AttachCause(scope, record.VersionTag, record.DetectedAtUtc, record.Pid, "fault_digest");
             });
 
-            InteractionLogger.Mark("SentryCrashForward", id != Sentry.SentryId.Empty ? "sent" : "send-failed",
-                new { id = id.ToString(), pid = record.Pid, exit = record.ExitCodeName, dump = gzCopy is not null });
+            InteractionLogger.Mark(PlainString.From("SentryCrashForward"), PlainString.From(id != Sentry.SentryId.Empty ? "sent" : "send-failed"), new { id = id.ToString(), pid = record.Pid, exit = record.ExitCodeName, dump = gzCopy is not null });
             return id != Sentry.SentryId.Empty;
         }
         catch (Exception ex)
         {
-            CrashReporter.Report("NativeCrashForwarder.Send", ex, isFatal: false);
+            CrashReporter.Report(NonEmptyString.From(PlainString.From("NativeCrashForwarder.Send")), ex, isFatal: PlainBool.False);
             return false;
         }
     }
@@ -434,20 +449,29 @@ internal static class NativeCrashForwarder
     /// "ArgumentException: An invalid IterationCount is specified" is readable in the Sentry UI
     /// instead of buried in a 12 MB attachment. Best-effort: no dir/pid match simply says so.
     /// </summary>
-    private static void AttachCause(Sentry.Scope scope, string? versionTag, DateTime deathUtc, int pid, string extraKey)
+    private static void AttachCause(Sentry.Scope scope, VersionTag? versionTag, UtcTimestamp deathUtc, NonNegativeInt pid, string extraKey)
     {
         try
         {
-            var dayDir = CrashCauseDigest.ResolveLogPath(AppPaths.AppDirectory, versionTag, deathUtc.ToLocalTime());
-            if (dayDir is null)
+            var dayDir = CrashCauseDigest.ResolveLogPath(
+                FilePathBrand.From(PlainString.From(AppPaths.AppDirectory)),
+                versionTag,
+                deathUtc);
+            if (dayDir is not { } resolvedDir)
             {
                 scope.SetExtra(extraKey, "<no log dir for the dead build>");
                 return;
             }
 
             var lines = CrashCauseDigest.ReadBoundedTail(
-                Path.Combine(dayDir, "interaction-log.txt"), CrashCauseDigest.DefaultTailBytes);
-            var digest = CrashCauseDigest.Extract(lines, pid, deathUtc - TimeSpan.FromMinutes(2), deathUtc + TimeSpan.FromMinutes(2));
+                FilePathBrand.From(PlainString.From(Path.Combine(resolvedDir.Primitive.Value, "interaction-log.txt"))),
+                CrashCauseDigest.DefaultTailBytes);
+            var deathOffset = deathUtc.Primitive.Value;
+            var digest = CrashCauseDigest.Extract(
+                lines,
+                pid,
+                UtcTimestamp.From(UtcInstant.From(deathOffset - TimeSpan.FromMinutes(2))),
+                UtcTimestamp.From(UtcInstant.From(deathOffset + TimeSpan.FromMinutes(2))));
             if (digest.Count == 0)
             {
                 scope.SetExtra(extraKey, "<no FAULT lines for this pid in ±2 min of death>");
@@ -455,14 +479,19 @@ internal static class NativeCrashForwarder
             }
 
             scope.SetExtra(extraKey, string.Join(" || ", digest.Select(f =>
-                $"{f.Checkpoint}: {f.ExceptionType}: {f.Message}" + (f.Count > 1 ? $" (x{f.Count})" : ""))));
-            scope.SetExtra("digest_source_dir", dayDir);
+                $"{f.Checkpoint.Value}: {f.ExceptionType.Value}: {f.Message.Value}" + (f.Count.Value > 1 ? $" (x{f.Count.Value})" : ""))));
+            scope.SetExtra("digest_source_dir", resolvedDir.Primitive.Value);
         }
         catch
         {
             // The digest is legibility, never a requirement for the event.
         }
     }
+
+    private static UtcTimestamp ToUtcTimestamp(DateTime utc) =>
+        UtcTimestamp.From(UtcInstant.From(new DateTimeOffset(
+            utc.Kind == DateTimeKind.Unspecified ? DateTime.SpecifyKind(utc, DateTimeKind.Utc) : utc.ToUniversalTime(),
+            TimeSpan.Zero)));
 
     private static void TryAttachText(Sentry.Scope scope, string path, long maxBytes = 5 * 1024 * 1024)
     {
@@ -485,7 +514,7 @@ internal static class NativeCrashForwarder
         {
             if (File.Exists(ReportedListPath))
             {
-                return new HashSet<string>(File.ReadAllLines(ReportedListPath).Where(l => l.Length > 0), StringComparer.OrdinalIgnoreCase);
+                return new HashSet<string>(File.ReadAllLines(ReportedListPath).Where(l => !string.IsNullOrWhiteSpace(l)), StringComparer.OrdinalIgnoreCase);
             }
         }
         catch

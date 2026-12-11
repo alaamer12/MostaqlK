@@ -3,6 +3,7 @@ using System.Threading;
 using Microsoft.UI.Composition;
 using Microsoft.UI.Xaml.Hosting;
 using MostaqlK.Services.Diagnostics;
+using MostaqlK.Types.Primitives;
 
 namespace MostaqlK.UI.PlatformComponents.PipelineRadar;
 
@@ -136,8 +137,7 @@ public partial class PipelineRadar
             // the UI thread, clear the caller's refs — and NAME the fault. The silent swallow is
             // exactly what hid this crash class for nine days.
             StopRotation(ref visual, ref animation);
-            InteractionLogger.Fault("PipelineRadar.Rotation.Start", ex,
-                new { dial, periodSeconds, failures = _startFailuresThisProcess });
+            InteractionLogger.Fault(PlainString.From("PipelineRadar.Rotation.Start"), ex, new { dial, periodSeconds, failures = _startFailuresThisProcess });
             return false;
         }
     }
@@ -156,7 +156,7 @@ public partial class PipelineRadar
         catch (Exception ex)
         {
             // visual tree may already be gone; the dispose below is the part that matters
-            InteractionLogger.Fault("PipelineRadar.Rotation.Stop.StopAnimation", ex);
+            InteractionLogger.Fault(PlainString.From("PipelineRadar.Rotation.Stop.StopAnimation"), ex);
         }
 
         try
@@ -167,7 +167,7 @@ public partial class PipelineRadar
         }
         catch (Exception ex)
         {
-            InteractionLogger.Fault("PipelineRadar.Rotation.Stop.Dispose", ex);
+            InteractionLogger.Fault(PlainString.From("PipelineRadar.Rotation.Stop.Dispose"), ex);
         }
 
         visual = null;

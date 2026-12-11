@@ -1,8 +1,10 @@
+using MostaqlK.Types.Primitives;
+
 namespace MostaqlK;
 
 public partial class MainPage : ContentPage
 {
-    private int count = 0;
+    private NonNegativeInt _count = NonNegativeInt.Zero;
 
     public MainPage()
     {
@@ -11,12 +13,12 @@ public partial class MainPage : ContentPage
 
     private void OnCounterClicked(object? sender, EventArgs e)
     {
-        count++;
+        _count = NonNegativeInt.From(PlainInt.From(_count.Value + 1));
 
-        if (count == 1)
-            CounterBtn.Text = $"Clicked {count} time";
+        if (_count.Value == 1)
+            CounterBtn.Text = $"Clicked {_count.Value} time";
         else
-            CounterBtn.Text = $"Clicked {count} times";
+            CounterBtn.Text = $"Clicked {_count.Value} times";
 
         SemanticScreenReader.Announce(CounterBtn.Text);
     }

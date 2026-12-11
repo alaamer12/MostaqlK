@@ -1,23 +1,29 @@
+using MostaqlK.Types.Brands;
+using MostaqlK.Types.Primitives;
+
 namespace MostaqlK.Admin.Contracts;
 
 public sealed record PipelineStatus(
-    bool IsRunning,
-    int ConfiguredWorkers,
-    int ActiveWorkers,
-    int QueueDepth,
-    double RequestsPerMinute,
-    DateTimeOffset? LastSuccessUtc,
-    string? LastErrorCode,
+    PlainBool IsRunning,
+    PositiveInt ConfiguredWorkers,
+    NonNegativeInt ActiveWorkers,
+    NonNegativeInt QueueDepth,
+    NonNegativeDouble RequestsPerMinute,
+    UtcTimestamp? LastSuccessUtc,
+    FailureCode? LastErrorCode,
     IReadOnlyList<SourcePipelineStatus> Sources);
 
 public sealed record SourcePipelineStatus(
-    string Source,
-    bool Enabled,
-    bool IsPolling,
-    int QueueDepth,
-    int ActiveWorkers,
-    double RequestsPerMinute,
-    DateTimeOffset? LastScanUtc,
-    string? LastErrorCode);
+    SourceId Source,
+    PlainBool Enabled,
+    PlainBool IsPolling,
+    NonNegativeInt QueueDepth,
+    NonNegativeInt ActiveWorkers,
+    NonNegativeDouble RequestsPerMinute,
+    UtcTimestamp? LastScanUtc,
+    FailureCode? LastErrorCode);
 
-public sealed record OperationReference(string OperationId, string Status, DateTimeOffset CreatedAtUtc);
+public sealed record OperationReference(
+    OperationId OperationId,
+    JobRunStatus Status,
+    UtcTimestamp CreatedAtUtc);

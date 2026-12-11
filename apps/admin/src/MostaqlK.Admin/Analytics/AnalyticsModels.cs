@@ -1,90 +1,92 @@
 using DuckDB.NET.Data;
 using MostaqlK.Core;
 using MostaqlK.Core.Primitives;
+using MostaqlK.Types.Brands;
+using MostaqlK.Types.Primitives;
 
 namespace MostaqlK.Admin.Analytics;
 
-public sealed record AnalyticsParameter(string Name, object? Value)
+public sealed record AnalyticsParameter(NonEmptyString Name, object? Value)
 {
-    public DuckDBParameter ToDuckDbParameter() => new(Name.TrimStart('$'), Value);
+    public DuckDBParameter ToDuckDbParameter() => new(Name.Value.TrimStart('$'), Value);
 }
 
-public sealed record AnalyticsRow(IReadOnlyDictionary<string, object?> Values)
+public sealed record AnalyticsRow(IReadOnlyDictionary<NonEmptyString, object?> Values)
 {
-    public object? this[string key] => Values.TryGetValue(key, out var value) ? value : null;
+    public object? this[NonEmptyString key] => Values.TryGetValue(key, out var value) ? value : null;
 
-    public string Text(string key) => this[key] switch
+    public PlainString Text(NonEmptyString key) => this[key] switch
     {
-        null => string.Empty,
-        DateTime dateTime => dateTime.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture),
-        DateTimeOffset dateTimeOffset => CanonicalTimestamp.FormatUtc(dateTimeOffset),
-        var value => value.ToString() ?? string.Empty,
+        null => PlainString.Empty,
+        DateTime dateTime => PlainString.From(dateTime.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture)),
+        DateTimeOffset dateTimeOffset => PlainString.From(CanonicalTimestamp.FormatUtc(UtcInstant.From(dateTimeOffset))),
+        var value => PlainString.From(value.ToString()),
     };
 
-    public string? NullableText(string key) => this[key]?.ToString();
+    public PlainString? NullableText(NonEmptyString key) => this[key] is { } value ? PlainString.From(value.ToString()) : null;
 
-    public long Long(string key)
+    public PlainLong Long(NonEmptyString key)
     {
         var value = this[key];
-        return value switch
+        return PlainLong.From(value switch
         {
-            null => 0,
+            null => 0L,
             long number => number,
             int number => number,
             Int128 number => (long)number,
             _ => Convert.ToInt64(value, System.Globalization.CultureInfo.InvariantCulture),
-        };
+        });
     }
 
-    public int Int(string key) => checked((int)Long(key));
+    public PlainInt Int(NonEmptyString key) => PlainInt.From(checked((int)Long(key).Value));
 
-    public decimal Decimal(string key)
+    public PlainDecimal Decimal(NonEmptyString key)
     {
         var value = this[key];
-        return value switch
+        return PlainDecimal.From(value switch
         {
-            null => 0,
+            null => 0m,
             decimal number => number,
             double number => (decimal)number,
             float number => (decimal)number,
             Int128 number => (decimal)number,
             _ => Convert.ToDecimal(value, System.Globalization.CultureInfo.InvariantCulture),
-        };
+        });
     }
 
-    public decimal? NullableDecimal(string key) => this[key] is null ? null : Decimal(key);
+    public PlainDecimal? NullableDecimal(NonEmptyString key) => this[key] is null ? null : Decimal(key);
 
-    public double? NullableDouble(string key) => this[key] is null ? null : Convert.ToDouble(this[key], System.Globalization.CultureInfo.InvariantCulture);
+    public PlainDouble? NullableDouble(NonEmptyString key) => this[key] is null ? null : PlainDouble.From(Convert.ToDouble(this[key], System.Globalization.CultureInfo.InvariantCulture));
 
-    public bool Bool(string key) => this[key] is true;
+    public PlainBool Bool(NonEmptyString key) => PlainBool.From(this[key] is true);
 
-    public DateTime? NullableUtcDateTime(string key)
+    public UtcTimestamp? NullableUtcDateTime(NonEmptyString key)
     {
         var value = this[key];
         return value switch
         {
             null => null,
-            DateTime dateTime => DateTime.SpecifyKind(dateTime, DateTimeKind.Utc),
-            DateTimeOffset dateTimeOffset => dateTimeOffset.UtcDateTime,
+            DateTime dateTime => UtcTimestamp.From(UtcInstant.From(new DateTimeOffset(DateTime.SpecifyKind(dateTime, DateTimeKind.Utc)))),
+            DateTimeOffset dateTimeOffset => UtcTimestamp.From(UtcInstant.From(dateTimeOffset)),
             _ => CanonicalTimestamp.TryParseUtc(value.ToString(), out DateTimeOffset parsed)
-                ? parsed.UtcDateTime
+                ? UtcTimestamp.From(UtcInstant.From(parsed))
                 : null,
         };
     }
 }
 
 public sealed record ProjectionStatus(
-    bool IsReady,
-    int SchemaVersion,
-    DateTimeOffset? LastSuccessUtc,
-    DateTimeOffset? SourceWatermarkUtc,
-    long ProjectedProjects,
-    long ProjectedObservations,
-    int ArchivePartitions,
-    string? LastErrorCode)
+    PlainBool IsReady,
+    NonNegativeInt SchemaVersion,
+    UtcTimestamp? LastSuccessUtc,
+    UtcTimestamp? SourceWatermarkUtc,
+    NonNegativeLong ProjectedProjects,
+    NonNegativeLong ProjectedObservations,
+    NonNegativeInt ArchivePartitions,
+    FailureCode? LastErrorCode)
 {
-    public TimeSpan Lag(DateTimeOffset nowUtc) =>
-        LastSuccessUtc is { } lastSuccess ? nowUtc - lastSuccess : TimeSpan.MaxValue;
+    public TimeSpan Lag(UtcTimestamp nowUtc) =>
+        LastSuccessUtc is { } lastSuccess ? nowUtc.Primitive.Value - lastSuccess.Primitive.Value : TimeSpan.MaxValue;
 }
 
 public sealed class AnalyticsReadLease : IDisposable
@@ -100,7 +102,7 @@ public sealed class AnalyticsReadLease : IDisposable
 
     internal DuckDbAnalyticsProjection Owner { get; }
 
-    internal bool IsActive => Volatile.Read(ref _disposed) == 0;
+    internal PlainBool IsActive => PlainBool.From(Volatile.Read(ref _disposed) == 0);
 
     public void Dispose()
     {
@@ -120,38 +122,38 @@ public interface IAnalyticsProjection
         CancellationToken cancellationToken = default,
         AnalyticsReadLease? readLease = null);
 
-    public Task<Result<ProjectionStatus>> RefreshAsync(CancellationToken cancellationToken = default, bool rebuild = false);
+    public Task<Result<ProjectionStatus>> RefreshAsync(CancellationToken cancellationToken = default, PlainBool rebuild = default);
 
     public Task<Result<ProjectionStatus>> GetStatusAsync(CancellationToken cancellationToken = default);
 
     public Task<Result<IReadOnlyList<AnalyticsRow>>> QueryRowsAsync(
-        string sql,
+        NonEmptyString sql,
         IReadOnlyList<AnalyticsParameter> parameters,
-        int maximumRows,
+        PositiveInt maximumRows,
         CancellationToken cancellationToken = default,
         AnalyticsReadLease? readLease = null);
 
-    public Task<Result<long>> StreamRowsAsync(
-        string sql,
+    public Task<Result<NonNegativeLong>> StreamRowsAsync(
+        NonEmptyString sql,
         IReadOnlyList<AnalyticsParameter> parameters,
         Func<DuckDBDataReader, CancellationToken, Task> consume,
         CancellationToken cancellationToken = default,
         AnalyticsReadLease? readLease = null);
 
-    public Task<Result<bool>> CopyParquetAsync(
-        string selectSql,
+    public Task<Result<PlainBool>> CopyParquetAsync(
+        NonEmptyString selectSql,
         IReadOnlyList<AnalyticsParameter> parameters,
-        string destinationPath,
+        FilePathBrand destinationPath,
         CancellationToken cancellationToken = default,
         AnalyticsReadLease? readLease = null);
 
-    public Task<Result<bool>> RebuildAsync(CancellationToken cancellationToken = default);
+    public Task<Result<PlainBool>> RebuildAsync(CancellationToken cancellationToken = default);
 
-    public Task<Result<bool>> ArchiveAsync(CancellationToken cancellationToken = default);
+    public Task<Result<PlainBool>> ArchiveAsync(CancellationToken cancellationToken = default);
 
-    public Task<Result<bool>> MaintainAsync(CancellationToken cancellationToken = default);
+    public Task<Result<PlainBool>> MaintainAsync(CancellationToken cancellationToken = default);
 
-    public Task<Result<bool>> RefreshRollupsAsync(CancellationToken cancellationToken = default);
+    public Task<Result<PlainBool>> RefreshRollupsAsync(CancellationToken cancellationToken = default);
 
-    public Task<Result<bool>> CheckHealthAsync(CancellationToken cancellationToken = default);
+    public Task<Result<PlainBool>> CheckHealthAsync(CancellationToken cancellationToken = default);
 }

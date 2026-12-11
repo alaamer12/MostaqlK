@@ -1,3 +1,5 @@
+using MostaqlK.Types.Primitives;
+
 namespace MostaqlK.Core.Languages;
 
 /// <summary>
@@ -11,30 +13,44 @@ namespace MostaqlK.Core.Languages;
 /// otherwise values round via <see cref="MidpointRounding.AwayFromZero"/>.
 /// </param>
 public readonly record struct DurationUnitScale(
-    decimal Multiplier = 1m,
-    decimal Divisor = 1m,
-    bool RoundCeiling = false)
+    PositiveDecimal Multiplier,
+    PositiveDecimal Divisor,
+    PlainBool RoundCeiling)
 {
+    private static readonly PositiveDecimal OneDecimal = PositiveDecimal.From(PlainDecimal.From(1m));
+
+    /// <summary>Initializes an identity daily scale (<c>1x</c>).</summary>
+    public DurationUnitScale()
+        : this(OneDecimal, OneDecimal, PlainBool.False)
+    {
+    }
+
     /// <summary>Scale converting hours to days using ceiling rounding with a minimum of 1 day.</summary>
-    public static DurationUnitScale Hourly { get; } = new(Multiplier: 1m, Divisor: 24m, RoundCeiling: true);
+    public static DurationUnitScale Hourly { get; } = new(
+        Multiplier: OneDecimal,
+        Divisor: PositiveDecimal.From(PlainDecimal.From(24m)),
+        RoundCeiling: PlainBool.True);
 
     /// <summary>Identity day scale (<c>1x</c>).</summary>
-    public static DurationUnitScale Daily { get; } = new(Multiplier: 1m, Divisor: 1m, RoundCeiling: false);
+    public static DurationUnitScale Daily { get; } = new(
+        Multiplier: OneDecimal,
+        Divisor: OneDecimal,
+        RoundCeiling: PlainBool.False);
 
     /// <summary>Creates a fixed day-multiplier scale (e.g. 7 for weeks, 30 for months, 365 for years).</summary>
-    public static DurationUnitScale FromDays(decimal daysPerUnit) =>
-        new(Multiplier: daysPerUnit, Divisor: 1m, RoundCeiling: false);
+    public static DurationUnitScale FromDays(PositiveDecimal daysPerUnit) =>
+        new(Multiplier: daysPerUnit, Divisor: OneDecimal, RoundCeiling: PlainBool.False);
 
     /// <summary>Converts a parsed positive numeric duration <paramref name="amount"/> into at least 1 day.</summary>
-    public int ConvertToDays(decimal amount)
+    public PositiveInt ConvertToDays(PositiveDecimal amount)
     {
-        decimal effectiveDivisor = Divisor > 0m ? Divisor : 1m;
-        decimal scaled = Multiplier == 1m && effectiveDivisor > 1m
-            ? amount / effectiveDivisor
-            : (amount * Multiplier) / effectiveDivisor;
-        int rounded = RoundCeiling
+        decimal effectiveDivisor = Divisor.Value > 0m ? Divisor.Value : 1m;
+        decimal scaled = Multiplier.Value == 1m && effectiveDivisor > 1m
+            ? amount.Value / effectiveDivisor
+            : (amount.Value * Multiplier.Value) / effectiveDivisor;
+        int rounded = RoundCeiling.Value
             ? (int)Math.Ceiling(scaled)
             : (int)Math.Round(scaled, MidpointRounding.AwayFromZero);
-        return Math.Max(1, rounded);
+        return PositiveInt.From(PlainInt.From(Math.Max(1, rounded)));
     }
 }

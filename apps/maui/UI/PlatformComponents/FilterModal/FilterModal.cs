@@ -2,6 +2,8 @@ using Microsoft.Maui;
 using Microsoft.Maui.Controls.Shapes;
 using Microsoft.Maui.Layouts;
 using MostaqlK.Core.Sources;
+using MostaqlK.Types.Brands;
+using MostaqlK.Types.Primitives;
 using MostaqlK.UI.DesignSystem;
 using MostaqlK.UI.DesignSystem.BrandTokens;
 using MostaqlK.UI.DesignSystem.Tokens;
@@ -220,10 +222,13 @@ public sealed class FilterModal : ContentView
     /// source's stored query string via the descriptor's own parser. The host calls this every time
     /// it shows the unit, so the facets always belong to the currently-active source.
     /// </summary>
-    public void Open(ISourceDescriptor descriptor, string? storedQueryParams)
+    public void Open(ISourceDescriptor descriptor, QueryString? storedQuery)
     {
         _descriptor = descriptor;
-        _passthrough = descriptor.ParseFacetSelection(storedQueryParams);
+        _passthrough = descriptor.ParseFacetSelection(storedQuery)
+            .ToDictionary(
+                kvp => kvp.Key.ToString(),
+                kvp => (IReadOnlyList<string>)kvp.Value.Select(v => v.ToString()).ToList());
         ApplyTheme();
 
         _facetHost.Children.Clear();
@@ -254,7 +259,8 @@ public sealed class FilterModal : ContentView
 
     private void BuildChoiceFacet(FilterFacetSpec facet)
     {
-        var selected = _passthrough.TryGetValue(facet.Key, out var stored)
+        var facetKey = facet.Key.ToString();
+        var selected = _passthrough.TryGetValue(facetKey, out var stored)
             ? new HashSet<string>(stored, StringComparer.Ordinal)
             : new HashSet<string>(StringComparer.Ordinal);
 
@@ -262,43 +268,48 @@ public sealed class FilterModal : ContentView
         var cells = new List<(Button Chip, FilterFacetOption Option)>();
         foreach (var option in facet.Options)
         {
+            var optionValue = option.Value.ToString();
+            var optionLabel = option.LabelAr.Value;
             var chip = new Button
             {
                 // Chip caption is the site's OWN Arabic label, straight from the module's spec data.
-                Text = option.LabelAr,
+                Text = optionLabel,
                 FontFamily = "TajawalMedium",
                 FontSize = 12,
                 Padding = new Thickness(13, 6),
                 BorderWidth = 1,
                 CornerRadius = 8,
                 MinimumHeightRequest = 0,
-                AutomationId = $"FilterModal_Chip_{facet.Key}_{option.Value}",
+                AutomationId = $"FilterModal_Chip_{facetKey}_{optionValue}",
             };
-            SemanticProperties.SetDescription(chip, option.LabelAr);
+            SemanticProperties.SetDescription(chip, optionLabel);
             chip.Clicked += (_, _) =>
             {
-                if (!selected.Remove(option.Value))
+                if (!selected.Remove(optionValue))
                 {
-                    selected.Add(option.Value);
+                    selected.Add(optionValue);
                 }
 
-                PaintChip(chip, selected.Contains(option.Value));
+                PaintChip(chip, selected.Contains(optionValue));
             };
-            PaintChip(chip, selected.Contains(option.Value));
+            PaintChip(chip, selected.Contains(optionValue));
             cells.Add((chip, option));
             chips.Children.Add(chip);
         }
 
         _collectors.Add(target =>
         {
-            var chosen = facet.Options.Where(o => selected.Contains(o.Value)).Select(o => o.Value).ToList();
+            var chosen = facet.Options
+                .Select(o => o.Value.ToString())
+                .Where(selected.Contains)
+                .ToList();
             if (chosen.Count > 0)
             {
-                target[facet.Key] = chosen;
+                target[facetKey] = chosen;
             }
             else
             {
-                target.Remove(facet.Key);
+                target.Remove(facetKey);
             }
         });
         _clearers.Add(() =>
@@ -311,14 +322,15 @@ public sealed class FilterModal : ContentView
         });
 
         var group = new VerticalStackLayout { Spacing = 8 };
-        group.Children.Add(BuildFacetCaption(facet.LabelAr, 12));
+        group.Children.Add(BuildFacetCaption(facet.LabelAr.Value, 12));
         group.Children.Add(chips);
         _facetHost.Children.Add(group);
     }
 
     private void BuildRangeFacet(FilterFacetSpec facet)
     {
-        var parsed = _passthrough.TryGetValue(facet.Key, out var stored) ? stored : Array.Empty<string>();
+        var facetKey = facet.Key.ToString();
+        var parsed = _passthrough.TryGetValue(facetKey, out var stored) ? stored : Array.Empty<string>();
         var initialMin = parsed.Count > 0 ? parsed[0] : string.Empty;
         var initialMax = parsed.Count > 1 ? parsed[1] : string.Empty;
 
@@ -332,7 +344,7 @@ public sealed class FilterModal : ContentView
         row.Children.Add(maxEntry.Box);
 
         var group = new VerticalStackLayout { Spacing = 8 };
-        group.Children.Add(BuildFacetCaption(facet.LabelAr, 12));
+        group.Children.Add(BuildFacetCaption(facet.LabelAr.Value, 12));
         group.Children.Add(row);
         _facetHost.Children.Add(group);
 
@@ -345,11 +357,11 @@ public sealed class FilterModal : ContentView
                 // Both bounds blank → the facet is unset; a one-sided band is not the site's grammar
                 // (capture-manifest §3 always echoes "min,max"), so a partial band is dropped rather
                 // than guessed at (surfaced in the B3 report).
-                target.Remove(facet.Key);
+                target.Remove(facetKey);
                 return;
             }
 
-            target[facet.Key] = new List<string> { min, max };
+            target[facetKey] = new List<string> { min, max };
         });
         _clearers.Add(() =>
         {
@@ -364,7 +376,7 @@ public sealed class FilterModal : ContentView
         // Mockup bounds labels: "{facet caption} الدنيا/القصوى" — the mockup's "الميزانية الدنيا"
         // verbatim pattern, the upper caption its exact parallel. The facet caption itself is the
         // module's own Arabic label, never a UI constant.
-        var caption = BuildFacetCaption($"{facet.LabelAr} {(lower ? "الدنيا" : "القصوى")}", 11);
+        var caption = BuildFacetCaption($"{facet.LabelAr.Value} {(lower ? "الدنيا" : "القصوى")}", 11);
         caption.StyleId = lower ? "min" : "max";
 
         var entry = new AppEntry
@@ -372,14 +384,14 @@ public sealed class FilterModal : ContentView
             Keyboard = Keyboard.Numeric,
             FontFamily = "Tajawal",
             FontSize = 13,
-            Placeholder = lower ? facet.MinDefault ?? string.Empty : facet.MaxDefault ?? string.Empty,
+            Placeholder = lower ? facet.MinDefault?.Value ?? string.Empty : facet.MaxDefault?.Value ?? string.Empty,
             Text = initial,
             // The site's own pricing slider lives in a dir="ltr" island (capture-manifest §3/§4).
             FlowDirection = FlowDirection.LeftToRight,
             TextColor = Ink(1),
             PlaceholderColor = Ink(3),
             BackgroundColor = Colors.Transparent,
-            AutomationId = $"FilterModal_Entry_{facet.Key}_{(lower ? "min" : "max")}",
+            AutomationId = $"FilterModal_Entry_{facet.Key.ToString()}_{(lower ? "min" : "max")}",
         };
 
         var box = new Border

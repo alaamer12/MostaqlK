@@ -1,6 +1,8 @@
 using System.Diagnostics;
 using MostaqlK.Core.Diagnostics;
 using MostaqlK.Core.Platform;
+using MostaqlK.Types.Brands;
+using MostaqlK.Types.Primitives;
 
 namespace MostaqlK.Services.Diagnostics;
 
@@ -19,7 +21,7 @@ public static class ProcessHeartbeat
     public static readonly TimeSpan Interval = TimeSpan.FromMinutes(2);
 
     private static Timer? _timer;
-    private static Func<string>? _stateProvider;
+    private static Func<PlainString>? _stateProvider;
     private static readonly DateTime StartedAt = DateTime.Now;
     private static long _beat;
 
@@ -27,7 +29,7 @@ public static class ProcessHeartbeat
     /// Starts the heartbeat (idempotent). <paramref name="stateProvider"/> adds app-level state to every
     /// line (e.g. background/foreground) and must be cheap and thread-safe.
     /// </summary>
-    public static void Start(Func<string>? stateProvider = null)
+    public static void Start(Func<PlainString>? stateProvider = null)
     {
         _stateProvider = stateProvider;
         if (_timer is not null)
@@ -40,7 +42,7 @@ public static class ProcessHeartbeat
     }
 
     /// <summary>Writes one immediate line tagged with <paramref name="reason"/> (e.g. a lifecycle transition).</summary>
-    public static void Mark(string reason) => Write(reason);
+    public static void Mark(PlainString reason) => Write(reason.Value);
 
     // A3 (radar-iterationcount postmortem): the finalizer flood that FED the dev69 fail-fast was
     // readable in heartbeat.log the whole time (finalizePending 6,138 frozen at death) — nobody
@@ -53,20 +55,23 @@ public static class ProcessHeartbeat
     {
         try
         {
-            var sustaining = FinalizerFloodPolicy.IsSustaining(_previousPending, pending);
-            if (sustaining && !_floodEpisode)
+            if (NonNegativeLong.TryFrom(PlainLong.From(pending), out var currentPending))
             {
-                _floodEpisode = true;
-                InteractionLogger.Mark("Heartbeat.FinalizerFlood", "A",
-                    new { pending, previous = _previousPending, threshold = FinalizerFloodPolicy.Threshold });
-                CrashReporter.ReportHandled("ProcessHeartbeat.FinalizerFlood",
-                    new ApplicationException(
-                        $"Finalizer backlog sustained: {pending} objects pending, previous beat {_previousPending}, drained under 50% in one {Interval} interval"),
-                    new { pending, previous = _previousPending });
-            }
-            else if (FinalizerFloodPolicy.EpisodeOver(pending))
-            {
-                _floodEpisode = false;
+                var sustaining = NonNegativeLong.TryFrom(PlainLong.From(_previousPending), out var previousPending)
+                    && FinalizerFloodPolicy.IsSustaining(previousPending, currentPending).Value;
+                if (sustaining && !_floodEpisode)
+                {
+                    _floodEpisode = true;
+                    InteractionLogger.Mark(PlainString.From("Heartbeat.FinalizerFlood"), PlainString.From("A"), new { pending, previous = _previousPending, threshold = FinalizerFloodPolicy.Threshold.Value });
+                    CrashReporter.ReportHandled(NonEmptyString.From(PlainString.From("ProcessHeartbeat.FinalizerFlood")),
+                        new ApplicationException(
+                            $"Finalizer backlog sustained: {pending} objects pending, previous beat {_previousPending}, drained under 50% in one {Interval} interval"),
+                        new { pending, previous = _previousPending });
+                }
+                else if (FinalizerFloodPolicy.EpisodeOver(currentPending).Value)
+                {
+                    _floodEpisode = false;
+                }
             }
         }
         catch
@@ -88,7 +93,7 @@ public static class ProcessHeartbeat
             string state;
             try
             {
-                state = _stateProvider?.Invoke() ?? "-";
+                state = _stateProvider?.Invoke() is { } provided ? provided.Value : "-";
             }
             catch (Exception ex)
             {

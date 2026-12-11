@@ -3,6 +3,7 @@ using MostaqlK.Features.Projects.Views;
 using MostaqlK.Features.Settings.Views;
 using MostaqlK.Services;
 using MostaqlK.Services.Pipeline;
+using MostaqlK.Types.Primitives;
 
 namespace MostaqlK.UI.TrayIcon;
 
@@ -31,7 +32,7 @@ public enum TrayIconState
 /// </summary>
 /// <param name="Label">Display text for the menu entry.</param>
 /// <param name="Command">Action invoked when the entry is activated.</param>
-public sealed record TrayMenuItem(string Label, Action Command);
+public sealed record TrayMenuItem(PlainString Label, Action Command);
 
 /// <summary>
 /// Windows system-tray icon: current state (mirrored live from the <b>active</b> pipeline's poll
@@ -75,12 +76,12 @@ public class TrayIconService
         _pipeline = pipeline;
         _globalStatus = globalStatus;
 
-        MenuItems.Add(new TrayMenuItem("Open", OnOpen));
-        MenuItems.Add(new TrayMenuItem("Pause / Resume", OnPauseResume));
-        MenuItems.Add(new TrayMenuItem("Check now", OnCheckNow));
-        MenuItems.Add(new TrayMenuItem("Recent notifications", OnRecentNotifications));
-        MenuItems.Add(new TrayMenuItem("Settings", OnSettings));
-        MenuItems.Add(new TrayMenuItem("Quit", OnQuit));
+        MenuItems.Add(new TrayMenuItem(PlainString.From("Open"), OnOpen));
+        MenuItems.Add(new TrayMenuItem(PlainString.From("Pause / Resume"), OnPauseResume));
+        MenuItems.Add(new TrayMenuItem(PlainString.From("Check now"), OnCheckNow));
+        MenuItems.Add(new TrayMenuItem(PlainString.From("Recent notifications"), OnRecentNotifications));
+        MenuItems.Add(new TrayMenuItem(PlainString.From("Settings"), OnSettings));
+        MenuItems.Add(new TrayMenuItem(PlainString.From("Quit"), OnQuit));
 
         // Subscribe to the poll service of the source that is active at construction (the default
         // source at startup — identical to the historical single-source tray). Live cross-source
@@ -121,15 +122,15 @@ public class TrayIconService
         }
 
         var state = TrayIconState.Idle;
-        if (_hookedStatuses.Any(s => s.LastScanFailed))
+        if (_hookedStatuses.Any(s => s.LastScanFailed.Value))
         {
             state = TrayIconState.Error;
         }
-        else if (_hookedStatuses.Any(s => s.IsScanning))
+        else if (_hookedStatuses.Any(s => s.IsScanning.Value))
         {
             state = TrayIconState.Polling;
         }
-        else if (_hookedStatuses.Any(s => s.QueueCount > 0))
+        else if (_hookedStatuses.Any(s => s.QueueCount.Value > 0))
         {
             state = TrayIconState.BacklogDraining;
         }
@@ -150,7 +151,7 @@ public class TrayIconService
             PollServiceStatus.Error => TrayIconState.Error,
             PollServiceStatus.Polling => TrayIconState.Polling,
             PollServiceStatus.BacklogDraining => TrayIconState.BacklogDraining,
-            _ => _pipeline.Queue.Count > 0 ? TrayIconState.BacklogDraining : TrayIconState.Idle,
+            _ => _pipeline.Queue.Count.Value > 0 ? TrayIconState.BacklogDraining : TrayIconState.Idle,
         };
 
         SetState(state);
@@ -197,7 +198,7 @@ public class TrayIconService
     private void OnPauseResume()
     {
         var poll = _pipeline.Poll;
-        poll.SetPaused(!poll.IsPaused);
+        poll.SetPaused(PlainBool.From(!poll.IsPaused.Value));
     }
 
     private void OnCheckNow()

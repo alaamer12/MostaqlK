@@ -24,7 +24,7 @@ internal static class WafMintContract
         "token", "minted", "cookieValue",
     ];
 
-    public static void Verify(Action<string, bool, string?> report, string root)
+    public static void Verify(Action<string, bool, string?> report, string root) // boundary: gate report callback + repo-root path strings
     {
         void check(string name, bool condition, string? detail = null) => report(name, condition, detail);
 
@@ -92,7 +92,7 @@ internal static class WafMintContract
             providerText.Contains("_mint.MintAsync(", StringComparison.Ordinal)
             && providerText.Contains("MostaqlSource.Instance.UserAgent", StringComparison.Ordinal));
         check("the seam carries the user agent, so the platform cannot invent one",
-            providerText.Contains("Task<string?> MintAsync(string url, string cookieName, string userAgent", StringComparison.Ordinal));
+            providerText.Contains("Task<AuthToken?> MintAsync(HttpUrl url, CookieName cookieName, NonEmptyString userAgent", StringComparison.Ordinal));
         if (File.Exists(mintFile))
         {
             var mintText = File.ReadAllText(mintFile);

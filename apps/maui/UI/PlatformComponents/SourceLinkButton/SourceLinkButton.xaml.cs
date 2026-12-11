@@ -85,9 +85,9 @@ public partial class SourceLinkButton : ContentView
         }
 
         var sourceId = _tokens?.CurrentSource ?? SourceId.LegacyDefaultSource;
-        if (registry.TryGet(sourceId, out var descriptor))
+        if (registry.TryGet(sourceId, out var descriptor).Value)
         {
-            LinkLabel.Text = $"عرض في {descriptor.DisplayNameAr}";
+            LinkLabel.Text = $"عرض في {descriptor.DisplayNameAr.Value}";
         }
     }
 }

@@ -1,5 +1,6 @@
 using MostaqlK.Core.Canonical;
 using MostaqlK.Core.Primitives;
+using MostaqlK.Types.Primitives;
 
 namespace MostaqlK.Admin.Contracts;
 
@@ -9,15 +10,27 @@ namespace MostaqlK.Admin.Contracts;
 /// </summary>
 public static class CanonicalLineageMapping
 {
-    public const string Valid = "valid";
-    public const string InferredDrift = "inferred_drift";
-    public const string Unrecoverable = "unrecoverable";
-    public const string Absent = "absent";
+    public static LowercaseString Valid { get; } = LowercaseString.FromNormalized(PlainString.From("valid"));
+    public static LowercaseString InferredDrift { get; } = LowercaseString.FromNormalized(PlainString.From("inferred_drift"));
+    public static LowercaseString Unrecoverable { get; } = LowercaseString.FromNormalized(PlainString.From("unrecoverable"));
+    public static LowercaseString Absent { get; } = LowercaseString.FromNormalized(PlainString.From("absent"));
+
+    private static readonly LowercaseString ExactBudgetShape = LowercaseString.FromNormalized(PlainString.From("exact"));
+    private static readonly LowercaseString RangeBudgetShape = LowercaseString.FromNormalized(PlainString.From("range"));
+    private static readonly LowercaseString HourlyRangeBudgetShape = LowercaseString.FromNormalized(PlainString.From("hourly_range"));
+    private static readonly LowercaseString QualitativeBudgetShape = LowercaseString.FromNormalized(PlainString.From("qualitative"));
+    private static readonly LowercaseString UnsetBudgetShape = LowercaseString.FromNormalized(PlainString.From("unset"));
+
+    private static readonly LowercaseString FixedBillingUnit = LowercaseString.FromNormalized(PlainString.From("fixed"));
+    private static readonly LowercaseString HourlyBillingUnit = LowercaseString.FromNormalized(PlainString.From("hourly"));
+    private static readonly LowercaseString MonthlyBillingUnit = LowercaseString.FromNormalized(PlainString.From("monthly"));
+    private static readonly LowercaseString RecurringBillingUnit = LowercaseString.FromNormalized(PlainString.From("recurring"));
+    private static readonly LowercaseString UnknownBillingUnit = LowercaseString.FromNormalized(PlainString.From("unknown"));
 
     /// <summary>
     /// Converts a <see cref="FieldQualityStatus"/> enum value to its canonical lowercase storage code.
     /// </summary>
-    public static string ToQualityStatusCode(FieldQualityStatus status) => status switch
+    public static LowercaseString ToQualityStatusCode(FieldQualityStatus status) => status switch
     {
         FieldQualityStatus.Valid => Valid,
         FieldQualityStatus.InferredDrift => InferredDrift,
@@ -29,9 +42,9 @@ public static class CanonicalLineageMapping
     /// <summary>
     /// Normalizes a persisted quality-status string to one of the canonical lowercase codes.
     /// </summary>
-    public static string NormalizeQualityStatusCode(string? raw)
+    public static LowercaseString NormalizeQualityStatusCode(PlainString raw)
     {
-        string key = TextNormalization.CanonicalKey(raw);
+        string key = TextNormalization.CanonicalKey(raw).Value;
         return key switch
         {
             "valid" => Valid,
@@ -45,26 +58,26 @@ public static class CanonicalLineageMapping
     /// <summary>
     /// Converts a <see cref="MoneyShape"/> enum value to its canonical lowercase storage code.
     /// </summary>
-    public static string ToBudgetShapeCode(MoneyShape shape) => shape switch
+    public static LowercaseString ToBudgetShapeCode(MoneyShape shape) => shape switch
     {
-        MoneyShape.Exact => "exact",
-        MoneyShape.Range => "range",
-        MoneyShape.HourlyRange => "hourly_range",
-        MoneyShape.Qualitative => "qualitative",
-        MoneyShape.Unset => "unset",
-        _ => "unset",
+        MoneyShape.Exact => ExactBudgetShape,
+        MoneyShape.Range => RangeBudgetShape,
+        MoneyShape.HourlyRange => HourlyRangeBudgetShape,
+        MoneyShape.Qualitative => QualitativeBudgetShape,
+        MoneyShape.Unset => UnsetBudgetShape,
+        _ => UnsetBudgetShape,
     };
 
     /// <summary>
     /// Converts a <see cref="BillingUnit"/> enum value to its canonical lowercase storage code.
     /// </summary>
-    public static string ToBillingUnitCode(BillingUnit unit) => unit switch
+    public static LowercaseString ToBillingUnitCode(BillingUnit unit) => unit switch
     {
-        BillingUnit.Fixed => "fixed",
-        BillingUnit.Hourly => "hourly",
-        BillingUnit.Monthly => "monthly",
-        BillingUnit.Recurring => "recurring",
-        BillingUnit.Unknown => "unknown",
-        _ => "unknown",
+        BillingUnit.Fixed => FixedBillingUnit,
+        BillingUnit.Hourly => HourlyBillingUnit,
+        BillingUnit.Monthly => MonthlyBillingUnit,
+        BillingUnit.Recurring => RecurringBillingUnit,
+        BillingUnit.Unknown => UnknownBillingUnit,
+        _ => UnknownBillingUnit,
     };
 }

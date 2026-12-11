@@ -50,7 +50,7 @@ internal static partial class BugfreeLayerAndGuardGate
     [GeneratedRegex(@"[\u0600-\u06FF]", RegexOptions.CultureInvariant)]
     private static partial Regex ArabicScriptCharacterPattern();
 
-    public static void Verify(Action<string, bool, string?> check, string root)
+    public static void Verify(Action<string, bool, string?> check, string root) // boundary: gate report callback + repo-root path strings
     {
         VerifyCoreLayerHierarchy(check, root);
         VerifyBugfreeGuards(check, root);
@@ -363,13 +363,13 @@ internal static partial class BugfreeLayerAndGuardGate
             invalidRejected && normalized == LanguageTag.From(PlainString.From("ar-eg")),
             normalized.ToString());
 
-        bool openRangeResolved = svc.MatchesVocabulary("أكثر من 5", VocabularyCategory.OpenRangeMarker, LanguageTag.Arabic)
-            && svc.MatchesVocabulary("more than 5", VocabularyCategory.OpenRangeMarker, LanguageTag.English);
-        int? proposalWord = svc.TryResolveProposalWordCount("عرضان", LanguageTag.Arabic);
-        int? durationDays = svc.TryResolveDurationWordDays("أسبوعان", LanguageTag.Arabic);
-        DurationUnitScale monthScale = svc.ResolveDurationUnitScale("3 أشهر", LanguageTag.Arabic);
+        bool openRangeResolved = svc.MatchesVocabulary(PlainString.From("أكثر من 5"), VocabularyCategory.OpenRangeMarker, LanguageTag.Arabic).Value
+            && svc.MatchesVocabulary(PlainString.From("more than 5"), VocabularyCategory.OpenRangeMarker, LanguageTag.English).Value;
+        NonNegativeInt? proposalWord = svc.TryResolveProposalWordCount(PlainString.From("عرضان"), LanguageTag.Arabic);
+        NonNegativeInt? durationDays = svc.TryResolveDurationWordDays(PlainString.From("أسبوعان"), LanguageTag.Arabic);
+        DurationUnitScale monthScale = svc.ResolveDurationUnitScale(PlainString.From("3 أشهر"), LanguageTag.Arabic);
         check("language-tree: LanguageDictionaryService resolves OpenRangeMarker, proposal words, duration words, and scales",
-            openRangeResolved && proposalWord == 2 && durationDays == 14 && monthScale.Multiplier == 30m,
+            openRangeResolved && proposalWord?.Value == 2 && durationDays?.Value == 14 && monthScale.Multiplier.Value == 30m,
             $"openRange={openRangeResolved}, proposalWord={proposalWord}, durationDays={durationDays}, monthMultiplier={monthScale.Multiplier}");
     }
 

@@ -2,13 +2,14 @@ using MostaqlK.Core;
 using MostaqlK.Core.Sources;
 using MostaqlK.Infrastructure.Database;
 using MostaqlK.Services.Diagnostics;
+using MostaqlK.Types.Primitives;
 
 namespace MostaqlK.Services.Pipeline.WorkerPool;
 
 public sealed class WorkerPool
 {
-    public const int MinWorkerCount = 1;
-    public const int MaxWorkerCount = 16;
+    public static PositiveInt MinWorkerCount { get; } = PositiveInt.From(PlainInt.From(1));
+    public static PositiveInt MaxWorkerCount { get; } = PositiveInt.From(PlainInt.From(16));
 
     private readonly DiscoveryQueue _discoveryQueue;
     private readonly IEnrichmentService _enrichmentService;
@@ -26,7 +27,7 @@ public sealed class WorkerPool
     private Task? _backlogHydrationTask;
     private volatile bool _suspended;
 
-    public int WorkerCount { get; private set; } = 3;
+    public PositiveInt WorkerCount { get; private set; } = PositiveInt.From(PlainInt.From(3));
 
     public WorkerPool(
         DiscoveryQueue discoveryQueue,
@@ -50,7 +51,7 @@ public sealed class WorkerPool
         _notificationDispatcher = notificationDispatcher;
     }
 
-    public async Task<Result<bool>> StartAsync(CancellationToken cancellationToken = default)
+    public async Task<Result<PlainBool>> StartAsync(CancellationToken cancellationToken = default)
     {
         try
         {
@@ -58,12 +59,12 @@ public sealed class WorkerPool
             {
                 if (_poolCts is not null)
                 {
-                    return Result<bool>.Ok(false);
+                    return Result<PlainBool>.Ok(PlainBool.False);
                 }
 
                 _poolCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
                 _status.EnsureWorkerCapacity(WorkerCount);
-                for (var i = 0; i < WorkerCount; i++)
+                for (var i = 0; i < WorkerCount.Value; i++)
                 {
                     SpawnWorkerLocked(i, _poolCts.Token);
                 }
@@ -75,11 +76,11 @@ public sealed class WorkerPool
             {
                 try
                 {
-                    await _projectRepository.CleanOldBacklogAsync(30, cancellationToken);
+                    await _projectRepository.CleanOldBacklogAsync(PositiveInt.From(PlainInt.From(30)), cancellationToken);
                 }
                 catch (Exception ex)
                 {
-                    EngineCrashReporter.Report("WorkerPool.CleanOldBacklog", ex);
+                    EngineCrashReporter.Report(PlainString.From("WorkerPool.CleanOldBacklog"), ex);
                 }
 
                 try
@@ -88,20 +89,20 @@ public sealed class WorkerPool
                 }
                 catch (Exception ex)
                 {
-                    EngineCrashReporter.Report("WorkerPool.Maintenance", ex);
+                    EngineCrashReporter.Report(PlainString.From("WorkerPool.Maintenance"), ex);
                 }
             }, cancellationToken);
 
-            return Result<bool>.Ok(true);
+            return Result<PlainBool>.Ok(PlainBool.True);
         }
         catch (OperationCanceledException)
         {
-            return Result<bool>.Ok(true);
+            return Result<PlainBool>.Ok(PlainBool.True);
         }
         catch (Exception ex)
         {
-            EngineCrashReporter.Report("WorkerPool.StartAsync", ex);
-            return Result<bool>.Err(EnrichErrors.Unexpected(new SourceProjectId(_status.Source, 0), ex));
+            EngineCrashReporter.Report(PlainString.From("WorkerPool.StartAsync"), ex);
+            return Result<PlainBool>.Err(EnrichErrors.Unexpected(_status.Source, ex));
         }
     }
 
@@ -110,16 +111,16 @@ public sealed class WorkerPool
         IProjectRepository.BacklogCursor? cursor = null;
         do
         {
-            var page = await _projectRepository.GetBacklogPageAsync(_status.Source, cursor, 100, cancellationToken);
-            if (page.IsError)
+            var page = await _projectRepository.GetBacklogPageAsync(_status.Source, cursor, PositiveInt.From(PlainInt.From(100)), cancellationToken);
+            if (page.IsError.Value)
             {
-                InteractionLogger.Failure("WorkerPool.HydrateBacklog", page.Error, new { Source = _status.Source.ToString() });
+                InteractionLogger.Failure(PlainString.From("WorkerPool.HydrateBacklog"), page.Error, new { Source = _status.Source.ToString() });
                 return;
             }
 
             foreach (var projectId in page.Value.Items)
             {
-                if (_inFlightTracker.TryMarkInFlight(projectId))
+                if (_inFlightTracker.TryMarkInFlight(projectId).Value)
                 {
                     await _discoveryQueue.EnqueueAsync(projectId, cancellationToken);
                     _status.NotifyProjectDiscovered(projectId);
@@ -131,13 +132,13 @@ public sealed class WorkerPool
         } while (cursor is not null);
     }
 
-    public bool IsSuspended => _suspended;
+    public PlainBool IsSuspended => PlainBool.From(_suspended);
 
-    public void SetPaused(bool suspended) => _suspended = suspended;
+    public void SetPaused(PlainBool suspended) => _suspended = suspended.Value;
 
-    public void Reconfigure(int workerCount)
+    public void Reconfigure(PositiveInt workerCount)
     {
-        var count = Math.Clamp(workerCount, MinWorkerCount, MaxWorkerCount);
+        var count = PositiveInt.From(PlainInt.From(Math.Clamp(workerCount.Value, MinWorkerCount.Value, MaxWorkerCount.Value)));
         lock (_workerGate)
         {
             if (count == WorkerCount)
@@ -153,20 +154,21 @@ public sealed class WorkerPool
                 return;
             }
 
-            if (count > WorkerCount)
+            if (count.Value > WorkerCount.Value)
             {
-                for (var i = WorkerCount; i < count; i++)
+                for (var i = WorkerCount.Value; i < count.Value; i++)
                 {
                     if (_stoppingWorkers.TryGetValue(i, out var stopping))
                     {
+                        var capturedIndex = i;
                         _ = stopping.Task.ContinueWith(_ =>
                         {
                             lock (_workerGate)
                             {
-                                _stoppingWorkers.Remove(i);
-                                if (_poolCts is not null && i < WorkerCount && !_workers.ContainsKey(i))
+                                _stoppingWorkers.Remove(capturedIndex);
+                                if (_poolCts is not null && capturedIndex < WorkerCount.Value && !_workers.ContainsKey(capturedIndex))
                                 {
-                                    SpawnWorkerLocked(i, _poolCts.Token);
+                                    SpawnWorkerLocked(capturedIndex, _poolCts.Token);
                                 }
                             }
                         }, CancellationToken.None, TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default);
@@ -179,7 +181,7 @@ public sealed class WorkerPool
             }
             else
             {
-                for (var i = count; i < WorkerCount; i++)
+                for (var i = count.Value; i < WorkerCount.Value; i++)
                 {
                     if (_workers.Remove(i, out var slot))
                     {
@@ -198,7 +200,7 @@ public sealed class WorkerPool
     {
         var stopCts = CancellationTokenSource.CreateLinkedTokenSource(lifetimeToken);
         var worker = new EnrichmentWorker(
-            id,
+            NonNegativeInt.From(PlainInt.From(id)),
             _discoveryQueue,
             _enrichmentService,
             _inFlightTracker,
@@ -207,7 +209,7 @@ public sealed class WorkerPool
             _bidderRepository,
             _status,
             _notificationDispatcher,
-            () => _suspended,
+            () => PlainBool.From(_suspended),
             stopCts.Token,
             lifetimeToken);
         var task = Task.Run(async () =>
@@ -222,7 +224,7 @@ public sealed class WorkerPool
             }
             catch (Exception ex)
             {
-                EngineCrashReporter.Report("WorkerPool.WorkerTask", ex, new { WorkerId = id });
+                EngineCrashReporter.Report(PlainString.From("WorkerPool.WorkerTask"), ex, new { WorkerId = id });
             }
         }, lifetimeToken);
 

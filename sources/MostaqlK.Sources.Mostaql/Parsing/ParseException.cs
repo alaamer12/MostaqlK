@@ -1,3 +1,5 @@
+using MostaqlK.Types.Brands;
+
 namespace MostaqlK.Sources.Mostaql.Parsing;
 
 /// <summary>
@@ -7,11 +9,11 @@ namespace MostaqlK.Sources.Mostaql.Parsing;
 /// </summary>
 public sealed class ParseException : Exception
 {
-    public ParseException(string message) : base(message)
+    public ParseException(DiagnosticMessage message) : base(message.Primitive.Value)
     {
     }
 
-    public ParseException(string message, Exception innerException) : base(message, innerException)
+    public ParseException(DiagnosticMessage message, Exception innerException) : base(message.Primitive.Value, innerException)
     {
     }
 }

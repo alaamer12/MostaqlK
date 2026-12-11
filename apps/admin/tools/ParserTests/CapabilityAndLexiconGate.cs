@@ -50,7 +50,7 @@ internal static partial class CapabilityAndLexiconGate
     /// Runs capability, lexicon, schema-pointer, parity-report, and XML-docstring checks across
     /// all registered source modules and Engine Core directories.
     /// </summary>
-    public static void Verify(Action<string, bool, string?> check, string root)
+    public static void Verify(Action<string, bool, string?> check, string root) // boundary: gate report callback + repo-root path strings
     {
         List<Type> moduleTypes = BrandIconContract.ModuleTypes()
             .OrderBy(t => t.FullName, StringComparer.Ordinal)
@@ -102,21 +102,21 @@ internal static partial class CapabilityAndLexiconGate
                 source.CapabilityManifest.Declarations.Count > 0,
                 $"count={source.CapabilityManifest.Declarations.Count}");
 
-            string? currencyIso = Presence.NullIfBlank(source.CurrencyIsoCode);
+            NonEmptyString? currencyIso = Presence.NullIfBlank(source.CurrencyIsoCode);
             check($"capability-gate: {id} declares a 3-letter CurrencyIsoCode",
-                currencyIso is not null && currencyIso.Length == 3,
-                source.CurrencyIsoCode);
+                currencyIso is not null && currencyIso.Value.Value.Length == 3,
+                source.CurrencyIsoCode.Value);
 
             check($"capability-gate: {id} declares non-blank ExpectedBudgetShape",
-                !Presence.IsBlank(source.ExpectedBudgetShape),
-                source.ExpectedBudgetShape);
+                !Presence.IsBlank(source.ExpectedBudgetShape).Value,
+                source.ExpectedBudgetShape.Value);
 
             check($"capability-gate: {id} provides a non-null Normalizer",
                 source.Normalizer is not null,
                 source.Normalizer?.GetType().Name);
 
             check($"capability-gate: {id} declares a non-blank non-root PrimaryLanguage",
-                !Presence.IsBlank(source.PrimaryLanguage.ToString()) && source.PrimaryLanguage != LanguageTag.Root,
+                !Presence.IsBlank(PlainString.From(source.PrimaryLanguage.ToString())).Value && source.PrimaryLanguage != LanguageTag.Root,
                 source.PrimaryLanguage.ToString());
 
             var blankTerms = new List<string>();
@@ -305,7 +305,7 @@ internal static partial class CapabilityAndLexiconGate
         var labelKeys = new HashSet<LabelKey>();
         foreach (FieldKey field in FieldKey.AllStandardFields)
         {
-            FieldSpec spec = FieldCatalog.Standard(field, 0);
+            FieldSpec spec = FieldCatalog.Standard(field, NonNegativeInt.From(PlainInt.From(0)));
             if (spec.LabelKey is { } fieldLabelKey)
             {
                 labelKeys.Add(fieldLabelKey);
@@ -333,15 +333,15 @@ internal static partial class CapabilityAndLexiconGate
         var unresolved = new List<string>();
         foreach (LabelKey key in labelKeys.OrderBy(static k => k.ToString(), StringComparer.Ordinal))
         {
-            string ar = dictionary.ResolveLabel(key, LanguageTag.Arabic);
-            string en = dictionary.ResolveLabel(key, LanguageTag.English);
+            string ar = dictionary.ResolveLabel(key, LanguageTag.Arabic).Value;
+            string en = dictionary.ResolveLabel(key, LanguageTag.English).Value;
 
-            if (Presence.IsBlank(ar) || string.Equals(ar, key.ToString(), StringComparison.Ordinal))
+            if (Presence.IsBlank(PlainString.From(ar)).Value || string.Equals(ar, key.ToString(), StringComparison.Ordinal))
             {
                 unresolved.Add($"ar:{key.ToString()}");
             }
 
-            if (Presence.IsBlank(en) || string.Equals(en, key.ToString(), StringComparison.Ordinal))
+            if (Presence.IsBlank(PlainString.From(en)).Value || string.Equals(en, key.ToString(), StringComparison.Ordinal))
             {
                 unresolved.Add($"en:{key.ToString()}");
             }

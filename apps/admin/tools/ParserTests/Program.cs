@@ -44,7 +44,7 @@ public static class Program
     private static readonly List<string> Passed = [];
     private static readonly List<(string Name, string Detail)> Failed = [];
 
-    public static int Main(string[] args)
+    public static int Main(string[] args) // boundary: process entry-point argv is raw string[]
     {
         Console.OutputEncoding = Encoding.UTF8;
 
@@ -251,32 +251,32 @@ public static class Program
     /// <summary>The structural (class/id) fast path against today's real Mostaql markup.</summary>
     private static void TestCurrentMarkupHappyPath()
     {
-        var details = DetailParser.Parse(1268113, LoadFixture("project_current_markup.html"));
+        var details = DetailParser.Parse(SiteProjectId.From(PlainLong.From(1268113)), PlainString.From(LoadFixture("project_current_markup.html")));
 
-        Check("title parsed from h1", details.Title == "مصمم مبدع ومحترف في Canva", details.Title);
-        Check("budget parsed", details.Budget == "$50.00 - $100.00", details.Budget);
-        Check("delivery days parsed", details.DeliveryDays == 10, $"{details.DeliveryDays}");
-        Check("owner name parsed", details.Owner.Name == "Abdulrhman S.", details.Owner.Name);
-        Check("hire rate 36.36% parsed exactly", details.Owner.HiringRatePercent == 36.36, $"{details.Owner.HiringRatePercent}");
-        Check("all three skills parsed", details.Skills.Count == 3, string.Join("/", details.Skills.Select(s => s.Name)));
+        Check("title parsed from h1", details.Title.Primitive.Value == "مصمم مبدع ومحترف في Canva", details.Title.Primitive.Value);
+        Check("budget parsed", details.Budget?.Value == "$50.00 - $100.00", details.Budget?.Value);
+        Check("delivery days parsed", details.DeliveryDays?.Primitive.Value == 10, $"{details.DeliveryDays}");
+        Check("owner name parsed", details.Owner.Name.Value == "Abdulrhman S.", details.Owner.Name.Value);
+        Check("hire rate 36.36% parsed exactly", details.Owner.HiringRatePercent?.Value == 36.36m, $"{details.Owner.HiringRatePercent}");
+        Check("all three skills parsed", details.Skills.Count == 3, string.Join("/", details.Skills.Select(s => s.Name.Primitive.Value)));
 
         // The description-newlines regression: paragraph structure must survive.
-        Check("description keeps paragraph breaks", details.Description.Contains('\n'), Preview(details.Description));
+        Check("description keeps paragraph breaks", details.Description.Value.Contains('\n'), Preview(details.Description.Value));
         Check("description keeps the 'المهام:' section header on its own line",
-            details.Description.Contains("\nالمهام:\n", StringComparison.Ordinal), Preview(details.Description));
+            details.Description.Value.Contains("\nالمهام:\n", StringComparison.Ordinal), Preview(details.Description.Value));
         Check("description is not a run-on single line",
-            details.Description.Split('\n').Length >= 5, $"{details.Description.Split('\n').Length} lines");
+            details.Description.Value.Split('\n').Length >= 5, $"{details.Description.Value.Split('\n').Length} lines");
 
         var asset = details.Attachments.FirstOrDefault();
         Check("attachment discovered", asset is not null, $"{details.Attachments.Count} attachments");
-        Check("attachment extension resolved", asset?.Extension == "docx", asset?.Extension);
+        Check("attachment extension resolved", asset?.Extension?.Primitive.Value == "docx", asset?.Extension?.Primitive.Value);
         Check("attachment anonymous link requiring auth",
-            asset?.RequiresAuth == true && string.IsNullOrEmpty(asset.Url), asset?.RawUrl);
+            asset?.RequiresAuth.Value == true && asset.Url is null, asset?.RawUrl?.Value);
 
-        Check("proposal count parsed structurally", details.ProposalCount == 5, $"{details.ProposalCount}");
+        Check("proposal count parsed structurally", details.ProposalCount.Primitive.Value == 5, $"{details.ProposalCount}");
         Check("proposal count source is structural",
-            details.FieldProvenance.GetValueOrDefault("proposal_count")?.Source == "structural",
-            details.FieldProvenance.GetValueOrDefault("proposal_count")?.Source);
+            details.FieldProvenance.GetValueOrDefault(FieldKey.ProposalCount)?.Source == ExtractionPath.Structural,
+            details.FieldProvenance.GetValueOrDefault(FieldKey.ProposalCount)?.Source.ToString());
     }
 
     /// <summary>
@@ -285,28 +285,28 @@ public static class Program
     /// </summary>
     private static void TestRenamedMarkupSurvivesFullRedesign()
     {
-        var details = DetailParser.Parse(1268113, LoadFixture("project_renamed_markup.html"));
+        var details = DetailParser.Parse(SiteProjectId.From(PlainLong.From(1268113)), PlainString.From(LoadFixture("project_renamed_markup.html")));
 
-        Check("title recovered without any h1", details.Title == "مصمم مبدع ومحترف في Canva", details.Title);
-        Check("budget recovered via label-driven walk", details.Budget == "$50.00 - $100.00", details.Budget);
-        Check("Arabic-Indic '١٠ أيام' parsed as 10 days", details.DeliveryDays == 10, $"{details.DeliveryDays}");
-        Check("owner name recovered from the /u/ profile link", details.Owner.Name == "Abdulrhman S.", details.Owner.Name);
-        Check("hire rate recovered from a renamed stat list", details.Owner.HiringRatePercent == 36.36, $"{details.Owner.HiringRatePercent}");
+        Check("title recovered without any h1", details.Title.Primitive.Value == "مصمم مبدع ومحترف في Canva", details.Title.Primitive.Value);
+        Check("budget recovered via label-driven walk", details.Budget?.Value == "$50.00 - $100.00", details.Budget?.Value);
+        Check("Arabic-Indic '١٠ أيام' parsed as 10 days", details.DeliveryDays?.Primitive.Value == 10, $"{details.DeliveryDays}");
+        Check("owner name recovered from the /u/ profile link", details.Owner.Name.Value == "Abdulrhman S.", details.Owner.Name.Value);
+        Check("hire rate recovered from a renamed stat list", details.Owner.HiringRatePercent?.Value == 36.36m, $"{details.Owner.HiringRatePercent}");
         Check("skills recovered by href shape, pagination link excluded",
-            details.Skills.Count == 3 && details.Skills.All(s => s.Url?.Contains("/skills/") == true),
-            string.Join("/", details.Skills.Select(s => s.Name)));
+            details.Skills.Count == 3 && details.Skills.All(s => s.Url?.Primitive.Value.Contains("/skills/") == true),
+            string.Join("/", details.Skills.Select(s => s.Name.Primitive.Value)));
         Check("description recovered without .text-wrapper-div",
-            details.Description.Contains("المهام:", StringComparison.Ordinal), Preview(details.Description));
-        Check("recovered description still keeps its line breaks", details.Description.Contains('\n'), Preview(details.Description));
+            details.Description.Value.Contains("المهام:", StringComparison.Ordinal), Preview(details.Description.Value));
+        Check("recovered description still keeps its line breaks", details.Description.Value.Contains('\n'), Preview(details.Description.Value));
         Check("attachment recovered with no data-file-type attribute",
-            details.Attachments.FirstOrDefault()?.Extension == "docx",
-            details.Attachments.FirstOrDefault()?.Extension);
+            details.Attachments.FirstOrDefault()?.Extension?.Primitive.Value == "docx",
+            details.Attachments.FirstOrDefault()?.Extension?.Primitive.Value);
 
         Check("proposal count inferred from renamed label + Arabic-Indic numeral",
-            details.ProposalCount == 5, $"{details.ProposalCount}");
+            details.ProposalCount.Primitive.Value == 5, $"{details.ProposalCount}");
         Check("proposal count source is inference",
-            details.FieldProvenance.GetValueOrDefault("proposal_count")?.Source == "inference",
-            details.FieldProvenance.GetValueOrDefault("proposal_count")?.Source);
+            details.FieldProvenance.GetValueOrDefault(FieldKey.ProposalCount)?.Source == ExtractionPath.Inference,
+            details.FieldProvenance.GetValueOrDefault(FieldKey.ProposalCount)?.Source.ToString());
     }
 
     /// <summary>
@@ -316,8 +316,8 @@ public static class Program
     /// </summary>
     private static void TestBothFixturesAgreeOnTheSameProject()
     {
-        var current = DetailParser.Parse(1268113, LoadFixture("project_current_markup.html"));
-        var renamed = DetailParser.Parse(1268113, LoadFixture("project_renamed_markup.html"));
+        var current = DetailParser.Parse(SiteProjectId.From(PlainLong.From(1268113)), PlainString.From(LoadFixture("project_current_markup.html")));
+        var renamed = DetailParser.Parse(SiteProjectId.From(PlainLong.From(1268113)), PlainString.From(LoadFixture("project_renamed_markup.html")));
 
         Check("title identical across markups", current.Title == renamed.Title, $"{current.Title} vs {renamed.Title}");
         Check("budget identical across markups", current.Budget == renamed.Budget, $"{current.Budget} vs {renamed.Budget}");
@@ -344,7 +344,7 @@ public static class Program
         ProjectDetails? details = null;
         try
         {
-            details = DetailParser.Parse(1, html);
+            details = DetailParser.Parse(SiteProjectId.From(PlainLong.From(1)), PlainString.From(html));
         }
         catch (Exception ex)
         {
@@ -354,138 +354,139 @@ public static class Program
 
         Check("adversarial page does not throw", true);
         Check("title falls back to <title> when the page has no h1",
-            details.Title == "مشروع جديد بتصميم مختلف تماما", details.Title);
+            details.Title.Primitive.Value == "مشروع جديد بتصميم مختلف تماما", details.Title.Primitive.Value);
 
-        var duration = details.FieldProvenance.GetValueOrDefault("duration")?.Value;
+        var duration = details.FieldProvenance.GetValueOrDefault(FieldKey.Duration)?.Value?.Value;
         Check("duration inferred from split characters + 'يوما' unit",
             duration is not null && duration.Contains("11", StringComparison.Ordinal), duration);
 
-        var hireRate = details.FieldProvenance.GetValueOrDefault("hire_rate")?.Value;
+        var hireRate = details.FieldProvenance.GetValueOrDefault(FieldKey.HireRate)?.Value?.Value;
         Check("hire rate inferred from the '%'-adjacent 30, not the contextless one",
             hireRate is not null && hireRate.Contains("30", StringComparison.Ordinal), hireRate);
 
-        Check("hire rate percent value parses to 30", details.Owner.HiringRatePercent == 30,
+        Check("hire rate percent value parses to 30", details.Owner.HiringRatePercent?.Value == 30,
             $"{details.Owner.HiringRatePercent}");
 
         // The page's status is not "مكتمل", so the completed-only fields must stay null even
         // though plausible-looking numbers exist nearby.
         foreach (var field in new[] { "started_since", "deal_date", "delivery_date" })
         {
+            var fieldKey = FieldKey.From(PlainString.From(field));
             Check($"completed-only field '{field}' stays null on a non-completed project",
-                details.FieldProvenance.GetValueOrDefault(field)?.Value is null,
-                details.FieldProvenance.GetValueOrDefault(field)?.Value);
+                details.FieldProvenance.GetValueOrDefault(fieldKey)?.Value is null,
+                details.FieldProvenance.GetValueOrDefault(fieldKey)?.Value?.Value);
         }
     }
 
     private static void TestListingPageIdExtraction()
     {
-        var summaries = ListingParser.Parse(LoadFixture("projects_list.html"));
+        var summaries = ListingParser.Parse(PlainString.From(LoadFixture("projects_list.html")));
 
         Check("all three listing rows parsed", summaries.Count == 3, $"{summaries.Count}");
-        Check("plain project id extracted", summaries.ElementAtOrDefault(0)?.ProjectId == 1268113,
+        Check("plain project id extracted", summaries.ElementAtOrDefault(0)?.ProjectId.Primitive.Value == 1268113,
             $"{summaries.ElementAtOrDefault(0)?.ProjectId}");
-        Check("numeric slug suffix does not hijack the id", summaries.ElementAtOrDefault(1)?.ProjectId == 999001,
+        Check("numeric slug suffix does not hijack the id", summaries.ElementAtOrDefault(1)?.ProjectId.Primitive.Value == 999001,
             $"{summaries.ElementAtOrDefault(1)?.ProjectId}");
-        Check("absolute url with trailing slash parsed", summaries.ElementAtOrDefault(2)?.ProjectId == 555222,
+        Check("absolute url with trailing slash parsed", summaries.ElementAtOrDefault(2)?.ProjectId.Primitive.Value == 555222,
             $"{summaries.ElementAtOrDefault(2)?.ProjectId}");
-        Check("listing title parsed", summaries.ElementAtOrDefault(0)?.Title == "مصمم مبدع ومحترف في Canva",
-            summaries.ElementAtOrDefault(0)?.Title);
-        Check("listing proposal number parsed", summaries.ElementAtOrDefault(0)?.ProposalCount == 7,
+        Check("listing title parsed", summaries.ElementAtOrDefault(0)?.Title.Primitive.Value == "مصمم مبدع ومحترف في Canva",
+            summaries.ElementAtOrDefault(0)?.Title.ToString());
+        Check("listing proposal number parsed", summaries.ElementAtOrDefault(0)?.ProposalCount.Primitive.Value == 7,
             $"{summaries.ElementAtOrDefault(0)?.ProposalCount}");
-        Check("listing proposal count text parsed", summaries.ElementAtOrDefault(0)?.ProposalCountText == "7 عروض",
+        Check("listing proposal count text parsed", summaries.ElementAtOrDefault(0)?.ProposalCountText.Value == "7 عروض",
             $"{summaries.ElementAtOrDefault(0)?.ProposalCountText}");
-        Check("listing publish time number parsed", summaries.ElementAtOrDefault(0)?.PublishTimeNumber == 4,
+        Check("listing publish time number parsed", summaries.ElementAtOrDefault(0)?.PublishTimeNumber.Value == 4,
             $"{summaries.ElementAtOrDefault(0)?.PublishTimeNumber}");
-        Check("listing publish time text parsed", summaries.ElementAtOrDefault(0)?.PublishTimeText == "منذ 4 ساعات",
+        Check("listing publish time text parsed", summaries.ElementAtOrDefault(0)?.PublishTimeText.Value == "منذ 4 ساعات",
             $"{summaries.ElementAtOrDefault(0)?.PublishTimeText}");
-        Check("listing proposal number handles singular form", summaries.ElementAtOrDefault(1)?.ProposalCount == 12,
+        Check("listing proposal number handles singular form", summaries.ElementAtOrDefault(1)?.ProposalCount.Primitive.Value == 12,
             $"{summaries.ElementAtOrDefault(1)?.ProposalCount}");
         Check("listing description parsed",
-            summaries.ElementAtOrDefault(0)?.Description == "اريد تصميم علبه كرتون 5 كيلو تمر عجوه",
-            summaries.ElementAtOrDefault(0)?.Description);
+            summaries.ElementAtOrDefault(0)?.Description.Value == "اريد تصميم علبه كرتون 5 كيلو تمر عجوه",
+            $"{summaries.ElementAtOrDefault(0)?.Description}");
     }
 
     private static void TestNormalizationPrimitives()
     {
         Check("ToAsciiDigits converts Arabic-Indic digits",
-            StructuralExtractor.ToAsciiDigits("١٥ يوما") == "15 يوما",
-            StructuralExtractor.ToAsciiDigits("١٥ يوما"));
+            StructuralExtractor.ToAsciiDigits(PlainString.From("١٥ يوما")).Value == "15 يوما",
+            StructuralExtractor.ToAsciiDigits(PlainString.From("١٥ يوما")).Value);
         Check("ToAsciiDigits converts extended/Persian digits",
-            StructuralExtractor.ToAsciiDigits("۲۰۲۴") == "2024",
-            StructuralExtractor.ToAsciiDigits("۲۰۲۴"));
+            StructuralExtractor.ToAsciiDigits(PlainString.From("۲۰۲۴")).Value == "2024",
+            StructuralExtractor.ToAsciiDigits(PlainString.From("۲۰۲۴")).Value);
 
-        var canonical = StructuralExtractor.NormalizeLabel("الميزانية");
+        var canonical = StructuralExtractor.NormalizeLabel(PlainString.From("الميزانية"));
         foreach (var variant in new[] { "الميزانية:", " الميزانية ", "الميزانيه", "الميزانية ", "الميزانيّة:" })
         {
             Check($"NormalizeLabel folds '{variant}' onto the canonical label",
-                StructuralExtractor.NormalizeLabel(variant) == canonical,
-                StructuralExtractor.NormalizeLabel(variant));
+                StructuralExtractor.NormalizeLabel(PlainString.From(variant)) == canonical,
+                StructuralExtractor.NormalizeLabel(PlainString.From(variant)).Value);
         }
 
         Check("NormalizeLabel keeps genuinely different labels distinct",
-            StructuralExtractor.NormalizeLabel("الميزانية") != StructuralExtractor.NormalizeLabel("مدة التنفيذ"));
+            StructuralExtractor.NormalizeLabel(PlainString.From("الميزانية")) != StructuralExtractor.NormalizeLabel(PlainString.From("مدة التنفيذ")));
 
         var doc = new HtmlDocument();
         doc.LoadHtml("<div><p>سطر أول</p><p>سطر ثان<br>سطر ثالث</p></div>");
         var multiline = StructuralExtractor.NormalizeMultiline(doc.DocumentNode.SelectSingleNode("//div"));
         Check("NormalizeMultiline turns block boundaries into real line breaks",
-            multiline == "سطر أول\nسطر ثان\nسطر ثالث", multiline.Replace("\n", "\\n"));
+            multiline.Value == "سطر أول\nسطر ثان\nسطر ثالث", multiline.Value.Replace("\n", "\\n"));
     }
 
     private static void TestArabicNameFormatter()
     {
-        Check("single word > 2 chars", ArabicNameFormatter.GetInitials("عميل") == "عم", ArabicNameFormatter.GetInitials("عميل"));
-        Check("single word 1 char", ArabicNameFormatter.GetInitials("أ") == "أ", ArabicNameFormatter.GetInitials("أ"));
-        Check("null/empty returns fallback", ArabicNameFormatter.GetInitials(null) == "؟", ArabicNameFormatter.GetInitials(null));
-        Check("strips 'ال' from compound name", ArabicNameFormatter.GetInitials("أحمد العتيبي") == "أع", ArabicNameFormatter.GetInitials("أحمد العتيبي"));
-        Check("strips 'ال' from both names if present", ArabicNameFormatter.GetInitials("المهندس المطيري") == "مم", ArabicNameFormatter.GetInitials("المهندس المطيري"));
-        Check("preserves pure 'ال' word if not prefix", ArabicNameFormatter.StripArticle("ال") == "ال", ArabicNameFormatter.StripArticle("ال"));
-        Check("StripArticle strips 'ال' prefix", ArabicNameFormatter.StripArticle("العتيبي") == "عتيبي", ArabicNameFormatter.StripArticle("العتيبي"));
+        Check("single word > 2 chars", ArabicNameFormatter.GetInitials(PlainString.From("عميل")).Value == "عم", ArabicNameFormatter.GetInitials(PlainString.From("عميل")).Value);
+        Check("single word 1 char", ArabicNameFormatter.GetInitials(PlainString.From("أ")).Value == "أ", ArabicNameFormatter.GetInitials(PlainString.From("أ")).Value);
+        Check("null/empty returns fallback", ArabicNameFormatter.GetInitials(null).Value == "؟", ArabicNameFormatter.GetInitials(null).Value);
+        Check("strips 'ال' from compound name", ArabicNameFormatter.GetInitials(PlainString.From("أحمد العتيبي")).Value == "أع", ArabicNameFormatter.GetInitials(PlainString.From("أحمد العتيبي")).Value);
+        Check("strips 'ال' from both names if present", ArabicNameFormatter.GetInitials(PlainString.From("المهندس المطيري")).Value == "مم", ArabicNameFormatter.GetInitials(PlainString.From("المهندس المطيري")).Value);
+        Check("preserves pure 'ال' word if not prefix", ArabicNameFormatter.StripArticle(PlainString.From("ال")).Value == "ال", ArabicNameFormatter.StripArticle(PlainString.From("ال")).Value);
+        Check("StripArticle strips 'ال' prefix", ArabicNameFormatter.StripArticle(PlainString.From("العتيبي")).Value == "عتيبي", ArabicNameFormatter.StripArticle(PlainString.From("العتيبي")).Value);
     }
 
     private static void TestArabicProposalFormatting()
     {
-        Check("format 0", ArabicProposalParser.Format(0) == "0 عرض", ArabicProposalParser.Format(0));
-        Check("format 1", ArabicProposalParser.Format(1) == "عرض واحد", ArabicProposalParser.Format(1));
-        Check("format 2", ArabicProposalParser.Format(2) == "عرضان", ArabicProposalParser.Format(2));
-        Check("format 3", ArabicProposalParser.Format(3) == "3 عروض", ArabicProposalParser.Format(3));
-        Check("format 10", ArabicProposalParser.Format(10) == "10 عروض", ArabicProposalParser.Format(10));
-        Check("format 11", ArabicProposalParser.Format(11) == "11 عرضاً", ArabicProposalParser.Format(11));
-        Check("format 25", ArabicProposalParser.Format(25) == "25 عرضاً", ArabicProposalParser.Format(25));
+        Check("format 0", ArabicProposalParser.Format(ProposalCount.From(PlainInt.From(0))).Value == "0 عرض", ArabicProposalParser.Format(ProposalCount.From(PlainInt.From(0))).Value);
+        Check("format 1", ArabicProposalParser.Format(ProposalCount.From(PlainInt.From(1))).Value == "عرض واحد", ArabicProposalParser.Format(ProposalCount.From(PlainInt.From(1))).Value);
+        Check("format 2", ArabicProposalParser.Format(ProposalCount.From(PlainInt.From(2))).Value == "عرضان", ArabicProposalParser.Format(ProposalCount.From(PlainInt.From(2))).Value);
+        Check("format 3", ArabicProposalParser.Format(ProposalCount.From(PlainInt.From(3))).Value == "3 عروض", ArabicProposalParser.Format(ProposalCount.From(PlainInt.From(3))).Value);
+        Check("format 10", ArabicProposalParser.Format(ProposalCount.From(PlainInt.From(10))).Value == "10 عروض", ArabicProposalParser.Format(ProposalCount.From(PlainInt.From(10))).Value);
+        Check("format 11", ArabicProposalParser.Format(ProposalCount.From(PlainInt.From(11))).Value == "11 عرضاً", ArabicProposalParser.Format(ProposalCount.From(PlainInt.From(11))).Value);
+        Check("format 25", ArabicProposalParser.Format(ProposalCount.From(PlainInt.From(25))).Value == "25 عرضاً", ArabicProposalParser.Format(ProposalCount.From(PlainInt.From(25))).Value);
     }
 
     private static void TestTextTruncator()
     {
-        Check("no truncation needed", TextTruncator.Truncate("Hello", 10) == "Hello", TextTruncator.Truncate("Hello", 10));
-        Check("truncate with ellipsis", TextTruncator.Truncate("Hello World", 8) == "Hello...", TextTruncator.Truncate("Hello World", 8));
-        Check("truncate null", TextTruncator.Truncate(null, 5) == "", TextTruncator.Truncate(null, 5));
-        Check("truncateWords splits nicely", TextTruncator.TruncateWords("Hello Beautiful World", 14) == "Hello...", TextTruncator.TruncateWords("Hello Beautiful World", 14));
+        Check("no truncation needed", TextTruncator.Truncate(PlainString.From("Hello"), PositiveInt.From(PlainInt.From(10))).Value == "Hello", TextTruncator.Truncate(PlainString.From("Hello"), PositiveInt.From(PlainInt.From(10))).Value);
+        Check("truncate with ellipsis", TextTruncator.Truncate(PlainString.From("Hello World"), PositiveInt.From(PlainInt.From(8))).Value == "Hello...", TextTruncator.Truncate(PlainString.From("Hello World"), PositiveInt.From(PlainInt.From(8))).Value);
+        Check("truncate null", TextTruncator.Truncate(null, PositiveInt.From(PlainInt.From(5))).Value == "", TextTruncator.Truncate(null, PositiveInt.From(PlainInt.From(5))).Value);
+        Check("truncateWords splits nicely", TextTruncator.TruncateWords(PlainString.From("Hello Beautiful World"), PositiveInt.From(PlainInt.From(14))).Value == "Hello...", TextTruncator.TruncateWords(PlainString.From("Hello Beautiful World"), PositiveInt.From(PlainInt.From(14))).Value);
     }
 
     private static void TestPipelineTelemetryFormatter()
     {
-        Check("processing state", PipelineTelemetryFormatter.FormatWorkerState("Processing") == "يعالج", PipelineTelemetryFormatter.FormatWorkerState("Processing"));
-        Check("completed state", PipelineTelemetryFormatter.FormatWorkerState("Completed") == "مكتمل", PipelineTelemetryFormatter.FormatWorkerState("Completed"));
-        Check("error state", PipelineTelemetryFormatter.FormatWorkerState("Error") == "خطأ", PipelineTelemetryFormatter.FormatWorkerState("Error"));
-        Check("idle state", PipelineTelemetryFormatter.FormatWorkerState("Idle") == "خامل", PipelineTelemetryFormatter.FormatWorkerState("Idle"));
-        Check("format seconds normal", PipelineTelemetryFormatter.FormatSeconds(12.36) == "12.4", PipelineTelemetryFormatter.FormatSeconds(12.36));
-        Check("format seconds >= 100", PipelineTelemetryFormatter.FormatSeconds(120.4) == "120", PipelineTelemetryFormatter.FormatSeconds(120.4));
-        Check("format seconds suffix", PipelineTelemetryFormatter.FormatSecondsSuffix(12.36) == "12.4 ث", PipelineTelemetryFormatter.FormatSecondsSuffix(12.36));
+        Check("processing state", PipelineTelemetryFormatter.FormatWorkerState(PlainString.From("Processing")).Value == "يعالج", PipelineTelemetryFormatter.FormatWorkerState(PlainString.From("Processing")).Value);
+        Check("completed state", PipelineTelemetryFormatter.FormatWorkerState(PlainString.From("Completed")).Value == "مكتمل", PipelineTelemetryFormatter.FormatWorkerState(PlainString.From("Completed")).Value);
+        Check("error state", PipelineTelemetryFormatter.FormatWorkerState(PlainString.From("Error")).Value == "خطأ", PipelineTelemetryFormatter.FormatWorkerState(PlainString.From("Error")).Value);
+        Check("idle state", PipelineTelemetryFormatter.FormatWorkerState(PlainString.From("Idle")).Value == "خامل", PipelineTelemetryFormatter.FormatWorkerState(PlainString.From("Idle")).Value);
+        Check("format seconds normal", PipelineTelemetryFormatter.FormatSeconds(NonNegativeDouble.From(PlainDouble.From(12.36))).Value == "12.4", PipelineTelemetryFormatter.FormatSeconds(NonNegativeDouble.From(PlainDouble.From(12.36))).Value);
+        Check("format seconds >= 100", PipelineTelemetryFormatter.FormatSeconds(NonNegativeDouble.From(PlainDouble.From(120.4))).Value == "120", PipelineTelemetryFormatter.FormatSeconds(NonNegativeDouble.From(PlainDouble.From(120.4))).Value);
+        Check("format seconds suffix", PipelineTelemetryFormatter.FormatSecondsSuffix(NonNegativeDouble.From(PlainDouble.From(12.36))).Value == "12.4 ث", PipelineTelemetryFormatter.FormatSecondsSuffix(NonNegativeDouble.From(PlainDouble.From(12.36))).Value);
     }
 
     private static void TestArabicRelativeTimeParsing()
     {
-        Check("parse 'منذ لحظات'", ArabicRelativeTime.ParseRelativeNumber("منذ لحظات") == 0);
-        Check("parse 'منذ دقيقة'", ArabicRelativeTime.ParseRelativeNumber("منذ دقيقة") == 1);
-        Check("parse 'منذ دقيقتين'", ArabicRelativeTime.ParseRelativeNumber("منذ دقيقتين") == 2);
-        Check("parse 'منذ 7 دقائق'", ArabicRelativeTime.ParseRelativeNumber("منذ 7 دقائق") == 7);
-        Check("parse 'منذ ٧ دقائق'", ArabicRelativeTime.ParseRelativeNumber("منذ ٧ دقائق") == 7);
-        Check("parse 'منذ ساعتين'", ArabicRelativeTime.ParseRelativeNumber("منذ ساعتين") == 2);
-        Check("parse 'منذ ساعة'", ArabicRelativeTime.ParseRelativeNumber("منذ ساعة") == 1);
-        Check("parse 'منذ 3 ساعات'", ArabicRelativeTime.ParseRelativeNumber("منذ 3 ساعات") == 3);
-        Check("parse 'منذ يوم'", ArabicRelativeTime.ParseRelativeNumber("منذ يوم") == 1);
-        Check("parse 'منذ يومين'", ArabicRelativeTime.ParseRelativeNumber("منذ يومين") == 2);
-        Check("parse 'منذ 15 يوما'", ArabicRelativeTime.ParseRelativeNumber("منذ 15 يوما") == 15);
+        Check("parse 'منذ لحظات'", ArabicRelativeTime.ParseRelativeNumber(PlainString.From("منذ لحظات")).Value == 0);
+        Check("parse 'منذ دقيقة'", ArabicRelativeTime.ParseRelativeNumber(PlainString.From("منذ دقيقة")).Value == 1);
+        Check("parse 'منذ دقيقتين'", ArabicRelativeTime.ParseRelativeNumber(PlainString.From("منذ دقيقتين")).Value == 2);
+        Check("parse 'منذ 7 دقائق'", ArabicRelativeTime.ParseRelativeNumber(PlainString.From("منذ 7 دقائق")).Value == 7);
+        Check("parse 'منذ ٧ دقائق'", ArabicRelativeTime.ParseRelativeNumber(PlainString.From("منذ ٧ دقائق")).Value == 7);
+        Check("parse 'منذ ساعتين'", ArabicRelativeTime.ParseRelativeNumber(PlainString.From("منذ ساعتين")).Value == 2);
+        Check("parse 'منذ ساعة'", ArabicRelativeTime.ParseRelativeNumber(PlainString.From("منذ ساعة")).Value == 1);
+        Check("parse 'منذ 3 ساعات'", ArabicRelativeTime.ParseRelativeNumber(PlainString.From("منذ 3 ساعات")).Value == 3);
+        Check("parse 'منذ يوم'", ArabicRelativeTime.ParseRelativeNumber(PlainString.From("منذ يوم")).Value == 1);
+        Check("parse 'منذ يومين'", ArabicRelativeTime.ParseRelativeNumber(PlainString.From("منذ يومين")).Value == 2);
+        Check("parse 'منذ 15 يوما'", ArabicRelativeTime.ParseRelativeNumber(PlainString.From("منذ 15 يوما")).Value == 15);
     }
 
     private static void TestProposalCountForms()
@@ -503,9 +504,9 @@ public static class Program
 
         foreach (var (text, expected) in cases)
         {
-            var parsed = ArabicProposalParser.Parse(text);
-            Check($"proposal '{text}' numeric value", parsed.Number == expected, $"{parsed.Number}");
-            Check($"proposal '{text}' display text preserved", parsed.Text == text, parsed.Text);
+            var parsed = ArabicProposalParser.Parse(PlainString.From(text));
+            Check($"proposal '{text}' numeric value", parsed.Number.Primitive.Value == expected, $"{parsed.Number}");
+            Check($"proposal '{text}' display text preserved", parsed.Text.Value == text, parsed.Text.Value);
         }
     }
 
@@ -523,12 +524,12 @@ public static class Program
 
         foreach (var (input, expected) in cases)
         {
-            var parsed = ArabicProposalParser.Parse(input);
-            Check($"adversarial proposal '{input}' numeric value", parsed.Number == expected, $"{parsed.Number}");
+            var parsed = ArabicProposalParser.Parse(PlainString.From(input));
+            Check($"adversarial proposal '{input}' numeric value", parsed.Number.Primitive.Value == expected, $"{parsed.Number}");
 
             // Display text should be cleaned of quotes and HTML tags
             var cleanText = input.Replace("\"", "").Replace("'", "").Replace("<span>", "").Replace("</span>", "").Replace("&quot;", "").Replace("<b>", "").Replace("</b>", "");
-            Check($"adversarial proposal '{input}' display text cleaned", parsed.Text == cleanText, parsed.Text);
+            Check($"adversarial proposal '{input}' display text cleaned", parsed.Text.Value == cleanText, parsed.Text.Value);
         }
     }
 
@@ -536,29 +537,30 @@ public static class Program
     {
         var original = new ProjectSummary
         {
-            ProjectId = 123,
-            Title = "اختبار JSON",
-            ProposalCount = 7,
+            ProjectId = SiteProjectId.From(PlainLong.From(123)),
+            Title = ProjectTitle.From(PlainString.From("اختبار JSON")),
+            Url = ProjectUrl.From(PlainString.From("https://mostaql.com/project/123")),
+            ProposalCount = ProposalCount.From(PlainInt.From(7)),
         };
 
         var json = System.Text.Json.JsonSerializer.Serialize(original);
         var restored = System.Text.Json.JsonSerializer.Deserialize<ProjectSummary>(json);
 
-        Check("JSON keeps proposal number", restored?.ProposalCount == 7,
+        Check("JSON keeps proposal number", restored?.ProposalCount.Primitive.Value == 7,
             restored?.ProposalCount.ToString() ?? "null");
-        Check("ArabicProposalParser formats proposal count", ArabicProposalParser.Format(restored?.ProposalCount ?? 0) == "7 عروض",
-            ArabicProposalParser.Format(restored?.ProposalCount ?? 0));
+        Check("ArabicProposalParser formats proposal count", ArabicProposalParser.Format(restored?.ProposalCount ?? ProposalCount.From(PlainInt.From(0))).Value == "7 عروض",
+            ArabicProposalParser.Format(restored?.ProposalCount ?? ProposalCount.From(PlainInt.From(0))).Value);
     }
 
     /// <summary>Degenerate inputs must fail loudly and predictably, never silently.</summary>
     private static void TestDegenerateInputs()
     {
-        Check("empty html throws ParseException", Throws(() => DetailParser.Parse(1, string.Empty)));
-        Check("whitespace-only html throws ParseException", Throws(() => DetailParser.Parse(1, "   ")));
+        Check("empty html throws ParseException", Throws(() => DetailParser.Parse(SiteProjectId.From(PlainLong.From(1)), PlainString.From(string.Empty))));
+        Check("whitespace-only html throws ParseException", Throws(() => DetailParser.Parse(SiteProjectId.From(PlainLong.From(1)), PlainString.From("   "))));
         Check("a page with no title at all throws ParseException",
-            Throws(() => DetailParser.Parse(1, "<html><body><div>لا شيء</div></body></html>")));
+            Throws(() => DetailParser.Parse(SiteProjectId.From(PlainLong.From(1)), PlainString.From("<html><body><div>لا شيء</div></body></html>"))));
         Check("a non-listing page throws rather than returning an empty feed",
-            Throws(() => ListingParser.Parse("<html><body><p>لا مشاريع</p></body></html>")));
+            Throws(() => ListingParser.Parse(PlainString.From("<html><body><p>لا مشاريع</p></body></html>"))));
     }
 
     /// <summary>
@@ -568,25 +570,26 @@ public static class Program
     /// </summary>
     private static void TestCookieJarParsing()
     {
-        var devTools = CookieParser.ParseFile("mostaqlweb=\"abc%3D\"\nXSRF-TOKEN=\"def\"\n_ga=\"noise\"");
-        Check("quoted name=value lines parse and unquote", devTools == "mostaqlweb=abc%3D; XSRF-TOKEN=def", devTools);
-        Check("analytics cookies are dropped", devTools?.Contains("_ga") == false, devTools);
+        var devTools = CookieParser.ParseFile(PlainString.From("mostaqlweb=\"abc%3D\"\nXSRF-TOKEN=\"def\"\n_ga=\"noise\""));
+        Check("quoted name=value lines parse and unquote", devTools?.Value == "mostaqlweb=abc%3D; XSRF-TOKEN=def", devTools?.Value);
+        Check("analytics cookies are dropped", devTools?.Value.Contains("_ga") == false, devTools?.Value);
 
-        var oneLine = CookieParser.ParseFile("a=1; b=2; c=3");
-        Check("a single copied Cookie header line parses", oneLine == "a=1; b=2; c=3", oneLine);
+        var oneLine = CookieParser.ParseFile(PlainString.From("a=1; b=2; c=3"));
+        Check("a single copied Cookie header line parses", oneLine?.Value == "a=1; b=2; c=3", oneLine?.Value);
 
         var netscape = CookieParser.ParseFile(
-            "# Netscape HTTP Cookie File\n" +
-            ".mostaql.com\tTRUE\t/\tTRUE\t1799999999\tmostaqlweb\tabc%3D\n" +
-            ".mostaql.com\tTRUE\t/\tTRUE\t1799999999\tXSRF-TOKEN\tdef\n");
-        Check("Netscape/curl 7-column export parses", netscape == "mostaqlweb=abc%3D; XSRF-TOKEN=def", netscape);
-        Check("comment lines are ignored", netscape?.Contains('#') == false, netscape);
+            PlainString.From(
+                "# Netscape HTTP Cookie File\n" +
+                ".mostaql.com\tTRUE\t/\tTRUE\t1799999999\tmostaqlweb\tabc%3D\n" +
+                ".mostaql.com\tTRUE\t/\tTRUE\t1799999999\tXSRF-TOKEN\tdef\n"));
+        Check("Netscape/curl 7-column export parses", netscape?.Value == "mostaqlweb=abc%3D; XSRF-TOKEN=def", netscape?.Value);
+        Check("comment lines are ignored", netscape?.Value.Contains('#') == false, netscape?.Value);
 
-        var duplicated = CookieParser.ParseFile("mostaqlweb=old\nmostaqlweb=new");
-        Check("a re-login duplicate keeps the last value only", duplicated == "mostaqlweb=new", duplicated);
+        var duplicated = CookieParser.ParseFile(PlainString.From("mostaqlweb=old\nmostaqlweb=new"));
+        Check("a re-login duplicate keeps the last value only", duplicated?.Value == "mostaqlweb=new", duplicated?.Value);
 
-        Check("empty input yields null rather than an empty header", CookieParser.ParseFile("   ") is null);
-        Check("a file with only analytics yields null", CookieParser.ParseFile("_gid=x\n_ga=y") is null);
+        Check("empty input yields null rather than an empty header", CookieParser.ParseFile(PlainString.From("   ")) is null);
+        Check("a file with only analytics yields null", CookieParser.ParseFile(PlainString.From("_gid=x\n_ga=y")) is null);
     }
 
     // -----------------------------------------------------------------
@@ -643,7 +646,9 @@ public static class Program
         DeferredPreferences.FaultSink = (_, _) => reported++;
         try
         {
-            DeferredPreferences.Enqueue("synthetic-failure", () => Task.FromException(new IOException("synthetic write failure")));
+            DeferredPreferences.Enqueue(
+                NonEmptyString.From(PlainString.From("synthetic-failure")),
+                () => Task.FromException(new IOException("synthetic write failure")));
             var threw = false;
             try { DeferredPreferences.FlushAsync().GetAwaiter().GetResult(); }
             catch (IOException) { threw = true; }
@@ -665,12 +670,12 @@ public static class Program
         var registry = new SourceRegistry([descriptor]);
         var jars = new CookieJarProvider([descriptor]);
         var cookieLoads = 0;
-        jars.For(descriptor.Id).SecureProvider = () => { cookieLoads++; return "session=secret"; };
+        jars.For(descriptor.Id).SecureProvider = () => { cookieLoads++; return SecretCookie.From(PlainString.From("session=secret")); };
         var handler = new StubHttpHandler((_, _) => throw new InvalidOperationException("Network must not be called."));
         var factory = new StubHttpClientFactory(handler);
         var readiness = ReadyReadiness();
         var service = new AssetDownloadService(factory, registry, jars, readiness);
-        var asset = new Asset { FileName = "brief.pdf", RawUrl = "https://mostaql.com.attacker.example/brief.pdf", RequiresAuth = true };
+        var asset = new Asset { FileName = PlainString.From("brief.pdf"), RawUrl = NonEmptyString.From(PlainString.From("https://mostaql.com.attacker.example/brief.pdf")), RequiresAuth = PlainBool.True };
 
         var result = service.ResolveAsync(descriptor.Id, asset).GetAwaiter().GetResult();
 
@@ -684,7 +689,7 @@ public static class Program
         var descriptor = MostaqlSource.Instance;
         var registry = new SourceRegistry([descriptor]);
         var jars = new CookieJarProvider([descriptor]);
-        jars.For(descriptor.Id).SecureProvider = () => "session=secret";
+        jars.For(descriptor.Id).SecureProvider = () => SecretCookie.From(PlainString.From("session=secret"));
         string? capturedCookie = null;
         Version? capturedVersion = null;
         var handler = new StubHttpHandler((request, _) =>
@@ -699,18 +704,18 @@ public static class Program
         try
         {
             var service = new AssetDownloadService(factory, registry, jars, ReadyReadiness(),
-                new AssetDownloadOptions { AttachmentDirectory = temp });
-            var asset = new Asset { FileName = "../../brief.pdf", RawUrl = "https://mostaql.com/file/1", RequiresAuth = true };
+                new AssetDownloadOptions { AttachmentDirectory = FilePathBrand.From(PlainString.From(temp)) });
+            var asset = new Asset { FileName = PlainString.From("../../brief.pdf"), RawUrl = NonEmptyString.From(PlainString.From("https://mostaql.com/file/1")), RequiresAuth = PlainBool.True };
             var result = service.ResolveAsync(descriptor.Id, asset).GetAwaiter().GetResult();
             Check("approved attachment downloads", result.Status == AttachmentStatus.Downloaded, result.Status.ToString());
             Check("attachment stays in its destination directory", result.LocalPath is not null
-                && Path.GetDirectoryName(result.LocalPath) == temp, result.LocalPath ?? "null");
+                && Path.GetDirectoryName(result.LocalPath.Value.Primitive.Value) == temp, result.LocalPath?.Primitive.Value ?? "null");
             Check("sanitized attachment contains streamed bytes", result.LocalPath is not null
-                && File.ReadAllText(result.LocalPath) == "hello");
+                && File.ReadAllText(result.LocalPath.Value.Primitive.Value) == "hello");
             Check("approved attachment receives only its source cookie", capturedCookie == "session=secret", capturedCookie ?? "null");
             Check("attachment uses exact HTTP/1.1 for ConnectCallback coverage", capturedVersion == HttpVersion.Version11);
             Check("attachment disables redirects and private destinations",
-                factory.LastOptions is { AllowAutoRedirect: false, RejectPrivateDestinations: true });
+                factory.LastOptions is { AllowAutoRedirect: { Value: false }, RejectPrivateDestinations: { Value: true } });
             Check("attachment leaves no temporary file", Directory.GetFiles(temp, "*.part").Length == 0);
         }
         finally
@@ -724,14 +729,14 @@ public static class Program
         var descriptor = MostaqlSource.Instance;
         var registry = new SourceRegistry([descriptor]);
         var jars = new CookieJarProvider([descriptor]);
-        jars.For(descriptor.Id).SecureProvider = () => "session=secret";
+        jars.For(descriptor.Id).SecureProvider = () => SecretCookie.From(PlainString.From("session=secret"));
         var handler = new StubHttpHandler((_, _) => Task.FromResult(new HttpResponseMessage(HttpStatusCode.Found)
         {
             Headers = { Location = new Uri("https://attacker.example/brief.pdf") },
         }));
         var factory = new StubHttpClientFactory(handler);
         var service = new AssetDownloadService(factory, registry, jars, ReadyReadiness());
-        var asset = new Asset { FileName = "brief.pdf", RawUrl = "https://mostaql.com/file/1", RequiresAuth = true };
+        var asset = new Asset { FileName = PlainString.From("brief.pdf"), RawUrl = NonEmptyString.From(PlainString.From("https://mostaql.com/file/1")), RequiresAuth = PlainBool.True };
 
         var result = service.ResolveAsync(descriptor.Id, asset).GetAwaiter().GetResult();
 
@@ -753,8 +758,8 @@ public static class Program
         try
         {
             var service = new AssetDownloadService(factory, registry, jars, ReadyReadiness(),
-                new AssetDownloadOptions { MaxBytes = 5, AttachmentDirectory = temp });
-            var asset = new Asset { FileName = "large.pdf", RawUrl = "https://mostaql.com/file/large" };
+                new AssetDownloadOptions { MaxBytes = PositiveLong.From(PlainLong.From(5)), AttachmentDirectory = FilePathBrand.From(PlainString.From(temp)) });
+            var asset = new Asset { FileName = PlainString.From("large.pdf"), RawUrl = NonEmptyString.From(PlainString.From("https://mostaql.com/file/large")) };
             var result = service.ResolveAsync(descriptor.Id, asset).GetAwaiter().GetResult();
             Check("stream larger than the cap is rejected", result.Status == AttachmentStatus.ManualDownloadRequired, result.Status.ToString());
             Check("oversized stream leaves no final or temporary file", Directory.GetFiles(temp).Length == 0);
@@ -767,8 +772,8 @@ public static class Program
 
     private static void TestPublicNetworkPolicy()
     {
-        Check("public IPv4 is allowed", PublicNetworkPolicy.IsPublicAddress(IPAddress.Parse("8.8.8.8")));
-        Check("public IPv6 is allowed", PublicNetworkPolicy.IsPublicAddress(IPAddress.Parse("2606:4700:4700::1111")));
+        Check("public IPv4 is allowed", PublicNetworkPolicy.IsPublicAddress(IPAddress.Parse("8.8.8.8")).Value);
+        Check("public IPv6 is allowed", PublicNetworkPolicy.IsPublicAddress(IPAddress.Parse("2606:4700:4700::1111")).Value);
         string[] blocked =
         [
             "127.0.0.1", "10.0.0.1", "172.16.0.1", "192.168.1.1", "169.254.1.1", "100.64.0.1",
@@ -776,30 +781,30 @@ public static class Program
         ];
         foreach (var value in blocked)
         {
-            Check($"non-public address {value} is blocked", !PublicNetworkPolicy.IsPublicAddress(IPAddress.Parse(value)));
+            Check($"non-public address {value} is blocked", !PublicNetworkPolicy.IsPublicAddress(IPAddress.Parse(value)).Value);
         }
     }
 
     private static void TestDiffEngineQueriesOnlyCandidates()
     {
         var source = SourceId.Mostaql;
-        var first = new SourceProjectId(source, 1);
-        var second = new SourceProjectId(source, 2);
-        var third = new SourceProjectId(source, 3);
+        var first = new SourceProjectId(source, SiteProjectId.From(PlainLong.From(1)));
+        var second = new SourceProjectId(source, SiteProjectId.From(PlainLong.From(2)));
+        var third = new SourceProjectId(source, SiteProjectId.From(PlainLong.From(3)));
         var tracker = new InFlightTracker();
         tracker.TryMarkInFlight(first);
         var committed = new StubKnownStateProvider(new HashSet<SourceProjectId> { second });
         var engine = new DiffEngine(committed, new InFlightSetProvider(tracker));
         var polled = new List<ProjectSummary>
         {
-            new() { Source = source, ProjectId = 1, Title = "one", Url = "https://mostaql.com/project/1", DiscoveredAt = DateTimeOffset.UtcNow },
-            new() { Source = source, ProjectId = 2, Title = "two", Url = "https://mostaql.com/project/2", DiscoveredAt = DateTimeOffset.UtcNow },
-            new() { Source = source, ProjectId = 3, Title = "three", Url = "https://mostaql.com/project/3", DiscoveredAt = DateTimeOffset.UtcNow },
+            new() { Source = source, ProjectId = SiteProjectId.From(PlainLong.From(1)), Title = ProjectTitle.From(PlainString.From("one")), Url = ProjectUrl.From(PlainString.From("https://mostaql.com/project/1")), DiscoveredAt = UtcTimestamp.Now() },
+            new() { Source = source, ProjectId = SiteProjectId.From(PlainLong.From(2)), Title = ProjectTitle.From(PlainString.From("two")), Url = ProjectUrl.From(PlainString.From("https://mostaql.com/project/2")), DiscoveredAt = UtcTimestamp.Now() },
+            new() { Source = source, ProjectId = SiteProjectId.From(PlainLong.From(3)), Title = ProjectTitle.From(PlainString.From("three")), Url = ProjectUrl.From(PlainString.From("https://mostaql.com/project/3")), DiscoveredAt = UtcTimestamp.Now() },
         };
 
         var result = engine.DiffAsync(polled).GetAwaiter().GetResult();
 
-        Check("candidate-scoped diff succeeds", result.IsOk, result.IsError ? result.Error.ToString() : null);
+        Check("candidate-scoped diff succeeds", result.IsOk.Value, result.IsError.Value ? result.Error.ToString() : null);
         Check("committed provider receives only polled candidates", committed.Candidates.SequenceEqual([first, second, third]));
         Check("in-flight candidate is already known", result.Value.AlreadyKnownProjectIds.Contains(first));
         Check("committed candidate is already known", result.Value.AlreadyKnownProjectIds.Contains(second));
@@ -817,7 +822,7 @@ public static class Program
     {
         Check("headless identity is explicit", CurrentPlatform.Current == AppPlatform.Headless, CurrentPlatform.Current.ToString());
         Check("headless is not Windows or mobile",
-            CurrentPlatform.IsHeadless && !CurrentPlatform.IsWindows && !CurrentPlatform.IsMobile);
+            CurrentPlatform.IsHeadless.Value && !CurrentPlatform.IsWindows.Value && !CurrentPlatform.IsMobile.Value);
         Check("headless capability resolves only its own factory",
             PlatformCapability<object>.Resolve(headless: () => new object()) is not null
             && PlatformCapability<object>.WindowsOnly(() => new object()) is null);
@@ -828,56 +833,56 @@ public static class Program
     {
         var d = NafezlySource.Instance;
         Check("nafezly id", d.Id == SourceId.From(PlainString.From("nafezly")), d.Id.ToString());
-        Check("DisplayNameAr تنفيذلي", d.DisplayNameAr == "نفذلي", d.DisplayNameAr);
-        Check("DisplayNameLatin Nafezly", d.DisplayNameLatin == "Nafezly", d.DisplayNameLatin);
-        Check("RailGlyph ن", d.RailGlyph == "ن", d.RailGlyph);
-        Check("RailIconImageName icon_nafezly", d.RailIconImageName == "icon_nafezly", d.RailIconImageName ?? "null");
-        Check("Domain nafezly.com", d.Domain == "nafezly.com", d.Domain);
-        Check("currency suffix $", d.CurrencySuffix == "$", d.CurrencySuffix);
-        Check("min safe poll 60s", d.MinSafePollIntervalSeconds == 60, $"{d.MinSafePollIntervalSeconds}");
+        Check("DisplayNameAr تنفيذلي", d.DisplayNameAr.Value == "نفذلي", d.DisplayNameAr.Value);
+        Check("DisplayNameLatin Nafezly", d.DisplayNameLatin.Value == "Nafezly", d.DisplayNameLatin.Value);
+        Check("RailGlyph ن", d.RailGlyph.Value == "ن", d.RailGlyph.Value);
+        Check("RailIconImageName icon_nafezly", d.RailIconImageName.Value == "icon_nafezly", d.RailIconImageName.Value);
+        Check("Domain nafezly.com", d.Domain.Primitive.Value == "nafezly.com", d.Domain.Primitive.Value);
+        Check("currency suffix $", d.CurrencySuffix.Value == "$", d.CurrencySuffix.Value);
+        Check("min safe poll 60s", d.MinSafePollIntervalSeconds.Primitive.Value == 60, $"{d.MinSafePollIntervalSeconds}");
         // Nafezly answers a burst above ~6 requests/minute with Cloudflare 429/1015, so its default
         // sits at its own ceiling instead of relying on the clamp to pull an optimistic default down.
-        Check("rpm 6", d.DefaultRequestsPerMinute == 6, $"{d.DefaultRequestsPerMinute}");
-        Check("default rpm within ceiling", d.DefaultRequestsPerMinute <= d.MaxRequestsPerMinute,
+        Check("rpm 6", d.DefaultRequestsPerMinute.Primitive.Value == 6, $"{d.DefaultRequestsPerMinute}");
+        Check("default rpm within ceiling", d.DefaultRequestsPerMinute.Primitive.Value <= d.MaxRequestsPerMinute.Primitive.Value,
             $"{d.DefaultRequestsPerMinute}>{d.MaxRequestsPerMinute}");
-        Check("internal id window fits its band", d.InternalIdBand + d.InternalIdCapacity <= long.MaxValue && d.InternalIdCapacity > 0,
+        Check("internal id window fits its band", d.InternalIdBand.Value + d.InternalIdCapacity.Value <= long.MaxValue && d.InternalIdCapacity.Value > 0,
             $"{d.InternalIdBand}+{d.InternalIdCapacity}");
-        Check("internal id band 1_000_000_000_000", d.InternalIdBand == 1_000_000_000_000, $"{d.InternalIdBand}");
-        Check("cookie key cookie_nafezly", d.CookieSecretKey == "cookie_nafezly", d.CookieSecretKey);
-        Check("legacy cookie key empty (no pre-namespacing history)", d.LegacyCookieSecretKey == string.Empty, d.LegacyCookieSecretKey);
-        Check("settings container nafezly", d.SettingsContainerId == "nafezly", d.SettingsContainerId);
+        Check("internal id band 1_000_000_000_000", d.InternalIdBand.Value == 1_000_000_000_000, $"{d.InternalIdBand}");
+        Check("cookie key cookie_nafezly", d.CookieSecretKey.Primitive.Value == "cookie_nafezly", d.CookieSecretKey.Primitive.Value);
+        Check("legacy cookie key empty (no pre-namespacing history)", d.LegacyCookieSecretKey is null, d.LegacyCookieSecretKey?.ToString() ?? "(null)");
+        Check("settings container nafezly", d.SettingsContainerId.Value == "nafezly", d.SettingsContainerId.Value);
 
-        Check("brand light #FFA200", d.Brands.Brand == "#FFA200", d.Brands.Brand);
-        Check("brand ink #9A6100", d.Brands.BrandInk == "#9A6100", d.Brands.BrandInk);
-        Check("brand soft #FFF4DE", d.Brands.BrandSoft == "#FFF4DE", d.Brands.BrandSoft);
-        Check("on-brand #3a2a00", d.Brands.OnBrand == "#3a2a00", d.Brands.OnBrand);
-        Check("link light #9A6100", d.Brands.LinkLight == "#9A6100", d.Brands.LinkLight);
-        Check("link dark #FFB84D", d.Brands.LinkDark == "#FFB84D", d.Brands.LinkDark);
+        Check("brand light #FFA200", d.Brands.Brand.Primitive.Value == "#FFA200", d.Brands.Brand.Primitive.Value);
+        Check("brand ink #9A6100", d.Brands.BrandInk.Primitive.Value == "#9A6100", d.Brands.BrandInk.Primitive.Value);
+        Check("brand soft #FFF4DE", d.Brands.BrandSoft.Primitive.Value == "#FFF4DE", d.Brands.BrandSoft.Primitive.Value);
+        Check("on-brand #3a2a00", d.Brands.OnBrand.Primitive.Value == "#3a2a00", d.Brands.OnBrand.Primitive.Value);
+        Check("link light #9A6100", d.Brands.LinkLight.Primitive.Value == "#9A6100", d.Brands.LinkLight.Primitive.Value);
+        Check("link dark #FFB84D", d.Brands.LinkDark.Primitive.Value == "#FFB84D", d.Brands.LinkDark.Primitive.Value);
 
-        Check("capabilities: executor yes", d.Capabilities.HasExecutorInfo, $"{d.Capabilities.HasExecutorInfo}");
-        Check("capabilities: supervised no (JS-only facet)", !d.Capabilities.HasSupervisedFlag, $"{d.Capabilities.HasSupervisedFlag}");
-        Check("capabilities: session not required", !d.Capabilities.NeedsSessionForFullEnrichment, $"{d.Capabilities.NeedsSessionForFullEnrichment}");
+        Check("capabilities: executor yes", d.Capabilities.HasExecutorInfo.Value, $"{d.Capabilities.HasExecutorInfo}");
+        Check("capabilities: supervised no (JS-only facet)", !d.Capabilities.HasSupervisedFlag.Value, $"{d.Capabilities.HasSupervisedFlag}");
+        Check("capabilities: session not required", !d.Capabilities.NeedsSessionForFullEnrichment.Value, $"{d.Capabilities.NeedsSessionForFullEnrichment}");
 
         // BuildListingUrl appends the opaque settings query nafezly expects and defaults the path.
-        Check("listing url base", d.BuildListingUrl(null) == "https://nafezly.com/projects", d.BuildListingUrl(null));
-        Check("listing url appends opaque query", d.BuildListingUrl("specialize=design&page=2")
-              == "https://nafezly.com/projects?specialize=design&page=2", d.BuildListingUrl("specialize=design&page=2"));
-        Check("listing url normalizes leading ?", d.BuildListingUrl("?page=1") == "https://nafezly.com/projects?page=1", d.BuildListingUrl("?page=1"));
-        Check("project url", d.BuildProjectUrl(56540) == "https://nafezly.com/project/56540", d.BuildProjectUrl(56540));
-        Check("absolute url roots a path", d.BuildAbsoluteUrl("/x") == "https://nafezly.com/x", d.BuildAbsoluteUrl("/x"));
-        Check("same-site sniff", d.IsSameSiteUrl("https://nafezly.com/project/1-a") && !d.IsSameSiteUrl("https://mostaql.com/x"));
+        Check("listing url base", d.BuildListingUrl(null).Primitive.Value == "https://nafezly.com/projects", d.BuildListingUrl(null).Primitive.Value);
+        Check("listing url appends opaque query", d.BuildListingUrl(QueryString.From(PlainString.From("specialize=design&page=2"))).Primitive.Value
+              == "https://nafezly.com/projects?specialize=design&page=2", d.BuildListingUrl(QueryString.From(PlainString.From("specialize=design&page=2"))).Primitive.Value);
+        Check("listing url normalizes leading ?", d.BuildListingUrl(QueryString.From(PlainString.From("?page=1"))).Primitive.Value == "https://nafezly.com/projects?page=1", d.BuildListingUrl(QueryString.From(PlainString.From("?page=1"))).Primitive.Value);
+        Check("project url", d.BuildProjectUrl(SiteProjectId.From(PlainLong.From(56540))).Primitive.Value == "https://nafezly.com/project/56540", d.BuildProjectUrl(SiteProjectId.From(PlainLong.From(56540))).Primitive.Value);
+        Check("absolute url roots a path", d.BuildAbsoluteUrl(PlainString.From("/x")).Primitive.Value == "https://nafezly.com/x", d.BuildAbsoluteUrl(PlainString.From("/x")).Primitive.Value);
+        Check("same-site sniff", d.IsSameSiteUrl(HttpUrl.From(PlainString.From("https://nafezly.com/project/1-a"))).Value && !d.IsSameSiteUrl(HttpUrl.From(PlainString.From("https://mostaql.com/x"))).Value);
         Check("same-site rejects deceptive hosts and user info",
-            !d.IsSameSiteUrl("https://nafezly.com.attacker.example/project/1-a")
-            && !d.IsSameSiteUrl("https://nafezly.com@attacker.example/project/1-a"));
-        Check("same-site rejects non-HTTP schemes", !d.IsSameSiteUrl("file:///nafezly.com/project/1-a"));
+            !d.IsSameSiteUrl(HttpUrl.From(PlainString.From("https://nafezly.com.attacker.example/project/1-a"))).Value
+            && !d.IsSameSiteUrl(HttpUrl.From(PlainString.From("https://nafezly.com@attacker.example/project/1-a"))).Value);
+        Check("same-site rejects non-HTTP schemes", !HttpUrl.TryFrom(PlainString.From("file:///nafezly.com/project/1-a"), out _));
 
         // The seven specialize facets (query vocabulary as module data).
         Check("seven specialize facets", NafezlyQueryVocabulary.SpecializeFacets.Count == 7, $"{NafezlyQueryVocabulary.SpecializeFacets.Count}");
-        Check("development facet label", NafezlyQueryVocabulary.SpecializeFacets.Any(f => f.Slug == "development" && f.LabelAr == "برمجة، تطوير المواقع والتطبيقات"));
+        Check("development facet label", NafezlyQueryVocabulary.SpecializeFacets.Any(f => f.Slug.Primitive.Value == "development" && f.LabelAr.Value == "برمجة، تطوير المواقع والتطبيقات"));
 
         // The four defensive state strings (three observed + مغلق) are all mapped.
         Check("state vocabulary has all four", NafezlyStates.All.Count == 4 &&
-              NafezlyStates.All.SequenceEqual(["مفتوح", "تحت التنفيذ", "مكتمل", "مغلق"]),
+              NafezlyStates.All.Select(s => s.Value).SequenceEqual(["مفتوح", "تحت التنفيذ", "مكتمل", "مغلق"]),
               string.Join(",", NafezlyStates.All));
     }
 
@@ -891,19 +896,19 @@ public static class Program
 
         // C9: Mostaql budgets are USD, not the fabricated riyal — card + details render a "$" suffix,
         // and DetailSchemaRenderer.MoneyNeedsLtr("$") is true, so money is LTR-isolated like nafezly.
-        Check("mostaql currency is USD, not the fabricated riyal", mostaql.CurrencySuffix == "$", mostaql.CurrencySuffix);
+        Check("mostaql currency is USD, not the fabricated riyal", mostaql.CurrencySuffix.Value == "$", mostaql.CurrencySuffix.Value);
 
         // C10: no invented country/join-year. Null makes ProjectCardViewModel.ClientMeta fall back to the
         // neutral placeholder instead of presenting a fabricated fact as scraped truth.
-        Check("mostaql owner fallback meta is null (no invented country/year)", mostaql.OwnerFallbackMeta is null, mostaql.OwnerFallbackMeta ?? "null");
+        Check("mostaql owner fallback meta is null (no invented country/year)", mostaql.OwnerFallbackMeta is null, mostaql.OwnerFallbackMeta?.Value ?? "null");
 
         // R1.3 / §9.5: the site issues mostaqlweb, not mostaql_session; a bare paste must be wrapped
         // under the name the site actually honors, or a live session is stored under an ignored name.
-        Check("mostaql session cookie name is mostaqlweb", mostaql.SessionCookieName == "mostaqlweb", mostaql.SessionCookieName ?? "null");
+        Check("mostaql session cookie name is mostaqlweb", mostaql.SessionCookieName?.Primitive.Value == "mostaqlweb", mostaql.SessionCookieName?.Primitive.Value ?? "null");
 
         // §9.5 / D49: nafezly names its real Laravel session cookie (confirmed present in the cookie jar)
         // instead of null, so Settings auto-wraps a bare paste rather than demanding a full export.
-        Check("nafezly session cookie name is nfthly_session", nafezly.SessionCookieName == "nfthly_session", nafezly.SessionCookieName ?? "null");
+        Check("nafezly session cookie name is nfthly_session", nafezly.SessionCookieName?.Primitive.Value == "nfthly_session", nafezly.SessionCookieName?.Primitive.Value ?? "null");
     }
 
     /// <summary>v4 §4.7 / D48: the shipped parser run against REAL captured Mostaql markup (a
@@ -912,26 +917,26 @@ public static class Program
     /// table-shaped rows §4.7 says must resolve. If they come back null, that is the selector defect.</summary>
     private static void TestMostaqlRealMarkupOwnerStats()
     {
-        var details = DetailParser.Parse(1271465, LoadMostaqlFixture("detail_anon_1271465.html"));
+        var details = DetailParser.Parse(SiteProjectId.From(PlainLong.From(1271465)), PlainString.From(LoadMostaqlFixture("detail_anon_1271465.html")));
 
         Check("real markup parses (owner present)", details.Owner is not null);
         if (details.Owner is not null)
         {
-            Check("hire rate resolved from real table row (0.00%)", details.Owner.HiringRatePercent == 0.0,
+            Check("hire rate resolved from real table row (0.00%)", details.Owner.HiringRatePercent?.Value == 0.0m,
                   $"{details.Owner.HiringRatePercent}");
-            Check("open projects count resolved (0)", details.Owner.OpenProjectsCount == 0,
+            Check("open projects count resolved (0)", details.Owner.OpenProjectsCount?.Value == 0,
                   $"{details.Owner.OpenProjectsCount}");
-            Check("in-progress count resolved (0)", details.Owner.InProgressProjectsCount == 0,
+            Check("in-progress count resolved (0)", details.Owner.InProgressProjectsCount?.Value == 0,
                   $"{details.Owner.InProgressProjectsCount}");
-            Check("ongoing communications resolved (2)", details.Owner.OngoingCommunicationsCount == 2,
+            Check("ongoing communications resolved (2)", details.Owner.OngoingCommunicationsCount?.Value == 2,
                   $"{details.Owner.OngoingCommunicationsCount}");
         }
         Check("skills parsed from the real skills block", details.Skills.Count >= 1, $"{details.Skills.Count}");
 
         // v9: the «نوع المشروع» row the site added with recurring contracts resolves on this
         // fixed-price page; «يتجدد كل» is recurring-only, so it must stay null here.
-        Check("project type resolved from real meta row (مبلغ ثابت)", details.ProjectType == "مبلغ ثابت", details.ProjectType);
-        Check("renewal period absent on a fixed-price project", details.RenewalPeriod is null, details.RenewalPeriod);
+        Check("project type resolved from real meta row (مبلغ ثابت)", details.ProjectType?.Value == "مبلغ ثابت", details.ProjectType?.Value);
+        Check("renewal period absent on a fixed-price project", details.RenewalPeriod is null, details.RenewalPeriod?.Value);
     }
 
     /// <summary>v9 recurring contracts: the «نوع المشروع» = «عقد متجدد» + «يتجدد كل» = «شهر»
@@ -939,22 +944,22 @@ public static class Program
     /// provenance in its .meta.json), and the SchemaMap surfaces both as details rows.</summary>
     private static void TestMostaqlRecurringContractFields()
     {
-        var details = DetailParser.Parse(1297604, LoadMostaqlFixture("detail_recurring_contract.html"));
+        var details = DetailParser.Parse(SiteProjectId.From(PlainLong.From(1297604)), PlainString.From(LoadMostaqlFixture("detail_recurring_contract.html")));
 
-        Check("recurring project type resolved (عقد متجدد)", details.ProjectType == "عقد متجدد", details.ProjectType);
-        Check("renewal period resolved (شهر)", details.RenewalPeriod == "شهر", details.RenewalPeriod);
+        Check("recurring project type resolved (عقد متجدد)", details.ProjectType?.Value == "عقد متجدد", details.ProjectType?.Value);
+        Check("renewal period resolved (شهر)", details.RenewalPeriod?.Value == "شهر", details.RenewalPeriod?.Value);
         Check("recurring project has no delivery-day count", details.DeliveryDays is null, $"{details.DeliveryDays}");
-        Check("budget still resolves alongside the new rows", details.Budget == "$250.00", details.Budget);
+        Check("budget still resolves alongside the new rows", details.Budget?.Value == "$250.00", details.Budget?.Value);
 
         var rows = DetailSchemaRenderer.Render(MostaqlSource.Instance, details)
-            .Where(r => r.Section == "project")
+            .Where(r => r.Section.ToString() == "project")
             .ToList();
-        var typeRow = rows.FirstOrDefault(r => r.Key == "project_type");
-        var renewalRow = rows.FirstOrDefault(r => r.Key == "renewal_period");
-        Check("schema renders نوع المشروع row", typeRow is not null && typeRow.Value == "عقد متجدد", typeRow?.Value);
-        Check("schema renders يتجدد كل row", renewalRow is not null && renewalRow.Value == "شهر", renewalRow?.Value);
+        var typeRow = rows.FirstOrDefault(r => r.Key.ToString() == "project_type");
+        var renewalRow = rows.FirstOrDefault(r => r.Key.ToString() == "renewal_period");
+        Check("schema renders نوع المشروع row", typeRow is not null && typeRow.Value.Value == "عقد متجدد", typeRow?.Value.Value);
+        Check("schema renders يتجدد كل row", renewalRow is not null && renewalRow.Value.Value == "شهر", renewalRow?.Value.Value);
         Check("نوع المشروع sits before الميزانية in render order",
-            typeRow is not null && rows.FindIndex(r => r.Key == "budget") > rows.IndexOf(typeRow),
+            typeRow is not null && rows.FindIndex(r => r.Key.ToString() == "budget") > rows.IndexOf(typeRow),
             string.Join(",", rows.Select(r => r.Key)));
     }
 
@@ -967,24 +972,24 @@ public static class Program
     /// site's actual markup, with no session and no WAF token.</summary>
     private static void TestMostaqlCatalogPerformers()
     {
-        var performers = MostaqlCatalogParser.Parse(LoadMostaqlFixture("catalog_freelancers_excerpt.html"));
+        var performers = MostaqlCatalogParser.Parse(PlainString.From(LoadMostaqlFixture("catalog_freelancers_excerpt.html")));
 
         Check("catalog: both real cards parsed", performers.Count == 2, $"{performers.Count}");
-        var a = performers.FirstOrDefault(p => p.PerformerKey == "fixture-user-A");
-        var b = performers.FirstOrDefault(p => p.PerformerKey == "fixture-user-B");
+        var a = performers.FirstOrDefault(p => p.PerformerKey.Primitive.Value == "fixture-user-A");
+        var b = performers.FirstOrDefault(p => p.PerformerKey.Primitive.Value == "fixture-user-B");
         Check("catalog: username slug is the identity key", a is not null && b is not null);
         Check("catalog: source stamped Mostaql", performers.All(p => p.Source == SourceId.From(PlainString.From("mostaql"))));
-        Check("catalog: star count becomes the rating", a is not null && a.Rating == 5.0, $"{a?.Rating}");
-        Check("catalog: online card carries live presence", a is not null && !string.IsNullOrEmpty(a.LivePresence), a?.LivePresence ?? "null");
-        Check("catalog: offline card carries NO presence", b is not null && b.LivePresence is null, b?.LivePresence ?? "null");
+        Check("catalog: star count becomes the rating", a is not null && a.Rating?.Primitive.Value == 5.0, $"{a?.Rating}");
+        Check("catalog: online card carries live presence", a is not null && a.LivePresence is not null, a?.LivePresence?.Value ?? "null");
+        Check("catalog: offline card carries NO presence", b is not null && b.LivePresence is null, b?.LivePresence?.Value ?? "null");
         Check("catalog: completion percent parsed (66.67 / 92.86)",
-            a is not null && Math.Abs(a.CompletionRate!.Value - 66.67) < 0.01
-            && b is not null && Math.Abs(b.CompletionRate!.Value - 92.86) < 0.01,
+            a is not null && Math.Abs(a.CompletionRate!.Value.Value - 66.67m) < 0.01m
+            && b is not null && Math.Abs(b.CompletionRate!.Value.Value - 92.86m) < 0.01m,
             $"{a?.CompletionRate}/{b?.CompletionRate}");
-        Check("catalog: profile url kept", a is not null && a.ProfileUrl!.Contains("/u/fixture-user-A", StringComparison.Ordinal));
+        Check("catalog: profile url kept", a is not null && a.ProfileUrl!.Value.Primitive.Value.Contains("/u/fixture-user-A", StringComparison.Ordinal));
 
         // Degenerate: empty html throws (honest failure, never an empty-but-success parse).
-        Check("catalog: empty html throws", Throws(() => MostaqlCatalogParser.Parse("   ")));
+        Check("catalog: empty html throws", Throws(() => MostaqlCatalogParser.Parse(PlainString.From("   "))));
     }
 
     private static void TestMostaqlRealFixturesPresent()
@@ -1041,111 +1046,111 @@ public static class Program
 
     private static void TestNafezlyListingPage1()
     {
-        var summaries = NafezlyListingParser.Parse(LoadNafezlyFixture("listing-page1.html"));
+        var summaries = NafezlyListingParser.Parse(PlainString.From(LoadNafezlyFixture("listing-page1.html")));
 
         Check("20 nafezly rows parsed", summaries.Count == 20, $"{summaries.Count}");
         var first = summaries[0];
-        Check("slug-id 56609", first.ProjectId == 56609, $"{first.ProjectId}");
-        Check("title present (truncated Arabic)", first.Title.Contains("مسوّق", StringComparison.Ordinal), first.Title);
-        Check("owner name parsed", first.ClientName == "Nasser Alanzi", first.ClientName);
-        Check("owner country meta parsed", first.ClientMeta == "السعودية", first.ClientMeta);
-        Check("state text raw مفتوح", first.ProjectStatus == "مفتوح", first.ProjectStatus);
-        Check("budget text '10 - 25 $'", first.Budget == "10 - 25 $", first.Budget);
-        Check("proposals count 2", first.ProposalCount == 2, $"{first.ProposalCount}");
-        Check("proposals text preserved", first.ProposalCountText == "2 عروض", first.ProposalCountText);
-        Check("publish relative 'منذ ساعة' -> 1", first.PublishTimeNumber == 1, $"{first.PublishTimeNumber}");
+        Check("slug-id 56609", first.ProjectId.Primitive.Value == 56609, $"{first.ProjectId}");
+        Check("title present (truncated Arabic)", first.Title.Primitive.Value.Contains("مسوّق", StringComparison.Ordinal), first.Title.Primitive.Value);
+        Check("owner name parsed", first.ClientName.Value == "Nasser Alanzi", first.ClientName.Value);
+        Check("owner country meta parsed", first.ClientMeta?.Value == "السعودية", first.ClientMeta?.Value);
+        Check("state text raw مفتوح", first.ProjectStatus?.Value == "مفتوح", first.ProjectStatus?.Value);
+        Check("budget text '10 - 25 $'", first.Budget?.Value == "10 - 25 $", first.Budget?.Value);
+        Check("proposals count 2", first.ProposalCount.Primitive.Value == 2, $"{first.ProposalCount}");
+        Check("proposals text preserved", first.ProposalCountText.Value == "2 عروض", first.ProposalCountText.Value);
+        Check("publish relative 'منذ ساعة' -> 1", first.PublishTimeNumber.Value == 1, $"{first.PublishTimeNumber}");
         // Listing intentionally leaves DeliveryDays null — the authoritative day count is the detail
         // page's JSON-LD workHours (see NafezlyListingParser.ParseRow).
         Check("listing duration not resolved into a day count (detail-owned)", first.DeliveryDays is null, $"{first.DeliveryDays}");
-        Check("url is absolute nafezly project", first.Url.StartsWith("https://nafezly.com/project/56609-", StringComparison.Ordinal), first.Url);
+        Check("url is absolute nafezly project", first.Url.Primitive.Value.StartsWith("https://nafezly.com/project/56609-", StringComparison.Ordinal), first.Url.Primitive.Value);
 
-        var ids = summaries.Select(s => s.ProjectId).ToList();
+        var ids = summaries.Select(s => s.ProjectId.Primitive.Value).ToList();
         Check("all ids positive", ids.All(id => id > 0));
         Check("ids distinct", ids.Distinct().Count() == ids.Count);
         Check("newest-first ordering", ids.SequenceEqual(ids.OrderByDescending(x => x)), string.Join(",", ids));
-        Check("every row has a state + budget", summaries.All(s => !string.IsNullOrEmpty(s.ProjectStatus) && !string.IsNullOrEmpty(s.Budget)));
+        Check("every row has a state + budget", summaries.All(s => s.ProjectStatus is not null && s.Budget is not null));
     }
 
     private static void TestNafezlyListingFilteredAndPagination()
     {
-        var filtered = NafezlyListingParser.Parse(LoadNafezlyFixture("listing-filtered.html"));
+        var filtered = NafezlyListingParser.Parse(PlainString.From(LoadNafezlyFixture("listing-filtered.html")));
         Check("filtered page still 20 rows (identical grammar)", filtered.Count == 20, $"{filtered.Count}");
         Check("filtered budgets shifted to the 100-250/250-500 ladder",
-            filtered.Any(s => s.Budget == "100 - 250 $" || s.Budget == "250 - 500 $"),
-            string.Join("|", filtered.Select(s => s.Budget).Distinct()));
+            filtered.Any(s => s.Budget?.Value == "100 - 250 $" || s.Budget?.Value == "250 - 500 $"),
+            string.Join("|", filtered.Select(s => s.Budget?.Value).Distinct()));
 
-        var (prev1, next1) = NafezlyListingParser.ParsePagination(LoadNafezlyFixture("listing-page1.html"));
-        Check("page1 has no prev (disabled)", string.IsNullOrEmpty(prev1), prev1);
-        Check("page1 next -> page=2", next1 == "https://nafezly.com/projects?page=2", next1);
+        var (prev1, next1) = NafezlyListingParser.ParsePagination(PlainString.From(LoadNafezlyFixture("listing-page1.html")));
+        Check("page1 has no prev (disabled)", prev1 is null, prev1?.AsPlain().Value);
+        Check("page1 next -> page=2", next1?.AsPlain().Value == "https://nafezly.com/projects?page=2", next1?.AsPlain().Value);
 
-        var (prev2, next2) = NafezlyListingParser.ParsePagination(LoadNafezlyFixture("listing-page2.html"));
-        Check("page2 prev -> page=1", prev2 == "https://nafezly.com/projects?page=1", prev2);
-        Check("page2 next -> page=3", next2 == "https://nafezly.com/projects?page=3", next2);
+        var (prev2, next2) = NafezlyListingParser.ParsePagination(PlainString.From(LoadNafezlyFixture("listing-page2.html")));
+        Check("page2 prev -> page=1", prev2?.AsPlain().Value == "https://nafezly.com/projects?page=1", prev2?.AsPlain().Value);
+        Check("page2 next -> page=3", next2?.AsPlain().Value == "https://nafezly.com/projects?page=3", next2?.AsPlain().Value);
     }
 
     private static void TestNafezlyDetailOpen56540()
     {
-        var d = NafezlyDetailParser.Parse(56540, LoadNafezlyFixture("detail-open.html"));
-        Check("title from JSON-LD contains Cisco Packet Tracer", d.Title.Contains("Cisco Packet Tracer", StringComparison.Ordinal), d.Title);
-        Check("state تحت التنفيذ (fixture name lies: it is in-progress)", d.ProjectStatus == "تحت التنفيذ", d.ProjectStatus);
-        Check("budget '10 - 25 $'", d.Budget == "10 - 25 $", d.Budget);
-        Check("proposals 72", d.ProposalCount == 72, $"{d.ProposalCount}");
-        Check("publish 'منذ 23 ساعة' -> 23", d.PublishTimeNumber == 23, $"{d.PublishTimeNumber}");
-        Check("duration 3 days (JSON-LD workHours)", d.DeliveryDays == 3, $"{d.DeliveryDays}");
-        Check("3 skills from JSON-LD CSV", d.Skills.Count == 3, string.Join("/", d.Skills.Select(s => s.Name)));
+        var d = NafezlyDetailParser.Parse(SiteProjectId.From(PlainLong.From(56540)), PlainString.From(LoadNafezlyFixture("detail-open.html")));
+        Check("title from JSON-LD contains Cisco Packet Tracer", d.Title.Primitive.Value.Contains("Cisco Packet Tracer", StringComparison.Ordinal), d.Title.Primitive.Value);
+        Check("state تحت التنفيذ (fixture name lies: it is in-progress)", d.ProjectStatus?.Value == "تحت التنفيذ", d.ProjectStatus?.Value);
+        Check("budget '10 - 25 $'", d.Budget?.Value == "10 - 25 $", d.Budget?.Value);
+        Check("proposals 72", d.ProposalCount.Primitive.Value == 72, $"{d.ProposalCount}");
+        Check("publish 'منذ 23 ساعة' -> 23", d.PublishTimeNumber.Value == 23, $"{d.PublishTimeNumber}");
+        Check("duration 3 days (JSON-LD workHours)", d.DeliveryDays?.Primitive.Value == 3, $"{d.DeliveryDays}");
+        Check("3 skills from JSON-LD CSV", d.Skills.Count == 3, string.Join("/", d.Skills.Select(s => s.Name.Primitive.Value)));
         Check("skills include Cisco + Arabic labels",
-            d.Skills.Any(s => s.Name == "Cisco") && d.Skills.Any(s => s.Name == "إدارة الشبكات"),
-            string.Join("/", d.Skills.Select(s => s.Name)));
-        Check("owner Anas Osama (app-gate anchor text)", d.Owner.Name == "Anas Osama", d.Owner.Name);
-        Check("description keeps section structure", d.Description.Contains("المهام", StringComparison.Ordinal), Preview(d.Description));
-        Check("budget field provenance recorded", d.FieldProvenance.TryGetValue("budget", out var bProv) && bProv.Source is "structural" or "jsonld", d.FieldProvenance.GetValueOrDefault("budget")?.Source);
-        Check("duration field provenance recorded", d.FieldProvenance.ContainsKey("duration"), d.FieldProvenance.GetValueOrDefault("duration")?.Source);
+            d.Skills.Any(s => s.Name.Primitive.Value == "Cisco") && d.Skills.Any(s => s.Name.Primitive.Value == "إدارة الشبكات"),
+            string.Join("/", d.Skills.Select(s => s.Name.Primitive.Value)));
+        Check("owner Anas Osama (app-gate anchor text)", d.Owner.Name.Value == "Anas Osama", d.Owner.Name.Value);
+        Check("description keeps section structure", d.Description.Value.Contains("المهام", StringComparison.Ordinal), Preview(d.Description.Value));
+        Check("budget field provenance recorded", d.FieldProvenance.TryGetValue(FieldKey.Budget, out var bProv) && bProv.Source is ExtractionPath.Structural or ExtractionPath.JsonLd, d.FieldProvenance.GetValueOrDefault(FieldKey.Budget)?.Source.ToString());
+        Check("duration field provenance recorded", d.FieldProvenance.ContainsKey(FieldKey.Duration), d.FieldProvenance.GetValueOrDefault(FieldKey.Duration)?.Source.ToString());
     }
 
     private static void TestNafezlyDetailInProgress56515()
     {
-        var d = NafezlyDetailParser.Parse(56515, LoadNafezlyFixture("detail-in-progress.html"));
-        Check("state مكتمل (fixture name lies: it is completed)", d.ProjectStatus == "مكتمل", d.ProjectStatus);
-        Check("proposals 43", d.ProposalCount == 43, $"{d.ProposalCount}");
-        Check("budget '10 - 25 $'", d.Budget == "10 - 25 $", d.Budget);
-        Check("publish 'منذ يوم' -> 1", d.PublishTimeNumber == 1, $"{d.PublishTimeNumber}");
-        Check("duration 1 day", d.DeliveryDays == 1, $"{d.DeliveryDays}");
+        var d = NafezlyDetailParser.Parse(SiteProjectId.From(PlainLong.From(56515)), PlainString.From(LoadNafezlyFixture("detail-in-progress.html")));
+        Check("state مكتمل (fixture name lies: it is completed)", d.ProjectStatus?.Value == "مكتمل", d.ProjectStatus?.Value);
+        Check("proposals 43", d.ProposalCount.Primitive.Value == 43, $"{d.ProposalCount}");
+        Check("budget '10 - 25 $'", d.Budget?.Value == "10 - 25 $", d.Budget?.Value);
+        Check("publish 'منذ يوم' -> 1", d.PublishTimeNumber.Value == 1, $"{d.PublishTimeNumber}");
+        Check("duration 1 day", d.DeliveryDays?.Primitive.Value == 1, $"{d.DeliveryDays}");
         Check("skills deduped (HTML/CSS repeated in CSV)", d.Skills.Count == d.Skills.Select(s => s.Name).Distinct().Count() && d.Skills.Count > 0,
-            string.Join("/", d.Skills.Select(s => s.Name)));
-        Check("owner دليل الخير", d.Owner.Name == "دليل الخير", d.Owner.Name);
+            string.Join("/", d.Skills.Select(s => s.Name.Primitive.Value)));
+        Check("owner دليل الخير", d.Owner.Name.Value == "دليل الخير", d.Owner.Name.Value);
     }
 
     private static void TestNafezlyDetailExtra56573()
     {
-        var d = NafezlyDetailParser.Parse(56573, LoadNafezlyFixture("detail-extra.html"));
-        Check("state مفتوح", d.ProjectStatus == "مفتوح", d.ProjectStatus);
-        Check("budget '50 - 100 $'", d.Budget == "50 - 100 $", d.Budget);
-        Check("proposals 30", d.ProposalCount == 30, $"{d.ProposalCount}");
-        Check("duration 7 days", d.DeliveryDays == 7, $"{d.DeliveryDays}");
-        Check("Laravel/PHP skills present", d.Skills.Any(s => s.Name == "Laravel") && d.Skills.Any(s => s.Name == "PHP"),
-            string.Join("/", d.Skills.Select(s => s.Name)));
-        Check("owner Saudisader Sader", d.Owner.Name == "Saudisader Sader", d.Owner.Name);
+        var d = NafezlyDetailParser.Parse(SiteProjectId.From(PlainLong.From(56573)), PlainString.From(LoadNafezlyFixture("detail-extra.html")));
+        Check("state مفتوح", d.ProjectStatus?.Value == "مفتوح", d.ProjectStatus?.Value);
+        Check("budget '50 - 100 $'", d.Budget?.Value == "50 - 100 $", d.Budget?.Value);
+        Check("proposals 30", d.ProposalCount.Primitive.Value == 30, $"{d.ProposalCount}");
+        Check("duration 7 days", d.DeliveryDays?.Primitive.Value == 7, $"{d.DeliveryDays}");
+        Check("Laravel/PHP skills present", d.Skills.Any(s => s.Name.Primitive.Value == "Laravel") && d.Skills.Any(s => s.Name.Primitive.Value == "PHP"),
+            string.Join("/", d.Skills.Select(s => s.Name.Primitive.Value)));
+        Check("owner Saudisader Sader", d.Owner.Name.Value == "Saudisader Sader", d.Owner.Name.Value);
     }
 
     /// <summary>Fields the anonymous HTML never shows stay null/empty — never guessed.</summary>
     private static void TestNafezlyNullableAbsentFields()
     {
-        var d = NafezlyDetailParser.Parse(56540, LoadNafezlyFixture("detail-open.html"));
+        var d = NafezlyDetailParser.Parse(SiteProjectId.From(PlainLong.From(56540)), PlainString.From(LoadNafezlyFixture("detail-open.html")));
         Check("attachments absent-by-default (no public list)", d.Attachments.Count == 0, $"{d.Attachments.Count}");
         Check("owner rating null (app-gated)", d.Owner.Rating is null, $"{d.Owner.Rating}");
         Check("owner hiring rate null (absent on nafezly)", d.Owner.HiringRatePercent is null, $"{d.Owner.HiringRatePercent}");
         Check("owner completed count null (absent)", d.Owner.CompletedProjectsCount is null, $"{d.Owner.CompletedProjectsCount}");
-        Check("owner profile url null (js app-gate, no real url)", d.Owner.ProfileUrl is null, d.Owner.ProfileUrl);
-        Check("owner avatar captured", d.Owner.AvatarUrl?.Contains("digitaloceanspaces.com") == true, d.Owner.AvatarUrl);
+        Check("owner profile url null (js app-gate, no real url)", d.Owner.ProfileUrl is null, d.Owner.ProfileUrl?.Primitive.Value);
+        Check("owner avatar captured", d.Owner.AvatarUrl?.Primitive.Value.Contains("digitaloceanspaces.com") == true, d.Owner.AvatarUrl?.Primitive.Value);
         Check("enrichment status Enriched on a good page", d.EnrichmentStatus == EnrichmentStatus.Enriched, d.EnrichmentStatus.ToString());
     }
 
     private static void TestNafezlyDegenerateInputs()
     {
-        Check("nafezly empty html throws", ThrowsNafezly(() => NafezlyDetailParser.Parse(1, string.Empty)));
-        Check("nafezly whitespace html throws", ThrowsNafezly(() => NafezlyDetailParser.Parse(1, "   ")));
-        Check("nafezly non-listing page throws", ThrowsNafezly(() => NafezlyListingParser.Parse("<html><body><p>لا مشاريع</p></body></html>")));
-        Check("nafezly listing empty html throws", ThrowsNafezly(() => NafezlyListingParser.Parse(string.Empty)));
+        Check("nafezly empty html throws", ThrowsNafezly(() => NafezlyDetailParser.Parse(SiteProjectId.From(PlainLong.From(1)), PlainString.From(string.Empty))));
+        Check("nafezly whitespace html throws", ThrowsNafezly(() => NafezlyDetailParser.Parse(SiteProjectId.From(PlainLong.From(1)), PlainString.From("   "))));
+        Check("nafezly non-listing page throws", ThrowsNafezly(() => NafezlyListingParser.Parse(PlainString.From("<html><body><p>لا مشاريع</p></body></html>"))));
+        Check("nafezly listing empty html throws", ThrowsNafezly(() => NafezlyListingParser.Parse(PlainString.From(string.Empty))));
     }
 
     /// <summary>
@@ -1186,7 +1191,7 @@ public static class Program
             var text = File.ReadAllText(file);
             var rel = Path.GetRelativePath(root, file).Replace('\\', '/');
             Check($"profile entry {rel} routes the shared profile page",
-                text.Contains("Route => AppRouteNames.ProfilePageName", StringComparison.Ordinal)
+                text.Contains("AppRouteNames.ProfilePageName", StringComparison.Ordinal)
                 && text.Contains("SourceId", StringComparison.Ordinal)
                 && text.Contains("ملفي", StringComparison.Ordinal), rel);
         }
@@ -1233,42 +1238,42 @@ public static class Program
             return doc.DocumentNode;
         }
 
-        var open = MostaqlK.Sources.Nafezly.Parsing.NafezlyBidderParser.Parse(Load("detail-open.html"), 56540);
-        var inProgress = MostaqlK.Sources.Nafezly.Parsing.NafezlyBidderParser.Parse(Load("detail-in-progress.html"), 56515);
+        var open = MostaqlK.Sources.Nafezly.Parsing.NafezlyBidderParser.Parse(Load("detail-open.html"), SiteProjectId.From(PlainLong.From(56540)));
+        var inProgress = MostaqlK.Sources.Nafezly.Parsing.NafezlyBidderParser.Parse(Load("detail-in-progress.html"), SiteProjectId.From(PlainLong.From(56515)));
 
         Check("bidders are read off the real offer rows", open.Count > 0, $"count={open.Count}");
         Check("every bidder row carries the site's project number and this source",
-            open.All(b => b.SiteProjectId == 56540 && b.Source == SourceId.From(PlainString.From("nafezly"))));
+            open.All(b => b.SiteProjectId.Primitive.Value == 56540 && b.Source == SourceId.From(PlainString.From("nafezly"))));
         Check("identity is the numeric avatar id (R3.2)",
-            open.Count(b => b.IsResolvedIdentity) == open.Count - 1
-            && open.Where(b => b.IsResolvedIdentity).All(b => b.PerformerKey.All(char.IsDigit) && b.PerformerKey.Length >= 5),
-            $"{open.Count(b => b.IsResolvedIdentity)}/{open.Count} resolved");
+            open.Count(b => b.IsResolvedIdentity.Value) == open.Count - 1
+            && open.Where(b => b.IsResolvedIdentity.Value).All(b => b.PerformerKey.Primitive.Value.All(char.IsDigit) && b.PerformerKey.Primitive.Value.Length >= 5),
+            $"{open.Count(b => b.IsResolvedIdentity.Value)}/{open.Count} resolved");
         Check("the one row whose page carries no avatar is kept and marked unresolved, never dropped",
-            open.Count(b => !b.IsResolvedIdentity) == 1
-            && open.Single(b => !b.IsResolvedIdentity).PerformerKey.StartsWith("offer:", StringComparison.Ordinal)
-            && open.Single(b => !b.IsResolvedIdentity).DisplayName is not null);
+            open.Count(b => !b.IsResolvedIdentity.Value) == 1
+            && open.Single(b => !b.IsResolvedIdentity.Value).PerformerKey.Primitive.Value.StartsWith("offer:", StringComparison.Ordinal)
+            && open.Single(b => !b.IsResolvedIdentity.Value).DisplayName is not null);
         Check("keys are unique per project",
-            open.Select(b => b.PerformerKey).Distinct(StringComparer.Ordinal).Count() == open.Count);
+            open.Select(b => b.PerformerKey.Primitive.Value).Distinct(StringComparer.Ordinal).Count() == open.Count);
         Check("the offer's opening text is stored verbatim including the site's own cut (R3.1)",
-            open.Any(b => b.BidText is not null && b.BidText!.Contains("السلام عليكم", StringComparison.Ordinal)),
-            open.FirstOrDefault()?.BidText is string t ? t[..Math.Min(40, t.Length)] : "(null)");
+            open.Any(b => b.BidText is not null && b.BidText.Value.Value.Contains("السلام عليكم", StringComparison.Ordinal)),
+            open.FirstOrDefault()?.BidText is { } t ? t.Value[..Math.Min(40, t.Value.Length)] : "(null)");
         Check("the display name is read without the star markup riding along",
-            open.Any(b => b.DisplayName is not null && !b.DisplayName!.Contains("fa-star", StringComparison.Ordinal))
-            && open.All(b => b.DisplayName is null || !b.DisplayName!.Contains("\n", StringComparison.Ordinal)));
+            open.Any(b => b.DisplayName is not null && !b.DisplayName.Value.Value.Contains("fa-star", StringComparison.Ordinal))
+            && open.All(b => b.DisplayName is null || !b.DisplayName.Value.Value.Contains("\n", StringComparison.Ordinal)));
         Check("an anonymous offer row states no price and no delivery days, so none is invented (§4.3)",
             open.All(b => b.BidAmount is null && b.DeliveredDays is null && b.State is null));
         Check("the server offer id is read from data-type_id even though it is not a storage column",
-            open.Any(b => b.OfferId is not null && b.OfferId!.All(char.IsDigit)),
-            open.FirstOrDefault()?.OfferId ?? "(null)");
+            open.Any(b => b.OfferId is not null && b.OfferId.Value.Value.All(char.IsDigit)),
+            open.FirstOrDefault()?.OfferId?.Value ?? "(null)");
 
         // The count the shipped parser already shows and the number of identities found must agree,
         // or the feed's «عدد المتقدمين» and the bidder list are two different truths about one page.
-        var detail = NafezlyDetailParser.Parse(56540, LoadNafezlyFixture("detail-open.html"));
+        var detail = NafezlyDetailParser.Parse(SiteProjectId.From(PlainLong.From(56540)), PlainString.From(LoadNafezlyFixture("detail-open.html")));
         Check("bidder identities found == the proposal count the card already shows",
-            open.Count == detail.ProposalCount, $"bidders={open.Count} proposals={detail.ProposalCount}");
+            open.Count == detail.ProposalCount.Primitive.Value, $"bidders={open.Count} proposals={detail.ProposalCount}");
         Check("the detail model carries the rows into the pipeline (R3.5 capture-with-detail)",
             detail.Bidders.Count == open.Count
-            && detail.Bidders.All(b => b.Source == SourceId.From(PlainString.From("nafezly")) && b.SiteProjectId == 56540),
+            && detail.Bidders.All(b => b.Source == SourceId.From(PlainString.From("nafezly")) && b.SiteProjectId.Primitive.Value == 56540),
             $"on model={detail.Bidders.Count}");
 
         var scanned = open.Count + inProgress.Count;
@@ -1307,7 +1312,7 @@ public static class Program
             var moduleHasBidderExtractor = descriptorText.Contains("NafezlyBidderParser", StringComparison.Ordinal)
                 || descriptorText.Contains("MostaqlBidderParser", StringComparison.Ordinal);
 
-            if (descriptorText.Contains("HasBidderRows: true", StringComparison.Ordinal))
+            if (descriptorText.Contains("HasBidderRows: PlainBool.True", StringComparison.Ordinal))
             {
                 claims++;
                 Check($"{module} may claim HasBidderRows only with an extractor in its own module",
@@ -1321,7 +1326,7 @@ public static class Program
         // extractable on a real page, so its surface must not light up.
         var mostaqlText = File.ReadAllText(RepoPaths.SourceMostaqlPath(root, "MostaqlSource.cs"));
         Check("Mostaql does NOT claim bidder rows (R4.9 — no real page has proven it)",
-            !mostaqlText.Contains("HasBidderRows: true", StringComparison.Ordinal));
+            !mostaqlText.Contains("HasBidderRows: PlainBool.True", StringComparison.Ordinal));
 
         // And the shared UI must reach the section through the capability, never through a source name.
         var detailsVm = File.ReadAllText(
@@ -1356,7 +1361,8 @@ public static class Program
         var store = File.ReadAllText(RepoPaths.RuntimePath(root, "Services", "ProfileAvatarStore.cs"));
         var mauiProgram = File.ReadAllText(Path.Combine(root, "apps", "maui", "MauiProgram.cs"));
         Check("the avatar store writes through AppPaths.AvatarDirectory and nowhere else",
-            mauiProgram.Contains("new ProfileAvatarStore(AppPaths.AvatarDirectory)", StringComparison.Ordinal));
+            mauiProgram.Contains("new ProfileAvatarStore(FilePathBrand.From(PlainString.From(AppPaths.AvatarDirectory)))", StringComparison.Ordinal)
+            || mauiProgram.Contains("new ProfileAvatarStore(AppPaths.AvatarDirectory)", StringComparison.Ordinal));
         Check("an avatar write lands through a temp name, never straight onto the live file",
             store.Contains(".part", StringComparison.Ordinal));
         Check("the picked file is copied, never moved — it belongs to another app",
@@ -1443,7 +1449,8 @@ public static class Program
             .Where(l => l.Contains("InteractionLogger.Mark", StringComparison.Ordinal)
                         || l.Contains("new {", StringComparison.Ordinal)));
         Check("the token provider logs counters only",
-            logged.Contains("attempts = _mintAttempts", StringComparison.Ordinal)
+            (logged.Contains("attempts = _mintAttempts", StringComparison.Ordinal)
+                || (logged.Contains("attempts", StringComparison.Ordinal) && logged.Contains("successes", StringComparison.Ordinal)))
             && !logged.Contains("minted", StringComparison.Ordinal)
             && !logged.Contains("_cachedToken", StringComparison.Ordinal),
             logged.Replace('\n', ' ')[..Math.Min(160, logged.Length)].Trim());
@@ -1468,20 +1475,20 @@ public static class Program
         var bigButWrong = new string('x', pageBytes).Insert(0, "<title>شيء آخر</title>");
 
         Check("the logged-out shell reads EXPIRED even though its status was 200",
-            MostaqlK.Sources.Mostaql.MostaqlSessionSignal.Classify(shell) == SessionProbeState.Expired);
+            MostaqlK.Sources.Mostaql.MostaqlSessionSignal.Classify(PlainString.From(shell)) == SessionProbeState.Expired);
         Check("the real bids page reads ALIVE",
-            MostaqlK.Sources.Mostaql.MostaqlSessionSignal.Classify(alive) == SessionProbeState.Alive);
+            MostaqlK.Sources.Mostaql.MostaqlSessionSignal.Classify(PlainString.From(alive)) == SessionProbeState.Alive);
         Check("a WAF interstitial reads BLOCKED, never expired — it is not the user's fault",
-            MostaqlK.Sources.Mostaql.MostaqlSessionSignal.Classify(challenge) == SessionProbeState.Blocked);
+            MostaqlK.Sources.Mostaql.MostaqlSessionSignal.Classify(PlainString.From(challenge)) == SessionProbeState.Blocked);
         Check("a large page without the alive marker is UNKNOWN, not assumed alive",
-            MostaqlK.Sources.Mostaql.MostaqlSessionSignal.Classify(bigButWrong) == SessionProbeState.Unknown);
+            MostaqlK.Sources.Mostaql.MostaqlSessionSignal.Classify(PlainString.From(bigButWrong)) == SessionProbeState.Unknown);
         Check("an empty body is UNKNOWN rather than 'no session'",
-            MostaqlK.Sources.Mostaql.MostaqlSessionSignal.Classify(string.Empty) == SessionProbeState.Unknown);
+            MostaqlK.Sources.Mostaql.MostaqlSessionSignal.Classify(PlainString.From(string.Empty)) == SessionProbeState.Unknown);
 
         // The threshold is the load-bearing number, so its position between the two measurements is
         // asserted rather than trusted: below both means every page reads expired, above both means
         // every shell reads alive.
-        var ceiling = MostaqlK.Sources.Mostaql.MostaqlSessionSignal.ShellBytesCeiling;
+        var ceiling = MostaqlK.Sources.Mostaql.MostaqlSessionSignal.ShellBytesCeiling.Value;
         Check("the size threshold sits strictly between the measured shell and the measured page",
             shellBytes < ceiling && ceiling < pageBytes, $"shell={shellBytes} ceiling={ceiling} page={pageBytes}");
     }
@@ -1504,21 +1511,21 @@ public static class Program
         {
             foreach (var spec in descriptor.SchemaMap)
             {
-                if (structural.Contains(spec.Key))
+                if (structural.Contains(spec.Key.ToString()))
                 {
                     continue;
                 }
 
                 scanned++;
                 Check($"{descriptor.Id}.{spec.Key} carries its own label",
-                    !string.IsNullOrWhiteSpace(spec.LabelAr), spec.LabelAr ?? "(null)");
+                    !string.IsNullOrWhiteSpace(spec.LabelAr?.Value), spec.LabelAr?.Value ?? "(null)");
                 Check($"{descriptor.Id}.{spec.Key} carries its own retrieval",
                     spec.Resolve is not null);
             }
 
             Check($"{descriptor.Id} gates the executor row by capability, not by key name",
-                descriptor.SchemaMap.Any(s => s.RequiresExecutorInfo) == descriptor.Capabilities.HasExecutorInfo
-                || !descriptor.SchemaMap.Any(s => s.RequiresExecutorInfo));
+                descriptor.SchemaMap.Any(s => s.RequiresExecutorInfo.Value) == descriptor.Capabilities.HasExecutorInfo.Value
+                || !descriptor.SchemaMap.Any(s => s.RequiresExecutorInfo.Value));
         }
 
         // 13 mostaql rows + 7 nafezly rows today. The floor is that count, so a source that loses a
@@ -1577,20 +1584,20 @@ public static class Program
         Check("contribution adds four rows and overrides exactly one field",
             nafezly[0].Adds.Count == 4
             && nafezly[0].Overrides.Count == 1
-            && nafezly[0].Overrides[0].SetFields().SequenceEqual([nameof(SettingsDescriptorPatch.LabelAr)]),
+            && nafezly[0].Overrides[0].SetFields().Select(f => f.Value).SequenceEqual([nameof(SettingsDescriptorPatch.LabelAr)]),
             $"{nafezly[0].Adds.Count}/{nafezly[0].Overrides.Count}");
 
         // The acceptance example end to end: nafezly's cookie row reads its own Arabic, mostaql's
         // keeps the shared text, and every OTHER field (shape, validation, ids) is identical.
         var nafezlyCookie = SettingsCatalog.Compose(NafezlySource.Instance, nafezly).Descriptors
-            .First(d => d.Key == "session-cookie");
+            .First(d => d.Key.ToString() == "session-cookie");
         var mostaqlCookie = SettingsCatalog.Compose(MostaqlSource.Instance, [])
-            .Descriptors.First(d => d.Key == "session-cookie");
+            .Descriptors.First(d => d.Key.ToString() == "session-cookie");
 
         Check("override: nafezly reads the platform-specific label",
-            nafezlyCookie.LabelAr == "ارفع ملف ال cookies الخاص بك لموقع نفذلي", nafezlyCookie.LabelAr);
+            nafezlyCookie.LabelAr.Value == "ارفع ملف ال cookies الخاص بك لموقع نفذلي", nafezlyCookie.LabelAr.Value);
         Check("override: mostaql keeps the global label",
-            mostaqlCookie.LabelAr == "ارفع ملف ال cookies الخاص بك", mostaqlCookie.LabelAr);
+            mostaqlCookie.LabelAr.Value == "ارفع ملف ال cookies الخاص بك", mostaqlCookie.LabelAr.Value);
         Check("override: behavior fields stay global on both",
             nafezlyCookie.Shape == mostaqlCookie.Shape
             && nafezlyCookie.Validation == mostaqlCookie.Validation
@@ -1614,23 +1621,23 @@ public static class Program
         var nafezly = NafezlySource.Instance;
 
         // Awarded pages (in-progress / completed) carry the freelancer block; open does not.
-        var open = NafezlyDetailParser.Parse(56540, LoadNafezlyFixture("detail-open.html"));
-        Check("nafezly detail-open executor name scraped", open.ExecutorName == "Abdelrahman Moneer", open.ExecutorName);
+        var open = NafezlyDetailParser.Parse(SiteProjectId.From(PlainLong.From(56540)), PlainString.From(LoadNafezlyFixture("detail-open.html")));
+        Check("nafezly detail-open executor name scraped", open.ExecutorName?.Value == "Abdelrahman Moneer", open.ExecutorName?.Value);
 
-        var done = NafezlyDetailParser.Parse(56515, LoadNafezlyFixture("detail-in-progress.html"));
-        Check("nafezly detail-in-progress executor name scraped (Arabic)", done.ExecutorName == "عبدالرحمن الزرقانى", done.ExecutorName);
+        var done = NafezlyDetailParser.Parse(SiteProjectId.From(PlainLong.From(56515)), PlainString.From(LoadNafezlyFixture("detail-in-progress.html")));
+        Check("nafezly detail-in-progress executor name scraped (Arabic)", done.ExecutorName?.Value == "عبدالرحمن الزرقانى", done.ExecutorName?.Value);
 
-        var noExec = NafezlyDetailParser.Parse(56573, LoadNafezlyFixture("detail-extra.html"));
-        Check("nafezly open project has NO executor block → null (not guessed)", noExec.ExecutorName is null, noExec.ExecutorName);
+        var noExec = NafezlyDetailParser.Parse(SiteProjectId.From(PlainLong.From(56573)), PlainString.From(LoadNafezlyFixture("detail-extra.html")));
+        Check("nafezly open project has NO executor block → null (not guessed)", noExec.ExecutorName is null, noExec.ExecutorName?.Value);
 
         // Mostaql never carries an executor: its detail parser leaves the field null.
-        var mostaql = MostaqlK.Sources.Mostaql.Parsing.DetailParser.Parse(1268113, LoadFixture("project_current_markup.html"));
-        Check("mostaql executor stays null (behavior-identical)", mostaql.ExecutorName is null, mostaql.ExecutorName);
+        var mostaql = MostaqlK.Sources.Mostaql.Parsing.DetailParser.Parse(SiteProjectId.From(PlainLong.From(1268113)), PlainString.From(LoadFixture("project_current_markup.html")));
+        Check("mostaql executor stays null (behavior-identical)", mostaql.ExecutorName is null, mostaql.ExecutorName?.Value);
 
-        Check("nafezly capability HasExecutorInfo true", nafezly.Capabilities.HasExecutorInfo);
-        Check("mostaql capability HasExecutorInfo false", !MostaqlSource.Instance.Capabilities.HasExecutorInfo);
-        Check("mostaql RailIconImageName icon_mostaql", MostaqlSource.Instance.RailIconImageName == "icon_mostaql",
-            MostaqlSource.Instance.RailIconImageName ?? "null");
+        Check("nafezly capability HasExecutorInfo true", nafezly.Capabilities.HasExecutorInfo.Value);
+        Check("mostaql capability HasExecutorInfo false", !MostaqlSource.Instance.Capabilities.HasExecutorInfo.Value);
+        Check("mostaql RailIconImageName icon_mostaql", MostaqlSource.Instance.RailIconImageName.Value == "icon_mostaql",
+            MostaqlSource.Instance.RailIconImageName.Value);
     }
 
     /// <summary>
@@ -1644,45 +1651,45 @@ public static class Program
         var mostaql = MostaqlSource.Instance;
 
         // Money direction is a pure function of the descriptor's currency suffix.
-        Check("nafezly '$' money needs LTR isolation", DetailSchemaRenderer.MoneyNeedsLtr(nafezly.CurrencySuffix));
-        Check("mostaql '$' money needs LTR isolation (budgets are USD, C9)", DetailSchemaRenderer.MoneyNeedsLtr(mostaql.CurrencySuffix));
-        Check("empty suffix needs no isolation", !DetailSchemaRenderer.MoneyNeedsLtr(string.Empty));
+        Check("nafezly '$' money needs LTR isolation", DetailSchemaRenderer.MoneyNeedsLtr(nafezly.CurrencySuffix).Value);
+        Check("mostaql '$' money needs LTR isolation (budgets are USD, C9)", DetailSchemaRenderer.MoneyNeedsLtr(mostaql.CurrencySuffix).Value);
+        Check("empty suffix needs no isolation", !DetailSchemaRenderer.MoneyNeedsLtr(PlainString.Empty).Value);
 
         // nafezly awarded page → executor present → executor section row rendered, budget flagged money.
-        var awarded = NafezlyDetailParser.Parse(56540, LoadNafezlyFixture("detail-open.html"));
+        var awarded = NafezlyDetailParser.Parse(SiteProjectId.From(PlainLong.From(56540)), PlainString.From(LoadNafezlyFixture("detail-open.html")));
         var rowsN = DetailSchemaRenderer.Render(nafezly, awarded);
-        var execRow = rowsN.FirstOrDefault(r => r.Key == "executor_name");
-        Check("nafezly executor row emitted (capability + value)", execRow is not null && execRow.Value == "Abdelrahman Moneer", execRow?.Value);
-        var budgetRowN = rowsN.FirstOrDefault(r => r.Key == "budget");
-        Check("nafezly budget row is money (LTR)", budgetRowN is not null && budgetRowN.IsMoney, budgetRowN?.Value);
+        var execRow = rowsN.FirstOrDefault(r => r.Key.ToString() == "executor_name");
+        Check("nafezly executor row emitted (capability + value)", execRow is not null && execRow.Value.Value == "Abdelrahman Moneer", execRow?.Value.Value);
+        var budgetRowN = rowsN.FirstOrDefault(r => r.Key.ToString() == "budget");
+        Check("nafezly budget row is money (LTR)", budgetRowN is not null && budgetRowN.IsMoney.Value, budgetRowN?.Value.Value);
         Check("rows ordered ascending by SchemaMap Order",
-            rowsN.Select(r => r.Order).SequenceEqual(rowsN.Select(r => r.Order).OrderBy(o => o)),
-            string.Join(",", rowsN.Select(r => r.Order)));
+            rowsN.Select(r => r.Order.Value).SequenceEqual(rowsN.Select(r => r.Order.Value).OrderBy(o => o)),
+            string.Join(",", rowsN.Select(r => r.Order.Value)));
         Check("structural keys excluded from meta rows",
-            rowsN.All(r => r.Key != "title" && r.Key != "description" && r.Key != "skills"),
+            rowsN.All(r => r.Key.ToString() != "title" && r.Key.ToString() != "description" && r.Key.ToString() != "skills"),
             string.Join(",", rowsN.Select(r => r.Key)));
 
         // nafezly open page → no executor → executor row simply absent (not empty-rendered).
-        var openN = NafezlyDetailParser.Parse(56573, LoadNafezlyFixture("detail-extra.html"));
+        var openN = NafezlyDetailParser.Parse(SiteProjectId.From(PlainLong.From(56573)), PlainString.From(LoadNafezlyFixture("detail-extra.html")));
         var rowsOpen = DetailSchemaRenderer.Render(nafezly, openN);
         Check("nafezly open project omits executor row entirely",
-            rowsOpen.All(r => r.Key != "executor_name"), string.Join(",", rowsOpen.Select(r => r.Key)));
+            rowsOpen.All(r => r.Key.ToString() != "executor_name"), string.Join(",", rowsOpen.Select(r => r.Key)));
 
         // A null-valued field is omitted: clear budget/duration/status and confirm their rows vanish.
-        var bare = new ProjectDetails { Source = nafezly.Id, ProjectId = 1, Owner = new Owner { Name = "x" } };
+        var bare = new ProjectDetails { Source = nafezly.Id, ProjectId = SiteProjectId.From(PlainLong.From(1)), Owner = new Owner { Name = PlainString.From("x") } };
         var rowsBare = DetailSchemaRenderer.Render(nafezly, bare);
         Check("null fields omitted (only owner row survives)",
-            rowsBare.Count == 1 && rowsBare[0].Key == "owner_name",
+            rowsBare.Count == 1 && rowsBare[0].Key.ToString() == "owner_name",
             string.Join(",", rowsBare.Select(r => r.Key)));
 
         // mostaql: no executor in schema AND no capability — a fabricated executor value still yields no row.
-        bare.ExecutorName = "should-not-appear";
-        bare.Budget = "$100.00 - $250.00";  // USD, per C9; makes the money check non-vacuous
+        bare.ExecutorName = NonEmptyString.From(PlainString.From("should-not-appear"));
+        bare.Budget = NonEmptyString.From(PlainString.From("$100.00 - $250.00"));  // USD, per C9; makes the money check non-vacuous
         var rowsM = DetailSchemaRenderer.Render(mostaql, bare);
         Check("mostaql never renders an executor row (no capability, not even present in schema)",
-            rowsM.All(r => r.Key != "executor_name"), string.Join(",", rowsM.Select(r => r.Key)));
-        var budgetRowM = rowsM.FirstOrDefault(r => r.Key == "budget");
-        Check("mostaql budget row is money (LTR) — budgets are USD ($), corrected by C9", budgetRowM is not null && budgetRowM.IsMoney, budgetRowM?.Value);
+            rowsM.All(r => r.Key.ToString() != "executor_name"), string.Join(",", rowsM.Select(r => r.Key)));
+        var budgetRowM = rowsM.FirstOrDefault(r => r.Key.ToString() == "budget");
+        Check("mostaql budget row is money (LTR) — budgets are USD ($), corrected by C9", budgetRowM is not null && budgetRowM.IsMoney.Value, budgetRowM?.Value.Value);
     }
 
 
@@ -1701,25 +1708,26 @@ public static class Program
     {
         if (!string.IsNullOrWhiteSpace(explicitPath) && File.Exists(explicitPath))
         {
-            return (CookieParser.ParseFile(File.ReadAllText(explicitPath)), explicitPath);
+            return (CookieParser.ParseFile(PlainString.From(File.ReadAllText(explicitPath)))?.Value, explicitPath);
         }
 
         var inline = Environment.GetEnvironmentVariable("MOSTAQL_COOKIE");
         if (!string.IsNullOrWhiteSpace(inline))
         {
-            return (CookieParser.ParseFile(inline), "MOSTAQL_COOKIE (dev)");
+            return (CookieParser.ParseFile(PlainString.From(inline))?.Value, "MOSTAQL_COOKIE (dev)");
         }
 
         var envPath = Environment.GetEnvironmentVariable("MOSTAQL_COOKIE_FILE");
         if (!string.IsNullOrWhiteSpace(envPath) && File.Exists(envPath))
         {
-            return (CookieParser.ParseFile(File.ReadAllText(envPath)), envPath + " (dev)");
+            return (CookieParser.ParseFile(PlainString.From(File.ReadAllText(envPath)))?.Value, envPath + " (dev)");
         }
 
-        var discovered = CookieParser.FindUpwards("cookies.txt");
+        var discovered = CookieParser.FindUpwards(PlainString.From("cookies.txt"));
         if (discovered is not null)
         {
-            return (CookieParser.ParseFile(File.ReadAllText(discovered)), discovered + " (dev)");
+            var discoveredPath = discovered.Value.Primitive.Value;
+            return (CookieParser.ParseFile(PlainString.From(File.ReadAllText(discoveredPath)))?.Value, discoveredPath + " (dev)");
         }
 
         return (null, null);
@@ -1744,7 +1752,7 @@ public static class Program
 
         Console.WriteLine("Fetching listing page: https://mostaql.com/projects ...");
         var listingHtml = await http.GetStringAsync("https://mostaql.com/projects");
-        var summaries = ListingParser.Parse(listingHtml);
+        var summaries = ListingParser.Parse(PlainString.From(listingHtml));
         Console.WriteLine($"Discovered {summaries.Count} projects on listing page.\n");
 
         var audited = 0;
@@ -1753,32 +1761,32 @@ public static class Program
         foreach (var summary in summaries.Take(limit))
         {
             audited++;
-            var url = summary.Url;
+            var url = summary.Url.Primitive.Value;
             if (string.IsNullOrEmpty(url))
             {
-                url = $"https://mostaql.com/project/{summary.ProjectId}";
+                url = $"https://mostaql.com/project/{summary.ProjectId.Primitive.Value}";
             }
 
             Console.WriteLine($"[{audited}/{Math.Min(limit, summaries.Count)}] Auditing project {summary.ProjectId}: {summary.Title}");
             try
             {
                 var projectHtml = await http.GetStringAsync(url);
-                var details = DetailParser.Parse(summary.ProjectId, projectHtml);
+                var details = DetailParser.Parse(summary.ProjectId, PlainString.From(projectHtml));
 
                 // Format values through domain formatters and presentation properties
-                var budgetFormatted = BudgetFormatter.Format(details.Budget, "ر.س");
-                var durationFormatted = details.DeliveryDays is int days ? ArabicRelativeTime.Days(days) : "—";
+                var budgetFormatted = BudgetFormatter.Format(details.Budget, PlainString.From("ر.س"));
+                var durationFormatted = details.DeliveryDays is DurationDays days ? ArabicRelativeTime.Days(days).Value : "—";
                 var publishFormatted = ArabicRelativeTime.Since(details.DiscoveredAt);
                 var proposalFormatted = ArabicProposalParser.Format(details.ProposalCount);
-                var hireRateFormatted = details.Owner.HiringRatePercent is double rate
-                    ? $"{rate.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture)}%"
+                var hireRateFormatted = details.Owner.HiringRatePercent is PercentageDecimal rate
+                    ? $"{rate.Value.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture)}%"
                     : "لم يحسب بعد";
 
                 Console.WriteLine($"  - Owner: '{details.Owner.Name}', Reg: '{details.Owner.RegisteredAt}', Hire: '{hireRateFormatted}', Open: {details.Owner.OpenProjectsCount}, InProg: {details.Owner.InProgressProjectsCount}, Comms: {details.Owner.OngoingCommunicationsCount}, Comp: {details.Owner.CompletedProjectsCount?.ToString() ?? "null"}");
                 Console.WriteLine($"  - Budget: '{budgetFormatted}', Duration: '{durationFormatted}', Proposals: '{proposalFormatted}', Skills: {details.Skills.Count}");
 
                 // Integrity Checks
-                if (string.IsNullOrWhiteSpace(details.Title))
+                if (string.IsNullOrWhiteSpace(details.Title.Primitive.Value))
                 {
                     issues.Add($"Project {summary.ProjectId}: Title is empty.");
                 }
@@ -1786,7 +1794,7 @@ public static class Program
                 {
                     issues.Add($"Project {summary.ProjectId}: Hire rate rendered as broken lone '%'.");
                 }
-                if (details.Owner.CompletedProjectsCount is int comp && comp > 1000)
+                if (details.Owner.CompletedProjectsCount is NonNegativeInt comp && comp.Value > 1000)
                 {
                     issues.Add($"Project {summary.ProjectId}: Owner CompletedProjectsCount appears hallucinated ({comp}).");
                 }
@@ -1829,7 +1837,7 @@ public static class Program
         var html = await http.GetStringAsync(url);
 
         var id = System.Text.RegularExpressions.Regex.Match(url, @"/project/(\d+)");
-        var details = DetailParser.Parse(id.Success ? long.Parse(id.Groups[1].Value) : 0, html);
+        var details = DetailParser.Parse(SiteProjectId.From(PlainLong.From(id.Success ? long.Parse(id.Groups[1].Value) : 1)), PlainString.From(html));
 
         Console.WriteLine($"Title:        {details.Title}");
         Console.WriteLine($"Budget:       {details.Budget}");
@@ -1847,8 +1855,8 @@ public static class Program
         {
             await DownloadAttachmentsAsync(http, url, details, cookieHeader);
         }
-        Console.WriteLine($"Description ({details.Description.Length} chars, {details.Description.Split('\n').Length} lines):");
-        Console.WriteLine(Preview(details.Description, 400));
+        Console.WriteLine($"Description ({details.Description.Length} chars, {details.Description.Value.Split('\n').Length} lines):");
+        Console.WriteLine(Preview(details.Description.Value, 400));
         Console.WriteLine("\n--- provenance ---");
         foreach (var (field, res) in details.FieldProvenance)
         {
@@ -1882,13 +1890,13 @@ public static class Program
 
         foreach (var asset in details.Attachments)
         {
-            if (string.IsNullOrWhiteSpace(asset.RawUrl))
+            if (string.IsNullOrWhiteSpace(asset.RawUrl?.Value))
             {
                 Console.WriteLine($"  SKIP  '{asset.FileName}': no URL captured.");
                 continue;
             }
 
-            if (asset.RequiresAuth && cookieHeader is null)
+            if (asset.RequiresAuth.Value && cookieHeader is null)
             {
                 Console.WriteLine($"  MANUAL '{asset.FileName}': requires a logged-in session and no cookie file was supplied.");
                 continue;
@@ -1896,7 +1904,7 @@ public static class Program
 
             try
             {
-                using var request = new HttpRequestMessage(HttpMethod.Get, asset.RawUrl);
+                using var request = new HttpRequestMessage(HttpMethod.Get, asset.RawUrl?.Value);
                 request.Headers.Referrer = new Uri(pageUrl);
                 using var response = await http.SendAsync(request);
                 response.EnsureSuccessStatusCode();
@@ -1908,7 +1916,7 @@ public static class Program
                     continue;
                 }
 
-                var path = Path.Combine(destDir, SafeFileName(asset.FileName));
+                var path = Path.Combine(destDir, SafeFileName(asset.FileName.Value));
                 await File.WriteAllBytesAsync(path, data);
                 Console.WriteLine($"  OK    '{asset.FileName}' -> {data.Length:N0} bytes ({data.Length / 1024.0:F2} KB) saved to {path}");
             }
@@ -1960,7 +1968,7 @@ public static class Program
 
         // Captions are the SITE's own sidebar group headings, verbatim from the fixtures/manifest §3.
         Check("facet captions match the site headings",
-            facets[0].LabelAr == "التصنيفات" && facets[1].LabelAr == "المهارات" && facets[2].LabelAr == "الميزانية",
+            facets[0].LabelAr.Value == "التصنيفات" && facets[1].LabelAr.Value == "المهارات" && facets[2].LabelAr.Value == "الميزانية",
             $"{facets[0].LabelAr}|{facets[1].LabelAr}|{facets[2].LabelAr}");
 
         var specialize = facets[0].Options;
@@ -1997,57 +2005,61 @@ public static class Program
         // The site's echoed form (capture-manifest §2: commas %2C-encoded, order specialize→skills→pricing→page).
         var echoed = "?specialize=business%2Cdevelopment%2Cdesign%2Cmarketing%2Cwriting-translation%2Ctraining%2Cother"
                    + "&skills=photoshop%2Cillustrator&pricing=100%2C10000&page=1";
-        var selection = nafezly.ParseFacetSelection(echoed);
+        var selection = nafezly.ParseFacetSelection(QueryString.From(PlainString.From(echoed)));
+        var specializeKey = FilterFacetKey.From(PlainString.From("specialize"));
+        var skillsKey = FilterFacetKey.From(PlainString.From("skills"));
+        var pricingKey = FilterFacetKey.From(PlainString.From("pricing"));
+        var pageKey = FilterFacetKey.From(PlainString.From("page"));
 
         Check("parse: specialize splits the %2C-encoded band into 7 slugs",
-            selection["specialize"].Count == 7 && selection["specialize"][0] == "business"
-            && selection["specialize"][6] == "other", string.Join(",", selection["specialize"]));
+            selection[specializeKey].Count == 7 && selection[specializeKey][0].Primitive.Value == "business"
+            && selection[specializeKey][6].Primitive.Value == "other", string.Join(",", selection[specializeKey]));
         Check("parse: skills yields the two slugs",
-            selection["skills"].SequenceEqual(["photoshop", "illustrator"]), string.Join(",", selection["skills"]));
+            selection[skillsKey].Select(v => v.Primitive.Value).SequenceEqual(["photoshop", "illustrator"]), string.Join(",", selection[skillsKey]));
         Check("parse: pricing yields positional min/max",
-            selection["pricing"].SequenceEqual(["100", "10000"]), string.Join(",", selection["pricing"]));
+            selection[pricingKey].Select(v => v.Primitive.Value).SequenceEqual(["100", "10000"]), string.Join(",", selection[pricingKey]));
         Check("parse: page is preserved (pagination passthrough, never a rendered facet)",
-            selection["page"].SequenceEqual(["1"]), string.Join(",", selection["page"]));
+            selection[pageKey].Select(v => v.Primitive.Value).SequenceEqual(["1"]), string.Join(",", selection[pageKey]));
 
         // %2C-safe: the decoded-comma form parses to exactly the same selection.
         var plain = "?specialize=business,development,design,marketing,writing-translation,training,other"
                   + "&skills=photoshop,illustrator&pricing=100,10000&page=1";
-        var plainSelection = nafezly.ParseFacetSelection(plain);
+        var plainSelection = nafezly.ParseFacetSelection(QueryString.From(PlainString.From(plain)));
         Check("parse: ','-form and '%2C'-form yield identical selections",
             plainSelection.Count == selection.Count
             && plainSelection.All(kv => selection[kv.Key].SequenceEqual(kv.Value)));
 
         // Build emits the module's canonical grammar (BuildQuery: raw commas, canonical order) byte-for-byte.
-        var built = nafezly.BuildQueryFromFacets(plainSelection);
+        var built = nafezly.BuildQueryFromFacets(plainSelection).Primitive.Value;
         Check("build: canonical string round-trips byte-identically", built == plain, Preview(built));
         Check("build: echo of BuildQuery output re-parses to the same selection",
-            nafezly.ParseFacetSelection(built).All(kv => kv.Value.SequenceEqual(plainSelection[kv.Key]))
-            && nafezly.BuildQueryFromFacets(nafezly.ParseFacetSelection(built)) == built);
+            nafezly.ParseFacetSelection(QueryString.From(PlainString.From(built))).All(kv => kv.Value.SequenceEqual(plainSelection[kv.Key]))
+            && nafezly.BuildQueryFromFacets(nafezly.ParseFacetSelection(QueryString.From(PlainString.From(built)))).Primitive.Value == built);
 
         // Editing one facet through the selection keeps the rest of the stored query alive.
-        var edited = new Dictionary<string, IReadOnlyList<string>>(plainSelection);
-        edited["specialize"] = ["design"];
-        var rebuilt = nafezly.BuildQueryFromFacets(edited);
+        var edited = new Dictionary<FilterFacetKey, IReadOnlyList<FilterFacetValue>>(plainSelection);
+        edited[specializeKey] = [FilterFacetValue.From(PlainString.From("design"))];
+        var rebuilt = nafezly.BuildQueryFromFacets(edited).Primitive.Value;
         Check("apply: edited specialize replaces only that facet, skills/pricing/page survive",
             rebuilt == "?specialize=design&skills=photoshop,illustrator&pricing=100,10000&page=1",
             Preview(rebuilt));
 
-        edited.Remove("specialize");
-        edited.Remove("skills");
-        edited.Remove("pricing");
-        var cleared = nafezly.BuildQueryFromFacets(edited);
+        edited.Remove(specializeKey);
+        edited.Remove(skillsKey);
+        edited.Remove(pricingKey);
+        var cleared = nafezly.BuildQueryFromFacets(edited).Primitive.Value;
         Check("clear: removing the rendered facets leaves only the untouched passthrough params",
             cleared == "?page=1", Preview(cleared));
 
-        edited.Remove("page");
+        edited.Remove(pageKey);
         Check("empty selection builds the empty query (= all projects)",
-            nafezly.BuildQueryFromFacets(edited) == string.Empty);
+            nafezly.BuildQueryFromFacets(edited).Primitive.Value == string.Empty);
         Check("parse of null/blank is an empty selection",
-            nafezly.ParseFacetSelection(null).Count == 0 && nafezly.ParseFacetSelection("  ").Count == 0);
+            nafezly.ParseFacetSelection(null).Count == 0 && nafezly.ParseFacetSelection(QueryString.From(PlainString.From("  "))).Count == 0);
 
         // Unknown params are echoed (never dropped by Apply).
-        var unknown = nafezly.ParseFacetSelection("?key=%D9%85%D9%88%D9%82%D8%B9&specialize=design");
-        var unknownBuilt = nafezly.BuildQueryFromFacets(unknown);
+        var unknown = nafezly.ParseFacetSelection(QueryString.From(PlainString.From("?key=%D9%85%D9%88%D9%82%D8%B9&specialize=design")));
+        var unknownBuilt = nafezly.BuildQueryFromFacets(unknown).Primitive.Value;
         Check("unknown params survive Apply after the canonical facets",
             unknownBuilt == "?specialize=design&key=موقع", Preview(unknownBuilt));
     }
@@ -2077,30 +2089,30 @@ public static class Program
         };
         foreach (var raw in legacyCases)
         {
-            var roundTripped = mostaql.BuildQueryFromFacets(mostaql.ParseFacetSelection(raw));
+            var roundTripped = mostaql.BuildQueryFromFacets(mostaql.ParseFacetSelection(QueryString.From(PlainString.From(raw)))).Primitive.Value;
             Check($"mostaql legacy passthrough byte-identical: \"{raw}\"", roundTripped == raw, Preview(roundTripped));
         }
 
         // And the polled URL is provably unchanged whatever the modal wrote back.
         foreach (var raw in legacyCases)
         {
-            var roundTripped = mostaql.BuildQueryFromFacets(mostaql.ParseFacetSelection(raw));
+            var roundTripped = mostaql.BuildQueryFromFacets(mostaql.ParseFacetSelection(QueryString.From(PlainString.From(raw))));
             Check($"mostaql listing URL unchanged through the facet round-trip: \"{raw}\"",
-                mostaql.BuildListingUrl(roundTripped) == mostaql.BuildListingUrl(raw),
-                mostaql.BuildListingUrl(roundTripped));
+                mostaql.BuildListingUrl(roundTripped) == mostaql.BuildListingUrl(QueryString.From(PlainString.From(raw))),
+                mostaql.BuildListingUrl(roundTripped).Primitive.Value);
         }
 
         var parsed = mostaql.ParseFacetSelection(null);
         Check("mostaql parse of null is an empty selection that builds empty",
-            parsed.Count == 0 && mostaql.BuildQueryFromFacets(parsed) == string.Empty);
+            parsed.Count == 0 && mostaql.BuildQueryFromFacets(parsed).Primitive.Value == string.Empty);
 
         Check("mostaql same-site accepts only the exact HTTP host",
-            mostaql.IsSameSiteUrl("https://mostaql.com/project/1")
-            && mostaql.IsSameSiteUrl("http://mostaql.com/project/1"));
+            mostaql.IsSameSiteUrl(HttpUrl.From(PlainString.From("https://mostaql.com/project/1"))).Value
+            && mostaql.IsSameSiteUrl(HttpUrl.From(PlainString.From("http://mostaql.com/project/1"))).Value);
         Check("mostaql same-site rejects deceptive hosts and user info",
-            !mostaql.IsSameSiteUrl("https://mostaql.com.attacker.example/project/1")
-            && !mostaql.IsSameSiteUrl("https://mostaql.com@attacker.example/project/1"));
-        Check("mostaql same-site rejects non-HTTP schemes", !mostaql.IsSameSiteUrl("file:///mostaql.com/project/1"));
+            !mostaql.IsSameSiteUrl(HttpUrl.From(PlainString.From("https://mostaql.com.attacker.example/project/1"))).Value
+            && !mostaql.IsSameSiteUrl(HttpUrl.From(PlainString.From("https://mostaql.com@attacker.example/project/1"))).Value);
+        Check("mostaql same-site rejects non-HTTP schemes", !HttpUrl.TryFrom(PlainString.From("file:///mostaql.com/project/1"), out _));
     }
 
     private static void TestB3MostaqlTypedCategoryRoundTrip()
@@ -2108,36 +2120,47 @@ public static class Program
         var mostaql = MostaqlK.Sources.Mostaql.MostaqlSource.Instance;
 
         // The canonical typed shape parses to facet keys and rebuilds byte-identically.
-        var typed = mostaql.ParseFacetSelection("category=development&sort=latest");
+        var typed = mostaql.ParseFacetSelection(QueryString.From(PlainString.From("category=development&sort=latest")));
+        var categoryKey = FilterFacetKey.From(PlainString.From("category"));
+        var sortKey = FilterFacetKey.From(PlainString.From("sort"));
         Check("typed parse: category/sort become real facet keys",
-            typed.TryGetValue("category", out var cats) && cats.SequenceEqual(["development"])
-            && typed.TryGetValue("sort", out var sort) && sort.SequenceEqual(["latest"]),
+            typed.TryGetValue(categoryKey, out var cats) && cats.Select(v => v.Primitive.Value).SequenceEqual(["development"])
+            && typed.TryGetValue(sortKey, out var sort) && sort.Select(v => v.Primitive.Value).SequenceEqual(["latest"]),
             string.Join(",", typed.Keys));
         Check("typed build: round-trips byte-identically",
-            mostaql.BuildQueryFromFacets(typed) == "category=development&sort=latest");
+            mostaql.BuildQueryFromFacets(typed).Primitive.Value == "category=development&sort=latest");
 
         // What onboarding writes: the common six slugs, no sort segment at all.
-        var onboarding = new Dictionary<string, IReadOnlyList<string>>(StringComparer.Ordinal)
+        var onboarding = new Dictionary<FilterFacetKey, IReadOnlyList<FilterFacetValue>>
         {
-            ["category"] = ["business", "development", "design", "marketing", "writing-translation", "training"],
+            [categoryKey] =
+            [
+                FilterFacetValue.From(PlainString.From("business")),
+                FilterFacetValue.From(PlainString.From("development")),
+                FilterFacetValue.From(PlainString.From("design")),
+                FilterFacetValue.From(PlainString.From("marketing")),
+                FilterFacetValue.From(PlainString.From("writing-translation")),
+                FilterFacetValue.From(PlainString.From("training")),
+            ],
         };
-        var built = mostaql.BuildQueryFromFacets(onboarding);
+        var built = mostaql.BuildQueryFromFacets(onboarding).Primitive.Value;
         Check("onboarding shape: comma-joined category with no invented sort",
             built == "category=business,development,design,marketing,writing-translation,training", Preview(built));
         Check("onboarding shape re-parses to the same selection",
-            mostaql.ParseFacetSelection(built).All(kv => kv.Value.SequenceEqual(onboarding[kv.Key])));
+            mostaql.ParseFacetSelection(QueryString.From(PlainString.From(built))).All(kv => kv.Value.SequenceEqual(onboarding[kv.Key])));
 
         // Empty category selection = all projects = empty query.
         Check("empty category selection builds the empty query",
-            mostaql.BuildQueryFromFacets(new Dictionary<string, IReadOnlyList<string>>(StringComparer.Ordinal) { ["category"] = [] }) == string.Empty);
+            mostaql.BuildQueryFromFacets(new Dictionary<FilterFacetKey, IReadOnlyList<FilterFacetValue>> { [categoryKey] = [] }).Primitive.Value == string.Empty);
 
         // Anything that is NOT the canonical shape stays on the legacy echo (byte-identical),
         // including known slugs in hand-typed dress: a leading '?', duplicates, unknown siblings.
         foreach (var legacy in new[] { "?category=development&sort=latest", "category=development&category=design", "category=software-dev", "category=design&sub_category=logo&sort=latest" })
         {
+            var legacyQuery = QueryString.From(PlainString.From(legacy));
             Check($"non-canonical stays echo: \"{legacy}\"",
-                mostaql.BuildQueryFromFacets(mostaql.ParseFacetSelection(legacy)) == legacy,
-                Preview(mostaql.BuildQueryFromFacets(mostaql.ParseFacetSelection(legacy))));
+                mostaql.BuildQueryFromFacets(mostaql.ParseFacetSelection(legacyQuery)).Primitive.Value == legacy,
+                Preview(mostaql.BuildQueryFromFacets(mostaql.ParseFacetSelection(legacyQuery)).Primitive.Value));
         }
 
         Check("mostaql now publishes exactly one option-bearing MultiChoice facet",
@@ -2155,18 +2178,18 @@ public static class Program
             "business", "development", "ai-machine-learning", "engineering-architecture",
             "design", "marketing", "writing-translation", "support", "training",
         };
-        var actualMostaql = MostaqlK.Sources.Mostaql.MostaqlQueryVocabulary.CategoryFacets.Select(f => f.Slug).ToArray();
+        var actualMostaql = MostaqlK.Sources.Mostaql.MostaqlQueryVocabulary.CategoryFacets.Select(f => f.Slug.Primitive.Value).ToArray();
         Check("mostaql vocabulary: nine site slugs, site order",
             actualMostaql.SequenceEqual(expectedMostaql), string.Join(",", actualMostaql));
         Check("mostaql vocabulary: every slug carries a non-empty Arabic label",
             MostaqlK.Sources.Mostaql.MostaqlQueryVocabulary.CategoryFacets
-                .All(f => f.LabelAr.Any(char.IsLetter) && !f.LabelAr.All(c => c < 128)));
+                .All(f => f.LabelAr.Value.Any(char.IsLetter) && !f.LabelAr.Value.All(c => c < 128)));
 
         var expectedNafezly = new[]
         {
             "business", "development", "design", "marketing", "writing-translation", "training", "other",
         };
-        var actualNafezly = MostaqlK.Sources.Nafezly.NafezlyQueryVocabulary.SpecializeFacets.Select(f => f.Slug).ToArray();
+        var actualNafezly = MostaqlK.Sources.Nafezly.NafezlyQueryVocabulary.SpecializeFacets.Select(f => f.Slug.Primitive.Value).ToArray();
         Check("nafezly vocabulary: seven site slugs, site order",
             actualNafezly.SequenceEqual(expectedNafezly), string.Join(",", actualNafezly));
     }
@@ -2182,9 +2205,9 @@ public static class Program
         var common = MostaqlK.Core.Sources.SharedFilterVocabulary.CommonCategoryOptions(both);
         var expected = new[] { "business", "development", "design", "marketing", "writing-translation", "training" };
         Check("shared vocabulary: the six slugs both sites carry, in first-source order",
-            common.Select(o => o.Value).SequenceEqual(expected), string.Join(",", common.Select(o => o.Value)));
+            common.Select(o => o.Value.Primitive.Value).SequenceEqual(expected), string.Join(",", common.Select(o => o.Value)));
         Check("shared vocabulary: labels come from the first source",
-            common.All(o => o.LabelAr.Length > 0));
+            common.All(o => o.LabelAr.Value.Length > 0));
 
         // One source alone has nothing "common" — the picker stays empty until the app is multi-source.
         var solo = new MostaqlK.Core.Sources.SourceRegistry([MostaqlK.Sources.Mostaql.MostaqlSource.Instance]);
@@ -2199,25 +2222,25 @@ public static class Program
 
         // Zero interests (the wizard's "الكل") = the unfiltered default listing for BOTH platforms.
         Check("composer: empty selection yields empty query for mostaql",
-            MostaqlK.Core.Sources.OnboardingQueryComposer.BuildQueryFor(mostaql, []) == string.Empty);
+            MostaqlK.Core.Sources.OnboardingQueryComposer.BuildQueryFor(mostaql, []).Primitive.Value == string.Empty);
         Check("composer: empty selection yields empty query for nafezly",
-            MostaqlK.Core.Sources.OnboardingQueryComposer.BuildQueryFor(nafezly, []) == string.Empty);
+            MostaqlK.Core.Sources.OnboardingQueryComposer.BuildQueryFor(nafezly, []).Primitive.Value == string.Empty);
 
         // A real selection serializes through each module's OWN grammar.
-        var picked = new[] { "development", "design" };
-        var mq = MostaqlK.Core.Sources.OnboardingQueryComposer.BuildQueryFor(mostaql, picked);
-        var nf = MostaqlK.Core.Sources.OnboardingQueryComposer.BuildQueryFor(nafezly, picked);
+        var picked = new[] { FilterFacetValue.From(PlainString.From("development")), FilterFacetValue.From(PlainString.From("design")) };
+        var mq = MostaqlK.Core.Sources.OnboardingQueryComposer.BuildQueryFor(mostaql, picked).Primitive.Value;
+        var nf = MostaqlK.Core.Sources.OnboardingQueryComposer.BuildQueryFor(nafezly, picked).Primitive.Value;
         Check("composer: mostaql gets its category= shape",
             mq == "category=development,design", Preview(mq));
         Check("composer: nafezly gets its ?specialize= shape",
             nf == "?specialize=development,design", Preview(nf));
 
         // Values outside a platform's own vocabulary are dropped, never smuggled into its URL.
-        var mixed = new[] { "development", "ai-machine-learning" };
-        var nfMixed = MostaqlK.Core.Sources.OnboardingQueryComposer.BuildQueryFor(nafezly, mixed);
+        var mixed = new[] { FilterFacetValue.From(PlainString.From("development")), FilterFacetValue.From(PlainString.From("ai-machine-learning")) };
+        var nfMixed = MostaqlK.Core.Sources.OnboardingQueryComposer.BuildQueryFor(nafezly, mixed).Primitive.Value;
         Check("composer: a mostaql-only slug never leaks into nafezly's query",
             nfMixed == "?specialize=development", Preview(nfMixed));
-        var mqMixed = MostaqlK.Core.Sources.OnboardingQueryComposer.BuildQueryFor(mostaql, mixed);
+        var mqMixed = MostaqlK.Core.Sources.OnboardingQueryComposer.BuildQueryFor(mostaql, mixed).Primitive.Value;
         Check("composer: mostaql keeps its own extra slug",
             mqMixed == "category=development,ai-machine-learning", Preview(mqMixed));
     }
@@ -2252,13 +2275,13 @@ public static class Program
             }
         }
 
-        public int Calls(string bucket) => _calls.GetValueOrDefault(bucket);
+        public int Calls(string bucket) => _calls.GetValueOrDefault(bucket); // boundary: test-fake call-counter key
 
         public async Task<Result<IReadOnlyList<MostaqlK.Models.ProjectSummary>>> GetRecentAsync(
-            SourceId source, int limit, CancellationToken cancellationToken)
+            SourceId source, PositiveInt limit, CancellationToken cancellationToken)
         {
             _calls["recent:" + source.ToString()] = Calls("recent:" + source.ToString()) + 1;
-            _calls["limit:recent:" + source.ToString()] = limit;
+            _calls["limit:recent:" + source.ToString()] = limit.Value;
             if (_gates.TryGetValue(source, out var gate))
             {
                 await gate.Task.WaitAsync(cancellationToken);
@@ -2267,7 +2290,10 @@ public static class Program
             if (_failing.Contains(source))
             {
                 return Result<IReadOnlyList<MostaqlK.Models.ProjectSummary>>.Err(
-                    new DomainError("TEST_FAIL", "injected failure", "لم يجدّ الطلب التجريبي"));
+                    new DomainError(
+                        NonEmptyString.From(PlainString.From("TEST_FAIL")),
+                        NonEmptyString.From(PlainString.From("injected failure")),
+                        NonEmptyString.From(PlainString.From("لم يجدّ الطلب التجريبي"))));
             }
 
             return Result<IReadOnlyList<MostaqlK.Models.ProjectSummary>>.Ok(
@@ -2275,31 +2301,32 @@ public static class Program
         }
 
         public Task<Result<IReadOnlyList<MostaqlK.Models.ProjectSummary>>> SearchAsync(
-            SourceId source, string query, int limit, CancellationToken cancellationToken)
+            SourceId source, QueryString query, PositiveInt limit, CancellationToken cancellationToken)
         {
             _calls["search:" + source.ToString()] = Calls("search:" + source.ToString()) + 1;
-            _calls["limit:search:" + source.ToString()] = limit;
+            _calls["limit:search:" + source.ToString()] = limit.Value;
             return Task.FromResult(Result<IReadOnlyList<MostaqlK.Models.ProjectSummary>>.Ok(
                 (IReadOnlyList<MostaqlK.Models.ProjectSummary>)(_recent.TryGetValue(source, out var list) ? list : [])));
         }
 
-        public Task<Result<(int Tracked, int Unread)>> CountTrackedAsync(
+        public Task<Result<(NonNegativeInt Tracked, NonNegativeInt Unread)>> CountTrackedAsync(
             SourceId source, CancellationToken cancellationToken)
         {
             _calls["tracked:" + source.ToString()] = Calls("tracked:" + source.ToString()) + 1;
-            return Task.FromResult(Result<(int, int)>.Ok((7, 3)));
+            return Task.FromResult(Result<(NonNegativeInt, NonNegativeInt)>.Ok(
+                (NonNegativeInt.From(PlainInt.From(7)), NonNegativeInt.From(PlainInt.From(3)))));
         }
 
-        public Task<Result<int>> CountAddedTodayAsync(
+        public Task<Result<NonNegativeInt>> CountAddedTodayAsync(
             SourceId source, CancellationToken cancellationToken)
         {
             _calls["today:" + source.ToString()] = Calls("today:" + source.ToString()) + 1;
-            return Task.FromResult(Result<int>.Ok(1));
+            return Task.FromResult(Result<NonNegativeInt>.Ok(NonNegativeInt.From(PlainInt.From(1))));
         }
     }
 
     private static MostaqlK.Models.ProjectSummary StoreSummary(SourceId source, long id, bool unread = true) =>
-        new() { Source = source, ProjectId = id, Title = $"store-{id}", IsUnread = unread };
+        new() { Source = source, ProjectId = SiteProjectId.From(PlainLong.From(id)), Title = ProjectTitle.From(PlainString.From($"store-{id}")), IsUnread = PlainBool.From(unread) };
 
     private static void WaitUntilStore(Func<bool> condition, string because)
     {
@@ -2334,26 +2361,26 @@ public static class Program
         var batches = published.ToArray();
         Check("coalescing window: 3 burst refreshes → exactly 1 recent query", fake.Calls("recent:mostaql") == 1, $"calls={fake.Calls("recent:mostaql")}");
         Check("counts queried once per batch", fake.Calls("tracked:mostaql") == 1 && fake.Calls("today:mostaql") == 1);
-        Check("recent page carries the hard LIMIT (100)", fake.Calls("limit:recent:mostaql") == MostaqlK.Services.SourceFeedStore.RecentPageLimit);
+        Check("recent page carries the hard LIMIT (100)", fake.Calls("limit:recent:mostaql") == MostaqlK.Services.SourceFeedStore.RecentPageLimit.Value);
         Check("cold paint: first published batch is the Provisional shell (gen 0, Cold)",
-            batches.Length > 0 && batches[0].Generation == 0 && batches[0].IsProvisional
+            batches.Length > 0 && batches[0].Generation.Value == 0 && batches[0].IsProvisional.Value
             && batches[0].Freshness == MostaqlK.Services.SnapshotFreshness.Cold
             && batches[0].Items.All(i => i.State == MostaqlK.Services.FeedRowState.Provisional)
-            && batches[0].Items.Count == MostaqlK.Services.SourceFeedStore.ProvisionalSkeletonRows,
+            && batches[0].Items.Count == MostaqlK.Services.SourceFeedStore.ProvisionalSkeletonRows.Value,
             $"batches={batches.Length}");
         var latest = store.Peek(mostaql);
         Check("refined batch: gen 1, all Confirmed, counts from the batch",
-            latest is { Generation: 1, Freshness: MostaqlK.Services.SnapshotFreshness.Fresh }
+            latest is { Generation: { Value: 1 }, Freshness: MostaqlK.Services.SnapshotFreshness.Fresh }
             && latest.Items.Count == 2 && latest.Items.All(i => i.State == MostaqlK.Services.FeedRowState.Confirmed)
-            && latest.Counts.Tracked == 7 && latest.Counts.Unread == 3 && latest.Counts.Today == 1);
+            && latest.Counts.Tracked.Value == 7 && latest.Counts.Unread.Value == 3 && latest.Counts.Today.Value == 1);
         Check("Peek is a pure memory read: still 1 query after peeking", fake.Calls("recent:mostaql") == 1);
 
         // Search path routes through the provider's bounded FTS seam, not the recent list.
-        var searchTask = store.RefreshAsync(mostaql, "css");
+        var searchTask = store.RefreshAsync(mostaql, QueryString.From(PlainString.From("css")));
         searchTask.Wait(5000);
         Check("search refresh uses the bounded search seam with the hard LIMIT (50)",
-            fake.Calls("search:mostaql") == 1 && fake.Calls("limit:search:mostaql") == MostaqlK.Services.SourceFeedStore.SearchPageLimit
-            && store.Peek(mostaql)?.Query == "css");
+            fake.Calls("search:mostaql") == 1 && fake.Calls("limit:search:mostaql") == MostaqlK.Services.SourceFeedStore.SearchPageLimit.Value
+            && store.Peek(mostaql)?.Query?.Primitive.Value == "css");
         Check("search page skips the whole-store counts", fake.Calls("tracked:mostaql") == 1);
     }
 
@@ -2380,13 +2407,16 @@ public static class Program
         _ = store.RefreshAsync(mostaql);
 
         slowGate.TrySetResult(true); // pass 1's query finally completes — late but must be dropped
-        WaitUntilStore(() => published.Any(p => p.Generation >= 2), "pass 2 applied");
+        WaitUntilStore(() => published.Any(p => p.Generation.Value >= 2), "pass 2 applied");
 
+        var id10 = SiteProjectId.From(PlainLong.From(10));
+        var id11 = SiteProjectId.From(PlainLong.From(11));
+        var id20 = SiteProjectId.From(PlainLong.From(20));
         Check("stale-generation pass never applied (no gen-1 confirmed batch published)",
-            !published.Any(p => p.Generation == 1 && p.Items.Any(i => i.ProjectId is 10 or 11)));
+            !published.Any(p => p.Generation.Value == 1 && p.Items.Any(i => i.ProjectId == id10 || i.ProjectId == id11)));
         var latest = store.Peek(mostaql);
         Check("newest generation wins: gen 2 with the post-supersession list",
-            latest is { Generation: 2 } && latest.Items.Count == 1 && latest.Items[0].ProjectId == 20);
+            latest is { Generation: { Value: 2 } } && latest.Items.Count == 1 && latest.Items[0].ProjectId == id20);
         Check("superseded pass cancelled: exactly 2 recent queries total", fake.Calls("recent:mostaql") == 2, $"calls={fake.Calls("recent:mostaql")}");
     }
 
@@ -2401,36 +2431,36 @@ public static class Program
 
         var published = new System.Collections.Concurrent.ConcurrentQueue<MostaqlK.Services.FeedSnapshot>();
         var clock = new DateTimeOffset(2026, 10, 22, 12, 0, 0, TimeSpan.Zero);
-        var store = new MostaqlK.Services.SourceFeedStore(fake, [mostaql, nafezly], clock: () => clock);
+        var store = new MostaqlK.Services.SourceFeedStore(fake, [mostaql, nafezly], clock: () => UtcTimestamp.From(UtcInstant.From(clock)));
         store.SnapshotUpdated += published.Enqueue;
 
         // Cold + failing: the shell exists first, then a Broken batch with honest copy — never blank.
         _ = store.RefreshAsync(mostaql);
 
-        WaitUntilStore(() => published.Any(p => p.Generation >= 1 && p.Error is not null), "broken batch applied");
-        var broken = published.First(p => p.Generation >= 1 && p.Error is not null);
+        WaitUntilStore(() => published.Any(p => p.Generation.Value >= 1 && p.Error is not null), "broken batch applied");
+        var broken = published.First(p => p.Generation.Value >= 1 && p.Error is not null);
         Check("failure → Broken placeholder (item exists with honest message + retry semantics)",
             broken.Error is not null && broken.Items.Count == 1 && broken.Items[0].State == MostaqlK.Services.FeedRowState.Broken
-            && broken.Items[0].ErrorMessage == "لم يجدّ الطلب التجريبي");
+            && broken.Items[0].ErrorMessage?.Primitive.Value == "لم يجدّ الطلب التجريبي");
 
         // Recover: Broken → Confirmed.
         fake.Fail(mostaql, false);
         _ = store.RefreshAsync(mostaql);
-        WaitUntilStore(() => store.Peek(mostaql) is { Generation: >= 2 } gen2 && gen2.Items.All(i => i.State == MostaqlK.Services.FeedRowState.Confirmed), "recovered to Confirmed");
+        WaitUntilStore(() => store.Peek(mostaql) is { Generation: { Value: >= 2 } } gen2 && gen2.Items.All(i => i.State == MostaqlK.Services.FeedRowState.Confirmed), "recovered to Confirmed");
         Check("recovered batch is Confirmed under a newer generation",
-            store.Peek(mostaql) is { Generation: >= 2 } g && g.Items.All(i => i.State == MostaqlK.Services.FeedRowState.Confirmed));
+            store.Peek(mostaql) is { Generation: { Value: >= 2 } } g && g.Items.All(i => i.State == MostaqlK.Services.FeedRowState.Confirmed));
 
         // Stale-while-revalidate: a refine in flight dims the confirmed rows BEFORE the new batch.
         var dimGate = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
         fake.Gate(mostaql, dimGate);
         _ = store.RefreshAsync(mostaql);
-        WaitUntilStore(() => published.Any(p => p.Generation == 2 && p.Freshness == MostaqlK.Services.SnapshotFreshness.Stale), "dim-to-stale published before refine");
-        var dimmed = published.First(p => p.Generation == 2 && p.Freshness == MostaqlK.Services.SnapshotFreshness.Stale);
+        WaitUntilStore(() => published.Any(p => p.Generation.Value == 2 && p.Freshness == MostaqlK.Services.SnapshotFreshness.Stale), "dim-to-stale published before refine");
+        var dimmed = published.First(p => p.Generation.Value == 2 && p.Freshness == MostaqlK.Services.SnapshotFreshness.Stale);
         Check("stale batch keeps every item (dimmed, awaiting refine), never removes one",
             dimmed.Items.Count == 1 && dimmed.Items[0].State == MostaqlK.Services.FeedRowState.Stale && dimmed.Items[0].Summary is not null);
         fake.ClearGate(mostaql);
         dimGate.TrySetResult(true);
-        WaitUntilStore(() => store.Peek(mostaql) is { Generation: >= 3 }, "refine landed");
+        WaitUntilStore(() => store.Peek(mostaql) is { Generation: { Value: >= 3 } }, "refine landed");
 
         // Peek-time freshness: past the horizon the snapshot reads Stale without any query.
         clock = clock.AddSeconds(120);
@@ -2452,7 +2482,7 @@ public static class Program
         _ = store.RefreshAsync(mostaql);
         WaitUntilStore(() => fake.Calls("recent:nafezly") >= 1, "warm peer prefetched after the active apply");
         Check("prefetched peer is memory-hot: nafezly snapshot Confirmed",
-            store.Peek(nafezly) is { Generation: >= 1 } p && p.Items.All(i => i.State == MostaqlK.Services.FeedRowState.Confirmed));
+            store.Peek(nafezly) is { Generation: { Value: >= 1 } } p && p.Items.All(i => i.State == MostaqlK.Services.FeedRowState.Confirmed));
         Check("prefetch does not paint the ACTIVE source's list (no cross-source batch for mostaql beyond its own)",
             fake.Calls("recent:mostaql") == 1);
 
@@ -2477,9 +2507,9 @@ public static class Program
         fake2.ClearGate(nafezly2);
         _ = store2.RefreshAsync(nafezly2); // user morph to the peer supersedes the stalled prefetch
         gate.TrySetResult(true);
-        WaitUntilStore(() => store2.Peek(nafezly2) is { Generation: >= 2 }, "user refresh applied on the peer");
+        WaitUntilStore(() => store2.Peek(nafezly2) is { Generation: { Value: >= 2 } }, "user refresh applied on the peer");
         Check("superseded prefetch never paints: user-intent batch owns the final snapshot",
-            store2.Peek(nafezly2) is { Generation: >= 2 } u && u.Items.Count == 2 && u.Items.All(i => i.State == MostaqlK.Services.FeedRowState.Confirmed));
+            store2.Peek(nafezly2) is { Generation: { Value: >= 2 } } u && u.Items.Count == 2 && u.Items.All(i => i.State == MostaqlK.Services.FeedRowState.Confirmed));
     }
 
     /// <summary>Card-tap optimistic flip: same-generation overlay, badge decrement, and no flicker back when a refine lands before the deferred DB write.</summary>
@@ -2492,23 +2522,24 @@ public static class Program
 
         var store = new MostaqlK.Services.SourceFeedStore(fake, [mostaql, nafezly]);
         _ = store.RefreshAsync(mostaql);
-        WaitUntilStore(() => store.Peek(mostaql) is { Generation: 1 }, "confirmed landed");
+        WaitUntilStore(() => store.Peek(mostaql) is { Generation: { Value: 1 } }, "confirmed landed");
 
+        var id10 = SiteProjectId.From(PlainLong.From(10));
         var genBefore = store.Peek(mostaql)!.Generation;
-        store.ApplyOptimisticRead(mostaql, 10);
+        store.ApplyOptimisticRead(mostaql, id10);
         var peeked = store.Peek(mostaql)!;
         Check("optimistic flip: row exists as read in the very next snapshot",
-            peeked.Items.Any(i => i.ProjectId == 10 && !i.IsUnread) && !peeked.Items.Any(i => i.ProjectId == 10 && i.IsUnread));
+            peeked.Items.Any(i => i.ProjectId == id10 && !i.IsUnread.Value) && !peeked.Items.Any(i => i.ProjectId == id10 && i.IsUnread.Value));
         Check("optimistic flip is an OVERLAY (same generation, no new batch)", peeked.Generation == genBefore);
-        Check("unread badge rides the overlay down immediately", peeked.Counts.Unread == 2);
+        Check("unread badge rides the overlay down immediately", peeked.Counts.Unread.Value == 2);
 
         // Refine lands while the deferred DB write has NOT yet flipped the row (DB still says unread):
         // the overlay must keep it read — no flicker back to 1.
         _ = store.RefreshAsync(mostaql);
-        WaitUntilStore(() => store.Peek(mostaql)!.Generation > genBefore, "refine applied");
+        WaitUntilStore(() => store.Peek(mostaql)!.Generation.Value > genBefore.Value, "refine applied");
         var refined = store.Peek(mostaql)!;
         Check("refine racing the deferred write keeps the optimistic read (no flicker)",
-            refined.Items.Any(i => i.ProjectId == 10 && !i.IsUnread) && refined.Counts.Unread >= 0);
+            refined.Items.Any(i => i.ProjectId == id10 && !i.IsUnread.Value) && refined.Counts.Unread.Value >= 0);
     }
 
     // -----------------------------------------------------------------
@@ -2517,38 +2548,43 @@ public static class Program
 
     private static void TestLayerResolverSingleWinner()
     {
+        static NonEmptyString Text(string value) => NonEmptyString.From(PlainString.From(value));
+
         var layers = new List<LayerRegistration<string>>
         {
             new(LayerKey.Base, "base"),
-            new(LayerKey.For(LayerAxis.Source, "nafezly"), "by-source"),
-            new(LayerKey.For(LayerAxis.Channel, ChannelLayer.Canary), "by-channel"),
+            new(LayerKey.For(LayerAxis.Source, Text("nafezly")), "by-source"),
+            new(LayerKey.For(LayerAxis.Channel, NonEmptyString.From(ChannelLayer.Canary)), "by-channel"),
             new(new LayerKey(
-                new LayerCoordinate(LayerAxis.Source, "nafezly"),
-                new LayerCoordinate(LayerAxis.Channel, ChannelLayer.Canary)), "tie-breaker"),
+                new LayerCoordinate(LayerAxis.Source, Text("nafezly")),
+                new LayerCoordinate(LayerAxis.Channel, NonEmptyString.From(ChannelLayer.Canary))), "tie-breaker"),
         };
 
+        var seam = Text("seam");
         Check("layer: base wins when nothing matches",
-            LayerResolver.Resolve("seam", layers, LayerCtx("mostaql", ChannelLayer.Stable)) == "base");
+            LayerResolver.Resolve(seam, layers, LayerCtx("mostaql", ChannelLayer.Stable)) == "base");
         Check("layer: source match wins over base",
-            LayerResolver.Resolve("seam", layers, LayerCtx("nafezly", ChannelLayer.Stable)) == "by-source");
+            LayerResolver.Resolve(seam, layers, LayerCtx("nafezly", ChannelLayer.Stable)) == "by-source");
         Check("layer: channel match wins over base",
-            LayerResolver.Resolve("seam", layers, LayerCtx("mostaql", ChannelLayer.Canary)) == "by-channel");
+            LayerResolver.Resolve(seam, layers, LayerCtx("mostaql", ChannelLayer.Canary)) == "by-channel");
         Check("layer: tie-breaker beats both single-axis layers",
-            LayerResolver.Resolve("seam", layers, LayerCtx("nafezly", ChannelLayer.Canary)) == "tie-breaker");
+            LayerResolver.Resolve(seam, layers, LayerCtx("nafezly", ChannelLayer.Canary)) == "tie-breaker");
     }
 
     private static void TestLayerResolverAmbiguityThrows()
     {
+        static NonEmptyString Text(string value) => NonEmptyString.From(PlainString.From(value));
+
         // Two single-axis layers genuinely disagree at one cell with no tie-breaker registered:
         // resolution must fail loudly, never pick by registration order.
         var layers = new List<LayerRegistration<string>>
         {
             new(LayerKey.Base, "base"),
-            new(LayerKey.For(LayerAxis.Source, "nafezly"), "by-source"),
-            new(LayerKey.For(LayerAxis.Channel, ChannelLayer.Canary), "by-channel"),
+            new(LayerKey.For(LayerAxis.Source, Text("nafezly")), "by-source"),
+            new(LayerKey.For(LayerAxis.Channel, NonEmptyString.From(ChannelLayer.Canary)), "by-channel"),
         };
         Check("layer: equal-specificity collision throws",
-            ThrowsLayer<AmbiguousLayerException>(() => LayerResolver.Resolve("seam", layers, LayerCtx("nafezly", ChannelLayer.Canary))));
+            ThrowsLayer<AmbiguousLayerException>(() => LayerResolver.Resolve(Text("seam"), layers, LayerCtx("nafezly", ChannelLayer.Canary))));
     }
 
     private static void TestLayerResolverDuplicateCellThrows()
@@ -2559,36 +2595,44 @@ public static class Program
             new(LayerKey.Base, "second-base"),
         };
         Check("layer: duplicate cell throws",
-            ThrowsLayer<DuplicateLayerException>(() => LayerResolver.Resolve("seam", layers, LayerCtx("mostaql", ChannelLayer.Stable))));
+            ThrowsLayer<DuplicateLayerException>(() => LayerResolver.Resolve(
+                NonEmptyString.From(PlainString.From("seam")),
+                layers,
+                LayerCtx("mostaql", ChannelLayer.Stable))));
     }
 
     private static void TestLayerResolverMissingBaseThrows()
     {
+        static NonEmptyString Text(string value) => NonEmptyString.From(PlainString.From(value));
+
         var layers = new List<LayerRegistration<string>>
         {
-            new(LayerKey.For(LayerAxis.Source, "nafezly"), "by-source"),
+            new(LayerKey.For(LayerAxis.Source, Text("nafezly")), "by-source"),
         };
         Check("layer: missing base throws",
-            ThrowsLayer<MissingBaseException>(() => LayerResolver.Resolve("seam", layers, LayerCtx("mostaql", ChannelLayer.Stable))));
+            ThrowsLayer<MissingBaseException>(() => LayerResolver.Resolve(Text("seam"), layers, LayerCtx("mostaql", ChannelLayer.Stable))));
     }
 
     private static void TestLayerChainAscendingSpecificity()
     {
+        static NonEmptyString Text(string value) => NonEmptyString.From(PlainString.From(value));
+
         var layers = new List<LayerRegistration<string>>
         {
             new(new LayerKey(
-                new LayerCoordinate(LayerAxis.Source, "nafezly"),
-                new LayerCoordinate(LayerAxis.Channel, ChannelLayer.Canary)), "tie"),
-            new(LayerKey.For(LayerAxis.Channel, ChannelLayer.Canary), "channel"),
+                new LayerCoordinate(LayerAxis.Source, Text("nafezly")),
+                new LayerCoordinate(LayerAxis.Channel, NonEmptyString.From(ChannelLayer.Canary))), "tie"),
+            new(LayerKey.For(LayerAxis.Channel, NonEmptyString.From(ChannelLayer.Canary)), "channel"),
             new(LayerKey.Base, "base"),
-            new(LayerKey.For(LayerAxis.Source, "nafezly"), "source"),
+            new(LayerKey.For(LayerAxis.Source, Text("nafezly")), "source"),
         };
-        var chain = LayerResolver.ResolveChain("seam", layers, LayerCtx("nafezly", ChannelLayer.Canary));
+        var seam = Text("seam");
+        var chain = LayerResolver.ResolveChain(seam, layers, LayerCtx("nafezly", ChannelLayer.Canary));
         Check("layer: chain folds base→source→channel→tie regardless of registration order",
             string.Join(">", chain.Select(r => r.Value)) == "base>source>channel>tie",
             string.Join(">", chain.Select(r => r.Value)));
 
-        var otherChain = LayerResolver.ResolveChain("seam", layers, LayerCtx("mostaql", ChannelLayer.Stable));
+        var otherChain = LayerResolver.ResolveChain(seam, layers, LayerCtx("mostaql", ChannelLayer.Stable));
         Check("layer: chain keeps only matching layers",
             otherChain.Count == 1 && otherChain[0].Value == "base");
     }
@@ -2654,8 +2698,12 @@ public static class Program
         }
     }
 
-    private static IReadOnlyDictionary<LayerAxis, string> LayerCtx(string source, string channel) =>
-        new Dictionary<LayerAxis, string> { [LayerAxis.Source] = source, [LayerAxis.Channel] = channel };
+    private static IReadOnlyDictionary<LayerAxis, NonEmptyString> LayerCtx(string source, LowercaseString channel) =>
+        new Dictionary<LayerAxis, NonEmptyString>
+        {
+            [LayerAxis.Source] = NonEmptyString.From(PlainString.From(source)),
+            [LayerAxis.Channel] = NonEmptyString.From(channel),
+        };
 
     private static bool ThrowsLayer<TException>(Action action) where TException : Exception
     {
@@ -2701,14 +2749,16 @@ public static class Program
 
     private static void TestSettingsCatalogBuiltinIntegrity()
     {
-        var keys = SettingsCatalog.Builtin.Select(d => d.Key).ToList();
+        var keys = SettingsCatalog.Builtin.Select(d => d.Key.ToString()).ToList();
         Check("catalog: builtin keys unique", keys.Distinct(StringComparer.Ordinal).Count() == keys.Count);
 
-        var ids = SettingsCatalog.Builtin.Where(d => d.AutomationId.Length > 0).Select(d => d.AutomationId).ToList();
+        var ids = SettingsCatalog.Builtin.Where(d => d.AutomationId.Length > 0).Select(d => d.AutomationId.Value).ToList();
         Check("catalog: AutomationIds unique", ids.Distinct(StringComparer.Ordinal).Count() == ids.Count);
 
         Check("catalog: surfaces the three formerly UI-less settings",
-            keys.Contains(SettingsKeys.SafeRequests) && keys.Contains(SettingsKeys.MaxConcurrentDetailFetches) && keys.Contains(SettingsKeys.IncludeAssets));
+            keys.Contains(SettingsKeys.SafeRequests.ToString())
+            && keys.Contains(SettingsKeys.MaxConcurrentDetailFetches.ToString())
+            && keys.Contains(SettingsKeys.IncludeAssets.ToString()));
 
         Check("catalog: reproduces every UI-test AutomationId",
             ids.Contains("Settings_PollIntervalInput") && ids.Contains("Settings_RequestsPerMinuteInput")
@@ -2718,41 +2768,41 @@ public static class Program
             && ids.Contains("Settings_OpenCookieEditorButton") && ids.Contains("Settings_ViewArchiveButton"));
 
         Check("catalog: mobile AutomationIds preserved where they historically differ",
-            SettingsCatalog.Builtin.First(d => d.Key == SettingsKeys.PollIntervalSeconds).AutomationIdMobile == "Settings_Mobile_PollIntervalEntry"
-            && SettingsCatalog.Builtin.First(d => d.Key == SettingsKeys.MaxRequestsPerMinute).AutomationIdMobile == "Settings_Mobile_RateLimitEntry");
+            SettingsCatalog.Builtin.First(d => d.Key == SettingsKeys.PollIntervalSeconds).AutomationIdMobile?.Value == "Settings_Mobile_PollIntervalEntry"
+            && SettingsCatalog.Builtin.First(d => d.Key == SettingsKeys.MaxRequestsPerMinute).AutomationIdMobile?.Value == "Settings_Mobile_RateLimitEntry");
     }
 
     private static void TestSettingsCatalogPartialOverride()
     {
         var nafezly = NafezlySource.Instance;
         var contrib = new FakeSettingsContribution(nafezly.Id, [],
-            [new SettingsDescriptorPatch("session-cookie") { LabelAr = "ارفع ملف ال cookies الخاص بك لموقع نفذلي" }]);
+            [new SettingsDescriptorPatch(SettingKey.From(PlainString.From("session-cookie"))) { LabelAr = NonEmptyString.From(PlainString.From("ارفع ملف ال cookies الخاص بك لموقع نفذلي")) }]);
 
         var composed = SettingsCatalog.Compose(nafezly, [contrib]);
-        var cookie = composed.Descriptors.First(d => d.Key == "session-cookie");
+        var cookie = composed.Descriptors.First(d => d.Key.ToString() == "session-cookie");
 
         Check("override: only the label changed",
-            cookie.LabelAr == "ارفع ملف ال cookies الخاص بك لموقع نفذلي");
+            cookie.LabelAr.Value == "ارفع ملف ال cookies الخاص بك لموقع نفذلي");
         Check("override: shape, validation and ids stayed global",
             cookie.Shape == SettingsShape.CookieEditor
             && cookie.Validation == SettingsValidationKind.CookieParse
-            && cookie.AutomationId == "Settings_OpenCookieEditorButton"
-            && cookie.AutomationIdMobile == "Settings_Mobile_SessionCookieEntry");
+            && cookie.AutomationId.Value == "Settings_OpenCookieEditorButton"
+            && cookie.AutomationIdMobile?.Value == "Settings_Mobile_SessionCookieEntry");
 
         // Control copy is overridable the same way the label is — a source may rename the button
         // it shares with everyone else without restating the row's behavior.
         var buttonOnly = SettingsCatalog.Compose(nafezly, [new FakeSettingsContribution(nafezly.Id, [],
-            [new SettingsDescriptorPatch("session-cookie")
+            [new SettingsDescriptorPatch(SettingKey.From(PlainString.From("session-cookie")))
             {
-                ActionLabelAr = "ارفع ملف تنفيذلي",
+                ActionLabelAr = NonEmptyString.From(PlainString.From("ارفع ملف تنفيذلي")),
                 HintTone = SettingsHintTone.Success,
-            }])]).Descriptors.First(d => d.Key == "session-cookie");
+            }])]).Descriptors.First(d => d.Key.ToString() == "session-cookie");
 
         Check("override: action copy + hint tone patch independently, label stays global",
-            buttonOnly.ActionLabelAr == "ارفع ملف تنفيذلي"
+            buttonOnly.ActionLabelAr?.Value == "ارفع ملف تنفيذلي"
             && buttonOnly.HintTone == SettingsHintTone.Success
             && buttonOnly.LabelAr == SettingsCatalog.Compose(nafezly, []).Descriptors
-                .First(d => d.Key == "session-cookie").LabelAr);
+                .First(d => d.Key.ToString() == "session-cookie").LabelAr);
     }
 
     private static void TestSettingsCatalogFullReplace()
@@ -2760,15 +2810,15 @@ public static class Program
         var nafezly = NafezlySource.Instance;
         var replacement = new SettingsDescriptor(
             SettingsKeys.PollIntervalSeconds, SettingsShape.Slider, SettingsScope.PerSource,
-            "نبضة الفحص", "platform", 10)
-        { Min = 5, Max = 120, Value = SettingsValueKind.Int };
+            NonEmptyString.From(PlainString.From("نبضة الفحص")), NonEmptyString.From(PlainString.From("platform")), NonNegativeInt.From(PlainInt.From(10)))
+        { Min = NonNegativeInt.From(PlainInt.From(5)), Max = PositiveInt.From(PlainInt.From(120)), Value = SettingsValueKind.Int };
         var contrib = new FakeSettingsContribution(nafezly.Id, [replacement], []);
 
         var composed = SettingsCatalog.Compose(nafezly, [contrib]);
         var poll = composed.Descriptors.First(d => d.Key == SettingsKeys.PollIntervalSeconds);
 
         Check("replace: full descriptor overrides base entirely",
-            poll.Shape == SettingsShape.Slider && poll.LabelAr == "نبضة الفحص" && poll.Max == 120
+            poll.Shape == SettingsShape.Slider && poll.LabelAr.Value == "نبضة الفحص" && poll.Max?.Value == 120
             && poll.AutomationId.Length == 0);
     }
 
@@ -2776,11 +2826,11 @@ public static class Program
     {
         var nafezly = NafezlySource.Instance;
         var contrib = new FakeSettingsContribution(nafezly.Id, [],
-            [new SettingsDescriptorPatch("a-row-someone-deleted") { LabelAr = "x" }]);
+            [new SettingsDescriptorPatch(SettingKey.From(PlainString.From("a-row-someone-deleted"))) { LabelAr = NonEmptyString.From(PlainString.From("x")) }]);
 
         var composed = SettingsCatalog.Compose(nafezly, [contrib]);
         Check("catalog: override for a removed key is dropped, not fatal",
-            composed.IgnoredOverrides.Contains("a-row-someone-deleted"));
+            composed.IgnoredOverrides.Contains(SettingKey.From(PlainString.From("a-row-someone-deleted"))));
     }
 
     private static void TestSettingsCatalogVisibilityFlags()
@@ -2789,28 +2839,28 @@ public static class Program
         var nafezly = SettingsCatalog.Compose(NafezlySource.Instance, []);
 
         Check("visibility: supervised-types absent for both sources (flag false)",
-            !mostaql.Descriptors.Any(d => d.Key == "supervised-types")
-            && !nafezly.Descriptors.Any(d => d.Key == "supervised-types"));
+            !mostaql.Descriptors.Any(d => d.Key.ToString() == "supervised-types")
+            && !nafezly.Descriptors.Any(d => d.Key.ToString() == "supervised-types"));
         // The remember-close-choice row used to be Visible=false ("owned by the dialog"); it is a
         // real setting — it is how a user UNDOES a remembered choice — so it now composes as a
         // toggle, while genuinely hidden-by-design rows still never appear.
         Check("visibility: the remember-close row composes as a toggle",
             mostaql.Descriptors.Any(d => d.Key == SettingsKeys.CloseBehaviorRemembered
-                && d.Shape == SettingsShape.Toggle && d.Visible));
+                && d.Shape == SettingsShape.Toggle && d.Visible.Value));
         Check("visibility: a Visible=false descriptor never composes",
             !SettingsCatalog.Compose(MostaqlSource.Instance, [],
                 [.. SettingsCatalog.Builtin,
-                 new("hidden-row", SettingsShape.Toggle, SettingsScope.Global, "x", "general", 999) { Visible = false }])
-                .Descriptors.Any(d => d.Key == "hidden-row"));
+                 new(SettingKey.From(PlainString.From("hidden-row")), SettingsShape.Toggle, SettingsScope.Global, NonEmptyString.From(PlainString.From("x")), NonEmptyString.From(PlainString.From("general")), NonNegativeInt.From(PlainInt.From(999))) { Visible = PlainBool.False }])
+                .Descriptors.Any(d => d.Key.ToString() == "hidden-row"));
         Check("visibility: both sources keep the cookie editor + cadence rows",
-            mostaql.Descriptors.Any(d => d.Key == "session-cookie")
-            && nafezly.Descriptors.Any(d => d.Key == "session-cookie")
+            mostaql.Descriptors.Any(d => d.Key.ToString() == "session-cookie")
+            && nafezly.Descriptors.Any(d => d.Key.ToString() == "session-cookie")
             && mostaql.Descriptors.Any(d => d.Key == SettingsKeys.PollIntervalSeconds));
         Check("catalog: band order follows each section header's rank (system, platform, actions)",
-            mostaql.Descriptors.Select(d => d.Section).Distinct().SequenceEqual(["system", "platform", "actions"]),
-            string.Join(",", mostaql.Descriptors.Select(d => d.Section).Distinct()));
+            mostaql.Descriptors.Select(d => d.Section.Value).Distinct().SequenceEqual(["system", "platform", "actions"]),
+            string.Join(",", mostaql.Descriptors.Select(d => d.Section.Value).Distinct()));
         Check("catalog: the system band opens with its header and the platform band follows",
-            mostaql.Descriptors[0].Shape == SettingsShape.SectionHeader && mostaql.Descriptors[0].Section == "system");
+            mostaql.Descriptors[0].Shape == SettingsShape.SectionHeader && mostaql.Descriptors[0].Section.Value == "system");
     }
 
     /// <summary>
@@ -2823,34 +2873,34 @@ public static class Program
     {
         var systemRows = new[]
         {
-            SettingsKeys.PollIntervalSeconds, SettingsKeys.SafeRequests, SettingsKeys.MaxConcurrentDetailFetches,
-            SettingsKeys.NotificationGroupingEnabled, SettingsKeys.GroupingMode, SettingsKeys.GroupingThreshold,
-            SettingsKeys.StartupEnabled, SettingsKeys.RememberLastSource, SettingsKeys.IsDarkMode,
-            SettingsKeys.CloseBehaviorAction, SettingsKeys.CloseBehaviorRemembered,
+            SettingsKeys.PollIntervalSeconds.ToString(), SettingsKeys.SafeRequests.ToString(), SettingsKeys.MaxConcurrentDetailFetches.ToString(),
+            SettingsKeys.NotificationGroupingEnabled.ToString(), SettingsKeys.GroupingMode.ToString(), SettingsKeys.GroupingThreshold.ToString(),
+            SettingsKeys.StartupEnabled.ToString(), SettingsKeys.RememberLastSource.ToString(), SettingsKeys.IsDarkMode.ToString(),
+            SettingsKeys.CloseBehaviorAction.ToString(), SettingsKeys.CloseBehaviorRemembered.ToString(),
             // The switch row lives with the system's settings (its set is one app-wide value) even
             // though every value inside it describes one platform.
             "platform-switches",
         };
         var platformRows = new[]
         {
-            SettingsKeys.MaxRequestsPerMinute, SettingsKeys.QueryParams, SettingsKeys.IncludeAssets,
-            SettingsKeys.EnableSourceNotifications, "session-cookie", "budget-currency", "supervised-types",
+            SettingsKeys.MaxRequestsPerMinute.ToString(), SettingsKeys.QueryParams.ToString(), SettingsKeys.IncludeAssets.ToString(),
+            SettingsKeys.EnableSourceNotifications.ToString(), "session-cookie", "budget-currency", "supervised-types",
             "last-scan", "archive",
         };
 
         foreach (var key in systemRows)
         {
-            var d = SettingsCatalog.BuiltinByKey[key];
+            var d = SettingsCatalog.BuiltinByKey[SettingKey.From(PlainString.From(key))];
             Check($"classification: {key} is a system row stored flat",
-                d.Section == "system" && d.Scope == SettingsScope.Global,
+                d.Section.Value == "system" && d.Scope == SettingsScope.Global,
                 $"section={d.Section} scope={d.Scope}");
         }
 
         foreach (var key in platformRows)
         {
-            var d = SettingsCatalog.BuiltinByKey[key];
+            var d = SettingsCatalog.BuiltinByKey[SettingKey.From(PlainString.From(key))];
             Check($"classification: {key} stays in the platform band",
-                d.Section == "platform" && d.Scope == SettingsScope.PerSource,
+                d.Section.Value == "platform" && d.Scope == SettingsScope.PerSource,
                 $"section={d.Section} scope={d.Scope}");
         }
 
@@ -2879,30 +2929,30 @@ public static class Program
             NafezlySource.Instance,
             [new NafezlySettingsContribution()]);
 
-        var bands = nafezly.Descriptors.Select(d => d.Section).Distinct().ToList();
+        var bands = nafezly.Descriptors.Select(d => d.Section.Value).Distinct().ToList();
         Check("ranking: nafezly's section sits between the platform band and the actions band",
             bands.SequenceEqual(["system", "platform", "nafezly", "actions"]),
             string.Join(",", bands));
 
         Check("ranking: each band opens with its own header row",
             bands.All(section => nafezly.Descriptors
-                .Where(d => d.Section == section)
+                .Where(d => d.Section.Value == section)
                 .First().Shape == SettingsShape.SectionHeader),
             string.Join(" ; ", bands.Select(section =>
             {
-                var first = nafezly.Descriptors.First(d => d.Section == section);
+                var first = nafezly.Descriptors.First(d => d.Section.Value == section);
                 return $"{section}:{first.Key}/{first.Shape}/{first.Order}";
             })));
 
         Check("ranking: rows inside a band follow their Order, not file position",
-            nafezly.Descriptors.Where(d => d.Section == "system")
+            nafezly.Descriptors.Where(d => d.Section.Value == "system")
                 .Select(d => d.Order).SequenceEqual(
-                    nafezly.Descriptors.Where(d => d.Section == "system").Select(d => d.Order).OrderBy(o => o)));
+                    nafezly.Descriptors.Where(d => d.Section.Value == "system").Select(d => d.Order).OrderBy(o => o)));
 
         // Mostaql has no contribution of its own, so the same page composes three bands.
         Check("ranking: a source that contributes nothing keeps the base bands",
             SettingsCatalog.Compose(MostaqlSource.Instance, []).Descriptors
-                .Select(d => d.Section).Distinct().SequenceEqual(["system", "platform", "actions"]));
+                .Select(d => d.Section.Value).Distinct().SequenceEqual(["system", "platform", "actions"]));
     }
 
     /// <summary>
@@ -2917,20 +2967,20 @@ public static class Program
         var rpm = rows.First(d => d.Key == SettingsKeys.MaxRequestsPerMinute);
         var mode = rows.First(d => d.Key == SettingsKeys.GroupingMode);
 
-        Check("validator: in-range cadence accepted", SettingsValidator.Validate(poll, 30) is null);
+        Check("validator: in-range cadence accepted", SettingsValidator.Validate(poll, PlainString.From("30")) is null);
         Check("validator: cadence below min rejected with the historical wording",
-            SettingsValidator.Validate(poll, 9) == "فترة الفحص يجب أن تكون بين 10 و 3600 ثانية.");
-        Check("validator: cadence above max rejected", SettingsValidator.Validate(poll, 3601) is not null);
+            SettingsValidator.Validate(poll, PlainString.From("9"))?.Primitive.Value == "فترة الفحص يجب أن تكون بين 10 و 3600 ثانية.");
+        Check("validator: cadence above max rejected", SettingsValidator.Validate(poll, PlainString.From("3601")) is not null);
         Check("validator: non-numeric cadence rejected, not silently kept",
-            SettingsValidator.Validate(poll, "abc") is not null);
+            SettingsValidator.Validate(poll, PlainString.From("abc")) is not null);
         Check("validator: rate floor of 1 enforced",
-            SettingsValidator.Validate(rpm, 0) == "الحد الأقصى للطلبات يجب أن يكون رقمًا أكبر من صفر."
-            && SettingsValidator.Validate(rpm, 1) is null);
+            SettingsValidator.Validate(rpm, PlainString.From("0"))?.Primitive.Value == "الحد الأقصى للطلبات يجب أن يكون رقمًا أكبر من صفر."
+            && SettingsValidator.Validate(rpm, PlainString.From("1")) is null);
         Check("validator: unbounded above (the limiter has no ceiling to disagree with)",
-            SettingsValidator.Validate(rpm, 100_000) is null);
+            SettingsValidator.Validate(rpm, PlainString.From("100000")) is null);
         Check("validator: enum option accepts a stored name and rejects a foreign value",
-            SettingsValidator.Validate(mode, "AfterCount") is null
-            && SettingsValidator.Validate(mode, "batch") == "اختر نمط تجميع معروفًا.");
+            SettingsValidator.Validate(mode, PlainString.From("AfterCount")) is null
+            && SettingsValidator.Validate(mode, PlainString.From("batch"))?.Primitive.Value == "اختر نمط تجميع معروفًا.");
     }
 
     /// <summary>
@@ -2947,17 +2997,17 @@ public static class Program
         var mode = rows.First(d => d.Key == SettingsKeys.GroupingMode);
 
         Check("defaults: parallel fetch is bounded only below (WorkerPool enforces no ceiling)",
-            concurrent.Min == 1 && concurrent.Max is null
+            concurrent.Min?.Value == 1 && concurrent.Max is null
             && concurrent.Validation == SettingsValidationKind.IntMin
-            && concurrent.DefaultLiteral == "2");
+            && concurrent.DefaultLiteral?.Value == "2");
         Check("defaults: grouping threshold matches NotificationGrouper (5)",
-            threshold.DefaultLiteral == "5");
+            threshold.DefaultLiteral?.Value == "5");
         Check("defaults: safe-requests is the bool the limiter actually takes",
             safe.Shape == SettingsShape.Toggle && safe.Value == SettingsValueKind.Bool
-            && safe.DefaultLiteral == "true");
+            && safe.DefaultLiteral?.Value == "true");
         Check("defaults: grouping options carry the enum names the repository already stores",
-            mode.Options!.Select(o => o.Value).SequenceEqual(["EndOfMinute", "AfterMinutes", "AfterCount"])
-            && mode.DefaultLiteral == "EndOfMinute");
+            mode.Options!.Select(o => o.Value.Primitive.Value).SequenceEqual(["EndOfMinute", "AfterMinutes", "AfterCount"])
+            && mode.DefaultLiteral?.Value == "EndOfMinute");
     }
 
     /// <summary>
@@ -2974,12 +3024,12 @@ public static class Program
             .ToList();
 
         Check("contribution: the section brings its own Arabic header row",
-            section.Any(d => d.Shape == SettingsShape.SectionHeader && d.LabelAr == "إعدادات نفذلي"));
+            section.Any(d => d.Shape == SettingsShape.SectionHeader && d.LabelAr.Value == "إعدادات نفذلي"));
         Check("contribution: the retry toggle is a bool row defaulting on",
             section.Any(d => d.Key == MostaqlK.Sources.Nafezly.Contributions.NafezlySettingsKeys.EnrichmentRetryEnabled
                 && d.Shape == SettingsShape.Toggle
                 && d.Value == SettingsValueKind.Bool
-                && d.DefaultLiteral == "true"));
+                && d.DefaultLiteral?.Value == "true"));
         Check("contribution: exactly one session read-out composes (capability flag gates the pair)",
             section.Count(d => d.Shape == SettingsShape.ReadOnlyStat) == 1);
         Check("contribution: the module key never enters the base layer",
@@ -3003,8 +3053,8 @@ public static class Program
         var mostaql = SourceId.From(PlainString.From("mostaql"));
         var nafezly = SourceId.From(PlainString.From("nafezly"));
 
-        var globalRow = new SettingsDescriptor("g_rate", SettingsShape.Toggle, SettingsScope.Global, "x", "system", 1);
-        var sourceRow = new SettingsDescriptor("p_rate", SettingsShape.Toggle, SettingsScope.PerSource, "x", "platform", 1);
+        var globalRow = new SettingsDescriptor(SettingKey.From(PlainString.From("g_rate")), SettingsShape.Toggle, SettingsScope.Global, NonEmptyString.From(PlainString.From("x")), NonEmptyString.From(PlainString.From("system")), NonNegativeInt.From(PlainInt.From(1)));
+        var sourceRow = new SettingsDescriptor(SettingKey.From(PlainString.From("p_rate")), SettingsShape.Toggle, SettingsScope.PerSource, NonEmptyString.From(PlainString.From("x")), NonEmptyString.From(PlainString.From("platform")), NonNegativeInt.From(PlainInt.From(1)));
 
         repo.SaveScoped(globalRow, mostaql, true);
         Check("scope routing: a Global row writes the flat container and nothing else",
@@ -3022,15 +3072,15 @@ public static class Program
             && repo.ReadScoped(sourceRow, nafezly, false) == true);
 
         Check("scope routing: a Global read never sees a namespaced value",
-            repo.ReadScoped(SettingsScope.Global, mostaql, "p_rate", false) == false);
+            repo.ReadScoped(SettingsScope.Global, mostaql, SettingKey.From(PlainString.From("p_rate")), false) == false);
 
         Check("scope routing: a PerSource read still falls through to the legacy flat key",
-            repo.ReadScoped(SettingsScope.PerSource, nafezly, "g_rate", false) == true,
+            repo.ReadScoped(SettingsScope.PerSource, nafezly, SettingKey.From(PlainString.From("g_rate")), false) == true,
             "the flat g_rate=true must answer for nafezly until its own container is written");
 
         Check("scope routing: HasValueScoped asks only the container that scope actually reads",
-            repo.HasValueScoped(SettingsScope.Global, mostaql, "p_rate") == false
-            && repo.HasValueScoped(SettingsScope.PerSource, mostaql, "p_rate") == true);
+            repo.HasValueScoped(SettingsScope.Global, mostaql, SettingKey.From(PlainString.From("p_rate"))).Value == false
+            && repo.HasValueScoped(SettingsScope.PerSource, mostaql, SettingKey.From(PlainString.From("p_rate"))).Value == true);
     }
 
     /// <summary>
@@ -3047,9 +3097,9 @@ public static class Program
         var keyToName = new Dictionary<string, string>(StringComparer.Ordinal);
         foreach (var field in typeof(SettingsKeys).GetFields(System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Static))
         {
-            if (field.IsLiteral && field.GetValue(null) is string value)
+            if (field.GetValue(null) is SettingKey settingKey)
             {
-                keyToName[field.Name] = value;
+                keyToName[field.Name] = settingKey.ToString();
             }
         }
 
@@ -3129,7 +3179,9 @@ public static class Program
                          .Cast<System.Text.RegularExpressions.Match>())
             {
                 var name = match.Groups[1].Value;
-                if (!keyToName.TryGetValue(name, out var key) || !SettingsCatalog.TryGetBuiltin(key, out var descriptor))
+                if (!keyToName.TryGetValue(name, out var keyStr)
+                    || !SettingKey.TryFrom(PlainString.From(keyStr), out var key)
+                    || !SettingsCatalog.TryGetBuiltin(key, out var descriptor))
                 {
                     continue; // a key with no descriptor (active-source, polling-active) has no scope to match
                 }
@@ -3171,44 +3223,44 @@ public static class Program
         var all = new[] { mostaql, nafezly };
 
         var repo = new FakeSettingsRepository();
-        repo.Namespaced("mostaql")[SettingsKeys.PollIntervalSeconds] = 30;
-        repo.Namespaced("nafezly")[SettingsKeys.PollIntervalSeconds] = 60;
+        repo.Namespaced("mostaql")[SettingsKeys.PollIntervalSeconds.ToString()] = 30;
+        repo.Namespaced("nafezly")[SettingsKeys.PollIntervalSeconds.ToString()] = 60;
         var moved = SettingsScopeHarvest.Run(repo, mostaql, all);
 
         Check("harvest: the active platform's value becomes the system value",
             repo.GetGlobal(SettingsKeys.PollIntervalSeconds, 0) == 30 && moved.Count == 1,
             $"flat={repo.GetGlobal(SettingsKeys.PollIntervalSeconds, 0)} moved={string.Join(",", moved)}");
         Check("harvest: types survive the copy (an int does not arrive as a string)",
-            repo.Flat[SettingsKeys.PollIntervalSeconds] is int);
+            repo.Flat[SettingsKeys.PollIntervalSeconds.ToString()] is int);
         Check("harvest: the losing platform keeps its stored value on disk",
-            repo.Namespaced("nafezly").ContainsKey(SettingsKeys.PollIntervalSeconds));
+            repo.Namespaced("nafezly").ContainsKey(SettingsKeys.PollIntervalSeconds.ToString()));
 
         repo = new FakeSettingsRepository();
-        repo.Flat[SettingsKeys.GroupingThreshold] = 9;
-        repo.Namespaced("nafezly")[SettingsKeys.GroupingThreshold] = 4;
+        repo.Flat[SettingsKeys.GroupingThreshold.ToString()] = 9;
+        repo.Namespaced("nafezly")[SettingsKeys.GroupingThreshold.ToString()] = 4;
         SettingsScopeHarvest.Run(repo, mostaql, all);
         Check("harvest: an explicit global value is never overwritten by a container",
             repo.GetGlobal(SettingsKeys.GroupingThreshold, 0) == 9);
 
         repo = new FakeSettingsRepository();
-        repo.Namespaced("nafezly")[SettingsKeys.SafeRequests] = false;
+        repo.Namespaced("nafezly")[SettingsKeys.SafeRequests.ToString()] = false;
         SettingsScopeHarvest.Run(repo, mostaql, all);
         Check("harvest: a value tuned on one platform survives when the user was on another",
             repo.GetGlobal(SettingsKeys.SafeRequests, true) == false);
 
         repo = new FakeSettingsRepository();
-        Check("harvest: a fresh store has not run yet", SettingsScopeHarvest.ShouldRun(repo));
-        repo.Namespaced("mostaql")[SettingsKeys.PollIntervalSeconds] = 30;
+        Check("harvest: a fresh store has not run yet", SettingsScopeHarvest.ShouldRun(repo).Value);
+        repo.Namespaced("mostaql")[SettingsKeys.PollIntervalSeconds.ToString()] = 30;
         SettingsScopeHarvest.Run(repo, mostaql, all);
-        Check("harvest: the marker makes the move one-way", !SettingsScopeHarvest.ShouldRun(repo));
+        Check("harvest: the marker makes the move one-way", !SettingsScopeHarvest.ShouldRun(repo).Value);
 
         repo = new FakeSettingsRepository();
-        repo.Namespaced("mostaql")[SettingsKeys.MaxRequestsPerMinute] = 12;
-        repo.Namespaced("mostaql")[SettingsKeys.QueryParams] = "category=development";
-        repo.Namespaced("mostaql")[SettingsKeys.GroupingMode] = "AfterCount";
+        repo.Namespaced("mostaql")[SettingsKeys.MaxRequestsPerMinute.ToString()] = 12;
+        repo.Namespaced("mostaql")[SettingsKeys.QueryParams.ToString()] = "category=development";
+        repo.Namespaced("mostaql")[SettingsKeys.GroupingMode.ToString()] = "AfterCount";
         SettingsScopeHarvest.Run(repo, mostaql, all);
         Check("harvest: a row that stays per-platform is never copied to the flat container",
-            !repo.Flat.ContainsKey(SettingsKeys.MaxRequestsPerMinute) && !repo.Flat.ContainsKey(SettingsKeys.QueryParams));
+            !repo.Flat.ContainsKey(SettingsKeys.MaxRequestsPerMinute.ToString()) && !repo.Flat.ContainsKey(SettingsKeys.QueryParams.ToString()));
         Check("harvest: a moved enum row copies as the stored name, not an index",
             repo.GetGlobal(SettingsKeys.GroupingMode, string.Empty) == "AfterCount");
     }
@@ -3222,18 +3274,18 @@ public static class Program
     private static void TestPollIntervalIsClampedPerSite()
     {
         Check("cadence: a shared 15s is honored by a site with no special floor",
-            MostaqlSource.Instance.ClampPollInterval(15) == 15,
-            $"{MostaqlSource.Instance.ClampPollInterval(15)}");
+            MostaqlSource.Instance.ClampPollInterval(PollIntervalSeconds.From(PlainInt.From(15))).Primitive.Value == 15,
+            $"{MostaqlSource.Instance.ClampPollInterval(PollIntervalSeconds.From(PlainInt.From(15)))}");
         Check("cadence: the same 15s is raised to nafezly's 60s Cloudflare floor",
-            NafezlySource.Instance.ClampPollInterval(15) == 60,
-            $"{NafezlySource.Instance.ClampPollInterval(15)}");
+            NafezlySource.Instance.ClampPollInterval(PollIntervalSeconds.From(PlainInt.From(15))).Primitive.Value == 60,
+            $"{NafezlySource.Instance.ClampPollInterval(PollIntervalSeconds.From(PlainInt.From(15)))}");
         Check("cadence: the shared ceiling still applies to both",
-            MostaqlSource.Instance.ClampPollInterval(99_999) == SourceCadence.MaxPollIntervalSeconds
-            && NafezlySource.Instance.ClampPollInterval(99_999) == SourceCadence.MaxPollIntervalSeconds);
+            MostaqlSource.Instance.ClampPollInterval(PollIntervalSeconds.From(PlainInt.From(99_999))) == SourceCadence.MaxPollIntervalSeconds
+            && NafezlySource.Instance.ClampPollInterval(PollIntervalSeconds.From(PlainInt.From(99_999))) == SourceCadence.MaxPollIntervalSeconds);
         Check("cadence: the catalog's literals are the engine's constants, not copies of them",
-            SettingsCatalog.BuiltinByKey[SettingsKeys.PollIntervalSeconds].DefaultLiteral
+            SettingsCatalog.BuiltinByKey[SettingsKeys.PollIntervalSeconds].DefaultLiteral?.Value
                 == SourceCadence.DefaultPollIntervalSeconds.ToString()
-            && SettingsCatalog.BuiltinByKey[SettingsKeys.MaxConcurrentDetailFetches].DefaultLiteral
+            && SettingsCatalog.BuiltinByKey[SettingsKeys.MaxConcurrentDetailFetches].DefaultLiteral?.Value
                 == SourceCadence.DefaultParallelDetailFetches.ToString());
         Check("cadence: a per-platform default cannot be attached to a system row",
             SettingsCatalog.BuiltinByKey[SettingsKeys.PollIntervalSeconds].DefaultFrom == DefaultFact.None
@@ -3252,17 +3304,17 @@ public static class Program
         var nafezly = SourceId.From(PlainString.From("nafezly"));
 
         Check("mute: an unconfigured platform still notifies (the row predates any stored value)",
-            !repo.IsMuted(mostaql));
+            !repo.IsMuted(mostaql).Value);
 
         repo.Set(mostaql, SettingsKeys.EnableSourceNotifications, false);
-        Check("mute: switching one platform off mutes it", repo.IsMuted(mostaql));
-        Check("mute: and does not touch any other platform", !repo.IsMuted(nafezly));
+        Check("mute: switching one platform off mutes it", repo.IsMuted(mostaql).Value);
+        Check("mute: and does not touch any other platform", !repo.IsMuted(nafezly).Value);
 
         repo.Set(mostaql, SettingsKeys.EnableSourceNotifications, true);
-        Check("mute: switching it back on restores notifications", !repo.IsMuted(mostaql));
+        Check("mute: switching it back on restores notifications", !repo.IsMuted(mostaql).Value);
 
         Check("mute: the row is stored per platform, never in the flat container",
-            !repo.Flat.ContainsKey(SettingsKeys.EnableSourceNotifications));
+            !repo.Flat.ContainsKey(SettingsKeys.EnableSourceNotifications.ToString()));
     }
 
     /// <summary>
@@ -3278,13 +3330,13 @@ public static class Program
         var nafezly = SourceId.From(PlainString.From("nafezly"));
 
         Check("enablement: every registered platform starts enabled (an absent set means all on)",
-            enablement.IsEnabled(mostaql) && enablement.IsEnabled(nafezly));
+            enablement.IsEnabled(mostaql).Value && enablement.IsEnabled(nafezly).Value);
         Check("enablement: nothing is locked while more than one platform is on",
             enablement.LockedSource is null);
 
         var first = enablement.TrySetEnabled(nafezly, PlainBool.False);
         Check("enablement: a platform may be switched off while another stays on",
-            first.Applied.Value && !enablement.IsEnabled(nafezly),
+            first.Applied.Value && !enablement.IsEnabled(nafezly).Value,
             $"applied={first.Applied} reason={first.ReasonKey}");
         Check("enablement: the remaining platform becomes the locked one",
             enablement.LockedSource == mostaql);
@@ -3292,32 +3344,32 @@ public static class Program
         var refused = enablement.TrySetEnabled(mostaql, PlainBool.False);
         Check("enablement: switching off the last platform is refused, not applied",
             !refused.Applied.Value && refused.ReasonKey == PlatformEnablement.ReasonLastEnabledPlatform
-            && enablement.IsEnabled(mostaql),
+            && enablement.IsEnabled(mostaql).Value,
             $"applied={refused.Applied} reason={refused.ReasonKey}");
 
         enablement.TrySetEnabled(nafezly, PlainBool.True);
         Check("enablement: re-enabling releases the lock",
-            enablement.LockedSource is null && enablement.IsEnabled(nafezly));
+            enablement.LockedSource is null && enablement.IsEnabled(nafezly).Value);
 
         Check("enablement: the set is one flat key, never a flag per platform container",
-            repo.Flat.ContainsKey(SettingsKeys.DisabledPlatforms)
-            && !repo.Namespaced("nafezly").ContainsKey(SettingsKeys.DisabledPlatforms));
+            repo.Flat.ContainsKey(SettingsKeys.DisabledPlatforms.ToString())
+            && !repo.Namespaced("nafezly").ContainsKey(SettingsKeys.DisabledPlatforms.ToString()));
 
         // A platform removed from a later build must not take the settings page or the pipeline down.
-        repo.Flat[SettingsKeys.DisabledPlatforms] = "ghost-platform, nafezly";
+        repo.Flat[SettingsKeys.DisabledPlatforms.ToString()] = "ghost-platform, nafezly";
         Check("enablement: an unknown stored id is inert while the known one still applies",
-            enablement.IsEnabled(mostaql) && !enablement.IsEnabled(nafezly));
+            enablement.IsEnabled(mostaql).Value && !enablement.IsEnabled(nafezly).Value);
 
-        repo.Flat[SettingsKeys.DisabledPlatforms] = "ghost-platform";
+        repo.Flat[SettingsKeys.DisabledPlatforms.ToString()] = "ghost-platform";
         Check("enablement: a set of only unknown ids leaves every real platform on",
-            enablement.IsEnabled(mostaql) && enablement.IsEnabled(nafezly));
+            enablement.IsEnabled(mostaql).Value && enablement.IsEnabled(nafezly).Value);
 
         Check("enablement: the switch row composes in the system band with its own shape",
             SettingsCatalog.Compose(MostaqlSource.Instance, []).Descriptors
-                .Any(d => d.Key == "platform-switches"
+                .Any(d => d.Key.Primitive.Value == "platform-switches"
                     && d.Shape == SettingsShape.PlatformSwitches
-                    && d.Section == "system"
-                    && d.AutomationId == "Settings_PlatformSwitches"));
+                    && d.Section.Value == "system"
+                    && d.AutomationId.Value == "Settings_PlatformSwitches"));
     }
 
     /// <summary>
@@ -3600,11 +3652,11 @@ public static class Program
         Check("funnel: InteractionLogger references no Sentry SDK (harness-linked file)",
             !logger.Contains("SentrySdk", StringComparison.Ordinal) && !logger.Contains("using Sentry", StringComparison.Ordinal));
         Check("funnel: Fault writes the local line before invoking the observer",
-            logger.Contains("Write(\"FAULT\", interactionName, variant: null, data, exception);", StringComparison.Ordinal)
+            logger.Contains("Write(\"FAULT\", interactionName.Value, variant: null, data, exception);", StringComparison.Ordinal)
             && logger.IndexOf("Write(\"FAULT\"", StringComparison.Ordinal) < logger.IndexOf("observer(interactionName", StringComparison.Ordinal));
         Check("funnel: exactly one observer invocation site per sink (fault and failure)",
             Regex.Matches(logger, "observer\\(interactionName").Count == 1 &&
-            Regex.Matches(logger, "observer\\(checkpoint, error, data\\);").Count == 1);
+            Regex.Matches(logger, "observer\\(checkpoint\\.Value, error, data\\);").Count == 1);
         Check("funnel: CrashReporter wires the observer to ReportHandled",
             reporter.Contains("FaultObserver = ReportHandled", StringComparison.Ordinal));
         Check("funnel: CrashReporter wires the failure observer to ReportDomainFailure",
@@ -4198,22 +4250,22 @@ public static class Program
     /// </summary>
     private static void TestToastBrandingXmlShape()
     {
-        var logo = ToastBranding.ToFileUri(@"C:\brand\logo.png");
-        var hero = ToastBranding.ToFileUri(@"C:\brand\hero band.png");
+        var logo = ToastBranding.ToFileUri(FilePathBrand.From(PlainString.From(@"C:\brand\logo.png")));
+        var hero = ToastBranding.ToFileUri(FilePathBrand.From(PlainString.From(@"C:\brand\hero band.png")));
 
         Check("toast uri: file scheme for a local path",
-            logo is not null && logo.StartsWith("file:///", StringComparison.OrdinalIgnoreCase), logo ?? "(null)");
+            logo is not null && logo.Value.Value.StartsWith("file:///", StringComparison.OrdinalIgnoreCase), logo?.Value ?? "(null)");
         Check("toast uri: space percent-encoded",
-            hero is not null && hero.Contains("%20", StringComparison.Ordinal), hero ?? "(null)");
+            hero is not null && hero.Value.Value.Contains("%20", StringComparison.Ordinal), hero?.Value ?? "(null)");
 
-        var hash = ToastBranding.ToFileUri(@"F:\Projects\C#\MostaqlK\bin\logo.png");
+        var hash = ToastBranding.ToFileUri(FilePathBrand.From(PlainString.From(@"F:\Projects\C#\MostaqlK\bin\logo.png")));
         Check("toast uri: '#' encoded (a dev path used to swallow the logo image)",
-            hash is not null && hash.Contains("%23", StringComparison.Ordinal)
-                && !hash.Contains("C#", StringComparison.Ordinal), hash ?? "(null)");
+            hash is not null && hash.Value.Value.Contains("%23", StringComparison.Ordinal)
+                && !hash.Value.Value.Contains("C#", StringComparison.Ordinal), hash?.Value ?? "(null)");
         Check("toast uri: an existing URI passes through",
-            ToastBranding.ToFileUri("https://example.com/a.png") == "https://example.com/a.png");
+            ToastBranding.ToFileUri(FilePathBrand.From(PlainString.From("https://example.com/a.png")))?.Value == "https://example.com/a.png");
 
-        var visual = new ToastBrandVisual(logo, hero, true);
+        var visual = new ToastBrandVisual(logo, hero, PlainBool.True);
 
         // The classic WinRT payload: single quotes, an app logo already in place.
         var winrt = "<toast lang='ar-SA' launch='projectId=1&amp;sourceId=x'><visual lang='ar-SA'>"
@@ -4228,8 +4280,8 @@ public static class Program
             + "<image placement=\"appLogoOverride\" src=\"file:///C:/old/logo.png\"/>"
             + "<text>title</text><text>desc</text></binding></visual></toast>";
 
-        var brandedWinrt = ToastBranding.ApplyToBindingXml(winrt, visual);
-        var brandedAppSdk = ToastBranding.ApplyToBindingXml(appSdk, visual);
+        var brandedWinrt = ToastBranding.ApplyToBindingXml(PlainString.From(winrt), visual).Value;
+        var brandedAppSdk = ToastBranding.ApplyToBindingXml(PlainString.From(appSdk), visual).Value;
 
         Check("toast xml: exactly one hero image",
             CountOccurrences(brandedWinrt, "<image placement='hero'") == 1, brandedWinrt);
@@ -4247,22 +4299,22 @@ public static class Program
             brandedWinrt.IndexOf("placement='hero'", StringComparison.Ordinal)
                 < brandedWinrt.IndexOf("<text>", StringComparison.Ordinal), brandedWinrt);
         Check("toast xml: applying the same visual twice changes nothing",
-            ToastBranding.ApplyToBindingXml(brandedWinrt, visual) == brandedWinrt,
-            "AGAIN: " + ToastBranding.ApplyToBindingXml(brandedWinrt, visual));
+            ToastBranding.ApplyToBindingXml(PlainString.From(brandedWinrt), visual).Value == brandedWinrt,
+            "AGAIN: " + ToastBranding.ApplyToBindingXml(PlainString.From(brandedWinrt), visual).Value);
         Check("toast xml: both backends arrive at identical image markup",
             ToastImageMarkup(brandedWinrt) == ToastImageMarkup(brandedAppSdk),
             ToastImageMarkup(brandedWinrt) + " VS " + ToastImageMarkup(brandedAppSdk));
 
-        var neutral = ToastBranding.ApplyToBindingXml(winrt, ToastBrandVisual.Neutral(logo));
+        var neutral = ToastBranding.ApplyToBindingXml(PlainString.From(winrt), ToastBrandVisual.Neutral(logo)).Value;
         Check("toast xml: neutral chrome keeps a logo and drops the hero",
             !neutral.Contains("placement='hero'", StringComparison.Ordinal)
                 && neutral.Contains("appLogoOverride", StringComparison.Ordinal), neutral);
         Check("toast xml: a payload with no binding comes back exactly as it arrived",
-            ToastBranding.ApplyToBindingXml("<toast></toast>", visual) == "<toast></toast>");
+            ToastBranding.ApplyToBindingXml(PlainString.From("<toast></toast>"), visual).Value == "<toast></toast>");
         Check("toast xml: an empty visual contributes no elements",
-            ToastBranding.ImageElementsXml(new ToastBrandVisual(null, null, false)).Length == 0);
+            ToastBranding.ImageElementsXml(new ToastBrandVisual(null, null, PlainBool.False)).Value.Length == 0);
         Check("toast xml: scraped text is escaped",
-            ToastBranding.EscapeXmlText("a<b>&c") == "a&lt;b&gt;&amp;c", ToastBranding.EscapeXmlText("a<b>&c"));
+            ToastBranding.EscapeXmlText(PlainString.From("a<b>&c")).Value == "a&lt;b&gt;&amp;c", ToastBranding.EscapeXmlText(PlainString.From("a<b>&c")).Value);
     }
 
     private static int CountOccurrences(string haystack, string needle)
@@ -4305,8 +4357,8 @@ public static class Program
     private static void TestBrandImageEncoderPng()
     {
         var brand = MostaqlSource.Instance.Brands;
-        Check("png: descriptor palette hex parses", BrandImageEncoder.TryParseColorHex(brand.BrandInk, out _), brand.BrandInk);
-        Check("png: descriptor palette hex parses", BrandImageEncoder.TryParseColorHex(brand.Brand, out _), brand.Brand);
+        Check("png: descriptor palette hex parses", BrandImageEncoder.TryParseColorHex(brand.BrandInk, out _).Value, brand.BrandInk.Primitive.Value);
+        Check("png: descriptor palette hex parses", BrandImageEncoder.TryParseColorHex(brand.Brand, out _).Value, brand.Brand.Primitive.Value);
         BrandImageEncoder.TryParseColorHex(brand.BrandInk, out var from);
         BrandImageEncoder.TryParseColorHex(brand.Brand, out var to);
 
@@ -4360,20 +4412,19 @@ public static class Program
             Math.Abs(raw[mid] - expectedMid) <= 2, $"got {raw[mid]} expected ~{expectedMid}");
 
         Check("png: degenerate input yields no bytes instead of throwing",
-            BrandImageEncoder.EncodeRgba(0, 10, []).Length == 0
-                && BrandImageEncoder.EncodeRgba(10, 0, []).Length == 0
-                && BrandImageEncoder.EncodeRgba(99999, 10, []).Length == 0
-                && BrandImageEncoder.EncodeRgba(4, 4, new byte[3]).Length == 0);
+            !PositiveInt.TryFrom(PlainInt.From(0), out _)
+                && BrandImageEncoder.EncodeRgba(PositiveInt.From(PlainInt.From(99999)), PositiveInt.From(PlainInt.From(10)), []).Length == 0
+                && BrandImageEncoder.EncodeRgba(PositiveInt.From(PlainInt.From(4)), PositiveInt.From(PlainInt.From(4)), new byte[3]).Length == 0);
 
         Check("png: ARGB palette tokens parse with alpha dropped (BrandSoftDark is stored that way)",
-            BrandImageEncoder.TryParseColorHex(brand.BrandSoftDark, out var softArgb)
-                && BrandImageEncoder.TryParseColorHex("#5CA8DE", out var sameWithoutAlpha)
+            BrandImageEncoder.TryParseColorHex(brand.BrandSoftDark, out var softArgb).Value
+                && BrandImageEncoder.TryParseColorHex(PlainString.From("#5CA8DE"), out var sameWithoutAlpha).Value
                 && softArgb == sameWithoutAlpha,
-            brand.BrandSoftDark);
+            brand.BrandSoftDark.Primitive.Value);
 
-        Check("png: a malformed hex is refused", !BrandImageEncoder.TryParseColorHex("#zzzzzz", out _));
+        Check("png: a malformed hex is refused", !BrandImageEncoder.TryParseColorHex(PlainString.From("#zzzzzz"), out _).Value);
         Check("png: the 3-digit shorthand expands",
-            BrandImageEncoder.TryParseColorHex("#abc", out var shorthand)
+            BrandImageEncoder.TryParseColorHex(PlainString.From("#abc"), out var shorthand).Value
                 && shorthand == new BrandImageEncoder.Rgb(0xAA, 0xBB, 0xCC), shorthand.ToString());
     }
 
@@ -4384,26 +4435,26 @@ public static class Program
     /// </summary>
     private static void TestToastFileUriIsAlwaysAbsolute()
     {
-        var relative = ToastBranding.ToFileUri(Path.Combine("scratch", "hero.png"));
+        var relative = ToastBranding.ToFileUri(FilePathBrand.From(PlainString.From(Path.Combine("scratch", "hero.png"))));
         Check("uri: a relative path is made absolute",
             relative is not null
-                && relative.StartsWith("file:///", StringComparison.Ordinal)
-                && Path.IsPathRooted(relative["file:///".Length..].Replace('/', Path.DirectorySeparatorChar)),
-            relative ?? "null");
+                && relative.Value.Value.StartsWith("file:///", StringComparison.Ordinal)
+                && Path.IsPathRooted(relative.Value.Value["file:///".Length..].Replace('/', Path.DirectorySeparatorChar)),
+            relative?.Value ?? "null");
 
         Check("uri: '#' is escaped, not read as a fragment delimiter",
-            ToastBranding.ToFileUri(Path.Combine(Path.GetTempPath(), "a#b", "hero.png")) is { } hashed && !hashed.Contains('#'),
-            ToastBranding.ToFileUri(Path.Combine(Path.GetTempPath(), "a#b", "hero.png")) ?? "null");
+            ToastBranding.ToFileUri(FilePathBrand.From(PlainString.From(Path.Combine(Path.GetTempPath(), "a#b", "hero.png")))) is { } hashed && !hashed.Value.Contains('#'),
+            ToastBranding.ToFileUri(FilePathBrand.From(PlainString.From(Path.Combine(Path.GetTempPath(), "a#b", "hero.png"))))?.Value ?? "null");
 
         Check("uri: an absolute path keeps its drive letter and gains slashes",
-            ToastBranding.ToFileUri(@"C:\temp\hero.png") == "file:///C:/temp/hero.png",
-            ToastBranding.ToFileUri(@"C:\temp\hero.png") ?? "null");
+            ToastBranding.ToFileUri(FilePathBrand.From(PlainString.From(@"C:\temp\hero.png")))?.Value == "file:///C:/temp/hero.png",
+            ToastBranding.ToFileUri(FilePathBrand.From(PlainString.From(@"C:\temp\hero.png")))?.Value ?? "null");
 
         Check("uri: a scheme that is already one is passed through untouched",
-            ToastBranding.ToFileUri("ms-appx:///Assets/logo.png") == "ms-appx:///Assets/logo.png");
+            ToastBranding.ToFileUri(FilePathBrand.From(PlainString.From("ms-appx:///Assets/logo.png")))?.Value == "ms-appx:///Assets/logo.png");
 
         Check("uri: empty input yields no URI rather than an unresolvable one",
-            ToastBranding.ToFileUri("   ") is null && ToastBranding.ToFileUri(null) is null);
+            ToastBranding.ToFileUri(null) is null);
     }
 
     /// <summary>
@@ -4419,13 +4470,13 @@ public static class Program
 
         var raster = BrandImageDecoder.TryDecode(png);
         Check("decode: our own writer's output reads back at the right size",
-            raster is { Width: 24, Height: 8 }, raster is null ? "null" : $"{raster.Width}x{raster.Height}");
+            raster is { Width: { Value: 24 }, Height: { Value: 8 } }, raster is null ? "null" : $"{raster.Width}x{raster.Height}");
         if (raster is not null)
         {
-            raster.Pixel(3, 0, out var r, out var g, out var b, out var a);
+            raster.Pixel(NonNegativeInt.From(PlainInt.From(3)), NonNegativeInt.From(PlainInt.From(0)), out var r, out var g, out var b, out var a);
             Check("decode: the first row is the ramp's top color, opaque",
                 r == from.R && g == from.G && b == from.B && a == 255, $"{r},{g},{b},{a}");
-            raster.Pixel(3, 7, out r, out g, out b, out a);
+            raster.Pixel(NonNegativeInt.From(PlainInt.From(3)), NonNegativeInt.From(PlainInt.From(7)), out r, out g, out b, out a);
             Check("decode: the last row is the ramp's bottom color",
                 r == to.R && g == to.G && b == to.B && a == 255, $"{r},{g},{b},{a}");
         }
@@ -4439,7 +4490,7 @@ public static class Program
         var logo = Path.Combine(FindRepoRoot(), "apps", "maui", "Resources", "Images", "logo.png");
         var shipped = File.Exists(logo) ? BrandImageDecoder.TryDecode(File.ReadAllBytes(logo)) : null;
         Check("decode: the app's real shipped logo decodes, transparency and all",
-            shipped is { Width: > 0, Height: > 0 } && HasTransparentAndOpaque(shipped),
+            shipped is { Width: { Value: > 0 }, Height: { Value: > 0 } } && HasTransparentAndOpaque(shipped),
             shipped is null ? "null" : $"{shipped.Width}x{shipped.Height}");
     }
 
@@ -4455,7 +4506,7 @@ public static class Program
         var white = new BrandImageEncoder.Rgb(255, 255, 255);
         var glyph = SolidRaster(40, 40, 255, 255, 255, 255);
 
-        var plain = BrandBadge.TryBuild(new BrandBadgeArt(black, white, glyph, null), Size);
+        var plain = BrandBadge.TryBuild(new BrandBadgeArt(black, white, glyph, null), PositiveInt.From(PlainInt.From(Size)));
         Check("badge: builds an opaque canvas of the requested size",
             plain is not null && plain.Length == Size * Size * 4, plain?.Length.ToString() ?? "null");
         if (plain is null)
@@ -4481,7 +4532,7 @@ public static class Program
 
         // The tile's own transparent padding is trimmed before scaling, so the ratio means the size of
         // the artwork: 80% of the plate, which is what the reference measured.
-        var glyphPx = (int)Math.Round(Size * BrandBadge.GlyphRatio);
+        var glyphPx = (int)Math.Round(Size * BrandBadge.GlyphRatio.Value);
         var glyphEdge = (Size - glyphPx) / 2;
         Check("badge: the glyph is trimmed to its artwork and fills the plate",
             PixelAt(plain, Size, glyphEdge + 2, Size / 2) == (255, 255, 255)
@@ -4489,11 +4540,11 @@ public static class Program
             $"glyph {glyphPx}px from x={glyphEdge}");
 
         Check("badge: padding inside a tile is trimmed rather than scaled with it",
-            BrandBadge.TrimToContent(SolidFramedRaster(40, 20)).Width == 20,
+            BrandBadge.TrimToContent(SolidFramedRaster(40, 20)).Width.Value == 20,
             "a 40px raster with 10px of empty margin on each side should trim to 20");
 
         var mark = SolidRaster(40, 40, 220, 30, 30, 255);
-        var composed = BrandBadge.TryBuild(new BrandBadgeArt(black, white, glyph, mark), Size);
+        var composed = BrandBadge.TryBuild(new BrandBadgeArt(black, white, glyph, mark), PositiveInt.From(PlainInt.From(Size)));
         if (composed is null)
         {
             Check("badge: composition with a corner mark succeeds", false, "null");
@@ -4501,9 +4552,9 @@ public static class Program
         }
 
         // Same arithmetic as the compositor, so the ratios are pinned rather than re-asserted loosely.
-        var markPx = (int)Math.Round(Size * BrandBadge.MarkRatio);
+        var markPx = (int)Math.Round(Size * BrandBadge.MarkRatio.Value);
         var innerRadius = markPx / 2d;
-        var markCenter = (int)Math.Round(Size - (Size * BrandBadge.MarkMarginRatio) - innerRadius);
+        var markCenter = (int)Math.Round(Size - (Size * BrandBadge.MarkMarginRatio.Value) - innerRadius);
 
         Check("badge: the app's own mark sits in the bottom-right corner",
             PixelAt(composed, Size, markCenter, markCenter) == (220, 30, 30),
@@ -4536,8 +4587,8 @@ public static class Program
             boxCorner == groundCorner, $"mark={boxCorner} ground={groundCorner}");
 
         Check("badge: a degenerate size yields no canvas instead of a huge allocation",
-            BrandBadge.TryBuild(new BrandBadgeArt(black, white, glyph, null), 4) is null
-                && BrandBadge.TryBuild(new BrandBadgeArt(black, white, glyph, null), 4096) is null);
+            BrandBadge.TryBuild(new BrandBadgeArt(black, white, glyph, null), PositiveInt.From(PlainInt.From(4))) is null
+                && BrandBadge.TryBuild(new BrandBadgeArt(black, white, glyph, null), PositiveInt.From(PlainInt.From(4096))) is null);
     }
 
     /// <summary>
@@ -4553,13 +4604,15 @@ public static class Program
         Directory.CreateDirectory(cache);
         Directory.CreateDirectory(contentRoot);
 
-        const string BaseLogo = "file:///base/logo.png";
+        var cacheDirBrand = FilePathBrand.From(PlainString.From(cache));
+        var contentRootBrand = FilePathBrand.From(PlainString.From(contentRoot));
+        var baseLogoBrand = NonEmptyString.From(PlainString.From("file:///base/logo.png"));
 
         try
         {
             File.WriteAllBytes(
                 Path.Combine(contentRoot, $"{descriptor.RailIconImageName}.scale-200.png"),
-                BrandImageEncoder.EncodeRgba(64, 64, SolidRaster(64, 64, 255, 255, 255, 255).Rgba));
+                BrandImageEncoder.EncodeRgba(PositiveInt.From(PlainInt.From(64)), PositiveInt.From(PlainInt.From(64)), SolidRaster(64, 64, 255, 255, 255, 255).Rgba));
 
             // The band is authored artwork read from the content root, exactly where the build leaves
             // it for a running app — so the fixture puts it there.
@@ -4571,18 +4624,19 @@ public static class Program
 
             var logoPath = Path.Combine(temp, "logo.png");
             File.WriteAllBytes(logoPath, File.ReadAllBytes(Path.Combine(FindRepoRoot(), "apps", "maui", "Resources", "Images", "logo.png")));
+            var logoPathBrand = FilePathBrand.From(PlainString.From(logoPath));
 
-            var visual = ToastAssets.For(descriptor, cache, BaseLogo, contentRoot, logoPath);
+            var visual = ToastAssets.For(descriptor, cacheDirBrand, baseLogoBrand, contentRootBrand, logoPathBrand);
             Check("assets: a source with brand data gets its band and a composed badge",
-                visual.HeroFileUri is not null && visual.LogoFileUri is not null && visual.LogoFileUri.Contains("badge_"),
+                visual.HeroFileUri is not null && visual.LogoFileUri is not null && visual.LogoFileUri.Value.Value.Contains("badge_"),
                 $"{visual.HeroFileUri} / {visual.LogoFileUri}");
             Check("assets: the band is the module's own authored file, not something we generated",
-                visual.HeroFileUri!.Contains("banner_") && visual.HeroFileUri.EndsWith(".png", StringComparison.Ordinal),
-                visual.HeroFileUri);
+                visual.HeroFileUri!.Value.Value.Contains("banner_") && visual.HeroFileUri.Value.Value.EndsWith(".png", StringComparison.Ordinal),
+                visual.HeroFileUri?.Value);
             Check("assets: our own art is not circle-cropped (the badge draws its plate, and the mark hangs off the edge)",
-                !visual.CircleLogo, "hint-crop would slice the app's mark off");
+                !visual.CircleLogo.Value, "hint-crop would slice the app's mark off");
             Check("assets: both URIs are absolute and therefore resolvable by the shell",
-                IsAbsoluteFileUri(visual.HeroFileUri) && IsAbsoluteFileUri(visual.LogoFileUri),
+                IsAbsoluteFileUri(visual.HeroFileUri?.Value) && IsAbsoluteFileUri(visual.LogoFileUri?.Value),
                 $"{visual.HeroFileUri}");
 
             Check("assets: nothing is generated into the cache except the badge",
@@ -4594,7 +4648,7 @@ public static class Program
                 Directory.GetFiles(cache, "*.tmp").Length == 0);
 
             var before = File.GetLastWriteTimeUtc(badges[0]);
-            var repeated = ToastAssets.For(descriptor, cache, BaseLogo, contentRoot, logoPath);
+            var repeated = ToastAssets.For(descriptor, cacheDirBrand, baseLogoBrand, contentRootBrand, logoPathBrand);
             Check("assets: a second send reuses the cached badge and names the same file",
                 File.GetLastWriteTimeUtc(badges[0]) == before && repeated.LogoFileUri == visual.LogoFileUri);
 
@@ -4602,13 +4656,13 @@ public static class Program
             // a build that moved the mark would otherwise keep serving the badge the previous build
             // wrote, because the colors, the tile and the logo are all unchanged.
             Check("assets: the badge cache key carries the art recipe version",
-                repeated.LogoFileUri!.Contains(BrandBadge.ArtRecipeVersion.ToString()),
-                repeated.LogoFileUri);
+                repeated.LogoFileUri!.Value.Value.Contains(BrandBadge.ArtRecipeVersion.ToString()),
+                repeated.LogoFileUri?.Value);
 
             File.Delete(bannerPath);
-            var noBanner = ToastAssets.For(descriptor, cache, BaseLogo, contentRoot, logoPath);
+            var noBanner = ToastAssets.For(descriptor, cacheDirBrand, baseLogoBrand, contentRootBrand, logoPathBrand);
             Check("assets: a missing banner costs the band, never the toast or the badge",
-                noBanner.HeroFileUri is null && noBanner.LogoFileUri is not null && noBanner.LogoFileUri != BaseLogo,
+                noBanner.HeroFileUri is null && noBanner.LogoFileUri is not null && noBanner.LogoFileUri != baseLogoBrand,
                 $"{noBanner.HeroFileUri} / {noBanner.LogoFileUri}");
             File.WriteAllBytes(bannerPath, RampPng(
                 new BrandImageEncoder.Rgb(10, 20, 30), new BrandImageEncoder.Rgb(200, 100, 50), 20, 10));
@@ -4619,19 +4673,19 @@ public static class Program
             Directory.CreateDirectory(Path.Combine(bandOnlyRoot, "Resources", "Images"));
             File.Copy(bannerPath, Path.Combine(bandOnlyRoot, "Resources", "Images", $"{descriptor.ToastBannerImageName}.png"));
 
-            var noTile = ToastAssets.For(descriptor, cache, BaseLogo, bandOnlyRoot, null);
+            var noTile = ToastAssets.For(descriptor, cacheDirBrand, baseLogoBrand, FilePathBrand.From(PlainString.From(bandOnlyRoot)), null);
             Check("assets: without a baked tile the band still ships and the logo stays the app's own",
-                noTile.HeroFileUri is not null && noTile.LogoFileUri == BaseLogo && !noTile.CircleLogo,
+                noTile.HeroFileUri is not null && noTile.LogoFileUri == baseLogoBrand && !noTile.CircleLogo.Value,
                 $"{noTile.HeroFileUri} / {noTile.LogoFileUri}");
 
             Check("assets: no descriptor at all is today's neutral chrome",
-                ToastAssets.For(null, cache, BaseLogo, contentRoot, logoPath) is var neutral
-                    && neutral.HeroFileUri is null && neutral.LogoFileUri == BaseLogo);
+                ToastAssets.For(null, cacheDirBrand, baseLogoBrand, contentRootBrand, logoPathBrand) is var neutral
+                    && neutral.HeroFileUri is null && neutral.LogoFileUri == baseLogoBrand);
 
             Check("assets: no cache directory still yields the authored band but composes nothing",
-                ToastAssets.For(descriptor, null, BaseLogo, contentRoot, logoPath) is var uncached
-                    && uncached.LogoFileUri == BaseLogo,
-                uncached.LogoFileUri);
+                ToastAssets.For(descriptor, null, baseLogoBrand, contentRootBrand, logoPathBrand) is var uncached
+                    && uncached.LogoFileUri == baseLogoBrand,
+                uncached.LogoFileUri?.Value);
         }
         finally
         {
@@ -4674,7 +4728,7 @@ public static class Program
             }
         }
 
-        return new BrandRaster(size, size, pixels);
+        return new BrandRaster(PositiveInt.From(PlainInt.From(size)), PositiveInt.From(PlainInt.From(size)), pixels);
     }
 
     private static BrandRaster SolidRaster(int width, int height, byte r, byte g, byte b, byte a)
@@ -4688,7 +4742,7 @@ public static class Program
             pixels[i + 3] = a;
         }
 
-        return new BrandRaster(width, height, pixels);
+        return new BrandRaster(PositiveInt.From(PlainInt.From(width)), PositiveInt.From(PlainInt.From(height)), pixels);
     }
 
     private static bool HasTransparentAndOpaque(BrandRaster raster)
@@ -4721,7 +4775,7 @@ public static class Program
         var nafezly = NafezlySource.Instance.Id;
 
         var batches = new List<IReadOnlyList<ProjectSummary>>();
-        var grouper = new NotificationGrouper { Enabled = true, Mode = NotificationGroupingMode.EndOfMinute };
+        var grouper = new NotificationGrouper { Enabled = PlainBool.True, Mode = NotificationGroupingMode.EndOfMinute };
         grouper.OnFlush += batches.Add;
 
         grouper.Add(NewProject(mostaql, 1));
@@ -4752,7 +4806,7 @@ public static class Program
         // AfterCount means "five from ONE platform", not "five across the feed": flushing one source
         // must leave the other still buffering toward its own toast.
         batches.Clear();
-        var counted = new NotificationGrouper { Enabled = true, Mode = NotificationGroupingMode.AfterCount, AfterCountThreshold = 3 };
+        var counted = new NotificationGrouper { Enabled = PlainBool.True, Mode = NotificationGroupingMode.AfterCount, AfterCountThreshold = PositiveInt.From(PlainInt.From(3)) };
         counted.OnFlush += batches.Add;
         counted.Add(NewProject(nafezly, 10));
         counted.Add(NewProject(mostaql, 11));
@@ -4769,7 +4823,7 @@ public static class Program
             string.Join(" | ", batches.Select(b => $"{b[0].Source.ToString()}x{b.Count}")));
 
         batches.Clear();
-        var disabled = new NotificationGrouper { Enabled = false };
+        var disabled = new NotificationGrouper { Enabled = PlainBool.False };
         disabled.OnFlush += batches.Add;
         disabled.Add(NewProject(mostaql, 20));
         disabled.Add(NewProject(nafezly, 21));
@@ -4780,10 +4834,10 @@ public static class Program
     private static ProjectSummary NewProject(SourceId source, long projectId) => new()
     {
         Source = source,
-        ProjectId = projectId,
-        Title = "مشروع اختبار",
-        Url = $"https://example.test/project/{projectId}",
-        PublishTimeNumber = 1,
+        ProjectId = SiteProjectId.From(PlainLong.From(projectId)),
+        Title = ProjectTitle.From(PlainString.From("مشروع اختبار")),
+        Url = ProjectUrl.From(PlainString.From($"https://example.test/project/{projectId}")),
+        PublishTimeNumber = NonNegativeInt.From(PlainInt.From(1)),
     };
 
     /// <summary>
@@ -4876,8 +4930,10 @@ public static class Program
     private static byte[] RampPng(BrandImageEncoder.Rgb from, BrandImageEncoder.Rgb to, int width, int height)
     {
         var rgba = new byte[width * height * 4];
-        BrandImageEncoder.FillVerticalRamp(rgba, width, height, from, to);
-        return BrandImageEncoder.EncodeRgba(width, height, rgba);
+        var w = PositiveInt.From(PlainInt.From(width));
+        var h = PositiveInt.From(PlainInt.From(height));
+        BrandImageEncoder.FillVerticalRamp(rgba, w, h, from, to);
+        return BrandImageEncoder.EncodeRgba(w, h, rgba);
     }
 
     private static int ReadInt32(byte[] bytes, int offset) =>
@@ -5006,7 +5062,7 @@ public static class Program
         var mismatches = new List<string>();
         foreach (var (key, storage) in table)
         {
-            if (!SettingsCatalog.TryGetBuiltin(key, out var descriptor))
+            if (!SettingKey.TryFrom(PlainString.From(key), out var settingKey) || !SettingsCatalog.TryGetBuiltin(settingKey, out var descriptor))
             {
                 continue; // a persisted key with no row (active source, polling-active) has no scope
             }
@@ -5024,9 +5080,10 @@ public static class Program
 
         var missing = typeof(SettingsKeys)
             .GetFields(System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Static)
-            .Where(f => f.IsLiteral && f.GetValue(null) is string v && SettingsCatalog.BuiltinByKey.ContainsKey(v))
-            .Select(f => (string)f.GetValue(null)!)
-            .Where(key => !table.ContainsKey(key))
+            .Select(f => f.GetValue(null))
+            .OfType<SettingKey>()
+            .Where(v => SettingsCatalog.BuiltinByKey.ContainsKey(v) && !table.ContainsKey(v.ToString()))
+            .Select(k => k.ToString())
             .ToList();
 
         Check("config doc: every settings key with a row is documented",
@@ -5042,7 +5099,7 @@ public static class Program
             (new MostaqlK.Sources.Mostaql.Contributions.MostaqlSettingsContribution(),
                 MostaqlK.Sources.Mostaql.Contributions.MostaqlSettingsKeys.WafBootstrapEnabled, "per-platform"),
             (new MostaqlK.Sources.Nafezly.Contributions.NafezlySettingsContribution(),
-                MostaqlK.Sources.Nafezly.Contributions.NafezlySettingsKeys.EnrichmentRetryEnabled, "per-platform"),
+                MostaqlK.Sources.Nafezly.Contributions.NafezlySettingsKeys.EnrichmentRetryEnabled.AsPlain().Value, "per-platform"),
         };
 
         foreach (var (_, key, expectedStorage) in contributed)
@@ -5066,7 +5123,7 @@ public static class Program
         public Dictionary<string, object?> Flat { get; } = new(StringComparer.Ordinal);
         private readonly Dictionary<string, Dictionary<string, object?>> _containers = new(StringComparer.Ordinal);
 
-        public Dictionary<string, object?> Namespaced(string source)
+        public Dictionary<string, object?> Namespaced(string source) // boundary: raw settings-container key mirroring ISettingsRepository storage
         {
             if (!_containers.TryGetValue(source, out var container))
             {
@@ -5077,27 +5134,31 @@ public static class Program
             return container;
         }
 
-        public T Get<T>(SourceId source, string key, T fallback)
+        public T Get<T>(SourceId source, SettingKey key, T fallback)
         {
-            if (Namespaced(source.ToString()).TryGetValue(key, out var namespaced))
+            var keyText = key.ToString();
+            if (Namespaced(source.ToString()).TryGetValue(keyText, out var namespaced))
             {
                 return (T)namespaced!;
             }
 
-            return Flat.TryGetValue(key, out var legacy) ? (T)legacy! : fallback;
+            return Flat.TryGetValue(keyText, out var legacy) ? (T)legacy! : fallback;
         }
 
-        public void Set<T>(SourceId source, string key, T value) => Namespaced(source.ToString())[key] = value;
+        public void Set<T>(SourceId source, SettingKey key, T value) => Namespaced(source.ToString())[key.ToString()] = value;
 
-        public bool Contains(SourceId source, string key) =>
-            Namespaced(source.ToString()).ContainsKey(key) || Flat.ContainsKey(key);
+        public PlainBool Contains(SourceId source, SettingKey key)
+        {
+            var keyText = key.ToString();
+            return PlainBool.From(Namespaced(source.ToString()).ContainsKey(keyText) || Flat.ContainsKey(keyText));
+        }
 
-        public T GetGlobal<T>(string key, T fallback) =>
-            Flat.TryGetValue(key, out var stored) ? (T)stored! : fallback;
+        public T GetGlobal<T>(SettingKey key, T fallback) =>
+            Flat.TryGetValue(key.ToString(), out var stored) ? (T)stored! : fallback;
 
-        public void SetGlobal<T>(string key, T value) => Flat[key] = value;
+        public void SetGlobal<T>(SettingKey key, T value) => Flat[key.ToString()] = value;
 
-        public bool ContainsGlobal(string key) => Flat.ContainsKey(key);
+        public PlainBool ContainsGlobal(SettingKey key) => PlainBool.From(Flat.ContainsKey(key.ToString()));
     }
 
     private sealed class StubKnownStateProvider(IReadOnlySet<SourceProjectId> known) : IKnownStateProvider

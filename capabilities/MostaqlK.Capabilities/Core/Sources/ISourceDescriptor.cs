@@ -5,6 +5,7 @@ using MostaqlK.Core.Languages;
 using MostaqlK.Core.Parsing;
 using MostaqlK.Core.Terminology;
 using MostaqlK.Types.Brands;
+using MostaqlK.Types.Primitives;
 
 namespace MostaqlK.Core.Sources;
 
@@ -19,33 +20,33 @@ public interface ISourceDescriptor
     public SourceId Id { get; }
 
     /// <summary>Arabic display name used in labels and toasts — the site's own name, never hardcoded by callers.</summary>
-    public string DisplayNameAr { get; }
+    public NonEmptyString DisplayNameAr { get; }
 
     /// <summary>
     /// One-line Arabic description of what the site is, for surfaces that introduce a source to a
     /// first-time user (onboarding platform cards). Module-owned display metadata; null means the
     /// source ships no tagline and the UI simply omits the line.
     /// </summary>
-    public string? TaglineAr => null;
+    public NonEmptyString? TaglineAr => null;
 
     /// <summary>
     /// One-paragraph Arabic description of what kinds of projects this site carries, for the
     /// first-run onboarding platform cards. Module-owned display metadata.
     /// </summary>
-    public string DescriptionAr => string.Empty;
+    public PlainString DescriptionAr => PlainString.Empty;
 
     /// <summary>
     /// Latin-script transliteration of the site's name for bilingual user copy (e.g. a section
     /// header that shows the Arabic name plus "(Xxx Session Cookie)"). UI text composes this
     /// through the descriptor instead of embedding a site name.
     /// </summary>
-    public string DisplayNameLatin { get; }
+    public NonEmptyString DisplayNameLatin { get; }
 
     /// <summary>Host without scheme (e.g. "example.com"); also the cookie domain filter.</summary>
-    public string Domain { get; }
+    public DomainName Domain { get; }
 
     /// <summary>Single-letter rail tile glyph ("م").</summary>
-    public string RailGlyph { get; }
+    public NonEmptyString RailGlyph { get; }
 
     /// <summary>
     /// Base name of the source's icon — <c>Resources/Images/{name}.svg</c> is a REQUIREMENT of every
@@ -58,7 +59,7 @@ public interface ISourceDescriptor
     /// and <c>tools/ParserTests</c> fails the build when the vector it names is not on disk.
     /// </para>
     /// </summary>
-    public string RailIconImageName { get; }
+    public NonEmptyString RailIconImageName { get; }
 
     /// <summary>
     /// Base name of the source's toast banner — <c>Resources/Images/{name}.png</c>, authored at the
@@ -68,7 +69,7 @@ public interface ISourceDescriptor
     /// the wrong ratio is silently distorted and a source with no banner is a data bug the build gate
     /// catches rather than a toast that quietly loses its identity.
     /// </summary>
-    public string ToastBannerImageName { get; }
+    public NonEmptyString ToastBannerImageName { get; }
 
     public BrandTokenSet Brands { get; }
 
@@ -84,9 +85,9 @@ public interface ISourceDescriptor
     /// 429/1015.
     /// </para>
     /// </summary>
-    public int MinSafePollIntervalSeconds => 10;
+    public PollIntervalSeconds MinSafePollIntervalSeconds => PollIntervalSeconds.From(PlainInt.From(10));
 
-    public int DefaultRequestsPerMinute { get; }
+    public RateLimitRpm DefaultRequestsPerMinute { get; }
 
     /// <summary>
     /// The highest request rate this site tolerates from one client, whatever the operator's setting
@@ -95,16 +96,16 @@ public interface ISourceDescriptor
     /// the global band, so raising a system-wide cap cannot out-run what the site itself documents as
     /// safe. <see cref="int.MaxValue"/> means the module declares no ceiling of its own.
     /// </summary>
-    public int MaxRequestsPerMinute => int.MaxValue;
+    public RateLimitRpm MaxRequestsPerMinute => RateLimitRpm.From(PlainInt.From(int.MaxValue));
 
     /// <summary>Suffix appended to parsed budgets; currency is a source fact.</summary>
-    public string CurrencySuffix { get; }
+    public NonEmptyString CurrencySuffix { get; }
 
     /// <summary>Branded ISO-4217 currency code for monetary figures reported by this source.</summary>
     public CurrencyIso Currency => CurrencyIso.Usd;
 
     /// <summary>ISO-4217 currency code for monetary figures reported by this source.</summary>
-    public string CurrencyIsoCode => Currency.ToString();
+    public UppercaseString CurrencyIsoCode => Currency.Primitive;
 
     /// <summary>Primary BCP-47 language tag of pages published by this source.</summary>
     public LanguageTag PrimaryLanguage => LanguageTag.Arabic;
@@ -116,7 +117,7 @@ public interface ISourceDescriptor
     /// Expected canonical budget shape at time T (e.g. <c>"Range"</c> or <c>"Exact"</c>),
     /// used by <see cref="Normalizer"/> to classify T+1 schema evolution cleanly.
     /// </summary>
-    public string ExpectedBudgetShape => nameof(MoneyShape.Range);
+    public NonEmptyString ExpectedBudgetShape => NonEmptyString.From(PlainString.From(nameof(MoneyShape.Range)));
 
     /// <summary>
     /// OCP field normalizer converting raw extracted bytes/strings into canonical domain shapes
@@ -148,7 +149,7 @@ public interface ISourceDescriptor
     /// A source with no genuine fallback returns null (never an invented country/join-year), so the
     /// card falls back to a neutral placeholder. Real per-source owner fields arrive in v4.
     /// </summary>
-    public string? OwnerFallbackMeta { get; }
+    public NonEmptyString? OwnerFallbackMeta { get; }
 
     public SourceCapabilities Capabilities { get; }
 
@@ -200,10 +201,10 @@ public interface ISourceDescriptor
     /// platform gate, the pause, «check now» and <c>TokenBucketRateLimiter</c>.
     /// </para>
     /// </summary>
-    public int ProfileReadMinIntervalMinutes => 0;
+    public NonNegativeInt ProfileReadMinIntervalMinutes => NonNegativeInt.Zero;
 
     /// <summary>Key into <c>app_secrets</c> for this source's session cookie.</summary>
-    public string CookieSecretKey { get; }
+    public SecretKey CookieSecretKey { get; }
 
     /// <summary>
     /// Name of this site's session cookie (e.g. the Laravel/framework cookie the site issues).
@@ -211,7 +212,7 @@ public interface ISourceDescriptor
     /// <c>name=value</c> header; null when the site's session cookie name is unknown, in which
     /// case the user must paste a full <c>Cookie:</c>-style export.
     /// </summary>
-    public string? SessionCookieName { get; }
+    public CookieName? SessionCookieName { get; }
 
     /// <summary>
     /// The pre-namespacing <c>app_secrets</c> key this source used before sessions became
@@ -219,7 +220,7 @@ public interface ISourceDescriptor
     /// absent and rewrites the value under <see cref="CookieSecretKey"/>, so an existing user's
     /// uploaded session keeps working with no re-upload. It is only ever a migration input.
     /// </summary>
-    public string LegacyCookieSecretKey { get; }
+    public SecretKey? LegacyCookieSecretKey { get; }
 
     /// <summary>
     /// DEBUG-only inline cookie env var kept working for backward compatibility with the old
@@ -227,29 +228,29 @@ public interface ISourceDescriptor
     /// source id (<c>MOSTAQLK_COOKIE_{SOURCE}</c>); this is the legacy alias, so it belongs to the
     /// module rather than the shared HTTP plumbing.
     /// </summary>
-    public string LegacyCookieEnvInlineVar { get; }
+    public NonEmptyString LegacyCookieEnvInlineVar { get; }
 
     /// <summary>
     /// DEBUG-only cookie-file env var kept working as the legacy alias for older dev exports.
     /// The primary env var is <c>MOSTAQLK_COOKIE_{SOURCE}_FILE</c>.
     /// </summary>
-    public string LegacyCookieEnvFileVar { get; }
+    public NonEmptyString LegacyCookieEnvFileVar { get; }
 
     /// <summary>Preferences container (FilePreferences sharedName) holding this source's settings.</summary>
-    public string SettingsContainerId { get; }
+    public NonEmptyString SettingsContainerId { get; }
 
     /// <summary>
     /// <c>User-Agent</c> sent to this site. Mostaql sits behind a bot filter that 403s a header-less
     /// request before producing HTML, so this must be a real browser UA; it describes what the
     /// SCRAPED SITE sees and is therefore intentionally identical on every OS the app runs on.
     /// </summary>
-    public string UserAgent { get; }
+    public NonEmptyString UserAgent { get; }
 
     /// <summary><c>Accept</c> request header for this source's HTML pages.</summary>
-    public string AcceptHeader { get; }
+    public NonEmptyString AcceptHeader { get; }
 
     /// <summary><c>Accept-Language</c> request header for this source's HTML pages.</summary>
-    public string AcceptLanguageHeader { get; }
+    public NonEmptyString AcceptLanguageHeader { get; }
 
     /// <summary>
     /// Offset added to a site-local numeric id to get the app's globally-unique internal
@@ -257,16 +258,16 @@ public interface ISourceDescriptor
     /// it so every pre-v2 row, child-table reference and FTS rowid stays valid untouched.
     /// Later sources get a band so high that their ids can never collide with a Mostaql id.
     /// </summary>
-    public long InternalIdBand { get; }
+    public NonNegativeLong InternalIdBand { get; }
 
     /// <summary>
     /// Number of internal ids reserved for this source, starting at <see cref="InternalIdBand"/>.
     /// A site-local id outside <c>[0, capacity)</c> is a bug, not a wrap-around: it would land in
-    /// another source's window and overwrite its rows, so <see cref="SourceRegistry.ToInternalId"/>
+    /// another source's window and overwrite its rows, so <see cref="SourceRegistry.ToInternalProjectId"/>
     /// refuses it. Sources that mint synthetic ids (hashes of names, for sources with no public
     /// numeric owner id) must fold them into this window.
     /// </summary>
-    public long InternalIdCapacity => long.MaxValue - InternalIdBand;
+    public PositiveLong InternalIdCapacity => PositiveLong.From(PlainLong.From(long.MaxValue - InternalIdBand.Value));
 
     /// <summary>
     /// The source's typed filter-facet vocabulary (contract §8, decision 5): what the shared
@@ -284,7 +285,7 @@ public interface ISourceDescriptor
     /// back and never concatenates a query itself (contract §8 hard rule).
     /// </summary>
     /// <param name="selections">Facet key → chosen raw values, as produced by <see cref="ParseFacetSelection"/>.</param>
-    public string BuildQueryFromFacets(IReadOnlyDictionary<string, IReadOnlyList<string>> selections);
+    public QueryString BuildQueryFromFacets(IReadOnlyDictionary<FilterFacetKey, IReadOnlyList<FilterFacetValue>> selections);
 
     /// <summary>
     /// Parse a stored <c>QueryParams</c> string into the facet-selection shape, so the modal can
@@ -292,17 +293,17 @@ public interface ISourceDescriptor
     /// (and, where the module preserves unknown params, every one it does not) must survive a
     /// Parse → Build round-trip unchanged for that source's canonical forms.
     /// </summary>
-    public IReadOnlyDictionary<string, IReadOnlyList<string>> ParseFacetSelection(string? queryParams);
+    public IReadOnlyDictionary<FilterFacetKey, IReadOnlyList<FilterFacetValue>> ParseFacetSelection(QueryString? queryParams);
 
     /// <summary>The projects-listing URL this source polls, with the source-shaped query appended.</summary>
-    public string BuildListingUrl(string? queryParams);
-    /// <summary>True when the URL points at this site (replaces hardcoded host-<c>Contains</c> sniffs in shared code).</summary>
+    public HttpUrl BuildListingUrl(QueryString? queryParams);
+
     /// <summary>Absolute project URL from the site's own numeric id.</summary>
-    public string BuildProjectUrl(long siteProjectId);
+    public ProjectUrl BuildProjectUrl(SiteProjectId siteProjectId);
 
     /// <summary>Prefixed with this site's scheme+host when the parser found a root-relative href.</summary>
-    public string BuildAbsoluteUrl(string pathOrUrl);
+    public HttpUrl BuildAbsoluteUrl(PlainString pathOrUrl);
 
     /// <summary>True when the URL points at this site (replaces hardcoded host-name <c>Contains</c> sniffs in shared code).</summary>
-    public bool IsSameSiteUrl(string url);
+    public PlainBool IsSameSiteUrl(HttpUrl url);
 }

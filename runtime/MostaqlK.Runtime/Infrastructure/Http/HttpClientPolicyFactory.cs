@@ -4,6 +4,7 @@ using System.Net.Sockets;
 using MostaqlK.Core.Sources;
 using MostaqlK.Services.Diagnostics;
 using MostaqlK.Types.Brands;
+using MostaqlK.Types.Primitives;
 
 namespace MostaqlK.Infrastructure.Http;
 
@@ -54,14 +55,14 @@ public sealed class HttpClientPolicyFactory : IHttpClientPolicyFactory
 
     public HttpClient Create(ISourceDescriptor descriptor, SourceHttpClientOptions options)
     {
-        var handler = new SocketsHttpHandler { AllowAutoRedirect = options.AllowAutoRedirect };
-        if (options.RejectPrivateDestinations)
+        var handler = new SocketsHttpHandler { AllowAutoRedirect = options.EffectiveAllowAutoRedirect.Value };
+        if (options.RejectPrivateDestinations.Value)
         {
             handler.ConnectCallback = async (context, cancellationToken) =>
             {
                 var endpoint = context.DnsEndPoint;
                 var addresses = await Dns.GetHostAddressesAsync(endpoint.Host, AddressFamily.Unspecified, cancellationToken);
-                if (addresses.Length == 0 || addresses.Any(address => !PublicNetworkPolicy.IsPublicAddress(address)))
+                if (addresses.Length == 0 || addresses.Any(address => !PublicNetworkPolicy.IsPublicAddress(address).Value))
                 {
                     throw new NonPublicDestinationException();
                 }
@@ -85,9 +86,9 @@ public sealed class HttpClientPolicyFactory : IHttpClientPolicyFactory
         {
             http.Timeout = timeout;
         }
-        http.DefaultRequestHeaders.UserAgent.ParseAdd(descriptor.UserAgent);
-        http.DefaultRequestHeaders.Accept.ParseAdd(descriptor.AcceptHeader);
-        http.DefaultRequestHeaders.AcceptLanguage.ParseAdd(descriptor.AcceptLanguageHeader);
+        http.DefaultRequestHeaders.UserAgent.ParseAdd(descriptor.UserAgent.Value);
+        http.DefaultRequestHeaders.Accept.ParseAdd(descriptor.AcceptHeader.Value);
+        http.DefaultRequestHeaders.AcceptLanguage.ParseAdd(descriptor.AcceptLanguageHeader.Value);
         return http;
     }
 
@@ -111,13 +112,13 @@ public sealed class HttpClientPolicyFactory : IHttpClientPolicyFactory
 /// <summary>A rejected source URL/redirect. Security violations become safe attachment outcomes.</summary>
 internal sealed class SourceHttpRequestException : HttpRequestException
 {
-    public SourceHttpRequestException(string message, bool securityViolation, Exception? innerException = null)
+    public SourceHttpRequestException(string message, PlainBool securityViolation, Exception? innerException = null)
         : base(message, innerException)
     {
         IsSecurityViolation = securityViolation;
     }
 
-    public bool IsSecurityViolation { get; }
+    public PlainBool IsSecurityViolation { get; }
 }
 
 /// <summary>
@@ -131,8 +132,8 @@ public sealed class SourceHttpRequestExecutor
     private readonly HttpClient _client;
     private readonly ISourceDescriptor _descriptor;
     private readonly IHttpClientPolicyFactory _requestPolicies;
-    private readonly string? _cookieHeader;
-    private readonly int _maxRedirects;
+    private readonly SecretCookie? _cookieHeader;
+    private readonly NonNegativeInt _maxRedirects;
     private readonly Func<CancellationToken, Task>? _beforeSend;
     private readonly Version? _version;
     private readonly HttpVersionPolicy _versionPolicy;
@@ -141,41 +142,36 @@ public sealed class SourceHttpRequestExecutor
         HttpClient client,
         ISourceDescriptor descriptor,
         IHttpClientPolicyFactory requestPolicies,
-        string? cookieHeader = null,
-        int maxRedirects = 3,
+        SecretCookie? cookieHeader = null,
+        NonNegativeInt? maxRedirects = null,
         Func<CancellationToken, Task>? beforeSend = null,
         Version? version = null,
         HttpVersionPolicy versionPolicy = HttpVersionPolicy.RequestVersionOrLower)
     {
-        if (maxRedirects < 0)
-        {
-            throw new ArgumentOutOfRangeException(nameof(maxRedirects));
-        }
-
         _client = client;
         _descriptor = descriptor;
         _requestPolicies = requestPolicies;
-        _cookieHeader = string.IsNullOrWhiteSpace(cookieHeader) ? null : cookieHeader;
-        _maxRedirects = maxRedirects;
+        _cookieHeader = cookieHeader;
+        _maxRedirects = maxRedirects ?? NonNegativeInt.From(PlainInt.From(3));
         _beforeSend = beforeSend;
         _version = version;
         _versionPolicy = versionPolicy;
     }
 
-    public static Uri RequireApprovedUri(ISourceDescriptor descriptor, string url)
+    public static Uri RequireApprovedUri(ISourceDescriptor descriptor, HttpUrl url)
     {
-        if (!Uri.TryCreate(url, UriKind.Absolute, out var uri) || !IsApprovedUri(descriptor, uri))
+        if (!Uri.TryCreate(url.Primitive.Value, UriKind.Absolute, out var uri) || !IsApprovedUri(descriptor, uri))
         {
             throw new SourceHttpRequestException(
                 $"The URL is not an approved HTTP(S) URL for {descriptor.DisplayNameAr}.",
-                securityViolation: true);
+                PlainBool.True);
         }
 
         return uri;
     }
 
     public async Task<HttpResponseMessage> SendAsync(
-        string url,
+        HttpUrl url,
         HttpCompletionOption completionOption,
         CancellationToken cancellationToken)
     {
@@ -184,7 +180,7 @@ public sealed class SourceHttpRequestExecutor
         {
             throw new SourceHttpRequestException(
                 $"Authenticated {_descriptor.DisplayNameAr} page requests require HTTPS.",
-                securityViolation: true);
+                PlainBool.True);
         }
 
         for (var redirects = 0; ; redirects++)
@@ -196,9 +192,9 @@ public sealed class SourceHttpRequestExecutor
                 request.VersionPolicy = _versionPolicy;
             }
 
-            if (_cookieHeader is not null && IsHttps(currentUri))
+            if (_cookieHeader is { } secretCookie && IsHttps(currentUri))
             {
-                request.Headers.TryAddWithoutValidation("Cookie", _cookieHeader);
+                request.Headers.TryAddWithoutValidation("Cookie", secretCookie.ExposeSecretForBoundary().Value);
             }
 
             if (_beforeSend is not null)
@@ -211,7 +207,7 @@ public sealed class SourceHttpRequestExecutor
                 await gate.WaitAsync(_requestPolicies.GetCurrentRequestKind(_descriptor.Id), cancellationToken);
             }
 
-            InteractionLogger.Request(_descriptor.Id.ToString(), HttpMethod.Get.Method, currentUri.ToString());
+            InteractionLogger.Request(PlainString.From(_descriptor.Id.ToString()), PlainString.From(HttpMethod.Get.Method), PlainString.From(currentUri.ToString()));
             var response = await _client.SendAsync(request, completionOption, cancellationToken);
             if (IsRedirect(response.StatusCode))
             {
@@ -229,33 +225,34 @@ public sealed class SourceHttpRequestExecutor
 
     private Uri RequireApprovedRedirect(Uri currentUri, HttpResponseMessage response, int redirects)
     {
-        if (redirects >= _maxRedirects || response.Headers.Location is null
+        if (redirects >= _maxRedirects.Value || response.Headers.Location is null
             || !Uri.TryCreate(currentUri, response.Headers.Location, out var nextUri))
         {
             throw new SourceHttpRequestException(
                 "The source redirect was invalid or exceeded the redirect limit.",
-                securityViolation: true);
+                PlainBool.True);
         }
 
         if (IsHttps(currentUri) && IsHttp(nextUri))
         {
             throw new SourceHttpRequestException(
                 "The source redirect downgraded from HTTPS to HTTP.",
-                securityViolation: true);
+                PlainBool.True);
         }
 
         if (!IsApprovedUri(_descriptor, nextUri))
         {
             throw new SourceHttpRequestException(
                 "The source redirect was not approved for this source.",
-                securityViolation: true);
+                PlainBool.True);
         }
 
         return nextUri;
     }
 
     private static bool IsApprovedUri(ISourceDescriptor descriptor, Uri uri)
-        => descriptor.IsSameSiteUrl(uri.AbsoluteUri);
+        => HttpUrl.TryFrom(PlainString.From(uri.AbsoluteUri), out var httpUrl)
+            && descriptor.IsSameSiteUrl(httpUrl).Value;
 
     private static bool IsHttp(Uri uri)
         => string.Equals(uri.Scheme, Uri.UriSchemeHttp, StringComparison.OrdinalIgnoreCase);

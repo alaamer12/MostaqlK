@@ -1,5 +1,6 @@
 using MostaqlK.Core;
 using MostaqlK.Types.Brands;
+using MostaqlK.Types.Primitives;
 
 namespace MostaqlK.Core.Sources;
 
@@ -41,7 +42,7 @@ public interface ISourceSessionProbe
     public SourceId Source { get; }
 
     /// <summary>False on a source with no proven session-only URL. Callers then report <see cref="SessionProbeState.NotProbed"/>.</summary>
-    public bool IsAvailable { get; }
+    public PlainBool IsAvailable { get; }
 
     public Task<SessionProbeState> ProbeAsync(CancellationToken cancellationToken = default);
 }

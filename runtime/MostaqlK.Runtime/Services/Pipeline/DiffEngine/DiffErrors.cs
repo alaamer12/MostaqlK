@@ -1,4 +1,5 @@
 using MostaqlK.Core;
+using MostaqlK.Types.Primitives;
 
 namespace MostaqlK.Services.Pipeline.DiffEngine;
 
@@ -9,8 +10,8 @@ namespace MostaqlK.Services.Pipeline.DiffEngine;
 public static class DiffErrors
 {
     public static DomainError KnownStateUnavailable(Exception cause) => new(
-        Code: "DIFF-001",
-        InternalMessage: $"Failed to load known-state for diffing: {cause.Message}",
-        ExternalMessage: "تعذر مقارنة المشاريع الجديدة بالمشاريع المعروفة.",
+        Code: NonEmptyString.From(PlainString.From("DIFF-001")),
+        InternalMessage: NonEmptyString.From(PlainString.From($"Failed to load known-state for diffing: {cause.Message}")),
+        ExternalMessage: NonEmptyString.From(PlainString.From("تعذر مقارنة المشاريع الجديدة بالمشاريع المعروفة.")),
         Cause: cause);
 }

@@ -1,4 +1,6 @@
 using MostaqlK.Core.Sources;
+using MostaqlK.Types.Brands;
+using MostaqlK.Types.Primitives;
 
 namespace MostaqlK.Sources.Nafezly;
 
@@ -26,27 +28,30 @@ namespace MostaqlK.Sources.Nafezly;
 /// </summary>
 public static class NafezlyProfileCanon
 {
-    private const string FileAxis = "ملف";
-    private const string WorkAxis = "أعمال";
-    private const string ProjectsAxis = "مشاريع";
-    private const string DeclaredAxis = "ما تُدخله أنت";
+    private static ProfileCanonKey K(string value) => ProfileCanonKey.From(PlainString.From(value));
+    private static NonEmptyString N(string value) => NonEmptyString.From(PlainString.From(value));
+
+    private static readonly NonEmptyString FileAxis = N("ملف");
+    private static readonly NonEmptyString WorkAxis = N("أعمال");
+    private static readonly NonEmptyString ProjectsAxis = N("مشاريع");
+    private static readonly NonEmptyString DeclaredAxis = N("ما تُدخله أنت");
 
     public static ProfileCanon Build { get; } = new(
     [
         new ProfileCanonField
         {
-            Key = "name",
-            LabelAr = "الاسم على المنصة",
+            Key = K("name"),
+            LabelAr = N("الاسم على المنصة"),
             AxisAr = FileAxis,
             Fill = ProfileCanonFill.PublicRead,
             // D12's one derived shape, from either side: the read projects the name into the profile row
             // and also leaves it in the raw field set.
-            IsFilled = facts => !string.IsNullOrWhiteSpace(facts.Profile.Username) || facts.HasScraped("name"),
+            IsFilled = facts => PlainBool.From(facts.Profile.Username is not null || facts.HasScraped(K("name")).Value),
         },
         new ProfileCanonField
         {
-            Key = "bio",
-            LabelAr = "النبذة",
+            Key = K("bio"),
+            LabelAr = N("النبذة"),
             AxisAr = FileAxis,
             // Measured 2026-11-06 on a live public profile (107,894 bytes): «نبذة عني» is a tab link, not
             // content, and the page now shows an app-gate overlay («حساب المنفذ متاح على التطبيق»).
@@ -55,28 +60,28 @@ public static class NafezlyProfileCanon
         },
         new ProfileCanonField
         {
-            Key = "skills",
-            LabelAr = "المهارات",
+            Key = K("skills"),
+            LabelAr = N("المهارات"),
             AxisAr = FileAxis,
             Fill = ProfileCanonFill.UserEdits,
-            IsFilled = facts => facts.Profile.Skills.Count > 0,
+            IsFilled = facts => PlainBool.From(facts.Profile.Skills.Count > 0),
         },
         new ProfileCanonField
         {
             // §3: the gallery is its own page on this source, so the count is a separate read from the
             // file page — and a separate slot, because a user can have one without the other.
-            Key = "portfolio_count",
-            LabelAr = "معرض الأعمال",
+            Key = K("portfolio_count"),
+            LabelAr = N("معرض الأعمال"),
             AxisAr = WorkAxis,
-            ShownAsFact = true,
+            ShownAsFact = PlainBool.True,
             // §3 measured the gallery at /portfolio with the owner's session, and the anonymous profile
             // page carries no count at all — so this is a session slot, not a public one (C19).
             Fill = ProfileCanonFill.SessionRead,
         },
         new ProfileCanonField
         {
-            Key = "offers_count",
-            LabelAr = "سجل العروض",
+            Key = K("offers_count"),
+            LabelAr = N("سجل العروض"),
             AxisAr = ProjectsAxis,
             // §3 read the offer feed's rows (title, status, project URL, relative time) from the
             // owner's own /offers page — a session route. Nothing anonymous produces this count.
@@ -84,10 +89,10 @@ public static class NafezlyProfileCanon
         },
         new ProfileCanonField
         {
-            Key = "completed_offers_count",
-            LabelAr = "العروض المكتملة",
+            Key = K("completed_offers_count"),
+            LabelAr = N("العروض المكتملة"),
             AxisAr = ProjectsAxis,
-            ShownAsFact = true,
+            ShownAsFact = PlainBool.True,
             // The five offer statuses are §3's proven /offers rows, and the win/loss-by-band reading
             // that came with them is INFERRED, high confidence — inferred availability is still a
             // session route's output, so the slot waits on a session like its siblings.
@@ -95,27 +100,27 @@ public static class NafezlyProfileCanon
         },
         new ProfileCanonField
         {
-            Key = "target_band",
-            LabelAr = "نطاقك السعري",
+            Key = K("target_band"),
+            LabelAr = N("نطاقك السعري"),
             AxisAr = DeclaredAxis,
             Fill = ProfileCanonFill.UserEdits,
-            IsFilled = facts => !string.IsNullOrWhiteSpace(facts.Profile.TargetBand),
+            IsFilled = facts => PlainBool.From(facts.Profile.TargetBand is not null),
         },
         new ProfileCanonField
         {
-            Key = "usual_speed_days",
-            LabelAr = "تسليمك المعتاد",
+            Key = K("usual_speed_days"),
+            LabelAr = N("تسليمك المعتاد"),
             AxisAr = DeclaredAxis,
             Fill = ProfileCanonFill.UserEdits,
-            IsFilled = facts => facts.Profile.UsualSpeedDays is > 0,
+            IsFilled = facts => PlainBool.From(facts.Profile.UsualSpeedDays is { } speed && speed.Primitive.Value > 0),
         },
         new ProfileCanonField
         {
-            Key = "availability",
-            LabelAr = "متاح الآن",
+            Key = K("availability"),
+            LabelAr = N("متاح الآن"),
             AxisAr = DeclaredAxis,
             Fill = ProfileCanonFill.UserEdits,
-            IsFilled = facts => !string.IsNullOrWhiteSpace(facts.Profile.Availability),
+            IsFilled = facts => PlainBool.From(facts.Profile.Availability is not null),
         },
     ]);
 }

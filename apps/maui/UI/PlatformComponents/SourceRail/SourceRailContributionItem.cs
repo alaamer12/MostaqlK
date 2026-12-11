@@ -1,4 +1,5 @@
 using MostaqlK.Core.Sources;
+using MostaqlK.Types.Primitives;
 
 namespace MostaqlK.UI.PlatformComponents.SourceRail;
 
@@ -9,7 +10,7 @@ namespace MostaqlK.UI.PlatformComponents.SourceRail;
 /// the UI stack, and so shared UI never names a source id: it only reads what the registry hands back
 /// for the ACTIVE source (contract §10 "growth without branches").
 /// </summary>
-public sealed record SourceRailContributionItem(string Glyph, string TitleAr, string Route, int Order);
+public sealed record SourceRailContributionItem(PlainString Glyph, PlainString TitleAr, PlainString Route, NonNegativeInt Order);
 
 /// <summary>
 /// Pure projection from the contribution seam to rail items: filter + order already happened inside
@@ -28,7 +29,7 @@ public static class SourceRailContributionProjection
             items.Add(new SourceRailContributionItem(
                 contribution.Glyph,
                 contribution.TitleAr,
-                contribution.Route,
+                contribution.Route.ToWire(),
                 contribution.Order));
         }
 

@@ -3,6 +3,7 @@ using MostaqlK.Core.Formatting;
 using MostaqlK.Core.Notifications;
 using MostaqlK.Models;
 using MostaqlK.Services.Diagnostics;
+using MostaqlK.Types.Primitives;
 using Windows.Data.Xml.Dom;
 using Windows.UI.Notifications;
 
@@ -29,10 +30,10 @@ public sealed class WinRtVariation : IToastVariation
         ToastActivator.Register();
         _registered = true;
 
-        InteractionLogger.Mark("WinRtVariation.EnsureRegistered", "A", new { Aumid = ToastAumidRegistrar.Aumid });
+        InteractionLogger.Mark(PlainString.From("WinRtVariation.EnsureRegistered"), PlainString.From("A"), new { Aumid = ToastAumidRegistrar.Aumid });
     }
 
-    public Task<Result<bool>> SendAsync(IReadOnlyList<ProjectSummary> projects)
+    public Task<Result<PlainBool>> SendAsync(IReadOnlyList<ProjectSummary> projects)
     {
         try
         {
@@ -43,33 +44,35 @@ public sealed class WinRtVariation : IToastVariation
             var toast = new ToastNotification(toastXml);
             ToastNotificationManager.CreateToastNotifier(ToastAumidRegistrar.Aumid).Show(toast);
 
-            InteractionLogger.Mark("WinRtVariation.SendAsync", "A", new { Count = projects.Count });
-            return Task.FromResult(Result<bool>.Ok(true));
+            InteractionLogger.Mark(PlainString.From("WinRtVariation.SendAsync"), PlainString.From("A"), new { Count = projects.Count });
+            return Task.FromResult(Result<PlainBool>.Ok(PlainBool.True));
         }
         catch (Exception ex)
         {
-            InteractionLogger.Fault("WinRtVariation.SendAsync", ex, new { Count = projects.Count });
-            return Task.FromResult(Result<bool>.Err(NotificationErrors.ToastDeliveryFailed(ex)));
+            InteractionLogger.Fault(PlainString.From("WinRtVariation.SendAsync"), ex, new { Count = projects.Count });
+            return Task.FromResult(Result<PlainBool>.Err(NotificationErrors.ToastDeliveryFailed(ex)));
         }
     }
 
     private static XmlDocument BuildIndividualToastXml(ProjectSummary project)
     {
-        var originalDescription = project.Description ?? string.Empty;
-        var description = TextTruncator.Truncate(originalDescription, 200);
+        var originalDescription = project.Description;
+        var description = TextTruncator.Truncate(originalDescription, PositiveInt.From(PlainInt.From(200))).Value;
+        var title = project.Title.ToString();
+        var projectUrl = project.Url.ToString();
 
-        InteractionLogger.Mark("WinRtVariation.BuildIndividualToastXml", "A", new
+        InteractionLogger.Mark(PlainString.From("WinRtVariation.BuildIndividualToastXml"), PlainString.From("A"), new
         {
-            TitleLength = project.Title?.Length ?? 0,
+            TitleLength = title.Length,
             DescriptionLength = originalDescription.Length,
             TruncatedLength = description.Length
         });
 
-        var actionsXml = string.IsNullOrWhiteSpace(project.Url)
+        var actionsXml = string.IsNullOrWhiteSpace(projectUrl)
             ? string.Empty
             : $@"<actions>
-        <action content='{NotificationCopy.ViewOnSource(project.Source)}' 
-                arguments='openUrl={Uri.EscapeDataString(project.Url)}' />
+        <action content='{NotificationCopy.ViewOnSource(project.Source).Value}' 
+                arguments='openUrl={Uri.EscapeDataString(projectUrl)}' />
     </actions>";
 
         // §6 (B5): every individual toast now stamps its source id (including the default source) so
@@ -80,10 +83,10 @@ public sealed class WinRtVariation : IToastVariation
         var sourceParam = $"&amp;sourceId={Uri.EscapeDataString(project.Source.ToString())}";
 
         var toastXmlString = $@"
-<toast lang='ar-SA' launch='projectId={project.ProjectId}{sourceParam}'>
+<toast lang='ar-SA' launch='projectId={project.ProjectId.Primitive.Value}{sourceParam}'>
     <visual lang='ar-SA'>
         <binding template='ToastGeneric'>
-            <text>{System.Security.SecurityElement.Escape(project.Title)}</text>
+            <text>{System.Security.SecurityElement.Escape(title)}</text>
             <text>{System.Security.SecurityElement.Escape(description)}</text>
         </binding>
     </visual>
@@ -91,7 +94,7 @@ public sealed class WinRtVariation : IToastVariation
 </toast>";
 
         var xml = new XmlDocument();
-        xml.LoadXml(ToastBranding.ApplyToBindingXml(toastXmlString, ToastBrandingResolver.For(project.Source)));
+        xml.LoadXml(ToastBranding.ApplyToBindingXml(PlainString.From(toastXmlString), ToastBrandingResolver.For(project.Source)).Value);
         return xml;
     }
 
@@ -101,14 +104,14 @@ public sealed class WinRtVariation : IToastVariation
         // A grouped batch has exactly one producing source (NotificationGrouper buckets per source),
         // so the header can — and does — name it, and the launch argument can carry it.
         var source = projects[0].Source;
-        var header = NotificationCopy.GroupedHeader(source, projects.Count);
+        var header = NotificationCopy.GroupedHeader(source, PositiveInt.From(PlainInt.From(projects.Count))).Value;
 
-        var firstUrlProject = projects.FirstOrDefault(p => !string.IsNullOrWhiteSpace(p.Url));
-        var firstUrl = firstUrlProject?.Url;
+        var firstUrlProject = projects.FirstOrDefault(p => !string.IsNullOrWhiteSpace(p.Url.ToString()));
+        var firstUrl = firstUrlProject?.Url.ToString();
         var actionsXml = firstUrlProject is null || string.IsNullOrWhiteSpace(firstUrl)
             ? string.Empty
             : $@"<actions>
-        <action content='{NotificationCopy.ViewOnSource(firstUrlProject.Source)}' 
+        <action content='{NotificationCopy.ViewOnSource(firstUrlProject.Source).Value}' 
                 arguments='openUrl={Uri.EscapeDataString(firstUrl)}' />
     </actions>";
 
@@ -126,7 +129,7 @@ public sealed class WinRtVariation : IToastVariation
 </toast>";
 
         var xml = new XmlDocument();
-        xml.LoadXml(ToastBranding.ApplyToBindingXml(toastXmlString, ToastBrandingResolver.For(source)));
+        xml.LoadXml(ToastBranding.ApplyToBindingXml(PlainString.From(toastXmlString), ToastBrandingResolver.For(source)).Value);
         return xml;
     }
 }

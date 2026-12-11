@@ -1,4 +1,5 @@
 using MostaqlK.Types.Brands;
+using MostaqlK.Types.Primitives;
 using MostaqlK.Types.Shapes;
 
 namespace MostaqlK.Core.Capabilities;
@@ -84,25 +85,25 @@ public sealed class SourceCapabilityManifest
     /// <see cref="CapabilityAvailability.Public"/>, <see cref="CapabilityAvailability.AuthenticatedOnly"/>,
     /// or <see cref="CapabilityAvailability.Exclusive"/>.
     /// </summary>
-    public bool IsSupported(CapabilityId id) =>
-        Find(id) is { } declaration && IsSupportedAvailability(declaration.Availability);
+    public PlainBool IsSupported(CapabilityId id) =>
+        PlainBool.From(Find(id) is { } declaration && IsSupportedAvailability(declaration.Availability).Value);
 
     /// <summary>
     /// Resolves a capability declaration mapped to <paramref name="columnRef"/>.
     /// </summary>
-    public bool TryGetForColumn(SchemaColumnRef columnRef, out CapabilityDeclaration? declaration)
+    public PlainBool TryGetForColumn(SchemaColumnRef columnRef, out CapabilityDeclaration? declaration)
     {
         if (columnRef.Table == default || columnRef.Column == default)
         {
             declaration = null;
-            return false;
+            return PlainBool.False;
         }
 
-        return _byColumn.TryGetValue(columnRef, out declaration);
+        return PlainBool.From(_byColumn.TryGetValue(columnRef, out declaration));
     }
 
-    internal static bool IsSupportedAvailability(CapabilityAvailability availability) =>
-        availability is CapabilityAvailability.Public
+    internal static PlainBool IsSupportedAvailability(CapabilityAvailability availability) =>
+        PlainBool.From(availability is CapabilityAvailability.Public
             or CapabilityAvailability.AuthenticatedOnly
-            or CapabilityAvailability.Exclusive;
+            or CapabilityAvailability.Exclusive);
 }

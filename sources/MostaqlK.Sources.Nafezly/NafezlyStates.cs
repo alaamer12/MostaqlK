@@ -1,3 +1,5 @@
+using MostaqlK.Types.Primitives;
+
 namespace MostaqlK.Sources.Nafezly;
 
 /// <summary>
@@ -10,13 +12,13 @@ namespace MostaqlK.Sources.Nafezly;
 /// </summary>
 public static class NafezlyStates
 {
-    public const string Open = "مفتوح";
-    public const string InProgress = "تحت التنفيذ";
-    public const string Completed = "مكتمل";
+    public static NonEmptyString Open { get; } = NonEmptyString.From(PlainString.From("مفتوح"));
+    public static NonEmptyString InProgress { get; } = NonEmptyString.From(PlainString.From("تحت التنفيذ"));
+    public static NonEmptyString Completed { get; } = NonEmptyString.From(PlainString.From("مكتمل"));
 
     /// <summary>Unobserved in the anonymous fixtures; kept so a closed project maps instead of slipping through.</summary>
-    public const string Closed = "مغلق";
+    public static NonEmptyString Closed { get; } = NonEmptyString.From(PlainString.From("مغلق"));
 
     /// <summary>Every state string the module recognizes, in the observed + defensive order.</summary>
-    public static IReadOnlyList<string> All { get; } = [Open, InProgress, Completed, Closed];
+    public static IReadOnlyList<NonEmptyString> All { get; } = [Open, InProgress, Completed, Closed];
 }

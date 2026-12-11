@@ -1,3 +1,6 @@
+using MostaqlK.Types.Brands;
+using MostaqlK.Types.Primitives;
+
 namespace MostaqlK.Sources.Mostaql;
 
 /// <summary>
@@ -15,10 +18,16 @@ public static class MostaqlProfileRoute
     /// <c>/u/</c> on the username itself (D37: Mostaql's numeric id is session-only), so this is the
     /// identity every profile read is addressed by.
     /// </summary>
-    public static string? SlugFor(string? username)
+    public static NonEmptyString? SlugFor(PlainString? username)
     {
-        var trimmed = username?.Trim();
-        return string.IsNullOrEmpty(trimmed) ? null : trimmed;
+        if (username is not { } raw)
+        {
+            return null;
+        }
+
+        return NonEmptyString.TryFrom(PlainString.From(raw.Value.Trim()), out var slug)
+            ? slug
+            : null;
     }
 
     /// <summary>
@@ -27,9 +36,11 @@ public static class MostaqlProfileRoute
     /// segment would turn «read my profile» into «fetch an arbitrary page on this host» — a
     /// same-origin redirect the rest of the pipeline would then parse as if it were a profile.
     /// </summary>
-    public static string? For(string? username)
+    public static HttpUrl? For(PlainString? username)
     {
         var slug = SlugFor(username);
-        return slug is null ? null : Root + Uri.EscapeDataString(slug);
+        return slug is { } resolved
+            ? HttpUrl.From(PlainString.From(Root + Uri.EscapeDataString(resolved.Value)))
+            : null;
     }
 }

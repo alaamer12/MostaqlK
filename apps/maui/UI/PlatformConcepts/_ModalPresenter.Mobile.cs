@@ -1,3 +1,5 @@
+using MostaqlK.Types.Primitives;
+
 namespace MostaqlK.UI.PlatformConcepts;
 
 /// <summary>
@@ -14,5 +16,5 @@ public static partial class ModalPresenter
     private static Task<ConfirmationResult> MobileShowConfirmationAsync()
         // TODO: BottomSheet — real mobile confirmation UI, added only when V3 mobile work starts.
         // Until then, any dismissal path is the safe/non-destructive outcome, never destructive.
-        => Task.FromResult(new ConfirmationResult(IsSecondary: false, Remember: false));
+        => Task.FromResult(new ConfirmationResult(IsSecondary: PlainBool.False, Remember: PlainBool.False));
 }

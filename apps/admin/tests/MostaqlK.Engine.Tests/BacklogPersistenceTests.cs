@@ -8,13 +8,14 @@ using MostaqlK.Services.Pipeline;
 using MostaqlK.Services.Pipeline.DiffEngine;
 using MostaqlK.Sources.Mostaql;
 using MostaqlK.Types.Brands;
+using MostaqlK.Types.Primitives;
 using EngineDiffEngine = MostaqlK.Services.Pipeline.DiffEngine.DiffEngine;
 
 namespace MostaqlK.Engine.Tests;
 
 public sealed class BacklogPersistenceTests
 {
-    private const long SiteProjectId = 1001;
+    private static readonly SiteProjectId SiteProjectId = SiteProjectId.From(PlainLong.From(1001));
     private static readonly SourceProjectId ProjectKey = new(SourceId.Mostaql, SiteProjectId);
 
     [Fact]
@@ -32,15 +33,15 @@ public sealed class BacklogPersistenceTests
 
             var result = await context.Poll.PollOnceAsync();
 
-            Assert.True(result.IsError);
-            Assert.Equal("DB-004", result.Error.Code);
-            Assert.Contains(nameof(ProjectRepository.AddToBacklogAsync), result.Error.InternalMessage);
-            Assert.Equal(0, context.Queue.Count);
-            Assert.False(context.Tracker.IsInFlight(ProjectKey));
+            Assert.True(result.IsError.Value);
+            Assert.Equal("DB-004", result.Error.Code.Value);
+            Assert.Contains(nameof(ProjectRepository.AddToBacklogAsync), result.Error.InternalMessage.Value);
+            Assert.Equal(0, context.Queue.Count.Value);
+            Assert.False(context.Tracker.IsInFlight(ProjectKey).Value);
             await AssertNoProjectAsync(context);
             await AssertBacklogAsync(context, expected: false);
-            Assert.True(context.Status.LastScanFailed);
-            Assert.Equal("DB-004", context.Status.LastScanErrorCode);
+            Assert.True(context.Status.LastScanFailed.Value);
+            Assert.Equal("DB-004", context.Status.LastScanErrorCode?.Value);
         });
     }
 
@@ -59,15 +60,15 @@ public sealed class BacklogPersistenceTests
 
             var result = await context.Poll.PollOnceAsync();
 
-            Assert.True(result.IsError);
-            Assert.Equal("DB-002", result.Error.Code);
-            Assert.Contains(nameof(ProjectRepository.InsertSummaryAsync), result.Error.InternalMessage);
-            Assert.Equal(0, context.Queue.Count);
-            Assert.False(context.Tracker.IsInFlight(ProjectKey));
+            Assert.True(result.IsError.Value);
+            Assert.Equal("DB-002", result.Error.Code.Value);
+            Assert.Contains(nameof(ProjectRepository.InsertSummaryAsync), result.Error.InternalMessage.Value);
+            Assert.Equal(0, context.Queue.Count.Value);
+            Assert.False(context.Tracker.IsInFlight(ProjectKey).Value);
             await AssertNoProjectAsync(context);
             await AssertBacklogAsync(context, expected: true);
-            Assert.True(context.Status.LastScanFailed);
-            Assert.Equal("DB-002", context.Status.LastScanErrorCode);
+            Assert.True(context.Status.LastScanFailed.Value);
+            Assert.Equal("DB-002", context.Status.LastScanErrorCode?.Value);
         });
     }
 
@@ -80,14 +81,14 @@ public sealed class BacklogPersistenceTests
 
             var result = await context.Poll.PollOnceAsync();
 
-            Assert.True(result.IsError);
+            Assert.True(result.IsError.Value);
             Assert.IsType<ChannelClosedException>(result.Error.Cause);
-            Assert.False(context.Tracker.IsInFlight(ProjectKey));
+            Assert.False(context.Tracker.IsInFlight(ProjectKey).Value);
             await AssertBacklogAsync(context, expected: true);
             var known = await context.Repository.GetKnownProjectIdsAsync(SourceId.Mostaql, [SiteProjectId]);
-            Assert.True(known.IsOk);
+            Assert.True(known.IsOk.Value);
             Assert.Contains(ProjectKey, known.Value);
-            Assert.True(context.Status.LastScanFailed);
+            Assert.True(context.Status.LastScanFailed.Value);
         });
     }
 
@@ -101,9 +102,9 @@ public sealed class BacklogPersistenceTests
             await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
                 context.Poll.PollOnceAsync(cancellation.Token));
 
-            Assert.Equal(0, context.Queue.Count);
-            Assert.False(context.Tracker.IsInFlight(ProjectKey));
-            Assert.False(context.Status.IsScanning);
+            Assert.Equal(0, context.Queue.Count.Value);
+            Assert.False(context.Tracker.IsInFlight(ProjectKey).Value);
+            Assert.False(context.Status.IsScanning.Value);
             await AssertNoProjectAsync(context);
             await AssertBacklogAsync(context, expected: false);
         }, cancellation);
@@ -130,7 +131,7 @@ public sealed class BacklogPersistenceTests
     private static TestContext CreateContext(string directory, CancellationTokenSource? cancelDuringDiff)
     {
         var databasePath = Path.Combine(directory, "test.db");
-        var factory = new SqliteConnectionFactory(databasePath);
+        var factory = new SqliteConnectionFactory(FilePathBrand.From(PlainString.From(databasePath)));
         using (factory.CreateConnection()) { }
 
         var descriptor = MostaqlSource.Instance;
@@ -147,12 +148,12 @@ public sealed class BacklogPersistenceTests
         {
             Source = descriptor.Id,
             ProjectId = SiteProjectId,
-            Title = "Synthetic project",
-            Url = "https://mostaql.com/project/1001",
-            Description = "Synthetic listing summary",
-            DiscoveredAt = DateTimeOffset.UtcNow,
+            Title = ProjectTitle.From(PlainString.From("Synthetic project")),
+            Url = ProjectUrl.From(PlainString.From("https://mostaql.com/project/1001")),
+            Description = PlainString.From("Synthetic listing summary"),
+            DiscoveredAt = UtcTimestamp.Now(),
         });
-        var limiter = new TokenBucketRateLimiter(requestsPerMinute: 60, safeRequests: false);
+        var limiter = new TokenBucketRateLimiter(requestsPerMinute: RateLimitRpm.From(PlainInt.From(60)), safeRequests: PlainBool.False);
         var poll = new PollService(discovery, diffEngine, queue, tracker, repository, status, limiter);
 
         return new TestContext(databasePath, registry, repository, queue, tracker, status, poll, factory);
@@ -161,16 +162,16 @@ public sealed class BacklogPersistenceTests
     private static async Task AssertNoProjectAsync(TestContext context)
     {
         var known = await context.Repository.GetKnownProjectIdsAsync(SourceId.Mostaql, [SiteProjectId]);
-        Assert.True(known.IsOk);
+        Assert.True(known.IsOk.Value);
         Assert.DoesNotContain(ProjectKey, known.Value);
     }
 
     private static async Task AssertBacklogAsync(TestContext context, bool expected)
     {
         var restartedRepository = new ProjectRepository(
-            new SqliteConnectionFactory(context.DatabasePath), context.Registry);
-        var backlog = await restartedRepository.GetBacklogPageAsync(SourceId.Mostaql, null, 10);
-        Assert.True(backlog.IsOk);
+            new SqliteConnectionFactory(FilePathBrand.From(PlainString.From(context.DatabasePath))), context.Registry);
+        var backlog = await restartedRepository.GetBacklogPageAsync(SourceId.Mostaql, null, PositiveInt.From(PlainInt.From(10)));
+        Assert.True(backlog.IsOk.Value);
         if (expected)
         {
             Assert.Equal(ProjectKey, Assert.Single(backlog.Value.Items));
@@ -191,6 +192,7 @@ public sealed class BacklogPersistenceTests
         PollService poll,
         SqliteConnectionFactory factory)
     {
+        // boundary: file-system path consumed by System.IO/SQLite APIs
         public string DatabasePath { get; } = databasePath;
         public SourceRegistry Registry { get; } = registry;
         public ProjectRepository Repository { get; } = repository;
@@ -199,6 +201,7 @@ public sealed class BacklogPersistenceTests
         public SourcePipelineStatus Status { get; } = status;
         public PollService Poll { get; } = poll;
 
+        // boundary: ADO.NET/SQLite helper
         public async Task ExecuteSqlAsync(string sql)
         {
             using var connection = factory.CreateConnection();
@@ -213,7 +216,7 @@ public sealed class BacklogPersistenceTests
         public SourceId Source => summary.Source;
 
         public Task<Result<IReadOnlyList<ProjectSummary>>> DiscoverAsync(
-            string? queryParams,
+            QueryString? queryParams,
             CancellationToken cancellationToken = default) =>
             Task.FromResult(Result<IReadOnlyList<ProjectSummary>>.Ok([summary]));
     }

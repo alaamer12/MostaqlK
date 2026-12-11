@@ -25,12 +25,12 @@ public static class HttpFailurePolicy
         ArgumentNullException.ThrowIfNull(error);
 
         HttpStatusCode? status = error.HttpStatusCode is { } statusCode
-            ? (HttpStatusCode)statusCode
+            ? (HttpStatusCode)statusCode.Primitive.Value
             : FindStatus(error.Cause);
 
         PlainBool rateLimited = PlainBool.From(status is HttpStatusCode.TooManyRequests or HttpStatusCode.Forbidden);
         PlainBool missing = PlainBool.From(status is HttpStatusCode.NotFound or HttpStatusCode.Gone
-            || string.Equals(error.Code, HttpErrors.NotFoundCode, StringComparison.Ordinal));
+            || string.Equals(error.Code.Value, HttpErrors.NotFoundCode.Value, StringComparison.Ordinal));
 
         return new HttpFailureOutcome(rateLimited, missing);
     }

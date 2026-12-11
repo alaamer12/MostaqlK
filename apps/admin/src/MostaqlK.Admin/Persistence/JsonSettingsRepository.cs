@@ -1,6 +1,7 @@
 using System.Text.Json;
 using MostaqlK.Core.Sources;
 using MostaqlK.Types.Brands;
+using MostaqlK.Types.Primitives;
 
 namespace MostaqlK.Admin.Persistence;
 
@@ -16,68 +17,74 @@ public sealed class JsonSettingsRepository : ISettingsRepository
         _filePath = Path.GetFullPath(filePath);
     }
 
-    public T Get<T>(SourceId source, string key, T fallback)
+    public T Get<T>(SourceId source, SettingKey key, T fallback)
     {
+        var keyText = key.ToString();
         lock (_sync)
         {
             EnsureLoaded();
-            if (_values!.TryGetValue(SourceKey(source, key), out var value))
+            if (_values!.TryGetValue(SourceKey(source, keyText), out var value))
             {
-                return Read(SourceKey(source, key), value, fallback);
+                return Read(SourceKey(source, keyText), value, fallback);
             }
 
-            return _values.TryGetValue(GlobalKey(key), out var legacy)
-                ? Read(GlobalKey(key), legacy, fallback)
+            return _values.TryGetValue(GlobalKey(keyText), out var legacy)
+                ? Read(GlobalKey(keyText), legacy, fallback)
                 : fallback;
         }
     }
 
-    public void Set<T>(SourceId source, string key, T value)
+    public void Set<T>(SourceId source, SettingKey key, T value)
     {
+        var keyText = key.ToString();
         lock (_sync)
         {
             EnsureLoaded();
             var updated = new Dictionary<string, JsonElement>(_values!, StringComparer.Ordinal);
-            updated[SourceKey(source, key)] = JsonSerializer.SerializeToElement(value);
+            updated[SourceKey(source, keyText)] = JsonSerializer.SerializeToElement(value);
             Save(updated);
         }
     }
 
-    public bool Contains(SourceId source, string key)
+    public PlainBool Contains(SourceId source, SettingKey key)
     {
+        var keyText = key.ToString();
         lock (_sync)
         {
             EnsureLoaded();
-            return _values!.ContainsKey(SourceKey(source, key)) || _values.ContainsKey(GlobalKey(key));
+            return PlainBool.From(_values!.ContainsKey(SourceKey(source, keyText)) || _values.ContainsKey(GlobalKey(keyText)));
         }
     }
 
-    public T GetGlobal<T>(string key, T fallback)
+    public T GetGlobal<T>(SettingKey key, T fallback)
     {
+        var keyText = key.ToString();
         lock (_sync)
         {
             EnsureLoaded();
-            return _values!.TryGetValue(GlobalKey(key), out var value) ? Read(GlobalKey(key), value, fallback) : fallback;
+            return _values!.TryGetValue(GlobalKey(keyText), out var value) ? Read(GlobalKey(keyText), value, fallback) : fallback;
         }
     }
 
-    public void SetGlobal<T>(string key, T value)
+    public void SetGlobal<T>(SettingKey key, T value)
     {
+        var keyText = key.ToString();
         lock (_sync)
         {
             EnsureLoaded();
             var updated = new Dictionary<string, JsonElement>(_values!, StringComparer.Ordinal);
-            updated[GlobalKey(key)] = JsonSerializer.SerializeToElement(value);
+            updated[GlobalKey(keyText)] = JsonSerializer.SerializeToElement(value);
             Save(updated);
         }
     }
 
-    public bool ContainsGlobal(string key)
+    public PlainBool ContainsGlobal(SettingKey key)
     {
+        var keyText = key.ToString();
         lock (_sync)
         {
             EnsureLoaded();
-            return _values!.ContainsKey(GlobalKey(key));
+            return PlainBool.From(_values!.ContainsKey(GlobalKey(keyText)));
         }
     }
 

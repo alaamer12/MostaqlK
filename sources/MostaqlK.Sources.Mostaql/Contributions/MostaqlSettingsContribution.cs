@@ -1,5 +1,6 @@
 using MostaqlK.Core.Sources;
 using MostaqlK.Types.Brands;
+using MostaqlK.Types.Primitives;
 
 namespace MostaqlK.Sources.Mostaql.Contributions;
 
@@ -32,20 +33,20 @@ public sealed class MostaqlSettingsContribution : ISourceSettingsContribution
 
     public IReadOnlyList<SettingsDescriptor> Adds =>
     [
-        new("mostaql-section-header", SettingsShape.SectionHeader, SettingsScope.PerSource,
-            "إعدادات مستقل", SectionKey, 12),
-        new(MostaqlSettingsKeys.WafBootstrapEnabled, SettingsShape.Toggle, SettingsScope.PerSource,
-            "تجاوز فحص الحماية تلقائيًا", SectionKey, 20)
+        new(SettingKey.From(PlainString.From("mostaql-section-header")), SettingsShape.SectionHeader, SettingsScope.PerSource,
+            NonEmptyString.From(PlainString.From("إعدادات مستقل")), NonEmptyString.From(PlainString.From(SectionKey)), NonNegativeInt.From(PlainInt.From(12))),
+        new(SettingKey.From(PlainString.From(MostaqlSettingsKeys.WafBootstrapEnabled)), SettingsShape.Toggle, SettingsScope.PerSource,
+            NonEmptyString.From(PlainString.From("تجاوز فحص الحماية تلقائيًا")), NonEmptyString.From(PlainString.From(SectionKey)), NonNegativeInt.From(PlainInt.From(20)))
         {
             // The hint states what the switch does rather than how clever the code is: this row is
             // read by a person deciding whether their app should open a browser engine on their
             // machine to satisfy a bot check.
-            HintAr = "يفتح نافذة داخلية لمرة واحدة للحصول على رمز التجاوز عندما يحجب الموقع الصفحة — مغلقه يعني أن صفحات الملف الشخصي ستبقى محجوبة",
+            HintAr = NonEmptyString.From(PlainString.From("يفتح نافذة داخلية لمرة واحدة للحصول على رمز التجاوز عندما يحجب الموقع الصفحة — مغلقه يعني أن صفحات الملف الشخصي ستبقى محجوبة")),
             Value = SettingsValueKind.Bool,
             // D54: the owner ruled this ON by default, against the recommended default-off.
-            DefaultLiteral = "true",
-            AutomationId = "Settings_MostaqlWafToggle",
-            AutomationIdMobile = "Settings_Mobile_MostaqlWafToggle",
+            DefaultLiteral = PlainString.From("true"),
+            AutomationId = PlainString.From("Settings_MostaqlWafToggle"),
+            AutomationIdMobile = NonEmptyString.From(PlainString.From("Settings_Mobile_MostaqlWafToggle")),
         },
     ];
 

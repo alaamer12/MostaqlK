@@ -28,9 +28,9 @@ public sealed class SourceCadenceSchedulingTests
     [InlineData(90, "*/2 * * * *")]    // rounded UP — */1 would still tick every minute.
     [InlineData(900, "*/15 * * * *")]  // 15 divides the hour, so no short gap on roll-over.
     [InlineData(3600, "0 */1 * * *")]
-    public void Recurring_cron_derives_from_the_sources_declared_floor(int minSafeSeconds, string expected)
+    public void Recurring_cron_derives_from_the_sources_declared_floor(int minSafeSeconds, string expected) // boundary: xUnit MemberData supplies raw literals
     {
-        Assert.Equal(expected, JobRegistry.RecurringCronFor(new FloorSource(SourceId.From(PlainString.From("floorsrc")), minSafeSeconds)));
+        Assert.Equal(expected, JobRegistry.RecurringCronFor(new FloorSource(SourceId.From(PlainString.From("floorsrc")), minSafeSeconds)).Value);
     }
 
     [Fact]
@@ -74,14 +74,14 @@ public sealed class SourceCadenceSchedulingTests
 
         // The recurring run key is generated per minute, so it has to carry the source: two per-source
         // ticks in the same minute would otherwise fight over one job_runs row and one would skip.
-        Assert.Equal(4, recorder.RunKeys.Distinct(StringComparer.Ordinal).Count());
+        Assert.Equal(4, recorder.RunKeys.Distinct().Count());
     }
 
     [Fact]
     public void Operator_rpm_is_bounded_by_the_sources_own_ceiling()
     {
         var repository = new MemorySettingsRepository();
-        repository.SetGlobal(AdminRuntimeSettings.StorageKey, new AdminRuntimeSettings { SteadyMaxRpm = 28 });
+        repository.SetGlobal(AdminRuntimeSettings.StorageSettingKey, new AdminRuntimeSettings { SteadyMaxRpm = 28 });
         repository.Set(SourceId.Mostaql, SettingsKeys.MaxRequestsPerMinute, 28);
         repository.Set(NafezlySource.Instance.Id, SettingsKeys.MaxRequestsPerMinute, 28);
 
@@ -94,8 +94,8 @@ public sealed class SourceCadenceSchedulingTests
         // The ceiling is a default interface member, so it is read through the contract the runtime
         // itself reads it through.
         ISourceDescriptor nafezly = NafezlySource.Instance;
-        Assert.Equal(nafezly.MaxRequestsPerMinute, runtimes.For(nafezly.Id).Rate.EffectiveRpm);
-        Assert.Equal(28, runtimes.For(SourceId.Mostaql).Rate.EffectiveRpm);
+        Assert.Equal(nafezly.MaxRequestsPerMinute.Primitive.Value, runtimes.For(nafezly.Id).Rate.EffectiveRpm.Value);
+        Assert.Equal(28, runtimes.For(SourceId.Mostaql).Rate.EffectiveRpm.Value);
     }
 
     /// <summary>Cron ticks per hour, counted the way a five-field minute expression reads.</summary>
@@ -121,69 +121,76 @@ public sealed class SourceCadenceSchedulingTests
         private static ISourceDescriptor Source => NafezlySource.Instance;
 
         public SourceId Id { get; } = id;
-        public string DisplayNameAr => "Synthetic";
-        public string DisplayNameLatin => "Synthetic";
-        public string Domain => "example.invalid";
-        public string RailGlyph => "س";
-        public string RailIconImageName => $"icon_{Id.ToString()}";
-        public string ToastBannerImageName => $"banner_{Id.ToString()}";
+        public NonEmptyString DisplayNameAr { get; } = NonEmptyString.From(PlainString.From("Synthetic"));
+        public NonEmptyString DisplayNameLatin { get; } = NonEmptyString.From(PlainString.From("Synthetic"));
+        public DomainName Domain { get; } = DomainName.From(PlainString.From("example.invalid"));
+        public NonEmptyString RailGlyph { get; } = NonEmptyString.From(PlainString.From("س"));
+        public NonEmptyString RailIconImageName { get; } = NonEmptyString.From(PlainString.From($"icon_{id}"));
+        public NonEmptyString ToastBannerImageName { get; } = NonEmptyString.From(PlainString.From($"banner_{id}"));
         public BrandTokenSet Brands => Source.Brands;
-        public int MinSafePollIntervalSeconds => minSafePollIntervalSeconds;
-        public int DefaultRequestsPerMinute => Source.DefaultRequestsPerMinute;
-        public int MaxRequestsPerMinute => Source.MaxRequestsPerMinute;
-        public string CurrencySuffix => Source.CurrencySuffix;
-        public string? OwnerFallbackMeta => Source.OwnerFallbackMeta;
+        public PollIntervalSeconds MinSafePollIntervalSeconds { get; } = PollIntervalSeconds.From(PlainInt.From(minSafePollIntervalSeconds));
+        public RateLimitRpm DefaultRequestsPerMinute => Source.DefaultRequestsPerMinute;
+        public RateLimitRpm MaxRequestsPerMinute => Source.MaxRequestsPerMinute;
+        public NonEmptyString CurrencySuffix => Source.CurrencySuffix;
+        public NonEmptyString? OwnerFallbackMeta => Source.OwnerFallbackMeta;
         public SourceCapabilities Capabilities => Source.Capabilities;
         public ParseProfile Profile => Source.Profile;
         public SelectorMap Selectors => Source.Selectors;
         public IReadOnlyList<FieldSpec> SchemaMap => Source.SchemaMap;
-        public string CookieSecretKey => Source.CookieSecretKey;
-        public string? SessionCookieName => Source.SessionCookieName;
-        public string LegacyCookieSecretKey => Source.LegacyCookieSecretKey;
-        public string LegacyCookieEnvInlineVar => Source.LegacyCookieEnvInlineVar;
-        public string LegacyCookieEnvFileVar => Source.LegacyCookieEnvFileVar;
-        public string SettingsContainerId => "synthetic";
-        public string UserAgent => Source.UserAgent;
-        public string AcceptHeader => Source.AcceptHeader;
-        public string AcceptLanguageHeader => Source.AcceptLanguageHeader;
-        public long InternalIdBand => Source.InternalIdBand;
+        public SecretKey CookieSecretKey => Source.CookieSecretKey;
+        public CookieName? SessionCookieName => Source.SessionCookieName;
+        public SecretKey? LegacyCookieSecretKey => Source.LegacyCookieSecretKey;
+        public NonEmptyString LegacyCookieEnvInlineVar => Source.LegacyCookieEnvInlineVar;
+        public NonEmptyString LegacyCookieEnvFileVar => Source.LegacyCookieEnvFileVar;
+        public NonEmptyString SettingsContainerId { get; } = NonEmptyString.From(PlainString.From("synthetic"));
+        public NonEmptyString UserAgent => Source.UserAgent;
+        public NonEmptyString AcceptHeader => Source.AcceptHeader;
+        public NonEmptyString AcceptLanguageHeader => Source.AcceptLanguageHeader;
+        public NonNegativeLong InternalIdBand => Source.InternalIdBand;
         public IReadOnlyList<FilterFacetSpec> FilterFacets => Source.FilterFacets;
-        public string BuildQueryFromFacets(IReadOnlyDictionary<string, IReadOnlyList<string>> selections) => Source.BuildQueryFromFacets(selections);
-        public IReadOnlyDictionary<string, IReadOnlyList<string>> ParseFacetSelection(string? queryParams) => Source.ParseFacetSelection(queryParams);
-        public string BuildListingUrl(string? queryParams) => Source.BuildListingUrl(queryParams);
-        public string BuildProjectUrl(long siteProjectId) => Source.BuildProjectUrl(siteProjectId);
-        public string BuildAbsoluteUrl(string pathOrUrl) => Source.BuildAbsoluteUrl(pathOrUrl);
-        public bool IsSameSiteUrl(string url) => Source.IsSameSiteUrl(url);
+        public QueryString BuildQueryFromFacets(IReadOnlyDictionary<FilterFacetKey, IReadOnlyList<FilterFacetValue>> selections) => Source.BuildQueryFromFacets(selections);
+        public IReadOnlyDictionary<FilterFacetKey, IReadOnlyList<FilterFacetValue>> ParseFacetSelection(QueryString? queryParams) => Source.ParseFacetSelection(queryParams);
+        public HttpUrl BuildListingUrl(QueryString? queryParams) => Source.BuildListingUrl(queryParams);
+        public ProjectUrl BuildProjectUrl(SiteProjectId siteProjectId) => Source.BuildProjectUrl(siteProjectId);
+        public HttpUrl BuildAbsoluteUrl(PlainString pathOrUrl) => Source.BuildAbsoluteUrl(pathOrUrl);
+        public PlainBool IsSameSiteUrl(HttpUrl url) => Source.IsSameSiteUrl(url);
     }
 
+    // boundary: Hangfire IRecurringJobManager overrides use raw-string job ids/cron expressions
     private sealed class RecordingRecurringJobManager : IRecurringJobManager
     {
+        // boundary: Hangfire recurring-job ids are raw strings
         public Dictionary<string, Job> Jobs { get; } = [];
+        // boundary: Hangfire recurring-job ids/cron expressions are raw strings
         public Dictionary<string, string> Crons { get; } = [];
+        // boundary: Hangfire recurring-job ids are raw strings
         public List<string> Removed { get; } = [];
 
+        // boundary: Hangfire IRecurringJobManager signature
         public void AddOrUpdate(string recurringJobId, Job job, string cronExpression, RecurringJobOptions options)
         {
             Jobs[recurringJobId] = job;
             Crons[recurringJobId] = cronExpression;
         }
 
+        // boundary: Hangfire IRecurringJobManager signature
         public void Trigger(string recurringJobId) => throw new NotSupportedException();
 
+        // boundary: Hangfire IRecurringJobManager signature
         public void RemoveIfExists(string recurringJobId) => Removed.Add(recurringJobId);
     }
 
     private sealed class RecordingDispatcher : IIngestionJobDispatcher
     {
-        public List<string> RunKeys { get; } = [];
+        public List<OperationId> RunKeys { get; } = [];
 
-        public Task ExecutePipelineAsync(string logicalRunKey, string? source, string? hangfireJobId, CancellationToken cancellationToken)
+        public Task ExecutePipelineAsync(OperationId logicalRunKey, SourceId? source, NonEmptyString? hangfireJobId, CancellationToken cancellationToken)
         {
             RunKeys.Add(logicalRunKey);
             return Task.CompletedTask;
         }
 
-        public Task ExecuteLifecycleAsync(string logicalRunKey, string? source, string? hangfireJobId, CancellationToken cancellationToken)
+        public Task ExecuteLifecycleAsync(OperationId logicalRunKey, SourceId? source, NonEmptyString? hangfireJobId, CancellationToken cancellationToken)
         {
             RunKeys.Add(logicalRunKey);
             return Task.CompletedTask;
@@ -195,12 +202,12 @@ public sealed class SourceCadenceSchedulingTests
         private readonly Dictionary<string, object> _global = new(StringComparer.Ordinal);
         private readonly Dictionary<SourceId, Dictionary<string, object>> _sources = [];
 
-        public T Get<T>(SourceId source, string key, T fallback) =>
-            _sources.TryGetValue(source, out var values) && values.TryGetValue(key, out var value)
+        public T Get<T>(SourceId source, SettingKey key, T fallback) =>
+            _sources.TryGetValue(source, out var values) && values.TryGetValue(key.ToString(), out var value)
                 ? (T)value
                 : fallback;
 
-        public void Set<T>(SourceId source, string key, T value)
+        public void Set<T>(SourceId source, SettingKey key, T value)
         {
             if (!_sources.TryGetValue(source, out var values))
             {
@@ -208,17 +215,17 @@ public sealed class SourceCadenceSchedulingTests
                 _sources[source] = values;
             }
 
-            values[key] = value!;
+            values[key.ToString()] = value!;
         }
 
-        public bool Contains(SourceId source, string key) =>
-            _sources.TryGetValue(source, out var values) && values.ContainsKey(key);
+        public PlainBool Contains(SourceId source, SettingKey key) =>
+            PlainBool.From(_sources.TryGetValue(source, out var values) && values.ContainsKey(key.ToString()));
 
-        public T GetGlobal<T>(string key, T fallback) =>
-            _global.TryGetValue(key, out var value) ? (T)value : fallback;
+        public T GetGlobal<T>(SettingKey key, T fallback) =>
+            _global.TryGetValue(key.ToString(), out var value) ? (T)value : fallback;
 
-        public void SetGlobal<T>(string key, T value) => _global[key] = value!;
+        public void SetGlobal<T>(SettingKey key, T value) => _global[key.ToString()] = value!;
 
-        public bool ContainsGlobal(string key) => _global.ContainsKey(key);
+        public PlainBool ContainsGlobal(SettingKey key) => PlainBool.From(_global.ContainsKey(key.ToString()));
     }
 }

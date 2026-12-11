@@ -9,6 +9,8 @@ using MostaqlK.Core.Sources;
 using MostaqlK.Infrastructure.Database;
 using MostaqlK.Infrastructure.Database.Schema;
 using MostaqlK.Types.Brands;
+using MostaqlK.Types.Primitives;
+using static MostaqlK.Admin.Analytics.TypedArgs;
 
 namespace MostaqlK.Admin.Analytics;
 
@@ -16,13 +18,13 @@ public sealed class AnalyticsTemporaryFiles
 {
     private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, byte> Active = new(StringComparer.OrdinalIgnoreCase);
 
-    public static IDisposable Register(string path)
+    public static IDisposable Register(FilePathBrand path)
     {
-        Active[Path.GetFullPath(path)] = 1;
-        return new Registration(Path.GetFullPath(path));
+        Active[Path.GetFullPath(path.Primitive.Value)] = 1;
+        return new Registration(Path.GetFullPath(path.Primitive.Value));
     }
 
-    public static bool IsActive(string path) => Active.ContainsKey(Path.GetFullPath(path));
+    public static PlainBool IsActive(FilePathBrand path) => PlainBool.From(Active.ContainsKey(Path.GetFullPath(path.Primitive.Value)));
 
     private sealed class Registration(string path) : IDisposable
     {
@@ -66,8 +68,8 @@ public sealed partial class DuckDbAnalyticsProjection : IAnalyticsProjection, ID
         p.owner_id, p.is_unread, p.discovered_at, p.enriched_at,
         (SELECT COUNT(*) FROM project_skills s WHERE s.project_id = p.project_id),
         (SELECT COUNT(*) FROM assets a WHERE a.project_id = p.project_id),
-        {CoreSchemaCatalog.SkillsAggregateSql("p.project_id")},
-        {CoreSchemaCatalog.AssetsAggregateSql("p.project_id")},
+        {CoreSchemaCatalog.SkillsAggregateSql(NonEmptyString.From(PlainString.From("p.project_id"))).Value},
+        {CoreSchemaCatalog.AssetsAggregateSql(NonEmptyString.From(PlainString.From("p.project_id"))).Value},
         p.client_meta, p.project_type, p.renewal_period, p.executor_name,
         p.enrichment_error, p.enrichment_error_at
         """;
@@ -79,8 +81,8 @@ public sealed partial class DuckDbAnalyticsProjection : IAnalyticsProjection, ID
         COALESCE(s.owner_id, p.owner_id), p.is_unread, p.discovered_at, COALESCE(s.enriched_at, p.enriched_at),
         COALESCE(s.skill_count, (SELECT COUNT(*) FROM project_skills sk WHERE sk.project_id = p.project_id)),
         COALESCE(s.asset_count, (SELECT COUNT(*) FROM assets a WHERE a.project_id = p.project_id)),
-        COALESCE(s.skills_text, {CoreSchemaCatalog.SkillsAggregateSql("p.project_id")}),
-        COALESCE(s.assets_text, {CoreSchemaCatalog.AssetsAggregateSql("p.project_id")}),
+        COALESCE(s.skills_text, {CoreSchemaCatalog.SkillsAggregateSql(NonEmptyString.From(PlainString.From("p.project_id"))).Value}),
+        COALESCE(s.assets_text, {CoreSchemaCatalog.AssetsAggregateSql(NonEmptyString.From(PlainString.From("p.project_id"))).Value}),
         COALESCE(s.client_meta, p.client_meta),
         COALESCE(s.project_type, p.project_type),
         COALESCE(s.renewal_period, p.renewal_period),
@@ -119,7 +121,7 @@ public sealed partial class DuckDbAnalyticsProjection : IAnalyticsProjection, ID
         _operationLog = operationLog;
         _resources = resources;
         _outbox = new SqliteAnalyticsOutboxStore(sqliteFactory);
-        _archiveCatalog = new SqliteAnalyticsArchiveCatalog(sqliteFactory, options.ArchiveDirectory);
+        _archiveCatalog = new SqliteAnalyticsArchiveCatalog(sqliteFactory, FilePathBrand.From(PlainString.From(options.ArchiveDirectory)));
         _timeProvider = timeProvider ?? TimeProvider.System;
         _registry = registry;
         _tempDirectory = Path.Combine(options.DataRoot, "tmp", "analytics");
@@ -147,7 +149,8 @@ public sealed partial class DuckDbAnalyticsProjection : IAnalyticsProjection, ID
         catch (Exception exception)
         {
             _gate.Release();
-            return Result<AnalyticsReadLease>.Err(AnalyticsErrors.ProjectionUnavailable("Analytics read lease", exception));
+            return Result<AnalyticsReadLease>.Err(AnalyticsErrors.ProjectionUnavailable(
+                NonEmptyString.From(PlainString.From("Analytics read lease")), exception));
         }
     }
 
@@ -167,15 +170,15 @@ public sealed partial class DuckDbAnalyticsProjection : IAnalyticsProjection, ID
             ThrowIfDisposed();
             await EnsureInitializedLocked().ConfigureAwait(false);
             var status = await GetStatusLocked().ConfigureAwait(false);
-            var now = _timeProvider.GetUtcNow();
+            var now = UtcTimestamp.From(UtcInstant.From(_timeProvider.GetUtcNow()));
             var hasPendingChanges = await _outbox.HasPendingAsync(cancellationToken).ConfigureAwait(false);
-            if (status.IsReady && status.Lag(now) <= maximumAge && !hasPendingChanges)
+            if (status.IsReady.Value && status.Lag(now) <= maximumAge && !hasPendingChanges.Value)
             {
                 return Result<ProjectionStatus>.Ok(status);
             }
 
             var refreshed = await RefreshLocked(rebuild: false, cancellationToken).ConfigureAwait(false);
-            if (refreshed.IsError && status.IsReady)
+            if (refreshed.IsError.Value && status.IsReady.Value)
             {
                 var staleStatus = await GetStatusLocked().ConfigureAwait(false);
                 return Result<ProjectionStatus>.Ok(staleStatus);
@@ -189,7 +192,8 @@ public sealed partial class DuckDbAnalyticsProjection : IAnalyticsProjection, ID
         }
         catch (Exception exception)
         {
-            return Result<ProjectionStatus>.Err(AnalyticsErrors.ProjectionUnavailable("Projection freshness check", exception));
+            return Result<ProjectionStatus>.Err(AnalyticsErrors.ProjectionUnavailable(
+                NonEmptyString.From(PlainString.From("Projection freshness check")), exception));
         }
         finally
         {
@@ -200,13 +204,13 @@ public sealed partial class DuckDbAnalyticsProjection : IAnalyticsProjection, ID
         }
     }
 
-    public async Task<Result<ProjectionStatus>> RefreshAsync(CancellationToken cancellationToken = default, bool rebuild = false)
+    public async Task<Result<ProjectionStatus>> RefreshAsync(CancellationToken cancellationToken = default, PlainBool rebuild = default)
     {
         await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
             ThrowIfDisposed();
-            return await RefreshLocked(rebuild, cancellationToken).ConfigureAwait(false);
+            return await RefreshLocked(rebuild.Value, cancellationToken).ConfigureAwait(false);
         }
         catch (OperationCanceledException)
         {
@@ -214,7 +218,8 @@ public sealed partial class DuckDbAnalyticsProjection : IAnalyticsProjection, ID
         }
         catch (Exception exception)
         {
-            return Result<ProjectionStatus>.Err(AnalyticsErrors.ProjectionUnavailable("Projection refresh", exception));
+            return Result<ProjectionStatus>.Err(AnalyticsErrors.ProjectionUnavailable(
+                NonEmptyString.From(PlainString.From("Projection refresh")), exception));
         }
         finally
         {
@@ -237,7 +242,8 @@ public sealed partial class DuckDbAnalyticsProjection : IAnalyticsProjection, ID
         }
         catch (Exception exception)
         {
-            return Result<ProjectionStatus>.Err(AnalyticsErrors.ProjectionUnavailable("Projection status", exception));
+            return Result<ProjectionStatus>.Err(AnalyticsErrors.ProjectionUnavailable(
+                NonEmptyString.From(PlainString.From("Projection status")), exception));
         }
         finally
         {
@@ -246,40 +252,40 @@ public sealed partial class DuckDbAnalyticsProjection : IAnalyticsProjection, ID
     }
 
     public async Task<Result<IReadOnlyList<AnalyticsRow>>> QueryRowsAsync(
-        string sql,
+        NonEmptyString sql,
         IReadOnlyList<AnalyticsParameter> parameters,
-        int maximumRows,
+        PositiveInt maximumRows,
         CancellationToken cancellationToken = default,
         AnalyticsReadLease? readLease = null)
     {
-        if (maximumRows is < 1 or > AnalyticsLimits.MaxDashboardRows)
+        if (maximumRows.Value > AnalyticsLimits.MaxDashboardRows)
         {
             throw new ArgumentOutOfRangeException(nameof(maximumRows));
         }
 
-        var rows = new List<AnalyticsRow>(Math.Min(maximumRows, 32));
-        var result = await StreamRowsAsync(sql, parameters, (reader, token) =>
+        var rows = new List<AnalyticsRow>(Math.Min(maximumRows.Value, 32));
+        var result = await StreamRowsAsync(NES(sql), parameters, (reader, token) =>
         {
-            if (token.IsCancellationRequested || rows.Count >= maximumRows)
+            if (token.IsCancellationRequested || rows.Count >= maximumRows.Value)
             {
                 return Task.CompletedTask;
             }
 
-            var values = new Dictionary<string, object?>(reader.FieldCount, StringComparer.Ordinal);
+            var values = new Dictionary<NonEmptyString, object?>(reader.FieldCount, EqualityComparer<NonEmptyString>.Default);
             for (var index = 0; index < reader.FieldCount; index++)
             {
-                values[reader.GetName(index)] = reader.IsDBNull(index) ? null : reader.GetValue(index);
+                values[K(reader.GetName(index))] = reader.IsDBNull(index) ? null : reader.GetValue(index);
             }
 
             rows.Add(new AnalyticsRow(values));
             return Task.CompletedTask;
         }, cancellationToken, readLease).ConfigureAwait(false);
 
-        return result.IsError ? Result<IReadOnlyList<AnalyticsRow>>.Err(result.Error) : Result<IReadOnlyList<AnalyticsRow>>.Ok(rows);
+        return result.IsError.Value ? Result<IReadOnlyList<AnalyticsRow>>.Err(result.Error) : Result<IReadOnlyList<AnalyticsRow>>.Ok(rows);
     }
 
-    public async Task<Result<long>> StreamRowsAsync(
-        string sql,
+    public async Task<Result<NonNegativeLong>> StreamRowsAsync(
+        NonEmptyString sql,
         IReadOnlyList<AnalyticsParameter> parameters,
         Func<DuckDBDataReader, CancellationToken, Task> consume,
         CancellationToken cancellationToken = default,
@@ -297,7 +303,7 @@ public sealed partial class DuckDbAnalyticsProjection : IAnalyticsProjection, ID
             ThrowIfDisposed();
             await EnsureInitializedLocked().ConfigureAwait(false);
             using var command = _connection!.CreateCommand();
-            command.CommandText = sql;
+            command.CommandText = sql.Value;
             command.UseStreamingMode = true;
             AddParameters(command, parameters);
             using var reader = (DuckDBDataReader)await command.ExecuteReaderAsync(CommandBehavior.SequentialAccess, cancellationToken).ConfigureAwait(false);
@@ -308,7 +314,7 @@ public sealed partial class DuckDbAnalyticsProjection : IAnalyticsProjection, ID
                 await consume(reader, cancellationToken).ConfigureAwait(false);
             }
 
-            return Result<long>.Ok(count);
+            return Result<NonNegativeLong>.Ok(NonNegativeLong.From(PlainLong.From(count)));
         }
         catch (OperationCanceledException)
         {
@@ -316,7 +322,8 @@ public sealed partial class DuckDbAnalyticsProjection : IAnalyticsProjection, ID
         }
         catch (Exception exception)
         {
-            return Result<long>.Err(AnalyticsErrors.ProjectionUnavailable("Analytics query", exception));
+            return Result<NonNegativeLong>.Err(AnalyticsErrors.ProjectionUnavailable(
+                NonEmptyString.From(PlainString.From("Analytics query")), exception));
         }
         finally
         {
@@ -327,10 +334,10 @@ public sealed partial class DuckDbAnalyticsProjection : IAnalyticsProjection, ID
         }
     }
 
-    public async Task<Result<bool>> CopyParquetAsync(
-        string selectSql,
+    public async Task<Result<PlainBool>> CopyParquetAsync(
+        NonEmptyString selectSql,
         IReadOnlyList<AnalyticsParameter> parameters,
-        string destinationPath,
+        FilePathBrand destinationPath,
         CancellationToken cancellationToken = default,
         AnalyticsReadLease? readLease = null)
     {
@@ -345,11 +352,11 @@ public sealed partial class DuckDbAnalyticsProjection : IAnalyticsProjection, ID
             ThrowIfDisposed();
             await EnsureInitializedLocked().ConfigureAwait(false);
             using var command = _connection!.CreateCommand();
-            command.CommandText = $"COPY ({selectSql}) TO $destination (FORMAT PARQUET, COMPRESSION ZSTD, ROW_GROUP_SIZE 10000)";
+            command.CommandText = $"COPY ({selectSql.Value}) TO $destination (FORMAT PARQUET, COMPRESSION ZSTD, ROW_GROUP_SIZE 10000)";
             AddParameters(command, parameters);
-            command.Parameters.Add(new DuckDBParameter("destination", Path.GetFullPath(destinationPath)));
+            command.Parameters.Add(new DuckDBParameter("destination", Path.GetFullPath(destinationPath.Primitive.Value)));
             await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
-            return Result<bool>.Ok(true);
+            return Result<PlainBool>.Ok(PlainBool.True);
         }
         catch (OperationCanceledException)
         {
@@ -357,7 +364,8 @@ public sealed partial class DuckDbAnalyticsProjection : IAnalyticsProjection, ID
         }
         catch (Exception exception)
         {
-            return Result<bool>.Err(AnalyticsErrors.ProjectionUnavailable("Parquet export", exception));
+            return Result<PlainBool>.Err(AnalyticsErrors.ProjectionUnavailable(
+                NonEmptyString.From(PlainString.From("Parquet export")), exception));
         }
         finally
         {
@@ -368,22 +376,22 @@ public sealed partial class DuckDbAnalyticsProjection : IAnalyticsProjection, ID
         }
     }
 
-    public async Task<Result<bool>> RebuildAsync(CancellationToken cancellationToken = default)
+    public async Task<Result<PlainBool>> RebuildAsync(CancellationToken cancellationToken = default)
     {
-        var refreshed = await RefreshAsync(cancellationToken, rebuild: true).ConfigureAwait(false);
-        return refreshed.Match(_ => Result<bool>.Ok(true), error => Result<bool>.Err(error));
+        var refreshed = await RefreshAsync(cancellationToken, rebuild: PlainBool.True).ConfigureAwait(false);
+        return refreshed.Match(_ => Result<PlainBool>.Ok(PlainBool.True), error => Result<PlainBool>.Err(error));
     }
 
-    public async Task<Result<bool>> MaintainAsync(CancellationToken cancellationToken = default)
+    public async Task<Result<PlainBool>> MaintainAsync(CancellationToken cancellationToken = default)
     {
         await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
             ThrowIfDisposed();
             var resources = _resources.Snapshot();
-            if (resources.CriticalDiskPressure)
+            if (resources.CriticalDiskPressure.Value)
             {
-                return Result<bool>.Err(AnalyticsErrors.DiskPressure());
+                return Result<PlainBool>.Err(AnalyticsErrors.DiskPressure());
             }
 
             await EnsureInitializedLocked().ConfigureAwait(false);
@@ -400,14 +408,16 @@ public sealed partial class DuckDbAnalyticsProjection : IAnalyticsProjection, ID
                 var integrityResult = await integrity.ExecuteScalarAsync(cancellationToken).ConfigureAwait(false);
                 if (!string.Equals(integrityResult?.ToString(), "ok", StringComparison.OrdinalIgnoreCase))
                 {
-                    return Result<bool>.Err(new DomainError("analytics.sqlite_integrity",
-                        "SQLite quick_check did not return ok.", "Database maintenance detected an integrity problem. No rows were deleted."));
+                    return Result<PlainBool>.Err(new DomainError(
+                        NonEmptyString.From(PlainString.From("analytics.sqlite_integrity")),
+                        NonEmptyString.From(PlainString.From("SQLite quick_check did not return ok.")),
+                        NonEmptyString.From(PlainString.From("Database maintenance detected an integrity problem. No rows were deleted."))));
                 }
             }
 
             await ExecuteNonQueryLocked("CHECKPOINT;").ConfigureAwait(false);
             CleanupTemporaryFiles();
-            return Result<bool>.Ok(true);
+            return Result<PlainBool>.Ok(PlainBool.True);
         }
         catch (OperationCanceledException)
         {
@@ -415,7 +425,8 @@ public sealed partial class DuckDbAnalyticsProjection : IAnalyticsProjection, ID
         }
         catch (Exception exception)
         {
-            return Result<bool>.Err(AnalyticsErrors.ProjectionUnavailable("Database maintenance", exception));
+            return Result<PlainBool>.Err(AnalyticsErrors.ProjectionUnavailable(
+                NonEmptyString.From(PlainString.From("Database maintenance")), exception));
         }
         finally
         {
@@ -423,7 +434,7 @@ public sealed partial class DuckDbAnalyticsProjection : IAnalyticsProjection, ID
         }
     }
 
-    public async Task<Result<bool>> CheckHealthAsync(CancellationToken cancellationToken = default)
+    public async Task<Result<PlainBool>> CheckHealthAsync(CancellationToken cancellationToken = default)
     {
         await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
@@ -432,17 +443,33 @@ public sealed partial class DuckDbAnalyticsProjection : IAnalyticsProjection, ID
             await EnsureInitializedLocked().ConfigureAwait(false);
             var status = await GetStatusLocked().ConfigureAwait(false);
             var resources = _resources.Snapshot();
-            var now = _timeProvider.GetUtcNow();
-            var finishedAt = _timeProvider.GetUtcNow();
-            var outcome = resources.HardMemoryPressure || resources.CriticalDiskPressure || status.Lag(now) > TimeSpan.FromMinutes(30)
+            var now = UtcTimestamp.From(UtcInstant.From(_timeProvider.GetUtcNow()));
+            var finishedAt = UtcTimestamp.From(UtcInstant.From(_timeProvider.GetUtcNow()));
+            var outcome = resources.HardMemoryPressure.Value || resources.CriticalDiskPressure.Value || status.Lag(now) > TimeSpan.FromMinutes(30)
                 ? "degraded"
                 : "ok";
+            var errorCode = resources.HardMemoryPressure.Value
+                ? FailureCode.From(PlainString.From("MEMORY_PRESSURE"))
+                : resources.CriticalDiskPressure.Value
+                    ? FailureCode.From(PlainString.From("DISK_PRESSURE"))
+                    : status.LastErrorCode;
             await _operationLog.WriteAsync(new AnalyticsOperationRecord(
-                Guid.NewGuid().ToString("N"), "health-check", null, null, null, null, null, "all",
-                0, 0, outcome,
-                resources.HardMemoryPressure ? "memory_pressure" : resources.CriticalDiskPressure ? "disk_pressure" : status.LastErrorCode,
-                now, finishedAt, (long)(finishedAt - now).TotalMilliseconds), cancellationToken).ConfigureAwait(false);
-            return Result<bool>.Ok(true);
+                OperationId.From(PlainString.From(Guid.NewGuid().ToString("N"))),
+                NonEmptyString.From(PlainString.From("health-check")),
+                null,
+                null,
+                null,
+                null,
+                null,
+                AnalyticsCohort.All,
+                NonNegativeLong.Zero,
+                NonNegativeLong.Zero,
+                NonEmptyString.From(PlainString.From(outcome)),
+                errorCode,
+                now,
+                finishedAt,
+                NonNegativeLong.From(PlainLong.From(Math.Max(0L, (long)(finishedAt.Primitive.Value - now.Primitive.Value).TotalMilliseconds)))), cancellationToken).ConfigureAwait(false);
+            return Result<PlainBool>.Ok(PlainBool.True);
         }
         catch (OperationCanceledException)
         {
@@ -450,7 +477,8 @@ public sealed partial class DuckDbAnalyticsProjection : IAnalyticsProjection, ID
         }
         catch (Exception exception)
         {
-            return Result<bool>.Err(AnalyticsErrors.ProjectionUnavailable("Health and disk check", exception));
+            return Result<PlainBool>.Err(AnalyticsErrors.ProjectionUnavailable(
+                NonEmptyString.From(PlainString.From("Health and disk check")), exception));
         }
         finally
         {
@@ -458,14 +486,14 @@ public sealed partial class DuckDbAnalyticsProjection : IAnalyticsProjection, ID
         }
     }
 
-    public async Task<Result<bool>> RefreshRollupsAsync(CancellationToken cancellationToken = default)
+    public async Task<Result<PlainBool>> RefreshRollupsAsync(CancellationToken cancellationToken = default)
     {
         await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
             ThrowIfDisposed();
             var refreshed = await RefreshLocked(rebuild: false, cancellationToken).ConfigureAwait(false);
-            return refreshed.Match(value => Result<bool>.Ok(true), error => Result<bool>.Err(error));
+            return refreshed.Match(_ => Result<PlainBool>.Ok(PlainBool.True), error => Result<PlainBool>.Err(error));
         }
         catch (OperationCanceledException)
         {
@@ -473,7 +501,8 @@ public sealed partial class DuckDbAnalyticsProjection : IAnalyticsProjection, ID
         }
         catch (Exception exception)
         {
-            return Result<bool>.Err(AnalyticsErrors.ProjectionUnavailable("Rollup refresh", exception));
+            return Result<PlainBool>.Err(AnalyticsErrors.ProjectionUnavailable(
+                NonEmptyString.From(PlainString.From("Rollup refresh")), exception));
         }
         finally
         {
@@ -907,7 +936,7 @@ public sealed partial class DuckDbAnalyticsProjection : IAnalyticsProjection, ID
                     }
 
                     await WriteProjectBatchLocked(batch).ConfigureAwait(false);
-                    lastSnapshotId = batch[^1].SourceEventId;
+                    lastSnapshotId = batch[^1].SourceEventId.Value;
                     if (batch.Count < AnalyticsLimits.ProjectionBatchSize)
                     {
                         break;
@@ -941,7 +970,7 @@ public sealed partial class DuckDbAnalyticsProjection : IAnalyticsProjection, ID
                     {
                         var fact = ProjectionFactMapper.MapCurrent(reader, _registry);
                         batch.Add(fact);
-                        if (fact.ObservedAtUtc == DateTime.UnixEpoch)
+                        if (fact.ObservedAtUtc.Value == new DateTimeOffset(DateTime.UnixEpoch))
                         {
                             invalidTimestamps++;
                         }
@@ -954,7 +983,7 @@ public sealed partial class DuckDbAnalyticsProjection : IAnalyticsProjection, ID
                 }
 
                 await WriteProjectBatchLocked(batch).ConfigureAwait(false);
-                lastProjectId = batch[^1].SourceEventId;
+                lastProjectId = batch[^1].SourceEventId.Value;
                 if (batch.Count < AnalyticsLimits.ProjectionBatchSize)
                 {
                     break;
@@ -989,11 +1018,11 @@ public sealed partial class DuckDbAnalyticsProjection : IAnalyticsProjection, ID
                 WHERE id = 1;
                 """,
             [
-                new("$now", refreshedAt),
-                new("$watermark", sourceWatermark),
-                new("$projects", counts[0].Long("projects")),
-                new("$observations", counts[0].Long("observations")),
-                new("$warning", _archiveErrorCode ?? (invalidTimestamps > 0 ? "source_timestamp_invalid" : null)),
+                new(NonEmptyString.From(PlainString.From("$now")), refreshedAt),
+                new(NonEmptyString.From(PlainString.From("$watermark")), sourceWatermark),
+                new(NonEmptyString.From(PlainString.From("$projects")), counts[0].Long(K("projects"))),
+                new(NonEmptyString.From(PlainString.From("$observations")), counts[0].Long(K("observations"))),
+                new(NonEmptyString.From(PlainString.From("$warning")), _archiveErrorCode ?? (invalidTimestamps > 0 ? "source_timestamp_invalid" : null)),
             ]).ConfigureAwait(false);
             return Result<ProjectionStatus>.Ok(await GetStatusLocked().ConfigureAwait(false));
         }
@@ -1015,7 +1044,8 @@ public sealed partial class DuckDbAnalyticsProjection : IAnalyticsProjection, ID
                 // Preserve the original failure; a broken projection must not hide it behind cleanup.
             }
 
-            return Result<ProjectionStatus>.Err(AnalyticsErrors.ProjectionUnavailable("Projection refresh", exception));
+            return Result<ProjectionStatus>.Err(AnalyticsErrors.ProjectionUnavailable(
+                NonEmptyString.From(PlainString.From("Projection refresh")), exception));
         }
     }
 
@@ -1040,44 +1070,44 @@ public sealed partial class DuckDbAnalyticsProjection : IAnalyticsProjection, ID
             {
                 appender.AppendRow(fact, static (row, value) =>
                 {
-                    row.AppendValue(value.SourceId)
-                        .AppendValue(value.SiteProjectId)
-                        .AppendValue(value.ProjectKey)
-                        .AppendValue(ProjectionFactMapper.Bounded(value.Title, 1_000))
-                        .AppendValue(ProjectionFactMapper.Bounded(value.Url, 2_048))
-                        .AppendValue(value.OwnerKey)
-                        .AppendValue(value.PublishTimeNumber)
-                        .AppendValue(value.PublishTimeText)
-                        .AppendValue(value.ProposalCount)
-                        .AppendValue(value.ProposalCountText)
-                        .AppendValue(value.DescriptionWordCount)
-                        .AppendValue(value.HasListMarkers)
-                        .AppendValue(value.BudgetRaw)
-                        .AppendValue(value.BudgetMin)
-                        .AppendValue(value.BudgetMax)
-                        .AppendValue(value.BudgetMid)
-                        .AppendValue(value.BudgetBand)
-                        .AppendValue(value.DeliveryDays)
-                        .AppendValue(value.ProjectStatus)
-                        .AppendValue(value.EnrichmentStatus)
-                        .AppendValue(value.IsUnread)
-                        .AppendValue(value.DiscoveredAtUtc)
-                        .AppendValue(value.EnrichedAtUtc)
-                        .AppendValue(value.ObservedAtUtc)
-                        .AppendValue(value.ContentHash)
-                        .AppendValue(value.SkillCount)
-                        .AppendValue(value.AssetCount)
-                        .AppendValue(value.ClientMeta)
-                        .AppendValue(value.ProjectType)
-                        .AppendValue(value.RenewalPeriod)
-                        .AppendValue(value.ExecutorName)
-                        .AppendValue(value.EnrichmentError)
-                        .AppendValue(value.EnrichmentErrorAtUtc)
-                        .AppendValue(value.BudgetShape)
-                        .AppendValue(value.BudgetCurrencyIso)
-                        .AppendValue(value.BudgetBillingUnit)
-                        .AppendValue(value.BudgetQualityStatus)
-                        .AppendValue(value.EventId);
+                    row.AppendValue(value.SourceId.Value)
+                        .AppendValue(value.SiteProjectId.Primitive.Value)
+                        .AppendValue(value.ProjectKey.Primitive.Value)
+                        .AppendValue(ProjectionFactMapper.Bounded(value.Title, PlainInt.From(1_000))?.Value)
+                        .AppendValue(ProjectionFactMapper.Bounded(value.Url, PlainInt.From(2_048))?.Value)
+                        .AppendValue(value.OwnerKey?.Primitive.Value)
+                        .AppendValue(value.PublishTimeNumber.Value)
+                        .AppendValue(value.PublishTimeText.Value)
+                        .AppendValue(value.ProposalCount.Value)
+                        .AppendValue(value.ProposalCountText.Value)
+                        .AppendValue(value.DescriptionWordCount?.Value)
+                        .AppendValue(value.HasListMarkers.Value)
+                        .AppendValue(value.BudgetRaw?.Value)
+                        .AppendValue(value.BudgetMin?.Value)
+                        .AppendValue(value.BudgetMax?.Value)
+                        .AppendValue(value.BudgetMid?.Value)
+                        .AppendValue(value.BudgetBand?.Primitive.Value)
+                        .AppendValue(value.DeliveryDays?.Value)
+                        .AppendValue(value.ProjectStatus?.Value)
+                        .AppendValue(value.EnrichmentStatus.Value)
+                        .AppendValue(value.IsUnread.Value)
+                        .AppendValue(value.DiscoveredAtUtc?.Value.UtcDateTime)
+                        .AppendValue(value.EnrichedAtUtc?.Value.UtcDateTime)
+                        .AppendValue(value.ObservedAtUtc.Value.UtcDateTime)
+                        .AppendValue(value.ContentHash.Value)
+                        .AppendValue(value.SkillCount.Value)
+                        .AppendValue(value.AssetCount.Value)
+                        .AppendValue(value.ClientMeta?.Value)
+                        .AppendValue(value.ProjectType?.Value)
+                        .AppendValue(value.RenewalPeriod?.Value)
+                        .AppendValue(value.ExecutorName?.Value)
+                        .AppendValue(value.EnrichmentError?.Value)
+                        .AppendValue(value.EnrichmentErrorAtUtc?.Value.UtcDateTime)
+                        .AppendValue(value.BudgetShape.Value)
+                        .AppendValue(value.BudgetCurrencyIso?.Value)
+                        .AppendValue(value.BudgetBillingUnit.Value)
+                        .AppendValue(value.BudgetQualityStatus.Value)
+                        .AppendValue(value.EventId.Value);
                 });
             }
         }
@@ -1198,8 +1228,8 @@ public sealed partial class DuckDbAnalyticsProjection : IAnalyticsProjection, ID
             WHERE id = 1;
             """,
             [
-                new("$newProjects", newProjects),
-                new("$newObservations", newObservations),
+                new(NonEmptyString.From(PlainString.From("$newProjects")), newProjects),
+                new(NonEmptyString.From(PlainString.From("$newObservations")), newObservations),
             ], transaction: transaction).ConfigureAwait(false);
 
         transaction.Commit();
@@ -1207,7 +1237,7 @@ public sealed partial class DuckDbAnalyticsProjection : IAnalyticsProjection, ID
         return new ProjectionBatchWriteResult(
             newProjects,
             newObservations,
-            batch.Select(fact => fact.ObservedAtUtc.Date).Distinct().ToArray());
+            batch.Select(fact => fact.ObservedAtUtc.Value.Date).Distinct().ToArray());
     }
 
     private async Task RewriteProjectRelationsLocked(SqliteConnection sqlite, CancellationToken cancellationToken)
@@ -1232,7 +1262,7 @@ public sealed partial class DuckDbAnalyticsProjection : IAnalyticsProjection, ID
                 appender.AppendRow((reader.GetString(0), reader.GetString(1), reader.GetString(2)), static (row, state) =>
                 {
                     var (source, key, skill) = state;
-                    row.AppendValue(source).AppendValue(key).AppendValue(ProjectionFactMapper.Bounded(skill, 256));
+                    row.AppendValue(source).AppendValue(key).AppendValue(ProjectionFactMapper.Bounded(PlainString.From(skill), PlainInt.From(256))?.Value);
                 });
             }
         }
@@ -1254,7 +1284,7 @@ public sealed partial class DuckDbAnalyticsProjection : IAnalyticsProjection, ID
                     row.AppendValue(sourceReader.GetString(0))
                         .AppendValue(sourceReader.GetString(1))
                         .AppendValue(sourceReader.GetInt64(2))
-                        .AppendValue(ProjectionFactMapper.Bounded(sourceReader.IsDBNull(3) ? null : sourceReader.GetString(3), 32))
+                        .AppendValue(ProjectionFactMapper.Bounded(sourceReader.IsDBNull(3) ? (PlainString?)null : PlainString.From(sourceReader.GetString(3)), PlainInt.From(32))?.Value)
                         .AppendValue(sourceReader.IsDBNull(4) ? (long?)null : sourceReader.GetInt64(4))
                         .AppendValue(!sourceReader.IsDBNull(5) && sourceReader.GetInt64(5) != 0);
                 });
@@ -1308,16 +1338,16 @@ public sealed partial class DuckDbAnalyticsProjection : IAnalyticsProjection, ID
                     var source = value.GetString(0);
                     var ownerId = value.GetInt64(1);
                     row.AppendValue(source)
-                        .AppendValue(CanonicalEntityKey.OwnerKey(source, ownerId))
+                        .AppendValue(CanonicalEntityKey.OwnerKey(NonEmptyString.From(PlainString.From(source)), OwnerId.From(PlainLong.From(ownerId))).Primitive.Value)
                         .AppendValue(ownerId)
                         .AppendValue(value.IsDBNull(2) ? (double?)null : value.GetDouble(2))
                         .AppendValue(value.IsDBNull(3) ? (int?)null : value.GetInt32(3))
                         .AppendValue(value.IsDBNull(4) ? (double?)null : value.GetDouble(4))
-                        .AppendValue(ProjectionFactMapper.Bounded(value.IsDBNull(5) ? null : value.GetString(5), 128))
+                        .AppendValue(ProjectionFactMapper.Bounded(value.IsDBNull(5) ? (PlainString?)null : PlainString.From(value.GetString(5)), PlainInt.From(128))?.Value)
                         .AppendValue(value.IsDBNull(6) ? (int?)null : value.GetInt32(6))
                         .AppendValue(value.IsDBNull(7) ? (int?)null : value.GetInt32(7))
                         .AppendValue(value.IsDBNull(8) ? (int?)null : value.GetInt32(8))
-                        .AppendValue(ProjectionFactMapper.ParseUtc(value.IsDBNull(9) ? null : value.GetString(9)));
+                        .AppendValue(ProjectionFactMapper.ParseUtc(value.IsDBNull(9) ? null : PlainString.From(value.GetString(9)))?.Value.UtcDateTime);
                 });
             }
 
@@ -1382,11 +1412,11 @@ public sealed partial class DuckDbAnalyticsProjection : IAnalyticsProjection, ID
                 {
                     row.AppendValue(value.GetString(0))
                         .AppendValue(value.GetString(1))
-                        .AppendValue(ProjectionFactMapper.ParseUtc(value.IsDBNull(2) ? null : value.GetString(2)))
+                        .AppendValue(ProjectionFactMapper.ParseUtc(value.IsDBNull(2) ? (PlainString?)null : PlainString.From(value.GetString(2)))?.Value.UtcDateTime)
                         .AppendValue(value.IsDBNull(3) ? (int?)null : value.GetInt32(3))
-                        .AppendValue(ProjectionFactMapper.Bounded(value.IsDBNull(4) ? null : value.GetString(4), 64))
-                        .AppendValue(ProjectionFactMapper.Bounded(value.IsDBNull(5) ? null : value.GetString(5), 128))
-                        .AppendValue(ProjectionFactMapper.ParseUtc(value.IsDBNull(6) ? null : value.GetString(6)));
+                        .AppendValue(ProjectionFactMapper.Bounded(value.IsDBNull(4) ? (PlainString?)null : PlainString.From(value.GetString(4)), PlainInt.From(64))?.Value)
+                        .AppendValue(ProjectionFactMapper.Bounded(value.IsDBNull(5) ? (PlainString?)null : PlainString.From(value.GetString(5)), PlainInt.From(128))?.Value)
+                        .AppendValue(ProjectionFactMapper.ParseUtc(value.IsDBNull(6) ? (PlainString?)null : PlainString.From(value.GetString(6)))?.Value.UtcDateTime);
                 });
             }
         }
@@ -1441,11 +1471,11 @@ public sealed partial class DuckDbAnalyticsProjection : IAnalyticsProjection, ID
                     row.AppendValue(value.GetInt64(0))
                         .AppendValue(source)
                         .AppendValue(siteId)
-                        .AppendValue(CanonicalEntityKey.ProjectKey(source, siteId))
-                        .AppendValue(ProjectionFactMapper.Bounded(value.GetString(3), 64))
-                        .AppendValue(ProjectionFactMapper.Bounded(value.IsDBNull(4) ? null : value.GetString(4), 64))
-                        .AppendValue(ProjectionFactMapper.Bounded(value.IsDBNull(5) ? null : value.GetString(5), 64))
-                        .AppendValue(ProjectionFactMapper.ParseUtc(value.GetString(6)) ?? DateTime.UnixEpoch);
+                        .AppendValue(CanonicalEntityKey.ProjectKey(NonEmptyString.From(PlainString.From(source)), SiteProjectId.From(PlainLong.From(siteId))).Primitive.Value)
+                        .AppendValue(ProjectionFactMapper.Bounded(PlainString.From(value.GetString(3)), PlainInt.From(64))?.Value)
+                        .AppendValue(ProjectionFactMapper.Bounded(value.IsDBNull(4) ? (PlainString?)null : PlainString.From(value.GetString(4)), PlainInt.From(64))?.Value)
+                        .AppendValue(ProjectionFactMapper.Bounded(value.IsDBNull(5) ? (PlainString?)null : PlainString.From(value.GetString(5)), PlainInt.From(64))?.Value)
+                        .AppendValue(ProjectionFactMapper.ParseUtc(PlainString.From(value.GetString(6)))?.Value.UtcDateTime ?? DateTime.UnixEpoch);
                 });
             }
         }
@@ -1483,11 +1513,11 @@ public sealed partial class DuckDbAnalyticsProjection : IAnalyticsProjection, ID
                 appender.AppendRow(reader, static (row, value) =>
                 {
                     row.AppendValue(value.GetString(0))
-                        .AppendValue(ProjectionFactMapper.Bounded(value.GetString(1), 128))
+                        .AppendValue(ProjectionFactMapper.Bounded(PlainString.From(value.GetString(1)), PlainInt.From(128))?.Value)
                         .AppendValue(value.IsDBNull(2) ? (double?)null : value.GetDouble(2))
                         .AppendValue(value.IsDBNull(3) ? (int?)null : value.GetInt32(3))
                         .AppendValue(value.IsDBNull(4) ? (double?)null : value.GetDouble(4))
-                        .AppendValue(ProjectionFactMapper.ParseUtc(value.IsDBNull(5) ? null : value.GetString(5)));
+                        .AppendValue(ProjectionFactMapper.ParseUtc(value.IsDBNull(5) ? (PlainString?)null : PlainString.From(value.GetString(5)))?.Value.UtcDateTime);
                 });
             }
         }
@@ -1528,12 +1558,12 @@ public sealed partial class DuckDbAnalyticsProjection : IAnalyticsProjection, ID
                     var siteId = value.GetInt64(1);
                     row.AppendValue(source)
                         .AppendValue(siteId)
-                        .AppendValue(CanonicalEntityKey.ProjectKey(source, siteId))
-                        .AppendValue(ProjectionFactMapper.Bounded(value.GetString(2), 128))
+                        .AppendValue(CanonicalEntityKey.ProjectKey(NonEmptyString.From(PlainString.From(source)), SiteProjectId.From(PlainLong.From(siteId))).Primitive.Value)
+                        .AppendValue(ProjectionFactMapper.Bounded(PlainString.From(value.GetString(2)), PlainInt.From(128))?.Value)
                         .AppendValue(value.IsDBNull(3) ? (double?)null : value.GetDouble(3))
                         .AppendValue(value.IsDBNull(4) ? (int?)null : value.GetInt32(4))
-                        .AppendValue(ProjectionFactMapper.Bounded(value.IsDBNull(5) ? null : value.GetString(5), 64))
-                        .AppendValue(ProjectionFactMapper.ParseUtc(value.IsDBNull(6) ? null : value.GetString(6)) ?? DateTime.UnixEpoch);
+                        .AppendValue(ProjectionFactMapper.Bounded(value.IsDBNull(5) ? (PlainString?)null : PlainString.From(value.GetString(5)), PlainInt.From(64))?.Value)
+                        .AppendValue(ProjectionFactMapper.ParseUtc(value.IsDBNull(6) ? (PlainString?)null : PlainString.From(value.GetString(6)))?.Value.UtcDateTime ?? DateTime.UnixEpoch);
                 });
             }
         }
@@ -1574,13 +1604,13 @@ public sealed partial class DuckDbAnalyticsProjection : IAnalyticsProjection, ID
                     var siteId = value.GetInt64(1);
                     row.AppendValue(source)
                         .AppendValue(siteId)
-                        .AppendValue(CanonicalEntityKey.ProjectKey(source, siteId))
-                        .AppendValue(ProjectionFactMapper.Bounded(value.GetString(2), 128))
+                        .AppendValue(CanonicalEntityKey.ProjectKey(NonEmptyString.From(PlainString.From(source)), SiteProjectId.From(PlainLong.From(siteId))).Primitive.Value)
+                        .AppendValue(ProjectionFactMapper.Bounded(PlainString.From(value.GetString(2)), PlainInt.From(128))?.Value)
                         .AppendValue(value.IsDBNull(3) ? (double?)null : value.GetDouble(3))
-                        .AppendValue(ProjectionFactMapper.Bounded(value.IsDBNull(4) ? null : value.GetString(4), 256))
+                        .AppendValue(ProjectionFactMapper.Bounded(value.IsDBNull(4) ? (PlainString?)null : PlainString.From(value.GetString(4)), PlainInt.From(256))?.Value)
                         .AppendValue(value.IsDBNull(5) ? (int?)null : value.GetInt32(5))
-                        .AppendValue(ProjectionFactMapper.Bounded(value.IsDBNull(6) ? null : value.GetString(6), 64))
-                        .AppendValue(ProjectionFactMapper.ParseUtc(value.IsDBNull(7) ? null : value.GetString(7)) ?? DateTime.UnixEpoch);
+                        .AppendValue(ProjectionFactMapper.Bounded(value.IsDBNull(6) ? (PlainString?)null : PlainString.From(value.GetString(6)), PlainInt.From(64))?.Value)
+                        .AppendValue(ProjectionFactMapper.ParseUtc(value.IsDBNull(7) ? (PlainString?)null : PlainString.From(value.GetString(7)))?.Value.UtcDateTime ?? DateTime.UnixEpoch);
                 });
             }
         }
@@ -1623,9 +1653,9 @@ public sealed partial class DuckDbAnalyticsProjection : IAnalyticsProjection, ID
                     var (r, status, latency, tm, bm, sm, pm) = state;
                     row.AppendValue(r.GetInt64(0))
                         .AppendValue(r.GetString(1))
-                        .AppendValue(ProjectionFactMapper.Bounded(r.GetString(2), 64))
-                        .AppendValue(ProjectionFactMapper.ParseUtc(r.GetString(3)) ?? DateTime.UnixEpoch)
-                        .AppendValue(ProjectionFactMapper.Bounded(r.GetString(4), 32))
+                        .AppendValue(ProjectionFactMapper.Bounded(PlainString.From(r.GetString(2)), PlainInt.From(64))?.Value)
+                        .AppendValue(ProjectionFactMapper.ParseUtc(PlainString.From(r.GetString(3)))?.Value.UtcDateTime ?? DateTime.UnixEpoch)
+                        .AppendValue(ProjectionFactMapper.Bounded(PlainString.From(r.GetString(4)), PlainInt.From(32))?.Value)
                         .AppendValue(status)
                         .AppendValue(latency)
                         .AppendValue(tm)
@@ -1658,11 +1688,11 @@ public sealed partial class DuckDbAnalyticsProjection : IAnalyticsProjection, ID
                 attachments_mb = excluded.attachments_mb;
             """,
         [
-            new("$recordedAt", recordedAt),
-            new("$sqliteMb", sqliteMb),
-            new("$duckdbMb", duckdbMb),
-            new("$archiveMb", archiveMb),
-            new("$attachmentsMb", attachmentsMb),
+            new(NonEmptyString.From(PlainString.From("$recordedAt")), recordedAt),
+            new(NonEmptyString.From(PlainString.From("$sqliteMb")), sqliteMb),
+            new(NonEmptyString.From(PlainString.From("$duckdbMb")), duckdbMb),
+            new(NonEmptyString.From(PlainString.From("$archiveMb")), archiveMb),
+            new(NonEmptyString.From(PlainString.From("$attachmentsMb")), attachmentsMb),
         ]).ConfigureAwait(false);
     }
 
@@ -1719,7 +1749,7 @@ public sealed partial class DuckDbAnalyticsProjection : IAnalyticsProjection, ID
         DateTime? latest = null;
         foreach (var checkpoint in checkpoints)
         {
-            var watermark = NormalizeToMicroseconds(checkpoint.SourceWatermarkUtc?.UtcDateTime);
+            var watermark = NormalizeToMicroseconds(checkpoint.SourceWatermarkUtc?.Primitive.Value.UtcDateTime);
             if (watermark is { } value && (latest is null || value > latest))
             {
                 latest = watermark;
@@ -1731,10 +1761,10 @@ public sealed partial class DuckDbAnalyticsProjection : IAnalyticsProjection, ID
                 VALUES ($source, $now, $watermark, $sequence, NULL, $sequence);
                 """,
             [
-                new("$source", checkpoint.SourceId),
-                new("$now", refreshedAtUtc),
-                new("$watermark", watermark),
-                new("$sequence", checkpoint.SourceSequence),
+                new(NonEmptyString.From(PlainString.From("$source")), checkpoint.SourceId.ToString()),
+                new(NonEmptyString.From(PlainString.From("$now")), refreshedAtUtc),
+                new(NonEmptyString.From(PlainString.From("$watermark")), watermark),
+                new(NonEmptyString.From(PlainString.From("$sequence")), checkpoint.SourceSequence.Value),
             ], transaction).ConfigureAwait(false);
         }
 
@@ -1772,18 +1802,27 @@ public sealed partial class DuckDbAnalyticsProjection : IAnalyticsProjection, ID
         using var reader = await command.ExecuteReaderAsync().ConfigureAwait(false);
         if (!await reader.ReadAsync().ConfigureAwait(false))
         {
-            return new ProjectionStatus(false, 0, null, null, 0, 0, _archivePartitions, "projection_not_initialized");
+            return new ProjectionStatus(
+                PlainBool.False,
+                NonNegativeInt.Zero,
+                null,
+                null,
+                NonNegativeLong.Zero,
+                NonNegativeLong.Zero,
+                NonNegativeInt.From(PlainInt.From(Math.Max(0, _archivePartitions))),
+                FailureCode.From(PlainString.From("projection_not_initialized")));
         }
 
+        var rawErrorCode = reader.IsDBNull(5) ? _archiveErrorCode : reader.GetString(5);
         return new ProjectionStatus(
-            !reader.IsDBNull(1),
-            reader.GetInt32(0),
-            reader.IsDBNull(1) ? null : DateTime.SpecifyKind(reader.GetDateTime(1), DateTimeKind.Utc),
-            reader.IsDBNull(2) ? null : DateTime.SpecifyKind(reader.GetDateTime(2), DateTimeKind.Utc),
-            reader.IsDBNull(3) ? 0 : reader.GetInt64(3),
-            reader.IsDBNull(4) ? 0 : reader.GetInt64(4),
-            _archivePartitions,
-            reader.IsDBNull(5) ? _archiveErrorCode : reader.GetString(5));
+            PlainBool.From(!reader.IsDBNull(1)),
+            NonNegativeInt.From(PlainInt.From(Math.Max(0, reader.GetInt32(0)))),
+            reader.IsDBNull(1) ? null : UtcTimestamp.From(UtcInstant.From(new DateTimeOffset(DateTime.SpecifyKind(reader.GetDateTime(1), DateTimeKind.Utc), TimeSpan.Zero))),
+            reader.IsDBNull(2) ? null : UtcTimestamp.From(UtcInstant.From(new DateTimeOffset(DateTime.SpecifyKind(reader.GetDateTime(2), DateTimeKind.Utc), TimeSpan.Zero))),
+            NonNegativeLong.From(PlainLong.From(reader.IsDBNull(3) ? 0L : Math.Max(0L, reader.GetInt64(3)))),
+            NonNegativeLong.From(PlainLong.From(reader.IsDBNull(4) ? 0L : Math.Max(0L, reader.GetInt64(4)))),
+            NonNegativeInt.From(PlainInt.From(Math.Max(0, _archivePartitions))),
+            string.IsNullOrWhiteSpace(rawErrorCode) ? null : FailureCode.From(PlainString.From(rawErrorCode)));
     }
 
     private async Task RefreshRollupsLocked()
@@ -1838,7 +1877,7 @@ public sealed partial class DuckDbAnalyticsProjection : IAnalyticsProjection, ID
 
                 if (!file.EndsWith(".tmp", StringComparison.OrdinalIgnoreCase)
                     || File.GetLastWriteTimeUtc(file) >= cutoff
-                    || AnalyticsTemporaryFiles.IsActive(file))
+                    || AnalyticsTemporaryFiles.IsActive(FP(file)).Value)
                 {
                     continue;
                 }
@@ -1860,7 +1899,7 @@ public sealed partial class DuckDbAnalyticsProjection : IAnalyticsProjection, ID
             return false;
         }
 
-        if (!ReferenceEquals(readLease.Owner, this) || !readLease.IsActive || !ReferenceEquals(_activeReadLease, readLease))
+        if (!ReferenceEquals(readLease.Owner, this) || !readLease.IsActive.Value || !ReferenceEquals(_activeReadLease, readLease))
         {
             throw new InvalidOperationException("The analytics read lease is not active for this projection.");
         }

@@ -30,7 +30,7 @@ public static class SharedFilterVocabulary
         return
         [
             .. facets[0]!.Options.Where(o => facets.All(f =>
-                f!.Options.Any(x => string.Equals(x.Value, o.Value, StringComparison.OrdinalIgnoreCase)))),
+                f!.Options.Any(x => string.Equals(x.Value.ToString(), o.Value.ToString(), StringComparison.OrdinalIgnoreCase)))),
         ];
     }
 

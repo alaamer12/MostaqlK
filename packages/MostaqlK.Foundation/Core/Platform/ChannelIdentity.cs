@@ -33,6 +33,8 @@ public static partial class ChannelIdentity
     /// happened to be linked. Call before the first identity read; pass <c>null</c> to hand the
     /// decision back to this assembly's compiled variant. Returns the previous override.
     /// </summary>
+    // boundary: host/OS interop seam — the host stamps a raw suffix string (or null to clear);
+    // null-vs-empty distinction is load-bearing and pinned by ChannelIdentityHostTests.
     public static string? SetHostChannel(string? hostSuffix)
     {
         var previous = _hostSuffix;

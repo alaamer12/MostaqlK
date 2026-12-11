@@ -1,6 +1,8 @@
 using System;
 using System.IO;
 using System.Reflection;
+using MostaqlK.Types.Brands;
+using MostaqlK.Types.Primitives;
 
 namespace MostaqlK.Core.Platform;
 
@@ -109,6 +111,10 @@ public static class AppPaths
     /// </summary>
     public static string VersionTag { get; } =
         typeof(AppPaths).Assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion ?? "0.0.0.dev0";
+
+    /// <summary>Typed <see cref="MostaqlK.Types.Brands.VersionTag"/> view of <see cref="VersionTag"/>.</summary>
+    public static VersionTag TypedVersionTag { get; } =
+        MostaqlK.Types.Brands.VersionTag.From(PlainString.From(VersionTag));
 
     public static string PackageName => "com.mostaqlk";
 
@@ -277,7 +283,7 @@ public static class AppPaths
             {
                 MigratePreviousVersionData();
                 CleanupLegacyDirectories();
-                PurgeOldLogs(retentionDays: 7);
+                PurgeOldLogs(DefaultLogRetentionDays);
 
                 EnsureDirectoryExists(AppDirectory);
                 EnsureDirectoryExists(VersionDirectory);
@@ -533,19 +539,27 @@ public static class AppPaths
         }
     }
 
+    /// <summary>Default log retention window applied by <see cref="Initialize"/> and startup purges.</summary>
+    public static readonly PositiveInt DefaultLogRetentionDays = PositiveInt.From(PlainInt.From(7));
+
     /// <summary>
     /// Deletes daily log directories (<c>log/yyyy-MM-dd</c>) and legacy log files older than the retention period (default 7 days).
     /// Safe against locked files and never touches today's active logging folder.
     /// </summary>
-    /// <param name="retentionDays">Number of days of logs to retain. Defaults to 7.</param>
-    public static void PurgeOldLogs(int retentionDays = 7)
+    /// <param name="retentionDays">Number of days of logs to retain (must be &gt; 0).</param>
+    public static void PurgeOldLogs(PositiveInt retentionDays)
     {
         try
         {
-            LogDirectoryPurger.Purge(BaseLogsDirectory, retentionDays, DateTime.UtcNow);
+            var now = UtcTimestamp.Now();
+            LogDirectoryPurger.Purge(FilePathBrand.From(PlainString.From(BaseLogsDirectory)), retentionDays, now);
             if (!string.Equals(VersionDirectory, AppDirectory, StringComparison.OrdinalIgnoreCase))
             {
-                LogDirectoryPurger.PruneSiblingVersions(AppDirectory, VersionTag, retentionDays, DateTime.UtcNow);
+                LogDirectoryPurger.PruneSiblingVersions(
+                    FilePathBrand.From(PlainString.From(AppDirectory)),
+                    TypedVersionTag,
+                    retentionDays,
+                    now);
             }
         }
         catch

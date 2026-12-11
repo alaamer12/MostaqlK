@@ -36,7 +36,7 @@ public sealed class BrandIconContractTests : IDisposable
 
         // The offender is named, and the coverage claims still passed: the failure is the literal,
         // not an empty scan.
-        Assert.Contains(failures, failure => failure.Contains(MostaqlSource.Instance.RailIconImageName, StringComparison.Ordinal));
+        Assert.Contains(failures, failure => failure.Contains(MostaqlSource.Instance.RailIconImageName.Value, StringComparison.Ordinal));
         Assert.DoesNotContain(failures, failure => failure.Contains("still covers every folder", StringComparison.Ordinal));
         Assert.DoesNotContain(failures, failure => failure.Contains("reaches the shared engine", StringComparison.Ordinal));
     }

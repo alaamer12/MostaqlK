@@ -1,3 +1,6 @@
+using MostaqlK.Types.Brands;
+using MostaqlK.Types.Primitives;
+
 namespace MostaqlK.Admin.Components;
 
 public enum AdminToastSeverity
@@ -8,23 +11,23 @@ public enum AdminToastSeverity
     Error
 }
 
-public sealed record ToastMessage(Guid Id, string Message, AdminToastSeverity Severity);
+public sealed record ToastMessage(Guid Id, NonEmptyString Message, AdminToastSeverity Severity);
 
 public sealed class AdminShellState
 {
-    public string? Source { get; set; }
+    public SourceId? Source { get; set; }
 
     /// <summary>
     /// True when the shell measured a phone-width viewport. Components use it to decide layout that
     /// CSS alone cannot express, such as whether the scope filters start collapsed above the fold.
     /// </summary>
-    public bool CompactLayout { get; private set; }
+    public PlainBool CompactLayout { get; private set; } = PlainBool.False;
 
     public event Action? SourceChanged;
     public event Action? RefreshRequested;
-    public event Action<string, AdminToastSeverity>? ToastRequested;
+    public event Action<NonEmptyString, AdminToastSeverity>? ToastRequested;
 
-    public void SetCompactLayout(bool compact)
+    public void SetCompactLayout(PlainBool compact)
     {
         if (CompactLayout != compact)
         {
@@ -35,19 +38,18 @@ public sealed class AdminShellState
 
     public event Action? CompactLayoutChanged;
 
-    public void SelectSource(string? source) => SetSource(source, refresh: true);
+    public void SelectSource(SourceId? source) => SetSource(source, refresh: PlainBool.True);
 
-    public void SetSource(string? source, bool refresh)
+    public void SetSource(SourceId? source, PlainBool refresh)
     {
-        var normalized = string.IsNullOrWhiteSpace(source) || source == "all" ? null : source;
-        var changed = !string.Equals(Source, normalized, StringComparison.Ordinal);
-        Source = normalized;
+        var changed = Source != source;
+        Source = source;
         if (changed)
         {
             SourceChanged?.Invoke();
         }
 
-        if (refresh)
+        if (refresh.Value)
         {
             RefreshRequested?.Invoke();
         }
@@ -58,11 +60,8 @@ public sealed class AdminShellState
         RefreshRequested?.Invoke();
     }
 
-    public void Notify(string message, AdminToastSeverity severity = AdminToastSeverity.Information)
+    public void Notify(NonEmptyString message, AdminToastSeverity severity = AdminToastSeverity.Information)
     {
-        if (!string.IsNullOrWhiteSpace(message))
-        {
-            ToastRequested?.Invoke(message, severity);
-        }
+        ToastRequested?.Invoke(message, severity);
     }
 }

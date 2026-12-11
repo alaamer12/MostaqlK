@@ -1,5 +1,6 @@
 using System.Text;
 using System.Text.Json;
+using MostaqlK.Types.Primitives;
 
 namespace MostaqlK.Services.Diagnostics;
 
@@ -35,12 +36,12 @@ public static class InteractionLogger
     // a DEBUG build, which is exactly why this bug went unnoticed "since day one". Logging itself
     // stays best-effort/never-throws (see the try/catch in Write), so keeping it live in Release
     // carries no crash risk - only the (negligible) cost of appending a line to a local file.
-    public static void Mark(string checkpoint, string variant, object? data = null)
-        => Write("MARK", checkpoint, variant, data, exception: null);
+    public static void Mark(PlainString checkpoint, PlainString variant, object? data = null)
+        => Write("MARK", checkpoint.Value, variant.Value, data, exception: null);
 
     /// <summary>Logs the start of a traced command/handler invocation. See <see cref="TraceInteractionAttribute"/>.</summary>
-    public static void Enter(string interactionName, object? parameters = null)
-        => Write("ENTER", interactionName, variant: null, parameters, exception: null);
+    public static void Enter(PlainString interactionName, object? parameters = null)
+        => Write("ENTER", interactionName.Value, variant: null, parameters, exception: null);
 
     /// <summary>
     /// Opt-in (`MOSTAQLK_DIAG_NET=1`) record of every outbound site request. "A disabled platform
@@ -49,22 +50,22 @@ public static class InteractionLogger
     /// present in a Release/published build, which is why this is an environment flag rather than
     /// a DEBUG-only call. Off by default: it would fire on every asset download.
     /// </summary>
-    public static void Request(string source, string method, string url, int? status = null)
+    public static void Request(PlainString source, PlainString method, PlainString url, PlainInt? status = null)
     {
         if (!NetDiagEnabled)
         {
             return;
         }
 
-        Write("NET", "Http.Request", variant: null, new { source, method, url, status }, exception: null);
+        Write("NET", "Http.Request", variant: null, new { source = source.Value, method = method.Value, url = url.Value, status = status?.Value }, exception: null);
     }
 
     private static readonly bool NetDiagEnabled =
         string.Equals(Environment.GetEnvironmentVariable("MOSTAQLK_DIAG_NET"), "1", StringComparison.Ordinal);
 
     /// <summary>Logs the successful completion of a traced command/handler invocation.</summary>
-    public static void Exit(string interactionName, object? result = null)
-        => Write("EXIT", interactionName, variant: null, result, exception: null);
+    public static void Exit(PlainString interactionName, object? result = null)
+        => Write("EXIT", interactionName.Value, variant: null, result, exception: null);
 
     /// <summary>
     /// THE seam that makes a CAUGHT exception reach telemetry. Set once by
@@ -80,9 +81,9 @@ public static class InteractionLogger
     private static bool _inFaultObserver;
 
     /// <summary>Logs an exception thrown/caught during a traced command/handler invocation.</summary>
-    public static void Fault(string interactionName, Exception exception, object? data = null)
+    public static void Fault(PlainString interactionName, Exception exception, object? data = null)
     {
-        Write("FAULT", interactionName, variant: null, data, exception);
+        Write("FAULT", interactionName.Value, variant: null, data, exception);
 
         var observer = FaultObserver;
         if (observer is null || _inFaultObserver)
@@ -93,7 +94,7 @@ public static class InteractionLogger
         _inFaultObserver = true;
         try
         {
-            observer(interactionName, exception, data);
+            observer(interactionName.Value, exception, data);
         }
         catch
         {
@@ -118,21 +119,21 @@ public static class InteractionLogger
     /// is exactly how a hard, permanent failure (the listing endpoint answering 403 on every single
     /// poll cycle) could stay completely invisible: <see cref="MostaqlK.Core.DomainError"/> values
     /// were constructed faithfully and then dropped on the floor, and only *exceptions* had
-    /// anywhere to go. Any code that observes <c>Result.IsError</c> and does not propagate it to a
+    /// anywhere to go. Any code that observes <c>Result.IsError.Value</c> and does not propagate it to a
     /// caller must report it here.
     /// </summary>
-    public static void Failure(string checkpoint, MostaqlK.Core.DomainError error, object? data = null)
+    public static void Failure(PlainString checkpoint, MostaqlK.Core.DomainError error, object? data = null)
     {
         Write(
             "ERROR",
-            checkpoint,
-            variant: error.Code,
+            checkpoint.Value,
+            variant: error.Code.Value,
             data: new
             {
-                error.Code,
-                error.InternalMessage,
-                error.ExternalMessage,
-                error.FixMessage,
+                Code = error.Code.Value,
+                InternalMessage = error.InternalMessage.Value,
+                ExternalMessage = error.ExternalMessage.Value,
+                FixMessage = error.FixMessage?.Value,
                 Detail = data,
             },
             exception: error.Cause);
@@ -146,7 +147,7 @@ public static class InteractionLogger
         _inFaultObserver = true;
         try
         {
-            observer(checkpoint, error, data);
+            observer(checkpoint.Value, error, data);
         }
         catch
         {
@@ -196,7 +197,7 @@ public static class InteractionLogger
             lock (Gate)
             {
                 var logFilePath = LogFilePath.Value;
-                AppendLine(logFilePath, entry.ToString());
+                AppendLine(PlainString.From(logFilePath), PlainString.From(entry.ToString()));
             }
         }
         catch
@@ -205,19 +206,21 @@ public static class InteractionLogger
         }
     }
 
-    internal static void AppendLine(string logFilePath, string line)
+    internal static void AppendLine(PlainString logFilePath, PlainString line)
     {
-        line = BoundLine(line);
-        var incomingBytes = Encoding.UTF8.GetByteCount(line);
-        RotateIfNeeded(logFilePath, incomingBytes);
+        var path = logFilePath.Value;
+        var text = line.Value;
+        text = BoundLine(text);
+        var incomingBytes = Encoding.UTF8.GetByteCount(text);
+        RotateIfNeeded(path, incomingBytes);
 
-        var logDir = Path.GetDirectoryName(logFilePath);
+        var logDir = Path.GetDirectoryName(path);
         if (!string.IsNullOrEmpty(logDir) && !Directory.Exists(logDir))
         {
             Directory.CreateDirectory(logDir);
         }
 
-        File.AppendAllText(logFilePath, line, Encoding.UTF8);
+        File.AppendAllText(path, text, Encoding.UTF8);
     }
 
     private static string BoundLine(string line)

@@ -1,4 +1,5 @@
 using Microsoft.Maui.Controls;
+using MostaqlK.Types.Primitives;
 using MostaqlK.UI.PlatformComponents;
 
 namespace MostaqlK.UI.PlatformConcepts;
@@ -52,7 +53,7 @@ public static partial class ModalPresenter
     /// (destructive/exit) button — dismissing the dialog any other way (Primary, or closing it
     /// without a choice) is treated as the safe/non-destructive outcome.
     /// </summary>
-    public sealed record ConfirmationResult(bool IsSecondary, bool Remember);
+    public sealed record ConfirmationResult(PlainBool IsSecondary, PlainBool Remember);
 
     private static View CreateDialogContainer()
     {

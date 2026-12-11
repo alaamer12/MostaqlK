@@ -7,6 +7,7 @@ using MostaqlK.Services.Pipeline;
 using MostaqlK.Services.Pipeline.DiffEngine;
 using MostaqlK.Sources.Mostaql;
 using MostaqlK.Types.Brands;
+using MostaqlK.Types.Primitives;
 using EngineDiffEngine = MostaqlK.Services.Pipeline.DiffEngine.DiffEngine;
 
 namespace MostaqlK.Engine.Tests;
@@ -26,7 +27,7 @@ public sealed class PollServiceMaintenanceSchedulingTests
         Directory.CreateDirectory(directory);
         try
         {
-            var factory = new SqliteConnectionFactory(Path.Combine(directory, "test.db"));
+            var factory = new SqliteConnectionFactory(FilePathBrand.From(PlainString.From(Path.Combine(directory, "test.db"))));
             using (factory.CreateConnection()) { }
 
             var descriptor = MostaqlSource.Instance;
@@ -41,16 +42,16 @@ public sealed class PollServiceMaintenanceSchedulingTests
                 new InFlightTracker(),
                 new ProjectRepository(factory, registry),
                 new SourcePipelineStatus(descriptor.Id, registry),
-                new TokenBucketRateLimiter(requestsPerMinute: 600, safeRequests: false),
+                new TokenBucketRateLimiter(requestsPerMinute: RateLimitRpm.From(PlainInt.From(600)), safeRequests: PlainBool.False),
                 maintenance: () =>
                 {
                     entered.TrySetResult();
                     blocked.Task.Wait(TimeSpan.FromSeconds(30));
                 });
             // The timer never fires during the test: only an explicit "check now" advances the loop.
-            poll.PollIntervalSeconds = 3600;
+            poll.PollIntervalSeconds = PollIntervalSeconds.From(PlainInt.From(3600));
 
-            Assert.True((await poll.StartAsync()).IsOk);
+            Assert.True((await poll.StartAsync()).IsOk.Value);
             try
             {
                 var deadline = DateTimeOffset.UtcNow.AddSeconds(20);
@@ -64,14 +65,14 @@ public sealed class PollServiceMaintenanceSchedulingTests
 
                 var cyclesBefore = discovery.Cycles;
                 deadline = DateTimeOffset.UtcNow.AddSeconds(20);
-                while (discovery.Cycles <= cyclesBefore && DateTimeOffset.UtcNow < deadline)
+                while (discovery.Cycles.Value <= cyclesBefore.Value && DateTimeOffset.UtcNow < deadline)
                 {
                     poll.RequestCheckNow();
                     await Task.Delay(20);
                 }
 
                 Assert.True(
-                    discovery.Cycles > cyclesBefore,
+                    discovery.Cycles.Value > cyclesBefore.Value,
                     "The poll loop was stalled inside the maintenance call instead of scheduling it away.");
             }
             finally
@@ -93,10 +94,10 @@ public sealed class PollServiceMaintenanceSchedulingTests
 
         public SourceId Source => source;
 
-        public int Cycles => Volatile.Read(ref _cycles);
+        public NonNegativeInt Cycles => NonNegativeInt.From(PlainInt.From(Volatile.Read(ref _cycles)));
 
         public Task<Result<IReadOnlyList<ProjectSummary>>> DiscoverAsync(
-            string? queryParams,
+            QueryString? queryParams,
             CancellationToken cancellationToken = default)
         {
             Interlocked.Increment(ref _cycles);

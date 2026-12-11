@@ -49,12 +49,12 @@ public sealed class UserProfileRepository : IUserProfileRepository
         }
         catch (SqliteException ex)
         {
-            return Result<UserProfile?>.Err(DatabaseErrors.QueryFailed(nameof(GetAsync), ex));
+            return Result<UserProfile?>.Err(DatabaseErrors.QueryFailed(PlainString.From(nameof(GetAsync)), ex));
         }
     }
 
-    [ErrorOutcome(ErrorOutcome.Handled, Label = "Upsert failure surfaced as Result<bool>.Err")]
-    public async Task<Result<bool>> UpsertAsync(UserProfile profile, CancellationToken cancellationToken = default)
+    [ErrorOutcome(ErrorOutcome.Handled, Label = "Upsert failure surfaced as Result<PlainBool>.Err")]
+    public async Task<Result<PlainBool>> UpsertAsync(UserProfile profile, CancellationToken cancellationToken = default)
     {
         try
         {
@@ -77,11 +77,11 @@ public sealed class UserProfileRepository : IUserProfileRepository
             await connection.ExecuteAsync(new CommandDefinition(upsert, new
             {
                 source = profile.Source.ToString(),
-                username = (string?)profile.Username,
-                band = (string?)profile.TargetBand,
-                avail = (string?)profile.Availability,
-                speed = (int?)profile.UsualSpeedDays,
-                missing = JsonSerializer.Serialize(profile.CompletenessMissing),
+                username = profile.Username?.Value,
+                band = profile.TargetBand?.Value,
+                avail = profile.Availability?.Value,
+                speed = profile.UsualSpeedDays?.Primitive.Value,
+                missing = JsonSerializer.Serialize(profile.CompletenessMissing.Select(k => k.ToString()).ToArray()),
                 updated_at = CanonicalTimestamp.NowUtcIso(),
             }, transaction: tx, cancellationToken: cancellationToken));
 
@@ -93,19 +93,19 @@ public sealed class UserProfileRepository : IUserProfileRepository
             foreach (var t in profile.Skills)
             {
                 await connection.ExecuteAsync(new CommandDefinition(insertTag,
-                    new { source = profile.Source.ToString(), kind = "skill", slug = t.Slug, name = t.Name }, transaction: tx, cancellationToken: cancellationToken));
+                    new { source = profile.Source.ToString(), kind = "skill", slug = t.Slug.Value, name = t.Name.Value }, transaction: tx, cancellationToken: cancellationToken));
             }
             foreach (var t in profile.Interests)
             {
                 await connection.ExecuteAsync(new CommandDefinition(insertTag,
-                    new { source = profile.Source.ToString(), kind = "interest", slug = t.Slug, name = t.Name }, transaction: tx, cancellationToken: cancellationToken));
+                    new { source = profile.Source.ToString(), kind = "interest", slug = t.Slug.Value, name = t.Name.Value }, transaction: tx, cancellationToken: cancellationToken));
             }
             tx.Commit();
-            return Result<bool>.Ok(true);
+            return Result<PlainBool>.Ok(PlainBool.True);
         }
         catch (SqliteException ex)
         {
-            return Result<bool>.Err(DatabaseErrors.QueryFailed(nameof(UpsertAsync), ex));
+            return Result<PlainBool>.Err(DatabaseErrors.QueryFailed(PlainString.From(nameof(UpsertAsync)), ex));
         }
     }
 
@@ -114,8 +114,8 @@ public sealed class UserProfileRepository : IUserProfileRepository
     /// transaction, so it can never delete the other source's profile (§1 I3) — the parity harness's
     /// <c>--seed-design-data=off</c> cleanup is its only caller today.
     /// </summary>
-    [ErrorOutcome(ErrorOutcome.Handled, Label = "Delete failure surfaced as Result<bool>.Err")]
-    public async Task<Result<bool>> DeleteAsync(SourceId source, CancellationToken cancellationToken = default)
+    [ErrorOutcome(ErrorOutcome.Handled, Label = "Delete failure surfaced as Result<PlainBool>.Err")]
+    public async Task<Result<PlainBool>> DeleteAsync(SourceId source, CancellationToken cancellationToken = default)
     {
         try
         {
@@ -128,11 +128,11 @@ public sealed class UserProfileRepository : IUserProfileRepository
                 new CommandDefinition("DELETE FROM user_profile WHERE source_id = @source;",
                     new { source = source.ToString() }, transaction: tx, cancellationToken: cancellationToken));
             tx.Commit();
-            return Result<bool>.Ok(true);
+            return Result<PlainBool>.Ok(PlainBool.True);
         }
         catch (SqliteException ex)
         {
-            return Result<bool>.Err(DatabaseErrors.QueryFailed(nameof(DeleteAsync), ex));
+            return Result<PlainBool>.Err(DatabaseErrors.QueryFailed(PlainString.From(nameof(DeleteAsync)), ex));
         }
     }
 
@@ -147,21 +147,35 @@ public sealed class UserProfileRepository : IUserProfileRepository
 
         public UserProfile ToProfile(IReadOnlyList<TagRow> tags)
         {
-            var missing = Array.Empty<string>();
-            if (!Presence.IsBlank(completeness_missing_json))
+            var missing = new List<ProfileCanonKey>();
+            if (!Presence.IsBlank(PlainString.From(completeness_missing_json)).Value)
             {
-                try { missing = JsonSerializer.Deserialize<string[]>(completeness_missing_json) ?? Array.Empty<string>(); }
-                catch (JsonException) { missing = Array.Empty<string>(); }
+                try
+                {
+                    var rawMissing = JsonSerializer.Deserialize<string[]>(completeness_missing_json!) ?? Array.Empty<string>();
+                    foreach (var item in rawMissing)
+                    {
+                        if (ProfileCanonKey.TryFrom(PlainString.From(item), out var key))
+                        {
+                            missing.Add(key);
+                        }
+                    }
+                }
+                catch (JsonException) { missing.Clear(); }
             }
             return new UserProfile
             {
                 Source = SourceId.From(PlainString.From(source_id)),
-                Username = username,
-                TargetBand = target_band,
-                Availability = availability,
-                UsualSpeedDays = usual_speed_days,
-                Skills = tags.Where(t => t.kind == "skill").Select(t => new ProfileTag(t.slug, t.name)).ToList(),
-                Interests = tags.Where(t => t.kind == "interest").Select(t => new ProfileTag(t.slug, t.name)).ToList(),
+                Username = NonEmptyString.TryFrom(PlainString.From(username), out var un) ? un : null,
+                TargetBand = NonEmptyString.TryFrom(PlainString.From(target_band), out var tb) ? tb : null,
+                Availability = NonEmptyString.TryFrom(PlainString.From(availability), out var av) ? av : null,
+                UsualSpeedDays = usual_speed_days is > 0 ? DurationDays.From(PlainInt.From(usual_speed_days.Value)) : null,
+                Skills = tags.Where(t => t.kind == "skill")
+                    .Select(t => new ProfileTag(NonEmptyString.From(PlainString.From(t.slug)), NonEmptyString.From(PlainString.From(t.name))))
+                    .ToList(),
+                Interests = tags.Where(t => t.kind == "interest")
+                    .Select(t => new ProfileTag(NonEmptyString.From(PlainString.From(t.slug)), NonEmptyString.From(PlainString.From(t.name))))
+                    .ToList(),
                 CompletenessMissing = missing,
             };
         }

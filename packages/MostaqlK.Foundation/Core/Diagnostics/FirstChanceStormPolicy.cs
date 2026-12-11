@@ -1,3 +1,6 @@
+using MostaqlK.Types.Brands;
+using MostaqlK.Types.Primitives;
+
 namespace MostaqlK.Core.Diagnostics;
 
 /// <summary>
@@ -22,21 +25,21 @@ namespace MostaqlK.Core.Diagnostics;
 public static class FirstChanceStormPolicy
 {
     /// <summary>Repeats of one (type, message-prefix) key inside <see cref="Window"/> that mark it a storm.</summary>
-    public const int StormCountThreshold = 25;
+    public static readonly PositiveInt StormCountThreshold = PositiveInt.From(PlainInt.From(25));
 
     /// <summary>Sliding window a storm must stay inside before promotion; resets on promotion.</summary>
     public static readonly TimeSpan Window = TimeSpan.FromSeconds(60);
 
     /// <summary>Distinct keys tracked per process; beyond it new keys are ignored (the cap is the point — bounded memory).</summary>
-    public const int MaxTrackedKeys = 512;
+    public static readonly PositiveInt MaxTrackedKeys = PositiveInt.From(PlainInt.From(512));
 
     /// <summary>How much of the message joins the type as the key — enough to group, short enough to cap cost.</summary>
-    public const int MessageKeyPrefix = 120;
+    public static readonly PositiveInt MessageKeyPrefix = PositiveInt.From(PlainInt.From(120));
 
     private sealed class KeyState
     {
         public int Count;
-        public DateTime WindowStartUtc;
+        public DateTimeOffset WindowStartUtc;
         public bool Promoted;
     }
 
@@ -44,16 +47,17 @@ public static class FirstChanceStormPolicy
     private static readonly Dictionary<string, KeyState> Keys = new(StringComparer.Ordinal);
 
     /// <summary>Builds the tracking key for a throw. Trims, never throws.</summary>
-    public static string KeyFor(Exception exception)
+    public static NonEmptyString KeyFor(Exception exception)
     {
         var type = exception.GetType().FullName ?? exception.GetType().Name;
         var message = exception.Message;
-        if (message.Length > MessageKeyPrefix)
+        var prefix = MessageKeyPrefix.Value;
+        if (message.Length > prefix)
         {
-            message = message[..MessageKeyPrefix];
+            message = message[..prefix];
         }
 
-        return type + "|" + message;
+        return NonEmptyString.From(PlainString.From(type + "|" + message));
     }
 
     /// <summary>
@@ -61,36 +65,38 @@ public static class FirstChanceStormPolicy
     /// once per key per storm episode (when the count crosses the threshold), and the key may
     /// storm again after a fresh window + fresh threshold.
     /// </summary>
-    public static bool NoteThrow(string key, DateTime utcNow)
+    public static PlainBool NoteThrow(NonEmptyString key, UtcTimestamp utcNow)
     {
+        var rawKey = key.Value;
+        var now = utcNow.Primitive.Value;
         lock (Gate)
         {
-            if (!Keys.TryGetValue(key, out var state))
+            if (!Keys.TryGetValue(rawKey, out var state))
             {
-                if (Keys.Count >= MaxTrackedKeys)
+                if (Keys.Count >= MaxTrackedKeys.Value)
                 {
-                    return false; // capped: a pathological process is not given unbounded memory
+                    return PlainBool.False; // capped: a pathological process is not given unbounded memory
                 }
 
-                state = new KeyState { WindowStartUtc = utcNow };
-                Keys[key] = state;
+                state = new KeyState { WindowStartUtc = now };
+                Keys[rawKey] = state;
             }
 
-            if (utcNow - state.WindowStartUtc > Window)
+            if (now - state.WindowStartUtc > Window)
             {
-                state.WindowStartUtc = utcNow;
+                state.WindowStartUtc = now;
                 state.Count = 0;
                 state.Promoted = false;
             }
 
             state.Count++;
-            if (state.Count >= StormCountThreshold && !state.Promoted)
+            if (state.Count >= StormCountThreshold.Value && !state.Promoted)
             {
                 state.Promoted = true;
-                return true;
+                return PlainBool.True;
             }
 
-            return false;
+            return PlainBool.False;
         }
     }
 

@@ -1,4 +1,5 @@
 using MostaqlK.Types.Brands;
+using MostaqlK.Types.Primitives;
 
 namespace MostaqlK.Admin.Contracts;
 
@@ -6,60 +7,65 @@ namespace MostaqlK.Admin.Contracts;
 /// Per-source normalization quality and cadence ceiling summary attached to dashboard responses.
 /// </summary>
 public sealed record SourceLineageSummary(
-    string SourceId,
-    string CurrencyIso,
-    long ValidRows,
-    long InferredDriftRows,
-    long UnrecoverableRows,
-    int PollFloorSeconds,
-    int MaxRpm);
+    SourceId SourceId,
+    CurrencyIso CurrencyIso,
+    NonNegativeLong ValidRows,
+    NonNegativeLong InferredDriftRows,
+    NonNegativeLong UnrecoverableRows,
+    PollIntervalSeconds PollFloorSeconds,
+    RateLimitRpm MaxRpm);
 
 public sealed record QueryEnvelope<T>(
     T Data,
-    string? Source,
-    string Currency,
-    DateTimeOffset AsOfUtc,
+    NonEmptyString? Source,
+    NonEmptyString Currency,
+    UtcTimestamp AsOfUtc,
     TimeSpan ProjectionLag,
-    int SampleCount,
-    string Cohort,
-    string Definition,
-    IReadOnlyList<string> Warnings,
-    string Status,
+    NonNegativeInt SampleCount,
+    AnalyticsCohort Cohort,
+    NonEmptyString Definition,
+    IReadOnlyList<NonEmptyString> Warnings,
+    EnvelopeStatus Status,
     IReadOnlyList<SourceLineageSummary>? SourceLineage = null);
 
 public sealed record DashboardQuery(
-    string Page,
-    string? Source = null,
-    DateTimeOffset? FromUtc = null,
-    DateTimeOffset? ToUtc = null,
-    string Cohort = "all",
-    IReadOnlyDictionary<string, string>? Filters = null,
-    IReadOnlyList<string>? Sources = null);
+    AdminPageKey Page,
+    SourceId? Source = null,
+    UtcTimestamp? FromUtc = null,
+    UtcTimestamp? ToUtc = null,
+    AnalyticsCohort Cohort = AnalyticsCohort.All,
+    IReadOnlyDictionary<FilterKey, NonEmptyString>? Filters = null,
+    IReadOnlyList<SourceId>? Sources = null);
 
 public sealed record MetricCard(
-    string Key,
-    string Label,
-    string Value,
-    string? Delta = null,
-    string Status = "neutral",
-    string? Definition = null);
+    NonEmptyString Key,
+    NonEmptyString Label,
+    NonEmptyString Value,
+    NonEmptyString? Delta = null,
+    MetricStatus Status = MetricStatus.Neutral,
+    NonEmptyString? Definition = null);
 
 public sealed record SeriesPoint(
-    string Label,
-    decimal? Value,
-    decimal? Low = null,
-    decimal? High = null,
-    decimal? Min = null,
-    decimal? Q1 = null,
-    decimal? Q3 = null,
-    decimal? Max = null,
-    decimal? X = null,
-    decimal? Z = null,
-    string? Group = null);
-public sealed record SeriesDataset(string Label, IReadOnlyList<SeriesPoint> Points);
-public sealed record CategoryValue(string Label, decimal Value);
-public sealed record TableColumn(string Key, string Label, string? Format = null);
-public sealed record TableRow(IReadOnlyDictionary<string, string?> Values);
+    NonEmptyString Label,
+    PlainDecimal? Value,
+    PlainDecimal? Low = null,
+    PlainDecimal? High = null,
+    PlainDecimal? Min = null,
+    PlainDecimal? Q1 = null,
+    PlainDecimal? Q3 = null,
+    PlainDecimal? Max = null,
+    PlainDecimal? X = null,
+    PlainDecimal? Z = null,
+    NonEmptyString? Group = null);
+
+public sealed record SeriesDataset(NonEmptyString Label, IReadOnlyList<SeriesPoint> Points);
+
+public sealed record CategoryValue(NonEmptyString Label, PlainDecimal Value);
+
+public sealed record TableColumn(NonEmptyString Key, NonEmptyString Label, NonEmptyString? Format = null);
+
+public sealed record TableRow(IReadOnlyDictionary<NonEmptyString, PlainString?> Values);
+
 /// <summary>
 /// Rows plus what the service knows about them: <paramref name="TotalCount"/> is the exact number of
 /// matching rows when the query can count them, and <paramref name="LoadedCap"/> is the row limit the
@@ -68,12 +74,12 @@ public sealed record TableRow(IReadOnlyDictionary<string, string?> Values);
 public sealed record DataTable(
     IReadOnlyList<TableColumn> Columns,
     IReadOnlyList<TableRow> Rows,
-    int TotalCount,
-    int LoadedCap = 0);
+    NonNegativeInt TotalCount,
+    NonNegativeInt LoadedCap = default);
 
 public sealed record DashboardPayload(
     IReadOnlyList<MetricCard> Cards,
     IReadOnlyList<SeriesDataset> Series,
     IReadOnlyList<CategoryValue> Categories,
     DataTable? Table,
-    IReadOnlyList<string> Insights);
+    IReadOnlyList<NonEmptyString> Insights);

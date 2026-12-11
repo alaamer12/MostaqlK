@@ -13,17 +13,17 @@ public sealed class ResourceBoundTests
     [Fact]
     public async Task Discovery_queue_remains_bounded_when_consumers_stall()
     {
-        var queue = new DiscoveryQueue(2);
+        var queue = new DiscoveryQueue(PositiveInt.From(PlainInt.From(2)));
         var source = SourceId.From(PlainString.From("resource-test"));
-        await queue.EnqueueAsync(new SourceProjectId(source, 1));
-        await queue.EnqueueAsync(new SourceProjectId(source, 2));
+        await queue.EnqueueAsync(new SourceProjectId(source, SiteProjectId.From(PlainLong.From(1))));
+        await queue.EnqueueAsync(new SourceProjectId(source, SiteProjectId.From(PlainLong.From(2))));
         using var cancellation = new CancellationTokenSource();
         cancellation.Cancel();
 
         await Assert.ThrowsAnyAsync<OperationCanceledException>(async () =>
-            await queue.EnqueueAsync(new SourceProjectId(source, 3), cancellation.Token));
+            await queue.EnqueueAsync(new SourceProjectId(source, SiteProjectId.From(PlainLong.From(3))), cancellation.Token));
 
-        Assert.Equal(2, queue.Count);
+        Assert.Equal(2, queue.Count.Value);
     }
 
     [Fact]
@@ -31,7 +31,7 @@ public sealed class ResourceBoundTests
     {
         Assert.Equal(5_000, AnalyticsLimits.MaxExportRows);
         Assert.Equal(16L * 1024 * 1024, AnalyticsLimits.MaxExportBytes);
-        Assert.Equal(256, DiscoveryQueue.DefaultCapacity);
+        Assert.Equal(256, DiscoveryQueue.DefaultCapacity.Value);
 
         var options = new AdminOptions { DataRoot = System.IO.Path.GetFullPath("test-data"), HangfireWorkerCount = 99 };
         options.Validate();

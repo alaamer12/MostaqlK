@@ -1,3 +1,5 @@
+using MostaqlK.Types.Primitives;
+
 namespace MostaqlK.Core.Formatting;
 
 /// <summary>
@@ -11,24 +13,26 @@ public static class SkillsFormatter
     private static readonly char[] Separators = [',', '،', '|', ';'];
 
     /// <summary>Default cap matching the feed card's skill-chip row (at most 6 tags).</summary>
-    public const int DefaultMaxTags = 6;
+    public static PositiveInt DefaultMaxTags { get; } = PositiveInt.From(PlainInt.From(6));
 
     /// <summary>
     /// Splits <paramref name="skillsText"/> on common separators (comma, Arabic comma, pipe,
     /// semicolon), trims entries, drops empties, and returns at most <paramref name="maxTags"/>
     /// tags. Returns an empty list when the input is null/whitespace.
     /// </summary>
-    public static IReadOnlyList<string> ParseTags(string? skillsText, int maxTags = DefaultMaxTags)
+    public static IReadOnlyList<NonEmptyString> ParseTags(PlainString? skillsText, PositiveInt? maxTags = null)
     {
-        if (string.IsNullOrWhiteSpace(skillsText))
+        if (skillsText is not { } rawSkills || rawSkills.IsNullOrWhiteSpace)
         {
-            return Array.Empty<string>();
+            return Array.Empty<NonEmptyString>();
         }
 
-        return skillsText
+        int cap = (maxTags ?? DefaultMaxTags).Value;
+        return rawSkills.Value
             .Split(Separators, StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
-            .Where(static s => s.Length > 0)
-            .Take(maxTags)
+            .Where(static s => !string.IsNullOrWhiteSpace(s))
+            .Take(cap)
+            .Select(static s => NonEmptyString.From(PlainString.From(s)))
             .ToArray();
     }
 
@@ -36,11 +40,11 @@ public static class SkillsFormatter
     /// Compact skill chip line for the feed card — each tag padded with spaces and joined by a
     /// triple-space gap (e.g. <c>"  CSS     HTML     JS  "</c>). Empty when there are no tags.
     /// </summary>
-    public static string FormatDisplay(string? skillsText)
+    public static PlainString FormatDisplay(PlainString? skillsText)
     {
-        var tags = ParseTags(skillsText);
+        IReadOnlyList<NonEmptyString> tags = ParseTags(skillsText);
         return tags.Count == 0
-            ? string.Empty
-            : string.Join("   ", tags.Select(static t => $"  {t}  "));
+            ? PlainString.Empty
+            : PlainString.From(string.Join("   ", tags.Select(static t => $"  {t}  ")));
     }
 }

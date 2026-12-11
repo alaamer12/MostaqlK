@@ -2,6 +2,7 @@ using System.Collections.Generic;
 using Microsoft.Maui.ApplicationModel;
 using Microsoft.Maui.Controls;
 using Microsoft.Maui.Graphics;
+using MostaqlK.Types.Primitives;
 
 namespace MostaqlK.UI.DesignSystem.Tokens;
 
@@ -80,14 +81,16 @@ public static class ThemeTokens
 
     /// <summary>Current-theme color for a token name (Transparent for an unknown name — fails
     /// visibly instead of silently pinning a stale value).</summary>
-    public static Color Get(string name)
+    public static Color Get(PlainString name) => GetCore(name.Value);
+
+    private static Color GetCore(string name)
     {
         if (ColorCache.TryGetValue(name, out var cached))
         {
             return cached;
         }
 
-        if (NeutralTokenSet.Find(name) is not { } token)
+        if (NeutralTokenSet.Find(PlainString.From(name)) is not { } token)
         {
             return Colors.Transparent;
         }
@@ -98,58 +101,58 @@ public static class ThemeTokens
     }
 
     /// <summary>Current-theme brush for a Brush token; a fresh brush for a Color-only token.</summary>
-    public static SolidColorBrush GetBrush(string name) =>
-        BrushCache.TryGetValue(name, out var brush) ? brush : new SolidColorBrush(Get(name));
+    public static SolidColorBrush GetBrush(PlainString name) =>
+        BrushCache.TryGetValue(name.Value, out var brush) ? brush : new SolidColorBrush(Get(name));
 
     private static Color Parse(string hex) =>
         Color.TryParse(hex, out var color) ? color : Colors.Transparent;
 
     // Typed getters for C# consumers. XAML uses the DynamicResource keys directly.
-    public static Color Background => Get(nameof(Background));
-    public static Color BackgroundChrome => Get(nameof(BackgroundChrome));
-    public static Color Surface => Get(nameof(Surface));
-    public static Color SurfaceRaised => Get(nameof(SurfaceRaised));
-    public static Color SurfaceSunken => Get(nameof(SurfaceSunken));
-    public static Color SurfaceHover => Get(nameof(SurfaceHover));
-    public static Color SurfaceField => Get(nameof(SurfaceField));
-    public static Color SurfaceDeep => Get(nameof(SurfaceDeep));
-    public static Color SurfaceTooltip => Get(nameof(SurfaceTooltip));
-    public static Color TextPrimary => Get(nameof(TextPrimary));
-    public static Color TextStrong => Get(nameof(TextStrong));
-    public static Color TextSecondary => Get(nameof(TextSecondary));
-    public static Color TextSecondaryStrong => Get(nameof(TextSecondaryStrong));
-    public static Color TextMuted => Get(nameof(TextMuted));
-    public static Color TextFaint => Get(nameof(TextFaint));
-    public static Color TextSubtle => Get(nameof(TextSubtle));
-    public static Color TextDescription => Get(nameof(TextDescription));
-    public static Color TextDisplay => Get(nameof(TextDisplay));
-    public static Color Border => Get(nameof(Border));
-    public static Color BorderSubtle => Get(nameof(BorderSubtle));
-    public static Color BorderMuted => Get(nameof(BorderMuted));
-    public static Color BorderPositive => Get(nameof(BorderPositive));
-    public static Color BorderDanger => Get(nameof(BorderDanger));
-    public static Color Accent => Get(nameof(Accent));
-    public static Color AccentSoft => Get(nameof(AccentSoft));
-    public static Color AccentSoftPanel => Get(nameof(AccentSoftPanel));
-    public static Color Positive => Get(nameof(Positive));
-    public static Color PositiveAction => Get(nameof(PositiveAction));
-    public static Color Danger => Get(nameof(Danger));
-    public static Color DangerStrong => Get(nameof(DangerStrong));
-    public static Color Warning => Get(nameof(Warning));
-    public static Color PollActive => Get(nameof(PollActive));
-    public static Color PollInactive => Get(nameof(PollInactive));
-    public static Color DataQueue => Get(nameof(DataQueue));
-    public static Color DataWorker => Get(nameof(DataWorker));
-    public static Color DataCompleted => Get(nameof(DataCompleted));
-    public static Color DataError => Get(nameof(DataError));
-    public static Color DataIdle => Get(nameof(DataIdle));
-    public static Color DataDiscovery => Get(nameof(DataDiscovery));
-    public static Color Letterbox => Get(nameof(Letterbox));
-    public static Color Scrim => Get(nameof(Scrim));
-    public static Color ShimmerBase => Get(nameof(ShimmerBase));
-    public static Color ShimmerHighlight => Get(nameof(ShimmerHighlight));
-    public static Color TitleBarBackground => Get(nameof(TitleBarBackground));
-    public static Color TitleBarInk => Get(nameof(TitleBarInk));
-    public static Color TitleBarHover => Get(nameof(TitleBarHover));
-    public static Color TitleBarPressed => Get(nameof(TitleBarPressed));
+    public static Color Background => GetCore(nameof(Background));
+    public static Color BackgroundChrome => GetCore(nameof(BackgroundChrome));
+    public static Color Surface => GetCore(nameof(Surface));
+    public static Color SurfaceRaised => GetCore(nameof(SurfaceRaised));
+    public static Color SurfaceSunken => GetCore(nameof(SurfaceSunken));
+    public static Color SurfaceHover => GetCore(nameof(SurfaceHover));
+    public static Color SurfaceField => GetCore(nameof(SurfaceField));
+    public static Color SurfaceDeep => GetCore(nameof(SurfaceDeep));
+    public static Color SurfaceTooltip => GetCore(nameof(SurfaceTooltip));
+    public static Color TextPrimary => GetCore(nameof(TextPrimary));
+    public static Color TextStrong => GetCore(nameof(TextStrong));
+    public static Color TextSecondary => GetCore(nameof(TextSecondary));
+    public static Color TextSecondaryStrong => GetCore(nameof(TextSecondaryStrong));
+    public static Color TextMuted => GetCore(nameof(TextMuted));
+    public static Color TextFaint => GetCore(nameof(TextFaint));
+    public static Color TextSubtle => GetCore(nameof(TextSubtle));
+    public static Color TextDescription => GetCore(nameof(TextDescription));
+    public static Color TextDisplay => GetCore(nameof(TextDisplay));
+    public static Color Border => GetCore(nameof(Border));
+    public static Color BorderSubtle => GetCore(nameof(BorderSubtle));
+    public static Color BorderMuted => GetCore(nameof(BorderMuted));
+    public static Color BorderPositive => GetCore(nameof(BorderPositive));
+    public static Color BorderDanger => GetCore(nameof(BorderDanger));
+    public static Color Accent => GetCore(nameof(Accent));
+    public static Color AccentSoft => GetCore(nameof(AccentSoft));
+    public static Color AccentSoftPanel => GetCore(nameof(AccentSoftPanel));
+    public static Color Positive => GetCore(nameof(Positive));
+    public static Color PositiveAction => GetCore(nameof(PositiveAction));
+    public static Color Danger => GetCore(nameof(Danger));
+    public static Color DangerStrong => GetCore(nameof(DangerStrong));
+    public static Color Warning => GetCore(nameof(Warning));
+    public static Color PollActive => GetCore(nameof(PollActive));
+    public static Color PollInactive => GetCore(nameof(PollInactive));
+    public static Color DataQueue => GetCore(nameof(DataQueue));
+    public static Color DataWorker => GetCore(nameof(DataWorker));
+    public static Color DataCompleted => GetCore(nameof(DataCompleted));
+    public static Color DataError => GetCore(nameof(DataError));
+    public static Color DataIdle => GetCore(nameof(DataIdle));
+    public static Color DataDiscovery => GetCore(nameof(DataDiscovery));
+    public static Color Letterbox => GetCore(nameof(Letterbox));
+    public static Color Scrim => GetCore(nameof(Scrim));
+    public static Color ShimmerBase => GetCore(nameof(ShimmerBase));
+    public static Color ShimmerHighlight => GetCore(nameof(ShimmerHighlight));
+    public static Color TitleBarBackground => GetCore(nameof(TitleBarBackground));
+    public static Color TitleBarInk => GetCore(nameof(TitleBarInk));
+    public static Color TitleBarHover => GetCore(nameof(TitleBarHover));
+    public static Color TitleBarPressed => GetCore(nameof(TitleBarPressed));
 }

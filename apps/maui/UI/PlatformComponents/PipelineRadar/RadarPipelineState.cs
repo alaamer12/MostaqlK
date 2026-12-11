@@ -1,6 +1,7 @@
 namespace MostaqlK.UI.PlatformComponents.PipelineRadar;
 
 using System.Diagnostics;
+using MostaqlK.Types.Primitives;
 
 /// <summary>Which visual region of the radar the pointer is currently over.</summary>
 public enum RadarRegion
@@ -60,6 +61,9 @@ public enum RadarPulseKind
 }
 
 /// <summary>A short-lived expanding/fading pulse. Pooled - never allocated inside the draw loop.</summary>
+// boundary: per-frame canvas animation scalars (angle/radius/progress/duration) consumed only by
+// the radar's own drawable; typed primitives would add unwrap noise to every lerp without adding
+// a domain guarantee. Public surface of RadarPipelineState itself is fully typed.
 public sealed class RadarPulse
 {
     public RadarPulseKind Kind { get; set; }
@@ -76,6 +80,9 @@ public sealed class RadarPulse
 /// of the project inside the visualisation (never removed and recreated), so reordering and
 /// re-targeting animate from the token's *current* visual position.
 /// </summary>
+// boundary: per-frame canvas animation state (angles/radii/progress/opacity/scale) consumed only
+// by RadarPipelineState.Advance and PipelineRadarDrawable; the public entry points that feed it
+// (ProjectDiscovered/ProjectAssignedToWorker/WorkerStateChanged/Set*) are fully typed.
 public sealed class RadarProjectToken
 {
     public long ProjectId { get; set; }
@@ -123,6 +130,8 @@ public enum RadarEase
 }
 
 /// <summary>Per-worker animation state for the inner ring.</summary>
+// boundary: per-frame canvas animation scalars (intensity/breath/highlight/emphasis) consumed only
+// by the radar's own drawable and Advance loop.
 public sealed class RadarWorkerVisual
 {
     public RadarWorkerState State { get; set; } = RadarWorkerState.Idle;
@@ -151,6 +160,9 @@ public sealed class RadarWorkerVisual
 /// current-value -> target-value, which makes every animation interruptible and re-targetable
 /// (an update arriving mid-flight redirects instead of restarting or resetting).
 /// </summary>
+// boundary: read-out properties (ScannerAngle/QueueDisplayed/QueuedTokenCount/etc.) expose raw
+// doubles/ints/bools because they are canvas-frame scalars read directly by the drawable every
+// frame; the typed event-in API above is the domain boundary.
 public sealed class RadarPipelineState
 {
     /// <summary>Normalised ring radii (fraction of the dial radius).</summary>
@@ -277,16 +289,16 @@ public sealed class RadarPipelineState
     /// <summary>Scan started/stopped. Never resets the rest of the radar. (Rotation-phase
     /// re-basing lives in the host: <c>PipelineRadar.SyncRotations</c> calls
     /// <see cref="ResyncScannerEpoch"/> exactly when the compositor spin starts.)</summary>
-    public void SetScanning(bool scanning) => IsScanning = scanning;
+    public void SetScanning(PlainBool scanning) => IsScanning = scanning.Value;
 
     /// <summary>
     /// Sets the queue utilisation target. The visual value keeps travelling from wherever it is,
     /// so 20 -> 70 and then 70 -> 55 mid-flight simply redirects.
     /// </summary>
-    public void SetQueue(double utilisation, int count)
+    public void SetQueue(NonNegativeDouble utilisation, PlainInt count)
     {
-        QueueTarget = Math.Clamp(utilisation, 0, 1);
-        QueueCountTarget = Math.Max(0, count);
+        QueueTarget = Math.Clamp(utilisation.Value, 0, 1);
+        QueueCountTarget = Math.Max(0, count.Value);
     }
 
     /// <summary>
@@ -294,14 +306,14 @@ public sealed class RadarPipelineState
     /// travels into its queue slot -> the queue ring/number grow once it lands. Bursts are
     /// staggered by 50ms so simultaneous arrivals never move as one block.
     /// </summary>
-    public void ProjectDiscovered(long projectId, string title, double queueUtilisationOnArrival, int queueCountOnArrival)
+    public void ProjectDiscovered(PositiveLong projectId, PlainString title, NonNegativeDouble queueUtilisationOnArrival, NonNegativeInt queueCountOnArrival)
     {
         var angle = ScannerAngle;
         SpawnPulse(RadarPulseKind.Detection, angle, DiscoveryRadius, -1, DetectionPulseDuration);
 
         var token = RentToken();
-        token.ProjectId = projectId;
-        token.Title = title;
+        token.ProjectId = projectId.Value;
+        token.Title = title.Value;
         token.Stage = RadarTokenStage.Detected;
         token.Delay = _pendingStaggerSlots * TokenStagger;
         token.Progress = 0;
@@ -313,8 +325,8 @@ public sealed class RadarPipelineState
         token.Scale = 0.7;
         token.WorkerIndex = -1;
         token.QueueSlot = -1;
-        token.QueueTargetOnArrival = Math.Clamp(queueUtilisationOnArrival, 0, 1);
-        QueueCountTarget = Math.Max(QueueCountTarget, queueCountOnArrival - 1);
+        token.QueueTargetOnArrival = Math.Clamp(queueUtilisationOnArrival.Value, 0, 1);
+        QueueCountTarget = Math.Max(QueueCountTarget, queueCountOnArrival.Value - 1);
 
         _pendingStaggerSlots++;
         _staggerResetTimer = 0.35;
@@ -338,15 +350,15 @@ public sealed class RadarPipelineState
     /// travels to that segment. If we have no token for that project (e.g. it was recovered from the
     /// persistent backlog) the oldest queued token is used, so the queue always visibly drains.
     /// </summary>
-    public void ProjectAssignedToWorker(int workerIndex, long projectId, string title)
+    public void ProjectAssignedToWorker(NonNegativeInt workerIndex, PositiveLong projectId, PlainString title)
     {
-        if (workerIndex < 0 || workerIndex >= WorkerCount)
+        if (workerIndex.Value < 0 || workerIndex.Value >= WorkerCount)
         {
             return;
         }
 
-        var token = FindToken(projectId) ?? FindOldestQueuedToken();
-        var worker = Workers[workerIndex];
+        var token = FindToken(projectId.Value) ?? FindOldestQueuedToken();
+        var worker = Workers[workerIndex.Value];
         worker.State = RadarWorkerState.Processing;
         worker.IntensityTarget = 1;
 
@@ -357,13 +369,13 @@ public sealed class RadarPipelineState
 
         // Release any previous association and re-base the travel from the current position.
         DetachFromWorker(token);
-        token.ProjectId = projectId;
-        if (!string.IsNullOrEmpty(title))
+        token.ProjectId = projectId.Value;
+        if (!title.IsEmpty)
         {
-            token.Title = title;
+            token.Title = title.Value;
         }
 
-        token.WorkerIndex = workerIndex;
+        token.WorkerIndex = workerIndex.Value;
         token.QueueSlot = -1;
         token.Stage = RadarTokenStage.MovingToWorker;
         token.Delay = 0;
@@ -372,21 +384,21 @@ public sealed class RadarPipelineState
         token.Ease = RadarEase.InOut;
         token.FromAngle = token.Angle;
         token.FromRadius = token.Radius;
-        token.ToAngle = WorkerCenterAngle(workerIndex);
+        token.ToAngle = WorkerCenterAngle(workerIndex).Value;
         token.ToRadius = WorkerRadius;
 
         AssignQueueSlots();
     }
 
     /// <summary>Worker finished (or failed): brightness spike, completion pulse, back to idle.</summary>
-    public void WorkerStateChanged(int workerIndex, RadarWorkerState state)
+    public void WorkerStateChanged(NonNegativeInt workerIndex, RadarWorkerState state)
     {
-        if (workerIndex < 0 || workerIndex >= WorkerCount)
+        if (workerIndex.Value < 0 || workerIndex.Value >= WorkerCount)
         {
             return;
         }
 
-        var worker = Workers[workerIndex];
+        var worker = Workers[workerIndex.Value];
         var wasBusy = worker.State == RadarWorkerState.Processing;
         worker.State = state;
 
@@ -401,17 +413,17 @@ public sealed class RadarPipelineState
                 worker.IntensityTarget = 1;              // brief brightness increase
                 if (!ReducedMotion)
                 {
-                    SpawnPulse(RadarPulseKind.Completion, WorkerCenterAngle(workerIndex), WorkerRadius, workerIndex, CompletionPulseDuration);
+                    SpawnPulse(RadarPulseKind.Completion, WorkerCenterAngle(workerIndex).Value, WorkerRadius, workerIndex.Value, CompletionPulseDuration);
                 }
 
-                ExitTokensOfWorker(workerIndex);
+                ExitTokensOfWorker(workerIndex.Value);
                 break;
 
             default:
                 worker.IntensityTarget = 0;
                 if (wasBusy)
                 {
-                    ExitTokensOfWorker(workerIndex);
+                    ExitTokensOfWorker(workerIndex.Value);
                 }
 
                 break;
@@ -419,9 +431,9 @@ public sealed class RadarPipelineState
     }
 
     /// <summary>A project left the pipeline without a worker (removed/expired) - it animates out.</summary>
-    public void ProjectRemoved(long projectId)
+    public void ProjectRemoved(PositiveLong projectId)
     {
-        var token = FindToken(projectId);
+        var token = FindToken(projectId.Value);
         if (token is not null)
         {
             StartExit(token);
@@ -429,14 +441,14 @@ public sealed class RadarPipelineState
         }
     }
 
-    public void SetHover(RadarRegion region, int workerIndex)
+    public void SetHover(RadarRegion region, PlainInt workerIndex)
     {
         HoveredRegion = region;
-        HoveredWorker = region == RadarRegion.Worker ? workerIndex : -1;
+        HoveredWorker = region == RadarRegion.Worker ? workerIndex.Value : -1;
     }
 
     /// <summary>Focus mode: the chosen worker dominates, the others (and unrelated rings) quieten.</summary>
-    public void SetFocusedWorker(int workerIndex) => FocusedWorker = workerIndex;
+    public void SetFocusedWorker(PlainInt workerIndex) => FocusedWorker = workerIndex.Value;
 
     /// <summary>
     /// Pins (or releases, with <see cref="RadarRegion.None"/>) a clicked ring. Worker segments are
@@ -445,11 +457,11 @@ public sealed class RadarPipelineState
     public void SetSelectedRegion(RadarRegion region) =>
         SelectedRegion = region == RadarRegion.Worker ? RadarRegion.None : region;
 
-    public RadarProjectToken? TokenOfWorker(int workerIndex)
+    public RadarProjectToken? TokenOfWorker(PlainInt workerIndex)
     {
         foreach (var token in _tokens)
         {
-            if (token.IsActive && token.WorkerIndex == workerIndex &&
+            if (token.IsActive && token.WorkerIndex == workerIndex.Value &&
                 token.Stage is RadarTokenStage.MovingToWorker or RadarTokenStage.AtWorker)
             {
                 return token;
@@ -504,11 +516,12 @@ public sealed class RadarPipelineState
     /// Advances every animated value by <paramref name="dt"/> seconds. Returns true while the radar
     /// still has something to animate, which lets the host park the ticker when fully settled.
     /// </summary>
-    public bool Advance(double dt)
+    public PlainBool Advance(NonNegativeDouble deltaSeconds)
     {
+        var dt = deltaSeconds.Value;
         if (dt <= 0)
         {
-            return true;
+            return PlainBool.True;
         }
 
         dt = Math.Min(dt, 0.1); // clamp after a stall so nothing jumps
@@ -517,7 +530,7 @@ public sealed class RadarPipelineState
         // --- ambient / discovery ---
         AmbientPhase += dt;
         var scannerTarget = IsScanning ? 1.0 : 0.0;
-        ScannerIntensity = SmoothDamp(ScannerIntensity, scannerTarget, ref _scannerIntensityVelocity, IntensitySmoothTime, dt);
+        ScannerIntensity = SmoothDampRaw(ScannerIntensity, scannerTarget, ref _scannerIntensityVelocity, IntensitySmoothTime, dt);
         if (Math.Abs(ScannerIntensity - scannerTarget) > 0.002)
         {
             busy = true;
@@ -540,13 +553,13 @@ public sealed class RadarPipelineState
         }
 
         // --- queue ring + numeric readout (always interpolated, re-targetable) ---
-        QueueDisplayed = SmoothDamp(QueueDisplayed, QueueTarget, ref _queueVelocity, QueueSmoothTime, dt);
+        QueueDisplayed = SmoothDampRaw(QueueDisplayed, QueueTarget, ref _queueVelocity, QueueSmoothTime, dt);
         if (Math.Abs(QueueDisplayed - QueueTarget) > 0.0008)
         {
             busy = true;
         }
 
-        QueueCountDisplayed = SmoothDamp(QueueCountDisplayed, QueueCountTarget, ref _queueCountVelocity, QueueSmoothTime, dt);
+        QueueCountDisplayed = SmoothDampRaw(QueueCountDisplayed, QueueCountTarget, ref _queueCountVelocity, QueueSmoothTime, dt);
         if (Math.Abs(QueueCountDisplayed - QueueCountTarget) > 0.02)
         {
             busy = true;
@@ -556,7 +569,7 @@ public sealed class RadarPipelineState
         for (var i = 0; i < WorkerCount; i++)
         {
             var worker = Workers[i];
-            worker.Intensity = SmoothDamp(worker.Intensity, worker.IntensityTarget, ref worker.IntensityVelocity, IntensitySmoothTime, dt);
+            worker.Intensity = SmoothDampRaw(worker.Intensity, worker.IntensityTarget, ref worker.IntensityVelocity, IntensitySmoothTime, dt);
             if (Math.Abs(worker.Intensity - worker.IntensityTarget) > 0.002)
             {
                 busy = true;
@@ -575,7 +588,7 @@ public sealed class RadarPipelineState
             }
 
             worker.EmphasisTarget = EmphasisFor(i);
-            worker.Emphasis = SmoothDamp(worker.Emphasis, worker.EmphasisTarget, ref worker.EmphasisVelocity, EmphasisSmoothTime, dt);
+            worker.Emphasis = SmoothDampRaw(worker.Emphasis, worker.EmphasisTarget, ref worker.EmphasisVelocity, EmphasisSmoothTime, dt);
             if (Math.Abs(worker.Emphasis - worker.EmphasisTarget) > 0.004)
             {
                 busy = true;
@@ -592,10 +605,10 @@ public sealed class RadarPipelineState
             : (HoveredRegion != RadarRegion.None || SelectedRegion != RadarRegion.None ? 0.45 : 0);
         _connectorTarget = FocusedWorker >= 0 && !ReducedMotion ? 1 : 0;
 
-        DiscoveryEmphasis = SmoothDamp(DiscoveryEmphasis, _discoveryEmphasisTarget, ref _discoveryEmphasisVelocity, EmphasisSmoothTime, dt);
-        QueueEmphasis = SmoothDamp(QueueEmphasis, _queueEmphasisTarget, ref _queueEmphasisVelocity, EmphasisSmoothTime, dt);
-        Dimming = SmoothDamp(Dimming, _dimmingTarget, ref _dimmingVelocity, EmphasisSmoothTime, dt);
-        ConnectorReveal = SmoothDamp(ConnectorReveal, _connectorTarget, ref _connectorVelocity, 0.18, dt);
+        DiscoveryEmphasis = SmoothDampRaw(DiscoveryEmphasis, _discoveryEmphasisTarget, ref _discoveryEmphasisVelocity, EmphasisSmoothTime, dt);
+        QueueEmphasis = SmoothDampRaw(QueueEmphasis, _queueEmphasisTarget, ref _queueEmphasisVelocity, EmphasisSmoothTime, dt);
+        Dimming = SmoothDampRaw(Dimming, _dimmingTarget, ref _dimmingVelocity, EmphasisSmoothTime, dt);
+        ConnectorReveal = SmoothDampRaw(ConnectorReveal, _connectorTarget, ref _connectorVelocity, 0.18, dt);
 
         if (Math.Abs(DiscoveryEmphasis - _discoveryEmphasisTarget) > 0.004 ||
             Math.Abs(QueueEmphasis - _queueEmphasisTarget) > 0.004 ||
@@ -660,7 +673,7 @@ public sealed class RadarPipelineState
             AssignQueueSlots();
         }
 
-        return busy;
+        return PlainBool.From(busy);
     }
 
     private bool AdvanceToken(RadarProjectToken token, double dt)
@@ -688,7 +701,7 @@ public sealed class RadarPipelineState
             case RadarTokenStage.EnteringQueue:
                 {
                     token.Progress = Math.Min(1, token.Progress + (dt / token.Duration));
-                    var t = Ease(token.Ease, token.Progress);
+                    var t = Ease(token.Ease, FiniteDouble.From(PlainDouble.From(token.Progress))).Value;
                     token.Angle = LerpAngle(token.FromAngle, token.ToAngle, t);
                     token.Radius = Lerp(token.FromRadius, token.ToRadius, t);
                     token.Opacity = Math.Min(1, token.Progress * 2);
@@ -730,7 +743,7 @@ public sealed class RadarPipelineState
             case RadarTokenStage.MovingToWorker:
                 {
                     token.Progress = Math.Min(1, token.Progress + (dt / token.Duration));
-                    var t = Ease(token.Ease, token.Progress);
+                    var t = Ease(token.Ease, FiniteDouble.From(PlainDouble.From(token.Progress))).Value;
                     token.Angle = LerpAngle(token.FromAngle, token.ToAngle, t);
                     token.Radius = Lerp(token.FromRadius, token.ToRadius, t);
                     token.Opacity = 1;
@@ -763,7 +776,7 @@ public sealed class RadarPipelineState
             case RadarTokenStage.Exiting:
                 {
                     token.Progress = Math.Min(1, token.Progress + (dt / token.Duration));
-                    var t = Ease(RadarEase.Out, token.Progress);
+                    var t = Ease(RadarEase.Out, FiniteDouble.From(PlainDouble.From(token.Progress))).Value;
                     token.Radius = ReducedMotion ? token.FromRadius : Lerp(token.FromRadius, token.ToRadius, t);
                     token.Angle = LerpAngle(token.FromAngle, token.ToAngle, t);
                     token.Opacity = 1 - t;
@@ -886,7 +899,8 @@ public sealed class RadarPipelineState
         return -90 + (step * (slot + 0.5));
     }
 
-    public static double WorkerCenterAngle(int workerIndex) => -90 + (workerIndex * 120) + 60;
+    public static PlainDouble WorkerCenterAngle(PlainInt workerIndex) =>
+        PlainDouble.From(-90 + (workerIndex.Value * 120) + 60);
 
     private RadarProjectToken RentToken()
     {
@@ -963,15 +977,15 @@ public sealed class RadarPipelineState
         pulse.IsActive = true;
     }
 
-    public static double Ease(RadarEase ease, double t)
+    public static PlainDouble Ease(RadarEase ease, FiniteDouble t)
     {
-        t = Math.Clamp(t, 0, 1);
-        return ease switch
+        var tValue = Math.Clamp(t.Value, 0, 1);
+        return PlainDouble.From(ease switch
         {
-            RadarEase.Out => 1 - Math.Pow(1 - t, 3),
-            RadarEase.InOut => t < 0.5 ? 4 * t * t * t : 1 - (Math.Pow((-2 * t) + 2, 3) / 2),
-            _ => t
-        };
+            RadarEase.Out => 1 - Math.Pow(1 - tValue, 3),
+            RadarEase.InOut => tValue < 0.5 ? 4 * tValue * tValue * tValue : 1 - (Math.Pow((-2 * tValue) + 2, 3) / 2),
+            _ => tValue
+        });
     }
 
     private static double Lerp(double from, double to, double t) => from + ((to - from) * t);
@@ -997,7 +1011,15 @@ public sealed class RadarPipelineState
     /// Critically damped approach - the reason a value can be re-targeted mid-flight and still
     /// look like one smooth ease-in-out instead of a restarted animation.
     /// </summary>
-    public static double SmoothDamp(double current, double target, ref double velocity, double smoothTime, double dt)
+    public static PlainDouble SmoothDamp(PlainDouble current, PlainDouble target, ref PlainDouble velocity, NonNegativeDouble smoothTime, NonNegativeDouble dt)
+    {
+        var v = velocity.Value;
+        var result = SmoothDampRaw(current.Value, target.Value, ref v, smoothTime.Value, dt.Value);
+        velocity = PlainDouble.From(v);
+        return PlainDouble.From(result);
+    }
+
+    private static double SmoothDampRaw(double current, double target, ref double velocity, double smoothTime, double dt)
     {
         smoothTime = Math.Max(0.0001, smoothTime);
         var omega = 2.0 / smoothTime;

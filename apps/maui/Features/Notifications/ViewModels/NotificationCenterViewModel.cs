@@ -5,6 +5,7 @@ using MostaqlK.Core.Navigation;
 using MostaqlK.Features.Projects.Views;
 using MostaqlK.Models;
 using MostaqlK.Services;
+using MostaqlK.Types.Primitives;
 
 namespace MostaqlK.Features.Notifications.ViewModels;
 
@@ -18,7 +19,7 @@ public sealed partial class NotificationCenterViewModel : ObservableObject, IDis
 {
     private readonly INotificationDispatcher _notificationDispatcher;
     private readonly GlobalAppStatusService _globalStatus;
-    private bool _isInboxOpen;
+    private PlainBool _isInboxOpen;
 
     public ObservableCollection<NotificationItemViewModel> RecentNotifications { get; } = [];
 
@@ -55,10 +56,10 @@ public sealed partial class NotificationCenterViewModel : ObservableObject, IDis
     /// rebuilt when it is actually opened (the CollectionView is still in the visual tree when
     /// hidden, so repopulating it on every background notification churned native row objects).
     /// </summary>
-    public void SetInboxOpen(bool isOpen)
+    public void SetInboxOpen(PlainBool isOpen)
     {
         _isInboxOpen = isOpen;
-        if (isOpen)
+        if (_isInboxOpen.Value)
         {
             RefreshFromHistory();
         }
@@ -70,7 +71,7 @@ public sealed partial class NotificationCenterViewModel : ObservableObject, IDis
 
     private void RefreshForCurrentVisibility()
     {
-        if (_isInboxOpen)
+        if (_isInboxOpen.Value)
         {
             RefreshFromHistory();
         }
@@ -97,7 +98,7 @@ public sealed partial class NotificationCenterViewModel : ObservableObject, IDis
     {
         var active = _globalStatus.ActiveSource;
         UnreadBadgeCount = _notificationDispatcher.RecentHistory
-            .Count(project => project.Source == active && project.IsUnread);
+            .Count(project => project.Source == active && project.IsUnread.Value);
     }
 
     private void RefreshFromHistory()
@@ -145,6 +146,6 @@ public sealed partial class NotificationCenterViewModel : ObservableObject, IDis
             return;
         }
 
-        await AppRoutes.NavigateAsync(AppRoutes.ProjectDetails(item.Source, item.ProjectId));
+        await AppRoutes.NavigateAsync(AppRoutes.ProjectDetails(item.Source, item.Project.ProjectId));
     }
 }

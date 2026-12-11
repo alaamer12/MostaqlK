@@ -1,4 +1,5 @@
 using System.Reflection;
+using MostaqlK.Types.Primitives;
 
 namespace MostaqlK.UI.PlatformComponents;
 
@@ -32,7 +33,7 @@ public partial class SplitterHandle
         catch (Exception ex)
         {
             // Cursor shape is a nicety: a failed lookup must never break the resize itself.
-            MostaqlK.Services.Diagnostics.InteractionLogger.Fault("SplitterHandle.CursorShape", ex);
+            MostaqlK.Services.Diagnostics.InteractionLogger.Fault(PlainString.From("SplitterHandle.CursorShape"), ex);
         }
     }
 }

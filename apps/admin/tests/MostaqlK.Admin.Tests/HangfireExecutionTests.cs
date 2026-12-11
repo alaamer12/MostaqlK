@@ -4,6 +4,8 @@ using Microsoft.Data.Sqlite;
 using MostaqlK.Admin.Hangfire;
 using MostaqlK.Admin.Ingestion;
 using MostaqlK.Admin.Jobs;
+using MostaqlK.Types.Brands;
+using MostaqlK.Types.Primitives;
 using Xunit;
 
 namespace MostaqlK.Admin.Tests;
@@ -44,9 +46,9 @@ public sealed class HangfireExecutionTests
         }
 
         Assert.Equal("Succeeded", GetJobState(fixture.Storage, jobId));
-        Assert.Equal(1, dispatcher.CallCount);
-        Assert.Equal("pipeline:manual:restart-recovery", dispatcher.LogicalRunKey);
-        Assert.Equal("mostaql", dispatcher.Source);
+        Assert.Equal(1, dispatcher.CallCount.Value);
+        Assert.Equal("pipeline:manual:restart-recovery", dispatcher.LogicalRunKey?.Value);
+        Assert.Equal("mostaql", dispatcher.Source?.Value);
     }
 
     [Fact]
@@ -71,7 +73,7 @@ public sealed class HangfireExecutionTests
         }
 
         Assert.Equal("Succeeded", GetJobState(fixture.Storage, jobId));
-        Assert.Equal(2, job.CallCount);
+        Assert.Equal(2, job.CallCount.Value);
     }
 
     private static string GetJobState(JobStorage storage, string jobId)
@@ -84,6 +86,7 @@ public sealed class HangfireExecutionTests
 
     private sealed class InstanceActivator(object instance) : JobActivator
     {
+        // boundary: Hangfire JobActivator override signature
         public override object ActivateJob(Type jobType) =>
             jobType == instance.GetType() ? instance : Activator.CreateInstance(jobType)!;
     }
@@ -92,27 +95,27 @@ public sealed class HangfireExecutionTests
     {
         private int _callCount;
         public TaskCompletionSource Executed { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
-        public int CallCount => Volatile.Read(ref _callCount);
-        public string? LogicalRunKey { get; private set; }
-        public string? Source { get; private set; }
+        public NonNegativeInt CallCount => NonNegativeInt.From(PlainInt.From(Volatile.Read(ref _callCount)));
+        public PlainString? LogicalRunKey { get; private set; }
+        public PlainString? Source { get; private set; }
 
         public Task ExecutePipelineAsync(
-            string logicalRunKey,
-            string? source,
-            string? hangfireJobId,
+            OperationId logicalRunKey,
+            SourceId? source,
+            NonEmptyString? hangfireJobId,
             CancellationToken cancellationToken)
         {
-            LogicalRunKey = logicalRunKey;
-            Source = source;
+            LogicalRunKey = PlainString.From(logicalRunKey.ToString());
+            Source = source is { } s ? PlainString.From(s.ToString()) : null;
             Interlocked.Increment(ref _callCount);
             Executed.TrySetResult();
             return Task.CompletedTask;
         }
 
         public Task ExecuteLifecycleAsync(
-            string logicalRunKey,
-            string? source,
-            string? hangfireJobId,
+            OperationId logicalRunKey,
+            SourceId? source,
+            NonEmptyString? hangfireJobId,
             CancellationToken cancellationToken) =>
             throw new NotSupportedException();
     }
@@ -121,7 +124,7 @@ public sealed class HangfireExecutionTests
     {
         private int _callCount;
         public TaskCompletionSource Succeeded { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
-        public int CallCount => Volatile.Read(ref _callCount);
+        public NonNegativeInt CallCount => NonNegativeInt.From(PlainInt.From(Volatile.Read(ref _callCount)));
 
         [AutomaticRetry(Attempts = 1, DelaysInSeconds = [1])]
         [Queue("maintenance")]
@@ -144,7 +147,7 @@ public sealed class HangfireExecutionTests
             Root = Path.Combine(Path.GetTempPath(), "mostaqlk-hangfire-execution-" + Guid.NewGuid().ToString("N"));
             Directory.CreateDirectory(Root);
             Storage = HangfireStorageFactory.CreateStorage(
-                Path.Combine(Root, "hangfire.db"),
+                FilePathBrand.From(PlainString.From(Path.Combine(Root, "hangfire.db"))),
                 new SQLiteStorageOptions { QueuePollInterval = TimeSpan.FromMilliseconds(50) });
             ServerOptions = new BackgroundJobServerOptions
             {
@@ -157,6 +160,7 @@ public sealed class HangfireExecutionTests
             };
         }
 
+        // boundary: file-system path consumed by System.IO APIs
         public string Root { get; }
         public SQLiteStorage Storage { get; }
         public BackgroundJobServerOptions ServerOptions { get; }

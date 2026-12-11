@@ -1,4 +1,5 @@
 using MostaqlK.Admin.Configuration;
+using MostaqlK.Types.Primitives;
 
 namespace MostaqlK.Admin.Ingestion;
 
@@ -8,7 +9,7 @@ public sealed class IngestionBackgroundService(
     AdminOptions options,
     ILogger<IngestionBackgroundService> logger) : BackgroundService
 {
-    private const int BatchSize = 32;
+    private static readonly PositiveInt BatchSize = PositiveInt.From(PlainInt.From(32));
     private readonly List<Task> _workers = [];
     private CancellationTokenSource? _stopping;
     private int _stopRequested;
@@ -70,7 +71,7 @@ public sealed class IngestionBackgroundService(
             try
             {
                 var processed = await processor.ProcessBatchAsync(BatchSize, cancellationToken);
-                if (processed > 0)
+                if (processed.Value > 0)
                 {
                     continue;
                 }

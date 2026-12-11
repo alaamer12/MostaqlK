@@ -41,6 +41,7 @@
     private LoginModel FormModel => Model ??= new LoginModel();
 
     [SupplyParameterFromQuery]
+    // boundary: Blazor edge — [Parameter]/[SupplyParameterFromQuery]/[JSInvokable]/EditForm signatures are raw CLR by framework contract.
     public string? ReturnUrl { get; set; }
 
     protected override void OnInitialized()
@@ -57,7 +58,7 @@
         {
             var model = FormModel;
             var remoteIpAddress = HttpContextAccessor.HttpContext?.Connection.RemoteIpAddress?.ToString();
-            if (!Throttle.TryAcquire(remoteIpAddress, model.Email, out var retryAfter))
+            if (!Throttle.TryAcquire(PlainString.From(remoteIpAddress), PlainString.From(model.Email), out var retryAfter).Value)
             {
                 _error = "Too many sign-in attempts. Try again shortly.";
                 if (HttpContextAccessor.HttpContext is { } httpContext && !httpContext.Response.HasStarted)
@@ -74,7 +75,7 @@
             var result = await SignInManager.PasswordSignInAsync(model.Email, model.Password, isPersistent: false, lockoutOnFailure: true);
             if (result.Succeeded)
             {
-                Throttle.Reset(remoteIpAddress, model.Email);
+                Throttle.Reset(PlainString.From(remoteIpAddress), PlainString.From(model.Email));
                 var returnUrl = ResolveReturnUrl(_returnUrl);
                 if (HttpContextAccessor.HttpContext is { } httpContext && !httpContext.Response.HasStarted)
                 {
@@ -106,6 +107,7 @@
             ? returnUrl!
             : "/admin/overview";
 
+    // boundary: Blazor edge — [Parameter]/[SupplyParameterFromQuery]/[JSInvokable]/EditForm signatures are raw CLR by framework contract.
     public static bool IsLocalReturnUrl(string? returnUrl, Uri baseUri)
     {
         if (!baseUri.IsAbsoluteUri ||
@@ -130,7 +132,9 @@
 
     public sealed class LoginModel
     {
+        // boundary: Blazor edge — [Parameter]/[SupplyParameterFromQuery]/[JSInvokable]/EditForm signatures are raw CLR by framework contract.
         public string Email { get; set; } = string.Empty;
+        // boundary: Blazor edge — [Parameter]/[SupplyParameterFromQuery]/[JSInvokable]/EditForm signatures are raw CLR by framework contract.
         public string Password { get; set; } = string.Empty;
     }
 }

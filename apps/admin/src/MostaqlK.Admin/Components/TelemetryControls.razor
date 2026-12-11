@@ -11,13 +11,13 @@
             <h2 id="pipeline-controls-title">Pipeline controls</h2>
             <p>Commands use the real per-source coordinator. Success means the operation was accepted, not that a poll completed.</p>
         </div>
-        <span class="status-badge @(_status?.IsRunning == true ? "ok" : "warning")">@(_status?.IsRunning == true ? "Running" : "Paused or unavailable")</span>
+        <span class="status-badge @(_status?.IsRunning.Value == true ? "ok" : "warning")">@(_status?.IsRunning.Value == true ? "Running" : "Paused or unavailable")</span>
     </div>
 
     <div class="filter-controls">
         <label class="filter-field">
             <span>Poll target</span>
-            <select value="@_selectedSource" @onchange="SelectedSourceChanged">
+            <select value="@(_selectedSource?.ToString() ?? string.Empty)" @onchange="SelectedSourceChanged">
                 @foreach (var source in _sources)
                 {
                     <option value="@source.Id.ToString()">@source.DisplayNameLatin</option>
@@ -28,8 +28,8 @@
             <AdminIcon Name="play" Class="icon-14" /> @(_busyCommand == "run" ? "Requesting poll…" : "Run poll now")
         </button>
         <button type="button" class="button soft" disabled="@(!CanToggle || _status is null)" aria-describedby="pipeline-command-scope" @onclick="ToggleRunningAsync">
-            <AdminIcon Name="@(_status?.IsRunning == true ? "pause" : "play")" Class="icon-14" />
-            @(_busyCommand == "toggle" ? "Saving…" : _status?.IsRunning == true ? "Pause pipeline globally" : "Resume pipeline globally")
+            <AdminIcon Name="@(_status?.IsRunning.Value == true ? "pause" : "play")" Class="icon-14" />
+            @(_busyCommand == "toggle" ? "Saving…" : _status?.IsRunning.Value == true ? "Pause pipeline globally" : "Resume pipeline globally")
         </button>
         <button type="button" class="button soft" disabled="@_loading" aria-describedby="pipeline-command-scope" @onclick="LoadStatusAsync">
             <AdminIcon Name="refresh-cw" Class="icon-14" /> Refresh status
@@ -61,8 +61,8 @@
         <div class="metric-grid telemetry-metrics">
             <article class="metric-card"><div class="metric-label-row"><h3>Queue depth</h3></div><div class="metric-value" dir="auto">@_status.QueueDepth</div><div class="metric-footer"><span>Across @_status.Sources.Count sources</span></div></article>
             <article class="metric-card"><div class="metric-label-row"><h3>Active workers</h3></div><div class="metric-value" dir="auto">@_status.ActiveWorkers / @_status.ConfiguredWorkers</div><div class="metric-footer"><span>Configured capacity</span></div></article>
-            <article class="metric-card"><div class="metric-label-row"><h3>Request rate</h3></div><div class="metric-value" dir="auto">@_status.RequestsPerMinute.ToString("F1")</div><div class="metric-footer"><span>Requests per minute</span></div></article>
-            <article class="metric-card"><div class="metric-label-row"><h3>Last success</h3></div><div class="metric-value small" dir="auto">@(_status.LastSuccessUtc.Utc() ?? "Not recorded")</div><div class="metric-footer"><span>@(_status.LastErrorCode ?? "No error code recorded")</span></div></article>
+            <article class="metric-card"><div class="metric-label-row"><h3>Request rate</h3></div><div class="metric-value" dir="auto">@_status.RequestsPerMinute.Value.ToString("F1")</div><div class="metric-footer"><span>Requests per minute</span></div></article>
+            <article class="metric-card"><div class="metric-label-row"><h3>Last success</h3></div><div class="metric-value small" dir="auto">@(_status.LastSuccessUtc.Utc()?.Value ?? "Not recorded")</div><div class="metric-footer"><span>@(_status.LastErrorCode?.ToString() ?? "No error code recorded")</span></div></article>
         </div>
 
         <div class="table-scroll" tabindex="0" role="region" aria-label="Source pipeline status">
@@ -74,13 +74,13 @@
                     {
                         <tr>
                             <th scope="row" dir="auto">@source.Source</th>
-                            <td><label class="switch-label"><input type="checkbox" checked="@source.Enabled" disabled="@(_busyCommand is not null)" @onchange="(e => SetSourceEnabledAsync(source.Source, e.Value is true))" /><span>@(source.Enabled ? "Enabled" : "Disabled")</span></label></td>
-                            <td>@(source.IsPolling ? "Polling" : "Idle")</td>
+                            <td><label class="switch-label"><input type="checkbox" checked="@source.Enabled.Value" disabled="@(_busyCommand is not null)" @onchange="(e => SetSourceEnabledAsync(source.Source, e.Value is true))" /><span>@(source.Enabled.Value ? "Enabled" : "Disabled")</span></label></td>
+                            <td>@(source.IsPolling.Value ? "Polling" : "Idle")</td>
                             <td>@source.QueueDepth</td>
                             <td>@source.ActiveWorkers</td>
-                            <td>@source.RequestsPerMinute.ToString("F1")</td>
-                            <td>@(source.LastScanUtc.Utc() ?? "Not recorded")</td>
-                            <td dir="auto">@(source.LastErrorCode ?? "—")</td>
+                            <td>@source.RequestsPerMinute.Value.ToString("F1")</td>
+                            <td>@(source.LastScanUtc.Utc()?.Value ?? "Not recorded")</td>
+                            <td dir="auto">@(source.LastErrorCode?.ToString() ?? "—")</td>
                         </tr>
                     }
                 </tbody>
@@ -96,7 +96,7 @@
 
 @code {
     private PipelineStatus? _status;
-    private string? _selectedSource;
+    private SourceId? _selectedSource;
     private string? _error;
     private string? _operationMessage;
     private string? _busyCommand;
@@ -107,20 +107,20 @@
     [Inject] private IPipelineCoordinator Coordinator { get; set; } = default!;
     [Inject] private SourceRegistry SourceRegistry { get; set; } = default!;
 
-    private bool CanRun => !_loading && _busyCommand is null && !string.IsNullOrWhiteSpace(_selectedSource);
+    private bool CanRun => !_loading && _busyCommand is null && _selectedSource is not null;
     private bool CanToggle => !_loading && _busyCommand is null;
 
     protected override void OnInitialized()
     {
         _sources = SourceRegistry.All;
-        _selectedSource = Shell.Source ?? _sources.FirstOrDefault()?.Id.ToString();
+        _selectedSource = Shell.Source ?? _sources.FirstOrDefault()?.Id;
         Shell.RefreshRequested += OnRefreshRequested;
         Shell.SourceChanged += OnSourceChanged;
     }
 
     private void OnSourceChanged()
     {
-        _selectedSource = Shell.Source ?? _sources.FirstOrDefault()?.Id.ToString();
+        _selectedSource = Shell.Source ?? _sources.FirstOrDefault()?.Id;
         _operationMessage = null;
         InvokeAsync(StateHasChanged);
     }
@@ -141,7 +141,10 @@
 
     private Task SelectedSourceChanged(ChangeEventArgs args)
     {
-        _selectedSource = args.Value?.ToString();
+        var raw = args.Value?.ToString();
+        _selectedSource = !string.IsNullOrWhiteSpace(raw) && SourceId.TryFrom(PlainString.From(raw), out var sourceId)
+            ? sourceId
+            : null;
         _operationMessage = null;
         return Task.CompletedTask;
     }
@@ -153,25 +156,25 @@
         try
         {
             var result = await Coordinator.GetStatusAsync();
-            if (result.IsError)
+            if (result.IsError.Value)
             {
-                InteractionLogger.Failure(nameof(TelemetryControls), result.Error);
-                _error = string.IsNullOrWhiteSpace(result.Error.ExternalMessage)
+                InteractionLogger.Failure(PlainString.From(nameof(TelemetryControls)), result.Error);
+                _error = string.IsNullOrWhiteSpace(result.Error.ExternalMessage.Value)
                     ? $"Pipeline status failed ({result.Error.Code})."
-                    : result.Error.ExternalMessage;
+                    : result.Error.ExternalMessage.Value;
             }
             else
             {
                 _status = result.Value;
-                if (string.IsNullOrWhiteSpace(_selectedSource))
+                if (_selectedSource is null)
                 {
-                    _selectedSource = _status.Sources.FirstOrDefault()?.Source ?? _sources.FirstOrDefault()?.Id.ToString();
+                    _selectedSource = _status.Sources.FirstOrDefault()?.Source ?? _sources.FirstOrDefault()?.Id;
                 }
             }
         }
         catch (Exception ex)
         {
-            InteractionLogger.Fault(nameof(TelemetryControls), ex);
+            InteractionLogger.Fault(PlainString.From(nameof(TelemetryControls)), ex);
             _error = "Pipeline status could not be loaded. Retry the status request.";
         }
         finally
@@ -183,24 +186,24 @@
 
     private async Task RunNowAsync()
     {
-        if (!CanRun || _selectedSource is null)
+        if (!CanRun || _selectedSource is not { } selected)
         {
             return;
         }
 
         await ExecuteCommandAsync("run", async () =>
         {
-            var result = await Coordinator.RunNowAsync(_selectedSource);
-            if (result.IsError)
+            var result = await Coordinator.RunNowAsync(selected);
+            if (result.IsError.Value)
             {
-                InteractionLogger.Failure(nameof(TelemetryControls), result.Error);
-                _error = string.IsNullOrWhiteSpace(result.Error.ExternalMessage)
+                InteractionLogger.Failure(PlainString.From(nameof(TelemetryControls)), result.Error);
+                _error = string.IsNullOrWhiteSpace(result.Error.ExternalMessage.Value)
                     ? $"Poll request failed ({result.Error.Code})."
-                    : result.Error.ExternalMessage;
+                    : result.Error.ExternalMessage.Value;
                 return;
             }
 
-            _operationMessage = $"Poll request accepted for {_selectedSource}. Operation {result.Value.OperationId} is {result.Value.Status}.";
+            _operationMessage = $"Poll request accepted for {selected}. Operation {result.Value.OperationId} is {result.Value.Status.ToWire()}.";
             await LoadStatusAsync();
         });
     }
@@ -212,16 +215,16 @@
             return;
         }
 
-        var target = !_status.IsRunning;
+        var target = !_status.IsRunning.Value;
         await ExecuteCommandAsync("toggle", async () =>
         {
-            var result = await Coordinator.SetRunningAsync(target);
-            if (result.IsError)
+            var result = await Coordinator.SetRunningAsync(PlainBool.From(target));
+            if (result.IsError.Value)
             {
-                InteractionLogger.Failure(nameof(TelemetryControls), result.Error);
-                _error = string.IsNullOrWhiteSpace(result.Error.ExternalMessage)
+                InteractionLogger.Failure(PlainString.From(nameof(TelemetryControls)), result.Error);
+                _error = string.IsNullOrWhiteSpace(result.Error.ExternalMessage.Value)
                     ? $"Pipeline update failed ({result.Error.Code})."
-                    : result.Error.ExternalMessage;
+                    : result.Error.ExternalMessage.Value;
                 return;
             }
 
@@ -230,7 +233,7 @@
         });
     }
 
-    private async Task SetSourceEnabledAsync(string source, bool enabled)
+    private async Task SetSourceEnabledAsync(SourceId source, bool enabled)
     {
         if (_busyCommand is not null)
         {
@@ -239,13 +242,13 @@
 
         await ExecuteCommandAsync($"source:{source}", async () =>
         {
-            var result = await Coordinator.SetSourceEnabledAsync(source, enabled);
-            if (result.IsError)
+            var result = await Coordinator.SetSourceEnabledAsync(source, PlainBool.From(enabled));
+            if (result.IsError.Value)
             {
-                InteractionLogger.Failure(nameof(TelemetryControls), result.Error);
-                _error = string.IsNullOrWhiteSpace(result.Error.ExternalMessage)
+                InteractionLogger.Failure(PlainString.From(nameof(TelemetryControls)), result.Error);
+                _error = string.IsNullOrWhiteSpace(result.Error.ExternalMessage.Value)
                     ? $"Source update failed ({result.Error.Code})."
-                    : result.Error.ExternalMessage;
+                    : result.Error.ExternalMessage.Value;
                 return;
             }
 
@@ -266,7 +269,7 @@
         }
         catch (Exception ex)
         {
-            InteractionLogger.Fault(nameof(TelemetryControls), ex);
+            InteractionLogger.Fault(PlainString.From(nameof(TelemetryControls)), ex);
             _error = "The pipeline command failed unexpectedly. Retry the command.";
         }
         finally

@@ -1,8 +1,11 @@
+using System.Text.Json;
+using System.Text.Json.Serialization;
 using MostaqlK.Types.Primitives;
 
 namespace MostaqlK.Types.Brands;
 
 /// <summary>Canonical Admin analytics observation cohort filter.</summary>
+[JsonConverter(typeof(AnalyticsCohortJsonConverter))]
 public enum AnalyticsCohort
 {
     /// <summary>All observed projects regardless of window.</summary>
@@ -40,4 +43,18 @@ public static class AnalyticsCohortExtensions
     /// <summary>Parses <paramref name="raw"/> via <see cref="EnumPrimitives.TryParseOrDefault{TEnum}"/>.</summary>
     public static AnalyticsCohort ParseOrDefault(PlainString raw, AnalyticsCohort fallback = AnalyticsCohort.All) =>
         EnumPrimitives.TryParseOrDefault(raw, fallback, ignoreCase: true);
+}
+
+internal sealed class AnalyticsCohortJsonConverter : CanonicalBrandJsonConverter<AnalyticsCohort>
+{
+    protected override AnalyticsCohort ParseFromJson(PlainString raw) =>
+        (LowercaseString.TryFromNormalized(PlainString.From(raw.Value.Trim()), out LowercaseString normalized) ? normalized.Value : string.Empty) switch
+        {
+            "all" => AnalyticsCohort.All,
+            "observed14" or "observed_14" => AnalyticsCohort.Observed14,
+            "observed21" or "observed_21" => AnalyticsCohort.Observed21,
+            _ => throw new JsonException($"Invalid AnalyticsCohort '{raw}'."),
+        };
+
+    protected override PlainString ToWire(AnalyticsCohort value) => value.ToWire();
 }

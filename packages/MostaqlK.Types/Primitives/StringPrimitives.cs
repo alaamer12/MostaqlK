@@ -21,11 +21,35 @@ public readonly record struct PlainString
     /// <summary>Wraps a nullable raw <see langword="string"/> at a system boundary.</summary>
     public static PlainString From(string? value) => new(value);
 
+    /// <summary>True when underlying text has zero characters.</summary>
+    public bool IsEmpty => string.IsNullOrEmpty(Value);
+
+    /// <summary>True when underlying text is empty or contains only whitespace.</summary>
+    public bool IsNullOrWhiteSpace => string.IsNullOrWhiteSpace(Value);
+
+    /// <summary>Character length of the underlying string (<c>0</c> for null/empty).</summary>
+    public int Length => (Value ?? string.Empty).Length;
+
     /// <summary>Returns a <see cref="PlainString"/> with leading and trailing whitespace removed.</summary>
     public PlainString Trim() => new((Value ?? string.Empty).Trim());
 
     /// <summary>Converts to a <see cref="NonEmptyString"/> when non-blank, otherwise fails.</summary>
     public bool TryToNonEmpty(out NonEmptyString result) => NonEmptyString.TryFrom(this, out result);
+
+    /// <summary>Exact ordinal comparison against <paramref name="other"/>.</summary>
+    public bool EqualsOrdinal(PlainString other) =>
+        string.Equals(Value ?? string.Empty, other.Value ?? string.Empty, StringComparison.Ordinal);
+
+    /// <summary>Case-insensitive ordinal comparison against <paramref name="other"/>.</summary>
+    public bool EqualsOrdinalIgnoreCase(PlainString other) =>
+        string.Equals(Value ?? string.Empty, other.Value ?? string.Empty, StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>Joins a sequence of <see cref="PlainString"/> values with <paramref name="separator"/>.</summary>
+    public static PlainString Join(PlainString separator, IEnumerable<PlainString> values)
+    {
+        ArgumentNullException.ThrowIfNull(values);
+        return new(string.Join(separator.ToString(), values.Select(static v => v.ToString())));
+    }
 
     /// <inheritdoc />
     public override string ToString() => Value ?? string.Empty;

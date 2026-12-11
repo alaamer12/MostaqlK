@@ -1,4 +1,5 @@
 using MostaqlK.Services.Diagnostics;
+using MostaqlK.Types.Primitives;
 namespace MostaqlK.UI.PlatformComponents.ContentSettle;
 
 /// <summary>
@@ -159,7 +160,7 @@ public static partial class ContentSettle
     /// </summary>
     private static DateTime _lastProbeUtc = DateTime.MinValue;
 
-    public static void Probe(CollectionView? feed, string tag = "A")
+    public static void Probe(CollectionView? feed, PlainString? tag = null)
     {
         if (!FeedTrace.Enabled)
         {
@@ -182,7 +183,7 @@ public static partial class ContentSettle
         {
             if (feed is not null)
             {
-                ProbeFeed(feed, tag);
+                ProbeFeed(feed, tag?.Value ?? "A");
             }
         }
         catch

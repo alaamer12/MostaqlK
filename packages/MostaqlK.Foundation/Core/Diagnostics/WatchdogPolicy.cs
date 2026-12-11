@@ -1,4 +1,6 @@
 using MostaqlK.Core.Platform;
+using MostaqlK.Types.Brands;
+using MostaqlK.Types.Primitives;
 
 namespace MostaqlK.Core.Diagnostics;
 
@@ -17,16 +19,16 @@ namespace MostaqlK.Core.Diagnostics;
 public static class WatchdogPolicy
 {
     /// <summary>Argument that turns a <c>MostaqlK.exe</c> process into the supervisor: <c>--watchdog &lt;pid&gt;</c>.</summary>
-    public const string WatchdogArg = "--watchdog";
+    public static readonly NonEmptyString WatchdogArg = NonEmptyString.From(PlainString.From("--watchdog"));
 
     /// <summary>Passed to an app instance that was (re)launched by the supervisor, so it does not spawn a second one.</summary>
-    public const string SupervisedArg = "--supervised";
+    public static readonly NonEmptyString SupervisedArg = NonEmptyString.From(PlainString.From("--supervised"));
 
     /// <summary>Set to <c>1</c> to disable the supervisor entirely (developer/debug escape hatch).</summary>
-    public const string DisableEnvVar = "MOSTAQLK_NO_WATCHDOG";
+    public static readonly NonEmptyString DisableEnvVar = NonEmptyString.From(PlainString.From("MOSTAQLK_NO_WATCHDOG"));
 
     /// <summary>Restarts allowed inside <see cref="RestartWindow"/> before the supervisor gives up (crash loop guard).</summary>
-    public const int MaxRestartsInWindow = 5;
+    public static readonly PositiveInt MaxRestartsInWindow = PositiveInt.From(PlainInt.From(5));
 
     /// <summary>Sliding window used by the crash-loop guard.</summary>
     public static readonly TimeSpan RestartWindow = TimeSpan.FromMinutes(30);
@@ -35,20 +37,21 @@ public static class WatchdogPolicy
     public static readonly TimeSpan RelaunchDelay = TimeSpan.FromSeconds(4);
 
     /// <summary>Name of the per-process manual-reset event the app signals when it is exiting on purpose.</summary>
-    public static string CleanExitEventName(int processId) => $@"Local\{ChannelIdentity.AppName}.App.CleanExit.{processId}";
+    public static NonEmptyString CleanExitEventName(PositiveInt processId) =>
+        NonEmptyString.From(PlainString.From($@"Local\{ChannelIdentity.AppName}.App.CleanExit.{processId.Value}"));
 
     /// <summary>
     /// Parses <c>--watchdog &lt;pid&gt;</c>. Returns <c>false</c> when this process is not a supervisor.
     /// </summary>
-    public static bool TryParseWatchdogArgs(IReadOnlyList<string> args, out int targetPid)
+    public static bool TryParseWatchdogArgs(IReadOnlyList<PlainString> args, out PositiveInt targetPid)
     {
-        targetPid = 0;
+        targetPid = default;
         for (var i = 0; i < args.Count - 1; i++)
         {
-            if (string.Equals(args[i], WatchdogArg, StringComparison.OrdinalIgnoreCase) &&
-                int.TryParse(args[i + 1], out var pid) && pid > 0)
+            if (args[i].EqualsOrdinalIgnoreCase(WatchdogArg) &&
+                int.TryParse(args[i + 1].Value, out var pid) &&
+                PositiveInt.TryFrom(PlainInt.From(pid), out targetPid))
             {
-                targetPid = pid;
                 return true;
             }
         }
@@ -57,16 +60,17 @@ public static class WatchdogPolicy
     }
 
     /// <summary>True when this app instance was launched by the supervisor (so it must not spawn another one).</summary>
-    public static bool IsSupervised(IReadOnlyList<string> args) =>
-        args.Any(a => string.Equals(a, SupervisedArg, StringComparison.OrdinalIgnoreCase));
+    public static PlainBool IsSupervised(IReadOnlyList<PlainString> args) =>
+        PlainBool.From(args.Any(a => a.EqualsOrdinalIgnoreCase(SupervisedArg)));
 
     /// <summary>
     /// Whether the primary app instance should spawn a supervisor for itself.
     /// </summary>
-    public static bool ShouldSpawnWatchdog(IReadOnlyList<string> args, bool isDebuggerAttached, string? disableEnvValue) =>
-        !isDebuggerAttached &&
-        !IsSupervised(args) &&
-        !string.Equals(disableEnvValue?.Trim(), "1", StringComparison.Ordinal);
+    public static PlainBool ShouldSpawnWatchdog(IReadOnlyList<PlainString> args, PlainBool isDebuggerAttached, PlainString? disableEnvValue) =>
+        PlainBool.From(
+            !isDebuggerAttached.Value &&
+            !IsSupervised(args).Value &&
+            !(disableEnvValue?.Trim().EqualsOrdinal(PlainString.From("1")) ?? false));
 
     /// <summary>
     /// Decides what the supervisor does once the watched process has exited.
@@ -76,23 +80,24 @@ public static class WatchdogPolicy
     /// <param name="recentRestartsUtc">Timestamps of relaunches this supervisor already performed.</param>
     /// <param name="nowUtc">Current time.</param>
     public static WatchdogDecision Decide(
-        bool cleanExitSignaled,
-        bool isSystemShuttingDown,
-        IReadOnlyCollection<DateTime> recentRestartsUtc,
-        DateTime nowUtc)
+        PlainBool cleanExitSignaled,
+        PlainBool isSystemShuttingDown,
+        IReadOnlyCollection<UtcTimestamp> recentRestartsUtc,
+        UtcTimestamp nowUtc)
     {
-        if (cleanExitSignaled)
+        if (cleanExitSignaled.Value)
         {
             return WatchdogDecision.StopCleanExit;
         }
 
-        if (isSystemShuttingDown)
+        if (isSystemShuttingDown.Value)
         {
             return WatchdogDecision.StopSystemShutdown;
         }
 
-        var inWindow = recentRestartsUtc.Count(t => nowUtc - t <= RestartWindow);
-        return inWindow >= MaxRestartsInWindow
+        var now = nowUtc.Primitive.Value;
+        var inWindow = recentRestartsUtc.Count(t => now - t.Primitive.Value <= RestartWindow);
+        return inWindow >= MaxRestartsInWindow.Value
             ? WatchdogDecision.StopCrashLoop
             : WatchdogDecision.Relaunch;
     }
@@ -100,7 +105,8 @@ public static class WatchdogPolicy
     /// <summary>
     /// Arguments for a supervisor-driven relaunch: always back to the tray, never a second supervisor.
     /// </summary>
-    public static string[] RelaunchArgs() => new[] { "--silent-start", SupervisedArg };
+    public static IReadOnlyList<NonEmptyString> RelaunchArgs() =>
+        [NonEmptyString.From(PlainString.From("--silent-start")), SupervisedArg];
 }
 
 /// <summary>Outcome of <see cref="WatchdogPolicy.Decide"/>.</summary>

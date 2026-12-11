@@ -13,7 +13,7 @@ public partial class AppShell : Shell
 
     public AppShell(StartupNavigation startup)
     {
-        MostaqlK.Services.Diagnostics.InteractionLogger.Mark("AppShell.Ctor", "A");
+        MostaqlK.Services.Diagnostics.InteractionLogger.Mark(PlainString.From("AppShell.Ctor"), PlainString.From("A"));
         _startup = startup;
         InitializeComponent();
 
@@ -34,16 +34,14 @@ public partial class AppShell : Shell
     private async void OnLoaded(object? sender, EventArgs e)
     {
         Loaded -= OnLoaded;
-        MostaqlK.Types.Brands.SourceId detailsSource = MostaqlK.Types.Brands.SourceId.TryFrom(PlainString.From(_startup.SourceId), out var parsedSource)
-            ? parsedSource
-            : MostaqlK.Types.Brands.SourceId.LegacyDefaultSource;
+        MostaqlK.Types.Brands.SourceId detailsSource = _startup.SourceId ?? MostaqlK.Types.Brands.SourceId.LegacyDefaultSource;
         var route = _startup.DefaultPage switch
         {
             StartupPage.Settings => AppRoutes.Settings,
             StartupPage.Shapes => AppRoutes.SettingsShapes,
             StartupPage.About => AppRoutes.About,
-            StartupPage.ProjectDetails => _startup.ProjectId.HasValue
-                ? AppRoutes.ProjectDetails(detailsSource, _startup.ProjectId.Value)
+            StartupPage.ProjectDetails => _startup.ProjectId is { } pid
+                ? AppRoutes.ProjectDetails(detailsSource, pid)
                 : AppRoutes.ProjectDetails(),
             // Parity-harness + rail-avatar entry for the v4 profile form.
             StartupPage.Profile => AppRoutes.Profile,
@@ -55,13 +53,14 @@ public partial class AppShell : Shell
 
 public enum StartupPage { Projects, ProjectDetails, Settings, About, Shapes, Profile }
 
-public sealed record StartupNavigation(StartupPage DefaultPage, long? ProjectId, string? SourceId = null)
+public sealed record StartupNavigation(StartupPage DefaultPage, SiteProjectId? ProjectId, SourceId? SourceId = null)
 {
+    // boundary: args are the raw OS command line (Environment.GetCommandLineArgs) at the process entry edge.
     public static StartupNavigation FromArguments(string[] args)
     {
         var page = StartupPage.Projects;
-        long? projectId = null;
-        string? sourceId = null;
+        SiteProjectId? projectId = null;
+        SourceId? sourceId = null;
         foreach (var arg in args)
         {
             if (arg.StartsWith("--default-page=", StringComparison.OrdinalIgnoreCase))
@@ -78,13 +77,16 @@ public sealed record StartupNavigation(StartupPage DefaultPage, long? ProjectId,
                     _ => StartupPage.Projects
                 };
             }
-            else if (arg.StartsWith("--project-id=", StringComparison.OrdinalIgnoreCase) && long.TryParse(arg[13..], out var id))
+            else if (arg.StartsWith("--project-id=", StringComparison.OrdinalIgnoreCase)
+                && long.TryParse(arg[13..], out var id)
+                && SiteProjectId.TryFrom(PlainLong.From(id), out var parsedProjectId))
             {
-                projectId = id;
+                projectId = parsedProjectId;
             }
-            else if (arg.StartsWith("--source-id=", StringComparison.OrdinalIgnoreCase) && arg[12..].Length > 0)
+            else if (arg.StartsWith("--source-id=", StringComparison.OrdinalIgnoreCase)
+                && MostaqlK.Types.Brands.SourceId.TryFrom(PlainString.From(arg[12..]), out var parsedSourceId))
             {
-                sourceId = arg[12..];
+                sourceId = parsedSourceId;
             }
         }
         return new StartupNavigation(page, projectId, sourceId);
@@ -94,7 +96,8 @@ public sealed record StartupNavigation(StartupPage DefaultPage, long? ProjectId,
     /// Resolves the startup <see cref="AppTheme"/>. A `--theme=light` / `--theme=dark` argument wins;
     /// otherwise the persisted dark-mode preference decides if present; if not set, defaults to matching system (<see cref="AppTheme.Unspecified"/>).
     /// </summary>
-    public static AppTheme ResolveTheme(string[] args, bool? storedIsDarkMode = null)
+    // boundary: args are the raw OS command line (Environment.GetCommandLineArgs) at the process entry edge.
+    public static AppTheme ResolveTheme(string[] args, PlainBool? storedIsDarkMode = null)
     {
         foreach (var arg in args)
         {
@@ -112,14 +115,15 @@ public sealed record StartupNavigation(StartupPage DefaultPage, long? ProjectId,
             }
         }
 
-        if (storedIsDarkMode.HasValue)
+        if (storedIsDarkMode is { } isDark)
         {
-            return storedIsDarkMode.Value ? AppTheme.Dark : AppTheme.Light;
+            return isDark.Value ? AppTheme.Dark : AppTheme.Light;
         }
 
         return AppTheme.Unspecified;
     }
 
+    // boundary: args are the raw OS command line (Environment.GetCommandLineArgs) at the process entry edge.
     public static AppTheme ResolveExplicitTheme(string[] args)
     {
         return ResolveTheme(args, null);

@@ -65,12 +65,12 @@
         try
         {
             var result = await Maintenance.CheckHealthAndDiskAsync();
-            if (result.IsError)
+            if (result.IsError.Value)
             {
                 _healthOk = false;
-                _healthMessage = string.IsNullOrWhiteSpace(result.Error.ExternalMessage) ? $"Health check failed ({result.Error.Code})." : result.Error.ExternalMessage;
+                _healthMessage = string.IsNullOrWhiteSpace(result.Error.ExternalMessage.Value) ? $"Health check failed ({result.Error.Code})." : result.Error.ExternalMessage.Value;
             }
-            else if (!result.Value)
+            else if (!result.Value.Value)
             {
                 _healthOk = false;
                 _healthMessage = "Health check completed and reported an unhealthy dependency or disk threshold.";
@@ -78,7 +78,7 @@
             else
             {
                 _healthOk = true;
-                _healthMessage = $"Health and disk check passed at {DateTimeOffset.UtcNow.Utc()}.";
+                _healthMessage = $"Health and disk check passed at {UtcInstant.Now().Utc()}.";
                 StorageItems = await Task.Run(ReadStorage).ConfigureAwait(false);
             }
         }

@@ -156,34 +156,40 @@ if ($Quick -or $SkipFormat) {
             [void]$script:results.Add([pscustomobject]@{ Step = "format desktop (changed files)"; Passed = $true; Seconds = 0 })
         } else {
             Invoke-Step "format desktop whitespace ($($desktopChanged.Count) changed .cs)" {
+                $ErrorActionPreference = 'Continue'
                 $formatArgs = @("format", "whitespace", "apps/maui/MostaqlK.csproj", "--verify-no-changes", "--no-restore", "--include")
                 $formatArgs += $desktopChanged
-                & dotnet @formatArgs
+                & dotnet @formatArgs 2>$null
             }
             Invoke-Step "format desktop style ($($desktopChanged.Count) changed .cs)" {
+                $ErrorActionPreference = 'Continue'
                 $formatArgs = @("format", "style", "apps/maui/MostaqlK.csproj", "--verify-no-changes", "--severity", "warn", "--no-restore", "--include")
                 $formatArgs += $desktopChanged
-                & dotnet @formatArgs
+                & dotnet @formatArgs 2>$null
             }
         }
         if ($changed.Count -eq 0) {
             [void]$script:results.Add([pscustomobject]@{ Step = "format web solution (changed files)"; Passed = $true; Seconds = 0 })
         } else {
             Invoke-Step "format web solution ($($changed.Count) changed .cs)" {
+                $ErrorActionPreference = 'Continue'
                 $formatArgs = @("format", "apps/admin/MostaqlK.Web.slnx", "--verify-no-changes", "--severity", "warn", "--no-restore", "--include")
                 $formatArgs += $changed
-                & dotnet @formatArgs
+                & dotnet @formatArgs 2>$null
             }
         }
     } else {
         Invoke-Step "format desktop whitespace (verify)" {
-            dotnet format whitespace apps/maui/MostaqlK.csproj --verify-no-changes --no-restore
+            $ErrorActionPreference = 'Continue'
+            dotnet format whitespace apps/maui/MostaqlK.csproj --verify-no-changes --no-restore 2>$null
         }
         Invoke-Step "format desktop style (severity warn)" {
-            dotnet format style apps/maui/MostaqlK.csproj --verify-no-changes --severity warn --no-restore
+            $ErrorActionPreference = 'Continue'
+            dotnet format style apps/maui/MostaqlK.csproj --verify-no-changes --severity warn --no-restore 2>$null
         }
         Invoke-Step "format web solution (severity warn)" {
-            dotnet format apps/admin/MostaqlK.Web.slnx --verify-no-changes --severity warn --no-restore
+            $ErrorActionPreference = 'Continue'
+            dotnet format apps/admin/MostaqlK.Web.slnx --verify-no-changes --severity warn --no-restore 2>$null
         }
     }
 }

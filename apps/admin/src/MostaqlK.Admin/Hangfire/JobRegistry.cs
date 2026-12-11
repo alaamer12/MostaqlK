@@ -3,6 +3,8 @@ using Hangfire.Common;
 using Microsoft.Extensions.Logging;
 using MostaqlK.Admin.Jobs;
 using MostaqlK.Core.Sources;
+using MostaqlK.Types.Brands;
+using MostaqlK.Types.Primitives;
 
 namespace MostaqlK.Admin.Hangfire;
 
@@ -49,11 +51,11 @@ public static class JobRegistry
             Register(
                 $"{PipelineDispatcherKey}:{descriptor.Id.ToString()}",
                 Job.FromExpression<PipelineJobs>(job => job.PipelineDispatcher(null!, null, descriptor.Id.ToString(), CancellationToken.None), PipelineQueue),
-                cron);
+                cron.Value);
             Register(
                 $"{LifecycleRePollerDispatcherKey}:{descriptor.Id.ToString()}",
                 Job.FromExpression<PipelineJobs>(job => job.LifecycleRePollerDispatcher(null!, null, descriptor.Id.ToString(), CancellationToken.None), PipelineQueue),
-                cron);
+                cron.Value);
         }
 
         Register(
@@ -87,23 +89,23 @@ public static class JobRegistry
     /// rounded up to a divisor of their field, because <c>*/7</c> on minutes restarts on the hour and
     /// would leave a four-minute gap.
     /// </summary>
-    public static string RecurringCronFor(ISourceDescriptor descriptor)
+    public static NonEmptyString RecurringCronFor(ISourceDescriptor descriptor)
     {
         ArgumentNullException.ThrowIfNull(descriptor);
-        var seconds = descriptor.ClampPollInterval(HeartbeatSeconds);
+        var seconds = descriptor.ClampPollInterval(PollIntervalSeconds.From(PlainInt.From(HeartbeatSeconds))).Primitive.Value;
         if (seconds <= 60)
         {
-            return EveryMinuteUtcCron;
+            return NonEmptyString.From(PlainString.From(EveryMinuteUtcCron));
         }
 
         if (seconds < 3600)
         {
             var minutes = RoundUpToStep((seconds + 59) / 60, MinuteSteps);
-            return minutes >= 60 ? "0 * * * *" : $"*/{minutes} * * * *";
+            return NonEmptyString.From(PlainString.From(minutes >= 60 ? "0 * * * *" : $"*/{minutes} * * * *"));
         }
 
         var hours = RoundUpToStep((seconds + 3599) / 3600, HourSteps);
-        return hours >= 24 ? "0 0 * * *" : $"0 */{hours} * * *";
+        return NonEmptyString.From(PlainString.From(hours >= 24 ? "0 0 * * *" : $"0 */{hours} * * *"));
     }
 
     private static int RoundUpToStep(int value, IReadOnlyList<int> steps)

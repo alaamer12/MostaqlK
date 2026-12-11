@@ -11,6 +11,7 @@ using MostaqlK.Services.Diagnostics;
 using MostaqlK.Services.Pipeline;
 using MostaqlK.Services.Pipeline.WorkerPool;
 using MostaqlK.Types.Brands;
+using MostaqlK.Types.Primitives;
 using MostaqlK.UI.DesignSystem;
 using MostaqlK.UI.PlatformComponents.SettingsRow;
 
@@ -52,7 +53,7 @@ public sealed partial class SettingsViewModel : ObservableObject
     /// persisted preference (the cookie itself lives in <c>CookieStore</c>), so it is not a
     /// <c>SettingsKeys</c> member.
     /// </summary>
-    private const string SessionCookieRowKey = "session-cookie";
+    private static readonly SettingKey SessionCookieRowKey = SettingKey.From(PlainString.From("session-cookie"));
 
     private readonly IPollService _pollService;
     private readonly TokenBucketRateLimiter _rateLimiter;
@@ -69,13 +70,13 @@ public sealed partial class SettingsViewModel : ObservableObject
     private readonly SourceRegistry _registry;
     private readonly SourceContributionRegistry _contributions;
     private readonly IServiceProvider _services;
-    private bool _isLoading;
+    private PlainBool _isLoading;
 
     [ObservableProperty]
     public partial bool StartupEnabled { get; set; }
 
     /// <summary>Whether the Launch on Startup setting is supported and visible on this platform.</summary>
-    public bool IsStartupVisible => _startupService.IsSupported;
+    public bool IsStartupVisible => _startupService.IsSupported.Value;
 
     [ObservableProperty]
     public partial int PollIntervalSeconds { get; set; }
@@ -110,7 +111,7 @@ public sealed partial class SettingsViewModel : ObservableObject
     /// <summary>Tooltip body for the "الطلبات الآمنة" row's (i) affordance.</summary>
     public string SafeRequestsHintText => SafeRequests
         ? $"مُفعّل: يتم توزيع الطلبات على مدار الدقيقة بحد {RequestsPerMinute} طلب/دقيقة مع فاصل ثانية واحدة بين كل طلبين، وهو السلوك الموصى به لتجنّب الحجب من الموقع."
-        : $"مُعطّل: يُسمح بإرسال حتى {RequestsPerMinute} طلبات دفعة واحدة ثم تعبئتها من جديد بمعدل أسرع ({TokenBucketRateLimiter.FastModeRefillMultiplier:0}×)، فتُعالج القائمة أسرع بكثير لكن مع خطر أعلى للحجب.";
+        : $"مُعطّل: يُسمح بإرسال حتى {RequestsPerMinute} طلبات دفعة واحدة ثم تعبئتها من جديد بمعدل أسرع ({TokenBucketRateLimiter.FastModeRefillMultiplier.Value:0}×)، فتُعالج القائمة أسرع بكثير لكن مع خطر أعلى للحجب.";
 
     /// <summary>Helper copy under the query-params input; the source name comes from its descriptor.</summary>
     public string QueryParamsHelperText =>
@@ -128,7 +129,7 @@ public sealed partial class SettingsViewModel : ObservableObject
     {
         get
         {
-            var name = MostaqlK.Core.Sources.SourceRegistryProvider.DescriptorFor(_source)?.SessionCookieName;
+            var name = MostaqlK.Core.Sources.SourceRegistryProvider.DescriptorFor(_source)?.SessionCookieName?.Primitive.Value;
             if (string.IsNullOrEmpty(name))
             {
                 return "Cookie";
@@ -144,8 +145,8 @@ public sealed partial class SettingsViewModel : ObservableObject
     /// <summary>Full paste instruction for the cookie field.</summary>
     public string CookiePastePlaceholder => $"الصق قيمة {SessionCookieNameDisplay} هنا...";
 
-    private string SourceName => MostaqlK.Core.Sources.SourceRegistryProvider.DescriptorFor(_source)?.DisplayNameAr ?? "المصدر";
-    private string SourceNameLatin => MostaqlK.Core.Sources.SourceRegistryProvider.DescriptorFor(_source)?.DisplayNameLatin ?? SourceName;
+    private string SourceName => MostaqlK.Core.Sources.SourceRegistryProvider.DescriptorFor(_source)?.DisplayNameAr.Value ?? "المصدر";
+    private string SourceNameLatin => MostaqlK.Core.Sources.SourceRegistryProvider.DescriptorFor(_source)?.DisplayNameLatin.Value ?? SourceName;
 
     [ObservableProperty]
     public partial NotificationGroupingMode GroupingMode { get; set; }
@@ -199,10 +200,10 @@ public sealed partial class SettingsViewModel : ObservableObject
         MostaqlK.Core.Sources.SourceRegistryProvider.DescriptorFor(_source);
 
     /// <summary>Arabic platform name for the header caption "إعدادات النظام وإعدادات المنصة الحالية: …".</summary>
-    public string ActiveSourceName => ActiveDescriptor?.DisplayNameAr ?? "المنصة";
+    public string ActiveSourceName => ActiveDescriptor?.DisplayNameAr.Value ?? "المنصة";
 
     /// <summary>Single-letter rail glyph for the header caption's tile.</summary>
-    public string ActiveSourceGlyph => ActiveDescriptor?.RailGlyph ?? "•";
+    public string ActiveSourceGlyph => ActiveDescriptor?.RailGlyph.Value ?? "•";
 
     /// <summary>Baked tile icon for the header caption's tile (descriptor data; null → letter fallback).</summary>
     public Microsoft.Maui.Controls.ImageSource? ActiveSourceGlyphImage =>
@@ -245,10 +246,10 @@ public sealed partial class SettingsViewModel : ObservableObject
     public IReadOnlyList<SettingsGroupViewModel> Groups { get; private set; } = [];
 
     private ComposedSettings _composed = new([], []);
-    private readonly Dictionary<string, SettingsRowViewModel> _rowsByKey = new(StringComparer.Ordinal);
+    private readonly Dictionary<SettingKey, SettingsRowViewModel> _rowsByKey = [];
 
     /// <summary>The composed descriptor for a key, or null when this source does not show it.</summary>
-    private SettingsDescriptor? DescriptorOf(string key) => _composed.Descriptors.FirstOrDefault(d => d.Key == key);
+    private SettingsDescriptor? DescriptorOf(SettingKey key) => _composed.Descriptors.FirstOrDefault(d => d.Key == key);
 
     /// <summary>
     /// Which container a key's value lives in: the composed descriptor's <see cref="SettingsScope"/>
@@ -259,21 +260,21 @@ public sealed partial class SettingsViewModel : ObservableObject
     /// of drift (a row advertising "on all platforms" while its value sat in one platform's container)
     /// is what this seam exists to make impossible.
     /// </summary>
-    private SettingsScope ScopeOf(string key) =>
+    private SettingsScope ScopeOf(SettingKey key) =>
         DescriptorOf(key)?.Scope
         ?? (SettingsCatalog.TryGetBuiltin(key, out var builtin) ? builtin.Scope : SettingsScope.PerSource);
 
-    private T ReadSetting<T>(string key, T fallback) => _settings.ReadScoped(ScopeOf(key), _source, key, fallback);
+    private T ReadSetting<T>(SettingKey key, T fallback) => _settings.ReadScoped(ScopeOf(key), _source, key, fallback);
 
-    private void WriteSetting<T>(string key, T value) => DeferredPreferences.SetScoped(_settings, ScopeOf(key), _source, key, value);
+    private void WriteSetting<T>(SettingKey key, T value) => DeferredPreferences.SetScoped(_settings, ScopeOf(key), _source, key, value);
 
-    private bool HasStoredValue(string key) => _settings.HasValueScoped(ScopeOf(key), _source, key);
+    private PlainBool HasStoredValue(SettingKey key) => _settings.HasValueScoped(ScopeOf(key), _source, key);
 
     /// <summary>
     /// The default a setting falls back to when nothing is stored: the descriptor's literal, or the
     /// fact it points at on the source descriptor (cadence/rate), so the number exists once.
     /// </summary>
-    private int IntDefaultOf(string key, int fallback)
+    private int IntDefaultOf(SettingKey key, int fallback)
     {
         var d = DescriptorOf(key);
         if (d is null)
@@ -283,21 +284,21 @@ public sealed partial class SettingsViewModel : ObservableObject
 
         return d.DefaultFrom switch
         {
-            DefaultFact.RequestsPerMinute => ActiveDescriptor?.DefaultRequestsPerMinute ?? fallback,
-            _ => int.TryParse(d.DefaultLiteral, out var parsed) ? parsed : fallback,
+            DefaultFact.RequestsPerMinute => ActiveDescriptor?.DefaultRequestsPerMinute.Primitive.Value ?? fallback,
+            _ => int.TryParse(d.DefaultLiteral?.Value, out var parsed) ? parsed : fallback,
         };
     }
 
-    private bool BoolDefaultOf(string key, bool fallback)
+    private bool BoolDefaultOf(SettingKey key, bool fallback)
     {
         var d = DescriptorOf(key);
-        return d is null || !bool.TryParse(d.DefaultLiteral, out var parsed) ? fallback : parsed;
+        return d is null || !bool.TryParse(d.DefaultLiteral?.Value, out var parsed) ? fallback : parsed;
     }
 
-    private string StringDefaultOf(string key, string fallback)
+    private string StringDefaultOf(SettingKey key, string fallback)
     {
         var d = DescriptorOf(key);
-        return d?.DefaultLiteral ?? fallback;
+        return d?.DefaultLiteral?.Value ?? fallback;
     }
 
     private void ComposeGroups()
@@ -316,7 +317,7 @@ public sealed partial class SettingsViewModel : ObservableObject
 
         _rowsByKey.Clear();
         Groups = _composed.Descriptors
-            .GroupBy(d => d.Section)
+            .GroupBy(d => d.Section.Value)
             .Select(group =>
             {
                 // A section's Arabic caption is data too: the module that invents a section
@@ -331,7 +332,7 @@ public sealed partial class SettingsViewModel : ObservableObject
                     rows.Add(BuildRow(descriptor, isFirstInSection: rows.Count == 0));
                 }
 
-                return new SettingsGroupViewModel(header?.LabelAr ?? group.Key, rows);
+                return new SettingsGroupViewModel(PlainString.From(header?.LabelAr.Value ?? group.Key), rows);
             })
             .ToList();
 
@@ -358,7 +359,7 @@ public sealed partial class SettingsViewModel : ObservableObject
         {
             // Position facts, decided here rather than guessed by the renderer.
             ShowTopDivider = d.Shape != SettingsShape.SectionHeader && !isFirstInSection,
-            LastScanAt = d.CommandName == "last-scan" ? _globalStatus.LastScanCompletedAt : null,
+            LastScanAt = d.CommandName?.Value == "last-scan" ? _globalStatus.LastScanCompletedAt?.Primitive.Value : null,
             // The platform switcher's lines are enumerated from the registry here, so the renderer
             // never asks which platforms exist and a new source appears without touching shared code.
             PlatformItems = d.Shape == SettingsShape.PlatformSwitches ? BuildPlatformSwitchItems() : [],
@@ -383,20 +384,20 @@ public sealed partial class SettingsViewModel : ObservableObject
     /// decided by their <c>CanExecute</c> (a session exists or not), so the renderer asks no question
     /// about cookies at all.
     /// </summary>
-    private IReadOnlyDictionary<string, System.Windows.Input.ICommand>? RowCommandsOf(SettingsDescriptor d)
+    private IReadOnlyDictionary<NonEmptyString, System.Windows.Input.ICommand>? RowCommandsOf(SettingsDescriptor d)
     {
         if (d.Shape != SettingsShape.CookieEditor)
         {
             return null;
         }
 
-        return new Dictionary<string, System.Windows.Input.ICommand>(StringComparer.Ordinal)
+        return new Dictionary<NonEmptyString, System.Windows.Input.ICommand>
         {
-            ["Open"] = _cookieConnectCommand,
-            ["Close"] = CloseCookieEditorCommand,
-            ["Save"] = SaveSessionCookieCommand,
-            ["Clear"] = _cookieClearCommand,
-            ["Unlink"] = _cookieClearCommand,
+            [NonEmptyString.From(PlainString.From("Open"))] = _cookieConnectCommand,
+            [NonEmptyString.From(PlainString.From("Close"))] = CloseCookieEditorCommand,
+            [NonEmptyString.From(PlainString.From("Save"))] = SaveSessionCookieCommand,
+            [NonEmptyString.From(PlainString.From("Clear"))] = _cookieClearCommand,
+            [NonEmptyString.From(PlainString.From("Unlink"))] = _cookieClearCommand,
         };
     }
 
@@ -422,8 +423,8 @@ public sealed partial class SettingsViewModel : ObservableObject
             source,
             _registry.Get(source).DisplayNameAr,
             _enablement.IsEnabled(source),
-            IsLocked: locked is not null && locked == source,
-            AutomationId: $"Settings_PlatformSwitch_{source.ToString()}")).ToList();
+            PlainBool.From(locked is not null && locked == source),
+            PlainString.From($"Settings_PlatformSwitch_{source.ToString()}"))).ToList();
     }
 
     /// <summary>
@@ -432,14 +433,14 @@ public sealed partial class SettingsViewModel : ObservableObject
     /// turn so the locked/unlocked state repaints without swapping the visual tree from inside the
     /// toggle event that asked for it.
     /// </summary>
-    private void OnPlatformSwitchToggled(SourceId source, bool enabled)
+    private void OnPlatformSwitchToggled(SourceId source, PlainBool enabled)
     {
-        var result = _enablement.TrySetEnabled(source, MostaqlK.Types.Primitives.PlainBool.From(enabled));
+        var result = _enablement.TrySetEnabled(source, enabled);
 
-        MostaqlK.Services.Diagnostics.InteractionLogger.Mark("SettingsViewModel.PlatformSwitch", "A", new
+        MostaqlK.Services.Diagnostics.InteractionLogger.Mark(PlainString.From("SettingsViewModel.PlatformSwitch"), PlainString.From("A"), new
         {
             Source = source.ToString(),
-            enabled,
+            Enabled = enabled.Value,
             Applied = result.Applied.Value,
             ReasonKey = result.ReasonKey?.Value,
         });
@@ -453,81 +454,88 @@ public sealed partial class SettingsViewModel : ObservableObject
         MainThread.BeginInvokeOnMainThread(ComposeGroups);
     }
 
-    private object? RowValueOf(SettingsDescriptor d) => d.Key switch
+    private object? RowValueOf(SettingsDescriptor d)
     {
-        SettingsKeys.PollIntervalSeconds => PollIntervalSeconds,
-        SettingsKeys.MaxRequestsPerMinute => RequestsPerMinute,
-        SettingsKeys.MaxConcurrentDetailFetches => MaxConcurrentDetailFetches,
-        SettingsKeys.SafeRequests => SafeRequests,
-        SettingsKeys.QueryParams => QueryParams,
-        SettingsKeys.IncludeAssets => IncludeAssets,
-        SettingsKeys.NotificationGroupingEnabled => NotificationGroupingEnabled,
-        SettingsKeys.EnableSourceNotifications => SourceNotificationsEnabled,
-        SettingsKeys.GroupingMode => GroupingMode.ToString(),
-        SettingsKeys.GroupingThreshold => GroupingThreshold,
-        SettingsKeys.IsDarkMode => IsDarkMode,
-        SettingsKeys.StartupEnabled => StartupEnabled,
-        SettingsKeys.RememberLastSource => RememberLastSource,
-        SettingsKeys.CloseBehaviorRemembered => RememberCloseBehavior,
+        var key = d.Key;
+        if (key == SettingsKeys.PollIntervalSeconds) return PollIntervalSeconds;
+        if (key == SettingsKeys.MaxRequestsPerMinute) return RequestsPerMinute;
+        if (key == SettingsKeys.MaxConcurrentDetailFetches) return MaxConcurrentDetailFetches;
+        if (key == SettingsKeys.SafeRequests) return SafeRequests;
+        if (key == SettingsKeys.QueryParams) return QueryParams;
+        if (key == SettingsKeys.IncludeAssets) return IncludeAssets;
+        if (key == SettingsKeys.NotificationGroupingEnabled) return NotificationGroupingEnabled;
+        if (key == SettingsKeys.EnableSourceNotifications) return SourceNotificationsEnabled;
+        if (key == SettingsKeys.GroupingMode) return GroupingMode.ToString();
+        if (key == SettingsKeys.GroupingThreshold) return GroupingThreshold;
+        if (key == SettingsKeys.IsDarkMode) return IsDarkMode;
+        if (key == SettingsKeys.StartupEnabled) return StartupEnabled;
+        if (key == SettingsKeys.RememberLastSource) return RememberLastSource;
+        if (key == SettingsKeys.CloseBehaviorRemembered) return RememberCloseBehavior;
         // The close-behavior row's authority is the service the window-closing path reads, not the
         // repository: "ask every time" is a cleared flag rather than a stored action.
-        SettingsKeys.CloseBehaviorAction => SelectedCloseBehaviorIndex switch
+        if (key == SettingsKeys.CloseBehaviorAction)
         {
-            1 => "MinimizeToTray",
-            2 => "Exit",
-            _ => "Ask",
-        },
+            return SelectedCloseBehaviorIndex switch
+            {
+                1 => "MinimizeToTray",
+                2 => "Exit",
+                _ => "Ask",
+            };
+        }
+
         // A contributed (module-local) key: read straight through the repository with the CLR type
         // the descriptor declares — which is how a row the view-model has never heard of works.
-        _ => d.Value switch
+        return d.Value switch
         {
             SettingsValueKind.Bool => ReadSetting(d.Key, BoolDefaultOf(d.Key, false)),
             SettingsValueKind.Int => ReadSetting(d.Key, IntDefaultOf(d.Key, 0)),
             SettingsValueKind.Enum => ReadSetting(d.Key, StringDefaultOf(d.Key, string.Empty)),
             _ => ReadSetting(d.Key, StringDefaultOf(d.Key, string.Empty)),
-        },
-    };
+        };
+    }
 
     private void RowWrite(SettingsDescriptor d, object? value)
     {
-        switch (d.Key)
+        var key = d.Key;
+        if (key == SettingsKeys.PollIntervalSeconds) { PollIntervalSeconds = ToInt(value, PollIntervalSeconds); return; }
+        if (key == SettingsKeys.MaxRequestsPerMinute) { RequestsPerMinute = ToInt(value, RequestsPerMinute); return; }
+        if (key == SettingsKeys.MaxConcurrentDetailFetches) { MaxConcurrentDetailFetches = ToInt(value, MaxConcurrentDetailFetches); return; }
+        if (key == SettingsKeys.GroupingThreshold) { GroupingThreshold = ToInt(value, GroupingThreshold); return; }
+        if (key == SettingsKeys.GroupingMode)
         {
-            case SettingsKeys.PollIntervalSeconds: PollIntervalSeconds = ToInt(value, PollIntervalSeconds); return;
-            case SettingsKeys.MaxRequestsPerMinute: RequestsPerMinute = ToInt(value, RequestsPerMinute); return;
-            case SettingsKeys.MaxConcurrentDetailFetches: MaxConcurrentDetailFetches = ToInt(value, MaxConcurrentDetailFetches); return;
-            case SettingsKeys.GroupingThreshold: GroupingThreshold = ToInt(value, GroupingThreshold); return;
-            case SettingsKeys.GroupingMode:
-                if (CanonicalEnum.TryParse<NotificationGroupingMode>(value?.ToString(), out var parsedMode, ignoreCase: false))
-                {
-                    GroupingMode = parsedMode;
-                }
-                return;
-            case SettingsKeys.SafeRequests: SafeRequests = ToBool(value); return;
-            case SettingsKeys.IncludeAssets: IncludeAssets = ToBool(value); return;
-            case SettingsKeys.NotificationGroupingEnabled: NotificationGroupingEnabled = ToBool(value); return;
-            case SettingsKeys.EnableSourceNotifications: SourceNotificationsEnabled = ToBool(value); return;
-            case SettingsKeys.IsDarkMode: IsDarkMode = ToBool(value); return;
-            case SettingsKeys.StartupEnabled: StartupEnabled = ToBool(value); return;
-            case SettingsKeys.RememberLastSource: RememberLastSource = ToBool(value); return;
-            case SettingsKeys.QueryParams: QueryParams = value?.ToString() ?? string.Empty; return;
-            case SettingsKeys.CloseBehaviorRemembered: RememberCloseBehavior = ToBool(value); return;
-            case SettingsKeys.CloseBehaviorAction:
-                SelectedCloseBehaviorIndex = value?.ToString() switch
-                {
-                    "MinimizeToTray" => 1,
-                    "Exit" => 2,
-                    _ => 0,
-                };
-                return;
+            if (CanonicalEnum.TryParse<NotificationGroupingMode>(PlainString.From(value?.ToString()), out var parsedMode, ignoreCase: PlainBool.False))
+            {
+                GroupingMode = parsedMode;
+            }
+            return;
+        }
+        if (key == SettingsKeys.SafeRequests) { SafeRequests = ToBool(value); return; }
+        if (key == SettingsKeys.IncludeAssets) { IncludeAssets = ToBool(value); return; }
+        if (key == SettingsKeys.NotificationGroupingEnabled) { NotificationGroupingEnabled = ToBool(value); return; }
+        if (key == SettingsKeys.EnableSourceNotifications) { SourceNotificationsEnabled = ToBool(value); return; }
+        if (key == SettingsKeys.IsDarkMode) { IsDarkMode = ToBool(value); return; }
+        if (key == SettingsKeys.StartupEnabled) { StartupEnabled = ToBool(value); return; }
+        if (key == SettingsKeys.RememberLastSource) { RememberLastSource = ToBool(value); return; }
+        if (key == SettingsKeys.QueryParams) { QueryParams = value?.ToString() ?? string.Empty; return; }
+        if (key == SettingsKeys.CloseBehaviorRemembered) { RememberCloseBehavior = ToBool(value); return; }
+        if (key == SettingsKeys.CloseBehaviorAction)
+        {
+            SelectedCloseBehaviorIndex = value?.ToString() switch
+            {
+                "MinimizeToTray" => 1,
+                "Exit" => 2,
+                _ => 0,
+            };
+            return;
         }
 
         // Anything the view-model has no property for (a source's own contributed row, a future
         // setting) persists straight through the repository and validates through the shared
         // checker — the path every new setting takes from step 7 onward.
-        var error = SettingsValidator.Validate(d, value);
-        if (error is not null)
+        var error = SettingsValidator.Validate(d, value is null ? null : PlainString.From(value.ToString() ?? string.Empty));
+        if (error is { } message)
         {
-            SetRowError(d.Key, error);
+            SetRowError(d.Key, message);
             return;
         }
 
@@ -551,27 +559,27 @@ public sealed partial class SettingsViewModel : ObservableObject
 
     private System.Windows.Input.ICommand? RowCommandOf(SettingsDescriptor d) => d.Shape switch
     {
-        SettingsShape.ActionButton when d.CommandName == "Save" => SaveCommand,
+        SettingsShape.ActionButton when d.CommandName?.Value == "Save" => SaveCommand,
         SettingsShape.CookieEditor => UploadSessionCookieCommand,
         _ => null,
     };
 
     private string? RowValueTextOf(SettingsDescriptor d) => d.Shape switch
     {
-        SettingsShape.ReadOnlyStat when d.Key == "archive" => ArchiveCountText,
+        SettingsShape.ReadOnlyStat when d.Key.AsPlain().Value == "archive" => ArchiveCountText,
         SettingsShape.CookieEditor => SessionCookieStatusText,
         _ => null,
     };
 
-    public void SetRowError(string key, string message)
+    public void SetRowError(SettingKey key, DiagnosticMessage message)
     {
         if (_rowsByKey.TryGetValue(key, out var row))
         {
-            row.ErrorText = message;
+            row.ErrorText = message.ToString();
         }
     }
 
-    public void ClearRowError(string key)
+    public void ClearRowError(SettingKey key)
     {
         if (_rowsByKey.TryGetValue(key, out var row))
         {
@@ -639,9 +647,9 @@ public sealed partial class SettingsViewModel : ObservableObject
         // RememberCloseBehavior here must not itself trigger OnRememberCloseBehaviorChanged
         // (which would otherwise call ForgetRememberedAction() on every VM construction whenever
         // nothing is currently remembered).
-        _isLoading = true;
+        _isLoading = PlainBool.True;
         RefreshCloseBehaviorStatus();
-        _isLoading = false;
+        _isLoading = PlainBool.False;
 
         _ = LoadProjectsAddedTodayAsync();
         _ = LoadArchiveCountAsync();
@@ -736,13 +744,13 @@ public sealed partial class SettingsViewModel : ObservableObject
     /// <c>cookies.txt</c> next to the repo / an env var. A shipped build reads the cookie solely
     /// from the encrypted store, so this note must not appear there.
     /// </summary>
-    public bool ShowDevelopmentCookieNote => ActiveCookieStore.DevelopmentFallbacksEnabled;
+    public bool ShowDevelopmentCookieNote => ActiveCookieStore.DevelopmentFallbacksEnabled.Value;
 
     private void RefreshCookieStatus()
     {
-        HasSessionCookie = ActiveCookieStore.HasCookie;
-        SessionCookieStatusText = ActiveCookieStore.HasCookie
-            ? $"جلسة محفوظة ({ActiveCookieStore.CookieCount} كوكيز) - آخر تحديث {ActiveCookieStore.UpdatedAtUtc?.ToLocalTime():yyyy/MM/dd HH:mm}"
+        HasSessionCookie = ActiveCookieStore.HasCookie.Value;
+        SessionCookieStatusText = ActiveCookieStore.HasCookie.Value
+            ? $"جلسة محفوظة ({ActiveCookieStore.CookieCount.Value} كوكيز) - آخر تحديث {ActiveCookieStore.UpdatedAtUtc?.Primitive.Value.ToLocalTime():yyyy/MM/dd HH:mm}"
             : "لا توجد جلسة محفوظة. بدون ملف الجلسة لن يتمكن التطبيق من تنزيل مرفقات المشاريع.";
     }
 
@@ -755,7 +763,7 @@ public sealed partial class SettingsViewModel : ObservableObject
     [RelayCommand(CanExecute = nameof(IsCookieIdle))]
     public async Task UploadSessionCookieAsync()
     {
-        using var _ = TraceScope.Begin("UploadSessionCookieCommand");
+        using var _ = TraceScope.Begin(PlainString.From("UploadSessionCookieCommand"));
         try
         {
             var picked = await FilePicker.Default.PickAsync(new PickOptions
@@ -778,19 +786,21 @@ public sealed partial class SettingsViewModel : ObservableObject
             // Parsing + DPAPI encryption + the SQLite write take a few hundred milliseconds; keep
             // the spinner on screen for at least that long so the state change reads as a
             // deliberate step rather than a flicker.
-            var save = ActiveCookieStore.SaveFromFileContentAsync(content);
+            var save = ActiveCookieStore.SaveFromFileContentAsync(PlainString.From(content));
             await Task.WhenAll(save, Task.Delay(SpinnerMinimumVisibleMilliseconds));
-            var count = save.Result;
+            var saveResult = save.Result;
 
             IsCookieBusy = false;
 
-            if (count is null)
+            if (saveResult.IsError.Value || saveResult.Value.Value == 0)
             {
                 IsCookieError = true;
                 CookieFeedbackText = "تعذّر قراءة أي كوكيز صالحة من الملف المحدد.";
                 SetValidationError("تعذّر قراءة أي كوكيز صالحة من الملف المحدد.");
                 return;
             }
+
+            var count = saveResult.Value.Value;
 
             IsCookieSuccess = true;
             CookieFeedbackText = $"تم حفظ {count} كوكيز مُشفّرة بنجاح.";
@@ -813,7 +823,7 @@ public sealed partial class SettingsViewModel : ObservableObject
     [RelayCommand(CanExecute = nameof(IsCookieIdle))]
     public async Task ClearSessionCookieAsync()
     {
-        using var _ = TraceScope.Begin("ClearSessionCookieCommand");
+        using var _ = TraceScope.Begin(PlainString.From("ClearSessionCookieCommand"));
 
         // Destructive action — ask first. Secondary = "مسح" (proceed); Primary/dismiss = cancel.
         var nativeWindow = ConfirmationBox.TryGetActiveNativeWindow();
@@ -821,12 +831,12 @@ public sealed partial class SettingsViewModel : ObservableObject
         {
             var confirm = await ConfirmationBox.ShowAsync(
                 nativeWindow,
-                title: "مسح الجلسة",
-                message: "سيتم مسح بيانات الجلسة المخزنة. هل تريد المتابعة؟",
-                primaryText: "إلغاء",
-                secondaryText: "مسح");
+                title: PlainString.From("مسح الجلسة"),
+                message: PlainString.From("سيتم مسح بيانات الجلسة المخزنة. هل تريد المتابعة؟"),
+                primaryText: PlainString.From("إلغاء"),
+                secondaryText: PlainString.From("مسح"));
 
-            if (!confirm.IsSecondary)
+            if (!confirm.IsSecondary.Value)
             {
                 return;
             }
@@ -859,24 +869,26 @@ public sealed partial class SettingsViewModel : ObservableObject
             var content = SessionCookieInput.Trim();
             // If just a raw value or header was entered, format appropriately for saving — the
             // session cookie NAME is the source's own fact, taken from its descriptor.
-            var sessionName = MostaqlK.Core.Sources.SourceRegistryProvider.DescriptorFor(_source)?.SessionCookieName;
+            var sessionName = MostaqlK.Core.Sources.SourceRegistryProvider.DescriptorFor(_source)?.SessionCookieName?.Primitive.Value;
             if (sessionName is not null && !content.Contains(sessionName) && !content.Contains("Cookie:"))
             {
                 content = $"{sessionName}={content}";
             }
 
-            var save = ActiveCookieStore.SaveFromFileContentAsync(content);
+            var save = ActiveCookieStore.SaveFromFileContentAsync(PlainString.From(content));
             await Task.WhenAll(save, Task.Delay(SpinnerMinimumVisibleMilliseconds));
-            var count = save.Result;
+            var saveResult = save.Result;
 
             IsCookieBusy = false;
 
-            if (count is null || count == 0)
+            if (saveResult.IsError.Value || saveResult.Value.Value == 0)
             {
                 IsCookieError = true;
                 SetValidationError("تعذّر قراءة كوكي صالح من النص المدخل.");
                 return;
             }
+
+            var count = saveResult.Value.Value;
 
             IsCookieSuccess = true;
             SessionCookieInput = string.Empty;
@@ -951,7 +963,7 @@ public sealed partial class SettingsViewModel : ObservableObject
 
     partial void OnSelectedCloseBehaviorIndexChanged(int value)
     {
-        if (_isLoading)
+        if (_isLoading.Value)
         {
             return;
         }
@@ -974,7 +986,7 @@ public sealed partial class SettingsViewModel : ObservableObject
 
     partial void OnRememberCloseBehaviorChanged(bool value)
     {
-        if (_isLoading)
+        if (_isLoading.Value)
         {
             return;
         }
@@ -993,7 +1005,7 @@ public sealed partial class SettingsViewModel : ObservableObject
 
     private void LoadFromPreferences()
     {
-        _isLoading = true;
+        _isLoading = PlainBool.True;
 
         // Every fallback is the descriptor's own default (resolved through the composed catalog), so
         // an untouched install agrees with the service that consumes the value — the disagreement
@@ -1011,8 +1023,8 @@ public sealed partial class SettingsViewModel : ObservableObject
         // (or a write can fail), and IStartupService.IsStartupEnabled reads it directly, so the row
         // cannot show a state Windows will not honor. Where the platform has no startup API at all,
         // the stored preference is the only answer there is.
-        StartupEnabled = _startupService.IsSupported
-            ? _startupService.IsStartupEnabled
+        StartupEnabled = _startupService.IsSupported.Value
+            ? _startupService.IsStartupEnabled.Value
             : ReadSetting(SettingsKeys.StartupEnabled, false);
         RememberLastSource = ReadSetting(SettingsKeys.RememberLastSource, true);
         GroupingThreshold = ReadSetting(SettingsKeys.GroupingThreshold, IntDefaultOf(SettingsKeys.GroupingThreshold, 5));
@@ -1024,18 +1036,18 @@ public sealed partial class SettingsViewModel : ObservableObject
         {
             AppTheme.Dark => true,
             AppTheme.Light => false,
-            _ => HasStoredValue(SettingsKeys.IsDarkMode)
+            _ => HasStoredValue(SettingsKeys.IsDarkMode).Value
                 ? ReadSetting(SettingsKeys.IsDarkMode, false)
                 : Application.Current?.RequestedTheme == AppTheme.Dark,
         };
 
         var storedMode = ReadSetting(SettingsKeys.GroupingMode, nameof(NotificationGroupingMode.EndOfMinute));
         GroupingMode = CanonicalEnum.TryParseOrDefault(
-            storedMode,
+            PlainString.From(storedMode),
             NotificationGroupingMode.EndOfMinute,
-            ignoreCase: false);
+            ignoreCase: PlainBool.False);
 
-        _isLoading = false;
+        _isLoading = PlainBool.False;
 
         // The Picker bridges the enum as an index; refresh it once the mode is seeded so the
         // control shows the stored row on first paint (same guarded pattern as every other load).
@@ -1051,7 +1063,7 @@ public sealed partial class SettingsViewModel : ObservableObject
     private async Task LoadProjectsAddedTodayAsync()
     {
         var result = await _projectRepository.CountAddedTodayAsync(_source);
-        if (!result.IsError)
+        if (!result.IsError.Value)
         {
             _globalStatus.SetProjectsAddedToday(result.Value);
         }
@@ -1061,15 +1073,15 @@ public sealed partial class SettingsViewModel : ObservableObject
     private async Task LoadArchiveCountAsync()
     {
         var result = await _projectRepository.CountTrackedAsync(_source);
-        if (!result.IsError)
+        if (!result.IsError.Value)
         {
-            ArchiveCount = result.Value.Tracked;
+            ArchiveCount = result.Value.Tracked.Value;
         }
     }
 
     partial void OnPollIntervalSecondsChanged(int value)
     {
-        if (_isLoading)
+        if (_isLoading.Value)
         {
             return;
         }
@@ -1085,7 +1097,7 @@ public sealed partial class SettingsViewModel : ObservableObject
 
     partial void OnRequestsPerMinuteChanged(int value)
     {
-        if (_isLoading)
+        if (_isLoading.Value)
         {
             return;
         }
@@ -1101,7 +1113,7 @@ public sealed partial class SettingsViewModel : ObservableObject
 
     partial void OnMaxConcurrentDetailFetchesChanged(int value)
     {
-        if (_isLoading) return;
+        if (_isLoading.Value) return;
         if (!TryValidate(SettingsKeys.MaxConcurrentDetailFetches, value))
         {
             return;
@@ -1113,28 +1125,28 @@ public sealed partial class SettingsViewModel : ObservableObject
 
     partial void OnQueryParamsChanged(string value)
     {
-        if (_isLoading) return;
+        if (_isLoading.Value) return;
         WriteSetting(SettingsKeys.QueryParams, value ?? string.Empty);
         ApplyPollSettings();
     }
 
     partial void OnIncludeAssetsChanged(bool value)
     {
-        if (_isLoading) return;
+        if (_isLoading.Value) return;
         WriteSetting(SettingsKeys.IncludeAssets, value);
         ApplyAssetSettings();
     }
 
     partial void OnNotificationGroupingEnabledChanged(bool value)
     {
-        if (_isLoading) return;
+        if (_isLoading.Value) return;
         WriteSetting(SettingsKeys.NotificationGroupingEnabled, value);
         ApplyGroupingSettings();
     }
 
     partial void OnSafeRequestsChanged(bool value)
     {
-        if (_isLoading)
+        if (_isLoading.Value)
         {
             return;
         }
@@ -1145,19 +1157,19 @@ public sealed partial class SettingsViewModel : ObservableObject
 
     partial void OnStartupEnabledChanged(bool value)
     {
-        if (_isLoading)
+        if (_isLoading.Value)
         {
             return;
         }
 
         WriteSetting(SettingsKeys.StartupEnabled, value);
-        _startupService.SetStartupEnabled(value);
+        _startupService.SetStartupEnabled(PlainBool.From(value));
     }
 
     partial void OnGroupingModeChanged(NotificationGroupingMode value)
     {
 
-        if (_isLoading)
+        if (_isLoading.Value)
         {
             return;
         }
@@ -1168,7 +1180,7 @@ public sealed partial class SettingsViewModel : ObservableObject
 
     partial void OnGroupingThresholdChanged(int value)
     {
-        if (_isLoading)
+        if (_isLoading.Value)
         {
             return;
         }
@@ -1190,7 +1202,7 @@ public sealed partial class SettingsViewModel : ObservableObject
 
     partial void OnIsDarkModeChanged(bool value)
     {
-        if (_isLoading)
+        if (_isLoading.Value)
         {
             return;
         }
@@ -1201,7 +1213,7 @@ public sealed partial class SettingsViewModel : ObservableObject
 
     partial void OnRememberLastSourceChanged(bool value)
     {
-        if (_isLoading)
+        if (_isLoading.Value)
         {
             return;
         }
@@ -1213,7 +1225,7 @@ public sealed partial class SettingsViewModel : ObservableObject
 
     partial void OnSourceNotificationsEnabledChanged(bool value)
     {
-        if (_isLoading)
+        if (_isLoading.Value)
         {
             return;
         }
@@ -1227,38 +1239,40 @@ public sealed partial class SettingsViewModel : ObservableObject
         // The row stores the shared number; the site decides how fast it may actually be polled
         // (same clamp as StartAll, so saving a setting cannot bypass a platform's floor).
         _pollService.PollIntervalSeconds = ActiveDescriptor is { } activeDescriptor
-            ? activeDescriptor.ClampPollInterval(PollIntervalSeconds)
-            : PollIntervalSeconds;
-        _pollService.QueryParams = QueryParams;
+            ? activeDescriptor.ClampPollInterval(MostaqlK.Types.Brands.PollIntervalSeconds.From(PlainInt.From(PollIntervalSeconds)))
+            : MostaqlK.Types.Brands.PollIntervalSeconds.From(PlainInt.From(Math.Max(1, PollIntervalSeconds)));
+        _pollService.QueryParams = QueryString.From(PlainString.From(QueryParams));
 
         // The limiter derives capacity, refill and spacing from these two values itself, so the
         // numbers can no longer drift apart from the configured budget.
-        _rateLimiter.Reconfigure(RequestsPerMinute, SafeRequests);
+        _rateLimiter.Reconfigure(
+            RateLimitRpm.From(PlainInt.From(Math.Max(1, RequestsPerMinute))),
+            PlainBool.From(SafeRequests));
     }
 
     private void ApplyGroupingSettings()
     {
         _grouper.Mode = GroupingMode;
-        _grouper.Enabled = NotificationGroupingEnabled;
+        _grouper.Enabled = PlainBool.From(NotificationGroupingEnabled);
 
         if (GroupingMode == NotificationGroupingMode.AfterMinutes)
         {
-            _grouper.AfterMinutesThreshold = Math.Max(1, GroupingThreshold);
+            _grouper.AfterMinutesThreshold = PositiveInt.From(PlainInt.From(Math.Max(1, GroupingThreshold)));
         }
         else if (GroupingMode == NotificationGroupingMode.AfterCount)
         {
-            _grouper.AfterCountThreshold = Math.Max(1, GroupingThreshold);
+            _grouper.AfterCountThreshold = PositiveInt.From(PlainInt.From(Math.Max(1, GroupingThreshold)));
         }
     }
 
     private void ApplyWorkerSettings()
     {
-        _workerPool.Reconfigure(MaxConcurrentDetailFetches);
+        _workerPool.Reconfigure(PositiveInt.From(PlainInt.From(Math.Max(1, MaxConcurrentDetailFetches))));
     }
 
     private void ApplyAssetSettings()
     {
-        _enrichmentService.DownloadAssets = IncludeAssets;
+        _enrichmentService.DownloadAssets = PlainBool.From(IncludeAssets);
     }
 
     private void ApplyTheme()
@@ -1280,15 +1294,15 @@ public sealed partial class SettingsViewModel : ObservableObject
     /// offending message is shown both in the page-level banner (historic) and on the row itself
     /// (what the catalog-driven renderer uses).
     /// </summary>
-    private bool TryValidate(string key, int value)
+    private bool TryValidate(SettingKey key, int value)
     {
         var descriptor = DescriptorOf(key);
-        var error = descriptor is null ? null : SettingsValidator.Validate(descriptor, value);
+        var error = descriptor is null ? null : SettingsValidator.Validate(descriptor, PlainString.From(value.ToString()));
 
-        if (error is not null)
+        if (error is { } message)
         {
-            SetValidationError(error);
-            SetRowError(key, error);
+            SetValidationError(message.ToString());
+            SetRowError(key, message);
             return false;
         }
 
@@ -1314,7 +1328,7 @@ public sealed partial class SettingsViewModel : ObservableObject
     [RelayCommand]
     public Task SaveAsync()
     {
-        using var _ = TraceScope.Begin("SaveCommand");
+        using var _ = TraceScope.Begin(PlainString.From("SaveCommand"));
         try
         {
             // Every field already applies live on change and persists through the DEFERRED

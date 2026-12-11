@@ -24,16 +24,16 @@ public sealed partial class NotificationItemViewModel : ObservableObject
         Project = project;
     }
 
-    public long ProjectId => Project.ProjectId;
+    public long ProjectId => Project.ProjectId.Primitive.Value;
 
     public SourceId Source => Project.Source;
 
-    public string Title => Project.Title;
+    public string Title => Project.Title.ToString();
 
-    public bool IsUnread => Project.IsUnread;
+    public bool IsUnread => Project.IsUnread.Value;
 
     /// <summary>Dynamic relative time calculated from the project's discovered timestamp.</summary>
-    public string PostedRelative => ArabicRelativeTime.Since(Project.DiscoveredAt);
+    public string PostedRelative => ArabicRelativeTime.Since(Project.DiscoveredAt).Value;
 
-    public string? Url => Project.Url;
+    public string? Url => Project.Url.ToString();
 }

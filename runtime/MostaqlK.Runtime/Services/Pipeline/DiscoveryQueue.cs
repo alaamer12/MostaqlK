@@ -1,5 +1,6 @@
 using System.Threading.Channels;
 using MostaqlK.Core.Sources;
+using MostaqlK.Types.Primitives;
 
 namespace MostaqlK.Services.Pipeline;
 
@@ -18,18 +19,14 @@ namespace MostaqlK.Services.Pipeline;
 /// </summary>
 public sealed class DiscoveryQueue
 {
-    public const int DefaultCapacity = 256;
+    public static PositiveInt DefaultCapacity { get; } = PositiveInt.From(PlainInt.From(256));
 
     private readonly Channel<EnrichmentWorkItem> _channel;
 
-    public DiscoveryQueue(int capacity = DefaultCapacity)
+    public DiscoveryQueue(PositiveInt? capacity = null)
     {
-        if (capacity <= 0)
-        {
-            throw new ArgumentOutOfRangeException(nameof(capacity));
-        }
-
-        _channel = Channel.CreateBounded<EnrichmentWorkItem>(new BoundedChannelOptions(capacity)
+        var resolvedCapacity = capacity ?? DefaultCapacity;
+        _channel = Channel.CreateBounded<EnrichmentWorkItem>(new BoundedChannelOptions(resolvedCapacity.Value)
         {
             SingleReader = false,
             SingleWriter = false,
@@ -42,7 +39,7 @@ public sealed class DiscoveryQueue
     /// <see cref="MostaqlK.UI.TrayIcon.TrayIconService"/> to detect a draining backlog. Counted as
     /// items, not projects, because a project can legitimately be queued twice with different kinds.
     /// </summary>
-    public int Count => _channel.Reader.Count;
+    public NonNegativeInt Count => NonNegativeInt.From(PlainInt.From(Math.Max(0, _channel.Reader.Count)));
 
     /// <summary>
     /// Enqueue one project's detail fetch — the ordinary discovery path. Kept as an id-taking overload

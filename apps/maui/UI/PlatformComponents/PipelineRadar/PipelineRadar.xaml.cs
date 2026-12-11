@@ -3,6 +3,8 @@ using MostaqlK.Core.Diagnostics;
 using MostaqlK.Core.Formatting;
 using MostaqlK.Core.Platform;
 using MostaqlK.Services;
+using MostaqlK.Types.Brands;
+using MostaqlK.Types.Primitives;
 
 namespace MostaqlK.UI.PlatformComponents.PipelineRadar;
 
@@ -58,11 +60,11 @@ public partial class PipelineRadar : ContentView
 
     // Tweened tooltip figures, so displayed numbers never snap between two values.
     private double _queueCountShown;
-    private double _queueCountVelocity;
+    private PlainDouble _queueCountVelocity;
     private double _utilisationShown;
-    private double _utilisationVelocity;
+    private PlainDouble _utilisationVelocity;
     private double _processingSecondsShown;
-    private double _processingSecondsVelocity;
+    private PlainDouble _processingSecondsVelocity;
 
     public PipelineRadar()
     {
@@ -73,7 +75,7 @@ public partial class PipelineRadar : ContentView
         ScannerCanvas.Drawable = _scannerDrawable;
         _sweepDrawable = new SnapshotSweepDrawable(_state);
         SweepCanvas.Drawable = _sweepDrawable;
-        _state.RotationDelegatedToCompositor = CurrentPlatform.IsWindows;
+        _state.RotationDelegatedToCompositor = CurrentPlatform.IsWindows.Value;
         _state.ReducedMotion = MotionPreferences.IsReducedMotionRequested;
         ApplyTheme();
         ApplyDiameter(Diameter);
@@ -89,7 +91,7 @@ public partial class PipelineRadar : ContentView
 
     private void ApplyTheme()
     {
-        var isDark = (Application.Current?.RequestedTheme ?? AppTheme.Dark) == AppTheme.Dark;
+        var isDark = PlainBool.From((Application.Current?.RequestedTheme ?? AppTheme.Dark) == AppTheme.Dark);
         _drawable.IsDarkTheme = isDark;
         _scannerDrawable.IsDarkTheme = isDark;
         _sweepDrawable.IsDarkTheme = isDark;
@@ -160,13 +162,17 @@ public partial class PipelineRadar : ContentView
     public double DisplayedUtilisation => _state.QueueDisplayed;
 
     /// <summary>Visual state of a worker segment.</summary>
-    public RadarWorkerState WorkerStateAt(int index) =>
-        index >= 0 && index < RadarPipelineState.WorkerCount
-            ? _state.Workers[index].State
+    public RadarWorkerState WorkerStateAt(PlainInt index) =>
+        index.Value >= 0 && index.Value < RadarPipelineState.WorkerCount
+            ? _state.Workers[index.Value].State
             : RadarWorkerState.Idle;
 
     /// <summary>Title of the project token currently associated with a worker, if any.</summary>
-    public string? ProjectTitleOfWorker(int index) => _state.TokenOfWorker(index)?.Title;
+    public PlainString ProjectTitleOfWorker(PlainInt index)
+    {
+        var token = _state.TokenOfWorker(index);
+        return token is null ? PlainString.Empty : PlainString.From(token.Title);
+    }
 
     /// <summary>How many project tokens the dial is currently drawing on the queue ring.</summary>
     public int VisibleQueuedTokens => _state.QueuedTokenCount;
@@ -187,9 +193,9 @@ public partial class PipelineRadar : ContentView
     }
 
     /// <summary>Focuses a worker (or releases focus with -1) from outside the dial.</summary>
-    public void FocusWorker(int index)
+    public void FocusWorker(PlainInt index)
     {
-        if (_state.FocusedWorker == index)
+        if (_state.FocusedWorker == index.Value)
         {
             return;
         }
@@ -446,9 +452,9 @@ public partial class PipelineRadar : ContentView
         _isTicking = false;
     }
 
-    private void OnIsInBackgroundChanged(bool isInBackground) => OnMainThread(() =>
+    private void OnIsInBackgroundChanged(PlainBool isInBackground) => OnMainThread(() =>
     {
-        if (isInBackground)
+        if (isInBackground.Value)
         {
             _isTicking = false;
             // Rule 1: a looping compositor rotation is exactly a perpetual animation — it must
@@ -464,29 +470,29 @@ public partial class PipelineRadar : ContentView
 
     // ------------------------------------------------------------------ pipeline events in
 
-    private void OnProjectDiscovered(long projectId, string title) => OnMainThread(() =>
+    private void OnProjectDiscovered(InternalProjectId projectId, PlainString title) => OnMainThread(() =>
     {
         // The queue ring/number only grow once the token actually lands in the backlog, so the
         // motion explains *why* the value changed instead of the number jumping on its own.
         var capacity = Math.Max(1, QueueCapacityOrDefault);
         var arrivalCount = Math.Max(QueueCount, _state.QueuedTokenCount + 1);
-        _state.ProjectDiscovered(projectId, title, Math.Min(1.0, arrivalCount / (double)capacity), arrivalCount);
+        _state.ProjectDiscovered(projectId.Primitive, title, NonNegativeDouble.From(PlainDouble.From(Math.Min(1.0, arrivalCount / (double)capacity))), NonNegativeInt.From(PlainInt.From(arrivalCount)));
         Wake();
     });
 
-    private void OnProjectAssignedToWorker(int workerIndex, long projectId, string title) => OnMainThread(() =>
+    private void OnProjectAssignedToWorker(NonNegativeInt workerIndex, InternalProjectId projectId, PlainString title) => OnMainThread(() =>
     {
-        _state.ProjectAssignedToWorker(workerIndex, projectId, title);
+        _state.ProjectAssignedToWorker(workerIndex, projectId.Primitive, title);
         Wake();
     });
 
-    private void OnProjectRemovedFromQueue(long projectId) => OnMainThread(() =>
+    private void OnProjectRemovedFromQueue(InternalProjectId projectId) => OnMainThread(() =>
     {
-        _state.ProjectRemoved(projectId);
+        _state.ProjectRemoved(projectId.Primitive);
         Wake();
     });
 
-    private void OnWorkerStateChanged(int workerIndex, WorkerState state) => OnMainThread(() =>
+    private void OnWorkerStateChanged(NonNegativeInt workerIndex, WorkerState state) => OnMainThread(() =>
     {
         _state.WorkerStateChanged(workerIndex, state switch
         {
@@ -503,7 +509,7 @@ public partial class PipelineRadar : ContentView
     // entry point marshals onto the UI thread: the state model and the ticker are single-threaded.
     private void OnDiscoveryProgressChanged(double progress) => OnMainThread(() =>
     {
-        _state.SetScanning(progress > 0);
+        _state.SetScanning(PlainBool.From(progress > 0));
         Wake();
     });
 
@@ -511,7 +517,7 @@ public partial class PipelineRadar : ContentView
     {
         var capacity = Math.Max(1, QueueCapacityOrDefault);
         var utilisation = QueueCount > 0 ? Math.Min(1.0, QueueCount / (double)capacity) : QueuePressure;
-        _state.SetQueue(utilisation, QueueCount);
+        _state.SetQueue(NonNegativeDouble.From(PlainDouble.From(Math.Max(0, utilisation))), PlainInt.From(QueueCount));
         Wake();
     });
 
@@ -527,7 +533,7 @@ public partial class PipelineRadar : ContentView
                 continue;
             }
 
-            _state.WorkerStateChanged(i, i < busy ? RadarWorkerState.Processing : RadarWorkerState.Idle);
+            _state.WorkerStateChanged(NonNegativeInt.From(PlainInt.From(i)), i < busy ? RadarWorkerState.Processing : RadarWorkerState.Idle);
         }
 
         Wake();
@@ -539,7 +545,7 @@ public partial class PipelineRadar : ContentView
         Wake();
     });
 
-    private int QueueCapacityOrDefault => _status?.QueueCapacity > 0 ? _status.QueueCapacity : QueueCapacity;
+    private int QueueCapacityOrDefault => _status?.QueueCapacity.Value > 0 ? _status.QueueCapacity.Value : QueueCapacity;
 
     // ------------------------------------------------------------------ compositor rotation lifecycle
 
@@ -626,7 +632,7 @@ public partial class PipelineRadar : ContentView
     {
         try
         {
-            return IPlatformApplication.Current?.Services.GetService<AppLifecycleService>()?.IsInBackground == true;
+            return IPlatformApplication.Current?.Services.GetService<AppLifecycleService>()?.IsInBackground.Value == true;
         }
         catch
         {
@@ -673,11 +679,15 @@ public partial class PipelineRadar : ContentView
         var isInBackground = false;
         try
         {
-            isInBackground = IPlatformApplication.Current?.Services.GetService<AppLifecycleService>()?.IsInBackground == true;
+            isInBackground = IPlatformApplication.Current?.Services.GetService<AppLifecycleService>()?.IsInBackground.Value == true;
         }
         catch { }
 
-        if (!BackgroundCanvasPolicy.AllowWake(_isFrozen, _isTicking, Handler is not null, isInBackground))
+        if (!BackgroundCanvasPolicy.AllowWake(
+                PlainBool.From(_isFrozen),
+                PlainBool.From(_isTicking),
+                PlainBool.From(Handler is not null),
+                PlainBool.From(isInBackground)).Value)
         {
             return;
         }
@@ -698,9 +708,9 @@ public partial class PipelineRadar : ContentView
         // routed to Application.UnhandledException either - an escaping throw here would be the same
         // 0xC000027B fail-fast the guarded tickers exist to prevent. ShouldStop keeps a permanently
         // broken loop from throwing 60 times a second.
-        new Animation(_ => TickerGuard.Run(null, "PipelineRadarTicker", OnFrame))
+        new Animation(_ => TickerGuard.Run(null, NonEmptyString.From(PlainString.From("PipelineRadarTicker")), OnFrame))
             .Commit(this, TickerName, rate: 16, length: 1000,
-                    repeat: () => _isTicking && !TickerGuard.ShouldStop("PipelineRadarTicker"));
+                    repeat: () => _isTicking && !TickerGuard.ShouldStop(NonEmptyString.From(PlainString.From("PipelineRadarTicker"))).Value);
     }
 
     private void OnFrame()
@@ -708,11 +718,11 @@ public partial class PipelineRadar : ContentView
         var isInBackground = false;
         try
         {
-            isInBackground = IPlatformApplication.Current?.Services.GetService<AppLifecycleService>()?.IsInBackground == true;
+            isInBackground = IPlatformApplication.Current?.Services.GetService<AppLifecycleService>()?.IsInBackground.Value == true;
         }
         catch { }
 
-        if (!BackgroundCanvasPolicy.AllowFrame(isInBackground))
+        if (!BackgroundCanvasPolicy.AllowFrame(PlainBool.From(isInBackground)).Value)
         {
             _isTicking = false;
             SyncRotations(); // hidden/background ⇒ compositor loops stop too (rule 1)
@@ -723,7 +733,7 @@ public partial class PipelineRadar : ContentView
         var dt = now - _lastTickSeconds;
         _lastTickSeconds = now;
 
-        var busy = _state.Advance(dt);
+        var busy = _state.Advance(NonNegativeDouble.From(PlainDouble.From(dt))).Value;
         UpdateTooltipValues(dt);
         RadarCanvas.Invalidate();
         if (ScannerCanvas.IsVisible)
@@ -778,7 +788,7 @@ public partial class PipelineRadar : ContentView
     {
         _pointerRegion = RadarRegion.None;
         _pointerWorker = -1;
-        _state.SetHover(RadarRegion.None, -1);
+        _state.SetHover(RadarRegion.None, PlainInt.From(-1));
         ClearTokenHover();
         _ = HideTooltipAsync();
         HoverChanged?.Invoke(RadarRegion.None, -1);
@@ -801,7 +811,7 @@ public partial class PipelineRadar : ContentView
 
         _pointerRegion = region;
         _pointerWorker = workerIndex;
-        _state.SetHover(region, workerIndex);
+        _state.SetHover(region, PlainInt.From(workerIndex));
         HoverNearestToken(region, workerIndex);
 
         if (region == RadarRegion.None)
@@ -838,7 +848,7 @@ public partial class PipelineRadar : ContentView
         // On touch screens where hover events do not occur, update hover & tooltip on tap
         _pointerRegion = region;
         _pointerWorker = worker;
-        _state.SetHover(region, worker);
+        _state.SetHover(region, PlainInt.From(worker));
         HoverNearestToken(region, worker);
 
         if (region == RadarRegion.None)
@@ -859,16 +869,16 @@ public partial class PipelineRadar : ContentView
         if (region == RadarRegion.Worker && worker >= 0)
         {
             _state.SetSelectedRegion(RadarRegion.None);
-            _state.SetFocusedWorker(_state.FocusedWorker == worker ? -1 : worker);
+            _state.SetFocusedWorker(PlainInt.From(_state.FocusedWorker == worker ? -1 : worker));
         }
         else if (region is RadarRegion.Queue or RadarRegion.Discovery)
         {
-            _state.SetFocusedWorker(-1);
+            _state.SetFocusedWorker(PlainInt.From(-1));
             _state.SetSelectedRegion(_state.SelectedRegion == region ? RadarRegion.None : region);
         }
         else
         {
-            _state.SetFocusedWorker(-1);
+            _state.SetFocusedWorker(PlainInt.From(-1));
             _state.SetSelectedRegion(RadarRegion.None);
         }
 
@@ -1061,7 +1071,7 @@ public partial class PipelineRadar : ContentView
         }
         else if (region == RadarRegion.Worker && workerIndex >= 0 && _status is not null)
         {
-            _processingSecondsShown = _status.Workers[workerIndex].ElapsedSeconds;
+            _processingSecondsShown = _status.Workers[workerIndex].ElapsedSeconds.Value;
         }
     }
 
@@ -1073,13 +1083,13 @@ public partial class PipelineRadar : ContentView
             return;
         }
 
-        _queueCountShown = RadarPipelineState.SmoothDamp(_queueCountShown, _state.QueueCountDisplayed, ref _queueCountVelocity, 0.25, dt);
-        _utilisationShown = RadarPipelineState.SmoothDamp(_utilisationShown, _state.QueueDisplayed * 100, ref _utilisationVelocity, 0.25, dt);
+        _queueCountShown = RadarPipelineState.SmoothDamp(PlainDouble.From(_queueCountShown), PlainDouble.From(_state.QueueCountDisplayed), ref _queueCountVelocity, NonNegativeDouble.From(PlainDouble.From(0.25)), NonNegativeDouble.From(PlainDouble.From(dt))).Value;
+        _utilisationShown = RadarPipelineState.SmoothDamp(PlainDouble.From(_utilisationShown), PlainDouble.From(_state.QueueDisplayed * 100), ref _utilisationVelocity, NonNegativeDouble.From(PlainDouble.From(0.25)), NonNegativeDouble.From(PlainDouble.From(dt))).Value;
 
         if (_pointerRegion == RadarRegion.Worker && _pointerWorker >= 0 && _status is not null)
         {
             _processingSecondsShown = RadarPipelineState.SmoothDamp(
-                _processingSecondsShown, _status.Workers[_pointerWorker].ElapsedSeconds, ref _processingSecondsVelocity, 0.25, dt);
+                PlainDouble.From(_processingSecondsShown), PlainDouble.From(_status.Workers[_pointerWorker].ElapsedSeconds.Value), ref _processingSecondsVelocity, NonNegativeDouble.From(PlainDouble.From(0.25)), NonNegativeDouble.From(PlainDouble.From(dt))).Value;
         }
 
         if (ShowTooltip)
@@ -1096,9 +1106,9 @@ public partial class PipelineRadar : ContentView
                 SetTooltip(
                     "الاستكشاف",
                     _state.IsScanning ? "الحالة: جارٍ الفحص" : "الحالة: خامل",
-                    LastScanText.Labelled(_status?.LastScanCompletedAt),
-                    $"مشاريع مكتشفة: {_status?.ProjectsDiscoveredCount ?? 0}",
-                    $"فترة الفحص: {_status?.ScanIntervalSeconds ?? 0} ث",
+                    LastScanText.Labelled(_status?.LastScanCompletedAt).Value,
+                    $"مشاريع مكتشفة: {_status?.ProjectsDiscoveredCount.Value ?? 0}",
+                    $"فترة الفحص: {_status?.ScanIntervalSeconds.Primitive.Value ?? 0} ث",
                     string.Empty);
                 break;
 
@@ -1107,16 +1117,16 @@ public partial class PipelineRadar : ContentView
                     "قائمة الانتظار",
                     $"{Math.Round(_queueCountShown)} / {QueueCapacityOrDefault}",
                     $"{Math.Round(_utilisationShown)}% استخدام",
-                    $"أقدم عنصر: {Format(_status?.OldestQueuedItemSeconds ?? 0)} ث",
-                    $"متوسط الانتظار: {Format(_status?.AverageQueueWaitSeconds ?? 0)} ث",
+                    $"أقدم عنصر: {Format(_status?.OldestQueuedItemSeconds.Value ?? 0)} ث",
+                    $"متوسط الانتظار: {Format(_status?.AverageQueueWaitSeconds.Value ?? 0)} ث",
                     string.Empty);
                 break;
 
             case RadarRegion.Worker when workerIndex >= 0:
                 var telemetry = _status?.Workers[workerIndex];
-                var token = _state.TokenOfWorker(workerIndex);
-                var project = !string.IsNullOrEmpty(telemetry?.CurrentProjectTitle)
-                    ? telemetry!.CurrentProjectTitle
+                var token = _state.TokenOfWorker(PlainInt.From(workerIndex));
+                var project = telemetry?.CurrentProjectTitle is { Value: { Length: > 0 } currentTitle }
+                    ? currentTitle
                     : !string.IsNullOrEmpty(token?.Title) ? token!.Title : "-";
 
                 SetTooltip(
@@ -1124,8 +1134,8 @@ public partial class PipelineRadar : ContentView
                     $"الحالة: {StatusText(_state.Workers[workerIndex].State)}",
                     $"المشروع الحالي: {project}",
                     $"مدة المعالجة: {Format(_processingSecondsShown)} ث",
-                    $"مكتملة: {telemetry?.CompletedCount ?? 0}",
-                    $"نسبة النجاح: {Math.Round((telemetry?.SuccessRate ?? 1) * 100)}%");
+                    $"مكتملة: {telemetry?.CompletedCount.Value ?? 0}",
+                    $"نسبة النجاح: {Math.Round((telemetry?.SuccessRate.Value ?? 1) * 100)}%");
                 break;
         }
     }
@@ -1156,8 +1166,8 @@ public partial class PipelineRadar : ContentView
     }
 
     private static string StatusText(RadarWorkerState state) =>
-        PipelineTelemetryFormatter.FormatWorkerState(state);
+        PipelineTelemetryFormatter.FormatWorkerState(state).Value;
 
     private static string Format(double seconds) =>
-        PipelineTelemetryFormatter.FormatSeconds(seconds);
+        PipelineTelemetryFormatter.FormatSeconds(NonNegativeDouble.From(PlainDouble.From(Math.Max(0, seconds)))).Value;
 }

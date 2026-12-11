@@ -26,19 +26,22 @@
 @code {
     private bool _showDefinition;
 
-    [Parameter, EditorRequired] public MetricCard Metric { get; set; } = new("", "", "");
+    [Parameter, EditorRequired] public MetricCard Metric { get; set; } = default!;
+    // boundary: Blazor edge — [Parameter]/[SupplyParameterFromQuery]/[JSInvokable]/EditForm signatures are raw CLR by framework contract.
     [Parameter] public string Context { get; set; } = string.Empty;
 
-    private string Key => System.Text.RegularExpressions.Regex.Replace(Metric.Key, "[^a-zA-Z0-9_-]", "-");
+    private string Key => System.Text.RegularExpressions.Regex.Replace(Metric.Key.Value, "[^a-zA-Z0-9_-]", "-");
     private string DefinitionId => $"metric-definition-{Key}";
-    private string Label => Metric.Label;
-    private string Value => Metric.Value;
-    private string? Delta => Metric.Delta;
-    private string? Definition => Metric.Definition;
-    private string Status => Metric.Status.ToLowerInvariant() is "ok" or "success" or "positive" ? "ok"
-        : Metric.Status.ToLowerInvariant() is "warning" or "warn" or "insufficient" ? "warning"
-        : Metric.Status.ToLowerInvariant() is "error" or "danger" or "negative" ? "danger"
-        : "neutral";
+    private string Label => Metric.Label.Value;
+    private string Value => Metric.Value.Value;
+    private string? Delta => Metric.Delta?.Value;
+    private string? Definition => Metric.Definition?.Value;
+    private string Status => Metric.Status switch
+    {
+        MetricStatus.Positive => "ok",
+        MetricStatus.Warning or MetricStatus.Insufficient => "warning",
+        _ => "neutral"
+    };
 
     private void ToggleDefinition() => _showDefinition = !_showDefinition;
 }

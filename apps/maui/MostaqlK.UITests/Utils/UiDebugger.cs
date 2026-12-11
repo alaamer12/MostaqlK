@@ -21,6 +21,7 @@ public static class UiDebugger
     /// Writes the driver's current page source to NUnit's TestContext output and to a
     /// timestamped file under TestContext.CurrentContext.WorkDirectory. Returns the file path.
     /// </summary>
+    // boundary: returns a file-system path string and label text for dump files
     public static string DumpPageSource(WindowsDriver<WindowsElement> driver, string label)
     {
         string pageSource;
@@ -58,6 +59,7 @@ public static class UiDebugger
     /// dumps the current page source (with a descriptive label) before rethrowing a clear
     /// exception that includes the automationId and elapsed time.
     /// </summary>
+    // boundary: Appium accessibility-id lookup boundary
     public static WindowsElement WaitAndFind(WindowsDriver<WindowsElement> driver, string automationId, TimeSpan? timeout = null)
     {
         var effectiveTimeout = timeout ?? DefaultTimeout;
@@ -98,6 +100,7 @@ public static class UiDebugger
     /// Finds the element by AutomationId via WaitAndFind, then clicks it. On failure the same
     /// dump-on-failure behavior applies (via WaitAndFind, or on the click itself).
     /// </summary>
+    // boundary: Appium accessibility-id lookup boundary
     public static WindowsElement WaitAndClick(WindowsDriver<WindowsElement> driver, string automationId, TimeSpan? timeout = null)
     {
         var element = WaitAndFind(driver, automationId, timeout);

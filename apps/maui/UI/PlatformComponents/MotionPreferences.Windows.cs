@@ -1,3 +1,5 @@
+using MostaqlK.Types.Primitives;
+
 namespace MostaqlK.UI.PlatformComponents;
 
 /// <summary>
@@ -15,7 +17,7 @@ public static partial class MotionPreferences
         catch (Exception ex)
         {
             // Some unpackaged/headless Windows contexts fail to construct UISettings.
-            MostaqlK.Services.Diagnostics.InteractionLogger.Fault("MotionPreferences.ResolveReducedMotion", ex);
+            MostaqlK.Services.Diagnostics.InteractionLogger.Fault(PlainString.From("MotionPreferences.ResolveReducedMotion"), ex);
             isReduced = false;
         }
     }

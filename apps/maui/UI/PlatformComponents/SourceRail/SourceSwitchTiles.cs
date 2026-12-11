@@ -3,6 +3,7 @@ using Microsoft.Maui.Controls.Shapes;
 using MostaqlK.Core.Sources;
 using MostaqlK.Services;
 using MostaqlK.Types.Brands;
+using MostaqlK.Types.Primitives;
 using MostaqlK.UI.DesignSystem.BrandTokens;
 
 namespace MostaqlK.UI.PlatformComponents.SourceRail;
@@ -116,7 +117,7 @@ public sealed class SourceSwitchTiles : ContentView
     {
         var glyphLabel = new Label
         {
-            Text = descriptor.RailGlyph,
+            Text = descriptor.RailGlyph.Value,
             FontFamily = "TajawalBold",
             FontSize = 17,
             HorizontalTextAlignment = TextAlignment.Center,
@@ -182,7 +183,7 @@ public sealed class SourceSwitchTiles : ContentView
             // live immediately and each carries glyph + label straight from the descriptor.
             nameLabel = new Label
             {
-                Text = descriptor.DisplayNameAr,
+                Text = descriptor.DisplayNameAr.Value,
                 FontFamily = "TajawalMedium",
                 FontSize = 14,
                 VerticalTextAlignment = TextAlignment.Center,
@@ -211,9 +212,9 @@ public sealed class SourceSwitchTiles : ContentView
         hit.AutomationId = $"Sidebar_SourceTile_{descriptor.Id.ToString()}";
         // Mockup tile aria-label "تحويل التطبيق إلى {source}" — composed from the descriptor's own
         // Arabic name, never a hardcoded site string.
-        SemanticProperties.SetDescription(hit, $"تحويل التطبيق إلى {descriptor.DisplayNameAr}");
+        SemanticProperties.SetDescription(hit, $"تحويل التطبيق إلى {descriptor.DisplayNameAr.Value}");
         // Mockup rail tooltip: name + domain ("مستقل — mostaql.com"), straight from the descriptor.
-        ToolTipProperties.SetText(hit, $"{descriptor.DisplayNameAr} — {descriptor.Domain}");
+        ToolTipProperties.SetText(hit, $"{descriptor.DisplayNameAr.Value} — {descriptor.Domain}");
         hit.Clicked += (_, _) => SwitchTo(descriptor.Id, cell);
 
         // The cell is the tree root for both modes: the hit Button overlays the visuals, exactly
@@ -234,7 +235,7 @@ public sealed class SourceSwitchTiles : ContentView
         // Click-path timing evidence (plan step 5): the pair Morph.Click → Morph.RevealStarted in
         // interaction.log is the click→reveal-start budget; under MOSTAQLK_DB_LATENCY (DEBUG) it
         // must stay < one frame because nothing on this path awaits the database.
-        MostaqlK.Services.Diagnostics.InteractionLogger.Mark("Morph.Click", source.ToString());
+        MostaqlK.Services.Diagnostics.InteractionLogger.Mark(PlainString.From("Morph.Click"), PlainString.From(source.ToString()));
 
         // The single canonical mutation path, unchanged (contract §6): pure projection — the
         // status facade, the brand palette repaint — never the pipeline. It runs as ONE atomic
@@ -321,14 +322,14 @@ public sealed class SourceSwitchTiles : ContentView
     private static Color ResolveOwnBrandFill(ISourceDescriptor descriptor)
     {
         var isDark = Application.Current?.RequestedTheme == AppTheme.Dark;
-        var hex = isDark ? descriptor.Brands.BrandDark : descriptor.Brands.Brand;
+        var hex = (isDark ? descriptor.Brands.BrandDark : descriptor.Brands.Brand).ToString();
         return Color.TryParse(hex, out var color) ? color : Colors.Transparent;
     }
 
     private static Color ResolveOwnBrandOnText(ISourceDescriptor descriptor)
     {
         var isDark = Application.Current?.RequestedTheme == AppTheme.Dark;
-        var hex = isDark ? descriptor.Brands.OnBrandDark : descriptor.Brands.OnBrand;
+        var hex = (isDark ? descriptor.Brands.OnBrandDark : descriptor.Brands.OnBrand).ToString();
         return Color.TryParse(hex, out var color) ? color : Colors.White;
     }
 

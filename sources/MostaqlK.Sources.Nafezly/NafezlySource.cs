@@ -21,66 +21,76 @@ public sealed class NafezlySource : ISourceDescriptor
 
     public SourceId Id => SourceId.From(PlainString.From("nafezly"));
 
-    public string DisplayNameAr => "نفذلي";
-    public string DisplayNameLatin => "Nafezly";
-    public string? TaglineAr => "خدمات مصغّرة جاهزة للتنفيذ";
-    public string DescriptionAr => "خدمات سريعة محددة السعر والنطاق في التصميم والبرمجة.";
+    public NonEmptyString DisplayNameAr { get; } = NonEmptyString.From(PlainString.From("نفذلي"));
+    public NonEmptyString DisplayNameLatin { get; } = NonEmptyString.From(PlainString.From("Nafezly"));
+    public NonEmptyString? TaglineAr { get; } = NonEmptyString.From(PlainString.From("خدمات مصغّرة جاهزة للتنفيذ"));
+    public PlainString DescriptionAr { get; } = PlainString.From("خدمات سريعة محددة السعر والنطاق في التصميم والبرمجة.");
 
     // The site's host, stated once for the whole module: every URL this class builds and every
     // parser absolutization goes through these two constants.
     private const string Host = "nafezly.com";
     private const string SiteRoot = "https://" + Host;
 
-    public string Domain => Host;
+    public DomainName Domain { get; } = DomainName.From(PlainString.From(Host));
 
-    public string RailGlyph => "ن";
+    public NonEmptyString RailGlyph { get; } = NonEmptyString.From(PlainString.From("ن"));
 
-    public string RailIconImageName => "icon_nafezly";
-    public string ToastBannerImageName => "banner_nafezly";
+    public NonEmptyString RailIconImageName { get; } = NonEmptyString.From(PlainString.From("icon_nafezly"));
+    public NonEmptyString ToastBannerImageName { get; } = NonEmptyString.From(PlainString.From("banner_nafezly"));
 
     // Seeded to the locked nafezly pair-set (mockups README): light #FFA200/#9A6100/#FFF4DE/#3a2a00
     // + links, and the four dark counterparts #FFB84D/#FFB84D/#24FFB84D/#2a1d00 (B1-core, contract §3).
-    public BrandTokenSet Brands { get; } = new("#FFA200", "#9A6100", "#FFF4DE", "#3a2a00", "#9A6100", "#FFB84D", "#FFB84D", "#FFB84D", "#24FFB84D", "#2a1d00");
+    public BrandTokenSet Brands { get; } = new(
+        HexColor.From(PlainString.From("#FFA200")),
+        HexColor.From(PlainString.From("#9A6100")),
+        HexColor.From(PlainString.From("#FFF4DE")),
+        HexColor.From(PlainString.From("#3a2a00")),
+        HexColor.From(PlainString.From("#9A6100")),
+        HexColor.From(PlainString.From("#FFB84D")),
+        HexColor.From(PlainString.From("#FFB84D")),
+        HexColor.From(PlainString.From("#FFB84D")),
+        HexColor.From(PlainString.From("#24FFB84D")),
+        HexColor.From(PlainString.From("#2a1d00")));
 
     // Cloudflare rate-limits a burst (> ~6 req/min from one client) with a 429/1015. The scan
     // interval is a system-wide value now, so this floor is what keeps a user who set 15s for
     // Mostaql from polling nafezly.com at that rate too (see ISourceDescriptor
     // .MinSafePollIntervalSeconds); MaxRequestsPerMinute below is the same guard for the rate.
-    public int MinSafePollIntervalSeconds => 60;
+    public PollIntervalSeconds MinSafePollIntervalSeconds { get; } = PollIntervalSeconds.From(PlainInt.From(60));
 
     // Both numbers are the observed throttle point: the default is what this source starts at, the
     // ceiling is what no operator setting may push it past.
-    public int DefaultRequestsPerMinute => 6;
+    public RateLimitRpm DefaultRequestsPerMinute { get; } = RateLimitRpm.From(PlainInt.From(6));
 
-    public int MaxRequestsPerMinute => 6;
+    public RateLimitRpm MaxRequestsPerMinute { get; } = RateLimitRpm.From(PlainInt.From(6));
 
     // Nafezly money is USD; the display strings already carry a trailing "$" ("10 - 25 $"), so the
     // BudgetFormatter suffix stays "$" and renders LTR-isolated inside the RTL page (§7).
-    public string CurrencySuffix => "$";
+    public NonEmptyString CurrencySuffix { get; } = NonEmptyString.From(PlainString.From("$"));
 
     /// <summary>Nafezly prices projects and services in USD.</summary>
     public CurrencyIso Currency => CurrencyIso.Usd;
 
     /// <summary>Nafezly prices projects and services in USD.</summary>
-    public string CurrencyIsoCode => Currency.ToString();
+    public UppercaseString CurrencyIsoCode => Currency.Primitive;
 
     // Nafezly renders a real owner name + country per project, so unlike Mostaql there is no
     // fabricated fallback card string — leave it null and let the UI use the scraped owner.
-    public string? OwnerFallbackMeta => null;
+    public NonEmptyString? OwnerFallbackMeta => null;
 
     // Executor name is present in the anonymous HTML (behind the app-gate for the full profile),
     // so the executor UI section is gated on this. The supervised/verified facet is NOT server-
     // rendered for anonymous sessions (capture-manifest §1.10) → false. Full enrichment does not
     // need a session: title/budget/state/skills/offers/owner all arrive anonymously.
     public SourceCapabilities Capabilities { get; } = new(
-        HasExecutorInfo: true,
-        HasSupervisedFlag: false,
-        NeedsSessionForFullEnrichment: false,
+        HasExecutorInfo: PlainBool.True,
+        HasSupervisedFlag: PlainBool.False,
+        NeedsSessionForFullEnrichment: PlainBool.False,
         // Claimed only now that NafezlyBidderParser exists and is proven against the real captured
         // pages (dev99). A capability asserted before its extraction lands renders an empty section,
         // which is the failure SourceCapabilities exists to prevent; TestV4CapabilityNeedsExtractor
         // keeps that ordering enforced.
-        HasBidderRows: true);
+        HasBidderRows: PlainBool.True);
 
     /// <summary>
     /// Declarative capability manifest for Nafezly across feature, micro, and schema-column levels.
@@ -176,63 +186,64 @@ public sealed class NafezlySource : ISourceDescriptor
     // executor row says which capability it needs — the shared renderer no longer knows the key.
     public IReadOnlyList<FieldSpec> SchemaMap { get; } =
     [
-        FieldCatalog.Standard(FieldKey.Title, 0),
-        FieldCatalog.Standard(FieldKey.Description, 1),
-        FieldCatalog.Standard(FieldKey.ProjectStatus, 2),
-        FieldCatalog.Standard(FieldKey.PublishedDate, 3),
-        FieldCatalog.Standard(FieldKey.Duration, 4),
-        FieldCatalog.Standard(FieldKey.Budget, 5),
-        FieldCatalog.Standard(FieldKey.ProposalCount, 6),
-        FieldCatalog.Standard(FieldKey.Skills, 7),
-        FieldCatalog.Standard(FieldKey.OwnerName, 8),
-        FieldCatalog.Standard(FieldKey.ExecutorName, 9),
+        FieldCatalog.Standard(FieldKey.Title, NonNegativeInt.From(PlainInt.From(0))),
+        FieldCatalog.Standard(FieldKey.Description, NonNegativeInt.From(PlainInt.From(1))),
+        FieldCatalog.Standard(FieldKey.ProjectStatus, NonNegativeInt.From(PlainInt.From(2))),
+        FieldCatalog.Standard(FieldKey.PublishedDate, NonNegativeInt.From(PlainInt.From(3))),
+        FieldCatalog.Standard(FieldKey.Duration, NonNegativeInt.From(PlainInt.From(4))),
+        FieldCatalog.Standard(FieldKey.Budget, NonNegativeInt.From(PlainInt.From(5))),
+        FieldCatalog.Standard(FieldKey.ProposalCount, NonNegativeInt.From(PlainInt.From(6))),
+        FieldCatalog.Standard(FieldKey.Skills, NonNegativeInt.From(PlainInt.From(7))),
+        FieldCatalog.Standard(FieldKey.OwnerName, NonNegativeInt.From(PlainInt.From(8))),
+        FieldCatalog.Standard(FieldKey.ExecutorName, NonNegativeInt.From(PlainInt.From(9))),
     ];
 
-    public string CookieSecretKey => "cookie_nafezly";
+    public SecretKey CookieSecretKey { get; } = SecretKey.From(PlainString.From("cookie_nafezly"));
 
     // Nafezly issues a Laravel session cookie named nfthly_session (confirmed present in the real
     // cookie jar), so Settings auto-wraps a bare pasted value under that name.
-    public string? SessionCookieName => "nfthly_session";
+    public CookieName? SessionCookieName { get; } = CookieName.From(PlainString.From("nfthly_session"));
 
     // No pre-namespacing secret key existed (nafezly is a brand-new source, never shipped under a
     // flat key). CookieStore only consults this as a migration input, so an empty value = nothing
     // to migrate.
-    public string LegacyCookieSecretKey => string.Empty;
+    public SecretKey? LegacyCookieSecretKey => null;
 
     // No legacy developer alias either: the primary env names are derived generically from the
     // source id (MOSTAQLK_COOKIE_NAFEZLY / _FILE), and those are the names the module uses.
-    public string LegacyCookieEnvInlineVar => "MOSTAQLK_COOKIE_NAFEZLY";
+    public NonEmptyString LegacyCookieEnvInlineVar { get; } = NonEmptyString.From(PlainString.From("MOSTAQLK_COOKIE_NAFEZLY"));
 
-    public string LegacyCookieEnvFileVar => "MOSTAQLK_COOKIE_NAFEZLY_FILE";
+    public NonEmptyString LegacyCookieEnvFileVar { get; } = NonEmptyString.From(PlainString.From("MOSTAQLK_COOKIE_NAFEZLY_FILE"));
 
-    public string SettingsContainerId => "nafezly";
+    public NonEmptyString SettingsContainerId { get; } = NonEmptyString.From(PlainString.From("nafezly"));
 
     // The A2 capture used exactly this browser UA (+ Accept / Accept-Language) and every request
     // returned HTTP 200; a header-less request trips Cloudflare's bot filter. Identical on every
     // OS by design (it describes what the SCRAPED SITE sees, not the host this app runs on).
-    public string UserAgent =>
-        "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36";
+    public NonEmptyString UserAgent { get; } = NonEmptyString.From(PlainString.From(
+        "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36"));
 
-    public string AcceptHeader => "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8";
+    public NonEmptyString AcceptHeader { get; } = NonEmptyString.From(PlainString.From(
+        "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8"));
 
-    public string AcceptLanguageHeader => "ar,en-US;q=0.9,en;q=0.8";
+    public NonEmptyString AcceptLanguageHeader { get; } = NonEmptyString.From(PlainString.From("ar,en-US;q=0.9,en;q=0.8"));
 
     // A band high enough that no nafezly site id can ever collide with a mostaql internal id
     // (mostaql keeps band 0). Chosen from the A3 brief.
-    public long InternalIdBand => 1_000_000_000_000;
+    public NonNegativeLong InternalIdBand { get; } = NonNegativeLong.From(PlainLong.From(1_000_000_000_000));
 
     // Nafezly exposes no numeric owner id, so owners are keyed by a hash folded into this window.
-    public long InternalIdCapacity => OwnerIdSpace;
+    public PositiveLong InternalIdCapacity { get; } = PositiveLong.From(PlainLong.From(OwnerIdSpace));
 
     /// <summary>Width of the id space name-derived owner ids are folded into.</summary>
     internal const long OwnerIdSpace = 1L << 48;
 
-    public string BuildListingUrl(string? queryParams)
+    public HttpUrl BuildListingUrl(QueryString? queryParams)
     {
         var url = SiteRoot + "/projects";
-        if (!string.IsNullOrWhiteSpace(queryParams))
+        if (queryParams is { } qp && !qp.Primitive.IsNullOrWhiteSpace)
         {
-            var normalized = queryParams.Trim();
+            var normalized = qp.Primitive.Value.Trim();
             if (!normalized.StartsWith('?'))
             {
                 normalized = "?" + normalized;
@@ -241,26 +252,32 @@ public sealed class NafezlySource : ISourceDescriptor
             url += normalized;
         }
 
-        return url;
+        return HttpUrl.From(PlainString.From(url));
     }
 
-    public string BuildProjectUrl(long siteProjectId) => $"{SiteRoot}/project/{siteProjectId}";
+    public ProjectUrl BuildProjectUrl(SiteProjectId siteProjectId) =>
+        ProjectUrl.From(PlainString.From($"{SiteRoot}/project/{siteProjectId.Primitive.Value}"));
 
     /// <summary>
     /// Scheme-rooted absolutization for hrefs the parsers found: absolute URLs pass through,
     /// root-relative paths get the host, bare paths get host + separator. Nafezly emits absolute
     /// project/skill hrefs today, but this keeps every URL built one way regardless.
     /// </summary>
-    public string BuildAbsoluteUrl(string pathOrUrl) =>
-        pathOrUrl.StartsWith("http", StringComparison.OrdinalIgnoreCase)
-            ? pathOrUrl
-            : SiteRoot + (pathOrUrl.StartsWith('/') ? "" : "/") + pathOrUrl;
+    public HttpUrl BuildAbsoluteUrl(PlainString pathOrUrl)
+    {
+        var raw = pathOrUrl.Value;
+        var resolved = raw.StartsWith("http", StringComparison.OrdinalIgnoreCase)
+            ? raw
+            : SiteRoot + (raw.StartsWith('/') ? "" : "/") + raw;
+        return HttpUrl.From(PlainString.From(resolved));
+    }
 
-    public bool IsSameSiteUrl(string url) =>
-        Uri.TryCreate(url, UriKind.Absolute, out var uri)
-        && (uri.Scheme == Uri.UriSchemeHttp || uri.Scheme == Uri.UriSchemeHttps)
-        && uri.UserInfo.Length == 0
-        && string.Equals(uri.Host, Host, StringComparison.OrdinalIgnoreCase);
+    public PlainBool IsSameSiteUrl(HttpUrl url) =>
+        PlainBool.From(
+            Uri.TryCreate(url.Primitive.Value, UriKind.Absolute, out var uri)
+            && (uri.Scheme == Uri.UriSchemeHttp || uri.Scheme == Uri.UriSchemeHttps)
+            && uri.UserInfo.Length == 0
+            && string.Equals(uri.Host, Host, StringComparison.OrdinalIgnoreCase));
 
     /// <summary>
     /// Nafezly's typed filter vocabulary (contract §8/decision 5): the specialize chips, the
@@ -271,10 +288,10 @@ public sealed class NafezlySource : ISourceDescriptor
     public IReadOnlyList<FilterFacetSpec> FilterFacets => NafezlyQueryVocabulary.FacetSpecs;
 
     /// <summary>Module-side serialization of a facet selection into nafezly's query grammar.</summary>
-    public string BuildQueryFromFacets(IReadOnlyDictionary<string, IReadOnlyList<string>> selections) =>
+    public QueryString BuildQueryFromFacets(IReadOnlyDictionary<FilterFacetKey, IReadOnlyList<FilterFacetValue>> selections) =>
         NafezlyQueryVocabulary.BuildQueryFromFacetSelection(selections);
 
     /// <summary>Module-side parse of a stored query back into the facet selection (prefill + round-trip).</summary>
-    public IReadOnlyDictionary<string, IReadOnlyList<string>> ParseFacetSelection(string? queryParams) =>
+    public IReadOnlyDictionary<FilterFacetKey, IReadOnlyList<FilterFacetValue>> ParseFacetSelection(QueryString? queryParams) =>
         NafezlyQueryVocabulary.ParseFacetSelection(queryParams);
 }

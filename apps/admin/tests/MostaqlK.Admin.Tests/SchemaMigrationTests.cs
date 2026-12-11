@@ -2,6 +2,8 @@ using Microsoft.Data.Sqlite;
 using MostaqlK.Admin.Persistence;
 using MostaqlK.Infrastructure.Database;
 using MostaqlK.Infrastructure.Database.Schema;
+using MostaqlK.Types.Brands;
+using MostaqlK.Types.Primitives;
 
 namespace MostaqlK.Admin.Tests;
 
@@ -85,10 +87,10 @@ public sealed class SchemaMigrationTests
             SqliteConnectionFactory.EnsureSchema(connection, [new CoreSchemaModule()]);
 
             var ingestionModule = new AdminIngestionSchemaModule();
-            foreach (SchemaMigration step in ingestionModule.Migrations.Where(m => m.Version <= 4).OrderBy(m => m.Version))
+            foreach (SchemaMigration step in ingestionModule.Migrations.Where(m => m.Version.Value <= 4).OrderBy(m => m.Version))
             {
                 using SqliteCommand cmd = connection.CreateCommand();
-                cmd.CommandText = step.Sql;
+                cmd.CommandText = step.Sql.Value;
                 await cmd.ExecuteNonQueryAsync();
             }
 
@@ -212,11 +214,12 @@ public sealed class SchemaMigrationTests
         public SchemaFixture()
         {
             Directory.CreateDirectory(_directory);
-            Factory = new SqliteConnectionFactory(Path.Combine(_directory, "admin_live.db"), ensureSchema: false);
+            Factory = new SqliteConnectionFactory(FilePathBrand.From(PlainString.From(Path.Combine(_directory, "admin_live.db"))), ensureSchema: false);
         }
 
         public SqliteConnectionFactory Factory { get; }
 
+        // boundary: ADO.NET/SQLite helper
         public async Task ExecuteNonQueryAsync(
             string sql,
             params (string Name, object? Value)[] parameters)
@@ -232,6 +235,7 @@ public sealed class SchemaMigrationTests
             await command.ExecuteNonQueryAsync();
         }
 
+        // boundary: ADO.NET/SQLite helper
         public async Task<long> ReadInt64Async(string sql)
         {
             using var connection = Factory.CreateConnection();
@@ -240,6 +244,7 @@ public sealed class SchemaMigrationTests
             return Convert.ToInt64(await command.ExecuteScalarAsync());
         }
 
+        // boundary: ADO.NET/SQLite helper
         public async Task<bool> TableExistsAsync(string tableName)
         {
             using var connection = Factory.CreateConnection();

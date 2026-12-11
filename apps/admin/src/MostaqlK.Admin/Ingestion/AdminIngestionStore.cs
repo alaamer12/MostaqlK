@@ -89,7 +89,7 @@ public sealed class AdminIngestionStore
                 """;
             command.Parameters.AddWithValue("@source", source.ToString());
             command.Parameters.AddWithValue("@now", CanonicalTimestamp.NowUtcIso());
-            command.Parameters.AddWithValue("@rpm", _registry.Get(source).DefaultRequestsPerMinute);
+            command.Parameters.AddWithValue("@rpm", _registry.Get(source).DefaultRequestsPerMinute.Primitive.Value);
             command.ExecuteNonQuery();
         }
 
@@ -98,11 +98,11 @@ public sealed class AdminIngestionStore
 
     public async Task<DiscoveryLease?> ReserveDiscoveryAsync(
         SourceId source,
-        bool force,
+        PlainBool force,
         CancellationToken cancellationToken)
     {
         var now = DateTimeOffset.UtcNow;
-        var token = Guid.NewGuid().ToString("N");
+        var token = FencingToken.From(PlainString.From(Guid.NewGuid().ToString("N")));
         using var connection = OpenConnection();
         using var command = connection.CreateCommand();
         command.CommandText = """
@@ -115,12 +115,12 @@ public sealed class AdminIngestionStore
               AND (@force = 1 OR next_discovery_at_utc <= @now)
             RETURNING source_id, discovery_lease_token;
             """;
-        command.Parameters.AddWithValue("@token", token);
-        command.Parameters.AddWithValue("@leaseUntil", CanonicalTimestamp.FormatUtc(now.Add(WorkLeaseDuration)));
-        command.Parameters.AddWithValue("@next", CanonicalTimestamp.FormatUtc(now.Add(TimeSpan.FromMinutes(1))));
-        command.Parameters.AddWithValue("@force", force ? 1 : 0);
+        command.Parameters.AddWithValue("@token", token.Primitive.Value);
+        command.Parameters.AddWithValue("@leaseUntil", CanonicalTimestamp.FormatUtc(UtcInstant.From(now.Add(WorkLeaseDuration))));
+        command.Parameters.AddWithValue("@next", CanonicalTimestamp.FormatUtc(UtcInstant.From(now.Add(TimeSpan.FromMinutes(1)))));
+        command.Parameters.AddWithValue("@force", force.Value ? 1 : 0);
         command.Parameters.AddWithValue("@source", source.ToString());
-        command.Parameters.AddWithValue("@now", CanonicalTimestamp.FormatUtc(now));
+        command.Parameters.AddWithValue("@now", CanonicalTimestamp.FormatUtc(UtcInstant.From(now)));
 
         await using var reader = await command.ExecuteReaderAsync(cancellationToken);
         if (!await reader.ReadAsync(cancellationToken))
@@ -128,7 +128,11 @@ public sealed class AdminIngestionStore
             return null;
         }
 
-        return new DiscoveryLease(source, token, now, now.Add(WorkLeaseDuration));
+        return new DiscoveryLease(
+            source,
+            token,
+            UtcTimestamp.From(UtcInstant.From(now)),
+            UtcTimestamp.From(UtcInstant.From(now.Add(WorkLeaseDuration))));
     }
 
     public async Task ReleaseDiscoveryAsync(
@@ -149,45 +153,45 @@ public sealed class AdminIngestionStore
                 last_error_code = CASE WHEN @succeeded = 1 THEN NULL ELSE @errorCode END
             WHERE source_id = @source AND discovery_lease_token = @token;
             """;
-        command.Parameters.AddWithValue("@next", CanonicalTimestamp.FormatUtc(now.Add(TimeSpan.FromMinutes(1))));
-        command.Parameters.AddWithValue("@now", CanonicalTimestamp.FormatUtc(now));
+        command.Parameters.AddWithValue("@next", CanonicalTimestamp.FormatUtc(UtcInstant.From(now.Add(TimeSpan.FromMinutes(1)))));
+        command.Parameters.AddWithValue("@now", CanonicalTimestamp.FormatUtc(UtcInstant.From(now)));
         command.Parameters.AddWithValue("@succeeded", error is null ? 1 : 0);
-        command.Parameters.AddWithValue("@errorCode", (object?)error?.Code ?? DBNull.Value);
+        command.Parameters.AddWithValue("@errorCode", (object?)error?.Code.Value ?? DBNull.Value);
         command.Parameters.AddWithValue("@source", lease.Source.ToString());
-        command.Parameters.AddWithValue("@token", lease.FencingToken);
+        command.Parameters.AddWithValue("@token", lease.FencingToken.Primitive.Value);
         await command.ExecuteNonQueryAsync(cancellationToken);
     }
 
     public async Task UpdateSourceAuthModeAsync(
         SourceId source,
-        string authMode,
+        AuthMode authMode,
         CancellationToken cancellationToken)
     {
         using var connection = OpenConnection();
         using var command = connection.CreateCommand();
         command.CommandText = "UPDATE admin_source_state SET auth_mode = @mode WHERE source_id = @source;";
-        command.Parameters.AddWithValue("@mode", authMode);
+        command.Parameters.AddWithValue("@mode", authMode.ToWire().Value);
         command.Parameters.AddWithValue("@source", source.ToString());
         await command.ExecuteNonQueryAsync(cancellationToken);
     }
 
     public async Task UpdateSourceErrorAsync(
         SourceId source,
-        string? errorCode,
+        FailureCode? errorCode,
         CancellationToken cancellationToken)
     {
         using var connection = OpenConnection();
         using var command = connection.CreateCommand();
         command.CommandText = "UPDATE admin_source_state SET last_error_code = @error WHERE source_id = @source;";
-        command.Parameters.AddWithValue("@error", (object?)errorCode ?? DBNull.Value);
+        command.Parameters.AddWithValue("@error", (object?)errorCode?.Primitive.Value ?? DBNull.Value);
         command.Parameters.AddWithValue("@source", source.ToString());
         await command.ExecuteNonQueryAsync(cancellationToken);
     }
 
     public async Task UpdateSourcePolicyAsync(
         SourceId source,
-        double effectiveRpm,
-        DateTimeOffset? coldFrozenUntilUtc,
+        NonNegativeDouble effectiveRpm,
+        UtcTimestamp? coldFrozenUntilUtc,
         CancellationToken cancellationToken)
     {
         using var connection = OpenConnection();
@@ -197,8 +201,8 @@ public sealed class AdminIngestionStore
             SET effective_rpm = @rpm, cold_frozen_until_utc = @coldUntil
             WHERE source_id = @source;
             """;
-        command.Parameters.AddWithValue("@rpm", effectiveRpm);
-        command.Parameters.AddWithValue("@coldUntil", (object?)CanonicalTimestamp.FormatUtcOrNull(coldFrozenUntilUtc) ?? DBNull.Value);
+        command.Parameters.AddWithValue("@rpm", effectiveRpm.Value);
+        command.Parameters.AddWithValue("@coldUntil", (object?)CanonicalTimestamp.FormatUtcOrNull(coldFrozenUntilUtc?.Primitive) ?? DBNull.Value);
         command.Parameters.AddWithValue("@source", source.ToString());
         await command.ExecuteNonQueryAsync(cancellationToken);
     }
@@ -207,9 +211,9 @@ public sealed class AdminIngestionStore
         SourceId source,
         IReadOnlyList<ProjectSummary> summaries,
         IReadOnlySet<SourceProjectId> newProjectIds,
-        string authMode,
+        AuthMode authMode,
         CancellationToken cancellationToken,
-        string? discoveryFencingToken = null)
+        FencingToken? discoveryFencingToken = null)
     {
         var now = DateTimeOffset.UtcNow;
         var seen = 0;
@@ -218,7 +222,7 @@ public sealed class AdminIngestionStore
         using var connection = OpenConnection();
         using var transaction = connection.BeginTransaction();
 
-        if (discoveryFencingToken is not null)
+        if (discoveryFencingToken is { } fenceToken)
         {
             using var fence = connection.CreateCommand();
             fence.Transaction = transaction;
@@ -229,17 +233,17 @@ public sealed class AdminIngestionStore
                   AND discovery_lease_until_utc > @now;
                 """;
             fence.Parameters.AddWithValue("@source", source.ToString());
-            fence.Parameters.AddWithValue("@token", discoveryFencingToken);
-            fence.Parameters.AddWithValue("@now", CanonicalTimestamp.FormatUtc(now));
+            fence.Parameters.AddWithValue("@token", fenceToken.Primitive.Value);
+            fence.Parameters.AddWithValue("@now", CanonicalTimestamp.FormatUtc(UtcInstant.From(now)));
             if (await fence.ExecuteScalarAsync(cancellationToken) is null)
             {
-                return new DiscoveryBatchOutcome(0, 0, 0, Fenced: true);
+                return new DiscoveryBatchOutcome(NonNegativeInt.Zero, NonNegativeInt.Zero, NonNegativeInt.Zero, Fenced: PlainBool.True);
             }
         }
 
         foreach (var summary in summaries.Take(MaxDiscoveryRows))
         {
-            if (summary.Source != source || summary.ProjectId <= 0)
+            if (summary.Source != source || summary.ProjectId.Primitive.Value <= 0)
             {
                 continue;
             }
@@ -268,9 +272,9 @@ public sealed class AdminIngestionStore
                 connection,
                 transaction,
                 key,
-                summary.ProjectStatus,
-                summary.ProposalCount,
-                summary.Budget,
+                summary.ProjectStatus?.Value,
+                summary.ProposalCount.Primitive.Value,
+                summary.Budget?.Value,
                 projectType: null,
                 renewalPeriod: null,
                 extractionPath: ExtractionPath.Structural,
@@ -278,7 +282,7 @@ public sealed class AdminIngestionStore
                 SnapshotHash(summary),
                 summary.EnrichmentStatus,
                 authMode,
-                discoveryFencingToken ?? "discovery",
+                discoveryFencingToken?.Primitive.Value ?? "discovery",
                 now,
                 cancellationToken);
             if (drift is not null)
@@ -307,8 +311,8 @@ public sealed class AdminIngestionStore
                     "reopened",
                     previousState?.ToString(),
                     TrackingState.Active.ToString(),
-                    summary.ProjectStatus,
-                    summary.ProjectStatus,
+                    summary.ProjectStatus?.Value,
+                    summary.ProjectStatus?.Value,
                     "discovery",
                     now,
                     null,
@@ -316,7 +320,7 @@ public sealed class AdminIngestionStore
             }
         }
 
-        if (discoveryFencingToken is not null)
+        if (discoveryFencingToken is { } postFenceToken)
         {
             using var fence = connection.CreateCommand();
             fence.Transaction = transaction;
@@ -327,11 +331,11 @@ public sealed class AdminIngestionStore
                   AND discovery_lease_until_utc > @now;
                 """;
             fence.Parameters.AddWithValue("@source", source.ToString());
-            fence.Parameters.AddWithValue("@token", discoveryFencingToken);
+            fence.Parameters.AddWithValue("@token", postFenceToken.Primitive.Value);
             fence.Parameters.AddWithValue("@now", CanonicalTimestamp.NowUtcIso());
             if (await fence.ExecuteScalarAsync(cancellationToken) is null)
             {
-                return new DiscoveryBatchOutcome(0, 0, 0, Fenced: true);
+                return new DiscoveryBatchOutcome(NonNegativeInt.Zero, NonNegativeInt.Zero, NonNegativeInt.Zero, Fenced: PlainBool.True);
             }
         }
 
@@ -341,12 +345,15 @@ public sealed class AdminIngestionStore
             _driftLogger?.TryRecord(drift);
         }
 
-        return new DiscoveryBatchOutcome(seen, newProjectIds.Count, reopened);
+        return new DiscoveryBatchOutcome(
+            NonNegativeInt.From(PlainInt.From(seen)),
+            NonNegativeInt.From(PlainInt.From(newProjectIds.Count)),
+            NonNegativeInt.From(PlainInt.From(reopened)));
     }
 
-    public async Task<IReadOnlySet<int>> GetDueWorkLanesAsync(
+    public async Task<IReadOnlySet<WorkLane>> GetDueWorkLanesAsync(
         SourceId source,
-        DateTimeOffset nowUtc,
+        UtcTimestamp nowUtc,
         CancellationToken cancellationToken)
     {
         using var connection = OpenConnection();
@@ -368,12 +375,12 @@ public sealed class AdminIngestionStore
               );
             """;
         command.Parameters.AddWithValue("@source", source.ToString());
-        command.Parameters.AddWithValue("@now", CanonicalTimestamp.FormatUtc(nowUtc));
-        var lanes = new HashSet<int>();
+        command.Parameters.AddWithValue("@now", CanonicalTimestamp.FormatUtc(nowUtc.Primitive));
+        var lanes = new HashSet<WorkLane>();
         await using var reader = await command.ExecuteReaderAsync(cancellationToken);
         while (await reader.ReadAsync(cancellationToken))
         {
-            lanes.Add(reader.GetInt32(0));
+            lanes.Add(WorkLaneExtensions.FromLaneNumber(PositiveInt.From(PlainInt.From(reader.GetInt32(0)))));
         }
 
         return lanes;
@@ -381,11 +388,11 @@ public sealed class AdminIngestionStore
 
     public async Task<WorkLease?> ClaimNextAsync(
         SourceId source,
-        int lane,
+        WorkLane lane,
         CancellationToken cancellationToken)
     {
         var now = DateTimeOffset.UtcNow;
-        var token = Guid.NewGuid().ToString("N");
+        var token = FencingToken.From(PlainString.From(Guid.NewGuid().ToString("N")));
         using var connection = OpenConnection();
         using var command = connection.CreateCommand();
         command.CommandText = """
@@ -418,11 +425,11 @@ public sealed class AdminIngestionStore
             )
             RETURNING id, source_id, site_project_id, kind, lane, attempt_count, lease_token;
             """;
-        command.Parameters.AddWithValue("@token", token);
-        command.Parameters.AddWithValue("@leaseUntil", CanonicalTimestamp.FormatUtc(now.Add(WorkLeaseDuration)));
+        command.Parameters.AddWithValue("@token", token.Primitive.Value);
+        command.Parameters.AddWithValue("@leaseUntil", CanonicalTimestamp.FormatUtc(UtcInstant.From(now.Add(WorkLeaseDuration))));
         command.Parameters.AddWithValue("@source", source.ToString());
-        command.Parameters.AddWithValue("@lane", lane);
-        command.Parameters.AddWithValue("@now", CanonicalTimestamp.FormatUtc(now));
+        command.Parameters.AddWithValue("@lane", lane.ToLaneNumber().Value);
+        command.Parameters.AddWithValue("@now", CanonicalTimestamp.FormatUtc(UtcInstant.From(now)));
 
         WorkLease? claimed;
         await using (var reader = await command.ExecuteReaderAsync(cancellationToken))
@@ -432,22 +439,23 @@ public sealed class AdminIngestionStore
                 return null;
             }
 
+            var nowTs = UtcTimestamp.From(UtcInstant.From(now));
             claimed = new WorkLease(
-                reader.GetInt64(0),
+                WorkItemId.From(PlainLong.From(reader.GetInt64(0))),
                 SourceId.From(PlainString.From(reader.GetString(1))),
-                reader.GetInt64(2),
-                CanonicalEnum.TryParseOrDefault(reader.GetString(3), IngestionWorkKind.Enrichment),
-                reader.GetInt32(4),
-                reader.GetInt32(5),
-                reader.GetString(6),
-                now,
-                now,
+                SiteProjectId.From(PlainLong.From(reader.GetInt64(2))),
+                CanonicalEnum.TryParseOrDefault(PlainString.From(reader.GetString(3)), IngestionWorkKind.Enrichment),
+                WorkLaneExtensions.FromLaneNumber(PositiveInt.From(PlainInt.From(reader.GetInt32(4)))),
+                NonNegativeInt.From(PlainInt.From(Math.Max(0, reader.GetInt32(5)))),
+                FencingToken.From(PlainString.From(reader.GetString(6))),
+                nowTs,
+                nowTs,
                 null,
                 null,
-                0,
+                ProposalCount.From(PlainInt.From(0)),
                 TrackingState.Active,
-                0,
-                0);
+                NonNegativeInt.Zero,
+                NonNegativeInt.Zero);
         }
 
         using var stateCommand = connection.CreateCommand();
@@ -458,7 +466,7 @@ public sealed class AdminIngestionStore
             WHERE source_id = @source AND site_project_id = @project;
             """;
         stateCommand.Parameters.AddWithValue("@source", claimed.Source.ToString());
-        stateCommand.Parameters.AddWithValue("@project", claimed.ProjectId);
+        stateCommand.Parameters.AddWithValue("@project", claimed.ProjectId.Primitive.Value);
         await using var stateReader = await stateCommand.ExecuteReaderAsync(cancellationToken);
         if (!await stateReader.ReadAsync(cancellationToken))
         {
@@ -467,19 +475,21 @@ public sealed class AdminIngestionStore
 
         return claimed with
         {
-            FirstObservedAtUtc = ParseDate(stateReader.GetString(0)),
-            ReopenedAtUtc = stateReader.IsDBNull(1) ? null : ParseDate(stateReader.GetString(1)),
-            CurrentStatus = stateReader.IsDBNull(2) ? null : stateReader.GetString(2),
-            CurrentProposalCount = stateReader.GetInt32(3),
-            TrackingState = CanonicalEnum.TryParseOrDefault(stateReader.GetString(4), TrackingState.Active),
-            UnchangedStreak = stateReader.GetInt32(5),
-            MissingCount = stateReader.GetInt32(6),
+            FirstObservedAtUtc = UtcTimestamp.From(UtcInstant.From(ParseDate(stateReader.GetString(0)))),
+            ReopenedAtUtc = stateReader.IsDBNull(1) ? null : UtcTimestamp.From(UtcInstant.From(ParseDate(stateReader.GetString(1)))),
+            CurrentStatus = stateReader.IsDBNull(2)
+                ? null
+                : (NonEmptyString.TryFrom(PlainString.From(stateReader.GetString(2)), out var status) ? status : null),
+            CurrentProposalCount = ProposalCount.From(PlainInt.From(Math.Max(0, stateReader.GetInt32(3)))),
+            TrackingState = CanonicalEnum.TryParseOrDefault(PlainString.From(stateReader.GetString(4)), TrackingState.Active),
+            UnchangedStreak = NonNegativeInt.From(PlainInt.From(Math.Max(0, stateReader.GetInt32(5)))),
+            MissingCount = NonNegativeInt.From(PlainInt.From(Math.Max(0, stateReader.GetInt32(6)))),
         };
     }
 
-    public async Task<int> GetDueLifecycleCountAsync(
+    public async Task<NonNegativeInt> GetDueLifecycleCountAsync(
         SourceId source,
-        DateTimeOffset nowUtc,
+        UtcTimestamp nowUtc,
         CancellationToken cancellationToken)
     {
         using var connection = OpenConnection();
@@ -491,13 +501,13 @@ public sealed class AdminIngestionStore
               AND next_recheck_at_utc <= @now;
             """;
         command.Parameters.AddWithValue("@source", source.ToString());
-        command.Parameters.AddWithValue("@now", CanonicalTimestamp.FormatUtc(nowUtc));
-        return Convert.ToInt32(await command.ExecuteScalarAsync(cancellationToken));
+        command.Parameters.AddWithValue("@now", CanonicalTimestamp.FormatUtc(nowUtc.Primitive));
+        return NonNegativeInt.From(PlainInt.From(Math.Max(0, Convert.ToInt32(await command.ExecuteScalarAsync(cancellationToken)))));
     }
 
-    public async Task<IReadOnlySet<int>> GetDueLifecycleLanesAsync(
+    public async Task<IReadOnlySet<WorkLane>> GetDueLifecycleLanesAsync(
         SourceId source,
-        DateTimeOffset nowUtc,
+        UtcTimestamp nowUtc,
         CancellationToken cancellationToken)
     {
         using var connection = OpenConnection();
@@ -517,21 +527,21 @@ public sealed class AdminIngestionStore
               );
             """;
         command.Parameters.AddWithValue("@source", source.ToString());
-        command.Parameters.AddWithValue("@now", CanonicalTimestamp.FormatUtc(nowUtc));
-        var lanes = new HashSet<int>();
+        command.Parameters.AddWithValue("@now", CanonicalTimestamp.FormatUtc(nowUtc.Primitive));
+        var lanes = new HashSet<WorkLane>();
         await using var reader = await command.ExecuteReaderAsync(cancellationToken);
         while (await reader.ReadAsync(cancellationToken))
         {
-            lanes.Add(reader.GetInt32(0));
+            lanes.Add(WorkLaneExtensions.FromLaneNumber(PositiveInt.From(PlainInt.From(reader.GetInt32(0)))));
         }
 
         return lanes;
     }
 
-    public async Task<int> EnqueueDueLifecycleBatchAsync(
+    public async Task<NonNegativeInt> EnqueueDueLifecycleBatchAsync(
         SourceId source,
-        int lane,
-        int limit,
+        WorkLane lane,
+        PositiveInt limit,
         CancellationToken cancellationToken)
     {
         var now = DateTimeOffset.UtcNow;
@@ -561,9 +571,9 @@ public sealed class AdminIngestionStore
             LIMIT @limit;
             """;
         select.Parameters.AddWithValue("@source", source.ToString());
-        select.Parameters.AddWithValue("@lane", lane);
-        select.Parameters.AddWithValue("@now", CanonicalTimestamp.FormatUtc(now));
-        select.Parameters.AddWithValue("@limit", Math.Clamp(limit, 1, MaxLifecycleBatch));
+        select.Parameters.AddWithValue("@lane", lane.ToLaneNumber().Value);
+        select.Parameters.AddWithValue("@now", CanonicalTimestamp.FormatUtc(UtcInstant.From(now)));
+        select.Parameters.AddWithValue("@limit", Math.Clamp(limit.Value, 1, MaxLifecycleBatch));
 
         var rows = new List<(long ProjectId, string DueAt, double Interval)>();
         await using (var reader = await select.ExecuteReaderAsync(cancellationToken))
@@ -600,22 +610,22 @@ public sealed class AdminIngestionStore
                 """;
             insert.Parameters.AddWithValue("@source", source.ToString());
             insert.Parameters.AddWithValue("@project", row.ProjectId);
-            insert.Parameters.AddWithValue("@lane", lane);
+            insert.Parameters.AddWithValue("@lane", lane.ToLaneNumber().Value);
             insert.Parameters.AddWithValue("@due", row.DueAt);
             insert.Parameters.AddWithValue("@interval", row.Interval);
-            insert.Parameters.AddWithValue("@created", CanonicalTimestamp.FormatUtc(now));
+            insert.Parameters.AddWithValue("@created", CanonicalTimestamp.FormatUtc(UtcInstant.From(now)));
             await insert.ExecuteNonQueryAsync(cancellationToken);
         }
 
         await transaction.CommitAsync(cancellationToken);
-        return rows.Count;
+        return NonNegativeInt.From(PlainInt.From(rows.Count));
     }
 
     public async Task<CommitOutcome> CommitAsync(
         WorkLease lease,
         ProjectDetails details,
         LifecycleDecision decision,
-        string authMode,
+        AuthMode authMode,
         CancellationToken cancellationToken)
     {
         var now = DateTimeOffset.UtcNow;
@@ -623,7 +633,7 @@ public sealed class AdminIngestionStore
         using var transaction = connection.BeginTransaction();
         if (!await GuardLeaseAsync(connection, transaction, lease, now, cancellationToken))
         {
-            return new CommitOutcome(Fenced: true, EnrichmentFailed: false);
+            return new CommitOutcome(Fenced: PlainBool.True, EnrichmentFailed: PlainBool.False);
         }
 
         var key = new SourceProjectId(lease.Source, lease.ProjectId);
@@ -635,7 +645,7 @@ public sealed class AdminIngestionStore
         }
         else
         {
-            if (details.Owner.OwnerId > 0)
+            if (details.Owner.OwnerId.Primitive.Value > 0)
             {
                 details.Owner.Source = lease.Source;
                 await UpsertOwnerAsync(writeContext, details.Owner, now, cancellationToken);
@@ -644,31 +654,30 @@ public sealed class AdminIngestionStore
             await UpsertDetailsProjectAsync(writeContext, details, cancellationToken);
             if (details.Bidders.Count > 0)
             {
-                await ReplaceBiddersAndObservationsAsync(writeContext, key, details, lease.ObservedAtUtc, cancellationToken);
+                await ReplaceBiddersAndObservationsAsync(writeContext, key, details, lease.ObservedAtUtc.Primitive.Value, cancellationToken);
             }
         }
 
-        ExtractionPath extractionPath = details.FieldProvenance.TryGetValue(FieldKey.Budget.ToString(), out var budgetProvenance)
-            && !Presence.IsBlank(budgetProvenance.Source)
-            ? ExtractionPathExtensions.ParseOrUnknown(PlainString.From(budgetProvenance.Source))
+        ExtractionPath extractionPath = details.FieldProvenance.TryGetValue(FieldKey.Budget, out var budgetProvenance)
+            ? budgetProvenance.Source
             : ExtractionPath.Structural;
 
         var drift = await InsertSnapshotAsync(
             connection,
             transaction,
             key,
-            details.ProjectStatus,
-            details.ProposalCount,
-            details.Budget,
-            details.ProjectType,
-            details.RenewalPeriod,
+            details.ProjectStatus?.Value,
+            details.ProposalCount.Primitive.Value,
+            details.Budget?.Value,
+            details.ProjectType?.Value,
+            details.RenewalPeriod?.Value,
             extractionPath,
-            Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(details.Description))).ToLowerInvariant(),
+            Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(details.Description.Value))).ToLowerInvariant(),
             SnapshotHash(details),
             details.EnrichmentStatus,
             authMode,
-            lease.FencingToken,
-            lease.ObservedAtUtc,
+            lease.FencingToken.Primitive.Value,
+            lease.ObservedAtUtc.Primitive.Value,
             cancellationToken);
 
         await UpdateStateAfterCommitAsync(
@@ -686,13 +695,13 @@ public sealed class AdminIngestionStore
             lease.Kind == IngestionWorkKind.Enrichment
                 ? enrichmentFailed ? "enrichment_failed" : "enriched"
                 : "rechecked",
-            lease.CurrentStatus,
-            enrichmentFailed ? lease.CurrentStatus : details.ProjectStatus,
+            lease.CurrentStatus?.Value,
+            enrichmentFailed ? lease.CurrentStatus?.Value : details.ProjectStatus?.Value,
             lease.TrackingState.ToString(),
             enrichmentFailed ? lease.TrackingState.ToString() : decision.State.ToString(),
-            lease.FencingToken,
-            lease.ObservedAtUtc,
-            enrichmentFailed ? IngestionErrors.DetailsIncomplete().Code : null,
+            lease.FencingToken.Primitive.Value,
+            lease.ObservedAtUtc.Primitive.Value,
+            enrichmentFailed ? IngestionErrors.DetailsIncomplete().Code.Value : null,
             cancellationToken);
 
         using var complete = connection.CreateCommand();
@@ -708,15 +717,15 @@ public sealed class AdminIngestionStore
             WHERE id = @id AND lease_token = @token AND status = 'processing';
             """;
         complete.Parameters.AddWithValue("@status", enrichmentFailed ? "failed" : "completed");
-        complete.Parameters.AddWithValue("@error", enrichmentFailed ? IngestionErrors.DetailsIncomplete().Code : DBNull.Value);
-        complete.Parameters.AddWithValue("@errorAt", enrichmentFailed ? CanonicalTimestamp.FormatUtc(now) : DBNull.Value);
-        complete.Parameters.AddWithValue("@completed", CanonicalTimestamp.FormatUtc(now));
-        complete.Parameters.AddWithValue("@id", lease.WorkItemId);
-        complete.Parameters.AddWithValue("@token", lease.FencingToken);
+        complete.Parameters.AddWithValue("@error", enrichmentFailed ? IngestionErrors.DetailsIncomplete().Code.Value : DBNull.Value);
+        complete.Parameters.AddWithValue("@errorAt", enrichmentFailed ? CanonicalTimestamp.FormatUtc(UtcInstant.From(now)) : DBNull.Value);
+        complete.Parameters.AddWithValue("@completed", CanonicalTimestamp.FormatUtc(UtcInstant.From(now)));
+        complete.Parameters.AddWithValue("@id", lease.WorkItemId.Primitive.Value);
+        complete.Parameters.AddWithValue("@token", lease.FencingToken.Primitive.Value);
         var completedRows = await complete.ExecuteNonQueryAsync(cancellationToken);
         if (completedRows != 1)
         {
-            return new CommitOutcome(Fenced: true, EnrichmentFailed: false);
+            return new CommitOutcome(Fenced: PlainBool.True, EnrichmentFailed: PlainBool.False);
         }
 
         await transaction.CommitAsync(cancellationToken);
@@ -725,14 +734,14 @@ public sealed class AdminIngestionStore
             _driftLogger?.TryRecord(drift);
         }
 
-        return new CommitOutcome(Fenced: false, enrichmentFailed);
+        return new CommitOutcome(Fenced: PlainBool.False, PlainBool.From(enrichmentFailed));
     }
 
-    public async Task<bool> MarkFailureAsync(
+    public async Task<PlainBool> MarkFailureAsync(
         WorkLease lease,
         DomainError error,
-        bool terminal,
-        bool missing,
+        PlainBool terminal,
+        PlainBool missing,
         TimeSpan? retryDelay,
         CancellationToken cancellationToken)
     {
@@ -741,13 +750,13 @@ public sealed class AdminIngestionStore
         using var transaction = connection.BeginTransaction();
         if (!await GuardLeaseAsync(connection, transaction, lease, now, cancellationToken))
         {
-            return false;
+            return PlainBool.False;
         }
 
-        var missingCount = lease.MissingCount + (missing ? 1 : 0);
-        terminal = terminal || lease.Attempt >= MaxAttempts || (missing && missingCount >= 2);
+        var missingCount = lease.MissingCount.Value + (missing.Value ? 1 : 0);
+        var isTerminal = terminal.Value || lease.Attempt.Value >= MaxAttempts || (missing.Value && missingCount >= 2);
         var delay = retryDelay
-            ?? (IsRateLimit(error.Code) ? TimeSpan.FromMinutes(10) : ComputeBackoff(lease.Attempt));
+            ?? (IsRateLimit(error.Code.Value) ? TimeSpan.FromMinutes(10) : ComputeBackoff(lease.Attempt.Value));
         var key = new SourceProjectId(lease.Source, lease.ProjectId);
 
         using var state = connection.CreateCommand();
@@ -764,11 +773,11 @@ public sealed class AdminIngestionStore
             WHERE source_id = @source AND site_project_id = @project;
             """;
         state.Parameters.AddWithValue("@missingCount", missingCount);
-        state.Parameters.AddWithValue("@error", error.Code);
-        state.Parameters.AddWithValue("@now", CanonicalTimestamp.FormatUtc(now));
-        state.Parameters.AddWithValue("@markDeleted", missing && missingCount >= 2 ? 1 : 0);
+        state.Parameters.AddWithValue("@error", error.Code.Value);
+        state.Parameters.AddWithValue("@now", CanonicalTimestamp.FormatUtc(UtcInstant.From(now)));
+        state.Parameters.AddWithValue("@markDeleted", missing.Value && missingCount >= 2 ? 1 : 0);
         state.Parameters.AddWithValue("@source", lease.Source.ToString());
-        state.Parameters.AddWithValue("@project", lease.ProjectId);
+        state.Parameters.AddWithValue("@project", lease.ProjectId.Primitive.Value);
         await state.ExecuteNonQueryAsync(cancellationToken);
 
         // Same diagnosable-half rule as the desktop backlog path: the projects row carries the
@@ -778,7 +787,7 @@ public sealed class AdminIngestionStore
             new DbWriteContext(connection, transaction),
             key,
             error,
-            terminal,
+            isTerminal,
             cancellationToken);
 
         using var work = connection.CreateCommand();
@@ -794,39 +803,39 @@ public sealed class AdminIngestionStore
                 completed_at_utc = @completed
             WHERE id = @id AND lease_token = @token AND status = 'processing';
             """;
-        work.Parameters.AddWithValue("@status", terminal ? "failed" : "retryable");
-        work.Parameters.AddWithValue("@terminal", terminal ? 1 : 0);
-        work.Parameters.AddWithValue("@due", CanonicalTimestamp.FormatUtc(now.Add(delay)));
-        work.Parameters.AddWithValue("@error", error.Code);
-        work.Parameters.AddWithValue("@now", CanonicalTimestamp.FormatUtc(now));
-        work.Parameters.AddWithValue("@completed", terminal ? CanonicalTimestamp.FormatUtc(now) : DBNull.Value);
-        work.Parameters.AddWithValue("@id", lease.WorkItemId);
-        work.Parameters.AddWithValue("@token", lease.FencingToken);
+        work.Parameters.AddWithValue("@status", isTerminal ? "failed" : "retryable");
+        work.Parameters.AddWithValue("@terminal", isTerminal ? 1 : 0);
+        work.Parameters.AddWithValue("@due", CanonicalTimestamp.FormatUtc(UtcInstant.From(now.Add(delay))));
+        work.Parameters.AddWithValue("@error", error.Code.Value);
+        work.Parameters.AddWithValue("@now", CanonicalTimestamp.FormatUtc(UtcInstant.From(now)));
+        work.Parameters.AddWithValue("@completed", isTerminal ? CanonicalTimestamp.FormatUtc(UtcInstant.From(now)) : DBNull.Value);
+        work.Parameters.AddWithValue("@id", lease.WorkItemId.Primitive.Value);
+        work.Parameters.AddWithValue("@token", lease.FencingToken.Primitive.Value);
         var rows = await work.ExecuteNonQueryAsync(cancellationToken);
         if (rows != 1)
         {
-            return false;
+            return PlainBool.False;
         }
 
         await InsertLifecycleEventAsync(
             connection,
             transaction,
             key,
-            missing ? "missing" : "failed",
-            lease.CurrentStatus,
-            missing && missingCount >= 2 ? "Deleted" : lease.CurrentStatus,
+            missing.Value ? "missing" : "failed",
+            lease.CurrentStatus?.Value,
+            missing.Value && missingCount >= 2 ? "Deleted" : lease.CurrentStatus?.Value,
             lease.TrackingState.ToString(),
-            missing && missingCount >= 2 ? TrackingState.Settled.ToString() : lease.TrackingState.ToString(),
-            lease.FencingToken,
+            missing.Value && missingCount >= 2 ? TrackingState.Settled.ToString() : lease.TrackingState.ToString(),
+            lease.FencingToken.Primitive.Value,
             now,
-            error.Code,
+            error.Code.Value,
             cancellationToken);
 
         await transaction.CommitAsync(cancellationToken);
-        return true;
+        return PlainBool.True;
     }
 
-    public async Task<bool> RenewWorkLeaseAsync(WorkLease lease, CancellationToken cancellationToken)
+    public async Task<PlainBool> RenewWorkLeaseAsync(WorkLease lease, CancellationToken cancellationToken)
     {
         using var connection = OpenConnection();
         using var command = connection.CreateCommand();
@@ -834,10 +843,10 @@ public sealed class AdminIngestionStore
             UPDATE admin_work_items SET lease_until_utc = @leaseUntil
             WHERE id = @id AND lease_token = @token AND status = 'processing';
             """;
-        command.Parameters.AddWithValue("@leaseUntil", CanonicalTimestamp.FormatUtc(DateTimeOffset.UtcNow.Add(WorkLeaseDuration)));
-        command.Parameters.AddWithValue("@id", lease.WorkItemId);
-        command.Parameters.AddWithValue("@token", lease.FencingToken);
-        return await command.ExecuteNonQueryAsync(cancellationToken) == 1;
+        command.Parameters.AddWithValue("@leaseUntil", CanonicalTimestamp.FormatUtc(UtcInstant.From(DateTimeOffset.UtcNow.Add(WorkLeaseDuration))));
+        command.Parameters.AddWithValue("@id", lease.WorkItemId.Primitive.Value);
+        command.Parameters.AddWithValue("@token", lease.FencingToken.Primitive.Value);
+        return PlainBool.From(await command.ExecuteNonQueryAsync(cancellationToken) == 1);
     }
 
     /// <summary>
@@ -860,10 +869,10 @@ public sealed class AdminIngestionStore
               AND attempt_count = @expectedAttempt
             RETURNING attempt_count;
             """;
-        command.Parameters.AddWithValue("@leaseUntil", CanonicalTimestamp.FormatUtc(now.Add(WorkLeaseDuration)));
-        command.Parameters.AddWithValue("@id", lease.WorkItemId);
-        command.Parameters.AddWithValue("@token", lease.FencingToken);
-        command.Parameters.AddWithValue("@expectedAttempt", lease.Attempt);
+        command.Parameters.AddWithValue("@leaseUntil", CanonicalTimestamp.FormatUtc(UtcInstant.From(now.Add(WorkLeaseDuration))));
+        command.Parameters.AddWithValue("@id", lease.WorkItemId.Primitive.Value);
+        command.Parameters.AddWithValue("@token", lease.FencingToken.Primitive.Value);
+        command.Parameters.AddWithValue("@expectedAttempt", lease.Attempt.Value);
         await using var reader = await command.ExecuteReaderAsync(cancellationToken);
         if (!await reader.ReadAsync(cancellationToken))
         {
@@ -872,8 +881,8 @@ public sealed class AdminIngestionStore
 
         return lease with
         {
-            Attempt = reader.GetInt32(0),
-            ObservedAtUtc = now,
+            Attempt = NonNegativeInt.From(PlainInt.From(Math.Max(0, reader.GetInt32(0)))),
+            ObservedAtUtc = UtcTimestamp.From(UtcInstant.From(now)),
         };
     }
 
@@ -902,9 +911,9 @@ public sealed class AdminIngestionStore
             SET last_error_code = @error
             WHERE source_id = @source AND site_project_id = @project;
             """;
-        state.Parameters.AddWithValue("@error", error.Code);
+        state.Parameters.AddWithValue("@error", error.Code.Value);
         state.Parameters.AddWithValue("@source", lease.Source.ToString());
-        state.Parameters.AddWithValue("@project", lease.ProjectId);
+        state.Parameters.AddWithValue("@project", lease.ProjectId.Primitive.Value);
         await state.ExecuteNonQueryAsync(cancellationToken);
 
         using var work = connection.CreateCommand();
@@ -920,11 +929,11 @@ public sealed class AdminIngestionStore
                 completed_at_utc = NULL
             WHERE id = @id AND lease_token = @token AND status = 'processing';
             """;
-        work.Parameters.AddWithValue("@due", CanonicalTimestamp.FormatUtc(now.Add(retryDelay)));
-        work.Parameters.AddWithValue("@error", error.Code);
-        work.Parameters.AddWithValue("@now", CanonicalTimestamp.FormatUtc(now));
-        work.Parameters.AddWithValue("@id", lease.WorkItemId);
-        work.Parameters.AddWithValue("@token", lease.FencingToken);
+        work.Parameters.AddWithValue("@due", CanonicalTimestamp.FormatUtc(UtcInstant.From(now.Add(retryDelay))));
+        work.Parameters.AddWithValue("@error", error.Code.Value);
+        work.Parameters.AddWithValue("@now", CanonicalTimestamp.FormatUtc(UtcInstant.From(now)));
+        work.Parameters.AddWithValue("@id", lease.WorkItemId.Primitive.Value);
+        work.Parameters.AddWithValue("@token", lease.FencingToken.Primitive.Value);
         var rows = await work.ExecuteNonQueryAsync(cancellationToken);
         if (rows != 1)
         {
@@ -952,21 +961,25 @@ public sealed class AdminIngestionStore
         await using var reader = await command.ExecuteReaderAsync(cancellationToken);
         while (await reader.ReadAsync(cancellationToken))
         {
+            FailureCode? lastError = !reader.IsDBNull(3)
+                && FailureCode.TryFrom(PlainString.From(reader.GetString(3)), out var parsedCode)
+                ? parsedCode
+                : null;
             snapshots.Add(new SourceOperationalSnapshot(
                 SourceId.From(PlainString.From(reader.GetString(0))),
-                reader.IsDBNull(1) ? null : ParseDate(reader.GetString(1)),
-                reader.IsDBNull(2) ? null : ParseDate(reader.GetString(2)),
-                reader.IsDBNull(3) ? null : reader.GetString(3),
-                reader.GetString(4),
-                reader.GetDouble(5),
-                reader.IsDBNull(6) ? null : ParseDate(reader.GetString(6)),
-                reader.GetInt32(7)));
+                reader.IsDBNull(1) ? null : UtcTimestamp.From(UtcInstant.From(ParseDate(reader.GetString(1)))),
+                reader.IsDBNull(2) ? null : UtcTimestamp.From(UtcInstant.From(ParseDate(reader.GetString(2)))),
+                lastError,
+                AuthModeExtensions.ParseOrDefault(PlainString.From(reader.GetString(4))),
+                NonNegativeDouble.From(PlainDouble.From(Math.Max(0.0, reader.GetDouble(5)))),
+                reader.IsDBNull(6) ? null : UtcTimestamp.From(UtcInstant.From(ParseDate(reader.GetString(6)))),
+                NonNegativeInt.From(PlainInt.From(Math.Max(0, reader.GetInt32(7))))));
         }
 
         return snapshots;
     }
 
-    public async Task<JobRunSnapshot?> GetRunAsync(string logicalRunKey, CancellationToken cancellationToken)
+    public async Task<JobRunSnapshot?> GetRunAsync(OperationId logicalRunKey, CancellationToken cancellationToken)
     {
         using var connection = OpenConnection();
         using var command = connection.CreateCommand();
@@ -975,7 +988,7 @@ public sealed class AdminIngestionStore
                    created_at_utc, error_code
             FROM job_runs WHERE logical_run_key = @key;
             """;
-        command.Parameters.AddWithValue("@key", logicalRunKey);
+        command.Parameters.AddWithValue("@key", logicalRunKey.Primitive.Value);
         await using var reader = await command.ExecuteReaderAsync(cancellationToken);
         return await reader.ReadAsync(cancellationToken) ? ReadRun(reader) : null;
     }
@@ -1006,11 +1019,12 @@ public sealed class AdminIngestionStore
     }
 
     public async Task<JobRunSnapshot> CreateManualRunAsync(
-        string kind,
-        string? source,
+        NonEmptyString kind,
+        SourceId? source,
         CancellationToken cancellationToken)
     {
         var now = DateTimeOffset.UtcNow;
+        var sourceWire = source?.ToString();
         using var connection = OpenConnection();
         using var transaction = connection.BeginTransaction();
         using var active = connection.CreateCommand();
@@ -1025,8 +1039,8 @@ public sealed class AdminIngestionStore
             ORDER BY created_at_utc DESC
             LIMIT 1;
             """;
-        active.Parameters.AddWithValue("@kind", kind);
-        active.Parameters.AddWithValue("@source", (object?)source ?? DBNull.Value);
+        active.Parameters.AddWithValue("@kind", kind.Value);
+        active.Parameters.AddWithValue("@source", (object?)sourceWire ?? DBNull.Value);
         await using (var reader = await active.ExecuteReaderAsync(cancellationToken))
         {
             if (await reader.ReadAsync(cancellationToken))
@@ -1035,7 +1049,8 @@ public sealed class AdminIngestionStore
             }
         }
 
-        var runKey = $"{kind}:manual:{source ?? "all"}:{now.ToString("yyyyMMddHHmm", CultureInfo.InvariantCulture)}:{Guid.NewGuid():N}";
+        var runKey = OperationId.From(PlainString.From(
+            $"{kind.Value}:manual:{sourceWire ?? "all"}:{now.ToString("yyyyMMddHHmm", CultureInfo.InvariantCulture)}:{Guid.NewGuid():N}"));
         using var insert = connection.CreateCommand();
         insert.Transaction = transaction;
         insert.CommandText = """
@@ -1043,24 +1058,26 @@ public sealed class AdminIngestionStore
                 (logical_run_key, kind, source_id, status, created_at_utc)
             VALUES (@key, @kind, @source, 'queued', @created);
             """;
-        insert.Parameters.AddWithValue("@key", runKey);
-        insert.Parameters.AddWithValue("@kind", kind);
-        insert.Parameters.AddWithValue("@source", (object?)source ?? DBNull.Value);
-        insert.Parameters.AddWithValue("@created", CanonicalTimestamp.FormatUtc(now));
+        insert.Parameters.AddWithValue("@key", runKey.Primitive.Value);
+        insert.Parameters.AddWithValue("@kind", kind.Value);
+        insert.Parameters.AddWithValue("@source", (object?)sourceWire ?? DBNull.Value);
+        insert.Parameters.AddWithValue("@created", CanonicalTimestamp.FormatUtc(UtcInstant.From(now)));
         await insert.ExecuteNonQueryAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);
         return (await GetRunAsync(runKey, cancellationToken))!;
     }
 
     public async Task<JobRunLease> StartRunAsync(
-        string kind,
-        string logicalRunKey,
-        string? source,
-        string? hangfireJobId,
+        NonEmptyString kind,
+        OperationId logicalRunKey,
+        SourceId? source,
+        NonEmptyString? hangfireJobId,
         CancellationToken cancellationToken)
     {
         var now = DateTimeOffset.UtcNow;
-        var token = Guid.NewGuid().ToString("N");
+        var token = FencingToken.From(PlainString.From(Guid.NewGuid().ToString("N")));
+        var sourceWire = source?.ToString();
+        var jobIdWire = hangfireJobId?.Value;
         using var connection = OpenConnection();
         using var transaction = connection.BeginTransaction();
         using var insert = connection.CreateCommand();
@@ -1070,11 +1087,11 @@ public sealed class AdminIngestionStore
                 (logical_run_key, kind, source_id, hangfire_job_id, status, created_at_utc)
             VALUES (@key, @kind, @source, @jobId, 'queued', @created);
             """;
-        insert.Parameters.AddWithValue("@key", logicalRunKey);
-        insert.Parameters.AddWithValue("@kind", kind);
-        insert.Parameters.AddWithValue("@source", (object?)source ?? DBNull.Value);
-        insert.Parameters.AddWithValue("@jobId", (object?)hangfireJobId ?? DBNull.Value);
-        insert.Parameters.AddWithValue("@created", CanonicalTimestamp.FormatUtc(now));
+        insert.Parameters.AddWithValue("@key", logicalRunKey.Primitive.Value);
+        insert.Parameters.AddWithValue("@kind", kind.Value);
+        insert.Parameters.AddWithValue("@source", (object?)sourceWire ?? DBNull.Value);
+        insert.Parameters.AddWithValue("@jobId", (object?)jobIdWire ?? DBNull.Value);
+        insert.Parameters.AddWithValue("@created", CanonicalTimestamp.FormatUtc(UtcInstant.From(now)));
         await insert.ExecuteNonQueryAsync(cancellationToken);
 
         using var update = connection.CreateCommand();
@@ -1085,10 +1102,10 @@ public sealed class AdminIngestionStore
                 hangfire_job_id = COALESCE(hangfire_job_id, @jobId)
             WHERE logical_run_key = @key AND status = 'queued';
             """;
-        update.Parameters.AddWithValue("@token", token);
-        update.Parameters.AddWithValue("@now", CanonicalTimestamp.FormatUtc(now));
-        update.Parameters.AddWithValue("@jobId", (object?)hangfireJobId ?? DBNull.Value);
-        update.Parameters.AddWithValue("@key", logicalRunKey);
+        update.Parameters.AddWithValue("@token", token.Primitive.Value);
+        update.Parameters.AddWithValue("@now", CanonicalTimestamp.FormatUtc(UtcInstant.From(now)));
+        update.Parameters.AddWithValue("@jobId", (object?)jobIdWire ?? DBNull.Value);
+        update.Parameters.AddWithValue("@key", logicalRunKey.Primitive.Value);
         var updated = await update.ExecuteNonQueryAsync(cancellationToken);
 
         JobRunSnapshot snapshot;
@@ -1100,7 +1117,7 @@ public sealed class AdminIngestionStore
                        created_at_utc, error_code
                 FROM job_runs WHERE logical_run_key = @key;
                 """;
-            select.Parameters.AddWithValue("@key", logicalRunKey);
+            select.Parameters.AddWithValue("@key", logicalRunKey.Primitive.Value);
             await using var reader = await select.ExecuteReaderAsync(cancellationToken);
             if (!await reader.ReadAsync(cancellationToken))
             {
@@ -1113,19 +1130,24 @@ public sealed class AdminIngestionStore
         await transaction.CommitAsync(cancellationToken);
         return new JobRunLease(
             snapshot.LogicalRunKey,
-            updated == 1 ? token : string.Empty,
-            CanExecute: updated == 1,
+            updated == 1 ? token : null,
+            CanExecute: PlainBool.From(updated == 1),
             snapshot.Status,
             snapshot.CreatedAtUtc);
     }
 
     public async Task CompleteRunAsync(
         JobRunLease lease,
-        string status,
-        string? errorCode,
-        int itemsProcessed,
+        JobRunStatus status,
+        FailureCode? errorCode,
+        NonNegativeInt itemsProcessed,
         CancellationToken cancellationToken)
     {
+        if (lease.FencingToken is not { } fenceToken)
+        {
+            return;
+        }
+
         using var connection = OpenConnection();
         using var command = connection.CreateCommand();
         command.CommandText = """
@@ -1134,18 +1156,18 @@ public sealed class AdminIngestionStore
                 items_processed = @items
             WHERE logical_run_key = @key AND fence_token = @token AND status = 'running';
             """;
-        command.Parameters.AddWithValue("@status", status);
+        command.Parameters.AddWithValue("@status", status.ToWire().Value);
         command.Parameters.AddWithValue("@now", CanonicalTimestamp.NowUtcIso());
-        command.Parameters.AddWithValue("@error", (object?)errorCode ?? DBNull.Value);
-        command.Parameters.AddWithValue("@items", itemsProcessed);
-        command.Parameters.AddWithValue("@key", lease.LogicalRunKey);
-        command.Parameters.AddWithValue("@token", lease.FencingToken);
+        command.Parameters.AddWithValue("@error", (object?)errorCode?.Primitive.Value ?? DBNull.Value);
+        command.Parameters.AddWithValue("@items", itemsProcessed.Value);
+        command.Parameters.AddWithValue("@key", lease.LogicalRunKey.Primitive.Value);
+        command.Parameters.AddWithValue("@token", fenceToken.Primitive.Value);
         await command.ExecuteNonQueryAsync(cancellationToken);
     }
 
     public async Task BindHangfireJobAsync(
-        string logicalRunKey,
-        string hangfireJobId,
+        OperationId logicalRunKey,
+        NonEmptyString hangfireJobId,
         CancellationToken cancellationToken)
     {
         using var connection = OpenConnection();
@@ -1154,14 +1176,14 @@ public sealed class AdminIngestionStore
             UPDATE job_runs SET hangfire_job_id = @jobId
             WHERE logical_run_key = @key AND (hangfire_job_id IS NULL OR hangfire_job_id = @jobId);
             """;
-        command.Parameters.AddWithValue("@jobId", hangfireJobId);
-        command.Parameters.AddWithValue("@key", logicalRunKey);
+        command.Parameters.AddWithValue("@jobId", hangfireJobId.Value);
+        command.Parameters.AddWithValue("@key", logicalRunKey.Primitive.Value);
         await command.ExecuteNonQueryAsync(cancellationToken);
     }
 
     public async Task MarkRunEnqueueFailedAsync(
-        string logicalRunKey,
-        string errorCode,
+        OperationId logicalRunKey,
+        FailureCode errorCode,
         CancellationToken cancellationToken)
     {
         using var connection = OpenConnection();
@@ -1172,8 +1194,8 @@ public sealed class AdminIngestionStore
             WHERE logical_run_key = @key AND status = 'queued';
             """;
         command.Parameters.AddWithValue("@now", CanonicalTimestamp.NowUtcIso());
-        command.Parameters.AddWithValue("@error", errorCode);
-        command.Parameters.AddWithValue("@key", logicalRunKey);
+        command.Parameters.AddWithValue("@error", errorCode.Primitive.Value);
+        command.Parameters.AddWithValue("@key", logicalRunKey.Primitive.Value);
         await command.ExecuteNonQueryAsync(cancellationToken);
     }
 
@@ -1187,7 +1209,7 @@ public sealed class AdminIngestionStore
             WHERE status = 'running' AND started_at_utc <= @cutoff;
             """;
         command.Parameters.AddWithValue("@now", CanonicalTimestamp.NowUtcIso());
-        command.Parameters.AddWithValue("@cutoff", CanonicalTimestamp.FormatUtc(DateTimeOffset.UtcNow.Subtract(TimeSpan.FromMinutes(10))));
+        command.Parameters.AddWithValue("@cutoff", CanonicalTimestamp.FormatUtc(UtcInstant.From(DateTimeOffset.UtcNow.Subtract(TimeSpan.FromMinutes(10)))));
         await command.ExecuteNonQueryAsync(cancellationToken);
     }
 
@@ -1207,7 +1229,7 @@ public sealed class AdminIngestionStore
                 {
                     var name = $"@project{index}";
                     parameters.Add(name);
-                    command.Parameters.AddWithValue(name, chunk[index].ProjectId);
+                    command.Parameters.AddWithValue(name, chunk[index].ProjectId.Primitive.Value);
                 }
 
                 command.CommandText = $"""
@@ -1220,7 +1242,7 @@ public sealed class AdminIngestionStore
                 await using var reader = await command.ExecuteReaderAsync(cancellationToken);
                 while (await reader.ReadAsync(cancellationToken))
                 {
-                    known.Add(new SourceProjectId(sourceGroup.Key, reader.GetInt64(0)));
+                    known.Add(new SourceProjectId(sourceGroup.Key, SiteProjectId.From(PlainLong.From(reader.GetInt64(0)))));
                 }
             }
         }
@@ -1255,11 +1277,11 @@ public sealed class AdminIngestionStore
             WHERE source_id = @source AND site_project_id = @project;
             """;
         command.Parameters.AddWithValue("@source", key.Source.ToString());
-        command.Parameters.AddWithValue("@project", key.ProjectId);
+        command.Parameters.AddWithValue("@project", key.ProjectId.Primitive.Value);
         var value = await command.ExecuteScalarAsync(cancellationToken);
         return value is null or DBNull
             ? null
-            : CanonicalEnum.TryParseOrDefault(value.ToString(), TrackingState.Active);
+            : CanonicalEnum.TryParseOrDefault(PlainString.From(value.ToString()), TrackingState.Active);
     }
 
     private async Task UpsertSummaryAsync(
@@ -1271,7 +1293,7 @@ public sealed class AdminIngestionStore
     {
         if (summary.DiscoveredAt == default)
         {
-            summary.DiscoveredAt = now;
+            summary.DiscoveredAt = UtcTimestamp.From(UtcInstant.From(now));
         }
 
         var result = await _projects.InsertSummaryAsync(
@@ -1316,10 +1338,10 @@ public sealed class AdminIngestionStore
                 last_error_code = NULL;
             """;
         command.Parameters.AddWithValue("@source", key.Source.ToString());
-        command.Parameters.AddWithValue("@project", key.ProjectId);
-        command.Parameters.AddWithValue("@now", CanonicalTimestamp.FormatUtc(now));
-        command.Parameters.AddWithValue("@status", (object?)summary.ProjectStatus ?? DBNull.Value);
-        command.Parameters.AddWithValue("@proposals", summary.ProposalCount);
+        command.Parameters.AddWithValue("@project", key.ProjectId.Primitive.Value);
+        command.Parameters.AddWithValue("@now", CanonicalTimestamp.FormatUtc(UtcInstant.From(now)));
+        command.Parameters.AddWithValue("@status", (object?)summary.ProjectStatus?.Value ?? DBNull.Value);
+        command.Parameters.AddWithValue("@proposals", summary.ProposalCount.Primitive.Value);
         command.Parameters.AddWithValue("@reopened", reopened ? 1 : 0);
         await command.ExecuteNonQueryAsync(cancellationToken);
     }
@@ -1350,9 +1372,9 @@ public sealed class AdminIngestionStore
               AND kind = 'lifecycle'
               AND status = 'failed';
             """;
-        command.Parameters.AddWithValue("@now", CanonicalTimestamp.FormatUtc(now));
+        command.Parameters.AddWithValue("@now", CanonicalTimestamp.FormatUtc(UtcInstant.From(now)));
         command.Parameters.AddWithValue("@source", key.Source.ToString());
-        command.Parameters.AddWithValue("@project", key.ProjectId);
+        command.Parameters.AddWithValue("@project", key.ProjectId.Primitive.Value);
         await command.ExecuteNonQueryAsync(cancellationToken);
     }
 
@@ -1385,8 +1407,8 @@ public sealed class AdminIngestionStore
                 completed_at_utc = NULL;
             """;
         command.Parameters.AddWithValue("@source", key.Source.ToString());
-        command.Parameters.AddWithValue("@project", key.ProjectId);
-        command.Parameters.AddWithValue("@now", CanonicalTimestamp.FormatUtc(now));
+        command.Parameters.AddWithValue("@project", key.ProjectId.Primitive.Value);
+        command.Parameters.AddWithValue("@now", CanonicalTimestamp.FormatUtc(UtcInstant.From(now)));
         command.Parameters.AddWithValue("@reset", resetAttempts ? 1 : 0);
         await command.ExecuteNonQueryAsync(cancellationToken);
     }
@@ -1401,7 +1423,7 @@ public sealed class AdminIngestionStore
         var result = await _projects.MarkEnrichmentFailedAsync(
             key,
             error,
-            terminal,
+            terminal ? FailureDisposition.Terminal : FailureDisposition.Retryable,
             writeContext,
             cancellationToken);
         EnsureOk(result);
@@ -1413,7 +1435,7 @@ public sealed class AdminIngestionStore
         DateTimeOffset now,
         CancellationToken cancellationToken)
     {
-        var result = await _owners.UpsertAsync(owner, writeContext, now, cancellationToken);
+        var result = await _owners.UpsertAsync(owner, writeContext, UtcTimestamp.From(UtcInstant.From(now)), cancellationToken);
         EnsureOk(result);
     }
 
@@ -1432,9 +1454,9 @@ public sealed class AdminIngestionStore
 
     public async Task RecordTelemetryEventAsync(
         SourceId source,
-        string eventType,
-        string severity,
-        string payloadJson,
+        NonEmptyString eventType,
+        LowercaseString severity,
+        PlainString payloadJson,
         CancellationToken cancellationToken = default)
     {
         using var connection = OpenConnection();
@@ -1444,10 +1466,10 @@ public sealed class AdminIngestionStore
             VALUES (@source, @eventType, @occurredAt, @severity, @payload);
             """;
         command.Parameters.AddWithValue("@source", source.ToString());
-        command.Parameters.AddWithValue("@eventType", eventType);
+        command.Parameters.AddWithValue("@eventType", eventType.Value);
         command.Parameters.AddWithValue("@occurredAt", CanonicalTimestamp.NowUtcIso());
-        command.Parameters.AddWithValue("@severity", severity);
-        command.Parameters.AddWithValue("@payload", payloadJson);
+        command.Parameters.AddWithValue("@severity", severity.Value);
+        command.Parameters.AddWithValue("@payload", payloadJson.Value);
         await command.ExecuteNonQueryAsync(cancellationToken);
     }
 
@@ -1462,12 +1484,12 @@ public sealed class AdminIngestionStore
             key.Source,
             key.ProjectId,
             details.Bidders,
-            observedAtUtc,
+            UtcTimestamp.From(UtcInstant.From(observedAtUtc)),
             writeContext,
             cancellationToken);
         EnsureOk(biddersResult);
 
-        var observedIso = CanonicalTimestamp.FormatUtc(observedAtUtc);
+        var observedIso = CanonicalTimestamp.FormatUtc(UtcInstant.From(observedAtUtc));
         var recordBidHistory = _featureFlags.IsEnabled(FeatureFlags.CoreBidHistory).Value;
         foreach (var bidder in details.Bidders)
         {
@@ -1483,34 +1505,34 @@ public sealed class AdminIngestionStore
                         (@source, @project, @key, @name, @amount, @amountText, @days, @state, @observed, @payload);
                     """;
                 insertObservation.Parameters.AddWithValue("@source", key.Source.ToString());
-                insertObservation.Parameters.AddWithValue("@project", key.ProjectId);
-                insertObservation.Parameters.AddWithValue("@key", bidder.PerformerKey);
-                insertObservation.Parameters.AddWithValue("@name", (object?)bidder.DisplayName ?? DBNull.Value);
-                insertObservation.Parameters.AddWithValue("@amount", (object?)bidder.BidAmount ?? DBNull.Value);
+                insertObservation.Parameters.AddWithValue("@project", key.ProjectId.Primitive.Value);
+                insertObservation.Parameters.AddWithValue("@key", bidder.PerformerKey.Primitive.Value);
+                insertObservation.Parameters.AddWithValue("@name", (object?)bidder.DisplayName?.Value ?? DBNull.Value);
+                insertObservation.Parameters.AddWithValue("@amount", (object?)bidder.BidAmount?.Value ?? DBNull.Value);
                 insertObservation.Parameters.AddWithValue("@amountText", bidder.BidAmount.HasValue
-                    ? bidder.BidAmount.Value.ToString(CultureInfo.InvariantCulture)
+                    ? bidder.BidAmount.Value.Value.ToString(CultureInfo.InvariantCulture)
                     : DBNull.Value);
-                insertObservation.Parameters.AddWithValue("@days", (object?)bidder.DeliveredDays ?? DBNull.Value);
-                insertObservation.Parameters.AddWithValue("@state", (object?)bidder.State ?? DBNull.Value);
+                insertObservation.Parameters.AddWithValue("@days", (object?)bidder.DeliveredDays?.Primitive.Value ?? DBNull.Value);
+                insertObservation.Parameters.AddWithValue("@state", (object?)bidder.State?.Value ?? DBNull.Value);
                 insertObservation.Parameters.AddWithValue("@observed", observedIso);
                 insertObservation.Parameters.AddWithValue("@payload", JsonSerializer.Serialize(new
                 {
-                    amount = bidder.BidAmount,
-                    days = bidder.DeliveredDays,
-                    state = bidder.State
+                    amount = bidder.BidAmount?.Value,
+                    days = bidder.DeliveredDays?.Primitive.Value,
+                    state = bidder.State?.Value
                 }));
                 await insertObservation.ExecuteNonQueryAsync(cancellationToken);
             }
 
-            if (bidder.IsResolvedIdentity)
+            if (bidder.IsResolvedIdentity.Value)
             {
                 var performerResult = await _performers.UpsertAsync(
                     new Performer
                     {
                         Source = key.Source,
                         PerformerKey = bidder.PerformerKey,
-                        DisplayName = bidder.DisplayName ?? string.Empty,
-                        LastSeenAt = observedAtUtc,
+                        DisplayName = bidder.DisplayName is { } dn ? PlainString.From(dn.Value) : PlainString.Empty,
+                        LastSeenAt = UtcTimestamp.From(UtcInstant.From(observedAtUtc)),
                     },
                     PerformerUpsertPolicy.PreferIncomingDisplayName,
                     writeContext,
@@ -1522,9 +1544,9 @@ public sealed class AdminIngestionStore
 
     private static void EnsureOk<T>(Result<T> result)
     {
-        if (result.IsError)
+        if (result.IsError.Value)
         {
-            throw new InvalidOperationException(result.Error.InternalMessage);
+            throw new InvalidOperationException(result.Error.InternalMessage.Value);
         }
     }
 
@@ -1554,19 +1576,19 @@ public sealed class AdminIngestionStore
                 last_error_code = @error
             WHERE source_id = @source AND site_project_id = @project;
             """;
-        command.Parameters.AddWithValue("@status", (object?)details.ProjectStatus ?? DBNull.Value);
-        command.Parameters.AddWithValue("@proposals", details.ProposalCount);
+        command.Parameters.AddWithValue("@status", (object?)details.ProjectStatus?.Value ?? DBNull.Value);
+        command.Parameters.AddWithValue("@proposals", details.ProposalCount.Primitive.Value);
         command.Parameters.AddWithValue("@trackingState", decision.State.ToString());
-        command.Parameters.AddWithValue("@closeReason", (object?)decision.CloseReason ?? DBNull.Value);
-        command.Parameters.AddWithValue("@lane", decision.Lane);
-        command.Parameters.AddWithValue("@interval", decision.IntervalMinutes);
-        command.Parameters.AddWithValue("@unchanged", decision.UnchangedStreak);
+        command.Parameters.AddWithValue("@closeReason", (object?)decision.CloseReason?.Value ?? DBNull.Value);
+        command.Parameters.AddWithValue("@lane", decision.Lane.ToLaneNumber().Value);
+        command.Parameters.AddWithValue("@interval", decision.IntervalMinutes.Value);
+        command.Parameters.AddWithValue("@unchanged", decision.UnchangedStreak.Value);
         command.Parameters.AddWithValue("@failed", enrichmentFailed ? 1 : 0);
-        command.Parameters.AddWithValue("@next", enrichmentFailed ? DBNull.Value : (object?)CanonicalTimestamp.FormatUtcOrNull(decision.NextCheckAtUtc) ?? DBNull.Value);
-        command.Parameters.AddWithValue("@observed", CanonicalTimestamp.FormatUtc(lease.ObservedAtUtc));
-        command.Parameters.AddWithValue("@error", enrichmentFailed ? IngestionErrors.DetailsIncomplete().Code : DBNull.Value);
+        command.Parameters.AddWithValue("@next", enrichmentFailed ? DBNull.Value : (object?)CanonicalTimestamp.FormatUtcOrNull(decision.NextCheckAtUtc?.Primitive) ?? DBNull.Value);
+        command.Parameters.AddWithValue("@observed", CanonicalTimestamp.FormatUtc(lease.ObservedAtUtc.Primitive));
+        command.Parameters.AddWithValue("@error", enrichmentFailed ? IngestionErrors.DetailsIncomplete().Code.Value : DBNull.Value);
         command.Parameters.AddWithValue("@source", lease.Source.ToString());
-        command.Parameters.AddWithValue("@project", lease.ProjectId);
+        command.Parameters.AddWithValue("@project", lease.ProjectId.Primitive.Value);
         await command.ExecuteNonQueryAsync(cancellationToken);
     }
 
@@ -1583,34 +1605,34 @@ public sealed class AdminIngestionStore
         string descriptionHash,
         string contentHash,
         EnrichmentStatus enrichmentStatus,
-        string authMode,
+        AuthMode authMode,
         string fencingToken,
         DateTimeOffset observedAtUtc,
         CancellationToken cancellationToken)
     {
         ISourceDescriptor descriptor = _registry.Get(key.Source);
         MoneyShape expectedShape = CanonicalEnum.TryParseOrDefault(
-            descriptor.ExpectedBudgetShape,
+            PlainString.From(descriptor.ExpectedBudgetShape.Value),
             MoneyShape.Range,
-            ignoreCase: true);
+            ignoreCase: PlainBool.True);
         NormalizedField<CanonicalMoney> normalized = descriptor.Normalizer.NormalizeBudget(
             key.Source,
             key.ProjectId,
-            budget,
+            budget is null ? null : PlainString.From(budget),
             expectedShape,
             descriptor.Currency,
             extractionPath,
             descriptor.PrimaryLanguage,
-            projectType,
-            renewalPeriod);
+            projectType is null ? null : PlainString.From(projectType),
+            renewalPeriod is null ? null : PlainString.From(renewalPeriod));
         FieldLineage lineage = normalized.Lineage;
-        string budgetShape = CanonicalLineageMapping.ToBudgetShapeCode(normalized.Value.Shape);
+        LowercaseString budgetShape = CanonicalLineageMapping.ToBudgetShapeCode(normalized.Value.Shape);
         string? budgetCurrencyIso = normalized.Value.Currency?.ToString();
-        string budgetBillingUnit = CanonicalLineageMapping.ToBillingUnitCode(normalized.Value.Unit);
-        string budgetQualityStatus = CanonicalLineageMapping.ToQualityStatusCode(lineage.QualityStatus);
+        LowercaseString budgetBillingUnit = CanonicalLineageMapping.ToBillingUnitCode(normalized.Value.Unit);
+        LowercaseString budgetQualityStatus = CanonicalLineageMapping.ToQualityStatusCode(lineage.QualityStatus);
         string? failureCode = lineage.TypedFailureCode?.ToString();
-        string? driftNotesJson = lineage.RequiresDriftLog
-            ? JsonSerializer.Serialize(new[] { lineage.Note ?? failureCode ?? "drift" })
+        string? driftNotesJson = lineage.RequiresDriftLog.Value
+            ? JsonSerializer.Serialize(new[] { lineage.Note?.Primitive.Value ?? failureCode ?? "drift" })
             : null;
 
         using var command = connection.CreateCommand();
@@ -1637,27 +1659,27 @@ public sealed class AdminIngestionStore
             ), '');
             """;
         command.Parameters.AddWithValue("@source", key.Source.ToString());
-        command.Parameters.AddWithValue("@siteProjectId", key.ProjectId);
+        command.Parameters.AddWithValue("@siteProjectId", key.ProjectId.Primitive.Value);
         command.Parameters.AddWithValue("@projectId", InternalId(key.Source, key.ProjectId));
-        command.Parameters.AddWithValue("@observed", CanonicalTimestamp.FormatUtc(observedAtUtc));
+        command.Parameters.AddWithValue("@observed", CanonicalTimestamp.FormatUtc(UtcInstant.From(observedAtUtc)));
         command.Parameters.AddWithValue("@status", (object?)status ?? DBNull.Value);
         command.Parameters.AddWithValue("@proposals", proposalCount);
         command.Parameters.AddWithValue("@budget", (object?)budget ?? DBNull.Value);
         command.Parameters.AddWithValue("@projectType", (object?)projectType ?? DBNull.Value);
         command.Parameters.AddWithValue("@renewalPeriod", (object?)renewalPeriod ?? DBNull.Value);
-        command.Parameters.AddWithValue("@budgetShape", budgetShape);
+        command.Parameters.AddWithValue("@budgetShape", budgetShape.Value);
         command.Parameters.AddWithValue("@budgetCurrencyIso", (object?)budgetCurrencyIso ?? DBNull.Value);
-        command.Parameters.AddWithValue("@budgetBillingUnit", budgetBillingUnit);
-        command.Parameters.AddWithValue("@budgetQualityStatus", budgetQualityStatus);
+        command.Parameters.AddWithValue("@budgetBillingUnit", budgetBillingUnit.Value);
+        command.Parameters.AddWithValue("@budgetQualityStatus", budgetQualityStatus.Value);
         command.Parameters.AddWithValue("@driftNotesJson", (object?)driftNotesJson ?? DBNull.Value);
         command.Parameters.AddWithValue("@descriptionHash", descriptionHash);
         command.Parameters.AddWithValue("@contentHash", contentHash);
         command.Parameters.AddWithValue("@enrichmentStatus", enrichmentStatus.ToString());
-        command.Parameters.AddWithValue("@authMode", authMode);
+        command.Parameters.AddWithValue("@authMode", authMode.ToWire().Value);
         command.Parameters.AddWithValue("@token", fencingToken);
         int insertedRows = await command.ExecuteNonQueryAsync(cancellationToken);
 
-        if (insertedRows > 0 && lineage.RequiresDriftLog)
+        if (insertedRows > 0 && lineage.RequiresDriftLog.Value)
         {
             using var driftCommand = connection.CreateCommand();
             driftCommand.Transaction = transaction;
@@ -1670,16 +1692,16 @@ public sealed class AdminIngestionStore
                      @extractionPath, @qualityStatus, @failureCode, @note, @rawSnippet, @observedAtUtc);
                 """;
             driftCommand.Parameters.AddWithValue("@source", lineage.Source.ToString());
-            driftCommand.Parameters.AddWithValue("@siteProjectId", lineage.SiteProjectId);
-            driftCommand.Parameters.AddWithValue("@fieldKey", lineage.TypedFieldKey?.ToString() ?? lineage.FieldKey);
-            driftCommand.Parameters.AddWithValue("@expectedShape", lineage.ExpectedShape);
-            driftCommand.Parameters.AddWithValue("@observedShape", lineage.ObservedShape);
+            driftCommand.Parameters.AddWithValue("@siteProjectId", lineage.SiteProjectId.Primitive.Value);
+            driftCommand.Parameters.AddWithValue("@fieldKey", lineage.FieldKey.ToString());
+            driftCommand.Parameters.AddWithValue("@expectedShape", lineage.ExpectedShape.Value);
+            driftCommand.Parameters.AddWithValue("@observedShape", lineage.ObservedShape.Value);
             driftCommand.Parameters.AddWithValue("@extractionPath", lineage.ExtractionPathKind.ToWire().Value);
-            driftCommand.Parameters.AddWithValue("@qualityStatus", budgetQualityStatus);
+            driftCommand.Parameters.AddWithValue("@qualityStatus", budgetQualityStatus.Value);
             driftCommand.Parameters.AddWithValue("@failureCode", (object?)failureCode ?? DBNull.Value);
-            driftCommand.Parameters.AddWithValue("@note", (object?)lineage.Note ?? DBNull.Value);
-            driftCommand.Parameters.AddWithValue("@rawSnippet", (object?)lineage.RawSnippet ?? DBNull.Value);
-            driftCommand.Parameters.AddWithValue("@observedAtUtc", CanonicalTimestamp.FormatUtc(lineage.ObservedAtUtc));
+            driftCommand.Parameters.AddWithValue("@note", (object?)lineage.Note?.Primitive.Value ?? DBNull.Value);
+            driftCommand.Parameters.AddWithValue("@rawSnippet", (object?)lineage.RawSnippet?.Value ?? DBNull.Value);
+            driftCommand.Parameters.AddWithValue("@observedAtUtc", CanonicalTimestamp.FormatUtc(lineage.ObservedAtUtc.Primitive));
             await driftCommand.ExecuteNonQueryAsync(cancellationToken);
             return lineage;
         }
@@ -1713,7 +1735,7 @@ public sealed class AdminIngestionStore
                  @newStatus, @previousState, @newState, @token, @observed, @error);
             """;
         command.Parameters.AddWithValue("@source", key.Source.ToString());
-        command.Parameters.AddWithValue("@siteProjectId", key.ProjectId);
+        command.Parameters.AddWithValue("@siteProjectId", key.ProjectId.Primitive.Value);
         command.Parameters.AddWithValue("@projectId", InternalId(key.Source, key.ProjectId));
         command.Parameters.AddWithValue("@eventType", eventType);
         command.Parameters.AddWithValue("@previousStatus", (object?)previousStatus ?? DBNull.Value);
@@ -1721,7 +1743,7 @@ public sealed class AdminIngestionStore
         command.Parameters.AddWithValue("@previousState", (object?)previousState ?? DBNull.Value);
         command.Parameters.AddWithValue("@newState", (object?)newState ?? DBNull.Value);
         command.Parameters.AddWithValue("@token", evidenceToken);
-        command.Parameters.AddWithValue("@observed", CanonicalTimestamp.FormatUtc(observedAtUtc));
+        command.Parameters.AddWithValue("@observed", CanonicalTimestamp.FormatUtc(UtcInstant.From(observedAtUtc)));
         command.Parameters.AddWithValue("@error", (object?)errorCode ?? DBNull.Value);
         await command.ExecuteNonQueryAsync(cancellationToken);
     }
@@ -1739,60 +1761,60 @@ public sealed class AdminIngestionStore
             UPDATE admin_work_items SET lease_until_utc = @leaseUntil
             WHERE id = @id AND lease_token = @token AND status = 'processing';
             """;
-        command.Parameters.AddWithValue("@leaseUntil", CanonicalTimestamp.FormatUtc(now.Add(WorkLeaseDuration)));
-        command.Parameters.AddWithValue("@id", lease.WorkItemId);
-        command.Parameters.AddWithValue("@token", lease.FencingToken);
+        command.Parameters.AddWithValue("@leaseUntil", CanonicalTimestamp.FormatUtc(UtcInstant.From(now.Add(WorkLeaseDuration))));
+        command.Parameters.AddWithValue("@id", lease.WorkItemId.Primitive.Value);
+        command.Parameters.AddWithValue("@token", lease.FencingToken.Primitive.Value);
         return await command.ExecuteNonQueryAsync(cancellationToken) == 1;
     }
 
-    private long InternalId(SourceId source, long siteProjectId) =>
-        _registry.ToInternalId(new SourceProjectId(source, siteProjectId));
+    private long InternalId(SourceId source, SiteProjectId siteProjectId) =>
+        _registry.ToInternalProjectId(new SourceProjectId(source, siteProjectId)).Primitive.Value;
 
     private static string SummaryHash(ProjectSummary summary) =>
-        Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(summary.Description))).ToLowerInvariant();
+        Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(summary.Description.Value))).ToLowerInvariant();
 
     private static string SnapshotHash(ProjectSummary summary) =>
         HashParts(
-            summary.Title,
-            summary.Url,
-            summary.ClientName,
-            summary.ClientMeta,
-            summary.Description,
-            summary.ProjectStatus,
-            summary.ProposalCount.ToString(CultureInfo.InvariantCulture),
-            summary.ProposalCountText,
-            summary.Budget,
-            summary.DeliveryDays?.ToString(CultureInfo.InvariantCulture),
-            summary.SkillsText,
-            summary.PublishTimeNumber.ToString(CultureInfo.InvariantCulture),
-            summary.PublishTimeText);
+            summary.Title.Primitive.Value,
+            summary.Url.Primitive.Value,
+            summary.ClientName.Value,
+            summary.ClientMeta?.Value,
+            summary.Description.Value,
+            summary.ProjectStatus?.Value,
+            summary.ProposalCount.Primitive.Value.ToString(CultureInfo.InvariantCulture),
+            summary.ProposalCountText.Value,
+            summary.Budget?.Value,
+            summary.DeliveryDays?.Primitive.Value.ToString(CultureInfo.InvariantCulture),
+            summary.SkillsText.Value,
+            summary.PublishTimeNumber.Value.ToString(CultureInfo.InvariantCulture),
+            summary.PublishTimeText.Value);
 
     private static string SnapshotHash(ProjectDetails details) =>
         HashParts(
-            details.Title,
-            details.Url,
-            details.Description,
-            details.ProjectStatus,
-            details.ProposalCount.ToString(CultureInfo.InvariantCulture),
-            details.ProposalCountText,
-            details.Budget,
-            details.ProjectType,
-            details.RenewalPeriod,
-            details.DeliveryDays?.ToString(CultureInfo.InvariantCulture),
-            details.ExecutorName,
-            details.Owner.OwnerId.ToString(CultureInfo.InvariantCulture),
-            details.Owner.Name,
-            details.Owner.ProfileUrl,
-            details.Owner.Rating?.ToString(CultureInfo.InvariantCulture),
-            details.Owner.CompletedProjectsCount?.ToString(CultureInfo.InvariantCulture),
-            details.Owner.HiringRatePercent?.ToString(CultureInfo.InvariantCulture),
-            details.Owner.RegisteredAt,
-            details.Owner.OpenProjectsCount?.ToString(CultureInfo.InvariantCulture),
-            details.Owner.InProgressProjectsCount?.ToString(CultureInfo.InvariantCulture),
-            details.Owner.OngoingCommunicationsCount?.ToString(CultureInfo.InvariantCulture),
-            string.Join('\n', details.Skills.Select(skill => $"{skill.Name}\u001f{skill.Url}")),
+            details.Title.Primitive.Value,
+            details.Url.Primitive.Value,
+            details.Description.Value,
+            details.ProjectStatus?.Value,
+            details.ProposalCount.Primitive.Value.ToString(CultureInfo.InvariantCulture),
+            details.ProposalCountText.Value,
+            details.Budget?.Value,
+            details.ProjectType?.Value,
+            details.RenewalPeriod?.Value,
+            details.DeliveryDays?.Primitive.Value.ToString(CultureInfo.InvariantCulture),
+            details.ExecutorName?.Value,
+            details.Owner.OwnerId.Primitive.Value.ToString(CultureInfo.InvariantCulture),
+            details.Owner.Name.Value,
+            details.Owner.ProfileUrl?.ToString(),
+            details.Owner.Rating?.Primitive.Value.ToString(CultureInfo.InvariantCulture),
+            details.Owner.CompletedProjectsCount?.Value.ToString(CultureInfo.InvariantCulture),
+            details.Owner.HiringRatePercent?.Value.ToString(CultureInfo.InvariantCulture),
+            details.Owner.RegisteredAt?.Value,
+            details.Owner.OpenProjectsCount?.Value.ToString(CultureInfo.InvariantCulture),
+            details.Owner.InProgressProjectsCount?.Value.ToString(CultureInfo.InvariantCulture),
+            details.Owner.OngoingCommunicationsCount?.Value.ToString(CultureInfo.InvariantCulture),
+            string.Join('\n', details.Skills.Select(skill => $"{skill.Name.Primitive.Value}\u001f{skill.Url}")),
             string.Join('\n', details.Attachments.Select(asset =>
-                $"{asset.FileName}\u001f{asset.Url}\u001f{asset.RawUrl}\u001f{asset.SizeBytes}\u001f{asset.RequiresAuth}")));
+                $"{asset.FileName.Value}\u001f{asset.Url}\u001f{asset.RawUrl?.Value}\u001f{asset.SizeBytes?.Primitive.Value}\u001f{asset.RequiresAuth.Value}")));
 
     private static string HashParts(params string?[] parts)
     {
@@ -1813,14 +1835,14 @@ public sealed class AdminIngestionStore
         errorCode is "HTTP-002" or "INGEST-RATE-002";
 
     private static DateTimeOffset ParseDate(string value) =>
-        CanonicalTimestamp.ParseUtcOrDefault(value, DateTimeOffset.UnixEpoch);
+        CanonicalTimestamp.ParseUtcOrDefault(PlainString.From(value), UtcInstant.From(DateTimeOffset.UnixEpoch)).Value;
 
     private static JobRunSnapshot ReadRun(SqliteDataReader reader) => new(
-        reader.GetString(0),
-        reader.GetString(1),
-        reader.IsDBNull(2) ? null : reader.GetString(2),
-        reader.IsDBNull(3) ? null : reader.GetString(3),
-        reader.GetString(4),
-        ParseDate(reader.GetString(5)),
-        reader.IsDBNull(6) ? null : reader.GetString(6));
+        OperationId.From(PlainString.From(reader.GetString(0))),
+        NonEmptyString.From(PlainString.From(reader.GetString(1))),
+        !reader.IsDBNull(2) && SourceId.TryFrom(PlainString.From(reader.GetString(2)), out var source) ? source : null,
+        !reader.IsDBNull(3) && NonEmptyString.TryFrom(PlainString.From(reader.GetString(3)), out var jobId) ? jobId : null,
+        JobRunStatusExtensions.ParseOrDefault(PlainString.From(reader.GetString(4))),
+        UtcTimestamp.From(UtcInstant.From(ParseDate(reader.GetString(5)))),
+        !reader.IsDBNull(6) && FailureCode.TryFrom(PlainString.From(reader.GetString(6)), out var errorCode) ? errorCode : null);
 }

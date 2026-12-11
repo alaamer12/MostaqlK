@@ -1,6 +1,8 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using MostaqlK.Types.Brands;
+using MostaqlK.Types.Primitives;
 
 namespace MostaqlK.Platforms.Windows;
 
@@ -51,16 +53,17 @@ internal static class BundleExtractionGuard
     /// Returns how many files were pinned. Best-effort and never throws: a file that cannot be
     /// opened is simply not pinned, which is the state the process was already in.
     /// </summary>
-    public static int PinDirectory(string directory)
+    public static NonNegativeInt PinDirectory(FilePathBrand directory)
     {
+        var path = directory.Primitive.Value;
         try
         {
-            if (string.IsNullOrEmpty(directory) || !Directory.Exists(directory))
+            if (string.IsNullOrEmpty(path) || !Directory.Exists(path))
             {
-                return 0;
+                return NonNegativeInt.Zero;
             }
 
-            foreach (var path in Directory.EnumerateFiles(directory, "*", WalkOptions))
+            foreach (var file in Directory.EnumerateFiles(path, "*", WalkOptions))
             {
                 if (Pins.Count >= MaxPinnedFiles)
                 {
@@ -69,7 +72,7 @@ internal static class BundleExtractionGuard
 
                 try
                 {
-                    Pins.Add(File.Open(path, FileMode.Open, FileAccess.Read, FileShare.Read));
+                    Pins.Add(File.Open(file, FileMode.Open, FileAccess.Read, FileShare.Read));
                 }
                 catch
                 {
@@ -82,6 +85,6 @@ internal static class BundleExtractionGuard
             // Startup must never fail because a defensive measure did.
         }
 
-        return Pins.Count;
+        return NonNegativeInt.From(PlainInt.From(Pins.Count));
     }
 }

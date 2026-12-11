@@ -145,7 +145,7 @@ public sealed class TrayIconNativeHost : IDisposable
         {
             // Left click: jump straight to the primary "Open" action, matching the tray icon's
             // most common use (and Explorer's usual left-click convention).
-            _trayIconService.MenuItems.FirstOrDefault(m => m.Label == "Open")?.Command();
+            _trayIconService.MenuItems.FirstOrDefault(m => m.Label.Value == "Open")?.Command();
         }
         else if (mouseEvent == WM_RBUTTONUP)
         {
@@ -171,7 +171,7 @@ public sealed class TrayIconNativeHost : IDisposable
         {
             for (var i = 0; i < menuItems.Count; i++)
             {
-                AppendMenu(hMenu, MF_STRING, (nuint)(i + 1), menuItems[i].Label);
+                AppendMenu(hMenu, MF_STRING, (nuint)(i + 1), menuItems[i].Label.Value);
             }
 
             GetCursorPos(out var cursor);

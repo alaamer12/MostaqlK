@@ -1,6 +1,8 @@
 using System.Globalization;
 using System.Text.RegularExpressions;
 using HtmlAgilityPack;
+using MostaqlK.Types.Brands;
+using MostaqlK.Types.Primitives;
 
 namespace MostaqlK.Sources.Mostaql.Parsing;
 
@@ -26,73 +28,75 @@ namespace MostaqlK.Sources.Mostaql.Parsing;
 /// </summary>
 public static class MostaqlProfileParser
 {
+    private static ProfileCanonKey K(string value) => ProfileCanonKey.From(PlainString.From(value));
+
     /// <summary>
     /// <c>#user-stats</c> row label → canon key. Matched by containment because the cell wraps the
     /// label in a tooltip <c>&lt;span title="…"&gt;</c> whose text arrives concatenated.
     /// </summary>
-    private static readonly (string Label, string Key)[] StatRows =
+    private static readonly (string Label, ProfileCanonKey Key)[] StatRows =
     [
-        ("التقييمات", "rating"),
-        ("إكمال المشاريع", "completion_rate"),
-        ("التسليم بالموعد", "ontime_delivery_rate"),
-        ("إعادة التوظيف", "rehire_rate"),
-        ("نجاح التواصلات", "communication_success_rate"),
-        ("متوسط سرعة الرد", "avg_response_time_minutes"),
-        ("تاريخ التسجيل", "registration_date"),
-        ("آخر تواجد", "last_seen"),
+        ("التقييمات", K("rating")),
+        ("إكمال المشاريع", K("completion_rate")),
+        ("التسليم بالموعد", K("ontime_delivery_rate")),
+        ("إعادة التوظيف", K("rehire_rate")),
+        ("نجاح التواصلات", K("communication_success_rate")),
+        ("متوسط سرعة الرد", K("avg_response_time_minutes")),
+        ("تاريخ التسجيل", K("registration_date")),
+        ("آخر تواجد", K("last_seen")),
     ];
 
     private static readonly Regex Digits = new(@"\d[\d,.]*", RegexOptions.Compiled | RegexOptions.CultureInvariant);
 
     /// <summary>Returns every field the page answers, keyed by canon key. Never throws for a missing
     /// field — a page that does not carry it is a correct page with a gap.</summary>
-    public static Dictionary<string, string?> Parse(string html)
+    public static Dictionary<ProfileCanonKey, PlainString?> Parse(PlainString html)
     {
-        if (string.IsNullOrWhiteSpace(html))
+        if (html.IsNullOrWhiteSpace)
         {
-            throw new ParseException($"{nameof(MostaqlProfileParser)}: the page body was empty");
+            throw ParseErrors.EmptyHtml(NonEmptyString.From(PlainString.From(nameof(MostaqlProfileParser))));
         }
 
         var doc = new HtmlDocument();
-        doc.LoadHtml(html);
-        var fields = new Dictionary<string, string?>(StringComparer.Ordinal);
+        doc.LoadHtml(html.Value);
+        var fields = new Dictionary<ProfileCanonKey, PlainString?>();
 
-        Put(fields, "name", FirstText(doc, "//h1[contains(concat(' ', normalize-space(@class), ' '), ' profile-name ')]", "//h1//bdi", "//h1"));
-        Put(fields, "title", FirstText(doc, "//li[contains(concat(' ', normalize-space(@class), ' '), ' profile-title ')]//a", "//li[contains(concat(' ', normalize-space(@class), ' '), ' profile-title ')]", "//p[contains(concat(' ', normalize-space(@class), ' '), ' freelancer-title ')]"));
-        Put(fields, "bio", FirstText(doc, "//*[@id='about_content']"));
-        Put(fields, "location", FirstText(doc, "//li[contains(concat(' ', normalize-space(@class), ' '), ' profile-country ')]", "//*[contains(concat(' ', normalize-space(@class), ' '), ' usercard__country ')]"));
+        Put(fields, K("name"), FirstText(doc, "//h1[contains(concat(' ', normalize-space(@class), ' '), ' profile-name ')]", "//h1//bdi", "//h1"));
+        Put(fields, K("title"), FirstText(doc, "//li[contains(concat(' ', normalize-space(@class), ' '), ' profile-title ')]//a", "//li[contains(concat(' ', normalize-space(@class), ' '), ' profile-title ')]", "//p[contains(concat(' ', normalize-space(@class), ' '), ' freelancer-title ')]"));
+        Put(fields, K("bio"), FirstText(doc, "//*[@id='about_content']"));
+        Put(fields, K("location"), FirstText(doc, "//li[contains(concat(' ', normalize-space(@class), ' '), ' profile-country ')]", "//*[contains(concat(' ', normalize-space(@class), ' '), ' usercard__country ')]"));
 
         var skills = SkillNames(doc);
         if (skills.Count > 0)
         {
             // A list flattened into the one string shape the derived record allows; the profile page
             // re-splits it for display. Comma because the mockup renders chips, not a sentence.
-            fields["skills"] = string.Join(", ", skills);
-            fields["skills_count"] = skills.Count.ToString(CultureInfo.InvariantCulture);
+            fields[K("skills")] = PlainString.From(string.Join(", ", skills));
+            fields[K("skills_count")] = PlainString.From(skills.Count.ToString(CultureInfo.InvariantCulture));
         }
 
-        Put(fields, "rating", RatingText(doc));
-        Put(fields, "reviews_count", CountNear(doc, "//a[contains(@href, '#reviews')]", "//*[contains(concat(' ', normalize-space(@class), ' '), ' reviews-count ')]"));
-        Put(fields, "portfolio_count", PortfolioCount(doc));
-        Put(fields, "verifications", VerificationNames(doc));
+        Put(fields, K("rating"), RatingText(doc));
+        Put(fields, K("reviews_count"), CountNear(doc, "//a[contains(@href, '#reviews')]", "//*[contains(concat(' ', normalize-space(@class), ' '), ' reviews-count ')]"));
+        Put(fields, K("portfolio_count"), PortfolioCount(doc));
+        Put(fields, K("verifications"), VerificationNames(doc));
 
         foreach (var (label, key) in StatRows)
         {
             var value = StatValue(doc, label);
             if (value is not null)
             {
-                fields[key] = value;
+                fields[key] = PlainString.From(value);
             }
         }
 
         return fields;
     }
 
-    private static void Put(IDictionary<string, string?> fields, string key, string? value)
+    private static void Put(IDictionary<ProfileCanonKey, PlainString?> fields, ProfileCanonKey key, string? value)
     {
         if (!string.IsNullOrWhiteSpace(value))
         {
-            fields[key] = value;
+            fields[key] = PlainString.From(value);
         }
     }
 

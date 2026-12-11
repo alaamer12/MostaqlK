@@ -2,16 +2,18 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.IO.Compression;
+using MostaqlK.Types.Primitives;
 
 namespace MostaqlK.Core.Notifications;
 
 /// <summary>An 8-bit RGBA pixel buffer: <see cref="Rgba"/> is <c>Width × Height × 4</c>, row-major, non-premultiplied.</summary>
-public sealed record BrandRaster(int Width, int Height, byte[] Rgba)
+// boundary: Rgba is a raw RGBA pixel buffer (binary payload).
+public sealed record BrandRaster(PositiveInt Width, PositiveInt Height, byte[] Rgba)
 {
     /// <summary>Reads the RGBA bytes of one pixel. Callers are expected to be in bounds.</summary>
-    public void Pixel(int x, int y, out byte r, out byte g, out byte b, out byte a)
+    public void Pixel(NonNegativeInt x, NonNegativeInt y, out byte r, out byte g, out byte b, out byte a)
     {
-        var i = ((y * Width) + x) * 4;
+        var i = ((y.Value * Width.Value) + x.Value) * 4;
         r = Rgba[i];
         g = Rgba[i + 1];
         b = Rgba[i + 2];
@@ -35,6 +37,7 @@ public sealed record BrandRaster(int Width, int Height, byte[] Rgba)
 /// </summary>
 public static class BrandImageDecoder
 {
+    // boundary: Try* null-on-failure pattern over a raw PNG byte payload (binary).
     public static BrandRaster? TryDecode(byte[]? png)
     {
         if (png is null || png.Length < 8 + 12 + 12)
@@ -201,7 +204,10 @@ public static class BrandImageDecoder
             }
         }
 
-        return new BrandRaster(width, height, rgba);
+        return new BrandRaster(
+            PositiveInt.From(PlainInt.From(width)),
+            PositiveInt.From(PlainInt.From(height)),
+            rgba);
     }
 
     /// <summary>The five PNG row filters. Every one of them appears in real baked tiles, so all five are implemented.</summary>

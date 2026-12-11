@@ -1,6 +1,8 @@
 using System.Globalization;
 using Microsoft.Data.Sqlite;
 using MostaqlK.Core.Primitives;
+using MostaqlK.Types.Brands;
+using MostaqlK.Types.Primitives;
 
 namespace MostaqlK.Infrastructure.Database.Schema;
 
@@ -32,10 +34,10 @@ public static class SchemaMigrationRunner
 
     public static IReadOnlyList<ISchemaModule> TopologicalSort(IReadOnlyList<ISchemaModule> modules)
     {
-        var byId = new Dictionary<string, ISchemaModule>(StringComparer.Ordinal);
+        var byId = new Dictionary<SchemaModuleId, ISchemaModule>();
         foreach (ISchemaModule module in modules)
         {
-            if (string.IsNullOrWhiteSpace(module.ModuleId))
+            if (module.ModuleId == default)
             {
                 throw new InvalidOperationException("Schema module id must not be blank.");
             }
@@ -46,7 +48,7 @@ public static class SchemaMigrationRunner
             }
         }
 
-        var state = new Dictionary<string, int>(StringComparer.Ordinal); // 0=unvisited, 1=visiting, 2=visited
+        var state = new Dictionary<SchemaModuleId, int>(); // 0=unvisited, 1=visiting, 2=visited
         var ordered = new List<ISchemaModule>(modules.Count);
 
         void Visit(ISchemaModule module)
@@ -63,7 +65,7 @@ public static class SchemaMigrationRunner
             }
 
             state[module.ModuleId] = 1;
-            foreach (string depId in module.DependsOn)
+            foreach (SchemaModuleId depId in module.DependsOn)
             {
                 if (!byId.TryGetValue(depId, out ISchemaModule? dependency))
                 {
@@ -90,14 +92,16 @@ public static class SchemaMigrationRunner
     {
         int? recordedVersion = GetRecordedVersion(connection, module.ModuleId);
         int currentVersion;
+        int targetVersion = module.CurrentVersion.Value;
 
         if (recordedVersion is { } recorded)
         {
-            if (module.IsAuthoritativeExternalVersion && module.DetectLegacyVersion(connection) is { } externalVersion)
+            if (module.IsAuthoritativeExternalVersion.Value && module.DetectLegacyVersion(connection) is { } external)
             {
-                if (externalVersion > module.CurrentVersion)
+                int externalVersion = external.Value;
+                if (externalVersion > targetVersion)
                 {
-                    throw DatabaseErrors.SchemaVersionMismatch(externalVersion, module.CurrentVersion);
+                    throw DatabaseErrors.SchemaVersionMismatch(PlainLong.From(externalVersion), PlainInt.From(targetVersion));
                 }
 
                 if (externalVersion < recorded)
@@ -117,16 +121,16 @@ public static class SchemaMigrationRunner
         }
         else
         {
-            int legacyVersion = module.DetectLegacyVersion(connection) ?? 0;
-            if (legacyVersion > module.CurrentVersion)
+            int legacyVersion = module.DetectLegacyVersion(connection)?.Value ?? 0;
+            if (legacyVersion > targetVersion)
             {
-                throw DatabaseErrors.SchemaVersionMismatch(legacyVersion, module.CurrentVersion);
+                throw DatabaseErrors.SchemaVersionMismatch(PlainLong.From(legacyVersion), PlainInt.From(targetVersion));
             }
 
-            if (legacyVersion == 0 && !string.IsNullOrWhiteSpace(module.BootstrapSql))
+            if (legacyVersion == 0 && module.BootstrapSql is { } bootstrapSql && !bootstrapSql.IsNullOrWhiteSpace)
             {
-                ExecuteBootstrap(connection, module);
-                module.OnAfterApply(connection, 0, module.CurrentVersion);
+                ExecuteBootstrap(connection, module, bootstrapSql);
+                module.OnAfterApply(connection, NonNegativeInt.Zero, module.CurrentVersion);
                 return;
             }
 
@@ -138,24 +142,27 @@ public static class SchemaMigrationRunner
             currentVersion = legacyVersion;
         }
 
-        if (currentVersion > module.CurrentVersion)
+        if (currentVersion > targetVersion)
         {
-            throw DatabaseErrors.SchemaVersionMismatch(currentVersion, module.CurrentVersion);
+            throw DatabaseErrors.SchemaVersionMismatch(PlainLong.From(currentVersion), PlainInt.From(targetVersion));
         }
 
         int startingVersion = currentVersion;
-        foreach (SchemaMigration step in module.Migrations.OrderBy(m => m.Version))
+        foreach (SchemaMigration step in module.Migrations.OrderBy(m => m.Version.Value))
         {
-            if (step.Version <= currentVersion)
+            if (step.Version.Value <= currentVersion)
             {
                 continue;
             }
 
             ExecuteStep(connection, module.ModuleId, step);
-            currentVersion = step.Version;
+            currentVersion = step.Version.Value;
         }
 
-        module.OnAfterApply(connection, startingVersion, currentVersion);
+        module.OnAfterApply(
+            connection,
+            NonNegativeInt.From(PlainInt.From(startingVersion)),
+            NonNegativeInt.From(PlainInt.From(currentVersion)));
     }
 
     private static void EnsureMigrationLedgerTable(SqliteConnection connection)
@@ -174,47 +181,47 @@ public static class SchemaMigrationRunner
         command.ExecuteNonQuery();
     }
 
-    private static void DeleteRecordedVersionsAbove(SqliteConnection connection, string moduleId, int maxKeptVersion)
+    private static void DeleteRecordedVersionsAbove(SqliteConnection connection, SchemaModuleId moduleId, int maxKeptVersion)
     {
         using SqliteCommand command = connection.CreateCommand();
         command.CommandText = "DELETE FROM schema_module_migrations WHERE module_id = $moduleId AND version > $maxKeptVersion;";
-        command.Parameters.AddWithValue("$moduleId", moduleId);
+        command.Parameters.AddWithValue("$moduleId", moduleId.ToString());
         command.Parameters.AddWithValue("$maxKeptVersion", maxKeptVersion);
         command.ExecuteNonQuery();
     }
 
-    private static int? GetRecordedVersion(SqliteConnection connection, string moduleId)
+    private static int? GetRecordedVersion(SqliteConnection connection, SchemaModuleId moduleId)
     {
         using SqliteCommand command = connection.CreateCommand();
         command.CommandText = "SELECT MAX(version) FROM schema_module_migrations WHERE module_id = $moduleId;";
-        command.Parameters.AddWithValue("$moduleId", moduleId);
+        command.Parameters.AddWithValue("$moduleId", moduleId.ToString());
         object? scalar = command.ExecuteScalar();
         return scalar is null or DBNull ? null : Convert.ToInt32(scalar, CultureInfo.InvariantCulture);
     }
 
-    private static void ExecuteBootstrap(SqliteConnection connection, ISchemaModule module)
+    private static void ExecuteBootstrap(SqliteConnection connection, ISchemaModule module, PlainString bootstrapSql)
     {
         string nowUtc = CanonicalTimestamp.NowUtcIso();
         using SqliteTransaction transaction = connection.BeginTransaction();
         using (SqliteCommand ddl = connection.CreateCommand())
         {
             ddl.Transaction = transaction;
-            ddl.CommandText = module.BootstrapSql!;
+            ddl.CommandText = bootstrapSql.Value;
             ddl.ExecuteNonQuery();
         }
 
-        foreach (SchemaMigration migration in module.Migrations.OrderBy(m => m.Version))
+        foreach (SchemaMigration migration in module.Migrations.OrderBy(m => m.Version.Value))
         {
             RecordVersion(connection, transaction, module.ModuleId, migration, nowUtc);
         }
 
-        if (module.Migrations.Count == 0 && module.CurrentVersion > 0)
+        if (module.Migrations.Count == 0)
         {
             var marker = new SchemaMigration(
                 module.CurrentVersion,
-                "bootstrap",
-                module.BootstrapSql!,
-                EmbeddedSqlLoader.ComputeChecksum(module.BootstrapSql!));
+                NonEmptyString.From(PlainString.From("bootstrap")),
+                NonEmptyString.From(bootstrapSql),
+                EmbeddedSqlLoader.ComputeChecksum(bootstrapSql));
             RecordVersion(connection, transaction, module.ModuleId, marker, nowUtc);
         }
 
@@ -225,7 +232,7 @@ public static class SchemaMigrationRunner
     {
         string nowUtc = CanonicalTimestamp.NowUtcIso();
         using SqliteTransaction transaction = connection.BeginTransaction();
-        foreach (SchemaMigration migration in module.Migrations.Where(m => m.Version <= legacyVersion).OrderBy(m => m.Version))
+        foreach (SchemaMigration migration in module.Migrations.Where(m => m.Version.Value <= legacyVersion).OrderBy(m => m.Version.Value))
         {
             RecordVersion(connection, transaction, module.ModuleId, migration, nowUtc);
         }
@@ -233,14 +240,14 @@ public static class SchemaMigrationRunner
         transaction.Commit();
     }
 
-    private static void ExecuteStep(SqliteConnection connection, string moduleId, SchemaMigration step)
+    private static void ExecuteStep(SqliteConnection connection, SchemaModuleId moduleId, SchemaMigration step)
     {
         string nowUtc = CanonicalTimestamp.NowUtcIso();
         using SqliteTransaction transaction = connection.BeginTransaction();
         using (SqliteCommand ddl = connection.CreateCommand())
         {
             ddl.Transaction = transaction;
-            ddl.CommandText = step.Sql;
+            ddl.CommandText = step.Sql.Value;
             ddl.ExecuteNonQuery();
         }
 
@@ -251,7 +258,7 @@ public static class SchemaMigrationRunner
     private static void RecordVersion(
         SqliteConnection connection,
         SqliteTransaction transaction,
-        string moduleId,
+        SchemaModuleId moduleId,
         SchemaMigration step,
         string appliedAtUtc)
     {
@@ -261,10 +268,10 @@ public static class SchemaMigrationRunner
             INSERT OR IGNORE INTO schema_module_migrations (module_id, version, name, checksum, applied_at_utc)
             VALUES ($moduleId, $version, $name, $checksum, $appliedAtUtc);
             """;
-        record.Parameters.AddWithValue("$moduleId", moduleId);
-        record.Parameters.AddWithValue("$version", step.Version);
-        record.Parameters.AddWithValue("$name", step.Name);
-        record.Parameters.AddWithValue("$checksum", step.Checksum);
+        record.Parameters.AddWithValue("$moduleId", moduleId.ToString());
+        record.Parameters.AddWithValue("$version", step.Version.Value);
+        record.Parameters.AddWithValue("$name", step.Name.Value);
+        record.Parameters.AddWithValue("$checksum", step.Checksum.ToString());
         record.Parameters.AddWithValue("$appliedAtUtc", appliedAtUtc);
         record.ExecuteNonQuery();
     }

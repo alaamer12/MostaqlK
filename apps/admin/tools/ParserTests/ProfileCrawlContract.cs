@@ -1,5 +1,6 @@
 using MostaqlK.Sources.Mostaql;
 using MostaqlK.Types.Brands;
+using MostaqlK.Types.Primitives;
 
 namespace ParserTests;
 
@@ -10,35 +11,35 @@ namespace ParserTests;
 /// </summary>
 internal static class ProfileCrawlContract
 {
-    public static void Verify(Action<string, bool, string?> report, string root)
+    public static void Verify(Action<string, bool, string?> report, string root) // boundary: gate report callback + repo-root path strings
     {
         void check(string name, bool condition, string? detail = null) => report(name, condition, detail);
 
         // 1. A username is data, never a path. This is the one place the read can be steered off the
         //    profile route by stored input, so it is proven on inputs rather than asserted in prose.
         check("a plain username becomes the canonical /u/ route",
-            MostaqlProfileRoute.For("Abanoub") == "https://mostaql.com/u/Abanoub",
-            $"got={MostaqlProfileRoute.For("Abanoub")}");
+            MostaqlProfileRoute.For(PlainString.From("Abanoub"))?.AsPlain().Value == "https://mostaql.com/u/Abanoub",
+            $"got={MostaqlProfileRoute.For(PlainString.From("Abanoub"))}");
         check("path traversal in a username cannot escape the /u/ segment",
-            !MostaqlProfileRoute.For("../../admin")!.Contains("../"),
-            $"got={MostaqlProfileRoute.For("../../admin")}");
+            !MostaqlProfileRoute.For(PlainString.From("../../admin"))!.Value.AsPlain().Value.Contains("../"),
+            $"got={MostaqlProfileRoute.For(PlainString.From("../../admin"))}");
         check("a traversal payload stays inside one path segment",
-            CountSegments(MostaqlProfileRoute.For("../../admin")!) == CountSegments(MostaqlProfileRoute.For("safe")!),
-            $"got={MostaqlProfileRoute.For("../../admin")}");
+            CountSegments(MostaqlProfileRoute.For(PlainString.From("../../admin"))!.Value.AsPlain().Value) == CountSegments(MostaqlProfileRoute.For(PlainString.From("safe"))!.Value.AsPlain().Value),
+            $"got={MostaqlProfileRoute.For(PlainString.From("../../admin"))}");
         check("a query or fragment in a username is escaped, not appended",
-            !MostaqlProfileRoute.For("a?b#c")!.Contains("?") && !MostaqlProfileRoute.For("a?b#c")!.Contains('#'),
-            $"got={MostaqlProfileRoute.For("a?b#c")}");
+            !MostaqlProfileRoute.For(PlainString.From("a?b#c"))!.Value.AsPlain().Value.Contains("?") && !MostaqlProfileRoute.For(PlainString.From("a?b#c"))!.Value.AsPlain().Value.Contains('#'),
+            $"got={MostaqlProfileRoute.For(PlainString.From("a?b#c"))}");
         check("an Arabic username survives escaping (the sites are Arabic-first)",
-            MostaqlProfileRoute.For("مستاقل")!.StartsWith("https://mostaql.com/u/%") == false
-            || MostaqlProfileRoute.For("مستاقل")!.Length > "https://mostaql.com/u/".Length,
-            $"got={MostaqlProfileRoute.For("مستاقل")}");
+            MostaqlProfileRoute.For(PlainString.From("مستاقل"))!.Value.AsPlain().Value.StartsWith("https://mostaql.com/u/%") == false
+            || MostaqlProfileRoute.For(PlainString.From("مستاقل"))!.Value.AsPlain().Value.Length > "https://mostaql.com/u/".Length,
+            $"got={MostaqlProfileRoute.For(PlainString.From("مستاقل"))}");
         check("whitespace-only and null usernames produce no route at all",
             MostaqlProfileRoute.For(null) is null
-            && MostaqlProfileRoute.For(string.Empty) is null
-            && MostaqlProfileRoute.For("   ") is null);
+            && MostaqlProfileRoute.For(PlainString.From(string.Empty)) is null
+            && MostaqlProfileRoute.For(PlainString.From("   ")) is null);
         check("a padded username is trimmed, not encoded with its spaces",
-            MostaqlProfileRoute.For("  sameer  ") == "https://mostaql.com/u/sameer",
-            $"got={MostaqlProfileRoute.For("  sameer  ")}");
+            MostaqlProfileRoute.For(PlainString.From("  sameer  "))?.AsPlain().Value == "https://mostaql.com/u/sameer",
+            $"got={MostaqlProfileRoute.For(PlainString.From("  sameer  "))}");
 
         // 2. The cadence is opt-in per source and measured in wall time, not cycle counts. Zero on the
         //    interface means a source that never says otherwise is never crawled — the safe direction
@@ -47,7 +48,7 @@ internal static class ProfileCrawlContract
         var descriptor = RepoPaths.CapabilitiesPath(root, "Core", "Sources", "ISourceDescriptor.cs");
         var descriptorText = File.Exists(descriptor) ? File.ReadAllText(descriptor) : string.Empty;
         check("the profile cadence defaults to never",
-            descriptorText.Contains("public int ProfileReadMinIntervalMinutes => 0;", StringComparison.Ordinal));
+            descriptorText.Contains("public NonNegativeInt ProfileReadMinIntervalMinutes => NonNegativeInt.Zero;", StringComparison.Ordinal));
         check("the cadence is expressed in minutes, not cycles",
             !descriptorText.Contains("ProfileReadEveryNCycles", StringComparison.Ordinal)
             && descriptorText.Contains("ProfileReadMinIntervalMinutes", StringComparison.Ordinal));
@@ -55,7 +56,7 @@ internal static class ProfileCrawlContract
         var mostaqlSource = RepoPaths.SourceMostaqlPath(root, "MostaqlSource.cs");
         var mostaqlText = File.Exists(mostaqlSource) ? File.ReadAllText(mostaqlSource) : string.Empty;
         check("Mostaql opts in explicitly, and states its interval",
-            mostaqlText.Contains("public int ProfileReadMinIntervalMinutes => 10;", StringComparison.Ordinal));
+            mostaqlText.Contains("public NonNegativeInt ProfileReadMinIntervalMinutes { get; } = NonNegativeInt.From(PlainInt.From(10));", StringComparison.Ordinal));
 
         var runner = RepoPaths.RuntimePath(root, "Services", "Pipeline", "ProfileCrawlRunner.cs");
         var runnerText = File.Exists(runner) ? File.ReadAllText(runner) : string.Empty;
@@ -67,7 +68,7 @@ internal static class ProfileCrawlContract
         check("the read is triggered from the poll loop, not a second timer",
             pollText.Contains("await _profileCrawls.RunIfDueAsync(cancellationToken)", StringComparison.Ordinal));
         check("the runner, not the loop, decides whether time has passed",
-            runnerText.Contains("now - _lastAttemptUtc < TimeSpan.FromMinutes(_minIntervalMinutes)", StringComparison.Ordinal)
+            runnerText.Contains("now.Primitive.Value - lastAttempt.Primitive.Value < TimeSpan.FromMinutes(_minIntervalMinutes.Value)", StringComparison.Ordinal)
             && runnerText.Contains("_lastAttemptUtc = now;", StringComparison.Ordinal));
         check("an attempt is recorded even when it fails, so a dead session is not retried faster",
             runnerText.IndexOf("_lastAttemptUtc = now;", StringComparison.Ordinal)
@@ -85,7 +86,7 @@ internal static class ProfileCrawlContract
             "a quoted 'mostaql'/'nafezly' literal appeared in shared pipeline code");
 
         check("retention is R2.8's twenty per source",
-            runnerText.Contains("SnapshotsKeptPerSource = 20", StringComparison.Ordinal));
+            runnerText.Contains("SnapshotsKeptPerSource { get; } = PositiveInt.From(PlainInt.From(20))", StringComparison.Ordinal));
         check("pruning is scoped to the one source that was just written",
             runnerText.Contains("PruneToNewestAsync(_read.Source, SnapshotsKeptPerSource", StringComparison.Ordinal));
 
@@ -95,9 +96,10 @@ internal static class ProfileCrawlContract
         var seam = RepoPaths.CapabilitiesPath(root, "Core", "Sources", "ISourceProfileRead.cs");
         var seamText = File.Exists(seam) ? File.ReadAllText(seam) : string.Empty;
         check("the failed read's fields are nulled by the one mapping that owns them",
-            seamText.Contains("Ok && Fields.Count > 0 ? SerializeFields(Fields) : null", StringComparison.Ordinal));
+            seamText.Contains("Ok.Value && Fields.Count > 0 ? SerializeFields(Fields) : null", StringComparison.Ordinal));
         check("the mapping also withholds the ok flag, not just the payload",
-            seamText.Contains("Ok: Ok && fieldsJson is not null", StringComparison.Ordinal));
+            seamText.Contains("Ok: PlainBool.From(isOk)", StringComparison.Ordinal)
+            && seamText.Contains("bool isOk = Ok.Value && fieldsJson is not null;", StringComparison.Ordinal));
         check("no second author builds snapshot rows in the scheduler",
             !runnerText.Contains("new ProfileSnapshot(", StringComparison.Ordinal)
             && !runnerText.Contains("JsonSerializer", StringComparison.Ordinal));
@@ -128,7 +130,7 @@ internal static class ProfileCrawlContract
                 && androidText.Contains("device", StringComparison.Ordinal)
                 && androidText.Contains("unproven", StringComparison.Ordinal));
             check("the Android mint never logs a token value",
-                androidText.Contains("length = value.Length", StringComparison.Ordinal));
+                androidText.Contains("length = cookie.Length", StringComparison.Ordinal));
             check("the Android mint tears the engine down in a finally",
                 androidText.Contains("finally", StringComparison.Ordinal)
                 && androidText.Contains("webView.Dispose()", StringComparison.Ordinal));

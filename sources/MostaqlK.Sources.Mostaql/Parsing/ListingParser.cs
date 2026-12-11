@@ -3,6 +3,8 @@ using HtmlAgilityPack;
 using MostaqlK.Core.Formatting;
 using MostaqlK.Core.Parsing;
 using MostaqlK.Models;
+using MostaqlK.Types.Brands;
+using MostaqlK.Types.Primitives;
 
 namespace MostaqlK.Sources.Mostaql.Parsing;
 
@@ -19,15 +21,15 @@ public static class ListingParser
     private static ParseProfile Profile => MostaqlParseProfile.Profile;
     private static SelectorMap S => MostaqlSelectors.Selectors;
 
-    public static IReadOnlyList<ProjectSummary> Parse(string html)
+    public static IReadOnlyList<ProjectSummary> Parse(PlainString html)
     {
-        if (string.IsNullOrWhiteSpace(html))
+        if (html.IsNullOrWhiteSpace)
         {
-            throw ParseErrors.EmptyHtml(nameof(ListingParser));
+            throw ParseErrors.EmptyHtml(NonEmptyString.From(PlainString.From(nameof(ListingParser))));
         }
 
         var doc = new HtmlDocument();
-        doc.LoadHtml(html);
+        doc.LoadHtml(html.Value);
         var root = doc.DocumentNode;
 
         var rows = root.SelectNodes($"//tr[contains(concat(' ', normalize-space(@class), ' '), ' {S.ListingRowClass} ')]");
@@ -72,18 +74,21 @@ public static class ListingParser
             foreach (var link in root.SelectNodes($"//a[contains(@href, '{S.ProjectHrefPathSegment}')]") ?? Enumerable.Empty<HtmlNode>())
             {
                 var id = ExtractProjectIdFromUrl(link.GetAttributeValue("href", string.Empty));
-                var title = HtmlStructureEngine.Normalize(HtmlEntity.DeEntitize(link.InnerText));
+                var title = HtmlStructureEngine.Normalize(PlainString.From(HtmlEntity.DeEntitize(link.InnerText))).Value;
                 if (id <= 0 || string.IsNullOrWhiteSpace(title) || !seenIds.Add(id))
                 {
                     continue;
                 }
 
+                var rawUrl = link.GetAttributeValue("href", string.Empty);
                 summaries.Add(new ProjectSummary
                 {
-                    ProjectId = id,
-                    Title = title,
-                    Url = link.GetAttributeValue("href", string.Empty),
-                    DiscoveredAt = DateTimeOffset.UtcNow,
+                    ProjectId = SiteProjectId.From(PlainLong.From(id)),
+                    Title = ProjectTitle.From(PlainString.From(title)),
+                    Url = ProjectUrl.TryFrom(PlainString.From(rawUrl), out var parsedUrl)
+                        ? parsedUrl
+                        : ProjectUrl.From(MostaqlSource.Instance.BuildAbsoluteUrl(PlainString.From(rawUrl)).Primitive),
+                    DiscoveredAt = UtcTimestamp.Now(),
                 });
             }
         }
@@ -106,7 +111,7 @@ public static class ListingParser
             return null;
         }
 
-        var title = HtmlStructureEngine.Normalize(HtmlEntity.DeEntitize(titleLink.InnerText));
+        var title = HtmlStructureEngine.Normalize(PlainString.From(HtmlEntity.DeEntitize(titleLink.InnerText))).Value;
         var url = titleLink.GetAttributeValue("href", string.Empty);
 
         // ASSUMPTION: no explicit data-project-id attribute has been observed in the sample
@@ -127,7 +132,7 @@ public static class ListingParser
                          ?? row.SelectSingleNode($".//p[contains(@class, '{S.ListingBriefClass}')]");
         if (briefNode is not null)
         {
-            description = HtmlStructureEngine.Normalize(HtmlEntity.DeEntitize(briefNode.InnerText));
+            description = HtmlStructureEngine.Normalize(PlainString.From(HtmlEntity.DeEntitize(briefNode.InnerText))).Value;
         }
 
         if (meta is not null)
@@ -140,7 +145,7 @@ public static class ListingParser
                 // We use heuristics to identify them since the order can vary.
                 foreach (var li in metaItems)
                 {
-                    var text = HtmlStructureEngine.Normalize(HtmlEntity.DeEntitize(li.InnerText));
+                    var text = HtmlStructureEngine.Normalize(PlainString.From(HtmlEntity.DeEntitize(li.InnerText))).Value;
                     if (string.IsNullOrEmpty(text))
                     {
                         continue;
@@ -152,13 +157,13 @@ public static class ListingParser
 
                     if (hasProposalIcon || LooksLikeProposalCount(text))
                     {
-                        var (num, origText) = ArabicProposalParser.Parse(text);
-                        proposalCount = num;
-                        proposalCountText = origText;
+                        var (num, origText) = ArabicProposalParser.Parse(PlainString.From(text));
+                        proposalCount = num.Primitive.Value;
+                        proposalCountText = origText.Value;
                     }
-                    else if (Profile.RelativeTimeWords.Any(word => text.Contains(word)))
+                    else if (Profile.RelativeTimeWords.Any(word => text.Contains(word.Value)))
                     {
-                        publishTimeNumber = ArabicRelativeTime.ParseRelativeNumber(text);
+                        publishTimeNumber = ArabicRelativeTime.ParseRelativeNumber(PlainString.From(text)).Value;
                         publishTimeText = text;
                     }
                     else if (string.IsNullOrEmpty(clientName))
@@ -171,24 +176,26 @@ public static class ListingParser
 
         return new ProjectSummary
         {
-            ProjectId = projectId,
-            Title = title,
-            Url = url,
-            ClientName = clientName,
-            PublishTimeNumber = publishTimeNumber,
-            PublishTimeText = publishTimeText,
-            ProposalCount = proposalCount,
-            ProposalCountText = proposalCountText,
-            Description = description,
-            DiscoveredAt = DateTimeOffset.UtcNow,
+            ProjectId = SiteProjectId.From(PlainLong.From(projectId)),
+            Title = ProjectTitle.From(PlainString.From(title)),
+            Url = ProjectUrl.TryFrom(PlainString.From(url), out var parsedUrl)
+                ? parsedUrl
+                : ProjectUrl.From(MostaqlSource.Instance.BuildAbsoluteUrl(PlainString.From(url)).Primitive),
+            ClientName = PlainString.From(clientName),
+            PublishTimeNumber = NonNegativeInt.From(PlainInt.From(Math.Max(0, publishTimeNumber))),
+            PublishTimeText = PlainString.From(publishTimeText),
+            ProposalCount = ProposalCount.From(PlainInt.From(Math.Max(0, proposalCount))),
+            ProposalCountText = PlainString.From(proposalCountText),
+            Description = PlainString.From(description),
+            DiscoveredAt = UtcTimestamp.Now(),
         };
     }
 
     private static bool LooksLikeProposalCount(string text) =>
-        Profile.ProposalWords.Any(word => text.Contains(word));
+        Profile.ProposalWords.Any(word => text.Contains(word.Value));
 
     private static readonly Regex ProjectIdRegex =
-        new(MostaqlSelectors.Selectors.ProjectIdUrlPattern, RegexOptions.Compiled);
+        new(MostaqlSelectors.Selectors.ProjectIdUrlPattern.Value, RegexOptions.Compiled);
 
     /// <summary>
     /// Mostaql project URLs are "/project/{id}-{arabic-slug}". The id is therefore the FIRST

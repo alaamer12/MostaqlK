@@ -11,6 +11,7 @@ using MostaqlK.Admin.Services;
 using MostaqlK.Core;
 using MostaqlK.Core.Sources;
 using MostaqlK.Types.Brands;
+using MostaqlK.Types.Primitives;
 using MudBlazor;
 using MudBlazor.Services;
 
@@ -36,17 +37,18 @@ public sealed class PopulatedDashboardComponentTests
     [InlineData("scoring")]
     [InlineData("telemetry")]
     [InlineData("settings")]
-    public async Task Populated_fixture_renders_terminal_cards_every_chart_and_table_rows(string page)
+    public async Task Populated_fixture_renders_terminal_cards_every_chart_and_table_rows(string page) // boundary: xUnit MemberData supplies raw literals
     {
         var envelope = LoadEnvelope(page);
         var dashboard = new FakeDashboardService((_, _) => Task.FromResult(
             Result<QueryEnvelope<DashboardPayload>>.Ok(envelope)));
         await using var context = CreateContext(dashboard);
 
-        var cut = RenderDashboard(context, new AdminShellState(), page);
+        var pageKey = AdminPageKey.From(PlainString.From(page));
+        var cut = RenderDashboard(context, new AdminShellState(), pageKey);
         await cut.WaitForAssertionAsync(() =>
         {
-            Assert.Equal(envelope.Status, cut.Find(".query-status .status-badge").TextContent.Trim(), ignoreCase: true);
+            Assert.Equal(envelope.Status.ToWire().Value, cut.Find(".query-status .status-badge").TextContent.Trim(), ignoreCase: true);
             Assert.NotEmpty(cut.FindAll(".chart-panel"));
         }, TimeSpan.FromSeconds(10));
 
@@ -55,7 +57,7 @@ public sealed class PopulatedDashboardComponentTests
         Assert.DoesNotContain("Dashboard data could not be loaded", cut.Markup, StringComparison.OrdinalIgnoreCase);
 
         var charts = cut.FindAll(".chart-panel");
-        Assert.Equal(AdminPageCatalog.ChartsFor(page).Count, charts.Count);
+        Assert.Equal(AdminPageCatalog.ChartsFor(pageKey).Count, charts.Count);
         var populatedCharts = charts.Count(chart => chart.QuerySelectorAll(".chart-empty").Length == 0);
         foreach (var chart in charts)
         {
@@ -102,7 +104,7 @@ public sealed class PopulatedDashboardComponentTests
             Assert.Equal(expectedStatus[page], envelope.GetProperty("status").GetString());
             Assert.True(envelope.GetProperty("sampleCount").GetInt32() > 0);
             Assert.True(envelope.GetProperty("data").GetProperty("cards").GetArrayLength() >= 4);
-            chartCount += AdminPageCatalog.ChartsFor(page).Count;
+            chartCount += AdminPageCatalog.ChartsFor(AdminPageKey.From(PlainString.From(page))).Count;
         }
 
         Assert.Equal(20, chartCount);
@@ -157,7 +159,7 @@ public sealed class PopulatedDashboardComponentTests
         return context;
     }
 
-    private static IRenderedComponent<IComponent> RenderDashboard(BunitContext context, AdminShellState shell, string pageKey)
+    private static IRenderedComponent<IComponent> RenderDashboard(BunitContext context, AdminShellState shell, AdminPageKey pageKey)
     {
         RenderFragment content = builder =>
         {
@@ -185,36 +187,41 @@ public sealed class PopulatedDashboardComponentTests
     private sealed class FakeExportService : IExportService
     {
         public Task<Result<ExportFile>> ExportAsync(ExportRequest request, CancellationToken cancellationToken = default) =>
-            Task.FromResult(Result<ExportFile>.Ok(new ExportFile("test"u8.ToArray(), "fixture.csv", "text/csv")));
+            Task.FromResult(Result<ExportFile>.Ok(new ExportFile(
+                "test"u8.ToArray(),
+                NonEmptyString.From(PlainString.From("fixture.csv")),
+                NonEmptyString.From(PlainString.From("text/csv")))));
     }
 
     private sealed class FakePipelineCoordinator : IPipelineCoordinator
     {
         public Task<Result<PipelineStatus>> GetStatusAsync(CancellationToken cancellationToken = default) =>
-            Task.FromResult(Result<PipelineStatus>.Ok(new PipelineStatus(true, 2, 0, 0, 0, null, null, [])));
-        public Task<Result<OperationReference>> RunNowAsync(string source, CancellationToken cancellationToken = default) =>
-            Task.FromResult(Result<OperationReference>.Ok(new OperationReference($"op-{source}", "queued", DateTimeOffset.UtcNow)));
-        public Task<Result<bool>> SetRunningAsync(bool isRunning, CancellationToken cancellationToken = default) =>
-            Task.FromResult(Result<bool>.Ok(true));
-        public Task<Result<bool>> SetSourceEnabledAsync(string source, bool enabled, CancellationToken cancellationToken = default) =>
-            Task.FromResult(Result<bool>.Ok(true));
+            Task.FromResult(Result<PipelineStatus>.Ok(new PipelineStatus(PlainBool.True, PositiveInt.From(PlainInt.From(2)), NonNegativeInt.Zero, NonNegativeInt.Zero, NonNegativeDouble.Zero, null, null, [])));
+        public Task<Result<OperationReference>> RunNowAsync(SourceId? source, CancellationToken cancellationToken = default) =>
+            Task.FromResult(Result<OperationReference>.Ok(new OperationReference(OperationId.From(PlainString.From($"op-{source}")), JobRunStatus.Queued, UtcTimestamp.Now())));
+        public Task<Result<PlainBool>> SetRunningAsync(PlainBool isRunning, CancellationToken cancellationToken = default) =>
+            Task.FromResult(Result<PlainBool>.Ok(PlainBool.True));
+        public Task<Result<PlainBool>> SetSourceEnabledAsync(SourceId source, PlainBool enabled, CancellationToken cancellationToken = default) =>
+            Task.FromResult(Result<PlainBool>.Ok(PlainBool.True));
     }
 
     private sealed class FakeAuditService : IAdminAuditService
     {
+        // boundary: IAdminAuditService contract is raw-string (src-owned interface)
         public Task RecordAsync(string action, string target, string outcome, string? errorCode = null, object? payload = null, CancellationToken cancellationToken = default) =>
             Task.CompletedTask;
+        // boundary: IAdminAuditService contract is raw-string (src-owned interface)
         public Task RecordSystemAsync(string action, string target, string outcome, string? errorCode = null, object? payload = null, CancellationToken cancellationToken = default) =>
             Task.CompletedTask;
     }
 
     private sealed class FakeSettingsRepository : ISettingsRepository
     {
-        public T Get<T>(SourceId source, string key, T fallback) => fallback;
-        public void Set<T>(SourceId source, string key, T value) => throw new NotSupportedException();
-        public bool Contains(SourceId source, string key) => false;
-        public T GetGlobal<T>(string key, T fallback) => fallback;
-        public void SetGlobal<T>(string key, T value) => throw new NotSupportedException();
-        public bool ContainsGlobal(string key) => false;
+        public T Get<T>(SourceId source, SettingKey key, T fallback) => fallback;
+        public void Set<T>(SourceId source, SettingKey key, T value) => throw new NotSupportedException();
+        public PlainBool Contains(SourceId source, SettingKey key) => PlainBool.False;
+        public T GetGlobal<T>(SettingKey key, T fallback) => fallback;
+        public void SetGlobal<T>(SettingKey key, T value) => throw new NotSupportedException();
+        public PlainBool ContainsGlobal(SettingKey key) => PlainBool.False;
     }
 }

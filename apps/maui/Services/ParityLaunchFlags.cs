@@ -1,3 +1,6 @@
+using MostaqlK.Types.Brands;
+using MostaqlK.Types.Primitives;
+
 namespace MostaqlK.Services;
 
 /// <summary>
@@ -21,15 +24,15 @@ public static class ParityLaunchFlags
     public const string StateFiltersOpen = "filters-open";
 
     /// <summary>The <c>--parity-shape=&lt;value&gt;</c> argument (settings-gallery only), or null when absent.</summary>
-    public static string? ParityShape(string[] args) => ValueAfter(args, ParityShapeArgument);
+    public static NonEmptyString? ParityShape(IReadOnlyList<PlainString> args) => ValueAfter(args, ParityShapeArgument);
 
     /// <summary>
     /// <see cref="ParityState"/> normalized for the gallery: <c>default</c> means "no filter", so a
     /// full-gallery capture shows every variant cell (the mockup's <c>?state=</c> script treats it the
     /// same way). Every other value isolates one cell.
     /// </summary>
-    public static string? ParityStateFilter(string[] args) =>
-        ParityState(args) is { Length: > 0 } state && !state.Equals(StateDefault, StringComparison.OrdinalIgnoreCase)
+    public static NonEmptyString? ParityStateFilter(IReadOnlyList<PlainString> args) =>
+        ParityState(args) is { } state && !state.Value.Equals(StateDefault, StringComparison.OrdinalIgnoreCase)
             ? state
             : null;
 
@@ -40,21 +43,23 @@ public static class ParityLaunchFlags
     /// mirrors the panel's private <c>KeyIsExpanded</c> constant by design — the panel unit is
     /// owned by the shell wave and must not gain harness knowledge.
     /// </summary>
-    public const string PipelinePanelExpandedPreferenceKey = "pipeline_panel_is_expanded";
+    public static SettingKey PipelinePanelExpandedPreferenceKey { get; } =
+        SettingKey.From(PlainString.From("pipeline_panel_is_expanded"));
 
-    public static bool HasSkipOnboarding(string[] args) =>
-        args.Any(arg => arg.Equals(SkipOnboardingArgument, StringComparison.OrdinalIgnoreCase));
+    public static PlainBool HasSkipOnboarding(IReadOnlyList<PlainString> args) =>
+        PlainBool.From(args.Any(arg => arg.Value.Equals(SkipOnboardingArgument, StringComparison.OrdinalIgnoreCase)));
 
     /// <summary>The <c>--parity-state=&lt;value&gt;</c> argument, or null when absent.</summary>
-    public static string? ParityState(string[] args) => ValueAfter(args, ParityStateArgument);
+    public static NonEmptyString? ParityState(IReadOnlyList<PlainString> args) => ValueAfter(args, ParityStateArgument);
 
-    private static string? ValueAfter(string[] args, string prefix)
+    private static NonEmptyString? ValueAfter(IReadOnlyList<PlainString> args, string prefix)
     {
         foreach (var arg in args)
         {
-            if (arg.StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
+            if (arg.Value.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)
+                && NonEmptyString.TryFrom(PlainString.From(arg.Value[prefix.Length..].ToLowerInvariant()), out var value))
             {
-                return arg[prefix.Length..].ToLowerInvariant();
+                return value;
             }
         }
 
@@ -69,8 +74,8 @@ public static class ParityLaunchFlags
     /// must never key off "any non-null parity state" (a truthy check), only this exact value, so a
     /// default launch can never present the dialog.
     /// </summary>
-    public static bool ShouldOpenFiltersModal(string[] args) =>
-        string.Equals(ParityState(args), StateFiltersOpen, StringComparison.OrdinalIgnoreCase);
+    public static PlainBool ShouldOpenFiltersModal(IReadOnlyList<PlainString> args) =>
+        PlainBool.From(string.Equals(ParityState(args)?.Value, StateFiltersOpen, StringComparison.OrdinalIgnoreCase));
 
     /// <summary>
     /// Forces the projects-page ItC state at startup: <c>panel-collapsed</c> pre-writes the
@@ -80,7 +85,7 @@ public static class ParityLaunchFlags
     /// <c>MainWindowPage</c>, which reads <see cref="ParityState"/> directly).
     /// Absent flag ⇒ the preference is left untouched (normal user persistence).
     /// </summary>
-    public static void ApplyPipelinePanelState(string[] args)
+    public static void ApplyPipelinePanelState(IReadOnlyList<PlainString> args)
     {
         var state = ParityState(args);
         if (state is null)
@@ -89,7 +94,7 @@ public static class ParityLaunchFlags
         }
 
         Microsoft.Maui.Storage.Preferences.Set(
-            PipelinePanelExpandedPreferenceKey,
-            !state.Equals(StatePanelCollapsed, StringComparison.OrdinalIgnoreCase));
+            PipelinePanelExpandedPreferenceKey.ToString(),
+            !state.Value.Value.Equals(StatePanelCollapsed, StringComparison.OrdinalIgnoreCase));
     }
 }

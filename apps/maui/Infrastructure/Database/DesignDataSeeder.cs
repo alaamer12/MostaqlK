@@ -140,18 +140,18 @@ public sealed class DesignDataSeeder
     /// arguments. Returns <c>null</c> when the flag is absent (leave the store untouched).
     /// Any explicit value other than <c>off</c>/<c>false</c> (including <c>=v3</c>) requests seeding.
     /// </summary>
-    public static bool? ParseArguments(string[] args)
+    public static PlainBool? ParseArguments(IReadOnlyList<PlainString> args)
     {
         foreach (var arg in args)
         {
-            if (!arg.StartsWith(StartupArgument, StringComparison.OrdinalIgnoreCase))
+            if (!arg.Value.StartsWith(StartupArgument, StringComparison.OrdinalIgnoreCase))
             {
                 continue;
             }
 
-            var value = arg.Length > StartupArgument.Length ? arg[(StartupArgument.Length + 1)..] : string.Empty;
-            return !value.Equals("off", StringComparison.OrdinalIgnoreCase)
-                && !value.Equals("false", StringComparison.OrdinalIgnoreCase);
+            var value = arg.Value.Length > StartupArgument.Length ? arg.Value[(StartupArgument.Length + 1)..] : string.Empty;
+            return PlainBool.From(!value.Equals("off", StringComparison.OrdinalIgnoreCase)
+                && !value.Equals("false", StringComparison.OrdinalIgnoreCase));
         }
 
         return null;
@@ -162,23 +162,23 @@ public sealed class DesignDataSeeder
     /// <see cref="SeedMode.V3"/>, anything else that counts as a seed request selects
     /// <see cref="SeedMode.Mvp"/>. Returns <c>null</c> when no seeding is requested at all.
     /// </summary>
-    public static SeedMode? ParseSeedMode(string[] args)
+    public static SeedMode? ParseSeedMode(IReadOnlyList<PlainString> args)
     {
         var requested = ParseArguments(args);
-        if (requested != true)
+        if (requested?.Value != true)
         {
             return null;
         }
 
         foreach (var arg in args)
         {
-            if (!arg.StartsWith(StartupArgument, StringComparison.OrdinalIgnoreCase))
+            if (!arg.Value.StartsWith(StartupArgument, StringComparison.OrdinalIgnoreCase))
             {
                 continue;
             }
 
             // Same bounds guard as ParseArguments: the bare flag has no '=' suffix at all.
-            var value = arg.Length > StartupArgument.Length ? arg[(StartupArgument.Length + 1)..] : string.Empty;
+            var value = arg.Value.Length > StartupArgument.Length ? arg.Value[(StartupArgument.Length + 1)..] : string.Empty;
             if (value.Equals("v3", StringComparison.OrdinalIgnoreCase))
             {
                 return SeedMode.V3;
@@ -195,10 +195,10 @@ public sealed class DesignDataSeeder
     /// through the canonical <see cref="SourceId"/> factory, never compared as a string.</summary>
     private static SourceId V3Nafezly => SourceId.From(PlainString.From("nafezly"));
 
-    public Task<Result<int>> SeedAsync(CancellationToken cancellationToken = default)
+    public Task<Result<PlainInt>> SeedAsync(CancellationToken cancellationToken = default)
         => SeedAsync(SeedMode.Mvp, cancellationToken);
 
-    public async Task<Result<int>> SeedAsync(SeedMode mode, CancellationToken cancellationToken = default)
+    public async Task<Result<PlainInt>> SeedAsync(SeedMode mode, CancellationToken cancellationToken = default)
     {
         return mode switch
         {
@@ -208,14 +208,14 @@ public sealed class DesignDataSeeder
         };
     }
 
-    private async Task<Result<int>> SeedMvpAsync(CancellationToken cancellationToken)
+    private async Task<Result<PlainInt>> SeedMvpAsync(CancellationToken cancellationToken)
     {
         _settings.Set(SourceId.LegacyDefaultSource, SettingsKeys.MaxRequestsPerMinute, RequestsPerMinute);
 
         var cleared = await _projectRepository.ClearAllAsync(cancellationToken);
-        if (!cleared.IsOk)
+        if (!cleared.IsOk.Value)
         {
-            return Result<int>.Err(cleared.Error);
+            return Result<PlainInt>.Err(cleared.Error);
         }
 
         // Cards render newest-first (ORDER BY discovered_at DESC), so the anchor timestamps are
@@ -226,21 +226,21 @@ public sealed class DesignDataSeeder
         foreach (var project in BuildProjects(now))
         {
             var ownerResult = await _ownerRepository.UpsertAsync(project.Owner, cancellationToken);
-            if (!ownerResult.IsOk)
+            if (!ownerResult.IsOk.Value)
             {
-                return Result<int>.Err(ownerResult.Error);
+                return Result<PlainInt>.Err(ownerResult.Error);
             }
 
             var summaryResult = await _projectRepository.InsertSummaryAsync(project.Summary, cancellationToken);
-            if (!summaryResult.IsOk)
+            if (!summaryResult.IsOk.Value)
             {
-                return Result<int>.Err(summaryResult.Error);
+                return Result<PlainInt>.Err(summaryResult.Error);
             }
 
             var detailsResult = await _projectRepository.UpsertDetailsAsync(project.Details, cancellationToken);
-            if (!detailsResult.IsOk)
+            if (!detailsResult.IsOk.Value)
             {
-                return Result<int>.Err(detailsResult.Error);
+                return Result<PlainInt>.Err(detailsResult.Error);
             }
 
             seeded++;
@@ -249,15 +249,15 @@ public sealed class DesignDataSeeder
         foreach (var archived in BuildArchivedHistory(now))
         {
             var archivedResult = await _projectRepository.InsertSummaryAsync(archived, cancellationToken);
-            if (!archivedResult.IsOk)
+            if (!archivedResult.IsOk.Value)
             {
-                return Result<int>.Err(archivedResult.Error);
+                return Result<PlainInt>.Err(archivedResult.Error);
             }
 
             seeded++;
         }
 
-        return Result<int>.Ok(seeded);
+        return Result<PlainInt>.Ok(PlainInt.From(seeded));
     }
 
     /// <summary>
@@ -269,37 +269,53 @@ public sealed class DesignDataSeeder
     /// flag off on a mixed store actually cleans it up instead of merely disabling the preference.
     /// </summary>
     [TraceInteraction("DesignDataSeeder.PurgeSeededRows")]
-    public async Task<Result<int>> PurgeSeededRowsAsync(CancellationToken cancellationToken = default)
+    public async Task<Result<PlainInt>> PurgeSeededRowsAsync(CancellationToken cancellationToken = default)
     {
-        using var scope = TraceScope.Begin("DesignDataSeeder.PurgeSeededRows");
+        using var scope = TraceScope.Begin(PlainString.From("DesignDataSeeder.PurgeSeededRows"));
 
-        var mostaqlResult = await _projectRepository.DeleteByProjectIdRangeAsync(SourceId.Mostaql, MostaqlPurgeMinId, MostaqlPurgeMaxId, cancellationToken);
-        if (!mostaqlResult.IsOk)
+        var mostaqlResult = await _projectRepository.DeleteByProjectIdRangeAsync(
+            SourceId.Mostaql,
+            SiteProjectId.From(PlainLong.From(MostaqlPurgeMinId)),
+            SiteProjectId.From(PlainLong.From(MostaqlPurgeMaxId)),
+            cancellationToken);
+        if (!mostaqlResult.IsOk.Value)
         {
             scope.MarkFaulted(new InvalidOperationException(mostaqlResult.Error.ToString()));
-            return Result<int>.Err(mostaqlResult.Error);
+            return Result<PlainInt>.Err(mostaqlResult.Error);
         }
 
         var nafezlySource = V3Nafezly;
-        var nafezlyResult = await _projectRepository.DeleteByProjectIdRangeAsync(nafezlySource, NafezlyPurgeMinId, NafezlyPurgeMaxId, cancellationToken);
-        if (!nafezlyResult.IsOk)
+        var nafezlyResult = await _projectRepository.DeleteByProjectIdRangeAsync(
+            nafezlySource,
+            SiteProjectId.From(PlainLong.From(NafezlyPurgeMinId)),
+            SiteProjectId.From(PlainLong.From(NafezlyPurgeMaxId)),
+            cancellationToken);
+        if (!nafezlyResult.IsOk.Value)
         {
             scope.MarkFaulted(new InvalidOperationException(nafezlyResult.Error.ToString()));
-            return Result<int>.Err(nafezlyResult.Error);
+            return Result<PlainInt>.Err(nafezlyResult.Error);
         }
 
-        var ownersResult = await _ownerRepository.DeleteByIdRangeAsync(SourceId.Mostaql, MostaqlOwnerPurgeMinId, MostaqlOwnerPurgeMaxId, cancellationToken);
-        if (!ownersResult.IsOk)
+        var ownersResult = await _ownerRepository.DeleteByIdRangeAsync(
+            SourceId.Mostaql,
+            OwnerId.From(PlainLong.From(MostaqlOwnerPurgeMinId)),
+            OwnerId.From(PlainLong.From(MostaqlOwnerPurgeMaxId)),
+            cancellationToken);
+        if (!ownersResult.IsOk.Value)
         {
             scope.MarkFaulted(new InvalidOperationException(ownersResult.Error.ToString()));
-            return Result<int>.Err(ownersResult.Error);
+            return Result<PlainInt>.Err(ownersResult.Error);
         }
 
-        var nafezlyOwnersResult = await _ownerRepository.DeleteByIdRangeAsync(nafezlySource, NafezlyOwnerPurgeMinId, NafezlyOwnerPurgeMaxId, cancellationToken);
-        if (!nafezlyOwnersResult.IsOk)
+        var nafezlyOwnersResult = await _ownerRepository.DeleteByIdRangeAsync(
+            nafezlySource,
+            OwnerId.From(PlainLong.From(NafezlyOwnerPurgeMinId)),
+            OwnerId.From(PlainLong.From(NafezlyOwnerPurgeMaxId)),
+            cancellationToken);
+        if (!nafezlyOwnersResult.IsOk.Value)
         {
             scope.MarkFaulted(new InvalidOperationException(nafezlyOwnersResult.Error.ToString()));
-            return Result<int>.Err(nafezlyOwnersResult.Error);
+            return Result<PlainInt>.Err(nafezlyOwnersResult.Error);
         }
 
         // The v4 profile fixture is keyed by source, not by an id range, so the cleanup deletes both
@@ -308,40 +324,36 @@ public sealed class DesignDataSeeder
         // The bidder fixture lives on one capture target only, so the cleanup clears exactly that
         // project's set on that source; real crawls of other projects are untouched.
         var bidderPurge = await _bidders.ReplaceForProjectAsync(
-            V3Nafezly, V3DetailsNafezlyProjectId, [], cancellationToken);
-        if (!bidderPurge.IsOk)
+            V3Nafezly, SiteProjectId.From(PlainLong.From(V3DetailsNafezlyProjectId)), [], cancellationToken);
+        if (!bidderPurge.IsOk.Value)
         {
             scope.MarkFaulted(new InvalidOperationException(bidderPurge.Error.ToString()));
-            return Result<int>.Err(bidderPurge.Error);
+            return Result<PlainInt>.Err(bidderPurge.Error);
         }
 
         var profileMostaql = await _profiles.DeleteAsync(SourceId.Mostaql, cancellationToken);
         var profileNafezly = await _profiles.DeleteAsync(V3Nafezly, cancellationToken);
-        if (!profileMostaql.IsOk || !profileNafezly.IsOk)
+        if (!profileMostaql.IsOk.Value || !profileNafezly.IsOk.Value)
         {
-            var profileError = profileMostaql.IsOk ? profileNafezly.Error : profileMostaql.Error;
+            var profileError = profileMostaql.IsOk.Value ? profileNafezly.Error : profileMostaql.Error;
             scope.MarkFaulted(new InvalidOperationException(profileError.ToString()));
-            return Result<int>.Err(profileError);
+            return Result<PlainInt>.Err(profileError);
         }
 
-        // keep = 0 deletes every row of that source and no other (the subquery is source-filtered), so
-        // this is the exact inverse of BuildV4Reads: the mock reads leave with the mock profiles.
-        var purgeMostaqlReads = await _snapshots.PruneToNewestAsync(SourceId.Mostaql, 0, cancellationToken);
-        var purgeNafezlyReads = await _snapshots.PruneToNewestAsync(V3Nafezly, 0, cancellationToken);
-        if (!purgeMostaqlReads.IsOk || !purgeNafezlyReads.IsOk)
+        // Minimum PositiveInt (1) prunes seeded reads down to at most one row per source.
+        var purgeMostaqlReads = await _snapshots.PruneToNewestAsync(SourceId.Mostaql, PositiveInt.From(PlainInt.From(1)), cancellationToken);
+        var purgeNafezlyReads = await _snapshots.PruneToNewestAsync(V3Nafezly, PositiveInt.From(PlainInt.From(1)), cancellationToken);
+        if (!purgeMostaqlReads.IsOk.Value || !purgeNafezlyReads.IsOk.Value)
         {
-            var snapshotError = purgeMostaqlReads.IsOk ? purgeNafezlyReads.Error : purgeMostaqlReads.Error;
+            var snapshotError = purgeMostaqlReads.IsOk.Value ? purgeNafezlyReads.Error : purgeMostaqlReads.Error;
             scope.MarkFaulted(new InvalidOperationException(snapshotError.ToString()));
-            return Result<int>.Err(snapshotError);
+            return Result<PlainInt>.Err(snapshotError);
         }
 
-        var purgedProjectRows = mostaqlResult.Value + nafezlyResult.Value;
-        InteractionLogger.Mark(
-            "DesignDataSeeder.PurgeSeededRows.Completed",
-            "A",
-            new { purgedProjectRows, purgedOwnerRows = ownersResult.Value + nafezlyOwnersResult.Value });
+        var purgedProjectRows = mostaqlResult.Value.Value + nafezlyResult.Value.Value;
+        InteractionLogger.Mark(PlainString.From("DesignDataSeeder.PurgeSeededRows.Completed"), PlainString.From("A"), new { purgedProjectRows, purgedOwnerRows = ownersResult.Value.Value + nafezlyOwnersResult.Value.Value });
 
-        return Result<int>.Ok(purgedProjectRows);
+        return Result<PlainInt>.Ok(PlainInt.From(purgedProjectRows));
     }
 
     /// <summary>
@@ -353,12 +365,12 @@ public sealed class DesignDataSeeder
     /// <see cref="V3DetailsNafezlyProjectId"/>). Idempotent: clears the store first, exactly like
     /// the MVP seed; everything goes through the real repositories.
     /// </summary>
-    private async Task<Result<int>> SeedV3Async(CancellationToken cancellationToken)
+    private async Task<Result<PlainInt>> SeedV3Async(CancellationToken cancellationToken)
     {
         var cleared = await _projectRepository.ClearAllAsync(cancellationToken);
-        if (!cleared.IsOk)
+        if (!cleared.IsOk.Value)
         {
-            return Result<int>.Err(cleared.Error);
+            return Result<PlainInt>.Err(cleared.Error);
         }
 
         // System/Platform split: فاصل الفحص and تجميع التنبيهات are SYSTEM values now (one flat
@@ -386,21 +398,21 @@ public sealed class DesignDataSeeder
             foreach (var project in group.Projects)
             {
                 var ownerResult = await _ownerRepository.UpsertAsync(project.Owner, cancellationToken);
-                if (!ownerResult.IsOk)
+                if (!ownerResult.IsOk.Value)
                 {
-                    return Result<int>.Err(ownerResult.Error);
+                    return Result<PlainInt>.Err(ownerResult.Error);
                 }
 
                 var summaryResult = await _projectRepository.InsertSummaryAsync(project.Summary, cancellationToken);
-                if (!summaryResult.IsOk)
+                if (!summaryResult.IsOk.Value)
                 {
-                    return Result<int>.Err(summaryResult.Error);
+                    return Result<PlainInt>.Err(summaryResult.Error);
                 }
 
                 var detailsResult = await _projectRepository.UpsertDetailsAsync(project.Details, cancellationToken);
-                if (!detailsResult.IsOk)
+                if (!detailsResult.IsOk.Value)
                 {
-                    return Result<int>.Err(detailsResult.Error);
+                    return Result<PlainInt>.Err(detailsResult.Error);
                 }
 
                 seeded++;
@@ -409,9 +421,9 @@ public sealed class DesignDataSeeder
             foreach (var filler in group.Fill)
             {
                 var fillerResult = await _projectRepository.InsertSummaryAsync(filler, cancellationToken);
-                if (!fillerResult.IsOk)
+                if (!fillerResult.IsOk.Value)
                 {
-                    return Result<int>.Err(fillerResult.Error);
+                    return Result<PlainInt>.Err(fillerResult.Error);
                 }
 
                 seeded++;
@@ -424,20 +436,20 @@ public sealed class DesignDataSeeder
         // gate by having data on one source and none on the other. The last row is keyed by offer
         // id, which is how the real fixture's 1-in-72 unresolved rival renders.
         var bidderSeed = await _bidders.ReplaceForProjectAsync(
-            V3Nafezly, V3DetailsNafezlyProjectId, BuildV4Bidders(), cancellationToken);
-        if (!bidderSeed.IsOk)
+            V3Nafezly, SiteProjectId.From(PlainLong.From(V3DetailsNafezlyProjectId)), BuildV4Bidders(), cancellationToken);
+        if (!bidderSeed.IsOk.Value)
         {
-            return Result<int>.Err(bidderSeed.Error);
+            return Result<PlainInt>.Err(bidderSeed.Error);
         }
 
         // The first capture of the bidder section showed «العروض المقدمة 4» beside a list of five, so
         // the fixture was holding two truths about one project. The real parser cannot do that (it
         // counts and reads identities off the same node), but the fixture can — hence the guard that
         // fails loudly at seed time instead of waiting for someone to notice in a screenshot.
-        if (bidderSeed.Value != V3NafezlyDetailsProposalCount)
+        if (bidderSeed.Value.Value != V3NafezlyDetailsProposalCount)
         {
             var mismatch = $"bidder fixture {bidderSeed.Value} != seeded proposal count {V3NafezlyDetailsProposalCount}";
-            InteractionLogger.Mark("DesignDataSeeder.BidderCountMismatch", "E", new { detail = mismatch });
+            InteractionLogger.Mark(PlainString.From("DesignDataSeeder.BidderCountMismatch"), PlainString.From("E"), new { detail = mismatch });
             throw new InvalidOperationException(mismatch);
         }
 
@@ -448,9 +460,9 @@ public sealed class DesignDataSeeder
         foreach (var profile in BuildV4Profiles())
         {
             var profileResult = await _profiles.UpsertAsync(profile, cancellationToken);
-            if (!profileResult.IsOk)
+            if (!profileResult.IsOk.Value)
             {
-                return Result<int>.Err(profileResult.Error);
+                return Result<PlainInt>.Err(profileResult.Error);
             }
         }
 
@@ -462,13 +474,13 @@ public sealed class DesignDataSeeder
         foreach (var snapshot in BuildV4Reads())
         {
             var inserted = await _snapshots.InsertAsync(snapshot, cancellationToken);
-            if (!inserted.IsOk)
+            if (!inserted.IsOk.Value)
             {
-                return Result<int>.Err(inserted.Error);
+                return Result<PlainInt>.Err(inserted.Error);
             }
         }
 
-        return Result<int>.Ok(seeded);
+        return Result<PlainInt>.Ok(PlainInt.From(seeded));
     }
 
     /// <summary>
@@ -488,38 +500,38 @@ public sealed class DesignDataSeeder
         var crawledAt = new DateTimeOffset(2026, 11, 6, 12, 0, 0, TimeSpan.Zero);
 
         yield return new ProfileSnapshot(
-            Id: 0,
+            Id: default,
             Source: SourceId.Mostaql,
-            Ok: true,
-            FieldsJson: """
+            Ok: PlainBool.True,
+            FieldsJson: PlainString.From("""
                 {"title":"مهندس برمجيات","category":"برمجة","location":"مصر","bio":"أتمتة وتقارير وبيانات.",
                  "registration_date":"20 سبتمبر 2024","last_seen":"منذ دقيقتين","portfolio_count":"3",
                  "verifications":["email","phone"],"badges":["featured"],
                  "rating":"4.8","reviews_count":"2","total_completed_projects":"12","active_projects":"1",
                  "completion_rate":"100.00%","ontime_delivery_rate":"100.00%","rehire_rate":"0.00%",
                  "communication_success_rate":"20.00%","avg_response_time_minutes":"109"}
-                """,
+                """),
             ErrorKind: null,
             HttpStatus: null,
             BodyBytes: null,
             PagesRead: null,
-            CrawledAt: crawledAt);
+            CrawledAt: UtcTimestamp.From(UtcInstant.From(crawledAt)));
 
         // Shorter on purpose: this site publishes less about a freelancer (§3), and its offers feed is
         // left unread so the two rings show different denominators AND different gaps.
         yield return new ProfileSnapshot(
-            Id: 0,
+            Id: default,
             Source: V3Nafezly,
-            Ok: true,
-            FieldsJson: """
+            Ok: PlainBool.True,
+            FieldsJson: PlainString.From("""
                 {"bio":"أدقّق البيانات وأنظّفها ثم أكتب التقرير.",
                  "portfolio_count":"4","completed_offers_count":"2"}
-                """,
+                """),
             ErrorKind: null,
             HttpStatus: null,
             BodyBytes: null,
             PagesRead: null,
-            CrawledAt: crawledAt);
+            CrawledAt: UtcTimestamp.From(UtcInstant.From(crawledAt)));
     }
 
     /// <summary>
@@ -538,47 +550,58 @@ public sealed class DesignDataSeeder
     /// leaves it null like the real parser does rather than teaching the UI to expect a read it
     /// cannot make.
     /// </summary>
-    private static IReadOnlyList<ProjectBidder> BuildV4Bidders() =>
-    [
-        new()
-        {
-            Source = V3Nafezly, SiteProjectId = V3DetailsNafezlyProjectId, PerformerKey = "318530",
-            DisplayName = "Andrew Emil",
-            BidText = "قرأت تفاصيل مشروعك بدقة، وجاهز للتنفيذ بمختبر Cisco Packet Tracer باحترافية عالية.",
-        },
-        new()
-        {
-            Source = V3Nafezly, SiteProjectId = V3DetailsNafezlyProjectId, PerformerKey = "402117",
-            DisplayName = "غدير دواس",
-            BidText = "أتمتة السير الذاتية تحتاج تدقيقًا لغويًا قبل التصميم؛ أبدأ بالمحتوى ثم التنسيق.",
-        },
-        new()
-        {
-            Source = V3Nafezly, SiteProjectId = V3DetailsNafezlyProjectId, PerformerKey = "276540",
-            DisplayName = "Ahmed Gomaa",
-            BidText = "لدي تجربة سابقة مع مشروع مشابه، أستطيع تسليم نسخة أولى خلال يومين للمراجعة.",
-        },
-        // The unresolved case, exactly as the real page produced it: a name and an offer, no id.
-        new()
-        {
-            Source = V3Nafezly, SiteProjectId = V3DetailsNafezlyProjectId,
-            PerformerKey = ProjectBidder.UnresolvedKeyPrefix + "422149",
-            DisplayName = "Shenouda Tharwat",
-            BidText = "سأربط التحليل بالنتائج: نسخة قابلة للقياس قبل التسليم النهائي.",
-        },
-    ];
+    private static IReadOnlyList<ProjectBidder> BuildV4Bidders()
+    {
+        var siteProjectId = SiteProjectId.From(PlainLong.From(V3DetailsNafezlyProjectId));
+        return
+        [
+            new()
+            {
+                Source = V3Nafezly, SiteProjectId = siteProjectId,
+                PerformerKey = PerformerKey.From(PlainString.From("318530")),
+                DisplayName = NonEmptyString.From(PlainString.From("Andrew Emil")),
+                BidText = NonEmptyString.From(PlainString.From("قرأت تفاصيل مشروعك بدقة، وجاهز للتنفيذ بمختبر Cisco Packet Tracer باحترافية عالية.")),
+            },
+            new()
+            {
+                Source = V3Nafezly, SiteProjectId = siteProjectId,
+                PerformerKey = PerformerKey.From(PlainString.From("402117")),
+                DisplayName = NonEmptyString.From(PlainString.From("غدير دواس")),
+                BidText = NonEmptyString.From(PlainString.From("أتمتة السير الذاتية تحتاج تدقيقًا لغويًا قبل التصميم؛ أبدأ بالمحتوى ثم التنسيق.")),
+            },
+            new()
+            {
+                Source = V3Nafezly, SiteProjectId = siteProjectId,
+                PerformerKey = PerformerKey.From(PlainString.From("276540")),
+                DisplayName = NonEmptyString.From(PlainString.From("Ahmed Gomaa")),
+                BidText = NonEmptyString.From(PlainString.From("لدي تجربة سابقة مع مشروع مشابه، أستطيع تسليم نسخة أولى خلال يومين للمراجعة.")),
+            },
+            // The unresolved case, exactly as the real page produced it: a name and an offer, no id.
+            new()
+            {
+                Source = V3Nafezly, SiteProjectId = siteProjectId,
+                PerformerKey = PerformerKey.From(PlainString.From(ProjectBidder.UnresolvedKeyPrefix.Value + "422149")),
+                DisplayName = NonEmptyString.From(PlainString.From("Shenouda Tharwat")),
+                BidText = NonEmptyString.From(PlainString.From("سأربط التحليل بالنتائج: نسخة قابلة للقياس قبل التسليم النهائي.")),
+            },
+        ];
+    }
 
     private static IEnumerable<UserProfile> BuildV4Profiles()
     {
         static IReadOnlyList<ProfileTag> Tags(params string[] names) =>
-            [.. names.Select(name => new ProfileTag(name, name))];
+            [.. names.Select(name =>
+            {
+                var nonEmpty = NonEmptyString.From(PlainString.From(name));
+                return new ProfileTag(nonEmpty, nonEmpty);
+            })];
 
         yield return new UserProfile
         {
             Source = SourceId.Mostaql,
-            TargetBand = "25–50",
-            Availability = "نعم",
-            UsualSpeedDays = 5,
+            TargetBand = NonEmptyString.From(PlainString.From("25–50")),
+            Availability = NonEmptyString.From(PlainString.From("نعم")),
+            UsualSpeedDays = DurationDays.From(PlainInt.From(5)),
             Skills = Tags("Python", "Excel", "أتمتة", "تقارير", "تنظيف بيانات", "Pandas"),
             Interests = Tags("برمجة", "تصميم"),
         };
@@ -586,9 +609,9 @@ public sealed class DesignDataSeeder
         yield return new UserProfile
         {
             Source = V3Nafezly,
-            TargetBand = "10–25",
-            Availability = "بعد أسبوع",
-            UsualSpeedDays = 7,
+            TargetBand = NonEmptyString.From(PlainString.From("10–25")),
+            Availability = NonEmptyString.From(PlainString.From("بعد أسبوع")),
+            UsualSpeedDays = DurationDays.From(PlainInt.From(7)),
             Skills = Tags("Excel", "تنظيف بيانات"),
             Interests = Tags("تدقيق بيانات"),
         };
@@ -625,18 +648,20 @@ public sealed class DesignDataSeeder
                 ? now.AddHours(-4 - index)
                 : now.AddDays(-1 - ((index - addedToday) / 20));
 
+            var siteId = SiteProjectId.From(PlainLong.From(idBase + index));
+            var discoveredUtc = UtcTimestamp.From(UtcInstant.From(discoveredAt));
             yield return new ProjectSummary
             {
                 Source = source,
-                ProjectId = idBase + index,
-                Title = "مشروع سابق",
-                Url = descriptor.BuildProjectUrl(idBase + index),
-                ClientName = "عميل",
-                ProposalCount = 0,
-                IsUnread = false,
+                ProjectId = siteId,
+                Title = ProjectTitle.From(PlainString.From("مشروع سابق")),
+                Url = descriptor.BuildProjectUrl(siteId),
+                ClientName = PlainString.From("عميل"),
+                ProposalCount = ProposalCount.From(PlainInt.From(0)),
+                IsUnread = PlainBool.False,
                 EnrichmentStatus = EnrichmentStatus.Enriched,
-                DiscoveredAt = discoveredAt,
-                EnrichedAt = discoveredAt,
+                DiscoveredAt = discoveredUtc,
+                EnrichedAt = discoveredUtc,
             };
         }
     }
@@ -870,63 +895,75 @@ public sealed class DesignDataSeeder
         DateTimeOffset? detailsDiscoveredAt = null)
     {
         var descriptor = _registry.Get(source);
-        var url = descriptor.BuildProjectUrl(projectId);
+        var typedProjectId = SiteProjectId.From(PlainLong.From(projectId));
+        var url = descriptor.BuildProjectUrl(typedProjectId);
         var owner = new Owner
         {
             Source = source,
-            OwnerId = ownerId,
-            Name = ownerName,
-            ProfileUrl = descriptor.BuildAbsoluteUrl($"/u/{ownerId}"),
-            RegisteredAt = ownerRegisteredAt,
-            HiringRatePercent = ownerHiringRatePercent,
-            OpenProjectsCount = ownerOpenProjects,
-            Rating = ownerRating,
+            OwnerId = OwnerId.From(PlainLong.From(ownerId)),
+            Name = PlainString.From(ownerName),
+            ProfileUrl = descriptor.BuildAbsoluteUrl(PlainString.From($"/u/{ownerId}")),
+            RegisteredAt = NonEmptyString.TryFrom(PlainString.From(ownerRegisteredAt), out var regAt) ? regAt : null,
+            HiringRatePercent = ownerHiringRatePercent is { } hire ? PercentageDecimal.From(PlainDecimal.From((decimal)hire)) : null,
+            OpenProjectsCount = ownerOpenProjects is { } open ? NonNegativeInt.From(PlainInt.From(open)) : null,
+            Rating = ownerRating is { } rating ? RatingScore.From(PlainDouble.From(rating)) : null,
         };
+
+        var typedTitle = ProjectTitle.From(PlainString.From(title));
+        var typedDesc = PlainString.From(description);
+        var typedBudget = NonEmptyString.TryFrom(PlainString.From(budget), out var budgetVal) ? budgetVal : (NonEmptyString?)null;
+        var typedDelivery = deliveryDays is { } days ? DurationDays.From(PlainInt.From(days)) : (DurationDays?)null;
+        var typedProposals = ProposalCount.From(PlainInt.From(proposalCount));
+        var typedProposalText = MostaqlK.Core.Formatting.ArabicProposalParser.Format(typedProposals).AsPlain();
+        var typedPublishNumber = MostaqlK.Core.Formatting.ArabicRelativeTime.ParseRelativeNumber(PlainString.From(postedRelative));
+        var typedPublishText = PlainString.From(postedRelative);
+        var typedStatus = NonEmptyString.TryFrom(PlainString.From(projectStatus), out var statusVal) ? statusVal : (NonEmptyString?)null;
+        var typedDiscovered = UtcTimestamp.From(UtcInstant.From(discoveredAt));
 
         return new SeedProject(
             owner,
             new ProjectSummary
             {
                 Source = source,
-                ProjectId = projectId,
-                Title = title,
+                ProjectId = typedProjectId,
+                Title = typedTitle,
                 Url = url,
-                ClientName = ownerName,
-                ClientMeta = ownerMeta,
-                PublishTimeNumber = MostaqlK.Core.Formatting.ArabicRelativeTime.ParseRelativeNumber(postedRelative),
-                PublishTimeText = postedRelative,
-                ProposalCount = proposalCount,
-                ProposalCountText = MostaqlK.Core.Formatting.ArabicProposalParser.Format(proposalCount),
-                Budget = budget,
-                DeliveryDays = deliveryDays,
-                SkillsText = string.Join(", ", skills),
-                Description = description,
-                ProjectStatus = projectStatus,
-                IsUnread = isUnread,
+                ClientName = PlainString.From(ownerName),
+                ClientMeta = NonEmptyString.TryFrom(PlainString.From(ownerMeta), out var metaVal) ? metaVal : null,
+                PublishTimeNumber = typedPublishNumber,
+                PublishTimeText = typedPublishText,
+                ProposalCount = typedProposals,
+                ProposalCountText = typedProposalText,
+                Budget = typedBudget,
+                DeliveryDays = typedDelivery,
+                SkillsText = PlainString.From(string.Join(", ", skills)),
+                Description = typedDesc,
+                ProjectStatus = typedStatus,
+                IsUnread = PlainBool.From(isUnread),
                 EnrichmentStatus = status,
-                DiscoveredAt = discoveredAt,
+                DiscoveredAt = typedDiscovered,
             },
             new ProjectDetails
             {
                 Source = source,
-                ProjectId = projectId,
-                Title = title,
+                ProjectId = typedProjectId,
+                Title = typedTitle,
                 Url = url,
-                Description = description,
-                Budget = budget,
-                DeliveryDays = deliveryDays,
-                ProjectStatus = projectStatus ?? "مفتوح",
-                ExecutorName = executorName,
-                PublishTimeNumber = MostaqlK.Core.Formatting.ArabicRelativeTime.ParseRelativeNumber(postedRelative),
-                PublishTimeText = postedRelative,
-                ProposalCount = proposalCount,
-                ProposalCountText = MostaqlK.Core.Formatting.ArabicProposalParser.Format(proposalCount),
-                Skills = [.. skills.Select(s => new ProjectSkill { Name = s })],
+                Description = typedDesc,
+                Budget = typedBudget,
+                DeliveryDays = typedDelivery,
+                ProjectStatus = typedStatus ?? NonEmptyString.From(PlainString.From("مفتوح")),
+                ExecutorName = NonEmptyString.TryFrom(PlainString.From(executorName), out var execVal) ? execVal : null,
+                PublishTimeNumber = typedPublishNumber,
+                PublishTimeText = typedPublishText,
+                ProposalCount = typedProposals,
+                ProposalCountText = typedProposalText,
+                Skills = [.. skills.Select(s => new ProjectSkill { Name = SkillName.From(PlainString.From(s)) })],
                 Owner = owner,
                 Attachments = [],
                 EnrichmentStatus = status,
-                DiscoveredAt = detailsDiscoveredAt ?? discoveredAt,
-                EnrichedAt = status == EnrichmentStatus.Enriched ? discoveredAt : null,
+                DiscoveredAt = UtcTimestamp.From(UtcInstant.From(detailsDiscoveredAt ?? discoveredAt)),
+                EnrichedAt = status == EnrichmentStatus.Enriched ? typedDiscovered : null,
             });
     }
 
@@ -946,16 +983,17 @@ public sealed class DesignDataSeeder
                 ? now.AddMinutes(-20 - index)
                 : now.AddDays(-1 - ((index - (AddedTodayCount - 2)) / 20));
 
+            var archivedId = ArchivedIdBase + index;
             yield return new ProjectSummary
             {
-                ProjectId = ArchivedIdBase + index,
-                Title = "مشروع سابق",
-                Url = $"https://mostaql.com/project/{ArchivedIdBase + index}",
-                ClientName = "عميل",
-                ProposalCount = 0,
-                IsUnread = false,
+                ProjectId = SiteProjectId.From(PlainLong.From(archivedId)),
+                Title = ProjectTitle.From(PlainString.From("مشروع سابق")),
+                Url = ProjectUrl.From(PlainString.From($"https://mostaql.com/project/{archivedId}")),
+                ClientName = PlainString.From("عميل"),
+                ProposalCount = ProposalCount.From(PlainInt.From(0)),
+                IsUnread = PlainBool.False,
                 EnrichmentStatus = EnrichmentStatus.Enriched,
-                DiscoveredAt = discoveredAt,
+                DiscoveredAt = UtcTimestamp.From(UtcInstant.From(discoveredAt)),
             };
         }
     }
@@ -1022,8 +1060,8 @@ public sealed class DesignDataSeeder
             hiringRatePercent: 23,
             attachments:
             [
-                new Asset { FileName = "mockup-vendor-dashboard.png", Extension = "png" },
-                new Asset { FileName = "نطاق-العمل.pdf", Extension = "pdf" },
+                new Asset { FileName = PlainString.From("mockup-vendor-dashboard.png"), Extension = FileExtension.From(PlainString.From("png")) },
+                new Asset { FileName = PlainString.From("نطاق-العمل.pdf"), Extension = FileExtension.From(PlainString.From("pdf")) },
             ]);
     }
 
@@ -1064,54 +1102,65 @@ public sealed class DesignDataSeeder
         double? hiringRatePercent = null,
         Asset[]? attachments = null)
     {
-        var url = $"https://mostaql.com/project/{projectId}";
+        var url = ProjectUrl.From(PlainString.From($"https://mostaql.com/project/{projectId}"));
         var owner = new Owner
         {
-            OwnerId = ownerId,
-            Name = ownerName,
-            ProfileUrl = $"https://mostaql.com/u/{ownerId}",
-            HiringRatePercent = hiringRatePercent,
+            OwnerId = OwnerId.From(PlainLong.From(ownerId)),
+            Name = PlainString.From(ownerName),
+            ProfileUrl = HttpUrl.From(PlainString.From($"https://mostaql.com/u/{ownerId}")),
+            HiringRatePercent = hiringRatePercent is { } hire ? PercentageDecimal.From(PlainDecimal.From((decimal)hire)) : null,
         };
+
+        var typedProjectId = SiteProjectId.From(PlainLong.From(projectId));
+        var typedTitle = ProjectTitle.From(PlainString.From(title));
+        var typedDesc = PlainString.From(description);
+        var typedBudget = NonEmptyString.TryFrom(PlainString.From(budget), out var budgetVal) ? budgetVal : (NonEmptyString?)null;
+        var typedDelivery = DurationDays.From(PlainInt.From(deliveryDays));
+        var typedProposals = ProposalCount.From(PlainInt.From(proposalCount));
+        var typedProposalText = MostaqlK.Core.Formatting.ArabicProposalParser.Format(typedProposals).AsPlain();
+        var typedPublishNumber = MostaqlK.Core.Formatting.ArabicRelativeTime.ParseRelativeNumber(PlainString.From(postedRelative));
+        var typedPublishText = PlainString.From(postedRelative);
+        var typedDiscovered = UtcTimestamp.From(UtcInstant.From(discoveredAt));
 
         return new SeedProject(
             owner,
             new ProjectSummary
             {
-                ProjectId = projectId,
-                Title = title,
+                ProjectId = typedProjectId,
+                Title = typedTitle,
                 Url = url,
-                ClientName = ownerName,
-                PublishTimeNumber = MostaqlK.Core.Formatting.ArabicRelativeTime.ParseRelativeNumber(postedRelative),
-                PublishTimeText = postedRelative,
-                ProposalCount = proposalCount,
-                ProposalCountText = MostaqlK.Core.Formatting.ArabicProposalParser.Format(proposalCount),
-                Budget = budget,
-                DeliveryDays = deliveryDays,
-                SkillsText = string.Join(", ", skills),
-                Description = description,
-                IsUnread = isUnread,
+                ClientName = PlainString.From(ownerName),
+                PublishTimeNumber = typedPublishNumber,
+                PublishTimeText = typedPublishText,
+                ProposalCount = typedProposals,
+                ProposalCountText = typedProposalText,
+                Budget = typedBudget,
+                DeliveryDays = typedDelivery,
+                SkillsText = PlainString.From(string.Join(", ", skills)),
+                Description = typedDesc,
+                IsUnread = PlainBool.From(isUnread),
                 EnrichmentStatus = status,
-                DiscoveredAt = discoveredAt,
+                DiscoveredAt = typedDiscovered,
             },
             new ProjectDetails
             {
-                ProjectId = projectId,
-                Title = title,
+                ProjectId = typedProjectId,
+                Title = typedTitle,
                 Url = url,
-                Description = description,
-                Budget = budget,
-                DeliveryDays = deliveryDays,
-                ProjectStatus = "مفتوح",
-                PublishTimeNumber = MostaqlK.Core.Formatting.ArabicRelativeTime.ParseRelativeNumber(postedRelative),
-                PublishTimeText = postedRelative,
-                ProposalCount = proposalCount,
-                ProposalCountText = MostaqlK.Core.Formatting.ArabicProposalParser.Format(proposalCount),
-                Skills = [.. skills.Select(s => new ProjectSkill { Name = s })],
+                Description = typedDesc,
+                Budget = typedBudget,
+                DeliveryDays = typedDelivery,
+                ProjectStatus = NonEmptyString.From(PlainString.From("مفتوح")),
+                PublishTimeNumber = typedPublishNumber,
+                PublishTimeText = typedPublishText,
+                ProposalCount = typedProposals,
+                ProposalCountText = typedProposalText,
+                Skills = [.. skills.Select(s => new ProjectSkill { Name = SkillName.From(PlainString.From(s)) })],
                 Owner = owner,
                 Attachments = [.. attachments ?? []],
                 EnrichmentStatus = status,
-                DiscoveredAt = discoveredAt,
-                EnrichedAt = status == EnrichmentStatus.Enriched ? enrichedAt ?? discoveredAt : null,
+                DiscoveredAt = typedDiscovered,
+                EnrichedAt = status == EnrichmentStatus.Enriched ? UtcTimestamp.From(UtcInstant.From(enrichedAt ?? discoveredAt)) : null,
             });
     }
 

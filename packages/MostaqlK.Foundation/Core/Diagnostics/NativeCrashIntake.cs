@@ -2,6 +2,8 @@ namespace MostaqlK.Core.Diagnostics;
 
 using System.Globalization;
 using System.Text;
+using MostaqlK.Types.Brands;
+using MostaqlK.Types.Primitives;
 
 /// <summary>What the crash forwarder may do with one pending record on a given launch.</summary>
 public enum IntakeAction
@@ -27,30 +29,30 @@ public enum IntakeAction
 /// </summary>
 public readonly record struct CrashCluster(
     IReadOnlyList<PendingCrashRecord> Records,
-    IReadOnlyDictionary<string, int> ExitCodeHistogram,
-    DateTime WindowStartUtc,
-    DateTime WindowEndUtc,
-    double? MinUptimeSeconds,
-    double? MaxUptimeSeconds,
-    string? VersionTag)
+    IReadOnlyDictionary<PlainString, PositiveInt> ExitCodeHistogram,
+    UtcTimestamp WindowStartUtc,
+    UtcTimestamp WindowEndUtc,
+    NonNegativeDouble? MinUptimeSeconds,
+    NonNegativeDouble? MaxUptimeSeconds,
+    VersionTag? VersionTag)
 {
-    public int Count => Records.Count;
+    public NonNegativeInt Count => NonNegativeInt.From(PlainInt.From(Records.Count));
 
-    public bool IsLoop => Records.Count >= NativeCrashIntake.LoopThreshold;
+    public PlainBool IsLoop => PlainBool.From(Records.Count >= NativeCrashIntake.LoopThreshold.Value);
 
     /// <summary>Exit-code name carried by the most deaths (tie: first seen in the newest-first order).</summary>
-    public string DominantExitCode
+    public PlainString DominantExitCode
     {
         get
         {
-            string best = "";
+            PlainString best = PlainString.Empty;
             int bestCount = 0;
             foreach (var pair in ExitCodeHistogram)
             {
-                if (pair.Value > bestCount)
+                if (pair.Value.Value > bestCount)
                 {
                     best = pair.Key;
-                    bestCount = pair.Value;
+                    bestCount = pair.Value.Value;
                 }
             }
 
@@ -68,13 +70,13 @@ public readonly record struct CrashCluster(
 public static class NativeCrashIntake
 {
     /// <summary>Deaths inside the window that make it a loop worth one grouped event.</summary>
-    public const int LoopThreshold = 3;
+    public static readonly PositiveInt LoopThreshold = PositiveInt.From(PlainInt.From(3));
 
     /// <summary>Sliding window for clustering — deliberately the same span as the watchdog's crash-loop guard.</summary>
     public static readonly TimeSpan ClusterWindow = TimeSpan.FromMinutes(30);
 
     /// <summary>Gzipped dump ATTACHMENTS forwarded per launch (dumps are ~12 MB each, minigun-proofing).</summary>
-    public const int MaxDumpsPerLaunch = 3;
+    public static readonly PositiveInt MaxDumpsPerLaunch = PositiveInt.From(PlainInt.From(3));
 
     /// <summary>Pending records older than this are dropped: the day-log attachments are already purged.</summary>
     public static readonly TimeSpan MaxRecordAge = TimeSpan.FromDays(7);
@@ -84,27 +86,31 @@ public static class NativeCrashIntake
     /// for dumps — byte-identity makes a moved/renamed dump a NEW event, which is the old, proven
     /// rule; pid+time fallback for deaths WER never dumped).
     /// </summary>
-    public static string KeyFor(PendingCrashRecord record)
+    public static NonEmptyString KeyFor(PendingCrashRecord record)
     {
-        if (record.DumpPath is null)
+        ArgumentNullException.ThrowIfNull(record);
+
+        if (record.DumpPath is not { } dumpPath)
         {
-            return $"pid-{record.Pid}-{record.DetectedAtUtc:o}";
+            return NonEmptyString.From(PlainString.From($"pid-{record.Pid.Value}-{record.DetectedAtUtc.Primitive.Value:O}"));
         }
 
+        var rawPath = dumpPath.Primitive.Value;
         try
         {
-            var info = new FileInfo(record.DumpPath);
-            return $"{info.Name}|{info.Length}|{info.LastWriteTimeUtc:o}";
+            var info = new FileInfo(rawPath);
+            return NonEmptyString.From(PlainString.From($"{info.Name}|{info.Length}|{info.LastWriteTimeUtc:O}"));
         }
         catch
         {
-            return record.DumpPath;
+            return dumpPath.Primitive;
         }
     }
 
     /// <summary>Identity of a whole cluster in the reported ledger (a loop is one event, sent once).</summary>
-    public static string ClusterKey(CrashCluster cluster) =>
-        $"cluster|{cluster.WindowStartUtc:o}|{cluster.WindowEndUtc:o}|{cluster.Count}";
+    public static NonEmptyString ClusterKey(CrashCluster cluster) =>
+        NonEmptyString.From(PlainString.From(
+            $"cluster|{cluster.WindowStartUtc.Primitive.Value:O}|{cluster.WindowEndUtc.Primitive.Value:O}|{cluster.Count.Value}"));
 
     /// <summary>
     /// Groups records into bursts: records sorted newest-first, split wherever consecutive deaths
@@ -113,20 +119,21 @@ public static class NativeCrashIntake
     public static IReadOnlyList<CrashCluster> Cluster(
         IReadOnlyList<PendingCrashRecord> records,
         TimeSpan window,
-        int loopThreshold)
+        PositiveInt loopThreshold)
     {
         ArgumentNullException.ThrowIfNull(records);
+        _ = loopThreshold;
 
         var ordered = new List<PendingCrashRecord>(records);
-        ordered.Sort(static (a, b) => b.DetectedAtUtc.CompareTo(a.DetectedAtUtc));
+        ordered.Sort(static (a, b) => b.DetectedAtUtc.Primitive.Value.CompareTo(a.DetectedAtUtc.Primitive.Value));
 
         var clusters = new List<CrashCluster>();
         var run = new List<PendingCrashRecord>();
         foreach (var record in ordered)
         {
-            if (run.Count > 0 && run[^1].DetectedAtUtc - record.DetectedAtUtc > window)
+            if (run.Count > 0 && run[^1].DetectedAtUtc.Primitive.Value - record.DetectedAtUtc.Primitive.Value > window)
             {
-                clusters.Add(Build(run, loopThreshold));
+                clusters.Add(Build(run));
                 run.Clear();
             }
 
@@ -135,26 +142,28 @@ public static class NativeCrashIntake
 
         if (run.Count > 0)
         {
-            clusters.Add(Build(run, loopThreshold));
+            clusters.Add(Build(run));
         }
 
         return clusters;
     }
 
-    private static CrashCluster Build(List<PendingCrashRecord> run, int loopThreshold)
+    private static CrashCluster Build(List<PendingCrashRecord> run)
     {
-        var histogram = new Dictionary<string, int>(StringComparer.Ordinal);
-        double? min = null;
-        double? max = null;
-        string? version = null;
+        var histogram = new Dictionary<PlainString, PositiveInt>();
+        NonNegativeDouble? min = null;
+        NonNegativeDouble? max = null;
+        VersionTag? version = null;
         foreach (var r in run)
         {
-            var name = string.IsNullOrEmpty(r.ExitCodeName) ? "<unknown>" : r.ExitCodeName;
-            histogram[name] = histogram.GetValueOrDefault(name) + 1;
-            if (r.UptimeSeconds is double s)
+            var name = r.ExitCodeName.IsEmpty ? PlainString.From("<unknown>") : r.ExitCodeName;
+            histogram[name] = histogram.TryGetValue(name, out var existing)
+                ? PositiveInt.From(PlainInt.From(existing.Value + 1))
+                : PositiveInt.From(PlainInt.From(1));
+            if (r.UptimeSeconds is { } s)
             {
-                min = min is null || s < min ? s : min;
-                max = max is null || s > max ? s : max;
+                min = min is null || s.Value < min.Value.Value ? s : min;
+                max = max is null || s.Value > max.Value.Value ? s : max;
             }
 
             version ??= r.VersionTag;
@@ -177,13 +186,13 @@ public static class NativeCrashIntake
     /// </summary>
     public static IntakeAction Decide(
         PendingCrashRecord record,
-        DateTime nowUtc,
-        IReadOnlyCollection<string> alreadyReported,
-        int dumpAttachmentsSentSoFar)
+        UtcTimestamp nowUtc,
+        IReadOnlyCollection<NonEmptyString> alreadyReported,
+        NonNegativeInt dumpAttachmentsSentSoFar)
     {
         ArgumentNullException.ThrowIfNull(record);
 
-        if (nowUtc - record.DetectedAtUtc > MaxRecordAge)
+        if (nowUtc.Primitive.Value - record.DetectedAtUtc.Primitive.Value > MaxRecordAge)
         {
             return IntakeAction.DropTooOld;
         }
@@ -194,7 +203,7 @@ public static class NativeCrashIntake
         }
 
         var carriesDump = record.DumpPath is not null;
-        if (carriesDump && dumpAttachmentsSentSoFar >= MaxDumpsPerLaunch)
+        if (carriesDump && dumpAttachmentsSentSoFar.Value >= MaxDumpsPerLaunch.Value)
         {
             return IntakeAction.DeferBudget;
         }
@@ -203,44 +212,45 @@ public static class NativeCrashIntake
     }
 
     /// <summary>Grouped-event text; contains the loop count so the issue title alone says "crash loop".</summary>
-    public static string BuildMessage(CrashCluster cluster)
+    public static DiagnosticMessage BuildMessage(CrashCluster cluster)
     {
-        var span = cluster.WindowEndUtc - cluster.WindowStartUtc;
+        var span = cluster.WindowEndUtc.Primitive.Value - cluster.WindowStartUtc.Primitive.Value;
         var sb = new StringBuilder();
-        if (cluster.Count >= NativeCrashIntake.LoopThreshold)
+        if (cluster.Count.Value >= LoopThreshold.Value)
         {
-            sb.Append("Native fail-fast LOOP: ").Append(cluster.Count).Append(" deaths in ")
+            sb.Append("Native fail-fast LOOP: ").Append(cluster.Count.Value).Append(" deaths in ")
               .Append((int)Math.Ceiling(span.TotalMinutes)).Append(" min");
         }
         else
         {
-            sb.Append("Native fail-fast burst: ").Append(cluster.Count).Append(" deaths in ")
+            sb.Append("Native fail-fast burst: ").Append(cluster.Count.Value).Append(" deaths in ")
               .Append((int)Math.Ceiling(span.TotalMinutes)).Append(" min");
         }
 
         sb.Append(" [crash-loop] codes:");
-        foreach (var pair in cluster.ExitCodeHistogram.OrderByDescending(p => p.Value))
+        foreach (var pair in cluster.ExitCodeHistogram.OrderByDescending(p => p.Value.Value))
         {
-            sb.Append(' ').Append(pair.Key).Append(" x").Append(pair.Value);
+            sb.Append(' ').Append(pair.Key.Value).Append(" x").Append(pair.Value.Value);
         }
 
-        if (cluster.MinUptimeSeconds is double min && cluster.MaxUptimeSeconds is double max)
+        if (cluster.MinUptimeSeconds is { } min && cluster.MaxUptimeSeconds is { } max)
         {
             sb.Append(", uptimes ")
-              .Append(min.ToString("0", CultureInfo.InvariantCulture)).Append('-')
-              .Append(max.ToString("0", CultureInfo.InvariantCulture)).Append(" s");
+              .Append(min.Value.ToString("0", CultureInfo.InvariantCulture)).Append('-')
+              .Append(max.Value.ToString("0", CultureInfo.InvariantCulture)).Append(" s");
         }
 
-        return sb.ToString();
+        return DiagnosticMessage.From(PlainString.From(sb.ToString()));
     }
 
     /// <summary>Single-death event text (same shape the forwarder used before, kept stable for history).</summary>
-    public static string BuildSingleMessage(PendingCrashRecord record)
+    public static DiagnosticMessage BuildSingleMessage(PendingCrashRecord record)
     {
-        var uptime = record.UptimeSeconds is double s
-            ? TimeSpan.FromSeconds(s).ToString(@"d\.hh\:mm\:ss", CultureInfo.InvariantCulture)
+        var uptime = record.UptimeSeconds is { } s
+            ? TimeSpan.FromSeconds(s.Value).ToString(@"d\.hh\:mm\:ss", CultureInfo.InvariantCulture)
             : "unknown";
-        return $"Native crash (fail-fast) of previous session: {record.ExitCodeName}, uptime {uptime}";
+        return DiagnosticMessage.From(PlainString.From(
+            $"Native crash (fail-fast) of previous session: {record.ExitCodeName.Value}, uptime {uptime}"));
     }
 
     /// <summary>
@@ -248,12 +258,32 @@ public static class NativeCrashIntake
     /// hide inside the old issue's history — that is how "the app is crash-looping" becomes visible
     /// the same hour it starts. Deliberately NOT carrying the window start: one loop = one issue.
     /// </summary>
-    public static string[] BuildFingerprint(CrashCluster cluster) =>
-        cluster.IsLoop
-            ? ["native-fail-fast-loop", cluster.DominantExitCode, cluster.VersionTag ?? "unknown-version"]
-            : ["native-fail-fast-burst", cluster.DominantExitCode, cluster.VersionTag ?? "unknown-version"];
+    public static NonEmptyString[] BuildFingerprint(CrashCluster cluster)
+    {
+        var code = cluster.DominantExitCode.IsNullOrWhiteSpace
+            ? NonEmptyString.From(PlainString.From("<unknown>"))
+            : NonEmptyString.From(cluster.DominantExitCode);
+        var version = cluster.VersionTag?.Primitive ?? NonEmptyString.From(PlainString.From("unknown-version"));
+        return
+        [
+            NonEmptyString.From(PlainString.From(cluster.IsLoop.Value ? "native-fail-fast-loop" : "native-fail-fast-burst")),
+            code,
+            version,
+        ];
+    }
 
     /// <summary>Per-death fingerprint: same grouping rule — version-scoped, code-scoped, time-agnostic.</summary>
-    public static string[] BuildSingleFingerprint(PendingCrashRecord record) =>
-        ["native-fail-fast", record.ExitCodeName, record.VersionTag ?? "unknown-version"];
+    public static NonEmptyString[] BuildSingleFingerprint(PendingCrashRecord record)
+    {
+        var code = record.ExitCodeName.IsNullOrWhiteSpace
+            ? NonEmptyString.From(PlainString.From("<unknown>"))
+            : NonEmptyString.From(record.ExitCodeName);
+        var version = record.VersionTag?.Primitive ?? NonEmptyString.From(PlainString.From("unknown-version"));
+        return
+        [
+            NonEmptyString.From(PlainString.From("native-fail-fast")),
+            code,
+            version,
+        ];
+    }
 }

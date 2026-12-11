@@ -4,11 +4,11 @@
 <div class="query-status-stack">
     <div class="query-status" role="status">
         <span class="status-badge @StatusClass">@StatusLabel</span>
-        <span><strong>Source:</strong> <span dir="auto">@(string.IsNullOrWhiteSpace(Envelope.Source) || Envelope.Source == "all" ? "All registered sources" : Envelope.Source)</span></span>
+        <span><strong>Source:</strong> <span dir="auto">@(Envelope.Source is null || Envelope.Source.Value.Value == "all" ? "All registered sources" : Envelope.Source.Value.Value)</span></span>
         <span><strong>Currency:</strong> <span dir="auto">@Envelope.Currency</span></span>
-        <span><strong>Cohort:</strong> @Envelope.Cohort</span>
-        <span><strong>Sample:</strong> @Envelope.SampleCount.ToString("N0")</span>
-        <span><strong>As of:</strong> <time datetime="@Envelope.AsOfUtc.ToString("O")">@Envelope.AsOfUtc.Utc()</time></span>
+        <span><strong>Cohort:</strong> @Envelope.Cohort.ToWire()</span>
+        <span><strong>Sample:</strong> @Envelope.SampleCount.Value.ToString("N0")</span>
+        <span><strong>As of:</strong> <time datetime="@Envelope.AsOfUtc.Primitive.Value.ToString("O")">@Envelope.AsOfUtc.Utc()</time></span>
         <span><strong>Projection lag:</strong> @FormatLag(Envelope.ProjectionLag)</span>
     </div>
     @if (IsStale)
@@ -25,11 +25,11 @@
             <span>Partial result. Some panels or fields are unavailable for this scope.</span>
         </div>
     }
-    @if (Limitations.Count > 0 || !string.IsNullOrWhiteSpace(Envelope.Definition))
+    @if (Limitations.Count > 0 || !string.IsNullOrWhiteSpace(Envelope.Definition.Value))
     {
         <details class="analytics-limitations">
             <summary>Analytics limitations (@Limitations.Count)</summary>
-            @if (!string.IsNullOrWhiteSpace(Envelope.Definition))
+            @if (!string.IsNullOrWhiteSpace(Envelope.Definition.Value))
             {
                 <p class="query-definition" style="margin-top:8px;">@Envelope.Definition</p>
             }
@@ -51,29 +51,25 @@
     [CascadingParameter] public DateTimeOffset? ShellTickUtc { get; set; }
 
     // The shell's status tick re-ages the envelope so an open page cannot keep reporting a fetch-time lag.
-    private bool IsAged => ShellTickUtc is { } tick && tick - Envelope.AsOfUtc > TimeSpan.FromMinutes(AnalyticsLimits.StaleProjectionMinutes);
-    private bool IsStale => AdminPageCatalog.IsStale(Envelope) || IsAged;
-    private bool IsPartial => AdminPageCatalog.IsPartial(Envelope);
-    private bool IsEmptyOrUnavailable => Envelope.Status?.Contains("empty", StringComparison.OrdinalIgnoreCase) == true
-        || Envelope.Status?.Contains("unavailable", StringComparison.OrdinalIgnoreCase) == true;
+    private bool IsAged => ShellTickUtc is { } tick && tick - Envelope.AsOfUtc.Primitive.Value > TimeSpan.FromMinutes(AnalyticsLimits.StaleProjectionMinutes);
+    private bool IsStale => AdminPageCatalog.IsStale(Envelope).Value || IsAged;
+    private bool IsPartial => AdminPageCatalog.IsPartial(Envelope).Value;
+    private bool IsEmptyOrUnavailable => Envelope.Status is EnvelopeStatus.Empty or EnvelopeStatus.Unavailable;
     private bool ShowPartial => IsPartial && !IsEmptyOrUnavailable;
-    private IReadOnlyList<string> Limitations => Envelope.Warnings.Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
-    private string StatusClass => (Envelope.Status?.ToLowerInvariant()) switch
+    private IReadOnlyList<string> Limitations => Envelope.Warnings.Select(static warning => warning.Value).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
+    private string StatusClass => Envelope.Status switch
     {
-        "ok" or "ready" or "live" or "complete" => "ok",
-        "partial" or "degraded" or "insufficient" => "warning",
-        "stale" => "warning",
-        "forbidden" or "unauthorized" => "danger",
-        "unavailable" => "neutral",
+        EnvelopeStatus.Ok => "ok",
+        EnvelopeStatus.Partial or EnvelopeStatus.Degraded or EnvelopeStatus.Stale => "warning",
+        EnvelopeStatus.Empty or EnvelopeStatus.Unavailable => "neutral",
         _ => "neutral"
     };
 
-    private string StatusLabel => (Envelope.Status?.ToLowerInvariant()) switch
+    private string StatusLabel => Envelope.Status switch
     {
-        "empty" => "No results",
-        "unavailable" => "Unavailable",
-        null or "" => "Ready",
-        _ => Envelope.Status,
+        EnvelopeStatus.Empty => "No results",
+        EnvelopeStatus.Unavailable => "Unavailable",
+        _ => Envelope.Status.ToWire().Value,
     };
 
     private static string FormatLag(TimeSpan lag) => lag switch

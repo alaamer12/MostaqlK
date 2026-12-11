@@ -17,9 +17,9 @@ public static class FieldCatalog
     private sealed record FieldTemplate(
         SectionKey Section,
         LabelKey? LabelKey,
-        Func<ProjectDetails, string?>? Resolve,
-        bool IsMoney = false,
-        bool RequiresExecutorInfo = false,
+        Func<ProjectDetails, NonEmptyString?>? Resolve,
+        PlainBool IsMoney = default,
+        PlainBool RequiresExecutorInfo = default,
         CapabilityId? RequiredCapability = null);
 
     private static readonly FrozenDictionary<FieldKey, FieldTemplate> Templates =
@@ -36,7 +36,7 @@ public static class FieldCatalog
             [FieldKey.ProjectStatus] = new(
                 SectionKey.Project,
                 LabelKey.From(PlainString.From($"field.{FieldKey.ProjectStatus}")),
-                static d => FieldValueText.NonEmpty(d.ProjectStatus)),
+                static d => d.ProjectStatus),
             [FieldKey.PublishedDate] = new(
                 SectionKey.Project,
                 LabelKey.From(PlainString.From($"field.{FieldKey.PublishedDate}")),
@@ -44,17 +44,17 @@ public static class FieldCatalog
             [FieldKey.ProjectType] = new(
                 SectionKey.Project,
                 LabelKey.From(PlainString.From($"field.{FieldKey.ProjectType}")),
-                static d => FieldValueText.NonEmpty(d.ProjectType),
+                static d => d.ProjectType,
                 RequiredCapability: CapabilityCatalog.ColumnProjectType),
             [FieldKey.Budget] = new(
                 SectionKey.Project,
                 LabelKey.From(PlainString.From($"field.{FieldKey.Budget}")),
-                static d => FieldValueText.NonEmpty(d.Budget),
-                IsMoney: true),
+                static d => d.Budget,
+                IsMoney: PlainBool.True),
             [FieldKey.RenewalPeriod] = new(
                 SectionKey.Project,
                 LabelKey.From(PlainString.From($"field.{FieldKey.RenewalPeriod}")),
-                static d => FieldValueText.NonEmpty(d.RenewalPeriod),
+                static d => d.RenewalPeriod,
                 RequiredCapability: CapabilityCatalog.ColumnRenewalPeriod),
             [FieldKey.Duration] = new(
                 SectionKey.Project,
@@ -80,7 +80,7 @@ public static class FieldCatalog
             [FieldKey.RegistrationDate] = new(
                 SectionKey.Owner,
                 LabelKey.From(PlainString.From($"field.{FieldKey.RegistrationDate}")),
-                static d => FieldValueText.NonEmpty(d.Owner?.RegisteredAt)),
+                static d => d.Owner?.RegisteredAt),
             [FieldKey.HireRate] = new(
                 SectionKey.Owner,
                 LabelKey.From(PlainString.From($"field.{FieldKey.HireRate}")),
@@ -101,8 +101,8 @@ public static class FieldCatalog
             [FieldKey.ExecutorName] = new(
                 SectionKey.Executor,
                 LabelKey.From(PlainString.From($"field.{FieldKey.ExecutorName.ToString()}")),
-                static d => FieldValueText.NonEmpty(d.ExecutorName),
-                RequiresExecutorInfo: true,
+                static d => d.ExecutorName,
+                RequiresExecutorInfo: PlainBool.True,
                 RequiredCapability: CapabilityCatalog.ColumnExecutorName),
         }.ToFrozenDictionary();
 
@@ -110,7 +110,7 @@ public static class FieldCatalog
     /// Creates a standard <see cref="FieldSpec"/> for one of the 18 canonical <see cref="FieldKey"/>
     /// definitions at <paramref name="order"/>, optionally overriding its <see cref="LabelKey"/>.
     /// </summary>
-    public static FieldSpec Standard(FieldKey key, int order, LabelKey? labelKeyOverride = null)
+    public static FieldSpec Standard(FieldKey key, NonNegativeInt order, LabelKey? labelKeyOverride = null)
     {
         if (!Templates.TryGetValue(key, out FieldTemplate? template))
         {
