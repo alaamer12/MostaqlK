@@ -19,6 +19,8 @@ namespace MostaqlK.Admin.Tests;
 
 public sealed class PopulatedDashboardComponentTests
 {
+    private static readonly AdminPageCatalog Catalog = new(AdminPageModules.All, AdminExclusiveChartModules.All, []);
+
     private static readonly string[] Pages =
     [
         "overview", "lifecycle", "economics", "skills", "clients", "freelancers",
@@ -57,7 +59,7 @@ public sealed class PopulatedDashboardComponentTests
         Assert.DoesNotContain("Dashboard data could not be loaded", cut.Markup, StringComparison.OrdinalIgnoreCase);
 
         var charts = cut.FindAll(".chart-panel");
-        Assert.Equal(AdminPageCatalog.ChartsFor(pageKey).Count, charts.Count);
+        Assert.Equal(Catalog.ChartsFor(pageKey).Count, charts.Count);
         var populatedCharts = charts.Count(chart => chart.QuerySelectorAll(".chart-empty").Length == 0);
         foreach (var chart in charts)
         {
@@ -104,7 +106,7 @@ public sealed class PopulatedDashboardComponentTests
             Assert.Equal(expectedStatus[page], envelope.GetProperty("status").GetString());
             Assert.True(envelope.GetProperty("sampleCount").GetInt32() > 0);
             Assert.True(envelope.GetProperty("data").GetProperty("cards").GetArrayLength() >= 4);
-            chartCount += AdminPageCatalog.ChartsFor(AdminPageKey.From(PlainString.From(page))).Count;
+            chartCount += Catalog.ChartsFor(AdminPageKey.From(PlainString.From(page))).Count;
         }
 
         Assert.Equal(20, chartCount);
@@ -150,6 +152,7 @@ public sealed class PopulatedDashboardComponentTests
         services.AddSingleton<ISettingsRepository>(new FakeSettingsRepository());
         services.AddSingleton<IAdminAuditService, FakeAuditService>();
         services.AddSingleton(new SourceRegistry([]));
+        services.AddSingleton(Catalog);
         foreach (var descriptor in services)
         {
             context.Services.Add(descriptor);

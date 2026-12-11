@@ -24,6 +24,8 @@ namespace MostaqlK.Admin.Tests;
 
 public sealed class ComponentTests
 {
+    private static readonly AdminPageCatalog Catalog = new(AdminPageModules.All, AdminExclusiveChartModules.All, []);
+
     [Fact]
     public async Task NavigationUsesAllElevenFrozenRoutesAndMarksTheActiveRoute()
     {
@@ -46,8 +48,8 @@ public sealed class ComponentTests
     public void CatalogDefinesTwentyChartPositionsAcrossElevenPages()
     {
         Assert.Equal(11, AdminPages.All.Count);
-        Assert.Equal(20, AdminPages.All.Sum(page => AdminPageCatalog.ChartsFor(page.Key).Count));
-        Assert.All(AdminPages.All.SelectMany(page => AdminPageCatalog.ChartsFor(page.Key)), chart => Assert.False(string.IsNullOrWhiteSpace(chart.Id)));
+        Assert.Equal(20, AdminPages.All.Sum(page => Catalog.ChartsFor(page.Key).Count));
+        Assert.All(AdminPages.All.SelectMany(page => Catalog.ChartsFor(page.Key)), chart => Assert.False(string.IsNullOrWhiteSpace(chart.Id)));
     }
 
     [Fact]
@@ -413,6 +415,7 @@ public sealed class ComponentTests
         services.AddSingleton<ISettingsRepository>(settings ?? new FakeSettingsRepository());
         services.AddSingleton<IAdminAuditService, FakeAuditService>();
         services.AddSingleton(registry ?? new SourceRegistry([]));
+        services.AddSingleton(Catalog);
         if (js is not null)
         {
             services.AddSingleton<IJSRuntime>(js);

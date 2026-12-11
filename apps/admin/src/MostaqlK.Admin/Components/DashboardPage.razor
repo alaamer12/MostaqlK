@@ -12,7 +12,7 @@
 <PageTitle>@PageDefinition.Title — MostaqlK Admin</PageTitle>
 
 <div class="page-surface" aria-busy="@(_loading && _envelope is not null ? "true" : null)">
-    <AdminPageHeader Title="@PageDefinition.Title.Value" Subtitle="@AdminPageCatalog.Subtitle(PageKey).Value">
+    <AdminPageHeader Title="@PageDefinition.Title.Value" Subtitle="@PageCatalog.Subtitle(PageKey).Value">
         <Actions>
             @{
                 var activeCount = _filters.Count
@@ -87,7 +87,7 @@
                     <Actions><button type="button" class="button soft" @onclick="ResetFiltersAsync">Reset filters</button></Actions>
                 </AdminStatePanel>
             }
-            @foreach (var chart in AdminPageCatalog.ChartsFor(PageKey))
+            @foreach (var chart in PageCatalog.ChartsFor(PageKey))
             {
                 <AdminChartPanel Definition="chart" Payload="envelope.Data" SampleCount="envelope.SampleCount" Currency="envelope.Currency" />
             }
@@ -98,7 +98,7 @@
         }
         else if (!AdminPageCatalog.HasData(envelope.Data).Value || (envelope.Status == EnvelopeStatus.Empty && envelope.SampleCount.Value == 0))
         {
-            var empty = AdminPageCatalog.Empty(PageKey);
+            var empty = PageCatalog.Empty(PageKey);
             @if (Shell.CompactLayout.Value)
             {
                 @EmptyState(empty)
@@ -145,7 +145,7 @@
                 </div>
             }
 
-            @foreach (var chart in AdminPageCatalog.ChartsFor(PageKey))
+            @foreach (var chart in PageCatalog.ChartsFor(PageKey))
             {
                 <AdminChartPanel Definition="chart" Payload="envelope.Data" SampleCount="envelope.SampleCount" Currency="envelope.Currency" />
             }
@@ -231,6 +231,7 @@
     [Inject] private SourceRegistry SourceRegistry { get; set; } = default!;
     [Inject] private NavigationManager Navigation { get; set; } = default!;
     [Inject] private IJSRuntime JS { get; set; } = default!;
+    [Inject] private AdminPageCatalog PageCatalog { get; set; } = default!;
 
     [SupplyParameterFromQuery(Name = "source")]
     // boundary: Blazor edge — [Parameter]/[SupplyParameterFromQuery]/[JSInvokable]/EditForm signatures are raw CLR by framework contract.
@@ -701,7 +702,7 @@
     private static string MetricContext(QueryEnvelope<DashboardPayload> envelope) =>
         $"{envelope.Cohort.ToWire()} · {envelope.SampleCount.Value:N0} observations";
 
-    private RenderFragment EmptyState((NonEmptyString Title, NonEmptyString Description, NonEmptyString Action, AdminPageKey? Route) empty) =>
+    private RenderFragment EmptyState(AdminPageEmptyState empty) =>
         @<text>@if (HasActiveFilters)
         {
             <AdminStatePanel Tone="neutral" Icon="search" Title="No results match the active filters"

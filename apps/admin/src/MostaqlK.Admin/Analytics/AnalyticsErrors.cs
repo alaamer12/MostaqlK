@@ -80,6 +80,12 @@ public static class AnalyticsErrors
         Text("The requested export exceeds the server byte limit."),
         Text("Narrow the date range or filters and retry."));
 
+    public static DomainError ReaderNotImplemented(PlainString reader) => new(
+        Text("analytics.reader_not_implemented"),
+        Text("Dashboard reader is not implemented yet."),
+        Text($"The '{reader}' dashboard reader is a registered contract seam without an implementation."),
+        Text("This surface is not user-visible; wire a real reader before exposing it."));
+
     public static DomainError ProjectionUnavailable(NonEmptyString operation, Exception exception) => new(
         Text("analytics.projection_unavailable"),
         Text($"{operation} failed ({exception.GetType().Name})."),

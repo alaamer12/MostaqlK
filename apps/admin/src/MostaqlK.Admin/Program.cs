@@ -13,6 +13,7 @@ using MostaqlK.Admin.Analytics;
 using MostaqlK.Admin.Api;
 using MostaqlK.Admin.Components;
 using MostaqlK.Admin.Configuration;
+using MostaqlK.Admin.Contracts;
 using MostaqlK.Admin.Hangfire;
 using MostaqlK.Admin.Health;
 using MostaqlK.Admin.Infrastructure.Memory;
@@ -153,6 +154,28 @@ public sealed class Program
             }));
         builder.Services.AddMostaqlSource();
         builder.Services.AddNafezlySource();
+
+        // Gate-0 frozen seams: platform descriptors, page/chart modules, and domain dashboard
+        // readers. New pages, exclusive charts, or platform-aware features register by adding a
+        // module/implementation class — AdminPageCatalog and DashboardPageReader stay untouched.
+        builder.Services.AddSingleton<IPlatformDescriptor, MostaqlPlatformDescriptor>();
+        builder.Services.AddSingleton<IPlatformDescriptor, NafezlyPlatformDescriptor>();
+        foreach (var pageModule in AdminPageModules.All)
+        {
+            builder.Services.AddSingleton<IAdminPageModule>(pageModule);
+        }
+
+        foreach (var chartModule in AdminExclusiveChartModules.All)
+        {
+            builder.Services.AddSingleton<IExclusiveChartModule>(chartModule);
+        }
+
+        builder.Services.AddSingleton<AdminPageCatalog>();
+        builder.Services.AddSingleton<IMultiPlatformAggregator, UnsupportedMultiPlatformAggregator>();
+        builder.Services.AddSingleton<IParityDashboardReader, CapabilityParityDashboardReader>();
+        builder.Services.AddSingleton<IClientsDashboardReader, StubClientsDashboardReader>();
+        builder.Services.AddSingleton<IAbuseDashboardReader, StubAbuseDashboardReader>();
+        builder.Services.AddSingleton<IExtendedChartsReader, StubExtendedChartsReader>();
 
         builder.Services.AddSingleton(TimeProvider.System);
         builder.Services.AddSingleton<LoginThrottle>();

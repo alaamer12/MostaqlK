@@ -25,7 +25,7 @@
             <div class="inline-notice warning" role="status">@_error Last successful storage values remain visible.</div>
         }
         <AdminQueryStatus Envelope="_envelope" />
-        @foreach (var chart in AdminPageCatalog.ChartsFor(AdminPageKey.Settings))
+        @foreach (var chart in PageCatalog.ChartsFor(AdminPageKey.Settings))
         {
             <AdminChartPanel Definition="chart" Payload="_envelope.Data" SampleCount="_envelope.SampleCount" Currency="_envelope.Currency" />
         }
@@ -39,6 +39,7 @@
 
     [CascadingParameter] public AdminShellState Shell { get; set; } = new();
     [Inject] private IDashboardQueryService DashboardQueryService { get; set; } = default!;
+    [Inject] private AdminPageCatalog PageCatalog { get; set; } = default!;
 
     protected override void OnInitialized() => Shell.RefreshRequested += OnRefresh;
 
