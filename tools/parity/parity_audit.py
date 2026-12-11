@@ -234,8 +234,20 @@ def load_platform(con: sqlite3.Connection, source_id: str,
     cols = [r[1] for r in con.execute("pragma table_info(projects)")]
     rows = con.execute(
         "select * from projects where source_id=?", (source_id,)).fetchall()
-    projects = [dict(zip(cols, r)) for r in rows]
+    all_projects = [dict(zip(cols, r)) for r in rows]
 
+    # E2E/test fixtures are seeded into the live store with example.invalid
+    # URLs (site_project_id 900xxx). They are not scrape evidence: exclude them
+    # from every witness and count them separately in meta.
+    def _is_fixture(p: dict) -> bool:
+        return "example.invalid" in (p.get("url") or "")
+
+    fixture = [p for p in all_projects if _is_fixture(p)]
+    projects = [p for p in all_projects if not _is_fixture(p)]
+    fixture_count = len(fixture)
+
+    # Indexes over REAL projects only - fixture child rows then drop out of
+    # every aggregate automatically because their keys never resolve.
     pid_to_idx = {p["project_id"]: i for i, p in enumerate(projects)}
 
     # skills / assets are keyed by internal project_id
@@ -319,6 +331,7 @@ def load_platform(con: sqlite3.Connection, source_id: str,
 
     meta = {
         "project_count": len(projects),
+        "fixture_count": fixture_count,
         "discovered_min": min((p["discovered_at"] for p in projects
                                if p.get("discovered_at")), default=None),
         "discovered_max": max((p["discovered_at"] for p in projects
@@ -565,8 +578,11 @@ def render_report(baseline: dict) -> str:
     for pid, pdata in baseline["platforms"].items():
         lines.append(f"### {pid}")
         lines.append("")
-        lines.append(f"- projects: **{pdata['meta']['project_count']}** "
-                     f"({pdata['meta']['discovered_min']} → {pdata['meta']['discovered_max']})")
+        meta = pdata["meta"]
+        fix = meta.get("fixture_count", 0)
+        lines.append(f"- projects: **{meta['project_count']}** "
+                     f"({meta['discovered_min']} → {meta['discovered_max']})"
+                     + (f" · _{fix} E2E fixture rows excluded_" if fix else ""))
         tax = pdata.get("taxonomies") or {}
         if "project_status" not in tax:
             lines.append("- _no local scrape data — registry entry only_")

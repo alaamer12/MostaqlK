@@ -1,6 +1,6 @@
 # Parity Audit Report — MostaqlK multi-platform baseline
 
-Generated: 2026-12-11T18:16:23+00:00 · schema v1
+Generated: 2026-12-11T18:22:09+00:00 · schema v1
 Source DB: `apps\admin\.data\admin_live.db` · sample guard N>=100
 
 Fidelity classes: `Exact` (coverage >= 95%), `PartialProxy` (5-95% or
@@ -11,28 +11,28 @@ signal). `UNSUPPORTED` is recorded as NULL semantics, never zero.
 
 | Capability | mostaql | nafezly | upwork |
 |---|---|---|---|
-| `marketPulse` | Exact (100%, n=329) | Exact (100%, n=113) | Unsupported (0%, n=0) |
-| `awardOutcomes` | PartialProxy (36%, n=120) | PartialProxy (92%, n=104) | Unsupported (0%, n=0) |
-| `bidVelocity` | Exact (100%, n=329) | Exact (100%, n=113) | Unsupported (0%, n=0) |
-| `economics` | PartialProxy (36%, n=120) | Exact (100%, n=113) | Unsupported (0%, n=0) |
-| `skills` | PartialProxy (36%, n=120) | PartialProxy (80%, n=90) | Unsupported (0%, n=0) |
-| `clients` | Exact (100%, n=329) | Exact (100%, n=113) | Unsupported (0%, n=0) |
-| `bidderProfiles` | Unsupported (5%, n=16) | PartialProxy (73%, n=83) | Unsupported (0%, n=0) |
-| `timing` | Exact (100%, n=329) | Exact (100%, n=113) | Unsupported (0%, n=0) |
-| `contentBriefs` | Exact (100%, n=329) | Exact (100%, n=113) | Unsupported (0%, n=0) |
-| `attachments` | PartialProxy (22%, n=72) | Unsupported (0%, n=0) | Unsupported (0%, n=0) |
-| `sniperScoring` | PartialProxy (36%, n=120) | PartialProxy (80%, n=90) | Unsupported (0%, n=0) |
-| `calibration` | PartialProxy (23%, n=76) | Unsupported (0%, n=0) | Unsupported (0%, n=0) |
+| `marketPulse` | Exact (100%, n=209) | Exact (100%, n=113) | Unsupported (0%, n=0) |
+| `awardOutcomes` | Unsupported (0%, n=0) | PartialProxy (95%, n=107) | Unsupported (0%, n=0) |
+| `bidVelocity` | Exact (100%, n=209) | Exact (100%, n=113) | Unsupported (0%, n=0) |
+| `economics` | Unsupported (0%, n=0) | Exact (100%, n=113) | Unsupported (0%, n=0) |
+| `skills` | Unsupported (0%, n=0) | PartialProxy (81%, n=91) | Unsupported (0%, n=0) |
+| `clients` | Exact (100%, n=209) | Exact (100%, n=113) | Unsupported (0%, n=0) |
+| `bidderProfiles` | Unsupported (0%, n=0) | PartialProxy (74%, n=84) | Unsupported (0%, n=0) |
+| `timing` | Exact (100%, n=209) | Exact (100%, n=113) | Unsupported (0%, n=0) |
+| `contentBriefs` | Exact (100%, n=209) | Exact (100%, n=113) | Unsupported (0%, n=0) |
+| `attachments` | Unsupported (0%, n=0) | Unsupported (0%, n=0) | Unsupported (0%, n=0) |
+| `sniperScoring` | Unsupported (0%, n=0) | PartialProxy (81%, n=91) | Unsupported (0%, n=0) |
+| `calibration` | Unsupported (0%, n=0) | Unsupported (0%, n=0) | Unsupported (0%, n=0) |
 
 ## Value taxonomies (Axis 2 — raw -> canonical)
 
 ### mostaql
 
-- projects: **329** (2026-10-25T10:14:43.000000Z → 2026-12-11T18:06:17.2945673+00:00)
-- `project_status` raw: `{'None': 209, 'Open': 54, 'InProgress': 32, 'Completed': 24, 'Closed': 10}`
-  canonical: `{'Completed': 'completed', 'Open': 'open', 'InProgress': 'in_progress', 'Closed': 'closed'}` · **NULL:** 209
-- `budget`: shapes={'exact': 120} currencies={'SAR': 120} unparseable=0
-- `enrichment_status`: {'Enriched': 120, 'Pending': 209} — **209/329 Pending** (detail fields like budget/skills/status are absent until enriched; capability coverage below is measured over ALL projects including pending)
+- projects: **209** (2026-12-05T13:44:21.8056013+00:00 → 2026-12-11T18:06:17.2945673+00:00) · _120 E2E fixture rows excluded_
+- `project_status` raw: `{'None': 209}`
+  canonical: `{}` · **NULL:** 209
+- `budget`: shapes={} currencies={} unparseable=0
+- `enrichment_status`: {'Pending': 209} — **209/209 Pending** (detail fields like budget/skills/status are absent until enriched; capability coverage below is measured over ALL projects including pending)
 
 ### nafezly
 
@@ -40,7 +40,7 @@ signal). `UNSUPPORTED` is recorded as NULL semantics, never zero.
 - `project_status` raw: `{'مفتوح': 78, 'مكتمل': 20, 'تحت التنفيذ': 9, 'مغلق': 6}`
   canonical: `{'مفتوح': 'open', 'مكتمل': 'completed', 'تحت التنفيذ': 'in_progress', 'مغلق': 'closed'}`
 - `budget`: shapes={'range': 113} currencies={'USD': 113} unparseable=0
-- `enrichment_status`: {'Enriched': 90, 'Pending': 23} — **23/113 Pending** (detail fields like budget/skills/status are absent until enriched; capability coverage below is measured over ALL projects including pending)
+- `enrichment_status`: {'Enriched': 91, 'Pending': 22} — **22/113 Pending** (detail fields like budget/skills/status are absent until enriched; capability coverage below is measured over ALL projects including pending)
 
 ### upwork
 
@@ -49,8 +49,8 @@ signal). `UNSUPPORTED` is recorded as NULL semantics, never zero.
 
 ## Cross-platform comparability caveats
 
-- budget currencies per platform: `{'mostaql': {'SAR'}, 'nafezly': {'USD'}}` — shared: `NONE`
-- budget shapes per platform: `{'mostaql': {'exact'}, 'nafezly': {'range'}}` — shared: `NONE`
+- budget currencies per platform: `{'mostaql': set(), 'nafezly': {'USD'}}` — shared: `NONE`
+- budget shapes per platform: `{'mostaql': set(), 'nafezly': {'range'}}` — shared: `NONE`
 - Economics comparisons across platforms are `PARTIAL_PROXY` until FX normalization and range-vs-exact bridging are applied (Mostaql emits exact SAR, Nafezly emits USD ranges).
 
 ## Exclusive capabilities

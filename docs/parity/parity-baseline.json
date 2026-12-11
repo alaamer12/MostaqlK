@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "generated_at": "2026-12-11T18:16:23+00:00",
+  "generated_at": "2026-12-11T18:22:09+00:00",
   "source_db": "apps\\admin\\.data\\admin_live.db",
   "sample_guard": {
     "min_projects_per_platform": 100
@@ -30,110 +30,98 @@
   "platforms": {
     "mostaql": {
       "meta": {
-        "project_count": 329,
-        "discovered_min": "2026-10-25T10:14:43.000000Z",
+        "project_count": 209,
+        "fixture_count": 120,
+        "discovered_min": "2026-12-05T13:44:21.8056013+00:00",
         "discovered_max": "2026-12-11T18:06:17.2945673+00:00"
       },
       "capabilities": {
         "marketPulse": {
           "coverage": 1.0,
-          "witness_count": 329,
+          "witness_count": 209,
           "fidelity": "Exact",
           "sample_ok": true
         },
         "awardOutcomes": {
-          "coverage": 0.3647,
-          "witness_count": 120,
-          "fidelity": "PartialProxy",
+          "coverage": 0.0,
+          "witness_count": 0,
+          "fidelity": "Unsupported",
           "sample_ok": true
         },
         "bidVelocity": {
           "coverage": 1.0,
-          "witness_count": 329,
+          "witness_count": 209,
           "fidelity": "Exact",
           "sample_ok": true
         },
         "economics": {
-          "coverage": 0.3647,
-          "witness_count": 120,
-          "fidelity": "PartialProxy",
+          "coverage": 0.0,
+          "witness_count": 0,
+          "fidelity": "Unsupported",
           "sample_ok": true
         },
         "skills": {
-          "coverage": 0.3647,
-          "witness_count": 120,
-          "fidelity": "PartialProxy",
+          "coverage": 0.0,
+          "witness_count": 0,
+          "fidelity": "Unsupported",
           "sample_ok": true
         },
         "clients": {
           "coverage": 1.0,
-          "witness_count": 329,
+          "witness_count": 209,
           "fidelity": "Exact",
           "sample_ok": true
         },
         "bidderProfiles": {
-          "coverage": 0.0486,
-          "witness_count": 16,
+          "coverage": 0.0,
+          "witness_count": 0,
           "fidelity": "Unsupported",
           "sample_ok": true
         },
         "timing": {
           "coverage": 1.0,
-          "witness_count": 329,
+          "witness_count": 209,
           "fidelity": "Exact",
           "sample_ok": true
         },
         "contentBriefs": {
           "coverage": 1.0,
-          "witness_count": 329,
+          "witness_count": 209,
           "fidelity": "Exact",
           "sample_ok": true
         },
         "attachments": {
-          "coverage": 0.2188,
-          "witness_count": 72,
-          "fidelity": "PartialProxy",
+          "coverage": 0.0,
+          "witness_count": 0,
+          "fidelity": "Unsupported",
           "sample_ok": true
         },
         "sniperScoring": {
-          "coverage": 0.3647,
-          "witness_count": 120,
-          "fidelity": "PartialProxy",
+          "coverage": 0.0,
+          "witness_count": 0,
+          "fidelity": "Unsupported",
           "sample_ok": true
         },
         "calibration": {
-          "coverage": 0.231,
-          "witness_count": 76,
-          "fidelity": "PartialProxy",
+          "coverage": 0.0,
+          "witness_count": 0,
+          "fidelity": "Unsupported",
           "sample_ok": true
         }
       },
       "taxonomies": {
         "project_status": {
           "raw_values": {
-            "None": 209,
-            "Open": 54,
-            "InProgress": 32,
-            "Completed": 24,
-            "Closed": 10
+            "None": 209
           },
-          "canonical_map": {
-            "Completed": "completed",
-            "Open": "open",
-            "InProgress": "in_progress",
-            "Closed": "closed"
-          },
+          "canonical_map": {},
           "unmapped_raw": [],
           "null_count": 209,
           "lossy": true
         },
         "budget": {
-          "shapes": {
-            "exact": 120
-          },
-          "currencies": {
-            "SAR": 120
-          },
+          "shapes": {},
+          "currencies": {},
           "unparseable_count": 0,
           "single_shape": true,
           "single_currency": true
@@ -141,30 +129,27 @@
         "proposal_count_text": {
           "patterns": {
             "# عرض": 130,
-            "# offers": 120,
             "# عروض": 66,
             "عرض واحد": 5,
             "عرضان": 4,
             "أضف أول عرض": 4
           },
-          "numeric_column_nonnull": 329
+          "numeric_column_nonnull": 209
         },
         "publish_time_text": {
           "patterns": {
-            "منذ # ساعات": 140,
-            "# minutes ago": 120,
+            "منذ # ساعات": 141,
             "منذ ساعة": 22,
-            "منذ ساعتين": 20,
-            "منذ # دقيقة": 17,
-            "منذ # دقائق": 5,
+            "منذ ساعتين": 19,
+            "منذ # دقيقة": 18,
+            "منذ # دقائق": 4,
             "منذ دقيقة": 2,
             "بدأ تنفيذه منذ دقيقة": 2,
             "منذ دقيقتين": 1
           },
-          "numeric_column_nonnull": 329
+          "numeric_column_nonnull": 209
         },
         "enrichment_status": {
-          "Enriched": 120,
           "Pending": 209
         }
       },
@@ -181,6 +166,7 @@
     "nafezly": {
       "meta": {
         "project_count": 113,
+        "fixture_count": 0,
         "discovered_min": "2026-12-05T13:44:21.7373655+00:00",
         "discovered_max": "2026-12-11T17:59:37.8090500+00:00"
       },
@@ -192,8 +178,8 @@
           "sample_ok": true
         },
         "awardOutcomes": {
-          "coverage": 0.9204,
-          "witness_count": 104,
+          "coverage": 0.9469,
+          "witness_count": 107,
           "fidelity": "PartialProxy",
           "sample_ok": true
         },
@@ -210,8 +196,8 @@
           "sample_ok": true
         },
         "skills": {
-          "coverage": 0.7965,
-          "witness_count": 90,
+          "coverage": 0.8053,
+          "witness_count": 91,
           "fidelity": "PartialProxy",
           "sample_ok": true
         },
@@ -222,8 +208,8 @@
           "sample_ok": true
         },
         "bidderProfiles": {
-          "coverage": 0.7345,
-          "witness_count": 83,
+          "coverage": 0.7434,
+          "witness_count": 84,
           "fidelity": "PartialProxy",
           "sample_ok": true
         },
@@ -246,8 +232,8 @@
           "sample_ok": true
         },
         "sniperScoring": {
-          "coverage": 0.7965,
-          "witness_count": 90,
+          "coverage": 0.8053,
+          "witness_count": 91,
           "fidelity": "PartialProxy",
           "sample_ok": true
         },
@@ -301,16 +287,16 @@
             "منذ # دقيقة": 8,
             "منذ # أيام": 7,
             "منذ يومين": 6,
-            "منذ ساعة": 6,
-            "منذ ساعتين": 5,
+            "منذ ساعتين": 6,
+            "منذ ساعة": 5,
             "منذ يوم": 3,
             "منذ # دقائق": 2
           },
           "numeric_column_nonnull": 113
         },
         "enrichment_status": {
-          "Enriched": 90,
-          "Pending": 23
+          "Enriched": 91,
+          "Pending": 22
         }
       },
       "exclusive": [
