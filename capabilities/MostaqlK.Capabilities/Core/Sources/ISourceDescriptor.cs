@@ -298,8 +298,14 @@ public interface ISourceDescriptor
     /// <summary>The projects-listing URL this source polls, with the source-shaped query appended.</summary>
     public HttpUrl BuildListingUrl(QueryString? queryParams);
 
-    /// <summary>Absolute project URL from the site's own numeric id.</summary>
+    /// <summary>Absolute project URL from the site's own numeric id (fetch address; may be slugless).</summary>
     public ProjectUrl BuildProjectUrl(SiteProjectId siteProjectId);
+
+    /// <summary>
+    /// The canonical stored project address <c>{host}/project/{id}-{slug}</c> — the only
+    /// shape the site itself emits. Slug derived from the title; never slugless.
+    /// </summary>
+    public CanonicalProjectUrl BuildCanonicalProjectUrl(SiteProjectId siteProjectId, ProjectTitle title);
 
     /// <summary>Prefixed with this site's scheme+host when the parser found a root-relative href.</summary>
     public HttpUrl BuildAbsoluteUrl(PlainString pathOrUrl);

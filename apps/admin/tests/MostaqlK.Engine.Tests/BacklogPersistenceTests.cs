@@ -149,7 +149,7 @@ public sealed class BacklogPersistenceTests
             Source = descriptor.Id,
             ProjectId = SiteProjectId,
             Title = ProjectTitle.From(PlainString.From("Synthetic project")),
-            Url = ProjectUrl.From(PlainString.From("https://mostaql.com/project/1001")),
+            Url = ProjectUrl.From(PlainString.From("https://mostaql.com/project/1001-x")),
             Description = PlainString.From("Synthetic listing summary"),
             DiscoveredAt = UtcTimestamp.Now(),
         });

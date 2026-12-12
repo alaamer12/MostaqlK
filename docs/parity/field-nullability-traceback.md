@@ -276,6 +276,28 @@ scraped detail attributes to Tier-2 brands so invalid shapes cannot be construct
   round-trips; `TypingTiersGate` forced the length caps onto Tier-1 `PositiveInt` (no raw
   `int` on Brands member signatures).
 
+## 5d. Canonical project-URL contract — implemented in 1.0.9
+
+The same incident family produced a second leak the presence contract could not see:
+`https://mostaql.com/project/900002` — a **slugless** address (`/project/{id}` with no
+`-{slug}`) stored as the project's canonical URL. Root cause: `BuildProjectUrl(id)` builds
+the slugless *fetch* address (the sites redirect it server-side), and both `EnrichAsync`
+implementations overwrote the page-declared canonical link with it before storing.
+
+- **Brands** (`UrlBrands.cs`): `UrlSlug` — one slug segment, Unicode letters/numbers any
+  script, `-_.~`, well-formed `%XX` triplets, ≤1024 chars, ≥1 letter/digit;
+  `CanonicalProjectUrl` — absolute HTTP/HTTPS with path exactly `/project/{digits}-{slug}`.
+- **Generation**: `SlugGenerator.TryFromTitle` (`Core/Formatting`) + `ISourceDescriptor.
+  BuildCanonicalProjectUrl(id, title)` — the single construction point per source.
+- **Write paths**: enrichment keeps the parser's canonical link when valid, else rebuilds
+  from the parsed title; listing parsers rebuild non-canonical hrefs from id+title.
+- **DB layer**: schema v12 `trg_projects_url_shape_ins`/`_upd` reject non-canonical URLs
+  on real source hosts (fixture hosts exempt; UPDATE re-validates only on url/source
+  change). Live `admin_live.db` verified: v12, zero violations after healing 43 slugless
+  rows and removing 120 fixture-pollution rows (+1,142 orphans, FTS resynced).
+- **Proof**: `TypingBrandsTests.Canonical_project_url_and_slug_brands_reject_non_
+  canonical_shapes`, `CONTRACTS.md` C-015.
+
 ### Still open
 
 - **`client_meta` extraction shipped in 1.0.6**: mostaql resolves the owner card's

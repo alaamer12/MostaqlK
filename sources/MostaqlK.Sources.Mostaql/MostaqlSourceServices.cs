@@ -97,7 +97,7 @@ public sealed class MostaqlEnrichment : ISourceEnrichment
             var details = _strategy.ParseDetail(projectId.ProjectId, htmlResult.Value);
             details.Source = projectId.Source;
             details.Owner.Source = projectId.Source;
-            details.Url = url;
+            details.Url = ResolveCanonicalUrl(details, projectId.ProjectId);
             return Result<ProjectDetails>.Ok(details);
         }
         catch (Exception ex)
@@ -108,6 +108,23 @@ public sealed class MostaqlEnrichment : ISourceEnrichment
                     ex,
                     MostaqlSource.Instance.DisplayNameAr));
         }
+    }
+
+    /// <summary>
+    /// The stored project URL must be the site's canonical <c>/project/{id}-{slug}</c>
+    /// address — never the slugless fetch shortcut. The detail parser already puts the
+    /// page-declared canonical link into <see cref="ProjectDetails.Url"/>; when that is
+    /// absent or non-canonical the address is rebuilt from the parsed title instead.
+    /// </summary>
+    private static ProjectUrl ResolveCanonicalUrl(ProjectDetails details, SiteProjectId siteProjectId)
+    {
+        if (CanonicalProjectUrl.TryFrom(details.Url.Primitive.AsPlain(), out _))
+        {
+            return details.Url;
+        }
+
+        var canonical = MostaqlSource.Instance.BuildCanonicalProjectUrl(siteProjectId, details.Title);
+        return ProjectUrl.From(canonical.Primitive.AsPlain());
     }
 }
 

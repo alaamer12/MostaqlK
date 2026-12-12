@@ -112,7 +112,7 @@ public sealed class NafezlyEnrichment : ISourceEnrichment
             var details = _strategy.ParseDetail(projectId.ProjectId, htmlResult.Value);
             details.Source = projectId.Source;
             details.Owner.Source = projectId.Source;
-            details.Url = url;
+            details.Url = ResolveCanonicalUrl(details, projectId.ProjectId);
             // A reachable-but-gated page (title present, core card facts absent) already carries
             // EnrichmentStatus.Failed from the parser and is returned as Ok so the summary is stored
             // with an honest failed state rather than retried forever.
@@ -126,5 +126,22 @@ public sealed class NafezlyEnrichment : ISourceEnrichment
                     ex,
                     NafezlySource.Instance.DisplayNameAr));
         }
+    }
+
+    /// <summary>
+    /// The stored project URL must be the site's canonical <c>/project/{id}-{slug}</c>
+    /// address — never the slugless fetch shortcut. The detail parser already puts the
+    /// page-declared canonical link into <see cref="ProjectDetails.Url"/>; when that is
+    /// absent or non-canonical the address is rebuilt from the parsed title instead.
+    /// </summary>
+    private static ProjectUrl ResolveCanonicalUrl(ProjectDetails details, SiteProjectId siteProjectId)
+    {
+        if (CanonicalProjectUrl.TryFrom(details.Url.Primitive.AsPlain(), out _))
+        {
+            return details.Url;
+        }
+
+        var canonical = NafezlySource.Instance.BuildCanonicalProjectUrl(siteProjectId, details.Title);
+        return ProjectUrl.From(canonical.Primitive.AsPlain());
     }
 }

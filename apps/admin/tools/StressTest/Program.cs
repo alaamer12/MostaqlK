@@ -40,16 +40,26 @@ void ConsumeDetail(long id, string html, string pageName)
     }
     dump.Add(new
     {
-        page = pageName, kind = "detail", id = d.ProjectId.Primitive.Value, title = d.Title.Primitive.Value, status = d.ProjectStatus?.Value,
-        budget = d.Budget?.Value, deliveryDays = d.DeliveryDays?.Primitive.Value, proposals = d.ProposalCount.Primitive.Value,
-        proposalText = d.ProposalCountText.Value, publish = d.PublishTimeText.Value, skills = d.Skills,
-        owner = d.Owner.Name.Value, executor = d.ExecutorName?.Value, enrichment = d.EnrichmentStatus.ToString(),
+        page = pageName,
+        kind = "detail",
+        id = d.ProjectId.Primitive.Value,
+        title = d.Title.Primitive.Value,
+        status = d.ProjectStatus?.Primitive.Value,
+        budget = d.Budget?.Primitive.Value,
+        deliveryDays = d.DeliveryDays?.Primitive.Value,
+        proposals = d.ProposalCount.Primitive.Value,
+        proposalText = d.ProposalCountText.Value,
+        publish = d.PublishTimeText.Value,
+        skills = d.Skills,
+        owner = d.Owner.Name.Value,
+        executor = d.ExecutorName?.Primitive.Value,
+        enrichment = d.EnrichmentStatus.ToString(),
         provenance = prov.ToDictionary(p => p.Key.ToString(), p => new { Source = p.Value.Source.ToWire().Value, Confidence = p.Value.Confidence.Value, Value = p.Value.Value?.Value }),
     });
-    if (d.ProjectStatus is { } status && !states.Contains(status.Value))
-        anomalies.Add($"{pageName}: state outside vocabulary: '{status.Value}'");
-    if (d.Budget is { } budget && !budgetRx.IsMatch(budget.Value.Trim()))
-        anomalies.Add($"{pageName}: budget shape unusual: '{budget.Value}'");
+    if (d.ProjectStatus is { } status && !states.Contains(status.Primitive.Value))
+        anomalies.Add($"{pageName}: state outside vocabulary: '{status.Primitive.Value}'");
+    if (d.Budget is { } budget && !budgetRx.IsMatch(budget.Primitive.Value.Trim()))
+        anomalies.Add($"{pageName}: budget shape unusual: '{budget.Primitive.Value}'");
     foreach (var p in prov.Where(p => p.Value.Source == ExtractionPath.Inference && p.Value.Confidence.Value < 0.5))
         anomalies.Add($"{pageName}: low-confidence inference on core field {p.Key}@{p.Value.Confidence.Value:F2}");
     if (d.EnrichmentStatus == EnrichmentStatus.Failed)
@@ -64,13 +74,20 @@ void ConsumeListing(string html, string pageName)
     {
         dump.Add(new
         {
-            page = pageName, kind = "listing", id = s.ProjectId.Primitive.Value, title = s.Title.Primitive.Value, state = s.ProjectStatus?.Value,
-            budget = s.Budget?.Value, proposals = s.ProposalCount.Primitive.Value, proposalText = s.ProposalCountText.Value,
-            time = s.PublishTimeText.Value, url = s.Url.Primitive.Value,
+            page = pageName,
+            kind = "listing",
+            id = s.ProjectId.Primitive.Value,
+            title = s.Title.Primitive.Value,
+            state = s.ProjectStatus?.Primitive.Value,
+            budget = s.Budget?.Primitive.Value,
+            proposals = s.ProposalCount.Primitive.Value,
+            proposalText = s.ProposalCountText.Value,
+            time = s.PublishTimeText.Value,
+            url = s.Url.Primitive.Value,
         });
         if (s.ProjectId.Primitive.Value <= 0) anomalies.Add($"{pageName}: non-positive id in '{Trunc(s.Title.Primitive.Value)}'");
-        if (s.ProjectStatus is { } sStatus && !states.Contains(sStatus.Value))
-            anomalies.Add($"{pageName}: listing state outside vocabulary: '{sStatus.Value}'");
+        if (s.ProjectStatus is { } sStatus && !states.Contains(sStatus.Primitive.Value))
+            anomalies.Add($"{pageName}: listing state outside vocabulary: '{sStatus.Primitive.Value}'");
         if (s.ProposalCount.Primitive.Value == 0 && !string.IsNullOrEmpty(s.ProposalCountText.Value) && s.ProposalCountText.Value.Any(char.IsDigit) && !s.ProposalCountText.Value.Contains('0'))
             anomalies.Add($"{pageName}: proposal text/number mismatch '{s.ProposalCountText.Value}'");
     }
@@ -85,7 +102,9 @@ if (opts.Mode == "fixtures")
     {
         var id = Path.GetFileName(f) switch
         {
-            "detail-open.html" => 56540L, "detail-in-progress.html" => 56515L, "detail-extra.html" => 56573L,
+            "detail-open.html" => 56540L,
+            "detail-in-progress.html" => 56515L,
+            "detail-extra.html" => 56573L,
             _ => long.TryParse(Regex.Match(Path.GetFileName(f), @"(\d+)").Groups[1].Value, out var p) ? p : 0L,
         };
         if (id == 0) continue;
@@ -136,10 +155,13 @@ else
 
 var stats = new
 {
-    mode = opts.Mode, detailPages = detailsParsed, listingRows,
+    mode = opts.Mode,
+    detailPages = detailsParsed,
+    listingRows,
     tierHistogram = tierHist.OrderByDescending(t => t.Value).ToDictionary(t => t.Key, t => t.Value),
     inferenceShare = tierHist.Values.Sum() == 0 ? 0 : (double)tierHist.GetValueOrDefault("inference", 0) / tierHist.Values.Sum(),
-    failures, anomalies,
+    failures,
+    anomalies,
 };
 File.WriteAllText(Path.Combine(outDir, "dump.json"), JsonSerializer.Serialize(dump, JsonOpts));
 File.WriteAllText(Path.Combine(outDir, "stats.json"), JsonSerializer.Serialize(stats, JsonOpts));
@@ -212,7 +234,8 @@ static Opts ParseArgs(string[] args)
                 var parts = args[++i].Split(',');
                 o.Random = (int.Parse(parts[0]), int.Parse(parts[1]));
                 break;
-            case "--help": case "-h":
+            case "--help":
+            case "-h":
                 Console.WriteLine("dotnet run --project tools/StressTest -- [--mode fixtures|live] [--pages N] [--random lo,hi] [--details N] [--pace SEC] [--seed N] [--out DIR]");
                 Environment.Exit(0);
                 break;
@@ -221,7 +244,7 @@ static Opts ParseArgs(string[] args)
     return o;
 }
 
-record Opts
+internal record Opts
 {
     public string Mode { get; set; } = "fixtures";
     public int Pages { get; set; }

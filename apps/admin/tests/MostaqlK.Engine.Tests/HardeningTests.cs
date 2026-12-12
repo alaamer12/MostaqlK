@@ -705,6 +705,7 @@ public sealed class HardeningTests
         public IReadOnlyDictionary<FilterFacetKey, IReadOnlyList<FilterFacetValue>> ParseFacetSelection(QueryString? queryParams) => Source.ParseFacetSelection(queryParams);
         public HttpUrl BuildListingUrl(QueryString? queryParams) => Source.BuildListingUrl(queryParams);
         public ProjectUrl BuildProjectUrl(SiteProjectId siteProjectId) => Source.BuildProjectUrl(siteProjectId);
+        public CanonicalProjectUrl BuildCanonicalProjectUrl(SiteProjectId siteProjectId, ProjectTitle title) => Source.BuildCanonicalProjectUrl(siteProjectId, title);
         public HttpUrl BuildAbsoluteUrl(PlainString pathOrUrl) => Source.BuildAbsoluteUrl(pathOrUrl);
         public PlainBool IsSameSiteUrl(HttpUrl url) => PlainBool.From(
             Uri.TryCreate(url.Primitive.Value, UriKind.Absolute, out var uri)

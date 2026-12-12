@@ -875,6 +875,10 @@ public static class Program
               == "https://nafezly.com/projects?specialize=design&page=2", d.BuildListingUrl(QueryString.From(PlainString.From("specialize=design&page=2"))).Primitive.Value);
         Check("listing url normalizes leading ?", d.BuildListingUrl(QueryString.From(PlainString.From("?page=1"))).Primitive.Value == "https://nafezly.com/projects?page=1", d.BuildListingUrl(QueryString.From(PlainString.From("?page=1"))).Primitive.Value);
         Check("project url", d.BuildProjectUrl(SiteProjectId.From(PlainLong.From(56540))).Primitive.Value == "https://nafezly.com/project/56540", d.BuildProjectUrl(SiteProjectId.From(PlainLong.From(56540))).Primitive.Value);
+        Check("canonical project url carries id-slug shape",
+            d.BuildCanonicalProjectUrl(SiteProjectId.From(PlainLong.From(56540)), ProjectTitle.From(PlainString.From("تصميم شعار"))).Primitive.Value
+                .StartsWith("https://nafezly.com/project/56540-", StringComparison.Ordinal),
+            d.BuildCanonicalProjectUrl(SiteProjectId.From(PlainLong.From(56540)), ProjectTitle.From(PlainString.From("تصميم شعار"))).Primitive.Value);
         Check("absolute url roots a path", d.BuildAbsoluteUrl(PlainString.From("/x")).Primitive.Value == "https://nafezly.com/x", d.BuildAbsoluteUrl(PlainString.From("/x")).Primitive.Value);
         Check("same-site sniff", d.IsSameSiteUrl(HttpUrl.From(PlainString.From("https://nafezly.com/project/1-a"))).Value && !d.IsSameSiteUrl(HttpUrl.From(PlainString.From("https://mostaql.com/x"))).Value);
         Check("same-site rejects deceptive hosts and user info",

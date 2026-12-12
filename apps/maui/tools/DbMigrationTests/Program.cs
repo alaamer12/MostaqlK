@@ -211,7 +211,7 @@ internal static class Program
         {
             insert.CommandText = """
                 INSERT INTO projects (project_id, source_id, site_project_id, title, url, discovered_at)
-                VALUES (@id, 'nafezly', 101, 'nafezly project', 'https://nafezly.com/projects/101', '2026-01-01T00:00:00Z');
+                VALUES (@id, 'nafezly', 101, 'nafezly project', 'https://nafezly.com/project/101-x', '2026-01-01T00:00:00Z');
                 """;
             insert.Parameters.AddWithValue("@id", internalB);
             insert.ExecuteNonQuery();
@@ -291,8 +291,8 @@ internal static class Program
             insert.CommandText = """
                 INSERT INTO projects (project_id, source_id, site_project_id, title, url, discovered_at, enrichment_status)
                 VALUES
-                    (@mostaqlId, 'mostaql', @site, 'mostaql 101', 'https://mostaql.com/u/projects/101', '2026-10-21T10:00:00Z', 'Pending'),
-                    (@nafezlyId, 'nafezly', @site, 'nafezly 101', 'https://nafezly.com/project/101', '2026-10-21T10:00:00Z', 'Pending');
+                    (@mostaqlId, 'mostaql', @site, 'mostaql 101', 'https://mostaql.com/project/101-x', '2026-10-21T10:00:00Z', 'Pending'),
+                    (@nafezlyId, 'nafezly', @site, 'nafezly 101', 'https://nafezly.com/project/101-x', '2026-10-21T10:00:00Z', 'Pending');
                 """;
             insert.Parameters.AddWithValue("@mostaqlId", mostaqlInternal);
             insert.Parameters.AddWithValue("@nafezlyId", nafezlyInternal);
@@ -556,9 +556,9 @@ internal static class Program
             INSERT INTO projects
                 (project_id, source_id, site_project_id, title, url, description, discovered_at, enrichment_status)
             VALUES
-                (101, 'mostaql', 101, 'مشروع مستقل أول', 'https://mostaql.com/u/projects/101', 'وصف', '2026-10-19T10:00:00Z', 'Enriched'),
-                (102, 'mostaql', 102, 'مشروع مستقل ثانٍ', 'https://mostaql.com/u/projects/102', NULL, '2026-10-20T10:00:00Z', 'Pending'),
-                (1000000000101, 'nafezly', 101, 'مشروع نفذلي', 'https://nafezly.com/project/101', 'وصف', '2026-10-21T10:00:00Z', 'Enriched');
+                (101, 'mostaql', 101, 'مشروع مستقل أول', 'https://mostaql.com/project/101-x', 'وصف', '2026-10-19T10:00:00Z', 'Enriched'),
+                (102, 'mostaql', 102, 'مشروع مستقل ثانٍ', 'https://mostaql.com/project/102-x', NULL, '2026-10-20T10:00:00Z', 'Pending'),
+                (1000000000101, 'nafezly', 101, 'مشروع نفذلي', 'https://nafezly.com/project/101-x', 'وصف', '2026-10-21T10:00:00Z', 'Enriched');
 
             INSERT INTO owners (owner_id, source_id, name, last_seen_at)
             VALUES (5001, 'mostaql', 'عميل', '2026-10-21T10:00:00Z');
@@ -734,9 +734,9 @@ internal static class Program
         Exec(connection, """
             INSERT INTO projects (project_id, title, url, description, budget, owner_id, discovered_at, enrichment_status)
             VALUES
-                (101, 'مشروع أول', 'https://mostaql.com/u/projects/101', 'وصف 1', '500 ر.س', 5001, '2026-10-19T10:00:00Z', 'Enriched'),
-                (102, 'مشروع ثانٍ', 'https://mostaql.com/u/projects/102', 'وصف 2', NULL, 5001, '2026-10-20T10:00:00Z', 'Enriched'),
-                (103, 'مشروع ثالث', 'https://mostaql.com/u/projects/103', NULL, NULL, NULL, '2026-10-21T10:00:00Z', 'Pending');
+                (101, 'مشروع أول', 'https://mostaql.com/project/101-x', 'وصف 1', '500 ر.س', 5001, '2026-10-19T10:00:00Z', 'Enriched'),
+                (102, 'مشروع ثانٍ', 'https://mostaql.com/project/102-x', 'وصف 2', NULL, 5001, '2026-10-20T10:00:00Z', 'Enriched'),
+                (103, 'مشروع ثالث', 'https://mostaql.com/project/103-x', NULL, NULL, NULL, '2026-10-21T10:00:00Z', 'Pending');
 
             INSERT INTO owners (owner_id, name, last_seen_at) VALUES (5001, 'عميل', '2026-10-21T10:00:00Z');
             INSERT INTO project_skills (project_id, name) VALUES (101, 'تصميم'), (101, 'شعار'), (102, 'برمجة');
@@ -792,6 +792,8 @@ internal static class Program
         public PositiveLong InternalIdCapacity => PositiveLong.From(PlainLong.From(capacity));
         public HttpUrl BuildListingUrl(QueryString? queryParams) => HttpUrl.From(PlainString.From($"https://{Domain}/projects"));
         public ProjectUrl BuildProjectUrl(SiteProjectId siteProjectId) => ProjectUrl.From(PlainString.From($"https://{Domain}/projects/{siteProjectId.Primitive.Value}"));
+        public CanonicalProjectUrl BuildCanonicalProjectUrl(SiteProjectId siteProjectId, ProjectTitle title) =>
+            CanonicalProjectUrl.FromParts(PlainString.From($"https://{Domain}"), siteProjectId, UrlSlug.From(PlainString.From("project")));
         public HttpUrl BuildAbsoluteUrl(PlainString pathOrUrl) => HttpUrl.From(PlainString.From(
             pathOrUrl.Value.StartsWith("http", StringComparison.OrdinalIgnoreCase)
                 ? pathOrUrl.Value

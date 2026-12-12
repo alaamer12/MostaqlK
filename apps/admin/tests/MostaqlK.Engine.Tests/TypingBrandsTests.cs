@@ -367,4 +367,62 @@ public sealed class TypingBrandsTests
         Assert.Equal("Open", ProjectStatusText.From(PlainString.From("  Open  ")).ToString());
         Assert.Equal("Open", ProjectStatusText.From(PlainString.From("Open")).Primitive.Value);
     }
+
+    /// <summary>
+    /// The canonical-URL brands are the type-level half of the URL contract: both sites
+    /// address projects as <c>/project/{id}-{slug}</c>, so a slugless or mistyped address
+    /// cannot be constructed — the incident row <c>mostaql.com/project/900002</c> is exactly
+    /// the shape these brands refuse.
+    /// </summary>
+    [Fact]
+    public void Canonical_project_url_and_slug_brands_reject_non_canonical_shapes()
+    {
+        // Slug charset: percent-encoded UTF-8, raw Unicode letters, ASCII unreserved marks.
+        Assert.True(UrlSlug.TryFrom(PlainString.From("%D8%AA%D9%88%D8%B2%D9%8A%D8%B9-%D8%A7%D9%86%D8%A7%D8%B1%D8%A9"), out var encoded));
+        Assert.True(UrlSlug.TryFrom(PlainString.From("توزيع-انارة"), out _));
+        Assert.True(UrlSlug.TryFrom(PlainString.From("Network-Lab_2024.v2~x"), out _));
+        foreach (string? bad in new[] { null, "", "   ", "---", "%ZZ", "%2", "a/b", "a?b", "a b", "a#b" })
+        {
+            Assert.False(UrlSlug.TryFrom(PlainString.From(bad), out _), $"slug should reject '{bad}'");
+        }
+
+        // Canonical shape: /project/{digits}-{slug}; slugless, non-numeric id, and
+        // off-path addresses all fail.
+        Assert.True(CanonicalProjectUrl.TryFrom(
+            PlainString.From("https://mostaql.com/project/1298644-%D8%AA%D9%88%D8%B2%D9%8A%D8%B9"), out _));
+        Assert.True(CanonicalProjectUrl.TryFrom(
+            PlainString.From("https://nafezly.com/project/56540-Network-Lab?bid=1"), out _));
+        Assert.True(CanonicalProjectUrl.TryFrom(
+            PlainString.From("https://mostaql.com/project/1298644-slug/"), out _));
+        foreach (string? bad in new[]
+        {
+            null, "",
+            "https://mostaql.com/project/900002",                    // the incident: slugless
+            "https://mostaql.com/project/",                          // empty id+slug
+            "https://mostaql.com/project/-slug",                     // empty id
+            "https://mostaql.com/project/1-",                        // empty slug
+            "https://mostaql.com/project/1a-slug",                   // non-numeric id
+            "https://mostaql.com/projects/900001",                   // plural path
+            "https://mostaql.com/x/project/1-slug",                  // not root project path
+            "ftp://mostaql.com/project/1-slug",                      // non-http scheme
+            "not a url",
+        })
+        {
+            Assert.False(CanonicalProjectUrl.TryFrom(PlainString.From(bad), out _), $"url should reject '{bad}'");
+        }
+
+        // FromParts is the single construction point for canonical addresses.
+        var slug = UrlSlug.From(PlainString.From("my-project"));
+        var built = CanonicalProjectUrl.FromParts(
+            PlainString.From("https://mostaql.com"),
+            SiteProjectId.From(PlainLong.From(42)),
+            slug);
+        Assert.Equal("https://mostaql.com/project/42-my-project", built.ToString());
+        Assert.Throws<ArgumentException>(() => CanonicalProjectUrl.From(PlainString.From("https://mostaql.com/project/42")));
+
+        AssertJsonRoundTrip(UrlSlug.From(PlainString.From("my-project")), "my-project");
+        AssertJsonRoundTrip(
+            CanonicalProjectUrl.From(PlainString.From("https://mostaql.com/project/42-my-project")),
+            "https://mostaql.com/project/42-my-project");
+    }
 }

@@ -116,7 +116,7 @@ public sealed class EnrichmentNullPreservationTests
                          publish_time_number, publish_time_text, proposal_count, proposal_count_text,
                          description, is_unread, enrichment_status, discovered_at, enriched_at)
                     VALUES
-                        (99001, 'mostaql', 2999, 'bypass', 'https://mostaql.com/project/2999', 'Client',
+                        (99001, 'mostaql', 2999, 'bypass', 'https://mostaql.com/project/2999-x', 'Client',
                          1, 'now', 0, '', 'd', 0, 'Enriched', '2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z');
                     """;
                 var ex = await Assert.ThrowsAsync<SqliteException>(() => insert.ExecuteNonQueryAsync());
@@ -137,7 +137,7 @@ public sealed class EnrichmentNullPreservationTests
         Source = SourceId.Mostaql,
         ProjectId = SiteProjectId,
         Title = ProjectTitle.From(PlainString.From("Synthetic project")),
-        Url = ProjectUrl.From(PlainString.From("https://mostaql.com/project/2001")),
+        Url = ProjectUrl.From(PlainString.From("https://mostaql.com/project/2001-x")),
         Description = PlainString.From("Real description"),
         Budget = BudgetText.From(PlainString.From("$100.00 - $250.00")),
         ProjectType = ProjectTypeText.From(PlainString.From("fixed")),
@@ -162,7 +162,7 @@ public sealed class EnrichmentNullPreservationTests
         Source = SourceId.Mostaql,
         ProjectId = SiteProjectId,
         Title = ProjectTitle.From(PlainString.From("Synthetic project")),
-        Url = ProjectUrl.From(PlainString.From("https://mostaql.com/project/2001")),
+        Url = ProjectUrl.From(PlainString.From("https://mostaql.com/project/2001-x")),
         Description = PlainString.Empty,
         Owner = new Owner { Source = SourceId.Mostaql, Name = PlainString.Empty },
         EnrichmentStatus = enrichment,

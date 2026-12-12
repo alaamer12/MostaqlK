@@ -646,6 +646,9 @@ public sealed class CapabilityOrchestratorTests
 
         public ProjectUrl BuildProjectUrl(SiteProjectId siteProjectId) => ProjectUrl.From(PlainString.From($"https://upwork.example.invalid/jobs/{siteProjectId.Primitive.Value}"));
 
+        public CanonicalProjectUrl BuildCanonicalProjectUrl(SiteProjectId siteProjectId, ProjectTitle title) =>
+            CanonicalProjectUrl.From(PlainString.From($"https://upwork.example.invalid/jobs/{siteProjectId.Primitive.Value}-project"));
+
         public HttpUrl BuildAbsoluteUrl(PlainString pathOrUrl) => HttpUrl.From(pathOrUrl);
 
         public PlainBool IsSameSiteUrl(HttpUrl url) => PlainBool.From(url.Primitive.Value.Contains(Domain.Primitive.Value, StringComparison.OrdinalIgnoreCase));

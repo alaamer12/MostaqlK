@@ -259,6 +259,20 @@ public sealed class NafezlySource : ISourceDescriptor
         ProjectUrl.From(PlainString.From($"{SiteRoot}/project/{siteProjectId.Primitive.Value}"));
 
     /// <summary>
+    /// The canonical project address <c>{host}/project/{id}-{slug}</c> — the only shape the
+    /// site itself emits and the only shape allowed into storage. The slug is derived from
+    /// the project title through <see cref="SlugGenerator"/>; a title with no slug-able
+    /// content falls back to a constant segment so the URL stays canonical.
+    /// </summary>
+    public CanonicalProjectUrl BuildCanonicalProjectUrl(SiteProjectId siteProjectId, ProjectTitle title)
+    {
+        var slug = SlugGenerator.TryFromTitle(title, out var generated)
+            ? generated
+            : UrlSlug.From(PlainString.From("project"));
+        return CanonicalProjectUrl.FromParts(PlainString.From(SiteRoot), siteProjectId, slug);
+    }
+
+    /// <summary>
     /// Scheme-rooted absolutization for hrefs the parsers found: absolute URLs pass through,
     /// root-relative paths get the host, bare paths get host + separator. Nafezly emits absolute
     /// project/skill hrefs today, but this keeps every URL built one way regardless.

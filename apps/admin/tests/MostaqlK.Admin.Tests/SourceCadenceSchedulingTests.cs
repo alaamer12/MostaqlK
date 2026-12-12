@@ -152,6 +152,7 @@ public sealed class SourceCadenceSchedulingTests
         public IReadOnlyDictionary<FilterFacetKey, IReadOnlyList<FilterFacetValue>> ParseFacetSelection(QueryString? queryParams) => Source.ParseFacetSelection(queryParams);
         public HttpUrl BuildListingUrl(QueryString? queryParams) => Source.BuildListingUrl(queryParams);
         public ProjectUrl BuildProjectUrl(SiteProjectId siteProjectId) => Source.BuildProjectUrl(siteProjectId);
+        public CanonicalProjectUrl BuildCanonicalProjectUrl(SiteProjectId siteProjectId, ProjectTitle title) => Source.BuildCanonicalProjectUrl(siteProjectId, title);
         public HttpUrl BuildAbsoluteUrl(PlainString pathOrUrl) => Source.BuildAbsoluteUrl(pathOrUrl);
         public PlainBool IsSameSiteUrl(HttpUrl url) => Source.IsSameSiteUrl(url);
     }

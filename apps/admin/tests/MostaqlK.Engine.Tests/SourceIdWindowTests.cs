@@ -119,6 +119,7 @@ public sealed class SourceIdWindowTests
         public IReadOnlyDictionary<FilterFacetKey, IReadOnlyList<FilterFacetValue>> ParseFacetSelection(QueryString? queryParams) => inner.ParseFacetSelection(queryParams);
         public HttpUrl BuildListingUrl(QueryString? queryParams) => inner.BuildListingUrl(queryParams);
         public ProjectUrl BuildProjectUrl(SiteProjectId siteProjectId) => inner.BuildProjectUrl(siteProjectId);
+        public CanonicalProjectUrl BuildCanonicalProjectUrl(SiteProjectId siteProjectId, ProjectTitle title) => inner.BuildCanonicalProjectUrl(siteProjectId, title);
         public HttpUrl BuildAbsoluteUrl(PlainString pathOrUrl) => inner.BuildAbsoluteUrl(pathOrUrl);
         public PlainBool IsSameSiteUrl(HttpUrl url) => inner.IsSameSiteUrl(url);
     }

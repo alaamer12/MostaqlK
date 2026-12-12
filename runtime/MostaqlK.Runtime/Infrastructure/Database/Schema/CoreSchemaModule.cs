@@ -10,7 +10,7 @@ namespace MostaqlK.Infrastructure.Database.Schema;
 /// </summary>
 public sealed class CoreSchemaModule : ISchemaModule
 {
-    public const int SchemaVersion = 11;
+    public const int SchemaVersion = 12;
 
     private static NonEmptyString Text(string value) => NonEmptyString.From(PlainString.From(value));
     private static PositiveInt Ver(int version) => PositiveInt.From(PlainInt.From(version));
@@ -31,6 +31,7 @@ public sealed class CoreSchemaModule : ISchemaModule
         EmbeddedSqlLoader.LoadMigration(typeof(CoreSchemaModule).Assembly, Ver(9), Text("add_project_type"), Text("Infrastructure.Database.Migrations.0009_add_project_type.sql")),
         EmbeddedSqlLoader.LoadMigration(typeof(CoreSchemaModule).Assembly, Ver(10), Text("add_enrichment_error"), Text("Infrastructure.Database.Migrations.0010_add_enrichment_error.sql")),
         EmbeddedSqlLoader.LoadMigration(typeof(CoreSchemaModule).Assembly, Ver(11), Text("add_enriched_contract_triggers"), Text("Infrastructure.Database.Migrations.0011_add_enriched_contract_triggers.sql")),
+        EmbeddedSqlLoader.LoadMigration(typeof(CoreSchemaModule).Assembly, Ver(12), Text("add_project_url_shape_trigger"), Text("Infrastructure.Database.Migrations.0012_add_project_url_shape_trigger.sql")),
     ]);
 
     public SchemaModuleId ModuleId => CoreSchemaCatalog.CoreModuleId;

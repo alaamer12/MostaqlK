@@ -75,7 +75,7 @@ public static class NafezlyListingParser
                 {
                     ProjectId = SiteProjectId.From(PlainLong.From(id)),
                     Title = ProjectTitle.From(PlainString.From(title)),
-                    Url = ResolveProjectUrl(href),
+                    Url = ResolveProjectUrl(href, id, title),
                     DiscoveredAt = UtcTimestamp.Now(),
                 });
             }
@@ -133,7 +133,7 @@ public static class NafezlyListingParser
         {
             ProjectId = SiteProjectId.From(PlainLong.From(projectId)),
             Title = ProjectTitle.From(PlainString.From(title)),
-            Url = ResolveProjectUrl(href),
+            Url = ResolveProjectUrl(href, projectId, title),
             Description = PlainString.From(brief),
             ClientName = PlainString.From(ownerName),
             ClientMeta = ScrapedText.ClientMeta(PlainString.From(clientMeta)),
@@ -155,10 +155,30 @@ public static class NafezlyListingParser
             ? nonEmpty
             : null;
 
-    private static ProjectUrl ResolveProjectUrl(string href) =>
-        ProjectUrl.TryFrom(PlainString.From(href), out var parsed)
-            ? parsed
-            : ProjectUrl.From(NafezlySource.Instance.BuildAbsoluteUrl(PlainString.From(href)).Primitive);
+    /// <summary>
+    /// Stored project URLs must be canonical <c>/project/{id}-{slug}</c> addresses. A href
+    /// that already is one passes through; anything else (slugless, relative, off-pattern)
+    /// is rebuilt from the parsed id and title so a non-canonical address can never be
+    /// stored. The id-only last resort only fires when the href carried no usable id.
+    /// </summary>
+    private static ProjectUrl ResolveProjectUrl(string href, long projectId, string title)
+    {
+        var absolute = NafezlySource.Instance.BuildAbsoluteUrl(PlainString.From(href));
+        if (CanonicalProjectUrl.TryFrom(absolute.Primitive, out var canonical))
+        {
+            return ProjectUrl.From(canonical.Primitive);
+        }
+
+        if (projectId > 0)
+        {
+            var rebuilt = NafezlySource.Instance.BuildCanonicalProjectUrl(
+                SiteProjectId.From(PlainLong.From(projectId)),
+                ProjectTitle.From(PlainString.From(title)));
+            return ProjectUrl.From(rebuilt.Primitive);
+        }
+
+        return ProjectUrl.From(absolute.Primitive);
+    }
 
     /// <summary>
     /// Reads one meta-column fact: the nafezly markup nests an empty icon <c>&lt;span class="fal fa-ballot"&gt;</c>

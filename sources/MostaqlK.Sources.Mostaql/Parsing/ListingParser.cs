@@ -85,9 +85,7 @@ public static class ListingParser
                 {
                     ProjectId = SiteProjectId.From(PlainLong.From(id)),
                     Title = ProjectTitle.From(PlainString.From(title)),
-                    Url = ProjectUrl.TryFrom(PlainString.From(rawUrl), out var parsedUrl)
-                        ? parsedUrl
-                        : ProjectUrl.From(MostaqlSource.Instance.BuildAbsoluteUrl(PlainString.From(rawUrl)).Primitive),
+                    Url = ResolveProjectUrl(rawUrl, id, title),
                     DiscoveredAt = UtcTimestamp.Now(),
                 });
             }
@@ -178,9 +176,7 @@ public static class ListingParser
         {
             ProjectId = SiteProjectId.From(PlainLong.From(projectId)),
             Title = ProjectTitle.From(PlainString.From(title)),
-            Url = ProjectUrl.TryFrom(PlainString.From(url), out var parsedUrl)
-                ? parsedUrl
-                : ProjectUrl.From(MostaqlSource.Instance.BuildAbsoluteUrl(PlainString.From(url)).Primitive),
+            Url = ResolveProjectUrl(url, projectId, title),
             ClientName = PlainString.From(clientName),
             PublishTimeNumber = NonNegativeInt.From(PlainInt.From(Math.Max(0, publishTimeNumber))),
             PublishTimeText = PlainString.From(publishTimeText),
@@ -189,6 +185,31 @@ public static class ListingParser
             Description = PlainString.From(description),
             DiscoveredAt = UtcTimestamp.Now(),
         };
+    }
+
+    /// <summary>
+    /// Stored project URLs must be canonical <c>/project/{id}-{slug}</c> addresses. A href
+    /// that already is one passes through; anything else (slugless, relative, off-pattern)
+    /// is rebuilt from the parsed id and title so a non-canonical address can never be
+    /// stored. The id-only last resort only fires when the href carried no usable id.
+    /// </summary>
+    private static ProjectUrl ResolveProjectUrl(string href, long projectId, string title)
+    {
+        var absolute = MostaqlSource.Instance.BuildAbsoluteUrl(PlainString.From(href));
+        if (CanonicalProjectUrl.TryFrom(absolute.Primitive, out var canonical))
+        {
+            return ProjectUrl.From(canonical.Primitive);
+        }
+
+        if (projectId > 0)
+        {
+            var rebuilt = MostaqlSource.Instance.BuildCanonicalProjectUrl(
+                SiteProjectId.From(PlainLong.From(projectId)),
+                ProjectTitle.From(PlainString.From(title)));
+            return ProjectUrl.From(rebuilt.Primitive);
+        }
+
+        return ProjectUrl.From(absolute.Primitive);
     }
 
     private static bool LooksLikeProposalCount(string text) =>
