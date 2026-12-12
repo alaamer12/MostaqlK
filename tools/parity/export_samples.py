@@ -78,16 +78,22 @@ def main() -> int:
     con = sqlite3.connect(f"file:{args.db}?mode=ro", uri=True)
     now = datetime.now(timezone.utc).isoformat(timespec="seconds")
 
-    real_projects = ("select * from projects "
-                     "where url not like '%example.invalid%' "
+    # E2E fixtures: example.invalid URLs plus seeded site_project_id 900xxx
+    # rows that carry realistic-looking mostaql.com URLs.
+    real_where = ("url not like '%example.invalid%' "
+                  "and site_project_id not between 900000 and 999999")
+    fixture_where = ("url like '%example.invalid%' "
+                     "or site_project_id between 900000 and 999999")
+
+    real_projects = (f"select * from projects where {real_where} "
                      "order by discovered_at desc")
     fixture_count = con.execute(
-        "select count(*) from projects where url like '%example.invalid%'"
+        f"select count(*) from projects where {fixture_where}"
     ).fetchone()[0]
 
     sources = [r[0] for r in con.execute(
-        "select distinct source_id from projects "
-        "where url not like '%example.invalid%' order by 1")]
+        f"select distinct source_id from projects where {real_where} "
+        "order by 1")]
 
     out = {
         "meta": {
@@ -108,7 +114,7 @@ def main() -> int:
         proj_cols = ", ".join(f'"{c}"' for c in PROJECT_FIELDS)
         projs = rows(con,
                      f"select {proj_cols} from projects "
-                     "where source_id=? and url not like '%example.invalid%' "
+                     f"where source_id=? and {real_where} "
                      "order by discovered_at desc limit ?",
                      (source_id, args.projects_per_platform))
 
@@ -162,34 +168,39 @@ def main() -> int:
             "project_status": distinct_values(
                 con,
                 "select distinct project_status from projects "
-                "where source_id=? and project_status is not null",
+                f"where source_id=? and {real_where} "
+                "and project_status is not null",
                 (source_id,)),
             "enrichment_status": distinct_values(
                 con,
                 "select distinct enrichment_status from projects "
-                "where source_id=?",
+                f"where source_id=? and {real_where}",
                 (source_id,)),
             "budget_values": [
                 {"value": r[0], "count": r[1]} for r in con.execute(
                     "select budget, count(*) c from projects "
-                    "where source_id=? and budget is not null "
+                    f"where source_id=? and {real_where} "
+                    "and budget is not null "
                     "group by budget order by c desc", (source_id,))],
             "delivery_days_values": distinct_values(
                 con,
                 "select distinct delivery_days from projects "
-                "where source_id=? and delivery_days is not null "
+                f"where source_id=? and {real_where} "
+                "and delivery_days is not null "
                 "order by 1",
                 (source_id,)),
             "publish_time_text_patterns": distinct_values(
                 con,
                 "select distinct publish_time_text from projects "
-                "where source_id=? and publish_time_text is not null "
+                f"where source_id=? and {real_where} "
+                "and publish_time_text is not null "
                 "order by 1 limit 40",
                 (source_id,)),
             "proposal_count_text_patterns": distinct_values(
                 con,
                 "select distinct proposal_count_text from projects "
-                "where source_id=? and proposal_count_text is not null "
+                f"where source_id=? and {real_where} "
+                "and proposal_count_text is not null "
                 "order by 1 limit 40",
                 (source_id,)),
             "skills_top": rows(con,
@@ -197,6 +208,7 @@ def main() -> int:
                                "t join projects p on p.project_id=t.project_id "
                                "where p.source_id=? "
                                "and p.url not like '%example.invalid%' "
+                               "and p.site_project_id not between 900000 and 999999 "
                                "group by name order by c desc limit 50",
                                (source_id,)),
         }

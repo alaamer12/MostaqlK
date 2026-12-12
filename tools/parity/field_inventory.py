@@ -58,13 +58,16 @@ def trunc(value) -> str:
 
 
 FIXTURE_SID_SUBQUERY = (
-    "select site_project_id from projects where url like '%example.invalid%'")
+    "select site_project_id from projects where url like '%example.invalid%' "
+    "or site_project_id between 900000 and 999999")
 
 
 def row_filter_for(table: str, cols: list[str]) -> str | None:
-    """SQL fragment excluding E2E fixture rows (example.invalid URLs)."""
+    """SQL fragment excluding E2E fixture rows (example.invalid URLs and
+    seeded site_project_id 900xxx rows that carry realistic-looking URLs)."""
     if table == "projects":
-        return "url not like '%example.invalid%'"
+        return ("url not like '%example.invalid%' "
+                "and site_project_id not between 900000 and 999999")
     if table == "owners":
         return "name not like 'Fixture%'"
     if "site_project_id" in cols:

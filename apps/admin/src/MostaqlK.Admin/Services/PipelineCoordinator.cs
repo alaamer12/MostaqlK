@@ -647,7 +647,7 @@ public sealed class PipelineCoordinator : IPipelineCoordinator, IIngestionJobDis
                 return new DiscoveryAttempt(NonNegativeInt.Zero, PlainBool.False, code);
             }
 
-            var access = await _access.PrepareAsync(source, PlainBool.False, cancellationToken);
+            var access = await _access.PrepareAsync(source, cancellationToken);
             if (access.IsError.Value)
             {
                 var code = ToFailureCode(access.Error);
@@ -673,7 +673,7 @@ public sealed class PipelineCoordinator : IPipelineCoordinator, IIngestionJobDis
                 return new DiscoveryAttempt(NonNegativeInt.Zero, PlainBool.False, ToFailureCode(error));
             }
 
-            access = await _access.PrepareAsync(source, PlainBool.False, cancellationToken);
+            access = await _access.PrepareAsync(source, cancellationToken);
             if (access.IsError.Value)
             {
                 var code = ToFailureCode(access.Error);

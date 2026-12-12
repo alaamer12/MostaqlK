@@ -60,9 +60,6 @@ public sealed class MostaqlFetcher : IDisposable
     /// </summary>
     private async Task<Result<PlainString>> GetOnceAsync(HttpUrl requestUrl, AuthToken? wafToken, CancellationToken cancellationToken)
     {
-        using var timeoutCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-        timeoutCts.CancelAfter(RequestTimeout);
-
         try
         {
             await _readiness.WaitAsync(cancellationToken);
@@ -87,8 +84,13 @@ public sealed class MostaqlFetcher : IDisposable
                 cookie,
                 MaxRedirects);
 
+            // The caller token (not a fetch-scoped CTS) reaches the executor so the
+            // per-source request gate's spacing wait is never charged against the
+            // HTTP timeout — at low RPM that spacing alone can exceed it, which made
+            // every redirecting detail URL uncompletable. Each send is still capped
+            // by HttpClient.Timeout, and the body read below gets its own CTS.
             using var response = await executor.SendAsync(
-                requestUrl, HttpCompletionOption.ResponseHeadersRead, timeoutCts.Token);
+                requestUrl, HttpCompletionOption.ResponseHeadersRead, cancellationToken);
 
             // An AWS WAF JavaScript challenge answers HTTP 202 — a 2xx, so EnsureSuccessStatusCode
             // would wave it through as success and the ~2 KB interstitial would reach the parser as
@@ -103,7 +105,9 @@ public sealed class MostaqlFetcher : IDisposable
             }
 
             response.EnsureSuccessStatusCode();
-            var html = await HttpContentReader.ReadLimitedHtmlAsync(response, timeoutCts.Token);
+            using var bodyCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+            bodyCts.CancelAfter(RequestTimeout);
+            var html = await HttpContentReader.ReadLimitedHtmlAsync(response, bodyCts.Token);
 
             // Some challenges arrive as 200 carrying the gokuProps interstitial instead of 202.
             if (html.Value.Contains("gokuProps", StringComparison.Ordinal))

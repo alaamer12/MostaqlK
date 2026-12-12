@@ -123,7 +123,7 @@ public sealed class IngestionProcessor(
                     return NonNegativeInt.From(PlainInt.From(1));
                 }
 
-                var accessResult = await access.PrepareAsync(source, PlainBool.True, cancellationToken);
+                var accessResult = await access.PrepareAsync(source, cancellationToken);
                 if (accessResult.IsError.Value)
                 {
                     runtime.MarkError(FailureCode.From(accessResult.Error.Code));
@@ -157,7 +157,7 @@ public sealed class IngestionProcessor(
                     return NonNegativeInt.From(PlainInt.From(1));
                 }
 
-                accessResult = await access.PrepareAsync(source, PlainBool.True, cancellationToken);
+                accessResult = await access.PrepareAsync(source, cancellationToken);
                 if (accessResult.IsError.Value)
                 {
                     runtime.MarkError(FailureCode.From(accessResult.Error.Code));

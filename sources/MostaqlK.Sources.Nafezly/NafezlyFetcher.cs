@@ -56,9 +56,6 @@ public sealed class NafezlyFetcher : IDisposable
 
         for (var attempt = 0; ; attempt++)
         {
-            using var timeoutCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-            timeoutCts.CancelAfter(RequestTimeout);
-
             try
             {
                 await _readiness.WaitAsync(cancellationToken);
@@ -73,8 +70,12 @@ public sealed class NafezlyFetcher : IDisposable
                     cookie,
                     MaxRedirects);
 
+                // Caller token reaches the executor so the request gate's spacing
+                // wait is never charged against the HTTP timeout — redirect hops
+                // each acquire a permit whose spacing can otherwise eat the whole
+                // budget. Each send stays capped by HttpClient.Timeout.
                 using var response = await executor.SendAsync(
-                    url, HttpCompletionOption.ResponseHeadersRead, timeoutCts.Token);
+                    url, HttpCompletionOption.ResponseHeadersRead, cancellationToken);
 
                 if ((int)response.StatusCode == 429 && attempt < Max429Retries.Value)
                 {
@@ -102,8 +103,10 @@ public sealed class NafezlyFetcher : IDisposable
                 response.EnsureSuccessStatusCode();
 
                 // Force UTF-8 regardless of any missing charset header (nafezly is a UTF-8 page).
+                using var bodyCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+                bodyCts.CancelAfter(RequestTimeout);
                 var bytes = await HttpContentReader.ReadLimitedBytesAsync(
-                    response, HttpContentLimits.MaximumHtmlBytes, timeoutCts.Token);
+                    response, HttpContentLimits.MaximumHtmlBytes, bodyCts.Token);
                 var html = System.Text.Encoding.UTF8.GetString(bytes);
                 return Result<PlainString>.Ok(PlainString.From(html));
             }

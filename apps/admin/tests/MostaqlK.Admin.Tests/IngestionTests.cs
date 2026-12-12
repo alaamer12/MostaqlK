@@ -834,8 +834,11 @@ public sealed class IngestionTests
     }
 
     [Fact]
-    public async Task AnonymousModeIsPersistedAndSessionRequiredEnrichmentDoesNotCallNetwork()
+    public async Task AnonymousModeIsPersistedAndSessionlessEnrichmentStillRuns()
     {
+        // Mostaql detail pages serve every public field without a session (verified
+        // live), so a missing cookie selects anonymous mode - it must not block
+        // enrichment. The session only upgrades the fetch when one is stored.
         using var fixture = new IngestionFixture();
         var source = MostaqlSource.Instance.Id;
         fixture.MostaqlDiscovery.Handler = _ => Task.FromResult(
@@ -848,8 +851,8 @@ public sealed class IngestionTests
             ("@source", source.ToString())));
 
         Assert.Equal(1, (await fixture.Processor.ProcessOneAsync(CancellationToken.None)).Value);
-        Assert.Equal(0, fixture.MostaqlEnrichment.CallCount.Value);
-        Assert.Equal(IngestionErrors.SessionRequired(source).Code.Value, await fixture.ReadStringAsync(
+        Assert.Equal(1, fixture.MostaqlEnrichment.CallCount.Value);
+        Assert.NotEqual(IngestionErrors.SessionRequired(source).Code.Value, await fixture.ReadStringAsync(
             "SELECT last_error_code FROM admin_work_items WHERE source_id = @source AND site_project_id = @id;",
             ("@source", source.ToString()),
             ("@id", 71)));

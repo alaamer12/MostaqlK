@@ -240,7 +240,13 @@ def load_platform(con: sqlite3.Connection, source_id: str,
     # URLs (site_project_id 900xxx). They are not scrape evidence: exclude them
     # from every witness and count them separately in meta.
     def _is_fixture(p: dict) -> bool:
-        return "example.invalid" in (p.get("url") or "")
+        spid = p.get("site_project_id")
+        try:
+            spid_int = int(spid)
+        except (TypeError, ValueError):
+            spid_int = -1
+        return ("example.invalid" in (p.get("url") or "")
+                or 900000 <= spid_int <= 999999)
 
     fixture = [p for p in all_projects if _is_fixture(p)]
     projects = [p for p in all_projects if not _is_fixture(p)]

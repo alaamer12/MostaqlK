@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "generated_at": "2026-12-11T18:22:09+00:00",
+  "generated_at": "2026-12-12T13:07:35+00:00",
   "source_db": "apps\\admin\\.data\\admin_live.db",
   "sample_guard": {
     "min_projects_per_platform": 100
@@ -30,45 +30,45 @@
   "platforms": {
     "mostaql": {
       "meta": {
-        "project_count": 209,
+        "project_count": 235,
         "fixture_count": 120,
         "discovered_min": "2026-12-05T13:44:21.8056013+00:00",
-        "discovered_max": "2026-12-11T18:06:17.2945673+00:00"
+        "discovered_max": "2026-12-12T12:54:51.3726958+00:00"
       },
       "capabilities": {
         "marketPulse": {
           "coverage": 1.0,
-          "witness_count": 209,
+          "witness_count": 235,
           "fidelity": "Exact",
           "sample_ok": true
         },
         "awardOutcomes": {
-          "coverage": 0.0,
-          "witness_count": 0,
+          "coverage": 0.017,
+          "witness_count": 4,
           "fidelity": "Unsupported",
           "sample_ok": true
         },
         "bidVelocity": {
           "coverage": 1.0,
-          "witness_count": 209,
+          "witness_count": 235,
           "fidelity": "Exact",
           "sample_ok": true
         },
         "economics": {
-          "coverage": 0.0,
-          "witness_count": 0,
+          "coverage": 0.0043,
+          "witness_count": 1,
           "fidelity": "Unsupported",
           "sample_ok": true
         },
         "skills": {
-          "coverage": 0.0,
-          "witness_count": 0,
+          "coverage": 0.0043,
+          "witness_count": 1,
           "fidelity": "Unsupported",
           "sample_ok": true
         },
         "clients": {
           "coverage": 1.0,
-          "witness_count": 209,
+          "witness_count": 235,
           "fidelity": "Exact",
           "sample_ok": true
         },
@@ -80,13 +80,13 @@
         },
         "timing": {
           "coverage": 1.0,
-          "witness_count": 209,
+          "witness_count": 235,
           "fidelity": "Exact",
           "sample_ok": true
         },
         "contentBriefs": {
           "coverage": 1.0,
-          "witness_count": 209,
+          "witness_count": 235,
           "fidelity": "Exact",
           "sample_ok": true
         },
@@ -97,8 +97,8 @@
           "sample_ok": true
         },
         "sniperScoring": {
-          "coverage": 0.0,
-          "witness_count": 0,
+          "coverage": 0.0043,
+          "witness_count": 1,
           "fidelity": "Unsupported",
           "sample_ok": true
         },
@@ -112,45 +112,54 @@
       "taxonomies": {
         "project_status": {
           "raw_values": {
-            "None": 209
+            "None": 234,
+            "مفتوح": 1
           },
-          "canonical_map": {},
+          "canonical_map": {
+            "مفتوح": "open"
+          },
           "unmapped_raw": [],
-          "null_count": 209,
+          "null_count": 234,
           "lossy": true
         },
         "budget": {
-          "shapes": {},
-          "currencies": {},
+          "shapes": {
+            "exact": 1
+          },
+          "currencies": {
+            "USD": 1
+          },
           "unparseable_count": 0,
           "single_shape": true,
           "single_currency": true
         },
         "proposal_count_text": {
           "patterns": {
-            "# عرض": 130,
-            "# عروض": 66,
-            "عرض واحد": 5,
-            "عرضان": 4,
-            "أضف أول عرض": 4
+            "# عرض": 145,
+            "# عروض": 73,
+            "عرض واحد": 7,
+            "عرضان": 5,
+            "أضف أول عرض": 5
           },
-          "numeric_column_nonnull": 209
+          "numeric_column_nonnull": 235
         },
         "publish_time_text": {
           "patterns": {
-            "منذ # ساعات": 141,
-            "منذ ساعة": 22,
-            "منذ ساعتين": 19,
-            "منذ # دقيقة": 18,
+            "منذ # ساعات": 156,
+            "منذ ساعة": 26,
+            "منذ ساعتين": 24,
+            "منذ # دقيقة": 19,
             "منذ # دقائق": 4,
             "منذ دقيقة": 2,
             "بدأ تنفيذه منذ دقيقة": 2,
-            "منذ دقيقتين": 1
+            "منذ دقيقتين": 1,
+            "منذ # أيام": 1
           },
-          "numeric_column_nonnull": 209
+          "numeric_column_nonnull": 235
         },
         "enrichment_status": {
-          "Pending": 209
+          "Pending": 234,
+          "Enriched": 1
         }
       },
       "exclusive": [
@@ -165,63 +174,63 @@
     },
     "nafezly": {
       "meta": {
-        "project_count": 113,
+        "project_count": 131,
         "fixture_count": 0,
         "discovered_min": "2026-12-05T13:44:21.7373655+00:00",
-        "discovered_max": "2026-12-11T17:59:37.8090500+00:00"
+        "discovered_max": "2026-12-12T12:50:21.8216361+00:00"
       },
       "capabilities": {
         "marketPulse": {
           "coverage": 1.0,
-          "witness_count": 113,
+          "witness_count": 131,
           "fidelity": "Exact",
           "sample_ok": true
         },
         "awardOutcomes": {
-          "coverage": 0.9469,
-          "witness_count": 107,
+          "coverage": 0.8397,
+          "witness_count": 110,
           "fidelity": "PartialProxy",
           "sample_ok": true
         },
         "bidVelocity": {
           "coverage": 1.0,
-          "witness_count": 113,
+          "witness_count": 131,
           "fidelity": "Exact",
           "sample_ok": true
         },
         "economics": {
           "coverage": 1.0,
-          "witness_count": 113,
+          "witness_count": 131,
           "fidelity": "Exact",
           "sample_ok": true
         },
         "skills": {
-          "coverage": 0.8053,
-          "witness_count": 91,
+          "coverage": 0.7176,
+          "witness_count": 94,
           "fidelity": "PartialProxy",
           "sample_ok": true
         },
         "clients": {
           "coverage": 1.0,
-          "witness_count": 113,
+          "witness_count": 131,
           "fidelity": "Exact",
           "sample_ok": true
         },
         "bidderProfiles": {
-          "coverage": 0.7434,
-          "witness_count": 84,
+          "coverage": 0.6641,
+          "witness_count": 87,
           "fidelity": "PartialProxy",
           "sample_ok": true
         },
         "timing": {
           "coverage": 1.0,
-          "witness_count": 113,
+          "witness_count": 131,
           "fidelity": "Exact",
           "sample_ok": true
         },
         "contentBriefs": {
           "coverage": 1.0,
-          "witness_count": 113,
+          "witness_count": 131,
           "fidelity": "Exact",
           "sample_ok": true
         },
@@ -232,8 +241,8 @@
           "sample_ok": true
         },
         "sniperScoring": {
-          "coverage": 0.8053,
-          "witness_count": 91,
+          "coverage": 0.7176,
+          "witness_count": 94,
           "fidelity": "PartialProxy",
           "sample_ok": true
         },
@@ -247,9 +256,9 @@
       "taxonomies": {
         "project_status": {
           "raw_values": {
-            "مفتوح": 78,
-            "مكتمل": 20,
-            "تحت التنفيذ": 9,
+            "مفتوح": 91,
+            "مكتمل": 24,
+            "تحت التنفيذ": 10,
             "مغلق": 6
           },
           "canonical_map": {
@@ -264,10 +273,10 @@
         },
         "budget": {
           "shapes": {
-            "range": 113
+            "range": 131
           },
           "currencies": {
-            "USD": 113
+            "USD": 131
           },
           "unparseable_count": 0,
           "single_shape": true,
@@ -275,28 +284,28 @@
         },
         "proposal_count_text": {
           "patterns": {
-            "# عروض": 112,
+            "# عروض": 130,
             "#": 1
           },
-          "numeric_column_nonnull": 113
+          "numeric_column_nonnull": 131
         },
         "publish_time_text": {
           "patterns": {
-            "منذ # ساعات": 43,
-            "منذ # ساعة": 33,
-            "منذ # دقيقة": 8,
-            "منذ # أيام": 7,
-            "منذ يومين": 6,
+            "منذ # ساعات": 57,
+            "منذ # ساعة": 34,
+            "منذ # أيام": 10,
+            "منذ ساعة": 8,
+            "منذ # دقيقة": 7,
             "منذ ساعتين": 6,
-            "منذ ساعة": 5,
-            "منذ يوم": 3,
+            "منذ يوم": 4,
+            "منذ يومين": 3,
             "منذ # دقائق": 2
           },
-          "numeric_column_nonnull": 113
+          "numeric_column_nonnull": 131
         },
         "enrichment_status": {
-          "Enriched": 91,
-          "Pending": 22
+          "Enriched": 94,
+          "Pending": 37
         }
       },
       "exclusive": [

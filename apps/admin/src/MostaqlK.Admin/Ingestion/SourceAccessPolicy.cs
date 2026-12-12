@@ -16,7 +16,6 @@ public sealed class SourceAccessPolicy(
 {
     public async Task<Result<AuthMode>> PrepareAsync(
         SourceId source,
-        PlainBool requireFullEnrichment,
         CancellationToken cancellationToken)
     {
         try
@@ -32,16 +31,13 @@ public sealed class SourceAccessPolicy(
             return Result<AuthMode>.Err(IngestionErrors.ReadinessFailed(ex));
         }
 
-        var descriptor = registry.Get(source);
+        registry.Get(source);
         var storeForSource = cookies.For(source);
         var hasCookie = storeForSource.HasCookie;
-        if (requireFullEnrichment.Value && descriptor.Capabilities.NeedsSessionForFullEnrichment.Value && !hasCookie.Value)
-        {
-            var error = IngestionErrors.SessionRequired(source);
-            await store.UpdateSourceErrorAsync(source, FailureCode.From(error.Code), cancellationToken);
-            return Result<AuthMode>.Err(error);
-        }
-
+        // A stored session upgrades the fetch; its absence never blocks one.
+        // Anonymous detail pages still serve every public field (verified live:
+        // /project/* returns full HTML without cookies), so gating enrichment on
+        // a session would strand all public data behind an optional credential.
         AuthMode authMode = hasCookie.Value ? AuthMode.Authenticated : AuthMode.Anonymous;
         await store.UpdateSourceAuthModeAsync(source, authMode, cancellationToken);
         logger.LogInformation(

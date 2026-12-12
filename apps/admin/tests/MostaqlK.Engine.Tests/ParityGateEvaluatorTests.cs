@@ -453,7 +453,9 @@ public sealed class ParityGateEvaluatorTests
         Assert.True(status.Lossy.Value);
         Assert.NotNull(status.NullCount);
         Assert.True(status.NullCount!.Value.Value > 0);
-        Assert.Equal(Key("open"), status.CanonicalMap[Key("Open")]);
+        // Real scraped raws are Arabic ("مفتوح") while legacy fixtures used English ("Open");
+        // assert the canonical target rather than a specific raw spelling.
+        Assert.Contains(status.CanonicalMap, pair => pair.Value == Key("open"));
         Assert.Contains(status.Series, s => s.Group == Key("raw_values"));
 
         // enrichment_status flat map round-trips through the synthetic "values" series.
@@ -471,7 +473,9 @@ public sealed class ParityGateEvaluatorTests
         Assert.True(ParityDocumentJson.TryDeserializeSnapshot(json, out ParitySnapshotDocument? roundTrip));
         Assert.NotNull(roundTrip);
         Assert.Equal(3, roundTrip.Platforms.Count);
-        Assert.Equal(CapabilityFidelity.PartialProxy,
+        // mostaql awardOutcomes is Unsupported in the current baseline (fixtures excluded;
+        // real bidder data is still accumulating via enrichment).
+        Assert.Equal(CapabilityFidelity.Unsupported,
             roundTrip.Platforms[Mostaql].Capabilities[AwardOutcomes].Fidelity);
     }
 

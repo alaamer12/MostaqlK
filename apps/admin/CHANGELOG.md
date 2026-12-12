@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased] — shared Engine and Blazor Admin
 
+### Fixed (1.0.5)
+
+- Mostaql enrichment unblocked end-to-end: `SourceAccessPolicy` no longer hard-fails enrichment when a session-gated source has no stored cookie — anonymous detail pages serve every public field, so a missing session now selects `AuthMode.Anonymous` instead of returning `INGEST-SESSION-001` forever (all 209 real Mostaql projects were stuck `Pending` with null budget/status/delivery-days). `MostaqlFetcher`/`NafezlyFetcher` now pass the caller token into `SourceHttpRequestExecutor.SendAsync` so the per-source request gate's spacing wait is never charged against the HTTP timeout — previously every redirect hop (`/project/{id}` → slug) re-acquired a permit whose spacing (up to 60s at RPM 2) exceeded the 15s fetch timeout, making detail enrichment uncompletable (`HTTP-003`). Each send remains capped by `HttpClient.Timeout`; the HTML body read keeps its own CTS. Verified live: first real Mostaql project enriched anonymously with budget/status/owner stats/skills.
+
 ### Added (1.0.4)
 
 - Gate-0 parity baseline & contracts freeze: `tools/parity/parity_audit.py` measures live per-platform capability coverage (12 baseline + exclusive capabilities, null-vs-zero semantics) and value taxonomies into committed `docs/parity/parity-baseline.json` + `parity-audit-report.md`; `MostaqlK.Core.Parity` adds `CapabilityFidelity`/`TemporalParityStatus`, schema-v1 baseline/snapshot models, `ParityGateEvaluator` (Wilson 95% lower bound, N>=100 sample guard, 2% warn / 8% block bands, `ComparePlatforms` cross-platform diff), and flag-gated `ParityMetricsObserver` (`core.parity_metrics`) for daily drift metrics; admin freezes OCP contracts (`IPlatformDescriptor` + Mostaql/Nafezly descriptors, `IAdminPageModule`/`IExclusiveChartModule`, `MultiPlatformSeries<T>`, `AggregationScaleMode`, `CapabilityGateNotice`) with `AdminPageCatalog` now DI-composed and stubbed reader seams (`IMultiPlatformAggregator`, `IParityDashboardReader`, `IClientsDashboardReader`, `IAbuseDashboardReader`, `IExtendedChartsReader`).
