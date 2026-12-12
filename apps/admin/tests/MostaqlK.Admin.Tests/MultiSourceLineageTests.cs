@@ -190,8 +190,16 @@ public sealed class MultiSourceLineageTests : IDisposable
             Description = PlainString.From("Enriched detail with inferred extraction path"),
             Budget = NonEmptyString.From(PlainString.From("$50.00 - $150.00")),
             ProjectStatus = NonEmptyString.From(PlainString.From("Open")),
+            DeliveryDays = DurationDays.From(PlainInt.From(7)),
             ProposalCount = ProposalCount.From(PlainInt.From(5)),
+            Owner = new Owner
+            {
+                Source = SourceId.Mostaql,
+                OwnerId = OwnerId.From(PlainLong.From(42)),
+                Name = PlainString.From("synthetic owner"),
+            },
             EnrichmentStatus = EnrichmentStatus.Enriched,
+            EnrichedAt = UtcTimestamp.Now(),
             FieldProvenance = new Dictionary<FieldKey, FieldResolution>
             {
                 [FieldKey.Budget] = new(PlainString.From("$50.00 - $150.00"), ExtractionPath.Inference, UnitIntervalDouble.From(PlainDouble.From(0.75))),
@@ -347,8 +355,16 @@ public sealed class MultiSourceLineageTests : IDisposable
             Description = PlainString.From("Nafezly detailed brief with bidder rows"),
             Budget = NonEmptyString.From(PlainString.From("$200.00 - $400.00")),
             ProjectStatus = NonEmptyString.From(PlainString.From("Open")),
+            DeliveryDays = DurationDays.From(PlainInt.From(7)),
             ProposalCount = ProposalCount.From(PlainInt.From(2)),
+            Owner = new Owner
+            {
+                Source = nafezly,
+                OwnerId = OwnerId.From(PlainLong.From(77)),
+                Name = PlainString.From("synthetic owner"),
+            },
             EnrichmentStatus = EnrichmentStatus.Enriched,
+            EnrichedAt = UtcTimestamp.Now(),
             Bidders =
             [
                 new ProjectBidder

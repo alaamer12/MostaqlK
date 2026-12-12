@@ -27,9 +27,11 @@ public sealed class SnapshotFactsTests
                 using var command = connection.CreateCommand();
                 command.CommandText = """
                     INSERT INTO projects
-                        (project_id, source_id, site_project_id, title, url, description, enrichment_status, discovered_at)
+                        (project_id, source_id, site_project_id, title, url, description, budget, delivery_days,
+                         project_status, client_name, enrichment_status, discovered_at, enriched_at)
                     VALUES
-                        ($id, 'mostaql', 101, 'Original title', 'https://example.invalid/101', 'Original description', 'Enriched', '2026-11-30T00:00:00Z');
+                        ($id, 'mostaql', 101, 'Original title', 'https://example.invalid/101', 'Original description',
+                         '150', 7, 'Open', 'Synthetic owner', 'Enriched', '2026-11-30T00:00:00Z', '2026-11-30T00:01:00Z');
                     INSERT INTO project_skills (project_id, name, url) VALUES ($id, 'original-skill', NULL);
                     INSERT INTO project_snapshots
                         (source_id, site_project_id, project_id, observed_at_utc, content_hash, enrichment_status, auth_mode, fencing_token)

@@ -657,6 +657,9 @@ public sealed class DesignDataSeeder
                 Title = ProjectTitle.From(PlainString.From("مشروع سابق")),
                 Url = descriptor.BuildProjectUrl(siteId),
                 ClientName = PlainString.From("عميل"),
+                Budget = NonEmptyString.From(PlainString.From("1000 - 2500")),
+                DeliveryDays = DurationDays.From(PlainInt.From(14)),
+                ProjectStatus = NonEmptyString.From(PlainString.From("مفتوح")),
                 ProposalCount = ProposalCount.From(PlainInt.From(0)),
                 IsUnread = PlainBool.False,
                 EnrichmentStatus = EnrichmentStatus.Enriched,
@@ -938,10 +941,11 @@ public sealed class DesignDataSeeder
                 DeliveryDays = typedDelivery,
                 SkillsText = PlainString.From(string.Join(", ", skills)),
                 Description = typedDesc,
-                ProjectStatus = typedStatus,
+                ProjectStatus = typedStatus ?? NonEmptyString.From(PlainString.From("مفتوح")),
                 IsUnread = PlainBool.From(isUnread),
                 EnrichmentStatus = status,
                 DiscoveredAt = typedDiscovered,
+                EnrichedAt = status == EnrichmentStatus.Enriched ? typedDiscovered : null,
             },
             new ProjectDetails
             {
@@ -990,10 +994,14 @@ public sealed class DesignDataSeeder
                 Title = ProjectTitle.From(PlainString.From("مشروع سابق")),
                 Url = ProjectUrl.From(PlainString.From($"https://mostaql.com/project/{archivedId}")),
                 ClientName = PlainString.From("عميل"),
+                Budget = NonEmptyString.From(PlainString.From("1000 - 2500")),
+                DeliveryDays = DurationDays.From(PlainInt.From(14)),
+                ProjectStatus = NonEmptyString.From(PlainString.From("مفتوح")),
                 ProposalCount = ProposalCount.From(PlainInt.From(0)),
                 IsUnread = PlainBool.False,
                 EnrichmentStatus = EnrichmentStatus.Enriched,
                 DiscoveredAt = UtcTimestamp.From(UtcInstant.From(discoveredAt)),
+                EnrichedAt = UtcTimestamp.From(UtcInstant.From(discoveredAt)),
             };
         }
     }
@@ -1138,9 +1146,11 @@ public sealed class DesignDataSeeder
                 DeliveryDays = typedDelivery,
                 SkillsText = PlainString.From(string.Join(", ", skills)),
                 Description = typedDesc,
+                ProjectStatus = NonEmptyString.From(PlainString.From("مفتوح")),
                 IsUnread = PlainBool.From(isUnread),
                 EnrichmentStatus = status,
                 DiscoveredAt = typedDiscovered,
+                EnrichedAt = status == EnrichmentStatus.Enriched ? UtcTimestamp.From(UtcInstant.From(enrichedAt ?? discoveredAt)) : null,
             },
             new ProjectDetails
             {

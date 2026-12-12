@@ -29,6 +29,17 @@ public static class DatabaseErrors
         ExternalMessage: Text("تعذر تنفيذ الأمر في قاعدة البيانات."),
         Cause: cause);
 
+    /// <summary>
+    /// An <c>Enriched</c> write that lacks a field the detail contract requires. Rejected
+    /// before SQL runs (the schema triggers in migration 0011 are the last line of defence
+    /// for writers that bypass this repository).
+    /// </summary>
+    public static DomainError ContractViolation(PlainString operation, PlainString missing) => new(
+        Code: Text("DB-005"),
+        InternalMessage: Text($"'{operation}' rejected: Enriched row is missing required field '{missing}'."),
+        ExternalMessage: Text("بيانات المشروع المثرى غير مكتملة ولا يمكن حفظها كمنجزة."),
+        FixMessage: Text("أعد إثراء المشروع من المصدر؛ الصف يبقى بحالته السابقة حتى تكتمل الحقول التعاقدية."));
+
     public static DomainError SchemaInvalid(PlainString details) => new(
         Code: Text("DB-003"),
         InternalMessage: Text($"Database schema is invalid or out of date: {details}"),

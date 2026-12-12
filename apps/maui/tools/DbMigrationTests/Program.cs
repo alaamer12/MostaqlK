@@ -94,6 +94,8 @@ internal static class Program
                 "projects has the v9 project_type + renewal_period columns");
             Check(columns.Contains("enrichment_error") && columns.Contains("enrichment_error_at"),
                 "projects has the v10 enrichment_error + enrichment_error_at columns");
+            Check(SingleScalar(connection, "SELECT COUNT(*) FROM sqlite_master WHERE type = 'trigger' AND name IN ('trg_projects_enriched_contract_ins', 'trg_projects_enriched_contract_upd');") == 2,
+                "v11 enriched-contract triggers exist after upgrade");
             Check(ReadColumnNames(connection, "owners").Contains("source_id"), "owners has source_id");
             Check(ReadColumnNames(connection, "discovery_backlog").Contains("source_id"), "discovery_backlog has source_id");
             var backlogColumns = ReadColumnNames(connection, "discovery_backlog");
@@ -162,6 +164,8 @@ internal static class Program
             "fresh projects table carries the v9 project_type + renewal_period columns");
         Check(columns.Contains("enrichment_error") && columns.Contains("enrichment_error_at"),
             "fresh projects table carries the v10 enrichment_error + enrichment_error_at columns");
+        Check(SingleScalar(connection, "SELECT COUNT(*) FROM sqlite_master WHERE type = 'trigger' AND name IN ('trg_projects_enriched_contract_ins', 'trg_projects_enriched_contract_upd');") == 2,
+            "fresh projects table carries the v11 enriched-contract triggers");
         var backlogColumns = ReadColumnNames(connection, "discovery_backlog");
         Check(backlogColumns.Contains("status") && backlogColumns.Contains("last_error_code") && backlogColumns.Contains("last_error_at"),
             "fresh discovery_backlog table carries durable outcome columns");
@@ -287,8 +291,8 @@ internal static class Program
             insert.CommandText = """
                 INSERT INTO projects (project_id, source_id, site_project_id, title, url, discovered_at, enrichment_status)
                 VALUES
-                    (@mostaqlId, 'mostaql', @site, 'mostaql 101', 'https://mostaql.com/u/projects/101', '2026-10-21T10:00:00Z', 'Enriched'),
-                    (@nafezlyId, 'nafezly', @site, 'nafezly 101', 'https://nafezly.com/project/101', '2026-10-21T10:00:00Z', 'Enriched');
+                    (@mostaqlId, 'mostaql', @site, 'mostaql 101', 'https://mostaql.com/u/projects/101', '2026-10-21T10:00:00Z', 'Pending'),
+                    (@nafezlyId, 'nafezly', @site, 'nafezly 101', 'https://nafezly.com/project/101', '2026-10-21T10:00:00Z', 'Pending');
                 """;
             insert.Parameters.AddWithValue("@mostaqlId", mostaqlInternal);
             insert.Parameters.AddWithValue("@nafezlyId", nafezlyInternal);
@@ -488,6 +492,11 @@ internal static class Program
         {
             connection.Open();
             Exec(connection, """
+                -- A real v5 database predates the v11 contract triggers; drop them first so the
+                -- column removals below mimic the historical shape (the triggers reference
+                -- renewal_period, which does not exist yet at v5).
+                DROP TRIGGER IF EXISTS trg_projects_enriched_contract_ins;
+                DROP TRIGGER IF EXISTS trg_projects_enriched_contract_upd;
                 ALTER TABLE discovery_backlog DROP COLUMN status;
                 ALTER TABLE discovery_backlog DROP COLUMN last_error_code;
                 ALTER TABLE discovery_backlog DROP COLUMN last_error_at;

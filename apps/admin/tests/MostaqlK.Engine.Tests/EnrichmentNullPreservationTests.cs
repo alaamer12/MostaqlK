@@ -75,6 +75,63 @@ public sealed class EnrichmentNullPreservationTests
         });
     }
 
+    /// <summary>
+    /// The Enriched contract is enforced twice: the repository rejects a violating write with
+    /// DB-005 before SQL runs, and the migration-0011 triggers abort it even when raw SQL
+    /// bypasses the repository entirely.
+    /// </summary>
+    [Fact]
+    public async Task Enriched_contract_is_enforced_at_repository_and_database_level()
+    {
+        await WithRepositoryAsync(async (repository, dbPath) =>
+        {
+            // Repository layer: every contractual omission is a typed error, not a silent NULL.
+            var noBudget = FullDetails(enrichment: EnrichmentStatus.Enriched);
+            noBudget.Budget = null;
+            var budgetResult = await repository.UpsertDetailsAsync(noBudget);
+            Assert.True(budgetResult.IsError.Value);
+            Assert.Equal("DB-005", budgetResult.Error.Code.Value);
+
+            var noDaysNoRenewal = FullDetails(enrichment: EnrichmentStatus.Enriched);
+            noDaysNoRenewal.DeliveryDays = null;
+            noDaysNoRenewal.RenewalPeriod = null;
+            Assert.True((await repository.UpsertDetailsAsync(noDaysNoRenewal)).IsError.Value);
+
+            var blankOwner = FullDetails(enrichment: EnrichmentStatus.Enriched);
+            blankOwner.Owner.Name = PlainString.Empty;
+            Assert.True((await repository.UpsertDetailsAsync(blankOwner)).IsError.Value);
+
+            var noTimestamp = FullDetails(enrichment: EnrichmentStatus.Enriched);
+            noTimestamp.EnrichedAt = null;
+            Assert.True((await repository.UpsertDetailsAsync(noTimestamp)).IsError.Value);
+
+            // Database layer: raw SQL bypassing the repository hits the trigger abort.
+            await using (var connection = new SqliteConnection($"Data Source={dbPath}"))
+            {
+                await connection.OpenAsync();
+                await using var insert = connection.CreateCommand();
+                insert.CommandText = """
+                    INSERT INTO projects
+                        (project_id, source_id, site_project_id, title, url, client_name,
+                         publish_time_number, publish_time_text, proposal_count, proposal_count_text,
+                         description, is_unread, enrichment_status, discovered_at, enriched_at)
+                    VALUES
+                        (99001, 'mostaql', 2999, 'bypass', 'https://mostaql.com/project/2999', 'Client',
+                         1, 'now', 0, '', 'd', 0, 'Enriched', '2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z');
+                    """;
+                var ex = await Assert.ThrowsAsync<SqliteException>(() => insert.ExecuteNonQueryAsync());
+                Assert.Contains("detail contract", ex.Message);
+            }
+
+            // Recurring-contract exemption holds at both layers: renewal_period satisfies
+            // the delivery-days requirement.
+            var recurring = FullDetails(enrichment: EnrichmentStatus.Enriched);
+            recurring.DeliveryDays = null;
+            recurring.RenewalPeriod = NonEmptyString.From(PlainString.From("monthly"));
+            Assert.True((await repository.UpsertDetailsAsync(recurring)).IsOk.Value);
+        });
+    }
+
     private static ProjectDetails FullDetails(EnrichmentStatus enrichment) => new()
     {
         Source = SourceId.Mostaql,

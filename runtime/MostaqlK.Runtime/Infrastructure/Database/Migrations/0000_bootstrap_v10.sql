@@ -167,3 +167,37 @@ CREATE TABLE IF NOT EXISTS app_secrets (
     value TEXT NOT NULL,
     updated_at TEXT NOT NULL
 );
+
+-- Enriched-contract enforcement (schema v11, mirrors 0011_add_enriched_contract_triggers.sql):
+-- a projects row may only carry enrichment_status = 'Enriched' when budget, project_status,
+-- a non-empty client_name, enriched_at, and either delivery_days or renewal_period are present.
+CREATE TRIGGER IF NOT EXISTS trg_projects_enriched_contract_ins
+BEFORE INSERT ON projects
+WHEN NEW.enrichment_status = 'Enriched'
+ AND (NEW.budget IS NULL
+      OR NEW.project_status IS NULL
+      OR NEW.client_name IS NULL OR NEW.client_name = ''
+      OR NEW.enriched_at IS NULL
+      OR (NEW.delivery_days IS NULL AND NEW.renewal_period IS NULL))
+BEGIN
+    SELECT RAISE(ABORT, 'projects: Enriched row violates the detail contract');
+END;
+
+CREATE TRIGGER IF NOT EXISTS trg_projects_enriched_contract_upd
+BEFORE UPDATE ON projects
+WHEN NEW.enrichment_status = 'Enriched'
+ AND (OLD.enrichment_status IS NOT 'Enriched'
+      OR NEW.budget IS NOT OLD.budget
+      OR NEW.project_status IS NOT OLD.project_status
+      OR NEW.delivery_days IS NOT OLD.delivery_days
+      OR NEW.renewal_period IS NOT OLD.renewal_period
+      OR NEW.client_name IS NOT OLD.client_name
+      OR NEW.enriched_at IS NOT OLD.enriched_at)
+ AND (NEW.budget IS NULL
+      OR NEW.project_status IS NULL
+      OR NEW.client_name IS NULL OR NEW.client_name = ''
+      OR NEW.enriched_at IS NULL
+      OR (NEW.delivery_days IS NULL AND NEW.renewal_period IS NULL))
+BEGIN
+    SELECT RAISE(ABORT, 'projects: Enriched row violates the detail contract');
+END;

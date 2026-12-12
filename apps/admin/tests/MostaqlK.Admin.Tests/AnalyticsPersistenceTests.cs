@@ -32,10 +32,12 @@ public sealed class AnalyticsPersistenceTests : IDisposable
             using var command = sqlite.CreateCommand();
             command.CommandText = """
                 INSERT INTO projects
-                    (project_id, source_id, site_project_id, title, url, description, enrichment_status, discovered_at)
+                    (project_id, source_id, site_project_id, title, url, description, budget, delivery_days,
+                     project_status, client_name, enrichment_status, discovered_at, enriched_at)
                 VALUES
                     ($id, 'mostaql', 701, 'Legacy migration synthetic', 'https://example.invalid/701',
-                     'Legacy description', 'Enriched', '2026-11-28T10:00:00Z');
+                     'Legacy description', '150', 7, 'Open', 'Synthetic owner', 'Enriched',
+                     '2026-11-28T10:00:00Z', '2026-11-28T10:01:00Z');
                 INSERT INTO project_snapshots
                     (source_id, site_project_id, project_id, observed_at_utc, content_hash,
                      enrichment_status, auth_mode, fencing_token)
@@ -94,9 +96,11 @@ public sealed class AnalyticsPersistenceTests : IDisposable
             using var command = sqlite.CreateCommand();
             command.CommandText = """
                 INSERT INTO projects
-                    (project_id, source_id, site_project_id, title, url, enrichment_status, discovered_at)
+                    (project_id, source_id, site_project_id, title, url, budget, delivery_days,
+                     project_status, client_name, enrichment_status, discovered_at, enriched_at)
                 VALUES
-                    ($id, 'mostaql', 702, 'Transactional synthetic', 'https://example.invalid/702', 'Enriched', '2026-11-28T10:00:00Z');
+                    ($id, 'mostaql', 702, 'Transactional synthetic', 'https://example.invalid/702',
+                     '150', 7, 'Open', 'Synthetic owner', 'Enriched', '2026-11-28T10:00:00Z', '2026-11-28T10:01:00Z');
                 """;
             command.Parameters.AddWithValue("$id", projectId);
             command.ExecuteNonQuery();
@@ -145,10 +149,12 @@ public sealed class AnalyticsPersistenceTests : IDisposable
             using var command = sqlite.CreateCommand();
             command.CommandText = """
                 INSERT INTO projects
-                    (project_id, source_id, site_project_id, title, url, description, enrichment_status, discovered_at)
+                    (project_id, source_id, site_project_id, title, url, description, budget, delivery_days,
+                     project_status, client_name, enrichment_status, discovered_at, enriched_at)
                 VALUES
                     ($id, 'mostaql', 703, 'Before incremental update', 'https://example.invalid/703',
-                     'Incremental synthetic', 'Enriched', '2026-11-28T10:00:00Z');
+                     'Incremental synthetic', '150', 7, 'Open', 'Synthetic owner', 'Enriched',
+                     '2026-11-28T10:00:00Z', '2026-11-28T10:01:00Z');
                 INSERT INTO project_snapshots
                     (source_id, site_project_id, project_id, observed_at_utc, content_hash,
                      enrichment_status, auth_mode, fencing_token)

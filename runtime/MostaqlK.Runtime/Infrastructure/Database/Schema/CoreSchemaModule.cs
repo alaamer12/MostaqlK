@@ -5,12 +5,12 @@ using MostaqlK.Types.Primitives;
 namespace MostaqlK.Infrastructure.Database.Schema;
 
 /// <summary>
-/// Defines the shared base schema (<c>ModuleId = "core"</c>, schema version 10) loaded directly
+/// Defines the shared base schema (<c>ModuleId = "core"</c>, schema version 11) loaded directly
 /// from embedded <c>Migrations/*.sql</c> scripts.
 /// </summary>
 public sealed class CoreSchemaModule : ISchemaModule
 {
-    public const int SchemaVersion = 10;
+    public const int SchemaVersion = 11;
 
     private static NonEmptyString Text(string value) => NonEmptyString.From(PlainString.From(value));
     private static PositiveInt Ver(int version) => PositiveInt.From(PlainInt.From(version));
@@ -30,6 +30,7 @@ public sealed class CoreSchemaModule : ISchemaModule
         EmbeddedSqlLoader.LoadMigration(typeof(CoreSchemaModule).Assembly, Ver(8), Text("add_competitor_analysis"), Text("Infrastructure.Database.Migrations.0008_add_competitor_analysis.sql")),
         EmbeddedSqlLoader.LoadMigration(typeof(CoreSchemaModule).Assembly, Ver(9), Text("add_project_type"), Text("Infrastructure.Database.Migrations.0009_add_project_type.sql")),
         EmbeddedSqlLoader.LoadMigration(typeof(CoreSchemaModule).Assembly, Ver(10), Text("add_enrichment_error"), Text("Infrastructure.Database.Migrations.0010_add_enrichment_error.sql")),
+        EmbeddedSqlLoader.LoadMigration(typeof(CoreSchemaModule).Assembly, Ver(11), Text("add_enriched_contract_triggers"), Text("Infrastructure.Database.Migrations.0011_add_enriched_contract_triggers.sql")),
     ]);
 
     public SchemaModuleId ModuleId => CoreSchemaCatalog.CoreModuleId;

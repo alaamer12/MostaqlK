@@ -40,6 +40,13 @@ public sealed class ProjectRepository : IProjectRepository
     {
         try
         {
+            if (project.EnrichmentStatus == EnrichmentStatus.Enriched
+                && EnrichedContractViolation(project) is { } summaryMissing)
+            {
+                return Result<PlainBool>.Err(DatabaseErrors.ContractViolation(
+                    PlainString.From(nameof(InsertSummaryAsync)), PlainString.From(summaryMissing)));
+            }
+
             using SqliteConnection? ownedConnection = context is null ? _connectionFactory.CreateConnection() : null;
             using SqliteTransaction? ownedTransaction = ownedConnection?.BeginTransaction();
             SqliteConnection connection = context?.Connection ?? ownedConnection!;
@@ -61,14 +68,17 @@ public sealed class ProjectRepository : IProjectRepository
                         (project_id, source_id, site_project_id, title, url, client_name, client_meta,
                          publish_time_number, publish_time_text,
                          proposal_count, proposal_count_text, description,
-                         is_unread, enrichment_status, discovered_at)
+                         budget, delivery_days, project_status,
+                         is_unread, enrichment_status, discovered_at, enriched_at)
                     VALUES
                         (@project_id, @source_id, @site_project_id, @title, @url, @client_name, @client_meta,
                          @publish_time_number, @publish_time_text,
                          @proposal_count, @proposal_count_text, @description,
-                         @is_unread, @enrichment_status, @discovered_at);
+                         @budget, @delivery_days, @project_status,
+                         @is_unread, @enrichment_status, @discovered_at, @enriched_at);
                     """;
                 AddSummaryCommonParameters(command, project, internalId, discoveredAt);
+                AddSummaryContractParameters(command, project);
                 rowsAffected = await command.ExecuteNonQueryAsync(cancellationToken);
 
                 if (rowsAffected > 0)
@@ -98,13 +108,13 @@ public sealed class ProjectRepository : IProjectRepository
                         (project_id, source_id, site_project_id, title, url, client_name, client_meta,
                          publish_time_number, publish_time_text,
                          proposal_count, proposal_count_text, description,
-                         budget, delivery_days, project_status,
+                         budget, delivery_days, project_status, enriched_at,
                          is_unread, enrichment_status, discovered_at)
                     VALUES
                         (@project_id, @source_id, @site_project_id, @title, @url, @client_name, @client_meta,
                          @publish_time_number, @publish_time_text,
                          @proposal_count, @proposal_count_text, @description,
-                         @budget, @delivery_days, @project_status,
+                         @budget, @delivery_days, @project_status, @enriched_at,
                          @is_unread, @enrichment_status, @discovered_at)
                     ON CONFLICT(source_id, site_project_id) DO UPDATE SET
                         title = excluded.title,
@@ -132,9 +142,7 @@ public sealed class ProjectRepository : IProjectRepository
                         project_status = COALESCE(excluded.project_status, projects.project_status);
                     """;
                 AddSummaryCommonParameters(command, project, internalId, discoveredAt);
-                command.Parameters.AddWithValue("@budget", (object?)project.Budget?.Value ?? DBNull.Value);
-                command.Parameters.AddWithValue("@delivery_days", (object?)project.DeliveryDays?.Primitive.Value ?? DBNull.Value);
-                command.Parameters.AddWithValue("@project_status", (object?)project.ProjectStatus?.Value ?? DBNull.Value);
+                AddSummaryContractParameters(command, project);
                 rowsAffected = await command.ExecuteNonQueryAsync(cancellationToken);
 
                 using var refreshFtsCommand = connection.CreateCommand();
@@ -170,6 +178,38 @@ public sealed class ProjectRepository : IProjectRepository
         }
     }
 
+    /// <summary>
+    /// The fields an <c>Enriched</c> details row must carry — mirrors the database contract
+    /// enforced by the migration-0011 triggers so a bad parse is rejected here with a typed
+    /// error instead of surfacing as a SQLite abort. <c>delivery_days</c> is satisfied by
+    /// <c>renewal_period</c> because mostaql recurring contracts have no «مدة التنفيذ» row.
+    /// </summary>
+    private static string? EnrichedContractViolation(ProjectDetails details)
+    {
+        if (details.Budget is null) return "budget";
+        if (details.ProjectStatus is null) return "project_status";
+        if (details.Owner.Name.IsNullOrWhiteSpace) return "client_name";
+        if (details.EnrichedAt is null) return "enriched_at";
+        if (details.DeliveryDays is null && details.RenewalPeriod is null) return "delivery_days";
+        return null;
+    }
+
+    /// <summary>
+    /// Summary-path variant of <see cref="EnrichedContractViolation(ProjectDetails)"/>.
+    /// <see cref="ProjectSummary"/> cannot express <c>renewal_period</c>, so the recurring
+    /// exemption is unavailable here — an Enriched claim on this path must carry
+    /// <c>delivery_days</c> (production Enriched rows are written by the details upsert).
+    /// </summary>
+    private static string? EnrichedContractViolation(ProjectSummary project)
+    {
+        if (project.Budget is null) return "budget";
+        if (project.ProjectStatus is null) return "project_status";
+        if (project.ClientName.IsNullOrWhiteSpace) return "client_name";
+        if (project.EnrichedAt is null) return "enriched_at";
+        if (project.DeliveryDays is null) return "delivery_days";
+        return null;
+    }
+
     private static void AddSummaryCommonParameters(
         SqliteCommand command,
         ProjectSummary project,
@@ -191,6 +231,15 @@ public sealed class ProjectRepository : IProjectRepository
         command.Parameters.AddWithValue("@is_unread", project.IsUnread.Value ? 1 : 0);
         command.Parameters.AddWithValue("@enrichment_status", project.EnrichmentStatus.ToString());
         command.Parameters.AddWithValue("@discovered_at", discoveredAt);
+        command.Parameters.AddWithValue("@enriched_at", project.EnrichedAt is null ? DBNull.Value : CanonicalTimestamp.FormatUtc(project.EnrichedAt.Value.Primitive));
+    }
+
+    /// <summary>Contract-field parameters shared by both summary write policies.</summary>
+    private static void AddSummaryContractParameters(SqliteCommand command, ProjectSummary project)
+    {
+        command.Parameters.AddWithValue("@budget", (object?)project.Budget?.Value ?? DBNull.Value);
+        command.Parameters.AddWithValue("@delivery_days", (object?)project.DeliveryDays?.Primitive.Value ?? DBNull.Value);
+        command.Parameters.AddWithValue("@project_status", (object?)project.ProjectStatus?.Value ?? DBNull.Value);
     }
 
     [ErrorOutcome(ErrorOutcome.Handled, Label = "Query failure surfaced as Result<PlainBool>.Err")]
@@ -205,6 +254,13 @@ public sealed class ProjectRepository : IProjectRepository
     {
         try
         {
+            if (details.EnrichmentStatus == EnrichmentStatus.Enriched
+                && EnrichedContractViolation(details) is { } detailsMissing)
+            {
+                return Result<PlainBool>.Err(DatabaseErrors.ContractViolation(
+                    PlainString.From(nameof(UpsertDetailsAsync)), PlainString.From(detailsMissing)));
+            }
+
             using SqliteConnection? ownedConnection = context is null ? _connectionFactory.CreateConnection() : null;
             using SqliteTransaction? ownedTransaction = ownedConnection?.BeginTransaction();
             SqliteConnection connection = context?.Connection ?? ownedConnection!;

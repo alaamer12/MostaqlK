@@ -63,11 +63,11 @@ public sealed class ArchiveLateRowTests : IDisposable
             INSERT INTO projects
                 (project_id, source_id, site_project_id, title, url, publish_time_number, publish_time_text,
                  proposal_count, proposal_count_text, description, budget, delivery_days, project_status,
-                 enrichment_status, discovered_at, enriched_at)
+                 client_name, enrichment_status, discovered_at, enriched_at)
             VALUES
                 ($id, 'mostaql', $site_id, 'Late archive synthetic', 'https://example.invalid/90', 5, '5 minutes ago',
                  4, '4 offers', 'Synthetic description for archive retention testing.', '150', 7, 'Open',
-                 'Enriched', $discovered, $enriched);
+                 'Synthetic owner', 'Enriched', $discovered, $enriched);
             """;
         command.Parameters.AddWithValue("$id", internalId);
         command.Parameters.AddWithValue("$site_id", siteProjectId);

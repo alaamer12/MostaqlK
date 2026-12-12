@@ -72,7 +72,7 @@ public sealed class AnalyticsTests : IDisposable
         using (var sqlite = _sqliteFactory.CreateConnection())
         {
             using var command = sqlite.CreateCommand();
-            command.CommandText = "UPDATE projects SET enriched_at = NULL WHERE source_id = 'mostaql' AND site_project_id = 57;";
+            command.CommandText = "UPDATE projects SET enriched_at = '2027-01-01T00:00:00.0000000Z' WHERE source_id = 'mostaql' AND site_project_id = 57;";
             command.ExecuteNonQuery();
         }
 
@@ -804,11 +804,11 @@ public sealed class AnalyticsTests : IDisposable
             INSERT INTO projects
                 (project_id, source_id, site_project_id, title, url, publish_time_number, publish_time_text,
                  proposal_count, proposal_count_text, description, budget, delivery_days, project_status,
-                 enrichment_status, discovered_at, enriched_at)
+                 client_name, enrichment_status, discovered_at, enriched_at)
             VALUES
                 ($id, $source, $site_id, $title, $url, 5, '5 minutes ago', 4, '4 offers',
                  'Synthetic brief with enough words for a deterministic analytics test and no personal data.',
-                 $budget, 7, 'Open', 'Enriched', $discovered, $enriched);
+                 $budget, 7, 'Open', 'Synthetic owner', 'Enriched', $discovered, $enriched);
             """;
         command.Parameters.AddWithValue("$id", internalId);
         command.Parameters.AddWithValue("$source", source.ToString());

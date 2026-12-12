@@ -25,9 +25,11 @@ public sealed class StoreRestartTests : IDisposable
             using var command = sqlite.CreateCommand();
             command.CommandText = """
                 INSERT INTO projects
-                    (project_id, source_id, site_project_id, title, url, enrichment_status, discovered_at)
+                    (project_id, source_id, site_project_id, title, url, budget, delivery_days,
+                     project_status, client_name, enrichment_status, discovered_at, enriched_at)
                 VALUES
-                    (704, 'mostaql', 704, 'Restart persistence synthetic', 'https://example.invalid/704', 'Enriched', '2026-11-28T10:00:00Z');
+                    (704, 'mostaql', 704, 'Restart persistence synthetic', 'https://example.invalid/704',
+                     '150', 7, 'Open', 'Synthetic owner', 'Enriched', '2026-11-28T10:00:00Z', '2026-11-28T10:01:00Z');
                 """;
             command.ExecuteNonQuery();
         }

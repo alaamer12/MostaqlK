@@ -9,7 +9,8 @@ whether NULL is ever legitimate.
 
 > **Reading note:** sections 1–4 describe the code **as it was before the 1.0.6 hardening**
 > (present-tense statements like "is set unconditionally" refer to that pre-fix state).
-> Section 5 lists what was implemented; the "Still open" subsection lists what remains.
+> Section 5 lists what was implemented in 1.0.6, section 5b the database-level enforcement
+> added in 1.0.7; the "Still open" subsection lists what remains.
 
 ---
 
@@ -208,6 +209,35 @@ and the parity audit was the first thing to surface the 0% fill rates.
   `EnrichmentStatus.Failed` — previously the upsert wrote `Failed` while clearing
   `enrichment_error`/`enrichment_error_at`, leaving an undiagnosable Failed row. This mirrors
   the admin commit path's `INGEST-ENRICH-002` stamping.
+
+## 5b. Database-level enforcement — implemented in 1.0.7
+
+The 1.0.6 layers all live in the application; a writer that bypasses
+`ProjectRepository` (raw SQL, a future repository, a manual fix) could still persist an
+Enriched-with-nulls row. Schema step 11 closes that:
+
+- **`trg_projects_enriched_contract_ins` / `trg_projects_enriched_contract_upd`**
+  (`Migrations/0011_add_enriched_contract_triggers.sql`, duplicated at the foot of
+  `0000_bootstrap_v10.sql` because fresh installs record all migrations without executing
+  them): `BEFORE INSERT`/`BEFORE UPDATE` triggers abort any write that would leave
+  `enrichment_status='Enriched'` without `budget`, `project_status`, a non-empty
+  `client_name`, `enriched_at`, and either `delivery_days` or `renewal_period` — the same
+  contract the parsers enforce, now enforced by SQLite itself for every writer.
+- **Surgical UPDATE scope**: the update trigger re-validates only when the row *enters*
+  `Enriched` or a contract column actually changes (`IS NOT` comparisons). `is_unread`
+  toggles, FTS refreshes, `enrichment_error` stamps, and unrelated writes never trip it;
+  legacy rows are only forced to comply when enrichment data moves — and then they either
+  heal (a complete re-parse passes) or fail loudly instead of silently persisting.
+- **App-level mirror**: `ProjectRepository.InsertSummaryAsync`/`UpsertDetailsAsync` check
+  the same contract before SQL runs and return `DB-005 ContractViolation` naming the
+  missing field — a typed error instead of a raw `SQLITE_CONSTRAINT` abort. The
+  `InsertIfMissing` summary INSERT now also persists `budget`/`delivery_days`/
+  `project_status` (it previously dropped them, which would have made an Enriched summary
+  unrepresentable through that policy).
+- **Proof it works**: enabling the triggers immediately failed 51 admin tests whose
+  fixtures wrote contract-impossible `Enriched` rows (null `client_name`, missing
+  budget/delivery-days) — the fixtures were corrected to satisfy the contract, which is
+  exactly the drift the triggers exist to catch.
 
 ### Still open
 
