@@ -837,8 +837,9 @@ public sealed class IngestionTests
     public async Task AnonymousModeIsPersistedAndSessionlessEnrichmentStillRuns()
     {
         // Mostaql detail pages serve every public field without a session (verified
-        // live), so a missing cookie selects anonymous mode - it must not block
-        // enrichment. The session only upgrades the fetch when one is stored.
+        // live); only gated content such as attachments needs the cookie. A missing
+        // session selects anonymous mode - it must not block enrichment. A stored
+        // session still upgrades the fetch when one exists.
         using var fixture = new IngestionFixture();
         var source = MostaqlSource.Instance.Id;
         fixture.MostaqlDiscovery.Handler = _ => Task.FromResult(

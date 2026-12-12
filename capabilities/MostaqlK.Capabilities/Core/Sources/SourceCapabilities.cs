@@ -15,7 +15,7 @@ namespace MostaqlK.Core.Sources;
 /// </summary>
 /// <param name="HasExecutorInfo">The detail page names who will run the project.</param>
 /// <param name="HasSupervisedFlag">The site exposes a supervised/escrowed marker (false on both current sources — see v4 §4.5).</param>
-/// <param name="NeedsSessionForFullEnrichment">A detail fetch is materially richer with a session cookie.</param>
+/// <param name="NeedsSessionForFullEnrichment">Gated content (e.g. project attachments) requires a session cookie; public detail fields do not.</param>
 /// <param name="HasBidderRows">Per-project bidder/offer rows are extractable (v4 R3.4); drives the bidders surface.</param>
 /// <param name="HasOwnProfileRead">The viewer's own profile is scrapable on this site (v4 R1); drives the profile surface.</param>
 /// <param name="HasOutcomeHistory">Past win/loss outcomes are available to feed the band win-rate factor (v4 C1).</param>

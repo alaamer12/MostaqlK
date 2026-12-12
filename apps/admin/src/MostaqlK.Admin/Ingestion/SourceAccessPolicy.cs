@@ -35,9 +35,14 @@ public sealed class SourceAccessPolicy(
         var storeForSource = cookies.For(source);
         var hasCookie = storeForSource.HasCookie;
         // A stored session upgrades the fetch; its absence never blocks one.
-        // Anonymous detail pages still serve every public field (verified live:
-        // /project/* returns full HTML without cookies), so gating enrichment on
-        // a session would strand all public data behind an optional credential.
+        // Mostaql detail pages are public: budget, status, delivery days, owner
+        // stats and skills all render without cookies (verified live). The
+        // session cookie is required only for gated content — project
+        // attachments resolve to a "/register?..." stub for anonymous visitors
+        // (see MostaqlFetcher). Gating all enrichment on that optional
+        // credential would strand every public field behind it, which is why
+        // NeedsSessionForFullEnrichment means "full" (attachments included),
+        // not "any".
         AuthMode authMode = hasCookie.Value ? AuthMode.Authenticated : AuthMode.Anonymous;
         await store.UpdateSourceAuthModeAsync(source, authMode, cancellationToken);
         logger.LogInformation(
