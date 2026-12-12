@@ -23,5 +23,5 @@ Declarative capability and exclusive-signal registry governing all N registered 
 
 ## Current registered coverage snapshot
 - `mostaql`: `12/12` (`100%`) + exclusive `dormantAudit45d` (`lifecycle`)
-- `nafezly`: `11/12` (`92%`, missing `attachments`) + exclusive `supervisedEscrow` (`clients`)
+- `nafezly`: `12/12` (`100%`) + exclusive `supervisedEscrow` (`clients`) — `attachments` flipped to public 2026-12-12 (project-card CDN chips, live-verified; only offer/bid attachments remain session-gated)
 - `upwork`: `7/12` (`58%`, missing `awardOutcomes`, `bidVelocity`, `bidderProfiles`, `attachments`, `calibration`) + exclusive `connectsAndSpend` (`economics`)

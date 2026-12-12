@@ -40,12 +40,12 @@ Assigns each matured project on supported platforms to its highest-priority `ass
 | `min_group_n` | `15` (`cohort-sample`) | avoids noisy percentages on rare file types | yes |
 
 ## 7. More than one series or variable
-Currently supported by `Mostaql` (`attachments = true`); scales automatically as future platforms expose authenticated attachment metadata (`C-3`).
+Currently supported by `Mostaql` and `Nafezly` (`attachments = true` on both — nafezly flipped 2026-12-12 when project-card CDN chips were found public); scales automatically as future platforms expose attachment metadata.
 
 ## 8. States (concrete)
 | state (scope) | treatment | what the viewer sees |
 |---|---|---|
-| `UNSUPPORTED` (all selected, e.g., Nafezly + Upwork) | `replace` | unsupported card explaining both restrict attachments to logged-in sessions + "Include Supported Platforms (Mostaql)" button |
+| `UNSUPPORTED` (all selected, e.g., Upwork) | `replace` | unsupported card explaining the platform restricts attachments to logged-in sessions + "Include Supported Platforms" button |
 | `UNSUPPORTED` (subset) | `hide` + `warn` | unsupported platforms omitted with inline warning banner |
 | `TOO_FEW` (unit: group `< 15` projects) | `annotate` | hatched bar + tooltip noting low attachment count |
 

@@ -64,7 +64,7 @@ Works for `1..N` registered platforms; `3` semantic status segments (`ok`, `acce
 ## 11. Worked example
 Current 3-platform registry (`12` baseline + `3` exclusive):
 - `Mostaql`: `12 HAVE`, `+1 HAVE MORE` (`dormantAudit45d`), `0 HAVE NOT` (`100%` baseline).
-- `Nafezly`: `11 HAVE`, `+1 HAVE MORE` (`supervisedEscrow`), `1 HAVE NOT` (`attachments`, `92%` baseline).
+- `Nafezly`: `12 HAVE`, `+1 HAVE MORE` (`supervisedEscrow`), `0 HAVE NOT` (`100%` baseline — `attachments` became public 2026-12-12 via project-card CDN chips).
 - `Upwork`: `7 HAVE`, `+1 HAVE MORE` (`connectsAndSpend`), `5 HAVE NOT` (`58%` baseline).
 
 ## 12. Reading guide

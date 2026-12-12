@@ -137,7 +137,7 @@ public sealed class CapabilityOrchestratorTests
             CapabilityAvailability.AuthenticatedOnly,
             nafezly.CapabilityManifest.Find(CapabilityCatalog.BidderPriceAndDuration)?.Availability);
         Assert.True(nafezly.CapabilityManifest.IsSupported(CapabilityCatalog.BidderPriceAndDuration).Value);
-        Assert.False(nafezly.CapabilityManifest.IsSupported(CapabilityCatalog.Attachments).Value);
+        Assert.True(nafezly.CapabilityManifest.IsSupported(CapabilityCatalog.Attachments).Value);
         Assert.False(nafezly.CapabilityManifest.IsSupported(CapabilityCatalog.ColumnProjectType).Value);
         Assert.False(nafezly.CapabilityManifest.IsSupported(CapabilityCatalog.ColumnRenewalPeriod).Value);
         Assert.False(nafezly.CapabilityManifest.IsSupported(CapabilityCatalog.ColumnOwnerHireRate).Value);
@@ -186,12 +186,15 @@ public sealed class CapabilityOrchestratorTests
         ISourceDescriptor suggested = Assert.Single(unavailableBiddersOnMostaql.SuggestedSourcesToAdd);
         Assert.Equal(NafezlySource.Instance.Id, suggested.Id);
 
-        CapabilityEvaluation unavailableAttachmentsOnNafezly = CapabilityEvaluator.Evaluate(
+        // Attachments are now public on BOTH sources (nafezly CDN chips, verified live), so
+        // the unavailable-coverage scenario moved to a capability nafezly still lacks:
+        // ColumnProjectType is exclusive to mostaql.
+        CapabilityEvaluation unavailableProjectTypeOnNafezly = CapabilityEvaluator.Evaluate(
             [NafezlySource.Instance],
-            CapabilityCatalog.Attachments,
+            CapabilityCatalog.ColumnProjectType,
             allSources);
-        Assert.Equal(CapabilityCoverageMode.Unavailable, unavailableAttachmentsOnNafezly.CoverageMode);
-        ISourceDescriptor suggestedMostaql = Assert.Single(unavailableAttachmentsOnNafezly.SuggestedSourcesToAdd);
+        Assert.Equal(CapabilityCoverageMode.Unavailable, unavailableProjectTypeOnNafezly.CoverageMode);
+        ISourceDescriptor suggestedMostaql = Assert.Single(unavailableProjectTypeOnNafezly.SuggestedSourcesToAdd);
         Assert.Equal(MostaqlSource.Instance.Id, suggestedMostaql.Id);
     }
 
@@ -271,8 +274,8 @@ public sealed class CapabilityOrchestratorTests
         Assert.Equal(75, mostaqlSummary.BaselineCoveragePercent.Value); // 15 / 20 = 75%
 
         Assert.Equal(2, nafezlySummary.HaveMoreCount.Value); // catalog_services, executor_name
-        Assert.Equal(5, nafezlySummary.HaveNotCount.Value);  // attachments, project_type, renewal_period, owner_hire_rate, auto_close_21d
-        Assert.Equal(75, nafezlySummary.BaselineCoveragePercent.Value); // 15 / 20 = 75%
+        Assert.Equal(4, nafezlySummary.HaveNotCount.Value);  // project_type, renewal_period, owner_hire_rate, auto_close_21d (attachments public since 2026-12-12)
+        Assert.Equal(80, nafezlySummary.BaselineCoveragePercent.Value); // 16 / 20 = 80%
 
         ParityMatrixRow marketPulseRow = Assert.Single(report.Rows, r => r.Id == CapabilityCatalog.MarketPulse);
         Assert.True(marketPulseRow.IsFullParity.Value);

@@ -111,11 +111,10 @@ public sealed class NafezlySource : ISourceDescriptor
             NonEmptyString.From(PlainString.From("Upload a Nafezly session cookie in Settings or rely on public bidder identity and score signals."))),
         CapabilityCatalog.ForSource(CapabilityCatalog.Timing, CapabilityAvailability.Public),
         CapabilityCatalog.ForSource(CapabilityCatalog.ContentBriefs, CapabilityAvailability.Public),
-        CapabilityCatalog.ForSource(
-            CapabilityCatalog.Attachments,
-            CapabilityAvailability.Unsupported,
-            NonEmptyString.From(PlainString.From("Nafezly hides brief attachments behind authenticated bidder sessions")),
-            NonEmptyString.From(PlainString.From("Open the project on Nafezly while signed in to inspect attached files."))),
+        // Project attachments are public CDN chips on the detail card (thumbnail-nafezly
+        // anchors → /uploads/projects/ objects, live-verified anonymous on 60254) — captured
+        // by NafezlyDetailParser.ExtractAttachments. Only offer/bid attachments stay gated.
+        CapabilityCatalog.ForSource(CapabilityCatalog.Attachments, CapabilityAvailability.Public),
         CapabilityCatalog.ForSource(CapabilityCatalog.SniperScoring, CapabilityAvailability.Public),
         CapabilityCatalog.ForSource(CapabilityCatalog.CatalogProjects, CapabilityAvailability.Public),
         CapabilityCatalog.ForSource(
