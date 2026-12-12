@@ -12,11 +12,13 @@ namespace MostaqlK.Sources.Nafezly;
 /// </summary>
 /// <remarks>
 /// Sentinels: several <see cref="SelectorMap"/> members exist to serve Mostaql's owner-card /
-/// attachment / details-tab shapes, which nafezly does not use (its owner block is app-gated and
-/// its anonymous pages carry no public attachment list — capture-manifest §1.9-§1.11). Those
-/// members are given a value that cannot match anywhere on a nafezly page, so the shared engine's
-/// owner-card / attachment lookups resolve to nothing and the thin nafezly parser extracts the
-/// equivalent facts directly instead. No engine behavior is touched.
+/// details-tab shapes, which nafezly does not use (its owner block is app-gated —
+/// capture-manifest §1.9-§1.10). Those members are given a value that cannot match anywhere
+/// on a nafezly page, so the shared engine's owner-card lookup resolves to nothing and the
+/// nafezly parser extracts the equivalent facts directly instead. No engine behavior is
+/// touched. Nafezly attachments use their own markup (`thumbnail-nafezly` CDN anchors),
+/// extracted module-locally by <c>NafezlyDetailParser.ExtractAttachments</c> — the shared
+/// attachment scanner's signals (data-file-type, bdi badges) don't match nafezly markup.
 /// </remarks>
 public static class NafezlySelectors
 {
@@ -60,8 +62,9 @@ public static class NafezlySelectors
         // Proposal rows carry a data-score attribute (capture-manifest §1.6); the deterministic
         // offer count is what the thin parser uses. Unused by the shared engines.
         BidItemAttribute: P("data-score"),
-        // Anonymous nafezly pages have no public attachment list (capture-manifest §1.11), so the
-        // shared attachment-link scanner is neutralised; NafezlyDetailParser returns none.
+        // Nafezly attachments are `thumbnail-nafezly` CDN anchors, not the shared scanner's
+        // data-file-type/bdi-badge shape — the shared scanner stays neutralised and
+        // NafezlyDetailParser.ExtractAttachments handles them module-locally.
         AttachmentItemClassSubstring: P("nafezly-attachment-unused"),
         AttachmentFileTypeAttribute: P("data-file-type-unused"),
         AttachmentBadgeClassSubstring: P("nafezly-ext-badge-unused"),

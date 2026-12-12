@@ -115,8 +115,8 @@ public static class NafezlyParseProfile
             "/register",
             "/login",
             "js-profile-app-gate"),
-        // A modest extension set: nafezly has no anon attachment list, so this rarely drives a hit,
-        // but a future session-scoped brief file should still be recognised.
+        // Nafezly attachments are public CDN objects (verified live on 60254); this set gates
+        // which filename extensions are accepted as attachments.
         KnownFileExtensions: new string[]
         {
             "pdf", "doc", "docx", "xls", "xlsx", "ppt", "pptx", "txt", "rtf", "odt", "csv",

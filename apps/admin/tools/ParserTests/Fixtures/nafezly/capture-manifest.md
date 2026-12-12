@@ -239,13 +239,17 @@ in the listing page, but **the checkbox itself is not server-rendered for anonym
 "verified/supervised" facet is session-gated. §8.3's "supervised flag" is therefore unobservable
 anonymously → capabilities flag false / nullable, never hardcode a selector for it.
 
-### 1.11 Attachments — ABSENT (recorded as truth)
+### 1.11 Attachments — PUBLIC CDN CHIPS (corrected 2026-12-12)
 
-No `المرفقات` / `مرفق` section on any of the 3 detail pages. The word `attachment` appears 3× per page,
-all inside the offer-submit modal (`data-attachment-uploader-container-selector=""`) and the
-fileuploader extension whitelist JS (`'pdf','png',…`). Conclusion: project briefs have no public
-attachment list; attachments are an offer-submission (bidding) concept requiring a session. Parser:
-attachments = absent-by-default.
+The original read missed this: there is no `المرفقات` section header, but the project card renders
+attachment chips directly under the description — `<a class="… thumbnail-nafezly group_msg_attach_*">`
+anchors whose href is a direct public CDN object
+(`nafezly-production.fra1.cdn.digitaloceanspaces.com/uploads/projects/{uid}_{hash}_{name}`), filename in
+the `direction: ltr` span, size chip («0M») in a sibling `font-small` span, opened via fancybox on click.
+Live-verified anonymous on project 60254 (fixture `detail-attachments.html`). The `attachment` JS hits
+noted below are the offer-submit uploader, a separate gated concept. `NafezlyDetailParser.
+ExtractAttachments` captures these module-locally (the shared scanner's data-file-type/bdi signals
+don't match this markup); offer/bid attachments remain session-gated and are NOT captured.
 
 ### 1.12 `سعر الخدمة` (mentioned in §8.3)
 
@@ -327,7 +331,7 @@ State texts → enum:
 
 Meta-panel labels (`بطاقة المشروع` row pairs): `حالة المشروع`, `تاريخ النشر`, `المدة المتاحة`, `الميزانية`, `عدد المتقدمين`, `صاحب المشروع`, `منفذ المشروع`. Person sub-lines: country icon `fa-map-marker-alt`, freelancer profession icon `fa-suitcase`.
 
-Detail selectors: title `h1.kufi`; LD blocks `script[type=application/ld+json]` `"@type": "JobPosting"` (+ `BreadcrumbList`); skills `a[href^="https://nafezly.com/projects/skill/"]` under ` مهارات مطلوبة`; offers `#project-load-offers .offers-list div.offer-order[data-score]`; offer-sort options `تلقائي/الأحدث/الأقدم`; profile-gate anchors `a.js-profile-app-gate[data-profile-role=owner|freelancer]` (names from anchor text / `img alt`; avatars on `nafezly-production.fra1.cdn.digitaloceanspaces.com/uploads/avatars/…`; **no rating number, no executor success-count, no attachments, no supervised flag in anonymous HTML** — all nullable/absent-by-default).
+Detail selectors: title `h1.kufi`; LD blocks `script[type=application/ld+json]` `"@type": "JobPosting"` (+ `BreadcrumbList`); skills `a[href^="https://nafezly.com/projects/skill/"]` under ` مهارات مطلوبة`; offers `#project-load-offers .offers-list div.offer-order[data-score]`; offer-sort options `تلقائي/الأحدث/الأقدم`; profile-gate anchors `a.js-profile-app-gate[data-profile-role=owner|freelancer]` (names from anchor text / `img alt`; avatars on `nafezly-production.fra1.cdn.digitaloceanspaces.com/uploads/avatars/…`; **no rating number, no executor success-count, no supervised flag in anonymous HTML** — all nullable/absent-by-default; attachments = public `thumbnail-nafezly` CDN chips per §1.11).
 
 Budget: display `{min} - {max} $` (spaces around `-`, space before `$`, suffix currency `$`); service-card price `{n}$` under label `سعر الخدمة` (separate shape). Publish/duration relative vocabulary: `منذ {n} ساعة`, `منذ يوم`, `منذ {n} أيام`, `{n} أيام`. Proposals row text: `{n} عروض`.
 

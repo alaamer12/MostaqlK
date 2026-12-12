@@ -20,8 +20,10 @@ namespace MostaqlK.Sources.Nafezly.Parsing;
 /// the PRIMARY structured source (title, skills CSV, workHours == days, datePosted); the بطاقة المشروع
 /// label rows are the fallback for status / budget / proposals / publish; the generic
 /// <see cref="FieldInferenceEngine"/> is the last tier for a fact neither structured source carried.
-/// Fields the anonymous HTML does NOT expose (executor success count, numeric rating, attachments,
-/// supervised flag) stay null — never guessed (capture-manifest §1.9-§1.11).
+/// Fields the anonymous HTML does NOT expose (executor success count, numeric rating,
+/// supervised flag) stay null — never guessed (capture-manifest §1.9-§1.11). Attachments ARE
+/// public CDN links on the project card and are extracted module-locally (see
+/// <see cref="ExtractAttachments"/>).
 /// </remarks>
 public static class NafezlyDetailParser
 {
@@ -207,8 +209,12 @@ public static class NafezlyDetailParser
         //      success-count / rating / profile URL are app-gated → never read here (name only). ----
         var executorName = ExtractExecutorName(root);
 
-        // Attachments are ABSENT for anonymous nafezly (capture-manifest §1.11) → empty, never guessed.
-        var attachments = new List<Asset>();
+        // Attachments ARE public on nafezly (live-verified 60254): the project card renders
+        // thumbnail-nafezly anchors whose href is a direct public CDN object — no session
+        // needed. The shared HtmlStructureEngine scanner stays neutralised for this source
+        // (its data-file-type/bdi-badge signals don't match nafezly markup), so extraction
+        // is module-local below.
+        var attachments = ExtractAttachments(root, projectId);
 
         // Contract gate: بطاقة المشروع + JSON-LD JobPosting always carry status, budget and
         // duration on every nafezly project, and the owner anchor always carries a name. A
@@ -603,6 +609,80 @@ public static class NafezlyDetailParser
                   ?? anchor.SelectSingleNode(".//ancestor::div[1]//img");
         var src = img?.GetAttributeValue("src", string.Empty);
         return string.IsNullOrEmpty(src) ? null : src;
+    }
+
+    private static readonly Regex AttachmentFilenameExtRegex = new(@"\.([A-Za-z0-9]{2,5})$", RegexOptions.Compiled);
+
+    /// <summary>
+    /// Nafezly renders project attachments as <c>thumbnail-nafezly</c> anchors whose href is a
+    /// direct public CDN object (<c>…/uploads/projects/{uid}_{hash}_{name}</c>) — no session
+    /// needed (live-verified on project 60254). The filename sits in the anchor's
+    /// <c>direction: ltr</c> span and a sibling <c>font-small</c> span carries the size chip
+    /// («0M»). Anchors are scoped to the <c>/uploads/projects/</c> CDN path so the same widget
+    /// class reused by proposals/messages can never leak in.
+    /// </summary>
+    private static List<Asset> ExtractAttachments(HtmlNode root, SiteProjectId projectId)
+    {
+        var result = new List<Asset>();
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var link in root.SelectNodes("//a[contains(@class,'thumbnail-nafezly')]") ?? Enumerable.Empty<HtmlNode>())
+        {
+            var href = link.GetAttributeValue("href", string.Empty).Trim();
+            if (href.Length == 0
+                || !href.Contains("/uploads/projects/", StringComparison.Ordinal)
+                || !seen.Add(href))
+            {
+                continue;
+            }
+
+            var nameNode = link.SelectSingleNode(".//span[contains(@style,'ltr')]");
+            var fileName = nameNode is null
+                ? string.Empty
+                : HtmlStructureEngine.Normalize(PlainString.From(HtmlEntity.DeEntitize(nameNode.InnerText))).Value;
+            if (fileName.Length == 0)
+            {
+                continue;
+            }
+
+            // Size chip = the first font-small sibling whose text is non-empty; the filename
+            // span is skipped by its ltr style and the download-icon wrapper has no text.
+            string? sizeText = null;
+            foreach (var span in link.SelectNodes(".//span[contains(@class,'font-small')]") ?? Enumerable.Empty<HtmlNode>())
+            {
+                if (span.Attributes["style"]?.Value?.Contains("ltr", StringComparison.Ordinal) == true)
+                {
+                    continue;
+                }
+                var text = HtmlStructureEngine.Normalize(PlainString.From(HtmlEntity.DeEntitize(span.InnerText))).Value;
+                if (text.Length > 0)
+                {
+                    sizeText = text;
+                    break;
+                }
+            }
+
+            FileExtension? extension = null;
+            var extMatch = AttachmentFilenameExtRegex.Match(fileName);
+            if (extMatch.Success
+                && FileExtension.TryFrom(PlainString.From(extMatch.Groups[1].Value.ToLowerInvariant()), out var parsedExt)
+                && Profile.KnownFileExtensions.Contains(parsedExt))
+            {
+                extension = parsedExt;
+            }
+
+            var requiresAuth = Profile.AttachmentAuthUrlSubstrings.Any(f => href.Contains(f.Value, StringComparison.Ordinal));
+            result.Add(new Asset
+            {
+                ProjectId = projectId,
+                FileName = PlainString.From(fileName),
+                Url = !requiresAuth && HttpUrl.TryFrom(PlainString.From(href), out var assetUrl) ? assetUrl : null,
+                RawUrl = NonEmptyString.TryFrom(PlainString.From(href), out var rawUrl) ? rawUrl : null,
+                RequiresAuth = PlainBool.From(requiresAuth),
+                SizeText = sizeText is not null && NonEmptyString.TryFrom(PlainString.From(sizeText), out var st) ? st : null,
+                Extension = extension,
+            });
+        }
+        return result;
     }
 
     private static string ExtractH1(HtmlNode root)

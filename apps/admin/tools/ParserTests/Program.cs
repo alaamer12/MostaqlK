@@ -130,6 +130,7 @@ public static class Program
         // B4 — executor extraction + schema-driven details composition (contract §1/§7 UI-read gates).
         Console.WriteLine("\n--- B4 (executor + schema renderer) ---\n");
         Run(nameof(TestB4ExecutorExtraction), TestB4ExecutorExtraction);
+        Run(nameof(TestNafezlyAttachments), TestNafezlyAttachments);
         Run(nameof(TestB4DetailSchemaRenderer), TestB4DetailSchemaRenderer);
 
         // B3 — typed facet vocabulary on the descriptor + module-side query round-trips (contract §8).
@@ -1709,6 +1710,28 @@ public static class Program
         Check("mostaql capability HasExecutorInfo false", !MostaqlSource.Instance.Capabilities.HasExecutorInfo.Value);
         Check("mostaql RailIconImageName icon_mostaql", MostaqlSource.Instance.RailIconImageName.Value == "icon_mostaql",
             MostaqlSource.Instance.RailIconImageName.Value);
+    }
+
+    /// <summary>
+    /// Nafezly attachments are public CDN links on the project card (thumbnail-nafezly anchors
+    /// → /uploads/projects/ objects) — live-verified anonymous on project 60254. The module-local
+    /// extractor must capture the file name, CDN URL, extension and size chip; pages without the
+    /// widget yield an empty list.
+    /// </summary>
+    private static void TestNafezlyAttachments()
+    {
+        var d = NafezlyDetailParser.Parse(SiteProjectId.From(PlainLong.From(60254)), PlainString.From(LoadNafezlyFixture("detail-attachments.html")));
+        Check("nafezly detail-attachments has 1 attachment", d.Attachments.Count == 1, $"{d.Attachments.Count}");
+        var a = d.Attachments.FirstOrDefault();
+        Check("nafezly attachment filename", a?.FileName.Value == "1797089438.jpg", a?.FileName.Value);
+        Check("nafezly attachment url is public CDN", a?.Url?.Primitive.Value.Contains("cdn.digitaloceanspaces.com/uploads/projects/", StringComparison.Ordinal) == true,
+            a?.Url?.Primitive.Value);
+        Check("nafezly attachment not auth-gated", a is { RequiresAuth.Value: false }, $"{a?.RequiresAuth.Value}");
+        Check("nafezly attachment extension jpg", a?.Extension?.Primitive.Value == "jpg", a?.Extension?.Primitive.Value);
+        Check("nafezly attachment size chip", a?.SizeText?.Value == "0M", a?.SizeText?.Value);
+
+        var none = NafezlyDetailParser.Parse(SiteProjectId.From(PlainLong.From(56540)), PlainString.From(LoadNafezlyFixture("detail-open.html")));
+        Check("nafezly detail-open has no attachments", none.Attachments.Count == 0, $"{none.Attachments.Count}");
     }
 
     /// <summary>
