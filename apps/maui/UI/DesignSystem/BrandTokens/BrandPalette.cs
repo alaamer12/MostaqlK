@@ -158,8 +158,15 @@ public static class BrandPalette
         PaletteChanged?.Invoke();
     }
 
-    private static Color Parse(string hex) =>
-        ColorCache.TryGetValue(hex, out var cached)
-            ? cached
-            : ColorCache[hex] = Color.TryParse(hex, out var parsed) ? parsed : Colors.Transparent;
+    private static Color Parse(string hex)
+    {
+        if (ColorCache.TryGetValue(hex, out var cached))
+        {
+            return cached;
+        }
+
+        var parsed = Color.TryParse(hex, out var color) ? color : Colors.Transparent;
+        ColorCache[hex] = parsed;
+        return parsed;
+    }
 }

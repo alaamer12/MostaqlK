@@ -55,18 +55,20 @@ public sealed class FilterModal : ContentView
     // modal instantiated during window inflation, can happen BEFORE the startup theme is applied,
     // leaving a white card in dark mode. Re-applied on every Open and on a live theme flip (see
     // ApplyTheme / OnThemeChanged).
-    private Border _card = null!;
-    private Label _titleLabel = null!;
-    private Label _noteLabel = null!;
+    private readonly Border _card;
+    private readonly Label _titleLabel;
+    private readonly Label _noteLabel;
+#pragma warning disable S2933 // Assigned by the chrome-builder methods invoked from the constructor; cannot be readonly.
     private AppIcon _closeIcon = null!;
     private Button _clearButton = null!;
     private Button _cancelButton = null!;
+#pragma warning restore S2933
     private readonly List<BoxView> _dividers = [];
 
 
     // Parsed baseline of the stored query: every key the modal does not render passes back untouched.
     private IReadOnlyDictionary<string, IReadOnlyList<string>> _passthrough =
-        new Dictionary<string, IReadOnlyList<string>>();
+        new Dictionary<string, IReadOnlyList<string>>(StringComparer.Ordinal);
 
     // One entry per rendered facet: how to read its current UI state back into the selection / reset it.
     private readonly List<Action<Dictionary<string, IReadOnlyList<string>>>> _collectors = [];
@@ -228,7 +230,8 @@ public sealed class FilterModal : ContentView
         _passthrough = descriptor.ParseFacetSelection(storedQuery)
             .ToDictionary(
                 kvp => kvp.Key.ToString(),
-                kvp => (IReadOnlyList<string>)kvp.Value.Select(v => v.ToString()).ToList());
+                kvp => (IReadOnlyList<string>)kvp.Value.Select(v => v.ToString()).ToList(),
+                StringComparer.Ordinal);
         ApplyTheme();
 
         _facetHost.Children.Clear();
@@ -540,7 +543,7 @@ public sealed class FilterModal : ContentView
                 return;
             }
 
-            var selection = new Dictionary<string, IReadOnlyList<string>>(_passthrough);
+            var selection = new Dictionary<string, IReadOnlyList<string>>(_passthrough, StringComparer.Ordinal);
             foreach (var collect in _collectors)
             {
                 collect(selection);

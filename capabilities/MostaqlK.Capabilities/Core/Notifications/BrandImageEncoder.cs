@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
 using System.IO.Compression;
+using System.Runtime.InteropServices;
 using MostaqlK.Types.Brands;
 using MostaqlK.Types.Primitives;
 
@@ -30,6 +31,7 @@ namespace MostaqlK.Core.Notifications;
 public static class BrandImageEncoder
 {
     /// <summary>An 8-bit sRGB color, alpha always opaque (a toast band has no reason to be translucent).</summary>
+    [StructLayout(LayoutKind.Auto)]
     public readonly record struct Rgb(byte R, byte G, byte B);
 
     private static readonly uint[] CrcTable = BuildCrcTable();

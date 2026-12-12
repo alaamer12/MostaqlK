@@ -50,12 +50,12 @@ public sealed class AnalyticsPersistenceTests : IDisposable
         await AdminSchemaInstaller.InstallAsync(factory);
 
         Assert.Equal(1L, Convert.ToInt64(await ScalarAsync(factory,
-            "SELECT COUNT(*) FROM ingestion_outbox WHERE event_id = 'legacy-event';")));
+            "SELECT COUNT(*) FROM ingestion_outbox WHERE event_id = 'legacy-event';"), System.Globalization.CultureInfo.InvariantCulture));
         Assert.Equal(1L, Convert.ToInt64(await ScalarAsync(factory,
-            "SELECT COUNT(*) FROM ingestion_outbox WHERE event_id = 'snapshot:1';")));
+            "SELECT COUNT(*) FROM ingestion_outbox WHERE event_id = 'snapshot:1';"), System.Globalization.CultureInfo.InvariantCulture));
         Assert.Equal(1L, Convert.ToInt64(await ScalarAsync(factory,
             "SELECT COUNT(*) FROM ingestion_outbox WHERE event_id = 'backfill:project:' || $id;",
-            ("$id", projectId))));
+            ("$id", projectId)), System.Globalization.CultureInfo.InvariantCulture));
         Assert.Equal("Legacy migration synthetic", await ScalarAsync(factory,
             "SELECT title FROM project_snapshots WHERE source_id = 'mostaql' AND site_project_id = 701;"));
 
@@ -73,12 +73,12 @@ public sealed class AnalyticsPersistenceTests : IDisposable
         }
 
         Assert.Equal(0L, Convert.ToInt64(await ScalarAsync(factory,
-            "SELECT COUNT(*) FROM ingestion_outbox WHERE processed_at IS NULL;")));
+            "SELECT COUNT(*) FROM ingestion_outbox WHERE processed_at IS NULL;"), System.Globalization.CultureInfo.InvariantCulture));
         Assert.Equal(1L, Convert.ToInt64(await ScalarAsync(factory,
             """
             SELECT COUNT(*) FROM projection_watermarks
             WHERE source_id = 'mostaql' AND last_sequence = source_sequence AND source_sequence > 0;
-            """)));
+            """), System.Globalization.CultureInfo.InvariantCulture));
     }
 
     [Fact]
@@ -127,9 +127,9 @@ public sealed class AnalyticsPersistenceTests : IDisposable
             transaction.Rollback();
         }
 
-        Assert.Equal(Convert.ToInt64(before), Convert.ToInt64(await ScalarAsync(factory, "SELECT COUNT(*) FROM ingestion_outbox;")));
+        Assert.Equal(Convert.ToInt64(before, System.Globalization.CultureInfo.InvariantCulture), Convert.ToInt64(await ScalarAsync(factory, "SELECT COUNT(*) FROM ingestion_outbox;"), System.Globalization.CultureInfo.InvariantCulture));
         Assert.Equal(0L, Convert.ToInt64(await ScalarAsync(factory,
-            "SELECT COUNT(*) FROM project_snapshots WHERE content_hash = 'rolled-back';")));
+            "SELECT COUNT(*) FROM project_snapshots WHERE content_hash = 'rolled-back';"), System.Globalization.CultureInfo.InvariantCulture));
     }
 
     [Fact]
@@ -213,7 +213,7 @@ public sealed class AnalyticsPersistenceTests : IDisposable
         Assert.Equal(0L, third.Value.ProjectedProjects.Value);
         Assert.Equal(0L, third.Value.ProjectedObservations.Value);
         Assert.Equal(0L, Convert.ToInt64(await ScalarAsync(factory,
-            "SELECT COUNT(*) FROM ingestion_outbox WHERE processed_at IS NULL;")));
+            "SELECT COUNT(*) FROM ingestion_outbox WHERE processed_at IS NULL;"), System.Globalization.CultureInfo.InvariantCulture));
     }
 
     private static async Task DowngradeOutboxShapeAsync(SqliteConnectionFactory factory)

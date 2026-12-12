@@ -1,4 +1,4 @@
-using System.Text;
+﻿using System.Text;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using HtmlAgilityPack;
@@ -34,7 +34,7 @@ public sealed record NafezlyJobPosting(
 /// </summary>
 public static class NafezlyJsonLd
 {
-    private static readonly Regex Whitespace = new(@"\s+", RegexOptions.Compiled);
+    private static readonly Regex Whitespace = new(@"\s+", RegexOptions.Compiled, TimeSpan.FromSeconds(1));
 
     /// <summary>
     /// Finds the first <c>application/ld+json</c> script describing a <c>JobPosting</c> (handling both
@@ -43,10 +43,9 @@ public static class NafezlyJsonLd
     /// </summary>
     public static NafezlyJobPosting Extract(HtmlNode root)
     {
-        foreach (var script in root.SelectNodes("//script[@type='application/ld+json']")
-                     ?? Enumerable.Empty<HtmlNode>())
+        foreach (var raw in (root.SelectNodes("//script[@type='application/ld+json']")
+                     ?? Enumerable.Empty<HtmlNode>()).Select(script => script.InnerText))
         {
-            var raw = script.InnerText;
             if (string.IsNullOrWhiteSpace(raw) || !raw.Contains("JobPosting", StringComparison.Ordinal))
             {
                 continue;
@@ -251,7 +250,7 @@ public static class NafezlyJsonLd
     private static NonNegativeInt? ParseNonNegativeInt(string? text)
     {
         var ascii = HtmlStructureEngine.ToAsciiDigits(PlainString.From(Normalize(text))).Value;
-        return int.TryParse(ascii, out var value) && NonNegativeInt.TryFrom(PlainInt.From(value), out var nonNegative)
+        return int.TryParse(ascii, System.Globalization.CultureInfo.InvariantCulture, out var value) && NonNegativeInt.TryFrom(PlainInt.From(value), out var nonNegative)
             ? nonNegative
             : null;
     }
@@ -292,9 +291,9 @@ public static class NafezlyJsonLd
         }
 
         var normalized = text.Replace("\r\n", "\n").Replace('\r', '\n');
-        normalized = Regex.Replace(normalized, @"[ \t]+", " ");
-        normalized = Regex.Replace(normalized, @"[ ]*\n[ ]*", "\n");
-        normalized = Regex.Replace(normalized, @"\n{3,}", "\n\n");
+        normalized = Regex.Replace(normalized, @"[ \t]+", " ", RegexOptions.None, TimeSpan.FromSeconds(1));
+        normalized = Regex.Replace(normalized, @"[ ]*\n[ ]*", "\n", RegexOptions.None, TimeSpan.FromSeconds(1));
+        normalized = Regex.Replace(normalized, @"\n{3,}", "\n\n", RegexOptions.None, TimeSpan.FromSeconds(1));
         return normalized.Trim();
     }
 }

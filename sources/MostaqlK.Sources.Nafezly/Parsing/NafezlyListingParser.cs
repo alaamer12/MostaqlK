@@ -1,4 +1,4 @@
-using System.Text.RegularExpressions;
+﻿using System.Text.RegularExpressions;
 using HtmlAgilityPack;
 using MostaqlK.Core.Formatting;
 using MostaqlK.Core.Parsing;
@@ -32,7 +32,7 @@ public static class NafezlyListingParser
     internal static IReadOnlyList<NonEmptyString> StateVocabulary => NafezlyStates.All;
 
     private static readonly Regex ProjectIdRegex =
-        new(S.ProjectIdUrlPattern.Value, RegexOptions.Compiled);
+        new(S.ProjectIdUrlPattern.Value, RegexOptions.Compiled, TimeSpan.FromSeconds(1));
 
     public static IReadOnlyList<ProjectSummary> Parse(PlainString html)
     {
@@ -110,7 +110,6 @@ public static class NafezlyListingParser
 
         // Meta-column facts, each located by its FontAwesome icon and read from the wrapping text span.
         var budget = MetaIconText(row, "fa-usd-circle");
-        var duration = MetaIconText(row, "fa-business-time");
         var proposals = MetaIconText(row, "fa-ballot");
         var publish = MetaIconText(row, "fa-clock");
         var status = MetaIconText(row, "fa-check-circle");
@@ -212,13 +211,13 @@ public static class NafezlyListingParser
         }
 
         var match = ProjectIdRegex.Match(url);
-        if (match.Success && long.TryParse(match.Groups[1].Value, out var matchedId))
+        if (match.Success && long.TryParse(match.Groups[1].Value, System.Globalization.CultureInfo.InvariantCulture, out var matchedId))
         {
             return matchedId;
         }
 
-        var firstSegment = url.TrimEnd('/').Split('/', '-').FirstOrDefault(s => s.Length > 0 && s.All(char.IsDigit));
-        return firstSegment is not null && long.TryParse(firstSegment, out var id) ? id : 0;
+        var firstSegment = url.TrimEnd('/').Split(new[] { '/', '-' }, StringSplitOptions.None).FirstOrDefault(s => s.Length > 0 && s.All(char.IsDigit));
+        return firstSegment is not null && long.TryParse(firstSegment, System.Globalization.CultureInfo.InvariantCulture, out var id) ? id : 0;
     }
 
     /// <summary>

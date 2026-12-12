@@ -60,7 +60,7 @@ public sealed class SourceRedirectTests
         var handler = new StubHandler((request, _) =>
         {
             requests.Add(Snapshot(request));
-            if (request.RequestUri?.AbsolutePath == "/final")
+            if (string.Equals(request.RequestUri?.AbsolutePath, "/final", StringComparison.Ordinal))
             {
                 return Task.FromResult(OkResponse("safe response"));
             }
@@ -201,7 +201,7 @@ public sealed class SourceRedirectTests
     {
         var readiness = new SourceReadiness();
         readiness.Initialize(() => Task.CompletedTask);
-        if (source == "mostaql")
+        if (string.Equals(source, "mostaql", StringComparison.Ordinal))
         {
             var fetcher = new MostaqlFetcher(factory, jars, readiness);
             return new FetcherHarness(async (url, ct) =>
@@ -211,7 +211,7 @@ public sealed class SourceRedirectTests
             }, fetcher);
         }
 
-        if (source == "nafezly")
+        if (string.Equals(source, "nafezly", StringComparison.Ordinal))
         {
             var nafezly = new NafezlyFetcher(factory, jars, readiness);
             return new FetcherHarness(async (url, ct) =>

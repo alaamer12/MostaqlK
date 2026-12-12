@@ -37,7 +37,7 @@ public sealed class MostaqlDiscovery : ISourceDiscovery
         CancellationToken cancellationToken = default)
     {
         var url = MostaqlSource.Instance.BuildListingUrl(queryParams);
-        var htmlResult = await _fetcher.GetStringAsync(url, cancellationToken);
+        var htmlResult = await _fetcher.GetStringAsync(url, cancellationToken).ConfigureAwait(false);
         if (htmlResult.IsError.Value)
         {
             return Result<IReadOnlyList<ProjectSummary>>.Err(htmlResult.Error);
@@ -86,7 +86,7 @@ public sealed class MostaqlEnrichment : ISourceEnrichment
         CancellationToken cancellationToken = default)
     {
         var url = MostaqlSource.Instance.BuildProjectUrl(projectId.ProjectId);
-        var htmlResult = await _fetcher.GetStringAsync(HttpUrl.From(url.Primitive), cancellationToken);
+        var htmlResult = await _fetcher.GetStringAsync(HttpUrl.From(url.Primitive), cancellationToken).ConfigureAwait(false);
         if (htmlResult.IsError.Value)
         {
             return Result<ProjectDetails>.Err(htmlResult.Error);

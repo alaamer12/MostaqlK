@@ -1,4 +1,4 @@
-using System.Text.Json.Serialization;
+﻿using System.Text.Json.Serialization;
 using System.Text.RegularExpressions;
 using MostaqlK.Types.Primitives;
 
@@ -11,7 +11,7 @@ namespace MostaqlK.Types.Brands;
 [JsonConverter(typeof(CurrencyIsoJsonConverter))]
 public readonly partial record struct CurrencyIso
 {
-    [GeneratedRegex(@"^[A-Z]{3}$", RegexOptions.CultureInvariant)]
+    [GeneratedRegex(@"^[A-Z]{3}$", RegexOptions.CultureInvariant, 1000)]
     private static partial Regex IsoPattern();
 
     private static readonly NonEmptyString BrandLabel = NonEmptyString.From(PlainString.From("ISO-4217 currency code"));

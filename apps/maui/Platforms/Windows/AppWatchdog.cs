@@ -1,9 +1,15 @@
-using System.Diagnostics;
+﻿using System.Diagnostics;
 using System.Runtime.InteropServices;
 using MostaqlK.Core.Diagnostics;
 using MostaqlK.Core.Platform;
 using MostaqlK.Types.Brands;
 using MostaqlK.Types.Primitives;
+
+
+// S2486: every catch in this file is an intentionally empty best-effort path on the crash /
+// watchdog / native-forwarding route - logging or rethrowing here could recurse into the very
+// failure path being handled. The inline comments document each site.
+#pragma warning disable S2486, EPC12 // EPC12: crash paths log only ex.Message on purpose - touching the full exception can recurse into the failure being handled.
 
 namespace MostaqlK.Platforms.Windows;
 
@@ -154,7 +160,10 @@ internal static class AppWatchdog
         {
             if (owns)
             {
-                try { mutex.ReleaseMutex(); } catch { }
+                try { mutex.ReleaseMutex(); } catch 
+ {
+     // Best-effort path: a failure here must never mask the primary outcome or fault the host.
+ }
             }
         }
     }
@@ -170,7 +179,7 @@ internal static class AppWatchdog
             var cleanExit = watched.CleanExitSignaled;
             var shuttingDown = IsSystemShuttingDown();
             var exitName = watched.ExitCode is int code ? NativeExceptionPolicy.NameFor(unchecked((uint)code)).Value : "<unknown>";
-            Log($"app pid={pid} exited: code={exitName}, cleanExit={cleanExit}, uptime={watched.Uptime?.ToString(@"d\.hh\:mm\:ss") ?? "<unknown>"}, systemShuttingDown={shuttingDown}");
+            Log($"app pid={pid} exited: code={exitName}, cleanExit={cleanExit}, uptime={watched.Uptime?.ToString(@"d\.hh\:mm\:ss", System.Globalization.CultureInfo.InvariantCulture) ?? "<unknown>"}, systemShuttingDown={shuttingDown}");
 
             var decision = WatchdogPolicy.Decide(PlainBool.From(cleanExit), PlainBool.From(shuttingDown), restarts, UtcTimestamp.Now());
             if (decision != WatchdogDecision.Relaunch)
@@ -250,7 +259,10 @@ internal static class AppWatchdog
         using (process)
         {
             DateTime? startedAt = null;
-            try { startedAt = process?.StartTime; } catch { }
+            try { startedAt = process?.StartTime; } catch 
+ {
+     // Best-effort path: a failure here must never mask the primary outcome or fault the host.
+ }
 
             // A freshly relaunched child needs a moment to reach Main and create its event.
             EventWaitHandle? cleanEvent = null;
@@ -280,7 +292,10 @@ internal static class AppWatchdog
                 process?.WaitForExit();
 
                 int? exitCode = null;
-                try { exitCode = process?.ExitCode; } catch { }
+                try { exitCode = process?.ExitCode; } catch 
+ {
+     // Best-effort path: a failure here must never mask the primary outcome or fault the host.
+ }
 
                 TimeSpan? uptime = null;
                 try
@@ -290,10 +305,16 @@ internal static class AppWatchdog
                         uptime = process.ExitTime - s;
                     }
                 }
-                catch { }
+                catch 
+                {
+                    // Best-effort path: a failure here must never mask the primary outcome or fault the host.
+                }
 
                 var clean = false;
-                try { clean = cleanEvent?.WaitOne(0) == true; } catch { }
+                try { clean = cleanEvent?.WaitOne(0) == true; } catch 
+ {
+     // Best-effort path: a failure here must never mask the primary outcome or fault the host.
+ }
 
                 return new WatchResult(exitCode, clean, uptime);
             }
@@ -424,13 +445,13 @@ internal static class AppWatchdog
         }
     }
 
-    private static readonly object LogLock = new();
+    private static readonly Lock LogLock = new();
 
     private static void Log(string message)
     {
         try
         {
-            var line = $"[{DateTime.Now:yyyy-MM-dd HH:mm:ss.fff}] [pid {Environment.ProcessId}] {message}{Environment.NewLine}";
+            var line = $"[{DateTimeOffset.Now:yyyy-MM-dd HH:mm:ss.fff}] [pid {Environment.ProcessId}] {message}{Environment.NewLine}";
             lock (LogLock)
             {
                 File.AppendAllText(Path.Combine(MostaqlK.Core.Platform.AppPaths.LogsDirectory, "watchdog.log"), line);

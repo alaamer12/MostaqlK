@@ -38,7 +38,7 @@ public sealed class PlatformEnablementConcurrencyTests
 
     private sealed class SlowSettingsRepository : ISettingsRepository
     {
-        private readonly object _gate = new();
+        private readonly Lock _gate = new();
         private readonly Dictionary<string, object> _global = new(StringComparer.Ordinal);
         private readonly Dictionary<string, Dictionary<string, object>> _sources = new(StringComparer.Ordinal);
 

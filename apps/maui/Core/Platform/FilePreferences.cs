@@ -19,10 +19,10 @@ namespace MostaqlK.Core.Platform;
 public sealed class FilePreferences : IPreferences
 {
     private static FilePreferences? _defaultInstance;
-    private static readonly object StaticLock = new();
+    private static readonly Lock StaticLock = new();
 
     private readonly string _filePath;
-    private readonly object _syncLock = new();
+    private readonly Lock _syncLock = new();
     private Dictionary<string, Dictionary<string, object?>> _containers = new(StringComparer.Ordinal);
     private bool _loaded;
     private bool _loadFailed;
@@ -83,6 +83,7 @@ public sealed class FilePreferences : IPreferences
 
         try
         {
+#pragma warning disable S3011 // Deliberate compatibility shim: reaches into MAUI Preferences' private backing store, guarded by null checks and a verified fallback path.
             var setDefaultMethod = typeof(Preferences).GetMethod(
                 "SetDefault",
                 BindingFlags.NonPublic | BindingFlags.Public | BindingFlags.Static);
@@ -100,6 +101,7 @@ public sealed class FilePreferences : IPreferences
                 field?.SetValue(null, instance);
             }
         }
+#pragma warning restore S3011
         catch
         {
             // Verified below; a hard failure here degrades to the fallback store, which must be reported.
@@ -124,11 +126,13 @@ public sealed class FilePreferences : IPreferences
     {
         try
         {
+#pragma warning disable S3011 // Same deliberate shim as above: reflection is the only way to observe MAUI's installed default without constructing its fallback.
             var field = typeof(Preferences).GetField("defaultImplementation", BindingFlags.NonPublic | BindingFlags.Static)
                      ?? typeof(Preferences).GetField("s_defaultImplementation", BindingFlags.NonPublic | BindingFlags.Static)
                      ?? typeof(Preferences).GetField("_defaultImplementation", BindingFlags.NonPublic | BindingFlags.Static);
 
             return field?.GetValue(null) as IPreferences;
+#pragma warning restore S3011
         }
         catch
         {
@@ -399,7 +403,14 @@ public sealed class FilePreferences : IPreferences
         {
             if (tempFilePath is not null)
             {
-                try { File.Delete(tempFilePath); } catch { }
+                try
+                {
+                    File.Delete(tempFilePath);
+                }
+                catch
+                {
+                    // Best-effort path: a failure here must never mask the primary outcome or fault the host.
+                }
             }
         }
     }

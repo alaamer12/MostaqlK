@@ -56,9 +56,9 @@ public partial class SettingsShapesPage : ContentPage
         IReadOnlyList<SettingsPlatformSwitchItem>? Platforms = null);
 
     /// <summary>One shape section: the mockup's sticky head plus its variant cells.</summary>
-    private sealed record Section(
+    private sealed record ShapeSpec(
         string Shape,
-        string Eyebrow,
+        string EyebrowText,
         string TitleAr,
         string? HintAr,
         bool UseGrid,
@@ -97,7 +97,7 @@ public partial class SettingsShapesPage : ContentPage
     /// nothing here is a production setting (the production inventory is
     /// <c>SettingsCatalog.Builtin</c>) except the composed cookie override below.
     /// </summary>
-    private static IReadOnlyList<Section> Sections()
+    private static IReadOnlyList<ShapeSpec> Sections()
     {
         var overriddenCookie = ComposedCookieRow();
 
@@ -338,7 +338,7 @@ public partial class SettingsShapesPage : ContentPage
     private static SettingsDescriptor ComposedCookieRow()
     {
         var composed = SettingsCatalog.Compose(NafezlySource.Instance, [new CookieLabelOverride()]);
-        return composed.Descriptors.FirstOrDefault(d => d.Key.AsPlain().Value == "session-cookie")
+        return composed.Descriptors.FirstOrDefault(d => string.Equals(d.Key.AsPlain().Value, "session-cookie", StringComparison.Ordinal))
             ?? Cookie("session-cookie", "ارفع ملف ال cookies الخاص بك لموقع نفذلي");
     }
 
@@ -518,14 +518,14 @@ public partial class SettingsShapesPage : ContentPage
         },
     };
 
-    private static View SectionHead(Section section)
+    private static View SectionHead(ShapeSpec section)
     {
         var head = new HorizontalStackLayout
         {
             Spacing = 8,
             Children =
             {
-                Eyebrow(section.Eyebrow),
+                Eyebrow(section.EyebrowText),
                 new Label
                 {
                     Text = section.TitleAr,

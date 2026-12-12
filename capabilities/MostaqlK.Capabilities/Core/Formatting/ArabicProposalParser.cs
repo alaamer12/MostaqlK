@@ -1,4 +1,4 @@
-using System.Globalization;
+﻿using System.Globalization;
 using System.Text.RegularExpressions;
 using MostaqlK.Core.Utilities;
 using MostaqlK.Types.Brands;
@@ -12,7 +12,7 @@ namespace MostaqlK.Core.Formatting;
 /// </summary>
 public static class ArabicProposalParser
 {
-    private static readonly Regex DigitRegex = new(@"\d+", RegexOptions.Compiled);
+    private static readonly Regex DigitRegex = new(@"\d+", RegexOptions.Compiled, TimeSpan.FromSeconds(1));
 
     /// <summary>
     /// Formats a proposal count into canonical Arabic wording:
@@ -63,7 +63,7 @@ public static class ArabicProposalParser
         }
 
         // 2. Check for singular/dual words
-        if (normalizedText.Contains("عرض واحد") || normalizedText == "عرض")
+        if (normalizedText.Contains("عرض واحد") || string.Equals(normalizedText, "عرض", StringComparison.Ordinal))
         {
             return (ProposalCount.From(PlainInt.From(1)), plainText);
         }
@@ -75,7 +75,7 @@ public static class ArabicProposalParser
 
         // 3. Extract digits for cases like "5 عروض" or "10 عرض"
         Match match = DigitRegex.Match(asciiText);
-        if (match.Success && int.TryParse(match.Value, out int number))
+        if (match.Success && int.TryParse(match.Value, System.Globalization.CultureInfo.InvariantCulture, out int number))
         {
             return (ProposalCount.From(PlainInt.From(Math.Max(0, number))), plainText);
         }

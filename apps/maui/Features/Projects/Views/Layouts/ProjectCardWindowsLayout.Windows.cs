@@ -30,9 +30,11 @@ public partial class ProjectCardWindowsLayout
         {
             ProtectedCursorProperty?.SetValue(element, hand ? HandCursor : null);
         }
-        catch (Exception)
+        catch (Exception ex)
         {
             // Cursor shape is a nicety — never surface as a crash.
+            MostaqlK.Services.Diagnostics.InteractionLogger.Fault(
+                MostaqlK.Types.Primitives.PlainString.From("ProjectCard.SetHandCursor"), ex);
         }
     }
 }

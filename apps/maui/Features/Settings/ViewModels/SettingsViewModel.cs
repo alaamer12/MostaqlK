@@ -285,7 +285,7 @@ public sealed partial class SettingsViewModel : ObservableObject
         return d.DefaultFrom switch
         {
             DefaultFact.RequestsPerMinute => ActiveDescriptor?.DefaultRequestsPerMinute.Primitive.Value ?? fallback,
-            _ => int.TryParse(d.DefaultLiteral?.Value, out var parsed) ? parsed : fallback,
+            _ => int.TryParse(d.DefaultLiteral?.Value, System.Globalization.CultureInfo.InvariantCulture, out var parsed) ? parsed : fallback,
         };
     }
 
@@ -317,7 +317,7 @@ public sealed partial class SettingsViewModel : ObservableObject
 
         _rowsByKey.Clear();
         Groups = _composed.Descriptors
-            .GroupBy(d => d.Section.Value)
+            .GroupBy(d => d.Section.Value, StringComparer.Ordinal)
             .Select(group =>
             {
                 // A section's Arabic caption is data too: the module that invents a section
@@ -359,7 +359,7 @@ public sealed partial class SettingsViewModel : ObservableObject
         {
             // Position facts, decided here rather than guessed by the renderer.
             ShowTopDivider = d.Shape != SettingsShape.SectionHeader && !isFirstInSection,
-            LastScanAt = d.CommandName?.Value == "last-scan" ? _globalStatus.LastScanCompletedAt?.Primitive.Value : null,
+            LastScanAt = string.Equals(d.CommandName?.Value, "last-scan", StringComparison.Ordinal) ? _globalStatus.LastScanCompletedAt?.Primitive.Value : null,
             // The platform switcher's lines are enumerated from the registry here, so the renderer
             // never asks which platforms exist and a new source appears without touching shared code.
             PlatformItems = d.Shape == SettingsShape.PlatformSwitches ? BuildPlatformSwitchItems() : [],
@@ -546,7 +546,7 @@ public sealed partial class SettingsViewModel : ObservableObject
     private static int ToInt(object? value, int fallback) => value switch
     {
         int i => i,
-        string s when int.TryParse(s, out var parsed) => parsed,
+        string s when int.TryParse(s, System.Globalization.CultureInfo.InvariantCulture, out var parsed) => parsed,
         _ => fallback,
     };
 
@@ -559,14 +559,14 @@ public sealed partial class SettingsViewModel : ObservableObject
 
     private System.Windows.Input.ICommand? RowCommandOf(SettingsDescriptor d) => d.Shape switch
     {
-        SettingsShape.ActionButton when d.CommandName?.Value == "Save" => SaveCommand,
+        SettingsShape.ActionButton when string.Equals(d.CommandName?.Value, "Save", StringComparison.Ordinal) => SaveCommand,
         SettingsShape.CookieEditor => UploadSessionCookieCommand,
         _ => null,
     };
 
     private string? RowValueTextOf(SettingsDescriptor d) => d.Shape switch
     {
-        SettingsShape.ReadOnlyStat when d.Key.AsPlain().Value == "archive" => ArchiveCountText,
+        SettingsShape.ReadOnlyStat when string.Equals(d.Key.AsPlain().Value, "archive", StringComparison.Ordinal) => ArchiveCountText,
         SettingsShape.CookieEditor => SessionCookieStatusText,
         _ => null,
     };
@@ -801,7 +801,6 @@ public sealed partial class SettingsViewModel : ObservableObject
             }
 
             var count = saveResult.Value.Value;
-
             IsCookieSuccess = true;
             CookieFeedbackText = $"تم حفظ {count} كوكيز مُشفّرة بنجاح.";
             ClearValidationError();
@@ -842,7 +841,15 @@ public sealed partial class SettingsViewModel : ObservableObject
             }
         }
 
-        await ActiveCookieStore.ClearAsync();
+        var clearResult = await ActiveCookieStore.ClearAsync();
+        if (clearResult.IsError.Value)
+        {
+            IsCookieError = true;
+            CookieFeedbackText = "تعذّر مسح بيانات الجلسة.";
+            SetValidationError("تعذّر مسح بيانات الجلسة.");
+            return;
+        }
+
         IsCookieSuccess = false;
         IsCookieError = false;
         CookieFeedbackText = string.Empty;
@@ -887,8 +894,6 @@ public sealed partial class SettingsViewModel : ObservableObject
                 SetValidationError("تعذّر قراءة كوكي صالح من النص المدخل.");
                 return;
             }
-
-            var count = saveResult.Value.Value;
 
             IsCookieSuccess = true;
             SessionCookieInput = string.Empty;
@@ -1297,7 +1302,7 @@ public sealed partial class SettingsViewModel : ObservableObject
     private bool TryValidate(SettingKey key, int value)
     {
         var descriptor = DescriptorOf(key);
-        var error = descriptor is null ? null : SettingsValidator.Validate(descriptor, PlainString.From(value.ToString()));
+        var error = descriptor is null ? null : SettingsValidator.Validate(descriptor, PlainString.From(value.ToString(System.Globalization.CultureInfo.InvariantCulture)));
 
         if (error is { } message)
         {
@@ -1326,7 +1331,7 @@ public sealed partial class SettingsViewModel : ObservableObject
     [TraceInteraction("SaveCommand")]
     [MostaqlK.Core.ErrorOutcome(MostaqlK.Core.ErrorOutcome.Handled, Label = "SaveCommand surfaces persistence failure in ValidationMessage")]
     [RelayCommand]
-    public Task SaveAsync()
+    public async Task SaveAsync()
     {
         using var _ = TraceScope.Begin(PlainString.From("SaveCommand"));
         try
@@ -1335,14 +1340,13 @@ public sealed partial class SettingsViewModel : ObservableObject
             // last-wins queue (v3 frame decoupling: keystroke-rate edits never block-write the
             // settings store on the UI thread). Save = confirm nothing is pending: drain the
             // queue so the click guarantees durability before any teardown.
-            return DeferredPreferences.FlushAsync();
+            await DeferredPreferences.FlushAsync();
         }
         catch (Exception ex)
         {
             _.MarkFaulted(ex);
             ValidationMessage = "تعذر حفظ الإعدادات. لم يتم استبدال ملف الإعدادات؛ راجع سجل الأحداث ثم أعد المحاولة.";
             HasValidationError = true;
-            return Task.CompletedTask;
         }
     }
 }

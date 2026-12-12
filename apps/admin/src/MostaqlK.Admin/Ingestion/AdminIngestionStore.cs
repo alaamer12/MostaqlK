@@ -1,4 +1,4 @@
-using System.Globalization;
+﻿using System.Globalization;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
@@ -220,7 +220,7 @@ public sealed class AdminIngestionStore
         var reopened = 0;
         var driftLineages = new List<FieldLineage>();
         using var connection = OpenConnection();
-        using var transaction = connection.BeginTransaction();
+        using var transaction = (SqliteTransaction)await connection.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
 
         if (discoveryFencingToken is { } fenceToken)
         {
@@ -473,11 +473,13 @@ public sealed class AdminIngestionStore
             return claimed;
         }
 
+        var reopenedIsNull = await stateReader.IsDBNullAsync(1, cancellationToken).ConfigureAwait(false);
+        var statusIsNull = await stateReader.IsDBNullAsync(2, cancellationToken).ConfigureAwait(false);
         return claimed with
         {
             FirstObservedAtUtc = UtcTimestamp.From(UtcInstant.From(ParseDate(stateReader.GetString(0)))),
-            ReopenedAtUtc = stateReader.IsDBNull(1) ? null : UtcTimestamp.From(UtcInstant.From(ParseDate(stateReader.GetString(1)))),
-            CurrentStatus = stateReader.IsDBNull(2)
+            ReopenedAtUtc = reopenedIsNull ? null : UtcTimestamp.From(UtcInstant.From(ParseDate(stateReader.GetString(1)))),
+            CurrentStatus = statusIsNull
                 ? null
                 : (NonEmptyString.TryFrom(PlainString.From(stateReader.GetString(2)), out var status) ? status : null),
             CurrentProposalCount = ProposalCount.From(PlainInt.From(Math.Max(0, stateReader.GetInt32(3)))),
@@ -502,7 +504,7 @@ public sealed class AdminIngestionStore
             """;
         command.Parameters.AddWithValue("@source", source.ToString());
         command.Parameters.AddWithValue("@now", CanonicalTimestamp.FormatUtc(nowUtc.Primitive));
-        return NonNegativeInt.From(PlainInt.From(Math.Max(0, Convert.ToInt32(await command.ExecuteScalarAsync(cancellationToken)))));
+        return NonNegativeInt.From(PlainInt.From(Math.Max(0, Convert.ToInt32(await command.ExecuteScalarAsync(cancellationToken), System.Globalization.CultureInfo.InvariantCulture))));
     }
 
     public async Task<IReadOnlySet<WorkLane>> GetDueLifecycleLanesAsync(
@@ -546,7 +548,7 @@ public sealed class AdminIngestionStore
     {
         var now = DateTimeOffset.UtcNow;
         using var connection = OpenConnection();
-        using var transaction = connection.BeginTransaction();
+        using var transaction = (SqliteTransaction)await connection.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
         using var select = connection.CreateCommand();
         select.Transaction = transaction;
         select.CommandText = """
@@ -630,7 +632,7 @@ public sealed class AdminIngestionStore
     {
         var now = DateTimeOffset.UtcNow;
         using var connection = OpenConnection();
-        using var transaction = connection.BeginTransaction();
+        using var transaction = (SqliteTransaction)await connection.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
         if (!await GuardLeaseAsync(connection, transaction, lease, now, cancellationToken))
         {
             return new CommitOutcome(Fenced: PlainBool.True, EnrichmentFailed: PlainBool.False);
@@ -747,7 +749,7 @@ public sealed class AdminIngestionStore
     {
         var now = DateTimeOffset.UtcNow;
         using var connection = OpenConnection();
-        using var transaction = connection.BeginTransaction();
+        using var transaction = (SqliteTransaction)await connection.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
         if (!await GuardLeaseAsync(connection, transaction, lease, now, cancellationToken))
         {
             return PlainBool.False;
@@ -898,7 +900,7 @@ public sealed class AdminIngestionStore
     {
         var now = DateTimeOffset.UtcNow;
         using var connection = OpenConnection();
-        using var transaction = connection.BeginTransaction();
+        using var transaction = (SqliteTransaction)await connection.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
         if (!await GuardLeaseAsync(connection, transaction, lease, now, cancellationToken))
         {
             return;
@@ -961,18 +963,22 @@ public sealed class AdminIngestionStore
         await using var reader = await command.ExecuteReaderAsync(cancellationToken);
         while (await reader.ReadAsync(cancellationToken))
         {
-            FailureCode? lastError = !reader.IsDBNull(3)
+            var lastErrorIsNull = await reader.IsDBNullAsync(3, cancellationToken).ConfigureAwait(false);
+            var lastSuccessIsNull = await reader.IsDBNullAsync(1, cancellationToken).ConfigureAwait(false);
+            var lastAttemptIsNull = await reader.IsDBNullAsync(2, cancellationToken).ConfigureAwait(false);
+            var completedAtIsNull = await reader.IsDBNullAsync(6, cancellationToken).ConfigureAwait(false);
+            FailureCode? lastError = !lastErrorIsNull
                 && FailureCode.TryFrom(PlainString.From(reader.GetString(3)), out var parsedCode)
                 ? parsedCode
                 : null;
             snapshots.Add(new SourceOperationalSnapshot(
                 SourceId.From(PlainString.From(reader.GetString(0))),
-                reader.IsDBNull(1) ? null : UtcTimestamp.From(UtcInstant.From(ParseDate(reader.GetString(1)))),
-                reader.IsDBNull(2) ? null : UtcTimestamp.From(UtcInstant.From(ParseDate(reader.GetString(2)))),
+                lastSuccessIsNull ? null : UtcTimestamp.From(UtcInstant.From(ParseDate(reader.GetString(1)))),
+                lastAttemptIsNull ? null : UtcTimestamp.From(UtcInstant.From(ParseDate(reader.GetString(2)))),
                 lastError,
                 AuthModeExtensions.ParseOrDefault(PlainString.From(reader.GetString(4))),
                 NonNegativeDouble.From(PlainDouble.From(Math.Max(0.0, reader.GetDouble(5)))),
-                reader.IsDBNull(6) ? null : UtcTimestamp.From(UtcInstant.From(ParseDate(reader.GetString(6)))),
+                completedAtIsNull ? null : UtcTimestamp.From(UtcInstant.From(ParseDate(reader.GetString(6)))),
                 NonNegativeInt.From(PlainInt.From(Math.Max(0, reader.GetInt32(7))))));
         }
 
@@ -1026,7 +1032,7 @@ public sealed class AdminIngestionStore
         var now = DateTimeOffset.UtcNow;
         var sourceWire = source?.ToString();
         using var connection = OpenConnection();
-        using var transaction = connection.BeginTransaction();
+        using var transaction = (SqliteTransaction)await connection.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
         using var active = connection.CreateCommand();
         active.Transaction = transaction;
         active.CommandText = """
@@ -1079,7 +1085,7 @@ public sealed class AdminIngestionStore
         var sourceWire = source?.ToString();
         var jobIdWire = hangfireJobId?.Value;
         using var connection = OpenConnection();
-        using var transaction = connection.BeginTransaction();
+        using var transaction = (SqliteTransaction)await connection.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
         using var insert = connection.CreateCommand();
         insert.Transaction = transaction;
         insert.CommandText = """
@@ -1232,12 +1238,14 @@ public sealed class AdminIngestionStore
                     command.Parameters.AddWithValue(name, chunk[index].ProjectId.Primitive.Value);
                 }
 
+#pragma warning disable S2077 // SQL interpolation splices only generated placeholders, column lists, or constant identifiers; every value stays a bound parameter.
                 command.CommandText = $"""
                     SELECT site_project_id FROM admin_work_items
                     WHERE source_id = @source
                       AND status IN ('pending', 'retryable', 'processing')
                       AND site_project_id IN ({string.Join(',', parameters)});
                     """;
+#pragma warning restore S2077
                 command.Parameters.AddWithValue("@source", sourceGroup.Key.ToString());
                 await using var reader = await command.ExecuteReaderAsync(cancellationToken);
                 while (await reader.ReadAsync(cancellationToken))

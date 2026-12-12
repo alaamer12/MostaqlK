@@ -256,7 +256,7 @@ public sealed class IngestionTests
         {
             var lane = scheduler.SelectLane(lanes, UtcTimestamp.Now());
             Assert.NotNull(lane);
-            selected.Add(lane!.Value);
+            selected.Add(lane.Value);
         }
 
         Assert.Equal(6, selected.Count(lane => lane == WorkLane.Discovery));
@@ -270,7 +270,7 @@ public sealed class IngestionTests
         {
             var lane = hotAndCold.SelectLane(sparseLanes, UtcTimestamp.Now());
             Assert.NotNull(lane);
-            sparse.Add(lane!.Value);
+            sparse.Add(lane.Value);
         }
 
         Assert.Contains(WorkLane.Cold, sparse);
@@ -357,7 +357,7 @@ public sealed class IngestionTests
         Assert.Equal(first.Value.OperationId, second.Value.OperationId);
         Assert.Single(fixture.Jobs.Created);
         Assert.Equal(nameof(MostaqlK.Admin.Jobs.PipelineJobs.PipelineDispatcher), fixture.Jobs.Created[0].Method.Name);
-        Assert.Contains(first.Value.OperationId.Primitive.Value, fixture.Jobs.Created[0].Args.OfType<string>());
+        Assert.Contains(first.Value.OperationId.Primitive.Value, fixture.Jobs.Created[0].Args.OfType<string>(), StringComparer.Ordinal);
 
         var status = await fixture.Coordinator.GetStatusAsync(CancellationToken.None);
         Assert.True(status.IsOk.Value);
@@ -368,13 +368,15 @@ public sealed class IngestionTests
         Assert.All(status.Value.Sources, item => Assert.InRange(item.RequestsPerMinute.Value, 1.0, 28.0));
         Assert.Contains(status.Value.Sources, item => item.Source == source && item.Enabled.Value);
 
-        await fixture.Coordinator.SetRunningAsync(PlainBool.False, CancellationToken.None);
+        var stopped = await fixture.Coordinator.SetRunningAsync(PlainBool.False, CancellationToken.None);
+        Assert.True(stopped.IsOk.Value);
         Assert.False(fixture.Settings.GetGlobal(SettingsKeys.IsPollingActive, true));
         Assert.False(fixture.Signal.IsAcceptingWork.Value);
         var paused = await fixture.Coordinator.GetStatusAsync(CancellationToken.None);
         Assert.False(paused.Value.IsRunning.Value);
 
-        await fixture.Coordinator.SetRunningAsync(PlainBool.True, CancellationToken.None);
+        var resumed = await fixture.Coordinator.SetRunningAsync(PlainBool.True, CancellationToken.None);
+        Assert.True(resumed.IsOk.Value);
         Assert.True(fixture.Signal.IsAcceptingWork.Value);
     }
 
@@ -402,7 +404,7 @@ public sealed class IngestionTests
         Assert.True(second.IsOk.Value);
         Assert.NotEqual(first.Value.OperationId, second.Value.OperationId);
         Assert.Equal(2, fixture.Jobs.Created.Count);
-        Assert.Contains(second.Value.OperationId.Primitive.Value, fixture.Jobs.Created[1].Args.OfType<string>());
+        Assert.Contains(second.Value.OperationId.Primitive.Value, fixture.Jobs.Created[1].Args.OfType<string>(), StringComparer.Ordinal);
     }
 
     [Fact]
@@ -469,7 +471,7 @@ public sealed class IngestionTests
         var runKey = await fixture.ReadStringAsync(
             "SELECT logical_run_key FROM job_runs ORDER BY created_at_utc DESC LIMIT 1;");
         Assert.NotNull(runKey);
-        var runKeyId = OperationId.From(PlainString.From(runKey!));
+        var runKeyId = OperationId.From(PlainString.From(runKey));
         var orphan = await fixture.Store.GetRunAsync(runKeyId, CancellationToken.None);
         Assert.NotNull(orphan);
         Assert.Equal(JobRunStatus.Queued, orphan.Status);
@@ -502,7 +504,7 @@ public sealed class IngestionTests
         var runKey = await fixture.ReadStringAsync(
             "SELECT logical_run_key FROM job_runs ORDER BY created_at_utc DESC LIMIT 1;");
         Assert.NotNull(runKey);
-        var runKeyId = OperationId.From(PlainString.From(runKey!));
+        var runKeyId = OperationId.From(PlainString.From(runKey));
         var bound = await fixture.Store.GetRunAsync(runKeyId, CancellationToken.None);
         Assert.NotNull(bound);
         Assert.Equal(JobRunStatus.Queued, bound.Status);
@@ -531,7 +533,7 @@ public sealed class IngestionTests
         var nafezly = NafezlySource.Instance.Id;
         Assert.True((await fixture.Coordinator.SetSourceEnabledAsync(nafezly, PlainBool.False, CancellationToken.None)).IsOk.Value);
         Assert.False(fixture.Enablement.IsEnabled(nafezly).Value);
-        Assert.Contains(nafezly.ToString(), fixture.Settings.GetGlobal(SettingsKeys.DisabledPlatforms, string.Empty).Split(','));
+        Assert.Contains(nafezly.ToString(), fixture.Settings.GetGlobal(SettingsKeys.DisabledPlatforms, string.Empty).Split(','), StringComparer.Ordinal);
         var disabledStatus = await fixture.Coordinator.GetStatusAsync(CancellationToken.None);
         Assert.Equal(28, disabledStatus.Value.RequestsPerMinute.Value);
 
@@ -595,7 +597,7 @@ public sealed class IngestionTests
                 "SELECT lease_until_utc FROM admin_work_items WHERE source_id = @source AND site_project_id = @id;",
                 ("@source", key.Source.ToString()),
                 ("@id", key.ProjectId));
-            Assert.True(DateTimeOffset.Parse(after!) > DateTimeOffset.Parse(before!));
+            Assert.True(DateTimeOffset.Parse(after!, System.Globalization.CultureInfo.InvariantCulture) > DateTimeOffset.Parse(before!, System.Globalization.CultureInfo.InvariantCulture));
             return Result<ProjectDetails>.Ok(FixtureDetails(key.Source, key.ProjectId, "heartbeat"));
         };
 
@@ -856,7 +858,7 @@ public sealed class IngestionTests
         Assert.NotEqual(IngestionErrors.SessionRequired(source).Code.Value, await fixture.ReadStringAsync(
             "SELECT last_error_code FROM admin_work_items WHERE source_id = @source AND site_project_id = @id;",
             ("@source", source.ToString()),
-            ("@id", 71)));
+            ("@id", 71)), StringComparer.Ordinal);
     }
 
     [Fact]
@@ -960,8 +962,10 @@ public sealed class IngestionTests
         UtcTimestamp.From(UtcInstant.From(DateTimeOffset.UtcNow.AddMinutes(2))),
         NonNegativeInt.Zero);
 
+#pragma warning disable S3398 // Shared by both the test class and the nested IngestionFixture; keeping one definition avoids drift.
     private static ProjectSummary FixtureSummary(SourceId source, SiteProjectId id) =>
         FixtureSummary(source, id.Primitive.Value);
+#pragma warning restore S3398
 
     private static ProjectSummary FixtureSummary(SourceId source, long id) => new()
     {
@@ -1195,7 +1199,7 @@ public sealed class IngestionTests
                 command.Parameters.AddWithValue(name, value);
             }
 
-            return Convert.ToInt64(await command.ExecuteScalarAsync());
+            return Convert.ToInt64(await command.ExecuteScalarAsync(), System.Globalization.CultureInfo.InvariantCulture);
         }
 
         public void Dispose()
@@ -1215,7 +1219,7 @@ public sealed class IngestionTests
 
     private sealed class MemorySettingsRepository : ISettingsRepository
     {
-        private readonly object _gate = new();
+        private readonly Lock _gate = new();
         private readonly Dictionary<string, object> _global = new(StringComparer.Ordinal);
         private readonly Dictionary<string, Dictionary<string, object>> _sources = new(StringComparer.Ordinal);
 

@@ -1,4 +1,4 @@
-using System.Text.Json;
+﻿using System.Text.Json;
 using System.Text.RegularExpressions;
 using HtmlAgilityPack;
 using MostaqlK.Core.Formatting;
@@ -34,10 +34,9 @@ public static class NafezlyDetailParser
             .GroupBy(kv => kv.Value)
             .ToDictionary(g => g.Key, g => g.Select(kv => kv.Key).ToArray());
 
-    private static readonly Regex GroupedIntRegex = new(@"\d{1,3}(?:[.,]\d{3})+|\d+", RegexOptions.Compiled);
-    private static readonly Regex ControlCharRegex = new(@"[\r\n\t]+", RegexOptions.Compiled);
-    private static readonly Regex DateSqueezeRegex = new(@"\s*-\s*", RegexOptions.Compiled);
-    private static readonly Regex WorkspaceRegex = new(@"\s+", RegexOptions.Compiled);
+    private static readonly Regex GroupedIntRegex = new(@"\d{1,3}(?:[.,]\d{3})+|\d+", RegexOptions.Compiled, TimeSpan.FromSeconds(1));
+    private static readonly Regex ControlCharRegex = new(@"[\r\n\t]+", RegexOptions.Compiled, TimeSpan.FromSeconds(1));
+    private static readonly Regex WorkspaceRegex = new(@"\s+", RegexOptions.Compiled, TimeSpan.FromSeconds(1));
 
     public static ProjectDetails Parse(SiteProjectId projectId, PlainString html)
     {
@@ -56,7 +55,7 @@ public static class NafezlyDetailParser
         var metaCard = FindMetaCard(root);
         var structural = metaCard is not null
             ? HtmlStructureEngine.ExtractMetaFields(metaCard, Profile, S)
-            : new Dictionary<string, string>();
+            : new Dictionary<string, string>(StringComparer.Ordinal);
         var labelDriven = HtmlStructureEngine.LabelDrivenExtract(root, Profile.KnownLabels.Select(l => l.Value).ToArray());
 
         Dictionary<string, FieldInferenceResult>? inferenceResults = null;
@@ -200,9 +199,14 @@ public static class NafezlyDetailParser
         // page that yields a title but misses a contractual fact is gated/app-shell or
         // drifted — Failed honestly, never Enriched-with-nulls and never retried into a
         // poisoned queue (returned as Ok so the summary is stored with the honest state).
+        // Contractual facts must come from a deterministic surface (structural selector,
+        // label adjacency, or JSON-LD). Inference is a global text scorer: on a drifted page it
+        // will happily "recover" a budget out of an unrelated number (observed: 5.0), which is
+        // exactly the Enriched-with-plausible-lies the gate exists to prevent.
         bool HasResolved(FieldKey field) =>
             fields.TryGetValue(field, out var res)
-            && res.Value is { } plain && !plain.IsNullOrWhiteSpace;
+            && res.Value is { } plain && !plain.IsNullOrWhiteSpace
+            && res.Source != ExtractionPath.Inference;
         var missingRequired = Profile.RequiredDetailFields
             .Where(f => !HasResolved(f))
             .ToList();
@@ -251,9 +255,8 @@ public static class NafezlyDetailParser
     /// </summary>
     private static JsonElement? TryGetJobPosting(HtmlNode root)
     {
-        foreach (var script in root.SelectNodes("//script[@type='application/ld+json']") ?? Enumerable.Empty<HtmlNode>())
+        foreach (var raw in (root.SelectNodes("//script[@type='application/ld+json']") ?? Enumerable.Empty<HtmlNode>()).Select(script => script.InnerText))
         {
-            var raw = script.InnerText;
             if (raw is null || raw.IndexOf("JobPosting", StringComparison.Ordinal) < 0)
             {
                 continue;
@@ -283,7 +286,7 @@ public static class NafezlyDetailParser
         switch (element.ValueKind)
         {
             case JsonValueKind.Object:
-                if (TryGetStringProperty(element, "@type", out var type) && type == "JobPosting")
+                if (TryGetStringProperty(element, "@type", out var type) && string.Equals(type, "JobPosting", StringComparison.Ordinal))
                 {
                     return element;
                 }
@@ -350,18 +353,16 @@ public static class NafezlyDetailParser
     /// </summary>
     private static HtmlNode? FindMetaCard(HtmlNode root)
     {
-        foreach (var header in HtmlStructureEngine.FindLabelElements(root, PlainString.From("بطاقة المشروع")))
+        foreach (var ancestor in HtmlStructureEngine.FindLabelElements(root, PlainString.From("بطاقة المشروع")).Select(header => header.ParentNode))
         {
-            var ancestor = header.ParentNode;
-            while (ancestor is not null && ancestor.NodeType == HtmlNodeType.Element)
+            for (var node = ancestor; node is not null && node.NodeType == HtmlNodeType.Element; node = node.ParentNode)
             {
-                var text = ancestor.InnerText;
+                var text = node.InnerText;
                 if (text.Contains("الميزانية", StringComparison.Ordinal)
                     && text.Contains("عدد المتقدمين", StringComparison.Ordinal))
                 {
-                    return ancestor;
+                    return node;
                 }
-                ancestor = ancestor.ParentNode;
             }
         }
         return null;
@@ -447,8 +448,8 @@ public static class NafezlyDetailParser
         // The avatar <img alt> mirrors the name; prefer the anchor's own text, fall back to alt.
         if (string.IsNullOrEmpty(name))
         {
-            name = ownerAnchor.GetAttributeValue("aria-label", string.Empty) == "user"
-                ? FindNearbyAvatarAlt(ownerAnchor)
+            name = string.Equals(ownerAnchor.GetAttributeValue("aria-label", string.Empty), "user"
+, StringComparison.Ordinal) ? FindNearbyAvatarAlt(ownerAnchor)
                 : string.Empty;
         }
         if (string.IsNullOrEmpty(name))
@@ -557,25 +558,27 @@ public static class NafezlyDetailParser
 
     private static string StripSiteSuffix(string title)
     {
-        foreach (var sep in Profile.TitleSuffixSeparators)
+        foreach (var sep in Profile.TitleSuffixSeparators.Select(s => s.Value))
         {
-            var idx = title.LastIndexOf(sep.Value, StringComparison.Ordinal);
+            var idx = title.LastIndexOf(sep, StringComparison.Ordinal);
             if (idx > 0)
             {
-                var suffix = title[(idx + sep.Value.Length)..];
+                var suffix = title[(idx + sep.Length)..];
                 if (Profile.TitleSiteKeywords.Any(k => suffix.Contains(k.Value, StringComparison.OrdinalIgnoreCase)))
                 {
                     title = title[..idx].Trim();
                 }
             }
         }
-        foreach (var keyword in Profile.TitleSiteKeywords)
+#pragma warning disable S3267 // Sequential suffix stripping mutates 'title' each pass; no single LINQ pass preserves the order-dependent semantics.
+        foreach (var keyword in Profile.TitleSiteKeywords.Select(k => k.Value))
         {
-            if (title.EndsWith(keyword.Value, StringComparison.OrdinalIgnoreCase))
+            if (title.EndsWith(keyword, StringComparison.OrdinalIgnoreCase))
             {
-                title = title[..^keyword.Value.Length].Trim();
+                title = title[..^keyword.Length].Trim();
             }
         }
+#pragma warning restore S3267
         return title;
     }
 
@@ -634,7 +637,7 @@ public static class NafezlyDetailParser
         }
         var an = a.Trim();
         var bn = b.Trim();
-        return an == bn || bn.Contains(an, StringComparison.Ordinal) || an.Contains(bn, StringComparison.Ordinal);
+        return string.Equals(an, bn, StringComparison.Ordinal) || bn.Contains(an, StringComparison.Ordinal) || an.Contains(bn, StringComparison.Ordinal);
     }
 
     private static int? ParseLeadingInt(string? text)
@@ -650,7 +653,7 @@ public static class NafezlyDetailParser
             return null;
         }
         var digits = match.Value.Replace(",", string.Empty).Replace(".", string.Empty);
-        return int.TryParse(digits, out var value) ? value : null;
+        return int.TryParse(digits, System.Globalization.CultureInfo.InvariantCulture, out var value) ? value : null;
     }
 
     private static int? ParseIntSafe(string? text)
@@ -660,7 +663,7 @@ public static class NafezlyDetailParser
             return null;
         }
         var ascii = HtmlStructureEngine.ToAsciiDigits(PlainString.From(text)).Value.Trim();
-        return int.TryParse(ascii, out var value) ? value : ParseLeadingInt(ascii);
+        return int.TryParse(ascii, System.Globalization.CultureInfo.InvariantCulture, out var value) ? value : ParseLeadingInt(ascii);
     }
 
     private static long StableHash(string s)
@@ -678,13 +681,6 @@ public static class NafezlyDetailParser
 
     private static string? FirstNonEmpty(params string?[] values)
     {
-        foreach (var v in values)
-        {
-            if (!string.IsNullOrWhiteSpace(v))
-            {
-                return v;
-            }
-        }
-        return null;
+        return values.FirstOrDefault(v => !string.IsNullOrWhiteSpace(v));
     }
 }

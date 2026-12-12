@@ -8,7 +8,7 @@ namespace MostaqlK.Admin.Persistence;
 public sealed class JsonSettingsRepository : ISettingsRepository
 {
     private readonly string _filePath;
-    private readonly object _sync = new();
+    private readonly Lock _sync = new();
     private Dictionary<string, JsonElement>? _values;
     private Exception? _loadFailure;
 

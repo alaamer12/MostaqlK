@@ -57,8 +57,8 @@ public sealed class SourceCadenceSchedulingTests
         // are removed, so no every-minute all-source job survives the upgrade.
         Assert.Equal("slowsite", (string?)manager.Jobs[$"{JobRegistry.PipelineDispatcherKey}:slowsite"].Args[2]);
         Assert.Equal("mostaql", (string?)manager.Jobs[$"{JobRegistry.PipelineDispatcherKey}:mostaql"].Args[2]);
-        Assert.Contains(JobRegistry.PipelineDispatcherKey, manager.Removed);
-        Assert.Contains(JobRegistry.LifecycleRePollerDispatcherKey, manager.Removed);
+        Assert.Contains(JobRegistry.PipelineDispatcherKey, manager.Removed, StringComparer.Ordinal);
+        Assert.Contains(JobRegistry.LifecycleRePollerDispatcherKey, manager.Removed, StringComparer.Ordinal);
     }
 
     [Fact]
@@ -102,14 +102,14 @@ public sealed class SourceCadenceSchedulingTests
     private static int TicksPerHour(string cron)
     {
         var minuteField = cron.Split(' ')[0];
-        if (minuteField == "*")
+        if (string.Equals(minuteField, "*", StringComparison.Ordinal))
         {
             return 60;
         }
 
         if (minuteField.StartsWith("*/", StringComparison.Ordinal))
         {
-            return 60 / int.Parse(minuteField[2..]);
+            return 60 / int.Parse(minuteField[2..], System.Globalization.CultureInfo.InvariantCulture);
         }
 
         return 1;
@@ -190,11 +190,8 @@ public sealed class SourceCadenceSchedulingTests
             return Task.CompletedTask;
         }
 
-        public Task ExecuteLifecycleAsync(OperationId logicalRunKey, SourceId? source, NonEmptyString? hangfireJobId, CancellationToken cancellationToken)
-        {
-            RunKeys.Add(logicalRunKey);
-            return Task.CompletedTask;
-        }
+        public Task ExecuteLifecycleAsync(OperationId logicalRunKey, SourceId? source, NonEmptyString? hangfireJobId, CancellationToken cancellationToken) =>
+            ExecutePipelineAsync(logicalRunKey, source, hangfireJobId, cancellationToken);
     }
 
     private sealed class MemorySettingsRepository : ISettingsRepository

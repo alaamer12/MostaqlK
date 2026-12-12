@@ -232,7 +232,8 @@ internal static class PopulatedAdminFixture
         await page.RouteAsync("**/api/v1/dashboard/**", async route =>
         {
             var request = route.Request;
-            var pageKey = request.Url.Split('/', StringSplitOptions.RemoveEmptyEntries).Last().Split('?', 2)[0];
+            var segments = request.Url.Split('/', StringSplitOptions.RemoveEmptyEntries);
+            var pageKey = segments[^1].Split('?', 2)[0];
             if (!document.RootElement.TryGetProperty(pageKey, out var envelope))
             {
                 await route.ContinueAsync().ConfigureAwait(false);
@@ -273,7 +274,7 @@ internal static class PopulatedAdminFixture
         await WaitForTerminalAsync(page, pageKey, expectation.Status).ConfigureAwait(false);
         Assert.Equal(expectation.ChartCount, await page.Locator(".chart-panel").CountAsync().ConfigureAwait(false));
 
-        if (expectation.Status == "unavailable")
+        if (string.Equals(expectation.Status, "unavailable", StringComparison.Ordinal))
         {
             var statePanel = page.Locator(".state-panel").First;
             Assert.Contains("capability is unavailable", await statePanel.InnerTextAsync().ConfigureAwait(false), StringComparison.OrdinalIgnoreCase);
@@ -282,7 +283,7 @@ internal static class PopulatedAdminFixture
             return;
         }
 
-        if (pageKey == "settings")
+        if (string.Equals(pageKey, "settings", StringComparison.Ordinal))
         {
             // The storage page is configuration and capacity, not KPI cards.
             Assert.True(await page.Locator(".settings-card").CountAsync().ConfigureAwait(false) >= 4);
@@ -314,7 +315,7 @@ internal static class PopulatedAdminFixture
         var expectation = Routes[pageKey];
         await WaitForTerminalAsync(page, pageKey, expectation.Status).ConfigureAwait(false);
         Assert.Equal(expectation.ChartCount, await page.Locator(".chart-panel").CountAsync().ConfigureAwait(false));
-        if (pageKey != "settings" && expectation.Status != "unavailable")
+        if (!string.Equals(pageKey, "settings", StringComparison.Ordinal) && !string.Equals(expectation.Status, "unavailable", StringComparison.Ordinal))
         {
             Assert.True(await page.Locator(".metric-card").CountAsync().ConfigureAwait(false) > 0);
             Assert.True(await page.Locator(".table-zone tbody tr").CountAsync().ConfigureAwait(false) > 0);

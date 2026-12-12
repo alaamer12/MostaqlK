@@ -1,4 +1,4 @@
-<Project Sdk="Microsoft.NET.Sdk">
+﻿<Project Sdk="Microsoft.NET.Sdk">
 
 	<PropertyGroup>
 		<TargetFrameworks>net10.0-android;net10.0-ios;net10.0-maccatalyst</TargetFrameworks>
@@ -33,6 +33,16 @@
 		       <MauiXaml Update="MyPage.xaml" Inflator="Default" /> (reverts to defaults: Runtime for Debug, XamlC for Release)
 		       <MauiXaml Update="MyPage.xaml" Inflator="Runtime" /> (force runtime inflation) -->
 		<MauiXamlInflator>SourceGen</MauiXamlInflator>
+
+		<!-- Compiled bindings: the XAML compiler type-checks every {Binding} against x:DataType
+		     at build time (XC0022 missing DataType / XC0045 unknown property), turning silent
+		     runtime binding failures into compile warnings. Warnings only — not errors. -->
+		<MauiEnableXamlCBindingWithSourceCompilation>true</MauiEnableXamlCBindingWithSourceCompilation>
+
+		<!-- Trimming analysis: surface IL2xxx/IL3xxx (reflection, serialization,
+		     dynamic code) during normal builds so Release publish trimming cannot
+		     silently strip code the app depends on. -->
+		<EnableTrimAnalyzer>true</EnableTrimAnalyzer>
 
 		<!-- Build channel stamp: stable by default; CI passes -p:Channel=canary for the canary branch.
 		     Channel selection is per-variant files (see the Compile Remove block below):
@@ -132,15 +142,15 @@
 	     die. Asserted as a build error by scripts/release-windows.ps1 and tools/coexistence-smoke.ps1. -->
 
 	<ItemGroup>
-		<PackageReference Include="CommunityToolkit.Mvvm" Version="8.4.2" />
-		<PackageReference Include="Sentry.Maui" Version="6.9.0" />
-		<PackageReference Include="Microsoft.Maui.Controls" Version="$(MauiVersion)" />
+		<PackageReference Include="CommunityToolkit.Mvvm" />
+		<PackageReference Include="Sentry.Maui" />
+		<PackageReference Include="Microsoft.Maui.Controls" />
 		<!-- DPAPI (ProtectedData) for the encrypted `app_secrets` store: the session cookie the
 		     user uploads in Settings is protected with a key the OS derives from the current
 		     Windows account, so the blob in mostaqlk.db is useless on another machine/user. -->
-		<PackageReference Include="System.Security.Cryptography.ProtectedData" Version="10.0.0" />
-		<PackageReference Include="Microsoft.Extensions.Logging.Debug" Version="10.0.0" Condition="'$(Configuration)' == 'Debug'" />
-		<PackageReference Include="Microsoft.Extensions.Logging.Console" Version="10.0.0" Condition="'$(Configuration)' == 'Debug'" />
+		<PackageReference Include="System.Security.Cryptography.ProtectedData" />
+		<PackageReference Include="Microsoft.Extensions.Logging.Debug" Condition="'$(Configuration)' == 'Debug'" />
+		<PackageReference Include="Microsoft.Extensions.Logging.Console" Condition="'$(Configuration)' == 'Debug'" />
 	</ItemGroup>
 
 	<ItemGroup>
@@ -201,7 +211,7 @@
 		     winmd projection, whose static factory has no 3-argument overload. The managed surface is
 		     the one the D53 spike measured working. No new third-party code enters the binary: same
 		     package, same version, already restored. -->
-		<PackageReference Include="Microsoft.Web.WebView2" Version="1.0.3179.45" />
+		<PackageReference Include="Microsoft.Web.WebView2" />
 	</ItemGroup>
 
 	<!-- Filename-based multi-targeting (see cross-platform-ui-conventions.md, Mechanism 1): a file

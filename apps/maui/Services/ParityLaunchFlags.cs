@@ -52,19 +52,12 @@ public static class ParityLaunchFlags
     /// <summary>The <c>--parity-state=&lt;value&gt;</c> argument, or null when absent.</summary>
     public static NonEmptyString? ParityState(IReadOnlyList<PlainString> args) => ValueAfter(args, ParityStateArgument);
 
-    private static NonEmptyString? ValueAfter(IReadOnlyList<PlainString> args, string prefix)
-    {
-        foreach (var arg in args)
-        {
-            if (arg.Value.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)
-                && NonEmptyString.TryFrom(PlainString.From(arg.Value[prefix.Length..].ToLowerInvariant()), out var value))
-            {
-                return value;
-            }
-        }
-
-        return null;
-    }
+    private static NonEmptyString? ValueAfter(IReadOnlyList<PlainString> args, string prefix) =>
+        args.Select(arg => arg.Value)
+            .Where(value => value.StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
+            .Select(value => PlainString.From(value[prefix.Length..].ToLowerInvariant()))
+            .Select(candidate => NonEmptyString.TryFrom(candidate, out var parsed) ? (NonEmptyString?)parsed : null)
+            .FirstOrDefault(parsed => parsed is not null);
 
     /// <summary>
     /// The ONE launch state that is allowed to force the filters modal open: an explicit

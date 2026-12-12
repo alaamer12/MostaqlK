@@ -36,7 +36,7 @@ public sealed class NafezlySessionProbe : ISourceSessionProbe
     public async Task<SessionProbeState> ProbeAsync(CancellationToken cancellationToken = default)
     {
         var url = NafezlySource.Instance.BuildAbsoluteUrl(ProbePath);
-        var result = await _fetcher.GetStringAsync(url, cancellationToken);
+        var result = await _fetcher.GetStringAsync(url, cancellationToken).ConfigureAwait(false);
         if (!result.IsOk.Value)
         {
             // A failed fetch is not evidence about the user's cookie (D10's Unknown), and Cloudflare's

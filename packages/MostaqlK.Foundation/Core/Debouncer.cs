@@ -48,7 +48,7 @@ public sealed class Debouncer : IDisposable
         {
             // Preserve the caller's synchronization context (e.g. UI thread for DebouncedEntry)
             // so event/command handlers run where the original hand-rolled debounce did.
-            await Task.Delay(_delay, token);
+            await Task.Delay(_delay, token).ConfigureAwait(false);
         }
         catch (OperationCanceledException)
         {
@@ -63,7 +63,7 @@ public sealed class Debouncer : IDisposable
 
         try
         {
-            await action(token);
+            await action(token).ConfigureAwait(false);
         }
         catch (OperationCanceledException)
         {

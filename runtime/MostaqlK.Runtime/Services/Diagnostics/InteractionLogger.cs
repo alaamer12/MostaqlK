@@ -13,7 +13,7 @@ namespace MostaqlK.Services.Diagnostics;
 /// </summary>
 public static class InteractionLogger
 {
-    private static readonly object Gate = new();
+    private static readonly Lock Gate = new();
     internal const long MaximumLogFileBytes = 5L * 1024 * 1024;
     internal const int RetainedLogFiles = 5;
     private const int MaxSerializedDataChars = 16_384;

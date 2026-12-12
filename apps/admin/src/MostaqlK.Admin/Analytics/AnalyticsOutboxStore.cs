@@ -1,4 +1,4 @@
-using Microsoft.Data.Sqlite;
+﻿using Microsoft.Data.Sqlite;
 using MostaqlK.Admin.Persistence;
 using MostaqlK.Core.Primitives;
 using MostaqlK.Infrastructure.Database;
@@ -49,7 +49,7 @@ internal sealed class SqliteAnalyticsOutboxStore(SqliteConnectionFactory connect
         using var connection = connectionFactory.CreateConnection();
         using var command = connection.CreateCommand();
         command.CommandText = "SELECT EXISTS(SELECT 1 FROM ingestion_outbox WHERE processed_at IS NULL LIMIT 1);";
-        return PlainBool.From(Convert.ToInt64(await command.ExecuteScalarAsync(cancellationToken).ConfigureAwait(false)) == 1);
+        return PlainBool.From(Convert.ToInt64(await command.ExecuteScalarAsync(cancellationToken).ConfigureAwait(false), System.Globalization.CultureInfo.InvariantCulture) == 1);
     }
 
     public async Task<AnalyticsChangeBatch> ReadPendingAsync(PositiveInt limit, CancellationToken cancellationToken = default)
@@ -103,7 +103,7 @@ internal sealed class SqliteAnalyticsOutboxStore(SqliteConnectionFactory connect
                 SourceId.From(PlainString.From(reader.GetString(0))),
                 NonNegativeLong.From(PlainLong.From(reader.GetInt64(1))),
                 NonNegativeLong.From(PlainLong.From(reader.GetInt64(2))),
-                reader.IsDBNull(3) ? null : ParseTimestamp(reader.GetString(3)),
+                await reader.IsDBNullAsync(3, cancellationToken).ConfigureAwait(false) ? null : ParseTimestamp(reader.GetString(3)),
                 ParseTimestamp(reader.GetString(4))));
         }
 
@@ -119,7 +119,7 @@ internal sealed class SqliteAnalyticsOutboxStore(SqliteConnectionFactory connect
 
         await EnsureSchemaAsync(cancellationToken).ConfigureAwait(false);
         using var connection = connectionFactory.CreateConnection();
-        using var transaction = connection.BeginTransaction();
+        using var transaction = (SqliteTransaction)await connection.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
         using var command = connection.CreateCommand();
         command.Transaction = transaction;
         var sequenceParameters = new List<string>(batch.Events.Count);
@@ -130,6 +130,7 @@ internal sealed class SqliteAnalyticsOutboxStore(SqliteConnectionFactory connect
             command.Parameters.AddWithValue(name, batch.Events[index].Sequence.Value);
         }
 
+#pragma warning disable S2077 // SQL interpolation splices only generated placeholders, column lists, or constant identifiers; every value stays a bound parameter.
         command.CommandText = $"""
             UPDATE ingestion_outbox
             SET processed_at = $processedAt,
@@ -137,6 +138,7 @@ internal sealed class SqliteAnalyticsOutboxStore(SqliteConnectionFactory connect
                 last_error_code = NULL
             WHERE sequence IN ({string.Join(',', sequenceParameters)});
             """;
+#pragma warning restore S2077
         command.Parameters.AddWithValue("$processedAt", CanonicalTimestamp.NowUtcIso());
         await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
 
@@ -162,7 +164,7 @@ internal sealed class SqliteAnalyticsOutboxStore(SqliteConnectionFactory connect
     {
         await EnsureSchemaAsync(cancellationToken).ConfigureAwait(false);
         using var connection = connectionFactory.CreateConnection();
-        using var transaction = connection.BeginTransaction();
+        using var transaction = (SqliteTransaction)await connection.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
         using var command = connection.CreateCommand();
         command.Transaction = transaction;
         command.CommandText = """
@@ -183,7 +185,7 @@ internal sealed class SqliteAnalyticsOutboxStore(SqliteConnectionFactory connect
     {
         await EnsureSchemaAsync(cancellationToken).ConfigureAwait(false);
         using var connection = connectionFactory.CreateConnection();
-        using var transaction = connection.BeginTransaction();
+        using var transaction = (SqliteTransaction)await connection.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
         using var command = connection.CreateCommand();
         command.Transaction = transaction;
         command.CommandText = """

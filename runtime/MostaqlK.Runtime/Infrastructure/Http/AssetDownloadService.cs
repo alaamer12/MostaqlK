@@ -1,4 +1,4 @@
-using System.Net;
+﻿using System.Net;
 using System.Text;
 using MostaqlK.Core;
 using MostaqlK.Core.Sources;
@@ -76,7 +76,7 @@ public sealed class AssetDownloadService
         TokenBucketRateLimiter? rateLimiter,
         CancellationToken cancellationToken)
     {
-        await _readiness.WaitAsync(cancellationToken);
+        await _readiness.WaitAsync(cancellationToken).ConfigureAwait(false);
         var descriptor = _registry.Get(source);
         var targetUrl = asset.RawUrl?.Value ?? asset.Url?.ToString();
         if (!Uri.TryCreate(targetUrl, UriKind.Absolute, out var initialUri) || !IsApprovedUri(descriptor, initialUri))
@@ -127,7 +127,7 @@ public sealed class AssetDownloadService
         try
         {
             using var response = await executor.SendAsync(
-                HttpUrl.From(PlainString.From(initialUri.AbsoluteUri)), HttpCompletionOption.ResponseHeadersRead, cancellationToken);
+                HttpUrl.From(PlainString.From(initialUri.AbsoluteUri)), HttpCompletionOption.ResponseHeadersRead, cancellationToken).ConfigureAwait(false);
             if (!response.IsSuccessStatusCode)
             {
                 return Failed(asset, initialUri, $"The attachment server returned HTTP {(int)response.StatusCode}.");
@@ -138,7 +138,7 @@ public sealed class AssetDownloadService
                 return Rejected(asset, $"The attachment exceeds the {_options.MaxBytes.Value:N0}-byte download limit.");
             }
 
-            return await SaveAsync(asset, response, cancellationToken);
+            return await SaveAsync(asset, response, cancellationToken).ConfigureAwait(false);
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
@@ -183,12 +183,15 @@ public sealed class AssetDownloadService
         long totalBytes = 0;
         try
         {
-            await using (var output = new FileStream(tempPath, FileMode.CreateNew, FileAccess.Write, FileShare.None, BufferSize, FileOptions.Asynchronous))
+            var output = new FileStream(tempPath, FileMode.CreateNew, FileAccess.Write, FileShare.None, BufferSize, FileOptions.Asynchronous);
+            await using (output.ConfigureAwait(false))
             {
-                await using var input = await response.Content.ReadAsStreamAsync(cancellationToken);
-                var buffer = new byte[BufferSize];
+                var input = await response.Content.ReadAsStreamAsync(cancellationToken).ConfigureAwait(false);
+                await using (input.ConfigureAwait(false))
+                {
+                    var buffer = new byte[BufferSize];
                 int read;
-                while ((read = await input.ReadAsync(buffer, cancellationToken)) > 0)
+                while ((read = await input.ReadAsync(buffer, cancellationToken).ConfigureAwait(false)) > 0)
                 {
                     totalBytes += read;
                     if (totalBytes > _options.MaxBytes.Value)
@@ -203,10 +206,11 @@ public sealed class AssetDownloadService
                         headLength += sniff;
                     }
 
-                    await output.WriteAsync(buffer.AsMemory(0, read), cancellationToken);
+                    await output.WriteAsync(buffer.AsMemory(0, read), cancellationToken).ConfigureAwait(false);
                 }
 
-                await output.FlushAsync(cancellationToken);
+                await output.FlushAsync(cancellationToken).ConfigureAwait(false);
+                }
             }
 
             if (LooksLikeHtml(head, headLength)
@@ -228,7 +232,7 @@ public sealed class AssetDownloadService
         {
             if (!string.IsNullOrEmpty(tempPath))
             {
-                try { File.Delete(tempPath); } catch { }
+                try { File.Delete(tempPath); } catch { /* best-effort: temp file may already be gone */ }
             }
         }
     }
@@ -248,9 +252,6 @@ public sealed class AssetDownloadService
     private static bool IsApprovedUri(ISourceDescriptor descriptor, Uri uri) =>
         HttpUrl.TryFrom(PlainString.From(uri.AbsoluteUri), out var httpUrl)
         && descriptor.IsSameSiteUrl(httpUrl).Value;
-
-    private static bool IsHttp(Uri uri) =>
-        string.Equals(uri.Scheme, Uri.UriSchemeHttp, StringComparison.OrdinalIgnoreCase);
 
     private static bool IsHttps(Uri uri) =>
         string.Equals(uri.Scheme, Uri.UriSchemeHttps, StringComparison.OrdinalIgnoreCase);

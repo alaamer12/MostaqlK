@@ -187,7 +187,7 @@ public sealed class NotificationGrouper : IDisposable
 
         var batches = _buckets
             .OrderBy(entry => FirstSeen(entry.Value))
-            .ThenBy(entry => entry.Key.ToString())
+            .ThenBy(entry => entry.Key.ToString(), StringComparer.Ordinal)
             .Select(entry => (IReadOnlyList<ProjectSummary>)entry.Value.ToArray())
             .ToList();
 

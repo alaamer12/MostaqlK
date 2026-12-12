@@ -186,7 +186,7 @@ public sealed class WebView2TokenMint : ITokenMint
                 var cookies = await core.CookieManager.GetCookiesAsync(origin);
                 foreach (var cookie in cookies)
                 {
-                    if (cookie.Name != cookieName || string.IsNullOrEmpty(cookie.Value))
+                    if (!string.Equals(cookie.Name, cookieName, StringComparison.Ordinal) || string.IsNullOrEmpty(cookie.Value))
                     {
                         continue;
                     }
@@ -257,7 +257,7 @@ public sealed class WebView2TokenMint : ITokenMint
         }
     }
 
-    private static readonly object ConfigGate = new();
+    private static readonly Lock ConfigGate = new();
 
     private static volatile bool _configured;
 }

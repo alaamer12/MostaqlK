@@ -118,7 +118,7 @@ public sealed class FixtureContractTests
         var manifest = VisualParity.LoadManifest();
         Assert.Equal(22, manifest.Entries.Count);
         Assert.Equal(11, manifest.Entries.Select(entry => entry.Route).Distinct(StringComparer.Ordinal).Count());
-        Assert.Equal(20, manifest.Entries.Where(entry => entry.Breakpoint == "desktop")
+        Assert.Equal(20, manifest.Entries.Where(entry => string.Equals(entry.Breakpoint, "desktop", StringComparison.Ordinal))
             .SelectMany(entry => entry.Structure.ChartIds).Distinct(StringComparer.Ordinal).Count());
 
         foreach (var route in PopulatedAdminFixture.Routes.Keys)

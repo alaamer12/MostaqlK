@@ -1,4 +1,4 @@
-using System.Text.RegularExpressions;
+﻿using System.Text.RegularExpressions;
 using MostaqlK.Core.Languages;
 using MostaqlK.Types.Brands;
 using MostaqlK.Types.Primitives;
@@ -14,40 +14,40 @@ namespace ParserTests;
 /// </summary>
 internal static partial class BugfreeLayerAndGuardGate
 {
-    [GeneratedRegex(@"\bMostaqlK\.Core\.(Primitives|Shorthands|Business)\b", RegexOptions.CultureInvariant)]
+    [GeneratedRegex(@"\bMostaqlK\.Core\.(Primitives|Shorthands|Business)\b", RegexOptions.CultureInvariant, 1000)]
     private static partial Regex ConventionsForbiddenRefs();
 
-    [GeneratedRegex(@"\bMostaqlK\.Core\.(Shorthands|Business)\b", RegexOptions.CultureInvariant)]
+    [GeneratedRegex(@"\bMostaqlK\.Core\.(Shorthands|Business)\b", RegexOptions.CultureInvariant, 1000)]
     private static partial Regex PrimitivesForbiddenRefs();
 
-    [GeneratedRegex(@"\bMostaqlK\.Core\.Business\b", RegexOptions.CultureInvariant)]
+    [GeneratedRegex(@"\bMostaqlK\.Core\.Business\b", RegexOptions.CultureInvariant, 1000)]
     private static partial Regex ShorthandsForbiddenRefs();
 
-    [GeneratedRegex(@"\bDateTimeOffset\.(?:Try)?Parse\s*\(", RegexOptions.CultureInvariant)]
+    [GeneratedRegex(@"\bDateTimeOffset\.(?:Try)?Parse\s*\(", RegexOptions.CultureInvariant, 1000)]
     private static partial Regex BareDateTimeOffsetParsePattern();
 
-    [GeneratedRegex(@"\bDateTime\.(?:Try)?Parse\s*\(", RegexOptions.CultureInvariant)]
+    [GeneratedRegex(@"\bDateTime\.(?:Try)?Parse\s*\(", RegexOptions.CultureInvariant, 1000)]
     private static partial Regex BareDateTimeParsePattern();
 
-    [GeneratedRegex(@"\bEnum\.(?:Try)?Parse\s*[<(]", RegexOptions.CultureInvariant)]
+    [GeneratedRegex(@"\bEnum\.(?:Try)?Parse\s*[<(]", RegexOptions.CultureInvariant, 1000)]
     private static partial Regex BareEnumParsePattern();
 
-    [GeneratedRegex(@"\.ToString\s*\(\s*""[Oo]""\s*(?:,|\))", RegexOptions.CultureInvariant)]
+    [GeneratedRegex(@"\.ToString\s*\(\s*""[Oo]""\s*(?:,|\))", RegexOptions.CultureInvariant, 1000)]
     private static partial Regex RawRoundtripIsoFormatPattern();
 
-    [GeneratedRegex(@"\.Trim\s*\(\s*\)\s*\.ToLower(?:Invariant)?\s*\(\s*\)|\.ToLower(?:Invariant)?\s*\(\s*\)\s*\.Trim\s*\(\s*\)", RegexOptions.CultureInvariant)]
+    [GeneratedRegex(@"\.Trim\s*\(\s*\)\s*\.ToLower(?:Invariant)?\s*\(\s*\)|\.ToLower(?:Invariant)?\s*\(\s*\)\s*\.Trim\s*\(\s*\)", RegexOptions.CultureInvariant, 1000)]
     private static partial Regex InlineTrimLowerPattern();
 
-    [GeneratedRegex(@"ArabicIndicDigits|ExtendedArabicIndicDigits|""٠١٢٣٤٥٦٧٨٩""|""۰۱۲۳۴۵۶۷۸۹""|\[٠١٢٣٤٥٦٧٨٩\]|'\\u0660'|\b0x0660\b", RegexOptions.CultureInvariant)]
+    [GeneratedRegex(@"ArabicIndicDigits|ExtendedArabicIndicDigits|""٠١٢٣٤٥٦٧٨٩""|""۰۱۲۳۴۵۶۷۸۹""|\[٠١٢٣٤٥٦٧٨٩\]|'\\u0660'|\b0x0660\b", RegexOptions.CultureInvariant, 1000)]
     private static partial Regex DuplicatedArabicDigitLoopPattern();
 
-    [GeneratedRegex(@"\\u064B-\\u065F|\[\\u064B", RegexOptions.CultureInvariant)]
+    [GeneratedRegex(@"\\u064B-\\u065F|\[\\u064B", RegexOptions.CultureInvariant, 1000)]
     private static partial Regex DuplicatedArabicDiacriticsRegexPattern();
 
-    [GeneratedRegex(@"\bstatic\s+(?:readonly\s+)?(?:string\[\]|IReadOnlyList<string>|IReadOnlySet<string>|FrozenSet<string>|HashSet<string>|IReadOnlyDictionary<string,|FrozenDictionary<string,|Dictionary<string,|QualitativeBudgetArabicLabels|ZeroProposalMarkers)", RegexOptions.CultureInvariant)]
+    [GeneratedRegex(@"\bstatic\s+(?:readonly\s+)?(?:string\[\]|IReadOnlyList<string>|IReadOnlySet<string>|FrozenSet<string>|HashSet<string>|IReadOnlyDictionary<string,|FrozenDictionary<string,|Dictionary<string,|QualitativeBudgetArabicLabels|ZeroProposalMarkers)", RegexOptions.CultureInvariant, 1000)]
     private static partial Regex StaticVocabularyArrayFieldPattern();
 
-    [GeneratedRegex(@"[\u0600-\u06FF]", RegexOptions.CultureInvariant)]
+    [GeneratedRegex(@"[\u0600-\u06FF]", RegexOptions.CultureInvariant, 1000)]
     private static partial Regex ArabicScriptCharacterPattern();
 
     public static void Verify(Action<string, bool, string?> check, string root) // boundary: gate report callback + repo-root path strings

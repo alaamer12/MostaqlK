@@ -128,8 +128,8 @@ public static class NafezlyQueryVocabulary
         IReadOnlyList<FilterFacetValue>? specialize = Take(SpecializeParam), skills = Take(SkillsParam);
         (NonNegativeLong Min, NonNegativeLong Max)? pricing = null;
         if (selections.TryGetValue(PricingParam, out var band) && band.Count >= 2
-            && long.TryParse(band[0].AsPlain().Value, out var minRaw)
-            && long.TryParse(band[1].AsPlain().Value, out var maxRaw)
+            && long.TryParse(band[0].AsPlain().Value, System.Globalization.CultureInfo.InvariantCulture, out var minRaw)
+            && long.TryParse(band[1].AsPlain().Value, System.Globalization.CultureInfo.InvariantCulture, out var maxRaw)
             && NonNegativeLong.TryFrom(PlainLong.From(minRaw), out var min)
             && NonNegativeLong.TryFrom(PlainLong.From(maxRaw), out var max))
         {
@@ -138,7 +138,7 @@ public static class NafezlyQueryVocabulary
 
         PositiveInt? page = null;
         if (selections.TryGetValue(PageParam, out var pageNo) && pageNo.Count > 0
-            && int.TryParse(pageNo[0].AsPlain().Value, out var parsedPage)
+            && int.TryParse(pageNo[0].AsPlain().Value, System.Globalization.CultureInfo.InvariantCulture, out var parsedPage)
             && PositiveInt.TryFrom(PlainInt.From(parsedPage), out var positivePage))
         {
             page = positivePage;

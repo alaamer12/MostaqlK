@@ -43,7 +43,7 @@ public static class FirstChanceStormPolicy
         public bool Promoted;
     }
 
-    private static readonly object Gate = new();
+    private static readonly Lock Gate = new();
     private static readonly Dictionary<string, KeyState> Keys = new(StringComparer.Ordinal);
 
     /// <summary>Builds the tracking key for a throw. Trims, never throws.</summary>

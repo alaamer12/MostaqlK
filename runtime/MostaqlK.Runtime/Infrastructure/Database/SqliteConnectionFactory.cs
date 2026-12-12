@@ -1,4 +1,4 @@
-using Microsoft.Data.Sqlite;
+﻿using Microsoft.Data.Sqlite;
 using MostaqlK.Infrastructure.Database.Schema;
 using MostaqlK.Types.Brands;
 
@@ -14,7 +14,7 @@ public sealed class SqliteConnectionFactory
     public const int CurrentSchemaVersion = CoreSchemaModule.SchemaVersion;
 
     private readonly string _connectionString;
-    private static readonly object SchemaGate = new();
+    private static readonly Lock SchemaGate = new();
     private readonly bool _ensureSchema;
     private readonly IReadOnlyList<ISchemaModule> _schemaModules;
     private bool _schemaVerified;
@@ -35,14 +35,18 @@ public sealed class SqliteConnectionFactory
             return;
         }
 
+#pragma warning disable SCS0005 // DEBUG-only latency injection; randomness carries no security weight.
         int delayMs = Random.Shared.Next(100) < 5
             ? Random.Shared.Next(800, 1200)
             : Random.Shared.Next(0, 300);
+#pragma warning restore SCS0005
 
         if (delayMs > 0)
         {
             System.Diagnostics.Debug.WriteLine($"[MOSTAQLK_DB_LATENCY] injected {delayMs}ms before DB command");
+#pragma warning disable VSTHRD002 // Debug-only latency injection runs synchronously by design.
             Task.Delay(delayMs).GetAwaiter().GetResult();
+#pragma warning restore VSTHRD002
         }
     }
 #endif

@@ -66,7 +66,7 @@ public partial class ProjectDetailsPage : ContentPage
                 _viewModel.SetError(PlainString.From("لا توجد مشاريع محفوظة لعرضها."));
             }
         }
-        else if (long.TryParse(ProjectId, out var projectId) && projectId > 0)
+        else if (long.TryParse(ProjectId, System.Globalization.CultureInfo.InvariantCulture, out var projectId) && projectId > 0)
         {
             await _viewModel.LoadAsync(new SourceProjectId(source, SiteProjectId.From(PlainLong.From(projectId))));
         }

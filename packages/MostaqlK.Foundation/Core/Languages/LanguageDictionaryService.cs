@@ -1,4 +1,4 @@
-using System.Collections.Frozen;
+﻿using System.Collections.Frozen;
 using System.Globalization;
 using System.Text;
 using System.Text.RegularExpressions;
@@ -32,7 +32,7 @@ public sealed partial class LanguageDictionaryService
 
     private readonly FrozenDictionary<LanguageTag, ILanguagePack> _packs;
 
-    [GeneratedRegex(@"\b([A-Z]{3})\b", RegexOptions.CultureInvariant)]
+    [GeneratedRegex(@"\b(?<isoCode>[A-Z]{3})\b", RegexOptions.CultureInvariant, 1000)]
     private static partial Regex UppercaseThreeLetterCodePattern();
 
     /// <summary>
@@ -341,7 +341,7 @@ public sealed partial class LanguageDictionaryService
         bool hasUnrecognizedIsoCode = false;
         foreach (Match match in UppercaseThreeLetterCodePattern().Matches(raw.Value))
         {
-            string code = match.Groups[1].Value;
+            string code = match.Groups["isoCode"].Value;
             string normalizedCode = NormalizeText(PlainString.From(code), language).Value;
             if (normalizedTokenMap.ContainsKey(normalizedCode) || tokenMap.ContainsKey(code))
             {
@@ -430,15 +430,15 @@ public sealed partial class LanguageDictionaryService
             return DurationUnitScale.Daily;
         }
 
-        foreach (ILanguagePack pack in EnumerateLookupPacks(language))
+        foreach (var scales in EnumerateLookupPacks(language).Select(pack => pack.DurationUnitScales))
         {
-            if (pack.DurationUnitScales.Count == 0)
+            if (scales.Count == 0)
             {
                 continue;
             }
 
-            List<(string Token, DurationUnitScale Scale)> candidates = new(pack.DurationUnitScales.Count);
-            foreach ((NonEmptyString token, DurationUnitScale scale) in pack.DurationUnitScales)
+            List<(string Token, DurationUnitScale Scale)> candidates = new(scales.Count);
+            foreach ((NonEmptyString token, DurationUnitScale scale) in scales)
             {
                 string normalizedToken = NormalizeText(token, language).Value;
                 if (normalizedToken.Length > 0)

@@ -1,4 +1,4 @@
-using System.Text.RegularExpressions;
+﻿using System.Text.RegularExpressions;
 using HtmlAgilityPack;
 using MostaqlK.Core.Formatting;
 using MostaqlK.Core.Parsing;
@@ -195,7 +195,7 @@ public static class ListingParser
         Profile.ProposalWords.Any(word => text.Contains(word.Value));
 
     private static readonly Regex ProjectIdRegex =
-        new(MostaqlSelectors.Selectors.ProjectIdUrlPattern.Value, RegexOptions.Compiled);
+        new(MostaqlSelectors.Selectors.ProjectIdUrlPattern.Value, RegexOptions.Compiled, TimeSpan.FromSeconds(1));
 
     /// <summary>
     /// Mostaql project URLs are "/project/{id}-{arabic-slug}". The id is therefore the FIRST
@@ -212,13 +212,13 @@ public static class ListingParser
         }
 
         var match = ProjectIdRegex.Match(url);
-        if (match.Success && long.TryParse(match.Groups[1].Value, out var matchedId))
+        if (match.Success && long.TryParse(match.Groups[1].Value, System.Globalization.CultureInfo.InvariantCulture, out var matchedId))
         {
             return matchedId;
         }
 
         var trimmed = url.TrimEnd('/');
-        var firstSegment = trimmed.Split('/', '-').FirstOrDefault(s => s.Length > 0 && s.All(char.IsDigit));
-        return firstSegment is not null && long.TryParse(firstSegment, out var id) ? id : 0;
+        var firstSegment = trimmed.Split(['/', '-'], StringSplitOptions.None).FirstOrDefault(s => s.Length > 0 && s.All(char.IsDigit));
+        return firstSegment is not null && long.TryParse(firstSegment, System.Globalization.CultureInfo.InvariantCulture, out var id) ? id : 0;
     }
 }

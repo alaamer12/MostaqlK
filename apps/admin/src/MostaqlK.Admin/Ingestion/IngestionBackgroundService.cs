@@ -1,4 +1,4 @@
-using MostaqlK.Admin.Configuration;
+﻿using MostaqlK.Admin.Configuration;
 using MostaqlK.Types.Primitives;
 
 namespace MostaqlK.Admin.Ingestion;
@@ -16,11 +16,12 @@ public sealed class IngestionBackgroundService(
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
-        _stopping = CancellationTokenSource.CreateLinkedTokenSource(stoppingToken);
         if (Volatile.Read(ref _stopRequested) != 0)
         {
             return;
         }
+
+        _stopping = CancellationTokenSource.CreateLinkedTokenSource(stoppingToken);
 
         signal.StartAccepting();
         try
@@ -33,7 +34,7 @@ public sealed class IngestionBackgroundService(
         }
         catch (Exception ex)
         {
-            logger.LogWarning("Initial ingestion batch failed with {ErrorType}; durable work was retained.", ex.GetType().Name);
+            logger.LogWarning(ex, "Initial ingestion batch failed with {ErrorType}; durable work was retained.", ex.GetType().Name);
         }
 
         var workerCount = Math.Clamp(options.HangfireWorkerCount, 1, 4);
@@ -43,13 +44,20 @@ public sealed class IngestionBackgroundService(
         }
 
         await Task.WhenAll(_workers);
+        _stopping?.Dispose();
+        _stopping = null;
     }
 
     public override async Task StopAsync(CancellationToken cancellationToken)
     {
         Volatile.Write(ref _stopRequested, 1);
         signal.StopAccepting();
-        _stopping?.Cancel();
+        if (_stopping is { } stopping)
+        {
+            await stopping.CancelAsync().ConfigureAwait(false);
+            stopping.Dispose();
+            _stopping = null;
+        }
         if (_workers.Count > 0)
         {
             var all = Task.WhenAll(_workers);
@@ -84,7 +92,7 @@ public sealed class IngestionBackgroundService(
             }
             catch (Exception ex)
             {
-                logger.LogWarning("Ingestion worker loop fault ({ErrorType}); durable work was retained.", ex.GetType().Name);
+                logger.LogWarning(ex, "Ingestion worker loop fault ({ErrorType}); durable work was retained.", ex.GetType().Name);
                 try
                 {
                     await signal.WaitAsync(cancellationToken);

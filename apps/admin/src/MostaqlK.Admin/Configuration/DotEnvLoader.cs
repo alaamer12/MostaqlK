@@ -1,4 +1,4 @@
-using MostaqlK.Types.Brands;
+﻿using MostaqlK.Types.Brands;
 using MostaqlK.Types.Primitives;
 
 namespace MostaqlK.Admin.Configuration;
@@ -102,12 +102,10 @@ public static class DotEnvLoader
 
     private static string? FirstNonEmpty(params string?[] candidates)
     {
-        foreach (var candidate in candidates)
+        var match = candidates.FirstOrDefault(candidate => !string.IsNullOrWhiteSpace(candidate));
+        if (match is not null)
         {
-            if (!string.IsNullOrWhiteSpace(candidate))
-            {
-                return candidate.Trim();
-            }
+            return match.Trim();
         }
 
         return null;

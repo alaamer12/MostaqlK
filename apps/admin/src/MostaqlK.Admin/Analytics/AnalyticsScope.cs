@@ -170,15 +170,15 @@ public sealed record AnalyticsScope(
 
         if (Filters.TryGetValue(FilterKey.HasAssets, out var hasAssets))
         {
-            clauses.Add(hasAssets.Value == "true"
-                ? $"EXISTS (SELECT 1 FROM projection_assets aa WHERE aa.project_key = {alias}.project_key)"
+            clauses.Add(string.Equals(hasAssets.Value, "true"
+, StringComparison.Ordinal) ? $"EXISTS (SELECT 1 FROM projection_assets aa WHERE aa.project_key = {alias}.project_key)"
                 : $"NOT EXISTS (SELECT 1 FROM projection_assets aa WHERE aa.project_key = {alias}.project_key)");
         }
 
         if (Filters.TryGetValue(FilterKey.HasDescription, out var hasDescription))
         {
-            clauses.Add(hasDescription.Value == "true"
-                ? $"{alias}.description_word_count IS NOT NULL"
+            clauses.Add(string.Equals(hasDescription.Value, "true"
+, StringComparison.Ordinal) ? $"{alias}.description_word_count IS NOT NULL"
                 : $"{alias}.description_word_count IS NULL");
         }
 
@@ -427,6 +427,7 @@ public static class AnalyticsQueryValidator
         return Result<IReadOnlyDictionary<FilterKey, NonEmptyString>>.Ok(normalized);
     }
 
+#pragma warning disable S1066 // Each else-if isolates its own out-variable scope (number/day/hour/bandKey); merging would collide declarations.
     private static bool ValidateFilterValue(FilterKey key, string value, out string reason)
     {
         reason = string.Empty;
@@ -482,6 +483,7 @@ public static class AnalyticsQueryValidator
 
         return true;
     }
+#pragma warning restore S1066
 
     private static bool HasProjectFilters(DashboardQuery query) =>
         query.Source is not null

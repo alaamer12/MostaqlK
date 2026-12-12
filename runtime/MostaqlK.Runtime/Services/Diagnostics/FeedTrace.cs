@@ -44,9 +44,9 @@ public static class FeedTrace
     /// diagnostics leak into production.
     /// </para>
     /// </summary>
-    public static bool Enabled { get; } =
+    public static bool Enabled { get; } = !string.Equals(
 #if DEBUG
-        Environment.GetEnvironmentVariable("MOSTAQLK_TRACE_FEED") != "0";
+        Environment.GetEnvironmentVariable("MOSTAQLK_TRACE_FEED"), "0", StringComparison.Ordinal);
 #else
         string.Equals(Environment.GetEnvironmentVariable("MOSTAQLK_TRACE_FEED"), "1", StringComparison.Ordinal);
 #endif
@@ -76,7 +76,7 @@ public static class FeedTrace
             return;
         }
 
-        var envelope = new Dictionary<string, object?> { ["seq"] = Next };
+        var envelope = new Dictionary<string, object?>(StringComparer.Ordinal) { ["seq"] = Next };
         if (data is not null)
         {
             foreach (var pair in Flatten(data))

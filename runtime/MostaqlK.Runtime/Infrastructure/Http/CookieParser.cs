@@ -138,8 +138,8 @@ public static class CookieParser
             return false;
         }
 
-        return cookie == source
-            || cookie.EndsWith("." + source, StringComparison.Ordinal)
+        return string.Equals(cookie, source
+, StringComparison.Ordinal) || cookie.EndsWith("." + source, StringComparison.Ordinal)
             || source.EndsWith("." + cookie, StringComparison.Ordinal);
     }
 

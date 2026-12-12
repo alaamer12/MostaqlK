@@ -50,7 +50,7 @@ public sealed class CookieClearTests
         Assert.Equal(CookieHeader, repository.Values[PlainString.From(MostaqlSource.Instance.CookieSecretKey.ToString())].Value);
 
         repository.DeleteError = null;
-        cut.FindAll("button").Single(button => button.TextContent.Trim() == "Retry clear").Click();
+        cut.FindAll("button").Single(button => string.Equals(button.TextContent.Trim(), "Retry clear", StringComparison.Ordinal)).Click();
 
         await cut.WaitForAssertionAsync(() => Assert.Contains("Session cleared", cut.Markup));
         Assert.False(store.HasCookie.Value);

@@ -83,7 +83,9 @@ public static class SourceMorph
     {
         try
         {
+#pragma warning disable VSTHRD002 // FlushDeferredPersistence is a synchronous shutdown-path API; callers cannot await.
             DeferredPreferences.FlushAsync().Wait(timeout);
+#pragma warning restore VSTHRD002
         }
         catch (Exception ex)
         {

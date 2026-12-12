@@ -42,7 +42,7 @@ public sealed class PageRouteAuthorizationTests
             }
 
             Assert.NotNull(route.Authorize);
-            Assert.Equal("Administrator", route.Authorize!.Policy);
+            Assert.Equal("Administrator", route.Authorize.Policy);
         }
     }
 
@@ -54,7 +54,7 @@ public sealed class PageRouteAuthorizationTests
 
         Assert.NotNull(login.GetCustomAttribute<AllowAnonymousAttribute>());
         Assert.Contains("/admin/account/login",
-            "/" + login.GetCustomAttribute<RouteAttribute>()!.Template!.TrimStart('/'),
+            "/" + login.GetCustomAttribute<RouteAttribute>()!.Template.TrimStart('/'),
             StringComparison.Ordinal);
     }
 }

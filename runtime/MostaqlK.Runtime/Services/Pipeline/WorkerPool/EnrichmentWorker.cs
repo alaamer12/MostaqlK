@@ -1,4 +1,4 @@
-using MostaqlK.Core;
+﻿using MostaqlK.Core;
 using MostaqlK.Core.Formatting;
 using MostaqlK.Core.Sources;
 using MostaqlK.Infrastructure.Database;
@@ -76,7 +76,7 @@ public sealed class EnrichmentWorker
     {
         while (_platformSuspended().Value)
         {
-            await Task.Delay(250, cancellationToken);
+            await Task.Delay(250, cancellationToken).ConfigureAwait(false);
         }
     }
 
@@ -84,7 +84,7 @@ public sealed class EnrichmentWorker
     {
         try
         {
-            await foreach (var item in _discoveryQueue.ReadAllAsync(dequeueToken))
+            await foreach (var item in _discoveryQueue.ReadAllAsync(dequeueToken).ConfigureAwait(false))
             {
                 var projectId = item.Project;
                 try
@@ -103,17 +103,17 @@ public sealed class EnrichmentWorker
 
                     // A switched-off platform does no network work: hold the item here (before the
                     // radar even shows it picked up) rather than discarding it.
-                    await WaitForPlatformEnabledAsync(processingToken);
+                    await WaitForPlatformEnabledAsync(processingToken).ConfigureAwait(false);
 
                     // Radar: the queued project token travels to this worker's segment, then the
                     // segment activates - the user can see *which* worker picked the project up.
                     _status.NotifyProjectAssignedToWorker(_workerId, projectId);
                     _status.UpdateWorkerState(_workerId, WorkerState.Processing);
                     _status.UpdateQueueCount(_discoveryQueue.Count);
-                    var outcome = await ProcessAsync(projectId, processingToken);
+                    var outcome = await ProcessAsync(projectId, processingToken).ConfigureAwait(false);
                     if (outcome.Success)
                     {
-                        var removed = await _projectRepository.RemoveFromBacklogAsync(projectId, processingToken);
+                        var removed = await _projectRepository.RemoveFromBacklogAsync(projectId, processingToken).ConfigureAwait(false);
                         if (removed.IsError.Value)
                         {
                             throw new InvalidOperationException(removed.Error.InternalMessage.Value, removed.Error.Cause);
@@ -125,7 +125,7 @@ public sealed class EnrichmentWorker
                             projectId,
                             outcome.Error!,
                             outcome.Terminal ? FailureDisposition.Terminal : FailureDisposition.Retryable,
-                            processingToken);
+                            processingToken).ConfigureAwait(false);
                         if (marked.IsError.Value)
                         {
                             InteractionLogger.Failure(PlainString.From("EnrichmentWorker.MarkBacklogFailed"), marked.Error, new { projectId });
@@ -145,7 +145,7 @@ public sealed class EnrichmentWorker
                     var error = EnrichErrors.Unexpected(projectId, ex);
                     InteractionLogger.Failure(PlainString.From("EnrichmentWorker.Unexpected"), error, new { WorkerId = _workerId, ProjectId = projectId });
                     EngineCrashReporter.Report(PlainString.From("EnrichmentWorker.Unexpected"), ex, new { WorkerId = _workerId, ProjectId = projectId });
-                    var marked = await _projectRepository.MarkBacklogFailedAsync(projectId, error, FailureDisposition.Retryable, processingToken);
+                    var marked = await _projectRepository.MarkBacklogFailedAsync(projectId, error, FailureDisposition.Retryable, processingToken).ConfigureAwait(false);
                     if (marked.IsError.Value)
                     {
                         InteractionLogger.Failure(PlainString.From("EnrichmentWorker.MarkBacklogFailed"), marked.Error, new { projectId });
@@ -154,14 +154,14 @@ public sealed class EnrichmentWorker
                 finally
                 {
                     // Give a moment for the Completed/Error state to be visible before returning to Idle
-                    _ = Task.Delay(2000).ContinueWith(_ =>
+                    _ = Task.Delay(2000, processingToken).ContinueWith(_ =>
                     {
                         try
                         {
                             _status.UpdateWorkerState(_workerId, WorkerState.Idle);
                         }
-                        catch { }
-                    }, TaskScheduler.Default);
+                        catch { /* best-effort: worker state reset may race disposal */ }
+                    }, CancellationToken.None, TaskContinuationOptions.None, TaskScheduler.Default);
 
                     _status.UpdateQueueCount(_discoveryQueue.Count);
                     // Hard rule per In-Flight Tracker spec: always released, success or failure,
@@ -194,7 +194,7 @@ public sealed class EnrichmentWorker
         }
 
         var stored = await _bidderRepository.ReplaceForProjectAsync(
-            projectId.Source, projectId.ProjectId, details.Bidders, cancellationToken);
+            projectId.Source, projectId.ProjectId, details.Bidders, cancellationToken).ConfigureAwait(false);
         if (!stored.IsOk.Value)
         {
             // A bidder write failing cannot lose the project the user is waiting for: the details row
@@ -216,7 +216,7 @@ public sealed class EnrichmentWorker
         for (var attempt = 1; attempt <= RetryDelays.Length; attempt++)
         {
             InteractionLogger.Mark(PlainString.From("EnrichmentWorker.AttemptStart"), PlainString.From("D"), new { projectId, attempt });
-            var result = await _enrichmentService.EnrichAsync(projectId, cancellationToken);
+            var result = await _enrichmentService.EnrichAsync(projectId, cancellationToken).ConfigureAwait(false);
             if (result.IsOk.Value)
             {
                 details = result.Value;
@@ -229,7 +229,7 @@ public sealed class EnrichmentWorker
 
             if (attempt < RetryDelays.Length)
             {
-                await Task.Delay(RetryDelays[attempt - 1], cancellationToken);
+                await Task.Delay(RetryDelays[attempt - 1], cancellationToken).ConfigureAwait(false);
             }
         }
 
@@ -252,7 +252,7 @@ public sealed class EnrichmentWorker
         {
             if (details.Owner.Name.Length > 0 || details.Owner.OwnerId != default)
             {
-                var ownerResult = await _ownerRepository.UpsertAsync(details.Owner, cancellationToken);
+                var ownerResult = await _ownerRepository.UpsertAsync(details.Owner, cancellationToken).ConfigureAwait(false);
                 if (ownerResult.IsError.Value)
                 {
                     InteractionLogger.Failure(PlainString.From("EnrichmentWorker.OwnerUpsertFailed"), ownerResult.Error, new { projectId });
@@ -261,14 +261,14 @@ public sealed class EnrichmentWorker
             }
 
             InteractionLogger.Mark(PlainString.From("EnrichmentWorker.UpsertStart"), PlainString.From("D"), new { projectId });
-            var upsertResult = await _projectRepository.UpsertDetailsAsync(details, cancellationToken);
+            var upsertResult = await _projectRepository.UpsertDetailsAsync(details, cancellationToken).ConfigureAwait(false);
             if (upsertResult.IsError.Value)
             {
                 InteractionLogger.Failure(PlainString.From("EnrichmentWorker.UpsertFailed"), upsertResult.Error, new { projectId });
                 return new(false, upsertResult.Error);
             }
             InteractionLogger.Mark(PlainString.From("EnrichmentWorker.UpsertSuccess"), PlainString.From("D"), new { projectId });
-            await PersistBiddersAsync(details, projectId, cancellationToken);
+            await PersistBiddersAsync(details, projectId, cancellationToken).ConfigureAwait(false);
         }
         catch (OperationCanceledException)
         {
@@ -282,9 +282,16 @@ public sealed class EnrichmentWorker
 
         try
         {
-            await _notificationDispatcher.NotifyNewProjectsAsync(
-                new List<Models.ProjectSummary> { ToSummary(details) },
-                cancellationToken);
+            var notification = await _notificationDispatcher.NotifyNewProjectsAsync(
+                new List<ProjectSummary> { ToSummary(details) },
+                cancellationToken).ConfigureAwait(false);
+            if (notification.IsError.Value)
+            {
+                EngineCrashReporter.Report(
+                    PlainString.From("EnrichmentWorker.NotificationError"),
+                    new InvalidOperationException($"Notification dispatch failed: {notification.Error.Code}"),
+                    new { projectId });
+            }
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {

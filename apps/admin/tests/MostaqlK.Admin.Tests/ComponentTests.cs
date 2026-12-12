@@ -36,12 +36,12 @@ public sealed class ComponentTests
 
         var links = cut.FindAll("a.nav-link[href^='/admin/']");
         Assert.Equal(11, links.Count);
-        Assert.Contains(links, link => link.GetAttribute("aria-current") == "page" && link.GetAttribute("href") == "/admin/overview");
+        Assert.Contains(links, link => string.Equals(link.GetAttribute("aria-current"), "page", StringComparison.Ordinal) && string.Equals(link.GetAttribute("href"), "/admin/overview", StringComparison.Ordinal));
         var groups = cut.FindAll("h2.nav-group-label").Select(label => label.TextContent).ToArray();
-        Assert.Contains("Market Overview", groups);
-        Assert.Contains("Supply & Demand", groups);
-        Assert.Contains("Intelligence", groups);
-        Assert.Contains("Operations", groups);
+        Assert.Contains("Market Overview", groups, StringComparer.Ordinal);
+        Assert.Contains("Supply & Demand", groups, StringComparer.Ordinal);
+        Assert.Contains("Intelligence", groups, StringComparer.Ordinal);
+        Assert.Contains("Operations", groups, StringComparer.Ordinal);
     }
 
     [Fact]
@@ -136,11 +136,11 @@ public sealed class ComponentTests
         cut.FindAll("button").First(b => b.TextContent.Contains("Filters", StringComparison.Ordinal)).Click();
         await provider.WaitForAssertionAsync(() => Assert.NotEmpty(provider.FindAll("input[type='date']")));
         provider.FindAll("input[type='date']")[0].Change("2026-01-01");
-        await cut.WaitForAssertionAsync(() => Assert.NotNull(dashboard.Queries.Last().FromUtc));
+        await cut.WaitForAssertionAsync(() => Assert.NotNull(dashboard.Queries[^1].FromUtc));
 
         var cohort = provider.FindAll("select").Single(select => select.QuerySelector("option[value='observed14']") is not null);
         cohort.Change("observed14");
-        await cut.WaitForAssertionAsync(() => Assert.Equal(AnalyticsCohort.Observed14, dashboard.Queries.Last().Cohort));
+        await cut.WaitForAssertionAsync(() => Assert.Equal(AnalyticsCohort.Observed14, dashboard.Queries[^1].Cohort));
     }
 
     [Fact]
@@ -156,7 +156,7 @@ public sealed class ComponentTests
         await provider.WaitForAssertionAsync(() => Assert.NotEmpty(provider.FindAll("input[placeholder='Exact projected owner key']")));
         provider.Find("input[placeholder='Exact projected owner key']").Change("owner-42");
 
-        await cut.WaitForAssertionAsync(() => Assert.Equal("owner-42", dashboard.Queries.Last().Filters?[FilterKey.OwnerKey].Value));
+        await cut.WaitForAssertionAsync(() => Assert.Equal("owner-42", dashboard.Queries[^1].Filters?[FilterKey.OwnerKey].Value));
     }
 
     [Fact]
@@ -172,7 +172,7 @@ public sealed class ComponentTests
         await provider.WaitForAssertionAsync(() => Assert.NotEmpty(provider.FindAll("input[list='status-options']")));
         provider.Find("input[list='status-options']").Change("failed");
 
-        await cut.WaitForAssertionAsync(() => Assert.Equal("failed", dashboard.Queries.Last().Filters?[FilterKey.Status].Value));
+        await cut.WaitForAssertionAsync(() => Assert.Equal("failed", dashboard.Queries[^1].Filters?[FilterKey.Status].Value));
     }
 
     [Theory]
@@ -205,7 +205,7 @@ public sealed class ComponentTests
         var cut = RenderDashboard(context, new AdminShellState(), "overview", sourceParameter: "all");
         await cut.WaitForAssertionAsync(() => Assert.Contains("Key metrics", cut.Markup));
 
-        Assert.Contains("adminInterop.replaceUrl", js.Identifiers);
+        Assert.Contains("adminInterop.replaceUrl", js.Identifiers, StringComparer.Ordinal);
         Assert.DoesNotContain("inline-notice error", cut.Markup, StringComparison.Ordinal);
         Assert.DoesNotContain("failed unexpectedly", cut.Markup, StringComparison.OrdinalIgnoreCase);
         Assert.DoesNotContain("Dashboard data could not be loaded", cut.Markup, StringComparison.OrdinalIgnoreCase);
@@ -225,7 +225,7 @@ public sealed class ComponentTests
         await cut.WaitForAssertionAsync(() => Assert.Contains("Key metrics", cut.Markup));
         cut.FindAll("button").Single(button => button.TextContent.Contains("Export CSV")).Click();
 
-        await cut.WaitForAssertionAsync(() => Assert.Contains("adminInterop.downloadExport", js.Identifiers));
+        await cut.WaitForAssertionAsync(() => Assert.Contains("adminInterop.downloadExport", js.Identifiers, StringComparer.Ordinal));
         cut.WaitForAssertion(() => Assert.Contains("The export failed with status 401. Analytics request failed", cut.Markup));
         Assert.Contains("Key metrics", cut.Markup);
         Assert.DoesNotContain("Export request sent", cut.Markup, StringComparison.OrdinalIgnoreCase);
@@ -277,8 +277,8 @@ public sealed class ComponentTests
         await cut.WaitForAssertionAsync(() =>
         {
             Assert.True(dashboard.Queries.Count >= 2);
-            Assert.Equal("lt_100", dashboard.Queries.Last().Filters?[FilterKey.BudgetBand].Value);
-            Assert.Equal(AdminPageKey.Lifecycle, dashboard.Queries.Last().Page);
+            Assert.Equal("lt_100", dashboard.Queries[^1].Filters?[FilterKey.BudgetBand].Value);
+            Assert.Equal(AdminPageKey.Lifecycle, dashboard.Queries[^1].Page);
         });
     }
 
@@ -555,12 +555,12 @@ public sealed class ComponentTests
         private ValueTask<TValue> Invoke<TValue>(string identifier)
         {
             Identifiers.Add(identifier);
-            if (identifier == "adminInterop.replaceUrl" && UrlFailure is not null)
+            if (string.Equals(identifier, "adminInterop.replaceUrl", StringComparison.Ordinal) && UrlFailure is not null)
             {
                 return ValueTask.FromException<TValue>(UrlFailure);
             }
 
-            if (identifier == "adminInterop.downloadExport")
+            if (string.Equals(identifier, "adminInterop.downloadExport", StringComparison.Ordinal))
             {
                 return ValueTask.FromResult((TValue)(object?)ExportResult!);
             }

@@ -30,9 +30,11 @@ public static class ToastActivator
     public const string ClsidString = ChannelIdentity.ToastActivatorClsid;
 
     private static readonly Guid Clsid = new(ClsidString);
-    private static readonly object Gate = new();
+    private static readonly Lock Gate = new();
     private static bool _registered;
+#pragma warning disable S4487 // CoRegisterClassObject cookie must outlive registration; it is intentionally never read.
     private static uint _cookie;
+#pragma warning restore S4487
     private static ClassFactory? _factory;
 
     /// <summary>
@@ -71,6 +73,7 @@ public static class ToastActivator
     /// <c>"projectId=123"</c> or <c>"filter=unread"</c>): restores the window from the tray if
     /// hidden and navigates to the relevant page, mirroring <c>WinAppSdkVariation.OnNotificationInvoked</c>.
     /// </summary>
+#pragma warning disable S3398 // Invoked by the COM-activated nested ActivatorComObject; kept beside Register for symmetry.
     private static void OnActivated(string invokedArgs)
     {
         InteractionLogger.Mark(PlainString.From("ToastActivator.OnActivated"), PlainString.From("A"), new { Arguments = invokedArgs });
@@ -107,7 +110,7 @@ public static class ToastActivator
                 // in AppRoutes.ProjectDetails and ProjectDetailsPage.OnAppearing — both left unchanged).
                 var target = AppRoutes.Projects;
                 if (args.TryGetValue(AppRoutes.ProjectIdQueryParam, out var projectIdStr)
-                    && long.TryParse(projectIdStr, out var rawProjectId)
+                    && long.TryParse(projectIdStr, System.Globalization.CultureInfo.InvariantCulture, out var rawProjectId)
                     && SiteProjectId.TryFrom(PlainLong.From(rawProjectId), out var projectId))
                 {
                     if (!args.TryGetValue(AppRoutes.SourceIdQueryParam, out var sourceStr)
@@ -148,10 +151,11 @@ public static class ToastActivator
             }
         });
     }
+#pragma warning restore S3398
 
     private static Dictionary<string, string> ParseArguments(string invokedArgs)
     {
-        var result = new Dictionary<string, string>();
+        var result = new Dictionary<string, string>(StringComparer.Ordinal);
         if (string.IsNullOrWhiteSpace(invokedArgs)) return result;
 
         foreach (var pair in invokedArgs.Split('&', StringSplitOptions.RemoveEmptyEntries))

@@ -41,7 +41,7 @@ public sealed class AdminBrowserTests
         var consoleErrors = new List<string>();
         page.Console += (_, message) =>
         {
-            if (message.Type == "error")
+            if (string.Equals(message.Type, "error", StringComparison.Ordinal))
             {
                 consoleErrors.Add(message.Text);
             }
@@ -87,7 +87,7 @@ public sealed class AdminBrowserTests
         var pageErrors = new List<string>();
         page.Console += (_, message) =>
         {
-            if (message.Type == "error")
+            if (string.Equals(message.Type, "error", StringComparison.Ordinal))
             {
                 consoleErrors.Add(message.Text);
             }
@@ -191,7 +191,7 @@ public sealed class AdminBrowserTests
         var pageErrors = new List<string>();
         page.Console += (_, message) =>
         {
-            if (message.Type == "error") consoleErrors.Add(message.Text);
+            if (string.Equals(message.Type, "error", StringComparison.Ordinal)) consoleErrors.Add(message.Text);
         };
         page.PageError += (_, error) => pageErrors.Add(error);
         await PopulatedAdminFixture.InterceptDashboardAsync(page);
@@ -238,7 +238,7 @@ public sealed class AdminBrowserTests
         page.PageError += (_, error) => pageErrors.Add(error);
         page.Console += (_, message) =>
         {
-            if (message.Type == "error") consoleErrors.Add(message.Text);
+            if (string.Equals(message.Type, "error", StringComparison.Ordinal)) consoleErrors.Add(message.Text);
         };
         await SignInAsync(page, baseUrl, email, password);
         await page.WaitForFunctionAsync(
@@ -314,8 +314,8 @@ public sealed class AdminBrowserTests
         Assert.Contains("text/csv", contentType ?? string.Empty, StringComparison.Ordinal);
         var csvText = await csv.TextAsync();
         var csvRows = ReadCsvRows(csvText);
-        Assert.Contains("source_id", csvRows[0]);
-        Assert.Contains("projects", csvRows[0]);
+        Assert.Contains("source_id", csvRows[0], StringComparer.Ordinal);
+        Assert.Contains("projects", csvRows[0], StringComparer.Ordinal);
         var mostaqlRow = csvRows.Skip(1).First(row => row.Any(value => value.Contains("mostaql", StringComparison.Ordinal)));
         Assert.True(int.Parse(mostaqlRow[csvRows[0].IndexOf("projects")], CultureInfo.InvariantCulture) >= 20,
             $"The overview aggregate reported {mostaqlRow[csvRows[0].IndexOf("projects")]} projects; the seeded rows did not reach the projection.");
@@ -331,7 +331,7 @@ public sealed class AdminBrowserTests
         var economicsRows = ReadCsvRows(economicsText);
         Assert.True(economicsRows.Count >= 21,
             $"Expected a header and at least 20 per-project CSV rows, got {economicsRows.Count}.");
-        Assert.Contains("project_key", economicsRows[0]);
+        Assert.Contains("project_key", economicsRows[0], StringComparer.Ordinal);
         Assert.True(economicsRows.Skip(1).Any(row => row.Any(value => value.Contains("mostaql:900001", StringComparison.Ordinal))),
             "No seeded project key appeared in the per-project export.");
         await File.WriteAllTextAsync(Path.Combine(evidenceDirectory, "admin-economics-export.csv"), economicsText);
@@ -373,7 +373,7 @@ public sealed class AdminBrowserTests
         page.PageError += (_, error) => pageErrors.Add(error);
         page.Console += (_, message) =>
         {
-            if (message.Type == "error") consoleErrors.Add(message.Text);
+            if (string.Equals(message.Type, "error", StringComparison.Ordinal)) consoleErrors.Add(message.Text);
         };
 
         await SignInAsync(page, baseUrl, email, password);
@@ -384,7 +384,7 @@ public sealed class AdminBrowserTests
         var firstMetric = page.Locator(".metric-grid .metric-value").First;
         await firstMetric.WaitForAsync(new LocatorWaitForOptions { State = WaitForSelectorState.Attached });
         var before = (await firstMetric.InnerTextAsync()).Trim();
-        Assert.NotEqual(string.Empty, before);
+        Assert.NotEqual(string.Empty, before, StringComparer.Ordinal);
 
         // The offline fixture answers every scope with the same envelope, so this proves the round trip
         // through the real circuit and the UI's own scope bookkeeping - that a choice survives a
@@ -392,7 +392,7 @@ public sealed class AdminBrowserTests
         var sourceSelect = page.Locator(".filter-bar select").First;
         var chosen = await page.Locator(".filter-bar select option").Nth(1).GetAttributeAsync("value");
         Assert.False(string.IsNullOrWhiteSpace(chosen));
-        await sourceSelect.SelectOptionAsync(chosen!);
+        await sourceSelect.SelectOptionAsync(chosen);
         Assert.Equal(chosen, await sourceSelect.InputValueAsync());
 
         await page.GetByRole(AriaRole.Button, new() { Name = "Refresh", Exact = true }).ClickAsync();
@@ -430,7 +430,7 @@ public sealed class AdminBrowserTests
         page.PageError += (_, error) => pageErrors.Add(error);
         page.Console += (_, message) =>
         {
-            if (message.Type == "error") consoleErrors.Add(message.Text);
+            if (string.Equals(message.Type, "error", StringComparison.Ordinal)) consoleErrors.Add(message.Text);
         };
         await SignInAsync(page, baseUrl, email, password);
         await page.GotoAsync(baseUrl + "/admin/settings");
@@ -477,7 +477,7 @@ public sealed class AdminBrowserTests
         var pageErrors = new List<string>();
         page.Console += (_, message) =>
         {
-            if (message.Type == "error") consoleErrors.Add(message.Text);
+            if (string.Equals(message.Type, "error", StringComparison.Ordinal)) consoleErrors.Add(message.Text);
         };
         page.PageError += (_, error) => pageErrors.Add(error);
         await PopulatedAdminFixture.InterceptDashboardAsync(page);
@@ -486,8 +486,8 @@ public sealed class AdminBrowserTests
         var failures = new List<string>();
         foreach (var breakpoint in new[] { "desktop", "mobile" })
         {
-            var viewport = breakpoint == "desktop"
-                ? new ViewportSize { Width = 1440, Height = 1000 }
+            var viewport = string.Equals(breakpoint, "desktop"
+, StringComparison.Ordinal) ? new ViewportSize { Width = 1440, Height = 1000 }
                 : new ViewportSize { Width = 390, Height = 844 };
             await page.SetViewportSizeAsync(viewport.Width, viewport.Height);
             foreach (var (key, _) in Pages)
@@ -515,7 +515,7 @@ public sealed class AdminBrowserTests
                 // fold-composition check below are what police mobile. See ADR-0018.
                 foreach (var (manifest, prefix, enforced) in new[]
                 {
-                    (Manifest: mockupManifest, Prefix: "mockup-parity", Enforced: breakpoint == "desktop"),
+                    (Manifest: mockupManifest, Prefix: "mockup-parity", Enforced: string.Equals(breakpoint, "desktop", StringComparison.Ordinal)),
                     (Manifest: approvedManifest!, Prefix: "visual", Enforced: true),
                 })
                 {
@@ -523,7 +523,7 @@ public sealed class AdminBrowserTests
                     var report = await VisualParity.CompareAsync(page, baseline, screenshot, evidenceDirectory, prefix);
                     if (!report.Passed && enforced)
                     {
-                        var kind = prefix == "visual" ? "approved regression" : "mockup design reference";
+                        var kind = string.Equals(prefix, "visual", StringComparison.Ordinal) ? "approved regression" : "mockup design reference";
                         failures.Add($"{kind} {key}/{breakpoint}: pixel={report.PixelSimilarity:F3}, " +
                             $"color={report.ColorSimilarity:F3}, edge={report.EdgeSimilarity:F3}, " +
                             $"structure={report.StructuralSimilarity:F3}, region={report.MinimumRegionalPixelSimilarity:F3}, " +
@@ -531,14 +531,14 @@ public sealed class AdminBrowserTests
                     }
                 }
 
-                if (breakpoint == "mobile" && key != "settings")
+                if (string.Equals(breakpoint, "mobile", StringComparison.Ordinal) && !string.Equals(key, "settings", StringComparison.Ordinal))
                 {
                     // The claim is "the first content the admin came for is above the fold", and for a
                     // capability-unavailable page that content is the state panel: it has no metric grid
                     // by design. The shell learns the viewport width from the circuit, so wait for the
                     // compact layout to settle rather than sampling it mid-hydration.
-                    var probe = PopulatedAdminFixture.Routes[key].Status == "unavailable"
-                        ? ".state-panel"
+                    var probe = string.Equals(PopulatedAdminFixture.Routes[key].Status, "unavailable"
+, StringComparison.Ordinal) ? ".state-panel"
                         : ".metric-grid";
                     try
                     {
@@ -750,7 +750,8 @@ public sealed class AdminBrowserTests
         var row = new List<string>();
         var field = new StringBuilder();
         var quoted = false;
-        for (var index = 0; index < csv.Length; index++)
+        var index = 0;
+        while (index < csv.Length)
         {
             var character = csv[index];
             if (quoted)
@@ -801,6 +802,8 @@ public sealed class AdminBrowserTests
             {
                 field.Append(character);
             }
+
+            index++;
         }
 
         if (field.Length > 0 || row.Count > 0)

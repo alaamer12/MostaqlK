@@ -1,4 +1,4 @@
-using MostaqlK.Core.Authority;
+﻿using MostaqlK.Core.Authority;
 using MostaqlK.Core.Sources;
 using MostaqlK.Infrastructure.Database;
 using MostaqlK.Infrastructure.Http;
@@ -49,7 +49,7 @@ public sealed class CookieStoreProvider : ICookieStoreProvider
         }
     }
 
-    public IReadOnlyCollection<CookieStore> Stores => _stores.Values.ToList();
+    public IReadOnlyCollection<CookieStore> Stores => _stores.Values;
 
     [Core.ErrorOutcome(Core.ErrorOutcome.Rethrown, Label = "Unregistered source id throws KeyNotFoundException")]
     public CookieStore For(SourceId source) => _stores.TryGetValue(source, out var store)

@@ -23,7 +23,7 @@ public static class ToastAumidRegistrar
     /// <summary>Stable AUMID for this app; must match the shortcut's AppUserModel.ID property.</summary>
     public static readonly string Aumid = ChannelIdentity.Aumid;
 
-    private static readonly object Gate = new();
+    private static readonly Lock Gate = new();
     private static bool _done;
 
     /// <summary>
@@ -304,10 +304,12 @@ public static class ToastAumidRegistrar
     }
 
     // boundary: COM interop — IShellLinkW/IPropertyStore require raw CLR signatures for Win32 P/Invoke.
+#pragma warning disable S3260 // ComImport RCWs must stay unsealed: the runtime casts them to COM interfaces.
     [ComImport, Guid("00021401-0000-0000-C000-000000000046")]
     private class CShellLink
     {
     }
+#pragma warning restore S3260
 
     [ComImport, InterfaceType(ComInterfaceType.InterfaceIsIUnknown), Guid("000214F9-0000-0000-C000-000000000046")]
     private interface IShellLinkW

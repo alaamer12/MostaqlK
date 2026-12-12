@@ -33,7 +33,7 @@ public sealed class UiDisplayTests
     public void LightSurfaceTokensMeetContrastRequirements()
     {
         var css = File.ReadAllText(RepoFile("src", "MostaqlK.Admin", "wwwroot", "css", "app.css"));
-        var tokens = Regex.Matches(css, @"(?<name>--[a-z-]+)\s*:\s*(?<value>#[0-9a-fA-F]{6}|rgba?\([^)]*\))\s*;")
+        var tokens = Regex.Matches(css, @"(?<name>--[a-z-]+)\s*:\s*(?<value>#[0-9a-fA-F]{6}|rgba?\([^)]*\))\s*;", RegexOptions.None, TimeSpan.FromSeconds(1))
             .ToDictionary(match => match.Groups["name"].Value, match => match.Groups["value"].Value, StringComparer.Ordinal);
 
         AssertContrast(tokens["--status-ok"], Composite(tokens["--status-ok-bg"], tokens["--zone-bg"]), 4.5);
@@ -90,10 +90,10 @@ public sealed class UiDisplayTests
             .Add(component => component.Caption, "Scores"));
 
         cut.Find("button.table-sort").Click();
-        Assert.Equal(["20", "100", "—"], cut.FindAll("tbody tr").Select(row => row.TextContent.Trim()));
+        Assert.Equal(["20", "100", "—"], cut.FindAll("tbody tr").Select(row => row.TextContent.Trim()), StringComparer.Ordinal);
 
         cut.Find("button.table-sort").Click();
-        Assert.Equal(["100", "20", "—"], cut.FindAll("tbody tr").Select(row => row.TextContent.Trim()));
+        Assert.Equal(["100", "20", "—"], cut.FindAll("tbody tr").Select(row => row.TextContent.Trim()), StringComparer.Ordinal);
         Assert.Contains("Showing 3 of 500 matching rows (loaded cap)", cut.Markup);
     }
 
@@ -129,7 +129,7 @@ public sealed class UiDisplayTests
         var cut = context.Render<AdminMetricCard>(parameters => parameters.Add(component => component.Metric, metric));
         var button = cut.Find("button.definition-button");
 
-        Assert.True(button.GetAttribute("aria-expanded") == "false", cut.Markup);
+        Assert.True(string.Equals(button.GetAttribute("aria-expanded"), "false", StringComparison.Ordinal), cut.Markup);
         Assert.False(cut.Find("[role='tooltip']").ClassList.Contains("open"));
 
         button.Click();
@@ -214,7 +214,7 @@ public sealed class UiDisplayTests
         {
             Assert.False(cut.Find("#sidebar-rail").HasAttribute("inert"));
             Assert.Null(cut.Find("#sidebar-rail").GetAttribute("aria-hidden"));
-            Assert.Contains("is-mobile-open", cut.Find(".admin-shell").ClassList);
+            Assert.Contains("is-mobile-open", cut.Find(".admin-shell").ClassList, StringComparer.Ordinal);
         });
 
         await shell.InvokeAsync(() => shell.Instance.SetMobileLayout(false));
@@ -376,29 +376,29 @@ public sealed class UiDisplayTests
         throw new FileNotFoundException($"Could not locate {Path.Combine(segments)} from {AppContext.BaseDirectory}.");
     }
 
-    private static RGB ParseColor(string value)
+    private static Rgb ParseColor(string value)
     {
         if (value.StartsWith('#'))
         {
-            return new RGB(int.Parse(value[1..3], NumberStyles.HexNumber), int.Parse(value[3..5], NumberStyles.HexNumber), int.Parse(value[5..7], NumberStyles.HexNumber));
+            return new Rgb(int.Parse(value[1..3], NumberStyles.HexNumber, System.Globalization.CultureInfo.InvariantCulture), int.Parse(value[3..5], NumberStyles.HexNumber, System.Globalization.CultureInfo.InvariantCulture), int.Parse(value[5..7], NumberStyles.HexNumber, System.Globalization.CultureInfo.InvariantCulture));
         }
 
-        var match = Regex.Match(value, @"rgba?\((?<r>\d+),\s*(?<g>\d+),\s*(?<b>\d+)(?:,\s*(?<a>[\d.]+))?\)");
-        return new RGB(int.Parse(match.Groups["r"].Value), int.Parse(match.Groups["g"].Value), int.Parse(match.Groups["b"].Value),
+        var match = Regex.Match(value, @"rgba?\((?<r>\d+),\s*(?<g>\d+),\s*(?<b>\d+)(?:,\s*(?<a>[\d.]+))?\)", RegexOptions.None, TimeSpan.FromSeconds(1));
+        return new Rgb(int.Parse(match.Groups["r"].Value, System.Globalization.CultureInfo.InvariantCulture), int.Parse(match.Groups["g"].Value, System.Globalization.CultureInfo.InvariantCulture), int.Parse(match.Groups["b"].Value, System.Globalization.CultureInfo.InvariantCulture),
             match.Groups["a"].Success ? double.Parse(match.Groups["a"].Value, CultureInfo.InvariantCulture) : 1);
     }
 
-    private static RGB Composite(string foreground, string background)
+    private static Rgb Composite(string foreground, string background)
     {
         var top = ParseColor(foreground);
         var bottom = ParseColor(background);
-        return new RGB(
+        return new Rgb(
             top.R * top.A + bottom.R * (1 - top.A),
             top.G * top.A + bottom.G * (1 - top.A),
             top.B * top.A + bottom.B * (1 - top.A));
     }
 
-    private static void AssertContrast(string foreground, RGB background, double minimum)
+    private static void AssertContrast(string foreground, Rgb background, double minimum)
     {
         var ratio = Contrast(ParseColor(foreground), background);
         Assert.True(ratio >= minimum, $"{foreground} on {background} has contrast {ratio:F2}:1; expected at least {minimum:F1}:1.");
@@ -407,16 +407,16 @@ public sealed class UiDisplayTests
     private static void AssertContrast(string foreground, string background, double minimum) =>
         AssertContrast(foreground, ParseColor(background), minimum);
 
-    private static double Contrast(RGB first, RGB second)
+    private static double Contrast(Rgb first, Rgb second)
     {
         var lighter = MathMax(Luminance(first), Luminance(second));
         var darker = MathMin(Luminance(first), Luminance(second));
         return (lighter + 0.05) / (darker + 0.05);
     }
 
-    private static double Luminance(RGB color)
+    private static double Luminance(Rgb color)
     {
-        double Linear(double channel)
+        static double Linear(double channel)
         {
             var normalized = channel / 255.0;
             return normalized <= 0.04045 ? normalized / 12.92 : Math.Pow((normalized + 0.055) / 1.055, 2.4);
@@ -428,7 +428,7 @@ public sealed class UiDisplayTests
     private static double MathMax(double left, double right) => Math.Max(left, right);
     private static double MathMin(double left, double right) => Math.Min(left, right);
 
-    private sealed record RGB(double R, double G, double B, double A = 1);
+    private sealed record Rgb(double R, double G, double B, double A = 1);
 
     private sealed class ScoringProjection(IReadOnlyList<AnalyticsRow> scoringRows) : IAnalyticsProjection
     {
@@ -511,7 +511,7 @@ public sealed class UiDisplayTests
         public Task<string?> GetUserNameAsync(IdentityUser user, CancellationToken cancellationToken) => throw new NotSupportedException(); // boundary: ASP.NET Core Identity IUserStore override signature
         public Task<string?> GetNormalizedUserNameAsync(IdentityUser user, CancellationToken cancellationToken) => throw new NotSupportedException(); // boundary: ASP.NET Core Identity IUserStore override signature
         public Task SetUserNameAsync(IdentityUser user, string? userName, CancellationToken cancellationToken) => throw new NotSupportedException(); // boundary: ASP.NET Core Identity IUserStore override signature
-        public Task SetNormalizedUserNameAsync(IdentityUser user, string? normalizedUserName, CancellationToken cancellationToken) => throw new NotSupportedException(); // boundary: ASP.NET Core Identity IUserStore override signature
+        public Task SetNormalizedUserNameAsync(IdentityUser user, string? normalizedName, CancellationToken cancellationToken) => throw new NotSupportedException(); // boundary: ASP.NET Core Identity IUserStore override signature
         public Task<IdentityResult> CreateAsync(IdentityUser user, CancellationToken cancellationToken) => throw new NotSupportedException();
         public Task<IdentityResult> UpdateAsync(IdentityUser user, CancellationToken cancellationToken) => throw new NotSupportedException();
         public Task<IdentityResult> DeleteAsync(IdentityUser user, CancellationToken cancellationToken) => throw new NotSupportedException();

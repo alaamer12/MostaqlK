@@ -13,7 +13,7 @@ namespace MostaqlK.Runtime.Authority;
 /// </summary>
 public sealed class InProcessAuthorityBus : IAuthorityBus
 {
-    private readonly object _gate = new();
+    private readonly Lock _gate = new();
     private readonly Dictionary<Type, List<Delegate>> _handlers = [];
     private long _sequence;
 

@@ -79,7 +79,7 @@ public sealed class FilePreferencesRecoveryTests
             var retryAt = typeof(FilePreferences)
                 .GetField("_nextLoadRetryUtc", BindingFlags.Instance | BindingFlags.NonPublic);
             Assert.NotNull(retryAt);
-            retryAt!.SetValue(preferences, DateTime.UtcNow.AddMinutes(-1));
+            retryAt.SetValue(preferences, DateTime.UtcNow.AddMinutes(-1));
 
             preferences.Set("later", "ok");
 

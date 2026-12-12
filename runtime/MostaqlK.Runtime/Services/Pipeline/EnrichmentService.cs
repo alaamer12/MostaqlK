@@ -24,8 +24,8 @@ public sealed class EnrichmentService : IEnrichmentService
 
     public async Task<Result<ProjectDetails>> EnrichAsync(SourceProjectId projectId, CancellationToken cancellationToken = default)
     {
-        await _rateLimiter.WaitForTokenAsync(cancellationToken);
-        var result = await _enrichment.EnrichAsync(projectId, cancellationToken);
+        await _rateLimiter.WaitForTokenAsync(cancellationToken).ConfigureAwait(false);
+        var result = await _enrichment.EnrichAsync(projectId, cancellationToken).ConfigureAwait(false);
 
         if (result.IsOk.Value && DownloadAssets.Value)
         {
@@ -37,7 +37,7 @@ public sealed class EnrichmentService : IEnrichmentService
                 // So it should be part of the enrichment time.
                 // The project's own source selects which session/policy the download uses, so a
                 // nafezly asset would use the nafezly jar — never this source's cookie.
-                await _assetDownloadService.ResolveAsync(projectId.Source, asset, _rateLimiter, cancellationToken);
+                await _assetDownloadService.ResolveAsync(projectId.Source, asset, _rateLimiter, cancellationToken).ConfigureAwait(false);
             }
         }
 

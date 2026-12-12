@@ -1,4 +1,4 @@
-@implements IDisposable
+﻿@implements IDisposable
 @using MostaqlK.Admin.Contracts
 @using MostaqlK.Admin.Services
 @using MostaqlK.Core
@@ -122,7 +122,7 @@
     {
         _selectedSource = Shell.Source ?? _sources.FirstOrDefault()?.Id;
         _operationMessage = null;
-        InvokeAsync(StateHasChanged);
+        _ = InvokeAsync(StateHasChanged);
     }
 
     protected override Task OnInitializedAsync() => LoadStatusAsync();

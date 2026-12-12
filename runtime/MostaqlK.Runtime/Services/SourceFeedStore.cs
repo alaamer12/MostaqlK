@@ -227,7 +227,7 @@ public sealed class SourceFeedStore
     /// </summary>
     private readonly Action<PlainString, PlainString, object?>? _diag;
     private readonly ConcurrentDictionary<SourceId, SourceState> _states = new();
-    private readonly object _prefetchGate = new();
+    private readonly Lock _prefetchGate = new();
     private CancellationTokenSource? _prefetchCts;
 
     /// <summary>
@@ -340,7 +340,9 @@ public sealed class SourceFeedStore
                 // is harmless — its generation check drops every result.
                 if (state.RunCts is { } inflight)
                 {
+#pragma warning disable S6966, VSTHRD103 // RefreshAsync must hand every burst caller the IDENTICAL shared batch task; awaiting CancelAsync here would wrap it per-caller.
                     inflight.Cancel();
+#pragma warning restore S6966, VSTHRD103
                     state.RunCts = null;
                 }
             }
@@ -361,7 +363,9 @@ public sealed class SourceFeedStore
             {
                 try
                 {
+#pragma warning disable S6966, VSTHRD103 // Same task-identity constraint as the RunCts cancel above.
                     _prefetchCts?.Cancel();
+#pragma warning restore S6966, VSTHRD103
                 }
                 catch (ObjectDisposedException)
                 {
@@ -453,7 +457,7 @@ public sealed class SourceFeedStore
 
                     try
                     {
-                        await RefreshCoreAsync(peer, query: null, prefetchCts.Token, background: true);
+                        await RefreshCoreAsync(peer, query: null, prefetchCts.Token, background: true).ConfigureAwait(false);
                     }
                     catch (OperationCanceledException)
                     {
@@ -489,7 +493,7 @@ public sealed class SourceFeedStore
     private sealed class SourceState
     {
         /// <summary>Writers-only lock; <see cref="Peek"/> never takes it.</summary>
-        public readonly object Gate = new();
+        public readonly Lock Gate = new();
 
         /// <summary>The swapped pointer — volatile so lock-free readers see whole immutable snapshots.</summary>
         public volatile FeedSnapshot? Snapshot;
@@ -558,7 +562,7 @@ public sealed class SourceFeedStore
 
             try
             {
-                await Task.Delay(CoalesceWindow, windowCts.Token);
+                await Task.Delay(CoalesceWindow, windowCts.Token).ConfigureAwait(false);
             }
             catch (OperationCanceledException)
             {
@@ -590,7 +594,7 @@ public sealed class SourceFeedStore
 
             try
             {
-                await RunPassAsync(state, source, query, generation, passToken, userInitiated);
+                await RunPassAsync(state, source, query, generation, passToken, userInitiated).ConfigureAwait(false);
             }
             catch (OperationCanceledException)
             {
@@ -629,9 +633,9 @@ public sealed class SourceFeedStore
         var todayTask = _data.CountAddedTodayAsync(source, token);
         var trackedTask = query is null ? _data.CountTrackedAsync(source, token) : null;
 
-        var list = await listTask;
-        var today = await todayTask;
-        Result<(NonNegativeInt Tracked, NonNegativeInt Unread)>? tracked = trackedTask is null ? null : await trackedTask;
+        var list = await listTask.ConfigureAwait(false);
+        var today = await todayTask.ConfigureAwait(false);
+        Result<(NonNegativeInt Tracked, NonNegativeInt Unread)>? tracked = trackedTask is null ? null : await trackedTask.ConfigureAwait(false);
 
         // FEED BUG HUNT (dev74): what the DB actually answered, recorded OUTSIDE the gate so the
         // query truth is visible even when the apply below is dropped as superseded.

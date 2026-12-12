@@ -99,6 +99,33 @@ function Invoke-Step {
     else { Write-Host "  passed ($([int]$sw.Elapsed.TotalSeconds)s)" -ForegroundColor Green }
 }
 
+# XAML Styler (xstyler) is the rustfmt-equivalent for apps/maui XAML: config lives in
+# apps/maui/xamlstyler.json, the tool is a local dotnet tool (apps/maui/.config/dotnet-tools.json).
+# -p is passive/verify mode: nonzero exit when any file would be reformatted. obj/bin are
+# excluded because they hold generated XAML that is never source.
+function Invoke-XamlStylerVerify {
+    param([string[]]$Files)
+
+    Push-Location (Join-Path $repo "apps\maui")
+    try {
+        dotnet tool restore
+        if ($LASTEXITCODE -ne 0) { throw "dotnet tool restore failed for apps/maui (exit $LASTEXITCODE)" }
+        if ($Files) {
+            $relative = @($Files | ForEach-Object { $_ -replace '^apps/maui/', '' -replace '\\', '/' })
+            dotnet xstyler -f ($relative -join ',') -c xamlstyler.json -p -l Minimal
+        } else {
+            $xamlFiles = @(Get-ChildItem -Path . -Recurse -Filter *.xaml -File |
+                Where-Object { $_.FullName -notmatch '[\\/](obj|bin)[\\/]' } |
+                ForEach-Object { $_.FullName.Substring((Get-Location).Path.Length + 1) -replace '\\', '/' })
+            if ($xamlFiles.Count -eq 0) { return }
+            dotnet xstyler -f ($xamlFiles -join ',') -c xamlstyler.json -p -l Minimal
+        }
+        if ($LASTEXITCODE -ne 0) { throw "xstyler format check failed (exit $LASTEXITCODE)" }
+    } finally {
+        Pop-Location
+    }
+}
+
 function Invoke-DotNetTest {
     param([string]$Name, [string]$Project)
 
@@ -128,6 +155,25 @@ Invoke-DotNetTest "EngineTests" "apps/admin/tests/MostaqlK.Engine.Tests/MostaqlK
 
 Invoke-DotNetTest "AdminTests" "apps/admin/tests/MostaqlK.Admin.Tests/MostaqlK.Admin.Tests.csproj"
 
+# Coverage floor: Engine.Tests is the suite that exercises the shared 5-tier libraries
+# (packages/, capabilities/, runtime/, sources/). The MTP runner uses
+# Microsoft.Testing.Extensions.CodeCoverage (coverlet.collector does not apply).
+# Floor is deliberately below the current ~45% line rate so the gate ratchets up,
+# never down; raise it as coverage grows. This measures ONLY what Engine.Tests
+# touches - ParserTests/CrashPathTests/DbMigrationTests exercise their own surface.
+Invoke-Step "EngineTests coverage floor" {
+    $covDir = Join-Path $resultsDirectory "EngineTests-coverage"
+    New-Item -ItemType Directory -Path $covDir -Force | Out-Null
+    dotnet test --project apps/admin/tests/MostaqlK.Engine.Tests/MostaqlK.Engine.Tests.csproj --configuration Debug --coverage --coverage-output-format cobertura --results-directory $covDir
+    if ($LASTEXITCODE -ne 0) { throw "coverage test run failed (exit $LASTEXITCODE)" }
+    $cobertura = Get-ChildItem -Path $covDir -Filter *.cobertura.xml -Recurse | Select-Object -First 1
+    if (-not $cobertura) { throw "no cobertura report produced under $covDir" }
+    [xml]$xml = Get-Content $cobertura.FullName
+    $lineRate = [double]$xml.coverage.'line-rate'
+    Write-Host ("  line coverage: {0:P1} (floor 40.0%)" -f $lineRate)
+    if ($lineRate -lt 0.40) { throw "line coverage $($lineRate.ToString('P1')) below 40% floor" }
+}
+
 if (-not ($Quick -or $SkipFormat)) {
     Invoke-Step "restore windows assets for format" {
         dotnet restore apps/maui/MostaqlK.csproj --no-dependencies -p:TargetFrameworks=$target
@@ -140,8 +186,9 @@ if ($Quick -or $SkipFormat) {
 } else {
     # MAUI's platform folders cannot be evaluated as one target without the Android/iOS/Mac
     # workloads. Verify desktop whitespace and IDE style separately; the Windows build below
-    # remains the analyzer/code-style gate for the shipped target. The web solution has no MAUI
-    # projects, so it receives the full formatter/analyzer pass.
+    # remains the analyzer/code-style gate for the shipped target. The web solution gets the
+    # same whitespace+style pair — never the `dotnet format` metaverb, whose analyzer-fix
+    # pass conflicts with the warnings-only analyzer baseline (see .globalconfig).
     if ($FormatChanged) {
         $changed = @(
             (git diff --name-only --diff-filter=d HEAD 2>$null) +
@@ -169,13 +216,27 @@ if ($Quick -or $SkipFormat) {
             }
         }
         if ($changed.Count -eq 0) {
-            [void]$script:results.Add([pscustomobject]@{ Step = "format web solution (changed files)"; Passed = $true; Seconds = 0 })
+            [void]$script:results.Add([pscustomobject]@{ Step = "format web whitespace+style (changed files)"; Passed = $true; Seconds = 0 })
         } else {
-            Invoke-Step "format web solution ($($changed.Count) changed .cs)" {
+            Invoke-Step "format web whitespace ($($changed.Count) changed .cs)" {
                 $ErrorActionPreference = 'Continue'
-                $formatArgs = @("format", "apps/admin/MostaqlK.Web.slnx", "--verify-no-changes", "--severity", "warn", "--no-restore", "--include")
+                $formatArgs = @("format", "whitespace", "apps/admin/MostaqlK.Web.slnx", "--verify-no-changes", "--no-restore", "--include")
                 $formatArgs += $changed
                 & dotnet @formatArgs 2>$null
+            }
+            Invoke-Step "format web style ($($changed.Count) changed .cs)" {
+                $ErrorActionPreference = 'Continue'
+                $formatArgs = @("format", "style", "apps/admin/MostaqlK.Web.slnx", "--verify-no-changes", "--severity", "warn", "--no-restore", "--include")
+                $formatArgs += $changed
+                & dotnet @formatArgs 2>$null
+            }
+        }
+        $xamlChanged = @($changed | Where-Object { $_ -like "apps/maui/*.xaml" -or $_ -match '^apps/maui/.*\.xaml$' })
+        if ($xamlChanged.Count -eq 0) {
+            [void]$script:results.Add([pscustomobject]@{ Step = "format xaml (changed files)"; Passed = $true; Seconds = 0 })
+        } else {
+            Invoke-Step "format xaml ($($xamlChanged.Count) changed .xaml)" {
+                Invoke-XamlStylerVerify -Files $xamlChanged
             }
         }
     } else {
@@ -187,9 +248,20 @@ if ($Quick -or $SkipFormat) {
             $ErrorActionPreference = 'Continue'
             dotnet format style apps/maui/MostaqlK.csproj --verify-no-changes --severity warn --no-restore 2>$null
         }
-        Invoke-Step "format web solution (severity warn)" {
+        # whitespace + style only, same as the desktop steps: the bare `dotnet format`
+        # metaverb also verifies ANALYZER fixes, and the repo-wide third-party analyzer
+        # stack (Directory.Build.props) reports thousands of warn-level findings that
+        # must not fail this gate while the warning baseline is being ratcheted.
+        Invoke-Step "format web whitespace (verify)" {
             $ErrorActionPreference = 'Continue'
-            dotnet format apps/admin/MostaqlK.Web.slnx --verify-no-changes --severity warn --no-restore 2>$null
+            dotnet format whitespace apps/admin/MostaqlK.Web.slnx --verify-no-changes --no-restore 2>$null
+        }
+        Invoke-Step "format web style (severity warn)" {
+            $ErrorActionPreference = 'Continue'
+            dotnet format style apps/admin/MostaqlK.Web.slnx --verify-no-changes --severity warn --no-restore 2>$null
+        }
+        Invoke-Step "format xaml (xstyler verify)" {
+            Invoke-XamlStylerVerify
         }
     }
 }

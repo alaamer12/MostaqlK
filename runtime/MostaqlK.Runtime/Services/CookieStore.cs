@@ -70,7 +70,7 @@ public sealed class CookieStore
     [Core.ErrorOutcome(Core.ErrorOutcome.Handled, Label = "Secret read/migration failures logged, leave the store anonymous")]
     public async Task InitializeAsync(CancellationToken cancellationToken = default)
     {
-        var result = await _secrets.GetAsync(_descriptor.CookieSecretKey, cancellationToken);
+        var result = await _secrets.GetAsync(_descriptor.CookieSecretKey, cancellationToken).ConfigureAwait(false);
         if (result.IsError.Value)
         {
             InteractionLogger.Failure(PlainString.From(nameof(InitializeAsync)), result.Error);
@@ -81,28 +81,30 @@ public sealed class CookieStore
             ? loadedCookie
             : null;
 
-        var updated = await _secrets.GetUpdatedAtAsync(_descriptor.CookieSecretKey, cancellationToken);
+        var updated = await _secrets.GetUpdatedAtAsync(_descriptor.CookieSecretKey, cancellationToken).ConfigureAwait(false);
         UpdatedAtUtc = updated.IsOk.Value ? updated.Value : null;
 
         // Seamless one-time migration from the pre-namespacing key.
         if (_cookieHeader is null && _descriptor.LegacyCookieSecretKey is { } legacyKey)
         {
-            var legacy = await _secrets.GetAsync(legacyKey, cancellationToken);
+            var legacy = await _secrets.GetAsync(legacyKey, cancellationToken).ConfigureAwait(false);
             if (legacy.IsOk.Value && legacy.Value is { } legacyRaw && SecretCookie.TryFrom(legacyRaw, out var legacyCookie))
             {
                 // Capture the original upload timestamp before the rewrite resets it, then move the
                 // value to the namespaced key and drop the legacy row.
-                var legacyUpdated = await _secrets.GetUpdatedAtAsync(legacyKey, cancellationToken);
+                var legacyUpdated = await _secrets.GetUpdatedAtAsync(legacyKey, cancellationToken).ConfigureAwait(false);
                 _cookieHeader = legacyCookie;
                 UpdatedAtUtc = legacyUpdated.IsOk.Value ? legacyUpdated.Value : null;
 
                 var rewrite = await _secrets.SetAsync(
                     _descriptor.CookieSecretKey,
                     legacyCookie.ExposeSecretForBoundary(),
-                    cancellationToken);
+                    cancellationToken).ConfigureAwait(false);
                 if (rewrite.IsOk.Value)
                 {
-                    await _secrets.DeleteAsync(legacyKey, cancellationToken);
+#pragma warning disable EPC13 // Best-effort legacy-key cleanup: a failed delete only leaves a stale secret entry, never corrupts state.
+                    await _secrets.DeleteAsync(legacyKey, cancellationToken).ConfigureAwait(false);
+#pragma warning restore EPC13
                 }
             }
         }
@@ -126,7 +128,7 @@ public sealed class CookieStore
                 FixMessage: NonEmptyString.From(PlainString.From("تصدير الكوكيز من المتصفح بعد تسجيل الدخول ثم إعادة المحاولة."))));
         }
 
-        var result = await _secrets.SetAsync(_descriptor.CookieSecretKey, cookie.ExposeSecretForBoundary(), cancellationToken);
+        var result = await _secrets.SetAsync(_descriptor.CookieSecretKey, cookie.ExposeSecretForBoundary(), cancellationToken).ConfigureAwait(false);
         if (result.IsError.Value)
         {
             InteractionLogger.Failure(PlainString.From(nameof(SaveFromFileContentAsync)), result.Error);
@@ -146,7 +148,7 @@ public sealed class CookieStore
     [Core.ErrorOutcome(Core.ErrorOutcome.Handled, Label = "Secret delete failure surfaced and memory preserved")]
     public async Task<Result<PlainBool>> ClearAsync(CancellationToken cancellationToken = default)
     {
-        var result = await _secrets.DeleteAsync(_descriptor.CookieSecretKey, cancellationToken);
+        var result = await _secrets.DeleteAsync(_descriptor.CookieSecretKey, cancellationToken).ConfigureAwait(false);
         if (result.IsError.Value)
         {
             InteractionLogger.Failure(PlainString.From(nameof(ClearAsync)), result.Error);

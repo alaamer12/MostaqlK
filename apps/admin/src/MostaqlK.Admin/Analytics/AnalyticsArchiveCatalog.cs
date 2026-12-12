@@ -1,4 +1,4 @@
-using Microsoft.Data.Sqlite;
+﻿using Microsoft.Data.Sqlite;
 using MostaqlK.Core.Primitives;
 using MostaqlK.Infrastructure.Database;
 using MostaqlK.Types.Brands;
@@ -15,7 +15,7 @@ internal sealed class SqliteAnalyticsArchiveCatalog(SqliteConnectionFactory conn
     public async Task SyncAsync(IReadOnlyList<ArchivePartition> partitions, CancellationToken cancellationToken = default)
     {
         using var connection = connectionFactory.CreateConnection();
-        using var transaction = connection.BeginTransaction();
+        using var transaction = (SqliteTransaction)await connection.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
         using var command = connection.CreateCommand();
         command.Transaction = transaction;
         command.CommandText = """

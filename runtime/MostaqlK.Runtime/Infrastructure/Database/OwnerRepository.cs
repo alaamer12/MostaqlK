@@ -77,44 +77,12 @@ public sealed class OwnerRepository : IOwnerRepository
             command.Parameters.AddWithValue("@ongoing_communications_count", owner.OngoingCommunicationsCount is null ? DBNull.Value : owner.OngoingCommunicationsCount.Value.Value);
             command.Parameters.AddWithValue("@last_seen_at", CanonicalTimestamp.FormatUtc(observedAtUtc?.Primitive ?? UtcInstant.Now()));
 
-            await command.ExecuteNonQueryAsync(cancellationToken);
+            await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
             return Result<PlainBool>.Ok(PlainBool.True);
         }
         catch (SqliteException ex)
         {
             return Result<PlainBool>.Err(DatabaseErrors.QueryFailed(PlainString.From(nameof(UpsertAsync)), ex));
-        }
-    }
-
-    [ErrorOutcome(ErrorOutcome.Handled, Label = "Query failure surfaced as Result.Err")]
-    public async Task<Result<Owner?>> GetByIdAsync(SourceId source, OwnerId ownerId, CancellationToken cancellationToken = default)
-    {
-        try
-        {
-            using var connection = _connectionFactory.CreateConnection();
-            const string sql = """
-                SELECT owner_id, source_id, name, profile_url, avatar_url, rating, completed_projects_count, hiring_rate_percent,
-                       registered_at, open_projects_count, in_progress_projects_count, ongoing_communications_count
-                FROM owners
-                WHERE source_id = @source AND owner_id = @owner_id;
-                """;
-
-            var row = await connection.QueryFirstOrDefaultAsync<RowMaps.OwnerRow>(
-                new CommandDefinition(sql, new
-                {
-                    source = source.ToString(),
-                    owner_id = _registry.ToInternalProjectId(new SourceProjectId(source, SiteProjectId.From(ownerId.Primitive))).Primitive.Value,
-                }, cancellationToken: cancellationToken));
-            if (row is null)
-            {
-                return Result<Owner?>.Ok(null);
-            }
-
-            return Result<Owner?>.Ok(row.ToOwner(_registry));
-        }
-        catch (SqliteException ex)
-        {
-            return Result<Owner?>.Err(DatabaseErrors.QueryFailed(PlainString.From(nameof(GetByIdAsync)), ex));
         }
     }
 
@@ -130,7 +98,7 @@ public sealed class OwnerRepository : IOwnerRepository
             command.Parameters.AddWithValue("@min_id", _registry.ToInternalProjectId(new SourceProjectId(source, SiteProjectId.From(minOwnerId.Primitive))).Primitive.Value);
             command.Parameters.AddWithValue("@max_id", _registry.ToInternalProjectId(new SourceProjectId(source, SiteProjectId.From(maxOwnerId.Primitive))).Primitive.Value);
 
-            var rowsAffected = await command.ExecuteNonQueryAsync(cancellationToken);
+            var rowsAffected = await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
             return Result<NonNegativeInt>.Ok(NonNegativeInt.From(PlainInt.From(Math.Max(0, rowsAffected))));
         }
         catch (SqliteException ex)
@@ -153,7 +121,7 @@ public sealed class OwnerRepository : IOwnerRepository
 
             var results = new List<Owner>();
             var rows = await connection.QueryAsync<RowMaps.OwnerRow>(
-                new CommandDefinition(sql, cancellationToken: cancellationToken));
+                new CommandDefinition(sql, cancellationToken: cancellationToken)).ConfigureAwait(false);
             foreach (var row in rows)
             {
                 results.Add(row.ToOwner(_registry));

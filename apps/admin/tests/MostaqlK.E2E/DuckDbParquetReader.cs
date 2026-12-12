@@ -6,7 +6,7 @@ namespace MostaqlK.E2E;
 
 internal static class DuckDbParquetReader
 {
-    private static readonly object Sync = new();
+    private static readonly Lock Sync = new();
     private static bool _resolverInstalled;
 
     // boundary: DuckDB/Parquet file-path boundary
@@ -51,7 +51,7 @@ internal static class DuckDbParquetReader
             {
                 null => throw new InvalidDataException("Parquet readback returned no row count."),
                 Int128 integer => checked((long)integer),
-                var value => Convert.ToInt64(value),
+                var value => Convert.ToInt64(value, System.Globalization.CultureInfo.InvariantCulture),
             };
         }
         finally

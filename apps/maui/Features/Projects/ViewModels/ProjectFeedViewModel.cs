@@ -46,7 +46,7 @@ public sealed partial class ProjectFeedViewModel : ObservableObject
     private readonly GlobalAppStatusService _globalStatus;
     private readonly ISettingsRepository _settings;
     private readonly PlatformEnablement _enablement;
-    private SourceId _source = SourceId.LegacyDefaultSource;
+    private SourceId _source;
 
     // Generation-checked batch apply guard (renderer side of the store's contract): a snapshot
     // older than what was already painted for this source is DROPPED, never applied.

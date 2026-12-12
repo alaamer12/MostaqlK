@@ -80,22 +80,20 @@ public sealed class AnalyticsJobs(
 
         try
         {
-            switch (operation)
+            Result<PlainBool> result = operation switch
             {
-                case MaintenanceOperation.Rebuild:
-                    await RebuildProjectionAsync(cancellationToken).ConfigureAwait(false);
-                    break;
-                case MaintenanceOperation.Archive:
-                    await ArchiveAsync(cancellationToken).ConfigureAwait(false);
-                    break;
-                case MaintenanceOperation.Maintain:
-                    await MaintainDatabaseAsync(cancellationToken).ConfigureAwait(false);
-                    break;
-                case MaintenanceOperation.Rollups:
-                    await RefreshRollupsAsync(cancellationToken).ConfigureAwait(false);
-                    break;
-                default:
-                    throw new InvalidOperationException("Unsupported analytics maintenance operation.");
+                MaintenanceOperation.Rebuild => await RebuildProjectionAsync(cancellationToken).ConfigureAwait(false),
+                MaintenanceOperation.Archive => await ArchiveAsync(cancellationToken).ConfigureAwait(false),
+                MaintenanceOperation.Maintain => await MaintainDatabaseAsync(cancellationToken).ConfigureAwait(false),
+                MaintenanceOperation.Rollups => await RefreshRollupsAsync(cancellationToken).ConfigureAwait(false),
+                _ => throw new InvalidOperationException("Unsupported analytics maintenance operation."),
+            };
+
+            // A Result.Err must fail the run — discarding it would mark a failed
+            // maintenance operation as Succeeded in the run store.
+            if (result.IsError.Value)
+            {
+                throw SafeJobFailure(Text(kind), result.Error);
             }
 
             await store.CompleteRunAsync(run, JobRunStatus.Succeeded, null, NonNegativeInt.Zero, cancellationToken).ConfigureAwait(false);

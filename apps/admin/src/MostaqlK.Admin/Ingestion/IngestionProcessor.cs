@@ -1,4 +1,4 @@
-using MostaqlK.Admin.Infrastructure.Memory;
+﻿using MostaqlK.Admin.Infrastructure.Memory;
 using MostaqlK.Core;
 using MostaqlK.Core.Business;
 using MostaqlK.Core.Sources;
@@ -316,6 +316,7 @@ public sealed class IngestionProcessor(
                 var error = IngestionErrors.EnrichmentFailed(ex);
                 runtime.MarkError(FailureCode.From(error.Code));
                 logger.LogWarning(
+                    ex,
                     "Ingestion worker retained {Source}/{ProjectId} as retryable after {ErrorCode}.",
                     source.ToString(),
                     lease.ProjectId.Primitive.Value,
@@ -335,7 +336,7 @@ public sealed class IngestionProcessor(
             {
                 if (heartbeatCts is not null)
                 {
-                    heartbeatCts.Cancel();
+                    await heartbeatCts.CancelAsync().ConfigureAwait(false);
                     if (heartbeatTask is not null)
                     {
                         try
@@ -372,7 +373,7 @@ public sealed class IngestionProcessor(
                         "Ingestion lease for {Source}/{ProjectId} could not be renewed; cancelling execution before commit.",
                         lease.Source.ToString(),
                         lease.ProjectId.Primitive.Value);
-                    heartbeatCts.Cancel();
+                    await heartbeatCts.CancelAsync().ConfigureAwait(false);
                     return;
                 }
             }
@@ -400,9 +401,10 @@ public sealed class IngestionProcessor(
         {
             await store.MarkFailureAsync(lease, error, terminal, missing, retryDelay, cancellationToken);
         }
-        catch (Exception)
+        catch (Exception exception)
         {
             logger.LogWarning(
+                exception,
                 "Could not checkpoint ingestion failure for {Source}/{ProjectId}; lease expiry will recover it ({ErrorCode}).",
                 lease.Source.ToString(),
                 lease.ProjectId.Primitive.Value,
@@ -420,9 +422,10 @@ public sealed class IngestionProcessor(
         {
             await store.ReleaseLeaseAsync(lease, error, retryDelay, cancellationToken);
         }
-        catch (Exception)
+        catch (Exception exception)
         {
             logger.LogWarning(
+                exception,
                 "Could not release ingestion lease for {Source}/{ProjectId}; lease expiry will recover it ({ErrorCode}).",
                 lease.Source.ToString(),
                 lease.ProjectId.Primitive.Value,
@@ -441,9 +444,10 @@ public sealed class IngestionProcessor(
         {
             await store.RecordTelemetryEventAsync(source, eventType, severity, payloadJson, cancellationToken);
         }
-        catch (Exception)
+        catch (Exception exception)
         {
             // Telemetry logging is best-effort and must never fail ingestion commits.
+            logger.LogDebug(exception, "Telemetry event write failed; continuing.");
         }
     }
 

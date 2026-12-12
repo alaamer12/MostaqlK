@@ -1,4 +1,4 @@
-using System.Text.Json;
+﻿using System.Text.Json;
 using System.Text.Json.Serialization;
 using System.Text.RegularExpressions;
 using MostaqlK.Types.Primitives;
@@ -190,7 +190,7 @@ public sealed class PerformerKeyJsonConverter : CanonicalBrandJsonConverter<Perf
 [JsonConverter(typeof(SecretKeyJsonConverter))]
 public readonly partial record struct SecretKey
 {
-    [GeneratedRegex(@"^[a-z0-9][a-z0-9._:-]*$", RegexOptions.CultureInvariant)]
+    [GeneratedRegex(@"^[a-z0-9][a-z0-9._:-]*$", RegexOptions.CultureInvariant, 1000)]
     private static partial Regex Pattern();
 
     private static readonly NonEmptyString BrandLabel = NonEmptyString.From(PlainString.From("secret key"));
@@ -240,7 +240,7 @@ public sealed class SecretKeyJsonConverter : CanonicalBrandJsonConverter<SecretK
 [JsonConverter(typeof(SchemaModuleIdJsonConverter))]
 public readonly partial record struct SchemaModuleId
 {
-    [GeneratedRegex(@"^[a-z0-9][a-z0-9._-]*$", RegexOptions.CultureInvariant)]
+    [GeneratedRegex(@"^[a-z0-9][a-z0-9._-]*$", RegexOptions.CultureInvariant, 1000)]
     private static partial Regex Pattern();
 
     private static readonly NonEmptyString BrandLabel = NonEmptyString.From(PlainString.From("schema module id"));
@@ -384,7 +384,7 @@ public sealed class FencingTokenJsonConverter : CanonicalBrandJsonConverter<Fenc
 [JsonConverter(typeof(ProfileCanonKeyJsonConverter))]
 public readonly partial record struct ProfileCanonKey
 {
-    [GeneratedRegex(@"^[a-z0-9][a-z0-9_.-]*$", RegexOptions.CultureInvariant)]
+    [GeneratedRegex(@"^[a-z0-9][a-z0-9_.-]*$", RegexOptions.CultureInvariant, 1000)]
     private static partial Regex Pattern();
 
     private static readonly NonEmptyString BrandLabel = NonEmptyString.From(PlainString.From("profile canon key"));
@@ -434,7 +434,7 @@ public sealed class ProfileCanonKeyJsonConverter : CanonicalBrandJsonConverter<P
 [JsonConverter(typeof(Sha256HexJsonConverter))]
 public readonly partial record struct Sha256Hex
 {
-    [GeneratedRegex(@"^[0-9a-f]{64}$", RegexOptions.CultureInvariant)]
+    [GeneratedRegex(@"^[0-9a-f]{64}$", RegexOptions.CultureInvariant, 1000)]
     private static partial Regex Pattern();
 
     private static readonly NonEmptyString BrandLabel = NonEmptyString.From(PlainString.From("SHA-256 hex digest"));

@@ -238,7 +238,7 @@ public sealed class DashboardPageReader(IAnalyticsProjection projection, Analyti
                 Col("budget_known", "Budget known", "numeric"), Col("enriched", "Enriched", "numeric"),
                 Col("median_budget", "Median budget", "numeric"), Col("median_proposals", "Median proposals", "numeric"),
             ],
-            rows.Select(row => Row(new Dictionary<string, string?>
+            rows.Select(row => Row(new Dictionary<string, string?>(StringComparer.Ordinal)
             {
                 ["source"] = SourceLabel(registry, row.Text(K("source_id"))),
                 ["projects"] = row.Long(K("projects")).ToString(),
@@ -353,7 +353,7 @@ public sealed class DashboardPageReader(IAnalyticsProjection projection, Analyti
         string[] tiers = ["Budget <500", "Budget 500–999", "Budget 1000+"];
         foreach (var tier in tiers)
         {
-            var match = survivalData.FirstOrDefault(r => r.Text(K("tier")).Value == tier);
+            var match = survivalData.FirstOrDefault(r => string.Equals(r.Text(K("tier")).Value, tier, StringComparison.Ordinal));
             var total = match?.Long(K("total")).Value ?? 0;
             var points = ageLabels.Select((lbl, idx) =>
             {
@@ -439,7 +439,7 @@ public sealed class DashboardPageReader(IAnalyticsProjection projection, Analyti
                 Col("proposals", "Proposals", "numeric"), Col("budget_mid", "Budget midpoint (source currency)", "numeric"),
                 Col("enrichment", "Enrichment"),
             ],
-            latest.Select(row => Row(new Dictionary<string, string?>
+            latest.Select(row => Row(new Dictionary<string, string?>(StringComparer.Ordinal)
             {
                 ["project_key"] = row.Text(K("project_key")).Value,
                 ["source"] = row.Text(K("source_id")).Value,
@@ -542,7 +542,7 @@ public sealed class DashboardPageReader(IAnalyticsProjection projection, Analyti
             [Col("source", "Source"), Col("budget_known", "Parseable budgets", "numeric"),
                 Col("median_budget", "Median midpoint", "numeric"), Col("estimated_gmv", "Estimated posted GMV", "numeric"),
                 Col("median_delivery_days", "Median delivery days", "numeric")],
-            rows.Select(row => Row(new Dictionary<string, string?>
+            rows.Select(row => Row(new Dictionary<string, string?>(StringComparer.Ordinal)
             {
                 ["source"] = SourceLabel(registry, row.Text(K("source_id"))),
                 ["budget_known"] = row.Long(K("budget_known")).ToString(),
@@ -668,7 +668,7 @@ public sealed class DashboardPageReader(IAnalyticsProjection projection, Analyti
         var table = Table(
             [Col("source", "Source"), Col("skill", "Skill"), Col("projects", "Projects", "numeric"),
                 Col("median_budget", "Median budget (source currency)", "numeric"), Col("median_proposals", "Median proposals", "numeric")],
-            rows.Select(row => Row(new Dictionary<string, string?>
+            rows.Select(row => Row(new Dictionary<string, string?>(StringComparer.Ordinal)
             {
                 ["source"] = row.Text(K("source_id")).Value,
                 ["skill"] = row.Text(K("skill_name")).Value,
@@ -738,13 +738,13 @@ public sealed class DashboardPageReader(IAnalyticsProjection projection, Analyti
         string[] segOrder = ["One-off (1)", "Repeat (2–4)", "Regular (5–9)", "Whale (10+)"];
         var accountShares = segOrder.Select(seg =>
         {
-            var match = segmentRows.FirstOrDefault(r => r.Text(K("segment")).Value == seg);
+            var match = segmentRows.FirstOrDefault(r => string.Equals(r.Text(K("segment")).Value, seg, StringComparison.Ordinal));
             var val = totalAccounts > 0 && match is not null ? Math.Round(match.Decimal(K("accounts")).Value * 100m / totalAccounts, 1) : 0m;
             return Point(seg, val);
         }).ToArray();
         var gmvShares = segOrder.Select(seg =>
         {
-            var match = segmentRows.FirstOrDefault(r => r.Text(K("segment")).Value == seg);
+            var match = segmentRows.FirstOrDefault(r => string.Equals(r.Text(K("segment")).Value, seg, StringComparison.Ordinal));
             var val = totalGmv > 0 && match is not null ? Math.Round(match.Decimal(K("segment_gmv")).Value * 100m / totalGmv, 1) : 0m;
             return Point(seg, val);
         }).ToArray();
@@ -766,7 +766,7 @@ public sealed class DashboardPageReader(IAnalyticsProjection projection, Analyti
             [Col("owner_key", "Owner key"), Col("source", "Source"), Col("projects", "Projects", "numeric"),
                 Col("median_budget", "Median budget (source currency)", "numeric"), Col("hiring_rate", "Hiring rate %", "numeric"),
                 Col("completed_projects", "Completed projects", "numeric")],
-            rows.Select(row => Row(new Dictionary<string, string?>
+            rows.Select(row => Row(new Dictionary<string, string?>(StringComparer.Ordinal)
             {
                 ["owner_key"] = row.Text(K("owner_key")).Value,
                 ["source"] = row.Text(K("source_id")).Value,
@@ -841,7 +841,7 @@ public sealed class DashboardPageReader(IAnalyticsProjection projection, Analyti
 
         SeriesPoint[] MixSeries(string col) => BudgetBandProfile.Profiles.Select(profile =>
         {
-            var r = mixRows.FirstOrDefault(row => row.Text(K("band")).Value == profile.BandKey.ToString());
+            var r = mixRows.FirstOrDefault(row => string.Equals(row.Text(K("band")).Value, profile.BandKey.ToString(), StringComparison.Ordinal));
             var tot = r?.Decimal(K("total")).Value ?? 0m;
             string label = BudgetBandProfile.ResolveLabel(profile.BandKey, LanguageTag.English).Value;
             return Point(label, tot > 0 ? Math.Round(r!.Decimal(K(col)).Value * 100m / tot, 1) : 0m);
@@ -899,7 +899,7 @@ public sealed class DashboardPageReader(IAnalyticsProjection projection, Analyti
                 Col("median_days", "Median days", "numeric"), Col("rating", "Rating", "numeric"),
                 Col("completed_projects", "Completed", "numeric"),
             ],
-            tableRows.Select(r => Row(new Dictionary<string, string?>
+            tableRows.Select(r => Row(new Dictionary<string, string?>(StringComparer.Ordinal)
             {
                 ["performer_key"] = r.Text(K("performer_key")).Value,
                 ["source"] = r.Text(K("source_id")).Value,
@@ -988,7 +988,7 @@ public sealed class DashboardPageReader(IAnalyticsProjection projection, Analyti
         var table = Table(
             [Col("source", "Source"), Col("weekday", "Weekday (UTC)"),
                 Col("hour", "Hour (UTC)", "numeric"), Col("projects", "Projects", "numeric")],
-            rows.Select(row => Row(new Dictionary<string, string?>
+            rows.Select(row => Row(new Dictionary<string, string?>(StringComparer.Ordinal)
             {
                 ["source"] = row.Text(K("source_id")).Value,
                 ["weekday"] = WeekdayLabel(row.Int(K("weekday")).Value),
@@ -1047,9 +1047,9 @@ public sealed class DashboardPageReader(IAnalyticsProjection projection, Analyti
 
         string[] attachClasses = ["No attachments", "PDF / Docs", "Images / Design", "Archives / Code"];
         series.Add(Series("Attachment fill rate (%)", attachClasses.Select(cls =>
-            Point(cls, Math.Round(attachRows.FirstOrDefault(r => r.Text(K("attach_class")).Value == cls)?.Decimal(K("fill_pct")).Value ?? 0m, 1))).ToArray()));
+            Point(cls, Math.Round(attachRows.FirstOrDefault(r => string.Equals(r.Text(K("attach_class")).Value, cls, StringComparison.Ordinal))?.Decimal(K("fill_pct")).Value ?? 0m, 1))).ToArray()));
         series.Add(Series("Attachment median budget", attachClasses.Select(cls =>
-            Point(cls, Math.Round(attachRows.FirstOrDefault(r => r.Text(K("attach_class")).Value == cls)?.Decimal(K("med_budget")).Value ?? 0m, 0))).ToArray()));
+            Point(cls, Math.Round(attachRows.FirstOrDefault(r => string.Equals(r.Text(K("attach_class")).Value, cls, StringComparison.Ordinal))?.Decimal(K("med_budget")).Value ?? 0m, 0))).ToArray()));
 
         // 2. Brief Length & Attachment Coverage (2 series)
         var buckets = await QueryAsync($"""
@@ -1069,9 +1069,9 @@ public sealed class DashboardPageReader(IAnalyticsProjection projection, Analyti
 
         string[] bucketOrder = ["lt_30", "30_99", "100_299", "300_plus"];
         series.Add(Series("Brief length projects", bucketOrder.Select(b =>
-            Point(BriefBucketLabel(PS(b)), buckets.Where(r => r.Text(K("bucket")).Value == b).Sum(r => r.Decimal(K("projects")).Value))).ToArray()));
+            Point(BriefBucketLabel(PS(b)), buckets.Where(r => string.Equals(r.Text(K("bucket")).Value, b, StringComparison.Ordinal)).Sum(r => r.Decimal(K("projects")).Value))).ToArray()));
         series.Add(Series("Brief length with attachments", bucketOrder.Select(b =>
-            Point(BriefBucketLabel(PS(b)), buckets.Where(r => r.Text(K("bucket")).Value == b).Sum(r => r.Decimal(K("with_assets")).Value))).ToArray()));
+            Point(BriefBucketLabel(PS(b)), buckets.Where(r => string.Equals(r.Text(K("bucket")).Value, b, StringComparison.Ordinal)).Sum(r => r.Decimal(K("with_assets")).Value))).ToArray()));
 
         var extensions = await QueryAsync($"""
             SELECT p.source_id, COALESCE(NULLIF(a.extension, ''), 'unknown') AS extension,
@@ -1084,7 +1084,7 @@ public sealed class DashboardPageReader(IAnalyticsProjection projection, Analyti
         var table = Table(
             [Col("source", "Source"), Col("brief_bucket", "Brief bucket"),
                 Col("projects", "Projects", "numeric"), Col("attachment_projects", "Projects with attachments", "numeric")],
-            buckets.Select(row => Row(new Dictionary<string, string?>
+            buckets.Select(row => Row(new Dictionary<string, string?>(StringComparer.Ordinal)
             {
                 ["source"] = row.Text(K("source_id")).Value,
                 ["brief_bucket"] = BriefBucketLabel(row.Text(K("bucket"))),
@@ -1168,7 +1168,7 @@ public sealed class DashboardPageReader(IAnalyticsProjection projection, Analyti
             [Col("project_key", "Project key"), Col("source", "Source"), Col("title", "Title"),
                 Col("observed_at", "First observed (UTC)"), Col("budget_mid", "Budget midpoint (source currency)", "numeric"),
                 Col("proposals", "Proposals", "numeric"), Col("evidence_score", "Evidence score", "numeric")],
-            rows.Select(row => Row(new Dictionary<string, string?>
+            rows.Select(row => Row(new Dictionary<string, string?>(StringComparer.Ordinal)
             {
                 ["project_key"] = row.Text(K("project_key")).Value,
                 ["source"] = row.Text(K("source_id")).Value,
@@ -1241,7 +1241,7 @@ public sealed class DashboardPageReader(IAnalyticsProjection projection, Analyti
 
         var table = Table(
             [Col("source", "Source"), Col("status", "Backlog status"), Col("items", "Items", "numeric")],
-            rows.Select(row => Row(new Dictionary<string, string?>
+            rows.Select(row => Row(new Dictionary<string, string?>(StringComparer.Ordinal)
             {
                 ["source"] = row.Text(K("source_id")).Value,
                 ["status"] = row.Text(K("status")).Value,
@@ -1299,15 +1299,15 @@ public sealed class DashboardPageReader(IAnalyticsProjection projection, Analyti
 
         var rows = new[]
         {
-            Row(new Dictionary<string, string?> { ["setting"] = "Analytics engine", ["value"] = "DuckDB rebuildable projection" }),
-            Row(new Dictionary<string, string?> { ["setting"] = "Authoritative store", ["value"] = "SQLite admin_live.db" }),
-            Row(new Dictionary<string, string?> { ["setting"] = "DuckDB memory limit", ["value"] = AnalyticsLimits.DuckDbMemoryLimit }),
-            Row(new Dictionary<string, string?> { ["setting"] = "DuckDB threads", ["value"] = AnalyticsLimits.DuckDbThreads.ToString(CultureInfo.InvariantCulture) }),
-            Row(new Dictionary<string, string?> { ["setting"] = "Projection batch rows", ["value"] = AnalyticsLimits.ProjectionBatchSize.ToString(CultureInfo.InvariantCulture) }),
-            Row(new Dictionary<string, string?> { ["setting"] = "Export row limit", ["value"] = AnalyticsLimits.MaxExportRows.ToString(CultureInfo.InvariantCulture) }),
-            Row(new Dictionary<string, string?> { ["setting"] = "Export byte limit", ["value"] = AnalyticsLimits.MaxExportBytes.ToString(CultureInfo.InvariantCulture) }),
-            Row(new Dictionary<string, string?> { ["setting"] = "Archive retention days", ["value"] = AnalyticsLimits.ArchiveRetentionDays.ToString(CultureInfo.InvariantCulture) }),
-            Row(new Dictionary<string, string?> { ["setting"] = "Last projection error", ["value"] = status.LastErrorCode?.ToString() ?? "none" }),
+            Row(new Dictionary<string, string?>(StringComparer.Ordinal) { ["setting"] = "Analytics engine", ["value"] = "DuckDB rebuildable projection" }),
+            Row(new Dictionary<string, string?>(StringComparer.Ordinal) { ["setting"] = "Authoritative store", ["value"] = "SQLite admin_live.db" }),
+            Row(new Dictionary<string, string?>(StringComparer.Ordinal) { ["setting"] = "DuckDB memory limit", ["value"] = AnalyticsLimits.DuckDbMemoryLimit }),
+            Row(new Dictionary<string, string?>(StringComparer.Ordinal) { ["setting"] = "DuckDB threads", ["value"] = AnalyticsLimits.DuckDbThreads.ToString(CultureInfo.InvariantCulture) }),
+            Row(new Dictionary<string, string?>(StringComparer.Ordinal) { ["setting"] = "Projection batch rows", ["value"] = AnalyticsLimits.ProjectionBatchSize.ToString(CultureInfo.InvariantCulture) }),
+            Row(new Dictionary<string, string?>(StringComparer.Ordinal) { ["setting"] = "Export row limit", ["value"] = AnalyticsLimits.MaxExportRows.ToString(CultureInfo.InvariantCulture) }),
+            Row(new Dictionary<string, string?>(StringComparer.Ordinal) { ["setting"] = "Export byte limit", ["value"] = AnalyticsLimits.MaxExportBytes.ToString(CultureInfo.InvariantCulture) }),
+            Row(new Dictionary<string, string?>(StringComparer.Ordinal) { ["setting"] = "Archive retention days", ["value"] = AnalyticsLimits.ArchiveRetentionDays.ToString(CultureInfo.InvariantCulture) }),
+            Row(new Dictionary<string, string?>(StringComparer.Ordinal) { ["setting"] = "Last projection error", ["value"] = status.LastErrorCode?.ToString() ?? "none" }),
         };
         return (Table([Col("setting", "Setting"), Col("value", "Value")], rows, rows.Length),
             "Non-secret storage and resource configuration.", false);

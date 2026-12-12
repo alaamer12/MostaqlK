@@ -1,12 +1,10 @@
-<?xml version="1.0" encoding="utf-8" ?>
-<ContentPage xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
+﻿<?xml version="1.0" encoding="utf-8" ?>
+<ContentPage x:Class="MostaqlK.Features.Projects.Views.ProjectDetailsPage"
+             xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
              xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
              xmlns:vm="clr-namespace:MostaqlK.Features.Projects.ViewModels"
-             x:Class="MostaqlK.Features.Projects.Views.ProjectDetailsPage"
-             x:DataType="vm:ProjectDetailsViewModel"
              Title="تفاصيل المشروع"
-             Shell.NavBarIsVisible="False"
+             x:DataType="vm:ProjectDetailsViewModel"
+             BackgroundColor="{DynamicResource Background}"
              FlowDirection="RightToLeft"
-             BackgroundColor="{DynamicResource Background}">
-
-</ContentPage>
+             Shell.NavBarIsVisible="False" />

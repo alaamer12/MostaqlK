@@ -42,7 +42,7 @@ public sealed class PlatformEnablement
     private readonly ISettingsRepository _settings;
     private readonly SourceRegistry _registry;
     private readonly IAuthorityBus? _authorityBus;
-    private readonly object _syncLock = new();
+    private readonly Lock _syncLock = new();
 
     public PlatformEnablement(
         ISettingsRepository settings,

@@ -80,7 +80,7 @@ public sealed class AdminSecurityTests
             var protectedValue = protector.Protect(NonEmptyString.From(PlainString.From("session=secret")));
 
             Assert.Equal("session=secret", protector.TryUnprotect(PlainString.From(protectedValue.Value))?.Value);
-            Assert.NotEqual("session=secret", protectedValue.Value);
+            Assert.NotEqual("session=secret", protectedValue.Value, StringComparer.Ordinal);
             var foreign = provider.GetRequiredService<IDataProtectionProvider>().CreateProtector("foreign");
             Assert.Throws<CryptographicException>(() => foreign.Unprotect(protectedValue.Value));
         }
@@ -119,7 +119,7 @@ public sealed class AdminSecurityTests
                 WHERE type = 'table' AND name IN
                 ('project_bid_observations','telemetry_events','projection_watermarks','archive_manifest','audit_log','ingestion_outbox');
                 """;
-            var names = new HashSet<string>();
+            var names = new HashSet<string>(StringComparer.Ordinal);
             using var reader = command.ExecuteReader();
             while (reader.Read())
             {
@@ -207,8 +207,8 @@ public sealed class AdminSecurityTests
         var options = new AdminOptions { DataRoot = Path.GetFullPath("test-data") };
         options.Validate();
 
-        Assert.Contains(options.TrustedProxyCidrs, cidr => cidr == "127.0.0.1/32");
-        Assert.DoesNotContain(options.TrustedProxyCidrs, cidr => cidr == "0.0.0.0/0" || cidr == "::/0");
+        Assert.Contains(options.TrustedProxyCidrs, cidr => string.Equals(cidr, "127.0.0.1/32", StringComparison.Ordinal));
+        Assert.DoesNotContain(options.TrustedProxyCidrs, cidr => string.Equals(cidr, "0.0.0.0/0", StringComparison.Ordinal) || string.Equals(cidr, "::/0", StringComparison.Ordinal));
         foreach (var cidr in options.TrustedProxyCidrs)
         {
             var network = System.Net.IPNetwork.Parse(cidr);
@@ -256,7 +256,10 @@ public sealed class AdminSecurityTests
 
     private sealed class ProbeJob
     {
-        public void Run() { }
+        public void Run()
+        {
+            // Method intentionally left empty.
+        }
     }
 
     private static string TempPath() => Path.Combine(Path.GetTempPath(), "mostaqlk-admin-settings-" + Guid.NewGuid().ToString("N") + ".json");

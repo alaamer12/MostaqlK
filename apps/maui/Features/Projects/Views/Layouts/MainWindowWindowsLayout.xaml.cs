@@ -63,7 +63,7 @@ public partial class MainWindowWindowsLayout : ContentView
 
     private void OnNotificationCenterPropertyChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
     {
-        if (e.PropertyName == nameof(NotificationCenterViewModel.UnreadBadgeCount))
+        if (string.Equals(e.PropertyName, nameof(NotificationCenterViewModel.UnreadBadgeCount), StringComparison.Ordinal))
         {
             Rail.UnreadCount = _notificationCenterViewModel.UnreadBadgeCount;
         }

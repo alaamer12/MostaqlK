@@ -1,4 +1,4 @@
-using System.Net;
+﻿using System.Net;
 using System.Text;
 using System.Text.RegularExpressions;
 using MostaqlK.Core.Primitives;
@@ -12,10 +12,10 @@ namespace MostaqlK.Core.Utilities;
 /// </summary>
 public static class StringNormalization
 {
-    private static readonly Regex ArabicDiacriticsRegex = new(@"[\u064B-\u065F\u0670\u0640]", RegexOptions.Compiled);
+    private static readonly Regex ArabicDiacriticsRegex = new(@"[\u064B-\u065F\u0670\u0640]", RegexOptions.Compiled, TimeSpan.FromSeconds(1));
     public static readonly char[] LabelTrimChars = [':', '\uFF1A', '\u061B', ';', '.', '\u060C', ',', '-', '\u2013', '\u2014', ' '];
-    private static readonly Regex WhitespaceRegex = new(@"\s+", RegexOptions.Compiled);
-    private static readonly Regex HtmlTagsRegex = new(@"<.*?>", RegexOptions.Compiled);
+    private static readonly Regex WhitespaceRegex = new(@"\s+", RegexOptions.Compiled, TimeSpan.FromSeconds(1));
+    private static readonly Regex HtmlTagsRegex = new(@"<.*?>", RegexOptions.Compiled, TimeSpan.FromSeconds(1));
 
     /// <summary>Collapse runs of whitespace to a single space and trim.</summary>
     public static PlainString Normalize(PlainString s) =>

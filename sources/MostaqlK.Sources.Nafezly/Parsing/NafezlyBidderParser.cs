@@ -26,7 +26,7 @@ namespace MostaqlK.Sources.Nafezly.Parsing;
 public static partial class NafezlyBidderParser
 {
     /// <summary>The numeric user id is the first path segment of the avatar filename.</summary>
-    [GeneratedRegex(@"/avatars/[^/""]*/(\d+)_", RegexOptions.CultureInvariant)]
+    [GeneratedRegex(@"/avatars/[^/""]*/(?<uid>\d+)_", RegexOptions.CultureInvariant, 1000)]
     private static partial Regex AvatarUserId();
 
     public static IReadOnlyList<ProjectBidder> Parse(HtmlNode root, SiteProjectId siteProjectId)
@@ -72,7 +72,7 @@ public static partial class NafezlyBidderParser
             var match = AvatarUserId().Match(img.GetAttributeValue("src", string.Empty));
             if (match.Success)
             {
-                return match.Groups[1].Value;
+                return match.Groups["uid"].Value;
             }
         }
 

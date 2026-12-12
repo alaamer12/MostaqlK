@@ -186,8 +186,8 @@ public sealed class HealthTests
             .AddCheck<AdminDatabaseHealthCheck>("admin-ready");
 
         await using var app = builder.Build();
-        app.MapHealthChecks("/health/live", new HealthCheckOptions { Predicate = registration => registration.Name == "admin-live" });
-        app.MapHealthChecks("/health/ready", new HealthCheckOptions { Predicate = registration => registration.Name == "admin-ready" });
+        app.MapHealthChecks("/health/live", new HealthCheckOptions { Predicate = registration => string.Equals(registration.Name, "admin-live", StringComparison.Ordinal) });
+        app.MapHealthChecks("/health/ready", new HealthCheckOptions { Predicate = registration => string.Equals(registration.Name, "admin-ready", StringComparison.Ordinal) });
         await app.StartAsync();
         using var client = app.GetTestClient();
 
@@ -316,7 +316,10 @@ public sealed class HealthTests
 
     private sealed class ProbeJob
     {
-        public void Run() { }
+        public void Run()
+        {
+            // Method intentionally left empty.
+        }
     }
 
     private sealed class FakeProjection : IAnalyticsProjection

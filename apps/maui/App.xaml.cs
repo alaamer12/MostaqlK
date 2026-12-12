@@ -22,7 +22,9 @@ public partial class App : Application
 
     public static bool IsSilentStart { get; set; }
 
+#pragma warning disable S2930 // App-lifetime CTS: disposing while draining pipeline tasks risk ObjectDisposedException on late token registrations; process exit reclaims it.
     private readonly CancellationTokenSource _pipelineCts = new();
+#pragma warning restore S2930
     private readonly IServiceProvider _services;
     private readonly PlainBool _explicitlySeededThisLaunch;
     private int _pipelineStartedFlag;
@@ -171,18 +173,18 @@ public partial class App : Application
         {
             _ = Task.Run(async () =>
             {
-                await Task.Delay(300);
+                await Task.Delay(300, _pipelineCts.Token);
                 EnsurePipelineStarted();
-            });
+            }, _pipelineCts.Token);
         };
 
         // Fail-safe fallback: ensure pipeline eventually starts after 4 seconds even if
         // window OnAppearing was not invoked (e.g. headless/test execution mode).
         _ = Task.Run(async () =>
         {
-            await Task.Delay(4000);
+            await Task.Delay(4000, _pipelineCts.Token);
             EnsurePipelineStarted();
-        });
+        }, _pipelineCts.Token);
 
         HandleDebugJsonArgument(services, Environment.GetCommandLineArgs());
     }
@@ -235,16 +237,16 @@ public partial class App : Application
 #if DEBUG
         if (!args.Contains("--debug-via-json")) return;
 
-        Task.Run(async () =>
+        _ = Task.Run(async () =>
         {
             // Wait for 30 seconds to allow polling and enrichment to happen.
-            await Task.Delay(30000);
+            await Task.Delay(30000, _pipelineCts.Token);
 
             var projectRepo = services.GetRequiredService<IProjectRepository>();
             var ownerRepo = services.GetRequiredService<IOwnerRepository>();
 
-            var projectsResult = await projectRepo.GetAllDetailsAsync();
-            var ownersResult = await ownerRepo.GetAllAsync();
+            var projectsResult = await projectRepo.GetAllDetailsAsync(_pipelineCts.Token);
+            var ownersResult = await ownerRepo.GetAllAsync(_pipelineCts.Token);
 
             if (projectsResult.IsOk.Value && ownersResult.IsOk.Value)
             {
@@ -264,7 +266,7 @@ public partial class App : Application
                 if (!Directory.Exists(scratchPath)) Directory.CreateDirectory(scratchPath);
 
                 var filePath = FilePathBrand.From(PlainString.From(Path.Combine(scratchPath, "exported_data.json")));
-                await File.WriteAllTextAsync(filePath.Primitive.Value, json);
+                await File.WriteAllTextAsync(filePath.Primitive.Value, json, _pipelineCts.Token);
 
                 MostaqlK.Services.Diagnostics.InteractionLogger.Mark(PlainString.From("App.Debug.JsonExported"), PlainString.From("A"), new { filePath = filePath.Primitive.Value });
             }
@@ -274,7 +276,7 @@ public partial class App : Application
             {
                 Application.Current?.Quit();
             });
-        });
+        }, _pipelineCts.Token);
 #endif
     }
 
@@ -301,11 +303,16 @@ public partial class App : Application
         if (requested.Value.Value)
         {
             var mode = DesignDataSeeder.ParseSeedMode(argsPlain) ?? DesignDataSeeder.SeedMode.Mvp;
-            seeder.SeedAsync(mode).GetAwaiter().GetResult();
+#pragma warning disable VSTHRD002 // Design-data seeding must finish synchronously before the main window opens.
+            var seedResult = seeder.SeedAsync(mode, CancellationToken.None).GetAwaiter().GetResult();
+#pragma warning restore VSTHRD002
+            MostaqlK.Services.Diagnostics.InteractionLogger.Mark(PlainString.From("App.Startup.DesignDataSeed"), PlainString.From(seedResult.IsOk.Value ? "A" : "B"), seedResult.IsOk.Value ? null : new { error = seedResult.Error.Code });
         }
         else
         {
-            var purgeResult = seeder.PurgeSeededRowsAsync().GetAwaiter().GetResult();
+#pragma warning disable VSTHRD002 // Design-data purge must finish synchronously before the main window opens.
+            var purgeResult = seeder.PurgeSeededRowsAsync(CancellationToken.None).GetAwaiter().GetResult();
+#pragma warning restore VSTHRD002
             MostaqlK.Services.Diagnostics.InteractionLogger.Mark(PlainString.From("App.Startup.DesignDataPurge"), PlainString.From(purgeResult.IsOk.Value ? "A" : "B"), purgeResult.IsOk.Value ? new { purgedProjectRows = purgeResult.Value } : null);
         }
 
@@ -333,7 +340,9 @@ public partial class App : Application
         // next launch restores the truth for settings, filters, source morphs, and theme writes.
         try
         {
+#pragma warning disable VSTHRD002, S8949 // Shutdown flush is deliberately bounded-synchronous; the process is already exiting.
             MostaqlK.Core.Platform.DeferredPreferences.FlushAsync().Wait(TimeSpan.FromMilliseconds(2000));
+#pragma warning restore VSTHRD002, S8949
         }
         catch (Exception ex)
         {
@@ -423,7 +432,7 @@ public partial class App : Application
             var probeGrouper = _services.GetService<NotificationGrouper>();
             window.Dispatcher.DispatchDelayed(
                 TimeSpan.FromSeconds(4),
-                () => _ = NotificationProbe.RunAsync(probeDispatcher, probeGrouper, probeDescriptor, probeSource));
+                () => _ = NotificationProbe.RunAsync(probeDispatcher, probeGrouper, probeDescriptor, probeSource, CancellationToken.None));
         }
 
         return window;

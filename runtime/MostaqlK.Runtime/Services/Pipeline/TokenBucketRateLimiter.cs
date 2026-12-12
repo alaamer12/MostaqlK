@@ -44,7 +44,7 @@ public sealed class TokenBucketRateLimiter
     /// <summary>Spacing enforced between two requests while <c>safe requests</c> is on.</summary>
     public static readonly TimeSpan SafeModeMinimumSpacing = TimeSpan.FromSeconds(1);
 
-    private readonly object _gate = new();
+    private readonly Lock _gate = new();
     private double _tokens;
     private DateTimeOffset _lastRefill;
     private DateTimeOffset _lastGrant = DateTimeOffset.MinValue;
@@ -190,7 +190,7 @@ public sealed class TokenBucketRateLimiter
                 waitTime = TimeSpan.FromMilliseconds(10);
             }
 
-            await Task.Delay(waitTime, cancellationToken);
+            await Task.Delay(waitTime, cancellationToken).ConfigureAwait(false);
         }
     }
 

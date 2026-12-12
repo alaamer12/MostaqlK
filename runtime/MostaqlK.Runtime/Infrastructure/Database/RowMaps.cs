@@ -128,7 +128,7 @@ internal static class RowMaps
         public int? ongoing_communications_count { get; set; }
     }
 
-    /// <summary><c>owners</c> table row (<c>GetByIdAsync</c> / <c>GetAllAsync</c>).</summary>
+    /// <summary><c>owners</c> table row (<c>GetAllAsync</c>).</summary>
     internal sealed class OwnerRow
     {
         public long owner_id { get; set; }

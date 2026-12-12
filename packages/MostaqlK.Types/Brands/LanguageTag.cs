@@ -1,4 +1,4 @@
-using System.Text.Json.Serialization;
+﻿using System.Text.Json.Serialization;
 using System.Text.RegularExpressions;
 using MostaqlK.Types.Primitives;
 
@@ -11,7 +11,7 @@ namespace MostaqlK.Types.Brands;
 [JsonConverter(typeof(LanguageTagJsonConverter))]
 public readonly partial record struct LanguageTag
 {
-    [GeneratedRegex(@"^[a-z]{2,8}(?:-[a-z0-9]{1,8})*$", RegexOptions.CultureInvariant)]
+    [GeneratedRegex(@"^[a-z]{2,8}(?:-[a-z0-9]{1,8})*$", RegexOptions.CultureInvariant, 1000)]
     private static partial Regex TagPattern();
 
     private static readonly NonEmptyString BrandLabel = NonEmptyString.From(PlainString.From("language tag"));

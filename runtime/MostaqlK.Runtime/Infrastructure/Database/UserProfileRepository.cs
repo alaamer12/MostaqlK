@@ -1,4 +1,4 @@
-using System.Text.Json;
+﻿using System.Text.Json;
 using Dapper;
 using Microsoft.Data.Sqlite;
 using MostaqlK.Core;
@@ -32,7 +32,7 @@ public sealed class UserProfileRepository : IUserProfileRepository
                 FROM user_profile WHERE source_id = @source;
                 """;
             var row = await connection.QueryFirstOrDefaultAsync<ProfileRow>(
-                new CommandDefinition(profileSql, new { source = source.ToString() }, cancellationToken: cancellationToken));
+                new CommandDefinition(profileSql, new { source = source.ToString() }, cancellationToken: cancellationToken)).ConfigureAwait(false);
             if (row is null)
             {
                 return Result<UserProfile?>.Ok(null);
@@ -43,7 +43,7 @@ public sealed class UserProfileRepository : IUserProfileRepository
             // would let the same profile render its chips in a different order between launches.
             const string tagsSql = "SELECT kind, slug, name FROM user_profile_tags WHERE source_id = @source ORDER BY rowid;";
             var tags = await connection.QueryAsync<TagRow>(
-                new CommandDefinition(tagsSql, new { source = source.ToString() }, cancellationToken: cancellationToken));
+                new CommandDefinition(tagsSql, new { source = source.ToString() }, cancellationToken: cancellationToken)).ConfigureAwait(false);
 
             return Result<UserProfile?>.Ok(row.ToProfile(tags.ToList()));
         }
@@ -62,7 +62,7 @@ public sealed class UserProfileRepository : IUserProfileRepository
             // One transaction for this source only: the profile row and its tag rows land together or
             // not at all, and the DELETE is scoped to this source so another source's profile is never
             // touched (§1 I3 — a Mostaql write cannot blank a Nafezly profile).
-            using var tx = connection.BeginTransaction();
+            using var tx = await connection.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
             const string upsert = """
                 INSERT INTO user_profile (source_id, username, target_band, availability, usual_speed_days, completeness_missing_json, updated_at)
                 VALUES (@source, @username, @band, @avail, @speed, @missing, @updated_at)
@@ -83,24 +83,24 @@ public sealed class UserProfileRepository : IUserProfileRepository
                 speed = profile.UsualSpeedDays?.Primitive.Value,
                 missing = JsonSerializer.Serialize(profile.CompletenessMissing.Select(k => k.ToString()).ToArray()),
                 updated_at = CanonicalTimestamp.NowUtcIso(),
-            }, transaction: tx, cancellationToken: cancellationToken));
+            }, transaction: tx, cancellationToken: cancellationToken)).ConfigureAwait(false);
 
             await connection.ExecuteAsync(
                 new CommandDefinition("DELETE FROM user_profile_tags WHERE source_id = @source;",
-                    new { source = profile.Source.ToString() }, transaction: tx, cancellationToken: cancellationToken));
+                    new { source = profile.Source.ToString() }, transaction: tx, cancellationToken: cancellationToken)).ConfigureAwait(false);
 
             const string insertTag = "INSERT INTO user_profile_tags (source_id, kind, slug, name) VALUES (@source, @kind, @slug, @name);";
             foreach (var t in profile.Skills)
             {
                 await connection.ExecuteAsync(new CommandDefinition(insertTag,
-                    new { source = profile.Source.ToString(), kind = "skill", slug = t.Slug.Value, name = t.Name.Value }, transaction: tx, cancellationToken: cancellationToken));
+                    new { source = profile.Source.ToString(), kind = "skill", slug = t.Slug.Value, name = t.Name.Value }, transaction: tx, cancellationToken: cancellationToken)).ConfigureAwait(false);
             }
             foreach (var t in profile.Interests)
             {
                 await connection.ExecuteAsync(new CommandDefinition(insertTag,
-                    new { source = profile.Source.ToString(), kind = "interest", slug = t.Slug.Value, name = t.Name.Value }, transaction: tx, cancellationToken: cancellationToken));
+                    new { source = profile.Source.ToString(), kind = "interest", slug = t.Slug.Value, name = t.Name.Value }, transaction: tx, cancellationToken: cancellationToken)).ConfigureAwait(false);
             }
-            tx.Commit();
+            await tx.CommitAsync(cancellationToken).ConfigureAwait(false);
             return Result<PlainBool>.Ok(PlainBool.True);
         }
         catch (SqliteException ex)
@@ -120,14 +120,14 @@ public sealed class UserProfileRepository : IUserProfileRepository
         try
         {
             using var connection = _connectionFactory.CreateConnection();
-            using var tx = connection.BeginTransaction();
+            using var tx = await connection.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
             await connection.ExecuteAsync(
                 new CommandDefinition("DELETE FROM user_profile_tags WHERE source_id = @source;",
-                    new { source = source.ToString() }, transaction: tx, cancellationToken: cancellationToken));
+                    new { source = source.ToString() }, transaction: tx, cancellationToken: cancellationToken)).ConfigureAwait(false);
             await connection.ExecuteAsync(
                 new CommandDefinition("DELETE FROM user_profile WHERE source_id = @source;",
-                    new { source = source.ToString() }, transaction: tx, cancellationToken: cancellationToken));
-            tx.Commit();
+                    new { source = source.ToString() }, transaction: tx, cancellationToken: cancellationToken)).ConfigureAwait(false);
+            await tx.CommitAsync(cancellationToken).ConfigureAwait(false);
             return Result<PlainBool>.Ok(PlainBool.True);
         }
         catch (SqliteException ex)
@@ -170,10 +170,10 @@ public sealed class UserProfileRepository : IUserProfileRepository
                 TargetBand = NonEmptyString.TryFrom(PlainString.From(target_band), out var tb) ? tb : null,
                 Availability = NonEmptyString.TryFrom(PlainString.From(availability), out var av) ? av : null,
                 UsualSpeedDays = usual_speed_days is > 0 ? DurationDays.From(PlainInt.From(usual_speed_days.Value)) : null,
-                Skills = tags.Where(t => t.kind == "skill")
+                Skills = tags.Where(t => string.Equals(t.kind, "skill", StringComparison.Ordinal))
                     .Select(t => new ProfileTag(NonEmptyString.From(PlainString.From(t.slug)), NonEmptyString.From(PlainString.From(t.name))))
                     .ToList(),
-                Interests = tags.Where(t => t.kind == "interest")
+                Interests = tags.Where(t => string.Equals(t.kind, "interest", StringComparison.Ordinal))
                     .Select(t => new ProfileTag(NonEmptyString.From(PlainString.From(t.slug)), NonEmptyString.From(PlainString.From(t.name))))
                     .ToList(),
                 CompletenessMissing = missing,

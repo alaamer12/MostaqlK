@@ -1,4 +1,4 @@
-using System.IO.Compression;
+﻿using System.IO.Compression;
 using System.Text.Json;
 using MostaqlK.Core.Diagnostics;
 using MostaqlK.Core.Platform;
@@ -6,6 +6,12 @@ using MostaqlK.Core.Primitives;
 using MostaqlK.Services.Diagnostics;
 using MostaqlK.Types.Brands;
 using MostaqlK.Types.Primitives;
+
+
+// S2486: every catch in this file is an intentionally empty best-effort path on the crash /
+// watchdog / native-forwarding route - logging or rethrowing here could recurse into the very
+// failure path being handled. The inline comments document each site.
+#pragma warning disable S2486, EPC12 // EPC12: crash paths log only ex.Message on purpose - touching the full exception can recurse into the failure being handled.
 
 namespace MostaqlK.Platforms.Windows;
 
@@ -167,7 +173,7 @@ internal static class NativeCrashForwarder
                 {
                     loaded.Add(new Loaded(new PendingCrashRecord
                     {
-                        Pid = int.TryParse(Path.GetFileNameWithoutExtension(dump.Name).Split('.').LastOrDefault(), out var p)
+                        Pid = int.TryParse(Path.GetFileNameWithoutExtension(dump.Name).Split('.').LastOrDefault(), System.Globalization.CultureInfo.InvariantCulture, out var p)
                             && NonNegativeInt.TryFrom(PlainInt.From(p), out var parsedPid)
                                 ? parsedPid
                                 : NonNegativeInt.Zero,
@@ -236,7 +242,10 @@ internal static class NativeCrashForwarder
         // instance dies before the gzip phase.
         if (anythingSent)
         {
-            try { Sentry.SentrySdk.Flush(TimeSpan.FromSeconds(5)); } catch { }
+            try { Sentry.SentrySdk.Flush(TimeSpan.FromSeconds(5)); } catch 
+ {
+     // Best-effort path: a failure here must never mask the primary outcome or fault the host.
+ }
         }
     }
 
@@ -305,7 +314,10 @@ internal static class NativeCrashForwarder
         {
             foreach (var temp in tempFiles)
             {
-                try { File.Delete(temp); } catch { }
+                try { File.Delete(temp); } catch 
+ {
+     // Best-effort path: a failure here must never mask the primary outcome or fault the host.
+ }
             }
         }
     }
@@ -314,7 +326,10 @@ internal static class NativeCrashForwarder
     {
         if (item.FilePath is not null)
         {
-            try { File.Delete(item.FilePath); } catch { }
+            try { File.Delete(item.FilePath); } catch 
+ {
+     // Best-effort path: a failure here must never mask the primary outcome or fault the host.
+ }
         }
     }
 
@@ -336,7 +351,7 @@ internal static class NativeCrashForwarder
             evt.SetExtra("window_end_utc", CanonicalTimestamp.FormatUtc(cluster.WindowEndUtc.Primitive));
             evt.SetExtra("exit_code_histogram", JsonSerializer.Serialize(cluster.ExitCodeHistogram));
             evt.SetExtra("uptimes_seconds", string.Join(',', cluster.Records
-                .Where(r => r.UptimeSeconds is not null).Select(r => r.UptimeSeconds!.Value.Value.ToString("0"))));
+                .Where(r => r.UptimeSeconds is not null).Select(r => r.UptimeSeconds!.Value.Value.ToString("0", System.Globalization.CultureInfo.InvariantCulture))));
             evt.SetExtra("pids", string.Join(',', cluster.Records.Select(r => r.Pid.Value)));
             if (cluster.VersionTag is { } clusterTag)
             {
@@ -377,7 +392,7 @@ internal static class NativeCrashForwarder
         try
         {
             var uptime = record.UptimeSeconds is { } upSeconds
-                ? TimeSpan.FromSeconds(upSeconds.Value).ToString(@"d\.hh\:mm\:ss")
+                ? TimeSpan.FromSeconds(upSeconds.Value).ToString(@"d\.hh\:mm\:ss", System.Globalization.CultureInfo.InvariantCulture)
                 : "unknown";
 
             string? gzDump = null;
@@ -417,13 +432,16 @@ internal static class NativeCrashForwarder
                     FilePathBrand.From(PlainString.From(AppPaths.AppDirectory)),
                     record.VersionTag,
                     record.DetectedAtUtc)?.Primitive.Value
-                ?? Path.Combine(AppPaths.BaseLogsDirectory, crashLocal.ToString("yyyy-MM-dd"));
+                ?? Path.Combine(AppPaths.BaseLogsDirectory, crashLocal.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture));
             var gzCopy = gzDump;
             var id = Sentry.SentrySdk.CaptureEvent(evt, scope =>
             {
                 if (gzCopy is not null)
                 {
-                    try { scope.AddAttachment(gzCopy, Sentry.AttachmentType.Default, "application/gzip"); } catch { }
+                    try { scope.AddAttachment(gzCopy, Sentry.AttachmentType.Default, "application/gzip"); } catch 
+ {
+     // Best-effort path: a failure here must never mask the primary outcome or fault the host.
+ }
                 }
 
                 foreach (var name in new[] { "watchdog.log", "heartbeat.log", "startup-debug.log", "interaction-log.txt", "crash.log" })

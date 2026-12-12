@@ -422,7 +422,7 @@ public partial class PipelineDashboardPanel : ContentView
         if (IsExpanded)
         {
             RefreshDiscovery();
-            RefreshQueue(queueCount, capacity, utilisation);
+            RefreshQueue(queueCount, utilisation);
             RefreshWorkers();
             RefreshDetail(capacity, queueCount, utilisation);
         }
@@ -458,7 +458,7 @@ public partial class PipelineDashboardPanel : ContentView
         Assign(DiscoveryFixLabel, fixText);
     }
 
-    private void RefreshQueue(double queueCount, int capacity, double utilisation)
+    private void RefreshQueue(double queueCount, double utilisation)
     {
         // W-content-polish: the mockup's queue box is ONE compact line ("3 في الانتظار · تخطي 40٪")
         // over the utilisation bar. The big "N / 50" block and the oldest/average diagnostics are

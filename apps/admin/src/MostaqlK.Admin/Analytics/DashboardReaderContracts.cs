@@ -1,3 +1,15 @@
+// FROZEN GATE-0 CONTRACTS — DO NOT DELETE OR "CLEAN UP".
+//
+// The reader seams below (IMultiPlatformAggregator, IParityDashboardReader,
+// IClientsDashboardReader, IAbuseDashboardReader, IExtendedChartsReader) and their
+// Stub*/Unsupported* implementations are INTENTIONAL. They were frozen during the
+// Gate-0 parity baseline (see apps/admin/CHANGELOG.md, "Gate-0 parity baseline &
+// contracts freeze") as the extension surface for in-flight multi-platform and
+// per-domain dashboard features. Being registered in DI yet never resolved, and
+// returning AnalyticsErrors.ReaderNotImplemented, is the designed state — not dead
+// code. A future feature implements the real reader and swaps the registration.
+// Removing these types breaks the frozen contract other agents build against.
+
 using MostaqlK.Admin.Contracts;
 using MostaqlK.Core;
 using MostaqlK.Core.Capabilities;

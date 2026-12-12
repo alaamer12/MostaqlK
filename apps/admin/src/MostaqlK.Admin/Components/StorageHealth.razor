@@ -27,7 +27,7 @@
 </section>
 
 @code {
-    private record StorageItem(string Label, string Size);
+    private sealed record StorageItem(string Label, string Size);
     private IReadOnlyList<StorageItem> StorageItems { get; set; } = [];
     private AdminOptions AdminOptions { get; set; } = new();
     private bool _checking;

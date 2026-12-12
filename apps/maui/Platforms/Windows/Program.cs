@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Diagnostics;
 using System.IO;
 using System.Runtime.InteropServices;
@@ -15,6 +15,12 @@ using MostaqlK.Platforms.Windows;
 using MostaqlK.Services.Diagnostics;
 using MostaqlK.Types.Brands;
 using MostaqlK.Types.Primitives;
+
+
+// S2486: every catch in this file is an intentionally empty best-effort path on the crash /
+// watchdog / native-forwarding route - logging or rethrowing here could recurse into the very
+// failure path being handled. The inline comments document each site.
+#pragma warning disable S2486, EPC12 // EPC12: crash paths log only ex.Message on purpose - touching the full exception can recurse into the failure being handled.
 
 namespace MostaqlK.WinUI;
 
@@ -119,21 +125,8 @@ public static class Program
         }
     }
 
-    private static bool ContainsAny(string[] args, params string[] needles)
-    {
-        foreach (var arg in args)
-        {
-            foreach (var needle in needles)
-            {
-                if (arg.Contains(needle, StringComparison.OrdinalIgnoreCase))
-                {
-                    return true;
-                }
-            }
-        }
-
-        return false;
-    }
+    private static bool ContainsAny(string[] args, params string[] needles) =>
+        args.Any(arg => needles.Any(needle => arg.Contains(needle, StringComparison.OrdinalIgnoreCase)));
 
     [STAThread]
     private static void Main(string[] args)
@@ -241,7 +234,9 @@ public static class Program
                     var context = new DispatcherQueueSynchronizationContext(DispatcherQueue.GetForCurrentThread());
                     SynchronizationContext.SetSynchronizationContext(context);
                     LogDebug("Creating new App()");
+#pragma warning disable S1848 // The App constructor performs all startup wiring (DI build, event hooks); the instance is intentionally not referenced.
                     new App();
+#pragma warning restore S1848
                     LogDebug("App() created successfully");
                 });
             }
@@ -276,7 +271,7 @@ public static class Program
         _isWritingDebugLog = true;
         try
         {
-            string line = $"[{DateTime.Now:yyyy-MM-dd HH:mm:ss.fff} pid:{Environment.ProcessId}] {msg}\n";
+            string line = $"[{DateTimeOffset.Now:yyyy-MM-dd HH:mm:ss.fff} pid:{Environment.ProcessId}] {msg}\n";
             string logDir = MostaqlK.Core.Platform.AppPaths.LogsDirectory;
             Directory.CreateDirectory(logDir);
             var logPath = Path.Combine(logDir, "startup-debug.log");
@@ -291,7 +286,10 @@ public static class Program
 
             File.AppendAllText(logPath, line);
         }
-        catch { }
+        catch 
+        {
+            // Best-effort path: a failure here must never mask the primary outcome or fault the host.
+        }
         finally
         {
             _isWritingDebugLog = false;
@@ -308,7 +306,10 @@ public static class Program
             }
             LogDebug($"CRASH in {source}: {ex}");
         }
-        catch { }
+        catch 
+        {
+            // Best-effort path: a failure here must never mask the primary outcome or fault the host.
+        }
     }
 
     /// <summary>
@@ -495,7 +496,9 @@ public static class Program
 
             // Redirect the activation to the existing instance and wait for it to complete.
             // Using .AsTask().Wait() because we are in a synchronous Main method.
+#pragma warning disable VSTHRD002 // Single-instance redirect must complete before Main proceeds; WinUI entry point is synchronous.
             keyInstance.RedirectActivationToAsync(args).AsTask().Wait();
+#pragma warning restore VSTHRD002
         }
 
         return isRedirect;
@@ -586,7 +589,9 @@ public static class Program
                     continue;
                 }
 
+#pragma warning disable VSTHRD002 // Redirect drain runs on the synchronous Main path before window creation.
                 instance.RedirectActivationToAsync(args).AsTask().Wait(TimeSpan.FromSeconds(5));
+#pragma warning restore VSTHRD002
                 LogDebug("Redirected activation to an existing AppInstance.");
                 break;
             }

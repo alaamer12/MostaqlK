@@ -1,110 +1,156 @@
-<?xml version="1.0" encoding="utf-8" ?>
-<ContentView xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
+﻿<?xml version="1.0" encoding="utf-8" ?>
+<ContentView x:Class="MostaqlK.Features.Notifications.Views.RecentNotificationsFlyout"
+             xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
              xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
-             xmlns:vm="clr-namespace:MostaqlK.Features.Notifications.ViewModels"
-             xmlns:models="clr-namespace:MostaqlK.Models"
-             xmlns:ds="clr-namespace:MostaqlK.UI.DesignSystem"
              xmlns:components="clr-namespace:MostaqlK.UI.PlatformComponents"
-             x:Class="MostaqlK.Features.Notifications.Views.RecentNotificationsFlyout"
+             xmlns:ds="clr-namespace:MostaqlK.UI.DesignSystem"
+             xmlns:models="clr-namespace:MostaqlK.Models"
+             xmlns:vm="clr-namespace:MostaqlK.Features.Notifications.ViewModels"
              x:Name="RootView"
              x:DataType="vm:NotificationCenterViewModel"
              FlowDirection="RightToLeft">
 
-    <!-- Flyout listing recently discovered projects, opened from the "التنبيهات" sidebar
-         entry in projects.html (badge count = UnreadBadgeCount). Needs an explicit, opaque
-         BackgroundColor + Stroke: a Border with neither set renders fully transparent, which is
-         why this used to look like a ghost panel instead of a real menu/popover. -->
-    <Border Padding="0"
-            StrokeShape="RoundRectangle 12"
-            StrokeThickness="1"
-            Stroke="{DynamicResource BorderSubtleBrush}"
-            BackgroundColor="{DynamicResource Surface}"
-            WidthRequest="320">
-        <Border.Shadow>
-            <Shadow Brush="Black" Opacity="0.25" Radius="12" Offset="0,4" />
-        </Border.Shadow>
-        <VerticalStackLayout Spacing="0">
-            <!-- Header row: title + an explicit X close button. Before this the flyout had no
-                 way to be dismissed other than re-clicking the bell/sidebar entry that opened it,
-                 which most users don't expect from a popover menu. -->
-            <Grid ColumnDefinitions="*,Auto" Padding="16,10,10,10">
-                <Label Grid.Column="0" Text="التنبيهات" FontSize="16" FontFamily="TajawalBold" VerticalOptions="Center"
-                       TextColor="{DynamicResource TextPrimary}" />
-                <Border Grid.Column="1" WidthRequest="28" HeightRequest="28" Padding="0"
-                        StrokeThickness="0" BackgroundColor="Transparent" StrokeShape="RoundRectangle 6"
-                        AutomationId="Notifications_CloseButton"
-                        HorizontalOptions="Center" VerticalOptions="Center">
-                    <Border.GestureRecognizers>
-                        <TapGestureRecognizer Tapped="OnCloseTapped" />
-                    </Border.GestureRecognizers>
-                    <Border.Behaviors>
-                        <ds:PressableEffect ApplyHoverHighlight="True" />
-                    </Border.Behaviors>
-                    <components:AppIcon Icon="Close" FontSize="12" HorizontalOptions="Center" VerticalOptions="Center"
-                                        TextColor="{DynamicResource TextMuted}" />
-                </Border>
-            </Grid>
+	<!--
+		Flyout listing recently discovered projects, opened from the "التنبيهات" sidebar
+		entry in projects.html (badge count = UnreadBadgeCount). Needs an explicit, opaque
+		BackgroundColor + Stroke: a Border with neither set renders fully transparent, which is
+		why this used to look like a ghost panel instead of a real menu/popover.
+	-->
+	<Border Padding="0"
+	        BackgroundColor="{DynamicResource Surface}"
+	        Stroke="{DynamicResource BorderSubtleBrush}"
+	        StrokeShape="RoundRectangle 12"
+	        StrokeThickness="1"
+	        WidthRequest="320">
+		<Border.Shadow>
+			<Shadow Brush="Black"
+			        Opacity="0.25"
+			        Radius="12"
+			        Offset="0,4" />
+		</Border.Shadow>
+		<VerticalStackLayout Spacing="0">
+			<!--
+				Header row: title + an explicit X close button. Before this the flyout had no
+				way to be dismissed other than re-clicking the bell/sidebar entry that opened it,
+				which most users don't expect from a popover menu.
+			-->
+			<Grid Padding="16,10,10,10" ColumnDefinitions="*,Auto">
+				<Label Grid.Column="0"
+				       FontFamily="TajawalBold"
+				       FontSize="16"
+				       Text="التنبيهات"
+				       TextColor="{DynamicResource TextPrimary}"
+				       VerticalOptions="Center" />
+				<Border Grid.Column="1"
+				        Padding="0"
+				        AutomationId="Notifications_CloseButton"
+				        BackgroundColor="Transparent"
+				        HeightRequest="28"
+				        HorizontalOptions="Center"
+				        StrokeShape="RoundRectangle 6"
+				        StrokeThickness="0"
+				        VerticalOptions="Center"
+				        WidthRequest="28">
+					<Border.GestureRecognizers>
+						<TapGestureRecognizer Tapped="OnCloseTapped" />
+					</Border.GestureRecognizers>
+					<Border.Behaviors>
+						<ds:PressableEffect ApplyHoverHighlight="True" />
+					</Border.Behaviors>
+					<components:AppIcon FontSize="12"
+					                    HorizontalOptions="Center"
+					                    Icon="Close"
+					                    TextColor="{DynamicResource TextMuted}"
+					                    VerticalOptions="Center" />
+				</Border>
+			</Grid>
 
-            <BoxView HeightRequest="1" Color="{DynamicResource SurfaceSunken}" />
+			<BoxView HeightRequest="1" Color="{DynamicResource SurfaceSunken}" />
 
-            <CollectionView ItemsSource="{Binding RecentNotifications}" AutomationId="Notifications_List"
-                             HeightRequest="360" BackgroundColor="Transparent" Margin="0,4">
-                <CollectionView.EmptyView>
-                    <Label Text="لا توجد إشعارات حديثة" FontSize="13" TextColor="{DynamicResource FixedGray}" HorizontalOptions="Center"
-                           Margin="0,20" FontFamily="Tajawal" />
-                </CollectionView.EmptyView>
-                <CollectionView.ItemTemplate>
-                    <DataTemplate x:DataType="vm:NotificationItemViewModel">
-                        <Border Padding="10,8" Margin="6,2" StrokeThickness="0"
-                                BackgroundColor="{DynamicResource Surface}"
-                                AutomationId="Notifications_Row">
-                            <Border.GestureRecognizers>
-                                <TapGestureRecognizer
-                                    Command="{Binding BindingContext.OpenProjectCommand, Source={x:Reference RootView}}"
-                                    CommandParameter="{Binding .}" />
-                            </Border.GestureRecognizers>
-                            <Border.Behaviors>
-                                <ds:PressableEffect ApplyHoverHighlight="True" />
-                            </Border.Behaviors>
-                            <!-- Unread items get a tinted background + a small accent dot + a bold title,
-                                 mirroring the sidebar's unread badge. Once IsUnread flips to false (see
-                                 NotificationCenterViewModel.MarkAllAsSeen), the row falls back to the plain
-                                 read style. Read rows keep the flyout's opaque surface (not Transparent)
-                                 so the shared PressableEffect hover highlight has a base color to blend
-                                 against and is actually visible. -->
-                            <Border.Triggers>
-                                <DataTrigger TargetType="Border" Binding="{Binding IsUnread}" Value="True">
-                                    <Setter Property="BackgroundColor" Value="{DynamicResource AccentSoftDeep}" />
-                                </DataTrigger>
-                                <DataTrigger TargetType="Border" Binding="{Binding IsUnread}" Value="False">
-                                    <Setter Property="BackgroundColor" Value="{DynamicResource Surface}" />
-                                </DataTrigger>
-                            </Border.Triggers>
-                            <Grid ColumnDefinitions="Auto,*" ColumnSpacing="8">
-                                <BoxView Grid.Column="0" WidthRequest="6" HeightRequest="6" CornerRadius="3"
-                                         VerticalOptions="Start" Margin="0,5,0,0"
-                                         Color="{DynamicResource Brand}"
-                                         IsVisible="{Binding IsUnread}" />
-                                <VerticalStackLayout Grid.Column="1" Spacing="2">
-                                    <Label Text="{Binding Title}" FontSize="14" FontFamily="Tajawal"
-                                           TextColor="{DynamicResource TextPrimary}">
-                                        <Label.Triggers>
-                                            <DataTrigger TargetType="Label" Binding="{Binding IsUnread}" Value="True">
-                                                <Setter Property="FontFamily" Value="TajawalBold" />
-                                            </DataTrigger>
-                                            <DataTrigger TargetType="Label" Binding="{Binding IsUnread}" Value="False">
-                                                <Setter Property="FontFamily" Value="Tajawal" />
-                                            </DataTrigger>
-                                        </Label.Triggers>
-                                    </Label>
-                                    <Label Text="{Binding PostedRelative}" FontSize="12" TextColor="{DynamicResource FixedGray}" FontFamily="Tajawal" />
-                                </VerticalStackLayout>
-                            </Grid>
-                        </Border>
-                    </DataTemplate>
-                </CollectionView.ItemTemplate>
-            </CollectionView>
-        </VerticalStackLayout>
-    </Border>
+			<CollectionView Margin="0,4"
+			                AutomationId="Notifications_List"
+			                BackgroundColor="Transparent"
+			                HeightRequest="360"
+			                ItemsSource="{Binding RecentNotifications}">
+				<CollectionView.EmptyView>
+					<Label Margin="0,20"
+					       FontFamily="Tajawal"
+					       FontSize="13"
+					       HorizontalOptions="Center"
+					       Text="لا توجد إشعارات حديثة"
+					       TextColor="{DynamicResource FixedGray}" />
+				</CollectionView.EmptyView>
+				<CollectionView.ItemTemplate>
+					<DataTemplate x:DataType="vm:NotificationItemViewModel">
+						<Border Margin="6,2"
+						        Padding="10,8"
+						        AutomationId="Notifications_Row"
+						        BackgroundColor="{DynamicResource Surface}"
+						        StrokeThickness="0">
+							<Border.GestureRecognizers>
+								<TapGestureRecognizer Command="{Binding BindingContext.OpenProjectCommand, Source={x:Reference RootView}}" CommandParameter="{Binding .}" />
+							</Border.GestureRecognizers>
+							<Border.Behaviors>
+								<ds:PressableEffect ApplyHoverHighlight="True" />
+							</Border.Behaviors>
+							<!--
+								Unread items get a tinted background + a small accent dot + a bold title,
+								mirroring the sidebar's unread badge. Once IsUnread flips to false (see
+								NotificationCenterViewModel.MarkAllAsSeen), the row falls back to the plain
+								read style. Read rows keep the flyout's opaque surface (not Transparent)
+								so the shared PressableEffect hover highlight has a base color to blend
+								against and is actually visible.
+							-->
+							<Border.Triggers>
+								<DataTrigger Binding="{Binding IsUnread}"
+								             TargetType="Border"
+								             Value="True">
+									<Setter Property="BackgroundColor" Value="{DynamicResource AccentSoftDeep}" />
+								</DataTrigger>
+								<DataTrigger Binding="{Binding IsUnread}"
+								             TargetType="Border"
+								             Value="False">
+									<Setter Property="BackgroundColor" Value="{DynamicResource Surface}" />
+								</DataTrigger>
+							</Border.Triggers>
+							<Grid ColumnDefinitions="Auto,*" ColumnSpacing="8">
+								<BoxView Grid.Column="0"
+								         Margin="0,5,0,0"
+								         CornerRadius="3"
+								         HeightRequest="6"
+								         IsVisible="{Binding IsUnread}"
+								         VerticalOptions="Start"
+								         WidthRequest="6"
+								         Color="{DynamicResource Brand}" />
+								<VerticalStackLayout Grid.Column="1" Spacing="2">
+									<Label FontFamily="Tajawal"
+									       FontSize="14"
+									       Text="{Binding Title}"
+									       TextColor="{DynamicResource TextPrimary}">
+										<Label.Triggers>
+											<DataTrigger Binding="{Binding IsUnread}"
+											             TargetType="Label"
+											             Value="True">
+												<Setter Property="FontFamily" Value="TajawalBold" />
+											</DataTrigger>
+											<DataTrigger Binding="{Binding IsUnread}"
+											             TargetType="Label"
+											             Value="False">
+												<Setter Property="FontFamily" Value="Tajawal" />
+											</DataTrigger>
+										</Label.Triggers>
+									</Label>
+									<Label FontFamily="Tajawal"
+									       FontSize="12"
+									       Text="{Binding PostedRelative}"
+									       TextColor="{DynamicResource FixedGray}" />
+								</VerticalStackLayout>
+							</Grid>
+						</Border>
+					</DataTemplate>
+				</CollectionView.ItemTemplate>
+			</CollectionView>
+		</VerticalStackLayout>
+	</Border>
 
 </ContentView>

@@ -1,4 +1,4 @@
-using System.Globalization;
+﻿using System.Globalization;
 using System.Text.RegularExpressions;
 using MostaqlK.Core.Utilities;
 using MostaqlK.Types.Brands;
@@ -12,7 +12,7 @@ namespace MostaqlK.Core.Formatting;
 /// </summary>
 public static class ArabicRelativeTime
 {
-    private static readonly Regex DigitRegex = new(@"\d+", RegexOptions.Compiled);
+    private static readonly Regex DigitRegex = new(@"\d+", RegexOptions.Compiled, TimeSpan.FromSeconds(1));
 
     /// <summary>Formats "time since <paramref name="timestamp"/>" the way projects.html words it.</summary>
     public static NonEmptyString Since(UtcTimestamp timestamp, UtcTimestamp? now = null)
@@ -103,23 +103,23 @@ public static class ArabicRelativeTime
             return NonNegativeInt.From(PlainInt.From(2));
         }
 
-        // 4. Check for singular forms (1)
-        if (norm.Contains("دقيقه") || norm.Contains("دقيقة") ||
+        // 4. Check for singular forms (1), excluding the plural spellings below.
+        bool isSingularForm =
+            norm.Contains("دقيقه") || norm.Contains("دقيقة") ||
             norm.Contains("ساعه") || norm.Contains("ساعة") ||
             norm.Contains("يوم") ||
             norm.Contains("شهر") ||
             norm.Contains("سنه") || norm.Contains("سنة") || norm.Contains("عام") ||
-            norm.Contains("اسبوع") || norm.Contains("أسبوع"))
+            norm.Contains("اسبوع") || norm.Contains("أسبوع");
+        bool isPluralForm =
+            norm.Contains("دقائق") || norm.Contains("ساعات") ||
+            norm.Contains("ايام") || norm.Contains("أيام") ||
+            norm.Contains("اشهر") || norm.Contains("أشهر") || norm.Contains("شهور") ||
+            norm.Contains("سنوات") || norm.Contains("اعوام") || norm.Contains("أعوام") ||
+            norm.Contains("اسابيع") || norm.Contains("أسابيع");
+        if (isSingularForm && !isPluralForm)
         {
-            // Verify it is not a plural
-            if (!norm.Contains("دقائق") && !norm.Contains("ساعات") &&
-                !norm.Contains("ايام") && !norm.Contains("أيام") &&
-                !norm.Contains("اشهر") && !norm.Contains("أشهر") && !norm.Contains("شهور") &&
-                !norm.Contains("سنوات") && !norm.Contains("اعوام") && !norm.Contains("أعوام") &&
-                !norm.Contains("اسابيع") && !norm.Contains("أسابيع"))
-            {
-                return NonNegativeInt.From(PlainInt.From(1));
-            }
+            return NonNegativeInt.From(PlainInt.From(1));
         }
 
         return NonNegativeInt.Zero;

@@ -1,4 +1,4 @@
-using Microsoft.Data.Sqlite;
+﻿using Microsoft.Data.Sqlite;
 using MostaqlK.Types.Brands;
 using MostaqlK.Types.Primitives;
 
@@ -62,7 +62,9 @@ public sealed class CoreSchemaModule : ISchemaModule
     private static void SetUserVersion(SqliteConnection connection, NonNegativeInt version)
     {
         using SqliteCommand command = connection.CreateCommand();
+#pragma warning disable S2077 // PRAGMA does not accept bound parameters; version.Value is a validated non-negative int.
         command.CommandText = $"PRAGMA user_version = {version.Value};";
+#pragma warning restore S2077
         command.ExecuteNonQuery();
     }
 

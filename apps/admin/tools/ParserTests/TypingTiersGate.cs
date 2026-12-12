@@ -1,4 +1,4 @@
-using System.Reflection;
+﻿using System.Reflection;
 using System.Text.RegularExpressions;
 using MostaqlK.Core.Analysis;
 using MostaqlK.Core.Business;
@@ -31,22 +31,22 @@ internal static partial class TypingTiersGate
     // and stopping at them let a multi-line signature hide every parameter after the first default.
     // The span stops at `=>` (expression-body marker — everything after it is the body, not the
     // signature), `{`, `}`, `;`. None of those can appear inside a C# parameter list.
-    [GeneratedRegex(@"(?m)^[ \t]*(?:public|internal)\b(?:(?!=>)[^{};])+", RegexOptions.CultureInvariant)]
+    [GeneratedRegex(@"(?m)^[ \t]*(?:public|internal)\b(?:(?!=>)[^{};])+", RegexOptions.CultureInvariant, 1000)]
     private static partial Regex MemberHeaderPattern();
 
-    [GeneratedRegex(@"\b(string|int|long|decimal|double|bool|DateTime|DateTimeOffset)\b", RegexOptions.CultureInvariant)]
+    [GeneratedRegex(@"\b(string|int|long|decimal|double|bool|DateTime|DateTimeOffset)\b", RegexOptions.CultureInvariant, 1000)]
     private static partial Regex RawClrTypeTokenPattern();
 
-    [GeneratedRegex(@"\bbool\s+Try\w*\s*\(", RegexOptions.CultureInvariant)]
+    [GeneratedRegex(@"\bbool\s+Try\w*\s*\(", RegexOptions.CultureInvariant, 1000)]
     private static partial Regex PredicateHeaderPattern();
 
-    [GeneratedRegex(@"\bout\s+[A-Za-z_]", RegexOptions.CultureInvariant)]
+    [GeneratedRegex(@"\bout\s+[A-Za-z_]", RegexOptions.CultureInvariant, 1000)]
     private static partial Regex OutParameterPattern();
 
-    [GeneratedRegex(@"\bimplicit\s+operator\s+(?:string|int|long|decimal|double|bool|DateTime|DateTimeOffset)\b", RegexOptions.CultureInvariant)]
+    [GeneratedRegex(@"\bimplicit\s+operator\s+(?:string|int|long|decimal|double|bool|DateTime|DateTimeOffset)\b", RegexOptions.CultureInvariant, 1000)]
     private static partial Regex ForbiddenImplicitRawOperatorPattern();
 
-    [GeneratedRegex(@"\bMostaqlK\.Types\.Primitives\b|\bPlain(?:String|Int|Long|Decimal|Double|Bool)\b|\bUtcInstant\b|\bEnumPrimitives\b", RegexOptions.CultureInvariant)]
+    [GeneratedRegex(@"\bMostaqlK\.Types\.Primitives\b|\bPlain(?:String|Int|Long|Decimal|Double|Bool)\b|\bUtcInstant\b|\bEnumPrimitives\b", RegexOptions.CultureInvariant, 1000)]
     private static partial Regex ShapesForbiddenPrimitivesPattern();
 
     private static readonly HashSet<Type> RawClrTypes =

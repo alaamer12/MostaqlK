@@ -1,3 +1,4 @@
+using System.Runtime.InteropServices;
 using MostaqlK.Core;
 using MostaqlK.Core.Sources;
 using MostaqlK.Models;
@@ -13,6 +14,7 @@ namespace MostaqlK.Infrastructure.Database;
 /// </summary>
 public interface IProjectRepository
 {
+    [StructLayout(LayoutKind.Auto)]
     public readonly record struct BacklogCursor(UtcTimestamp DiscoveredAt, SiteProjectId ProjectId);
     public sealed record BacklogPage(IReadOnlyList<SourceProjectId> Items, BacklogCursor? NextCursor);
 
@@ -36,13 +38,6 @@ public interface IProjectRepository
         SourceProjectId projectId,
         DomainError error,
         FailureDisposition disposition = FailureDisposition.Terminal,
-        DbWriteContext? context = null,
-        CancellationToken cancellationToken = default);
-
-    public Task<Result<PlainBool>> ReplaceSkillsAndAssetsAsync(
-        SourceProjectId projectId,
-        IReadOnlyList<ProjectSkill> skills,
-        IReadOnlyList<Asset> attachments,
         DbWriteContext? context = null,
         CancellationToken cancellationToken = default);
 

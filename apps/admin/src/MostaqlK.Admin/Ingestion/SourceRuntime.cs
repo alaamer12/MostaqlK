@@ -1,4 +1,4 @@
-using MostaqlK.Admin.Components;
+﻿using MostaqlK.Admin.Components;
 using MostaqlK.Admin.Configuration;
 using MostaqlK.Core.Shorthands;
 using MostaqlK.Core.Sources;
@@ -18,9 +18,9 @@ namespace MostaqlK.Admin.Ingestion;
 public sealed class SourceRateController : ISourceRequestGate
 {
     private const int CeilingRpm = 28;
-    private TokenBucketRateLimiter _discovery;
+    private readonly TokenBucketRateLimiter _discovery;
     private readonly SemaphoreSlim _requestGate = new(1, 1);
-    private readonly object _policyGate = new();
+    private readonly Lock _policyGate = new();
     private readonly bool _paceRequests;
     private readonly AsyncLocal<ReservedPermit?> _reservedPermit = new();
     private TokenBucketRateLimiter? _work;
@@ -279,7 +279,9 @@ public sealed class SourceRateController : ISourceRequestGate
         if (reserved is not null && reserved.Kind == kind)
         {
             _reservedPermit.Value = null;
+#pragma warning disable VSTHRD003 // The permit task was already started by Reserve; returning it preserves the single acquisition.
             return reserved.Acquisition;
+#pragma warning restore VSTHRD003
         }
 
         return AcquireAsync(kind, cancellationToken);
@@ -302,7 +304,7 @@ public sealed class SourceRateController : ISourceRequestGate
                 }
 
                 spacing = ApplyJitter(floor, floor, jitterFraction);
-                await WaitForSpacingAsync(spacing, cancellationToken);
+                await WaitForSpacingAsync(cancellationToken);
                 await _discovery.WaitForTokenAsync(cancellationToken);
             }
             else
@@ -330,7 +332,7 @@ public sealed class SourceRateController : ISourceRequestGate
                     TimeSpan.FromSeconds(targetSeconds),
                     minimumSpacing,
                     jitterFraction);
-                await WaitForSpacingAsync(spacing, cancellationToken);
+                await WaitForSpacingAsync(cancellationToken);
                 await _work.WaitForTokenAsync(cancellationToken);
             }
 
@@ -353,7 +355,7 @@ public sealed class SourceRateController : ISourceRequestGate
         return jittered < minimum ? minimum : jittered;
     }
 
-    private async Task WaitForSpacingAsync(TimeSpan spacing, CancellationToken cancellationToken)
+    private async Task WaitForSpacingAsync(CancellationToken cancellationToken)
     {
         if (!_paceRequests)
         {
@@ -436,7 +438,7 @@ public sealed class SourceRateController : ISourceRequestGate
 
 public sealed class SourceRuntime
 {
-    private readonly object _stateGate = new();
+    private readonly Lock _stateGate = new();
     private int _activeWorkers;
 
     public SourceRuntime(

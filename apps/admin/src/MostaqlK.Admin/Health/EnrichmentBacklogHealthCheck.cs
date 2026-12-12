@@ -1,6 +1,7 @@
 using Microsoft.Data.Sqlite;
 using Microsoft.Extensions.Diagnostics.HealthChecks;
 using MostaqlK.Admin.Configuration;
+using MostaqlK.Core.Primitives;
 
 namespace MostaqlK.Admin.Health;
 
@@ -45,7 +46,7 @@ public sealed class EnrichmentBacklogHealthCheck(AdminOptions options) : IHealth
                 FROM admin_work_items
                 WHERE kind = 'enrichment';
                 """;
-            command.Parameters.AddWithValue("@cutoff", cutoff.ToString("O"));
+            command.Parameters.AddWithValue("@cutoff", CanonicalTimestamp.FormatUtc(cutoff.UtcDateTime));
 
             await using var reader = await command.ExecuteReaderAsync(cancellationToken);
             if (!await reader.ReadAsync(cancellationToken))
@@ -53,9 +54,9 @@ public sealed class EnrichmentBacklogHealthCheck(AdminOptions options) : IHealth
                 return HealthCheckResult.Degraded("The enrichment work-item table is unreadable.");
             }
 
-            var stale = reader.IsDBNull(0) ? 0 : reader.GetInt64(0);
-            var failed = reader.IsDBNull(1) ? 0 : reader.GetInt64(1);
-            var open = reader.IsDBNull(2) ? 0 : reader.GetInt64(2);
+            var stale = await reader.IsDBNullAsync(0, cancellationToken).ConfigureAwait(false) ? 0 : reader.GetInt64(0);
+            var failed = await reader.IsDBNullAsync(1, cancellationToken).ConfigureAwait(false) ? 0 : reader.GetInt64(1);
+            var open = await reader.IsDBNullAsync(2, cancellationToken).ConfigureAwait(false) ? 0 : reader.GetInt64(2);
 
             var description = $"enrichment backlog: {open} open, {stale} stale (>{StaleAfter.TotalMinutes:0}m), {failed} failed.";
             return stale > 0

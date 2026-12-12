@@ -1,4 +1,4 @@
-root = true
+﻿root = true
 
 # --- C# / Roslyn ---
 [*.cs]
@@ -88,3 +88,130 @@ insert_final_newline = true
 [*.{xaml,axaml}]
 indent_style = tab
 indent_size = 2
+
+# --- Third-party analyzer severity tiers (stack lives in Directory.Build.props) ---
+# Policy: warnings are the ratchet baseline; a rule is demoted ONLY with a documented
+# reason. Fix the code where the finding is real; demote where the rule conflicts with
+# a deliberate repo convention or produces false positives in this architecture.
+[*.{cs,razor}]
+
+# Multi-type files are the repo convention (e.g. MostaqlSourceServices.cs hosts the whole
+# source slice; OnboardingViewModel.cs hosts its item types). Splitting 500+ files to
+# satisfy MA0048 would be churn, not quality.
+dotnet_diagnostic.MA0048.severity = suggestion
+
+# Long pure functions are tolerated (CanonicalValueNormalizer's 150+ line tables are
+# deliberate data-shaped code). Refactor opportunistically, not by rule.
+dotnet_diagnostic.MA0051.severity = suggestion
+
+# Type-name-equals-namespace is a deliberate pattern here (FeatureFlags.FeatureFlags).
+dotnet_diagnostic.MA0049.severity = suggestion
+
+# TODO comments are intentional work markers tracked by the team, not defects.
+dotnet_diagnostic.S1135.severity = suggestion
+dotnet_diagnostic.MA0026.severity = suggestion
+
+# Nested ternaries are accepted in this codebase's parsing/formatting code; readability
+# is reviewed per-case, not linted.
+dotnet_diagnostic.S3358.severity = suggestion
+
+# "Async" suffix on awaitable-returning methods is already a repo suggestion-level
+# convention (dotnet_naming_rule.async_methods_end_in_async above); VSTHRD200 would
+# contradict it at warning level.
+dotnet_diagnostic.VSTHRD200.severity = suggestion
+
+# MA0016 (collection abstraction over implementation) conflicts with the repo's DTO
+# convention: result types intentionally expose concrete List<>/Dictionary<> members
+# that callers populate and read (e.g. DiffResult.NewProjectIds). Read-only exposure
+# is enforced by usage review, not by hiding the concrete type.
+dotnet_diagnostic.MA0016.severity = suggestion
+
+# MA0046 demands the classic (object sender, EventArgs) delegate shape for events; the
+# repo convention is Action/Func-based events where the payload carries the context and
+# the sender is implicit (single-owner in-process buses). Converting would churn every
+# raise site for no behavioral gain.
+dotnet_diagnostic.MA0046.severity = suggestion
+
+# MA0015 wants ArgumentException.ThrowIfNull arguments to be method parameters so the
+# generated paramName is meaningful. The repo also uses ThrowIfNull to validate elements
+# pulled from collections (foreach locals), where paramName is irrelevant - the guard
+# itself is the point.
+dotnet_diagnostic.MA0015.severity = suggestion
+
+# S2365 (properties must not copy collections) conflicts with the read-model convention:
+# computed IReadOnlyList/IReadOnlyCollection projections are exposed as properties across
+# DTOs and engines (e.g. CompletenessResult.MissingKeys, PlatformEnablement.AllSources).
+# Callers treat them as snapshots; materializing per access is intentional.
+dotnet_diagnostic.S2365.severity = suggestion
+
+# S1144 flags Dapper-mapped entity setters and platform-partial members that ARE used —
+# via reflection or another TFM's partial. Same false-positive class as IDE0051/IDE0052.
+dotnet_diagnostic.S1144.severity = suggestion
+
+# S108 (empty block) overlaps the deliberate silent-catch guards; the catch clauses
+# themselves are still covered by S2486/RCS1075 below.
+dotnet_diagnostic.S108.severity = suggestion
+
+# App code (Blazor Server + MAUI): ConfigureAwait(false) is noise-to-harmful — Blazor
+# discourages it and MAUI UI code must keep the sync context. Class libraries under
+# packages/, capabilities/, runtime/, sources/ keep MA0004 as a warning.
+[apps/**/*.cs]
+dotnet_diagnostic.MA0004.severity = suggestion
+
+# MAUI UI event handlers and void-returning delegates are idiomatically async void;
+# VSTHRD100/101 + MA0147 would flag every handler. Exceptions are handled inside.
+[apps/maui/**/*.cs]
+dotnet_diagnostic.VSTHRD100.severity = suggestion
+dotnet_diagnostic.VSTHRD101.severity = suggestion
+dotnet_diagnostic.MA0147.severity = suggestion
+
+# XAML/WinUI bindings and drawable helpers look "instance-usable-static" to S2325 but
+# are bound or overridden through the visual tree.
+[apps/maui/**/*.cs]
+dotnet_diagnostic.S2325.severity = suggestion
+
+# Delegate fields kept alive deliberately (WndProc, native filter callbacks, mutex
+# singletons) trip S1450's "make it a local" heuristic.
+[apps/maui/**/*.cs]
+dotnet_diagnostic.S1450.severity = suggestion
+
+# P/Invoke interop in Platforms/ and *.Windows.cs partials uses native struct names
+# (RECT, WNDCLASSEX) on purpose — renaming breaks the ABI.
+[apps/maui/Platforms/**/*.cs]
+dotnet_diagnostic.S101.severity = suggestion
+[apps/maui/**/*.Windows.cs]
+dotnet_diagnostic.S101.severity = suggestion
+dotnet_diagnostic.S3011.severity = suggestion
+
+# Test/tooling code: synchronous file/console IO and blocking calls are idiomatic in
+# tests; async-correctness rules still apply to shipped code under apps/*/src.
+[apps/admin/tests/**/*.cs]
+dotnet_diagnostic.VSTHRD002.severity = suggestion
+dotnet_diagnostic.VSTHRD003.severity = suggestion
+dotnet_diagnostic.VSTHRD100.severity = suggestion
+dotnet_diagnostic.VSTHRD101.severity = suggestion
+dotnet_diagnostic.VSTHRD103.severity = suggestion
+dotnet_diagnostic.VSTHRD105.severity = suggestion
+dotnet_diagnostic.VSTHRD110.severity = suggestion
+dotnet_diagnostic.S6966.severity = suggestion
+dotnet_diagnostic.MA0147.severity = suggestion
+[apps/maui/MostaqlK.UITests/**/*.cs]
+dotnet_diagnostic.VSTHRD002.severity = suggestion
+dotnet_diagnostic.VSTHRD003.severity = suggestion
+dotnet_diagnostic.VSTHRD100.severity = suggestion
+dotnet_diagnostic.VSTHRD101.severity = suggestion
+dotnet_diagnostic.VSTHRD103.severity = suggestion
+dotnet_diagnostic.VSTHRD105.severity = suggestion
+dotnet_diagnostic.VSTHRD110.severity = suggestion
+dotnet_diagnostic.S6966.severity = suggestion
+dotnet_diagnostic.MA0147.severity = suggestion
+[apps/admin/tools/**/*.cs]
+dotnet_diagnostic.VSTHRD002.severity = suggestion
+dotnet_diagnostic.VSTHRD003.severity = suggestion
+dotnet_diagnostic.VSTHRD100.severity = suggestion
+dotnet_diagnostic.VSTHRD101.severity = suggestion
+dotnet_diagnostic.VSTHRD103.severity = suggestion
+dotnet_diagnostic.VSTHRD105.severity = suggestion
+dotnet_diagnostic.VSTHRD110.severity = suggestion
+dotnet_diagnostic.S6966.severity = suggestion
+dotnet_diagnostic.MA0147.severity = suggestion

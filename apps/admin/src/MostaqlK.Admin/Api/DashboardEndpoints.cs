@@ -1,4 +1,4 @@
-using System.Buffers;
+﻿using System.Buffers;
 using System.Globalization;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
@@ -398,7 +398,7 @@ public static class DashboardEndpoints
         };
         return Results.Problem(statusCode: status, title: "Analytics request failed",
             detail: error.ExternalMessage.Value,
-            extensions: new Dictionary<string, object?>
+            extensions: new Dictionary<string, object?>(StringComparer.Ordinal)
             {
                 ["errorCode"] = code,
                 ["fixMessage"] = error.FixMessage?.Value,
@@ -408,30 +408,32 @@ public static class DashboardEndpoints
 
 public sealed class PreparedExportResult(PreparedExport prepared) : IResult
 {
-    public async Task ExecuteAsync(HttpContext context)
+    public async Task ExecuteAsync(HttpContext httpContext)
     {
         try
         {
-            context.Response.StatusCode = StatusCodes.Status200OK;
-            context.Response.ContentType = prepared.ContentType.Value;
-            context.Response.ContentLength = prepared.Length.Value;
-            context.Response.Headers.CacheControl = "no-store";
-            context.Response.Headers.Pragma = "no-cache";
-            context.Response.Headers["X-Operation-Id"] = prepared.OperationId.Primitive.Value;
+            httpContext.Response.StatusCode = StatusCodes.Status200OK;
+            httpContext.Response.ContentType = prepared.ContentType.Value;
+            httpContext.Response.ContentLength = prepared.Length.Value;
+            httpContext.Response.Headers.CacheControl = "no-store";
+            httpContext.Response.Headers.Pragma = "no-cache";
+            httpContext.Response.Headers["X-Operation-Id"] = prepared.OperationId.Primitive.Value;
             var disposition = new ContentDispositionHeaderValue("attachment") { FileNameStar = prepared.FileName.Value };
-            context.Response.Headers.ContentDisposition = disposition.ToString();
+            httpContext.Response.Headers.ContentDisposition = disposition.ToString();
+#pragma warning disable SCS0018 // prepared.Path is a server-generated GUID temp file under DataRoot/tmp/exports; the user-controlled 'format' query value is enum-validated before it ever reaches the filename.
             await using var input = new FileStream(prepared.Path.Primitive.Value, FileMode.Open, FileAccess.Read, FileShare.Read,
                 AnalyticsLimits.CopyBufferBytes, FileOptions.Asynchronous | FileOptions.SequentialScan);
+#pragma warning restore SCS0018
             var buffer = ArrayPool<byte>.Shared.Rent(AnalyticsLimits.CopyBufferBytes);
             try
             {
                 int read;
-                while ((read = await input.ReadAsync(buffer.AsMemory(0, AnalyticsLimits.CopyBufferBytes), context.RequestAborted).ConfigureAwait(false)) > 0)
+                while ((read = await input.ReadAsync(buffer.AsMemory(0, AnalyticsLimits.CopyBufferBytes), httpContext.RequestAborted).ConfigureAwait(false)) > 0)
                 {
-                    await context.Response.Body.WriteAsync(buffer.AsMemory(0, read), context.RequestAborted).ConfigureAwait(false);
+                    await httpContext.Response.Body.WriteAsync(buffer.AsMemory(0, read), httpContext.RequestAborted).ConfigureAwait(false);
                 }
 
-                await context.Response.Body.FlushAsync(context.RequestAborted).ConfigureAwait(false);
+                await httpContext.Response.Body.FlushAsync(httpContext.RequestAborted).ConfigureAwait(false);
             }
             finally
             {

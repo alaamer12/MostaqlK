@@ -13,7 +13,7 @@ public sealed class LoginThrottle
     public static readonly PositiveInt DefaultCapacity = PositiveInt.From(PlainInt.From(1024));
     public static readonly TimeSpan DefaultWindow = TimeSpan.FromMinutes(5);
 
-    private readonly object _gate = new();
+    private readonly Lock _gate = new();
     private readonly Dictionary<ThrottleKey, Entry> _entries = new();
     private readonly TimeProvider _timeProvider;
     private readonly PositiveInt _permitLimit;

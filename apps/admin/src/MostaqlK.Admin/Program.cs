@@ -1,4 +1,4 @@
-using Hangfire;
+﻿using Hangfire;
 using Hangfire.Storage.SQLite;
 using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.Authorization;
@@ -45,6 +45,8 @@ namespace MostaqlK.Admin;
 
 public sealed class Program
 {
+    private Program() { }
+
     public static async Task Main(string[] args)
     {
         CurrentPlatform.Initialize(AppPlatform.Headless);
@@ -83,7 +85,9 @@ public sealed class Program
         }
 
         var port = builder.Configuration.GetValue("PORT", 8080);
+#pragma warning disable S5332 // HTTP bind is intentional: the admin app runs behind a TLS-terminating proxy and binds the container PORT.
         builder.WebHost.UseUrls($"http://0.0.0.0:{port}");
+#pragma warning restore S5332
 
         builder.Services.Configure<ForwardedHeadersOptions>(configure =>
         {
@@ -131,7 +135,6 @@ public sealed class Program
         builder.Services.AddSingleton<IOwnerRepository, OwnerRepository>();
         builder.Services.AddSingleton<IPerformerRepository, PerformerRepository>();
         builder.Services.AddSingleton<IProjectBidderRepository, ProjectBidderRepository>();
-        builder.Services.AddSingleton<IAssetRepository, AssetRepository>();
         builder.Services.AddSingleton<ISecretRepository, SecretRepository>();
         builder.Services.AddSingleton<IUserProfileRepository, UserProfileRepository>();
         builder.Services.AddSingleton<IAuthorityBus, InProcessAuthorityBus>();
@@ -171,6 +174,8 @@ public sealed class Program
         }
 
         builder.Services.AddSingleton<AdminPageCatalog>();
+        // Gate-0 frozen reader seams — registered but intentionally unresolved until the
+        // owning features land. See DashboardReaderContracts.cs header; do not remove.
         builder.Services.AddSingleton<IMultiPlatformAggregator, UnsupportedMultiPlatformAggregator>();
         builder.Services.AddSingleton<IParityDashboardReader, CapabilityParityDashboardReader>();
         builder.Services.AddSingleton<IClientsDashboardReader, StubClientsDashboardReader>();
@@ -187,7 +192,7 @@ public sealed class Program
         if (!string.IsNullOrWhiteSpace(e2eDashboardFixture))
         {
             if (builder.Environment.IsProduction()
-                && builder.Configuration["MOSTAQLK_E2E_ALLOW_FIXTURE"] != "1")
+                && !string.Equals(builder.Configuration["MOSTAQLK_E2E_ALLOW_FIXTURE"], "1", StringComparison.Ordinal))
             {
                 // Serving fixture payloads from a production deployment would make the dashboard
                 // describe data that was never ingested. The Production-like browser harness opts in
@@ -237,7 +242,7 @@ public sealed class Program
             {
                 OnRedirectToLogin = context =>
                 {
-                    if (context.Request.Path.StartsWithSegments("/api"))
+                    if (context.Request.Path.StartsWithSegments("/api", StringComparison.Ordinal))
                     {
                         context.Response.StatusCode = StatusCodes.Status401Unauthorized;
                         return Task.CompletedTask;
@@ -248,7 +253,7 @@ public sealed class Program
                 },
                 OnRedirectToAccessDenied = context =>
                 {
-                    if (context.Request.Path.StartsWithSegments("/api"))
+                    if (context.Request.Path.StartsWithSegments("/api", StringComparison.Ordinal))
                     {
                         context.Response.StatusCode = StatusCodes.Status403Forbidden;
                         return Task.CompletedTask;
@@ -316,7 +321,7 @@ public sealed class Program
         {
             app.Logger.LogWarning("Administrator bootstrap is not configured; starting in health-only mode.");
             app.UseForwardedHeaders();
-            app.MapHealthChecks("/health/live", new HealthCheckOptions { Predicate = registration => registration.Name == "admin-live" });
+            app.MapHealthChecks("/health/live", new HealthCheckOptions { Predicate = registration => string.Equals(registration.Name, "admin-live", StringComparison.Ordinal) });
             app.MapGet("/health/ready", () => Results.StatusCode(StatusCodes.Status503ServiceUnavailable));
             await app.RunAsync();
             return;
@@ -354,8 +359,8 @@ public sealed class Program
         app.UseAuthorization();
         app.UseAntiforgery();
         app.MapAdminAnalyticsEndpoints();
-        app.MapHealthChecks("/health/live", new HealthCheckOptions { Predicate = registration => registration.Name == "admin-live" });
-        app.MapHealthChecks("/health/ready", new HealthCheckOptions { Predicate = registration => registration.Name == "admin-ready" });
+        app.MapHealthChecks("/health/live", new HealthCheckOptions { Predicate = registration => string.Equals(registration.Name, "admin-live", StringComparison.Ordinal) });
+        app.MapHealthChecks("/health/ready", new HealthCheckOptions { Predicate = registration => string.Equals(registration.Name, "admin-ready", StringComparison.Ordinal) });
         app.MapHangfireDashboard("/admin/hangfire", new DashboardOptions
         {
             Authorization = [new AdministratorDashboardAuthorizationFilter()],

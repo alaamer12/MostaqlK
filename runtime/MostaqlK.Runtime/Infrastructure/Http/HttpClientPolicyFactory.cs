@@ -1,4 +1,4 @@
-using System.Collections.Concurrent;
+﻿using System.Collections.Concurrent;
 using System.Net;
 using System.Net.Sockets;
 using MostaqlK.Core.Sources;
@@ -61,7 +61,7 @@ public sealed class HttpClientPolicyFactory : IHttpClientPolicyFactory
             handler.ConnectCallback = async (context, cancellationToken) =>
             {
                 var endpoint = context.DnsEndPoint;
-                var addresses = await Dns.GetHostAddressesAsync(endpoint.Host, AddressFamily.Unspecified, cancellationToken);
+                var addresses = await Dns.GetHostAddressesAsync(endpoint.Host, AddressFamily.Unspecified, cancellationToken).ConfigureAwait(false);
                 if (addresses.Length == 0 || addresses.Any(address => !PublicNetworkPolicy.IsPublicAddress(address).Value))
                 {
                     throw new NonPublicDestinationException();
@@ -70,7 +70,7 @@ public sealed class HttpClientPolicyFactory : IHttpClientPolicyFactory
                 var socket = new Socket(SocketType.Stream, ProtocolType.Tcp) { NoDelay = true };
                 try
                 {
-                    await socket.ConnectAsync(addresses, endpoint.Port, cancellationToken);
+                    await socket.ConnectAsync(addresses, endpoint.Port, cancellationToken).ConfigureAwait(false);
                     return new NetworkStream(socket, ownsSocket: true);
                 }
                 catch
@@ -116,6 +116,26 @@ internal sealed class SourceHttpRequestException : HttpRequestException
         : base(message, innerException)
     {
         IsSecurityViolation = securityViolation;
+    }
+
+    public SourceHttpRequestException() : base()
+    {
+    }
+
+    public SourceHttpRequestException(HttpRequestError httpRequestError, string? message = null, Exception? inner = null, HttpStatusCode? statusCode = null) : base(httpRequestError, message, inner, statusCode)
+    {
+    }
+
+    public SourceHttpRequestException(string? message) : base(message)
+    {
+    }
+
+    public SourceHttpRequestException(string? message, Exception? inner) : base(message, inner)
+    {
+    }
+
+    public SourceHttpRequestException(string? message, Exception? inner, HttpStatusCode? statusCode) : base(message, inner, statusCode)
+    {
     }
 
     public PlainBool IsSecurityViolation { get; }
@@ -183,7 +203,7 @@ public sealed class SourceHttpRequestExecutor
                 PlainBool.True);
         }
 
-        for (var redirects = 0; ; redirects++)
+        for (var redirects = 0; redirects <= _maxRedirects.Value; redirects++)
         {
             using var request = new HttpRequestMessage(HttpMethod.Get, currentUri);
             if (_version is not null)
@@ -199,16 +219,16 @@ public sealed class SourceHttpRequestExecutor
 
             if (_beforeSend is not null)
             {
-                await _beforeSend(cancellationToken);
+                await _beforeSend(cancellationToken).ConfigureAwait(false);
             }
 
             if (_requestPolicies.GetRequestGate(_descriptor.Id) is { } gate)
             {
-                await gate.WaitAsync(_requestPolicies.GetCurrentRequestKind(_descriptor.Id), cancellationToken);
+                await gate.WaitAsync(_requestPolicies.GetCurrentRequestKind(_descriptor.Id), cancellationToken).ConfigureAwait(false);
             }
 
             InteractionLogger.Request(PlainString.From(_descriptor.Id.ToString()), PlainString.From(HttpMethod.Get.Method), PlainString.From(currentUri.ToString()));
-            var response = await _client.SendAsync(request, completionOption, cancellationToken);
+            var response = await _client.SendAsync(request, completionOption, cancellationToken).ConfigureAwait(false);
             if (IsRedirect(response.StatusCode))
             {
                 using (response)
@@ -221,6 +241,10 @@ public sealed class SourceHttpRequestExecutor
 
             return response;
         }
+
+        throw new SourceHttpRequestException(
+            "The source redirect was invalid or exceeded the redirect limit.",
+            PlainBool.True);
     }
 
     private Uri RequireApprovedRedirect(Uri currentUri, HttpResponseMessage response, int redirects)

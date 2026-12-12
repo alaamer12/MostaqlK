@@ -96,7 +96,7 @@ public static class AppPaths
     private static readonly Lazy<string> BaseSettingsDir = new(ResolveSettingsDirectory);
     private static readonly Lazy<string> BaseCacheDir = new(ResolveCacheDirectory);
 
-    private static readonly object InitLock = new();
+    private static readonly Lock InitLock = new();
     private static bool _initialized;
 
     /// <summary>
@@ -452,7 +452,7 @@ public static class AppPaths
 
     private static string ResolveLogsDirectory()
     {
-        var isoDate = DateTime.UtcNow.ToString("yyyy-MM-dd");
+        var isoDate = DateTime.UtcNow.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture);
         return Path.Combine(VersionDirectory, "log", isoDate);
     }
 

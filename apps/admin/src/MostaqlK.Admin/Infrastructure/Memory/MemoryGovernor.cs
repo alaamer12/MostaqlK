@@ -8,7 +8,7 @@ public sealed class MemoryGovernor
     private const double SoftRecovery = 0.70;
     private const double HardThreshold = 0.88;
     private const double HardRecovery = 0.80;
-    private readonly object _gate = new();
+    private readonly Lock _gate = new();
     private bool _softPressure;
     private bool _hardPressure;
 

@@ -1,4 +1,4 @@
-using HtmlAgilityPack;
+﻿using HtmlAgilityPack;
 using MostaqlK.Core.Formatting;
 using MostaqlK.Core.Parsing;
 using MostaqlK.Core.Primitives;
@@ -25,15 +25,10 @@ public static class DetailParser
     private static ParseProfile Profile => MostaqlParseProfile.Profile;
     private static SelectorMap S => MostaqlSelectors.Selectors;
 
-    private static readonly Dictionary<FieldKey, NonEmptyString> FieldToLabel =
-        Profile.LabelToField
-            .GroupBy(kv => kv.Value)
-            .ToDictionary(group => group.Key, group => group.First().Key);
-
     // Some fields have more than one Arabic label synonym on the page (e.g. proposal_count is
     // labeled "عدد العروض" on some layouts and "عدد المقترحات" on others). The label-presence
     // check must accept ANY of a field's known labels, not just the first one that happened to
-    // be inserted into FieldToLabel, otherwise a page using the other synonym gets wrongly
+    // be grouped, otherwise a page using the other synonym gets wrongly
     // treated as "label absent".
     private static readonly Dictionary<FieldKey, NonEmptyString[]> FieldToLabels =
         Profile.LabelToField
@@ -179,7 +174,6 @@ public static class DetailParser
         // (2) Regardless of (1), these fields are only meaningful when the project is
         // actually completed.
         var completedProjectsField = FieldKey.From(PlainString.From("completed_projects_count"));
-        var startedSinceField = FieldKey.From(PlainString.From("started_since"));
         var statusValue = fields.GetValueOrDefault(FieldKey.ProjectStatus)?.Value?.Value;
         if (statusValue is null || !statusValue.Contains(Profile.CompletedStatusText.Value, StringComparison.Ordinal))
         {
@@ -252,9 +246,14 @@ public static class DetailParser
         // drifted — mark it Failed honestly instead of Enriched-with-nulls. Duration is
         // exempt only when the recurring-contract «يتجدد كل» label is present (that row
         // replaces مدة التنفيذ by site design); owner name counts as a required fact too.
+        // Contractual facts must come from a deterministic surface (structural selector,
+        // label adjacency, or JSON-LD). Inference is a global text scorer: on a drifted page it
+        // will happily "recover" a budget out of an unrelated number (observed: 5.0), which is
+        // exactly the Enriched-with-plausible-lies the gate exists to prevent.
         bool HasResolved(FieldKey field) =>
             fields.TryGetValue(field, out var res)
-            && res.Value is { } plain && !plain.IsNullOrWhiteSpace;
+            && res.Value is { } plain && !plain.IsNullOrWhiteSpace
+            && res.Source != ExtractionPath.Inference;
         var missingRequired = Profile.RequiredDetailFields
             .Where(f => !(f == FieldKey.Duration && LabelPresent(FieldKey.RenewalPeriod)))
             .Where(f => !HasResolved(f))
@@ -349,7 +348,7 @@ public static class DetailParser
         }
         var aNorm = a.Trim();
         var bNorm = b.Trim();
-        return aNorm == bNorm || bNorm.Contains(aNorm, StringComparison.Ordinal) || aNorm.Contains(bNorm, StringComparison.Ordinal);
+        return string.Equals(aNorm, bNorm, StringComparison.Ordinal) || bNorm.Contains(aNorm, StringComparison.Ordinal) || aNorm.Contains(bNorm, StringComparison.Ordinal);
     }
 
     /// <summary>
@@ -393,12 +392,12 @@ public static class DetailParser
     private static string StripSiteSuffix(string title)
     {
         // Remove common site name suffixes from the end
-        foreach (var sep in Profile.TitleSuffixSeparators)
+        foreach (var sep in Profile.TitleSuffixSeparators.Select(s => s.Value))
         {
-            var idx = title.LastIndexOf(sep.Value, StringComparison.Ordinal);
+            var idx = title.LastIndexOf(sep, StringComparison.Ordinal);
             if (idx > 0)
             {
-                var suffix = title[(idx + sep.Value.Length)..];
+                var suffix = title[(idx + sep.Length)..];
                 if (Profile.TitleSiteKeywords.Any(k => suffix.Contains(k.Value, StringComparison.OrdinalIgnoreCase)))
                 {
                     title = title[..idx].Trim();
@@ -407,13 +406,15 @@ public static class DetailParser
         }
 
         // Also handle cases where the keyword is just part of the string without a separator
-        foreach (var keyword in Profile.TitleSiteKeywords)
+#pragma warning disable S3267 // Sequential suffix stripping mutates 'title' each pass; no single LINQ pass preserves the order-dependent semantics.
+        foreach (var keyword in Profile.TitleSiteKeywords.Select(k => k.Value))
         {
-            if (title.EndsWith(keyword.Value, StringComparison.OrdinalIgnoreCase))
+            if (title.EndsWith(keyword, StringComparison.OrdinalIgnoreCase))
             {
-                title = title[..^keyword.Value.Length].Trim();
+                title = title[..^keyword.Length].Trim();
             }
         }
+#pragma warning restore S3267
 
         return title;
     }
@@ -687,7 +688,7 @@ public static class DetailParser
                 idAttr = ownerCard.SelectSingleNode($".//*[@{S.OwnerUserIdAttribute}]")?.GetAttributeValue(S.OwnerUserIdAttribute.Value, string.Empty);
             }
 
-            if (long.TryParse(idAttr, out var id)) return id;
+            if (long.TryParse(idAttr, System.Globalization.CultureInfo.InvariantCulture, out var id)) return id;
 
             // Try to find it in links
             var profileLink = ownerCard.SelectSingleNode($".//a[contains(@href, '{S.ProfileUrlPathSegment}')]");
@@ -771,7 +772,7 @@ public static class DetailParser
     }
 
     private static readonly System.Text.RegularExpressions.Regex PercentNumberRegex =
-        new(@"\d+(?:[.,]\d+)?", System.Text.RegularExpressions.RegexOptions.Compiled);
+        new(@"\d+(?:[.,]\d+)?", System.Text.RegularExpressions.RegexOptions.Compiled, TimeSpan.FromSeconds(1));
 
     /// <summary>
     /// Parses a percentage like "36.36%" or "6.25%" into a floating-point percent value (36.36, 6.25).
@@ -817,9 +818,9 @@ public static class DetailParser
         }
 
         var digits = match.Value.Replace(",", string.Empty).Replace(".", string.Empty);
-        return int.TryParse(digits, out var value) ? value : null;
+        return int.TryParse(digits, System.Globalization.CultureInfo.InvariantCulture, out var value) ? value : null;
     }
 
     private static readonly System.Text.RegularExpressions.Regex GroupedIntRegex =
-        new(@"\d{1,3}(?:[.,]\d{3})+|\d+", System.Text.RegularExpressions.RegexOptions.Compiled);
+        new(@"\d{1,3}(?:[.,]\d{3})+|\d+", System.Text.RegularExpressions.RegexOptions.Compiled, TimeSpan.FromSeconds(1));
 }

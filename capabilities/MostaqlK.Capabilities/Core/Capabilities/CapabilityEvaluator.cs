@@ -1,4 +1,4 @@
-using MostaqlK.Core.FeatureFlags;
+﻿using MostaqlK.Core.FeatureFlags;
 using MostaqlK.Core.Languages;
 using MostaqlK.Core.Sources;
 using MostaqlK.Types.Brands;
@@ -226,13 +226,9 @@ public static class CapabilityEvaluator
         var seenIds = new HashSet<CapabilityId>();
         var fallbackMetadata = new Dictionary<CapabilityId, CapabilityDeclaration>();
 
-        foreach (CapabilityDeclaration baseline in CapabilityCatalog.BaselineDefinitions)
-        {
-            if (seenIds.Add(baseline.Id))
-            {
-                orderedIds.Add(baseline.Id);
-            }
-        }
+        orderedIds.AddRange(CapabilityCatalog.BaselineDefinitions
+            .Select(baseline => baseline.Id)
+            .Where(id => seenIds.Add(id)));
 
         foreach (ISourceDescriptor source in distinctSources)
         {

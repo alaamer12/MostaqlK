@@ -92,7 +92,7 @@ public sealed class PerformerRepository : IPerformerRepository
                 completion = performer.CompletionRate is { } cr ? (double?)cr.Value : null,
                 presence = performer.LivePresence?.Value,
                 seen = CanonicalTimestamp.FormatUtc(performer.LastSeenAt.Primitive),
-            }, transaction: transaction, cancellationToken: cancellationToken));
+            }, transaction: transaction, cancellationToken: cancellationToken)).ConfigureAwait(false);
             return Result<PlainBool>.Ok(PlainBool.True);
         }
         catch (SqliteException ex)
@@ -114,7 +114,7 @@ public sealed class PerformerRepository : IPerformerRepository
                 WHERE source_id = @source AND performer_key = @key;
                 """;
             var row = await connection.QueryFirstOrDefaultAsync<PerformerRow>(
-                new CommandDefinition(sql, new { source = source.ToString(), key = performerKey.ToString() }, cancellationToken: cancellationToken));
+                new CommandDefinition(sql, new { source = source.ToString(), key = performerKey.ToString() }, cancellationToken: cancellationToken)).ConfigureAwait(false);
             return Result<Performer?>.Ok(row?.ToPerformer());
         }
         catch (SqliteException ex)
@@ -136,7 +136,7 @@ public sealed class PerformerRepository : IPerformerRepository
                 WHERE source_id = @source;
                 """;
             var rows = await connection.QueryAsync<PerformerRow>(
-                new CommandDefinition(sql, new { source = source.ToString() }, cancellationToken: cancellationToken));
+                new CommandDefinition(sql, new { source = source.ToString() }, cancellationToken: cancellationToken)).ConfigureAwait(false);
             return Result<IReadOnlyList<Performer>>.Ok(rows.Select(r => r.ToPerformer()).ToList());
         }
         catch (SqliteException ex)

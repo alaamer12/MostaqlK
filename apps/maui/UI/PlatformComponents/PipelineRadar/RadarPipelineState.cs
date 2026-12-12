@@ -139,6 +139,7 @@ public sealed class RadarWorkerVisual
     /// <summary>Brightness/thickness driver, smoothly damped toward <see cref="IntensityTarget"/>.</summary>
     public double Intensity { get; set; }
     public double IntensityTarget { get; set; }
+#pragma warning disable S1104 // Per-frame scalar passed by ref into the integrator; a property cannot be a ref/out target.
     public double IntensityVelocity;
 
     /// <summary>Breathing (throb) phase in seconds. Offset per worker so they never pulse in unison.</summary>
@@ -151,6 +152,7 @@ public sealed class RadarWorkerVisual
     public double Emphasis { get; set; }
     public double EmphasisTarget { get; set; }
     public double EmphasisVelocity;
+#pragma warning restore S1104
 }
 
 /// <summary>

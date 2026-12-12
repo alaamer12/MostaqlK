@@ -103,7 +103,7 @@ public sealed class MostaqlWafTokenProvider : IWafTokenProvider
         }
 
         // Single-flight: concurrent 202s on different projects must not open several engines.
-        if (!await _gate.WaitAsync(TimeSpan.FromSeconds(30), cancellationToken))
+        if (!await _gate.WaitAsync(TimeSpan.FromSeconds(30), cancellationToken).ConfigureAwait(false))
         {
             return null;
         }
@@ -119,7 +119,7 @@ public sealed class MostaqlWafTokenProvider : IWafTokenProvider
 
             var attempts = Interlocked.Increment(ref _mintAttempts);
             var minted = await _mint.MintAsync(
-                challengeUrl, TokenCookie, MostaqlSource.Instance.UserAgent, cancellationToken);
+                challengeUrl, TokenCookie, MostaqlSource.Instance.UserAgent, cancellationToken).ConfigureAwait(false);
             if (minted is not { } token)
             {
                 return null;

@@ -15,7 +15,7 @@ namespace MostaqlK.Infrastructure.Notifications;
 /// </summary>
 public sealed class WindowsToastSender : INotificationSender
 {
-    private static readonly object InitializeLock = new();
+    private static readonly Lock InitializeLock = new();
     private static IToastVariation? _activeVariation;
     private static bool _initialized;
 

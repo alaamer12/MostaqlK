@@ -29,7 +29,7 @@ public sealed class SecretRepository : ISecretRepository
             command.CommandText = "SELECT value FROM app_secrets WHERE key = @key;";
             command.Parameters.AddWithValue("@key", key.ToString());
 
-            var stored = (string?)await command.ExecuteScalarAsync(cancellationToken);
+            var stored = (string?)await command.ExecuteScalarAsync(cancellationToken).ConfigureAwait(false);
             // A blob written by another Windows user (or a corrupted one) decrypts to null; that
             // is "no cookie configured", not an error the pipeline should react to.
             return Result<PlainString?>.Ok(_secretProtector.TryUnprotect(stored is null ? null : PlainString.From(stored)));
@@ -56,7 +56,7 @@ public sealed class SecretRepository : ISecretRepository
             command.Parameters.AddWithValue("@value", _secretProtector.Protect(value).Value);
             command.Parameters.AddWithValue("@updated_at", CanonicalTimestamp.NowUtcIso());
 
-            await command.ExecuteNonQueryAsync(cancellationToken);
+            await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
             return Result<PlainBool>.Ok(PlainBool.True);
         }
         catch (SqliteException ex)
@@ -75,7 +75,7 @@ public sealed class SecretRepository : ISecretRepository
             command.CommandText = "DELETE FROM app_secrets WHERE key = @key;";
             command.Parameters.AddWithValue("@key", key.ToString());
 
-            await command.ExecuteNonQueryAsync(cancellationToken);
+            await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
             return Result<PlainBool>.Ok(PlainBool.True);
         }
         catch (SqliteException ex)
@@ -94,7 +94,7 @@ public sealed class SecretRepository : ISecretRepository
             command.CommandText = "SELECT updated_at FROM app_secrets WHERE key = @key;";
             command.Parameters.AddWithValue("@key", key.ToString());
 
-            var stored = (string?)await command.ExecuteScalarAsync(cancellationToken);
+            var stored = (string?)await command.ExecuteScalarAsync(cancellationToken).ConfigureAwait(false);
             return Result<UtcTimestamp?>.Ok(
                 CanonicalTimestamp.TryParseUtc(stored, out DateTimeOffset parsed)
                     ? UtcTimestamp.From(UtcInstant.From(parsed))

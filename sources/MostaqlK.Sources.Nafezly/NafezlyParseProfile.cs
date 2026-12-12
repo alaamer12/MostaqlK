@@ -21,10 +21,6 @@ public static class NafezlyParseProfile
     private static IReadOnlyList<NonEmptyString> NL(params string[] values) => values.Select(N).ToArray();
     private static IReadOnlySet<NonEmptyString> NS(params string[] values) => values.Select(N).ToHashSet();
 
-    /// <summary>Unit hints for duration/publish — built from the engine's own shared Arabic arrays.</summary>
-    private static readonly IReadOnlyList<NonEmptyString> RelativeUnitHints =
-        FieldInferenceEngine.RelativeDateWords.Concat(FieldInferenceEngine.DurationUnits).Select(N).ToArray();
-
     // NOTE: static field/property initializers run in textual order, so the tables below MUST
     // be declared before Profile consumes them.
 

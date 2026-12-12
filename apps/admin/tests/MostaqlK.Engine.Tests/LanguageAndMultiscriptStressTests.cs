@@ -315,7 +315,7 @@ public sealed class LanguageAndMultiscriptStressTests
         Assert.Equal(FieldQualityStatus.Unrecoverable, overflowResult.Lineage.QualityStatus);
         Assert.Equal(FailureCode.ParseUnrecoverableBudget, overflowResult.Lineage.TypedFailureCode);
         Assert.NotNull(overflowResult.Lineage.RawSnippet);
-        Assert.True(overflowResult.Lineage.RawSnippet!.Value.Value.Length <= 120);
+        Assert.True(overflowResult.Lineage.RawSnippet.Value.Value.Length <= 120);
     }
 
     [Fact]

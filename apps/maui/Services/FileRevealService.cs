@@ -53,7 +53,7 @@ internal sealed class WindowsFileRevealService : IFileRevealService
 {
     public Task RevealAsync(FilePathBrand localPath)
     {
-        System.Diagnostics.Process.Start("explorer.exe", $"/select,\"{localPath.Primitive.Value}\"");
+        _ = System.Diagnostics.Process.Start(System.IO.Path.Combine(Environment.SystemDirectory, "explorer.exe"), $"/select,\"{localPath.Primitive.Value}\"");
         return Task.CompletedTask;
     }
 }

@@ -212,7 +212,6 @@ public static class MauiProgram
         builder.Services.AddSingleton<IPerformerRepository, PerformerRepository>();
         builder.Services.AddSingleton<IUserProfileRepository, UserProfileRepository>();
         builder.Services.AddSingleton<IProjectBidderRepository, ProjectBidderRepository>();
-        builder.Services.AddSingleton<IAssetRepository, AssetRepository>();
 #if WINDOWS
 		// Windows-only toast delivery backend. The dispatcher depends on INotificationSender;
 		// a non-Windows registration is future Android work, not required for V1 shipping.
@@ -320,7 +319,7 @@ public static class MauiProgram
                 try
                 {
                     var dispatcher = Application.Current?.Dispatcher;
-                    if (dispatcher is null || dispatcher.IsDispatchRequired is false)
+                    if (dispatcher is null || !dispatcher.IsDispatchRequired)
                     {
                         action();
                         return;

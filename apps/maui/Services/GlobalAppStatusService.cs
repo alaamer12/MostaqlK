@@ -18,7 +18,7 @@ public sealed partial class GlobalAppStatusService : ObservableObject
 {
     private readonly Dictionary<SourceId, SourcePipelineStatus> _statuses = new();
     private readonly Dictionary<SourcePipelineStatus, EventBridge> _bridges = new();
-    private readonly object _gate = new();
+    private readonly Lock _gate = new();
 
     /// <summary>
     /// Before the orchestrator attaches the real pipelines, the projection targets a private
@@ -164,7 +164,7 @@ public sealed partial class GlobalAppStatusService : ObservableObject
         try
         {
             var dispatcher = Application.Current?.Dispatcher;
-            if (dispatcher is null || dispatcher.IsDispatchRequired is false)
+            if (dispatcher is null || !dispatcher.IsDispatchRequired)
             {
                 base.OnPropertyChanged(e);
                 return;
@@ -188,7 +188,7 @@ public sealed partial class GlobalAppStatusService : ObservableObject
     public partial NonNegativeInt UnreadNotificationCount { get; set; } = NonNegativeInt.Zero;
 
     public NonEmptyString UnreadNotificationCountText =>
-        NonEmptyString.From(PlainString.From(UnreadNotificationCount.Value.ToString()));
+        NonEmptyString.From(PlainString.From(UnreadNotificationCount.Value.ToString(System.Globalization.CultureInfo.InvariantCulture)));
 
     public void IncrementUnreadNotificationCount(PositiveInt? by = null)
     {

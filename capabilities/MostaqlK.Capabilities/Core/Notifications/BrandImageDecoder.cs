@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.IO;
 using System.IO.Compression;
@@ -120,12 +120,9 @@ public static class BrandImageDecoder
 
         byte[]? palette = null;
         byte[]? transparency = null;
-        if (colorType == 3)
+        if (colorType == 3 && !TryFindChunk(png, 0x504C5445 /* PLTE */, out palette))
         {
-            if (!TryFindChunk(png, 0x504C5445 /* PLTE */, out palette))
-            {
-                return null;
-            }
+            return null;
         }
 
         TryFindChunk(png, 0x74524E53 /* tRNS */, out transparency);

@@ -77,7 +77,7 @@ internal static class BrandIconContract
             }
 
             check($"brand: {module.Id.ToString()} follows the icon_{{source}} convention",
-                name == $"icon_{module.Id.ToString()}", name);
+string.Equals(name, $"icon_{module.Id.ToString()}", StringComparison.Ordinal), name);
 
             var svg = Path.Combine(images, $"{name}.svg");
             check($"brand: {module.Id.ToString()} ships Resources/Images/{name}.svg",
@@ -88,7 +88,7 @@ internal static class BrandIconContract
             // hand. Requiring the file is what stops a new module shipping a distorted band.
             var bannerName = module.ToastBannerImageName.Value;
             check($"brand: {module.Id.ToString()} names its toast banner",
-                !string.IsNullOrWhiteSpace(bannerName) && bannerName == $"banner_{module.Id.ToString()}",
+                !string.IsNullOrWhiteSpace(bannerName) && string.Equals(bannerName, $"banner_{module.Id.ToString()}", StringComparison.Ordinal),
                 bannerName ?? "null");
             var banner = Path.Combine(images, $"{bannerName}.png");
             check($"brand: {module.Id.ToString()} ships Resources/Images/{bannerName}.png",
@@ -106,7 +106,6 @@ internal static class BrandIconContract
         var declared = Modules
             .SelectMany(m => new[] { m.RailIconImageName.Value, m.ToastBannerImageName.Value })
             .Where(n => !string.IsNullOrWhiteSpace(n))
-            .Select(n => n!)
             .ToHashSet(StringComparer.OrdinalIgnoreCase);
 
         var offenders = new List<string>();
@@ -127,11 +126,11 @@ internal static class BrandIconContract
                 {
                     scanned++;
                     var text = File.ReadAllText(file);
-                    foreach (Match match in Regex.Matches(text, "\"((?:icon|banner)_[a-z0-9]+)\""))
+                    foreach (Match match in Regex.Matches(text, "\"(?<name>(?:icon|banner)_[a-z0-9]+)\"", RegexOptions.None, TimeSpan.FromSeconds(1)))
                     {
-                        if (declared.Contains(match.Groups[1].Value))
+                        if (declared.Contains(match.Groups["name"].Value))
                         {
-                            offenders.Add($"{Path.GetRelativePath(root, file)}: {match.Groups[1].Value}");
+                            offenders.Add($"{Path.GetRelativePath(root, file)}: {match.Groups["name"].Value}");
                         }
                     }
                 }

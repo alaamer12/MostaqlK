@@ -1,465 +1,553 @@
-<?xml version="1.0" encoding="utf-8" ?>
-<ContentView xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
+﻿<?xml version="1.0" encoding="utf-8" ?>
+<ContentView x:Class="MostaqlK.Features.Projects.Views.Layouts.MainWindowWindowsLayout"
+             xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
              xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
              xmlns:components="clr-namespace:MostaqlK.UI.PlatformComponents"
+             xmlns:dashboard="clr-namespace:MostaqlK.UI.PlatformComponents.PipelineDashboard"
              xmlns:design="clr-namespace:MostaqlK.UI.DesignSystem"
-             xmlns:vm="clr-namespace:MostaqlK.Features.Projects.ViewModels"
-             xmlns:views="clr-namespace:MostaqlK.Features.Projects.Views"
+             xmlns:filtermodal="clr-namespace:MostaqlK.UI.PlatformComponents.FilterModal"
+             xmlns:lastscan="clr-namespace:MostaqlK.UI.PlatformComponents.LastScanStatus"
              xmlns:notifViews="clr-namespace:MostaqlK.Features.Notifications.Views"
              xmlns:rail="clr-namespace:MostaqlK.UI.PlatformComponents.SourceRail"
-             xmlns:dashboard="clr-namespace:MostaqlK.UI.PlatformComponents.PipelineDashboard"
-             xmlns:lastscan="clr-namespace:MostaqlK.UI.PlatformComponents.LastScanStatus"
-             xmlns:filtermodal="clr-namespace:MostaqlK.UI.PlatformComponents.FilterModal"
-             x:Class="MostaqlK.Features.Projects.Views.Layouts.MainWindowWindowsLayout"
+             xmlns:views="clr-namespace:MostaqlK.Features.Projects.Views"
+             xmlns:vm="clr-namespace:MostaqlK.Features.Projects.ViewModels"
              x:DataType="vm:ProjectFeedViewModel"
-             FlowDirection="RightToLeft"
-             BackgroundColor="{DynamicResource TextInverse}">
+             BackgroundColor="{DynamicResource TextInverse}"
+             FlowDirection="RightToLeft">
 
-    <ContentView.Resources>
-        <ResourceDictionary>
-        </ResourceDictionary>
-    </ContentView.Resources>
+	<ContentView.Resources>
+		<ResourceDictionary />
+	</ContentView.Resources>
 
-    <!-- v3 projects feed — restyled to projects.html (pixel truth). Structure mirrors the mockup's
-         main column: a full-width title header (centered title + cadence caption + top-right today
-         card), a content row (pipeline panel + splitter + feed column whose top holds the search +
-         الفلاتر row above the continuous rows), and a full-width footer (count cluster · active query
-         · last-scan + poll pill). -->
-    <!-- Columns stay RTL-ordered as before (column 0 renders on the *right*): pipeline dashboard, drag
-         handle, project feed, nav rail. The rail (col 3) and the header/footer span the panel+feed
-         columns (0..2) so the title band and footer stretch full width, exactly like the mockup.
-         Panel/feed/rail split is unchanged; the splitter pans the panel/feed boundary (OnRootSizeChanged
-         clamps it against the shared RailWidths token). -->
-    <Grid x:Name="Root"
-          BackgroundColor="{DynamicResource TextInverse}"
-          RowDefinitions="Auto,*,Auto"
-          SizeChanged="OnRootSizeChanged">
+	<!--
+		v3 projects feed — restyled to projects.html (pixel truth). Structure mirrors the mockup's
+		main column: a full-width title header (centered title + cadence caption + top-right today
+		card), a content row (pipeline panel + splitter + feed column whose top holds the search +
+		الفلاتر row above the continuous rows), and a full-width footer (count cluster · active query
+		· last-scan + poll pill).
+	-->
+	<!--
+		Columns stay RTL-ordered as before (column 0 renders on the *right*): pipeline dashboard, drag
+		handle, project feed, nav rail. The rail (col 3) and the header/footer span the panel+feed
+		columns (0..2) so the title band and footer stretch full width, exactly like the mockup.
+		Panel/feed/rail split is unchanged; the splitter pans the panel/feed boundary (OnRootSizeChanged
+		clamps it against the shared RailWidths token).
+	-->
+	<Grid x:Name="Root"
+	      BackgroundColor="{DynamicResource TextInverse}"
+	      RowDefinitions="Auto,*,Auto"
+	      SizeChanged="OnRootSizeChanged">
 
-        <!-- Shell tracks are pinned, never Auto: MAUI resolves the feed star before Auto tracks whose
-             cells live in a star row are measured, so an Auto rail column landed outside the window
-             frame (RTL clips it at the physical left) and an Auto panel column was folded into the
-             feed's measured width. Code-behind keeps col 0/1 in step with the panel's live width. -->
-        <!-- v4 D41 chrome geometry: the icon rail sits on the reading-start edge (physical RIGHT in
-             RTL = column 0), the pipeline panel on the far physical LEFT (column 3), the feed between,
-             and the splitter rides the panel/feed boundary. This is the reverse of the old shipped
-             order (panel at col0 = physical right); the code-behind keeps cols 3/2 in step with the
-             panel's live width, so the reversal is complete and the splitter still pans correctly. -->
-        <Grid.ColumnDefinitions>
-            <ColumnDefinition Width="{x:Static rail:RailWidths.ColumnWidth}" /> <!-- shell rail (physical right) -->
-            <ColumnDefinition Width="*" />   <!-- feed -->
-            <ColumnDefinition Width="8" />   <!-- splitter (0 when the panel is collapsed) -->
-            <ColumnDefinition Width="252" /> <!-- pipeline panel (physical left; 44 collapsed) -->
-        </Grid.ColumnDefinitions>
+		<!--
+			Shell tracks are pinned, never Auto: MAUI resolves the feed star before Auto tracks whose
+			cells live in a star row are measured, so an Auto rail column landed outside the window
+			frame (RTL clips it at the physical left) and an Auto panel column was folded into the
+			feed's measured width. Code-behind keeps col 0/1 in step with the panel's live width.
+		-->
+		<!--
+			v4 D41 chrome geometry: the icon rail sits on the reading-start edge (physical RIGHT in
+			RTL = column 0), the pipeline panel on the far physical LEFT (column 3), the feed between,
+			and the splitter rides the panel/feed boundary. This is the reverse of the old shipped
+			order (panel at col0 = physical right); the code-behind keeps cols 3/2 in step with the
+			panel's live width, so the reversal is complete and the splitter still pans correctly.
+		-->
+		<Grid.ColumnDefinitions>
+			<ColumnDefinition Width="{x:Static rail:RailWidths.ColumnWidth}" />
+			<!--  shell rail (physical right)  -->
+			<ColumnDefinition Width="*" />
+			<!--  feed  -->
+			<ColumnDefinition Width="8" />
+			<!--  splitter (0 when the panel is collapsed)  -->
+			<ColumnDefinition Width="252" />
+			<!--  pipeline panel (physical left; 44 collapsed)  -->
+		</Grid.ColumnDefinitions>
 
-        <rail:SourceRail Grid.Column="0"
-                         Grid.RowSpan="3"
-                         x:Name="Rail"
-                         ActivePage="Projects"
-                         ProjectsClicked="OnProjectsNavClicked"
-                         AdvancedSearchClicked="OnAdvancedSearchNavClicked"
-                         SettingsClicked="OnSettingsNavClicked"
-                         AboutClicked="OnAboutNavClicked"
-                         NotificationsClicked="OnRailNotificationsClicked"
-                         SourceChanged="OnSourceChanged"
-                         VerticalOptions="Fill" />
+		<rail:SourceRail x:Name="Rail"
+		                 Grid.RowSpan="3"
+		                 Grid.Column="0"
+		                 AboutClicked="OnAboutNavClicked"
+		                 ActivePage="Projects"
+		                 AdvancedSearchClicked="OnAdvancedSearchNavClicked"
+		                 NotificationsClicked="OnRailNotificationsClicked"
+		                 ProjectsClicked="OnProjectsNavClicked"
+		                 SettingsClicked="OnSettingsNavClicked"
+		                 SourceChanged="OnSourceChanged"
+		                 VerticalOptions="Fill" />
 
-        <!-- ============ HEADER (full-width surface band, bottom hairline) ============ -->
-        <Grid Grid.Row="0"
-              Grid.Column="1"
-              Grid.ColumnSpan="3"
-              RowDefinitions="Auto"
-              BackgroundColor="{DynamicResource SurfaceRaised}">
+		<!--  ============ HEADER (full-width surface band, bottom hairline) ============  -->
+		<Grid Grid.Row="0"
+		      Grid.Column="1"
+		      Grid.ColumnSpan="3"
+		      BackgroundColor="{DynamicResource SurfaceRaised}"
+		      RowDefinitions="Auto">
 
-            <!-- Padded content band. The hairline lives OUTSIDE this grid: inside the padded grid
-                 VerticalOptions=End put it on the content's bottom edge, leaving a strip of empty
-                 header below it instead of the band's true bottom border. -->
-            <Grid Grid.Row="0" Padding="24,20,24,16" RowDefinitions="Auto">
+			<!--
+				Padded content band. The hairline lives OUTSIDE this grid: inside the padded grid
+				VerticalOptions=End put it on the content's bottom edge, leaving a strip of empty
+				header below it instead of the band's true bottom border.
+			-->
+			<Grid Grid.Row="0"
+			      Padding="24,20,24,16"
+			      RowDefinitions="Auto">
 
-                <!-- Margin top compensates for Tajawal's compact MAUI line box vs the mockup's
-                     leading-tight/text-xs boxes: the glyph rows then land on the mockup's y
-                     positions and the band measures 105px (20 + 8 + content + 16). -->
-                <VerticalStackLayout Grid.Row="0" Margin="0,8,0,0" HorizontalOptions="Center" VerticalOptions="Center" Spacing="8">
-                    <Label Text="المشاريع"
-                           FontSize="36"
-                           LineHeight="1.25"
-                           FontFamily="TajawalBold"
-                           HorizontalTextAlignment="Center"
-                           TextColor="{DynamicResource TextPrimary}" />
-                    <HorizontalStackLayout HorizontalOptions="Center" Spacing="6">
-                        <Label Text="{Binding PollIntervalText}"
-                               FontSize="12"
-                               LineHeight="1.33"
-                               FontFamily="Tajawal"
-                               VerticalOptions="Center"
-                               TextColor="{DynamicResource TextMuted}" />
-                        <Label Text="·"
-                               FontSize="12"
-                               LineHeight="1.33"
-                               VerticalOptions="Center"
-                               TextColor="{DynamicResource TextFaint}" />
-                        <Label Text="{Binding RateLimitText}"
-                               FontSize="12"
-                               LineHeight="1.33"
-                               FontFamily="Tajawal"
-                               VerticalOptions="Center"
-                               TextColor="{DynamicResource TextMuted}" />
-                    </HorizontalStackLayout>
-                </VerticalStackLayout>
+				<!--
+					Margin top compensates for Tajawal's compact MAUI line box vs the mockup's
+					leading-tight/text-xs boxes: the glyph rows then land on the mockup's y
+					positions and the band measures 105px (20 + 8 + content + 16).
+				-->
+				<VerticalStackLayout Grid.Row="0"
+				                     Margin="0,8,0,0"
+				                     HorizontalOptions="Center"
+				                     Spacing="8"
+				                     VerticalOptions="Center">
+					<Label FontFamily="TajawalBold"
+					       FontSize="36"
+					       HorizontalTextAlignment="Center"
+					       LineHeight="1.25"
+					       Text="المشاريع"
+					       TextColor="{DynamicResource TextPrimary}" />
+					<HorizontalStackLayout HorizontalOptions="Center" Spacing="6">
+						<Label FontFamily="Tajawal"
+						       FontSize="12"
+						       LineHeight="1.33"
+						       Text="{Binding PollIntervalText}"
+						       TextColor="{DynamicResource TextMuted}"
+						       VerticalOptions="Center" />
+						<Label FontSize="12"
+						       LineHeight="1.33"
+						       Text="·"
+						       TextColor="{DynamicResource TextFaint}"
+						       VerticalOptions="Center" />
+						<Label FontFamily="Tajawal"
+						       FontSize="12"
+						       LineHeight="1.33"
+						       Text="{Binding RateLimitText}"
+						       TextColor="{DynamicResource TextMuted}"
+						       VerticalOptions="Center" />
+					</HorizontalStackLayout>
+				</VerticalStackLayout>
 
-                <!-- Today counter — projects.html `.today-card`: 12px radius, hairline border, soft
-                     165deg surface gradient + 1px shadow, 11px label over a 30px/1 brand-ink value,
-                     absolute top-4 (16px) on the inline-start. The animated metal sheen is painted
-                     into the glyphs by ChromeValueLabel (one shared gated ticker; static band under
-                     reduced motion / while hidden — animation-safety.md). -->
-                <Border Grid.Row="0"
-                        HorizontalOptions="Start"
-                        VerticalOptions="Start"
-                        Margin="0,-4,0,0"
-                        StrokeThickness="1"
-                        Stroke="{DynamicResource BorderBrush}"
-                        Padding="15,16,15,0">
-                    <Border.Background>
-                        <LinearGradientBrush StartPoint="0.35,0" EndPoint="0.65,1">
-                            <GradientStop Color="{DynamicResource SurfaceHover}" Offset="0.0" />
-                            <GradientStop Color="{DynamicResource SurfaceRaised}" Offset="1.0" />
-                        </LinearGradientBrush>
-                    </Border.Background>
-                    <Border.Shadow>
-                        <Shadow Brush="{DynamicResource ShadowDeepBrush}" Opacity="0.08" Offset="0,1" Radius="3" />
-                    </Border.Shadow>
-                    <Border.StrokeShape><RoundRectangle CornerRadius="12" /></Border.StrokeShape>
-                    <VerticalStackLayout Spacing="4" HorizontalOptions="Center">
-                        <Label Text="أُضيفت اليوم"
-                               FontSize="11"
-                               FontFamily="TajawalBold"
-                               HorizontalTextAlignment="Center"
-                               TextColor="{DynamicResource TextMuted}" />
-                        <components:ChromeValueLabel Text="{Binding GlobalStatus.ProjectsAddedTodayText}"
-                                                     AutomationId="Sidebar_StatValueLabel"
-                                                     FontSize="30"
-                                                     LineHeight="1"
-                                                     FontFamily="TajawalBold"
-                                                     HorizontalTextAlignment="Center"
-                                                     TextColor="{DynamicResource BrandInk}" />
-                    </VerticalStackLayout>
-                </Border>
-            </Grid>
+				<!--
+					Today counter — projects.html `.today-card`: 12px radius, hairline border, soft
+					165deg surface gradient + 1px shadow, 11px label over a 30px/1 brand-ink value,
+					absolute top-4 (16px) on the inline-start. The animated metal sheen is painted
+					into the glyphs by ChromeValueLabel (one shared gated ticker; static band under
+					reduced motion / while hidden — animation-safety.md).
+				-->
+				<Border Grid.Row="0"
+				        Margin="0,-4,0,0"
+				        Padding="15,16,15,0"
+				        HorizontalOptions="Start"
+				        Stroke="{DynamicResource BorderBrush}"
+				        StrokeThickness="1"
+				        VerticalOptions="Start">
+					<Border.Background>
+						<LinearGradientBrush StartPoint="0.35,0" EndPoint="0.65,1">
+							<GradientStop Offset="0.0" Color="{DynamicResource SurfaceHover}" />
+							<GradientStop Offset="1.0" Color="{DynamicResource SurfaceRaised}" />
+						</LinearGradientBrush>
+					</Border.Background>
+					<Border.Shadow>
+						<Shadow Brush="{DynamicResource ShadowDeepBrush}"
+						        Opacity="0.08"
+						        Radius="3"
+						        Offset="0,1" />
+					</Border.Shadow>
+					<Border.StrokeShape>
+						<RoundRectangle CornerRadius="12" />
+					</Border.StrokeShape>
+					<VerticalStackLayout HorizontalOptions="Center" Spacing="4">
+						<Label FontFamily="TajawalBold"
+						       FontSize="11"
+						       HorizontalTextAlignment="Center"
+						       Text="أُضيفت اليوم"
+						       TextColor="{DynamicResource TextMuted}" />
+						<components:ChromeValueLabel AutomationId="Sidebar_StatValueLabel"
+						                             FontFamily="TajawalBold"
+						                             FontSize="30"
+						                             HorizontalTextAlignment="Center"
+						                             LineHeight="1"
+						                             Text="{Binding GlobalStatus.ProjectsAddedTodayText}"
+						                             TextColor="{DynamicResource BrandInk}" />
+					</VerticalStackLayout>
+				</Border>
+			</Grid>
 
-            <!-- Bottom hairline, on the band's true bottom edge. -->
-            <BoxView Grid.Row="0"
-                     HeightRequest="1"
-                     VerticalOptions="End"
-                     Color="{DynamicResource Border}" />
-        </Grid>
+			<!--  Bottom hairline, on the band's true bottom edge.  -->
+			<BoxView Grid.Row="0"
+			         HeightRequest="1"
+			         VerticalOptions="End"
+			         Color="{DynamicResource Border}" />
+		</Grid>
 
-        <!-- ============ PIPELINE PANEL (reused shipped unit, active-source scoped) ============ -->
-        <dashboard:PipelineDashboardPanel x:Name="PipelinePanel"
-                                          Grid.Row="1"
-                                          Grid.Column="3"
-                                          AutomationId="Pipeline_DashboardPanel"
-                                          VerticalOptions="Fill"
-                                          DiscoveryProgress="{Binding GlobalStatus.DiscoveryProgress}"
-                                          QueuePressure="{Binding GlobalStatus.QueuePressure}"
-                                          QueueCount="{Binding GlobalStatus.QueueCount}"
-                                          QueueCapacity="{Binding GlobalStatus.QueueCapacity}"
-                                          EnrichmentActivity="{Binding GlobalStatus.EnrichmentActivity}"
-                                          IsSnapshotActive="{Binding GlobalStatus.IsSnapshotActive}" />
+		<!--  ============ PIPELINE PANEL (reused shipped unit, active-source scoped) ============  -->
+		<dashboard:PipelineDashboardPanel x:Name="PipelinePanel"
+		                                  Grid.Row="1"
+		                                  Grid.Column="3"
+		                                  AutomationId="Pipeline_DashboardPanel"
+		                                  DiscoveryProgress="{Binding GlobalStatus.DiscoveryProgress}"
+		                                  EnrichmentActivity="{Binding GlobalStatus.EnrichmentActivity}"
+		                                  IsSnapshotActive="{Binding GlobalStatus.IsSnapshotActive}"
+		                                  QueueCapacity="{Binding GlobalStatus.QueueCapacity}"
+		                                  QueueCount="{Binding GlobalStatus.QueueCount}"
+		                                  QueuePressure="{Binding GlobalStatus.QueuePressure}"
+		                                  VerticalOptions="Fill" />
 
-        <components:SplitterHandle x:Name="PanelSplitter"
-                                   Grid.Row="1"
-                                   Grid.Column="2"
-                                   AutomationId="Pipeline_ResizeHandle"
-                                   Minimum="252"
-                                   Maximum="560"
-                                   DragSign="-1"
-                                   IsVisible="{Binding Source={x:Reference PipelinePanel}, Path=IsExpanded}"
-                                   Value="{Binding Source={x:Reference PipelinePanel}, Path=ExpandedWidth, Mode=TwoWay}"
-                                   DragCompleted="OnPanelSplitterDragCompleted" />
+		<components:SplitterHandle x:Name="PanelSplitter"
+		                           Grid.Row="1"
+		                           Grid.Column="2"
+		                           AutomationId="Pipeline_ResizeHandle"
+		                           DragCompleted="OnPanelSplitterDragCompleted"
+		                           DragSign="-1"
+		                           IsVisible="{Binding Source={x:Reference PipelinePanel}, Path=IsExpanded}"
+		                           Maximum="560"
+		                           Minimum="252"
+		                           Value="{Binding Source={x:Reference PipelinePanel}, Path=ExpandedWidth, Mode=TwoWay}" />
 
-        <!-- ============ FEED COLUMN (search row + continuous rows) ============ -->
-        <Grid Grid.Row="1"
-              Grid.Column="1"
-              RowDefinitions="Auto,*"
-              BackgroundColor="{DynamicResource SurfaceRaised}">
+		<!--  ============ FEED COLUMN (search row + continuous rows) ============  -->
+		<Grid Grid.Row="1"
+		      Grid.Column="1"
+		      BackgroundColor="{DynamicResource SurfaceRaised}"
+		      RowDefinitions="Auto,*">
 
-            <!-- Search row: full-width input (right) with the filters button docked at its left.
-                 Lives INSIDE the feed column so the pipeline panel squeezes it (they are relative). -->
-            <Grid Grid.Row="0"
-                  ColumnDefinitions="*,Auto"
-                  ColumnSpacing="12"
-                  Padding="24,16">
-                <Border Grid.Column="0"
-                        StrokeThickness="1"
-                        HeightRequest="42"
-                        VerticalOptions="Center"
-                        Stroke="{DynamicResource BorderBrush}"
-                        BackgroundColor="{DynamicResource SurfaceHover}">
-                    <Border.StrokeShape><RoundRectangle CornerRadius="8" /></Border.StrokeShape>
-                    <Grid ColumnDefinitions="Auto,*"
-                          ColumnSpacing="8"
-                          Padding="16,0"
-                          FlowDirection="LeftToRight">
-                        <components:AppIcon Grid.Column="0"
-                                            Icon="Search"
-                                            FontSize="14"
-                                            TextColor="{DynamicResource TextFaint}"
-                                            VerticalOptions="Center" />
-                        <components:SearchInputField Grid.Column="1"
-                                                     AutomationId="Projects_SearchInput"
-                                                     FlowDirection="RightToLeft"
-                                                     Text="{Binding SearchQuery}"
-                                                     Placeholder="{Binding SearchPlaceholder}"
-                                                     PlaceholderColor="{DynamicResource TextFaint}"
-                                                     TextColor="{DynamicResource TextPrimary}"
-                                                     BackgroundColor="Transparent"
-                                                     FontSize="14"
-                                                     DebounceMilliseconds="300"
-                                                     DebouncedCommand="{Binding SearchCommand}"
-                                                     ClearCommand="{Binding ClearSearchCommand}"
-                                                     VerticalOptions="Center"
-                                                     FontFamily="Tajawal" />
-                    </Grid>
-                </Border>
+			<!--
+				Search row: full-width input (right) with the filters button docked at its left.
+				Lives INSIDE the feed column so the pipeline panel squeezes it (they are relative).
+			-->
+			<Grid Grid.Row="0"
+			      Padding="24,16"
+			      ColumnDefinitions="*,Auto"
+			      ColumnSpacing="12">
+				<Border Grid.Column="0"
+				        BackgroundColor="{DynamicResource SurfaceHover}"
+				        HeightRequest="42"
+				        Stroke="{DynamicResource BorderBrush}"
+				        StrokeThickness="1"
+				        VerticalOptions="Center">
+					<Border.StrokeShape>
+						<RoundRectangle CornerRadius="8" />
+					</Border.StrokeShape>
+					<Grid Padding="16,0"
+					      ColumnDefinitions="Auto,*"
+					      ColumnSpacing="8"
+					      FlowDirection="LeftToRight">
+						<components:AppIcon Grid.Column="0"
+						                    FontSize="14"
+						                    Icon="Search"
+						                    TextColor="{DynamicResource TextFaint}"
+						                    VerticalOptions="Center" />
+						<components:SearchInputField Grid.Column="1"
+						                             AutomationId="Projects_SearchInput"
+						                             BackgroundColor="Transparent"
+						                             ClearCommand="{Binding ClearSearchCommand}"
+						                             DebounceMilliseconds="300"
+						                             DebouncedCommand="{Binding SearchCommand}"
+						                             FlowDirection="RightToLeft"
+						                             FontFamily="Tajawal"
+						                             FontSize="14"
+						                             Placeholder="{Binding SearchPlaceholder}"
+						                             PlaceholderColor="{DynamicResource TextFaint}"
+						                             Text="{Binding SearchQuery}"
+						                             TextColor="{DynamicResource TextPrimary}"
+						                             VerticalOptions="Center" />
+					</Grid>
+				</Border>
 
-                <Border Grid.Column="1"
-                        StrokeThickness="1"
-                        HeightRequest="42"
-                        AutomationId="Projects_FiltersButton"
-                        SemanticProperties.Description="فلاتر البحث"
-                        VerticalOptions="Center"
-                        IsVisible="{Binding HasFilterFacets}"
-                        Stroke="{DynamicResource BorderBrush}"
-                        BackgroundColor="{DynamicResource SurfaceRaised}"
-                        Padding="14,0">
-                    <Border.StrokeShape><RoundRectangle CornerRadius="8" /></Border.StrokeShape>
-                    <Border.GestureRecognizers>
-                        <TapGestureRecognizer Tapped="OnOpenFiltersTapped" />
-                    </Border.GestureRecognizers>
-                    <Border.Behaviors>
-                        <design:PressableEffect ApplyHoverHighlight="True" />
-                    </Border.Behaviors>
-                    <HorizontalStackLayout Spacing="8" VerticalOptions="Center">
-                        <components:AppIcon Icon="Sliders"
-                                            FontSize="12"
-                                            TextColor="{DynamicResource TextSecondaryStrong}"
-                                            VerticalOptions="Center" />
-                        <Label Text="الفلاتر"
-                               FontSize="14"
-                               FontFamily="TajawalBold"
-                               TextColor="{DynamicResource TextSecondaryStrong}"
-                               VerticalOptions="Center" />
-                    </HorizontalStackLayout>
-                </Border>
-            </Grid>
+				<Border Grid.Column="1"
+				        Padding="14,0"
+				        AutomationId="Projects_FiltersButton"
+				        BackgroundColor="{DynamicResource SurfaceRaised}"
+				        HeightRequest="42"
+				        IsVisible="{Binding HasFilterFacets}"
+				        SemanticProperties.Description="فلاتر البحث"
+				        Stroke="{DynamicResource BorderBrush}"
+				        StrokeThickness="1"
+				        VerticalOptions="Center">
+					<Border.StrokeShape>
+						<RoundRectangle CornerRadius="8" />
+					</Border.StrokeShape>
+					<Border.GestureRecognizers>
+						<TapGestureRecognizer Tapped="OnOpenFiltersTapped" />
+					</Border.GestureRecognizers>
+					<Border.Behaviors>
+						<design:PressableEffect ApplyHoverHighlight="True" />
+					</Border.Behaviors>
+					<HorizontalStackLayout Spacing="8" VerticalOptions="Center">
+						<components:AppIcon FontSize="12"
+						                    Icon="Sliders"
+						                    TextColor="{DynamicResource TextSecondaryStrong}"
+						                    VerticalOptions="Center" />
+						<Label FontFamily="TajawalBold"
+						       FontSize="14"
+						       Text="الفلاتر"
+						       TextColor="{DynamicResource TextSecondaryStrong}"
+						       VerticalOptions="Center" />
+					</HorizontalStackLayout>
+				</Border>
+			</Grid>
 
-            <!-- Rows region: lifecycle + CollectionView (continuous, hairline-divided — see ProjectCard). -->
-            <Grid Grid.Row="1" Padding="0">
+			<!--  Rows region: lifecycle + CollectionView (continuous, hairline-divided — see ProjectCard).  -->
+			<Grid Grid.Row="1" Padding="0">
 
-                <VerticalStackLayout Spacing="12" Padding="24,0" IsVisible="{Binding IsLoading}">
-                    <design:ShimmerBox HeightRequest="150" />
-                    <design:ShimmerBox HeightRequest="150" />
-                </VerticalStackLayout>
+				<VerticalStackLayout Padding="24,0"
+				                     IsVisible="{Binding IsLoading}"
+				                     Spacing="12">
+					<design:ShimmerBox HeightRequest="150" />
+					<design:ShimmerBox HeightRequest="150" />
+				</VerticalStackLayout>
 
-                <VerticalStackLayout IsVisible="{Binding HasError}" VerticalOptions="Center">
-                    <design:LabelWithSubText Text="{Binding ErrorMessage}" SubText="اضغط لإعادة المحاولة." />
-                    <components:AppButton Text="إعادة المحاولة" AutomationId="Projects_RetryButton" Command="{Binding RefreshCommand}" HorizontalOptions="Center" Margin="0,12,0,0" FontFamily="Tajawal" />
-                </VerticalStackLayout>
+				<VerticalStackLayout IsVisible="{Binding HasError}" VerticalOptions="Center">
+					<design:LabelWithSubText SubText="اضغط لإعادة المحاولة." Text="{Binding ErrorMessage}" />
+					<components:AppButton Margin="0,12,0,0"
+					                      AutomationId="Projects_RetryButton"
+					                      Command="{Binding RefreshCommand}"
+					                      FontFamily="Tajawal"
+					                      HorizontalOptions="Center"
+					                      Text="إعادة المحاولة" />
+				</VerticalStackLayout>
 
-                <design:LabelWithSubText IsVisible="{Binding IsEmpty}"
-                                         AutomationId="Projects_EmptyStateLabel"
-                                         VerticalOptions="Center"
-                                         Text="{Binding EmptyStateTitle}"
-                                         SubText="{Binding EmptyStateSubtitle}" />
+				<design:LabelWithSubText AutomationId="Projects_EmptyStateLabel"
+				                         IsVisible="{Binding IsEmpty}"
+				                         SubText="{Binding EmptyStateSubtitle}"
+				                         Text="{Binding EmptyStateTitle}"
+				                         VerticalOptions="Center" />
 
-                <CollectionView x:Name="ProjectsCollectionView"
-                                IsVisible="{Binding ShowFeed}"
-                                AutomationId="Projects_ProjectsCollectionView"
-                                ItemsSource="{Binding Projects}">
-                    <CollectionView.ItemTemplate>
-                        <DataTemplate x:DataType="vm:ProjectCardViewModel">
-                            <views:ProjectCard BindingContext="{Binding .}" />
-                        </DataTemplate>
-                    </CollectionView.ItemTemplate>
-                </CollectionView>
-            </Grid>
-        </Grid>
+				<CollectionView x:Name="ProjectsCollectionView"
+				                AutomationId="Projects_ProjectsCollectionView"
+				                IsVisible="{Binding ShowFeed}"
+				                ItemsSource="{Binding Projects}">
+					<CollectionView.ItemTemplate>
+						<DataTemplate x:DataType="vm:ProjectCardViewModel">
+							<views:ProjectCard BindingContext="{Binding .}" />
+						</DataTemplate>
+					</CollectionView.ItemTemplate>
+				</CollectionView>
+			</Grid>
+		</Grid>
 
-        <!-- ============ FOOTER (full-width surface band, top hairline) ============ -->
-        <Grid Grid.Row="2"
-              Grid.Column="1"
-              Grid.ColumnSpan="3"
-              ColumnDefinitions="Auto,*,Auto"
-              ColumnSpacing="16"
-              Padding="24,12"
-              BackgroundColor="{DynamicResource SurfaceRaised}">
-            <BoxView Grid.ColumnSpan="3"
-                     HeightRequest="1"
-                     VerticalOptions="Start"
-                     Color="{DynamicResource Border}" />
+		<!--  ============ FOOTER (full-width surface band, top hairline) ============  -->
+		<Grid Grid.Row="2"
+		      Grid.Column="1"
+		      Grid.ColumnSpan="3"
+		      Padding="24,12"
+		      BackgroundColor="{DynamicResource SurfaceRaised}"
+		      ColumnDefinitions="Auto,*,Auto"
+		      ColumnSpacing="16">
+			<BoxView Grid.ColumnSpan="3"
+			         HeightRequest="1"
+			         VerticalOptions="Start"
+			         Color="{DynamicResource Border}" />
 
-            <!-- inline-start cluster: tracked count · unread · تحديد الكل كمقروء -->
-            <HorizontalStackLayout Grid.Column="0" Spacing="10" VerticalOptions="Center" Margin="0,4,0,0">
-                <Label Text="{Binding FooterTrackedText}" AutomationId="Projects_TrackedCountLabel" FontSize="11" TextColor="{DynamicResource TextMuted}" VerticalOptions="Center" FontFamily="Tajawal" />
-                <BoxView WidthRequest="4" HeightRequest="4" Color="{DynamicResource BorderMuted}" CornerRadius="2" VerticalOptions="Center" />
-                <Label Text="{Binding UnreadCountText}" AutomationId="Projects_UnreadCountLabel" FontSize="11" FontFamily="TajawalBold" TextColor="{DynamicResource BrandInk}" VerticalOptions="Center" />
-                <!-- Real Button, not a Label+tap: the mockup's "hover:underline" text action, but a
-                     Label tap gesture proved unreliable under a real pointer here (and a Button is the
-                     accessible, keyboard-focusable form of a command). Chrome stripped to match the
-                     surrounding 11px footer text. -->
-                <Button Text="تحديد الكل كمقروء"
-                        AutomationId="Projects_MarkAllReadLabel"
-                        Command="{Binding MarkAllReadCommand}"
-                        FontSize="11"
-                        FontFamily="TajawalBold"
-                        TextColor="{DynamicResource BrandInk}"
-                        BackgroundColor="Transparent"
-                        BorderWidth="0"
-                        Padding="0"
-                        Margin="0"
-                        MinimumWidthRequest="0"
-                        MinimumHeightRequest="0"
-                        HeightRequest="18"
-                        VerticalOptions="Center">
-                    <Button.Behaviors>
-                        <design:PressableEffect ApplyHoverHighlight="False" />
-                    </Button.Behaviors>
-                </Button>
-            </HorizontalStackLayout>
+			<!--  inline-start cluster: tracked count · unread · تحديد الكل كمقروء  -->
+			<HorizontalStackLayout Grid.Column="0"
+			                       Margin="0,4,0,0"
+			                       Spacing="10"
+			                       VerticalOptions="Center">
+				<Label AutomationId="Projects_TrackedCountLabel"
+				       FontFamily="Tajawal"
+				       FontSize="11"
+				       Text="{Binding FooterTrackedText}"
+				       TextColor="{DynamicResource TextMuted}"
+				       VerticalOptions="Center" />
+				<BoxView CornerRadius="2"
+				         HeightRequest="4"
+				         VerticalOptions="Center"
+				         WidthRequest="4"
+				         Color="{DynamicResource BorderMuted}" />
+				<Label AutomationId="Projects_UnreadCountLabel"
+				       FontFamily="TajawalBold"
+				       FontSize="11"
+				       Text="{Binding UnreadCountText}"
+				       TextColor="{DynamicResource BrandInk}"
+				       VerticalOptions="Center" />
+				<!--
+					Real Button, not a Label+tap: the mockup's "hover:underline" text action, but a
+					Label tap gesture proved unreliable under a real pointer here (and a Button is the
+					accessible, keyboard-focusable form of a command). Chrome stripped to match the
+					surrounding 11px footer text.
+				-->
+				<Button Margin="0"
+				        Padding="0"
+				        AutomationId="Projects_MarkAllReadLabel"
+				        BackgroundColor="Transparent"
+				        BorderWidth="0"
+				        Command="{Binding MarkAllReadCommand}"
+				        FontFamily="TajawalBold"
+				        FontSize="11"
+				        HeightRequest="18"
+				        MinimumHeightRequest="0"
+				        MinimumWidthRequest="0"
+				        Text="تحديد الكل كمقروء"
+				        TextColor="{DynamicResource BrandInk}"
+				        VerticalOptions="Center">
+					<Button.Behaviors>
+						<design:PressableEffect ApplyHoverHighlight="False" />
+					</Button.Behaviors>
+				</Button>
+			</HorizontalStackLayout>
 
-            <!-- center: active query + تعديل (opens the same FilterModal as الفلاتر). -->
-            <HorizontalStackLayout Grid.Column="1" Spacing="6" HorizontalOptions="Center" VerticalOptions="Center" Margin="0,4,0,0">
-                <components:AppIcon Icon="Filter" FontSize="10" TextColor="{DynamicResource TextFaint}" VerticalOptions="Center" />
-                <Label Text="الاستعلام النشط:"
-                       FontSize="11"
-                       TextColor="{DynamicResource TextMuted}"
-                       VerticalOptions="Center"
-                       FontFamily="Tajawal" />
-                <Label Text="{Binding ActiveQueryText}"
-                       FontSize="11"
-                       FontFamily="TajawalBold"
-                       TextColor="{DynamicResource TextPrimary}"
-                       VerticalOptions="Center" />
-                <Label Text="تعديل"
-                       IsVisible="{Binding HasFilterFacets}"
-                       FontSize="11"
-                       FontFamily="TajawalBold"
-                       TextColor="{DynamicResource BrandInk}"
-                       VerticalOptions="Center">
-                    <Label.GestureRecognizers>
-                        <TapGestureRecognizer Tapped="OnOpenFiltersTapped" />
-                    </Label.GestureRecognizers>
-                    <Label.Behaviors>
-                        <design:PressableEffect ApplyHoverHighlight="True" />
-                    </Label.Behaviors>
-                </Label>
-            </HorizontalStackLayout>
+			<!--  center: active query + تعديل (opens the same FilterModal as الفلاتر).  -->
+			<HorizontalStackLayout Grid.Column="1"
+			                       Margin="0,4,0,0"
+			                       HorizontalOptions="Center"
+			                       Spacing="6"
+			                       VerticalOptions="Center">
+				<components:AppIcon FontSize="10"
+				                    Icon="Filter"
+				                    TextColor="{DynamicResource TextFaint}"
+				                    VerticalOptions="Center" />
+				<Label FontFamily="Tajawal"
+				       FontSize="11"
+				       Text="الاستعلام النشط:"
+				       TextColor="{DynamicResource TextMuted}"
+				       VerticalOptions="Center" />
+				<Label FontFamily="TajawalBold"
+				       FontSize="11"
+				       Text="{Binding ActiveQueryText}"
+				       TextColor="{DynamicResource TextPrimary}"
+				       VerticalOptions="Center" />
+				<Label FontFamily="TajawalBold"
+				       FontSize="11"
+				       IsVisible="{Binding HasFilterFacets}"
+				       Text="تعديل"
+				       TextColor="{DynamicResource BrandInk}"
+				       VerticalOptions="Center">
+					<Label.GestureRecognizers>
+						<TapGestureRecognizer Tapped="OnOpenFiltersTapped" />
+					</Label.GestureRecognizers>
+					<Label.Behaviors>
+						<design:PressableEffect ApplyHoverHighlight="True" />
+					</Label.Behaviors>
+				</Label>
+			</HorizontalStackLayout>
 
-            <!-- inline-end: آخر فحص (LastScanStatus unit) + poll pill (pause/resume). -->
-            <HorizontalStackLayout Grid.Column="2" Spacing="12" VerticalOptions="Center" Margin="0,4,0,0">
-                <!-- A switched-off platform says so where the scan status lives. The feed keeps its
-                     stored projects and stays navigable, so this line — not a missing row — is what
-                     tells the user why nothing new is arriving. Amber: a state, not a fault. -->
-                <Label Text="لا يوجد فحص — هذه المنصة معطّلة"
-                       IsVisible="{Binding IsPlatformDisabled}"
-                       AutomationId="Projects_PlatformDisabledNotice"
-                       FontSize="11"
-                       FontFamily="TajawalBold"
-                       TextColor="{DynamicResource Warning}"
-                       VerticalOptions="Center" />
+			<!--  inline-end: آخر فحص (LastScanStatus unit) + poll pill (pause/resume).  -->
+			<HorizontalStackLayout Grid.Column="2"
+			                       Margin="0,4,0,0"
+			                       Spacing="12"
+			                       VerticalOptions="Center">
+				<!--
+					A switched-off platform says so where the scan status lives. The feed keeps its
+					stored projects and stays navigable, so this line — not a missing row — is what
+					tells the user why nothing new is arriving. Amber: a state, not a fault.
+				-->
+				<Label AutomationId="Projects_PlatformDisabledNotice"
+				       FontFamily="TajawalBold"
+				       FontSize="11"
+				       IsVisible="{Binding IsPlatformDisabled}"
+				       Text="لا يوجد فحص — هذه المنصة معطّلة"
+				       TextColor="{DynamicResource Warning}"
+				       VerticalOptions="Center" />
 
-                <lastscan:LastScanStatus AutomationId="Projects_LastScanStatus"
-                                         LabelAutomationId="Projects_LastScanLabel"
-                                         RefreshAutomationId="Projects_RefreshLabel"
-                                         LastScanAt="{Binding GlobalStatus.LastScanCompletedAt}"
-                                         IsChecking="{Binding GlobalStatus.IsScanning}"
-                                         ShowRefresh="True"
-                                         RefreshCommand="{Binding RefreshCommand}"
-                                         FontSize="11"
-                                         TextColor="{DynamicResource TextMuted}"
-                                         VerticalOptions="Center" />
+				<lastscan:LastScanStatus AutomationId="Projects_LastScanStatus"
+				                         FontSize="11"
+				                         IsChecking="{Binding GlobalStatus.IsScanning}"
+				                         LabelAutomationId="Projects_LastScanLabel"
+				                         LastScanAt="{Binding GlobalStatus.LastScanCompletedAt}"
+				                         RefreshAutomationId="Projects_RefreshLabel"
+				                         RefreshCommand="{Binding RefreshCommand}"
+				                         ShowRefresh="True"
+				                         TextColor="{DynamicResource TextMuted}"
+				                         VerticalOptions="Center" />
 
-                <!-- Poll pill: brand-outlined, BrandSoft fill, BrandInk text+glyph. Paused → accent-green
-                     outline variant (state colour, never brand). Wire the existing TogglePolling command. -->
-                <Border StrokeThickness="1"
-                        AutomationId="Projects_TogglePollingButton"
-                        SemanticProperties.Description="إيقاف/بدء الفحص"
-                        Stroke="{DynamicResource Brand}"
-                        BackgroundColor="{DynamicResource BrandSoft}"
-                        Padding="12,5"
-                        VerticalOptions="Center">
-                    <Border.StrokeShape><RoundRectangle CornerRadius="8" /></Border.StrokeShape>
-                    <Border.GestureRecognizers>
-                        <TapGestureRecognizer Command="{Binding TogglePollingCommand}" />
-                    </Border.GestureRecognizers>
-                    <Border.Behaviors>
-                        <design:PressableEffect ApplyHoverHighlight="True" />
-                    </Border.Behaviors>
-                    <Border.Triggers>
-                        <!-- Paused → accent-green outline variant (a STATE colour, never brand). Plain
-                             values here because MAUI Setter.Value does not accept AppThemeBinding; the
-                             translucent fill blends correctly over both surfaces. -->
-                        <DataTrigger TargetType="Border" Binding="{Binding IsPollingActive}" Value="False">
-                            <Setter Property="Stroke" Value="{DynamicResource FixedPositiveBrush}" />
-                            <Setter Property="BackgroundColor" Value="{DynamicResource PositiveWash}" />
-                        </DataTrigger>
-                    </Border.Triggers>
-                    <HorizontalStackLayout Spacing="6">
-                        <components:AppIcon Icon="{Binding PollToggleIcon}"
-                                            FontSize="12"
-                                            TextColor="{DynamicResource BrandInk}"
-                                            VerticalOptions="Center">
-                            <components:AppIcon.Triggers>
-                                <DataTrigger TargetType="components:AppIcon" Binding="{Binding IsPollingActive}" Value="False">
-                                    <Setter Property="TextColor" Value="{DynamicResource FixedPositive}" />
-                                </DataTrigger>
-                            </components:AppIcon.Triggers>
-                        </components:AppIcon>
-                        <Label Text="{Binding PollPillLabel}"
-                               FontSize="12"
-                               FontFamily="TajawalBold"
-                               VerticalOptions="Center"
-                               TextColor="{DynamicResource BrandInk}">
-                            <Label.Triggers>
-                                <DataTrigger TargetType="Label" Binding="{Binding IsPollingActive}" Value="False">
-                                    <Setter Property="TextColor" Value="{DynamicResource FixedPositive}" />
-                                </DataTrigger>
-                            </Label.Triggers>
-                        </Label>
-                    </HorizontalStackLayout>
-                </Border>
-            </HorizontalStackLayout>
-        </Grid>
+				<!--
+					Poll pill: brand-outlined, BrandSoft fill, BrandInk text+glyph. Paused → accent-green
+					outline variant (state colour, never brand). Wire the existing TogglePolling command.
+				-->
+				<Border Padding="12,5"
+				        AutomationId="Projects_TogglePollingButton"
+				        BackgroundColor="{DynamicResource BrandSoft}"
+				        SemanticProperties.Description="إيقاف/بدء الفحص"
+				        Stroke="{DynamicResource Brand}"
+				        StrokeThickness="1"
+				        VerticalOptions="Center">
+					<Border.StrokeShape>
+						<RoundRectangle CornerRadius="8" />
+					</Border.StrokeShape>
+					<Border.GestureRecognizers>
+						<TapGestureRecognizer Command="{Binding TogglePollingCommand}" />
+					</Border.GestureRecognizers>
+					<Border.Behaviors>
+						<design:PressableEffect ApplyHoverHighlight="True" />
+					</Border.Behaviors>
+					<Border.Triggers>
+						<!--
+							Paused → accent-green outline variant (a STATE colour, never brand). Plain
+							values here because MAUI Setter.Value does not accept AppThemeBinding; the
+							translucent fill blends correctly over both surfaces.
+						-->
+						<DataTrigger Binding="{Binding IsPollingActive}"
+						             TargetType="Border"
+						             Value="False">
+							<Setter Property="Stroke" Value="{DynamicResource FixedPositiveBrush}" />
+							<Setter Property="BackgroundColor" Value="{DynamicResource PositiveWash}" />
+						</DataTrigger>
+					</Border.Triggers>
+					<HorizontalStackLayout Spacing="6">
+						<components:AppIcon FontSize="12"
+						                    Icon="{Binding PollToggleIcon}"
+						                    TextColor="{DynamicResource BrandInk}"
+						                    VerticalOptions="Center">
+							<components:AppIcon.Triggers>
+								<DataTrigger Binding="{Binding IsPollingActive}"
+								             TargetType="components:AppIcon"
+								             Value="False">
+									<Setter Property="TextColor" Value="{DynamicResource FixedPositive}" />
+								</DataTrigger>
+							</components:AppIcon.Triggers>
+						</components:AppIcon>
+						<Label FontFamily="TajawalBold"
+						       FontSize="12"
+						       Text="{Binding PollPillLabel}"
+						       TextColor="{DynamicResource BrandInk}"
+						       VerticalOptions="Center">
+							<Label.Triggers>
+								<DataTrigger Binding="{Binding IsPollingActive}"
+								             TargetType="Label"
+								             Value="False">
+									<Setter Property="TextColor" Value="{DynamicResource FixedPositive}" />
+								</DataTrigger>
+							</Label.Triggers>
+						</Label>
+					</HorizontalStackLayout>
+				</Border>
+			</HorizontalStackLayout>
+		</Grid>
 
-        <!-- Full-page transparent backdrop, shown together with the flyout so a click anywhere
-             outside of it (auto-dismiss, like any normal menu/popover) closes it too. -->
-        <BoxView x:Name="NotificationsBackdrop"
-                 Grid.RowSpan="3"
-                 Grid.ColumnSpan="4"
-                 Color="Transparent"
-                 IsVisible="False"
-                 InputTransparent="False">
-            <BoxView.GestureRecognizers>
-                <TapGestureRecognizer Tapped="OnNotificationsBackdropTapped" />
-            </BoxView.GestureRecognizers>
-        </BoxView>
+		<!--
+			Full-page transparent backdrop, shown together with the flyout so a click anywhere
+			outside of it (auto-dismiss, like any normal menu/popover) closes it too.
+		-->
+		<BoxView x:Name="NotificationsBackdrop"
+		         Grid.RowSpan="3"
+		         Grid.ColumnSpan="4"
+		         InputTransparent="False"
+		         IsVisible="False"
+		         Color="Transparent">
+			<BoxView.GestureRecognizers>
+				<TapGestureRecognizer Tapped="OnNotificationsBackdropTapped" />
+			</BoxView.GestureRecognizers>
+		</BoxView>
 
-        <notifViews:RecentNotificationsFlyout x:Name="NotificationsFlyout"
-                                               AutomationId="Notifications_Flyout"
-                                               Grid.Row="1"
-                                               Grid.Column="1"
-                                               IsVisible="False"
-                                               HorizontalOptions="End"
-                                               VerticalOptions="End"
-                                               Margin="0,0,12,12" />
+		<notifViews:RecentNotificationsFlyout x:Name="NotificationsFlyout"
+		                                      Grid.Row="1"
+		                                      Grid.Column="1"
+		                                      Margin="0,0,12,12"
+		                                      AutomationId="Notifications_Flyout"
+		                                      HorizontalOptions="End"
+		                                      IsVisible="False"
+		                                      VerticalOptions="End" />
 
-        <!-- B3 typed-facet FilterModal: a page-covering overlay (backdrop + centered card built into
-             the unit, same host-managed visibility mechanic as the notifications flyout above).
-             Every control inside it is generated from the ACTIVE source's descriptor.FilterFacets. -->
-        <filtermodal:FilterModal x:Name="FiltersModal"
-                                 Grid.RowSpan="3"
-                                 Grid.ColumnSpan="4"
-                                 AutomationId="Projects_FiltersModal"
-                                 IsVisible="False" />
+		<!--
+			B3 typed-facet FilterModal: a page-covering overlay (backdrop + centered card built into
+			the unit, same host-managed visibility mechanic as the notifications flyout above).
+			Every control inside it is generated from the ACTIVE source's descriptor.FilterFacets.
+		-->
+		<filtermodal:FilterModal x:Name="FiltersModal"
+		                         Grid.RowSpan="3"
+		                         Grid.ColumnSpan="4"
+		                         AutomationId="Projects_FiltersModal"
+		                         IsVisible="False" />
 
-    </Grid>
+	</Grid>
 </ContentView>

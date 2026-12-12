@@ -274,7 +274,7 @@ public sealed class MostaqlSource : ISourceDescriptor
     public PlainBool IsSameSiteUrl(HttpUrl url) =>
         PlainBool.From(
             Uri.TryCreate(url.Primitive.Value, UriKind.Absolute, out var uri)
-            && (uri.Scheme == Uri.UriSchemeHttp || uri.Scheme == Uri.UriSchemeHttps)
+            && (string.Equals(uri.Scheme, Uri.UriSchemeHttp, StringComparison.Ordinal) || string.Equals(uri.Scheme, Uri.UriSchemeHttps, StringComparison.Ordinal))
             && uri.UserInfo.Length == 0
             && string.Equals(uri.Host, Host, StringComparison.OrdinalIgnoreCase));
 

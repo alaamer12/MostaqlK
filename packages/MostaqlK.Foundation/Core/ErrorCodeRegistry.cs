@@ -18,6 +18,8 @@ namespace MostaqlK.Core;
 /// This file intentionally contains no code — it documents the domain prefixes so that new
 /// Errors.cs files pick a non-colliding prefix (e.g. "DB-001", "HTTP-002").
 /// </summary>
+#pragma warning disable S2094 // Intentionally empty: documentation-only registry of error-code domain prefixes.
 public static class ErrorCodeRegistry
 {
 }
+#pragma warning restore S2094

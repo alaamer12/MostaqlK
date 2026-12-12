@@ -289,7 +289,7 @@ public sealed class RuntimeSettingsTests
         Assert.True(rate.IsBackingOff.Value);
         Assert.Equal(TimeSpan.FromMinutes(2), rate.Backoff);
         Assert.NotNull(rate.RateLimitedUntilUtc);
-        Assert.InRange(rate.RateLimitedUntilUtc!.Value.Primitive.Value, before.AddMinutes(2), after.AddMinutes(2));
+        Assert.InRange(rate.RateLimitedUntilUtc.Value.Primitive.Value, before.AddMinutes(2), after.AddMinutes(2));
     }
 
     [Fact]

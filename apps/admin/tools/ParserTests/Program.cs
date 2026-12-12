@@ -1171,11 +1171,13 @@ public static class Program
         var noBudgetMostaql = Regex.Replace(
             LoadMostaqlFixture("detail_anon_1271465.html"),
             @"<div\s+class=""meta-row[^""]*"">\s*<div class=""meta-label""[^>]*>\s*الميزانية\s*</div>.*?</div>\s*</div>",
-            string.Empty);
+            string.Empty,
+            RegexOptions.Singleline);
         Check("mostaql fixture actually lost the budget row", !noBudgetMostaql.Contains("الميزانية"));
         var gatedMostaql = DetailParser.Parse(SiteProjectId.From(PlainLong.From(1271465)), PlainString.From(noBudgetMostaql));
         Check("mostaql page missing budget is Failed, not Enriched-with-nulls",
-            gatedMostaql.EnrichmentStatus == EnrichmentStatus.Failed, gatedMostaql.EnrichmentStatus.ToString());
+            gatedMostaql.EnrichmentStatus == EnrichmentStatus.Failed,
+            $"{gatedMostaql.EnrichmentStatus} budget={gatedMostaql.Budget} prov={gatedMostaql.FieldProvenance.GetValueOrDefault(FieldKey.Budget)?.Source}");
         Check("gated mostaql page keeps enriched_at empty", gatedMostaql.EnrichedAt is null, $"{gatedMostaql.EnrichedAt}");
 
         // Recurring contract: «يتجدد كل» replaces «مدة التنفيذ», so null delivery days is legal.
@@ -1196,11 +1198,13 @@ public static class Program
         var noBudgetNafezly = Regex.Replace(
             LoadNafezlyFixture("detail-open.html"),
             @"<div class=""col-6 col-md-7 col-lg-6 col-xl-5 text-right\s+p-1""[^>]*>\s*الميزانية\s*</div>\s*<div class=""col-6 col-md-5 col-lg-6 col-xl-7 px-0 text-right p-1 font-1""[^>]*>.*?</div>",
-            string.Empty);
+            string.Empty,
+            RegexOptions.Singleline);
         Check("nafezly fixture actually lost the budget row", !noBudgetNafezly.Contains("الميزانية"));
         var gatedNafezly = NafezlyDetailParser.Parse(SiteProjectId.From(PlainLong.From(56540)), PlainString.From(noBudgetNafezly));
         Check("nafezly page missing budget is Failed, not Enriched-with-nulls",
-            gatedNafezly.EnrichmentStatus == EnrichmentStatus.Failed, gatedNafezly.EnrichmentStatus.ToString());
+            gatedNafezly.EnrichmentStatus == EnrichmentStatus.Failed,
+            $"{gatedNafezly.EnrichmentStatus} budget={gatedNafezly.Budget} prov={gatedNafezly.FieldProvenance.GetValueOrDefault(FieldKey.Budget)?.Source}");
         Check("gated nafezly page keeps enriched_at empty", gatedNafezly.EnrichedAt is null, $"{gatedNafezly.EnrichedAt}");
     }
 

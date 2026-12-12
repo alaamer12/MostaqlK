@@ -68,22 +68,14 @@ public static class HandledReportingPolicy
         public DateTimeOffset LastReportUtc;
     }
 
-    private static readonly object Gate = new();
+    private static readonly Lock Gate = new();
     private static readonly Dictionary<string, KeyState> Keys = new(StringComparer.Ordinal);
     private static readonly ConditionalWeakTable<Exception, object> Forwarded = new();
     private static int _totalForwarded;
 
     public static PlainBool IsExempt(NonEmptyString checkpoint)
     {
-        foreach (var exempt in ExemptCheckpoints)
-        {
-            if (string.Equals(exempt.Value, checkpoint.Value, StringComparison.Ordinal))
-            {
-                return PlainBool.True;
-            }
-        }
-
-        return PlainBool.False;
+        return PlainBool.From(ExemptCheckpoints.Any(exempt => string.Equals(exempt.Value, checkpoint.Value, StringComparison.Ordinal)));
     }
 
     /// <summary>Decides whether this occurrence may be forwarded. Thread-safe; never throws.</summary>

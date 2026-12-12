@@ -1,4 +1,4 @@
-using Hangfire;
+﻿using Hangfire;
 using Hangfire.Common;
 using Microsoft.Extensions.Logging;
 using MostaqlK.Admin.Jobs;
@@ -110,14 +110,6 @@ public static class JobRegistry
 
     private static int RoundUpToStep(int value, IReadOnlyList<int> steps)
     {
-        foreach (var step in steps)
-        {
-            if (step >= value)
-            {
-                return step;
-            }
-        }
-
-        return steps[^1];
+        return steps.Where(step => step >= value).DefaultIfEmpty(steps[^1]).First();
     }
 }

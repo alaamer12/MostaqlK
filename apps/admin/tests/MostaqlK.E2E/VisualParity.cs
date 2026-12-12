@@ -135,7 +135,7 @@ internal static class VisualParity
 
     // boundary: visual-baseline manifest route/breakpoint keys
     internal static VisualBaselineEntry Entry(VisualBaselineManifest manifest, string route, string breakpoint) =>
-        manifest.Entries.Single(entry => entry.Route == route && entry.Breakpoint == breakpoint);
+        manifest.Entries.Single(entry => string.Equals(entry.Route, route, StringComparison.Ordinal) && string.Equals(entry.Breakpoint, breakpoint, StringComparison.Ordinal));
 
     // boundary: Playwright + visual-baseline JSON wire boundary
     internal static async Task<VisualComparisonReport> CompareAsync(
@@ -288,7 +288,7 @@ internal static class VisualParity
     // boundary: PNG byte parsing boundary
     internal static PngSize ReadPngSize(byte[] bytes)
     {
-        if (bytes.Length < 24 || Encoding.ASCII.GetString(bytes, 1, 3) != "PNG")
+        if (bytes.Length < 24 || !string.Equals(Encoding.ASCII.GetString(bytes, 1, 3), "PNG", StringComparison.Ordinal))
         {
             throw new InvalidDataException("Visual evidence is not a PNG.");
         }
@@ -336,10 +336,10 @@ internal static class VisualParity
         var navigation = ScoreCount(expected.NavigationItems, actual.NavigationItems);
         var charts = ScoreCount(expected.ChartSurfaces, actual.ChartPanels);
         var tables = expected.Tables > 0
-            ? actual.Tables > 0 || (baseline.Route == "settings" && actual.SettingsCards >= 4) ? 1 : 0
+            ? actual.Tables > 0 || (string.Equals(baseline.Route, "settings", StringComparison.Ordinal) && actual.SettingsCards >= 4) ? 1 : 0
             : 1;
-        var cards = expected.MetricCards == 0 || baseline.Route == "settings"
-            ? 1
+        var cards = expected.MetricCards == 0 || string.Equals(baseline.Route, "settings"
+, StringComparison.Ordinal) ? 1
             : actual.MetricCards > 0 ? 1 : 0;
         var geometry = ScoreGeometry(expected, actual, baseline.Viewport, out maximumGeometryDrift);
         var overflow = actual.ScrollWidth <= actual.ClientWidth + 1 ? 1 : 0;
