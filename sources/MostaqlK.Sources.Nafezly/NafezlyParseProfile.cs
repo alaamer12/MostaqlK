@@ -130,5 +130,9 @@ public static class NafezlyParseProfile
         ProposalCountSuffix: P(" عروض"),
         ProposalWords: NL("عرض", "عروض"),
         // Publish text is relative-only ("منذ ساعة/يوم/أيام"), matching the shared Arabic matcher.
-        RelativeTimeWords: NL("منذ", "ساعة", "ساعات", "يوم", "أيام", "أسبوع", "لحظات"));
+        RelativeTimeWords: NL("منذ", "ساعة", "ساعات", "يوم", "أيام", "أسبوع", "لحظات"),
+        // The بطاقة المشروع card + JSON-LD JobPosting contractually carry status, budget and
+        // duration (workHours) on every nafezly project — a page missing any of them is gated
+        // or drifted, not "enriched with nulls".
+        RequiredDetailFields: [F("project_status"), F("budget"), F("duration")]);
 }

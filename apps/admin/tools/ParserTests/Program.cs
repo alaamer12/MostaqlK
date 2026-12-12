@@ -124,6 +124,7 @@ public static class Program
         Run(nameof(TestNafezlyDetailExtra56573), TestNafezlyDetailExtra56573);
         Run(nameof(TestNafezlyNullableAbsentFields), TestNafezlyNullableAbsentFields);
         Run(nameof(TestNafezlyDegenerateInputs), TestNafezlyDegenerateInputs);
+        Run(nameof(TestEnrichmentContractGate), TestEnrichmentContractGate);
         Run(nameof(TestNafezlyContributionRegistry), TestNafezlyContributionRegistry);
 
         // B4 — executor extraction + schema-driven details composition (contract §1/§7 UI-read gates).
@@ -1151,6 +1152,56 @@ public static class Program
         Check("nafezly whitespace html throws", ThrowsNafezly(() => NafezlyDetailParser.Parse(SiteProjectId.From(PlainLong.From(1)), PlainString.From("   "))));
         Check("nafezly non-listing page throws", ThrowsNafezly(() => NafezlyListingParser.Parse(PlainString.From("<html><body><p>لا مشاريع</p></body></html>"))));
         Check("nafezly listing empty html throws", ThrowsNafezly(() => NafezlyListingParser.Parse(PlainString.From(string.Empty))));
+    }
+
+    /// <summary>
+    /// Required-field contract gate: a detail page that yields a title but loses a contractual
+    /// card row (budget/status/duration) is gated or drifted — it must surface EnrichmentStatus.Failed,
+    /// never Enriched-with-nulls. Recurring contracts are exempt from duration by site design.
+    /// </summary>
+    private static void TestEnrichmentContractGate()
+    {
+        // --- Mostaql: intact fixture stays Enriched; budget row removed -> Failed. ---
+        var goodMostaql = DetailParser.Parse(
+            SiteProjectId.From(PlainLong.From(1271465)),
+            PlainString.From(LoadMostaqlFixture("detail_anon_1271465.html")));
+        Check("mostaql intact page is Enriched", goodMostaql.EnrichmentStatus == EnrichmentStatus.Enriched,
+            goodMostaql.EnrichmentStatus.ToString());
+
+        var noBudgetMostaql = Regex.Replace(
+            LoadMostaqlFixture("detail_anon_1271465.html"),
+            @"<div\s+class=""meta-row[^""]*"">\s*<div class=""meta-label""[^>]*>\s*الميزانية\s*</div>.*?</div>\s*</div>",
+            string.Empty);
+        Check("mostaql fixture actually lost the budget row", !noBudgetMostaql.Contains("الميزانية"));
+        var gatedMostaql = DetailParser.Parse(SiteProjectId.From(PlainLong.From(1271465)), PlainString.From(noBudgetMostaql));
+        Check("mostaql page missing budget is Failed, not Enriched-with-nulls",
+            gatedMostaql.EnrichmentStatus == EnrichmentStatus.Failed, gatedMostaql.EnrichmentStatus.ToString());
+        Check("gated mostaql page keeps enriched_at empty", gatedMostaql.EnrichedAt is null, $"{gatedMostaql.EnrichedAt}");
+
+        // Recurring contract: «يتجدد كل» replaces «مدة التنفيذ», so null delivery days is legal.
+        var recurring = DetailParser.Parse(
+            SiteProjectId.From(PlainLong.From(1297604)),
+            PlainString.From(LoadMostaqlFixture("detail_recurring_contract.html")));
+        Check("mostaql recurring contract stays Enriched without duration",
+            recurring.EnrichmentStatus == EnrichmentStatus.Enriched && recurring.DeliveryDays is null,
+            $"{recurring.EnrichmentStatus} days={recurring.DeliveryDays}");
+
+        // --- Nafezly: intact fixture stays Enriched; budget row removed -> Failed. ---
+        var goodNafezly = NafezlyDetailParser.Parse(
+            SiteProjectId.From(PlainLong.From(56540)),
+            PlainString.From(LoadNafezlyFixture("detail-open.html")));
+        Check("nafezly intact page is Enriched", goodNafezly.EnrichmentStatus == EnrichmentStatus.Enriched,
+            goodNafezly.EnrichmentStatus.ToString());
+
+        var noBudgetNafezly = Regex.Replace(
+            LoadNafezlyFixture("detail-open.html"),
+            @"<div class=""col-6 col-md-7 col-lg-6 col-xl-5 text-right\s+p-1""[^>]*>\s*الميزانية\s*</div>\s*<div class=""col-6 col-md-5 col-lg-6 col-xl-7 px-0 text-right p-1 font-1""[^>]*>.*?</div>",
+            string.Empty);
+        Check("nafezly fixture actually lost the budget row", !noBudgetNafezly.Contains("الميزانية"));
+        var gatedNafezly = NafezlyDetailParser.Parse(SiteProjectId.From(PlainLong.From(56540)), PlainString.From(noBudgetNafezly));
+        Check("nafezly page missing budget is Failed, not Enriched-with-nulls",
+            gatedNafezly.EnrichmentStatus == EnrichmentStatus.Failed, gatedNafezly.EnrichmentStatus.ToString());
+        Check("gated nafezly page keeps enriched_at empty", gatedNafezly.EnrichedAt is null, $"{gatedNafezly.EnrichedAt}");
     }
 
     /// <summary>

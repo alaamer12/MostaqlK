@@ -283,7 +283,8 @@ public sealed class Program
         builder.Services.AddMudServices();
         builder.Services.AddHealthChecks()
             .AddCheck("admin-live", () => HealthCheckResult.Healthy())
-            .AddCheck<AdminDatabaseHealthCheck>("admin-ready");
+            .AddCheck<AdminDatabaseHealthCheck>("admin-ready")
+            .AddCheck<EnrichmentBacklogHealthCheck>("enrichment-backlog");
 
         var app = builder.Build();
         app.Logger.LogInformation("Admin host built; initializing source readiness.");

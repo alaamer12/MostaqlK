@@ -246,6 +246,23 @@ public static class DetailParser
         var canonicalUrl = ExtractCanonicalUrl(root);
         var now = UtcTimestamp.Now();
 
+        // Contract gate: the detail card always renders «الميزانية», «حالة المشروع» and (on
+        // one-off projects) «مدة التنفيذ», plus the «صاحب المشروع» owner block. A page that
+        // yields a title but leaves a contractual row unresolved is gated, truncated or
+        // drifted — mark it Failed honestly instead of Enriched-with-nulls. Duration is
+        // exempt only when the recurring-contract «يتجدد كل» label is present (that row
+        // replaces مدة التنفيذ by site design); owner name counts as a required fact too.
+        bool HasResolved(FieldKey field) =>
+            fields.TryGetValue(field, out var res)
+            && res.Value is { } plain && !plain.IsNullOrWhiteSpace;
+        var missingRequired = Profile.RequiredDetailFields
+            .Where(f => !(f == FieldKey.Duration && LabelPresent(FieldKey.RenewalPeriod)))
+            .Where(f => !HasResolved(f))
+            .ToList();
+        var enrichmentStatus = missingRequired.Count > 0 || owner.Name.IsNullOrWhiteSpace
+            ? EnrichmentStatus.Failed
+            : EnrichmentStatus.Enriched;
+
         return new ProjectDetails
         {
             ProjectId = projectId,
@@ -264,9 +281,9 @@ public static class DetailParser
             Skills = skills,
             Owner = owner,
             Attachments = attachments,
-            EnrichmentStatus = EnrichmentStatus.Enriched,
+            EnrichmentStatus = enrichmentStatus,
             DiscoveredAt = now,
-            EnrichedAt = now,
+            EnrichedAt = enrichmentStatus == EnrichmentStatus.Enriched ? now : null,
             FieldProvenance = fields,
             Mismatches = mismatches,
         };
