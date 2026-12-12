@@ -203,8 +203,6 @@ public sealed class Program
             builder.Services.AddSingleton<IDashboardQueryService, DashboardQueryService>();
         }
         builder.Services.AddSingleton<IExportService, ExportService>();
-        builder.Services.AddSingleton<IAnalyticsMaintenanceService, AnalyticsJobs>();
-        builder.Services.AddSingleton<IAnalyticsMaintenanceDispatcher, AnalyticsMaintenanceDispatcher>();
 
         builder.Services.AddDbContext<AdminIdentityDbContext>(configure =>
             configure.UseSqlite(new SqliteConnectionStringBuilder { DataSource = options.IdentityDatabasePath }.ToString()));
@@ -276,6 +274,11 @@ public sealed class Program
                 configure.ServerTimeout = TimeSpan.FromMinutes(1);
                 configure.ShutdownTimeout = TimeSpan.FromSeconds(15);
             });
+            // Analytics jobs depend on AdminIngestionStore, which only exists in the
+            // bootstrapped path — registering them unconditionally breaks health-only
+            // startup under Development's validate-on-build.
+            builder.Services.AddSingleton<IAnalyticsMaintenanceService, AnalyticsJobs>();
+            builder.Services.AddSingleton<IAnalyticsMaintenanceDispatcher, AnalyticsMaintenanceDispatcher>();
             builder.Services.AddAdminIngestion(options);
         }
 
