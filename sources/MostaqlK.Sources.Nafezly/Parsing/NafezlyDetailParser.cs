@@ -198,6 +198,9 @@ public static class NafezlyDetailParser
 
         // ---- owner (poster): app-gated, so read the owner anchor text + avatar directly. ----
         var owner = ExtractOwner(root);
+        var clientMeta = ExtractOwnerCountry(root) is { Length: > 0 } country
+            ? ToNonEmpty(PlainString.From(country))
+            : null;
 
         // ---- executor (منفذ المشروع): present only on awarded projects; the name is the
         //      freelancer anchor in the بطاقة المشروع person block (capture-manifest §1.9). The
@@ -232,6 +235,7 @@ public static class NafezlyDetailParser
             Budget = ToNonEmpty(budget),
             DeliveryDays = deliveryDays is > 0 ? DurationDays.From(PlainInt.From(deliveryDays.Value)) : null,
             ProjectStatus = ToNonEmpty(projectStatus),
+            ClientMeta = clientMeta,
             PublishTimeNumber = publishNumber,
             PublishTimeText = PlainString.From(publishedText),
             ProposalCount = ProposalCount.From(PlainInt.From(Math.Max(0, proposalNum))),
@@ -480,6 +484,34 @@ public static class NafezlyDetailParser
         owner.OwnerId = OwnerId.TryFrom(PlainLong.From(rawOwnerId), out var parsedOwnerId) ? parsedOwnerId : default;
         // rating / completed-projects-count are app-gated → stay null.
         return owner;
+    }
+
+    /// <summary>
+    /// The owner's country — the text beside the fa-map-marker-alt icon in the owner person
+    /// block («مصر» under «صاحب المشروع»; capture-manifest §1.9 person sub-lines). Climbing
+    /// from the owner anchor, the nearest ancestor carrying the marker wins, so the executor
+    /// block's own sub-lines can never be picked up. Null when the line is absent.
+    /// </summary>
+    private static string? ExtractOwnerCountry(HtmlNode root)
+    {
+        var ownerAnchor = root.SelectSingleNode("//a[contains(@class, 'js-profile-app-gate')][@data-profile-role='owner']")
+                          ?? root.SelectSingleNode("//a[@data-profile-role='owner']");
+        if (ownerAnchor is null)
+        {
+            return null;
+        }
+
+        for (var node = ownerAnchor.ParentNode; node is not null; node = node.ParentNode)
+        {
+            var marker = node.SelectSingleNode(".//span[contains(@class,'fa-map-marker-alt')]");
+            if (marker?.ParentNode is { } wrapper)
+            {
+                var text = HtmlStructureEngine.Normalize(PlainString.From(HtmlEntity.DeEntitize(wrapper.InnerText))).Value;
+                return text.Length is > 0 and <= 60 && !string.IsNullOrWhiteSpace(text) ? text : null;
+            }
+        }
+
+        return null;
     }
 
     /// <summary>

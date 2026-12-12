@@ -109,8 +109,15 @@ public sealed class ProjectRepository : IProjectRepository
                     ON CONFLICT(source_id, site_project_id) DO UPDATE SET
                         title = excluded.title,
                         url = excluded.url,
-                        client_name = excluded.client_name,
-                        client_meta = excluded.client_meta,
+                        -- Same degraded-parse rule as the details upsert: an empty listing
+                        -- client name or absent client_meta must not erase stored values
+                        -- (client_meta may have been filled later by detail enrichment).
+                        client_name = CASE
+                            WHEN excluded.client_name IS NULL OR excluded.client_name = ''
+                            THEN projects.client_name
+                            ELSE excluded.client_name
+                        END,
+                        client_meta = COALESCE(excluded.client_meta, projects.client_meta),
                         publish_time_number = excluded.publish_time_number,
                         publish_time_text = excluded.publish_time_text,
                         proposal_count = excluded.proposal_count,
@@ -226,13 +233,13 @@ public sealed class ProjectRepository : IProjectRepository
                 upsertCommand.Transaction = transaction;
                 upsertCommand.CommandText = $"""
                     INSERT INTO projects
-                        (project_id, source_id, site_project_id, title, url, client_name,
+                        (project_id, source_id, site_project_id, title, url, client_name, client_meta,
                          publish_time_number, publish_time_text,
                          proposal_count, proposal_count_text, description, budget, project_type,
                          renewal_period, delivery_days,
                          project_status, executor_name, owner_id, enrichment_status, discovered_at, enriched_at)
                     VALUES
-                        (@project_id, @source_id, @site_project_id, @title, @url, @client_name,
+                        (@project_id, @source_id, @site_project_id, @title, @url, @client_name, @client_meta,
                          @publish_time_number, @publish_time_text,
                          @proposal_count, @proposal_count_text, @description, @budget, @project_type,
                          @renewal_period, @delivery_days,
@@ -248,6 +255,7 @@ public sealed class ProjectRepository : IProjectRepository
                             THEN projects.client_name
                             ELSE excluded.client_name
                         END,
+                        client_meta = COALESCE(excluded.client_meta, projects.client_meta),
                         publish_time_number = CASE
                             WHEN excluded.publish_time_number = 0
                             THEN projects.publish_time_number
@@ -293,6 +301,7 @@ public sealed class ProjectRepository : IProjectRepository
                 upsertCommand.Parameters.AddWithValue("@title", details.Title.Primitive.Value);
                 upsertCommand.Parameters.AddWithValue("@url", details.Url.Primitive.Value);
                 upsertCommand.Parameters.AddWithValue("@client_name", details.Owner.Name.Value);
+                upsertCommand.Parameters.AddWithValue("@client_meta", details.ClientMeta is null ? DBNull.Value : details.ClientMeta.Value.Value);
                 upsertCommand.Parameters.AddWithValue("@publish_time_number", details.PublishTimeNumber.Value);
                 upsertCommand.Parameters.AddWithValue("@publish_time_text", details.PublishTimeText.Value);
                 upsertCommand.Parameters.AddWithValue("@proposal_count", details.ProposalCount.Primitive.Value);
@@ -626,6 +635,7 @@ public sealed class ProjectRepository : IProjectRepository
                            p.enrichment_status, p.enriched_at, p.enrichment_error, p.enrichment_error_at, p.project_status,
                            p.publish_time_number, p.publish_time_text,
                            p.proposal_count, p.proposal_count_text, p.discovered_at, p.executor_name,
+                           p.client_meta,
                            o.owner_id, o.name, o.profile_url, o.avatar_url, o.rating,
                            o.completed_projects_count, o.hiring_rate_percent,
                            o.registered_at, o.open_projects_count, o.in_progress_projects_count,
@@ -1035,6 +1045,7 @@ public sealed class ProjectRepository : IProjectRepository
                            p.enrichment_status, p.enriched_at, p.enrichment_error, p.enrichment_error_at, p.project_status,
                            p.publish_time_number, p.publish_time_text,
                            p.proposal_count, p.proposal_count_text, p.discovered_at, p.executor_name,
+                           p.client_meta,
                            o.owner_id, o.name, o.profile_url, o.avatar_url, o.rating,
                            o.completed_projects_count, o.hiring_rate_percent,
                            o.registered_at, o.open_projects_count, o.in_progress_projects_count,

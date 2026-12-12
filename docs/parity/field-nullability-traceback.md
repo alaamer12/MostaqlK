@@ -104,11 +104,12 @@ budget AND status still passes as Enriched.
   `delivery_days = excluded.delivery_days`, `project_type`, `renewal_period`,
   `executor_name`, `owner_id`, `description` are **unconditional overwrites**. A successful
   re-enrichment that parses NULL **erases a previously stored value**.
-- `project_status` is the only guarded column, and only on the admin path:
-  `AdminIngestionStore.cs:1449` uses `PreserveExistingStatus`
-  (`COALESCE(excluded.project_status, projects.project_status)`, `:216`), while the desktop
-  `EnrichmentWorker.cs:264` uses the default `OverwriteStatus` (`:190-191`) — so the desktop
-  path CAN erase a known status with NULL.
+- `project_status` is guarded on **both** write paths:
+  `AdminIngestionStore.cs:1449` and the convenience overload used by the desktop
+  `EnrichmentWorker.cs:264` (`ProjectRepository.cs:190-191`) both resolve to
+  `PreserveExistingStatus` (`COALESCE(excluded.project_status, projects.project_status)`,
+  `:216`). `ProjectDetailsWritePolicy.OverwriteStatus` exists in the enum but has **no
+  callers** — verified by repo-wide search.
 
 ### Layer 5 — The incident (how NULLs actually shipped)
 
@@ -145,7 +146,7 @@ and the parity audit was the first thing to surface the 0% fill rates.
 | `delivery_days` | present EXCEPT mostaql recurring contracts («يتجدد كل» replaces it) | legitimately-nullable, conditional on `project_type`/`renewal_period` |
 | `project_type`, `renewal_period` | conditional rows by project kind | legitimately-nullable |
 | `executor_name` | only on awarded nafezly projects | legitimately-nullable |
-| `client_meta` | mostaql owner job title IS on page (parser gap O-4); nafezly = owner country | should-be-filled; currently 0% both platforms |
+| `client_meta` | mostaql owner job title IS on page; nafezly = owner country | should-be-filled; **extracted on both platforms since 1.0.6** (mostaql `meta_items` profession link; nafezly `fa-map-marker-alt` owner sub-line) |
 | `owner_id` | owner block always carries id | must-never-be-null post-enrichment |
 | `enriched_at` | only when enrichment succeeds | legitimately-nullable |
 | `enrichment_error`, `enrichment_error_at` | diagnostics | legitimately-nullable |
@@ -196,12 +197,18 @@ and the parity audit was the first thing to surface the 0% fill rates.
 
 ### Still open
 
-- **Desktop `OverwriteStatus` default** (`EnrichmentWorker.cs`): the MAUI path can still
-  overwrite a known `project_status` with NULL on re-enrichment — reconcile with the admin
-  `PreserveExistingStatus` policy.
-- **`client_meta`** stays 0% on both platforms (mostaql owner job title = parser gap O-4;
-  nafezly owner country = suspected markup drift) — should-be-filled, not yet contractual.
+- **`client_meta` extraction shipped in 1.0.6**: mostaql resolves the owner card's
+  `meta_items` profession link («مدير تنفيذي» → `/freelancers/{profession}`); nafezly
+  resolves the `fa-map-marker-alt` country sub-line in the owner person block. The column
+  was already plumbed end-to-end (model → both upserts with COALESCE guards → detail
+  readers → `SourceFeedStore`/`AdminIngestionStore` → MAUI card + analytics projection);
+  only the parser extraction was missing. Semantic mismatch stands — same column carries
+  job-title (mostaql) vs country (nafezly) — recorded as a parity finding, not a bug.
 - **Global inference confidence floor**: optional fields can still receive low-confidence
   guesses (mechanism 5 persists outside `RequiredDetailFields`). A floor in
   `FieldInferenceEngine.ResolveFields` would fix it repo-wide but needs drift-recovery
   testing first — deferred deliberately.
+- **Failed-enrichment recovery**: a terminal parse `Failed` only re-queues when discovery
+  sees the project as new/reopened, or when a lifecycle recheck refetches the page. Projects
+  already `Settled` with a Failed enrichment stay Failed until manually re-queued — there is
+  no admin retry action yet.

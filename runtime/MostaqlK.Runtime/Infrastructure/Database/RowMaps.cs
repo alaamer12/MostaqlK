@@ -109,6 +109,7 @@ internal static class RowMaps
         public string? enrichment_error { get; set; }
         public string? enrichment_error_at { get; set; }
         public string? project_status { get; set; }
+        public string? client_meta { get; set; }
         public int? publish_time_number { get; set; }
         public string? publish_time_text { get; set; }
         public int? proposal_count { get; set; }
@@ -267,6 +268,7 @@ internal static class RowMaps
                 ? UtcTimestamp.From(UtcInstant.From(enrichmentErrorAt))
                 : null,
             ProjectStatus = ToNonEmpty(row.project_status),
+            ClientMeta = ToNonEmpty(row.client_meta),
             ExecutorName = ToNonEmpty(row.executor_name),
             PublishTimeNumber = NonNegativeInt.From(PlainInt.From(Math.Max(0, row.publish_time_number ?? 0))),
             PublishTimeText = PlainString.From(row.publish_time_text),

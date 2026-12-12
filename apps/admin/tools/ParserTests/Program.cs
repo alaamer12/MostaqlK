@@ -938,6 +938,7 @@ public static class Program
                   $"{details.Owner.OngoingCommunicationsCount}");
         }
         Check("skills parsed from the real skills block", details.Skills.Count >= 1, $"{details.Skills.Count}");
+        Check("owner profession parsed as client_meta (مدير أعمال)", details.ClientMeta?.Value == "مدير أعمال", details.ClientMeta?.Value);
 
         // v9: the «نوع المشروع» row the site added with recurring contracts resolves on this
         // fixed-price page; «يتجدد كل» is recurring-only, so it must stay null here.
@@ -1108,6 +1109,7 @@ public static class Program
             d.Skills.Any(s => s.Name.Primitive.Value == "Cisco") && d.Skills.Any(s => s.Name.Primitive.Value == "إدارة الشبكات"),
             string.Join("/", d.Skills.Select(s => s.Name.Primitive.Value)));
         Check("owner Anas Osama (app-gate anchor text)", d.Owner.Name.Value == "Anas Osama", d.Owner.Name.Value);
+        Check("owner country parsed as client_meta (مصر)", d.ClientMeta?.Value == "مصر", d.ClientMeta?.Value);
         Check("description keeps section structure", d.Description.Value.Contains("المهام", StringComparison.Ordinal), Preview(d.Description.Value));
         Check("budget field provenance recorded", d.FieldProvenance.TryGetValue(FieldKey.Budget, out var bProv) && bProv.Source is ExtractionPath.Structural or ExtractionPath.JsonLd, d.FieldProvenance.GetValueOrDefault(FieldKey.Budget)?.Source.ToString());
         Check("duration field provenance recorded", d.FieldProvenance.ContainsKey(FieldKey.Duration), d.FieldProvenance.GetValueOrDefault(FieldKey.Duration)?.Source.ToString());

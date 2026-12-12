@@ -43,6 +43,13 @@ public sealed class ProjectDetails
     public NonEmptyString? ProjectStatus { get; set; }
 
     /// <summary>
+    /// Owner meta line scraped from the detail page — mostaql: the owner's profession/job
+    /// title («مدير تنفيذي» beside «صاحب المشروع»); nafezly: the owner's country. Mirrors
+    /// <see cref="ProjectSummary.ClientMeta"/>; null when the page does not carry the line.
+    /// </summary>
+    public NonEmptyString? ClientMeta { get; set; }
+
+    /// <summary>
     /// The freelancer a project was awarded to (منفذ المشروع), scraped from the detail page.
     /// Populated only by sources whose pages expose it anonymously
     /// (<see cref="SourceCapabilities.HasExecutorInfo"/> — nafezly on awarded projects); null

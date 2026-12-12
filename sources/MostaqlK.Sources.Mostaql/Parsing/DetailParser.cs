@@ -204,19 +204,13 @@ public static class DetailParser
             }
         }
 
-        // Recurring contracts («يتجدد كل» present) carry no «مدة التنفيذ» row by site design —
-        // the renewal row replaces it — so an inference-sourced duration there is always a
-        // mis-latch (typically the per-period budget, e.g. "$250.00" → 250 days). The generic
-        // label-presence guard can't express this conditional, so it lives here; a structural
-        // duration is untouched, and pages with neither label keep the inference fallback.
+        // «يتجدد كل» (renewal period) replaces «مدة التنفيذ» on recurring contracts by site
+        // design — the contract gate below exempts Duration when this label is present.
+        // Inference-sourced durations are already downgraded to absent for required fields,
+        // so no separate mis-latch guard is needed here.
         bool LabelPresent(FieldKey field) =>
             FieldToLabels.GetValueOrDefault(field)?.Select(l => HtmlStructureEngine.NormalizeLabel(PlainString.From(l.Value)).Value)
                 .Any(l => pageText.Contains(l, StringComparison.Ordinal)) == true;
-        if (LabelPresent(FieldKey.RenewalPeriod) && !LabelPresent(FieldKey.Duration)
-            && fields.TryGetValue(FieldKey.Duration, out var durationRes) && durationRes.Source == ExtractionPath.Inference)
-        {
-            fields[FieldKey.Duration] = durationRes with { Value = null };
-        }
 
         var rawOwnerId = ExtractOwnerId(root);
         var ownerProfileUrl = ExtractOwnerProfileUrl(root);
@@ -237,6 +231,10 @@ public static class DetailParser
             InProgressProjectsCount = ParseLeadingNonNegativeInt(fields.GetValueOrDefault(FieldKey.InProgressCount)?.Value?.Value),
             OngoingCommunicationsCount = ParseLeadingNonNegativeInt(fields.GetValueOrDefault(FieldKey.OngoingConversations)?.Value?.Value),
         };
+
+        var clientMeta = ExtractOwnerProfession(root) is { Length: > 0 } profession
+            ? ToNonEmpty(PlainString.From(profession))
+            : null;
 
         var attachmentCandidates = HtmlStructureEngine.ExtractAttachments(root, Profile, S);
         var attachments = attachmentCandidates.Select(a => new Asset
@@ -286,6 +284,7 @@ public static class DetailParser
             RenewalPeriod = ToNonEmpty(fields.GetValueOrDefault(FieldKey.RenewalPeriod)?.Value),
             DeliveryDays = deliveryDays is > 0 ? DurationDays.From(PlainInt.From(deliveryDays.Value)) : null,
             ProjectStatus = ToNonEmpty(fields.GetValueOrDefault(FieldKey.ProjectStatus)?.Value),
+            ClientMeta = clientMeta,
             PublishTimeNumber = publishTimeNumber,
             PublishTimeText = publishedDateText ?? PlainString.Empty,
             ProposalCount = proposalCount,
@@ -639,6 +638,24 @@ public static class DetailParser
         return profileLink is not null
             ? HtmlStructureEngine.Normalize(PlainString.From(HtmlEntity.DeEntitize(profileLink.InnerText))).Value
             : null;
+    }
+
+    /// <summary>
+    /// The owner's profession/job title — the anchor text inside the owner card's
+    /// «meta_items» list (rendered beside «صاحب المشروع», e.g. «مدير تنفيذي» linking to
+    /// /freelancers/{profession}). Null when the card or list is absent.
+    /// </summary>
+    private static string? ExtractOwnerProfession(HtmlNode root)
+    {
+        var ownerCard = HtmlStructureEngine.FindOwnerCard(root, S, PlainString.From(Profile.OwnerLabel.Value));
+        var link = ownerCard?.SelectSingleNode(".//ul[contains(@class,'meta_items')]//a");
+        if (link is null)
+        {
+            return null;
+        }
+
+        var text = HtmlStructureEngine.Normalize(PlainString.From(HtmlEntity.DeEntitize(link.InnerText))).Value;
+        return text.Length is > 0 and <= 80 && !string.IsNullOrWhiteSpace(text) ? text : null;
     }
 
     /// <summary>
