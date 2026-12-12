@@ -1,5 +1,6 @@
 using System.Runtime.CompilerServices;
 using Dapper;
+using MostaqlK.Core.Parsing;
 using MostaqlK.Core.Primitives;
 using MostaqlK.Core.Sources;
 using MostaqlK.Models;
@@ -368,23 +369,25 @@ internal static class RowMaps
     private static NonEmptyString? ToNonEmpty(string? value) =>
         NonEmptyString.TryFrom(PlainString.From(value), out var result) ? result : null;
 
+    // Stored scraped text re-enters the model through the same ScrapedText coercion the
+    // parsers use — one owner for the brand shape rules, on both write and read paths.
     private static ClientMetaText? ToClientMeta(string? value) =>
-        ClientMetaText.TryFrom(PlainString.From(value), out var result) ? result : null;
+        ScrapedText.ClientMeta(PlainString.From(value));
 
     private static BudgetText? ToBudget(string? value) =>
-        BudgetText.TryFrom(PlainString.From(value), out var result) ? result : null;
+        ScrapedText.Budget(PlainString.From(value));
 
     private static ProjectStatusText? ToProjectStatus(string? value) =>
-        ProjectStatusText.TryFrom(PlainString.From(value), out var result) ? result : null;
+        ScrapedText.ProjectStatus(PlainString.From(value));
 
     private static ProjectTypeText? ToProjectType(string? value) =>
-        ProjectTypeText.TryFrom(PlainString.From(value), out var result) ? result : null;
+        ScrapedText.ProjectType(PlainString.From(value));
 
     private static RenewalPeriodText? ToRenewalPeriod(string? value) =>
-        RenewalPeriodText.TryFrom(PlainString.From(value), out var result) ? result : null;
+        ScrapedText.RenewalPeriod(PlainString.From(value));
 
     private static PersonName? ToPersonName(string? value) =>
-        PersonName.TryFrom(PlainString.From(value), out var result) ? result : null;
+        ScrapedText.Person(PlainString.From(value));
 
     private static DurationDays? ToDurationDays(int? value) =>
         value is > 0 ? DurationDays.From(PlainInt.From(value.Value)) : null;
