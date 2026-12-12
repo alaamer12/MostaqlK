@@ -34,9 +34,9 @@ public static class LifecyclePolicy
     {
         var completedText = descriptor.Profile.CompletedStatusText.Value;
         var isCompleted = !string.IsNullOrWhiteSpace(completedText)
-            && observed.ProjectStatus?.Value.Contains(completedText, StringComparison.Ordinal) == true;
+            && observed.ProjectStatus?.Primitive.Value.Contains(completedText, StringComparison.Ordinal) == true;
 
-        var unchanged = string.Equals(previous.CurrentStatus?.Value, observed.ProjectStatus?.Value, StringComparison.Ordinal)
+        var unchanged = string.Equals(previous.CurrentStatus?.Value, observed.ProjectStatus?.Primitive.Value, StringComparison.Ordinal)
             && previous.CurrentProposalCount.Primitive.Value == observed.ProposalCount.Primitive.Value
                 ? previous.UnchangedStreak.Value + 1
                 : 0;

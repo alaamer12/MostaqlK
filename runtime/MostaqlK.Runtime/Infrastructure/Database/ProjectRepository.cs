@@ -222,7 +222,7 @@ public sealed class ProjectRepository : IProjectRepository
         command.Parameters.AddWithValue("@title", project.Title.Primitive.Value);
         command.Parameters.AddWithValue("@url", project.Url.Primitive.Value);
         command.Parameters.AddWithValue("@client_name", project.ClientName.Value);
-        command.Parameters.AddWithValue("@client_meta", (object?)project.ClientMeta?.Value ?? DBNull.Value);
+        command.Parameters.AddWithValue("@client_meta", (object?)project.ClientMeta?.Primitive.Value ?? DBNull.Value);
         command.Parameters.AddWithValue("@publish_time_number", project.PublishTimeNumber.Value);
         command.Parameters.AddWithValue("@publish_time_text", project.PublishTimeText.Value);
         command.Parameters.AddWithValue("@proposal_count", project.ProposalCount.Primitive.Value);
@@ -237,9 +237,9 @@ public sealed class ProjectRepository : IProjectRepository
     /// <summary>Contract-field parameters shared by both summary write policies.</summary>
     private static void AddSummaryContractParameters(SqliteCommand command, ProjectSummary project)
     {
-        command.Parameters.AddWithValue("@budget", (object?)project.Budget?.Value ?? DBNull.Value);
+        command.Parameters.AddWithValue("@budget", (object?)project.Budget?.Primitive.Value ?? DBNull.Value);
         command.Parameters.AddWithValue("@delivery_days", (object?)project.DeliveryDays?.Primitive.Value ?? DBNull.Value);
-        command.Parameters.AddWithValue("@project_status", (object?)project.ProjectStatus?.Value ?? DBNull.Value);
+        command.Parameters.AddWithValue("@project_status", (object?)project.ProjectStatus?.Primitive.Value ?? DBNull.Value);
     }
 
     [ErrorOutcome(ErrorOutcome.Handled, Label = "Query failure surfaced as Result<PlainBool>.Err")]
@@ -349,18 +349,18 @@ public sealed class ProjectRepository : IProjectRepository
                 upsertCommand.Parameters.AddWithValue("@title", details.Title.Primitive.Value);
                 upsertCommand.Parameters.AddWithValue("@url", details.Url.Primitive.Value);
                 upsertCommand.Parameters.AddWithValue("@client_name", details.Owner.Name.Value);
-                upsertCommand.Parameters.AddWithValue("@client_meta", details.ClientMeta is null ? DBNull.Value : details.ClientMeta.Value.Value);
+                upsertCommand.Parameters.AddWithValue("@client_meta", details.ClientMeta is null ? DBNull.Value : details.ClientMeta.Value.Primitive.Value);
                 upsertCommand.Parameters.AddWithValue("@publish_time_number", details.PublishTimeNumber.Value);
                 upsertCommand.Parameters.AddWithValue("@publish_time_text", details.PublishTimeText.Value);
                 upsertCommand.Parameters.AddWithValue("@proposal_count", details.ProposalCount.Primitive.Value);
                 upsertCommand.Parameters.AddWithValue("@proposal_count_text", details.ProposalCountText.Value);
                 upsertCommand.Parameters.AddWithValue("@description", details.Description.Value);
-                upsertCommand.Parameters.AddWithValue("@budget", details.Budget is null ? DBNull.Value : details.Budget.Value.Value);
-                upsertCommand.Parameters.AddWithValue("@project_type", details.ProjectType is null ? DBNull.Value : details.ProjectType.Value.Value);
-                upsertCommand.Parameters.AddWithValue("@renewal_period", details.RenewalPeriod is null ? DBNull.Value : details.RenewalPeriod.Value.Value);
+                upsertCommand.Parameters.AddWithValue("@budget", details.Budget is null ? DBNull.Value : details.Budget.Value.Primitive.Value);
+                upsertCommand.Parameters.AddWithValue("@project_type", details.ProjectType is null ? DBNull.Value : details.ProjectType.Value.Primitive.Value);
+                upsertCommand.Parameters.AddWithValue("@renewal_period", details.RenewalPeriod is null ? DBNull.Value : details.RenewalPeriod.Value.Primitive.Value);
                 upsertCommand.Parameters.AddWithValue("@delivery_days", details.DeliveryDays is null ? DBNull.Value : details.DeliveryDays.Value.Primitive.Value);
-                upsertCommand.Parameters.AddWithValue("@project_status", details.ProjectStatus is null ? DBNull.Value : details.ProjectStatus.Value.Value);
-                upsertCommand.Parameters.AddWithValue("@executor_name", details.ExecutorName is null ? DBNull.Value : details.ExecutorName.Value.Value);
+                upsertCommand.Parameters.AddWithValue("@project_status", details.ProjectStatus is null ? DBNull.Value : details.ProjectStatus.Value.Primitive.Value);
+                upsertCommand.Parameters.AddWithValue("@executor_name", details.ExecutorName is null ? DBNull.Value : details.ExecutorName.Value.Primitive.Value);
                 upsertCommand.Parameters.AddWithValue("@owner_id", internalOwnerId is null ? DBNull.Value : internalOwnerId);
                 upsertCommand.Parameters.AddWithValue("@enrichment_status", details.EnrichmentStatus.ToString());
                 upsertCommand.Parameters.AddWithValue("@discovered_at", details.DiscoveredAt != default ? CanonicalTimestamp.FormatUtc(details.DiscoveredAt.Primitive) : CanonicalTimestamp.NowUtcIso());

@@ -475,7 +475,7 @@ public sealed partial class ProjectDetailsViewModel : ObservableObject
         && Details?.ExecutorName is not null;
 
     /// <summary>The executor name for the gated block (only meaningful when <see cref="ShowExecutorSection"/>).</summary>
-    public string ExecutorName => Details?.ExecutorName?.Value ?? string.Empty;
+    public string ExecutorName => Details?.ExecutorName?.Primitive.Value ?? string.Empty;
 
     /// <summary>
     /// §9 retry affordance: shown only on a project whose enrichment failed (reachable-but-gated page).
@@ -833,7 +833,7 @@ public sealed partial class ProjectDetailsViewModel : ObservableObject
                     PlainBool.False));
             }
 
-            if (d.ProjectStatus is { } status && NonEmptyString.TryFrom(PlainString.From(status.Value), out var statusText))
+            if (d.ProjectStatus is { } status && NonEmptyString.TryFrom(PlainString.From(status.Primitive.Value), out var statusText))
             {
                 facts.Add(new DecisionFact(
                     FieldKey.From(PlainString.From("status")),

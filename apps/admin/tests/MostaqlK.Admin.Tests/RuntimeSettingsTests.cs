@@ -340,7 +340,7 @@ public sealed class RuntimeSettingsTests
     {
         Source = descriptor.Id,
         ProjectId = MostaqlK.Types.Brands.SiteProjectId.From(MostaqlK.Types.Primitives.PlainLong.From(123)),
-        ProjectStatus = MostaqlK.Types.Primitives.NonEmptyString.From(MostaqlK.Types.Primitives.PlainString.From(status)),
+        ProjectStatus = MostaqlK.Types.Brands.ProjectStatusText.From(MostaqlK.Types.Primitives.PlainString.From(status)),
         ProposalCount = MostaqlK.Types.Brands.ProposalCount.From(MostaqlK.Types.Primitives.PlainInt.From(3)),
     };
 

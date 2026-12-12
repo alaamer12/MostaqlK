@@ -26,7 +26,7 @@ public sealed class ProjectSummary
     /// The listing card's owner sub-line (nafezly: the country under the name, e.g. "مصر"). Stored
     /// per project; the card falls back to the descriptor's <c>OwnerFallbackMeta</c> when absent.
     /// </summary>
-    public NonEmptyString? ClientMeta { get; set; }
+    public ClientMetaText? ClientMeta { get; set; }
 
     public NonNegativeInt PublishTimeNumber { get; set; }
 
@@ -36,7 +36,7 @@ public sealed class ProjectSummary
 
     public PlainString ProposalCountText { get; set; } = PlainString.Empty;
 
-    public NonEmptyString? Budget { get; set; }
+    public BudgetText? Budget { get; set; }
 
     public DurationDays? DeliveryDays { get; set; }
 
@@ -44,7 +44,7 @@ public sealed class ProjectSummary
 
     public PlainString Description { get; set; } = PlainString.Empty;
 
-    public NonEmptyString? ProjectStatus { get; set; }
+    public ProjectStatusText? ProjectStatus { get; set; }
 
     public PlainBool IsUnread { get; set; } = PlainBool.True;
 

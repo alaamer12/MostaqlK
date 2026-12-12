@@ -272,9 +272,9 @@ public sealed class AdminIngestionStore
                 connection,
                 transaction,
                 key,
-                summary.ProjectStatus?.Value,
+                summary.ProjectStatus?.Primitive.Value,
                 summary.ProposalCount.Primitive.Value,
-                summary.Budget?.Value,
+                summary.Budget?.Primitive.Value,
                 projectType: null,
                 renewalPeriod: null,
                 extractionPath: ExtractionPath.Structural,
@@ -311,8 +311,8 @@ public sealed class AdminIngestionStore
                     "reopened",
                     previousState?.ToString(),
                     TrackingState.Active.ToString(),
-                    summary.ProjectStatus?.Value,
-                    summary.ProjectStatus?.Value,
+                    summary.ProjectStatus?.Primitive.Value,
+                    summary.ProjectStatus?.Primitive.Value,
                     "discovery",
                     now,
                     null,
@@ -666,11 +666,11 @@ public sealed class AdminIngestionStore
             connection,
             transaction,
             key,
-            details.ProjectStatus?.Value,
+            details.ProjectStatus?.Primitive.Value,
             details.ProposalCount.Primitive.Value,
-            details.Budget?.Value,
-            details.ProjectType?.Value,
-            details.RenewalPeriod?.Value,
+            details.Budget?.Primitive.Value,
+            details.ProjectType?.Primitive.Value,
+            details.RenewalPeriod?.Primitive.Value,
             extractionPath,
             Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(details.Description.Value))).ToLowerInvariant(),
             SnapshotHash(details),
@@ -696,7 +696,7 @@ public sealed class AdminIngestionStore
                 ? enrichmentFailed ? "enrichment_failed" : "enriched"
                 : "rechecked",
             lease.CurrentStatus?.Value,
-            enrichmentFailed ? lease.CurrentStatus?.Value : details.ProjectStatus?.Value,
+            enrichmentFailed ? lease.CurrentStatus?.Value : details.ProjectStatus?.Primitive.Value,
             lease.TrackingState.ToString(),
             enrichmentFailed ? lease.TrackingState.ToString() : decision.State.ToString(),
             lease.FencingToken.Primitive.Value,
@@ -1340,7 +1340,7 @@ public sealed class AdminIngestionStore
         command.Parameters.AddWithValue("@source", key.Source.ToString());
         command.Parameters.AddWithValue("@project", key.ProjectId.Primitive.Value);
         command.Parameters.AddWithValue("@now", CanonicalTimestamp.FormatUtc(UtcInstant.From(now)));
-        command.Parameters.AddWithValue("@status", (object?)summary.ProjectStatus?.Value ?? DBNull.Value);
+        command.Parameters.AddWithValue("@status", (object?)summary.ProjectStatus?.Primitive.Value ?? DBNull.Value);
         command.Parameters.AddWithValue("@proposals", summary.ProposalCount.Primitive.Value);
         command.Parameters.AddWithValue("@reopened", reopened ? 1 : 0);
         await command.ExecuteNonQueryAsync(cancellationToken);
@@ -1575,7 +1575,7 @@ public sealed class AdminIngestionStore
                 last_error_code = @error
             WHERE source_id = @source AND site_project_id = @project;
             """;
-        command.Parameters.AddWithValue("@status", (object?)details.ProjectStatus?.Value ?? DBNull.Value);
+        command.Parameters.AddWithValue("@status", (object?)details.ProjectStatus?.Primitive.Value ?? DBNull.Value);
         command.Parameters.AddWithValue("@proposals", details.ProposalCount.Primitive.Value);
         command.Parameters.AddWithValue("@trackingState", decision.State.ToString());
         command.Parameters.AddWithValue("@closeReason", (object?)decision.CloseReason?.Value ?? DBNull.Value);
@@ -1777,12 +1777,12 @@ public sealed class AdminIngestionStore
             summary.Title.Primitive.Value,
             summary.Url.Primitive.Value,
             summary.ClientName.Value,
-            summary.ClientMeta?.Value,
+            summary.ClientMeta?.Primitive.Value,
             summary.Description.Value,
-            summary.ProjectStatus?.Value,
+            summary.ProjectStatus?.Primitive.Value,
             summary.ProposalCount.Primitive.Value.ToString(CultureInfo.InvariantCulture),
             summary.ProposalCountText.Value,
-            summary.Budget?.Value,
+            summary.Budget?.Primitive.Value,
             summary.DeliveryDays?.Primitive.Value.ToString(CultureInfo.InvariantCulture),
             summary.SkillsText.Value,
             summary.PublishTimeNumber.Value.ToString(CultureInfo.InvariantCulture),
@@ -1793,14 +1793,14 @@ public sealed class AdminIngestionStore
             details.Title.Primitive.Value,
             details.Url.Primitive.Value,
             details.Description.Value,
-            details.ProjectStatus?.Value,
+            details.ProjectStatus?.Primitive.Value,
             details.ProposalCount.Primitive.Value.ToString(CultureInfo.InvariantCulture),
             details.ProposalCountText.Value,
-            details.Budget?.Value,
-            details.ProjectType?.Value,
-            details.RenewalPeriod?.Value,
+            details.Budget?.Primitive.Value,
+            details.ProjectType?.Primitive.Value,
+            details.RenewalPeriod?.Primitive.Value,
             details.DeliveryDays?.Primitive.Value.ToString(CultureInfo.InvariantCulture),
-            details.ExecutorName?.Value,
+            details.ExecutorName?.Primitive.Value,
             details.Owner.OwnerId.Primitive.Value.ToString(CultureInfo.InvariantCulture),
             details.Owner.Name.Value,
             details.Owner.ProfileUrl?.ToString(),

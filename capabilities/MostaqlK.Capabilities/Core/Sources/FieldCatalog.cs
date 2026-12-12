@@ -36,7 +36,7 @@ public static class FieldCatalog
             [FieldKey.ProjectStatus] = new(
                 SectionKey.Project,
                 LabelKey.From(PlainString.From($"field.{FieldKey.ProjectStatus}")),
-                static d => d.ProjectStatus),
+                static d => d.ProjectStatus?.Primitive),
             [FieldKey.PublishedDate] = new(
                 SectionKey.Project,
                 LabelKey.From(PlainString.From($"field.{FieldKey.PublishedDate}")),
@@ -44,17 +44,17 @@ public static class FieldCatalog
             [FieldKey.ProjectType] = new(
                 SectionKey.Project,
                 LabelKey.From(PlainString.From($"field.{FieldKey.ProjectType}")),
-                static d => d.ProjectType,
+                static d => d.ProjectType?.Primitive,
                 RequiredCapability: CapabilityCatalog.ColumnProjectType),
             [FieldKey.Budget] = new(
                 SectionKey.Project,
                 LabelKey.From(PlainString.From($"field.{FieldKey.Budget}")),
-                static d => d.Budget,
+                static d => d.Budget?.Primitive,
                 IsMoney: PlainBool.True),
             [FieldKey.RenewalPeriod] = new(
                 SectionKey.Project,
                 LabelKey.From(PlainString.From($"field.{FieldKey.RenewalPeriod}")),
-                static d => d.RenewalPeriod,
+                static d => d.RenewalPeriod?.Primitive,
                 RequiredCapability: CapabilityCatalog.ColumnRenewalPeriod),
             [FieldKey.Duration] = new(
                 SectionKey.Project,
@@ -101,7 +101,7 @@ public static class FieldCatalog
             [FieldKey.ExecutorName] = new(
                 SectionKey.Executor,
                 LabelKey.From(PlainString.From($"field.{FieldKey.ExecutorName.ToString()}")),
-                static d => d.ExecutorName,
+                static d => d.ExecutorName?.Primitive,
                 RequiresExecutorInfo: PlainBool.True,
                 RequiredCapability: CapabilityCatalog.ColumnExecutorName),
         }.ToFrozenDictionary();

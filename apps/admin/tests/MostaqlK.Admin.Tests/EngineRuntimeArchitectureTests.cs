@@ -74,7 +74,7 @@ public sealed class EngineRuntimeArchitectureTests
         {
             Source = NafezlySource.Instance.Id,
             ProjectId = SiteProjectId.From(PlainLong.From(100)),
-            ProjectStatus = NonEmptyString.From(PlainString.From("synthetic-open")),
+            ProjectStatus = ProjectStatusText.From(PlainString.From("synthetic-open")),
             ProposalCount = ProposalCount.From(PlainInt.From(3)),
         };
 
@@ -108,7 +108,7 @@ public sealed class EngineRuntimeArchitectureTests
         {
             Source = descriptor.Id,
             ProjectId = SiteProjectId.From(PlainLong.From(101)),
-            ProjectStatus = NonEmptyString.From(descriptor.Profile.CompletedStatusText),
+            ProjectStatus = ProjectStatusText.From(descriptor.Profile.CompletedStatusText),
             ProposalCount = ProposalCount.From(PlainInt.From(3)),
         };
 
@@ -132,7 +132,7 @@ public sealed class EngineRuntimeArchitectureTests
             nowUtc,
             UtcTimestamp.From(UtcInstant.From(firstObserved)),
             null,
-            observed.ProjectStatus,
+            observed.ProjectStatus?.Primitive,
             ProposalCount.From(PlainInt.From(3)),
             TrackingState.Active,
             NonNegativeInt.Zero,

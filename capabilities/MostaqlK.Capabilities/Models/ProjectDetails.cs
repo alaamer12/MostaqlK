@@ -22,32 +22,32 @@ public sealed class ProjectDetails
 
     public PlainString Description { get; set; } = PlainString.Empty;
 
-    public NonEmptyString? Budget { get; set; }
+    public BudgetText? Budget { get; set; }
 
     /// <summary>
     /// The site's project-kind row (mostaql «نوع المشروع»: «مبلغ ثابت» one-off vs «عقد متجدد»
     /// recurring contract), stored verbatim like the other meta values. Null on sources/pages
     /// that do not carry the row (nafezly, pre-feature mostaql pages).
     /// </summary>
-    public NonEmptyString? ProjectType { get; set; }
+    public ProjectTypeText? ProjectType { get; set; }
 
     /// <summary>
     /// The renewal cadence row (mostaql «يتجدد كل»: «أسبوع»/«شهر»/«3 أشهر»), present only on
     /// recurring-contract projects. Separate from <see cref="ProjectType"/> so each stays an
     /// atomic scraped fact; the UI composes them into rows via the source's SchemaMap.
     /// </summary>
-    public NonEmptyString? RenewalPeriod { get; set; }
+    public RenewalPeriodText? RenewalPeriod { get; set; }
 
     public DurationDays? DeliveryDays { get; set; }
 
-    public NonEmptyString? ProjectStatus { get; set; }
+    public ProjectStatusText? ProjectStatus { get; set; }
 
     /// <summary>
     /// Owner meta line scraped from the detail page — mostaql: the owner's profession/job
     /// title («مدير تنفيذي» beside «صاحب المشروع»); nafezly: the owner's country. Mirrors
     /// <see cref="ProjectSummary.ClientMeta"/>; null when the page does not carry the line.
     /// </summary>
-    public NonEmptyString? ClientMeta { get; set; }
+    public ClientMetaText? ClientMeta { get; set; }
 
     /// <summary>
     /// The freelancer a project was awarded to (منفذ المشروع), scraped from the detail page.
@@ -56,7 +56,7 @@ public sealed class ProjectDetails
     /// everywhere else (mostaql never carries it, nafezly open projects have none yet). The UI
     /// renders the executor block iff the capability holds AND a value is present.
     /// </summary>
-    public NonEmptyString? ExecutorName { get; set; }
+    public PersonName? ExecutorName { get; set; }
 
     public NonNegativeInt PublishTimeNumber { get; set; }
 

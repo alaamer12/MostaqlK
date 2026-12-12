@@ -255,7 +255,7 @@ public static class Program
         var details = DetailParser.Parse(SiteProjectId.From(PlainLong.From(1268113)), PlainString.From(LoadFixture("project_current_markup.html")));
 
         Check("title parsed from h1", details.Title.Primitive.Value == "مصمم مبدع ومحترف في Canva", details.Title.Primitive.Value);
-        Check("budget parsed", details.Budget?.Value == "$50.00 - $100.00", details.Budget?.Value);
+        Check("budget parsed", details.Budget?.Primitive.Value == "$50.00 - $100.00", details.Budget?.Primitive.Value);
         Check("delivery days parsed", details.DeliveryDays?.Primitive.Value == 10, $"{details.DeliveryDays}");
         Check("owner name parsed", details.Owner.Name.Value == "Abdulrhman S.", details.Owner.Name.Value);
         Check("hire rate 36.36% parsed exactly", details.Owner.HiringRatePercent?.Value == 36.36m, $"{details.Owner.HiringRatePercent}");
@@ -289,7 +289,7 @@ public static class Program
         var details = DetailParser.Parse(SiteProjectId.From(PlainLong.From(1268113)), PlainString.From(LoadFixture("project_renamed_markup.html")));
 
         Check("title recovered without any h1", details.Title.Primitive.Value == "مصمم مبدع ومحترف في Canva", details.Title.Primitive.Value);
-        Check("budget recovered via label-driven walk", details.Budget?.Value == "$50.00 - $100.00", details.Budget?.Value);
+        Check("budget recovered via label-driven walk", details.Budget?.Primitive.Value == "$50.00 - $100.00", details.Budget?.Primitive.Value);
         Check("Arabic-Indic '١٠ أيام' parsed as 10 days", details.DeliveryDays?.Primitive.Value == 10, $"{details.DeliveryDays}");
         Check("owner name recovered from the /u/ profile link", details.Owner.Name.Value == "Abdulrhman S.", details.Owner.Name.Value);
         Check("hire rate recovered from a renamed stat list", details.Owner.HiringRatePercent?.Value == 36.36m, $"{details.Owner.HiringRatePercent}");
@@ -938,12 +938,12 @@ public static class Program
                   $"{details.Owner.OngoingCommunicationsCount}");
         }
         Check("skills parsed from the real skills block", details.Skills.Count >= 1, $"{details.Skills.Count}");
-        Check("owner profession parsed as client_meta (مدير أعمال)", details.ClientMeta?.Value == "مدير أعمال", details.ClientMeta?.Value);
+        Check("owner profession parsed as client_meta (مدير أعمال)", details.ClientMeta?.Primitive.Value == "مدير أعمال", details.ClientMeta?.Primitive.Value);
 
         // v9: the «نوع المشروع» row the site added with recurring contracts resolves on this
         // fixed-price page; «يتجدد كل» is recurring-only, so it must stay null here.
-        Check("project type resolved from real meta row (مبلغ ثابت)", details.ProjectType?.Value == "مبلغ ثابت", details.ProjectType?.Value);
-        Check("renewal period absent on a fixed-price project", details.RenewalPeriod is null, details.RenewalPeriod?.Value);
+        Check("project type resolved from real meta row (مبلغ ثابت)", details.ProjectType?.Primitive.Value == "مبلغ ثابت", details.ProjectType?.Primitive.Value);
+        Check("renewal period absent on a fixed-price project", details.RenewalPeriod is null, details.RenewalPeriod?.Primitive.Value);
     }
 
     /// <summary>v9 recurring contracts: the «نوع المشروع» = «عقد متجدد» + «يتجدد كل» = «شهر»
@@ -953,10 +953,10 @@ public static class Program
     {
         var details = DetailParser.Parse(SiteProjectId.From(PlainLong.From(1297604)), PlainString.From(LoadMostaqlFixture("detail_recurring_contract.html")));
 
-        Check("recurring project type resolved (عقد متجدد)", details.ProjectType?.Value == "عقد متجدد", details.ProjectType?.Value);
-        Check("renewal period resolved (شهر)", details.RenewalPeriod?.Value == "شهر", details.RenewalPeriod?.Value);
+        Check("recurring project type resolved (عقد متجدد)", details.ProjectType?.Primitive.Value == "عقد متجدد", details.ProjectType?.Primitive.Value);
+        Check("renewal period resolved (شهر)", details.RenewalPeriod?.Primitive.Value == "شهر", details.RenewalPeriod?.Primitive.Value);
         Check("recurring project has no delivery-day count", details.DeliveryDays is null, $"{details.DeliveryDays}");
-        Check("budget still resolves alongside the new rows", details.Budget?.Value == "$250.00", details.Budget?.Value);
+        Check("budget still resolves alongside the new rows", details.Budget?.Primitive.Value == "$250.00", details.Budget?.Primitive.Value);
 
         var rows = DetailSchemaRenderer.Render(MostaqlSource.Instance, details)
             .Where(r => r.Section.ToString() == "project")
@@ -1060,9 +1060,9 @@ public static class Program
         Check("slug-id 56609", first.ProjectId.Primitive.Value == 56609, $"{first.ProjectId}");
         Check("title present (truncated Arabic)", first.Title.Primitive.Value.Contains("مسوّق", StringComparison.Ordinal), first.Title.Primitive.Value);
         Check("owner name parsed", first.ClientName.Value == "Nasser Alanzi", first.ClientName.Value);
-        Check("owner country meta parsed", first.ClientMeta?.Value == "السعودية", first.ClientMeta?.Value);
-        Check("state text raw مفتوح", first.ProjectStatus?.Value == "مفتوح", first.ProjectStatus?.Value);
-        Check("budget text '10 - 25 $'", first.Budget?.Value == "10 - 25 $", first.Budget?.Value);
+        Check("owner country meta parsed", first.ClientMeta?.Primitive.Value == "السعودية", first.ClientMeta?.Primitive.Value);
+        Check("state text raw مفتوح", first.ProjectStatus?.Primitive.Value == "مفتوح", first.ProjectStatus?.Primitive.Value);
+        Check("budget text '10 - 25 $'", first.Budget?.Primitive.Value == "10 - 25 $", first.Budget?.Primitive.Value);
         Check("proposals count 2", first.ProposalCount.Primitive.Value == 2, $"{first.ProposalCount}");
         Check("proposals text preserved", first.ProposalCountText.Value == "2 عروض", first.ProposalCountText.Value);
         Check("publish relative 'منذ ساعة' -> 1", first.PublishTimeNumber.Value == 1, $"{first.PublishTimeNumber}");
@@ -1083,8 +1083,8 @@ public static class Program
         var filtered = NafezlyListingParser.Parse(PlainString.From(LoadNafezlyFixture("listing-filtered.html")));
         Check("filtered page still 20 rows (identical grammar)", filtered.Count == 20, $"{filtered.Count}");
         Check("filtered budgets shifted to the 100-250/250-500 ladder",
-            filtered.Any(s => s.Budget?.Value == "100 - 250 $" || s.Budget?.Value == "250 - 500 $"),
-            string.Join("|", filtered.Select(s => s.Budget?.Value).Distinct()));
+            filtered.Any(s => s.Budget?.Primitive.Value == "100 - 250 $" || s.Budget?.Primitive.Value == "250 - 500 $"),
+            string.Join("|", filtered.Select(s => s.Budget?.Primitive.Value).Distinct()));
 
         var (prev1, next1) = NafezlyListingParser.ParsePagination(PlainString.From(LoadNafezlyFixture("listing-page1.html")));
         Check("page1 has no prev (disabled)", prev1 is null, prev1?.AsPlain().Value);
@@ -1099,8 +1099,8 @@ public static class Program
     {
         var d = NafezlyDetailParser.Parse(SiteProjectId.From(PlainLong.From(56540)), PlainString.From(LoadNafezlyFixture("detail-open.html")));
         Check("title from JSON-LD contains Cisco Packet Tracer", d.Title.Primitive.Value.Contains("Cisco Packet Tracer", StringComparison.Ordinal), d.Title.Primitive.Value);
-        Check("state تحت التنفيذ (fixture name lies: it is in-progress)", d.ProjectStatus?.Value == "تحت التنفيذ", d.ProjectStatus?.Value);
-        Check("budget '10 - 25 $'", d.Budget?.Value == "10 - 25 $", d.Budget?.Value);
+        Check("state تحت التنفيذ (fixture name lies: it is in-progress)", d.ProjectStatus?.Primitive.Value == "تحت التنفيذ", d.ProjectStatus?.Primitive.Value);
+        Check("budget '10 - 25 $'", d.Budget?.Primitive.Value == "10 - 25 $", d.Budget?.Primitive.Value);
         Check("proposals 72", d.ProposalCount.Primitive.Value == 72, $"{d.ProposalCount}");
         Check("publish 'منذ 23 ساعة' -> 23", d.PublishTimeNumber.Value == 23, $"{d.PublishTimeNumber}");
         Check("duration 3 days (JSON-LD workHours)", d.DeliveryDays?.Primitive.Value == 3, $"{d.DeliveryDays}");
@@ -1109,7 +1109,7 @@ public static class Program
             d.Skills.Any(s => s.Name.Primitive.Value == "Cisco") && d.Skills.Any(s => s.Name.Primitive.Value == "إدارة الشبكات"),
             string.Join("/", d.Skills.Select(s => s.Name.Primitive.Value)));
         Check("owner Anas Osama (app-gate anchor text)", d.Owner.Name.Value == "Anas Osama", d.Owner.Name.Value);
-        Check("owner country parsed as client_meta (مصر)", d.ClientMeta?.Value == "مصر", d.ClientMeta?.Value);
+        Check("owner country parsed as client_meta (مصر)", d.ClientMeta?.Primitive.Value == "مصر", d.ClientMeta?.Primitive.Value);
         Check("description keeps section structure", d.Description.Value.Contains("المهام", StringComparison.Ordinal), Preview(d.Description.Value));
         Check("budget field provenance recorded", d.FieldProvenance.TryGetValue(FieldKey.Budget, out var bProv) && bProv.Source is ExtractionPath.Structural or ExtractionPath.JsonLd, d.FieldProvenance.GetValueOrDefault(FieldKey.Budget)?.Source.ToString());
         Check("duration field provenance recorded", d.FieldProvenance.ContainsKey(FieldKey.Duration), d.FieldProvenance.GetValueOrDefault(FieldKey.Duration)?.Source.ToString());
@@ -1118,9 +1118,9 @@ public static class Program
     private static void TestNafezlyDetailInProgress56515()
     {
         var d = NafezlyDetailParser.Parse(SiteProjectId.From(PlainLong.From(56515)), PlainString.From(LoadNafezlyFixture("detail-in-progress.html")));
-        Check("state مكتمل (fixture name lies: it is completed)", d.ProjectStatus?.Value == "مكتمل", d.ProjectStatus?.Value);
+        Check("state مكتمل (fixture name lies: it is completed)", d.ProjectStatus?.Primitive.Value == "مكتمل", d.ProjectStatus?.Primitive.Value);
         Check("proposals 43", d.ProposalCount.Primitive.Value == 43, $"{d.ProposalCount}");
-        Check("budget '10 - 25 $'", d.Budget?.Value == "10 - 25 $", d.Budget?.Value);
+        Check("budget '10 - 25 $'", d.Budget?.Primitive.Value == "10 - 25 $", d.Budget?.Primitive.Value);
         Check("publish 'منذ يوم' -> 1", d.PublishTimeNumber.Value == 1, $"{d.PublishTimeNumber}");
         Check("duration 1 day", d.DeliveryDays?.Primitive.Value == 1, $"{d.DeliveryDays}");
         Check("skills deduped (HTML/CSS repeated in CSV)", d.Skills.Count == d.Skills.Select(s => s.Name).Distinct().Count() && d.Skills.Count > 0,
@@ -1131,8 +1131,8 @@ public static class Program
     private static void TestNafezlyDetailExtra56573()
     {
         var d = NafezlyDetailParser.Parse(SiteProjectId.From(PlainLong.From(56573)), PlainString.From(LoadNafezlyFixture("detail-extra.html")));
-        Check("state مفتوح", d.ProjectStatus?.Value == "مفتوح", d.ProjectStatus?.Value);
-        Check("budget '50 - 100 $'", d.Budget?.Value == "50 - 100 $", d.Budget?.Value);
+        Check("state مفتوح", d.ProjectStatus?.Primitive.Value == "مفتوح", d.ProjectStatus?.Primitive.Value);
+        Check("budget '50 - 100 $'", d.Budget?.Primitive.Value == "50 - 100 $", d.Budget?.Primitive.Value);
         Check("proposals 30", d.ProposalCount.Primitive.Value == 30, $"{d.ProposalCount}");
         Check("duration 7 days", d.DeliveryDays?.Primitive.Value == 7, $"{d.DeliveryDays}");
         Check("Laravel/PHP skills present", d.Skills.Any(s => s.Name.Primitive.Value == "Laravel") && d.Skills.Any(s => s.Name.Primitive.Value == "PHP"),
@@ -1184,7 +1184,7 @@ public static class Program
         var gatedMostaql = DetailParser.Parse(SiteProjectId.From(PlainLong.From(1271465)), PlainString.From(noBudgetMostaql));
         Check("mostaql page missing budget is Failed, not Enriched-with-nulls",
             gatedMostaql.EnrichmentStatus == EnrichmentStatus.Failed,
-            $"{gatedMostaql.EnrichmentStatus} budget={gatedMostaql.Budget?.Value} prov={Prov(gatedMostaql, FieldKey.Budget)}");
+            $"{gatedMostaql.EnrichmentStatus} budget={gatedMostaql.Budget?.Primitive.Value} prov={Prov(gatedMostaql, FieldKey.Budget)}");
         Check("gated mostaql page keeps enriched_at empty", gatedMostaql.EnrichedAt is null, $"{gatedMostaql.EnrichedAt}");
 
         // Recurring contract: «يتجدد كل» replaces «مدة التنفيذ», so null delivery days is legal.
@@ -1211,7 +1211,7 @@ public static class Program
         var gatedNafezly = NafezlyDetailParser.Parse(SiteProjectId.From(PlainLong.From(56540)), PlainString.From(noBudgetNafezly));
         Check("nafezly page missing budget is Failed, not Enriched-with-nulls",
             gatedNafezly.EnrichmentStatus == EnrichmentStatus.Failed,
-            $"{gatedNafezly.EnrichmentStatus} budget={gatedNafezly.Budget?.Value} prov={Prov(gatedNafezly, FieldKey.Budget)}");
+            $"{gatedNafezly.EnrichmentStatus} budget={gatedNafezly.Budget?.Primitive.Value} prov={Prov(gatedNafezly, FieldKey.Budget)}");
         Check("gated nafezly page keeps enriched_at empty", gatedNafezly.EnrichedAt is null, $"{gatedNafezly.EnrichedAt}");
     }
 
@@ -1689,17 +1689,17 @@ public static class Program
 
         // Awarded pages (in-progress / completed) carry the freelancer block; open does not.
         var open = NafezlyDetailParser.Parse(SiteProjectId.From(PlainLong.From(56540)), PlainString.From(LoadNafezlyFixture("detail-open.html")));
-        Check("nafezly detail-open executor name scraped", open.ExecutorName?.Value == "Abdelrahman Moneer", open.ExecutorName?.Value);
+        Check("nafezly detail-open executor name scraped", open.ExecutorName?.Primitive.Value == "Abdelrahman Moneer", open.ExecutorName?.Primitive.Value);
 
         var done = NafezlyDetailParser.Parse(SiteProjectId.From(PlainLong.From(56515)), PlainString.From(LoadNafezlyFixture("detail-in-progress.html")));
-        Check("nafezly detail-in-progress executor name scraped (Arabic)", done.ExecutorName?.Value == "عبدالرحمن الزرقانى", done.ExecutorName?.Value);
+        Check("nafezly detail-in-progress executor name scraped (Arabic)", done.ExecutorName?.Primitive.Value == "عبدالرحمن الزرقانى", done.ExecutorName?.Primitive.Value);
 
         var noExec = NafezlyDetailParser.Parse(SiteProjectId.From(PlainLong.From(56573)), PlainString.From(LoadNafezlyFixture("detail-extra.html")));
-        Check("nafezly open project has NO executor block → null (not guessed)", noExec.ExecutorName is null, noExec.ExecutorName?.Value);
+        Check("nafezly open project has NO executor block → null (not guessed)", noExec.ExecutorName is null, noExec.ExecutorName?.Primitive.Value);
 
         // Mostaql never carries an executor: its detail parser leaves the field null.
         var mostaql = MostaqlK.Sources.Mostaql.Parsing.DetailParser.Parse(SiteProjectId.From(PlainLong.From(1268113)), PlainString.From(LoadFixture("project_current_markup.html")));
-        Check("mostaql executor stays null (behavior-identical)", mostaql.ExecutorName is null, mostaql.ExecutorName?.Value);
+        Check("mostaql executor stays null (behavior-identical)", mostaql.ExecutorName is null, mostaql.ExecutorName?.Primitive.Value);
 
         Check("nafezly capability HasExecutorInfo true", nafezly.Capabilities.HasExecutorInfo.Value);
         Check("mostaql capability HasExecutorInfo false", !MostaqlSource.Instance.Capabilities.HasExecutorInfo.Value);
@@ -1750,8 +1750,8 @@ public static class Program
             string.Join(",", rowsBare.Select(r => r.Key)));
 
         // mostaql: no executor in schema AND no capability — a fabricated executor value still yields no row.
-        bare.ExecutorName = NonEmptyString.From(PlainString.From("should-not-appear"));
-        bare.Budget = NonEmptyString.From(PlainString.From("$100.00 - $250.00"));  // USD, per C9; makes the money check non-vacuous
+        bare.ExecutorName = PersonName.From(PlainString.From("should-not-appear"));
+        bare.Budget = BudgetText.From(PlainString.From("$100.00 - $250.00"));  // USD, per C9; makes the money check non-vacuous
         var rowsM = DetailSchemaRenderer.Render(mostaql, bare);
         Check("mostaql never renders an executor row (no capability, not even present in schema)",
             rowsM.All(r => r.Key.ToString() != "executor_name"), string.Join(",", rowsM.Select(r => r.Key)));
@@ -1841,7 +1841,7 @@ public static class Program
                 var details = DetailParser.Parse(summary.ProjectId, PlainString.From(projectHtml));
 
                 // Format values through domain formatters and presentation properties
-                var budgetFormatted = BudgetFormatter.Format(details.Budget, PlainString.From("ر.س"));
+                var budgetFormatted = BudgetFormatter.Format(details.Budget?.AsPlain(), PlainString.From("ر.س"));
                 var durationFormatted = details.DeliveryDays is DurationDays days ? ArabicRelativeTime.Days(days).Value : "—";
                 var publishFormatted = ArabicRelativeTime.Since(details.DiscoveredAt);
                 var proposalFormatted = ArabicProposalParser.Format(details.ProposalCount);

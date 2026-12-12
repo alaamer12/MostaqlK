@@ -10,7 +10,8 @@ whether NULL is ever legitimate.
 > **Reading note:** sections 1–4 describe the code **as it was before the 1.0.6 hardening**
 > (present-tense statements like "is set unconditionally" refer to that pre-fix state).
 > Section 5 lists what was implemented in 1.0.6, section 5b the database-level enforcement
-> added in 1.0.7; the "Still open" subsection lists what remains.
+> added in 1.0.7, section 5c the type-level hardening added in 1.0.8; the "Still open"
+> subsection lists what remains.
 
 ---
 
@@ -238,6 +239,42 @@ Enriched-with-nulls row. Schema step 11 closes that:
   fixtures wrote contract-impossible `Enriched` rows (null `client_name`, missing
   budget/delivery-days) — the fixtures were corrected to satisfy the contract, which is
   exactly the drift the triggers exist to catch.
+
+## 5c. Type-level hardening — implemented in 1.0.8
+
+Layers 1–3 enforce *presence*; they cannot stop a *shape-invalid* value — the live incident
+row stored `project_status='1370.047'` (a float mis-latched from the wrong node) and every
+layer above accepted it because the field was a plain `NonEmptyString`. 1.0.8 moves the
+scraped detail attributes to Tier-2 brands so invalid shapes cannot be constructed at all:
+
+- **`packages/MostaqlK.Types/Brands/ScrapedDetailBrands.cs`** adds six brands over
+  `NonEmptyString`, each with a `CanonicalBrandJsonConverter<T>` (wire format unchanged —
+  still a flat JSON string): `BudgetText`, `ProjectStatusText`, `ProjectTypeText`,
+  `RenewalPeriodText`, `ClientMetaText`, `PersonName`. All are trimmed, non-empty, and
+  length-capped (60 chars for categorical labels, 120 for text values); the four
+  vocabulary fields (`ProjectStatusText`, `ProjectTypeText`, `RenewalPeriodText`,
+  `PersonName`) additionally require at least one Unicode letter — a status is site
+  vocabulary, never a bare number, so `'1370.047'` fails `TryFrom`/`From` at compile-adjacent
+  creation time.
+- **Models**: `ProjectDetails.Budget/ProjectType/RenewalPeriod/ProjectStatus/ClientMeta/
+  ExecutorName` and `ProjectSummary.Budget/ProjectStatus/ClientMeta` are now the brands
+  (`DurationDays` was already branded). `Owner.Name`/`ClientName` stay `PlainString` — the
+  empty-string "no owner recorded" sentinel is a deliberate model choice, not scraped
+  free text.
+- **Single creation point**: `MostaqlK.Core.Parsing.ScrapedText` coerces `PlainString?`
+  parser output into the brands; shape-invalid captures become `null` (absent), never an
+  exception and never a leaked value. All three producers route through it
+  (`DetailParser`, `NafezlyDetailParser`, `NafezlyListingParser`); readers (`RowMaps`)
+  re-validate stored strings through `TryFrom`, so even a legacy corrupt row degrades to
+  absent on read instead of re-entering the model.
+- **Gate alignment**: both detail parsers' contract gates now treat "brand coercion
+  failed" as unresolved for `budget`/`project_status` — a mis-latched status marks the
+  parse `Failed` at the parser instead of reaching the repository's `DB-005` guard and
+  poison-retrying. `FieldCatalog` resolvers unwrap `.Primitive` for display.
+- **Proof**: `TypingBrandsTests.Scraped_detail_brands_reject_shape_invalid_captures_and_
+  roundtrip_json` pins the letter invariant, length caps, Arabic vocabulary, and JSON
+  round-trips; `TypingTiersGate` forced the length caps onto Tier-1 `PositiveInt` (no raw
+  `int` on Brands member signatures).
 
 ### Still open
 

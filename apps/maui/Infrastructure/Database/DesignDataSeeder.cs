@@ -657,9 +657,9 @@ public sealed class DesignDataSeeder
                 Title = ProjectTitle.From(PlainString.From("مشروع سابق")),
                 Url = descriptor.BuildProjectUrl(siteId),
                 ClientName = PlainString.From("عميل"),
-                Budget = NonEmptyString.From(PlainString.From("1000 - 2500")),
+                Budget = BudgetText.From(PlainString.From("1000 - 2500")),
                 DeliveryDays = DurationDays.From(PlainInt.From(14)),
-                ProjectStatus = NonEmptyString.From(PlainString.From("مفتوح")),
+                ProjectStatus = ProjectStatusText.From(PlainString.From("مفتوح")),
                 ProposalCount = ProposalCount.From(PlainInt.From(0)),
                 IsUnread = PlainBool.False,
                 EnrichmentStatus = EnrichmentStatus.Enriched,
@@ -914,13 +914,13 @@ public sealed class DesignDataSeeder
 
         var typedTitle = ProjectTitle.From(PlainString.From(title));
         var typedDesc = PlainString.From(description);
-        var typedBudget = NonEmptyString.TryFrom(PlainString.From(budget), out var budgetVal) ? budgetVal : (NonEmptyString?)null;
+        var typedBudget = BudgetText.TryFrom(PlainString.From(budget), out var budgetVal) ? budgetVal : (BudgetText?)null;
         var typedDelivery = deliveryDays is { } days ? DurationDays.From(PlainInt.From(days)) : (DurationDays?)null;
         var typedProposals = ProposalCount.From(PlainInt.From(proposalCount));
         var typedProposalText = MostaqlK.Core.Formatting.ArabicProposalParser.Format(typedProposals).AsPlain();
         var typedPublishNumber = MostaqlK.Core.Formatting.ArabicRelativeTime.ParseRelativeNumber(PlainString.From(postedRelative));
         var typedPublishText = PlainString.From(postedRelative);
-        var typedStatus = NonEmptyString.TryFrom(PlainString.From(projectStatus), out var statusVal) ? statusVal : (NonEmptyString?)null;
+        var typedStatus = ProjectStatusText.TryFrom(PlainString.From(projectStatus), out var statusVal) ? statusVal : (ProjectStatusText?)null;
         var typedDiscovered = UtcTimestamp.From(UtcInstant.From(discoveredAt));
 
         return new SeedProject(
@@ -932,7 +932,7 @@ public sealed class DesignDataSeeder
                 Title = typedTitle,
                 Url = url,
                 ClientName = PlainString.From(ownerName),
-                ClientMeta = NonEmptyString.TryFrom(PlainString.From(ownerMeta), out var metaVal) ? metaVal : null,
+                ClientMeta = ClientMetaText.TryFrom(PlainString.From(ownerMeta), out var metaVal) ? metaVal : null,
                 PublishTimeNumber = typedPublishNumber,
                 PublishTimeText = typedPublishText,
                 ProposalCount = typedProposals,
@@ -941,7 +941,7 @@ public sealed class DesignDataSeeder
                 DeliveryDays = typedDelivery,
                 SkillsText = PlainString.From(string.Join(", ", skills)),
                 Description = typedDesc,
-                ProjectStatus = typedStatus ?? NonEmptyString.From(PlainString.From("مفتوح")),
+                ProjectStatus = typedStatus ?? ProjectStatusText.From(PlainString.From("مفتوح")),
                 IsUnread = PlainBool.From(isUnread),
                 EnrichmentStatus = status,
                 DiscoveredAt = typedDiscovered,
@@ -956,8 +956,8 @@ public sealed class DesignDataSeeder
                 Description = typedDesc,
                 Budget = typedBudget,
                 DeliveryDays = typedDelivery,
-                ProjectStatus = typedStatus ?? NonEmptyString.From(PlainString.From("مفتوح")),
-                ExecutorName = NonEmptyString.TryFrom(PlainString.From(executorName), out var execVal) ? execVal : null,
+                ProjectStatus = typedStatus ?? ProjectStatusText.From(PlainString.From("مفتوح")),
+                ExecutorName = PersonName.TryFrom(PlainString.From(executorName), out var execVal) ? execVal : null,
                 PublishTimeNumber = typedPublishNumber,
                 PublishTimeText = typedPublishText,
                 ProposalCount = typedProposals,
@@ -994,9 +994,9 @@ public sealed class DesignDataSeeder
                 Title = ProjectTitle.From(PlainString.From("مشروع سابق")),
                 Url = ProjectUrl.From(PlainString.From($"https://mostaql.com/project/{archivedId}")),
                 ClientName = PlainString.From("عميل"),
-                Budget = NonEmptyString.From(PlainString.From("1000 - 2500")),
+                Budget = BudgetText.From(PlainString.From("1000 - 2500")),
                 DeliveryDays = DurationDays.From(PlainInt.From(14)),
-                ProjectStatus = NonEmptyString.From(PlainString.From("مفتوح")),
+                ProjectStatus = ProjectStatusText.From(PlainString.From("مفتوح")),
                 ProposalCount = ProposalCount.From(PlainInt.From(0)),
                 IsUnread = PlainBool.False,
                 EnrichmentStatus = EnrichmentStatus.Enriched,
@@ -1122,7 +1122,7 @@ public sealed class DesignDataSeeder
         var typedProjectId = SiteProjectId.From(PlainLong.From(projectId));
         var typedTitle = ProjectTitle.From(PlainString.From(title));
         var typedDesc = PlainString.From(description);
-        var typedBudget = NonEmptyString.TryFrom(PlainString.From(budget), out var budgetVal) ? budgetVal : (NonEmptyString?)null;
+        var typedBudget = BudgetText.TryFrom(PlainString.From(budget), out var budgetVal) ? budgetVal : (BudgetText?)null;
         var typedDelivery = DurationDays.From(PlainInt.From(deliveryDays));
         var typedProposals = ProposalCount.From(PlainInt.From(proposalCount));
         var typedProposalText = MostaqlK.Core.Formatting.ArabicProposalParser.Format(typedProposals).AsPlain();
@@ -1146,7 +1146,7 @@ public sealed class DesignDataSeeder
                 DeliveryDays = typedDelivery,
                 SkillsText = PlainString.From(string.Join(", ", skills)),
                 Description = typedDesc,
-                ProjectStatus = NonEmptyString.From(PlainString.From("مفتوح")),
+                ProjectStatus = ProjectStatusText.From(PlainString.From("مفتوح")),
                 IsUnread = PlainBool.From(isUnread),
                 EnrichmentStatus = status,
                 DiscoveredAt = typedDiscovered,
@@ -1160,7 +1160,7 @@ public sealed class DesignDataSeeder
                 Description = typedDesc,
                 Budget = typedBudget,
                 DeliveryDays = typedDelivery,
-                ProjectStatus = NonEmptyString.From(PlainString.From("مفتوح")),
+                ProjectStatus = ProjectStatusText.From(PlainString.From("مفتوح")),
                 PublishTimeNumber = typedPublishNumber,
                 PublishTimeText = typedPublishText,
                 ProposalCount = typedProposals,

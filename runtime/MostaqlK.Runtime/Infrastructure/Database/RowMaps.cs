@@ -218,18 +218,18 @@ internal static class RowMaps
             Title = ProjectTitle.From(PlainString.From(row.title)),
             Url = ProjectUrl.From(PlainString.From(row.url)),
             ClientName = PlainString.From(row.client_name),
-            ClientMeta = ToNonEmpty(row.client_meta),
+            ClientMeta = ToClientMeta(row.client_meta),
             PublishTimeNumber = NonNegativeInt.From(PlainInt.From(Math.Max(0, row.publish_time_number ?? 0))),
             PublishTimeText = PlainString.From(row.publish_time_text),
             ProposalCount = ProposalCount.From(PlainInt.From(Math.Max(0, row.proposal_count ?? 0))),
             ProposalCountText = PlainString.From(row.proposal_count_text),
             Description = PlainString.From(row.description),
-            Budget = ToNonEmpty(row.budget),
+            Budget = ToBudget(row.budget),
             DeliveryDays = ToDurationDays(row.delivery_days),
             IsUnread = PlainBool.From(row.is_unread is not null && row.is_unread != 0),
             EnrichmentStatus = CanonicalEnum.TryParseOrDefault(PlainString.From(row.enrichment_status), EnrichmentStatus.Pending),
             DiscoveredAt = UtcTimestamp.From(CanonicalTimestamp.ParseUtcOrDefault(PlainString.From(row.discovered_at), UtcInstant.Now())),
-            ProjectStatus = ToNonEmpty(row.project_status),
+            ProjectStatus = ToProjectStatus(row.project_status),
             SkillsText = PlainString.From(row.skills_text),
             EnrichedAt = CanonicalTimestamp.TryParseUtc(row.enriched_at, out DateTimeOffset enrichedAt)
                 ? UtcTimestamp.From(UtcInstant.From(enrichedAt))
@@ -253,9 +253,9 @@ internal static class RowMaps
             Title = ProjectTitle.From(PlainString.From(row.title)),
             Url = ProjectUrl.From(PlainString.From(row.url)),
             Description = PlainString.From(row.description),
-            Budget = ToNonEmpty(row.budget),
-            ProjectType = ToNonEmpty(row.project_type),
-            RenewalPeriod = ToNonEmpty(row.renewal_period),
+            Budget = ToBudget(row.budget),
+            ProjectType = ToProjectType(row.project_type),
+            RenewalPeriod = ToRenewalPeriod(row.renewal_period),
             DeliveryDays = ToDurationDays(row.delivery_days),
             EnrichmentStatus = CanonicalEnum.TryParseOrDefault(PlainString.From(row.enrichment_status), EnrichmentStatus.Pending),
             EnrichedAt = CanonicalTimestamp.TryParseUtc(row.enriched_at, out DateTimeOffset enrichedAt)
@@ -267,9 +267,9 @@ internal static class RowMaps
             EnrichmentErrorAt = CanonicalTimestamp.TryParseUtc(row.enrichment_error_at, out DateTimeOffset enrichmentErrorAt)
                 ? UtcTimestamp.From(UtcInstant.From(enrichmentErrorAt))
                 : null,
-            ProjectStatus = ToNonEmpty(row.project_status),
-            ClientMeta = ToNonEmpty(row.client_meta),
-            ExecutorName = ToNonEmpty(row.executor_name),
+            ProjectStatus = ToProjectStatus(row.project_status),
+            ClientMeta = ToClientMeta(row.client_meta),
+            ExecutorName = ToPersonName(row.executor_name),
             PublishTimeNumber = NonNegativeInt.From(PlainInt.From(Math.Max(0, row.publish_time_number ?? 0))),
             PublishTimeText = PlainString.From(row.publish_time_text),
             ProposalCount = ProposalCount.From(PlainInt.From(Math.Max(0, row.proposal_count ?? 0))),
@@ -349,7 +349,7 @@ internal static class RowMaps
             Title = ProjectTitle.From(PlainString.From(row.title)),
             Url = ProjectUrl.From(PlainString.From(row.url)),
             ClientName = PlainString.From(row.client_name),
-            ClientMeta = ToNonEmpty(row.client_meta),
+            ClientMeta = ToClientMeta(row.client_meta),
             PublishTimeNumber = NonNegativeInt.From(PlainInt.From(Math.Max(0, row.publish_time_number ?? 0))),
             PublishTimeText = PlainString.From(row.publish_time_text),
             ProposalCount = ProposalCount.From(PlainInt.From(Math.Max(0, row.proposal_count ?? 0))),
@@ -358,15 +358,33 @@ internal static class RowMaps
             EnrichmentStatus = CanonicalEnum.TryParseOrDefault(PlainString.From(row.enrichment_status), EnrichmentStatus.Pending),
             DiscoveredAt = UtcTimestamp.From(CanonicalTimestamp.ParseUtcOrDefault(PlainString.From(row.discovered_at), UtcInstant.Now())),
             Description = PlainString.From(row.description),
-            Budget = ToNonEmpty(row.budget),
+            Budget = ToBudget(row.budget),
             DeliveryDays = ToDurationDays(row.delivery_days),
-            ProjectStatus = ToNonEmpty(row.project_status),
+            ProjectStatus = ToProjectStatus(row.project_status),
             SkillsText = PlainString.From(row.skills_text),
         };
     }
 
     private static NonEmptyString? ToNonEmpty(string? value) =>
         NonEmptyString.TryFrom(PlainString.From(value), out var result) ? result : null;
+
+    private static ClientMetaText? ToClientMeta(string? value) =>
+        ClientMetaText.TryFrom(PlainString.From(value), out var result) ? result : null;
+
+    private static BudgetText? ToBudget(string? value) =>
+        BudgetText.TryFrom(PlainString.From(value), out var result) ? result : null;
+
+    private static ProjectStatusText? ToProjectStatus(string? value) =>
+        ProjectStatusText.TryFrom(PlainString.From(value), out var result) ? result : null;
+
+    private static ProjectTypeText? ToProjectType(string? value) =>
+        ProjectTypeText.TryFrom(PlainString.From(value), out var result) ? result : null;
+
+    private static RenewalPeriodText? ToRenewalPeriod(string? value) =>
+        RenewalPeriodText.TryFrom(PlainString.From(value), out var result) ? result : null;
+
+    private static PersonName? ToPersonName(string? value) =>
+        PersonName.TryFrom(PlainString.From(value), out var result) ? result : null;
 
     private static DurationDays? ToDurationDays(int? value) =>
         value is > 0 ? DurationDays.From(PlainInt.From(value.Value)) : null;

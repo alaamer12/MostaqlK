@@ -449,11 +449,11 @@ public sealed class CapabilityOrchestratorTests
 
         var sampleDetails = new ProjectDetails
         {
-            ProjectStatus = NonEmptyString.From(PlainString.From("مفتوح")),
-            Budget = NonEmptyString.From(PlainString.From("$100 - $200")),
+            ProjectStatus = ProjectStatusText.From(PlainString.From("مفتوح")),
+            Budget = BudgetText.From(PlainString.From("$100 - $200")),
             DeliveryDays = DurationDays.From(PlainInt.From(5)),
             ProposalCount = ProposalCount.From(PlainInt.From(3)),
-            ExecutorName = NonEmptyString.From(PlainString.From("المنفذ التجريبي")),
+            ExecutorName = PersonName.From(PlainString.From("المنفذ التجريبي")),
             Owner = new Owner
             {
                 Name = PlainString.From("صاحب"),

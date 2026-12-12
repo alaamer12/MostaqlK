@@ -327,4 +327,44 @@ public sealed class TypingBrandsTests
         AssertJsonRoundTrip(FailureDisposition.Terminal, "terminal");
         Assert.True(FailureDisposition.Terminal.IsTerminal().Value);
     }
+
+    /// <summary>
+    /// The scraped-detail brands are the type-level half of the Enriched contract: a capture
+    /// that is not site vocabulary (a bare float latched as a status, an over-long blob) cannot
+    /// be constructed, so it can never reach storage as a contractual field.
+    /// </summary>
+    [Fact]
+    public void Scraped_detail_brands_reject_shape_invalid_captures_and_roundtrip_json()
+    {
+        // The incident shape: a numeric mis-latch is not a status/type/cadence/name.
+        foreach (string? bad in new[] { null, "", "   ", "1370.047", "123", "!!!" })
+        {
+            Assert.False(ProjectStatusText.TryFrom(PlainString.From(bad), out _));
+            Assert.False(ProjectTypeText.TryFrom(PlainString.From(bad), out _));
+            Assert.False(RenewalPeriodText.TryFrom(PlainString.From(bad), out _));
+            Assert.False(PersonName.TryFrom(PlainString.From(bad), out _));
+            Assert.Throws<ArgumentException>(() => ProjectStatusText.From(PlainString.From(bad!)));
+        }
+
+        // Label brands accept real site vocabulary, including Arabic (the wire form escapes
+        // non-ASCII, so assert value round-trip rather than the literal wire string).
+        var arabicStatus = ProjectStatusText.From(PlainString.From("مفتوح"));
+        Assert.Equal(arabicStatus, JsonSerializer.Deserialize<ProjectStatusText>(JsonSerializer.Serialize(arabicStatus)));
+        Assert.Equal("مفتوح", arabicStatus.ToString());
+        var arabicType = ProjectTypeText.From(PlainString.From("عقد متجدد"));
+        Assert.Equal("عقد متجدد", arabicType.ToString());
+        Assert.Equal("3 أشهر", RenewalPeriodText.From(PlainString.From("3 أشهر")).ToString());
+        Assert.Equal("Yo G.", PersonName.From(PlainString.From("Yo G.")).ToString());
+
+        // Text brands are shape-only: digits and punctuation are legitimate budget/meta content.
+        AssertJsonRoundTrip(BudgetText.From(PlainString.From("$100.00 - $250.00")), "$100.00 - $250.00");
+        AssertJsonRoundTrip(BudgetText.From(PlainString.From("1370.047")), "1370.047");
+        Assert.Equal("مصر", ClientMetaText.From(PlainString.From("مصر")).ToString());
+        Assert.False(BudgetText.TryFrom(PlainString.From(new string('x', 121)), out _));
+        Assert.False(ProjectStatusText.TryFrom(PlainString.From(new string('x', 61)), out _));
+
+        // Whitespace is trimmed at creation, like every other scraped-text brand.
+        Assert.Equal("Open", ProjectStatusText.From(PlainString.From("  Open  ")).ToString());
+        Assert.Equal("Open", ProjectStatusText.From(PlainString.From("Open")).Primitive.Value);
+    }
 }

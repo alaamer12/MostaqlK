@@ -233,7 +233,7 @@ public static class DetailParser
         };
 
         var clientMeta = ExtractOwnerProfession(root) is { Length: > 0 } profession
-            ? ToNonEmpty(PlainString.From(profession))
+            ? ScrapedText.ClientMeta(PlainString.From(profession))
             : null;
 
         var attachmentCandidates = HtmlStructureEngine.ExtractAttachments(root, Profile, S);
@@ -262,9 +262,17 @@ public static class DetailParser
         // drifted — mark it Failed honestly instead of Enriched-with-nulls. Duration is
         // exempt only when the recurring-contract «يتجدد كل» label is present (that row
         // replaces مدة التنفيذ by site design); owner name counts as a required fact too.
-        bool HasResolved(FieldKey field) =>
-            fields.TryGetValue(field, out var res)
-            && res.Value is { } plain && !plain.IsNullOrWhiteSpace;
+        // Brand coercion is part of "resolved": a capture the Tier-2 brand refuses
+        // (e.g. a bare float latched as the status) is absent, not a contractual fact.
+        var budgetText = ScrapedText.Budget(fields.GetValueOrDefault(FieldKey.Budget)?.Value);
+        var projectStatusText = ScrapedText.ProjectStatus(fields.GetValueOrDefault(FieldKey.ProjectStatus)?.Value);
+        bool HasResolved(FieldKey field)
+        {
+            if (field == FieldKey.Budget) return budgetText is not null;
+            if (field == FieldKey.ProjectStatus) return projectStatusText is not null;
+            return fields.TryGetValue(field, out var res)
+                && res.Value is { } plain && !plain.IsNullOrWhiteSpace;
+        }
         var missingRequired = Profile.RequiredDetailFields
             .Where(f => !(f == FieldKey.Duration && LabelPresent(FieldKey.RenewalPeriod)))
             .Where(f => !HasResolved(f))
@@ -279,11 +287,11 @@ public static class DetailParser
             Title = ProjectTitle.From(PlainString.From(title)),
             Url = ProjectUrl.TryFrom(PlainString.From(canonicalUrl), out var parsedCanonicalUrl) ? parsedCanonicalUrl : default,
             Description = PlainString.From(description),
-            Budget = ToNonEmpty(fields.GetValueOrDefault(FieldKey.Budget)?.Value),
-            ProjectType = ToNonEmpty(fields.GetValueOrDefault(FieldKey.ProjectType)?.Value),
-            RenewalPeriod = ToNonEmpty(fields.GetValueOrDefault(FieldKey.RenewalPeriod)?.Value),
+            Budget = budgetText,
+            ProjectType = ScrapedText.ProjectType(fields.GetValueOrDefault(FieldKey.ProjectType)?.Value),
+            RenewalPeriod = ScrapedText.RenewalPeriod(fields.GetValueOrDefault(FieldKey.RenewalPeriod)?.Value),
             DeliveryDays = deliveryDays is > 0 ? DurationDays.From(PlainInt.From(deliveryDays.Value)) : null,
-            ProjectStatus = ToNonEmpty(fields.GetValueOrDefault(FieldKey.ProjectStatus)?.Value),
+            ProjectStatus = projectStatusText,
             ClientMeta = clientMeta,
             PublishTimeNumber = publishTimeNumber,
             PublishTimeText = publishedDateText ?? PlainString.Empty,

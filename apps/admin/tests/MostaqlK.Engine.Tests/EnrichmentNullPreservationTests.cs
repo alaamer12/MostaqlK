@@ -36,12 +36,12 @@ public sealed class EnrichmentNullPreservationTests
             Assert.True(stored.IsOk.Value);
             var details = Assert.IsType<ProjectDetails>(stored.Value);
 
-            Assert.Equal("$100.00 - $250.00", details.Budget?.Value);
+            Assert.Equal("$100.00 - $250.00", details.Budget?.Primitive.Value);
             Assert.Equal(30, details.DeliveryDays?.Primitive.Value);
-            Assert.Equal("Open", details.ProjectStatus?.Value);
-            Assert.Equal("fixed", details.ProjectType?.Value);
-            Assert.Equal("monthly", details.RenewalPeriod?.Value);
-            Assert.Equal("Executor Name", details.ExecutorName?.Value);
+            Assert.Equal("Open", details.ProjectStatus?.Primitive.Value);
+            Assert.Equal("fixed", details.ProjectType?.Primitive.Value);
+            Assert.Equal("monthly", details.RenewalPeriod?.Primitive.Value);
+            Assert.Equal("Executor Name", details.ExecutorName?.Primitive.Value);
             Assert.Equal(EnrichmentStatus.Failed, details.EnrichmentStatus);
             Assert.NotNull(details.EnrichedAt);
 
@@ -61,16 +61,16 @@ public sealed class EnrichmentNullPreservationTests
 
             // Third crawl: genuine new values still overwrite — COALESCE preserves, it does not freeze.
             var updated = FullDetails(enrichment: EnrichmentStatus.Enriched);
-            updated.Budget = NonEmptyString.From(PlainString.From("$500.00"));
-            updated.ProjectStatus = NonEmptyString.From(PlainString.From("Completed"));
+            updated.Budget = BudgetText.From(PlainString.From("$500.00"));
+            updated.ProjectStatus = ProjectStatusText.From(PlainString.From("Completed"));
             updated.DeliveryDays = null;
             Assert.True((await repository.UpsertDetailsAsync(updated)).IsOk.Value);
 
             var refreshed = await repository.GetDetailsAsync(Key);
             Assert.True(refreshed.IsOk.Value);
             var after = Assert.IsType<ProjectDetails>(refreshed.Value);
-            Assert.Equal("$500.00", after.Budget?.Value);
-            Assert.Equal("Completed", after.ProjectStatus?.Value);
+            Assert.Equal("$500.00", after.Budget?.Primitive.Value);
+            Assert.Equal("Completed", after.ProjectStatus?.Primitive.Value);
             Assert.Equal(30, after.DeliveryDays?.Primitive.Value);
         });
     }
@@ -127,7 +127,7 @@ public sealed class EnrichmentNullPreservationTests
             // the delivery-days requirement.
             var recurring = FullDetails(enrichment: EnrichmentStatus.Enriched);
             recurring.DeliveryDays = null;
-            recurring.RenewalPeriod = NonEmptyString.From(PlainString.From("monthly"));
+            recurring.RenewalPeriod = RenewalPeriodText.From(PlainString.From("monthly"));
             Assert.True((await repository.UpsertDetailsAsync(recurring)).IsOk.Value);
         });
     }
@@ -139,12 +139,12 @@ public sealed class EnrichmentNullPreservationTests
         Title = ProjectTitle.From(PlainString.From("Synthetic project")),
         Url = ProjectUrl.From(PlainString.From("https://mostaql.com/project/2001")),
         Description = PlainString.From("Real description"),
-        Budget = NonEmptyString.From(PlainString.From("$100.00 - $250.00")),
-        ProjectType = NonEmptyString.From(PlainString.From("fixed")),
-        RenewalPeriod = NonEmptyString.From(PlainString.From("monthly")),
+        Budget = BudgetText.From(PlainString.From("$100.00 - $250.00")),
+        ProjectType = ProjectTypeText.From(PlainString.From("fixed")),
+        RenewalPeriod = RenewalPeriodText.From(PlainString.From("monthly")),
         DeliveryDays = DurationDays.From(PlainInt.From(30)),
-        ProjectStatus = NonEmptyString.From(PlainString.From("Open")),
-        ExecutorName = NonEmptyString.From(PlainString.From("Executor Name")),
+        ProjectStatus = ProjectStatusText.From(PlainString.From("Open")),
+        ExecutorName = PersonName.From(PlainString.From("Executor Name")),
         ProposalCount = ProposalCount.From(PlainInt.From(7)),
         Owner = new Owner
         {

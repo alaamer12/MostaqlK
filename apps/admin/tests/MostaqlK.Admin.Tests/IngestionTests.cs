@@ -993,8 +993,8 @@ public sealed class IngestionTests
             Title = ProjectTitle.From(PlainString.From($"synthetic {id}")),
             Url = ProjectUrl.From(PlainString.From($"https://invalid.example/{source.ToString()}/{id}")),
             Description = PlainString.From(description),
-            ProjectStatus = NonEmptyString.From(PlainString.From("synthetic-open")),
-            Budget = NonEmptyString.From(PlainString.From("synthetic-budget")),
+            ProjectStatus = ProjectStatusText.From(PlainString.From("synthetic-open")),
+            Budget = BudgetText.From(PlainString.From("synthetic-budget")),
             DeliveryDays = DurationDays.From(PlainInt.From(7)),
             ProposalCount = ProposalCount.From(PlainInt.From(proposalCount)),
             Owner = new Owner

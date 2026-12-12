@@ -199,7 +199,7 @@ public static class NafezlyDetailParser
         // ---- owner (poster): app-gated, so read the owner anchor text + avatar directly. ----
         var owner = ExtractOwner(root);
         var clientMeta = ExtractOwnerCountry(root) is { Length: > 0 } country
-            ? ToNonEmpty(PlainString.From(country))
+            ? ScrapedText.ClientMeta(PlainString.From(country))
             : null;
 
         // ---- executor (منفذ المشروع): present only on awarded projects; the name is the
@@ -215,9 +215,17 @@ public static class NafezlyDetailParser
         // page that yields a title but misses a contractual fact is gated/app-shell or
         // drifted — Failed honestly, never Enriched-with-nulls and never retried into a
         // poisoned queue (returned as Ok so the summary is stored with the honest state).
-        bool HasResolved(FieldKey field) =>
-            fields.TryGetValue(field, out var res)
-            && res.Value is { } plain && !plain.IsNullOrWhiteSpace;
+        // Brand coercion is part of "resolved": a capture the Tier-2 brand refuses
+        // (e.g. a bare float latched as the status) is absent, not a contractual fact.
+        var budgetText = ScrapedText.Budget(budget);
+        var projectStatusText = ScrapedText.ProjectStatus(projectStatus);
+        bool HasResolved(FieldKey field)
+        {
+            if (field == FieldKey.Budget) return budgetText is not null;
+            if (field == FieldKey.ProjectStatus) return projectStatusText is not null;
+            return fields.TryGetValue(field, out var res)
+                && res.Value is { } plain && !plain.IsNullOrWhiteSpace;
+        }
         var missingRequired = Profile.RequiredDetailFields
             .Where(f => !HasResolved(f))
             .ToList();
@@ -232,9 +240,9 @@ public static class NafezlyDetailParser
             Title = ProjectTitle.From(PlainString.From(title)),
             Url = default,
             Description = PlainString.From(description),
-            Budget = ToNonEmpty(budget),
+            Budget = budgetText,
             DeliveryDays = deliveryDays is > 0 ? DurationDays.From(PlainInt.From(deliveryDays.Value)) : null,
-            ProjectStatus = ToNonEmpty(projectStatus),
+            ProjectStatus = projectStatusText,
             ClientMeta = clientMeta,
             PublishTimeNumber = publishNumber,
             PublishTimeText = PlainString.From(publishedText),
@@ -242,7 +250,7 @@ public static class NafezlyDetailParser
             ProposalCountText = PlainString.From(proposalText),
             Skills = skills,
             Owner = owner,
-            ExecutorName = executorName is not null && NonEmptyString.TryFrom(PlainString.From(executorName), out var exec) ? exec : null,
+            ExecutorName = ScrapedText.Person(PlainString.From(executorName)),
             Attachments = attachments,
             Bidders = [.. bidders],
             EnrichmentStatus = status,

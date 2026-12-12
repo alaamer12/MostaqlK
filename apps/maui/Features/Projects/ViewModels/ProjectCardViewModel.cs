@@ -194,7 +194,7 @@ public sealed partial class ProjectCardViewModel : ObservableObject
     /// fields arrive in v3); "—" when no descriptor is resolvable.
     /// </summary>
     public string ClientMeta => Project.ClientMeta is { } meta
-        ? meta.Value
+        ? meta.Primitive.Value
         : Descriptor?.OwnerFallbackMeta?.Value ?? "—";
 
     /// <summary>
@@ -214,7 +214,7 @@ public sealed partial class ProjectCardViewModel : ObservableObject
     /// whose listing carries no state render no status block at all — never a placeholder, never a
     /// source-id check.
     /// </summary>
-    public string? StatusText => Project.ProjectStatus is { } status ? status.Value.Trim() : null;
+    public string? StatusText => Project.ProjectStatus is { } status ? status.Primitive.Value.Trim() : null;
 
     public bool HasStatusText => StatusText is not null;
 
