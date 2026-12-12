@@ -66,6 +66,11 @@ public sealed record FieldProfileTable(IReadOnlyList<FieldProfileEntry> Entries)
 /// (was ListingParser.LooksLikeProposalCount).</param>
 /// <param name="RelativeTimeWords">Words marking a published-relative-time text on a
 /// listing row (was the inline since/hour/day/moment Contains checks in ListingParser).</param>
+/// <param name="RequiredDetailFields">Field keys the site's detail card contractually renders —
+/// a successful fetch whose parse leaves one of these unresolved marks the enrichment
+/// <c>Failed</c> instead of <c>Enriched</c>-with-nulls. Fields legitimately absent on some
+/// project kinds (e.g. mostaql duration on recurring contracts) stay out of this list; the
+/// module's parser applies any conditional exemption.</param>
 public sealed record ParseProfile(
     IReadOnlyList<NonEmptyString> KnownLabels,
     FieldProfileTable FieldProfiles,
@@ -81,7 +86,8 @@ public sealed record ParseProfile(
     PlainString OwnerLabel,
     PlainString ProposalCountSuffix,
     IReadOnlyList<NonEmptyString> ProposalWords,
-    IReadOnlyList<NonEmptyString> RelativeTimeWords)
+    IReadOnlyList<NonEmptyString> RelativeTimeWords,
+    IReadOnlyList<FieldKey> RequiredDetailFields)
 {
     /// <summary>
     /// An all-empty profile for non-parsing consumers (test stubs, placeholder descriptors).
@@ -102,5 +108,6 @@ public sealed record ParseProfile(
         OwnerLabel: PlainString.Empty,
         ProposalCountSuffix: PlainString.Empty,
         ProposalWords: [],
-        RelativeTimeWords: []);
+        RelativeTimeWords: [],
+        RequiredDetailFields: []);
 }

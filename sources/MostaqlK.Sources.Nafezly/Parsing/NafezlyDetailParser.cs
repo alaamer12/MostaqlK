@@ -109,6 +109,18 @@ public static class NafezlyDetailParser
                 }
             }
 
+            // Contractual fields (budget/status/duration) demand anchored provenance: a bare
+            // inference hit can latch onto lookalike numbers elsewhere on the page (a related
+            // service price, a bid amount, a rating) and fabricate a "budget". Treat an
+            // inference-only resolution of a required field as absent so the contract gate
+            // below marks the page Failed honestly instead of storing a guess.
+            if (source == ExtractionPath.Inference && Profile.RequiredDetailFields.Contains(field))
+            {
+                value = null;
+                source = ExtractionPath.Unknown;
+                confidence = 0.0;
+            }
+
             if (IsPlaceholder(value))
             {
                 value = null;
@@ -195,12 +207,20 @@ public static class NafezlyDetailParser
         // Attachments are ABSENT for anonymous nafezly (capture-manifest §1.11) → empty, never guessed.
         var attachments = new List<Asset>();
 
-        // EnrichmentStatus: a page that yielded a title but none of the core card facts (a
-        // session/app-gated or error page) degrades to summary-only + Failed — surfaced honestly and
-        // never retried into a poisoned queue (the module's enrichment returns this as Ok so the
-        // worker stores the summary and moves on). Otherwise Enriched.
-        var hasAnyCoreFact = budget is not null || projectStatus is not null || proposalNum > 0 || deliveryDays is not null;
-        var status = hasAnyCoreFact ? EnrichmentStatus.Enriched : EnrichmentStatus.Failed;
+        // Contract gate: بطاقة المشروع + JSON-LD JobPosting always carry status, budget and
+        // duration on every nafezly project, and the owner anchor always carries a name. A
+        // page that yields a title but misses a contractual fact is gated/app-shell or
+        // drifted — Failed honestly, never Enriched-with-nulls and never retried into a
+        // poisoned queue (returned as Ok so the summary is stored with the honest state).
+        bool HasResolved(FieldKey field) =>
+            fields.TryGetValue(field, out var res)
+            && res.Value is { } plain && !plain.IsNullOrWhiteSpace;
+        var missingRequired = Profile.RequiredDetailFields
+            .Where(f => !HasResolved(f))
+            .ToList();
+        var status = missingRequired.Count == 0 && !owner.Name.IsNullOrWhiteSpace
+            ? EnrichmentStatus.Enriched
+            : EnrichmentStatus.Failed;
         var now = UtcTimestamp.Now();
 
         return new ProjectDetails

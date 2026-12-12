@@ -283,7 +283,8 @@ public sealed class Program
         builder.Services.AddMudServices();
         builder.Services.AddHealthChecks()
             .AddCheck("admin-live", () => HealthCheckResult.Healthy())
-            .AddCheck<AdminDatabaseHealthCheck>("admin-ready");
+            .AddCheck<AdminDatabaseHealthCheck>("admin-ready")
+            .AddCheck<EnrichmentBacklogHealthCheck>("enrichment-backlog");
 
         var app = builder.Build();
         app.Logger.LogInformation("Admin host built; initializing source readiness.");
@@ -316,6 +317,7 @@ public sealed class Program
             app.Logger.LogWarning("Administrator bootstrap is not configured; starting in health-only mode.");
             app.UseForwardedHeaders();
             app.MapHealthChecks("/health/live", new HealthCheckOptions { Predicate = registration => registration.Name == "admin-live" });
+            app.MapHealthChecks("/health/enrichment", new HealthCheckOptions { Predicate = registration => registration.Name == "enrichment-backlog" });
             app.MapGet("/health/ready", () => Results.StatusCode(StatusCodes.Status503ServiceUnavailable));
             await app.RunAsync();
             return;
@@ -355,6 +357,7 @@ public sealed class Program
         app.MapAdminAnalyticsEndpoints();
         app.MapHealthChecks("/health/live", new HealthCheckOptions { Predicate = registration => registration.Name == "admin-live" });
         app.MapHealthChecks("/health/ready", new HealthCheckOptions { Predicate = registration => registration.Name == "admin-ready" });
+        app.MapHealthChecks("/health/enrichment", new HealthCheckOptions { Predicate = registration => registration.Name == "enrichment-backlog" });
         app.MapHangfireDashboard("/admin/hangfire", new DashboardOptions
         {
             Authorization = [new AdministratorDashboardAuthorizationFilter()],

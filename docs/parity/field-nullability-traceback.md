@@ -140,8 +140,8 @@ and the parity audit was the first thing to surface the 0% fill rates.
 | `publish_time_number` / `publish_time_text` | listing always shows relative time | must-never-be-null post-discovery |
 | `proposal_count` / `proposal_count_text` | listing always shows count | must-never-be-null post-discovery |
 | `description` | listing/detail always carry it | must-never-be-null post-discovery (empty-string guard exists) |
-| `budget` | «الميزانية»/range row always on detail page (both sites) | **must-never-be-null post-enrichment — currently unprotected** |
-| `project_status` | «حالة المشروع» row always on detail page | **must-never-be-null post-enrichment — currently unprotected** |
+| `budget` | «الميزانية»/range row always on detail page (both sites) | **must-never-be-null post-enrichment — enforced by RequiredDetailFields gate (1.0.6)** |
+| `project_status` | «حالة المشروع» row always on detail page | **must-never-be-null post-enrichment — enforced by RequiredDetailFields gate (1.0.6)** |
 | `delivery_days` | present EXCEPT mostaql recurring contracts («يتجدد كل» replaces it) | legitimately-nullable, conditional on `project_type`/`renewal_period` |
 | `project_type`, `renewal_period` | conditional rows by project kind | legitimately-nullable |
 | `executor_name` | only on awarded nafezly projects | legitimately-nullable |
@@ -153,7 +153,7 @@ and the parity audit was the first thing to surface the 0% fill rates.
 
 ---
 
-## 4. The four NULL-entry mechanisms found
+## 4. The five NULL-entry mechanisms found
 
 1. **Phase-1 insert** — discovery writes NULLs by design (protected by COALESCE on re-write).
 2. **Parser silent-null** — any resolution failure yields NULL with no rejection; Mostaql marks
@@ -163,19 +163,45 @@ and the parity audit was the first thing to surface the 0% fill rates.
 4. **Policy gap** — `NeedsSessionForFullEnrichment` was enforced as "all-or-nothing": no
    session → zero enrichment, including fields that are public. (Fixed in 1.0.5 for the
    access gate; the *detection* gap remains — see below.)
+5. **Inference fabrication (found during the 1.0.6 fix, worse than NULL)** — the
+   structural→sanity→`FieldInferenceEngine` fallback had **no confidence floor and no
+   provenance restriction**: every field always received *some* inference winner. Verified
+   live on fixtures: removing the «الميزانية» row still produced `budget='5.0'` at confidence
+   0.04 (a rating mis-latch) on mostaql and `budget='25$'` at confidence **0.94** on nafezly
+   (a *related-service card* price in the sidebar — high confidence, wrong fact). A guessed
+   budget is more dangerous than a NULL one: it flows into economics/band capabilities as
+   if it were real.
 
-## 5. What would actually prevent recurrence
+## 5. What prevents recurrence — implemented in 1.0.6
 
-- **Post-parse completeness check** in the enrichment path: for sources whose detail page
-  contract guarantees a field (mostaql/nafezly `budget`, `project_status`, `client_name`),
-  a NULL after successful fetch+parse should mark the item `Failed`/retryable or record a
-  `field_drift_events` row — not silently persist NULL under `Enriched`.
-- **Extend Nafezly's `hasAnyCoreFact` idea into a per-field required-set** driven by
-  `ParseProfile`/`SourceCapabilities`, so each source declares which fields are contractual.
-- **COALESCE-guard the details upsert** for `budget`, `delivery_days`, `project_type`,
-  `renewal_period`, `executor_name`, `owner_id` the same way `project_status` already is on
-  the admin path — and reconcile the desktop `OverwriteStatus` default.
-- **Alerting**: enrichment backlog age / Pending-count thresholds surfaced in admin (the
-  audit caught this; nothing in the app did).
-- `delivery_days` stays nullable but should be validated as a *pair*: NULL is only coherent
-  when `project_type` indicates a recurring contract.
+- **`ParseProfile.RequiredDetailFields`** (`capabilities/.../Parsing/ParseProfile.cs:69-90`):
+  each source declares the fields its detail card contractually renders — mostaql
+  `[budget, project_status, duration]`, nafezly `[project_status, budget, duration]`.
+- **Contract gate in both parsers** (`DetailParser.cs`, `NafezlyDetailParser.cs`): unresolved
+  required field or blank owner name ⇒ `EnrichmentStatus.Failed` with `EnrichedAt = null`,
+  never Enriched-with-nulls. Mostaql exempts `duration` when the «يتجدد كل» renewal label is
+  present (recurring contracts have no «مدة التنفيذ» row by site design).
+- **Anchored-provenance rule**: an `ExtractionPath.Inference`-sourced resolution of a
+  required field is downgraded to absent before the gate runs — inference remains available
+  for optional fields (rename/drift recovery) but can never satisfy the contract. This kills
+  mechanism 5 for contractual fields.
+- **COALESCE-guarded details upsert** (`ProjectRepository.UpsertDetailsAsync`): `budget`,
+  `project_type`, `renewal_period`, `delivery_days`, `executor_name`, `owner_id` now keep the
+  stored value when the new parse yields NULL; `client_name` keeps it on empty/NULL. A
+  degraded re-parse can no longer erase known-good data (mechanism 3). `enriched_at` keeps the
+  last success timestamp via COALESCE.
+- **`EnrichmentBacklogHealthCheck`** (admin `/health`): degrades when `enrichment` work items
+  sit `pending`/`retryable` > 30 min — surfaces the silent-backlog failure mode that hid the
+  whole 1.0.5 incident (mechanism 4's detection gap).
+
+### Still open
+
+- **Desktop `OverwriteStatus` default** (`EnrichmentWorker.cs`): the MAUI path can still
+  overwrite a known `project_status` with NULL on re-enrichment — reconcile with the admin
+  `PreserveExistingStatus` policy.
+- **`client_meta`** stays 0% on both platforms (mostaql owner job title = parser gap O-4;
+  nafezly owner country = suspected markup drift) — should-be-filled, not yet contractual.
+- **Global inference confidence floor**: optional fields can still receive low-confidence
+  guesses (mechanism 5 persists outside `RequiredDetailFields`). A floor in
+  `FieldInferenceEngine.ResolveFields` would fix it repo-wide but needs drift-recovery
+  testing first — deferred deliberately.

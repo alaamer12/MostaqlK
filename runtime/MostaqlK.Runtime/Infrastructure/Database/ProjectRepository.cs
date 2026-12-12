@@ -188,7 +188,7 @@ public sealed class ProjectRepository : IProjectRepository
 
     [ErrorOutcome(ErrorOutcome.Handled, Label = "Query failure surfaced as Result<PlainBool>.Err")]
     public Task<Result<PlainBool>> UpsertDetailsAsync(ProjectDetails details, CancellationToken cancellationToken = default) =>
-        UpsertDetailsAsync(details, ProjectDetailsWritePolicy.OverwriteStatus, context: null, cancellationToken);
+        UpsertDetailsAsync(details, ProjectDetailsWritePolicy.PreserveExistingStatus, context: null, cancellationToken);
 
     [ErrorOutcome(ErrorOutcome.Handled, Label = "Query failure surfaced as Result<PlainBool>.Err")]
     public async Task<Result<PlainBool>> UpsertDetailsAsync(
@@ -240,7 +240,14 @@ public sealed class ProjectRepository : IProjectRepository
                     ON CONFLICT(source_id, site_project_id) DO UPDATE SET
                         title = excluded.title,
                         url = excluded.url,
-                        client_name = excluded.client_name,
+                        -- A degraded re-parse must never erase known-good data: empty client
+                        -- names and NULL detail fields keep the stored value (same rule the
+                        -- summary upsert already applies via COALESCE).
+                        client_name = CASE
+                            WHEN excluded.client_name IS NULL OR excluded.client_name = ''
+                            THEN projects.client_name
+                            ELSE excluded.client_name
+                        END,
                         publish_time_number = CASE
                             WHEN excluded.publish_time_number = 0
                             THEN projects.publish_time_number
@@ -264,18 +271,21 @@ public sealed class ProjectRepository : IProjectRepository
                             THEN projects.proposal_count_text
                             ELSE excluded.proposal_count_text
                         END,
-                        description = excluded.description,
-                        budget = excluded.budget,
-                        project_type = excluded.project_type,
-                        renewal_period = excluded.renewal_period,
-                        delivery_days = excluded.delivery_days,
+                        description = CASE
+                            WHEN excluded.description = '' THEN projects.description
+                            ELSE excluded.description
+                        END,
+                        budget = COALESCE(excluded.budget, projects.budget),
+                        project_type = COALESCE(excluded.project_type, projects.project_type),
+                        renewal_period = COALESCE(excluded.renewal_period, projects.renewal_period),
+                        delivery_days = COALESCE(excluded.delivery_days, projects.delivery_days),
                         project_status = {statusConflictExpression},
-                        executor_name = excluded.executor_name,
-                        owner_id = excluded.owner_id,
+                        executor_name = COALESCE(excluded.executor_name, projects.executor_name),
+                        owner_id = COALESCE(excluded.owner_id, projects.owner_id),
                         enrichment_status = excluded.enrichment_status,
                         enrichment_error = NULL,
                         enrichment_error_at = NULL,
-                        enriched_at = excluded.enriched_at;
+                        enriched_at = COALESCE(excluded.enriched_at, projects.enriched_at);
                     """;
                 upsertCommand.Parameters.AddWithValue("@project_id", internalId);
                 upsertCommand.Parameters.AddWithValue("@source_id", details.Source.ToString());

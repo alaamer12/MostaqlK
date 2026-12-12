@@ -124,6 +124,7 @@ public static class Program
         Run(nameof(TestNafezlyDetailExtra56573), TestNafezlyDetailExtra56573);
         Run(nameof(TestNafezlyNullableAbsentFields), TestNafezlyNullableAbsentFields);
         Run(nameof(TestNafezlyDegenerateInputs), TestNafezlyDegenerateInputs);
+        Run(nameof(TestEnrichmentContractGate), TestEnrichmentContractGate);
         Run(nameof(TestNafezlyContributionRegistry), TestNafezlyContributionRegistry);
 
         // B4 — executor extraction + schema-driven details composition (contract §1/§7 UI-read gates).
@@ -356,9 +357,14 @@ public static class Program
         Check("title falls back to <title> when the page has no h1",
             details.Title.Primitive.Value == "مشروع جديد بتصميم مختلف تماما", details.Title.Primitive.Value);
 
-        var duration = details.FieldProvenance.GetValueOrDefault(FieldKey.Duration)?.Value?.Value;
-        Check("duration inferred from split characters + 'يوما' unit",
-            duration is not null && duration.Contains("11", StringComparison.Ordinal), duration);
+        // Duration is a contractual (RequiredDetailFields) key: bare inference can latch onto
+        // lookalike numbers, so an inference-only resolution is downgraded to absent — the
+        // honest outcome on a page with no anchored duration label. Optional fields like
+        // hire_rate still accept inference (asserted below).
+        var duration = details.FieldProvenance.GetValueOrDefault(FieldKey.Duration);
+        Check("required field duration rejects inference-only resolution",
+            duration?.Value is null || duration.Source != ExtractionPath.Inference,
+            $"{duration?.Source} '{duration?.Value?.Value}'");
 
         var hireRate = details.FieldProvenance.GetValueOrDefault(FieldKey.HireRate)?.Value?.Value;
         Check("hire rate inferred from the '%'-adjacent 30, not the contextless one",
@@ -1152,6 +1158,65 @@ public static class Program
         Check("nafezly non-listing page throws", ThrowsNafezly(() => NafezlyListingParser.Parse(PlainString.From("<html><body><p>لا مشاريع</p></body></html>"))));
         Check("nafezly listing empty html throws", ThrowsNafezly(() => NafezlyListingParser.Parse(PlainString.From(string.Empty))));
     }
+
+    /// <summary>
+    /// Required-field contract gate: a detail page that yields a title but loses a contractual
+    /// card row (budget/status/duration) is gated or drifted — it must surface EnrichmentStatus.Failed,
+    /// never Enriched-with-nulls. Recurring contracts are exempt from duration by site design.
+    /// </summary>
+    private static void TestEnrichmentContractGate()
+    {
+        // --- Mostaql: intact fixture stays Enriched; budget row removed -> Failed. ---
+        var goodMostaql = DetailParser.Parse(
+            SiteProjectId.From(PlainLong.From(1271465)),
+            PlainString.From(LoadMostaqlFixture("detail_anon_1271465.html")));
+        Check("mostaql intact page is Enriched", goodMostaql.EnrichmentStatus == EnrichmentStatus.Enriched,
+            goodMostaql.EnrichmentStatus.ToString());
+
+        var noBudgetMostaql = Regex.Replace(
+            LoadMostaqlFixture("detail_anon_1271465.html"),
+            @"<div\s+class=""meta-row[^""]*"">\s*<div class=""meta-label""[^>]*>\s*الميزانية\s*</div>.*?</div>\s*</div>",
+            string.Empty,
+            RegexOptions.Singleline);
+        Check("mostaql fixture actually lost the budget row", !noBudgetMostaql.Contains("الميزانية"));
+        var gatedMostaql = DetailParser.Parse(SiteProjectId.From(PlainLong.From(1271465)), PlainString.From(noBudgetMostaql));
+        Check("mostaql page missing budget is Failed, not Enriched-with-nulls",
+            gatedMostaql.EnrichmentStatus == EnrichmentStatus.Failed,
+            $"{gatedMostaql.EnrichmentStatus} budget={gatedMostaql.Budget?.Value} prov={Prov(gatedMostaql, FieldKey.Budget)}");
+        Check("gated mostaql page keeps enriched_at empty", gatedMostaql.EnrichedAt is null, $"{gatedMostaql.EnrichedAt}");
+
+        // Recurring contract: «يتجدد كل» replaces «مدة التنفيذ», so null delivery days is legal.
+        var recurring = DetailParser.Parse(
+            SiteProjectId.From(PlainLong.From(1297604)),
+            PlainString.From(LoadMostaqlFixture("detail_recurring_contract.html")));
+        Check("mostaql recurring contract stays Enriched without duration",
+            recurring.EnrichmentStatus == EnrichmentStatus.Enriched && recurring.DeliveryDays is null,
+            $"{recurring.EnrichmentStatus} days={recurring.DeliveryDays}");
+
+        // --- Nafezly: intact fixture stays Enriched; budget row removed -> Failed. ---
+        var goodNafezly = NafezlyDetailParser.Parse(
+            SiteProjectId.From(PlainLong.From(56540)),
+            PlainString.From(LoadNafezlyFixture("detail-open.html")));
+        Check("nafezly intact page is Enriched", goodNafezly.EnrichmentStatus == EnrichmentStatus.Enriched,
+            goodNafezly.EnrichmentStatus.ToString());
+
+        var noBudgetNafezly = Regex.Replace(
+            LoadNafezlyFixture("detail-open.html"),
+            @"<div class=""col-6 col-md-7 col-lg-6 col-xl-5 text-right\s+p-1""[^>]*>\s*الميزانية\s*</div>\s*<div class=""col-6 col-md-5 col-lg-6 col-xl-7 px-0 text-right p-1 font-1""[^>]*>.*?</div>",
+            string.Empty,
+            RegexOptions.Singleline);
+        Check("nafezly fixture actually lost the budget row", !noBudgetNafezly.Contains("الميزانية"));
+        var gatedNafezly = NafezlyDetailParser.Parse(SiteProjectId.From(PlainLong.From(56540)), PlainString.From(noBudgetNafezly));
+        Check("nafezly page missing budget is Failed, not Enriched-with-nulls",
+            gatedNafezly.EnrichmentStatus == EnrichmentStatus.Failed,
+            $"{gatedNafezly.EnrichmentStatus} budget={gatedNafezly.Budget?.Value} prov={Prov(gatedNafezly, FieldKey.Budget)}");
+        Check("gated nafezly page keeps enriched_at empty", gatedNafezly.EnrichedAt is null, $"{gatedNafezly.EnrichedAt}");
+    }
+
+    private static string Prov(ProjectDetails d, FieldKey field) =>
+        d.FieldProvenance.TryGetValue(field, out var r)
+            ? $"{r.Source}/{r.Confidence.Value:F2} '{r.Value?.Value}'"
+            : "none";
 
     /// <summary>
     /// v4 R2.2 / plan §3: the profile page is the FIRST real consumer of <c>ISourcePageContribution</c>

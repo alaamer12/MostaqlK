@@ -319,5 +319,9 @@ public static class MostaqlParseProfile
         OwnerLabel: P("صاحب المشروع"),
         ProposalCountSuffix: P(" عروض"),
         ProposalWords: NL("عرض", "عروض"),
-        RelativeTimeWords: NL("منذ", "ساعة", "يوم", "لحظات"));
+        RelativeTimeWords: NL("منذ", "ساعة", "يوم", "لحظات"),
+        // The detail card contractually renders «الميزانية», «حالة المشروع», and «مدة التنفيذ»
+        // — the last only on one-off projects (recurring contracts show «يتجدد كل» instead;
+        // DetailParser exempts Duration when that label is present).
+        RequiredDetailFields: [F("budget"), F("project_status"), F("duration")]);
 }
