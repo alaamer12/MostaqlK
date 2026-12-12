@@ -195,13 +195,12 @@ public sealed class ProjectRepository : IProjectRepository
 
     [ErrorOutcome(ErrorOutcome.Handled, Label = "Query failure surfaced as Result<PlainBool>.Err")]
     public Task<Result<PlainBool>> UpsertDetailsAsync(ProjectDetails details, CancellationToken cancellationToken = default) =>
-        UpsertDetailsAsync(details, ProjectDetailsWritePolicy.PreserveExistingStatus, context: null, cancellationToken);
+        UpsertDetailsAsync(details, context: null, cancellationToken);
 
     [ErrorOutcome(ErrorOutcome.Handled, Label = "Query failure surfaced as Result<PlainBool>.Err")]
     public async Task<Result<PlainBool>> UpsertDetailsAsync(
         ProjectDetails details,
-        ProjectDetailsWritePolicy policy,
-        DbWriteContext? context = null,
+        DbWriteContext? context,
         CancellationToken cancellationToken = default)
     {
         try
@@ -217,13 +216,6 @@ public sealed class ProjectRepository : IProjectRepository
                 ? null
                 : InternalId(new SourceProjectId(details.Owner.Source, SiteProjectId.From(details.Owner.OwnerId.Primitive)));
 
-            string statusConflictExpression = policy switch
-            {
-                ProjectDetailsWritePolicy.OverwriteStatus => "excluded.project_status",
-                ProjectDetailsWritePolicy.PreserveExistingStatus => "COALESCE(excluded.project_status, projects.project_status)",
-                _ => throw new ArgumentOutOfRangeException(nameof(policy), policy, null),
-            };
-
             // The one exception to the write-once policy: completing a previously
             // "Pending" row with the enriched fields fetched from the detail page.
             // Fields not yet known at discovery time (description/budget/etc.) are
@@ -231,7 +223,7 @@ public sealed class ProjectRepository : IProjectRepository
             using (var upsertCommand = connection.CreateCommand())
             {
                 upsertCommand.Transaction = transaction;
-                upsertCommand.CommandText = $"""
+                upsertCommand.CommandText = """
                     INSERT INTO projects
                         (project_id, source_id, site_project_id, title, url, client_name, client_meta,
                          publish_time_number, publish_time_text,
@@ -287,7 +279,7 @@ public sealed class ProjectRepository : IProjectRepository
                         project_type = COALESCE(excluded.project_type, projects.project_type),
                         renewal_period = COALESCE(excluded.renewal_period, projects.renewal_period),
                         delivery_days = COALESCE(excluded.delivery_days, projects.delivery_days),
-                        project_status = {statusConflictExpression},
+                        project_status = COALESCE(excluded.project_status, projects.project_status),
                         executor_name = COALESCE(excluded.executor_name, projects.executor_name),
                         owner_id = COALESCE(excluded.owner_id, projects.owner_id),
                         enrichment_status = excluded.enrichment_status,

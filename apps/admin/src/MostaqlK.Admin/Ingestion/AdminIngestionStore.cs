@@ -1446,7 +1446,6 @@ public sealed class AdminIngestionStore
     {
         var result = await _projects.UpsertDetailsAsync(
             details,
-            ProjectDetailsWritePolicy.PreserveExistingStatus,
             writeContext,
             cancellationToken);
         EnsureOk(result);

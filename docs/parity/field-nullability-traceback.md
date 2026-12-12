@@ -7,6 +7,10 @@ This document traces every layer that lets a business-essential field be NULL, r
 the incident that produced the observed NULLs, and classifies every `projects` column by
 whether NULL is ever legitimate.
 
+> **Reading note:** sections 1–4 describe the code **as it was before the 1.0.6 hardening**
+> (present-tense statements like "is set unconditionally" refer to that pre-fix state).
+> Section 5 lists what was implemented; the "Still open" subsection lists what remains.
+
 ---
 
 ## 1. The three-layer answer (why NULL is *possible* at all)
@@ -108,8 +112,10 @@ budget AND status still passes as Enriched.
   `AdminIngestionStore.cs:1449` and the convenience overload used by the desktop
   `EnrichmentWorker.cs:264` (`ProjectRepository.cs:190-191`) both resolve to
   `PreserveExistingStatus` (`COALESCE(excluded.project_status, projects.project_status)`,
-  `:216`). `ProjectDetailsWritePolicy.OverwriteStatus` exists in the enum but has **no
-  callers** — verified by repo-wide search.
+  `:216`). `ProjectDetailsWritePolicy.OverwriteStatus` existed in the enum with **no
+  callers** — verified by repo-wide search — and has since been **removed entirely**
+  (1.0.6): `project_status` is now unconditionally `COALESCE(incoming, stored)` on every
+  details upsert, so no caller can ever opt into erasing a known status with NULL.
 
 ### Layer 5 — The incident (how NULLs actually shipped)
 
@@ -194,6 +200,14 @@ and the parity audit was the first thing to surface the 0% fill rates.
 - **`EnrichmentBacklogHealthCheck`** (admin `/health`): degrades when `enrichment` work items
   sit `pending`/`retryable` > 30 min — surfaces the silent-backlog failure mode that hid the
   whole 1.0.5 incident (mechanism 4's detection gap).
+- **`ProjectDetailsWritePolicy` removed**: `OverwriteStatus` was an unused enum member whose
+  only effect was allowing `project_status = NULL` to erase a known value. The details upsert
+  now always writes `COALESCE(incoming, stored)` — the footgun no longer exists.
+- **Desktop failure stamping**: `EnrichmentWorker` now calls `MarkEnrichmentFailedAsync`
+  with `ENRICH-003` (DetailsIncomplete, terminal) when the parser returns
+  `EnrichmentStatus.Failed` — previously the upsert wrote `Failed` while clearing
+  `enrichment_error`/`enrichment_error_at`, leaving an undiagnosable Failed row. This mirrors
+  the admin commit path's `INGEST-ENRICH-002` stamping.
 
 ### Still open
 
@@ -211,4 +225,5 @@ and the parity audit was the first thing to surface the 0% fill rates.
 - **Failed-enrichment recovery**: a terminal parse `Failed` only re-queues when discovery
   sees the project as new/reopened, or when a lifecycle recheck refetches the page. Projects
   already `Settled` with a Failed enrichment stay Failed until manually re-queued — there is
-  no admin retry action yet.
+  no admin retry action yet (desktop stamps `ENRICH-003`, admin stamps `INGEST-ENRICH-002`,
+  so Failed rows are at least diagnosable on both paths).

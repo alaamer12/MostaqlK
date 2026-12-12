@@ -268,6 +268,24 @@ public sealed class EnrichmentWorker
                 return new(false, upsertResult.Error);
             }
             InteractionLogger.Mark(PlainString.From("EnrichmentWorker.UpsertSuccess"), PlainString.From("D"), new { projectId });
+
+            // The parser's required-field contract can reject a reachable page
+            // (EnrichmentStatus.Failed): UpsertDetailsAsync stores that status honestly but
+            // clears the diagnostic columns, so stamp the terminal error here — same
+            // DetailsIncomplete semantics the admin commit path applies.
+            if (details.EnrichmentStatus == EnrichmentStatus.Failed)
+            {
+                var marked = await _projectRepository.MarkEnrichmentFailedAsync(
+                    projectId,
+                    EnrichErrors.DetailsIncomplete(projectId),
+                    FailureDisposition.Terminal,
+                    cancellationToken: cancellationToken);
+                if (marked.IsError.Value)
+                {
+                    InteractionLogger.Failure(PlainString.From("EnrichmentWorker.MarkEnrichmentFailed"), marked.Error, new { projectId });
+                }
+            }
+
             await PersistBiddersAsync(details, projectId, cancellationToken);
         }
         catch (OperationCanceledException)

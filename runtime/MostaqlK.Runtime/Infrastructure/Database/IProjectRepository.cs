@@ -26,10 +26,14 @@ public interface IProjectRepository
 
     public Task<Result<PlainBool>> UpsertDetailsAsync(ProjectDetails details, CancellationToken cancellationToken = default);
 
+    /// <summary>
+    /// Details upsert participating in the caller's transaction. <c>project_status</c> is always
+    /// reconciled as <c>COALESCE(incoming, stored)</c> — a degraded re-parse can never erase a
+    /// known status, so no write-policy switch exists.
+    /// </summary>
     public Task<Result<PlainBool>> UpsertDetailsAsync(
         ProjectDetails details,
-        ProjectDetailsWritePolicy policy,
-        DbWriteContext? context = null,
+        DbWriteContext? context,
         CancellationToken cancellationToken = default);
 
     public Task<Result<PlainBool>> MarkEnrichmentFailedAsync(

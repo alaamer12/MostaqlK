@@ -488,24 +488,34 @@ public static class NafezlyDetailParser
 
     /// <summary>
     /// The owner's country — the text beside the fa-map-marker-alt icon in the owner person
-    /// block («مصر» under «صاحب المشروع»; capture-manifest §1.9 person sub-lines). Climbing
-    /// from the owner anchor, the nearest ancestor carrying the marker wins, so the executor
-    /// block's own sub-lines can never be picked up. Null when the line is absent.
+    /// block («مصر» under «صاحب المشروع»; capture-manifest §1.9 person sub-lines). The search
+    /// is scoped to the person-row block that follows the «صاحب المشروع» label and contains
+    /// the owner anchors — the same shape <see cref="ExtractExecutorName"/> uses for
+    /// «منفذ المشروع» — so the executor's own country line can never leak into client_meta.
+    /// Null when the label, row, or marker line is absent.
     /// </summary>
     private static string? ExtractOwnerCountry(HtmlNode root)
     {
-        var ownerAnchor = root.SelectSingleNode("//a[contains(@class, 'js-profile-app-gate')][@data-profile-role='owner']")
-                          ?? root.SelectSingleNode("//a[@data-profile-role='owner']");
-        if (ownerAnchor is null)
+        foreach (var label in HtmlStructureEngine.FindLabelElements(root, PlainString.From("صاحب المشروع")))
         {
-            return null;
-        }
-
-        for (var node = ownerAnchor.ParentNode; node is not null; node = node.ParentNode)
-        {
-            var marker = node.SelectSingleNode(".//span[contains(@class,'fa-map-marker-alt')]");
-            if (marker?.ParentNode is { } wrapper)
+            var sibling = label.ParentNode?.NextSibling;
+            while (sibling is not null)
             {
+                // The owner person row is the first following block carrying owner anchors;
+                // once found, a missing marker means this owner has no country line — do not
+                // keep scanning into the executor block.
+                if (sibling.SelectSingleNode(".//a[@data-profile-role='owner']") is null)
+                {
+                    sibling = sibling.NextSibling;
+                    continue;
+                }
+
+                var marker = sibling.SelectSingleNode(".//span[contains(@class,'fa-map-marker-alt')]");
+                if (marker?.ParentNode is not { } wrapper)
+                {
+                    return null;
+                }
+
                 var text = HtmlStructureEngine.Normalize(PlainString.From(HtmlEntity.DeEntitize(wrapper.InnerText))).Value;
                 return text.Length is > 0 and <= 60 && !string.IsNullOrWhiteSpace(text) ? text : null;
             }
