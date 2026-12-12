@@ -312,4 +312,13 @@ public interface ISourceDescriptor
 
     /// <summary>True when the URL points at this site (replaces hardcoded host-name <c>Contains</c> sniffs in shared code).</summary>
     public PlainBool IsSameSiteUrl(HttpUrl url);
+
+    /// <summary>
+    /// Additional exact hosts allowed to serve this source's attachment bytes — CDN asset
+    /// hosts the site itself links to (e.g. nafezly's DigitalOcean Spaces bucket). Same-site
+    /// URLs are always allowed; this list only widens ATTACHMENT download approval — page
+    /// fetch and redirect approval still require <see cref="IsSameSiteUrl"/>. Exact host
+    /// match only; no subdomain wildcards.
+    /// </summary>
+    public IReadOnlyList<DomainName> AttachmentContentHosts => [];
 }

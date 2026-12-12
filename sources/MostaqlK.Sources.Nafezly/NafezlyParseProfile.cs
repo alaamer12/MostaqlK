@@ -108,9 +108,9 @@ public static class NafezlyParseProfile
             NafezlySource.Instance.DisplayNameLatin,
         ],
         TitleSuffixSeparators: NL(" - ", " | ", " – "),
-        // Attachments are absent for anonymous nafezly (capture-manifest §1.11), so the auth-URL
-        // shapes here only matter if a session ever exposes them; the app-gate stub is the known
-        // gating marker on this site.
+        // Attachment bytes live on nafezly's own CDN host (declared via AttachmentContentHosts);
+        // these URL shapes still mark auth-gated links should a session ever expose them, and the
+        // app-gate stub is the known gating marker on this site.
         AttachmentAuthUrlSubstrings: NL(
             "/register",
             "/login",

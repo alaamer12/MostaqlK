@@ -886,6 +886,13 @@ public static class Program
             !d.IsSameSiteUrl(HttpUrl.From(PlainString.From("https://nafezly.com.attacker.example/project/1-a"))).Value
             && !d.IsSameSiteUrl(HttpUrl.From(PlainString.From("https://nafezly.com@attacker.example/project/1-a"))).Value);
         Check("same-site rejects non-HTTP schemes", !HttpUrl.TryFrom(PlainString.From("file:///nafezly.com/project/1-a"), out _));
+        // Attachment bytes live on nafezly's own Spaces CDN — declared as an attachment-content
+        // host (exact match) so downloads approve it without widening same-site page/redirect gates.
+        Check("nafezly declares its CDN attachment host",
+            d.AttachmentContentHosts.Any(h => h.ToString() == "nafezly-production.fra1.cdn.digitaloceanspaces.com"),
+            string.Join(",", d.AttachmentContentHosts.Select(h => h.ToString())));
+        Check("nafezly CDN host is NOT same-site (page/redirect gates unaffected)",
+            !d.IsSameSiteUrl(HttpUrl.From(PlainString.From("https://nafezly-production.fra1.cdn.digitaloceanspaces.com/uploads/projects/x.jpg"))).Value);
 
         // The seven specialize facets (query vocabulary as module data).
         Check("seven specialize facets", NafezlyQueryVocabulary.SpecializeFacets.Count == 7, $"{NafezlyQueryVocabulary.SpecializeFacets.Count}");

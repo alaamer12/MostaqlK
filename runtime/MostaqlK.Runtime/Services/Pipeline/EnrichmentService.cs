@@ -2,6 +2,7 @@ using MostaqlK.Core;
 using MostaqlK.Core.Sources;
 using MostaqlK.Infrastructure.Http;
 using MostaqlK.Models;
+using MostaqlK.Types.Brands;
 using MostaqlK.Types.Primitives;
 
 namespace MostaqlK.Services.Pipeline;
@@ -32,12 +33,17 @@ public sealed class EnrichmentService : IEnrichmentService
             var details = result.Value;
             foreach (var asset in details.Attachments)
             {
-                // We fire and forget or await? 
-                // The issue description says: "زيد هذا من استهلاك القرص والوقت اللازم لكل عنصر في طابور الإثراء."
-                // So it should be part of the enrichment time.
                 // The project's own source selects which session/policy the download uses, so a
                 // nafezly asset would use the nafezly jar — never this source's cookie.
-                await _assetDownloadService.ResolveAsync(projectId.Source, asset, _rateLimiter, cancellationToken);
+                var resolution = await _assetDownloadService.ResolveAsync(projectId.Source, asset, _rateLimiter, cancellationToken);
+                // A downloaded file must be linked back onto the asset BEFORE the details upsert,
+                // or the row persists local_path/size_bytes as NULL and the bytes on disk are
+                // orphaned — no later stage can reconnect them.
+                if (resolution.Status == AttachmentStatus.Downloaded && resolution.LocalPath is { } localPath)
+                {
+                    asset.LocalPath = localPath;
+                    asset.SizeBytes = ByteSize.From(PlainLong.From(new FileInfo(localPath.Primitive.Value).Length));
+                }
             }
         }
 

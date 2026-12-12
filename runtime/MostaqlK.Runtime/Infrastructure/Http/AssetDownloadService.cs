@@ -122,7 +122,12 @@ public sealed class AssetDownloadService
             _options.MaxRedirects,
             rateLimiter is null ? null : cancellation => rateLimiter.WaitForTokenAsync(cancellation),
             HttpVersion.Version11,
-            HttpVersionPolicy.RequestVersionExact);
+            HttpVersionPolicy.RequestVersionExact,
+            // Attachment bytes may live on the source's declared CDN hosts
+            // (AttachmentContentHosts); page fetches never pass this predicate, so their
+            // approval stays same-site only.
+            uri => descriptor.AttachmentContentHosts.Any(host =>
+                string.Equals(uri.Host, host.ToString(), StringComparison.OrdinalIgnoreCase)));
 
         try
         {
@@ -245,9 +250,20 @@ public sealed class AssetDownloadService
         null,
         DiagnosticMessage.From(PlainString.From($"'{asset.FileName}': {message}")));
 
-    private static bool IsApprovedUri(ISourceDescriptor descriptor, Uri uri) =>
-        HttpUrl.TryFrom(PlainString.From(uri.AbsoluteUri), out var httpUrl)
-        && descriptor.IsSameSiteUrl(httpUrl).Value;
+    private static bool IsApprovedUri(ISourceDescriptor descriptor, Uri uri)
+    {
+        if (!HttpUrl.TryFrom(PlainString.From(uri.AbsoluteUri), out var httpUrl))
+        {
+            return false;
+        }
+
+        // Same-site is always approved; a descriptor may additionally declare exact CDN
+        // asset hosts (AttachmentContentHosts) — e.g. nafezly's Spaces bucket — without
+        // widening page-fetch or redirect approval, which stays same-site only.
+        return descriptor.IsSameSiteUrl(httpUrl).Value
+            || descriptor.AttachmentContentHosts.Any(host =>
+                string.Equals(uri.Host, host.ToString(), StringComparison.OrdinalIgnoreCase));
+    }
 
     private static bool IsHttp(Uri uri) =>
         string.Equals(uri.Scheme, Uri.UriSchemeHttp, StringComparison.OrdinalIgnoreCase);

@@ -294,6 +294,18 @@ public sealed class NafezlySource : ISourceDescriptor
             && string.Equals(uri.Host, Host, StringComparison.OrdinalIgnoreCase));
 
     /// <summary>
+    /// Nafezly serves project-attachment bytes from its own DigitalOcean Spaces bucket
+    /// (<c>nafezly-production.fra1.cdn.digitaloceanspaces.com/uploads/projects/…</c>) — a host
+    /// outside <c>nafezly.com</c> that the site itself links to, so it is declared here as an
+    /// attachment-content host rather than widening <see cref="IsSameSiteUrl"/> (which also
+    /// gates page fetches and redirect approval).
+    /// </summary>
+    public IReadOnlyList<DomainName> AttachmentContentHosts { get; } =
+    [
+        DomainName.From(PlainString.From("nafezly-production.fra1.cdn.digitaloceanspaces.com")),
+    ];
+
+    /// <summary>
     /// Nafezly's typed filter vocabulary (contract §8/decision 5): the specialize chips, the
     /// option-less skills choice, and the pricing range — all exposed straight from
     /// <see cref="NafezlyQueryVocabulary"/>, so the shared FilterModal renders this site's facets

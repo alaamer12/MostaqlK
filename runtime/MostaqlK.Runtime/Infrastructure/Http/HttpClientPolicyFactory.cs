@@ -135,6 +135,7 @@ public sealed class SourceHttpRequestExecutor
     private readonly SecretCookie? _cookieHeader;
     private readonly NonNegativeInt _maxRedirects;
     private readonly Func<CancellationToken, Task>? _beforeSend;
+    private readonly Func<Uri, bool>? _additionalUriApproval;
     private readonly Version? _version;
     private readonly HttpVersionPolicy _versionPolicy;
 
@@ -146,7 +147,8 @@ public sealed class SourceHttpRequestExecutor
         NonNegativeInt? maxRedirects = null,
         Func<CancellationToken, Task>? beforeSend = null,
         Version? version = null,
-        HttpVersionPolicy versionPolicy = HttpVersionPolicy.RequestVersionOrLower)
+        HttpVersionPolicy versionPolicy = HttpVersionPolicy.RequestVersionOrLower,
+        Func<Uri, bool>? additionalUriApproval = null)
     {
         _client = client;
         _descriptor = descriptor;
@@ -156,11 +158,19 @@ public sealed class SourceHttpRequestExecutor
         _beforeSend = beforeSend;
         _version = version;
         _versionPolicy = versionPolicy;
+        _additionalUriApproval = additionalUriApproval;
     }
 
-    public static Uri RequireApprovedUri(ISourceDescriptor descriptor, HttpUrl url)
+    public static Uri RequireApprovedUri(ISourceDescriptor descriptor, HttpUrl url) =>
+        RequireApprovedUri(descriptor, url, additionalUriApproval: null);
+
+    private static Uri RequireApprovedUri(
+        ISourceDescriptor descriptor,
+        HttpUrl url,
+        Func<Uri, bool>? additionalUriApproval)
     {
-        if (!Uri.TryCreate(url.Primitive.Value, UriKind.Absolute, out var uri) || !IsApprovedUri(descriptor, uri))
+        if (!Uri.TryCreate(url.Primitive.Value, UriKind.Absolute, out var uri)
+            || !(IsApprovedUri(descriptor, uri) || additionalUriApproval?.Invoke(uri) == true))
         {
             throw new SourceHttpRequestException(
                 $"The URL is not an approved HTTP(S) URL for {descriptor.DisplayNameAr}.",
@@ -170,12 +180,15 @@ public sealed class SourceHttpRequestExecutor
         return uri;
     }
 
+    private bool IsUriAllowed(Uri uri) =>
+        IsApprovedUri(_descriptor, uri) || _additionalUriApproval?.Invoke(uri) == true;
+
     public async Task<HttpResponseMessage> SendAsync(
         HttpUrl url,
         HttpCompletionOption completionOption,
         CancellationToken cancellationToken)
     {
-        var currentUri = RequireApprovedUri(_descriptor, url);
+        var currentUri = RequireApprovedUri(_descriptor, url, _additionalUriApproval);
         if (_cookieHeader is not null && !IsHttps(currentUri))
         {
             throw new SourceHttpRequestException(
@@ -240,7 +253,7 @@ public sealed class SourceHttpRequestExecutor
                 PlainBool.True);
         }
 
-        if (!IsApprovedUri(_descriptor, nextUri))
+        if (!IsUriAllowed(nextUri))
         {
             throw new SourceHttpRequestException(
                 "The source redirect was not approved for this source.",
