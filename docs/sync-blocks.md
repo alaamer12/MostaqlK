@@ -16,7 +16,7 @@ in prose; `ParserTests` fails the build on drift.
 
 | Location | Line anchor | What this home carries |
 |---|---|---|
-| `packages/MostaqlK.Foundation/Core/Sources/`, `capabilities/MostaqlK.Capabilities/Core/Sources/` & `runtime/MostaqlK.Runtime/Features/Settings/` (`SettingsCatalog.Builtin` + `SettingsKeys`) | class members | The authoritative set of setting names, scopes (`SettingsDescriptor.Scope`), shapes, and defaults |
+| `runtime/MostaqlK.Runtime/Features/Settings/` (`SettingsCatalog.Builtin`) & `packages/MostaqlK.Foundation/Core/Sources/` (`SettingsKeys`) | class members | The authoritative set of setting names, scopes (`SettingsDescriptor.Scope`), shapes, and defaults |
 | `.repertoire/.steering/v1/product/configuration-reference.md` | the settings table + "who owns a scope" rulings | The readable mirror of the catalog — same names, scopes, storage column |
 | `apps/admin/tools/ParserTests` | `TestSettingsCallSiteScopesMatchCatalog` + catalog-mirror scans | The enforcement: call-site scopes must match the catalog; the doc mirror is checked |
 

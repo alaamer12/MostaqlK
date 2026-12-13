@@ -22,8 +22,8 @@ powershell -NoProfile -ExecutionPolicy Bypass -File apps\admin\scripts\run-admin
 
 - `MostaqlK.Web.slnx` — Solution covering `MostaqlK.Admin`, the shared 5-tier `.NET` assemblies (`packages/`, `capabilities/`, `runtime/`, `sources/`), test suites, and verification tools
 - `src/MostaqlK.Admin/` — Blazor Server Admin UI, DuckDB analytics projection, Hangfire jobs, and ASP.NET Core Identity
-- `tests/` — `MostaqlK.Engine.Tests`, `MostaqlK.Admin.Tests`, `MostaqlK.E2E`, and `Fixtures/`
-- `tools/` — `ParserTests` (668+ headless parser & contract checks), `StressTest`, and `admin-e2e.ps1`
+- `tests/` — `MostaqlK.Engine.Tests`, `MostaqlK.Admin.Tests`, `MostaqlK.E2E`, `MostaqlK.TestSupport` (shared testing API: generators, seeders, fakes), and `Fixtures/`
+- `tools/` — `ParserTests` (1200+ headless parser, gate & contract checks), `StressTest`, and `admin-e2e.ps1`
 - `scripts/` — `run-admin.ps1`
 - `Dockerfile`, `.dockerignore`, `railway.json` — Linux container build and Railway deployment config
 

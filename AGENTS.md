@@ -134,7 +134,10 @@ created it is registered in section 2 and routed here). **Read this section befo
   steering doc that owns the topic. Active drift gates in `ParserTests` (`TopologyBoundaryGate`, `SchemaParityGate`,
   `RepositoryOwnershipGate`, `BugfreeLayerAndGuardGate`, `FeatureFlagGate`,
   `CapabilityAndLexiconGate`, `TypingTiersGate`, `TestNoSourceIdStringLiteralsInSharedCode` covering MAUI, shared 5-tier libraries, and
-  `apps/admin/src/MostaqlK.Admin`) mechanically enforce 5-tier `.csproj` DAG boundaries, schema parity, core repository ownership,
+  `apps/admin/src/MostaqlK.Admin`, plus the test-architecture gates `RingBudgetGate` (ring manifest
+  `docs/parity/test-ring-manifest.json`), `TestDataLiteralGate` (No-String ratchet), `MockFreeCoreGate`,
+  `FakeDriftGate`, `OrphanFakeGate`, `LiveLaneGate`, and `DatabaseIsolationGate` — binding spec `docs/testing-architecture.md`,
+  program `docs/test-architecture-program.md`) mechanically enforce 5-tier `.csproj` DAG boundaries, schema parity, core repository ownership,
   Bugfree layer direction/guards (including duplicated digit-loop, diacritics-regex, and
   `CanonicalValueNormalizer` vocabulary/Arabic-literal bans plus `Core/Languages` tree invariants),
   feature-flag hygiene, and source capability/lexicon/dictionary/normalizer/`/typing` tiers
