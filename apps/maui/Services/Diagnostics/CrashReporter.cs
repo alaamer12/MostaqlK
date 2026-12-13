@@ -388,10 +388,11 @@ public static class CrashReporter
             // without this a process that fail-fasts seconds after a caught fault takes the unsent
             // envelope with it (CacheDirectoryPath persists transport failures, not un-queued
             // sends). Bounded by the reporting ceiling, so the flush can never become a stall.
-            try { Sentry.SentrySdk.Flush(TimeSpan.FromSeconds(5)); } catch 
- {
-     // Best-effort path: a failure here must never mask the primary outcome or fault the host.
- }
+            try { Sentry.SentrySdk.Flush(TimeSpan.FromSeconds(5)); }
+            catch
+            {
+                // Best-effort path: a failure here must never mask the primary outcome or fault the host.
+            }
         }
         finally
         {
@@ -559,7 +560,7 @@ public static class CrashReporter
                     dumpPaths.AddRange(Directory.GetFiles(AppPaths.BaseLogsDirectory, "crash.dmp", SearchOption.AllDirectories)
                         .Where(dmp => !dumpPaths.Contains(dmp)));
                 }
-                catch 
+                catch
                 {
                     // Best-effort path: a failure here must never mask the primary outcome or fault the host.
                 }
@@ -601,7 +602,7 @@ public static class CrashReporter
                                 });
                         }
                     }
-                    catch 
+                    catch
                     {
                         // Best-effort path: a failure here must never mask the primary outcome or fault the host.
                     }
@@ -619,13 +620,14 @@ public static class CrashReporter
                     }
                     catch
                     {
-                        try { File.Delete(dumpPath); } catch 
- {
-     // Best-effort path: a failure here must never mask the primary outcome or fault the host.
- }
+                        try { File.Delete(dumpPath); }
+                        catch
+                        {
+                            // Best-effort path: a failure here must never mask the primary outcome or fault the host.
+                        }
                     }
                 }
-                catch 
+                catch
                 {
                     // Best-effort path: a failure here must never mask the primary outcome or fault the host.
                 }
@@ -636,7 +638,7 @@ public static class CrashReporter
             {
                 AppPaths.PurgeOldLogs(AppPaths.DefaultLogRetentionDays);
             }
-            catch 
+            catch
             {
                 // Best-effort path: a failure here must never mask the primary outcome or fault the host.
             }

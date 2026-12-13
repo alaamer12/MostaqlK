@@ -286,7 +286,7 @@ public static class Program
 
             File.AppendAllText(logPath, line);
         }
-        catch 
+        catch
         {
             // Best-effort path: a failure here must never mask the primary outcome or fault the host.
         }
@@ -306,7 +306,7 @@ public static class Program
             }
             LogDebug($"CRASH in {source}: {ex}");
         }
-        catch 
+        catch
         {
             // Best-effort path: a failure here must never mask the primary outcome or fault the host.
         }

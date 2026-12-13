@@ -195,26 +195,26 @@ public sealed class AssetDownloadService
                 await using (input.ConfigureAwait(false))
                 {
                     var buffer = new byte[BufferSize];
-                int read;
-                while ((read = await input.ReadAsync(buffer, cancellationToken).ConfigureAwait(false)) > 0)
-                {
-                    totalBytes += read;
-                    if (totalBytes > _options.MaxBytes.Value)
+                    int read;
+                    while ((read = await input.ReadAsync(buffer, cancellationToken).ConfigureAwait(false)) > 0)
                     {
-                        return Rejected(asset, $"The attachment exceeds the {_options.MaxBytes.Value:N0}-byte download limit.");
+                        totalBytes += read;
+                        if (totalBytes > _options.MaxBytes.Value)
+                        {
+                            return Rejected(asset, $"The attachment exceeds the {_options.MaxBytes.Value:N0}-byte download limit.");
+                        }
+
+                        var sniff = Math.Min(read, HtmlSniffLength - headLength);
+                        if (sniff > 0)
+                        {
+                            Buffer.BlockCopy(buffer, 0, head, headLength, sniff);
+                            headLength += sniff;
+                        }
+
+                        await output.WriteAsync(buffer.AsMemory(0, read), cancellationToken).ConfigureAwait(false);
                     }
 
-                    var sniff = Math.Min(read, HtmlSniffLength - headLength);
-                    if (sniff > 0)
-                    {
-                        Buffer.BlockCopy(buffer, 0, head, headLength, sniff);
-                        headLength += sniff;
-                    }
-
-                    await output.WriteAsync(buffer.AsMemory(0, read), cancellationToken).ConfigureAwait(false);
-                }
-
-                await output.FlushAsync(cancellationToken).ConfigureAwait(false);
+                    await output.FlushAsync(cancellationToken).ConfigureAwait(false);
                 }
             }
 

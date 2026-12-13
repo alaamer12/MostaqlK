@@ -160,10 +160,11 @@ internal static class AppWatchdog
         {
             if (owns)
             {
-                try { mutex.ReleaseMutex(); } catch 
- {
-     // Best-effort path: a failure here must never mask the primary outcome or fault the host.
- }
+                try { mutex.ReleaseMutex(); }
+                catch
+                {
+                    // Best-effort path: a failure here must never mask the primary outcome or fault the host.
+                }
             }
         }
     }
@@ -259,10 +260,11 @@ internal static class AppWatchdog
         using (process)
         {
             DateTime? startedAt = null;
-            try { startedAt = process?.StartTime; } catch 
- {
-     // Best-effort path: a failure here must never mask the primary outcome or fault the host.
- }
+            try { startedAt = process?.StartTime; }
+            catch
+            {
+                // Best-effort path: a failure here must never mask the primary outcome or fault the host.
+            }
 
             // A freshly relaunched child needs a moment to reach Main and create its event.
             EventWaitHandle? cleanEvent = null;
@@ -292,10 +294,11 @@ internal static class AppWatchdog
                 process?.WaitForExit();
 
                 int? exitCode = null;
-                try { exitCode = process?.ExitCode; } catch 
- {
-     // Best-effort path: a failure here must never mask the primary outcome or fault the host.
- }
+                try { exitCode = process?.ExitCode; }
+                catch
+                {
+                    // Best-effort path: a failure here must never mask the primary outcome or fault the host.
+                }
 
                 TimeSpan? uptime = null;
                 try
@@ -305,16 +308,17 @@ internal static class AppWatchdog
                         uptime = process.ExitTime - s;
                     }
                 }
-                catch 
+                catch
                 {
                     // Best-effort path: a failure here must never mask the primary outcome or fault the host.
                 }
 
                 var clean = false;
-                try { clean = cleanEvent?.WaitOne(0) == true; } catch 
- {
-     // Best-effort path: a failure here must never mask the primary outcome or fault the host.
- }
+                try { clean = cleanEvent?.WaitOne(0) == true; }
+                catch
+                {
+                    // Best-effort path: a failure here must never mask the primary outcome or fault the host.
+                }
 
                 return new WatchResult(exitCode, clean, uptime);
             }

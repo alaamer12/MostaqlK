@@ -242,10 +242,11 @@ internal static class NativeCrashForwarder
         // instance dies before the gzip phase.
         if (anythingSent)
         {
-            try { Sentry.SentrySdk.Flush(TimeSpan.FromSeconds(5)); } catch 
- {
-     // Best-effort path: a failure here must never mask the primary outcome or fault the host.
- }
+            try { Sentry.SentrySdk.Flush(TimeSpan.FromSeconds(5)); }
+            catch
+            {
+                // Best-effort path: a failure here must never mask the primary outcome or fault the host.
+            }
         }
     }
 
@@ -314,10 +315,11 @@ internal static class NativeCrashForwarder
         {
             foreach (var temp in tempFiles)
             {
-                try { File.Delete(temp); } catch 
- {
-     // Best-effort path: a failure here must never mask the primary outcome or fault the host.
- }
+                try { File.Delete(temp); }
+                catch
+                {
+                    // Best-effort path: a failure here must never mask the primary outcome or fault the host.
+                }
             }
         }
     }
@@ -326,10 +328,11 @@ internal static class NativeCrashForwarder
     {
         if (item.FilePath is not null)
         {
-            try { File.Delete(item.FilePath); } catch 
- {
-     // Best-effort path: a failure here must never mask the primary outcome or fault the host.
- }
+            try { File.Delete(item.FilePath); }
+            catch
+            {
+                // Best-effort path: a failure here must never mask the primary outcome or fault the host.
+            }
         }
     }
 
@@ -438,10 +441,11 @@ internal static class NativeCrashForwarder
             {
                 if (gzCopy is not null)
                 {
-                    try { scope.AddAttachment(gzCopy, Sentry.AttachmentType.Default, "application/gzip"); } catch 
- {
-     // Best-effort path: a failure here must never mask the primary outcome or fault the host.
- }
+                    try { scope.AddAttachment(gzCopy, Sentry.AttachmentType.Default, "application/gzip"); }
+                    catch
+                    {
+                        // Best-effort path: a failure here must never mask the primary outcome or fault the host.
+                    }
                 }
 
                 foreach (var name in new[] { "watchdog.log", "heartbeat.log", "startup-debug.log", "interaction-log.txt", "crash.log" })

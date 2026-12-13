@@ -681,7 +681,7 @@ public partial class PipelineRadar : ContentView
         {
             isInBackground = IPlatformApplication.Current?.Services.GetService<AppLifecycleService>()?.IsInBackground.Value == true;
         }
-        catch 
+        catch
         {
             // Best-effort path: a failure here must never mask the primary outcome or fault the host.
             isInBackground = false;
@@ -724,7 +724,7 @@ public partial class PipelineRadar : ContentView
         {
             isInBackground = IPlatformApplication.Current?.Services.GetService<AppLifecycleService>()?.IsInBackground.Value == true;
         }
-        catch 
+        catch
         {
             // Best-effort path: a failure here must never mask the primary outcome or fault the host.
             isInBackground = false;
