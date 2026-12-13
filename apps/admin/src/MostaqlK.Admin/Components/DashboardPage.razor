@@ -175,7 +175,7 @@
                     <div class="insight-list">
                         @foreach (var insight in envelope.Data.Insights)
                         {
-                            var target = InsightRoute(insight);
+                            var target = InsightRouteResolver.Resolve(insight);
                             <article class="insight-card">
                                 <AdminIcon Name="@(target is null ? "info" : "activity")" Class="icon-18" />
                                 <p dir="auto">@insight</p>
@@ -327,25 +327,16 @@
 
     private void ApplySourceParameter()
     {
-        if (string.IsNullOrWhiteSpace(SourceParameter) || SourceParameter.Equals("all", StringComparison.OrdinalIgnoreCase))
-        {
-            _source = SourceParameter is null ? Shell.Source : null;
-            Shell.SetSource(_source, refresh: PlainBool.False);
-            return;
-        }
-
-        if (SourceId.TryFrom(PlainString.From(SourceParameter.Trim()), out var sourceId) && SourceRegistry.Contains(sourceId).Value)
-        {
-            _source = sourceId;
-        }
-        else
+        var result = DashboardSourceParameter.Parse(SourceParameter, SourceRegistry);
+        if (result.Error is not null)
         {
             _source = null;
-            _error = $"Unknown source '{SourceParameter.Trim()}'.";
-            _errorCode = "analytics.invalid_source";
+            _error = result.Error;
+            _errorCode = result.ErrorCode;
             return;
         }
 
+        _source = result.UseShellSource ? Shell.Source : result.Source;
         Shell.SetSource(_source, refresh: PlainBool.False);
     }
 
@@ -638,18 +629,7 @@
 
     private async Task UpdateUrlAsync()
     {
-        var values = new Dictionary<string, object?>
-        {
-            ["source"] = _source?.ToString(),
-            ["from"] = _fromUtc?.Primitive.Value,
-            ["to"] = _toUtc?.Primitive.Value,
-            ["cohort"] = _cohort == AnalyticsCohort.All ? null : _cohort.ToWire().Value
-        };
-        foreach (var filter in _filters.Where(f => !IsDefaultFilter(f.Key, f.Value)))
-        {
-            values[filter.Key.ToString()] = filter.Value.Value;
-        }
-
+        var values = DashboardUrlBuilder.QueryValues(_source, _fromUtc, _toUtc, _cohort, _filters);
         var uri = Navigation.GetUriWithQueryParameters(values);
         if (string.Equals(uri, Navigation.Uri, StringComparison.Ordinal))
         {
@@ -687,7 +667,7 @@
     }
 
     private static bool IsDefaultFilter(FilterKey key, NonEmptyString value) =>
-        (key == FilterKey.Skill || key == FilterKey.OwnerKey) && string.IsNullOrWhiteSpace(value.Value);
+        DashboardUrlBuilder.IsDefaultFilter(key, value);
 
     private string TableDescription(DataTable table)
     {
@@ -743,25 +723,6 @@
         envelope.Warnings.Where(warning => warning.Value.Contains("unavailable", StringComparison.OrdinalIgnoreCase)).Select(static warning => warning.Value).FirstOrDefault()
         ?? envelope.Warnings.Select(static warning => warning.Value).FirstOrDefault()
         ?? envelope.Definition.Value;
-
-    private static AdminPageKey? InsightRoute(NonEmptyString insight)
-    {
-        if (insight.Value.Contains("parser", StringComparison.OrdinalIgnoreCase) || insight.Value.Contains("drift", StringComparison.OrdinalIgnoreCase)
-            || insight.Value.Contains("pipeline", StringComparison.OrdinalIgnoreCase) || insight.Value.Contains("queue", StringComparison.OrdinalIgnoreCase))
-        {
-            return AdminPageKey.Telemetry;
-        }
-
-        if (insight.Value.Contains("anomaly", StringComparison.OrdinalIgnoreCase) || insight.Value.Contains("timing", StringComparison.OrdinalIgnoreCase)
-            || insight.Value.Contains("volume", StringComparison.OrdinalIgnoreCase) || insight.Value.Contains("heatmap", StringComparison.OrdinalIgnoreCase))
-        {
-            return AdminPageKey.Timing;
-        }
-
-        return insight.Value.Contains("storage", StringComparison.OrdinalIgnoreCase) || insight.Value.Contains("disk", StringComparison.OrdinalIgnoreCase)
-            ? AdminPageKey.Settings
-            : null;
-    }
 
     public void Dispose()
     {
