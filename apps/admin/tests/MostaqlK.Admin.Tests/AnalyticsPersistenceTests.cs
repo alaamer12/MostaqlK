@@ -6,6 +6,8 @@ using MostaqlK.Admin.Persistence;
 using MostaqlK.Core.Sources;
 using MostaqlK.Infrastructure.Database;
 using MostaqlK.Sources.Mostaql;
+using MostaqlK.TestSupport.Generators;
+using MostaqlK.TestSupport.Seeding;
 using MostaqlK.Types.Brands;
 using MostaqlK.Types.Primitives;
 
@@ -30,24 +32,26 @@ public sealed class AnalyticsPersistenceTests : IDisposable
         using (var sqlite = factory.CreateConnection())
         {
             using var command = sqlite.CreateCommand();
-            command.CommandText = """
+            command.CommandText = $"""
                 INSERT INTO projects
                     (project_id, source_id, site_project_id, title, url, description, budget, delivery_days,
                      project_status, client_name, enrichment_status, discovered_at, enriched_at)
                 VALUES
-                    ($id, 'mostaql', 701, 'Legacy migration synthetic', 'https://example.invalid/701',
+                    ($id, 'mostaql', 701, 'Legacy migration synthetic', '{InertUrlGenerator.SiteProject(701)}',
                      'Legacy description', '150', 7, 'Open', 'Synthetic owner', 'Enriched',
                      '2026-11-28T10:00:00Z', '2026-11-28T10:01:00Z');
-                INSERT INTO project_snapshots
-                    (source_id, site_project_id, project_id, observed_at_utc, content_hash,
-                     enrichment_status, auth_mode, fencing_token)
-                VALUES
-                    ('mostaql', 701, $id, '2026-11-28T10:00:00Z', 'legacy-snapshot',
-                     'Enriched', 'anonymous', 'legacy-test');
                 """;
             command.Parameters.AddWithValue("$id", projectId);
             command.ExecuteNonQuery();
         }
+
+        await new SnapshotSeeder(factory).SeedAsync(new SnapshotSeed(
+            SourceId.Mostaql,
+            701,
+            projectId,
+            new DateTimeOffset(2026, 11, 28, 10, 0, 0, TimeSpan.Zero),
+            "legacy-snapshot",
+            "legacy-test"));
 
         await AdminSchemaInstaller.InstallAsync(factory);
 
@@ -94,12 +98,12 @@ public sealed class AnalyticsPersistenceTests : IDisposable
         using (var sqlite = factory.CreateConnection())
         {
             using var command = sqlite.CreateCommand();
-            command.CommandText = """
+            command.CommandText = $"""
                 INSERT INTO projects
                     (project_id, source_id, site_project_id, title, url, budget, delivery_days,
                      project_status, client_name, enrichment_status, discovered_at, enriched_at)
                 VALUES
-                    ($id, 'mostaql', 702, 'Transactional synthetic', 'https://example.invalid/702',
+                    ($id, 'mostaql', 702, 'Transactional synthetic', '{InertUrlGenerator.SiteProject(702)}',
                      '150', 7, 'Open', 'Synthetic owner', 'Enriched', '2026-11-28T10:00:00Z', '2026-11-28T10:01:00Z');
                 """;
             command.Parameters.AddWithValue("$id", projectId);
@@ -147,24 +151,28 @@ public sealed class AnalyticsPersistenceTests : IDisposable
         using (var sqlite = factory.CreateConnection())
         {
             using var command = sqlite.CreateCommand();
-            command.CommandText = """
+            command.CommandText = $"""
                 INSERT INTO projects
                     (project_id, source_id, site_project_id, title, url, description, budget, delivery_days,
                      project_status, client_name, enrichment_status, discovered_at, enriched_at)
                 VALUES
-                    ($id, 'mostaql', 703, 'Before incremental update', 'https://example.invalid/703',
+                    ($id, 'mostaql', 703, 'Before incremental update', '{InertUrlGenerator.SiteProject(703)}',
                      'Incremental synthetic', '150', 7, 'Open', 'Synthetic owner', 'Enriched',
                      '2026-11-28T10:00:00Z', '2026-11-28T10:01:00Z');
-                INSERT INTO project_snapshots
-                    (source_id, site_project_id, project_id, observed_at_utc, content_hash,
-                     enrichment_status, auth_mode, fencing_token)
-                VALUES
-                    ('mostaql', 703, $id, '2026-11-28T10:00:00Z', 'incremental-original',
-                     'Enriched', 'anonymous', 'incremental-test');
                 """;
             command.Parameters.AddWithValue("$id", projectId);
             command.ExecuteNonQuery();
         }
+
+        var snapshots = new SnapshotSeeder(factory);
+        var relations = new ProjectRelationsSeeder(factory);
+        await snapshots.SeedAsync(new SnapshotSeed(
+            SourceId.Mostaql,
+            703,
+            projectId,
+            new DateTimeOffset(2026, 11, 28, 10, 0, 0, TimeSpan.Zero),
+            "incremental-original",
+            "incremental-test"));
 
         using var projection = new DuckDbAnalyticsProjection(
             factory,
@@ -181,11 +189,12 @@ public sealed class AnalyticsPersistenceTests : IDisposable
             using var command = sqlite.CreateCommand();
             command.CommandText = """
                 UPDATE projects SET title = 'After incremental update' WHERE project_id = $id;
-                INSERT INTO project_skills (project_id, name, url) VALUES ($id, 'Incremental skill', NULL);
                 """;
             command.Parameters.AddWithValue("$id", projectId);
             command.ExecuteNonQuery();
         }
+
+        await relations.SeedSkillAsync(new ProjectSkillSeed(projectId, "Incremental skill"));
 
         var second = await projection.RefreshAsync();
         Assert.True(second.IsOk.Value, second.IsError.Value ? second.Error.ToString() : null);

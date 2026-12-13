@@ -6,6 +6,8 @@ using MostaqlK.Core.Conventions;
 using MostaqlK.Core.Primitives;
 using MostaqlK.Core.Shorthands;
 using MostaqlK.Infrastructure.Http;
+using MostaqlK.TestSupport.Fakes;
+using MostaqlK.TestSupport.Generators;
 using MostaqlK.Types.Brands;
 using MostaqlK.Types.Primitives;
 
@@ -19,10 +21,6 @@ public sealed class BugfreeTests
         Beta = 2,
     }
 
-    private sealed class StubTimeProvider(DateTimeOffset now) : TimeProvider
-    {
-        public override DateTimeOffset GetUtcNow() => now; // boundary: TimeProvider.GetUtcNow BCL signature
-    }
 
     private static FiniteDouble FD(double value) => FiniteDouble.From(PlainDouble.From(value));
 
@@ -79,7 +77,7 @@ public sealed class BugfreeTests
     [Fact]
     public void Canonical_timestamp_now_utc_iso_uses_injected_clock()
     {
-        var clock = new StubTimeProvider(new DateTimeOffset(2026, 12, 7, 20, 15, 0, TimeSpan.FromHours(-5)));
+        var clock = new MutableTimeProvider(new DateTimeOffset(2026, 12, 7, 20, 15, 0, TimeSpan.FromHours(-5)));
 
         string iso = CanonicalTimestamp.NowUtcIso(clock);
 
@@ -364,7 +362,7 @@ public sealed class BugfreeTests
 
         Assert.Equal(
             new HttpFailureOutcome(RateLimited: PlainBool.False, Missing: PlainBool.True),
-            HttpFailurePolicy.Classify(HttpErrors.NotFound(HttpUrl.From(PlainString.From("https://example.invalid/item")))));
+            HttpFailurePolicy.Classify(HttpErrors.NotFound(HttpUrl.From(PlainString.From(UrlFixtureGenerator.ExampleInvalidItemUrl)))));
 
         var nested429 = new InvalidOperationException(
             "outer",
@@ -380,7 +378,7 @@ public sealed class BugfreeTests
 
         Assert.Equal(
             new HttpFailureOutcome(RateLimited: PlainBool.False, Missing: PlainBool.False),
-            HttpFailurePolicy.Classify(HttpErrors.WafChallenge(HttpUrl.From(PlainString.From("https://example.invalid")), Status(202), Text("site"))));
+            HttpFailurePolicy.Classify(HttpErrors.WafChallenge(HttpUrl.From(PlainString.From(UrlFixtureGenerator.ExampleInvalidUrl)), Status(202), Text("site"))));
 
         Assert.Equal(
             new HttpFailureOutcome(RateLimited: PlainBool.False, Missing: PlainBool.False),

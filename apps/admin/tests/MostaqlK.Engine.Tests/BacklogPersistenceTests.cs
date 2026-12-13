@@ -7,6 +7,8 @@ using MostaqlK.Models;
 using MostaqlK.Services.Pipeline;
 using MostaqlK.Services.Pipeline.DiffEngine;
 using MostaqlK.Sources.Mostaql;
+using MostaqlK.TestSupport.Fakes;
+using MostaqlK.TestSupport.Generators;
 using MostaqlK.Types.Brands;
 using MostaqlK.Types.Primitives;
 using EngineDiffEngine = MostaqlK.Services.Pipeline.DiffEngine.DiffEngine;
@@ -144,15 +146,11 @@ public sealed class BacklogPersistenceTests
             ? new InFlightSetProvider(tracker)
             : new CancelDuringDiffProvider(cancelDuringDiff);
         var diffEngine = new EngineDiffEngine(new SqliteCommittedProvider(repository), inFlightProvider);
-        var discovery = new StubDiscovery(new ProjectSummary
+        var discoverySummary = ProjectGenerator.Summary(descriptor.Id, SiteProjectId);
+        var discovery = new FakeSourceDiscovery(descriptor.Id)
         {
-            Source = descriptor.Id,
-            ProjectId = SiteProjectId,
-            Title = ProjectTitle.From(PlainString.From("Synthetic project")),
-            Url = ProjectUrl.From(PlainString.From("https://mostaql.com/project/1001-x")),
-            Description = PlainString.From("Synthetic listing summary"),
-            DiscoveredAt = UtcTimestamp.Now(),
-        });
+            Handler = _ => Task.FromResult(Result<IReadOnlyList<ProjectSummary>>.Ok([discoverySummary])),
+        };
         var limiter = new TokenBucketRateLimiter(requestsPerMinute: RateLimitRpm.From(PlainInt.From(60)), safeRequests: PlainBool.False);
         var poll = new PollService(discovery, diffEngine, queue, tracker, repository, status, limiter);
 
@@ -209,16 +207,6 @@ public sealed class BacklogPersistenceTests
             command.CommandText = sql;
             await command.ExecuteNonQueryAsync();
         }
-    }
-
-    private sealed class StubDiscovery(ProjectSummary summary) : ISourceDiscovery
-    {
-        public SourceId Source => summary.Source;
-
-        public Task<Result<IReadOnlyList<ProjectSummary>>> DiscoverAsync(
-            QueryString? queryParams,
-            CancellationToken cancellationToken = default) =>
-            Task.FromResult(Result<IReadOnlyList<ProjectSummary>>.Ok([summary]));
     }
 
     private sealed class CancelDuringDiffProvider(CancellationTokenSource cancellation) : IKnownStateProvider

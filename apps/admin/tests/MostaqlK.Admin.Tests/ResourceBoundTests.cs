@@ -33,7 +33,7 @@ public sealed class ResourceBoundTests
         Assert.Equal(16L * 1024 * 1024, AnalyticsLimits.MaxExportBytes);
         Assert.Equal(256, DiscoveryQueue.DefaultCapacity.Value);
 
-        var options = new AdminOptions { DataRoot = System.IO.Path.GetFullPath("test-data"), HangfireWorkerCount = 99 };
+        var options = new AdminOptions { DataRoot = Path.Combine(Path.GetTempPath(), "mostaqlk-resource-bound-" + Guid.NewGuid().ToString("N")), HangfireWorkerCount = 99 };
         options.Validate();
         Assert.Equal(4, options.HangfireWorkerCount);
         Assert.Equal(25L * 1024 * 1024, options.MaxAttachmentBytes);

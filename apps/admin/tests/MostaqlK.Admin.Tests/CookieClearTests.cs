@@ -4,6 +4,7 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.JSInterop;
 using MostaqlK.Admin.Components;
+using MostaqlK.Admin.Ingestion;
 using MostaqlK.Admin.Contracts;
 using MostaqlK.Admin.Security;
 using MostaqlK.Admin.Services;
@@ -13,6 +14,7 @@ using MostaqlK.Infrastructure.Database;
 using MostaqlK.Infrastructure.Http;
 using MostaqlK.Services;
 using MostaqlK.Sources.Mostaql;
+using MostaqlK.TestSupport.Fakes;
 using MostaqlK.Types.Brands;
 using MostaqlK.Types.Primitives;
 using MudBlazor;
@@ -27,7 +29,7 @@ public sealed class CookieClearTests
     [Fact]
     public async Task CookieVault_WhenClearFails_ShowsRetryableErrorAndKeepsSession()
     {
-        var repository = new StubSecretRepository
+        var repository = new InMemorySecretRepository
         {
             DeleteError = new DomainError(
                 NonEmptyString.From(PlainString.From("DB-002")),
@@ -60,7 +62,7 @@ public sealed class CookieClearTests
     [Fact]
     public async Task CookieVault_WhenClearSucceeds_ShowsSuccessAndRemovesSession()
     {
-        var repository = new StubSecretRepository();
+        var repository = new InMemorySecretRepository();
         var store = await CreateStoreAsync(repository);
         await using var context = CreateContext(store);
         var shell = new AdminShellState { Source = MostaqlSource.Instance.Id };
@@ -94,8 +96,8 @@ public sealed class CookieClearTests
         services.AddSingleton<IConfiguration>(new ConfigurationBuilder().Build());
         services.AddSingleton<ICookieStoreProvider>(new StubCookieStoreProvider(store));
         services.AddSingleton(new SourceRegistry([MostaqlSource.Instance]));
-        services.AddSingleton<IPipelineCoordinator>(new StubPipelineCoordinator());
-        services.AddSingleton<IAdminAuditService, StubAuditService>();
+        services.AddSingleton<IPipelineCoordinator>(new FakePipelineCoordinator());
+        services.AddSingleton<IAdminAuditService, RecordingAuditService>();
         foreach (var descriptor in services)
         {
             context.Services.Add(descriptor);
@@ -143,58 +145,4 @@ public sealed class CookieClearTests
         public Task InitializeAllAsync(CancellationToken cancellationToken = default) => Task.CompletedTask;
     }
 
-    private sealed class StubPipelineCoordinator : IPipelineCoordinator
-    {
-        public Task<Result<PipelineStatus>> GetStatusAsync(CancellationToken cancellationToken = default) =>
-            Task.FromResult(Result<PipelineStatus>.Ok(new PipelineStatus(PlainBool.True, PositiveInt.From(PlainInt.From(1)), NonNegativeInt.Zero, NonNegativeInt.Zero, NonNegativeDouble.Zero, null, null, [])));
-
-        public Task<Result<OperationReference>> RunNowAsync(SourceId? source, CancellationToken cancellationToken = default) =>
-            Task.FromResult(Result<OperationReference>.Ok(new OperationReference(OperationId.From(PlainString.From("test")), JobRunStatus.Queued, UtcTimestamp.Now())));
-
-        public Task<Result<PlainBool>> SetRunningAsync(PlainBool isRunning, CancellationToken cancellationToken = default) =>
-            Task.FromResult(Result<PlainBool>.Ok(PlainBool.True));
-
-        public Task<Result<PlainBool>> SetSourceEnabledAsync(SourceId source, PlainBool enabled, CancellationToken cancellationToken = default) =>
-            Task.FromResult(Result<PlainBool>.Ok(PlainBool.True));
-    }
-
-    private sealed class StubAuditService : IAdminAuditService
-    {
-        // boundary: IAdminAuditService contract is raw-string (src-owned interface)
-        public Task RecordAsync(string action, string target, string outcome, string? errorCode = null, object? payload = null, CancellationToken cancellationToken = default) =>
-            Task.CompletedTask;
-
-        // boundary: IAdminAuditService contract is raw-string (src-owned interface)
-        public Task RecordSystemAsync(string action, string target, string outcome, string? errorCode = null, object? payload = null, CancellationToken cancellationToken = default) =>
-            Task.CompletedTask;
-    }
-
-    private sealed class StubSecretRepository : ISecretRepository
-    {
-        public Dictionary<PlainString, PlainString> Values { get; } = new();
-        public DomainError? DeleteError { get; set; }
-
-        public Task<Result<PlainString?>> GetAsync(SecretKey key, CancellationToken cancellationToken = default) =>
-            Task.FromResult(Result<PlainString?>.Ok(Values.TryGetValue(PlainString.From(key.ToString()), out var value) ? value : null));
-
-        public Task<Result<PlainBool>> SetAsync(SecretKey key, NonEmptyString value, CancellationToken cancellationToken = default)
-        {
-            Values[PlainString.From(key.ToString())] = value.AsPlain();
-            return Task.FromResult(Result<PlainBool>.Ok(PlainBool.True));
-        }
-
-        public Task<Result<PlainBool>> DeleteAsync(SecretKey key, CancellationToken cancellationToken = default)
-        {
-            if (DeleteError is not null)
-            {
-                return Task.FromResult(Result<PlainBool>.Err(DeleteError));
-            }
-
-            Values.Remove(PlainString.From(key.ToString()));
-            return Task.FromResult(Result<PlainBool>.Ok(PlainBool.True));
-        }
-
-        public Task<Result<UtcTimestamp?>> GetUpdatedAtAsync(SecretKey key, CancellationToken cancellationToken = default) =>
-            Task.FromResult(Result<UtcTimestamp?>.Ok(Values.ContainsKey(PlainString.From(key.ToString())) ? UtcTimestamp.Now() : null));
-    }
 }

@@ -10,6 +10,7 @@ from __future__ import annotations
 import json
 import sqlite3
 import sys
+from collections.abc import Iterable
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
@@ -27,6 +28,98 @@ SKILL_CATALOG = (
     "PostgreSQL / DuckDB",
 )
 BUDGETS = (80, 150, 300, 450, 750, 1_200, 2_500)
+
+# Column lists mirror production schema modules — update in the same change as
+# IngestionSchema/CoreSchema modules; ParserTests does not scan .py.
+COLUMNS = {
+    "owners": [
+        "owner_id", "source_id", "name", "profile_url", "avatar_url", "rating",
+        "completed_projects_count", "hiring_rate_percent", "registered_at",
+        "open_projects_count", "in_progress_projects_count",
+        "ongoing_communications_count", "last_seen_at",
+    ],
+    "projects": [
+        "project_id", "source_id", "site_project_id", "title", "url", "client_name",
+        "publish_time_number", "publish_time_text", "proposal_count",
+        "proposal_count_text", "description", "budget", "delivery_days",
+        "project_status", "owner_id", "is_unread", "enrichment_status",
+        "discovered_at", "enriched_at",
+    ],
+    "projects_fts": ["project_id", "title", "description", "skills"],
+    "project_skills": ["project_id", "name", "url"],
+    "assets": [
+        "project_id", "file_name", "url", "size_bytes", "extension", "requires_auth",
+    ],
+    "admin_project_state": [
+        "source_id", "site_project_id", "first_observed_at_utc", "current_status",
+        "current_proposal_count", "tracking_state", "lane", "scheduled_interval_min",
+        "last_observed_at_utc",
+    ],
+    "project_snapshots": [
+        "source_id", "site_project_id", "project_id", "observed_at_utc", "status",
+        "proposal_count", "budget_raw", "description_hash", "content_hash",
+        "enrichment_status", "auth_mode", "fencing_token",
+    ],
+    "lifecycle_events": [
+        "source_id", "site_project_id", "project_id", "event_type", "previous_status",
+        "new_status", "previous_state", "new_state", "evidence_token",
+        "observed_at_utc", "error_code",
+    ],
+    "admin_work_items": [
+        "source_id", "site_project_id", "kind", "status", "lane", "due_at_utc",
+        "attempt_count", "created_at_utc", "completed_at_utc",
+    ],
+    "user_profile": [
+        "source_id", "username", "target_band", "availability", "usual_speed_days",
+        "completeness_missing_json", "updated_at",
+    ],
+    "user_profile_tags": ["source_id", "kind", "slug", "name"],
+    "profile_snapshots": [
+        "source_id", "crawled_at", "ok", "fields_json", "error_kind", "http_status",
+        "body_bytes", "pages_read",
+    ],
+    "performers": [
+        "source_id", "performer_key", "display_name", "profile_url", "avatar_url",
+        "rating", "completed_projects_count", "completion_rate", "live_presence",
+        "last_seen_at", "fields_json",
+    ],
+    "project_bidders": [
+        "source_id", "site_project_id", "performer_key", "display_name", "bid_amount",
+        "bid_text", "delivered_days", "state", "seen_at",
+    ],
+    "project_bids": [
+        "source_id", "site_project_id", "bidder_key", "bid_amount_text", "bid_days",
+        "observed_at", "payload_json",
+    ],
+    "user_bids": [
+        "source_id", "site_project_id", "my_bid_amount", "agreed_deal_price", "outcome",
+        "project_title", "category", "delivered_days", "bid_created_at", "awarded_at",
+    ],
+    "telemetry_events": [
+        "source_id", "event_type", "occurred_at", "severity", "payload_json",
+    ],
+    "admin_source_state": [
+        "source_id", "next_discovery_at_utc", "last_discovery_at_utc",
+        "last_success_at_utc", "auth_mode", "effective_rpm",
+    ],
+}
+
+
+def insert(
+    connection: sqlite3.Connection,
+    table: str,
+    rows: Iterable[tuple],
+    *,
+    or_ignore: bool = False,
+    on_conflict: str | None = None,
+) -> None:
+    columns = COLUMNS[table]
+    verb = "INSERT OR IGNORE INTO" if or_ignore else "INSERT INTO"
+    marks = ", ".join("?" for _ in columns)
+    sql = f"{verb} {table} ({', '.join(columns)}) VALUES ({marks})"
+    if on_conflict:
+        sql = f"{sql} {on_conflict}"
+    connection.executemany(sql, rows)
 
 
 def utc(value: datetime) -> str:
@@ -121,26 +214,15 @@ def seed(database: Path, clear_only: bool = False) -> None:
         # 1. Owners (12 owners distributed so segments span One-off, Repeat, Regular, Whale)
         for owner_offset in range(OWNER_COUNT):
             owner_id = FIRST_OWNER_ID + owner_offset
-            connection.execute(
-                """
-                INSERT INTO owners
-                    (owner_id, source_id, name, profile_url, avatar_url, rating,
-                     completed_projects_count, hiring_rate_percent, registered_at,
-                     open_projects_count, in_progress_projects_count,
-                     ongoing_communications_count, last_seen_at)
-                VALUES (?, ?, ?, ?, NULL, ?, ?, ?, ?, ?, ?, ?, ?)
-                ON CONFLICT(source_id, owner_id) DO UPDATE SET
-                    name = excluded.name,
-                    rating = excluded.rating,
-                    completed_projects_count = excluded.completed_projects_count,
-                    hiring_rate_percent = excluded.hiring_rate_percent,
-                    last_seen_at = excluded.last_seen_at;
-                """,
-                (
+            insert(
+                connection,
+                "owners",
+                [(
                     owner_id,
                     SOURCE,
                     f"Fixture Owner {owner_offset + 1}",
                     f"https://example.invalid/owner/{owner_offset + 1}",
+                    None,
                     round(4.2 + (owner_offset % 8) * 0.1, 1),
                     12 + owner_offset * 5,
                     round(55.0 + (owner_offset % 6) * 7.5, 1),
@@ -149,7 +231,15 @@ def seed(database: Path, clear_only: bool = False) -> None:
                     1 + (owner_offset % 2),
                     3 + (owner_offset % 4),
                     utc(now),
-                ),
+                )],
+                on_conflict="""
+                    ON CONFLICT(source_id, owner_id) DO UPDATE SET
+                        name = excluded.name,
+                        rating = excluded.rating,
+                        completed_projects_count = excluded.completed_projects_count,
+                        hiring_rate_percent = excluded.hiring_rate_percent,
+                        last_seen_at = excluded.last_seen_at;
+                """,
             )
 
         # Owner distribution across projects:
@@ -196,17 +286,10 @@ def seed(database: Path, clear_only: bool = False) -> None:
             base_proposals = 4 + (index % 6) * 4 if (index % 2 == 0) else 22 + (index % 5) * 6
             proposals = base_proposals + (index % 3)
 
-            connection.execute(
-                """
-                INSERT INTO projects
-                    (project_id, source_id, site_project_id, title, url, client_name,
-                     publish_time_number, publish_time_text, proposal_count,
-                     proposal_count_text, description, budget, delivery_days,
-                     project_status, owner_id, is_unread, enrichment_status,
-                     discovered_at, enriched_at)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'Enriched', ?, ?);
-                """,
-                (
+            insert(
+                connection,
+                "projects",
+                [(
                     site_id,
                     SOURCE,
                     site_id,
@@ -223,9 +306,10 @@ def seed(database: Path, clear_only: bool = False) -> None:
                     status,
                     owner_id,
                     index % 2,
+                    "Enriched",
                     utc(discovered),
                     utc(enriched),
-                ),
+                )],
             )
 
             pair = skill_pairs[index % len(skill_pairs)]
@@ -235,45 +319,77 @@ def seed(database: Path, clear_only: bool = False) -> None:
                 if extra not in project_skills:
                     project_skills.append(extra)
 
-            connection.execute(
-                "INSERT INTO projects_fts (project_id, title, description, skills) VALUES (?, ?, ?, ?);",
-                (site_id, f"Fixture project {index + 1:02d}", description, " ".join(project_skills)),
+            insert(
+                connection,
+                "projects_fts",
+                [(site_id, f"Fixture project {index + 1:02d}", description, " ".join(project_skills))],
             )
-            for skill in project_skills:
-                connection.execute(
-                    "INSERT INTO project_skills (project_id, name, url) VALUES (?, ?, NULL);",
-                    (site_id, skill),
-                )
+            insert(
+                connection,
+                "project_skills",
+                [(site_id, skill, None) for skill in project_skills],
+            )
 
             if index % 3 == 0:
-                connection.execute(
-                    "INSERT INTO assets (project_id, file_name, url, size_bytes, extension, requires_auth) VALUES (?, ?, ?, ?, 'pdf', 0);",
-                    (site_id, f"fixture-{site_id}.pdf", f"https://example.invalid/assets/{site_id}.pdf", 50_000 + index),
+                insert(
+                    connection,
+                    "assets",
+                    [(
+                        site_id,
+                        f"fixture-{site_id}.pdf",
+                        f"https://example.invalid/assets/{site_id}.pdf",
+                        50_000 + index,
+                        "pdf",
+                        0,
+                    )],
                 )
             elif index % 4 == 1:
-                connection.execute(
-                    "INSERT INTO assets (project_id, file_name, url, size_bytes, extension, requires_auth) VALUES (?, ?, ?, ?, 'png', 0);",
-                    (site_id, f"fixture-{site_id}.png", f"https://example.invalid/assets/{site_id}.png", 80_000 + index),
+                insert(
+                    connection,
+                    "assets",
+                    [(
+                        site_id,
+                        f"fixture-{site_id}.png",
+                        f"https://example.invalid/assets/{site_id}.png",
+                        80_000 + index,
+                        "png",
+                        0,
+                    )],
                 )
             elif index % 5 == 2:
-                connection.execute(
-                    "INSERT INTO assets (project_id, file_name, url, size_bytes, extension, requires_auth) VALUES (?, ?, ?, ?, 'zip', 0);",
-                    (site_id, f"fixture-{site_id}.zip", f"https://example.invalid/assets/{site_id}.zip", 120_000 + index),
+                insert(
+                    connection,
+                    "assets",
+                    [(
+                        site_id,
+                        f"fixture-{site_id}.zip",
+                        f"https://example.invalid/assets/{site_id}.zip",
+                        120_000 + index,
+                        "zip",
+                        0,
+                    )],
                 )
 
-            connection.execute(
-                """
-                INSERT INTO admin_project_state
-                    (source_id, site_project_id, first_observed_at_utc, current_status,
-                     current_proposal_count, tracking_state, lane, scheduled_interval_min,
-                     last_observed_at_utc)
-                VALUES (?, ?, ?, ?, ?, 'Active', ?, 2, ?)
-                ON CONFLICT(source_id, site_project_id) DO UPDATE SET
-                    current_status = excluded.current_status,
-                    current_proposal_count = excluded.current_proposal_count,
-                    last_observed_at_utc = excluded.last_observed_at_utc;
+            insert(
+                connection,
+                "admin_project_state",
+                [(
+                    SOURCE,
+                    site_id,
+                    utc(discovered),
+                    status,
+                    proposals,
+                    "Active",
+                    1 + (index % 3),
+                    2,
+                    utc(enriched),
+                )],
+                on_conflict="""
+                    ON CONFLICT(source_id, site_project_id) DO UPDATE SET
+                        current_status = excluded.current_status,
+                        current_proposal_count = excluded.current_proposal_count,
+                        last_observed_at_utc = excluded.last_observed_at_utc;
                 """,
-                (SOURCE, site_id, utc(discovered), status, proposals, 1 + (index % 3), utc(enriched)),
             )
 
             # Multi-snapshot progression (discovery, +4h, +12h, +30h, +80h)
@@ -284,15 +400,10 @@ def seed(database: Path, clear_only: bool = False) -> None:
                 (discovered + timedelta(hours=30), status, max(4, (proposals * 4) // 5)),
                 (discovered + timedelta(hours=80), status, proposals),
             )
-            for snapshot_index, (observed, snap_status, snap_proposals) in enumerate(snapshot_offsets):
-                connection.execute(
-                    """
-                    INSERT OR IGNORE INTO project_snapshots
-                        (source_id, site_project_id, project_id, observed_at_utc, status,
-                         proposal_count, budget_raw, description_hash, content_hash,
-                         enrichment_status, auth_mode, fencing_token)
-                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'Enriched', 'anonymous', 'e2e-fixture');
-                    """,
+            insert(
+                connection,
+                "project_snapshots",
+                [
                     (
                         SOURCE,
                         site_id,
@@ -303,79 +414,100 @@ def seed(database: Path, clear_only: bool = False) -> None:
                         f"{budget} ر.س",
                         f"description-{site_id}-{snapshot_index}",
                         f"content-{site_id}-{snapshot_index}",
-                    ),
-                )
+                        "Enriched",
+                        "anonymous",
+                        "e2e-fixture",
+                    )
+                    for snapshot_index, (observed, snap_status, snap_proposals) in enumerate(snapshot_offsets)
+                ],
+                or_ignore=True,
+            )
 
             # Lifecycle transition events (including <24h same-day awards & multi-day awards)
-            connection.execute(
-                """
-                INSERT INTO lifecycle_events
-                    (source_id, site_project_id, project_id, event_type, previous_status,
-                     new_status, previous_state, new_state, evidence_token, observed_at_utc, error_code)
-                VALUES (?, ?, ?, 'enriched', NULL, 'Open', 'Active', 'Active', 'e2e-fixture', ?, NULL);
-                """,
-                (SOURCE, site_id, site_id, utc(enriched)),
+            insert(
+                connection,
+                "lifecycle_events",
+                [(
+                    SOURCE,
+                    site_id,
+                    site_id,
+                    "enriched",
+                    None,
+                    "Open",
+                    "Active",
+                    "Active",
+                    "e2e-fixture",
+                    utc(enriched),
+                    None,
+                )],
             )
             if status in ("InProgress", "Completed", "Closed"):
                 award_delay_hours = 4 + (index % 10) * 6 if status in ("InProgress", "Completed") else 36 + (index % 8) * 12
                 event_at = discovered + timedelta(hours=award_delay_hours)
-                connection.execute(
-                    """
-                    INSERT INTO lifecycle_events
-                        (source_id, site_project_id, project_id, event_type, previous_status,
-                         new_status, previous_state, new_state, evidence_token, observed_at_utc, error_code)
-                    VALUES (?, ?, ?, 'rechecked', 'Open', ?, 'Active', ?, 'e2e-fixture', ?, NULL);
-                    """,
-                    (
+                insert(
+                    connection,
+                    "lifecycle_events",
+                    [(
                         SOURCE,
                         site_id,
                         site_id,
+                        "rechecked",
+                        "Open",
                         status,
+                        "Active",
                         "Active" if status == "InProgress" else "Terminal",
+                        "e2e-fixture",
                         utc(event_at),
-                    ),
+                        None,
+                    )],
                 )
 
             work_status = "pending" if index < 6 else "retryable" if index < 10 else "failed" if index < 12 else "completed"
-            connection.execute(
-                """
-                INSERT INTO admin_work_items
-                    (source_id, site_project_id, kind, status, lane, due_at_utc,
-                     attempt_count, created_at_utc, completed_at_utc)
-                VALUES (?, ?, 'enrichment', ?, ?, ?, ?, ?, ?)
-                ON CONFLICT(source_id, site_project_id, kind) DO UPDATE SET
-                    status = excluded.status,
-                    lane = excluded.lane,
-                    due_at_utc = excluded.due_at_utc,
-                    completed_at_utc = excluded.completed_at_utc;
-                """,
-                (
+            insert(
+                connection,
+                "admin_work_items",
+                [(
                     SOURCE,
                     site_id,
+                    "enrichment",
                     work_status,
                     1 + (index % 3),
                     utc(now - timedelta(minutes=index)),
                     index % 3,
                     utc(discovered),
                     utc(now) if work_status == "completed" else None,
-                ),
+                )],
+                on_conflict="""
+                    ON CONFLICT(source_id, site_project_id, kind) DO UPDATE SET
+                        status = excluded.status,
+                        lane = excluded.lane,
+                        due_at_utc = excluded.due_at_utc,
+                        completed_at_utc = excluded.completed_at_utc;
+                """,
             )
 
         # 3. v4 User Profile, Tags, and Profile Snapshots
-        connection.execute(
-            """
-            INSERT INTO user_profile
-                (source_id, username, target_band, availability, usual_speed_days, completeness_missing_json, updated_at)
-            VALUES (?, ?, ?, ?, ?, ?, ?)
-            ON CONFLICT(source_id) DO UPDATE SET
-                username = excluded.username,
-                target_band = excluded.target_band,
-                availability = excluded.availability,
-                usual_speed_days = excluded.usual_speed_days,
-                completeness_missing_json = excluded.completeness_missing_json,
-                updated_at = excluded.updated_at;
+        insert(
+            connection,
+            "user_profile",
+            [(
+                SOURCE,
+                "mostaql_dev_user",
+                "500-1500",
+                "available",
+                7,
+                "[]",
+                utc(now),
+            )],
+            on_conflict="""
+                ON CONFLICT(source_id) DO UPDATE SET
+                    username = excluded.username,
+                    target_band = excluded.target_band,
+                    availability = excluded.availability,
+                    usual_speed_days = excluded.usual_speed_days,
+                    completeness_missing_json = excluded.completeness_missing_json,
+                    updated_at = excluded.updated_at;
             """,
-            (SOURCE, "mostaql_dev_user", "500-1500", "available", 7, "[]", utc(now)),
         )
         for kind, slug, name in (
             ("skill", "ai-llm-rag", "AI / LLM & RAG"),
@@ -385,13 +517,13 @@ def seed(database: Path, clear_only: bool = False) -> None:
             ("interest", "saas-mvp", "SaaS MVP"),
             ("interest", "api-integration", "API Integration"),
         ):
-            connection.execute(
-                """
-                INSERT INTO user_profile_tags (source_id, kind, slug, name)
-                VALUES (?, ?, ?, ?)
-                ON CONFLICT(source_id, kind, slug) DO UPDATE SET name = excluded.name;
+            insert(
+                connection,
+                "user_profile_tags",
+                [(SOURCE, kind, slug, name)],
+                on_conflict="""
+                    ON CONFLICT(source_id, kind, slug) DO UPDATE SET name = excluded.name;
                 """,
-                (SOURCE, kind, slug, name),
             )
         connection.execute("DELETE FROM profile_snapshots WHERE source_id = ?;", (SOURCE,))
         for offset_h, ok_flag, err_kind, body_bytes, pages in (
@@ -399,53 +531,50 @@ def seed(database: Path, clear_only: bool = False) -> None:
             (6, 0, "session_expired", 2048, 0),
             (1, 1, None, 196608, 3),
         ):
-            connection.execute(
-                """
-                INSERT INTO profile_snapshots
-                    (source_id, crawled_at, ok, fields_json, error_kind, http_status, body_bytes, pages_read)
-                VALUES (?, ?, ?, ?, ?, 200, ?, ?);
-                """,
-                (
+            insert(
+                connection,
+                "profile_snapshots",
+                [(
                     SOURCE,
                     utc(now - timedelta(hours=offset_h)),
                     ok_flag,
                     json.dumps({"username": "mostaql_dev_user", "skills": 4}) if ok_flag else None,
                     err_kind,
+                    200,
                     body_bytes,
                     pages,
-                ),
+                )],
             )
 
         # 4. v4 Performers (12 performers spanning 5.0★, 4.5-4.9★, <4.5★, and unrated)
         ratings = (5.0, 5.0, 4.8, 4.7, 4.6, 4.3, 4.1, None, 5.0, 4.8, 4.4, None)
         for i in range(1, 13):
             perf_key = f"performer-{i}"
-            connection.execute(
-                """
-                INSERT INTO performers
-                    (source_id, performer_key, display_name, profile_url, avatar_url, rating,
-                     completed_projects_count, completion_rate, live_presence, last_seen_at, fields_json)
-                VALUES (?, ?, ?, ?, NULL, ?, ?, ?, ?, ?, ?)
-                ON CONFLICT(source_id, performer_key) DO UPDATE SET
-                    display_name = excluded.display_name,
-                    rating = excluded.rating,
-                    completed_projects_count = excluded.completed_projects_count,
-                    completion_rate = excluded.completion_rate,
-                    live_presence = excluded.live_presence,
-                    last_seen_at = excluded.last_seen_at;
-                """,
-                (
+            insert(
+                connection,
+                "performers",
+                [(
                     SOURCE,
                     perf_key,
                     f"Synthetic Performer {i}",
                     f"https://example.invalid/u/{perf_key}",
+                    None,
                     ratings[i - 1],
                     4 + i * 3,
                     round(0.78 + (i % 5) * 0.04, 2),
                     "online" if i % 2 == 0 else "recent",
                     utc(now - timedelta(minutes=i * 15)),
                     json.dumps({"badge": "verified" if i <= 5 else "standard"}),
-                ),
+                )],
+                on_conflict="""
+                    ON CONFLICT(source_id, performer_key) DO UPDATE SET
+                        display_name = excluded.display_name,
+                        rating = excluded.rating,
+                        completed_projects_count = excluded.completed_projects_count,
+                        completion_rate = excluded.completion_rate,
+                        live_presence = excluded.live_presence,
+                        last_seen_at = excluded.last_seen_at;
+                """,
             )
 
         # 5. v4 Project Bidders & Project Bids (64 bids across projects so >= MinimumBidSample=30)
@@ -458,18 +587,10 @@ def seed(database: Path, clear_only: bool = False) -> None:
                 amount = float(180 + (p_idx % 5) * 90 + b_idx * 45)
                 days = 5 + b_idx * 3
                 seen_at = discovered + timedelta(minutes=8 + b_idx * 14 + (p_idx % 5) * 3)
-                connection.execute(
-                    """
-                    INSERT INTO project_bidders
-                        (source_id, site_project_id, performer_key, display_name, bid_amount, bid_text, delivered_days, state, seen_at)
-                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
-                    ON CONFLICT(source_id, site_project_id, performer_key) DO UPDATE SET
-                        bid_amount = excluded.bid_amount,
-                        delivered_days = excluded.delivered_days,
-                        state = excluded.state,
-                        seen_at = excluded.seen_at;
-                    """,
-                    (
+                insert(
+                    connection,
+                    "project_bidders",
+                    [(
                         SOURCE,
                         site_id,
                         perf_key,
@@ -479,15 +600,19 @@ def seed(database: Path, clear_only: bool = False) -> None:
                         days,
                         "awarded" if (p_idx % 3 == 0 and b_idx == 0) else "submitted",
                         utc(seen_at),
-                    ),
-                )
-                connection.execute(
-                    """
-                    INSERT OR IGNORE INTO project_bids
-                        (source_id, site_project_id, bidder_key, bid_amount_text, bid_days, observed_at, payload_json)
-                    VALUES (?, ?, ?, ?, ?, ?, ?);
+                    )],
+                    on_conflict="""
+                        ON CONFLICT(source_id, site_project_id, performer_key) DO UPDATE SET
+                            bid_amount = excluded.bid_amount,
+                            delivered_days = excluded.delivered_days,
+                            state = excluded.state,
+                            seen_at = excluded.seen_at;
                     """,
-                    (
+                )
+                insert(
+                    connection,
+                    "project_bids",
+                    [(
                         SOURCE,
                         site_id,
                         perf_key,
@@ -495,47 +620,46 @@ def seed(database: Path, clear_only: bool = False) -> None:
                         days,
                         utc(seen_at),
                         json.dumps({"amount": amount, "days": days, "synthetic": True}),
-                    ),
+                    )],
+                    or_ignore=True,
                 )
 
         # 6. User Bids
         for i, outcome in enumerate(("won", "pending", "lost", "won", "pending", "withdrawn")):
             site_id = FIRST_SITE_ID + i
             my_bid = 300.0 + i * 100
-            connection.execute(
-                """
-                INSERT INTO user_bids
-                    (source_id, site_project_id, my_bid_amount, agreed_deal_price, outcome,
-                     project_title, category, delivered_days, bid_created_at, awarded_at)
-                VALUES (?, ?, ?, ?, ?, ?, 'Development', ?, ?, ?)
-                ON CONFLICT(source_id, site_project_id) DO UPDATE SET
-                    my_bid_amount = excluded.my_bid_amount,
-                    agreed_deal_price = excluded.agreed_deal_price,
-                    outcome = excluded.outcome;
-                """,
-                (
+            insert(
+                connection,
+                "user_bids",
+                [(
                     SOURCE,
                     site_id,
                     my_bid,
                     my_bid if outcome == "won" else None,
                     outcome,
                     f"Fixture project {i + 1:02d}",
+                    "Development",
                     7 + i,
                     utc(now - timedelta(days=i + 1)),
                     utc(now - timedelta(days=i)) if outcome == "won" else None,
-                ),
+                )],
+                on_conflict="""
+                    ON CONFLICT(source_id, site_project_id) DO UPDATE SET
+                        my_bid_amount = excluded.my_bid_amount,
+                        agreed_deal_price = excluded.agreed_deal_price,
+                        outcome = excluded.outcome;
+                """,
             )
 
         # 7. Telemetry Events across recent hours (for Parser DOM Drift & HTTP telemetry)
         for idx in range(24):
             occurred = now - timedelta(hours=23 - idx, minutes=(idx * 7) % 50)
-            connection.execute(
-                """
-                INSERT INTO telemetry_events (source_id, event_type, occurred_at, severity, payload_json)
-                VALUES (?, 'enrichment_http', ?, ?, ?);
-                """,
-                (
+            insert(
+                connection,
+                "telemetry_events",
+                [(
                     SOURCE,
+                    "enrichment_http",
                     utc(occurred),
                     "warn" if idx % 9 == 0 else "info",
                     json.dumps(
@@ -549,22 +673,27 @@ def seed(database: Path, clear_only: bool = False) -> None:
                             "proposals_missing": idx % 8 == 0,
                         }
                     ),
-                ),
+                )],
             )
 
-        connection.execute(
-            """
-            INSERT INTO admin_source_state
-                (source_id, next_discovery_at_utc, last_discovery_at_utc,
-                 last_success_at_utc, auth_mode, effective_rpm)
-            VALUES (?, ?, ?, ?, 'anonymous', 8.0)
-            ON CONFLICT(source_id) DO UPDATE SET
-                last_discovery_at_utc = excluded.last_discovery_at_utc,
-                last_success_at_utc = excluded.last_success_at_utc,
-                auth_mode = excluded.auth_mode,
-                effective_rpm = excluded.effective_rpm;
+        insert(
+            connection,
+            "admin_source_state",
+            [(
+                SOURCE,
+                utc(now + timedelta(minutes=1)),
+                utc(now),
+                utc(now),
+                "anonymous",
+                8.0,
+            )],
+            on_conflict="""
+                ON CONFLICT(source_id) DO UPDATE SET
+                    last_discovery_at_utc = excluded.last_discovery_at_utc,
+                    last_success_at_utc = excluded.last_success_at_utc,
+                    auth_mode = excluded.auth_mode,
+                    effective_rpm = excluded.effective_rpm;
             """,
-            (SOURCE, utc(now + timedelta(minutes=1)), utc(now), utc(now)),
         )
         connection.commit()
     except Exception:

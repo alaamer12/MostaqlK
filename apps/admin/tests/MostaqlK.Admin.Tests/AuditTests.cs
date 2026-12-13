@@ -6,6 +6,7 @@ using Microsoft.Extensions.Logging.Abstractions;
 using MostaqlK.Admin.Persistence;
 using MostaqlK.Admin.Security;
 using MostaqlK.Infrastructure.Database;
+using MostaqlK.TestSupport.Generators;
 using MostaqlK.Types.Brands;
 using MostaqlK.Types.Primitives;
 using Xunit;
@@ -27,7 +28,7 @@ public sealed class AuditTests
             context.User = new ClaimsPrincipal(new ClaimsIdentity(
             [
                 new Claim(ClaimTypes.NameIdentifier, "administrator-1"),
-                new Claim(ClaimTypes.Name, "admin@example.test"),
+                new Claim(ClaimTypes.Name, AccountGenerator.AdminEmail.Value),
             ], "test"));
             var accessor = new HttpContextAccessor { HttpContext = context };
             var audit = new AdminAuditService(factory, accessor, NullLogger<AdminAuditService>.Instance);
@@ -73,7 +74,7 @@ public sealed class AuditTests
             context.User = new ClaimsPrincipal(new ClaimsIdentity(
             [
                 new Claim(ClaimTypes.NameIdentifier, "administrator-1"),
-                new Claim(ClaimTypes.Name, "admin@example.test"),
+                new Claim(ClaimTypes.Name, AccountGenerator.AdminEmail.Value),
             ], "test"));
             var accessor = new HttpContextAccessor { HttpContext = context };
             var audit = new AdminAuditService(factory, accessor, NullLogger<AdminAuditService>.Instance);

@@ -4,12 +4,14 @@ using Microsoft.AspNetCore.Components;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.JSInterop;
 using MostaqlK.Admin.Components;
+using MostaqlK.Admin.Ingestion;
 using MostaqlK.Admin.Contracts;
 using MostaqlK.Admin.Security;
 using MostaqlK.Admin.Services;
 using MostaqlK.Core;
 using MostaqlK.Core.Sources;
 using MostaqlK.Sources.Mostaql;
+using MostaqlK.TestSupport.Fakes;
 using MostaqlK.Types.Brands;
 using MostaqlK.Types.Primitives;
 using MudBlazor;
@@ -369,7 +371,7 @@ public sealed class ComponentTests
     [Fact]
     public async Task SettingsEditorRejectsCrossFieldValidationBeforeSaving()
     {
-        var settings = new FakeSettingsRepository();
+        var settings = new MemorySettingsRepository();
         await using var context = CreateContext(settings: settings);
         var cut = context.Render<SettingsEditor>();
 
@@ -398,7 +400,7 @@ public sealed class ComponentTests
     private static BunitContext CreateContext(
         FakeDashboardService? dashboard = null,
         FakePipelineCoordinator? pipeline = null,
-        FakeSettingsRepository? settings = null,
+        MemorySettingsRepository? settings = null,
         SourceRegistry? registry = null,
         FakeAdminInterop? js = null)
     {
@@ -412,8 +414,8 @@ public sealed class ComponentTests
             Task.FromResult(Result<QueryEnvelope<DashboardPayload>>.Ok(Envelope(EmptyPayload(), EnvelopeStatus.Ok, sampleCount: 0)))));
         services.AddSingleton<IExportService>(new FakeExportService());
         services.AddSingleton<IPipelineCoordinator>(pipeline ?? new FakePipelineCoordinator());
-        services.AddSingleton<ISettingsRepository>(settings ?? new FakeSettingsRepository());
-        services.AddSingleton<IAdminAuditService, FakeAuditService>();
+        services.AddSingleton<ISettingsRepository>(settings ?? new MemorySettingsRepository());
+        services.AddSingleton<IAdminAuditService, RecordingAuditService>();
         services.AddSingleton(registry ?? new SourceRegistry([]));
         services.AddSingleton(Catalog);
         if (js is not null)
@@ -527,16 +529,6 @@ public sealed class ComponentTests
         })],
         NonNegativeInt.From(PlainInt.From(1)));
 
-    private sealed class FakeDashboardService(Func<DashboardQuery, CancellationToken, Task<Result<QueryEnvelope<DashboardPayload>>>> handler) : IDashboardQueryService
-    {
-        public List<DashboardQuery> Queries { get; } = [];
-        public Task<Result<QueryEnvelope<DashboardPayload>>> QueryAsync(DashboardQuery query, CancellationToken cancellationToken = default)
-        {
-            Queries.Add(query);
-            return handler(query, cancellationToken);
-        }
-    }
-
     private sealed class FakeAdminInterop : IJSRuntime
     {
         public Exception? UrlFailure { get; set; }
@@ -587,53 +579,4 @@ public sealed class ComponentTests
         }
     }
 
-    private sealed class FakeExportService : IExportService
-    {
-        public Task<Result<ExportFile>> ExportAsync(ExportRequest request, CancellationToken cancellationToken = default) =>
-            Task.FromResult(Result<ExportFile>.Ok(new ExportFile(
-                "test"u8.ToArray(),
-                NonEmptyString.From(PlainString.From("fixture.csv")),
-                NonEmptyString.From(PlainString.From("text/csv")))));
-    }
-
-    private sealed class FakePipelineCoordinator : IPipelineCoordinator
-    {
-        public Func<CancellationToken, Task<Result<PipelineStatus>>> StatusHandler { get; set; } = _ => Task.FromResult(Result<PipelineStatus>.Ok(
-            new PipelineStatus(PlainBool.True, PositiveInt.From(PlainInt.From(2)), NonNegativeInt.Zero, NonNegativeInt.Zero, NonNegativeDouble.Zero, null, null, [])));
-        public Func<SourceId?, CancellationToken, Task<Result<OperationReference>>> RunHandler { get; set; } = (source, _) => Task.FromResult(
-            Result<OperationReference>.Ok(new OperationReference(OperationId.From(PlainString.From($"op-{source}")), JobRunStatus.Queued, UtcTimestamp.Now())));
-        public List<PlainBool> SetRunningCalls { get; } = [];
-
-        public Task<Result<PipelineStatus>> GetStatusAsync(CancellationToken cancellationToken = default) => StatusHandler(cancellationToken);
-        public Task<Result<OperationReference>> RunNowAsync(SourceId? source, CancellationToken cancellationToken = default) => RunHandler(source, cancellationToken);
-        public Task<Result<PlainBool>> SetRunningAsync(PlainBool isRunning, CancellationToken cancellationToken = default)
-        {
-            SetRunningCalls.Add(isRunning);
-            return Task.FromResult(Result<PlainBool>.Ok(PlainBool.True));
-        }
-        public Task<Result<PlainBool>> SetSourceEnabledAsync(SourceId source, PlainBool enabled, CancellationToken cancellationToken = default) => Task.FromResult(Result<PlainBool>.Ok(PlainBool.True));
-    }
-
-    private sealed class FakeAuditService : IAdminAuditService
-    {
-        // boundary: IAdminAuditService contract is raw-string (src-owned interface)
-        public Task RecordAsync(string action, string target, string outcome, string? errorCode = null, object? payload = null, CancellationToken cancellationToken = default) =>
-            Task.CompletedTask;
-
-        // boundary: IAdminAuditService contract is raw-string (src-owned interface)
-        public Task RecordSystemAsync(string action, string target, string outcome, string? errorCode = null, object? payload = null, CancellationToken cancellationToken = default) =>
-            Task.CompletedTask;
-    }
-
-    private sealed class FakeSettingsRepository : ISettingsRepository
-    {
-        // boundary: test settings container keyed by raw storage strings holding arbitrary typed values
-        public Dictionary<string, object> Global { get; } = new(StringComparer.Ordinal);
-        public T Get<T>(SourceId source, SettingKey key, T fallback) => fallback;
-        public void Set<T>(SourceId source, SettingKey key, T value) => throw new NotSupportedException();
-        public PlainBool Contains(SourceId source, SettingKey key) => PlainBool.False;
-        public T GetGlobal<T>(SettingKey key, T fallback) => Global.TryGetValue(key.ToString(), out var value) && value is T typed ? typed : fallback;
-        public void SetGlobal<T>(SettingKey key, T value) => Global[key.ToString()] = value!;
-        public PlainBool ContainsGlobal(SettingKey key) => PlainBool.From(Global.ContainsKey(key.ToString()));
-    }
 }

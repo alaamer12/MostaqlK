@@ -15,6 +15,8 @@ using MostaqlK.Models;
 using MostaqlK.Services.Diagnostics;
 using MostaqlK.Sources.Mostaql;
 using MostaqlK.Sources.Nafezly;
+using MostaqlK.TestSupport.Fakes;
+using MostaqlK.TestSupport.Generators;
 using MostaqlK.Types.Brands;
 using MostaqlK.Types.Primitives;
 
@@ -129,7 +131,7 @@ public sealed class MultiSourceLineageTests : IDisposable
             Source = SourceId.Mostaql,
             ProjectId = SiteProjectId.From(PlainLong.From(101)),
             Title = ProjectTitle.From(PlainString.From("Valid range project")),
-            Url = ProjectUrl.From(PlainString.From("https://example.invalid/mostaql/101")),
+            Url = ProjectUrl.From(PlainString.From(InertUrlGenerator.Project(SourceId.Mostaql, 101))),
             Budget = BudgetText.From(PlainString.From("$50.00 - $150.00")),
             ProjectStatus = ProjectStatusText.From(PlainString.From("Open")),
             ProposalCount = ProposalCount.From(PlainInt.From(3)),
@@ -141,7 +143,7 @@ public sealed class MultiSourceLineageTests : IDisposable
             Source = SourceId.Mostaql,
             ProjectId = SiteProjectId.From(PlainLong.From(102)),
             Title = ProjectTitle.From(PlainString.From("Exact shape drift project")),
-            Url = ProjectUrl.From(PlainString.From("https://example.invalid/mostaql/102")),
+            Url = ProjectUrl.From(PlainString.From(InertUrlGenerator.Project(SourceId.Mostaql, 102))),
             Budget = BudgetText.From(PlainString.From("100 $")),
             ProjectStatus = ProjectStatusText.From(PlainString.From("Open")),
             ProposalCount = ProposalCount.From(PlainInt.From(2)),
@@ -153,7 +155,7 @@ public sealed class MultiSourceLineageTests : IDisposable
             Source = SourceId.Mostaql,
             ProjectId = SiteProjectId.From(PlainLong.From(103)),
             Title = ProjectTitle.From(PlainString.From("Unrecoverable budget project")),
-            Url = ProjectUrl.From(PlainString.From("https://example.invalid/mostaql/103")),
+            Url = ProjectUrl.From(PlainString.From(InertUrlGenerator.Project(SourceId.Mostaql, 103))),
             Budget = BudgetText.From(PlainString.From("100 £")),
             ProjectStatus = ProjectStatusText.From(PlainString.From("Open")),
             ProposalCount = ProposalCount.From(PlainInt.From(1)),
@@ -186,7 +188,7 @@ public sealed class MultiSourceLineageTests : IDisposable
             Source = SourceId.Mostaql,
             ProjectId = execLease.ProjectId,
             Title = ProjectTitle.From(PlainString.From("Detail inference project")),
-            Url = ProjectUrl.From(PlainString.From($"https://example.invalid/mostaql/{execLease.ProjectId}")),
+            Url = ProjectUrl.From(PlainString.From(InertUrlGenerator.Project(SourceId.Mostaql, execLease.ProjectId.Primitive.Value))),
             Description = PlainString.From("Enriched detail with inferred extraction path"),
             Budget = BudgetText.From(PlainString.From("$50.00 - $150.00")),
             ProjectStatus = ProjectStatusText.From(PlainString.From("Open")),
@@ -261,7 +263,7 @@ public sealed class MultiSourceLineageTests : IDisposable
     [Fact]
     public async Task DuckDb_v5_projection_bidders_lineage_summary_and_exports_work_across_sources()
     {
-        var clock = new FixedTimeProvider(new DateTimeOffset(2026, 12, 8, 12, 0, 0, TimeSpan.Zero));
+        var clock = new MutableTimeProvider(new DateTimeOffset(2026, 12, 8, 12, 0, 0, TimeSpan.Zero));
         var options = new AdminOptions { DataRoot = _root };
         var factory = new SqliteConnectionFactory(FilePathBrand.From(PlainString.From(options.LiveDatabasePath)));
         await using var driftLogger = new FieldDriftLogger(FilePathBrand.From(PlainString.From(Path.Combine(_root, "log"))), clock: clock);
@@ -283,7 +285,7 @@ public sealed class MultiSourceLineageTests : IDisposable
                     Source = SourceId.Mostaql,
                     ProjectId = SiteProjectId.From(PlainLong.From(201)),
                     Title = ProjectTitle.From(PlainString.From("Mostaql valid")),
-                    Url = ProjectUrl.From(PlainString.From("https://example.invalid/mostaql/201")),
+                    Url = ProjectUrl.From(PlainString.From(InertUrlGenerator.Project(SourceId.Mostaql, 201))),
                     Budget = BudgetText.From(PlainString.From("$50.00 - $150.00")),
                     ProjectStatus = ProjectStatusText.From(PlainString.From("Open")),
                     ProposalCount = ProposalCount.From(PlainInt.From(3)),
@@ -295,7 +297,7 @@ public sealed class MultiSourceLineageTests : IDisposable
                     Source = SourceId.Mostaql,
                     ProjectId = SiteProjectId.From(PlainLong.From(202)),
                     Title = ProjectTitle.From(PlainString.From("Mostaql inferred")),
-                    Url = ProjectUrl.From(PlainString.From("https://example.invalid/mostaql/202")),
+                    Url = ProjectUrl.From(PlainString.From(InertUrlGenerator.Project(SourceId.Mostaql, 202))),
                     Budget = BudgetText.From(PlainString.From("200 $")),
                     ProjectStatus = ProjectStatusText.From(PlainString.From("Open")),
                     ProposalCount = ProposalCount.From(PlainInt.From(4)),
@@ -307,7 +309,7 @@ public sealed class MultiSourceLineageTests : IDisposable
                     Source = SourceId.Mostaql,
                     ProjectId = SiteProjectId.From(PlainLong.From(203)),
                     Title = ProjectTitle.From(PlainString.From("Mostaql unrecoverable")),
-                    Url = ProjectUrl.From(PlainString.From("https://example.invalid/mostaql/203")),
+                    Url = ProjectUrl.From(PlainString.From(InertUrlGenerator.Project(SourceId.Mostaql, 203))),
                     Budget = BudgetText.From(PlainString.From("100 £")),
                     ProjectStatus = ProjectStatusText.From(PlainString.From("Open")),
                     ProposalCount = ProposalCount.From(PlainInt.From(1)),
@@ -329,7 +331,7 @@ public sealed class MultiSourceLineageTests : IDisposable
                     Source = nafezly,
                     ProjectId = SiteProjectId.From(PlainLong.From(301)),
                     Title = ProjectTitle.From(PlainString.From("Nafezly valid")),
-                    Url = ProjectUrl.From(PlainString.From("https://example.invalid/nafezly/301")),
+                    Url = ProjectUrl.From(PlainString.From(InertUrlGenerator.Project(nafezly, 301))),
                     Budget = BudgetText.From(PlainString.From("$200.00 - $400.00")),
                     ProjectStatus = ProjectStatusText.From(PlainString.From("Open")),
                     ProposalCount = ProposalCount.From(PlainInt.From(2)),
@@ -351,7 +353,7 @@ public sealed class MultiSourceLineageTests : IDisposable
             Source = nafezly,
             ProjectId = SiteProjectId.From(PlainLong.From(301)),
             Title = ProjectTitle.From(PlainString.From("Nafezly valid")),
-            Url = ProjectUrl.From(PlainString.From("https://example.invalid/nafezly/301")),
+            Url = ProjectUrl.From(PlainString.From(InertUrlGenerator.Project(nafezly, 301))),
             Description = PlainString.From("Nafezly detailed brief with bidder rows"),
             Budget = BudgetText.From(PlainString.From("$200.00 - $400.00")),
             ProjectStatus = ProjectStatusText.From(PlainString.From("Open")),
@@ -499,8 +501,4 @@ public sealed class MultiSourceLineageTests : IDisposable
         }
     }
 
-    private sealed class FixedTimeProvider(DateTimeOffset utcNow) : TimeProvider
-    {
-        public override DateTimeOffset GetUtcNow() => utcNow; // boundary: TimeProvider.GetUtcNow BCL signature
-    }
 }

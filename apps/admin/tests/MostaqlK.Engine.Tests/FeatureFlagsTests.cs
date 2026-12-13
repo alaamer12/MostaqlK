@@ -1,5 +1,6 @@
 using MostaqlK.Core.FeatureFlags;
 using MostaqlK.Core.Sources;
+using MostaqlK.TestSupport.Fakes;
 using MostaqlK.Types.Brands;
 using MostaqlK.Types.Primitives;
 
@@ -23,7 +24,7 @@ public sealed class FeatureFlagsTests
     [Fact]
     public void Runtime_overrides_can_disable_and_enable_flags_and_win_precedence()
     {
-        var settings = new FakeSettingsRepository();
+        var settings = new MemorySettingsRepository();
         settings.SetGlobal(FeatureFlags.ToSettingsKey(FeatureFlags.CorePersonalization), true);
         settings.SetGlobal(FeatureFlags.ToSettingsKey(FeatureFlags.CoreBidHistory), false);
 
@@ -59,7 +60,7 @@ public sealed class FeatureFlagsTests
     [InlineData("on", true)]
     public void Environment_variable_overrides_settings_and_defaults(string rawValue, bool expected) // boundary: xUnit MemberData supplies raw literals
     {
-        var settings = new FakeSettingsRepository();
+        var settings = new MemorySettingsRepository();
         settings.SetGlobal(FeatureFlags.ToSettingsKey(FeatureFlags.CorePersonalization), !expected);
 
         var evaluator = new FeatureFlagEvaluator(
@@ -88,7 +89,7 @@ public sealed class FeatureFlagsTests
     [Fact]
     public void Settings_repository_overrides_default_when_present()
     {
-        var settings = new FakeSettingsRepository();
+        var settings = new MemorySettingsRepository();
         settings.SetGlobal(FeatureFlags.ToSettingsKey(FeatureFlags.CoreBidHistory), false);
 
         var evaluator = new FeatureFlagEvaluator(
@@ -138,31 +139,6 @@ public sealed class FeatureFlagsTests
         Assert.Equal("MOSTAQLK_FF_CORE_BID_HISTORY", FeatureFlags.ToEnvironmentVariableName(FeatureFlags.CoreBidHistory).Value);
         Assert.Equal("ff_core_personalization", FeatureFlags.ToSettingsKey(FeatureFlags.CorePersonalization).ToString());
         Assert.Equal("ff_core_bid_history", FeatureFlags.ToSettingsKey(FeatureFlags.CoreBidHistory).ToString());
-    }
-
-    private sealed class FakeSettingsRepository : ISettingsRepository
-    {
-        private readonly Dictionary<string, object> _global = new(StringComparer.Ordinal);
-
-        public T Get<T>(SourceId source, SettingKey key, T fallback) => fallback;
-
-        public void Set<T>(SourceId source, SettingKey key, T value)
-        {
-        }
-
-        public PlainBool Contains(SourceId source, SettingKey key) => PlainBool.False;
-
-        public T GetGlobal<T>(SettingKey key, T fallback)
-        {
-            return _global.TryGetValue(key.ToString(), out object? value) ? (T)value : fallback;
-        }
-
-        public void SetGlobal<T>(SettingKey key, T value)
-        {
-            _global[key.ToString()] = value!;
-        }
-
-        public PlainBool ContainsGlobal(SettingKey key) => PlainBool.From(_global.ContainsKey(key.ToString()));
     }
 
     private sealed class ThrowingSettingsRepository : ISettingsRepository

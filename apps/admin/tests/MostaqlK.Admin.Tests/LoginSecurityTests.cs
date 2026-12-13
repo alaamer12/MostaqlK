@@ -11,6 +11,8 @@ using Microsoft.Extensions.Options;
 using Microsoft.JSInterop;
 using MostaqlK.Admin.Pages.Account;
 using MostaqlK.Admin.Security;
+using MostaqlK.TestSupport.Fakes;
+using MostaqlK.TestSupport.Generators;
 using MostaqlK.Types.Primitives;
 using MudBlazor;
 using MudBlazor.Services;
@@ -25,15 +27,15 @@ public sealed class LoginSecurityTests
         var clock = new MutableTimeProvider(new DateTimeOffset(2026, 11, 29, 12, 0, 0, TimeSpan.Zero));
         var throttle = new LoginThrottle(clock, permitLimit: PositiveInt.From(PlainInt.From(2)), window: TimeSpan.FromMinutes(1), capacity: PositiveInt.From(PlainInt.From(10)));
 
-        Assert.True(throttle.TryAcquire(PlainString.From("203.0.113.10"), PlainString.From("admin@example.com"), out _).Value);
+        Assert.True(throttle.TryAcquire(PlainString.From("203.0.113.10"), AccountGenerator.AdminEmail, out _).Value);
         clock.Advance(TimeSpan.FromSeconds(50));
-        Assert.True(throttle.TryAcquire(PlainString.From("203.0.113.10"), PlainString.From("admin@example.com"), out _).Value);
+        Assert.True(throttle.TryAcquire(PlainString.From("203.0.113.10"), AccountGenerator.AdminEmail, out _).Value);
 
-        Assert.False(throttle.TryAcquire(PlainString.From("203.0.113.10"), PlainString.From("admin@example.com"), out var retryAfter).Value);
+        Assert.False(throttle.TryAcquire(PlainString.From("203.0.113.10"), AccountGenerator.AdminEmail, out var retryAfter).Value);
         Assert.Equal(TimeSpan.FromSeconds(10), retryAfter);
 
         clock.Advance(TimeSpan.FromSeconds(10));
-        Assert.True(throttle.TryAcquire(PlainString.From("203.0.113.10"), PlainString.From("admin@example.com"), out retryAfter).Value);
+        Assert.True(throttle.TryAcquire(PlainString.From("203.0.113.10"), AccountGenerator.AdminEmail, out retryAfter).Value);
         Assert.Equal(TimeSpan.Zero, retryAfter);
     }
 
@@ -42,10 +44,10 @@ public sealed class LoginSecurityTests
     {
         var throttle = new LoginThrottle(TimeProvider.System, permitLimit: PositiveInt.From(PlainInt.From(2)), window: TimeSpan.FromMinutes(5), capacity: PositiveInt.From(PlainInt.From(10)));
 
-        Assert.True(throttle.TryAcquire(PlainString.From("203.0.113.10"), PlainString.From(" Admin@Example.com "), out _).Value);
-        Assert.True(throttle.TryAcquire(PlainString.From("203.0.113.10"), PlainString.From("admin@example.com"), out _).Value);
-        Assert.False(throttle.TryAcquire(PlainString.From("203.0.113.10"), PlainString.From("ADMIN@EXAMPLE.COM"), out _).Value);
-        Assert.True(throttle.TryAcquire(PlainString.From("203.0.113.11"), PlainString.From("admin@example.com"), out _).Value);
+        Assert.True(throttle.TryAcquire(PlainString.From("203.0.113.10"), AccountGenerator.AdminEmailPaddedMixedCase, out _).Value);
+        Assert.True(throttle.TryAcquire(PlainString.From("203.0.113.10"), AccountGenerator.AdminEmail, out _).Value);
+        Assert.False(throttle.TryAcquire(PlainString.From("203.0.113.10"), AccountGenerator.AdminEmailUpper, out _).Value);
+        Assert.True(throttle.TryAcquire(PlainString.From("203.0.113.11"), AccountGenerator.AdminEmail, out _).Value);
     }
 
     [Fact]
@@ -56,7 +58,7 @@ public sealed class LoginSecurityTests
 
         Parallel.For(0, 50, index =>
         {
-            if (throttle.TryAcquire(PlainString.From("203.0.113.10"), PlainString.From("admin@example.com"), out _).Value)
+            if (throttle.TryAcquire(PlainString.From("203.0.113.10"), AccountGenerator.AdminEmail, out _).Value)
             {
                 Interlocked.Increment(ref allowed);
             }
@@ -71,12 +73,12 @@ public sealed class LoginSecurityTests
         var clock = new MutableTimeProvider(new DateTimeOffset(2026, 11, 29, 12, 0, 0, TimeSpan.Zero));
         var throttle = new LoginThrottle(clock, permitLimit: PositiveInt.From(PlainInt.From(5)), window: TimeSpan.FromMinutes(1), capacity: PositiveInt.From(PlainInt.From(1)));
 
-        Assert.True(throttle.TryAcquire(PlainString.From("203.0.113.10"), PlainString.From("first@example.com"), out _).Value);
-        Assert.False(throttle.TryAcquire(PlainString.From("203.0.113.11"), PlainString.From("second@example.com"), out var retryAfter).Value);
+        Assert.True(throttle.TryAcquire(PlainString.From("203.0.113.10"), AccountGenerator.FirstUserEmail, out _).Value);
+        Assert.False(throttle.TryAcquire(PlainString.From("203.0.113.11"), AccountGenerator.SecondUserEmail, out var retryAfter).Value);
         Assert.Equal(TimeSpan.FromMinutes(1), retryAfter);
 
         clock.Advance(TimeSpan.FromMinutes(1));
-        Assert.True(throttle.TryAcquire(PlainString.From("203.0.113.11"), PlainString.From("second@example.com"), out _).Value);
+        Assert.True(throttle.TryAcquire(PlainString.From("203.0.113.11"), AccountGenerator.SecondUserEmail, out _).Value);
     }
 
     [Fact]
@@ -84,12 +86,12 @@ public sealed class LoginSecurityTests
     {
         var throttle = new LoginThrottle(TimeProvider.System, permitLimit: PositiveInt.From(PlainInt.From(1)), window: TimeSpan.FromMinutes(5), capacity: PositiveInt.From(PlainInt.From(10)));
 
-        Assert.True(throttle.TryAcquire(PlainString.From("203.0.113.10"), PlainString.From("admin@example.com"), out _).Value);
-        Assert.False(throttle.TryAcquire(PlainString.From("203.0.113.10"), PlainString.From("admin@example.com"), out _).Value);
+        Assert.True(throttle.TryAcquire(PlainString.From("203.0.113.10"), AccountGenerator.AdminEmail, out _).Value);
+        Assert.False(throttle.TryAcquire(PlainString.From("203.0.113.10"), AccountGenerator.AdminEmail, out _).Value);
 
-        throttle.Reset(PlainString.From("203.0.113.10"), PlainString.From(" Admin@Example.com "));
+        throttle.Reset(PlainString.From("203.0.113.10"), AccountGenerator.AdminEmailPaddedMixedCase);
 
-        Assert.True(throttle.TryAcquire(PlainString.From("203.0.113.10"), PlainString.From("admin@example.com"), out _).Value);
+        Assert.True(throttle.TryAcquire(PlainString.From("203.0.113.10"), AccountGenerator.AdminEmail, out _).Value);
     }
 
     [Theory]
@@ -141,12 +143,12 @@ public sealed class LoginSecurityTests
         var remoteIp = IPAddress.Parse("203.0.113.10");
         httpContext.Connection.RemoteIpAddress = remoteIp;
         var throttle = new LoginThrottle(TimeProvider.System, permitLimit: PositiveInt.From(PlainInt.From(1)), window: TimeSpan.FromSeconds(30), capacity: PositiveInt.From(PlainInt.From(10)));
-        Assert.True(throttle.TryAcquire(PlainString.From(remoteIp.ToString()), PlainString.From("admin@example.com"), out _).Value);
+        Assert.True(throttle.TryAcquire(PlainString.From(remoteIp.ToString()), AccountGenerator.AdminEmail, out _).Value);
         await using var context = CreateContext(signInManager, httpContext, throttle);
         var navigation = context.Services.GetRequiredService<NavigationManager>();
         navigation.NavigateTo(navigation.GetUriWithQueryParameter("ReturnUrl", "/admin/overview"));
         var cut = context.Render<Login>();
-        cut.Find("#admin-email").Input("admin@example.com");
+        cut.Find("#admin-email").Input(AccountGenerator.AdminEmail.Value);
 
         cut.Find("form").Submit();
 
@@ -172,14 +174,6 @@ public sealed class LoginSecurityTests
         return context;
     }
 
-    private sealed class MutableTimeProvider(DateTimeOffset utcNow) : TimeProvider
-    {
-        public UtcInstant UtcNow { get; set; } = UtcInstant.From(utcNow);
-
-        public void Advance(TimeSpan amount) => UtcNow = UtcInstant.From(UtcNow.Value.Add(amount));
-
-        public override DateTimeOffset GetUtcNow() => UtcNow.Value; // boundary: TimeProvider.GetUtcNow BCL signature
-    }
 
     private sealed class RecordingSignInManager : SignInManager<IdentityUser>
     {

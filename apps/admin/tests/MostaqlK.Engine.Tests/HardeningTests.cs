@@ -10,6 +10,8 @@ using MostaqlK.Infrastructure.Http;
 using MostaqlK.Models;
 using MostaqlK.Services.Pipeline;
 using MostaqlK.Sources.Mostaql;
+using MostaqlK.TestSupport.Fakes;
+using MostaqlK.TestSupport.Generators;
 using MostaqlK.Types.Brands;
 using MostaqlK.Types.Primitives;
 
@@ -51,7 +53,7 @@ public sealed class HardeningTests
         var handler = new StubHandler((_, _) => throw new InvalidOperationException("Network must not be called."));
         var factory = new StubHttpClientFactory(handler);
         var service = new AssetDownloadService(factory, new SourceRegistry([descriptor]), jars, ReadyReadiness());
-        var asset = new Asset { FileName = PlainString.From("brief.pdf"), RawUrl = NonEmptyString.From(PlainString.From("https://mostaql.com.attacker.example/brief.pdf")), RequiresAuth = PlainBool.True };
+        var asset = new Asset { FileName = PlainString.From("brief.pdf"), RawUrl = NonEmptyString.From(PlainString.From(UrlFixtureGenerator.MostaqlAttackerSubdomainUrl)), RequiresAuth = PlainBool.True };
 
         var result = await service.ResolveAsync(descriptor.Id, asset);
 
@@ -86,7 +88,7 @@ public sealed class HardeningTests
                 jars,
                 ReadyReadiness(),
                 new AssetDownloadOptions { AttachmentDirectory = FilePathBrand.From(PlainString.From(directory)) });
-            var asset = new Asset { FileName = PlainString.From("../../brief.pdf"), RawUrl = NonEmptyString.From(PlainString.From("https://mostaql.com/file/1")), RequiresAuth = PlainBool.True };
+            var asset = new Asset { FileName = PlainString.From("../../brief.pdf"), RawUrl = NonEmptyString.From(PlainString.From(UrlFixtureGenerator.MostaqlFileUrl)), RequiresAuth = PlainBool.True };
 
             var result = await service.ResolveAsync(descriptor.Id, asset);
 
@@ -136,7 +138,7 @@ public sealed class HardeningTests
                 jars,
                 ReadyReadiness(),
                 new AssetDownloadOptions { MaxBytes = PositiveLong.From(PlainLong.From(4)), AttachmentDirectory = FilePathBrand.From(PlainString.From(directory)) });
-            var asset = new Asset { FileName = PlainString.From("brief.pdf"), RawUrl = NonEmptyString.From(PlainString.From("https://mostaql.com/file/1")), RequiresAuth = PlainBool.True };
+            var asset = new Asset { FileName = PlainString.From("brief.pdf"), RawUrl = NonEmptyString.From(PlainString.From(UrlFixtureGenerator.MostaqlFileUrl)), RequiresAuth = PlainBool.True };
 
             var result = await service.ResolveAsync(descriptor.Id, asset);
 
@@ -174,7 +176,7 @@ public sealed class HardeningTests
                 jars,
                 ReadyReadiness(),
                 new AssetDownloadOptions { AttachmentDirectory = FilePathBrand.From(PlainString.From(directory)) });
-            var asset = new Asset { FileName = PlainString.From("brief.pdf"), RawUrl = NonEmptyString.From(PlainString.From("https://mostaql.com/file/1")) };
+            var asset = new Asset { FileName = PlainString.From("brief.pdf"), RawUrl = NonEmptyString.From(PlainString.From(UrlFixtureGenerator.MostaqlFileUrl)) };
 
             var download = service.ResolveAsync(descriptor.Id, asset, cancellation.Token);
             await stream.FirstRead.Task.WaitAsync(TimeSpan.FromSeconds(5));
@@ -209,7 +211,7 @@ public sealed class HardeningTests
                 jars,
                 ReadyReadiness(),
                 new AssetDownloadOptions { AttachmentDirectory = FilePathBrand.From(PlainString.From(directory)) });
-            var asset = new Asset { FileName = PlainString.From("brief.pdf"), RawUrl = NonEmptyString.From(PlainString.From("https://mostaql.com/file/1")) };
+            var asset = new Asset { FileName = PlainString.From("brief.pdf"), RawUrl = NonEmptyString.From(PlainString.From(UrlFixtureGenerator.MostaqlFileUrl)) };
 
             var result = await service.ResolveAsync(descriptor.Id, asset);
 
@@ -244,7 +246,7 @@ public sealed class HardeningTests
                 jars,
                 ReadyReadiness(),
                 new AssetDownloadOptions { AttachmentDirectory = FilePathBrand.From(PlainString.From(directory)) });
-            var asset = new Asset { FileName = PlainString.From("brief.pdf"), RawUrl = NonEmptyString.From(PlainString.From("https://mostaql.com/file/1")) };
+            var asset = new Asset { FileName = PlainString.From("brief.pdf"), RawUrl = NonEmptyString.From(PlainString.From(UrlFixtureGenerator.MostaqlFileUrl)) };
 
             var result = await service.ResolveAsync(descriptor.Id, asset);
 
@@ -275,7 +277,7 @@ public sealed class HardeningTests
                 jars,
                 ReadyReadiness(),
                 new AssetDownloadOptions { AttachmentDirectory = FilePathBrand.From(PlainString.From(directory)) });
-            var asset = new Asset { FileName = PlainString.From("brief.pdf"), RawUrl = NonEmptyString.From(PlainString.From("https://localhost:1/file/1")), RequiresAuth = PlainBool.True };
+            var asset = new Asset { FileName = PlainString.From("brief.pdf"), RawUrl = NonEmptyString.From(PlainString.From(UrlFixtureGenerator.LocalhostFileUrl)), RequiresAuth = PlainBool.True };
             Assert.True(descriptor.IsSameSiteUrl(HttpUrl.From(PlainString.From(asset.RawUrl!.Value.Value))).Value);
 
             var result = await service.ResolveAsync(descriptor.Id, asset);
@@ -318,7 +320,7 @@ public sealed class HardeningTests
                 jars,
                 ReadyReadiness(),
                 new AssetDownloadOptions { AttachmentDirectory = FilePathBrand.From(PlainString.From(directory)) });
-            var asset = new Asset { FileName = PlainString.From("brief.pdf"), RawUrl = NonEmptyString.From(PlainString.From("https://mostaql.com/file/1")), RequiresAuth = PlainBool.True };
+            var asset = new Asset { FileName = PlainString.From("brief.pdf"), RawUrl = NonEmptyString.From(PlainString.From(UrlFixtureGenerator.MostaqlFileUrl)), RequiresAuth = PlainBool.True };
 
             var result = await service.ResolveAsync(descriptor.Id, asset);
 
@@ -353,7 +355,7 @@ public sealed class HardeningTests
                 jars,
                 ReadyReadiness(),
                 new AssetDownloadOptions { AttachmentDirectory = FilePathBrand.From(PlainString.From(directory)) });
-            var asset = new Asset { FileName = PlainString.From("brief.pdf"), RawUrl = NonEmptyString.From(PlainString.From("https://mostaql.com/file/1")), RequiresAuth = PlainBool.True };
+            var asset = new Asset { FileName = PlainString.From("brief.pdf"), RawUrl = NonEmptyString.From(PlainString.From(UrlFixtureGenerator.MostaqlFileUrl)), RequiresAuth = PlainBool.True };
 
             var result = await service.ResolveAsync(descriptor.Id, asset);
 
@@ -399,7 +401,7 @@ public sealed class HardeningTests
                 jars,
                 readiness,
                 new AssetDownloadOptions { AttachmentDirectory = FilePathBrand.From(PlainString.From(directory)) });
-            var asset = new Asset { FileName = PlainString.From("brief.pdf"), RawUrl = NonEmptyString.From(PlainString.From("https://mostaql.com/file/1")), RequiresAuth = PlainBool.True };
+            var asset = new Asset { FileName = PlainString.From("brief.pdf"), RawUrl = NonEmptyString.From(PlainString.From(UrlFixtureGenerator.MostaqlFileUrl)), RequiresAuth = PlainBool.True };
 
             var download = service.ResolveAsync(descriptor.Id, asset);
             await readinessEntered.Task.WaitAsync(TimeSpan.FromSeconds(5));
@@ -447,7 +449,7 @@ public sealed class HardeningTests
                 jars,
                 ReadyReadiness(),
                 new AssetDownloadOptions { AttachmentDirectory = FilePathBrand.From(PlainString.From(directory)) });
-            var asset = new Asset { FileName = PlainString.From("brief.pdf"), RawUrl = NonEmptyString.From(PlainString.From("http://mostaql.com/file/1")) };
+            var asset = new Asset { FileName = PlainString.From("brief.pdf"), RawUrl = NonEmptyString.From(PlainString.From(UrlFixtureGenerator.HttpMostaqlFileUrl)) };
 
             var result = await service.ResolveAsync(descriptor.Id, asset);
 
@@ -472,7 +474,7 @@ public sealed class HardeningTests
         var handler = new StubHandler((_, _) => throw new InvalidOperationException("Network must not be called."));
         var factory = new StubHttpClientFactory(handler);
         var service = new AssetDownloadService(factory, new SourceRegistry([descriptor]), jars, ReadyReadiness());
-        var asset = new Asset { FileName = PlainString.From("brief.pdf"), RawUrl = NonEmptyString.From(PlainString.From("http://mostaql.com/file/1")), RequiresAuth = PlainBool.True };
+        var asset = new Asset { FileName = PlainString.From("brief.pdf"), RawUrl = NonEmptyString.From(PlainString.From(UrlFixtureGenerator.HttpMostaqlFileUrl)), RequiresAuth = PlainBool.True };
 
         var result = await service.ResolveAsync(descriptor.Id, asset);
 
@@ -495,7 +497,7 @@ public sealed class HardeningTests
             {
                 return Task.FromResult(new HttpResponseMessage(HttpStatusCode.Found)
                 {
-                    Headers = { Location = new Uri("http://mostaql.com/file/2") },
+                    Headers = { Location = new Uri(UrlFixtureGenerator.HttpMostaqlFileRedirectUrl) },
                 });
             }
 
@@ -510,7 +512,7 @@ public sealed class HardeningTests
         {
             RefillPerSecond = PositiveDouble.From(PlainDouble.From(1e-9)),
         };
-        var asset = new Asset { FileName = PlainString.From("brief.pdf"), RawUrl = NonEmptyString.From(PlainString.From("https://mostaql.com/file/1")), RequiresAuth = PlainBool.True };
+        var asset = new Asset { FileName = PlainString.From("brief.pdf"), RawUrl = NonEmptyString.From(PlainString.From(UrlFixtureGenerator.MostaqlFileUrl)), RequiresAuth = PlainBool.True };
 
         var result = await service.ResolveAsync(descriptor.Id, asset, limiter);
 
@@ -531,7 +533,7 @@ public sealed class HardeningTests
             {
                 return Task.FromResult(new HttpResponseMessage(HttpStatusCode.Found)
                 {
-                    Headers = { Location = new Uri("https://mostaql.com/file/2") },
+                    Headers = { Location = new Uri(UrlFixtureGenerator.MostaqlFileRedirectUrl) },
                 });
             }
 
@@ -557,9 +559,15 @@ public sealed class HardeningTests
             var details = new ProjectDetails
             {
                 Source = descriptor.Id,
-                Attachments = [new Asset { FileName = PlainString.From("brief.pdf"), RawUrl = NonEmptyString.From(PlainString.From("https://mostaql.com/file/1")) }],
+                Attachments = [new Asset { FileName = PlainString.From("brief.pdf"), RawUrl = NonEmptyString.From(PlainString.From(UrlFixtureGenerator.MostaqlFileUrl)) }],
             };
-            var service = new EnrichmentService(new StubEnrichment(details), limiter, assetService)
+            var service = new EnrichmentService(
+                new FakeSourceEnrichment(details.Source)
+                {
+                    Handler = (_, _) => Task.FromResult(Result<ProjectDetails>.Ok(details)),
+                },
+                limiter,
+                assetService)
             {
                 DownloadAssets = PlainBool.True,
             };
@@ -804,16 +812,6 @@ public sealed class HardeningTests
         public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException(); // boundary: System.IO.Stream override signature
         public override void SetLength(long value) => throw new NotSupportedException(); // boundary: System.IO.Stream override signature
         public override void Write(byte[] buffer, int offset, int count) => throw new NotSupportedException(); // boundary: System.IO.Stream override signature
-    }
-
-    private sealed class StubEnrichment(ProjectDetails details) : ISourceEnrichment
-    {
-        public SourceId Source => details.Source;
-
-        public Task<Result<ProjectDetails>> EnrichAsync(
-            SourceProjectId projectId,
-            CancellationToken cancellationToken = default)
-            => Task.FromResult(Result<ProjectDetails>.Ok(details));
     }
 
     private sealed class StubHandler(Func<HttpRequestMessage, CancellationToken, Task<HttpResponseMessage>> send)

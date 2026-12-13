@@ -9,6 +9,7 @@ using MostaqlK.Core.Sources;
 using MostaqlK.Infrastructure.Http;
 using MostaqlK.Models;
 using MostaqlK.Sources.Mostaql;
+using MostaqlK.TestSupport.Fakes;
 using MostaqlK.Types.Brands;
 using MostaqlK.Types.Primitives;
 using MudBlazor;
@@ -41,7 +42,7 @@ public sealed class RuntimeSettingsTests
 
         using var runtimes = new SourceRuntimeCollection(
             registry,
-            new AdminOptions { HangfireWorkerCount = 2 },
+            new AdminOptions { DataRoot = Path.Combine(Path.GetTempPath(), "mostaqlk-options-" + Guid.NewGuid().ToString("N")), HangfireWorkerCount = 2 },
             repository,
             runtimeSettings: state);
         var runtime = runtimes.For(SourceId.Mostaql);
@@ -73,7 +74,7 @@ public sealed class RuntimeSettingsTests
         var state = new AdminRuntimeSettingsState(repository);
         using var runtimes = new SourceRuntimeCollection(
             new SourceRegistry([MostaqlSource.Instance]),
-            new AdminOptions { HangfireWorkerCount = 2 },
+            new AdminOptions { DataRoot = Path.Combine(Path.GetTempPath(), "mostaqlk-options-" + Guid.NewGuid().ToString("N")), HangfireWorkerCount = 2 },
             repository,
             runtimeSettings: state);
         var runtime = runtimes.For(SourceId.Mostaql);
@@ -109,7 +110,7 @@ public sealed class RuntimeSettingsTests
         repository.Set(SourceId.Mostaql, SettingsKeys.MaxRequestsPerMinute, 28);
         using var runtimes = new SourceRuntimeCollection(
             new SourceRegistry([MostaqlSource.Instance]),
-            new AdminOptions { HangfireWorkerCount = 2 },
+            new AdminOptions { DataRoot = Path.Combine(Path.GetTempPath(), "mostaqlk-options-" + Guid.NewGuid().ToString("N")), HangfireWorkerCount = 2 },
             repository);
 
         Assert.Equal(28, runtimes.For(SourceId.Mostaql).Rate.EffectiveRpm.Value);
@@ -122,7 +123,7 @@ public sealed class RuntimeSettingsTests
         var repository = new MemorySettingsRepository();
         using var runtimes = new SourceRuntimeCollection(
             new SourceRegistry([MostaqlSource.Instance]),
-            new AdminOptions { HangfireWorkerCount = 2 },
+            new AdminOptions { DataRoot = Path.Combine(Path.GetTempPath(), "mostaqlk-options-" + Guid.NewGuid().ToString("N")), HangfireWorkerCount = 2 },
             repository);
 
         Assert.Equal(2, runtimes.ConfiguredWorkers.Value);
@@ -313,7 +314,7 @@ public sealed class RuntimeSettingsTests
         context.Services.AddMudServices();
         context.Services.AddSingleton<ISettingsRepository>(repository);
         context.Services.AddSingleton(state);
-        context.Services.AddSingleton<IAdminAuditService, FakeAuditService>();
+        context.Services.AddSingleton<IAdminAuditService, RecordingAuditService>();
         context.Render<MudThemeProvider>();
         var cut = context.Render<SettingsEditor>();
 
@@ -364,56 +365,4 @@ public sealed class RuntimeSettingsTests
         NonNegativeInt.Zero,
         NonNegativeInt.Zero);
 
-    private sealed class FakeAuditService : IAdminAuditService
-    {
-        // boundary: IAdminAuditService contract is raw-string (src-owned interface)
-        public Task RecordAsync(
-            string action,
-            string target,
-            string outcome,
-            string? errorCode = null,
-            object? payload = null,
-            CancellationToken cancellationToken = default) => Task.CompletedTask;
-
-        // boundary: IAdminAuditService contract is raw-string (src-owned interface)
-        public Task RecordSystemAsync(
-            string action,
-            string target,
-            string outcome,
-            string? errorCode = null,
-            object? payload = null,
-            CancellationToken cancellationToken = default) => Task.CompletedTask;
-    }
-
-    private sealed class MemorySettingsRepository : ISettingsRepository
-    {
-        private readonly Dictionary<string, object> _global = new(StringComparer.Ordinal);
-        private readonly Dictionary<SourceId, Dictionary<string, object>> _sources = new();
-
-        public T Get<T>(SourceId source, SettingKey key, T fallback) =>
-            _sources.TryGetValue(source, out var values) && values.TryGetValue(key.ToString(), out var value)
-                ? (T)value
-                : fallback;
-
-        public void Set<T>(SourceId source, SettingKey key, T value)
-        {
-            if (!_sources.TryGetValue(source, out var values))
-            {
-                values = new Dictionary<string, object>(StringComparer.Ordinal);
-                _sources[source] = values;
-            }
-
-            values[key.ToString()] = value!;
-        }
-
-        public PlainBool Contains(SourceId source, SettingKey key) =>
-            PlainBool.From(_sources.TryGetValue(source, out var values) && values.ContainsKey(key.ToString()));
-
-        public T GetGlobal<T>(SettingKey key, T fallback) =>
-            _global.TryGetValue(key.ToString(), out var value) ? (T)value : fallback;
-
-        public void SetGlobal<T>(SettingKey key, T value) => _global[key.ToString()] = value!;
-
-        public PlainBool ContainsGlobal(SettingKey key) => PlainBool.From(_global.ContainsKey(key.ToString()));
-    }
 }

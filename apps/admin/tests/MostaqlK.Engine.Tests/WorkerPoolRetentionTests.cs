@@ -9,6 +9,7 @@ using MostaqlK.Services;
 using MostaqlK.Services.Pipeline;
 using MostaqlK.Services.Pipeline.WorkerPool;
 using MostaqlK.Sources.Mostaql;
+using MostaqlK.TestSupport;
 using MostaqlK.Types.Brands;
 using MostaqlK.Types.Primitives;
 
@@ -39,12 +40,10 @@ public sealed class WorkerPoolRetentionTests
             Assert.True((await pool.StartAsync()).IsOk.Value);
             pool.Reconfigure(PositiveInt.From(PlainInt.From(1)));
 
-            var deadline = DateTimeOffset.UtcNow.AddSeconds(5);
-            while (DateTimeOffset.UtcNow < deadline
-                && (CountSlots(pool, "_stoppingWorkers") != 0 || CountSlots(pool, "_workers") != 1))
-            {
-                await Task.Delay(10);
-            }
+            await Polling.PollUntilAsync(
+                () => CountSlots(pool, "_stoppingWorkers") == 0 && CountSlots(pool, "_workers") == 1,
+                TimeSpan.FromSeconds(5),
+                TimeSpan.FromMilliseconds(10));
 
             Assert.Equal(1, CountSlots(pool, "_workers"));
             Assert.Equal(0, CountSlots(pool, "_stoppingWorkers"));

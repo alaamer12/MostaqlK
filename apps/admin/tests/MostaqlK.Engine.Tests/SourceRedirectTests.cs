@@ -8,6 +8,7 @@ using MostaqlK.Sources.Mostaql;
 using MostaqlK.Sources.Nafezly;
 using MostaqlK.Types.Brands;
 using MostaqlK.Types.Primitives;
+using MostaqlK.TestSupport.Generators;
 
 namespace MostaqlK.Engine.Tests;
 
@@ -31,7 +32,7 @@ public sealed class SourceRedirectTests
 
             return Task.FromResult(new HttpResponseMessage(HttpStatusCode.Found)
             {
-                Headers = { Location = new Uri("https://attacker.example/stolen") },
+                Headers = { Location = new Uri(UrlFixtureGenerator.AttackerRedirectUrl) },
             });
         });
         var factory = new StubHttpClientFactory(handler);
@@ -98,7 +99,7 @@ public sealed class SourceRedirectTests
             requests.Add(Snapshot(request));
             return Task.FromResult(new HttpResponseMessage(HttpStatusCode.Found)
             {
-                Headers = { Location = new Uri($"http://{descriptor.Domain}/final") },
+                Headers = { Location = new Uri(UrlFixtureGenerator.HttpFinalUrl(descriptor)) },
             });
         });
         using var fetcher = CreateFetcher(source, new StubHttpClientFactory(handler), jars);
@@ -125,7 +126,7 @@ public sealed class SourceRedirectTests
             requests.Add(Snapshot(request));
             return Task.FromResult(new HttpResponseMessage(HttpStatusCode.Found)
             {
-                Headers = { Location = new Uri($"https://user:password@{descriptor.Domain}/final") },
+                Headers = { Location = new Uri(UrlFixtureGenerator.UserInfoFinalUrl(descriptor)) },
             });
         });
         using var fetcher = CreateFetcher(source, new StubHttpClientFactory(handler), jars);
@@ -174,7 +175,7 @@ public sealed class SourceRedirectTests
         var handler = new StubHandler((_, _) => throw new InvalidOperationException("Network must not be called."));
         using var fetcher = CreateFetcher(source, new StubHttpClientFactory(handler), jars);
 
-        var result = await fetcher.GetString($"https://{descriptor.Domain}.attacker.example/start", CancellationToken.None);
+        var result = await fetcher.GetString(UrlFixtureGenerator.AttackerSubdomainStartUrl(descriptor), CancellationToken.None);
 
         Assert.True(result.IsError.Value);
         Assert.Equal(0, handler.RequestCount.Value);
@@ -188,7 +189,7 @@ public sealed class SourceRedirectTests
         _ => throw new ArgumentOutOfRangeException(nameof(source)),
     };
 
-    private static string GetStartUrl(ISourceDescriptor descriptor) => $"https://{descriptor.Domain}/start";
+    private static string GetStartUrl(ISourceDescriptor descriptor) => UrlFixtureGenerator.StartUrl(descriptor);
 
     private static CookieJarProvider CreateJars(ISourceDescriptor descriptor)
     {

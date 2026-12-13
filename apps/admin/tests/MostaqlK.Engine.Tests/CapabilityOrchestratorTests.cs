@@ -12,6 +12,7 @@ using MostaqlK.Sources.Nafezly;
 using MostaqlK.Types.Brands;
 using MostaqlK.Types.Primitives;
 using MostaqlK.Types.Shapes;
+using MostaqlK.TestSupport.Generators;
 
 namespace MostaqlK.Engine.Tests;
 
@@ -645,12 +646,12 @@ public sealed class CapabilityOrchestratorTests
         public IReadOnlyDictionary<FilterFacetKey, IReadOnlyList<FilterFacetValue>> ParseFacetSelection(QueryString? queryParams) =>
             new Dictionary<FilterFacetKey, IReadOnlyList<FilterFacetValue>>();
 
-        public HttpUrl BuildListingUrl(QueryString? queryParams) => HttpUrl.From(PlainString.From("https://upwork.example.invalid/jobs"));
+        public HttpUrl BuildListingUrl(QueryString? queryParams) => HttpUrl.From(PlainString.From(UrlFixtureGenerator.UpworkJobsUrl));
 
-        public ProjectUrl BuildProjectUrl(SiteProjectId siteProjectId) => ProjectUrl.From(PlainString.From($"https://upwork.example.invalid/jobs/{siteProjectId.Primitive.Value}"));
+        public ProjectUrl BuildProjectUrl(SiteProjectId siteProjectId) => ProjectUrl.From(PlainString.From(UrlFixtureGenerator.UpworkProjectUrl(siteProjectId.Primitive.Value)));
 
         public CanonicalProjectUrl BuildCanonicalProjectUrl(SiteProjectId siteProjectId, ProjectTitle title) =>
-            CanonicalProjectUrl.From(PlainString.From($"https://upwork.example.invalid/jobs/{siteProjectId.Primitive.Value}-project"));
+            CanonicalProjectUrl.From(PlainString.From(UrlFixtureGenerator.UpworkCanonicalProjectUrl(siteProjectId.Primitive.Value)));
 
         public HttpUrl BuildAbsoluteUrl(PlainString pathOrUrl) => HttpUrl.From(pathOrUrl);
 

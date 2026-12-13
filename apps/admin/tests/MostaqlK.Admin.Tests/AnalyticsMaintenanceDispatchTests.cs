@@ -8,6 +8,7 @@ using MostaqlK.Admin.Services;
 using MostaqlK.Core.Sources;
 using MostaqlK.Infrastructure.Database;
 using MostaqlK.Sources.Mostaql;
+using MostaqlK.TestSupport.Fakes;
 using MostaqlK.Types.Brands;
 using MostaqlK.Types.Primitives;
 using Xunit;
@@ -33,7 +34,7 @@ public sealed class AnalyticsMaintenanceDispatchTests
             var dispatcher = new AnalyticsMaintenanceDispatcher(
                 store,
                 client,
-                new FakeAuditService(),
+                new RecordingAuditService(),
                 NullLogger<AnalyticsMaintenanceDispatcher>.Instance);
 
             var result = await dispatcher.RunNowAsync(MaintenanceOperation.Rebuild);
@@ -76,7 +77,7 @@ public sealed class AnalyticsMaintenanceDispatchTests
             var dispatcher = new AnalyticsMaintenanceDispatcher(
                 store,
                 new BackgroundJobClient(storage),
-                new FakeAuditService(),
+                new RecordingAuditService(),
                 NullLogger<AnalyticsMaintenanceDispatcher>.Instance);
 
             var result = await dispatcher.RunNowAsync((MaintenanceOperation)999);
@@ -89,16 +90,5 @@ public sealed class AnalyticsMaintenanceDispatchTests
             SqliteConnection.ClearAllPools();
             Directory.Delete(directory, recursive: true);
         }
-    }
-
-    private sealed class FakeAuditService : IAdminAuditService
-    {
-        // boundary: IAdminAuditService contract is raw-string (src-owned interface)
-        public Task RecordAsync(string action, string target, string outcome, string? errorCode = null, object? payload = null, CancellationToken cancellationToken = default) =>
-            Task.CompletedTask;
-
-        // boundary: IAdminAuditService contract is raw-string (src-owned interface)
-        public Task RecordSystemAsync(string action, string target, string outcome, string? errorCode = null, object? payload = null, CancellationToken cancellationToken = default) =>
-            Task.CompletedTask;
     }
 }

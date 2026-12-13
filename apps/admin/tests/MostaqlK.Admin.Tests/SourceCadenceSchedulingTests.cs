@@ -9,6 +9,7 @@ using MostaqlK.Core.Parsing;
 using MostaqlK.Core.Sources;
 using MostaqlK.Sources.Mostaql;
 using MostaqlK.Sources.Nafezly;
+using MostaqlK.TestSupport.Fakes;
 using MostaqlK.Types.Brands;
 using MostaqlK.Types.Primitives;
 
@@ -87,7 +88,7 @@ public sealed class SourceCadenceSchedulingTests
 
         using var runtimes = new SourceRuntimeCollection(
             new SourceRegistry([MostaqlSource.Instance, NafezlySource.Instance]),
-            new AdminOptions { HangfireWorkerCount = 2 },
+            new AdminOptions { DataRoot = Path.Combine(Path.GetTempPath(), "mostaqlk-options-" + Guid.NewGuid().ToString("N")), HangfireWorkerCount = 2 },
             repository,
             runtimeSettings: new AdminRuntimeSettingsState(repository));
 
@@ -198,35 +199,4 @@ public sealed class SourceCadenceSchedulingTests
         }
     }
 
-    private sealed class MemorySettingsRepository : ISettingsRepository
-    {
-        private readonly Dictionary<string, object> _global = new(StringComparer.Ordinal);
-        private readonly Dictionary<SourceId, Dictionary<string, object>> _sources = [];
-
-        public T Get<T>(SourceId source, SettingKey key, T fallback) =>
-            _sources.TryGetValue(source, out var values) && values.TryGetValue(key.ToString(), out var value)
-                ? (T)value
-                : fallback;
-
-        public void Set<T>(SourceId source, SettingKey key, T value)
-        {
-            if (!_sources.TryGetValue(source, out var values))
-            {
-                values = new Dictionary<string, object>(StringComparer.Ordinal);
-                _sources[source] = values;
-            }
-
-            values[key.ToString()] = value!;
-        }
-
-        public PlainBool Contains(SourceId source, SettingKey key) =>
-            PlainBool.From(_sources.TryGetValue(source, out var values) && values.ContainsKey(key.ToString()));
-
-        public T GetGlobal<T>(SettingKey key, T fallback) =>
-            _global.TryGetValue(key.ToString(), out var value) ? (T)value : fallback;
-
-        public void SetGlobal<T>(SettingKey key, T value) => _global[key.ToString()] = value!;
-
-        public PlainBool ContainsGlobal(SettingKey key) => PlainBool.From(_global.ContainsKey(key.ToString()));
-    }
 }

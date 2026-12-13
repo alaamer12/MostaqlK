@@ -4,6 +4,7 @@ using MostaqlK.Core.FeatureFlags;
 using MostaqlK.Core.Parity;
 using MostaqlK.Core.Primitives;
 using MostaqlK.Services.Diagnostics;
+using MostaqlK.TestSupport.Fakes;
 using MostaqlK.Types.Brands;
 using MostaqlK.Types.Primitives;
 
@@ -15,14 +16,6 @@ namespace MostaqlK.Engine.Tests;
 /// </summary>
 public sealed class ParityMetricsObserverTests
 {
-    private sealed class MutableTimeProvider(DateTimeOffset now) : TimeProvider
-    {
-        private DateTimeOffset _now = now;
-
-        public override DateTimeOffset GetUtcNow() => _now; // boundary: TimeProvider.GetUtcNow BCL signature
-
-        public void SetUtcNow(DateTimeOffset now) => _now = now;
-    }
 
     private static readonly SourceId AlphaSource = SourceId.From(PlainString.From("alpha"));
     private static readonly CapabilityId MarketPulse = CapabilityId.From(PlainString.From("marketPulse"));

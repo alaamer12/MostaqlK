@@ -6,6 +6,7 @@ using MostaqlK.Models;
 using MostaqlK.Sources.Mostaql;
 using MostaqlK.Types.Brands;
 using MostaqlK.Types.Primitives;
+using MostaqlK.TestSupport.Generators;
 
 namespace MostaqlK.Engine.Tests;
 
@@ -110,13 +111,13 @@ public sealed class EnrichmentNullPreservationTests
             {
                 await connection.OpenAsync();
                 await using var insert = connection.CreateCommand();
-                insert.CommandText = """
+                insert.CommandText = $$"""
                     INSERT INTO projects
                         (project_id, source_id, site_project_id, title, url, client_name,
                          publish_time_number, publish_time_text, proposal_count, proposal_count_text,
                          description, is_unread, enrichment_status, discovered_at, enriched_at)
                     VALUES
-                        (99001, 'mostaql', 2999, 'bypass', 'https://mostaql.com/project/2999-x', 'Client',
+                        (99001, 'mostaql', 2999, 'bypass', '{{UrlFixtureGenerator.MostaqlCanonicalProjectUrl(2999, "x")}}', 'Client',
                          1, 'now', 0, '', 'd', 0, 'Enriched', '2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z');
                     """;
                 var ex = await Assert.ThrowsAsync<SqliteException>(() => insert.ExecuteNonQueryAsync());
@@ -137,7 +138,7 @@ public sealed class EnrichmentNullPreservationTests
         Source = SourceId.Mostaql,
         ProjectId = SiteProjectId,
         Title = ProjectTitle.From(PlainString.From("Synthetic project")),
-        Url = ProjectUrl.From(PlainString.From("https://mostaql.com/project/2001-x")),
+        Url = ProjectUrl.From(PlainString.From(UrlFixtureGenerator.MostaqlCanonicalProjectUrl(2001, "x"))),
         Description = PlainString.From("Real description"),
         Budget = BudgetText.From(PlainString.From("$100.00 - $250.00")),
         ProjectType = ProjectTypeText.From(PlainString.From("fixed")),
@@ -162,7 +163,7 @@ public sealed class EnrichmentNullPreservationTests
         Source = SourceId.Mostaql,
         ProjectId = SiteProjectId,
         Title = ProjectTitle.From(PlainString.From("Synthetic project")),
-        Url = ProjectUrl.From(PlainString.From("https://mostaql.com/project/2001-x")),
+        Url = ProjectUrl.From(PlainString.From(UrlFixtureGenerator.MostaqlCanonicalProjectUrl(2001, "x"))),
         Description = PlainString.Empty,
         Owner = new Owner { Source = SourceId.Mostaql, Name = PlainString.Empty },
         EnrichmentStatus = enrichment,

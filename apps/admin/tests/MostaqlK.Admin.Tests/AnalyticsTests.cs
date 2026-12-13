@@ -11,6 +11,9 @@ using MostaqlK.Core.Sources;
 using MostaqlK.Infrastructure.Database;
 using MostaqlK.Sources.Mostaql;
 using MostaqlK.Sources.Nafezly;
+using MostaqlK.TestSupport.Fakes;
+using MostaqlK.TestSupport.Generators;
+using MostaqlK.TestSupport.Seeding;
 using MostaqlK.Types.Brands;
 using MostaqlK.Types.Primitives;
 
@@ -26,6 +29,9 @@ public sealed class AnalyticsTests : IDisposable
     private readonly DuckDbAnalyticsProjection _projection;
     private readonly DashboardQueryService _dashboard;
     private readonly ExportService _exports;
+    private readonly SnapshotSeeder _snapshots;
+    private readonly ProjectStateSeeder _projectStates;
+    private readonly ProjectRelationsSeeder _projectRelations;
 
     public AnalyticsTests()
     {
@@ -38,6 +44,9 @@ public sealed class AnalyticsTests : IDisposable
         _projection = new DuckDbAnalyticsProjection(_sqliteFactory, _options, log, resources, _clock);
         _dashboard = new DashboardQueryService(_projection, _registry, resources, log, _clock);
         _exports = new ExportService(_projection, _registry, _options, resources, log, _clock);
+        _snapshots = new SnapshotSeeder(_sqliteFactory);
+        _projectStates = new ProjectStateSeeder(_sqliteFactory);
+        _projectRelations = new ProjectRelationsSeeder(_sqliteFactory);
     }
 
     [Fact]
@@ -68,7 +77,7 @@ public sealed class AnalyticsTests : IDisposable
         Assert.True(empty.IsOk.Value, empty.IsError.Value ? empty.Error.ToString() : null);
         Assert.Equal(0L, empty.Value.ProjectedProjects.Value);
 
-        SeedProject(SourceId.Mostaql, 57, "Watermark synthetic", "100");
+        await SeedProject(SourceId.Mostaql, 57, "Watermark synthetic", "100");
         using (var sqlite = _sqliteFactory.CreateConnection())
         {
             using var command = sqlite.CreateCommand();
@@ -166,7 +175,7 @@ public sealed class AnalyticsTests : IDisposable
     public async Task Freelancers_page_returns_unavailable_when_no_bidders_are_recorded()
     {
         _ = new AdminIngestionStore(_sqliteFactory, _registry);
-        SeedProject(SourceId.Mostaql, 99, "Project without bidders", "200", "AI / LLM & RAG");
+        await SeedProject(SourceId.Mostaql, 99, "Project without bidders", "200", "AI / LLM & RAG");
         var refreshed = await _projection.RefreshAsync();
         Assert.True(refreshed.IsOk.Value, refreshed.IsError.Value ? refreshed.Error.ToString() : null);
 
@@ -184,15 +193,17 @@ public sealed class AnalyticsTests : IDisposable
     public async Task Telemetry_counts_real_admin_work_items()
     {
         _ = new AdminIngestionStore(_sqliteFactory, _registry);
-        SeedProject(SourceId.Mostaql, 55, "Backlog synthetic", "100");
-        SeedProject(SourceId.Mostaql, 56, "Failed backlog synthetic", "100");
+        await SeedProject(SourceId.Mostaql, 55, "Backlog synthetic", "100");
+        await SeedProject(SourceId.Mostaql, 56, "Failed backlog synthetic", "100");
+        var observedAt = new DateTimeOffset(2026, 11, 28, 10, 0, 0, TimeSpan.Zero);
+        await _projectStates.SeedManyAsync(
+        [
+            new ProjectStateSeed(SourceId.Mostaql, 55, observedAt),
+            new ProjectStateSeed(SourceId.Mostaql, 56, observedAt),
+        ]);
         using var sqlite = _sqliteFactory.CreateConnection();
         using var command = sqlite.CreateCommand();
         command.CommandText = """
-            INSERT INTO admin_project_state (source_id, site_project_id, first_observed_at_utc)
-            VALUES
-                ('mostaql', 55, '2026-11-28T10:00:00Z'),
-                ('mostaql', 56, '2026-11-28T10:00:00Z');
             INSERT INTO admin_work_items
                 (source_id, site_project_id, kind, status, lane, due_at_utc, created_at_utc)
             VALUES
@@ -215,8 +226,8 @@ public sealed class AnalyticsTests : IDisposable
     [Fact]
     public async Task Same_site_project_id_stays_source_scoped()
     {
-        SeedProject(SourceId.Mostaql, 7, "Mostaql synthetic", "100 $");
-        SeedProject(SourceId.From(PlainString.From("nafezly")), 7, "Nafezly synthetic", "20 $");
+        await SeedProject(SourceId.Mostaql, 7, "Mostaql synthetic", "100 $");
+        await SeedProject(SourceId.From(PlainString.From("nafezly")), 7, "Nafezly synthetic", "20 $");
 
         var mostaql = await _dashboard.QueryAsync(new DashboardQuery(AdminPageKey.Overview, SourceId.Mostaql));
         var nafezly = await _dashboard.QueryAsync(new DashboardQuery(AdminPageKey.Overview, SourceId.From(PlainString.From("nafezly"))));
@@ -236,7 +247,7 @@ public sealed class AnalyticsTests : IDisposable
     [Fact]
     public async Task Projection_is_idempotent_and_watermark_advances_only_on_success()
     {
-        SeedProject(SourceId.Mostaql, 11, "First", "100");
+        await SeedProject(SourceId.Mostaql, 11, "First", "100");
         var first = await _projection.RefreshAsync();
         var second = await _projection.RefreshAsync();
 
@@ -266,11 +277,11 @@ public sealed class AnalyticsTests : IDisposable
     public async Task Rebuild_preserves_authoritative_snapshot_history_event_ids_and_observation_times()
     {
         _ = new AdminIngestionStore(_sqliteFactory, _registry);
-        SeedProject(SourceId.Mostaql, 14, "Historical synthetic", "150", discoveredAt: _clock.GetUtcNow().AddDays(-30));
+        await SeedProject(SourceId.Mostaql, 14, "Historical synthetic", "150", discoveredAt: _clock.GetUtcNow().AddDays(-30));
         var firstObservedAt = _clock.GetUtcNow().AddDays(-10);
         var secondObservedAt = _clock.GetUtcNow().AddDays(-5);
-        SeedSnapshot(SourceId.Mostaql, 14, firstObservedAt, "Open", 1, "snapshot-hash-1");
-        SeedSnapshot(SourceId.Mostaql, 14, secondObservedAt, "InProgress", 7, "snapshot-hash-2");
+        await SeedSnapshot(SourceId.Mostaql, 14, firstObservedAt, "Open", 1, "snapshot-hash-1");
+        await SeedSnapshot(SourceId.Mostaql, 14, secondObservedAt, "InProgress", 7, "snapshot-hash-2");
 
         var refreshed = await _projection.RefreshAsync();
         Assert.True(refreshed.IsOk.Value, refreshed.IsError.Value ? refreshed.Error.ToString() : null);
@@ -291,7 +302,7 @@ public sealed class AnalyticsTests : IDisposable
     public async Task EnsureFresh_does_not_repeat_refresh_for_sub_microsecond_watermarks()
     {
         var preciseTime = new DateTimeOffset(2026, 11, 28, 10, 0, 0, TimeSpan.Zero).AddTicks(1_234_567);
-        SeedProject(SourceId.Mostaql, 15, "Precise watermark synthetic", "100", discoveredAt: preciseTime);
+        await SeedProject(SourceId.Mostaql, 15, "Precise watermark synthetic", "100", discoveredAt: preciseTime);
 
         var first = await _projection.EnsureFreshAsync(TimeSpan.FromMinutes(5));
         Assert.True(first.IsOk.Value, first.IsError.Value ? first.Error.ToString() : null);
@@ -308,14 +319,14 @@ public sealed class AnalyticsTests : IDisposable
     [Fact]
     public async Task EnsureFresh_detects_multi_source_backfill_with_an_older_timestamp()
     {
-        SeedProject(SourceId.Mostaql, 16, "Mostaql recent synthetic", "100", discoveredAt: _clock.GetUtcNow().AddHours(-1));
-        SeedProject(SourceId.From(PlainString.From("nafezly")), 17, "Nafezly recent synthetic", "20 $", discoveredAt: _clock.GetUtcNow().AddHours(-2));
+        await SeedProject(SourceId.Mostaql, 16, "Mostaql recent synthetic", "100", discoveredAt: _clock.GetUtcNow().AddHours(-1));
+        await SeedProject(SourceId.From(PlainString.From("nafezly")), 17, "Nafezly recent synthetic", "20 $", discoveredAt: _clock.GetUtcNow().AddHours(-2));
         var first = await _projection.EnsureFreshAsync(TimeSpan.FromMinutes(5));
         Assert.True(first.IsOk.Value);
         Assert.Equal(2L, first.Value.ProjectedProjects.Value);
 
         _clock.UtcNow = UtcInstant.From(_clock.UtcNow.Value.AddSeconds(1));
-        SeedProject(SourceId.From(PlainString.From("nafezly")), 18, "Nafezly backfill synthetic", "30 $", discoveredAt: _clock.GetUtcNow().AddHours(-10));
+        await SeedProject(SourceId.From(PlainString.From("nafezly")), 18, "Nafezly backfill synthetic", "30 $", discoveredAt: _clock.GetUtcNow().AddHours(-10));
         var second = await _projection.EnsureFreshAsync(TimeSpan.FromMinutes(5));
         Assert.True(second.IsOk.Value, second.IsError.Value ? second.Error.ToString() : null);
         Assert.Equal(3L, second.Value.ProjectedProjects.Value);
@@ -331,12 +342,12 @@ public sealed class AnalyticsTests : IDisposable
     public async Task Corrupt_older_archive_fails_closed_and_restores_live_observations()
     {
         _ = new AdminIngestionStore(_sqliteFactory, _registry);
-        SeedProject(SourceId.Mostaql, 41, "July archive synthetic", "300",
+        await SeedProject(SourceId.Mostaql, 41, "July archive synthetic", "300",
             discoveredAt: new DateTimeOffset(2026, 7, 15, 12, 0, 0, TimeSpan.Zero));
-        SeedProject(SourceId.Mostaql, 42, "August archive synthetic", "400",
+        await SeedProject(SourceId.Mostaql, 42, "August archive synthetic", "400",
             discoveredAt: new DateTimeOffset(2026, 8, 15, 12, 0, 0, TimeSpan.Zero));
-        SeedSnapshot(SourceId.Mostaql, 41, new DateTimeOffset(2026, 7, 15, 12, 0, 0, TimeSpan.Zero), "Open", 4, "archive-41");
-        SeedSnapshot(SourceId.Mostaql, 42, new DateTimeOffset(2026, 8, 15, 12, 0, 0, TimeSpan.Zero), "Open", 4, "archive-42");
+        await SeedSnapshot(SourceId.Mostaql, 41, new DateTimeOffset(2026, 7, 15, 12, 0, 0, TimeSpan.Zero), "Open", 4, "archive-41");
+        await SeedSnapshot(SourceId.Mostaql, 42, new DateTimeOffset(2026, 8, 15, 12, 0, 0, TimeSpan.Zero), "Open", 4, "archive-42");
         var refreshed = await _projection.RefreshAsync();
         Assert.True(refreshed.IsOk.Value);
         var archived = await _projection.ArchiveAsync();
@@ -365,7 +376,7 @@ public sealed class AnalyticsTests : IDisposable
     [Fact]
     public async Task Read_lease_blocks_projection_maintenance_until_the_operation_releases_it()
     {
-        SeedProject(SourceId.Mostaql, 43, "Lease synthetic", "100");
+        await SeedProject(SourceId.Mostaql, 43, "Lease synthetic", "100");
         var leaseResult = await _projection.AcquireReadLeaseAsync();
         Assert.True(leaseResult.IsOk.Value, leaseResult.IsError.Value ? leaseResult.Error.ToString() : null);
         var lease = leaseResult.Value;
@@ -381,7 +392,7 @@ public sealed class AnalyticsTests : IDisposable
     [Fact]
     public async Task Dashboard_and_export_keep_one_read_lease_across_all_operation_queries()
     {
-        SeedProject(SourceId.Mostaql, 44, "Operation lease synthetic", "100");
+        await SeedProject(SourceId.Mostaql, 44, "Operation lease synthetic", "100");
         var dashboardTracking = new LeaseTrackingProjection(_projection);
         var dashboard = new DashboardQueryService(
             dashboardTracking, _registry, new AnalyticsResourceProbe(FilePathBrand.From(PlainString.From(_root))), new AnalyticsOperationLog(FilePathBrand.From(PlainString.From(_root))), _clock);
@@ -411,7 +422,7 @@ public sealed class AnalyticsTests : IDisposable
     {
         for (var index = 0; index < 10; index++)
         {
-            SeedProject(SourceId.Mostaql, 100 + index, $"Synthetic {index}", (100 + index * 10).ToString(CultureInfo.InvariantCulture), "dotnet");
+            await SeedProject(SourceId.Mostaql, 100 + index, $"Synthetic {index}", (100 + index * 10).ToString(CultureInfo.InvariantCulture), "dotnet");
         }
 
         var result = await _dashboard.QueryAsync(new DashboardQuery(AdminPageKey.Economics, SourceId.Mostaql));
@@ -427,7 +438,7 @@ public sealed class AnalyticsTests : IDisposable
     [Fact]
     public async Task Invalid_export_requests_fail_before_creating_files()
     {
-        SeedProject(SourceId.Mostaql, 1, "Synthetic", "100");
+        await SeedProject(SourceId.Mostaql, 1, "Synthetic", "100");
         Assert.Throws<ArgumentException>(() => AdminPageKey.From(PlainString.From("not-a-page")));
         Assert.Throws<ArgumentException>(() => FilterKey.From(PlainString.From("unknown")));
         var requests = new[]
@@ -451,7 +462,7 @@ public sealed class AnalyticsTests : IDisposable
     [Fact]
     public async Task Csv_export_contains_real_header_and_escapes_spreadsheet_formulas()
     {
-        SeedProject(SourceId.Mostaql, 5, "=HYPERLINK(\"https://example.invalid\")", "125");
+        await SeedProject(SourceId.Mostaql, 5, $"=HYPERLINK(\"{InertUrlGenerator.Root}\")", "125");
 
         var result = await _exports.ExportAsync(new ExportRequest(AdminPageKey.Economics, ExportFormat.Csv, SourceId.Mostaql));
 
@@ -467,7 +478,7 @@ public sealed class AnalyticsTests : IDisposable
     [Fact]
     public async Task Parquet_export_has_signature_and_reads_back_with_duckdb()
     {
-        SeedProject(SourceId.Mostaql, 9, "Parquet synthetic", "250");
+        await SeedProject(SourceId.Mostaql, 9, "Parquet synthetic", "250");
 
         var result = await _exports.ExportAsync(new ExportRequest(AdminPageKey.Economics, ExportFormat.Parquet, SourceId.Mostaql));
 
@@ -487,7 +498,7 @@ public sealed class AnalyticsTests : IDisposable
     [Fact]
     public async Task A_second_exclusive_export_is_rejected_while_first_is_prepared()
     {
-        SeedProject(SourceId.Mostaql, 13, "Exclusive synthetic", "100");
+        await SeedProject(SourceId.Mostaql, 13, "Exclusive synthetic", "100");
         var request = new ExportRequest(AdminPageKey.Overview, ExportFormat.Csv, SourceId.Mostaql);
         var first = await _exports.PrepareAsync(request, new ExportPolicy(PositiveInt.From(PlainInt.From(100)), PositiveLong.From(PlainLong.From(AnalyticsLimits.MaxExportBytes))));
         Assert.True(first.IsOk.Value);
@@ -501,9 +512,9 @@ public sealed class AnalyticsTests : IDisposable
     public async Task Parquet_archive_is_verified_and_rebuild_preserves_archive()
     {
         _ = new AdminIngestionStore(_sqliteFactory, _registry);
-        SeedProject(SourceId.Mostaql, 21, "Archive synthetic", "300",
+        await SeedProject(SourceId.Mostaql, 21, "Archive synthetic", "300",
             discoveredAt: new DateTimeOffset(2026, 8, 15, 12, 0, 0, TimeSpan.Zero));
-        SeedSnapshot(SourceId.Mostaql, 21, new DateTimeOffset(2026, 8, 15, 12, 0, 0, TimeSpan.Zero), "Open", 4, "archive-21");
+        await SeedSnapshot(SourceId.Mostaql, 21, new DateTimeOffset(2026, 8, 15, 12, 0, 0, TimeSpan.Zero), "Open", 4, "archive-21");
         _clock.UtcNow = UtcInstant.From(_clock.GetUtcNow().AddDays(-100));
         var refreshed = await _projection.RefreshAsync();
         Assert.True(refreshed.IsOk.Value);
@@ -531,8 +542,8 @@ public sealed class AnalyticsTests : IDisposable
         _ = new AdminIngestionStore(_sqliteFactory, _registry);
         var oldObservation = new DateTimeOffset(2026, 8, 15, 12, 0, 0, TimeSpan.Zero);
         var lateObservation = oldObservation.AddDays(5);
-        SeedProject(SourceId.Mostaql, 61, "Authoritative archive synthetic", "300", discoveredAt: oldObservation);
-        SeedSnapshot(SourceId.Mostaql, 61, oldObservation, "Open", 4, "authoritative-old");
+        await SeedProject(SourceId.Mostaql, 61, "Authoritative archive synthetic", "300", discoveredAt: oldObservation);
+        await SeedSnapshot(SourceId.Mostaql, 61, oldObservation, "Open", 4, "authoritative-old");
 
         Assert.True((await _projection.RefreshAsync()).IsOk.Value);
         var archived = await _projection.ArchiveAsync();
@@ -551,7 +562,7 @@ public sealed class AnalyticsTests : IDisposable
         Assert.Equal(1, archivedRow.Long(NonEmptyString.From(PlainString.From("snapshot_id"))).Value);
         Assert.True(archivedRow.Bool(NonEmptyString.From(PlainString.From("authoritative"))).Value);
 
-        SeedSnapshot(SourceId.Mostaql, 61, lateObservation, "Open", 7, "authoritative-late");
+        await SeedSnapshot(SourceId.Mostaql, 61, lateObservation, "Open", 7, "authoritative-late");
         Assert.True((await _projection.RefreshAsync()).IsOk.Value);
         Assert.Equal(1, await SqliteScalarAsync("SELECT COUNT(*) FROM project_snapshots;"));
         Assert.Equal(2, await ObservationCountAsync());
@@ -571,7 +582,7 @@ public sealed class AnalyticsTests : IDisposable
     [Fact]
     public async Task Maintenance_and_rollup_jobs_complete_on_synthetic_store()
     {
-        SeedProject(SourceId.Mostaql, 31, "Maintenance synthetic", "400");
+        await SeedProject(SourceId.Mostaql, 31, "Maintenance synthetic", "400");
         var maintained = await _projection.MaintainAsync();
         var rolledUp = await _projection.RefreshRollupsAsync();
         var health = await _projection.CheckHealthAsync();
@@ -607,8 +618,20 @@ public sealed class AnalyticsTests : IDisposable
             var siteProjectId = 5_000L + index;
             var discovered = now.AddDays(-(index % 14)).AddHours(-((index * 7) % 24)).AddMinutes(-((index * 13) % 60));
             var budget = budgets[index % budgets.Length].ToString(CultureInfo.InvariantCulture);
-            SeedProject(SourceId.Mostaql, siteProjectId, $"Fixture project {index + 1:00}", budget,
+            await SeedProject(SourceId.Mostaql, siteProjectId, $"Fixture project {index + 1:00}", budget,
                 skills[0], discovered);
+
+            var status = index % 5 == 0 ? "Completed" : index % 3 == 0 ? "InProgress" : "Open";
+            await _projectStates.SeedAsync(new ProjectStateSeed(
+                SourceId.Mostaql,
+                siteProjectId,
+                discovered)
+            {
+                CurrentStatus = status,
+                CurrentProposalCount = (index * 7) % 31,
+                Lane = 1 + (index % 3),
+                LastObservedAtUtc = discovered.AddMinutes(5),
+            });
 
             using var sqlite = _sqliteFactory.CreateConnection();
             using var command = sqlite.CreateCommand();
@@ -620,14 +643,6 @@ public sealed class AnalyticsTests : IDisposable
                     proposal_count = $proposals,
                     project_status = $status
                 WHERE source_id = 'mostaql' AND site_project_id = $siteProjectId;
-
-                INSERT INTO admin_project_state
-                    (source_id, site_project_id, first_observed_at_utc, current_status,
-                     current_proposal_count, tracking_state, lane, scheduled_interval_min,
-                     last_observed_at_utc)
-                VALUES
-                    ('mostaql', $siteProjectId, $discovered, $status, $proposals,
-                     'Active', $lane, 2, $enriched);
 
                 INSERT INTO admin_work_items
                     (source_id, site_project_id, kind, status, lane, due_at_utc,
@@ -642,12 +657,10 @@ public sealed class AnalyticsTests : IDisposable
             command.Parameters.AddWithValue("$clientName", index % 2 == 0 ? "Fixture Owner One" : "Fixture Owner Two");
             command.Parameters.AddWithValue("$description", string.Join(" ", Enumerable.Repeat("fixture", wordCount)));
             command.Parameters.AddWithValue("$proposals", (index * 7) % 31);
-            var status = index % 5 == 0 ? "Completed" : index % 3 == 0 ? "InProgress" : "Open";
             command.Parameters.AddWithValue("$status", status);
             command.Parameters.AddWithValue("$siteProjectId", siteProjectId);
             command.Parameters.AddWithValue("$lane", 1 + (index % 3));
             command.Parameters.AddWithValue("$discovered", discovered.ToString("O", CultureInfo.InvariantCulture));
-            command.Parameters.AddWithValue("$enriched", discovered.AddMinutes(5).ToString("O", CultureInfo.InvariantCulture));
             command.Parameters.AddWithValue("$workStatus", workStatus);
             command.Parameters.AddWithValue("$attempts", index % 3);
             command.Parameters.AddWithValue("$now", now.ToString("O", CultureInfo.InvariantCulture));
@@ -655,11 +668,7 @@ public sealed class AnalyticsTests : IDisposable
             command.ExecuteNonQuery();
             foreach (var skill in skills.Skip(1))
             {
-                command.CommandText = "INSERT INTO project_skills (project_id, name, url) VALUES ($siteProjectId, $skill, NULL);";
-                command.Parameters.Clear();
-                command.Parameters.AddWithValue("$siteProjectId", siteProjectId);
-                command.Parameters.AddWithValue("$skill", skill);
-                command.ExecuteNonQuery();
+                await _projectRelations.SeedSkillAsync(new ProjectSkillSeed(siteProjectId, skill));
             }
 
             if (status is "Completed" or "InProgress")
@@ -703,21 +712,17 @@ public sealed class AnalyticsTests : IDisposable
 
             if (index % 3 == 0)
             {
-                command.CommandText = """
-                    INSERT INTO assets (project_id, file_name, url, size_bytes, extension, requires_auth)
-                    VALUES ($siteProjectId, $fileName, $url, $size, 'pdf', 0);
-                    """;
-                command.Parameters.Clear();
-                command.Parameters.AddWithValue("$siteProjectId", siteProjectId);
-                command.Parameters.AddWithValue("$fileName", $"fixture-{siteProjectId}.pdf");
-                command.Parameters.AddWithValue("$url", $"https://example.invalid/assets/{siteProjectId}.pdf");
-                command.Parameters.AddWithValue("$size", 50_000 + index);
-                command.ExecuteNonQuery();
+                await _projectRelations.SeedAssetAsync(new AssetSeed(
+                    siteProjectId,
+                    $"fixture-{siteProjectId}.pdf",
+                    InertUrlGenerator.Asset(siteProjectId),
+                    50_000 + index,
+                    "pdf"));
             }
 
-            SeedSnapshot(SourceId.Mostaql, siteProjectId, discovered, status,
+            await SeedSnapshot(SourceId.Mostaql, siteProjectId, discovered, status,
                 (index * 7) % 31, $"fixture-snapshot-{siteProjectId}-1");
-            SeedSnapshot(SourceId.Mostaql, siteProjectId, discovered.AddHours(6), "Open",
+            await SeedSnapshot(SourceId.Mostaql, siteProjectId, discovered.AddHours(6), "Open",
                 ((index * 7) % 31) + 3, $"fixture-snapshot-{siteProjectId}-2");
         }
 
@@ -742,7 +747,7 @@ public sealed class AnalyticsTests : IDisposable
             $"Metadata projects={refreshed.Value.ProjectedProjects}; table projects={actualProjects.Value[0].Long(NonEmptyString.From(PlainString.From("count"))).Value}.");
     }
 
-    private void SeedSnapshot(
+    private async Task SeedSnapshot(
         SourceId source,
         long siteProjectId,
         DateTimeOffset observedAtUtc,
@@ -751,26 +756,20 @@ public sealed class AnalyticsTests : IDisposable
         string contentHash)
     {
         var internalId = _registry.ToInternalProjectId(new SourceProjectId(source, SiteProjectId.From(PlainLong.From(siteProjectId)))).Primitive.Value;
-        using var sqlite = _sqliteFactory.CreateConnection();
-        using var command = sqlite.CreateCommand();
-        command.CommandText = """
-            INSERT OR IGNORE INTO project_snapshots
-                (source_id, site_project_id, project_id, observed_at_utc, status,
-                 proposal_count, budget_raw, description_hash, content_hash,
-                 enrichment_status, auth_mode, fencing_token)
-            VALUES
-                ($source, $siteProjectId, $projectId, $observedAt, $status,
-                 $proposalCount, '150', 'description-hash', $contentHash,
-                 'Enriched', 'anonymous', 'snapshot-test');
-            """;
-        command.Parameters.AddWithValue("$source", source.ToString());
-        command.Parameters.AddWithValue("$siteProjectId", siteProjectId);
-        command.Parameters.AddWithValue("$projectId", internalId);
-        command.Parameters.AddWithValue("$observedAt", observedAtUtc.ToString("O", CultureInfo.InvariantCulture));
-        command.Parameters.AddWithValue("$status", status);
-        command.Parameters.AddWithValue("$proposalCount", proposalCount);
-        command.Parameters.AddWithValue("$contentHash", contentHash);
-        command.ExecuteNonQuery();
+        await _snapshots.SeedAsync(new SnapshotSeed(
+            source,
+            siteProjectId,
+            internalId,
+            observedAtUtc,
+            contentHash,
+            "snapshot-test")
+        {
+            Status = status,
+            ProposalCount = proposalCount,
+            BudgetRaw = "150",
+            DescriptionHash = "description-hash",
+            IgnoreConflicts = true,
+        });
     }
 
     private static async Task<IReadOnlyList<ObservationHistory>> ReadObservationHistoryAsync(
@@ -788,7 +787,7 @@ public sealed class AnalyticsTests : IDisposable
             row.Int(NonEmptyString.From(PlainString.From("proposal_count"))).Value)).ToArray();
     }
 
-    private void SeedProject(
+    private async Task SeedProject(
         SourceId source,
         long siteProjectId,
         string title,
@@ -814,7 +813,7 @@ public sealed class AnalyticsTests : IDisposable
         command.Parameters.AddWithValue("$source", source.ToString());
         command.Parameters.AddWithValue("$site_id", siteProjectId);
         command.Parameters.AddWithValue("$title", title);
-        command.Parameters.AddWithValue("$url", $"https://example.invalid/{source.ToString()}/{siteProjectId}");
+        command.Parameters.AddWithValue("$url", InertUrlGenerator.Project(source, siteProjectId));
         command.Parameters.AddWithValue("$budget", budget);
         command.Parameters.AddWithValue("$discovered", discovered.ToString("O", CultureInfo.InvariantCulture));
         command.Parameters.AddWithValue("$enriched", discovered.AddMinutes(1).ToString("O", CultureInfo.InvariantCulture));
@@ -822,11 +821,7 @@ public sealed class AnalyticsTests : IDisposable
 
         if (!string.IsNullOrWhiteSpace(skill))
         {
-            using var skillCommand = sqlite.CreateCommand();
-            skillCommand.CommandText = "INSERT INTO project_skills (project_id, name, url) VALUES ($id, $name, NULL);";
-            skillCommand.Parameters.AddWithValue("$id", internalId);
-            skillCommand.Parameters.AddWithValue("$name", skill);
-            skillCommand.ExecuteNonQuery();
+            await _projectRelations.SeedSkillAsync(new ProjectSkillSeed(internalId, skill));
         }
     }
 
@@ -959,10 +954,4 @@ public sealed class AnalyticsTests : IDisposable
         }
     }
 
-    private sealed class MutableTimeProvider(DateTimeOffset utcNow) : TimeProvider
-    {
-        public UtcInstant UtcNow { get; set; } = UtcInstant.From(utcNow);
-
-        public override DateTimeOffset GetUtcNow() => UtcNow.Value; // boundary: TimeProvider.GetUtcNow BCL signature
-    }
 }

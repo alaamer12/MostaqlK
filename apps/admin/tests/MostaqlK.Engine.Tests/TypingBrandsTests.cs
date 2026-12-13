@@ -4,6 +4,7 @@ using MostaqlK.Core.Business;
 using MostaqlK.Types.Brands;
 using MostaqlK.Types.Primitives;
 using MostaqlK.Types.Shapes;
+using MostaqlK.TestSupport.Generators;
 
 namespace MostaqlK.Engine.Tests;
 
@@ -298,7 +299,7 @@ public sealed class TypingBrandsTests
         AssertJsonRoundTrip(Sha256Hex.From(PlainString.From(hex64.ToUpperInvariant())), hex64);
         Assert.False(Sha256Hex.TryFrom(PlainString.From("short"), out _));
 
-        AssertJsonRoundTrip(HttpUrl.From(PlainString.From("https://mostaql.com/projects")), "https://mostaql.com/projects");
+        AssertJsonRoundTrip(HttpUrl.From(PlainString.From(UrlFixtureGenerator.MostaqlProjectsUrl)), UrlFixtureGenerator.MostaqlProjectsUrl);
         Assert.False(HttpUrl.TryFrom(PlainString.From("ftp://mostaql.com"), out _));
         Assert.Equal(HttpStatusCodeValue.From(PlainInt.From(429)), JsonSerializer.Deserialize<HttpStatusCodeValue>("429"));
         Assert.False(HttpStatusCodeValue.TryFrom(PlainInt.From(99), out _));
@@ -389,11 +390,11 @@ public sealed class TypingBrandsTests
         // Canonical shape: /project/{digits}-{slug}; slugless, non-numeric id, and
         // off-path addresses all fail.
         Assert.True(CanonicalProjectUrl.TryFrom(
-            PlainString.From("https://mostaql.com/project/1298644-%D8%AA%D9%88%D8%B2%D9%8A%D8%B9"), out _));
+            PlainString.From(UrlFixtureGenerator.MostaqlCanonicalProjectUrl(1298644, "%D8%AA%D9%88%D8%B2%D9%8A%D8%B9")), out _));
         Assert.True(CanonicalProjectUrl.TryFrom(
-            PlainString.From("https://nafezly.com/project/56540-Network-Lab?bid=1"), out _));
+            PlainString.From(UrlFixtureGenerator.NafezlyCanonicalProjectUrl(56540, "Network-Lab", "?bid=1")), out _));
         Assert.True(CanonicalProjectUrl.TryFrom(
-            PlainString.From("https://mostaql.com/project/1298644-slug/"), out _));
+            PlainString.From(UrlFixtureGenerator.MostaqlCanonicalProjectUrlTrailingSlash(1298644, "slug")), out _));
         foreach (string? bad in new[]
         {
             null, "",
@@ -414,15 +415,14 @@ public sealed class TypingBrandsTests
         // FromParts is the single construction point for canonical addresses.
         var slug = UrlSlug.From(PlainString.From("my-project"));
         var built = CanonicalProjectUrl.FromParts(
-            PlainString.From("https://mostaql.com"),
+            PlainString.From(UrlFixtureGenerator.MostaqlBaseUrl),
             SiteProjectId.From(PlainLong.From(42)),
             slug);
-        Assert.Equal("https://mostaql.com/project/42-my-project", built.ToString());
+        Assert.Equal(UrlFixtureGenerator.MostaqlCanonicalProjectUrl(42, "my-project"), built.ToString());
         Assert.Throws<ArgumentException>(() => CanonicalProjectUrl.From(PlainString.From("https://mostaql.com/project/42")));
 
         AssertJsonRoundTrip(UrlSlug.From(PlainString.From("my-project")), "my-project");
-        AssertJsonRoundTrip(
-            CanonicalProjectUrl.From(PlainString.From("https://mostaql.com/project/42-my-project")),
-            "https://mostaql.com/project/42-my-project");
+        string canonical = UrlFixtureGenerator.MostaqlCanonicalProjectUrl(42, "my-project");
+        AssertJsonRoundTrip(CanonicalProjectUrl.From(PlainString.From(canonical)), canonical);
     }
 }

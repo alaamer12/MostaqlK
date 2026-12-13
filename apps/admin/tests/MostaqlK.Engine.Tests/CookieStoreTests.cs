@@ -6,6 +6,7 @@ using MostaqlK.Infrastructure.Http;
 using MostaqlK.Infrastructure.Security;
 using MostaqlK.Services;
 using MostaqlK.Sources.Mostaql;
+using MostaqlK.TestSupport.Fakes;
 using MostaqlK.Types.Brands;
 using MostaqlK.Types.Primitives;
 
@@ -68,7 +69,7 @@ public sealed class CookieStoreTests
     [Fact]
     public async Task ClearAsync_WhenRepositoryDoesNotConfirmDeletion_ReturnsFailureAndPreservesSession()
     {
-        var repository = new StubSecretRepository { DeleteResult = PlainBool.False };
+        var repository = new InMemorySecretRepository { DeleteResult = PlainBool.False };
         var descriptor = MostaqlSource.Instance;
         var store = new CookieStore(repository, descriptor, new CookieJarProvider([descriptor]));
         var saveResult = await store.SaveFromFileContentAsync(PlainString.From(CookieHeader));
@@ -121,34 +122,6 @@ public sealed class CookieStoreTests
         }
     }
 
-    private sealed class StubSecretRepository : ISecretRepository
-    {
-        public PlainBool DeleteResult { get; init; } = PlainBool.True;
-        private readonly Dictionary<string, string> _values = new(StringComparer.Ordinal);
-
-        public Task<Result<PlainString?>> GetAsync(SecretKey key, CancellationToken cancellationToken = default) =>
-            Task.FromResult(Result<PlainString?>.Ok(_values.TryGetValue(key.ToString(), out var value) ? PlainString.From(value) : null));
-
-        public Task<Result<PlainBool>> SetAsync(SecretKey key, NonEmptyString value, CancellationToken cancellationToken = default)
-        {
-            _values[key.ToString()] = value.Value;
-            return Task.FromResult(Result<PlainBool>.Ok(PlainBool.True));
-        }
-
-        public Task<Result<PlainBool>> DeleteAsync(SecretKey key, CancellationToken cancellationToken = default)
-        {
-            if (!DeleteResult.Value)
-            {
-                return Task.FromResult(Result<PlainBool>.Ok(PlainBool.False));
-            }
-
-            _values.Remove(key.ToString());
-            return Task.FromResult(Result<PlainBool>.Ok(PlainBool.True));
-        }
-
-        public Task<Result<UtcTimestamp?>> GetUpdatedAtAsync(SecretKey key, CancellationToken cancellationToken = default) =>
-            Task.FromResult(Result<UtcTimestamp?>.Ok(_values.ContainsKey(key.ToString()) ? UtcTimestamp.Now() : null));
-    }
 
     private sealed class PlaintextSecretProtector : ISecretProtector
     {

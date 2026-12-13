@@ -13,12 +13,14 @@ using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.JSInterop;
 using MostaqlK.Admin.Analytics;
+using MostaqlK.Admin.Ingestion;
 using MostaqlK.Admin.Components;
 using MostaqlK.Admin.Contracts;
 using MostaqlK.Admin.Services;
 using MostaqlK.Core;
 using MostaqlK.Core.Sources;
 using MostaqlK.Sources.Mostaql;
+using MostaqlK.TestSupport.Fakes;
 using MostaqlK.Types.Brands;
 using MostaqlK.Types.Primitives;
 using MudBlazor;
@@ -180,7 +182,7 @@ public sealed class UiDisplayTests
         context.Services.AddSingleton<IAuthorizationService>(new AllowAuthorizationService());
         context.Services.AddSingleton<AuthenticationStateProvider>(new AdministratorAuthenticationStateProvider());
         context.Services.AddSingleton<SignInManager<IdentityUser>>(new TestSignInManager());
-        context.Services.AddSingleton<IPipelineCoordinator>(new ShellPipelineCoordinator());
+        context.Services.AddSingleton<IPipelineCoordinator>(new FakePipelineCoordinator());
         context.Services.AddSingleton(TimeProvider.System);
         context.Services.AddSingleton(new SourceRegistry([MostaqlSource.Instance]));
         context.Services.AddMudServices();
@@ -307,7 +309,7 @@ public sealed class UiDisplayTests
         context.Services.AddSingleton<IAuthorizationService>(new AllowAuthorizationService());
         context.Services.AddSingleton<AuthenticationStateProvider>(new AdministratorAuthenticationStateProvider());
         context.Services.AddSingleton<SignInManager<IdentityUser>>(new TestSignInManager());
-        context.Services.AddSingleton<IPipelineCoordinator>(new ShellPipelineCoordinator());
+        context.Services.AddSingleton<IPipelineCoordinator>(new FakePipelineCoordinator());
         context.Services.AddSingleton(clock);
         context.Services.AddSingleton(new SourceRegistry([MostaqlSource.Instance]));
         context.Services.AddMudServices();
@@ -331,14 +333,6 @@ public sealed class UiDisplayTests
         return context.Render(content);
     }
 
-    private sealed class MutableTimeProvider(DateTimeOffset utcNow) : TimeProvider
-    {
-        public UtcInstant UtcNow { get; set; } = UtcInstant.From(utcNow);
-
-        public void Advance(TimeSpan amount) => UtcNow = UtcInstant.From(UtcNow.Value.Add(amount));
-
-        public override DateTimeOffset GetUtcNow() => UtcNow.Value; // boundary: TimeProvider.GetUtcNow BCL signature
-    }
 
     private static BunitContext CreateComponentContext()
     {
@@ -477,14 +471,6 @@ public sealed class UiDisplayTests
                 [new Claim(ClaimTypes.Name, "admin"), new Claim(ClaimTypes.Role, "Administrator")], "test"))));
     }
 
-    private sealed class ShellPipelineCoordinator : IPipelineCoordinator
-    {
-        public Task<Result<PipelineStatus>> GetStatusAsync(CancellationToken cancellationToken = default) =>
-            Task.FromResult(Result<PipelineStatus>.Ok(new PipelineStatus(PlainBool.True, PositiveInt.From(PlainInt.From(1)), NonNegativeInt.Zero, NonNegativeInt.Zero, NonNegativeDouble.Zero, null, null, [])));
-        public Task<Result<OperationReference>> RunNowAsync(SourceId? source, CancellationToken cancellationToken = default) => throw new NotSupportedException();
-        public Task<Result<PlainBool>> SetRunningAsync(PlainBool isRunning, CancellationToken cancellationToken = default) => throw new NotSupportedException();
-        public Task<Result<PlainBool>> SetSourceEnabledAsync(SourceId source, PlainBool enabled, CancellationToken cancellationToken = default) => throw new NotSupportedException();
-    }
 
     private sealed class TestSignInManager : SignInManager<IdentityUser>
     {

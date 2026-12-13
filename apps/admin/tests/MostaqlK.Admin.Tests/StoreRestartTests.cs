@@ -3,6 +3,7 @@ using Microsoft.Data.Sqlite;
 using MostaqlK.Admin.Configuration;
 using MostaqlK.Admin.Persistence;
 using MostaqlK.Infrastructure.Database;
+using MostaqlK.TestSupport.Generators;
 using MostaqlK.Types.Brands;
 using MostaqlK.Types.Primitives;
 using Xunit;
@@ -23,12 +24,12 @@ public sealed class StoreRestartTests : IDisposable
         using (var sqlite = factory.CreateConnection())
         {
             using var command = sqlite.CreateCommand();
-            command.CommandText = """
+            command.CommandText = $"""
                 INSERT INTO projects
                     (project_id, source_id, site_project_id, title, url, budget, delivery_days,
                      project_status, client_name, enrichment_status, discovered_at, enriched_at)
                 VALUES
-                    (704, 'mostaql', 704, 'Restart persistence synthetic', 'https://example.invalid/704',
+                    (704, 'mostaql', 704, 'Restart persistence synthetic', '{InertUrlGenerator.SiteProject(704)}',
                      '150', 7, 'Open', 'Synthetic owner', 'Enriched', '2026-11-28T10:00:00Z', '2026-11-28T10:01:00Z');
                 """;
             command.ExecuteNonQuery();

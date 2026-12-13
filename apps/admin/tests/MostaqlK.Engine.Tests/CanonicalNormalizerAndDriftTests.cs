@@ -1,5 +1,6 @@
 using MostaqlK.Core.Canonical;
 using MostaqlK.Core.Sources;
+using MostaqlK.TestSupport.Fakes;
 using MostaqlK.Types.Brands;
 using MostaqlK.Types.Primitives;
 
@@ -7,10 +8,6 @@ namespace MostaqlK.Engine.Tests;
 
 public sealed class CanonicalNormalizerAndDriftTests
 {
-    private sealed class StubTimeProvider(DateTimeOffset now) : TimeProvider
-    {
-        public override DateTimeOffset GetUtcNow() => now; // boundary: TimeProvider.GetUtcNow BCL signature
-    }
 
     private static readonly SourceId AlphaSource = SourceId.From(PlainString.From("alpha"));
     private static readonly DateTimeOffset FixedUtc = new(2026, 12, 8, 15, 30, 0, TimeSpan.Zero);
@@ -65,7 +62,7 @@ public sealed class CanonicalNormalizerAndDriftTests
     [Fact]
     public void Normalize_budget_handles_absent_input()
     {
-        var clock = new StubTimeProvider(FixedUtc);
+        var clock = new MutableTimeProvider(FixedUtc);
         NormalizedField<CanonicalMoney> result = CanonicalValueNormalizer.Default.NormalizeBudget(
             AlphaSource,
             SiteProjectId.From(PlainLong.From(42)),
@@ -109,7 +106,7 @@ public sealed class CanonicalNormalizerAndDriftTests
             expectedShape,
             CurrencyIso.From(PlainString.From(defaultCurrency)),
             ExtractionPath.Structural,
-            clock: new StubTimeProvider(FixedUtc));
+            clock: new MutableTimeProvider(FixedUtc));
 
         Assert.Equal(expectedShape, result.Value.Shape);
         Assert.Equal(min, result.Value.MinAmount?.Value);
@@ -327,7 +324,7 @@ public sealed class CanonicalNormalizerAndDriftTests
     [Fact]
     public void Typed_canonical_overloads_and_lineage_brands_roundtrip_cleanly()
     {
-        var clock = new StubTimeProvider(FixedUtc);
+        var clock = new MutableTimeProvider(FixedUtc);
 
         var typedMoney = new CanonicalMoney(
             MoneyShape.Range,

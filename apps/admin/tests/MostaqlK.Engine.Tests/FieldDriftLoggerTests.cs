@@ -3,6 +3,7 @@ using MostaqlK.Core.Canonical;
 using MostaqlK.Core.Primitives;
 using MostaqlK.Core.Sources;
 using MostaqlK.Services.Diagnostics;
+using MostaqlK.TestSupport.Fakes;
 using MostaqlK.Types.Brands;
 using MostaqlK.Types.Primitives;
 
@@ -10,14 +11,6 @@ namespace MostaqlK.Engine.Tests;
 
 public sealed class FieldDriftLoggerTests
 {
-    private sealed class MutableTimeProvider(DateTimeOffset now) : TimeProvider
-    {
-        private DateTimeOffset _now = now;
-
-        public override DateTimeOffset GetUtcNow() => _now; // boundary: TimeProvider.GetUtcNow BCL signature
-
-        public void SetUtcNow(UtcInstant now) => _now = now.Value;
-    }
 
     private static readonly SourceId AlphaSource = SourceId.From(PlainString.From("alpha"));
 

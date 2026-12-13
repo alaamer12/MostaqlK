@@ -1,3 +1,4 @@
+using System.Runtime.CompilerServices;
 using Microsoft.Playwright;
 using Xunit;
 
@@ -5,7 +6,10 @@ namespace MostaqlK.E2E;
 
 public sealed class LiveMostaqlFactAttribute : FactAttribute
 {
-    public LiveMostaqlFactAttribute()
+    public LiveMostaqlFactAttribute(
+        [CallerFilePath] string? sourceFilePath = null,
+        [CallerLineNumber] int sourceLineNumber = -1)
+        : base(sourceFilePath, sourceLineNumber)
     {
         if (!string.Equals(Environment.GetEnvironmentVariable("MOSTAQLK_LIVE_INGESTION"), "1", StringComparison.Ordinal))
         {
@@ -14,6 +18,7 @@ public sealed class LiveMostaqlFactAttribute : FactAttribute
     }
 }
 
+[Trait("Lane", "live")]
 public sealed class LiveMostaqlTests
 {
     [LiveMostaqlFact]

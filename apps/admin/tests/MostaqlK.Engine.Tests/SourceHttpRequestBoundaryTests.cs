@@ -9,6 +9,7 @@ using MostaqlK.Sources.Mostaql;
 using MostaqlK.Sources.Nafezly;
 using MostaqlK.Types.Brands;
 using MostaqlK.Types.Primitives;
+using MostaqlK.TestSupport.Generators;
 
 namespace MostaqlK.Engine.Tests;
 
@@ -36,7 +37,7 @@ public sealed class SourceHttpRequestBoundaryTests
         factory.SetCurrentRequestKind(descriptor.Id, SourceRequestKind.Discovery);
         using var fetcher = CreateFetcher(source, factory, CreateJars(descriptor));
 
-        var result = await fetcher.GetStringAsync($"https://{descriptor.Domain}/start", CancellationToken.None);
+        var result = await fetcher.GetStringAsync(UrlFixtureGenerator.StartUrl(descriptor), CancellationToken.None);
 
         Assert.True(result.IsOk.Value);
         Assert.Equal("safe response", result.Value);
@@ -66,7 +67,7 @@ public sealed class SourceHttpRequestBoundaryTests
         factory.SetCurrentRequestKind(descriptor.Id, SourceRequestKind.Work);
         using var fetcher = new NafezlyFetcher(factory, CreateJars(descriptor), ReadyReadiness());
 
-        var result = await fetcher.GetStringAsync(HttpUrl.From(PlainString.From($"https://{descriptor.Domain}/start")), CancellationToken.None);
+        var result = await fetcher.GetStringAsync(HttpUrl.From(PlainString.From(UrlFixtureGenerator.StartUrl(descriptor))), CancellationToken.None);
 
         Assert.True(result.IsOk.Value);
         Assert.Equal("retried response", result.Value.Value);
@@ -86,7 +87,7 @@ public sealed class SourceHttpRequestBoundaryTests
             {
                 return Task.FromResult(new HttpResponseMessage(HttpStatusCode.Found)
                 {
-                    Headers = { Location = new Uri("https://mostaql.com/file/2") },
+                    Headers = { Location = new Uri(UrlFixtureGenerator.MostaqlFileRedirectUrl) },
                 });
             }
 
@@ -114,7 +115,7 @@ public sealed class SourceHttpRequestBoundaryTests
             var asset = new Asset
             {
                 FileName = PlainString.From("brief.pdf"),
-                RawUrl = NonEmptyString.From(PlainString.From("https://mostaql.com/file/1")),
+                RawUrl = NonEmptyString.From(PlainString.From(UrlFixtureGenerator.MostaqlFileUrl)),
             };
 
             var result = await service.ResolveAsync(descriptor.Id, asset, limiter);

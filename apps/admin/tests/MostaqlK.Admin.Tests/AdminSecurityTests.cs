@@ -93,7 +93,7 @@ public sealed class AdminSecurityTests
     [Fact]
     public void Admin_options_use_isolated_data_paths_and_clamp_workers()
     {
-        var options = new AdminOptions { DataRoot = Path.GetFullPath("test-data"), HangfireWorkerCount = 99 };
+        var options = new AdminOptions { DataRoot = Path.Combine(Path.GetTempPath(), "mostaqlk-admin-keys-" + Guid.NewGuid().ToString("N")), HangfireWorkerCount = 99 };
         options.Validate();
 
         Assert.Equal(4, options.HangfireWorkerCount);
@@ -194,7 +194,7 @@ public sealed class AdminSecurityTests
     public async Task Missing_bootstrap_configuration_enters_health_only_mode()
     {
         using var services = new ServiceCollection().BuildServiceProvider();
-        var options = new AdminOptions { DataRoot = Path.GetFullPath("test-data") };
+        var options = new AdminOptions { DataRoot = Path.Combine(Path.GetTempPath(), "mostaqlk-admin-keys-" + Guid.NewGuid().ToString("N")) };
 
         var ready = await AdministratorBootstrap.InitializeAsync(services, options, CancellationToken.None);
 
@@ -204,7 +204,7 @@ public sealed class AdminSecurityTests
     [Fact]
     public void Trusted_proxy_defaults_exclude_public_clients()
     {
-        var options = new AdminOptions { DataRoot = Path.GetFullPath("test-data") };
+        var options = new AdminOptions { DataRoot = Path.Combine(Path.GetTempPath(), "mostaqlk-admin-keys-" + Guid.NewGuid().ToString("N")) };
         options.Validate();
 
         Assert.Contains(options.TrustedProxyCidrs, cidr => cidr == "127.0.0.1/32");
