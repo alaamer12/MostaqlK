@@ -36,7 +36,7 @@ public sealed class MostaqlSessionProbe : ISourceSessionProbe
     public async Task<SessionProbeState> ProbeAsync(CancellationToken cancellationToken = default)
     {
         var url = MostaqlSource.Instance.BuildAbsoluteUrl(ProbePath.AsPlain());
-        var result = await _fetcher.GetStringAsync(url, cancellationToken);
+        var result = await _fetcher.GetStringAsync(url, cancellationToken).ConfigureAwait(false);
         if (!result.IsOk.Value)
         {
             return ClassifyFailure(result.Error);

@@ -1,43 +1,54 @@
 ﻿<?xml version="1.0" encoding="utf-8" ?>
-<ContentView xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
+<ContentView x:Class="MostaqlK.UI.PlatformComponents.LastScanStatus.LastScanStatus"
+             xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
              xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
              xmlns:ds="clr-namespace:MostaqlK.UI.DesignSystem"
+             xmlns:lastscan="clr-namespace:MostaqlK.UI.PlatformComponents.LastScanStatus"
              xmlns:platform="clr-namespace:MostaqlK.UI.PlatformComponents"
-             x:Class="MostaqlK.UI.PlatformComponents.LastScanStatus.LastScanStatus"
-             x:Name="Root">
+             x:Name="Root"
+             x:DataType="lastscan:LastScanStatus">
 
-    <!-- One row: the wording, then an optional refresh affordance. The footer shows the glyph, the
-         pipeline dashboard's discovery card does not - everything else about the two is identical,
-         which is exactly why this is one unit instead of two hand-written labels. -->
-    <HorizontalStackLayout Spacing="6" VerticalOptions="Center">
-        <Label x:Name="TextLabel"
-               FontFamily="{Binding LabelFontFamily, Source={x:Reference Root}}"
-               LineBreakMode="TailTruncation"
-               MaxLines="1"
-               VerticalOptions="Center"
-               FontSize="{Binding FontSize, Source={x:Reference Root}}"
-               TextColor="{Binding TextColor, Source={x:Reference Root}}" />
+	<!--
+		One row: the wording, then an optional refresh affordance. The footer shows the glyph, the
+		pipeline dashboard's discovery card does not - everything else about the two is identical,
+		which is exactly why this is one unit instead of two hand-written labels.
+	-->
+	<HorizontalStackLayout Spacing="6" VerticalOptions="Center">
+		<Label x:Name="TextLabel"
+		       FontFamily="{Binding LabelFontFamily, Source={x:Reference Root}}"
+		       FontSize="{Binding FontSize, Source={x:Reference Root}}"
+		       LineBreakMode="TailTruncation"
+		       MaxLines="1"
+		       TextColor="{Binding TextColor, Source={x:Reference Root}}"
+		       VerticalOptions="Center" />
 
-        <!-- Transparent Button over the glyph: a Label + TapGestureRecognizer never surfaces an
-             AutomationId to the Windows UIA tree (dotnet/maui#4715). -->
-        <Grid x:Name="RefreshHost" WidthRequest="20" HeightRequest="20" IsVisible="False">
-            <platform:AppIcon x:Name="RefreshGlyph"
-                   Icon="Refresh"
-                   HorizontalOptions="Center"
-                   VerticalOptions="Center"
-                   HeightRequest="14" WidthRequest="14"
-                   TextColor="{Binding TextColor, Source={x:Reference Root}}" />
-            <Button x:Name="RefreshButton"
-                    BackgroundColor="Transparent"
-                    BorderWidth="0"
-                    Text=""
-                    Padding="0"
-                    Margin="0"
-                    Clicked="OnRefreshClicked" FontFamily="TajawalMedium" />
-            <Grid.Behaviors>
-                <ds:PressableEffect ApplyHoverHighlight="True" />
-            </Grid.Behaviors>
-        </Grid>
-    </HorizontalStackLayout>
+		<!--
+			Transparent Button over the glyph: a Label + TapGestureRecognizer never surfaces an
+			AutomationId to the Windows UIA tree (dotnet/maui#4715).
+		-->
+		<Grid x:Name="RefreshHost"
+		      HeightRequest="20"
+		      IsVisible="False"
+		      WidthRequest="20">
+			<platform:AppIcon x:Name="RefreshGlyph"
+			                  HeightRequest="14"
+			                  HorizontalOptions="Center"
+			                  Icon="Refresh"
+			                  TextColor="{Binding TextColor, Source={x:Reference Root}}"
+			                  VerticalOptions="Center"
+			                  WidthRequest="14" />
+			<Button x:Name="RefreshButton"
+			        Margin="0"
+			        Padding="0"
+			        BackgroundColor="Transparent"
+			        BorderWidth="0"
+			        Clicked="OnRefreshClicked"
+			        FontFamily="TajawalMedium"
+			        Text="" />
+			<Grid.Behaviors>
+				<ds:PressableEffect ApplyHoverHighlight="True" />
+			</Grid.Behaviors>
+		</Grid>
+	</HorizontalStackLayout>
 
 </ContentView>

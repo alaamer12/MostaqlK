@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections;
 using System.Collections.Concurrent;
 using System.Diagnostics;
@@ -17,6 +17,12 @@ using MostaqlK.Types.Primitives;
 
 namespace MostaqlK.Services.Diagnostics;
 
+// S2486: every catch in this file is an intentionally empty best-effort path on the crash /
+// watchdog / native-forwarding route - logging or rethrowing here could recurse into the very
+// failure path being handled. The inline comments document each site.
+#pragma warning disable S2486, EPC12 // EPC12: crash paths log only ex.Message on purpose - touching the full exception can recurse into the failure being handled.
+
+
 /// <summary>
 /// Dedicated, thread-aware crash diagnostics service for MostaqlK.
 /// Synchronously and reliably writes full diagnostic context (thread state, memory, process uptime,
@@ -24,7 +30,7 @@ namespace MostaqlK.Services.Diagnostics;
 /// </summary>
 public static class CrashReporter
 {
-    private static readonly object WriteLock = new();
+    private static readonly Lock WriteLock = new();
     private static int _isRegistered;
     private static int _firstChanceLogged;
     private const int FirstChanceLogCap = 400;
@@ -48,12 +54,12 @@ public static class CrashReporter
         uint processId,
         SafeFileHandle hFile,
         uint dumpType,
-        ref MINIDUMP_EXCEPTION_INFORMATION exceptionParam,
+        ref MinidumpExceptionInformation exceptionParam,
         IntPtr userStreamParam,
         IntPtr callbackParam);
 
     [StructLayout(LayoutKind.Sequential, Pack = 4)]
-    private struct MINIDUMP_EXCEPTION_INFORMATION
+    private struct MinidumpExceptionInformation
     {
         public uint ThreadId;
         public IntPtr ExceptionPointers;
@@ -62,17 +68,17 @@ public static class CrashReporter
     }
 
     [StructLayout(LayoutKind.Sequential)]
-    private struct EXCEPTION_RECORD
+    private struct ExceptionRecord
     {
         public uint ExceptionCode;
         public uint ExceptionFlags;
-        public IntPtr ExceptionRecord;
+        public IntPtr InnerExceptionRecord;
         public IntPtr ExceptionAddress;
         public uint NumberParameters;
     }
 
     [StructLayout(LayoutKind.Sequential)]
-    private struct EXCEPTION_POINTERS
+    private struct ExceptionPointers
     {
         public IntPtr ExceptionRecord;
         public IntPtr ContextRecord;
@@ -151,7 +157,7 @@ public static class CrashReporter
             }
         };
 
-        InteractionLogger.Mark(PlainString.From("Diagnostics.HandlersRegistered"), PlainString.From("A"), new { firstChanceDiag = Environment.GetEnvironmentVariable("MOSTAQLK_DIAG_COM") == "1" });
+        InteractionLogger.Mark(PlainString.From("Diagnostics.HandlersRegistered"), PlainString.From("A"), new { firstChanceDiag = string.Equals(Environment.GetEnvironmentVariable("MOSTAQLK_DIAG_COM"), "1", StringComparison.Ordinal) });
 
         // Opt-in first-chance probe (MOSTAQLK_DIAG_COM=1).
         //
@@ -164,7 +170,7 @@ public static class CrashReporter
         //
         // Gated by an environment variable and hard-capped, because a chatty app throws plenty of
         // handled exceptions; a normal launch never sets it.
-        if (Environment.GetEnvironmentVariable("MOSTAQLK_DIAG_COM") == "1")
+        if (string.Equals(Environment.GetEnvironmentVariable("MOSTAQLK_DIAG_COM"), "1", StringComparison.Ordinal))
         {
             AppDomain.CurrentDomain.FirstChanceException += (sender, args) =>
             {
@@ -382,7 +388,10 @@ public static class CrashReporter
             // without this a process that fail-fasts seconds after a caught fault takes the unsent
             // envelope with it (CacheDirectoryPath persists transport failures, not un-queued
             // sends). Bounded by the reporting ceiling, so the flush can never become a stall.
-            try { Sentry.SentrySdk.Flush(TimeSpan.FromSeconds(5)); } catch { }
+            try { Sentry.SentrySdk.Flush(TimeSpan.FromSeconds(5)); } catch 
+ {
+     // Best-effort path: a failure here must never mask the primary outcome or fault the host.
+ }
         }
         finally
         {
@@ -395,14 +404,13 @@ public static class CrashReporter
     }
 
 #if WINDOWS || NET10_0_WINDOWS10_0_19041_0_OR_GREATER || WINDOWS10_0_17763_0_OR_GREATER
-    private static IntPtr _previousFilter = IntPtr.Zero;
 
     private static void RegisterNativeExceptionFilter()
     {
         try
         {
             _nativeFilterDelegate = NativeUnhandledExceptionCallback;
-            _previousFilter = SetUnhandledExceptionFilter(_nativeFilterDelegate);
+            _ = SetUnhandledExceptionFilter(_nativeFilterDelegate);
         }
         catch
         {
@@ -421,15 +429,18 @@ public static class CrashReporter
             {
                 try
                 {
-                    var pointers = Marshal.PtrToStructure<EXCEPTION_POINTERS>(exceptionPointers);
+                    var pointers = Marshal.PtrToStructure<ExceptionPointers>(exceptionPointers);
                     if (pointers.ExceptionRecord != IntPtr.Zero)
                     {
-                        var record = Marshal.PtrToStructure<EXCEPTION_RECORD>(pointers.ExceptionRecord);
+                        var record = Marshal.PtrToStructure<ExceptionRecord>(pointers.ExceptionRecord);
                         exceptionCode = record.ExceptionCode;
                         exceptionAddress = record.ExceptionAddress;
                     }
                 }
-                catch { }
+                catch 
+                {
+                    // Best-effort path: a failure here must never mask the primary outcome or fault the host.
+                }
             }
 
             if (!NativeExceptionPolicy.ShouldWriteMinidump(exceptionCode).Value)
@@ -438,7 +449,7 @@ public static class CrashReporter
             }
 
             var sb = new StringBuilder();
-            var timestamp = DateTime.UtcNow.ToString("yyyy-MM-dd HH:mm:ss.fff");
+            var timestamp = DateTime.UtcNow.ToString("yyyy-MM-dd HH:mm:ss.fff", System.Globalization.CultureInfo.InvariantCulture);
             var codeName = NativeExceptionPolicy.NameFor(exceptionCode);
 
             sb.AppendLine("================================================================================");
@@ -469,7 +480,10 @@ public static class CrashReporter
                     }
                     File.AppendAllText(logFilePath, logText, Encoding.UTF8);
                 }
-                catch { }
+                catch 
+                {
+                    // Best-effort path: a failure here must never mask the primary outcome or fault the host.
+                }
             }
 
             // Write MiniDump
@@ -483,7 +497,7 @@ public static class CrashReporter
                 }
 
                 using var fs = new FileStream(dumpPath, FileMode.Create, FileAccess.ReadWrite, FileShare.None);
-                var dumpExceptionInfo = new MINIDUMP_EXCEPTION_INFORMATION
+                var dumpExceptionInfo = new MinidumpExceptionInformation
                 {
                     ThreadId = GetCurrentThreadId(),
                     ExceptionPointers = exceptionPointers,
@@ -501,9 +515,15 @@ public static class CrashReporter
                     IntPtr.Zero,
                     IntPtr.Zero);
             }
-            catch { }
+            catch 
+            {
+                // Best-effort path: a failure here must never mask the primary outcome or fault the host.
+            }
         }
-        catch { }
+        catch 
+        {
+            // Best-effort path: a failure here must never mask the primary outcome or fault the host.
+        }
 
         // EXCEPTION_CONTINUE_SEARCH (0) allows Windows Error Reporting / OS default crash handling to proceed
         return 0;
@@ -536,15 +556,13 @@ public static class CrashReporter
             {
                 try
                 {
-                    foreach (var dmp in Directory.GetFiles(AppPaths.BaseLogsDirectory, "crash.dmp", SearchOption.AllDirectories))
-                    {
-                        if (!dumpPaths.Contains(dmp))
-                        {
-                            dumpPaths.Add(dmp);
-                        }
-                    }
+                    dumpPaths.AddRange(Directory.GetFiles(AppPaths.BaseLogsDirectory, "crash.dmp", SearchOption.AllDirectories)
+                        .Where(dmp => !dumpPaths.Contains(dmp)));
                 }
-                catch { }
+                catch 
+                {
+                    // Best-effort path: a failure here must never mask the primary outcome or fault the host.
+                }
             }
 
             foreach (var dumpPath in dumpPaths)
@@ -583,7 +601,10 @@ public static class CrashReporter
                                 });
                         }
                     }
-                    catch { }
+                    catch 
+                    {
+                        // Best-effort path: a failure here must never mask the primary outcome or fault the host.
+                    }
 
                     // Archive the dump file in its parent directory
                     try
@@ -598,10 +619,16 @@ public static class CrashReporter
                     }
                     catch
                     {
-                        try { File.Delete(dumpPath); } catch { }
+                        try { File.Delete(dumpPath); } catch 
+ {
+     // Best-effort path: a failure here must never mask the primary outcome or fault the host.
+ }
                     }
                 }
-                catch { }
+                catch 
+                {
+                    // Best-effort path: a failure here must never mask the primary outcome or fault the host.
+                }
             }
 
             // Enforce log retention policy (prune daily directories and legacy logs older than 7 days)
@@ -609,7 +636,10 @@ public static class CrashReporter
             {
                 AppPaths.PurgeOldLogs(AppPaths.DefaultLogRetentionDays);
             }
-            catch { }
+            catch 
+            {
+                // Best-effort path: a failure here must never mask the primary outcome or fault the host.
+            }
         }
         catch
         {
@@ -631,7 +661,7 @@ public static class CrashReporter
         try
         {
             var sb = new StringBuilder();
-            var timestamp = DateTime.UtcNow.ToString("yyyy-MM-dd HH:mm:ss.fff");
+            var timestamp = DateTime.UtcNow.ToString("yyyy-MM-dd HH:mm:ss.fff", System.Globalization.CultureInfo.InvariantCulture);
             var severity = isFatal.Value ? "FATAL/CRASH" : "ERROR/FAULT";
 
             sb.AppendLine("================================================================================");
@@ -749,7 +779,7 @@ public static class CrashReporter
         {
             var thread = Thread.CurrentThread;
             sb.AppendLine("-- THREAD CONTEXT --");
-            sb.AppendLine($"  Managed Thread ID: {thread.ManagedThreadId}");
+            sb.AppendLine(System.Globalization.CultureInfo.InvariantCulture, $"  Managed Thread ID: {thread.ManagedThreadId}");
             sb.AppendLine($"  Thread Name: {(!string.IsNullOrWhiteSpace(thread.Name) ? thread.Name : "<unnamed>")}");
             sb.AppendLine($"  Is ThreadPool: {thread.IsThreadPoolThread}");
             sb.AppendLine($"  Is Background: {thread.IsBackground}");
@@ -772,14 +802,14 @@ public static class CrashReporter
             var gcMemoryMb = GC.GetTotalMemory(false) / (1024.0 * 1024.0);
 
             sb.AppendLine("-- ENVIRONMENT & PROCESS TELEMETRY --");
-            sb.AppendLine($"  Process ID: {Environment.ProcessId}");
-            sb.AppendLine($"  Process Uptime: {uptime:dd\\.hh\\:mm\\:ss\\.fff}");
-            sb.AppendLine($"  Working Set (RAM): {workingSetMb:F2} MB");
-            sb.AppendLine($"  GC Total Memory: {gcMemoryMb:F2} MB");
+            sb.AppendLine(System.Globalization.CultureInfo.InvariantCulture, $"  Process ID: {Environment.ProcessId}");
+            sb.AppendLine(System.Globalization.CultureInfo.InvariantCulture, $"  Process Uptime: {uptime:dd\\.hh\\:mm\\:ss\\.fff}");
+            sb.AppendLine(System.Globalization.CultureInfo.InvariantCulture, $"  Working Set (RAM): {workingSetMb:F2} MB");
+            sb.AppendLine(System.Globalization.CultureInfo.InvariantCulture, $"  GC Total Memory: {gcMemoryMb:F2} MB");
             sb.AppendLine($"  OS Version: {Environment.OSVersion} ({RuntimeInformation.OSDescription})");
             sb.AppendLine($"  .NET Framework: {RuntimeInformation.FrameworkDescription}");
             sb.AppendLine($"  Process Architecture: {RuntimeInformation.ProcessArchitecture}");
-            sb.AppendLine($"  Processor Count: {Environment.ProcessorCount}");
+            sb.AppendLine(System.Globalization.CultureInfo.InvariantCulture, $"  Processor Count: {Environment.ProcessorCount}");
         }
         catch (Exception ex)
         {
@@ -834,10 +864,10 @@ public static class CrashReporter
         if (ex is AggregateException agg)
         {
             var flattened = agg.Flatten();
-            sb.AppendLine($"{indent}Aggregate Inner Exceptions ({flattened.InnerExceptions.Count}):");
+            sb.AppendLine(System.Globalization.CultureInfo.InvariantCulture, $"{indent}Aggregate Inner Exceptions ({flattened.InnerExceptions.Count}):");
             for (int i = 0; i < flattened.InnerExceptions.Count; i++)
             {
-                sb.AppendLine($"{indent}--- Item #{i + 1} of {flattened.InnerExceptions.Count} ---");
+                sb.AppendLine(System.Globalization.CultureInfo.InvariantCulture, $"{indent}--- Item #{i + 1} of {flattened.InnerExceptions.Count} ---");
                 AppendExceptionTree(sb, flattened.InnerExceptions[i], depth + 1);
             }
         }

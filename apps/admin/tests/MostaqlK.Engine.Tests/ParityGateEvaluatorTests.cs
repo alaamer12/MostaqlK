@@ -452,7 +452,7 @@ public sealed class ParityGateEvaluatorTests
         ParityTaxonomy status = baseline.Platforms[Mostaql].Taxonomies[Key("project_status")];
         Assert.True(status.Lossy.Value);
         Assert.NotNull(status.NullCount);
-        Assert.True(status.NullCount!.Value.Value > 0);
+        Assert.True(status.NullCount.Value.Value > 0);
         // Real scraped raws are Arabic ("مفتوح") while legacy fixtures used English ("Open");
         // assert the canonical target rather than a specific raw spelling.
         Assert.Contains(status.CanonicalMap, pair => pair.Value == Key("open"));
@@ -460,7 +460,7 @@ public sealed class ParityGateEvaluatorTests
 
         // enrichment_status flat map round-trips through the synthetic "values" series.
         ParityTaxonomy enrichment = baseline.Platforms[Nafezly].Taxonomies[Key("enrichment_status")];
-        ParityTaxonomySeries values = enrichment.Series.Single(s => s.Group.Value == "values");
+        ParityTaxonomySeries values = enrichment.Series.Single(s => string.Equals(s.Group.Value, "values", StringComparison.Ordinal));
         Assert.True(values.Counts[Key("Enriched")].Value > 0);
 
         // exclusive probes keep free-form fidelity text ("Unverified" is not an enum member).

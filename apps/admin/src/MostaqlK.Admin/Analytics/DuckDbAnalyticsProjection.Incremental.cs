@@ -1,5 +1,6 @@
-using System.Globalization;
+﻿using System.Globalization;
 using System.Text.Json;
+using DuckDB.NET.Data;
 using Microsoft.Data.Sqlite;
 using MostaqlK.Core;
 using MostaqlK.Core.Shorthands;
@@ -14,7 +15,7 @@ public sealed partial class DuckDbAnalyticsProjection
 {
     private async Task<Result<ProjectionStatus>> RefreshIncrementalLocked(CancellationToken cancellationToken)
     {
-        var previousStatus = await GetStatusLocked().ConfigureAwait(false);
+        var previousStatus = await GetStatusLocked(cancellationToken).ConfigureAwait(false);
         var processedAny = false;
         var changedDates = new HashSet<DateTime>();
         while (true)
@@ -68,7 +69,7 @@ public sealed partial class DuckDbAnalyticsProjection
             new(NonEmptyString.From(PlainString.From("$observations")), counts[0].Long(K("observations")).Value),
         ]).ConfigureAwait(false);
 
-        return Result<ProjectionStatus>.Ok(await GetStatusLocked().ConfigureAwait(false));
+        return Result<ProjectionStatus>.Ok(await GetStatusLocked(cancellationToken).ConfigureAwait(false));
     }
 
     private async Task<bool> SupplementaryTablesOutOfSyncAsync(CancellationToken cancellationToken)
@@ -93,11 +94,15 @@ public sealed partial class DuckDbAnalyticsProjection
         }
 
         using var sCmd = sqlite.CreateCommand();
+#pragma warning disable S2077 // SQL interpolation splices only generated placeholders, column lists, or constant identifiers; every value stays a bound parameter.
         sCmd.CommandText = $"SELECT COUNT(*) FROM {sqliteTable};";
+#pragma warning restore S2077
         var sqliteCount = Convert.ToInt64(await sCmd.ExecuteScalarAsync(cancellationToken).ConfigureAwait(false), CultureInfo.InvariantCulture);
 
         using var dCmd = _connection!.CreateCommand();
+#pragma warning disable S2077 // SQL interpolation splices only generated placeholders, column lists, or constant identifiers; every value stays a bound parameter.
         dCmd.CommandText = $"SELECT COUNT(*) FROM {duckTable};";
+#pragma warning restore S2077
         var duckCount = Convert.ToInt64(await dCmd.ExecuteScalarAsync(cancellationToken).ConfigureAwait(false), CultureInfo.InvariantCulture);
         return sqliteCount != duckCount;
     }
@@ -168,7 +173,7 @@ public sealed partial class DuckDbAnalyticsProjection
             var snapshotFacts = await ReadSnapshotFactsAsync(sqlite, snapshotIds, _registry, cancellationToken).ConfigureAwait(false);
             if (snapshotFacts.Count > 0)
             {
-                var write = await WriteProjectBatchLocked(snapshotFacts).ConfigureAwait(false);
+                var write = await WriteProjectBatchLocked(snapshotFacts, cancellationToken).ConfigureAwait(false);
                 foreach (var date in write.ObservedDates)
                 {
                     changedDates.Add(date);
@@ -176,14 +181,14 @@ public sealed partial class DuckDbAnalyticsProjection
             }
         }
 
-        List<(ProjectionFact Fact, bool HasSnapshots)> currentFacts = [];
+        List<(ProjectionFact Fact, bool HasSnapshots)> currentFacts;
         if (projectIds.Count > 0)
         {
             currentFacts = await ReadCurrentFactsAsync(sqlite, projectIds, _registry, cancellationToken).ConfigureAwait(false);
             var fallbackFacts = currentFacts.Where(item => !item.HasSnapshots).Select(item => item.Fact).ToArray();
             if (fallbackFacts.Length > 0)
             {
-                var write = await WriteProjectBatchLocked(fallbackFacts).ConfigureAwait(false);
+                var write = await WriteProjectBatchLocked(fallbackFacts, cancellationToken).ConfigureAwait(false);
                 foreach (var date in write.ObservedDates)
                 {
                     changedDates.Add(date);
@@ -193,7 +198,7 @@ public sealed partial class DuckDbAnalyticsProjection
             var currentOnlyFacts = currentFacts.Where(item => item.HasSnapshots).Select(item => item.Fact).ToArray();
             if (currentOnlyFacts.Length > 0)
             {
-                _ = await WriteProjectBatchLocked(currentOnlyFacts, writeObservations: false).ConfigureAwait(false);
+                _ = await WriteProjectBatchLocked(currentOnlyFacts, cancellationToken, writeObservations: false).ConfigureAwait(false);
             }
 
             await RewriteProjectRelationsForProjectsAsync(sqlite, currentFacts.Select(item => item.Fact).ToArray(), cancellationToken).ConfigureAwait(false);
@@ -248,6 +253,7 @@ public sealed partial class DuckDbAnalyticsProjection
         }
 
         using var command = sqlite.CreateCommand();
+#pragma warning disable S2077 // SQL interpolation splices only generated placeholders, column lists, or constant identifiers; every value stays a bound parameter.
         command.CommandText = $"""
             SELECT {CurrentProjectionColumns},
                    NULL, COALESCE(p.enriched_at, p.discovered_at), NULL, p.project_id,
@@ -256,6 +262,7 @@ public sealed partial class DuckDbAnalyticsProjection
             WHERE p.project_id IN ({string.Join(',', placeholders)})
             ORDER BY p.project_id;
             """;
+#pragma warning restore S2077
         foreach (var parameter in parameters)
         {
             command.Parameters.AddWithValue(parameter.Name.Value, parameter.Value ?? DBNull.Value);
@@ -265,7 +272,7 @@ public sealed partial class DuckDbAnalyticsProjection
         await using var reader = await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
         while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
         {
-            facts.Add((ProjectionFactMapper.MapCurrent(reader, registry), !reader.IsDBNull(33) && reader.GetInt64(33) != 0));
+            facts.Add((ProjectionFactMapper.MapCurrent(reader, registry), !(await reader.IsDBNullAsync(33, cancellationToken).ConfigureAwait(false)) && reader.GetInt64(33) != 0));
         }
 
         return facts;
@@ -287,6 +294,7 @@ public sealed partial class DuckDbAnalyticsProjection
         }
 
         using var command = sqlite.CreateCommand();
+#pragma warning disable S2077 // SQL interpolation splices only generated placeholders, column lists, or constant identifiers; every value stays a bound parameter.
         command.CommandText = $"""
             SELECT {SnapshotProjectionColumns},
                    'snapshot:' || CAST(s.snapshot_id AS TEXT), s.observed_at_utc, s.content_hash,
@@ -297,6 +305,7 @@ public sealed partial class DuckDbAnalyticsProjection
             WHERE s.snapshot_id IN ({string.Join(',', placeholders)})
             ORDER BY s.snapshot_id;
             """;
+#pragma warning restore S2077
         foreach (var parameter in parameters)
         {
             command.Parameters.AddWithValue(parameter.Name, parameter.Value);
@@ -333,7 +342,7 @@ public sealed partial class DuckDbAnalyticsProjection
             parameters.Add(new AnalyticsParameter(NonEmptyString.From(PlainString.From(keyName)), projects[index].ProjectKey));
         }
 
-        using var transaction = _connection!.BeginTransaction();
+        using var transaction = (DuckDBTransaction)await _connection!.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
         await ExecuteNonQueryLocked($"""
             DELETE FROM projection_project_skills WHERE {string.Join(" OR ", conditions)};
             DELETE FROM projection_assets WHERE {string.Join(" OR ", conditions)};
@@ -350,12 +359,14 @@ public sealed partial class DuckDbAnalyticsProjection
                 command.Parameters.AddWithValue(name, projectIds[index].Primitive.Value);
             }
 
+#pragma warning disable S2077 // SQL interpolation splices only generated placeholders, column lists, or constant identifiers; every value stays a bound parameter.
             command.CommandText = $"""
                 SELECT p.source_id, p.source_id || ':' || CAST(p.site_project_id AS TEXT), s.name
                 FROM projects p JOIN project_skills s ON s.project_id = p.project_id
                 WHERE p.project_id IN ({string.Join(',', sqliteParameters)})
                 ORDER BY p.project_id, s.name;
                 """;
+#pragma warning restore S2077
             using var reader = await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
             using var appender = _connection.CreateAppender("projection_project_skills");
             while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
@@ -375,12 +386,14 @@ public sealed partial class DuckDbAnalyticsProjection
                 command.Parameters.AddWithValue("$project" + index, projectIds[index].Primitive.Value);
             }
 
+#pragma warning disable S2077 // SQL interpolation splices only generated placeholders, column lists, or constant identifiers; every value stays a bound parameter.
             command.CommandText = $"""
                 SELECT p.source_id, p.source_id || ':' || CAST(p.site_project_id AS TEXT),
                        a.asset_id, a.extension, a.size_bytes, a.requires_auth
                 FROM projects p JOIN assets a ON a.project_id = p.project_id
                 WHERE p.project_id IN ({string.Join(',', sqliteParameters)});
                 """;
+#pragma warning restore S2077
             using var reader = await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
             using var appender = _connection.CreateAppender("projection_assets");
             while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
@@ -397,7 +410,7 @@ public sealed partial class DuckDbAnalyticsProjection
             }
         }
 
-        transaction.Commit();
+        await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
     }
 
     private async Task ProjectOwnersForIdsAsync(
@@ -414,6 +427,7 @@ public sealed partial class DuckDbAnalyticsProjection
             command.Parameters.AddWithValue(name, ownerId);
         }
 
+#pragma warning disable S2077 // SQL interpolation splices only generated placeholders, column lists, or constant identifiers; every value stays a bound parameter.
         command.CommandText = $"""
             SELECT source_id, owner_id, rating, completed_projects_count, hiring_rate_percent,
                    registered_at, open_projects_count, in_progress_projects_count,
@@ -422,13 +436,14 @@ public sealed partial class DuckDbAnalyticsProjection
             WHERE owner_id IN ({string.Join(',', placeholders)})
             ORDER BY owner_id;
             """;
+#pragma warning restore S2077
 
         await ExecuteNonQueryLocked("""
             DROP TABLE IF EXISTS incoming_owners;
             CREATE TEMP TABLE incoming_owners AS SELECT * FROM projection_owners LIMIT 0;
             """).ConfigureAwait(false);
         using var reader = await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
-        using var transaction = _connection!.BeginTransaction();
+        using var transaction = (DuckDBTransaction)await _connection!.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
         using (var appender = _connection.CreateAppender("incoming_owners"))
         {
             while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
@@ -465,7 +480,7 @@ public sealed partial class DuckDbAnalyticsProjection
                 ongoing_communications_count = excluded.ongoing_communications_count,
                 last_seen_at = excluded.last_seen_at;
             """, transaction: transaction).ConfigureAwait(false);
-        transaction.Commit();
+        await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
     }
 
     private async Task<IReadOnlyCollection<DateTime>> DeleteProjectsAsync(

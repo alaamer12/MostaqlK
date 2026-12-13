@@ -4,6 +4,7 @@ using Xunit;
 
 namespace MostaqlK.E2E;
 
+[AttributeUsage(AttributeTargets.Method)]
 public sealed class LiveMostaqlFactAttribute : FactAttribute
 {
     public LiveMostaqlFactAttribute(

@@ -22,7 +22,7 @@ public sealed class SqliteCommittedProvider : IKnownStateProvider
             var result = await _projectRepository.GetKnownProjectIdsAsync(
                 sourceGroup.Key,
                 sourceGroup.Select(project => project.ProjectId).ToArray(),
-                cancellationToken);
+                cancellationToken).ConfigureAwait(false);
             if (result.IsError.Value)
             {
                 throw new InvalidOperationException(result.Error.InternalMessage.Value, result.Error.Cause);

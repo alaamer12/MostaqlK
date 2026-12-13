@@ -1,4 +1,4 @@
-using System.Globalization;
+﻿using System.Globalization;
 using System.Text.RegularExpressions;
 using MostaqlK.Core.Conventions;
 using MostaqlK.Types.Primitives;
@@ -16,7 +16,7 @@ public readonly record struct DecimalRange(decimal Min, decimal Max);
 /// </summary>
 public static partial class DecimalRangeParser
 {
-    [GeneratedRegex(@"(?:\d{1,3}(?:[,\u00A0\u202F ]\d{3})+(?!\d)|\d[\d,]*)(?:\.\d+)?", RegexOptions.CultureInvariant)]
+    [GeneratedRegex(@"(?:\d{1,3}(?:[,\u00A0\u202F ]\d{3})+(?!\d)|\d[\d,]*)(?:\.\d+)?", RegexOptions.CultureInvariant, 1000)]
     private static partial Regex AmountPattern();
 
     /// <summary>

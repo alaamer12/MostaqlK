@@ -16,4 +16,16 @@ public sealed class ParseException : Exception
     public ParseException(DiagnosticMessage message, Exception innerException) : base(message.Primitive.Value, innerException)
     {
     }
+
+    public ParseException() : base()
+    {
+    }
+
+    public ParseException(string? message) : base(message)
+    {
+    }
+
+    public ParseException(string? message, Exception? innerException) : base(message, innerException)
+    {
+    }
 }

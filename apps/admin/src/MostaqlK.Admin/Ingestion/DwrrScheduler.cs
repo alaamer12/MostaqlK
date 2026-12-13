@@ -17,7 +17,7 @@ public sealed class DwrrScheduler
     private static readonly int[] DefaultQuanta = [6, 3, 2];
     private readonly int[] _quanta;
     private readonly int[] _deficit;
-    private readonly object _gate = new();
+    private readonly Lock _gate = new();
     private int _cursor;
     private TimeSpan _rateLimitFreezeDuration;
     private DateTimeOffset _coldFrozenUntilUtc = DateTimeOffset.MinValue;

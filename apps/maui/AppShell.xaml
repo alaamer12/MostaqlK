@@ -1,40 +1,39 @@
-<?xml version="1.0" encoding="UTF-8" ?>
-<Shell
-    x:Class="MostaqlK.AppShell"
-    xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
-    xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
-    xmlns:local="clr-namespace:MostaqlK"
-    xmlns:projectViews="clr-namespace:MostaqlK.Features.Projects.Views"
-    xmlns:settingsViews="clr-namespace:MostaqlK.Features.Settings.Views"
-    Title=""
-    FlowDirection="RightToLeft"
-    FlyoutBehavior="Disabled">
+﻿<?xml version="1.0" encoding="UTF-8" ?>
+<Shell x:Class="MostaqlK.AppShell"
+       xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
+       xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
+       xmlns:local="clr-namespace:MostaqlK"
+       xmlns:projectViews="clr-namespace:MostaqlK.Features.Projects.Views"
+       xmlns:settingsViews="clr-namespace:MostaqlK.Features.Settings.Views"
+       Title=""
+       FlowDirection="RightToLeft"
+       FlyoutBehavior="Disabled">
 
-    <!-- MainWindowPage (projects.html) is the real V1 entry point. The MAUI-template
-         MainPage is kept registered under its own route so it still resolves if referenced
-         elsewhere, but Shell now opens MainWindowPage first (see AppShell.xaml.cs). -->
-    <ShellContent
-        Title="المشاريع"
-        ContentTemplate="{DataTemplate projectViews:MainWindowPage}"
-        Route="MainWindowPage" />
+	<!--
+		MainWindowPage (projects.html) is the real V1 entry point. The MAUI-template
+		MainPage is kept registered under its own route so it still resolves if referenced
+		elsewhere, but Shell now opens MainWindowPage first (see AppShell.xaml.cs).
+	-->
+	<ShellContent Title="المشاريع"
+	              ContentTemplate="{DataTemplate projectViews:MainWindowPage}"
+	              Route="MainWindowPage" />
 
-    <!-- ProjectDetailsPage is reached only via Shell.Current.GoToAsync from the feed
-         (SelectProjectCommand); registered as a detail route (not a ShellContent tab) via
-         Routing.RegisterRoute in AppShell.xaml.cs so it never appears in the flyout/tab bar. -->
+	<!--
+		ProjectDetailsPage is reached only via Shell.Current.GoToAsync from the feed
+		(SelectProjectCommand); registered as a detail route (not a ShellContent tab) via
+		Routing.RegisterRoute in AppShell.xaml.cs so it never appears in the flyout/tab bar.
+	-->
 
-    <ShellContent
-        Title="Home"
-        ContentTemplate="{DataTemplate local:MainPage}"
-        Route="MainPage" />
+	<ShellContent Title="Home"
+	              ContentTemplate="{DataTemplate local:MainPage}"
+	              Route="MainPage" />
 
-    <ShellContent
-        Title="الإعدادات"
-        ContentTemplate="{DataTemplate settingsViews:SettingsPanel}"
-        Route="SettingsPanel" />
+	<ShellContent Title="الإعدادات"
+	              ContentTemplate="{DataTemplate settingsViews:SettingsPanel}"
+	              Route="SettingsPanel" />
 
-    <ShellContent
-        Title="حول التطبيق"
-        ContentTemplate="{DataTemplate projectViews:AboutPage}"
-        Route="AboutPage" />
+	<ShellContent Title="حول التطبيق"
+	              ContentTemplate="{DataTemplate projectViews:AboutPage}"
+	              Route="AboutPage" />
 
 </Shell>

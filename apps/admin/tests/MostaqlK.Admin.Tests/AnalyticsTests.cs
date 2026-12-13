@@ -62,11 +62,11 @@ public sealed class AnalyticsTests : IDisposable
         Assert.Equal("n/a", envelope.Currency.Value);
         Assert.Contains(envelope.Warnings, warning => warning.Value.Contains("first observation", StringComparison.Ordinal));
         Assert.All(envelope.Data.Cards, card => Assert.NotNull(card.Definition));
-        var projects = Assert.Single(envelope.Data.Cards, card => card.Key.Value == "projects");
+        var projects = Assert.Single(envelope.Data.Cards, card => string.Equals(card.Key.Value, "projects", StringComparison.Ordinal));
         Assert.Equal("0", projects.Value.Value);
         Assert.NotNull(envelope.Data.Table);
-        Assert.Contains(envelope.Data.Table.Columns, column => column.Key.Value == "source");
-        Assert.Contains(envelope.Data.Table.Columns, column => column.Key.Value == "projects");
+        Assert.Contains(envelope.Data.Table.Columns, column => string.Equals(column.Key.Value, "source", StringComparison.Ordinal));
+        Assert.Contains(envelope.Data.Table.Columns, column => string.Equals(column.Key.Value, "projects", StringComparison.Ordinal));
         Assert.Empty(envelope.Data.Table.Rows);
     }
 
@@ -110,11 +110,11 @@ public sealed class AnalyticsTests : IDisposable
         Assert.NotNull(result.Value.Data);
         Assert.Equal(0, result.Value.SampleCount.Value);
         Assert.NotEmpty(result.Value.Definition.Value);
-        if (page != "settings")
+        if (!string.Equals(page, "settings", StringComparison.Ordinal))
         {
             Assert.NotEmpty(result.Value.Warnings);
         }
-        Assert.NotEqual("error", result.Value.Status.ToWire().Value);
+        Assert.NotEqual("error", result.Value.Status.ToWire().Value, StringComparer.Ordinal);
     }
 
     [Theory]
@@ -135,7 +135,7 @@ public sealed class AnalyticsTests : IDisposable
 
         var result = await _dashboard.QueryAsync(new DashboardQuery(
             AdminPageKey.From(PlainString.From(page)),
-            page == "settings" ? null : SourceId.Mostaql));
+string.Equals(page, "settings", StringComparison.Ordinal) ? null : SourceId.Mostaql));
 
         Assert.True(result.IsOk.Value, result.IsError.Value ? $"{result.Error} Cause: {result.Error.Cause}" : null);
         var envelope = result.Value;
@@ -146,9 +146,9 @@ public sealed class AnalyticsTests : IDisposable
         Assert.NotEmpty(envelope.Data.Table.Rows);
         Assert.Contains(envelope.Data.Cards, card =>
             !string.IsNullOrWhiteSpace(card.Value.Value)
-            && card.Value.Value != "—"
-            && card.Value.Value != "0"
-            && !card.Value.Value.StartsWith("0.0%", StringComparison.Ordinal));
+            && !string.Equals(card.Value.Value, "—"
+, StringComparison.Ordinal) && !string.Equals(card.Value.Value, "0"
+, StringComparison.Ordinal) && !card.Value.Value.StartsWith("0.0%", StringComparison.Ordinal));
 
         if (page is "overview" or "lifecycle" or "economics" or "freelancers" or "timing" or "telemetry" or "settings")
         {
@@ -165,7 +165,7 @@ public sealed class AnalyticsTests : IDisposable
             Assert.NotEmpty(envelope.Data.Insights);
         }
 
-        if (page == "settings")
+        if (string.Equals(page, "settings", StringComparison.Ordinal))
         {
             Assert.Equal(9, envelope.Data.Table.Rows.Count);
         }
@@ -185,7 +185,7 @@ public sealed class AnalyticsTests : IDisposable
         Assert.Equal(EnvelopeStatus.Unavailable, envelope.Status);
         Assert.Equal(0, envelope.SampleCount.Value);
         Assert.Empty(envelope.Data.Table!.Rows);
-        var unavailable = Assert.Single(envelope.Data.Cards, card => card.Key.Value == "bidder_sample");
+        var unavailable = Assert.Single(envelope.Data.Cards, card => string.Equals(card.Key.Value, "bidder_sample", StringComparison.Ordinal));
         Assert.Equal("—", unavailable.Value.Value);
     }
 
@@ -219,8 +219,8 @@ public sealed class AnalyticsTests : IDisposable
         Assert.True(refreshed.IsOk.Value, refreshed.IsError.Value ? $"{refreshed.Error} Cause: {refreshed.Error.Cause}" : null);
         var result = await _dashboard.QueryAsync(new DashboardQuery(AdminPageKey.Telemetry, SourceId.Mostaql));
         Assert.True(result.IsOk.Value, result.IsError.Value ? result.Error.ToString() : null);
-        Assert.Equal("2", Assert.Single(result.Value.Data.Cards, card => card.Key.Value == "pending_backlog").Value.Value);
-        Assert.Equal("1", Assert.Single(result.Value.Data.Cards, card => card.Key.Value == "failed_backlog").Value.Value);
+        Assert.Equal("2", Assert.Single(result.Value.Data.Cards, card => string.Equals(card.Key.Value, "pending_backlog", StringComparison.Ordinal)).Value.Value);
+        Assert.Equal("1", Assert.Single(result.Value.Data.Cards, card => string.Equals(card.Key.Value, "failed_backlog", StringComparison.Ordinal)).Value.Value);
     }
 
     [Fact]
@@ -241,7 +241,7 @@ public sealed class AnalyticsTests : IDisposable
         Assert.Equal("$", nafezly.Value.Currency.Value);
         Assert.Single(mostaql.Value.Data.Table!.Rows);
         Assert.Single(nafezly.Value.Data.Table!.Rows);
-        Assert.DoesNotContain(mostaql.Value.Data.Table.Rows, row => row.Values[NonEmptyString.From(PlainString.From("source"))]?.Value == "Nafezly");
+        Assert.DoesNotContain(mostaql.Value.Data.Table.Rows, row => string.Equals(row.Values[NonEmptyString.From(PlainString.From("source"))]?.Value, "Nafezly", StringComparison.Ordinal));
     }
 
     [Fact]
@@ -291,7 +291,7 @@ public sealed class AnalyticsTests : IDisposable
         Assert.True(rebuilt.IsOk.Value, rebuilt.IsError.Value ? rebuilt.Error.ToString() : null);
         var after = await ReadObservationHistoryAsync(_projection);
 
-        Assert.Equal(new[] { "snapshot:1", "snapshot:2" }, before.Select(row => row.EventId));
+        Assert.Equal(new[] { "snapshot:1", "snapshot:2" }, before.Select(row => row.EventId), StringComparer.Ordinal);
         Assert.Equal(new[] { firstObservedAt.UtcDateTime, secondObservedAt.UtcDateTime }, before.Select(row => row.ObservedAtUtc));
         Assert.Equal(new[] { 1, 7 }, before.Select(row => row.ProposalCount));
         Assert.Equal(before.Select(row => (row.EventId, row.ObservedAtUtc, row.ProposalCount)),
@@ -429,7 +429,7 @@ public sealed class AnalyticsTests : IDisposable
 
         Assert.True(result.IsOk.Value, result.IsError.Value ? $"{result.Error} Cause: {result.Error.Cause}" : null);
         Assert.Equal(10, result.Value.SampleCount.Value);
-        var gmv = Assert.Single(result.Value.Data.Cards, card => card.Key.Value == "estimated_gmv_mostaql");
+        var gmv = Assert.Single(result.Value.Data.Cards, card => string.Equals(card.Key.Value, "estimated_gmv_mostaql", StringComparison.Ordinal));
         Assert.Contains("1,450", gmv.Value.Value, StringComparison.Ordinal);
         Assert.Contains("$", gmv.Value.Value, StringComparison.Ordinal);
         Assert.Contains("never realized", gmv.Definition?.Value, StringComparison.OrdinalIgnoreCase);
@@ -664,7 +664,7 @@ public sealed class AnalyticsTests : IDisposable
             command.Parameters.AddWithValue("$workStatus", workStatus);
             command.Parameters.AddWithValue("$attempts", index % 3);
             command.Parameters.AddWithValue("$now", now.ToString("O", CultureInfo.InvariantCulture));
-            command.Parameters.AddWithValue("$completedAt", workStatus == "completed" ? now.ToString("O", CultureInfo.InvariantCulture) : (object)DBNull.Value);
+            command.Parameters.AddWithValue("$completedAt", string.Equals(workStatus, "completed", StringComparison.Ordinal) ? now.ToString("O", CultureInfo.InvariantCulture) : (object)DBNull.Value);
             command.ExecuteNonQuery();
             foreach (var skill in skills.Skip(1))
             {
@@ -830,7 +830,7 @@ public sealed class AnalyticsTests : IDisposable
         using var sqlite = _sqliteFactory.CreateConnection();
         using var command = sqlite.CreateCommand();
         command.CommandText = sql;
-        return Convert.ToInt64(await command.ExecuteScalarAsync());
+        return Convert.ToInt64(await command.ExecuteScalarAsync(), System.Globalization.CultureInfo.InvariantCulture);
     }
 
     private async Task<long> ObservationCountAsync()

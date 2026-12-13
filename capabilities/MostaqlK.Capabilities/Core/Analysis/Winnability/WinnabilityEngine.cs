@@ -1,4 +1,4 @@
-using MostaqlK.Types.Brands;
+﻿using MostaqlK.Types.Brands;
 using MostaqlK.Types.Primitives;
 
 namespace MostaqlK.Core.Analysis;
@@ -59,14 +59,9 @@ public static class WinnabilityEngine
         ArgumentNullException.ThrowIfNull(table);
 
         // Pass 1: which factors can contribute, and over what total weight they renormalise.
-        double totalUsableWeight = 0.0;
-        foreach (var entry in table.Entries)
-        {
-            if (AllPresent(project, entry.Factor.RequiredFields))
-            {
-                totalUsableWeight += entry.Factor.Weight.Value;
-            }
-        }
+        double totalUsableWeight = table.Entries
+            .Where(entry => AllPresent(project, entry.Factor.RequiredFields))
+            .Sum(entry => entry.Factor.Weight.Value);
 
         var outcomes = new List<WinFactorOutcome>(table.Entries.Count);
         FiniteDouble decay = DecayFactor(project.CrawledAt, now);
@@ -129,7 +124,11 @@ public static class WinnabilityEngine
     /// hand-authored weight values are the engine-completion phase's job, and D44 defers the values
     /// to an experiment. A zero here is deliberate honesty, not an unfinished branch.
     /// </summary>
+    // Parameters are the factor-evaluation contract; their values land in the
+    // engine-completion phase (D44), so they are intentionally unused for now.
+#pragma warning disable S1172
     private static FiniteDouble Evaluate(FieldKey key, WinnableProject project, WinFactorData factor) => Zero;
+#pragma warning restore S1172
 
     // F3: a professional model states its own bias. No weighting fixes it, so the breakdown carries it.
     private static IReadOnlyList<NonEmptyString> SelfSelectionCaveat() => [SelfSelectionCaveatText];

@@ -15,7 +15,6 @@ public sealed partial class StatusBarViewModel : ObservableObject, IDisposable
     private static readonly TimeSpan PollInterval = TimeSpan.FromSeconds(1);
 
     private readonly TokenBucketRateLimiter _rateLimiter;
-    private readonly IPollService _pollService;
     private readonly Timer _rateBudgetTimer;
 
     [ObservableProperty]
@@ -33,10 +32,9 @@ public sealed partial class StatusBarViewModel : ObservableObject, IDisposable
     [ObservableProperty]
     public partial int RateLimitCapacity { get; set; }
 
-    public StatusBarViewModel(TokenBucketRateLimiter rateLimiter, IPollService pollService)
+    public StatusBarViewModel(TokenBucketRateLimiter rateLimiter)
     {
         _rateLimiter = rateLimiter;
-        _pollService = pollService;
         RateLimitCapacity = rateLimiter.Capacity.Value;
         AvailableTokens = rateLimiter.AvailableTokens.Value;
 

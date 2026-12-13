@@ -10,6 +10,22 @@ public sealed class NonPublicDestinationException : HttpRequestException
     public NonPublicDestinationException() : base("The destination resolves to a non-public network address.")
     {
     }
+
+    public NonPublicDestinationException(HttpRequestError httpRequestError, string? message = null, Exception? inner = null, HttpStatusCode? statusCode = null) : base(httpRequestError, message, inner, statusCode)
+    {
+    }
+
+    public NonPublicDestinationException(string? message) : base(message)
+    {
+    }
+
+    public NonPublicDestinationException(string? message, Exception? inner) : base(message, inner)
+    {
+    }
+
+    public NonPublicDestinationException(string? message, Exception? inner, HttpStatusCode? statusCode) : base(message, inner, statusCode)
+    {
+    }
 }
 
 public static class PublicNetworkPolicy

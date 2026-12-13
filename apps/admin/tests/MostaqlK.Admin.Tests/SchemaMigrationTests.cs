@@ -241,7 +241,7 @@ public sealed class SchemaMigrationTests
             using var connection = Factory.CreateConnection();
             using var command = connection.CreateCommand();
             command.CommandText = sql;
-            return Convert.ToInt64(await command.ExecuteScalarAsync());
+            return Convert.ToInt64(await command.ExecuteScalarAsync(), System.Globalization.CultureInfo.InvariantCulture);
         }
 
         // boundary: ADO.NET/SQLite helper
@@ -256,7 +256,7 @@ public sealed class SchemaMigrationTests
                 );
                 """;
             command.Parameters.AddWithValue("@tableName", tableName);
-            return Convert.ToInt64(await command.ExecuteScalarAsync()) == 1;
+            return Convert.ToInt64(await command.ExecuteScalarAsync(), System.Globalization.CultureInfo.InvariantCulture) == 1;
         }
 
         public void Dispose()

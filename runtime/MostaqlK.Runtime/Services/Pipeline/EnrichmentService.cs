@@ -25,8 +25,8 @@ public sealed class EnrichmentService : IEnrichmentService
 
     public async Task<Result<ProjectDetails>> EnrichAsync(SourceProjectId projectId, CancellationToken cancellationToken = default)
     {
-        await _rateLimiter.WaitForTokenAsync(cancellationToken);
-        var result = await _enrichment.EnrichAsync(projectId, cancellationToken);
+        await _rateLimiter.WaitForTokenAsync(cancellationToken).ConfigureAwait(false);
+        var result = await _enrichment.EnrichAsync(projectId, cancellationToken).ConfigureAwait(false);
 
         if (result.IsOk.Value && DownloadAssets.Value)
         {
@@ -35,7 +35,7 @@ public sealed class EnrichmentService : IEnrichmentService
             {
                 // The project's own source selects which session/policy the download uses, so a
                 // nafezly asset would use the nafezly jar — never this source's cookie.
-                var resolution = await _assetDownloadService.ResolveAsync(projectId.Source, asset, _rateLimiter, cancellationToken);
+                var resolution = await _assetDownloadService.ResolveAsync(projectId.Source, asset, _rateLimiter, cancellationToken).ConfigureAwait(false);
                 // A downloaded file must be linked back onto the asset BEFORE the details upsert,
                 // or the row persists local_path/size_bytes as NULL and the bytes on disk are
                 // orphaned — no later stage can reconnect them.

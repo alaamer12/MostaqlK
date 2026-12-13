@@ -147,7 +147,7 @@ public static class LogDirectoryPurger
         {
             var path = filePath.Primitive.Value;
             var attrs = File.GetAttributes(path);
-            if ((attrs & FileAttributes.ReadOnly) != 0)
+            if ((attrs & FileAttributes.ReadOnly) == FileAttributes.ReadOnly)
             {
                 File.SetAttributes(path, attrs & ~FileAttributes.ReadOnly);
             }

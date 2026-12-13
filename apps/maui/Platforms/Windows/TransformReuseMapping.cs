@@ -85,8 +85,10 @@ internal static class TransformReuseMapping
         var scaleX = view.Scale * view.ScaleX;
         var scaleY = view.Scale * view.ScaleY;
 
+#pragma warning disable S1244 // Identity check requires exact equality: any epsilon would keep stale transforms alive.
         var isIdentity = rotationX % 360 == 0 && rotationY % 360 == 0 && rotation % 360 == 0 &&
                          translationX == 0 && translationY == 0 && scaleX == 1 && scaleY == 1;
+#pragma warning restore S1244
 
         if (isIdentity)
         {
@@ -168,9 +170,11 @@ internal static class TransformReuseMapping
 
     private static void SetIfChanged(double current, double next, Action<double> set)
     {
+#pragma warning disable S1244 // Change detection is intentionally exact: setters only run when the value actually differs.
         if (!current.Equals(next))
         {
             set(next);
         }
+#pragma warning restore S1244
     }
 }

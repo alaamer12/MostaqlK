@@ -112,7 +112,9 @@ public partial class PressableEffect : Behavior<View>
     /// <summary>Platform-neutral seam for touch-down feedback shared by the mobile OS family
     /// (Android + iOS export the same <c>_PressableEffect.Mobile.cs</c> haptic tick; Windows has
     /// no implementation since haptics on every mouse click would feel wrong for a desktop app).</summary>
+#pragma warning disable S3251 // Deliberate no-op on platforms without haptics; the mobile partial supplies the real implementation.
     partial void HandleMobilePressStarted();
+#pragma warning restore S3251
 
     private void OnPointerEntered(object? sender, PointerEventArgs e)
     {
@@ -131,11 +133,15 @@ public partial class PressableEffect : Behavior<View>
     {
         if (_associatedView == null) return;
 
+#pragma warning disable S3251 // Same deliberate no-op partial as the declaration above.
         HandleMobilePressStarted();
+#pragma warning restore S3251
 
+#pragma warning disable VSTHRD110, MA0134 // Pointer feedback animations are deliberately fire-and-forget; they are replaced, never awaited.
         uint duration = !MotionPreferences.IsReducedMotionRequested ? 80u : 0u;
-        _associatedView.ScaleToAsync(PressedScale, duration, Easing.CubicOut);
-        _associatedView.FadeToAsync(PressedOpacity, duration, Easing.CubicOut);
+        _ = _associatedView.ScaleToAsync(PressedScale, duration, Easing.CubicOut);
+        _ = _associatedView.FadeToAsync(PressedOpacity, duration, Easing.CubicOut);
+#pragma warning restore VSTHRD110, MA0134
     }
 
     private void OnPointerReleased(object? sender, PointerEventArgs e)
@@ -147,8 +153,10 @@ public partial class PressableEffect : Behavior<View>
     {
         if (_associatedView == null) return;
 
+#pragma warning disable VSTHRD110, MA0134 // Reset animations are deliberately fire-and-forget for the same reason.
         uint duration = !MotionPreferences.IsReducedMotionRequested ? 150u : 0u;
-        _associatedView.ScaleToAsync(1.0, duration, Easing.CubicIn);
-        _associatedView.FadeToAsync(1.0, duration, Easing.CubicIn);
+        _ = _associatedView.ScaleToAsync(1.0, duration, Easing.CubicIn);
+        _ = _associatedView.FadeToAsync(1.0, duration, Easing.CubicIn);
+#pragma warning restore VSTHRD110, MA0134
     }
 }

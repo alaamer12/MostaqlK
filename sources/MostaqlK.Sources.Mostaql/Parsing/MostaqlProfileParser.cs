@@ -1,4 +1,4 @@
-using System.Globalization;
+﻿using System.Globalization;
 using System.Text.RegularExpressions;
 using HtmlAgilityPack;
 using MostaqlK.Types.Brands;
@@ -46,7 +46,7 @@ public static class MostaqlProfileParser
         ("آخر تواجد", K("last_seen")),
     ];
 
-    private static readonly Regex Digits = new(@"\d[\d,.]*", RegexOptions.Compiled | RegexOptions.CultureInvariant);
+    private static readonly Regex Digits = new(@"\d[\d,.]*", RegexOptions.Compiled | RegexOptions.CultureInvariant, TimeSpan.FromSeconds(1));
 
     /// <summary>Returns every field the page answers, keyed by canon key. Never throws for a missing
     /// field — a page that does not carry it is a correct page with a gap.</summary>
@@ -260,5 +260,5 @@ public static class MostaqlProfileParser
     /// <summary>The cells arrive with the label's tooltip markup folded into the text, so runs of
     /// whitespace and the RTL isolate marks are flattened here rather than at every consumer.</summary>
     private static string Normalize(string text)
-        => Regex.Replace(text, @"[\u200e\u200f\u202a-\u202e\s]+", " ").Trim();
+        => Regex.Replace(text, @"[\u200e\u200f\u202a-\u202e\s]+", " ", RegexOptions.None, TimeSpan.FromSeconds(1)).Trim();
 }

@@ -1,4 +1,4 @@
-using CommunityToolkit.Mvvm.ComponentModel;
+﻿using CommunityToolkit.Mvvm.ComponentModel;
 using MostaqlK.Core.Sources;
 using MostaqlK.Types.Brands;
 using MostaqlK.Types.Primitives;
@@ -86,7 +86,7 @@ public sealed partial class SourcePipelineStatus : ObservableObject
     [ObservableProperty]
     public partial UnitIntervalDouble EnrichmentActivity { get; set; } = UnitIntervalDouble.Zero;
 
-    private readonly object _workerSync = new();
+    private readonly Lock _workerSync = new();
     private WorkerState[] _workerStates = new WorkerState[3];
     private WorkerTelemetry[] _workers =
     [
@@ -232,7 +232,7 @@ public sealed partial class SourcePipelineStatus : ObservableObject
 
     // Enqueue timestamps, so the queue tooltip can report the oldest item and the average wait.
     private readonly Dictionary<long, DateTimeOffset> _queueEnqueuedAt = new();
-    private readonly object _queueSync = new();
+    private readonly Lock _queueSync = new();
 
     /// <summary>
     /// Project id -> title, remembered from the discovery listing so every later pipeline stage can
@@ -255,14 +255,7 @@ public sealed partial class SourcePipelineStatus : ObservableObject
                     return NonNegativeDouble.Zero;
                 }
 
-                var oldest = DateTimeOffset.MaxValue;
-                foreach (var enqueuedAt in _queueEnqueuedAt.Values)
-                {
-                    if (enqueuedAt < oldest)
-                    {
-                        oldest = enqueuedAt;
-                    }
-                }
+                var oldest = _queueEnqueuedAt.Values.Min();
 
                 return NonNegativeDouble.From(PlainDouble.From(Math.Max(0, (_clock.GetUtcNow() - oldest).TotalSeconds)));
             }

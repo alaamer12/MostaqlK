@@ -22,7 +22,7 @@ public static class ProcessHeartbeat
 
     private static Timer? _timer;
     private static Func<PlainString>? _stateProvider;
-    private static readonly DateTime StartedAt = DateTime.Now;
+    private static readonly long StartedAtTimestamp = Environment.TickCount64;
     private static long _beat;
 
     /// <summary>
@@ -101,12 +101,12 @@ public static class ProcessHeartbeat
             }
 
             var line =
-                FormattableString.Invariant($"[{DateTime.Now:yyyy-MM-dd HH:mm:ss.fff}] #{Interlocked.Increment(ref _beat)} {reason} ") +
-                FormattableString.Invariant($"uptime={DateTime.Now - StartedAt:d\\.hh\\:mm\\:ss} {state} ") +
-                FormattableString.Invariant($"ws={process.WorkingSet64 / 1048576}MB private={process.PrivateMemorySize64 / 1048576}MB ") +
-                FormattableString.Invariant($"managed={GC.GetTotalMemory(false) / 1048576}MB gen0={GC.CollectionCount(0)} gen1={GC.CollectionCount(1)} gen2={GC.CollectionCount(2)} ") +
-                FormattableString.Invariant($"finalizePending={gc.FinalizationPendingCount} pinned={gc.PinnedObjectsCount} ") +
-                FormattableString.Invariant($"handles={process.HandleCount} threads={process.Threads.Count}") + Environment.NewLine;
+                string.Create(System.Globalization.CultureInfo.InvariantCulture, $"[{DateTimeOffset.Now:yyyy-MM-dd HH:mm:ss.fff}] #{Interlocked.Increment(ref _beat)} {reason} ") +
+                string.Create(System.Globalization.CultureInfo.InvariantCulture, $"uptime={TimeSpan.FromMilliseconds(Environment.TickCount64 - StartedAtTimestamp):d\\.hh\\:mm\\:ss} {state} ") +
+                string.Create(System.Globalization.CultureInfo.InvariantCulture, $"ws={process.WorkingSet64 / 1048576}MB private={process.PrivateMemorySize64 / 1048576}MB ") +
+                string.Create(System.Globalization.CultureInfo.InvariantCulture, $"managed={GC.GetTotalMemory(false) / 1048576}MB gen0={GC.CollectionCount(0)} gen1={GC.CollectionCount(1)} gen2={GC.CollectionCount(2)} ") +
+                string.Create(System.Globalization.CultureInfo.InvariantCulture, $"finalizePending={gc.FinalizationPendingCount} pinned={gc.PinnedObjectsCount} ") +
+                string.Create(System.Globalization.CultureInfo.InvariantCulture, $"handles={process.HandleCount} threads={process.Threads.Count}") + Environment.NewLine;
 
             File.AppendAllText(Path.Combine(AppPaths.LogsDirectory, "heartbeat.log"), line);
             WatchFinalizerFlood(gc.FinalizationPendingCount);

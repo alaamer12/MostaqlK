@@ -58,8 +58,8 @@ public sealed class MultiSourceLineageTests : IDisposable
         Assert.Contains("b.source_id IN ($source_0, $source_1)", scope.BacklogPredicate(PlainString.From("b")).Value, StringComparison.Ordinal);
 
         IReadOnlyList<AnalyticsParameter> parameters = scope.Parameters();
-        Assert.Contains(parameters, p => p.Name.Value == "$source_0" && Equals(p.Value, "mostaql"));
-        Assert.Contains(parameters, p => p.Name.Value == "$source_1" && Equals(p.Value, "nafezly"));
+        Assert.Contains(parameters, p => string.Equals(p.Name.Value, "$source_0", StringComparison.Ordinal) && Equals(p.Value, "mostaql"));
+        Assert.Contains(parameters, p => string.Equals(p.Name.Value, "$source_1", StringComparison.Ordinal) && Equals(p.Value, "nafezly"));
 
         var singleResult = AnalyticsQueryValidator.Validate(
             new DashboardQuery(AdminPageKey.Overview, Source: NafezlySource.Instance.Id),
@@ -473,17 +473,17 @@ public sealed class MultiSourceLineageTests : IDisposable
         Result<QueryEnvelope<DashboardPayload>> economicsDash = await dashboard.QueryAsync(
             new DashboardQuery(AdminPageKey.Economics, Sources: [SourceId.Mostaql, NafezlySource.Instance.Id]));
         Assert.True(economicsDash.IsOk.Value, economicsDash.IsError.Value ? economicsDash.Error.ToString() : null);
-        Assert.Contains(economicsDash.Value.Data.Series, s => s.Label.Value == "Tier <100 (%)");
-        Assert.Contains(economicsDash.Value.Data.Series, s => s.Label.Value == "Tier 100–499 (%)");
-        Assert.Contains(economicsDash.Value.Data.Series, s => s.Label.Value == "Tier 500–999 (%)");
-        Assert.Contains(economicsDash.Value.Data.Series, s => s.Label.Value == "Tier 1000+ (%)");
+        Assert.Contains(economicsDash.Value.Data.Series, s => string.Equals(s.Label.Value, "Tier <100 (%)", StringComparison.Ordinal));
+        Assert.Contains(economicsDash.Value.Data.Series, s => string.Equals(s.Label.Value, "Tier 100–499 (%)", StringComparison.Ordinal));
+        Assert.Contains(economicsDash.Value.Data.Series, s => string.Equals(s.Label.Value, "Tier 500–999 (%)", StringComparison.Ordinal));
+        Assert.Contains(economicsDash.Value.Data.Series, s => string.Equals(s.Label.Value, "Tier 1000+ (%)", StringComparison.Ordinal));
         Assert.Contains(economicsDash.Value.Data.Categories, c => c.Label.Value.EndsWith("· 100–499", StringComparison.Ordinal));
         Assert.Contains(economicsDash.Value.Data.Categories, c => c.Label.Value.EndsWith("· Unknown", StringComparison.Ordinal));
 
         Result<QueryEnvelope<DashboardPayload>> freelancersDash = await dashboard.QueryAsync(
             new DashboardQuery(AdminPageKey.Freelancers, Sources: [SourceId.Mostaql, NafezlySource.Instance.Id]));
         Assert.True(freelancersDash.IsOk.Value, freelancersDash.IsError.Value ? freelancersDash.Error.ToString() : null);
-        SeriesDataset qualityMix = Assert.Single(freelancersDash.Value.Data.Series, s => s.Label.Value == "5.0★ rating (%)");
+        SeriesDataset qualityMix = Assert.Single(freelancersDash.Value.Data.Series, s => string.Equals(s.Label.Value, "5.0★ rating (%)", StringComparison.Ordinal));
         Assert.Equal(
             BudgetBandProfile.Profiles.Select(p => BudgetBandProfile.ResolveLabel(p.BandKey, LanguageTag.English).Value).ToArray(),
             qualityMix.Points.Select(p => p.Label.Value).ToArray());

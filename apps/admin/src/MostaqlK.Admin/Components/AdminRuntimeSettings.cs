@@ -1,4 +1,4 @@
-using MostaqlK.Core.Sources;
+﻿using MostaqlK.Core.Sources;
 using MostaqlK.Types.Brands;
 using MostaqlK.Types.Primitives;
 
@@ -90,7 +90,7 @@ public static class AdminRuntimeSettingsValidator
 public sealed class AdminRuntimeSettingsState
 {
     private readonly ISettingsRepository _settings;
-    private readonly object _gate = new();
+    private readonly Lock _gate = new();
     private AdminRuntimeSettings _current;
     private bool _hasSavedValue;
 
@@ -195,7 +195,7 @@ public sealed class AdminRuntimeSettingsState
         && left.P1FloorSeconds == right.P1FloorSeconds
         && left.P2HotMinutes == right.P2HotMinutes
         && left.ActiveCutoffDays == right.ActiveCutoffDays
-        && left.AutoCloseCheckDays == right.AutoCloseCheckDays
-        && left.PostCloseAuditDays == right.PostCloseAuditDays
+        && Math.Abs(left.AutoCloseCheckDays - right.AutoCloseCheckDays) < 0.000001
+        && Math.Abs(left.PostCloseAuditDays - right.PostCloseAuditDays) < 0.000001
         && left.JitterPercent == right.JitterPercent;
 }

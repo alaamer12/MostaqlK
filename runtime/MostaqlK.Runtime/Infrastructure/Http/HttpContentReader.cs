@@ -23,12 +23,12 @@ public static class HttpContentReader
             throw new HttpRequestException($"Response content exceeds the {maximumBytes.Value}-byte limit.");
         }
 
-        using var input = await response.Content.ReadAsStreamAsync(cancellationToken);
+        using var input = await response.Content.ReadAsStreamAsync(cancellationToken).ConfigureAwait(false);
         using var output = new MemoryStream();
         var buffer = new byte[81920];
         long total = 0;
         int read;
-        while ((read = await input.ReadAsync(buffer, cancellationToken)) > 0)
+        while ((read = await input.ReadAsync(buffer, cancellationToken).ConfigureAwait(false)) > 0)
         {
             total += read;
             if (total > maximumBytes.Value)
@@ -36,7 +36,7 @@ public static class HttpContentReader
                 throw new HttpRequestException($"Response content exceeds the {maximumBytes.Value}-byte limit.");
             }
 
-            await output.WriteAsync(buffer.AsMemory(0, read), cancellationToken);
+            await output.WriteAsync(buffer.AsMemory(0, read), cancellationToken).ConfigureAwait(false);
         }
 
         return output.ToArray();
@@ -46,7 +46,7 @@ public static class HttpContentReader
         HttpResponseMessage response,
         CancellationToken cancellationToken = default)
     {
-        var bytes = await ReadLimitedBytesAsync(response, HttpContentLimits.MaximumHtmlBytes, cancellationToken);
+        var bytes = await ReadLimitedBytesAsync(response, HttpContentLimits.MaximumHtmlBytes, cancellationToken).ConfigureAwait(false);
         var charset = response.Content.Headers.ContentType?.CharSet;
         Encoding encoding;
         try

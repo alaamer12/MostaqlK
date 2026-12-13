@@ -16,7 +16,7 @@ public sealed class CgroupMemoryReader(PlainLong? limitOverrideBytes = null)
     public MemorySnapshot Read()
     {
         var overrideValue = limitOverrideBytes?.Value
-            ?? (long.TryParse(Environment.GetEnvironmentVariable("MOSTAQLK_MEMORY_LIMIT_BYTES"), out var parsed) ? parsed : null);
+            ?? (long.TryParse(Environment.GetEnvironmentVariable("MOSTAQLK_MEMORY_LIMIT_BYTES"), System.Globalization.CultureInfo.InvariantCulture, out var parsed) ? parsed : null);
 
         if (TryReadCgroupV2(out var limit, out var usage) || TryReadCgroupV1(out limit, out usage))
         {
@@ -36,7 +36,7 @@ public sealed class CgroupMemoryReader(PlainLong? limitOverrideBytes = null)
         var fallback = Math.Max(256L * 1024 * 1024, GC.GetGCMemoryInfo().TotalAvailableMemoryBytes);
         var hostWorkingSet = Environment.WorkingSet;
         return new MemorySnapshot(Bytes(fallback), Bytes(hostWorkingSet), Bytes(Math.Max(0, fallback - hostWorkingSet)),
-            PlainBool.From(Environment.GetEnvironmentVariable("DOTNET_RUNNING_IN_CONTAINER") == "true"));
+            PlainBool.From(string.Equals(Environment.GetEnvironmentVariable("DOTNET_RUNNING_IN_CONTAINER"), "true", StringComparison.Ordinal)));
     }
 
     private static NonNegativeLong Bytes(long value) => NonNegativeLong.From(PlainLong.From(value));
@@ -53,12 +53,12 @@ public sealed class CgroupMemoryReader(PlainLong? limitOverrideBytes = null)
         }
 
         var maxText = File.ReadAllText(maxPath).Trim();
-        if (maxText == "max" || !long.TryParse(maxText, out limit) || limit <= 0)
+        if (string.Equals(maxText, "max", StringComparison.Ordinal) || !long.TryParse(maxText, System.Globalization.CultureInfo.InvariantCulture, out limit) || limit <= 0)
         {
             return false;
         }
 
-        if (!long.TryParse(File.ReadAllText(currentPath).Trim(), out var current))
+        if (!long.TryParse(File.ReadAllText(currentPath).Trim(), System.Globalization.CultureInfo.InvariantCulture, out var current))
         {
             return false;
         }
@@ -80,7 +80,7 @@ public sealed class CgroupMemoryReader(PlainLong? limitOverrideBytes = null)
             return false;
         }
 
-        if (!long.TryParse(File.ReadAllText(limitPath).Trim(), out limit)
+        if (!long.TryParse(File.ReadAllText(limitPath).Trim(), System.Globalization.CultureInfo.InvariantCulture, out limit)
             || limit <= 0
             || limit >= UnlimitedSentinelFloor)
         {
@@ -88,7 +88,7 @@ public sealed class CgroupMemoryReader(PlainLong? limitOverrideBytes = null)
             return false;
         }
 
-        if (!long.TryParse(File.ReadAllText(usagePath).Trim(), out var current))
+        if (!long.TryParse(File.ReadAllText(usagePath).Trim(), System.Globalization.CultureInfo.InvariantCulture, out var current))
         {
             return false;
         }
@@ -110,7 +110,7 @@ public sealed class CgroupMemoryReader(PlainLong? limitOverrideBytes = null)
             foreach (var line in File.ReadLines(statPath))
             {
                 var parts = line.Split(' ', StringSplitOptions.RemoveEmptyEntries);
-                if (parts.Length >= 2 && parts[0] == key && long.TryParse(parts[1], out var value))
+                if (parts.Length >= 2 && string.Equals(parts[0], key, StringComparison.Ordinal) && long.TryParse(parts[1], System.Globalization.CultureInfo.InvariantCulture, out var value))
                 {
                     return value;
                 }

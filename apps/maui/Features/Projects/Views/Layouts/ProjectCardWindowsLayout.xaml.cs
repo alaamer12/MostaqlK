@@ -66,7 +66,7 @@ public partial class ProjectCardWindowsLayout : ContentView
 
     private void OnViewModelPropertyChanged(object? sender, PropertyChangedEventArgs e)
     {
-        if (e.PropertyName != nameof(ProjectCardViewModel.IsUnread) || _boundViewModel is null)
+        if (!string.Equals(e.PropertyName, nameof(ProjectCardViewModel.IsUnread), StringComparison.Ordinal) || _boundViewModel is null)
         {
             return;
         }
@@ -74,7 +74,7 @@ public partial class ProjectCardWindowsLayout : ContentView
         var unread = _boundViewModel.IsUnread;
         if (_wasUnread && !unread)
         {
-            FadeOutUnreadVisuals();
+            _ = FadeOutUnreadVisuals();
         }
         else
         {
@@ -99,7 +99,7 @@ public partial class ProjectCardWindowsLayout : ContentView
     /// <summary>The professional mark-read flip: wash and unread dot fade out together (the ribbon
     /// runs its own matching fade), so "تحديد الكل كمقروء" reads as a wave across the feed instead
     /// of a hard cut. Opacity-only — no transform objects (animation-safety.md rule 2).</summary>
-    private async void FadeOutUnreadVisuals()
+    private async Task FadeOutUnreadVisuals()
     {
         var duration = MotionPreferences.IsReducedMotionRequested ? 0u : ReadTransitionMs;
 

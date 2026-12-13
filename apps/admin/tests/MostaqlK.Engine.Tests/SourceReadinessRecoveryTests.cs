@@ -77,7 +77,7 @@ public sealed class SourceReadinessRecoveryTests
                 outcomes.Add(await ObserveAsync(wait));
             }
 
-            Assert.Equal(new[] { "fault", "fault", "fault" }, outcomes);
+            Assert.Equal(new[] { "fault", "fault", "fault" }, outcomes, StringComparer.Ordinal);
             Assert.Equal(1, reports);
             Assert.Equal(1, attempts);
 

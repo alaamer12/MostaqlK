@@ -59,6 +59,11 @@ public readonly record struct NonNegativeInt : IComparable<NonNegativeInt>, ICom
 
     /// <inheritdoc />
     public override string ToString() => Value.ToString(CultureInfo.InvariantCulture);
+
+    public static bool operator <(NonNegativeInt left, NonNegativeInt right) => Comparer<NonNegativeInt>.Default.Compare(left, right) < 0;
+    public static bool operator <=(NonNegativeInt left, NonNegativeInt right) => Comparer<NonNegativeInt>.Default.Compare(left, right) <= 0;
+    public static bool operator >(NonNegativeInt left, NonNegativeInt right) => Comparer<NonNegativeInt>.Default.Compare(left, right) > 0;
+    public static bool operator >=(NonNegativeInt left, NonNegativeInt right) => Comparer<NonNegativeInt>.Default.Compare(left, right) >= 0;
 }
 
 /// <summary>Tier 1 integer refinement guaranteeing <c>Value &gt; 0</c>.</summary>
@@ -107,6 +112,11 @@ public readonly record struct PositiveInt : IComparable<PositiveInt>, IComparabl
 
     /// <inheritdoc />
     public override string ToString() => Value.ToString(CultureInfo.InvariantCulture);
+
+    public static bool operator <(PositiveInt left, PositiveInt right) => Comparer<PositiveInt>.Default.Compare(left, right) < 0;
+    public static bool operator <=(PositiveInt left, PositiveInt right) => Comparer<PositiveInt>.Default.Compare(left, right) <= 0;
+    public static bool operator >(PositiveInt left, PositiveInt right) => Comparer<PositiveInt>.Default.Compare(left, right) > 0;
+    public static bool operator >=(PositiveInt left, PositiveInt right) => Comparer<PositiveInt>.Default.Compare(left, right) >= 0;
 }
 
 /// <summary>Tier 1 plain wrapper around a 64-bit signed integer.</summary>

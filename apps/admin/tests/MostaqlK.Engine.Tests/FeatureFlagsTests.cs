@@ -66,7 +66,7 @@ public sealed class FeatureFlagsTests
         var evaluator = new FeatureFlagEvaluator(
             FeatureSurface.AdminWeb,
             settings: settings,
-            readEnv: name => name.Value == "MOSTAQLK_FF_CORE_PERSONALIZATION" ? PlainString.From(rawValue) : null);
+            readEnv: name => string.Equals(name.Value, "MOSTAQLK_FF_CORE_PERSONALIZATION", StringComparison.Ordinal) ? PlainString.From(rawValue) : null);
 
         Assert.Equal(expected, evaluator.IsEnabled(FeatureFlags.CorePersonalization).Value);
     }
@@ -80,7 +80,7 @@ public sealed class FeatureFlagsTests
     {
         var evaluator = new FeatureFlagEvaluator(
             FeatureSurface.MauiAndroid,
-            readEnv: name => name.Value == "MOSTAQLK_FF_CORE_PERSONALIZATION" ? PlainString.From(malformedValue) : null);
+            readEnv: name => string.Equals(name.Value, "MOSTAQLK_FF_CORE_PERSONALIZATION", StringComparison.Ordinal) ? PlainString.From(malformedValue) : null);
 
         Assert.True(evaluator.IsEnabled(FeatureFlags.CorePersonalization).Value);
         Assert.False(evaluator.IsEnabled(FeatureFlagKey.From(PlainString.From("core.unknown_flag"))).Value);

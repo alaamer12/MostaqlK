@@ -36,7 +36,7 @@ public static class SettingsValidator
 
     private static DiagnosticMessage? IntRange(SettingsDescriptor d, PlainString? value, int min, int max)
     {
-        int? parsed = value is { } text && int.TryParse(text.Value, out int fromText)
+        int? parsed = value is { } text && int.TryParse(text.Value, System.Globalization.CultureInfo.InvariantCulture, out int fromText)
             ? fromText
             // An empty or non-numeric field is not "no change": the row must say why it refused it.
             : null;
@@ -53,7 +53,7 @@ public static class SettingsValidator
     {
         var text = value?.Value;
         var options = d.Options ?? [];
-        return options.Any(o => o.Value.ToString() == text) ? null : Message(d, null, 0, options.Count - 1);
+        return options.Any(o => string.Equals(o.Value.ToString(), text, StringComparison.Ordinal)) ? null : Message(d, null, 0, options.Count - 1);
     }
 
     private static DiagnosticMessage? CookieShape(SettingsDescriptor d, PlainString? value)
@@ -68,7 +68,7 @@ public static class SettingsValidator
     private static DiagnosticMessage Message(SettingsDescriptor d, int? value, int min, int max) =>
         DiagnosticMessage.From(PlainString.From(
             (d.ErrorAr?.Value ?? "قيمة غير صالحة.")
-                .Replace("{0}", min.ToString())
-                .Replace("{1}", max.ToString())
-                .Replace("{2}", value?.ToString() ?? "")));
+                .Replace("{0}", min.ToString(System.Globalization.CultureInfo.InvariantCulture))
+                .Replace("{1}", max.ToString(System.Globalization.CultureInfo.InvariantCulture))
+                .Replace("{2}", value?.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? "")));
 }

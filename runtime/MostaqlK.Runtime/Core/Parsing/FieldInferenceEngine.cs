@@ -1,4 +1,4 @@
-using System.Text;
+﻿using System.Text;
 using System.Text.RegularExpressions;
 using HtmlAgilityPack;
 using MostaqlK.Core.Primitives;
@@ -97,10 +97,10 @@ public static class FieldInferenceEngine
     // -----------------------------------------------------------------
     // Value type patterns - mirrors inference.py lines 93-132.
     // -----------------------------------------------------------------
-    private static readonly Regex PercentRe = new(@"(\d+(?:\.\d+)?)\s*%", RegexOptions.Compiled);
-    private static readonly Regex RangeRe = new(@"\$?\s*([\d.]+)\s*-\s*\$?\s*([\d.]+)", RegexOptions.Compiled);
-    private static readonly Regex FloatRe = new(@"\b\d+\.\d+\b", RegexOptions.Compiled);
-    private static readonly Regex IntRe = new(@"(?<!\.)\b\d+\b(?!\.\d)", RegexOptions.Compiled);
+    private static readonly Regex PercentRe = new(@"(?:\d+(?:\.\d+)?)\s*%", RegexOptions.Compiled, TimeSpan.FromSeconds(1));
+    private static readonly Regex RangeRe = new(@"\$?\s*(?:[\d.]+)\s*-\s*\$?\s*(?:[\d.]+)", RegexOptions.Compiled, TimeSpan.FromSeconds(1));
+    private static readonly Regex FloatRe = new(@"\b\d+\.\d+\b", RegexOptions.Compiled, TimeSpan.FromSeconds(1));
+    private static readonly Regex IntRe = new(@"(?<!\.)\b\d+\b(?!\.\d)", RegexOptions.Compiled, TimeSpan.FromSeconds(1));
 
     /// <summary>Currency symbols the unit signal recognizes. Public for profile-data reuse.</summary>
     public static readonly string[] CurrencySyms = ["$", "usd", "دولار", "ريال", "sar", "egp", "جنيه"];
@@ -112,7 +112,7 @@ public static class FieldInferenceEngine
     /// <summary>Relative-date words. Public for profile-data reuse.</summary>
     public static readonly string[] RelativeDateWords = ["منذ", "قبل", "خلال"];
     private static readonly Regex AbsoluteDateRe =
-        new(@"\b\d{4}[-/]\d{1,2}[-/]\d{1,2}\b|\b\d{1,2}[-/]\d{1,2}[-/]\d{4}\b", RegexOptions.Compiled);
+        new(@"\b\d{4}[-/]\d{1,2}[-/]\d{1,2}\b|\b\d{1,2}[-/]\d{1,2}[-/]\d{4}\b", RegexOptions.Compiled, TimeSpan.FromSeconds(1));
     /// <summary>Arabic month names. Public for profile-data reuse.</summary>
     public static readonly string[] MonthNames =
         ["يناير", "فبراير", "مارس", "أبريل", "مايو", "يونيو", "يوليو", "أغسطس", "سبتمبر", "أكتوبر", "نوفمبر", "ديسمبر"];
@@ -121,7 +121,7 @@ public static class FieldInferenceEngine
     private static HashSet<string> ClassifyValueTypes(string tokenText)
     {
         var t = tokenText.Trim();
-        var types = new HashSet<string>();
+        var types = new HashSet<string>(StringComparer.Ordinal);
         if (t.Length == 0)
         {
             return types;
@@ -261,13 +261,13 @@ public static class FieldInferenceEngine
         public required HtmlNode Element { get; init; }
         public required List<HtmlNode> DomPath { get; init; }
         public string? UnitNearby { get; init; }
-        public Dictionary<string, double> Scores { get; } = new();
-        public Dictionary<string, double> Probabilities { get; } = new();
+        public Dictionary<string, double> Scores { get; } = new(StringComparer.Ordinal);
+        public Dictionary<string, double> Probabilities { get; } = new(StringComparer.Ordinal);
     }
 
-    private static readonly Regex MergeConnectorRe = new(@"\A(?:[-.]|\$)\Z", RegexOptions.Compiled);
-    private static readonly Regex MergeDigitRe = new(@"\A\d+%?\Z", RegexOptions.Compiled);
-    private static readonly Regex ValueSeedRe = new(@"\d", RegexOptions.Compiled);
+    private static readonly Regex MergeConnectorRe = new(@"\A(?:[-.]|\$)\Z", RegexOptions.Compiled, TimeSpan.FromSeconds(1));
+    private static readonly Regex MergeDigitRe = new(@"\A\d+%?\Z", RegexOptions.Compiled, TimeSpan.FromSeconds(1));
+    private static readonly Regex ValueSeedRe = new(@"\d", RegexOptions.Compiled, TimeSpan.FromSeconds(1));
     private static readonly char[] UnitTrimChars = ['،', '.', ',', ':', '؛', ';', '(', ')', '[', ']', '{', '}', '»', '«', '"', '\'', '%', '$'];
 
     /// <summary>
@@ -325,19 +325,12 @@ public static class FieldInferenceEngine
                 });
             }
 
-            i = merged != tok.Text ? j + 1 : i + 1;
+            i = !string.Equals(merged, tok.Text, StringComparison.Ordinal) ? j + 1 : i + 1;
         }
 
         // de-duplicate identical (text, token_index) pairs from the merge/bare overlap
         var seen = new HashSet<(string RawText, int TokenIndex)>();
-        var deduped = new List<Candidate>();
-        foreach (var c in candidates)
-        {
-            if (seen.Add((c.RawText, c.TokenIndex)))
-            {
-                deduped.Add(c);
-            }
-        }
+        var deduped = candidates.Where(c => seen.Add((c.RawText, c.TokenIndex))).ToList();
 
         // Suppress a bare sub-candidate when a longer merged candidate starting at the SAME
         // token already subsumes it.
@@ -379,8 +372,8 @@ public static class FieldInferenceEngine
             var t = tokens[k].Text.Trim(UnitTrimChars);
             var tLower = t.ToLowerInvariant();
             if (DurationUnits.Any(u => string.Equals(u, tLower, StringComparison.OrdinalIgnoreCase))
-                || t == "%"
-                || CurrencySyms.Any(cs => tokens[k].Text.ToLowerInvariant().Contains(cs)))
+                || string.Equals(t, "%"
+, StringComparison.Ordinal) || CurrencySyms.Any(cs => tokens[k].Text.ToLowerInvariant().Contains(cs)))
             {
                 return tokens[k].Text;
             }
@@ -394,7 +387,7 @@ public static class FieldInferenceEngine
     // -----------------------------------------------------------------
     private static Dictionary<string, int> PageWideStemCounts(List<Token> tokens)
     {
-        var counts = new Dictionary<string, int>();
+        var counts = new Dictionary<string, int>(StringComparer.Ordinal);
         foreach (var tok in tokens)
         {
             var s = Stem(PlainString.From(tok.Text)).Value;
@@ -484,7 +477,7 @@ public static class FieldInferenceEngine
             // whole-number NUMBER as expected: without this guard, unrelated decimal values
             // (e.g. a rating, or a trailing-dot artifact like "2.") would earn the same type
             // score as a genuine integer count and could outrank it by proximity alone.
-            var isFloatMismatch = candidate.Types.Contains("FLOAT") && !profile.ExpectedTypes.Any(t => t.Value == "FLOAT");
+            var isFloatMismatch = candidate.Types.Contains("FLOAT") && !profile.ExpectedTypes.Any(t => string.Equals(t.Value, "FLOAT", StringComparison.Ordinal));
             if (!isFloatMismatch && profile.ExpectedTypes.Any(t => candidate.Types.Contains(t.Value)))
             {
                 score += TypeWeight;
@@ -520,16 +513,16 @@ public static class FieldInferenceEngine
     {
         if (scoreMap.Count == 0)
         {
-            return new Dictionary<string, double>();
+            return new Dictionary<string, double>(StringComparer.Ordinal);
         }
         var m = scoreMap.Values.Max();
-        var exps = scoreMap.ToDictionary(kv => kv.Key, kv => Math.Exp(kv.Value - m));
+        var exps = scoreMap.ToDictionary(kv => kv.Key, kv => Math.Exp(kv.Value - m), StringComparer.Ordinal);
         var total = exps.Values.Sum();
         if (total == 0)
         {
             total = 1.0;
         }
-        return exps.ToDictionary(kv => kv.Key, kv => kv.Value / total);
+        return exps.ToDictionary(kv => kv.Key, kv => kv.Value / total, StringComparer.Ordinal);
     }
 
     private static List<Candidate> ScoreAll(List<Candidate> candidates, List<Token> tokens, Dictionary<string, int> stemCounts, FieldProfileTable table)
@@ -554,7 +547,7 @@ public static class FieldInferenceEngine
     // -----------------------------------------------------------------
     private static Dictionary<string, FieldInferenceResult> ResolveFields(List<Candidate> candidates, FieldProfileTable table)
     {
-        var perField = table.Entries.Select(e => e.Field.ToString()).ToDictionary(f => f, _ => new List<(double Prob, Candidate Cand)>());
+        var perField = table.Entries.Select(e => e.Field.ToString()).ToDictionary(f => f, _ => new List<(double Prob, Candidate Cand)>(), StringComparer.Ordinal);
         foreach (var c in candidates)
         {
             foreach (var (field, prob) in c.Probabilities)
@@ -563,7 +556,7 @@ public static class FieldInferenceEngine
             }
         }
 
-        var results = new Dictionary<string, FieldInferenceResult>();
+        var results = new Dictionary<string, FieldInferenceResult>(StringComparer.Ordinal);
         foreach (var (field, scored) in perField)
         {
             if (scored.Count == 0)

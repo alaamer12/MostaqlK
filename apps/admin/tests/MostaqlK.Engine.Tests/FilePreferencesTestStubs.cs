@@ -12,13 +12,7 @@ namespace Microsoft.Maui.Storage
 
     public static class Preferences
     {
-        private static IPreferences? defaultImplementation;
-
-        public static IPreferences? Default
-        {
-            get => defaultImplementation;
-            set => defaultImplementation = value;
-        }
+        public static IPreferences? Default { get; set; }
     }
 }
 

@@ -43,7 +43,7 @@ public sealed class MostaqlProfileRead : ISourceProfileRead
         // The stored username IS the identity the page is read as. Without it there is nothing to
         // crawl, and that is a different fact from a crawl that failed — so it returns null and writes
         // no row, rather than inventing an ErrorKind the R2.8 enum does not have.
-        var stored = await _profiles.GetAsync(Source, cancellationToken);
+        var stored = await _profiles.GetAsync(Source, cancellationToken).ConfigureAwait(false);
         var username = stored.IsOk.Value ? stored.Value?.Username : null;
         if (username is not { } nonEmptyUsername)
         {
@@ -55,7 +55,7 @@ public sealed class MostaqlProfileRead : ISourceProfileRead
         {
             return null;
         }
-        var fetched = await _fetcher.GetStringAsync(profileUrl, cancellationToken);
+        var fetched = await _fetcher.GetStringAsync(profileUrl, cancellationToken).ConfigureAwait(false);
         if (fetched.IsError.Value)
         {
             return Failure(fetched.Error);

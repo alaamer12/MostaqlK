@@ -265,16 +265,16 @@ public sealed partial class ProjectDetailsViewModel : ObservableObject
         : "لم يحسب بعد";
 
     /// <summary>Owner open projects count or fallback.</summary>
-    public string OwnerOpenProjectsText => Details?.Owner?.OpenProjectsCount is { } count ? count.Value.ToString() : "0";
+    public string OwnerOpenProjectsText => Details?.Owner?.OpenProjectsCount is { } count ? count.Value.ToString(System.Globalization.CultureInfo.InvariantCulture) : "0";
 
     /// <summary>Owner in-progress projects count or fallback.</summary>
-    public string OwnerInProgressProjectsText => Details?.Owner?.InProgressProjectsCount is { } count ? count.Value.ToString() : "0";
+    public string OwnerInProgressProjectsText => Details?.Owner?.InProgressProjectsCount is { } count ? count.Value.ToString(System.Globalization.CultureInfo.InvariantCulture) : "0";
 
     /// <summary>Owner ongoing communications count or fallback.</summary>
-    public string OwnerOngoingCommunicationsText => Details?.Owner?.OngoingCommunicationsCount is { } count ? count.Value.ToString() : "0";
+    public string OwnerOngoingCommunicationsText => Details?.Owner?.OngoingCommunicationsCount is { } count ? count.Value.ToString(System.Globalization.CultureInfo.InvariantCulture) : "0";
 
     /// <summary>Owner completed projects count or fallback.</summary>
-    public string OwnerCompletedProjectsText => Details?.Owner?.CompletedProjectsCount is { } count ? count.Value.ToString() : "0";
+    public string OwnerCompletedProjectsText => Details?.Owner?.CompletedProjectsCount is { } count ? count.Value.ToString(System.Globalization.CultureInfo.InvariantCulture) : "0";
 
     // -----------------------------------------------------------------
     // v3 details header / decision strip / owner card / description clamp
@@ -778,7 +778,7 @@ public sealed partial class ProjectDetailsViewModel : ObservableObject
 
         // The owner card's inline stat cells = the owner-section rows minus the identity fields.
         OwnerStats = MetaSections
-            .FirstOrDefault(g => g.Section == "owner")
+            .FirstOrDefault(g => string.Equals(g.Section, "owner", StringComparison.Ordinal))
             ?.Rows
             .Where(r => r.Key is not ("owner_name" or "registration_date"))
             .ToList() ?? [];

@@ -1,4 +1,4 @@
-using System.Text.Json.Serialization;
+﻿using System.Text.Json.Serialization;
 using System.Text.RegularExpressions;
 using MostaqlK.Types.Primitives;
 
@@ -11,7 +11,7 @@ namespace MostaqlK.Types.Brands;
 [JsonConverter(typeof(TableNameJsonConverter))]
 public readonly partial record struct TableName
 {
-    [GeneratedRegex(@"^[a-z_][a-z0-9_]*$", RegexOptions.CultureInvariant)]
+    [GeneratedRegex(@"^[a-z_][a-z0-9_]*$", RegexOptions.CultureInvariant, 1000)]
     private static partial Regex IdentifierPattern();
 
     private static readonly NonEmptyString BrandLabel = NonEmptyString.From(PlainString.From("table identifier"));
@@ -53,7 +53,7 @@ public readonly partial record struct TableName
 [JsonConverter(typeof(ColumnNameJsonConverter))]
 public readonly partial record struct ColumnName
 {
-    [GeneratedRegex(@"^[a-z_][a-z0-9_]*$", RegexOptions.CultureInvariant)]
+    [GeneratedRegex(@"^[a-z_][a-z0-9_]*$", RegexOptions.CultureInvariant, 1000)]
     private static partial Regex IdentifierPattern();
 
     private static readonly NonEmptyString BrandLabel = NonEmptyString.From(PlainString.From("column identifier"));

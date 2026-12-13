@@ -1,88 +1,112 @@
 ﻿<?xml version="1.0" encoding="utf-8" ?>
-<ContentView xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
+<ContentView x:Class="MostaqlK.UI.PlatformComponents.PipelineRadar.PipelineRadar"
+             xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
              xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
-             xmlns:local="clr-namespace:MostaqlK.UI.PlatformComponents.PipelineRadar"
              xmlns:ds="clr-namespace:MostaqlK.UI.DesignSystem"
-             x:Class="MostaqlK.UI.PlatformComponents.PipelineRadar.PipelineRadar">
+             xmlns:local="clr-namespace:MostaqlK.UI.PlatformComponents.PipelineRadar">
 
-    <!-- AbsoluteLayout so the hover data panel can overflow above the footer without
-         re-measuring the footer layout while the radar animates. -->
-    <AbsoluteLayout x:Name="RadarBox"
-                    WidthRequest="56"
-                    HeightRequest="56"
-                    HorizontalOptions="Center"
-                    VerticalOptions="Center">
+	<!--
+		AbsoluteLayout so the hover data panel can overflow above the footer without
+		re-measuring the footer layout while the radar animates.
+	-->
+	<AbsoluteLayout x:Name="RadarBox"
+	                HeightRequest="56"
+	                HorizontalOptions="Center"
+	                VerticalOptions="Center"
+	                WidthRequest="56">
 
-        <!-- The canvas fills the box proportionally, so the same unit works both as a small footer
-             dial and as the large dial inside the pipeline dashboard panel (see Diameter). -->
-        <!-- FlowDirection is pinned to LeftToRight even though the hosting page is RightToLeft.
-             This is the documented escape hatch for a subtree whose geometry is physical rather
-             than textual: under RTL the platform mirrors the canvas horizontally, so the dial was
-             painted flipped while `HitTest` still computed its angle from unmirrored pointer
-             coordinates - clicking the left worker slice activated the right one and vice versa.
-             The radar contains no text, so forcing LTR removes the mirroring entirely and makes
-             what is drawn and what is hit-tested the same geometry again. -->
-        <GraphicsView x:Name="RadarCanvas"
-                      AutomationId="Pipeline_Radar"
-                      FlowDirection="LeftToRight"
-                      AbsoluteLayout.LayoutBounds="0,0,1,1"
-                      AbsoluteLayout.LayoutFlags="All">
-            <GraphicsView.GestureRecognizers>
-                <PointerGestureRecognizer PointerEntered="OnPointerEntered"
-                                          PointerExited="OnPointerExited"
-                                          PointerMoved="OnPointerMoved" />
-                <TapGestureRecognizer Tapped="OnTapped" />
-            </GraphicsView.GestureRecognizers>
-            <GraphicsView.Behaviors>
-                <ds:PressableEffect ApplyHoverHighlight="False" />
-            </GraphicsView.Behaviors>
-        </GraphicsView>
+		<!--
+			The canvas fills the box proportionally, so the same unit works both as a small footer
+			dial and as the large dial inside the pipeline dashboard panel (see Diameter).
+		-->
+		<!--
+			FlowDirection is pinned to LeftToRight even though the hosting page is RightToLeft.
+			This is the documented escape hatch for a subtree whose geometry is physical rather
+			than textual: under RTL the platform mirrors the canvas horizontally, so the dial was
+			painted flipped while `HitTest` still computed its angle from unmirrored pointer
+			coordinates - clicking the left worker slice activated the right one and vice versa.
+			The radar contains no text, so forcing LTR removes the mirroring entirely and makes
+			what is drawn and what is hit-tested the same geometry again.
+		-->
+		<GraphicsView x:Name="RadarCanvas"
+		              AbsoluteLayout.LayoutBounds="0,0,1,1"
+		              AbsoluteLayout.LayoutFlags="All"
+		              AutomationId="Pipeline_Radar"
+		              FlowDirection="LeftToRight">
+			<GraphicsView.GestureRecognizers>
+				<PointerGestureRecognizer PointerEntered="OnPointerEntered"
+				                          PointerExited="OnPointerExited"
+				                          PointerMoved="OnPointerMoved" />
+				<TapGestureRecognizer Tapped="OnTapped" />
+			</GraphicsView.GestureRecognizers>
+			<GraphicsView.Behaviors>
+				<ds:PressableEffect ApplyHoverHighlight="False" />
+			</GraphicsView.Behaviors>
+		</GraphicsView>
 
-        <!-- Rotating overlay layers (dev30 de-managed ticker): painted STATIC (head at 12 o'clock),
-             rotated by one looping compositor RotationAngleInDegrees key-frame each on Windows
-             while active — see PipelineRadar.Windows.cs. Transparent to input and never animated
-             by the frame ticker; the managed canvas below only repaints on real data change.
-             Same LTR pin and proportional bounds as RadarCanvas. -->
-        <GraphicsView x:Name="ScannerCanvas"
-                      FlowDirection="LeftToRight"
-                      InputTransparent="True"
-                      IsVisible="False"
-                      AbsoluteLayout.LayoutBounds="0,0,1,1"
-                      AbsoluteLayout.LayoutFlags="All" />
+		<!--
+			Rotating overlay layers (dev30 de-managed ticker): painted STATIC (head at 12 o'clock),
+			rotated by one looping compositor RotationAngleInDegrees key-frame each on Windows
+			while active — see PipelineRadar.Windows.cs. Transparent to input and never animated
+			by the frame ticker; the managed canvas below only repaints on real data change.
+			Same LTR pin and proportional bounds as RadarCanvas.
+		-->
+		<GraphicsView x:Name="ScannerCanvas"
+		              AbsoluteLayout.LayoutBounds="0,0,1,1"
+		              AbsoluteLayout.LayoutFlags="All"
+		              FlowDirection="LeftToRight"
+		              InputTransparent="True"
+		              IsVisible="False" />
 
-        <GraphicsView x:Name="SweepCanvas"
-                      FlowDirection="LeftToRight"
-                      InputTransparent="True"
-                      IsVisible="False"
-                      AbsoluteLayout.LayoutBounds="0,0,1,1"
-                      AbsoluteLayout.LayoutFlags="All" />
+		<GraphicsView x:Name="SweepCanvas"
+		              AbsoluteLayout.LayoutBounds="0,0,1,1"
+		              AbsoluteLayout.LayoutFlags="All"
+		              FlowDirection="LeftToRight"
+		              InputTransparent="True"
+		              IsVisible="False" />
 
-        <Border x:Name="TooltipPanel"
-                AutomationId="Pipeline_RadarTooltip"
-                AbsoluteLayout.LayoutBounds="-176,-112,180,108"
-                IsVisible="False"
-                InputTransparent="True"
-                Opacity="0"
-                Padding="10,8"
-                StrokeThickness="1"
-                Stroke="{DynamicResource BorderSubtleBrush}"
-                BackgroundColor="{DynamicResource SurfaceTooltip}">
-            <Border.StrokeShape>
-                <RoundRectangle CornerRadius="8" />
-            </Border.StrokeShape>
-            <VerticalStackLayout Spacing="2">
-                <Label x:Name="TooltipTitle"
-                       FontSize="11"
-                       FontFamily="TajawalBold"
-                       TextColor="{DynamicResource TextPrimary}" />
-                <Label x:Name="TooltipLine1" FontSize="10" FontFamily="Tajawal" TextColor="{DynamicResource TextMuted}" />
-                <Label x:Name="TooltipLine2" FontSize="10" FontFamily="Tajawal" LineBreakMode="TailTruncation" TextColor="{DynamicResource TextMuted}" />
-                <Label x:Name="TooltipLine3" FontSize="10" FontFamily="Tajawal" TextColor="{DynamicResource TextMuted}" />
-                <Label x:Name="TooltipLine4" FontSize="10" FontFamily="Tajawal" TextColor="{DynamicResource TextMuted}" />
-                <Label x:Name="TooltipLine5" FontSize="10" FontFamily="Tajawal" TextColor="{DynamicResource TextMuted}" />
-            </VerticalStackLayout>
-        </Border>
+		<Border x:Name="TooltipPanel"
+		        Padding="10,8"
+		        AbsoluteLayout.LayoutBounds="-176,-112,180,108"
+		        AutomationId="Pipeline_RadarTooltip"
+		        BackgroundColor="{DynamicResource SurfaceTooltip}"
+		        InputTransparent="True"
+		        IsVisible="False"
+		        Opacity="0"
+		        Stroke="{DynamicResource BorderSubtleBrush}"
+		        StrokeThickness="1">
+			<Border.StrokeShape>
+				<RoundRectangle CornerRadius="8" />
+			</Border.StrokeShape>
+			<VerticalStackLayout Spacing="2">
+				<Label x:Name="TooltipTitle"
+				       FontFamily="TajawalBold"
+				       FontSize="11"
+				       TextColor="{DynamicResource TextPrimary}" />
+				<Label x:Name="TooltipLine1"
+				       FontFamily="Tajawal"
+				       FontSize="10"
+				       TextColor="{DynamicResource TextMuted}" />
+				<Label x:Name="TooltipLine2"
+				       FontFamily="Tajawal"
+				       FontSize="10"
+				       LineBreakMode="TailTruncation"
+				       TextColor="{DynamicResource TextMuted}" />
+				<Label x:Name="TooltipLine3"
+				       FontFamily="Tajawal"
+				       FontSize="10"
+				       TextColor="{DynamicResource TextMuted}" />
+				<Label x:Name="TooltipLine4"
+				       FontFamily="Tajawal"
+				       FontSize="10"
+				       TextColor="{DynamicResource TextMuted}" />
+				<Label x:Name="TooltipLine5"
+				       FontFamily="Tajawal"
+				       FontSize="10"
+				       TextColor="{DynamicResource TextMuted}" />
+			</VerticalStackLayout>
+		</Border>
 
-    </AbsoluteLayout>
+	</AbsoluteLayout>
 
 </ContentView>

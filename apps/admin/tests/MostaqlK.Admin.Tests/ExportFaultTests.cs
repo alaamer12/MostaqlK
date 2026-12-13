@@ -44,8 +44,8 @@ public sealed class ExportFaultTests
         var lines = csv.Split(["\r\n", "\n"], StringSplitOptions.RemoveEmptyEntries);
         Assert.Equal(2, lines.Length);
         Assert.Contains("project_key", lines[0], StringComparison.Ordinal);
-        Assert.Contains(audit.Outcomes, outcome => outcome.Value == "interactive:attempt:");
-        Assert.Contains(audit.Outcomes, outcome => outcome.Value == "system:prepared:");
+        Assert.Contains(audit.Outcomes, outcome => string.Equals(outcome.Value, "interactive:attempt:", StringComparison.Ordinal));
+        Assert.Contains(audit.Outcomes, outcome => string.Equals(outcome.Value, "system:prepared:", StringComparison.Ordinal));
         fixture.AssertNoTempFiles();
     }
 
@@ -60,7 +60,7 @@ public sealed class ExportFaultTests
         var rejected = await InvokeExportAsync("economics", "format=csv&source=mostaql&maxBytes=1024", exports, audit);
 
         Assert.Equal((int)HttpStatusCode.RequestEntityTooLarge, rejected.Response.StatusCode);
-        Assert.Contains(audit.Outcomes, outcome => outcome.Value == "system:failure:analytics.export_too_large");
+        Assert.Contains(audit.Outcomes, outcome => string.Equals(outcome.Value, "system:failure:analytics.export_too_large", StringComparison.Ordinal));
         Assert.DoesNotContain(audit.Outcomes, outcome => outcome.Value.Contains("prepared", StringComparison.Ordinal));
         fixture.AssertNoTempFiles();
 
@@ -120,7 +120,7 @@ public sealed class ExportFaultTests
         Assert.NotNull(projection.LastCopyDestination);
         Assert.False(File.Exists(projection.LastCopyDestination.Value.Primitive.Value));
         Assert.False(AnalyticsTemporaryFiles.IsActive(projection.LastCopyDestination.Value).Value);
-        Assert.Contains(audit.Outcomes, outcome => outcome.Value == "system:failure:analytics.projection_unavailable");
+        Assert.Contains(audit.Outcomes, outcome => string.Equals(outcome.Value, "system:failure:analytics.projection_unavailable", StringComparison.Ordinal));
         Assert.DoesNotContain(audit.Outcomes, outcome => outcome.Value.Contains("prepared", StringComparison.Ordinal));
         fixture.AssertNoTempFiles();
 

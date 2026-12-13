@@ -63,10 +63,12 @@ public sealed class FeatureFlagEvaluator : IFeatureFlagEvaluator
                     return PlainBool.From(_settings.GetGlobal(settingsKey, defaultValue.Value));
                 }
             }
+#pragma warning disable RCS1075 // Deliberate fail-safe: any settings-storage failure must fall back to the default.
             catch (Exception)
             {
                 // Failing settings storage must never crash evaluation; fall back to safe default.
             }
+#pragma warning restore RCS1075
         }
 
         return defaultValue;

@@ -1,90 +1,108 @@
-<?xml version="1.0" encoding="utf-8" ?>
-<ContentView xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
+﻿<?xml version="1.0" encoding="utf-8" ?>
+<ContentView x:Class="MostaqlK.Features.Settings.Views.Layouts.SettingsPanelMobileLayout"
+             xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
              xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
-             xmlns:vm="clr-namespace:MostaqlK.Features.Settings.ViewModels"
+             xmlns:converters="clr-namespace:MostaqlK.UI.DesignSystem.Converters"
+             xmlns:ds="clr-namespace:MostaqlK.UI.DesignSystem"
              xmlns:platform="clr-namespace:MostaqlK.UI.PlatformComponents"
              xmlns:settingsrow="clr-namespace:MostaqlK.UI.PlatformComponents.SettingsRow"
              xmlns:sources="clr-namespace:MostaqlK.Core.Sources"
-             xmlns:ds="clr-namespace:MostaqlK.UI.DesignSystem"
-             xmlns:converters="clr-namespace:MostaqlK.UI.DesignSystem.Converters"
-             x:Class="MostaqlK.Features.Settings.Views.Layouts.SettingsPanelMobileLayout"
+             xmlns:vm="clr-namespace:MostaqlK.Features.Settings.ViewModels"
              x:DataType="vm:SettingsViewModel"
              FlowDirection="RightToLeft">
 
-    <ContentView.Resources>
-        <ResourceDictionary>
-            <converters:InvertedBoolConverter x:Key="InvertedBoolConverter" />
+	<ContentView.Resources>
+		<ResourceDictionary>
+			<converters:InvertedBoolConverter x:Key="InvertedBoolConverter" />
 
-            <Style x:Key="SettingsInputBorderStyle" TargetType="Border">
-                <Setter Property="StrokeThickness" Value="1" />
-                <Setter Property="Stroke" Value="{DynamicResource BorderBrush}" />
-                <Setter Property="BackgroundColor" Value="{DynamicResource SurfaceFieldBrush}" />
-                <Setter Property="Padding" Value="12,2" />
-                <Setter Property="StrokeShape">
-                    <Setter.Value>
-                        <RoundRectangle CornerRadius="8" />
-                    </Setter.Value>
-                </Setter>
-            </Style>
+			<Style x:Key="SettingsInputBorderStyle" TargetType="Border">
+				<Setter Property="StrokeThickness" Value="1" />
+				<Setter Property="Stroke" Value="{DynamicResource BorderBrush}" />
+				<Setter Property="BackgroundColor" Value="{DynamicResource SurfaceFieldBrush}" />
+				<Setter Property="Padding" Value="12,2" />
+				<Setter Property="StrokeShape">
+					<Setter.Value>
+						<RoundRectangle CornerRadius="8" />
+					</Setter.Value>
+				</Setter>
+			</Style>
 
-            <Style x:Key="SettingsInputStyle" TargetType="InputView">
-                <Setter Property="FontSize" Value="13" />
-                <Setter Property="FontFamily" Value="Tajawal" />
-                <Setter Property="TextColor" Value="{DynamicResource TextPrimary}" />
-                <Setter Property="PlaceholderColor" Value="{DynamicResource TextFaint}" />
-                <Setter Property="BackgroundColor" Value="Transparent" />
-            </Style>
+			<Style x:Key="SettingsInputStyle" TargetType="InputView">
+				<Setter Property="FontSize" Value="13" />
+				<Setter Property="FontFamily" Value="Tajawal" />
+				<Setter Property="TextColor" Value="{DynamicResource TextPrimary}" />
+				<Setter Property="PlaceholderColor" Value="{DynamicResource TextFaint}" />
+				<Setter Property="BackgroundColor" Value="Transparent" />
+			</Style>
 
-            <Style x:Key="SettingsPickerStyle" TargetType="Picker">
-                <Setter Property="FontSize" Value="13" />
-                <Setter Property="FontFamily" Value="Tajawal" />
-                <Setter Property="TextColor" Value="{DynamicResource TextPrimary}" />
-                <Setter Property="BackgroundColor" Value="Transparent" />
-            </Style>
-        </ResourceDictionary>
-    </ContentView.Resources>
+			<Style x:Key="SettingsPickerStyle" TargetType="Picker">
+				<Setter Property="FontSize" Value="13" />
+				<Setter Property="FontFamily" Value="Tajawal" />
+				<Setter Property="TextColor" Value="{DynamicResource TextPrimary}" />
+				<Setter Property="BackgroundColor" Value="Transparent" />
+			</Style>
+		</ResourceDictionary>
+	</ContentView.Resources>
 
-    <Grid RowDefinitions="Auto,*" BackgroundColor="{DynamicResource Background}">
-        <!-- Top App Bar with back button -->
-        <Grid Grid.Row="0" Padding="16,12" ColumnDefinitions="Auto,*,Auto" BackgroundColor="{DynamicResource Surface}">
-            <ds:PressableButton Grid.Column="0" Text="← رجوع" AutomationId="Settings_Mobile_BackButton" Clicked="OnBackClicked"
-                                BackgroundColor="Transparent" TextColor="{DynamicResource BrandLink}" Padding="0"
-                                FontFamily="TajawalBold" FontSize="14" />
-            <Label Grid.Column="1" Text="الإعدادات" FontSize="18" FontFamily="TajawalBold"
-                   TextColor="{DynamicResource TextPrimary}" HorizontalOptions="Center" VerticalOptions="Center" />
-            <BoxView Grid.Column="2" WidthRequest="40" Color="Transparent" />
-        </Grid>
+	<Grid BackgroundColor="{DynamicResource Background}" RowDefinitions="Auto,*">
+		<!--  Top App Bar with back button  -->
+		<Grid Grid.Row="0"
+		      Padding="16,12"
+		      BackgroundColor="{DynamicResource Surface}"
+		      ColumnDefinitions="Auto,*,Auto">
+			<ds:PressableButton Grid.Column="0"
+			                    Padding="0"
+			                    AutomationId="Settings_Mobile_BackButton"
+			                    BackgroundColor="Transparent"
+			                    Clicked="OnBackClicked"
+			                    FontFamily="TajawalBold"
+			                    FontSize="14"
+			                    Text="← رجوع"
+			                    TextColor="{DynamicResource BrandLink}" />
+			<Label Grid.Column="1"
+			       FontFamily="TajawalBold"
+			       FontSize="18"
+			       HorizontalOptions="Center"
+			       Text="الإعدادات"
+			       TextColor="{DynamicResource TextPrimary}"
+			       VerticalOptions="Center" />
+			<BoxView Grid.Column="2"
+			         WidthRequest="40"
+			         Color="Transparent" />
+		</Grid>
 
-        <ScrollView Grid.Row="1" AutomationId="Settings_Mobile_ScrollView">
-            <VerticalStackLayout Spacing="0" BackgroundColor="{DynamicResource Surface}">
+		<ScrollView Grid.Row="1" AutomationId="Settings_Mobile_ScrollView">
+			<VerticalStackLayout BackgroundColor="{DynamicResource Surface}" Spacing="0">
 
-                <Label Text="{Binding ValidationMessage}"
-                       TextColor="{DynamicResource Danger}"
-                       FontSize="13"
-                       IsVisible="{Binding HasValidationError}"
-                       FontFamily="Tajawal"
-                       Padding="16,12" />
+				<Label Padding="16,12"
+				       FontFamily="Tajawal"
+				       FontSize="13"
+				       IsVisible="{Binding HasValidationError}"
+				       Text="{Binding ValidationMessage}"
+				       TextColor="{DynamicResource Danger}" />
 
-                <!-- Same composed rows as the desktop layout: one SettingsRow per descriptor, so a
-                     setting added to the catalog appears on both platforms with no per-platform row
-                     markup. Mobile's own field ids come from the descriptor's AutomationIdMobile. -->
-                <VerticalStackLayout Spacing="0" BindableLayout.ItemsSource="{Binding Groups}">
-                    <BindableLayout.ItemTemplate>
-                        <DataTemplate x:DataType="vm:SettingsGroupViewModel">
-                            <VerticalStackLayout Spacing="0" BindableLayout.ItemsSource="{Binding Rows}">
-                                <BindableLayout.ItemTemplate>
-                                    <DataTemplate x:DataType="settingsrow:SettingsRowViewModel">
-                                        <settingsrow:SettingsRow Row="{Binding .}" />
-                                    </DataTemplate>
-                                </BindableLayout.ItemTemplate>
-                            </VerticalStackLayout>
-                        </DataTemplate>
-                    </BindableLayout.ItemTemplate>
-                </VerticalStackLayout>
+				<!--
+					Same composed rows as the desktop layout: one SettingsRow per descriptor, so a
+					setting added to the catalog appears on both platforms with no per-platform row
+					markup. Mobile's own field ids come from the descriptor's AutomationIdMobile.
+				-->
+				<VerticalStackLayout BindableLayout.ItemsSource="{Binding Groups}" Spacing="0">
+					<BindableLayout.ItemTemplate>
+						<DataTemplate x:DataType="vm:SettingsGroupViewModel">
+							<VerticalStackLayout BindableLayout.ItemsSource="{Binding Rows}" Spacing="0">
+								<BindableLayout.ItemTemplate>
+									<DataTemplate x:DataType="settingsrow:SettingsRowViewModel">
+										<settingsrow:SettingsRow Row="{Binding .}" />
+									</DataTemplate>
+								</BindableLayout.ItemTemplate>
+							</VerticalStackLayout>
+						</DataTemplate>
+					</BindableLayout.ItemTemplate>
+				</VerticalStackLayout>
 
-                <BoxView HeightRequest="32" Color="Transparent" />
-            </VerticalStackLayout>
-        </ScrollView>
-    </Grid>
+				<BoxView HeightRequest="32" Color="Transparent" />
+			</VerticalStackLayout>
+		</ScrollView>
+	</Grid>
 
 </ContentView>

@@ -1,4 +1,4 @@
-using MostaqlK.Services.Diagnostics;
+﻿using MostaqlK.Services.Diagnostics;
 using MostaqlK.Types.Primitives;
 
 namespace MostaqlK.Services.Pipeline;
@@ -11,7 +11,7 @@ namespace MostaqlK.Services.Pipeline;
 /// </summary>
 public sealed class SourceReadiness
 {
-    private readonly object _gate = new();
+    private readonly Lock _gate = new();
     private Func<Task>? _initialize;
     private Task? _initialization;
     private Task? _faultReported;
@@ -36,7 +36,7 @@ public sealed class SourceReadiness
                 throw new InvalidOperationException("Source readiness has not been initialized.");
             }
 
-            initialization = _initialization ??= Task.Run(_initialize);
+            initialization = _initialization ??= Task.Run(_initialize, CancellationToken.None);
         }
 
         cancellationToken.ThrowIfCancellationRequested();

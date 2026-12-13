@@ -16,7 +16,7 @@ public static class NativeSplashScreen
 {
     private static Thread? _splashThread;
     private static IntPtr _hwnd = IntPtr.Zero;
-    private static readonly object _lock = new();
+    private static readonly Lock _lock = new();
     private static volatile bool _shouldClose = false;
     private static int _animFrame = 0;
 

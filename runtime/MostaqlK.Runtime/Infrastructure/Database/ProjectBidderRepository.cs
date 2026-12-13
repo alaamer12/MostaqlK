@@ -1,4 +1,4 @@
-using Dapper;
+﻿using Dapper;
 using Microsoft.Data.Sqlite;
 using MostaqlK.Core;
 using MostaqlK.Core.Primitives;
@@ -34,7 +34,7 @@ public sealed class ProjectBidderRepository : IProjectBidderRepository
                 ORDER BY rowid;
                 """;
             var rows = await connection.QueryAsync<BidderRow>(new CommandDefinition(
-                sql, new { source = source.ToString(), project = siteProjectId.Primitive.Value }, cancellationToken: cancellationToken));
+                sql, new { source = source.ToString(), project = siteProjectId.Primitive.Value }, cancellationToken: cancellationToken)).ConfigureAwait(false);
             return Result<IReadOnlyList<ProjectBidder>>.Ok(
                 [.. rows.Select(r => r.ToBidder())]);
         }
@@ -59,7 +59,9 @@ public sealed class ProjectBidderRepository : IProjectBidderRepository
         try
         {
             using SqliteConnection? ownedConnection = context is null ? _connectionFactory.CreateConnection() : null;
-            using SqliteTransaction? ownedTransaction = ownedConnection?.BeginTransaction();
+            using SqliteTransaction? ownedTransaction = ownedConnection is null
+                ? null
+                : (SqliteTransaction?)await ownedConnection.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
             SqliteConnection connection = context?.Connection ?? ownedConnection!;
             SqliteTransaction? tx = context?.Transaction ?? ownedTransaction;
 
@@ -69,7 +71,7 @@ public sealed class ProjectBidderRepository : IProjectBidderRepository
             await connection.ExecuteAsync(new CommandDefinition(
                 "DELETE FROM project_bidders WHERE source_id = @source AND site_project_id = @project;",
                 new { source = source.ToString(), project = siteProjectId.Primitive.Value },
-                transaction: tx, cancellationToken: cancellationToken));
+                transaction: tx, cancellationToken: cancellationToken)).ConfigureAwait(false);
 
             string seenAt = CanonicalTimestamp.FormatUtc(observedAtUtc?.Primitive ?? UtcInstant.Now());
             const string insert = """
@@ -96,12 +98,12 @@ public sealed class ProjectBidderRepository : IProjectBidderRepository
                     state = b.State?.Value,
                     text = b.BidText?.Value,
                     seen_at = seenAt,
-                }, transaction: tx, cancellationToken: cancellationToken));
+                }, transaction: tx, cancellationToken: cancellationToken)).ConfigureAwait(false);
             }
 
             if (ownedTransaction is not null)
             {
-                await ownedTransaction.CommitAsync(cancellationToken);
+                await ownedTransaction.CommitAsync(cancellationToken).ConfigureAwait(false);
             }
 
             return Result<NonNegativeInt>.Ok(NonNegativeInt.From(PlainInt.From(bidders.Count)));

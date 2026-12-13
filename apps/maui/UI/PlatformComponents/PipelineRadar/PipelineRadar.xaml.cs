@@ -681,7 +681,11 @@ public partial class PipelineRadar : ContentView
         {
             isInBackground = IPlatformApplication.Current?.Services.GetService<AppLifecycleService>()?.IsInBackground.Value == true;
         }
-        catch { }
+        catch 
+        {
+            // Best-effort path: a failure here must never mask the primary outcome or fault the host.
+            isInBackground = false;
+        }
 
         if (!BackgroundCanvasPolicy.AllowWake(
                 PlainBool.From(_isFrozen),
@@ -720,7 +724,11 @@ public partial class PipelineRadar : ContentView
         {
             isInBackground = IPlatformApplication.Current?.Services.GetService<AppLifecycleService>()?.IsInBackground.Value == true;
         }
-        catch { }
+        catch 
+        {
+            // Best-effort path: a failure here must never mask the primary outcome or fault the host.
+            isInBackground = false;
+        }
 
         if (!BackgroundCanvasPolicy.AllowFrame(PlainBool.From(isInBackground)).Value)
         {
@@ -979,7 +987,10 @@ public partial class PipelineRadar : ContentView
 
     private async Task ShowTooltipAsync()
     {
-        _tooltipCts?.Cancel();
+        if (_tooltipCts is { } previousCts)
+        {
+            await previousCts.CancelAsync();
+        }
         var cts = new CancellationTokenSource();
         _tooltipCts = cts;
 
@@ -1025,7 +1036,10 @@ public partial class PipelineRadar : ContentView
 
     private async Task HideTooltipAsync()
     {
-        _tooltipCts?.Cancel();
+        if (_tooltipCts is { } previousCts)
+        {
+            await previousCts.CancelAsync();
+        }
         var cts = new CancellationTokenSource();
         _tooltipCts = cts;
 
@@ -1127,7 +1141,7 @@ public partial class PipelineRadar : ContentView
                 var token = _state.TokenOfWorker(PlainInt.From(workerIndex));
                 var project = telemetry?.CurrentProjectTitle is { Value: { Length: > 0 } currentTitle }
                     ? currentTitle
-                    : !string.IsNullOrEmpty(token?.Title) ? token!.Title : "-";
+                    : !string.IsNullOrEmpty(token?.Title) ? token.Title : "-";
 
                 SetTooltip(
                     $"العامل {workerIndex + 1}",

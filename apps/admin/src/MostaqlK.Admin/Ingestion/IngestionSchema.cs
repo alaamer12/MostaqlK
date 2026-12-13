@@ -1,4 +1,4 @@
-using Microsoft.Data.Sqlite;
+﻿using Microsoft.Data.Sqlite;
 using MostaqlK.Admin.Persistence;
 using MostaqlK.Infrastructure.Database;
 
@@ -7,7 +7,9 @@ namespace MostaqlK.Admin.Ingestion;
 internal static class IngestionSchema
 {
     public static void Ensure(SqliteConnectionFactory connectionFactory) =>
+#pragma warning disable VSTHRD002 // Schema install runs on the synchronous migration path before the host starts.
         AdminDatabaseMigrator.InstallAsync(connectionFactory).GetAwaiter().GetResult();
+#pragma warning restore VSTHRD002
 
     internal const string SchemaSql = """
         CREATE TABLE IF NOT EXISTS admin_source_state (

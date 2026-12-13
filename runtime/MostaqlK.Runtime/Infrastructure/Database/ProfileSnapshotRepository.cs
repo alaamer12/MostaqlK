@@ -49,7 +49,7 @@ public sealed class ProfileSnapshotRepository : IProfileSnapshotRepository
                 http_status = snapshot.HttpStatus?.Primitive.Value,
                 body_bytes = snapshot.BodyBytes?.Primitive.Value,
                 pages_read = snapshot.PagesRead?.Value,
-            }, cancellationToken: cancellationToken));
+            }, cancellationToken: cancellationToken)).ConfigureAwait(false);
 
             return Result<SnapshotId>.Ok(SnapshotId.From(PlainLong.From(id)));
         }
@@ -76,7 +76,7 @@ public sealed class ProfileSnapshotRepository : IProfileSnapshotRepository
                 """;
 
             var row = await connection.QueryFirstOrDefaultAsync<SnapshotRow>(
-                new CommandDefinition(sql, new { source = source.ToString() }, cancellationToken: cancellationToken));
+                new CommandDefinition(sql, new { source = source.ToString() }, cancellationToken: cancellationToken)).ConfigureAwait(false);
 
             return Result<ProfileSnapshot?>.Ok(row?.ToSnapshot());
         }
@@ -108,7 +108,7 @@ public sealed class ProfileSnapshotRepository : IProfileSnapshotRepository
                 """;
 
             var removed = await connection.ExecuteAsync(
-                new CommandDefinition(sql, new { source = source.ToString(), keep = keep.Value }, cancellationToken: cancellationToken));
+                new CommandDefinition(sql, new { source = source.ToString(), keep = keep.Value }, cancellationToken: cancellationToken)).ConfigureAwait(false);
             return Result<NonNegativeInt>.Ok(NonNegativeInt.From(PlainInt.From(Math.Max(0, removed))));
         }
         catch (SqliteException ex)

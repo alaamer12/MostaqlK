@@ -1,4 +1,4 @@
-using Microsoft.Data.Sqlite;
+﻿using Microsoft.Data.Sqlite;
 using MostaqlK.Admin.Analytics;
 using MostaqlK.Infrastructure.Database.Schema;
 using MostaqlK.Types.Brands;
@@ -45,7 +45,9 @@ public sealed class AdminAnalyticsSchemaModule : ISchemaModule
     public void OnAfterApply(SqliteConnection connection, NonNegativeInt previousVersion, NonNegativeInt appliedVersion)
     {
         using SqliteTransaction transaction = connection.BeginTransaction();
+#pragma warning disable VSTHRD002 // ISchemaModule.OnAfterApply is synchronous by interface contract.
         AnalyticsPersistenceSchema.EnsureAsync(connection, transaction, CancellationToken.None).GetAwaiter().GetResult();
+#pragma warning restore VSTHRD002
         transaction.Commit();
     }
 }

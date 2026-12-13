@@ -1,4 +1,4 @@
-using System.Globalization;
+﻿using System.Globalization;
 using System.Security.Cryptography;
 using System.Text.Json;
 using DuckDB.NET.Data;
@@ -162,7 +162,7 @@ public sealed partial class DuckDbAnalyticsProjection
                 var from = DateTime.SpecifyKind(monthStart, DateTimeKind.Utc);
                 var to = from.AddMonths(1);
                 var partitionId = "observations_" + from.ToString("yyyy_MM", CultureInfo.InvariantCulture);
-                var existing = _archiveManifest.Partitions.FirstOrDefault(partition => partition.PartitionId.Value == partitionId);
+                var existing = _archiveManifest.Partitions.FirstOrDefault(partition => string.Equals(partition.PartitionId.Value, partitionId, StringComparison.Ordinal));
                 archivedRows += await ArchiveMonthLocked(
                     partitionId, from, to, existing, highWaterSnapshotId, startedAt, cancellationToken).ConfigureAwait(false);
             }
@@ -275,6 +275,7 @@ public sealed partial class DuckDbAnalyticsProjection
             {
                 cancellationToken.ThrowIfCancellationRequested();
                 using var command = sqlite.CreateCommand();
+#pragma warning disable S2077 // SQL interpolation splices only generated placeholders, column lists, or constant identifiers; every value stays a bound parameter.
                 command.CommandText = $"""
                     SELECT {SnapshotProjectionColumns},
                            'snapshot:' || CAST(s.snapshot_id AS TEXT), s.observed_at_utc, s.content_hash,
@@ -287,6 +288,7 @@ public sealed partial class DuckDbAnalyticsProjection
                     ORDER BY s.snapshot_id
                     LIMIT $batchSize;
                     """;
+#pragma warning restore S2077
                 command.Parameters.AddWithValue("$from", CanonicalTimestamp.FormatUtc(UtcInstant.From(new DateTimeOffset(from, TimeSpan.Zero))));
                 command.Parameters.AddWithValue("$to", CanonicalTimestamp.FormatUtc(UtcInstant.From(new DateTimeOffset(to, TimeSpan.Zero))));
                 command.Parameters.AddWithValue("$lastId", lastSnapshotId);
@@ -427,10 +429,12 @@ public sealed partial class DuckDbAnalyticsProjection
                         SELECT {ArchiveColumns} FROM incoming_archive
                         """;
                 }
+#pragma warning disable S2077 // SQL interpolation splices only generated placeholders, column lists, or constant identifiers; every value stays a bound parameter.
                 command.CommandText = $"""
                     COPY ({sourceSql}) TO $destination
                     (FORMAT PARQUET, COMPRESSION ZSTD, ROW_GROUP_SIZE 10000)
                     """;
+#pragma warning restore S2077
                 if (existing is not null)
                 {
                     command.Parameters.Add(new DuckDBParameter("existingPath", Path.Combine(_options.ArchiveDirectory, existing.FileName.Value)));
@@ -486,7 +490,7 @@ public sealed partial class DuckDbAnalyticsProjection
         _archiveManifest = _archiveManifest with
         {
             SchemaVersion = NonNegativeInt.From(PlainInt.From(2)),
-            Partitions = _archiveManifest.Partitions.Where(value => value.PartitionId.Value != partitionId).Append(partition)
+            Partitions = _archiveManifest.Partitions.Where(value => !string.Equals(value.PartitionId.Value, partitionId, StringComparison.Ordinal)).Append(partition)
                 .OrderBy(value => value.PartitionId.Value, StringComparer.Ordinal).ToArray(),
         };
         await WriteManifestAtomicAsync(cancellationToken).ConfigureAwait(false);
@@ -591,7 +595,7 @@ public sealed partial class DuckDbAnalyticsProjection
             if (archived.Count > 0)
             {
                 using var sqlite = _sqliteFactory.CreateConnection();
-                using var transaction = sqlite.BeginTransaction();
+                using var transaction = (SqliteTransaction)await sqlite.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
                 using var delete = sqlite.CreateCommand();
                 delete.Transaction = transaction;
                 var parameters = new List<string>(archived.Count);
@@ -602,7 +606,9 @@ public sealed partial class DuckDbAnalyticsProjection
                     delete.Parameters.AddWithValue(name, archived[index].Long(K("snapshot_id")).Value);
                 }
 
+#pragma warning disable S2077 // SQL interpolation splices only generated placeholders, column lists, or constant identifiers; every value stays a bound parameter.
                 delete.CommandText = $"DELETE FROM project_snapshots WHERE snapshot_id IN ({string.Join(',', parameters)});";
+#pragma warning restore S2077
                 await delete.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
                 await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
             }
@@ -903,7 +909,7 @@ public sealed partial class DuckDbAnalyticsProjection
             var values = new Dictionary<NonEmptyString, object?>(reader.FieldCount, EqualityComparer<NonEmptyString>.Default);
             for (var index = 0; index < reader.FieldCount; index++)
             {
-                values[K(reader.GetName(index))] = reader.IsDBNull(index) ? null : reader.GetValue(index);
+                values[K(reader.GetName(index))] = await reader.IsDBNullAsync(index, CancellationToken.None).ConfigureAwait(false) ? null : reader.GetValue(index);
             }
 
             rows.Add(new AnalyticsRow(values));

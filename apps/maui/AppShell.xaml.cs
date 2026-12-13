@@ -31,7 +31,9 @@ public partial class AppShell : Shell
         Loaded += OnLoaded;
     }
 
+#pragma warning disable S3168, VSTHRD100 // Shell.Loaded is an EventHandler; async void is the required signature here.
     private async void OnLoaded(object? sender, EventArgs e)
+#pragma warning restore S3168, VSTHRD100
     {
         Loaded -= OnLoaded;
         MostaqlK.Types.Brands.SourceId detailsSource = _startup.SourceId ?? MostaqlK.Types.Brands.SourceId.LegacyDefaultSource;
@@ -78,7 +80,7 @@ public sealed record StartupNavigation(StartupPage DefaultPage, SiteProjectId? P
                 };
             }
             else if (arg.StartsWith("--project-id=", StringComparison.OrdinalIgnoreCase)
-                && long.TryParse(arg[13..], out var id)
+                && long.TryParse(arg[13..], System.Globalization.CultureInfo.InvariantCulture, out var id)
                 && SiteProjectId.TryFrom(PlainLong.From(id), out var parsedProjectId))
             {
                 projectId = parsedProjectId;

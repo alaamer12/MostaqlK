@@ -174,7 +174,7 @@ public partial class LastScanStatus : ContentView
         view.ApplyText();
         if ((bool)newValue)
         {
-            view.StartSpin();
+            _ = view.StartSpin();
         }
         else
         {
@@ -214,7 +214,7 @@ public partial class LastScanStatus : ContentView
     /// built-in "repeat forever" animation helper in MAUI, so this re-issues itself each cycle.
     /// Rotates counter-clockwise (negative degrees) per design feedback.
     /// </summary>
-    private async void StartSpin()
+    private async Task StartSpin()
     {
         var token = ++_spinToken;
         RefreshGlyph.Rotation = 0;

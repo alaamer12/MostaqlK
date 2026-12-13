@@ -13,4 +13,8 @@ public sealed class DatabaseSchemaException : Exception
     public DatabaseSchemaException(string message, Exception innerException) : base(message, innerException)
     {
     }
+
+    public DatabaseSchemaException() : base()
+    {
+    }
 }

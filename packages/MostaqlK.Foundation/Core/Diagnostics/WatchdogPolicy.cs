@@ -49,7 +49,7 @@ public static class WatchdogPolicy
         for (var i = 0; i < args.Count - 1; i++)
         {
             if (args[i].EqualsOrdinalIgnoreCase(WatchdogArg) &&
-                int.TryParse(args[i + 1].Value, out var pid) &&
+                int.TryParse(args[i + 1].Value, System.Globalization.CultureInfo.InvariantCulture, out var pid) &&
                 PositiveInt.TryFrom(PlainInt.From(pid), out targetPid))
             {
                 return true;

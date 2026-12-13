@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.IO;
 using System.Text;
 using System.Text.RegularExpressions;
@@ -51,10 +51,10 @@ public sealed record ToastBrandVisual(NonEmptyString? LogoFileUri, NonEmptyStrin
 public static class ToastBranding
 {
     private static readonly Regex BindingOpen = new(
-        "<binding\\b[^>]*>", RegexOptions.IgnoreCase | RegexOptions.Compiled);
+        "<binding\\b[^>]*>", RegexOptions.IgnoreCase | RegexOptions.Compiled, TimeSpan.FromSeconds(1));
 
     private static readonly Regex ImageElement = new(
-        "<image\\b[^>]*/>|<image\\b[^>]*>\\s*</image>", RegexOptions.IgnoreCase | RegexOptions.Compiled);
+        "<image\\b[^>]*/>|<image\\b[^>]*>\\s*</image>", RegexOptions.IgnoreCase | RegexOptions.Compiled, TimeSpan.FromSeconds(1));
 
     /// <summary>
     /// Local path → the percent-escaped <c>file:///</c> URI Windows reads for a desktop app's toast

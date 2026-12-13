@@ -62,7 +62,7 @@ public sealed class MostaqlFetcher : IDisposable
     {
         try
         {
-            await _readiness.WaitAsync(cancellationToken);
+            await _readiness.WaitAsync(cancellationToken).ConfigureAwait(false);
 
             // Validate before touching the cookie jar: an unapproved URL must not even load a secret.
             SourceHttpRequestExecutor.RequireApprovedUri(MostaqlSource.Instance, requestUrl);
@@ -90,7 +90,7 @@ public sealed class MostaqlFetcher : IDisposable
             // every redirecting detail URL uncompletable. Each send is still capped
             // by HttpClient.Timeout, and the body read below gets its own CTS.
             using var response = await executor.SendAsync(
-                requestUrl, HttpCompletionOption.ResponseHeadersRead, cancellationToken);
+                requestUrl, HttpCompletionOption.ResponseHeadersRead, cancellationToken).ConfigureAwait(false);
 
             // An AWS WAF JavaScript challenge answers HTTP 202 — a 2xx, so EnsureSuccessStatusCode
             // would wave it through as success and the ~2 KB interstitial would reach the parser as
@@ -107,7 +107,7 @@ public sealed class MostaqlFetcher : IDisposable
             response.EnsureSuccessStatusCode();
             using var bodyCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
             bodyCts.CancelAfter(RequestTimeout);
-            var html = await HttpContentReader.ReadLimitedHtmlAsync(response, bodyCts.Token);
+            var html = await HttpContentReader.ReadLimitedHtmlAsync(response, bodyCts.Token).ConfigureAwait(false);
 
             // Some challenges arrive as 200 carrying the gokuProps interstitial instead of 202.
             if (html.Value.Contains("gokuProps", StringComparison.Ordinal))
@@ -153,7 +153,7 @@ public sealed class MostaqlFetcher : IDisposable
     [ErrorOutcome(ErrorOutcome.Rethrown, Label = "Caller-initiated cancellation rethrown, not swallowed")]
     public async Task<Result<PlainString>> GetStringAsync(HttpUrl url, CancellationToken cancellationToken)
     {
-        var first = await GetOnceAsync(url, wafToken: null, cancellationToken);
+        var first = await GetOnceAsync(url, wafToken: null, cancellationToken).ConfigureAwait(false);
         if (first.IsOk.Value || _tokens is not { IsEnabled.Value: true })
         {
             return first;
@@ -164,13 +164,13 @@ public sealed class MostaqlFetcher : IDisposable
             return first;
         }
 
-        var token = await _tokens.TryMintAsync(url, cancellationToken);
+        var token = await _tokens.TryMintAsync(url, cancellationToken).ConfigureAwait(false);
         if (token is not { } mintedToken)
         {
             return first;
         }
 
-        var second = await GetOnceAsync(url, wafToken: mintedToken, cancellationToken);
+        var second = await GetOnceAsync(url, wafToken: mintedToken, cancellationToken).ConfigureAwait(false);
         if (second.IsOk.Value)
         {
             return second;

@@ -1,4 +1,4 @@
-@rendermode @(new InteractiveServerRenderMode())
+﻿@rendermode @(new InteractiveServerRenderMode())
 @implements IDisposable
 @using Microsoft.AspNetCore.Authorization
 @using Microsoft.AspNetCore.Components.Authorization
@@ -380,7 +380,7 @@
         _drawerOpen = false;
         var page = AdminPages.All.FirstOrDefault(p => string.Equals(AdminPages.Route(p.Key).Value, _currentPath, StringComparison.OrdinalIgnoreCase));
         _announcement = page is null ? "Admin page changed" : $"Opened {page.Title}";
-        InvokeAsync(StateHasChanged);
+        _ = InvokeAsync(StateHasChanged);
     }
 
     private string CurrentRoute()
@@ -407,7 +407,7 @@
         var cts = new CancellationTokenSource();
         _toastTimers[toast.Id] = cts;
         _ = DismissAfterAsync(toast.Id, cts.Token);
-        InvokeAsync(StateHasChanged);
+        _ = InvokeAsync(StateHasChanged);
     }
 
     private async Task DismissAfterAsync(Guid id, CancellationToken token)

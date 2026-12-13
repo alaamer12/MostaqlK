@@ -1,109 +1,213 @@
-<?xml version="1.0" encoding="utf-8" ?>
-<ContentView xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
+﻿<?xml version="1.0" encoding="utf-8" ?>
+<ContentView x:Class="MostaqlK.Features.Projects.Views.Layouts.AboutPageMobileLayout"
+             xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
              xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
              xmlns:components="clr-namespace:MostaqlK.UI.PlatformComponents"
              xmlns:ds="clr-namespace:MostaqlK.UI.DesignSystem"
-             x:Class="MostaqlK.Features.Projects.Views.Layouts.AboutPageMobileLayout"
              FlowDirection="RightToLeft">
 
-    <Grid RowDefinitions="Auto,*" BackgroundColor="{DynamicResource Background}">
-        <!-- Top App Bar with back button -->
-        <Grid Grid.Row="0" Padding="16,12" ColumnDefinitions="Auto,*,Auto" BackgroundColor="{DynamicResource Surface}">
-            <ds:PressableButton Grid.Column="0" Text="← رجوع" AutomationId="About_Mobile_BackButton" Clicked="OnBackClicked"
-                                BackgroundColor="Transparent" TextColor="{DynamicResource BrandLink}" Padding="0"
-                                FontFamily="TajawalBold" FontSize="14" />
-            <Label Grid.Column="1" Text="حول التطبيق" FontSize="18" FontFamily="TajawalBold"
-                   TextColor="{DynamicResource TextPrimary}" HorizontalOptions="Center" VerticalOptions="Center" />
-            <BoxView Grid.Column="2" WidthRequest="40" Color="Transparent" />
-        </Grid>
+	<Grid BackgroundColor="{DynamicResource Background}" RowDefinitions="Auto,*">
+		<!--  Top App Bar with back button  -->
+		<Grid Grid.Row="0"
+		      Padding="16,12"
+		      BackgroundColor="{DynamicResource Surface}"
+		      ColumnDefinitions="Auto,*,Auto">
+			<ds:PressableButton Grid.Column="0"
+			                    Padding="0"
+			                    AutomationId="About_Mobile_BackButton"
+			                    BackgroundColor="Transparent"
+			                    Clicked="OnBackClicked"
+			                    FontFamily="TajawalBold"
+			                    FontSize="14"
+			                    Text="← رجوع"
+			                    TextColor="{DynamicResource BrandLink}" />
+			<Label Grid.Column="1"
+			       FontFamily="TajawalBold"
+			       FontSize="18"
+			       HorizontalOptions="Center"
+			       Text="حول التطبيق"
+			       TextColor="{DynamicResource TextPrimary}"
+			       VerticalOptions="Center" />
+			<BoxView Grid.Column="2"
+			         WidthRequest="40"
+			         Color="Transparent" />
+		</Grid>
 
-        <ScrollView Grid.Row="1" AutomationId="About_Mobile_ScrollView">
-            <VerticalStackLayout Padding="16" Spacing="16">
+		<ScrollView Grid.Row="1" AutomationId="About_Mobile_ScrollView">
+			<VerticalStackLayout Padding="16" Spacing="16">
 
-                <!-- Identity card -->
-                <Border Padding="20" StrokeThickness="1" Stroke="{DynamicResource BorderSubtleBrush}" BackgroundColor="{DynamicResource Surface}" HorizontalOptions="Fill">
-                    <Border.StrokeShape><RoundRectangle CornerRadius="12" /></Border.StrokeShape>
-                    <VerticalStackLayout Spacing="8" HorizontalOptions="Center">
-                        <Border WidthRequest="56" HeightRequest="56" StrokeThickness="0" BackgroundColor="{DynamicResource AvatarTile}" HorizontalOptions="Center">
-                            <Border.StrokeShape><RoundRectangle CornerRadius="14" /></Border.StrokeShape>
-                            <Label Text="M" TextColor="{DynamicResource FixedWhite}" FontFamily="TajawalBold" FontSize="24" HorizontalOptions="Center" VerticalOptions="Center" />
-                        </Border>
-                        <Label Text="Mostaqlk" FontSize="18" FontFamily="TajawalBold" TextColor="{DynamicResource TextPrimary}" HorizontalTextAlignment="Center" />
-                        <Border Padding="10,3" BackgroundColor="{DynamicResource SurfaceSunken}" StrokeThickness="0" HorizontalOptions="Center">
-                            <Border.StrokeShape><RoundRectangle CornerRadius="8" /></Border.StrokeShape>
-                            <Label x:Name="VersionLabel" FontSize="11" TextColor="{DynamicResource TextFaint}" FontFamily="Tajawal" />
-                        </Border>
-                        <Label Text="تطبيق مراقبة وتنبيهات لمشاريع مستقل، مع حفظ كامل التفاصيل محلياً للرجوع إليها دون اتصال."
-                               FontSize="12" TextColor="{DynamicResource TextSecondary}" HorizontalTextAlignment="Center"
-                               FontFamily="Tajawal" />
-                    </VerticalStackLayout>
-                </Border>
+				<!--  Identity card  -->
+				<Border Padding="20"
+				        BackgroundColor="{DynamicResource Surface}"
+				        HorizontalOptions="Fill"
+				        Stroke="{DynamicResource BorderSubtleBrush}"
+				        StrokeThickness="1">
+					<Border.StrokeShape>
+						<RoundRectangle CornerRadius="12" />
+					</Border.StrokeShape>
+					<VerticalStackLayout HorizontalOptions="Center" Spacing="8">
+						<Border BackgroundColor="{DynamicResource AvatarTile}"
+						        HeightRequest="56"
+						        HorizontalOptions="Center"
+						        StrokeThickness="0"
+						        WidthRequest="56">
+							<Border.StrokeShape>
+								<RoundRectangle CornerRadius="14" />
+							</Border.StrokeShape>
+							<Label FontFamily="TajawalBold"
+							       FontSize="24"
+							       HorizontalOptions="Center"
+							       Text="M"
+							       TextColor="{DynamicResource FixedWhite}"
+							       VerticalOptions="Center" />
+						</Border>
+						<Label FontFamily="TajawalBold"
+						       FontSize="18"
+						       HorizontalTextAlignment="Center"
+						       Text="Mostaqlk"
+						       TextColor="{DynamicResource TextPrimary}" />
+						<Border Padding="10,3"
+						        BackgroundColor="{DynamicResource SurfaceSunken}"
+						        HorizontalOptions="Center"
+						        StrokeThickness="0">
+							<Border.StrokeShape>
+								<RoundRectangle CornerRadius="8" />
+							</Border.StrokeShape>
+							<Label x:Name="VersionLabel"
+							       FontFamily="Tajawal"
+							       FontSize="11"
+							       TextColor="{DynamicResource TextFaint}" />
+						</Border>
+						<Label FontFamily="Tajawal"
+						       FontSize="12"
+						       HorizontalTextAlignment="Center"
+						       Text="تطبيق مراقبة وتنبيهات لمشاريع مستقل، مع حفظ كامل التفاصيل محلياً للرجوع إليها دون اتصال."
+						       TextColor="{DynamicResource TextSecondary}" />
+					</VerticalStackLayout>
+				</Border>
 
-                <!-- Quick facts -->
-                <Border Padding="0" StrokeThickness="1" Stroke="{DynamicResource BorderSubtleBrush}" BackgroundColor="{DynamicResource Surface}">
-                    <Border.StrokeShape><RoundRectangle CornerRadius="12" /></Border.StrokeShape>
-                    <VerticalStackLayout>
-                        <HorizontalStackLayout Padding="16,12" Spacing="8">
-                            <components:AppIcon Icon="List" FontSize="13" TextColor="{DynamicResource TextFaint}" VerticalOptions="Center" />
-                            <Label Text="حقائق سريعة" FontSize="13" FontFamily="TajawalBold" TextColor="{DynamicResource TextPrimary}" VerticalOptions="Center" />
-                        </HorizontalStackLayout>
-                        <BoxView HeightRequest="1" BackgroundColor="{DynamicResource SurfaceSunken}" />
-                        
-                        <Grid ColumnDefinitions="Auto,*" Padding="16,10">
-                            <Label Text="التخزين" TextColor="{DynamicResource TextMuted}" FontSize="12" FontFamily="Tajawal" />
-                            <Label Grid.Column="1" Text="قاعدة بيانات محلية مُضمَّنة SQLite" 
-                                   TextColor="{DynamicResource TextStrong}" FontSize="12" FontFamily="TajawalBold" 
-                                   HorizontalOptions="End" VerticalOptions="Center" />
-                        </Grid>
-                        <BoxView HeightRequest="1" BackgroundColor="{DynamicResource SurfaceSunken}" />
-                        
-                        <Grid ColumnDefinitions="Auto,*" Padding="16,10">
-                            <Label Text="حد الطلبات" TextColor="{DynamicResource TextMuted}" FontSize="12" FontFamily="Tajawal" />
-                            <Label Grid.Column="1" Text="معدل آمن لتجنب حظر الحساب" 
-                                   TextColor="{DynamicResource TextStrong}" FontSize="12" FontFamily="TajawalBold" 
-                                   HorizontalOptions="End" VerticalOptions="Center" />
-                        </Grid>
-                        <BoxView HeightRequest="1" BackgroundColor="{DynamicResource SurfaceSunken}" />
-                        
-                        <Grid ColumnDefinitions="Auto,*" Padding="16,10">
-                            <Label Text="اللغة" TextColor="{DynamicResource TextMuted}" FontSize="12" FontFamily="Tajawal" />
-                            <Label Grid.Column="1" Text="العربية أساساً مع دعم الإنجليزية" 
-                                   TextColor="{DynamicResource TextStrong}" FontSize="12" FontFamily="TajawalBold" 
-                                   HorizontalOptions="End" VerticalOptions="Center" />
-                        </Grid>
-                    </VerticalStackLayout>
-                </Border>
+				<!--  Quick facts  -->
+				<Border Padding="0"
+				        BackgroundColor="{DynamicResource Surface}"
+				        Stroke="{DynamicResource BorderSubtleBrush}"
+				        StrokeThickness="1">
+					<Border.StrokeShape>
+						<RoundRectangle CornerRadius="12" />
+					</Border.StrokeShape>
+					<VerticalStackLayout>
+						<HorizontalStackLayout Padding="16,12" Spacing="8">
+							<components:AppIcon FontSize="13"
+							                    Icon="List"
+							                    TextColor="{DynamicResource TextFaint}"
+							                    VerticalOptions="Center" />
+							<Label FontFamily="TajawalBold"
+							       FontSize="13"
+							       Text="حقائق سريعة"
+							       TextColor="{DynamicResource TextPrimary}"
+							       VerticalOptions="Center" />
+						</HorizontalStackLayout>
+						<BoxView BackgroundColor="{DynamicResource SurfaceSunken}" HeightRequest="1" />
 
-                <!-- Version scope -->
-                <Border Padding="16" StrokeThickness="1" Stroke="{DynamicResource BorderSubtleBrush}" BackgroundColor="{DynamicResource Surface}">
-                    <Border.StrokeShape><RoundRectangle CornerRadius="12" /></Border.StrokeShape>
-                    <VerticalStackLayout Spacing="8">
-                        <Label Text="نطاق الإصدارات" FontSize="13" FontFamily="TajawalBold" TextColor="{DynamicResource TextPrimary}" />
-                        <BoxView HeightRequest="1" BackgroundColor="{DynamicResource SurfaceSunken}" />
+						<Grid Padding="16,10" ColumnDefinitions="Auto,*">
+							<Label FontFamily="Tajawal"
+							       FontSize="12"
+							       Text="التخزين"
+							       TextColor="{DynamicResource TextMuted}" />
+							<Label Grid.Column="1"
+							       FontFamily="TajawalBold"
+							       FontSize="12"
+							       HorizontalOptions="End"
+							       Text="قاعدة بيانات محلية مُضمَّنة SQLite"
+							       TextColor="{DynamicResource TextStrong}"
+							       VerticalOptions="Center" />
+						</Grid>
+						<BoxView BackgroundColor="{DynamicResource SurfaceSunken}" HeightRequest="1" />
 
-                        <HorizontalStackLayout Spacing="6">
-                            <Ellipse Fill="{DynamicResource PositiveBrush}" WidthRequest="6" HeightRequest="6" VerticalOptions="Center" />
-                            <Label Text="v1 — الإصدار الحالي (فحص وتنبيهات وتخزين محلي)" FontSize="11" FontFamily="Tajawal" TextColor="{DynamicResource TextStrong}" />
-                        </HorizontalStackLayout>
+						<Grid Padding="16,10" ColumnDefinitions="Auto,*">
+							<Label FontFamily="Tajawal"
+							       FontSize="12"
+							       Text="حد الطلبات"
+							       TextColor="{DynamicResource TextMuted}" />
+							<Label Grid.Column="1"
+							       FontFamily="TajawalBold"
+							       FontSize="12"
+							       HorizontalOptions="End"
+							       Text="معدل آمن لتجنب حظر الحساب"
+							       TextColor="{DynamicResource TextStrong}"
+							       VerticalOptions="Center" />
+						</Grid>
+						<BoxView BackgroundColor="{DynamicResource SurfaceSunken}" HeightRequest="1" />
 
-                        <HorizontalStackLayout Spacing="6">
-                            <Ellipse Fill="{DynamicResource BorderMutedBrush}" WidthRequest="6" HeightRequest="6" VerticalOptions="Center" />
-                            <Label Text="v2 — تنزيل مرفقات وتجميع تنبيهات وبحث متقدم" FontSize="11" FontFamily="Tajawal" TextColor="{DynamicResource TextSubtle}" />
-                        </HorizontalStackLayout>
-                    </VerticalStackLayout>
-                </Border>
+						<Grid Padding="16,10" ColumnDefinitions="Auto,*">
+							<Label FontFamily="Tajawal"
+							       FontSize="12"
+							       Text="اللغة"
+							       TextColor="{DynamicResource TextMuted}" />
+							<Label Grid.Column="1"
+							       FontFamily="TajawalBold"
+							       FontSize="12"
+							       HorizontalOptions="End"
+							       Text="العربية أساساً مع دعم الإنجليزية"
+							       TextColor="{DynamicResource TextStrong}"
+							       VerticalOptions="Center" />
+						</Grid>
+					</VerticalStackLayout>
+				</Border>
 
-                <Label Text="Mostaqlk ليس تابعاً لمنصة Mostaql.com ولا معتمداً رسمياً منها." FontSize="11" TextColor="{DynamicResource TextFaint}" HorizontalOptions="Center" FontFamily="Tajawal">
-                    <Label.GestureRecognizers>
-                        <TapGestureRecognizer Tapped="OnMostaqlLinkTapped" />
-                    </Label.GestureRecognizers>
-                    <Label.Behaviors>
-                        <ds:PressableEffect ApplyHoverHighlight="True" />
-                    </Label.Behaviors>
-                </Label>
+				<!--  Version scope  -->
+				<Border Padding="16"
+				        BackgroundColor="{DynamicResource Surface}"
+				        Stroke="{DynamicResource BorderSubtleBrush}"
+				        StrokeThickness="1">
+					<Border.StrokeShape>
+						<RoundRectangle CornerRadius="12" />
+					</Border.StrokeShape>
+					<VerticalStackLayout Spacing="8">
+						<Label FontFamily="TajawalBold"
+						       FontSize="13"
+						       Text="نطاق الإصدارات"
+						       TextColor="{DynamicResource TextPrimary}" />
+						<BoxView BackgroundColor="{DynamicResource SurfaceSunken}" HeightRequest="1" />
 
-            </VerticalStackLayout>
-        </ScrollView>
-    </Grid>
+						<HorizontalStackLayout Spacing="6">
+							<Ellipse Fill="{DynamicResource PositiveBrush}"
+							         HeightRequest="6"
+							         VerticalOptions="Center"
+							         WidthRequest="6" />
+							<Label FontFamily="Tajawal"
+							       FontSize="11"
+							       Text="v1 — الإصدار الحالي (فحص وتنبيهات وتخزين محلي)"
+							       TextColor="{DynamicResource TextStrong}" />
+						</HorizontalStackLayout>
+
+						<HorizontalStackLayout Spacing="6">
+							<Ellipse Fill="{DynamicResource BorderMutedBrush}"
+							         HeightRequest="6"
+							         VerticalOptions="Center"
+							         WidthRequest="6" />
+							<Label FontFamily="Tajawal"
+							       FontSize="11"
+							       Text="v2 — تنزيل مرفقات وتجميع تنبيهات وبحث متقدم"
+							       TextColor="{DynamicResource TextSubtle}" />
+						</HorizontalStackLayout>
+					</VerticalStackLayout>
+				</Border>
+
+				<Label FontFamily="Tajawal"
+				       FontSize="11"
+				       HorizontalOptions="Center"
+				       Text="Mostaqlk ليس تابعاً لمنصة Mostaql.com ولا معتمداً رسمياً منها."
+				       TextColor="{DynamicResource TextFaint}">
+					<Label.GestureRecognizers>
+						<TapGestureRecognizer Tapped="OnMostaqlLinkTapped" />
+					</Label.GestureRecognizers>
+					<Label.Behaviors>
+						<ds:PressableEffect ApplyHoverHighlight="True" />
+					</Label.Behaviors>
+				</Label>
+
+			</VerticalStackLayout>
+		</ScrollView>
+	</Grid>
 
 </ContentView>

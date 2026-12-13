@@ -1,4 +1,4 @@
-using System.Reflection;
+﻿using System.Reflection;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using MostaqlK.Core.FeatureFlags;
@@ -13,7 +13,7 @@ namespace ParserTests;
 /// </summary>
 internal static partial class FeatureFlagGate
 {
-    [GeneratedRegex(@"\bIsEnabled\s*\(\s*""", RegexOptions.CultureInvariant)]
+    [GeneratedRegex(@"\bIsEnabled\s*\(\s*""", RegexOptions.CultureInvariant, 1000)]
     private static partial Regex RawIsEnabledLiteralPattern();
 
     public static void Verify(Action<string, bool, string?> check, string root) // boundary: gate report callback + repo-root path strings

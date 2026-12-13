@@ -1,4 +1,4 @@
-using System.Reflection;
+﻿using System.Reflection;
 using System.Text;
 using System.Text.RegularExpressions;
 using Microsoft.Data.Sqlite;
@@ -28,22 +28,22 @@ internal static partial class CapabilityAndLexiconGate
 {
     private const int MinCoreFilesScanned = 30;
 
-    [GeneratedRegex(@"CREATE\s+TABLE\s+(?:IF\s+NOT\s+EXISTS\s+)?([a-zA-Z_][a-zA-Z0-9_]*)\s*\(([\s\S]*?)\);", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    [GeneratedRegex(@"CREATE\s+TABLE\s+(?:IF\s+NOT\s+EXISTS\s+)?([a-zA-Z_][a-zA-Z0-9_]*)\s*\(([\s\S]*?)\);", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant, 1000)]
     private static partial Regex CreateTableBlockPattern();
 
-    [GeneratedRegex(@"ALTER\s+TABLE\s+([a-zA-Z_][a-zA-Z0-9_]*)\s+ADD\s+COLUMN\s+([a-zA-Z_][a-zA-Z0-9_]*)\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    [GeneratedRegex(@"ALTER\s+TABLE\s+([a-zA-Z_][a-zA-Z0-9_]*)\s+ADD\s+COLUMN\s+([a-zA-Z_][a-zA-Z0-9_]*)\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant, 1000)]
     private static partial Regex AlterTableAddColumnPattern();
 
-    [GeneratedRegex(@"^\s*([a-zA-Z_][a-zA-Z0-9_]*)\s+(?:INTEGER|TEXT|REAL|BLOB|NUMERIC)\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    [GeneratedRegex(@"^\s*([a-zA-Z_][a-zA-Z0-9_]*)\s+(?:INTEGER|TEXT|REAL|BLOB|NUMERIC)\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant, 1000)]
     private static partial Regex ColumnDefinitionPattern();
 
-    [GeneratedRegex(@"""[^""\r\n]*[\u0600-\u06FF][^""\r\n]*""", RegexOptions.CultureInvariant)]
+    [GeneratedRegex(@"""[^""\r\n]*[\u0600-\u06FF][^""\r\n]*""", RegexOptions.CultureInvariant, 1000)]
     private static partial Regex QuotedArabicStringLiteralPattern();
 
-    [GeneratedRegex(@"'[^'\r\n]*[\u0600-\u06FF][^'\r\n]*'", RegexOptions.CultureInvariant)]
+    [GeneratedRegex(@"'[^'\r\n]*[\u0600-\u06FF][^'\r\n]*'", RegexOptions.CultureInvariant, 1000)]
     private static partial Regex QuotedArabicCharLiteralPattern();
 
-    [GeneratedRegex(@"public\s+IReadOnlyList<FieldSpec>\s+SchemaMap\b[\s\S]*?\];", RegexOptions.CultureInvariant)]
+    [GeneratedRegex(@"public\s+IReadOnlyList<FieldSpec>\s+SchemaMap\b[\s\S]*?\];", RegexOptions.CultureInvariant, 1000)]
     private static partial Regex SchemaMapBlockPattern();
 
     /// <summary>

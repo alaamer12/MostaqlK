@@ -14,7 +14,9 @@ public static class Jitter
     public static FiniteDouble Apply(FiniteDouble baseValue, NonNegativeDouble jitterFraction, Random? rng = null)
     {
         Random generator = rng ?? Random.Shared;
+#pragma warning disable SCS0005 // Polling jitter is not security-sensitive; Random.Shared is the correct non-crypto source.
         double result = baseValue.Value * (1.0 - jitterFraction.Value + (generator.NextDouble() * (2.0 * jitterFraction.Value)));
+#pragma warning restore SCS0005
         return FiniteDouble.From(PlainDouble.From(result));
     }
 }

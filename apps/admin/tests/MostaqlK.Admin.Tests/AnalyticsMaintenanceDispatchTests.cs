@@ -52,7 +52,7 @@ public sealed class AnalyticsMaintenanceDispatchTests
             connection.Open();
             using var command = connection.CreateCommand();
             command.CommandText = "SELECT COUNT(*) FROM Job;";
-            Assert.True(Convert.ToInt32(command.ExecuteScalar()) >= 1);
+            Assert.True(Convert.ToInt32(command.ExecuteScalar(), System.Globalization.CultureInfo.InvariantCulture) >= 1);
         }
         finally
         {

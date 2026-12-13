@@ -85,7 +85,7 @@ public sealed class ProfileCrawlRunner
 
         try
         {
-            var result = await _read!.ReadOwnProfileAsync(cancellationToken);
+            var result = await _read!.ReadOwnProfileAsync(cancellationToken).ConfigureAwait(false);
             if (result is null)
             {
                 // Nothing to read it as: no stored username/session. Not a failure, and deliberately
@@ -99,14 +99,14 @@ public sealed class ProfileCrawlRunner
             // because keeping it pure lets the headless store tests prove it without a pipeline.
             var row = result.ToSnapshot(_read.Source);
 
-            var inserted = await _snapshots.InsertAsync(row, cancellationToken);
+            var inserted = await _snapshots.InsertAsync(row, cancellationToken).ConfigureAwait(false);
             if (inserted.IsError.Value)
             {
                 InteractionLogger.Failure(PlainString.From("ProfileCrawl.Insert"), inserted.Error, new { source = _read.Source.ToString(), ok = result.Ok, kind = result.ErrorKind });
                 return;
             }
 
-            var pruned = await _snapshots.PruneToNewestAsync(_read.Source, SnapshotsKeptPerSource, cancellationToken);
+            var pruned = await _snapshots.PruneToNewestAsync(_read.Source, SnapshotsKeptPerSource, cancellationToken).ConfigureAwait(false);
             if (pruned.IsError.Value)
             {
                 InteractionLogger.Failure(PlainString.From("ProfileCrawl.Prune"), pruned.Error, new { source = _read.Source.ToString() });

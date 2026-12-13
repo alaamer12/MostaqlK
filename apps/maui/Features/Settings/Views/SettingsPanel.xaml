@@ -1,12 +1,10 @@
-<?xml version="1.0" encoding="utf-8" ?>
-<ContentPage xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
+﻿<?xml version="1.0" encoding="utf-8" ?>
+<ContentPage x:Class="MostaqlK.Features.Settings.Views.SettingsPanel"
+             xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
              xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
              xmlns:vm="clr-namespace:MostaqlK.Features.Settings.ViewModels"
-             x:Class="MostaqlK.Features.Settings.Views.SettingsPanel"
-             x:DataType="vm:SettingsViewModel"
              Title="الإعدادات"
-             Shell.NavBarIsVisible="False"
+             x:DataType="vm:SettingsViewModel"
+             BackgroundColor="{DynamicResource Background}"
              FlowDirection="RightToLeft"
-             BackgroundColor="{DynamicResource Background}">
-
-</ContentPage>
+             Shell.NavBarIsVisible="False" />

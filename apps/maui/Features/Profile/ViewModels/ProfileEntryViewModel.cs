@@ -98,7 +98,7 @@ public sealed partial class ProfileEditCell : ObservableObject
 
     public bool IsFilled => HasValue;
 
-    public int? NumberOrNull => int.TryParse(Value, out var days) && days > 0 ? days : null;
+    public int? NumberOrNull => int.TryParse(Value, System.Globalization.CultureInfo.InvariantCulture, out var days) && days > 0 ? days : null;
 
     partial void OnValueChanged(string? value)
     {
@@ -131,8 +131,8 @@ public sealed partial class ProfileEditCell : ObservableObject
         }
         else
         {
-            var days = int.TryParse((TypedNumber ?? string.Empty).Trim(), out var parsed) && parsed > 0
-                ? parsed.ToString()
+            var days = int.TryParse((TypedNumber ?? string.Empty).Trim(), System.Globalization.CultureInfo.InvariantCulture, out var parsed) && parsed > 0
+                ? parsed.ToString(System.Globalization.CultureInfo.InvariantCulture)
                 : null;
             if (!string.Equals(days, Value, StringComparison.Ordinal))
             {
@@ -529,7 +529,7 @@ public sealed partial class ProfileEntryViewModel : ObservableObject
             EnsureCells();
             Cell(TargetBandKey).Value = _loaded?.TargetBand?.Value;
             Cell(AvailabilityKey).Value = _loaded?.Availability?.Value;
-            Cell(DeliveryKey).Value = _loaded?.UsualSpeedDays?.Primitive.Value.ToString();
+            Cell(DeliveryKey).Value = _loaded?.UsualSpeedDays?.Primitive.Value.ToString(System.Globalization.CultureInfo.InvariantCulture);
             foreach (var cell in Cells)
             {
                 cell.TypedNumber = cell.Value ?? string.Empty;
@@ -744,7 +744,7 @@ public sealed partial class ProfileEntryViewModel : ObservableObject
         }
     }
 
-    private ProfileEditCell Cell(string key) => Cells.First(c => c.Key == key);
+    private ProfileEditCell Cell(string key) => Cells.First(c => string.Equals(c.Key, key, StringComparison.Ordinal));
 
     /// <summary>
     /// The profile as the form currently holds it, saved or not. Both the measurement and the write read

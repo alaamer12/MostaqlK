@@ -1,4 +1,4 @@
-using System.Text.Encodings.Web;
+﻿using System.Text.Encodings.Web;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using System.Threading.Channels;
@@ -87,7 +87,7 @@ public sealed class ParityMetricsObserver : IAsyncDisposable
     private readonly TimeProvider _clock;
     private readonly Channel<ParityMetricEvent> _channel;
     private readonly Task _writerTask;
-    private readonly object _enqueueLock = new();
+    private readonly Lock _enqueueLock = new();
 
     private readonly Dictionary<SourceId, SourceDayAggregate> _dayAggregates = new();
     private string? _activeDate;
@@ -236,7 +236,9 @@ public sealed class ParityMetricsObserver : IAsyncDisposable
             }
         }
 
+#pragma warning disable VSTHRD003 // _writerTask is intentionally drained during DisposeAsync.
         await _writerTask.ConfigureAwait(false);
+#pragma warning restore VSTHRD003
     }
 
     private PlainBool TryEnqueue(ParityMetricEvent metricEvent)
@@ -313,32 +315,32 @@ public sealed class ParityMetricsObserver : IAsyncDisposable
         switch (metricEvent)
         {
             case ParityMetricEvent.FieldObserved field:
-            {
-                SourceDayAggregate aggregate = AggregateFor(field.Source);
-                if (!aggregate.FieldQuality.TryGetValue(field.FieldKey, out long[]? counters))
                 {
-                    counters = [0, 0, 0, 0, 0];
-                    aggregate.FieldQuality[field.FieldKey] = counters;
+                    SourceDayAggregate aggregate = AggregateFor(field.Source);
+                    if (!aggregate.FieldQuality.TryGetValue(field.FieldKey, out long[]? counters))
+                    {
+                        counters = [0, 0, 0, 0, 0];
+                        aggregate.FieldQuality[field.FieldKey] = counters;
+                    }
+
+                    counters[0]++;
+                    counters[QualityIndex(field.Quality)]++;
+                    break;
                 }
 
-                counters[0]++;
-                counters[QualityIndex(field.Quality)]++;
-                break;
-            }
-
             case ParityMetricEvent.CapabilityObserved capability:
-            {
-                SourceDayAggregate aggregate = AggregateFor(capability.Source);
-                aggregate.ProjectCount = Math.Max(aggregate.ProjectCount, capability.ProjectCount.Value);
-                PlainBool sampleOk = PlainBool.From(
-                    capability.ProjectCount.Value >= _options.SampleGuardMinProjects.Value);
-                aggregate.Capabilities[capability.Capability] = new CapabilityCoverage(
-                    capability.Coverage,
-                    capability.WitnessCount,
-                    capability.Fidelity,
-                    sampleOk);
-                break;
-            }
+                {
+                    SourceDayAggregate aggregate = AggregateFor(capability.Source);
+                    aggregate.ProjectCount = Math.Max(aggregate.ProjectCount, capability.ProjectCount.Value);
+                    PlainBool sampleOk = PlainBool.From(
+                        capability.ProjectCount.Value >= _options.SampleGuardMinProjects.Value);
+                    aggregate.Capabilities[capability.Capability] = new CapabilityCoverage(
+                        capability.Coverage,
+                        capability.WitnessCount,
+                        capability.Fidelity,
+                        sampleOk);
+                    break;
+                }
 
             case ParityMetricEvent.FlushRequested flush:
                 flush.Tcs.TrySetResult();

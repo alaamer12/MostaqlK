@@ -1,4 +1,4 @@
-using MostaqlK.Core;
+﻿using MostaqlK.Core;
 using MostaqlK.Core.Sources;
 using MostaqlK.Infrastructure.Database;
 using MostaqlK.Services.Diagnostics;
@@ -12,7 +12,6 @@ namespace MostaqlK.Services.Pipeline;
 public sealed class PollService : IPollService
 {
     private readonly ISourceDiscovery _discovery;
-    private readonly MostaqlK.Core.Domain.BatchResult<long> _lastBatch = new();
     private readonly DiffEngine.DiffEngine _diffEngine;
     private readonly DiscoveryQueue _discoveryQueue;
     private readonly InFlightTracker _inFlightTracker;
@@ -82,10 +81,20 @@ public sealed class PollService : IPollService
         return Task.FromResult(Result<PlainBool>.Ok(PlainBool.True));
     }
 
-    public Task StopAsync(CancellationToken cancellationToken = default)
+    public async Task StopAsync(CancellationToken cancellationToken = default)
     {
-        _loopCts?.Cancel();
-        return _loopTask ?? Task.CompletedTask;
+        if (_loopCts is not null)
+        {
+            await _loopCts.CancelAsync().ConfigureAwait(false);
+        }
+        if (_loopTask is not null)
+        {
+            await _loopTask.ConfigureAwait(false);
+        }
+
+        _loopCts?.Dispose();
+        _loopCts = null;
+        _loopTask = null;
     }
 
     /// <summary>Toggles the paused flag (wired to the tray icon's "Pause / Resume" menu entry).</summary>
@@ -118,7 +127,7 @@ public sealed class PollService : IPollService
             // is switched off.
             if (PlatformEnabled.Value && !_isPaused)
             {
-                ReportCycle(await PollOnceAsync(cancellationToken));
+                ReportCycle(await PollOnceAsync(cancellationToken).ConfigureAwait(false));
             }
 
             while (!cancellationToken.IsCancellationRequested)
@@ -127,8 +136,8 @@ public sealed class PollService : IPollService
                 var delayTask = Task.Delay(TimeSpan.FromSeconds(Math.Max(1, PollIntervalSeconds.Primitive.Value)), tickDelayCts.Token);
                 var checkNowTask = _checkNowSignal.WaitAsync(tickDelayCts.Token);
 
-                var completed = await Task.WhenAny(delayTask, checkNowTask);
-                tickDelayCts.Cancel();
+                var completed = await Task.WhenAny(delayTask, checkNowTask).ConfigureAwait(false);
+                await tickDelayCts.CancelAsync().ConfigureAwait(false);
 
                 if (completed.IsCanceled)
                 {
@@ -144,7 +153,7 @@ public sealed class PollService : IPollService
                 {
                     // The loop used to discard this Result entirely, which is the exact point where a
                     // permanent listing failure became invisible. Every cycle now reports its outcome.
-                    ReportCycle(await PollOnceAsync(cancellationToken));
+                    ReportCycle(await PollOnceAsync(cancellationToken).ConfigureAwait(false));
                 }
 
                 if (_clock.GetUtcNow().UtcDateTime - _lastMaintenanceCheckUtc >= TimeSpan.FromHours(12))
@@ -189,10 +198,10 @@ public sealed class PollService : IPollService
             _status.ScanAttemptCount = NonNegativeInt.From(PlainInt.From(_status.ScanAttemptCount.Value + 1));
             _status.ScanIntervalSeconds = PollIntervalSeconds;
             _status.DiscoveryProgress = UnitIntervalDouble.From(PlainDouble.From(0.1)); // Start pulse
-            await _rateLimiter.WaitForTokenAsync(cancellationToken);
+            await _rateLimiter.WaitForTokenAsync(cancellationToken).ConfigureAwait(false);
 
             _status.DiscoveryProgress = UnitIntervalDouble.From(PlainDouble.From(0.3));
-            var listingResult = await _discovery.DiscoverAsync(QueryParams, cancellationToken);
+            var listingResult = await _discovery.DiscoverAsync(QueryParams, cancellationToken).ConfigureAwait(false);
 
             // The temporary debug delay that used to sit here has been removed: it only ever
             // delayed the *listing* fetch, never the enrichment workers' detail fetches, which is
@@ -209,7 +218,7 @@ public sealed class PollService : IPollService
 
             _status.DiscoveryProgress = UnitIntervalDouble.From(PlainDouble.From(0.6));
             _status.IsSnapshotActive = PlainBool.True; // Trigger Radar Sweep
-            var diffResult = await _diffEngine.DiffAsync(listingResult.Value, cancellationToken);
+            var diffResult = await _diffEngine.DiffAsync(listingResult.Value, cancellationToken).ConfigureAwait(false);
             _status.IsSnapshotActive = PlainBool.False;
 
             if (diffResult.IsError.Value)
@@ -248,7 +257,7 @@ public sealed class PollService : IPollService
                     // Add to persistent backlog before enqueuing in memory. If this fails,
                     // no summary may be committed: the next diff would otherwise skip the
                     // project even though no recovery row exists.
-                    var backlogResult = await _projectRepository.AddToBacklogAsync(projectId, cancellationToken);
+                    var backlogResult = await _projectRepository.AddToBacklogAsync(projectId, cancellationToken).ConfigureAwait(false);
                     if (backlogResult.IsError.Value)
                     {
                         _status.DiscoveryProgress = UnitIntervalDouble.Zero;
@@ -259,7 +268,7 @@ public sealed class PollService : IPollService
 
                     // FIX: Discovery summarizes must be persisted immediately, otherwise they only
                     // hit the DB after enrichment (which might be minutes later or never).
-                    var summaryResult = await _projectRepository.InsertSummaryAsync(summary, cancellationToken);
+                    var summaryResult = await _projectRepository.InsertSummaryAsync(summary, cancellationToken).ConfigureAwait(false);
                     if (summaryResult.IsError.Value)
                     {
                         _status.DiscoveryProgress = UnitIntervalDouble.Zero;
@@ -268,7 +277,7 @@ public sealed class PollService : IPollService
                         return Result<NonNegativeInt>.Err(summaryResult.Error);
                     }
 
-                    await _discoveryQueue.EnqueueAsync(projectId, cancellationToken);
+                    await _discoveryQueue.EnqueueAsync(projectId, cancellationToken).ConfigureAwait(false);
                     queueOwnershipTransferred = true;
                 }
                 finally
@@ -301,13 +310,13 @@ public sealed class PollService : IPollService
             // request on top of its own retries; the runner decides whether the interval has elapsed.
             if (_profileCrawls is not null)
             {
-                await _profileCrawls.RunIfDueAsync(cancellationToken);
+                await _profileCrawls.RunIfDueAsync(cancellationToken).ConfigureAwait(false);
             }
-            _ = Task.Delay(1000).ContinueWith(_ =>
+            _ = Task.Delay(1000, cancellationToken).ContinueWith(_ =>
             {
                 _status.DiscoveryProgress = UnitIntervalDouble.Zero;
                 _status.IsScanning = PlainBool.False;
-            });
+            }, CancellationToken.None, TaskContinuationOptions.None, TaskScheduler.Default);
             return Result<NonNegativeInt>.Ok(NonNegativeInt.From(PlainInt.From(enqueued)));
         }
         catch (OperationCanceledException)

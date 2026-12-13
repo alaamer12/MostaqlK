@@ -20,7 +20,7 @@ public sealed class WorkerPool
     private readonly SourcePipelineStatus _status;
     private readonly INotificationDispatcher _notificationDispatcher;
     private readonly Action? _maintenance;
-    private readonly object _workerGate = new();
+    private readonly Lock _workerGate = new();
     private readonly Dictionary<int, WorkerSlot> _workers = new();
     private readonly Dictionary<int, WorkerSlot> _stoppingWorkers = new();
     private CancellationTokenSource? _poolCts;
@@ -72,11 +72,12 @@ public sealed class WorkerPool
                 _backlogHydrationTask = HydrateBacklogAsync(_poolCts.Token);
             }
 
+#pragma warning disable EPC13 // Deliberate fire-and-forget: the task observes its own failures via EngineCrashReporter inside.
             _ = Task.Run(async () =>
             {
                 try
                 {
-                    await _projectRepository.CleanOldBacklogAsync(PositiveInt.From(PlainInt.From(30)), cancellationToken);
+                    await _projectRepository.CleanOldBacklogAsync(PositiveInt.From(PlainInt.From(30)), cancellationToken).ConfigureAwait(false);
                 }
                 catch (Exception ex)
                 {
@@ -92,6 +93,7 @@ public sealed class WorkerPool
                     EngineCrashReporter.Report(PlainString.From("WorkerPool.Maintenance"), ex);
                 }
             }, cancellationToken);
+#pragma warning restore EPC13
 
             return Result<PlainBool>.Ok(PlainBool.True);
         }
@@ -111,7 +113,7 @@ public sealed class WorkerPool
         IProjectRepository.BacklogCursor? cursor = null;
         do
         {
-            var page = await _projectRepository.GetBacklogPageAsync(_status.Source, cursor, PositiveInt.From(PlainInt.From(100)), cancellationToken);
+            var page = await _projectRepository.GetBacklogPageAsync(_status.Source, cursor, PositiveInt.From(PlainInt.From(100)), cancellationToken).ConfigureAwait(false);
             if (page.IsError.Value)
             {
                 InteractionLogger.Failure(PlainString.From("WorkerPool.HydrateBacklog"), page.Error, new { Source = _status.Source.ToString() });
@@ -122,7 +124,7 @@ public sealed class WorkerPool
             {
                 if (_inFlightTracker.TryMarkInFlight(projectId).Value)
                 {
-                    await _discoveryQueue.EnqueueAsync(projectId, cancellationToken);
+                    await _discoveryQueue.EnqueueAsync(projectId, cancellationToken).ConfigureAwait(false);
                     _status.NotifyProjectDiscovered(projectId);
                     _status.UpdateQueueCount(_discoveryQueue.Count);
                 }
@@ -216,7 +218,7 @@ public sealed class WorkerPool
         {
             try
             {
-                await worker.RunAsync(stopCts.Token, lifetimeToken);
+                await worker.RunAsync(stopCts.Token, lifetimeToken).ConfigureAwait(false);
             }
             catch (OperationCanceledException)
             {
@@ -257,12 +259,18 @@ public sealed class WorkerPool
     public async Task StopAsync()
     {
         List<Task> tasks;
+        List<CancellationTokenSource> toCancel;
         lock (_workerGate)
         {
-            _poolCts?.Cancel();
+            toCancel = [];
+            if (_poolCts is { } poolCts)
+            {
+                toCancel.Add(poolCts);
+            }
+
             foreach (var slot in _workers.Values)
             {
-                slot.StopCts.Cancel();
+                toCancel.Add(slot.StopCts);
             }
 
             tasks = _workers.Values.Select(slot => slot.Task).ToList();
@@ -276,10 +284,15 @@ public sealed class WorkerPool
             _stoppingWorkers.Clear();
         }
 
+        foreach (var cts in toCancel)
+        {
+            await cts.CancelAsync().ConfigureAwait(false);
+        }
+
         _discoveryQueue.Complete();
         try
         {
-            await Task.WhenAll(tasks);
+            await Task.WhenAll(tasks).ConfigureAwait(false);
         }
         catch (Exception ex) when (ex is OperationCanceledException or System.Threading.Channels.ChannelClosedException)
         {

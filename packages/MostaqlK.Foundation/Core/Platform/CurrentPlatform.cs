@@ -22,7 +22,7 @@ public enum AppPlatform
 /// </summary>
 public static class CurrentPlatform
 {
-    private static readonly object Gate = new();
+    private static readonly Lock Gate = new();
     private static AppPlatform? _current;
 
     /// <summary>The platform selected by the current process host.</summary>

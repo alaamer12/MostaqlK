@@ -1,0 +1,56 @@
+﻿<Project>
+
+	<!-- Repo-wide Roslyn analyzer stack. Adoption policy: findings are WARNINGS, never
+	     errors — severity tiers and the ratchet path live in the root .globalconfig and
+	     AGENTS.md §3. versions live in Directory.Packages.props; bump
+	     deliberately, prefer releases at least 7 days old. Package versions are
+	     centrally managed in Directory.Packages.props (CPM). PrivateAssets=all
+	     keeps the
+	     analyzers out of any future packaged dependency graph.
+
+	     Excluded: projects under any tools/ directory (DbMigrationTests,
+	     MockupBaselines, ParserTests, StressTest, ...). They are developer utilities,
+	     not shipped code; several set TreatWarningsAsErrors and their synchronous
+	     console/CLI patterns trip UI-threading and style rules by design (VSTHRD002,
+	     VSTHRD103, S6966, ...). Built-in .NET analyzers still apply to them. -->
+	<PropertyGroup>
+		<MostaqlKIsToolingProject Condition="$([System.String]::Copy('$(MSBuildProjectFullPath)').Replace('/', '\').Contains('\tools\'))">true</MostaqlKIsToolingProject>
+		<!-- Central Package Management: every PackageVersion lives in
+		     Directory.Packages.props; csproj files carry Include (+ PrivateAssets
+		     / Condition) only. -->
+		<ManagePackageVersionsCentrally>true</ManagePackageVersionsCentrally>
+	</PropertyGroup>
+	<ItemGroup Condition="'$(MostaqlKIsToolingProject)' != 'true'">
+		<PackageReference Include="Meziantou.Analyzer" PrivateAssets="all" />
+		<PackageReference Include="SonarAnalyzer.CSharp" PrivateAssets="all" />
+		<PackageReference Include="Microsoft.VisualStudio.Threading.Analyzers" PrivateAssets="all" />
+		<PackageReference Include="Roslynator.Analyzers" PrivateAssets="all" />
+		<PackageReference Include="Microsoft.CodeAnalysis.BannedApiAnalyzers" PrivateAssets="all" />
+		<PackageReference Include="SecurityCodeScan.VS2019" PrivateAssets="all" />
+		<PackageReference Include="ErrorProne.NET.CoreAnalyzers" PrivateAssets="all" />
+		<PackageReference Include="ErrorProne.NET.Structs" PrivateAssets="all" />
+	</ItemGroup>
+
+	<!-- PublicApiAnalyzers guards the public surface of the two shared library
+	     assemblies that everything else depends on (Types + Foundation). Kept out
+	     of the csproj files on purpose: TopologyBoundaryGate requires
+	     MostaqlK.Types to declare zero PackageReferences, and analyzers belong in
+	     the shared props anyway. Each opted-in project carries its own
+	     PublicAPI.Shipped.txt / PublicAPI.Unshipped.txt AdditionalFiles. -->
+	<ItemGroup Condition="'$(MSBuildProjectName)' == 'MostaqlK.Types' or '$(MSBuildProjectName)' == 'MostaqlK.Foundation'">
+		<PackageReference Include="Microsoft.CodeAnalysis.PublicApiAnalyzers" PrivateAssets="all" />
+	</ItemGroup>
+
+	<!-- BannedApiAnalyzers reads every AdditionalFiles item named *BannedSymbols.txt;
+	     one repo-wide file keeps the banned surface single-sourced. The file format
+	     does NOT support comments — every line must be a bare symbol
+	     (P: property, M: method, T: type, N: namespace). Current entries:
+	     P:System.DateTime.Now / P:System.DateTime.Today — Kind=Local values serialize
+	     ambiguously and hide the clock from tests; use UtcTimestamp/UtcInstant or
+	     DateTimeOffset.Now (carries its offset). N:Newtonsoft.Json — not referenced
+	     anywhere; System.Text.Json is the house serializer. -->
+	<ItemGroup>
+		<AdditionalFiles Include="$(MSBuildThisFileDirectory)BannedSymbols.txt" />
+	</ItemGroup>
+
+</Project>

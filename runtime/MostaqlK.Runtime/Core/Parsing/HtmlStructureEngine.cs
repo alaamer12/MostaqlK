@@ -1,4 +1,4 @@
-using System.Text.RegularExpressions;
+﻿using System.Text.RegularExpressions;
 using HtmlAgilityPack;
 using MostaqlK.Core.Utilities;
 using MostaqlK.Types.Brands;
@@ -71,9 +71,9 @@ public static class HtmlStructureEngine
         AppendMultilineText(node, sb);
 
         var text = HtmlEntity.DeEntitize(sb.ToString());
-        text = Regex.Replace(text, @"[ \t]+", " ");
-        text = Regex.Replace(text, @"[ \t]*\r?\n[ \t]*", "\n");
-        text = Regex.Replace(text, @"\n{3,}", "\n\n");
+        text = Regex.Replace(text, @"[ \t]+", " ", RegexOptions.None, TimeSpan.FromSeconds(1));
+        text = Regex.Replace(text, @"[ \t]*\r?\n[ \t]*", "\n", RegexOptions.None, TimeSpan.FromSeconds(1));
+        text = Regex.Replace(text, @"\n{3,}", "\n\n", RegexOptions.None, TimeSpan.FromSeconds(1));
         return PlainString.From(text.Trim());
     }
 
@@ -135,7 +135,7 @@ public static class HtmlStructureEngine
     public static Dictionary<string, string> ExtractMetaFields(HtmlNode root, ParseProfile profile, SelectorMap selectors)
     {
         var knownLabels = profile.KnownLabels;
-        var results = new Dictionary<string, string>();
+        var results = new Dictionary<string, string>(StringComparer.Ordinal);
 
         var card = root.SelectSingleNode($"//div[@id='{selectors.MetaPanelId}']")
                    ?? SelectByClassContains(root, PlainString.From("div"), selectors.MetaContainerClassSubstring).FirstOrDefault();
@@ -162,7 +162,7 @@ public static class HtmlStructureEngine
                 foreach (var tr in ownerStats.SelectNodes(".//tr") ?? Enumerable.Empty<HtmlNode>())
                 {
                     var tdList = (tr.SelectNodes("./td") ?? Enumerable.Empty<HtmlNode>())
-                        .Where(n => n.Name == "td").ToList();
+                        .Where(n => string.Equals(n.Name, "td", StringComparison.Ordinal)).ToList();
                     if (tdList.Count == 2)
                     {
                         results[NormalizeLabelRaw(GetText(tdList[0]))] = GetText(tdList[1]);
@@ -205,7 +205,7 @@ public static class HtmlStructureEngine
 
                     // Check for exact matches of labels
                     var norm = NormalizeLabelRaw(text);
-                    if (knownLabels.Any(l => NormalizeLabelRaw(l.Value) == norm))
+                    if (knownLabels.Any(l => string.Equals(NormalizeLabelRaw(l.Value), norm, StringComparison.Ordinal)))
                     {
                         if (!results.ContainsKey(norm))
                         {
@@ -220,20 +220,20 @@ public static class HtmlStructureEngine
                     else
                     {
                         // Check for concatenated label + value (e.g. a rate label glued to its percentage)
-                        foreach (var label in knownLabels)
+                        foreach (var label in knownLabels.Select(l => l.Value))
                         {
-                            var normalizedLabel = NormalizeLabelRaw(label.Value);
+                            var normalizedLabel = NormalizeLabelRaw(label);
                             var normalizedText = NormalizeLabelRaw(text);
 
-                            if (!results.ContainsKey(normalizedLabel) && normalizedText.StartsWith(normalizedLabel) && normalizedText.Length > normalizedLabel.Length)
+                            if (!results.ContainsKey(normalizedLabel) && normalizedText.StartsWith(normalizedLabel, StringComparison.Ordinal) && normalizedText.Length > normalizedLabel.Length)
                             {
                                 // Try to extract the value from the remaining text
                                 var rawText = text.Trim();
-                                // Find where the label ends in the raw text. 
+                                // Find where the label ends in the raw text.
                                 // This is tricky with Arabic, so we'll just take the part that isn't the label.
-                                if (rawText.Contains(label.Value))
+                                if (rawText.Contains(label))
                                 {
-                                    var value = rawText.Replace(label.Value, "").Trim(StringNormalization.LabelTrimChars);
+                                    var value = rawText.Replace(label, "").Trim(StringNormalization.LabelTrimChars);
                                     if (!string.IsNullOrEmpty(value))
                                     {
                                         results[normalizedLabel] = value;
@@ -338,14 +338,14 @@ public static class HtmlStructureEngine
         var matches = new List<HtmlNode>();
         foreach (var el in root.SelectNodes(".//*") ?? Enumerable.Empty<HtmlNode>())
         {
-            if (NormalizeLabelRaw(OwnText(el)) == target)
+            if (string.Equals(NormalizeLabelRaw(OwnText(el)), target, StringComparison.Ordinal))
             {
                 matches.Add(el);
             }
             else
             {
                 var fullText = NormalizeLabelRaw(GetText(el));
-                if (fullText == target && !el.ChildNodes.Any(c => c.NodeType == HtmlNodeType.Element))
+                if (string.Equals(fullText, target, StringComparison.Ordinal) && !el.ChildNodes.Any(c => c.NodeType == HtmlNodeType.Element))
                 {
                     matches.Add(el);
                 }
@@ -381,10 +381,10 @@ public static class HtmlStructureEngine
             }
         }
 
-        if (labelEl.Name == "td")
+        if (string.Equals(labelEl.Name, "td", StringComparison.Ordinal))
         {
             var nextTd = NextSiblingElement(labelEl);
-            while (nextTd is not null && nextTd.Name != "td")
+            while (nextTd is not null && !string.Equals(nextTd.Name, "td", StringComparison.Ordinal))
             {
                 nextTd = NextSiblingElement(nextTd);
             }
@@ -413,7 +413,7 @@ public static class HtmlStructureEngine
 
             var parentText = GetText(parent);
             var labelText = GetText(labelEl);
-            if (parentText.StartsWith(labelText, StringComparison.Ordinal) && parentText != labelText)
+            if (parentText.StartsWith(labelText, StringComparison.Ordinal) && !string.Equals(parentText, labelText, StringComparison.Ordinal))
             {
                 var remainder = NormalizeRaw(parentText[labelText.Length..].TrimStart(StringNormalization.LabelTrimChars));
                 if (!string.IsNullOrEmpty(remainder))
@@ -438,7 +438,7 @@ public static class HtmlStructureEngine
                         continue;
                     }
                     var text = GetText(child);
-                    if (!string.IsNullOrEmpty(text) && NormalizeLabelRaw(text) != NormalizeLabelRaw(labelText))
+                    if (!string.IsNullOrEmpty(text) && !string.Equals(NormalizeLabelRaw(text), NormalizeLabelRaw(labelText), StringComparison.Ordinal))
                     {
                         return (text, "grandparent_sibling_cell");
                     }
@@ -452,7 +452,7 @@ public static class HtmlStructureEngine
     /// <summary>Mirrors label_driven_extract: resolves every known label to a value via WalkToValue.</summary>
     public static Dictionary<string, string> LabelDrivenExtract(HtmlNode root, IReadOnlyList<string> knownLabels)
     {
-        var results = new Dictionary<string, string>();
+        var results = new Dictionary<string, string>(StringComparer.Ordinal);
         foreach (var label in knownLabels)
         {
             var els = FindLabelElements(root, PlainString.From(label));
@@ -478,7 +478,7 @@ public static class HtmlStructureEngine
     // Attachment extraction
     // -----------------------------------------------------------------
 
-    private static readonly Regex FilenameExtRegex = new(@"\.([A-Za-z0-9]{2,5})$", RegexOptions.Compiled);
+    private static readonly Regex FilenameExtRegex = new(@"\.(?<ext>[A-Za-z0-9]{2,5})$", RegexOptions.Compiled, TimeSpan.FromSeconds(1));
 
     /// <summary>
     /// Scans every &lt;a&gt; tag on the page and recognizes an attachment link via any of
@@ -489,7 +489,7 @@ public static class HtmlStructureEngine
     public static List<AttachmentCandidate> ExtractAttachments(HtmlNode root, ParseProfile profile, SelectorMap selectors)
     {
         var attachments = new List<AttachmentCandidate>();
-        var seenKeys = new HashSet<string>();
+        var seenKeys = new HashSet<string>(StringComparer.Ordinal);
 
         foreach (var link in root.SelectNodes(".//a") ?? Enumerable.Empty<HtmlNode>())
         {
@@ -552,20 +552,19 @@ public static class HtmlStructureEngine
         var m = FilenameExtRegex.Match(filename);
         if (m.Success)
         {
-            extFromName = m.Groups[1].Value.ToLowerInvariant();
+            extFromName = m.Groups["ext"].Value.ToLowerInvariant();
         }
 
         var extension = fileType ?? extBadge ?? extFromName;
-        if (string.IsNullOrEmpty(extension)
-            || !FileExtension.TryFrom(PlainString.From(extension), out var parsedExt)
-            || !profile.KnownFileExtensions.Contains(parsedExt))
+        // Not actually a downloadable-file link (e.g. a plain text link) - unless a
+        // data-file-type/ext badge explicitly said so, skip it.
+        if ((string.IsNullOrEmpty(extension)
+                || !FileExtension.TryFrom(PlainString.From(extension), out var parsedExt)
+                || !profile.KnownFileExtensions.Contains(parsedExt))
+            && string.IsNullOrEmpty(fileType)
+            && string.IsNullOrEmpty(extBadge))
         {
-            // Not actually a downloadable-file link (e.g. a plain text link) - unless a
-            // data-file-type/ext badge explicitly said so, skip it.
-            if (string.IsNullOrEmpty(fileType) && string.IsNullOrEmpty(extBadge))
-            {
-                return null;
-            }
+            return null;
         }
 
         string? sizeText = null;
@@ -595,7 +594,7 @@ public static class HtmlStructureEngine
         var current = node.ParentNode;
         while (current is not null)
         {
-            if (current.Name == "li")
+            if (string.Equals(current.Name, "li", StringComparison.Ordinal))
             {
                 var cls = current.GetAttributeValue("class", string.Empty);
                 if (cls.Split(' ', StringSplitOptions.RemoveEmptyEntries).Any(c => c.Contains(classSubstring, StringComparison.OrdinalIgnoreCase)))
@@ -613,7 +612,7 @@ public static class HtmlStructureEngine
         var current = node.ParentNode;
         while (current is not null)
         {
-            if (current.Name == "li")
+            if (string.Equals(current.Name, "li", StringComparison.Ordinal))
             {
                 return current;
             }

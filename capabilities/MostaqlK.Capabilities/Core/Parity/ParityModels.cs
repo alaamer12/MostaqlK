@@ -383,7 +383,7 @@ internal sealed class ParityTaxonomyJsonConverter : JsonConverter<ParityTaxonomy
 
         foreach (ParityTaxonomySeries series in value.Series)
         {
-            if (series.Group.Value == FlatValuesGroup)
+            if (string.Equals(series.Group.Value, FlatValuesGroup, StringComparison.Ordinal))
             {
                 // Flat status maps write their buckets as direct properties.
                 foreach (KeyValuePair<NonEmptyString, NonNegativeLong> pair in series.Counts)

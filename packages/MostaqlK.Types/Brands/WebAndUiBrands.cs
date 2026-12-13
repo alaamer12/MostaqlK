@@ -1,4 +1,4 @@
-using System.Text.Json;
+﻿using System.Text.Json;
 using System.Text.Json.Serialization;
 using System.Text.RegularExpressions;
 using MostaqlK.Types.Primitives;
@@ -37,7 +37,7 @@ public readonly record struct HttpUrl
     {
         if (!BrandCreationHelper.TryParseTrimmedNonEmpty(input, out NonEmptyString nonEmpty)
             || !Uri.TryCreate(nonEmpty.Value, UriKind.Absolute, out Uri? uri)
-            || (uri.Scheme != Uri.UriSchemeHttp && uri.Scheme != Uri.UriSchemeHttps))
+            || (!string.Equals(uri.Scheme, Uri.UriSchemeHttp, StringComparison.Ordinal) && !string.Equals(uri.Scheme, Uri.UriSchemeHttps, StringComparison.Ordinal)))
         {
             url = default;
             return false;
@@ -218,7 +218,7 @@ public sealed class RatingScoreJsonConverter : JsonConverter<RatingScore>
 [JsonConverter(typeof(FileExtensionJsonConverter))]
 public readonly partial record struct FileExtension
 {
-    [GeneratedRegex(@"^[a-z0-9][a-z0-9-]*$", RegexOptions.CultureInvariant)]
+    [GeneratedRegex(@"^[a-z0-9][a-z0-9-]*$", RegexOptions.CultureInvariant, 1000)]
     private static partial Regex Pattern();
 
     private static readonly NonEmptyString BrandLabel = NonEmptyString.From(PlainString.From("file extension"));
@@ -276,7 +276,7 @@ public sealed class FileExtensionJsonConverter : CanonicalBrandJsonConverter<Fil
 [JsonConverter(typeof(HexColorJsonConverter))]
 public readonly partial record struct HexColor
 {
-    [GeneratedRegex(@"^#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})$", RegexOptions.CultureInvariant)]
+    [GeneratedRegex(@"^#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})$", RegexOptions.CultureInvariant, 1000)]
     private static partial Regex Pattern();
 
     private static readonly NonEmptyString BrandLabel = NonEmptyString.From(PlainString.From("hex color"));
@@ -334,7 +334,7 @@ public sealed class HexColorJsonConverter : CanonicalBrandJsonConverter<HexColor
 [JsonConverter(typeof(DomainNameJsonConverter))]
 public readonly partial record struct DomainName
 {
-    [GeneratedRegex(@"^[a-z0-9-]+(?:\.[a-z0-9-]+)*$", RegexOptions.CultureInvariant)]
+    [GeneratedRegex(@"^[a-z0-9-]+(?:\.[a-z0-9-]+)*$", RegexOptions.CultureInvariant, 1000)]
     private static partial Regex Pattern();
 
     private static readonly NonEmptyString BrandLabel = NonEmptyString.From(PlainString.From("domain name"));

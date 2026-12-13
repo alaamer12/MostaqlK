@@ -1,0 +1,599 @@
+#nullable enable
+const MostaqlK.Core.Conventions.Placeholder.Unknown = "—" -> string!
+const MostaqlK.Core.Diagnostics.NativeExceptionPolicy.ClrManagedException = 3762504530 -> uint
+const MostaqlK.Core.Diagnostics.NativeExceptionPolicy.DxgiErrorDeviceRemoved = 2289696773 -> uint
+const MostaqlK.Core.Diagnostics.NativeExceptionPolicy.StatusAccessViolation = 3221225477 -> uint
+const MostaqlK.Core.Diagnostics.NativeExceptionPolicy.StatusStackBufferOverrun = 3221226505 -> uint
+const MostaqlK.Core.Diagnostics.NativeExceptionPolicy.StatusStowedException = 3221226107 -> uint
+const MostaqlK.Core.Navigation.AppRouteNames.ProfilePageName = "ProfilePage" -> string!
+const MostaqlK.Core.Platform.ChannelIdentity.BaseAppName = "MostaqlK" -> string!
+const MostaqlK.Core.Platform.ChannelIdentity.TestDataRootVariable = "MOSTAQLK_TEST_DATA_ROOT" -> string!
+const MostaqlK.Core.Platform.ChannelIdentity.ToastActivatorClsid = "6A6D9142-4F91-4C6A-9C7B-6B6A6E5D9A11" -> string!
+MostaqlK.Core.Authority.AuthorityEnvelope<TSignal>
+MostaqlK.Core.Authority.AuthorityEnvelope<TSignal>.AuthorityEnvelope() -> void
+MostaqlK.Core.Authority.AuthorityEnvelope<TSignal>.AuthorityEnvelope(MostaqlK.Types.Primitives.NonNegativeLong Sequence, MostaqlK.Types.Brands.UtcTimestamp IssuedAtUtc, TSignal Signal) -> void
+MostaqlK.Core.Authority.AuthorityEnvelope<TSignal>.Deconstruct(out MostaqlK.Types.Primitives.NonNegativeLong Sequence, out MostaqlK.Types.Brands.UtcTimestamp IssuedAtUtc, out TSignal Signal) -> void
+MostaqlK.Core.Authority.AuthorityEnvelope<TSignal>.Equals(MostaqlK.Core.Authority.AuthorityEnvelope<TSignal> other) -> bool
+MostaqlK.Core.Authority.AuthorityEnvelope<TSignal>.IssuedAtUtc.get -> MostaqlK.Types.Brands.UtcTimestamp
+MostaqlK.Core.Authority.AuthorityEnvelope<TSignal>.IssuedAtUtc.init -> void
+MostaqlK.Core.Authority.AuthorityEnvelope<TSignal>.Sequence.get -> MostaqlK.Types.Primitives.NonNegativeLong
+MostaqlK.Core.Authority.AuthorityEnvelope<TSignal>.Sequence.init -> void
+MostaqlK.Core.Authority.AuthorityEnvelope<TSignal>.Signal.get -> TSignal
+MostaqlK.Core.Authority.AuthorityEnvelope<TSignal>.Signal.init -> void
+MostaqlK.Core.Authority.FeatureFlagOverridden
+MostaqlK.Core.Authority.FeatureFlagOverridden.Deconstruct(out MostaqlK.Types.Brands.FeatureFlagKey Flag, out MostaqlK.Types.Primitives.PlainBool IsEnabled) -> void
+MostaqlK.Core.Authority.FeatureFlagOverridden.Equals(MostaqlK.Core.Authority.FeatureFlagOverridden other) -> bool
+MostaqlK.Core.Authority.FeatureFlagOverridden.FeatureFlagOverridden() -> void
+MostaqlK.Core.Authority.FeatureFlagOverridden.FeatureFlagOverridden(MostaqlK.Types.Brands.FeatureFlagKey Flag, MostaqlK.Types.Primitives.PlainBool IsEnabled) -> void
+MostaqlK.Core.Authority.FeatureFlagOverridden.Flag.get -> MostaqlK.Types.Brands.FeatureFlagKey
+MostaqlK.Core.Authority.FeatureFlagOverridden.Flag.init -> void
+MostaqlK.Core.Authority.FeatureFlagOverridden.IsEnabled.get -> MostaqlK.Types.Primitives.PlainBool
+MostaqlK.Core.Authority.FeatureFlagOverridden.IsEnabled.init -> void
+MostaqlK.Core.Authority.IAuthorityBus
+MostaqlK.Core.Authority.IAuthorityBus.Publish<TSignal>(TSignal signal) -> void
+MostaqlK.Core.Authority.IAuthorityBus.Subscribe<TSignal>(System.Action<MostaqlK.Core.Authority.AuthorityEnvelope<TSignal>>! handler) -> System.IDisposable!
+MostaqlK.Core.Authority.IAuthoritySignal
+MostaqlK.Core.Authority.NotificationPolicyChanged
+MostaqlK.Core.Authority.NotificationPolicyChanged.Deconstruct(out MostaqlK.Types.Brands.SourceId? Source, out MostaqlK.Types.Primitives.PlainBool IsMuted) -> void
+MostaqlK.Core.Authority.NotificationPolicyChanged.Equals(MostaqlK.Core.Authority.NotificationPolicyChanged other) -> bool
+MostaqlK.Core.Authority.NotificationPolicyChanged.IsMuted.get -> MostaqlK.Types.Primitives.PlainBool
+MostaqlK.Core.Authority.NotificationPolicyChanged.IsMuted.init -> void
+MostaqlK.Core.Authority.NotificationPolicyChanged.NotificationPolicyChanged() -> void
+MostaqlK.Core.Authority.NotificationPolicyChanged.NotificationPolicyChanged(MostaqlK.Types.Brands.SourceId? Source, MostaqlK.Types.Primitives.PlainBool IsMuted) -> void
+MostaqlK.Core.Authority.NotificationPolicyChanged.Source.get -> MostaqlK.Types.Brands.SourceId?
+MostaqlK.Core.Authority.NotificationPolicyChanged.Source.init -> void
+MostaqlK.Core.Authority.SessionCookiesInvalidated
+MostaqlK.Core.Authority.SessionCookiesInvalidated.Deconstruct(out MostaqlK.Types.Brands.SourceId Source) -> void
+MostaqlK.Core.Authority.SessionCookiesInvalidated.Equals(MostaqlK.Core.Authority.SessionCookiesInvalidated other) -> bool
+MostaqlK.Core.Authority.SessionCookiesInvalidated.SessionCookiesInvalidated() -> void
+MostaqlK.Core.Authority.SessionCookiesInvalidated.SessionCookiesInvalidated(MostaqlK.Types.Brands.SourceId Source) -> void
+MostaqlK.Core.Authority.SessionCookiesInvalidated.Source.get -> MostaqlK.Types.Brands.SourceId
+MostaqlK.Core.Authority.SessionCookiesInvalidated.Source.init -> void
+MostaqlK.Core.Authority.SourceEnablementChanged
+MostaqlK.Core.Authority.SourceEnablementChanged.Deconstruct(out MostaqlK.Types.Brands.SourceId Source, out MostaqlK.Types.Primitives.PlainBool IsEnabled) -> void
+MostaqlK.Core.Authority.SourceEnablementChanged.Equals(MostaqlK.Core.Authority.SourceEnablementChanged other) -> bool
+MostaqlK.Core.Authority.SourceEnablementChanged.IsEnabled.get -> MostaqlK.Types.Primitives.PlainBool
+MostaqlK.Core.Authority.SourceEnablementChanged.IsEnabled.init -> void
+MostaqlK.Core.Authority.SourceEnablementChanged.Source.get -> MostaqlK.Types.Brands.SourceId
+MostaqlK.Core.Authority.SourceEnablementChanged.Source.init -> void
+MostaqlK.Core.Authority.SourceEnablementChanged.SourceEnablementChanged() -> void
+MostaqlK.Core.Authority.SourceEnablementChanged.SourceEnablementChanged(MostaqlK.Types.Brands.SourceId Source, MostaqlK.Types.Primitives.PlainBool IsEnabled) -> void
+MostaqlK.Core.Conventions.Placeholder
+MostaqlK.Core.Conventions.Presence
+MostaqlK.Core.Debouncer
+MostaqlK.Core.Debouncer.Debouncer(System.TimeSpan delay) -> void
+MostaqlK.Core.Debouncer.Dispose() -> void
+MostaqlK.Core.Debouncer.Schedule(System.Func<System.Threading.CancellationToken, System.Threading.Tasks.Task!>! action) -> void
+MostaqlK.Core.Debouncer.SetDelay(System.TimeSpan delay) -> void
+MostaqlK.Core.Diagnostics.BackgroundCanvasPolicy
+MostaqlK.Core.Diagnostics.BundleExtractPolicy
+MostaqlK.Core.Diagnostics.CrashCauseDigest
+MostaqlK.Core.Diagnostics.CrashCluster
+MostaqlK.Core.Diagnostics.CrashCluster.Count.get -> MostaqlK.Types.Primitives.NonNegativeInt
+MostaqlK.Core.Diagnostics.CrashCluster.CrashCluster() -> void
+MostaqlK.Core.Diagnostics.CrashCluster.CrashCluster(System.Collections.Generic.IReadOnlyList<MostaqlK.Core.Diagnostics.PendingCrashRecord!>! Records, System.Collections.Generic.IReadOnlyDictionary<MostaqlK.Types.Primitives.PlainString, MostaqlK.Types.Primitives.PositiveInt>! ExitCodeHistogram, MostaqlK.Types.Brands.UtcTimestamp WindowStartUtc, MostaqlK.Types.Brands.UtcTimestamp WindowEndUtc, MostaqlK.Types.Primitives.NonNegativeDouble? MinUptimeSeconds, MostaqlK.Types.Primitives.NonNegativeDouble? MaxUptimeSeconds, MostaqlK.Types.Brands.VersionTag? VersionTag) -> void
+MostaqlK.Core.Diagnostics.CrashCluster.Deconstruct(out System.Collections.Generic.IReadOnlyList<MostaqlK.Core.Diagnostics.PendingCrashRecord!>! Records, out System.Collections.Generic.IReadOnlyDictionary<MostaqlK.Types.Primitives.PlainString, MostaqlK.Types.Primitives.PositiveInt>! ExitCodeHistogram, out MostaqlK.Types.Brands.UtcTimestamp WindowStartUtc, out MostaqlK.Types.Brands.UtcTimestamp WindowEndUtc, out MostaqlK.Types.Primitives.NonNegativeDouble? MinUptimeSeconds, out MostaqlK.Types.Primitives.NonNegativeDouble? MaxUptimeSeconds, out MostaqlK.Types.Brands.VersionTag? VersionTag) -> void
+MostaqlK.Core.Diagnostics.CrashCluster.DominantExitCode.get -> MostaqlK.Types.Primitives.PlainString
+MostaqlK.Core.Diagnostics.CrashCluster.Equals(MostaqlK.Core.Diagnostics.CrashCluster other) -> bool
+MostaqlK.Core.Diagnostics.CrashCluster.ExitCodeHistogram.get -> System.Collections.Generic.IReadOnlyDictionary<MostaqlK.Types.Primitives.PlainString, MostaqlK.Types.Primitives.PositiveInt>!
+MostaqlK.Core.Diagnostics.CrashCluster.ExitCodeHistogram.init -> void
+MostaqlK.Core.Diagnostics.CrashCluster.IsLoop.get -> MostaqlK.Types.Primitives.PlainBool
+MostaqlK.Core.Diagnostics.CrashCluster.MaxUptimeSeconds.get -> MostaqlK.Types.Primitives.NonNegativeDouble?
+MostaqlK.Core.Diagnostics.CrashCluster.MaxUptimeSeconds.init -> void
+MostaqlK.Core.Diagnostics.CrashCluster.MinUptimeSeconds.get -> MostaqlK.Types.Primitives.NonNegativeDouble?
+MostaqlK.Core.Diagnostics.CrashCluster.MinUptimeSeconds.init -> void
+MostaqlK.Core.Diagnostics.CrashCluster.Records.get -> System.Collections.Generic.IReadOnlyList<MostaqlK.Core.Diagnostics.PendingCrashRecord!>!
+MostaqlK.Core.Diagnostics.CrashCluster.Records.init -> void
+MostaqlK.Core.Diagnostics.CrashCluster.VersionTag.get -> MostaqlK.Types.Brands.VersionTag?
+MostaqlK.Core.Diagnostics.CrashCluster.VersionTag.init -> void
+MostaqlK.Core.Diagnostics.CrashCluster.WindowEndUtc.get -> MostaqlK.Types.Brands.UtcTimestamp
+MostaqlK.Core.Diagnostics.CrashCluster.WindowEndUtc.init -> void
+MostaqlK.Core.Diagnostics.CrashCluster.WindowStartUtc.get -> MostaqlK.Types.Brands.UtcTimestamp
+MostaqlK.Core.Diagnostics.CrashCluster.WindowStartUtc.init -> void
+MostaqlK.Core.Diagnostics.ExitIntent
+MostaqlK.Core.Diagnostics.FaultSummary
+MostaqlK.Core.Diagnostics.FaultSummary.Checkpoint.get -> MostaqlK.Types.Primitives.NonEmptyString
+MostaqlK.Core.Diagnostics.FaultSummary.Checkpoint.init -> void
+MostaqlK.Core.Diagnostics.FaultSummary.Count.get -> MostaqlK.Types.Primitives.PositiveInt
+MostaqlK.Core.Diagnostics.FaultSummary.Count.init -> void
+MostaqlK.Core.Diagnostics.FaultSummary.Deconstruct(out MostaqlK.Types.Primitives.NonEmptyString Checkpoint, out MostaqlK.Types.Primitives.PlainString ExceptionType, out MostaqlK.Types.Primitives.PlainString Message, out MostaqlK.Types.Primitives.PositiveInt Count) -> void
+MostaqlK.Core.Diagnostics.FaultSummary.Equals(MostaqlK.Core.Diagnostics.FaultSummary other) -> bool
+MostaqlK.Core.Diagnostics.FaultSummary.ExceptionType.get -> MostaqlK.Types.Primitives.PlainString
+MostaqlK.Core.Diagnostics.FaultSummary.ExceptionType.init -> void
+MostaqlK.Core.Diagnostics.FaultSummary.FaultSummary() -> void
+MostaqlK.Core.Diagnostics.FaultSummary.FaultSummary(MostaqlK.Types.Primitives.NonEmptyString Checkpoint, MostaqlK.Types.Primitives.PlainString ExceptionType, MostaqlK.Types.Primitives.PlainString Message, MostaqlK.Types.Primitives.PositiveInt Count) -> void
+MostaqlK.Core.Diagnostics.FaultSummary.Message.get -> MostaqlK.Types.Primitives.PlainString
+MostaqlK.Core.Diagnostics.FaultSummary.Message.init -> void
+MostaqlK.Core.Diagnostics.FinalizerFloodPolicy
+MostaqlK.Core.Diagnostics.FirstChanceStormPolicy
+MostaqlK.Core.Diagnostics.HandledReportDecision
+MostaqlK.Core.Diagnostics.HandledReportDecision.Exempt = 3 -> MostaqlK.Core.Diagnostics.HandledReportDecision
+MostaqlK.Core.Diagnostics.HandledReportDecision.Report = 0 -> MostaqlK.Core.Diagnostics.HandledReportDecision
+MostaqlK.Core.Diagnostics.HandledReportDecision.ReportWithSuppressed = 1 -> MostaqlK.Core.Diagnostics.HandledReportDecision
+MostaqlK.Core.Diagnostics.HandledReportDecision.Suppress = 2 -> MostaqlK.Core.Diagnostics.HandledReportDecision
+MostaqlK.Core.Diagnostics.HandledReportingPolicy
+MostaqlK.Core.Diagnostics.IntakeAction
+MostaqlK.Core.Diagnostics.IntakeAction.DeferBudget = 1 -> MostaqlK.Core.Diagnostics.IntakeAction
+MostaqlK.Core.Diagnostics.IntakeAction.DropDuplicate = 2 -> MostaqlK.Core.Diagnostics.IntakeAction
+MostaqlK.Core.Diagnostics.IntakeAction.DropTooOld = 3 -> MostaqlK.Core.Diagnostics.IntakeAction
+MostaqlK.Core.Diagnostics.IntakeAction.Send = 0 -> MostaqlK.Core.Diagnostics.IntakeAction
+MostaqlK.Core.Diagnostics.NativeCrashIntake
+MostaqlK.Core.Diagnostics.NativeExceptionPolicy
+MostaqlK.Core.Diagnostics.PendingCrashRecord
+MostaqlK.Core.Diagnostics.PendingCrashRecord.DetectedAtUtc.get -> MostaqlK.Types.Brands.UtcTimestamp
+MostaqlK.Core.Diagnostics.PendingCrashRecord.DetectedAtUtc.set -> void
+MostaqlK.Core.Diagnostics.PendingCrashRecord.DumpPath.get -> MostaqlK.Types.Brands.FilePathBrand?
+MostaqlK.Core.Diagnostics.PendingCrashRecord.DumpPath.set -> void
+MostaqlK.Core.Diagnostics.PendingCrashRecord.ExitCode.get -> MostaqlK.Types.Primitives.PlainInt?
+MostaqlK.Core.Diagnostics.PendingCrashRecord.ExitCode.set -> void
+MostaqlK.Core.Diagnostics.PendingCrashRecord.ExitCodeName.get -> MostaqlK.Types.Primitives.PlainString
+MostaqlK.Core.Diagnostics.PendingCrashRecord.ExitCodeName.set -> void
+MostaqlK.Core.Diagnostics.PendingCrashRecord.PendingCrashRecord() -> void
+MostaqlK.Core.Diagnostics.PendingCrashRecord.Pid.get -> MostaqlK.Types.Primitives.NonNegativeInt
+MostaqlK.Core.Diagnostics.PendingCrashRecord.Pid.set -> void
+MostaqlK.Core.Diagnostics.PendingCrashRecord.UptimeSeconds.get -> MostaqlK.Types.Primitives.NonNegativeDouble?
+MostaqlK.Core.Diagnostics.PendingCrashRecord.UptimeSeconds.set -> void
+MostaqlK.Core.Diagnostics.PendingCrashRecord.VersionTag.get -> MostaqlK.Types.Brands.VersionTag?
+MostaqlK.Core.Diagnostics.PendingCrashRecord.VersionTag.set -> void
+MostaqlK.Core.Diagnostics.WatchdogDecision
+MostaqlK.Core.Diagnostics.WatchdogDecision.Relaunch = 0 -> MostaqlK.Core.Diagnostics.WatchdogDecision
+MostaqlK.Core.Diagnostics.WatchdogDecision.StopCleanExit = 1 -> MostaqlK.Core.Diagnostics.WatchdogDecision
+MostaqlK.Core.Diagnostics.WatchdogDecision.StopCrashLoop = 3 -> MostaqlK.Core.Diagnostics.WatchdogDecision
+MostaqlK.Core.Diagnostics.WatchdogDecision.StopSystemShutdown = 2 -> MostaqlK.Core.Diagnostics.WatchdogDecision
+MostaqlK.Core.Diagnostics.WatchdogPolicy
+MostaqlK.Core.DomainError
+MostaqlK.Core.DomainError.<Clone>$() -> MostaqlK.Core.DomainError!
+MostaqlK.Core.DomainError.Cause.get -> System.Exception?
+MostaqlK.Core.DomainError.Cause.init -> void
+MostaqlK.Core.DomainError.Code.get -> MostaqlK.Types.Primitives.NonEmptyString
+MostaqlK.Core.DomainError.Code.init -> void
+MostaqlK.Core.DomainError.Deconstruct(out MostaqlK.Types.Primitives.NonEmptyString Code, out MostaqlK.Types.Primitives.NonEmptyString InternalMessage, out MostaqlK.Types.Primitives.NonEmptyString ExternalMessage, out MostaqlK.Types.Primitives.NonEmptyString? FixMessage, out System.Exception? Cause, out MostaqlK.Types.Brands.HttpStatusCodeValue? HttpStatusCode) -> void
+MostaqlK.Core.DomainError.DomainError(MostaqlK.Types.Primitives.NonEmptyString Code, MostaqlK.Types.Primitives.NonEmptyString InternalMessage, MostaqlK.Types.Primitives.NonEmptyString ExternalMessage, MostaqlK.Types.Primitives.NonEmptyString? FixMessage = null, System.Exception? Cause = null, MostaqlK.Types.Brands.HttpStatusCodeValue? HttpStatusCode = null) -> void
+MostaqlK.Core.DomainError.Equals(MostaqlK.Core.DomainError? other) -> bool
+MostaqlK.Core.DomainError.ExternalMessage.get -> MostaqlK.Types.Primitives.NonEmptyString
+MostaqlK.Core.DomainError.ExternalMessage.init -> void
+MostaqlK.Core.DomainError.FixMessage.get -> MostaqlK.Types.Primitives.NonEmptyString?
+MostaqlK.Core.DomainError.FixMessage.init -> void
+MostaqlK.Core.DomainError.HttpStatusCode.get -> MostaqlK.Types.Brands.HttpStatusCodeValue?
+MostaqlK.Core.DomainError.HttpStatusCode.init -> void
+MostaqlK.Core.DomainError.InternalMessage.get -> MostaqlK.Types.Primitives.NonEmptyString
+MostaqlK.Core.DomainError.InternalMessage.init -> void
+MostaqlK.Core.DomainError.PersistenceDetail(MostaqlK.Types.Primitives.PositiveInt? maxLength = null) -> MostaqlK.Types.Primitives.NonEmptyString
+MostaqlK.Core.ErrorCategoryAttribute
+MostaqlK.Core.ErrorCategoryAttribute.Category.get -> string!
+MostaqlK.Core.ErrorCategoryAttribute.ErrorCategoryAttribute(string! category) -> void
+MostaqlK.Core.ErrorCodeAttribute
+MostaqlK.Core.ErrorCodeAttribute.Code.get -> string!
+MostaqlK.Core.ErrorCodeAttribute.ErrorCodeAttribute(string! code) -> void
+MostaqlK.Core.ErrorCodeRegistry
+MostaqlK.Core.ErrorModuleAttribute
+MostaqlK.Core.ErrorModuleAttribute.ErrorModuleAttribute(string! module) -> void
+MostaqlK.Core.ErrorModuleAttribute.Module.get -> string!
+MostaqlK.Core.ErrorOutcome
+MostaqlK.Core.ErrorOutcome.Handled = 0 -> MostaqlK.Core.ErrorOutcome
+MostaqlK.Core.ErrorOutcome.Ignored = 1 -> MostaqlK.Core.ErrorOutcome
+MostaqlK.Core.ErrorOutcome.Rethrown = 2 -> MostaqlK.Core.ErrorOutcome
+MostaqlK.Core.ErrorOutcomeAttribute
+MostaqlK.Core.ErrorOutcomeAttribute.ErrorOutcomeAttribute(MostaqlK.Core.ErrorOutcome outcome) -> void
+MostaqlK.Core.ErrorOutcomeAttribute.Label.get -> string?
+MostaqlK.Core.ErrorOutcomeAttribute.Label.set -> void
+MostaqlK.Core.ErrorOutcomeAttribute.Outcome.get -> MostaqlK.Core.ErrorOutcome
+MostaqlK.Core.FeatureFlags.FeatureFlagEvaluator
+MostaqlK.Core.FeatureFlags.FeatureFlagEvaluator.FeatureFlagEvaluator(MostaqlK.Core.FeatureFlags.FeatureSurface surface, MostaqlK.Core.Sources.ISettingsRepository? settings = null, System.Collections.Generic.IReadOnlyDictionary<MostaqlK.Types.Brands.FeatureFlagKey, MostaqlK.Types.Primitives.PlainBool>? runtimeOverrides = null, System.Func<MostaqlK.Types.Primitives.NonEmptyString, MostaqlK.Types.Primitives.PlainString?>? readEnv = null) -> void
+MostaqlK.Core.FeatureFlags.FeatureFlagEvaluator.IsEnabled(MostaqlK.Types.Brands.FeatureFlagKey flagKey) -> MostaqlK.Types.Primitives.PlainBool
+MostaqlK.Core.FeatureFlags.FeatureFlagEvaluator.Surface.get -> MostaqlK.Core.FeatureFlags.FeatureSurface
+MostaqlK.Core.FeatureFlags.FeatureFlags
+MostaqlK.Core.FeatureFlags.FeatureSurface
+MostaqlK.Core.FeatureFlags.FeatureSurface.AdminWeb = 2 -> MostaqlK.Core.FeatureFlags.FeatureSurface
+MostaqlK.Core.FeatureFlags.FeatureSurface.MauiAndroid = 1 -> MostaqlK.Core.FeatureFlags.FeatureSurface
+MostaqlK.Core.FeatureFlags.FeatureSurface.MauiDesktop = 0 -> MostaqlK.Core.FeatureFlags.FeatureSurface
+MostaqlK.Core.FeatureFlags.IFeatureFlagEvaluator
+MostaqlK.Core.FeatureFlags.IFeatureFlagEvaluator.IsEnabled(MostaqlK.Types.Brands.FeatureFlagKey flagKey) -> MostaqlK.Types.Primitives.PlainBool
+MostaqlK.Core.FeatureFlags.IFeatureFlagEvaluator.Surface.get -> MostaqlK.Core.FeatureFlags.FeatureSurface
+MostaqlK.Core.Languages.BuiltInLanguagePacks
+MostaqlK.Core.Languages.DurationUnitScale
+MostaqlK.Core.Languages.DurationUnitScale.ConvertToDays(MostaqlK.Types.Primitives.PositiveDecimal amount) -> MostaqlK.Types.Primitives.PositiveInt
+MostaqlK.Core.Languages.DurationUnitScale.Deconstruct(out MostaqlK.Types.Primitives.PositiveDecimal Multiplier, out MostaqlK.Types.Primitives.PositiveDecimal Divisor, out MostaqlK.Types.Primitives.PlainBool RoundCeiling) -> void
+MostaqlK.Core.Languages.DurationUnitScale.Divisor.get -> MostaqlK.Types.Primitives.PositiveDecimal
+MostaqlK.Core.Languages.DurationUnitScale.Divisor.init -> void
+MostaqlK.Core.Languages.DurationUnitScale.DurationUnitScale() -> void
+MostaqlK.Core.Languages.DurationUnitScale.DurationUnitScale(MostaqlK.Types.Primitives.PositiveDecimal Multiplier, MostaqlK.Types.Primitives.PositiveDecimal Divisor, MostaqlK.Types.Primitives.PlainBool RoundCeiling) -> void
+MostaqlK.Core.Languages.DurationUnitScale.Equals(MostaqlK.Core.Languages.DurationUnitScale other) -> bool
+MostaqlK.Core.Languages.DurationUnitScale.Multiplier.get -> MostaqlK.Types.Primitives.PositiveDecimal
+MostaqlK.Core.Languages.DurationUnitScale.Multiplier.init -> void
+MostaqlK.Core.Languages.DurationUnitScale.RoundCeiling.get -> MostaqlK.Types.Primitives.PlainBool
+MostaqlK.Core.Languages.DurationUnitScale.RoundCeiling.init -> void
+MostaqlK.Core.Languages.ILanguagePack
+MostaqlK.Core.Languages.ILanguagePack.CharacterReplacements.get -> System.Collections.Generic.IReadOnlyDictionary<char, MostaqlK.Types.Primitives.PlainString>!
+MostaqlK.Core.Languages.ILanguagePack.CurrencyTokens.get -> System.Collections.Generic.IReadOnlyDictionary<MostaqlK.Types.Primitives.NonEmptyString, MostaqlK.Types.Brands.CurrencyIso>!
+MostaqlK.Core.Languages.ILanguagePack.DurationUnitScales.get -> System.Collections.Generic.IReadOnlyDictionary<MostaqlK.Types.Primitives.NonEmptyString, MostaqlK.Core.Languages.DurationUnitScale>!
+MostaqlK.Core.Languages.ILanguagePack.DurationWordDays.get -> System.Collections.Generic.IReadOnlyDictionary<MostaqlK.Types.Primitives.NonEmptyString, MostaqlK.Core.Languages.LexicalNumericRule>!
+MostaqlK.Core.Languages.ILanguagePack.Labels.get -> System.Collections.Generic.IReadOnlyDictionary<MostaqlK.Types.Brands.LabelKey, MostaqlK.Types.Primitives.NonEmptyString>!
+MostaqlK.Core.Languages.ILanguagePack.ParentOverride.get -> MostaqlK.Types.Brands.LanguageTag?
+MostaqlK.Core.Languages.ILanguagePack.ProposalWordCounts.get -> System.Collections.Generic.IReadOnlyDictionary<MostaqlK.Types.Primitives.NonEmptyString, MostaqlK.Core.Languages.LexicalNumericRule>!
+MostaqlK.Core.Languages.ILanguagePack.StripCharacters.get -> System.Collections.Generic.IReadOnlySet<char>!
+MostaqlK.Core.Languages.ILanguagePack.Tag.get -> MostaqlK.Types.Brands.LanguageTag
+MostaqlK.Core.Languages.ILanguagePack.Vocabularies.get -> System.Collections.Generic.IReadOnlyDictionary<MostaqlK.Core.Languages.VocabularyCategory, System.Collections.Generic.IReadOnlyList<MostaqlK.Types.Primitives.NonEmptyString>!>!
+MostaqlK.Core.Languages.LanguageDictionaryService
+MostaqlK.Core.Languages.LanguageDictionaryService.IsBenignUppercaseToken(MostaqlK.Types.Primitives.PlainString token, MostaqlK.Types.Brands.LanguageTag language) -> MostaqlK.Types.Primitives.PlainBool
+MostaqlK.Core.Languages.LanguageDictionaryService.LanguageDictionaryService(System.Collections.Generic.IEnumerable<MostaqlK.Core.Languages.ILanguagePack!>! packs) -> void
+MostaqlK.Core.Languages.LanguageDictionaryService.MatchesVocabulary(MostaqlK.Types.Primitives.PlainString raw, MostaqlK.Core.Languages.VocabularyCategory category, MostaqlK.Types.Brands.LanguageTag language, MostaqlK.Types.Primitives.PlainBool exactMatch = default(MostaqlK.Types.Primitives.PlainBool)) -> MostaqlK.Types.Primitives.PlainBool
+MostaqlK.Core.Languages.LanguageDictionaryService.NormalizeText(MostaqlK.Types.Primitives.PlainString raw, MostaqlK.Types.Brands.LanguageTag language) -> MostaqlK.Types.Primitives.PlainString
+MostaqlK.Core.Languages.LanguageDictionaryService.ResolveDurationUnitScale(MostaqlK.Types.Primitives.PlainString raw, MostaqlK.Types.Brands.LanguageTag language) -> MostaqlK.Core.Languages.DurationUnitScale
+MostaqlK.Core.Languages.LanguageDictionaryService.ResolveFallbackChain(MostaqlK.Types.Brands.LanguageTag tag) -> System.Collections.Generic.IReadOnlyList<MostaqlK.Types.Brands.LanguageTag>!
+MostaqlK.Core.Languages.LanguageDictionaryService.ResolveLabel(MostaqlK.Types.Brands.LabelKey key, MostaqlK.Types.Brands.LanguageTag language) -> MostaqlK.Types.Primitives.PlainString
+MostaqlK.Core.Languages.LanguageDictionaryService.TryResolveCurrency(MostaqlK.Types.Primitives.PlainString raw, MostaqlK.Types.Brands.LanguageTag language, out MostaqlK.Types.Brands.CurrencyIso? currency, out MostaqlK.Types.Primitives.PlainBool hasUnrecognizedToken, out MostaqlK.Types.Primitives.PlainBool hasContradictoryCurrencies) -> MostaqlK.Types.Primitives.PlainBool
+MostaqlK.Core.Languages.LanguageDictionaryService.TryResolveDurationWordDays(MostaqlK.Types.Primitives.PlainString raw, MostaqlK.Types.Brands.LanguageTag language) -> MostaqlK.Types.Primitives.NonNegativeInt?
+MostaqlK.Core.Languages.LanguageDictionaryService.TryResolveProposalWordCount(MostaqlK.Types.Primitives.PlainString raw, MostaqlK.Types.Brands.LanguageTag language) -> MostaqlK.Types.Primitives.NonNegativeInt?
+MostaqlK.Core.Languages.LanguageDictionaryService.WithPacks(params MostaqlK.Core.Languages.ILanguagePack![]! packs) -> MostaqlK.Core.Languages.LanguageDictionaryService!
+MostaqlK.Core.Languages.LanguageDictionaryService.WithPacks(System.Collections.Generic.IEnumerable<MostaqlK.Core.Languages.ILanguagePack!>! packs) -> MostaqlK.Core.Languages.LanguageDictionaryService!
+MostaqlK.Core.Languages.LanguagePack
+MostaqlK.Core.Languages.LanguagePack.CharacterReplacements.get -> System.Collections.Generic.IReadOnlyDictionary<char, MostaqlK.Types.Primitives.PlainString>!
+MostaqlK.Core.Languages.LanguagePack.CurrencyTokens.get -> System.Collections.Generic.IReadOnlyDictionary<MostaqlK.Types.Primitives.NonEmptyString, MostaqlK.Types.Brands.CurrencyIso>!
+MostaqlK.Core.Languages.LanguagePack.DurationUnitScales.get -> System.Collections.Generic.IReadOnlyDictionary<MostaqlK.Types.Primitives.NonEmptyString, MostaqlK.Core.Languages.DurationUnitScale>!
+MostaqlK.Core.Languages.LanguagePack.DurationWordDays.get -> System.Collections.Generic.IReadOnlyDictionary<MostaqlK.Types.Primitives.NonEmptyString, MostaqlK.Core.Languages.LexicalNumericRule>!
+MostaqlK.Core.Languages.LanguagePack.Labels.get -> System.Collections.Generic.IReadOnlyDictionary<MostaqlK.Types.Brands.LabelKey, MostaqlK.Types.Primitives.NonEmptyString>!
+MostaqlK.Core.Languages.LanguagePack.LanguagePack(MostaqlK.Types.Brands.LanguageTag tag, MostaqlK.Types.Brands.LanguageTag? parentOverride = null, System.Collections.Generic.IReadOnlyDictionary<char, MostaqlK.Types.Primitives.PlainString>? characterReplacements = null, System.Collections.Generic.IReadOnlySet<char>? stripCharacters = null, System.Collections.Generic.IReadOnlyDictionary<MostaqlK.Core.Languages.VocabularyCategory, System.Collections.Generic.IReadOnlyList<MostaqlK.Types.Primitives.NonEmptyString>!>? vocabularies = null, System.Collections.Generic.IReadOnlyDictionary<MostaqlK.Types.Primitives.NonEmptyString, MostaqlK.Types.Brands.CurrencyIso>? currencyTokens = null, System.Collections.Generic.IReadOnlyDictionary<MostaqlK.Types.Brands.LabelKey, MostaqlK.Types.Primitives.NonEmptyString>? labels = null, System.Collections.Generic.IReadOnlyDictionary<MostaqlK.Types.Primitives.NonEmptyString, MostaqlK.Core.Languages.LexicalNumericRule>? proposalWordCounts = null, System.Collections.Generic.IReadOnlyDictionary<MostaqlK.Types.Primitives.NonEmptyString, MostaqlK.Core.Languages.LexicalNumericRule>? durationWordDays = null, System.Collections.Generic.IReadOnlyDictionary<MostaqlK.Types.Primitives.NonEmptyString, MostaqlK.Core.Languages.DurationUnitScale>? durationUnitScales = null) -> void
+MostaqlK.Core.Languages.LanguagePack.ParentOverride.get -> MostaqlK.Types.Brands.LanguageTag?
+MostaqlK.Core.Languages.LanguagePack.ProposalWordCounts.get -> System.Collections.Generic.IReadOnlyDictionary<MostaqlK.Types.Primitives.NonEmptyString, MostaqlK.Core.Languages.LexicalNumericRule>!
+MostaqlK.Core.Languages.LanguagePack.StripCharacters.get -> System.Collections.Generic.IReadOnlySet<char>!
+MostaqlK.Core.Languages.LanguagePack.Tag.get -> MostaqlK.Types.Brands.LanguageTag
+MostaqlK.Core.Languages.LanguagePack.Vocabularies.get -> System.Collections.Generic.IReadOnlyDictionary<MostaqlK.Core.Languages.VocabularyCategory, System.Collections.Generic.IReadOnlyList<MostaqlK.Types.Primitives.NonEmptyString>!>!
+MostaqlK.Core.Languages.LexicalNumericRule
+MostaqlK.Core.Languages.LexicalNumericRule.Deconstruct(out MostaqlK.Types.Primitives.NonNegativeInt Value, out MostaqlK.Types.Primitives.PlainBool WholeTextOnly) -> void
+MostaqlK.Core.Languages.LexicalNumericRule.Equals(MostaqlK.Core.Languages.LexicalNumericRule other) -> bool
+MostaqlK.Core.Languages.LexicalNumericRule.LexicalNumericRule() -> void
+MostaqlK.Core.Languages.LexicalNumericRule.LexicalNumericRule(MostaqlK.Types.Primitives.NonNegativeInt Value, MostaqlK.Types.Primitives.PlainBool WholeTextOnly = default(MostaqlK.Types.Primitives.PlainBool)) -> void
+MostaqlK.Core.Languages.LexicalNumericRule.Value.get -> MostaqlK.Types.Primitives.NonNegativeInt
+MostaqlK.Core.Languages.LexicalNumericRule.Value.init -> void
+MostaqlK.Core.Languages.LexicalNumericRule.WholeTextOnly.get -> MostaqlK.Types.Primitives.PlainBool
+MostaqlK.Core.Languages.LexicalNumericRule.WholeTextOnly.init -> void
+MostaqlK.Core.Languages.VocabularyCategory
+MostaqlK.Core.Languages.VocabularyCategory.BenignUppercaseToken = 8 -> MostaqlK.Core.Languages.VocabularyCategory
+MostaqlK.Core.Languages.VocabularyCategory.CompletionPlaceholder = 6 -> MostaqlK.Core.Languages.VocabularyCategory
+MostaqlK.Core.Languages.VocabularyCategory.HourlyMarker = 1 -> MostaqlK.Core.Languages.VocabularyCategory
+MostaqlK.Core.Languages.VocabularyCategory.MonthlyMarker = 2 -> MostaqlK.Core.Languages.VocabularyCategory
+MostaqlK.Core.Languages.VocabularyCategory.OpenRangeMarker = 9 -> MostaqlK.Core.Languages.VocabularyCategory
+MostaqlK.Core.Languages.VocabularyCategory.QualitativeBudget = 0 -> MostaqlK.Core.Languages.VocabularyCategory
+MostaqlK.Core.Languages.VocabularyCategory.QualitativeCompletion = 7 -> MostaqlK.Core.Languages.VocabularyCategory
+MostaqlK.Core.Languages.VocabularyCategory.QualitativeProposal = 5 -> MostaqlK.Core.Languages.VocabularyCategory
+MostaqlK.Core.Languages.VocabularyCategory.RecurringMarker = 3 -> MostaqlK.Core.Languages.VocabularyCategory
+MostaqlK.Core.Languages.VocabularyCategory.ZeroProposalMarker = 4 -> MostaqlK.Core.Languages.VocabularyCategory
+MostaqlK.Core.Layers.AmbiguousLayerException
+MostaqlK.Core.Layers.AmbiguousLayerException.AmbiguousLayerException(MostaqlK.Types.Primitives.NonEmptyString seamId, System.Collections.Generic.IReadOnlyList<MostaqlK.Core.Layers.LayerKey!>! matchingKeys) -> void
+MostaqlK.Core.Layers.ChannelLayer
+MostaqlK.Core.Layers.DuplicateLayerException
+MostaqlK.Core.Layers.DuplicateLayerException.DuplicateLayerException(MostaqlK.Types.Primitives.NonEmptyString seamId, MostaqlK.Core.Layers.LayerKey! key) -> void
+MostaqlK.Core.Layers.LayerAxis
+MostaqlK.Core.Layers.LayerAxis.Channel = 1 -> MostaqlK.Core.Layers.LayerAxis
+MostaqlK.Core.Layers.LayerAxis.Source = 0 -> MostaqlK.Core.Layers.LayerAxis
+MostaqlK.Core.Layers.LayerContext
+MostaqlK.Core.Layers.LayerCoordinate
+MostaqlK.Core.Layers.LayerCoordinate.<Clone>$() -> MostaqlK.Core.Layers.LayerCoordinate!
+MostaqlK.Core.Layers.LayerCoordinate.Axis.get -> MostaqlK.Core.Layers.LayerAxis
+MostaqlK.Core.Layers.LayerCoordinate.Axis.init -> void
+MostaqlK.Core.Layers.LayerCoordinate.Deconstruct(out MostaqlK.Core.Layers.LayerAxis Axis, out MostaqlK.Types.Primitives.NonEmptyString Value) -> void
+MostaqlK.Core.Layers.LayerCoordinate.Equals(MostaqlK.Core.Layers.LayerCoordinate? other) -> bool
+MostaqlK.Core.Layers.LayerCoordinate.LayerCoordinate(MostaqlK.Core.Layers.LayerAxis Axis, MostaqlK.Types.Primitives.NonEmptyString Value) -> void
+MostaqlK.Core.Layers.LayerCoordinate.Value.get -> MostaqlK.Types.Primitives.NonEmptyString
+MostaqlK.Core.Layers.LayerCoordinate.Value.init -> void
+MostaqlK.Core.Layers.LayerException
+MostaqlK.Core.Layers.LayerException.LayerException(MostaqlK.Types.Primitives.NonEmptyString message) -> void
+MostaqlK.Core.Layers.LayerKey
+MostaqlK.Core.Layers.LayerKey.Coordinates.get -> System.Collections.Generic.IReadOnlyList<MostaqlK.Core.Layers.LayerCoordinate!>!
+MostaqlK.Core.Layers.LayerKey.Equals(MostaqlK.Core.Layers.LayerKey? other) -> bool
+MostaqlK.Core.Layers.LayerKey.LayerKey(params MostaqlK.Core.Layers.LayerCoordinate![]! coordinates) -> void
+MostaqlK.Core.Layers.LayerKey.Matches(System.Collections.Generic.IReadOnlyDictionary<MostaqlK.Core.Layers.LayerAxis, MostaqlK.Types.Primitives.NonEmptyString>! context) -> MostaqlK.Types.Primitives.PlainBool
+MostaqlK.Core.Layers.LayerKey.Specificity.get -> MostaqlK.Types.Primitives.NonNegativeInt
+MostaqlK.Core.Layers.LayerRegistration<T>
+MostaqlK.Core.Layers.LayerRegistration<T>.<Clone>$() -> MostaqlK.Core.Layers.LayerRegistration<T>!
+MostaqlK.Core.Layers.LayerRegistration<T>.Deconstruct(out MostaqlK.Core.Layers.LayerKey! Key, out T Value) -> void
+MostaqlK.Core.Layers.LayerRegistration<T>.Equals(MostaqlK.Core.Layers.LayerRegistration<T>? other) -> bool
+MostaqlK.Core.Layers.LayerRegistration<T>.Key.get -> MostaqlK.Core.Layers.LayerKey!
+MostaqlK.Core.Layers.LayerRegistration<T>.Key.init -> void
+MostaqlK.Core.Layers.LayerRegistration<T>.LayerRegistration(MostaqlK.Core.Layers.LayerKey! Key, T Value) -> void
+MostaqlK.Core.Layers.LayerRegistration<T>.Value.get -> T
+MostaqlK.Core.Layers.LayerRegistration<T>.Value.init -> void
+MostaqlK.Core.Layers.LayerResolver
+MostaqlK.Core.Layers.MissingBaseException
+MostaqlK.Core.Layers.MissingBaseException.MissingBaseException(MostaqlK.Types.Primitives.NonEmptyString seamId) -> void
+MostaqlK.Core.Navigation.AppRouteNames
+MostaqlK.Core.NeitherContractAttribute
+MostaqlK.Core.NeitherContractAttribute.NeitherContractAttribute() -> void
+MostaqlK.Core.Platform.AppPlatform
+MostaqlK.Core.Platform.AppPlatform.Android = 1 -> MostaqlK.Core.Platform.AppPlatform
+MostaqlK.Core.Platform.AppPlatform.Headless = 4 -> MostaqlK.Core.Platform.AppPlatform
+MostaqlK.Core.Platform.AppPlatform.iOS = 2 -> MostaqlK.Core.Platform.AppPlatform
+MostaqlK.Core.Platform.AppPlatform.MacCatalyst = 3 -> MostaqlK.Core.Platform.AppPlatform
+MostaqlK.Core.Platform.AppPlatform.Windows = 0 -> MostaqlK.Core.Platform.AppPlatform
+MostaqlK.Core.Platform.ChannelIdentity
+MostaqlK.Core.Platform.CurrentPlatform
+MostaqlK.Core.Platform.DeferredPreferences
+MostaqlK.Core.Platform.LogDirectoryPurger
+MostaqlK.Core.Platform.PlatformCapability<T>
+MostaqlK.Core.Primitives.CanonicalEnum
+MostaqlK.Core.Primitives.CanonicalTimestamp
+MostaqlK.Core.Primitives.DecimalRange
+MostaqlK.Core.Primitives.DecimalRange.DecimalRange() -> void
+MostaqlK.Core.Primitives.DecimalRange.DecimalRange(decimal Min, decimal Max) -> void
+MostaqlK.Core.Primitives.DecimalRange.Deconstruct(out decimal Min, out decimal Max) -> void
+MostaqlK.Core.Primitives.DecimalRange.Equals(MostaqlK.Core.Primitives.DecimalRange other) -> bool
+MostaqlK.Core.Primitives.DecimalRange.Max.get -> decimal
+MostaqlK.Core.Primitives.DecimalRange.Max.init -> void
+MostaqlK.Core.Primitives.DecimalRange.Min.get -> decimal
+MostaqlK.Core.Primitives.DecimalRange.Min.init -> void
+MostaqlK.Core.Primitives.DecimalRangeParser
+MostaqlK.Core.Primitives.TextNormalization
+MostaqlK.Core.Result<T>
+MostaqlK.Core.Result<T>.Error.get -> MostaqlK.Core.DomainError!
+MostaqlK.Core.Result<T>.IsError.get -> MostaqlK.Types.Primitives.PlainBool
+MostaqlK.Core.Result<T>.IsOk.get -> MostaqlK.Types.Primitives.PlainBool
+MostaqlK.Core.Result<T>.Match<TResult>(System.Func<T, TResult>! onOk, System.Func<MostaqlK.Core.DomainError!, TResult>! onError) -> TResult
+MostaqlK.Core.Result<T>.Result() -> void
+MostaqlK.Core.Result<T>.Switch(System.Action<T>! onOk, System.Action<MostaqlK.Core.DomainError!>! onError) -> void
+MostaqlK.Core.Result<T>.Value.get -> T
+MostaqlK.Core.Shorthands.CanonicalEntityKey
+MostaqlK.Core.Shorthands.Jitter
+MostaqlK.Core.Sources.ISettingsRepository
+MostaqlK.Core.Sources.ISettingsRepository.Contains(MostaqlK.Types.Brands.SourceId source, MostaqlK.Types.Brands.SettingKey key) -> MostaqlK.Types.Primitives.PlainBool
+MostaqlK.Core.Sources.ISettingsRepository.ContainsGlobal(MostaqlK.Types.Brands.SettingKey key) -> MostaqlK.Types.Primitives.PlainBool
+MostaqlK.Core.Sources.ISettingsRepository.Get<T>(MostaqlK.Types.Brands.SourceId source, MostaqlK.Types.Brands.SettingKey key, T fallback) -> T
+MostaqlK.Core.Sources.ISettingsRepository.GetGlobal<T>(MostaqlK.Types.Brands.SettingKey key, T fallback) -> T
+MostaqlK.Core.Sources.ISettingsRepository.Set<T>(MostaqlK.Types.Brands.SourceId source, MostaqlK.Types.Brands.SettingKey key, T value) -> void
+MostaqlK.Core.Sources.ISettingsRepository.SetGlobal<T>(MostaqlK.Types.Brands.SettingKey key, T value) -> void
+MostaqlK.Core.Sources.SettingsKeys
+MostaqlK.Core.Sources.SettingsScope
+MostaqlK.Core.Sources.SettingsScope.Global = 0 -> MostaqlK.Core.Sources.SettingsScope
+MostaqlK.Core.Sources.SettingsScope.PerSource = 1 -> MostaqlK.Core.Sources.SettingsScope
+MostaqlK.Core.Utilities.StringNormalization
+MostaqlK.Infrastructure.Http.HttpErrors
+override MostaqlK.Core.Authority.AuthorityEnvelope<TSignal>.GetHashCode() -> int
+override MostaqlK.Core.Authority.FeatureFlagOverridden.GetHashCode() -> int
+override MostaqlK.Core.Authority.NotificationPolicyChanged.GetHashCode() -> int
+override MostaqlK.Core.Authority.SessionCookiesInvalidated.GetHashCode() -> int
+override MostaqlK.Core.Authority.SourceEnablementChanged.GetHashCode() -> int
+override MostaqlK.Core.Diagnostics.CrashCluster.GetHashCode() -> int
+override MostaqlK.Core.Diagnostics.FaultSummary.GetHashCode() -> int
+override MostaqlK.Core.DomainError.Equals(object? obj) -> bool
+override MostaqlK.Core.DomainError.GetHashCode() -> int
+override MostaqlK.Core.DomainError.ToString() -> string!
+override MostaqlK.Core.Languages.DurationUnitScale.GetHashCode() -> int
+override MostaqlK.Core.Languages.LexicalNumericRule.GetHashCode() -> int
+override MostaqlK.Core.Layers.LayerCoordinate.Equals(object? obj) -> bool
+override MostaqlK.Core.Layers.LayerCoordinate.GetHashCode() -> int
+override MostaqlK.Core.Layers.LayerCoordinate.ToString() -> string!
+override MostaqlK.Core.Layers.LayerKey.Equals(object? obj) -> bool
+override MostaqlK.Core.Layers.LayerKey.GetHashCode() -> int
+override MostaqlK.Core.Layers.LayerKey.ToString() -> string!
+override MostaqlK.Core.Layers.LayerRegistration<T>.Equals(object? obj) -> bool
+override MostaqlK.Core.Layers.LayerRegistration<T>.GetHashCode() -> int
+override MostaqlK.Core.Layers.LayerRegistration<T>.ToString() -> string!
+override MostaqlK.Core.Primitives.DecimalRange.GetHashCode() -> int
+static MostaqlK.Core.Authority.AuthorityEnvelope<TSignal>.operator !=(MostaqlK.Core.Authority.AuthorityEnvelope<TSignal> left, MostaqlK.Core.Authority.AuthorityEnvelope<TSignal> right) -> bool
+static MostaqlK.Core.Authority.AuthorityEnvelope<TSignal>.operator ==(MostaqlK.Core.Authority.AuthorityEnvelope<TSignal> left, MostaqlK.Core.Authority.AuthorityEnvelope<TSignal> right) -> bool
+static MostaqlK.Core.Authority.FeatureFlagOverridden.operator !=(MostaqlK.Core.Authority.FeatureFlagOverridden left, MostaqlK.Core.Authority.FeatureFlagOverridden right) -> bool
+static MostaqlK.Core.Authority.FeatureFlagOverridden.operator ==(MostaqlK.Core.Authority.FeatureFlagOverridden left, MostaqlK.Core.Authority.FeatureFlagOverridden right) -> bool
+static MostaqlK.Core.Authority.NotificationPolicyChanged.operator !=(MostaqlK.Core.Authority.NotificationPolicyChanged left, MostaqlK.Core.Authority.NotificationPolicyChanged right) -> bool
+static MostaqlK.Core.Authority.NotificationPolicyChanged.operator ==(MostaqlK.Core.Authority.NotificationPolicyChanged left, MostaqlK.Core.Authority.NotificationPolicyChanged right) -> bool
+static MostaqlK.Core.Authority.SessionCookiesInvalidated.operator !=(MostaqlK.Core.Authority.SessionCookiesInvalidated left, MostaqlK.Core.Authority.SessionCookiesInvalidated right) -> bool
+static MostaqlK.Core.Authority.SessionCookiesInvalidated.operator ==(MostaqlK.Core.Authority.SessionCookiesInvalidated left, MostaqlK.Core.Authority.SessionCookiesInvalidated right) -> bool
+static MostaqlK.Core.Authority.SourceEnablementChanged.operator !=(MostaqlK.Core.Authority.SourceEnablementChanged left, MostaqlK.Core.Authority.SourceEnablementChanged right) -> bool
+static MostaqlK.Core.Authority.SourceEnablementChanged.operator ==(MostaqlK.Core.Authority.SourceEnablementChanged left, MostaqlK.Core.Authority.SourceEnablementChanged right) -> bool
+static MostaqlK.Core.Conventions.Presence.IsBlank(MostaqlK.Types.Primitives.PlainString value) -> MostaqlK.Types.Primitives.PlainBool
+static MostaqlK.Core.Conventions.Presence.NullIfBlank(MostaqlK.Types.Primitives.PlainString value) -> MostaqlK.Types.Primitives.NonEmptyString?
+static MostaqlK.Core.Diagnostics.BackgroundCanvasPolicy.AllowFrame(MostaqlK.Types.Primitives.PlainBool isInBackground) -> MostaqlK.Types.Primitives.PlainBool
+static MostaqlK.Core.Diagnostics.BackgroundCanvasPolicy.AllowWake(MostaqlK.Types.Primitives.PlainBool isFrozen, MostaqlK.Types.Primitives.PlainBool isTicking, MostaqlK.Types.Primitives.PlainBool hasHandler, MostaqlK.Types.Primitives.PlainBool isInBackground) -> MostaqlK.Types.Primitives.PlainBool
+static MostaqlK.Core.Diagnostics.BundleExtractPolicy.ArgsWithoutRelocate(System.Collections.Generic.IReadOnlyList<MostaqlK.Types.Primitives.PlainString>! args) -> MostaqlK.Types.Primitives.PlainString[]!
+static MostaqlK.Core.Diagnostics.BundleExtractPolicy.HasRelocateArg(System.Collections.Generic.IReadOnlyList<MostaqlK.Types.Primitives.PlainString>! args) -> MostaqlK.Types.Primitives.PlainBool
+static MostaqlK.Core.Diagnostics.BundleExtractPolicy.IsVolatileExtractDirectory(MostaqlK.Types.Primitives.PlainString extractDirectory, MostaqlK.Types.Primitives.PlainString tempDirectory) -> MostaqlK.Types.Primitives.PlainBool
+static MostaqlK.Core.Diagnostics.BundleExtractPolicy.ShouldRelaunch(MostaqlK.Types.Primitives.PlainString extractDirectory, MostaqlK.Types.Primitives.PlainString tempDirectory, MostaqlK.Types.Primitives.PlainString persistentExtractBase, MostaqlK.Types.Primitives.PlainBool alreadyRelocated) -> MostaqlK.Types.Primitives.PlainBool
+static MostaqlK.Core.Diagnostics.BundleExtractPolicy.ShouldRelaunchFromForeignChannelRoot(MostaqlK.Types.Primitives.PlainString extractDirectory, MostaqlK.Types.Primitives.PlainString persistentExtractBase, MostaqlK.Types.Primitives.PlainString localAppDataDirectory, MostaqlK.Types.Primitives.PlainBool alreadyRelocated) -> MostaqlK.Types.Primitives.PlainBool
+static MostaqlK.Core.Diagnostics.CrashCauseDigest.Extract(System.Collections.Generic.IEnumerable<MostaqlK.Types.Primitives.PlainString>! lines, MostaqlK.Types.Primitives.NonNegativeInt pid, MostaqlK.Types.Brands.UtcTimestamp fromUtc, MostaqlK.Types.Brands.UtcTimestamp toUtc, MostaqlK.Types.Primitives.PositiveInt? maxDistinct = null) -> System.Collections.Generic.IReadOnlyList<MostaqlK.Core.Diagnostics.FaultSummary>!
+static MostaqlK.Core.Diagnostics.CrashCauseDigest.ReadBoundedTail(MostaqlK.Types.Brands.FilePathBrand path, MostaqlK.Types.Primitives.PositiveInt maxBytes) -> System.Collections.Generic.IReadOnlyList<MostaqlK.Types.Primitives.PlainString>!
+static MostaqlK.Core.Diagnostics.CrashCauseDigest.ResolveLogPath(MostaqlK.Types.Brands.FilePathBrand channelRoot, MostaqlK.Types.Brands.VersionTag? versionTag, MostaqlK.Types.Brands.UtcTimestamp crashLocalDate) -> MostaqlK.Types.Brands.FilePathBrand?
+static MostaqlK.Core.Diagnostics.CrashCauseDigest.TryParse(MostaqlK.Types.Primitives.PlainString line, out MostaqlK.Types.Brands.UtcTimestamp timestamp, out MostaqlK.Types.Primitives.NonNegativeInt pid, out MostaqlK.Types.Primitives.NonEmptyString kind, out MostaqlK.Types.Primitives.NonEmptyString checkpoint, out MostaqlK.Types.Primitives.PlainString exceptionPart) -> MostaqlK.Types.Primitives.PlainBool
+static MostaqlK.Core.Diagnostics.CrashCluster.operator !=(MostaqlK.Core.Diagnostics.CrashCluster left, MostaqlK.Core.Diagnostics.CrashCluster right) -> bool
+static MostaqlK.Core.Diagnostics.CrashCluster.operator ==(MostaqlK.Core.Diagnostics.CrashCluster left, MostaqlK.Core.Diagnostics.CrashCluster right) -> bool
+static MostaqlK.Core.Diagnostics.ExitIntent.Handler.get -> System.Action?
+static MostaqlK.Core.Diagnostics.ExitIntent.Handler.set -> void
+static MostaqlK.Core.Diagnostics.ExitIntent.IsMarked.get -> MostaqlK.Types.Primitives.PlainBool
+static MostaqlK.Core.Diagnostics.ExitIntent.MarkIntentional() -> void
+static MostaqlK.Core.Diagnostics.FaultSummary.operator !=(MostaqlK.Core.Diagnostics.FaultSummary left, MostaqlK.Core.Diagnostics.FaultSummary right) -> bool
+static MostaqlK.Core.Diagnostics.FaultSummary.operator ==(MostaqlK.Core.Diagnostics.FaultSummary left, MostaqlK.Core.Diagnostics.FaultSummary right) -> bool
+static MostaqlK.Core.Diagnostics.FinalizerFloodPolicy.EpisodeOver(MostaqlK.Types.Primitives.NonNegativeLong currentPending) -> MostaqlK.Types.Primitives.PlainBool
+static MostaqlK.Core.Diagnostics.FinalizerFloodPolicy.IsSustaining(MostaqlK.Types.Primitives.NonNegativeLong previousPending, MostaqlK.Types.Primitives.NonNegativeLong currentPending) -> MostaqlK.Types.Primitives.PlainBool
+static MostaqlK.Core.Diagnostics.FirstChanceStormPolicy.KeyFor(System.Exception! exception) -> MostaqlK.Types.Primitives.NonEmptyString
+static MostaqlK.Core.Diagnostics.FirstChanceStormPolicy.NoteThrow(MostaqlK.Types.Primitives.NonEmptyString key, MostaqlK.Types.Brands.UtcTimestamp utcNow) -> MostaqlK.Types.Primitives.PlainBool
+static MostaqlK.Core.Diagnostics.FirstChanceStormPolicy.ResetForTests() -> void
+static MostaqlK.Core.Diagnostics.HandledReportingPolicy.Decide(MostaqlK.Types.Primitives.NonEmptyString checkpoint, MostaqlK.Types.Primitives.NonEmptyString discriminator, MostaqlK.Types.Brands.UtcTimestamp utcNow) -> MostaqlK.Core.Diagnostics.HandledReportDecision
+static MostaqlK.Core.Diagnostics.HandledReportingPolicy.Decide(MostaqlK.Types.Primitives.NonEmptyString checkpoint, System.Exception! exception, MostaqlK.Types.Brands.UtcTimestamp utcNow) -> MostaqlK.Core.Diagnostics.HandledReportDecision
+static MostaqlK.Core.Diagnostics.HandledReportingPolicy.ExemptCheckpoints.get -> System.Collections.Generic.IReadOnlyList<MostaqlK.Types.Primitives.NonEmptyString>!
+static MostaqlK.Core.Diagnostics.HandledReportingPolicy.IsExempt(MostaqlK.Types.Primitives.NonEmptyString checkpoint) -> MostaqlK.Types.Primitives.PlainBool
+static MostaqlK.Core.Diagnostics.HandledReportingPolicy.ResetForTests() -> void
+static MostaqlK.Core.Diagnostics.HandledReportingPolicy.TakeSuppressedCount(MostaqlK.Types.Primitives.NonEmptyString checkpoint, MostaqlK.Types.Primitives.NonEmptyString discriminator) -> MostaqlK.Types.Primitives.NonNegativeInt
+static MostaqlK.Core.Diagnostics.HandledReportingPolicy.TakeSuppressedCount(MostaqlK.Types.Primitives.NonEmptyString checkpoint, System.Exception! exception) -> MostaqlK.Types.Primitives.NonNegativeInt
+static MostaqlK.Core.Diagnostics.HandledReportingPolicy.TotalForwarded.get -> MostaqlK.Types.Primitives.NonNegativeInt
+static MostaqlK.Core.Diagnostics.HandledReportingPolicy.TryMarkExceptionForwarded(System.Exception! exception) -> MostaqlK.Types.Primitives.PlainBool
+static MostaqlK.Core.Diagnostics.NativeCrashIntake.BuildFingerprint(MostaqlK.Core.Diagnostics.CrashCluster cluster) -> MostaqlK.Types.Primitives.NonEmptyString[]!
+static MostaqlK.Core.Diagnostics.NativeCrashIntake.BuildMessage(MostaqlK.Core.Diagnostics.CrashCluster cluster) -> MostaqlK.Types.Brands.DiagnosticMessage
+static MostaqlK.Core.Diagnostics.NativeCrashIntake.BuildSingleFingerprint(MostaqlK.Core.Diagnostics.PendingCrashRecord! record) -> MostaqlK.Types.Primitives.NonEmptyString[]!
+static MostaqlK.Core.Diagnostics.NativeCrashIntake.BuildSingleMessage(MostaqlK.Core.Diagnostics.PendingCrashRecord! record) -> MostaqlK.Types.Brands.DiagnosticMessage
+static MostaqlK.Core.Diagnostics.NativeCrashIntake.Cluster(System.Collections.Generic.IReadOnlyList<MostaqlK.Core.Diagnostics.PendingCrashRecord!>! records, System.TimeSpan window, MostaqlK.Types.Primitives.PositiveInt loopThreshold) -> System.Collections.Generic.IReadOnlyList<MostaqlK.Core.Diagnostics.CrashCluster>!
+static MostaqlK.Core.Diagnostics.NativeCrashIntake.ClusterKey(MostaqlK.Core.Diagnostics.CrashCluster cluster) -> MostaqlK.Types.Primitives.NonEmptyString
+static MostaqlK.Core.Diagnostics.NativeCrashIntake.Decide(MostaqlK.Core.Diagnostics.PendingCrashRecord! record, MostaqlK.Types.Brands.UtcTimestamp nowUtc, System.Collections.Generic.IReadOnlyCollection<MostaqlK.Types.Primitives.NonEmptyString>! alreadyReported, MostaqlK.Types.Primitives.NonNegativeInt dumpAttachmentsSentSoFar) -> MostaqlK.Core.Diagnostics.IntakeAction
+static MostaqlK.Core.Diagnostics.NativeCrashIntake.KeyFor(MostaqlK.Core.Diagnostics.PendingCrashRecord! record) -> MostaqlK.Types.Primitives.NonEmptyString
+static MostaqlK.Core.Diagnostics.NativeExceptionPolicy.NameFor(uint exceptionCode) -> MostaqlK.Types.Primitives.NonEmptyString
+static MostaqlK.Core.Diagnostics.NativeExceptionPolicy.ShouldWriteMinidump(uint exceptionCode) -> MostaqlK.Types.Primitives.PlainBool
+static MostaqlK.Core.Diagnostics.WatchdogPolicy.CleanExitEventName(MostaqlK.Types.Primitives.PositiveInt processId) -> MostaqlK.Types.Primitives.NonEmptyString
+static MostaqlK.Core.Diagnostics.WatchdogPolicy.Decide(MostaqlK.Types.Primitives.PlainBool cleanExitSignaled, MostaqlK.Types.Primitives.PlainBool isSystemShuttingDown, System.Collections.Generic.IReadOnlyCollection<MostaqlK.Types.Brands.UtcTimestamp>! recentRestartsUtc, MostaqlK.Types.Brands.UtcTimestamp nowUtc) -> MostaqlK.Core.Diagnostics.WatchdogDecision
+static MostaqlK.Core.Diagnostics.WatchdogPolicy.IsSupervised(System.Collections.Generic.IReadOnlyList<MostaqlK.Types.Primitives.PlainString>! args) -> MostaqlK.Types.Primitives.PlainBool
+static MostaqlK.Core.Diagnostics.WatchdogPolicy.RelaunchArgs() -> System.Collections.Generic.IReadOnlyList<MostaqlK.Types.Primitives.NonEmptyString>!
+static MostaqlK.Core.Diagnostics.WatchdogPolicy.ShouldSpawnWatchdog(System.Collections.Generic.IReadOnlyList<MostaqlK.Types.Primitives.PlainString>! args, MostaqlK.Types.Primitives.PlainBool isDebuggerAttached, MostaqlK.Types.Primitives.PlainString? disableEnvValue) -> MostaqlK.Types.Primitives.PlainBool
+static MostaqlK.Core.Diagnostics.WatchdogPolicy.TryParseWatchdogArgs(System.Collections.Generic.IReadOnlyList<MostaqlK.Types.Primitives.PlainString>! args, out MostaqlK.Types.Primitives.PositiveInt targetPid) -> bool
+static MostaqlK.Core.DomainError.operator !=(MostaqlK.Core.DomainError? left, MostaqlK.Core.DomainError? right) -> bool
+static MostaqlK.Core.DomainError.operator ==(MostaqlK.Core.DomainError? left, MostaqlK.Core.DomainError? right) -> bool
+static MostaqlK.Core.FeatureFlags.FeatureFlags.CoreBidHistory.get -> MostaqlK.Types.Brands.FeatureFlagKey
+static MostaqlK.Core.FeatureFlags.FeatureFlags.CoreParityMetrics.get -> MostaqlK.Types.Brands.FeatureFlagKey
+static MostaqlK.Core.FeatureFlags.FeatureFlags.CorePersonalization.get -> MostaqlK.Types.Brands.FeatureFlagKey
+static MostaqlK.Core.FeatureFlags.FeatureFlags.Defaults.get -> System.Collections.Generic.IReadOnlyDictionary<MostaqlK.Types.Brands.FeatureFlagKey, MostaqlK.Types.Primitives.PlainBool>!
+static MostaqlK.Core.FeatureFlags.FeatureFlags.ToEnvironmentVariableName(MostaqlK.Types.Brands.FeatureFlagKey flagKey) -> MostaqlK.Types.Primitives.NonEmptyString
+static MostaqlK.Core.FeatureFlags.FeatureFlags.ToSettingsKey(MostaqlK.Types.Brands.FeatureFlagKey flagKey) -> MostaqlK.Types.Brands.SettingKey
+static MostaqlK.Core.Languages.BuiltInLanguagePacks.All.get -> System.Collections.Generic.IReadOnlyList<MostaqlK.Core.Languages.ILanguagePack!>!
+static MostaqlK.Core.Languages.BuiltInLanguagePacks.ArabicLanguagePack.get -> MostaqlK.Core.Languages.ILanguagePack!
+static MostaqlK.Core.Languages.BuiltInLanguagePacks.EnglishLanguagePack.get -> MostaqlK.Core.Languages.ILanguagePack!
+static MostaqlK.Core.Languages.BuiltInLanguagePacks.UniversalRootPack.get -> MostaqlK.Core.Languages.ILanguagePack!
+static MostaqlK.Core.Languages.DurationUnitScale.Daily.get -> MostaqlK.Core.Languages.DurationUnitScale
+static MostaqlK.Core.Languages.DurationUnitScale.FromDays(MostaqlK.Types.Primitives.PositiveDecimal daysPerUnit) -> MostaqlK.Core.Languages.DurationUnitScale
+static MostaqlK.Core.Languages.DurationUnitScale.Hourly.get -> MostaqlK.Core.Languages.DurationUnitScale
+static MostaqlK.Core.Languages.DurationUnitScale.operator !=(MostaqlK.Core.Languages.DurationUnitScale left, MostaqlK.Core.Languages.DurationUnitScale right) -> bool
+static MostaqlK.Core.Languages.DurationUnitScale.operator ==(MostaqlK.Core.Languages.DurationUnitScale left, MostaqlK.Core.Languages.DurationUnitScale right) -> bool
+static MostaqlK.Core.Languages.LanguageDictionaryService.Default.get -> MostaqlK.Core.Languages.LanguageDictionaryService!
+static MostaqlK.Core.Languages.LexicalNumericRule.operator !=(MostaqlK.Core.Languages.LexicalNumericRule left, MostaqlK.Core.Languages.LexicalNumericRule right) -> bool
+static MostaqlK.Core.Languages.LexicalNumericRule.operator ==(MostaqlK.Core.Languages.LexicalNumericRule left, MostaqlK.Core.Languages.LexicalNumericRule right) -> bool
+static MostaqlK.Core.Layers.ChannelLayer.Canary.get -> MostaqlK.Types.Primitives.LowercaseString
+static MostaqlK.Core.Layers.ChannelLayer.Stable.get -> MostaqlK.Types.Primitives.LowercaseString
+static MostaqlK.Core.Layers.LayerContext.Channel.get -> MostaqlK.Types.Primitives.LowercaseString
+static MostaqlK.Core.Layers.LayerContext.For(MostaqlK.Types.Brands.SourceId? sourceKey = null) -> System.Collections.Generic.IReadOnlyDictionary<MostaqlK.Core.Layers.LayerAxis, MostaqlK.Types.Primitives.NonEmptyString>!
+static MostaqlK.Core.Layers.LayerCoordinate.operator !=(MostaqlK.Core.Layers.LayerCoordinate? left, MostaqlK.Core.Layers.LayerCoordinate? right) -> bool
+static MostaqlK.Core.Layers.LayerCoordinate.operator ==(MostaqlK.Core.Layers.LayerCoordinate? left, MostaqlK.Core.Layers.LayerCoordinate? right) -> bool
+static MostaqlK.Core.Layers.LayerKey.For(MostaqlK.Core.Layers.LayerAxis axis, MostaqlK.Types.Primitives.NonEmptyString value) -> MostaqlK.Core.Layers.LayerKey!
+static MostaqlK.Core.Layers.LayerRegistration<T>.operator !=(MostaqlK.Core.Layers.LayerRegistration<T>? left, MostaqlK.Core.Layers.LayerRegistration<T>? right) -> bool
+static MostaqlK.Core.Layers.LayerRegistration<T>.operator ==(MostaqlK.Core.Layers.LayerRegistration<T>? left, MostaqlK.Core.Layers.LayerRegistration<T>? right) -> bool
+static MostaqlK.Core.Layers.LayerResolver.Resolve<T>(MostaqlK.Types.Primitives.NonEmptyString seamId, System.Collections.Generic.IReadOnlyList<MostaqlK.Core.Layers.LayerRegistration<T>!>! layers, System.Collections.Generic.IReadOnlyDictionary<MostaqlK.Core.Layers.LayerAxis, MostaqlK.Types.Primitives.NonEmptyString>! context) -> T
+static MostaqlK.Core.Layers.LayerResolver.ResolveChain<T>(MostaqlK.Types.Primitives.NonEmptyString seamId, System.Collections.Generic.IReadOnlyList<MostaqlK.Core.Layers.LayerRegistration<T>!>! layers, System.Collections.Generic.IReadOnlyDictionary<MostaqlK.Core.Layers.LayerAxis, MostaqlK.Types.Primitives.NonEmptyString>! context, MostaqlK.Types.Primitives.PlainBool? requireBase = null) -> System.Collections.Generic.IReadOnlyList<MostaqlK.Core.Layers.LayerRegistration<T>!>!
+static MostaqlK.Core.Platform.ChannelIdentity.AppInstanceKey.get -> string!
+static MostaqlK.Core.Platform.ChannelIdentity.AppName.get -> string!
+static MostaqlK.Core.Platform.ChannelIdentity.Aumid.get -> string!
+static MostaqlK.Core.Platform.ChannelIdentity.IsCanary.get -> bool
+static MostaqlK.Core.Platform.ChannelIdentity.SetHostChannel(string? hostSuffix) -> string?
+static MostaqlK.Core.Platform.ChannelIdentity.SingletonMutexName.get -> string!
+static MostaqlK.Core.Platform.ChannelIdentity.StartupRunValueName.get -> string!
+static MostaqlK.Core.Platform.ChannelIdentity.Suffix.get -> string!
+static MostaqlK.Core.Platform.ChannelIdentity.TestDataRoot.get -> string?
+static MostaqlK.Core.Platform.ChannelIdentity.TrayIconTempDirectoryName.get -> string!
+static MostaqlK.Core.Platform.ChannelIdentity.WakeEventName.get -> string!
+static MostaqlK.Core.Platform.ChannelIdentity.WatchdogMutexName.get -> string!
+static MostaqlK.Core.Platform.CurrentPlatform.Current.get -> MostaqlK.Core.Platform.AppPlatform
+static MostaqlK.Core.Platform.CurrentPlatform.Initialize(MostaqlK.Core.Platform.AppPlatform platform) -> void
+static MostaqlK.Core.Platform.CurrentPlatform.IsHeadless.get -> MostaqlK.Types.Primitives.PlainBool
+static MostaqlK.Core.Platform.CurrentPlatform.IsMobile.get -> MostaqlK.Types.Primitives.PlainBool
+static MostaqlK.Core.Platform.CurrentPlatform.IsWindows.get -> MostaqlK.Types.Primitives.PlainBool
+static MostaqlK.Core.Platform.DeferredPreferences.Enqueue(MostaqlK.Types.Primitives.NonEmptyString key, System.Action! write) -> void
+static MostaqlK.Core.Platform.DeferredPreferences.Enqueue(MostaqlK.Types.Primitives.NonEmptyString key, System.Func<System.Threading.Tasks.Task!>! write) -> void
+static MostaqlK.Core.Platform.DeferredPreferences.FaultSink.get -> System.Action<MostaqlK.Types.Primitives.NonEmptyString, System.Exception?>?
+static MostaqlK.Core.Platform.DeferredPreferences.FaultSink.set -> void
+static MostaqlK.Core.Platform.DeferredPreferences.FlushAsync() -> System.Threading.Tasks.Task!
+static MostaqlK.Core.Platform.DeferredPreferences.LastFailure.get -> System.Exception?
+static MostaqlK.Core.Platform.DeferredPreferences.Set<T>(MostaqlK.Core.Sources.ISettingsRepository! settings, MostaqlK.Types.Brands.SourceId source, MostaqlK.Types.Brands.SettingKey key, T value) -> void
+static MostaqlK.Core.Platform.DeferredPreferences.SetGlobal<T>(MostaqlK.Core.Sources.ISettingsRepository! settings, MostaqlK.Types.Brands.SettingKey key, T value) -> void
+static MostaqlK.Core.Platform.DeferredPreferences.SetScoped<T>(MostaqlK.Core.Sources.ISettingsRepository! settings, MostaqlK.Core.Sources.SettingsScope scope, MostaqlK.Types.Brands.SourceId source, MostaqlK.Types.Brands.SettingKey key, T value) -> void
+static MostaqlK.Core.Platform.LogDirectoryPurger.PruneSiblingVersions(MostaqlK.Types.Brands.FilePathBrand appRootDir, MostaqlK.Types.Brands.VersionTag currentTag, MostaqlK.Types.Primitives.PositiveInt retentionDays, MostaqlK.Types.Brands.UtcTimestamp utcNow) -> void
+static MostaqlK.Core.Platform.LogDirectoryPurger.Purge(MostaqlK.Types.Brands.FilePathBrand baseLogsDir, MostaqlK.Types.Primitives.PositiveInt retentionDays, MostaqlK.Types.Brands.UtcTimestamp utcNow) -> void
+static MostaqlK.Core.Platform.LogDirectoryPurger.TryDeleteDirectorySafely(MostaqlK.Types.Brands.FilePathBrand dirPath) -> void
+static MostaqlK.Core.Platform.LogDirectoryPurger.TryDeleteFileSafely(MostaqlK.Types.Brands.FilePathBrand filePath) -> void
+static MostaqlK.Core.Platform.PlatformCapability<T>.Resolve(System.Func<T!>? windows = null, System.Func<T!>? android = null, System.Func<T!>? ios = null, System.Func<T!>? macCatalyst = null, System.Func<T!>? headless = null) -> T?
+static MostaqlK.Core.Platform.PlatformCapability<T>.WindowsOnly(System.Func<T!>! windows) -> T?
+static MostaqlK.Core.Primitives.CanonicalEnum.ParseConfigStrict<TEnum>(MostaqlK.Types.Primitives.PlainString? raw, MostaqlK.Types.Primitives.PlainString settingName) -> TEnum
+static MostaqlK.Core.Primitives.CanonicalEnum.TryParse<TEnum>(MostaqlK.Types.Primitives.PlainString? raw, out TEnum parsed, MostaqlK.Types.Primitives.PlainBool? ignoreCase = null) -> bool
+static MostaqlK.Core.Primitives.CanonicalEnum.TryParseOrDefault<TEnum>(MostaqlK.Types.Primitives.PlainString? raw, TEnum fallback, MostaqlK.Types.Primitives.PlainBool? ignoreCase = null) -> TEnum
+static MostaqlK.Core.Primitives.CanonicalTimestamp.FormatUtc(MostaqlK.Types.Primitives.UtcInstant utc) -> string!
+static MostaqlK.Core.Primitives.CanonicalTimestamp.FormatUtc(System.DateTime utc) -> string!
+static MostaqlK.Core.Primitives.CanonicalTimestamp.FormatUtcOrNull(MostaqlK.Types.Primitives.UtcInstant? utc) -> string?
+static MostaqlK.Core.Primitives.CanonicalTimestamp.NowUtcIso(System.TimeProvider? clock = null) -> string!
+static MostaqlK.Core.Primitives.CanonicalTimestamp.ParseUtcOrDefault(MostaqlK.Types.Primitives.PlainString? raw, MostaqlK.Types.Primitives.UtcInstant fallback) -> MostaqlK.Types.Primitives.UtcInstant
+static MostaqlK.Core.Primitives.CanonicalTimestamp.TryParseExactOffset(string? raw, out System.DateTimeOffset parsed) -> bool
+static MostaqlK.Core.Primitives.CanonicalTimestamp.TryParseRoundtripDateTime(string? raw, out System.DateTime parsed) -> bool
+static MostaqlK.Core.Primitives.CanonicalTimestamp.TryParseUtc(string? raw, out System.DateTimeOffset utc) -> bool
+static MostaqlK.Core.Primitives.DecimalRange.operator !=(MostaqlK.Core.Primitives.DecimalRange left, MostaqlK.Core.Primitives.DecimalRange right) -> bool
+static MostaqlK.Core.Primitives.DecimalRange.operator ==(MostaqlK.Core.Primitives.DecimalRange left, MostaqlK.Core.Primitives.DecimalRange right) -> bool
+static MostaqlK.Core.Primitives.DecimalRangeParser.TryParseRange(MostaqlK.Types.Primitives.PlainString? raw) -> MostaqlK.Core.Primitives.DecimalRange?
+static MostaqlK.Core.Primitives.TextNormalization.CanonicalKey(MostaqlK.Types.Primitives.PlainString? value) -> MostaqlK.Types.Primitives.PlainString
+static MostaqlK.Core.Primitives.TextNormalization.FoldUnicodeDiacritics(MostaqlK.Types.Primitives.PlainString? value) -> MostaqlK.Types.Primitives.PlainString
+static MostaqlK.Core.Primitives.TextNormalization.StripBidiControls(MostaqlK.Types.Primitives.PlainString? value) -> MostaqlK.Types.Primitives.PlainString
+static MostaqlK.Core.Primitives.TextNormalization.ToAsciiDigits(MostaqlK.Types.Primitives.PlainString? value) -> MostaqlK.Types.Primitives.PlainString
+static MostaqlK.Core.Result<T>.Err(MostaqlK.Core.DomainError! error) -> MostaqlK.Core.Result<T>
+static MostaqlK.Core.Result<T>.Ok(T value) -> MostaqlK.Core.Result<T>
+static MostaqlK.Core.Shorthands.CanonicalEntityKey.OwnerKey(MostaqlK.Types.Brands.SourceId sourceId, MostaqlK.Types.Brands.OwnerId ownerId) -> MostaqlK.Types.Brands.EntityCompositeKey
+static MostaqlK.Core.Shorthands.CanonicalEntityKey.OwnerKey(MostaqlK.Types.Primitives.NonEmptyString sourceId, MostaqlK.Types.Brands.OwnerId ownerId) -> MostaqlK.Types.Brands.EntityCompositeKey
+static MostaqlK.Core.Shorthands.CanonicalEntityKey.ProjectKey(MostaqlK.Types.Brands.SourceId sourceId, MostaqlK.Types.Brands.SiteProjectId siteProjectId) -> MostaqlK.Types.Brands.EntityCompositeKey
+static MostaqlK.Core.Shorthands.CanonicalEntityKey.ProjectKey(MostaqlK.Types.Primitives.NonEmptyString sourceId, MostaqlK.Types.Brands.SiteProjectId siteProjectId) -> MostaqlK.Types.Brands.EntityCompositeKey
+static MostaqlK.Core.Shorthands.Jitter.Apply(MostaqlK.Types.Primitives.FiniteDouble baseValue, MostaqlK.Types.Primitives.NonNegativeDouble jitterFraction, System.Random? rng = null) -> MostaqlK.Types.Primitives.FiniteDouble
+static MostaqlK.Core.Utilities.StringNormalization.CleanHtml(MostaqlK.Types.Primitives.PlainString input) -> MostaqlK.Types.Primitives.PlainString
+static MostaqlK.Core.Utilities.StringNormalization.Normalize(MostaqlK.Types.Primitives.PlainString s) -> MostaqlK.Types.Primitives.PlainString
+static MostaqlK.Core.Utilities.StringNormalization.NormalizeLabel(MostaqlK.Types.Primitives.PlainString s) -> MostaqlK.Types.Primitives.PlainString
+static MostaqlK.Core.Utilities.StringNormalization.StripDiacritics(MostaqlK.Types.Primitives.PlainString s) -> MostaqlK.Types.Primitives.PlainString
+static MostaqlK.Core.Utilities.StringNormalization.ToAsciiDigits(MostaqlK.Types.Primitives.PlainString s) -> MostaqlK.Types.Primitives.PlainString
+static MostaqlK.Infrastructure.Http.HttpErrors.NotFound(MostaqlK.Types.Brands.HttpUrl url) -> MostaqlK.Core.DomainError!
+static MostaqlK.Infrastructure.Http.HttpErrors.ParseFailed(MostaqlK.Types.Brands.HttpUrl url, System.Exception! cause, MostaqlK.Types.Primitives.NonEmptyString siteName) -> MostaqlK.Core.DomainError!
+static MostaqlK.Infrastructure.Http.HttpErrors.RequestFailed(MostaqlK.Types.Brands.HttpUrl url, System.Exception! cause, MostaqlK.Types.Primitives.NonEmptyString siteName) -> MostaqlK.Core.DomainError!
+static MostaqlK.Infrastructure.Http.HttpErrors.Timeout(MostaqlK.Types.Brands.HttpUrl url, System.Exception! cause, MostaqlK.Types.Primitives.NonEmptyString siteName) -> MostaqlK.Core.DomainError!
+static MostaqlK.Infrastructure.Http.HttpErrors.Unexpected(MostaqlK.Types.Brands.HttpUrl url, System.Exception! cause, MostaqlK.Types.Primitives.NonEmptyString siteName) -> MostaqlK.Core.DomainError!
+static MostaqlK.Infrastructure.Http.HttpErrors.UnexpectedStatusCode(MostaqlK.Types.Brands.HttpUrl url, MostaqlK.Types.Brands.HttpStatusCodeValue statusCode, MostaqlK.Types.Primitives.NonEmptyString siteName) -> MostaqlK.Core.DomainError!
+static MostaqlK.Infrastructure.Http.HttpErrors.WafChallenge(MostaqlK.Types.Brands.HttpUrl url, MostaqlK.Types.Brands.HttpStatusCodeValue statusCode, MostaqlK.Types.Primitives.NonEmptyString siteName) -> MostaqlK.Core.DomainError!
+static readonly MostaqlK.Core.Diagnostics.BundleExtractPolicy.ExtractBaseEnvVar -> MostaqlK.Types.Primitives.NonEmptyString
+static readonly MostaqlK.Core.Diagnostics.BundleExtractPolicy.RelocateArg -> MostaqlK.Types.Primitives.NonEmptyString
+static readonly MostaqlK.Core.Diagnostics.CrashCauseDigest.DefaultTailBytes -> MostaqlK.Types.Primitives.PositiveInt
+static readonly MostaqlK.Core.Diagnostics.CrashCauseDigest.MaxLines -> MostaqlK.Types.Primitives.PositiveInt
+static readonly MostaqlK.Core.Diagnostics.CrashCauseDigest.MaxTailBytes -> MostaqlK.Types.Primitives.PositiveInt
+static readonly MostaqlK.Core.Diagnostics.CrashCauseDigest.MessageTrim -> MostaqlK.Types.Primitives.PositiveInt
+static readonly MostaqlK.Core.Diagnostics.FinalizerFloodPolicy.Threshold -> MostaqlK.Types.Primitives.PositiveLong
+static readonly MostaqlK.Core.Diagnostics.FirstChanceStormPolicy.MaxTrackedKeys -> MostaqlK.Types.Primitives.PositiveInt
+static readonly MostaqlK.Core.Diagnostics.FirstChanceStormPolicy.MessageKeyPrefix -> MostaqlK.Types.Primitives.PositiveInt
+static readonly MostaqlK.Core.Diagnostics.FirstChanceStormPolicy.StormCountThreshold -> MostaqlK.Types.Primitives.PositiveInt
+static readonly MostaqlK.Core.Diagnostics.FirstChanceStormPolicy.Window -> System.TimeSpan
+static readonly MostaqlK.Core.Diagnostics.HandledReportingPolicy.InitialBudgetPerKey -> MostaqlK.Types.Primitives.PositiveInt
+static readonly MostaqlK.Core.Diagnostics.HandledReportingPolicy.PerProcessReportCeiling -> MostaqlK.Types.Primitives.PositiveInt
+static readonly MostaqlK.Core.Diagnostics.HandledReportingPolicy.ReReportInterval -> System.TimeSpan
+static readonly MostaqlK.Core.Diagnostics.NativeCrashIntake.ClusterWindow -> System.TimeSpan
+static readonly MostaqlK.Core.Diagnostics.NativeCrashIntake.LoopThreshold -> MostaqlK.Types.Primitives.PositiveInt
+static readonly MostaqlK.Core.Diagnostics.NativeCrashIntake.MaxDumpsPerLaunch -> MostaqlK.Types.Primitives.PositiveInt
+static readonly MostaqlK.Core.Diagnostics.NativeCrashIntake.MaxRecordAge -> System.TimeSpan
+static readonly MostaqlK.Core.Diagnostics.WatchdogPolicy.DisableEnvVar -> MostaqlK.Types.Primitives.NonEmptyString
+static readonly MostaqlK.Core.Diagnostics.WatchdogPolicy.MaxRestartsInWindow -> MostaqlK.Types.Primitives.PositiveInt
+static readonly MostaqlK.Core.Diagnostics.WatchdogPolicy.RelaunchDelay -> System.TimeSpan
+static readonly MostaqlK.Core.Diagnostics.WatchdogPolicy.RestartWindow -> System.TimeSpan
+static readonly MostaqlK.Core.Diagnostics.WatchdogPolicy.SupervisedArg -> MostaqlK.Types.Primitives.NonEmptyString
+static readonly MostaqlK.Core.Diagnostics.WatchdogPolicy.WatchdogArg -> MostaqlK.Types.Primitives.NonEmptyString
+static readonly MostaqlK.Core.Layers.LayerKey.Base -> MostaqlK.Core.Layers.LayerKey!
+static readonly MostaqlK.Core.Platform.ChannelIdentity.BuildSuffix -> string!
+static readonly MostaqlK.Core.Sources.SettingsKeys.ActiveSource -> MostaqlK.Types.Brands.SettingKey
+static readonly MostaqlK.Core.Sources.SettingsKeys.CloseBehaviorAction -> MostaqlK.Types.Brands.SettingKey
+static readonly MostaqlK.Core.Sources.SettingsKeys.CloseBehaviorRemembered -> MostaqlK.Types.Brands.SettingKey
+static readonly MostaqlK.Core.Sources.SettingsKeys.DisabledPlatforms -> MostaqlK.Types.Brands.SettingKey
+static readonly MostaqlK.Core.Sources.SettingsKeys.EnableSourceNotifications -> MostaqlK.Types.Brands.SettingKey
+static readonly MostaqlK.Core.Sources.SettingsKeys.GroupingMode -> MostaqlK.Types.Brands.SettingKey
+static readonly MostaqlK.Core.Sources.SettingsKeys.GroupingThreshold -> MostaqlK.Types.Brands.SettingKey
+static readonly MostaqlK.Core.Sources.SettingsKeys.IncludeAssets -> MostaqlK.Types.Brands.SettingKey
+static readonly MostaqlK.Core.Sources.SettingsKeys.IsDarkMode -> MostaqlK.Types.Brands.SettingKey
+static readonly MostaqlK.Core.Sources.SettingsKeys.IsPollingActive -> MostaqlK.Types.Brands.SettingKey
+static readonly MostaqlK.Core.Sources.SettingsKeys.MaxConcurrentDetailFetches -> MostaqlK.Types.Brands.SettingKey
+static readonly MostaqlK.Core.Sources.SettingsKeys.MaxRequestsPerMinute -> MostaqlK.Types.Brands.SettingKey
+static readonly MostaqlK.Core.Sources.SettingsKeys.NotificationGroupingEnabled -> MostaqlK.Types.Brands.SettingKey
+static readonly MostaqlK.Core.Sources.SettingsKeys.PollIntervalSeconds -> MostaqlK.Types.Brands.SettingKey
+static readonly MostaqlK.Core.Sources.SettingsKeys.QueryParams -> MostaqlK.Types.Brands.SettingKey
+static readonly MostaqlK.Core.Sources.SettingsKeys.RememberLastSource -> MostaqlK.Types.Brands.SettingKey
+static readonly MostaqlK.Core.Sources.SettingsKeys.SafeRequests -> MostaqlK.Types.Brands.SettingKey
+static readonly MostaqlK.Core.Sources.SettingsKeys.StartupEnabled -> MostaqlK.Types.Brands.SettingKey
+static readonly MostaqlK.Core.Utilities.StringNormalization.LabelTrimChars -> char[]!
+static readonly MostaqlK.Infrastructure.Http.HttpErrors.NotFoundCode -> MostaqlK.Types.Primitives.NonEmptyString
+static readonly MostaqlK.Infrastructure.Http.HttpErrors.WafChallengeCode -> MostaqlK.Types.Primitives.NonEmptyString
+~override MostaqlK.Core.Authority.AuthorityEnvelope<TSignal>.Equals(object obj) -> bool
+~override MostaqlK.Core.Authority.AuthorityEnvelope<TSignal>.ToString() -> string
+~override MostaqlK.Core.Authority.FeatureFlagOverridden.Equals(object obj) -> bool
+~override MostaqlK.Core.Authority.FeatureFlagOverridden.ToString() -> string
+~override MostaqlK.Core.Authority.NotificationPolicyChanged.Equals(object obj) -> bool
+~override MostaqlK.Core.Authority.NotificationPolicyChanged.ToString() -> string
+~override MostaqlK.Core.Authority.SessionCookiesInvalidated.Equals(object obj) -> bool
+~override MostaqlK.Core.Authority.SessionCookiesInvalidated.ToString() -> string
+~override MostaqlK.Core.Authority.SourceEnablementChanged.Equals(object obj) -> bool
+~override MostaqlK.Core.Authority.SourceEnablementChanged.ToString() -> string
+~override MostaqlK.Core.Diagnostics.CrashCluster.Equals(object obj) -> bool
+~override MostaqlK.Core.Diagnostics.CrashCluster.ToString() -> string
+~override MostaqlK.Core.Diagnostics.FaultSummary.Equals(object obj) -> bool
+~override MostaqlK.Core.Diagnostics.FaultSummary.ToString() -> string
+~override MostaqlK.Core.Languages.DurationUnitScale.Equals(object obj) -> bool
+~override MostaqlK.Core.Languages.DurationUnitScale.ToString() -> string
+~override MostaqlK.Core.Languages.LexicalNumericRule.Equals(object obj) -> bool
+~override MostaqlK.Core.Languages.LexicalNumericRule.ToString() -> string
+~override MostaqlK.Core.Primitives.DecimalRange.Equals(object obj) -> bool
+~override MostaqlK.Core.Primitives.DecimalRange.ToString() -> string

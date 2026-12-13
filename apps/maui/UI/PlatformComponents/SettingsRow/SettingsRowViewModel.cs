@@ -64,7 +64,7 @@ public sealed class SettingsRowViewModel
         get => _editText;
         set
         {
-            if (_editText == value) return;
+            if (string.Equals(_editText, value, StringComparison.Ordinal)) return;
             _editText = value;
             EditTextChanged?.Invoke();
         }
@@ -130,7 +130,7 @@ public sealed class SettingsRowViewModel
         get => _errorText;
         set
         {
-            if (_errorText == value) return;
+            if (string.Equals(_errorText, value, StringComparison.Ordinal)) return;
             _errorText = value;
             ErrorChanged?.Invoke();
         }

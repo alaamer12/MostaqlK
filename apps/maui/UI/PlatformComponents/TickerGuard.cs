@@ -30,7 +30,7 @@ public static class TickerGuard
 {
     private const int ConsecutiveFailuresBeforeStop = 30;
 
-    private static readonly object Gate = new();
+    private static readonly Lock Gate = new();
     private static readonly Dictionary<NonEmptyString, int> FailureStreak = [];
     private static readonly HashSet<NonEmptyString> Reported = [];
 

@@ -29,9 +29,9 @@ public partial class PressableEffect
         {
             Microsoft.Maui.Devices.HapticFeedback.Default.Perform(Microsoft.Maui.Devices.HapticFeedbackType.Click);
         }
-        catch (Exception)
+        catch (Exception exception)
         {
-            // Haptics are a nicety - some devices/OS settings disable them entirely.
+            _ = exception; // Haptics are a nicety - some devices/OS settings disable them entirely.
         }
     }
 }

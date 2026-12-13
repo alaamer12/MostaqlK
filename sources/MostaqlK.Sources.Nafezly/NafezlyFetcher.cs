@@ -1,4 +1,4 @@
-using System.Net;
+﻿using System.Net;
 using MostaqlK.Core;
 using MostaqlK.Infrastructure.Http;
 using MostaqlK.Services.Diagnostics;
@@ -54,11 +54,11 @@ public sealed class NafezlyFetcher : IDisposable
     {
         var siteName = NafezlySource.Instance.DisplayNameAr;
 
-        for (var attempt = 0; ; attempt++)
+        for (var attempt = 0; attempt <= Max429Retries.Value; attempt++)
         {
             try
             {
-                await _readiness.WaitAsync(cancellationToken);
+                await _readiness.WaitAsync(cancellationToken).ConfigureAwait(false);
 
                 // Validate before touching the cookie jar: an unapproved URL must not even load a secret.
                 SourceHttpRequestExecutor.RequireApprovedUri(NafezlySource.Instance, url);
@@ -75,14 +75,14 @@ public sealed class NafezlyFetcher : IDisposable
                 // each acquire a permit whose spacing can otherwise eat the whole
                 // budget. Each send stays capped by HttpClient.Timeout.
                 using var response = await executor.SendAsync(
-                    url, HttpCompletionOption.ResponseHeadersRead, cancellationToken);
+                    url, HttpCompletionOption.ResponseHeadersRead, cancellationToken).ConfigureAwait(false);
 
                 if ((int)response.StatusCode == 429 && attempt < Max429Retries.Value)
                 {
                     // Rate-limited: wait (Retry-After, else exponential) and retry within this call.
                     var delay = GetBackoffDelay(response, NonNegativeInt.From(PlainInt.From(attempt)));
                     response.Dispose();
-                    await Task.Delay(delay, cancellationToken);
+                    await Task.Delay(delay, cancellationToken).ConfigureAwait(false);
                     continue;
                 }
 
@@ -106,7 +106,7 @@ public sealed class NafezlyFetcher : IDisposable
                 using var bodyCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
                 bodyCts.CancelAfter(RequestTimeout);
                 var bytes = await HttpContentReader.ReadLimitedBytesAsync(
-                    response, HttpContentLimits.MaximumHtmlBytes, bodyCts.Token);
+                    response, HttpContentLimits.MaximumHtmlBytes, bodyCts.Token).ConfigureAwait(false);
                 var html = System.Text.Encoding.UTF8.GetString(bytes);
                 return Result<PlainString>.Ok(PlainString.From(html));
             }
@@ -130,6 +130,8 @@ public sealed class NafezlyFetcher : IDisposable
                 return Result<PlainString>.Err(HttpErrors.Unexpected(url, ex, siteName));
             }
         }
+
+        throw new InvalidOperationException("The retry loop only exits through a return.");
     }
 
     /// <summary>

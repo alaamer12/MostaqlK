@@ -36,10 +36,10 @@ public static class NafezlyDetailParser
             .GroupBy(kv => kv.Value)
             .ToDictionary(g => g.Key, g => g.Select(kv => kv.Key).ToArray());
 
-    private static readonly Regex GroupedIntRegex = new(@"\d{1,3}(?:[.,]\d{3})+|\d+", RegexOptions.Compiled);
-    private static readonly Regex ControlCharRegex = new(@"[\r\n\t]+", RegexOptions.Compiled);
-    private static readonly Regex DateSqueezeRegex = new(@"\s*-\s*", RegexOptions.Compiled);
-    private static readonly Regex WorkspaceRegex = new(@"\s+", RegexOptions.Compiled);
+    private static readonly Regex GroupedIntRegex = new(@"\d{1,3}(?:[.,]\d{3})+|\d+", RegexOptions.Compiled, TimeSpan.FromSeconds(1));
+    private static readonly Regex ControlCharRegex = new(@"[\r\n\t]+", RegexOptions.Compiled, TimeSpan.FromSeconds(1));
+    private static readonly Regex DateSqueezeRegex = new(@"\s*-\s*", RegexOptions.Compiled, TimeSpan.FromSeconds(1));
+    private static readonly Regex WorkspaceRegex = new(@"\s+", RegexOptions.Compiled, TimeSpan.FromSeconds(1));
 
     public static ProjectDetails Parse(SiteProjectId projectId, PlainString html, TimeProvider? clock = null)
     {
@@ -58,7 +58,7 @@ public static class NafezlyDetailParser
         var metaCard = FindMetaCard(root);
         var structural = metaCard is not null
             ? HtmlStructureEngine.ExtractMetaFields(metaCard, Profile, S)
-            : new Dictionary<string, string>();
+            : new Dictionary<string, string>(StringComparer.Ordinal);
         var labelDriven = HtmlStructureEngine.LabelDrivenExtract(root, Profile.KnownLabels.Select(l => l.Value).ToArray());
 
         Dictionary<string, FieldInferenceResult>? inferenceResults = null;
@@ -611,7 +611,7 @@ public static class NafezlyDetailParser
         return string.IsNullOrEmpty(src) ? null : src;
     }
 
-    private static readonly Regex AttachmentFilenameExtRegex = new(@"\.([A-Za-z0-9]{2,5})$", RegexOptions.Compiled);
+    private static readonly Regex AttachmentFilenameExtRegex = new(@"\.([A-Za-z0-9]{2,5})$", RegexOptions.Compiled, TimeSpan.FromSeconds(1));
 
     /// <summary>
     /// Nafezly renders project attachments as <c>thumbnail-nafezly</c> anchors whose href is a

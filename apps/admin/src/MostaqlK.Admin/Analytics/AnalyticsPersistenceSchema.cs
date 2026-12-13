@@ -1,4 +1,4 @@
-using Microsoft.Data.Sqlite;
+﻿using Microsoft.Data.Sqlite;
 using MostaqlK.Infrastructure.Database.Schema;
 using MostaqlK.Types.Primitives;
 
@@ -588,7 +588,9 @@ internal static class AnalyticsPersistenceSchema
     {
         using var command = connection.CreateCommand();
         command.Transaction = transaction;
+#pragma warning disable S2077 // SQL interpolation splices only generated placeholders, column lists, or constant identifiers; every value stays a bound parameter.
         command.CommandText = $"PRAGMA table_info({tableName});";
+#pragma warning restore S2077
         var columns = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         await using var reader = await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
         while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))

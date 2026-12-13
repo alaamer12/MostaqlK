@@ -29,7 +29,7 @@
                         @foreach (var column in Table.Columns)
                         {
                             var value = row.Values.TryGetValue(column.Key, out var raw) ? raw?.Value : null;
-                            <td dir="auto">@RenderValue(value, column)</td>
+                            <td dir="auto">@RenderValue(value)</td>
                         }
                         @if (ShowInspect)
                         {
@@ -190,7 +190,7 @@
 
     private string SortGlyph(NonEmptyString key) => _sortKey != key ? "↕" : _sortDescending ? "↓" : "↑";
 
-    private static RenderFragment RenderValue(string? value, TableColumn column)
+    private static RenderFragment RenderValue(string? value)
     {
         if (string.IsNullOrEmpty(value))
         {

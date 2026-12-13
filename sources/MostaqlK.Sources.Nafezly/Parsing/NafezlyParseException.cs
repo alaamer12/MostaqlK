@@ -22,4 +22,16 @@ public sealed class NafezlyParseException : Exception
     {
         Code = code;
     }
+
+    public NafezlyParseException() : base()
+    {
+    }
+
+    public NafezlyParseException(string? message) : base(message)
+    {
+    }
+
+    public NafezlyParseException(string? message, Exception? innerException) : base(message, innerException)
+    {
+    }
 }

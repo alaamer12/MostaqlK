@@ -1,4 +1,4 @@
-using Hangfire;
+﻿using Hangfire;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
@@ -85,6 +85,7 @@ public sealed class PipelineCoordinator : IPipelineCoordinator, IIngestionJobDis
             UtcTimestamp? lastSuccess = null;
             FailureCode? lastError = null;
 
+#pragma warning disable S3267 // The loop accumulates three outputs (rows, lastSuccess, lastError) that no single LINQ pass expresses.
             foreach (var descriptor in _registry.All)
             {
                 var runtime = _runtimes.For(descriptor.Id);
@@ -111,6 +112,7 @@ public sealed class PipelineCoordinator : IPipelineCoordinator, IIngestionJobDis
 
                 lastError ??= sourceError;
             }
+#pragma warning restore S3267
 
             return Result<AdminPipelineStatus>.Ok(new AdminPipelineStatus(
                 isRunning,
@@ -136,7 +138,7 @@ public sealed class PipelineCoordinator : IPipelineCoordinator, IIngestionJobDis
         CancellationToken cancellationToken = default) =>
         _store.GetSourceSnapshotsAsync(cancellationToken);
 
-    public async Task StartAsync(CancellationToken cancellationToken = default)
+    public async Task StartAsync(CancellationToken cancellationToken)
     {
         try
         {
@@ -149,12 +151,13 @@ public sealed class PipelineCoordinator : IPipelineCoordinator, IIngestionJobDis
         catch (Exception exception)
         {
             _logger.LogWarning(
+                exception,
                 "Startup manual-run recovery did not complete; durable runs remain queued for retry ({ErrorType}).",
                 exception.GetType().Name);
         }
     }
 
-    public Task StopAsync(CancellationToken cancellationToken = default) => Task.CompletedTask;
+    public Task StopAsync(CancellationToken cancellationToken) => Task.CompletedTask;
 
     public async Task<PlainBool> RecoverManualRunsAsync(CancellationToken cancellationToken = default)
     {
@@ -246,7 +249,7 @@ public sealed class PipelineCoordinator : IPipelineCoordinator, IIngestionJobDis
                     CancellationToken.None);
             }
 
-            _logger.LogWarning("Manual pipeline enqueue failed with {ErrorCode}.", error.Code.Value);
+            _logger.LogWarning(ex, "Manual pipeline enqueue failed with {ErrorCode}.", error.Code.Value);
             return Result<OperationReference>.Err(error);
         }
     }
@@ -561,7 +564,7 @@ public sealed class PipelineCoordinator : IPipelineCoordinator, IIngestionJobDis
         catch (Exception ex)
         {
             var error = IngestionErrors.PersistenceFailed(ex);
-            _logger.LogWarning("Pipeline dispatcher failed with {ErrorCode}; durable work was retained.", error.Code.Value);
+            _logger.LogWarning(ex, "Pipeline dispatcher failed with {ErrorCode}; durable work was retained.", error.Code.Value);
             if (run is { CanExecute: { Value: true } })
             {
                 await _store.CompleteRunAsync(run, JobRunStatus.Failed, ToFailureCode(error), NonNegativeInt.Zero, CancellationToken.None);
@@ -655,7 +658,7 @@ public sealed class PipelineCoordinator : IPipelineCoordinator, IIngestionJobDis
         catch (Exception ex)
         {
             var error = IngestionErrors.PersistenceFailed(ex);
-            _logger.LogWarning("Lifecycle dispatcher failed with {ErrorCode}; durable work was retained.", error.Code.Value);
+            _logger.LogWarning(ex, "Lifecycle dispatcher failed with {ErrorCode}; durable work was retained.", error.Code.Value);
             if (run is { CanExecute: { Value: true } })
             {
                 await _store.CompleteRunAsync(run, JobRunStatus.Failed, ToFailureCode(error), NonNegativeInt.Zero, CancellationToken.None);
@@ -800,7 +803,7 @@ public sealed class PipelineCoordinator : IPipelineCoordinator, IIngestionJobDis
             var error = IngestionErrors.DiscoveryFailed(ex);
             var code = ToFailureCode(error);
             runtime.MarkError(code);
-            _logger.LogWarning("Discovery for {Source} failed with {ErrorCode}; prior data was retained.", source.ToString(), error.Code.Value);
+            _logger.LogWarning(ex, "Discovery for {Source} failed with {ErrorCode}; prior data was retained.", source.ToString(), error.Code.Value);
             await _store.ReleaseDiscoveryAsync(lease, error, CancellationToken.None);
             return new DiscoveryAttempt(NonNegativeInt.Zero, PlainBool.False, code);
         }
@@ -843,7 +846,7 @@ public sealed class PipelineCoordinatorHostingStartup : IHostingStartup
 
 internal sealed class NoopPipelineRecoveryHostedService : IHostedService
 {
-    public Task StartAsync(CancellationToken cancellationToken = default) => Task.CompletedTask;
+    public Task StartAsync(CancellationToken cancellationToken) => Task.CompletedTask;
 
-    public Task StopAsync(CancellationToken cancellationToken = default) => Task.CompletedTask;
+    public Task StopAsync(CancellationToken cancellationToken) => Task.CompletedTask;
 }

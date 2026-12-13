@@ -1,4 +1,4 @@
-using System.Text.Json.Serialization;
+﻿using System.Text.Json.Serialization;
 using System.Text.RegularExpressions;
 using MostaqlK.Types.Primitives;
 
@@ -11,7 +11,7 @@ namespace MostaqlK.Types.Brands;
 [JsonConverter(typeof(FailureCodeJsonConverter))]
 public readonly partial record struct FailureCode
 {
-    [GeneratedRegex(@"^[A-Z0-9_-]+$", RegexOptions.CultureInvariant)]
+    [GeneratedRegex(@"^[A-Z0-9_-]+$", RegexOptions.CultureInvariant, 1000)]
     private static partial Regex CodePattern();
 
     private static readonly NonEmptyString BrandLabel = NonEmptyString.From(PlainString.From("failure code"));

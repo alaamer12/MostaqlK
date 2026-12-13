@@ -142,19 +142,17 @@ public sealed class DesignDataSeeder
     /// </summary>
     public static PlainBool? ParseArguments(IReadOnlyList<PlainString> args)
     {
-        foreach (var arg in args)
+        var match = args.Where(arg => arg.Value.StartsWith(StartupArgument, StringComparison.OrdinalIgnoreCase))
+            .Select(arg => (PlainString?)arg)
+            .FirstOrDefault();
+        if (match is null)
         {
-            if (!arg.Value.StartsWith(StartupArgument, StringComparison.OrdinalIgnoreCase))
-            {
-                continue;
-            }
-
-            var value = arg.Value.Length > StartupArgument.Length ? arg.Value[(StartupArgument.Length + 1)..] : string.Empty;
-            return PlainBool.From(!value.Equals("off", StringComparison.OrdinalIgnoreCase)
-                && !value.Equals("false", StringComparison.OrdinalIgnoreCase));
+            return null;
         }
 
-        return null;
+        var value = match.Value.Value.Length > StartupArgument.Length ? match.Value.Value[(StartupArgument.Length + 1)..] : string.Empty;
+        return PlainBool.From(!value.Equals("off", StringComparison.OrdinalIgnoreCase)
+            && !value.Equals("false", StringComparison.OrdinalIgnoreCase));
     }
 
     /// <summary>
@@ -170,24 +168,17 @@ public sealed class DesignDataSeeder
             return null;
         }
 
-        foreach (var arg in args)
+        var match = args.Where(arg => arg.Value.StartsWith(StartupArgument, StringComparison.OrdinalIgnoreCase))
+            .Select(arg => (PlainString?)arg)
+            .FirstOrDefault();
+        if (match is null)
         {
-            if (!arg.Value.StartsWith(StartupArgument, StringComparison.OrdinalIgnoreCase))
-            {
-                continue;
-            }
-
-            // Same bounds guard as ParseArguments: the bare flag has no '=' suffix at all.
-            var value = arg.Value.Length > StartupArgument.Length ? arg.Value[(StartupArgument.Length + 1)..] : string.Empty;
-            if (value.Equals("v3", StringComparison.OrdinalIgnoreCase))
-            {
-                return SeedMode.V3;
-            }
-
             return SeedMode.Mvp;
         }
 
-        return SeedMode.Mvp;
+        // Same bounds guard as ParseArguments: the bare flag has no '=' suffix at all.
+        var value = match.Value.Value.Length > StartupArgument.Length ? match.Value.Value[(StartupArgument.Length + 1)..] : string.Empty;
+        return value.Equals("v3", StringComparison.OrdinalIgnoreCase) ? SeedMode.V3 : SeedMode.Mvp;
     }
 
     /// <summary>The v3 Nafezly identity (fixture data only — this seeder is parity harness

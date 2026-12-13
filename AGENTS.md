@@ -126,6 +126,27 @@ created it is registered in section 2 and routed here). **Read this section befo
   `-FormatChanged` (scope format check to the working diff). Exit 0 only if every selected step passed.
 - `EnforceCodeStyleInBuild` is on — `.editorconfig` violations fail the build. `IDE0051`/`IDE0052` stay
   `suggestion` on purpose (one TFM cannot see another platform's partial members).
+- **Analyzer stack (warnings-only baseline):** root `Directory.Build.props` adds Meziantou.Analyzer,
+  SonarAnalyzer.CSharp, Microsoft.VisualStudio.Threading.Analyzers, Roslynator.Analyzers,
+  Microsoft.CodeAnalysis.BannedApiAnalyzers (banned surface: root `BannedSymbols.txt` — no
+  `DateTime.Now`/`Today`, no `Newtonsoft.Json`), SecurityCodeScan.VS2019, and ErrorProne.NET
+  (CoreAnalyzers + Structs) to every project except `tools/` directories (dev utilities; several
+  treat warnings as errors and trip UI-threading rules by design). Findings are warnings, never
+  errors — severity tiers and the ratchet path live in root `.globalconfig`; `dotnet format`'s
+  analyzer-fix pass is therefore NOT a gate (the quality gate verifies whitespace + IDE style
+  only). `Microsoft.CodeAnalysis.PublicApiAnalyzers` is additionally conditioned onto
+  `MostaqlK.Types` and `MostaqlK.Foundation` only — their `PublicAPI.Shipped.txt`/
+  `PublicAPI.Unshipped.txt` files freeze the public surface (RS0016/RS0017). XAML compiled
+  bindings are on (`MauiEnableXamlCBindingWithSourceCompilation`): every `x:DataType`-scoped
+  binding is compile-checked (XC0022/XC0045); `xstyler` (local tool, `apps/maui/xamlstyler.json`)
+  owns XAML formatting and is verified by the gate.
+- **Central Package Management:** all NuGet versions live in root `Directory.Packages.props`
+  (`ManagePackageVersionsCentrally=true` in `Directory.Build.props`); `.csproj` files carry
+  `PackageReference Include=` with NO `Version=`. Bump versions in the props file only.
+- **Coverage floor:** the quality gate runs Engine.Tests a second time with
+  `Microsoft.Testing.Extensions.CodeCoverage` and fails if Cobertura line coverage drops below
+  40% (deliberately below the current ~45% so it ratchets up, never down). Raise the floor in
+  `tools/quality-gate.ps1` as coverage grows. Reports land under `scratch/quality-gate/*-coverage/`.
 - **Hooks are opt-in and the owner's:** `git config core.hooksPath .githooks` enables
   `.githooks/pre-commit`/`pre-push`. Agents must not run that `git config`.
 - **Solutions:** root `MostaqlK.slnx` spans `packages/` (`MostaqlK.Types`, `MostaqlK.Foundation`), `capabilities/` (`MostaqlK.Capabilities`), `runtime/` (`MostaqlK.Runtime`), `sources/` (`MostaqlK.Sources.Mostaql`, `MostaqlK.Sources.Nafezly`), `apps/admin`, tests, and headless tools; `apps/admin/MostaqlK.Web.slnx` covers the non-MAUI subset used in Linux container builds and CI formatting.

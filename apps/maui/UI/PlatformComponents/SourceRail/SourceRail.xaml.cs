@@ -384,7 +384,7 @@ public partial class SourceRail : ContentView
     {
         var count = UnreadCount;
         UnreadBadge.IsVisible = count > 0;
-        UnreadBadgeLabel.Text = count > 9 ? "9+" : count.ToString();
+        UnreadBadgeLabel.Text = count > 9 ? "9+" : count.ToString(System.Globalization.CultureInfo.InvariantCulture);
     }
 
     private void ApplyActiveState()
@@ -522,7 +522,7 @@ public partial class SourceRail : ContentView
         using var _ = TraceScope.Begin(PlainString.From("Sidebar_DarkModeToggle"));
         try
         {
-            void ApplyTheme()
+            static void ApplyTheme()
             {
                 var isDark = Application.Current?.RequestedTheme != AppTheme.Dark;
 

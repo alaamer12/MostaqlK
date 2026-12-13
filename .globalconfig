@@ -1,0 +1,56 @@
+is_global = true
+
+# Repo-wide analyzer severity tiers (see AGENTS.md §3 for the adoption policy).
+#
+# Tier model:
+#   warning    - real defect / reliability / security / perf signal. The build stays
+#                green (warnings are not errors) but IDE + CI surfaces them; this is
+#                the working baseline the team ratchets down over time.
+#   suggestion - style, naming, and maintainability noise that .editorconfig or
+#                dotnet format already owns, or that is too opinionated to enforce.
+#   none       - reserved for rules proven wrong on this codebase; every `none`
+#                entry must carry a comment with the reason and the review date.
+#
+# Rule of thumb when adding a demotion: demote by category only when the WHOLE
+# category duplicates an existing gate; otherwise demote the single rule id.
+
+# Naming is already governed by .editorconfig dotnet_naming_* rules; the built-in
+# CA naming rules duplicate that authority.
+dotnet_analyzer_diagnostic.category-Naming.severity = suggestion
+
+# Pure documentation-presence nagging; XML doc coverage is enforced where it matters
+# by ParserTests source scans, not per-member warnings.
+dotnet_analyzer_diagnostic.category-Documentation.severity = suggestion
+
+# MA0049 ships error-by-default in Meziantou.Analyzer; demoted so the baseline stays
+# warnings-only. A type sharing its namespace name is a deliberate pattern here
+# (e.g. FeatureFlags.FeatureFlags).
+dotnet_diagnostic.MA0049.severity = warning
+
+# Razor (.razor) diagnostics are reported against generated trees whose editorconfig
+# path matching does not reach the [*.{cs,razor}] section, so the demotions below are
+# repeated here at global scope. They mirror the documented .editorconfig decisions:
+# MA0016/MA0046/MA0015/S2365/S3358/S108 are repo conventions or false-positive-prone
+# rules that .editorconfig already holds at suggestion for .cs files.
+dotnet_diagnostic.MA0016.severity = suggestion
+dotnet_diagnostic.MA0046.severity = suggestion
+dotnet_diagnostic.MA0015.severity = suggestion
+dotnet_diagnostic.S2365.severity = suggestion
+dotnet_diagnostic.S3358.severity = suggestion
+dotnet_diagnostic.S108.severity = suggestion
+
+# ErrorProne.NET triage (added with the analyzer stack):
+# EPS05 ("use in-modifier for readonly struct") fires on every Nullable<T>/small-struct
+# parameter — 143 sites. `in` on ordinary parameters is not C# idiom here and would be
+# noise, not signal; demoted to suggestion so IDE keeps the hint without breaking the
+# warnings-free build.
+dotnet_diagnostic.EPS05.severity = suggestion
+# EPS06 ("hidden struct copy") only fires on BCL signatures we cannot change
+# (JsonElement.Deserialize, ReadOnlySpan.SequenceEqual, Span.TrimEnd) — framework
+# copies of 16-40 byte structs, not our /typing records. Demoted likewise.
+dotnet_diagnostic.EPS06.severity = suggestion
+# ERP022 ("exit point swallows an unobserved exception") collides head-on with the
+# repo's documented best-effort-catch convention: crash/watchdog/logging paths MUST
+# swallow (logging there can recurse), and those catches already carry S2486 pragmas
+# with reasons. Kept as suggestion so new genuinely-suspicious swallows still squiggle.
+dotnet_diagnostic.ERP022.severity = suggestion

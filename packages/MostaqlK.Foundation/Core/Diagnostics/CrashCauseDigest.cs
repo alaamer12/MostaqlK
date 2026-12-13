@@ -1,4 +1,4 @@
-namespace MostaqlK.Core.Diagnostics;
+﻿namespace MostaqlK.Core.Diagnostics;
 
 using System.Globalization;
 using MostaqlK.Core.Primitives;
@@ -41,7 +41,7 @@ public static class CrashCauseDigest
             }
 
             using var fs = new FileStream(rawPath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
-            var take = (long)Math.Min(cap, fs.Length);
+            var take = Math.Min(cap, fs.Length);
             fs.Seek(fs.Length - take, SeekOrigin.Begin);
             using var reader = new StreamReader(fs);
             var text = reader.ReadToEnd();
@@ -99,7 +99,7 @@ public static class CrashCauseDigest
                 continue;
             }
 
-            if (kind.Value != "FAULT" || linePid.Value != pid.Value)
+            if (!string.Equals(kind.Value, "FAULT", StringComparison.Ordinal) || linePid.Value != pid.Value)
             {
                 continue;
             }
@@ -187,7 +187,7 @@ public static class CrashCauseDigest
         }
 
         if (!parts[1].StartsWith("pid=", StringComparison.Ordinal)
-            || !int.TryParse(parts[1].AsSpan(4), out var rawPid)
+            || !int.TryParse(parts[1].AsSpan(4), System.Globalization.CultureInfo.InvariantCulture, out var rawPid)
             || !NonNegativeInt.TryFrom(PlainInt.From(rawPid), out pid))
         {
             return PlainBool.False;
@@ -200,12 +200,10 @@ public static class CrashCauseDigest
         }
 
         timestamp = UtcTimestamp.From(UtcInstant.From(dto.ToUniversalTime()));
-        foreach (var part in parts)
+        var exceptionRaw = parts.LastOrDefault(part => part.StartsWith("exception=", StringComparison.Ordinal));
+        if (exceptionRaw is not null)
         {
-            if (part.StartsWith("exception=", StringComparison.Ordinal))
-            {
-                exceptionPart = PlainString.From(part["exception=".Length..]);
-            }
+            exceptionPart = PlainString.From(exceptionRaw["exception=".Length..]);
         }
 
         return PlainBool.True;

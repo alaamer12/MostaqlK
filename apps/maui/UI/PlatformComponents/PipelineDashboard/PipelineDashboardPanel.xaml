@@ -1,284 +1,425 @@
 ﻿<?xml version="1.0" encoding="utf-8" ?>
-<ContentView xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
+<ContentView x:Class="MostaqlK.UI.PlatformComponents.PipelineDashboard.PipelineDashboardPanel"
+             xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
              xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
-             xmlns:radar="clr-namespace:MostaqlK.UI.PlatformComponents.PipelineRadar"
-             xmlns:lastscan="clr-namespace:MostaqlK.UI.PlatformComponents.LastScanStatus"
+             xmlns:dash="clr-namespace:MostaqlK.UI.PlatformComponents.PipelineDashboard"
              xmlns:ds="clr-namespace:MostaqlK.UI.DesignSystem"
+             xmlns:lastscan="clr-namespace:MostaqlK.UI.PlatformComponents.LastScanStatus"
              xmlns:platform="clr-namespace:MostaqlK.UI.PlatformComponents"
-             x:Class="MostaqlK.UI.PlatformComponents.PipelineDashboard.PipelineDashboardPanel"
-             x:Name="Root">
+             xmlns:radar="clr-namespace:MostaqlK.UI.PlatformComponents.PipelineRadar"
+             x:Name="Root"
+             x:DataType="dash:PipelineDashboardPanel">
 
-    <ContentView.Resources>
-        <!-- Card surface reused by every block in the panel: same `bg-slate-100 dark:bg-slate-800
-             rounded-xl p-3` treatment the sidebar stat card uses, so the panel reads as part of
-             the existing design language (there is no mockup for this column). -->
-        <Style x:Key="DashCardStyle" TargetType="Border">
-            <Setter Property="StrokeThickness" Value="0" />
-            <Setter Property="Padding" Value="12" />
-            <Setter Property="BackgroundColor" Value="{DynamicResource SurfaceSunken}" />
-            <Setter Property="StrokeShape">
-                <Setter.Value>
-                    <RoundRectangle CornerRadius="12" />
-                </Setter.Value>
-            </Setter>
-        </Style>
+	<ContentView.Resources>
+		<!--
+			Card surface reused by every block in the panel: same `bg-slate-100 dark:bg-slate-800
+			rounded-xl p-3` treatment the sidebar stat card uses, so the panel reads as part of
+			the existing design language (there is no mockup for this column).
+		-->
+		<Style x:Key="DashCardStyle" TargetType="Border">
+			<Setter Property="StrokeThickness" Value="0" />
+			<Setter Property="Padding" Value="12" />
+			<Setter Property="BackgroundColor" Value="{DynamicResource SurfaceSunken}" />
+			<Setter Property="StrokeShape">
+				<Setter.Value>
+					<RoundRectangle CornerRadius="12" />
+				</Setter.Value>
+			</Setter>
+		</Style>
 
-        <Style x:Key="DashSectionLabelStyle" TargetType="Label">
-            <Setter Property="FontSize" Value="12" />
-            <Setter Property="FontFamily" Value="TajawalMedium" />
-            <Setter Property="TextColor" Value="{DynamicResource TextSecondary}" />
-        </Style>
+		<Style x:Key="DashSectionLabelStyle" TargetType="Label">
+			<Setter Property="FontSize" Value="12" />
+			<Setter Property="FontFamily" Value="TajawalMedium" />
+			<Setter Property="TextColor" Value="{DynamicResource TextSecondary}" />
+		</Style>
 
-        <Style x:Key="DashValueLabelStyle" TargetType="Label">
-            <Setter Property="FontSize" Value="12" />
-            <Setter Property="FontFamily" Value="Tajawal" />
-            <Setter Property="LineBreakMode" Value="TailTruncation" />
-            <Setter Property="MaxLines" Value="1" />
-            <Setter Property="TextColor" Value="{DynamicResource TextMuted}" />
-        </Style>
-    </ContentView.Resources>
+		<Style x:Key="DashValueLabelStyle" TargetType="Label">
+			<Setter Property="FontSize" Value="12" />
+			<Setter Property="FontFamily" Value="Tajawal" />
+			<Setter Property="LineBreakMode" Value="TailTruncation" />
+			<Setter Property="MaxLines" Value="1" />
+			<Setter Property="TextColor" Value="{DynamicResource TextMuted}" />
+		</Style>
+	</ContentView.Resources>
 
-    <!-- Expanded body and collapsed rail share one cell: collapsing swaps which one is visible and
-         animates the panel width, so no layout is rebuilt and the pipeline stays on screen either
-         way (the whole point of moving the dial out of the footer). -->
-    <Grid x:Name="PanelRoot" BackgroundColor="{DynamicResource Surface}">
+	<!--
+		Expanded body and collapsed rail share one cell: collapsing swaps which one is visible and
+		animates the panel width, so no layout is rebuilt and the pipeline stays on screen either
+		way (the whole point of moving the dial out of the footer).
+	-->
+	<Grid x:Name="PanelRoot" BackgroundColor="{DynamicResource Surface}">
 
-        <!-- ============================= expanded ============================= -->
-        <Grid x:Name="Body" RowDefinitions="Auto,*">
+		<!--  ============================= expanded =============================  -->
+		<Grid x:Name="Body" RowDefinitions="Auto,*">
 
-            <Grid Grid.Row="0" ColumnDefinitions="*,Auto" Padding="12,10" ColumnSpacing="8">
-                <Label Grid.Column="0"
-                       Text="خط المعالجة"
-                       FontSize="14"
-                       FontFamily="TajawalBold"
-                       VerticalOptions="Center"
-                       TextColor="{DynamicResource TextPrimary}" />
-                <!-- Transparent Button over the glyph: a Border/Label + TapGestureRecognizer never
-                     surfaces an AutomationId to the Windows UIA tree (dotnet/maui#4715). -->
-                <Grid Grid.Column="1" WidthRequest="28" HeightRequest="28">
-                    <platform:AppIcon x:Name="CollapseGlyph"
-                           Icon="ChevronRight"
-                           HeightRequest="12" WidthRequest="12"
-                           HorizontalOptions="Center"
-                           VerticalOptions="Center"
-                           TextColor="{DynamicResource TextMuted}" />
-                    <Button AutomationId="Pipeline_PanelToggle"
-                            BackgroundColor="Transparent"
-                            BorderWidth="0"
-                            Text=""
-                            Padding="0"
-                            Margin="0"
-                            Clicked="OnToggleClicked" FontFamily="TajawalMedium" />
-                    <Grid.Behaviors>
-                        <ds:PressableEffect ApplyHoverHighlight="True" />
-                    </Grid.Behaviors>
-                </Grid>
-            </Grid>
+			<Grid Grid.Row="0"
+			      Padding="12,10"
+			      ColumnDefinitions="*,Auto"
+			      ColumnSpacing="8">
+				<Label Grid.Column="0"
+				       FontFamily="TajawalBold"
+				       FontSize="14"
+				       Text="خط المعالجة"
+				       TextColor="{DynamicResource TextPrimary}"
+				       VerticalOptions="Center" />
+				<!--
+					Transparent Button over the glyph: a Border/Label + TapGestureRecognizer never
+					surfaces an AutomationId to the Windows UIA tree (dotnet/maui#4715).
+				-->
+				<Grid Grid.Column="1"
+				      HeightRequest="28"
+				      WidthRequest="28">
+					<platform:AppIcon x:Name="CollapseGlyph"
+					                  HeightRequest="12"
+					                  HorizontalOptions="Center"
+					                  Icon="ChevronRight"
+					                  TextColor="{DynamicResource TextMuted}"
+					                  VerticalOptions="Center"
+					                  WidthRequest="12" />
+					<Button Margin="0"
+					        Padding="0"
+					        AutomationId="Pipeline_PanelToggle"
+					        BackgroundColor="Transparent"
+					        BorderWidth="0"
+					        Clicked="OnToggleClicked"
+					        FontFamily="TajawalMedium"
+					        Text="" />
+					<Grid.Behaviors>
+						<ds:PressableEffect ApplyHoverHighlight="True" />
+					</Grid.Behaviors>
+				</Grid>
+			</Grid>
 
-            <ScrollView Grid.Row="1" Padding="12,0,12,12">
-                <VerticalStackLayout Spacing="12">
+			<ScrollView Grid.Row="1" Padding="12,0,12,12">
+				<VerticalStackLayout Spacing="12">
 
-                    <!-- The chart. Tooltips are off: this panel *is* the readout. -->
-                    <radar:PipelineRadar x:Name="Radar"
-                                         ShowTooltip="False"
-                                         HorizontalOptions="Center"
-                                         DiscoveryProgress="{Binding DiscoveryProgress, Source={x:Reference Root}}"
-                                         QueuePressure="{Binding QueuePressure, Source={x:Reference Root}}"
-                                         QueueCount="{Binding QueueCount, Source={x:Reference Root}}"
-                                         QueueCapacity="{Binding QueueCapacity, Source={x:Reference Root}}"
-                                         EnrichmentActivity="{Binding EnrichmentActivity, Source={x:Reference Root}}"
-                                         IsSnapshotActive="{Binding IsSnapshotActive, Source={x:Reference Root}}" />
+					<!--  The chart. Tooltips are off: this panel *is* the readout.  -->
+					<radar:PipelineRadar x:Name="Radar"
+					                     DiscoveryProgress="{Binding DiscoveryProgress, Source={x:Reference Root}}"
+					                     EnrichmentActivity="{Binding EnrichmentActivity, Source={x:Reference Root}}"
+					                     HorizontalOptions="Center"
+					                     IsSnapshotActive="{Binding IsSnapshotActive, Source={x:Reference Root}}"
+					                     QueueCapacity="{Binding QueueCapacity, Source={x:Reference Root}}"
+					                     QueueCount="{Binding QueueCount, Source={x:Reference Root}}"
+					                     QueuePressure="{Binding QueuePressure, Source={x:Reference Root}}"
+					                     ShowTooltip="False" />
 
-                    <!-- Discovery → mockup `.stat-box` compact pair: "الاكتشاف" + "آخر فحص".
-                         The MVP-era status/count/interval/result diagnostics are hidden (the v3
-                         mockup shows none of them); the error/fix rows stay wired so a failing
-                         poll still surfaces honestly. -->
-                    <Border Style="{StaticResource DashCardStyle}">
-                        <VerticalStackLayout Spacing="6">
-                            <Grid ColumnDefinitions="Auto,*" ColumnSpacing="8">
-                                <BoxView x:Name="DiscoveryDot" Grid.Column="0" WidthRequest="8" HeightRequest="8" CornerRadius="4" Color="{DynamicResource Brand}" VerticalOptions="Center" />
-                                <Label Grid.Column="1" Text="الاكتشاف" Style="{StaticResource DashSectionLabelStyle}" VerticalOptions="Center" />
-                            </Grid>
-                            <Label x:Name="DiscoveryStatusLabel" IsVisible="False" Style="{StaticResource DashValueLabelStyle}" />
-                            <!-- Same unit the projects footer uses: one wording, one timer, one
-                                 timestamp - the two used to disagree with each other. -->
-                            <lastscan:LastScanStatus x:Name="DiscoveryLastScan"
-                                                     FontSize="12"
-                                                     TextColor="{DynamicResource TextMuted}" />
-                            <Label x:Name="DiscoveryCountLabel" IsVisible="False" Style="{StaticResource DashValueLabelStyle}" />
-                            <Label x:Name="DiscoveryIntervalLabel" IsVisible="False" Style="{StaticResource DashValueLabelStyle}" />
-                            <!-- Hidden by design (MVP diagnostic): the v3 mockup shows no "محاولات الفحص" readout. -->
-                            <Label x:Name="DiscoveryResultLabel"
-                                   AutomationId="Pipeline_DiscoveryResultLabel"
-                                   IsVisible="False"
-                                   Style="{StaticResource DashValueLabelStyle}" />
-                            <!-- The failure surface. A failing poll cycle used to be completely
-                                 silent: the DomainError was built and dropped, so a permanent 403
-                                 looked exactly like an idle pipeline. -->
-                            <Label x:Name="DiscoveryErrorLabel"
-                                   AutomationId="Pipeline_DiscoveryErrorLabel"
-                                   IsVisible="False"
-                                   FontSize="12"
-                                   FontFamily="TajawalMedium"
-                                   LineBreakMode="WordWrap"
-                                   TextColor="{DynamicResource DangerStrong}" />
-                            <Label x:Name="DiscoveryFixLabel"
-                                   IsVisible="False"
-                                   FontSize="11"
-                                   FontFamily="Tajawal"
-                                   LineBreakMode="WordWrap"
-                                   TextColor="{DynamicResource TextMuted}" />
-                        </VerticalStackLayout>
-                    </Border>
+					<!--
+						Discovery → mockup `.stat-box` compact pair: "الاكتشاف" + "آخر فحص".
+						The MVP-era status/count/interval/result diagnostics are hidden (the v3
+						mockup shows none of them); the error/fix rows stay wired so a failing
+						poll still surfaces honestly.
+					-->
+					<Border Style="{StaticResource DashCardStyle}">
+						<VerticalStackLayout Spacing="6">
+							<Grid ColumnDefinitions="Auto,*" ColumnSpacing="8">
+								<BoxView x:Name="DiscoveryDot"
+								         Grid.Column="0"
+								         CornerRadius="4"
+								         HeightRequest="8"
+								         VerticalOptions="Center"
+								         WidthRequest="8"
+								         Color="{DynamicResource Brand}" />
+								<Label Grid.Column="1"
+								       Style="{StaticResource DashSectionLabelStyle}"
+								       Text="الاكتشاف"
+								       VerticalOptions="Center" />
+							</Grid>
+							<Label x:Name="DiscoveryStatusLabel"
+							       IsVisible="False"
+							       Style="{StaticResource DashValueLabelStyle}" />
+							<!--
+								Same unit the projects footer uses: one wording, one timer, one
+								timestamp - the two used to disagree with each other.
+							-->
+							<lastscan:LastScanStatus x:Name="DiscoveryLastScan"
+							                         FontSize="12"
+							                         TextColor="{DynamicResource TextMuted}" />
+							<Label x:Name="DiscoveryCountLabel"
+							       IsVisible="False"
+							       Style="{StaticResource DashValueLabelStyle}" />
+							<Label x:Name="DiscoveryIntervalLabel"
+							       IsVisible="False"
+							       Style="{StaticResource DashValueLabelStyle}" />
+							<!--  Hidden by design (MVP diagnostic): the v3 mockup shows no "محاولات الفحص" readout.  -->
+							<Label x:Name="DiscoveryResultLabel"
+							       AutomationId="Pipeline_DiscoveryResultLabel"
+							       IsVisible="False"
+							       Style="{StaticResource DashValueLabelStyle}" />
+							<!--
+								The failure surface. A failing poll cycle used to be completely
+								silent: the DomainError was built and dropped, so a permanent 403
+								looked exactly like an idle pipeline.
+							-->
+							<Label x:Name="DiscoveryErrorLabel"
+							       AutomationId="Pipeline_DiscoveryErrorLabel"
+							       FontFamily="TajawalMedium"
+							       FontSize="12"
+							       IsVisible="False"
+							       LineBreakMode="WordWrap"
+							       TextColor="{DynamicResource DangerStrong}" />
+							<Label x:Name="DiscoveryFixLabel"
+							       FontFamily="Tajawal"
+							       FontSize="11"
+							       IsVisible="False"
+							       LineBreakMode="WordWrap"
+							       TextColor="{DynamicResource TextMuted}" />
+						</VerticalStackLayout>
+					</Border>
 
-                    <!-- Queue → mockup `.stat-box`: "الطابور" + a single "N في الانتظار · تخطي X%"
-                         value line + the utilisation bar. The MVP-era big "N / 50" number and the
-                         oldest/average diagnostics are hidden (none appear in the v3 mockup). -->
-                    <Border Style="{StaticResource DashCardStyle}">
-                        <VerticalStackLayout Spacing="6">
-                            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
-                                <Label Grid.Column="0" Text="الطابور" Style="{StaticResource DashSectionLabelStyle}" VerticalOptions="Center" />
-                                <Label x:Name="QueueUtilLabel"
-                                       Grid.Column="1"
-                                       FontSize="12"
-                                       FontFamily="TajawalBold"
-                                       MaxLines="1"
-                                       LineBreakMode="TailTruncation"
-                                       VerticalOptions="Center"
-                                       HorizontalOptions="End"
-                                       TextColor="{DynamicResource DataQueue}" />
-                            </Grid>
-                            <Label x:Name="QueueValueLabel"
-                                   AutomationId="Pipeline_QueueValueLabel"
-                                   IsVisible="False"
-                                   FontSize="24"
-                                   FontFamily="TajawalBold"
-                                   TextColor="{DynamicResource TextPrimary}" />
-                            <!-- Utilisation bar: the fill width is interpolated alongside the ring
-                                 so the number and its visual never disagree. -->
-                            <Grid x:Name="QueueBar" HeightRequest="4" SizeChanged="OnQueueBarSizeChanged">
-                                <BoxView CornerRadius="2" Color="{DynamicResource Border}" />
-                                <BoxView x:Name="QueueBarFill" CornerRadius="2" Color="{DynamicResource FixedQueueFill}" WidthRequest="0" HorizontalOptions="Start" />
-                            </Grid>
-                            <Label x:Name="QueueOldestLabel" IsVisible="False" Style="{StaticResource DashValueLabelStyle}" />
-                            <Label x:Name="QueueAvgLabel" IsVisible="False" Style="{StaticResource DashValueLabelStyle}" />
-                        </VerticalStackLayout>
-                    </Border>
+					<!--
+						Queue → mockup `.stat-box`: "الطابور" + a single "N في الانتظار · تخطي X%"
+						value line + the utilisation bar. The MVP-era big "N / 50" number and the
+						oldest/average diagnostics are hidden (none appear in the v3 mockup).
+					-->
+					<Border Style="{StaticResource DashCardStyle}">
+						<VerticalStackLayout Spacing="6">
+							<Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+								<Label Grid.Column="0"
+								       Style="{StaticResource DashSectionLabelStyle}"
+								       Text="الطابور"
+								       VerticalOptions="Center" />
+								<Label x:Name="QueueUtilLabel"
+								       Grid.Column="1"
+								       FontFamily="TajawalBold"
+								       FontSize="12"
+								       HorizontalOptions="End"
+								       LineBreakMode="TailTruncation"
+								       MaxLines="1"
+								       TextColor="{DynamicResource DataQueue}"
+								       VerticalOptions="Center" />
+							</Grid>
+							<Label x:Name="QueueValueLabel"
+							       AutomationId="Pipeline_QueueValueLabel"
+							       FontFamily="TajawalBold"
+							       FontSize="24"
+							       IsVisible="False"
+							       TextColor="{DynamicResource TextPrimary}" />
+							<!--
+								Utilisation bar: the fill width is interpolated alongside the ring
+								so the number and its visual never disagree.
+							-->
+							<Grid x:Name="QueueBar"
+							      HeightRequest="4"
+							      SizeChanged="OnQueueBarSizeChanged">
+								<BoxView CornerRadius="2" Color="{DynamicResource Border}" />
+								<BoxView x:Name="QueueBarFill"
+								         CornerRadius="2"
+								         HorizontalOptions="Start"
+								         WidthRequest="0"
+								         Color="{DynamicResource FixedQueueFill}" />
+							</Grid>
+							<Label x:Name="QueueOldestLabel"
+							       IsVisible="False"
+							       Style="{StaticResource DashValueLabelStyle}" />
+							<Label x:Name="QueueAvgLabel"
+							       IsVisible="False"
+							       Style="{StaticResource DashValueLabelStyle}" />
+						</VerticalStackLayout>
+					</Border>
 
-                    <!-- Workers. Clicking a row focuses that worker in the dial (and vice versa). -->
-                    <Label Text="العوامل" IsVisible="False" Style="{StaticResource DashSectionLabelStyle}" Margin="4,0,0,0" />
+					<!--  Workers. Clicking a row focuses that worker in the dial (and vice versa).  -->
+					<Label Margin="4,0,0,0"
+					       IsVisible="False"
+					       Style="{StaticResource DashSectionLabelStyle}"
+					       Text="العوامل" />
 
-                    <Border x:Name="Worker0Card" Style="{StaticResource DashCardStyle}">
-                        <Grid>
-                            <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="8">
-                                <BoxView x:Name="Worker0Dot" Grid.Column="0" WidthRequest="8" HeightRequest="8" CornerRadius="4" Color="{DynamicResource FixedDotIdle}" VerticalOptions="Center" />
-                                <VerticalStackLayout Grid.Column="1" Spacing="2">
-                                    <Label x:Name="Worker0TitleLabel" Text="العامل 1" FontSize="12" FontFamily="TajawalMedium" TextColor="{DynamicResource TextPrimary}" />
-                                    <Label x:Name="Worker0ProjectLabel" Style="{StaticResource DashValueLabelStyle}" />
-                                </VerticalStackLayout>
-                                <Label x:Name="Worker0TimeLabel" Grid.Column="2" Style="{StaticResource DashValueLabelStyle}" VerticalOptions="Center" />
-                            </Grid>
-                            <Button AutomationId="Pipeline_Worker1Button" BackgroundColor="Transparent" BorderWidth="0" Text="" Padding="0" Margin="0" Clicked="OnWorker0Clicked" FontFamily="TajawalMedium" />
-                            <Grid.Behaviors>
-                                <ds:PressableEffect ApplyHoverHighlight="True" />
-                            </Grid.Behaviors>
-                        </Grid>
-                    </Border>
+					<Border x:Name="Worker0Card" Style="{StaticResource DashCardStyle}">
+						<Grid>
+							<Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="8">
+								<BoxView x:Name="Worker0Dot"
+								         Grid.Column="0"
+								         CornerRadius="4"
+								         HeightRequest="8"
+								         VerticalOptions="Center"
+								         WidthRequest="8"
+								         Color="{DynamicResource FixedDotIdle}" />
+								<VerticalStackLayout Grid.Column="1" Spacing="2">
+									<Label x:Name="Worker0TitleLabel"
+									       FontFamily="TajawalMedium"
+									       FontSize="12"
+									       Text="العامل 1"
+									       TextColor="{DynamicResource TextPrimary}" />
+									<Label x:Name="Worker0ProjectLabel" Style="{StaticResource DashValueLabelStyle}" />
+								</VerticalStackLayout>
+								<Label x:Name="Worker0TimeLabel"
+								       Grid.Column="2"
+								       Style="{StaticResource DashValueLabelStyle}"
+								       VerticalOptions="Center" />
+							</Grid>
+							<Button Margin="0"
+							        Padding="0"
+							        AutomationId="Pipeline_Worker1Button"
+							        BackgroundColor="Transparent"
+							        BorderWidth="0"
+							        Clicked="OnWorker0Clicked"
+							        FontFamily="TajawalMedium"
+							        Text="" />
+							<Grid.Behaviors>
+								<ds:PressableEffect ApplyHoverHighlight="True" />
+							</Grid.Behaviors>
+						</Grid>
+					</Border>
 
-                    <Border x:Name="Worker1Card" Style="{StaticResource DashCardStyle}">
-                        <Grid>
-                            <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="8">
-                                <BoxView x:Name="Worker1Dot" Grid.Column="0" WidthRequest="8" HeightRequest="8" CornerRadius="4" Color="{DynamicResource FixedDotIdle}" VerticalOptions="Center" />
-                                <VerticalStackLayout Grid.Column="1" Spacing="2">
-                                    <Label x:Name="Worker1TitleLabel" Text="العامل 2" FontSize="12" FontFamily="TajawalMedium" TextColor="{DynamicResource TextPrimary}" />
-                                    <Label x:Name="Worker1ProjectLabel" Style="{StaticResource DashValueLabelStyle}" />
-                                </VerticalStackLayout>
-                                <Label x:Name="Worker1TimeLabel" Grid.Column="2" Style="{StaticResource DashValueLabelStyle}" VerticalOptions="Center" />
-                            </Grid>
-                            <Button AutomationId="Pipeline_Worker2Button" BackgroundColor="Transparent" BorderWidth="0" Text="" Padding="0" Margin="0" Clicked="OnWorker1Clicked" FontFamily="TajawalMedium" />
-                            <Grid.Behaviors>
-                                <ds:PressableEffect ApplyHoverHighlight="True" />
-                            </Grid.Behaviors>
-                        </Grid>
-                    </Border>
+					<Border x:Name="Worker1Card" Style="{StaticResource DashCardStyle}">
+						<Grid>
+							<Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="8">
+								<BoxView x:Name="Worker1Dot"
+								         Grid.Column="0"
+								         CornerRadius="4"
+								         HeightRequest="8"
+								         VerticalOptions="Center"
+								         WidthRequest="8"
+								         Color="{DynamicResource FixedDotIdle}" />
+								<VerticalStackLayout Grid.Column="1" Spacing="2">
+									<Label x:Name="Worker1TitleLabel"
+									       FontFamily="TajawalMedium"
+									       FontSize="12"
+									       Text="العامل 2"
+									       TextColor="{DynamicResource TextPrimary}" />
+									<Label x:Name="Worker1ProjectLabel" Style="{StaticResource DashValueLabelStyle}" />
+								</VerticalStackLayout>
+								<Label x:Name="Worker1TimeLabel"
+								       Grid.Column="2"
+								       Style="{StaticResource DashValueLabelStyle}"
+								       VerticalOptions="Center" />
+							</Grid>
+							<Button Margin="0"
+							        Padding="0"
+							        AutomationId="Pipeline_Worker2Button"
+							        BackgroundColor="Transparent"
+							        BorderWidth="0"
+							        Clicked="OnWorker1Clicked"
+							        FontFamily="TajawalMedium"
+							        Text="" />
+							<Grid.Behaviors>
+								<ds:PressableEffect ApplyHoverHighlight="True" />
+							</Grid.Behaviors>
+						</Grid>
+					</Border>
 
-                    <Border x:Name="Worker2Card" Style="{StaticResource DashCardStyle}">
-                        <Grid>
-                            <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="8">
-                                <BoxView x:Name="Worker2Dot" Grid.Column="0" WidthRequest="8" HeightRequest="8" CornerRadius="4" Color="{DynamicResource FixedDotIdle}" VerticalOptions="Center" />
-                                <VerticalStackLayout Grid.Column="1" Spacing="2">
-                                    <Label x:Name="Worker2TitleLabel" Text="العامل 3" FontSize="12" FontFamily="TajawalMedium" TextColor="{DynamicResource TextPrimary}" />
-                                    <Label x:Name="Worker2ProjectLabel" Style="{StaticResource DashValueLabelStyle}" />
-                                </VerticalStackLayout>
-                                <Label x:Name="Worker2TimeLabel" Grid.Column="2" Style="{StaticResource DashValueLabelStyle}" VerticalOptions="Center" />
-                            </Grid>
-                            <Button AutomationId="Pipeline_Worker3Button" BackgroundColor="Transparent" BorderWidth="0" Text="" Padding="0" Margin="0" Clicked="OnWorker2Clicked" FontFamily="TajawalMedium" />
-                            <Grid.Behaviors>
-                                <ds:PressableEffect ApplyHoverHighlight="True" />
-                            </Grid.Behaviors>
-                        </Grid>
-                    </Border>
+					<Border x:Name="Worker2Card" Style="{StaticResource DashCardStyle}">
+						<Grid>
+							<Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="8">
+								<BoxView x:Name="Worker2Dot"
+								         Grid.Column="0"
+								         CornerRadius="4"
+								         HeightRequest="8"
+								         VerticalOptions="Center"
+								         WidthRequest="8"
+								         Color="{DynamicResource FixedDotIdle}" />
+								<VerticalStackLayout Grid.Column="1" Spacing="2">
+									<Label x:Name="Worker2TitleLabel"
+									       FontFamily="TajawalMedium"
+									       FontSize="12"
+									       Text="العامل 3"
+									       TextColor="{DynamicResource TextPrimary}" />
+									<Label x:Name="Worker2ProjectLabel" Style="{StaticResource DashValueLabelStyle}" />
+								</VerticalStackLayout>
+								<Label x:Name="Worker2TimeLabel"
+								       Grid.Column="2"
+								       Style="{StaticResource DashValueLabelStyle}"
+								       VerticalOptions="Center" />
+							</Grid>
+							<Button Margin="0"
+							        Padding="0"
+							        AutomationId="Pipeline_Worker3Button"
+							        BackgroundColor="Transparent"
+							        BorderWidth="0"
+							        Clicked="OnWorker2Clicked"
+							        FontFamily="TajawalMedium"
+							        Text="" />
+							<Grid.Behaviors>
+								<ds:PressableEffect ApplyHoverHighlight="True" />
+							</Grid.Behaviors>
+						</Grid>
+					</Border>
 
-                    <!-- Drill-in: an MVP-era detail block (worker/region read-out) the v3 mockup does
-                         not show. Kept wired for a future relocation, hidden on the feed surface. -->
-                    <Border x:Name="DrillInCard"
-                            Style="{StaticResource DashCardStyle}"
-                            IsVisible="False"
-                            BackgroundColor="{DynamicResource AccentSoftPanel}">
-                        <VerticalStackLayout Spacing="6">
-                            <Label x:Name="DetailTitleLabel"
-                                   AutomationId="Pipeline_DetailTitleLabel"
-                                   FontSize="12"
-                                   FontFamily="TajawalBold"
-                                   TextColor="{DynamicResource BrandLink}" />
-                            <Label x:Name="DetailLine1" Style="{StaticResource DashValueLabelStyle}" />
-                            <Label x:Name="DetailLine2" Style="{StaticResource DashValueLabelStyle}" />
-                            <Label x:Name="DetailLine3" Style="{StaticResource DashValueLabelStyle}" />
-                            <Label x:Name="DetailLine4" Style="{StaticResource DashValueLabelStyle}" />
-                            <Label x:Name="DetailLine5" Style="{StaticResource DashValueLabelStyle}" />
-                            <Label x:Name="DetailLine6" Style="{StaticResource DashValueLabelStyle}" />
-                        </VerticalStackLayout>
-                    </Border>
+					<!--
+						Drill-in: an MVP-era detail block (worker/region read-out) the v3 mockup does
+						not show. Kept wired for a future relocation, hidden on the feed surface.
+					-->
+					<Border x:Name="DrillInCard"
+					        BackgroundColor="{DynamicResource AccentSoftPanel}"
+					        IsVisible="False"
+					        Style="{StaticResource DashCardStyle}">
+						<VerticalStackLayout Spacing="6">
+							<Label x:Name="DetailTitleLabel"
+							       AutomationId="Pipeline_DetailTitleLabel"
+							       FontFamily="TajawalBold"
+							       FontSize="12"
+							       TextColor="{DynamicResource BrandLink}" />
+							<Label x:Name="DetailLine1" Style="{StaticResource DashValueLabelStyle}" />
+							<Label x:Name="DetailLine2" Style="{StaticResource DashValueLabelStyle}" />
+							<Label x:Name="DetailLine3" Style="{StaticResource DashValueLabelStyle}" />
+							<Label x:Name="DetailLine4" Style="{StaticResource DashValueLabelStyle}" />
+							<Label x:Name="DetailLine5" Style="{StaticResource DashValueLabelStyle}" />
+							<Label x:Name="DetailLine6" Style="{StaticResource DashValueLabelStyle}" />
+						</VerticalStackLayout>
+					</Border>
 
-                </VerticalStackLayout>
-            </ScrollView>
-        </Grid>
+				</VerticalStackLayout>
+			</ScrollView>
+		</Grid>
 
-        <!-- ============================= collapsed rail ============================= -->
-        <!-- Never fully hidden: the rail keeps worker states and backlog utilisation on screen, so
-             the panel can be closed without losing pipeline awareness. -->
-        <VerticalStackLayout x:Name="Rail" Spacing="10" Padding="0,10" IsVisible="False" HorizontalOptions="Center">
-            <Grid WidthRequest="28" HeightRequest="28">
-                <platform:AppIcon x:Name="ExpandGlyph"
-                       Icon="ChevronLeft"
-                       HeightRequest="12" WidthRequest="12"
-                       HorizontalOptions="Center"
-                       VerticalOptions="Center"
-                       TextColor="{DynamicResource TextMuted}" />
-                <Button AutomationId="Pipeline_RailToggle"
-                        BackgroundColor="Transparent"
-                        BorderWidth="0"
-                        Text=""
-                        Padding="0"
-                        Margin="0"
-                        Clicked="OnToggleClicked" FontFamily="TajawalMedium" />
-                <Grid.Behaviors>
-                    <ds:PressableEffect ApplyHoverHighlight="True" />
-                </Grid.Behaviors>
-            </Grid>
+		<!--  ============================= collapsed rail =============================  -->
+		<!--
+			Never fully hidden: the rail keeps worker states and backlog utilisation on screen, so
+			the panel can be closed without losing pipeline awareness.
+		-->
+		<VerticalStackLayout x:Name="Rail"
+		                     Padding="0,10"
+		                     HorizontalOptions="Center"
+		                     IsVisible="False"
+		                     Spacing="10">
+			<Grid HeightRequest="28" WidthRequest="28">
+				<platform:AppIcon x:Name="ExpandGlyph"
+				                  HeightRequest="12"
+				                  HorizontalOptions="Center"
+				                  Icon="ChevronLeft"
+				                  TextColor="{DynamicResource TextMuted}"
+				                  VerticalOptions="Center"
+				                  WidthRequest="12" />
+				<Button Margin="0"
+				        Padding="0"
+				        AutomationId="Pipeline_RailToggle"
+				        BackgroundColor="Transparent"
+				        BorderWidth="0"
+				        Clicked="OnToggleClicked"
+				        FontFamily="TajawalMedium"
+				        Text="" />
+				<Grid.Behaviors>
+					<ds:PressableEffect ApplyHoverHighlight="True" />
+				</Grid.Behaviors>
+			</Grid>
 
-            <BoxView x:Name="RailDot0" WidthRequest="8" HeightRequest="8" CornerRadius="4" Color="{DynamicResource FixedDotIdle}" HorizontalOptions="Center" />
-            <BoxView x:Name="RailDot1" WidthRequest="8" HeightRequest="8" CornerRadius="4" Color="{DynamicResource FixedDotIdle}" HorizontalOptions="Center" />
-            <BoxView x:Name="RailDot2" WidthRequest="8" HeightRequest="8" CornerRadius="4" Color="{DynamicResource FixedDotIdle}" HorizontalOptions="Center" />
+			<BoxView x:Name="RailDot0"
+			         CornerRadius="4"
+			         HeightRequest="8"
+			         HorizontalOptions="Center"
+			         WidthRequest="8"
+			         Color="{DynamicResource FixedDotIdle}" />
+			<BoxView x:Name="RailDot1"
+			         CornerRadius="4"
+			         HeightRequest="8"
+			         HorizontalOptions="Center"
+			         WidthRequest="8"
+			         Color="{DynamicResource FixedDotIdle}" />
+			<BoxView x:Name="RailDot2"
+			         CornerRadius="4"
+			         HeightRequest="8"
+			         HorizontalOptions="Center"
+			         WidthRequest="8"
+			         Color="{DynamicResource FixedDotIdle}" />
 
-            <Label x:Name="RailQueueLabel"
-                   AutomationId="Pipeline_RailQueueLabel"
-                   FontSize="10"
-                   FontFamily="TajawalBold"
-                   HorizontalOptions="Center"
-                   TextColor="{DynamicResource DataQueue}" />
-        </VerticalStackLayout>
+			<Label x:Name="RailQueueLabel"
+			       AutomationId="Pipeline_RailQueueLabel"
+			       FontFamily="TajawalBold"
+			       FontSize="10"
+			       HorizontalOptions="Center"
+			       TextColor="{DynamicResource DataQueue}" />
+		</VerticalStackLayout>
 
-    </Grid>
+	</Grid>
 
 </ContentView>

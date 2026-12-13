@@ -1,4 +1,4 @@
-using System.Globalization;
+﻿using System.Globalization;
 using System.Text.RegularExpressions;
 using HtmlAgilityPack;
 using MostaqlK.Core.Sources;
@@ -107,8 +107,8 @@ public static class MostaqlCatalogParser
         {
             return null;
         }
-        var m = Regex.Match(url, @"/u/([^\s""/?#]+)", RegexOptions.IgnoreCase);
-        return m.Success ? m.Groups[1].Value : null;
+        var m = Regex.Match(url, @"/u/(?<user>[^\s""/?#]+)", RegexOptions.IgnoreCase, TimeSpan.FromSeconds(1));
+        return m.Success ? m.Groups["user"].Value : null;
     }
 
     private static double? ExtractPercent(HtmlNode row)
@@ -121,12 +121,12 @@ public static class MostaqlCatalogParser
         {
             return null;
         }
-        var m = Regex.Match(text, @"(\d+(?:[.,]\d+)?)");
+        var m = Regex.Match(text, @"(?<num>\d+(?:[.,]\d+)?)", RegexOptions.None, TimeSpan.FromSeconds(1));
         if (!m.Success)
         {
             return null;
         }
-        var raw = m.Groups[1].Value.Replace(',', '.');
+        var raw = m.Groups["num"].Value.Replace(',', '.');
         return double.TryParse(raw, NumberStyles.Any, CultureInfo.InvariantCulture, out var v) ? v : null;
     }
 

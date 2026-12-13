@@ -356,7 +356,7 @@ public sealed class ExportService(
                 NonEmptyString.From(PlainString.From(contentType)),
                 operationId,
                 _exportGate,
-                activeRegistration!));
+                activeRegistration));
         }
         catch (OperationCanceledException)
         {
@@ -461,7 +461,7 @@ public sealed class ExportService(
                 var values = new string?[reader.FieldCount];
                 for (var index = 0; index < reader.FieldCount; index++)
                 {
-                    values[index] = reader.IsDBNull(index) ? null : FormatValue(reader.GetValue(index));
+                    values[index] = await reader.IsDBNullAsync(index, token).ConfigureAwait(false) ? null : FormatValue(reader.GetValue(index));
                 }
 
                 await writer.WriteRecordAsync(values, token).ConfigureAwait(false);

@@ -1,4 +1,4 @@
-using System.Globalization;
+﻿using System.Globalization;
 using MostaqlK.Types.Brands;
 using MostaqlK.Types.Primitives;
 
@@ -314,14 +314,14 @@ public static class ParityGateEvaluator
         {
             status = TemporalParityStatus.RegressionOrBlock;
             hardBlock = PlainBool.True;
-            detail = FormattableString.Invariant(
+            detail = string.Create(CultureInfo.InvariantCulture, 
                 $"drift-blocked baseline={fidelityB} snapshot={fidelityS}");
         }
         else if (fidelityB == CapabilityFidelity.Unsupported)
         {
             status = TemporalParityStatus.Expansion;
             added = PlainBool.True;
-            detail = FormattableString.Invariant(
+            detail = string.Create(CultureInfo.InvariantCulture, 
                 $"capability-added fidelity={fidelityS} coverage={coverageS?.Value.ToString("R", CultureInfo.InvariantCulture) ?? "null"}");
         }
         else if (fidelityS == CapabilityFidelity.Unsupported)
@@ -329,7 +329,7 @@ public static class ParityGateEvaluator
             status = TemporalParityStatus.RegressionOrBlock;
             removed = PlainBool.True;
             hardBlock = PlainBool.True;
-            detail = FormattableString.Invariant(
+            detail = string.Create(CultureInfo.InvariantCulture, 
                 $"capability-removed baseline-fidelity={fidelityB} snapshot-unsupported");
         }
         else if (!sampleSufficient)
@@ -338,7 +338,7 @@ public static class ParityGateEvaluator
             // were already judged. Record the observed delta for diagnostics only.
             status = TemporalParityStatus.Stable;
             double observedDelta = (boundS?.Value ?? 0.0) - (boundB?.Value ?? 0.0);
-            detail = FormattableString.Invariant(
+            detail = string.Create(CultureInfo.InvariantCulture, 
                 $"insufficient-sample n={snapPlatform.Meta.ProjectCount.Value}<{baseline.SampleGuard.MinProjectsPerPlatform.Value} observed-delta={observedDelta:R}");
         }
         else
@@ -350,29 +350,29 @@ public static class ParityGateEvaluator
             if (delta > WarnBand)
             {
                 status = TemporalParityStatus.Expansion;
-                detail = FormattableString.Invariant($"coverage-improved delta={delta:R} warn-band={WarnBand:R}");
+                detail = string.Create(CultureInfo.InvariantCulture, $"coverage-improved delta={delta:R} warn-band={WarnBand:R}");
             }
             else if (delta < -WarnBand)
             {
                 status = TemporalParityStatus.RegressionOrBlock;
                 hardBlock = PlainBool.From(delta < -BlockBand);
-                detail = FormattableString.Invariant(
+                detail = string.Create(CultureInfo.InvariantCulture, 
                     $"coverage-regressed delta={delta:R} warn-band={WarnBand:R} block-band={BlockBand:R}");
             }
             else if (rankS > rankB)
             {
                 status = TemporalParityStatus.Expansion;
-                detail = FormattableString.Invariant($"fidelity-upgraded {fidelityB}->{fidelityS} delta={delta:R}");
+                detail = string.Create(CultureInfo.InvariantCulture, $"fidelity-upgraded {fidelityB}->{fidelityS} delta={delta:R}");
             }
             else if (rankS < rankB)
             {
                 status = TemporalParityStatus.RegressionOrBlock;
-                detail = FormattableString.Invariant($"fidelity-downgraded {fidelityB}->{fidelityS} delta={delta:R}");
+                detail = string.Create(CultureInfo.InvariantCulture, $"fidelity-downgraded {fidelityB}->{fidelityS} delta={delta:R}");
             }
             else
             {
                 status = TemporalParityStatus.Stable;
-                detail = FormattableString.Invariant($"stable delta={delta:R}");
+                detail = string.Create(CultureInfo.InvariantCulture, $"stable delta={delta:R}");
             }
         }
 
@@ -461,7 +461,7 @@ public static class ParityGateEvaluator
             mapB.TryGetValue(raw, out NonEmptyString canonB);
             if (canonA != canonB)
             {
-                divergent.Add(NonEmptyString.From(PlainString.From(FormattableString.Invariant(
+                divergent.Add(NonEmptyString.From(PlainString.From(string.Create(CultureInfo.InvariantCulture, 
                     $"{raw.Value}=>{(canonA == default ? "<none>" : canonA.Value)}|{(canonB == default ? "<none>" : canonB.Value)}"))));
             }
         }
@@ -518,16 +518,7 @@ public static class ParityGateEvaluator
             return false;
         }
 
-        var seen = new HashSet<NonEmptyString>();
-        foreach (NonEmptyString canon in map.Values)
-        {
-            if (!seen.Add(canon))
-            {
-                return true;
-            }
-        }
-
-        return false;
+        return map.Values.Distinct().Count() != map.Count;
     }
 
     private static int FidelityRank(CapabilityFidelity fidelity) => fidelity switch

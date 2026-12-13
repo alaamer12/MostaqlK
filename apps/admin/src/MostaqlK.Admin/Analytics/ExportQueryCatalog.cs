@@ -169,8 +169,8 @@ public static class ExportQueryCatalog
 
     public static NonEmptyString SafeFileName(AdminPageKey page, NonEmptyString? source, ExportFormat format, UtcTimestamp nowUtc)
     {
-        var sourcePart = source is null || string.IsNullOrWhiteSpace(source.Value.Value) || source.Value.Value == "all"
-            ? "all-sources"
+        var sourcePart = source is null || string.IsNullOrWhiteSpace(source.Value.Value) || string.Equals(source.Value.Value, "all"
+, StringComparison.Ordinal) ? "all-sources"
             : source.Value.Value;
         var safeSource = new string(sourcePart.Select(character => char.IsAsciiLetterOrDigit(character) || character is '-' or '_' ? character : '_').ToArray());
         var extension = format.ToWire().Value;

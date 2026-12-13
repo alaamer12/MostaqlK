@@ -70,7 +70,7 @@ public sealed class FtsQueryService
 
             var results = new List<ProjectSummary>();
             var rows = await connection.QueryAsync<RowMaps.FtsProjectSummaryRow>(
-                new CommandDefinition(sql, new { query = enhancedQuery, source_id = source.ToString(), limit = effectiveLimit }, cancellationToken: cancellationToken));
+                new CommandDefinition(sql, new { query = enhancedQuery, source_id = source.ToString(), limit = effectiveLimit }, cancellationToken: cancellationToken)).ConfigureAwait(false);
             foreach (var row in rows)
             {
                 results.Add(row.ToFtsSummary(_registry));

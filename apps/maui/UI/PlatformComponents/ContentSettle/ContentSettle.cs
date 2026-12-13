@@ -141,8 +141,7 @@ public static partial class ContentSettle
     }
 
     /// <summary>FEED BUG HUNT (dev77): opt-out of the compositor settle pass for the stacking experiment.</summary>
-    private static bool NoSettleRequested { get; } =
-        Environment.GetEnvironmentVariable("MOSTAQLK_NO_SETTLE") == "1";
+    private static bool NoSettleRequested { get; } = string.Equals(Environment.GetEnvironmentVariable("MOSTAQLK_NO_SETTLE"), "1", StringComparison.Ordinal);
 
     /// <summary>
     /// Per-platform settle seam. Default (shared) has no implementation ⇒ elided on every platform

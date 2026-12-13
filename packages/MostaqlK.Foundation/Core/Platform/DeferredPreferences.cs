@@ -193,6 +193,7 @@ public static class DeferredPreferences
             }
         }
 
+#pragma warning disable S9415 // Captures instance state (_currentWrite, Gate); cannot be static.
         async Task InvokeAsync(Func<Task> write)
         {
             try
@@ -209,5 +210,6 @@ public static class DeferredPreferences
                 FaultSink?.Invoke(NonEmptyString.From(PlainString.From("DeferredPreferences")), ex);
             }
         }
+#pragma warning restore S9415
     }
 }

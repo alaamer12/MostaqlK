@@ -1,4 +1,4 @@
-using MostaqlK.Core.Sources;
+﻿using MostaqlK.Core.Sources;
 using MostaqlK.Types.Brands;
 using MostaqlK.Types.Primitives;
 
@@ -88,16 +88,7 @@ public static class SettingsScopeHarvest
 
     /// <summary>Active platform first, then every other registered source in registry order.</summary>
     private static IEnumerable<SourceId> OrderFirst(SourceId active, IReadOnlyList<SourceId> allSources)
-    {
-        yield return active;
-        foreach (var source in allSources)
-        {
-            if (source != active)
-            {
-                yield return source;
-            }
-        }
-    }
+        => allSources.Where(source => source != active).Prepend(active);
 
     private static object ReadAs(ISettingsRepository settings, SettingsValueKind kind, SourceId source, SettingKey key) =>
         kind switch

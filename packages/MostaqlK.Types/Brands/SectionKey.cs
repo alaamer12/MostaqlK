@@ -1,4 +1,4 @@
-using System.Text.Json.Serialization;
+﻿using System.Text.Json.Serialization;
 using System.Text.RegularExpressions;
 using MostaqlK.Types.Primitives;
 
@@ -11,7 +11,7 @@ namespace MostaqlK.Types.Brands;
 [JsonConverter(typeof(SectionKeyJsonConverter))]
 public readonly partial record struct SectionKey
 {
-    [GeneratedRegex(@"^[a-z][a-z0-9_]*$", RegexOptions.CultureInvariant)]
+    [GeneratedRegex(@"^[a-z][a-z0-9_]*$", RegexOptions.CultureInvariant, 1000)]
     private static partial Regex KeyPattern();
 
     private static readonly NonEmptyString BrandLabel = NonEmptyString.From(PlainString.From("section key"));

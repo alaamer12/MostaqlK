@@ -24,7 +24,7 @@ public sealed class SourceHttpRequestBoundaryTests
         var gate = new RecordingGate();
         var factory = new GateHttpClientFactory(gate, new StubHandler((request, _) =>
         {
-            if (request.RequestUri?.AbsolutePath == "/final")
+            if (string.Equals(request.RequestUri?.AbsolutePath, "/final", StringComparison.Ordinal))
             {
                 return Task.FromResult(Ok("safe response"));
             }
@@ -83,7 +83,7 @@ public sealed class SourceHttpRequestBoundaryTests
         var gate = new RecordingGate();
         var handler = new StubHandler((request, _) =>
         {
-            if (request.RequestUri?.AbsolutePath == "/file/1")
+            if (string.Equals(request.RequestUri?.AbsolutePath, "/file/1", StringComparison.Ordinal))
             {
                 return Task.FromResult(new HttpResponseMessage(HttpStatusCode.Found)
                 {
@@ -155,7 +155,7 @@ public sealed class SourceHttpRequestBoundaryTests
     private static FetcherHarness CreateFetcher(string source, IHttpClientPolicyFactory factory, ICookieJarProvider jars)
     {
         var readiness = ReadyReadiness();
-        if (source == "mostaql")
+        if (string.Equals(source, "mostaql", StringComparison.Ordinal))
         {
             var fetcher = new MostaqlFetcher(factory, jars, readiness);
             return new FetcherHarness(async (url, ct) =>

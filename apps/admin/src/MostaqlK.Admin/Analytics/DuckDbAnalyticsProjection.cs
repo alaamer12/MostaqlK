@@ -1,4 +1,4 @@
-using System.Data;
+﻿using System.Data;
 using System.Globalization;
 using DuckDB.NET.Data;
 using Microsoft.Data.Sqlite;
@@ -169,7 +169,7 @@ public sealed partial class DuckDbAnalyticsProjection : IAnalyticsProjection, ID
         {
             ThrowIfDisposed();
             await EnsureInitializedLocked().ConfigureAwait(false);
-            var status = await GetStatusLocked().ConfigureAwait(false);
+            var status = await GetStatusLocked(cancellationToken).ConfigureAwait(false);
             var now = UtcTimestamp.From(UtcInstant.From(_timeProvider.GetUtcNow()));
             var hasPendingChanges = await _outbox.HasPendingAsync(cancellationToken).ConfigureAwait(false);
             if (status.IsReady.Value && status.Lag(now) <= maximumAge && !hasPendingChanges.Value)
@@ -180,7 +180,7 @@ public sealed partial class DuckDbAnalyticsProjection : IAnalyticsProjection, ID
             var refreshed = await RefreshLocked(rebuild: false, cancellationToken).ConfigureAwait(false);
             if (refreshed.IsError.Value && status.IsReady.Value)
             {
-                var staleStatus = await GetStatusLocked().ConfigureAwait(false);
+                var staleStatus = await GetStatusLocked(cancellationToken).ConfigureAwait(false);
                 return Result<ProjectionStatus>.Ok(staleStatus);
             }
 
@@ -234,7 +234,7 @@ public sealed partial class DuckDbAnalyticsProjection : IAnalyticsProjection, ID
         {
             ThrowIfDisposed();
             await EnsureInitializedLocked().ConfigureAwait(false);
-            return Result<ProjectionStatus>.Ok(await GetStatusLocked().ConfigureAwait(false));
+            return Result<ProjectionStatus>.Ok(await GetStatusLocked(cancellationToken).ConfigureAwait(false));
         }
         catch (OperationCanceledException)
         {
@@ -264,21 +264,20 @@ public sealed partial class DuckDbAnalyticsProjection : IAnalyticsProjection, ID
         }
 
         var rows = new List<AnalyticsRow>(Math.Min(maximumRows.Value, 32));
-        var result = await StreamRowsAsync(NES(sql), parameters, (reader, token) =>
+        var result = await StreamRowsAsync(NES(sql), parameters, async (reader, token) =>
         {
             if (token.IsCancellationRequested || rows.Count >= maximumRows.Value)
             {
-                return Task.CompletedTask;
+                return;
             }
 
             var values = new Dictionary<NonEmptyString, object?>(reader.FieldCount, EqualityComparer<NonEmptyString>.Default);
             for (var index = 0; index < reader.FieldCount; index++)
             {
-                values[K(reader.GetName(index))] = reader.IsDBNull(index) ? null : reader.GetValue(index);
+                values[K(reader.GetName(index))] = await reader.IsDBNullAsync(index, token).ConfigureAwait(false) ? null : reader.GetValue(index);
             }
 
             rows.Add(new AnalyticsRow(values));
-            return Task.CompletedTask;
         }, cancellationToken, readLease).ConfigureAwait(false);
 
         return result.IsError.Value ? Result<IReadOnlyList<AnalyticsRow>>.Err(result.Error) : Result<IReadOnlyList<AnalyticsRow>>.Ok(rows);
@@ -352,7 +351,9 @@ public sealed partial class DuckDbAnalyticsProjection : IAnalyticsProjection, ID
             ThrowIfDisposed();
             await EnsureInitializedLocked().ConfigureAwait(false);
             using var command = _connection!.CreateCommand();
+#pragma warning disable S2077 // SQL interpolation splices only generated placeholders, column lists, or constant identifiers; every value stays a bound parameter.
             command.CommandText = $"COPY ({selectSql.Value}) TO $destination (FORMAT PARQUET, COMPRESSION ZSTD, ROW_GROUP_SIZE 10000)";
+#pragma warning restore S2077
             AddParameters(command, parameters);
             command.Parameters.Add(new DuckDBParameter("destination", Path.GetFullPath(destinationPath.Primitive.Value)));
             await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
@@ -441,7 +442,7 @@ public sealed partial class DuckDbAnalyticsProjection : IAnalyticsProjection, ID
         {
             ThrowIfDisposed();
             await EnsureInitializedLocked().ConfigureAwait(false);
-            var status = await GetStatusLocked().ConfigureAwait(false);
+            var status = await GetStatusLocked(cancellationToken).ConfigureAwait(false);
             var resources = _resources.Snapshot();
             var now = UtcTimestamp.From(UtcInstant.From(_timeProvider.GetUtcNow()));
             var finishedAt = UtcTimestamp.From(UtcInstant.From(_timeProvider.GetUtcNow()));
@@ -555,12 +556,12 @@ public sealed partial class DuckDbAnalyticsProjection : IAnalyticsProjection, ID
             var connection = new DuckDBConnection(builder.ConnectionString);
             try
             {
-                connection.Open();
+                await connection.OpenAsync(CancellationToken.None).ConfigureAwait(false);
                 _connection = connection;
             }
             catch
             {
-                connection.Dispose();
+                await connection.DisposeAsync().ConfigureAwait(false);
                 throw;
             }
         }
@@ -569,9 +570,9 @@ public sealed partial class DuckDbAnalyticsProjection : IAnalyticsProjection, ID
         var previousSchemaVersion = 0;
         if (projectionExisted)
         {
-            using var versionCmd = _connection!.CreateCommand();
+            using var versionCmd = _connection.CreateCommand();
             versionCmd.CommandText = "SELECT COALESCE(MAX(schema_version), 0) FROM projection_meta WHERE id = 1;";
-            previousSchemaVersion = Convert.ToInt32(await versionCmd.ExecuteScalarAsync().ConfigureAwait(false), CultureInfo.InvariantCulture);
+            previousSchemaVersion = Convert.ToInt32(await versionCmd.ExecuteScalarAsync(CancellationToken.None).ConfigureAwait(false), CultureInfo.InvariantCulture);
         }
 
         await CreateSchemaLocked().ConfigureAwait(false);
@@ -908,6 +909,7 @@ public sealed partial class DuckDbAnalyticsProjection : IAnalyticsProjection, ID
                 {
                     cancellationToken.ThrowIfCancellationRequested();
                     using var command = sqlite.CreateCommand();
+#pragma warning disable S2077 // SQL interpolation splices only generated placeholders, column lists, or constant identifiers; every value stays a bound parameter.
                     command.CommandText = $"""
                         SELECT {SnapshotProjectionColumns},
                                'snapshot:' || CAST(s.snapshot_id AS TEXT), s.observed_at_utc, s.content_hash,
@@ -919,6 +921,7 @@ public sealed partial class DuckDbAnalyticsProjection : IAnalyticsProjection, ID
                         ORDER BY s.snapshot_id
                         LIMIT @batch_size;
                         """;
+#pragma warning restore S2077
                     command.Parameters.AddWithValue("@last_id", lastSnapshotId);
                     command.Parameters.AddWithValue("@batch_size", AnalyticsLimits.ProjectionBatchSize);
                     var batch = new List<ProjectionFact>(AnalyticsLimits.ProjectionBatchSize);
@@ -935,7 +938,7 @@ public sealed partial class DuckDbAnalyticsProjection : IAnalyticsProjection, ID
                         break;
                     }
 
-                    await WriteProjectBatchLocked(batch).ConfigureAwait(false);
+                    await WriteProjectBatchLocked(batch, cancellationToken).ConfigureAwait(false);
                     lastSnapshotId = batch[^1].SourceEventId.Value;
                     if (batch.Count < AnalyticsLimits.ProjectionBatchSize)
                     {
@@ -952,6 +955,7 @@ public sealed partial class DuckDbAnalyticsProjection : IAnalyticsProjection, ID
             {
                 cancellationToken.ThrowIfCancellationRequested();
                 using var command = sqlite.CreateCommand();
+#pragma warning disable S2077 // SQL interpolation splices only generated placeholders, column lists, or constant identifiers; every value stays a bound parameter.
                 command.CommandText = $"""
                     SELECT {CurrentProjectionColumns},
                            NULL, COALESCE(p.enriched_at, p.discovered_at), NULL,
@@ -961,6 +965,7 @@ public sealed partial class DuckDbAnalyticsProjection : IAnalyticsProjection, ID
                     ORDER BY p.project_id
                     LIMIT @batch_size;
                     """;
+#pragma warning restore S2077
                 command.Parameters.AddWithValue("@last_id", lastProjectId);
                 command.Parameters.AddWithValue("@batch_size", AnalyticsLimits.ProjectionBatchSize);
                 var batch = new List<ProjectionFact>(AnalyticsLimits.ProjectionBatchSize);
@@ -982,7 +987,7 @@ public sealed partial class DuckDbAnalyticsProjection : IAnalyticsProjection, ID
                     break;
                 }
 
-                await WriteProjectBatchLocked(batch).ConfigureAwait(false);
+                await WriteProjectBatchLocked(batch, cancellationToken).ConfigureAwait(false);
                 lastProjectId = batch[^1].SourceEventId.Value;
                 if (batch.Count < AnalyticsLimits.ProjectionBatchSize)
                 {
@@ -1024,7 +1029,7 @@ public sealed partial class DuckDbAnalyticsProjection : IAnalyticsProjection, ID
                 new(NonEmptyString.From(PlainString.From("$observations")), counts[0].Long(K("observations"))),
                 new(NonEmptyString.From(PlainString.From("$warning")), _archiveErrorCode ?? (invalidTimestamps > 0 ? "source_timestamp_invalid" : null)),
             ]).ConfigureAwait(false);
-            return Result<ProjectionStatus>.Ok(await GetStatusLocked().ConfigureAwait(false));
+            return Result<ProjectionStatus>.Ok(await GetStatusLocked(cancellationToken).ConfigureAwait(false));
         }
         catch (OperationCanceledException)
         {
@@ -1056,6 +1061,7 @@ public sealed partial class DuckDbAnalyticsProjection : IAnalyticsProjection, ID
 
     private async Task<ProjectionBatchWriteResult> WriteProjectBatchLocked(
         IReadOnlyList<ProjectionFact> batch,
+        CancellationToken cancellationToken,
         bool writeObservations = true)
     {
         if (batch.Count == 0)
@@ -1063,7 +1069,7 @@ public sealed partial class DuckDbAnalyticsProjection : IAnalyticsProjection, ID
             return new ProjectionBatchWriteResult(0, 0, []);
         }
 
-        using var transaction = _connection!.BeginTransaction();
+        using var transaction = (DuckDBTransaction)(await _connection!.BeginTransactionAsync(cancellationToken).ConfigureAwait(false));
         using (var appender = _connection.CreateAppender("incoming_projects"))
         {
             foreach (var fact in batch)
@@ -1127,7 +1133,7 @@ public sealed partial class DuckDbAnalyticsProjection : IAnalyticsProjection, ID
                     )
                 ) new_projects;
                 """;
-            newProjects = Convert.ToInt64(await countCommand.ExecuteScalarAsync().ConfigureAwait(false), CultureInfo.InvariantCulture);
+            newProjects = Convert.ToInt64(await countCommand.ExecuteScalarAsync(cancellationToken).ConfigureAwait(false), CultureInfo.InvariantCulture);
         }
 
         using (var countCommand = _connection.CreateCommand())
@@ -1157,7 +1163,7 @@ public sealed partial class DuckDbAnalyticsProjection : IAnalyticsProjection, ID
                     );
                     """
                 : "SELECT CAST(0 AS BIGINT);";
-            newObservations = Convert.ToInt64(await countCommand.ExecuteScalarAsync().ConfigureAwait(false), CultureInfo.InvariantCulture);
+            newObservations = Convert.ToInt64(await countCommand.ExecuteScalarAsync(cancellationToken).ConfigureAwait(false), CultureInfo.InvariantCulture);
         }
 
         var observationInsertSql = writeObservations
@@ -1232,7 +1238,7 @@ public sealed partial class DuckDbAnalyticsProjection : IAnalyticsProjection, ID
                 new(NonEmptyString.From(PlainString.From("$newObservations")), newObservations),
             ], transaction: transaction).ConfigureAwait(false);
 
-        transaction.Commit();
+        await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
         await ExecuteNonQueryLocked("DELETE FROM incoming_projects;").ConfigureAwait(false);
         return new ProjectionBatchWriteResult(
             newProjects,
@@ -1242,7 +1248,7 @@ public sealed partial class DuckDbAnalyticsProjection : IAnalyticsProjection, ID
 
     private async Task RewriteProjectRelationsLocked(SqliteConnection sqlite, CancellationToken cancellationToken)
     {
-        using var transaction = _connection!.BeginTransaction();
+        using var transaction = (DuckDBTransaction)await _connection!.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
         await ExecuteNonQueryLocked("""
             DELETE FROM projection_project_skills;
             DELETE FROM projection_assets;
@@ -1291,7 +1297,7 @@ public sealed partial class DuckDbAnalyticsProjection : IAnalyticsProjection, ID
             }
         }
 
-        transaction.Commit();
+        await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
     }
 
     private async Task ReconcileRemovedProjectsLocked()
@@ -1329,7 +1335,7 @@ public sealed partial class DuckDbAnalyticsProjection : IAnalyticsProjection, ID
         while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
         {
             cancellationToken.ThrowIfCancellationRequested();
-            using var transaction = _connection!.BeginTransaction();
+            using var transaction = (DuckDBTransaction)await _connection!.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
             await ExecuteNonQueryLocked("DELETE FROM incoming_owners;", transaction: transaction).ConfigureAwait(false);
             using (var appender = _connection.CreateAppender("incoming_owners"))
             {
@@ -1364,7 +1370,7 @@ public sealed partial class DuckDbAnalyticsProjection : IAnalyticsProjection, ID
                     ongoing_communications_count = excluded.ongoing_communications_count,
                     last_seen_at = excluded.last_seen_at;
                 """, transaction: transaction).ConfigureAwait(false);
-            transaction.Commit();
+            await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
         }
     }
 
@@ -1398,10 +1404,12 @@ public sealed partial class DuckDbAnalyticsProjection : IAnalyticsProjection, ID
             LEFT JOIN projects p ON p.source_id = w.source_id AND p.site_project_id = w.site_project_id
             """;
         using var command = sqlite.CreateCommand();
+#pragma warning disable S2077 // backlogQuery/adminWorkQuery are generated SQL fragments built from fixed column lists; every value stays a bound parameter.
         command.CommandText = backlogQuery + (hasAdminWorkItems ? " " + adminWorkQuery : string.Empty)
             + " ORDER BY 1, 2;";
+#pragma warning restore S2077
         using var reader = await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
-        using var transaction = _connection!.BeginTransaction();
+        using var transaction = (DuckDBTransaction)await _connection!.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
         await ExecuteNonQueryLocked("DELETE FROM projection_backlog;", transaction: transaction).ConfigureAwait(false);
         using (var appender = _connection.CreateAppender("incoming_backlog"))
         {
@@ -1422,7 +1430,7 @@ public sealed partial class DuckDbAnalyticsProjection : IAnalyticsProjection, ID
         }
 
         await ExecuteNonQueryLocked("INSERT INTO projection_backlog SELECT * FROM incoming_backlog;", transaction: transaction).ConfigureAwait(false);
-        transaction.Commit();
+        await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
     }
 
     private async Task ProjectSupplementaryTablesAsync(
@@ -1457,7 +1465,7 @@ public sealed partial class DuckDbAnalyticsProjection : IAnalyticsProjection, ID
             ORDER BY event_id;
             """;
         using var reader = await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
-        using var transaction = _connection!.BeginTransaction();
+        using var transaction = (DuckDBTransaction)await _connection!.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
         await ExecuteNonQueryLocked("DELETE FROM projection_lifecycle_events;", transaction: transaction).ConfigureAwait(false);
         using (var appender = _connection.CreateAppender("incoming_lifecycle_events"))
         {
@@ -1481,7 +1489,7 @@ public sealed partial class DuckDbAnalyticsProjection : IAnalyticsProjection, ID
         }
 
         await ExecuteNonQueryLocked("INSERT INTO projection_lifecycle_events SELECT * FROM incoming_lifecycle_events;", transaction: transaction).ConfigureAwait(false);
-        transaction.Commit();
+        await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
     }
 
     private async Task ProjectPerformersAsync(SqliteConnection sqlite, CancellationToken cancellationToken)
@@ -1503,7 +1511,7 @@ public sealed partial class DuckDbAnalyticsProjection : IAnalyticsProjection, ID
             ORDER BY source_id, performer_key;
             """;
         using var reader = await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
-        using var transaction = _connection!.BeginTransaction();
+        using var transaction = (DuckDBTransaction)await _connection!.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
         await ExecuteNonQueryLocked("DELETE FROM projection_performers;", transaction: transaction).ConfigureAwait(false);
         using (var appender = _connection.CreateAppender("incoming_performers"))
         {
@@ -1523,7 +1531,7 @@ public sealed partial class DuckDbAnalyticsProjection : IAnalyticsProjection, ID
         }
 
         await ExecuteNonQueryLocked("INSERT INTO projection_performers SELECT * FROM incoming_performers;", transaction: transaction).ConfigureAwait(false);
-        transaction.Commit();
+        await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
     }
 
     private async Task ProjectBidsAsync(SqliteConnection sqlite, CancellationToken cancellationToken)
@@ -1545,7 +1553,7 @@ public sealed partial class DuckDbAnalyticsProjection : IAnalyticsProjection, ID
             ORDER BY source_id, site_project_id, performer_key;
             """;
         using var reader = await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
-        using var transaction = _connection!.BeginTransaction();
+        using var transaction = (DuckDBTransaction)await _connection!.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
         await ExecuteNonQueryLocked("DELETE FROM projection_bids;", transaction: transaction).ConfigureAwait(false);
         using (var appender = _connection.CreateAppender("incoming_bids"))
         {
@@ -1569,7 +1577,7 @@ public sealed partial class DuckDbAnalyticsProjection : IAnalyticsProjection, ID
         }
 
         await ExecuteNonQueryLocked("INSERT INTO projection_bids SELECT * FROM incoming_bids;", transaction: transaction).ConfigureAwait(false);
-        transaction.Commit();
+        await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
     }
 
     private async Task ProjectBiddersAsync(SqliteConnection sqlite, CancellationToken cancellationToken)
@@ -1591,7 +1599,7 @@ public sealed partial class DuckDbAnalyticsProjection : IAnalyticsProjection, ID
             ORDER BY source_id, site_project_id, performer_key;
             """;
         using var reader = await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
-        using var transaction = _connection!.BeginTransaction();
+        using var transaction = (DuckDBTransaction)await _connection!.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
         await ExecuteNonQueryLocked("DELETE FROM projection_bidders;", transaction: transaction).ConfigureAwait(false);
         using (var appender = _connection.CreateAppender("incoming_bidders"))
         {
@@ -1616,7 +1624,7 @@ public sealed partial class DuckDbAnalyticsProjection : IAnalyticsProjection, ID
         }
 
         await ExecuteNonQueryLocked("INSERT INTO projection_bidders SELECT * FROM incoming_bidders;", transaction: transaction).ConfigureAwait(false);
-        transaction.Commit();
+        await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
     }
 
     private async Task ProjectTelemetryAsync(SqliteConnection sqlite, CancellationToken cancellationToken)
@@ -1639,14 +1647,14 @@ public sealed partial class DuckDbAnalyticsProjection : IAnalyticsProjection, ID
             LIMIT 5000;
             """;
         using var reader = await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
-        using var transaction = _connection!.BeginTransaction();
+        using var transaction = (DuckDBTransaction)await _connection!.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
         await ExecuteNonQueryLocked("DELETE FROM projection_telemetry;", transaction: transaction).ConfigureAwait(false);
         using (var appender = _connection.CreateAppender("incoming_telemetry"))
         {
             while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
             {
                 cancellationToken.ThrowIfCancellationRequested();
-                var payload = reader.IsDBNull(5) ? null : reader.GetString(5);
+                var payload = await reader.IsDBNullAsync(5, cancellationToken).ConfigureAwait(false) ? null : reader.GetString(5);
                 var (httpStatus, latencyMs, titleMissing, budgetMissing, skillsMissing, proposalsMissing) = ParseTelemetryPayload(payload);
                 appender.AppendRow((reader, httpStatus, latencyMs, titleMissing, budgetMissing, skillsMissing, proposalsMissing), static (row, state) =>
                 {
@@ -1667,7 +1675,7 @@ public sealed partial class DuckDbAnalyticsProjection : IAnalyticsProjection, ID
         }
 
         await ExecuteNonQueryLocked("INSERT INTO projection_telemetry SELECT * FROM incoming_telemetry;", transaction: transaction).ConfigureAwait(false);
-        transaction.Commit();
+        await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
     }
 
     private async Task RecordStorageHistoryAsync(DateTime refreshedAtUtc)
@@ -1744,7 +1752,7 @@ public sealed partial class DuckDbAnalyticsProjection : IAnalyticsProjection, ID
     private async Task<DateTime?> WriteDuckDbWatermarksAsync(DateTime refreshedAtUtc)
     {
         var checkpoints = await _outbox.ReadCheckpointsAsync(CancellationToken.None).ConfigureAwait(false);
-        using var transaction = _connection!.BeginTransaction();
+        using var transaction = (DuckDBTransaction)await _connection!.BeginTransactionAsync(CancellationToken.None).ConfigureAwait(false);
         await ExecuteNonQueryLocked("DELETE FROM projection_watermarks;", transaction: transaction).ConfigureAwait(false);
         DateTime? latest = null;
         foreach (var checkpoint in checkpoints)
@@ -1768,7 +1776,7 @@ public sealed partial class DuckDbAnalyticsProjection : IAnalyticsProjection, ID
             ], transaction).ConfigureAwait(false);
         }
 
-        transaction.Commit();
+        await transaction.CommitAsync(CancellationToken.None).ConfigureAwait(false);
         return latest;
     }
 
@@ -1780,7 +1788,7 @@ public sealed partial class DuckDbAnalyticsProjection : IAnalyticsProjection, ID
         using var command = _connection!.CreateCommand();
         command.CommandText = "SELECT 1 FROM information_schema.tables WHERE table_name = $name;";
         command.Parameters.Add(new DuckDBParameter("name", tableName));
-        return await command.ExecuteScalarAsync().ConfigureAwait(false) is not null;
+        return await command.ExecuteScalarAsync(CancellationToken.None).ConfigureAwait(false) is not null;
     }
 
     private static async Task<bool> TableExistsAsync(SqliteConnection sqlite, string tableName, CancellationToken cancellationToken)
@@ -1791,7 +1799,7 @@ public sealed partial class DuckDbAnalyticsProjection : IAnalyticsProjection, ID
         return await command.ExecuteScalarAsync(cancellationToken).ConfigureAwait(false) is not null;
     }
 
-    private async Task<ProjectionStatus> GetStatusLocked()
+    private async Task<ProjectionStatus> GetStatusLocked(CancellationToken cancellationToken)
     {
         using var command = _connection!.CreateCommand();
         command.CommandText = """
@@ -1799,8 +1807,8 @@ public sealed partial class DuckDbAnalyticsProjection : IAnalyticsProjection, ID
                    projected_rows, observation_rows, last_error_code
             FROM projection_meta WHERE id = 1;
             """;
-        using var reader = await command.ExecuteReaderAsync().ConfigureAwait(false);
-        if (!await reader.ReadAsync().ConfigureAwait(false))
+        using var reader = await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
+        if (!await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
         {
             return new ProjectionStatus(
                 PlainBool.False,
@@ -1813,14 +1821,18 @@ public sealed partial class DuckDbAnalyticsProjection : IAnalyticsProjection, ID
                 FailureCode.From(PlainString.From("projection_not_initialized")));
         }
 
-        var rawErrorCode = reader.IsDBNull(5) ? _archiveErrorCode : reader.GetString(5);
+        var isNull1 = await reader.IsDBNullAsync(1, cancellationToken).ConfigureAwait(false);
+        var isNull2 = await reader.IsDBNullAsync(2, cancellationToken).ConfigureAwait(false);
+        var isNull3 = await reader.IsDBNullAsync(3, cancellationToken).ConfigureAwait(false);
+        var isNull4 = await reader.IsDBNullAsync(4, cancellationToken).ConfigureAwait(false);
+        var rawErrorCode = await reader.IsDBNullAsync(5, cancellationToken).ConfigureAwait(false) ? _archiveErrorCode : reader.GetString(5);
         return new ProjectionStatus(
-            PlainBool.From(!reader.IsDBNull(1)),
+            PlainBool.From(!isNull1),
             NonNegativeInt.From(PlainInt.From(Math.Max(0, reader.GetInt32(0)))),
-            reader.IsDBNull(1) ? null : UtcTimestamp.From(UtcInstant.From(new DateTimeOffset(DateTime.SpecifyKind(reader.GetDateTime(1), DateTimeKind.Utc), TimeSpan.Zero))),
-            reader.IsDBNull(2) ? null : UtcTimestamp.From(UtcInstant.From(new DateTimeOffset(DateTime.SpecifyKind(reader.GetDateTime(2), DateTimeKind.Utc), TimeSpan.Zero))),
-            NonNegativeLong.From(PlainLong.From(reader.IsDBNull(3) ? 0L : Math.Max(0L, reader.GetInt64(3)))),
-            NonNegativeLong.From(PlainLong.From(reader.IsDBNull(4) ? 0L : Math.Max(0L, reader.GetInt64(4)))),
+            isNull1 ? null : UtcTimestamp.From(UtcInstant.From(new DateTimeOffset(DateTime.SpecifyKind(reader.GetDateTime(1), DateTimeKind.Utc), TimeSpan.Zero))),
+            isNull2 ? null : UtcTimestamp.From(UtcInstant.From(new DateTimeOffset(DateTime.SpecifyKind(reader.GetDateTime(2), DateTimeKind.Utc), TimeSpan.Zero))),
+            NonNegativeLong.From(PlainLong.From(isNull3 ? 0L : Math.Max(0L, reader.GetInt64(3)))),
+            NonNegativeLong.From(PlainLong.From(isNull4 ? 0L : Math.Max(0L, reader.GetInt64(4)))),
             NonNegativeInt.From(PlainInt.From(Math.Max(0, _archivePartitions))),
             string.IsNullOrWhiteSpace(rawErrorCode) ? null : FailureCode.From(PlainString.From(rawErrorCode)));
     }

@@ -373,8 +373,11 @@
 
     private async Task LoadAsync()
     {
-        _queryCts?.Cancel();
-        _queryCts?.Dispose();
+        if (_queryCts is { } previous)
+        {
+            await previous.CancelAsync().ConfigureAwait(false);
+            previous.Dispose();
+        }
         var cts = new CancellationTokenSource();
         _queryCts = cts;
         _loading = true;
@@ -703,7 +706,7 @@
             </AdminStatePanel>
         }</text>;
 
-    private RenderFragment MetricGrid(QueryEnvelope<DashboardPayload> envelope) =>
+    private static RenderFragment MetricGrid(QueryEnvelope<DashboardPayload> envelope) =>
         @<text>@if (envelope.Data.Cards.Count > 0)
         {
             <section class="metric-grid" aria-label="Key metrics">
@@ -717,7 +720,9 @@
     private static bool IsUnavailable(QueryEnvelope<DashboardPayload> envelope) =>
         envelope.Status == EnvelopeStatus.Unavailable;
 
+#pragma warning disable S1172, S3400 // Deliberate stub: EnvelopeStatus has no permission-denied member yet; the panel ships ahead of the status.
     private static bool IsPermissionStatus(QueryEnvelope<DashboardPayload> envelope) => false;
+#pragma warning restore S1172, S3400
 
     private static string UnavailableDescription(QueryEnvelope<DashboardPayload> envelope) =>
         envelope.Warnings.Where(warning => warning.Value.Contains("unavailable", StringComparison.OrdinalIgnoreCase)).Select(static warning => warning.Value).FirstOrDefault()

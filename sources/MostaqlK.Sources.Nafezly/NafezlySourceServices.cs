@@ -46,7 +46,7 @@ public sealed class NafezlyDiscovery : ISourceDiscovery
         CancellationToken cancellationToken = default)
     {
         var url = NafezlySource.Instance.BuildListingUrl(queryParams);
-        var htmlResult = await _fetcher.GetStringAsync(url, cancellationToken);
+        var htmlResult = await _fetcher.GetStringAsync(url, cancellationToken).ConfigureAwait(false);
         if (htmlResult.IsError.Value)
         {
             return Result<IReadOnlyList<ProjectSummary>>.Err(htmlResult.Error);
@@ -97,8 +97,8 @@ public sealed class NafezlyEnrichment : ISourceEnrichment
     {
         var url = NafezlySource.Instance.BuildProjectUrl(projectId.ProjectId);
         var htmlResult = await _fetcher.GetStringAsync(
-            HttpUrl.From(MostaqlK.Types.Primitives.PlainString.From(url.Primitive.Value)),
-            cancellationToken);
+            HttpUrl.From(PlainString.From(url.Primitive.Value)),
+            cancellationToken).ConfigureAwait(false);
         if (htmlResult.IsError.Value)
         {
             // A hard transport/gate failure (429-after-backoff, 403, timeout) is surfaced as an error:

@@ -20,8 +20,6 @@ public interface IOwnerRepository
         UtcTimestamp? observedAtUtc = null,
         CancellationToken cancellationToken = default);
 
-    public Task<Result<Owner?>> GetByIdAsync(SourceId source, OwnerId ownerId, CancellationToken cancellationToken = default);
-
     /// <summary>
     /// Removes only the owner rows of one source whose <em>site</em> id falls within
     /// <paramref name="minOwnerId"/>..<paramref name="maxOwnerId"/> (inclusive). Used by

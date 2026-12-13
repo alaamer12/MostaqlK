@@ -450,23 +450,8 @@ public static partial class SourceMorphTransition
             return null;
         }
 
-        foreach (var window in windows)
-        {
-            if (ReferenceEquals(window.Page, targetRegion))
-            {
-                return window;
-            }
-        }
-
-        foreach (var window in windows)
-        {
-            if (window.Page is not null)
-            {
-                return window;
-            }
-        }
-
-        return null;
+        return windows.FirstOrDefault(window => ReferenceEquals(window.Page, targetRegion))
+            ?? windows.FirstOrDefault(window => window.Page is not null);
     }
 
     private static async Task<RenderTargetBitmap?> CaptureRegionAsync(WinUIFrameworkElement anchor, double scale)
@@ -955,10 +940,12 @@ public static partial class SourceMorphTransition
             finally
             {
                 Teardown();
+#pragma warning disable S2696 // _current is deliberately static: it tracks the single in-flight morph across all instances.
                 if (ReferenceEquals(_current, this))
                 {
                     _current = null;
                 }
+#pragma warning restore S2696
 
                 CompleteReveal();
 

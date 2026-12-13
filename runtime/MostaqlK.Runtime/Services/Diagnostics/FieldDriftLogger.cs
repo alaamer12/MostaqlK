@@ -1,4 +1,4 @@
-using System.Globalization;
+﻿using System.Globalization;
 using System.Text;
 using System.Text.Encodings.Web;
 using System.Text.Json;
@@ -27,8 +27,6 @@ public sealed record FieldDriftLoggerOptions
     public PositiveInt MaxFilesPerDay { get; init; } = DefaultMaxFilesPerDay;
     public PositiveInt RetentionDays { get; init; } = DefaultRetentionDays;
     public PositiveInt ChannelCapacity { get; init; } = DefaultChannelCapacity;
-
-    public FieldDriftLoggerOptions() { }
 
     public FieldDriftLoggerOptions(
         PositiveInt? maxBytesPerFile = null,
@@ -67,8 +65,8 @@ public sealed class FieldDriftLogger : IAsyncDisposable
     private readonly TimeProvider _clock;
     private readonly Channel<FieldLineage> _channel;
     private readonly Task _writerTask;
-    private readonly object _enqueueLock = new();
-    private readonly object _flushLock = new();
+    private readonly Lock _enqueueLock = new();
+    private readonly Lock _flushLock = new();
     private readonly List<(long Target, TaskCompletionSource Tcs)> _flushWaiters = [];
 
     private StreamWriter? _activeWriter;
@@ -203,7 +201,9 @@ public sealed class FieldDriftLogger : IAsyncDisposable
             }
         }
 
+#pragma warning disable VSTHRD003 // _writerTask is intentionally drained during DisposeAsync.
         await _writerTask.ConfigureAwait(false);
+#pragma warning restore VSTHRD003
     }
 
     private void OnItemDropped(FieldLineage _)
@@ -334,12 +334,9 @@ public sealed class FieldDriftLogger : IAsyncDisposable
             }
 
             string suffix = name[FilePrefix.Length..];
-            if (int.TryParse(suffix, NumberStyles.None, CultureInfo.InvariantCulture, out int index) && index >= 1)
+            if (int.TryParse(suffix, NumberStyles.None, CultureInfo.InvariantCulture, out int index) && index > highestExisting)
             {
-                if (index > highestExisting)
-                {
-                    highestExisting = index;
-                }
+                highestExisting = index;
             }
         }
 

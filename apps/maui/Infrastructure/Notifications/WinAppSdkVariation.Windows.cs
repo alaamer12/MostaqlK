@@ -46,7 +46,7 @@ public sealed class WinAppSdkVariation : IToastVariation
         }
 
         if (args.Arguments.TryGetValue("projectId", out var projectIdStr)
-            && long.TryParse(projectIdStr, out var rawProjectId)
+            && long.TryParse(projectIdStr, System.Globalization.CultureInfo.InvariantCulture, out var rawProjectId)
             && SiteProjectId.TryFrom(PlainLong.From(rawProjectId), out var projectId))
         {
             // §6 (B5 hardening): mirror ToastActivator — resolve the project's OWN source from the
@@ -200,7 +200,7 @@ public sealed class WinAppSdkVariation : IToastVariation
         var builder = new AppNotificationBuilder()
             .AddText(title, new AppNotificationTextProperties().SetMaxLines(1))
             .AddText(description)
-            .AddArgument("projectId", project.ProjectId.Primitive.Value.ToString());
+            .AddArgument("projectId", project.ProjectId.Primitive.Value.ToString(System.Globalization.CultureInfo.InvariantCulture));
 
         // §6 (B5): every individual toast now carries its source id explicitly, including the default
         // source. Toast activation resolves the project's OWN source from this argument and no longer

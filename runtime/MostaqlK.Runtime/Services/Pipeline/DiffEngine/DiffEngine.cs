@@ -32,8 +32,8 @@ public sealed class DiffEngine
 
         try
         {
-            committedIds = await _committedProvider.GetKnownProjectIdsAsync(candidates, cancellationToken);
-            inFlightIds = await _inFlightProvider.GetKnownProjectIdsAsync(candidates, cancellationToken);
+            committedIds = await _committedProvider.GetKnownProjectIdsAsync(candidates, cancellationToken).ConfigureAwait(false);
+            inFlightIds = await _inFlightProvider.GetKnownProjectIdsAsync(candidates, cancellationToken).ConfigureAwait(false);
         }
         catch (OperationCanceledException)
         {

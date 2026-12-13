@@ -101,7 +101,7 @@ public partial class PressableEffect
         var highlight = HoverColor ?? defaultHover;
 
         // If the view has a background, we should blend the highlight
-        _associatedView.BackgroundColor = _originalBackgroundColor != Colors.Transparent
+        _associatedView.BackgroundColor = !object.Equals(_originalBackgroundColor, Colors.Transparent)
             ? BlendColors(_originalBackgroundColor, highlight)
             : highlight;
     }
@@ -189,9 +189,9 @@ public partial class PressableEffect
                 Microsoft.UI.Input.InputSystemCursor.Create(
                     Microsoft.UI.Input.InputSystemCursorShape.Hand));
         }
-        catch (Exception)
+        catch (Exception exception)
         {
-            // Cursor shape is a nicety
+            _ = exception; // Cursor shape is a nicety
         }
 #endif
     }

@@ -127,6 +127,7 @@ public sealed class TrayIconNativeHost : IDisposable
     /// Handles <paramref name="message"/> whenever it arrives via the subclassed WndProc above,
     /// so a tray click can trigger the appropriate menu action.
     /// </summary>
+#pragma warning disable S1172 // wParam is part of the WndProc contract; this handler only consumes lParam.
     private void HandleWindowMessage(uint message, nint wParam, nint lParam)
     {
         if (message == WmTaskbarCreated)
@@ -145,7 +146,7 @@ public sealed class TrayIconNativeHost : IDisposable
         {
             // Left click: jump straight to the primary "Open" action, matching the tray icon's
             // most common use (and Explorer's usual left-click convention).
-            _trayIconService.MenuItems.FirstOrDefault(m => m.Label.Value == "Open")?.Command();
+            _trayIconService.MenuItems.FirstOrDefault(m => string.Equals(m.Label.Value, "Open", StringComparison.Ordinal))?.Command();
         }
         else if (mouseEvent == WM_RBUTTONUP)
         {
@@ -153,6 +154,8 @@ public sealed class TrayIconNativeHost : IDisposable
             ShowContextMenu();
         }
     }
+
+#pragma warning restore S1172
 
     /// <summary>
     /// Builds and shows the native right-click popup menu from <see cref="TrayIconService.MenuItems"/>,
@@ -258,16 +261,13 @@ public sealed class TrayIconNativeHost : IDisposable
             Path.Combine(AppDomain.CurrentDomain.BaseDirectory, iconFileName),
         };
 
-        foreach (var path in candidatePaths)
+        var fileIcon = candidatePaths
+            .Where(File.Exists)
+            .Select(LoadIconFromFile)
+            .FirstOrDefault(icon => icon != nint.Zero);
+        if (fileIcon != nint.Zero)
         {
-            if (File.Exists(path))
-            {
-                var hIcon = LoadIconFromFile(path);
-                if (hIcon != nint.Zero)
-                {
-                    return hIcon;
-                }
-            }
+            return fileIcon;
         }
 
         // 2. Try loading from Embedded Resources (e.g. single-file publish / bundle)

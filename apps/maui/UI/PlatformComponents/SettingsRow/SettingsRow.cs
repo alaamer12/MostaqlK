@@ -57,11 +57,13 @@ public partial class SettingsRow : ContentView
             }
         });
 
+#pragma warning disable S4275 // Row is backed by RowProperty for XAML binding; _row is the synced mirror maintained by SetRow via propertyChanged.
     public SettingsRowViewModel? Row
     {
         get => (SettingsRowViewModel?)GetValue(RowProperty);
         set => SetValue(RowProperty, value);
     }
+#pragma warning restore S4275
 
     public SettingsRow()
     {
@@ -346,7 +348,7 @@ public partial class SettingsRow : ContentView
         }
 
         var current = row.Read()?.ToString();
-        picker.SelectedIndex = options.ToList().FindIndex(o => o.Value.ToString() == current);
+        picker.SelectedIndex = options.ToList().FindIndex(o => string.Equals(o.Value.ToString(), current, StringComparison.Ordinal));
         picker.SelectedIndexChanged += (_, _) =>
         {
             if (picker.SelectedIndex >= 0 && picker.SelectedIndex < options.Count)
@@ -408,7 +410,7 @@ public partial class SettingsRow : ContentView
         foreach (var option in options)
         {
             var optionValue = option.Value.ToString();
-            var selectedNow = optionValue == current;
+            var selectedNow = string.Equals(optionValue, current, StringComparison.Ordinal);
             var b = new Button
             {
                 Text = option.LabelAr.Value,
@@ -438,14 +440,14 @@ public partial class SettingsRow : ContentView
         SetAutomationId(slider, d);
         var val = new Label
         {
-            Text = value.ToString(),
+            Text = value.ToString(System.Globalization.CultureInfo.InvariantCulture),
             FontFamily = "TajawalBold",
             FontSize = 13,
             TextColor = ThemeTokens.TextPrimary,
             FlowDirection = FlowDirection.LeftToRight,
             VerticalOptions = LayoutOptions.Center,
         };
-        slider.ValueChanged += (_, e) => { val.Text = ((int)e.NewValue).ToString(); row.Write((int)e.NewValue); };
+        slider.ValueChanged += (_, e) => { val.Text = ((int)e.NewValue).ToString(System.Globalization.CultureInfo.InvariantCulture); row.Write((int)e.NewValue); };
         _valueCell.Children.Add(slider);
         _valueCell.Children.Add(val);
     }
@@ -920,12 +922,12 @@ public partial class SettingsRow : ContentView
         }
     }
 
-    private static int? ParseInt(string? text) => int.TryParse(text, out var v) ? v : null;
+    private static int? ParseInt(string? text) => int.TryParse(text, System.Globalization.CultureInfo.InvariantCulture, out var v) ? v : null;
 
     private static int ToInt(object? value, int fallback) => value switch
     {
         int i => i,
-        string s when int.TryParse(s, out var p) => p,
+        string s when int.TryParse(s, System.Globalization.CultureInfo.InvariantCulture, out var p) => p,
         _ => fallback,
     };
 

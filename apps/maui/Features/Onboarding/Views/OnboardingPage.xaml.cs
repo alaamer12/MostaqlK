@@ -69,7 +69,7 @@ public partial class OnboardingPage : ContentPage
         {
             case nameof(OnboardingViewModel.CurrentStep):
                 UpdateStepDots(viewModel.CurrentStep);
-                AnimateNextActionIcon(viewModel.IsFinalStep);
+                _ = AnimateNextActionIcon(viewModel.IsFinalStep);
                 break;
             case nameof(OnboardingViewModel.IsTransitioning):
                 UpdateNextSpinner(viewModel.IsTransitioning, viewModel.IsFinalStep);
@@ -192,24 +192,28 @@ public partial class OnboardingPage : ContentPage
         }
         else
         {
-            _ = Task.WhenAll(
-                NextSpinnerIcon.ScaleToAsync(0.4, 180, Easing.CubicIn),
-                NextSpinnerIcon.FadeToAsync(0, 180, Easing.CubicIn),
-                activeActionIcon.ScaleToAsync(1.0, 240, Easing.SpringOut),
-                activeActionIcon.FadeToAsync(1.0, 200, Easing.CubicOut)).ContinueWith(_ =>
-                {
-                    MainThread.BeginInvokeOnMainThread(() =>
-                    {
-                        if (!((OnboardingViewModel)BindingContext).IsTransitioning)
-                        {
-                            NextSpinnerIcon.IsVisible = false;
-                        }
-                    });
-                });
+            _ = FadeOutSpinnerIconAsync(activeActionIcon);
         }
     }
 
-    private async void AnimateNextActionIcon(bool isFinalStep)
+    private async Task FadeOutSpinnerIconAsync(VisualElement activeActionIcon)
+    {
+        await Task.WhenAll(
+            NextSpinnerIcon.ScaleToAsync(0.4, 180, Easing.CubicIn),
+            NextSpinnerIcon.FadeToAsync(0, 180, Easing.CubicIn),
+            activeActionIcon.ScaleToAsync(1.0, 240, Easing.SpringOut),
+            activeActionIcon.FadeToAsync(1.0, 200, Easing.CubicOut));
+
+        MainThread.BeginInvokeOnMainThread(() =>
+        {
+            if (!((OnboardingViewModel)BindingContext).IsTransitioning)
+            {
+                NextSpinnerIcon.IsVisible = false;
+            }
+        });
+    }
+
+    private async Task AnimateNextActionIcon(bool isFinalStep)
     {
         if (MotionPreferences.IsReducedMotionRequested)
         {

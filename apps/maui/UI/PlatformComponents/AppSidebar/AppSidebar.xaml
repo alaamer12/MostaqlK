@@ -1,47 +1,50 @@
-<?xml version="1.0" encoding="utf-8" ?>
-<ContentView xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
+﻿<?xml version="1.0" encoding="utf-8" ?>
+<ContentView x:Class="MostaqlK.UI.PlatformComponents.AppSidebar.AppSidebar"
+             xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
              xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
              xmlns:components="clr-namespace:MostaqlK.UI.PlatformComponents"
-             xmlns:platform="clr-namespace:MostaqlK.UI.PlatformComponents"
-             xmlns:self="clr-namespace:MostaqlK.UI.PlatformComponents.AppSidebar"
-             xmlns:rail="clr-namespace:MostaqlK.UI.PlatformComponents.SourceRail"
              xmlns:ds="clr-namespace:MostaqlK.UI.DesignSystem"
-             x:Class="MostaqlK.UI.PlatformComponents.AppSidebar.AppSidebar"
-             x:Name="Root">
+             xmlns:platform="clr-namespace:MostaqlK.UI.PlatformComponents"
+             xmlns:rail="clr-namespace:MostaqlK.UI.PlatformComponents.SourceRail"
+             xmlns:self="clr-namespace:MostaqlK.UI.PlatformComponents.AppSidebar"
+             x:Name="Root"
+             x:DataType="self:AppSidebar">
 
-    <ContentView.Resources>
-        <!-- px-4 py-3 + rounded-xl on every nav <a> in the mockups' sidebar. -->
-        <Style x:Key="SidebarNavRowStyle" TargetType="Border">
-            <Setter Property="StrokeThickness" Value="0" />
-            <Setter Property="BackgroundColor" Value="Transparent" />
-            <Setter Property="Padding" Value="16,12" />
-            <Setter Property="StrokeShape">
-                <Setter.Value>
-                    <RoundRectangle CornerRadius="12" />
-                </Setter.Value>
-            </Setter>
-        </Style>
+	<ContentView.Resources>
+		<!-- px-4 py-3 + rounded-xl on every nav <a> in the mockups' sidebar. -->
+		<Style x:Key="SidebarNavRowStyle" TargetType="Border">
+			<Setter Property="StrokeThickness" Value="0" />
+			<Setter Property="BackgroundColor" Value="Transparent" />
+			<Setter Property="Padding" Value="16,12" />
+			<Setter Property="StrokeShape">
+				<Setter.Value>
+					<RoundRectangle CornerRadius="12" />
+				</Setter.Value>
+			</Setter>
+		</Style>
 
-        <!-- Invisible full-size Button overlaid on each nav row's Border: a plain
-             Border+TapGestureRecognizer never surfaces an AutomationId to the Windows UI
-             Automation tree (dotnet/maui#4715), so the actual hit target/AutomationId now lives
-             on this transparent Button instead, leaving the Border purely for visuals.
+		<!--
+			Invisible full-size Button overlaid on each nav row's Border: a plain
+			Border+TapGestureRecognizer never surfaces an AutomationId to the Windows UI
+			Automation tree (dotnet/maui#4715), so the actual hit target/AutomationId now lives
+			on this transparent Button instead, leaving the Border purely for visuals.
+			
+			Cross-platform note: this workaround targets a Windows UI-Automation gap, but the
+			technique itself (a transparent Button overlaid on a Border) is plain, portable MAUI
+			composition with no platform-conditional code - AutomationId on a Button resolves
+			correctly on Android's accessibility tree too, so this pattern is safe to ship
+			unmodified and does NOT need a .Windows.xaml split.
+		-->
+		<Style x:Key="SidebarNavRowHitTargetStyle" TargetType="Button">
+			<Setter Property="BackgroundColor" Value="Transparent" />
+			<Setter Property="BorderWidth" Value="0" />
+			<Setter Property="Text" Value="" />
+			<Setter Property="Padding" Value="0" />
+			<Setter Property="Margin" Value="0" />
+		</Style>
+	</ContentView.Resources>
 
-             Cross-platform note: this workaround targets a Windows UI-Automation gap, but the
-             technique itself (a transparent Button overlaid on a Border) is plain, portable MAUI
-             composition with no platform-conditional code - AutomationId on a Button resolves
-             correctly on Android's accessibility tree too, so this pattern is safe to ship
-             unmodified and does NOT need a .Windows.xaml split. -->
-        <Style x:Key="SidebarNavRowHitTargetStyle" TargetType="Button">
-            <Setter Property="BackgroundColor" Value="Transparent" />
-            <Setter Property="BorderWidth" Value="0" />
-            <Setter Property="Text" Value="" />
-            <Setter Property="Padding" Value="0" />
-            <Setter Property="Margin" Value="0" />
-        </Style>
-    </ContentView.Resources>
-
-    <!-- Shared sidebar nav rail reused across MainWindowPage/SettingsPanel/AboutPage/
+	<!-- Shared sidebar nav rail reused across MainWindowPage/SettingsPanel/AboutPage/
          ProjectDetailsPage, matching the `<aside class="w-64 bg-background dark:bg-slate-900
          flex flex-col border-l ...">` markup common to all 4 design mockups (projects.html,
          settings.html, about.html, project-details.html).
@@ -49,133 +52,245 @@
          Structured as a 3-row Grid, NOT a VerticalStackLayout: the mockup's `<nav class="flex-1">`
          absorbs the leftover height so the stat card + dark-mode row stay pinned to the bottom of
          the column. A VerticalStackLayout cannot express that (a `VerticalOptions="Fill"` spacer
-         inside one is ignored), which is why those two used to float up under the nav items. -->
-    <Grid RowDefinitions="80,*,Auto" WidthRequest="256"
-          BackgroundColor="{DynamicResource SurfaceMuted}">
+         inside one is ignored), which is why those two used to float up under the nav items.-->
+	<Grid BackgroundColor="{DynamicResource SurfaceMuted}"
+	      RowDefinitions="80,*,Auto"
+	      WidthRequest="256">
 
-        <!-- Logo area: h-20 px-6 -->
-        <HorizontalStackLayout Grid.Row="0" Spacing="12" Padding="24,0" VerticalOptions="Center">
-            <Border WidthRequest="40" HeightRequest="40" StrokeThickness="0" BackgroundColor="{DynamicResource AvatarTile}">
-                <Border.StrokeShape>
-                    <RoundRectangle CornerRadius="8" />
-                </Border.StrokeShape>
-                <Label Text="M" TextColor="{DynamicResource FixedWhite}" FontFamily="TajawalBold" FontSize="20"
-                       HorizontalOptions="Center" VerticalOptions="Center" />
-            </Border>
-            <VerticalStackLayout Spacing="0" VerticalOptions="Center">
-                <Label Text="Mostaqlk" FontSize="18" FontFamily="TajawalBold"
-                       TextColor="{DynamicResource TextPrimary}" />
-                <Label x:Name="VersionLabel" FontSize="12"
-                       TextColor="{DynamicResource TextMuted}"
-                       FontFamily="Tajawal" />
-            </VerticalStackLayout>
-        </HorizontalStackLayout>
+		<!--  Logo area: h-20 px-6  -->
+		<HorizontalStackLayout Grid.Row="0"
+		                       Padding="24,0"
+		                       Spacing="12"
+		                       VerticalOptions="Center">
+			<Border BackgroundColor="{DynamicResource AvatarTile}"
+			        HeightRequest="40"
+			        StrokeThickness="0"
+			        WidthRequest="40">
+				<Border.StrokeShape>
+					<RoundRectangle CornerRadius="8" />
+				</Border.StrokeShape>
+				<Label FontFamily="TajawalBold"
+				       FontSize="20"
+				       HorizontalOptions="Center"
+				       Text="M"
+				       TextColor="{DynamicResource FixedWhite}"
+				       VerticalOptions="Center" />
+			</Border>
+			<VerticalStackLayout Spacing="0" VerticalOptions="Center">
+				<Label FontFamily="TajawalBold"
+				       FontSize="18"
+				       Text="Mostaqlk"
+				       TextColor="{DynamicResource TextPrimary}" />
+				<Label x:Name="VersionLabel"
+				       FontFamily="Tajawal"
+				       FontSize="12"
+				       TextColor="{DynamicResource TextMuted}" />
+			</VerticalStackLayout>
+		</HorizontalStackLayout>
 
-        <!-- Navigation: px-4 py-4 space-y-2 -->
-        <VerticalStackLayout Grid.Row="1" Spacing="8" Padding="16">
-            <!-- v3 source-morph tiles (contract §3/§4): one tile per registered source, both live
-                 immediately, tap = pure projection switch. Sits above the section nav exactly like
-                 the mockups' rail (source tiles · separator · section buttons). -->
-            <rail:SourceSwitchTiles x:Name="SourceTiles" />
-            <BoxView HeightRequest="1" Margin="0,4"
-                     Color="{DynamicResource BorderSubtle}" />
-            <!-- The Border itself keeps the mockup's visuals only; a transparent Button
-                 overlay carries the AutomationId/click, because plain Border+TapGestureRecognizer
-                 rows never surface an AutomationId to the Windows UI Automation tree
-                 (dotnet/maui#4715), which made every sidebar row unreachable to Appium/WinAppDriver. -->
-            <Grid>
-                <Border x:Name="ProjectsButton" Style="{StaticResource SidebarNavRowStyle}">
-                    <Grid ColumnDefinitions="4,Auto,*" ColumnSpacing="12">
-                        <BoxView x:Name="ProjectsActiveBar" Grid.Column="0" WidthRequest="4" HeightRequest="32" IsVisible="False" Color="{DynamicResource BrandLink}" />
-                        <components:AppIcon Grid.Column="1" x:Name="ProjectsIcon" Icon="ProjectsList" FontSize="16" WidthRequest="20" />
-                        <Label Grid.Column="2" x:Name="ProjectsLabel" Text="المشاريع" FontSize="14" FontFamily="TajawalBold" VerticalOptions="Center" />
-                    </Grid>
-                </Border>
-                <Button AutomationId="Sidebar_ProjectsButton" Style="{StaticResource SidebarNavRowHitTargetStyle}" Clicked="OnProjectsClicked" FontFamily="TajawalMedium" />
-                <Grid.Behaviors>
-                    <ds:PressableEffect ApplyHoverHighlight="True" />
-                </Grid.Behaviors>
-            </Grid>
-            <Grid>
-                <Border x:Name="AdvancedSearchButton" Style="{StaticResource SidebarNavRowStyle}">
-                    <Grid ColumnDefinitions="4,Auto,*" ColumnSpacing="12">
-                        <BoxView x:Name="AdvancedSearchActiveBar" Grid.Column="0" WidthRequest="4" HeightRequest="32" IsVisible="False" Color="{DynamicResource BrandLink}" />
-                        <components:AppIcon Grid.Column="1" x:Name="AdvancedSearchIcon" Icon="Search" FontSize="16" WidthRequest="20" />
-                        <Label Grid.Column="2" x:Name="AdvancedSearchLabel" Text="البحث المتقدم" FontSize="14" VerticalOptions="Center" FontFamily="Tajawal" />
-                    </Grid>
-                </Border>
-                <Button AutomationId="Sidebar_AdvancedSearchButton" Style="{StaticResource SidebarNavRowHitTargetStyle}" Clicked="OnAdvancedSearchClicked" FontFamily="TajawalMedium" />
-                <Grid.Behaviors>
-                    <ds:PressableEffect ApplyHoverHighlight="True" />
-                </Grid.Behaviors>
-            </Grid>
-            <Grid>
-                <Border x:Name="SettingsButton" Style="{StaticResource SidebarNavRowStyle}">
-                    <Grid ColumnDefinitions="4,Auto,*" ColumnSpacing="12">
-                        <BoxView x:Name="SettingsActiveBar" Grid.Column="0" WidthRequest="4" HeightRequest="32" IsVisible="False" Color="{DynamicResource BrandLink}" />
-                        <components:AppIcon Grid.Column="1" x:Name="SettingsIcon" Icon="Gear" FontSize="16" WidthRequest="20" />
-                        <Label Grid.Column="2" x:Name="SettingsLabel" Text="الإعدادات" FontSize="14" VerticalOptions="Center" FontFamily="Tajawal" />
-                    </Grid>
-                </Border>
-                <Button AutomationId="Sidebar_SettingsButton" Style="{StaticResource SidebarNavRowHitTargetStyle}" Clicked="OnSettingsClicked" FontFamily="TajawalMedium" />
-                <Grid.Behaviors>
-                    <ds:PressableEffect ApplyHoverHighlight="True" />
-                </Grid.Behaviors>
-            </Grid>
-            <Grid>
-                <Border x:Name="AboutButton" Style="{StaticResource SidebarNavRowStyle}">
-                    <Grid ColumnDefinitions="4,Auto,*" ColumnSpacing="12">
-                        <BoxView x:Name="AboutActiveBar" Grid.Column="0" WidthRequest="4" HeightRequest="32" IsVisible="False" Color="{DynamicResource BrandLink}" />
-                        <components:AppIcon Grid.Column="1" x:Name="AboutIcon" Icon="Info" FontSize="16" WidthRequest="20" />
-                        <Label Grid.Column="2" x:Name="AboutLabel" Text="حول التطبيق" FontSize="14" VerticalOptions="Center" FontFamily="Tajawal" />
-                    </Grid>
-                </Border>
-                <Button AutomationId="Sidebar_AboutButton" Style="{StaticResource SidebarNavRowHitTargetStyle}" Clicked="OnAboutClicked" FontFamily="TajawalMedium" />
-                <Grid.Behaviors>
-                    <ds:PressableEffect ApplyHoverHighlight="True" />
-                </Grid.Behaviors>
-            </Grid>
+		<!--  Navigation: px-4 py-4 space-y-2  -->
+		<VerticalStackLayout Grid.Row="1"
+		                     Padding="16"
+		                     Spacing="8">
+			<!--
+				v3 source-morph tiles (contract §3/§4): one tile per registered source, both live
+				immediately, tap = pure projection switch. Sits above the section nav exactly like
+				the mockups' rail (source tiles · separator · section buttons).
+			-->
+			<rail:SourceSwitchTiles x:Name="SourceTiles" />
+			<BoxView Margin="0,4"
+			         HeightRequest="1"
+			         Color="{DynamicResource BorderSubtle}" />
+			<!--
+				The Border itself keeps the mockup's visuals only; a transparent Button
+				overlay carries the AutomationId/click, because plain Border+TapGestureRecognizer
+				rows never surface an AutomationId to the Windows UI Automation tree
+				(dotnet/maui#4715), which made every sidebar row unreachable to Appium/WinAppDriver.
+			-->
+			<Grid>
+				<Border x:Name="ProjectsButton" Style="{StaticResource SidebarNavRowStyle}">
+					<Grid ColumnDefinitions="4,Auto,*" ColumnSpacing="12">
+						<BoxView x:Name="ProjectsActiveBar"
+						         Grid.Column="0"
+						         HeightRequest="32"
+						         IsVisible="False"
+						         WidthRequest="4"
+						         Color="{DynamicResource BrandLink}" />
+						<components:AppIcon x:Name="ProjectsIcon"
+						                    Grid.Column="1"
+						                    FontSize="16"
+						                    Icon="ProjectsList"
+						                    WidthRequest="20" />
+						<Label x:Name="ProjectsLabel"
+						       Grid.Column="2"
+						       FontFamily="TajawalBold"
+						       FontSize="14"
+						       Text="المشاريع"
+						       VerticalOptions="Center" />
+					</Grid>
+				</Border>
+				<Button AutomationId="Sidebar_ProjectsButton"
+				        Clicked="OnProjectsClicked"
+				        FontFamily="TajawalMedium"
+				        Style="{StaticResource SidebarNavRowHitTargetStyle}" />
+				<Grid.Behaviors>
+					<ds:PressableEffect ApplyHoverHighlight="True" />
+				</Grid.Behaviors>
+			</Grid>
+			<Grid>
+				<Border x:Name="AdvancedSearchButton" Style="{StaticResource SidebarNavRowStyle}">
+					<Grid ColumnDefinitions="4,Auto,*" ColumnSpacing="12">
+						<BoxView x:Name="AdvancedSearchActiveBar"
+						         Grid.Column="0"
+						         HeightRequest="32"
+						         IsVisible="False"
+						         WidthRequest="4"
+						         Color="{DynamicResource BrandLink}" />
+						<components:AppIcon x:Name="AdvancedSearchIcon"
+						                    Grid.Column="1"
+						                    FontSize="16"
+						                    Icon="Search"
+						                    WidthRequest="20" />
+						<Label x:Name="AdvancedSearchLabel"
+						       Grid.Column="2"
+						       FontFamily="Tajawal"
+						       FontSize="14"
+						       Text="البحث المتقدم"
+						       VerticalOptions="Center" />
+					</Grid>
+				</Border>
+				<Button AutomationId="Sidebar_AdvancedSearchButton"
+				        Clicked="OnAdvancedSearchClicked"
+				        FontFamily="TajawalMedium"
+				        Style="{StaticResource SidebarNavRowHitTargetStyle}" />
+				<Grid.Behaviors>
+					<ds:PressableEffect ApplyHoverHighlight="True" />
+				</Grid.Behaviors>
+			</Grid>
+			<Grid>
+				<Border x:Name="SettingsButton" Style="{StaticResource SidebarNavRowStyle}">
+					<Grid ColumnDefinitions="4,Auto,*" ColumnSpacing="12">
+						<BoxView x:Name="SettingsActiveBar"
+						         Grid.Column="0"
+						         HeightRequest="32"
+						         IsVisible="False"
+						         WidthRequest="4"
+						         Color="{DynamicResource BrandLink}" />
+						<components:AppIcon x:Name="SettingsIcon"
+						                    Grid.Column="1"
+						                    FontSize="16"
+						                    Icon="Gear"
+						                    WidthRequest="20" />
+						<Label x:Name="SettingsLabel"
+						       Grid.Column="2"
+						       FontFamily="Tajawal"
+						       FontSize="14"
+						       Text="الإعدادات"
+						       VerticalOptions="Center" />
+					</Grid>
+				</Border>
+				<Button AutomationId="Sidebar_SettingsButton"
+				        Clicked="OnSettingsClicked"
+				        FontFamily="TajawalMedium"
+				        Style="{StaticResource SidebarNavRowHitTargetStyle}" />
+				<Grid.Behaviors>
+					<ds:PressableEffect ApplyHoverHighlight="True" />
+				</Grid.Behaviors>
+			</Grid>
+			<Grid>
+				<Border x:Name="AboutButton" Style="{StaticResource SidebarNavRowStyle}">
+					<Grid ColumnDefinitions="4,Auto,*" ColumnSpacing="12">
+						<BoxView x:Name="AboutActiveBar"
+						         Grid.Column="0"
+						         HeightRequest="32"
+						         IsVisible="False"
+						         WidthRequest="4"
+						         Color="{DynamicResource BrandLink}" />
+						<components:AppIcon x:Name="AboutIcon"
+						                    Grid.Column="1"
+						                    FontSize="16"
+						                    Icon="Info"
+						                    WidthRequest="20" />
+						<Label x:Name="AboutLabel"
+						       Grid.Column="2"
+						       FontFamily="Tajawal"
+						       FontSize="14"
+						       Text="حول التطبيق"
+						       VerticalOptions="Center" />
+					</Grid>
+				</Border>
+				<Button AutomationId="Sidebar_AboutButton"
+				        Clicked="OnAboutClicked"
+				        FontFamily="TajawalMedium"
+				        Style="{StaticResource SidebarNavRowHitTargetStyle}" />
+				<Grid.Behaviors>
+					<ds:PressableEffect ApplyHoverHighlight="True" />
+				</Grid.Behaviors>
+			</Grid>
 
-            <!-- Per-source contributed pages (contract §10): the ACTIVE source's own rail entries,
-                 rendered after the standard nav items, in descriptor/registry order. Populated in
-                 code from SourceContributionRegistry.PagesFor(active) — shared UI never branches on
-                 a source id; a source that contributes none leaves this host empty (nafezly today). -->
-            <VerticalStackLayout x:Name="ContributionNavHost" Spacing="8" IsVisible="False" />
-        </VerticalStackLayout>
+			<!--
+				Per-source contributed pages (contract §10): the ACTIVE source's own rail entries,
+				rendered after the standard nav items, in descriptor/registry order. Populated in
+				code from SourceContributionRegistry.PagesFor(active) — shared UI never branches on
+				a source id; a source that contributes none leaves this host empty (nafezly today).
+			-->
+			<VerticalStackLayout x:Name="ContributionNavHost"
+			                     IsVisible="False"
+			                     Spacing="8" />
+		</VerticalStackLayout>
 
-        <!-- Bottom stats & theme: `<div class="p-4 border-t border-slate-200 space-y-4">` -->
-        <VerticalStackLayout Grid.Row="2" Spacing="16" Padding="16">
-            <BoxView HeightRequest="1" Margin="-16,-16,-16,0"
-                     Color="{DynamicResource BorderSubtle}" />
-            <Border Padding="16" StrokeThickness="0"
-                    BackgroundColor="{DynamicResource SurfaceSunken}">
-                <Border.StrokeShape>
-                    <RoundRectangle CornerRadius="12" />
-                </Border.StrokeShape>
-                <VerticalStackLayout Spacing="4">
-                    <Label Text="مشاريع مضافة اليوم" FontSize="14" HorizontalTextAlignment="Center"
-                           TextColor="{DynamicResource TextMuted}"
-                           FontFamily="Tajawal" />
-                    <Label Text="{Binding StatValue, Source={x:Reference Root}}" FontSize="30" FontFamily="TajawalBold"
-                           AutomationId="Sidebar_StatValueLabel"
-                           HorizontalTextAlignment="Center"
-                           TextColor="{DynamicResource BrandLink}" />
-                </VerticalStackLayout>
-            </Border>
-            <Grid ColumnDefinitions="Auto,*,Auto" Padding="8,0">
-                <HorizontalStackLayout Grid.Column="0" Spacing="8" VerticalOptions="Center">
-                    <components:AppIcon Icon="Moon" FontSize="14" VerticalOptions="Center"
-                                        TextColor="{DynamicResource TextSecondary}" />
-                    <Label Text="الوضع الداكن" FontSize="14" VerticalOptions="Center"
-                           TextColor="{DynamicResource TextSecondary}"
-                           FontFamily="Tajawal" />
-                </HorizontalStackLayout>
-                <!-- Reuses the same AppToggle unit as the settings dark-mode switch (UI/PlatformComponents/AppToggle)
-                     instead of a purely-decorative pill, so the sidebar toggle actually flips the theme
-                     via AppSidebar.OnDarkModeToggleToggled below. -->
-                <platform:AppToggle Grid.Column="2" x:Name="DarkModeToggle" AutomationId="Sidebar_DarkModeToggle" VerticalOptions="Center" />
-            </Grid>
-        </VerticalStackLayout>
-    </Grid>
+		<!-- Bottom stats & theme: `<div class="p-4 border-t border-slate-200 space-y-4">` -->
+		<VerticalStackLayout Grid.Row="2"
+		                     Padding="16"
+		                     Spacing="16">
+			<BoxView Margin="-16,-16,-16,0"
+			         HeightRequest="1"
+			         Color="{DynamicResource BorderSubtle}" />
+			<Border Padding="16"
+			        BackgroundColor="{DynamicResource SurfaceSunken}"
+			        StrokeThickness="0">
+				<Border.StrokeShape>
+					<RoundRectangle CornerRadius="12" />
+				</Border.StrokeShape>
+				<VerticalStackLayout Spacing="4">
+					<Label FontFamily="Tajawal"
+					       FontSize="14"
+					       HorizontalTextAlignment="Center"
+					       Text="مشاريع مضافة اليوم"
+					       TextColor="{DynamicResource TextMuted}" />
+					<Label AutomationId="Sidebar_StatValueLabel"
+					       FontFamily="TajawalBold"
+					       FontSize="30"
+					       HorizontalTextAlignment="Center"
+					       Text="{Binding StatValue, Source={x:Reference Root}}"
+					       TextColor="{DynamicResource BrandLink}" />
+				</VerticalStackLayout>
+			</Border>
+			<Grid Padding="8,0" ColumnDefinitions="Auto,*,Auto">
+				<HorizontalStackLayout Grid.Column="0"
+				                       Spacing="8"
+				                       VerticalOptions="Center">
+					<components:AppIcon FontSize="14"
+					                    Icon="Moon"
+					                    TextColor="{DynamicResource TextSecondary}"
+					                    VerticalOptions="Center" />
+					<Label FontFamily="Tajawal"
+					       FontSize="14"
+					       Text="الوضع الداكن"
+					       TextColor="{DynamicResource TextSecondary}"
+					       VerticalOptions="Center" />
+				</HorizontalStackLayout>
+				<!--
+					Reuses the same AppToggle unit as the settings dark-mode switch (UI/PlatformComponents/AppToggle)
+					instead of a purely-decorative pill, so the sidebar toggle actually flips the theme
+					via AppSidebar.OnDarkModeToggleToggled below.
+				-->
+				<platform:AppToggle x:Name="DarkModeToggle"
+				                    Grid.Column="2"
+				                    AutomationId="Sidebar_DarkModeToggle"
+				                    VerticalOptions="Center" />
+			</Grid>
+		</VerticalStackLayout>
+	</Grid>
 
 </ContentView>
