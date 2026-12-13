@@ -24,6 +24,7 @@ public sealed class AdminIngestionSchemaModule : ISchemaModule
         CreateMigration(4, "snapshot_facts_columns", IngestionSchema.SnapshotFactsMigrationSql),
         CreateMigration(5, "bid_observations_and_snapshot_v5_columns", IngestionSchema.V5MigrationSql),
         CreateMigration(6, "canonical_shapes_and_field_drift_events", IngestionSchema.V6MigrationSql),
+        CreateMigration(7, "work_item_priority", IngestionSchema.V7MigrationSql),
     ]);
 
     public SchemaModuleId ModuleId => IngestionModuleId;

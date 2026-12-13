@@ -417,6 +417,7 @@ public sealed class AdminIngestionStore
                         AND other.lease_until_utc > @now
                   )
                 ORDER BY
+                    w.priority DESC,
                     ((julianday(@now) - julianday(w.due_at_utc)) * 1440.0)
                         / MAX(1.0, w.interval_minutes) DESC,
                     w.due_at_utc ASC,
@@ -713,7 +714,8 @@ public sealed class AdminIngestionStore
                 lease_until_utc = NULL,
                 last_error_code = @error,
                 last_error_at_utc = @errorAt,
-                completed_at_utc = @completed
+                completed_at_utc = @completed,
+                priority = 0
             WHERE id = @id AND lease_token = @token AND status = 'processing';
             """;
         complete.Parameters.AddWithValue("@status", enrichmentFailed ? "failed" : "completed");
@@ -800,7 +802,8 @@ public sealed class AdminIngestionStore
                 lease_until_utc = NULL,
                 last_error_code = @error,
                 last_error_at_utc = @now,
-                completed_at_utc = @completed
+                completed_at_utc = @completed,
+                priority = CASE WHEN @terminal = 1 THEN 0 ELSE priority END
             WHERE id = @id AND lease_token = @token AND status = 'processing';
             """;
         work.Parameters.AddWithValue("@status", isTerminal ? "failed" : "retryable");
@@ -1282,6 +1285,90 @@ public sealed class AdminIngestionStore
         return value is null or DBNull
             ? null
             : CanonicalEnum.TryParseOrDefault(PlainString.From(value.ToString()), TrackingState.Active);
+    }
+
+    /// <summary>
+    /// Operator/instrument seam: queue (or re-queue) the enrichment work item for a known
+    /// project so it is claimed ahead of its natural due order. Priority is intra-lane —
+    /// the item still passes through lane scheduling, rate budgets, and lease fencing.
+    /// An item held by a live lease is reported as <see cref="EnrichmentRequestOutcome.AlreadyRunning"/>
+    /// and left untouched; an unknown project is rejected rather than silently discovered.
+    /// </summary>
+    public async Task<EnrichmentRequestOutcome> RequestEnrichmentAsync(
+        SourceProjectId key,
+        WorkPriority priority,
+        CancellationToken cancellationToken)
+    {
+        var now = DateTimeOffset.UtcNow;
+        var nowTs = CanonicalTimestamp.FormatUtc(UtcInstant.From(now));
+        using var connection = OpenConnection();
+        using var transaction = connection.BeginTransaction();
+
+        using (var known = connection.CreateCommand())
+        {
+            known.Transaction = transaction;
+            known.CommandText = """
+                SELECT 1 FROM admin_project_state
+                WHERE source_id = @source AND site_project_id = @project;
+                """;
+            known.Parameters.AddWithValue("@source", key.Source.ToString());
+            known.Parameters.AddWithValue("@project", key.ProjectId.Primitive.Value);
+            if (await known.ExecuteScalarAsync(cancellationToken) is null)
+            {
+                await transaction.RollbackAsync(cancellationToken);
+                return EnrichmentRequestOutcome.ProjectUnknown;
+            }
+        }
+
+        using (var inflight = connection.CreateCommand())
+        {
+            inflight.Transaction = transaction;
+            inflight.CommandText = """
+                SELECT status, lease_until_utc FROM admin_work_items
+                WHERE source_id = @source AND site_project_id = @project AND kind = 'enrichment';
+                """;
+            inflight.Parameters.AddWithValue("@source", key.Source.ToString());
+            inflight.Parameters.AddWithValue("@project", key.ProjectId.Primitive.Value);
+            await using var reader = await inflight.ExecuteReaderAsync(cancellationToken);
+            if (await reader.ReadAsync(cancellationToken)
+                && reader.GetString(0) == "processing"
+                && !reader.IsDBNull(1)
+                && ParseDate(reader.GetString(1)) > now)
+            {
+                await transaction.RollbackAsync(cancellationToken);
+                return EnrichmentRequestOutcome.AlreadyRunning;
+            }
+        }
+
+        using var upsert = connection.CreateCommand();
+        upsert.Transaction = transaction;
+        upsert.CommandText = """
+            INSERT INTO admin_work_items
+                (source_id, site_project_id, kind, status, lane, due_at_utc,
+                 interval_minutes, attempt_count, priority, created_at_utc)
+            VALUES
+                (@source, @project, 'enrichment', 'pending', 1, @now, 2, 0, @priority, @now)
+            ON CONFLICT(source_id, site_project_id, kind) DO UPDATE SET
+                status = 'pending',
+                lane = 1,
+                due_at_utc = @now,
+                interval_minutes = 2,
+                attempt_count = 0,
+                priority = MAX(COALESCE(admin_work_items.priority, 0), @priority),
+                lease_token = NULL,
+                lease_until_utc = NULL,
+                last_error_code = NULL,
+                last_error_at_utc = NULL,
+                completed_at_utc = NULL;
+            """;
+        upsert.Parameters.AddWithValue("@source", key.Source.ToString());
+        upsert.Parameters.AddWithValue("@project", key.ProjectId.Primitive.Value);
+        upsert.Parameters.AddWithValue("@now", nowTs);
+        upsert.Parameters.AddWithValue("@priority", (int)priority);
+        await upsert.ExecuteNonQueryAsync(cancellationToken);
+
+        await transaction.CommitAsync(cancellationToken);
+        return EnrichmentRequestOutcome.Requested;
     }
 
     private async Task UpsertSummaryAsync(

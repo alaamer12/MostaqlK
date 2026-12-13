@@ -12,6 +12,33 @@ public enum IngestionWorkKind
     Lifecycle,
 }
 
+/// <summary>
+/// Claim priority for an <c>admin_work_items</c> row. Ordering is intra-lane only:
+/// an expedited item wins the next claim inside its lane but never bypasses the
+/// DWRR lane scheduler or the source rate budget.
+/// </summary>
+public enum WorkPriority
+{
+    Normal = 0,
+    Expedited = 1,
+}
+
+/// <summary>
+/// Result of an operator- or instrument-initiated enrichment request against
+/// <see cref="AdminIngestionStore.RequestEnrichmentAsync"/>.
+/// </summary>
+public enum EnrichmentRequestOutcome
+{
+    /// <summary>The work item was queued (or re-queued) for immediate processing.</summary>
+    Requested,
+
+    /// <summary>A live lease already holds the item; the in-flight run was left untouched.</summary>
+    AlreadyRunning,
+
+    /// <summary>No <c>admin_project_state</c> row exists for the project; it must be discovered first.</summary>
+    ProjectUnknown,
+}
+
 public enum TrackingState
 {
     Active,

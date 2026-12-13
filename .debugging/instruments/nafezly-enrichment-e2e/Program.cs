@@ -3,9 +3,13 @@
 // EnrichmentService (DownloadAssets=true) -> AssetDownloadService -> ProjectRepository —
 // against a scratch SQLite DB, then verifies the persisted row + downloaded bytes.
 //
-// Usage: dotnet run -- [siteProjectId] [source=nafezly|mostaql] [--keep-db]
-// Output lands in ./out/ (git-excluded scratch area next to this file is NOT used;
-// out/ is inside the instrument dir and safe to delete).
+// Usage:
+//   dotnet run -- [siteProjectId] [source=nafezly|mostaql] [--keep-db]
+//   dotnet run -- --enqueue-live <adminDbPath> <siteProjectId> [source=nafezly|mostaql]
+//     Requests expedited enrichment through the REAL AdminIngestionStore port against a
+//     live admin database (the running admin app's workers claim it), then polls until
+//     the project reports Enriched. Replaces hand-editing due_at_utc in admin_work_items.
+using MostaqlK.Admin.Ingestion;
 using MostaqlK.Core;
 using MostaqlK.Core.Sources;
 using MostaqlK.Infrastructure.Database;
@@ -16,6 +20,11 @@ using MostaqlK.Sources.Mostaql;
 using MostaqlK.Sources.Nafezly;
 using MostaqlK.Types.Brands;
 using MostaqlK.Types.Primitives;
+
+if (args.Length > 0 && args[0] == "--enqueue-live")
+{
+    return await RunEnqueueLiveAsync(args.Skip(1).ToArray());
+}
 
 var siteProjectId = args.Length > 0 ? long.Parse(args[0]) : 60254L;
 var sourceName = args.Length > 1 ? args[1] : "nafezly";
@@ -139,3 +148,102 @@ if (details.Attachments.Count > 0)
 
 Console.WriteLine(failures.Count == 0 ? "\nALL E2E CHECKS PASSED" : $"\n{failures.Count} FAILURES");
 return failures.Count == 0 ? 0 : 1;
+
+static async Task<int> RunEnqueueLiveAsync(string[] args)
+{
+    // --enqueue-live <adminDbPath> <siteProjectId> [source]
+    if (args.Length < 2)
+    {
+        Console.Error.WriteLine("usage: --enqueue-live <adminDbPath> <siteProjectId> [source=nafezly|mostaql]");
+        return 2;
+    }
+
+    var dbPath = Path.GetFullPath(args[0]);
+    var projectId = long.Parse(args[1]);
+    var sourceName = args.Length > 2 ? args[2] : "nafezly";
+    ISourceDescriptor descriptor = sourceName.Equals("mostaql", StringComparison.OrdinalIgnoreCase)
+        ? MostaqlSource.Instance
+        : NafezlySource.Instance;
+
+    var factory = new SqliteConnectionFactory(FilePathBrand.From(PlainString.From(dbPath)));
+    var registry = new SourceRegistry([MostaqlSource.Instance, NafezlySource.Instance]);
+    var store = new AdminIngestionStore(factory, registry);
+    store.InitializeSources(registry.All.Select(d => d.Id));
+
+    var key = new SourceProjectId(descriptor.Id, SiteProjectId.From(PlainLong.From(projectId)));
+    Console.WriteLine($"Requesting expedited enrichment for {sourceName} project {projectId} on {dbPath}");
+    var outcome = await store.RequestEnrichmentAsync(key, WorkPriority.Expedited, CancellationToken.None);
+    Console.WriteLine($"request outcome: {outcome}");
+    if (outcome != EnrichmentRequestOutcome.Requested)
+    {
+        return 1;
+    }
+
+    // The running admin app's workers claim the item on their next poll; the signal pulse
+    // only exists in-process, so worst case we wait one worker tick. Poll the persisted
+    // outcome — the same row the dashboard reads.
+    var deadline = DateTimeOffset.UtcNow.AddMinutes(20);
+    string lastStatus = "";
+    while (DateTimeOffset.UtcNow < deadline)
+    {
+        string status = "?";
+        int assetCount = -1;
+        string? workStatus = null;
+        await using (var conn = factory.CreateConnection())
+        await using (var cmd = conn.CreateCommand())
+        {
+            cmd.CommandText = """
+                SELECT COALESCE(enrichment_status, '?'),
+                       (SELECT COUNT(*) FROM assets a JOIN projects p2
+                          ON a.project_id = p2.project_id
+                        WHERE p2.source_id = @src AND p2.site_project_id = @id)
+                FROM projects
+                WHERE source_id = @src AND site_project_id = @id;
+                """;
+            cmd.Parameters.AddWithValue("@src", sourceName);
+            cmd.Parameters.AddWithValue("@id", projectId);
+            await using var reader = await cmd.ExecuteReaderAsync();
+            if (await reader.ReadAsync())
+            {
+                status = reader.GetString(0);
+                assetCount = reader.GetInt32(1);
+            }
+        }
+
+        await using (var conn = factory.CreateConnection())
+        await using (var cmd = conn.CreateCommand())
+        {
+            cmd.CommandText = """
+                SELECT status FROM admin_work_items
+                WHERE source_id = @src AND site_project_id = @id AND kind = 'enrichment';
+                """;
+            cmd.Parameters.AddWithValue("@src", sourceName);
+            cmd.Parameters.AddWithValue("@id", projectId);
+            workStatus = (string?)await cmd.ExecuteScalarAsync();
+        }
+
+        var line = $"project={status} assets={assetCount} work={workStatus}";
+        if (line != lastStatus)
+        {
+            Console.WriteLine($"[{DateTimeOffset.UtcNow:HH:mm:ss}] {line}");
+            lastStatus = line;
+        }
+
+        if (status == "Enriched")
+        {
+            Console.WriteLine("ENRICHMENT COMPLETE");
+            return 0;
+        }
+
+        if (workStatus is "failed" or "completed" && status != "Enriched")
+        {
+            Console.WriteLine($"work item reached '{workStatus}' but project is '{status}' — investigate");
+            return 1;
+        }
+
+        await Task.Delay(TimeSpan.FromSeconds(15));
+    }
+
+    Console.WriteLine("TIMEOUT waiting for enrichment");
+    return 1;
+}

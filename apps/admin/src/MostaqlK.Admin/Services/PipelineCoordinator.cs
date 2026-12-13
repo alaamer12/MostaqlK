@@ -38,6 +38,7 @@ public sealed class PipelineCoordinator : IPipelineCoordinator, IIngestionJobDis
     private readonly DiffEngine _diffEngine;
     private readonly Dictionary<SourceId, ISourceDiscovery> _discoveries;
     private readonly ILogger<PipelineCoordinator> _logger;
+    private readonly TimeProvider _clock;
     private readonly SemaphoreSlim _manualRunGate = new(1, 1);
 
     public PipelineCoordinator(
@@ -52,7 +53,8 @@ public sealed class PipelineCoordinator : IPipelineCoordinator, IIngestionJobDis
         IngestionWorkSignal signal,
         IBackgroundJobClient jobs,
         IAdminAuditService audit,
-        ILogger<PipelineCoordinator> logger)
+        ILogger<PipelineCoordinator> logger,
+        TimeProvider? clock = null)
     {
         _store = store;
         _registry = registry;
@@ -64,6 +66,7 @@ public sealed class PipelineCoordinator : IPipelineCoordinator, IIngestionJobDis
         _jobs = jobs;
         _audit = audit;
         _logger = logger;
+        _clock = clock ?? TimeProvider.System;
         _diffEngine = new DiffEngine(
             new SqliteCommittedProvider(projects),
             new AdminWorkKnownStateProvider(store));
@@ -88,7 +91,7 @@ public sealed class PipelineCoordinator : IPipelineCoordinator, IIngestionJobDis
                 bySource.TryGetValue(descriptor.Id, out var snapshot);
                 var enabled = _enablement.IsEnabled(descriptor.Id);
                 var activeWorkers = runtime.ActiveWorkers;
-                var discoveryActive = snapshot?.DiscoveryLeaseUntilUtc is { } leaseUntil && leaseUntil.Primitive.Value > DateTimeOffset.UtcNow;
+                var discoveryActive = snapshot?.DiscoveryLeaseUntilUtc is { } leaseUntil && leaseUntil.Primitive.Value > _clock.GetUtcNow();
                 var sourceSuccess = runtime.LastSuccessUtc ?? snapshot?.LastSuccessAtUtc;
                 var sourceError = runtime.LastErrorCode ?? snapshot?.LastErrorCode;
                 sources.Add(new AdminSourcePipelineStatus(
@@ -246,6 +249,42 @@ public sealed class PipelineCoordinator : IPipelineCoordinator, IIngestionJobDis
             _logger.LogWarning("Manual pipeline enqueue failed with {ErrorCode}.", error.Code.Value);
             return Result<OperationReference>.Err(error);
         }
+    }
+
+    /// <summary>
+    /// Operator seam: request expedited enrichment for one known project. The request only
+    /// re-orders existing queue state — lane scheduling, rate budgets, enablement, and lease
+    /// fencing all still apply, so "now" means the next available slot, never a bypass.
+    /// </summary>
+    public async Task<Result<EnrichmentRequestOutcome>> RequestProjectEnrichmentAsync(
+        SourceId source,
+        SiteProjectId siteProjectId,
+        CancellationToken cancellationToken = default)
+    {
+        if (!_registry.Contains(source).Value)
+        {
+            return Result<EnrichmentRequestOutcome>.Err(IngestionErrors.SourceUnknown(PlainString.From(source.ToString())));
+        }
+
+        if (!_enablement.IsEnabled(source).Value)
+        {
+            return Result<EnrichmentRequestOutcome>.Err(IngestionErrors.Disabled());
+        }
+
+        var key = new SourceProjectId(source, siteProjectId);
+        var outcome = await _store.RequestEnrichmentAsync(key, WorkPriority.Expedited, cancellationToken);
+        if (outcome == EnrichmentRequestOutcome.Requested)
+        {
+            _signal.Pulse(_runtimes.ConfiguredWorkers);
+            await _audit.RecordAsync(
+                "enrichment.request",
+                key.ToString(),
+                "success",
+                payload: new { source = source.ToString(), siteProjectId = siteProjectId.Primitive.Value, priority = nameof(WorkPriority.Expedited) },
+                cancellationToken: cancellationToken);
+        }
+
+        return Result<EnrichmentRequestOutcome>.Ok(outcome);
     }
 
     private async Task<Result<bool>> EnsureManualRunScheduledAsync(
@@ -573,7 +612,7 @@ public sealed class PipelineCoordinator : IPipelineCoordinator, IIngestionJobDis
                 while (sourceBudget > 0)
                 {
                     cancellationToken.ThrowIfCancellationRequested();
-                    var now = UtcTimestamp.Now();
+                    var now = UtcTimestamp.Now(_clock);
                     var lanes = await _store.GetDueLifecycleLanesAsync(sourceId, now, cancellationToken);
                     var lane = runtime.Scheduler.SelectLane(lanes, now);
                     if (lane is null)
@@ -656,7 +695,7 @@ public sealed class PipelineCoordinator : IPipelineCoordinator, IIngestionJobDis
                 return new DiscoveryAttempt(NonNegativeInt.Zero, PlainBool.False, code);
             }
 
-            runtime.Rate.MaybeRecover(UtcTimestamp.Now());
+            runtime.Rate.MaybeRecover(UtcTimestamp.Now(_clock));
             await runtime.Rate.WaitForDiscoveryAsync(cancellationToken);
             cancellationToken.ThrowIfCancellationRequested();
             if (!_enablement.IsEnabled(source).Value)
@@ -735,8 +774,8 @@ public sealed class PipelineCoordinator : IPipelineCoordinator, IIngestionJobDis
                 return new DiscoveryAttempt(NonNegativeInt.Zero, PlainBool.False, code);
             }
 
-            runtime.Rate.OnSuccess(UtcTimestamp.Now());
-            runtime.MarkSuccess(UtcTimestamp.Now(), discovery: PlainBool.True);
+            runtime.Rate.OnSuccess(UtcTimestamp.Now(_clock));
+            runtime.MarkSuccess(UtcTimestamp.Now(_clock), discovery: PlainBool.True);
             await _store.UpdateSourceErrorAsync(source, null, cancellationToken);
             await _store.UpdateSourcePolicyAsync(
                 source,

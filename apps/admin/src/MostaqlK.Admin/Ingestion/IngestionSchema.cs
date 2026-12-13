@@ -200,6 +200,10 @@ internal static class IngestionSchema
             ON field_drift_events (source_id, field_key, observed_at_utc DESC);
         """;
 
+    internal const string V7MigrationSql = """
+        ALTER TABLE admin_work_items ADD COLUMN priority INTEGER NOT NULL DEFAULT 0;
+        """;
+
     internal const string BootstrapSchemaSql = """
         CREATE TABLE IF NOT EXISTS admin_source_state (
             source_id TEXT PRIMARY KEY,
@@ -333,6 +337,7 @@ internal static class IngestionSchema
             due_at_utc TEXT NOT NULL,
             interval_minutes REAL NOT NULL DEFAULT 2,
             attempt_count INTEGER NOT NULL DEFAULT 0,
+            priority INTEGER NOT NULL DEFAULT 0,
             lease_token TEXT,
             lease_until_utc TEXT,
             last_error_code TEXT,

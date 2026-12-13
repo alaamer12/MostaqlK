@@ -12,6 +12,7 @@
     <ProjectReference Include="..\..\..\sources\MostaqlK.Sources.Nafezly\MostaqlK.Sources.Nafezly.csproj" />
     <ProjectReference Include="..\..\..\sources\MostaqlK.Sources.Mostaql\MostaqlK.Sources.Mostaql.csproj" />
     <ProjectReference Include="..\..\..\runtime\MostaqlK.Runtime\MostaqlK.Runtime.csproj" />
+    <ProjectReference Include="..\..\..\apps\admin\src\MostaqlK.Admin\MostaqlK.Admin.csproj" />
   </ItemGroup>
 
 </Project>
