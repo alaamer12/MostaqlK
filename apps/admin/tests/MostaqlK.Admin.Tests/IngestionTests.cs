@@ -19,6 +19,9 @@ using MostaqlK.Services;
 using MostaqlK.Services.Pipeline;
 using MostaqlK.Sources.Mostaql;
 using MostaqlK.Sources.Nafezly;
+using MostaqlK.TestSupport;
+using MostaqlK.TestSupport.Fakes;
+using MostaqlK.TestSupport.Generators;
 using MostaqlK.Types.Brands;
 using MostaqlK.Types.Primitives;
 
@@ -590,7 +593,15 @@ public sealed class IngestionTests
                 "SELECT lease_until_utc FROM admin_work_items WHERE source_id = @source AND site_project_id = @id;",
                 ("@source", key.Source.ToString()),
                 ("@id", key.ProjectId));
-            await Task.Delay(120);
+            // The processor renews the work lease on a heartbeat while enrichment runs;
+            // poll the stored deadline instead of guessing at a fixed delay.
+            await Polling.PollUntilAsync(
+                async () => await fixture.ReadStringAsync(
+                    "SELECT lease_until_utc FROM admin_work_items WHERE source_id = @source AND site_project_id = @id;",
+                    ("@source", key.Source.ToString()),
+                    ("@id", key.ProjectId)) != before,
+                TimeSpan.FromSeconds(5),
+                TimeSpan.FromMilliseconds(20));
             var after = await fixture.ReadStringAsync(
                 "SELECT lease_until_utc FROM admin_work_items WHERE source_id = @source AND site_project_id = @id;",
                 ("@source", key.Source.ToString()),
@@ -631,7 +642,7 @@ public sealed class IngestionTests
         fixture.Enrichment.Handler = (_, _) => Task.FromResult(
             Result<ProjectDetails>.Err(new DomainError(
                 NonEmptyString.From(PlainString.From("HTTP-001")),
-                NonEmptyString.From(PlainString.From("HTTP request to 'https://example.invalid/projects/404' failed: connection reset.")),
+                NonEmptyString.From(PlainString.From($"HTTP request to '{InertUrlGenerator.DetailPage(404)}' failed: connection reset.")),
                 NonEmptyString.From(PlainString.From("Synthetic transport failure.")))));
 
         for (var attempt = 1; attempt <= 2; attempt++)
@@ -820,12 +831,20 @@ public sealed class IngestionTests
     public async Task ReadinessGatePrecedesNetwork()
     {
         var gate = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        using var fixture = new IngestionFixture(() => gate.Task);
+        var gateRequested = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        using var fixture = new IngestionFixture(() =>
+        {
+            gateRequested.SetResult();
+            return gate.Task;
+        });
         var source = NafezlySource.Instance.Id;
         await fixture.EnqueueAsync(source, SiteProjectId.From(PlainLong.From(61)));
 
         var processing = fixture.Processor.ProcessOneAsync(CancellationToken.None);
-        await Task.Delay(50);
+        // Once the readiness initializer has been invoked its returned gate task is
+        // what every network path awaits, so the processor is provably parked before
+        // any enrichment call — no settle delay needed.
+        await gateRequested.Task.WaitAsync(TimeSpan.FromSeconds(5));
         Assert.Equal(0, fixture.Enrichment.CallCount.Value);
         Assert.False(processing.IsCompleted);
         gate.SetResult();
@@ -968,7 +987,7 @@ public sealed class IngestionTests
         Source = source,
         ProjectId = SiteProjectId.From(PlainLong.From(id)),
         Title = ProjectTitle.From(PlainString.From($"synthetic {id}")),
-        Url = ProjectUrl.From(PlainString.From($"https://invalid.example/{source.ToString()}/{id}")),
+        Url = ProjectUrl.From(PlainString.From(InertUrlGenerator.Project(source, id))),
         ClientName = PlainString.From("synthetic owner"),
         Description = PlainString.From("synthetic summary"),
         ProposalCount = ProposalCount.From(PlainInt.From(0)),
@@ -991,7 +1010,7 @@ public sealed class IngestionTests
             Source = source,
             ProjectId = SiteProjectId.From(PlainLong.From(id)),
             Title = ProjectTitle.From(PlainString.From($"synthetic {id}")),
-            Url = ProjectUrl.From(PlainString.From($"https://invalid.example/{source.ToString()}/{id}")),
+            Url = ProjectUrl.From(PlainString.From(InertUrlGenerator.Project(source, id))),
             Description = PlainString.From(description),
             ProjectStatus = ProjectStatusText.From(PlainString.From("synthetic-open")),
             Budget = BudgetText.From(PlainString.From("synthetic-budget")),
@@ -1006,32 +1025,6 @@ public sealed class IngestionTests
             EnrichmentStatus = EnrichmentStatus.Enriched,
             EnrichedAt = UtcTimestamp.Now(),
         };
-
-    private sealed class FakeAuditService : IAdminAuditService
-    {
-        public Exception? AttemptFailure { get; set; }
-        public Exception? SuccessFailure { get; set; }
-
-        // boundary: IAdminAuditService contract is raw-string (src-owned interface)
-        public Task RecordAsync(string action, string target, string outcome, string? errorCode = null, object? payload = null, CancellationToken cancellationToken = default)
-        {
-            if (string.Equals(outcome, "attempt", StringComparison.Ordinal) && AttemptFailure is not null)
-            {
-                throw AttemptFailure;
-            }
-
-            if (string.Equals(outcome, "success", StringComparison.Ordinal) && SuccessFailure is not null)
-            {
-                throw SuccessFailure;
-            }
-
-            return Task.CompletedTask;
-        }
-
-        // boundary: IAdminAuditService contract is raw-string (src-owned interface)
-        public Task RecordSystemAsync(string action, string target, string outcome, string? errorCode = null, object? payload = null, CancellationToken cancellationToken = default) =>
-            Task.CompletedTask;
-    }
 
     private static async Task ExecuteManualJobsAsync(
         IngestionFixture fixture,
@@ -1074,18 +1067,18 @@ public sealed class IngestionTests
             Readiness = new SourceReadiness();
             Readiness.Initialize(readinessInitialization ?? (() => Task.CompletedTask));
             var jars = new CookieJarProvider(Registry.All);
-            Cookies = new CookieStoreProvider(Registry.All, new EmptySecretRepository(), jars);
-            Options = new AdminOptions { HangfireWorkerCount = 2 };
+            Cookies = new CookieStoreProvider(Registry.All, new InMemorySecretRepository(), jars);
+            Options = new AdminOptions { DataRoot = Path.Combine(Path.GetTempPath(), "mostaqlk-options-" + Guid.NewGuid().ToString("N")), HangfireWorkerCount = 2 };
             Runtimes = new SourceRuntimeCollection(
                 Registry,
                 Options,
                 Settings,
                 _ => new SourceRateController(RateLimitRpm.From(PlainInt.From(28)), paceRequests: PlainBool.False));
             Signal = new IngestionWorkSignal();
-            Discovery = new FakeDiscovery(NafezlySource.Instance.Id);
-            MostaqlDiscovery = new FakeDiscovery(MostaqlSource.Instance.Id);
-            Enrichment = new FakeEnrichment(NafezlySource.Instance.Id);
-            MostaqlEnrichment = new FakeEnrichment(MostaqlSource.Instance.Id);
+            Discovery = new FakeSourceDiscovery(NafezlySource.Instance.Id);
+            MostaqlDiscovery = new FakeSourceDiscovery(MostaqlSource.Instance.Id);
+            Enrichment = new FakeSourceEnrichment(NafezlySource.Instance.Id);
+            MostaqlEnrichment = new FakeSourceEnrichment(MostaqlSource.Instance.Id);
             Discoveries = [MostaqlDiscovery, Discovery];
             Enrichments = [MostaqlEnrichment, Enrichment];
             Access = new SourceAccessPolicy(
@@ -1106,7 +1099,7 @@ public sealed class IngestionTests
                 NullLogger<IngestionProcessor>.Instance,
                 heartbeatInterval: TimeSpan.FromMilliseconds(25));
             Jobs = new FakeBackgroundJobClient();
-            Audit = new FakeAuditService();
+            Audit = new RecordingAuditService();
             Coordinator = CreateCoordinator();
         }
 
@@ -1120,16 +1113,16 @@ public sealed class IngestionTests
         public AdminOptions Options { get; }
         public SourceRuntimeCollection Runtimes { get; }
         public IngestionWorkSignal Signal { get; }
-        public FakeDiscovery Discovery { get; }
-        public FakeDiscovery MostaqlDiscovery { get; }
-        public FakeEnrichment Enrichment { get; }
-        public FakeEnrichment MostaqlEnrichment { get; }
-        public FakeDiscovery[] Discoveries { get; }
-        public FakeEnrichment[] Enrichments { get; }
+        public FakeSourceDiscovery Discovery { get; }
+        public FakeSourceDiscovery MostaqlDiscovery { get; }
+        public FakeSourceEnrichment Enrichment { get; }
+        public FakeSourceEnrichment MostaqlEnrichment { get; }
+        public FakeSourceDiscovery[] Discoveries { get; }
+        public FakeSourceEnrichment[] Enrichments { get; }
         public SourceAccessPolicy Access { get; }
         public IngestionProcessor Processor { get; }
         public FakeBackgroundJobClient Jobs { get; }
-        public FakeAuditService Audit { get; }
+        public RecordingAuditService Audit { get; }
         public PipelineCoordinator Coordinator { get; }
 
         public PipelineCoordinator CreateCoordinator() => new(
@@ -1212,125 +1205,6 @@ public sealed class IngestionTests
                 // A transient SQLite handle may outlive the test on Windows; the unique temp
                 // directory contains no user data and the OS will reclaim it.
             }
-        }
-    }
-
-    private sealed class MemorySettingsRepository : ISettingsRepository
-    {
-        private readonly object _gate = new();
-        private readonly Dictionary<string, object> _global = new(StringComparer.Ordinal);
-        private readonly Dictionary<string, Dictionary<string, object>> _sources = new(StringComparer.Ordinal);
-
-        public T Get<T>(SourceId source, SettingKey key, T fallback)
-        {
-            lock (_gate)
-            {
-                var keyText = key.ToString();
-                if (_sources.TryGetValue(source.ToString(), out var values) && values.TryGetValue(keyText, out var value))
-                {
-                    return (T)value;
-                }
-
-                return _global.TryGetValue(keyText, out var legacy) ? (T)legacy : fallback;
-            }
-        }
-
-        public void Set<T>(SourceId source, SettingKey key, T value)
-        {
-            lock (_gate)
-            {
-                if (!_sources.TryGetValue(source.ToString(), out var values))
-                {
-                    values = new Dictionary<string, object>(StringComparer.Ordinal);
-                    _sources[source.ToString()] = values;
-                }
-
-                values[key.ToString()] = value!;
-            }
-        }
-
-        public PlainBool Contains(SourceId source, SettingKey key)
-        {
-            lock (_gate)
-            {
-                var keyText = key.ToString();
-                return PlainBool.From((_sources.TryGetValue(source.ToString(), out var values) && values.ContainsKey(keyText))
-                    || _global.ContainsKey(keyText));
-            }
-        }
-
-        public T GetGlobal<T>(SettingKey key, T fallback)
-        {
-            lock (_gate)
-            {
-                return _global.TryGetValue(key.ToString(), out var value) ? (T)value : fallback;
-            }
-        }
-
-        public void SetGlobal<T>(SettingKey key, T value)
-        {
-            lock (_gate)
-            {
-                _global[key.ToString()] = value!;
-            }
-        }
-
-        public PlainBool ContainsGlobal(SettingKey key)
-        {
-            lock (_gate)
-            {
-                return PlainBool.From(_global.ContainsKey(key.ToString()));
-            }
-        }
-    }
-
-    private sealed class EmptySecretRepository : ISecretRepository
-    {
-        public Task<Result<PlainString?>> GetAsync(SecretKey key, CancellationToken cancellationToken = default) =>
-            Task.FromResult(Result<PlainString?>.Ok(null));
-
-        public Task<Result<PlainBool>> SetAsync(SecretKey key, NonEmptyString value, CancellationToken cancellationToken = default) =>
-            Task.FromResult(Result<PlainBool>.Ok(PlainBool.True));
-
-        public Task<Result<PlainBool>> DeleteAsync(SecretKey key, CancellationToken cancellationToken = default) =>
-            Task.FromResult(Result<PlainBool>.Ok(PlainBool.True));
-
-        public Task<Result<UtcTimestamp?>> GetUpdatedAtAsync(SecretKey key, CancellationToken cancellationToken = default) =>
-            Task.FromResult(Result<UtcTimestamp?>.Ok(null));
-    }
-
-    private sealed class FakeDiscovery(SourceId source) : ISourceDiscovery
-    {
-        private int _callCount;
-        public SourceId Source { get; } = source;
-        public NonNegativeInt CallCount => NonNegativeInt.From(PlainInt.From(Volatile.Read(ref _callCount)));
-        public Func<CancellationToken, Task<Result<IReadOnlyList<ProjectSummary>>>> Handler { get; set; } =
-            _ => Task.FromResult(Result<IReadOnlyList<ProjectSummary>>.Ok([]));
-
-        public Task<Result<IReadOnlyList<ProjectSummary>>> DiscoverAsync(
-            QueryString? queryParams,
-            CancellationToken cancellationToken = default)
-        {
-            Interlocked.Increment(ref _callCount);
-            return Handler(cancellationToken);
-        }
-    }
-
-    private sealed class FakeEnrichment(SourceId source) : ISourceEnrichment
-    {
-        private int _callCount;
-        public SourceId Source { get; } = source;
-        public NonNegativeInt CallCount => NonNegativeInt.From(PlainInt.From(Volatile.Read(ref _callCount)));
-        public Func<SourceProjectId, CancellationToken, Task<Result<ProjectDetails>>> Handler { get; set; } =
-            (key, _) => Task.FromResult(Result<ProjectDetails>.Ok(
-                FixtureDetails(key.Source, key.ProjectId, "synthetic detail")));
-
-        public Task<Result<ProjectDetails>> EnrichAsync(
-            SourceProjectId projectId,
-            CancellationToken cancellationToken = default)
-        {
-            Interlocked.Increment(ref _callCount);
-            return Handler(projectId, cancellationToken);
         }
     }
 
