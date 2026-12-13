@@ -13,6 +13,7 @@
   <ItemGroup>
     <ProjectReference Include="..\..\src\MostaqlK.Admin\MostaqlK.Admin.csproj" />
     <ProjectReference Include="..\..\..\..\packages\MostaqlK.Types\MostaqlK.Types.csproj" />
+    <ProjectReference Include="..\MostaqlK.TestSupport\MostaqlK.TestSupport.csproj" />
   </ItemGroup>
 
   <ItemGroup>

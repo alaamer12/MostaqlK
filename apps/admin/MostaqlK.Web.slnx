@@ -20,6 +20,7 @@
     <Project Path="tests/MostaqlK.Admin.Tests/MostaqlK.Admin.Tests.csproj" />
     <Project Path="tests/MostaqlK.E2E/MostaqlK.E2E.csproj" />
     <Project Path="tests/MostaqlK.Engine.Tests/MostaqlK.Engine.Tests.csproj" />
+    <Project Path="tests/MostaqlK.TestSupport/MostaqlK.TestSupport.csproj" />
   </Folder>
   <Folder Name="/tools/">
     <Project Path="../maui/tools/CrashPathTests/CrashPathTests.csproj" />
