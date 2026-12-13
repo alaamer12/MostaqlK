@@ -1,4 +1,3 @@
-using System.Collections.Concurrent;
 using System.Globalization;
 using System.Net;
 using System.Reflection;
@@ -17,6 +16,8 @@ using MostaqlK.Core;
 using MostaqlK.Core.Sources;
 using MostaqlK.Infrastructure.Database;
 using MostaqlK.Sources.Mostaql;
+using MostaqlK.TestSupport.Fakes;
+using MostaqlK.TestSupport.Generators;
 using MostaqlK.Types.Brands;
 using MostaqlK.Types.Primitives;
 using Xunit;
@@ -97,6 +98,7 @@ public sealed class ExportFaultTests
         Assert.DoesNotContain(audit.Outcomes, outcome => outcome.Value.Contains("success", StringComparison.Ordinal));
         fixture.AssertNoTempFiles();
 
+        projection.RowGate.SetResult();
         var recovered = await InvokeExportAsync("economics", "format=csv&source=mostaql", exports, audit);
         Assert.Equal((int)HttpStatusCode.OK, recovered.Response.StatusCode);
         Assert.True(((MemoryStream)recovered.Response.Body).Length > 0);
@@ -124,6 +126,7 @@ public sealed class ExportFaultTests
 
         projection.FailParquetCopy = PlainBool.False;
         projection.StreamGate.SetResult();
+        projection.RowGate.SetResult();
         var recovered = await InvokeExportAsync("economics", "format=csv&source=mostaql", exports, audit);
         Assert.Equal((int)HttpStatusCode.OK, recovered.Response.StatusCode);
         Assert.True(((MemoryStream)recovered.Response.Body).Length > 0);
@@ -135,7 +138,7 @@ public sealed class ExportFaultTests
     {
         using var fixture = new ExportFixture();
         fixture.SeedProject(SiteProjectId.From(PlainLong.From(1)), NonEmptyString.From(PlainString.From("Audit failure synthetic")));
-        var audit = new RecordingAuditService { FailInteractive = PlainBool.True };
+        var audit = new RecordingAuditService { InteractiveFailure = new IOException("Synthetic audit failure.") };
         var exports = new CountingExportService(fixture.CreateExport());
 
         var failed = await InvokeExportAsync("economics", "format=csv&source=mostaql", exports, audit);
@@ -145,7 +148,7 @@ public sealed class ExportFaultTests
         Assert.Empty(audit.Outcomes);
         fixture.AssertNoTempFiles();
 
-        audit.FailInteractive = PlainBool.False;
+        audit.InteractiveFailure = null;
         var recovered = await InvokeExportAsync("economics", "format=csv&source=mostaql", exports, audit);
         Assert.Equal((int)HttpStatusCode.OK, recovered.Response.StatusCode);
         Assert.True(((MemoryStream)recovered.Response.Body).Length > 0);
@@ -225,43 +228,6 @@ public sealed class ExportFaultTests
         return context;
     }
 
-    private sealed class RecordingAuditService : IAdminAuditService
-    {
-        public ConcurrentQueue<PlainString> Outcomes { get; } = new();
-        public PlainBool FailInteractive { get; set; }
-
-        // boundary: IAdminAuditService contract is raw-string (src-owned interface)
-        public Task RecordAsync(
-            string action,
-            string target,
-            string outcome,
-            string? errorCode = null,
-            object? payload = null,
-            CancellationToken cancellationToken = default)
-        {
-            if (FailInteractive.Value)
-            {
-                throw new IOException("Synthetic audit failure.");
-            }
-
-            Outcomes.Enqueue(PlainString.From($"interactive:{outcome}:{errorCode}"));
-            return Task.CompletedTask;
-        }
-
-        // boundary: IAdminAuditService contract is raw-string (src-owned interface)
-        public Task RecordSystemAsync(
-            string action,
-            string target,
-            string outcome,
-            string? errorCode = null,
-            object? payload = null,
-            CancellationToken cancellationToken = default)
-        {
-            Outcomes.Enqueue(PlainString.From($"system:{outcome}:{errorCode}"));
-            return Task.CompletedTask;
-        }
-    }
-
     private sealed class CountingExportService(IStreamingExportService inner) : IStreamingExportService
     {
         private int _prepareCalls;
@@ -326,7 +292,7 @@ public sealed class ExportFaultTests
             command.Parameters.AddWithValue("$id", internalId);
             command.Parameters.AddWithValue("$site_id", siteProjectId.Primitive.Value);
             command.Parameters.AddWithValue("$title", title.Value);
-            command.Parameters.AddWithValue("$url", $"https://example.invalid/{siteProjectId}");
+            command.Parameters.AddWithValue("$url", InertUrlGenerator.SiteProject(siteProjectId.Primitive.Value));
             command.Parameters.AddWithValue("$discovered", discoveredAt.ToString("O", CultureInfo.InvariantCulture));
             command.Parameters.AddWithValue("$enriched", discoveredAt.AddMinutes(1).ToString("O", CultureInfo.InvariantCulture));
             command.ExecuteNonQuery();
@@ -360,6 +326,7 @@ public sealed class ExportFaultTests
         public TaskCompletionSource StreamStarted { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
         public TaskCompletionSource StreamGate { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
         public TaskCompletionSource FirstRow { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        public TaskCompletionSource RowGate { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
         public PlainBool FailParquetCopy { get; set; }
         public FilePathBrand? LastCopyDestination { get; private set; }
 
@@ -399,6 +366,7 @@ public sealed class ExportFaultTests
             return await inner.StreamRowsAsync(sql, parameters, async (reader, token) =>
             {
                 FirstRow.TrySetResult();
+                await RowGate.Task.WaitAsync(token);
                 await consume(reader, token);
             }, cancellationToken, readLease);
         }
