@@ -228,6 +228,13 @@ public static class Program
         Run(nameof(TestCapabilityAndLexiconGate), TestCapabilityAndLexiconGate);
         Run(nameof(TestTypingTiersGate), TestTypingTiersGate);
         Run(nameof(TestTopologyBoundaryGate), TestTopologyBoundaryGate);
+        Run(nameof(TestTestDataLiteralGate), TestTestDataLiteralGate);
+        Run(nameof(TestDatabaseIsolationGate), TestDatabaseIsolationGate);
+        Run(nameof(TestRingBudgetGate), TestRingBudgetGate);
+        Run(nameof(TestMockFreeCoreGate), TestMockFreeCoreGate);
+        Run(nameof(TestFakeDriftGate), TestFakeDriftGate);
+        Run(nameof(TestOrphanFakeGate), TestOrphanFakeGate);
+        Run(nameof(TestLiveLaneGate), TestLiveLaneGate);
 
         Console.WriteLine();
         Console.WriteLine(new string('=', 60));
@@ -5024,6 +5031,20 @@ public static class Program
     private static void TestTypingTiersGate() => TypingTiersGate.Verify(Check, FindRepoRoot());
 
     private static void TestTopologyBoundaryGate() => TopologyBoundaryGate.Verify(Check, FindRepoRoot());
+
+    private static void TestTestDataLiteralGate() => TestDataLiteralGate.Verify(Check, FindRepoRoot());
+
+    private static void TestDatabaseIsolationGate() => DatabaseIsolationGate.Verify(Check, FindRepoRoot());
+
+    private static void TestRingBudgetGate() => RingBudgetGate.Verify(Check, FindRepoRoot());
+
+    private static void TestMockFreeCoreGate() => MockFreeCoreGate.Verify(Check, FindRepoRoot());
+
+    private static void TestFakeDriftGate() => FakeDriftGate.Verify(Check, FindRepoRoot());
+
+    private static void TestOrphanFakeGate() => OrphanFakeGate.Verify(Check, FindRepoRoot());
+
+    private static void TestLiveLaneGate() => LiveLaneGate.Verify(Check, FindRepoRoot());
 
     private static void TestNoHardcodedToastImages() => BrandIconContract.VerifyNoHardcodedToastImages(Check, FindRepoRoot());
 

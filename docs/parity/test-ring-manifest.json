@@ -1,0 +1,241 @@
+{
+  "version": 1,
+  "comment": "Machine-readable authority for docs/parity/test-topology.md ring classification. Consumed by RingBudgetGate (G1). Rings: R1 pure, R2 sociable, R3 adapter/edge (real SQLite), R4 journey, GATES (ParserTests/contract scans, not a ring), TOOL (console harnesses), SUPPORT (fixtures/helpers/fakes — excluded from ring counts). 'bands' = per-project-dir per-ring file-count bands at manifest time ±30% (ceil); a classified file whose ring has no band for its project is a violation. Update this file deliberately when the topology changes — bands may only move with a manifest edit.",
+  "files": {
+    "apps/admin/tests/MostaqlK.Admin.Tests/AdminHostSmokeTests.cs": "R3",
+    "apps/admin/tests/MostaqlK.Admin.Tests/AdminSecurityTests.cs": "R2",
+    "apps/admin/tests/MostaqlK.Admin.Tests/AnalyticsMaintenanceDispatchTests.cs": "R3",
+    "apps/admin/tests/MostaqlK.Admin.Tests/AnalyticsPersistenceTests.cs": "R3",
+    "apps/admin/tests/MostaqlK.Admin.Tests/AnalyticsTests.cs": "R3",
+    "apps/admin/tests/MostaqlK.Admin.Tests/ArchiveLateRowTests.cs": "R3",
+    "apps/admin/tests/MostaqlK.Admin.Tests/AuditTests.cs": "R3",
+    "apps/admin/tests/MostaqlK.Admin.Tests/ComponentTests.cs": "R3",
+    "apps/admin/tests/MostaqlK.Admin.Tests/CookieClearTests.cs": "R3",
+    "apps/admin/tests/MostaqlK.Admin.Tests/DashboardPageHelpersTests.cs": "R1",
+    "apps/admin/tests/MostaqlK.Admin.Tests/EngineRuntimeArchitectureTests.cs": "R2",
+    "apps/admin/tests/MostaqlK.Admin.Tests/EnrichmentRequestTests.cs": "R3",
+    "apps/admin/tests/MostaqlK.Admin.Tests/ExportFaultTests.cs": "R3",
+    "apps/admin/tests/MostaqlK.Admin.Tests/HangfireExecutionTests.cs": "R3",
+    "apps/admin/tests/MostaqlK.Admin.Tests/HealthTests.cs": "R3",
+    "apps/admin/tests/MostaqlK.Admin.Tests/HostSecurityTests.cs": "R3",
+    "apps/admin/tests/MostaqlK.Admin.Tests/IngestionTests.cs": "R3",
+    "apps/admin/tests/MostaqlK.Admin.Tests/LoginSecurityTests.cs": "R3",
+    "apps/admin/tests/MostaqlK.Admin.Tests/MemoryGovernorTests.cs": "R1",
+    "apps/admin/tests/MostaqlK.Admin.Tests/MultiSourceLineageTests.cs": "R3",
+    "apps/admin/tests/MostaqlK.Admin.Tests/OcpContractFreezeTests.cs": "R2",
+    "apps/admin/tests/MostaqlK.Admin.Tests/PageRouteAuthorizationTests.cs": "R3",
+    "apps/admin/tests/MostaqlK.Admin.Tests/PopulatedDashboardComponentTests.cs": "R3",
+    "apps/admin/tests/MostaqlK.Admin.Tests/ResourceBoundTests.cs": "R2",
+    "apps/admin/tests/MostaqlK.Admin.Tests/RuntimeRecoveryTests.cs": "R3",
+    "apps/admin/tests/MostaqlK.Admin.Tests/RuntimeSettingsTests.cs": "R2",
+    "apps/admin/tests/MostaqlK.Admin.Tests/SchemaMigrationTests.cs": "R3",
+    "apps/admin/tests/MostaqlK.Admin.Tests/SettingsPersistenceTests.cs": "R2",
+    "apps/admin/tests/MostaqlK.Admin.Tests/SnapshotFactsTests.cs": "R3",
+    "apps/admin/tests/MostaqlK.Admin.Tests/SourceCadenceSchedulingTests.cs": "R2",
+    "apps/admin/tests/MostaqlK.Admin.Tests/SourcePortContractTests.cs": "R3",
+    "apps/admin/tests/MostaqlK.Admin.Tests/StoreRestartTests.cs": "R3",
+    "apps/admin/tests/MostaqlK.Admin.Tests/UiDisplayTests.cs": "R3",
+    "apps/admin/tests/MostaqlK.E2E/AdminBrowserTests.cs": "R4",
+    "apps/admin/tests/MostaqlK.E2E/DuckDbParquetReader.cs": "SUPPORT",
+    "apps/admin/tests/MostaqlK.E2E/FixtureContractTests.cs": "R4",
+    "apps/admin/tests/MostaqlK.E2E/LiveMostaqlTests.cs": "R4",
+    "apps/admin/tests/MostaqlK.E2E/PopulatedAdminFixture.cs": "SUPPORT",
+    "apps/admin/tests/MostaqlK.E2E/VisualParity.cs": "SUPPORT",
+    "apps/admin/tests/MostaqlK.Engine.Tests/AuthorityBusTests.cs": "R2",
+    "apps/admin/tests/MostaqlK.Engine.Tests/BacklogPersistenceTests.cs": "R3",
+    "apps/admin/tests/MostaqlK.Engine.Tests/BrandIconContractTests.cs": "GATES",
+    "apps/admin/tests/MostaqlK.Engine.Tests/BugfreeTests.cs": "R1",
+    "apps/admin/tests/MostaqlK.Engine.Tests/CanonicalNormalizerAndDriftTests.cs": "R1",
+    "apps/admin/tests/MostaqlK.Engine.Tests/CanonicalNormalizerPropertyTests.cs": "R1",
+    "apps/admin/tests/MostaqlK.Engine.Tests/CapabilityOrchestratorTests.cs": "R1",
+    "apps/admin/tests/MostaqlK.Engine.Tests/ChannelIdentityHostTests.cs": "R1",
+    "apps/admin/tests/MostaqlK.Engine.Tests/CookieStoreTests.cs": "R3",
+    "apps/admin/tests/MostaqlK.Engine.Tests/EngineCrashReporterSinkTests.cs": "R2",
+    "apps/admin/tests/MostaqlK.Engine.Tests/EnrichmentNullPreservationTests.cs": "R3",
+    "apps/admin/tests/MostaqlK.Engine.Tests/FeatureFlagsTests.cs": "R1",
+    "apps/admin/tests/MostaqlK.Engine.Tests/FieldDriftLoggerTests.cs": "R1",
+    "apps/admin/tests/MostaqlK.Engine.Tests/FilePreferencesDurabilityTests.cs": "R2",
+    "apps/admin/tests/MostaqlK.Engine.Tests/FilePreferencesRecoveryTests.cs": "R2",
+    "apps/admin/tests/MostaqlK.Engine.Tests/FilePreferencesTestStubs.cs": "SUPPORT",
+    "apps/admin/tests/MostaqlK.Engine.Tests/HardeningTests.cs": "R2",
+    "apps/admin/tests/MostaqlK.Engine.Tests/InteractionLoggerRotationTests.cs": "R2",
+    "apps/admin/tests/MostaqlK.Engine.Tests/LanguageAndMultiscriptStressTests.cs": "R1",
+    "apps/admin/tests/MostaqlK.Engine.Tests/LanguageDictionaryTests.cs": "R1",
+    "apps/admin/tests/MostaqlK.Engine.Tests/ParityGateEvaluatorTests.cs": "R1",
+    "apps/admin/tests/MostaqlK.Engine.Tests/ParityMetricsObserverTests.cs": "R1",
+    "apps/admin/tests/MostaqlK.Engine.Tests/PlatformEnablementConcurrencyTests.cs": "R2",
+    "apps/admin/tests/MostaqlK.Engine.Tests/PlatformIdentityTests.cs": "R1",
+    "apps/admin/tests/MostaqlK.Engine.Tests/PollServiceMaintenanceSchedulingTests.cs": "R2",
+    "apps/admin/tests/MostaqlK.Engine.Tests/SchemaModuleTests.cs": "R3",
+    "apps/admin/tests/MostaqlK.Engine.Tests/SlugGeneratorPropertyTests.cs": "R1",
+    "apps/admin/tests/MostaqlK.Engine.Tests/SourceHttpRequestBoundaryTests.cs": "R2",
+    "apps/admin/tests/MostaqlK.Engine.Tests/SourceIdWindowTests.cs": "R1",
+    "apps/admin/tests/MostaqlK.Engine.Tests/SourceRateCeilingTests.cs": "R1",
+    "apps/admin/tests/MostaqlK.Engine.Tests/SourceReadinessRecoveryTests.cs": "R2",
+    "apps/admin/tests/MostaqlK.Engine.Tests/SourceRedirectTests.cs": "R2",
+    "apps/admin/tests/MostaqlK.Engine.Tests/TypingBrandsTests.cs": "R1",
+    "apps/admin/tests/MostaqlK.Engine.Tests/TypingPrimitivesTests.cs": "R1",
+    "apps/admin/tests/MostaqlK.Engine.Tests/WorkerPoolRetentionTests.cs": "R2",
+    "apps/admin/tests/MostaqlK.TestSupport/Clocks/StubClock.cs": "SUPPORT",
+    "apps/admin/tests/MostaqlK.TestSupport/Fakes/FakeDashboardService.cs": "SUPPORT",
+    "apps/admin/tests/MostaqlK.TestSupport/Fakes/FakeExportService.cs": "SUPPORT",
+    "apps/admin/tests/MostaqlK.TestSupport/Fakes/FakePipelineCoordinator.cs": "SUPPORT",
+    "apps/admin/tests/MostaqlK.TestSupport/Fakes/FakeSourceDiscovery.cs": "SUPPORT",
+    "apps/admin/tests/MostaqlK.TestSupport/Fakes/FakeSourceEnrichment.cs": "SUPPORT",
+    "apps/admin/tests/MostaqlK.TestSupport/Fakes/InMemorySecretRepository.cs": "SUPPORT",
+    "apps/admin/tests/MostaqlK.TestSupport/Fakes/MemorySettingsRepository.cs": "SUPPORT",
+    "apps/admin/tests/MostaqlK.TestSupport/Fakes/MutableTimeProvider.cs": "SUPPORT",
+    "apps/admin/tests/MostaqlK.TestSupport/Fakes/RecordingAuditService.cs": "SUPPORT",
+    "apps/admin/tests/MostaqlK.TestSupport/Fixtures/SourceFixture.cs": "SUPPORT",
+    "apps/admin/tests/MostaqlK.TestSupport/Generators/AccountGenerator.cs": "SUPPORT",
+    "apps/admin/tests/MostaqlK.TestSupport/Generators/EnrichmentDetailsGenerator.cs": "SUPPORT",
+    "apps/admin/tests/MostaqlK.TestSupport/Generators/InertUrlGenerator.cs": "SUPPORT",
+    "apps/admin/tests/MostaqlK.TestSupport/Generators/ProjectGenerator.cs": "SUPPORT",
+    "apps/admin/tests/MostaqlK.TestSupport/Generators/UrlFixtureGenerator.cs": "SUPPORT",
+    "apps/admin/tests/MostaqlK.TestSupport/Generators/WorkItemGenerator.cs": "SUPPORT",
+    "apps/admin/tests/MostaqlK.TestSupport/Polling.cs": "SUPPORT",
+    "apps/admin/tests/MostaqlK.TestSupport/Seeding/AdminWorkItemSeeder.cs": "SUPPORT",
+    "apps/admin/tests/MostaqlK.TestSupport/Seeding/ProjectRelationsSeeder.cs": "SUPPORT",
+    "apps/admin/tests/MostaqlK.TestSupport/Seeding/ProjectStateSeeder.cs": "SUPPORT",
+    "apps/admin/tests/MostaqlK.TestSupport/Seeding/SnapshotSeeder.cs": "SUPPORT",
+    "apps/admin/tests/MostaqlK.TestSupport/TestDatabase.cs": "SUPPORT",
+    "apps/admin/tools/ParserTests/BrandIconContract.cs": "GATES",
+    "apps/admin/tools/ParserTests/BugfreeLayerAndGuardGate.cs": "GATES",
+    "apps/admin/tools/ParserTests/CapabilityAndLexiconGate.cs": "GATES",
+    "apps/admin/tools/ParserTests/CurrencyPlacementContract.cs": "GATES",
+    "apps/admin/tools/ParserTests/DatabaseIsolationGate.cs": "GATES",
+    "apps/admin/tools/ParserTests/EnrichmentQueueContract.cs": "GATES",
+    "apps/admin/tools/ParserTests/FakeDriftGate.cs": "GATES",
+    "apps/admin/tools/ParserTests/FeatureFlagGate.cs": "GATES",
+    "apps/admin/tools/ParserTests/LiveLaneGate.cs": "GATES",
+    "apps/admin/tools/ParserTests/MockFreeCoreGate.cs": "GATES",
+    "apps/admin/tools/ParserTests/OrphanFakeGate.cs": "GATES",
+    "apps/admin/tools/ParserTests/ProfileCrawlContract.cs": "GATES",
+    "apps/admin/tools/ParserTests/Program.cs": "GATES",
+    "apps/admin/tools/ParserTests/RepoPaths.cs": "GATES",
+    "apps/admin/tools/ParserTests/RepositoryOwnershipGate.cs": "GATES",
+    "apps/admin/tools/ParserTests/RingBudgetGate.cs": "GATES",
+    "apps/admin/tools/ParserTests/RingManifest.cs": "GATES",
+    "apps/admin/tools/ParserTests/SchemaParityGate.cs": "GATES",
+    "apps/admin/tools/ParserTests/SessionProbeContract.cs": "GATES",
+    "apps/admin/tools/ParserTests/TestDataLiteralGate.cs": "GATES",
+    "apps/admin/tools/ParserTests/TopologyBoundaryGate.cs": "GATES",
+    "apps/admin/tools/ParserTests/TypingTiersGate.cs": "GATES",
+    "apps/admin/tools/ParserTests/V4Completeness.cs": "GATES",
+    "apps/admin/tools/ParserTests/V4ProfileParse.cs": "GATES",
+    "apps/admin/tools/ParserTests/VersionContract.cs": "GATES",
+    "apps/admin/tools/ParserTests/WafMintContract.cs": "GATES",
+    "apps/admin/tools/StressTest/Program.cs": "TOOL",
+    "apps/maui/MostaqlK.UITests/AboutPageTests.cs": "R4",
+    "apps/maui/MostaqlK.UITests/AppLaunchTests.cs": "R4",
+    "apps/maui/MostaqlK.UITests/AppiumSetup.cs": "SUPPORT",
+    "apps/maui/MostaqlK.UITests/DataSyncTests.cs": "R4",
+    "apps/maui/MostaqlK.UITests/FeedBackNavigationRegressionTests.cs": "R4",
+    "apps/maui/MostaqlK.UITests/ProjectDetailsPageTests.cs": "R4",
+    "apps/maui/MostaqlK.UITests/ProjectsPageTests.cs": "R4",
+    "apps/maui/MostaqlK.UITests/SettingsPageTests.cs": "R4",
+    "apps/maui/MostaqlK.UITests/SidebarNavigationTests.cs": "R4",
+    "apps/maui/MostaqlK.UITests/SidebarPersistenceTests.cs": "R4",
+    "apps/maui/MostaqlK.UITests/UiDebuggerTests.cs": "R4",
+    "apps/maui/MostaqlK.UITests/Utils/UiDebugger.cs": "SUPPORT",
+    "apps/maui/tools/CrashPathTests/Program.cs": "TOOL",
+    "apps/maui/tools/DbMigrationTests/AppPathsShim.cs": "SUPPORT",
+    "apps/maui/tools/DbMigrationTests/Program.cs": "TOOL",
+    "apps/maui/tools/ErrorHandlingAudit/Fixtures/FactoryRuleFixtures.cs": "SUPPORT",
+    "apps/maui/tools/ErrorHandlingAudit/Fixtures/MissingTagFixtures.cs": "SUPPORT",
+    "apps/maui/tools/ErrorHandlingAudit/Fixtures/SwallowedCatchFixtures.cs": "SUPPORT",
+    "apps/maui/tools/ErrorHandlingAudit/Fixtures/UnreadMessageFixtures.cs": "SUPPORT",
+    "apps/maui/tools/ErrorHandlingAudit/Program.cs": "TOOL",
+    "apps/maui/tools/MockupBaselines/Program.cs": "TOOL",
+    "apps/maui/tools/ToastLab/Program.cs": "TOOL"
+  },
+  "bands": {
+    "apps/admin/tests/MostaqlK.Admin.Tests": {
+      "R1": [
+        1,
+        2
+      ],
+      "R2": [
+        5,
+        10
+      ],
+      "R3": [
+        17,
+        30
+      ]
+    },
+    "apps/admin/tests/MostaqlK.E2E": {
+      "R4": [
+        3,
+        4
+      ]
+    },
+    "apps/admin/tests/MostaqlK.Engine.Tests": {
+      "R1": [
+        11,
+        20
+      ],
+      "R2": [
+        9,
+        16
+      ],
+      "R3": [
+        3,
+        6
+      ],
+      "GATES": [
+        1,
+        2
+      ]
+    },
+    "apps/admin/tests/MostaqlK.TestSupport": {},
+    "apps/admin/tools/ParserTests": {
+      "GATES": [
+        17,
+        32
+      ]
+    },
+    "apps/admin/tools/StressTest": {
+      "TOOL": [
+        1,
+        2
+      ]
+    },
+    "apps/maui/MostaqlK.UITests": {
+      "R4": [
+        7,
+        13
+      ]
+    },
+    "apps/maui/tools/CrashPathTests": {
+      "TOOL": [
+        1,
+        2
+      ]
+    },
+    "apps/maui/tools/DbMigrationTests": {
+      "TOOL": [
+        1,
+        2
+      ]
+    },
+    "apps/maui/tools/ErrorHandlingAudit": {
+      "TOOL": [
+        1,
+        2
+      ]
+    },
+    "apps/maui/tools/MockupBaselines": {
+      "TOOL": [
+        1,
+        2
+      ]
+    },
+    "apps/maui/tools/ToastLab": {
+      "TOOL": [
+        1,
+        2
+      ]
+    }
+  }
+}

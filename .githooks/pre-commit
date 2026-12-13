@@ -11,3 +11,24 @@
 set -e
 cd "$(git rev-parse --show-toplevel)"
 powershell -NoProfile -ExecutionPolicy Bypass -File tools/quality-gate.ps1 -Quick
+
+# G6 reward-hacking gate (clean-arch-testing): audit the staged diff for test-tampering
+# signatures (deleted tests, weakened asserts, it.only/skip, snapshot/config edits).
+# Requires python on PATH; skipped silently when absent (hook stays optional/opt-in).
+if command -v python >/dev/null 2>&1 || command -v python3 >/dev/null 2>&1; then
+  PY=$(command -v python || command -v python3)
+  "$PY" tools/test_harness.py audit-diff --root . || {
+    echo "test-tampering signatures detected in staged diff (see above); commit blocked."
+    echo "bypass for a deliberate change: git commit --no-verify"
+    exit 1
+  }
+  # Boundary/hygiene ratchet (clean-arch-testing `check`): blocks NEW violations
+  # (empty catches, nondeterministic sleeps, prod->test imports) in changed
+  # files; the 36 legacy fingerprints in .test-arch-baseline.json are frozen.
+  # Burn-down = fix violations, then regenerate: check --write-baseline.
+  "$PY" tools/test_harness.py check --root . --changed-only --baseline .test-arch-baseline.json || {
+    echo "new test-architecture violations in changed files (see above); commit blocked."
+    echo "fix them, or bypass: git commit --no-verify"
+    exit 1
+  }
+fi
