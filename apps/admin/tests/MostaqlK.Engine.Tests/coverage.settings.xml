@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Configuration>
+  <CodeCoverage>
+    <!-- EngineTests coverage floor measures only the product assemblies the suite
+         actually exercises. MostaqlK.Admin is pulled in transitively via
+         MostaqlK.TestSupport at 0% (no Engine test touches it) and
+         MostaqlK.TestSupport is test infrastructure, not shipped code — both
+         would dilute the signal the 40% floor is meant to ratchet.
+         ModulePath entries are regexes matched against module file paths. -->
+    <ModulePaths>
+      <Exclude>
+        <ModulePath>.*[\\/]MostaqlK\.Admin\.dll$</ModulePath>
+        <ModulePath>.*[\\/]MostaqlK\.TestSupport\.dll$</ModulePath>
+      </Exclude>
+    </ModulePaths>
+  </CodeCoverage>
+</Configuration>

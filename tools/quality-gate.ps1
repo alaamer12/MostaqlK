@@ -158,13 +158,17 @@ Invoke-DotNetTest "AdminTests" "apps/admin/tests/MostaqlK.Admin.Tests/MostaqlK.A
 # Coverage floor: Engine.Tests is the suite that exercises the shared 5-tier libraries
 # (packages/, capabilities/, runtime/, sources/). The MTP runner uses
 # Microsoft.Testing.Extensions.CodeCoverage (coverlet.collector does not apply).
+# coverage.settings.xml next to the test project excludes MostaqlK.Admin and
+# MostaqlK.TestSupport - transitively loaded at 0% coverage by the shared test
+# infrastructure, which would dilute the signal this floor ratchets.
 # Floor is deliberately below the current ~45% line rate so the gate ratchets up,
 # never down; raise it as coverage grows. This measures ONLY what Engine.Tests
 # touches - ParserTests/CrashPathTests/DbMigrationTests exercise their own surface.
 Invoke-Step "EngineTests coverage floor" {
     $covDir = Join-Path $resultsDirectory "EngineTests-coverage"
+    $covSettings = "apps/admin/tests/MostaqlK.Engine.Tests/coverage.settings.xml"
     New-Item -ItemType Directory -Path $covDir -Force | Out-Null
-    dotnet test --project apps/admin/tests/MostaqlK.Engine.Tests/MostaqlK.Engine.Tests.csproj --configuration Debug --coverage --coverage-output-format cobertura --results-directory $covDir
+    dotnet test --project apps/admin/tests/MostaqlK.Engine.Tests/MostaqlK.Engine.Tests.csproj --configuration Debug --coverage --coverage-output-format cobertura --coverage-settings $covSettings --results-directory $covDir
     if ($LASTEXITCODE -ne 0) { throw "coverage test run failed (exit $LASTEXITCODE)" }
     $cobertura = Get-ChildItem -Path $covDir -Filter *.cobertura.xml -Recurse | Select-Object -First 1
     if (-not $cobertura) { throw "no cobertura report produced under $covDir" }
