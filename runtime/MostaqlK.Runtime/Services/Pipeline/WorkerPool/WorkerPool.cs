@@ -26,6 +26,7 @@ public sealed class WorkerPool
     private CancellationTokenSource? _poolCts;
     private Task? _backlogHydrationTask;
     private volatile bool _suspended;
+    private bool _stopping;
 
     public PositiveInt WorkerCount { get; private set; } = PositiveInt.From(PlainInt.From(3));
 
@@ -63,6 +64,7 @@ public sealed class WorkerPool
                 }
 
                 _poolCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+                _stopping = false;
                 _status.EnsureWorkerCapacity(WorkerCount);
                 for (var i = 0; i < WorkerCount.Value; i++)
                 {
@@ -240,6 +242,7 @@ public sealed class WorkerPool
 
     private void CompleteWorker(int id, Task task, CancellationTokenSource stopCts)
     {
+        var disposeCts = false;
         lock (_workerGate)
         {
             if (_workers.TryGetValue(id, out var active) && ReferenceEquals(active.Task, task))
@@ -251,18 +254,26 @@ public sealed class WorkerPool
             {
                 _stoppingWorkers.Remove(id);
             }
+
+            disposeCts = !_stopping;
         }
 
-        stopCts.Dispose();
+        if (disposeCts)
+        {
+            stopCts.Dispose();
+        }
     }
 
     public async Task StopAsync()
     {
         List<Task> tasks;
         List<CancellationTokenSource> toCancel;
+        List<CancellationTokenSource> workerCts;
         lock (_workerGate)
         {
+            _stopping = true;
             toCancel = [];
+            workerCts = [];
             if (_poolCts is { } poolCts)
             {
                 toCancel.Add(poolCts);
@@ -272,6 +283,9 @@ public sealed class WorkerPool
             {
                 toCancel.Add(slot.StopCts);
             }
+
+            workerCts.AddRange(_workers.Values.Select(slot => slot.StopCts));
+            workerCts.AddRange(_stoppingWorkers.Values.Select(slot => slot.StopCts));
 
             tasks = _workers.Values.Select(slot => slot.Task).ToList();
             tasks.AddRange(_stoppingWorkers.Values.Select(slot => slot.Task));
@@ -304,6 +318,11 @@ public sealed class WorkerPool
             {
                 _poolCts?.Dispose();
                 _poolCts = null;
+            }
+
+            foreach (var cts in workerCts)
+            {
+                cts.Dispose();
             }
         }
     }
