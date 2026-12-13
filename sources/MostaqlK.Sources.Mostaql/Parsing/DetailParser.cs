@@ -42,7 +42,7 @@ public static class DetailParser
 
     // Mirrors analyzer.NOT_CALCULATED_MARKERS used by pipeline.py's _is_placeholder/_sanity_ok.
 
-    public static ProjectDetails Parse(SiteProjectId projectId, PlainString html)
+    public static ProjectDetails Parse(SiteProjectId projectId, PlainString html, TimeProvider? clock = null)
     {
         if (html.IsNullOrWhiteSpace)
         {
@@ -254,7 +254,7 @@ public static class DetailParser
         var (proposalCount, originalProposalText) = ArabicProposalParser.Parse(proposalText);
         var deliveryDays = ParseLeadingInt(fields.GetValueOrDefault(FieldKey.Duration)?.Value?.Value);
         var canonicalUrl = ExtractCanonicalUrl(root);
-        var now = UtcTimestamp.Now();
+        var now = UtcTimestamp.Now(clock);
 
         // Contract gate: the detail card always renders «الميزانية», «حالة المشروع» and (on
         // one-off projects) «مدة التنفيذ», plus the «صاحب المشروع» owner block. A page that

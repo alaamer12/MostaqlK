@@ -22,6 +22,7 @@ public sealed class PollService : IPollService
     /// <summary>Null when this source ships no own-profile read, or reads it on a cadence of zero.</summary>
     private readonly ProfileCrawlRunner? _profileCrawls;
     private readonly Action? _maintenance;
+    private readonly TimeProvider _clock;
     private DateTime _lastMaintenanceCheckUtc = DateTime.MinValue;
     private CancellationTokenSource? _loopCts;
     private Task? _loopTask;
@@ -59,7 +60,8 @@ public sealed class PollService : IPollService
         SourcePipelineStatus status,
         TokenBucketRateLimiter rateLimiter,
         Action? maintenance = null,
-        ProfileCrawlRunner? profileCrawls = null)
+        ProfileCrawlRunner? profileCrawls = null,
+        TimeProvider? clock = null)
     {
         _maintenance = maintenance;
         _discovery = discovery;
@@ -70,6 +72,7 @@ public sealed class PollService : IPollService
         _status = status;
         _rateLimiter = rateLimiter;
         _profileCrawls = profileCrawls;
+        _clock = clock ?? TimeProvider.System;
     }
 
     public Task<Result<PlainBool>> StartAsync(CancellationToken cancellationToken = default)
@@ -144,9 +147,9 @@ public sealed class PollService : IPollService
                     ReportCycle(await PollOnceAsync(cancellationToken));
                 }
 
-                if (DateTime.UtcNow - _lastMaintenanceCheckUtc >= TimeSpan.FromHours(12))
+                if (_clock.GetUtcNow().UtcDateTime - _lastMaintenanceCheckUtc >= TimeSpan.FromHours(12))
                 {
-                    _lastMaintenanceCheckUtc = DateTime.UtcNow;
+                    _lastMaintenanceCheckUtc = _clock.GetUtcNow().UtcDateTime;
                     // Off the loop thread, as before the Engine extraction: the desktop's maintenance
                     // step is AppPaths.PurgeOldLogs(7), which walks every sibling version folder.
                     _ = Task.Run(() =>
@@ -182,7 +185,7 @@ public sealed class PollService : IPollService
             SetStatus(PollServiceStatus.Polling);
             // Radar discovery tier: the scanning segment runs for as long as this flag is set.
             _status.IsScanning = PlainBool.True;
-            _status.LastScanAttemptedAt = UtcTimestamp.Now();
+            _status.LastScanAttemptedAt = UtcTimestamp.Now(_clock);
             _status.ScanAttemptCount = NonNegativeInt.From(PlainInt.From(_status.ScanAttemptCount.Value + 1));
             _status.ScanIntervalSeconds = PollIntervalSeconds;
             _status.DiscoveryProgress = UnitIntervalDouble.From(PlainDouble.From(0.1)); // Start pulse

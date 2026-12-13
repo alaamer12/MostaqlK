@@ -58,16 +58,18 @@ public sealed class MostaqlWafTokenProvider : IWafTokenProvider
 
     private readonly ISettingsRepository _settings;
     private readonly ITokenMint _mint;
+    private readonly TimeProvider _clock;
     private readonly SemaphoreSlim _gate = new(1, 1);
 
     private CachedTokenEntry? _cached;
     private int _mintAttempts;
     private int _mintSuccesses;
 
-    public MostaqlWafTokenProvider(ISettingsRepository settings, ITokenMint mint)
+    public MostaqlWafTokenProvider(ISettingsRepository settings, ITokenMint mint, TimeProvider? clock = null)
     {
         _settings = settings;
         _mint = mint;
+        _clock = clock ?? TimeProvider.System;
     }
 
     public SourceId Source => MostaqlSource.Instance.Id;
@@ -97,7 +99,7 @@ public sealed class MostaqlWafTokenProvider : IWafTokenProvider
         // mint is expensive and a challenge is cheap to answer from cache.
         var cached = Volatile.Read(ref _cached);
         if (cached is not null
-            && (UtcTimestamp.Now().Primitive.Value - cached.CachedAt.Primitive.Value).TotalSeconds < TokenTtlSeconds.Value)
+            && (UtcTimestamp.Now(_clock).Primitive.Value - cached.CachedAt.Primitive.Value).TotalSeconds < TokenTtlSeconds.Value)
         {
             return cached.Token;
         }
@@ -112,7 +114,7 @@ public sealed class MostaqlWafTokenProvider : IWafTokenProvider
         {
             cached = Volatile.Read(ref _cached);
             if (cached is not null
-                && (UtcTimestamp.Now().Primitive.Value - cached.CachedAt.Primitive.Value).TotalSeconds < TokenTtlSeconds.Value)
+                && (UtcTimestamp.Now(_clock).Primitive.Value - cached.CachedAt.Primitive.Value).TotalSeconds < TokenTtlSeconds.Value)
             {
                 return cached.Token;
             }
@@ -126,7 +128,7 @@ public sealed class MostaqlWafTokenProvider : IWafTokenProvider
             }
 
             var successes = Interlocked.Increment(ref _mintSuccesses);
-            Volatile.Write(ref _cached, new CachedTokenEntry(token, UtcTimestamp.Now()));
+            Volatile.Write(ref _cached, new CachedTokenEntry(token, UtcTimestamp.Now(_clock)));
             // The value itself is secret material: the counter is reportable, the token never is.
             MostaqlK.Services.Diagnostics.InteractionLogger.Mark(PlainString.From("Mostaql.WafBootstrap"), PlainString.From("OK"), new { attempts, successes });
             return token;

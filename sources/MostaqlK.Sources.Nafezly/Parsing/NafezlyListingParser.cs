@@ -34,7 +34,7 @@ public static class NafezlyListingParser
     private static readonly Regex ProjectIdRegex =
         new(S.ProjectIdUrlPattern.Value, RegexOptions.Compiled);
 
-    public static IReadOnlyList<ProjectSummary> Parse(PlainString html)
+    public static IReadOnlyList<ProjectSummary> Parse(PlainString html, TimeProvider? clock = null)
     {
         if (html.IsNullOrWhiteSpace)
         {
@@ -50,7 +50,7 @@ public static class NafezlyListingParser
 
         foreach (var row in HtmlStructureEngine.SelectByClassContains(root, PlainString.From("div"), PlainString.From(S.ListingRowClass.Value)))
         {
-            var summary = ParseRow(row);
+            var summary = ParseRow(row, clock);
             if (summary is not null && summary.ProjectId.Primitive.Value > 0 && seenIds.Add(summary.ProjectId.Primitive.Value))
             {
                 summaries.Add(summary);
@@ -76,7 +76,7 @@ public static class NafezlyListingParser
                     ProjectId = SiteProjectId.From(PlainLong.From(id)),
                     Title = ProjectTitle.From(PlainString.From(title)),
                     Url = ResolveProjectUrl(href, id, title),
-                    DiscoveredAt = UtcTimestamp.Now(),
+                    DiscoveredAt = UtcTimestamp.Now(clock),
                 });
             }
         }
@@ -89,7 +89,7 @@ public static class NafezlyListingParser
         return summaries;
     }
 
-    private static ProjectSummary? ParseRow(HtmlNode row)
+    private static ProjectSummary? ParseRow(HtmlNode row, TimeProvider? clock)
     {
         var titleLink = row.SelectSingleNode(".//a[contains(@href, '/project/')]");
         if (titleLink is null)
@@ -146,7 +146,7 @@ public static class NafezlyListingParser
             // DeliveryDays stays null on the listing (the detail page supplies the authoritative
             // JSON-LD workHours); the duration text is not a structured day count here.
             DeliveryDays = null,
-            DiscoveredAt = UtcTimestamp.Now(),
+            DiscoveredAt = UtcTimestamp.Now(clock),
         };
     }
 

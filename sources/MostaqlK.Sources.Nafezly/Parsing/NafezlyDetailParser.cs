@@ -41,7 +41,7 @@ public static class NafezlyDetailParser
     private static readonly Regex DateSqueezeRegex = new(@"\s*-\s*", RegexOptions.Compiled);
     private static readonly Regex WorkspaceRegex = new(@"\s+", RegexOptions.Compiled);
 
-    public static ProjectDetails Parse(SiteProjectId projectId, PlainString html)
+    public static ProjectDetails Parse(SiteProjectId projectId, PlainString html, TimeProvider? clock = null)
     {
         if (html.IsNullOrWhiteSpace)
         {
@@ -238,7 +238,7 @@ public static class NafezlyDetailParser
         var status = missingRequired.Count == 0 && !owner.Name.IsNullOrWhiteSpace
             ? EnrichmentStatus.Enriched
             : EnrichmentStatus.Failed;
-        var now = UtcTimestamp.Now();
+        var now = UtcTimestamp.Now(clock);
 
         return new ProjectDetails
         {

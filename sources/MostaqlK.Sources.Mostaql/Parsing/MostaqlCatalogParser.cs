@@ -26,7 +26,7 @@ public static class MostaqlCatalogParser
 {
     private static SourceId Source => MostaqlSource.Instance.Id;
 
-    public static IReadOnlyList<Performer> Parse(PlainString html)
+    public static IReadOnlyList<Performer> Parse(PlainString html, TimeProvider? clock = null)
     {
         if (html.IsNullOrWhiteSpace)
         {
@@ -45,7 +45,7 @@ public static class MostaqlCatalogParser
 
         foreach (var row in rows)
         {
-            var performer = ParseRow(row);
+            var performer = ParseRow(row, clock);
             if (performer is not null)
             {
                 performers.Add(performer);
@@ -54,7 +54,7 @@ public static class MostaqlCatalogParser
         return performers;
     }
 
-    private static Performer? ParseRow(HtmlNode row)
+    private static Performer? ParseRow(HtmlNode row, TimeProvider? clock)
     {
         // Identity + profile url: the first /u/<slug> link on the card.
         var hrefRaw = row.SelectSingleNode(".//a[contains(@href, '/u/')]")?.GetAttributeValue("href", "");
@@ -97,7 +97,7 @@ public static class MostaqlCatalogParser
             Rating = rating is { } r && RatingScore.TryFrom(PlainDouble.From(r), out var rs) ? rs : null,
             CompletionRate = completion is { } c && PercentageDecimal.TryFrom(PlainDecimal.From((decimal)c), out var pct) ? pct : null,
             LivePresence = presence is not null && NonEmptyString.TryFrom(PlainString.From(presence), out var lp) ? lp : null,
-            LastSeenAt = UtcTimestamp.Now(),
+            LastSeenAt = UtcTimestamp.Now(clock),
         };
     }
 

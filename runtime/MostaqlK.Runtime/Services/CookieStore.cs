@@ -33,19 +33,22 @@ public sealed class CookieStore
     private readonly ISourceDescriptor _descriptor;
     private readonly ICookieJar _cookieJar;
     private readonly IAuthorityBus? _authorityBus;
+    private readonly TimeProvider _clock;
     private SecretCookie? _cookieHeader;
 
     public CookieStore(
         ISecretRepository secrets,
         ISourceDescriptor descriptor,
         ICookieJarProvider cookieJars,
-        IAuthorityBus? authorityBus = null)
+        IAuthorityBus? authorityBus = null,
+        TimeProvider? clock = null)
     {
         _secrets = secrets;
         _descriptor = descriptor;
         _cookieJar = cookieJars.For(descriptor.Id);
         _cookieJar.SecureProvider = () => _cookieHeader;
         _authorityBus = authorityBus;
+        _clock = clock ?? TimeProvider.System;
     }
 
     /// <summary>Number of cookies currently held, or 0 when none is configured.</summary>
@@ -134,7 +137,7 @@ public sealed class CookieStore
         }
 
         _cookieHeader = cookie;
-        UpdatedAtUtc = UtcTimestamp.Now();
+        UpdatedAtUtc = UtcTimestamp.Now(_clock);
         return Result<NonNegativeInt>.Ok(CookieCount);
     }
 

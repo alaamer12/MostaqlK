@@ -19,11 +19,13 @@ public sealed class IngestionProcessor(
     IngestionWorkSignal signal,
     ILogger<IngestionProcessor> logger,
     IMemoryGovernor? governor = null,
-    TimeSpan? heartbeatInterval = null)
+    TimeSpan? heartbeatInterval = null,
+    TimeProvider? clock = null)
 {
     public const int MaxBatchSize = 100;
 
     private readonly Dictionary<SourceId, ISourceEnrichment> _enrichments = BuildMap(enrichments);
+    private readonly TimeProvider _clock = clock ?? TimeProvider.System;
     private int _sourceCursor = -1;
 
     public async Task<NonNegativeInt> ProcessBatchAsync(PositiveInt maxItems, CancellationToken cancellationToken)
@@ -73,7 +75,7 @@ public sealed class IngestionProcessor(
             }
 
             var runtime = runtimes.For(source);
-            var now = UtcTimestamp.Now();
+            var now = UtcTimestamp.Now(_clock);
             runtime.Rate.MaybeRecover(now);
             var lanes = await store.GetDueWorkLanesAsync(source, now, cancellationToken);
             var lane = runtime.Scheduler.SelectLane(lanes, now);
@@ -210,7 +212,7 @@ public sealed class IngestionProcessor(
                             source,
                             runtime.Rate.EffectiveRpm,
                             runtime.Rate.RateLimitedUntilUtc
-                                ?? UtcTimestamp.From(UtcInstant.From(DateTimeOffset.UtcNow.Add(runtime.Rate.Backoff))),
+                                ?? UtcTimestamp.From(UtcInstant.From(_clock.GetUtcNow().Add(runtime.Rate.Backoff))),
                             cancellationToken);
                     }
 
@@ -225,7 +227,7 @@ public sealed class IngestionProcessor(
                     return NonNegativeInt.From(PlainInt.From(1));
                 }
 
-                var observedNow = UtcTimestamp.Now();
+                var observedNow = UtcTimestamp.Now(_clock);
                 runtime.Rate.OnSuccess(observedNow);
                 var details = result.Value;
                 if (details.Source != source || details.ProjectId != executionLease.ProjectId)
@@ -270,7 +272,7 @@ public sealed class IngestionProcessor(
                 }
                 else
                 {
-                    runtime.MarkSuccess(UtcTimestamp.Now(), discovery: PlainBool.False);
+                    runtime.MarkSuccess(UtcTimestamp.Now(_clock), discovery: PlainBool.False);
                     await store.UpdateSourceErrorAsync(source, null, cancellationToken);
                 }
 

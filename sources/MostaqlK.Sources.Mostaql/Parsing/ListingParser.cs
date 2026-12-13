@@ -21,7 +21,7 @@ public static class ListingParser
     private static ParseProfile Profile => MostaqlParseProfile.Profile;
     private static SelectorMap S => MostaqlSelectors.Selectors;
 
-    public static IReadOnlyList<ProjectSummary> Parse(PlainString html)
+    public static IReadOnlyList<ProjectSummary> Parse(PlainString html, TimeProvider? clock = null)
     {
         if (html.IsNullOrWhiteSpace)
         {
@@ -40,7 +40,7 @@ public static class ListingParser
         {
             foreach (var row in rows)
             {
-                var summary = ParseRow(row);
+                var summary = ParseRow(row, clock);
                 if (summary is not null)
                 {
                     summaries.Add(summary);
@@ -55,7 +55,7 @@ public static class ListingParser
             {
                 foreach (var item in items)
                 {
-                    var summary = ParseRow(item);
+                    var summary = ParseRow(item, clock);
                     if (summary is not null)
                     {
                         summaries.Add(summary);
@@ -86,7 +86,7 @@ public static class ListingParser
                     ProjectId = SiteProjectId.From(PlainLong.From(id)),
                     Title = ProjectTitle.From(PlainString.From(title)),
                     Url = ResolveProjectUrl(rawUrl, id, title),
-                    DiscoveredAt = UtcTimestamp.Now(),
+                    DiscoveredAt = UtcTimestamp.Now(clock),
                 });
             }
         }
@@ -100,7 +100,7 @@ public static class ListingParser
         return summaries;
     }
 
-    private static ProjectSummary? ParseRow(HtmlNode row)
+    private static ProjectSummary? ParseRow(HtmlNode row, TimeProvider? clock)
     {
         // Title link is realistically an <h2><a>...</a></h2> per analyzer.py's sample_list_title.
         var titleLink = row.SelectSingleNode(".//h2/a") ?? row.SelectSingleNode(".//a");
@@ -183,7 +183,7 @@ public static class ListingParser
             ProposalCount = ProposalCount.From(PlainInt.From(Math.Max(0, proposalCount))),
             ProposalCountText = PlainString.From(proposalCountText),
             Description = PlainString.From(description),
-            DiscoveredAt = UtcTimestamp.Now(),
+            DiscoveredAt = UtcTimestamp.Now(clock),
         };
     }
 

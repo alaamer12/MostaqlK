@@ -25,12 +25,14 @@ public sealed partial class SourcePipelineStatus : ObservableObject
     /// </summary>
     private readonly SourceRegistry _registry;
     private readonly Action<Action>? _marshal;
+    private readonly TimeProvider _clock;
 
-    public SourcePipelineStatus(SourceId source, SourceRegistry registry, Action<Action>? marshal = null)
+    public SourcePipelineStatus(SourceId source, SourceRegistry registry, Action<Action>? marshal = null, TimeProvider? clock = null)
     {
         Source = source;
         _registry = registry;
         _marshal = marshal;
+        _clock = clock ?? TimeProvider.System;
     }
 
     private InternalProjectId Token(SourceProjectId key) => _registry.ToInternalProjectId(key);
@@ -225,7 +227,7 @@ public sealed partial class SourcePipelineStatus : ObservableObject
         LastScanFixMessage = null;
         LastScanSeenCount = seenCount;
         LastScanNewCount = newCount;
-        LastScanCompletedAt = UtcTimestamp.Now();
+        LastScanCompletedAt = UtcTimestamp.Now(_clock);
     }
 
     // Enqueue timestamps, so the queue tooltip can report the oldest item and the average wait.
@@ -262,7 +264,7 @@ public sealed partial class SourcePipelineStatus : ObservableObject
                     }
                 }
 
-                return NonNegativeDouble.From(PlainDouble.From(Math.Max(0, (DateTimeOffset.UtcNow - oldest).TotalSeconds)));
+                return NonNegativeDouble.From(PlainDouble.From(Math.Max(0, (_clock.GetUtcNow() - oldest).TotalSeconds)));
             }
         }
     }
@@ -295,7 +297,7 @@ public sealed partial class SourcePipelineStatus : ObservableObject
         switch (state)
         {
             case WorkerState.Processing:
-                worker.ProcessingStartedAt = UtcTimestamp.Now();
+                worker.ProcessingStartedAt = UtcTimestamp.Now(_clock);
                 break;
 
             case WorkerState.Completed:
@@ -336,7 +338,7 @@ public sealed partial class SourcePipelineStatus : ObservableObject
         var plainTitle = title ?? PlainString.Empty;
         lock (_queueSync)
         {
-            _queueEnqueuedAt[token.Primitive.Value] = DateTimeOffset.UtcNow;
+            _queueEnqueuedAt[token.Primitive.Value] = _clock.GetUtcNow();
             RegisterTitle(token.Primitive.Value, plainTitle.Value);
         }
 
@@ -390,7 +392,7 @@ public sealed partial class SourcePipelineStatus : ObservableObject
         {
             if (_queueEnqueuedAt.Remove(token.Primitive.Value, out var enqueuedAt))
             {
-                _waitSecondsTotal += Math.Max(0, (DateTimeOffset.UtcNow - enqueuedAt).TotalSeconds);
+                _waitSecondsTotal += Math.Max(0, (_clock.GetUtcNow() - enqueuedAt).TotalSeconds);
                 _waitSamples++;
             }
         }

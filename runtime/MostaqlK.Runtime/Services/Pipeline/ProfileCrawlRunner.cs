@@ -42,13 +42,15 @@ public sealed class ProfileCrawlRunner
     private readonly ISourceProfileRead? _read;
     private readonly IProfileSnapshotRepository _snapshots;
     private readonly NonNegativeInt _minIntervalMinutes;
+    private readonly TimeProvider _clock;
     private UtcTimestamp? _lastAttemptUtc;
 
-    public ProfileCrawlRunner(ISourceProfileRead? read, IProfileSnapshotRepository snapshots, NonNegativeInt minIntervalMinutes)
+    public ProfileCrawlRunner(ISourceProfileRead? read, IProfileSnapshotRepository snapshots, NonNegativeInt minIntervalMinutes, TimeProvider? clock = null)
     {
         _read = read;
         _snapshots = snapshots;
         _minIntervalMinutes = minIntervalMinutes;
+        _clock = clock ?? TimeProvider.System;
     }
 
     /// <summary>False when the source ships no read, or when its descriptor turns the crawl off by
@@ -72,7 +74,7 @@ public sealed class ProfileCrawlRunner
             return;
         }
 
-        var now = UtcTimestamp.Now();
+        var now = UtcTimestamp.Now(_clock);
         if (_lastAttemptUtc is { } lastAttempt
             && now.Primitive.Value - lastAttempt.Primitive.Value < TimeSpan.FromMinutes(_minIntervalMinutes.Value))
         {
