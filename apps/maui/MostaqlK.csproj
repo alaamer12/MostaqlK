@@ -151,6 +151,12 @@
 		<PackageReference Include="System.Security.Cryptography.ProtectedData" />
 		<PackageReference Include="Microsoft.Extensions.Logging.Debug" Condition="'$(Configuration)' == 'Debug'" />
 		<PackageReference Include="Microsoft.Extensions.Logging.Console" Condition="'$(Configuration)' == 'Debug'" />
+		<!-- Pin Windows App SDK to 1.7: the .NET 10 MAUI workload now resolves 1.8, whose
+		     unpackaged resource-resolution regression crashes every publish mode at
+		     OnApplyTemplate (COMException 0x80073B01 / themeresources.xaml — see
+		     docs/postmoterm/windows-single-file-portable-regression-2026-12.md, experiment 5).
+		     Remove only after the upstream regression is fixed and re-verified. -->
+		<PackageReference Include="Microsoft.WindowsAppSDK" />
 	</ItemGroup>
 
 	<ItemGroup>
