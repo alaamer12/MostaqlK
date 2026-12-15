@@ -17,6 +17,7 @@ A Directory-mode publish of MostaqlK crashed repeatedly in production use at `E:
 | 2 | Permanent crash loop after ≥2 recorded crashes | `InvalidOperationException` in `NativeCrashForwarder.LoadBacklog` | `OrderByDescending` on `UtcTimestamp` brand (not `IComparable`) | `87a7cb1` |
 | 3 | Fatal crash when choosing "Exit" in close-confirm dialog | `0xE0434352` → `0xC000041D` (CLR fatal in window proc) | `AppWindow.Destroy()` on a stale `AppWindow` captured at window setup | `80a08fa` |
 | 4 | Release build of `MostaqlK.Runtime` failed CS1026 | Unbalanced parens in `#if/#else` initializer | `FeedTrace.Enabled` shared an opener across configurations | `290e029` |
+| 5 | Throwaway build crashed at onboarding (even on WAS 1.7) | `0x80073B01` → `0xC000027B`, faulting `Microsoft.UI.Xaml.dll` 3.1.7.0 | `CleanupUnwantedLocales` MSBuild target deleted `en-us\Microsoft.ui.xaml.dll.mui` — WinUI's own MUI satellites | throwaway `MostaqlK.csproj` (uncommitted at time of writing) |
 
 ---
 
@@ -120,7 +121,33 @@ Exit code `0`, `cleanExit=True`, supervisor did not respawn, zero new entries in
 
 ---
 
-## 5. Bug 4 — Release-Only `FeedTrace.Enabled` Compile Break
+## 5. Bug — Locale Pruning Deleted WinUI's `.mui` Satellites (throwaway build)
+
+### Symptoms
+
+- The `throwaway` directory build crashed **at onboarding** — twice: once at ~5 min uptime, once 9 s after launch.
+- Event Log: exception `0x80073B01` raised through `combase.dll`, faulting module `Microsoft.UI.Xaml.dll` **3.1.7.0** (= WAS **1.7**) → stowed `0xC000027B`. Identical HRESULT to the WAS 1.8 crash, but on the pinned 1.7 runtime — proving the pin was necessary but not sufficient for this build.
+- Canary-all build on the same WAS 1.7 did **not** crash on onboarding (user-verified).
+
+### Root cause
+
+`MostaqlK.csproj` (legacy layout) contains a `CleanupUnwantedLocales` target (`AfterTargets="Publish"`, Windows RIDs only) that deletes every top-level locale folder except `ar`/`ar-*`, intended to slim .NET `*.resources.dll` satellites (`SatelliteResourceLanguages=ar`).
+
+Those folders also hold **WinUI's own MUI message files** — e.g. `en-us\Microsoft.ui.xaml.dll.mui` (26 KB). On an en-US Windows, `Microsoft.UI.Xaml` resolves themed/localized resources through the MUI loader; with `en-us` pruned, the resource-loader cache has no MUI entry → `0x80073B01` → fail-fast during the first layout pass that touches localized resources (onboarding).
+
+Why it only hit publishes: the target runs `AfterTargets="Publish"` — Debug `bin` output keeps all locales, so dev runs never reproduced it. Canary-all had already root-caused and documented this exact trap in its csproj comment ("en-US alone is sufficient, all 88 others without en-US still die"), enforced by assertions in `scripts/release-windows.ps1` and `tools/coexistence-smoke.ps1` — the legacy layout never received that fix.
+
+### Fix (throwaway `MostaqlK.csproj`)
+
+Added `en-us` to the keep-list in `CleanupUnwantedLocales` plus an explanatory comment. Verified: publish output retains `en-us\Microsoft.ui.xaml.dll.mui`; all other locales still pruned. User re-ran onboarding — **no crash**.
+
+### Lesson
+
+Locale-folder pruning must distinguish **app satellites** (safe to prune) from **framework MUI satellites** (`<lang>\*.mui`, required by the OS language fallback chain — `en-us` is the universal fallback and cannot be removed). Canary-all's csproj comment is the canonical write-up; keep the two layouts in sync on this rule.
+
+---
+
+## 6. Bug — Release-Only `FeedTrace.Enabled` Compile Break
 
 ### Symptoms
 
@@ -147,7 +174,7 @@ Preserves the documented contract: **Debug = on by default** (opt-out via `MOSTA
 
 ---
 
-## 6. Deployment & Verification Summary
+## 7. Deployment & Verification Summary
 
 | Step | Result |
 |------|--------|
@@ -157,7 +184,26 @@ Preserves the documented contract: **Debug = on by default** (opt-out via `MOSTA
 | X → "Exit" confirmation | `cleanExit=True`, code `0`, `StopCleanExit`, no dump |
 | `pending-crashes/` | Drained by fixed forwarder |
 
-## 7. Lessons & Follow-ups
+## 8. Follow-up — Database Schema-Mismatch Handling (throwaway + canary-all)
+
+### Problem
+
+The legacy build (`CurrentSchemaVersion = 1`) and canary-all (schema v12 via `SchemaMigrationRunner`) **share the same `mostaqlk.db`** under `%LocalAppData%\MostaqlK\Data\`. Running the old build against a canary-written DB threw `DatabaseSchemaException` on *every* repository call — but the only user-visible surface was `DIFF-001` "تعذر مقارنة المشاريع الجديدة بالمشاريع المعروفة" ("could not compare new projects with known ones"), which blamed the diff pipeline for a database problem. The documented workaround was manually deleting the DB — destroying the newer build's data too.
+
+### Fix (two layers)
+
+1. **Self-healing quarantine** — `Infrastructure/Database/SqliteConnectionFactory.cs` (throwaway): when `PRAGMA user_version` reports a version **higher** than the build supports, the factory now disposes the connection, calls `SqliteConnection.ClearAllPools()` (required — pooled connections keep the file locked and made the first attempt fail with "file is being used by another process"), moves `mostaqlk.db`/`-wal`/`-shm` to `mostaqlk.db.incompatible-v{N}-{timestamp}`, logs to `log/<date>/database.log`, and bootstraps a fresh schema. Verified live: v12 DB quarantined, fresh v1 DB created (`user_version=1`), app healthy. The newer build's data is preserved, not deleted.
+2. **Honest error** — `Services/Pipeline/DiffEngine/DiffErrors.cs` (both layouts): `KnownStateUnavailable` now walks the exception chain for `DatabaseSchemaException` and returns `DIFF-002` —"قاعدة البيانات غير متوافقة مع هذا الإصدار من التطبيق" with a `FixMessage` remediation hint — instead of the misleading `DIFF-001` comparison message.
+
+### Notes
+
+- Quarantine only triggers on **newer** DBs (`user_version > expected`); older/corrupt DBs still raise the honest `SchemaVersionMismatch`.
+- If the newer build's DB should be kept, restore the `.incompatible-v12-*` file over `mostaqlk.db` while running that build (the `database.log` entry says so).
+- Canary-all's migration runner already handles its own version range; `DIFF-002` covers the residual "DB newer than this build" case there.
+
+---
+
+## 9. Lessons & Follow-ups
 
 1. **Pin runtime-framework packages that affect unpackaged resource resolution.** Transitive resolution through the MAUI workload silently moved WAS 1.7 → 1.8; only a `PackageVersion` pin in CPM prevents recurrence. Revisit when upstream ships a fix (track WindowsAppSDK issue referenced in `windows-single-file-portable-regression-2026-12.md`).
 2. **Brand types need explicit sort keys.** Any `OrderBy`/`ThenBy` on a `UtcTimestamp` (or similar non-`IComparable` brand) must project `.Primitive.Value` first. Consider a gate/analyzer rule or making brands implement `IComparable<T>`.
@@ -165,7 +211,7 @@ Preserves the documented contract: **Debug = on by default** (opt-out via `MOSTA
 4. **Watchdog amplifies latent startup crashes.** The crash-forwarder bug turned one bad record-set into an infinite loop; keep `LoadBacklog` total and allocation-light — it runs before the UI is up.
 5. **`#if` inside expressions is fragile.** Prefer per-configuration initializers or `partial` members when branches differ structurally, not just in operand.
 
-## 8. Commit Index (branch `audit/json-null-keys`)
+## 10. Commit Index (branch `audit/json-null-keys`)
 
 | Commit | Subject |
 |--------|---------|
