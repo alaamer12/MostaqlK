@@ -169,7 +169,7 @@ public static class MauiProgram
         builder.Services.AddSingleton<HttpClient>(sp =>
             sp.GetRequiredService<IHttpClientPolicyFactory>()
                 .Create(sp.GetRequiredService<SourceRegistry>().Get(SourceId.LegacyDefaultSource)));
-        builder.Services.AddSingleton(new SqliteConnectionFactory(FilePathBrand.From(PlainString.From(AppPaths.DatabasePath))));
+        builder.Services.AddSingleton(SqliteConnectionFactory.ForApplicationDatabase(AppPaths.DataDirectory));
         builder.Services.AddSingleton<SourceReadiness>();
         // Platform-specific WAF token mints are registered by the MAUI host BEFORE AddMostaqlSource()
         // so MostaqlK.Engine stays platform-neutral and Admin/headless hosts fall back to UnavailableTokenMint.

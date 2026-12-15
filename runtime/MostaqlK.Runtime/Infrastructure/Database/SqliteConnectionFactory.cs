@@ -1,6 +1,7 @@
 ﻿using Microsoft.Data.Sqlite;
 using MostaqlK.Infrastructure.Database.Schema;
 using MostaqlK.Types.Brands;
+using MostaqlK.Types.Primitives;
 
 namespace MostaqlK.Infrastructure.Database;
 
@@ -50,6 +51,18 @@ public sealed class SqliteConnectionFactory
         }
     }
 #endif
+
+    /// <summary>
+    /// Creates the factory for the app's primary database under <paramref name="dataDirectory"/>,
+    /// resolving the schema-versioned file name (<c>mostaqlk.sv{CurrentSchemaVersion}.db</c>)
+    /// and adopting a compatible existing database file when present. Builds with different
+    /// schema versions therefore never share - or destroy - each other's database.
+    /// </summary>
+    public static SqliteConnectionFactory ForApplicationDatabase(string dataDirectory)
+    {
+        var path = SchemaVersionedDatabasePath.Resolve(dataDirectory, CurrentSchemaVersion);
+        return new SqliteConnectionFactory(FilePathBrand.From(PlainString.From(path)));
+    }
 
     public SqliteConnectionFactory(
         FilePathBrand dbPath,

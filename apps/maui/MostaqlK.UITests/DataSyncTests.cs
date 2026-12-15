@@ -19,7 +19,9 @@ namespace MostaqlK.UITests;
 [TestFixture]
 public class DataSyncTests
 {
-    private static readonly string DbPath = AppPaths.DatabasePath;
+    // Schema-versioned DB name (mostaqlk.sv12.db) - must match
+    // CoreSchemaModule.SchemaVersion / SqliteConnectionFactory.CurrentSchemaVersion.
+    private static readonly string DbPath = AppPaths.DatabasePathForSchemaVersion(12);
 
     private static WindowsDriver<WindowsElement> Driver => AppiumSetup.Driver!;
 

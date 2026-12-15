@@ -25,7 +25,7 @@ public static class DiffErrors
                     Code: Text("DIFF-002"),
                     InternalMessage: Text($"Known-state unavailable: database schema mismatch - {cause.Message}"),
                     ExternalMessage: Text("قاعدة البيانات غير متوافقة مع هذا الإصدار من التطبيق."),
-                    FixMessage: Text("حدّث التطبيق إلى أحدث إصدار، أو انقل mostaqlk.db جانباً ثم أعد تشغيل التطبيق."),
+                    FixMessage: Text("حدّث التطبيق إلى أحدث إصدار، أو انقل ملفات mostaqlk*.db جانباً ثم أعد تشغيل التطبيق."),
                     Cause: cause);
             }
         }

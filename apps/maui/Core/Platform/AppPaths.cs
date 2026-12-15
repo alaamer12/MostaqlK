@@ -50,7 +50,8 @@ public interface IAppDirectoryProvider
     public string CacheDirectory { get; }
 
     /// <summary>
-    /// Path to the SQLite database file (<c>mostaqlk.db</c>).
+    /// Legacy unversioned SQLite database path (<c>mostaqlk.db</c>); see
+    /// <see cref="DatabasePathForSchemaVersion"/> for the path builds actually use.
     /// </summary>
     public string DatabasePath { get; }
 
@@ -207,9 +208,19 @@ public static class AppPaths
     }
 
     /// <summary>
-    /// Primary SQLite database path (<c>mostaqlk.db</c>).
+    /// Legacy unversioned SQLite database path (<c>mostaqlk.db</c>). Builds now use
+    /// schema-versioned files via <see cref="DatabasePathForSchemaVersion"/>; this path is
+    /// kept for adoption/migration of databases written by older builds.
     /// </summary>
     public static string DatabasePath => Path.Combine(DataDirectory, "mostaqlk.db");
+
+    /// <summary>
+    /// Schema-versioned SQLite database path (<c>mostaqlk.sv{schemaVersion}.db</c>) so builds
+    /// with incompatible schema versions never share - and therefore never corrupt or
+    /// quarantine - each other's database.
+    /// </summary>
+    public static string DatabasePathForSchemaVersion(int schemaVersion) =>
+        Path.Combine(DataDirectory, $"mostaqlk.sv{schemaVersion}.db");
 
     /// <summary>
     /// Where a user's own avatar image is kept, one file per source (v4 D52).
@@ -322,11 +333,13 @@ public static class AppPaths
         {
             var root = AppDirectory;
             if (string.Equals(root, VersionDirectory, StringComparison.OrdinalIgnoreCase)) return;
-            if (File.Exists(Path.Combine(root, "Data", "mostaqlk.db"))) return;
+            if (Directory.Exists(Path.Combine(root, "Data"))
+                && Directory.EnumerateFiles(Path.Combine(root, "Data"), "mostaqlk*.db").Any()) return;
 
             var source = Directory.GetDirectories(root)
                 .Where(d => !string.Equals(d, VersionDirectory, StringComparison.OrdinalIgnoreCase))
-                .Where(d => File.Exists(Path.Combine(d, "Data", "mostaqlk.db")))
+                .Where(d => Directory.Exists(Path.Combine(d, "Data"))
+                    && Directory.EnumerateFiles(Path.Combine(d, "Data"), "mostaqlk*.db").Any())
                 .OrderByDescending(d => Directory.GetLastWriteTimeUtc(d))
                 .FirstOrDefault();
             if (source == null) return;
