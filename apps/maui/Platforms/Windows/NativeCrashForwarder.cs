@@ -190,7 +190,7 @@ internal static class NativeCrashForwarder
         }
 
         return loaded
-            .OrderByDescending(l => l.Record.DetectedAtUtc)
+            .OrderByDescending(l => l.Record.DetectedAtUtc.Primitive.Value)
             .ToList();
     }
 
