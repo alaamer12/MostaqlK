@@ -340,7 +340,12 @@ internal static class PlatformServiceRegistration
                                 // Tell the out-of-process supervisor this exit is on purpose, *before*
                                 // teardown starts, so even a crash during shutdown is not relaunched.
                                 MostaqlK.Core.Diagnostics.ExitIntent.MarkIntentional();
-                                appWindow.Destroy();
+                                // Quit through MAUI (same path as the tray Exit item) instead of
+                                // appWindow.Destroy(): the captured AppWindow can be stale by the
+                                // time the dialog continuation runs, and Destroy() on it throws
+                                // E_INVALIDARG unhandled inside the window proc -> 0xC000041D.
+                                // isExitConfirmed above lets the ensuing Closing through for real.
+                                Microsoft.Maui.Controls.Application.Current?.Quit();
                             }
                             else
                             {
