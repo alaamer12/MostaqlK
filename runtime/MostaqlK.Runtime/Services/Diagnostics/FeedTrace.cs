@@ -44,9 +44,9 @@ public static class FeedTrace
     /// diagnostics leak into production.
     /// </para>
     /// </summary>
-    public static bool Enabled { get; } = !string.Equals(
+    public static bool Enabled { get; } =
 #if DEBUG
-        Environment.GetEnvironmentVariable("MOSTAQLK_TRACE_FEED"), "0", StringComparison.Ordinal);
+        !string.Equals(Environment.GetEnvironmentVariable("MOSTAQLK_TRACE_FEED"), "0", StringComparison.Ordinal);
 #else
         string.Equals(Environment.GetEnvironmentVariable("MOSTAQLK_TRACE_FEED"), "1", StringComparison.Ordinal);
 #endif
