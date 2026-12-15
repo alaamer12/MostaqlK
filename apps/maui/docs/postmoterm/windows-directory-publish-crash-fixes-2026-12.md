@@ -190,10 +190,16 @@ Preserves the documented contract: **Debug = on by default** (opt-out via `MOSTA
 
 The legacy build (`CurrentSchemaVersion = 1`) and canary-all (schema v12 via `SchemaMigrationRunner`) **share the same `mostaqlk.db`** under `%LocalAppData%\MostaqlK\Data\`. Running the old build against a canary-written DB threw `DatabaseSchemaException` on *every* repository call — but the only user-visible surface was `DIFF-001` "تعذر مقارنة المشاريع الجديدة بالمشاريع المعروفة" ("could not compare new projects with known ones"), which blamed the diff pipeline for a database problem. The documented workaround was manually deleting the DB — destroying the newer build's data too.
 
-### Fix (two layers)
+### Fix (three layers, final design: per-schema-version database files)
 
-1. **Self-healing quarantine** — `Infrastructure/Database/SqliteConnectionFactory.cs` (throwaway): when `PRAGMA user_version` reports a version **higher** than the build supports, the factory now disposes the connection, calls `SqliteConnection.ClearAllPools()` (required — pooled connections keep the file locked and made the first attempt fail with "file is being used by another process"), moves `mostaqlk.db`/`-wal`/`-shm` to `mostaqlk.db.incompatible-v{N}-{timestamp}`, logs to `log/<date>/database.log`, and bootstraps a fresh schema. Verified live: v12 DB quarantined, fresh v1 DB created (`user_version=1`), app healthy. The newer build's data is preserved, not deleted.
-2. **Honest error** — `Services/Pipeline/DiffEngine/DiffErrors.cs` (both layouts): `KnownStateUnavailable` now walks the exception chain for `DatabaseSchemaException` and returns `DIFF-002` —"قاعدة البيانات غير متوافقة مع هذا الإصدار من التطبيق" with a `FixMessage` remediation hint — instead of the misleading `DIFF-001` comparison message.
+1. **Schema-versioned database files** — `mostaqlk.sv{N}.db` (throwaway `Infrastructure/Database/AppDatabasePath.cs`, canary `runtime/.../SchemaVersionedDatabasePath.cs` + `SqliteConnectionFactory.ForApplicationDatabase`): each build only ever opens the file matching its own schema version, so incompatible builds **can never touch each other's data** — the root cause of the repeated quarantine/delete cycle. When the expected file is missing, the resolver adopts the best compatible existing file (exact-version legacy `mostaqlk.db` first, else highest lower `sv{M}.db` which the build's migrations upgrade on open); files stamped with a **higher** schema version are never adopted.
+2. **Quarantine safety net** — throwaway `SqliteConnectionFactory`: if a versioned file still contains a newer `user_version` (manual swap/corruption), it is set aside as `*.incompatible-v{N}-{timestamp}` and a fresh schema bootstrapped. Requires `SqliteConnection.ClearAllPools()` — pooled connections keep the file locked (first attempt failed with "file is being used by another process").
+3. **Honest error** — `DiffErrors.KnownStateUnavailable` (both layouts): detects `DatabaseSchemaException` in the cause chain → `DIFF-002` "قاعدة البيانات غير متوافقة مع هذا الإصدار من التطبيق" + `FixMessage`, instead of the misleading `DIFF-001`.
+
+### Verified
+
+- v12 DB quarantined → fresh v1 created (`user_version=1`), app healthy.
+- Files migrated to `mostaqlk.sv1.db` (throwaway) / `mostaqlk.sv12.db` (canary data preserved); throwaway build verified writing only `sv1.db`, `sv12.db` untouched.
 
 ### Notes
 
