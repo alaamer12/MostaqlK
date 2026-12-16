@@ -1,8 +1,15 @@
-# Mobile: More & Settings (`more` / `settings`)
+---
+name: Mobile More & Settings
+url: mobile://more
+access: public
+---
 
-> Accordion-based mobile settings, platform enablement toggles, profile shortcut, and destructive data purge bottom sheet.
-> Visual mockup: [`more.html`](../../../design/surfaces/mobile/pages/more.html) · [`app.html`](../../../design/surfaces/mobile/pages/app.html).
+Accordion-based mobile settings (`SettingsPanel.xaml` -> `Layouts/SettingsPanelMobileLayout.xaml`), platform enablement toggles, profile shortcut, and destructive data purge bottom sheet.
 
-- **Host & Layout:** `SettingsPanel.xaml` -> `Layouts/SettingsPanelMobileLayout.xaml`
-- **Route / Flag:** `--default-page=more` (`--more-opened`, `--more-closed`, `--more-bottomsheet-visible`) · **Status:** `canary`
-- **Behavior:** Grouped animated accordion cards, custom active-highlight selectors replacing native pickers, theme toggle (`ThemeManager`), and confirmation bottom sheet for clearing local archive data.
+**Status:** `canary` · **Mockup:** [`../../../design/surfaces/mobile/pages/more.html`](../../../design/surfaces/mobile/pages/more.html) · [`../../../design/surfaces/mobile/pages/app.html`](../../../design/surfaces/mobile/pages/app.html)
+
+## Inside
+
+- Profile shortcut card linking to `profile`
+- Grouped animated accordion cards (`<platform enablement toggles>`, `<custom active-highlight selectors>`, `<theme toggle>`)
+- Destructive action row opening `<clear local archive confirmation bottom sheet>`

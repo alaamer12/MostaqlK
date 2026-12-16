@@ -1,17 +1,16 @@
-# Desktop: Onboarding, About & Notifications Flyout
+---
+name: Desktop Onboarding
+url: desktop://onboarding
+access: public
+---
 
-> Supporting Desktop screens: first-run onboarding wizard, app about/diagnostics page, and notifications flyout.
+First-run 6-step fixed dark-navy letterbox onboarding wizard (`OnboardingPage.xaml`, bypassed in tests via `--skip-onboarding`).
 
-## 1. Onboarding (`onboarding`)
-- **Host:** `apps/maui/Features/Onboarding/Views/OnboardingPage.xaml` · **Status:** `shipped (main)` / `canary`.
-- **Mockup:** [`../../../design/surfaces/desktop/pages/onboarding.html`](../../../design/surfaces/desktop/pages/onboarding.html).
-- **Behavior:** 6-step fixed dark-navy letterbox onboarding (`--skip-onboarding` bypasses in tests). Step 5 configures multi-source switches (`PlatformEnablement`) and shared interest chips (`SharedFilterVocabulary` -> `OnboardingQueryComposer`).
+**Status:** `shipped (main)` / `canary` · **Mockup:** [`../../../design/surfaces/desktop/pages/onboarding.html`](../../../design/surfaces/desktop/pages/onboarding.html)
 
-## 2. About (`about`)
-- **Host:** `apps/maui/Features/Projects/Views/AboutPage.xaml` -> `Layouts/AboutPageWindowsLayout.xaml` · **Status:** `shipped (main)` / `canary`.
-- **Mockup:** [`../../../design/surfaces/desktop/pages/about.html`](../../../design/surfaces/desktop/pages/about.html).
-- **Behavior:** Displays current Desktop version (`DesktopVersion`), build channel (`Stable`/`Canary`), quick access to channel data/log folder (`FileRevealService`), and source attribution.
+## Inside
 
-## 3. Recent Notifications Flyout (`notifications-flyout`)
-- **Host:** `apps/maui/Features/Notifications/Views/RecentNotificationsFlyout.xaml` · **Status:** `shipped (main)` / `canary`.
-- **Behavior:** Driven by `NotificationCenterViewModel`; filters dynamically to `GlobalAppStatusService.Active` source and opens `ProjectDetails` in the toast's source identity.
+- Step progress indicator (`<6-step wizard stepper>`)
+- Steps 1–4 introducing `<monitoring, radar, enrichment, and desktop alerts>`
+- Step 5 configuring `<multi-source switches>` (`PlatformEnablement`) and `<shared interest chips>` (`SharedFilterVocabulary` -> `OnboardingQueryComposer`)
+- Step 6 completion trigger (`<start monitoring button>`)

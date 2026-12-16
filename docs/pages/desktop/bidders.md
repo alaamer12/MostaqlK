@@ -1,11 +1,15 @@
-# Desktop: Project Bidders (`bidders`)
+---
+name: Desktop Project Bidders
+url: desktop://bidders?projectId=[id]&sourceId=[source]
+access: public
+---
 
-> Competitor field analysis screen ("about us" — comparing the user's profile against all rivals on one project).
-> Mockup: [`../../../design/surfaces/desktop/pages/bidders.html`](../../../design/surfaces/desktop/pages/bidders.html).
+Competitor field analysis screen (`R3` / `R4.13` / `D66` / `D67`) comparing the user's profile against rival bidders on a single project.
 
-- **Status:** `planned` (design spec & backend `project_bidders` table landed in `canary`; MAUI desktop view awaits Phase 7 weights/rendering per `ADR-0019`).
-- **Design Rules (`R3` / `R4.13` / `D66` / `D67`):**
-  - Capability-gated (`HasBidderRows` — `true` on Nafezly, `false` on Mostaql per `C16`).
-  - Batch-resolved (`EnrichmentKind.BidderBatch` queued via `DiscoveryQueue`); unresolved batches show coverage + explicit failure banner (`#resolve-fail`), never partial counts.
-  - Rival threat and odds indicators render on the **0–100 integer index** (`D67`) using `--brand` scale tints (`D66`), never state green/amber/red.
-  - Links to `performer-profile` carry no `?profile=true` parameter (`R5.5`).
+**Status:** `planned` (DB table landed in `canary`; MAUI view awaits Phase 7) · **Mockup:** [`../../../design/surfaces/desktop/pages/bidders.html`](../../../design/surfaces/desktop/pages/bidders.html)
+
+## Inside
+
+- Capability gate (`HasBidderRows` — `true` on Nafezly, `false` on Mostaql)
+- Batch resolution banner showing `<resolved coverage>` or `<explicit failure banner>` (`#resolve-fail`)
+- Rival list with `<0-100 integer threat and odds indicators>` (`--brand` scale tints) and neutral links to `performer-profile` (no `?profile=true`)

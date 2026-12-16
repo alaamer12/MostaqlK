@@ -1,12 +1,17 @@
-# Desktop: Project Details (`project-details`)
+---
+name: Desktop Project Details
+url: desktop://project-details?projectId=[id]&sourceId=[source]
+access: public
+---
 
-> Full enriched project view composed dynamically from `ISourceDescriptor.SchemaMap` via `DetailSchemaRenderer`.
-> Mockup: [`../../../design/surfaces/desktop/pages/project-details.html`](../../../design/surfaces/desktop/pages/project-details.html).
+Full enriched project view (`ProjectDetailsPage.xaml` -> `Layouts/ProjectDetailsWindowsLayout.xaml`) composed dynamically from `ISourceDescriptor.SchemaMap` via `DetailSchemaRenderer`.
 
-- **Host & Layout:** `apps/maui/Features/Projects/Views/ProjectDetailsPage.xaml` -> `Layouts/ProjectDetailsWindowsLayout.xaml`
-- **Route:** `AppRoutes.ProjectDetails(SourceId, long)` (`?projectId=<id>&sourceId=<source>`).
-- **Channel Status:** `shipped (main)` (v3 layout) / `canary` (D41 rail alignment + `CurrencyPlacement` prefix/suffix fix + `DetailSchemaRenderer` self-describing `FieldSpec`).
-- **Behavior:**
-  - Title = scraped project title (`D10`), header chip row (`source`, `enrichment_status`, discovery date), back button, and `SourceLinkButton`.
-  - 5-fact decision strip (`الميزانية`, `مدة التسليم`, `العروض المقدمة`, `الحالة`, `نُشر`) with `$` LTR isolation (`FlowDirection="LeftToRight"`) and data-driven omission of missing facts (no empty dashes).
-  - Description (clamped with "عرض المزيد" toggle), skill chips, capability-gated `معلومات المنفذ` (`HasExecutorInfo` + `ExecutorName != null`), `صاحب المشروع` card, and footer actions (copy link, mark read + back, or retry enrichment on `Failed`).
+**Status:** `shipped (main)` / `canary` · **Mockup:** [`../../../design/surfaces/desktop/pages/project-details.html`](../../../design/surfaces/desktop/pages/project-details.html)
+
+## Inside
+
+- Top bar with `<back button>`, `<project title>`, `<source / enrichment / discovery date chips>`, and `<external source link button>`
+- Decision strip with `<5-fact metric cells>` (`الميزانية`, `مدة التسليم`, `العروض المقدمة`, `الحالة`, `نُشر`, LTR-isolated currency, missing facts omitted)
+- Expandable `<project description>` with `<show-more toggle>` and `<skill chips>`
+- Capability-gated `<executor info card>` (`HasExecutorInfo`) and `<client / project owner card>`
+- Footer bar with `<copy link action>`, `<mark-read and back action>`, or `<retry enrichment action>` on `Failed`

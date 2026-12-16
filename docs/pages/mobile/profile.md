@@ -1,8 +1,15 @@
-# Mobile: User Profile (`profile`)
+---
+name: Mobile User Profile
+url: mobile://profile
+access: public
+---
 
-> Mobile touch form for v4 user profile entry, manual fallback fields, and completeness progress.
-> Visual mockup: [`app.html`](../../../design/surfaces/mobile/pages/app.html).
+Mobile touch form (`ProfilePage.xaml` -> `Layouts/ProfileMobileLayout.xaml`) for v4 user profile entry, manual fallback fields, and completeness progress.
 
-- **Host & Layout:** `ProfilePage.xaml` -> `Layouts/ProfileMobileLayout.xaml`
-- **Route / Flag:** `--default-page=profile` · **Status:** `canary`
-- **Note:** Wired and capturable via `run_visual_parity_tests.py` (`dev95`), paired with [`app.html`](../../../design/surfaces/mobile/pages/app.html) as the mobile v4 reference prototype.
+**Status:** `canary` · **Mockup:** [`../../../design/surfaces/mobile/pages/app.html`](../../../design/surfaces/mobile/pages/app.html)
+
+## Inside
+
+- Completeness progress header (`<completeness gauge>`)
+- Touch form fields (`<bio, skills, interests, usual_speed_days>`)
+- Save / refresh trigger (`<persist profile snapshot>`)

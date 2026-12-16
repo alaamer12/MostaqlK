@@ -1,8 +1,15 @@
-# Mobile: Projects Feed (`projects`)
+---
+name: Mobile Projects Feed
+url: mobile://projects
+access: public
+---
 
-> Streamlined touch project feed (`المشاريع`) with `ProjectCardMobileLayout`, horizontal chips, and swipe actions.
-> Visual mockups: [`projects.html`](../../../design/surfaces/mobile/pages/projects.html) · [`app.html`](../../../design/surfaces/mobile/pages/app.html).
+Streamlined touch project feed (`MainWindowPage.xaml` -> `Layouts/MainWindowMobileLayout.xaml`, `ProjectCardMobileLayout.xaml`) reading immutable snapshots from `SourceFeedStore`.
 
-- **Host & Layout:** `MainWindowPage.xaml` -> `Layouts/MainWindowMobileLayout.xaml` · `ProjectCardMobileLayout.xaml`
-- **Route / Flag:** `--default-page=projects` · **Status:** `canary`
-- **Behavior:** Vertical card hierarchy (title, status pill, excerpt, wrapped skill chips, proposals/time/budget footer); reads immutable snapshots from `SourceFeedStore`. Multi-source mobile rail morphing remains `deferred` pending dedicated mobile multi-source UX approval (per `v3/backend-ui-contract` §10).
+**Status:** `canary` · **Mockup:** [`../../../design/surfaces/mobile/pages/projects.html`](../../../design/surfaces/mobile/pages/projects.html) · [`../../../design/surfaces/mobile/pages/app.html`](../../../design/surfaces/mobile/pages/app.html)
+
+## Inside
+
+- Header with `<feed title>` (`المشاريع`) and `<horizontal filter chips>`
+- Vertical card list (`<title>`, `<status pill>`, `<excerpt>`, `<wrapped skill chips>`, `<proposals / time / budget footer>`)
+- Swipe actions (`<mark read>`, `<bookmark>`) and tap-to-open `project-details`

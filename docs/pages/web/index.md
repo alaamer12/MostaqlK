@@ -1,33 +1,30 @@
-# Web & Academy Routes (`apps/web`)
+# Web & Academy Pages (`apps/web`)
 
-> Complete Astro SSR route inventory (`1.0.0`, `canary`). Public content routes render indexable SSR HTML; account, onboarding, studio, and system pages emit `noindex`.
-> Stack & deployment: [`../../steering/tech/web/index.md`](../../steering/tech/web/index.md) · Design ref: [`../../../design/surfaces/web/index.md`](../../../design/surfaces/web/index.md).
+> **Parent index:** [`../index.md`](../index.md) · Stack & ops: [`../../steering/tech/web/index.md`](../../steering/tech/web/index.md) · Design tokens: [`../../../design/surfaces/web/index.md`](../../../design/surfaces/web/index.md).
 
-## Public & Discovery Routes (`index`)
+## Main Public & Academy
+- [Web Landing](_.md) — `/` · landing hero, platform selector, journey, lesson previews
+- [About](about.md) — `/about` · brand story and monitoring principles
+- [Academy Lessons Catalog](lessons.md) — `/lessons` · searchable/filterable lessons catalog
+- [Watch Lesson](watch/index.md) — `/watch/[slug]` · published lesson viewer and chapters
+- [Download Desktop App](download.md) — `/download` · verified desktop installers and checksums
+- [FAQ](faq.md) — `/faq` · 15 structured Q&As with `FAQPage` schema
 
-| Route | Source File | Access | Purpose |
-|---|---|---|---|
-| `/` | `src/pages/index.astro` | Public | Landing hero, platform selector, learning journey, lesson previews, desktop download bridge |
-| `/lessons` | `src/pages/lessons.astro` | Public (`?filter` = `noindex`) | Academy catalog search, filter, sort, and pagination |
-| `/watch/[slug]` | `src/pages/watch/[slug].astro` | Public (published slugs) | Sanitized Markdown chapters, media, related lessons, learner progress/bookmarks |
-| `/download` | `src/pages/download.astro` | Public (when verified release exists) | Real Windows desktop `EXE`/`ZIP` release artifacts + SHA-256 checksums |
-| `/about` | `src/pages/about.astro` | Public | Brand story, platform boundary, content principles |
-| `/faq` | `src/pages/faq.astro` | Public | 15 Q&As with `FAQPage` JSON-LD and no-JS disclosures |
-| `/contact` | `src/pages/contact.astro` | Public | CSRF/honeypot/rate-limited support & password-recovery inquiry form |
-| `/privacy`, `/terms`, `/cookies` | `src/pages/{privacy,terms,cookies}.astro` | Public | Legal/trust pages with brand-only disclosures |
+## Auth & Learner Workspace
+- [Learner Sign In](signin.md) — `/signin` · cookie-backed learner login
+- [Learner Sign Up](signup.md) — `/signup` · new learner registration
+- [Learner Onboarding](onboarding.md) — `/onboarding` · platform and topic preferences
+- [Learner Profile](profile/index.md) — `/profile`, `/profile/history`, `/profile/security`
+- [Account Delete](account/index.md) — `/account/delete` · re-authenticated account deletion
 
-## Auth, Learner & Editor Studio Routes (`noindex`)
+## Secondary Legal & Support
+- [Contact](contact.md) — `/contact` · support and password-recovery inquiry form
+- [Privacy Policy](privacy.md) — `/privacy` · web data and local-first watcher boundary
+- [Terms of Service](terms.md) — `/terms` · acceptable use and disclaimers
+- [Cookie Policy](cookies.md) — `/cookies` · session and preference cookie disclosure
 
-| Route Group | Source Files | Access | Purpose |
-|---|---|---|---|
-| **Auth & Recovery** | `signin.astro`, `signup.astro`, `forgot-password.astro` | Public (`noindex`) | Cookie-backed learner sign-in, signup, support-assisted recovery notice |
-| **Learner Profile** | `onboarding.astro`, `profile.astro`, `profile/history.astro`, `profile/security.astro`, `account/delete.astro` | Learner only | Platform/topic onboarding, preferences, activity/bookmarks, password update, re-auth delete |
-| **Editor Studio** | `studio/signin.astro`, `studio/index.astro`, `studio/taxonomy.astro`, `studio/lessons/{index,new,[id]}.astro`, `studio/releases/{index,new,[id]}.astro` | Staff only | Separate `staff` PocketBase auth for managing lessons, chapters, taxonomy, and releases |
-
-## System & Endpoint Routes
-
-| Route | Source File | Behavior |
-|---|---|---|
-| `/401`, `/403`, `/404`, `/500` | `src/pages/{401,403,404,500}.astro` | HTTP error status pages without sensitive diagnostics |
-| `/session-expired`, `/offline`, `/maintenance` | `src/pages/{session-expired,offline,maintenance}.astro` | State recovery pages (`/maintenance` returns `503` without DB dependency) |
-| `/api/health`, `/robots.txt`, `/sitemap.xml` | `src/pages/{api/health.ts,robots.txt.ts,sitemap.xml.ts}` | Health probe, crawl rules, and published lesson sitemap |
+## Editor Studio & Complementary States
+- [Editor Studio](studio/index.md) — `/studio/*` · staff sign-in, lessons, taxonomy, and releases
+- [Forgot Password](forgot-password.md) — `/forgot-password` · support-assisted recovery notice
+- [Unauthorized (401)](401.md) · [Forbidden (403)](403.md) · [Not Found (404)](404.md) · [Server Error (500)](500.md)
+- [Maintenance Mode (503)](maintenance.md) · [Offline Recovery](offline.md) · [Session Expired](session-expired.md)

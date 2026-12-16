@@ -1,8 +1,15 @@
-# Desktop: About (`about`)
+---
+name: Desktop About
+url: desktop://about
+access: public
+---
 
-> App identity, version, channel diagnostics, and data-folder reveal screen.
-> See [`onboarding.md`](onboarding.md) for the supporting-screens summary and [`../../../design/surfaces/desktop/pages/about.html`](../../../design/surfaces/desktop/pages/about.html) for the visual reference.
+App identity, version, channel diagnostics, and data-folder reveal screen (`AboutPage.xaml` -> `Layouts/AboutPageWindowsLayout.xaml`).
 
-- **Host & Layout:** `apps/maui/Features/Projects/Views/AboutPage.xaml` -> `Layouts/AboutPageWindowsLayout.xaml`
-- **Channel Status:** `shipped (main)` / `canary`
-- **Behavior:** Shows `ApplicationDisplayVersion`, channel tag (`Stable` vs `Canary`), current schema DB path (`mostaqlk.sv{N}.db`), and opens the log directory via `IFileRevealService`.
+**Status:** `shipped (main)` / `canary` · **Mockup:** [`../../../design/surfaces/desktop/pages/about.html`](../../../design/surfaces/desktop/pages/about.html)
+
+## Inside
+
+- App identity header (`<ApplicationDisplayVersion>` and `<Stable / Canary channel badge>`)
+- Diagnostics block (`<current schema DB path>` `mostaqlk.sv{N}.db` and `<source attribution>`)
+- Action button (`<open log / data directory>` via `IFileRevealService`)

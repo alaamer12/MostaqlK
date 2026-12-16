@@ -1,7 +1,15 @@
-# Mobile: Project Details (`project-details`)
+---
+name: Mobile Project Details
+url: mobile://project-details?projectId=[id]
+access: public
+---
 
-> Full-screen pushed detail view (`RowDefinitions="82,*,76"`) with Android `BottomNavigationView` suppressed.
+Full-screen pushed detail view (`ProjectDetailsPage.xaml` -> `Layouts/ProjectDetailsMobileLayout.xaml`, `RowDefinitions="82,*,76"`) with Android `BottomNavigationView` suppressed.
 
-- **Host & Layout:** `ProjectDetailsPage.xaml` -> `Layouts/ProjectDetailsMobileLayout.xaml`
-- **Route / Flag:** `--default-page=project-details --project-id=<id>` · **Status:** `canary`
-- **Behavior:** Sticky header with back nav, scrollable facts grid + description + mobile-adapted owner card + wrapped skills + attachments, and 76dp sticky bottom action bar (bookmark + external `SourceLinkButton` CTA).
+**Status:** `canary`
+
+## Inside
+
+- Sticky 82dp header with `<back navigation>` and `<project status badge>`
+- Scrollable body with `<facts grid>`, `<project description>`, `<mobile-adapted owner card>`, `<wrapped skills>`, and `<attachments>`
+- Sticky 76dp bottom action bar with `<bookmark button>` and `<external SourceLinkButton CTA>`
