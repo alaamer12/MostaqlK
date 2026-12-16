@@ -1,0 +1,424 @@
+<!DOCTYPE html>
+<!-- MostaqlK mobile surface — playfile gallery dossier.
+     index.html IS the dossier: every screen live, every declared state as a
+     URL chip (built from assets/states.js), decisions + open questions below.
+     Screen files are device-studio pages: each renders inside its own
+     simulator shell, so previews show the phone frame live. -->
+<html lang="en" dir="ltr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<link rel="icon" href="data:,">
+<title>MostaqlK — Mobile Screens (Playfile)</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Roboto:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+  /* Gallery chrome — neutral tokens; restyle to the product's palette. */
+  :root {
+    --pf-bg: #0f0f0f; --pf-surface: #1f1f1f; --pf-surface-hover: #272727;
+    --pf-text: #ffffff; --pf-muted: #aaaaaa; --pf-soft: #717171;
+    --pf-accent: #3ea6ff; --pf-border: #303030; --pf-on-accent: #0f0f0f;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    background: var(--pf-bg); color: var(--pf-text);
+    font-family: Roboto, -apple-system, "Segoe UI", sans-serif;
+    padding: 32px 20px 60px; line-height: 1.5;
+  }
+  .container { max-width: 1300px; margin: 0 auto; }
+
+  header { text-align: center; margin-bottom: 28px; padding-bottom: 24px; border-bottom: 1px solid var(--pf-border); }
+  .header-badge {
+    display: inline-block; background: rgba(62,166,255,.15); border: 1px solid rgba(62,166,255,.3);
+    color: var(--pf-accent); font-size: 12px; font-weight: 700; padding: 4px 12px;
+    border-radius: 9999px; text-transform: uppercase; letter-spacing: .5px; margin-bottom: 12px;
+  }
+  h1 { font-size: 2.2rem; font-weight: 700; letter-spacing: -.5px; margin-bottom: 10px; }
+  p.subtitle { color: var(--pf-muted); font-size: 1.05rem; max-width: 800px; margin: 0 auto 16px; }
+  .spec-link {
+    display: inline-block; background: var(--pf-surface); color: var(--pf-accent);
+    text-decoration: none; font-size: 13px; font-weight: 500; padding: 8px 16px;
+    border-radius: 8px; border: 1px solid var(--pf-border);
+  }
+  .spec-link:hover { background: var(--pf-surface-hover); }
+
+  /* Axes toolbar — the two design axes every screen honors via URL params.
+     Auto = omit the param (screen falls back to localStorage / system). */
+  .axes-bar {
+    display: flex; flex-wrap: wrap; gap: 18px; justify-content: center;
+    margin: 0 auto 36px; padding: 12px 18px; max-width: 900px;
+    background: var(--pf-surface); border: 1px solid var(--pf-border); border-radius: 14px;
+  }
+  .axes-group { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; justify-content: center; }
+  .axes-label { font-size: 11px; font-weight: 700; letter-spacing: .5px; text-transform: uppercase; color: var(--pf-soft); }
+  .axis-chip {
+    background: transparent; color: var(--pf-muted); border: 1px solid var(--pf-border);
+    font: inherit; font-size: 12px; font-weight: 500; padding: 5px 12px; border-radius: 9999px;
+    cursor: pointer; transition: background .15s, color .15s;
+  }
+  .axis-chip:hover { background: var(--pf-surface-hover); color: var(--pf-text); }
+  .axis-chip.active { background: #fff; color: #000; border-color: #fff; }
+  .axes-hint { width: 100%; text-align: center; font-size: 11px; color: var(--pf-soft); margin-top: 4px; }
+
+  .screens-grid {
+    display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+    gap: 24px; margin-bottom: 48px;
+  }
+  .screen-card {
+    background: var(--pf-surface); border-radius: 16px; border: 1px solid var(--pf-border);
+    overflow: hidden; display: flex; flex-direction: column;
+    box-shadow: 0 10px 30px rgba(0,0,0,.5); transition: transform .2s, border-color .2s;
+  }
+  .screen-card:hover { transform: translateY(-4px); border-color: var(--pf-accent); }
+
+  .preview-frame-wrapper {
+    position: relative; background: #000; height: 500px; overflow: hidden;
+    border-bottom: 1px solid var(--pf-border);
+  }
+  .preview-frame { width: 100%; height: 100%; border: none; pointer-events: none; transform-origin: top left; }
+
+  .card-body { padding: 18px; display: flex; flex-direction: column; flex: 1; }
+  .screen-tag { font-size: 11px; font-weight: 700; color: var(--pf-accent); text-transform: uppercase; letter-spacing: .5px; margin-bottom: 6px; }
+  .screen-tag.baseline { color: var(--pf-soft); }
+  .screen-title { font-size: 18px; font-weight: 700; margin-bottom: 6px; }
+  .screen-desc { font-size: 13px; color: var(--pf-muted); line-height: 1.4; margin-bottom: 16px; flex: 1; }
+  .card-actions { display: flex; gap: 8px; }
+  .btn-launch {
+    flex: 1; display: flex; align-items: center; justify-content: center;
+    background: #fff; color: #000; text-decoration: none; font-size: 13px;
+    font-weight: 600; padding: 10px; border-radius: 9999px;
+  }
+  .btn-launch:hover { background: #ddd; }
+
+  /* State strip — chips are GENERATED from the registry in assets/states.js;
+     never hand-write them (references/gallery-index.md). */
+  .state-strip { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 14px; padding-top: 14px; border-top: 1px solid var(--pf-border); }
+  .state-strip-label { width: 100%; font-size: 10px; font-weight: 700; letter-spacing: .5px; text-transform: uppercase; color: var(--pf-soft); margin-bottom: 2px; }
+  .state-chip {
+    background: var(--pf-surface); color: var(--pf-muted); border: 1px solid var(--pf-border);
+    font: inherit; font-size: 11px; font-weight: 500; padding: 4px 9px; border-radius: 9999px;
+    cursor: pointer; transition: background .15s, color .15s;
+  }
+  .state-chip:hover { background: var(--pf-surface-hover); color: var(--pf-text); }
+  .state-chip.active { background: #fff; color: #000; border-color: #fff; }
+
+  /* Notes panel — the gallery's Decisions / Open questions / Provenance home. */
+  .notes-panel {
+    background: var(--pf-surface); border-radius: 16px; border: 1px solid var(--pf-border);
+    padding: 28px; display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 24px;
+  }
+  .spec-block h3 { font-size: 16px; font-weight: 700; margin-bottom: 8px; }
+  .spec-block p, .spec-block li { font-size: 13px; color: var(--pf-muted); line-height: 1.5; }
+  .spec-block ul { margin-top: 8px; padding-left: 18px; }
+  .spec-block li { margin-bottom: 4px; }
+  .spec-block code { color: var(--pf-accent); font-size: 12px; }
+</style>
+</head>
+<body>
+<div class="container">
+
+  <header>
+    <div class="header-badge">Mobile surface — apps/maui Android / iOS</div>
+    <h1>MostaqlK — Mobile Screens</h1>
+    <p class="subtitle">
+      Playfile conversion of <code>design/surfaces/mobile/pages</code>: the old composite
+      <code>app.html</code> is split into one file per screen inside the device-studio
+      simulator shell, and the four baseline parity screens share the same kits.
+      Every state is a URL — chips below retarget the live preview and the Open link.
+    </p>
+    <a class="spec-link" href="index.md">Surface notes (index.md)</a>
+  </header>
+
+  <!-- Axes toolbar: ?theme=light|dark and ?source=mostaql|nafezly|upwork|harifa.
+       Auto omits the param so each screen falls back to its remembered choice. -->
+  <div class="axes-bar" id="axes-bar">
+    <div class="axes-group" id="axis-theme">
+      <span class="axes-label">Theme</span>
+      <button type="button" class="axis-chip active" data-axis="theme" data-val="">Auto</button>
+      <button type="button" class="axis-chip" data-axis="theme" data-val="light">Light</button>
+      <button type="button" class="axis-chip" data-axis="theme" data-val="dark">Dark</button>
+    </div>
+    <div class="axes-group" id="axis-source">
+      <span class="axes-label">Source</span>
+      <button type="button" class="axis-chip active" data-axis="source" data-val="">Auto</button>
+      <button type="button" class="axis-chip" data-axis="source" data-val="mostaql">Mostaql</button>
+      <button type="button" class="axis-chip" data-axis="source" data-val="nafezly">Nafezly</button>
+      <button type="button" class="axis-chip" data-axis="source" data-val="upwork">Upwork</button>
+      <button type="button" class="axis-chip" data-axis="source" data-val="harifa">Harifa</button>
+    </div>
+    <span class="axes-hint">Axes are URL params — <code>?theme=dark&amp;source=nafezly</code> works on any screen file directly.</span>
+  </div>
+
+  <main class="screens-grid">
+
+    <!-- ============ v4 screens (current design, split from app.html) ============ -->
+
+    <div class="screen-card" data-page="v4-home">
+      <div class="preview-frame-wrapper">
+        <iframe class="preview-frame" title="v4 Home Preview"></iframe>
+      </div>
+      <div class="card-body">
+        <span class="screen-tag">Tab 1 • الرئيسية</span>
+        <h2 class="screen-title">v4 Home</h2>
+        <p class="screen-desc">Greeting, source morph header, live pipeline strip and the project feed — the composite app's home tab as its own file.</p>
+        <div class="card-actions">
+          <a class="btn-launch" target="_blank" rel="noopener">Open Screen</a>
+        </div>
+      </div>
+    </div>
+
+    <div class="screen-card" data-page="v4-projects">
+      <div class="preview-frame-wrapper">
+        <iframe class="preview-frame" title="v4 Projects Preview"></iframe>
+      </div>
+      <div class="card-body">
+        <span class="screen-tag">Tab 3 • المشاريع</span>
+        <h2 class="screen-title">v4 Projects</h2>
+        <p class="screen-desc">Filterable project list driven by the active source; honors ?q=, ?min= and the filters sheet.</p>
+        <div class="card-actions">
+          <a class="btn-launch" target="_blank" rel="noopener">Open Screen</a>
+        </div>
+      </div>
+    </div>
+
+    <div class="screen-card" data-page="v4-search">
+      <div class="preview-frame-wrapper">
+        <iframe class="preview-frame" title="v4 Search Preview"></iframe>
+      </div>
+      <div class="card-body">
+        <span class="screen-tag">Tab 2 • البحث</span>
+        <h2 class="screen-title">v4 Search</h2>
+        <p class="screen-desc">Advanced search form — keywords, skill chips, budget range — that hands the query to v4-projects.</p>
+        <div class="card-actions">
+          <a class="btn-launch" target="_blank" rel="noopener">Open Screen</a>
+        </div>
+      </div>
+    </div>
+
+    <div class="screen-card" data-page="v4-more">
+      <div class="preview-frame-wrapper">
+        <iframe class="preview-frame" title="v4 More Preview"></iframe>
+      </div>
+      <div class="card-body">
+        <span class="screen-tag">Tab 4 • المزيد</span>
+        <h2 class="screen-title">v4 More</h2>
+        <p class="screen-desc">Scan interval, alerts, score visibility, connected sources sheet and the theme switch.</p>
+        <div class="card-actions">
+          <a class="btn-launch" target="_blank" rel="noopener">Open Screen</a>
+        </div>
+      </div>
+    </div>
+
+    <!-- ============ baseline parity screens (v1 contract, same kits) ============ -->
+
+    <div class="screen-card" data-page="dashboard">
+      <div class="preview-frame-wrapper">
+        <iframe class="preview-frame" title="Dashboard Preview"></iframe>
+      </div>
+      <div class="card-body">
+        <span class="screen-tag baseline">Baseline • Tab 1</span>
+        <h2 class="screen-title">Dashboard</h2>
+        <p class="screen-desc">Parity baseline: monitor power button, daily stats, today's projects. ?state=stopped renders paused.</p>
+        <div class="card-actions">
+          <a class="btn-launch" target="_blank" rel="noopener">Open Screen</a>
+        </div>
+      </div>
+    </div>
+
+    <div class="screen-card" data-page="projects">
+      <div class="preview-frame-wrapper">
+        <iframe class="preview-frame" title="Projects Preview"></iframe>
+      </div>
+      <div class="card-body">
+        <span class="screen-tag baseline">Baseline • Tab 3</span>
+        <h2 class="screen-title">Projects</h2>
+        <p class="screen-desc">Parity baseline: project card feed with category chips. ?state=empty renders the empty feed.</p>
+        <div class="card-actions">
+          <a class="btn-launch" target="_blank" rel="noopener">Open Screen</a>
+        </div>
+      </div>
+    </div>
+
+    <div class="screen-card" data-page="search">
+      <div class="preview-frame-wrapper">
+        <iframe class="preview-frame" title="Search Preview"></iframe>
+      </div>
+      <div class="card-body">
+        <span class="screen-tag baseline">Baseline • Tab 2</span>
+        <h2 class="screen-title">Search</h2>
+        <p class="screen-desc">Parity baseline: search field, recent searches, demo results. ?q= prefills; ?state=results|empty drives the demo.</p>
+        <div class="card-actions">
+          <a class="btn-launch" target="_blank" rel="noopener">Open Screen</a>
+        </div>
+      </div>
+    </div>
+
+    <div class="screen-card" data-page="more">
+      <div class="preview-frame-wrapper">
+        <iframe class="preview-frame" title="More Preview"></iframe>
+      </div>
+      <div class="card-body">
+        <span class="screen-tag baseline">Baseline • Tab 4</span>
+        <h2 class="screen-title">More</h2>
+        <p class="screen-desc">Parity baseline: settings groups, switches, data management rows.</p>
+        <div class="card-actions">
+          <a class="btn-launch" target="_blank" rel="noopener">Open Screen</a>
+        </div>
+      </div>
+    </div>
+
+  </main>
+
+  <div class="notes-panel">
+    <div class="spec-block">
+      <h3>Decisions</h3>
+      <ul>
+        <li><strong>Playfile format adopted (2026-12-16).</strong> One HTML file per screen; URL is the state via <code>?state=</code>; shared kits live in <code>assets/</code>.</li>
+        <li><strong>Device-studio shell (2026-12-16).</strong> Every screen mounts <code>#app-root</code> inside the simulator chrome — toolbar, device frame, pan/zoom — owned by the kit, not the page.</li>
+        <li><strong>Studio param contract kept (2026-12-16).</strong> <code>?theme=</code>/<code>?source=</code> and the <code>mostaqlk-theme</code>/<code>mostaqlk-source</code> localStorage keys are honored instead of playfile's <code>pf-theme</code> default, so existing studio links keep working.</li>
+        <li><strong>app.html split (2026-12-16).</strong> The 4-tab composite became v4-home / v4-projects / v4-search / v4-more; <code>app.html</code> is now a redirect stub that maps <code>?tab=</code> onto the matching file.</li>
+      </ul>
+    </div>
+    <div class="spec-block">
+      <h3>Open questions</h3>
+      <ul>
+        <li>Should the baseline parity screens stay in this gallery long-term, or move to a separate parity dossier once v4 ships?</li>
+        <li>Profile / bidders / about deep screens still live only inside the old composite flow — split them into their own files when they get real states.</li>
+      </ul>
+    </div>
+    <div class="spec-block">
+      <h3>Status</h3>
+      <p><strong>Design proposal for review.</strong> All numbers, titles and stats are illustrative design data. Every state chip is a real <code>?state=</code> URL — cold-opening it reproduces the preview exactly.</p>
+      <p style="margin-top:8px">URL params honored by every screen: <code>?theme=light|dark</code>, <code>?source=mostaql|nafezly|upwork|harifa</code>, <code>?device=</code>, <code>?orientation=</code> (device-studio chrome), plus per-screen params like <code>?q=</code>, <code>?me=</code>, <code>?score=off</code>, <code>?filled=</code>.</p>
+    </div>
+  </div>
+
+</div>
+
+<!-- The registry: page -> states. index.html reads it to build the chips;
+     each screen's states.js resolves ?state= from the same table. -->
+<script src="assets/states.js"></script>
+<script>
+(function () {
+  var TABLE = (window.PF_STATES) || {};
+
+  /* ---- Axes toolbar: ?theme= / ?source= applied to every preview + launch.
+         "" means Auto — the param is omitted and the screen falls back to
+         its remembered localStorage / system choice. ---- */
+  var axes = { theme: "", source: "" };
+  var axisBar = document.getElementById("axes-bar");
+
+  function axisQuery() {
+    var p = new URLSearchParams();
+    if (axes.theme) p.set("theme", axes.theme);
+    if (axes.source) p.set("source", axes.source);
+    return p;
+  }
+
+  axisBar.addEventListener("click", function (e) {
+    var chip = e.target.closest(".axis-chip");
+    if (!chip) return;
+    axes[chip.dataset.axis] = chip.dataset.val;
+    axisBar.querySelectorAll('.axis-chip[data-axis="' + chip.dataset.axis + '"]').forEach(function (c) {
+      c.classList.toggle("active", c === chip);
+    });
+    document.querySelectorAll(".screen-card[data-page]").forEach(refreshCard);
+  });
+
+  function buildQuery(stateId, extraQuery) {
+    var p = axisQuery();
+    if (stateId) p.set("state", stateId);
+    if (extraQuery) {
+      new URLSearchParams(extraQuery).forEach(function (v, k) {
+        if (!p.has(k)) p.set(k, v);
+      });
+    }
+    var s = p.toString();
+    return s ? "?" + s : "";
+  }
+
+  document.querySelectorAll(".screen-card[data-page]").forEach(function (card) {
+    var page = card.dataset.page;
+    var base = "pages/" + page + ".html";
+    var cfg = TABLE[page];
+    var states = cfg && cfg.states;
+    var frame = card.querySelector(".preview-frame");
+    var launch = card.querySelector(".btn-launch");
+    if (!frame || !launch) return;
+
+    function select(id, extraQuery) {
+      card._state = id || "";
+      card._query = extraQuery || "";
+      var qs = buildQuery(id, extraQuery);
+      frame.src = base + qs;
+      card.querySelectorAll(".state-chip").forEach(function (c) {
+        c.classList.toggle("active", c.dataset.state === id);
+      });
+      launch.href = base + qs;
+    }
+
+    /* Re-resolve the same card after an axes change. */
+    card._select = select;
+    card._refresh = function () { select(card._state, card._query); };
+
+    /* First paint: default screen, then chips only if the page declares states. */
+    select("");
+
+    if (!states || !Object.keys(states).length) return;
+    var strip = document.createElement("div");
+    strip.className = "state-strip";
+    var label = document.createElement("span");
+    label.className = "state-strip-label";
+    label.textContent = "States — each is a URL, not a click";
+    strip.appendChild(label);
+
+    [["", "Screen"]].concat(
+      Object.keys(states).map(function (id) { return [id, states[id].label || id]; })
+    ).forEach(function (c) {
+      var btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "state-chip" + (c[0] === "" ? " active" : "");
+      btn.dataset.state = c[0];
+      btn.textContent = c[1];
+      btn.title = base + (c[0] ? "?state=" + c[0] : "");
+      btn.addEventListener("click", function () { select(c[0]); });
+      strip.appendChild(btn);
+    });
+
+    /* Scale the preview to fit the fixed-height wrapper. */
+    frame.addEventListener("load", function () {
+      try {
+        var doc = frame.contentDocument;
+        var w = doc.documentElement.scrollWidth || frame.clientWidth;
+        var scale = Math.min(1, frame.clientWidth / w);
+        frame.style.transform = "scale(" + scale + ")";
+        frame.style.height = (frame.clientHeight / scale) + "px";
+      } catch (e) { /* cross-origin (file://) — leave unscaled */ }
+    });
+
+    card.querySelector(".card-body").appendChild(strip);
+  });
+
+  function refreshCard(card) { if (card._refresh) card._refresh(); }
+
+  /* Screens may postMessage({ type: 'NAVIGATE', page: 'x', query: '...' }) from
+     inside a preview iframe (tab bars, in-screen links). Route it to the frame
+     that sent it; direct opens never send it — the plain href does the
+     navigation instead. Axes params are merged in so the preview keeps them. */
+  window.addEventListener("message", function (e) {
+    if (!e.data || e.data.type !== "NAVIGATE") return;
+    try {
+      var fr = e.source && e.source.frameElement;
+      if (fr && fr.classList.contains("preview-frame") && e.data.page) {
+        var p = new URLSearchParams(e.data.query || "");
+        p.delete("state"); // navigation is a new screen, not a state of this one
+        axisQuery().forEach(function (v, k) { if (!p.has(k)) p.set(k, v); });
+        var qs = p.toString();
+        fr.src = "pages/" + e.data.page + ".html" + (qs ? "?" + qs : "");
+      }
+    } catch (err) { /* opaque frame — nothing to route */ }
+  });
+})();
+</script>
+</body>
+</html>

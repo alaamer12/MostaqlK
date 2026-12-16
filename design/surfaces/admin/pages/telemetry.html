@@ -1,0 +1,141 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Scraper & Telemetry — MostaqlK Multi-Platform Admin (v3.5)</title>
+
+  <!-- Fonts: Plus Jakarta Sans (UI), JetBrains Mono (Metrics/Slugs/JSON), IBM Plex Sans Arabic (Bidi/Arabic) -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link
+    href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@500;600;700&family=JetBrains+Mono:wght@500;600&family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap"
+    rel="stylesheet"
+  />
+
+  <!-- Core Libraries -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdn.jsdelivr.net/npm/apexcharts@3.54.0/dist/apexcharts.min.js"></script>
+  <script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/nouislider@15.8.1/dist/nouislider.min.css" />
+  <script src="https://cdn.jsdelivr.net/npm/nouislider@15.8.1/dist/nouislider.min.js"></script>
+
+  <link rel="stylesheet" href="assets/admin.css" />
+</head>
+<body>
+  <script src="assets/admin-core.js"></script>
+  <script>
+      /* =======================================================================
+         ROUTE 10: /admin/telemetry
+         ======================================================================= */
+      function renderTelemetryPage() {
+        const selected = getSelectedPlatforms();
+        const gridCols = gridCls(selected.length);
+
+        const sampleJson = JSON.stringify({
+          platform: state.variantPlatform,
+          field_filter: state.variantField,
+          captured_at: '2026-12-06T12:15:08Z',
+          structural_hits: state.variantPlatform === 'upwork' ? 8 : 14,
+          inference_fallbacks: state.variantPlatform === 'mostaql' ? 2 : 1,
+          note: state.variantPlatform === 'upwork' ? 'Upwork GraphQL/HTML public feed masks bidder cards & award timestamps' : 'Full DOM extraction active'
+        }, null, 2);
+
+        return (
+          '<div class="page-stack">' +
+            '<section class="wf-zone">' +
+              '<div class="wf-zone-header"><div><h2 class="wf-zone-title">Per-Platform Pipeline Controls</h2><p class="wf-zone-sub">Independent Pause/Resume, manual poll triggers, and live RPM telemetry per source</p></div></div>' +
+              '<div class="' + gridCols + '">' +
+                selected.map(function (p) {
+                  const st = state.pipelines[p.id];
+                  return (
+                    '<div class="data-card flex flex-col gap-3">' +
+                      '<div class="flex items-center justify-between">' +
+                        renderPlatformBadge(p.id) +
+                        '<span class="badge ' + (p.coveragePct === 100 ? 'badge-ok' : 'badge-warn') + ' font-mono-slug">' + p.coveragePct + '% Coverage</span>' +
+                      '</div>' +
+                      '<div class="grid-2 grid-tight text-xs">' +
+                        '<div><span class="text-[#46636C] block">RPM / Cap</span><strong class="font-mono-slug text-sm">' + (st.paused ? '0' : st.rpm) + ' / ' + st.maxRpm + '</strong></div>' +
+                        '<div><span class="text-[#46636C] block">HTTP 200 OK</span><strong class="font-mono-slug text-sm text-[#2B7A5B]">' + st.httpOk + '%</strong></div>' +
+                        '<div><span class="text-[#46636C] block">DWRR Pressure</span><strong class="font-mono-slug">' + st.pressure.toFixed(2) + 'x</strong></div>' +
+                        '<div><span class="text-[#46636C] block">24h Polls</span><strong class="font-mono-slug">' + st.polls.toLocaleString() + '</strong></div>' +
+                      '</div>' +
+                      '<div class="flex items-center gap-2 pt-2 border-t border-[#15343E]/10">' +
+                        '<button type="button" class="btn-primary flex-1 justify-center tel-toggle-btn" data-plat="' + p.id + '">' +
+                          '<i data-lucide="' + (st.paused ? 'play' : 'pause') + '" class="w-3.5 h-3.5"></i> ' + (st.paused ? 'Resume' : 'Pause') +
+                        '</button>' +
+                        '<button type="button" class="btn-soft tel-poll-btn" data-plat="' + p.id + '"><i data-lucide="zap" class="w-3.5 h-3.5"></i> Poll</button>' +
+                      '</div>' +
+                    '</div>'
+                  );
+                }).join('') +
+              '</div>' +
+            '</section>' +
+
+            '<section class="wf-zone">' +
+              '<div class="wf-zone-header"><div><h2 class="wf-zone-title">14-Day Parser DOM Drift Rate (%)</h2><p class="wf-zone-sub">Fallback rate from StructuralExtractor to InferenceEngine per platform</p></div></div>' +
+              '<div class="chart-surface"><div id="chart-tel-drift"></div></div>' +
+            '</section>' +
+
+            '<section class="wf-zone">' +
+              '<div class="wf-zone-header">' +
+                '<div><h2 class="wf-zone-title">DuckDB 2.0 VARIANT Mismatch Inspector</h2><p class="wf-zone-sub">Inspect schema-less parser telemetry per platform</p></div>' +
+                '<div class="flex flex-wrap gap-1.5">' +
+                  selected.map(function (p) { return '<button type="button" class="btn-soft var-plat-btn ' + (state.variantPlatform === p.id ? 'is-active' : '') + '" data-plat="' + p.id + '">' + esc(p.label) + '</button>'; }).join('') +
+                '</div>' +
+              '</div>' +
+              '<pre class="m-0 p-4 rounded-xl bg-[#15333E] text-[#DFECEF] font-mono-slug text-xs overflow-x-auto leading-relaxed">' + esc(sampleJson) + '</pre>' +
+            '</section>' +
+          '</div>'
+        );
+      }
+
+      function initTelemetryCharts() {
+        const selected = getSelectedPlatforms();
+        const days = ['Nov 23', 'Nov 24', 'Nov 25', 'Nov 26', 'Nov 27', 'Nov 28', 'Nov 29', 'Nov 30', 'Dec 1', 'Dec 2', 'Dec 3', 'Dec 4', 'Dec 5', 'Dec 6'];
+        const driftMap = {
+          mostaql: [1.1, 1.0, 1.2, 1.3, 1.5, 1.8, 2.2, 3.6, 5.1, 6.2, 6.6, 6.8, 6.5, 6.4],
+          nafezly: [0.8, 0.9, 1.1, 1.0, 1.2, 1.1, 1.3, 1.2, 1.4, 1.3, 1.2, 1.5, 1.4, 1.3],
+          upwork:  [2.1, 2.4, 2.2, 2.5, 2.3, 2.6, 2.8, 2.5, 2.7, 2.9, 2.6, 2.8, 2.7, 2.5]
+        };
+
+        const b = baseChartOpts(290);
+        mountChart('#chart-tel-drift', {
+          chart: Object.assign({}, b.chart, { type: 'line' }),
+          grid: b.grid, dataLabels: b.dataLabels, legend: b.legend, tooltip: b.tooltip,
+          colors: selected.map(function (p) { return p.color; }),
+          stroke: { curve: 'smooth', width: 2.5 },
+          series: selected.map(function (p) { return { name: p.label + ' Fallback %', data: driftMap[p.id] }; }),
+          xaxis: { categories: days },
+          yaxis: { min: 0, max: 10, labels: { formatter: function (v) { return v + '%'; } } }
+        });
+
+        document.querySelectorAll('.tel-toggle-btn').forEach(function (btn) {
+          btn.addEventListener('click', function () {
+            const id = btn.dataset.plat;
+            state.pipelines[id].paused = !state.pipelines[id].paused;
+            updatePipelineIndicators();
+            renderPage();
+            showToast(PLATFORM_MAP.get(id).label + (state.pipelines[id].paused ? ' scraper paused.' : ' scraper resumed.'));
+          });
+        });
+        document.querySelectorAll('.tel-poll-btn').forEach(function (btn) {
+          btn.addEventListener('click', function () {
+            const id = btn.dataset.plat;
+            state.pipelines[id].polls += 1;
+            renderPage();
+            showToast(PLATFORM_MAP.get(id).label + ' P1 ListingPoll dispatched.');
+          });
+        });
+        document.querySelectorAll('.var-plat-btn').forEach(function (btn) {
+          btn.addEventListener('click', function () { state.variantPlatform = btn.dataset.plat; renderPage(); });
+        });
+      }
+
+
+    window.ADMIN_ROUTE_PATH = '/admin/telemetry';
+    PAGE_HANDLERS['/admin/telemetry'] = { render: renderTelemetryPage, init: initTelemetryCharts };
+    adminInit();
+  </script>
+</body>
+</html>

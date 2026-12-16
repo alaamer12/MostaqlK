@@ -1,6 +1,6 @@
 # Admin Tech Index
 
-> Engineering stack, DuckDB/Hangfire architecture, and Railway container deployment runbook for `apps/admin` (`1.0.11`).
+> Engineering stack, DuckDB/Hangfire architecture, and Railway container deployment runbook for `apps/admin` (versions & channels: [`../../../releases.md`](../../../releases.md)).
 
 | Document | Scope |
 |---|---|

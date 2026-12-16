@@ -12,7 +12,7 @@
 | **Admin (`Blazor Server`)** | `apps/admin/` | — (unshipped on `main`) | `1.0.11` | **canary** — 11 analytics/ops routes, DuckDB projection, Hangfire, Identity (`/admin/parity`, `/admin/abuse` deferred) |
 | **Web & Academy (`Astro`)** | `apps/web/` | `1.0.0` | `1.0.0` | **canary** — Arabic SSR academy, PocketBase, download bridge, editor studio |
 
-> Full branch, channel, and lifecycle rules: [`releases.md`](releases.md). Visual mockups & interactive preview: [`../design/index.md`](../design/index.md).
+> Full branch, channel, and lifecycle rules: [`releases.md`](releases.md). The matrix above is the **single documentation home for current per-surface versions** — every other doc links here instead of restating numbers (tracked in [`reference/sync-blocks.md`](reference/sync-blocks.md)). Visual mockups & interactive preview: [`../design/index.md`](../design/index.md).
 
 ## Root Files & Entry Catalogs
 

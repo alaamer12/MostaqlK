@@ -1,0 +1,131 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Settings & Storage — MostaqlK Multi-Platform Admin (v3.5)</title>
+
+  <!-- Fonts: Plus Jakarta Sans (UI), JetBrains Mono (Metrics/Slugs/JSON), IBM Plex Sans Arabic (Bidi/Arabic) -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link
+    href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@500;600;700&family=JetBrains+Mono:wght@500;600&family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap"
+    rel="stylesheet"
+  />
+
+  <!-- Core Libraries -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdn.jsdelivr.net/npm/apexcharts@3.54.0/dist/apexcharts.min.js"></script>
+  <script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/nouislider@15.8.1/dist/nouislider.min.css" />
+  <script src="https://cdn.jsdelivr.net/npm/nouislider@15.8.1/dist/nouislider.min.js"></script>
+
+  <link rel="stylesheet" href="assets/admin.css" />
+</head>
+<body>
+  <script src="assets/admin-core.js"></script>
+  <script>
+      /* =======================================================================
+         ROUTE 11: /admin/settings
+         ======================================================================= */
+      function renderSettingsPage() {
+        const selected = getSelectedPlatforms();
+        const capHeaders = PLATFORMS.map(function (p) { return '<th class="text-center">' + renderPlatformBadge(p.id) + '</th>'; }).join('');
+        const capRows = CAPABILITY_LABELS.slice(0, 7).map(function (cap) {
+          const cells = PLATFORMS.map(function (p) {
+            return p.capabilities[cap.key]
+              ? '<td class="text-center"><span class="badge badge-ok">Full</span></td>'
+              : '<td class="text-center"><span class="badge badge-warn" data-tooltip="' + esc(p.limitations[cap.key] || '') + '">Missing</span></td>';
+          }).join('');
+          return '<tr><td class="font-semibold">' + esc(cap.label) + '</td>' + cells + '</tr>';
+        }).join('');
+
+        return (
+          '<div class="page-stack">' +
+            '<section class="wf-zone">' +
+              '<div class="wf-zone-header"><div><h2 class="wf-zone-title">Platform Capability Matrix</h2><p class="wf-zone-sub">Declarative capability flags driving graceful degradation across all 11 routes</p></div><button type="button" class="btn-soft" id="open-full-cap-btn">View All 12 Capabilities</button></div>' +
+              '<div class="table-wrap"><table class="calm-table"><thead><tr><th>Capability</th>' + capHeaders + '</tr></thead><tbody>' + capRows + '</tbody></table></div>' +
+            '</section>' +
+
+            '<section class="wf-zone">' +
+              '<div class="wf-zone-header"><div><h2 class="wf-zone-title">Per-Platform Rate Limits &amp; Encrypted Session Vault</h2><p class="wf-zone-sub">Isolated credentials and RPM caps for each selected platform</p></div></div>' +
+              '<div class="ui-stack">' +
+                selected.map(function (p) {
+                  const st = state.pipelines[p.id];
+                  const val = st.cookieRevealed ? st.cookie : '••••••••••••••••••••••••••••••••••••';
+                  return (
+                    '<div class="data-card flex flex-wrap items-center justify-between gap-4">' +
+                      '<div class="flex-1 min-w-[240px]">' +
+                        '<div class="flex items-center gap-2 mb-1.5">' + renderPlatformBadge(p.id) + '<span class="text-xs font-mono-slug text-[#46636C]">Cap: ' + st.maxRpm + ' RPM · ' + st.workers + ' workers</span></div>' +
+                        '<div class="font-mono-slug text-xs bg-[#EAF1F3] px-3 py-2 rounded-lg text-[#16323B] break-all">' + esc(val) + '</div>' +
+                      '</div>' +
+                      '<div class="flex items-center gap-2">' +
+                        '<button type="button" class="btn-soft set-cookie-toggle" data-plat="' + p.id + '"><i data-lucide="' + (st.cookieRevealed ? 'eye-off' : 'eye') + '" class="w-3.5 h-3.5"></i> ' + (st.cookieRevealed ? 'Mask' : 'Reveal') + '</button>' +
+                        '<button type="button" class="btn-primary set-cookie-verify" data-plat="' + p.id + '"><i data-lucide="check-circle" class="w-3.5 h-3.5"></i> Verify</button>' +
+                      '</div>' +
+                    '</div>'
+                  );
+                }).join('') +
+              '</div>' +
+            '</section>' +
+
+            '<section class="wf-zone">' +
+              '<div class="wf-zone-header"><div><h2 class="wf-zone-title">Shared Storage &amp; Background Jobs</h2><p class="wf-zone-sub">SQLite WAL + DuckDB 2.0 + ZSTD Parquet archive growth</p></div><span class="badge badge-accent font-mono-slug">684 MB / 1,024 MB</span></div>' +
+              '<div class="chart-surface"><div id="chart-settings-storage"></div></div>' +
+              '<div class="table-wrap"><table class="calm-table"><thead><tr><th>Job Name</th><th>Schedule</th><th>Responsibility</th><th>Last Run</th><th>Action</th></tr></thead><tbody>' +
+                state.jobs.map(function (j) {
+                  return '<tr><td class="font-mono-slug font-bold text-xs">' + esc(j.id) + '</td><td class="text-xs text-[#46636C]">' + esc(j.schedule) + '</td><td class="text-xs">' + esc(j.detail) + '</td><td><span class="badge badge-ok font-mono-slug">' + esc(j.lastRun) + '</span></td><td><button type="button" class="btn-soft run-job-btn" data-job-id="' + esc(j.id) + '"><i data-lucide="play" class="w-3 h-3"></i> Run</button></td></tr>';
+                }).join('') +
+              '</tbody></table></div>' +
+            '</section>' +
+          '</div>'
+        );
+      }
+
+      function initSettingsCharts() {
+        const b = baseChartOpts(260);
+        mountChart('#chart-settings-storage', {
+          chart: Object.assign({}, b.chart, { type: 'area', stacked: true }),
+          grid: b.grid, dataLabels: b.dataLabels, legend: b.legend, tooltip: b.tooltip,
+          colors: ['#15333E', '#1C6B7C', '#7ED4E2'],
+          stroke: { curve: 'smooth', width: 2 },
+          series: [
+            { name: 'admin_live.db (SQLite)', data: [110, 148, 192, 224, 250, 268] },
+            { name: 'analytics.duckdb (DuckDB 2.0)', data: [52, 82, 114, 146, 178, 202] },
+            { name: 'archive/*.parquet (ZSTD)', data: [30, 64, 102, 140, 176, 214] }
+          ],
+          xaxis: { categories: ['Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'] },
+          yaxis: { labels: { formatter: function (v) { return v + ' MB'; } } }
+        });
+
+        const fullBtn = document.getElementById('open-full-cap-btn');
+        if (fullBtn) fullBtn.addEventListener('click', openCapabilitiesModal);
+
+        document.querySelectorAll('.set-cookie-toggle').forEach(function (btn) {
+          btn.addEventListener('click', function () {
+            const id = btn.dataset.plat;
+            state.pipelines[id].cookieRevealed = !state.pipelines[id].cookieRevealed;
+            renderPage();
+          });
+        });
+        document.querySelectorAll('.set-cookie-verify').forEach(function (btn) {
+          btn.addEventListener('click', function () {
+            showToast(PLATFORM_MAP.get(btn.dataset.plat).label + ' session verified · HTTP 200 OK');
+          });
+        });
+        document.querySelectorAll('.run-job-btn').forEach(function (btn) {
+          btn.addEventListener('click', function () {
+            state.jobs.forEach(function (j) { if (j.id === btn.dataset.jobId) j.lastRun = 'Just now'; });
+            renderPage();
+            showToast(btn.dataset.jobId + ' executed successfully.');
+          });
+        });
+      }
+
+
+    window.ADMIN_ROUTE_PATH = '/admin/settings';
+    PAGE_HANDLERS['/admin/settings'] = { render: renderSettingsPage, init: initSettingsCharts };
+    adminInit();
+  </script>
+</body>
+</html>

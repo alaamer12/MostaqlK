@@ -1,6 +1,6 @@
 # Web & Academy Product Scope (`apps/web`)
 
-> Product boundaries for the standalone Astro SSR web platform (`1.0.0`, isolated from `.NET`).
+> Product boundaries for the standalone Astro SSR web platform (isolated from `.NET`; versions & channels: [`../../../releases.md`](../../../releases.md)).
 > Full delivery snapshot: [`../../tech/web/delivery-summary.md`](../../tech/web/delivery-summary.md).
 
 ## Confirmed Product Boundary

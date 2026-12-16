@@ -1,0 +1,221 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Economics & Pricing — MostaqlK Multi-Platform Admin (v3.5)</title>
+
+  <!-- Fonts: Plus Jakarta Sans (UI), JetBrains Mono (Metrics/Slugs/JSON), IBM Plex Sans Arabic (Bidi/Arabic) -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link
+    href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@500;600;700&family=JetBrains+Mono:wght@500;600&family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap"
+    rel="stylesheet"
+  />
+
+  <!-- Core Libraries -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdn.jsdelivr.net/npm/apexcharts@3.54.0/dist/apexcharts.min.js"></script>
+  <script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/nouislider@15.8.1/dist/nouislider.min.css" />
+  <script src="https://cdn.jsdelivr.net/npm/nouislider@15.8.1/dist/nouislider.min.js"></script>
+
+  <link rel="stylesheet" href="assets/admin.css" />
+</head>
+<body>
+  <script src="assets/admin-core.js"></script>
+  <script>
+      /* =======================================================================
+         ROUTE 3: /admin/economics
+         ======================================================================= */
+      function renderEconomicsPage() {
+        const selected = getSelectedPlatforms();
+        const multi = isMultiMode();
+        const gmvTotals = { mostaql: { posted: 154800, awarded: 71200 }, nafezly: { posted: 68400, awarded: 27900 }, upwork: { posted: 520000, awarded: 218000 } };
+        const sumPosted = selected.reduce(function (s, p) { return s + gmvTotals[p.id].posted; }, 0);
+        const sumAwarded = selected.reduce(function (s, p) { return s + gmvTotals[p.id].awarded; }, 0);
+        const hasUpwork = state.selectedPlatforms.indexOf('upwork') !== -1;
+
+        const days = Math.max(3, Math.min(45, Number(state.econDays) || 14));
+        const rates = ECON_ESTIMATOR_MAP[state.econSkill] || ECON_ESTIMATOR_MAP['.NET / Blazor'];
+        const gridCols = gridCls(selected.length);
+
+        return (
+          '<div class="page-stack">' +
+            '<section class="wf-zone">' +
+              '<div class="ui-grid ui-grid--kpi">' +
+                '<div class="data-card"><div class="text-xs font-bold text-[#46636C]">POSTED EST. GMV (30D)</div><div class="text-2xl font-extrabold font-mono-slug mt-1">$' + sumPosted.toLocaleString() + '</div><div class="text-xs text-[#46636C] mt-1">Across ' + selected.length + ' selected source' + (selected.length > 1 ? 's' : '') + '</div></div>' +
+                '<div class="data-card"><div class="text-xs font-bold text-[#46636C]">EST. AWARDED GMV</div><div class="text-2xl font-extrabold font-mono-slug text-[#1C6B7C] mt-1">$' + sumAwarded.toLocaleString() + '</div><div class="text-xs text-[#46636C] mt-1">' + (hasUpwork ? 'Includes Upwork hire-rate proxy' : 'Direct matured awards') + '</div></div>' +
+                '<div class="data-card"><div class="text-xs font-bold text-[#46636C]">IMPLIED REALIZATION</div><div class="text-2xl font-extrabold font-mono-slug text-[#2B7A5B] mt-1">' + ((sumAwarded / sumPosted) * 100).toFixed(1) + '%</div><div class="text-xs text-[#46636C] mt-1">Weighted across scope</div></div>' +
+                '<div class="data-card"><div class="text-xs font-bold text-[#46636C]">HIGH-TICKET ($500+)</div><div class="text-2xl font-extrabold font-mono-slug mt-1">' + (hasUpwork ? '24.6%' : '11.4%') + '</div><div class="text-xs text-[#46636C] mt-1">Share of monthly briefs</div></div>' +
+              '</div>' +
+            '</section>' +
+
+            '<section class="wf-zone">' +
+              '<div class="wf-zone-header">' +
+                '<div><h2 class="wf-zone-title">6-Month Posted Estimated GMV Comparison</h2><p class="wf-zone-sub">Monthly USD posted budget midpoints grouped by platform</p></div>' +
+              '</div>' +
+              (hasUpwork ? '<div class="partial-warn-banner"><i data-lucide="info" class="w-4 h-4"></i><div><strong>Upwork Proxy Note:</strong> Upwork Posted GMV is exact from public budget ranges, while Awarded GMV is estimated using client hire-rate proxies because Upwork hides final award events.</div></div>' : '') +
+              '<div class="chart-surface"><div id="chart-econ-gmv"></div></div>' +
+            '</section>' +
+
+            '<section class="wf-zone">' +
+              '<div class="wf-zone-header">' +
+                '<div><h2 class="wf-zone-title">Longitudinal Budget Tier Migration (100% Stacked)</h2><p class="wf-zone-sub">' + (multi ? 'Small Multiples Grid — one synchronized 100% stacked area chart per selected platform so shares remain accurate' : 'Share of monthly postings across budget brackets') + '</p></div>' +
+                (multi ? '<span class="badge badge-accent">Small Multiples (' + selected.length + ')</span>' : '') +
+              '</div>' +
+              '<div class="' + gridCls(selected.length, 'chart') + '">' +
+                selected.map(function (p) {
+                  return '<div class="chart-surface"><div class="flex items-center justify-between mb-2">' + renderPlatformBadge(p.id) + '<span class="text-xs font-mono-slug text-[#46636C]">100% Share</span></div><div id="chart-econ-mig-' + p.id + '"></div></div>';
+                }).join('') +
+              '</div>' +
+            '</section>' +
+
+            '<section class="wf-zone">' +
+              '<div class="wf-zone-header">' +
+                '<div><h2 class="wf-zone-title">Cross-Platform Fair Price &amp; Daily Rate Estimator</h2><p class="wf-zone-sub">Compare historical daily rate benchmarks side-by-side across selected platforms</p></div>' +
+              '</div>' +
+              '<div class="data-card flex flex-wrap items-center gap-4">' +
+                '<div class="min-w-[200px]"><label class="block text-xs font-bold text-[#46636C] mb-1">Primary Skill</label><select id="econ-skill-select" class="input-calm w-full">' +
+                  Object.keys(ECON_ESTIMATOR_MAP).map(function (sk) { return '<option value="' + esc(sk) + '"' + (state.econSkill === sk ? ' selected' : '') + '>' + esc(sk) + '</option>'; }).join('') +
+                '</select></div>' +
+                '<div class="flex-1 min-w-[240px]">' +
+                  '<div class="flex items-center justify-between mb-2"><span class="text-xs font-bold text-[#46636C]">Delivery Window</span><strong id="econ-days-label" class="font-mono-slug text-xs font-extrabold text-[#1C6B7C] bg-[#EAF1F3] px-2 py-0.5 rounded-md">' + days + ' days</strong></div>' +
+                  '<div id="econ-days-slider" class="calm-slider-host px-1"></div>' +
+                '</div>' +
+              '</div>' +
+              '<div id="econ-estimator-grid" class="' + gridCols + '">' +
+                selected.map(function (p) {
+                  const r = rates[p.id] || 40;
+                  const mid = Math.round(r * days);
+                  return (
+                    '<div class="data-card">' +
+                      '<div class="flex items-center justify-between mb-3">' + renderPlatformBadge(p.id) + '<span class="font-mono-slug text-xs font-bold text-[#2B7A5B]">$' + r + '/day</span></div>' +
+                      '<div class="text-2xl font-extrabold font-mono-slug text-[#16323B]">$' + mid.toLocaleString() + '</div>' +
+                      '<div class="text-xs text-[#46636C] mt-1">Fair Band: <strong class="font-mono-slug">$' + Math.round(mid * 0.8) + '–$' + Math.round(mid * 1.25) + '</strong></div>' +
+                    '</div>'
+                  );
+                }).join('') +
+              '</div>' +
+            '</section>' +
+
+            (state.selectedPlatforms.indexOf('upwork') !== -1
+              ? '<section class="wf-zone wf-zone-exclusive" style="--excl-color:#14A800;">' +
+                  '<div class="wf-zone-header">' +
+                    '<div>' +
+                      '<div class="flex flex-wrap items-center gap-2 mb-1">' +
+                        renderPlatformBadge('upwork') +
+                        renderShinyBadge('Upwork Exclusive · Extended Spend & Connects Data', '#14A800') +
+                      '</div>' +
+                      '<h2 class="wf-zone-title">Verified Client Lifetime Spend &amp; Connects Cost ROI</h2>' +
+                      '<p class="wf-zone-sub">Independent chart unlocked because Upwork uniquely exposes historical client dollar spend &amp; bid Connects cost (unavailable on Mostaql/Nafezly)</p>' +
+                    '</div>' +
+                    '<span class="badge badge-ok font-mono-slug">$100k+ Clients = 4.6x Budget</span>' +
+                  '</div>' +
+                  '<div class="chart-surface"><div id="chart-excl-upwork-connects"></div></div>' +
+                '</section>'
+              : '') +
+          '</div>'
+        );
+      }
+
+      function initEconomicsCharts() {
+        const selected = getSelectedPlatforms();
+        const months = ['Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov'];
+        const gmvSeriesMap = {
+          mostaql: [128, 137, 132, 144, 149, 155],
+          nafezly: [56, 60, 58, 63, 66, 68],
+          upwork:  [430, 455, 448, 478, 496, 520]
+        };
+
+        const b1 = baseChartOpts(310);
+        mountChart('#chart-econ-gmv', {
+          chart: Object.assign({}, b1.chart, { type: 'bar' }),
+          grid: b1.grid, dataLabels: b1.dataLabels, legend: b1.legend, tooltip: b1.tooltip,
+          colors: selected.map(function (p) { return p.color; }),
+          plotOptions: { bar: { columnWidth: '58%', borderRadius: 5 } },
+          series: selected.map(function (p) { return { name: p.label + ' Posted ($k)', data: gmvSeriesMap[p.id] }; }),
+          xaxis: { categories: months },
+          yaxis: { labels: { formatter: function (v) { return '$' + v + 'k'; } } }
+        });
+
+        const migMap = {
+          mostaql: [[34,33,31,30,29,27], [27,26,26,25,25,24], [20,21,21,22,22,23], [19,20,22,23,24,26]],
+          nafezly: [[42,41,40,39,38,37], [28,28,27,27,26,26], [19,19,20,20,21,21], [11,12,13,14,15,16]],
+          upwork:  [[14,13,13,12,12,11], [20,19,19,18,18,17], [30,30,29,30,29,29], [36,38,39,40,41,43]]
+        };
+        selected.forEach(function (p) {
+          const b = baseChartOpts(240);
+          const d = migMap[p.id];
+          mountChart('#chart-econ-mig-' + p.id, {
+            chart: Object.assign({}, b.chart, { type: 'area', stacked: true, stackType: '100%' }),
+            grid: b.grid, dataLabels: b.dataLabels, legend: { position: 'bottom', fontSize: '11px' }, tooltip: b.tooltip,
+            colors: ['#C5D9DF', '#86B8C6', '#1C6B7C', '#15333E'],
+            stroke: { curve: 'smooth', width: 1.5 },
+            series: [
+              { name: '<$50', data: d[0] },
+              { name: '$50–100', data: d[1] },
+              { name: '$100–250', data: d[2] },
+              { name: '$250+', data: d[3] }
+            ],
+            xaxis: { categories: months },
+            yaxis: { labels: { formatter: function (v) { return Math.round(v) + '%'; } } }
+          });
+        });
+
+        if (state.selectedPlatforms.indexOf('upwork') !== -1) {
+          const bu = baseChartOpts(280);
+          mountChart('#chart-excl-upwork-connects', {
+            chart: Object.assign({}, bu.chart, { type: 'line' }),
+            grid: bu.grid, dataLabels: bu.dataLabels, legend: bu.legend, tooltip: bu.tooltip,
+            colors: ['#14A800', '#15333E'],
+            stroke: { width: [0, 3], curve: 'smooth' },
+            plotOptions: { bar: { columnWidth: '48%', borderRadius: 5 } },
+            series: [
+              { name: 'Median Posted Budget ($)', type: 'column', data: [240, 580, 1240, 2450, 4200] },
+              { name: 'Avg Connects Required to Bid', type: 'line', data: [6, 8, 12, 16, 16] }
+            ],
+            xaxis: { categories: ['$0 Spent (New)', '$1–$1k Spent', '$1k–$10k', '$10k–$100k', '$100k+ Enterprise'] },
+            yaxis: [
+              { seriesName: 'Median Posted Budget ($)', title: { text: 'Median Budget ($)' }, labels: { formatter: function (v) { return '$' + v; } } },
+              { seriesName: 'Avg Connects Required to Bid', opposite: true, min: 0, max: 24, title: { text: 'Connects Cost' }, labels: { formatter: function (v) { return v + ' C'; } } }
+            ]
+          });
+        }
+
+        function patchEconEstimatorDom() {
+          const days = Math.max(3, Math.min(45, Number(state.econDays) || 14));
+          const rates = ECON_ESTIMATOR_MAP[state.econSkill] || ECON_ESTIMATOR_MAP['.NET / Blazor'];
+          const lbl = document.getElementById('econ-days-label');
+          if (lbl) lbl.textContent = days + ' days';
+          const grid = document.getElementById('econ-estimator-grid');
+          if (grid) {
+            grid.innerHTML = selected.map(function (p) {
+              const r = rates[p.id] || 40;
+              const mid = Math.round(r * days);
+              return (
+                '<div class="data-card">' +
+                  '<div class="flex items-center justify-between mb-3">' + renderPlatformBadge(p.id) + '<span class="font-mono-slug text-xs font-bold text-[#2B7A5B]">$' + r + '/day</span></div>' +
+                  '<div class="text-2xl font-extrabold font-mono-slug text-[#16323B]">$' + mid.toLocaleString() + '</div>' +
+                  '<div class="text-xs text-[#46636C] mt-1">Fair Band: <strong class="font-mono-slug">$' + Math.round(mid * 0.8) + '–$' + Math.round(mid * 1.25) + '</strong></div>' +
+                '</div>'
+              );
+            }).join('');
+          }
+        }
+
+        const sel = document.getElementById('econ-skill-select');
+        if (sel) sel.addEventListener('change', function (e) { state.econSkill = e.target.value; patchEconEstimatorDom(); });
+        mountProSlider('#econ-days-slider', {
+          min: 3, max: 45, step: 1, value: state.econDays, accent: '#1C6B7C',
+          onInput: function (val) { state.econDays = val; patchEconEstimatorDom(); }
+        });
+      }
+
+
+    window.ADMIN_ROUTE_PATH = '/admin/economics';
+    PAGE_HANDLERS['/admin/economics'] = { render: renderEconomicsPage, init: initEconomicsCharts };
+    adminInit();
+  </script>
+</body>
+</html>

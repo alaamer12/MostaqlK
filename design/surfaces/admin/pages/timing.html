@@ -1,0 +1,167 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Timing & Heatmaps — MostaqlK Multi-Platform Admin (v3.5)</title>
+
+  <!-- Fonts: Plus Jakarta Sans (UI), JetBrains Mono (Metrics/Slugs/JSON), IBM Plex Sans Arabic (Bidi/Arabic) -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link
+    href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@500;600;700&family=JetBrains+Mono:wght@500;600&family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap"
+    rel="stylesheet"
+  />
+
+  <!-- Core Libraries -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdn.jsdelivr.net/npm/apexcharts@3.54.0/dist/apexcharts.min.js"></script>
+  <script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/nouislider@15.8.1/dist/nouislider.min.css" />
+  <script src="https://cdn.jsdelivr.net/npm/nouislider@15.8.1/dist/nouislider.min.js"></script>
+
+  <link rel="stylesheet" href="assets/admin.css" />
+</head>
+<body>
+  <script src="assets/admin-core.js"></script>
+  <script>
+      /* =======================================================================
+         ROUTE 7: /admin/timing (SMART N-PLATFORM HEATMAP MODES)
+         ======================================================================= */
+      function renderTimingPage() {
+        const selected = getSelectedPlatforms();
+        const multi = isMultiMode();
+        const densityCap = state.timingLayer === 'density' ? splitByCapability('bidVelocity') : { supported: selected, unsupported: [] };
+        const activePlats = densityCap.supported;
+        const gridCols = gridCls(activePlats.length, 'chart');
+
+        return (
+          '<div class="page-stack">' +
+            '<section class="wf-zone">' +
+              '<div class="wf-zone-header">' +
+                '<div><h2 class="wf-zone-title">Timezone, Metric &amp; N-Platform Comparison Controls</h2><p class="wf-zone-sub">Switch between synchronized Small Multiples Heatmaps or a unified 24h Peak Curve Overlay</p></div>' +
+                '<span class="badge badge-accent font-mono-slug">' + esc(state.timingTz) + '</span>' +
+              '</div>' +
+              '<div class="flex flex-wrap items-center justify-between gap-3">' +
+                '<div class="flex flex-wrap items-center gap-1.5">' +
+                  ['Africa/Cairo', 'Asia/Riyadh', 'UTC'].map(function (tz) {
+                    return '<button type="button" class="btn-soft tz-btn ' + (state.timingTz === tz ? 'is-active' : '') + '" data-tz="' + tz + '">' + tz + '</button>';
+                  }).join('') +
+                '</div>' +
+                '<div class="flex flex-wrap items-center gap-1.5">' +
+                  '<button type="button" class="btn-soft layer-btn ' + (state.timingLayer === 'volume' ? 'is-active' : '') + '" data-layer="volume">Posting Volume</button>' +
+                  '<button type="button" class="btn-soft layer-btn ' + (state.timingLayer === 'budget' ? 'is-active' : '') + '" data-layer="budget">Median Budget ($)</button>' +
+                  '<button type="button" class="btn-soft layer-btn ' + (state.timingLayer === 'density' ? 'is-active' : '') + '" data-layer="density">Bidder Density</button>' +
+                '</div>' +
+                (multi
+                  ? '<div class="flex items-center gap-1.5">' +
+                      '<button type="button" class="btn-soft tm-mode-btn ' + (state.timingCompareView === 'multiples' ? 'is-active' : '') + '" data-mode="multiples">Small Multiples Grid</button>' +
+                      '<button type="button" class="btn-soft tm-mode-btn ' + (state.timingCompareView === 'overlay' ? 'is-active' : '') + '" data-mode="overlay">24h Peak Curve Overlay</button>' +
+                    '</div>'
+                  : '') +
+              '</div>' +
+            '</section>' +
+
+            '<section class="wf-zone">' +
+              '<div class="wf-zone-header"><div><h2 class="wf-zone-title">' + (multi && state.timingCompareView === 'overlay' ? '24-Hour Peak Curve Overlay (7-Day Average)' : 'Weekly 24×7 Activity Heatmap') + '</h2><p class="wf-zone-sub">Synchronized color scale across platforms</p></div></div>' +
+              (activePlats.length === 0
+                ? renderUnsupportedCard(densityCap.unsupported, 'bidVelocity', 'Bidder Density Heatmap')
+                : renderPartialWarning(densityCap.unsupported, 'bidVelocity') +
+                  (multi && state.timingCompareView === 'overlay'
+                    ? '<div class="chart-surface"><div id="chart-timing-overlay"></div></div>'
+                    : '<div class="' + gridCols + '">' +
+                        activePlats.map(function (p) {
+                          return '<div class="chart-surface"><div class="flex items-center justify-between mb-2">' + renderPlatformBadge(p.id) + '<span class="text-xs font-mono-slug text-[#46636C]">24×7</span></div><div id="chart-timing-hm-' + p.id + '"></div></div>';
+                        }).join('') +
+                      '</div>')) +
+            '</section>' +
+
+            '<section class="wf-zone">' +
+              '<div class="wf-zone-header"><div><h2 class="wf-zone-title">Payday Cycle Effect (Days 1–5 vs. Month-End)</h2><p class="wf-zone-sub">Average daily postings across billing periods by platform</p></div></div>' +
+              '<div class="chart-surface"><div id="chart-timing-payday"></div></div>' +
+            '</section>' +
+          '</div>'
+        );
+      }
+
+      function initTimingCharts() {
+        const selected = getSelectedPlatforms();
+        const multi = isMultiMode();
+        const activePlats = state.timingLayer === 'density' ? splitByCapability('bidVelocity').supported : selected;
+        const tzShift = state.timingTz === 'Asia/Riyadh' ? 1 : (state.timingTz === 'UTC' ? -2 : 0);
+        const days = ['Fri', 'Thu', 'Wed', 'Tue', 'Mon', 'Sun', 'Sat'];
+        const multMap = { mostaql: 1.0, nafezly: 0.65, upwork: 1.85 };
+
+        if (activePlats.length > 0) {
+          if (multi && state.timingCompareView === 'overlay') {
+            const hours = Array.from({ length: 24 }, function (_, h) { return (h < 10 ? '0' + h : '' + h) + 'h'; });
+            const b = baseChartOpts(320);
+            mountChart('#chart-timing-overlay', {
+              chart: Object.assign({}, b.chart, { type: 'line' }),
+              grid: b.grid, dataLabels: b.dataLabels, legend: b.legend, tooltip: b.tooltip,
+              colors: activePlats.map(function (p) { return p.color; }),
+              stroke: { curve: 'smooth', width: 3 },
+              series: activePlats.map(function (p, idx) {
+                const peakOffset = p.id === 'upwork' ? 14 : 9;
+                return {
+                  name: p.label,
+                  data: hours.map(function (_, h) {
+                    const adj = (h - tzShift + 24) % 24;
+                    const wave = Math.sin(((adj - peakOffset) / 24) * Math.PI * 2);
+                    return Math.max(2, Math.round((8 + wave * 5) * multMap[p.id] + idx));
+                  })
+                };
+              }),
+              xaxis: { categories: hours },
+              yaxis: { title: { text: state.timingLayer === 'budget' ? 'Median Budget ($)' : 'Avg Hourly Activity' } }
+            });
+          } else {
+            activePlats.forEach(function (p) {
+              const peakOffset = p.id === 'upwork' ? 14 : 7;
+              const series = days.map(function (day, dIdx) {
+                const row = [];
+                for (let h = 0; h < 24; h += 2) {
+                  const adj = (h - tzShift + 24) % 24;
+                  const wave = Math.sin(((adj - peakOffset) / 24) * Math.PI * 2);
+                  const val = Math.max(1, Math.round((7 + wave * 4.5 + ((dIdx + h) % 3)) * multMap[p.id]));
+                  row.push({ x: (h < 10 ? '0' + h : '' + h) + 'h', y: val });
+                }
+                return { name: day, data: row };
+              });
+              const b = baseChartOpts(260);
+              mountChart('#chart-timing-hm-' + p.id, {
+                chart: Object.assign({}, b.chart, { type: 'heatmap' }),
+                grid: b.grid, dataLabels: { enabled: false }, legend: { show: false }, tooltip: b.tooltip,
+                colors: [p.color],
+                plotOptions: { heatmap: { radius: 3, shadeIntensity: 0.55 } },
+                series: series,
+                xaxis: { labels: { style: { fontSize: '10px', colors: '#46636C' } } }
+              });
+            });
+          }
+        }
+
+        const paydayMap = { mostaql: [138, 119, 104], nafezly: [78, 66, 58], upwork: [345, 308, 282] };
+        const bp = baseChartOpts(280);
+        mountChart('#chart-timing-payday', {
+          chart: Object.assign({}, bp.chart, { type: 'bar' }),
+          grid: bp.grid, dataLabels: bp.dataLabels, legend: bp.legend, tooltip: bp.tooltip,
+          colors: selected.map(function (p) { return p.color; }),
+          plotOptions: { bar: { columnWidth: '54%', borderRadius: 5 } },
+          series: selected.map(function (p) { return { name: p.label + ' Avg/Day', data: paydayMap[p.id] }; }),
+          xaxis: { categories: ['Days 1–5 (Payday)', 'Days 6–21 (Mid-Month)', 'Days 22–30 (Month-End)'] }
+        });
+
+        document.querySelectorAll('.tz-btn').forEach(function (b) { b.addEventListener('click', function () { state.timingTz = b.dataset.tz; renderPage(); }); });
+        document.querySelectorAll('.layer-btn').forEach(function (b) { b.addEventListener('click', function () { state.timingLayer = b.dataset.layer; renderPage(); }); });
+        document.querySelectorAll('.tm-mode-btn').forEach(function (b) { b.addEventListener('click', function () { state.timingCompareView = b.dataset.mode; renderPage(); }); });
+        bindIncludeSupportedButtons();
+      }
+
+
+    window.ADMIN_ROUTE_PATH = '/admin/timing';
+    PAGE_HANDLERS['/admin/timing'] = { render: renderTimingPage, init: initTimingCharts };
+    adminInit();
+  </script>
+</body>
+</html>

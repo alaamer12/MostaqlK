@@ -1,0 +1,122 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl" data-source="mostaql">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#ffffff" />
+  <link rel="icon" href="data:," />
+  <title>Mostaqlk — المزيد (v4)</title>
+
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Tajawal:wght@400;500;700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css" />
+
+  <script src="https://unpkg.com/lucide@latest/dist/umd/lucide.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@panzoom/panzoom@4.5.1/dist/panzoom.min.js"></script>
+
+  <script>
+    (function () {
+      try {
+        var q = new URLSearchParams(location.search);
+        var t = q.get('theme');
+        var stored = localStorage.getItem('mostaqlk-theme');
+        var sys = window.matchMedia('(prefers-color-scheme: dark)').matches;
+        var dark = (t === 'dark' || t === 'light') ? t === 'dark' : (stored ? stored === 'dark' : sys);
+        if (dark) document.documentElement.classList.add('dark');
+        var valid = ['mostaql', 'nafezly', 'upwork', 'harifa'];
+        var s = q.get('source');
+        var storedSrc = localStorage.getItem('mostaqlk-source');
+        var src = valid.indexOf(s) !== -1 ? s : (valid.indexOf(storedSrc) !== -1 ? storedSrc : 'mostaql');
+        document.documentElement.setAttribute('data-source', src);
+        var meta = document.querySelector('meta[name="theme-color"]');
+        if (meta) meta.setAttribute('content', dark ? '#1e293b' : '#ffffff');
+      } catch (e) {}
+    })();
+  </script>
+
+  <link rel="stylesheet" href="../assets/states.css" />
+  <link rel="stylesheet" href="../assets/feedback.css" />
+  <link rel="stylesheet" href="../assets/device-studio.css" />
+  <link rel="stylesheet" href="../assets/v4.css" />
+</head>
+<body>
+
+<div id="app-root" data-pf-host class="panzoom-exclude">
+  <div class="app" id="app-shell">
+    <div id="v4-top"></div>
+
+    <div class="views-wrap">
+      <section class="tab-view active" id="view-more" aria-label="المزيد والإعدادات">
+        <div class="form-pad">
+          <div class="section-heading"><span>إعدادات الفحص والتنبيهات</span></div>
+          <div class="settings-group">
+            <div class="settings-row">
+              <span>وتيرة الفحص</span>
+              <div class="seg-group" id="interval-seg">
+                <button class="seg-btn" data-sec="15" onclick="V4.setIntervalOpt(15)">15ث</button>
+                <button class="seg-btn" data-sec="30" onclick="V4.setIntervalOpt(30)">30ث</button>
+                <button class="seg-btn" data-sec="60" onclick="V4.setIntervalOpt(60)">60ث</button>
+              </div>
+            </div>
+            <div class="settings-row">
+              <span>التنبيهات الفورية</span>
+              <button class="switch" id="sw-alerts" role="switch" aria-checked="true" onclick="V4.toggleSwitch(this, 'تم تحديث إعدادات التنبيهات')"></button>
+            </div>
+            <div class="settings-row">
+              <span>إظهار مؤشر الفوز (Score)</span>
+              <button class="switch" id="sw-score" role="switch" aria-checked="true" onclick="V4.toggleScoreVisibility(this)"></button>
+            </div>
+          </div>
+
+          <div class="section-heading"><span>المنصات والمظهر</span></div>
+          <div class="settings-group">
+            <div class="settings-row clickable" id="sources-row">
+              <span>المنصات المتصلة</span>
+              <span style="display: inline-flex; align-items: center; gap: 6px; color: var(--brand-ink); font-size: 12.5px;">
+                <span id="sources-count">4 منصات</span>
+                <i class="fa-solid fa-chevron-left" style="font-size: 11px; color: var(--ink-3);"></i>
+              </span>
+            </div>
+            <div class="settings-row">
+              <span>الوضع الداكن</span>
+              <button class="switch" id="sw-dark" role="switch" aria-checked="false" onclick="V4.toggleTheme(this)"></button>
+            </div>
+          </div>
+
+          <!-- Compact About Card -->
+          <div class="v4-card" style="padding: 14px; display: flex; align-items: center; justify-content: space-between;">
+            <div style="display: flex; align-items: center; gap: 10px;">
+              <div style="width: 36px; height: 36px; border-radius: 10px; background: var(--brand); color: var(--brand-on); display: flex; align-items: center; justify-content: center; font-weight: 800; font-size: 16px;">M</div>
+              <div>
+                <div style="font-size: 13.5px; font-weight: 800; color: var(--ink-1);">Mostaqlk v4.0</div>
+                <div style="font-size: 11.5px; color: var(--ink-3);">إصدار الهاتف · Source-Morph Architecture</div>
+              </div>
+            </div>
+            <span class="skill-chip">مستقر</span>
+          </div>
+        </div>
+      </section>
+    </div>
+
+    <div id="v4-bottom"></div>
+  </div>
+</div>
+
+<script src="../assets/device-studio.js"></script>
+<script src="../assets/states.js"></script>
+<script src="../assets/feedback.js"></script>
+<script src="../assets/v4-shell.js"></script>
+<script data-purpose="v4-more-view">
+  function renderMore() {
+    // Interval segmented control syncs via V4.updateChrome (#interval-seg).
+    // The dark-mode row status text is synced by V4's syncThemeUI.
+  }
+
+  V4.mount('more', { viewRender: renderMore, onDataChange: function () {} });
+  document.getElementById('sources-row').addEventListener('click', function () { V4.openSheet('sources-sheet'); });
+
+  if (window.lucide && lucide.createIcons) lucide.createIcons();
+</script>
+</body>
+</html>

@@ -1,6 +1,6 @@
 # Desktop Product Scope (`Windows MAUI`)
 
-> Target user experience for the Windows desktop watcher (`1.0.4.dev123` on `canary`, `1.0.3` on `main`).
+> Target user experience for the Windows desktop watcher (versions & channels: [`../../../releases.md`](../../../releases.md)).
 > Related specs: [`../../../features/multi-source-monitoring.md`](../../../features/multi-source-monitoring.md) · [`../../../features/personalization-and-competitor-analysis.md`](../../../features/personalization-and-competitor-analysis.md).
 
 ## Target User & Workflow

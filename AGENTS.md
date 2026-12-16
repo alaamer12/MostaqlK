@@ -273,7 +273,7 @@ Visual prototypes across all four surfaces live in the unified **Interactive Des
 | [`design/index.html`](design/index.html) | interactive launcher | Unified RTL multi-surface gallery (`?surface=desktop\|mobile\|admin\|web`, `?source=`, `?theme=`, `?channel=`) |
 | [`design/surfaces/desktop/`](design/surfaces/desktop/index.md) | `apps/maui` Desktop | `projects.html` (v4 D41 + pills), `project-details.html`, `settings.html`, `settings-shapes.html`, `profile.html`, `bidders.html`, `performer-profile.html`, `onboarding.html`, `about.html` |
 | [`design/surfaces/mobile/`](design/surfaces/mobile/index.md) | `apps/maui` Mobile | Interactive `app.html` (v4 touch shell) + `360×735@3x` parity baselines (`dashboard.html`, `projects.html`, `search.html`, `more.html`) |
-| [`design/surfaces/admin/`](design/surfaces/admin/index.md) | `apps/admin` Blazor | `admin.html` (Calm Sea Admin v3.5 prototype) + live 5-tier capability/route reconciliation |
+| [`design/surfaces/admin/`](design/surfaces/admin/index.md) | `apps/admin` Blazor | `pages/` playfile surface (13 route files + `index.html` dossier + shared `assets/`) — Calm Sea Admin v3.5 prototype + live 5-tier capability/route reconciliation |
 | [`design/surfaces/web/`](design/surfaces/web/index.md) | `apps/web` Astro SSR | Brand token integration & links to live Astro SSR templates |
 | [`design/shared/`](design/shared/index.md) | shared studio kit | Canonical `css/tokens.css`, `css/states.css`, and `js/studio-controls.js` |
 | [`design/brand/`](design/brand/index.md) | shared assets | Brand source banners (`mostaql-banner-source.png`, `nafezly-banner-source.png`) |

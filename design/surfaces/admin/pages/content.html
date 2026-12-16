@@ -1,0 +1,110 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Content & Briefs — MostaqlK Multi-Platform Admin (v3.5)</title>
+
+  <!-- Fonts: Plus Jakarta Sans (UI), JetBrains Mono (Metrics/Slugs/JSON), IBM Plex Sans Arabic (Bidi/Arabic) -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link
+    href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@500;600;700&family=JetBrains+Mono:wght@500;600&family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap"
+    rel="stylesheet"
+  />
+
+  <!-- Core Libraries -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdn.jsdelivr.net/npm/apexcharts@3.54.0/dist/apexcharts.min.js"></script>
+  <script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/nouislider@15.8.1/dist/nouislider.min.css" />
+  <script src="https://cdn.jsdelivr.net/npm/nouislider@15.8.1/dist/nouislider.min.js"></script>
+
+  <link rel="stylesheet" href="assets/admin.css" />
+</head>
+<body>
+  <script src="assets/admin-core.js"></script>
+  <script>
+      /* =======================================================================
+         ROUTE 8: /admin/content
+         ======================================================================= */
+      function renderContentPage() {
+        const attCap = splitByCapability('attachments');
+        const cats = ['All', 'Urgency', 'Retention', 'Entity', 'Red Flags'];
+        const rows = CONTENT_KEYWORDS.filter(function (k) {
+          const okPlat = state.selectedPlatforms.indexOf(k.platform) !== -1;
+          const okCat = state.contentCategory === 'All' || k.category === state.contentCategory;
+          return okPlat && okCat;
+        });
+
+        return (
+          '<div class="page-stack">' +
+            '<section class="wf-zone">' +
+              '<div class="wf-zone-header"><div><h2 class="wf-zone-title">Attachment Conversion Lift</h2><p class="wf-zone-sub">Matured Fill Rate % across PDF/Figma/DOCX attachments vs. Text-Only briefs</p></div></div>' +
+              (attCap.supported.length === 0
+                ? renderUnsupportedCard(attCap.unsupported, 'attachments', 'Attachment Conversion Lift')
+                : renderPartialWarning(attCap.unsupported, 'attachments') + '<div class="chart-surface"><div id="chart-content-attach"></div></div>') +
+            '</section>' +
+
+            '<section class="wf-zone">' +
+              '<div class="wf-zone-header"><div><h2 class="wf-zone-title">Description Length &amp; Bilingual Technical Premium</h2><p class="wf-zone-sub">Median budget ($) by brief length across selected platforms</p></div></div>' +
+              '<div class="chart-surface"><div id="chart-content-length"></div></div>' +
+            '</section>' +
+
+            '<section class="wf-zone">' +
+              '<div class="wf-zone-header">' +
+                '<div><h2 class="wf-zone-title">Intent &amp; Red-Flag Keyword Mining</h2><p class="wf-zone-sub">Extracted phrasing signals filtered by selected platforms</p></div>' +
+                '<div class="flex flex-wrap gap-1.5">' +
+                  cats.map(function (c) { return '<button type="button" class="btn-soft kw-cat-btn ' + (state.contentCategory === c ? 'is-active' : '') + '" data-cat="' + c + '">' + c + '</button>'; }).join('') +
+                '</div>' +
+              '</div>' +
+              '<div class="table-wrap"><table class="calm-table"><thead><tr><th>Platform</th><th>Signal Phrase</th><th>Category</th><th>N</th><th>Fill Rate %</th><th>Median Budget</th><th>Signal</th></tr></thead><tbody>' +
+                rows.map(function (k) {
+                  const cls = k.category === 'Red Flags' ? 'badge-danger' : 'badge-ok';
+                  return '<tr><td>' + renderPlatformBadge(k.platform) + '</td><td class="font-arabic font-bold" dir="auto">' + esc(k.phrase) + '</td><td><span class="badge badge-neutral">' + k.category + '</span></td><td class="font-mono-slug">' + k.n + '</td><td class="font-mono-slug">' + (k.fill === null ? '<span class="badge badge-warn">N/A</span>' : k.fill + '%') + '</td><td class="font-mono-slug font-bold">$' + k.budget + '</td><td><span class="badge ' + cls + '">' + esc(k.signal) + '</span></td></tr>';
+                }).join('') +
+              '</tbody></table></div>' +
+            '</section>' +
+          '</div>'
+        );
+      }
+
+      function initContentCharts() {
+        const attSup = splitByCapability('attachments').supported;
+        if (attSup.length > 0) {
+          const b1 = baseChartOpts(280);
+          mountChart('#chart-content-attach', {
+            chart: Object.assign({}, b1.chart, { type: 'bar' }),
+            grid: b1.grid, dataLabels: b1.dataLabels, legend: b1.legend, tooltip: b1.tooltip,
+            colors: attSup.map(function (p) { return p.color; }),
+            plotOptions: { bar: { columnWidth: '48%', borderRadius: 5 } },
+            series: attSup.map(function (p) { return { name: p.label + ' Fill Rate (%)', data: [58.4, 54.2, 50.8, 48.1, 39.0] }; }),
+            xaxis: { categories: ['PDF / Specs', 'Figma / Design', 'DOCX Brief', 'XLSX / Data', 'Text-Only'] },
+            yaxis: { max: 70, labels: { formatter: function (v) { return v + '%'; } } }
+          });
+        }
+
+        const selected = getSelectedPlatforms();
+        const lenMap = { mostaql: [120, 240, 410, 490], nafezly: [85, 180, 310, 360], upwork: [290, 620, 1150, 1480] };
+        const b2 = baseChartOpts(290);
+        mountChart('#chart-content-length', {
+          chart: Object.assign({}, b2.chart, { type: 'bar' }),
+          grid: b2.grid, dataLabels: b2.dataLabels, legend: b2.legend, tooltip: b2.tooltip,
+          colors: selected.map(function (p) { return p.color; }),
+          plotOptions: { bar: { columnWidth: '54%', borderRadius: 5 } },
+          series: selected.map(function (p) { return { name: p.label + ' Median ($)', data: lenMap[p.id] }; }),
+          xaxis: { categories: ['< 30 Words', '30–100 Words', '100–300 Words', '300+ Words'] },
+          yaxis: { labels: { formatter: function (v) { return '$' + v; } } }
+        });
+
+        document.querySelectorAll('.kw-cat-btn').forEach(function (b) { b.addEventListener('click', function () { state.contentCategory = b.dataset.cat; renderPage(); }); });
+        bindIncludeSupportedButtons();
+      }
+
+
+    window.ADMIN_ROUTE_PATH = '/admin/content';
+    PAGE_HANDLERS['/admin/content'] = { render: renderContentPage, init: initContentCharts };
+    adminInit();
+  </script>
+</body>
+</html>

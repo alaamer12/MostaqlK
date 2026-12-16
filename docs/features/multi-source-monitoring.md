@@ -18,4 +18,4 @@ Each monitored marketplace is a full identity rather than a filter tab:
 
 ## 3. Chrome Geometry Note
 
-Earlier v3 builds placed the 64px `SourceRail` at physical-left; v4 Decision `D41` moved the rail to physical-right (RTL reading-start) and the `PipelineRadar` panel to physical-left in `MainWindowWindowsLayout` and sibling desktop layouts (`canary`).
+v4 Decision `D41` moved the 64px `SourceRail` to physical-right (RTL reading-start) and the `PipelineRadar` panel to physical-left across desktop layouts (`canary`); the full geometry contract lives in [`../steering/perception/desktop/desktop-product.md`](../steering/perception/desktop/desktop-product.md).

@@ -1,0 +1,190 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Lifecycle & Velocity — MostaqlK Multi-Platform Admin (v3.5)</title>
+
+  <!-- Fonts: Plus Jakarta Sans (UI), JetBrains Mono (Metrics/Slugs/JSON), IBM Plex Sans Arabic (Bidi/Arabic) -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link
+    href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@500;600;700&family=JetBrains+Mono:wght@500;600&family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap"
+    rel="stylesheet"
+  />
+
+  <!-- Core Libraries -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdn.jsdelivr.net/npm/apexcharts@3.54.0/dist/apexcharts.min.js"></script>
+  <script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/nouislider@15.8.1/dist/nouislider.min.css" />
+  <script src="https://cdn.jsdelivr.net/npm/nouislider@15.8.1/dist/nouislider.min.js"></script>
+
+  <link rel="stylesheet" href="assets/admin.css" />
+</head>
+<body>
+  <script src="assets/admin-core.js"></script>
+  <script>
+      /* =======================================================================
+         ROUTE 2: /admin/lifecycle
+         ======================================================================= */
+      function renderLifecyclePage() {
+        const tiers = ['All Tiers', '$25–50', '$50–100', '$100–250', '$250–500', '$500+'];
+        const awardCap = splitByCapability('awardOutcomes');
+        const velCap = splitByCapability('bidVelocity');
+
+        const rows = [
+          { platform: 'mostaql', tier: '$25–50', med: '2.1h', p75: '6.4h', golden: '15 min', autoClose: '46.2%' },
+          { platform: 'mostaql', tier: '$100–250', med: '8.8h', p75: '26.5h', golden: '2 hrs', autoClose: '38.9%' },
+          { platform: 'mostaql', tier: '$500+', med: '31.4h', p75: '74.2h', golden: '18 hrs', autoClose: '29.8%' },
+          { platform: 'nafezly', tier: '$25–50', med: '3.2h', p75: '9.8h', golden: '25 min', autoClose: '49.5%' },
+          { platform: 'nafezly', tier: '$100–250', med: '11.4h', p75: '34.0h', golden: '3 hrs', autoClose: '42.1%' },
+          { platform: 'nafezly', tier: '$500+', med: '38.6h', p75: '88.5h', golden: '24 hrs', autoClose: '33.4%' }
+        ].filter(function (r) {
+          const okPlat = awardCap.supported.some(function (p) { return p.id === r.platform; });
+          const okTier = state.lifecycleTier === 'All Tiers' || r.tier === state.lifecycleTier;
+          return okPlat && okTier;
+        });
+
+        return (
+          '<div class="page-stack">' +
+            '<section class="wf-zone">' +
+              '<div class="wf-zone-header">' +
+                '<div><h2 class="wf-zone-title">Budget Tier Scope</h2><p class="wf-zone-sub">Filter survival curves and time-to-hire quantiles across supported platforms</p></div>' +
+                '<div class="flex flex-wrap gap-1.5">' +
+                  tiers.map(function (t) {
+                    return '<button type="button" class="btn-soft lc-tier-btn ' + (state.lifecycleTier === t ? 'is-active' : '') + '" data-tier="' + esc(t) + '">' + esc(t) + '</button>';
+                  }).join('') +
+                '</div>' +
+              '</div>' +
+            '</section>' +
+
+            '<section class="wf-zone">' +
+              '<div class="wf-zone-header">' +
+                '<div><h2 class="wf-zone-title">Kaplan-Meier Survival Curve (0h to 21d)</h2><p class="wf-zone-sub">Probability a project remains Open across elapsed milestones by platform</p></div>' +
+              '</div>' +
+              (awardCap.supported.length === 0
+                ? renderUnsupportedCard(awardCap.unsupported, 'awardOutcomes', 'Kaplan-Meier Survival Curve')
+                : renderPartialWarning(awardCap.unsupported, 'awardOutcomes') + '<div class="chart-surface"><div id="chart-lc-survival"></div></div>') +
+            '</section>' +
+
+            '<section class="wf-zone">' +
+              '<div class="wf-zone-header">' +
+                '<div><h2 class="wf-zone-title">Proposal Velocity &amp; Golden Window</h2><p class="wf-zone-sub">Cumulative median proposal inflow from 5 minutes to 24 hours</p></div>' +
+              '</div>' +
+              (velCap.supported.length === 0
+                ? renderUnsupportedCard(velCap.unsupported, 'bidVelocity', 'Proposal Velocity Curve')
+                : renderPartialWarning(velCap.unsupported, 'bidVelocity') + '<div class="chart-surface"><div id="chart-lc-velocity"></div></div>') +
+            '</section>' +
+
+            '<section class="wf-zone">' +
+              '<div class="wf-zone-header">' +
+                '<div><h2 class="wf-zone-title">Project Status Funnel &amp; Time-to-Hire Quantiles</h2><p class="wf-zone-sub">Grouped horizontal comparison of matured project outcomes</p></div>' +
+              '</div>' +
+              (awardCap.supported.length === 0
+                ? renderUnsupportedCard(awardCap.unsupported, 'awardOutcomes', 'Status Funnel & Quantiles')
+                : renderPartialWarning(awardCap.unsupported, 'awardOutcomes') +
+                  '<div class="chart-surface"><div id="chart-lc-funnel"></div></div>' +
+                  '<div class="table-wrap"><table class="calm-table"><thead><tr><th>Platform</th><th>Budget Tier</th><th>Median (P50)</th><th>P75</th><th>Golden Window</th><th>Auto-Closed (21d)</th></tr></thead><tbody>' +
+                  rows.map(function (r) {
+                    return '<tr><td>' + renderPlatformBadge(r.platform) + '</td><td class="font-mono-slug font-bold">' + esc(r.tier) + '</td><td class="font-mono-slug font-bold text-[#1C6B7C]">' + r.med + '</td><td class="font-mono-slug">' + r.p75 + '</td><td><span class="badge badge-warn font-mono-slug">' + r.golden + '</span></td><td><span class="badge badge-danger font-mono-slug">' + r.autoClose + '</span></td></tr>';
+                  }).join('') +
+                  '</tbody></table></div>') +
+            '</section>' +
+
+            (state.selectedPlatforms.indexOf('mostaql') !== -1
+              ? '<section class="wf-zone wf-zone-exclusive" style="--excl-color:#2386C8;">' +
+                  '<div class="wf-zone-header">' +
+                    '<div>' +
+                      '<div class="flex flex-wrap items-center gap-2 mb-1">' +
+                        renderPlatformBadge('mostaql') +
+                        renderShinyBadge('Mostaql Exclusive · Extended Lifecycle Data', '#2386C8') +
+                      '</div>' +
+                      '<h2 class="wf-zone-title">Day-21 Auto-Close &amp; Day-45 Post-Close Latent Hire Recovery</h2>' +
+                      '<p class="wf-zone-sub">Independent chart unlocked because Mostaql exposes deeper post-expiry lifecycle states that Nafezly &amp; Upwork do not track</p>' +
+                    '</div>' +
+                    '<span class="badge badge-accent font-mono-slug">+2.3pp Latent Hire Lift</span>' +
+                  '</div>' +
+                  '<div class="chart-surface"><div id="chart-excl-mostaql-latent"></div></div>' +
+                '</section>'
+              : '') +
+          '</div>'
+        );
+      }
+
+      function initLifecycleCharts() {
+        const awardSup = splitByCapability('awardOutcomes').supported;
+        const velSup = splitByCapability('bidVelocity').supported;
+
+        const survivalMap = { mostaql: [96, 79, 54, 34, 21, 14, 0], nafezly: [97, 83, 61, 41, 27, 18, 0] };
+        const velMap = { mostaql: [4, 11, 18, 25, 34, 40, 47], nafezly: [2, 6, 11, 16, 22, 27, 33] };
+        const funnelMap = { mostaql: [100, 96, 77, 42, 38, 42], nafezly: [100, 93, 68, 36, 32, 46] };
+
+        if (awardSup.length > 0) {
+          const b1 = baseChartOpts(310);
+          mountChart('#chart-lc-survival', {
+            chart: Object.assign({}, b1.chart, { type: 'line' }),
+            grid: b1.grid, dataLabels: b1.dataLabels, legend: b1.legend, tooltip: b1.tooltip,
+            stroke: { curve: 'stepline', width: 3 },
+            colors: awardSup.map(function (p) { return p.color; }),
+            series: awardSup.map(function (p) { return { name: p.label + ' Still Open %', data: survivalMap[p.id] }; }),
+            xaxis: { categories: ['1h', '6h', '24h', '72h', '7d', '14d', '21d'] },
+            yaxis: { min: 0, max: 100, labels: { formatter: function (v) { return v + '%'; } } }
+          });
+
+          const b3 = baseChartOpts(310);
+          mountChart('#chart-lc-funnel', {
+            chart: Object.assign({}, b3.chart, { type: 'bar' }),
+            grid: b3.grid, dataLabels: b3.dataLabels, legend: b3.legend, tooltip: b3.tooltip,
+            colors: awardSup.map(function (p) { return p.color; }),
+            plotOptions: { bar: { horizontal: true, borderRadius: 4, barHeight: '68%' } },
+            series: awardSup.map(function (p) { return { name: p.label + ' (%)', data: funnelMap[p.id] }; }),
+            xaxis: { max: 100, categories: ['Published', '>= 1 Bid', '>= 5 Bids', 'Awarded', 'Completed', 'Auto-Closed'], labels: { formatter: function (v) { return v + '%'; } } }
+          });
+        }
+
+        if (velSup.length > 0) {
+          const b2 = baseChartOpts(300);
+          mountChart('#chart-lc-velocity', {
+            chart: Object.assign({}, b2.chart, { type: 'area' }),
+            grid: b2.grid, dataLabels: b2.dataLabels, legend: b2.legend, tooltip: b2.tooltip,
+            stroke: { curve: 'smooth', width: 3 },
+            fill: { type: 'gradient', gradient: { opacityFrom: 0.28, opacityTo: 0.04 } },
+            colors: velSup.map(function (p) { return p.color; }),
+            series: velSup.map(function (p) { return { name: p.label + ' Median Proposals', data: velMap[p.id] }; }),
+            xaxis: { categories: ['5m', '15m', '30m', '1h', '3h', '6h', '24h'] },
+            yaxis: { title: { text: 'Cumulative Proposals' } }
+          });
+        }
+
+        if (state.selectedPlatforms.indexOf('mostaql') !== -1) {
+          const be = baseChartOpts(270);
+          mountChart('#chart-excl-mostaql-latent', {
+            chart: Object.assign({}, be.chart, { type: 'bar', stacked: true }),
+            grid: be.grid, dataLabels: be.dataLabels, legend: be.legend, tooltip: be.tooltip,
+            colors: ['#2386C8', '#2B7A5B', '#B76E22', '#B54545'],
+            plotOptions: { bar: { columnWidth: '50%', borderRadius: 4 } },
+            series: [
+              { name: 'Active Award (<=14d)', data: [39.2, 41.0, 40.4, 42.1, 41.8, 42.6] },
+              { name: 'Latent Post-Close Hire (21d–45d)', data: [2.1, 2.4, 2.2, 2.5, 2.3, 2.6] },
+              { name: 'Manual Early Close (<20.5d)', data: [14.8, 14.2, 15.1, 13.9, 14.4, 13.8] },
+              { name: 'Day-21 Auto-Close Dead-End', data: [43.9, 42.4, 42.3, 41.5, 41.5, 41.0] }
+            ],
+            xaxis: { categories: ['Jun Cohort', 'Jul Cohort', 'Aug Cohort', 'Sep Cohort', 'Oct Cohort', 'Nov Cohort'] },
+            yaxis: { max: 100, title: { text: 'Cohort Share (%)' }, labels: { formatter: function (v) { return v + '%'; } } }
+          });
+        }
+
+        document.querySelectorAll('.lc-tier-btn').forEach(function (b) {
+          b.addEventListener('click', function () { state.lifecycleTier = b.dataset.tier; renderPage(); });
+        });
+        bindIncludeSupportedButtons();
+      }
+
+
+    window.ADMIN_ROUTE_PATH = '/admin/lifecycle';
+    PAGE_HANDLERS['/admin/lifecycle'] = { render: renderLifecyclePage, init: initLifecycleCharts };
+    adminInit();
+  </script>
+</body>
+</html>

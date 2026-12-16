@@ -34,6 +34,7 @@ released headings are the public record of the same numbers.
 | `apps/web/package.json` | `"version"` field | The web app's SemVer |
 | `apps/web/CHANGELOG.md` | `## [Unreleased]` / `## [X.Y.Z]` headings | Web release history |
 | `README.md` (repo root) | "Versioning & changelogs" table | The index that routes readers to each app's declaration + changelog — update when an app or its convention changes |
+| `docs/index.md` | Surface × Version × Channel Matrix | The single documentation home for current per-surface versions — every other doc links here and never restates numbers (enforced by convention, not `ParserTests`) |
 
 ## Block: units catalog
 

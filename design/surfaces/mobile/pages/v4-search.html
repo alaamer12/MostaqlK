@@ -1,0 +1,140 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl" data-source="mostaql">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#ffffff" />
+  <link rel="icon" href="data:," />
+  <title>Mostaqlk — البحث المتقدم (v4)</title>
+
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Tajawal:wght@400;500;700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css" />
+
+  <script src="https://unpkg.com/lucide@latest/dist/umd/lucide.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@panzoom/panzoom@4.5.1/dist/panzoom.min.js"></script>
+
+  <script>
+    (function () {
+      try {
+        var q = new URLSearchParams(location.search);
+        var t = q.get('theme');
+        var stored = localStorage.getItem('mostaqlk-theme');
+        var sys = window.matchMedia('(prefers-color-scheme: dark)').matches;
+        var dark = (t === 'dark' || t === 'light') ? t === 'dark' : (stored ? stored === 'dark' : sys);
+        if (dark) document.documentElement.classList.add('dark');
+        var valid = ['mostaql', 'nafezly', 'upwork', 'harifa'];
+        var s = q.get('source');
+        var storedSrc = localStorage.getItem('mostaqlk-source');
+        var src = valid.indexOf(s) !== -1 ? s : (valid.indexOf(storedSrc) !== -1 ? storedSrc : 'mostaql');
+        document.documentElement.setAttribute('data-source', src);
+        var meta = document.querySelector('meta[name="theme-color"]');
+        if (meta) meta.setAttribute('content', dark ? '#1e293b' : '#ffffff');
+      } catch (e) {}
+    })();
+  </script>
+
+  <link rel="stylesheet" href="../assets/states.css" />
+  <link rel="stylesheet" href="../assets/feedback.css" />
+  <link rel="stylesheet" href="../assets/device-studio.css" />
+  <link rel="stylesheet" href="../assets/v4.css" />
+</head>
+<body>
+
+<div id="app-root" data-pf-host class="panzoom-exclude">
+  <div class="app" id="app-shell">
+    <div id="v4-top"></div>
+
+    <div class="views-wrap">
+      <section class="tab-view active" id="view-search" aria-label="البحث المتقدم">
+        <div class="form-pad">
+          <div class="v4-card" style="padding: 12px 14px; display: flex; align-items: center; justify-content: space-between; font-size: 12.5px;">
+            <span style="color: var(--ink-3);"><i class="fa-solid fa-filter" style="margin-left: 6px; font-size: 11px;"></i>الاستعلام النشط:</span>
+            <strong id="active-query-label" style="color: var(--ink-1);">كل المشاريع</strong>
+          </div>
+
+          <div class="v4-card" style="padding: 15px; display: flex; flex-direction: column; gap: 14px;">
+            <div>
+              <label class="field-label" for="adv-keywords">كلمات البحث</label>
+              <input id="adv-keywords" class="v4-input" type="text" placeholder="مثال: تطبيق، متجر، React، تصميم..." />
+            </div>
+
+            <div>
+              <span class="field-label">المهارات المطلوبة</span>
+              <div style="display: flex; flex-wrap: wrap; gap: 7px;" id="adv-skills">
+                <button class="fchip" aria-pressed="false" onclick="V4.toggleChip(this)">تصميم واجهات</button>
+                <button class="fchip" aria-pressed="false" onclick="V4.toggleChip(this)">Flutter</button>
+                <button class="fchip" aria-pressed="false" onclick="V4.toggleChip(this)">React</button>
+                <button class="fchip" aria-pressed="false" onclick="V4.toggleChip(this)">Python</button>
+                <button class="fchip" aria-pressed="false" onclick="V4.toggleChip(this)">PHP</button>
+                <button class="fchip" aria-pressed="false" onclick="V4.toggleChip(this)">متاجر إلكترونية</button>
+              </div>
+            </div>
+
+            <div class="grid-2">
+              <div>
+                <label class="field-label" for="adv-min-budget">الميزانية الدنيا</label>
+                <input id="adv-min-budget" class="v4-input" type="number" dir="ltr" placeholder="500" />
+              </div>
+              <div>
+                <label class="field-label" for="adv-max-budget">الميزانية القصوى</label>
+                <input id="adv-max-budget" class="v4-input" type="number" dir="ltr" placeholder="5000" />
+              </div>
+            </div>
+          </div>
+
+          <button class="btn-primary-brand" id="apply-search-btn">
+            <i class="fa-solid fa-magnifying-glass" style="font-size: 13px;"></i>
+            <span>تطبيق والانتقال للمشاريع</span>
+          </button>
+        </div>
+      </section>
+    </div>
+
+    <div id="v4-bottom"></div>
+  </div>
+</div>
+
+<script src="../assets/device-studio.js"></script>
+<script src="../assets/states.js"></script>
+<script src="../assets/feedback.js"></script>
+<script src="../assets/v4-shell.js"></script>
+<script data-purpose="v4-search-view">
+  function renderSearch() {
+    var q = new URLSearchParams(location.search).get('q');
+    if (q) {
+      document.getElementById('active-query-label').textContent = q;
+      document.getElementById('adv-keywords').value = q;
+    }
+  }
+
+  function applyAdvancedSearch() {
+    var kw = document.getElementById('adv-keywords').value.trim();
+    var minB = document.getElementById('adv-min-budget').value.trim();
+    var skills = Array.from(document.querySelectorAll('#adv-skills .fchip[aria-pressed="true"]')).map(function (c) { return c.textContent; });
+    document.getElementById('active-query-label').textContent = (kw || skills.join(' + ') || 'كل المشاريع');
+
+    var params = new URLSearchParams();
+    var query = kw || skills[0] || '';
+    if (query) params.set('q', query);
+    if (minB) params.set('min', minB);
+    var target = 'v4-projects.html' + (params.toString() ? '?' + params.toString() : '');
+
+    // Inside the gallery iframe, route through the parent so the card
+    // retargets; on a direct open this is a plain navigation.
+    if (window.parent !== window) {
+      window.parent.postMessage({ type: 'NAVIGATE', page: 'v4-projects', query: params.toString() }, '*');
+    } else {
+      location.href = target;
+    }
+    V4.showToast('تم تطبيق البحث المتقدم');
+  }
+
+  V4.mount('search', { viewRender: renderSearch, onDataChange: function () {} });
+  document.getElementById('apply-search-btn').addEventListener('click', applyAdvancedSearch);
+
+  if (window.lucide && lucide.createIcons) lucide.createIcons();
+</script>
+</body>
+</html>

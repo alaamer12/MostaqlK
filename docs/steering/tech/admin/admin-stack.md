@@ -1,6 +1,6 @@
 # Admin Workbench Technical Architecture (`apps/admin`)
 
-> Runtime architecture of `MostaqlK.Admin` (`1.0.11`), composing the shared `.NET 10` 5-tier libraries with Blazor Server, DuckDB, Hangfire, and ASP.NET Identity.
+> Runtime architecture of `MostaqlK.Admin` (versions & channels: [`../../../releases.md`](../../../releases.md)), composing the shared `.NET 10` 5-tier libraries with Blazor Server, DuckDB, Hangfire, and ASP.NET Identity.
 > Admin ADRs: [`../../../decisions/adr/admin/index.md`](../../../decisions/adr/admin/index.md) · Analytics specs: [`../../../analysis/index.md`](../../../analysis/index.md).
 
 ## Stack & Storage Separation

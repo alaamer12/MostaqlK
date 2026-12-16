@@ -1,6 +1,6 @@
 # Web Delivery Summary (`apps/web`)
 
-> Recorded delivery benchmark and verified local suite summary for `apps/web` (`1.0.0`, 2026-11-29).
+> Recorded delivery benchmark and verified local suite summary for `apps/web` (delivery snapshot 2026-11-29; versions & channels: [`../../../releases.md`](../../../releases.md)).
 > Production stack & commands: [`web-stack-and-ops.md`](web-stack-and-ops.md) · Route inventory: [`../../../pages/web/index.md`](../../../pages/web/index.md).
 
 ## Verified Architecture & Asset Metrics

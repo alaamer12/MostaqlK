@@ -3,13 +3,19 @@
 > Visual prototype for the Blazor Server Calm Sea Admin workbench (`MostaqlK.Admin` `1.0.11`, `canary`).
 > Route inventory: [`../../../docs/pages/admin/index.md`](../../../docs/pages/admin/index.md) · UI contract: [`../../../docs/decisions/adr/admin/ADR-0009-admin-ui-and-state-contract.md`](../../../docs/decisions/adr/admin/ADR-0009-admin-ui-and-state-contract.md).
 
-## Mockup
+## Mockup — playfile surface
+
+Playfile layout under [`pages/`](pages/index.html): one HTML file per route, shared
+[`assets/admin-core.js`](pages/assets/admin-core.js) (shell, platform registry, charts,
+toast/modal/tooltip kits) + [`assets/admin.css`](pages/assets/admin.css) +
+[`assets/states.js`](pages/assets/states.js) (the `?state=` registry that drives the
+gallery chips). [`pages/index.html`](pages/index.html) is the review dossier.
 
 | File | Scope | Status |
 |---|---|---|
-| [`pages/admin.html`](pages/admin.html) | Multi-platform Calm Sea Admin v3.5 prototype (4 nav groups, 13 routes including proposed `/admin/parity` and `/admin/abuse`) | Reference prototype (`canary`; parity & abuse UI views `deferred`) |
+| `pages/index.html` + `pages/{overview,lifecycle,economics,skills,clients,freelancers,timing,content,scoring,telemetry,settings,parity,abuse}.html` | Multi-platform Calm Sea Admin v3.5 prototype (4 nav groups, 13 routes including proposed `/admin/parity` and `/admin/abuse`) | Reference prototype (`canary`; parity & abuse UI views `deferred`) |
 
-## Live Codebase Reconciliation (`admin.html` vs 5-Tier Domain)
+## Live Codebase Reconciliation (mockup vs 5-Tier Domain)
 
 The HTML mockup demonstrates multi-platform Calm Sea design concepts with synthetic fixtures (`PLATFORMS`, `CAPABILITY_LABELS`, `NAV_GROUPS`). Where the mockup diverges from live code (`sources/MostaqlK.Sources.*`, `capabilities/MostaqlK.Capabilities/Core/`, `apps/admin/src/MostaqlK.Admin/`), **live code is authoritative**:
 

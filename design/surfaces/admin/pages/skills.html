@@ -1,0 +1,172 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Skills & Niches — MostaqlK Multi-Platform Admin (v3.5)</title>
+
+  <!-- Fonts: Plus Jakarta Sans (UI), JetBrains Mono (Metrics/Slugs/JSON), IBM Plex Sans Arabic (Bidi/Arabic) -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link
+    href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@500;600;700&family=JetBrains+Mono:wght@500;600&family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap"
+    rel="stylesheet"
+  />
+
+  <!-- Core Libraries -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdn.jsdelivr.net/npm/apexcharts@3.54.0/dist/apexcharts.min.js"></script>
+  <script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/nouislider@15.8.1/dist/nouislider.min.css" />
+  <script src="https://cdn.jsdelivr.net/npm/nouislider@15.8.1/dist/nouislider.min.js"></script>
+
+  <link rel="stylesheet" href="assets/admin.css" />
+</head>
+<body>
+  <script src="assets/admin-core.js"></script>
+  <script>
+      /* =======================================================================
+         ROUTE 4: /admin/skills
+         ======================================================================= */
+      function renderSkillsPage() {
+        const multi = isMultiMode();
+        const oceanTabs = ['All', 'Blue Ocean', 'Balanced', 'Red Ocean'];
+        const filtered = SKILLS_DATA.filter(function (s) {
+          const okPlat = state.selectedPlatforms.indexOf(s.platform) !== -1;
+          const okOcean = state.skillOceanFilter === 'All' || s.ocean === state.skillOceanFilter;
+          const q = state.skillSearch.trim().toLowerCase();
+          const okSearch = !q || s.name.toLowerCase().indexOf(q) !== -1 || s.category.toLowerCase().indexOf(q) !== -1;
+          return okPlat && okOcean && okSearch;
+        });
+
+        return (
+          '<div class="page-stack">' +
+            '<section class="wf-zone">' +
+              '<div class="wf-zone-header">' +
+                '<div><h2 class="wf-zone-title">Opportunity Bubble Matrix</h2><p class="wf-zone-sub">' + (multi ? 'Bubbles colored by Platform so you can compare the same skill across markets' : 'Median Budget ($) vs. Normalized Competition (Bids per $100)') + '</p></div>' +
+                '<span class="badge badge-ok">Min Sample: N &gt;= 10</span>' +
+              '</div>' +
+              '<div class="chart-surface"><div id="chart-skills-bubble"></div></div>' +
+            '</section>' +
+
+            '<section class="wf-zone">' +
+              '<div class="wf-zone-header">' +
+                '<div><h2 class="wf-zone-title">Skill Momentum &amp; Demand</h2><p class="wf-zone-sub">Filter by ocean tier, search live, or export visible multi-platform records to CSV</p></div>' +
+                '<div class="flex flex-wrap items-center gap-2">' +
+                  oceanTabs.map(function (tab) {
+                    return '<button type="button" class="btn-soft sk-ocean-btn ' + (state.skillOceanFilter === tab ? 'is-active' : '') + '" data-ocean="' + tab + '">' + tab + '</button>';
+                  }).join('') +
+                  '<input id="skill-search-input" type="text" value="' + esc(state.skillSearch) + '" placeholder="Search skills..." class="input-calm w-40" />' +
+                  '<button id="export-skills-csv" type="button" class="btn-primary"><i data-lucide="download" class="w-3.5 h-3.5"></i> CSV</button>' +
+                '</div>' +
+              '</div>' +
+              '<div class="table-wrap"><table class="calm-table"><thead><tr>' +
+                (multi ? '<th>Platform</th>' : '') +
+                '<th>Skill</th><th>Projects (N)</th><th>WoW</th><th>Median Budget</th><th>Bids/$100</th><th>Fill Rate %</th><th>Ocean</th></tr></thead><tbody>' +
+                filtered.map(function (s) {
+                  const oceanBadge = s.ocean === 'Blue Ocean' ? 'badge-ok' : (s.ocean === 'Red Ocean' ? 'badge-danger' : 'badge-accent');
+                  const fillCell = s.fill === null
+                    ? '<span class="badge badge-warn" data-tooltip="Upwork hides award outcomes">N/A</span>'
+                    : '<span class="font-mono-slug font-semibold text-[#1C6B7C]">' + s.fill.toFixed(1) + '%</span>';
+                  return (
+                    '<tr>' +
+                      (multi ? '<td>' + renderPlatformBadge(s.platform) + '</td>' : '') +
+                      '<td class="font-bold">' + esc(s.name) + ' <span class="text-[11px] text-[#46636C] bg-[#EAF1F3] px-1.5 py-0.5 rounded ml-1">' + esc(s.category) + '</span></td>' +
+                      '<td class="font-mono-slug">' + s.n + '</td>' +
+                      '<td><span class="badge ' + (s.wow >= 0 ? 'badge-ok' : 'badge-danger') + ' font-mono-slug">' + (s.wow >= 0 ? '+' : '') + s.wow.toFixed(1) + '%</span></td>' +
+                      '<td class="font-mono-slug font-bold">$' + s.budget + '</td>' +
+                      '<td class="font-mono-slug">' + s.bidsPer100.toFixed(1) + '</td>' +
+                      '<td>' + fillCell + '</td>' +
+                      '<td><span class="badge ' + oceanBadge + '">' + esc(s.ocean) + '</span></td>' +
+                    '</tr>'
+                  );
+                }).join('') +
+              '</tbody></table></div>' +
+            '</section>' +
+
+            '<section class="wf-zone">' +
+              '<div class="wf-zone-header">' +
+                '<div><h2 class="wf-zone-title">Bundle Price Lift (Dumbbell Bridge)</h2><p class="wf-zone-sub">Standalone skill median vs. combined high-value bundle median across selected platforms</p></div>' +
+              '</div>' +
+              '<div class="chart-surface"><div id="chart-skills-dumbbell"></div></div>' +
+            '</section>' +
+          '</div>'
+        );
+      }
+
+      function initSkillsCharts() {
+        const selected = getSelectedPlatforms();
+        const multi = isMultiMode();
+        const b1 = baseChartOpts(330);
+
+        if (multi) {
+          mountChart('#chart-skills-bubble', {
+            chart: Object.assign({}, b1.chart, { type: 'bubble' }),
+            grid: b1.grid, dataLabels: b1.dataLabels, legend: b1.legend, tooltip: b1.tooltip,
+            colors: selected.map(function (p) { return p.color; }),
+            series: selected.map(function (p) {
+              const items = SKILLS_DATA.filter(function (s) { return s.platform === p.id; });
+              return { name: p.label, data: items.map(function (s) { return { x: s.bidsPer100, y: s.budget, z: Math.max(16, Math.round(s.n / 18)) }; }) };
+            }),
+            xaxis: { title: { text: 'Competition (Bids / $100)' }, min: 0, max: 22 },
+            yaxis: { title: { text: 'Median Budget ($)' }, min: 0 }
+          });
+        } else {
+          const p = selected[0];
+          const items = SKILLS_DATA.filter(function (s) { return s.platform === p.id; });
+          mountChart('#chart-skills-bubble', {
+            chart: Object.assign({}, b1.chart, { type: 'bubble' }),
+            grid: b1.grid, dataLabels: b1.dataLabels, legend: b1.legend, tooltip: b1.tooltip,
+            colors: ['#1C6B7C', '#56B4C4', '#B54545'],
+            series: ['Blue Ocean', 'Balanced', 'Red Ocean'].map(function (oc) {
+              return { name: oc, data: items.filter(function (s) { return s.ocean === oc; }).map(function (s) { return { x: s.bidsPer100, y: s.budget, z: Math.max(18, Math.round(s.n / 14)) }; }) };
+            }),
+            xaxis: { title: { text: 'Competition (Bids / $100)' }, min: 0, max: 22 },
+            yaxis: { title: { text: 'Median Budget ($)' }, min: 0 }
+          });
+        }
+
+        const dumbRows = [];
+        selected.forEach(function (p) {
+          if (p.id === 'mostaql') dumbRows.push({ x: 'Mostaql: Python -> +LLM/RAG', y: [190, 640] });
+          if (p.id === 'nafezly') dumbRows.push({ x: 'Nafezly: Python -> +LLM/RAG', y: [140, 440] });
+          if (p.id === 'upwork')  dumbRows.push({ x: 'Upwork: Python -> +LLM/RAG', y: [480, 1450] });
+        });
+        const b2 = baseChartOpts(240);
+        mountChart('#chart-skills-dumbbell', {
+          chart: Object.assign({}, b2.chart, { type: 'rangeBar' }),
+          grid: b2.grid, dataLabels: b2.dataLabels, legend: { show: false }, tooltip: b2.tooltip,
+          colors: ['#1C6B7C'],
+          plotOptions: { bar: { horizontal: true, isDumbbell: true, dumbbellColors: [['#8FAFB8', '#1C6B7C']], barHeight: '32%' } },
+          series: [{ name: 'Median Lift ($)', data: dumbRows }],
+          xaxis: { labels: { formatter: function (v) { return '$' + v; } } },
+          yaxis: { labels: { maxWidth: 260, style: { colors: '#16323B', fontWeight: 600 } } }
+        });
+
+        document.querySelectorAll('.sk-ocean-btn').forEach(function (b) {
+          b.addEventListener('click', function () { state.skillOceanFilter = b.dataset.ocean; renderPage(); });
+        });
+        const inp = document.getElementById('skill-search-input');
+        if (inp) {
+          inp.addEventListener('input', function (e) {
+            state.skillSearch = e.target.value; renderPage();
+            const n = document.getElementById('skill-search-input');
+            if (n) { n.focus(); n.setSelectionRange(n.value.length, n.value.length); }
+          });
+        }
+        const exp = document.getElementById('export-skills-csv');
+        if (exp) exp.addEventListener('click', function () {
+          downloadCsv('multi_platform_skills.csv', ['Platform', 'Skill', 'N', 'WoW %', 'Budget', 'Bids/$100', 'Ocean'],
+            SKILLS_DATA.filter(function (s) { return state.selectedPlatforms.indexOf(s.platform) !== -1; })
+              .map(function (s) { return [s.platform, s.name, s.n, s.wow, s.budget, s.bidsPer100, s.ocean]; }));
+          showToast('Exported multi_platform_skills.csv');
+        });
+      }
+
+
+    window.ADMIN_ROUTE_PATH = '/admin/skills';
+    PAGE_HANDLERS['/admin/skills'] = { render: renderSkillsPage, init: initSkillsCharts };
+    adminInit();
+  </script>
+</body>
+</html>

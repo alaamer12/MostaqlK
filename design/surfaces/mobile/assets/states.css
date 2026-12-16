@@ -1,0 +1,95 @@
+/* playfile state kit styles — .pf-st-* only; never styles screen content.
+
+   Every metric here is generic-on-purpose: the kit draws *shapes* (a shimmer
+   box, a hint line, a full surface), the screen supplies tokens (--ink,
+   --line, --bad…) so the surface inherits the product's palette. */
+
+/* ---------- Skeleton: one box, the exact size of the content that has not arrived ---------- */
+.pf-st-shimmer {
+	display: grid;
+	gap: 12px;
+	padding: 16px;
+}
+.pf-st-shim {
+	display: block;
+	height: 14px;
+	border-radius: 6px;
+	background: linear-gradient(
+		100deg,
+		var(--pf-shim-a, rgba(128, 128, 128, 0.12)) 30%,
+		var(--pf-shim-b, rgba(128, 128, 128, 0.22)) 50%,
+		var(--pf-shim-a, rgba(128, 128, 128, 0.12)) 70%
+	);
+	background-size: 200% 100%;
+	animation: pf-st-shimmer 1.4s ease-in-out infinite;
+}
+.pf-st-shim:nth-child(2) { width: 82%; }
+.pf-st-shim:nth-child(3) { width: 64%; }
+.pf-st-shim:nth-child(4) { width: 91%; }
+@keyframes pf-st-shimmer {
+	to { background-position-x: -200%; }
+}
+@media (prefers-reduced-motion: reduce) {
+	.pf-st-shim { animation: none; }
+}
+
+/* ---------- The hint line: loading / empty / no-results / read-error ---------- */
+.pf-st-hint {
+	margin: 0;
+	padding: 28px 16px;
+	font-size: 14px;
+	line-height: 1.45;
+	text-align: center;
+	color: var(--ink-3, var(--pf-ink-3, #8a94a6));
+}
+.pf-st-hint.bad { color: var(--bad, #d14343); }
+.pf-st-hint-text { display: block; margin-bottom: 10px; }
+
+.pf-st-action {
+	font: inherit;
+	font-size: 13px;
+	font-weight: 600;
+	padding: 8px 16px;
+	border: none;
+	border-radius: 8px;
+	cursor: pointer;
+	background: var(--brand, #2e6fd1);
+	color: var(--brand-on, #fff);
+}
+.pf-st-action:active { transform: scale(0.97); }
+
+/* ---------- Full surface: the condition keeps the screen out of its content ---------- */
+.pf-st-full {
+	position: absolute;
+	inset: 0;
+	display: grid;
+	place-items: center;
+	background: var(--bg-app, var(--pf-bg, #fff));
+	z-index: 40;
+	padding: 24px;
+}
+.pf-st-full-inner {
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	gap: 10px;
+	max-width: 320px;
+	text-align: center;
+}
+.pf-st-illus {
+	width: 56px;
+	height: 56px;
+	border-radius: 16px;
+	background: var(--surface-2, rgba(128, 128, 128, 0.14));
+	margin-bottom: 6px;
+}
+.pf-st-full-title {
+	font-size: 16px;
+	font-weight: 700;
+	color: var(--ink-1, #101725);
+}
+.pf-st-full-detail {
+	font-size: 13px;
+	line-height: 1.5;
+	color: var(--ink-3, #8a94a6);
+}

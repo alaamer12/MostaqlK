@@ -1,0 +1,239 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Sniper & Scoring — MostaqlK Multi-Platform Admin (v3.5)</title>
+
+  <!-- Fonts: Plus Jakarta Sans (UI), JetBrains Mono (Metrics/Slugs/JSON), IBM Plex Sans Arabic (Bidi/Arabic) -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link
+    href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@500;600;700&family=JetBrains+Mono:wght@500;600&family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap"
+    rel="stylesheet"
+  />
+
+  <!-- Core Libraries -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdn.jsdelivr.net/npm/apexcharts@3.54.0/dist/apexcharts.min.js"></script>
+  <script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/nouislider@15.8.1/dist/nouislider.min.css" />
+  <script src="https://cdn.jsdelivr.net/npm/nouislider@15.8.1/dist/nouislider.min.js"></script>
+
+  <link rel="stylesheet" href="assets/admin.css" />
+</head>
+<body>
+  <script src="assets/admin-core.js"></script>
+  <script>
+      /* =======================================================================
+         ROUTE 9: /admin/scoring — SNIPER & SCORING (GRACEFUL DEGRADATION)
+         ======================================================================= */
+      function renderScoringPage() {
+        const calCap = splitByCapability('calibration');
+        const hasUpwork = state.selectedPlatforms.indexOf('upwork') !== -1;
+        const visibleQueue = SNIPER_QUEUE.filter(function (item) {
+          return state.selectedPlatforms.indexOf(item.platform) !== -1 && item.score >= state.sniperMinScore;
+        });
+
+        return (
+          '<div class="page-stack">' +
+            '<section class="wf-zone">' +
+              '<div class="wf-zone-header">' +
+                '<div>' +
+                  '<h2 class="wf-zone-title">Live Cross-Platform Opportunity Sniper Queue</h2>' +
+                  '<p class="wf-zone-sub">Ranked by Client Seriousness + Budget Strength + Low BCQI (auto-reweighted when a source masks bidder cards)</p>' +
+                '</div>' +
+                '<div class="flex flex-wrap items-center gap-2.5">' +
+                  '<div class="calm-slider-box">' +
+                    '<span class="text-xs font-bold text-[#16323B] whitespace-nowrap">Min Score: <strong id="sniper-min-label" class="font-mono-slug text-[#1C6B7C]">' + state.sniperMinScore + '</strong></span>' +
+                    '<div id="sniper-score-slider" class="calm-slider-host w-32"></div>' +
+                  '</div>' +
+                  '<button id="export-sniper-csv" type="button" class="btn-primary"><i data-lucide="download" class="w-3.5 h-3.5"></i> Export CSV</button>' +
+                '</div>' +
+              '</div>' +
+              (hasUpwork ? renderPartialWarning([PLATFORM_MAP.get('upwork')], 'bidderProfiles') : '') +
+              '<div id="sniper-queue-wrap" class="table-wrap">' +
+                (visibleQueue.length === 0
+                  ? '<div class="py-10 px-6 text-center text-sm text-[#46636C]">No open projects above score <strong>' + state.sniperMinScore + '</strong> for the selected platforms.</div>'
+                  : '<table class="calm-table calm-table-fixed" style="min-width: 900px;">' +
+                      '<colgroup><col style="width:12%;" /><col style="width:34%;" /><col style="width:12%;" /><col style="width:14%;" /><col style="width:9%;" /><col style="width:9%;" /><col style="width:10%;" /></colgroup>' +
+                      '<thead><tr><th>Platform</th><th>Project Brief</th><th>Budget</th><th>Bids · BCQI</th><th class="text-center">Score</th><th class="text-center">Fill Prob</th><th class="text-right">Action</th></tr></thead>' +
+                      '<tbody>' +
+                        visibleQueue.map(function (p) {
+                          const sCls = p.score >= 85 ? 'badge-ok' : (p.score >= 75 ? 'badge-accent' : 'badge-warn');
+                          const bcqiBadge = p.bcqi === 'Masked'
+                            ? '<span class="badge badge-warn font-mono-slug" style="padding:2px 6px;font-size:10.5px;" data-tooltip="Upwork masks competing bidder cards; score re-weighted using verified client spend.">Masked</span>'
+                            : '<span class="badge ' + (p.bcqi.indexOf('Low') === 0 ? 'badge-ok' : 'badge-warn') + ' font-mono-slug" style="padding:2px 6px;font-size:10.5px;">' + esc(p.bcqi) + '</span>';
+                          const fillCell = p.fillProb === 'N/A'
+                            ? '<span class="badge badge-warn" data-tooltip="Upwork hides award outcomes">N/A</span>'
+                            : '<span class="font-mono-slug font-bold text-[#1C6B7C]">' + esc(p.fillProb) + '</span>';
+                          return (
+                            '<tr>' +
+                              '<td>' + renderPlatformBadge(p.platform) + '</td>' +
+                              '<td><div class="brief-cell">' +
+                                '<span class="cell-truncate-title font-arabic" dir="auto" tabindex="0" data-tooltip="' + esc(p.title) + '" data-tooltip-sub="' + esc(p.id + ' · ' + p.client) + '">' + esc(p.title) + '</span>' +
+                                '<span class="cell-truncate-meta" tabindex="0" data-tooltip="' + esc(p.client) + '" data-tooltip-sub="' + esc(p.notes) + '">' + esc(p.age + ' · ' + p.client) + '</span>' +
+                              '</div></td>' +
+                              '<td class="font-mono-slug font-bold whitespace-nowrap">' + esc(p.budget) + '</td>' +
+                              '<td class="whitespace-nowrap"><div class="inline-flex items-center gap-1.5"><span class="font-mono-slug text-xs">' + esc(p.bidsLabel) + '</span>' + bcqiBadge + '</div></td>' +
+                              '<td class="text-center"><span class="badge ' + sCls + ' font-mono-slug">' + p.score + '/100</span></td>' +
+                              '<td class="text-center">' + fillCell + '</td>' +
+                              '<td class="text-right"><button type="button" class="btn-soft inspect-opp-btn" data-opp-id="' + esc(p.id) + '"><i data-lucide="eye" class="w-3.5 h-3.5"></i> Inspect</button></td>' +
+                            '</tr>'
+                          );
+                        }).join('') +
+                      '</tbody>' +
+                    '</table>') +
+              '</div>' +
+            '</section>' +
+
+            '<section class="wf-zone">' +
+              '<div class="wf-zone-header"><div><h2 class="wf-zone-title">Seriousness Score Distribution (0–100)</h2><p class="wf-zone-sub">Active open opportunities bucketed by composite score per platform</p></div></div>' +
+              '<div class="chart-surface"><div id="chart-scoring-hist"></div></div>' +
+            '</section>' +
+
+            '<section class="wf-zone">' +
+              '<div class="wf-zone-header"><div><h2 class="wf-zone-title">Empirical Fill Probability Calibration</h2><p class="wf-zone-sub">Predicted Fill Probability vs. Realized 21d Matured Fill Rate (requires public award outcomes)</p></div></div>' +
+              (calCap.supported.length === 0
+                ? renderUnsupportedCard(calCap.unsupported, 'calibration', 'Empirical Fill Probability Calibration')
+                : renderPartialWarning(calCap.unsupported, 'calibration') + '<div class="chart-surface"><div id="chart-scoring-calib"></div></div>') +
+            '</section>' +
+          '</div>'
+        );
+      }
+
+      function initScoringCharts() {
+        const selected = getSelectedPlatforms();
+        const histMap = {
+          mostaql: [42, 86, 148, 192, 124, 58],
+          nafezly: [28, 54, 92, 114, 68, 31],
+          upwork:  [65, 132, 224, 286, 198, 94]
+        };
+        const b1 = baseChartOpts(290);
+        mountChart('#chart-scoring-hist', {
+          chart: Object.assign({}, b1.chart, { type: 'bar' }),
+          grid: b1.grid, dataLabels: b1.dataLabels, legend: b1.legend, tooltip: b1.tooltip,
+          colors: selected.map(function (p) { return p.color; }),
+          plotOptions: { bar: { columnWidth: '58%', borderRadius: 5 } },
+          series: selected.map(function (p) { return { name: p.label, data: histMap[p.id] }; }),
+          xaxis: { categories: ['0–20', '21–40', '41–60', '61–75', '76–88', '89–100'] },
+          yaxis: { title: { text: 'Active Open Projects' } }
+        });
+
+        const calSup = splitByCapability('calibration').supported;
+        if (calSup.length > 0) {
+          const calMap = {
+            mostaql: [10.8, 24.4, 41.2, 54.6, 69.4, 83.2],
+            nafezly: [9.4, 22.8, 38.6, 52.1, 66.8, 80.5]
+          };
+          const b2 = baseChartOpts(290);
+          mountChart('#chart-scoring-calib', {
+            chart: Object.assign({}, b2.chart, { type: 'line' }),
+            grid: b2.grid, dataLabels: b2.dataLabels, legend: b2.legend, tooltip: b2.tooltip,
+            colors: ['#8FAFB8'].concat(calSup.map(function (p) { return p.color; })),
+            stroke: { width: [2].concat(calSup.map(function () { return 3; })), dashArray: [6].concat(calSup.map(function () { return 0; })), curve: 'smooth' },
+            markers: { size: [0].concat(calSup.map(function () { return 4; })) },
+            series: [{ name: 'Ideal (y = x)', data: [10, 25, 40, 55, 70, 85] }].concat(calSup.map(function (p) {
+              return { name: p.label + ' Realized %', data: calMap[p.id] };
+            })),
+            xaxis: { categories: ['10% Pred', '25% Pred', '40% Pred', '55% Pred', '70% Pred', '85% Pred'] },
+            yaxis: { min: 0, max: 100, labels: { formatter: function (v) { return v + '%'; } } }
+          });
+        }
+
+        function bindSniperInspectButtons() {
+          document.querySelectorAll('.inspect-opp-btn').forEach(function (btn) {
+            btn.addEventListener('click', function () {
+              const opp = SNIPER_QUEUE.find(function (x) { return x.id === btn.dataset.oppId; });
+              if (!opp) return;
+              const b = opp.breakdown;
+              openModal(
+                '<div class="flex items-start justify-between gap-4 mb-4">' +
+                  '<div>' +
+                    '<div class="flex items-center gap-2 mb-2">' + renderPlatformBadge(opp.platform) + '<span class="badge badge-ok font-mono-slug">Score ' + opp.score + '/100</span></div>' +
+                    '<h3 class="font-arabic text-base font-extrabold text-[#16323B] m-0" dir="auto">' + esc(opp.title) + '</h3>' +
+                    '<p class="text-xs text-[#46636C] mt-1 mb-0">' + esc(opp.id + ' · ' + opp.client) + '</p>' +
+                  '</div>' +
+                  '<button type="button" class="btn-soft" data-close-modal aria-label="Close"><i data-lucide="x" class="w-4 h-4"></i></button>' +
+                '</div>' +
+                '<div class="grid-2 mb-4">' +
+                  '<div class="data-card"><div class="text-xs text-[#46636C]">Client Seriousness</div><div class="text-lg font-extrabold font-mono-slug text-[#1C6B7C]">' + b.seriousness + '/100</div></div>' +
+                  '<div class="data-card"><div class="text-xs text-[#46636C]">Budget Strength</div><div class="text-lg font-extrabold font-mono-slug text-[#1C6B7C]">' + b.budgetStrength + '/100</div></div>' +
+                  '<div class="data-card"><div class="text-xs text-[#46636C]">Low BCQI Advantage</div><div class="text-lg font-extrabold font-mono-slug ' + (b.lowBcqi === null ? 'text-[#B76E22]' : 'text-[#2B7A5B]') + '">' + (b.lowBcqi === null ? 'Masked (Re-weighted)' : b.lowBcqi + '/100') + '</div></div>' +
+                  '<div class="data-card"><div class="text-xs text-[#46636C]">Publish Freshness</div><div class="text-lg font-extrabold font-mono-slug text-[#16323B]">' + b.freshness + '/100</div></div>' +
+                '</div>' +
+                '<div class="bg-[#E2ECEF] rounded-xl p-3.5 text-xs text-[#16323B] mb-4"><strong>Analyst Note:</strong> ' + esc(opp.notes) + '</div>' +
+                '<div class="flex justify-end"><button type="button" class="btn-primary" data-close-modal>Close Breakdown</button></div>'
+              );
+            });
+          });
+        }
+
+        function patchSniperQueueDom() {
+          const lbl = document.getElementById('sniper-min-label');
+          if (lbl) lbl.textContent = String(state.sniperMinScore);
+          const wrap = document.getElementById('sniper-queue-wrap');
+          if (!wrap) return;
+          const visibleQueue = SNIPER_QUEUE.filter(function (item) {
+            return state.selectedPlatforms.indexOf(item.platform) !== -1 && item.score >= state.sniperMinScore;
+          });
+          wrap.innerHTML = visibleQueue.length === 0
+            ? '<div class="py-10 px-6 text-center text-sm text-[#46636C]">No open projects above score <strong>' + state.sniperMinScore + '</strong> for the selected platforms.</div>'
+            : '<table class="calm-table calm-table-fixed" style="min-width: 900px;">' +
+                '<colgroup><col style="width:12%;" /><col style="width:34%;" /><col style="width:12%;" /><col style="width:14%;" /><col style="width:9%;" /><col style="width:9%;" /><col style="width:10%;" /></colgroup>' +
+                '<thead><tr><th>Platform</th><th>Project Brief</th><th>Budget</th><th>Bids · BCQI</th><th class="text-center">Score</th><th class="text-center">Fill Prob</th><th class="text-right">Action</th></tr></thead>' +
+                '<tbody>' +
+                  visibleQueue.map(function (p) {
+                    const sCls = p.score >= 85 ? 'badge-ok' : (p.score >= 75 ? 'badge-accent' : 'badge-warn');
+                    const bcqiBadge = p.bcqi === 'Masked'
+                      ? '<span class="badge badge-warn font-mono-slug" style="padding:2px 6px;font-size:10.5px;" data-tooltip="Upwork masks competing bidder cards; score re-weighted using verified client spend.">Masked</span>'
+                      : '<span class="badge ' + (p.bcqi.indexOf('Low') === 0 ? 'badge-ok' : 'badge-warn') + ' font-mono-slug" style="padding:2px 6px;font-size:10.5px;">' + esc(p.bcqi) + '</span>';
+                    const fillCell = p.fillProb === 'N/A'
+                      ? '<span class="badge badge-warn" data-tooltip="Upwork hides award outcomes">N/A</span>'
+                      : '<span class="font-mono-slug font-bold text-[#1C6B7C]">' + esc(p.fillProb) + '</span>';
+                    return (
+                      '<tr>' +
+                        '<td>' + renderPlatformBadge(p.platform) + '</td>' +
+                        '<td><div class="brief-cell">' +
+                          '<span class="cell-truncate-title font-arabic" dir="auto" tabindex="0" data-tooltip="' + esc(p.title) + '" data-tooltip-sub="' + esc(p.id + ' · ' + p.client) + '">' + esc(p.title) + '</span>' +
+                          '<span class="cell-truncate-meta" tabindex="0" data-tooltip="' + esc(p.client) + '" data-tooltip-sub="' + esc(p.notes) + '">' + esc(p.age + ' · ' + p.client) + '</span>' +
+                        '</div></td>' +
+                        '<td class="font-mono-slug font-bold whitespace-nowrap">' + esc(p.budget) + '</td>' +
+                        '<td class="whitespace-nowrap"><div class="inline-flex items-center gap-1.5"><span class="font-mono-slug text-xs">' + esc(p.bidsLabel) + '</span>' + bcqiBadge + '</div></td>' +
+                        '<td class="text-center"><span class="badge ' + sCls + ' font-mono-slug">' + p.score + '/100</span></td>' +
+                        '<td class="text-center">' + fillCell + '</td>' +
+                        '<td class="text-right"><button type="button" class="btn-soft inspect-opp-btn" data-opp-id="' + esc(p.id) + '"><i data-lucide="eye" class="w-3.5 h-3.5"></i> Inspect</button></td>' +
+                      '</tr>'
+                    );
+                  }).join('') +
+                '</tbody>' +
+              '</table>';
+          refreshIcons();
+          bindSniperInspectButtons();
+        }
+
+        mountProSlider('#sniper-score-slider', {
+          min: 60, max: 95, step: 1, value: state.sniperMinScore, accent: '#1C6B7C',
+          onInput: function (val) { state.sniperMinScore = val; patchSniperQueueDom(); }
+        });
+
+        const exp = document.getElementById('export-sniper-csv');
+        if (exp) exp.addEventListener('click', function () {
+          const vis = SNIPER_QUEUE.filter(function (i) { return state.selectedPlatforms.indexOf(i.platform) !== -1 && i.score >= state.sniperMinScore; });
+          downloadCsv('multi_platform_sniper_queue.csv', ['ID', 'Platform', 'Title', 'Budget', 'Bids', 'BCQI', 'Score', 'Fill Prob'],
+            vis.map(function (p) { return [p.id, p.platform, p.title, p.budget, p.bidsLabel, p.bcqi, p.score, p.fillProb]; }));
+          showToast('Exported ' + vis.length + ' sniper opportunities to CSV');
+        });
+
+        bindSniperInspectButtons();
+
+        bindIncludeSupportedButtons();
+      }
+
+
+    window.ADMIN_ROUTE_PATH = '/admin/scoring';
+    PAGE_HANDLERS['/admin/scoring'] = { render: renderScoringPage, init: initScoringCharts };
+    adminInit();
+  </script>
+</body>
+</html>

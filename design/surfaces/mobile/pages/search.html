@@ -4,15 +4,27 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
   <meta name="theme-color" content="#f1f5f9">
+  <link rel="icon" href="data:,">
   <title>البحث المتقدم — Mostaqlk</title>
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css">
+  <script src="https://unpkg.com/lucide@latest/dist/umd/lucide.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@panzoom/panzoom@4.5.1/dist/panzoom.min.js"></script>
   <script>
     (function () {
       try {
+        var q = new URLSearchParams(location.search);
+        var t = q.get('theme');
         var stored = localStorage.getItem('mostaqlk-theme');
         var systemDark = window.matchMedia('(prefers-color-scheme: dark)').matches;
-        var isDark = stored ? stored === 'dark' : systemDark;
+        var isDark = (t === 'dark' || t === 'light') ? t === 'dark' : (stored ? stored === 'dark' : systemDark);
         if (isDark) document.documentElement.classList.add('dark');
+        var valid = ['mostaql', 'nafezly', 'upwork', 'harifa'];
+        var s = q.get('source');
+        var storedSrc = localStorage.getItem('mostaqlk-source');
+        var src = valid.indexOf(s) !== -1 ? s : (valid.indexOf(storedSrc) !== -1 ? storedSrc : 'mostaql');
+        document.documentElement.setAttribute('data-source', src);
+        var meta = document.querySelector('meta[name="theme-color"]');
+        if (meta) meta.setAttribute('content', isDark ? '#020617' : '#f1f5f9');
       } catch (e) { /* localStorage unavailable — fall back to light */ }
     })();
   </script>
@@ -35,6 +47,13 @@
       --avatar-bg: #eff6ff;
       --shadow: rgba(20,35,60,.035);
     }
+    /* Platform identity axis (?source= / mostaqlk-source) — accent follows brand */
+    html[data-source="nafezly"] { --accent:#FFA200; --accent-soft:#FFF4DE; }
+    html.dark[data-source="nafezly"] { --accent:#FFB84D; --accent-soft:rgba(255,184,77,.14); }
+    html[data-source="upwork"] { --accent:#14A800; --accent-soft:#ECFDF0; }
+    html.dark[data-source="upwork"] { --accent:#4ADE80; --accent-soft:rgba(74,222,128,.14); }
+    html[data-source="harifa"] { --accent:#7C3AED; --accent-soft:#F3E8FF; }
+    html.dark[data-source="harifa"] { --accent:#A78BFA; --accent-soft:rgba(167,139,250,.15); }
     html.dark {
       --bg: #020617;
       --surface: #0f172a;
@@ -69,14 +88,13 @@
     button, input { font: inherit; -webkit-appearance:none; appearance:none; }
     button { touch-action: manipulation; }
     .app {
-      max-width: 760px;
-      min-height: 100vh;
-      min-height: 100dvh;
-      margin: auto;
+      height: 100%;
+      display: flex;
+      flex-direction: column;
       background: var(--bg);
-      padding-bottom: calc(92px + env(safe-area-inset-bottom));
     }
     header {
+      flex-shrink: 0;
       height: 82px;
       padding: 18px 24px;
       padding-top: calc(18px + env(safe-area-inset-top));
@@ -86,7 +104,7 @@
       justify-content: space-between;
       background: var(--surface);
       border-bottom: 1px solid var(--border);
-      position: sticky; top: 0; z-index: 4;
+      z-index: 4;
       transition: background .2s ease, border-color .2s ease;
     }
     .brand { display: flex; align-items: center; gap: 12px; }
@@ -106,7 +124,7 @@
       transition: opacity .1s ease, background .2s ease, border-color .2s ease;
     }
     .theme-btn:active { opacity:.6; }
-    main { padding: 18px 22px; }
+    main { padding: 18px 22px; flex: 1; min-height: 0; overflow-y: auto; }
 
     /* Search input */
     .search-bar {
@@ -210,12 +228,12 @@
     .budget { color:var(--green); font-weight:700; }
 
     nav {
-      position:fixed; bottom:0; left:50%; transform:translateX(-50%);
-      width:min(760px,100%); height:76px; background:var(--surface);
+      flex-shrink: 0;
+      height: calc(76px + env(safe-area-inset-bottom));
+      background:var(--surface);
       border-top:1px solid var(--border); display:grid;
       grid-template-columns:repeat(4,1fr); z-index:5;
       padding-bottom: env(safe-area-inset-bottom);
-      height: calc(76px + env(safe-area-inset-bottom));
       transition: background .2s ease, border-color .2s ease;
     }
     nav a {
@@ -231,8 +249,12 @@
       main { padding:14px; }
     }
   </style>
+  <link rel="stylesheet" href="../assets/states.css" />
+  <link rel="stylesheet" href="../assets/feedback.css" />
+  <link rel="stylesheet" href="../assets/device-studio.css" />
 </head>
 <body>
+<div id="app-root" data-pf-host class="panzoom-exclude">
 <div class="app">
   <header>
     <div class="brand">
@@ -307,6 +329,10 @@
     <a href="more.html"><i class="fa-solid fa-bars"></i><span>المزيد</span></a>
   </nav>
 </div>
+</div>
+<script src="../assets/device-studio.js"></script>
+<script src="../assets/states.js"></script>
+<script src="../assets/feedback.js"></script>
 <script>
   // Theme
   function applyTheme(theme) {
@@ -357,6 +383,21 @@
   function clearRecent() {
     document.getElementById('recentSearches').innerHTML =
       '<span style="color:var(--text-faint); font-size:13px;">لا توجد عمليات بحث سابقة</span>';
+  }
+
+  // URL contract: ?q= prefills the query so a state link is shareable.
+  (function initQuery() {
+    var q = new URLSearchParams(location.search).get('q');
+    if (q) { searchInput.value = q; onSearchInput(); }
+  })();
+
+  // Playfile state contract: ?state=results|empty drives the demo search.
+  if (window.PF && PF.state === 'results') {
+    searchInput.value = 'تصميم';
+    onSearchInput();
+  } else if (window.PF && PF.state === 'empty') {
+    searchInput.value = 'xyz-no-match';
+    onSearchInput();
   }
 
   document.querySelectorAll('.chip').forEach(chip => {

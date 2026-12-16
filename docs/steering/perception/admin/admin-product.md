@@ -1,6 +1,6 @@
 # Admin Workbench Product Scope
 
-> Purpose, analytical lenses, and operational controls of `MostaqlK.Admin` (`1.0.11` on `canary`).
+> Purpose, analytical lenses, and operational controls of `MostaqlK.Admin` (versions & channels: [`../../../releases.md`](../../../releases.md)).
 
 ## Role in the Ecosystem
 

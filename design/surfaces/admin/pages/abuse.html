@@ -1,0 +1,802 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Abusing Projects — MostaqlK Multi-Platform Admin (v3.5)</title>
+
+  <!-- Fonts: Plus Jakarta Sans (UI), JetBrains Mono (Metrics/Slugs/JSON), IBM Plex Sans Arabic (Bidi/Arabic) -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link
+    href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@500;600;700&family=JetBrains+Mono:wght@500;600&family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap"
+    rel="stylesheet"
+  />
+
+  <!-- Core Libraries -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdn.jsdelivr.net/npm/apexcharts@3.54.0/dist/apexcharts.min.js"></script>
+  <script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/nouislider@15.8.1/dist/nouislider.min.css" />
+  <script src="https://cdn.jsdelivr.net/npm/nouislider@15.8.1/dist/nouislider.min.js"></script>
+
+  <link rel="stylesheet" href="assets/admin.css" />
+</head>
+<body>
+  <script src="assets/admin-core.js"></script>
+  <script>
+      /* =======================================================================
+         ROUTE 13 (NEW): /admin/abuse — ABUSING PROJECTS (NON-ML STATISTICAL AASE)
+         Designed via 7-phase algorithm design:
+           - Robust log-space USD/day Z-score (rolling 30d Median & MAD)
+           - Time-gated zero-communication hazard: (1 - exp(-t/24)) * bid_conf
+           - Account-age exponential decay + peer-developer convergence multiplier
+           - Negative-evidence protection shield for detailed legal/IP briefs
+           - Capability-aware weight re-normalization (graceful Upwork support)
+           - Clamped / Guarded EWMA surge detector (immune to baseline poisoning)
+         ======================================================================= */
+      const ABUSE_BASELINE_RATE = { mostaql: 42.0, nafezly: 30.0, upwork: 105.0 };
+      const ABUSE_LOG_MAD = 0.65;
+      const ABUSE_TAU_HOURS = 24.0;
+      const ABUSE_BIDS_SAT = 10.0;
+
+      const ABUSE_FLOW_14D = {
+        labels: ['Nov 24', 'Nov 25', 'Nov 26', 'Nov 27', 'Nov 28', 'Nov 29', 'Nov 30', 'Dec 01', 'Dec 02', 'Dec 03', 'Dec 04', 'Dec 05', 'Dec 06', 'Dec 07'],
+        mostaql: {
+          flagged: [9, 10, 8, 11, 9, 10, 9, 11, 34, 42, 39, 14, 11, 10],
+          total:   [118, 122, 108, 124, 119, 126, 120, 125, 152, 164, 158, 130, 121, 124]
+        },
+        nafezly: {
+          flagged: [4, 5, 4, 6, 5, 4, 5, 6, 15, 19, 16, 7, 5, 5],
+          total:   [64, 68, 59, 71, 65, 62, 66, 70, 81, 86, 82, 71, 66, 68]
+        },
+        upwork: {
+          flagged: [18, 21, 17, 19, 20, 18, 19, 22, 28, 35, 31, 23, 20, 21],
+          total:   [305, 318, 292, 310, 314, 298, 308, 322, 336, 348, 340, 325, 312, 318]
+        }
+      };
+
+      const ABUSE_FLOW_24H = {
+        labels: ['00h', '01h', '02h', '03h', '04h', '05h', '06h', '07h', '08h', '09h', '10h', '11h', '12h', '13h', '14h', '15h', '16h', '17h', '18h', '19h', '20h', '21h', '22h', '23h'],
+        mostaql: [2.1, 3.8, 5.4, 4.9, 2.8, 1.2, 0.7, 0.5, 0.6, 0.9, 1.3, 1.6, 1.9, 2.4, 3.2, 3.6, 3.1, 2.5, 2.0, 1.7, 1.5, 1.8, 2.3, 2.6],
+        nafezly: [1.0, 1.9, 2.6, 2.2, 1.3, 0.6, 0.4, 0.3, 0.4, 0.5, 0.7, 0.8, 1.0, 1.3, 1.7, 1.9, 1.5, 1.2, 0.9, 0.8, 0.7, 0.9, 1.1, 1.2],
+        upwork:  [1.4, 1.6, 1.9, 2.2, 2.5, 2.1, 1.5, 1.2, 1.1, 1.3, 1.6, 2.0, 2.6, 3.4, 4.1, 4.5, 4.2, 3.8, 3.1, 2.6, 2.2, 1.9, 1.6, 1.5]
+      };
+
+      const ABUSE_ARCHETYPES = {
+        categories: ['Impossible $/Day Bot Spam', 'Peer-Dev Pricing Probe', 'Recurring Contract Trap', 'Lead-Gen / Phishing Magnet', 'Stale / Cost-Shock (Non-Abuse)'],
+        mostaql: [38, 29, 16, 11, 22],
+        nafezly: [21, 16, 4, 8, 14],
+        upwork:  [44, 12, 19, 26, 9]
+      };
+
+      const ABUSE_AUDIT_QUEUE = [
+        {
+          id: 'M-2026-1204', platform: 'mostaql', archetype: 'Impossible $/Day Bot Spam',
+          title: 'تطبيق حجز طيران (WORLD FLIGHTS) — أندرويد وiOS + بوابة دفع ولوحة تحكم',
+          clientName: 'Abdalrahmana T.', clientRole: 'مطور تطبيقات الجوال', regDate: '04 Dec 2026',
+          budget: 10000, days: 4, isRecurring: false, ageHours: 48, acctAgeDays: 3, hireRate: null,
+          comms: 0, bids: 38, peerDevTitle: true, specificity: 0.10,
+          rationale: '6 converging red flags: $2,500/day (z=+4.24σ vs Mostaql median), 4-day impossible delivery, AI-buzzword copy without flight APIs (Amadeus/Sabre), 3-day-old mobile-dev account, and 0 comms after 48h & 38 bids.'
+        },
+        {
+          id: 'M-2026-1202', platform: 'mostaql', archetype: 'Recurring Contract Trap / Probe',
+          title: 'تطوير تطبيق دردشة صوتية ومرئية وكتابية (مستوحى من Wino) بفلاتر تجميل وألعاب',
+          clientName: 'Abdelouahid A.', clientRole: 'مطور تطبيقات الجوال', regDate: '02 Dec 2026',
+          budget: 2500, days: 30, isRecurring: true, ageHours: 4, acctAgeDays: 5, hireRate: null,
+          comms: 0, bids: 14, peerDevTitle: true, specificity: 0.25,
+          rationale: 'Fresh listing (4h) so Silence Hazard stays bounded at 15%, yet Recurring-Contract Newcomer Trap ($2,500/mo) + Peer Mobile-Dev identity + mega-scope AI formatting trigger high probe/abuse risk.'
+        },
+        {
+          id: 'M-2026-1203', platform: 'mostaql', archetype: 'Adversarial Bot (1 Fake Comm)',
+          title: 'بناء منصة تداول عملات رقمية متكاملة مع تطبيقات الهاتف ونظام AI',
+          clientName: 'Kareem D.', clientRole: 'مطور تطبيقات الجوال', regDate: '03 Dec 2026',
+          budget: 6000, days: 30, isRecurring: false, ageHours: 72, acctAgeDays: 4, hireRate: null,
+          comms: 1, bids: 42, peerDevTitle: true, specificity: 0.12,
+          rationale: 'Attempts to evade naive duration & 0-comms gates (30d timeline + 1 message), but AASE still catches it via extreme unverified budget ratio, peer-dev identity, and generic AI brief deficit (88%).'
+        },
+        {
+          id: 'U-2026-8841', platform: 'upwork', archetype: 'Lead-Gen / Phishing Magnet',
+          title: 'Urgent Full Uber + Airbnb Clone in 5 Days — $9,500 Fixed (Telegram Interview)',
+          clientName: 'Global Vent. (Unverified)', clientRole: 'Unverified Payment', regDate: '05 Dec 2026',
+          budget: 9500, days: 5, isRecurring: false, ageHours: 28, acctAgeDays: 2, hireRate: null,
+          comms: null, bids: null, peerDevTitle: false, specificity: 0.14,
+          rationale: 'Upwork masks exact comms & bid cards (Confidence 72% after weight re-normalization), yet $1,900/day rate (z=+3.00σ), unverified 2d account, and external Telegram magnet still flag cleanly.'
+        },
+        {
+          id: 'N-2026-3092', platform: 'nafezly', archetype: 'Impossible $/Day Bot Spam',
+          title: 'برمجة متجر متعدد التجار شبيه بأمازون مع شحن دولي خلال 5 أيام',
+          clientName: 'Sami R.', clientRole: 'مطور مواقع', regDate: '04 Dec 2026',
+          budget: 4500, days: 5, isRecurring: false, ageHours: 36, acctAgeDays: 3, hireRate: null,
+          comms: 0, bids: 24, peerDevTitle: true, specificity: 0.18,
+          rationale: '$900/day vs Nafezly $30/day median (z=+3.53σ), 3-day-old peer-developer account, 0 communications after 36h and 24 bids.'
+        },
+        {
+          id: 'N-2026-3081', platform: 'nafezly', archetype: 'Peer-Dev Pricing Probe',
+          title: 'نظام ERP سحابي كامل للمستشفيات والصيدليات مع تطبيق موبايل',
+          clientName: 'Tarek M.', clientRole: 'مهندس برمجيات', regDate: '01 Dec 2026',
+          budget: 1800, days: 14, isRecurring: false, ageHours: 22, acctAgeDays: 6, hireRate: null,
+          comms: 0, bids: 11, peerDevTitle: true, specificity: 0.34,
+          rationale: 'Moderate watch-list candidate: peer software engineer collecting quotes & architecture breakdowns on a broad ERP brief; recommend short diagnostic bid only.'
+        },
+        {
+          id: 'M-2026-1129', platform: 'mostaql', archetype: 'Stale / Cost-Shock (Non-Abuse)',
+          title: 'تطوير تطبيق غرف صوتية مباشرة بنظام وكالات ومضيفين للأندرويد والآيفون',
+          clientName: 'Aloo N.', clientRole: 'مطور Full Stack', regDate: '29 Nov 2026',
+          budget: 5000, days: 90, isRecurring: false, ageHours: 192, acctAgeDays: 8, hireRate: null,
+          comms: 2, bids: 46, peerDevTitle: true, specificity: 0.92,
+          rationale: 'PROTECTED FROM FALSE POSITIVE: Realistic $55.6/day rate (90d), deep legal/IP/Audit-Log/Migrations specs (92% specificity shield), and 2 active comms. Classified as Stale / Late Benchmarking Window (8d old), NOT Fake.'
+        },
+        {
+          id: 'M-2026-1207', platform: 'mostaql', archetype: 'Legitimate Newcomer (Control)',
+          title: 'تطوير صفحة هبوط وربطها مع بوابة دفع Moyasar وتقارير مبيعات يومية',
+          clientName: 'Noura S.', clientRole: 'صاحبة متجر إلكتروني', regDate: '06 Dec 2026',
+          budget: 350, days: 10, isRecurring: false, ageHours: 2, acctAgeDays: 1, hireRate: null,
+          comms: 0, bids: 3, peerDevTitle: false, specificity: 0.65,
+          rationale: 'PROTECTED NEWCOMER: Even though account is 1 day old with 0 comms, Time-Gated Hazard (2h -> 4%) and normal $35/day rate keep Abuse Score safely at 18.7/100.'
+        },
+        {
+          id: 'U-2026-8810', platform: 'upwork', archetype: 'Verified Enterprise (Control)',
+          title: 'Senior .NET 9 & DuckDB Engineer for Multi-Source Analytics Pipeline',
+          clientName: 'NorthStar SaaS ($120k+)', clientRole: 'Payment Verified · 84% Hire', regDate: '12 Oct 2025',
+          budget: 4000, days: 30, isRecurring: false, ageHours: 36, acctAgeDays: 420, hireRate: 84,
+          comms: null, bids: null, peerDevTitle: false, specificity: 0.80,
+          rationale: 'CLEAN CONTROL: Normal Upwork rate ($133/day, z=+0.25σ), established 420d account with 84% hire rate, and high technical specificity.'
+        }
+      ];
+
+      function scoreAbuseAASE(p) {
+        const plat = PLATFORM_MAP.get(p.platform) || PLATFORMS[0];
+        const medRate = ABUSE_BASELINE_RATE[p.platform] || 42.0;
+        const hasComms = Boolean(plat.capabilities.bidVelocity);
+
+        // 1. Robust Log-Space Economic / Velocity Shock (S_eco)
+        const dailyRate = Math.max(1.0, Number(p.budget) || 0) / Math.max(1.0, Number(p.days) || 1);
+        const zRate = (Math.log(dailyRate) - Math.log(medRate)) / (1.4826 * ABUSE_LOG_MAD);
+        let sEco = 1.0 / (1.0 + Math.exp(-1.5 * (zRate - 1.8)));
+        const budgetRatio = (Number(p.budget) || 0) / (medRate * 14.0);
+        const acctDays = Math.max(0, Number(p.acctAgeDays) || 0);
+        const hireNull = (p.hireRate === null || p.hireRate === undefined);
+
+        if (p.isRecurring && hireNull && acctDays < 14) {
+          sEco = Math.max(sEco, Math.min(1.0, 0.55 + 0.15 * Math.log(1 + Math.max(0, budgetRatio))));
+        } else if (hireNull && acctDays < 14 && budgetRatio > 3.5) {
+          sEco = Math.max(sEco, Math.min(1.0, 0.45 + 0.15 * Math.log(budgetRatio)));
+        }
+
+        // 2. Time-Gated Silence Hazard (S_ghost) — Capability-Aware
+        let sGhost = null;
+        if (hasComms && p.comms !== null && p.comms !== undefined) {
+          if (Number(p.comms) === 0) {
+            const ageH = Math.max(0, Number(p.ageHours) || 0);
+            const timeHazard = 1.0 - Math.exp(-ageH / ABUSE_TAU_HOURS);
+            const bidConf = Math.min(1.0, Math.max(0, Number(p.bids) || 0) / ABUSE_BIDS_SAT);
+            sGhost = timeHazard * (0.35 + 0.65 * bidConf);
+          } else {
+            sGhost = 0.0;
+          }
+        }
+
+        // 3. Account-Age Exponential Decay & Peer-Developer Identity (S_acct)
+        const aNew = Math.exp(-acctDays / 14.0);
+        const unverified = hireNull ? 1.0 : Math.max(0.0, (35.0 - Number(p.hireRate)) / 35.0);
+        const peerBoost = p.peerDevTitle ? 0.30 : 0.0;
+        const sAcct = Math.min(1.0, aNew * (0.45 * unverified + peerBoost));
+
+        // 4. Brief Specificity Deficit + Negative-Evidence Shield (S_brief)
+        const spec = Math.max(0.0, Math.min(1.0, Number(p.specificity) || 0));
+        const sBrief = 1.0 - spec;
+
+        // Capability-Aware Weight Re-Normalization
+        const weights = { eco: 0.34, ghost: 0.28, acct: 0.18, brief: 0.20 };
+        const signals = { eco: sEco, ghost: sGhost, acct: sAcct, brief: sBrief };
+        let availW = 0;
+        let weightedSum = 0;
+        Object.keys(weights).forEach(function (k) {
+          if (signals[k] !== null) {
+            availW += weights[k];
+            weightedSum += weights[k] * signals[k];
+          }
+        });
+        const baseScore = availW > 0 ? (weightedSum / availW) : 0;
+
+        // 5. Convergence Interaction Multiplier & Negative-Evidence Protection
+        const protection = spec >= 0.75 ? 0.58 : 1.0;
+        const convFactor = aNew * Math.max(sEco, 0.85 * sBrief) * (0.6 + 0.4 * ((p.peerDevTitle || p.isRecurring) ? 1.0 : 0.0));
+        const ghostEcoSynergy = sGhost !== null ? (sGhost * sEco * 0.22) : 0.0;
+
+        const finalScore = Math.round(Math.min(1.0, (baseScore * (1.0 + 0.45 * convFactor) + ghostEcoSynergy) * protection) * 1000) / 10;
+
+        // Separate Non-Abuse Diagnostic: Stale / Cost-Shock / Late Benchmarking
+        const isStale = (Number(p.ageHours) >= 120 && p.comms !== null && p.comms !== undefined && Number(p.comms) > 0 && Number(p.comms) <= 2 && (Number(p.bids) || 0) >= 15);
+
+        let verdict = 'clean', verdictLabel = 'Protected Clean', badgeCls = 'badge-ok';
+        if (finalScore >= 65) {
+          verdict = 'abusive_high'; verdictLabel = 'Abusive / High Risk'; badgeCls = 'badge-danger';
+        } else if (finalScore >= 45) {
+          verdict = 'suspicious_watch'; verdictLabel = 'Suspicious Watch'; badgeCls = 'badge-warn';
+        } else if (isStale) {
+          verdict = 'stale_benchmark'; verdictLabel = 'Stale / Cost-Shock'; badgeCls = 'badge-accent';
+        }
+
+        return {
+          score: finalScore,
+          verdict: verdict,
+          verdictLabel: verdictLabel,
+          badgeCls: badgeCls,
+          confidence: Math.round(availW * 100),
+          dailyRate: Math.round(dailyRate * 10) / 10,
+          zRate: Math.round(zRate * 100) / 100,
+          protectedByEvidence: spec >= 0.75,
+          components: {
+            sEco: Math.round(sEco * 100),
+            sGhost: sGhost === null ? null : Math.round(sGhost * 100),
+            sAcct: Math.round(sAcct * 100),
+            sBrief: Math.round(sBrief * 100),
+            convBoostPct: Math.round(convFactor * 45)
+          }
+        };
+      }
+
+      function computeGuardedEwma(series, alpha, zThresh) {
+        const a = alpha || 0.20;
+        const zt = zThresh || 2.5;
+        let mu = Number(series[0]) || 0;
+        let variance = 4.0;
+        const baselines = [];
+        const ceilings = [];
+        const zScores = [];
+        const alerts = [];
+
+        for (let t = 0; t < series.length; t++) {
+          const x = Number(series[t]) || 0;
+          const sigma = Math.max(1.8, Math.sqrt(variance));
+          const z = (x - mu) / sigma;
+          const isAlert = t >= 4 && z > zt;
+          baselines.push(Math.round(mu * 10) / 10);
+          ceilings.push(Math.round((mu + zt * sigma) * 10) / 10);
+          zScores.push(Math.round(z * 100) / 100);
+          alerts.push(isAlert);
+
+          if (isAlert) {
+            // Winsorized / Clamped update prevents sustained bot waves from poisoning the baseline
+            const xEff = Math.min(x, mu + 1.5 * sigma);
+            mu = 0.05 * xEff + 0.95 * mu;
+          } else {
+            const diff = x - mu;
+            mu = a * x + (1 - a) * mu;
+            variance = (1 - a) * (variance + a * diff * diff);
+          }
+        }
+        return { baselines: baselines, ceilings: ceilings, zScores: zScores, alerts: alerts };
+      }
+
+      function buildAbuseQueueTableHtml() {
+        const scoredAll = ABUSE_AUDIT_QUEUE.filter(function (item) {
+          return state.selectedPlatforms.indexOf(item.platform) !== -1;
+        }).map(function (item) {
+          return Object.assign({}, item, { eval: scoreAbuseAASE(item) });
+        });
+        const visibleQueue = scoredAll.filter(function (item) {
+          const okVerdict = state.abuseVerdictFilter === 'all' || item.eval.verdict === state.abuseVerdictFilter;
+          const okMin = item.eval.score >= state.abuseMinScore;
+          return okVerdict && okMin;
+        }).sort(function (a, b) { return b.eval.score - a.eval.score; });
+
+        if (visibleQueue.length === 0) {
+          return '<div class="py-10 px-6 text-center text-sm text-[#46636C]">No listings match the current verdict filter and minimum abuse score (<strong>' + state.abuseMinScore + '</strong>).</div>';
+        }
+        return (
+          '<table class="calm-table calm-table-fixed" style="min-width: 960px;">' +
+            '<colgroup><col style="width:11%;" /><col style="width:31%;" /><col style="width:13%;" /><col style="width:14%;" /><col style="width:10%;" /><col style="width:12%;" /><col style="width:9%;" /></colgroup>' +
+            '<thead><tr><th>Platform</th><th>Project Brief &amp; Owner</th><th>Budget · Days</th><th>Acct · Comms</th><th class="text-center">AASE Score</th><th class="text-center">Classification</th><th class="text-right">Audit</th></tr></thead>' +
+            '<tbody>' +
+              visibleQueue.map(function (item) {
+                const ev = item.eval;
+                const budgetStr = '$' + item.budget.toLocaleString() + (item.isRecurring ? '/mo' : (' · ' + item.days + 'd'));
+                const commsStr = item.comms === null ? 'Masked' : (item.comms + ' comms · ' + item.bids + ' bids');
+                return (
+                  '<tr>' +
+                    '<td>' + renderPlatformBadge(item.platform) + '</td>' +
+                    '<td><div class="brief-cell">' +
+                      '<span class="cell-truncate-title font-arabic" dir="auto" tabindex="0" data-tooltip="' + esc(item.title) + '" data-tooltip-sub="' + esc(item.archetype + ' · ' + item.rationale) + '">' + esc(item.title) + '</span>' +
+                      '<span class="cell-truncate-meta font-arabic" dir="auto">' + esc(item.clientName + ' (' + item.clientRole + ') · Reg ' + item.regDate) + '</span>' +
+                    '</div></td>' +
+                    '<td class="font-mono-slug font-bold whitespace-nowrap">' + esc(budgetStr) + '<div class="text-[11px] font-normal text-[#46636C]">$' + ev.dailyRate + '/d (Z=' + (ev.zRate >= 0 ? '+' : '') + ev.zRate + 'σ)</div></td>' +
+                    '<td class="font-mono-slug text-xs whitespace-nowrap"><div>' + item.acctAgeDays + 'd acct · ' + item.ageHours + 'h age</div><div class="text-[#46636C]">' + esc(commsStr) + '</div></td>' +
+                    '<td class="text-center"><span class="badge ' + ev.badgeCls + ' font-mono-slug">' + ev.score + '/100</span><div class="text-[10px] font-mono-slug text-[#46636C] mt-0.5">' + ev.confidence + '% conf</div></td>' +
+                    '<td class="text-center"><span class="badge ' + ev.badgeCls + '">' + esc(ev.verdictLabel) + '</span></td>' +
+                    '<td class="text-right"><button type="button" class="btn-soft inspect-abuse-btn" data-abuse-id="' + esc(item.id) + '"><i data-lucide="eye" class="w-3.5 h-3.5"></i> Audit</button></td>' +
+                  '</tr>'
+                );
+              }).join('') +
+            '</tbody>' +
+          '</table>'
+        );
+      }
+
+      function renderAbusePage() {
+        const selected = getSelectedPlatforms();
+        const multi = isMultiMode();
+        const hasUpwork = state.selectedPlatforms.indexOf('upwork') !== -1;
+
+        // Compute aggregate 14d surge stats across selected platforms
+        const aggFlagged14d = ABUSE_FLOW_14D.labels.map(function (_, i) {
+          return selected.reduce(function (sum, p) { return sum + ABUSE_FLOW_14D[p.id].flagged[i]; }, 0);
+        });
+        const aggTotal14d = ABUSE_FLOW_14D.labels.map(function (_, i) {
+          return selected.reduce(function (sum, p) { return sum + ABUSE_FLOW_14D[p.id].total[i]; }, 0);
+        });
+        const ewma = computeGuardedEwma(aggFlagged14d, 0.20, 2.5);
+        const peakZ = Math.max.apply(null, ewma.zScores);
+        const surgeDaysCount = ewma.alerts.filter(Boolean).length;
+        const latestFlagged = aggFlagged14d[aggFlagged14d.length - 1];
+        const latestPct = ((latestFlagged / Math.max(1, aggTotal14d[aggTotal14d.length - 1])) * 100).toFixed(1);
+        const peakFlagged = Math.max.apply(null, aggFlagged14d);
+
+        const scoredAll = ABUSE_AUDIT_QUEUE.filter(function (item) {
+          return state.selectedPlatforms.indexOf(item.platform) !== -1;
+        }).map(function (item) {
+          return Object.assign({}, item, { eval: scoreAbuseAASE(item) });
+        });
+
+        const avgConf = Math.round(selected.reduce(function (s, p) { return s + (p.capabilities.bidVelocity ? 100 : 72); }, 0) / selected.length);
+        const protectedCount = scoredAll.filter(function (x) { return x.eval.verdict === 'clean' || x.eval.verdict === 'stale_benchmark'; }).length;
+
+        const platChips24h = multi
+          ? selected.map(function (p) {
+              const v = ABUSE_FLOW_14D[p.id].flagged[ABUSE_FLOW_14D[p.id].flagged.length - 1];
+              return '<span class="text-[11px] font-mono-slug font-bold px-1.5 py-0.5 rounded" style="background:' + p.softBg + ';color:' + p.color + ';">' + p.label[0] + ': ' + v + '</span>';
+            }).join('')
+          : '<span class="badge badge-accent font-mono-slug">' + latestPct + '% of daily inflow</span>';
+
+        const verdictFilters = [
+          { id: 'all', label: 'All (' + scoredAll.length + ')' },
+          { id: 'abusive_high', label: 'Abusive (>=65)' },
+          { id: 'suspicious_watch', label: 'Watch (45–64)' },
+          { id: 'stale_benchmark', label: 'Stale / Cost-Shock' },
+          { id: 'clean', label: 'Protected Clean' }
+        ];
+
+        return (
+          '<div class="page-stack">' +
+            /* ZONE 1: KPI SUMMARY CARDS */
+            '<section class="wf-zone">' +
+              '<div class="ui-grid ui-grid--kpi">' +
+                '<div class="data-card">' +
+                  '<div class="flex items-center justify-between mb-2"><span class="text-xs font-bold uppercase tracking-wide text-[#46636C]">Flagged Abusive (24h)</span><i data-lucide="shield-alert" class="w-4 h-4 text-[#B54545]"></i></div>' +
+                  '<div class="text-2xl font-extrabold font-mono-slug tabular-nums text-[#16323B]">' + latestFlagged + ' <span class="text-xs font-semibold text-[#46636C]">/ peak ' + peakFlagged + '</span></div>' +
+                  '<div class="mt-2 flex flex-wrap items-center gap-1.5 text-xs text-[#46636C]">' + platChips24h + '</div>' +
+                '</div>' +
+                '<div class="data-card">' +
+                  '<div class="flex items-center justify-between mb-2"><span class="text-xs font-bold uppercase tracking-wide text-[#46636C]">14d Bot-Wave Peak (EWMA)</span><i data-lucide="activity" class="w-4 h-4 text-[#B76E22]"></i></div>' +
+                  '<div class="text-2xl font-extrabold font-mono-slug tabular-nums text-[#B54545]">+' + peakZ.toFixed(1) + 'σ</div>' +
+                  '<div class="mt-2 flex items-center gap-1.5 text-xs"><span class="badge badge-danger font-mono-slug">' + surgeDaysCount + ' Surge Days</span><span class="text-[#46636C]">Clamped baseline intact</span></div>' +
+                '</div>' +
+                '<div class="data-card">' +
+                  '<div class="flex items-center justify-between mb-2"><span class="text-xs font-bold uppercase tracking-wide text-[#46636C]">False-Positive Shield</span><i data-lucide="shield-check" class="w-4 h-4 text-[#2B7A5B]"></i></div>' +
+                  '<div class="text-2xl font-extrabold font-mono-slug tabular-nums text-[#2B7A5B]">' + protectedCount + ' Saved</div>' +
+                  '<div class="mt-2 flex items-center gap-1.5 text-xs text-[#46636C]"><span class="badge badge-ok font-mono-slug">1.0% Sim FPR</span> Newcomers &amp; Case 3 safe</div>' +
+                '</div>' +
+                '<div class="data-card">' +
+                  '<div class="flex items-center justify-between mb-2"><span class="text-xs font-bold uppercase tracking-wide text-[#46636C]">Signal Confidence</span><i data-lucide="sliders-horizontal" class="w-4 h-4 text-[#1C6B7C]"></i></div>' +
+                  '<div class="text-2xl font-extrabold font-mono-slug tabular-nums text-[#16323B]">' + avgConf + '%</div>' +
+                  '<div class="mt-2 flex items-center gap-1.5 text-xs text-[#46636C]"><span class="badge ' + (avgConf === 100 ? 'badge-ok' : 'badge-warn') + ' font-mono-slug">' + (avgConf === 100 ? 'Full 4-Signal' : 'Re-Normalized') + '</span> Non-ML Pure Math</div>' +
+                '</div>' +
+              '</div>' +
+            '</section>' +
+
+            /* ZONE 2: CURVED LINE CHART — ABUSE FLOW & EWMA BOT-WAVE SURGE TRACKER */
+            '<section class="wf-zone">' +
+              '<div class="wf-zone-header">' +
+                '<div>' +
+                  '<div class="flex flex-wrap items-center gap-2 mb-1">' +
+                    '<h2 class="wf-zone-title">Abuse Flow &amp; Bot-Wave Surge Curve</h2>' +
+                    renderShinyBadge('Guarded EWMA · Anti-Poisoning Baseline', '#B54545') +
+                  '</div>' +
+                  '<p class="wf-zone-sub">' + (state.abuseTimeframe === '14d'
+                    ? 'Smooth spline tracking daily abusive/fake inflow against the Winsorized EWMA baseline (μ) and +2.5σ bot-wave alert ceiling'
+                    : '24-hour intraday curve revealing off-peak automated bot dumps (01h–04h) & afternoon probing waves vs quiet marketplace hours') + '</p>' +
+                '</div>' +
+                '<div class="flex flex-wrap items-center gap-2">' +
+                  '<div class="flex items-center gap-1">' +
+                    '<button type="button" class="btn-soft ab-tf-btn ' + (state.abuseTimeframe === '14d' ? 'is-active' : '') + '" data-tf="14d">14-Day Surge Flow</button>' +
+                    '<button type="button" class="btn-soft ab-tf-btn ' + (state.abuseTimeframe === '24h' ? 'is-active' : '') + '" data-tf="24h">24h Intraday Curve</button>' +
+                  '</div>' +
+                  (state.abuseTimeframe === '14d'
+                    ? '<div class="flex items-center gap-1">' +
+                        '<button type="button" class="btn-soft ab-fm-btn ' + (state.abuseFlowMetric === 'count' ? 'is-active' : '') + '" data-fm="count">Flagged Count</button>' +
+                        '<button type="button" class="btn-soft ab-fm-btn ' + (state.abuseFlowMetric === 'pct' ? 'is-active' : '') + '" data-fm="pct">Abuse % Share</button>' +
+                      '</div>'
+                    : '') +
+                '</div>' +
+              '</div>' +
+              (hasUpwork ? '<div class="partial-warn-banner"><i data-lucide="info" class="w-4 h-4"></i><div><strong>Capability-Aware Weight Re-Normalization Active:</strong> Upwork hides exact communications &amp; bid counts. AASE excludes S_ghost for Upwork and re-normalizes remaining weights (S_eco, S_acct, S_brief) with a 72% confidence indicator.</div></div>' : '') +
+              '<div class="chart-surface"><div id="chart-abuse-flow"></div></div>' +
+            '</section>' +
+
+            /* ZONE 3 (ELEVATED & EXPANDED): MATHEMATICAL MECHANICS — NON-ML STATISTICAL ARCHITECTURE */
+            '<section class="wf-zone">' +
+              '<div class="wf-zone-header">' +
+                '<div>' +
+                  '<div class="flex flex-wrap items-center gap-2 mb-1">' +
+                    '<h2 class="wf-zone-title">Mathematical Mechanics &amp; Statistical Detection Curves</h2>' +
+                    renderShinyBadge('AASE Pure-Math Engine · Zero ML Black Box', '#1C6B7C') +
+                  '</div>' +
+                  '<p class="wf-zone-sub">Complete statistical decomposition of the 4 normalized risk signals, log-space daily-rate shock curves, time-gated silence hazard, and 30-day abuse archetype distribution</p>' +
+                '</div>' +
+                '<span class="badge badge-neutral font-mono-slug">Score = 100 · clamp((Σ wᵢSᵢ / Σ wᵢ)·(1 + 0.45·I_conv) + 0.22·S_ghost·S_eco) · P_shield</span>' +
+              '</div>' +
+
+              /* 4-Signal Formula Cards */
+              '<div class="ui-grid ui-grid--kpi">' +
+                '<div class="mech-card" style="--mech-color:#B54545;">' +
+                  '<div class="flex items-center justify-between"><span class="text-xs font-extrabold text-[#16323B]">1. Economic Shock (S_eco)</span><span class="badge badge-danger font-mono-slug" style="padding:2px 7px;font-size:11px;">34%</span></div>' +
+                  '<div class="mech-formula">z = (ln(r) − ln(r̃)) / (1.4826·MAD)</div>' +
+                  '<p class="text-xs text-[#46636C] m-0">Rolling 30d log-space Z-score immune to market inflation (+80% drift tested) + newcomer recurring-contract trap.</p>' +
+                '</div>' +
+                '<div class="mech-card" style="--mech-color:#B76E22;">' +
+                  '<div class="flex items-center justify-between"><span class="text-xs font-extrabold text-[#16323B]">2. Silence Hazard (S_ghost)</span><span class="badge badge-warn font-mono-slug" style="padding:2px 7px;font-size:11px;">28%</span></div>' +
+                  '<div class="mech-formula">(1 − e^(−t/24)) · (0.35 + 0.65·min(1, b/10))</div>' +
+                  '<p class="text-xs text-[#46636C] m-0">Protects fresh listings (&lt;6h) from 0-comm penalties; ramps sharply at 24h–48h. Auto-omitted on masked feeds (Upwork).</p>' +
+                '</div>' +
+                '<div class="mech-card" style="--mech-color:#1C6B7C;">' +
+                  '<div class="flex items-center justify-between"><span class="text-xs font-extrabold text-[#16323B]">3. Account &amp; Peer Role (S_acct)</span><span class="badge badge-accent font-mono-slug" style="padding:2px 7px;font-size:11px;">18%</span></div>' +
+                  '<div class="mech-formula">e^(−acctDays/14) · (0.45·U + 0.30·Peer)</div>' +
+                  '<p class="text-xs text-[#46636C] m-0">Smooth exponential tenure decay amplified when an unverified new account carries a peer developer title.</p>' +
+                '</div>' +
+                '<div class="mech-card" style="--mech-color:#2B7A5B;">' +
+                  '<div class="flex items-center justify-between"><span class="text-xs font-extrabold text-[#16323B]">4. Specificity &amp; Shield (S_brief)</span><span class="badge badge-ok font-mono-slug" style="padding:2px 7px;font-size:11px;">20%</span></div>' +
+                  '<div class="mech-formula">S_brief = 1 − spec · P_shield = 0.58 if ≥0.75</div>' +
+                  '<p class="text-xs text-[#46636C] m-0">Negative-evidence shield dampens score by 42% when genuine APIs, IP/legal clauses, or audit logs are present (Case 3).</p>' +
+                '</div>' +
+              '</div>' +
+
+              /* Prominent Full-Width Economic Rate Shock Curve */
+              '<div class="chart-surface">' +
+                '<div class="flex flex-wrap items-center justify-between gap-2 mb-3">' +
+                  '<div>' +
+                    '<div class="text-sm font-extrabold text-[#16323B]">Log-Space Economic Rate Shock Curve — S_eco(dailyRate) by Platform</div>' +
+                    '<div class="text-xs text-[#46636C]">Shows how the same daily budget triggers different anomaly curves depending on each platform\'s rolling median ($30/d Nafezly · $42/d Mostaql · $105/d Upwork)</div>' +
+                  '</div>' +
+                  '<span class="badge badge-danger font-mono-slug">Logistic Center: z = +1.8σ</span>' +
+                '</div>' +
+                '<div id="chart-abuse-rate-curve"></div>' +
+              '</div>' +
+
+              /* Spacious Enlarged Side-by-Side Mechanics Charts (340px height each) */
+              '<div class="ui-grid ui-grid--n2 ui-grid--chart">' +
+                '<div class="chart-surface">' +
+                  '<div class="flex flex-wrap items-center justify-between gap-2 mb-3">' +
+                    '<div>' +
+                      '<div class="text-sm font-extrabold text-[#16323B]">Time-Gated Silence Hazard Curve — S_ghost(t)</div>' +
+                      '<div class="text-xs text-[#46636C]">Hazard evolution from 0h to 96h across bid saturation tiers</div>' +
+                    '</div>' +
+                    '<span class="badge badge-accent font-mono-slug">τ = 24h · b_sat = 10</span>' +
+                  '</div>' +
+                  '<div id="chart-abuse-hazard"></div>' +
+                '</div>' +
+                '<div class="chart-surface">' +
+                  '<div class="flex flex-wrap items-center justify-between gap-2 mb-3">' +
+                    '<div>' +
+                      '<div class="text-sm font-extrabold text-[#16323B]">30-Day Flagged Archetypes Breakdown</div>' +
+                      '<div class="text-xs text-[#46636C]">Separates hard abuse (bots, traps, probes) from Stale / Cost-Shock briefs</div>' +
+                    '</div>' +
+                    '<span class="badge badge-neutral font-mono-slug">Selected Scope</span>' +
+                  '</div>' +
+                  '<div id="chart-abuse-archetypes"></div>' +
+                '</div>' +
+              '</div>' +
+            '</section>' +
+
+            /* ZONE 4: FLAGGED & AUDITED PROJECTS QUEUE (WITH SMOOTH NOUISLIDER) */
+            '<section class="wf-zone">' +
+              '<div class="wf-zone-header">' +
+                '<div>' +
+                  '<h2 class="wf-zone-title">Flagged &amp; Audited Projects Queue</h2>' +
+                  '<p class="wf-zone-sub">Every listing below is scored live by scoreAbuseAASE() — drag the Min Score slider smoothly or click Audit for full mathematical trace</p>' +
+                '</div>' +
+                '<div class="flex flex-wrap items-center gap-2">' +
+                  verdictFilters.map(function (vf) {
+                    return '<button type="button" class="btn-soft ab-vf-btn ' + (state.abuseVerdictFilter === vf.id ? 'is-active' : '') + '" data-vf="' + vf.id + '">' + esc(vf.label) + '</button>';
+                  }).join('') +
+                  '<div class="calm-slider-box">' +
+                    '<span class="text-xs font-bold text-[#16323B] whitespace-nowrap">Min Score: <strong id="abuse-min-label" class="font-mono-slug text-[#B54545]">' + state.abuseMinScore + '</strong></span>' +
+                    '<div id="abuse-score-slider" class="calm-slider-host w-32"></div>' +
+                  '</div>' +
+                  '<button id="export-abuse-csv" type="button" class="btn-primary"><i data-lucide="download" class="w-3.5 h-3.5"></i> Export CSV</button>' +
+                '</div>' +
+              '</div>' +
+
+              '<div id="abuse-queue-wrap" class="table-wrap">' +
+                buildAbuseQueueTableHtml() +
+              '</div>' +
+            '</section>' +
+          '</div>'
+        );
+      }
+
+      function initAbuseCharts() {
+        const selected = getSelectedPlatforms();
+        const multi = isMultiMode();
+
+        // 1. Main Curved Line Chart: Abuse Flow & EWMA Surge Waves
+        const bf = baseChartOpts(340);
+        if (state.abuseTimeframe === '14d') {
+          if (!multi) {
+            const p = selected[0];
+            const rawFlagged = ABUSE_FLOW_14D[p.id].flagged;
+            const rawTotal = ABUSE_FLOW_14D[p.id].total;
+            const seriesVals = state.abuseFlowMetric === 'pct'
+              ? rawFlagged.map(function (v, i) { return Math.round((v / Math.max(1, rawTotal[i])) * 1000) / 10; })
+              : rawFlagged;
+            const ewma = computeGuardedEwma(seriesVals, 0.20, 2.5);
+
+            mountChart('#chart-abuse-flow', {
+              chart: Object.assign({}, bf.chart, { type: 'area' }),
+              grid: bf.grid, dataLabels: bf.dataLabels, legend: bf.legend, tooltip: bf.tooltip,
+              colors: [p.color, '#15333E', '#B54545'],
+              stroke: { curve: 'smooth', width: [3, 2, 2], dashArray: [0, 5, 3] },
+              fill: { type: ['gradient', 'solid', 'solid'], gradient: { opacityFrom: 0.28, opacityTo: 0.03 }, opacity: [1, 0, 0] },
+              markers: { size: [4, 0, 0] },
+              annotations: {
+                xaxis: [{
+                  x: 'Dec 02', x2: 'Dec 04',
+                  fillColor: 'rgba(181, 69, 69, 0.12)',
+                  borderColor: '#B54545',
+                  label: { text: 'Bot Wave Surge (+2.5σ)', style: { color: '#fff', background: '#B54545', fontSize: '11px', fontWeight: 700 } }
+                }]
+              },
+              series: [
+                { name: p.label + (state.abuseFlowMetric === 'pct' ? ' Abuse Share (%)' : ' Flagged Projects'), data: seriesVals },
+                { name: 'Guarded EWMA Baseline (μ)', data: ewma.baselines },
+                { name: 'Surge Alert Ceiling (μ + 2.5σ)', data: ewma.ceilings }
+              ],
+              xaxis: { categories: ABUSE_FLOW_14D.labels },
+              yaxis: {
+                min: 0,
+                title: { text: state.abuseFlowMetric === 'pct' ? 'Abuse Share (% of Inflow)' : 'Flagged Projects / Day' },
+                labels: { formatter: function (v) { return state.abuseFlowMetric === 'pct' ? v.toFixed(0) + '%' : Math.round(v); } }
+              }
+            });
+          } else {
+            const aggCounts = ABUSE_FLOW_14D.labels.map(function (_, i) {
+              return selected.reduce(function (s, p) { return s + ABUSE_FLOW_14D[p.id].flagged[i]; }, 0);
+            });
+            const aggTotals = ABUSE_FLOW_14D.labels.map(function (_, i) {
+              return selected.reduce(function (s, p) { return s + ABUSE_FLOW_14D[p.id].total[i]; }, 0);
+            });
+            const series = selected.map(function (p) {
+              const vals = state.abuseFlowMetric === 'pct'
+                ? ABUSE_FLOW_14D[p.id].flagged.map(function (v, i) { return Math.round((v / Math.max(1, ABUSE_FLOW_14D[p.id].total[i])) * 1000) / 10; })
+                : ABUSE_FLOW_14D[p.id].flagged;
+              return { name: p.label + (state.abuseFlowMetric === 'pct' ? ' Abuse %' : ' Flagged'), data: vals };
+            });
+            const colors = selected.map(function (p) { return p.color; });
+            const widths = selected.map(function () { return 3; });
+            const dashes = selected.map(function () { return 0; });
+
+            if (state.abuseFlowMetric === 'count') {
+              const ewmaAgg = computeGuardedEwma(aggCounts, 0.20, 2.5);
+              series.push({ name: 'Combined Surge Ceiling (μ+2.5σ)', data: ewmaAgg.ceilings });
+              colors.push('#B54545');
+              widths.push(2);
+              dashes.push(4);
+            } else {
+              const aggPctSeries = aggCounts.map(function (v, i) { return Math.round((v / Math.max(1, aggTotals[i])) * 1000) / 10; });
+              const ewmaPct = computeGuardedEwma(aggPctSeries, 0.20, 2.5);
+              series.push({ name: 'Combined EWMA Baseline', data: ewmaPct.baselines });
+              colors.push('#15333E');
+              widths.push(2);
+              dashes.push(5);
+            }
+
+            mountChart('#chart-abuse-flow', {
+              chart: Object.assign({}, bf.chart, { type: 'line' }),
+              grid: bf.grid, dataLabels: bf.dataLabels, legend: bf.legend, tooltip: bf.tooltip,
+              colors: colors,
+              stroke: { curve: 'smooth', width: widths, dashArray: dashes },
+              markers: { size: selected.map(function () { return 4; }).concat([0]) },
+              annotations: {
+                xaxis: [{
+                  x: 'Dec 02', x2: 'Dec 04',
+                  fillColor: 'rgba(181, 69, 69, 0.10)',
+                  borderColor: '#B54545',
+                  label: { text: 'Coordinated Bot Wave (Dec 2–4)', style: { color: '#fff', background: '#B54545', fontSize: '11px', fontWeight: 700 } }
+                }]
+              },
+              series: series,
+              xaxis: { categories: ABUSE_FLOW_14D.labels },
+              yaxis: {
+                min: 0,
+                title: { text: state.abuseFlowMetric === 'pct' ? 'Abuse Share (%)' : 'Flagged Projects / Day' },
+                labels: { formatter: function (v) { return state.abuseFlowMetric === 'pct' ? v.toFixed(0) + '%' : Math.round(v); } }
+              }
+            });
+          }
+        } else {
+          // 24-Hour Intraday Curved Flow
+          mountChart('#chart-abuse-flow', {
+            chart: Object.assign({}, bf.chart, { type: 'area' }),
+            grid: bf.grid, dataLabels: bf.dataLabels, legend: bf.legend, tooltip: bf.tooltip,
+            colors: selected.map(function (p) { return p.color; }),
+            stroke: { curve: 'smooth', width: 3 },
+            fill: { type: 'gradient', gradient: { opacityFrom: 0.22, opacityTo: 0.02 } },
+            annotations: {
+              xaxis: [
+                { x: '01h', x2: '04h', fillColor: 'rgba(181, 69, 69, 0.12)', label: { text: 'Off-Peak Bot Dumps', style: { color: '#fff', background: '#B54545', fontSize: '10.5px', fontWeight: 700 } } },
+                { x: '06h', x2: '09h', fillColor: 'rgba(43, 122, 91, 0.10)', label: { text: 'Quiet / Clean Window', style: { color: '#fff', background: '#2B7A5B', fontSize: '10.5px', fontWeight: 700 } } }
+              ]
+            },
+            series: selected.map(function (p) { return { name: p.label + ' Avg Flagged / Hour', data: ABUSE_FLOW_24H[p.id] }; }),
+            xaxis: { categories: ABUSE_FLOW_24H.labels },
+            yaxis: { min: 0, title: { text: 'Avg Flagged Projects / Hour (Cairo Time)' } }
+          });
+        }
+
+        // 2. Prominent Full-Width Log-Space Economic Rate Shock Curve S_eco(dailyRate)
+        const rateGrid = [15, 30, 45, 60, 100, 150, 220, 350, 550, 900, 1500, 2500];
+        const br = baseChartOpts(310);
+        mountChart('#chart-abuse-rate-curve', {
+          chart: Object.assign({}, br.chart, { type: 'line' }),
+          grid: br.grid, dataLabels: br.dataLabels, legend: br.legend, tooltip: br.tooltip,
+          colors: selected.map(function (p) { return p.color; }),
+          stroke: { curve: 'smooth', width: 3 },
+          markers: { size: 3.5 },
+          annotations: {
+            xaxis: [
+              { x: '$60/d', borderColor: '#2B7A5B', strokeDashArray: 4, label: { text: 'Case 3 ($55.6/d · Safe)', style: { color: '#fff', background: '#2B7A5B', fontSize: '10.5px', fontWeight: 700 } } },
+              { x: '$2500/d', borderColor: '#B54545', strokeDashArray: 4, label: { text: 'Case 2 ($2,500/d · 97% Shock)', style: { color: '#fff', background: '#B54545', fontSize: '10.5px', fontWeight: 700 } } }
+            ]
+          },
+          series: selected.map(function (p) {
+            const med = ABUSE_BASELINE_RATE[p.id] || 42.0;
+            return {
+              name: p.label + ' S_eco (med $' + med + '/d)',
+              data: rateGrid.map(function (r) {
+                const z = (Math.log(r) - Math.log(med)) / (1.4826 * ABUSE_LOG_MAD);
+                return Math.round((1.0 / (1.0 + Math.exp(-1.5 * (z - 1.8)))) * 100);
+              })
+            };
+          }),
+          xaxis: { categories: rateGrid.map(function (r) { return '$' + r + '/d'; }), title: { text: 'Implied Daily Rate (Budget ÷ Delivery Days)' } },
+          yaxis: { min: 0, max: 100, title: { text: 'Economic Shock Score S_eco (%)' }, labels: { formatter: function (v) { return v + '%'; } } }
+        });
+
+        // 3. Enlarged Time-Gated Silence Hazard Curve (0h -> 96h)
+        const hoursPts = [0, 2, 4, 8, 12, 18, 24, 36, 48, 72, 96];
+        const hazard10 = hoursPts.map(function (h) { return Math.round((1 - Math.exp(-h / ABUSE_TAU_HOURS)) * 100); });
+        const hazard3 = hoursPts.map(function (h) { return Math.round((1 - Math.exp(-h / ABUSE_TAU_HOURS)) * (0.35 + 0.65 * (3 / ABUSE_BIDS_SAT)) * 100); });
+        const hazardActive = hoursPts.map(function () { return 0; });
+
+        const bh = baseChartOpts(340);
+        mountChart('#chart-abuse-hazard', {
+          chart: Object.assign({}, bh.chart, { type: 'area' }),
+          grid: bh.grid, dataLabels: bh.dataLabels, legend: bh.legend, tooltip: bh.tooltip,
+          colors: ['#B54545', '#B76E22', '#2B7A5B'],
+          stroke: { curve: 'smooth', width: [3, 2.5, 2], dashArray: [0, 4, 2] },
+          fill: { type: ['gradient', 'solid', 'solid'], gradient: { opacityFrom: 0.22, opacityTo: 0.02 }, opacity: [1, 0, 0] },
+          markers: { size: [3.5, 3, 0] },
+          annotations: {
+            xaxis: [
+              { x: '4h', borderColor: '#2B7A5B', strokeDashArray: 3, label: { text: 'Newcomer Safe (<6h)', style: { color: '#fff', background: '#2B7A5B', fontSize: '10px', fontWeight: 700 } } },
+              { x: '48h', borderColor: '#B54545', strokeDashArray: 3, label: { text: 'Case 2 (48h -> 86%)', style: { color: '#fff', background: '#B54545', fontSize: '10px', fontWeight: 700 } } }
+            ]
+          },
+          series: [
+            { name: '0 Comms · 10+ Bids (Full Hazard)', data: hazard10 },
+            { name: '0 Comms · 3 Bids (Early Newcomer)', data: hazard3 },
+            { name: '>= 1 Comm (Silence Cleared)', data: hazardActive }
+          ],
+          xaxis: { categories: hoursPts.map(function (h) { return h + 'h'; }), title: { text: 'Elapsed Listing Age (Hours)' } },
+          yaxis: { min: 0, max: 100, title: { text: 'Silence Hazard S_ghost (%)' }, labels: { formatter: function (v) { return v + '%'; } } }
+        });
+
+        // 4. Enlarged Archetype Distribution Chart
+        const ba = baseChartOpts(340);
+        mountChart('#chart-abuse-archetypes', {
+          chart: Object.assign({}, ba.chart, { type: 'bar' }),
+          grid: ba.grid, dataLabels: { enabled: true, style: { fontSize: '11px', fontWeight: 700 } }, legend: ba.legend, tooltip: ba.tooltip,
+          colors: selected.map(function (p) { return p.color; }),
+          plotOptions: { bar: { horizontal: true, borderRadius: 5, barHeight: '72%' } },
+          series: selected.map(function (p) { return { name: p.label, data: ABUSE_ARCHETYPES[p.id] }; }),
+          xaxis: { categories: ABUSE_ARCHETYPES.categories, title: { text: '30-Day Audited Listings' } },
+          yaxis: { labels: { maxWidth: 210, style: { colors: '#16323B', fontWeight: 600, fontSize: '12px' } } }
+        });
+
+        // Queue Audit Modal Binder (reusable after smooth slider patches)
+        function bindAbuseAuditButtons() {
+          document.querySelectorAll('.inspect-abuse-btn').forEach(function (btn) {
+            btn.addEventListener('click', function () {
+              const item = ABUSE_AUDIT_QUEUE.find(function (x) { return x.id === btn.dataset.abuseId; });
+              if (!item) return;
+              const ev = scoreAbuseAASE(item);
+              openModal(
+                '<div class="flex items-start justify-between gap-4 mb-4">' +
+                  '<div>' +
+                    '<div class="flex flex-wrap items-center gap-2 mb-2">' +
+                      renderPlatformBadge(item.platform) +
+                      '<span class="badge ' + ev.badgeCls + ' font-mono-slug">AASE ' + ev.score + '/100 · ' + esc(ev.verdictLabel) + '</span>' +
+                      '<span class="badge badge-neutral font-mono-slug">' + ev.confidence + '% Confidence</span>' +
+                    '</div>' +
+                    '<h3 class="font-arabic text-base font-extrabold text-[#16323B] m-0" dir="auto">' + esc(item.title) + '</h3>' +
+                    '<p class="text-xs text-[#46636C] mt-1 mb-0 font-arabic" dir="auto">' + esc(item.id + ' · ' + item.clientName + ' (' + item.clientRole + ') · Registered ' + item.regDate) + '</p>' +
+                  '</div>' +
+                  '<button type="button" class="btn-soft" data-close-modal aria-label="Close"><i data-lucide="x" class="w-4 h-4"></i></button>' +
+                '</div>' +
+                '<div class="grid-2 mb-4">' +
+                  '<div class="data-card"><div class="text-xs text-[#46636C]">S_eco (Log-Rate Z=' + (ev.zRate >= 0 ? '+' : '') + ev.zRate + 'σ)</div><div class="text-lg font-extrabold font-mono-slug text-[#B54545]">' + ev.components.sEco + '%</div></div>' +
+                  '<div class="data-card"><div class="text-xs text-[#46636C]">S_ghost (Time-Gated Silence)</div><div class="text-lg font-extrabold font-mono-slug ' + (ev.components.sGhost === null ? 'text-[#B76E22]' : 'text-[#1C6B7C]') + '">' + (ev.components.sGhost === null ? 'Masked (Re-weighted)' : ev.components.sGhost + '%') + '</div></div>' +
+                  '<div class="data-card"><div class="text-xs text-[#46636C]">S_acct (Age Decay &amp; Peer Role)</div><div class="text-lg font-extrabold font-mono-slug text-[#16323B]">' + ev.components.sAcct + '%</div></div>' +
+                  '<div class="data-card"><div class="text-xs text-[#46636C]">S_brief (Specificity Deficit)</div><div class="text-lg font-extrabold font-mono-slug text-[#2386C8]">' + ev.components.sBrief + '% ' + (ev.protectedByEvidence ? '· Shield 0.58x' : '') + '</div></div>' +
+                '</div>' +
+                '<div class="bg-[#E2ECEF] rounded-xl p-3.5 text-xs text-[#16323B] mb-4 leading-relaxed"><strong>Mathematical Audit Verdict (' + esc(item.archetype) + '):</strong> ' + esc(item.rationale) + '</div>' +
+                '<div class="flex items-center justify-between gap-2">' +
+                  '<span class="text-[11px] text-[#46636C]">Human-in-the-loop invariant: No automatic deletion or account ban is performed.</span>' +
+                  '<button type="button" class="btn-primary" data-close-modal>Close Audit</button>' +
+                '</div>'
+              );
+            });
+          });
+        }
+
+        function patchAbuseQueueDom() {
+          const lbl = document.getElementById('abuse-min-label');
+          if (lbl) lbl.textContent = String(state.abuseMinScore);
+          const wrap = document.getElementById('abuse-queue-wrap');
+          if (wrap) {
+            wrap.innerHTML = buildAbuseQueueTableHtml();
+            refreshIcons();
+            bindAbuseAuditButtons();
+          }
+        }
+
+        // Smooth Pro noUiSlider (zero full-page re-render during drag)
+        mountProSlider('#abuse-score-slider', {
+          min: 0, max: 90, step: 5, value: state.abuseMinScore, accent: '#B54545',
+          onInput: function (val) { state.abuseMinScore = val; patchAbuseQueueDom(); }
+        });
+
+        // Bind timeframe, metric & verdict buttons
+        document.querySelectorAll('.ab-tf-btn').forEach(function (b) {
+          b.addEventListener('click', function () { state.abuseTimeframe = b.dataset.tf; renderPage(); });
+        });
+        document.querySelectorAll('.ab-fm-btn').forEach(function (b) {
+          b.addEventListener('click', function () { state.abuseFlowMetric = b.dataset.fm; renderPage(); });
+        });
+        document.querySelectorAll('.ab-vf-btn').forEach(function (b) {
+          b.addEventListener('click', function () {
+            state.abuseVerdictFilter = b.dataset.vf;
+            document.querySelectorAll('.ab-vf-btn').forEach(function (x) {
+              x.classList.toggle('is-active', x.dataset.vf === state.abuseVerdictFilter);
+            });
+            patchAbuseQueueDom();
+          });
+        });
+
+        const expBtn = document.getElementById('export-abuse-csv');
+        if (expBtn) {
+          expBtn.addEventListener('click', function () {
+            const rows = ABUSE_AUDIT_QUEUE
+              .filter(function (i) { return state.selectedPlatforms.indexOf(i.platform) !== -1; })
+              .map(function (i) {
+                const ev = scoreAbuseAASE(i);
+                return [i.id, i.platform, i.title, i.budget, i.days, ev.dailyRate, ev.zRate, i.acctAgeDays, i.comms === null ? 'Masked' : i.comms, ev.score, ev.confidence + '%', ev.verdictLabel];
+              });
+            downloadCsv('abusing_projects_aase_audit.csv',
+              ['ID', 'Platform', 'Title', 'Budget', 'Days', 'Rate/Day', 'Z-Score', 'AcctAge(d)', 'Comms', 'AASE_Score', 'Confidence', 'Verdict'],
+              rows);
+            showToast('Exported abusing_projects_aase_audit.csv (' + rows.length + ' rows)');
+          });
+        }
+
+        bindAbuseAuditButtons();
+      }
+
+
+    window.ADMIN_ROUTE_PATH = '/admin/abuse';
+    PAGE_HANDLERS['/admin/abuse'] = { render: renderAbusePage, init: initAbuseCharts };
+    adminInit();
+  </script>
+</body>
+</html>

@@ -1,0 +1,402 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Data Parity Reports — MostaqlK Multi-Platform Admin (v3.5)</title>
+
+  <!-- Fonts: Plus Jakarta Sans (UI), JetBrains Mono (Metrics/Slugs/JSON), IBM Plex Sans Arabic (Bidi/Arabic) -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link
+    href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@500;600;700&family=JetBrains+Mono:wght@500;600&family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap"
+    rel="stylesheet"
+  />
+
+  <!-- Core Libraries -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdn.jsdelivr.net/npm/apexcharts@3.54.0/dist/apexcharts.min.js"></script>
+  <script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/nouislider@15.8.1/dist/nouislider.min.css" />
+  <script src="https://cdn.jsdelivr.net/npm/nouislider@15.8.1/dist/nouislider.min.js"></script>
+
+  <link rel="stylesheet" href="assets/admin.css" />
+</head>
+<body>
+  <script src="assets/admin-core.js"></script>
+  <script>
+      /* =======================================================================
+         ROUTE 12 (NEW): /admin/parity — PLATFORM DATA PARITY & COVERAGE REPORTS
+         ======================================================================= */
+      function renderParityPage() {
+        const scopePlats = state.parityScopeMode === 'selected' ? getSelectedPlatforms() : PLATFORMS;
+        const focusPlat = state.parityFocusPlatform === 'all'
+          ? null
+          : (scopePlats.find(function (p) { return p.id === state.parityFocusPlatform; }) || null);
+
+        // Compute per-platform HAVE / HAVE MORE / HAVE NOT stats
+        const stats = scopePlats.map(function (p) {
+          const haveList = CAPABILITY_LABELS.filter(function (c) { return Boolean(p.capabilities[c.key]); });
+          const missingList = CAPABILITY_LABELS.filter(function (c) { return !p.capabilities[c.key]; });
+          const exclKeys = Object.keys(p.exclusiveCapabilities || {});
+          const exclList = exclKeys.map(function (k) {
+            return Object.assign({ key: k }, p.exclusiveCapabilities[k]);
+          });
+          return { platform: p, have: haveList, missing: missingList, exclusive: exclList };
+        });
+
+        const gridCols = gridCls(scopePlats.length);
+
+        // Build unified 15-row parity matrix (12 baseline + 3 exclusive)
+        const allMatrixRows = CAPABILITY_LABELS.map(function (c) {
+          const supportedCount = scopePlats.filter(function (p) { return Boolean(p.capabilities[c.key]); }).length;
+          const isGap = supportedCount < scopePlats.length;
+          return {
+            kind: 'baseline',
+            key: c.key,
+            label: c.label,
+            route: c.route,
+            isGap: isGap,
+            isExclusive: false,
+            isFullParity: supportedCount === scopePlats.length
+          };
+        }).concat(EXCLUSIVE_CAPABILITY_LABELS.map(function (e) {
+          return {
+            kind: 'exclusive',
+            key: e.key,
+            ownerId: e.ownerId,
+            label: e.label,
+            route: e.route,
+            isGap: false,
+            isExclusive: true,
+            isFullParity: false
+          };
+        }));
+
+        const filteredMatrix = allMatrixRows.filter(function (row) {
+          if (state.parityFilter === 'more') return row.isExclusive;
+          if (state.parityFilter === 'missing') return row.isGap;
+          if (state.parityFilter === 'full') return row.isFullParity;
+          return true;
+        });
+
+        const detailedStats = focusPlat
+          ? stats.filter(function (s) { return s.platform.id === focusPlat.id; })
+          : stats;
+
+        return (
+          '<div class="page-stack">' +
+            /* Top Scope & Export Controls + Scorecards */
+            '<section class="wf-zone">' +
+              '<div class="wf-zone-header">' +
+                '<div>' +
+                  '<h2 class="wf-zone-title">Platform Data Coverage Scorecards</h2>' +
+                  '<p class="wf-zone-sub">Side-by-side audit of Shared Baseline fields (HAVE), Exclusive Bonus signals (HAVE MORE), and Masked Gaps (HAVE NOT)</p>' +
+                '</div>' +
+                '<div class="flex flex-wrap items-center gap-2">' +
+                  '<button type="button" class="btn-soft pr-scope-btn ' + (state.parityScopeMode === 'all' ? 'is-active' : '') + '" data-scope="all">All Registered (' + PLATFORMS.length + ')</button>' +
+                  '<button type="button" class="btn-soft pr-scope-btn ' + (state.parityScopeMode === 'selected' ? 'is-active' : '') + '" data-scope="selected">Active Scope (' + state.selectedPlatforms.length + ')</button>' +
+                  '<button type="button" class="btn-soft" id="export-parity-json"><i data-lucide="braces" class="w-3.5 h-3.5"></i> JSON</button>' +
+                  '<button type="button" class="btn-primary" id="export-parity-csv"><i data-lucide="download" class="w-3.5 h-3.5"></i> Export Report</button>' +
+                '</div>' +
+              '</div>' +
+
+              '<div class="' + gridCols + '">' +
+                stats.map(function (st) {
+                  const p = st.platform;
+                  const isFocused = state.parityFocusPlatform === p.id;
+                  return (
+                    '<div class="data-card flex flex-col gap-3' + (isFocused ? ' is-focused' : '') + '">' +
+                      '<div class="flex items-center justify-between gap-2">' +
+                        renderPlatformBadge(p.id) +
+                        '<span class="font-mono-slug text-sm font-extrabold text-[#16323B]">' + p.coveragePct + '% Baseline</span>' +
+                      '</div>' +
+                      '<div class="grid-3 text-center pt-1">' +
+                        '<div class="rounded-lg bg-[#EAF1F3] py-2 px-1">' +
+                          '<div class="text-lg font-extrabold font-mono-slug text-[#2B7A5B]">' + st.have.length + '/' + CAPABILITY_LABELS.length + '</div>' +
+                          '<div class="text-[10.5px] font-bold text-[#46636C]">HAVE</div>' +
+                        '</div>' +
+                        '<div class="rounded-lg py-2 px-1" style="background:' + p.softBg + ';">' +
+                          '<div class="text-lg font-extrabold font-mono-slug" style="color:' + (p.accentInk || p.color) + ';">+' + st.exclusive.length + '</div>' +
+                          '<div class="text-[10.5px] font-bold text-[#46636C]">HAVE MORE</div>' +
+                        '</div>' +
+                        '<div class="rounded-lg bg-[#B76E22]/10 py-2 px-1">' +
+                          '<div class="text-lg font-extrabold font-mono-slug text-[#B76E22]">-' + st.missing.length + '</div>' +
+                          '<div class="text-[10.5px] font-bold text-[#46636C]">HAVE NOT</div>' +
+                        '</div>' +
+                      '</div>' +
+                      '<div class="flex items-center justify-between gap-2 pt-2 border-t border-[#15343E]/10">' +
+                        '<button type="button" class="btn-soft pr-focus-btn flex-1 justify-center ' + (isFocused ? 'is-active' : '') + '" data-plat="' + p.id + '">' +
+                          (isFocused ? 'Showing Audit Below' : 'Inspect Platform Report') +
+                        '</button>' +
+                      '</div>' +
+                    '</div>'
+                  );
+                }).join('') +
+              '</div>' +
+            '</section>' +
+
+            /* Chart: Data Asymmetry Breakdown */
+            '<section class="wf-zone">' +
+              '<div class="wf-zone-header">' +
+                '<div>' +
+                  '<h2 class="wf-zone-title">Data Asymmetry &amp; Completeness Breakdown</h2>' +
+                  '<p class="wf-zone-sub">Visualizing Shared Capabilities vs. Exclusive Extra Signals vs. Masked Gaps across platforms</p>' +
+                '</div>' +
+                renderShinyBadge('Asymmetric Schema Intelligence', '#1C6B7C') +
+              '</div>' +
+              '<div class="chart-surface"><div id="chart-parity-asymmetry"></div></div>' +
+            '</section>' +
+
+            /* Structured HAVE MORE / HAVE NOT Deep-Dive Reports */
+            '<section class="wf-zone">' +
+              '<div class="wf-zone-header">' +
+                '<div>' +
+                  '<h2 class="wf-zone-title">Per-Platform HAVE MORE vs. HAVE NOT Audit Reports</h2>' +
+                  '<p class="wf-zone-sub">Actionable breakdown of unlocked independent charts and missing field workarounds per source</p>' +
+                '</div>' +
+                '<div class="flex flex-wrap gap-1.5">' +
+                  '<button type="button" class="btn-soft pr-focus-btn ' + (state.parityFocusPlatform === 'all' ? 'is-active' : '') + '" data-plat="all">All Platforms</button>' +
+                  scopePlats.map(function (p) {
+                    return '<button type="button" class="btn-soft pr-focus-btn ' + (state.parityFocusPlatform === p.id ? 'is-active' : '') + '" data-plat="' + p.id + '">' + esc(p.label) + '</button>';
+                  }).join('') +
+                '</div>' +
+              '</div>' +
+
+              '<div class="ui-stack">' +
+                detailedStats.map(function (st) {
+                  const p = st.platform;
+                  return (
+                    '<div class="data-card flex flex-col gap-4">' +
+                      '<div class="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-[#15343E]/10">' +
+                        '<div class="flex items-center gap-2.5">' +
+                          renderPlatformBadge(p.id) +
+                          '<span class="text-sm font-extrabold text-[#16323B]">' + esc(p.domain) + '</span>' +
+                        '</div>' +
+                        '<div class="flex items-center gap-2">' +
+                          '<span class="badge badge-ok font-mono-slug">' + st.have.length + ' Shared</span>' +
+                          '<span class="badge badge-accent font-mono-slug">+' + st.exclusive.length + ' Exclusive</span>' +
+                          (st.missing.length > 0
+                            ? '<span class="badge badge-warn font-mono-slug">-' + st.missing.length + ' Missing</span>'
+                            : '<span class="badge badge-ok font-mono-slug">0 Gaps</span>') +
+                        '</div>' +
+                      '</div>' +
+
+                      '<div class="ui-stack">' +
+                        /* HAVE MORE column */
+                        '<div class="audit-panel" style="background:' + p.softBg + ';">' +
+                          '<div class="flex items-center justify-between gap-2 mb-2.5">' +
+                            '<span class="text-xs font-extrabold uppercase tracking-wide text-[#16323B]">HAVE MORE (Exclusive Signals)</span>' +
+                            renderShinyBadge('Bonus Chart Unlocked', p.accentInk || p.color) +
+                          '</div>' +
+                          (st.exclusive.length === 0
+                            ? '<p class="text-xs text-[#46636C] m-0">No exclusive extended fields registered yet.</p>'
+                            : '<div class="ui-autofit">' + st.exclusive.map(function (ex) {
+                                return (
+                                  '<div class="bg-[#F9FCFD] rounded-lg p-3 border border-[#15343E]/10">' +
+                                    '<div class="font-bold text-xs text-[#16323B]">' + esc(ex.label) + '</div>' +
+                                    '<p class="text-xs text-[#46636C] mt-1 mb-2">' + esc(ex.impact) + '</p>' +
+                                    '<div class="flex items-center justify-between gap-2">' +
+                                      '<span class="text-[11px] font-mono-slug text-[#46636C]">Route: ' + esc(ex.route) + '</span>' +
+                                      '<button type="button" class="btn-soft pr-jump-btn" style="padding:3px 9px;font-size:11.5px;" data-jump="' + esc(ex.route) + '" data-ensure-plat="' + p.id + '">Open Chart <i data-lucide="arrow-right" class="w-3 h-3"></i></button>' +
+                                    '</div>' +
+                                  '</div>'
+                                );
+                              }).join('') + '</div>') +
+                        '</div>' +
+
+                        /* HAVE NOT column */
+                        '<div class="audit-panel audit-panel--neutral">' +
+                          '<div class="flex items-center justify-between gap-2 mb-2.5">' +
+                            '<span class="text-xs font-extrabold uppercase tracking-wide text-[#16323B]">HAVE NOT (Missing / Masked Data)</span>' +
+                            (st.missing.length === 0
+                              ? '<span class="badge badge-ok">100% Baseline Parity</span>'
+                              : '<span class="badge badge-warn">' + st.missing.length + ' Masked Fields</span>') +
+                          '</div>' +
+                          (st.missing.length === 0
+                            ? '<div class="bg-[#F9FCFD] rounded-lg p-3 text-xs text-[#2B7A5B] font-semibold flex items-center gap-2"><i data-lucide="check-circle-2" class="w-4 h-4"></i> Full coverage across all ' + CAPABILITY_LABELS.length + ' standard baseline analytics dimensions.</div>'
+                            : '<div class="ui-autofit">' + st.missing.map(function (m) {
+                                const reason = p.limitations[m.key] || 'Not exposed by this platform.';
+                                return (
+                                  '<div class="bg-[#F9FCFD] rounded-lg p-2.5 border border-[#B76E22]/25">' +
+                                    '<div class="flex items-center justify-between gap-2">' +
+                                      '<span class="font-bold text-xs text-[#16323B]">' + esc(m.label) + '</span>' +
+                                      '<span class="text-[10.5px] font-mono-slug text-[#B76E22]">' + esc(m.route) + '</span>' +
+                                    '</div>' +
+                                    '<div class="text-[11.5px] text-[#46636C] mt-0.5">' + esc(reason) + '</div>' +
+                                    '<div class="text-[11px] text-[#1C6B7C] font-semibold mt-1">Mitigation: ' + esc(m.workaround) + '</div>' +
+                                  '</div>'
+                                );
+                              }).join('') + '</div>') +
+                        '</div>' +
+                      '</div>' +
+                    '</div>'
+                  );
+                }).join('') +
+              '</div>' +
+            '</section>' +
+
+            /* Full Side-by-Side Parity Diff Matrix */
+            '<section class="wf-zone">' +
+              '<div class="wf-zone-header">' +
+                '<div>' +
+                  '<h2 class="wf-zone-title">Complete Field-by-Field Parity Diff Matrix</h2>' +
+                  '<p class="wf-zone-sub">Filter all ' + allMatrixRows.length + ' baseline &amp; exclusive signals to inspect gaps or unique platform advantages</p>' +
+                '</div>' +
+                '<div class="flex flex-wrap gap-1.5">' +
+                  '<button type="button" class="btn-soft pr-filter-btn ' + (state.parityFilter === 'all' ? 'is-active' : '') + '" data-filter="all">All (' + allMatrixRows.length + ')</button>' +
+                  '<button type="button" class="btn-soft pr-filter-btn ' + (state.parityFilter === 'more' ? 'is-active' : '') + '" data-filter="more">HAVE MORE (Exclusive)</button>' +
+                  '<button type="button" class="btn-soft pr-filter-btn ' + (state.parityFilter === 'missing' ? 'is-active' : '') + '" data-filter="missing">HAVE NOT (Gaps)</button>' +
+                  '<button type="button" class="btn-soft pr-filter-btn ' + (state.parityFilter === 'full' ? 'is-active' : '') + '" data-filter="full">Full Parity</button>' +
+                '</div>' +
+              '</div>' +
+              '<div class="table-wrap">' +
+                '<table class="calm-table">' +
+                  '<thead><tr><th>Analytics Signal / Field</th><th>Type</th>' +
+                    scopePlats.map(function (p) { return '<th class="text-center">' + renderPlatformBadge(p.id) + '</th>'; }).join('') +
+                    '<th class="text-right">Destination</th></tr></thead>' +
+                  '<tbody>' +
+                    filteredMatrix.map(function (row) {
+                      const typeBadge = row.isExclusive
+                        ? renderShinyBadge('Exclusive Extra', PLATFORM_MAP.get(row.ownerId).accentInk || PLATFORM_MAP.get(row.ownerId).color)
+                        : '<span class="badge badge-neutral">Baseline</span>';
+                      const cells = scopePlats.map(function (p) {
+                        if (row.isExclusive) {
+                          if (p.id === row.ownerId) {
+                            return '<td class="text-center"><span class="badge badge-accent font-mono-slug"><i data-lucide="sparkles" class="w-3 h-3"></i> HAVE MORE</span></td>';
+                          }
+                          return '<td class="text-center"><span class="text-xs text-[#46636C]">—</span></td>';
+                        }
+                        if (p.capabilities[row.key]) {
+                          return '<td class="text-center"><span class="badge badge-ok"><i data-lucide="check" class="w-3 h-3"></i> HAVE</span></td>';
+                        }
+                        return '<td class="text-center"><span class="badge badge-warn" data-tooltip="' + esc(p.limitations[row.key] || 'Not available') + '"><i data-lucide="alert-triangle" class="w-3 h-3"></i> HAVE NOT</span></td>';
+                      }).join('');
+                      return (
+                        '<tr>' +
+                          '<td class="font-bold text-[#16323B]">' + esc(row.label) + '</td>' +
+                          '<td>' + typeBadge + '</td>' +
+                          cells +
+                          '<td class="text-right"><button type="button" class="btn-soft pr-jump-btn" style="padding:3px 9px;font-size:11.5px;" data-jump="' + esc(row.route) + '"' + (row.ownerId ? ' data-ensure-plat="' + row.ownerId + '"' : '') + '>' + esc(row.route.replace('/admin/', '')) + ' →</button></td>' +
+                        '</tr>'
+                      );
+                    }).join('') +
+                  '</tbody>' +
+                '</table>' +
+              '</div>' +
+            '</section>' +
+          '</div>'
+        );
+      }
+
+      function initParityCharts() {
+        const scopePlats = state.parityScopeMode === 'selected' ? getSelectedPlatforms() : PLATFORMS;
+        const haveCounts = scopePlats.map(function (p) {
+          return CAPABILITY_LABELS.filter(function (c) { return Boolean(p.capabilities[c.key]); }).length;
+        });
+        const exclCounts = scopePlats.map(function (p) {
+          return Object.keys(p.exclusiveCapabilities || {}).length;
+        });
+        const missCounts = scopePlats.map(function (p) {
+          return CAPABILITY_LABELS.filter(function (c) { return !p.capabilities[c.key]; }).length;
+        });
+
+        const b = baseChartOpts(260);
+        mountChart('#chart-parity-asymmetry', {
+          chart: Object.assign({}, b.chart, { type: 'bar', stacked: true }),
+          grid: b.grid, dataLabels: { enabled: true, style: { fontSize: '11.5px', fontWeight: 700 } }, legend: b.legend, tooltip: b.tooltip,
+          colors: ['#2B7A5B', '#1C6B7C', '#B76E22'],
+          plotOptions: { bar: { horizontal: true, borderRadius: 5, barHeight: '56%' } },
+          series: [
+            { name: 'HAVE (Shared Baseline)', data: haveCounts },
+            { name: 'HAVE MORE (Exclusive Bonus)', data: exclCounts },
+            { name: 'HAVE NOT (Missing / Masked)', data: missCounts }
+          ],
+          xaxis: { categories: scopePlats.map(function (p) { return p.label + ' (' + p.coveragePct + '%)'; }), title: { text: 'Number of Data Capabilities' } },
+          yaxis: { labels: { style: { colors: '#16323B', fontWeight: 700 } } }
+        });
+
+        document.querySelectorAll('.pr-scope-btn').forEach(function (btn) {
+          btn.addEventListener('click', function () {
+            state.parityScopeMode = btn.dataset.scope;
+            state.parityFocusPlatform = 'all';
+            renderPage();
+          });
+        });
+
+        document.querySelectorAll('.pr-focus-btn').forEach(function (btn) {
+          btn.addEventListener('click', function () {
+            state.parityFocusPlatform = btn.dataset.plat;
+            renderPage();
+          });
+        });
+
+        document.querySelectorAll('.pr-filter-btn').forEach(function (btn) {
+          btn.addEventListener('click', function () {
+            state.parityFilter = btn.dataset.filter;
+            renderPage();
+          });
+        });
+
+        document.querySelectorAll('.pr-jump-btn').forEach(function (btn) {
+          btn.addEventListener('click', function () {
+            const ensurePlat = btn.dataset.ensurePlat;
+            if (ensurePlat && state.selectedPlatforms.indexOf(ensurePlat) === -1) {
+              state.selectedPlatforms.push(ensurePlat);
+              applyIdentityTokens();
+              renderPlatformDropdown();
+              updatePipelineIndicators();
+              showToast('Enabled ' + PLATFORM_MAP.get(ensurePlat).label + ' to display its exclusive chart.');
+            }
+            navigateTo(btn.dataset.jump, true);
+          });
+        });
+
+        const expCsv = document.getElementById('export-parity-csv');
+        if (expCsv) {
+          expCsv.addEventListener('click', function () {
+            const headers = ['Signal', 'Type'].concat(scopePlats.map(function (p) { return p.label; }));
+            const rows = CAPABILITY_LABELS.map(function (c) {
+              return [c.label, 'Baseline'].concat(scopePlats.map(function (p) { return p.capabilities[c.key] ? 'HAVE' : 'HAVE NOT'; }));
+            }).concat(EXCLUSIVE_CAPABILITY_LABELS.map(function (e) {
+              return [e.label, 'Exclusive'].concat(scopePlats.map(function (p) { return p.id === e.ownerId ? 'HAVE MORE' : 'N/A'; }));
+            }));
+            downloadCsv('platform_data_parity_report.csv', headers, rows);
+            showToast('Exported platform_data_parity_report.csv');
+          });
+        }
+
+        const expJson = document.getElementById('export-parity-json');
+        if (expJson) {
+          expJson.addEventListener('click', function () {
+            const payload = scopePlats.map(function (p) {
+              return {
+                platform: p.id,
+                baselineCoveragePct: p.coveragePct,
+                have: CAPABILITY_LABELS.filter(function (c) { return p.capabilities[c.key]; }).map(function (c) { return c.key; }),
+                haveMoreExclusive: Object.keys(p.exclusiveCapabilities || {}),
+                haveNotMissing: CAPABILITY_LABELS.filter(function (c) { return !p.capabilities[c.key]; }).map(function (c) {
+                  return { key: c.key, reason: p.limitations[c.key] || 'Not exposed' };
+                })
+              };
+            });
+            try {
+              const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
+              const url = URL.createObjectURL(blob);
+              const a = document.createElement('a');
+              a.href = url; a.download = 'platform_data_parity_report.json';
+              document.body.appendChild(a); a.click(); document.body.removeChild(a);
+              URL.revokeObjectURL(url);
+            } catch (_) {}
+            showToast('Exported platform_data_parity_report.json');
+          });
+        }
+      }
+
+
+    window.ADMIN_ROUTE_PATH = '/admin/parity';
+    PAGE_HANDLERS['/admin/parity'] = { render: renderParityPage, init: initParityCharts };
+    adminInit();
+  </script>
+</body>
+</html>

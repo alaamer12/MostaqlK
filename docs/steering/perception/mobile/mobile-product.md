@@ -1,6 +1,6 @@
 # Mobile Product Scope (`Android / iOS MAUI`)
 
-> Standalone touch product scope (`0.1.0.dev1` on `canary`). Mobile has its own layout grammar, screen set, and release pace separate from Desktop.
+> Standalone touch product scope (versions & channels: [`../../../releases.md`](../../../releases.md)). Mobile has its own layout grammar, screen set, and release pace separate from Desktop.
 
 ## Navigation & Core Screens (`canary`)
 

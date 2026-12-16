@@ -1,0 +1,238 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Overview — MostaqlK Multi-Platform Admin (v3.5)</title>
+
+  <!-- Fonts: Plus Jakarta Sans (UI), JetBrains Mono (Metrics/Slugs/JSON), IBM Plex Sans Arabic (Bidi/Arabic) -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link
+    href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@500;600;700&family=JetBrains+Mono:wght@500;600&family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap"
+    rel="stylesheet"
+  />
+
+  <!-- Core Libraries -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdn.jsdelivr.net/npm/apexcharts@3.54.0/dist/apexcharts.min.js"></script>
+  <script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/nouislider@15.8.1/dist/nouislider.min.css" />
+  <script src="https://cdn.jsdelivr.net/npm/nouislider@15.8.1/dist/nouislider.min.js"></script>
+
+  <link rel="stylesheet" href="assets/admin.css" />
+</head>
+<body>
+  <script src="assets/admin-core.js"></script>
+  <script>
+      /* =======================================================================
+         ROUTE 1: /admin/overview
+         ======================================================================= */
+      function renderOverviewPage() {
+        const selected = getSelectedPlatforms();
+        const multi = isMultiMode();
+        const awardCap = splitByCapability('awardOutcomes');
+
+        // KPI 1: Newly Discovered (24h)
+        const totalDisc = selected.reduce(function (s, p) { return s + OVERVIEW_DATA[p.id].discovered24h; }, 0);
+        const discChips = multi ? selected.map(function (p) {
+          return '<span class="text-[11px] font-mono-slug font-bold px-1.5 py-0.5 rounded" style="background:' + p.softBg + ';color:' + p.color + ';">' + p.label[0] + ': ' + OVERVIEW_DATA[p.id].discovered24h + '</span>';
+        }).join('') : '<span class="badge badge-ok">' + OVERVIEW_DATA[selected[0].id].discoveredDelta + '</span> vs 7d avg';
+
+        // KPI 2: Matured 21d Fill Rate
+        let fillHeadline = '', fillMeta = '';
+        if (awardCap.supported.length === 0) {
+          fillHeadline = '<span class="badge badge-warn text-xs" data-tooltip="' + esc(selected[0].limitations.awardOutcomes) + '"><i data-lucide="alert-triangle" class="w-3.5 h-3.5"></i> N/A — Unsupported</span>';
+          fillMeta = '<span class="text-xs text-[#46636C]">Hidden by ' + esc(selected[0].label) + '</span>';
+        } else if (!multi) {
+          const d = OVERVIEW_DATA[selected[0].id];
+          fillHeadline = d.fillRate + '%';
+          fillMeta = '<span class="badge badge-accent font-mono-slug">' + esc(d.fillSub) + '</span>';
+        } else {
+          const avgFill = (awardCap.supported.reduce(function (s, p) { return s + OVERVIEW_DATA[p.id].fillRate; }, 0) / awardCap.supported.length).toFixed(1);
+          fillHeadline = avgFill + '%';
+          fillMeta = awardCap.supported.map(function (p) {
+            return '<span class="text-[11px] font-mono-slug font-bold px-1.5 py-0.5 rounded" style="background:' + p.softBg + ';color:' + p.color + ';">' + p.label[0] + ': ' + OVERVIEW_DATA[p.id].fillRate + '%</span>';
+          }).join('') + (awardCap.unsupported.length ? '<span class="text-[11px] font-semibold text-[#B76E22]" data-tooltip="Excluded: ' + esc(awardCap.unsupported.map(function (u) { return u.label; }).join(', ')) + '">*excl. ' + awardCap.unsupported.length + '</span>' : '');
+        }
+
+        // KPI 3: Median Time-to-Hire
+        let tthHeadline = '', tthMeta = '';
+        if (awardCap.supported.length === 0) {
+          tthHeadline = '<span class="badge badge-warn text-xs" data-tooltip="' + esc(selected[0].limitations.awardOutcomes) + '"><i data-lucide="alert-triangle" class="w-3.5 h-3.5"></i> N/A — Unsupported</span>';
+          tthMeta = '<span class="text-xs text-[#46636C]">No award timestamps</span>';
+        } else if (!multi) {
+          const d = OVERVIEW_DATA[selected[0].id];
+          tthHeadline = d.timeToHire + ' hrs';
+          tthMeta = '<span class="text-xs font-mono-slug text-[#46636C]">' + esc(d.timeSub) + '</span>';
+        } else {
+          const avgTth = (awardCap.supported.reduce(function (s, p) { return s + OVERVIEW_DATA[p.id].timeToHire; }, 0) / awardCap.supported.length).toFixed(1);
+          tthHeadline = avgTth + ' hrs';
+          tthMeta = awardCap.supported.map(function (p) {
+            return '<span class="text-[11px] font-mono-slug font-bold px-1.5 py-0.5 rounded" style="background:' + p.softBg + ';color:' + p.color + ';">' + p.label[0] + ': ' + OVERVIEW_DATA[p.id].timeToHire + 'h</span>';
+          }).join('');
+        }
+
+        // KPI 4: Pipeline Throughput
+        const totalRpm = selected.reduce(function (s, p) { return s + (state.pipelines[p.id].paused ? 0 : state.pipelines[p.id].rpm); }, 0);
+        const totalCap = selected.reduce(function (s, p) { return s + state.pipelines[p.id].maxRpm; }, 0);
+        const totalWorkers = selected.reduce(function (s, p) { return s + state.pipelines[p.id].workers; }, 0);
+
+        const filteredAlerts = ALERTS_DATA.filter(function (a) { return state.selectedPlatforms.indexOf(a.platform) !== -1; });
+
+        return (
+          '<div class="page-stack">' +
+            '<section class="wf-zone">' +
+              '<div class="ui-grid ui-grid--kpi">' +
+                '<div class="data-card">' +
+                  '<div class="flex items-center justify-between mb-2"><span class="text-xs font-bold uppercase tracking-wide text-[#46636C]">Newly Discovered (24h)</span><i data-lucide="radar" class="w-4 h-4 text-[#1C6B7C]"></i></div>' +
+                  '<div class="text-2xl font-extrabold font-mono-slug tabular-nums text-[#16323B]">' + totalDisc.toLocaleString() + '</div>' +
+                  '<div class="mt-2 flex flex-wrap items-center gap-1.5 text-xs text-[#46636C]">' + discChips + '</div>' +
+                '</div>' +
+                '<div class="data-card">' +
+                  '<div class="flex items-center justify-between mb-2"><span class="text-xs font-bold uppercase tracking-wide text-[#46636C]">Matured 21d Fill Rate</span><i data-lucide="check-circle-2" class="w-4 h-4 text-[#1C6B7C]"></i></div>' +
+                  '<div class="text-2xl font-extrabold font-mono-slug tabular-nums text-[#16323B]">' + fillHeadline + '</div>' +
+                  '<div class="mt-2 flex flex-wrap items-center gap-1.5 text-xs">' + fillMeta + '</div>' +
+                '</div>' +
+                '<div class="data-card">' +
+                  '<div class="flex items-center justify-between mb-2"><span class="text-xs font-bold uppercase tracking-wide text-[#46636C]">Median Time-to-Hire</span><i data-lucide="clock" class="w-4 h-4 text-[#1C6B7C]"></i></div>' +
+                  '<div class="text-2xl font-extrabold font-mono-slug tabular-nums text-[#16323B]">' + tthHeadline + '</div>' +
+                  '<div class="mt-2 flex flex-wrap items-center gap-1.5 text-xs">' + tthMeta + '</div>' +
+                '</div>' +
+                '<div class="data-card">' +
+                  '<div class="flex items-center justify-between mb-2"><span class="text-xs font-bold uppercase tracking-wide text-[#46636C]">Pipeline Throughput</span><i data-lucide="activity" class="w-4 h-4 text-[#1C6B7C]"></i></div>' +
+                  '<div class="text-2xl font-extrabold font-mono-slug tabular-nums text-[#16323B]">' + totalRpm.toFixed(1) + ' / ' + totalCap + ' RPM</div>' +
+                  '<div class="mt-2 flex items-center gap-2 text-xs text-[#46636C]"><span class="badge badge-ok">' + selected.length + ' Active Source' + (selected.length > 1 ? 's' : '') + '</span> ' + totalWorkers + ' workers</div>' +
+                '</div>' +
+              '</div>' +
+            '</section>' +
+
+            '<section class="wf-zone">' +
+              '<div class="wf-zone-header">' +
+                '<div>' +
+                  '<h2 class="wf-zone-title">14-Day Market Pulse' + (multi ? ' (Cross-Platform Comparison)' : ' — ' + esc(selected[0].label)) + '</h2>' +
+                  '<p class="wf-zone-sub">' + (multi ? 'Compare daily posting volume or same-day award velocity across selected platforms' : 'Daily posted projects vs. awards occurring and same-day (24h) award rate') + '</p>' +
+                '</div>' +
+                (multi
+                  ? '<div class="flex items-center gap-1.5">' +
+                      '<button type="button" class="btn-soft ov-metric-btn ' + (state.overviewPulseMetric === 'volume' ? 'is-active' : '') + '" data-metric="volume">Daily Posted Volume</button>' +
+                      '<button type="button" class="btn-soft ov-metric-btn ' + (state.overviewPulseMetric === 'awardRate' ? 'is-active' : '') + '" data-metric="awardRate">Same-Day Award Rate %</button>' +
+                    '</div>'
+                  : renderPlatformBadge(selected[0].id)) +
+              '</div>' +
+              (multi && state.overviewPulseMetric === 'awardRate' ? renderPartialWarning(awardCap.unsupported, 'awardOutcomes') : '') +
+              (!multi && !selected[0].capabilities.awardOutcomes ? renderPartialWarning([selected[0]], 'awardOutcomes') : '') +
+              '<div class="chart-surface"><div id="chart-overview-pulse"></div></div>' +
+            '</section>' +
+
+            '<section class="wf-zone">' +
+              '<div class="wf-zone-header">' +
+                '<div>' +
+                  '<h2 class="wf-zone-title">Operational Alerts &amp; Drift</h2>' +
+                  '<p class="wf-zone-sub">Filtered to currently selected platforms (' + selected.map(function (p) { return p.label; }).join(', ') + ')</p>' +
+                '</div>' +
+                '<span class="badge badge-neutral">' + filteredAlerts.length + ' Active</span>' +
+              '</div>' +
+              '<div class="ui-stack">' +
+                filteredAlerts.map(function (a) {
+                  return (
+                    '<div class="data-card flex flex-wrap items-center justify-between gap-4">' +
+                      '<div class="flex items-start gap-3">' +
+                        '<div class="flex flex-col gap-1.5 shrink-0">' +
+                          renderPlatformBadge(a.platform) +
+                          '<span class="badge ' + a.badgeCls + '"><i data-lucide="' + a.icon + '" class="w-3 h-3"></i> ' + esc(a.tag) + '</span>' +
+                        '</div>' +
+                        '<div>' +
+                          '<div class="font-bold text-sm text-[#16323B]">' + esc(a.title) + '</div>' +
+                          '<div class="text-xs text-[#46636C] mt-0.5">' + esc(a.desc) + '</div>' +
+                        '</div>' +
+                      '</div>' +
+                      '<button type="button" class="btn-soft nav-jump-btn" data-jump="' + a.jump + '">' + esc(a.btnLabel) + ' <i data-lucide="arrow-right" class="w-3.5 h-3.5"></i></button>' +
+                    '</div>'
+                  );
+                }).join('') +
+              '</div>' +
+            '</section>' +
+          '</div>'
+        );
+      }
+
+      function initOverviewCharts() {
+        const labels = ['Nov 13', 'Nov 14', 'Nov 15', 'Nov 16', 'Nov 17', 'Nov 18', 'Nov 19', 'Nov 20', 'Nov 21', 'Nov 22', 'Nov 23', 'Nov 24', 'Nov 25', 'Nov 26'];
+        const selected = getSelectedPlatforms();
+        const multi = isMultiMode();
+        const base = baseChartOpts(340);
+
+        if (!multi) {
+          const p = selected[0];
+          const d = OVERVIEW_DATA[p.id];
+          if (p.capabilities.awardOutcomes) {
+            mountChart('#chart-overview-pulse', {
+              chart: Object.assign({}, base.chart, { type: 'line', stacked: false }),
+              grid: base.grid, dataLabels: base.dataLabels, legend: base.legend, tooltip: base.tooltip,
+              colors: [p.color, '#15333E', '#2B7A5B'],
+              stroke: { width: [0, 0, 3], curve: 'smooth' },
+              plotOptions: { bar: { columnWidth: '52%', borderRadius: 4 } },
+              series: [
+                { name: 'Posted Projects', type: 'column', data: d.posted14d },
+                { name: 'Awards Occurring', type: 'column', data: d.awards14d },
+                { name: 'Same-Day Award %', type: 'line', data: d.sameDayRate14d }
+              ],
+              xaxis: { categories: labels },
+              yaxis: [
+                { seriesName: 'Posted Projects', min: 0, title: { text: 'Projects' } },
+                { seriesName: 'Posted Projects', show: false, min: 0 },
+                { seriesName: 'Same-Day Award %', opposite: true, min: 10, max: 30, title: { text: 'Rate %' }, labels: { formatter: function (v) { return Math.round(v) + '%'; } } }
+              ]
+            });
+          } else {
+            mountChart('#chart-overview-pulse', {
+              chart: Object.assign({}, base.chart, { type: 'bar' }),
+              grid: base.grid, dataLabels: base.dataLabels, legend: base.legend, tooltip: base.tooltip,
+              colors: [p.color],
+              plotOptions: { bar: { columnWidth: '52%', borderRadius: 5 } },
+              series: [{ name: p.label + ' Posted Projects', data: d.posted14d }],
+              xaxis: { categories: labels },
+              yaxis: { title: { text: 'Daily Posted Projects' } }
+            });
+          }
+        } else if (state.overviewPulseMetric === 'volume') {
+          mountChart('#chart-overview-pulse', {
+            chart: Object.assign({}, base.chart, { type: 'line' }),
+            grid: base.grid, dataLabels: base.dataLabels, legend: base.legend, tooltip: base.tooltip,
+            colors: selected.map(function (p) { return p.color; }),
+            stroke: { curve: 'smooth', width: 3 },
+            markers: { size: 4 },
+            series: selected.map(function (p) { return { name: p.label + ' Posted', data: OVERVIEW_DATA[p.id].posted14d }; }),
+            xaxis: { categories: labels },
+            yaxis: { title: { text: 'Daily Posted Projects' } }
+          });
+        } else {
+          const supported = splitByCapability('awardOutcomes').supported;
+          mountChart('#chart-overview-pulse', {
+            chart: Object.assign({}, base.chart, { type: 'line' }),
+            grid: base.grid, dataLabels: base.dataLabels, legend: base.legend, tooltip: base.tooltip,
+            colors: supported.map(function (p) { return p.color; }),
+            stroke: { curve: 'smooth', width: 3 },
+            markers: { size: 4 },
+            series: supported.map(function (p) { return { name: p.label + ' Same-Day Award %', data: OVERVIEW_DATA[p.id].sameDayRate14d }; }),
+            xaxis: { categories: labels },
+            yaxis: { min: 10, max: 28, title: { text: 'Same-Day Award Rate (%)' }, labels: { formatter: function (v) { return v + '%'; } } }
+          });
+        }
+
+        document.querySelectorAll('.ov-metric-btn').forEach(function (b) {
+          b.addEventListener('click', function () { state.overviewPulseMetric = b.dataset.metric; renderPage(); });
+        });
+        document.querySelectorAll('.nav-jump-btn').forEach(function (b) {
+          b.addEventListener('click', function () { navigateTo(b.dataset.jump, true); });
+        });
+      }
+
+
+    window.ADMIN_ROUTE_PATH = '/admin/overview';
+    PAGE_HANDLERS['/admin/overview'] = { render: renderOverviewPage, init: initOverviewCharts };
+    adminInit();
+  </script>
+</body>
+</html>

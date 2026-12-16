@@ -1,6 +1,6 @@
 # Web Tech Index
 
-> Engineering stack, PocketBase schema, TypeScript 7 verification, and production deployment runbook for `apps/web` (`1.0.0`).
+> Engineering stack, PocketBase schema, TypeScript 7 verification, and production deployment runbook for `apps/web` (versions & channels: [`../../../releases.md`](../../../releases.md)).
 
 | Document | Scope |
 |---|---|

@@ -1,0 +1,283 @@
+<!DOCTYPE html>
+<!-- MostaqlK Admin playfile gallery — index.html IS the dossier.
+     One card per screen file; live scaled iframe previews; state chips are
+     generated from assets/states.js (window.PF_STATES) so strip and URL can
+     never disagree. Every chip is a real ?state= URL. -->
+<html lang="en" dir="ltr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>MostaqlK Admin — Calm Sea Workbench Prototypes</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@500;600;700&family=JetBrains+Mono:wght@500;600&family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --canvas: #EAF1F3; --surface: #F6FAFB; --surface-2: #EEF5F7;
+    --ink: #16323B; --ink-2: #46636C; --ink-3: #7E95A0;
+    --line: rgba(21,52,62,.1); --accent: #1C6B7C; --accent-soft: rgba(28,107,124,.12);
+    --ok: #2B7A5B; --warn: #B76E22; --radius: 16px;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    background: var(--canvas); color: var(--ink);
+    font-family: 'Plus Jakarta Sans', 'IBM Plex Sans Arabic', -apple-system, 'Segoe UI', sans-serif;
+    padding: 36px 24px 72px; line-height: 1.5;
+  }
+  .container { max-width: 1360px; margin: 0 auto; }
+
+  header { text-align: center; margin-bottom: 36px; padding-bottom: 26px; border-bottom: 1px solid var(--line); }
+  .header-badge {
+    display: inline-block; background: var(--accent-soft); border: 1px solid rgba(28,107,124,.25);
+    color: var(--accent); font-size: 11.5px; font-weight: 700; padding: 4px 12px;
+    border-radius: 999px; text-transform: uppercase; letter-spacing: .6px; margin-bottom: 12px;
+  }
+  h1 { font-size: 2rem; font-weight: 800; letter-spacing: -.5px; margin-bottom: 10px; }
+  p.subtitle { color: var(--ink-2); font-size: .98rem; max-width: 820px; margin: 0 auto 14px; }
+  .header-links { display: flex; gap: 10px; justify-content: center; flex-wrap: wrap; }
+  .spec-link {
+    display: inline-block; background: var(--surface); color: var(--accent);
+    text-decoration: none; font-size: 12.5px; font-weight: 700; padding: 8px 16px;
+    border-radius: 10px; border: 1px solid var(--line);
+  }
+  .spec-link:hover { border-color: var(--accent); }
+  .design-data-note {
+    margin-top: 14px; font-size: 11.5px; color: var(--ink-3); font-weight: 600;
+  }
+
+  .group-section { margin-bottom: 40px; }
+  .group-title {
+    font-size: 12px; font-weight: 800; letter-spacing: .08em; text-transform: uppercase;
+    color: var(--ink-3); margin-bottom: 14px; display: flex; align-items: center; gap: 10px;
+  }
+  .group-title::after { content: ''; flex: 1; height: 1px; background: var(--line); }
+
+  .screens-grid {
+    display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 22px;
+  }
+  .screen-card {
+    background: var(--surface); border-radius: var(--radius); border: 1px solid var(--line);
+    overflow: hidden; display: flex; flex-direction: column;
+    box-shadow: 0 2px 10px rgba(21,52,62,.04); transition: transform .18s ease, border-color .18s ease;
+  }
+  .screen-card:hover { transform: translateY(-3px); border-color: rgba(28,107,124,.4); }
+
+  .preview-frame-wrapper {
+    position: relative; background: #102932; height: 380px; overflow: hidden;
+    border-bottom: 1px solid var(--line);
+  }
+  .preview-frame {
+    width: 1280px; height: 860px; border: none; display: block;
+    transform-origin: top left; background: var(--canvas); pointer-events: none;
+  }
+
+  .card-body { padding: 16px 18px 18px; display: flex; flex-direction: column; flex: 1; }
+  .screen-tag { font-size: 10.5px; font-weight: 800; color: var(--accent); text-transform: uppercase; letter-spacing: .5px; margin-bottom: 5px; }
+  .screen-title-row { display: flex; align-items: center; gap: 8px; margin-bottom: 6px; }
+  .screen-title { font-size: 16.5px; font-weight: 800; letter-spacing: -.2px; }
+  .badge {
+    font-size: 10px; font-weight: 800; padding: 2px 8px; border-radius: 999px; white-space: nowrap;
+    border: 1px solid transparent;
+  }
+  .badge-canary { background: var(--accent-soft); color: var(--accent); border-color: rgba(28,107,124,.3); }
+  .badge-deferred { background: rgba(183,110,34,.12); color: var(--warn); border-color: rgba(183,110,34,.3); }
+  .screen-desc { font-size: 12.5px; color: var(--ink-2); line-height: 1.5; margin-bottom: 14px; flex: 1; }
+
+  .state-strip { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 4px; padding-top: 12px; border-top: 1px solid var(--line); }
+  .state-strip-label { width: 100%; font-size: 9.5px; font-weight: 800; letter-spacing: .6px; text-transform: uppercase; color: var(--ink-3); margin-bottom: 2px; }
+  .state-chip {
+    background: var(--surface-2); color: var(--ink-2); border: 1px solid var(--line);
+    font: inherit; font-size: 11px; font-weight: 700; padding: 4px 10px; border-radius: 999px;
+    cursor: pointer; transition: background .15s, color .15s, border-color .15s; text-decoration: none;
+    display: inline-flex; align-items: center;
+  }
+  .state-chip:hover { border-color: var(--accent); color: var(--accent); }
+  .state-chip.active { background: var(--accent); border-color: var(--accent); color: #fff; }
+
+  .notes-panel {
+    background: var(--surface); border-radius: var(--radius); border: 1px solid var(--line);
+    padding: 28px; display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 26px;
+    box-shadow: 0 2px 10px rgba(21,52,62,.04);
+  }
+  .spec-block h3 { font-size: 15px; font-weight: 800; margin-bottom: 10px; }
+  .spec-block p, .spec-block li { font-size: 12.5px; color: var(--ink-2); line-height: 1.6; }
+  .spec-block ul { margin-top: 8px; padding-left: 18px; }
+  .spec-block li { margin-bottom: 6px; }
+  .spec-block a { color: var(--accent); font-weight: 700; }
+  code { font-family: 'JetBrains Mono', ui-monospace, monospace; font-size: 11.5px; background: var(--surface-2); padding: 1px 5px; border-radius: 5px; }
+</style>
+</head>
+<body>
+<div class="container">
+
+  <header>
+    <div class="header-badge">Admin Surface · Blazor Server Calm Sea v3.5</div>
+    <h1>MostaqlK Admin — Workbench Prototypes</h1>
+    <p class="subtitle">
+      One HTML file per admin route, split from the former single-file prototype.
+      Shared shell, Calm Sea tokens, platform registry and chart/feedback kits live in
+      <code>assets/</code>; every screen is a thin route wrapper. Navigation between
+      screens is real file navigation and every review state is a URL.
+    </p>
+    <div class="header-links">
+      <a class="spec-link" href="../index.md">Surface index &amp; codebase reconciliation</a>
+      <a class="spec-link" href="../../../docs/pages/admin/index.md">Admin route inventory (docs)</a>
+      <a class="spec-link" href="../../../docs/decisions/adr/admin/ADR-0009-admin-ui-and-state-contract.md">UI &amp; state contract (ADR-0009)</a>
+    </div>
+    <p class="design-data-note">All numbers, platforms and stats are illustrative design data — live code is authoritative (see reconciliation notes).</p>
+  </header>
+
+  <main id="groups-root"></main>
+
+  <div class="notes-panel">
+    <div class="spec-block">
+      <h3>Decisions</h3>
+      <ul>
+        <li><strong>Playfile split (2026-12-16).</strong> The single-file hash-routed <code>admin.html</code> prototype was refactored into one file per route plus shared <code>assets/admin-core.js</code> / <code>admin.css</code>, matching the desktop/mobile playfile surfaces.</li>
+        <li><strong>URL is the state.</strong> <code>?state=empty|loading|production</code> maps onto the app's genuine per-route preview states; the topbar switcher writes the same param, so chips and in-app controls never disagree.</li>
+        <li><strong>Kit surfaces not duplicated.</strong> The generic playfile state/feedback kits were intentionally not copied — the admin app already owns richer toast/modal/tooltip/empty/loading surfaces inside <code>admin-core.js</code>.</li>
+      </ul>
+    </div>
+    <div class="spec-block">
+      <h3>Open questions</h3>
+      <ul>
+        <li><code>/admin/parity</code> and <code>/admin/abuse</code> remain <strong>deferred</strong> UI views — proposed routes not yet in <code>AdminPageCatalog</code>.</li>
+        <li>Illustrative <code>upwork</code> entries are design-only placeholders; only <code>mostaql</code> and <code>nafezly</code> are registered sources.</li>
+      </ul>
+    </div>
+    <div class="spec-block">
+      <h3>Status</h3>
+      <p><strong>Design proposal for review.</strong> Calm Sea Admin v3.5 multi-platform prototype on <code>canary</code>. Live routes render the 11 active admin pages; parity &amp; abuse are deferred views.</p>
+    </div>
+  </div>
+
+</div>
+
+<script src="assets/states.js"></script>
+<script>
+(function () {
+  var GROUPS = [
+    { label: 'Market Overview', items: [
+      ['overview',    'Overview',              'Cross-platform marketplace pulse, matured hiring momentum, and multi-source scraper health.', 'canary'],
+      ['lifecycle',   'Lifecycle & Velocity',  'Survival curves, proposal velocity, and golden submission windows across supported platforms.', 'canary'],
+      ['economics',   'Economics & Pricing',   'Posted vs. realized estimated GMV, budget tier migration, and daily rate benchmarks.', 'canary']
+    ]},
+    { label: 'Supply & Demand', items: [
+      ['skills',      'Skills & Niches',       'Blue-ocean skills, normalized competition, and bundle price lifts across platforms.', 'canary'],
+      ['clients',     'Clients & Owners',      'Repeat whales vs. window shoppers; hiring-rate cohorts by platform.', 'canary'],
+      ['freelancers', 'Freelancers & Bidders', 'Bidder quality tiers, five-star participation, and speed-vs-rating curves.', 'canary']
+    ]},
+    { label: 'Intelligence', items: [
+      ['timing',      'Timing & Heatmaps',     '24x7 posting intensity, quiet bidding windows, and payday cycles.', 'canary'],
+      ['content',     'Content & Briefs',      'Attachment conversion lift, description length, bilingual keyword signals.', 'canary'],
+      ['scoring',     'Sniper & Scoring',      'Live opportunity rankings with graceful handling of hidden fields.', 'canary'],
+      ['abuse',       'Abusing Projects',      'Non-ML AASE anomaly scoring, EWMA bot-wave detection, false-positive protection.', 'deferred'],
+      ['parity',      'Data Parity Reports',   'What each platform HAS, HAS MORE (exclusive), or HAS NOT vs. the others.', 'deferred']
+    ]},
+    { label: 'Operations', items: [
+      ['telemetry',   'Scraper & Telemetry',   'Per-platform pipeline controls, RPM caps, DOM drift, DuckDB VARIANT logs.', 'canary'],
+      ['settings',    'Settings & Storage',    'Capability matrix, per-source rate limits, session vaults, Parquet storage.', 'canary']
+    ]}
+  ];
+  var ROUTES = {
+    overview: '/admin/overview', lifecycle: '/admin/lifecycle', economics: '/admin/economics',
+    skills: '/admin/skills', clients: '/admin/clients', freelancers: '/admin/freelancers',
+    timing: '/admin/timing', content: '/admin/content', scoring: '/admin/scoring',
+    abuse: '/admin/abuse', parity: '/admin/parity', telemetry: '/admin/telemetry',
+    settings: '/admin/settings'
+  };
+  var TABLE = window.PF_STATES || {};
+  var root = document.getElementById('groups-root');
+
+  GROUPS.forEach(function (g) {
+    var sec = document.createElement('section');
+    sec.className = 'group-section';
+    var gt = document.createElement('div');
+    gt.className = 'group-title';
+    gt.textContent = g.label;
+    sec.appendChild(gt);
+    var grid = document.createElement('div');
+    grid.className = 'screens-grid';
+
+    g.items.forEach(function (it) {
+      var page = it[0], title = it[1], desc = it[2], status = it[3];
+      var base = page + '.html';
+      var card = document.createElement('article');
+      card.className = 'screen-card';
+      card.dataset.page = page;
+      card.innerHTML =
+        '<div class="preview-frame-wrapper"><iframe class="preview-frame" title="' + title + ' preview" loading="lazy"></iframe></div>' +
+        '<div class="card-body">' +
+          '<div class="screen-tag">' + ROUTES[page] + '</div>' +
+          '<div class="screen-title-row"><h2 class="screen-title">' + title + '</h2>' +
+            (status === 'deferred' ? '<span class="badge badge-deferred">deferred</span>' : '<span class="badge badge-canary">canary</span>') +
+          '</div>' +
+          '<p class="screen-desc">' + desc + '</p>' +
+        '</div>';
+
+      var frame = card.querySelector('.preview-frame');
+      var wrap = card.querySelector('.preview-frame-wrapper');
+      function scaleFrame() {
+        var w = wrap.clientWidth || 300;
+        var s = w / 1280;
+        frame.style.transform = 'scale(' + s + ')';
+        wrap.style.height = Math.round(860 * s) + 'px';
+      }
+      function select(id) {
+        frame.src = id ? base + '?state=' + id : base;
+        card.querySelectorAll('.state-chip').forEach(function (c) {
+          c.classList.toggle('active', c.dataset.state === id);
+        });
+      }
+      select('');
+      scaleFrame();
+      window.addEventListener('resize', scaleFrame);
+
+      var cfg = TABLE[page];
+      var states = cfg && cfg.states;
+      if (states && Object.keys(states).length) {
+        var strip = document.createElement('div');
+        strip.className = 'state-strip';
+        var label = document.createElement('span');
+        label.className = 'state-strip-label';
+        label.textContent = 'States — each is a URL, not a click';
+        strip.appendChild(label);
+        [['', 'Screen']].concat(
+          Object.keys(states).map(function (id) { return [id, states[id].label || id]; })
+        ).forEach(function (c) {
+          var a = document.createElement('a');
+          a.className = 'state-chip' + (c[0] === '' ? ' active' : '');
+          a.dataset.state = c[0];
+          a.href = c[0] ? base + '?state=' + c[0] : base;
+          a.target = '_blank';
+          a.rel = 'noopener';
+          a.textContent = c[1];
+          a.title = base + (c[0] ? '?state=' + c[0] : '');
+          a.addEventListener('click', function (e) {
+            e.preventDefault();
+            select(c[0]);
+          });
+          strip.appendChild(a);
+        });
+        card.querySelector('.card-body').appendChild(strip);
+      }
+
+      var open = document.createElement('a');
+      open.className = 'state-chip';
+      open.href = base;
+      open.target = '_blank';
+      open.rel = 'noopener';
+      open.textContent = 'Open ↗';
+      open.style.marginTop = '10px';
+      open.style.alignSelf = 'flex-start';
+      card.querySelector('.card-body').appendChild(open);
+
+      grid.appendChild(card);
+    });
+    sec.appendChild(grid);
+    root.appendChild(sec);
+  });
+})();
+</script>
+</body>
+</html>

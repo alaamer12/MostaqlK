@@ -1,0 +1,113 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Clients & Owners — MostaqlK Multi-Platform Admin (v3.5)</title>
+
+  <!-- Fonts: Plus Jakarta Sans (UI), JetBrains Mono (Metrics/Slugs/JSON), IBM Plex Sans Arabic (Bidi/Arabic) -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link
+    href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@500;600;700&family=JetBrains+Mono:wght@500;600&family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap"
+    rel="stylesheet"
+  />
+
+  <!-- Core Libraries -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdn.jsdelivr.net/npm/apexcharts@3.54.0/dist/apexcharts.min.js"></script>
+  <script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/nouislider@15.8.1/dist/nouislider.min.css" />
+  <script src="https://cdn.jsdelivr.net/npm/nouislider@15.8.1/dist/nouislider.min.js"></script>
+
+  <link rel="stylesheet" href="assets/admin.css" />
+</head>
+<body>
+  <script src="assets/admin-core.js"></script>
+  <script>
+      /* =======================================================================
+         ROUTE 5: /admin/clients
+         ======================================================================= */
+      function renderClientsPage() {
+        const cohorts = [
+          { platform: 'mostaql', cohort: 'Veteran (18+ mo)', n: 518, hire: '71.4%', budget: '$520', signal: 'Prime Target', cls: 'badge-ok' },
+          { platform: 'mostaql', cohort: 'Newcomer (<30d)', n: 1148, hire: '26.4%', budget: '$115', signal: 'High Ghost Risk', cls: 'badge-danger' },
+          { platform: 'nafezly', cohort: 'Veteran (18+ mo)', n: 284, hire: '64.2%', budget: '$380', signal: 'Prime Target', cls: 'badge-ok' },
+          { platform: 'nafezly', cohort: 'Newcomer (<30d)', n: 640, hire: '22.8%', budget: '$90', signal: 'High Ghost Risk', cls: 'badge-danger' },
+          { platform: 'upwork',  cohort: 'Enterprise ($10k+ spent)', n: 890, hire: '84.0%', budget: '$1,450', signal: 'Verified Whale', cls: 'badge-ok' },
+          { platform: 'upwork',  cohort: 'Unverified Newcomer', n: 1420, hire: '19.5%', budget: '$180', signal: 'Low Conversion', cls: 'badge-warn' }
+        ].filter(function (c) { return state.selectedPlatforms.indexOf(c.platform) !== -1; });
+
+        return (
+          '<div class="page-stack">' +
+            '<section class="wf-zone">' +
+              '<div class="wf-zone-header"><div><h2 class="wf-zone-title">Client Segment Composition by Platform</h2><p class="wf-zone-sub">Share of active accounts across Repeat Whales, Serious Newcomers, Agencies, and Window Shoppers</p></div></div>' +
+              '<div class="chart-surface"><div id="chart-clients-segments"></div></div>' +
+            '</section>' +
+            '<section class="wf-zone">' +
+              '<div class="wf-zone-header"><div><h2 class="wf-zone-title">Hiring Rate &amp; Account Age Cohorts</h2><p class="wf-zone-sub">Cross-platform comparison of client tenure and median posted budget</p></div></div>' +
+              '<div class="table-wrap"><table class="calm-table"><thead><tr><th>Platform</th><th>Client Cohort</th><th>Owners (N)</th><th>Hire Rate</th><th>Median Budget</th><th>Signal</th></tr></thead><tbody>' +
+                cohorts.map(function (c) {
+                  return '<tr><td>' + renderPlatformBadge(c.platform) + '</td><td class="font-bold">' + esc(c.cohort) + '</td><td class="font-mono-slug">' + c.n.toLocaleString() + '</td><td class="font-mono-slug font-bold text-[#1C6B7C]">' + c.hire + '</td><td class="font-mono-slug font-bold">' + c.budget + '</td><td><span class="badge ' + c.cls + '">' + esc(c.signal) + '</span></td></tr>';
+                }).join('') +
+              '</tbody></table></div>' +
+            '</section>' +
+
+            (state.selectedPlatforms.indexOf('nafezly') !== -1
+              ? '<section class="wf-zone wf-zone-exclusive" style="--excl-color:#D98200;">' +
+                  '<div class="wf-zone-header">' +
+                    '<div>' +
+                      '<div class="flex flex-wrap items-center gap-2 mb-1">' +
+                        renderPlatformBadge('nafezly') +
+                        renderShinyBadge('Nafezly Exclusive · Supervised Escrow Signal', '#D98200') +
+                      '</div>' +
+                      '<h2 class="wf-zone-title">Supervised Escrow (<span class="font-arabic">"مشرف عليه"</span>) &amp; Match-Score Impact</h2>' +
+                      '<p class="wf-zone-sub">Independent chart unlocked because Nafezly uniquely exposes platform-supervised escrow flags &amp; skill match scores</p>' +
+                    '</div>' +
+                    '<span class="badge badge-warn font-mono-slug">+21.4pp Fill Rate on Supervised</span>' +
+                  '</div>' +
+                  '<div class="chart-surface"><div id="chart-excl-nafezly-supervised"></div></div>' +
+                '</section>'
+              : '') +
+          '</div>'
+        );
+      }
+
+      function initClientsCharts() {
+        const selected = getSelectedPlatforms();
+        const segMap = { mostaql: [14.2, 31.8, 19.6, 34.4], nafezly: [11.5, 34.2, 16.8, 37.5], upwork: [22.4, 28.1, 24.5, 25.0] };
+        const b = baseChartOpts(310);
+        mountChart('#chart-clients-segments', {
+          chart: Object.assign({}, b.chart, { type: 'bar' }),
+          grid: b.grid, dataLabels: b.dataLabels, legend: b.legend, tooltip: b.tooltip,
+          colors: selected.map(function (p) { return p.color; }),
+          plotOptions: { bar: { columnWidth: '55%', borderRadius: 5 } },
+          series: selected.map(function (p) { return { name: p.label + ' (%)', data: segMap[p.id] }; }),
+          xaxis: { categories: ['Repeat Whales', 'Serious Newcomers', 'Agencies', 'Window Shoppers'] },
+          yaxis: { max: 45, labels: { formatter: function (v) { return v + '%'; } } }
+        });
+
+        if (state.selectedPlatforms.indexOf('nafezly') !== -1) {
+          const bn = baseChartOpts(270);
+          mountChart('#chart-excl-nafezly-supervised', {
+            chart: Object.assign({}, bn.chart, { type: 'bar' }),
+            grid: bn.grid, dataLabels: bn.dataLabels, legend: bn.legend, tooltip: bn.tooltip,
+            colors: ['#FFA200', '#94B8C2'],
+            plotOptions: { bar: { columnWidth: '52%', borderRadius: 5 } },
+            series: [
+              { name: 'Supervised ("مشرف عليه")', data: [57.8, 42, 7.2, 86] },
+              { name: 'Standard Self-Managed', data: [36.4, 19, 14.5, 61] }
+            ],
+            xaxis: { categories: ['Matured Fill Rate (%)', 'Median Budget ($×10)', 'Avg Competing Bids', 'Avg Match Score (%)'] },
+            yaxis: { title: { text: 'Comparative Metric Value' } }
+          });
+        }
+      }
+
+
+    window.ADMIN_ROUTE_PATH = '/admin/clients';
+    PAGE_HANDLERS['/admin/clients'] = { render: renderClientsPage, init: initClientsCharts };
+    adminInit();
+  </script>
+</body>
+</html>

@@ -1,0 +1,328 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl" data-source="mostaql">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#ffffff" />
+  <link rel="icon" href="data:," />
+  <title>Mostaqlk — المنزل (v4)</title>
+
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Tajawal:wght@400;500;700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css" />
+
+  <!-- Reviewer chrome deps for the device-studio kit (CDN policy: review
+       artifact only, disclosed in the gallery notes panel). -->
+  <script src="https://unpkg.com/lucide@latest/dist/umd/lucide.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@panzoom/panzoom@4.5.1/dist/panzoom.min.js"></script>
+
+  <!-- Pre-paint theme & source init: ?theme=/?source= > localStorage > system -->
+  <script>
+    (function () {
+      try {
+        var q = new URLSearchParams(location.search);
+        var t = q.get('theme');
+        var stored = localStorage.getItem('mostaqlk-theme');
+        var sys = window.matchMedia('(prefers-color-scheme: dark)').matches;
+        var dark = (t === 'dark' || t === 'light') ? t === 'dark' : (stored ? stored === 'dark' : sys);
+        if (dark) document.documentElement.classList.add('dark');
+        var valid = ['mostaql', 'nafezly', 'upwork', 'harifa'];
+        var s = q.get('source');
+        var storedSrc = localStorage.getItem('mostaqlk-source');
+        var src = valid.indexOf(s) !== -1 ? s : (valid.indexOf(storedSrc) !== -1 ? storedSrc : 'mostaql');
+        document.documentElement.setAttribute('data-source', src);
+        var meta = document.querySelector('meta[name="theme-color"]');
+        if (meta) meta.setAttribute('content', dark ? '#1e293b' : '#ffffff');
+      } catch (e) {}
+    })();
+  </script>
+
+  <link rel="stylesheet" href="../assets/states.css" />
+  <link rel="stylesheet" href="../assets/feedback.css" />
+  <link rel="stylesheet" href="../assets/device-studio.css" />
+  <link rel="stylesheet" href="../assets/v4.css" />
+  <style data-purpose="v4-home-view">
+    .home-pad { padding: 14px; display: flex; flex-direction: column; gap: 14px; }
+
+    .power-hero {
+      padding: 24px 16px 18px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      text-align: center;
+    }
+
+    .power-btn-wrap {
+      position: relative;
+      width: 122px;
+      height: 122px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .power-pulse {
+      position: absolute;
+      inset: -6px;
+      border-radius: 50%;
+      border: 2px solid var(--accent-positive);
+      opacity: 0;
+      pointer-events: none;
+      animation: power-ring 2.4s cubic-bezier(0.2, 0.6, 0.3, 1) infinite;
+    }
+    .power-btn-wrap.stopped .power-pulse { display: none; }
+    @keyframes power-ring {
+      0%   { transform: scale(0.94); opacity: 0.55; }
+      75%  { transform: scale(1.16); opacity: 0; }
+      100% { transform: scale(1.16); opacity: 0; }
+    }
+
+    .power-btn {
+      position: relative;
+      width: 122px;
+      height: 122px;
+      border-radius: 50%;
+      border: 0;
+      cursor: pointer;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 4px;
+      color: #ffffff;
+      background: linear-gradient(180deg, #2E9E6B, #1e8757);
+      box-shadow: 0 12px 26px rgba(46, 158, 107, 0.34), inset 0 -4px 8px rgba(0, 0, 0, 0.14), inset 0 2px 4px rgba(255, 255, 255, 0.24);
+      transition: transform 0.12s ease, box-shadow 0.2s ease, background 0.2s ease;
+    }
+    .power-btn i { font-size: 34px; }
+    .power-btn span { font-size: 13.5px; font-weight: 800; }
+    .power-btn:active { transform: scale(0.94); }
+    .power-btn.stopped {
+      background: linear-gradient(180deg, #e0303f, #be123c);
+      box-shadow: 0 12px 26px rgba(224, 48, 63, 0.32), inset 0 -4px 8px rgba(0, 0, 0, 0.14), inset 0 2px 4px rgba(255, 255, 255, 0.22);
+    }
+
+    .power-status-line {
+      margin-top: 14px;
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      font-size: 14px;
+      font-weight: 800;
+      color: var(--accent-positive);
+    }
+    .power-status-line.stopped { color: var(--accent-danger); }
+    .power-status-line .dot { width: 7px; height: 7px; border-radius: 50%; background: currentColor; }
+
+    .power-cadence {
+      margin-top: 4px;
+      font-size: 12px;
+      color: var(--ink-3);
+    }
+
+    .pipeline-row-btn {
+      width: 100%;
+      border: 0;
+      border-top: 1px solid var(--line);
+      background: var(--surface-2);
+      padding: 11px 16px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      cursor: pointer;
+      color: var(--ink-2);
+      font-size: 12px;
+      font-weight: 700;
+      transition: background-color 0.15s ease;
+    }
+    .pipeline-row-btn:hover { background: var(--brand-soft); color: var(--brand-ink); }
+    .worker-dots { display: inline-flex; align-items: center; gap: 4px; }
+    .worker-dots span { width: 7px; height: 7px; border-radius: 50%; }
+    .pipeline-row-btn.paused .worker-dots span { opacity: 0.35; }
+
+    .stats-grid {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 10px;
+    }
+    .stat-card {
+      background: var(--surface);
+      border: 1px solid var(--line);
+      border-radius: 15px;
+      padding: 13px 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+    .stat-card .stat-label { font-size: 11.5px; font-weight: 700; color: var(--ink-3); }
+    .stat-card .stat-val {
+      font-size: 24px;
+      font-weight: 800;
+      line-height: 1.15;
+      color: var(--ink-1);
+      font-variant-numeric: tabular-nums;
+    }
+
+    /* V4 Brushed-metal sheen for Today stat */
+    .fx-chrome {
+      --ink: var(--brand-ink);
+      background: linear-gradient(
+        105deg,
+        var(--ink) 0 40%,
+        color-mix(in srgb, var(--ink) 35%, #ffffff) 50%,
+        var(--ink) 60% 100%
+      ) 0 0 / 260% 100%;
+      -webkit-background-clip: text;
+      background-clip: text;
+      color: transparent !important;
+      animation: fx-chrome 3.2s ease-in-out infinite;
+    }
+    @keyframes fx-chrome {
+      0%   { background-position: 0 0; }
+      55%  { background-position: 260% 0; }
+      100% { background-position: 260% 0; }
+    }
+  </style>
+</head>
+<body>
+
+<div id="app-root" data-pf-host class="panzoom-exclude">
+  <div class="app" id="app-shell">
+    <div id="v4-top"></div>
+
+    <div class="views-wrap">
+      <section class="tab-view active" id="view-home" aria-label="المنزل">
+        <div class="home-pad">
+          <!-- Hero: Polling Service Power Control Card -->
+          <div class="v4-card">
+            <div class="power-hero">
+              <div class="power-btn-wrap" id="power-wrap">
+                <div class="power-pulse"></div>
+                <button class="power-btn" id="power-btn" aria-pressed="true" onclick="togglePolling()">
+                  <i class="fa-solid fa-pause" id="power-icon"></i>
+                  <span id="power-label">إيقاف</span>
+                </button>
+              </div>
+              <div class="power-status-line" id="power-status">
+                <span class="dot"></span>
+                <span id="power-status-text">خدمة الفحص تعمل الآن</span>
+              </div>
+              <div class="power-cadence" id="power-cadence">يتم الفحص كل 30 ثانية · آخر فحص منذ 12 ث</div>
+            </div>
+
+            <!-- Clickable Pipeline Status Row -->
+            <button class="pipeline-row-btn" id="pipeline-row-btn">
+              <span style="display: inline-flex; align-items: center; gap: 8px;">
+                <span class="worker-dots" aria-hidden="true">
+                  <span style="background: var(--accent-positive);"></span>
+                  <span style="background: var(--accent-warn);"></span>
+                  <span style="background: var(--line);"></span>
+                </span>
+                <span>خط المعالجة · طابور 40٪</span>
+              </span>
+              <i class="fa-solid fa-chevron-left" style="font-size: 11px; color: var(--ink-3);"></i>
+            </button>
+          </div>
+
+          <!-- Overview Stats (2x2 Clean Grid) -->
+          <div class="section-heading"><span>نظرة عامة</span></div>
+          <div class="stats-grid">
+            <div class="stat-card">
+              <span class="stat-label">أُضيفت اليوم</span>
+              <strong class="stat-val fx-chrome" id="stat-today">12</strong>
+            </div>
+            <div class="stat-card">
+              <span class="stat-label">غير مقروء</span>
+              <strong class="stat-val" id="stat-unread" style="color: var(--brand-ink);">2</strong>
+            </div>
+            <div class="stat-card">
+              <span class="stat-label">متتبَّع حاليًا</span>
+              <strong class="stat-val" id="stat-tracked">98</strong>
+            </div>
+            <div class="stat-card">
+              <span class="stat-label">معدل الاكتشاف</span>
+              <strong class="stat-val" id="stat-rate">6/ساعة</strong>
+            </div>
+          </div>
+
+          <!-- Latest Projects Snapshot -->
+          <div class="section-heading">
+            <span>أحدث المشاريع اليوم</span>
+            <span style="font-size: 11.5px; color: var(--ink-3); font-weight: 500;" id="home-src-label">مستقل</span>
+          </div>
+          <div class="v4-card" id="home-latest-list"></div>
+
+          <a class="btn-outline-brand" href="v4-projects.html" style="text-decoration: none;">
+            <span>عرض كل المشاريع</span>
+            <i class="fa-solid fa-arrow-left" style="font-size: 12px;"></i>
+          </a>
+        </div>
+      </section>
+    </div>
+
+    <div id="v4-bottom"></div>
+  </div>
+</div>
+
+<script src="../assets/device-studio.js"></script>
+<script src="../assets/states.js"></script>
+<script src="../assets/feedback.js"></script>
+<script src="../assets/v4-shell.js"></script>
+<script data-purpose="v4-home-view">
+  function renderHome() {
+    var s = V4.src();
+    var unread = V4.unreadCountFor(V4.currentSource());
+
+    // Power hero
+    var powerWrap = document.getElementById('power-wrap');
+    var powerBtn = document.getElementById('power-btn');
+    var powerStatus = document.getElementById('power-status');
+    powerWrap.classList.toggle('stopped', !s.running);
+    powerBtn.classList.toggle('stopped', !s.running);
+    powerBtn.setAttribute('aria-pressed', String(s.running));
+    document.getElementById('power-icon').className = s.running ? 'fa-solid fa-pause' : 'fa-solid fa-play';
+    document.getElementById('power-label').textContent = s.running ? 'إيقاف' : 'تشغيل';
+    powerStatus.classList.toggle('stopped', !s.running);
+    document.getElementById('power-status-text').textContent = s.running ? 'خدمة الفحص تعمل الآن' : 'خدمة الفحص متوقفة';
+    document.getElementById('power-cadence').textContent = s.running
+      ? ('يتم الفحص كل ' + s.interval + ' ثانية · آخر فحص ' + s.lastScan)
+      : 'اضغط على الزر لإعادة التشغيل';
+
+    document.getElementById('pipeline-row-btn').classList.toggle('paused', !s.running);
+
+    // Stats
+    document.getElementById('stat-today').textContent = s.today;
+    document.getElementById('stat-unread').textContent = unread;
+    document.getElementById('stat-tracked').textContent = s.tracked;
+    document.getElementById('stat-rate').textContent = s.rate;
+    document.getElementById('home-src-label').textContent = s.name;
+
+    // Latest 2 Projects
+    document.getElementById('home-latest-list').innerHTML =
+      s.projects.slice(0, 2).map(V4.buildCardHTML).join('');
+  }
+
+  function togglePolling() {
+    var s = V4.src();
+    s.running = !s.running;
+    if (navigator.vibrate) navigator.vibrate(10);
+    renderHome();
+    V4.updateChrome();
+    V4.showToast(s.running ? ('تم تشغيل الفحص لمنصة ' + s.name) : ('تم إيقاف الفحص لمنصة ' + s.name));
+  }
+
+  // State params must land before first render.
+  if (window.PF && PF.state === 'polling-stopped') V4.src().running = false;
+
+  V4.mount('home', { viewRender: renderHome, onDataChange: function () {} });
+
+  if (window.PF) {
+    if (PF.state === 'sources-open') V4.openSheet('sources-sheet');
+    else if (PF.state === 'pipeline-open') V4.openSheet('pipeline-sheet');
+  }
+
+  if (window.lucide && lucide.createIcons) lucide.createIcons();
+</script>
+</body>
+</html>

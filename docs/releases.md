@@ -20,12 +20,14 @@ Documentation and design prototypes are **never duplicated into `main/`, `canary
 
 Although **Desktop** and **Mobile** share the MAUI host project ([`apps/maui/MostaqlK.csproj`](../apps/maui/MostaqlK.csproj)), they are **independent surfaces with independent version numbers and release lifecycles**:
 
-| Surface | Package / Project | Version Authority | Format | Current (`canary`) | Changelog |
-|---|---|---|---|---|---|
-| **Desktop** | `apps/maui` (`net10.0-windows*`, `net10.0-maccatalyst`) | `<PropertyGroup Label="DesktopVersion">` in `MostaqlK.csproj` | `MAJOR.MINOR.PATCH.dev{n}` (`ApplicationDisplayVersion`, `InformationalVersion`, `ApplicationVersion`, `Version`) | `1.0.4.dev123` (build `128`) | [`apps/maui/CHANGELOG.md`](../apps/maui/CHANGELOG.md) |
-| **Mobile** | `apps/maui` (`net10.0-android`, `net10.0-ios`) | `<PropertyGroup Label="MobileVersion">` in `MostaqlK.csproj` | `MAJOR.MINOR.PATCH.dev{n}` (`ApplicationDisplayVersion`, `InformationalVersion`, `ApplicationVersion`, `Version`) | `0.1.0.dev1` (build `1`) | [`apps/maui/CHANGELOG.md`](../apps/maui/CHANGELOG.md) |
-| **Admin + Shared `.NET` Tiers** | `apps/admin` + `packages/`, `capabilities/`, `runtime/`, `sources/` | `<Version>` in [`MostaqlK.Admin.csproj`](../apps/admin/src/MostaqlK.Admin/MostaqlK.Admin.csproj) | SemVer | `1.0.11` | [`apps/admin/CHANGELOG.md`](../apps/admin/CHANGELOG.md) |
-| **Web & Academy** | `apps/web` | `"version"` in [`package.json`](../apps/web/package.json) | SemVer | `1.0.0` | [`apps/web/CHANGELOG.md`](../apps/web/CHANGELOG.md) |
+| Surface | Package / Project | Version Authority | Format | Changelog |
+|---|---|---|---|---|
+| **Desktop** | `apps/maui` (`net10.0-windows*`, `net10.0-maccatalyst`) | `<PropertyGroup Label="DesktopVersion">` in `MostaqlK.csproj` | `MAJOR.MINOR.PATCH.dev{n}` (`ApplicationDisplayVersion`, `InformationalVersion`, `ApplicationVersion`, `Version`) | [`apps/maui/CHANGELOG.md`](../apps/maui/CHANGELOG.md) |
+| **Mobile** | `apps/maui` (`net10.0-android`, `net10.0-ios`) | `<PropertyGroup Label="MobileVersion">` in `MostaqlK.csproj` | `MAJOR.MINOR.PATCH.dev{n}` (`ApplicationDisplayVersion`, `InformationalVersion`, `ApplicationVersion`, `Version`) | [`apps/maui/CHANGELOG.md`](../apps/maui/CHANGELOG.md) |
+| **Admin + Shared `.NET` Tiers** | `apps/admin` + `packages/`, `capabilities/`, `runtime/`, `sources/` | `<Version>` in [`MostaqlK.Admin.csproj`](../apps/admin/src/MostaqlK.Admin/MostaqlK.Admin.csproj) | SemVer | [`apps/admin/CHANGELOG.md`](../apps/admin/CHANGELOG.md) |
+| **Web & Academy** | `apps/web` | `"version"` in [`package.json`](../apps/web/package.json) | SemVer | [`apps/web/CHANGELOG.md`](../apps/web/CHANGELOG.md) |
+
+> Live version numbers live only in the [`index.md`](index.md) Surface × Version × Channel matrix — this table owns authority, format, and changelog routing, not current values.
 
 ### Release Rules
 

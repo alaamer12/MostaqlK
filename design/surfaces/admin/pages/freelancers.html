@@ -1,0 +1,111 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Freelancers & Bidders — MostaqlK Multi-Platform Admin (v3.5)</title>
+
+  <!-- Fonts: Plus Jakarta Sans (UI), JetBrains Mono (Metrics/Slugs/JSON), IBM Plex Sans Arabic (Bidi/Arabic) -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link
+    href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@500;600;700&family=JetBrains+Mono:wght@500;600&family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap"
+    rel="stylesheet"
+  />
+
+  <!-- Core Libraries -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdn.jsdelivr.net/npm/apexcharts@3.54.0/dist/apexcharts.min.js"></script>
+  <script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/nouislider@15.8.1/dist/nouislider.min.css" />
+  <script src="https://cdn.jsdelivr.net/npm/nouislider@15.8.1/dist/nouislider.min.js"></script>
+
+  <link rel="stylesheet" href="assets/admin.css" />
+</head>
+<body>
+  <script src="assets/admin-core.js"></script>
+  <script>
+      /* =======================================================================
+         ROUTE 6: /admin/freelancers (REQUIRES bidderProfiles CAPABILITY)
+         ======================================================================= */
+      function renderFreelancersPage() {
+        const cap = splitByCapability('bidderProfiles');
+        if (cap.supported.length === 0) {
+          return (
+            '<div class="page-stack">' +
+              '<section class="wf-zone">' +
+                renderUnsupportedCard(cap.unsupported, 'bidderProfiles', 'Freelancers & Bidders Analytics') +
+              '</section>' +
+            '</div>'
+          );
+        }
+
+        const gridCols = gridCls(cap.supported.length, 'chart');
+        return (
+          '<div class="page-stack">' +
+            (cap.unsupported.length ? renderPartialWarning(cap.unsupported, 'bidderProfiles') : '') +
+            '<section class="wf-zone">' +
+              '<div class="wf-zone-header"><div><h2 class="wf-zone-title">Bidder Quality Mix by Budget Tier (100% Stacked)</h2><p class="wf-zone-sub">Small multiples per supported platform comparing 5.0★ specialists vs. unrated newcomers</p></div></div>' +
+              '<div class="' + gridCols + '">' +
+                cap.supported.map(function (p) {
+                  return '<div class="chart-surface"><div class="flex items-center justify-between mb-2">' + renderPlatformBadge(p.id) + '<span class="text-xs font-mono-slug text-[#46636C]">Bidder Mix</span></div><div id="chart-fr-mix-' + p.id + '"></div></div>';
+                }).join('') +
+              '</div>' +
+            '</section>' +
+
+            '<section class="wf-zone">' +
+              '<div class="wf-zone-header"><div><h2 class="wf-zone-title">5.0★ Specialist Response Speed Comparison</h2><p class="wf-zone-sub">Median minutes from publish to first 5.0★ bid across budget tiers</p></div></div>' +
+              '<div class="chart-surface"><div id="chart-fr-speed"></div></div>' +
+            '</section>' +
+          '</div>'
+        );
+      }
+
+      function initFreelancersCharts() {
+        const sup = splitByCapability('bidderProfiles').supported;
+        const mixMap = {
+          mostaql: [[14, 24, 34, 46, 54], [21, 28, 31, 29, 26], [65, 48, 35, 25, 20]],
+          nafezly: [[11, 19, 29, 40, 48], [18, 25, 29, 28, 26], [71, 56, 42, 32, 26]]
+        };
+        const speedMap = { mostaql: [11.5, 15.2, 22.8, 34.0, 46.5], nafezly: [14.8, 19.4, 28.5, 41.2, 54.0] };
+
+        sup.forEach(function (p) {
+          const b = baseChartOpts(250);
+          const d = mixMap[p.id];
+          mountChart('#chart-fr-mix-' + p.id, {
+            chart: Object.assign({}, b.chart, { type: 'bar', stacked: true, stackType: '100%' }),
+            grid: b.grid, dataLabels: b.dataLabels, legend: { position: 'bottom', fontSize: '11px' }, tooltip: b.tooltip,
+            colors: ['#15333E', '#1C6B7C', '#C5D9DF'],
+            plotOptions: { bar: { columnWidth: '48%', borderRadius: 4 } },
+            series: [
+              { name: '5.0★ Specialists', data: d[0] },
+              { name: '4.5–4.9★ Rated', data: d[1] },
+              { name: 'Unrated / <4.5★', data: d[2] }
+            ],
+            xaxis: { categories: ['$25–50', '$50–100', '$100–250', '$250–500', '$500+'] },
+            yaxis: { labels: { formatter: function (v) { return Math.round(v) + '%'; } } }
+          });
+        });
+
+        if (sup.length > 0) {
+          const b2 = baseChartOpts(290);
+          mountChart('#chart-fr-speed', {
+            chart: Object.assign({}, b2.chart, { type: 'line' }),
+            grid: b2.grid, dataLabels: b2.dataLabels, legend: b2.legend, tooltip: b2.tooltip,
+            colors: sup.map(function (p) { return p.color; }),
+            stroke: { curve: 'smooth', width: 3 }, markers: { size: 4 },
+            series: sup.map(function (p) { return { name: p.label + ' 5.0★ Median (min)', data: speedMap[p.id] }; }),
+            xaxis: { categories: ['$25–50', '$50–100', '$100–250', '$250–500', '$500+'] },
+            yaxis: { title: { text: 'Minutes After Publish' } }
+          });
+        }
+        bindIncludeSupportedButtons();
+      }
+
+
+    window.ADMIN_ROUTE_PATH = '/admin/freelancers';
+    PAGE_HANDLERS['/admin/freelancers'] = { render: renderFreelancersPage, init: initFreelancersCharts };
+    adminInit();
+  </script>
+</body>
+</html>

@@ -1,6 +1,6 @@
 # Mobile Engineering & Visual Parity Playbook (`Android / iOS MAUI`)
 
-> Engineering architecture and automated pixel-parity workflow for the Mobile edition (`0.1.0.dev1` on `canary`).
+> Engineering architecture and automated pixel-parity workflow for the Mobile edition (versions & channels: [`../../../releases.md`](../../../releases.md)).
 > Design mockups & 390×844 gallery: [`../../../../design/surfaces/mobile/index.md`](../../../../design/surfaces/mobile/index.md).
 
 ## 1. Mobile Navigation & Layout Architecture
