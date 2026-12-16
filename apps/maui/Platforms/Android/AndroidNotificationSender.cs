@@ -1,0 +1,157 @@
+using Android.App;
+using Android.Content;
+using Android.Content.PM;
+using Android.OS;
+using MostaqlK.Core;
+using MostaqlK.Core.Formatting;
+using MostaqlK.Infrastructure.Notifications;
+using MostaqlK.Models;
+using MostaqlK.Services;
+using MostaqlK.Services.Diagnostics;
+using MostaqlK.Types.Primitives;
+
+namespace MostaqlK.Platforms.Android;
+
+/// <summary>
+/// Android half of <see cref="INotificationSender"/>: posts a regular system notification through
+/// <see cref="NotificationManager"/> on a dedicated channel. Tapping it relaunches
+/// <see cref="MainActivity"/>; routing the tap into the projects feed is the same
+/// morph-first navigation the Windows toast activations perform, and is handled by the activity
+/// once it is foregrounded.
+/// <para>
+/// Delivery is gated exactly like the Windows sender: nothing is posted while the app is in the
+/// foreground or before startup readiness — the in-app badge and flyout history already cover
+/// that window, and a heads-up notification over the UI the user is looking at is noise.
+/// </para>
+/// </summary>
+public sealed class AndroidNotificationSender : INotificationSender
+{
+    private const string ChannelId = "mostaqlk-projects";
+    private const string ChannelName = "MostaqlK — new projects";
+
+    private static int _nextId = 1000;
+    private static bool _channelEnsured;
+
+    private readonly AppLifecycleService _appLifecycleService;
+
+    public AndroidNotificationSender(AppLifecycleService appLifecycleService)
+    {
+        _appLifecycleService = appLifecycleService;
+    }
+
+    [ErrorOutcome(ErrorOutcome.Handled, Label = "Toast delivery failure surfaced as Result<PlainBool>.Err")]
+    public Task<Result<PlainBool>> SendAsync(IReadOnlyList<ProjectSummary> projects, CancellationToken cancellationToken = default)
+    {
+        if (projects.Count == 0)
+        {
+            return Task.FromResult(Result<PlainBool>.Ok(PlainBool.True));
+        }
+
+        var context = Platform.AppContext;
+        var manager = context?.GetSystemService(Context.NotificationService) as NotificationManager;
+        if (context is null || manager is null)
+        {
+            InteractionLogger.Mark(PlainString.From("AndroidNotificationSender.SendAsync"), PlainString.From("B"), new { Reason = "no-notification-service", Count = projects.Count });
+            return Task.FromResult(Result<PlainBool>.Ok(PlainBool.True));
+        }
+
+        if (!HasNotificationPermission(context))
+        {
+            InteractionLogger.Mark(PlainString.From("AndroidNotificationSender.SendAsync"), PlainString.From("B"), new { Reason = "permission-not-granted", Count = projects.Count });
+            return Task.FromResult(Result<PlainBool>.Err(NotificationErrors.ToastDeliveryFailed(
+                new InvalidOperationException("POST_NOTIFICATIONS was not granted."), PlainString.From("Android notification"))));
+        }
+
+        var isInBackground = _appLifecycleService.IsInBackground;
+        var isReady = _appLifecycleService.IsReadyToNotify;
+        if (!isReady.Value || !isInBackground.Value)
+        {
+            InteractionLogger.Mark(PlainString.From("AndroidNotificationSender.SendAsync"), PlainString.From("C"), new
+            {
+                Reason = "skip-not-in-background-or-not-ready",
+                IsReady = isReady,
+                IsInBackground = isInBackground,
+                Count = projects.Count
+            });
+            return Task.FromResult(Result<PlainBool>.Ok(PlainBool.True));
+        }
+
+        try
+        {
+            EnsureChannel(manager);
+
+            var (title, text) = projects.Count == 1
+                ? BuildIndividual(projects[0])
+                : (NotificationCopy.GroupedHeader(projects[0].Source, PositiveInt.From(PlainInt.From(projects.Count))).Value, string.Empty);
+
+            var notification = BuildNotification(context, title, text);
+            manager.Notify(GetNextId(), notification);
+
+            InteractionLogger.Mark(PlainString.From("AndroidNotificationSender.SendAsync"), PlainString.From("A"), new { Count = projects.Count });
+            return Task.FromResult(Result<PlainBool>.Ok(PlainBool.True));
+        }
+        catch (Exception ex)
+        {
+            InteractionLogger.Fault(PlainString.From("AndroidNotificationSender.SendAsync"), ex, new { Count = projects.Count });
+            return Task.FromResult(Result<PlainBool>.Err(NotificationErrors.ToastDeliveryFailed(ex, PlainString.From("Android notification"))));
+        }
+    }
+
+    private static (string Title, string Text) BuildIndividual(ProjectSummary project)
+    {
+        var description = TextTruncator.Truncate(project.Description, PositiveInt.From(PlainInt.From(200))).Value;
+        return (project.Title.ToString(), description);
+    }
+
+    private static void EnsureChannel(NotificationManager manager)
+    {
+        if (_channelEnsured || Build.VERSION.SdkInt < BuildVersionCodes.O)
+        {
+            _channelEnsured = true;
+            return;
+        }
+
+        var channel = new NotificationChannel(ChannelId, ChannelName, NotificationImportance.Default);
+        manager.CreateNotificationChannel(channel);
+        _channelEnsured = true;
+    }
+
+    private static Notification BuildNotification(Context context, string title, string text)
+    {
+        var builder = Build.VERSION.SdkInt >= BuildVersionCodes.O
+            ? new Notification.Builder(context, ChannelId)
+            : new Notification.Builder(context);
+
+        var launch = new Intent(context, typeof(MainActivity));
+        launch.SetFlags(ActivityFlags.SingleTop | ActivityFlags.ClearTop);
+
+        var pendingFlags = PendingIntentFlags.UpdateCurrent;
+        if (Build.VERSION.SdkInt >= BuildVersionCodes.M)
+        {
+            pendingFlags |= PendingIntentFlags.Immutable;
+        }
+
+        var pendingIntent = PendingIntent.GetActivity(context, 0, launch, pendingFlags);
+
+        return builder
+            .SetSmallIcon(Resource.Mipmap.logo)
+            .SetContentTitle(title)
+            .SetContentText(text)
+            .SetStyle(new Notification.BigTextStyle().BigText(text))
+            .SetAutoCancel(true)
+            .SetContentIntent(pendingIntent)
+            .Build();
+    }
+
+    private static bool HasNotificationPermission(Context context)
+    {
+        if (Build.VERSION.SdkInt < BuildVersionCodes.Tiramisu)
+        {
+            return true;
+        }
+
+        return context.CheckSelfPermission(global::Android.Manifest.Permission.PostNotifications) == Permission.Granted;
+    }
+
+    private static int GetNextId() => Interlocked.Increment(ref _nextId);
+}

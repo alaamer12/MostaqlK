@@ -156,7 +156,7 @@
 		     OnApplyTemplate (COMException 0x80073B01 / themeresources.xaml — see
 		     docs/postmoterm/windows-single-file-portable-regression-2026-12.md, experiment 5).
 		     Remove only after the upstream regression is fixed and re-verified. -->
-		<PackageReference Include="Microsoft.WindowsAppSDK" />
+		<PackageReference Include="Microsoft.WindowsAppSDK" Condition="$([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)')) == 'windows'" />
 	</ItemGroup>
 
 	<ItemGroup>
