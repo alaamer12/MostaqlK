@@ -308,6 +308,8 @@
         if (dark) document.documentElement.classList.add('dark');
     })();
 </script>
+<link rel="stylesheet" href="../assets/states.css"/>
+<link rel="stylesheet" href="../assets/feedback.css"/>
 </head>
 <body class="min-h-screen flex">
 
@@ -1154,4 +1156,6 @@ function go(src) { location.href = 'profile.html?source=' + src + '&cookies=' + 
         if(t&&t.ready)t.ready.then(function(){root.animate({clipPath:clip},{duration:400,easing:'ease-in-out',fill:'forwards',pseudoElement:'::view-transition-new(root)'});}).catch(function(){});}
     (function(){if(document.documentElement.classList.contains('dark')){var i=document.getElementById('theme-icon');if(i)i.className='fa-solid fa-sun';}})();
 </script>
+<script src="../assets/states.js"></script>
+<script src="../assets/feedback.js"></script>
 </body></html>

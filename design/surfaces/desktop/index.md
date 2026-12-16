@@ -1,6 +1,7 @@
 # Desktop Surface Prototypes (`apps/maui` Windows)
 
 > Unified Windows desktop HTML/CSS prototypes (`1280×800`, RTL Arabic-first). Implements the **source-morph identity** architecture and **D41 Chrome Geometry** (physical-right `SourceRail`, physical-left `PipelineRadar`).
+> **Playfile layout** (`/design playfile`): [`index.html`](index.html) is the live review dossier — one card per screen with a scaled iframe preview, registry-built `?state=` chips, per-screen variant-param links, and a notes panel. Shared kits live in [`assets/`](assets/) (`states.js`/`states.css` registry + surfaces, `feedback.js`/`feedback.css` affordances); every screen in `pages/` links `../assets/` and resolves `?state=` through the same `window.PF_STATES` table the gallery reads. Variant/position params (`?me=`, `?step=`, `?reread=`, `?shape=`, `?profile=`, `?cookies=`…) are not `?state=` states — they stay on their own params and are listed as variant links on each card.
 > Screen behavioral specs: [`../../../docs/pages/desktop/index.md`](../../../docs/pages/desktop/index.md) · V4 rules: [`../../../docs/features/personalization-and-competitor-analysis.md`](../../../docs/features/personalization-and-competitor-analysis.md) · Animation safety: [`../../../docs/contract/animation_safety.md`](../../../docs/contract/animation_safety.md).
 
 ## Screens (`pages/`)

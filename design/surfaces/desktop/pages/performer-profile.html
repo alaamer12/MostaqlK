@@ -111,6 +111,8 @@
 <script data-purpose="theme-init">
     (function () { try { var s = localStorage.getItem('mostaqlk-theme'); var d = window.matchMedia('(prefers-color-scheme: dark)').matches; if (s ? s === 'dark' : d) document.documentElement.classList.add('dark'); } catch (e) {} })();
 </script>
+<link rel="stylesheet" href="../assets/states.css"/>
+<link rel="stylesheet" href="../assets/feedback.css"/>
 </head>
 <body class="h-screen overflow-hidden">
 <div class="flex h-full" style="direction: rtl;">  <!-- D41: rail on the reading-start edge -->
@@ -373,4 +375,6 @@
         if(t&&t.ready)t.ready.then(function(){root.animate({clipPath:clip},{duration:400,easing:'ease-in-out',fill:'forwards',pseudoElement:'::view-transition-new(root)'});}).catch(function(){});}
     (function(){if(document.documentElement.classList.contains('dark')){var i=document.getElementById('theme-icon');if(i)i.className='fa-solid fa-sun';}})();
 </script>
+<script src="../assets/states.js"></script>
+<script src="../assets/feedback.js"></script>
 </body></html>
