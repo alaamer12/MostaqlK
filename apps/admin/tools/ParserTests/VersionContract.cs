@@ -1,20 +1,16 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using System.Text.RegularExpressions;
+using System.Xml.Linq;
 
 namespace ParserTests;
 
 /// <summary>
-/// The four version numbers in <c>MostaqlK.csproj</c> and the changelog heading that documents them
-/// have to agree, because every one of them is consumed by a different mechanism and only a human
-/// keeps them in step.
-/// <para>
-/// This is not hypothetical: <c>InformationalVersion</c> sat pinned at <c>1.0.4.dev59</c> while the
-/// display version had reached dev62, so three builds wrote their per-version log folders under a
-/// dev59 name. That broke "each build keeps its own evidence" and the copy-forward-on-new-tag
-/// migration, and nothing failed Ã¢â‚¬â€ the bug surfaced later as missing logs.
-/// </para>
+/// Enforces consistency across the separate <c>DesktopVersion</c> and <c>MobileVersion</c>
+/// <c>PropertyGroup</c> tracks in <c>apps/maui/MostaqlK.csproj</c> and their matching
+/// development tag headings in <c>apps/maui/CHANGELOG.md</c>.
 /// </summary>
 internal static class VersionContract
 {
@@ -28,75 +24,87 @@ internal static class VersionContract
 
     public static void Verify(Action<string, bool, string?> check, string root) // boundary: gate report callback + repo-root path strings
     {
-        var project = Read(Path.Combine(root, "apps", "maui", "MostaqlK.csproj"));
+        var projectPath = Path.Combine(root, "apps", "maui", "MostaqlK.csproj");
+        var projectXml = File.Exists(projectPath) ? File.ReadAllText(projectPath) : string.Empty;
+        var changelog = Read(Path.Combine(root, "apps", "maui", "CHANGELOG.md"));
+
+        XDocument? doc = null;
+        if (projectXml.Length > 0)
+        {
+            doc = XDocument.Parse(projectXml);
+        }
+
+        var groups = doc?.Root?.Elements("PropertyGroup").ToList() ?? [];
+        var desktopGroup = groups.FirstOrDefault(g => string.Equals(g.Attribute("Label")?.Value, "DesktopVersion", StringComparison.Ordinal));
+        var mobileGroup = groups.FirstOrDefault(g => string.Equals(g.Attribute("Label")?.Value, "MobileVersion", StringComparison.Ordinal));
+
+        var desktopDisplay = VerifyTrack(check, desktopGroup, "desktop", "dev", @"^###.*(?<!mobile-)\bdev(\d+)", changelog);
+        var mobileDisplay = VerifyTrack(check, mobileGroup, "mobile", "mobile-dev", @"^###.*\bmobile-dev(\d+)", changelog);
+
+        check("version: DesktopVersion and MobileVersion are tracked independently",
+            desktopDisplay.Length > 0 && mobileDisplay.Length > 0 && desktopDisplay != mobileDisplay,
+            $"desktop={desktopDisplay} mobile={mobileDisplay}");
+    }
+
+    private static string VerifyTrack(
+        Action<string, bool, string?> check,
+        XElement? group,
+        string trackName,
+        string changelogTagPrefix,
+        string changelogPattern,
+        string changelog)
+    {
+        check($"version[{trackName}]: labeled PropertyGroup exists with TFM condition",
+            group is not null && !string.IsNullOrWhiteSpace(group.Attribute("Condition")?.Value),
+            group is null ? "missing PropertyGroup" : group.Attribute("Condition")?.Value ?? "missing Condition");
+
         var values = new Dictionary<string, string>();
         foreach (var name in Properties)
         {
-            values[name] = MatchSingle(project, name);
+            values[name] = group?.Element(name)?.Value.Trim() ?? string.Empty;
         }
 
-        check("version: all four version properties are present in MostaqlK.csproj",
-            ValuesFound(values) == Properties.Length,
-            $"{ValuesFound(values)} of {Properties.Length}: {string.Join(", ", System.Linq.Enumerable.Select(Properties, p => $"{p}={values[p]}"))}");
+        var found = values.Values.Count(static v => !string.IsNullOrEmpty(v));
+        check($"version[{trackName}]: all four version properties are present in MostaqlK.csproj",
+            found == Properties.Length,
+            $"{found} of {Properties.Length}: {string.Join(", ", Properties.Select(p => $"{p}={values[p]}"))}");
 
         var display = values["ApplicationDisplayVersion"];
         var informational = values["InformationalVersion"];
-
-        check("version: InformationalVersion equals ApplicationDisplayVersion",
+        check($"version[{trackName}]: InformationalVersion equals ApplicationDisplayVersion",
             informational.Length > 0 && informational == display,
             $"display={display} informational={informational}");
 
         var baseVersion = values["Version"];
-        check("version: the base version is the display version's prefix",
+        check($"version[{trackName}]: the base version is the display version's prefix",
             baseVersion.Length > 0 && display.StartsWith(baseVersion + ".", StringComparison.Ordinal),
             $"version={baseVersion} display={display}");
 
-        check("version: the base version is clean SemVer (the release script tags main with it)",
-            Regex.IsMatch(baseVersion, @"^\d+\.\d+\.\d+$"), baseVersion);
+        check($"version[{trackName}]: the base version is clean SemVer",
+            Regex.IsMatch(baseVersion, @"^\d+\.\d+\.\d+$"),
+            baseVersion);
 
-        check("version: ApplicationVersion is a plain integer",
+        check($"version[{trackName}]: ApplicationVersion is a plain positive integer",
             int.TryParse(values["ApplicationVersion"], out var buildCode) && buildCode > 0,
             values["ApplicationVersion"]);
 
         var tag = Regex.Match(display, @"^(\d+\.\d+\.\d+)\.dev(\d+)$");
-        check("version: the display version carries the MAJOR.MINOR.PATCH.TAG{n} form",
-            tag.Success, display);
+        check($"version[{trackName}]: the display version carries MAJOR.MINOR.PATCH.dev{{n}}",
+            tag.Success,
+            display);
 
-        // "newest" is the highest dev tag any entry names, not the first heading in the file: the
-        // long-running Unreleased section at the top carries older dev numbers. Taking the maximum
-        // catches a bump with no entry (the maximum lags) and an entry with no bump (it runs ahead).
-        // Per-app changelogs (the apps/ split): the dev-tag headings for the desktop client live
-        // in apps/maui/CHANGELOG.md; the repo-root CHANGELOG.md is now an index only.
-        var changelog = Read(Path.Combine(root, "apps", "maui", "CHANGELOG.md"));
         var documented = 0;
-        foreach (Match entry in Regex.Matches(changelog, @"^###.*\bdev(\d+)", RegexOptions.Multiline))
+        foreach (Match entry in Regex.Matches(changelog, changelogPattern, RegexOptions.Multiline))
         {
             documented = Math.Max(documented, int.Parse(entry.Groups[1].Value));
         }
 
-        check("version: the changelog documents the current dev tag",
-            tag.Success && documented == int.Parse(tag.Groups[2].Value),
-            $"csproj=dev{tag.Groups[2].Value} changelog=dev{documented}");
-    }
+        var expectedDev = tag.Success ? int.Parse(tag.Groups[2].Value) : -1;
+        check($"version[{trackName}]: apps/maui/CHANGELOG.md documents current {changelogTagPrefix} tag",
+            tag.Success && documented == expectedDev,
+            $"csproj={changelogTagPrefix}{(tag.Success ? tag.Groups[2].Value : "?")} changelog={changelogTagPrefix}{documented}");
 
-    private static int ValuesFound(IDictionary<string, string> values)
-    {
-        var found = 0;
-        foreach (var value in values.Values)
-        {
-            if (!string.IsNullOrEmpty(value))
-            {
-                found++;
-            }
-        }
-
-        return found;
-    }
-
-    private static string MatchSingle(string text, string property)
-    {
-        var match = Regex.Match(text, "<" + property + ">([^<]*)</" + property + ">");
-        return match.Success ? match.Groups[1].Value.Trim() : string.Empty;
+        return display;
     }
 
     private static string Read(string path) => File.Exists(path) ? File.ReadAllText(path) : string.Empty;

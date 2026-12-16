@@ -11,7 +11,7 @@ using MostaqlK.UI.DesignSystem.Tokens;
 namespace MostaqlK.UI.PlatformComponents.FilterModal;
 
 /// <summary>
-/// The v3 typed-facet filter dialog (contract §8; <c>.repertoire/design/postmvp/v3-multisource/projects.html</c>
+/// The v3 typed-facet filter dialog (contract §8; <c>design/surfaces/desktop/pages/projects.html</c>
 /// "Filters modal"). Renders ONE control per <see cref="ISourceDescriptor.FilterFacets"/> entry of the
 /// active source — <see cref="FilterFacetKind.MultiChoice"/> becomes a chip group straight from the
 /// facet's own <see cref="FilterFacetSpec.Options"/>, <see cref="FilterFacetKind.Range"/> becomes two

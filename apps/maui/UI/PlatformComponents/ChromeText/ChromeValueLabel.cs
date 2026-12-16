@@ -10,7 +10,7 @@ namespace MostaqlK.UI.PlatformComponents;
 /// <c>TextColor</c> (the ink the gradient is built from).
 /// </summary>
 /// <remarks>
-/// <b>Animation safety</b> (`.repertoire/.steering/v3/animation-safety.md`, rules 1–3, and the
+/// <b>Animation safety</b> (<c>docs/contract/animation_safety.md</c>, rules 1–3, and the
 /// long-idle postmortem): this unit never calls <c>TranslateToAsync</c>/<c>ScaleToAsync</c>/
 /// <c>RotateToAsync</c>/<c>FadeToAsync</c>, never creates a <c>Storyboard</c> and never touches
 /// <c>RenderTransform</c> — the crash class both postmortems document is native per-frame

@@ -74,7 +74,7 @@ MostaqlK/
 ├── packages/                            # Foundational contracts, /typing primitives/brands/shapes & neutral helpers
 │   ├── MostaqlK.Types/                  # Documented /typing Tier-1 Primitives, Tier-2 Brands, Tier-3 Shapes (zero deps)
 │   └── MostaqlK.Foundation/             # Authority/ contracts, Bugfree Core/{Conventions,Primitives,Shorthands}, Languages, FeatureFlags, Platform, Layers, Diagnostics, Navigation, StringNormalization, HttpErrors, Result/DomainError
-├── docs/                                # Architecture specs, UNITS.md, CONTRACTS.md, TYPES_CATALOG.md, decisions/
+├── docs/                                # Map-first subtrees (architecture/, contract/, steering/, pages/, decisions/, reference/) + root UNITS.md, TYPES_CATALOG.md, releases.md, toc.yml, index.md
 └── tools/                               # Quality gate scripts, repo verification & solution-wide automation
 ```
 

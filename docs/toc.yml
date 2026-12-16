@@ -1,90 +1,100 @@
 - name: Product
   items:
     - name: Product Overview
-      href: ../apps/maui/docs/PRODUCT.md
+      href: steering/perception/shared/product-domain.md
+    - name: Product Idea & Non-Goals
+      href: steering/perception/idea.md
     - name: Units Catalog
       href: UNITS.md
 - name: Architecture
   items:
+    - name: Architecture Pillars
+      href: architecture/index.md
+    - name: Ownership Contracts
+      href: contract/index.md
+    - name: Testing Architecture
+      href: architecture/testing/index.md
+    - name: Sync Blocks
+      href: reference/sync-blocks.md
     - name: MostaqlK Evolution and Architecture Journey
-      href: mostaqlk-evolution-and-architecture-journey.md
+      href: architecture/mostaqlk-evolution-and-architecture-journey.md
     - name: Single Ground Architecture Blueprint
-      href: single-ground-architecture-blueprint.md
+      href: architecture/single-ground-architecture-blueprint.md
     - name: Table Reference
-      href: ../apps/maui/docs/table-reference.md
+      href: reference/table-reference.md
 - name: ADRs
   items:
     - name: ADR-0001 Storage Engine
-      href: adr/ADR-0001-storage-engine.md
+      href: decisions/adr/core/ADR-0001-storage-engine.md
     - name: ADR-0002 Shared Engine, Separate Runtimes
-      href: adr/ADR-0002-shared-engine-separate-runtimes.md
+      href: decisions/adr/core/ADR-0002-shared-engine-separate-runtimes.md
     - name: ADR-0003 Admin Storage and Lifecycle
-      href: ../apps/admin/docs/adr/ADR-0003-admin-storage-and-lifecycle.md
+      href: decisions/adr/admin/ADR-0003-admin-storage-and-lifecycle.md
     - name: ADR-0004 Source Settings, Currency and Secrets
-      href: adr/ADR-0004-source-settings-currency-and-secrets.md
+      href: decisions/adr/core/ADR-0004-source-settings-currency-and-secrets.md
     - name: ADR-0005 Safe Scheduler and Rate Policy
-      href: adr/ADR-0005-safe-scheduler-and-rate-policy.md
+      href: decisions/adr/core/ADR-0005-safe-scheduler-and-rate-policy.md
     - name: ADR-0006 In-Process Background Jobs
-      href: adr/ADR-0006-in-process-background-jobs.md
+      href: decisions/adr/core/ADR-0006-in-process-background-jobs.md
     - name: ADR-0007 Data Access Ownership
-      href: adr/ADR-0007-data-access-ownership.md
+      href: decisions/adr/core/ADR-0007-data-access-ownership.md
     - name: ADR-0008 Admin Security and Audit
-      href: ../apps/admin/docs/adr/ADR-0008-admin-security-and-audit.md
+      href: decisions/adr/admin/ADR-0008-admin-security-and-audit.md
     - name: ADR-0009 Admin UI and State Contract
-      href: ../apps/admin/docs/adr/ADR-0009-admin-ui-and-state-contract.md
+      href: decisions/adr/admin/ADR-0009-admin-ui-and-state-contract.md
     - name: ADR-0010 Analytics Archive and Export
-      href: ../apps/admin/docs/adr/ADR-0010-analytics-archive-and-export.md
+      href: decisions/adr/admin/ADR-0010-analytics-archive-and-export.md
     - name: ADR-0011 Deployment, Memory and Health
-      href: ../apps/admin/docs/adr/ADR-0011-deployment-memory-and-health.md
+      href: decisions/adr/admin/ADR-0011-deployment-memory-and-health.md
     - name: ADR-0012 Verification and Production Evidence
-      href: ../apps/admin/docs/adr/ADR-0012-verification-and-production-evidence.md
+      href: decisions/adr/admin/ADR-0012-verification-and-production-evidence.md
     - name: ADR-0013 Canary Hardening and Safe Verification
-      href: ../apps/admin/docs/adr/ADR-0013-canary-hardening-and-safe-verification.md
+      href: decisions/adr/admin/ADR-0013-canary-hardening-and-safe-verification.md
     - name: ADR-0014 Hangfire Background Jobs
-      href: ../apps/admin/docs/adr/ADR-0014-hangfire-background-jobs.md
+      href: decisions/adr/admin/ADR-0014-hangfire-background-jobs.md
     - name: ADR-0015 DuckDB Preview Package Exception
-      href: ../apps/admin/docs/adr/ADR-0015-duckdb-preview-exception.md
+      href: decisions/adr/admin/ADR-0015-duckdb-preview-exception.md
     - name: ADR-0016 Cross-Source Row Identity
-      href: adr/ADR-0016-cross-source-row-identity.md
+      href: decisions/adr/core/ADR-0016-cross-source-row-identity.md
     - name: ADR-0017 Unused Admin Dependencies
-      href: ../apps/admin/docs/adr/ADR-0017-unused-admin-dependencies.md
+      href: decisions/adr/admin/ADR-0017-unused-admin-dependencies.md
     - name: ADR-0018 Visual Gate Policy
-      href: ../apps/admin/docs/adr/ADR-0018-visual-gate-policy.md
+      href: decisions/adr/admin/ADR-0018-visual-gate-policy.md
     - name: ADR-0019 Exports Refuse While a Projection Rebuild Runs
-      href: ../apps/admin/docs/adr/ADR-0019-export-availability-during-rebuild.md
+      href: decisions/adr/admin/ADR-0019-export-availability-during-rebuild.md
     - name: ADR-0020 Mobile Pages Lead With Data
-      href: ../apps/maui/docs/adr/ADR-0020-mobile-data-first-composition.md
+      href: decisions/adr/maui/ADR-0020-mobile-data-first-composition.md
 - name: Deployment
   items:
     - name: Running the Admin on Railway
-      href: ../apps/admin/docs/deployment/railway.md
+      href: steering/tech/admin/railway-deployment.md
 - name: Run State
   items:
     - name: Decision Log
-      href: ../apps/admin/docs/decisions/states.md
+      href: decisions/states.md
 - name: Postmortems
   items:
     - name: Animation Tick Fail-Fast
-      href: ../apps/maui/docs/postmoterm/animation-tick-failfast-2026-10-28.md
+      href: postmortems/animation-tick-failfast-2026-10-28.md
     - name: Feed Vanishing Project Cards
-      href: ../apps/maui/docs/postmoterm/feed-vanishing-project-cards-2026-11-01.md
+      href: postmortems/feed-vanishing-project-cards-2026-11-01.md
     - name: Long-Idle Background Crash (Full Investigation)
-      href: ../apps/maui/docs/postmoterm/long-idle-background-crash-full-investigation.md
+      href: postmortems/long-idle-background-crash-full-investigation.md
     - name: Long-Idle Background Crash (Postmortem)
-      href: ../apps/maui/docs/postmoterm/long-idle-background-crash-postmortem.md
+      href: postmortems/long-idle-background-crash-postmortem.md
     - name: Onboarding Icon Crash Report
-      href: ../apps/maui/docs/postmoterm/onboarding-icon-crash-report.md
+      href: postmortems/onboarding-icon-crash-report.md
     - name: Published Layout Dispatcher Fail-Fast
-      href: ../apps/maui/docs/postmoterm/published-layout-dispatcher-failfast-2026-10-28.md
+      href: postmortems/published-layout-dispatcher-failfast-2026-10-28.md
     - name: Radar IterationCount Stowed Fail-Fast
-      href: ../apps/maui/docs/postmoterm/radar-iterationcount-stow-failfast-2026-10-31.md
+      href: postmortems/radar-iterationcount-stow-failfast-2026-10-31.md
     - name: Windows Single-File Portable Postmortem
-      href: ../apps/maui/docs/postmoterm/windows-single-file-portable-postmortem.md
+      href: postmortems/windows-single-file-portable-postmortem.md
     - name: Windows Single-File Temp Eviction and Native Crash Handling
-      href: ../apps/maui/docs/postmoterm/windows-single-file-temp-eviction-and-native-crash-handling.md
-- name: Skills & Reference
+      href: postmortems/windows-single-file-temp-eviction-and-native-crash-handling.md
+- name: Architecture & Playbooks
   items:
-    - name: Error Handling Audit
-      href: ../apps/maui/docs/skill/error-handling-audit.md
+    - name: Error Architecture
+      href: architecture/error-architecture.md
     - name: MAUI Phone Development Parity
-      href: ../apps/maui/docs/skill/maui_phone_development_parity.md
+      href: steering/tech/mobile/mobile-parity-playbook.md

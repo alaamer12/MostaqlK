@@ -1,16 +1,14 @@
 """Capture mockups in both light and dark theme states.
 
-The page list and the served folder must agree, and for a while they could not: the v4 wave's
-mockups live in `.repertoire/design/postmvp/v4-analysis/`, not in the MVP folder this script
-assumed. `--design-root` makes the pairing explicit instead of implicit, and the v4 surfaces are
-now first-class pages here.
+The page list and the served folder must agree: live desktop mockups across MVP, v3, and v4 waves
+now reside together under `design/surfaces/desktop/pages/`, so `--design-root` defaults there.
 
 Each capture lands in `tools/temp/<page>/design_<theme>.png` at a fixed viewport so the app
 captures can be compared against it directly.
 
 Usage:
   python tools/capture_designs.py
-  python tools/capture_designs.py --design-root .repertoire/design/postmvp/v4-analysis --pages profile bidders
+  python tools/capture_designs.py --design-root design/surfaces/desktop/pages --pages profile bidders
   python tools/capture_designs.py --pages projects --themes dark
 """
 
@@ -31,7 +29,7 @@ PAGES = [
 ]
 THEMES = ["light", "dark"]
 SOURCES = ["mostaql", "nafezly"]
-DEFAULT_DESIGN_ROOT = os.path.join(".repertoire", "design", "mvp")
+DEFAULT_DESIGN_ROOT = os.path.join("design", "surfaces", "desktop", "pages")
 TEMP_ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "temp")
 
 

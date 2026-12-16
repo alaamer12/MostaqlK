@@ -3,15 +3,15 @@ using System.Text.Json;
 namespace ParserTests;
 
 /// <summary>
-/// Loader for <c>docs/parity/test-ring-manifest.json</c> — the machine-readable
+/// Loader for <c>docs/architecture/testing/test-ring-manifest.json</c> — the machine-readable
 /// authority for the ring classification documented in
-/// <c>docs/parity/test-topology.md</c>. Shared by the ring-architecture gates
+/// <c>docs/architecture/testing/testing-architecture.md</c>. Shared by the ring-architecture gates
 /// (G1 <see cref="RingBudgetGate"/>, G3 <see cref="MockFreeCoreGate"/>).
 /// </summary>
 internal static class RingManifest
 {
     /// <summary>Repo-relative path of the manifest, forward slashes.</summary>
-    public const string RelativePath = "docs/parity/test-ring-manifest.json";
+    public const string RelativePath = "docs/architecture/testing/test-ring-manifest.json";
 
     /// <summary>All ring/class values the manifest may assign.</summary>
     public static readonly HashSet<string> Rings = new(StringComparer.Ordinal)

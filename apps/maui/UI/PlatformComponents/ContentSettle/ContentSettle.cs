@@ -8,7 +8,7 @@ namespace MostaqlK.UI.PlatformComponents.ContentSettle;
 /// source — or on the page's first open — each realized project card lands with the mockup's
 /// transform-only settle instead of a flat, un-transitioned repaint.
 /// <para>
-/// <b>Design truth</b> (verified against <c>.repertoire/design/postmvp/v3-multisource/projects.html</c>
+/// <b>Design truth</b> (verified against <c>design/surfaces/desktop/pages/projects.html</c>
 /// <c>@keyframes card-settle</c> + <c>.settling &gt; .project-card</c>, and the README "The morph
 /// mechanics (mount/demount polish)" section): <c>translateY(8px) → 0</c> over <c>.34s</c> with
 /// <c>cubic-bezier(.22,.61,.36,1)</c>, a <c>50ms</c> per-card stagger, <b>transform-only</b> (the
@@ -18,7 +18,7 @@ namespace MostaqlK.UI.PlatformComponents.ContentSettle;
 /// </para>
 /// <para>
 /// <b>Mechanism (why this and not a MAUI animation):</b> <see cref="ContentSettle"/> is the exact
-/// surface <c>.repertoire/.steering/v3/animation-safety.md</c> was written for. A cross-platform
+/// surface <c>docs/contract/animation_safety.md</c> was written for. A cross-platform
 /// managed translation (<c>VisualElement.Animation</c> + <c>Commit</c>, or <c>TranslateToAsync</c>,
 /// or a <c>Storyboard</c> driving <c>RenderTransform</c>) allocates a native WinUI
 /// <c>CompositeTransform</c> every frame — the finalizer-thread release of that churn is the

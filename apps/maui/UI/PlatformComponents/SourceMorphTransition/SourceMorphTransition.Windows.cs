@@ -41,7 +41,7 @@ namespace MostaqlK.UI.PlatformComponents;
 /// (Microsoft's own composition samples animate geometry d-properties this way). NOTHING here
 /// allocates a managed transform per frame — no <c>CompositeTransform</c>, no XAML
 /// <c>RenderTransform</c>, no <c>DispatcherTimer</c>-driven property loop — which is the class
-/// <c>.repertoire/.steering/v3/animation-safety.md</c> bans; the whole reveal is four finite
+/// <c>docs/contract/animation_safety.md</c> bans; the whole reveal is four finite
 /// compositor key-frame animations + one one-shot finalizer (rules 2 + 3).
 /// </para>
 /// <para>

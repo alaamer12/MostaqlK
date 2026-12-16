@@ -57,14 +57,6 @@
 		<!-- App Identifier -->
 		<ApplicationId>com.mostaqlk</ApplicationId>
 
-		<!-- Versions -->
-		<ApplicationDisplayVersion>1.0.4.dev122</ApplicationDisplayVersion>
-		<ApplicationVersion>127</ApplicationVersion>
-		<Version>1.0.4</Version>
-		<InformationalVersion>1.0.4.dev122</InformationalVersion>
-		<FileVersion>1.0.4.43</FileVersion>
-		<AssemblyVersion>1.0.4.43</AssemblyVersion>
-		<Description>MostaqlK Desktop</Description>
 		<Product>MostaqlK</Product>
 		<Company>MostaqlK</Company>
 
@@ -79,6 +71,26 @@
 		<EnableDefaultWinUICustomMain Condition="$([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)')) == 'windows'">false</EnableDefaultWinUICustomMain>
 		<DefineConstants Condition="$([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)')) == 'windows'">$(DefineConstants);DISABLE_XAML_GENERATED_MAIN</DefineConstants>
 		<DefaultItemExcludes>$(DefaultItemExcludes);apps\**</DefaultItemExcludes>
+	</PropertyGroup>
+
+	<!-- Independent Desktop vs Mobile versions, conditioned by target platform (outer build defaults to DesktopVersion) -->
+	<PropertyGroup Label="DesktopVersion" Condition="$([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)')) != 'android' AND $([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)')) != 'ios'">
+		<ApplicationDisplayVersion>1.0.4.dev123</ApplicationDisplayVersion>
+		<ApplicationVersion>128</ApplicationVersion>
+		<Version>1.0.4</Version>
+		<InformationalVersion>1.0.4.dev123</InformationalVersion>
+		<FileVersion>1.0.4.44</FileVersion>
+		<AssemblyVersion>1.0.4.44</AssemblyVersion>
+		<Description>MostaqlK Desktop</Description>
+	</PropertyGroup>
+	<PropertyGroup Label="MobileVersion" Condition="$([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)')) == 'android' OR $([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)')) == 'ios'">
+		<ApplicationDisplayVersion>0.1.0.dev1</ApplicationDisplayVersion>
+		<ApplicationVersion>1</ApplicationVersion>
+		<Version>0.1.0</Version>
+		<InformationalVersion>0.1.0.dev1</InformationalVersion>
+		<FileVersion>0.1.0.1</FileVersion>
+		<AssemblyVersion>0.1.0.1</AssemblyVersion>
+		<Description>MostaqlK Mobile</Description>
 	</PropertyGroup>
 
 	<!-- Windows App SDK single-file EXE validation requires extra flags for unpackaged apps. -->
@@ -280,7 +292,7 @@
 		<Watch Remove="obj\**" />
 		<Watch Remove="scratch\**" />
 		<Watch Remove="tools\**" />
-		<Watch Remove=".repertoire\**" />
+		<Watch Remove="..\..\design\**" />
 	</ItemGroup>
 
 	<ItemGroup>

@@ -28,7 +28,7 @@ public readonly record struct PlatformEnablementResult(PlainBool Applied, NonEmp
 /// and deep links, its feed, filters, archive, unread badge and notification history all keep working.
 /// What stops is discovery, detail/asset enrichment and toasts — and the queue holds its items so
 /// re-enabling resumes them. That ruling lives here and in
-/// <c>.repertoire/.steering/v1/product/configuration-reference.md</c>, and nowhere else.
+/// <c>docs/reference/configuration-reference.md</c>, and nowhere else.
 /// </para>
 /// </summary>
 public sealed class PlatformEnablement

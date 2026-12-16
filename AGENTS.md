@@ -4,7 +4,7 @@ Instructions for AI agents working in this repository. Follow them on every task
 subagents. This file is a rulebook: it states what you must do and what you must read. It does not describe
 the system — the files it points to do that.
 
-> **Reconciled with the filesystem on 2026-10-28, 2026-12-06, 2026-12-07, and 2026-12-10** (5-tier `/topology` split retiring the legacy Engine monolith + `packages/MostaqlK.Types` three-tier `/typing` assembly + modular schema/Bugfree/`lite`-tier `/ff` additions): the
+> **Reconciled with the filesystem on 2026-10-28, 2026-12-06, 2026-12-07, 2026-12-10, and 2026-12-16** (5-tier `/topology` split retiring the legacy Engine monolith + `packages/MostaqlK.Types` three-tier `/typing` assembly + unified map-first `docs/` & interactive `design/` studio retiring `.repertoire/` + separate MAUI `DesktopVersion`/`MobileVersion` tracks): the
 > repo follows a 5-tier root layout — `apps/` (`apps/maui` MAUI client, `apps/admin` Blazor admin, `apps/web` Astro + bun + PocketBase), `capabilities/MostaqlK.Capabilities` (pure zero-I/O, zero-NuGet domain capabilities), `sources/MostaqlK.Sources.{Mostaql,Nafezly}` (isolated per-site modules), `runtime/MostaqlK.Runtime` (stateful persistence/HTTP/pipelines/`InProcessAuthorityBus`), and `packages/` (`packages/MostaqlK.Types` `/typing` Primitives/Brands/Shapes + `packages/MostaqlK.Foundation` Bugfree/contracts/`IAuthorityBus`) — anchored by root `MostaqlK.slnx`.
 > **If a path or rule in this file does not exist or contradicts the code, the filesystem wins — fix
 > this file and say so, rather than following the stale instruction.**
@@ -17,8 +17,8 @@ Stable behavioral rules, independent of version, channel, or phase.
 
 - **Filesystem wins.** A path that does not exist or a rule the code contradicts is a defect in this file:
   fix it in the same change and report it, never follow the stale instruction.
-- **Do not contradict the steering docs** (`.repertoire/.steering/`) without verifying the codebase first;
-  when docs from different waves disagree, the higher wave wins for the feature it covers and the
+- **Do not contradict the unified docs** ([`docs/steering/index.md`](docs/steering/index.md), [`docs/index.md`](docs/index.md)) without verifying the codebase first;
+  when shipped vs canary or planned specs differ, [`docs/releases.md`](docs/releases.md) + the higher active scope win for the feature covered and any
   disagreement is reported, not silently resolved.
 - **Use at least ONE skill** for any work that changes code, runs audits, or executes a workflow; read its
   `SKILL.md` in full. Not required for pure questions or read-only work. The per-skill table is section 10.
@@ -35,47 +35,45 @@ Stable behavioral rules, independent of version, channel, or phase.
 decision.** Each index file is a router, not the answer — follow its links to the specific document that
 answers your question.
 
-**Docs root:** the repository root (`.`). Documentation is split across `docs/` (repo-level), `apps/*/docs/`
-(per-app), and `.repertoire/` (steering waves + design mockups). Every pointer in this file is
+**Docs root:** the repository root (`.`). Documentation is unified cleanly under `docs/` (every directory carries an `index.md` map) and visual prototypes/assets live under `design/`. Every pointer in this file is
 repo-root-relative.
 
 ### 2.1 Active context
 
 | Dimension | Active | Recognized by — what the value governs | Out of scope — do not read or apply |
 |---|---|---|---|
-| Wave | **v4** (personalization + competitor analysis) | Which `.repertoire/.steering/<wave>/` folder and which `.repertoire/design/postmvp/` folder own the feature's rules and mockups; higher wave wins on conflict (`v4 > v3 > v1 > base`) | `v2/` — future scope, ignore unless the task explicitly is v2 |
+| Wave | **v4** (personalization + competitor analysis) | Status badges in `docs/releases.md`, `docs/pages/`, `docs/features/`, and `design/surfaces/` (`shipped (main)` / `canary` / `planned`); active v4 requirements live in `docs/features/personalization-and-competitor-analysis.md` | `planned` future items in `docs/features/planned-roadmap.md` unless explicitly requested |
 | Channel | **canary** (integration branch; stable ships from `main`) | `-p:Channel=canary` build flag → `CHANNEL_CANARY` → `.Canary` suffix on every persistent OS identity and a separate `%LocalAppData%\MostaqlK.Canary` data root | stable-only assumptions (e.g. expecting a `dev` tag on a `main` build) |
-| App | the surface the task touches: `apps/maui`, `apps/admin`, `apps/web`, or a shared 5-tier library (`packages/`, `capabilities/`, `runtime/`, `sources/`) | File paths; each app has its own version declaration and `CHANGELOG.md` (section 3) | rules of a sibling app that do not apply (e.g. bun tooling inside `apps/maui`) |
+| App | the surface the task touches: `apps/maui` (**Desktop** vs **Mobile** tracks), `apps/admin`, `apps/web`, or a shared 5-tier library (`packages/`, `capabilities/`, `runtime/`, `sources/`) | File paths; Desktop (`DesktopVersion`) and Mobile (`MobileVersion`) track independently in `apps/maui/MostaqlK.csproj`; Admin & Web track in their own project/package manifests (section 3) | rules of a sibling app or platform surface that do not apply (e.g. bun tooling inside `apps/maui`, Windows compositor APIs inside Android layouts) |
 
 Never mix documentation, requirements, or rules across dimensions. If a file belongs to an excluded context,
 treat it as absent. Named exception, recorded not hidden: v4 *claims* the chrome reversal (rail
 physical-right, radar physical-left) that `MainWindowWindowsLayout.xaml` does not yet render — the gap is
-documented in `.repertoire/.steering/v4/`.
+documented in [`docs/features/personalization-and-competitor-analysis.md`](docs/features/personalization-and-competitor-analysis.md) and [`design/surfaces/desktop/index.md`](design/surfaces/desktop/index.md).
 
 ### 2.2 Files to read
 
 | File | Purpose |
 |---|---|
-| [`.repertoire/.steering/base/structure.md`](.repertoire/.steering/base/structure.md) | Directory structure and high-level boundaries across the repo. |
-| [`.repertoire/.steering/base/product/README.md`](.repertoire/.steering/base/product/README.md) | Base Product docs index — unchanging architecture, data model, and overall design concepts. |
-| [`.repertoire/.steering/base/tech/README.md`](.repertoire/.steering/base/tech/README.md) | Base Tech docs index — unchanging conventions for C#, SQL, errors, and UI components. |
-| [`.repertoire/.steering/v1/product/README.md`](.repertoire/.steering/v1/product/README.md) | V1 Product docs index — shipped scope, UX, and configuration. |
-| [`.repertoire/.steering/v1/tech/README.md`](.repertoire/.steering/v1/tech/README.md) | V1 Tech docs index — diff-engine, concurrency, workers. |
-| [`.repertoire/.steering/v4/README.md`](.repertoire/.steering/v4/README.md) | **V4 index — the active wave.** What v4 is, its documents, its four surfaces, version declarations, open blockers. |
-| [`.repertoire/.steering/v4/competitor-analysis-requirements.md`](.repertoire/.steering/v4/competitor-analysis-requirements.md) | The full v4 record: personalization and competitor analysis, requirements R1–R6, factors A–F, decisions **D1–D52**, corrections **C1–C14**. Read before any v4 code. |
-| [`.repertoire/.steering/v3/backend-ui-contract.md`](.repertoire/.steering/v3/backend-ui-contract.md) | The shipped backend/UI contract: settings bands/`SettingsKeys` authority, `PlatformEnablement`, isolability axes. v4 extends it. |
-| [`.repertoire/.steering/v3/animation-safety.md`](.repertoire/.steering/v3/animation-safety.md) | Binding animation rules 1–6 — why no tick or animation callback may throw into WinUI (`TickerGuard`); each rule is a crash class with dump evidence. |
-| [`.repertoire/.steering/v1/product/configuration-reference.md`](.repertoire/.steering/v1/product/configuration-reference.md) | The settings table with its **storage** column and scope rulings — readable mirror of `SettingsCatalog.Builtin`, checked by `ParserTests` (a sync block, section 19). |
+| [`docs/index.md`](docs/index.md) | **Master documentation router** — Surface × Version × Channel matrix and map of every `docs/` subtree. |
+| [`docs/steering/perception/idea.md`](docs/steering/perception/idea.md) | Product vision, target freelance platforms, core workflow, and explicit non-goals. |
+| [`docs/releases.md`](docs/releases.md) | Branching (`main` vs `canary`), channel isolation, and independent Desktop/Mobile/Admin/Web versions. |
+| [`docs/steering/index.md`](docs/steering/index.md) | Two-tier `perception/` (product domain) & `tech/` (repo layout, stack, concurrency, playbooks) partitioned by Shared, Desktop, Mobile, Admin, and Web. |
+| [`docs/architecture/index.md`](docs/architecture/index.md) | 12 evergreen cross-cutting technical pillars (language, typing, errors, UI/animation, DB, settings, cross-platform, seams, styling, display, media, testing). |
+| [`docs/contract/index.md`](docs/contract/index.md) | Cross-layer ownership contracts (`OoU` / `AoU`), including [`docs/contract/animation_safety.md`](docs/contract/animation_safety.md) and [`docs/steering/tech/shared/backend-ui-contract.md`](docs/steering/tech/shared/backend-ui-contract.md). |
+| [`docs/pages/index.md`](docs/pages/index.md) | Complete route & screen universe across Desktop, Mobile, Admin, and Web with `main`/`canary` lifecycle status. |
+| [`docs/features/personalization-and-competitor-analysis.md`](docs/features/personalization-and-competitor-analysis.md) | Active v4 record: personalization and competitor analysis, requirements R1–R6, factors A–F, decisions **D1–D67**, corrections **C1–C20**. Read before any v4 code. |
+| [`docs/reference/configuration-reference.md`](docs/reference/configuration-reference.md) | Settings table with **Storage** column and scope rulings — readable mirror of `SettingsCatalog.Builtin`, checked by `ParserTests` (section 19). |
 | [`docs/UNITS.md`](docs/UNITS.md) | Catalog of every reusable UI builder block. **Read before any implementation or planning**; reuse/extend, and add a row in the same task if a new unit is introduced. |
-| [`docs/CONTRACTS.md`](docs/CONTRACTS.md) | Bugfree & `/typing` convention registry for `packages/MostaqlK.Types/`, `packages/MostaqlK.Foundation/`, `capabilities/MostaqlK.Capabilities/`, and `runtime/MostaqlK.Runtime/` shared contracts. |
-| [`docs/TYPES_CATALOG.md`](docs/TYPES_CATALOG.md) | Authoritative `/typing` Tier-1/2/3 registry (`Primitives`, `Brands`, `Shapes`) and explicit Boundary Classification Table across `Types`, `Foundation`, `Capabilities`, `Runtime`, `Sources`, `Admin`, and `MAUI`, enforced by `TypingTiersGate`. |
-| [`docs/decisions/repository-topology.md`](docs/decisions/repository-topology.md) | **Active 5-tier Topology ADR:** defining binary placement rules, dependency DAG matrix, `IAuthorityBus` seam, and `TopologyBoundaryGate` enforcement across `apps/`, `capabilities/`, `sources/`, `runtime/`, and `packages/`. |
-| [`docs/feature-flags/README.md`](docs/feature-flags/README.md) | `lite`-tier `/ff` feature flag registry (`Core/FeatureFlags/`), override precedence, and data-safety rule. |
-| [`docs/decisions/`](docs/decisions/) | `/dtb` architectural decision records (one file per decision, anchored Date + Commit + App-Version). |
-| [`docs/sync-blocks.md`](docs/sync-blocks.md) | Multi-home meanings that must sync (settings catalog mirror, version declaration sites). |
+| [`docs/contract/index.md`](docs/contract/index.md) | Cross-layer ownership contracts (`/contract`, 25 files) across Storage, Pure Domain, Runtime/Sources, and App Hosts. |
+| [`docs/TYPES_CATALOG.md`](docs/TYPES_CATALOG.md) | Authoritative `/typing` Tier-1/2/3 registry (`Primitives`, `Brands`, `Shapes`) and explicit Boundary Classification Table enforced by `TypingTiersGate`. |
+| [`docs/decisions/repository-topology.md`](docs/decisions/repository-topology.md) | **Active 5-tier Topology ADR:** binary placement rules, dependency DAG matrix, `IAuthorityBus` seam, and `TopologyBoundaryGate` enforcement. |
+| [`docs/feature-flags/index.md`](docs/feature-flags/index.md) | `lite`-tier `/ff` feature flag registry (`Core/FeatureFlags/`), override precedence, and data-safety rule. |
+| [`docs/decisions/index.md`](docs/decisions/index.md) | Unified ADRs (`core/`, `maui/`, `admin/`, `web/`), `/dtb` records, and execution ledger (`states.md`). |
+| [`docs/reference/sync-blocks.md`](docs/reference/sync-blocks.md) | Multi-home meanings that must sync (settings catalog mirror, version declaration sites, UI units). |
 | [`CHANGELOG.md`](CHANGELOG.md) | Index of the per-app changelogs — history lives in `apps/*/CHANGELOG.md`, never here. |
-| [`apps/maui/CHANGELOG.md`](apps/maui/CHANGELOG.md) · [`apps/admin/CHANGELOG.md`](apps/admin/CHANGELOG.md) · [`apps/web/CHANGELOG.md`](apps/web/CHANGELOG.md) | Per-app release history — read the one for the app you are changing. |
-| [`apps/maui/docs/postmoterm/`](apps/maui/docs/postmoterm/) | Incident postmortems — the dump-parsing recipe (§12 of `published-layout-dispatcher-failfast-2026-10-28.md`) lives here. |
+| [`apps/maui/CHANGELOG.md`](apps/maui/CHANGELOG.md) · [`apps/admin/CHANGELOG.md`](apps/admin/CHANGELOG.md) · [`apps/web/CHANGELOG.md`](apps/web/CHANGELOG.md) | Per-app release history — read the one for the app you are changing (note Desktop `devN` and Mobile `mobile-devN` sections inside `apps/maui/CHANGELOG.md`). |
+| [`docs/postmortems/index.md`](docs/postmortems/index.md) | Incident postmortems — the dump-parsing recipe (§12 of `published-layout-dispatcher-failfast-2026-10-28.md`) lives here. |
 
 Shared/base context reads apply in every active context. These are the source of truth for project
 context; do not contradict them without verifying the codebase first.
@@ -104,7 +102,8 @@ created it is registered in section 2 and routed here). **Read this section befo
 
 | App | Version declared in | Format | Changelog |
 |---|---|---|---|
-| `apps/maui` | `apps/maui/MostaqlK.csproj` (`ApplicationDisplayVersion`, `ApplicationVersion`, `Version`, `InformationalVersion`) | `MAJOR.MINOR.PATCH.TAG{n}`, e.g. `1.0.4.dev119`; stable drops the `dev` tag | `apps/maui/CHANGELOG.md` |
+| `apps/maui` (Desktop) | `apps/maui/MostaqlK.csproj` (`Label="DesktopVersion"` — `ApplicationDisplayVersion`, `ApplicationVersion`, `Version`, `InformationalVersion`) | `MAJOR.MINOR.PATCH.TAG{n}`, e.g. `1.0.4.dev123`; stable drops the `dev` tag | `apps/maui/CHANGELOG.md` (`dev{N}` headings) |
+| `apps/maui` (Mobile) | `apps/maui/MostaqlK.csproj` (`Label="MobileVersion"` — `net10.0-android` / `net10.0-ios`) | `MAJOR.MINOR.PATCH.TAG{n}`, e.g. `0.1.0.dev1`; `release-mobile.ps1 -Channel canary\|stable` | `apps/maui/CHANGELOG.md` (`mobile-dev{N}` headings) |
 | `apps/admin` + shared `.NET` libraries (`packages/`, `capabilities/`, `runtime/`, `sources/`) | `apps/admin/src/MostaqlK.Admin/MostaqlK.Admin.csproj` (`<Version>`) | SemVer; shared tier libraries version implicitly with Admin | `apps/admin/CHANGELOG.md` |
 | `apps/web` | `apps/web/package.json` (`version`) | SemVer | `apps/web/CHANGELOG.md` |
 
@@ -153,12 +152,12 @@ created it is registered in section 2 and routed here). **Read this section befo
 - **New invariant?** Put the check in `apps/admin/tools/ParserTests` (`RepoPaths.cs` — root/tier path helpers covering `packages/MostaqlK.Types`, `packages/MostaqlK.Foundation`, `capabilities/MostaqlK.Capabilities`, `runtime/MostaqlK.Runtime`, and `sources/MostaqlK.Sources.*`) as a source scan with a
   `scanned >= N` floor (a scan matching nothing must not pass silently), and state the rule in the
   steering doc that owns the topic. Active drift gates in `ParserTests` (`TopologyBoundaryGate`, `SchemaParityGate`,
-  `RepositoryOwnershipGate`, `BugfreeLayerAndGuardGate`, `FeatureFlagGate`,
+  `RepositoryOwnershipGate`, `BugfreeLayerAndGuardGate`, `FeatureFlagGate`, `DocsIntegrityGate`,
   `CapabilityAndLexiconGate`, `TypingTiersGate`, `TestNoSourceIdStringLiteralsInSharedCode` covering MAUI, shared 5-tier libraries, and
   `apps/admin/src/MostaqlK.Admin`, plus the test-architecture gates `RingBudgetGate` (ring manifest
-  `docs/parity/test-ring-manifest.json`), `TestDataLiteralGate` (No-String ratchet), `MockFreeCoreGate`,
-  `FakeDriftGate`, `OrphanFakeGate`, `LiveLaneGate`, and `DatabaseIsolationGate` — binding spec `docs/testing-architecture.md`,
-  program `docs/test-architecture-program.md`) mechanically enforce 5-tier `.csproj` DAG boundaries, schema parity, core repository ownership,
+  `docs/architecture/testing/test-ring-manifest.json`), `TestDataLiteralGate` (No-String ratchet), `MockFreeCoreGate`,
+  `FakeDriftGate`, `OrphanFakeGate`, `LiveLaneGate`, and `DatabaseIsolationGate` — binding spec `docs/architecture/testing/testing-architecture.md`,
+  program `docs/architecture/testing/test-architecture-program.md`) mechanically enforce 5-tier `.csproj` DAG boundaries, schema parity, core repository ownership,
   Bugfree layer direction/guards (including duplicated digit-loop, diacritics-regex, and
   `CanonicalValueNormalizer` vocabulary/Arabic-literal bans plus `Core/Languages` tree invariants),
   feature-flag hygiene, and source capability/lexicon/dictionary/normalizer/`/typing` tiers
@@ -187,13 +186,13 @@ created it is registered in section 2 and routed here). **Read this section befo
 
 ### Environment & configuration
 
-- **`apps/web` is the only surface with `.env` files** (`apps/web/.env.example`: `SITE_URL`, `PB_URL`,
-  `SESSION_SECRET`, `SMTP_*`). The .NET apps have none — do not create them.
+- **`apps/web` and `apps/admin` carry `.env` configuration templates** (`apps/web/.env.example`: `SITE_URL`, `PB_URL`,
+  `SESSION_SECRET`, `SMTP_*`; `apps/admin/.env.example`, loaded by `DotEnvLoader`). `apps/maui` has no `.env` files — never create them there. Never read or commit live `.env` values.
 
 | Surface | Where it lives | Owner in code |
 |---|---|---|
 | User settings | `preferences.dat` in the channel root: JSON containers keyed `""` (system/flat), `"mostaql"`, `"nafezly"` | `ISettingsRepository` (`packages/MostaqlK.Foundation/Core/Sources/ISettingsRepository.cs`); `ScopedSettings` (`capabilities/MostaqlK.Capabilities/Core/Sources/ScopedSettings.cs`) routes by `SettingsDescriptor.Scope`; every persisted name is in `SettingsKeys` |
-| Feature flags (`lite` `/ff`) | Default ON (`true`) across `MauiDesktop`, `MauiAndroid`, `AdminWeb`; overrides via `runtimeOverrides`, `MOSTAQLK_FF_*` env vars, or global `ff_*` in `preferences.dat` | `packages/MostaqlK.Foundation/Core/FeatureFlags/` (`FeatureFlags`, `IFeatureFlagEvaluator`, `FeatureFlagEvaluator`, `FeatureSurface`) + [`docs/feature-flags/`](docs/feature-flags/README.md) |
+| Feature flags (`lite` `/ff`) | Default ON (`true`) across `MauiDesktop`, `MauiAndroid`, `AdminWeb`; overrides via `runtimeOverrides`, `MOSTAQLK_FF_*` env vars, or global `ff_*` in `preferences.dat` | `packages/MostaqlK.Foundation/Core/FeatureFlags/` (`FeatureFlags`, `IFeatureFlagEvaluator`, `FeatureFlagEvaluator`, `FeatureSurface`) + [`docs/feature-flags/index.md`](docs/feature-flags/index.md) |
 | Project data | `mostaqlk.db` / `admin_live.db` (SQLite; `schema_module_migrations` + `PRAGMA user_version` for Core) | `runtime/MostaqlK.Runtime/Infrastructure/Database/` (`Schema/` with `ISchemaModule`, `SchemaMigrationRunner`, `CoreSchemaCatalog`, `CoreSchemaModule`; `Migrations/`; `DbWriteContext`, `WritePolicies`) |
 | Session cookies | Encrypted rows in the DB, per-descriptor `CookieSecretKey` | `runtime/MostaqlK.Runtime/Services/CookieStore.cs`, `CookieStoreProvider.cs` |
 | Start-with-system | HKCU `…\CurrentVersion\Run`, channel-isolated value name | `apps/maui/Services/StartupService.cs` + `apps/maui/Platforms/Windows/StartupService.Windows.cs` |
@@ -204,7 +203,7 @@ created it is registered in section 2 and routed here). **Read this section befo
   `MOSTAQLK_NO_WATCHDOG=1`, `MOSTAQLK_TEST_RADAR_FAULT=1` (DEBUG only), `MOSTAQLK_TRACE_FEED=1`
   (feed lifecycle trace; Debug defaults on, `=0` silences), `MOSTAQLK_TEST_DATA_ROOT=<abs path>`
   (isolated app-data tree + OS objects for observing a real launch; refuses relative/production
-  paths). Mechanism notes: `apps/maui/docs/postmoterm/`.
+  paths). Mechanism notes: [`docs/postmortems/index.md`](docs/postmortems/index.md).
 - **Never paste, log, or commit a cookie value, a secret, or a user's database row.** Describe the
   shape of the data if a bug report needs it.
 
@@ -220,7 +219,7 @@ created it is registered in section 2 and routed here). **Read this section befo
      `apps/admin/tools/ParserTests`-style harness to separate service faults from UI/routing.
   4. **Native crashes:** `0xC000027B`/`0xC0000409` leave only a WER dump in
      `%LocalAppData%\CrashDumps`; the full minidump recipe is
-     `apps/maui/docs/postmoterm/published-layout-dispatcher-failfast-2026-10-28.md` §12,
+     `docs/postmortems/published-layout-dispatcher-failfast-2026-10-28.md` §12,
      `apps/maui/tools/enable-full-dumps.ps1 -Restore` for full dumps.
 - Scratch debug files read configuration from the same surfaces above — never hardcode a secret or
   connection string — and are deleted when finished.
@@ -252,38 +251,34 @@ site. There are no `@kit/*` imports. The equivalents:
 |------|-----|
 | An operation that can fail | `packages/MostaqlK.Foundation/Core/Result.cs` (`Result<T>`) + `packages/MostaqlK.Foundation/Core/DomainError.cs` — errors are values; propagate `Result.IsError` or report via `InteractionLogger.Failure` |
 | Intra-app live authority signaling | `packages/MostaqlK.Foundation/Authority/` (`IAuthorityBus`, `IAuthoritySignal`, `AuthorityEnvelope`, `AuthoritySignals`) + `runtime/MostaqlK.Runtime/Authority/InProcessAuthorityBus.cs` |
-| Single-origin value conventions, parsing, keys, jitter, and policies | the 4 downward-only `/bugfree` layers across `packages/MostaqlK.Foundation/Core/{Conventions,Primitives,Shorthands}/` and `capabilities/MostaqlK.Capabilities/Core/Business/`, indexed in [`docs/CONTRACTS.md`](docs/CONTRACTS.md) |
-| `/typing` three-tier Primitives, Brands & Shapes | `packages/MostaqlK.Types/{Primitives,Brands,Shapes}/` (`Plain*`, `NonEmptyString`, `LowercaseString`, `UppercaseString`, `NonNegative*`, `Positive*`, `PercentageDecimal`, `FiniteDouble`, `UtcInstant`, `EnumPrimitives`, `SourceId`, `CapabilityId`, `FeatureFlagKey`, `SettingKey`, `LanguageTag`, `LabelKey`, `FieldKey`, `SectionKey`, `CurrencyIso`, `FailureCode`, `AdminPageKey`, `BudgetBandKey`, `ExtractionPath`, `AnalyticsCohort`, `SiteProjectId`, `InternalProjectId`, `OwnerId`, `EntityCompositeKey`, `SecretCookie`, `AuthToken`, `DurationDays`, `ProposalCount`, `RateLimitRpm`, `PollIntervalSeconds`, `ProjectTitle`, `ProjectUrl`, `SkillName`, `VersionTag`, `FilePathBrand`, `UtcTimestamp`, `DiagnosticMessage`, `TableName`, `ColumnName`, `SchemaColumnRef`, `AsyncOperationState<TData>`), indexed in [`docs/TYPES_CATALOG.md`](docs/TYPES_CATALOG.md) & [`docs/CONTRACTS.md`](docs/CONTRACTS.md) (`C-013`) |
-| OCP language packs, fallback chains, localized labels & lexical rules | `packages/MostaqlK.Foundation/Core/Languages/` (`LanguageDictionaryService`, `BuiltInLanguagePacks`, `ILanguagePack`, `LexicalNumericRule`, `DurationUnitScale`), indexed in [`docs/CONTRACTS.md`](docs/CONTRACTS.md) (`C-012`) |
+| Single-origin value conventions, parsing, keys, jitter, and policies | the 4 downward-only `/bugfree` layers across `packages/MostaqlK.Foundation/Core/{Conventions,Primitives,Shorthands}/` and `capabilities/MostaqlK.Capabilities/Core/Business/`, contracted in [`docs/contract/index.md`](docs/contract/index.md) |
+| `/typing` three-tier Primitives, Brands & Shapes | `packages/MostaqlK.Types/{Primitives,Brands,Shapes}/` (`Plain*`, `NonEmptyString`, `LowercaseString`, `UppercaseString`, `NonNegative*`, `Positive*`, `PercentageDecimal`, `FiniteDouble`, `UtcInstant`, `EnumPrimitives`, `SourceId`, `CapabilityId`, `FeatureFlagKey`, `SettingKey`, `LanguageTag`, `LabelKey`, `FieldKey`, `SectionKey`, `CurrencyIso`, `FailureCode`, `AdminPageKey`, `BudgetBandKey`, `ExtractionPath`, `AnalyticsCohort`, `SiteProjectId`, `InternalProjectId`, `OwnerId`, `EntityCompositeKey`, `SecretCookie`, `AuthToken`, `DurationDays`, `ProposalCount`, `RateLimitRpm`, `PollIntervalSeconds`, `ProjectTitle`, `ProjectUrl`, `SkillName`, `VersionTag`, `FilePathBrand`, `UtcTimestamp`, `DiagnosticMessage`, `TableName`, `ColumnName`, `SchemaColumnRef`, `AsyncOperationState<TData>`), indexed in [`docs/TYPES_CATALOG.md`](docs/TYPES_CATALOG.md) & [`docs/contract/typed_domain_primitives.md`](docs/contract/typed_domain_primitives.md) |
+| OCP language packs, fallback chains, localized labels & lexical rules | `packages/MostaqlK.Foundation/Core/Languages/` (`LanguageDictionaryService`, `BuiltInLanguagePacks`, `ILanguagePack`, `LexicalNumericRule`, `DurationUnitScale`), contracted in [`docs/contract/language_pack_resolution.md`](docs/contract/language_pack_resolution.md) |
 | Modular SQLite schemas & transactional writes | `runtime/MostaqlK.Runtime/Infrastructure/Database/Schema/` (`ISchemaModule`, `SchemaMigrationRunner`, `CoreSchemaCatalog`, `CoreSchemaModule`) and `DbWriteContext` + `WritePolicies` on Runtime repositories |
-| Runtime feature flags (`lite`-tier `/ff`) | `packages/MostaqlK.Foundation/Core/FeatureFlags/` (`FeatureFlags`, `IFeatureFlagEvaluator`, `FeatureFlagEvaluator`, `FeatureSurface`) + [`docs/feature-flags/README.md`](docs/feature-flags/README.md) |
+| Runtime feature flags (`lite`-tier `/ff`) | `packages/MostaqlK.Foundation/Core/FeatureFlags/` (`FeatureFlags`, `IFeatureFlagEvaluator`, `FeatureFlagEvaluator`, `FeatureSurface`) + [`docs/feature-flags/index.md`](docs/feature-flags/index.md) |
 | A reusable UI block or behavior | an existing unit from [`docs/UNITS.md`](docs/UNITS.md) — reuse/extend; add a row the same task if genuinely new |
 | Anything about a site/platform | `capabilities/MostaqlK.Capabilities/Core/Sources/` (`ISourceDescriptor`, `SourceRegistry`, `FieldCatalog`, `PlatformEnablement`, `ScopedSettings`, `NotificationMute`, `SourceCadence`, `SourceProjectId`) + `packages/MostaqlK.Foundation/Core/Sources/` (`ISettingsRepository`, `SettingsScope`) + `runtime/MostaqlK.Runtime/Core/Sources/ISourceModule.cs`. Shared code must **not** name a platform; `ParserTests` enforces it |
-| Capabilities, bilingual lexicon, canonical normalization & field drift | `capabilities/MostaqlK.Capabilities/Core/{Capabilities,Terminology,Canonical}/` (`CapabilityEvaluator`, `SourceCapabilityManifest`, `LexiconResolver`, `CanonicalValueNormalizer`) + `runtime/MostaqlK.Runtime/Services/Diagnostics/FieldDriftLogger.cs`, indexed in [`docs/CONTRACTS.md`](docs/CONTRACTS.md) (`C-008`–`C-011`) and enforced by `CapabilityAndLexiconGate` |
+| Capabilities, bilingual lexicon, canonical normalization & field drift | `capabilities/MostaqlK.Capabilities/Core/{Capabilities,Terminology,Canonical}/` (`CapabilityEvaluator`, `SourceCapabilityManifest`, `LexiconResolver`, `CanonicalValueNormalizer`) + `runtime/MostaqlK.Runtime/Services/Diagnostics/FieldDriftLogger.cs`, contracted in [`docs/contract/index.md`](docs/contract/index.md) and enforced by `CapabilityAndLexiconGate` |
 | Per-frame work on the UI thread | `TickerGuard.Run(...)` (`apps/maui/UI/PlatformComponents/TickerGuard.cs`) — nothing may throw into WinUI; honour `MotionPreferences.IsReducedMotionRequested` |
-| Splitting platform behavior | isolability axes — `packages/MostaqlK.Foundation/Core/Layers/LayerResolver.cs` + `*.Windows.cs`/`*.Android.cs`, `*.Canary.cs`/`*.Stable.cs`, per `v3/backend-ui-contract.md` |
+| Splitting platform behavior | isolability axes — `packages/MostaqlK.Foundation/Core/Layers/LayerResolver.cs` + `*.Windows.cs`/`*.Android.cs`, `*.Canary.cs`/`*.Stable.cs`, per [`docs/steering/tech/shared/backend-ui-contract.md`](docs/steering/tech/shared/backend-ui-contract.md) |
 
 ---
 
 ## 4. Design, Prototypes, and Visual References
 
-| Location | Scope | Use for |
+Visual prototypes across all four surfaces live in the unified **Interactive Design Studio** under [`design/`](design/index.md) (run `node design/serve.mjs` to launch [`design/index.html`](design/index.html) with Source, Theme, and Channel switches):
+
+| Location | Surface / Role | Contents |
 |---|---|---|
-| [`.repertoire/design/mvp/`](.repertoire/design/mvp/) | shipped | `projects.html`, `project-details.html`, `settings.html`, `about.html`, `onboarding.html` |
-| [`.repertoire/design/postmvp/v3-multisource/`](.repertoire/design/postmvp/v3-multisource/) | shipped (v3) | the multi-source app spec — do **not** edit for v4 features |
-| [`.repertoire/design/postmvp/v4-analysis/`](.repertoire/design/postmvp/v4-analysis/) | **active wave (v4)** | `profile.html`, `bidders.html`, `performer-profile.html`, `projects.html`; a page is copied here the first time v4 edits it, else links across to `../v3-multisource/…` |
-| [`.repertoire/design/postmvp/mobile/`](.repertoire/design/postmvp/mobile/) | future | mobile scope |
-| [`.repertoire/design/postmvp/advanced-search.html`](.repertoire/design/postmvp/advanced-search.html) | future (v2) | advanced search |
-| [`.repertoire/design/admin/`](.repertoire/design/admin/) | admin surface | admin dashboard mockups (`mostaqlk_multi_platform_admin_v3_5.html` + [`README.md`](.repertoire/design/admin/README.md) reconciliation; `/admin/parity` and `/admin/abuse` UI deferred) |
-| [`.repertoire/design/brand/`](.repertoire/design/brand/) | shared | brand assets |
+| [`design/index.html`](design/index.html) | interactive launcher | Unified RTL multi-surface gallery (`?surface=desktop\|mobile\|admin\|web`, `?source=`, `?theme=`, `?channel=`) |
+| [`design/surfaces/desktop/`](design/surfaces/desktop/index.md) | `apps/maui` Desktop | `projects.html` (v4 D41 + pills), `project-details.html`, `settings.html`, `settings-shapes.html`, `profile.html`, `bidders.html`, `performer-profile.html`, `onboarding.html`, `about.html` |
+| [`design/surfaces/mobile/`](design/surfaces/mobile/index.md) | `apps/maui` Mobile | Interactive `app.html` (v4 touch shell) + `360×735@3x` parity baselines (`dashboard.html`, `projects.html`, `search.html`, `more.html`) |
+| [`design/surfaces/admin/`](design/surfaces/admin/index.md) | `apps/admin` Blazor | `admin.html` (Calm Sea Admin v3.5 prototype) + live 5-tier capability/route reconciliation |
+| [`design/surfaces/web/`](design/surfaces/web/index.md) | `apps/web` Astro SSR | Brand token integration & links to live Astro SSR templates |
+| [`design/shared/`](design/shared/index.md) | shared studio kit | Canonical `css/tokens.css`, `css/states.css`, and `js/studio-controls.js` |
+| [`design/brand/`](design/brand/index.md) | shared assets | Brand source banners (`mostaql-banner-source.png`, `nafezly-banner-source.png`) |
 
-> **Trap, verified on disk:** `settings.html` exists in **three** places — `design/mvp/`,
-> `design/postmvp/`, and `design/postmvp/v3-multisource/` — and they are not the same page. Name the
-> full path when reading or changing a mockup.
-
-Before treating a mockup as current, confirm it belongs to the active wave. `design/mvp` and
-`design/postmvp/v3-multisource` are what ships today; `design/postmvp/v4-analysis` is what is being
-built now; the rest of `postmvp` is planned scope.
+> Screen lifecycle states (`shipped (main)`, `canary`, `planned`, `deferred`) are governed cleanly in [`docs/releases.md`](docs/releases.md) and filtered in the studio (`?channel=`) — never duplicate whole design folders per milestone.
 
 ---
 
@@ -352,13 +347,13 @@ privacy rules apply to every artifact you write.
 
 1. CONTEXT — <FILL active wave: v4> ; <FILL active channel: canary> ; <FILL app surface>
    Read in full before deciding anything (indexes are routers — follow the links):
-   - .repertoire/.steering/base/{structure.md, product/README.md, tech/README.md}
-   - .repertoire/.steering/v1/{product/README.md, tech/README.md}
-   - .repertoire/.steering/v4/README.md + v4/competitor-analysis-requirements.md (v4 work only)
-   - .repertoire/.steering/v3/backend-ui-contract.md + v3/animation-safety.md (sources/settings/pipeline/animation work)
+   - docs/index.md + docs/releases.md (channel & version matrix)
+   - docs/steering/{index.md, perception/index.md, tech/index.md}
+   - docs/architecture/index.md + docs/contract/index.md
+   - docs/features/personalization-and-competitor-analysis.md (v4 work)
+   - docs/steering/tech/shared/backend-ui-contract.md + docs/contract/animation_safety.md
    - docs/UNITS.md (before any implementation/planning)
-   - Design mockups: .repertoire/design/mvp/ + postmvp/v3-multisource/ (shipped),
-     postmvp/v4-analysis/ (active wave — a v4 page is copied there the first time it changes)
+   - Design mockups: design/index.md + design/surfaces/{desktop,mobile,admin,web}/index.md
    - TASK-SPECIFIC DOCS: <master lists exact paths below> — read those in full and adhere exactly.
 2. SKILLS — Use at least ONE skill (SKILL.md in full; the CLI's available-skills list is
    authoritative). State which skill(s) you used in your report.
@@ -368,7 +363,7 @@ privacy rules apply to every artifact you write.
    multi-step probes → scratch/ script, delete when done.
 4. TOOLING — .NET SDK + dotnet, MAUI workloads, Python for apps/maui/tools/*.py. JavaScript/bun
    exists ONLY in apps/web; apps/maui and apps/admin have no JS toolchain.
-5. ENV — .env files exist only in apps/web. Settings = preferences.dat containers behind
+5. ENV — `.env` templates/configs exist in apps/web and apps/admin (never MAUI); never read/log secrets. Settings = preferences.dat containers behind
    ISettingsRepository + ScopedSettings + SettingsKeys; feature flags = Core/FeatureFlags/ (lite-tier
    /ff, docs/feature-flags/); data = mostaqlk.db via ISchemaModule + SchemaMigrationRunner +
    CoreSchemaCatalog; cookies = encrypted DB rows; channel identity only from
@@ -376,7 +371,7 @@ privacy rules apply to every artifact you write.
    secret, or user row.
 6. DEBUG — Logs first (%LocalAppData%\MostaqlK[.Canary]\<ver>\log\<date>\), then read-only SQLite
    or apps/maui/tools/DbMigrationTests, then service-layer isolation, then the minidump recipe in
-   apps/maui/docs/postmoterm/published-layout-dispatcher-failfast-2026-10-28.md §12.
+   docs/postmortems/published-layout-dispatcher-failfast-2026-10-28.md §12.
 7. UNITS — Read docs/UNITS.md before implementing; reuse/extend existing units; a new unit gets a
    UNITS.md row in the same task.
 8. VERSIONING — If your change ships, the owning app's version + that app's CHANGELOG.md entry are
@@ -384,10 +379,10 @@ privacy rules apply to every artifact you write.
 9. GATES — Work is not done until `powershell -File tools\quality-gate.ps1` (relevant flags) passes.
    Never let an animation/timer callback throw: route per-frame work through TickerGuard. Shared
    code must not name a platform; ParserTests fails the build if it does.
-10. REPORT — Write .repertoire/agents/<your-agent-name>.md when finished: goal, actions, files
+10. REPORT — Write .agents/<your-agent-name>.md when finished: goal, actions, files
     touched, decisions, verification. In addition to your returned result.
-11. PRIVACY — Private/local-only: scratch/, .repertoire/agents/ reports, .repertoire/progress/
-    run artifacts. Never commit secrets, cookies, or user data rows.
+11. PRIVACY — Private/local-only: scratch/, .agents/ reports. Never commit secrets, cookies,
+    or user data rows.
 12. RESOURCEFUL — Project-local deps/toolchains first (csproj/MostaqlK.slnx/MostaqlK.Web.slnx,
     bun.lock, requirements.txt); global installs only the named toolchain prerequisites (dotnet SDK +
     MAUI workloads, bun, Python).
@@ -397,7 +392,7 @@ privacy rules apply to every artifact you write.
 14. GOLDEN — Nothing throws into WinUI (TickerGuard + ParserTests); shared code never names a
     platform; settings only via ISettingsRepository/ScopedSettings/SettingsKeys; single-origin value
     rules in packages/MostaqlK.Foundation/Core/{Conventions,Primitives,Shorthands}/ and
-    capabilities/MostaqlK.Capabilities/Core/Business/ (docs/CONTRACTS.md); channel identity only via
+    capabilities/MostaqlK.Capabilities/Core/Business/ (docs/contract/index.md); channel identity only via
     ChannelIdentity.cs; secrets never logged/committed; rebuild ⇒ version bump + changelog entry; new
     UI unit ⇒ UNITS.md row same task; 5-tier DAG boundaries + IAuthorityBus respected
     (docs/decisions/repository-topology.md).
@@ -407,7 +402,7 @@ privacy rules apply to every artifact you write.
 16. VOICE — User replies: concise, answer-first, mirror the user's language. Public docs
     (README/CHANGELOG): professional explanatory. Internal docs/reports: detailed,
     evidence-cited, honest about what is unproven.
-17. SYNC — If your edit changes one side's meaning of a sync block (docs/sync-blocks.md),
+17. SYNC — If your edit changes one side's meaning of a sync block (docs/reference/sync-blocks.md),
     update every linked location in the same change.
 
 TASK-SPECIFIC DOCS: <master fills in the exact doc paths relevant to this subagent's task here>
@@ -419,7 +414,7 @@ OUTPUT CONTRACT: <the exact deliverable, in the exact form>
 
 ### 6.5 Reports
 
-Each subagent writes `.repertoire/agents/<name>.md` (gitignored — local working record, not repo
+Each subagent writes `.agents/<name>.md` (gitignored — local working record, not repo
 content) containing: what it was asked to do, what it did, files touched, decisions made and why,
 verification performed and its result, and anything left undecided. If the same role runs twice, use
 `<name>-<yyyymmdd-HHmm>.md`.
@@ -440,15 +435,14 @@ use plain parallel subagent calls otherwise.
 **What stays hidden — and what hiding it hides along with it.**
 
 - **Local-only paths (never committed):** `scratch/` (git-excluded probe scripts),
-  `.repertoire/agents/` (subagent reports — `.gitignore`d working records),
-  `.repertoire/progress/admin-*/`, `e2e/`, `ef-design/`, `*.log` (run artifacts).
+  `.agents/` (subagent reports — `.gitignore`d working records),
+  `e2e/`, `ef-design/`, `*.log` (local run artifacts).
 - **Cascade:** hiding a producer hides its outputs — anything a local-only tool writes stays local.
 - **Secrets are not files to hide, they are values never to emit:** cookies, `SESSION_SECRET`,
   `ADMIN_PASSWORD`, user database rows never appear in code, logs, reports, or chat (section 3).
 - **Sync duty:** every private path is in `.gitignore`. If a declared-private path is missing there or
   was tracked before the rule, **ask the user before clearing the cache** (`git rm --cached`) — never
-  delete silently. Known drift: `.repertoire/agents/profile-mobile-layout-implementer.md` is tracked
-  despite the `.repertoire/agents/` ignore rule — flagged for the owner, not silently untracked.
+  delete silently. (Note: `.repertoire/` was retired cleanly on 2026-12-16 and replaced by `.agents/` + `docs/` + `design/`.)
 
 ---
 
@@ -510,9 +504,9 @@ the bundled PocketBase binary (`apps/web/pocketbase/`), and per-project environm
 | `revoke` | strip project/personal identifiers before sharing an artifact | the revoke workflow |
 | CLI built-ins `loop`, `verify`, `run`, `remember`, `security-scan` | autonomous-loop scheduling, `/verify`, `/run`, memory review, security scan | the CLI's own docs |
 
-Repo-specific knowledge that is *not* a skill lives in
-[`apps/maui/docs/skill/`](apps/maui/docs/skill/) (`error-handling-audit.md`,
-`maui_phone_development_parity.md`). There is no `version-bumping`, `tray-inspection`,
+Repo-specific architecture & parity knowledge that is *not* a skill lives in
+[`docs/architecture/error-architecture.md`](docs/architecture/error-architecture.md) (paired with `apps/maui/tools/ErrorHandlingAudit/`) and
+[`docs/steering/tech/mobile/mobile-parity-playbook.md`](docs/steering/tech/mobile/mobile-parity-playbook.md). There is no `version-bumping`, `tray-inspection`,
 `check-violations`, `bug-hunting-skill`, `up-agents`, `pool-agents`, `powershell-master`,
 `terminal-ops`, `senior-refactor` or `orthogonal-scout-*` skill in this project — version bumps,
 tray work and gate runs are covered by section 3 and the per-app csproj/package.json +
@@ -525,7 +519,7 @@ tray work and gate runs are covered by section 3 and the per-app csproj/package.
 **This file is current or it is wrong.** Every session that changes a project rule updates this file
 in the same change — not in a follow-up.
 
-- **Last reviewed:** 2026-12-10
+- **Last reviewed:** 2026-12-16
 
 ### What must be written here, the moment it is decided
 
@@ -541,7 +535,7 @@ in the same change — not in a follow-up.
 | Verification contradicted a training/prior belief | 16 — append the dated fact bullet |
 | A finished task revealed a step that should have been mandatory (or one proved noise) | 17 |
 | The user changed how the agent should talk or write | 18 — **and regenerate the block's VOICE clause** |
-| A synced block's meaning changed, or a new multi-home meaning was discovered | 19 + `docs/sync-blocks.md` — every row in the same change |
+| A synced block's meaning changed, or a new multi-home meaning was discovered | 19 + `docs/reference/sync-blocks.md` — every row in the same change |
 | A path becomes private (or stops being) | 7 — the entry **and the `.gitignore` line in the same change**; if tracked, ask before clearing the cache |
 | A design/prototype directory is added or scope changes | 4 |
 | A skill gains a project-specific usage note, or stops needing one | 10 — one row |
@@ -597,9 +591,8 @@ Re-read the trigger map after editing: every row still names a section that exis
   settled is recorded with a structured `Pending (Drafting)` marker after explicit deferral, never
   silently filled.
 - **Decision records:** one file per decision — `/dtb` architectural decision records under
-  `docs/decisions/<slug>.md` (anchored Date + Commit + App-Version), ADRs under `docs/adr/`
-  (repo-level), `apps/admin/docs/adr/` (admin/engine), `apps/maui/docs/adr/` (app); the running
-  ledger is `apps/admin/docs/decisions/states.md`. An established ADR numbering wins over any new
+  `docs/decisions/<slug>.md` (anchored Date + Commit + App-Version), ADRs partitioned under
+  `docs/decisions/adr/{core,admin,maui,web}/`; the running ledger is `docs/decisions/states.md`. An established ADR numbering wins over any new
   convention. Content order: question → context → options → choice → consequences → reversal.
 
 ---
@@ -610,7 +603,7 @@ What never bends, whatever the task — each names its mechanism:
 
 - **Nothing may throw into WinUI.** Every tick/animation callback routes through `TickerGuard.Run`;
   `ParserTests` source-scans for violations and fails the build; the binding rules live in
-  `.repertoire/.steering/v3/animation-safety.md`.
+  [`docs/contract/animation_safety.md`](docs/contract/animation_safety.md).
 - **Shared code never names a platform.** Source behavior arrives only through `Core/Sources/`
   descriptors; `ParserTests` fails the build on a platform name in shared code.
 - **Settings writes go only through `ISettingsRepository`/`ScopedSettings`/`SettingsKeys`**, and every
@@ -662,7 +655,7 @@ would assume**. The rules are fixed:
 - **WinUI dispatcher-timer exceptions are stowed, not thrown.** They bypass `Application.UnhandledException`
   and surface as `0xC000027B`/`0xC0000409` process kills — fifteen dumps parsed to the same
   `CXcpDispatcher::MessageTimerCallback` frame. Prior belief: the unhandled-exception hook catches
-  everything. Verified by `apps/maui/docs/postmorterm/published-layout-dispatcher-failfast-2026-10-28.md`.
+  everything. Verified by `docs/postmortems/published-layout-dispatcher-failfast-2026-10-28.md`.
 - **`CompositionGeometricClip`'s `CompositionEllipseGeometry.Radius` IS render-thread
   keyframe-animatable** via `CompositionObject.StartAnimation("Radius", …)` — the dev25 "not
   animatable" claim was disproved in dev26. Prior belief: geometry radius cannot be animated.
@@ -672,7 +665,7 @@ would assume**. The rules are fixed:
   Verified by `apps/maui/tools/coexistence-smoke.ps1`/`tools/quality-gate.ps1` being kept ASCII.
 - **Single-file bundle extraction precedes managed code.** `DOTNET_BUNDLE_EXTRACT_BASE_DIR` set inside
   the process is inert; the apphost extracts before any managed line runs. Prior belief: the process
-  can relocate its own extraction. Verified by `apps/maui/docs/postmoterm/windows-single-file-portable-postmortem.md`.
+  can relocate its own extraction. Verified by `docs/postmortems/windows-single-file-portable-postmortem.md`.
 - **Branch `canary-all` ships nothing.** CI release jobs run only on `canary`/`main` pushes; other
   branches get the `quality` job only. Prior belief: any push publishes. Verified 2026-12-06 by
   `.github/workflows/build-and-release.yml`.
@@ -719,5 +712,5 @@ per its idiom; drift of what they MEAN is the defect.
 - **Duty:** an edit that changes one side's meaning updates every row of that block **in the same
   change** (section 11 routes it); a moved anchor gets re-anchored in that same change.
 - **Format:** one table per block, rows exact: `location | line anchor | what this home carries`.
-- **Location of the tables:** Read: [`docs/sync-blocks.md`](docs/sync-blocks.md) — one named section
+- **Location of the tables:** Read: [`docs/reference/sync-blocks.md`](docs/reference/sync-blocks.md) — one named section
   per block; create a section there when a new multi-home meaning is discovered.

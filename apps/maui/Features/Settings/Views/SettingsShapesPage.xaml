@@ -9,7 +9,7 @@
 	<!--
 		Dev-only CRAFT harness, reached with the `default-page` startup argument set to
 		`settings-shapes`: the MAUI twin of
-		.repertoire/design/postmvp/v3-multisource/settings-shapes.html. Every row on this page is
+		design/surfaces/desktop/pages/settings-shapes.html. Every row on this page is
 		produced by the SettingsRow renderer from a SettingsDescriptor alone; no row markup
 		exists in this file, which is the whole point of the plugin system.
 		Padding is zero because the gallery's own toolbar / section heads / pads carry the

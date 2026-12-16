@@ -225,6 +225,7 @@ public static class Program
         Run(nameof(TestRepositoryOwnershipGate), TestRepositoryOwnershipGate);
         Run(nameof(TestBugfreeLayerAndGuardGate), TestBugfreeLayerAndGuardGate);
         Run(nameof(TestFeatureFlagGate), TestFeatureFlagGate);
+        Run(nameof(TestDocsIntegrityGate), TestDocsIntegrityGate);
         Run(nameof(TestCapabilityAndLexiconGate), TestCapabilityAndLexiconGate);
         Run(nameof(TestTypingTiersGate), TestTypingTiersGate);
         Run(nameof(TestTopologyBoundaryGate), TestTopologyBoundaryGate);
@@ -4302,7 +4303,7 @@ public static class Program
     {
         var skipped = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
         {
-            "bin", "obj", ".git", "scratch", "tools", "docs", ".repertoire",
+            "bin", "obj", ".git", "scratch", "tools", "docs", "design",
         };
         foreach (var file in Directory.EnumerateFiles(root, "*.xaml", SearchOption.AllDirectories))
         {
@@ -5026,6 +5027,8 @@ public static class Program
 
     private static void TestFeatureFlagGate() => FeatureFlagGate.Verify(Check, FindRepoRoot());
 
+    private static void TestDocsIntegrityGate() => DocsIntegrityGate.Verify(Check, FindRepoRoot());
+
     private static void TestCapabilityAndLexiconGate() => CapabilityAndLexiconGate.Verify(Check, FindRepoRoot());
 
     private static void TestTypingTiersGate() => TypingTiersGate.Verify(Check, FindRepoRoot());
@@ -5147,7 +5150,7 @@ public static class Program
     private static void TestConfigurationReferenceMatchesCatalog()
     {
         var root = FindRepoRoot();
-        var doc = Path.Combine(root, ".repertoire", ".steering", "v1", "product", "configuration-reference.md");
+        var doc = Path.Combine(root, "docs", "reference", "configuration-reference.md");
         Check("config doc: the reference exists", File.Exists(doc), doc);
         if (!File.Exists(doc))
         {

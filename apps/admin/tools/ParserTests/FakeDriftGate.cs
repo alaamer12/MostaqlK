@@ -3,7 +3,7 @@ using System.Text.RegularExpressions;
 namespace ParserTests;
 
 /// <summary>
-/// G4 — fake drift gate (docs/testing-architecture.md §7, topology F3).
+/// G4 — fake drift gate (docs/architecture/testing/testing-architecture.md §7, topology F3).
 /// Every public fake/stub type under
 /// <c>apps/admin/tests/MostaqlK.TestSupport/Fakes/</c> must either have a
 /// behavioral contract test — a <c>*Contract*.cs</c> file in Admin.Tests or

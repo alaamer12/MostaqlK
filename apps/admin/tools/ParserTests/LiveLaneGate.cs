@@ -3,7 +3,7 @@ using System.Text.RegularExpressions;
 namespace ParserTests;
 
 /// <summary>
-/// G5 — live-lane gate (docs/testing-architecture.md §6): no default-lane test
+/// G5 — live-lane gate (docs/architecture/testing/testing-architecture.md §6): no default-lane test
 /// may reach a real source host. Any test file under <c>apps/admin/tests</c>
 /// containing a source-host literal (<c>mostaql.com</c>, <c>nafezly.com</c>,
 /// <c>mostaqlk.com</c>) must be explicitly lane-marked — <c>[Trait("Lane","live")]</c>

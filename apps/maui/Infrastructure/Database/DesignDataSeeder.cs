@@ -8,8 +8,8 @@ using MostaqlK.Types.Primitives;
 namespace MostaqlK.Infrastructure.Database;
 
 /// <summary>
-/// Replaces the local project store with the exact dataset the MVP mockups are drawn against
-/// (<c>.repertoire/design/mvp/projects.html</c> and <c>project-details.html</c>), so a
+/// Replaces the local project store with the exact dataset the desktop mockups are drawn against
+/// (<c>design/surfaces/desktop/pages/projects.html</c> and <c>project-details.html</c>), so a
 /// design-parity capture compares real SQLite-backed rendering against the design instead of
 /// whatever the live scraper happened to fetch.
 /// <para>
@@ -27,7 +27,7 @@ public sealed class DesignDataSeeder
     /// Which mockup era's fixture set a <c>--seed-design-data</c> launch writes. The MVP
     /// single-source set (<see cref="SeedMode.Mvp"/>) is the historical behavior;
     /// <see cref="SeedMode.V3"/> writes the multi-source dataset drawn against
-    /// <c>.repertoire/design/postmvp/v3-multisource/*.html</c> (both mostaql and nafezly rows).
+    /// <c>design/surfaces/desktop/pages/*.html</c> (both mostaql and nafezly rows).
     /// </summary>
     public enum SeedMode
     {

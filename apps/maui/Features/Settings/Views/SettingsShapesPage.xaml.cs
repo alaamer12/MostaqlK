@@ -11,7 +11,7 @@ namespace MostaqlK.Features.Settings.Views;
 
 /// <summary>
 /// Dev-only CRAFT gallery: the MAUI twin of
-/// <c>.repertoire/design/postmvp/v3-multisource/settings-shapes.html</c>. Every row is produced by
+/// <c>design/surfaces/desktop/pages/settings-shapes.html</c>. Every row is produced by
 /// <see cref="SettingsRow"/> from a <see cref="SettingsDescriptor"/> alone — the page contains no
 /// row markup at all, which is the point of the plugin system.
 /// <para>

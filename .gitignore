@@ -69,7 +69,7 @@ apps/web/src/lib/pocketbase/generated.ts
 
 # Local planning and agent evidence
 .planner/
-.repertoire/agents/
+.agents/
 .subagents/
 scratch/
 
@@ -97,9 +97,5 @@ apps/admin/.data/
 apps/admin/.env
 apps/web/.env
 
-# Synthetic Admin runtime stores and browser evidence
-.repertoire/progress/*.log
-.repertoire/progress/admin-*/
-.repertoire/progress/ef-design/
-.repertoire/progress/e2e/
+# Local DocFX / synthetic run artifacts
 docs/docfx/api

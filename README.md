@@ -9,7 +9,7 @@ MostaqlK monitors freelance-project marketplaces — `mostaql.com` and `nafezly.
 | Desktop & mobile client | [`apps/maui`](apps/maui) | .NET 10 MAUI (Windows primary; Android, iOS, MacCatalyst targets) | Tray-resident watcher: poll → discover → enrich → store → toast. Composes shared `packages/`, `capabilities/`, `runtime/`, and `sources/`. |
 | Admin workbench | [`apps/admin`](apps/admin) | .NET 10 Blazor Server + DuckDB + Hangfire | Scraper dashboard, DuckDB analytics projection, Hangfire jobs, ASP.NET Identity; Docker/Railway deploy. |
 | Website & academy | [`apps/web`](apps/web) | Astro SSR + PocketBase, bun toolchain | Arabic-first public site, academy content, authenticated editor studio. |
-| Repo docs & gates | [`docs`](docs), [`tools`](tools) | Markdown, PowerShell, Python | Units catalog (`docs/UNITS.md`), ADRs, DocFX toc, the `quality-gate.ps1` harness. |
+| Repo docs, design & gates | [`docs`](docs), [`design`](design), [`tools`](tools) | Markdown, PowerShell, Python | Map-first docs (`docs/index.md`), interactive Design Studio (`design/index.html`), ADRs, DocFX toc, `quality-gate.ps1` |
 
 The shared `.NET 10` layers follow the 5-tier topology (`packages/MostaqlK.Types`, `packages/MostaqlK.Foundation`, `capabilities/MostaqlK.Capabilities`, `runtime/MostaqlK.Runtime`, and isolated per-platform `sources/MostaqlK.Sources.*`) compiled by both the MAUI app and the Admin. Shared code never names a platform; `ParserTests` (`TopologyBoundaryGate`) enforces the boundary DAG.
 
@@ -28,7 +28,7 @@ Per-app guides: [`apps/maui/README.md`](apps/maui/README.md) · [`apps/admin/REA
 
 Each app versions and documents itself:
 
-- **`apps/maui`** — `MAJOR.MINOR.PATCH.TAG{n}` (e.g. `1.0.4.dev119`) in `apps/maui/MostaqlK.csproj`; canary/stable release channels via CI. History: [`apps/maui/CHANGELOG.md`](apps/maui/CHANGELOG.md)
+- **`apps/maui`** — independent **Desktop** (`1.0.4.devN` via `Label="DesktopVersion"`) and **Mobile** (`0.1.0.devN` via `Label="MobileVersion"`) versions conditioned by TFM in `apps/maui/MostaqlK.csproj`; canary/stable release channels via CI. History: [`apps/maui/CHANGELOG.md`](apps/maui/CHANGELOG.md) · Branch matrix: [`docs/releases.md`](docs/releases.md)
 - **`apps/admin` + shared `.NET` tiers** — `<Version>` in `apps/admin/src/MostaqlK.Admin/MostaqlK.Admin.csproj`. History: [`apps/admin/CHANGELOG.md`](apps/admin/CHANGELOG.md)
 - **`apps/web`** — `package.json` semver. History: [`apps/web/CHANGELOG.md`](apps/web/CHANGELOG.md)
 - Repo-level [`CHANGELOG.md`](CHANGELOG.md) is only an index — new entries always go to the app they ship in.
@@ -44,6 +44,7 @@ Runs the headless suites (ParserTests, CrashPathTests, DbMigrationTests) and a r
 ## Where the truth lives
 
 - [`AGENTS.md`](AGENTS.md) — the agent rulebook: mandatory context, how-to routing, version control, golden rules.
-- [`.repertoire/.steering/`](.repertoire/.steering/) — versioned product/tech waves (`base`, `v1`, `v3` shipped; `v4` active; `v2` future).
+- [`docs/index.md`](docs/index.md) — unified map-first documentation hub (`index.md` per directory across `architecture/`, `contract/`, `steering/`, `pages/`, `features/`, `decisions/`, `postmortems/`, `reference/`, `analysis/`).
+- [`design/index.md`](design/index.md) — unified multi-surface interactive Design Studio (`node design/serve.mjs`, [`design/index.html`](design/index.html)).
 - [`docs/UNITS.md`](docs/UNITS.md) — catalog of every reusable UI unit; read before implementing.
-- [`docs/toc.yml`](docs/toc.yml) — DocFX table of contents across all doc homes (root `docs/adr`, `apps/admin/docs`, `apps/maui/docs`).
+- [`docs/toc.yml`](docs/toc.yml) — DocFX table of contents across all unified doc trees.

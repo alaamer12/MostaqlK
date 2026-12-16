@@ -3,7 +3,7 @@ using System.Text.RegularExpressions;
 namespace ParserTests;
 
 /// <summary>
-/// G3 — mock-free core gate (docs/testing-architecture.md §2, ring R1 = pure).
+/// G3 — mock-free core gate (docs/architecture/testing/testing-architecture.md §2, ring R1 = pure).
 /// Ring-1 files must contain zero test doubles: no <c>Fake*</c>/<c>Stub*</c>/
 /// <c>Mock*</c> type references, no <c>Mutable*Provider</c> clock doubles, and
 /// no <c>MostaqlK.TestSupport.Fakes</c> usings. TimeProvider injection into pure

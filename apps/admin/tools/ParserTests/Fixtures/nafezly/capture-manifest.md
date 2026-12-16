@@ -1,7 +1,7 @@
 # Nafezly Capture Manifest (A2 — DOM truth for parser-profile derivation)
 
 Captured 2026-10-22 (UTC) for plan `fresh-narrows-gull.md` §A2 and requirements §8.3
-(`.repertoire/.steering/v3/product/multi-source-requirements.md`).
+(`docs/features/multi-source-monitoring.md`).
 All excerpts below are **verbatim quotes** from the captured `.html` files in this folder.
 
 ## Method

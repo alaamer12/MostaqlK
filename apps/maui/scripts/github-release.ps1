@@ -18,11 +18,15 @@ if (-not (Test-Path $csprojPath)) {
     exit 1
 }
 
-# 1. Extract Version from apps/maui/MostaqlK.csproj
+# 1. Extract DesktopVersion from apps/maui/MostaqlK.csproj
 [xml]$csproj = Get-Content $csprojPath
-$displayVersion = $csproj.Project.PropertyGroup.ApplicationDisplayVersion | Where-Object { $_ } | Select-Object -First 1
-$appVersion = $csproj.Project.PropertyGroup.ApplicationVersion | Where-Object { $_ } | Select-Object -First 1
-$baseVersion = $csproj.Project.PropertyGroup.Version | Where-Object { $_ } | Select-Object -First 1
+$desktopGroup = $csproj.Project.PropertyGroup | Where-Object { $_.Label -eq "DesktopVersion" } | Select-Object -First 1
+if (-not $desktopGroup) {
+    $desktopGroup = $csproj.Project.PropertyGroup | Where-Object { $_.ApplicationDisplayVersion } | Select-Object -First 1
+}
+$displayVersion = $desktopGroup.ApplicationDisplayVersion | Where-Object { $_ } | Select-Object -First 1
+$appVersion = $desktopGroup.ApplicationVersion | Where-Object { $_ } | Select-Object -First 1
+$baseVersion = $desktopGroup.Version | Where-Object { $_ } | Select-Object -First 1
 
 if (-not $displayVersion) {
     $displayVersion = "1.0.0"

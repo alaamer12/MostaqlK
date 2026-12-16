@@ -7,7 +7,7 @@ namespace MostaqlK.Core.Sources;
 /// The closed set of row shapes the settings renderer knows how to build. Adding a shape means
 /// adding one enum member plus one <c>SettingsRow</c> branch — never a new XAML row in a layout.
 /// The catalog of every shape in every state lives in
-/// <c>.repertoire/design/postmvp/v3-multisource/settings-shapes.html</c>.
+/// <c>design/surfaces/desktop/pages/settings-shapes.html</c>.
 /// </summary>
 public enum SettingsShape
 {

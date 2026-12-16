@@ -32,9 +32,9 @@ SCREENS = [
     "projects",
     "search",
     "more",
-    # v4 profile entry form (dev95). The app side is wired and capturable; the mobile baseline is
-    # not — `design/postmvp/mobile/` has no profile page yet, so this screen reports a missing
-    # baseline instead of scoring a desktop mockup against a phone frame.
+    # v4 profile entry form (dev95). The app side is wired and capturable; a standalone mobile baseline
+    # file is not yet extracted from `design/surfaces/mobile/pages/app.html`, so this screen reports
+    # a missing baseline instead of scoring a desktop mockup against a phone frame.
     "profile",
 ]
 

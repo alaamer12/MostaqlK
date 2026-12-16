@@ -7,7 +7,7 @@ namespace MostaqlK.Services;
 
 /// <summary>
 /// Error codes for the profile surface (v4). Codes are constants here, per
-/// <c>.repertoire/.steering/base/tech/errors-handling.md</c>: the module owns its own prefix, and
+/// <c>docs/architecture/error-architecture.md</c>: the module owns its own prefix, and
 /// <c>PROF-*</c> is not claimed anywhere else.
 /// </summary>
 public static class ProfileErrors

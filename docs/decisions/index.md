@@ -1,0 +1,24 @@
+# Decisions & ADRs Index
+
+> Unified index of Architectural Decision Records (`adr/`), `/dtb` structural decision files, and the active execution ledger (`states.md`).
+
+## Architectural Decision Records (`adr/`)
+
+- [`adr/index.md`](adr/index.md) — Master ADR index across [`core/`](adr/core/index.md), [`maui/`](adr/maui/index.md), [`admin/`](adr/admin/index.md), and [`web/`](adr/web/index.md)
+
+## `/dtb` Design & Topology Records
+
+| Record | Scope |
+|---|---|
+| [`repository-topology.md`](repository-topology.md) | **Active 5-tier Topology ADR:** binary tier placement, `.csproj` DAG, `IAuthorityBus` seam, `TopologyBoundaryGate` |
+| [`engine-package-relocation.md`](engine-package-relocation.md) | Historical Engine extraction superseded by the 5-tier topology |
+| [`full-typing-tiers-adoption.md`](full-typing-tiers-adoption.md) | Three-tier `/typing` (`Primitives`, `Brands`, `Shapes`) adoption across `.NET 10` tiers |
+| [`language-tree-and-type-hardening.md`](language-tree-and-type-hardening.md) | OCP `Core/Languages/` dictionary tree & type hardening decisions |
+| [`capability-orchestrator-and-lineage.md`](capability-orchestrator-and-lineage.md) | Hierarchical capability evaluation, bilingual lexicon, and T->T+1 lineage |
+| [`core-feature-flags-and-personalization.md`](core-feature-flags-and-personalization.md) | `lite`-tier `/ff` feature flags (`FeatureFlags`) & personalization gates |
+| [`enrichment-request-seam.md`](enrichment-request-seam.md) | HTTP request seam and error isolation for site fetchers |
+| [`modular-sqlite-schema-contract.md`](modular-sqlite-schema-contract.md) | `ISchemaModule`, `SchemaMigrationRunner`, and `DbWriteContext` ownership |
+
+## Execution Ledger
+
+- [`states.md`](states.md) — Active Admin/Engine run state, closed remediation items, and verified limitations

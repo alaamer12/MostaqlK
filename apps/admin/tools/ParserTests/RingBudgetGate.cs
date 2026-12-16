@@ -1,9 +1,9 @@
 namespace ParserTests;
 
 /// <summary>
-/// G1 — ring budget gate (docs/parity/test-topology.md, docs/testing-architecture.md §2/§3).
+/// G1 — ring budget gate (docs/architecture/testing/testing-architecture.md §2/§3).
 /// Every <c>*.cs</c> file under the test/tool project directories must be
-/// classified in <c>docs/parity/test-ring-manifest.json</c>; unclassified files
+/// classified in <c>docs/architecture/testing/test-ring-manifest.json</c>; unclassified files
 /// fail. Per project directory, the count of files in each budgeted ring
 /// (everything except SUPPORT) must stay inside the manifest's declared band.
 /// Bands are sized at manifest time ±30% — growth or shrinkage requires a

@@ -25,7 +25,7 @@ namespace MostaqlK.UI.PlatformComponents;
 /// glow stroke, their sprite geometries' own <c>Radius</c> animations riding the same wavefront, opacity
 /// fading over the last 25%) rides above everything. Every animated property is a plain compositor
 /// d-property on a compositor object — zero per-frame managed transforms, so the
-/// <c>TransformReuseMapping</c> crash class (see <c>.repertoire/.steering/v3/animation-safety.md</c>)
+/// <c>TransformReuseMapping</c> crash class (see <c>docs/contract/animation_safety.md</c>)
 /// is not reproduced; and because the clipped surface's immediate neighbour underneath is a
 /// pixel-identical snapshot, no unclipped frame of the new state and no backdrop ("breaking glass")
 /// frame can ever show. If the snapshot or the host overlay is unavailable (capture failure, an

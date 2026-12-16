@@ -3,7 +3,7 @@ using System.Text.RegularExpressions;
 namespace ParserTests;
 
 /// <summary>
-/// Orphan-fake gate (docs/testing-architecture.md §7): G4
+/// Orphan-fake gate (docs/architecture/testing/testing-architecture.md §7): G4
 /// (<see cref="FakeDriftGate"/>) only sees <c>public</c> fakes under
 /// <c>TestSupport/Fakes/</c>. Private fake/stub/recording doubles living inside
 /// test files escape it entirely — the 2026-12-19 audit found four project-owned

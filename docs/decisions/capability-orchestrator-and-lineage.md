@@ -17,7 +17,7 @@ We establish four Open/Closed Engine contracts for multi-platform capability mod
 - **Question:** How should `MostaqlK.Engine` and `MostaqlK.Admin` represent cross-platform differences (public vs. authenticated vs. exclusive vs. unsupported fields), adapt Arabic/English domain terms per scope, survive `T → T+1` scraper schema drift without discarding valid project data, and log field drift without polluting `interaction-log.txt` or prematurely building UI routes?
 - `Mostaql` and `Nafezly` differ structurally (`Mostaql` lacks `executor_name` and `bidder_profiles` but exposes `project_type`, `renewal_period`, and `21d` auto-close; `Nafezly` exposes `executor_name`, `catalog_services`, and `client_meta` country while hiding `attachments` and `hiring_rate_percent`). Treating both as flat booleans or hardcoding source-id checks in shared UI/analytics violated OCP (`AGENTS.md` §14).
 - When a source changes markup or value shape (`T → T+1`, e.g. `Range` → `Exact`, `HourlyRange`, or `QualitativeBand`), whole-project quarantine drops otherwise valid project fields (title, skills, owner) from feeds and analytics.
-- Meanwhile, the archived v3.5 Admin mockup (`.repertoire/design/admin/mostaqlk_multi_platform_admin_v3_5.html`) sketches `/admin/parity` and `/admin/abuse` screens, including illustrative `upwork` data that does not match the two live registered sources.
+- Meanwhile, the Calm Sea Admin mockup (`design/surfaces/admin/pages/admin.html`) sketches `/admin/parity` and `/admin/abuse` screens, including illustrative `upwork` data that does not match the two live registered sources.
 
 ### Options considered
 

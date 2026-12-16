@@ -3,7 +3,7 @@ using System.Text.RegularExpressions;
 namespace ParserTests;
 
 /// <summary>
-/// No-String-Rule ratchet for test data (docs/testing-architecture.md §9):
+/// No-String-Rule ratchet for test data (docs/architecture/testing/testing-architecture.md §9):
 /// domain/network-identity literals (URLs, emails) in test files must live in
 /// <c>MostaqlK.TestSupport</c> generators/fixtures, not inline. This gate is a
 /// <b>ratchet, not a zero-tolerance scan</b>: per-file baselines freeze today's

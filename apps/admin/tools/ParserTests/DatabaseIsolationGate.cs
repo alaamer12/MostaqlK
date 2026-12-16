@@ -13,7 +13,7 @@ namespace ParserTests;
 ///      writes outside the temp sandbox.
 ///   3. No relative-path GetFullPath calls — they resolve against the
 ///      test host's CWD (bin dir), an un-sandboxed location.
-/// File-vs-in-memory decision (docs/testing-architecture.md §4): file-backed
+/// File-vs-in-memory decision (docs/architecture/testing/testing-architecture.md §4): file-backed
 /// temp DBs are deliberate — SQLite in-memory does not survive connection
 /// pooling, WAL semantics, or <c>ClearAllPools</c>, so it would test a
 /// different database than production uses.

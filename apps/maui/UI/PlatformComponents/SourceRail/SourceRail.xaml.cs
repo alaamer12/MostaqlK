@@ -13,7 +13,7 @@ namespace MostaqlK.UI.PlatformComponents.SourceRail;
 /// <summary>
 /// The v3 shell rail (contract §3): a 64px icon-only vertical strip that replaces the 256px
 /// labelled <c>AppSidebar</c> on desktop. Top→bottom, exactly like the approved mockups
-/// (<c>.repertoire/design/postmvp/v3-multisource/projects.html</c> "icon-rail"): brand mark ·
+/// (<c>design/surfaces/desktop/pages/projects.html</c> "icon-rail"): brand mark ·
 /// separator · source tiles (<see cref="SourceSwitchTiles"/> in its icon-only form — tap =
 /// <see cref="SourceMorph.Apply"/>, instant, no reveal animation) · separator · section buttons
 /// (المشاريع · البحث المتقدم · الإعدادات · حول التطبيق) · the ACTIVE source's contributed pages
@@ -28,7 +28,7 @@ namespace MostaqlK.UI.PlatformComponents.SourceRail;
 /// <see cref="SettingsKeys.IsDarkMode"/> path the sidebar row used. Event-lifetime rule: the
 /// app-lifetime publishers (<c>RequestedThemeChanged</c>, <see cref="BrandPalette.PaletteChanged"/>)
 /// are subscribed on Loaded and released on Unloaded, because a fresh rail is built per realized
-/// host page. Zero animations (`.repertoire/.steering/v3/animation-safety.md`; reveal is a later wave).
+/// host page. Zero animations (<c>docs/contract/animation_safety.md</c>; reveal is a later wave).
 /// </remarks>
 public partial class SourceRail : ContentView
 {

@@ -31,7 +31,7 @@ namespace MostaqlK.UI.PlatformComponents;
 /// thread. This tick path allocates no native objects at all: it assigns two value-type
 /// <c>Point</c>s and nothing else. No <c>TranslateTo*</c>/<c>ScaleTo*</c>/<c>RotateTo*</c>/
 /// <c>FadeTo*</c>, no <c>Storyboard</c>, no <c>RenderTransform</c> churn — see
-/// <c>.repertoire/.steering/v3/animation-safety.md</c> rules 1–3.
+/// <c>docs/contract/animation_safety.md</c> rules 1–3.
 /// </para>
 /// <para>
 /// <b>Single shared ticker:</b> ONE static 33 ms <see cref="IDispatcherTimer"/> advances every

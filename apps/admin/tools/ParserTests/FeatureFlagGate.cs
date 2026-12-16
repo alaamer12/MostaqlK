@@ -9,7 +9,7 @@ namespace ParserTests;
 
 /// <summary>
 /// Drift gate keeping <see cref="FeatureFlags"/>, <c>docs/feature-flags/ff.config.json</c>,
-/// <c>docs/feature-flags/README.md</c>, and caller usage aligned without raw string bypasses.
+/// <c>docs/feature-flags/index.md</c>, and caller usage aligned without raw string bypasses.
 /// </summary>
 internal static partial class FeatureFlagGate
 {
@@ -20,7 +20,7 @@ internal static partial class FeatureFlagGate
     {
         string ffDir = Path.Combine(root, "docs", "feature-flags");
         string configPath = Path.Combine(ffDir, "ff.config.json");
-        string readmePath = Path.Combine(ffDir, "README.md");
+        string readmePath = Path.Combine(ffDir, "index.md");
 
         check("feature-flags: docs/feature-flags/ff.config.json exists",
             File.Exists(configPath),
@@ -51,7 +51,7 @@ internal static partial class FeatureFlagGate
             configParsed,
             $"tier={tier ?? "(none)"}");
 
-        check("feature-flags: docs/feature-flags/README.md exists",
+        check("feature-flags: docs/feature-flags/index.md exists",
             File.Exists(readmePath),
             readmePath);
 
@@ -82,7 +82,7 @@ internal static partial class FeatureFlagGate
             .Select(c => $"{c.Name} ({c.Key})")
             .ToList();
 
-        check("feature-flags: every FeatureFlags constant and key is documented in docs/feature-flags/README.md",
+        check("feature-flags: every FeatureFlags constant and key is documented in docs/feature-flags/index.md",
             missingInReadme.Count == 0,
             string.Join(", ", missingInReadme));
 
