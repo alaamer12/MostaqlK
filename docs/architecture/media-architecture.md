@@ -1,21 +1,30 @@
 # Media, Typography & Asset Architecture
 
-> Typefaces, icon generation pipelines, banners, splash screens, and WebP asset optimization across MAUI and Web.
-> Related: [`ui-architecture.md`](ui-architecture.md) · [`styling-architecture.md`](styling-architecture.md).
+> Arabic-first typography, fill-only icon pipelines, platform-gated raster/tray assets, channel-distinct mobile icons, single-file extraction safety, and Web image delivery.
+> Related: [`ui-architecture.md`](ui-architecture.md) · [`styling-architecture.md`](styling-architecture.md) · [`cross-platform-architecture.md`](cross-platform-architecture.md) · [`gates-architecture.md`](gates-architecture.md).
 
-## 1. Typography
+---
 
-- **MAUI Client (`apps/maui/Resources/Fonts/`):** **Tajawal** (`400`, `500`, `700`, `800` TTF faces fixed via `fix_missing_tajawal_fonts.py`) provides full Arabic glyph coverage (OpenSans lacks Arabic), paired with system clean grotesque numerals.
-- **Astro Web (`apps/web/public/`):** Self-hosted WOFF2 subsets of **El Messiri Variable** and **Almarai** (400/700) using `font-display: optional` and three preloaded Arabic faces to preserve zero CLS.
+## 1. Typography Delivery
 
-## 2. Icons & Raster Rules (`AppIcon` + `SourceGlyphImage`)
+- **MAUI Hosts (`apps/desktop`, `apps/mobile` via `MostaqlK.Maui.Shared`):** **Tajawal** (`400`, `500`, `700`, `800` TTF weights verified by `fix_missing_tajawal_fonts.py`) provides full Arabic glyph coverage (OpenSans lacks Arabic), paired with clean grotesque tabular/Western numerals inside BiDi-isolated spans.
+- **Astro Web (`apps/web/public/`):** Self-hosted WOFF2 subsets of **El Messiri Variable** and **Almarai** (`400`/`700`) loaded with `font-display: optional` and three preloaded Arabic font faces to guarantee zero CLS.
 
-- **Zero Unicode Emojis in UI:** Raw emoji characters are prohibited in XAML/C# (`apps/maui/tools/find_unicode_icons.py` verifies zero hits).
-- **Pre-baked SVG/PNG Pipeline (`manage_icons.py`):** FontAwesome vector icons are converted to fill-only geometry (annulus/filled shapes, never stroked arcs that MAUI Resizetizer drops) and pre-tinted per tier (`slate`, `white`, `blue`, `green`, `red`).
-- **Source Rail Artwork (`SourceGlyphImage`):** `icon_mostaql.svg` and `icon_nafezly.svg` store transparent-hole white vector geometry only; runtime brand backgrounds paint dynamically from `BrandTokens` so source morphs re-tint icons cleanly.
+---
 
-## 3. Special Media & Packaging Guards
+## 2. Vector Icons & Brand Artwork (`AppIcon` + `SourceGlyphImage`)
 
-- **Excluded from Resizetizer (`apps/maui/MostaqlK.csproj`):** `logo.png`, `banner_*.png` (364×180 exact Windows toast heroes), `Tray/*.ico`, and `Resources/Images/Analysis/*.png` (large v4 key-offer/key-blocked references) are copied verbatim rather than resampled.
-- **Single-File Extraction Pin (`BundleExtractionGuard`):** Windows portable single-file builds pin extracted font/icon/`.mui` handles against `%TEMP%` eviction.
-- **Web Asset Pipeline (`apps/web`):** Responsive WebP images generated via `sharp` (`recover-assets.mjs`) and deterministic SVG/PNG brand assets (`generate-brand-assets.mjs`), prohibiting inline `data:image` Base64 payloads in HTML/source.
+- **Zero Unicode Emojis in UI:** Raw emoji codepoints are prohibited in XAML, Razor, and C# (`apps/maui/tools/find_unicode_icons.py` enforces zero hits).
+- **Pre-Baked Fill-Only SVG/PNG Pipeline (`manage_icons.py`):** MAUI Resizetizer drops stroked SVG arcs; therefore all FontAwesome icons compile into fill-only compound geometry and pre-tinted tier variants (`slate`, `white`, `blue`, `green`, `red`).
+- **Source Rail Artwork (`SourceGlyphImage`):** `icon_{source}.svg` (`icon_mostaql.svg`, `icon_nafezly.svg`) holds transparent-hole white vector geometry only; runtime brand backgrounds tint dynamically from `BrandTokens` during `SourceMorphTransition` (`BrandIconContract` enforces one SVG per `ISourceModule`).
+- **Admin Icons (`apps/admin`):** `Blazicons.Lucide` sealed behind `AdminIcon.razor`.
+
+---
+
+## 3. Host-Scoped Assets, Packaging & Extraction Guards
+
+- **Strict Asset Isolation (Wave-2 Fix for [`MostaqlK.csproj`](../../apps/maui/MostaqlK.csproj)):**
+  - **Desktop-only assets (`apps/desktop`):** `Tray/*.ico` (currently leaked into Android/iOS via unconditional `<EmbeddedResource>`), `banner_*.png` (364×180 Windows toast heroes), Windows `logo.png`, and `Resources/Images/Analysis/*.png` (excluded from Resizetizer resampling).
+  - **Mobile-only channel artwork (`apps/mobile`):** Distinct `MauiIcon` and `MauiSplashScreen` per channel (`stable` vs. `canary` badge) selected by `$(Channel)` so `com.mostaqlk` and `com.mostaqlk.canary` are visually unmistakable side-by-side.
+- **Single-File Portable Extraction Pin (`BundleExtractionGuard`):** Windows single-file portable executables pin extracted font, icon, and `.mui` resource handles against `%TEMP%` eviction (`windows-single-file-portable-postmortem.md`).
+- **Astro Web Asset Pipeline (`apps/web`):** Build-time responsive WebP generation via `sharp` (`recover-assets.mjs`, `generate-brand-assets.mjs`) with explicit `width`/`height` attributes; inline `data:image` Base64 URIs in HTML/templates are banned.

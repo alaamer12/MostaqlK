@@ -1,23 +1,47 @@
 # Database & Storage Architecture
 
-> Storage philosophy across SQLite (`mostaqlk.sv{N}.db` / `admin_live.db`), Admin DuckDB analytics projections, and Web PocketBase.
-> Full legacy SQLite DDL reference: [`../reference/table-reference.md`](../reference/table-reference.md). Ownership contracts: [`relational_write_arbitration.md`](../contract/relational_write_arbitration.md) & [`schema_migration_ordering.md`](../contract/schema_migration_ordering.md).
+> Dumb-store SQLite discipline, independent per-host local databases (`apps/desktop`, `apps/mobile`, `apps/admin`), modular schema migrations, Admin DuckDB projections, and Web PocketBase isolation.
+> DDL reference: [`../reference/table-reference.md`](../reference/table-reference.md) · Ownership contracts: [`relational_write_arbitration.md`](../contract/relational_write_arbitration.md) & [`schema_migration_ordering.md`](../contract/schema_migration_ordering.md) · Seams: [`seams-architecture.md`](seams-architecture.md) · Gates: [`gates-architecture.md`](gates-architecture.md).
 
-## 1. Core SQLite Philosophy (Dumb Store)
+---
 
-- **Intelligence lives in C#, never in SQL.** Stored procedures, triggers, application views, generated/computed columns, JSON/JSONB columns (except the `settings` store legacy note), `RIGHT`/`FULL OUTER` joins, and implicit `ON CONFLICT DO UPDATE` upserts are prohibited.
-- **Portable types:** `INTEGER` (IDs, counts, booleans `0`/`1` with `CHECK (col IN (0,1))`), `REAL` (decimals), `TEXT` (strings, enums with `CHECK`, UTC ISO-8601 `"O"` timestamps — never Unix integers or relative strings).
-- **Parameterized queries only:** Only `QueryCompiler`'s whitelisted field/operator path assembles dynamic `WHERE` clauses.
-- **Transaction discipline:** Enrichment writes (`projects` via `INSERT OR IGNORE`, `project_details`, `owners` via explicit upsert exception, `project_skills`, `assets`, `projects_fts`) commit inside one transaction before `InFlightTracker.MarkComplete`.
+## 1. Dumb-Store SQLite Law
 
-## 2. Modular Schema & Per-Version DB Isolation
+- **Intelligence lives in C#, never in SQL:** Stored procedures, computed/generated columns, `RIGHT`/`FULL OUTER` joins, implicit `ON CONFLICT DO UPDATE` upserts, and SQLite `datetime('now')` calls inside repositories (`BugfreeLayerAndGuardGate`) are prohibited.
+- **Portable Column Types:**
+  - `INTEGER`: IDs, counts, booleans (`0`/`1` with `CHECK (col IN (0, 1))`)
+  - `REAL`: calibrated scores / rates
+  - `TEXT`: strings, enums with `CHECK`, and invariant UTC ISO-8601 `"O"` timestamps (`UtcInstant` / `CanonicalTimestamp`, never Unix epoch integers or localized dates)
+- **Write-Once Client Archive:** Watcher enrichment inserts projects via `INSERT OR IGNORE` (`projects`, `project_details`, `project_skills`, `assets`, `projects_fts`) inside one transaction before marking `InFlightTracker.MarkComplete`. Only `owners` rows update on repeat encounters (explicit upsert exception).
+- **Parameterized Queries Only:** Dynamic `WHERE` clauses compile exclusively through `QueryCompiler`'s whitelisted field/operator registry.
 
-- **Schema modules (`runtime/MostaqlK.Runtime/Infrastructure/Database/Schema/`):** `CoreSchemaModule` (managed by `SchemaMigrationRunner` and `schema_module_migrations`) installs and upgrades core SQLite tables (`projects`, `owners`, `project_details`, `skills`, `project_skills`, `assets`, `projects_fts`, `discovery_backlog`, `app_secrets`, `profile_snapshots`, `user_profile`, `project_bidders`, etc.). Admin registers `AdminIngestionSchemaModule` and `AdminAnalyticsSchemaModule` on top of the same runner.
-- **Per-schema-version client DB isolation (`mostaqlk.sv{N}.db`):** Desktop/Mobile app databases isolate per schema version (`SchemaIsolationContract` / `DatabaseIsolationGate`), preventing an older build from corrupting a newer canary schema and ensuring canary/stable channels remain strictly isolated.
-- **Band-keyed cross-source identity (`ADR-0016`):** Each `ISourceModule` declares a disjoint `InternalIdBand` (`Mostaql = 0`, `Nafezly = 1_000_000_000_000`) enforced by `SourceRegistry` so numeric IDs never collide across platforms, keyed with `source_id` (`SourceProjectId`).
-- **Serialized local writes (`DbWriteContext` + `WritePolicies`):** Concurrent UI edits and background pipelines serialize through guarded write contexts with `WAL` journal mode, `foreign_keys = ON`, `busy_timeout = 5000`, and `synchronous = NORMAL`.
+---
 
-## 3. Host-Specific Stores
+## 2. Independent Per-Host Databases (Zero Cross-App Sync)
 
-- **Admin (`apps/admin`):** `admin_live.db` (authoritative operational SQLite), `identity.db` (ASP.NET Identity), `hangfire.db` (`SingleReplicaSQLiteStorage` with `FullMutex`), plus rebuildable `analytics.duckdb` projections and Parquet archives (reads/exports return `503` while a rebuild runs per `ADR-0019`).
-- **Web (`apps/web`):** Standalone PocketBase `0.40.6` SQLite (`pb_data/data.db`) with JavaScript migrations (`pb_migrations/`) and structural validation hooks (`pb_hooks/validation.pb.js`), zero shared schema with `.NET`.
+Per [`desktop-mobile-host-split.md`](../decisions/desktop-mobile-host-split.md), every host owns a completely independent local database:
+
+| Host | Primary Store | Path & Channel Isolation | Sync With Sibling Hosts |
+|---|---|---|---|
+| **`apps/desktop`** (`Windows`, `MacCatalyst`) | SQLite `mostaqlk.sv{N}.db` | `%LocalAppData%\MostaqlK[.Canary]\Data\mostaqlk.sv{N}.db` (`ChannelIdentity`) | **None** |
+| **`apps/mobile`** (`Android`, `iOS`) | SQLite `mostaqlk.sv{N}.db` | Sandbox `FileSystem.AppDataDirectory / ChannelIdentity.AppName / Data / mostaqlk.sv{N}.db` (Wave 2 fix) | **None** — independent local archive & pipeline |
+| **`apps/admin`** (`Headless`) | `admin_live.db` + `identity.db` + `hangfire.db` + `analytics.duckdb` | `AdminOptions.DataRoot` (Docker `/data` volume or local `.data`) | **None** |
+| **`apps/web`** (`Astro SSR`) | PocketBase `pb_data/data.db` | Managed by PocketBase (`pb_migrations/` + `pb_hooks/`) | **None** |
+
+- **Schema-Version File Isolation (`sv{N}`):** Client DB filenames include `CoreSchemaCatalog.CurrentSchemaVersion` (`mostaqlk.sv{N}.db`), ensuring an older `main` binary can never open or corrupt a newer `canary` database (`DatabaseIsolationGate`).
+
+---
+
+## 3. Modular Schema, Cross-Source Identity & Write Arbitration
+
+1. **Modular Migrations (`ISchemaModule`):** `SchemaMigrationRunner` orders schema modules topologically (`CoreSchemaModule` in `runtime/`, plus `AdminIngestionSchemaModule` and `AdminAnalyticsSchemaModule` in `apps/admin`), tracks checksums in `schema_module_migrations`, and verifies `PRAGMA foreign_key_check` (`SchemaParityGate` + `DbMigrationTests`).
+2. **Band-Keyed Cross-Source Identity (`ADR-0016`):** Each `ISourceModule` declares a disjoint `InternalIdBand` (`Mostaql = 0`, `Nafezly = 1_000_000_000_000`) validated at startup by `SourceRegistry`. Numeric IDs and `owners` rows (`(source_id, owner_id)`) never collide across platforms.
+3. **Serialized Writes (`DbWriteContext` + `WritePolicies`):** UI preference writes and background enrichment transactions serialize through `DbWriteContext` with `WAL` mode, `foreign_keys = ON`, `busy_timeout = 5000`, and `synchronous = NORMAL`.
+4. **Repository Ownership (`RepositoryOwnershipGate`):** Raw SQL `INSERT`/`UPDATE`/`DELETE` on the 10 core tables is forbidden outside `runtime/Infrastructure/Database/` (and 5 declared Admin schema files).
+
+---
+
+## 4. Admin DuckDB & Web PocketBase Seams
+
+- **Admin (`apps/admin`):** `admin_live.db` is the single operational truth; `analytics.duckdb` and Parquet exports are rebuildable read projections. During projection rebuilds, reads/exports return `503` (`ADR-0019`). Hangfire runs single-replica SQLite storage with `FullMutex`. Wave 4 burns down direct `SqliteConnection`/`Dapper` usage across the 14 Admin files currently outside `Persistence/`.
+- **Web (`apps/web`):** PocketBase access and generated DTO types are sealed behind `lib/repositories/` + Anti-Corruption Layer mappers (`seams-architecture.md` §3–4).

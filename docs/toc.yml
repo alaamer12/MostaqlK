@@ -10,6 +10,14 @@
   items:
     - name: Architecture Pillars
       href: architecture/index.md
+    - name: Accessibility Architecture
+      href: architecture/accessibility-architecture.md
+    - name: Cross-Platform Architecture
+      href: architecture/cross-platform-architecture.md
+    - name: Seams & Boundaries Architecture
+      href: architecture/seams-architecture.md
+    - name: Gates & Enforcement Architecture
+      href: architecture/gates-architecture.md
     - name: Ownership Contracts
       href: contract/index.md
     - name: Testing Architecture
@@ -64,6 +72,8 @@
       href: decisions/adr/admin/ADR-0019-export-availability-during-rebuild.md
     - name: ADR-0020 Mobile Pages Lead With Data
       href: decisions/adr/maui/ADR-0020-mobile-data-first-composition.md
+    - name: Desktop & Mobile MAUI Host Split
+      href: decisions/desktop-mobile-host-split.md
 - name: Deployment
   items:
     - name: Running the Admin on Railway

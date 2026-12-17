@@ -11,6 +11,7 @@
 | Record | Scope |
 |---|---|
 | [`repository-topology.md`](repository-topology.md) | **Active 5-tier Topology ADR:** binary tier placement, `.csproj` DAG, `IAuthorityBus` seam, `TopologyBoundaryGate` |
+| [`desktop-mobile-host-split.md`](desktop-mobile-host-split.md) | **Accepted Host-Split ADR (Wave 2):** splits `apps/maui` into `apps/desktop`, `apps/mobile`, and `packages/MostaqlK.Maui.Shared` with Mobile channel isolation |
 | [`engine-package-relocation.md`](engine-package-relocation.md) | Historical Engine extraction superseded by the 5-tier topology |
 | [`full-typing-tiers-adoption.md`](full-typing-tiers-adoption.md) | Three-tier `/typing` (`Primitives`, `Brands`, `Shapes`) adoption across `.NET 10` tiers |
 | [`language-tree-and-type-hardening.md`](language-tree-and-type-hardening.md) | OCP `Core/Languages/` dictionary tree & type hardening decisions |

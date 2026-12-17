@@ -260,3 +260,11 @@ never share mutable instances.
   50+ `UtcTimestamp.Now()` call sites (large diff, defer?).
 - **D6 — E2E visual baselines**: keep pixel-parity lane as-is (works) —
   confirm budget (currently unbounded runtime?).
+
+---
+
+## 12. Cross-Pillar Reconciliation
+
+- **Seams ([`../seams-architecture.md`](../seams-architecture.md)):** Every external vendor or native SDK seam (`ITokenMint`, `ISecretProtector`, `IAuthorityBus`, `ISourceModule`, Web `lib/repositories/`) acts as the sanctioned determinism point for `MostaqlK.TestSupport` fakes and contract tests (`G4`).
+- **Cross-Platform ([`../cross-platform-architecture.md`](../cross-platform-architecture.md)):** Host-specific UI and OS integration tests (`apps/desktop` vs. `apps/mobile` once split in Wave 2) run in platform-scoped lanes without forcing Windows-only harnesses onto mobile targets.
+- **Gates ([`../gates-architecture.md`](../gates-architecture.md)):** `testing-architecture.md` owns test ring design, fixtures, and conformance invariants; `gates-architecture.md` owns execution tiers (`T0`–`T4`), latency budgets, fail-closed CI policy, and the master gate register.
