@@ -98,4 +98,10 @@
 		<None Include="Resources\Images\**;Resources\Fonts\**;Resources\Raw\**" />
 	</ItemGroup>
 
+	<!-- Resources\Images are MAUI images consumed via MauiImage/MauiIcon; the Android SDK's
+	     default Resources\* glob would otherwise stage them as res/images/*, which aapt2 rejects. -->
+	<ItemGroup>
+		<AndroidResource Remove="Resources\Images\**" />
+	</ItemGroup>
+
 </Project>

@@ -13,7 +13,7 @@
        Shell.TabBarTitleColor="{DynamicResource Brand}"
        Shell.TabBarUnselectedColor="{DynamicResource TextMuted}">
 
-	<TabBar FlowDirection="RightToLeft">
+	<TabBar>
 		<ShellContent Title="المشاريع"
 		              ContentTemplate="{DataTemplate projectViews:MainWindowPage}"
 		              Route="MainWindowPage" />

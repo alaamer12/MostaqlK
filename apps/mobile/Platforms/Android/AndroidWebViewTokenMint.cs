@@ -61,7 +61,7 @@ public sealed class AndroidWebViewTokenMint : ITokenMint
         {
             try
             {
-                completion.TrySetResult(await MintOnMainThreadAsync(url.Value, cookieName.Value, userAgent.Value, cancellationToken));
+                completion.TrySetResult(await MintOnMainThreadAsync(url.Primitive.Value, cookieName.Primitive.Value, userAgent.Value, cancellationToken));
             }
             catch (Exception ex)
             {

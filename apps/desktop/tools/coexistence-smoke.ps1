@@ -143,6 +143,29 @@ function Restore-ChannelShortcuts {
     }
 }
 
+if (-not $SkipPublish) {
+    # Per-project restore, same shape as scripts/release-windows.ps1 and
+    # tools/quality-gate.ps1: a single `dotnet publish -p:TargetFrameworks=<tfm>` leaks
+    # that global into the shared tier libraries' restore graph (NU1102/NETSDK1005/1047/1094).
+    $desktopCsproj = Join-Path $repo "apps\desktop\MostaqlK.Desktop.csproj"
+    $mauiSharedCsproj = Join-Path $repo "packages\MostaqlK.Maui.Shared\MostaqlK.Maui.Shared.csproj"
+    dotnet restore $mauiSharedCsproj --no-dependencies -p:TargetFrameworks=$target
+    if ($LASTEXITCODE -ne 0) { throw "dotnet restore failed for MostaqlK.Maui.Shared (exit $LASTEXITCODE)" }
+    dotnet restore $desktopCsproj --no-dependencies -r win-x64 -p:TargetFrameworks=$target
+    if ($LASTEXITCODE -ne 0) { throw "dotnet restore failed for MostaqlK.Desktop (exit $LASTEXITCODE)" }
+    foreach ($proj in @(
+        "packages\MostaqlK.Types\MostaqlK.Types.csproj",
+        "packages\MostaqlK.Foundation\MostaqlK.Foundation.csproj",
+        "capabilities\MostaqlK.Capabilities\MostaqlK.Capabilities.csproj",
+        "runtime\MostaqlK.Runtime\MostaqlK.Runtime.csproj",
+        "sources\MostaqlK.Sources.Mostaql\MostaqlK.Sources.Mostaql.csproj",
+        "sources\MostaqlK.Sources.Nafezly\MostaqlK.Sources.Nafezly.csproj"
+    )) {
+        dotnet restore (Join-Path $repo $proj)
+        if ($LASTEXITCODE -ne 0) { throw "dotnet restore failed for $proj (exit $LASTEXITCODE)" }
+    }
+}
+
 try {
     foreach ($ch in @("stable", "canary")) {
         $out = Join-Path $smokeDir $ch
@@ -157,10 +180,10 @@ try {
         # failures on the publish SHAPE (framework-dependent vs self-contained). That was wrong:
         # every published layout died because the build's locale-pruning target deleted WinUI's
         # `en-US\Microsoft.ui.xaml.dll.mui`; the target is gone and the check below keeps it gone.
-        dotnet publish (Join-Path $repo "apps\desktop\MostaqlK.Desktop.csproj") -f $target -c $Configuration -r win-x64 `
+        dotnet publish $desktopCsproj -f $target -c $Configuration -r win-x64 `
             "-p:TargetFrameworks=$target" "-p:Channel=$ch" `
             "-p:PublishSingleFile=false" "-p:SelfContained=true" "-p:SatelliteResourceLanguages=ar" `
-            -o $out --nologo -v q
+            --no-restore -o $out --nologo -v q
         if ($LASTEXITCODE -ne 0) { throw "publish $ch failed" }
 
         # WinUI's Microsoft.ui.xaml.dll resolves its own strings from

@@ -19,7 +19,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
-- Deprecated the Windows portable single-file release (`-Type Portable` removed from `release-windows.ps1` and `deploy.ps1`): the apphost extracts native assets to `%TEMP%\.net\` before managed code runs and OS temp maintenance evicts that tree, producing hours-in `0xC0000005` crashes in `Microsoft.UI.Xaml.dll` (see `docs/postmortems/windows-single-file-temp-eviction-and-native-crash-handling.md`). GitHub releases now ship `MostaqlK-<tag>-windows-x64.zip` containing the full directory publish layout; `BundleExtractionGuard` and the bundle-cache paths remain in the binary as an inert safety net.
+- Deprecated the Windows portable single-file release (`-Type Portable` removed from `release-windows.ps1` and `deploy.ps1`): the apphost extracts native assets to `%TEMP%\.net\` before managed code runs and OS temp maintenance evicts that tree, producing hours-in `0xC0000005` crashes in `Microsoft.UI.Xaml.dll` (see `docs/postmortems/windows-single-file-temp-eviction-and-native-crash-handling.md`). Releases now ship `MostaqlK-<tag>-windows-x64.zip` containing a launcher-shim layout — `MostaqlK.exe` (native stub in `apps/desktop/launcher/`) at the root forwarding to the full payload under `app\` — because the flat publish tree cannot itself be split into subfolders. `BundleExtractionGuard` and the bundle-cache paths remain in the binary as an inert safety net.
 
 ### Added (dev122)
 

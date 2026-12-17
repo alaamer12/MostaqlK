@@ -59,7 +59,9 @@ if (Test-Path $toolsDir) {
 
 if ($Platform -eq "Android" -or $Platform -eq "Both") {
     Write-Host "Publishing for Android ($Channel)..." -ForegroundColor Cyan
-    dotnet publish $csprojPath -f net10.0-android -c Release -p:TargetFrameworks=net10.0-android -p:Channel=$Channel
+    # No -p:TargetFrameworks= and no -r: the RID-less publish restores the full graph
+    # cleanly; the override leaks into shared tier restores (NETSDK1005).
+    dotnet publish $csprojPath -f net10.0-android -c Release -p:Channel=$Channel
     if ($LASTEXITCODE -ne 0) {
         Write-Host "Android Release failed!" -ForegroundColor Red
         if ($Platform -ne "Both") { exit $LASTEXITCODE }
@@ -69,7 +71,7 @@ if ($Platform -eq "Android" -or $Platform -eq "Both") {
 if ($Platform -eq "iOS" -or $Platform -eq "Both") {
     Write-Host "Publishing for iOS ($Channel)..." -ForegroundColor Cyan
     # Note: iOS publish requires a Mac or a connected Mac for signing
-    dotnet publish $csprojPath -f net10.0-ios -c Release -p:TargetFrameworks=net10.0-ios -p:Channel=$Channel
+    dotnet publish $csprojPath -f net10.0-ios -c Release -p:Channel=$Channel
     if ($LASTEXITCODE -ne 0) {
         Write-Host "iOS Release failed!" -ForegroundColor Red
         if ($Platform -ne "Both") { exit $LASTEXITCODE }

@@ -117,7 +117,7 @@ if ($LASTEXITCODE -ne 0) {
 # 4. Locate and Verify Publish Layout
 $target = "net10.0-windows10.0.19041.0"
 $rid = "win-$Arch"
-$publishDir = Join-Path $repoRoot "bin\Release\$target\$rid\publish"
+$publishDir = Join-Path $repoRoot "apps\desktop\bin\Release\$target\$rid\publish"
 $sourceExe = Join-Path $publishDir "MostaqlK.exe"
 
 if (-not (Test-Path $sourceExe)) {

@@ -352,7 +352,9 @@ if ($Build) {
 
 if ($Android) {
     Invoke-Step "build android" {
-        $androidArgs = @("build", "apps/mobile/MostaqlK.Mobile.csproj", "-f", "net10.0-android", "-c", "Debug", "-p:TargetFrameworks=net10.0-android", "--nologo", "-v", "q")
+        # No -p:TargetFrameworks=: the global leaks into the shared tier libraries'
+        # implicit restore and breaks them (NETSDK1005); -f alone is sufficient here.
+        $androidArgs = @("build", "apps/mobile/MostaqlK.Mobile.csproj", "-f", "net10.0-android", "-c", "Debug", "--nologo", "-v", "q")
         if (-not [string]::IsNullOrWhiteSpace($JavaSdkDirectory)) { $androidArgs += "-p:JavaSdkDirectory=$JavaSdkDirectory" }
         dotnet @androidArgs
     }

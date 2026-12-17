@@ -22,7 +22,10 @@
 $target = "net10.0-windows10.0.19041.0"
 $projectName = "MostaqlK"
 $rid = "win-$Arch"
-$outputBase = "bin\Release\$target\$rid\publish"
+# Absolute path anchored at the project dir: `dotnet publish` resolves its default
+# output relative to the .csproj, NOT the caller's CWD — a relative $outputBase here
+# silently reorganized a stale repo-root\bin copy instead of the fresh publish.
+$outputBase = Join-Path $PSScriptRoot "..\bin\Release\$target\$rid\publish"
 $exePath = "$outputBase\$projectName.exe"
 
 Write-Host "Releasing MostaqlK for Windows ($Type mode, Arch: $Arch, RID: $rid, channel: $Channel)..." -ForegroundColor Cyan
@@ -64,20 +67,49 @@ if ($Channel -eq "stable" -and (Test-Path $toolsDir)) {
     Write-Host "Skipping reset scripts for the canary channel (they target the stable data root)." -ForegroundColor DarkGray
 }
 
+# Restore must run per-project, mirroring tools/quality-gate.ps1: a single
+# `dotnet publish -p:TargetFrameworks=<windows TFM>` leaks that global property into the
+# shared tier libraries' restore (NU1102 Mono packs / NETSDK1005 missing targets), while
+# omitting it makes graph restore apply the win-x64 RID to every TFM (NU1102 again).
+$repoRoot = Split-Path (Split-Path (Split-Path $PSScriptRoot -Parent) -Parent) -Parent
+$csprojPath = Join-Path $PSScriptRoot "..\MostaqlK.Desktop.csproj"
+$mauiSharedCsproj = Join-Path $repoRoot "packages\MostaqlK.Maui.Shared\MostaqlK.Maui.Shared.csproj"
+$tierProjects = @(
+    "packages\MostaqlK.Types\MostaqlK.Types.csproj",
+    "packages\MostaqlK.Foundation\MostaqlK.Foundation.csproj",
+    "capabilities\MostaqlK.Capabilities\MostaqlK.Capabilities.csproj",
+    "runtime\MostaqlK.Runtime\MostaqlK.Runtime.csproj",
+    "sources\MostaqlK.Sources.Mostaql\MostaqlK.Sources.Mostaql.csproj",
+    "sources\MostaqlK.Sources.Nafezly\MostaqlK.Sources.Nafezly.csproj"
+) | ForEach-Object { Join-Path $repoRoot $_ }
+
+Write-Host "Restoring Windows publish assets (per-project)..." -ForegroundColor Cyan
+dotnet restore $mauiSharedCsproj --no-dependencies -p:TargetFrameworks=$target
+if ($LASTEXITCODE -ne 0) { Write-Error "dotnet restore failed for MostaqlK.Maui.Shared (exit $LASTEXITCODE)"; exit $LASTEXITCODE }
+dotnet restore $csprojPath --no-dependencies -r $rid -p:TargetFrameworks=$target -p:PublishReadyToRun=true
+if ($LASTEXITCODE -ne 0) { Write-Error "dotnet restore failed for $csprojPath (exit $LASTEXITCODE)"; exit $LASTEXITCODE }
+# Referenced projects strip RID/R2R/single-file globals via GlobalPropertiesToRemove in
+# MostaqlK.Desktop.csproj, so the tier libraries restore plainly (NETSDK1005/1047/1094).
+foreach ($proj in $tierProjects) {
+    dotnet restore $proj
+    if ($LASTEXITCODE -ne 0) { Write-Error "dotnet restore failed for $proj (exit $LASTEXITCODE)"; exit $LASTEXITCODE }
+}
+
+Write-Host "Configuring for normal directory export..." -ForegroundColor Cyan
 $publishArgs = @(
-    "publish", "MostaqlK.Desktop.csproj",
+    "publish", $csprojPath,
     "-f", $target,
     "-c", "Release",
     "-r", $rid,
+    "-o", $outputBase,
+    "--no-restore",
     "-p:TargetFrameworks=$target",
     "-p:Channel=$Channel",
     "-p:PublishReadyToRun=true",
+    "-p:PublishSingleFile=false",
+    "-p:SelfContained=true",
     "-p:SatelliteResourceLanguages=ar"
 )
-
-Write-Host "Configuring for normal directory export..." -ForegroundColor Cyan
-$publishArgs += "-p:PublishSingleFile=false"
-$publishArgs += "-p:SelfContained=true"
 
 dotnet @publishArgs
 
@@ -95,6 +127,23 @@ if ($LASTEXITCODE -eq 0) {
         Write-Host "Release failed: publish layout is missing the WinUI MUI fallback: $winUiMui" -ForegroundColor Red
         exit 1
     }
+
+    # Portable-layout shim: the flat publish tree cannot be reorganized into subfolders
+    # (apphost/WinRT/.mui all resolve relative to the exe dir), so the release ships
+    # MostaqlK.exe (tiny launcher) at the root + the full payload under app\.
+    # See apps/desktop/launcher/ and docs/steering/tech/desktop/desktop-runtime.md §1.
+    Write-Host "Applying launcher layout (MostaqlK.exe + app\ payload)..." -ForegroundColor Cyan
+    & (Join-Path $PSScriptRoot "..\launcher\build-launcher.ps1")
+    if ($LASTEXITCODE -ne 0) {
+        Write-Error "Launcher build failed with exit code $LASTEXITCODE."
+        exit $LASTEXITCODE
+    }
+
+    $appDir = Join-Path $outputBase "app"
+    New-Item -ItemType Directory -Path $appDir -Force | Out-Null
+    Get-ChildItem -Path $outputBase -Force | Where-Object { $_.Name -ne "app" } |
+        Move-Item -Destination $appDir -Force
+    Copy-Item -Path (Join-Path $PSScriptRoot "..\launcher\bin\MostaqlK.exe") -Destination $exePath -Force
 
     Write-Host "Release successful!" -ForegroundColor Green
     Write-Host "Output located at: $outputBase" -ForegroundColor Gray
