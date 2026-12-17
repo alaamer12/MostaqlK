@@ -69,6 +69,10 @@
 		<SupportedOSPlatformVersion Condition="$([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)')) == 'windows'">10.0.17763.0</SupportedOSPlatformVersion>
 		<TargetPlatformMinVersion Condition="$([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)')) == 'windows'">10.0.17763.0</TargetPlatformMinVersion>
 		<EnableDefaultWinUICustomMain Condition="$([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)')) == 'windows'">false</EnableDefaultWinUICustomMain>
+		<!-- Win32 exe icon (Task Manager / Explorer / taskbar for the unpackaged app): without
+		     this the apphost stamps the .NET default icon. MauiIcon only feeds the packaged
+		     asset pipeline, which WindowsPackageType=None never uses. -->
+		<ApplicationIcon Condition="$([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)')) == 'windows'">Resources\Images\app.ico</ApplicationIcon>
 		<DefineConstants Condition="$([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)')) == 'windows'">$(DefineConstants);DISABLE_XAML_GENERATED_MAIN</DefineConstants>
 		<DefaultItemExcludes>$(DefaultItemExcludes);apps\**</DefaultItemExcludes>
 	</PropertyGroup>
