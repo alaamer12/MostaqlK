@@ -1,4 +1,5 @@
 using System;
+using MostaqlK.Types.Brands;
 using MostaqlK.Types.Primitives;
 
 namespace MostaqlK.Core.Platform;
@@ -37,8 +38,20 @@ public static class CurrentPlatform
         }
     }
 
+    /// <summary>The executable host surface derived from <see cref="Current"/>.</summary>
+    public static AppSurface Surface => Current switch
+    {
+        AppPlatform.Windows or AppPlatform.MacCatalyst => AppSurface.Desktop,
+        AppPlatform.Android or AppPlatform.iOS => AppSurface.Mobile,
+        AppPlatform.Headless => AppSurface.Admin,
+        _ => AppSurface.Admin,
+    };
+
     /// <summary>True when running on the Windows desktop target.</summary>
     public static PlainBool IsWindows => PlainBool.From(Current == AppPlatform.Windows);
+
+    /// <summary>True when running on a desktop target (Windows or MacCatalyst).</summary>
+    public static PlainBool IsDesktop => PlainBool.From(Current is AppPlatform.Windows or AppPlatform.MacCatalyst);
 
     /// <summary>True when running on a touch/mobile target (Android or iOS).</summary>
     public static PlainBool IsMobile => PlainBool.From(Current is AppPlatform.Android or AppPlatform.iOS);

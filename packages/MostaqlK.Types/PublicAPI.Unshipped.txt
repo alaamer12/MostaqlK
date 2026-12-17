@@ -22,6 +22,14 @@ MostaqlK.Types.Brands.AppRoutePath.Primitive.get -> MostaqlK.Types.Primitives.No
 MostaqlK.Types.Brands.AppRoutePath.ToWire() -> MostaqlK.Types.Primitives.NonEmptyString
 MostaqlK.Types.Brands.AppRoutePathJsonConverter
 MostaqlK.Types.Brands.AppRoutePathJsonConverter.AppRoutePathJsonConverter() -> void
+MostaqlK.Types.Brands.AppSurface
+MostaqlK.Types.Brands.AppSurface.Admin = 2 -> MostaqlK.Types.Brands.AppSurface
+MostaqlK.Types.Brands.AppSurface.Desktop = 0 -> MostaqlK.Types.Brands.AppSurface
+MostaqlK.Types.Brands.AppSurface.Mobile = 1 -> MostaqlK.Types.Brands.AppSurface
+MostaqlK.Types.Brands.AppSurface.Web = 3 -> MostaqlK.Types.Brands.AppSurface
+MostaqlK.Types.Brands.AppSurfaceExtensions
+MostaqlK.Types.Brands.AppSurfaceJsonConverter
+MostaqlK.Types.Brands.AppSurfaceJsonConverter.AppSurfaceJsonConverter() -> void
 MostaqlK.Types.Brands.AssetId
 MostaqlK.Types.Brands.AssetId.AssetId() -> void
 MostaqlK.Types.Brands.AssetId.Equals(MostaqlK.Types.Brands.AssetId other) -> bool
@@ -835,6 +843,9 @@ static MostaqlK.Types.Brands.AppRoutePath.From(MostaqlK.Types.Primitives.PlainSt
 static MostaqlK.Types.Brands.AppRoutePath.operator !=(MostaqlK.Types.Brands.AppRoutePath left, MostaqlK.Types.Brands.AppRoutePath right) -> bool
 static MostaqlK.Types.Brands.AppRoutePath.operator ==(MostaqlK.Types.Brands.AppRoutePath left, MostaqlK.Types.Brands.AppRoutePath right) -> bool
 static MostaqlK.Types.Brands.AppRoutePath.TryFrom(MostaqlK.Types.Primitives.PlainString input, out MostaqlK.Types.Brands.AppRoutePath path) -> bool
+static MostaqlK.Types.Brands.AppSurfaceExtensions.ParseOrDefault(MostaqlK.Types.Primitives.PlainString raw, MostaqlK.Types.Brands.AppSurface fallback = MostaqlK.Types.Brands.AppSurface.Desktop) -> MostaqlK.Types.Brands.AppSurface
+static MostaqlK.Types.Brands.AppSurfaceExtensions.ToWire(this MostaqlK.Types.Brands.AppSurface surface) -> MostaqlK.Types.Primitives.LowercaseString
+static MostaqlK.Types.Brands.AppSurfaceExtensions.TryParse(MostaqlK.Types.Primitives.PlainString raw, out MostaqlK.Types.Brands.AppSurface surface) -> bool
 static MostaqlK.Types.Brands.AssetId.From(MostaqlK.Types.Primitives.PlainLong input) -> MostaqlK.Types.Brands.AssetId
 static MostaqlK.Types.Brands.AssetId.operator !=(MostaqlK.Types.Brands.AssetId left, MostaqlK.Types.Brands.AssetId right) -> bool
 static MostaqlK.Types.Brands.AssetId.operator ==(MostaqlK.Types.Brands.AssetId left, MostaqlK.Types.Brands.AssetId right) -> bool

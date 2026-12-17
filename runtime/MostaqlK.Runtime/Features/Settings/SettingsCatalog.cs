@@ -1,4 +1,5 @@
 using MostaqlK.Core.Layers;
+using MostaqlK.Core.Platform;
 using MostaqlK.Core.Sources;
 using MostaqlK.Types.Brands;
 using MostaqlK.Types.Primitives;
@@ -23,9 +24,11 @@ public static partial class SettingsCatalog
     public static ComposedSettings Compose(
         ISourceDescriptor source,
         IReadOnlyList<ISourceSettingsContribution> contributions,
-        IReadOnlyList<SettingsDescriptor>? baseLayer = null)
+        IReadOnlyList<SettingsDescriptor>? baseLayer = null,
+        AppSurface? surface = null)
     {
-        var ctx = LayerContext.For(source.Id);
+        AppSurface? activeSurface = surface ?? (CurrentPlatform.Current == AppPlatform.Headless ? null : CurrentPlatform.Surface);
+        var ctx = LayerContext.For(source.Id, surfaceOverride: activeSurface);
         var rows = new Dictionary<SettingKey, List<LayerRegistration<SettingsDescriptor>>>();
 
         void Register(LayerKey key, SettingsDescriptor d)
@@ -100,6 +103,13 @@ public static partial class SettingsCatalog
                 }
 
                 descriptor = reg.Value.ApplyTo(descriptor);
+            }
+
+            if (descriptor.OnlyForSurface is { } requiredSurface
+                && activeSurface is { } currentSurface
+                && requiredSurface != currentSurface)
+            {
+                continue;
             }
 
             if (descriptor.Visible.Value && EvaluateFlag(descriptor.VisibilityFlag, source).Value)

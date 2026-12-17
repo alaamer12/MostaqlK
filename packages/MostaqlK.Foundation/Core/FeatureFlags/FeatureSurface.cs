@@ -7,5 +7,6 @@ public enum FeatureSurface
 {
     MauiDesktop,
     MauiAndroid,
-    AdminWeb
+    AdminWeb,
+    MauiIos
 }

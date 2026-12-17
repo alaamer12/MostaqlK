@@ -1,4 +1,5 @@
 using System;
+using MostaqlK.Types.Primitives;
 
 namespace MostaqlK.Core.Platform;
 
@@ -59,4 +60,81 @@ public static class PlatformCapability<T>
     /// <c>Resolve(windows: windows)</c> with every other platform explicitly resolving to <see langword="null"/>.
     /// </summary>
     public static T? WindowsOnly(Func<T> windows) => Resolve(windows: windows);
+
+    /// <summary>
+    /// Convenience overload for capabilities supported on desktop hosts
+    /// (<see cref="AppPlatform.Windows"/> and <see cref="AppPlatform.MacCatalyst"/>).
+    /// </summary>
+    public static T? DesktopOnly(Func<T> desktop)
+    {
+        ArgumentNullException.ThrowIfNull(desktop);
+        return Resolve(windows: desktop, macCatalyst: desktop);
+    }
+
+    /// <summary>
+    /// Convenience overload for capabilities supported on mobile hosts
+    /// (<see cref="AppPlatform.Android"/> and <see cref="AppPlatform.iOS"/>).
+    /// </summary>
+    public static T? MobileOnly(Func<T> mobile)
+    {
+        ArgumentNullException.ThrowIfNull(mobile);
+        return Resolve(android: mobile, ios: mobile);
+    }
+
+    /// <summary>
+    /// Convenience overload for capabilities shared across Apple targets
+    /// (<see cref="AppPlatform.iOS"/> and <see cref="AppPlatform.MacCatalyst"/>).
+    /// </summary>
+    public static T? AppleOnly(Func<T> apple)
+    {
+        ArgumentNullException.ThrowIfNull(apple);
+        return Resolve(ios: apple, macCatalyst: apple);
+    }
+
+    /// <summary>
+    /// Convenience overload for capabilities supported on all interactive client hosts
+    /// (<see cref="AppPlatform.Windows"/>, <see cref="AppPlatform.Android"/>,
+    /// <see cref="AppPlatform.iOS"/>, and <see cref="AppPlatform.MacCatalyst"/>), excluding <see cref="AppPlatform.Headless"/>.
+    /// </summary>
+    public static T? ClientOnly(Func<T> client)
+    {
+        ArgumentNullException.ThrowIfNull(client);
+        return Resolve(windows: client, android: client, ios: client, macCatalyst: client);
+    }
+
+    /// <summary>
+    /// Resolves the capability for <see cref="CurrentPlatform.Current"/> as an explicit
+    /// <see cref="CapabilityToken{T}"/>, carrying either the resolved instance or a non-blank
+    /// <paramref name="unsupportedReason"/> (defaulting to a platform-specific diagnostic message).
+    /// </summary>
+    public static CapabilityToken<T> ResolveToken(
+        Func<T>? windows = null,
+        Func<T>? android = null,
+        Func<T>? ios = null,
+        Func<T>? macCatalyst = null,
+        Func<T>? headless = null,
+        NonEmptyString? unsupportedReason = null)
+    {
+        if (unsupportedReason is { } providedReason && string.IsNullOrWhiteSpace(providedReason.Value))
+        {
+            throw new ArgumentException("Unsupported reason must be non-blank.", nameof(unsupportedReason));
+        }
+
+        T? resolved = Resolve(
+            windows: windows,
+            android: android,
+            ios: ios,
+            macCatalyst: macCatalyst,
+            headless: headless);
+
+        if (resolved is not null)
+        {
+            return CapabilityToken<T>.Available(resolved);
+        }
+
+        NonEmptyString effectiveReason = unsupportedReason
+            ?? NonEmptyString.From(PlainString.From($"{typeof(T).Name} is not supported on {CurrentPlatform.Current}."));
+
+        return CapabilityToken<T>.Unavailable(effectiveReason);
+    }
 }

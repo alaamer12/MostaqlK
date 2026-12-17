@@ -1,0 +1,194 @@
+using MostaqlK.Core.FeatureFlags;
+using MostaqlK.Core.Sources;
+using MostaqlK.Types.Brands;
+using MostaqlK.Types.Primitives;
+
+namespace MostaqlK.Core.Capabilities;
+
+/// <summary>
+/// Combined structural (<c>/fc</c>) and runtime flag (<c>/ff</c>) availability status for a capability.
+/// </summary>
+public enum FeatureAvailabilityStatus
+{
+    /// <summary>All selected sources support the capability and any associated feature flag is enabled.</summary>
+    Available,
+
+    /// <summary>Some selected sources support the capability while others do not, and any associated flag is enabled.</summary>
+    Partial,
+
+    /// <summary>No selected source supports the capability (or no sources are selected).</summary>
+    UnavailableBySource,
+
+    /// <summary>The capability is turned off by an operational <c>/ff</c> feature flag.</summary>
+    DisabledByFlag,
+}
+
+/// <summary>
+/// Unified capability availability verdict combining source capability coverage and feature-flag state.
+/// </summary>
+/// <param name="CapabilityId">Evaluated capability identifier.</param>
+/// <param name="Status">Effective availability status.</param>
+/// <param name="GateFlag">Optional <see cref="FeatureFlagKey"/> guarding the capability, if supplied.</param>
+/// <param name="Reason">Optional user-facing explanation when coverage is partial, unsupported, or flag-disabled.</param>
+public sealed record FeatureAvailability(
+    CapabilityId CapabilityId,
+    FeatureAvailabilityStatus Status,
+    FeatureFlagKey? GateFlag,
+    NonEmptyString? Reason)
+{
+    /// <summary>
+    /// Returns <see cref="PlainBool.True"/> when <see cref="Status"/> is
+    /// <see cref="FeatureAvailabilityStatus.Available"/> or <see cref="FeatureAvailabilityStatus.Partial"/>.
+    /// </summary>
+    public PlainBool IsUsable =>
+        PlainBool.From(Status is FeatureAvailabilityStatus.Available or FeatureAvailabilityStatus.Partial);
+
+    /// <summary>
+    /// Exhaustively dispatches on <see cref="Status"/> to produce a <typeparamref name="TResult"/>.
+    /// </summary>
+    public TResult Match<TResult>(
+        Func<TResult> available,
+        Func<NonEmptyString?, TResult> partial,
+        Func<NonEmptyString?, TResult> unavailableBySource,
+        Func<FeatureFlagKey?, TResult> disabledByFlag)
+    {
+        ArgumentNullException.ThrowIfNull(available);
+        ArgumentNullException.ThrowIfNull(partial);
+        ArgumentNullException.ThrowIfNull(unavailableBySource);
+        ArgumentNullException.ThrowIfNull(disabledByFlag);
+
+        return Status switch
+        {
+            FeatureAvailabilityStatus.Available => available(),
+            FeatureAvailabilityStatus.Partial => partial(Reason),
+            FeatureAvailabilityStatus.UnavailableBySource => unavailableBySource(Reason),
+            FeatureAvailabilityStatus.DisabledByFlag => disabledByFlag(GateFlag),
+            _ => throw new ArgumentOutOfRangeException(nameof(Status), Status, "Unknown feature availability status."),
+        };
+    }
+}
+
+/// <summary>
+/// Shorthand entry point composing structural <c>/fc</c> capability evaluation with optional
+/// <c>/ff</c> runtime flag gating at a single chokepoint.
+/// </summary>
+public static class FeatureAccess
+{
+    private static readonly NonEmptyString NoSourcesSelectedReason =
+        NonEmptyString.From(PlainString.From("No sources are selected to evaluate this capability."));
+
+    /// <summary>
+    /// Evaluates <paramref name="capabilityId"/> across <paramref name="selectedSources"/>,
+    /// applying optional <paramref name="gateFlag"/> gating through <paramref name="featureFlags"/>.
+    /// </summary>
+    public static FeatureAvailability Check(
+        IReadOnlyList<ISourceDescriptor> selectedSources,
+        IReadOnlyList<ISourceDescriptor> allSources,
+        CapabilityId capabilityId,
+        FeatureFlagKey? gateFlag = null,
+        IFeatureFlagEvaluator? featureFlags = null)
+    {
+        ArgumentNullException.ThrowIfNull(selectedSources);
+        ArgumentNullException.ThrowIfNull(allSources);
+
+        if (capabilityId == default)
+        {
+            throw new ArgumentException("CapabilityId must be initialized.", nameof(capabilityId));
+        }
+
+        if (gateFlag is { } rawFlag && rawFlag == default)
+        {
+            throw new ArgumentException("FeatureFlagKey must be initialized.", nameof(gateFlag));
+        }
+
+        if (gateFlag is { } flag && featureFlags is not null)
+        {
+            CapabilityEvaluation gatedEvaluation = CapabilityEvaluator.EvaluateWithFlag(
+                selectedSources,
+                capabilityId,
+                allSources,
+                featureFlags,
+                flag,
+                featureFlags.Surface);
+
+            if (gatedEvaluation.CoverageMode == CapabilityCoverageMode.Unavailable
+                && !featureFlags.IsEnabled(flag).Value)
+            {
+                return new FeatureAvailability(
+                    capabilityId,
+                    FeatureAvailabilityStatus.DisabledByFlag,
+                    flag,
+                    NonEmptyString.From(PlainString.From($"Disabled by feature flag '{flag}'.")));
+            }
+
+            return MapEvaluation(capabilityId, gatedEvaluation, flag);
+        }
+
+        CapabilityEvaluation evaluation = CapabilityEvaluator.Evaluate(
+            selectedSources,
+            capabilityId,
+            allSources);
+
+        return MapEvaluation(capabilityId, evaluation, gateFlag);
+    }
+
+    /// <summary>
+    /// Convenience overload evaluating <paramref name="capabilityId"/> for a single <paramref name="source"/>,
+    /// applying optional <paramref name="gateFlag"/> gating through <paramref name="featureFlags"/>.
+    /// </summary>
+    public static FeatureAvailability Check(
+        ISourceDescriptor source,
+        CapabilityId capabilityId,
+        FeatureFlagKey? gateFlag = null,
+        IFeatureFlagEvaluator? featureFlags = null)
+    {
+        ArgumentNullException.ThrowIfNull(source);
+        return Check([source], [source], capabilityId, gateFlag, featureFlags);
+    }
+
+    private static FeatureAvailability MapEvaluation(
+        CapabilityId capabilityId,
+        CapabilityEvaluation evaluation,
+        FeatureFlagKey? gateFlag) =>
+        evaluation.CoverageMode switch
+        {
+            CapabilityCoverageMode.Full => new FeatureAvailability(
+                capabilityId,
+                FeatureAvailabilityStatus.Available,
+                gateFlag,
+                Reason: null),
+            CapabilityCoverageMode.Partial => new FeatureAvailability(
+                capabilityId,
+                FeatureAvailabilityStatus.Partial,
+                gateFlag,
+                BuildUnsupportedReason(evaluation.UnsupportedSources)),
+            CapabilityCoverageMode.Unavailable => new FeatureAvailability(
+                capabilityId,
+                FeatureAvailabilityStatus.UnavailableBySource,
+                gateFlag,
+                BuildUnsupportedReason(evaluation.UnsupportedSources)),
+            _ => throw new ArgumentOutOfRangeException(
+                nameof(evaluation),
+                evaluation.CoverageMode,
+                "Unknown capability coverage mode."),
+        };
+
+    private static NonEmptyString BuildUnsupportedReason(
+        IReadOnlyList<UnsupportedCapabilitySource> unsupportedSources)
+    {
+        if (unsupportedSources.Count == 0)
+        {
+            return NoSourcesSelectedReason;
+        }
+
+        if (unsupportedSources.Count == 1)
+        {
+            return unsupportedSources[0].Reason;
+        }
+
+        string combined = string.Join(
+            "; ",
+            unsupportedSources.Select(static unsupported => $"{unsupported.Source.DisplayNameLatin}: {unsupported.Reason}"));
+        return NonEmptyString.From(PlainString.From(combined));
+    }
+}

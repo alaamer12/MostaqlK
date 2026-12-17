@@ -1,4 +1,5 @@
 using System.Collections.Immutable;
+using MostaqlK.Types.Brands;
 using MostaqlK.Types.Primitives;
 
 namespace MostaqlK.Core.Layers;
@@ -53,6 +54,35 @@ public sealed class LayerKey : IEquatable<LayerKey>
 
     /// <summary>Convenience: <c>LayerKey.For(LayerAxis.Source, ...)</c>.</summary>
     public static LayerKey For(LayerAxis axis, NonEmptyString value) => new(new LayerCoordinate(axis, value));
+
+    /// <summary>Shorthand for a single-surface layer key.</summary>
+    public static LayerKey ForSurface(AppSurface surface) =>
+        For(LayerAxis.Surface, NonEmptyString.From(surface.ToWire()));
+
+    /// <summary>
+    /// Shorthand builder combining any subset of <paramref name="surface"/>,
+    /// <paramref name="channel"/>, and <paramref name="source"/> into one <see cref="LayerKey"/>.
+    /// </summary>
+    public static LayerKey For(AppSurface? surface = null, LowercaseString? channel = null, SourceId? source = null)
+    {
+        var coordinates = new List<LayerCoordinate>(3);
+        if (surface is { } s)
+        {
+            coordinates.Add(new LayerCoordinate(LayerAxis.Surface, NonEmptyString.From(s.ToWire())));
+        }
+
+        if (channel is { } c)
+        {
+            coordinates.Add(new LayerCoordinate(LayerAxis.Channel, NonEmptyString.From(c)));
+        }
+
+        if (source is { } src)
+        {
+            coordinates.Add(new LayerCoordinate(LayerAxis.Source, NonEmptyString.From(src.Primitive)));
+        }
+
+        return coordinates.Count == 0 ? Base : new LayerKey([.. coordinates]);
+    }
 
     // boundary: IEquatable<LayerKey> interface-mandated signature.
     public bool Equals(LayerKey? other) =>

@@ -183,10 +183,19 @@ MostaqlK.Core.FeatureFlags.FeatureFlagEvaluator.FeatureFlagEvaluator(MostaqlK.Co
 MostaqlK.Core.FeatureFlags.FeatureFlagEvaluator.IsEnabled(MostaqlK.Types.Brands.FeatureFlagKey flagKey) -> MostaqlK.Types.Primitives.PlainBool
 MostaqlK.Core.FeatureFlags.FeatureFlagEvaluator.Surface.get -> MostaqlK.Core.FeatureFlags.FeatureSurface
 MostaqlK.Core.FeatureFlags.FeatureFlags
+MostaqlK.Core.FeatureFlags.FeatureFlagShortcuts
+MostaqlK.Core.FeatureFlags.FeatureGates
+MostaqlK.Core.FeatureFlags.FeatureGates.CanEmitParityMetrics.get -> MostaqlK.Types.Primitives.PlainBool
+MostaqlK.Core.FeatureFlags.FeatureGates.CanUseBidHistory.get -> MostaqlK.Types.Primitives.PlainBool
+MostaqlK.Core.FeatureFlags.FeatureGates.CanUsePersonalization.get -> MostaqlK.Types.Primitives.PlainBool
+MostaqlK.Core.FeatureFlags.FeatureGates.FeatureGates(MostaqlK.Core.FeatureFlags.IFeatureFlagEvaluator! evaluator) -> void
+MostaqlK.Core.FeatureFlags.FeatureGates.IsEnabled(MostaqlK.Types.Brands.FeatureFlagKey key) -> MostaqlK.Types.Primitives.PlainBool
+MostaqlK.Core.FeatureFlags.FeatureGates.Surface.get -> MostaqlK.Core.FeatureFlags.FeatureSurface
 MostaqlK.Core.FeatureFlags.FeatureSurface
 MostaqlK.Core.FeatureFlags.FeatureSurface.AdminWeb = 2 -> MostaqlK.Core.FeatureFlags.FeatureSurface
 MostaqlK.Core.FeatureFlags.FeatureSurface.MauiAndroid = 1 -> MostaqlK.Core.FeatureFlags.FeatureSurface
 MostaqlK.Core.FeatureFlags.FeatureSurface.MauiDesktop = 0 -> MostaqlK.Core.FeatureFlags.FeatureSurface
+MostaqlK.Core.FeatureFlags.FeatureSurface.MauiIos = 3 -> MostaqlK.Core.FeatureFlags.FeatureSurface
 MostaqlK.Core.FeatureFlags.IFeatureFlagEvaluator
 MostaqlK.Core.FeatureFlags.IFeatureFlagEvaluator.IsEnabled(MostaqlK.Types.Brands.FeatureFlagKey flagKey) -> MostaqlK.Types.Primitives.PlainBool
 MostaqlK.Core.FeatureFlags.IFeatureFlagEvaluator.Surface.get -> MostaqlK.Core.FeatureFlags.FeatureSurface
@@ -267,6 +276,7 @@ MostaqlK.Core.Layers.DuplicateLayerException.DuplicateLayerException(MostaqlK.Ty
 MostaqlK.Core.Layers.LayerAxis
 MostaqlK.Core.Layers.LayerAxis.Channel = 1 -> MostaqlK.Core.Layers.LayerAxis
 MostaqlK.Core.Layers.LayerAxis.Source = 0 -> MostaqlK.Core.Layers.LayerAxis
+MostaqlK.Core.Layers.LayerAxis.Surface = 2 -> MostaqlK.Core.Layers.LayerAxis
 MostaqlK.Core.Layers.LayerContext
 MostaqlK.Core.Layers.LayerCoordinate
 MostaqlK.Core.Layers.LayerCoordinate.<Clone>$() -> MostaqlK.Core.Layers.LayerCoordinate!
@@ -297,6 +307,7 @@ MostaqlK.Core.Layers.LayerRegistration<T>.Value.init -> void
 MostaqlK.Core.Layers.LayerResolver
 MostaqlK.Core.Layers.MissingBaseException
 MostaqlK.Core.Layers.MissingBaseException.MissingBaseException(MostaqlK.Types.Primitives.NonEmptyString seamId) -> void
+MostaqlK.Core.Layers.SurfaceLayer
 MostaqlK.Core.Navigation.AppRouteNames
 MostaqlK.Core.NeitherContractAttribute
 MostaqlK.Core.NeitherContractAttribute.NeitherContractAttribute() -> void
@@ -306,11 +317,23 @@ MostaqlK.Core.Platform.AppPlatform.Headless = 4 -> MostaqlK.Core.Platform.AppPla
 MostaqlK.Core.Platform.AppPlatform.iOS = 2 -> MostaqlK.Core.Platform.AppPlatform
 MostaqlK.Core.Platform.AppPlatform.MacCatalyst = 3 -> MostaqlK.Core.Platform.AppPlatform
 MostaqlK.Core.Platform.AppPlatform.Windows = 0 -> MostaqlK.Core.Platform.AppPlatform
+MostaqlK.Core.Platform.AppVersionDisplay
+MostaqlK.Core.Platform.CapabilityToken<TFeature>
+MostaqlK.Core.Platform.CapabilityToken<TFeature>.ExecuteOrFallback<TResult>(System.Func<TFeature!, TResult>! action, System.Func<TResult>! fallback) -> TResult
+MostaqlK.Core.Platform.CapabilityToken<TFeature>.ExecuteOrFallbackAsync<TResult>(System.Func<TFeature!, System.Threading.Tasks.Task<TResult>!>! action, System.Func<System.Threading.Tasks.Task<TResult>!>! fallback) -> System.Threading.Tasks.Task<TResult>!
+MostaqlK.Core.Platform.CapabilityToken<TFeature>.IsSupported.get -> MostaqlK.Types.Primitives.PlainBool
+MostaqlK.Core.Platform.CapabilityToken<TFeature>.MapOrDefault<TResult>(System.Func<TFeature!, TResult>! map, TResult defaultValue) -> TResult
+MostaqlK.Core.Platform.CapabilityToken<TFeature>.TryGet(out TFeature? feature) -> bool
+MostaqlK.Core.Platform.CapabilityToken<TFeature>.UnsupportedReason.get -> MostaqlK.Types.Primitives.NonEmptyString?
+MostaqlK.Core.Platform.CapabilityToken<TFeature>.WhenSupported(System.Action<TFeature!>! action) -> void
+MostaqlK.Core.Platform.CapabilityToken<TFeature>.WhenSupportedAsync(System.Func<TFeature!, System.Threading.Tasks.Task!>! action) -> System.Threading.Tasks.Task!
 MostaqlK.Core.Platform.ChannelIdentity
+MostaqlK.Core.Platform.ChannelSelect
 MostaqlK.Core.Platform.CurrentPlatform
 MostaqlK.Core.Platform.DeferredPreferences
 MostaqlK.Core.Platform.LogDirectoryPurger
 MostaqlK.Core.Platform.PlatformCapability<T>
+MostaqlK.Core.Platform.SurfaceSelect
 MostaqlK.Core.Primitives.CanonicalEnum
 MostaqlK.Core.Primitives.CanonicalTimestamp
 MostaqlK.Core.Primitives.DecimalRange
@@ -438,6 +461,10 @@ static MostaqlK.Core.FeatureFlags.FeatureFlags.CorePersonalization.get -> Mostaq
 static MostaqlK.Core.FeatureFlags.FeatureFlags.Defaults.get -> System.Collections.Generic.IReadOnlyDictionary<MostaqlK.Types.Brands.FeatureFlagKey, MostaqlK.Types.Primitives.PlainBool>!
 static MostaqlK.Core.FeatureFlags.FeatureFlags.ToEnvironmentVariableName(MostaqlK.Types.Brands.FeatureFlagKey flagKey) -> MostaqlK.Types.Primitives.NonEmptyString
 static MostaqlK.Core.FeatureFlags.FeatureFlags.ToSettingsKey(MostaqlK.Types.Brands.FeatureFlagKey flagKey) -> MostaqlK.Types.Brands.SettingKey
+static MostaqlK.Core.FeatureFlags.FeatureFlagShortcuts.Switch<T>(this MostaqlK.Core.FeatureFlags.IFeatureFlagEvaluator! evaluator, MostaqlK.Types.Brands.FeatureFlagKey flagKey, System.Func<T>! onEnabled, System.Func<T>! onDisabled) -> T
+static MostaqlK.Core.FeatureFlags.FeatureFlagShortcuts.ValueOrDefault<T>(this MostaqlK.Core.FeatureFlags.IFeatureFlagEvaluator! evaluator, MostaqlK.Types.Brands.FeatureFlagKey flagKey, T enabledValue, T disabledValue) -> T
+static MostaqlK.Core.FeatureFlags.FeatureFlagShortcuts.WhenEnabled(this MostaqlK.Core.FeatureFlags.IFeatureFlagEvaluator! evaluator, MostaqlK.Types.Brands.FeatureFlagKey flagKey, System.Action! action) -> void
+static MostaqlK.Core.FeatureFlags.FeatureFlagShortcuts.WhenEnabledAsync(this MostaqlK.Core.FeatureFlags.IFeatureFlagEvaluator! evaluator, MostaqlK.Types.Brands.FeatureFlagKey flagKey, System.Func<System.Threading.Tasks.Task!>! action) -> System.Threading.Tasks.Task!
 static MostaqlK.Core.Languages.BuiltInLanguagePacks.All.get -> System.Collections.Generic.IReadOnlyList<MostaqlK.Core.Languages.ILanguagePack!>!
 static MostaqlK.Core.Languages.BuiltInLanguagePacks.ArabicLanguagePack.get -> MostaqlK.Core.Languages.ILanguagePack!
 static MostaqlK.Core.Languages.BuiltInLanguagePacks.EnglishLanguagePack.get -> MostaqlK.Core.Languages.ILanguagePack!
@@ -454,13 +481,24 @@ static MostaqlK.Core.Layers.ChannelLayer.Canary.get -> MostaqlK.Types.Primitives
 static MostaqlK.Core.Layers.ChannelLayer.Stable.get -> MostaqlK.Types.Primitives.LowercaseString
 static MostaqlK.Core.Layers.LayerContext.Channel.get -> MostaqlK.Types.Primitives.LowercaseString
 static MostaqlK.Core.Layers.LayerContext.For(MostaqlK.Types.Brands.SourceId? sourceKey = null) -> System.Collections.Generic.IReadOnlyDictionary<MostaqlK.Core.Layers.LayerAxis, MostaqlK.Types.Primitives.NonEmptyString>!
+static MostaqlK.Core.Layers.LayerContext.For(MostaqlK.Types.Brands.SourceId? sourceKey, MostaqlK.Types.Brands.AppSurface? surfaceOverride) -> System.Collections.Generic.IReadOnlyDictionary<MostaqlK.Core.Layers.LayerAxis, MostaqlK.Types.Primitives.NonEmptyString>!
+static MostaqlK.Core.Layers.LayerContext.Surface.get -> MostaqlK.Types.Primitives.LowercaseString
 static MostaqlK.Core.Layers.LayerCoordinate.operator !=(MostaqlK.Core.Layers.LayerCoordinate? left, MostaqlK.Core.Layers.LayerCoordinate? right) -> bool
 static MostaqlK.Core.Layers.LayerCoordinate.operator ==(MostaqlK.Core.Layers.LayerCoordinate? left, MostaqlK.Core.Layers.LayerCoordinate? right) -> bool
+static MostaqlK.Core.Layers.LayerKey.For(MostaqlK.Types.Brands.AppSurface? surface = null, MostaqlK.Types.Primitives.LowercaseString? channel = null, MostaqlK.Types.Brands.SourceId? source = null) -> MostaqlK.Core.Layers.LayerKey!
 static MostaqlK.Core.Layers.LayerKey.For(MostaqlK.Core.Layers.LayerAxis axis, MostaqlK.Types.Primitives.NonEmptyString value) -> MostaqlK.Core.Layers.LayerKey!
+static MostaqlK.Core.Layers.LayerKey.ForSurface(MostaqlK.Types.Brands.AppSurface surface) -> MostaqlK.Core.Layers.LayerKey!
+static MostaqlK.Core.Layers.SurfaceLayer.Admin.get -> MostaqlK.Types.Primitives.LowercaseString
+static MostaqlK.Core.Layers.SurfaceLayer.Desktop.get -> MostaqlK.Types.Primitives.LowercaseString
+static MostaqlK.Core.Layers.SurfaceLayer.Mobile.get -> MostaqlK.Types.Primitives.LowercaseString
+static MostaqlK.Core.Layers.SurfaceLayer.Web.get -> MostaqlK.Types.Primitives.LowercaseString
 static MostaqlK.Core.Layers.LayerRegistration<T>.operator !=(MostaqlK.Core.Layers.LayerRegistration<T>? left, MostaqlK.Core.Layers.LayerRegistration<T>? right) -> bool
 static MostaqlK.Core.Layers.LayerRegistration<T>.operator ==(MostaqlK.Core.Layers.LayerRegistration<T>? left, MostaqlK.Core.Layers.LayerRegistration<T>? right) -> bool
 static MostaqlK.Core.Layers.LayerResolver.Resolve<T>(MostaqlK.Types.Primitives.NonEmptyString seamId, System.Collections.Generic.IReadOnlyList<MostaqlK.Core.Layers.LayerRegistration<T>!>! layers, System.Collections.Generic.IReadOnlyDictionary<MostaqlK.Core.Layers.LayerAxis, MostaqlK.Types.Primitives.NonEmptyString>! context) -> T
 static MostaqlK.Core.Layers.LayerResolver.ResolveChain<T>(MostaqlK.Types.Primitives.NonEmptyString seamId, System.Collections.Generic.IReadOnlyList<MostaqlK.Core.Layers.LayerRegistration<T>!>! layers, System.Collections.Generic.IReadOnlyDictionary<MostaqlK.Core.Layers.LayerAxis, MostaqlK.Types.Primitives.NonEmptyString>! context, MostaqlK.Types.Primitives.PlainBool? requireBase = null) -> System.Collections.Generic.IReadOnlyList<MostaqlK.Core.Layers.LayerRegistration<T>!>!
+static MostaqlK.Core.Platform.AppVersionDisplay.Format(MostaqlK.Types.Primitives.PlainString? rawVersion, MostaqlK.Types.Primitives.NonEmptyString fallbackVersion) -> MostaqlK.Types.Primitives.NonEmptyString
+static MostaqlK.Core.Platform.CapabilityToken<TFeature>.Available(TFeature! feature) -> MostaqlK.Core.Platform.CapabilityToken<TFeature!>!
+static MostaqlK.Core.Platform.CapabilityToken<TFeature>.Unavailable(MostaqlK.Types.Primitives.NonEmptyString reason) -> MostaqlK.Core.Platform.CapabilityToken<TFeature!>!
 static MostaqlK.Core.Platform.ChannelIdentity.AppInstanceKey.get -> string!
 static MostaqlK.Core.Platform.ChannelIdentity.AppName.get -> string!
 static MostaqlK.Core.Platform.ChannelIdentity.Aumid.get -> string!
@@ -473,6 +511,14 @@ static MostaqlK.Core.Platform.ChannelIdentity.TestDataRoot.get -> string?
 static MostaqlK.Core.Platform.ChannelIdentity.TrayIconTempDirectoryName.get -> string!
 static MostaqlK.Core.Platform.ChannelIdentity.WakeEventName.get -> string!
 static MostaqlK.Core.Platform.ChannelIdentity.WatchdogMutexName.get -> string!
+static MostaqlK.Core.Platform.ChannelSelect.For<T>(T stable, T canary) -> T
+static MostaqlK.Core.Platform.ChannelSelect.IsCanary.get -> MostaqlK.Types.Primitives.PlainBool
+static MostaqlK.Core.Platform.ChannelSelect.IsStable.get -> MostaqlK.Types.Primitives.PlainBool
+static MostaqlK.Core.Platform.ChannelSelect.WhenCanary(System.Action! action) -> void
+static MostaqlK.Core.Platform.ChannelSelect.WhenStable(System.Action! action) -> void
+static MostaqlK.Core.Platform.ChannelSelect.WithSuffix(MostaqlK.Types.Primitives.NonEmptyString baseId, MostaqlK.Types.Primitives.PlainBool? lowercase = null) -> MostaqlK.Types.Primitives.NonEmptyString
+static MostaqlK.Core.Platform.CurrentPlatform.IsDesktop.get -> MostaqlK.Types.Primitives.PlainBool
+static MostaqlK.Core.Platform.CurrentPlatform.Surface.get -> MostaqlK.Types.Brands.AppSurface
 static MostaqlK.Core.Platform.CurrentPlatform.Current.get -> MostaqlK.Core.Platform.AppPlatform
 static MostaqlK.Core.Platform.CurrentPlatform.Initialize(MostaqlK.Core.Platform.AppPlatform platform) -> void
 static MostaqlK.Core.Platform.CurrentPlatform.IsHeadless.get -> MostaqlK.Types.Primitives.PlainBool
@@ -491,8 +537,19 @@ static MostaqlK.Core.Platform.LogDirectoryPurger.PruneSiblingVersions(MostaqlK.T
 static MostaqlK.Core.Platform.LogDirectoryPurger.Purge(MostaqlK.Types.Brands.FilePathBrand baseLogsDir, MostaqlK.Types.Primitives.PositiveInt retentionDays, MostaqlK.Types.Brands.UtcTimestamp utcNow) -> void
 static MostaqlK.Core.Platform.LogDirectoryPurger.TryDeleteDirectorySafely(MostaqlK.Types.Brands.FilePathBrand dirPath) -> void
 static MostaqlK.Core.Platform.LogDirectoryPurger.TryDeleteFileSafely(MostaqlK.Types.Brands.FilePathBrand filePath) -> void
+static MostaqlK.Core.Platform.PlatformCapability<T>.AppleOnly(System.Func<T!>! apple) -> T?
+static MostaqlK.Core.Platform.PlatformCapability<T>.ClientOnly(System.Func<T!>! client) -> T?
+static MostaqlK.Core.Platform.PlatformCapability<T>.DesktopOnly(System.Func<T!>! desktop) -> T?
+static MostaqlK.Core.Platform.PlatformCapability<T>.MobileOnly(System.Func<T!>! mobile) -> T?
 static MostaqlK.Core.Platform.PlatformCapability<T>.Resolve(System.Func<T!>? windows = null, System.Func<T!>? android = null, System.Func<T!>? ios = null, System.Func<T!>? macCatalyst = null, System.Func<T!>? headless = null) -> T?
+static MostaqlK.Core.Platform.PlatformCapability<T>.ResolveToken(System.Func<T!>? windows = null, System.Func<T!>? android = null, System.Func<T!>? ios = null, System.Func<T!>? macCatalyst = null, System.Func<T!>? headless = null, MostaqlK.Types.Primitives.NonEmptyString? unsupportedReason = null) -> MostaqlK.Core.Platform.CapabilityToken<T!>!
 static MostaqlK.Core.Platform.PlatformCapability<T>.WindowsOnly(System.Func<T!>! windows) -> T?
+static MostaqlK.Core.Platform.SurfaceSelect.For<T>(T desktop, T mobile, T admin, T web) -> T
+static MostaqlK.Core.Platform.SurfaceSelect.ForClient<T>(T? desktop = default(T?), T? mobile = default(T?)) -> T?
+static MostaqlK.Core.Platform.SurfaceSelect.WhenAdmin(System.Action! action) -> void
+static MostaqlK.Core.Platform.SurfaceSelect.WhenDesktop(System.Action! action) -> void
+static MostaqlK.Core.Platform.SurfaceSelect.WhenMobile(System.Action! action) -> void
+static MostaqlK.Core.Platform.SurfaceSelect.WhenWeb(System.Action! action) -> void
 static MostaqlK.Core.Primitives.CanonicalEnum.ParseConfigStrict<TEnum>(MostaqlK.Types.Primitives.PlainString? raw, MostaqlK.Types.Primitives.PlainString settingName) -> TEnum
 static MostaqlK.Core.Primitives.CanonicalEnum.TryParse<TEnum>(MostaqlK.Types.Primitives.PlainString? raw, out TEnum parsed, MostaqlK.Types.Primitives.PlainBool? ignoreCase = null) -> bool
 static MostaqlK.Core.Primitives.CanonicalEnum.TryParseOrDefault<TEnum>(MostaqlK.Types.Primitives.PlainString? raw, TEnum fallback, MostaqlK.Types.Primitives.PlainBool? ignoreCase = null) -> TEnum

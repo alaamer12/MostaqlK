@@ -146,6 +146,12 @@ public sealed record SettingsDescriptor(
 
     /// <summary>Action/stat rows bind a named command instead of a stored value.</summary>
     public NonEmptyString? CommandName { get; init; }
+
+    /// <summary>
+    /// Optional host-surface restriction (e.g. <see cref="AppSurface.Desktop"/> for tray/close
+    /// rows). <see langword="null"/> means the setting applies on every host surface.
+    /// </summary>
+    public AppSurface? OnlyForSurface { get; init; }
 }
 
 /// <summary>

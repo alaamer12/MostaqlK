@@ -145,6 +145,7 @@ public static partial class SettingsCatalog
             Value = SettingsValueKind.Bool,
             DefaultLiteral = P("false"),
             AutomationId = P("Settings_StartupToggle"),
+            OnlyForSurface = AppSurface.Desktop,
         },
         new(SettingsKeys.RememberLastSource, SettingsShape.Toggle, SettingsScope.Global,
             NE("تذكر آخر منصة مفتوحة"), NE("system"), NN(80))
@@ -183,6 +184,7 @@ public static partial class SettingsCatalog
             ErrorAr = NE("اختر سلوكًا معروفًا للإغلاق."),
             DefaultLiteral = P("Ask"),
             AutomationId = P("Settings_CloseBehaviorPicker"),
+            OnlyForSurface = AppSurface.Desktop,
         },
         new(SettingsKeys.CloseBehaviorRemembered, SettingsShape.Toggle, SettingsScope.Global,
             NE("تذكر خياري"), NE("system"), NN(110))
@@ -193,6 +195,7 @@ public static partial class SettingsCatalog
             // Rendered: this is how the user UNDOES a remembered close choice without hunting for
             // the dialog's own checkbox, which only appears when nothing is remembered.
             AutomationId = P("Settings_RememberCloseBehaviorToggle"),
+            OnlyForSurface = AppSurface.Desktop,
         },
 
         // ── Band: platform (المنصة) — a property of ONE site, stored in that site's container ─

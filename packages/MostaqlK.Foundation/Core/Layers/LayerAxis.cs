@@ -14,6 +14,9 @@ public enum LayerAxis
 
     /// <summary>The release channel (stable, canary). Fixed per binary, named explicitly in every key.</summary>
     Channel,
+
+    /// <summary>The host surface family (desktop, mobile, admin, web). Isolates host-only settings/rows.</summary>
+    Surface,
 }
 
 /// <summary>Typed identifiers for <see cref="LayerAxis.Channel"/> values, so a typo is a compile error.</summary>
@@ -21,4 +24,13 @@ public static class ChannelLayer
 {
     public static LowercaseString Stable { get; } = LowercaseString.FromNormalized(PlainString.From("stable"));
     public static LowercaseString Canary { get; } = LowercaseString.FromNormalized(PlainString.From("canary"));
+}
+
+/// <summary>Typed identifiers for <see cref="LayerAxis.Surface"/> values.</summary>
+public static class SurfaceLayer
+{
+    public static LowercaseString Desktop { get; } = LowercaseString.FromNormalized(PlainString.From("desktop"));
+    public static LowercaseString Mobile { get; } = LowercaseString.FromNormalized(PlainString.From("mobile"));
+    public static LowercaseString Admin { get; } = LowercaseString.FromNormalized(PlainString.From("admin"));
+    public static LowercaseString Web { get; } = LowercaseString.FromNormalized(PlainString.From("web"));
 }
