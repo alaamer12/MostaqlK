@@ -24,7 +24,6 @@
 	</ItemGroup>
 
 	<ItemGroup>
-		<PackageReference Include="CommunityToolkit.Mvvm" />
 		<PackageReference Include="Dapper" />
 		<PackageReference Include="HtmlAgilityPack" />
 		<PackageReference Include="Microsoft.Data.Sqlite" />

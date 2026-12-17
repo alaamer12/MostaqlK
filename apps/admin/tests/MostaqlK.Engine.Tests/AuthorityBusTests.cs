@@ -1,6 +1,8 @@
 using MostaqlK.Core.Authority;
 using MostaqlK.Core.Sources;
+using MostaqlK.Infrastructure.Http;
 using MostaqlK.Runtime.Authority;
+using MostaqlK.Services;
 using MostaqlK.Sources.Mostaql;
 using MostaqlK.Sources.Nafezly;
 using MostaqlK.TestSupport.Fakes;
@@ -109,6 +111,27 @@ public sealed class AuthorityBusTests
         Assert.False(refusedDisable.Applied.Value);
         Assert.Equal(PlatformEnablement.ReasonLastEnabledPlatform, refusedDisable.ReasonKey);
         Assert.Single(signals);
+    }
+
+    [Fact]
+    public async Task CookieStore_ClearAsync_publishes_SessionCookiesInvalidated_only_when_cleared()
+    {
+        var repository = new InMemorySecretRepository();
+        var descriptor = MostaqlSource.Instance;
+        var jars = new CookieJarProvider([descriptor]);
+        var bus = new InProcessAuthorityBus();
+        var store = new CookieStore(repository, descriptor, jars, bus);
+
+        var notifications = new List<AuthorityEnvelope<SessionCookiesInvalidated>>();
+        using var subscription = bus.Subscribe<SessionCookiesInvalidated>(notifications.Add);
+
+        var save = await store.SaveFromFileContentAsync(PlainString.From("mostaql_session=secret"));
+        Assert.True(save.IsOk.Value);
+
+        var cleared = await store.ClearAsync();
+        Assert.True(cleared.IsOk.Value);
+        var envelope = Assert.Single(notifications);
+        Assert.Equal(descriptor.Id, envelope.Signal.Source);
     }
 
 }

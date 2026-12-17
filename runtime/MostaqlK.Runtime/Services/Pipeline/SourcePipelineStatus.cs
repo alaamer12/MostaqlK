@@ -1,4 +1,5 @@
-﻿using CommunityToolkit.Mvvm.ComponentModel;
+﻿using System.ComponentModel;
+using System.Runtime.CompilerServices;
 using MostaqlK.Core.Sources;
 using MostaqlK.Types.Brands;
 using MostaqlK.Types.Primitives;
@@ -12,8 +13,9 @@ namespace MostaqlK.Services.Pipeline;
 /// second source never contaminates this source's visuals, and vice versa.
 /// <see cref="GlobalAppStatusService"/> projects the active source's instance onto the UI.
 /// </summary>
-public sealed partial class SourcePipelineStatus : ObservableObject
+public sealed class SourcePipelineStatus : INotifyPropertyChanged
 {
+    public event PropertyChangedEventHandler? PropertyChanged;
     /// <summary>The source these metrics belong to.</summary>
     public SourceId Source { get; }
 
@@ -43,7 +45,7 @@ public sealed partial class SourcePipelineStatus : ObservableObject
     /// dashboard. Raising <c>PropertyChanged</c> off the UI thread is a real crash risk on WinUI, so
     /// the notification is marshalled once, centrally, rather than at every call site.
     /// </summary>
-    protected override void OnPropertyChanged(System.ComponentModel.PropertyChangedEventArgs e)
+    private void OnPropertyChanged(PropertyChangedEventArgs e)
     {
         // FIX (fast-fail crash on window close, exit code -1073741189 / 0xC000027B): the pipeline's
         // background loops (PollService/EnrichmentWorker) keep raising property changes for a short
@@ -56,11 +58,11 @@ public sealed partial class SourcePipelineStatus : ObservableObject
         {
             if (_marshal is null)
             {
-                base.OnPropertyChanged(e);
+                PropertyChanged?.Invoke(this, e);
                 return;
             }
 
-            _marshal(() => base.OnPropertyChanged(e));
+            _marshal(() => PropertyChanged?.Invoke(this, e));
         }
         catch (Exception ex)
         {
@@ -68,23 +70,60 @@ public sealed partial class SourcePipelineStatus : ObservableObject
         }
     }
 
-    [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(ProjectsAddedTodayText))]
-    public partial NonNegativeInt ProjectsAddedTodayCount { get; set; } = NonNegativeInt.Zero;
+    private bool SetProperty<T>(ref T field, T value, [CallerMemberName] string? propertyName = null)
+    {
+        if (EqualityComparer<T>.Default.Equals(field, value))
+        {
+            return false;
+        }
+
+        field = value;
+        OnPropertyChanged(new PropertyChangedEventArgs(propertyName));
+        return true;
+    }
+
+    private NonNegativeInt _projectsAddedTodayCount = NonNegativeInt.Zero;
+
+    public NonNegativeInt ProjectsAddedTodayCount
+    {
+        get => _projectsAddedTodayCount;
+        set
+        {
+            if (SetProperty(ref _projectsAddedTodayCount, value))
+            {
+                OnPropertyChanged(new PropertyChangedEventArgs(nameof(ProjectsAddedTodayText)));
+            }
+        }
+    }
 
     // --- Pipeline Radar Metrics ---
 
+    private UnitIntervalDouble _discoveryProgress = UnitIntervalDouble.Zero;
+
     /// <summary>Discovery Tier (Outer Ring): 0 to 1.0 represents scan progress.</summary>
-    [ObservableProperty]
-    public partial UnitIntervalDouble DiscoveryProgress { get; set; } = UnitIntervalDouble.Zero;
+    public UnitIntervalDouble DiscoveryProgress
+    {
+        get => _discoveryProgress;
+        set => SetProperty(ref _discoveryProgress, value);
+    }
+
+    private UnitIntervalDouble _queuePressure = UnitIntervalDouble.Zero;
 
     /// <summary>Queue Tier (Middle Ring): 0 to 1.0 represents backlog pressure.</summary>
-    [ObservableProperty]
-    public partial UnitIntervalDouble QueuePressure { get; set; } = UnitIntervalDouble.Zero;
+    public UnitIntervalDouble QueuePressure
+    {
+        get => _queuePressure;
+        set => SetProperty(ref _queuePressure, value);
+    }
+
+    private UnitIntervalDouble _enrichmentActivity = UnitIntervalDouble.Zero;
 
     /// <summary>Enrichment Tier (Inner Ring): Bitmask or float representing worker activity.</summary>
-    [ObservableProperty]
-    public partial UnitIntervalDouble EnrichmentActivity { get; set; } = UnitIntervalDouble.Zero;
+    public UnitIntervalDouble EnrichmentActivity
+    {
+        get => _enrichmentActivity;
+        set => SetProperty(ref _enrichmentActivity, value);
+    }
 
     private readonly Lock _workerSync = new();
     private WorkerState[] _workerStates = new WorkerState[3];
@@ -121,29 +160,59 @@ public sealed partial class SourcePipelineStatus : ObservableObject
         }
     }
 
+    private PositiveInt _queueCapacity = PositiveInt.From(PlainInt.From(50));
+
     /// <summary>Backlog capacity the queue ring/utilisation percentage is measured against.</summary>
-    [ObservableProperty]
-    public partial PositiveInt QueueCapacity { get; set; } = PositiveInt.From(PlainInt.From(50));
+    public PositiveInt QueueCapacity
+    {
+        get => _queueCapacity;
+        set => SetProperty(ref _queueCapacity, value);
+    }
+
+    private NonNegativeInt _queueCount = NonNegativeInt.Zero;
 
     /// <summary>Number of project ids currently waiting in the discovery backlog.</summary>
-    [ObservableProperty]
-    public partial NonNegativeInt QueueCount { get; set; } = NonNegativeInt.Zero;
+    public NonNegativeInt QueueCount
+    {
+        get => _queueCount;
+        set => SetProperty(ref _queueCount, value);
+    }
+
+    private NonNegativeInt _projectsDiscoveredCount = NonNegativeInt.Zero;
 
     /// <summary>Total projects discovered since the app started (radar discovery tooltip).</summary>
-    [ObservableProperty]
-    public partial NonNegativeInt ProjectsDiscoveredCount { get; set; } = NonNegativeInt.Zero;
+    public NonNegativeInt ProjectsDiscoveredCount
+    {
+        get => _projectsDiscoveredCount;
+        set => SetProperty(ref _projectsDiscoveredCount, value);
+    }
+
+    private UtcTimestamp? _lastScanCompletedAt;
 
     /// <summary>When the last listing scan completed, used for "Last scan: 1.4s ago".</summary>
-    [ObservableProperty]
-    public partial UtcTimestamp? LastScanCompletedAt { get; set; }
+    public UtcTimestamp? LastScanCompletedAt
+    {
+        get => _lastScanCompletedAt;
+        set => SetProperty(ref _lastScanCompletedAt, value);
+    }
+
+    private PollIntervalSeconds _scanIntervalSeconds = SourceCadence.DefaultPollIntervalSeconds;
 
     /// <summary>Configured poll interval, mirrored from <c>PollService.PollIntervalSeconds</c>.</summary>
-    [ObservableProperty]
-    public partial PollIntervalSeconds ScanIntervalSeconds { get; set; } = SourceCadence.DefaultPollIntervalSeconds;
+    public PollIntervalSeconds ScanIntervalSeconds
+    {
+        get => _scanIntervalSeconds;
+        set => SetProperty(ref _scanIntervalSeconds, value);
+    }
+
+    private PlainBool _isScanning = PlainBool.False;
 
     /// <summary>True while a listing scan is in flight (drives the radar's scanning segment).</summary>
-    [ObservableProperty]
-    public partial PlainBool IsScanning { get; set; } = PlainBool.False;
+    public PlainBool IsScanning
+    {
+        get => _isScanning;
+        set => SetProperty(ref _isScanning, value);
+    }
 
     // --- Scan outcome ---
     // A scan that fails, and a scan that succeeds but finds nothing new, used to look identical to
@@ -151,36 +220,76 @@ public sealed partial class SourcePipelineStatus : ObservableObject
     // success, so a permanently failing endpoint was indistinguishable from "no new projects".
     // These properties make the outcome of the *attempt* visible.
 
+    private UtcTimestamp? _lastScanAttemptedAt;
+
     /// <summary>When the last scan attempt started, successful or not.</summary>
-    [ObservableProperty]
-    public partial UtcTimestamp? LastScanAttemptedAt { get; set; }
+    public UtcTimestamp? LastScanAttemptedAt
+    {
+        get => _lastScanAttemptedAt;
+        set => SetProperty(ref _lastScanAttemptedAt, value);
+    }
+
+    private NonNegativeInt _scanAttemptCount = NonNegativeInt.Zero;
 
     /// <summary>Number of scan attempts since the app started.</summary>
-    [ObservableProperty]
-    public partial NonNegativeInt ScanAttemptCount { get; set; } = NonNegativeInt.Zero;
+    public NonNegativeInt ScanAttemptCount
+    {
+        get => _scanAttemptCount;
+        set => SetProperty(ref _scanAttemptCount, value);
+    }
+
+    private NonNegativeInt _lastScanSeenCount = NonNegativeInt.Zero;
 
     /// <summary>Projects returned by the last successful listing fetch (new + already known).</summary>
-    [ObservableProperty]
-    public partial NonNegativeInt LastScanSeenCount { get; set; } = NonNegativeInt.Zero;
+    public NonNegativeInt LastScanSeenCount
+    {
+        get => _lastScanSeenCount;
+        set => SetProperty(ref _lastScanSeenCount, value);
+    }
+
+    private NonNegativeInt _lastScanNewCount = NonNegativeInt.Zero;
 
     /// <summary>Genuinely new projects enqueued by the last successful scan.</summary>
-    [ObservableProperty]
-    public partial NonNegativeInt LastScanNewCount { get; set; } = NonNegativeInt.Zero;
+    public NonNegativeInt LastScanNewCount
+    {
+        get => _lastScanNewCount;
+        set => SetProperty(ref _lastScanNewCount, value);
+    }
+
+    private PlainBool _lastScanFailed = PlainBool.False;
 
     /// <summary>True when the most recent scan attempt failed; drives the panel's error line.</summary>
-    [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(ConnectionText))]
-    [NotifyPropertyChangedFor(nameof(IsConnectionHealthy))]
-    public partial PlainBool LastScanFailed { get; set; } = PlainBool.False;
+    public PlainBool LastScanFailed
+    {
+        get => _lastScanFailed;
+        set
+        {
+            if (SetProperty(ref _lastScanFailed, value))
+            {
+                OnPropertyChanged(new PropertyChangedEventArgs(nameof(ConnectionText)));
+                OnPropertyChanged(new PropertyChangedEventArgs(nameof(IsConnectionHealthy)));
+            }
+        }
+    }
+
+    private PlainBool _isPlatformDisabled = PlainBool.False;
 
     /// <summary>
     /// True while the user has this platform switched off in Settings. The footer needs its own word
     /// for this: "last scan 3 hours ago" next to a green dot reads like a slow poll, not like a switch,
     /// and a red one reads like a fault, which this is not.
     /// </summary>
-    [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(ConnectionText))]
-    public partial PlainBool IsPlatformDisabled { get; set; } = PlainBool.False;
+    public PlainBool IsPlatformDisabled
+    {
+        get => _isPlatformDisabled;
+        set
+        {
+            if (SetProperty(ref _isPlatformDisabled, value))
+            {
+                OnPropertyChanged(new PropertyChangedEventArgs(nameof(ConnectionText)));
+            }
+        }
+    }
 
     /// <summary>
     /// Footer connection line. It used to be the hard-coded string "الاتصال: متصل" next to a
@@ -194,17 +303,32 @@ public sealed partial class SourcePipelineStatus : ObservableObject
     /// <summary>Drives which of the two footer dots is shown (green vs red).</summary>
     public PlainBool IsConnectionHealthy => !LastScanFailed;
 
+    private NonEmptyString? _lastScanErrorCode;
+
     /// <summary>The failing error's code (e.g. <c>HTTP.UNEXPECTED_STATUS</c>) for the log/diagnostics.</summary>
-    [ObservableProperty]
-    public partial NonEmptyString? LastScanErrorCode { get; set; }
+    public NonEmptyString? LastScanErrorCode
+    {
+        get => _lastScanErrorCode;
+        set => SetProperty(ref _lastScanErrorCode, value);
+    }
+
+    private NonEmptyString? _lastScanErrorMessage;
 
     /// <summary>The user-facing half of the failing <see cref="Core.DomainError"/>.</summary>
-    [ObservableProperty]
-    public partial NonEmptyString? LastScanErrorMessage { get; set; }
+    public NonEmptyString? LastScanErrorMessage
+    {
+        get => _lastScanErrorMessage;
+        set => SetProperty(ref _lastScanErrorMessage, value);
+    }
+
+    private NonEmptyString? _lastScanFixMessage;
 
     /// <summary>The failing error's remediation hint, when it carries one.</summary>
-    [ObservableProperty]
-    public partial NonEmptyString? LastScanFixMessage { get; set; }
+    public NonEmptyString? LastScanFixMessage
+    {
+        get => _lastScanFixMessage;
+        set => SetProperty(ref _lastScanFixMessage, value);
+    }
 
     /// <summary>
     /// Publishes a failed scan attempt. Callers must also log through
@@ -444,9 +568,14 @@ public sealed partial class SourcePipelineStatus : ObservableObject
             FiniteDouble.From(PlainDouble.From(QueueCapacity.Value <= 0 ? 0.0 : QueueCount.Value / (double)QueueCapacity.Value)));
     }
 
+    private PlainBool _isSnapshotActive = PlainBool.False;
+
     /// <summary>Triggered whenever a snapshot is taken, driving the radar sweep.</summary>
-    [ObservableProperty]
-    public partial PlainBool IsSnapshotActive { get; set; } = PlainBool.False;
+    public PlainBool IsSnapshotActive
+    {
+        get => _isSnapshotActive;
+        set => SetProperty(ref _isSnapshotActive, value);
+    }
 
     public NonEmptyString ProjectsAddedTodayText => NonEmptyString.From(PlainString.From(ProjectsAddedTodayCount.ToString()));
 
