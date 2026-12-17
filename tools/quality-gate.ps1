@@ -28,6 +28,7 @@ param (
     [switch]$Quick,
     [switch]$SkipFormat,
     [switch]$FormatChanged,
+    [switch]$WebTests,
     [string]$JavaSdkDirectory = $(if ($env:MOSTAQLK_JAVA_SDK) { $env:MOSTAQLK_JAVA_SDK } elseif ($env:JAVA_HOME) { $env:JAVA_HOME } else { "" }),
     [int]$SoakSeconds = 30
 )
@@ -99,24 +100,32 @@ function Invoke-Step {
     else { Write-Host "  passed ($([int]$sw.Elapsed.TotalSeconds)s)" -ForegroundColor Green }
 }
 
-# XAML Styler (xstyler) is the rustfmt-equivalent for apps/maui XAML: config lives in
-# apps/maui/xamlstyler.json, the tool is a local dotnet tool (apps/maui/.config/dotnet-tools.json).
+# XAML Styler (xstyler) is the rustfmt-equivalent for MAUI XAML across MostaqlK.Maui.Shared,
+# apps/desktop, and apps/mobile: config lives in apps/desktop/xamlstyler.json, and the local
+# dotnet tool lives in apps/desktop/.config/dotnet-tools.json.
 # -p is passive/verify mode: nonzero exit when any file would be reformatted. obj/bin are
 # excluded because they hold generated XAML that is never source.
 function Invoke-XamlStylerVerify {
     param([string[]]$Files)
 
-    Push-Location (Join-Path $repo "apps\maui")
+    Push-Location (Join-Path $repo "apps\desktop")
     try {
         dotnet tool restore
-        if ($LASTEXITCODE -ne 0) { throw "dotnet tool restore failed for apps/maui (exit $LASTEXITCODE)" }
+        if ($LASTEXITCODE -ne 0) { throw "dotnet tool restore failed for apps/desktop (exit $LASTEXITCODE)" }
         if ($Files) {
-            $relative = @($Files | ForEach-Object { $_ -replace '^apps/maui/', '' -replace '\\', '/' })
-            dotnet xstyler -f ($relative -join ',') -c xamlstyler.json -p -l Minimal
+            $targets = @($Files | ForEach-Object { Join-Path $repo ($_ -replace '/', '\') })
+            dotnet xstyler -f ($targets -join ',') -c xamlstyler.json -p -l Minimal
         } else {
-            $xamlFiles = @(Get-ChildItem -Path . -Recurse -Filter *.xaml -File |
-                Where-Object { $_.FullName -notmatch '[\\/](obj|bin)[\\/]' } |
-                ForEach-Object { $_.FullName.Substring((Get-Location).Path.Length + 1) -replace '\\', '/' })
+            $xamlRoots = @(
+                (Join-Path $repo "packages\MostaqlK.Maui.Shared"),
+                (Join-Path $repo "apps\desktop"),
+                (Join-Path $repo "apps\mobile")
+            ) | Where-Object { Test-Path $_ }
+            $xamlFiles = @(foreach ($r in $xamlRoots) {
+                Get-ChildItem -Path $r -Recurse -Filter *.xaml -File |
+                    Where-Object { $_.FullName -notmatch '[\\/](obj|bin)[\\/]' } |
+                    ForEach-Object { $_.FullName }
+            })
             if ($xamlFiles.Count -eq 0) { return }
             dotnet xstyler -f ($xamlFiles -join ',') -c xamlstyler.json -p -l Minimal
         }
@@ -144,11 +153,26 @@ Invoke-Step "ParserTests" {
 }
 
 Invoke-Step "CrashPathTests" {
-    dotnet run --project apps/maui/tools/CrashPathTests -c Debug --no-launch-profile
+    dotnet run --project apps/desktop/tools/CrashPathTests -c Debug --no-launch-profile
 }
 
 Invoke-Step "DbMigrationTests" {
-    dotnet run --project apps/maui/tools/DbMigrationTests -c Debug --no-launch-profile
+    dotnet run --project apps/desktop/tools/DbMigrationTests -c Debug --no-launch-profile
+}
+
+Invoke-Step "ErrorHandlingAudit" {
+    dotnet run --project apps/desktop/tools/ErrorHandlingAudit -- .
+}
+
+if ($WebTests -or (Test-Path "apps/web/src/lib/pocketbase/generated.ts")) {
+    Invoke-Step "Web unit tests (Vitest)" {
+        Push-Location apps/web
+        try {
+            bun run test
+        } finally {
+            Pop-Location
+        }
+    }
 }
 
 Invoke-DotNetTest "EngineTests" "apps/admin/tests/MostaqlK.Engine.Tests/MostaqlK.Engine.Tests.csproj"
@@ -180,7 +204,9 @@ Invoke-Step "EngineTests coverage floor" {
 
 if (-not ($Quick -or $SkipFormat)) {
     Invoke-Step "restore windows assets for format" {
-        dotnet restore apps/maui/MostaqlK.csproj --no-dependencies -p:TargetFrameworks=$target
+        dotnet restore packages/MostaqlK.Maui.Shared/MostaqlK.Maui.Shared.csproj --no-dependencies -p:TargetFrameworks=$target
+        if ($LASTEXITCODE -ne 0) { throw "dotnet restore failed for MostaqlK.Maui.Shared (exit $LASTEXITCODE)" }
+        dotnet restore apps/desktop/MostaqlK.Desktop.csproj --no-dependencies -p:TargetFrameworks=$target
     }
 }
 
@@ -189,10 +215,10 @@ if ($Quick -or $SkipFormat) {
     Write-Host "skipped format check (Quick/SkipFormat)" -ForegroundColor DarkGray
 } else {
     # MAUI's platform folders cannot be evaluated as one target without the Android/iOS/Mac
-    # workloads. Verify desktop whitespace and IDE style separately; the Windows build below
-    # remains the analyzer/code-style gate for the shipped target. The web solution gets the
-    # same whitespace+style pair — never the `dotnet format` metaverb, whose analyzer-fix
-    # pass conflicts with the warnings-only analyzer baseline (see .globalconfig).
+    # workloads. Verify MostaqlK.Maui.Shared + desktop whitespace and IDE style separately;
+    # the Windows build below remains the analyzer/code-style gate for the shipped target.
+    # The web solution gets the same whitespace+style pair - never the `dotnet format` metaverb,
+    # whose analyzer-fix pass conflicts with the warnings-only analyzer baseline (see .globalconfig).
     if ($FormatChanged) {
         $changed = @(
             (git diff --name-only --diff-filter=d HEAD 2>$null) +
@@ -200,7 +226,24 @@ if ($Quick -or $SkipFormat) {
             Where-Object { $_ -like "*.cs" } |
             Select-Object -Unique
         )
-        $desktopChanged = @($changed | Where-Object { $_ -notmatch '^(apps/admin/|apps/web/|pocketbase/|tools/)' })
+        $mauiSharedChanged = @($changed | Where-Object { $_ -match '^packages/MostaqlK\.Maui\.Shared/' })
+        if ($mauiSharedChanged.Count -eq 0) {
+            [void]$script:results.Add([pscustomobject]@{ Step = "format maui-shared (changed files)"; Passed = $true; Seconds = 0 })
+        } else {
+            Invoke-Step "format maui-shared whitespace ($($mauiSharedChanged.Count) changed .cs)" {
+                $ErrorActionPreference = 'Continue'
+                $formatArgs = @("format", "whitespace", "packages/MostaqlK.Maui.Shared/MostaqlK.Maui.Shared.csproj", "--verify-no-changes", "--no-restore", "--include")
+                $formatArgs += $mauiSharedChanged
+                & dotnet @formatArgs 2>$null
+            }
+            Invoke-Step "format maui-shared style ($($mauiSharedChanged.Count) changed .cs)" {
+                $ErrorActionPreference = 'Continue'
+                $formatArgs = @("format", "style", "packages/MostaqlK.Maui.Shared/MostaqlK.Maui.Shared.csproj", "--verify-no-changes", "--severity", "warn", "--no-restore", "--include")
+                $formatArgs += $mauiSharedChanged
+                & dotnet @formatArgs 2>$null
+            }
+        }
+        $desktopChanged = @($changed | Where-Object { $_ -match '^apps/desktop/' -and $_ -notmatch '^apps/desktop/tools/' })
         if ($desktopChanged.Count -eq 0) {
             Write-Host ""
             Write-Host "=== format desktop (changed files) ===`n  no desktop .cs changes; nothing to check" -ForegroundColor Cyan
@@ -208,13 +251,13 @@ if ($Quick -or $SkipFormat) {
         } else {
             Invoke-Step "format desktop whitespace ($($desktopChanged.Count) changed .cs)" {
                 $ErrorActionPreference = 'Continue'
-                $formatArgs = @("format", "whitespace", "apps/maui/MostaqlK.csproj", "--verify-no-changes", "--no-restore", "--include")
+                $formatArgs = @("format", "whitespace", "apps/desktop/MostaqlK.Desktop.csproj", "--verify-no-changes", "--no-restore", "--include")
                 $formatArgs += $desktopChanged
                 & dotnet @formatArgs 2>$null
             }
             Invoke-Step "format desktop style ($($desktopChanged.Count) changed .cs)" {
                 $ErrorActionPreference = 'Continue'
-                $formatArgs = @("format", "style", "apps/maui/MostaqlK.csproj", "--verify-no-changes", "--severity", "warn", "--no-restore", "--include")
+                $formatArgs = @("format", "style", "apps/desktop/MostaqlK.Desktop.csproj", "--verify-no-changes", "--severity", "warn", "--no-restore", "--include")
                 $formatArgs += $desktopChanged
                 & dotnet @formatArgs 2>$null
             }
@@ -235,7 +278,7 @@ if ($Quick -or $SkipFormat) {
                 & dotnet @formatArgs 2>$null
             }
         }
-        $xamlChanged = @($changed | Where-Object { $_ -like "apps/maui/*.xaml" -or $_ -match '^apps/maui/.*\.xaml$' })
+        $xamlChanged = @($changed | Where-Object { $_ -match '^(packages/MostaqlK\.Maui\.Shared|apps/desktop|apps/mobile)/.*\.xaml$' })
         if ($xamlChanged.Count -eq 0) {
             [void]$script:results.Add([pscustomobject]@{ Step = "format xaml (changed files)"; Passed = $true; Seconds = 0 })
         } else {
@@ -244,13 +287,21 @@ if ($Quick -or $SkipFormat) {
             }
         }
     } else {
+        Invoke-Step "format maui-shared whitespace (verify)" {
+            $ErrorActionPreference = 'Continue'
+            dotnet format whitespace packages/MostaqlK.Maui.Shared/MostaqlK.Maui.Shared.csproj --verify-no-changes --no-restore 2>$null
+        }
+        Invoke-Step "format maui-shared style (severity warn)" {
+            $ErrorActionPreference = 'Continue'
+            dotnet format style packages/MostaqlK.Maui.Shared/MostaqlK.Maui.Shared.csproj --verify-no-changes --severity warn --no-restore 2>$null
+        }
         Invoke-Step "format desktop whitespace (verify)" {
             $ErrorActionPreference = 'Continue'
-            dotnet format whitespace apps/maui/MostaqlK.csproj --verify-no-changes --no-restore 2>$null
+            dotnet format whitespace apps/desktop/MostaqlK.Desktop.csproj --verify-no-changes --no-restore 2>$null
         }
         Invoke-Step "format desktop style (severity warn)" {
             $ErrorActionPreference = 'Continue'
-            dotnet format style apps/maui/MostaqlK.csproj --verify-no-changes --severity warn --no-restore 2>$null
+            dotnet format style apps/desktop/MostaqlK.Desktop.csproj --verify-no-changes --severity warn --no-restore 2>$null
         }
         # whitespace + style only, same as the desktop steps: the bare `dotnet format`
         # metaverb also verifies ANALYZER fixes, and the repo-wide third-party analyzer
@@ -273,7 +324,9 @@ if ($Quick -or $SkipFormat) {
 if ($Build) {
     # --- 3. Builds: EnforceCodeStyleInBuild is on in the csproj, so a build IS a style gate ----
     Invoke-Step "restore windows assets (no dependencies)" {
-        dotnet restore apps/maui/MostaqlK.csproj --no-dependencies -p:TargetFrameworks=$target
+        dotnet restore packages/MostaqlK.Maui.Shared/MostaqlK.Maui.Shared.csproj --no-dependencies -p:TargetFrameworks=$target
+        if ($LASTEXITCODE -ne 0) { throw "dotnet restore failed for MostaqlK.Maui.Shared (exit $LASTEXITCODE)" }
+        dotnet restore apps/desktop/MostaqlK.Desktop.csproj --no-dependencies -p:TargetFrameworks=$target
     }
     Invoke-Step "restore tier assets" {
         foreach ($proj in @(
@@ -290,16 +343,16 @@ if ($Build) {
     }
     $buildFrameworkArgs = @("-p:TargetFrameworks=$target", "--no-restore")
     Invoke-Step "build windows canary" {
-        dotnet build apps/maui/MostaqlK.csproj -f $target -c Debug -p:Channel=canary @buildFrameworkArgs --nologo -v q
+        dotnet build apps/desktop/MostaqlK.Desktop.csproj -f $target -c Debug -p:Channel=canary @buildFrameworkArgs --nologo -v q
     }
     Invoke-Step "build windows stable" {
-        dotnet build apps/maui/MostaqlK.csproj -f $target -c Debug -p:Channel=stable @buildFrameworkArgs --nologo -v q
+        dotnet build apps/desktop/MostaqlK.Desktop.csproj -f $target -c Debug -p:Channel=stable @buildFrameworkArgs --nologo -v q
     }
 }
 
 if ($Android) {
     Invoke-Step "build android" {
-        $androidArgs = @("build", "apps/maui/MostaqlK.csproj", "-f", "net10.0-android", "-c", "Debug", "-p:TargetFrameworks=net10.0-android", "--nologo", "-v", "q")
+        $androidArgs = @("build", "apps/mobile/MostaqlK.Mobile.csproj", "-f", "net10.0-android", "-c", "Debug", "-p:TargetFrameworks=net10.0-android", "--nologo", "-v", "q")
         if (-not [string]::IsNullOrWhiteSpace($JavaSdkDirectory)) { $androidArgs += "-p:JavaSdkDirectory=$JavaSdkDirectory" }
         dotnet @androidArgs
     }
@@ -318,7 +371,7 @@ if ($AdminE2E) {
 if ($Smoke) {
     # Publishes both channels: minutes, not seconds. Use -SkipPublish afterwards for re-runs.
     Invoke-Step "coexistence smoke (${SoakSeconds}s soak)" {
-        powershell -NoProfile -ExecutionPolicy Bypass -File apps/maui/tools/coexistence-smoke.ps1 -SoakSeconds $SoakSeconds
+        powershell -NoProfile -ExecutionPolicy Bypass -File apps/desktop/tools/coexistence-smoke.ps1 -SoakSeconds $SoakSeconds
     }
 }
 

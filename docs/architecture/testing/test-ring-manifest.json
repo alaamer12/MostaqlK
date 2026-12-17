@@ -42,6 +42,7 @@
     "apps/admin/tests/MostaqlK.E2E/PopulatedAdminFixture.cs": "SUPPORT",
     "apps/admin/tests/MostaqlK.E2E/VisualParity.cs": "SUPPORT",
     "apps/admin/tests/MostaqlK.Engine.Tests/ArabicFormattingTests.cs": "R1",
+    "apps/admin/tests/MostaqlK.Engine.Tests/ArchitectureGatesContractTests.cs": "GATES",
     "apps/admin/tests/MostaqlK.Engine.Tests/AuthorityBusTests.cs": "R2",
     "apps/admin/tests/MostaqlK.Engine.Tests/BacklogPersistenceTests.cs": "R3",
     "apps/admin/tests/MostaqlK.Engine.Tests/BrandIconContractTests.cs": "GATES",
@@ -54,6 +55,7 @@
     "apps/admin/tests/MostaqlK.Engine.Tests/DebouncerTests.cs": "R1",
     "apps/admin/tests/MostaqlK.Engine.Tests/EngineCrashReporterSinkTests.cs": "R2",
     "apps/admin/tests/MostaqlK.Engine.Tests/EnrichmentNullPreservationTests.cs": "R3",
+    "apps/admin/tests/MostaqlK.Engine.Tests/FeatureAndCapabilityShorthandsTests.cs": "R2",
     "apps/admin/tests/MostaqlK.Engine.Tests/FeatureFlagsTests.cs": "R1",
     "apps/admin/tests/MostaqlK.Engine.Tests/FieldDriftLoggerTests.cs": "R1",
     "apps/admin/tests/MostaqlK.Engine.Tests/FilePreferencesDurabilityTests.cs": "R2",
@@ -67,6 +69,7 @@
     "apps/admin/tests/MostaqlK.Engine.Tests/ParityMetricsObserverTests.cs": "R1",
     "apps/admin/tests/MostaqlK.Engine.Tests/PlatformEnablementConcurrencyTests.cs": "R2",
     "apps/admin/tests/MostaqlK.Engine.Tests/PlatformIdentityTests.cs": "R1",
+    "apps/admin/tests/MostaqlK.Engine.Tests/PlatformShorthandsTests.cs": "R1",
     "apps/admin/tests/MostaqlK.Engine.Tests/PollServiceMaintenanceSchedulingTests.cs": "R2",
     "apps/admin/tests/MostaqlK.Engine.Tests/SchemaModuleTests.cs": "R3",
     "apps/admin/tests/MostaqlK.Engine.Tests/SlugGeneratorPropertyTests.cs": "R1",
@@ -112,46 +115,52 @@
     "apps/admin/tools/ParserTests/FakeDriftGate.cs": "GATES",
     "apps/admin/tools/ParserTests/FeatureFlagGate.cs": "GATES",
     "apps/admin/tools/ParserTests/LiveLaneGate.cs": "GATES",
+    "apps/admin/tools/ParserTests/MarkupWallGate.cs": "GATES",
     "apps/admin/tools/ParserTests/MockFreeCoreGate.cs": "GATES",
+    "apps/admin/tools/ParserTests/NativeSdkWallGate.cs": "GATES",
     "apps/admin/tools/ParserTests/OrphanFakeGate.cs": "GATES",
+    "apps/admin/tools/ParserTests/PreprocessorDirectiveGate.cs": "GATES",
     "apps/admin/tools/ParserTests/ProfileCrawlContract.cs": "GATES",
     "apps/admin/tools/ParserTests/Program.cs": "GATES",
     "apps/admin/tools/ParserTests/RepoPaths.cs": "GATES",
     "apps/admin/tools/ParserTests/RepositoryOwnershipGate.cs": "GATES",
     "apps/admin/tools/ParserTests/RingBudgetGate.cs": "GATES",
     "apps/admin/tools/ParserTests/RingManifest.cs": "GATES",
+    "apps/admin/tools/ParserTests/RuntimePlatformCheckGate.cs": "GATES",
     "apps/admin/tools/ParserTests/SchemaParityGate.cs": "GATES",
     "apps/admin/tools/ParserTests/SessionProbeContract.cs": "GATES",
+    "apps/admin/tools/ParserTests/SingleAxisFilenameGate.cs": "GATES",
     "apps/admin/tools/ParserTests/TestDataLiteralGate.cs": "GATES",
     "apps/admin/tools/ParserTests/TopologyBoundaryGate.cs": "GATES",
     "apps/admin/tools/ParserTests/TypingTiersGate.cs": "GATES",
     "apps/admin/tools/ParserTests/V4Completeness.cs": "GATES",
     "apps/admin/tools/ParserTests/V4ProfileParse.cs": "GATES",
+    "apps/admin/tools/ParserTests/VendorImportWallGate.cs": "GATES",
     "apps/admin/tools/ParserTests/VersionContract.cs": "GATES",
     "apps/admin/tools/ParserTests/WafMintContract.cs": "GATES",
     "apps/admin/tools/StressTest/Program.cs": "TOOL",
-    "apps/maui/MostaqlK.UITests/AboutPageTests.cs": "R4",
-    "apps/maui/MostaqlK.UITests/AppLaunchTests.cs": "R4",
-    "apps/maui/MostaqlK.UITests/AppiumSetup.cs": "SUPPORT",
-    "apps/maui/MostaqlK.UITests/DataSyncTests.cs": "R4",
-    "apps/maui/MostaqlK.UITests/FeedBackNavigationRegressionTests.cs": "R4",
-    "apps/maui/MostaqlK.UITests/ProjectDetailsPageTests.cs": "R4",
-    "apps/maui/MostaqlK.UITests/ProjectsPageTests.cs": "R4",
-    "apps/maui/MostaqlK.UITests/SettingsPageTests.cs": "R4",
-    "apps/maui/MostaqlK.UITests/SidebarNavigationTests.cs": "R4",
-    "apps/maui/MostaqlK.UITests/SidebarPersistenceTests.cs": "R4",
-    "apps/maui/MostaqlK.UITests/UiDebuggerTests.cs": "R4",
-    "apps/maui/MostaqlK.UITests/Utils/UiDebugger.cs": "SUPPORT",
-    "apps/maui/tools/CrashPathTests/Program.cs": "TOOL",
-    "apps/maui/tools/DbMigrationTests/AppPathsShim.cs": "SUPPORT",
-    "apps/maui/tools/DbMigrationTests/Program.cs": "TOOL",
-    "apps/maui/tools/ErrorHandlingAudit/Fixtures/FactoryRuleFixtures.cs": "SUPPORT",
-    "apps/maui/tools/ErrorHandlingAudit/Fixtures/MissingTagFixtures.cs": "SUPPORT",
-    "apps/maui/tools/ErrorHandlingAudit/Fixtures/SwallowedCatchFixtures.cs": "SUPPORT",
-    "apps/maui/tools/ErrorHandlingAudit/Fixtures/UnreadMessageFixtures.cs": "SUPPORT",
-    "apps/maui/tools/ErrorHandlingAudit/Program.cs": "TOOL",
-    "apps/maui/tools/MockupBaselines/Program.cs": "TOOL",
-    "apps/maui/tools/ToastLab/Program.cs": "TOOL"
+    "apps/desktop/MostaqlK.UITests/AboutPageTests.cs": "R4",
+    "apps/desktop/MostaqlK.UITests/AppLaunchTests.cs": "R4",
+    "apps/desktop/MostaqlK.UITests/AppiumSetup.cs": "SUPPORT",
+    "apps/desktop/MostaqlK.UITests/DataSyncTests.cs": "R4",
+    "apps/desktop/MostaqlK.UITests/FeedBackNavigationRegressionTests.cs": "R4",
+    "apps/desktop/MostaqlK.UITests/ProjectDetailsPageTests.cs": "R4",
+    "apps/desktop/MostaqlK.UITests/ProjectsPageTests.cs": "R4",
+    "apps/desktop/MostaqlK.UITests/SettingsPageTests.cs": "R4",
+    "apps/desktop/MostaqlK.UITests/SidebarNavigationTests.cs": "R4",
+    "apps/desktop/MostaqlK.UITests/SidebarPersistenceTests.cs": "R4",
+    "apps/desktop/MostaqlK.UITests/UiDebuggerTests.cs": "R4",
+    "apps/desktop/MostaqlK.UITests/Utils/UiDebugger.cs": "SUPPORT",
+    "apps/desktop/tools/CrashPathTests/Program.cs": "TOOL",
+    "apps/desktop/tools/DbMigrationTests/AppPathsShim.cs": "SUPPORT",
+    "apps/desktop/tools/DbMigrationTests/Program.cs": "TOOL",
+    "apps/desktop/tools/ErrorHandlingAudit/Fixtures/FactoryRuleFixtures.cs": "SUPPORT",
+    "apps/desktop/tools/ErrorHandlingAudit/Fixtures/MissingTagFixtures.cs": "SUPPORT",
+    "apps/desktop/tools/ErrorHandlingAudit/Fixtures/SwallowedCatchFixtures.cs": "SUPPORT",
+    "apps/desktop/tools/ErrorHandlingAudit/Fixtures/UnreadMessageFixtures.cs": "SUPPORT",
+    "apps/desktop/tools/ErrorHandlingAudit/Program.cs": "TOOL",
+    "apps/desktop/tools/MockupBaselines/Program.cs": "TOOL",
+    "apps/desktop/tools/ToastLab/Program.cs": "TOOL"
   },
   "bands": {
     "apps/admin/tests/MostaqlK.Admin.Tests": {
@@ -176,8 +185,8 @@
     },
     "apps/admin/tests/MostaqlK.Engine.Tests": {
       "R1": [
-        11,
-        20
+        12,
+        22
       ],
       "R2": [
         9,
@@ -189,14 +198,14 @@
       ],
       "GATES": [
         1,
-        2
+        4
       ]
     },
     "apps/admin/tests/MostaqlK.TestSupport": {},
     "apps/admin/tools/ParserTests": {
       "GATES": [
-        17,
-        32
+        20,
+        40
       ]
     },
     "apps/admin/tools/StressTest": {
@@ -205,37 +214,37 @@
         2
       ]
     },
-    "apps/maui/MostaqlK.UITests": {
+    "apps/desktop/MostaqlK.UITests": {
       "R4": [
         7,
         13
       ]
     },
-    "apps/maui/tools/CrashPathTests": {
+    "apps/desktop/tools/CrashPathTests": {
       "TOOL": [
         1,
         2
       ]
     },
-    "apps/maui/tools/DbMigrationTests": {
+    "apps/desktop/tools/DbMigrationTests": {
       "TOOL": [
         1,
         2
       ]
     },
-    "apps/maui/tools/ErrorHandlingAudit": {
+    "apps/desktop/tools/ErrorHandlingAudit": {
       "TOOL": [
         1,
         2
       ]
     },
-    "apps/maui/tools/MockupBaselines": {
+    "apps/desktop/tools/MockupBaselines": {
       "TOOL": [
         1,
         2
       ]
     },
-    "apps/maui/tools/ToastLab": {
+    "apps/desktop/tools/ToastLab": {
       "TOOL": [
         1,
         2

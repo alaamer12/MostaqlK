@@ -236,6 +236,12 @@ public static class Program
         Run(nameof(TestFakeDriftGate), TestFakeDriftGate);
         Run(nameof(TestOrphanFakeGate), TestOrphanFakeGate);
         Run(nameof(TestLiveLaneGate), TestLiveLaneGate);
+        Run(nameof(TestPreprocessorDirectiveGate), TestPreprocessorDirectiveGate);
+        Run(nameof(TestRuntimePlatformCheckGate), TestRuntimePlatformCheckGate);
+        Run(nameof(TestSingleAxisFilenameGate), TestSingleAxisFilenameGate);
+        Run(nameof(TestNativeSdkWallGate), TestNativeSdkWallGate);
+        Run(nameof(TestVendorImportWallGate), TestVendorImportWallGate);
+        Run(nameof(TestMarkupWallGate), TestMarkupWallGate);
 
         Console.WriteLine();
         Console.WriteLine(new string('=', 60));
@@ -1284,27 +1290,32 @@ public static class Program
         }
 
         // The route the contributions name must actually resolve, or the rail button throws on tap.
-        var shell = File.ReadAllText(Path.Combine(root, "apps", "maui", "AppShell.xaml.cs"));
-        Check("the profile route is registered as a detail route",
-            shell.Contains("Routing.RegisterRoute(AppRoutes.ProfilePageName, typeof(MostaqlK.Features.Profile.Views.ProfilePage))",
-                StringComparison.Ordinal));
+        // Desktop registers ProfilePage as a detail route; Mobile exposes it as a Shell TabBar item.
+        var desktopShellPath = RepoPaths.DesktopPath(root, "AppShell.xaml.cs");
+        var desktopShell = File.Exists(desktopShellPath) ? File.ReadAllText(desktopShellPath) : string.Empty;
+        Check("the profile route is registered as a detail route (apps/desktop)",
+            desktopShell.Contains("Routing.RegisterRoute(AppRoutes.ProfilePageName, typeof(MostaqlK.Features.Profile.Views.ProfilePage))",
+                StringComparison.Ordinal), desktopShellPath);
 
-        var maui = File.ReadAllText(Path.Combine(root, "apps", "maui", "MauiProgram.cs"));
-        Check("the profile page and its view-model are container-registered",
-            maui.Contains("AddTransient<ProfilePage>()", StringComparison.Ordinal)
-            && maui.Contains("AddTransient<ProfileEntryViewModel>()", StringComparison.Ordinal));
+        foreach (var appRoot in new[] { RepoPaths.DesktopRoot, RepoPaths.MobileRoot })
+        {
+            var mauiPath = RepoPaths.TierPath(root, appRoot, "MauiProgram.cs");
+            var maui = File.Exists(mauiPath) ? File.ReadAllText(mauiPath) : string.Empty;
+            Check($"the profile page and its view-model are container-registered ({appRoot})",
+                maui.Contains("AddTransient<ProfilePage>()", StringComparison.Ordinal)
+                && maui.Contains("AddTransient<ProfileEntryViewModel>()", StringComparison.Ordinal), mauiPath);
+        }
 
         // The view barrel: a MAUI page whose Content is chosen per platform needs BOTH layouts, or
         // one platform renders an empty page (the barrels are compile-time selected, so this cannot
         // be caught by running the Windows build alone).
-        var layouts = Path.Combine(root, "apps", "maui", "Features", "Profile", "Views", "Layouts");
         Check("both platform layouts exist for the profile page",
-            File.Exists(Path.Combine(layouts, "ProfileWindowsLayout.xaml"))
-            && File.Exists(Path.Combine(layouts, "ProfileMobileLayout.xaml")));
+            File.Exists(RepoPaths.DesktopPath(root, "Features", "Profile", "Views", "Layouts", "ProfileWindowsLayout.xaml"))
+            && File.Exists(RepoPaths.MobilePath(root, "Features", "Profile", "Views", "Layouts", "ProfileMobileLayout.xaml")));
 
         // R2.1: the query string is now an OUTPUT of the stored model, so the wizard that used to be
         // its only writer must go through the profile repository — otherwise the two writers disagree.
-        var onboarding = File.ReadAllText(Path.Combine(root, "apps", "maui", "Services", "Onboarding", "OnboardingStateService.cs"));
+        var onboarding = File.ReadAllText(RepoPaths.MauiSharedPath(root, "Services", "Onboarding", "OnboardingStateService.cs"));
         Check("onboarding writes the same profile model the page edits (R2.2)",
             onboarding.Contains("IUserProfileRepository", StringComparison.Ordinal)
             && onboarding.Contains("UpsertAsync(", StringComparison.Ordinal));
@@ -1417,7 +1428,7 @@ public static class Program
 
         // And the shared UI must reach the section through the capability, never through a source name.
         var detailsVm = File.ReadAllText(
-            Path.Combine(root, "apps", "maui", "Features", "Projects", "ViewModels", "ProjectDetailsViewModel.cs"));
+            RepoPaths.MauiSharedPath(root, "Features", "Projects", "ViewModels", "ProjectDetailsViewModel.cs"));
         Check("the bidder section is capability-gated in shared code",
             detailsVm.Contains("Capabilities.HasBidderRows", StringComparison.Ordinal));
     }
@@ -1432,7 +1443,7 @@ public static class Program
     private static void TestV4AvatarLivesInTheCopySet()
     {
         var root = FindRepoRoot();
-        var appPaths = File.ReadAllText(Path.Combine(root, "apps", "maui", "Core", "Platform", "AppPaths.cs"));
+        var appPaths = File.ReadAllText(RepoPaths.MauiSharedPath(root, "Core", "Platform", "AppPaths.cs"));
         var avatarGetter = appPaths.IndexOf("public static string AvatarDirectory", StringComparison.Ordinal);
         Check("the avatar directory exists", avatarGetter >= 0);
         if (avatarGetter < 0)
@@ -1446,10 +1457,14 @@ public static class Program
             body[..Math.Min(200, body.Length)].Replace('\n', ' '));
 
         var store = File.ReadAllText(RepoPaths.RuntimePath(root, "Services", "ProfileAvatarStore.cs"));
-        var mauiProgram = File.ReadAllText(Path.Combine(root, "apps", "maui", "MauiProgram.cs"));
-        Check("the avatar store writes through AppPaths.AvatarDirectory and nowhere else",
-            mauiProgram.Contains("new ProfileAvatarStore(FilePathBrand.From(PlainString.From(AppPaths.AvatarDirectory)))", StringComparison.Ordinal)
-            || mauiProgram.Contains("new ProfileAvatarStore(AppPaths.AvatarDirectory)", StringComparison.Ordinal));
+        foreach (var appRoot in new[] { RepoPaths.DesktopRoot, RepoPaths.MobileRoot })
+        {
+            var mauiProgramPath = RepoPaths.TierPath(root, appRoot, "MauiProgram.cs");
+            var mauiProgram = File.Exists(mauiProgramPath) ? File.ReadAllText(mauiProgramPath) : string.Empty;
+            Check($"the avatar store writes through AppPaths.AvatarDirectory and nowhere else ({appRoot})",
+                mauiProgram.Contains("new ProfileAvatarStore(FilePathBrand.From(PlainString.From(AppPaths.AvatarDirectory)))", StringComparison.Ordinal)
+                || mauiProgram.Contains("new ProfileAvatarStore(AppPaths.AvatarDirectory)", StringComparison.Ordinal), mauiProgramPath);
+        }
         Check("an avatar write lands through a temp name, never straight onto the live file",
             store.Contains(".part", StringComparison.Ordinal));
         Check("the picked file is copied, never moved — it belongs to another app",
@@ -1468,7 +1483,13 @@ public static class Program
     private static void TestV4NoSecretsAndNoTokenVocabularyInSharedCode()
     {
         var root = FindRepoRoot();
-        var bannedDirs = new[] { $"{RepoPaths.CapabilitiesRoot}/Core/Analysis", "apps/maui/Features", "apps/maui/UI", "apps/maui/Services", $"{RepoPaths.RuntimeRoot}/Services", $"{RepoPaths.RuntimeRoot}/Infrastructure/Database" };
+        string[] bannedDirs =
+        [
+            $"{RepoPaths.CapabilitiesRoot}/Core/Analysis",
+            $"{RepoPaths.RuntimeRoot}/Services",
+            $"{RepoPaths.RuntimeRoot}/Infrastructure/Database",
+            .. RepoPaths.AllMauiClientRoots.SelectMany(r => new[] { $"{r}/Features", $"{r}/UI", $"{r}/Services" }),
+        ];
         var tokenVocabulary = new[] { "aws-waf-token", "IWafTokenProvider", "ITokenMint", "WafToken", "gokuProps" };
         var scanned = 0;
         var hits = new List<string>();
@@ -2755,14 +2776,16 @@ public static class Program
         {
             // Process name is deliberately shared across channels (the exe is not renamed); the
             // literal is only a fallback for when ProcessPath is unavailable.
-            [@"apps\maui\Platforms\Windows\NativeCrashForwarder.cs"] = "MostaqlK.exe fallback",
+            [$"{RepoPaths.DesktopRoot}/Platforms/Windows/NativeCrashForwarder.cs"] = "MostaqlK.exe fallback",
             // Mobile keystore alias: mobile has no channel split (separate applicationId is the
             // mobile story), so this is stable-only identity by design.
-            [@"apps\maui\Infrastructure\Security\_SecretProtector.Mobile.cs"] = "mobile keystore alias",
+            [$"{RepoPaths.MauiSharedRoot}/Infrastructure/Security/_SecretProtector.Mobile.cs"] = "mobile keystore alias",
         };
 
         var violations = new List<string>();
-        foreach (var dir in new[] { "apps/maui/Core", "apps/maui/Features", "apps/maui/Infrastructure", "apps/maui/Platforms", "apps/maui/Services", "apps/maui/UI" }.Concat(RepoPaths.AllCoreTierRoots))
+        foreach (var dir in RepoPaths.AllMauiClientRoots
+            .SelectMany(r => new[] { $"{r}/Core", $"{r}/Features", $"{r}/Infrastructure", $"{r}/Platforms", $"{r}/Services", $"{r}/UI" })
+            .Concat(RepoPaths.AllCoreTierRoots))
         {
             var path = Path.Combine(root, dir);
             if (!Directory.Exists(path))
@@ -2791,7 +2814,7 @@ public static class Program
         var normalizedRel = rel.Replace('\\', '/');
         if (rel.Contains("ChannelIdentity", StringComparison.Ordinal)) return;
         if (normalizedRel.Contains("/obj/", StringComparison.Ordinal) || normalizedRel.Contains("/bin/", StringComparison.Ordinal)) return;
-        if (allowlist.ContainsKey(rel)) return;
+        if (allowlist.ContainsKey(normalizedRel)) return;
 
         var lines = File.ReadAllLines(file);
         for (var i = 0; i < lines.Length; i++)
@@ -2834,12 +2857,12 @@ public static class Program
     private static string FindRepoRoot()
     {
         var dir = new DirectoryInfo(AppContext.BaseDirectory);
-        while (dir is not null && !File.Exists(Path.Combine(dir.FullName, "apps", "maui", "MostaqlK.csproj")))
+        while (dir is not null && !File.Exists(Path.Combine(dir.FullName, "MostaqlK.slnx")))
         {
             dir = dir.Parent;
         }
 
-        return dir?.FullName ?? throw new InvalidOperationException($"MostaqlK.csproj not found above {AppContext.BaseDirectory}");
+        return dir?.FullName ?? throw new InvalidOperationException($"MostaqlK.slnx not found above {AppContext.BaseDirectory}");
     }
 
     // -----------------------------------------------------------------
@@ -3214,7 +3237,9 @@ public static class Program
 
         var violations = new List<string>();
         var scanned = 0;
-        foreach (var dir in new[] { "apps/maui/Core", "apps/maui/Features", "apps/maui/Infrastructure", "apps/maui/Services", "apps/maui/Platforms", "apps/maui/UI" }.Concat(RepoPaths.AllCoreTierRoots))
+        foreach (var dir in RepoPaths.AllMauiClientRoots
+            .SelectMany(r => new[] { $"{r}/Core", $"{r}/Features", $"{r}/Infrastructure", $"{r}/Services", $"{r}/Platforms", $"{r}/UI" })
+            .Concat(RepoPaths.AllCoreTierRoots))
         {
             var path = Path.Combine(root, dir);
             if (!Directory.Exists(path))
@@ -3489,7 +3514,7 @@ public static class Program
     private static void TestRendererCoversEveryShape()
     {
         var root = FindRepoRoot();
-        var renderer = Path.Combine(root, "apps", "maui", "UI", "PlatformComponents", "SettingsRow", "SettingsRow.cs");
+        var renderer = RepoPaths.MauiSharedPath(root, "UI", "PlatformComponents", "SettingsRow", "SettingsRow.cs");
         var source = File.ReadAllText(renderer);
 
         var missing = Enum.GetValues<SettingsShape>()
@@ -3520,11 +3545,12 @@ public static class Program
         var root = FindRepoRoot();
 
         Check("ticker guard: TickerGuard.cs exists as the one guarded seam",
-            File.Exists(Path.Combine(root, "apps", "maui", "UI", "PlatformComponents", "TickerGuard.cs")));
+            File.Exists(RepoPaths.MauiSharedPath(root, "UI", "PlatformComponents", "TickerGuard.cs")));
 
         var unguarded = new List<string>();
         var guarded = 0;
-        foreach (var dir in new[] { "apps/maui/Core", "apps/maui/Features", "apps/maui/Infrastructure", "apps/maui/Services", "apps/maui/Sources", "apps/maui/Platforms", "apps/maui/UI" })
+        foreach (var dir in RepoPaths.AllMauiClientRoots
+            .SelectMany(r => new[] { $"{r}/Core", $"{r}/Features", $"{r}/Infrastructure", $"{r}/Services", $"{r}/Sources", $"{r}/Platforms", $"{r}/UI" }))
         {
             var path = Path.Combine(root, dir);
             if (!Directory.Exists(path))
@@ -3582,7 +3608,8 @@ public static class Program
         var root = FindRepoRoot();
         var violations = new List<string>();
         var seenLegal = 0;
-        foreach (var dir in new[] { "apps/maui/Core", "apps/maui/Features", "apps/maui/Infrastructure", "apps/maui/Services", "apps/maui/Sources", "apps/maui/Platforms", "apps/maui/UI" })
+        foreach (var dir in RepoPaths.AllMauiClientRoots
+            .SelectMany(r => new[] { $"{r}/Core", $"{r}/Features", $"{r}/Infrastructure", $"{r}/Services", $"{r}/Sources", $"{r}/Platforms", $"{r}/UI" }))
         {
             var path = Path.Combine(root, dir);
             if (!Directory.Exists(path))
@@ -3633,7 +3660,9 @@ public static class Program
         var gatedCallSites = 0;
         var scanned = 0;
 
-        foreach (var dir in new[] { "apps/maui/Core", "apps/maui/Features", "apps/maui/Infrastructure", "apps/maui/Services", "apps/maui/Platforms", "apps/maui/UI" }.Concat(RepoPaths.AllCoreTierRoots))
+        foreach (var dir in RepoPaths.AllMauiClientRoots
+            .SelectMany(r => new[] { $"{r}/Core", $"{r}/Features", $"{r}/Infrastructure", $"{r}/Services", $"{r}/Platforms", $"{r}/UI" })
+            .Concat(RepoPaths.AllCoreTierRoots))
         {
             var path = Path.Combine(root, dir);
             if (!Directory.Exists(path))
@@ -3697,7 +3726,7 @@ public static class Program
     /// </summary>
     private static void TestNativeObjectCatchesAreBoundAndLogged()
     {
-        var root = Path.Combine(FindRepoRoot(), "apps", "maui", "UI", "PlatformComponents");
+        var root = RepoPaths.MauiSharedPath(FindRepoRoot(), "UI", "PlatformComponents");
         var unbound = new List<string>();
         var unlogged = new List<string>();
         var catches = 0;
@@ -3756,7 +3785,7 @@ public static class Program
     {
         var root = FindRepoRoot();
         var logger = File.ReadAllText(RepoPaths.RuntimePath(root, "Services", "Diagnostics", "InteractionLogger.cs"));
-        var reporter = File.ReadAllText(Path.Combine(root, "apps", "maui", "Services", "Diagnostics", "CrashReporter.cs"));
+        var reporter = File.ReadAllText(RepoPaths.MauiSharedPath(root, "Services", "Diagnostics", "CrashReporter.cs"));
 
         Check("funnel: InteractionLogger references no Sentry SDK (harness-linked file)",
             !logger.Contains("SentrySdk", StringComparison.Ordinal) && !logger.Contains("using Sentry", StringComparison.Ordinal));
@@ -3835,7 +3864,11 @@ public static class Program
     /// module that owns it.
     /// </summary>
     private static readonly string[] SharedCodeDirs =
-        ["apps/maui/Core", "apps/maui/Services", "apps/maui/Features", "apps/maui/UI", "apps/maui/Platforms", "apps/maui/Infrastructure", "apps/admin/src/MostaqlK.Admin", .. RepoPaths.AllCoreTierRoots];
+    [
+        .. RepoPaths.AllMauiClientRoots.SelectMany(r => new[] { $"{r}/Core", $"{r}/Services", $"{r}/Features", $"{r}/UI", $"{r}/Platforms", $"{r}/Infrastructure" }),
+        "apps/admin/src/MostaqlK.Admin",
+        .. RepoPaths.AllCoreTierRoots,
+    ];
 
     /// <summary>
     /// The «المنصات» requirement in enforceable form: shared code must not name a platform, so
@@ -3926,11 +3959,13 @@ public static class Program
 
         // The token table is the designated owner of every brand-family value (it replaced the
         // static accent literals); the sweep-proof is that no consumer holds one.
-        const string TokenTableExemption = "apps/maui/UI/DesignSystem/Tokens/NeutralTokenSet.cs";
+        const string TokenTableExemption = $"{RepoPaths.MauiSharedRoot}/UI/DesignSystem/Tokens/NeutralTokenSet.cs";
 
         var violations = new List<string>();
         var files = 0;
-        foreach (var dir in new[] { "apps/maui/UI", "apps/maui/Features", "apps/maui/Infrastructure", "apps/maui/Core" }.Concat(RepoPaths.AllCoreTierRoots))
+        foreach (var dir in RepoPaths.AllMauiClientRoots
+            .SelectMany(r => new[] { $"{r}/UI", $"{r}/Features", $"{r}/Infrastructure", $"{r}/Core" })
+            .Concat(RepoPaths.AllCoreTierRoots))
         {
             var path = Path.Combine(root, dir);
             if (!Directory.Exists(path))
@@ -4090,15 +4125,17 @@ public static class Program
         var root = FindRepoRoot();
         var allowed = new HashSet<string>(StringComparer.Ordinal)
         {
-            "apps/maui/UI/DesignSystem/Tokens/NeutralTokenSet.cs",
-            "apps/maui/UI/PlatformComponents/AppIcon/AppIconGlyphExtensions.cs",
+            $"{RepoPaths.MauiSharedRoot}/UI/DesignSystem/Tokens/NeutralTokenSet.cs",
+            $"{RepoPaths.MauiSharedRoot}/UI/PlatformComponents/AppIcon/AppIconGlyphExtensions.cs",
             $"{RepoPaths.SourcesMostaqlRoot}/MostaqlSource.cs",
             $"{RepoPaths.SourcesNafezlyRoot}/NafezlySource.cs",
         };
         var hex = new System.Text.RegularExpressions.Regex("#[0-9A-Fa-f]{3,8}\\b");
         var violations = new List<string>();
         var files = 0;
-        foreach (var dir in new[] { "apps/maui/UI", "apps/maui/Features", "apps/maui/Platforms", "apps/maui/Core", "apps/maui/Services", "apps/maui/Infrastructure" }.Concat(RepoPaths.AllCoreTierRoots))
+        foreach (var dir in RepoPaths.AllMauiClientRoots
+            .SelectMany(r => new[] { $"{r}/UI", $"{r}/Features", $"{r}/Platforms", $"{r}/Core", $"{r}/Services", $"{r}/Infrastructure" })
+            .Concat(RepoPaths.AllCoreTierRoots))
         {
             var path = Path.Combine(root, dir);
             if (!Directory.Exists(path))
@@ -4205,7 +4242,7 @@ public static class Program
     private static void TestDynamicResourceKeysResolveToTokens()
     {
         var root = FindRepoRoot();
-        var tokenFile = Path.Combine(root, "apps", "maui", "UI", "DesignSystem", "Tokens", "NeutralTokenSet.cs");
+        var tokenFile = RepoPaths.MauiSharedPath(root, "UI", "DesignSystem", "Tokens", "NeutralTokenSet.cs");
         var source = File.ReadAllText(tokenFile);
         var tokens = new HashSet<string>(
             System.Text.RegularExpressions.Regex.Matches(source, "new\\(\"([A-Za-z0-9]+)\"")
@@ -4266,7 +4303,7 @@ public static class Program
     {
         var root = FindRepoRoot();
         var source = File.ReadAllText(
-            Path.Combine(root, "apps", "maui", "UI", "DesignSystem", "Tokens", "NeutralTokenSet.cs"));
+            RepoPaths.MauiSharedPath(root, "UI", "DesignSystem", "Tokens", "NeutralTokenSet.cs"));
         var entries = System.Text.RegularExpressions.Regex.Matches(
             source, "new\\(\"([A-Za-z0-9]+)\",\\s*\"(#[0-9A-Fa-f]{6,8})\",\\s*\"(#[0-9A-Fa-f]{6,8})\"\\)");
         var names = new List<string>();
@@ -4596,7 +4633,7 @@ public static class Program
         Check("decode: bytes that are not a PNG are refused",
             BrandImageDecoder.TryDecode([.. Enumerable.Repeat<byte>(7, 64)]) is null);
 
-        var logo = Path.Combine(FindRepoRoot(), "apps", "maui", "Resources", "Images", "logo.png");
+        var logo = RepoPaths.MauiSharedPath(FindRepoRoot(), "Resources", "Images", "logo.png");
         var shipped = File.Exists(logo) ? BrandImageDecoder.TryDecode(File.ReadAllBytes(logo)) : null;
         Check("decode: the app's real shipped logo decodes, transparency and all",
             shipped is { Width: { Value: > 0 }, Height: { Value: > 0 } } && HasTransparentAndOpaque(shipped),
@@ -4732,7 +4769,7 @@ public static class Program
                 new BrandImageEncoder.Rgb(10, 20, 30), new BrandImageEncoder.Rgb(200, 100, 50), 20, 10));
 
             var logoPath = Path.Combine(temp, "logo.png");
-            File.WriteAllBytes(logoPath, File.ReadAllBytes(Path.Combine(FindRepoRoot(), "apps", "maui", "Resources", "Images", "logo.png")));
+            File.WriteAllBytes(logoPath, File.ReadAllBytes(RepoPaths.MauiSharedPath(FindRepoRoot(), "Resources", "Images", "logo.png")));
             var logoPathBrand = FilePathBrand.From(PlainString.From(logoPath));
 
             var visual = ToastAssets.For(descriptor, cacheDirBrand, baseLogoBrand, contentRootBrand, logoPathBrand);
@@ -4957,14 +4994,16 @@ public static class Program
     /// </summary>
     private static void TestGroupedToastCopyIsShared()
     {
-        var directory = Path.Combine(FindRepoRoot(), "apps", "maui", "Infrastructure", "Notifications");
+        var root = FindRepoRoot();
+        var desktopDirectory = RepoPaths.DesktopPath(root, "Infrastructure", "Notifications");
+        var sharedDirectory = RepoPaths.MauiSharedPath(root, "Infrastructure", "Notifications");
         var senders = new[]
         {
-            Path.Combine(directory, "WinRtVariation.Windows.cs"),
-            Path.Combine(directory, "WinAppSdkVariation.Windows.cs"),
+            Path.Combine(desktopDirectory, "WinRtVariation.Windows.cs"),
+            Path.Combine(desktopDirectory, "WinAppSdkVariation.Windows.cs"),
         };
 
-        var copy = File.ReadAllText(Path.Combine(directory, "NotificationCopy.cs"));
+        var copy = File.ReadAllText(Path.Combine(sharedDirectory, "NotificationCopy.cs"));
         Check("copy: the grouped header names its source",
             copy.Contains("مشاريع جديدة على") && copy.Contains("GroupedHeader"),
             "NotificationCopy.GroupedHeader must carry the source name");
@@ -5048,6 +5087,18 @@ public static class Program
     private static void TestOrphanFakeGate() => OrphanFakeGate.Verify(Check, FindRepoRoot());
 
     private static void TestLiveLaneGate() => LiveLaneGate.Verify(Check, FindRepoRoot());
+
+    private static void TestPreprocessorDirectiveGate() => PreprocessorDirectiveGate.Verify(Check, FindRepoRoot());
+
+    private static void TestRuntimePlatformCheckGate() => RuntimePlatformCheckGate.Verify(Check, FindRepoRoot());
+
+    private static void TestSingleAxisFilenameGate() => SingleAxisFilenameGate.Verify(Check, FindRepoRoot());
+
+    private static void TestNativeSdkWallGate() => NativeSdkWallGate.Verify(Check, FindRepoRoot());
+
+    private static void TestVendorImportWallGate() => VendorImportWallGate.Verify(Check, FindRepoRoot());
+
+    private static void TestMarkupWallGate() => MarkupWallGate.Verify(Check, FindRepoRoot());
 
     private static void TestNoHardcodedToastImages() => BrandIconContract.VerifyNoHardcodedToastImages(Check, FindRepoRoot());
 
