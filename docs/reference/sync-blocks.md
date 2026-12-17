@@ -44,5 +44,5 @@ tree is how duplicate components are born.
 | Location | Line anchor | What this home carries |
 |---|---|---|
 | `apps/maui/UI/` (`PlatformComponents/`, `PlatformConcepts/`, `DesignSystem/`) + `apps/web/src/ui|components|features` | the unit files | The actual reusable blocks |
-| `docs/UNITS.md` | the mechanism-grouped tables | The catalog: mechanism, base type, purpose, status — updated in the same task that adds a unit (AGENTS.md §14) |
+| `docs/UNITS.md` (router) + `docs/units/{maui,shared,admin,web}.md` | the mechanism-grouped tables | The catalog: mechanism, base type, purpose, status — updated in the same task that adds a unit, in the file owning that app/surface (AGENTS.md §14) |
 | `docs/architecture/cross-platform-architecture.md` + `design/surfaces/` | architecture & prototype specs | The rules a unit must satisfy (naming, anatomy, AutomationIds) |

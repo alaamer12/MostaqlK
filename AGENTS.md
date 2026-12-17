@@ -64,7 +64,7 @@ documented in [`docs/features/personalization-and-competitor-analysis.md`](docs/
 | [`docs/pages/index.md`](docs/pages/index.md) | Complete route & screen universe across Desktop, Mobile, Admin, and Web with `main`/`canary` lifecycle status. |
 | [`docs/features/personalization-and-competitor-analysis.md`](docs/features/personalization-and-competitor-analysis.md) | Active v4 record: personalization and competitor analysis, requirements R1–R6, factors A–F, decisions **D1–D67**, corrections **C1–C20**. Read before any v4 code. |
 | [`docs/reference/configuration-reference.md`](docs/reference/configuration-reference.md) | Settings table with **Storage** column and scope rulings — readable mirror of `SettingsCatalog.Builtin`, checked by `ParserTests` (section 19). |
-| [`docs/UNITS.md`](docs/UNITS.md) | Catalog of every reusable UI builder block. **Read before any implementation or planning**; reuse/extend, and add a row in the same task if a new unit is introduced. |
+| [`docs/UNITS.md`](docs/UNITS.md) | Router for the per-app unit catalogs under [`docs/units/`](docs/units/index.md) (`maui.md`, `shared.md`, `admin.md`, `web.md`). **Read before any implementation or planning** — the router plus the catalog for the active app surface; reuse/extend, and add a row in the same task if a new unit is introduced. |
 | [`docs/contract/index.md`](docs/contract/index.md) | Cross-layer ownership contracts (`/contract`, 25 files) across Storage, Pure Domain, Runtime/Sources, and App Hosts. |
 | [`docs/TYPES_CATALOG.md`](docs/TYPES_CATALOG.md) | Authoritative `/typing` Tier-1/2/3 registry (`Primitives`, `Brands`, `Shapes`) and explicit Boundary Classification Table enforced by `TypingTiersGate`. |
 | [`docs/decisions/repository-topology.md`](docs/decisions/repository-topology.md) | **Active 5-tier Topology ADR:** binary placement rules, dependency DAG matrix, `IAuthorityBus` seam, and `TopologyBoundaryGate` enforcement. |
@@ -256,7 +256,7 @@ site. There are no `@kit/*` imports. The equivalents:
 | OCP language packs, fallback chains, localized labels & lexical rules | `packages/MostaqlK.Foundation/Core/Languages/` (`LanguageDictionaryService`, `BuiltInLanguagePacks`, `ILanguagePack`, `LexicalNumericRule`, `DurationUnitScale`), contracted in [`docs/contract/language_pack_resolution.md`](docs/contract/language_pack_resolution.md) |
 | Modular SQLite schemas & transactional writes | `runtime/MostaqlK.Runtime/Infrastructure/Database/Schema/` (`ISchemaModule`, `SchemaMigrationRunner`, `CoreSchemaCatalog`, `CoreSchemaModule`) and `DbWriteContext` + `WritePolicies` on Runtime repositories |
 | Runtime feature flags (`lite`-tier `/ff`) | `packages/MostaqlK.Foundation/Core/FeatureFlags/` (`FeatureFlags`, `IFeatureFlagEvaluator`, `FeatureFlagEvaluator`, `FeatureSurface`) + [`docs/feature-flags/index.md`](docs/feature-flags/index.md) |
-| A reusable UI block or behavior | an existing unit from [`docs/UNITS.md`](docs/UNITS.md) — reuse/extend; add a row the same task if genuinely new |
+| A reusable UI block or behavior | an existing unit from the [`docs/UNITS.md`](docs/UNITS.md) router → [`docs/units/`](docs/units/index.md) catalog for the active app — reuse/extend; add a row the same task if genuinely new |
 | Anything about a site/platform | `capabilities/MostaqlK.Capabilities/Core/Sources/` (`ISourceDescriptor`, `SourceRegistry`, `FieldCatalog`, `PlatformEnablement`, `ScopedSettings`, `NotificationMute`, `SourceCadence`, `SourceProjectId`) + `packages/MostaqlK.Foundation/Core/Sources/` (`ISettingsRepository`, `SettingsScope`) + `runtime/MostaqlK.Runtime/Core/Sources/ISourceModule.cs`. Shared code must **not** name a platform; `ParserTests` enforces it |
 | Capabilities, bilingual lexicon, canonical normalization & field drift | `capabilities/MostaqlK.Capabilities/Core/{Capabilities,Terminology,Canonical}/` (`CapabilityEvaluator`, `SourceCapabilityManifest`, `LexiconResolver`, `CanonicalValueNormalizer`) + `runtime/MostaqlK.Runtime/Services/Diagnostics/FieldDriftLogger.cs`, contracted in [`docs/contract/index.md`](docs/contract/index.md) and enforced by `CapabilityAndLexiconGate` |
 | Per-frame work on the UI thread | `TickerGuard.Run(...)` (`packages/MostaqlK.Maui.Shared/UI/PlatformComponents/TickerGuard.cs`) — nothing may throw into WinUI; honour `MotionPreferences.IsReducedMotionRequested` |
@@ -289,7 +289,8 @@ Before the first change in a session:
 1. Read the section 2 mandatory context for the task's wave/app.
 2. Confirm the active wave (`v4`), channel (`canary`), and app surface.
 3. For code work, run `tools\quality-gate.ps1 -Quick` (or state that it was skipped and why).
-4. For implementation/planning, read `docs/UNITS.md` in full (section 2 duty).
+4. For implementation/planning, read `docs/UNITS.md` (router) plus the `docs/units/` catalog for the
+   active app surface, in full (section 2 duty).
 
 During work: keep diffs minimal, keep docs truthful in the same change (section 11), and stop to ask
 on weighty decisions (section 13).
@@ -352,7 +353,7 @@ privacy rules apply to every artifact you write.
    - docs/architecture/index.md + docs/contract/index.md
    - docs/features/personalization-and-competitor-analysis.md (v4 work)
    - docs/steering/tech/shared/backend-ui-contract.md + docs/contract/animation_safety.md
-   - docs/UNITS.md (before any implementation/planning)
+   - docs/UNITS.md + the docs/units/ catalog for this app surface (before any implementation/planning)
    - Design mockups: design/index.md + design/surfaces/{desktop,mobile,admin,web}/index.md
    - TASK-SPECIFIC DOCS: <master lists exact paths below> — read those in full and adhere exactly.
 2. SKILLS — Use at least ONE skill (SKILL.md in full; the CLI's available-skills list is
@@ -372,8 +373,9 @@ privacy rules apply to every artifact you write.
 6. DEBUG — Logs first (%LocalAppData%\MostaqlK[.Canary]\<ver>\log\<date>\), then read-only SQLite
    or apps/desktop/tools/DbMigrationTests, then service-layer isolation, then the minidump recipe in
    docs/postmortems/published-layout-dispatcher-failfast-2026-10-28.md §12.
-7. UNITS — Read docs/UNITS.md before implementing; reuse/extend existing units; a new unit gets a
-   UNITS.md row in the same task.
+7. UNITS — Read docs/UNITS.md (router) and the docs/units/ catalog for this app surface before
+   implementing; reuse/extend existing units; a new unit gets a row in that catalog file in the
+   same task.
 8. VERSIONING — If your change ships, the owning app's version + that app's CHANGELOG.md entry are
    the main agent's same-change duty; note in your report which app/changelog applies.
 9. GATES — Work is not done until `powershell -File tools\quality-gate.ps1` (relevant flags) passes.
@@ -394,7 +396,7 @@ privacy rules apply to every artifact you write.
     rules in packages/MostaqlK.Foundation/Core/{Conventions,Primitives,Shorthands}/ and
     capabilities/MostaqlK.Capabilities/Core/Business/ (docs/contract/index.md); channel identity only via
     ChannelIdentity.cs; secrets never logged/committed; rebuild ⇒ version bump + changelog entry; new
-    UI unit ⇒ UNITS.md row same task; 5-tier DAG boundaries + IAuthorityBus respected
+    UI unit ⇒ docs/units/<app>.md row same task; 5-tier DAG boundaries + IAuthorityBus respected
     (docs/decisions/repository-topology.md).
 15. FACTS — Section 16's verified facts WIN OVER training memory (plain-net10.0 shared tier libs,
     stowed-exception fail-fasts, animatable CompositionGeometricClip.Radius, PS 5.1 ANSI pitfall,
@@ -615,8 +617,8 @@ What never bends, whatever the task — each names its mechanism:
   value.
 - **A rebuild-affecting change bumps the owning app's version AND adds that app's `CHANGELOG.md`
   entry in the same change** — an unbumped rebuild ships identical bytes under a lying version.
-- **A new reusable UI unit gets a `docs/UNITS.md` row in the same task** — the catalog drifting from
-  the code is how duplicate components are born.
+- **A new reusable UI unit gets a `docs/units/<app>.md` row in the same task** (routed via
+  `docs/UNITS.md`) — the catalog drifting from the code is how duplicate components are born.
 
 ---
 
@@ -630,8 +632,8 @@ Beneath that pass, this project's named review tasks:
 
 - **Docs:** read docs end to end; find stale/outdated passages; find **unlinked docs** nothing points
   to; any single doc over ~500 lines becomes a folder named after the doc with an `index.md`.
-- **Units:** `docs/UNITS.md` rows vs. the actual `UI/` tree — a unit that exists but is uncatalogued,
-  or a row whose file is gone, is a violation.
+- **Units:** `docs/units/` catalog rows vs. the actual `UI/` trees — a unit that exists but is
+  uncatalogued, or a row whose file is gone, is a violation.
 - **Gates:** the review is not done until the relevant `tools\quality-gate.ps1` flags pass.
 
 ---
@@ -666,6 +668,8 @@ would assume**. The rules are fixed:
 - **Single-file bundle extraction precedes managed code.** `DOTNET_BUNDLE_EXTRACT_BASE_DIR` set inside
   the process is inert; the apphost extracts before any managed line runs. Prior belief: the process
   can relocate its own extraction. Verified by `docs/postmortems/windows-single-file-portable-postmortem.md`.
+  Portable single-file release mode is **deprecated** (temp-eviction crash) — `release-windows.ps1`
+  accepts `-Type Directory` only; see `docs/steering/tech/desktop/desktop-runtime.md` §1.
 - **Branch `canary-all` ships nothing.** CI release jobs run only on `canary`/`main` pushes; other
   branches get the `quality` job only. Prior belief: any push publishes. Verified 2026-12-06 by
   `.github/workflows/build-and-release.yml`.
@@ -677,7 +681,7 @@ would assume**. The rules are fixed:
 - **Override rule:** these rituals apply unless the user's current prompt says otherwise; a standing
   wish to change one is edited HERE (section 11), not remembered informally.
 - **Before a task:** read the section 2 docs for the task's wave/app; for implementation or planning,
-  read `docs/UNITS.md` in full first.
+  read `docs/UNITS.md` (router) plus the `docs/units/` catalog for the active app surface in full first.
 - **While working:** search for an existing unit/implementation before writing a new one — duplicated
   logic found mid-task is collapsed here, not later; keep every touched doc truthful in the same
   change (UNITS row, CHANGELOG entry, version bump, AGENTS.md rule).

@@ -21,7 +21,7 @@
 | [`releases.md`](releases.md) | Branching (`main` vs `canary`), channel isolation, independent Desktop/Mobile/Admin/Web versions, release flow |
 | [`toc.yml`](toc.yml) | DocFX table of contents across unified architecture, ADRs, postmortems, references, and playbooks |
 | [`TYPES_CATALOG.md`](TYPES_CATALOG.md) | Authoritative `/typing` Tier-1/2/3 registry (`Primitives`, `Brands`, `Shapes`) enforced by `TypingTiersGate` |
-| [`UNITS.md`](UNITS.md) | Catalog of every reusable MAUI & Web UI unit |
+| [`UNITS.md`](UNITS.md) | Router for the per-app unit catalogs under [`units/`](units/index.md) |
 
 ## Major Documentation Trees
 
@@ -36,6 +36,7 @@
 | **Decisions & ADRs** | [`decisions/index.md`](decisions/index.md) | Unified ADRs (`core/`, `maui/`, `admin/`, `web/`), `/dtb` records (`repository-topology.md`, etc.), and execution ledger (`states.md`) |
 | **Postmortems** | [`postmortems/index.md`](postmortems/index.md) | Root-cause analyses for WinUI fail-fasts, single-file extraction eviction, feed ranking, and publish crashes |
 | **Reference & Catalogs** | [`reference/index.md`](reference/index.md) | Settings catalog mirror (`configuration-reference.md`), sync invariants (`sync-blocks.md`), SQL tables, and tools |
+| **Unit Catalogs** | [`units/index.md`](units/index.md) | Per-app reusable-unit catalogs (MAUI client, shared tiers, Admin, Web) routed from `UNITS.md` |
 | **Admin Analytics Specs** | [`analysis/index.md`](analysis/index.md) | DuckDB analytics surfaces, `_algorithms/`, `_inputs/`, and `_metrics/` |
 
 ## Maintenance Rule
