@@ -108,7 +108,7 @@ jobs:
           Write-Host "Build channel: $channel"
 
       - name: Build Windows
-        run: pwsh ./apps/maui/scripts/build.ps1 -Platform Windows -Channel ${{ steps.channel.outputs.channel }}
+        run: pwsh ./apps/desktop/scripts/build.ps1 -Platform Windows -Channel ${{ steps.channel.outputs.channel }}
 
       - name: Run GitHub Release Automation
         id: release_step
@@ -116,7 +116,7 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          ./apps/maui/scripts/github-release.ps1 -Arch x64 -Channel ${{ steps.channel.outputs.channel }}
+          ./apps/desktop/scripts/github-release.ps1 -Arch x64 -Channel ${{ steps.channel.outputs.channel }}
 
       - name: Publish GitHub Release
         if: github.event_name != 'pull_request' && steps.release_step.outputs.should_release == 'true'
@@ -139,7 +139,7 @@ jobs:
         with:
           name: MostaqlK-Windows
           path: |
-            bin/Release/net10.0-windows10.0.19041.0/**/publish/
+            **/bin/Release/net10.0-windows10.0.19041.0/**/publish/
             release_artifacts/*
           if-no-files-found: error
 
@@ -159,16 +159,16 @@ jobs:
         run: dotnet workload install maui-android
 
       - name: Build Android
-        run: pwsh ./apps/maui/scripts/build.ps1 -Platform Android
+        run: pwsh ./apps/desktop/scripts/build.ps1 -Platform Android
 
       - name: Release Android
-        run: pwsh ./apps/maui/scripts/deploy.ps1 -Platform Android
+        run: pwsh ./apps/desktop/scripts/deploy.ps1 -Platform Android
 
       - name: Upload Android Artifacts
         uses: actions/upload-artifact@v4
         with:
           name: MostaqlK-Android
-          path: bin/Release/net10.0-android/**/publish/
+          path: '**/bin/Release/net10.0-android/**/publish/'
           if-no-files-found: error
 
   build-macos:
@@ -187,16 +187,16 @@ jobs:
         run: dotnet workload install maui-maccatalyst
 
       - name: Build macOS
-        run: pwsh ./apps/maui/scripts/build.ps1 -Platform macOS
+        run: pwsh ./apps/desktop/scripts/build.ps1 -Platform macOS
 
       - name: Release macOS
-        run: pwsh ./apps/maui/scripts/deploy.ps1 -Platform macOS
+        run: pwsh ./apps/desktop/scripts/deploy.ps1 -Platform macOS
 
       - name: Upload macOS Artifacts
         uses: actions/upload-artifact@v4
         with:
           name: MostaqlK-macOS
-          path: bin/Release/net10.0-maccatalyst/**/publish/
+          path: '**/bin/Release/net10.0-maccatalyst/**/publish/'
           if-no-files-found: error
 
   build-ios:
@@ -215,14 +215,14 @@ jobs:
         run: dotnet workload install maui-ios
 
       - name: Build iOS
-        run: pwsh ./apps/maui/scripts/build.ps1 -Platform iOS
+        run: pwsh ./apps/desktop/scripts/build.ps1 -Platform iOS
 
       - name: Release iOS
-        run: pwsh ./apps/maui/scripts/deploy.ps1 -Platform iOS
+        run: pwsh ./apps/desktop/scripts/deploy.ps1 -Platform iOS
 
       - name: Upload iOS Artifacts
         uses: actions/upload-artifact@v4
         with:
           name: MostaqlK-iOS
-          path: bin/Release/net10.0-ios/**/publish/
+          path: '**/bin/Release/net10.0-ios/**/publish/'
           if-no-files-found: error

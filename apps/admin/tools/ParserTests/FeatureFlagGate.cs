@@ -95,7 +95,7 @@ internal static partial class FeatureFlagGate
         [
             .. RepoPaths.AllCoreTierRoots.Select(t => RepoPaths.TierPath(root, t)),
             Path.Combine(root, "apps", "admin", "src", "MostaqlK.Admin"),
-            Path.Combine(root, "apps", "maui"),
+            .. RepoPaths.AllMauiClientRoots.Select(c => RepoPaths.TierPath(root, c)),
         ];
 
         int scanned = 0;

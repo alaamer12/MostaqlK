@@ -12,6 +12,9 @@ internal static class RepoPaths
     public const string SourcesRoot = "sources";
     public const string SourcesMostaqlRoot = "sources/MostaqlK.Sources.Mostaql";
     public const string SourcesNafezlyRoot = "sources/MostaqlK.Sources.Nafezly";
+    public const string MauiSharedRoot = "packages/MostaqlK.Maui.Shared";
+    public const string DesktopRoot = "apps/desktop";
+    public const string MobileRoot = "apps/mobile";
 
     public static readonly string[] AllCoreTierRoots =
     [
@@ -21,6 +24,13 @@ internal static class RepoPaths
         RuntimeRoot,
         SourcesMostaqlRoot,
         SourcesNafezlyRoot,
+    ];
+
+    public static readonly string[] AllMauiClientRoots =
+    [
+        MauiSharedRoot,
+        DesktopRoot,
+        MobileRoot,
     ];
 
     // boundary: System.IO repo-path composition strings consumed by File/Directory APIs
@@ -46,6 +56,18 @@ internal static class RepoPaths
     // boundary: System.IO repo-path composition strings consumed by File/Directory APIs
     public static string SourceNafezlyPath(string root, params string[] segments) =>
         TierPath(root, SourcesNafezlyRoot, segments);
+
+    // boundary: System.IO repo-path composition strings consumed by File/Directory APIs
+    public static string MauiSharedPath(string root, params string[] segments) =>
+        TierPath(root, MauiSharedRoot, segments);
+
+    // boundary: System.IO repo-path composition strings consumed by File/Directory APIs
+    public static string DesktopPath(string root, params string[] segments) =>
+        TierPath(root, DesktopRoot, segments);
+
+    // boundary: System.IO repo-path composition strings consumed by File/Directory APIs
+    public static string MobilePath(string root, params string[] segments) =>
+        TierPath(root, MobileRoot, segments);
 
     // boundary: System.IO repo-path composition strings consumed by File/Directory APIs
     public static string TierPath(string root, string tierRoot, params string[] segments)

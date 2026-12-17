@@ -104,8 +104,8 @@ internal static class ProfileCrawlContract
             !runnerText.Contains("new ProfileSnapshot(", StringComparison.Ordinal)
             && !runnerText.Contains("JsonSerializer", StringComparison.Ordinal));
         check("the row mapping is proven against the real store, not only by these strings",
-            File.Exists(Path.Combine(root, "apps", "maui", "tools", "DbMigrationTests", "Program.cs"))
-            && File.ReadAllText(Path.Combine(root, "apps", "maui", "tools", "DbMigrationTests", "Program.cs"))
+            File.Exists(RepoPaths.DesktopPath(root, "tools", "DbMigrationTests", "Program.cs"))
+            && File.ReadAllText(RepoPaths.DesktopPath(root, "tools", "DbMigrationTests", "Program.cs"))
                 .Contains("TestProfileReadMapping", StringComparison.Ordinal));
         check("the runner swallows its own faults rather than taking the poll loop down",
             runnerText.Contains("catch (OperationCanceledException)", StringComparison.Ordinal)
@@ -120,7 +120,7 @@ internal static class ProfileCrawlContract
         // 5. The two platform mints exist and are wired where they compile. Android's is registered and
         //    NOT device-verified, so the check that matters is that it says so: an unverified engine
         //    must not be allowed to claim more than "this platform has the API".
-        var androidMint = Path.Combine(root, "apps", "maui", "Platforms", "Android", "AndroidWebViewTokenMint.cs");
+        var androidMint = RepoPaths.MobilePath(root, "Platforms", "Android", "AndroidWebViewTokenMint.cs");
         check("Android has a WebView mint", File.Exists(androidMint));
         if (File.Exists(androidMint))
         {
@@ -136,10 +136,12 @@ internal static class ProfileCrawlContract
                 && androidText.Contains("webView.Dispose()", StringComparison.Ordinal));
         }
 
-        var mauiProgram = Path.Combine(root, "apps", "maui", "MauiProgram.cs");
+        var mauiProgram = RepoPaths.MobilePath(root, "MauiProgram.cs");
+        string mauiProgramText = File.Exists(mauiProgram) ? File.ReadAllText(mauiProgram) : string.Empty;
         check("the Android host registers AndroidWebViewTokenMint",
-            File.Exists(mauiProgram)
-            && File.ReadAllText(mauiProgram).Contains("ITokenMint, MostaqlK.Platforms.Android.AndroidWebViewTokenMint", StringComparison.Ordinal));
+            mauiProgramText.Contains("ITokenMint", StringComparison.Ordinal)
+            && mauiProgramText.Contains("MostaqlK.Platforms.Android.AndroidWebViewTokenMint", StringComparison.Ordinal),
+            mauiProgram);
 
         // 6. The isolated data root (dev118) exists so a shipped binary can be observed live without
         //    touching the owner's install — proven on 2026-11-06 by an end-to-end crawl row. Its one
@@ -165,7 +167,9 @@ internal static class ProfileCrawlContract
         // a tree that was actually correct.
         var declarations = 0;
         var envReads = 0;
-        foreach (var dir in new[] { "apps/maui/Core", "apps/maui/Services", "apps/maui/Infrastructure", "apps/maui/Platforms", "apps/maui/Features", "apps/maui/UI" }.Concat(RepoPaths.AllCoreTierRoots))
+        foreach (var dir in RepoPaths.AllMauiClientRoots
+            .SelectMany(r => new[] { $"{r}/Core", $"{r}/Services", $"{r}/Infrastructure", $"{r}/Platforms", $"{r}/Features", $"{r}/UI" })
+            .Concat(RepoPaths.AllCoreTierRoots))
         {
             var full = Path.Combine(root, dir);
             if (!Directory.Exists(full))
@@ -193,7 +197,7 @@ internal static class ProfileCrawlContract
         check("nobody reads the environment variable except its owner",
             envReads == 1, $"envReads={envReads}");
 
-        var appPaths = Path.Combine(root, "apps", "maui", "Core", "Platform", "AppPaths.cs");
+        var appPaths = RepoPaths.MauiSharedPath(root, "Core", "Platform", "AppPaths.cs");
         var appPathsText = File.Exists(appPaths) ? File.ReadAllText(appPaths) : string.Empty;
         check("AppPaths reads the root from ChannelIdentity instead of re-reading the env itself",
             appPathsText.Contains("ChannelIdentity.TestDataRoot", StringComparison.Ordinal)

@@ -55,7 +55,7 @@ dotnet_naming_style.async_suffix_style.capitalization = pascal_case
 
 # Obsoletions and unused code hygiene
 # IMPORTANT: IDE0051/IDE0052 stay at suggestion — `dotnet format style --severity warn`
-# auto-applies them, and in this MAUI single-project the project is loaded for only ONE
+# auto-applies them, and in these MAUI multi-targeted projects each build loads only ONE
 # target framework, so members used exclusively by other platforms' partials (e.g.
 # PressableEffect.Windows.cs, SecretProtector.Android.cs) look "unused" and got deleted.
 dotnet_diagnostic.IDE0051.severity = suggestion
@@ -160,28 +160,39 @@ dotnet_diagnostic.MA0004.severity = suggestion
 
 # MAUI UI event handlers and void-returning delegates are idiomatically async void;
 # VSTHRD100/101 + MA0147 would flag every handler. Exceptions are handled inside.
-[apps/maui/**/*.cs]
+[packages/MostaqlK.Maui.Shared/**/*.cs]
 dotnet_diagnostic.VSTHRD100.severity = suggestion
 dotnet_diagnostic.VSTHRD101.severity = suggestion
 dotnet_diagnostic.MA0147.severity = suggestion
-
-# XAML/WinUI bindings and drawable helpers look "instance-usable-static" to S2325 but
-# are bound or overridden through the visual tree.
-[apps/maui/**/*.cs]
 dotnet_diagnostic.S2325.severity = suggestion
+dotnet_diagnostic.S1450.severity = suggestion
 
-# Delegate fields kept alive deliberately (WndProc, native filter callbacks, mutex
-# singletons) trip S1450's "make it a local" heuristic.
-[apps/maui/**/*.cs]
+[apps/desktop/**/*.cs]
+dotnet_diagnostic.VSTHRD100.severity = suggestion
+dotnet_diagnostic.VSTHRD101.severity = suggestion
+dotnet_diagnostic.MA0147.severity = suggestion
+dotnet_diagnostic.S2325.severity = suggestion
+dotnet_diagnostic.S1450.severity = suggestion
+
+[apps/mobile/**/*.cs]
+dotnet_diagnostic.VSTHRD100.severity = suggestion
+dotnet_diagnostic.VSTHRD101.severity = suggestion
+dotnet_diagnostic.MA0147.severity = suggestion
+dotnet_diagnostic.S2325.severity = suggestion
 dotnet_diagnostic.S1450.severity = suggestion
 
 # P/Invoke interop in Platforms/ and *.Windows.cs partials uses native struct names
 # (RECT, WNDCLASSEX) on purpose — renaming breaks the ABI.
-[apps/maui/Platforms/**/*.cs]
-dotnet_diagnostic.S101.severity = suggestion
-[apps/maui/**/*.Windows.cs]
+[packages/MostaqlK.Maui.Shared/**/*.Windows.cs]
 dotnet_diagnostic.S101.severity = suggestion
 dotnet_diagnostic.S3011.severity = suggestion
+[apps/desktop/Platforms/**/*.cs]
+dotnet_diagnostic.S101.severity = suggestion
+[apps/desktop/**/*.Windows.cs]
+dotnet_diagnostic.S101.severity = suggestion
+dotnet_diagnostic.S3011.severity = suggestion
+[apps/mobile/Platforms/**/*.cs]
+dotnet_diagnostic.S101.severity = suggestion
 
 # Test/tooling code: synchronous file/console IO and blocking calls are idiomatic in
 # tests; async-correctness rules still apply to shipped code under apps/*/src.
@@ -195,7 +206,7 @@ dotnet_diagnostic.VSTHRD105.severity = suggestion
 dotnet_diagnostic.VSTHRD110.severity = suggestion
 dotnet_diagnostic.S6966.severity = suggestion
 dotnet_diagnostic.MA0147.severity = suggestion
-[apps/maui/MostaqlK.UITests/**/*.cs]
+[apps/desktop/MostaqlK.UITests/**/*.cs]
 dotnet_diagnostic.VSTHRD002.severity = suggestion
 dotnet_diagnostic.VSTHRD003.severity = suggestion
 dotnet_diagnostic.VSTHRD100.severity = suggestion

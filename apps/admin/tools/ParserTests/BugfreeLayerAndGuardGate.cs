@@ -115,7 +115,7 @@ internal static partial class BugfreeLayerAndGuardGate
         [
             .. RepoPaths.AllCoreTierRoots.Select(t => RepoPaths.TierPath(root, t)),
             Path.Combine(root, "apps", "admin", "src", "MostaqlK.Admin"),
-            Path.Combine(root, "apps", "maui"),
+            .. RepoPaths.AllMauiClientRoots.Select(c => RepoPaths.TierPath(root, c)),
         ];
 
         int scanned = 0;
@@ -140,7 +140,8 @@ internal static partial class BugfreeLayerAndGuardGate
                     || rel.Contains("/obj/", StringComparison.OrdinalIgnoreCase)
                     || rel.Contains("/ParserTests/", StringComparison.OrdinalIgnoreCase)
                     || rel.Contains("/MostaqlK.UITests/", StringComparison.OrdinalIgnoreCase)
-                    || rel.StartsWith("apps/maui/tools/", StringComparison.OrdinalIgnoreCase))
+                    || rel.StartsWith($"{RepoPaths.DesktopRoot}/tools/", StringComparison.OrdinalIgnoreCase)
+                    || rel.StartsWith($"{RepoPaths.MobileRoot}/tools/", StringComparison.OrdinalIgnoreCase))
                 {
                     continue;
                 }

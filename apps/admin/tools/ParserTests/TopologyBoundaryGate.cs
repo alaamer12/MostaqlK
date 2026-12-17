@@ -5,11 +5,12 @@ namespace ParserTests;
 /// <summary>
 /// Drift gate enforcing the 5-tier repository topology and acyclic project/package dependency
 /// boundaries across <c>MostaqlK.Types</c>, <c>MostaqlK.Foundation</c>, <c>MostaqlK.Capabilities</c>,
-/// <c>MostaqlK.Runtime</c>, <c>MostaqlK.Sources.*</c>, <c>apps/maui</c>, and <c>apps/admin</c>.
+/// <c>MostaqlK.Runtime</c>, <c>MostaqlK.Sources.*</c>, <c>MostaqlK.Maui.Shared</c>,
+/// <c>apps/desktop</c>, <c>apps/mobile</c>, and <c>apps/admin</c>.
 /// </summary>
 internal static class TopologyBoundaryGate
 {
-    private const int MinScannedCsprojCount = 7;
+    private const int MinScannedCsprojCount = 10;
 
     private static readonly string[] FoundationForbiddenPackages =
     [
@@ -20,6 +21,13 @@ internal static class TopologyBoundaryGate
         "Hangfire",
         "Microsoft.Maui",
         "Microsoft.AspNetCore",
+    ];
+
+    private static readonly string[] MobileForbiddenWindowsPackages =
+    [
+        "Microsoft.WindowsAppSDK",
+        "Microsoft.Web.WebView2",
+        "System.Security.Cryptography.ProtectedData",
     ];
 
     public static void Verify(Action<string, bool, string?> check, string root) // boundary: gate report callback + repo-root path strings
@@ -95,7 +103,7 @@ internal static class TopologyBoundaryGate
             check("topology: MostaqlK.Capabilities.csproj exists", false, capabilitiesCsproj);
         }
 
-        // Check 5: runtime/MostaqlK.Runtime/MostaqlK.Runtime.csproj never references sources/* or apps/*.
+        // Check 5: runtime/MostaqlK.Runtime/MostaqlK.Runtime.csproj never references sources/*, MostaqlK.Maui.Shared, or apps/*.
         string runtimeCsproj = RepoPaths.RuntimePath(root, "MostaqlK.Runtime.csproj");
         if (File.Exists(runtimeCsproj))
         {
@@ -103,10 +111,11 @@ internal static class TopologyBoundaryGate
             (List<string> projRefs, _) = ReadReferences(root, runtimeCsproj);
             List<string> runtimeViolations = projRefs
                 .Where(r => r.StartsWith("sources/", StringComparison.OrdinalIgnoreCase)
+                    || r.StartsWith($"{RepoPaths.MauiSharedRoot}/", StringComparison.OrdinalIgnoreCase)
                     || r.StartsWith("apps/", StringComparison.OrdinalIgnoreCase))
                 .ToList();
 
-            check("topology: MostaqlK.Runtime never references sources/* or apps/*",
+            check("topology: MostaqlK.Runtime never references sources/*, MostaqlK.Maui.Shared, or apps/*",
                 runtimeViolations.Count == 0,
                 string.Join(", ", runtimeViolations));
         }
@@ -116,7 +125,7 @@ internal static class TopologyBoundaryGate
         }
 
         // Check 6: Every sources/MostaqlK.Sources.*/MostaqlK.Sources.*.csproj never references any sibling
-        // MostaqlK.Sources.* or apps/*.
+        // MostaqlK.Sources.*, MostaqlK.Maui.Shared, or apps/*.
         string sourcesDir = Path.Combine(root, RepoPaths.SourcesRoot);
         List<string> sourceCsprojFiles = Directory.Exists(sourcesDir)
             ? Directory.EnumerateDirectories(sourcesDir, "MostaqlK.Sources.*", SearchOption.TopDirectoryOnly)
@@ -134,6 +143,7 @@ internal static class TopologyBoundaryGate
             foreach (string projRef in projRefs)
             {
                 if (projRef.StartsWith("apps/", StringComparison.OrdinalIgnoreCase)
+                    || projRef.StartsWith($"{RepoPaths.MauiSharedRoot}/", StringComparison.OrdinalIgnoreCase)
                     || (projRef.Contains("MostaqlK.Sources.", StringComparison.OrdinalIgnoreCase)
                         && !string.Equals(projRef, relSelf, StringComparison.OrdinalIgnoreCase)))
                 {
@@ -142,31 +152,98 @@ internal static class TopologyBoundaryGate
             }
         }
 
-        check("topology: every MostaqlK.Sources.* csproj never references sibling MostaqlK.Sources.* or apps/*",
+        check("topology: every MostaqlK.Sources.* csproj never references sibling MostaqlK.Sources.*, MostaqlK.Maui.Shared, or apps/*",
             sourceCsprojFiles.Count >= 2 && sourceViolations.Count == 0,
             $"sourceProjects={sourceCsprojFiles.Count}, violations=[{string.Join(", ", sourceViolations)}]");
 
-        // Check 7: apps/maui/MostaqlK.csproj never references apps/admin/* and
-        // apps/admin/src/MostaqlK.Admin/MostaqlK.Admin.csproj never references apps/maui/*.
-        string mauiCsproj = Path.Combine(root, "apps", "maui", "MostaqlK.csproj");
+        // Check 7: Legacy apps/maui/MostaqlK.csproj must not exist after the 3-project MAUI host split.
+        string legacyMauiCsproj = Path.Combine(root, "apps", "maui", "MostaqlK.csproj");
+        check("topology: legacy apps/maui/MostaqlK.csproj does not exist",
+            !File.Exists(legacyMauiCsproj),
+            legacyMauiCsproj);
+
+        // Check 8: packages/MostaqlK.Maui.Shared/MostaqlK.Maui.Shared.csproj exists and never references apps/*.
+        string mauiSharedCsproj = RepoPaths.MauiSharedPath(root, "MostaqlK.Maui.Shared.csproj");
+        if (File.Exists(mauiSharedCsproj))
+        {
+            scannedCsproj++;
+            (List<string> projRefs, _) = ReadReferences(root, mauiSharedCsproj);
+            List<string> mauiSharedViolations = projRefs
+                .Where(r => r.StartsWith("apps/", StringComparison.OrdinalIgnoreCase))
+                .ToList();
+
+            check("topology: MostaqlK.Maui.Shared exists and never references apps/*",
+                mauiSharedViolations.Count == 0,
+                string.Join(", ", mauiSharedViolations));
+        }
+        else
+        {
+            check("topology: MostaqlK.Maui.Shared.csproj exists", false, mauiSharedCsproj);
+        }
+
+        // Check 9: apps/desktop, apps/mobile, and apps/admin never reference each other (no cross-app refs).
+        string desktopCsproj = RepoPaths.DesktopPath(root, "MostaqlK.Desktop.csproj");
+        string mobileCsproj = RepoPaths.MobilePath(root, "MostaqlK.Mobile.csproj");
         string adminCsproj = Path.Combine(root, "apps", "admin", "src", "MostaqlK.Admin", "MostaqlK.Admin.csproj");
         var appViolations = new List<string>();
 
-        if (File.Exists(mauiCsproj))
+        if (File.Exists(desktopCsproj))
         {
             scannedCsproj++;
-            (List<string> projRefs, _) = ReadReferences(root, mauiCsproj);
+            (List<string> projRefs, _) = ReadReferences(root, desktopCsproj);
             foreach (string projRef in projRefs)
             {
-                if (projRef.StartsWith("apps/admin/", StringComparison.OrdinalIgnoreCase))
+                if (projRef.StartsWith($"{RepoPaths.MobileRoot}/", StringComparison.OrdinalIgnoreCase)
+                    || projRef.StartsWith("apps/admin/", StringComparison.OrdinalIgnoreCase)
+                    || projRef.StartsWith("apps/web/", StringComparison.OrdinalIgnoreCase))
                 {
-                    appViolations.Add($"apps/maui/MostaqlK.csproj -> {projRef}");
+                    appViolations.Add($"{RepoPaths.DesktopRoot}/MostaqlK.Desktop.csproj -> {projRef}");
                 }
             }
         }
         else
         {
-            appViolations.Add($"missing {mauiCsproj}");
+            appViolations.Add($"missing {desktopCsproj}");
+        }
+
+        if (File.Exists(mobileCsproj))
+        {
+            scannedCsproj++;
+            (List<string> projRefs, List<string> mobilePkgRefs) = ReadReferences(root, mobileCsproj);
+            foreach (string projRef in projRefs)
+            {
+                if (projRef.StartsWith($"{RepoPaths.DesktopRoot}/", StringComparison.OrdinalIgnoreCase)
+                    || projRef.StartsWith("apps/admin/", StringComparison.OrdinalIgnoreCase)
+                    || projRef.StartsWith("apps/web/", StringComparison.OrdinalIgnoreCase))
+                {
+                    appViolations.Add($"{RepoPaths.MobileRoot}/MostaqlK.Mobile.csproj -> {projRef}");
+                }
+            }
+
+            // Check 10: apps/mobile/MostaqlK.Mobile.csproj has zero Windows SDK packages and targets ONLY Android/iOS.
+            List<string> mobileWinPackages = mobilePkgRefs
+                .Where(pkg => MobileForbiddenWindowsPackages.Any(forbidden =>
+                    pkg.Equals(forbidden, StringComparison.OrdinalIgnoreCase)
+                    || pkg.StartsWith(forbidden + ".", StringComparison.OrdinalIgnoreCase)))
+                .ToList();
+            check("topology: MostaqlK.Mobile has zero Windows SDK packages",
+                mobileWinPackages.Count == 0,
+                $"forbiddenPackages=[{string.Join(", ", mobileWinPackages)}]");
+
+            List<string> mobileTfms = ReadTargetFrameworks(mobileCsproj);
+            string joinedTfms = string.Join(";", mobileTfms);
+            bool hasAndroidOrIos = joinedTfms.Contains("android", StringComparison.OrdinalIgnoreCase)
+                || joinedTfms.Contains("ios", StringComparison.OrdinalIgnoreCase);
+            bool hasDesktopTfm = joinedTfms.Contains("windows", StringComparison.OrdinalIgnoreCase)
+                || joinedTfms.Contains("maccatalyst", StringComparison.OrdinalIgnoreCase);
+            check("topology: MostaqlK.Mobile targets ONLY Android/iOS (no windows/maccatalyst)",
+                hasAndroidOrIos && !hasDesktopTfm,
+                $"TargetFrameworks=[{joinedTfms}]");
+        }
+        else
+        {
+            appViolations.Add($"missing {mobileCsproj}");
+            check("topology: MostaqlK.Mobile.csproj exists for Windows/TFM checks", false, mobileCsproj);
         }
 
         if (File.Exists(adminCsproj))
@@ -175,7 +252,11 @@ internal static class TopologyBoundaryGate
             (List<string> projRefs, _) = ReadReferences(root, adminCsproj);
             foreach (string projRef in projRefs)
             {
-                if (projRef.StartsWith("apps/maui/", StringComparison.OrdinalIgnoreCase))
+                if (projRef.StartsWith($"{RepoPaths.DesktopRoot}/", StringComparison.OrdinalIgnoreCase)
+                    || projRef.StartsWith($"{RepoPaths.MobileRoot}/", StringComparison.OrdinalIgnoreCase)
+                    || projRef.StartsWith("apps/web/", StringComparison.OrdinalIgnoreCase)
+                    || projRef.StartsWith("apps/maui/", StringComparison.OrdinalIgnoreCase)
+                    || projRef.StartsWith($"{RepoPaths.MauiSharedRoot}/", StringComparison.OrdinalIgnoreCase))
                 {
                     appViolations.Add($"apps/admin/src/MostaqlK.Admin/MostaqlK.Admin.csproj -> {projRef}");
                 }
@@ -186,14 +267,24 @@ internal static class TopologyBoundaryGate
             appViolations.Add($"missing {adminCsproj}");
         }
 
-        check("topology: apps/maui and apps/admin never reference each other",
+        check("topology: apps/desktop, apps/mobile, and apps/admin never reference each other",
             appViolations.Count == 0,
             string.Join(", ", appViolations));
 
-        // Check 8: Enforce scannedCsproj >= 7 floor.
+        // Check 11: Enforce scannedCsproj >= MinScannedCsprojCount floor.
         check($"topology: scanned >= {MinScannedCsprojCount} csproj manifests across 5 tiers and apps",
             scannedCsproj >= MinScannedCsprojCount,
             $"{scannedCsproj} csproj files scanned");
+    }
+
+    private static List<string> ReadTargetFrameworks(string csprojPath)
+    {
+        XDocument doc = XDocument.Load(csprojPath);
+        return doc.Descendants()
+            .Where(e => e.Name.LocalName is "TargetFrameworks" or "TargetFramework")
+            .Select(e => e.Value.Trim())
+            .Where(v => !string.IsNullOrWhiteSpace(v))
+            .ToList();
     }
 
     private static (List<string> ProjectRefs, List<string> PackageRefs) ReadReferences(string root, string csprojPath)

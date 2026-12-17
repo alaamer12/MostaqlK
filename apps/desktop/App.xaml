@@ -1,0 +1,24 @@
+﻿<?xml version="1.0" encoding="UTF-8" ?>
+<Application x:Class="MostaqlK.App"
+             xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
+             xmlns:local="clr-namespace:MostaqlK"
+             xmlns:styles="clr-namespace:MostaqlK.Resources.Styles;assembly=MostaqlK.Maui.Shared">
+	<Application.Resources>
+		<ResourceDictionary>
+			<ResourceDictionary.MergedDictionaries>
+				<styles:Styles />
+
+				<!--
+					Design system component base styles (Mechanism 1, cross-platform-ui-conventions.md).
+					Platform-specific overrides (e.g. AppButtonWindows)
+					are merged at runtime in App.xaml.cs, not here.
+				-->
+				<styles:AppButtonStyle />
+				<styles:AppCardStyle />
+				<styles:AppEntryStyle />
+				<styles:AppToggleStyle />
+			</ResourceDictionary.MergedDictionaries>
+		</ResourceDictionary>
+	</Application.Resources>
+</Application>

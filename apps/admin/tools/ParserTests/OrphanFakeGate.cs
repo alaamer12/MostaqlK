@@ -57,13 +57,13 @@ internal static partial class OrphanFakeGate
         ["apps/admin/tests/MostaqlK.Engine.Tests/SourceHttpRequestBoundaryTests.cs:StubHandler"] = "unmanaged-boundary — HttpMessageHandler stub at the socket edge",
         ["apps/admin/tests/MostaqlK.Engine.Tests/SourceRedirectTests.cs:StubHandler"] = "unmanaged-boundary — HttpMessageHandler stub at the socket edge",
         ["apps/admin/tests/MostaqlK.Engine.Tests/SourceRedirectTests.cs:StubHttpClientFactory"] = "unmanaged-boundary — IHttpClientPolicyFactory stub at the HTTP edge",
-        ["apps/maui/tools/DbMigrationTests/Program.cs:StubDescriptor"] = "unmanaged-boundary — ISourceDescriptor stub inside the migration harness only",
+        ["apps/desktop/tools/DbMigrationTests/Program.cs:StubDescriptor"] = "unmanaged-boundary — ISourceDescriptor stub inside the migration harness only",
     };
 
     private static readonly string[] ScanRoots =
     [
         "apps/admin/tests",
-        "apps/maui/tools",
+        $"{RepoPaths.DesktopRoot}/tools",
         ".debugging/instruments",
     ];
 

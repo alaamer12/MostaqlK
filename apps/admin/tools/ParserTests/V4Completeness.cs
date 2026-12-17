@@ -170,8 +170,8 @@ internal static class V4Completeness
             && !engineText.Contains("SourceId.V3Nafezly", StringComparison.Ordinal));
 
         // The page reaches the ring through the descriptor, never through a source branch.
-        var profileVm = File.ReadAllText(Path.Combine(
-            root, "apps", "maui", "Features", "Profile", "ViewModels", "ProfileEntryViewModel.cs"));
+        var profileVm = File.ReadAllText(RepoPaths.MauiSharedPath(
+            root, "Features", "Profile", "ViewModels", "ProfileEntryViewModel.cs"));
         check("the profile page reads the canon from the descriptor",
             profileVm.Contains("descriptor.ProfileCanon", StringComparison.Ordinal)
             && !profileVm.Contains("SourceId.Mostaql", StringComparison.Ordinal));
@@ -221,16 +221,16 @@ internal static class V4Completeness
 
         var cases = new (string Relative, string[] MustApply)[]
         {
-            (System.IO.Path.Combine("apps", "maui", "UI", "PlatformComponents", "CompletenessRing", "CompletenessRing.cs"),
+            (RepoPaths.MauiSharedPath(root, "UI", "PlatformComponents", "CompletenessRing", "CompletenessRing.cs"),
              ["ApplySize();"]),
-            (System.IO.Path.Combine("apps", "maui", "UI", "PlatformComponents", "AvatarStage", "AvatarStage.cs"),
+            (RepoPaths.MauiSharedPath(root, "UI", "PlatformComponents", "AvatarStage", "AvatarStage.cs"),
              ["ApplySize();", "ApplyFaceText();", "ApplyEdge();"]),
         };
 
         var scanned = 0;
         foreach (var (relative, applications) in cases)
         {
-            var text = File.ReadAllText(Path.Combine(root, relative));
+            var text = File.ReadAllText(relative);
             var className = Path.GetFileNameWithoutExtension(relative);
 
             // Anchored on the constructor's own signature, not on the first "public" in the file: the
@@ -259,10 +259,14 @@ internal static class V4Completeness
 
         // And the unit is actually used: a layout that re-rolls its own disc is a second implementation
         // of the thing it was meant to replace.
-        foreach (var layout in new[] { "ProfileWindowsLayout", "ProfileMobileLayout" })
+        foreach (var (clientRoot, layout) in new[]
         {
-            var xaml = File.ReadAllText(Path.Combine(
-                root, "apps", "maui", "Features", "Profile", "Views", "Layouts", layout + ".xaml"));
+            (RepoPaths.DesktopRoot, "ProfileWindowsLayout"),
+            (RepoPaths.MobileRoot, "ProfileMobileLayout"),
+        })
+        {
+            var xaml = File.ReadAllText(RepoPaths.TierPath(
+                root, clientRoot, "Features", "Profile", "Views", "Layouts", layout + ".xaml"));
             check($"{layout} composes the AvatarStage unit",
                 xaml.Contains("stage:AvatarStage", System.StringComparison.Ordinal));
             check($"{layout} does not hand-roll a second portrait",
@@ -335,8 +339,8 @@ internal static class V4Completeness
     {
         void check(string name, bool condition, string? detail = null) => report(name, condition, detail);
 
-        var text = File.ReadAllText(Path.Combine(
-            root, "apps", "maui", "Features", "Profile", "ViewModels", "ProfileEntryViewModel.cs"));
+        var text = File.ReadAllText(RepoPaths.MauiSharedPath(
+            root, "Features", "Profile", "ViewModels", "ProfileEntryViewModel.cs"));
 
         var renderEnds = text.IndexOf("IsLoading = false;", System.StringComparison.Ordinal);
         var probeStarts = text.IndexOf("await ProbeSessionAsync(", System.StringComparison.Ordinal);
@@ -353,7 +357,10 @@ internal static class V4Completeness
             && text.Contains("SessionState = SessionProbeState.Unknown;", System.StringComparison.Ordinal));
 
         // Nothing else in a view-model may await a probe: this is the only caller by design.
-        var callers = Directory.EnumerateFiles(Path.Combine(root, "apps", "maui", "Features"), "*.cs", SearchOption.AllDirectories)
+        var callers = RepoPaths.AllMauiClientRoots
+            .Select(r => RepoPaths.TierPath(root, r, "Features"))
+            .Where(Directory.Exists)
+            .SelectMany(dir => Directory.EnumerateFiles(dir, "*.cs", SearchOption.AllDirectories))
             .Where(file => File.ReadAllText(file).Contains("ProbeAsync(", System.StringComparison.Ordinal)
                 && !file.EndsWith("ProfileEntryViewModel.cs", System.StringComparison.Ordinal))
             .Select(Path.GetFileName)

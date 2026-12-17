@@ -413,8 +413,11 @@ public sealed class ParityGateEvaluatorTests
     [Fact]
     public void Baseline_json_deserializes_schema_v1_fixture()
     {
-        string root = RepoRoot();
-        string baselinePath = Path.Combine(root, "docs", "parity", "parity-baseline.json");
+        string baselinePath = Path.Combine(AppContext.BaseDirectory, "Fixtures", "parity-baseline.json");
+        if (!File.Exists(baselinePath))
+        {
+            baselinePath = Path.Combine(RepoRoot(), "apps", "admin", "tests", "MostaqlK.Engine.Tests", "Fixtures", "parity-baseline.json");
+        }
         Assert.True(File.Exists(baselinePath), $"baseline fixture missing at {baselinePath}");
 
         Assert.True(ParityDocumentJson.TryDeserializeBaseline(
@@ -484,8 +487,11 @@ public sealed class ParityGateEvaluatorTests
     {
         // The committed baseline vs. itself must be entirely Stable — a self-check that the
         // evaluator's bands do not false-positive on identical data.
-        string root = RepoRoot();
-        string baselinePath = Path.Combine(root, "docs", "parity", "parity-baseline.json");
+        string baselinePath = Path.Combine(AppContext.BaseDirectory, "Fixtures", "parity-baseline.json");
+        if (!File.Exists(baselinePath))
+        {
+            baselinePath = Path.Combine(RepoRoot(), "apps", "admin", "tests", "MostaqlK.Engine.Tests", "Fixtures", "parity-baseline.json");
+        }
         Assert.True(ParityDocumentJson.TryDeserializeBaseline(
             PlainString.From(File.ReadAllText(baselinePath)),
             out ParityBaselineDocument? baseline));
@@ -502,7 +508,7 @@ public sealed class ParityGateEvaluatorTests
     {
         var directory = new DirectoryInfo(AppContext.BaseDirectory);
         while (directory is not null
-            && !File.Exists(Path.Combine(directory.FullName, "docs", "parity", "parity-baseline.json")))
+            && !File.Exists(Path.Combine(directory.FullName, "apps", "admin", "tests", "MostaqlK.Engine.Tests", "Fixtures", "parity-baseline.json")))
         {
             directory = directory.Parent;
         }

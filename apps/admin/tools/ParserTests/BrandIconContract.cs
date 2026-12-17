@@ -32,8 +32,9 @@ internal static class BrandIconContract
     internal static readonly string[] NotificationCodeDirs =
     [
         $"{RepoPaths.CapabilitiesRoot}/Core/Notifications",
-        "apps/maui/Infrastructure/Notifications",
-        "apps/maui/Features/Notifications",
+        $"{RepoPaths.MauiSharedRoot}/Infrastructure/Notifications",
+        $"{RepoPaths.MauiSharedRoot}/Features/Notifications",
+        $"{RepoPaths.DesktopRoot}/Infrastructure/Notifications",
         "apps/admin/src/MostaqlK.Admin/Components",
     ];
 
@@ -56,7 +57,8 @@ internal static class BrandIconContract
     /// </summary>
     public static void Verify(Action<string, bool, string?> check, string root) // boundary: gate report callback + repo-root path strings
     {
-        var images = Path.Combine(root, "apps", "maui", "Resources", "Images");
+        var sharedImages = RepoPaths.MauiSharedPath(root, "Resources", "Images");
+        var desktopImages = RepoPaths.DesktopPath(root, "Resources", "Images");
         var moduleTypes = ModuleTypes().Count();
 
         check("brand: the icon contract enumerates every source module, not a written-out list",
@@ -79,9 +81,10 @@ internal static class BrandIconContract
             check($"brand: {module.Id.ToString()} follows the icon_{{source}} convention",
 string.Equals(name, $"icon_{module.Id.ToString()}", StringComparison.Ordinal), name);
 
-            var svg = Path.Combine(images, $"{name}.svg");
+            var sharedSvg = Path.Combine(sharedImages, $"{name}.svg");
+            var desktopSvg = Path.Combine(desktopImages, $"{name}.svg");
             check($"brand: {module.Id.ToString()} ships Resources/Images/{name}.svg",
-                File.Exists(svg), svg);
+                File.Exists(sharedSvg) || File.Exists(desktopSvg), sharedSvg);
 
             // The hero area is a fixed box the shell stretches any image to fill (364x180 at 100%),
             // so the band cannot be generated from colors the way the badge can Ã¢â‚¬â€ it has to be cut by
@@ -90,9 +93,10 @@ string.Equals(name, $"icon_{module.Id.ToString()}", StringComparison.Ordinal), n
             check($"brand: {module.Id.ToString()} names its toast banner",
                 !string.IsNullOrWhiteSpace(bannerName) && string.Equals(bannerName, $"banner_{module.Id.ToString()}", StringComparison.Ordinal),
                 bannerName ?? "null");
-            var banner = Path.Combine(images, $"{bannerName}.png");
+            var sharedBanner = Path.Combine(sharedImages, $"{bannerName}.png");
+            var desktopBanner = Path.Combine(desktopImages, $"{bannerName}.png");
             check($"brand: {module.Id.ToString()} ships Resources/Images/{bannerName}.png",
-                File.Exists(banner), banner);
+                File.Exists(sharedBanner) || File.Exists(desktopBanner), desktopBanner);
         }
     }
 

@@ -23,8 +23,8 @@
     <Project Path="apps/admin/tests/MostaqlK.TestSupport/MostaqlK.TestSupport.csproj" />
   </Folder>
   <Folder Name="/tools/">
-    <Project Path="apps/maui/tools/CrashPathTests/CrashPathTests.csproj" />
-    <Project Path="apps/maui/tools/DbMigrationTests/DbMigrationTests.csproj" />
+    <Project Path="apps/desktop/tools/CrashPathTests/CrashPathTests.csproj" />
+    <Project Path="apps/desktop/tools/DbMigrationTests/DbMigrationTests.csproj" />
     <Project Path="apps/admin/tools/ParserTests/ParserTests.csproj" />
     <Project Path="apps/admin/tools/StressTest/StressTest.csproj" />
   </Folder>

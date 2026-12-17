@@ -1,0 +1,174 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+	<PropertyGroup>
+		<TargetFrameworks>net10.0-maccatalyst</TargetFrameworks>
+		<TargetFrameworks Condition="$([MSBuild]::IsOSPlatform('windows'))">$(TargetFrameworks);net10.0-windows10.0.19041.0</TargetFrameworks>
+		<SatelliteResourceLanguages>ar</SatelliteResourceLanguages>
+
+		<OutputType>Exe</OutputType>
+		<RootNamespace>MostaqlK</RootNamespace>
+		<AssemblyName>MostaqlK</AssemblyName>
+		<UseMaui>true</UseMaui>
+		<SingleProject>true</SingleProject>
+		<ImplicitUsings>enable</ImplicitUsings>
+		<Nullable>enable</Nullable>
+		<EnforceCodeStyleInBuild>true</EnforceCodeStyleInBuild>
+		<MauiXamlInflator>SourceGen</MauiXamlInflator>
+		<MauiEnableXamlCBindingWithSourceCompilation>true</MauiEnableXamlCBindingWithSourceCompilation>
+		<EnableTrimAnalyzer>true</EnableTrimAnalyzer>
+
+		<Channel Condition="'$(Channel)' == ''">stable</Channel>
+		<ChannelSuffix Condition="'$(Channel)' == 'canary'">.Canary</ChannelSuffix>
+
+		<ApplicationTitle>MostaqlK$(ChannelSuffix)</ApplicationTitle>
+		<ApplicationId>com.mostaqlk</ApplicationId>
+		<Product>MostaqlK</Product>
+		<Company>MostaqlK</Company>
+
+		<WindowsPackageType>None</WindowsPackageType>
+
+		<SupportedOSPlatformVersion Condition="$([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)')) == 'maccatalyst'">15.0</SupportedOSPlatformVersion>
+		<SupportedOSPlatformVersion Condition="$([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)')) == 'windows'">10.0.17763.0</SupportedOSPlatformVersion>
+		<TargetPlatformMinVersion Condition="$([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)')) == 'windows'">10.0.17763.0</TargetPlatformMinVersion>
+		<EnableDefaultWinUICustomMain Condition="$([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)')) == 'windows'">false</EnableDefaultWinUICustomMain>
+		<ApplicationIcon Condition="$([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)')) == 'windows'">Resources\Images\app.ico</ApplicationIcon>
+		<DefineConstants Condition="$([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)')) == 'windows'">$(DefineConstants);DISABLE_XAML_GENERATED_MAIN</DefineConstants>
+		<DefaultItemExcludes>$(DefaultItemExcludes);tools\**;MostaqlK.UITests\**;scratch\**</DefaultItemExcludes>
+	</PropertyGroup>
+
+	<PropertyGroup Label="DesktopVersion">
+		<ApplicationDisplayVersion>1.0.4.dev123</ApplicationDisplayVersion>
+		<ApplicationVersion>128</ApplicationVersion>
+		<Version>1.0.4</Version>
+		<InformationalVersion>1.0.4.dev123</InformationalVersion>
+		<FileVersion>1.0.4.44</FileVersion>
+		<AssemblyVersion>1.0.4.44</AssemblyVersion>
+		<Description>MostaqlK Desktop</Description>
+	</PropertyGroup>
+
+	<!-- Windows App SDK single-file EXE validation requires extra flags for unpackaged apps. -->
+	<PropertyGroup Condition="$([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)')) == 'windows' AND '$(PublishSingleFile)' == 'true'">
+		<IncludeAllContentForSelfExtract>true</IncludeAllContentForSelfExtract>
+		<EnableMsixTooling>true</EnableMsixTooling>
+		<WindowsAppSDKSelfContained>true</WindowsAppSDKSelfContained>
+		<WindowsAppSdkUndockedRegFreeWinRTInitialize>true</WindowsAppSdkUndockedRegFreeWinRTInitialize>
+	</PropertyGroup>
+
+	<ItemGroup>
+		<!-- App Icon -->
+		<MauiIcon Include="..\..\packages\MostaqlK.Maui.Shared\Resources\Images\logo.png" Link="Resources\Images\logo.png" />
+
+		<!-- Splash Screen -->
+		<MauiSplashScreen Include="..\..\packages\MostaqlK.Maui.Shared\Resources\Images\logo.png" Color="#512BD4" BaseSize="128,128" />
+
+		<!-- Images -->
+		<MauiImage Include="..\..\packages\MostaqlK.Maui.Shared\Resources\Images\**\*.png;..\..\packages\MostaqlK.Maui.Shared\Resources\Images\**\*.jpg;..\..\packages\MostaqlK.Maui.Shared\Resources\Images\**\*.jpeg;..\..\packages\MostaqlK.Maui.Shared\Resources\Images\**\*.svg"
+		           Exclude="..\..\packages\MostaqlK.Maui.Shared\Resources\Images\logo.png;..\..\packages\MostaqlK.Maui.Shared\Resources\Images\Analysis\*.png" />
+		<MauiImage Update="..\..\packages\MostaqlK.Maui.Shared\Resources\Images\dotnet_bot.png" Resize="True" BaseSize="300,185" />
+		<None Condition="$([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)')) == 'windows'" Include="..\..\packages\MostaqlK.Maui.Shared\Resources\Images\logo.png" Link="Resources\Images\logo.png">
+			<CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+			<CopyToPublishDirectory>PreserveNewest</CopyToPublishDirectory>
+		</None>
+		<None Condition="$([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)')) == 'windows'" Include="Resources\Images\banner_*.png">
+			<CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+			<CopyToPublishDirectory>PreserveNewest</CopyToPublishDirectory>
+		</None>
+		<None Condition="$([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)')) == 'windows'" Include="Resources\Images\Tray\*.ico">
+			<CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+			<CopyToPublishDirectory>PreserveNewest</CopyToPublishDirectory>
+		</None>
+		<EmbeddedResource Include="Resources\Images\Tray\*.ico" />
+
+		<!-- Custom Fonts -->
+		<MauiFont Include="..\..\packages\MostaqlK.Maui.Shared\Resources\Fonts\*" Link="Resources\Fonts\%(Filename)%(Extension)" />
+
+		<!-- Raw Assets (also remove the "Resources\Raw" prefix) -->
+		<MauiAsset Include="..\..\packages\MostaqlK.Maui.Shared\Resources\Raw\**" LogicalName="%(RecursiveDir)%(Filename)%(Extension)" />
+	</ItemGroup>
+
+	<ItemGroup>
+		<PackageReference Include="CommunityToolkit.Mvvm" />
+		<PackageReference Include="Sentry.Maui" />
+		<PackageReference Include="Microsoft.Maui.Controls" />
+		<PackageReference Include="Microsoft.Extensions.Logging.Debug" Condition="'$(Configuration)' == 'Debug'" />
+		<PackageReference Include="Microsoft.Extensions.Logging.Console" Condition="'$(Configuration)' == 'Debug'" />
+	</ItemGroup>
+
+	<ItemGroup Condition="$([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)')) == 'windows'">
+		<PackageReference Include="System.Security.Cryptography.ProtectedData" />
+		<PackageReference Include="Microsoft.WindowsAppSDK" />
+	</ItemGroup>
+
+	<ItemGroup>
+		<ProjectReference Include="..\..\packages\MostaqlK.Maui.Shared\MostaqlK.Maui.Shared.csproj"
+		                  GlobalPropertiesToRemove="TargetFrameworks" />
+		<ProjectReference Include="..\..\packages\MostaqlK.Types\MostaqlK.Types.csproj"
+		                  GlobalPropertiesToRemove="TargetFramework;TargetFrameworks"
+		                  SetTargetFramework="TargetFramework=net10.0"
+		                  SkipGetTargetFrameworkProperties="true" />
+		<ProjectReference Include="..\..\packages\MostaqlK.Foundation\MostaqlK.Foundation.csproj"
+		                  GlobalPropertiesToRemove="TargetFramework;TargetFrameworks"
+		                  SetTargetFramework="TargetFramework=net10.0"
+		                  SkipGetTargetFrameworkProperties="true" />
+		<ProjectReference Include="..\..\capabilities\MostaqlK.Capabilities\MostaqlK.Capabilities.csproj"
+		                  GlobalPropertiesToRemove="TargetFramework;TargetFrameworks"
+		                  SetTargetFramework="TargetFramework=net10.0"
+		                  SkipGetTargetFrameworkProperties="true" />
+		<ProjectReference Include="..\..\runtime\MostaqlK.Runtime\MostaqlK.Runtime.csproj"
+		                  GlobalPropertiesToRemove="TargetFramework;TargetFrameworks"
+		                  SetTargetFramework="TargetFramework=net10.0"
+		                  SkipGetTargetFrameworkProperties="true" />
+		<ProjectReference Include="..\..\sources\MostaqlK.Sources.Mostaql\MostaqlK.Sources.Mostaql.csproj"
+		                  GlobalPropertiesToRemove="TargetFramework;TargetFrameworks"
+		                  SetTargetFramework="TargetFramework=net10.0"
+		                  SkipGetTargetFrameworkProperties="true" />
+		<ProjectReference Include="..\..\sources\MostaqlK.Sources.Nafezly\MostaqlK.Sources.Nafezly.csproj"
+		                  GlobalPropertiesToRemove="TargetFramework;TargetFrameworks"
+		                  SetTargetFramework="TargetFramework=net10.0"
+		                  SkipGetTargetFrameworkProperties="true" />
+	</ItemGroup>
+
+	<ItemGroup Condition="$([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)')) == 'windows'">
+		<Page Remove="Platforms\Windows\Styles\**\*.xaml" />
+		<PackageReference Include="Microsoft.Web.WebView2" />
+	</ItemGroup>
+
+	<!-- Filename-based multi-targeting -->
+	<ItemGroup Condition="$(TargetFramework.Contains('-maccatalyst')) != true">
+		<Compile Remove="**\*.MacCatalyst.cs" />
+	</ItemGroup>
+	<ItemGroup Condition="$([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)')) != 'windows'">
+		<Compile Remove="**\*.Windows.cs" />
+	</ItemGroup>
+
+	<!-- Channel selection -->
+	<ItemGroup Condition="'$(Channel)' != 'canary'">
+		<Compile Remove="**\*.Canary.cs" />
+	</ItemGroup>
+	<ItemGroup Condition="'$(Channel)' == 'canary'">
+		<Compile Remove="**\*.Stable.cs" />
+	</ItemGroup>
+
+	<ItemGroup>
+		<Compile Remove="bin\**" />
+		<Compile Remove="obj\**" />
+		<Compile Remove="scratch\**" />
+		<EmbeddedResource Remove="scratch\**" />
+		<None Remove="scratch\**" />
+		<Compile Remove="MostaqlK.UITests\**" />
+		<EmbeddedResource Remove="MostaqlK.UITests\**" />
+		<None Remove="MostaqlK.UITests\**" />
+		<Compile Remove="tools\**" />
+		<EmbeddedResource Remove="tools\**" />
+		<None Remove="tools\**" />
+	</ItemGroup>
+
+	<ItemGroup>
+		<Watch Remove="bin\**" />
+		<Watch Remove="obj\**" />
+		<Watch Remove="scratch\**" />
+		<Watch Remove="tools\**" />
+		<Watch Remove="..\..\design\**" />
+	</ItemGroup>
+
+</Project>

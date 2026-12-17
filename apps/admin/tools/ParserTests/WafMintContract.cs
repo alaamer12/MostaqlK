@@ -11,7 +11,10 @@ internal static class WafMintContract
     /// <summary>Directories that must stay engine-free; everything here compiles for every platform.</summary>
     private static readonly string[] SharedDirectories =
     [
-        "apps/maui/Core", "apps/maui/Services", "apps/maui/Features", "apps/maui/Infrastructure", "apps/maui/UI",
+        .. RepoPaths.AllMauiClientRoots.SelectMany(r => new[]
+        {
+            $"{r}/Core", $"{r}/Services", $"{r}/Features", $"{r}/Infrastructure", $"{r}/UI",
+        }),
         .. RepoPaths.AllCoreTierRoots,
     ];
 
@@ -68,7 +71,7 @@ internal static class WafMintContract
         // 2. The MAUI host registers the Windows mint before AddMostaqlSource(), and the Engine's
         //    shared module keeps an honest fallback so a host/platform without an engine says so
         //    instead of claiming a capability.
-        var mauiProgram = Path.Combine(root, "apps", "maui", "MauiProgram.cs");
+        var mauiProgram = RepoPaths.DesktopPath(root, "MauiProgram.cs");
         check("the Windows host registers WebView2TokenMint",
             File.Exists(mauiProgram)
             && File.ReadAllText(mauiProgram).Contains("ITokenMint, MostaqlK.Platforms.Windows.WebView2TokenMint", StringComparison.Ordinal));
@@ -80,7 +83,7 @@ internal static class WafMintContract
         check("the shared module does not name a platform engine itself",
             !sharedModuleText.Contains("WebView2", StringComparison.Ordinal));
 
-        var mintFile = Path.Combine(root, "apps", "maui", "Platforms", "Windows", "WebView2TokenMint.cs");
+        var mintFile = RepoPaths.DesktopPath(root, "Platforms", "Windows", "WebView2TokenMint.cs");
         check("the mint exists on the Windows platform", File.Exists(mintFile));
 
         // 3. Mint identity == replay identity. The provider must hand the descriptor's User-Agent to

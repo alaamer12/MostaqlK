@@ -5,7 +5,7 @@ namespace ParserTests;
 /// <summary>
 /// Test-database isolation gate: test code must never resolve a database or
 /// data-root path outside the per-run temp sandbox. Enforced rules over
-/// <c>apps/admin/tests</c>, <c>apps/maui/tools</c>, and
+/// <c>apps/admin/tests</c>, <c>apps/desktop/tools</c>, and
 /// <c>apps/admin/tools</c> sources:
 ///   1. No data-directory literals (the real dev/live DB root).
 ///   2. Every AdminOptions object initializer sets <c>DataRoot</c> — the
@@ -36,7 +36,7 @@ internal static partial class DatabaseIsolationGate
     private static readonly string[] ScanRoots =
     [
         "apps/admin/tests",
-        "apps/maui/tools",
+        $"{RepoPaths.DesktopRoot}/tools",
         "apps/admin/tools",
     ];
 

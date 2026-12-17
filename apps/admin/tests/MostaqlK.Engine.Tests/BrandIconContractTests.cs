@@ -70,12 +70,12 @@ public sealed class BrandIconContractTests : IDisposable
     private static string RepoRoot()
     {
         var directory = new DirectoryInfo(AppContext.BaseDirectory);
-        while (directory is not null && !File.Exists(Path.Combine(directory.FullName, "apps", "maui", "MostaqlK.csproj")))
+        while (directory is not null && !File.Exists(Path.Combine(directory.FullName, "MostaqlK.slnx")))
         {
             directory = directory.Parent;
         }
 
-        return directory?.FullName ?? throw new InvalidOperationException($"MostaqlK.csproj not found above {AppContext.BaseDirectory}");
+        return directory?.FullName ?? throw new InvalidOperationException($"MostaqlK.slnx not found above {AppContext.BaseDirectory}");
     }
 
     /// <summary>A scratch repository root holding exactly the folders the scan declares.</summary>

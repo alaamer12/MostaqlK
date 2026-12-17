@@ -174,7 +174,7 @@ internal static class SchemaParityGate
         [
             .. RepoPaths.AllCoreTierRoots.Select(t => RepoPaths.TierPath(root, t)),
             Path.Combine(root, "apps", "admin", "src", "MostaqlK.Admin"),
-            Path.Combine(root, "apps", "maui"),
+            .. RepoPaths.AllMauiClientRoots.Select(c => RepoPaths.TierPath(root, c)),
         ];
 
         var sourceTexts = new List<string>();
@@ -190,7 +190,8 @@ internal static class SchemaParityGate
                 string rel = Path.GetRelativePath(root, file).Replace('\\', '/');
                 if (rel.Contains("/bin/", StringComparison.OrdinalIgnoreCase)
                     || rel.Contains("/obj/", StringComparison.OrdinalIgnoreCase)
-                    || rel.StartsWith("apps/maui/tools/", StringComparison.OrdinalIgnoreCase))
+                    || rel.StartsWith($"{RepoPaths.DesktopRoot}/tools/", StringComparison.OrdinalIgnoreCase)
+                    || rel.StartsWith($"{RepoPaths.MobileRoot}/tools/", StringComparison.OrdinalIgnoreCase))
                 {
                     continue;
                 }

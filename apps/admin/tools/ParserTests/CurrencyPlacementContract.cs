@@ -61,11 +61,11 @@ internal static class CurrencyPlacementContract
         var scanned = 0;
         foreach (var relative in new[]
         {
-            Path.Combine("apps", "maui", "Features", "Projects", "ViewModels", "ProjectCardViewModel.cs"),
-            Path.Combine("apps", "maui", "Features", "Projects", "ViewModels", "ProjectDetailsViewModel.cs"),
+            RepoPaths.MauiSharedPath(root, "Features", "Projects", "ViewModels", "ProjectCardViewModel.cs"),
+            RepoPaths.MauiSharedPath(root, "Features", "Projects", "ViewModels", "ProjectDetailsViewModel.cs"),
         })
         {
-            var text = File.ReadAllText(Path.Combine(root, relative));
+            var text = File.ReadAllText(relative);
             var calls = text.Split("BudgetFormatter.Format(").Length - 1;
             var withPlacement = text.Split("CurrencyPlacement").Length - 1;
             scanned += calls;

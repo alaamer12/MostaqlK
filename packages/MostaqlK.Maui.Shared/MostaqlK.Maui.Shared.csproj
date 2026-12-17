@@ -1,0 +1,101 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+	<PropertyGroup>
+		<TargetFrameworks>net10.0-android;net10.0-ios;net10.0-maccatalyst</TargetFrameworks>
+		<TargetFrameworks Condition="$([MSBuild]::IsOSPlatform('windows'))">$(TargetFrameworks);net10.0-windows10.0.19041.0</TargetFrameworks>
+		<SatelliteResourceLanguages>ar</SatelliteResourceLanguages>
+
+		<RootNamespace>MostaqlK</RootNamespace>
+		<AssemblyName>MostaqlK.Maui.Shared</AssemblyName>
+		<UseMaui>true</UseMaui>
+		<ImplicitUsings>enable</ImplicitUsings>
+		<Nullable>enable</Nullable>
+		<EnforceCodeStyleInBuild>true</EnforceCodeStyleInBuild>
+		<MauiXamlInflator>SourceGen</MauiXamlInflator>
+		<MauiEnableXamlCBindingWithSourceCompilation>true</MauiEnableXamlCBindingWithSourceCompilation>
+		<EnableTrimAnalyzer>true</EnableTrimAnalyzer>
+
+		<Channel Condition="'$(Channel)' == ''">stable</Channel>
+
+		<SupportedOSPlatformVersion Condition="$([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)')) == 'ios'">15.0</SupportedOSPlatformVersion>
+		<SupportedOSPlatformVersion Condition="$([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)')) == 'maccatalyst'">15.0</SupportedOSPlatformVersion>
+		<SupportedOSPlatformVersion Condition="$([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)')) == 'android'">21.0</SupportedOSPlatformVersion>
+		<SupportedOSPlatformVersion Condition="$([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)')) == 'windows'">10.0.17763.0</SupportedOSPlatformVersion>
+		<TargetPlatformMinVersion Condition="$([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)')) == 'windows'">10.0.17763.0</TargetPlatformMinVersion>
+		<EnableDefaultPageItems>false</EnableDefaultPageItems>
+	</PropertyGroup>
+
+	<ItemGroup>
+		<PackageReference Include="CommunityToolkit.Mvvm" />
+		<PackageReference Include="Sentry.Maui" />
+		<PackageReference Include="Microsoft.Maui.Controls" />
+		<PackageReference Include="Microsoft.Extensions.Logging.Debug" Condition="'$(Configuration)' == 'Debug'" />
+		<PackageReference Include="Microsoft.Extensions.Logging.Console" Condition="'$(Configuration)' == 'Debug'" />
+	</ItemGroup>
+
+	<ItemGroup Condition="$([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)')) == 'windows'">
+		<PackageReference Include="System.Security.Cryptography.ProtectedData" />
+		<PackageReference Include="Microsoft.WindowsAppSDK" />
+	</ItemGroup>
+
+	<ItemGroup>
+		<ProjectReference Include="..\..\packages\MostaqlK.Types\MostaqlK.Types.csproj"
+		                  GlobalPropertiesToRemove="TargetFramework;TargetFrameworks"
+		                  SetTargetFramework="TargetFramework=net10.0"
+		                  SkipGetTargetFrameworkProperties="true" />
+		<ProjectReference Include="..\..\packages\MostaqlK.Foundation\MostaqlK.Foundation.csproj"
+		                  GlobalPropertiesToRemove="TargetFramework;TargetFrameworks"
+		                  SetTargetFramework="TargetFramework=net10.0"
+		                  SkipGetTargetFrameworkProperties="true" />
+		<ProjectReference Include="..\..\capabilities\MostaqlK.Capabilities\MostaqlK.Capabilities.csproj"
+		                  GlobalPropertiesToRemove="TargetFramework;TargetFrameworks"
+		                  SetTargetFramework="TargetFramework=net10.0"
+		                  SkipGetTargetFrameworkProperties="true" />
+		<ProjectReference Include="..\..\runtime\MostaqlK.Runtime\MostaqlK.Runtime.csproj"
+		                  GlobalPropertiesToRemove="TargetFramework;TargetFrameworks"
+		                  SetTargetFramework="TargetFramework=net10.0"
+		                  SkipGetTargetFrameworkProperties="true" />
+		<ProjectReference Include="..\..\sources\MostaqlK.Sources.Mostaql\MostaqlK.Sources.Mostaql.csproj"
+		                  GlobalPropertiesToRemove="TargetFramework;TargetFrameworks"
+		                  SetTargetFramework="TargetFramework=net10.0"
+		                  SkipGetTargetFrameworkProperties="true" />
+		<ProjectReference Include="..\..\sources\MostaqlK.Sources.Nafezly\MostaqlK.Sources.Nafezly.csproj"
+		                  GlobalPropertiesToRemove="TargetFramework;TargetFrameworks"
+		                  SetTargetFramework="TargetFramework=net10.0"
+		                  SkipGetTargetFrameworkProperties="true" />
+	</ItemGroup>
+
+	<!-- Single-axis multi-targeting filename filters -->
+	<ItemGroup Condition="$(TargetFramework.Contains('-android')) != true">
+		<Compile Remove="**\*.Android.cs" />
+	</ItemGroup>
+	<ItemGroup Condition="$(TargetFramework.Contains('-ios')) != true AND $(TargetFramework.Contains('-maccatalyst')) != true">
+		<Compile Remove="**\*.MaciOS.cs" />
+	</ItemGroup>
+	<ItemGroup Condition="$(TargetFramework.Contains('-ios')) != true">
+		<Compile Remove="**\*.iOS.cs" />
+	</ItemGroup>
+	<ItemGroup Condition="$(TargetFramework.Contains('-maccatalyst')) != true">
+		<Compile Remove="**\*.MacCatalyst.cs" />
+	</ItemGroup>
+	<ItemGroup Condition="$([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)')) != 'windows'">
+		<Compile Remove="**\*.Windows.cs" />
+	</ItemGroup>
+
+	<ItemGroup Condition="'$(Channel)' != 'canary'">
+		<Compile Remove="**\*.Canary.cs" />
+	</ItemGroup>
+	<ItemGroup Condition="'$(Channel)' == 'canary'">
+		<Compile Remove="**\*.Stable.cs" />
+	</ItemGroup>
+
+	<ItemGroup>
+		<InternalsVisibleTo Include="MostaqlK" />
+		<InternalsVisibleTo Include="MostaqlK.Mobile" />
+	</ItemGroup>
+
+	<ItemGroup>
+		<None Include="Resources\Images\**;Resources\Fonts\**;Resources\Raw\**" />
+	</ItemGroup>
+
+</Project>

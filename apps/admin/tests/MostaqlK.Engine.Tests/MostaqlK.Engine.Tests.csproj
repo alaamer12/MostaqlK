@@ -18,11 +18,17 @@
     <ProjectReference Include="..\..\..\..\sources\MostaqlK.Sources.Mostaql\MostaqlK.Sources.Mostaql.csproj" />
     <ProjectReference Include="..\..\..\..\sources\MostaqlK.Sources.Nafezly\MostaqlK.Sources.Nafezly.csproj" />
     <ProjectReference Include="..\MostaqlK.TestSupport\MostaqlK.TestSupport.csproj" />
-    <Compile Include="..\..\..\maui\Core\Platform\FilePreferences.cs" Link="Platform\FilePreferences.cs" />
+    <Compile Include="..\..\..\..\packages\MostaqlK.Maui.Shared\Core\Platform\FilePreferences.cs" Link="Platform\FilePreferences.cs" />
     <!-- One copy of the build-time brand contract: the ParserTests gate runs it, and these tests
          prove it still fails when the tree drifts. -->
     <Compile Include="..\..\tools\ParserTests\RepoPaths.cs" Link="Contracts\RepoPaths.cs" />
     <Compile Include="..\..\tools\ParserTests\BrandIconContract.cs" Link="Contracts\BrandIconContract.cs" />
+    <Compile Include="..\..\tools\ParserTests\PreprocessorDirectiveGate.cs" Link="Contracts\PreprocessorDirectiveGate.cs" />
+    <Compile Include="..\..\tools\ParserTests\RuntimePlatformCheckGate.cs" Link="Contracts\RuntimePlatformCheckGate.cs" />
+    <Compile Include="..\..\tools\ParserTests\SingleAxisFilenameGate.cs" Link="Contracts\SingleAxisFilenameGate.cs" />
+    <Compile Include="..\..\tools\ParserTests\NativeSdkWallGate.cs" Link="Contracts\NativeSdkWallGate.cs" />
+    <Compile Include="..\..\tools\ParserTests\VendorImportWallGate.cs" Link="Contracts\VendorImportWallGate.cs" />
+    <Compile Include="..\..\tools\ParserTests\MarkupWallGate.cs" Link="Contracts\MarkupWallGate.cs" />
   </ItemGroup>
 
   <ItemGroup>
@@ -31,6 +37,12 @@
     <PackageReference Include="Microsoft.Testing.Extensions.CodeCoverage" />
     <PackageReference Include="Microsoft.Testing.Extensions.TrxReport" />
     <PackageReference Include="xunit.v3" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Content Include="Fixtures\parity-baseline.json">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </Content>
   </ItemGroup>
 
   <ItemGroup>

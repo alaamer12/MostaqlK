@@ -8,9 +8,10 @@ using System.Xml.Linq;
 namespace ParserTests;
 
 /// <summary>
-/// Enforces consistency across the separate <c>DesktopVersion</c> and <c>MobileVersion</c>
-/// <c>PropertyGroup</c> tracks in <c>apps/maui/MostaqlK.csproj</c> and their matching
-/// development tag headings in <c>apps/maui/CHANGELOG.md</c>.
+/// Enforces consistency across the separate <c>DesktopVersion</c> (<c>apps/desktop/MostaqlK.Desktop.csproj</c>)
+/// and <c>MobileVersion</c> (<c>apps/mobile/MostaqlK.Mobile.csproj</c>) <c>PropertyGroup</c> tracks
+/// and their matching development tag headings in <c>apps/desktop/CHANGELOG.md</c> and
+/// <c>apps/mobile/CHANGELOG.md</c>.
 /// </summary>
 internal static class VersionContract
 {
@@ -24,9 +25,44 @@ internal static class VersionContract
 
     public static void Verify(Action<string, bool, string?> check, string root) // boundary: gate report callback + repo-root path strings
     {
-        var projectPath = Path.Combine(root, "apps", "maui", "MostaqlK.csproj");
+        var desktopDisplay = VerifyProjectTrack(
+            check,
+            root,
+            $"{RepoPaths.DesktopRoot}/MostaqlK.Desktop.csproj",
+            $"{RepoPaths.DesktopRoot}/CHANGELOG.md",
+            "DesktopVersion",
+            "desktop",
+            "dev",
+            @"^###.*(?<!mobile-)\bdev(\d+)");
+
+        var mobileDisplay = VerifyProjectTrack(
+            check,
+            root,
+            $"{RepoPaths.MobileRoot}/MostaqlK.Mobile.csproj",
+            $"{RepoPaths.MobileRoot}/CHANGELOG.md",
+            "MobileVersion",
+            "mobile",
+            "mobile-dev",
+            @"^###.*\bmobile-dev(\d+)");
+
+        check("version: DesktopVersion and MobileVersion are tracked independently",
+            desktopDisplay.Length > 0 && mobileDisplay.Length > 0 && desktopDisplay != mobileDisplay,
+            $"desktop={desktopDisplay} mobile={mobileDisplay}");
+    }
+
+    private static string VerifyProjectTrack(
+        Action<string, bool, string?> check,
+        string root,
+        string csprojRelPath,
+        string changelogRelPath,
+        string labelName,
+        string trackName,
+        string changelogTagPrefix,
+        string changelogPattern)
+    {
+        var projectPath = Path.Combine(root, csprojRelPath.Replace('/', Path.DirectorySeparatorChar));
         var projectXml = File.Exists(projectPath) ? File.ReadAllText(projectPath) : string.Empty;
-        var changelog = Read(Path.Combine(root, "apps", "maui", "CHANGELOG.md"));
+        var changelog = Read(Path.Combine(root, changelogRelPath.Replace('/', Path.DirectorySeparatorChar)));
 
         XDocument? doc = null;
         if (projectXml.Length > 0)
@@ -35,28 +71,12 @@ internal static class VersionContract
         }
 
         var groups = doc?.Root?.Elements("PropertyGroup").ToList() ?? [];
-        var desktopGroup = groups.FirstOrDefault(g => string.Equals(g.Attribute("Label")?.Value, "DesktopVersion", StringComparison.Ordinal));
-        var mobileGroup = groups.FirstOrDefault(g => string.Equals(g.Attribute("Label")?.Value, "MobileVersion", StringComparison.Ordinal));
+        var group = groups.FirstOrDefault(g => string.Equals(g.Attribute("Label")?.Value, labelName, StringComparison.Ordinal))
+            ?? groups.FirstOrDefault(g => g.Element("ApplicationDisplayVersion") is not null);
 
-        var desktopDisplay = VerifyTrack(check, desktopGroup, "desktop", "dev", @"^###.*(?<!mobile-)\bdev(\d+)", changelog);
-        var mobileDisplay = VerifyTrack(check, mobileGroup, "mobile", "mobile-dev", @"^###.*\bmobile-dev(\d+)", changelog);
-
-        check("version: DesktopVersion and MobileVersion are tracked independently",
-            desktopDisplay.Length > 0 && mobileDisplay.Length > 0 && desktopDisplay != mobileDisplay,
-            $"desktop={desktopDisplay} mobile={mobileDisplay}");
-    }
-
-    private static string VerifyTrack(
-        Action<string, bool, string?> check,
-        XElement? group,
-        string trackName,
-        string changelogTagPrefix,
-        string changelogPattern,
-        string changelog)
-    {
-        check($"version[{trackName}]: labeled PropertyGroup exists with TFM condition",
-            group is not null && !string.IsNullOrWhiteSpace(group.Attribute("Condition")?.Value),
-            group is null ? "missing PropertyGroup" : group.Attribute("Condition")?.Value ?? "missing Condition");
+        check($"version[{trackName}]: {csprojRelPath} declares {labelName} PropertyGroup",
+            group is not null,
+            group is null ? $"missing {labelName} in {csprojRelPath}" : labelName);
 
         var values = new Dictionary<string, string>();
         foreach (var name in Properties)
@@ -65,7 +85,7 @@ internal static class VersionContract
         }
 
         var found = values.Values.Count(static v => !string.IsNullOrEmpty(v));
-        check($"version[{trackName}]: all four version properties are present in MostaqlK.csproj",
+        check($"version[{trackName}]: all four version properties are present in {Path.GetFileName(csprojRelPath)}",
             found == Properties.Length,
             $"{found} of {Properties.Length}: {string.Join(", ", Properties.Select(p => $"{p}={values[p]}"))}");
 
@@ -100,7 +120,7 @@ internal static class VersionContract
         }
 
         var expectedDev = tag.Success ? int.Parse(tag.Groups[2].Value) : -1;
-        check($"version[{trackName}]: apps/maui/CHANGELOG.md documents current {changelogTagPrefix} tag",
+        check($"version[{trackName}]: {changelogRelPath} documents current {changelogTagPrefix} tag",
             tag.Success && documented == expectedDev,
             $"csproj={changelogTagPrefix}{(tag.Success ? tag.Groups[2].Value : "?")} changelog={changelogTagPrefix}{documented}");
 

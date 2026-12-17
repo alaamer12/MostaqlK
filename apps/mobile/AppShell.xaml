@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<Shell x:Class="MostaqlK.AppShell"
+       xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
+       xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
+       xmlns:profileViews="clr-namespace:MostaqlK.Features.Profile.Views"
+       xmlns:projectViews="clr-namespace:MostaqlK.Features.Projects.Views"
+       xmlns:settingsViews="clr-namespace:MostaqlK.Features.Settings.Views"
+       Title=""
+       FlowDirection="RightToLeft"
+       FlyoutBehavior="Disabled"
+       Shell.TabBarBackgroundColor="{DynamicResource Surface}"
+       Shell.TabBarForegroundColor="{DynamicResource Brand}"
+       Shell.TabBarTitleColor="{DynamicResource Brand}"
+       Shell.TabBarUnselectedColor="{DynamicResource TextMuted}">
+
+	<TabBar FlowDirection="RightToLeft">
+		<ShellContent Title="المشاريع"
+		              ContentTemplate="{DataTemplate projectViews:MainWindowPage}"
+		              Route="MainWindowPage" />
+
+		<ShellContent Title="الملف الشخصي"
+		              ContentTemplate="{DataTemplate profileViews:ProfilePage}"
+		              Route="ProfilePage" />
+
+		<ShellContent Title="الإعدادات"
+		              ContentTemplate="{DataTemplate settingsViews:SettingsPanel}"
+		              Route="SettingsPanel" />
+
+		<ShellContent Title="حول التطبيق"
+		              ContentTemplate="{DataTemplate projectViews:AboutPage}"
+		              Route="AboutPage" />
+	</TabBar>
+
+</Shell>

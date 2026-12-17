@@ -1,0 +1,52 @@
+using System;
+using System.IO;
+
+namespace MostaqlK.Core.Platform;
+
+public static partial class AppPaths
+{
+    private static partial void ResolvePlatformVersionDirectory(string root, ref string versionDirectory)
+        => versionDirectory = root;
+
+    private static partial string ResolvePlatformAppDirectory()
+    {
+        try
+        {
+            var baseDir = Microsoft.Maui.Storage.FileSystem.AppDataDirectory;
+            if (!string.IsNullOrEmpty(baseDir))
+            {
+                return Path.Combine(baseDir, AppName);
+            }
+        }
+        catch
+        {
+            // Fall back to LocalApplicationData when MAUI FileSystem is unavailable.
+        }
+
+        return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), AppName);
+    }
+
+    private static partial void ResolvePlatformDataDirectory(string appDirectory, ref string dataDirectory)
+        => dataDirectory = Path.Combine(appDirectory, "Data");
+
+    private static partial void ResolvePlatformSettingsDirectory(string appDirectory, ref string settingsDirectory)
+        => settingsDirectory = Path.Combine(appDirectory, "Settings");
+
+    private static partial string ResolvePlatformCacheDirectory()
+    {
+        try
+        {
+            var cacheDir = Microsoft.Maui.Storage.FileSystem.CacheDirectory;
+            if (!string.IsNullOrEmpty(cacheDir))
+            {
+                return Path.Combine(cacheDir, AppName);
+            }
+        }
+        catch
+        {
+            // Fall back to AppDirectory/Cache when MAUI FileSystem is unavailable.
+        }
+
+        return Path.Combine(AppDirectory, "Cache");
+    }
+}

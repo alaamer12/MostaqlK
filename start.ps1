@@ -21,8 +21,8 @@ switch ($Target) {
         & bun run --cwd (Join-Path $repo "apps\web") db:serve @ExtraArgs
     }
     { $_ -in @("desktop", "maui") } {
-        Write-Host "Starting MAUI Desktop (apps/maui)..." -ForegroundColor Cyan
-        & powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $repo "apps\maui\scripts\run.ps1") @ExtraArgs
+        Write-Host "Starting MAUI Desktop (apps/desktop)..." -ForegroundColor Cyan
+        & powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $repo "apps\desktop\scripts\run.ps1") @ExtraArgs
     }
     "admin" {
         Write-Host "Starting Blazor Admin (apps/admin)..." -ForegroundColor Cyan
@@ -37,7 +37,7 @@ switch ($Target) {
         Write-Host "Usage: .\start.ps1 <target> [args]"
         Write-Host "  web      Start Astro web dev server (apps/web)"
         Write-Host "  db       Start PocketBase server (apps/web/pocketbase)"
-        Write-Host "  desktop  Start MAUI desktop app (apps/maui)"
+        Write-Host "  desktop  Start MAUI desktop app (apps/desktop)"
         Write-Host "  admin    Start Blazor Admin app (apps/admin)"
         Write-Host "  gate     Run quick .NET quality gate (tools/quality-gate.ps1 -Quick)"
     }

@@ -79,7 +79,9 @@ internal static class EnrichmentQueueContract
         //    is fine, a silent no-op producer is the failure mode this gate exists to prevent.
         var producers = 0;
         var routedGuard = false;
-        foreach (var dir in new[] { "apps/maui/Services", "apps/maui/Features", "apps/maui/UI" }.Concat(RepoPaths.AllCoreTierRoots))
+        foreach (var dir in RepoPaths.AllMauiClientRoots
+            .SelectMany(r => new[] { $"{r}/Services", $"{r}/Features", $"{r}/UI" })
+            .Concat(RepoPaths.AllCoreTierRoots))
         {
             var full = Path.Combine(root, dir);
             if (!Directory.Exists(full))

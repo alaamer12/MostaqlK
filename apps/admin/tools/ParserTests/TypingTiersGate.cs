@@ -16,7 +16,8 @@ namespace ParserTests;
 /// Mechanical <c>/typing tiers</c> enforcement gate across <c>packages/MostaqlK.Types</c>,
 /// <c>packages/MostaqlK.Foundation</c>, <c>capabilities/MostaqlK.Capabilities</c>,
 /// <c>runtime/MostaqlK.Runtime</c>, <c>sources/MostaqlK.Sources.*</c>,
-/// <c>apps/admin/src/MostaqlK.Admin</c>, and <c>apps/maui</c>.
+/// <c>apps/admin/src/MostaqlK.Admin</c>, <c>packages/MostaqlK.Maui.Shared</c>,
+/// <c>apps/desktop</c>, and <c>apps/mobile</c>.
 /// Verifies three-tier dependency direction (<c>Shapes -&gt; Brands -&gt; Primitives</c>), private
 /// refined constructors, absence of implicit raw CLR unwrapping operators, 100% parity with
 /// <c>docs/TYPES_CATALOG.md</c>, and zero raw CLR primitive leaks in <c>Brands/</c>,
@@ -143,8 +144,8 @@ internal static partial class TypingTiersGate
         $"{RepoPaths.CapabilitiesRoot}/Core/Analysis/ProfileCompleteness/ProfileCompletenessEngine.cs",
         $"{RepoPaths.CapabilitiesRoot}/Core/Sources/PlatformEnablement.cs",
         "apps/admin/src/MostaqlK.Admin/Ingestion/SourceAccessPolicy.cs",
-        "apps/maui/Services/SourceMorph.cs",
-        "apps/maui/Services/Onboarding/OnboardingStateService.cs",
+        $"{RepoPaths.MauiSharedRoot}/Services/SourceMorph.cs",
+        $"{RepoPaths.MauiSharedRoot}/Services/Onboarding/OnboardingStateService.cs",
     ];
 
     public static void Verify(Action<string, bool, string?> check, string root) // boundary: gate report callback + repo-root path strings
@@ -168,7 +169,7 @@ internal static partial class TypingTiersGate
         [
             .. RepoPaths.AllCoreTierRoots.Select(t => RepoPaths.TierPath(root, t)),
             Path.Combine(root, "apps", "admin", "src", "MostaqlK.Admin"),
-            Path.Combine(root, "apps", "maui"),
+            .. RepoPaths.AllMauiClientRoots.Select(c => RepoPaths.TierPath(root, c)),
         ];
 
         int totalScanned = 0;
@@ -374,7 +375,7 @@ internal static partial class TypingTiersGate
     [
         .. RepoPaths.AllCoreTierRoots.Select(t => RepoPaths.TierPath(root, t)),
         Path.Combine(root, "apps", "admin", "src", "MostaqlK.Admin"),
-        Path.Combine(root, "apps", "maui"),
+        .. RepoPaths.AllMauiClientRoots.Select(c => RepoPaths.TierPath(root, c)),
     ];
 
     private static void VerifyRepoWideRawClrBoundaries(Action<string, bool, string?> check, string root)
@@ -496,9 +497,19 @@ internal static partial class TypingTiersGate
             return IsAdminBoundaryRelativePath(rel);
         }
 
-        if (rel.StartsWith("apps/maui/", O))
+        if (rel.StartsWith($"{RepoPaths.MauiSharedRoot}/", O))
         {
-            return IsMauiBoundaryRelativePath(rel);
+            return IsMauiBoundaryRelativePath(rel[(RepoPaths.MauiSharedRoot.Length + 1)..]);
+        }
+
+        if (rel.StartsWith($"{RepoPaths.DesktopRoot}/", O))
+        {
+            return IsMauiBoundaryRelativePath(rel[(RepoPaths.DesktopRoot.Length + 1)..]);
+        }
+
+        if (rel.StartsWith($"{RepoPaths.MobileRoot}/", O))
+        {
+            return IsMauiBoundaryRelativePath(rel[(RepoPaths.MobileRoot.Length + 1)..]);
         }
 
         return false;
@@ -536,10 +547,8 @@ internal static partial class TypingTiersGate
             || string.Equals(rest, "Program.cs", StringComparison.Ordinal);
     }
 
-    private static bool IsMauiBoundaryRelativePath(string rel)
+    private static bool IsMauiBoundaryRelativePath(string rest)
     {
-        const string mauiPrefix = "apps/maui/";
-        string rest = rel[mauiPrefix.Length..];
 
         // UI/ stays a boundary zone: MAUI BindableProperty/dependency-property and XAML
         // resource surfaces mandate raw CLR member types (GetValue casts, DynamicResource keys).
