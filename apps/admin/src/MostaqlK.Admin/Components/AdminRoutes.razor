@@ -1,8 +1,6 @@
 @rendermode @(new InteractiveServerRenderMode())
 
-<MudThemeProvider Theme="AdminTheme.Theme" />
-<MudDialogProvider DefaultFocus="DefaultFocus.FirstChild" />
-<MudSnackbarProvider />
+<AdminProviders Theme="AdminTheme.Theme" DefaultFocus="DefaultFocus.FirstChild" />
 <script src="admin-interop.js"></script>
 
 <CascadingAuthenticationState>

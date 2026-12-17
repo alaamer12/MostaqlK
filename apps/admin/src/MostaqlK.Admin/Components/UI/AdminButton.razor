@@ -1,0 +1,42 @@
+@using MudBlazor
+
+<MudButton ButtonType="@ButtonType"
+           Variant="@Variant"
+           Color="@Color"
+           Class="@Class"
+           FullWidth="@FullWidth"
+           Disabled="@Disabled">@ChildContent</MudButton>
+
+@code {
+    /// <summary>HTML button type (e.g. Submit or Button).</summary>
+    [Parameter]
+    public ButtonType ButtonType { get; set; } = ButtonType.Button;
+
+    /// <summary>Visual button style variant.</summary>
+    [Parameter]
+    public Variant Variant { get; set; } = Variant.Text;
+
+    /// <summary>Semantic button color.</summary>
+    [Parameter]
+    public Color Color { get; set; } = Color.Default;
+
+    // boundary: Blazor/MudBlazor component wrapper parameters match framework CLR contracts.
+    /// <summary>Optional CSS classes applied to the button.</summary>
+    [Parameter]
+    public string? Class { get; set; }
+
+    // boundary: Blazor/MudBlazor component wrapper parameters match framework CLR contracts.
+    /// <summary>Stretches the button across the full container width when true.</summary>
+    [Parameter]
+    public bool FullWidth { get; set; }
+
+    // boundary: Blazor/MudBlazor component wrapper parameters match framework CLR contracts.
+    /// <summary>Disables interaction when true.</summary>
+    [Parameter]
+    public bool Disabled { get; set; }
+
+    /// <summary>Button label content.</summary>
+    [Parameter]
+    public RenderFragment? ChildContent { get; set; }
+}
+

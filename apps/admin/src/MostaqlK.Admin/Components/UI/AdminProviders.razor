@@ -1,0 +1,16 @@
+@using MudBlazor
+
+<MudThemeProvider Theme="@Theme" />
+<MudDialogProvider DefaultFocus="@DefaultFocus" />
+<MudSnackbarProvider />
+
+@code {
+    /// <summary>Theme applied to the host MudBlazor provider tree.</summary>
+    [Parameter, EditorRequired]
+    public MudTheme Theme { get; set; } = default!;
+
+    /// <summary>Initial focus strategy for rendered dialogs.</summary>
+    [Parameter]
+    public DefaultFocus DefaultFocus { get; set; } = DefaultFocus.FirstChild;
+}
+

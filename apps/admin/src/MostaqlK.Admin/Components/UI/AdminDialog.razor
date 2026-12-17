@@ -1,0 +1,56 @@
+@using MudBlazor
+
+@if (Visible.HasValue)
+{
+    <MudDialog Visible="@Visible.Value"
+               VisibleChanged="@HandleVisibleChangedAsync"
+               AriaLabel="@AriaLabel"
+               Options="@Options">
+        <TitleContent>@TitleContent</TitleContent>
+        <DialogContent>@DialogContent</DialogContent>
+        <DialogActions>@DialogActions</DialogActions>
+    </MudDialog>
+}
+else
+{
+    <MudDialog AriaLabel="@AriaLabel" Options="@Options">
+        <TitleContent>@TitleContent</TitleContent>
+        <DialogContent>@DialogContent</DialogContent>
+        <DialogActions>@DialogActions</DialogActions>
+    </MudDialog>
+}
+
+@code {
+    // boundary: Blazor/MudBlazor component wrapper parameters match framework CLR contracts.
+    /// <summary>Optional two-way visibility state for inline declarative dialogs.</summary>
+    [Parameter]
+    public bool? Visible { get; set; }
+
+    /// <summary>Callback invoked when inline dialog visibility changes.</summary>
+    [Parameter]
+    public EventCallback<bool> VisibleChanged { get; set; }
+
+    // boundary: Blazor/MudBlazor component wrapper parameters match framework CLR contracts.
+    /// <summary>Accessible dialog label for screen readers.</summary>
+    [Parameter]
+    public string? AriaLabel { get; set; }
+
+    /// <summary>Optional MudBlazor dialog sizing and dismissal options.</summary>
+    [Parameter]
+    public DialogOptions? Options { get; set; }
+
+    /// <summary>Header slot rendered inside the dialog title chrome.</summary>
+    [Parameter]
+    public RenderFragment? TitleContent { get; set; }
+
+    /// <summary>Body content rendered inside the dialog.</summary>
+    [Parameter]
+    public RenderFragment? DialogContent { get; set; }
+
+    /// <summary>Footer action buttons rendered at the bottom of the dialog.</summary>
+    [Parameter]
+    public RenderFragment? DialogActions { get; set; }
+
+    private Task HandleVisibleChangedAsync(bool visible) => VisibleChanged.InvokeAsync(visible);
+}
+

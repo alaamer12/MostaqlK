@@ -2,7 +2,7 @@
 @using MostaqlK.Core.Sources
 @using MudBlazor
 
-<MudDialog>
+<AdminDialog>
     <TitleContent>
         <div class="zone-heading" style="margin:0;">
             <div>
@@ -39,7 +39,7 @@
     <DialogActions>
         <button type="button" class="button primary" @onclick="Close">Done</button>
     </DialogActions>
-</MudDialog>
+</AdminDialog>
 
 @code {
     [CascadingParameter] private IMudDialogInstance MudDialog { get; set; } = default!;

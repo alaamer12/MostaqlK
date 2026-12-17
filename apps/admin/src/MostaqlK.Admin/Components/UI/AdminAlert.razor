@@ -1,0 +1,19 @@
+@using MudBlazor
+
+<MudAlert Severity="@Severity" Class="@Class">@ChildContent</MudAlert>
+
+@code {
+    /// <summary>Visual severity tone of the alert banner.</summary>
+    [Parameter]
+    public Severity Severity { get; set; } = Severity.Normal;
+
+    // boundary: Blazor/MudBlazor component wrapper parameters match framework CLR contracts.
+    /// <summary>Optional CSS classes applied to the alert container.</summary>
+    [Parameter]
+    public string? Class { get; set; }
+
+    /// <summary>Alert body content.</summary>
+    [Parameter]
+    public RenderFragment? ChildContent { get; set; }
+}
+

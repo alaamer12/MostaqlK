@@ -18,16 +18,16 @@
     <p class="login-intro">Sign in with the single configured administrator account.</p>
     <EditForm Model="FormModel" OnValidSubmit="SignInAsync" FormName="AdminLogin">
         <DataAnnotationsValidator />
-        <MudTextField T="string" @bind-Value="FormModel.Email" Label="Email" InputType="InputType.Email" Required="true" RequiredError="Enter the administrator email." Immediate="true"
-                      UserAttributes="@(new Dictionary<string, object> { ["name"] = "Model.Email", ["id"] = "admin-email", ["autocomplete"] = "username" })" />
-        <MudTextField T="string" @bind-Value="FormModel.Password" Label="Password" InputType="InputType.Password" Required="true" RequiredError="Enter the administrator password." Immediate="true"
-                      UserAttributes="@(new Dictionary<string, object> { ["name"] = "Model.Password", ["id"] = "admin-password", ["autocomplete"] = "current-password" })" />
+        <AdminTextField @bind-Value="FormModel.Email" Label="Email" InputType="InputType.Email" Required="true" RequiredError="Enter the administrator email." Immediate="true"
+                        UserAttributes="@(new Dictionary<string, object> { ["name"] = "Model.Email", ["id"] = "admin-email", ["autocomplete"] = "username" })" />
+        <AdminTextField @bind-Value="FormModel.Password" Label="Password" InputType="InputType.Password" Required="true" RequiredError="Enter the administrator password." Immediate="true"
+                        UserAttributes="@(new Dictionary<string, object> { ["name"] = "Model.Password", ["id"] = "admin-password", ["autocomplete"] = "current-password" })" />
         <input type="hidden" name="returnUrl" value="@_returnUrl" />
         @if (!string.IsNullOrEmpty(_error))
         {
-            <MudAlert Severity="Severity.Error" Class="mt-4">@_error</MudAlert>
+            <AdminAlert Severity="Severity.Error" Class="mt-4">@_error</AdminAlert>
         }
-        <MudButton ButtonType="ButtonType.Submit" Variant="Variant.Filled" Color="Color.Primary" Class="mt-6" FullWidth="true" Disabled="@_signingIn">@(_signingIn ? "Signing in…" : "Sign in")</MudButton>
+        <AdminButton ButtonType="ButtonType.Submit" Variant="Variant.Filled" Color="Color.Primary" Class="mt-6" FullWidth="true" Disabled="@_signingIn">@(_signingIn ? "Signing in…" : "Sign in")</AdminButton>
     </EditForm>
 </section>
 

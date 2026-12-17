@@ -1,0 +1,55 @@
+@using MudBlazor
+
+<MudTextField T="string"
+              Value="@Value"
+              ValueChanged="@ValueChanged"
+              For="@ValueExpression"
+              Label="@Label"
+              InputType="@InputType"
+              Required="@Required"
+              RequiredError="@RequiredError"
+              Immediate="@Immediate"
+              UserAttributes="@UserAttributes" />
+
+@code {
+    // boundary: Blazor/MudBlazor form input wrapper parameters match framework CLR contracts.
+    /// <summary>Current string input value.</summary>
+    [Parameter]
+    public string? Value { get; set; }
+
+    /// <summary>Callback raised when <see cref="Value"/> updates.</summary>
+    [Parameter]
+    public EventCallback<string?> ValueChanged { get; set; }
+
+    /// <summary>Expression identifying the bound property for EditForm validation.</summary>
+    [Parameter]
+    public System.Linq.Expressions.Expression<Func<string?>>? ValueExpression { get; set; }
+
+    // boundary: Blazor/MudBlazor component wrapper parameters match framework CLR contracts.
+    /// <summary>Input field label.</summary>
+    [Parameter]
+    public string? Label { get; set; }
+
+    /// <summary>HTML input type (e.g. Email, Password, Text).</summary>
+    [Parameter]
+    public InputType InputType { get; set; } = InputType.Text;
+
+    // boundary: Blazor/MudBlazor component wrapper parameters match framework CLR contracts.
+    /// <summary>Marks the input as required.</summary>
+    [Parameter]
+    public bool Required { get; set; }
+
+    // boundary: Blazor/MudBlazor component wrapper parameters match framework CLR contracts.
+    /// <summary>Validation error shown when required and empty.</summary>
+    [Parameter]
+    public string? RequiredError { get; set; }
+
+    // boundary: Blazor/MudBlazor component wrapper parameters match framework CLR contracts.
+    /// <summary>Propagates keystrokes immediately rather than waiting for blur.</summary>
+    [Parameter]
+    public bool Immediate { get; set; }
+
+    /// <summary>Extra HTML attributes forwarded directly to the underlying input element.</summary>
+    [Parameter]
+    public Dictionary<string, object>? UserAttributes { get; set; }
+}

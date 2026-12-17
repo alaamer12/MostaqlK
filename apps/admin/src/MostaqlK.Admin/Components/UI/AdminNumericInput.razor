@@ -1,0 +1,68 @@
+@typeparam T where T : struct
+@using MudBlazor
+
+<MudNumericField T="T"
+                 Value="@Value"
+                 ValueChanged="@ValueChanged"
+                 For="@ValueExpression"
+                 Label="@Label"
+                 Immediate="@Immediate"
+                 @attributes="OptionalBounds" />
+
+@code {
+    // boundary: Blazor EditForm two-way binding and numeric bounds mirror MudNumericField<T>.
+    /// <summary>Current numeric value.</summary>
+    [Parameter]
+    public T Value { get; set; }
+
+    /// <summary>Callback raised when <see cref="Value"/> updates.</summary>
+    [Parameter]
+    public EventCallback<T> ValueChanged { get; set; }
+
+    /// <summary>Expression identifying the bound model property for EditForm validation.</summary>
+    [Parameter]
+    public System.Linq.Expressions.Expression<Func<T>>? ValueExpression { get; set; }
+
+    // boundary: Blazor/MudBlazor component wrapper parameters match framework CLR contracts.
+    /// <summary>Visible input label.</summary>
+    [Parameter]
+    public string? Label { get; set; }
+
+    /// <summary>Minimum allowed value.</summary>
+    [Parameter]
+    public T? Min { get; set; }
+
+    /// <summary>Maximum allowed value.</summary>
+    [Parameter]
+    public T? Max { get; set; }
+
+    /// <summary>Step increment between valid values.</summary>
+    [Parameter]
+    public T? Step { get; set; }
+
+    // boundary: Blazor/MudBlazor component wrapper parameters match framework CLR contracts.
+    /// <summary>Propagates input changes immediately while typing.</summary>
+    [Parameter]
+    public bool Immediate { get; set; }
+
+    private IReadOnlyDictionary<string, object> OptionalBounds
+    {
+        get
+        {
+            Dictionary<string, object> bounds = new(StringComparer.Ordinal);
+            if (Min.HasValue)
+            {
+                bounds["Min"] = Min.Value;
+            }
+            if (Max.HasValue)
+            {
+                bounds["Max"] = Max.Value;
+            }
+            if (Step.HasValue)
+            {
+                bounds["Step"] = Step.Value;
+            }
+            return bounds;
+        }
+    }
+}

@@ -54,14 +54,14 @@
     </div>
 </section>
 
-<MudDialog @bind-Visible="_clearVisible" AriaLabel="Clear stored source session" Options="_dialogOptions">
+<AdminDialog @bind-Visible="_clearVisible" AriaLabel="Clear stored source session" Options="_dialogOptions">
     <TitleContent><h2>Clear stored session?</h2></TitleContent>
     <DialogContent><p>This removes the encrypted session for <strong>@_selectedSource</strong>. Future authenticated requests will fail until a new cookie file is uploaded.</p></DialogContent>
     <DialogActions>
         <button type="button" class="button soft" @onclick="CloseClearDialog">Cancel</button>
         <button type="button" class="button danger" @onclick="ClearAsync">Clear session</button>
     </DialogActions>
-</MudDialog>
+</AdminDialog>
 
 @code {
     private readonly DialogOptions _dialogOptions = new() { MaxWidth = MaxWidth.Small, CloseButton = true, CloseOnEscapeKey = true };
