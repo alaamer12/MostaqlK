@@ -1,4 +1,4 @@
-import type { PlatformsCodeOptions, ReleaseArtifactsKindOptions } from "../../../lib/pocketbase/generated";
+import type { ArtifactKind, PlatformCode } from "../../../lib/domain/models";
 import type { LessonCatalogItem } from "../../../lib/repositories/lesson.repository";
 
 export type DataBranch<T> =
@@ -7,7 +7,7 @@ export type DataBranch<T> =
   | { status: "error"; messageAr: string };
 
 export interface PlatformSummary {
-  code: PlatformsCodeOptions;
+  code: PlatformCode;
   nameAr: string;
   slug: string;
   descriptionAr: string;
@@ -34,7 +34,7 @@ export interface AboutFact {
 }
 
 export interface VerifiedArtifact {
-  kind: ReleaseArtifactsKindOptions;
+  kind: ArtifactKind;
   fileName: string;
   url: string;
   sizeBytes: number;

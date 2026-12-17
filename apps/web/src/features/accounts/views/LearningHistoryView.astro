@@ -2,7 +2,7 @@
 import LearningHistoryRendition from "./LearningHistoryRendition.astro";
 import { getHistoryFact } from "../facts/account-facts";
 import type { ActivityWithLesson, BookmarkWithLesson } from "../../../lib/repositories/learner.repository";
-import type { LessonActivityStatusOptions, LessonsResponse } from "../../../lib/pocketbase/generated";
+import type { LessonActivityStatus, LessonRecord } from "../../../lib/domain/models";
 
 const identity = Astro.locals.session.identity;
 if (!identity) {
@@ -20,8 +20,8 @@ const fact = await getHistoryFact(Astro.locals.pb, identity.userId);
 const platformNames = new Map(fact.platforms.map((platform) => [platform.id, platform.nameAr]));
 
 interface HistoryRow {
-  lesson: LessonsResponse;
-  status: LessonActivityStatusOptions;
+  lesson: LessonRecord;
+  status: LessonActivityStatus;
   positionSec: number;
   completedAt?: string;
   bookmarkedAt?: string;

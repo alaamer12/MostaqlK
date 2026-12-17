@@ -1,5 +1,4 @@
-import type { ListResult } from "pocketbase";
-import type { TypedPocketBase } from "../../../lib/pocketbase/generated";
+import type { DataClient, ListResult } from "../../../lib/domain/models";
 import type { OnboardingOptions } from "../../../lib/repositories/taxonomy.repository";
 import { TaxonomyRepository } from "../../../lib/repositories/taxonomy.repository";
 import type {
@@ -8,7 +7,7 @@ import type {
   LessonQuery,
 } from "../../../lib/repositories/lesson.repository";
 import { LessonRepository, toCatalogItem } from "../../../lib/repositories/lesson.repository";
-import { AppError, normalizePocketBaseError } from "../../../lib/errors";
+import { AppError, normalizeRepositoryError } from "../../../lib/errors";
 import { isPlatformCode } from "../lib/presentation";
 
 const perPage = 6;
@@ -192,7 +191,7 @@ function normalizedQuery(
   return query;
 }
 
-export async function getCatalogFact(client: TypedPocketBase, url: URL): Promise<CatalogFact> {
+export async function getCatalogFact(client: DataClient, url: URL): Promise<CatalogFact> {
   const notes: string[] = [];
   let taxonomy: OnboardingOptions | null = null;
   let partial = false;
@@ -215,7 +214,7 @@ export async function getCatalogFact(client: TypedPocketBase, url: URL): Promise
   try {
     result = await repository.list(query);
   } catch (error) {
-    const normalized = normalizePocketBaseError(error);
+    const normalized = normalizeRepositoryError(error);
     return {
       branch: "error",
       message: normalized instanceof AppError ? normalized.message : "تعذر تحميل دروس العمل الحر الآن.",
@@ -229,7 +228,7 @@ export async function getCatalogFact(client: TypedPocketBase, url: URL): Promise
     try {
       result = await repository.list(query);
     } catch (error) {
-      const normalized = normalizePocketBaseError(error);
+      const normalized = normalizeRepositoryError(error);
       return {
         branch: "error",
         message: normalized instanceof AppError ? normalized.message : "تعذر تحديث نتائج الدروس الآن.",

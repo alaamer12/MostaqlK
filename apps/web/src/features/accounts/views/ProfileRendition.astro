@@ -6,7 +6,7 @@ import Card from "../../../ui/adaptive/Card.astro";
 import EmptyNotice from "../../../ui/adaptive/EmptyNotice.astro";
 import AccountPageFrame from "../components/AccountPageFrame.astro";
 import ProfileForm from "../components/ProfileForm.astro";
-import type { LearnerPreferencesResponse } from "../../../lib/pocketbase/generated";
+import type { LearnerPreferencesRecord } from "../../../lib/domain/models";
 import type { AccountFieldErrors } from "../facts/action-feedback";
 import { formatArabicDate, formatArabicNumber } from "../facts/format";
 
@@ -16,7 +16,7 @@ interface Props {
   displayName: string;
   savedDisplayName: string;
   learnerError: string | null;
-  preferences: LearnerPreferencesResponse | null;
+  preferences: LearnerPreferencesRecord | null;
   preferencesError: string | null;
   optionsError: string | null;
   selectedPlatforms: string[];

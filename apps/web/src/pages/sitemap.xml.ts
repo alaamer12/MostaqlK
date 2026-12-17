@@ -1,7 +1,6 @@
 import type { APIRoute } from "astro";
 import { absoluteUrl } from "../lib/metadata/seo";
-import { createPocketBaseClient } from "../lib/pocketbase/client";
-import { Collections, type LessonsResponse } from "../lib/pocketbase/generated";
+import { listPublishedLessonSlugs } from "../lib/repositories/sitemap.repository";
 
 export const prerender = false;
 
@@ -29,11 +28,7 @@ export const GET: APIRoute = async () => {
   ];
 
   try {
-    const client = createPocketBaseClient();
-    const lessons = await client.collection(Collections.Lessons).getFullList<LessonsResponse>({
-      filter: "status = 'published'",
-      sort: "sort",
-    });
+    const lessons = await listPublishedLessonSlugs();
     const entries = [
       ...staticRoutes.map((route) => `<url><loc>${escapeXml(absoluteUrl(route.path))}</loc><priority>${route.priority}</priority></url>`),
       ...lessons.map((lesson) => `<url><loc>${escapeXml(absoluteUrl(`/watch/${lesson.slug}`))}</loc>${lesson.publishedAt ? `<lastmod>${escapeXml(lesson.publishedAt)}</lastmod>` : ""}<priority>0.8</priority></url>`),

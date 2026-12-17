@@ -1,7 +1,6 @@
-import type { TypedPocketBase } from "../../../lib/pocketbase/generated";
-import type { LessonActivityResponse } from "../../../lib/pocketbase/generated";
+import type { DataClient, LessonActivityRecord } from "../../../lib/domain/models";
 import type { SessionIdentity } from "../../../lib/session/session";
-import { AppError, normalizePocketBaseError } from "../../../lib/errors";
+import { AppError, normalizeRepositoryError } from "../../../lib/errors";
 import { renderMarkdown } from "../../../lib/content/markdown";
 import type {
   LessonCatalogItem,
@@ -26,7 +25,7 @@ export type WatchMedia =
 
 export interface WatchProgressFact {
   viewer: "learner" | "guest" | "staff";
-  activity: LessonActivityResponse | null;
+  activity: LessonActivityRecord | null;
   bookmarked: boolean;
   cloudError: boolean;
 }
@@ -55,7 +54,7 @@ export interface WatchFactError {
 
 export type WatchFact = WatchFactSuccess | WatchFactNotFound | WatchFactError;
 
-function mediaDescriptor(client: TypedPocketBase, lesson: LessonExpanded): WatchMedia {
+function mediaDescriptor(client: DataClient, lesson: LessonExpanded): WatchMedia {
   if (lesson.mediaKind === "none") return { kind: "none" };
 
   if (lesson.mediaKind === "upload") {
@@ -85,7 +84,7 @@ function mediaDescriptor(client: TypedPocketBase, lesson: LessonExpanded): Watch
 }
 
 async function progressFact(
-  client: TypedPocketBase,
+  client: DataClient,
   identity: SessionIdentity | null,
   lessonId: string,
   durationSec: number,
@@ -122,7 +121,7 @@ async function progressFact(
 }
 
 export async function getWatchFact(
-  client: TypedPocketBase,
+  client: DataClient,
   slug: string,
   identity: SessionIdentity | null,
 ): Promise<WatchFact> {
@@ -133,7 +132,7 @@ export async function getWatchFact(
   try {
     lesson = await repository.getBySlug(slug);
   } catch (error) {
-    const normalized = normalizePocketBaseError(error);
+    const normalized = normalizeRepositoryError(error);
     if (normalized instanceof AppError && normalized.code === "not_found") {
       return { branch: "not_found" };
     }
@@ -156,14 +155,14 @@ export async function getWatchFact(
   ]);
 
   if (contentResult.status === "rejected") {
-    const normalized = normalizePocketBaseError(contentResult.reason);
+    const normalized = normalizeRepositoryError(contentResult.reason);
     return {
       branch: "error",
       message: normalized instanceof AppError ? normalized.message : "تعذر تحميل الدرس الآن.",
     };
   }
   if (progressResult.status === "rejected") {
-    const normalized = normalizePocketBaseError(progressResult.reason);
+    const normalized = normalizeRepositoryError(progressResult.reason);
     return {
       branch: "error",
       message: normalized instanceof AppError ? normalized.message : "تعذر تحميل الدرس الآن.",

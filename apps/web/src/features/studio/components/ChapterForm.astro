@@ -1,6 +1,6 @@
 ---
 import { actions } from "astro:actions";
-import type { LessonChaptersResponse } from "../../../lib/pocketbase/generated";
+import type { LessonChapterRecord } from "../../../lib/domain/models";
 import Alert from "../../../ui/adaptive/Alert.astro";
 import Button from "../../../ui/adaptive/Button.astro";
 import Field from "../../../ui/adaptive/Field.astro";
@@ -9,7 +9,7 @@ import Textarea from "../../../ui/adaptive/Textarea.astro";
 
 interface Props {
   lessonId: string;
-  chapter: LessonChaptersResponse | null;
+  chapter: LessonChapterRecord | null;
   csrf: string;
 }
 

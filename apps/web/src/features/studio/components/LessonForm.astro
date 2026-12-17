@@ -2,11 +2,11 @@
 import { actions, isInputError } from "astro:actions";
 import type { StudioLesson } from "../../../lib/repositories/studio.repository";
 import type {
-  ExperienceLevelsResponse,
-  InterestTopicsResponse,
-  LessonTopicsResponse,
-  PlatformsResponse,
-} from "../../../lib/pocketbase/generated";
+  ExperienceLevelRecord,
+  InterestTopicRecord,
+  LessonTopicRecord,
+  PlatformRecord,
+} from "../../../lib/domain/models";
 import Alert from "../../../ui/adaptive/Alert.astro";
 import Button from "../../../ui/adaptive/Button.astro";
 import Choice from "../../../ui/adaptive/Choice.astro";
@@ -17,10 +17,10 @@ import Textarea from "../../../ui/adaptive/Textarea.astro";
 
 interface Props {
   lesson: StudioLesson | null;
-  platforms: PlatformsResponse[];
-  interests: InterestTopicsResponse[];
-  topics: LessonTopicsResponse[];
-  levels: ExperienceLevelsResponse[];
+  platforms: PlatformRecord[];
+  interests: InterestTopicRecord[];
+  topics: LessonTopicRecord[];
+  levels: ExperienceLevelRecord[];
   csrf: string;
 }
 

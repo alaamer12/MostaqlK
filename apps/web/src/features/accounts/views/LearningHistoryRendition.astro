@@ -5,13 +5,14 @@ import EmptyNotice from "../../../ui/adaptive/EmptyNotice.astro";
 import AccountPageFrame from "../components/AccountPageFrame.astro";
 import HistoryEntry from "../components/HistoryEntry.astro";
 import { formatArabicNumber } from "../facts/format";
+import type { LessonActivityStatus, LessonRecord } from "../../../lib/domain/models";
 
 interface Props {
   csrf: string;
   filter: "all" | "completed" | "in_progress" | "bookmarked";
   rows: Array<{
-    lesson: import("../../../lib/pocketbase/generated").LessonsResponse;
-    status: import("../../../lib/pocketbase/generated").LessonActivityStatusOptions;
+    lesson: LessonRecord;
+    status: LessonActivityStatus;
     positionSec: number;
     completedAt?: string | undefined;
     bookmarkedAt?: string | undefined;

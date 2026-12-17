@@ -1,4 +1,4 @@
-import type { LessonActivityStatusOptions } from "../../../lib/pocketbase/generated";
+import type { LessonActivityStatus } from "../../../lib/domain/models";
 
 const numberFormatter = new Intl.NumberFormat("ar-EG", { maximumFractionDigits: 0 });
 const dateFormatter = new Intl.DateTimeFormat("ar-EG", {
@@ -33,7 +33,7 @@ export function formatArabicPosition(positionSec: number, durationSec: number): 
   return `${formatArabicDuration(positionSec)} من ${formatArabicDuration(durationSec)}`;
 }
 
-export function activityStatusLabel(status: LessonActivityStatusOptions): string {
+export function activityStatusLabel(status: LessonActivityStatus): string {
   switch (status) {
     case "completed":
       return "مكتمل";
@@ -45,7 +45,7 @@ export function activityStatusLabel(status: LessonActivityStatusOptions): string
 }
 
 export function activityStatusVariant(
-  status: LessonActivityStatusOptions,
+  status: LessonActivityStatus,
 ): "positive" | "platform" | "neutral" {
   switch (status) {
     case "completed":

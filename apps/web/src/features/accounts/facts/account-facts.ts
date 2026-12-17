@@ -1,5 +1,4 @@
-import { normalizePocketBaseError } from "../../../lib/errors";
-import type { TypedPocketBase } from "../../../lib/pocketbase/generated";
+import { normalizeRepositoryError } from "../../../lib/errors";
 import { AccountRepository } from "../../../lib/repositories/account.repository";
 import {
   LearnerRepository,
@@ -11,10 +10,11 @@ import {
   type OnboardingOptions,
 } from "../../../lib/repositories/taxonomy.repository";
 import type {
-  LearnerPreferencesResponse,
-  PlatformsResponse,
-  UsersResponse,
-} from "../../../lib/pocketbase/generated";
+  DataClient,
+  LearnerPreferencesRecord,
+  PlatformRecord,
+  UserRecord,
+} from "../../../lib/domain/models";
 
 interface FactResult<T> {
   data: T | null;
@@ -25,20 +25,20 @@ async function settle<T>(promise: Promise<T>): Promise<FactResult<T>> {
   try {
     return { data: await promise, error: null };
   } catch (error) {
-    return { data: null, error: normalizePocketBaseError(error).message };
+    return { data: null, error: normalizeRepositoryError(error).message };
   }
 }
 
 export interface OnboardingFact {
   options: OnboardingOptions | null;
-  preferences: LearnerPreferencesResponse | null;
+  preferences: LearnerPreferencesRecord | null;
   optionsError: string | null;
   preferencesError: string | null;
 }
 
 export interface ProfileFact {
-  learner: UsersResponse | null;
-  preferences: LearnerPreferencesResponse | null;
+  learner: UserRecord | null;
+  preferences: LearnerPreferencesRecord | null;
   options: OnboardingOptions | null;
   history: ActivityWithLesson[];
   bookmarks: BookmarkWithLesson[];
@@ -52,14 +52,14 @@ export interface ProfileFact {
 export interface HistoryFact {
   history: ActivityWithLesson[];
   bookmarks: BookmarkWithLesson[];
-  platforms: PlatformsResponse[];
+  platforms: PlatformRecord[];
   historyError: string | null;
   bookmarksError: string | null;
   platformsError: string | null;
 }
 
 export async function getOnboardingFact(
-  pb: TypedPocketBase,
+  pb: DataClient,
   userId: string,
 ): Promise<OnboardingFact> {
   const taxonomy = new TaxonomyRepository(pb);
@@ -77,7 +77,7 @@ export async function getOnboardingFact(
 }
 
 export async function getProfileFact(
-  pb: TypedPocketBase,
+  pb: DataClient,
   userId: string,
 ): Promise<ProfileFact> {
   const accounts = new AccountRepository(pb);
@@ -105,7 +105,7 @@ export async function getProfileFact(
 }
 
 export async function getHistoryFact(
-  pb: TypedPocketBase,
+  pb: DataClient,
   userId: string,
 ): Promise<HistoryFact> {
   const learners = new LearnerRepository(pb);

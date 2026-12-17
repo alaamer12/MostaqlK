@@ -86,3 +86,5 @@ export function normalizePocketBaseError(error: unknown): AppError {
     upstreamStatus: status,
   });
 }
+
+export const normalizeRepositoryError = normalizePocketBaseError;

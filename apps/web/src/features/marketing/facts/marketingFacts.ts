@@ -1,8 +1,5 @@
 import { AppError } from "../../../lib/errors";
-import type { TypedPocketBase } from "../../../lib/pocketbase/generated";
-import type {
-  ReleaseArtifactsResponse,
-} from "../../../lib/pocketbase/generated";
+import type { DataClient, ReleaseArtifactRecord } from "../../../lib/domain/models";
 import {
   LessonRepository,
   toCatalogItem,
@@ -28,7 +25,7 @@ const lessonError = "تعذّر تحميل معاينة الدروس الآن. �
 const releaseError = "تعذّر التحقق من الإصدار المنشور الآن، لذلك لا نعرض روابط ملفات غير مؤكدة.";
 const releaseUnavailable = "لا يوجد إصدار Windows منشور ومكتمل البيانات حالياً.";
 
-async function readPlatforms(pb: TypedPocketBase): Promise<DataBranch<PlatformSummary[]>> {
+async function readPlatforms(pb: DataClient): Promise<DataBranch<PlatformSummary[]>> {
   try {
     const records = await new TaxonomyRepository(pb).listPlatforms();
     const platforms = records
@@ -47,7 +44,7 @@ async function readPlatforms(pb: TypedPocketBase): Promise<DataBranch<PlatformSu
   }
 }
 
-async function readLessons(pb: TypedPocketBase): Promise<DataBranch<{ items: ReturnType<typeof toCatalogItem>[]; totalItems: number }>> {
+async function readLessons(pb: DataClient): Promise<DataBranch<{ items: ReturnType<typeof toCatalogItem>[]; totalItems: number }>> {
   try {
     const result = await new LessonRepository(pb).list({
       page: 1,
@@ -76,11 +73,11 @@ function isVerifiedFileName(fileName: string, extension: "exe" | "zip"): boolean
 }
 
 function isVerifiedArtifact(
-  artifact: ReleaseArtifactsResponse,
+  artifact: ReleaseArtifactRecord,
   kind: "windows-x64-portable-exe" | "windows-x64-portable-zip",
   releaseId: string,
   version: string,
-): artifact is ReleaseArtifactsResponse & VerifiedArtifact {
+): artifact is ReleaseArtifactRecord & VerifiedArtifact {
   if (artifact.kind !== kind || artifact.release !== releaseId) return false;
   if (!Number.isSafeInteger(artifact.sizeBytes) || artifact.sizeBytes <= 0) return false;
   if (!/^[a-f0-9]{64}$/.test(artifact.sha256)) return false;
@@ -151,7 +148,7 @@ export function verifyReleaseDownload(download: ReleaseDownload): VerifiedReleas
   };
 }
 
-export async function getDownloadFact(pb: TypedPocketBase): Promise<DownloadFact> {
+export async function getDownloadFact(pb: DataClient): Promise<DownloadFact> {
   try {
     const download = await new ReleaseRepository(pb).getLatestPublished();
     const verified = verifyReleaseDownload(download);
@@ -174,7 +171,7 @@ function toReleaseSummary(fact: DownloadFact): DataBranch<ReleaseSummary> {
   };
 }
 
-export async function getHomeFact(pb: TypedPocketBase): Promise<HomeFact> {
+export async function getHomeFact(pb: DataClient): Promise<HomeFact> {
   const [platforms, lessons, release] = await Promise.all([
     readPlatforms(pb),
     readLessons(pb),
@@ -183,6 +180,6 @@ export async function getHomeFact(pb: TypedPocketBase): Promise<HomeFact> {
   return { platforms, lessons, release: toReleaseSummary(release) };
 }
 
-export async function getAboutFact(pb: TypedPocketBase): Promise<AboutFact> {
+export async function getAboutFact(pb: DataClient): Promise<AboutFact> {
   return { platforms: await readPlatforms(pb) };
 }

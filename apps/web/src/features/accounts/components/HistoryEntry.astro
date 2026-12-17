@@ -10,12 +10,11 @@ import {
   formatArabicPosition,
   lessonHref,
 } from "../facts/format";
-import type { LessonActivityStatusOptions } from "../../../lib/pocketbase/generated";
-import type { LessonsResponse } from "../../../lib/pocketbase/generated";
+import type { LessonActivityStatus, LessonRecord } from "../../../lib/domain/models";
 
 interface Props {
-  lesson: LessonsResponse;
-  status: LessonActivityStatusOptions;
+  lesson: LessonRecord;
+  status: LessonActivityStatus;
   positionSec: number;
   completedAt?: string | undefined;
   bookmarkedAt?: string | undefined;

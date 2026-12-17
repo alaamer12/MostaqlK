@@ -1,6 +1,6 @@
 ---
 import { actions } from "astro:actions";
-import type { AppReleasesResponse, ReleaseArtifactsResponse } from "../../../lib/pocketbase/generated";
+import type { ReleaseRecord } from "../../../lib/domain/models";
 import Alert from "../../../ui/adaptive/Alert.astro";
 import Button from "../../../ui/adaptive/Button.astro";
 import Field from "../../../ui/adaptive/Field.astro";
@@ -9,7 +9,7 @@ import Select from "../../../ui/adaptive/Select.astro";
 import Textarea from "../../../ui/adaptive/Textarea.astro";
 
 interface Props {
-  release: AppReleasesResponse | null;
+  release: ReleaseRecord | null;
   csrf: string;
 }
 
