@@ -1,6 +1,10 @@
 ﻿param (
     [Parameter(Mandatory=$false)]
-    [ValidateSet("Portable", "Directory")]
+    # "Portable" (PublishSingleFile) is deprecated: the apphost extracts native assets to
+    # %TEMP%\.net\<app>\<hash>\ before managed code runs, and temp maintenance evicts that
+    # tree -> hours-in 0xC0000005 in Microsoft.UI.Xaml.dll. See
+    # docs/postmortems/windows-single-file-temp-eviction-and-native-crash-handling.md.
+    [ValidateSet("Directory")]
     [string]$Type = "Directory",
 
     [Parameter(Mandatory=$false)]
@@ -71,56 +75,25 @@ $publishArgs = @(
     "-p:SatelliteResourceLanguages=ar"
 )
 
-if ($Type -eq "Portable") {
-    Write-Host "Configuring for single-file portable executable..." -ForegroundColor Cyan
-    $publishArgs += "-p:PublishSingleFile=true"
-    $publishArgs += "-p:SelfContained=true"
-    $publishArgs += "-p:IncludeNativeLibrariesForSelfExtract=true"
-    $publishArgs += "-p:EnableCompressionInSingleFile=true"
-    $publishArgs += "-p:DebugType=None"
-    $publishArgs += "-p:DebugSymbols=false"
-} else {
-    Write-Host "Configuring for normal directory export..." -ForegroundColor Cyan
-    $publishArgs += "-p:PublishSingleFile=false"
-    $publishArgs += "-p:SelfContained=true"
-}
+Write-Host "Configuring for normal directory export..." -ForegroundColor Cyan
+$publishArgs += "-p:PublishSingleFile=false"
+$publishArgs += "-p:SelfContained=true"
 
 dotnet @publishArgs
 
 if ($LASTEXITCODE -eq 0) {
-    if ($Type -eq "Portable") {
-        Write-Host "Cleaning up portable publish directory..." -ForegroundColor Cyan
-        # Remove any leftover .pdb files
-        Get-ChildItem -Path $outputBase -Filter "*.pdb" -Recurse -File -ErrorAction SilentlyContinue | Remove-Item -Force -ErrorAction SilentlyContinue
-        # Remove all directories/subdirectories inside output directory
-        Get-ChildItem -Path $outputBase -Directory -ErrorAction SilentlyContinue | Remove-Item -Recurse -Force -ErrorAction SilentlyContinue
-        # Remove any non-exe files if any remain
-        Get-ChildItem -Path $outputBase -File -ErrorAction SilentlyContinue | Where-Object { $_.Name -ne "$projectName.exe" } | Remove-Item -Force -ErrorAction SilentlyContinue
-    }
-
     # WinUI's Microsoft.ui.xaml.dll loads its own strings from <its own folder>\<lang>\
     # Microsoft.ui.xaml.dll.mui and hard-fails ~4s into the first layout pass (WinUI.
     # UnhandledException 0x80004002 -> XAML fail-fast 0xc000027b) when the en-US fallback is missing.
     # A layout without it is not runnable, so that must be a build error here, not a crash on the
-    # user's machine — and the two release shapes carry the folders in two different places:
-    #   Directory: loose next to the exe (verified: deleting them via a locale-prune target killed
-    #              every published build ~4s after launch while `dotnet build` outputs survived).
-    #   Portable:  inside the single-file bundle, which the apphost extracts whole (verified:
-    #              %LocalAppData%\MostaqlK.Canary\bundle-cache\... got all 89 locale MUI folders,
-    #              so the cleanup above removing loose dirs is harmless for this shape).
+    # user's machine. The locale MUI folders sit loose next to the exe in the directory layout
+    # (verified: deleting them via a locale-prune target killed every published build ~4s after
+    # launch while `dotnet build` outputs survived).
     $muiName = "Microsoft.ui.xaml.dll.mui"
-    if ($Type -eq "Portable") {
-        & findstr /M /C:"$muiName" "$exePath" > $null 2>&1
-        if ($LASTEXITCODE -ne 0) {
-            Write-Host "Release failed: the single-file bundle does not carry the WinUI MUI fallback ($muiName)." -ForegroundColor Red
-            exit 1
-        }
-    } else {
-        $winUiMui = Join-Path $outputBase "en-US\$muiName"
-        if (-not (Test-Path $winUiMui)) {
-            Write-Host "Release failed: publish layout is missing the WinUI MUI fallback: $winUiMui" -ForegroundColor Red
-            exit 1
-        }
+    $winUiMui = Join-Path $outputBase "en-US\$muiName"
+    if (-not (Test-Path $winUiMui)) {
+        Write-Host "Release failed: publish layout is missing the WinUI MUI fallback: $winUiMui" -ForegroundColor Red
+        exit 1
     }
 
     Write-Host "Release successful!" -ForegroundColor Green

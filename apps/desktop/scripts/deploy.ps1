@@ -9,7 +9,8 @@ param (
     [string]$Arch = "x64",
 
     [Parameter(Mandatory=$false)]
-    [ValidateSet("Portable", "Directory")]
+    # "Portable" (single-file) is deprecated — see release-windows.ps1.
+    [ValidateSet("Directory")]
     [string]$Type = "Directory",
 
     [Parameter(Mandatory=$false)]

@@ -17,6 +17,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Split MAUI Desktop (`Label="DesktopVersion"`, `1.0.4.dev123`, build `128`) and Mobile (`Label="MobileVersion"`, `0.1.0.dev1`, build `1`) version tracks in `apps/maui/MostaqlK.csproj`, reorganized repository documentation into unified map-first `docs/` (`index.md` per directory), consolidated mockups into the interactive `design/` studio, and retired `.repertoire/`.
 
+### Changed
+
+- Deprecated the Windows portable single-file release (`-Type Portable` removed from `release-windows.ps1` and `deploy.ps1`): the apphost extracts native assets to `%TEMP%\.net\` before managed code runs and OS temp maintenance evicts that tree, producing hours-in `0xC0000005` crashes in `Microsoft.UI.Xaml.dll` (see `docs/postmortems/windows-single-file-temp-eviction-and-native-crash-handling.md`). GitHub releases now ship `MostaqlK-<tag>-windows-x64.zip` containing the full directory publish layout; `BundleExtractionGuard` and the bundle-cache paths remain in the binary as an inert safety net.
+
 ### Added (dev122)
 
 - Full cross-solution `/typing` three-tier adoption (`packages/MostaqlK.Types/`): wired shared `net10.0` `MostaqlK.Types` assembly (`Primitives/`, `Brands/`, `Shapes/`) into `MostaqlK.csproj`, `DbMigrationTests`, `CrashPathTests`, `Engine`, and `Admin`; upgraded `SourceMorph` (`SettingKey`) and `OnboardingStateService` (`SettingKey`, `PlainBool`, `PlainString`, `NonEmptyString`) alongside shared Engine core contracts, documented in `docs/TYPES_CATALOG.md` and `docs/decisions/full-typing-tiers-adoption.md`, and enforced across all C# surfaces by `TypingTiersGate`.

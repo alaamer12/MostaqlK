@@ -83,7 +83,7 @@ jobs:
           include-hidden-files: true
 
   build-and-release-windows:
-    name: Build & Release Windows (Portable)
+    name: Build & Release Windows (Directory)
     needs: [quality, build-linux-container]
     runs-on: windows-latest
     steps:
@@ -128,7 +128,6 @@ jobs:
           prerelease: ${{ steps.release_step.outputs.is_prerelease }}
           generate_release_notes: true
           files: |
-            ${{ steps.release_step.outputs.artifact_exe }}
             ${{ steps.release_step.outputs.artifact_zip }}
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

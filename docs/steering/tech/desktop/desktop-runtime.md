@@ -3,7 +3,17 @@
 > Desktop-specific WinUI / Win32 infrastructure in `apps/maui/Platforms/Windows/`.
 > Postmortem investigations behind these guards: [`../../../postmortems/index.md`](../../../postmortems/index.md).
 
-## 1. Startup, Single-Instance & Portable Bundle Guards
+## 1. Startup, Single-Instance & Bundle Guards
+
+> **Portable single-file release mode is DEPRECATED.** `PublishSingleFile` extraction to
+> `%TEMP%\.net\` is evicted by OS temp maintenance → hours-in native crash
+> (`0xC0000005` in `Microsoft.UI.Xaml.dll`); the mitigations below reduce but do not remove
+> the risk. `release-windows.ps1` accepts only `-Type Directory`; the GitHub release ships a
+> zip of the publish folder. Postmortems:
+> [`../../../postmortems/windows-single-file-portable-postmortem.md`](../../../postmortems/windows-single-file-portable-postmortem.md),
+> [`../../../postmortems/windows-single-file-temp-eviction-and-native-crash-handling.md`](../../../postmortems/windows-single-file-temp-eviction-and-native-crash-handling.md).
+> The guards below stay in the binary: they are inert under the directory layout and remain
+> the safety net if a single-file build is ever produced manually.
 
 - **`NativeSplashScreen`:** Pure Win32 GDI window painted on a dedicated STA thread in `< 20ms` until the WinUI window activates.
 - **`BundleExtractionGuard`:** Because `.NET` single-file apphost extracts loose assets (`icon_*.png`, Tajawal `.ttf`, WinUI `.pri`/`.mui`) into `%TEMP%` *before* managed code runs, `PinDirectory` opens non-delete `FileShare.Read` handles (up to 8192) on the `Microsoft.WindowsAppRuntime.dll` directory so OS temp cleaners cannot evict running assets.

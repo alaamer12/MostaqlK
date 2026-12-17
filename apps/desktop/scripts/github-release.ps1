@@ -100,9 +100,9 @@ if (-not $shouldRelease) {
     exit 0
 }
 
-# 3. Build Windows Portable Single-File Executable
+# 3. Build Windows Directory Publish (single-file "Portable" is deprecated — see release-windows.ps1)
 $releaseScript = Join-Path $scriptDir "release-windows.ps1"
-$releaseScriptArgs = @{ Type = "Portable"; Arch = $Arch; Channel = $Channel }
+$releaseScriptArgs = @{ Type = "Directory"; Arch = $Arch; Channel = $Channel }
 if ($ResetDatabase) {
     $releaseScriptArgs.ResetDatabase = $true
 }
@@ -114,7 +114,7 @@ if ($LASTEXITCODE -ne 0) {
     exit $LASTEXITCODE
 }
 
-# 4. Locate and Verify Single-File Artifact
+# 4. Locate and Verify Publish Layout
 $target = "net10.0-windows10.0.19041.0"
 $rid = "win-$Arch"
 $publishDir = Join-Path $repoRoot "bin\Release\$target\$rid\publish"
@@ -125,8 +125,8 @@ if (-not (Test-Path $sourceExe)) {
     exit 1
 }
 
-$exeSize = (Get-Item $sourceExe).Length
-Write-Host "Found standalone executable: $sourceExe ($([Math]::Round($exeSize / 1MB, 2)) MB)" -ForegroundColor Green
+$fileCount = (Get-ChildItem -Path $publishDir -Recurse -File).Count
+Write-Host "Found publish layout: $publishDir ($fileCount files)" -ForegroundColor Green
 
 # 5. Stage Release Artifacts
 $stageDir = Join-Path $repoRoot "release_artifacts"
@@ -135,21 +135,28 @@ if (Test-Path $stageDir) {
 }
 New-Item -ItemType Directory -Path $stageDir -Force | Out-Null
 
-$stagedExeName = "MostaqlK-$tag-windows-$Arch-portable.exe"
-$stagedZipName = "MostaqlK-$tag-windows-$Arch-portable.zip"
-
-$destExe = Join-Path $stageDir $stagedExeName
+$stagedZipName = "MostaqlK-$tag-windows-$Arch.zip"
 $destZip = Join-Path $stageDir $stagedZipName
 
-Write-Host "Copying executable to $destExe..." -ForegroundColor Gray
-Copy-Item -Path $sourceExe -Destination $destExe -Force
+# Zip the whole publish folder under a MostaqlK/ top-level directory so users extract
+# to a single named folder. Payload is staged outside release_artifacts so the artifact
+# upload does not ship a second 250 MB+ copy of the tree.
+$payloadStage = Join-Path ([System.IO.Path]::GetTempPath()) "mostaqlk-release-payload"
+if (Test-Path $payloadStage) {
+    Remove-Item -Path $payloadStage -Recurse -Force
+}
+$payloadDir = Join-Path $payloadStage "MostaqlK"
+New-Item -ItemType Directory -Path $payloadDir -Force | Out-Null
 
-Write-Host "Compressing executable into $destZip..." -ForegroundColor Gray
-# Compress the copied artifact to avoid file locks
+Write-Host "Copying publish layout to $payloadDir..." -ForegroundColor Gray
+Copy-Item -Path (Join-Path $publishDir "*") -Destination $payloadDir -Recurse -Force
+
+Write-Host "Compressing publish layout into $destZip..." -ForegroundColor Gray
 if (Test-Path $destZip) {
     Remove-Item -Path $destZip -Force
 }
-Compress-Archive -Path $destExe -DestinationPath $destZip -Force
+Compress-Archive -Path $payloadDir -DestinationPath $destZip -Force
+Remove-Item -Path $payloadStage -Recurse -Force -ErrorAction SilentlyContinue
 
 Write-Host "==========================================" -ForegroundColor Green
 Write-Host " Release Artifacts Ready:" -ForegroundColor Green
@@ -159,7 +166,6 @@ Get-ChildItem -Path $stageDir | ForEach-Object {
 Write-Host "==========================================" -ForegroundColor Green
 
 if ($env:GITHUB_OUTPUT) {
-    "artifact_exe=$destExe" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
     "artifact_zip=$destZip" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
     "artifact_dir=$stageDir" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
 }
