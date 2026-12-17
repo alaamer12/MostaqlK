@@ -36,7 +36,7 @@ Every C# method declares **one** unambiguous error contract — never mix return
 
 ## 3. Native & WinUI Stowed-Exception Guardrails
 
-1. **Dispatcher & Animation Fail-Fasts (`0xC000027B` / `0xC0000409`):** Managed exceptions escaping a `DispatcherQueueTimer` or WinUI composition callback are stowed by combase and kill the process without triggering `Application.UnhandledException`. Every timer tick and animation callback routes through [`TickerGuard.Run`](../../apps/maui/UI/PlatformComponents/TickerGuard.cs) (`TestTickerCallbacksAreGuarded`).
+1. **Dispatcher & Animation Fail-Fasts (`0xC000027B` / `0xC0000409`):** Managed exceptions escaping a `DispatcherQueueTimer` or WinUI composition callback are stowed by combase and kill the process without triggering `Application.UnhandledException`. Every timer tick and animation callback routes through [`TickerGuard.Run`](../../packages/MostaqlK.Maui.Shared/UI/PlatformComponents/TickerGuard.cs) (`TestTickerCallbacksAreGuarded`).
 2. **Deterministic Native Resource Ownership:** Composition objects in `*.Windows.cs` are owned before risky calls, disposed cleanly in `catch`, reset caller flags, and logged via `InteractionLogger.Fault` (`TestNativeObjectCatchesAreBoundAndLogged`).
 3. **Single Crash & Fault Funnel:**
    - `EngineCrashReporter.Sink` routes Runtime pipeline crashes to `CrashReporter.Report` on desktop/mobile (`crash.log` + minidump + Sentry governed by `HandledReportingPolicy` and `FirstChanceStormPolicy`) and degrades safely to `InteractionLogger.Fault` on Admin/headless hosts.

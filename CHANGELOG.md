@@ -2,7 +2,8 @@
 
 Release history is kept **per app** — each surface versions and documents itself:
 
-- [apps/maui/CHANGELOG.md](apps/maui/CHANGELOG.md) — desktop & mobile client (`1.0.4.devN` tags, canary/stable channels)
+- [apps/desktop/CHANGELOG.md](apps/desktop/CHANGELOG.md) — desktop client (`1.0.4.devN` tags, canary/stable channels)
+- [apps/mobile/CHANGELOG.md](apps/mobile/CHANGELOG.md) — mobile client (`0.1.0.devN` tags, canary/stable channels)
 - [apps/admin/CHANGELOG.md](apps/admin/CHANGELOG.md) — Blazor admin + shared `MostaqlK.Engine`
 - [apps/web/CHANGELOG.md](apps/web/CHANGELOG.md) — Astro site + PocketBase academy
 

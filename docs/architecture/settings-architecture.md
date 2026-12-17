@@ -29,7 +29,7 @@ Settings are partitioned by `SettingsDescriptor.Scope` and routed exclusively th
 
 ## 3. Atomic Persistence, Frame Decoupling & Authority Propagation
 
-1. **Atomic Container Storage ([`FilePreferences`](../../apps/maui/Core/Platform/FilePreferences.cs)):** Copy-on-write JSON persistence to `Settings/preferences.dat` (temp file + atomic replace), corrupt-file preservation (refuses destructive overwrite), and transient-lock retry.
+1. **Atomic Container Storage ([`FilePreferences`](../../packages/MostaqlK.Maui.Shared/Core/Platform/FilePreferences.cs)):** Copy-on-write JSON persistence to `Settings/preferences.dat` (temp file + atomic replace), corrupt-file preservation (refuses destructive overwrite), and transient-lock retry.
    - *Wave-2 Scope Fix:* Restrict `FilePreferences.Install()` reflection hook on `Microsoft.Maui.Storage.Preferences` to unpackaged Windows (`apps/desktop` Windows host), where `ApplicationData.Current` fails (`0x80004002`), rather than running reflection unconditionally on Mobile.
 2. **Frame-Decoupled Async Queue ([`DeferredPreferences`](../../packages/MostaqlK.Foundation/Core/Platform/DeferredPreferences.cs)):** Last-wins ordered async queue keeps disk/DB writes off UI click handlers and drains cleanly on Save and shutdown.
 3. **Live Authority (`IAuthorityBus`):** Saving settings or toggling `PlatformEnablement` publishes `SourceEnablementChanged` / `NotificationPolicyChanged` / `FeatureFlagOverridden` onto `IAuthorityBus` (removing `SettingsViewModel`'s direct pipeline/rate-limiter injections per [`seams-architecture.md`](seams-architecture.md) §6).

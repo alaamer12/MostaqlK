@@ -3,8 +3,8 @@
 - **Status:** Active (Enforced via `.csproj` DAG and `TopologyBoundaryGate`)
 - **Date:** 2026-12-10 · **Commit:** `4036a5c` · **App-Version:** `maui 1.0.4.dev122 / admin 1.0.3`
 - **Mode:** Brownfield Migration (Clean Top-Level Restructure)
-- **Primary Stack:** `.NET 10` (C# — MAUI Desktop/Android, Blazor Server Admin, Shared Class Libraries) + Astro/Bun/PocketBase (`apps/web`, isolated)
-- **Supersedes / Builds on:** [`engine-package-relocation.md`](engine-package-relocation.md), [`full-typing-tiers-adoption.md`](full-typing-tiers-adoption.md)
+- **Primary Stack:** `.NET 10` (C# — MAUI Desktop `apps/desktop` & Mobile `apps/mobile` sharing `packages/MostaqlK.Maui.Shared`, Blazor Server Admin `apps/admin`, Shared Core Class Libraries) + Astro/Bun/PocketBase (`apps/web`, isolated)
+- **Supersedes / Builds on:** [`engine-package-relocation.md`](engine-package-relocation.md), [`full-typing-tiers-adoption.md`](full-typing-tiers-adoption.md), [`desktop-mobile-host-split.md`](desktop-mobile-host-split.md)
 
 ---
 
@@ -61,7 +61,8 @@ Every depth-1 directory answers **one sharp binary Yes/No question** (the 5-Seco
 ```text
 MostaqlK/
 ├── apps/                                # Runnable hosts & composition roots (no cross-app imports)
-│   ├── maui/                            # Desktop & Android client (UI, smart notifications, local DI wiring)
+│   ├── desktop/                         # 100% .NET 10 MAUI Desktop host (Windows/MacCatalyst UI, tray, local SQLite DB)
+│   ├── mobile/                          # 100% .NET 10 MAUI Mobile host (Android/iOS RTL TabBar UI, channel-isolated app IDs, local SQLite DB)
 │   ├── admin/                           # Blazor Server analytics/ingestion workbench (DuckDB, Hangfire, Admin UI)
 │   └── web/                             # Isolated Astro + Bun + PocketBase web surface (zero .NET dependency)
 ├── capabilities/                        # Pure, host-agnostic domain intelligence, normalization & contracts (zero I/O, zero NuGet)
@@ -71,9 +72,10 @@ MostaqlK/
 │   └── MostaqlK.Sources.Nafezly/        # Nafezly module, parsers, session probes, manifest & lexicon
 ├── runtime/                             # Stateful local execution kernel (persistence, pipelines, InProcessAuthorityBus)
 │   └── MostaqlK.Runtime/                # Authority/InProcessAuthorityBus, Core/Parsing/{FieldInferenceEngine,HtmlStructureEngine}, Core/Sources/ISourceModule, Features/, Infrastructure/, Services/
-├── packages/                            # Foundational contracts, /typing primitives/brands/shapes & neutral helpers
+├── packages/                            # Foundational contracts, /typing primitives/brands/shapes, neutral helpers & shared MAUI UI library
 │   ├── MostaqlK.Types/                  # Documented /typing Tier-1 Primitives, Tier-2 Brands, Tier-3 Shapes (zero deps)
-│   └── MostaqlK.Foundation/             # Authority/ contracts, Bugfree Core/{Conventions,Primitives,Shorthands}, Languages, FeatureFlags, Platform, Layers, Diagnostics, Navigation, StringNormalization, HttpErrors, Result/DomainError
+│   ├── MostaqlK.Foundation/             # Authority/ contracts, Bugfree Core/{Conventions,Primitives,Shorthands}, Languages, FeatureFlags, Platform, Layers, Diagnostics, Navigation, StringNormalization, HttpErrors, Result/DomainError
+│   └── MostaqlK.Maui.Shared/            # Shared .NET 10 MAUI class library (ViewModels, DesignTokens, shared PlatformComponents, AppPaths, shared Resources/Styles)
 ├── docs/                                # Map-first subtrees (architecture/, contract/, steering/, pages/, decisions/, reference/) + root UNITS.md, TYPES_CATALOG.md, releases.md, toc.yml, index.md
 └── tools/                               # Quality gate scripts, repo verification & solution-wide automation
 ```
@@ -189,7 +191,7 @@ In addition to compile-time enforcement via separated `.csproj` `<ProjectReferen
    - `capabilities/MostaqlK.Capabilities.csproj` may reference only `packages/*` (`MostaqlK.Types`, `MostaqlK.Foundation`) and **zero** I/O/scraper NuGet packages (`Microsoft.Data.Sqlite`, `DuckDB.NET`, `HtmlAgilityPack`, `Hangfire`, `Microsoft.Maui.*`, `Microsoft.AspNetCore.*`).
    - `sources/MostaqlK.Sources.*.csproj` may reference `packages/*`, `capabilities/*`, and `runtime/MostaqlK.Runtime.csproj` (acyclic), and must **never** reference any sibling `MostaqlK.Sources.*` or `apps/*`.
    - `runtime/MostaqlK.Runtime.csproj` must **never** reference `sources/*` or `apps/*`.
-   - `apps/maui/MostaqlK.csproj` must never reference `apps/admin/*`, and `MostaqlK.Admin.csproj` must never reference `apps/maui/*`.
+   - `apps/desktop/MostaqlK.Desktop.csproj`, `apps/mobile/MostaqlK.Mobile.csproj`, and `MostaqlK.Admin.csproj` must never reference each other (`desktop <-> mobile <-> admin` isolated), `packages/MostaqlK.Maui.Shared.csproj` must never reference `apps/*`, legacy `apps/maui/MostaqlK.csproj` must not exist, and `apps/mobile/MostaqlK.Mobile.csproj` must never reference Windows-only packages (`Microsoft.WindowsAppSDK`, `Microsoft.Web.WebView2`, `System.Security.Cryptography.ProtectedData`).
 2. **Subfolder-Per-Capability Isolation Check (`capabilities/MostaqlK.Capabilities/`):**
    - Assert every capability directory maps to an explicit capability domain and forbid accidental circular `using` directives or I/O imports (`System.Net.Http`, `Microsoft.Data.Sqlite`, `HtmlAgilityPack`) with a `scanned >= N` file floor so silent skips fail.
 3. **Cross-Source Literal & Namespace Scan:**

@@ -18,12 +18,12 @@ Documentation and design prototypes are **never duplicated into `main/`, `canary
 
 ## 2. Independent Surface Versioning
 
-Although **Desktop** and **Mobile** share the MAUI host project ([`apps/maui/MostaqlK.csproj`](../apps/maui/MostaqlK.csproj)), they are **independent surfaces with independent version numbers and release lifecycles**:
+**Desktop** (`apps/desktop`) and **Mobile** (`apps/mobile`) are separate `.NET 10 MAUI` hosts over shared [`packages/MostaqlK.Maui.Shared`](../packages/MostaqlK.Maui.Shared/MostaqlK.Maui.Shared.csproj), with **independent version numbers and release lifecycles**:
 
 | Surface | Package / Project | Version Authority | Format | Changelog |
 |---|---|---|---|---|
-| **Desktop** | `apps/maui` (`net10.0-windows*`, `net10.0-maccatalyst`) | `<PropertyGroup Label="DesktopVersion">` in `MostaqlK.csproj` | `MAJOR.MINOR.PATCH.dev{n}` (`ApplicationDisplayVersion`, `InformationalVersion`, `ApplicationVersion`, `Version`) | [`apps/maui/CHANGELOG.md`](../apps/maui/CHANGELOG.md) |
-| **Mobile** | `apps/maui` (`net10.0-android`, `net10.0-ios`) | `<PropertyGroup Label="MobileVersion">` in `MostaqlK.csproj` | `MAJOR.MINOR.PATCH.dev{n}` (`ApplicationDisplayVersion`, `InformationalVersion`, `ApplicationVersion`, `Version`) | [`apps/maui/CHANGELOG.md`](../apps/maui/CHANGELOG.md) |
+| **Desktop** | [`apps/desktop`](../apps/desktop/MostaqlK.Desktop.csproj) (`net10.0-windows*`, `net10.0-maccatalyst`) | `<PropertyGroup Label="DesktopVersion">` in `MostaqlK.Desktop.csproj` | `MAJOR.MINOR.PATCH.dev{n}` (`ApplicationDisplayVersion`, `InformationalVersion`, `ApplicationVersion`, `Version`) | [`apps/desktop/CHANGELOG.md`](../apps/desktop/CHANGELOG.md) |
+| **Mobile** | [`apps/mobile`](../apps/mobile/MostaqlK.Mobile.csproj) (`net10.0-android`, `net10.0-ios`) | `<PropertyGroup Label="MobileVersion">` in `MostaqlK.Mobile.csproj` | `MAJOR.MINOR.PATCH.dev{n}` (`ApplicationDisplayVersion`, `InformationalVersion`, `ApplicationVersion`, `Version`) | [`apps/mobile/CHANGELOG.md`](../apps/mobile/CHANGELOG.md) |
 | **Admin + Shared `.NET` Tiers** | `apps/admin` + `packages/`, `capabilities/`, `runtime/`, `sources/` | `<Version>` in [`MostaqlK.Admin.csproj`](../apps/admin/src/MostaqlK.Admin/MostaqlK.Admin.csproj) | SemVer | [`apps/admin/CHANGELOG.md`](../apps/admin/CHANGELOG.md) |
 | **Web & Academy** | `apps/web` | `"version"` in [`package.json`](../apps/web/package.json) | SemVer | [`apps/web/CHANGELOG.md`](../apps/web/CHANGELOG.md) |
 
@@ -33,7 +33,7 @@ Although **Desktop** and **Mobile** share the MAUI host project ([`apps/maui/Mos
 
 - Any rebuild-worthy change **must** increment the owning surface's version properties (`ApplicationDisplayVersion`, `InformationalVersion`, `ApplicationVersion`, and assembly/file versions where applicable) **and** add an entry in that app's `CHANGELOG.md` in the same change.
 - Root [`CHANGELOG.md`](../CHANGELOG.md) is an index only — never append entries there.
-- Desktop releases run through [`apps/maui/scripts/github-release.ps1`](../apps/maui/scripts/github-release.ps1) / [`release-windows.ps1`](../apps/maui/scripts/release-windows.ps1); Mobile builds run through [`apps/maui/scripts/release-mobile.ps1`](../apps/maui/scripts/release-mobile.ps1).
+- Desktop releases run through [`apps/desktop/scripts/github-release.ps1`](../apps/desktop/scripts/github-release.ps1) / [`release-windows.ps1`](../apps/desktop/scripts/release-windows.ps1); Mobile builds run through [`apps/desktop/scripts/release-mobile.ps1`](../apps/desktop/scripts/release-mobile.ps1).
 
 ## 3. Lifecycle Status Badges
 

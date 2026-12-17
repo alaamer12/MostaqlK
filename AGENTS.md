@@ -5,7 +5,7 @@ subagents. This file is a rulebook: it states what you must do and what you must
 the system — the files it points to do that.
 
 > **Reconciled with the filesystem on 2026-10-28, 2026-12-06, 2026-12-07, 2026-12-10, and 2026-12-16** (5-tier `/topology` split retiring the legacy Engine monolith + `packages/MostaqlK.Types` three-tier `/typing` assembly + unified map-first `docs/` & interactive `design/` studio retiring `.repertoire/` + separate MAUI `DesktopVersion`/`MobileVersion` tracks): the
-> repo follows a 5-tier root layout — `apps/` (`apps/maui` MAUI client, `apps/admin` Blazor admin, `apps/web` Astro + bun + PocketBase), `capabilities/MostaqlK.Capabilities` (pure zero-I/O, zero-NuGet domain capabilities), `sources/MostaqlK.Sources.{Mostaql,Nafezly}` (isolated per-site modules), `runtime/MostaqlK.Runtime` (stateful persistence/HTTP/pipelines/`InProcessAuthorityBus`), and `packages/` (`packages/MostaqlK.Types` `/typing` Primitives/Brands/Shapes + `packages/MostaqlK.Foundation` Bugfree/contracts/`IAuthorityBus`) — anchored by root `MostaqlK.slnx`.
+> repo follows a 5-tier root layout — `apps/` (`apps/desktop` & `apps/mobile` `.NET 10 MAUI` clients, `apps/admin` Blazor admin, `apps/web` Astro + bun + PocketBase), `capabilities/MostaqlK.Capabilities` (pure zero-I/O, zero-NuGet domain capabilities), `sources/MostaqlK.Sources.{Mostaql,Nafezly}` (isolated per-site modules), `runtime/MostaqlK.Runtime` (stateful persistence/HTTP/pipelines/`InProcessAuthorityBus`), and `packages/` (`packages/MostaqlK.Types` `/typing` Primitives/Brands/Shapes + `packages/MostaqlK.Foundation` Bugfree/contracts/`IAuthorityBus` + `packages/MostaqlK.Maui.Shared` shared MAUI UI/ViewModel library) — anchored by root `MostaqlK.slnx`.
 > **If a path or rule in this file does not exist or contradicts the code, the filesystem wins — fix
 > this file and say so, rather than following the stale instruction.**
 
@@ -44,7 +44,7 @@ repo-root-relative.
 |---|---|---|---|
 | Wave | **v4** (personalization + competitor analysis) | Status badges in `docs/releases.md`, `docs/pages/`, `docs/features/`, and `design/surfaces/` (`shipped (main)` / `canary` / `planned`); active v4 requirements live in `docs/features/personalization-and-competitor-analysis.md` | `planned` future items in `docs/features/planned-roadmap.md` unless explicitly requested |
 | Channel | **canary** (integration branch; stable ships from `main`) | `-p:Channel=canary` build flag → `CHANNEL_CANARY` → `.Canary` suffix on every persistent OS identity and a separate `%LocalAppData%\MostaqlK.Canary` data root | stable-only assumptions (e.g. expecting a `dev` tag on a `main` build) |
-| App | the surface the task touches: `apps/maui` (**Desktop** vs **Mobile** tracks), `apps/admin`, `apps/web`, or a shared 5-tier library (`packages/`, `capabilities/`, `runtime/`, `sources/`) | File paths; Desktop (`DesktopVersion`) and Mobile (`MobileVersion`) track independently in `apps/maui/MostaqlK.csproj`; Admin & Web track in their own project/package manifests (section 3) | rules of a sibling app or platform surface that do not apply (e.g. bun tooling inside `apps/maui`, Windows compositor APIs inside Android layouts) |
+| App | the surface the task touches: `apps/desktop` (**Desktop**), `apps/mobile` (**Mobile**), `packages/MostaqlK.Maui.Shared` (shared MAUI library), `apps/admin`, `apps/web`, or a shared 5-tier core library | File paths; Desktop (`DesktopVersion` in `apps/desktop/MostaqlK.Desktop.csproj`) and Mobile (`MobileVersion` in `apps/mobile/MostaqlK.Mobile.csproj`) track independently; Admin & Web track in their own project/package manifests (section 3) | rules of a sibling app or platform surface that do not apply (e.g. bun tooling inside `apps/desktop`/`apps/mobile`, Windows compositor APIs inside `apps/mobile`) |
 
 Never mix documentation, requirements, or rules across dimensions. If a file belongs to an excluded context,
 treat it as absent. Named exception, recorded not hidden: v4 *claims* the chrome reversal (rail
@@ -72,7 +72,7 @@ documented in [`docs/features/personalization-and-competitor-analysis.md`](docs/
 | [`docs/decisions/index.md`](docs/decisions/index.md) | Unified ADRs (`core/`, `maui/`, `admin/`, `web/`), `/dtb` records, and execution ledger (`states.md`). |
 | [`docs/reference/sync-blocks.md`](docs/reference/sync-blocks.md) | Multi-home meanings that must sync (settings catalog mirror, version declaration sites, UI units). |
 | [`CHANGELOG.md`](CHANGELOG.md) | Index of the per-app changelogs — history lives in `apps/*/CHANGELOG.md`, never here. |
-| [`apps/maui/CHANGELOG.md`](apps/maui/CHANGELOG.md) · [`apps/admin/CHANGELOG.md`](apps/admin/CHANGELOG.md) · [`apps/web/CHANGELOG.md`](apps/web/CHANGELOG.md) | Per-app release history — read the one for the app you are changing (note Desktop `devN` and Mobile `mobile-devN` sections inside `apps/maui/CHANGELOG.md`). |
+| [`apps/desktop/CHANGELOG.md`](apps/desktop/CHANGELOG.md) · [`apps/mobile/CHANGELOG.md`](apps/mobile/CHANGELOG.md) · [`apps/admin/CHANGELOG.md`](apps/admin/CHANGELOG.md) · [`apps/web/CHANGELOG.md`](apps/web/CHANGELOG.md) | Per-app release history — read the one for the app you are changing (`devN` in Desktop; `mobile-devN` in Mobile). |
 | [`docs/postmortems/index.md`](docs/postmortems/index.md) | Incident postmortems — the dump-parsing recipe (§12 of `published-layout-dispatcher-failfast-2026-10-28.md`) lives here. |
 
 Shared/base context reads apply in every active context. These are the source of truth for project
@@ -102,8 +102,8 @@ created it is registered in section 2 and routed here). **Read this section befo
 
 | App | Version declared in | Format | Changelog |
 |---|---|---|---|
-| `apps/maui` (Desktop) | `apps/maui/MostaqlK.csproj` (`Label="DesktopVersion"` — `ApplicationDisplayVersion`, `ApplicationVersion`, `Version`, `InformationalVersion`) | `MAJOR.MINOR.PATCH.TAG{n}`, e.g. `1.0.4.dev123`; stable drops the `dev` tag | `apps/maui/CHANGELOG.md` (`dev{N}` headings) |
-| `apps/maui` (Mobile) | `apps/maui/MostaqlK.csproj` (`Label="MobileVersion"` — `net10.0-android` / `net10.0-ios`) | `MAJOR.MINOR.PATCH.TAG{n}`, e.g. `0.1.0.dev1`; `release-mobile.ps1 -Channel canary\|stable` | `apps/maui/CHANGELOG.md` (`mobile-dev{N}` headings) |
+| `apps/desktop` (Desktop MAUI) | `apps/desktop/MostaqlK.Desktop.csproj` (`Label="DesktopVersion"` — `ApplicationDisplayVersion`, `ApplicationVersion`, `Version`, `InformationalVersion`) | `MAJOR.MINOR.PATCH.TAG{n}`, e.g. `1.0.4.dev123`; stable drops the `dev` tag | `apps/desktop/CHANGELOG.md` (`dev{N}` headings) |
+| `apps/mobile` (Mobile MAUI) | `apps/mobile/MostaqlK.Mobile.csproj` (`Label="MobileVersion"` — `net10.0-android` / `net10.0-ios`) | `MAJOR.MINOR.PATCH.TAG{n}`, e.g. `0.1.0.dev1`; `ApplicationId` `com.mostaqlk[.canary]` | `apps/mobile/CHANGELOG.md` (`mobile-dev{N}` headings) |
 | `apps/admin` + shared `.NET` libraries (`packages/`, `capabilities/`, `runtime/`, `sources/`) | `apps/admin/src/MostaqlK.Admin/MostaqlK.Admin.csproj` (`<Version>`) | SemVer; shared tier libraries version implicitly with Admin | `apps/admin/CHANGELOG.md` |
 | `apps/web` | `apps/web/package.json` (`version`) | SemVer | `apps/web/CHANGELOG.md` |
 
@@ -137,7 +137,7 @@ created it is registered in section 2 and routed here). **Read this section befo
   `MostaqlK.Types` and `MostaqlK.Foundation` only — their `PublicAPI.Shipped.txt`/
   `PublicAPI.Unshipped.txt` files freeze the public surface (RS0016/RS0017). XAML compiled
   bindings are on (`MauiEnableXamlCBindingWithSourceCompilation`): every `x:DataType`-scoped
-  binding is compile-checked (XC0022/XC0045); `xstyler` (local tool, `apps/maui/xamlstyler.json`)
+  binding is compile-checked (XC0022/XC0045); `xstyler` (local tool, `apps/desktop/xamlstyler.json`)
   owns XAML formatting and is verified by the gate.
 - **Central Package Management:** all NuGet versions live in root `Directory.Packages.props`
   (`ManagePackageVersionsCentrally=true` in `Directory.Build.props`); `.csproj` files carry
@@ -173,7 +173,7 @@ created it is registered in section 2 and routed here). **Read this section befo
 ### Shell & commands
 
 - The agent shell is Git Bash; the repo's scripted tooling is **PowerShell** (`tools/*.ps1` plus
-  `apps/maui/tools/*.ps1` / `apps/admin/tools/*.ps1`; CI runs `pwsh`).
+  `apps/desktop/tools/*.ps1` / `apps/admin/tools/*.ps1`; CI runs `pwsh`).
 - **Run scripts with `-File`, never inline `-Command`** — bash expands `$vars` first and mangles the
   script. Keep `.ps1` files **ASCII** (PS 5.1 reads BOM-less UTF-8 as ANSI; an em-dash becomes a string
   delimiter). One command at a time — no `&&`/`||` chains unless unavoidable.
@@ -181,13 +181,13 @@ created it is registered in section 2 and routed here). **Read this section befo
   publish ~2 min, smoke several minutes). **Multi-step probes** → throwaway script under `scratch/`,
   delete when finished (`scratch/` is git-excluded — never force-add).
 - **Toolchain:** .NET SDK + `dotnet`, MAUI workloads (`maui-windows`, `maui-android`), Python for
-  `apps/maui/tools/*.py` (`pip install -r apps/maui/tools/requirements.txt`), and **bun/bunx only
-  inside `apps/web`** — `apps/maui` and `apps/admin` have no JS toolchain.
+  `apps/desktop/tools/*.py` (`pip install -r apps/desktop/tools/requirements.txt`), and **bun/bunx only
+  inside `apps/web`** — `apps/desktop`, `apps/mobile`, and `apps/admin` have no JS toolchain.
 
 ### Environment & configuration
 
 - **`apps/web` and `apps/admin` carry `.env` configuration templates** (`apps/web/.env.example`: `SITE_URL`, `PB_URL`,
-  `SESSION_SECRET`, `SMTP_*`; `apps/admin/.env.example`, loaded by `DotEnvLoader`). `apps/maui` has no `.env` files — never create them there. Never read or commit live `.env` values.
+  `SESSION_SECRET`, `SMTP_*`; `apps/admin/.env.example`, loaded by `DotEnvLoader`). `apps/desktop` and `apps/mobile` have no `.env` files — never create them there. Never read or commit live `.env` values.
 
 | Surface | Where it lives | Owner in code |
 |---|---|---|
@@ -195,7 +195,7 @@ created it is registered in section 2 and routed here). **Read this section befo
 | Feature flags (`lite` `/ff`) | Default ON (`true`) across `MauiDesktop`, `MauiAndroid`, `AdminWeb`; overrides via `runtimeOverrides`, `MOSTAQLK_FF_*` env vars, or global `ff_*` in `preferences.dat` | `packages/MostaqlK.Foundation/Core/FeatureFlags/` (`FeatureFlags`, `IFeatureFlagEvaluator`, `FeatureFlagEvaluator`, `FeatureSurface`) + [`docs/feature-flags/index.md`](docs/feature-flags/index.md) |
 | Project data | `mostaqlk.db` / `admin_live.db` (SQLite; `schema_module_migrations` + `PRAGMA user_version` for Core) | `runtime/MostaqlK.Runtime/Infrastructure/Database/` (`Schema/` with `ISchemaModule`, `SchemaMigrationRunner`, `CoreSchemaCatalog`, `CoreSchemaModule`; `Migrations/`; `DbWriteContext`, `WritePolicies`) |
 | Session cookies | Encrypted rows in the DB, per-descriptor `CookieSecretKey` | `runtime/MostaqlK.Runtime/Services/CookieStore.cs`, `CookieStoreProvider.cs` |
-| Start-with-system | HKCU `…\CurrentVersion\Run`, channel-isolated value name | `apps/maui/Services/StartupService.cs` + `apps/maui/Platforms/Windows/StartupService.Windows.cs` |
+| Start-with-system | HKCU `…\CurrentVersion\Run`, channel-isolated value name | `packages/MostaqlK.Maui.Shared/Services/StartupService.cs` + `apps/desktop/Platforms/Windows/StartupService.Windows.cs` |
 | Channel identity | Compiled via `-p:Channel=canary\|stable`; all persistent OS identity derives from one file | `packages/MostaqlK.Foundation/Core/Platform/ChannelIdentity.cs` — never hand-write a `.Canary` suffix, mutex name, AUMID or CLSID |
 
 - **Opt-in diagnostic env vars** (all off in normal launches): `MOSTAQLK_DIAG_COM=1` (first-chance
@@ -214,13 +214,13 @@ created it is registered in section 2 and routed here). **Read this section befo
   1. **Logs:** `%LocalAppData%\MostaqlK[.Canary]\<version-tag>\log\<date>\` — `interaction-log.txt`
      (pid-tagged `MARK`/`FAULT`/`NET`), `startup-debug.log`, `heartbeat.log`, `crash.log`.
   2. **Confirm the data:** read-only SQLite query against the channel's `mostaqlk.db`, or
-     `dotnet run --project apps/maui/tools/DbMigrationTests`. Never open the DB write-mode ad hoc.
+     `dotnet run --project apps/desktop/tools/DbMigrationTests`. Never open the DB write-mode ad hoc.
   3. **Isolate the layer:** drive the service/pipeline from a scratch console or a
      `apps/admin/tools/ParserTests`-style harness to separate service faults from UI/routing.
   4. **Native crashes:** `0xC000027B`/`0xC0000409` leave only a WER dump in
      `%LocalAppData%\CrashDumps`; the full minidump recipe is
      `docs/postmortems/published-layout-dispatcher-failfast-2026-10-28.md` §12,
-     `apps/maui/tools/enable-full-dumps.ps1 -Restore` for full dumps.
+     `apps/desktop/tools/enable-full-dumps.ps1 -Restore` for full dumps.
 - Scratch debug files read configuration from the same surfaces above — never hardcode a secret or
   connection string — and are deleted when finished.
 
@@ -230,18 +230,18 @@ Top-level `.NET 10` structure follows [`docs/decisions/repository-topology.md`](
 
 | Tier | Project(s) | Allowed Outbound Deps | Prohibited |
 |---|---|---|---|
-| `apps/` | `apps/maui`, `apps/admin`, `apps/web` (no .NET deps) | `capabilities/`, `sources/`, `runtime/`, `packages/` | Cross-app imports (`maui` <-> `admin`); authoring reusable cross-target domain scoring/classification solely inside one app |
-| `capabilities/` | `capabilities/MostaqlK.Capabilities` | `packages/` only | Zero I/O, zero NuGet deps (no SQLite, DuckDB, `HttpClient`, `HtmlAgilityPack`, Hangfire, MAUI, Blazor, OS APIs) |
+| `apps/` | `apps/desktop`, `apps/mobile`, `apps/admin`, `apps/web` (no .NET deps) | `capabilities/`, `sources/`, `runtime/`, `packages/` | Cross-app imports (`desktop` <-> `mobile` <-> `admin`); authoring reusable cross-target domain scoring/classification solely inside one app |
+| `capabilities/` | `capabilities/MostaqlK.Capabilities` | `packages/` (`Types`, `Foundation`) only | Zero I/O, zero NuGet deps (no SQLite, DuckDB, `HttpClient`, `HtmlAgilityPack`, Hangfire, MAUI, Blazor, OS APIs) |
 | `sources/` | `sources/MostaqlK.Sources.Mostaql`, `sources/MostaqlK.Sources.Nafezly` | `packages/`, `capabilities/`, `runtime/` (acyclic) | Referencing sibling `MostaqlK.Sources.*` projects, UI/notification hosts, or analytics DBs |
 | `runtime/` | `runtime/MostaqlK.Runtime` | `packages/`, `capabilities/` | Referencing `sources/*` or `apps/*`; embedding UI frameworks or site-specific HTML literals |
-| `packages/` | `packages/MostaqlK.Types`, `packages/MostaqlK.Foundation` | `Foundation` -> `Types`; `Types` -> none | Referencing `apps/`, `capabilities/`, `sources/`, or `runtime/` |
+| `packages/` | `packages/MostaqlK.Types`, `packages/MostaqlK.Foundation`, `packages/MostaqlK.Maui.Shared` | `Foundation` -> `Types`; `Maui.Shared` -> core tiers | `Types`/`Foundation` referencing `apps/`/`capabilities/`/`sources/`/`runtime/`; `Maui.Shared` referencing `apps/*` |
 
 - **Intra-app live mutations flow through `IAuthorityBus`:** UI/Settings Writers never reach directly into running background pipelines; they publish typed authority signals (`packages/MostaqlK.Foundation/Authority/`) dispatched by `InProcessAuthorityBus` (`runtime/MostaqlK.Runtime/Authority/`).
 - **No junk drawers:** Never re-create the retired `MostaqlK.Engine`, or root `common/`, `utils/`, `helpers/`, or `shared/` folders.
 
 ### Shared primitives — reuse instead of inventing
 
-This is a multi-app repo using a 5-tier `.NET 10` library split: `apps/maui` is the MAUI client, `apps/admin` hosts
+This is a multi-app repo using a 5-tier `.NET 10` library split: `apps/desktop` and `apps/mobile` are the independent `.NET 10 MAUI` clients over `packages/MostaqlK.Maui.Shared`, `apps/admin` hosts
 the Blazor admin, shared libraries live in `packages/` (`MostaqlK.Types`, `MostaqlK.Foundation`),
 `capabilities/` (`MostaqlK.Capabilities`), `runtime/` (`MostaqlK.Runtime`), and `sources/` (`MostaqlK.Sources.*`)
 (wired via root `MostaqlK.slnx` and `apps/admin/MostaqlK.Web.slnx`), and `apps/web` is the Astro/bun
@@ -259,7 +259,7 @@ site. There are no `@kit/*` imports. The equivalents:
 | A reusable UI block or behavior | an existing unit from [`docs/UNITS.md`](docs/UNITS.md) — reuse/extend; add a row the same task if genuinely new |
 | Anything about a site/platform | `capabilities/MostaqlK.Capabilities/Core/Sources/` (`ISourceDescriptor`, `SourceRegistry`, `FieldCatalog`, `PlatformEnablement`, `ScopedSettings`, `NotificationMute`, `SourceCadence`, `SourceProjectId`) + `packages/MostaqlK.Foundation/Core/Sources/` (`ISettingsRepository`, `SettingsScope`) + `runtime/MostaqlK.Runtime/Core/Sources/ISourceModule.cs`. Shared code must **not** name a platform; `ParserTests` enforces it |
 | Capabilities, bilingual lexicon, canonical normalization & field drift | `capabilities/MostaqlK.Capabilities/Core/{Capabilities,Terminology,Canonical}/` (`CapabilityEvaluator`, `SourceCapabilityManifest`, `LexiconResolver`, `CanonicalValueNormalizer`) + `runtime/MostaqlK.Runtime/Services/Diagnostics/FieldDriftLogger.cs`, contracted in [`docs/contract/index.md`](docs/contract/index.md) and enforced by `CapabilityAndLexiconGate` |
-| Per-frame work on the UI thread | `TickerGuard.Run(...)` (`apps/maui/UI/PlatformComponents/TickerGuard.cs`) — nothing may throw into WinUI; honour `MotionPreferences.IsReducedMotionRequested` |
+| Per-frame work on the UI thread | `TickerGuard.Run(...)` (`packages/MostaqlK.Maui.Shared/UI/PlatformComponents/TickerGuard.cs`) — nothing may throw into WinUI; honour `MotionPreferences.IsReducedMotionRequested` |
 | Splitting platform behavior | isolability axes — `packages/MostaqlK.Foundation/Core/Layers/LayerResolver.cs` + `*.Windows.cs`/`*.Android.cs`, `*.Canary.cs`/`*.Stable.cs`, per [`docs/steering/tech/shared/backend-ui-contract.md`](docs/steering/tech/shared/backend-ui-contract.md) |
 
 ---
@@ -271,8 +271,8 @@ Visual prototypes across all four surfaces live in the unified **Interactive Des
 | Location | Surface / Role | Contents |
 |---|---|---|
 | [`design/index.html`](design/index.html) | interactive launcher | Unified RTL multi-surface gallery (`?surface=desktop\|mobile\|admin\|web`, `?source=`, `?theme=`, `?channel=`) |
-| [`design/surfaces/desktop/`](design/surfaces/desktop/index.md) | `apps/maui` Desktop | `projects.html` (v4 D41 + pills), `project-details.html`, `settings.html`, `settings-shapes.html`, `profile.html`, `bidders.html`, `performer-profile.html`, `onboarding.html`, `about.html` |
-| [`design/surfaces/mobile/`](design/surfaces/mobile/index.md) | `apps/maui` Mobile | Interactive `app.html` (v4 touch shell) + `360×735@3x` parity baselines (`dashboard.html`, `projects.html`, `search.html`, `more.html`) |
+| [`design/surfaces/desktop/`](design/surfaces/desktop/index.md) | `apps/desktop` MAUI | `projects.html` (v4 D41 + pills), `project-details.html`, `settings.html`, `settings-shapes.html`, `profile.html`, `bidders.html`, `performer-profile.html`, `onboarding.html`, `about.html` |
+| [`design/surfaces/mobile/`](design/surfaces/mobile/index.md) | `apps/mobile` MAUI | Interactive `app.html` (v4 touch shell) + `360×735@3x` parity baselines (`dashboard.html`, `projects.html`, `search.html`, `more.html`) |
 | [`design/surfaces/admin/`](design/surfaces/admin/index.md) | `apps/admin` Blazor | `pages/` playfile surface (13 route files + `index.html` dossier + shared `assets/`) — Calm Sea Admin v3.5 prototype + live 5-tier capability/route reconciliation |
 | [`design/surfaces/web/`](design/surfaces/web/index.md) | `apps/web` Astro SSR | Brand token integration & links to live Astro SSR templates |
 | [`design/shared/`](design/shared/index.md) | shared studio kit | Canonical `css/tokens.css`, `css/states.css`, and `js/studio-controls.js` |
@@ -361,16 +361,16 @@ privacy rules apply to every artifact you write.
    -ExecutionPolicy Bypass -File <script>` (never inline -Command with $vars). Keep .ps1 ASCII
    (PS 5.1 reads BOM-less UTF-8 as ANSI). One command at a time; long steps → background + log;
    multi-step probes → scratch/ script, delete when done.
-4. TOOLING — .NET SDK + dotnet, MAUI workloads, Python for apps/maui/tools/*.py. JavaScript/bun
-   exists ONLY in apps/web; apps/maui and apps/admin have no JS toolchain.
-5. ENV — `.env` templates/configs exist in apps/web and apps/admin (never MAUI); never read/log secrets. Settings = preferences.dat containers behind
+4. TOOLING — .NET SDK + dotnet, MAUI workloads, Python for apps/desktop/tools/*.py. JavaScript/bun
+   exists ONLY in apps/web; apps/desktop, apps/mobile, and apps/admin have no JS toolchain.
+5. ENV — `.env` templates/configs exist in apps/web and apps/admin (never MAUI hosts); never read/log secrets. Settings = preferences.dat containers behind
    ISettingsRepository + ScopedSettings + SettingsKeys; feature flags = Core/FeatureFlags/ (lite-tier
    /ff, docs/feature-flags/); data = mostaqlk.db via ISchemaModule + SchemaMigrationRunner +
    CoreSchemaCatalog; cookies = encrypted DB rows; channel identity only from
    packages/MostaqlK.Foundation/Core/Platform/ChannelIdentity.cs. Never paste, log, or commit a cookie,
    secret, or user row.
 6. DEBUG — Logs first (%LocalAppData%\MostaqlK[.Canary]\<ver>\log\<date>\), then read-only SQLite
-   or apps/maui/tools/DbMigrationTests, then service-layer isolation, then the minidump recipe in
+   or apps/desktop/tools/DbMigrationTests, then service-layer isolation, then the minidump recipe in
    docs/postmortems/published-layout-dispatcher-failfast-2026-10-28.md §12.
 7. UNITS — Read docs/UNITS.md before implementing; reuse/extend existing units; a new unit gets a
    UNITS.md row in the same task.
@@ -449,7 +449,7 @@ use plain parallel subagent calls otherwise.
 ## 8. Resourceful
 
 **Project-local first.** Anything that can be installed, pinned, or run per-project is: dependencies
-(`*.csproj`/`MostaqlK.slnx`/`apps/admin/MostaqlK.Web.slnx`, `apps/web/package.json`+`bun.lock`, `apps/maui/tools/requirements.txt`),
+(`*.csproj`/`MostaqlK.slnx`/`apps/admin/MostaqlK.Web.slnx`, `apps/web/package.json`+`bun.lock`, `apps/desktop/tools/requirements.txt`),
 the bundled PocketBase binary (`apps/web/pocketbase/`), and per-project environments.
 
 - Run project binaries through the project's own tooling (`dotnet run --project`, `bun run`,
@@ -505,7 +505,7 @@ the bundled PocketBase binary (`apps/web/pocketbase/`), and per-project environm
 | CLI built-ins `loop`, `verify`, `run`, `remember`, `security-scan` | autonomous-loop scheduling, `/verify`, `/run`, memory review, security scan | the CLI's own docs |
 
 Repo-specific architecture & parity knowledge that is *not* a skill lives in
-[`docs/architecture/error-architecture.md`](docs/architecture/error-architecture.md) (paired with `apps/maui/tools/ErrorHandlingAudit/`) and
+[`docs/architecture/error-architecture.md`](docs/architecture/error-architecture.md) (paired with `apps/desktop/tools/ErrorHandlingAudit/`) and
 [`docs/steering/tech/mobile/mobile-parity-playbook.md`](docs/steering/tech/mobile/mobile-parity-playbook.md). There is no `version-bumping`, `tray-inspection`,
 `check-violations`, `bug-hunting-skill`, `up-agents`, `pool-agents`, `powershell-master`,
 `terminal-ops`, `senior-refactor` or `orthogonal-scout-*` skill in this project — version bumps,
@@ -519,7 +519,7 @@ tray work and gate runs are covered by section 3 and the per-app csproj/package.
 **This file is current or it is wrong.** Every session that changes a project rule updates this file
 in the same change — not in a follow-up.
 
-- **Last reviewed:** 2026-12-16
+- **Last reviewed:** 2026-12-17
 
 ### What must be written here, the moment it is decided
 
@@ -662,7 +662,7 @@ would assume**. The rules are fixed:
   Verified by the radial-reveal implementation + mid-reveal captures.
 - **Windows PowerShell 5.1 reads a BOM-less UTF-8 `.ps1` as ANSI** — an em-dash becomes a string
   delimiter and the file fails to parse partway through. Prior belief: UTF-8 scripts just work.
-  Verified by `apps/maui/tools/coexistence-smoke.ps1`/`tools/quality-gate.ps1` being kept ASCII.
+  Verified by `apps/desktop/tools/coexistence-smoke.ps1`/`tools/quality-gate.ps1` being kept ASCII.
 - **Single-file bundle extraction precedes managed code.** `DOTNET_BUNDLE_EXTRACT_BASE_DIR` set inside
   the process is inert; the apphost extracts before any managed line runs. Prior belief: the process
   can relocate its own extraction. Verified by `docs/postmortems/windows-single-file-portable-postmortem.md`.

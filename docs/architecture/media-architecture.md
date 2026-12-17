@@ -23,7 +23,7 @@
 
 ## 3. Host-Scoped Assets, Packaging & Extraction Guards
 
-- **Strict Asset Isolation (Wave-2 Fix for [`MostaqlK.csproj`](../../apps/maui/MostaqlK.csproj)):**
+- **Strict Asset Isolation (Wave-2 Fix across [`MostaqlK.Desktop.csproj`](../../apps/desktop/MostaqlK.Desktop.csproj) and [`MostaqlK.Mobile.csproj`](../../apps/mobile/MostaqlK.Mobile.csproj)):**
   - **Desktop-only assets (`apps/desktop`):** `Tray/*.ico` (currently leaked into Android/iOS via unconditional `<EmbeddedResource>`), `banner_*.png` (364×180 Windows toast heroes), Windows `logo.png`, and `Resources/Images/Analysis/*.png` (excluded from Resizetizer resampling).
   - **Mobile-only channel artwork (`apps/mobile`):** Distinct `MauiIcon` and `MauiSplashScreen` per channel (`stable` vs. `canary` badge) selected by `$(Channel)` so `com.mostaqlk` and `com.mostaqlk.canary` are visually unmistakable side-by-side.
 - **Single-File Portable Extraction Pin (`BundleExtractionGuard`):** Windows single-file portable executables pin extracted font, icon, and `.mui` resource handles against `%TEMP%` eviction (`windows-single-file-portable-postmortem.md`).

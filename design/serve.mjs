@@ -4,7 +4,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
-const repoResourcesDir = path.resolve(__dirname, '..', 'apps', 'maui', 'Resources');
+const repoResourcesDir = path.resolve(__dirname, '..', 'packages', 'MostaqlK.Maui.Shared', 'Resources');
 const portArgIdx = process.argv.indexOf('--port');
 const PORT = Number(
   (portArgIdx !== -1 && process.argv[portArgIdx + 1]) || process.env.PORT || 8123
@@ -26,10 +26,12 @@ const MIME_TYPES = {
 };
 
 function resolveSafeStaticPath(relPath) {
-  if (relPath.startsWith('/apps/maui/Resources/')) {
-    const sub = relPath.slice('/apps/maui/Resources/'.length);
-    const candidate = path.resolve(repoResourcesDir, sub);
-    return candidate.startsWith(repoResourcesDir + path.sep) ? candidate : null;
+  for (const prefix of ['/packages/MostaqlK.Maui.Shared/Resources/', '/apps/maui/Resources/']) {
+    if (relPath.startsWith(prefix)) {
+      const sub = relPath.slice(prefix.length);
+      const candidate = path.resolve(repoResourcesDir, sub);
+      return candidate.startsWith(repoResourcesDir + path.sep) ? candidate : null;
+    }
   }
   const candidate = path.resolve(__dirname, '.' + relPath);
   if (candidate === __dirname || candidate.startsWith(__dirname + path.sep)) {

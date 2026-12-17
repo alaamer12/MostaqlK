@@ -53,7 +53,7 @@ Accessibility in MostaqlK covers more than screen-reader markup: it protects vis
 ## 6. Sensory & Motion Protection
 
 - **Reduced Motion Authority:**
-  - **MAUI:** [`MotionPreferences.IsReducedMotionRequested`](../../apps/maui/UI/PlatformComponents/MotionPreferences.cs) combines OS reduced-motion preferences with `IsAmbientMotionSuspended` (window hidden/minimized to tray). `SourceMorphTransition`, `PipelineRadar`, `ContentSettle`, and `ShimmerBox` immediately degrade to static swaps or pause loops.
+  - **MAUI:** [`MotionPreferences.IsReducedMotionRequested`](../../packages/MostaqlK.Maui.Shared/UI/PlatformComponents/MotionPreferences.cs) combines OS reduced-motion preferences with `IsAmbientMotionSuspended` (window hidden/minimized to tray). `SourceMorphTransition`, `PipelineRadar`, `ContentSettle`, and `ShimmerBox` immediately degrade to static swaps or pause loops.
   - **Web & Admin:** Respect `@media (prefers-reduced-motion: reduce)` across transitions, skeleton shimmers, and chart animations.
 - **Haptics & Sound:** Touch haptics (`PressableEffect` on Android/iOS) are subtle and respect OS haptic settings; notification sounds respect OS channel/Do-Not-Disturb settings.
 

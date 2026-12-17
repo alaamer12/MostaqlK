@@ -1,7 +1,7 @@
 # Feature Flags (`lite` tier)
 
 This repository uses lightweight `/ff` (`lite`-tier) feature flag support in `MostaqlK.Core.FeatureFlags`.
-All declared features are **UP (`true`) by default** across every surface (`MauiDesktop`, `MauiAndroid`, `AdminWeb`).
+All declared features are **UP (`true`) by default** across every surface (`MauiDesktop`, `MauiAndroid`, `MauiIos`, `AdminWeb`).
 
 ## Registry
 
