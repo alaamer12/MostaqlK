@@ -281,6 +281,7 @@ public static partial class SettingsCatalog
                 [NE("Save")] = NE("Settings_SaveCookieButton"),
                 [NE("Clear")] = NE("Settings_ClearCookieButton"),
                 [NE("Close")] = NE("Settings_CloseCookieEditorButton"),
+                [NE("Upload")] = NE("Settings_UploadCookieButton"),
             },
         },
         new(K("budget-currency"), SettingsShape.ReadOnlyStat, SettingsScope.PerSource,
@@ -313,7 +314,7 @@ public static partial class SettingsCatalog
         new(K("save"), SettingsShape.ActionButton, SettingsScope.Global,
             NE("حفظ التغييرات"), NE("actions"), NN(10))
         {
-            CommandName = NE("save"),
+            CommandName = NE("Save"),
             ActionLabelAr = NE("حفظ"),
             AutomationId = P("Settings_SaveButton"),
         },

@@ -5,6 +5,7 @@ using Microsoft.Maui.Storage;
 using MostaqlK.Core.Authority;
 using MostaqlK.Core.Capabilities;
 using MostaqlK.Core.FeatureFlags;
+using MostaqlK.Core.Navigation;
 using MostaqlK.Core.Platform;
 using MostaqlK.Core.Primitives;
 using MostaqlK.Core.Sources;
@@ -307,6 +308,20 @@ public sealed partial class SettingsViewModel : ObservableObject
         }
     }
 
+    /// <summary>
+    /// Programmatic clears (close editor, successful save, cookie wipe) empty
+    /// <see cref="SessionCookieInput"/>; the row's transient <c>EditText</c> follows so a reopened
+    /// editor never resurrects text the store no longer holds. The reverse direction
+    /// (<c>EditTextChanged</c> → this property) is wired per-row in <see cref="BuildRow"/>.
+    /// </summary>
+    partial void OnSessionCookieInputChanged(string value)
+    {
+        if (_rowsByKey.TryGetValue(SessionCookieRowKey, out var row))
+        {
+            row.EditText = value;
+        }
+    }
+
 
     public GlobalAppStatusService GlobalStatus => _globalStatus;
 
@@ -452,6 +467,9 @@ public sealed partial class SettingsViewModel : ObservableObject
         if (d.Shape == SettingsShape.CookieEditor)
         {
             row.IsExpanded = IsCookieEditorOpen;
+            // The paste field edits the row's transient EditText; the save command reads
+            // SessionCookieInput, so the two are bridged here — the only place both are visible.
+            row.EditTextChanged += () => SessionCookieInput = row.EditText;
         }
 
         _rowsByKey[d.Key] = row;
@@ -482,6 +500,7 @@ public sealed partial class SettingsViewModel : ObservableObject
 
     private readonly CommunityToolkit.Mvvm.Input.RelayCommand _cookieConnectCommand;
     private readonly CommunityToolkit.Mvvm.Input.RelayCommand _cookieClearCommand;
+    private readonly CommunityToolkit.Mvvm.Input.AsyncRelayCommand _openArchiveCommand;
 
     private void NotifyCookieLinkCommands()
     {
@@ -640,6 +659,7 @@ public sealed partial class SettingsViewModel : ObservableObject
     {
         SettingsShape.ActionButton when string.Equals(d.CommandName?.Value, "Save", StringComparison.Ordinal) => SaveCommand,
         SettingsShape.CookieEditor => UploadSessionCookieCommand,
+        SettingsShape.ReadOnlyStat when string.Equals(d.CommandName?.Value, "open-archive", StringComparison.Ordinal) => _openArchiveCommand,
         _ => null,
     };
 
@@ -717,6 +737,10 @@ public sealed partial class SettingsViewModel : ObservableObject
             () => OpenCookieEditorCommand.Execute(null), () => !HasSessionCookie);
         _cookieClearCommand = new CommunityToolkit.Mvvm.Input.RelayCommand(
             () => ClearSessionCookieCommand.Execute(null), () => HasSessionCookie);
+        // The archive stat's "view" affordance jumps to the projects feed — the same destination the
+        // retired desktop-only click handler used (OnViewArchiveClicked → AppRoutes.Projects).
+        _openArchiveCommand = new CommunityToolkit.Mvvm.Input.AsyncRelayCommand(
+            () => AppRoutes.NavigateAsync(AppRoutes.Projects));
 
         // Composed before the values are read: the catalog is where defaults and bounds live, so
         // LoadFromPreferences takes its fallbacks from it (settings plugin step 4).
