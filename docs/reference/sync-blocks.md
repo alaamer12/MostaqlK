@@ -27,8 +27,8 @@ released headings are the public record of the same numbers.
 
 | Location | Line anchor | What this home carries |
 |---|---|---|
-| `apps/maui/MostaqlK.csproj` | `Label="DesktopVersion"` & `Label="MobileVersion"` property groups (`ApplicationDisplayVersion` / `ApplicationVersion` / `Version` / `InformationalVersion`) | Separate MAUI Desktop (`1.0.4.devN`) and Mobile (`0.1.0.devN`) tracks, bumped independently per `docs/releases.md` |
-| `apps/maui/CHANGELOG.md` | `## [X.Y.Z]` headings | The released SemVer tags the dev series promotes into |
+| `apps/desktop/MostaqlK.Desktop.csproj` + `apps/mobile/MostaqlK.Mobile.csproj` | `Label="DesktopVersion"` & `Label="MobileVersion"` property groups (`ApplicationDisplayVersion` / `ApplicationVersion` / `Version` / `InformationalVersion`) | Separate MAUI Desktop (`1.0.4.devN`) and Mobile (`0.1.0.devN`) tracks, bumped independently per `docs/releases.md` |
+| `apps/desktop/CHANGELOG.md` + `apps/mobile/CHANGELOG.md` | `## [X.Y.Z]` / `## [Unreleased — Mobile]` headings | The released SemVer tags the dev series promotes into |
 | `apps/admin/src/MostaqlK.Admin/MostaqlK.Admin.csproj` | `<Version>` property | The Admin/shared-tiers SemVer (shared tiers version with Admin) |
 | `apps/admin/CHANGELOG.md` | `## [Unreleased]` / `## [X.Y.Z]` headings | Admin release history |
 | `apps/web/package.json` | `"version"` field | The web app's SemVer |

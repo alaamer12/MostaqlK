@@ -5,6 +5,13 @@ All notable changes to the MostaqlK Mobile head app (`apps/mobile`) will be docu
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased — Mobile] — mobile development builds (`0.1.0.dev2`)
+
+### Added (mobile-dev2)
+
+- Real mobile confirmation dialogs — wave task **W0-B**, agent worktree `pewter-neumann`: `ModalPresenter`/`ConfirmationBox` render `DisplayAlertAsync` (or a modal `ContentPage` when `RememberCheckBoxText` is set) instead of no-op stubs; `TryGetActiveNativeWindow` returns the active `Page`, so the cookie-clear confirmation in Settings is no longer bypassed.
+- Mobile source-switcher chrome — wave task **W1-A**, agent worktree `pewter-neumann`: `SourceChromeBar` pins an active-source badge (own-brand glyph + Arabic name) and a quick Dark/Light toggle above every `AppShell` tab; `SourceSwitcherPage` lists `SourceRegistry.All` and morphs through `SourceMorph.ApplyOptimistic`; `MobileChrome.AttachUnreadBadge` overlays the "9+"-capped unread badge on the feed's notifications bell.
+
 ## [Unreleased — Mobile] — mobile development builds (`0.1.0.dev1`)
 
 ### Added (mobile-dev1)

@@ -1,6 +1,7 @@
 using MostaqlK.Features.Notifications.ViewModels;
 using MostaqlK.Features.Projects.ViewModels;
 using MostaqlK.Features.Projects.Views.Layouts;
+using MostaqlK.Features.Sources;
 using MostaqlK.Services;
 using MostaqlK.Services.Diagnostics;
 using MostaqlK.Types.Primitives;
@@ -48,7 +49,8 @@ public partial class MainWindowPage : ContentPage
         BindingContext = _viewModel;
 
         _mobileLayout = new MainWindowMobileLayout(_notificationCenterViewModel);
-        Content = _mobileLayout;
+        MobileChrome.AttachUnreadBadge(_mobileLayout, _notificationCenterViewModel);
+        Content = SourceChromeBar.Wrap(_mobileLayout);
         Diag("FeedDiag.PageCtor", "A");
     }
 

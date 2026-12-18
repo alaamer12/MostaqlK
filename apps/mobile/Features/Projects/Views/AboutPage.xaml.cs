@@ -1,4 +1,5 @@
 using MostaqlK.Features.Projects.Views.Layouts;
+using MostaqlK.Features.Sources;
 using MostaqlK.Services;
 
 namespace MostaqlK.Features.Projects.Views;
@@ -12,6 +13,6 @@ public partial class AboutPage : ContentPage
     {
         InitializeComponent();
         BindingContext = globalStatus;
-        Content = new AboutPageMobileLayout();
+        Content = SourceChromeBar.Wrap(new AboutPageMobileLayout());
     }
 }
