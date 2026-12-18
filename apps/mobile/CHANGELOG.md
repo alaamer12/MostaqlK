@@ -5,7 +5,11 @@ All notable changes to the MostaqlK Mobile head app (`apps/mobile`) will be docu
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased — Mobile] — mobile development builds (`0.1.0.dev2`)
+## [Unreleased — Mobile] — mobile development builds (`0.1.0.dev3`)
+
+### Added (mobile-dev3)
+
+- Brought `ProjectCardMobileLayout` to desktop band parity: lifecycle variants (`IsProvisional` ShimmerBox skeleton, `IsBroken` red-ghost + `RetryCommand`, `IsStale` 55% dim), `HasSkills`-gated chips on brand tokens, the owner band (`ClientInitials`/`ClientName`/`ClientMeta` + publish time), and the full source-native facts strip (LTR-isolated `$` budget via `BoolToFlowDirectionConverter`, `ShowsDeliveryFact` delivery, `ProposalFactLabel`/`ProposalCountText`, `HasStatusText` state). Unread chrome now ports the desktop 260ms `FadeOutUnreadVisuals` for wash + dot, honoring `MotionPreferences.IsReducedMotionRequested`.
 
 ### Added (mobile-dev2)
 
