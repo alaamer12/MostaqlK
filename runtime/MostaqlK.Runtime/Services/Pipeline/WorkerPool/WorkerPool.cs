@@ -1,4 +1,5 @@
 using MostaqlK.Core;
+using MostaqlK.Core.FeatureFlags;
 using MostaqlK.Core.Sources;
 using MostaqlK.Infrastructure.Database;
 using MostaqlK.Services.Diagnostics;
@@ -20,6 +21,7 @@ public sealed class WorkerPool
     private readonly SourcePipelineStatus _status;
     private readonly INotificationDispatcher _notificationDispatcher;
     private readonly Action? _maintenance;
+    private readonly IFeatureFlagEvaluator? _featureFlags;
     private readonly Lock _workerGate = new();
     private readonly Dictionary<int, WorkerSlot> _workers = new();
     private readonly Dictionary<int, WorkerSlot> _stoppingWorkers = new();
@@ -39,7 +41,8 @@ public sealed class WorkerPool
         SourcePipelineStatus status,
         INotificationDispatcher notificationDispatcher,
         Action? maintenance = null,
-        IProjectBidderRepository? bidderRepository = null)
+        IProjectBidderRepository? bidderRepository = null,
+        IFeatureFlagEvaluator? featureFlags = null)
     {
         _maintenance = maintenance;
         _discoveryQueue = discoveryQueue;
@@ -50,6 +53,7 @@ public sealed class WorkerPool
         _bidderRepository = bidderRepository;
         _status = status;
         _notificationDispatcher = notificationDispatcher;
+        _featureFlags = featureFlags;
     }
 
     public async Task<Result<PlainBool>> StartAsync(CancellationToken cancellationToken = default)
@@ -215,7 +219,8 @@ public sealed class WorkerPool
             _notificationDispatcher,
             () => PlainBool.From(_suspended),
             stopCts.Token,
-            lifetimeToken);
+            lifetimeToken,
+            _featureFlags);
         var task = Task.Run(async () =>
         {
             try

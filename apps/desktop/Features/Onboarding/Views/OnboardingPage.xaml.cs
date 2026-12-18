@@ -186,7 +186,10 @@ public partial class OnboardingPage : ContentPage
                 activeActionIcon.ScaleToAsync(0.4, 180, Easing.CubicIn),
                 activeActionIcon.FadeToAsync(0, 180, Easing.CubicIn));
 
-            var animation = new Animation(v => NextSpinnerIcon.Rotation = v, 0, 360);
+            var animation = new Animation(
+                v => TickerGuard.Run(null, NonEmptyString.From(PlainString.From("OnboardingSpinner")), () => NextSpinnerIcon.Rotation = v),
+                0,
+                360);
             animation.Commit(NextSpinnerIcon, SpinnerAnimationName, 16, 600, Easing.Linear,
                 repeat: () => NextSpinnerIcon.IsVisible);
         }
@@ -287,7 +290,7 @@ public partial class OnboardingPage : ContentPage
         var startWidth = dot.WidthRequest;
         var startColor = dot.Color ?? targetColor;
 
-        var animation = new Animation(v =>
+        var animation = new Animation(v => TickerGuard.Run(null, NonEmptyString.From(PlainString.From("OnboardingDot")), () =>
         {
             dot.WidthRequest = startWidth + (targetWidth - startWidth) * v;
             dot.Color = Color.FromRgba(
@@ -295,7 +298,7 @@ public partial class OnboardingPage : ContentPage
                 startColor.Green + (targetColor.Green - startColor.Green) * v,
                 startColor.Blue + (targetColor.Blue - startColor.Blue) * v,
                 startColor.Alpha + (targetColor.Alpha - startColor.Alpha) * v);
-        }, 0, 1);
+        }), 0, 1);
         animation.Commit(dot, DotAnimationName, 16, 220, Easing.CubicOut);
     }
 }

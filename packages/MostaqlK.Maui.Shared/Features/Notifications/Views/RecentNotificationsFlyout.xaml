@@ -23,7 +23,7 @@
 	        StrokeThickness="1"
 	        WidthRequest="320">
 		<Border.Shadow>
-			<Shadow Brush="Black"
+			<Shadow Brush="{DynamicResource FixedBlackBrush}"
 			        Opacity="0.25"
 			        Radius="12"
 			        Offset="0,4" />

@@ -1,6 +1,7 @@
 using System.Collections.ObjectModel;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using MostaqlK.Core.Conventions;
 using MostaqlK.Core.Formatting;
 using MostaqlK.Core.Platform;
 using MostaqlK.Core.Sources;
@@ -16,6 +17,18 @@ using MostaqlK.UI.DesignSystem.Badges;
 using MostaqlK.UI.PlatformComponents;
 
 namespace MostaqlK.Features.Projects.ViewModels;
+
+/// <summary>XAML-bindable row projection for a single detail schema entry.</summary>
+// boundary: positional record properties are bound directly by XAML {Binding} in the details layouts.
+public sealed record DetailMetaRowBinding(string Key, string Section, int Order, string LabelAr, string Value, bool IsMoney);
+
+/// <summary>XAML-bindable section group projection for detail schema entries.</summary>
+// boundary: positional record properties are bound directly by XAML {Binding} in the details layouts.
+public sealed record DetailSectionGroupBinding(string Section, string HeaderAr, IReadOnlyList<DetailMetaRowBinding> Rows);
+
+/// <summary>XAML-bindable fact projection for the project details decision strip.</summary>
+// boundary: positional record properties are bound directly by XAML {Binding} in the details layouts.
+public sealed record DecisionFactBinding(string Key, string LabelAr, string Value, bool IsMoney, bool IsAccent, int Column = 0);
 
 /// <summary>Per-attachment wrapper exposing a download action + live status for a single <see cref="Asset"/>.</summary>
 public sealed partial class AttachmentItemViewModel : ObservableObject
@@ -61,9 +74,18 @@ public sealed partial class AttachmentItemViewModel : ObservableObject
     public async Task BrowseAsync()
     {
         var url = Asset.RawUrl?.Value ?? Asset.Url?.ToString();
-        if (!string.IsNullOrEmpty(url))
+        if (string.IsNullOrEmpty(url))
+        {
+            return;
+        }
+
+        try
         {
             await Microsoft.Maui.ApplicationModel.Launcher.Default.OpenAsync(url);
+        }
+        catch (Exception ex)
+        {
+            InteractionLogger.Fault(PlainString.From("AttachmentItem.BrowseFailed"), ex, new { FileName, Url = url });
         }
     }
 
@@ -80,7 +102,7 @@ public sealed partial class AttachmentItemViewModel : ObservableObject
         }
         catch (Exception ex)
         {
-            InteractionLogger.Mark(PlainString.From("AttachmentItem.RevealFailed"), PlainString.From("E"), new { FileName, Error = ex.Message });
+            InteractionLogger.Fault(PlainString.From("AttachmentItem.RevealFailed"), ex, new { FileName });
         }
     }
 
@@ -242,22 +264,22 @@ public sealed partial class ProjectDetailsViewModel : ObservableObject
                 rawBudget.AsPlain(),
                 MostaqlK.Core.Sources.SourceRegistryProvider.DescriptorFor(Details.Source)?.CurrencySuffix.AsPlain() ?? PlainString.Empty,
                 MostaqlK.Core.Sources.SourceRegistryProvider.DescriptorFor(Details.Source)?.CurrencyPlacement
-                    ?? MostaqlK.Core.Sources.CurrencyPlacement.Suffix).Value : "—";
+                    ?? MostaqlK.Core.Sources.CurrencyPlacement.Suffix).Value : Placeholder.Unknown;
 
     /// <summary>Formatted delivery duration in canonical Arabic plural form.</summary>
-    public string Duration => Details?.DeliveryDays is { } days ? ArabicRelativeTime.Days(days).Value : "—";
+    public string Duration => Details?.DeliveryDays is { } days ? ArabicRelativeTime.Days(days).Value : Placeholder.Unknown;
 
     /// <summary>Relative publish time computed dynamically from discovered timestamp.</summary>
-    public string PublishTimeText => Details is not null ? ArabicRelativeTime.Since(Details.DiscoveredAt).Value : "—";
+    public string PublishTimeText => Details is not null ? ArabicRelativeTime.Since(Details.DiscoveredAt).Value : Placeholder.Unknown;
 
     /// <summary>Formatted proposal count in canonical Arabic plural form.</summary>
-    public string ProposalCountText => Details is not null ? ArabicProposalParser.Format(Details.ProposalCount).Value : "—";
+    public string ProposalCountText => Details is not null ? ArabicProposalParser.Format(Details.ProposalCount).Value : Placeholder.Unknown;
 
     /// <summary>Owner name or fallback.</summary>
-    public string OwnerName => Details?.Owner?.Name is { } name && !name.IsNullOrWhiteSpace ? name.Value : "—";
+    public string OwnerName => Details?.Owner?.Name is { } name && !name.IsNullOrWhiteSpace ? name.Value : Placeholder.Unknown;
 
     /// <summary>Owner registration date or fallback.</summary>
-    public string OwnerRegisteredAt => Details?.Owner?.RegisteredAt is { } reg ? reg.Value : "—";
+    public string OwnerRegisteredAt => Details?.Owner?.RegisteredAt is { } reg ? reg.Value : Placeholder.Unknown;
 
     /// <summary>Formatted owner hiring rate (e.g., "50%", "6.25%" or "لم يحسب بعد").</summary>
     public string OwnerHiringRateText => Details?.Owner?.HiringRatePercent is { } rate
@@ -265,16 +287,16 @@ public sealed partial class ProjectDetailsViewModel : ObservableObject
         : "لم يحسب بعد";
 
     /// <summary>Owner open projects count or fallback.</summary>
-    public string OwnerOpenProjectsText => Details?.Owner?.OpenProjectsCount is { } count ? count.Value.ToString(System.Globalization.CultureInfo.InvariantCulture) : "0";
+    public string OwnerOpenProjectsText => Details?.Owner?.OpenProjectsCount is { } count ? count.Value.ToString(System.Globalization.CultureInfo.InvariantCulture) : Placeholder.Unknown;
 
     /// <summary>Owner in-progress projects count or fallback.</summary>
-    public string OwnerInProgressProjectsText => Details?.Owner?.InProgressProjectsCount is { } count ? count.Value.ToString(System.Globalization.CultureInfo.InvariantCulture) : "0";
+    public string OwnerInProgressProjectsText => Details?.Owner?.InProgressProjectsCount is { } count ? count.Value.ToString(System.Globalization.CultureInfo.InvariantCulture) : Placeholder.Unknown;
 
     /// <summary>Owner ongoing communications count or fallback.</summary>
-    public string OwnerOngoingCommunicationsText => Details?.Owner?.OngoingCommunicationsCount is { } count ? count.Value.ToString(System.Globalization.CultureInfo.InvariantCulture) : "0";
+    public string OwnerOngoingCommunicationsText => Details?.Owner?.OngoingCommunicationsCount is { } count ? count.Value.ToString(System.Globalization.CultureInfo.InvariantCulture) : Placeholder.Unknown;
 
     /// <summary>Owner completed projects count or fallback.</summary>
-    public string OwnerCompletedProjectsText => Details?.Owner?.CompletedProjectsCount is { } count ? count.Value.ToString(System.Globalization.CultureInfo.InvariantCulture) : "0";
+    public string OwnerCompletedProjectsText => Details?.Owner?.CompletedProjectsCount is { } count ? count.Value.ToString(System.Globalization.CultureInfo.InvariantCulture) : Placeholder.Unknown;
 
     // -----------------------------------------------------------------
     // v3 details header / decision strip / owner card / description clamp
@@ -325,15 +347,6 @@ public sealed partial class ProjectDetailsViewModel : ObservableObject
     /// approved order. Each entry is emitted ONLY when its underlying value is present, so a source that
     /// does not carry one of the fields simply shows fewer facts — never a placeholder, never a branch.
     /// </summary>
-    // boundary: positional record properties are bound directly by XAML {Binding} in the details layouts.
-    public sealed record DetailMetaRowBinding(string Key, string Section, int Order, string LabelAr, string Value, bool IsMoney);
-
-    // boundary: positional record properties are bound directly by XAML {Binding} in the details layouts.
-    public sealed record DetailSectionGroupBinding(string Section, string HeaderAr, IReadOnlyList<DetailMetaRowBinding> Rows);
-
-    // boundary: positional record properties are bound directly by XAML {Binding} in the details layouts.
-    public sealed record DecisionFactBinding(string Key, string LabelAr, string Value, bool IsMoney, bool IsAccent, int Column = 0);
-
     public IReadOnlyList<DecisionFactBinding> DecisionFacts { get; private set; } = [];
 
     /// <summary>Whether the decision strip has any fact to render (drives the strip + its divider visibility).</summary>
@@ -356,25 +369,9 @@ public sealed partial class ProjectDetailsViewModel : ObservableObject
         || OwnerStats.Count > 0;
 
     /// <summary>First letters of the owner's name for the brand-avatar (two-word names give two letters).</summary>
-    public string OwnerInitials
-    {
-        get
-        {
-            var name = Details?.Owner?.Name.Value;
-            if (string.IsNullOrWhiteSpace(name))
-            {
-                return string.Empty;
-            }
-
-            var parts = name.Split(' ', StringSplitOptions.RemoveEmptyEntries);
-            if (parts.Length >= 2)
-            {
-                return $"{parts[0][0]}{parts[1][0]}";
-            }
-
-            return parts[0][0].ToString();
-        }
-    }
+    public string OwnerInitials => Details?.Owner?.Name is { } name && !name.IsNullOrWhiteSpace
+        ? ArabicNameFormatter.GetInitials(name).Value
+        : string.Empty;
 
     /// <summary>Owner sub-line (member-since, as scraped). No country field exists, so none is invented.</summary>
     public string OwnerSubLine => Details?.Owner?.RegisteredAt?.Value ?? string.Empty;

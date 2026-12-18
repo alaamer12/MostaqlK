@@ -89,9 +89,8 @@ internal sealed class MobileFileRevealService : IFileRevealService
 }
 
 /// <summary>
-/// Cross-platform fallback: opens the containing folder via MAUI's <see cref="Launcher"/>.
-/// Used on non-Windows targets (and as a last-resort default).
-/// </summary>
+/// Cross-platform fallback: opens the file with its default handler via MAUI's <see cref="Launcher"/>.
+/// Used on targets without a dedicated file-reveal implementation (and as a last-resort default).
 /// </summary>
 internal sealed class DefaultFileRevealService : IFileRevealService
 {
@@ -112,7 +111,7 @@ internal sealed class DefaultFileRevealService : IFileRevealService
         }
         catch (Exception ex)
         {
-            InteractionLogger.Mark(PlainString.From("FileRevealService.OpenFailed"), PlainString.From("E"), new { Path = path, Error = ex.Message });
+            InteractionLogger.Fault(PlainString.From("FileRevealService.OpenFailed"), ex, new { Path = path });
         }
     }
 }

@@ -1,3 +1,4 @@
+using MostaqlK.Core.FeatureFlags;
 using MostaqlK.Core.Sources;
 using MostaqlK.Infrastructure.Database;
 using MostaqlK.Models;
@@ -43,14 +44,22 @@ public sealed class ProfileCrawlRunner
     private readonly IProfileSnapshotRepository _snapshots;
     private readonly NonNegativeInt _minIntervalMinutes;
     private readonly TimeProvider _clock;
+    private readonly IFeatureFlagEvaluator? _featureFlags;
     private UtcTimestamp? _lastAttemptUtc;
 
-    public ProfileCrawlRunner(ISourceProfileRead? read, IProfileSnapshotRepository snapshots, NonNegativeInt minIntervalMinutes, TimeProvider? clock = null)
+    /// <summary>Initializes a per-source own-profile crawl runner.</summary>
+    public ProfileCrawlRunner(
+        ISourceProfileRead? read,
+        IProfileSnapshotRepository snapshots,
+        NonNegativeInt minIntervalMinutes,
+        TimeProvider? clock = null,
+        IFeatureFlagEvaluator? featureFlags = null)
     {
         _read = read;
         _snapshots = snapshots;
         _minIntervalMinutes = minIntervalMinutes;
         _clock = clock ?? TimeProvider.System;
+        _featureFlags = featureFlags;
     }
 
     /// <summary>False when the source ships no read, or when its descriptor turns the crawl off by
@@ -71,6 +80,15 @@ public sealed class ProfileCrawlRunner
     {
         if (!IsEnabled.Value)
         {
+            return;
+        }
+
+        if (_featureFlags is not null && !_featureFlags.IsEnabled(FeatureFlags.CorePersonalization).Value)
+        {
+            InteractionLogger.Mark(
+                PlainString.From("ProfileCrawl.DisabledByFlag"),
+                PlainString.From("S"),
+                new { source = _read!.Source.ToString(), flag = FeatureFlags.CorePersonalization.ToString() });
             return;
         }
 

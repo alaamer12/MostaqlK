@@ -28,7 +28,7 @@
 			        StrokeThickness="1.5"
 			        WidthRequest="340">
 				<Border.Shadow>
-					<Shadow Brush="Black"
+					<Shadow Brush="{DynamicResource FixedBlackBrush}"
 					        Opacity="0.08"
 					        Radius="14"
 					        Offset="0,6" />
@@ -132,7 +132,7 @@
 				<RoundRectangle CornerRadius="28" />
 			</Border.StrokeShape>
 			<Border.Shadow>
-				<Shadow Brush="Black"
+				<Shadow Brush="{DynamicResource FixedBlackBrush}"
 				        Opacity="0.15"
 				        Radius="30"
 				        Offset="0,10" />
@@ -176,7 +176,7 @@
 								<RoundRectangle CornerRadius="24" />
 							</Border.StrokeShape>
 							<Border.Shadow>
-								<Shadow Brush="Black"
+								<Shadow Brush="{DynamicResource FixedBlackBrush}"
 								        Opacity="0.10"
 								        Radius="18"
 								        Offset="0,6" />

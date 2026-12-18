@@ -1,7 +1,9 @@
 using System.Windows.Input;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using MostaqlK.Core.Capabilities;
 using MostaqlK.Core.Formatting;
+using MostaqlK.Core.Languages;
 using MostaqlK.Core.Sources;
 using MostaqlK.Models;
 using MostaqlK.Services;
@@ -218,20 +220,32 @@ public sealed partial class ProjectCardViewModel : ObservableObject
 
     public bool HasStatusText => StatusText is not null;
 
-    /// <summary>
-    /// W-facts-band: the delivery ("مدة التسليم") mini is part of Mostaql's fact trio and absent
-    /// from Nafezly's, whose trio swaps it for the scraped project state. Discriminated purely on
-    /// <see cref="HasStatusText"/> (presence-by-data: only a listing that publishes a state row is
-    /// in the state-trio shape) — never a source-id check. Pure display routing.
-    /// </summary>
-    public bool ShowsDeliveryFact => !HasStatusText;
+    private static readonly NonEmptyString ProposalSynonymLabel = NonEmptyString.From(PlainString.From("عدد المقترحات"));
+    private static readonly LabelKey ProposalFieldLabelKey = LabelKey.From(PlainString.From($"field.{FieldKey.ProposalCount}"));
 
     /// <summary>
-    /// Fact label for the proposal-count mini, source-native: Mostaql prints "عدد المقترحات",
-    /// Nafezly "العروض المقدمة" (projects.html). Driven by the same <see cref="HasStatusText"/>
-    /// state-trio discriminator; the count itself (<see cref="ProposalCountText"/>) is unchanged.
+    /// Delivery ("مدة التسليم") mini visibility driven by the source's <c>/fc</c> capability
+    /// manifest: sources without packaged-services catalog support render delivery as a core card
+    /// fact even after enrichment populates <see cref="StatusText"/>, whereas packaged-services
+    /// state-trio sources swap it for the project-status mini. Falls back to <c>!HasStatusText</c>
+    /// when no descriptor is registered (design-time/headless hosts).
     /// </summary>
-    public string ProposalFactLabel => HasStatusText ? "العروض المقدمة" : "عدد المقترحات";
+    public bool ShowsDeliveryFact => Descriptor is { } descriptor
+        ? !descriptor.CapabilityManifest.IsSupported(CapabilityCatalog.CatalogServices).Value
+        : !HasStatusText;
+
+    /// <summary>
+    /// Fact label for the proposal-count mini resolved from the source's descriptor and
+    /// <see cref="LanguageDictionaryService"/> — never inferred from <see cref="HasStatusText"/>
+    /// alone (which caused enriched projects to bleed terminology across sources).
+    /// </summary>
+    public string ProposalFactLabel => Descriptor is { } descriptor
+        ? (descriptor.Profile.KnownLabels.Contains(ProposalSynonymLabel)
+            ? ProposalSynonymLabel.Value
+            : LanguageDictionaryService.Default.ResolveLabel(ProposalFieldLabelKey, LanguageTag.Arabic).Value)
+        : (HasStatusText
+            ? LanguageDictionaryService.Default.ResolveLabel(ProposalFieldLabelKey, LanguageTag.Arabic).Value
+            : ProposalSynonymLabel.Value);
 
     public int ProposalCount => Project.ProposalCount.Primitive.Value;
 
@@ -254,7 +268,7 @@ public sealed partial class ProjectCardViewModel : ObservableObject
 
     /// <summary>
     /// Real execution-duration ("مدة التنفيذ") persisted from the detail page's scraped
-    /// "duration" field via <see cref="MostaqlK.Sources.Mostaql.Parsing.DetailParser"/> and
+    /// "duration" field via `DetailParser` and
     /// stored in the projects table's <c>delivery_days</c> column. No value is fabricated: cards
     /// discovered but not yet enriched show the placeholder until enrichment fills it in.
     /// </summary>

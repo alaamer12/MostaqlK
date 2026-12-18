@@ -1,4 +1,5 @@
 using System.Collections.ObjectModel;
+using System.ComponentModel;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using MostaqlK.Core.Navigation;
@@ -18,6 +19,7 @@ public sealed partial class NotificationCenterViewModel : ObservableObject, IDis
 {
     private readonly INotificationDispatcher _notificationDispatcher;
     private readonly GlobalAppStatusService _globalStatus;
+    private readonly PropertyChangedEventHandler _statusPropertyChangedHandler;
     private PlainBool _isInboxOpen;
 
     public ObservableCollection<NotificationItemViewModel> RecentNotifications { get; } = [];
@@ -39,14 +41,15 @@ public sealed partial class NotificationCenterViewModel : ObservableObject, IDis
         _notificationDispatcher = notificationDispatcher;
         _globalStatus = globalStatus;
         _notificationDispatcher.HistoryChanged += OnHistoryChanged;
-        _globalStatus.PropertyChanged += (_, e) =>
+        _statusPropertyChangedHandler = (_, e) =>
         {
             // The flyout is live UI: re-scope rows when the morph changes the projected source.
-            if (e.PropertyName is null or nameof(GlobalAppStatusService.ActiveSource))
+            if (e.PropertyName is null or "" or nameof(GlobalAppStatusService.ActiveSource))
             {
                 MainThread.BeginInvokeOnMainThread(RefreshForCurrentVisibility);
             }
         };
+        _globalStatus.PropertyChanged += _statusPropertyChangedHandler;
         RefreshBadge();
     }
 
@@ -130,11 +133,12 @@ public sealed partial class NotificationCenterViewModel : ObservableObject, IDis
         RefreshFromHistory();
     }
 
-    /// <summary>Unsubscribes from the singleton dispatcher so this transient instance can be collected
-    /// without leaving a dangling <see cref="INotificationDispatcher.HistoryChanged"/> handler behind.</summary>
+    /// <summary>Unsubscribes from the singleton dispatcher and status service so this transient instance can be collected
+    /// without leaving dangling <see cref="INotificationDispatcher.HistoryChanged"/> or <see cref="GlobalAppStatusService.PropertyChanged"/> handlers behind.</summary>
     public void Dispose()
     {
         _notificationDispatcher.HistoryChanged -= OnHistoryChanged;
+        _globalStatus.PropertyChanged -= _statusPropertyChangedHandler;
     }
 
     [RelayCommand]

@@ -16,8 +16,11 @@ public sealed class FeatureVisibleExtension : IMarkupExtension<bool>
     /// <summary>Feature flag key string parsed through <see cref="FeatureFlagKey.TryFrom"/>.</summary>
     public string Flag { get; set; } = string.Empty;
 
-    /// <summary>Safe default value returned when the key is invalid or the evaluator is unavailable.</summary>
-    public bool Fallback { get; set; } = true;
+    /// <summary>
+    /// Fail-closed default value returned when the key is invalid or the evaluator is unavailable
+    /// (matching <see cref="IFeatureFlagEvaluator.IsEnabled"/> unknown-flag behavior).
+    /// </summary>
+    public bool Fallback { get; set; } = false;
 
     /// <inheritdoc />
     public bool ProvideValue(IServiceProvider serviceProvider)

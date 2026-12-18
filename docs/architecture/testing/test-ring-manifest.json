@@ -116,6 +116,7 @@
     "apps/admin/tools/ParserTests/FeatureFlagGate.cs": "GATES",
     "apps/admin/tools/ParserTests/LiveLaneGate.cs": "GATES",
     "apps/admin/tools/ParserTests/MarkupWallGate.cs": "GATES",
+    "apps/admin/tools/ParserTests/MobileContractsGate.cs": "GATES",
     "apps/admin/tools/ParserTests/MockFreeCoreGate.cs": "GATES",
     "apps/admin/tools/ParserTests/NativeSdkWallGate.cs": "GATES",
     "apps/admin/tools/ParserTests/OrphanFakeGate.cs": "GATES",

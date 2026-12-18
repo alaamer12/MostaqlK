@@ -46,7 +46,14 @@ public sealed partial class ProjectFeedViewModel : ObservableObject
     private readonly GlobalAppStatusService _globalStatus;
     private readonly ISettingsRepository _settings;
     private readonly PlatformEnablement _enablement;
+    private readonly ActivePipeline? _activePipeline;
     private SourceId _source;
+
+    private IPollService CurrentPoll =>
+        (_activePipeline ?? IPlatformApplication.Current?.Services?.GetService<ActivePipeline>())?.Poll ?? _pollService;
+
+    private TokenBucketRateLimiter CurrentLimiter =>
+        (_activePipeline ?? IPlatformApplication.Current?.Services?.GetService<ActivePipeline>())?.Limiter ?? _rateLimiter;
 
     // Generation-checked batch apply guard (renderer side of the store's contract): a snapshot
     // older than what was already painted for this source is DROPPED, never applied.
@@ -341,7 +348,8 @@ public sealed partial class ProjectFeedViewModel : ObservableObject
         TokenBucketRateLimiter rateLimiter,
         GlobalAppStatusService globalStatus,
         ISettingsRepository settings,
-        PlatformEnablement enablement)
+        PlatformEnablement enablement,
+        ActivePipeline? activePipeline = null)
     {
         _projectRepository = projectRepository;
         _store = store;
@@ -350,6 +358,7 @@ public sealed partial class ProjectFeedViewModel : ObservableObject
         _globalStatus = globalStatus;
         _settings = settings;
         _enablement = enablement;
+        _activePipeline = activePipeline;
 
         // The VM is constructed after App's startup restore (or a parity `--source-id` launch)
         // has already re-pointed the projection, and events cannot reach a view-model that does
@@ -878,7 +887,7 @@ public sealed partial class ProjectFeedViewModel : ObservableObject
             // Ask the pipeline for a scan now (the footer's "آخر فحص" reflects real scans, so the
             // button causes one rather than pretending), and re-enqueue the store refresh. The
             // repaint arrives via SnapshotUpdated, not by awaiting the DB here.
-            _pollService.RequestCheckNow();
+            CurrentPoll.RequestCheckNow();
             _reorderPending = PlainBool.True; // the reader asked for the page again: re-rank
             await LoadAsync();
         }
@@ -936,12 +945,14 @@ public sealed partial class ProjectFeedViewModel : ObservableObject
         // Interval is a SYSTEM value, so the header shows the shared setting run through the same
         // per-site clamp the poll loop uses — otherwise the caption promises a cadence the pipeline
         // refuses to run at. The rate budget stays per platform, because each pipeline owns its limiter.
-        var storedInterval = _settings.GetGlobal(SettingsKeys.PollIntervalSeconds, _pollService.PollIntervalSeconds.Primitive.Value);
+        var poll = CurrentPoll;
+        var limiter = CurrentLimiter;
+        var storedInterval = _settings.GetGlobal(SettingsKeys.PollIntervalSeconds, poll.PollIntervalSeconds.Primitive.Value);
         PollIntervalSeconds = SourceRegistryProvider.DescriptorFor(_source) is { } intervalDescriptor
             ? intervalDescriptor.ClampPollInterval(MostaqlK.Types.Brands.PollIntervalSeconds.From(PlainInt.From(storedInterval))).Primitive.Value
             : storedInterval;
-        RequestsPerMinute = _settings.Get(_source, SettingsKeys.MaxRequestsPerMinute, Math.Max(1, _rateLimiter.Capacity.Value));
-        IsPollingActive = !_pollService.IsPaused.Value;
+        RequestsPerMinute = _settings.Get(_source, SettingsKeys.MaxRequestsPerMinute, Math.Max(1, limiter.Capacity.Value));
+        IsPollingActive = !poll.IsPaused.Value;
 
         var platformDisabled = !_enablement.IsEnabled(_source).Value;
         if (platformDisabled != IsPlatformDisabled)
@@ -986,7 +997,7 @@ public sealed partial class ProjectFeedViewModel : ObservableObject
         // Property push goes to the LIVE projected pipeline — transient resolution of
         // ActivePipeline == what MauiProgram registers IPollService as, so this is the same
         // mutation path, just re-pointed per call.
-        (IPlatformApplication.Current?.Services?.GetService<ActivePipeline>()?.Poll ?? _pollService).QueryParams = QueryString.From(PlainString.From(built));
+        CurrentPoll.QueryParams = QueryString.From(PlainString.From(built));
         RefreshHeaderStatus();
     }
 
@@ -998,9 +1009,10 @@ public sealed partial class ProjectFeedViewModel : ObservableObject
         using var _ = TraceScope.Begin(PlainString.From("TogglePolling"), new { IsPollingActive });
         try
         {
+            var poll = CurrentPoll;
             var nextPaused = IsPollingActive;
-            _pollService.SetPaused(PlainBool.From(nextPaused));
-            IsPollingActive = !_pollService.IsPaused.Value;
+            poll.SetPaused(PlainBool.From(nextPaused));
+            IsPollingActive = !poll.IsPaused.Value;
 
             // Persist the state ("reserve the state it closed with") — deferred through the
             // last-wins queue so the toggle is a synchronous UI flip + a background write.

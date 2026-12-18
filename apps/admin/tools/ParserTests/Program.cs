@@ -242,6 +242,7 @@ public static class Program
         Run(nameof(TestNativeSdkWallGate), TestNativeSdkWallGate);
         Run(nameof(TestVendorImportWallGate), TestVendorImportWallGate);
         Run(nameof(TestMarkupWallGate), TestMarkupWallGate);
+        Run(nameof(TestMobileContractsGate), TestMobileContractsGate);
 
         Console.WriteLine();
         Console.WriteLine(new string('=', 60));
@@ -3569,18 +3570,31 @@ public static class Program
                 var lines = File.ReadAllLines(file);
                 for (var i = 0; i < lines.Length; i++)
                 {
-                    if (!lines[i].Contains(".Tick +=", StringComparison.Ordinal))
+                    if (lines[i].Contains(".Tick +=", StringComparison.Ordinal))
                     {
-                        continue;
+                        if (lines[i].Contains("TickerGuard.Run", StringComparison.Ordinal))
+                        {
+                            guarded++;
+                        }
+                        else
+                        {
+                            unguarded.Add($"{rel}:{i + 1}");
+                        }
                     }
 
-                    if (lines[i].Contains("TickerGuard.Run", StringComparison.Ordinal))
+                    // Check Animation.Commit(...) callbacks (excluding non-UI store.Commit()).
+                    if (lines[i].Contains(".Commit(", StringComparison.Ordinal)
+                        && !lines[i].Contains(".Commit()", StringComparison.Ordinal))
                     {
-                        guarded++;
-                    }
-                    else
-                    {
-                        unguarded.Add($"{rel}:{i + 1}");
+                        var window = string.Join('\n', lines.Skip(Math.Max(0, i - 15)).Take(20));
+                        if (window.Contains("TickerGuard.Run", StringComparison.Ordinal))
+                        {
+                            guarded++;
+                        }
+                        else
+                        {
+                            unguarded.Add($"{rel}:{i + 1} (.Commit)");
+                        }
                     }
                 }
             }
@@ -3726,49 +3740,71 @@ public static class Program
     /// </summary>
     private static void TestNativeObjectCatchesAreBoundAndLogged()
     {
-        var root = RepoPaths.MauiSharedPath(FindRepoRoot(), "UI", "PlatformComponents");
+        var repoRoot = FindRepoRoot();
+        string[] scanRoots =
+        [
+            RepoPaths.MauiSharedPath(repoRoot, "UI", "PlatformComponents"),
+            RepoPaths.MobilePath(repoRoot, "Platforms"),
+        ];
         var unbound = new List<string>();
         var unlogged = new List<string>();
         var catches = 0;
         var files = 0;
-        foreach (var file in Directory.EnumerateFiles(root, "*.Windows.cs", SearchOption.AllDirectories))
+        foreach (var scanRoot in scanRoots)
         {
-            files++;
-            var rel = Path.GetRelativePath(root, file);
-            var lines = File.ReadAllLines(file);
-            for (var i = 0; i < lines.Length; i++)
+            if (!Directory.Exists(scanRoot))
             {
-                var m = Regex.Match(lines[i], @"^\s*catch\s*(?:\(\s*(?!\s*\))([^)]*)\))?\s*{?\s*$");
-                if (!m.Success)
-                {
-                    continue;
-                }
+                continue;
+            }
 
-                catches++;
-                var header = m.Groups[1].Value.Trim();
-                if (header.Length == 0 || !header.Contains(' '))
+            var isMobilePlatforms = scanRoot.EndsWith("Platforms", StringComparison.OrdinalIgnoreCase);
+            var pattern = isMobilePlatforms ? "*.cs" : "*.Windows.cs";
+            foreach (var file in Directory.EnumerateFiles(scanRoot, pattern, SearchOption.AllDirectories))
+            {
+                files++;
+                var rel = Path.GetRelativePath(repoRoot, file).Replace('\\', '/');
+                var lines = File.ReadAllLines(file);
+                for (var i = 0; i < lines.Length; i++)
                 {
-                    unbound.Add($"{rel}:{i + 1}");
-                    continue;
-                }
+                    var m = Regex.Match(lines[i], @"^\s*catch\s*(?:\(\s*(?!\s*\))([^)]*)\))?(?:\s*when\s*\([^)]*\))?\s*{?\s*$");
+                    if (!m.Success)
+                    {
+                        continue;
+                    }
 
-                var window = string.Join('\n', lines.Skip(i + 1).Take(12));
-                var documentedSwallow = window.Contains("swallow-ok:", StringComparison.Ordinal);
-                if (!documentedSwallow
-                    && !window.Contains("InteractionLogger.Fault", StringComparison.Ordinal)
-                    && !window.Contains("CrashReporter.Report", StringComparison.Ordinal))
-                {
-                    unlogged.Add($"{rel}:{i + 1}");
+                    catches++;
+                    var header = m.Groups[1].Value.Trim();
+                    var window = string.Join('\n', lines.Skip(i + 1).Take(12));
+                    if (header.Equals("OperationCanceledException", StringComparison.Ordinal)
+                        && (window.Contains("throw;", StringComparison.Ordinal)
+                            || window.Contains("TrySetCanceled", StringComparison.Ordinal)
+                            || window.Contains("complete(false)", StringComparison.Ordinal)))
+                    {
+                        continue;
+                    }
+
+                    if (header.Length == 0 || !header.Contains(' '))
+                    {
+                        unbound.Add($"{rel}:{i + 1}");
+                        continue;
+                    }
+
+                    var documentedSwallow = window.Contains("swallow-ok:", StringComparison.Ordinal);
+                    if (!documentedSwallow
+                        && !window.Contains("InteractionLogger.Fault", StringComparison.Ordinal)
+                        && !window.Contains("CrashReporter.Report", StringComparison.Ordinal))
+                    {
+                        unlogged.Add($"{rel}:{i + 1}");
+                    }
                 }
             }
         }
 
-        Check("native catches: every catch in UI/PlatformComponents binds its exception",
+        Check("native catches: every catch in UI/PlatformComponents + Mobile/Platforms binds its exception",
             unbound.Count == 0, string.Join(", ", unbound));
         Check("native catches: every catch names a fault sink within 12 lines",
             unlogged.Count == 0, string.Join(", ", unlogged));
-        // Anti-vacuity floors: the dev84 audit covers 24 catches across 7 files; a scan that sees
-        // fewer means its regex rotted (or someone deleted the guardrails with the files).
+        // Anti-vacuity floors: the dev84 audit covers 24 catches across 7 files, plus Mobile Platforms.
         Check("native catches: the scan reached the audited surface",
             catches >= 24 && files >= 7, $"catches = {catches}, files = {files}");
     }
@@ -4019,7 +4055,7 @@ public static class Program
 
     private static readonly string[] ColorAttributeNames =
     {
-        "TextColor", "BackgroundColor", "Color", "Stroke", "Fill", "BorderColor", "PlaceholderColor",
+        "TextColor", "BackgroundColor", "Color", "Stroke", "Fill", "Brush", "BorderColor", "PlaceholderColor",
         "OnColor", "ThumbColor", "MinimumTrackColor", "MaximumTrackColor", "ProgressColor",
         "IndicatorColor", "SelectedIndicatorColor", "TitleColor", "CancelButtonColor", "RefreshColor",
         "BarBackgroundColor", "BarTextColor", "UnselectedColor", "SelectedTabColor", "DisabledColor",
@@ -5099,6 +5135,8 @@ public static class Program
     private static void TestVendorImportWallGate() => VendorImportWallGate.Verify(Check, FindRepoRoot());
 
     private static void TestMarkupWallGate() => MarkupWallGate.Verify(Check, FindRepoRoot());
+
+    private static void TestMobileContractsGate() => MobileContractsGate.Verify(Check, FindRepoRoot());
 
     private static void TestNoHardcodedToastImages() => BrandIconContract.VerifyNoHardcodedToastImages(Check, FindRepoRoot());
 

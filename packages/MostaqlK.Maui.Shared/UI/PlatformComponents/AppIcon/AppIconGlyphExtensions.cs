@@ -2,6 +2,7 @@ using System;
 using System.IO;
 using Microsoft.Maui.Controls;
 using Microsoft.Maui.Graphics;
+using MostaqlK.Core.Platform;
 
 namespace MostaqlK.UI.PlatformComponents;
 
@@ -72,6 +73,7 @@ public static class AppIconGlyphExtensions
         AppIconGlyph.ChevronLeft => "icon_chevron_left",
         AppIconGlyph.Close => "icon_close",
         AppIconGlyph.Windows => "icon_windows",
+        AppIconGlyph.Smartphone => "icon_smartphone",
         AppIconGlyph.Database => "icon_database",
         AppIconGlyph.Archive => "icon_box_archive",
         AppIconGlyph.Language => "icon_language",
@@ -93,6 +95,20 @@ public static class AppIconGlyphExtensions
         "icon_gear",
         "icon_circle_info",
         "icon_edit",
+    ];
+
+    /// <summary>
+    /// Icons that ship a pre-baked "_white" SVG variant for dark/brand-fill backgrounds.
+    /// Restricting the "_white" suffix to this list prevents missing-drawable errors on Android/iOS.
+    /// </summary>
+    private static readonly string[] WhiteVariantIcons =
+    [
+        "icon_bolt",
+        "icon_chevron_left",
+        "icon_circle_check",
+        "icon_pause",
+        "icon_play",
+        "icon_refresh",
     ];
 
     /// <summary>
@@ -119,7 +135,7 @@ public static class AppIconGlyphExtensions
         ("icon_paperclip", _) when textColor.Equals(Color.FromArgb(SettingAssetsOrangeHex)) => "_orange",
         ("icon_layer_group", _) when textColor.Equals(Color.FromArgb(SettingGroupingTealHex)) => "_teal",
         ("icon_gauge_high", _) when textColor.Equals(Color.FromArgb(SettingRatePinkHex)) => "_pink",
-        (_, _) when textColor?.Equals(Colors.White) == true => "_white",
+        (var name, _) when textColor?.Equals(Colors.White) == true && Array.IndexOf(WhiteVariantIcons, name) >= 0 => "_white",
 
         _ => null,
     };
@@ -156,6 +172,11 @@ public static class AppIconGlyphExtensions
             && textColor is not null
             && textColor.Equals(ActiveTextColor);
         var variant = isActive ? "_active" : (textColor is null ? null : ToColourVariant(baseName, textColor));
+        if (!CurrentPlatform.IsWindows.Value)
+        {
+            return ImageSource.FromFile($"{baseName}{variant}.png");
+        }
+
         var fileName = $"{baseName}{variant}.scale-200.png";
         var fullPath = Path.Combine(AppContext.BaseDirectory, fileName);
         return FileExists(fullPath) ? ImageSource.FromFile(fullPath) : null;

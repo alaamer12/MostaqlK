@@ -1,4 +1,5 @@
 ﻿using MostaqlK.Core;
+using MostaqlK.Core.FeatureFlags;
 using MostaqlK.Core.Formatting;
 using MostaqlK.Core.Sources;
 using MostaqlK.Infrastructure.Database;
@@ -35,6 +36,7 @@ public sealed class EnrichmentWorker
     private readonly IProjectBidderRepository? _bidderRepository;
     private readonly SourcePipelineStatus _status;
     private readonly INotificationDispatcher _notificationDispatcher;
+    private readonly IFeatureFlagEvaluator? _featureFlags;
 
     private readonly record struct EnrichmentOutcome(bool Success, DomainError? Error = null, bool Terminal = false);
 
@@ -53,7 +55,8 @@ public sealed class EnrichmentWorker
         INotificationDispatcher notificationDispatcher,
         Func<PlainBool> platformSuspended,
         CancellationToken dequeueToken,
-        CancellationToken processingToken)
+        CancellationToken processingToken,
+        IFeatureFlagEvaluator? featureFlags = null)
     {
         _workerId = workerId;
         _discoveryQueue = discoveryQueue;
@@ -65,6 +68,7 @@ public sealed class EnrichmentWorker
         _status = status;
         _notificationDispatcher = notificationDispatcher;
         _platformSuspended = platformSuspended;
+        _featureFlags = featureFlags;
     }
 
     /// <summary>
@@ -190,6 +194,15 @@ public sealed class EnrichmentWorker
     {
         if (_bidderRepository is null || details.Bidders.Count == 0)
         {
+            return;
+        }
+
+        if (_featureFlags is not null && !_featureFlags.IsEnabled(FeatureFlags.CoreBidHistory).Value)
+        {
+            InteractionLogger.Mark(
+                PlainString.From("EnrichmentWorker.BiddersDisabledByFlag"),
+                PlainString.From("S"),
+                new { projectId, flag = FeatureFlags.CoreBidHistory.ToString() });
             return;
         }
 

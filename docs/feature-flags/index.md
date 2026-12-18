@@ -21,7 +21,7 @@ All declared features are **UP (`true`) by default** across every surface (`Maui
    - `core.bid_history` → `MOSTAQLK_FF_CORE_BID_HISTORY`
    - `core.parity_metrics` → `MOSTAQLK_FF_CORE_PARITY_METRICS`
    - Accepted values (case-insensitive): `true`, `1`, `on` (enabled) and `false`, `0`, `off` (disabled). Malformed values are ignored and fall through.
-3. **Global settings repository** (`ISettingsRepository.ContainsGlobal` / `GetGlobal`) using key `ff_<flag_key>` with `.` replaced by `_` and lowercased:
+3. **Global settings repository** (`ISettingsRepository.ContainsGlobal` / `GetGlobal`) using key `ff_<flag_key>` with `.` and `-` replaced by `_` and lowercased:
    - `core.personalization` → `ff_core_personalization`
    - `core.bid_history` → `ff_core_bid_history`
    - `core.parity_metrics` → `ff_core_parity_metrics`

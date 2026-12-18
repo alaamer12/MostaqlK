@@ -1,6 +1,9 @@
+using Microsoft.Maui.ApplicationModel;
 using Microsoft.Maui.Controls;
+using MostaqlK.Services.Diagnostics;
 using MostaqlK.Types.Primitives;
 using MostaqlK.UI.DesignSystem;
+using MostaqlK.UI.DesignSystem.Tokens;
 
 namespace MostaqlK.UI.PlatformConcepts;
 
@@ -23,11 +26,15 @@ public static partial class ModalPresenter
 {
     private static Task<ConfirmationResult> MobileShowConfirmationAsync(object? window, ConfirmationOptions options)
     {
+        if (!MainThread.IsMainThread)
+        {
+            return MainThread.InvokeOnMainThreadAsync(() => MobileShowConfirmationAsync(window, options));
+        }
+
         // On mobile there is no separate native window handle: the "window" callers pass is the
         // current Page (see ConfirmationBox's MobileTryGetActiveNativeWindow). Fall back to the
-        // app's main page / first window page for callers that pass null.
+        // first window's page for callers that pass null.
         var page = window as Page
-            ?? Application.Current?.MainPage
             ?? Application.Current?.Windows.FirstOrDefault()?.Page;
 
         if (page is null)
@@ -62,9 +69,10 @@ public static partial class ModalPresenter
 
             return new ConfirmationResult(PlainBool.From(accepted), PlainBool.False);
         }
-        catch (InvalidOperationException)
+        catch (InvalidOperationException ex)
         {
             // Page is mid-navigation/teardown — treat as the safe/non-destructive outcome.
+            InteractionLogger.Fault(PlainString.From("ModalPresenter.ShowAlertAsync"), ex);
             return SafeResult();
         }
     }
@@ -99,7 +107,7 @@ public static partial class ModalPresenter
                 && host.Navigation.ModalStack.Count > 0
                 && ReferenceEquals(host.Navigation.ModalStack[^1], modalPage))
             {
-                _ = host.Navigation.PopModalAsync();
+                _ = PopModalSafelyAsync(host);
             }
         }
 
@@ -108,26 +116,43 @@ public static partial class ModalPresenter
             // Arabic-first app: pin RTL explicitly, mirroring ModalPresenter.Windows.cs's
             // explicit FlowDirection fix for ContentDialog.
             FlowDirection = FlowDirection.RightToLeft,
-            BackgroundColor = ResolveColor("Surface"),
+            BackgroundColor = ThemeTokens.Get(PlainString.From("Surface")),
             Content = BuildModalContent(options, rememberCheckBox, Finish),
         };
+        modalPage.SetDynamicResource(VisualElement.BackgroundColorProperty, "Surface");
 
         // OS-level dismiss (Android back, iOS swipe) bypasses the buttons — resolve safe.
+        // Disappearing also fires when the app backgrounds, so verify the modal was actually
+        // popped from ModalStack before resolving.
         modalPage.Disappearing += (_, _) =>
         {
-            if (!completed)
+            if (completed)
             {
-                completed = true;
-                completion.TrySetResult(SafeResult());
+                return;
             }
+
+            MainThread.BeginInvokeOnMainThread(() =>
+            {
+                if (completed)
+                {
+                    return;
+                }
+
+                if (!host.Navigation.ModalStack.Contains(modalPage))
+                {
+                    completed = true;
+                    completion.TrySetResult(SafeResult());
+                }
+            });
         };
 
         try
         {
             await host.Navigation.PushModalAsync(modalPage);
         }
-        catch (InvalidOperationException)
+        catch (InvalidOperationException ex)
         {
+            InteractionLogger.Fault(PlainString.From("ModalPresenter.ShowModalPageAsync"), ex);
             // Navigation stack not ready — degrade to the plain alert (remember choice is lost;
             // the destructive action still requires the explicit tap, which stays safe).
             return await ShowAlertAsync(host, options);
@@ -136,11 +161,34 @@ public static partial class ModalPresenter
         return await completion.Task;
     }
 
+    private static async Task PopModalSafelyAsync(Page host)
+    {
+        try
+        {
+            await host.Navigation.PopModalAsync();
+        }
+        catch (InvalidOperationException ex)
+        {
+            InteractionLogger.Fault(PlainString.From("ModalPresenter.PopModalAsync"), ex);
+        }
+    }
+
     private static View BuildModalContent(
         ConfirmationOptions options,
         CheckBox rememberCheckBox,
         Action<bool> onChoice)
     {
+        var titleLabel = new Label
+        {
+            Text = options.Title,
+            FontFamily = "TajawalBold",
+            FontSize = 18,
+            LineBreakMode = LineBreakMode.WordWrap,
+            IsVisible = !string.IsNullOrWhiteSpace(options.Title),
+        };
+        titleLabel.SetDynamicResource(Label.TextColorProperty, "TextStrong");
+        SemanticProperties.SetHeadingLevel(titleLabel, SemanticHeadingLevel.Level2);
+
         var rememberLabel = new Label
         {
             Text = options.RememberCheckBoxText,
@@ -173,6 +221,7 @@ public static partial class ModalPresenter
             HorizontalOptions = LayoutOptions.Center,
             Children =
             {
+                titleLabel,
                 messageLabel,
                 new HorizontalStackLayout
                 {
@@ -188,22 +237,5 @@ public static partial class ModalPresenter
                 },
             },
         };
-    }
-
-    private static Color ResolveColor(string tokenName)
-    {
-        // ThemeTokens writes every token as a Color under its bare name and, for BrushTokens,
-        // a SolidColorBrush under "<name>Brush" — accept either shape.
-        if (Application.Current?.Resources.TryGetValue(tokenName, out var raw) == true)
-        {
-            return raw switch
-            {
-                Color color => color,
-                SolidColorBrush brush => brush.Color,
-                _ => Colors.Transparent,
-            };
-        }
-
-        return Colors.Transparent;
     }
 }

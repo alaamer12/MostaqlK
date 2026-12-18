@@ -133,7 +133,9 @@ internal static class ProfileCrawlContract
                 androidText.Contains("length = cookie.Length", StringComparison.Ordinal));
             check("the Android mint tears the engine down in a finally",
                 androidText.Contains("finally", StringComparison.Ordinal)
-                && androidText.Contains("webView.Dispose()", StringComparison.Ordinal));
+                && androidText.Contains("TeardownWebView(", StringComparison.Ordinal)
+                && androidText.Contains("view.Destroy()", StringComparison.Ordinal)
+                && androidText.Contains("view.Dispose()", StringComparison.Ordinal));
         }
 
         var mauiProgram = RepoPaths.MobilePath(root, "MauiProgram.cs");

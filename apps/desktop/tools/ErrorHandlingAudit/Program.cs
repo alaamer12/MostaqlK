@@ -86,6 +86,20 @@ internal static class Program
             WriteMarkdown(outPath, violations, root);
         }
 
+        var mobileSwallowed = violations
+            .Where(v => v.Rule == "B-SwallowedCatch"
+                && !v.Snippet.Contains("OperationCanceledException", StringComparison.Ordinal)
+                && !File.ReadLines(v.File).Skip(v.Line).Take(3).Any(l => l.Contains("TrySetException", StringComparison.Ordinal))
+                && Path.GetRelativePath(root, v.File).Replace('\\', '/').StartsWith("apps/mobile/", StringComparison.OrdinalIgnoreCase))
+            .ToList();
+
+        const int repoBaselineMax = 1360;
+        if (mobileSwallowed.Count > 0 || violations.Count > repoBaselineMax)
+        {
+            Console.Error.WriteLine($"ErrorHandlingAudit failed: mobileSwallowed={mobileSwallowed.Count}, total={violations.Count} (max={repoBaselineMax}).");
+            return 1;
+        }
+
         return 0;
     }
 

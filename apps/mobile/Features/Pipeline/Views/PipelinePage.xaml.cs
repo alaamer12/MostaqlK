@@ -1,5 +1,6 @@
 using MostaqlK.Features.Pipeline.ViewModels;
 using MostaqlK.Features.Pipeline.Views.Layouts;
+using MostaqlK.Features.Sources;
 
 namespace MostaqlK.Features.Pipeline.Views;
 
@@ -16,7 +17,7 @@ public partial class PipelinePage : ContentPage
         InitializeComponent();
         BindingContext = viewModel;
         _layout = new PipelineDashboardMobileLayout(viewModel);
-        Content = _layout;
+        Content = SourceChromeBar.Wrap(_layout);
     }
 
     protected override void OnAppearing()

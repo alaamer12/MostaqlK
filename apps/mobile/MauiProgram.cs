@@ -266,7 +266,8 @@ public static class MauiProgram
                     InteractionLogger.Fault(PlainString.From("SourcePipelineStatus.Marshal.DispatchFailed"), ex);
                 }
             },
-            () => AppPaths.PurgeOldLogs(AppPaths.DefaultLogRetentionDays)));
+            () => AppPaths.PurgeOldLogs(AppPaths.DefaultLogRetentionDays),
+            sp.GetService<IFeatureFlagEvaluator>()));
 
         builder.Services.AddSingleton<SourcePipelineOrchestrator>();
         builder.Services.AddSingleton<ActivePipeline>();

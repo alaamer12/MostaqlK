@@ -1,6 +1,7 @@
 using System.Security.Cryptography;
 using System.Text;
 using Microsoft.Maui.Storage;
+using MostaqlK.Core.Platform;
 
 namespace MostaqlK.Infrastructure.Security;
 
@@ -23,17 +24,21 @@ public static partial class SecretProtector
     private const int NonceSize = 12;
     private const int TagSize = 16;
     private const int KeySize = 32;
-    private const string DekStorageKey = "mostaqlk.secret-store.dek.v1";
+    private const string LegacyDekStorageKey = "mostaqlk.secret-store.dek.v1";
+
+    private static string DekStorageKey =>
+        $"{ChannelIdentity.AppName}.secret-store.dek.v1".ToLowerInvariant();
 
     private static readonly byte[] V2Magic = Encoding.ASCII.GetBytes("MostaqlK.Keystore.v2:");
 
-    // PublicationOnly: a transient SecureStorage failure (keystore locked, first-call race)
-    // must not be cached for the process lifetime — the next Protect/TryUnprotect retries.
-    private static readonly Lazy<byte[]> MobileKey = new(LoadOrCreateMobileKey, LazyThreadSafetyMode.PublicationOnly);
+    // Serializes SecureStorage lookup + creation so concurrent threads can never race and
+    // overwrite each other's DEK on first launch, while leaving failed reads uncached to retry.
+    private static readonly Lock KeyLock = new();
+    private static byte[]? _cachedKey;
 
     private static void ApplyMobileProtect(byte[] plainBytes, ref byte[]? cipherBytes)
     {
-        var key = MobileKey.Value;
+        var key = GetOrCreateMobileKey();
         var nonce = RandomNumberGenerator.GetBytes(NonceSize);
         var cipher = new byte[plainBytes.Length];
         var tag = new byte[TagSize];
@@ -52,7 +57,7 @@ public static partial class SecretProtector
     private static void ApplyMobileUnprotect(byte[] cipherBytes, ref byte[]? plainBytes)
     {
         var isV2 = cipherBytes.AsSpan().StartsWith(V2Magic);
-        var key = isV2 ? MobileKey.Value : DeriveMobileKey();
+        var key = isV2 ? GetOrCreateMobileKey() : DeriveMobileKey();
         var offset = isV2 ? V2Magic.Length : 0;
 
         if (cipherBytes.Length < offset + NonceSize + TagSize)
@@ -73,33 +78,69 @@ public static partial class SecretProtector
     /// <summary>
     /// Loads the keystore-held data-encryption key, generating and persisting one on first use.
     /// <see cref="SecureStorage"/> is async-only while <see cref="SecretProtector.Protect"/> is
-    /// synchronous, so the call is marshalled onto the thread pool once per process — the Lazy
-    /// guarantees a single keystore round-trip regardless of caller threads.
+    /// synchronous, so the call is marshalled onto the thread pool inside <see cref="KeyLock"/>
+    /// once per process so concurrent threads never overwrite each other's generated key.
     /// </summary>
-    private static byte[] LoadOrCreateMobileKey()
+    private static byte[] GetOrCreateMobileKey()
     {
-        try
+        lock (KeyLock)
         {
-            var existing = Task.Run(() => SecureStorage.Default.GetAsync(DekStorageKey))
-                .GetAwaiter().GetResult();
-            if (!string.IsNullOrEmpty(existing))
+            if (_cachedKey is { } cached)
             {
-                var key = Convert.FromBase64String(existing);
-                if (key.Length == KeySize)
-                {
-                    return key;
-                }
+                return cached;
             }
 
-            var created = RandomNumberGenerator.GetBytes(KeySize);
-            Task.Run(() => SecureStorage.Default.SetAsync(DekStorageKey, Convert.ToBase64String(created)))
-                .GetAwaiter().GetResult();
-            return created;
+            try
+            {
+                var primaryKey = DekStorageKey;
+                var existing = Task.Run(() => SecureStorage.Default.GetAsync(primaryKey))
+                    .GetAwaiter().GetResult();
+                if (TryDecodeKey(existing, out var key))
+                {
+                    _cachedKey = key;
+                    return key;
+                }
+
+                if (!string.Equals(primaryKey, LegacyDekStorageKey, StringComparison.Ordinal))
+                {
+                    var legacy = Task.Run(() => SecureStorage.Default.GetAsync(LegacyDekStorageKey))
+                        .GetAwaiter().GetResult();
+                    if (TryDecodeKey(legacy, out var legacyKey))
+                    {
+                        Task.Run(() => SecureStorage.Default.SetAsync(primaryKey, legacy!))
+                            .GetAwaiter().GetResult();
+                        _cachedKey = legacyKey;
+                        return legacyKey;
+                    }
+                }
+
+                var created = RandomNumberGenerator.GetBytes(KeySize);
+                Task.Run(() => SecureStorage.Default.SetAsync(primaryKey, Convert.ToBase64String(created)))
+                    .GetAwaiter().GetResult();
+                _cachedKey = created;
+                return created;
+            }
+            catch (Exception ex) when (ex is not CryptographicException)
+            {
+                throw new CryptographicException("Failed to access the platform keystore for secret protection.", ex);
+            }
         }
-        catch (Exception ex) when (ex is not CryptographicException)
+    }
+
+    private static bool TryDecodeKey(string? encoded, out byte[] key)
+    {
+        if (!string.IsNullOrEmpty(encoded))
         {
-            throw new CryptographicException("Failed to access the platform keystore for secret protection.", ex);
+            var candidate = Convert.FromBase64String(encoded);
+            if (candidate.Length == KeySize)
+            {
+                key = candidate;
+                return true;
+            }
         }
+
+        key = [];
+        return false;
     }
 
     /// <summary>

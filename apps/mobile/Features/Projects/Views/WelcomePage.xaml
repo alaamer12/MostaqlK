@@ -1,4 +1,4 @@
-<?xml version="1.0" encoding="utf-8" ?>
+﻿<?xml version="1.0" encoding="utf-8" ?>
 <ContentPage x:Class="MostaqlK.Features.Projects.Views.WelcomePage"
              xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
              xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
@@ -29,7 +29,7 @@
 			        StrokeShape="RoundRectangle 20"
 			        StrokeThickness="1.5">
 				<Border.Shadow>
-					<Shadow Brush="Black"
+					<Shadow Brush="{DynamicResource FixedBlackBrush}"
 					        Opacity="0.08"
 					        Radius="14"
 					        Offset="0,6" />
@@ -140,6 +140,7 @@
 			       Text="مستقلك"
 			       TextColor="{DynamicResource TextDisplay}" />
 			<Button Grid.Column="1"
+			        Padding="8,0"
 			        AutomationId="onboarding-top-skip"
 			        BackgroundColor="Transparent"
 			        Command="{Binding SkipCommand}"
@@ -147,7 +148,6 @@
 			        FontSize="14"
 			        MinimumHeightRequest="44"
 			        MinimumWidthRequest="44"
-			        Padding="8,0"
 			        Text="تخطي"
 			        TextColor="{DynamicResource TextDescription}">
 				<Button.Behaviors>
@@ -172,7 +172,7 @@
 						<RoundRectangle CornerRadius="24" />
 					</Border.StrokeShape>
 					<Border.Shadow>
-						<Shadow Brush="Black"
+						<Shadow Brush="{DynamicResource FixedBlackBrush}"
 						        Opacity="0.10"
 						        Radius="18"
 						        Offset="0,6" />
@@ -282,8 +282,7 @@
 						        Stroke="{DynamicResource BorderSubtleBrush}"
 						        StrokeShape="RoundRectangle 14"
 						        StrokeThickness="1">
-							<Label AutomationId="onboarding-choice-lock-note"
-							       FontFamily="Tajawal"
+							<Label FontFamily="Tajawal"
 							       FontSize="12.5"
 							       HorizontalTextAlignment="Center"
 							       Text="يجب أن تبقى منصة واحدة على الأقل قيد المراقبة."
@@ -427,7 +426,8 @@
 				            WidthRequest="16"
 				            ZIndex="1" />
 			</Grid>
-			<Button AutomationId="onboarding-back-button"
+			<Button Padding="8,0"
+			        AutomationId="onboarding-back-button"
 			        BackgroundColor="Transparent"
 			        Command="{Binding BackCommand}"
 			        FontFamily="TajawalMedium"
@@ -435,7 +435,6 @@
 			        IsVisible="{Binding CanGoBack}"
 			        MinimumHeightRequest="44"
 			        MinimumWidthRequest="44"
-			        Padding="8,0"
 			        Text="رجوع"
 			        TextColor="{DynamicResource TextDescription}">
 				<Button.Behaviors>

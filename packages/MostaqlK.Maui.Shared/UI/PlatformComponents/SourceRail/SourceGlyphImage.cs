@@ -1,3 +1,4 @@
+using MostaqlK.Core.Platform;
 using MostaqlK.Core.Sources;
 using MostaqlK.Types.Primitives;
 
@@ -25,6 +26,16 @@ public static class SourceGlyphImage
     /// <summary>Baked raster for a resource base name (e.g. <c>"icon_mostaql"</c>), or <c>null</c>.</summary>
     public static ImageSource? TryLoad(PlainString imageBaseName)
     {
+        if (imageBaseName.IsNullOrWhiteSpace)
+        {
+            return null;
+        }
+
+        if (!CurrentPlatform.IsWindows.Value)
+        {
+            return ImageSource.FromFile($"{imageBaseName.Value}.png");
+        }
+
         var fullPath = Path.Combine(AppContext.BaseDirectory, $"{imageBaseName.Value}.scale-200.png");
         return File.Exists(fullPath) ? ImageSource.FromFile(fullPath) : null;
     }

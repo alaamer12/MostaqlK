@@ -1,3 +1,4 @@
+using MostaqlK.Core.FeatureFlags;
 using MostaqlK.Core.Sources;
 using MostaqlK.Infrastructure.Database;
 using MostaqlK.Infrastructure.Http;
@@ -27,6 +28,7 @@ public sealed class SourcePipelineFactory
     private readonly ISettingsRepository _settings;
     private readonly Action<Action>? _marshal;
     private readonly Action? _maintenance;
+    private readonly IFeatureFlagEvaluator? _featureFlags;
 
     /// <summary>v4 R2.8: the append-only own-profile store, shared by every pipeline but written to
     /// per source, because the row carries the source id.</summary>
@@ -46,10 +48,12 @@ public sealed class SourcePipelineFactory
         IProfileSnapshotRepository snapshotRepository,
         IEnumerable<ISourceProfileRead> profileReads,
         Action<Action>? marshal = null,
-        Action? maintenance = null)
+        Action? maintenance = null,
+        IFeatureFlagEvaluator? featureFlags = null)
     {
         _maintenance = maintenance;
         _marshal = marshal;
+        _featureFlags = featureFlags;
         _projectRepository = projectRepository;
         _ownerRepository = ownerRepository;
         _bidderRepository = bidderRepository;
@@ -90,10 +94,11 @@ public sealed class SourcePipelineFactory
         var profileCrawls = new ProfileCrawlRunner(
             profileRead,
             _snapshotRepository,
-            NonNegativeInt.From(PlainInt.From(Math.Max(0, descriptor.ProfileReadMinIntervalMinutes.Value))));
+            NonNegativeInt.From(PlainInt.From(Math.Max(0, descriptor.ProfileReadMinIntervalMinutes.Value))),
+            featureFlags: _featureFlags);
         var poll = new PollService(discovery, diffEngine, queue, tracker, _projectRepository, status, limiter, _maintenance, profileCrawls);
 
-        var pool = new EnrichmentWorkerPool(queue, enrichmentService, tracker, _projectRepository, _ownerRepository, status, _notificationDispatcher, _maintenance, _bidderRepository);
+        var pool = new EnrichmentWorkerPool(queue, enrichmentService, tracker, _projectRepository, _ownerRepository, status, _notificationDispatcher, _maintenance, _bidderRepository, _featureFlags);
 
         // Seed the pool from the SYSTEM row before StartAsync spawns it. WorkerCount defaulted to 3
         // and only ever changed when someone opened the settings page, so an install that never

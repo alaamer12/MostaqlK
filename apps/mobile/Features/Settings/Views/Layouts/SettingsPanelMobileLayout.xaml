@@ -68,50 +68,9 @@
 			       Text="الإعدادات"
 			       TextColor="{DynamicResource TextPrimary}"
 			       VerticalOptions="Center" />
-			<!--
-				Active-source badge: the mobile twin of the desktop header's compact source tile +
-				name ("إعدادات المنصة الحالية"). Read-only — switching lives on the source rail,
-				which mobile does not have yet.
-			-->
-			<Border Grid.Column="2"
-			        AutomationId="Settings_Mobile_ActiveSourceBadge"
-			        BackgroundColor="{DynamicResource BrandSoft}"
-			        Padding="6,3"
-			        StrokeThickness="0"
-			        VerticalOptions="Center">
-				<Border.StrokeShape>
-					<RoundRectangle CornerRadius="12" />
-				</Border.StrokeShape>
-				<HorizontalStackLayout Spacing="6" VerticalOptions="Center">
-					<Border BackgroundColor="{DynamicResource Brand}"
-					        HeightRequest="18"
-					        StrokeThickness="0"
-					        VerticalOptions="Center"
-					        WidthRequest="18">
-						<Border.StrokeShape>
-							<RoundRectangle CornerRadius="5" />
-						</Border.StrokeShape>
-						<Grid>
-							<Image Aspect="AspectFit"
-							       HeightRequest="13"
-							       Source="{Binding ActiveSourceGlyphImage}"
-							       WidthRequest="13" />
-							<Label FontFamily="TajawalBold"
-							       FontSize="9"
-							       HorizontalOptions="Center"
-							       IsVisible="{Binding ShowsSourceGlyphLetter}"
-							       Text="{Binding ActiveSourceGlyph}"
-							       TextColor="{DynamicResource OnBrand}"
-							       VerticalOptions="Center" />
-						</Grid>
-					</Border>
-					<Label FontFamily="TajawalBold"
-					       FontSize="12"
-					       Text="{Binding ActiveSourceName}"
-					       TextColor="{DynamicResource BrandInk}"
-					       VerticalOptions="Center" />
-				</HorizontalStackLayout>
-			</Border>
+			<BoxView Grid.Column="2"
+			         WidthRequest="44"
+			         Color="Transparent" />
 		</Grid>
 
 		<ScrollView Grid.Row="1" AutomationId="Settings_Mobile_ScrollView">

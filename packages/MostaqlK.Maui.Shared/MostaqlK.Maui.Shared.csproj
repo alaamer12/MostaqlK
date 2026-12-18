@@ -36,6 +36,7 @@
 	<ItemGroup Condition="$([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)')) == 'windows'">
 		<PackageReference Include="System.Security.Cryptography.ProtectedData" />
 		<PackageReference Include="Microsoft.WindowsAppSDK" />
+		<Compile Remove="**\_*.Mobile.cs" />
 	</ItemGroup>
 
 	<ItemGroup>
@@ -52,14 +53,6 @@
 		                  SetTargetFramework="TargetFramework=net10.0"
 		                  SkipGetTargetFrameworkProperties="true" />
 		<ProjectReference Include="..\..\runtime\MostaqlK.Runtime\MostaqlK.Runtime.csproj"
-		                  GlobalPropertiesToRemove="TargetFramework;TargetFrameworks"
-		                  SetTargetFramework="TargetFramework=net10.0"
-		                  SkipGetTargetFrameworkProperties="true" />
-		<ProjectReference Include="..\..\sources\MostaqlK.Sources.Mostaql\MostaqlK.Sources.Mostaql.csproj"
-		                  GlobalPropertiesToRemove="TargetFramework;TargetFrameworks"
-		                  SetTargetFramework="TargetFramework=net10.0"
-		                  SkipGetTargetFrameworkProperties="true" />
-		<ProjectReference Include="..\..\sources\MostaqlK.Sources.Nafezly\MostaqlK.Sources.Nafezly.csproj"
 		                  GlobalPropertiesToRemove="TargetFramework;TargetFrameworks"
 		                  SetTargetFramework="TargetFramework=net10.0"
 		                  SkipGetTargetFrameworkProperties="true" />

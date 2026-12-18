@@ -1,5 +1,6 @@
 using System.ComponentModel;
 using Microsoft.Maui.Controls;
+using Microsoft.Maui.Controls.Shapes;
 using MostaqlK.Features.Notifications.ViewModels;
 using MostaqlK.UI.DesignSystem.BrandTokens;
 
@@ -58,16 +59,35 @@ public static class MobileChrome
             badgeLabel.Text = count > 9 ? "9+" : count.ToString(System.Globalization.CultureInfo.InvariantCulture);
         }
 
-        viewModel.PropertyChanged += OnViewModelPropertyChanged;
-        Update();
+        void UpdateOnMainThread()
+        {
+            if (MainThread.IsMainThread)
+            {
+                Update();
+            }
+            else
+            {
+                MainThread.BeginInvokeOnMainThread(Update);
+            }
+        }
 
         void OnViewModelPropertyChanged(object? sender, PropertyChangedEventArgs e)
         {
             if (e.PropertyName is null or nameof(NotificationCenterViewModel.UnreadBadgeCount))
             {
-                Update();
+                UpdateOnMainThread();
             }
         }
+
+        viewModel.PropertyChanged += OnViewModelPropertyChanged;
+        bell.Loaded += (_, _) =>
+        {
+            viewModel.PropertyChanged -= OnViewModelPropertyChanged;
+            viewModel.PropertyChanged += OnViewModelPropertyChanged;
+            UpdateOnMainThread();
+        };
+        bell.Unloaded += (_, _) => viewModel.PropertyChanged -= OnViewModelPropertyChanged;
+        UpdateOnMainThread();
     }
 
     private static (Border Badge, Label Label) BuildBadge()
@@ -103,7 +123,7 @@ public static class MobileChrome
 
     private static VisualElement? FindByAutomationId(VisualElement element, string automationId)
     {
-        if (element.AutomationId == automationId)
+        if (string.Equals(element.AutomationId, automationId, StringComparison.Ordinal))
         {
             return element;
         }
@@ -123,7 +143,7 @@ public static class MobileChrome
     {
         // Single-content hosts first (ContentView/Page/ScrollView via IContentView, Border
         // explicitly — it does not implement IContentView on every TFM), then layout children.
-        IView? content = null;
+        object? content = null;
         if (element is IContentView contentView)
         {
             content = contentView.Content;
@@ -138,9 +158,9 @@ public static class MobileChrome
             yield return single;
         }
 
-        if (element is ILayout layout)
+        if (element is Microsoft.Maui.ILayout layout)
         {
-            foreach (var child in layout.Children)
+            foreach (var child in layout)
             {
                 if (child is VisualElement visual)
                 {

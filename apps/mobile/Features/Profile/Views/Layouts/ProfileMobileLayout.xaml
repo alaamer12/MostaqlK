@@ -65,19 +65,9 @@
 				       Text="اضغط أي قيمة لتعديلها في مكانها"
 				       TextColor="{DynamicResource TextMuted}" />
 			</VerticalStackLayout>
-			<Border Grid.Column="2"
-			        Padding="10,3"
-			        BackgroundColor="{DynamicResource BrandSoft}"
-			        StrokeThickness="0"
-			        VerticalOptions="Center">
-				<Border.StrokeShape>
-					<RoundRectangle CornerRadius="6" />
-				</Border.StrokeShape>
-				<Label FontFamily="TajawalBold"
-				       FontSize="11"
-				       Text="{Binding SourceNameAr}"
-				       TextColor="{DynamicResource BrandInk}" />
-			</Border>
+			<BoxView Grid.Column="2"
+			         WidthRequest="44"
+			         Color="Transparent" />
 		</Grid>
 
 		<Grid Grid.Row="1">
@@ -444,16 +434,6 @@
 							       VerticalOptions="Center" />
 						</HorizontalStackLayout>
 
-						<!--
-							The arithmetic, same sentence as the desktop page: a figure whose making is
-							hidden is advice (R1.9). Independent of HasGaps — it rides HasCompleteness.
-						-->
-						<Label FontFamily="Tajawal"
-						       FontSize="11"
-						       IsVisible="{Binding HasCompleteness}"
-						       Text="{Binding CompletenessLegendAr}"
-						       TextColor="{DynamicResource TextMuted}" />
-
 						<VerticalStackLayout IsVisible="{Binding HasMissingToEnter}" Spacing="6">
 							<Label FontFamily="TajawalBold"
 							       FontSize="12"
@@ -540,6 +520,16 @@
 							</FlexLayout>
 						</VerticalStackLayout>
 					</VerticalStackLayout>
+
+					<!--
+						The arithmetic, same sentence as the desktop page: a figure whose making is
+						hidden is advice (R1.9). Independent of HasGaps — it rides HasCompleteness.
+					-->
+					<Label FontFamily="Tajawal"
+					       FontSize="11"
+					       IsVisible="{Binding HasCompleteness}"
+					       Text="{Binding CompletenessLegendAr}"
+					       TextColor="{DynamicResource TextMuted}" />
 
 					<Label FontFamily="Tajawal"
 					       FontSize="12"

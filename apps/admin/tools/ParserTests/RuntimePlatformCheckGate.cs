@@ -14,6 +14,9 @@ internal static partial class RuntimePlatformCheckGate
     [GeneratedRegex(@"\b(?:DeviceInfo\.(?:Platform|Idiom|Current)|OperatingSystem\.Is(?:Windows|Android|IOS|MacCatalyst)|RuntimeInformation\.IsOSPlatform)\b", RegexOptions.CultureInvariant, 1000)]
     private static partial Regex RuntimePlatformPattern();
 
+    [GeneratedRegex(@"<(?:OnPlatform|OnIdiom)\b", RegexOptions.CultureInvariant, 1000)]
+    private static partial Regex XamlPlatformTagPattern();
+
     public static void Verify(Action<string, bool, string?> check, string root) // boundary: gate report callback + repo-root path
     {
         string[] scanRoots =
@@ -25,6 +28,7 @@ internal static partial class RuntimePlatformCheckGate
         ];
 
         int scanned = 0;
+        int scannedXaml = 0;
         List<string> violations = [];
 
         foreach (string dir in scanRoots)
@@ -58,13 +62,32 @@ internal static partial class RuntimePlatformCheckGate
                     }
                 }
             }
+
+            foreach (string file in Directory.EnumerateFiles(dir, "*.xaml", SearchOption.AllDirectories))
+            {
+                string rel = Path.GetRelativePath(root, file).Replace('\\', '/');
+                if (IsExcludedPath(rel))
+                {
+                    continue;
+                }
+
+                scannedXaml++;
+                string[] lines = File.ReadAllLines(file);
+                for (int i = 0; i < lines.Length; i++)
+                {
+                    if (XamlPlatformTagPattern().IsMatch(lines[i]))
+                    {
+                        violations.Add($"{rel}:{i + 1}: {lines[i].Trim()}");
+                    }
+                }
+            }
         }
 
-        check($"runtime-platform: scanned >= {MinScannedFiles} source files across core + MAUI hosts",
-            scanned >= MinScannedFiles,
-            $"scanned={scanned}");
+        check($"runtime-platform: scanned >= {MinScannedFiles} source files and >= 15 XAML files across core + MAUI hosts",
+            scanned >= MinScannedFiles && scannedXaml >= 15,
+            $"scannedCs={scanned}, scannedXaml={scannedXaml}");
 
-        check("runtime-platform: zero DeviceInfo/OperatingSystem.Is*/RuntimeInformation.IsOSPlatform checks in core + MAUI code",
+        check("runtime-platform: zero DeviceInfo/OperatingSystem.Is*/RuntimeInformation.IsOSPlatform/<OnPlatform>/<OnIdiom> checks in core + MAUI code",
             violations.Count == 0,
             string.Join(" | ", violations.Take(10)));
     }

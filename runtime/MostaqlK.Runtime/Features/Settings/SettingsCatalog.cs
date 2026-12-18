@@ -167,9 +167,9 @@ public static partial class SettingsCatalog
         "WorksWithoutSession" => !source.Capabilities.NeedsSessionForFullEnrichment,
         "HasSupervisedFlag" => source.Capabilities.HasSupervisedFlag,
         "HasCurrencySuffix" => PlainBool.From(!string.IsNullOrEmpty(source.CurrencySuffix.Value)),
-        // Host-capability flag: every shipped surface (Windows WebView2, Android WebView, iOS WKWebView)
-        // now registers a real ITokenMint implementation.
-        "HasTokenMint" => PlainBool.True,
+        // Host-capability flag: real ITokenMint implementations ship on Windows (WebView2),
+        // Android (WebView), and iOS (WKWebView); MacCatalyst and Headless use UnavailableTokenMint.
+        "HasTokenMint" => PlainBool.From(CurrentPlatform.Current is AppPlatform.Windows or AppPlatform.Android or AppPlatform.iOS),
         "Never" => PlainBool.False,
         // An unknown flag stays visible: a typo hides nothing and fails loudly in review,
         // while silently hiding a row would look like a data-loss bug to users.

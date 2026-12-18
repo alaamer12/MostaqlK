@@ -1,5 +1,9 @@
+using MostaqlK.Core;
 using MostaqlK.Core.FeatureFlags;
 using MostaqlK.Core.Sources;
+using MostaqlK.Infrastructure.Database;
+using MostaqlK.Models;
+using MostaqlK.Services.Pipeline;
 using MostaqlK.TestSupport.Fakes;
 using MostaqlK.Types.Brands;
 using MostaqlK.Types.Primitives;
@@ -11,6 +15,7 @@ public sealed class FeatureFlagsTests
     [Theory]
     [InlineData(FeatureSurface.MauiDesktop)]
     [InlineData(FeatureSurface.MauiAndroid)]
+    [InlineData(FeatureSurface.MauiIos)]
     [InlineData(FeatureSurface.AdminWeb)]
     public void Declared_flags_default_to_enabled_on_all_surfaces(FeatureSurface surface)
     {
@@ -19,6 +24,7 @@ public sealed class FeatureFlagsTests
         Assert.Equal(surface, evaluator.Surface);
         Assert.True(evaluator.IsEnabled(FeatureFlags.CorePersonalization).Value);
         Assert.True(evaluator.IsEnabled(FeatureFlags.CoreBidHistory).Value);
+        Assert.True(evaluator.IsEnabled(FeatureFlags.CoreParityMetrics).Value);
     }
 
     [Fact]
@@ -111,6 +117,7 @@ public sealed class FeatureFlagsTests
 
         Assert.True(evaluator.IsEnabled(FeatureFlags.CorePersonalization).Value);
         Assert.True(evaluator.IsEnabled(FeatureFlags.CoreBidHistory).Value);
+        Assert.True(evaluator.IsEnabled(FeatureFlags.CoreParityMetrics).Value);
         Assert.False(evaluator.IsEnabled(FeatureFlagKey.From(PlainString.From("core.unknown_flag"))).Value);
     }
 
@@ -137,8 +144,96 @@ public sealed class FeatureFlagsTests
     {
         Assert.Equal("MOSTAQLK_FF_CORE_PERSONALIZATION", FeatureFlags.ToEnvironmentVariableName(FeatureFlags.CorePersonalization).Value);
         Assert.Equal("MOSTAQLK_FF_CORE_BID_HISTORY", FeatureFlags.ToEnvironmentVariableName(FeatureFlags.CoreBidHistory).Value);
+        Assert.Equal("MOSTAQLK_FF_CORE_PARITY_METRICS", FeatureFlags.ToEnvironmentVariableName(FeatureFlags.CoreParityMetrics).Value);
         Assert.Equal("ff_core_personalization", FeatureFlags.ToSettingsKey(FeatureFlags.CorePersonalization).ToString());
         Assert.Equal("ff_core_bid_history", FeatureFlags.ToSettingsKey(FeatureFlags.CoreBidHistory).ToString());
+        Assert.Equal("ff_core_parity_metrics", FeatureFlags.ToSettingsKey(FeatureFlags.CoreParityMetrics).ToString());
+    }
+
+    [Fact]
+    public void Key_mapping_helpers_normalize_hyphens_and_dots_to_underscores()
+    {
+        FeatureFlagKey hyphenated = FeatureFlagKey.From(PlainString.From("core.foo-bar"));
+
+        Assert.Equal("MOSTAQLK_FF_CORE_FOO_BAR", FeatureFlags.ToEnvironmentVariableName(hyphenated).Value);
+        Assert.Equal("ff_core_foo_bar", FeatureFlags.ToSettingsKey(hyphenated).ToString());
+    }
+
+    [Fact]
+    public async Task Profile_crawl_runner_skips_profile_read_when_personalization_flag_is_off()
+    {
+        var profileRead = new ProbeSourceProfileRead();
+        var snapshotRepo = new ProbeProfileSnapshotRepository();
+        var evaluator = new FeatureFlagEvaluator(
+            FeatureSurface.MauiDesktop,
+            runtimeOverrides: new Dictionary<FeatureFlagKey, PlainBool>
+            {
+                [FeatureFlags.CorePersonalization] = PlainBool.False,
+            },
+            readEnv: static _ => null);
+        var runner = new ProfileCrawlRunner(
+            profileRead,
+            snapshotRepo,
+            NonNegativeInt.From(PlainInt.From(1)),
+            featureFlags: evaluator);
+
+        await runner.RunIfDueAsync(CancellationToken.None);
+
+        Assert.Equal(0, profileRead.CallCount);
+        Assert.Equal(0, snapshotRepo.InsertCount);
+    }
+
+    [Fact]
+    public async Task Profile_crawl_runner_invokes_profile_read_when_personalization_flag_is_on()
+    {
+        var profileRead = new ProbeSourceProfileRead();
+        var snapshotRepo = new ProbeProfileSnapshotRepository();
+        var evaluator = new FeatureFlagEvaluator(
+            FeatureSurface.MauiDesktop,
+            runtimeOverrides: new Dictionary<FeatureFlagKey, PlainBool>
+            {
+                [FeatureFlags.CorePersonalization] = PlainBool.True,
+            },
+            readEnv: static _ => null);
+        var runner = new ProfileCrawlRunner(
+            profileRead,
+            snapshotRepo,
+            NonNegativeInt.From(PlainInt.From(1)),
+            featureFlags: evaluator);
+
+        await runner.RunIfDueAsync(CancellationToken.None);
+
+        Assert.Equal(1, profileRead.CallCount);
+        Assert.Equal(0, snapshotRepo.InsertCount);
+    }
+
+    private sealed class ProbeSourceProfileRead : ISourceProfileRead
+    {
+        public SourceId Source { get; } = SourceId.From(PlainString.From("test_source"));
+        public int CallCount { get; private set; }
+
+        public Task<ProfileReadResult?> ReadOwnProfileAsync(CancellationToken cancellationToken = default)
+        {
+            CallCount++;
+            return Task.FromResult(ProfileReadResult.NotAttempted);
+        }
+    }
+
+    private sealed class ProbeProfileSnapshotRepository : IProfileSnapshotRepository
+    {
+        public int InsertCount { get; private set; }
+
+        public Task<Result<SnapshotId>> InsertAsync(ProfileSnapshot snapshot, CancellationToken cancellationToken = default)
+        {
+            InsertCount++;
+            return Task.FromResult(Result<SnapshotId>.Ok(SnapshotId.From(PlainLong.From(1))));
+        }
+
+        public Task<Result<ProfileSnapshot?>> GetLatestOkAsync(SourceId source, CancellationToken cancellationToken = default)
+            => Task.FromResult(Result<ProfileSnapshot?>.Ok(null));
+
+        public Task<Result<NonNegativeInt>> PruneToNewestAsync(SourceId source, PositiveInt keep, CancellationToken cancellationToken = default)
+            => Task.FromResult(Result<NonNegativeInt>.Ok(NonNegativeInt.Zero));
     }
 
     private sealed class ThrowingSettingsRepository : ISettingsRepository

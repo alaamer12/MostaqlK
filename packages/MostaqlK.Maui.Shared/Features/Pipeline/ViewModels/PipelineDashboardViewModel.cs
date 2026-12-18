@@ -1,5 +1,7 @@
 using System.Collections.ObjectModel;
+using System.ComponentModel;
 using CommunityToolkit.Mvvm.ComponentModel;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Maui.Dispatching;
 using MostaqlK.Core.Formatting;
 using MostaqlK.Core.Sources;
@@ -17,7 +19,7 @@ namespace MostaqlK.Features.Pipeline.ViewModels;
 /// without INPC, so rows refresh on a dispatcher timer while the page is visible — the same
 /// pattern <c>PipelineDashboardPanel</c> uses on desktop.
 /// </summary>
-public sealed partial class PipelineDashboardViewModel : ObservableObject
+public sealed partial class PipelineDashboardViewModel : ObservableObject, IDisposable
 {
     private const double RefreshMilliseconds = 500;
     private static readonly NonEmptyString TickerName = NonEmptyString.From(PlainString.From(nameof(PipelineDashboardViewModel)));
@@ -25,25 +27,35 @@ public sealed partial class PipelineDashboardViewModel : ObservableObject
     private readonly GlobalAppStatusService _status;
     private readonly ISettingsRepository _settings;
     private readonly TokenBucketRateLimiter _rateLimiter;
+    private readonly ActivePipeline? _activePipeline;
+    private readonly PropertyChangedEventHandler _statusPropertyChangedHandler;
+    private PlainBool _isSubscribed;
     private IDispatcherTimer? _timer;
 
+    /// <summary>Initializes a new instance of <see cref="PipelineDashboardViewModel"/>.</summary>
     public PipelineDashboardViewModel(
         GlobalAppStatusService status,
         ISettingsRepository settings,
-        TokenBucketRateLimiter rateLimiter)
+        TokenBucketRateLimiter rateLimiter,
+        ActivePipeline? activePipeline = null)
     {
         _status = status;
         _settings = settings;
         _rateLimiter = rateLimiter;
+        _activePipeline = activePipeline;
         Workers = [];
-        _status.PropertyChanged += (_, e) =>
+        _statusPropertyChangedHandler = (_, e) =>
         {
-            if (e.PropertyName is null or "")
+            if (e.PropertyName is null or "" or nameof(GlobalAppStatusService.ActiveSource))
             {
                 RefreshScalarProperties();
             }
         };
+        SubscribeStatus();
     }
+
+    private TokenBucketRateLimiter CurrentLimiter =>
+        (_activePipeline ?? IPlatformApplication.Current?.Services?.GetService<ActivePipeline>())?.Limiter ?? _rateLimiter;
 
     /// <summary>The live status service — scalar bindings go through <c>Status.X</c>.</summary>
     public GlobalAppStatusService Status => _status;
@@ -55,6 +67,7 @@ public sealed partial class PipelineDashboardViewModel : ObservableObject
     public string ActiveSourceName =>
         SourceRegistryProvider.DescriptorFor(_status.ActiveSource)?.DisplayNameAr.Value ?? string.Empty;
 
+    /// <summary>Whether an active source display name is available.</summary>
     public bool HasActiveSourceName => !string.IsNullOrEmpty(ActiveSourceName);
 
     /// <summary>"{n} طلب/دقيقة" — same source the feed header uses (per-source setting over limiter capacity).</summary>
@@ -62,42 +75,71 @@ public sealed partial class PipelineDashboardViewModel : ObservableObject
     {
         get
         {
-            var rpm = _settings.Get(_status.ActiveSource, SettingsKeys.MaxRequestsPerMinute, Math.Max(1, _rateLimiter.Capacity.Value));
+            var rpm = _settings.Get(_status.ActiveSource, SettingsKeys.MaxRequestsPerMinute, Math.Max(1, CurrentLimiter.Capacity.Value));
             return $"{rpm} طلب/دقيقة";
         }
     }
 
-    // Radar inputs (PipelineRadar bindable properties are doubles/ints/bool).
+    /// <summary>Normalized discovery cycle progress (0..1) for the pipeline radar.</summary>
     public double DiscoveryProgress => _status.DiscoveryProgress.Value;
+
+    /// <summary>Normalized enrichment queue pressure (0..1) for the pipeline radar.</summary>
     public double QueuePressure => _status.QueuePressure.Value;
+
+    /// <summary>Normalized worker enrichment activity (0..1) for the pipeline radar.</summary>
     public double EnrichmentActivity => _status.EnrichmentActivity.Value;
+
+    /// <summary>Current number of items waiting in the enrichment queue.</summary>
     public int QueueCount => _status.QueueCount.Value;
+
+    /// <summary>Maximum capacity of the active enrichment queue (at least 1).</summary>
     public int QueueCapacity => Math.Max(1, _status.QueueCapacity.Value);
+
+    /// <summary>Whether a live pipeline snapshot is currently active.</summary>
     public bool IsSnapshotActive => _status.IsSnapshotActive.Value;
 
-    // Discovery card surface.
+    /// <summary>Whether discovery polling is currently scanning.</summary>
     public bool IsScanning => _status.IsScanning.Value;
+
+    /// <summary>Whether the most recent discovery scan failed.</summary>
     public bool LastScanFailed => _status.LastScanFailed.Value;
+
+    /// <summary>UTC timestamp of the last completed discovery scan, if any.</summary>
     public DateTimeOffset? LastScanCompletedAt => _status.LastScanCompletedAt?.Primitive.Value;
+
+    /// <summary>Arabic error message from the last failed discovery scan, if any.</summary>
     public string? LastScanErrorMessage => _status.LastScanErrorMessage?.Value;
+
+    /// <summary>Suggested remediation message for the last scan failure, if any.</summary>
     public string? LastScanFixMessage => _status.LastScanFixMessage?.Value;
+
+    /// <summary>Configured discovery scan interval in seconds.</summary>
     public int ScanIntervalSeconds => _status.ScanIntervalSeconds.Primitive.Value;
+
+    /// <summary>Whether an error message is available for the last failed scan.</summary>
     public bool HasScanError => LastScanFailed && !string.IsNullOrEmpty(LastScanErrorMessage);
+
+    /// <summary>Whether a remediation message is available for the last scan failure.</summary>
     public bool HasScanFix => !string.IsNullOrEmpty(LastScanFixMessage);
 
-    // Queue card surface (single-origin formatting via PipelineTelemetryFormatter).
+    /// <summary>Formatted age of the oldest item in the enrichment queue.</summary>
     public string OldestQueuedText =>
         PipelineTelemetryFormatter.FormatSecondsSuffix(_status.OldestQueuedItemSeconds).Value;
+
+    /// <summary>Formatted average queue wait duration.</summary>
     public string AverageWaitText =>
         PipelineTelemetryFormatter.FormatSecondsSuffix(_status.AverageQueueWaitSeconds).Value;
 
-    // Text projections for the queue card header (brands → display strings).
+    /// <summary>Invariant-culture text representation of <see cref="QueueCount"/>.</summary>
     public string QueueCountText => _status.QueueCount.Value.ToString(System.Globalization.CultureInfo.InvariantCulture);
+
+    /// <summary>Invariant-culture text representation of <see cref="QueueCapacity"/>.</summary>
     public string QueueCapacityText => _status.QueueCapacity.Value.ToString(System.Globalization.CultureInfo.InvariantCulture);
 
-    /// <summary>Starts the refresh timer; idempotent. Call when the page appears.</summary>
+    /// <summary>Starts the refresh timer and subscribes to status changes; idempotent. Call when the page appears.</summary>
     public void Start()
     {
+        SubscribeStatus();
         if (_timer is not null)
         {
             return;
@@ -115,17 +157,48 @@ public sealed partial class PipelineDashboardViewModel : ObservableObject
         var timer = _timer;
         timer.Tick += (_, _) => TickerGuard.Run(timer, TickerName, () =>
         {
+            if (MotionPreferences.IsAmbientMotionSuspended)
+            {
+                return;
+            }
+
             RefreshWorkers();
             RefreshScalarProperties();
         });
         timer.Start();
     }
 
-    /// <summary>Stops the refresh timer; idempotent. Call when the page disappears.</summary>
+    /// <summary>Stops the refresh timer and detaches singleton status subscriptions; idempotent. Call when the page disappears.</summary>
     public void Stop()
     {
         _timer?.Stop();
         _timer = null;
+        UnsubscribeStatus();
+    }
+
+    /// <summary>Stops the refresh timer and releases singleton <see cref="GlobalAppStatusService"/> subscriptions.</summary>
+    public void Dispose() => Stop();
+
+    private void SubscribeStatus()
+    {
+        if (_isSubscribed.Value)
+        {
+            return;
+        }
+
+        _status.PropertyChanged += _statusPropertyChangedHandler;
+        _isSubscribed = PlainBool.True;
+    }
+
+    private void UnsubscribeStatus()
+    {
+        if (!_isSubscribed.Value)
+        {
+            return;
+        }
+
+        _status.PropertyChanged -= _statusPropertyChangedHandler;
+        _isSubscribed = PlainBool.False;
     }
 
     private void RefreshWorkers()
@@ -194,6 +267,7 @@ public sealed partial class PipelineWorkerRow : ObservableObject
     [ObservableProperty]
     private string _elapsedText = string.Empty;
 
+    /// <summary>Projects a mutable <see cref="WorkerTelemetry"/> snapshot into observable row properties.</summary>
     public void Update(WorkerTelemetry telemetry)
     {
         State = telemetry.State;

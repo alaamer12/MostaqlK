@@ -1,7 +1,9 @@
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Maui.Controls;
+using Microsoft.Maui.Controls.Shapes;
 using MostaqlK.Core.Sources;
 using MostaqlK.Services;
+using MostaqlK.Services.Diagnostics;
 using MostaqlK.Types.Brands;
 using MostaqlK.Types.Primitives;
 using MostaqlK.UI.DesignSystem.BrandTokens;
@@ -24,7 +26,9 @@ public sealed class SourceSwitcherPage : ContentPage
     private readonly IBrandTokenProvider? _provider;
     private readonly ISettingsRepository? _settings;
     private readonly GlobalAppStatusService? _status;
+    private bool _isClosing;
 
+    /// <summary>Initializes a new instance of <see cref="SourceSwitcherPage"/>.</summary>
     public SourceSwitcherPage()
     {
         var services = IPlatformApplication.Current?.Services;
@@ -59,7 +63,7 @@ public sealed class SourceSwitcherPage : ContentPage
             VerticalOptions = LayoutOptions.Center,
         };
         var closeTap = new TapGestureRecognizer();
-        closeTap.Tapped += (_, _) => _ = Navigation.PopModalAsync();
+        closeTap.Tapped += (_, _) => _ = CloseAsync();
         closeButton.GestureRecognizers.Add(closeTap);
         SemanticProperties.SetDescription(closeButton, "إغلاق");
 
@@ -128,6 +132,8 @@ public sealed class SourceSwitcherPage : ContentPage
             Text = descriptor.Domain.ToString(),
             FontSize = 12,
             TextColor = ThemeTokens.TextFaint,
+            FlowDirection = FlowDirection.LeftToRight,
+            HorizontalOptions = LayoutOptions.Start,
         };
 
         View? activeBadge = null;
@@ -191,15 +197,60 @@ public sealed class SourceSwitcherPage : ContentPage
         return card;
     }
 
-    private async Task SwitchToAsync(SourceId source)
+    private async Task CloseAsync()
     {
-        // Same-source tap just closes the sheet; otherwise the canonical optimistic morph —
-        // identical to the desktop rail tile path (deferred persistence, instant projection).
-        if (_provider?.CurrentSource != source)
+        if (_isClosing)
         {
-            SourceMorph.ApplyOptimistic(_settings, _status, _provider, source);
+            return;
         }
 
-        await Navigation.PopModalAsync();
+        _isClosing = true;
+        try
+        {
+            if (Navigation.ModalStack.Contains(this))
+            {
+                await Navigation.PopModalAsync();
+            }
+        }
+        catch (Exception ex)
+        {
+            InteractionLogger.Fault(PlainString.From("SourceSwitcherPage.CloseAsync"), ex);
+        }
+        finally
+        {
+            _isClosing = false;
+        }
+    }
+
+    private async Task SwitchToAsync(SourceId source)
+    {
+        if (_isClosing)
+        {
+            return;
+        }
+
+        _isClosing = true;
+        try
+        {
+            // Same-source tap just closes the sheet; otherwise the canonical optimistic morph —
+            // identical to the desktop rail tile path (deferred persistence, instant projection).
+            if (_provider?.CurrentSource != source)
+            {
+                SourceMorph.ApplyOptimistic(_settings, _status, _provider, source);
+            }
+
+            if (Navigation.ModalStack.Contains(this))
+            {
+                await Navigation.PopModalAsync();
+            }
+        }
+        catch (Exception ex)
+        {
+            InteractionLogger.Fault(PlainString.From("SourceSwitcherPage.SwitchToAsync"), ex);
+        }
+        finally
+        {
+            _isClosing = false;
+        }
     }
 }

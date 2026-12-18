@@ -162,17 +162,18 @@ internal static class TopologyBoundaryGate
             !File.Exists(legacyMauiCsproj),
             legacyMauiCsproj);
 
-        // Check 8: packages/MostaqlK.Maui.Shared/MostaqlK.Maui.Shared.csproj exists and never references apps/*.
+        // Check 8: packages/MostaqlK.Maui.Shared/MostaqlK.Maui.Shared.csproj exists and never references apps/* or sources/*.
         string mauiSharedCsproj = RepoPaths.MauiSharedPath(root, "MostaqlK.Maui.Shared.csproj");
         if (File.Exists(mauiSharedCsproj))
         {
             scannedCsproj++;
             (List<string> projRefs, _) = ReadReferences(root, mauiSharedCsproj);
             List<string> mauiSharedViolations = projRefs
-                .Where(r => r.StartsWith("apps/", StringComparison.OrdinalIgnoreCase))
+                .Where(r => r.StartsWith("apps/", StringComparison.OrdinalIgnoreCase)
+                    || r.StartsWith("sources/", StringComparison.OrdinalIgnoreCase))
                 .ToList();
 
-            check("topology: MostaqlK.Maui.Shared exists and never references apps/*",
+            check("topology: MostaqlK.Maui.Shared exists and never references apps/* or sources/*",
                 mauiSharedViolations.Count == 0,
                 string.Join(", ", mauiSharedViolations));
         }

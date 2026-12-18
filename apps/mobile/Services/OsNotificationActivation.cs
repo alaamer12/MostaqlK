@@ -45,6 +45,11 @@ public static class OsNotificationActivation
     {
         ArgumentNullException.ThrowIfNull(projects);
 
+        if (projects.Count == 0)
+        {
+            return PlainString.Empty;
+        }
+
         if (projects.Count == 1)
         {
             var project = projects[0];
@@ -91,17 +96,10 @@ public static class OsNotificationActivation
                 return;
             }
 
-            var services = IPlatformApplication.Current?.Services;
-            if (services is null)
-            {
-                InteractionLogger.Mark(checkpoint, PlainString.From("B"), new { Reason = "no-services" });
-                return;
-            }
-
-            // Decide the target route FIRST, before morphing, so a malformed project payload is
-            // ignored outright — same rule as ToastActivator: a project click whose sourceId is
-            // missing or unparsable is a stale/corrupt payload and must not fall back to the
-            // default source's same-numbered project.
+            // Decide the target route FIRST, before waiting on cold-start readiness, so a malformed
+            // project payload is ignored outright — same rule as ToastActivator: a project click
+            // whose sourceId is missing or unparsable is a stale/corrupt payload and must not fall
+            // back to the default source's same-numbered project.
             var target = AppRoutes.Projects;
             if (args.TryGetValue(AppRoutes.ProjectIdQueryParam, out var projectIdStr)
                 && long.TryParse(projectIdStr, CultureInfo.InvariantCulture, out var rawProjectId)
@@ -117,6 +115,26 @@ public static class OsNotificationActivation
                 target = AppRoutes.ProjectDetails(projectSource, projectId);
             }
 
+            // Cold start: the OS can deliver the tap before DI services or Shell exist (process was
+            // dead). Wait bounded for both rather than dropping the navigation prematurely.
+            for (var attempt = 0; attempt < 50 && (IPlatformApplication.Current?.Services is null || Shell.Current is null); attempt++)
+            {
+                await Task.Delay(250);
+            }
+
+            var services = IPlatformApplication.Current?.Services;
+            if (services is null)
+            {
+                InteractionLogger.Mark(checkpoint, PlainString.From("B"), new { Reason = "no-services" });
+                return;
+            }
+
+            if (Shell.Current is null)
+            {
+                InteractionLogger.Mark(checkpoint, PlainString.From("B"), new { Reason = "shell-never-ready" });
+                return;
+            }
+
             // Morph-first (contract §6): permanently morph to the tapped notification's source
             // before navigating — no-op when already active.
             if (args.TryGetValue(AppRoutes.SourceIdQueryParam, out var morphStr)
@@ -127,19 +145,6 @@ public static class OsNotificationActivation
                     services.GetService<GlobalAppStatusService>(),
                     services.GetService<IBrandTokenProvider>(),
                     morphSource);
-            }
-
-            // Cold start: the OS can deliver the tap before Shell exists (process was dead).
-            // Wait bounded for the first window rather than dropping the navigation.
-            for (var attempt = 0; attempt < 40 && Shell.Current is null; attempt++)
-            {
-                await Task.Delay(250);
-            }
-
-            if (Shell.Current is null)
-            {
-                InteractionLogger.Mark(checkpoint, PlainString.From("B"), new { Reason = "shell-never-ready" });
-                return;
             }
 
             await AppRoutes.NavigateAsync(target);

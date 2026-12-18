@@ -47,6 +47,9 @@ public sealed class AndroidWebViewTokenMint : ITokenMint
     /// </summary>
     public PlainBool IsAvailable => PlainBool.True;
 
+    /// <summary>
+    /// Mints the WAF auth cookie off-screen using the Android system <see cref="WebView"/> and reads it back via <see cref="CookieManager"/>.
+    /// </summary>
     public async Task<AuthToken?> MintAsync(HttpUrl url, CookieName cookieName, NonEmptyString userAgent, CancellationToken cancellationToken)
     {
         if (!IsAvailable.Value)
@@ -63,8 +66,13 @@ public sealed class AndroidWebViewTokenMint : ITokenMint
             {
                 completion.TrySetResult(await MintOnMainThreadAsync(url.Primitive.Value, cookieName.Primitive.Value, userAgent.Value, cancellationToken));
             }
+            catch (OperationCanceledException)
+            {
+                completion.TrySetCanceled(cancellationToken);
+            }
             catch (Exception ex)
             {
+                // swallow-ok: forwarded via completion.TrySetException(ex) to MintAsync
                 completion.TrySetException(ex);
             }
         });
@@ -74,9 +82,13 @@ public sealed class AndroidWebViewTokenMint : ITokenMint
             var token = await completion.Task;
             return string.IsNullOrWhiteSpace(token) ? null : AuthToken.From(PlainString.From(token));
         }
+        catch (OperationCanceledException)
+        {
+            throw;
+        }
         catch (Exception ex)
         {
-            MostaqlK.Services.Diagnostics.InteractionLogger.Mark(PlainString.From("Mostaql.WafMint"), PlainString.From("E"), new { platform = "android", error = ex.GetType().Name });
+            MostaqlK.Services.Diagnostics.InteractionLogger.Fault(PlainString.From("Mostaql.WafMint"), ex, new { platform = "android" });
             return null;
         }
     }
@@ -118,9 +130,10 @@ public sealed class AndroidWebViewTokenMint : ITokenMint
             webView.LoadUrl(url);
 
             var origin = new Uri(url).GetLeftPart(UriPartial.Authority);
-            var deadline = DateTime.UtcNow.AddSeconds(MintBudgetSeconds);
+            var budget = TimeSpan.FromSeconds(MintBudgetSeconds);
+            var startedAt = TimeProvider.System.GetTimestamp();
 
-            while (DateTime.UtcNow < deadline)
+            while (TimeProvider.System.GetElapsedTime(startedAt) < budget)
             {
                 cancellationToken.ThrowIfCancellationRequested();
                 await Task.Delay(PollStepMs, cancellationToken);
@@ -145,24 +158,38 @@ public sealed class AndroidWebViewTokenMint : ITokenMint
         }
         catch (Exception ex)
         {
-            MostaqlK.Services.Diagnostics.InteractionLogger.Mark(PlainString.From("Mostaql.WafMint"), PlainString.From("E"), new { platform = "android", error = ex.GetType().Name });
+            MostaqlK.Services.Diagnostics.InteractionLogger.Fault(PlainString.From("Mostaql.WafMint"), ex, new { platform = "android" });
             return null;
         }
         finally
         {
             if (webView is not null)
             {
-                try
+                var viewToDispose = webView;
+                if (MainThread.IsMainThread)
                 {
-                    webView.StopLoading();
-                    webView.RemoveAllViews();
-                    webView.Dispose();
+                    TeardownWebView(viewToDispose);
                 }
-                catch (Exception ex)
+                else
                 {
-                    MostaqlK.Services.Diagnostics.InteractionLogger.Mark(PlainString.From("Mostaql.WafMint"), PlainString.From("TEARDOWN"), new { error = ex.GetType().Name });
+                    await MainThread.InvokeOnMainThreadAsync(() => TeardownWebView(viewToDispose));
                 }
             }
+        }
+    }
+
+    private static void TeardownWebView(WebView view)
+    {
+        try
+        {
+            view.StopLoading();
+            view.RemoveAllViews();
+            view.Destroy();
+            view.Dispose();
+        }
+        catch (Exception ex)
+        {
+            MostaqlK.Services.Diagnostics.InteractionLogger.Fault(PlainString.From("Mostaql.WafMint.Teardown"), ex, new { platform = "android" });
         }
     }
 

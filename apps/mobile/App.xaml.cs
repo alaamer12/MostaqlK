@@ -47,9 +47,9 @@ public partial class App : Application
             {
                 Sentry.SentrySdk.AddBreadcrumb(isInBackground.Value ? "App backgrounded" : "App foregrounded", "app.lifecycle");
             }
-            catch
+            catch (Exception ex)
             {
-                // telemetry only
+                InteractionLogger.Fault(PlainString.From("MobileApp.Lifecycle.SentryBreadcrumbFault"), ex);
             }
         };
 
@@ -131,7 +131,13 @@ public partial class App : Application
 
         _services.GetRequiredService<SourcePipelineOrchestrator>().StartAll(_pipelineCts.Token);
         InteractionLogger.Mark(PlainString.From("MobileApp.Startup.PipelineStarted"), PlainString.From("A"));
+        OnAfterPipelineStarted();
     }
+
+    /// <summary>
+    /// Platform hook invoked after background source pipelines start (e.g., Android foreground keep-alive).
+    /// </summary>
+    partial void OnAfterPipelineStarted();
 
     /// <summary>
     /// Cancels background pipeline loops and flushes deferred preferences before shutdown.

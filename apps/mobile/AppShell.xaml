@@ -17,22 +17,27 @@
 	<TabBar>
 		<ShellContent Title="المشاريع"
 		              ContentTemplate="{DataTemplate projectViews:MainWindowPage}"
+		              Icon="icon_list_check.png"
 		              Route="MainWindowPage" />
 
 		<ShellContent Title="خط المعالجة"
 		              ContentTemplate="{DataTemplate pipeViews:PipelinePage}"
+		              Icon="icon_gauge_high.png"
 		              Route="PipelinePage" />
 
 		<ShellContent Title="الملف الشخصي"
 		              ContentTemplate="{DataTemplate profileViews:ProfilePage}"
+		              Icon="icon_users.png"
 		              Route="ProfilePage" />
 
 		<ShellContent Title="الإعدادات"
 		              ContentTemplate="{DataTemplate settingsViews:SettingsPanel}"
+		              Icon="icon_gear.png"
 		              Route="SettingsPanel" />
 
 		<ShellContent Title="حول التطبيق"
 		              ContentTemplate="{DataTemplate projectViews:AboutPage}"
+		              Icon="icon_circle_info.png"
 		              Route="AboutPage" />
 	</TabBar>
 

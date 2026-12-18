@@ -28,9 +28,16 @@ public partial class ProjectDetailsMobileLayout : ContentView
 
     private async void OnBackClicked(object? sender, EventArgs e)
     {
-        // FEED BUG HUNT (dev74): temporary.
-        MostaqlK.Services.Diagnostics.FeedTrace.Diag(PlainString.From("FeedDiag.BackToFeed"), PlainString.From("mobileBack"), new { route = MostaqlK.Core.Navigation.AppRoutes.Projects.Primitive.Value });
-        await AppRoutes.NavigateAsync(AppRoutes.Projects);
+        try
+        {
+            // FEED BUG HUNT (dev74): temporary.
+            MostaqlK.Services.Diagnostics.FeedTrace.Diag(PlainString.From("FeedDiag.BackToFeed"), PlainString.From("mobileBack"), new { route = MostaqlK.Core.Navigation.AppRoutes.Projects.Primitive.Value });
+            await AppRoutes.NavigateAsync(AppRoutes.Projects);
+        }
+        catch (Exception ex)
+        {
+            InteractionLogger.Fault(PlainString.From("ProjectDetails.BackClicked"), ex);
+        }
     }
 
     /// <summary>Footer "نسخ رابط المشروع": copies the project's source URL to the clipboard.</summary>
@@ -48,7 +55,7 @@ public partial class ProjectDetailsMobileLayout : ContentView
         }
         catch (Exception ex)
         {
-            InteractionLogger.Mark(PlainString.From("ProjectDetails.CopyLinkFailed"), PlainString.From("E"), new { Url = url, Error = ex.Message });
+            InteractionLogger.Fault(PlainString.From("ProjectDetails.CopyLinkFailed"), ex, new { Url = url });
         }
     }
 
@@ -58,12 +65,19 @@ public partial class ProjectDetailsMobileLayout : ContentView
     /// </summary>
     private async void OnMarkAsReadClicked(object? sender, EventArgs e)
     {
-        if (ViewModel is { } vm)
+        try
         {
-            await vm.MarkAsReadAsync();
-        }
+            if (ViewModel is { } vm)
+            {
+                await vm.MarkAsReadAsync();
+            }
 
-        FeedTrace.Diag(PlainString.From("FeedDiag.BackToFeed"), PlainString.From("markAsReadAndReturn"), new { route = AppRoutes.Projects.Primitive.Value });
-        await AppRoutes.NavigateAsync(AppRoutes.Projects);
+            FeedTrace.Diag(PlainString.From("FeedDiag.BackToFeed"), PlainString.From("markAsReadAndReturn"), new { route = AppRoutes.Projects.Primitive.Value });
+            await AppRoutes.NavigateAsync(AppRoutes.Projects);
+        }
+        catch (Exception ex)
+        {
+            InteractionLogger.Fault(PlainString.From("ProjectDetails.MarkAsReadAndReturn"), ex);
+        }
     }
 }

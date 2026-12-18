@@ -3,6 +3,7 @@
              xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
              xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
              xmlns:components="clr-namespace:MostaqlK.UI.PlatformComponents;assembly=MostaqlK.Maui.Shared"
+             xmlns:converters="clr-namespace:MostaqlK.UI.DesignSystem.Converters;assembly=MostaqlK.Maui.Shared"
              xmlns:design="clr-namespace:MostaqlK.UI.DesignSystem;assembly=MostaqlK.Maui.Shared"
              xmlns:filtermodal="clr-namespace:MostaqlK.UI.PlatformComponents.FilterModal;assembly=MostaqlK.Maui.Shared"
              xmlns:lastscan="clr-namespace:MostaqlK.UI.PlatformComponents.LastScanStatus;assembly=MostaqlK.Maui.Shared"
@@ -12,6 +13,12 @@
              x:DataType="vm:ProjectFeedViewModel"
              BackgroundColor="{DynamicResource Background}"
              FlowDirection="RightToLeft">
+
+	<ContentView.Resources>
+		<ResourceDictionary>
+			<converters:UtcTimestampToDateTimeOffsetConverter x:Key="UtcTimestampToDateTimeOffsetConverter" />
+		</ResourceDictionary>
+	</ContentView.Resources>
 
 	<!--  Mobile Single-Column Feed Container  -->
 	<Grid BackgroundColor="{DynamicResource Background}">
@@ -168,8 +175,8 @@
 						       Text="لا يوجد فحص — هذه المنصة معطّلة"
 						       TextColor="{DynamicResource Warning}" />
 						<lastscan:LastScanStatus FontSize="11"
-						                         IsChecking="{Binding GlobalStatus.IsScanning}"
-						                         LastScanAt="{Binding GlobalStatus.LastScanCompletedAt}"
+						                         IsChecking="{Binding GlobalStatus.IsScanning.Value}"
+						                         LastScanAt="{Binding GlobalStatus.LastScanCompletedAt, Converter={StaticResource UtcTimestampToDateTimeOffsetConverter}}"
 						                         RefreshCommand="{Binding RefreshCommand}"
 						                         ShowRefresh="True"
 						                         TextColor="{DynamicResource TextMuted}"
@@ -234,7 +241,7 @@
 						<Label FontFamily="TajawalBold"
 						       FontSize="11"
 						       Text="{Binding UnreadCountText}"
-						       TextColor="{DynamicResource Brand}"
+						       TextColor="{DynamicResource BrandInk}"
 						       VerticalOptions="Center" />
 					</HorizontalStackLayout>
 
@@ -244,7 +251,7 @@
 					       MinimumHeightRequest="44"
 					       SemanticProperties.Description="تحديد جميع المشاريع كمقروءة"
 					       Text="تحديد الكل كمقروء"
-					       TextColor="{DynamicResource Brand}"
+					       TextColor="{DynamicResource BrandInk}"
 					       VerticalOptions="Center"
 					       VerticalTextAlignment="Center">
 						<Label.GestureRecognizers>

@@ -43,6 +43,9 @@ public sealed class IosWebViewTokenMint : ITokenMint
     /// </summary>
     public PlainBool IsAvailable => PlainBool.True;
 
+    /// <summary>
+    /// Mints the WAF auth cookie off-screen using <see cref="WKWebView"/> and reads it back via <see cref="WKHttpCookieStore"/>.
+    /// </summary>
     public async Task<AuthToken?> MintAsync(HttpUrl url, CookieName cookieName, NonEmptyString userAgent, CancellationToken cancellationToken)
     {
         if (!IsAvailable.Value)
@@ -59,8 +62,13 @@ public sealed class IosWebViewTokenMint : ITokenMint
             {
                 completion.TrySetResult(await MintOnMainThreadAsync(url.Primitive.Value, cookieName.Primitive.Value, userAgent.Value, cancellationToken));
             }
+            catch (OperationCanceledException)
+            {
+                completion.TrySetCanceled(cancellationToken);
+            }
             catch (Exception ex)
             {
+                // swallow-ok: forwarded via completion.TrySetException(ex) to MintAsync
                 completion.TrySetException(ex);
             }
         });
@@ -70,9 +78,13 @@ public sealed class IosWebViewTokenMint : ITokenMint
             var token = await completion.Task;
             return string.IsNullOrWhiteSpace(token) ? null : AuthToken.From(PlainString.From(token));
         }
+        catch (OperationCanceledException)
+        {
+            throw;
+        }
         catch (Exception ex)
         {
-            MostaqlK.Services.Diagnostics.InteractionLogger.Mark(PlainString.From("Mostaql.WafMint"), PlainString.From("E"), new { platform = "ios", error = ex.GetType().Name });
+            MostaqlK.Services.Diagnostics.InteractionLogger.Fault(PlainString.From("Mostaql.WafMint"), ex, new { platform = "ios" });
             return null;
         }
     }
@@ -105,19 +117,20 @@ public sealed class IosWebViewTokenMint : ITokenMint
             var cookieStore = configuration.WebsiteDataStore.HttpCookieStore
                 ?? throw new InvalidOperationException("no http cookie store");
 
-            var deadline = DateTime.UtcNow.AddSeconds(MintBudgetSeconds);
+            var budget = TimeSpan.FromSeconds(MintBudgetSeconds);
+            var startedAt = TimeProvider.System.GetTimestamp();
 
-            while (DateTime.UtcNow < deadline)
+            while (TimeProvider.System.GetElapsedTime(startedAt) < budget)
             {
                 cancellationToken.ThrowIfCancellationRequested();
                 await Task.Delay(PollStepMs, cancellationToken);
 
                 var cookies = await cookieStore.GetAllCookiesAsync();
-                var value = FindCookie(cookies, cookieName);
+                var value = FindCookie(cookies, NonEmptyString.From(PlainString.From(cookieName)));
                 if (value is { } cookie)
                 {
                     MostaqlK.Services.Diagnostics.InteractionLogger.Mark(PlainString.From("Mostaql.WafMint"), PlainString.From("OK"), new { platform = "ios", cookie = cookieName, length = cookie.Length });
-                    return cookie;
+                    return cookie.Value;
                 }
             }
 
@@ -130,23 +143,36 @@ public sealed class IosWebViewTokenMint : ITokenMint
         }
         catch (Exception ex)
         {
-            MostaqlK.Services.Diagnostics.InteractionLogger.Mark(PlainString.From("Mostaql.WafMint"), PlainString.From("E"), new { platform = "ios", error = ex.GetType().Name });
+            MostaqlK.Services.Diagnostics.InteractionLogger.Fault(PlainString.From("Mostaql.WafMint"), ex, new { platform = "ios" });
             return null;
         }
         finally
         {
             if (webView is not null)
             {
-                try
+                var viewToDispose = webView;
+                if (MainThread.IsMainThread)
                 {
-                    webView.StopLoading();
-                    webView.Dispose();
+                    TeardownWebView(viewToDispose);
                 }
-                catch (Exception ex)
+                else
                 {
-                    MostaqlK.Services.Diagnostics.InteractionLogger.Mark(PlainString.From("Mostaql.WafMint"), PlainString.From("TEARDOWN"), new { error = ex.GetType().Name });
+                    await MainThread.InvokeOnMainThreadAsync(() => TeardownWebView(viewToDispose));
                 }
             }
+        }
+    }
+
+    private static void TeardownWebView(WKWebView view)
+    {
+        try
+        {
+            view.StopLoading();
+            view.Dispose();
+        }
+        catch (Exception ex)
+        {
+            MostaqlK.Services.Diagnostics.InteractionLogger.Fault(PlainString.From("Mostaql.WafMint.Teardown"), ex, new { platform = "ios" });
         }
     }
 
@@ -155,7 +181,7 @@ public sealed class IosWebViewTokenMint : ITokenMint
     /// flattened <c>name=value; …</c> header line), so the wanted cookie is picked out by name.
     /// Only the length of the value we return is ever logged.
     /// </summary>
-    internal static string? FindCookie(NSHttpCookie[]? cookies, string cookieName)
+    internal static PlainString? FindCookie(NSHttpCookie[]? cookies, NonEmptyString cookieName)
     {
         if (cookies is null)
         {
@@ -165,7 +191,7 @@ public sealed class IosWebViewTokenMint : ITokenMint
         foreach (var cookie in cookies)
         {
             if (cookie is null
-                || !string.Equals(cookie.Name, cookieName, StringComparison.Ordinal))
+                || !string.Equals(cookie.Name, cookieName.Value, StringComparison.Ordinal))
             {
                 continue;
             }
@@ -173,7 +199,7 @@ public sealed class IosWebViewTokenMint : ITokenMint
             var value = cookie.Value;
             if (!string.IsNullOrEmpty(value))
             {
-                return value;
+                return PlainString.From(value);
             }
         }
 

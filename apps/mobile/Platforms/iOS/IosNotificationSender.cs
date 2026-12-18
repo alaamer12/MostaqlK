@@ -8,25 +8,25 @@ using MostaqlK.Models;
 using MostaqlK.Services;
 using MostaqlK.Services.Diagnostics;
 using MostaqlK.Types.Primitives;
-using UIKit;
 
 namespace MostaqlK.Platforms.iOS;
 
 /// <summary>
 /// iOS half of <see cref="INotificationSender"/>: delivers local notifications through
-/// <see cref="UNUserNotificationCenter"/>. Authorization is requested lazily on first send
-/// (alert + sound; the app never badges the icon, so badge authorization is not requested).
-/// The activation payload rides in <c>UNNotificationContent.UserInfo[OsNotificationActivation.ArgsKey]</c>;
-/// the tap is routed by the <see cref="UNUserNotificationCenterDelegate"/> installed in
-/// <c>AppDelegate</c> into <see cref="OsNotificationActivation.HandleAsync"/>.
+/// <see cref="UNUserNotificationCenter"/>. Authorization is checked via
+/// <see cref="UNUserNotificationCenter.GetNotificationSettingsAsync"/> and requested from the
+/// foreground via <see cref="EnsureAuthorizationAsync"/> (alert + sound; the app never badges the
+/// icon, so badge authorization is not requested). The activation payload rides in
+/// <c>UNNotificationContent.UserInfo[OsNotificationActivation.ArgsKey]</c>; the tap is routed by
+/// the <see cref="UNUserNotificationCenterDelegate"/> installed in <c>AppDelegate</c> into
+/// <see cref="OsNotificationActivation.HandleAsync"/>.
 /// <para>
-/// Delivery gating mirrors the Android sender with one iOS-specific substitution:
-/// <see cref="AppLifecycleService.IsInBackground"/> is never set on iOS (the lifecycle wiring is
-/// owned elsewhere), so foreground suppression uses <see cref="UIApplication.ApplicationState"/>
-/// directly — the same "the user is already looking at the app" semantics — plus
-/// <see cref="AppLifecycleService.IsReadyToNotify"/> for the startup-readiness window. The
-/// delegate's <c>WillPresentNotification</c> additionally suppresses the banner if a notification
-/// still arrives while the app is active.
+/// Delivery gating mirrors the Android sender exactly: nothing is posted while
+/// <see cref="AppLifecycleService.IsInBackground"/> is false or before
+/// <see cref="AppLifecycleService.IsReadyToNotify"/> is true — the in-app badge and flyout
+/// history already cover the foreground window without touching UIKit from a background thread.
+/// The delegate's <c>WillPresentNotification</c> additionally suppresses the banner if a
+/// notification still arrives while active.
 /// </para>
 /// </summary>
 public sealed class IosNotificationSender : INotificationSender
@@ -34,6 +34,7 @@ public sealed class IosNotificationSender : INotificationSender
     private const double ImmediateTriggerSeconds = 0.25;
 
     private readonly AppLifecycleService _appLifecycleService;
+    private readonly Lock _authGate = new();
     private Task<bool>? _authorizationTask;
     private int _nextId = 1000;
 
@@ -42,10 +43,58 @@ public sealed class IosNotificationSender : INotificationSender
         _appLifecycleService = appLifecycleService;
     }
 
+    /// <summary>
+    /// Checks notification authorization status and, if undetermined while in the foreground,
+    /// prompts the user for alert and sound permission. Denied results are not cached permanently
+    /// so changes made in iOS Settings take effect on the next check.
+    /// </summary>
+    public async Task<bool> EnsureAuthorizationAsync(CancellationToken cancellationToken = default)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+
+        var settings = await UNUserNotificationCenter.Current.GetNotificationSettingsAsync()
+            .WaitAsync(cancellationToken)
+            .ConfigureAwait(false);
+
+        if (settings.AuthorizationStatus is UNAuthorizationStatus.Authorized
+            or UNAuthorizationStatus.Provisional
+            or UNAuthorizationStatus.Ephemeral)
+        {
+            return true;
+        }
+
+        if (settings.AuthorizationStatus == UNAuthorizationStatus.Denied)
+        {
+            return false;
+        }
+
+        if (_appLifecycleService.IsInBackground.Value)
+        {
+            return false;
+        }
+
+        Task<bool> requestTask;
+        lock (_authGate)
+        {
+            if (_authorizationTask is { IsCompletedSuccessfully: true, Result: false }
+                or { IsFaulted: true }
+                or { IsCanceled: true })
+            {
+                _authorizationTask = null;
+            }
+
+            _authorizationTask ??= RequestAuthorizationAsync();
+            requestTask = _authorizationTask;
+        }
+
+        return await requestTask.WaitAsync(cancellationToken).ConfigureAwait(false);
+    }
+
     [ErrorOutcome(ErrorOutcome.Handled, Label = "Toast delivery failure surfaced as Result<PlainBool>.Err")]
     public async Task<Result<PlainBool>> SendAsync(IReadOnlyList<ProjectSummary> projects, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(projects);
+        cancellationToken.ThrowIfCancellationRequested();
 
         if (projects.Count == 0)
         {
@@ -56,19 +105,20 @@ public sealed class IosNotificationSender : INotificationSender
         try
         {
             var isReady = _appLifecycleService.IsReadyToNotify;
-            if (!isReady.Value)
+            var isInBackground = _appLifecycleService.IsInBackground;
+            if (!isReady.Value || !isInBackground.Value)
             {
-                InteractionLogger.Mark(checkpoint, PlainString.From("C"), new { Reason = "skip-not-ready", IsReady = isReady, Count = projects.Count });
+                InteractionLogger.Mark(checkpoint, PlainString.From("C"), new
+                {
+                    Reason = "skip-not-in-background-or-not-ready",
+                    IsReady = isReady,
+                    IsInBackground = isInBackground,
+                    Count = projects.Count
+                });
                 return Result<PlainBool>.Ok(PlainBool.True);
             }
 
-            if (UIApplication.SharedApplication.ApplicationState == UIApplicationState.Active)
-            {
-                InteractionLogger.Mark(checkpoint, PlainString.From("C"), new { Reason = "skip-app-active", Count = projects.Count });
-                return Result<PlainBool>.Ok(PlainBool.True);
-            }
-
-            var authorized = await EnsureAuthorizationAsync().ConfigureAwait(false);
+            var authorized = await EnsureAuthorizationAsync(cancellationToken).ConfigureAwait(false);
             if (!authorized)
             {
                 InteractionLogger.Mark(checkpoint, PlainString.From("B"), new { Reason = "permission-not-granted", Count = projects.Count });
@@ -86,6 +136,10 @@ public sealed class IosNotificationSender : INotificationSender
             InteractionLogger.Mark(checkpoint, PlainString.From("A"), new { Count = projects.Count });
             return Result<PlainBool>.Ok(PlainBool.True);
         }
+        catch (OperationCanceledException)
+        {
+            throw;
+        }
         catch (Exception ex)
         {
             InteractionLogger.Fault(checkpoint, ex, new { Count = projects.Count });
@@ -98,9 +152,6 @@ public sealed class IosNotificationSender : INotificationSender
         var description = TextTruncator.Truncate(project.Description, PositiveInt.From(PlainInt.From(200))).Value;
         return (project.Title.ToString(), description);
     }
-
-    private Task<bool> EnsureAuthorizationAsync() =>
-        _authorizationTask ??= RequestAuthorizationAsync();
 
     private static Task<bool> RequestAuthorizationAsync()
     {

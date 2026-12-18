@@ -45,6 +45,9 @@ public sealed class TokenBucketRateLimiter
     public static readonly TimeSpan SafeModeMinimumSpacing = TimeSpan.FromSeconds(1);
 
     private readonly Lock _gate = new();
+    private PositiveInt _capacity;
+    private PositiveDouble _refillPerSecond;
+    private TimeSpan _minimumSpacing = SafeModeMinimumSpacing;
     private double _tokens;
     private DateTimeOffset _lastRefill;
     private DateTimeOffset _lastGrant = DateTimeOffset.MinValue;
@@ -53,13 +56,45 @@ public sealed class TokenBucketRateLimiter
     /// Bucket size. Settable at runtime (see <c>SettingsViewModel</c>) so the configured
     /// requests-per-minute can be applied to the running limiter without an app restart.
     /// </summary>
-    public PositiveInt Capacity { get; set; }
+    public PositiveInt Capacity
+    {
+        get
+        {
+            lock (_gate)
+            {
+                return _capacity;
+            }
+        }
+        set
+        {
+            lock (_gate)
+            {
+                _capacity = value;
+            }
+        }
+    }
 
     /// <summary>
     /// Tokens added per second. Settable at runtime for the same live-reconfiguration reason
     /// as <see cref="Capacity"/>.
     /// </summary>
-    public PositiveDouble RefillPerSecond { get; set; }
+    public PositiveDouble RefillPerSecond
+    {
+        get
+        {
+            lock (_gate)
+            {
+                return _refillPerSecond;
+            }
+        }
+        set
+        {
+            lock (_gate)
+            {
+                _refillPerSecond = value;
+            }
+        }
+    }
 
     /// <summary>
     /// Current token count, refilled lazily on read (same refill-on-acquire pattern as
@@ -83,7 +118,23 @@ public sealed class TokenBucketRateLimiter
     /// Minimum spacing enforced between two granted tokens, so several workers releasing at once
     /// cannot fire simultaneous connections even while the bucket still holds tokens.
     /// </summary>
-    public TimeSpan MinimumSpacing { get; set; } = SafeModeMinimumSpacing;
+    public TimeSpan MinimumSpacing
+    {
+        get
+        {
+            lock (_gate)
+            {
+                return _minimumSpacing;
+            }
+        }
+        set
+        {
+            lock (_gate)
+            {
+                _minimumSpacing = value;
+            }
+        }
+    }
 
     /// <summary>
     /// Whether the documented safe pacing is in force (the <c>safe requests</c> setting). When
@@ -128,18 +179,18 @@ public sealed class TokenBucketRateLimiter
 
         if (safeRequests.Value)
         {
-            Capacity = rpm;
-            RefillPerSecond = PositiveDouble.From(PlainDouble.From(rpm.Value / 60.0));
-            MinimumSpacing = SafeModeMinimumSpacing;
+            _capacity = rpm;
+            _refillPerSecond = PositiveDouble.From(PlainDouble.From(rpm.Value / 60.0));
+            _minimumSpacing = SafeModeMinimumSpacing;
         }
         else
         {
-            Capacity = rpm;
-            RefillPerSecond = PositiveDouble.From(PlainDouble.From(rpm.Value / 60.0 * FastModeRefillMultiplier.Value));
-            MinimumSpacing = TimeSpan.Zero;
+            _capacity = rpm;
+            _refillPerSecond = PositiveDouble.From(PlainDouble.From(rpm.Value / 60.0 * FastModeRefillMultiplier.Value));
+            _minimumSpacing = TimeSpan.Zero;
         }
 
-        _tokens = fillBucket ? Capacity.Value : Math.Min(_tokens, Capacity.Value);
+        _tokens = fillBucket ? _capacity.Value : Math.Min(_tokens, _capacity.Value);
     }
 
     /// <summary>
@@ -162,9 +213,9 @@ public sealed class TokenBucketRateLimiter
                 var now = DateTimeOffset.UtcNow;
                 var sinceLastGrant = now - _lastGrant;
 
-                if (sinceLastGrant < MinimumSpacing)
+                if (sinceLastGrant < _minimumSpacing)
                 {
-                    waitTime = MinimumSpacing - sinceLastGrant;
+                    waitTime = _minimumSpacing - sinceLastGrant;
                 }
                 else if (_tokens >= 1.0)
                 {
@@ -175,7 +226,7 @@ public sealed class TokenBucketRateLimiter
                 else
                 {
                     var missing = 1.0 - _tokens;
-                    var refillRate = Math.Max(0.001, RefillPerSecond.Value);
+                    var refillRate = Math.Max(0.001, _refillPerSecond.Value);
                     var seconds = missing / refillRate;
                     if (double.IsNaN(seconds) || double.IsInfinity(seconds) || seconds > 3600)
                     {
@@ -204,7 +255,7 @@ public sealed class TokenBucketRateLimiter
             return;
         }
 
-        _tokens = Math.Min(Capacity.Value, _tokens + (elapsedSeconds * RefillPerSecond.Value));
+        _tokens = Math.Min(_capacity.Value, _tokens + (elapsedSeconds * _refillPerSecond.Value));
         _lastRefill = now;
     }
 }

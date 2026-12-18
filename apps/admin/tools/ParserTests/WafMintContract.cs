@@ -103,10 +103,17 @@ internal static class WafMintContract
                 mintText.Contains("Settings.UserAgent = userAgent", StringComparison.Ordinal));
         }
 
-        // 4. No minted value may reach a log. Payloads may report a length, a count, or an error type.
+        // 4. No minted value may reach a log across ANY platform mint (Windows, Android, iOS) or
+        //    provider. Payloads may report a length, a count, or an error type.
+        var androidMintFile = RepoPaths.MobilePath(root, "Platforms", "Android", "AndroidWebViewTokenMint.cs");
+        var iosMintFile = RepoPaths.MobilePath(root, "Platforms", "iOS", "IosWebViewTokenMint.cs");
+
+        check("the mint exists on Android and iOS platforms",
+            File.Exists(androidMintFile) && File.Exists(iosMintFile));
+
         var payloadSites = 0;
         var leaks = new List<string>();
-        foreach (var file in new[] { mintFile, providerFile }.Where(File.Exists))
+        foreach (var file in new[] { mintFile, androidMintFile, iosMintFile, providerFile }.Where(File.Exists))
         {
             var text = File.ReadAllText(file);
             foreach (var payload in LoggingPayloads(text))
@@ -122,9 +129,25 @@ internal static class WafMintContract
             }
         }
 
-        check("no mint log payload can carry a token value",
-            leaks.Count == 0 && payloadSites >= 3,
+        check("no mint log payload across Windows/Android/iOS/provider can carry a token value",
+            leaks.Count == 0 && payloadSites >= 8,
             $"payloads={payloadSites} leaks=[{string.Join(" | ", leaks)}]");
+
+        if (File.Exists(iosMintFile))
+        {
+            var iosMintText = File.ReadAllText(iosMintFile);
+            check("the iOS mint tears WKWebView down in a finally and propagates cancellation",
+                iosMintText.Contains("finally", StringComparison.Ordinal)
+                && iosMintText.Contains("StopLoading()", StringComparison.Ordinal)
+                && iosMintText.Contains("catch (OperationCanceledException)", StringComparison.Ordinal));
+        }
+
+        if (File.Exists(androidMintFile))
+        {
+            var androidMintText = File.ReadAllText(androidMintFile);
+            check("the Android mint propagates cancellation cleanly",
+                androidMintText.Contains("catch (OperationCanceledException)", StringComparison.Ordinal));
+        }
 
         // The engine is opened for one mint and closed after it, so no browser process outlives the
         // token. Losing this line turns a rare bootstrap into a permanent background process.

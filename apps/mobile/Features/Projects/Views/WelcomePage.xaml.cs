@@ -23,6 +23,8 @@ public partial class WelcomePage : ContentPage
 
     private const string DotAnimationName = "OnboardingDotTransition";
     private const string SpinnerAnimationName = "OnboardingSpinnerRotate";
+    private static readonly NonEmptyString SpinnerTickerName = NonEmptyString.From(PlainString.From("WelcomePage.OnboardingSpinner"));
+    private static readonly NonEmptyString DotTickerName = NonEmptyString.From(PlainString.From("WelcomePage.OnboardingDot"));
 
     private readonly OnboardingStateService _stateService;
     private bool _syncingPlatformSwitch;
@@ -40,18 +42,40 @@ public partial class WelcomePage : ContentPage
         BindingContext = viewModel;
         FlowDirection = FlowDirection.RightToLeft;
 
+        UpdateStepDots(viewModel.CurrentStep, animate: false);
+    }
+
+    protected override void OnAppearing()
+    {
+        base.OnAppearing();
+
         // The choreography (exit outgoing content, mutate CurrentStep, enter incoming content) is
         // driven by the view-model so the property change and the animation stay in the right
-        // order; the view only supplies how each phase actually animates.
-        viewModel.BeginExitAnimation = AnimateStepExit;
-        viewModel.BeginEnterAnimation = AnimateStepEnter;
+        // order; the view only supplies how each phase actually animates. Re-attaching here ensures
+        // temporary system sheets/dialogs triggering OnDisappearing never leave onboarding locked.
+        ViewModel.BeginExitAnimation = AnimateStepExit;
+        ViewModel.BeginEnterAnimation = AnimateStepEnter;
 
-        viewModel.PropertyChanged += OnViewModelPropertyChanged;
+        ViewModel.PropertyChanged -= OnViewModelPropertyChanged;
+        ViewModel.PropertyChanged += OnViewModelPropertyChanged;
         // Card/chip colors resolve from the descriptor brand sets and the token table in code, so a
         // live theme flip must repaint them too — the same hook the rail tiles listen on.
+        MostaqlK.UI.DesignSystem.Tokens.ThemeTokens.TokensChanged -= OnTokensChanged;
         MostaqlK.UI.DesignSystem.Tokens.ThemeTokens.TokensChanged += OnTokensChanged;
+        _stateService.Completed -= OnOnboardingCompleted;
         _stateService.Completed += OnOnboardingCompleted;
-        UpdateStepDots(viewModel.CurrentStep, animate: false);
+
+        UpdateStepDots(ViewModel.CurrentStep, animate: false);
+    }
+
+    protected override bool OnBackButtonPressed()
+    {
+        if (!_stateService.IsCompleted.Value)
+        {
+            return true;
+        }
+
+        return base.OnBackButtonPressed();
     }
 
     private void OnTokensChanged() => ViewModel.RefreshPlatformColors();
@@ -96,17 +120,17 @@ public partial class WelcomePage : ContentPage
         ViewModel.BeginEnterAnimation = null;
         foreach (var element in AnimatedStepElements)
         {
-            element.AbortAnimation("TranslateToAsync");
-            element.AbortAnimation("FadeToAsync");
+            element.AbortAnimation("TranslateTo");
+            element.AbortAnimation("FadeTo");
         }
         NextSpinnerIcon.AbortAnimation(SpinnerAnimationName);
-        NextSpinnerIcon.AbortAnimation("ScaleToAsync");
-        NextSpinnerIcon.AbortAnimation("FadeToAsync");
-        NextChevronIcon.AbortAnimation("ScaleToAsync");
-        NextChevronIcon.AbortAnimation("FadeToAsync");
-        NextCheckIcon.AbortAnimation("ScaleToAsync");
-        NextCheckIcon.AbortAnimation("RotateToAsync");
-        NextCheckIcon.AbortAnimation("FadeToAsync");
+        NextSpinnerIcon.AbortAnimation("ScaleTo");
+        NextSpinnerIcon.AbortAnimation("FadeTo");
+        NextChevronIcon.AbortAnimation("ScaleTo");
+        NextChevronIcon.AbortAnimation("FadeTo");
+        NextCheckIcon.AbortAnimation("ScaleTo");
+        NextCheckIcon.AbortAnimation("RotateTo");
+        NextCheckIcon.AbortAnimation("FadeTo");
 
         var dots = new[] { StepDot0, StepDot1, StepDot2, StepDot3, StepDot4, StepDot5 };
         foreach (var dot in dots)
@@ -239,9 +263,14 @@ public partial class WelcomePage : ContentPage
                 activeActionIcon.ScaleToAsync(0.4, 180, Easing.CubicIn),
                 activeActionIcon.FadeToAsync(0, 180, Easing.CubicIn));
 
-            var animation = new Animation(v => NextSpinnerIcon.Rotation = v, 0, 360);
+            var animation = new Animation(
+                v => TickerGuard.Run(null, SpinnerTickerName, () => NextSpinnerIcon.Rotation = v),
+                0,
+                360);
             animation.Commit(NextSpinnerIcon, SpinnerAnimationName, 16, 600, Easing.Linear,
-                repeat: () => NextSpinnerIcon.IsVisible);
+                repeat: () => NextSpinnerIcon.IsVisible
+                    && !MotionPreferences.IsReducedMotionRequested
+                    && !TickerGuard.ShouldStop(SpinnerTickerName).Value);
         }
         else
         {
@@ -340,15 +369,18 @@ public partial class WelcomePage : ContentPage
         var startWidth = dot.WidthRequest;
         var startColor = dot.Color ?? targetColor;
 
-        var animation = new Animation(v =>
-        {
-            dot.WidthRequest = startWidth + (targetWidth - startWidth) * v;
-            dot.Color = Color.FromRgba(
-                startColor.Red + (targetColor.Red - startColor.Red) * v,
-                startColor.Green + (targetColor.Green - startColor.Green) * v,
-                startColor.Blue + (targetColor.Blue - startColor.Blue) * v,
-                startColor.Alpha + (targetColor.Alpha - startColor.Alpha) * v);
-        }, 0, 1);
+        var animation = new Animation(
+            v => TickerGuard.Run(null, DotTickerName, () =>
+            {
+                dot.WidthRequest = startWidth + (targetWidth - startWidth) * v;
+                dot.Color = Color.FromRgba(
+                    startColor.Red + (targetColor.Red - startColor.Red) * v,
+                    startColor.Green + (targetColor.Green - startColor.Green) * v,
+                    startColor.Blue + (targetColor.Blue - startColor.Blue) * v,
+                    startColor.Alpha + (targetColor.Alpha - startColor.Alpha) * v);
+            }),
+            0,
+            1);
         animation.Commit(dot, DotAnimationName, 16, 220, Easing.CubicOut);
     }
 }

@@ -220,12 +220,12 @@ if ($Quick -or $SkipFormat) {
     # The web solution gets the same whitespace+style pair - never the `dotnet format` metaverb,
     # whose analyzer-fix pass conflicts with the warnings-only analyzer baseline (see .globalconfig).
     if ($FormatChanged) {
-        $changed = @(
+        $allChanged = @(
             (git diff --name-only --diff-filter=d HEAD 2>$null) +
-            (git ls-files --others --exclude-standard -- "*.cs" 2>$null) |
-            Where-Object { $_ -like "*.cs" } |
+            (git ls-files --others --exclude-standard 2>$null) |
             Select-Object -Unique
         )
+        $changed = @($allChanged | Where-Object { $_ -like "*.cs" })
         $mauiSharedChanged = @($changed | Where-Object { $_ -match '^packages/MostaqlK\.Maui\.Shared/' })
         if ($mauiSharedChanged.Count -eq 0) {
             [void]$script:results.Add([pscustomobject]@{ Step = "format maui-shared (changed files)"; Passed = $true; Seconds = 0 })
@@ -278,7 +278,7 @@ if ($Quick -or $SkipFormat) {
                 & dotnet @formatArgs 2>$null
             }
         }
-        $xamlChanged = @($changed | Where-Object { $_ -match '^(packages/MostaqlK\.Maui\.Shared|apps/desktop|apps/mobile)/.*\.xaml$' })
+        $xamlChanged = @($allChanged | Where-Object { $_ -match '^(packages/MostaqlK\.Maui\.Shared|apps/desktop|apps/mobile)/.*\.xaml$' })
         if ($xamlChanged.Count -eq 0) {
             [void]$script:results.Add([pscustomobject]@{ Step = "format xaml (changed files)"; Passed = $true; Seconds = 0 })
         } else {

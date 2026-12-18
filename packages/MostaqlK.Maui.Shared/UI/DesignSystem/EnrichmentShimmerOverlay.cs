@@ -59,6 +59,7 @@ public class EnrichmentShimmerOverlay : ContentView
 
     /// <summary>All currently-active overlays still attached to the visual tree, ticked by <see cref="_sharedTicker"/>.</summary>
     private static readonly List<EnrichmentShimmerOverlay> ActiveOverlays = [];
+    private static readonly Lock ActiveOverlaysLock = new();
     private static IDispatcherTimer? _sharedTicker;
     private static long _tickStartTicks;
 
@@ -128,7 +129,7 @@ public class EnrichmentShimmerOverlay : ContentView
 
         _isTicking = true;
         _passStartMs = CurrentTicker.ElapsedMs;
-        lock (ActiveOverlays)
+        lock (ActiveOverlaysLock)
         {
             ActiveOverlays.Add(this);
         }
@@ -144,9 +145,16 @@ public class EnrichmentShimmerOverlay : ContentView
         }
 
         _isTicking = false;
-        lock (ActiveOverlays)
+        bool shouldStopTicker;
+        lock (ActiveOverlaysLock)
         {
             ActiveOverlays.Remove(this);
+            shouldStopTicker = ActiveOverlays.Count == 0;
+        }
+
+        if (shouldStopTicker)
+        {
+            _sharedTicker?.Stop();
         }
     }
 
@@ -200,7 +208,17 @@ public class EnrichmentShimmerOverlay : ContentView
 
     private static void EnsureSharedTickerRunning()
     {
-        if (_sharedTicker is not null || Application.Current?.Dispatcher is not { } dispatcher)
+        if (_sharedTicker is { } existing)
+        {
+            if (!existing.IsRunning)
+            {
+                existing.Start();
+            }
+
+            return;
+        }
+
+        if (Application.Current?.Dispatcher is not { } dispatcher)
         {
             return;
         }
@@ -212,10 +230,11 @@ public class EnrichmentShimmerOverlay : ContentView
         {
             var nowMs = (double)(Environment.TickCount64 - _tickStartTicks);
             EnrichmentShimmerOverlay[] snapshot;
-            lock (ActiveOverlays)
+            lock (ActiveOverlaysLock)
             {
                 if (ActiveOverlays.Count == 0)
                 {
+                    _sharedTicker?.Stop();
                     return;
                 }
 

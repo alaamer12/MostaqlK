@@ -63,8 +63,8 @@ internal static partial class FeatureFlagGate
             .Select(p => (p.Name, (FeatureFlagKey)p.GetValue(null)!))
             .ToList();
 
-        check("feature-flags: FeatureFlags declares at least 2 flag constants",
-            constants.Count >= 2,
+        check("feature-flags: FeatureFlags declares at least 3 flag constants",
+            constants.Count >= 3,
             $"count={constants.Count}");
 
         List<string> missingDefaults = constants

@@ -16,6 +16,5 @@ namespace MostaqlK.UI.DesignSystem;
 public static partial class ConfirmationBox
 {
     private static object? MobileTryGetActiveNativeWindow()
-        => Application.Current?.MainPage
-           ?? Application.Current?.Windows.FirstOrDefault()?.Page;
+        => Application.Current?.Windows.FirstOrDefault()?.Page;
 }

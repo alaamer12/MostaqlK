@@ -70,7 +70,7 @@ public partial class NewRibbonBadge : Grid
             Text = "جديد",
             FontFamily = "TajawalBold",
             FontSize = 11,
-            TextColor = Colors.White,
+            TextColor = BrandTokens.BrandPalette.OnBrand,
             HorizontalOptions = LayoutOptions.Center,
             VerticalOptions = LayoutOptions.Center,
             // Counter-rotate the glyphs back to upright-ish reading regardless of the outer
@@ -159,6 +159,7 @@ public partial class NewRibbonBadge : Grid
         // On Windows this Color write is what the chrome brush samples its base ink from — the
         // appended BoxViewHandler mapping re-paints the (re-colored) gradient in the same pass.
         _background.Color = BrandTokens.BrandPalette.Brand;
+        _label.TextColor = BrandTokens.BrandPalette.OnBrand;
     }
 
     /// <summary>

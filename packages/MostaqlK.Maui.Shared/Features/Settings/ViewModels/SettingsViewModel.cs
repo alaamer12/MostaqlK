@@ -295,6 +295,11 @@ public sealed partial class SettingsViewModel : ObservableObject
     partial void OnHasSessionCookieChanged(bool value)
     {
         NotifyCookieLinkCommands();
+        if (_isLoading.Value)
+        {
+            return;
+        }
+
         // The composite's status tone (green when a session exists) is part of its descriptor copy,
         // so the row is rebuilt with it.
         ComposeGroups();
@@ -395,19 +400,24 @@ public sealed partial class SettingsViewModel : ObservableObject
         return d?.DefaultLiteral?.Value ?? fallback;
     }
 
-    private void ComposeGroups()
+    private void RefreshComposedCatalog()
     {
         var descriptor = ActiveDescriptor;
-        if (descriptor is null)
+        _composed = descriptor is null
+            ? new ComposedSettings([], [])
+            : SettingsCatalog.Compose(descriptor, _contributions.SettingsContribsFor(_source));
+    }
+
+    private void ComposeGroups()
+    {
+        RefreshComposedCatalog();
+        if (ActiveDescriptor is null)
         {
-            _composed = new ComposedSettings([], []);
             Groups = [];
             _rowsByKey.Clear();
             OnPropertyChanged(nameof(Groups));
             return;
         }
-
-        _composed = SettingsCatalog.Compose(descriptor, _contributions.SettingsContribsFor(_source));
 
         _rowsByKey.Clear();
         Groups = _composed.Descriptors
@@ -545,8 +555,15 @@ public sealed partial class SettingsViewModel : ObservableObject
 
         if (result.Applied.Value)
         {
-            _services.GetRequiredService<MostaqlK.Services.Pipeline.SourcePipelineOrchestrator>()
-                .SetPlatformEnabled(source, enabled);
+            if (_authorityBus is not null)
+            {
+                _authorityBus.Publish(new SourceEnablementChanged(source, enabled));
+            }
+            else
+            {
+                _services.GetService<MostaqlK.Services.Pipeline.SourcePipelineOrchestrator>()
+                    ?.SetPlatformEnabled(source, enabled);
+            }
         }
 
         MainThread.BeginInvokeOnMainThread(ComposeGroups);
@@ -742,11 +759,14 @@ public sealed partial class SettingsViewModel : ObservableObject
         _openArchiveCommand = new CommunityToolkit.Mvvm.Input.AsyncRelayCommand(
             () => AppRoutes.NavigateAsync(AppRoutes.Projects));
 
-        // Composed before the values are read: the catalog is where defaults and bounds live, so
-        // LoadFromPreferences takes its fallbacks from it (settings plugin step 4).
-        ComposeGroups();
+        // Refresh the composed catalog first so LoadFromPreferences reads the active source's
+        // defaults and scopes, then compose the UI rows once all loaded values are in place.
+        RefreshComposedCatalog();
         LoadFromPreferences();
+        _isLoading = PlainBool.True;
         RefreshCookieStatus();
+        _isLoading = PlainBool.False;
+        ComposeGroups();
 
         // Guarded the same way LoadFromPreferences guards its own initial reads: setting
         // RememberCloseBehavior here must not itself trigger OnRememberCloseBehaviorChanged
@@ -772,11 +792,14 @@ public sealed partial class SettingsViewModel : ObservableObject
     /// </summary>
     public void RefreshForActiveSource()
     {
-        // Composed before the values are read: the catalog is where defaults and bounds live, so
-        // LoadFromPreferences takes its fallbacks from it (settings plugin step 4).
-        ComposeGroups();
+        // Refresh the composed catalog before reading preferences so LoadFromPreferences uses the
+        // new source's defaults/scopes, then rebuild Groups so every SettingsRow binds fresh values.
+        RefreshComposedCatalog();
         LoadFromPreferences();
+        _isLoading = PlainBool.True;
         RefreshCookieStatus();
+        _isLoading = PlainBool.False;
+        ComposeGroups();
 
         foreach (var name in new[]
                  {
@@ -797,6 +820,15 @@ public sealed partial class SettingsViewModel : ObservableObject
                      nameof(SniperScoringCapability),
                      nameof(CatalogServicesCapability),
                      nameof(CatalogServicesCoverage),
+                     nameof(QueryParamsHelperText),
+                     nameof(CookieSectionTitle),
+                     nameof(SessionKeyPlaceholder),
+                     nameof(CookiePastePlaceholder),
+                     nameof(ShowDevelopmentCookieNote),
+                     nameof(SafeRequestsHintText),
+                     nameof(HasSessionCookie),
+                     nameof(SessionCookieStatusText),
+                     nameof(ArchiveCountText),
                  })
         {
             OnPropertyChanged(name);
@@ -1018,8 +1050,9 @@ public sealed partial class SettingsViewModel : ObservableObject
             ClearValidationError();
             RefreshCookieStatus();
         }
-        catch (Exception)
+        catch (Exception ex)
         {
+            InteractionLogger.Fault(PlainString.From("SettingsViewModel.SaveSessionCookieAsync"), ex);
             IsCookieBusy = false;
             IsCookieError = true;
             SetValidationError("تعذّر حفظ الكوكي.");
@@ -1360,18 +1393,24 @@ public sealed partial class SettingsViewModel : ObservableObject
         _authorityBus?.Publish(new NotificationPolicyChanged(_source, PlainBool.From(!value)));
     }
 
+    private ActivePipeline? CurrentActivePipeline => _services.GetService<ActivePipeline>();
+
     private void ApplyPollSettings()
     {
+        var pipeline = CurrentActivePipeline;
+        var pollService = pipeline?.Poll ?? _pollService;
+        var rateLimiter = pipeline?.Limiter ?? _rateLimiter;
+
         // The row stores the shared number; the site decides how fast it may actually be polled
         // (same clamp as StartAll, so saving a setting cannot bypass a platform's floor).
-        _pollService.PollIntervalSeconds = ActiveDescriptor is { } activeDescriptor
+        pollService.PollIntervalSeconds = ActiveDescriptor is { } activeDescriptor
             ? activeDescriptor.ClampPollInterval(MostaqlK.Types.Brands.PollIntervalSeconds.From(PlainInt.From(PollIntervalSeconds)))
             : MostaqlK.Types.Brands.PollIntervalSeconds.From(PlainInt.From(Math.Max(1, PollIntervalSeconds)));
-        _pollService.QueryParams = QueryString.From(PlainString.From(QueryParams));
+        pollService.QueryParams = QueryString.From(PlainString.From(QueryParams));
 
         // The limiter derives capacity, refill and spacing from these two values itself, so the
         // numbers can no longer drift apart from the configured budget.
-        _rateLimiter.Reconfigure(
+        rateLimiter.Reconfigure(
             RateLimitRpm.From(PlainInt.From(Math.Max(1, RequestsPerMinute))),
             PlainBool.From(SafeRequests));
     }
@@ -1393,12 +1432,14 @@ public sealed partial class SettingsViewModel : ObservableObject
 
     private void ApplyWorkerSettings()
     {
-        _workerPool.Reconfigure(PositiveInt.From(PlainInt.From(Math.Max(1, MaxConcurrentDetailFetches))));
+        (CurrentActivePipeline?.Pool ?? _workerPool)
+            .Reconfigure(PositiveInt.From(PlainInt.From(Math.Max(1, MaxConcurrentDetailFetches))));
     }
 
     private void ApplyAssetSettings()
     {
-        _enrichmentService.DownloadAssets = PlainBool.From(IncludeAssets);
+        (CurrentActivePipeline?.Enrichment ?? _enrichmentService)
+            .DownloadAssets = PlainBool.From(IncludeAssets);
     }
 
     private void ApplyTheme()

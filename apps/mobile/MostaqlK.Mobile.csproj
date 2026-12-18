@@ -38,7 +38,7 @@
 
 	<ItemGroup>
 		<MauiIcon Include="..\..\packages\MostaqlK.Maui.Shared\Resources\Images\logo.png" Link="Resources\Images\logo.png" />
-		<MauiSplashScreen Include="..\..\packages\MostaqlK.Maui.Shared\Resources\Images\logo.png" Color="#512BD4" BaseSize="128,128" />
+		<MauiSplashScreen Include="..\..\packages\MostaqlK.Maui.Shared\Resources\Images\logo.png" Color="#0F172A" BaseSize="128,128" />
 		<MauiImage Include="..\..\packages\MostaqlK.Maui.Shared\Resources\Images\**\*.png;..\..\packages\MostaqlK.Maui.Shared\Resources\Images\**\*.jpg;..\..\packages\MostaqlK.Maui.Shared\Resources\Images\**\*.jpeg;..\..\packages\MostaqlK.Maui.Shared\Resources\Images\**\*.svg"
 		           Exclude="..\..\packages\MostaqlK.Maui.Shared\Resources\Images\logo.png;..\..\packages\MostaqlK.Maui.Shared\Resources\Images\Analysis\*.png" />
 		<MauiFont Include="..\..\packages\MostaqlK.Maui.Shared\Resources\Fonts\*" Link="Resources\Fonts\%(Filename)%(Extension)" />

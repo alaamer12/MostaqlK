@@ -56,12 +56,14 @@ public sealed class FilterModal : ContentView
     // leaving a white card in dark mode. Re-applied on every Open and on a live theme flip (see
     // ApplyTheme / OnThemeChanged).
     private readonly Border _card;
+    private readonly AppIcon _titleIcon;
     private readonly Label _titleLabel;
     private readonly Label _noteLabel;
 #pragma warning disable S2933 // Assigned by the chrome-builder methods invoked from the constructor; cannot be readonly.
     private AppIcon _closeIcon = null!;
     private Button _clearButton = null!;
     private Button _cancelButton = null!;
+    private Button _applyButton = null!;
 #pragma warning restore S2933
     private readonly List<BoxView> _dividers = [];
 
@@ -94,6 +96,7 @@ public sealed class FilterModal : ContentView
             TextColor = BrandPalette.BrandInk,
             VerticalOptions = LayoutOptions.Center,
         };
+        _titleIcon = titleIcon;
         var titleLabel = new Label
         {
             // Mockup verbatim modal title.
@@ -143,9 +146,9 @@ public sealed class FilterModal : ContentView
             Stroke = Line(),
             BackgroundColor = Surface(),
             Padding = 0,
-            WidthRequest = CardMaxWidth,
+            Margin = new Thickness(16),
             MaximumWidthRequest = CardMaxWidth,
-            HorizontalOptions = LayoutOptions.Center,
+            HorizontalOptions = LayoutOptions.Fill,
             VerticalOptions = LayoutOptions.Center,
             FlowDirection = FlowDirection.RightToLeft,
             Content = column,
@@ -176,6 +179,8 @@ public sealed class FilterModal : ContentView
             {
                 app.RequestedThemeChanged -= OnThemeChanged;
             }
+
+            BrandPalette.PaletteChanged -= OnPaletteChanged;
         };
     }
 
@@ -186,25 +191,33 @@ public sealed class FilterModal : ContentView
             app.RequestedThemeChanged -= OnThemeChanged;
             app.RequestedThemeChanged += OnThemeChanged;
         }
+
+        BrandPalette.PaletteChanged -= OnPaletteChanged;
+        BrandPalette.PaletteChanged += OnPaletteChanged;
+        ApplyTheme();
     }
 
     private void OnThemeChanged(object? sender, AppThemeChangedEventArgs e) => ApplyTheme();
 
+    private void OnPaletteChanged() => ApplyTheme();
+
     /// <summary>
     /// Re-resolves every theme-frozen chrome piece (card surface + border, title/note/close ink,
-    /// section dividers, clear/cancel buttons) against the CURRENT theme. Called on construction,
-    /// on every <see cref="Open"/> and on a live <c>RequestedThemeChanged</c>, so the neutral scale
-    /// always matches the surface behind it — never a stale white card in dark mode.
+    /// section dividers, clear/cancel/apply buttons, title icon) against the CURRENT theme and
+    /// active source palette. Called on construction, on every <see cref="Open"/> and on a live
+    /// <c>RequestedThemeChanged</c> / <c>PaletteChanged</c>, so the neutral scale always matches
+    /// the surface behind it — never a stale white card in dark mode.
     /// </summary>
     private void ApplyTheme()
     {
-        if (_card is null)
+        if (_card is null || _applyButton is null)
         {
             return;
         }
 
         _card.BackgroundColor = Surface();
         _card.Stroke = Line();
+        _titleIcon.TextColor = BrandPalette.BrandInk;
         _titleLabel.TextColor = Ink(1);
         _noteLabel.TextColor = Ink(3);
         _closeIcon.TextColor = Ink(3);
@@ -212,6 +225,8 @@ public sealed class FilterModal : ContentView
         _cancelButton.BorderColor = Line();
         _cancelButton.BackgroundColor = Surface();
         _cancelButton.TextColor = Ink(1);
+        _applyButton.BackgroundColor = BrandPalette.Brand;
+        _applyButton.TextColor = BrandPalette.OnBrand;
 
         foreach (var divider in _dividers)
         {
@@ -282,7 +297,7 @@ public sealed class FilterModal : ContentView
                 Padding = new Thickness(13, 6),
                 BorderWidth = 1,
                 CornerRadius = 8,
-                MinimumHeightRequest = 0,
+                MinimumHeightRequest = 38,
                 AutomationId = $"FilterModal_Chip_{facetKey}_{optionValue}",
             };
             SemanticProperties.SetDescription(chip, optionLabel);
@@ -457,9 +472,10 @@ public sealed class FilterModal : ContentView
             BorderWidth = 0,
             Text = string.Empty,
             Padding = 0,
-            WidthRequest = 32,
-            HeightRequest = 32,
-            MinimumHeightRequest = 0,
+            WidthRequest = 44,
+            HeightRequest = 44,
+            MinimumWidthRequest = 44,
+            MinimumHeightRequest = 44,
         };
         hit.AutomationId = "FilterModal_CloseButton";
         SemanticProperties.SetDescription(hit, "إغلاق");
@@ -488,8 +504,8 @@ public sealed class FilterModal : ContentView
             FontSize = 13,
             BackgroundColor = Colors.Transparent,
             BorderWidth = 0,
-            Padding = new Thickness(8, 4),
-            MinimumHeightRequest = 0,
+            Padding = new Thickness(10, 8),
+            MinimumHeightRequest = 44,
             TextColor = Ink(3),
         };
         clearButton.AutomationId = "FilterModal_ClearButton";
@@ -510,11 +526,11 @@ public sealed class FilterModal : ContentView
             Text = "إلغاء",
             FontFamily = "TajawalMedium",
             FontSize = 13,
-            Padding = new Thickness(16, 8),
+            Padding = new Thickness(16, 10),
             BorderWidth = 1,
             BorderColor = Line(),
             CornerRadius = 8,
-            MinimumHeightRequest = 0,
+            MinimumHeightRequest = 44,
             BackgroundColor = Surface(),
             TextColor = Ink(1),
         };
@@ -527,15 +543,16 @@ public sealed class FilterModal : ContentView
             Text = "تطبيق",
             FontFamily = "TajawalBold",
             FontSize = 13,
-            Padding = new Thickness(16, 8),
+            Padding = new Thickness(16, 10),
             BorderWidth = 0,
             CornerRadius = 8,
-            MinimumHeightRequest = 0,
+            MinimumHeightRequest = 44,
             // Mockup primary button: `background: var(--brand); color: var(--brand-on)`.
             BackgroundColor = BrandPalette.Brand,
             TextColor = BrandPalette.OnBrand,
         };
         apply.AutomationId = "FilterModal_ApplyButton";
+        _applyButton = apply;
         apply.Clicked += (_, _) =>
         {
             if (_descriptor is null)

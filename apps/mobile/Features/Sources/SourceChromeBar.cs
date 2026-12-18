@@ -1,7 +1,9 @@
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Maui.Controls;
+using Microsoft.Maui.Controls.Shapes;
 using MostaqlK.Core.Sources;
 using MostaqlK.Services;
+using MostaqlK.Services.Diagnostics;
 using MostaqlK.Types.Primitives;
 using MostaqlK.UI.DesignSystem.BrandTokens;
 using MostaqlK.UI.DesignSystem.Tokens;
@@ -33,7 +35,9 @@ public sealed class SourceChromeBar : ContentView
     private readonly Grid _sourceBadgeGlyphHost;
     private readonly Label _sourceNameLabel;
     private readonly AppIcon _themeIcon;
+    private bool _isOpeningSwitcher;
 
+    /// <summary>Initializes a new instance of <see cref="SourceChromeBar"/>.</summary>
     public SourceChromeBar()
     {
         var services = IPlatformApplication.Current?.Services;
@@ -133,7 +137,9 @@ public sealed class SourceChromeBar : ContentView
 
     private void OnLoaded(object? sender, EventArgs e)
     {
+        BrandPalette.PaletteChanged -= OnPaletteOrThemeChanged;
         BrandPalette.PaletteChanged += OnPaletteOrThemeChanged;
+        ThemeTokens.TokensChanged -= OnPaletteOrThemeChanged;
         ThemeTokens.TokensChanged += OnPaletteOrThemeChanged;
         RefreshChrome();
     }
@@ -193,12 +199,24 @@ public sealed class SourceChromeBar : ContentView
 
     private async Task OpenSwitcherAsync()
     {
-        if (Navigation is null)
+        if (_isOpeningSwitcher || Navigation is null || Navigation.ModalStack.Any(p => p is SourceSwitcherPage))
         {
             return;
         }
 
-        await Navigation.PushModalAsync(new SourceSwitcherPage());
+        _isOpeningSwitcher = true;
+        try
+        {
+            await Navigation.PushModalAsync(new SourceSwitcherPage());
+        }
+        catch (Exception ex)
+        {
+            InteractionLogger.Fault(PlainString.From("SourceChromeBar.OpenSwitcherAsync"), ex);
+        }
+        finally
+        {
+            _isOpeningSwitcher = false;
+        }
     }
 
     /// <summary>

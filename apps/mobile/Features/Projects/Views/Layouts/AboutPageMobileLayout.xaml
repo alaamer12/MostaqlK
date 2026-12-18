@@ -1,4 +1,4 @@
-<?xml version="1.0" encoding="utf-8" ?>
+﻿<?xml version="1.0" encoding="utf-8" ?>
 <ContentView x:Class="MostaqlK.Features.Projects.Views.Layouts.AboutPageMobileLayout"
              xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
              xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
@@ -67,7 +67,7 @@
 						<Label FontFamily="TajawalBold"
 						       FontSize="18"
 						       HorizontalTextAlignment="Center"
-						       Text="Mostaqlk"
+						       Text="MostaqlK"
 						       TextColor="{DynamicResource TextPrimary}" />
 						<Border Padding="10,3"
 						        BackgroundColor="{DynamicResource SurfaceSunken}"
@@ -84,7 +84,7 @@
 						<Label FontFamily="Tajawal"
 						       FontSize="12"
 						       HorizontalTextAlignment="Center"
-						       Text="تطبيق مراقبة وتنبيهات لمشاريع مستقل، مع حفظ كامل التفاصيل محلياً للرجوع إليها دون اتصال."
+						       Text="تطبيق مراقبة وتنبيهات لفرص المشاريع عبر منصات العمل الحر المدعومة، مع حفظ التفاصيل محليًا على جهازك وتقييم ملاءمة كل فرصة لملفك دون الاتصال بالسحابة."
 						       TextColor="{DynamicResource TextSecondary}" />
 					</VerticalStackLayout>
 				</Border>
@@ -149,7 +149,7 @@
 							       FontFamily="TajawalBold"
 							       FontSize="12"
 							       HorizontalOptions="End"
-							       Text="قاعدة بيانات محلية مُضمَّنة — بلا خادم أو سحابة"
+							       Text="قاعدة بيانات محلية مُضمَّنة (SQLite + FTS5) — بلا خادم أو سحابة"
 							       TextColor="{DynamicResource TextStrong}"
 							       VerticalOptions="Center" />
 						</Grid>
@@ -171,7 +171,7 @@
 							       FontFamily="TajawalBold"
 							       FontSize="12"
 							       HorizontalOptions="End"
-							       Text="قابل للتعديل — الافتراضي ~2 طلب/دقيقة"
+							       Text="مضبوط لكل منصة وفق سياستها وقابل للتعديل من الإعدادات"
 							       TextColor="{DynamicResource TextStrong}"
 							       VerticalOptions="Center" />
 						</Grid>
@@ -193,7 +193,7 @@
 							       FontFamily="TajawalBold"
 							       FontSize="12"
 							       HorizontalOptions="End"
-							       Text="يُجلب المشروع مرة واحدة ولا يُحدَّث لاحقًا"
+							       Text="يُجلب المشروع مرة واحدة ولا يُعاد استطلاعه لاحقًا"
 							       TextColor="{DynamicResource TextStrong}"
 							       VerticalOptions="Center" />
 						</Grid>
@@ -222,7 +222,7 @@
 					</VerticalStackLayout>
 				</Border>
 
-				<!--  Version scope  -->
+				<!--  App capabilities  -->
 				<Border Padding="16"
 				        BackgroundColor="{DynamicResource Surface}"
 				        Stroke="{DynamicResource BorderSubtleBrush}"
@@ -233,83 +233,74 @@
 					<VerticalStackLayout Spacing="8">
 						<Label FontFamily="TajawalBold"
 						       FontSize="13"
-						       Text="نطاق الإصدارات"
+						       Text="نطاق القدرات"
 						       TextColor="{DynamicResource TextPrimary}" />
 						<BoxView BackgroundColor="{DynamicResource SurfaceSunken}" HeightRequest="1" />
-							<VerticalStackLayout Padding="0,4" Spacing="4">
-								<HorizontalStackLayout Spacing="8">
-									<Ellipse Fill="{DynamicResource PositiveBrush}"
-										         HeightRequest="8"
-										         VerticalOptions="Center"
-										         WidthRequest="8" />
-									<Label FontFamily="TajawalBold"
-										       FontSize="13"
-										       Text="v1 — الإصدار الحالي"
-										       TextColor="{DynamicResource TextStrong}" />
-								</HorizontalStackLayout>
-								<Label Margin="16,0,0,0"
-									       FontFamily="Tajawal"
-									       FontSize="11"
-									       Text="فحص > اكتشاف > إثراء > تخزين > تنبيه على الجوال — التطبيق الحالي."
-									       TextColor="{DynamicResource TextMuted}" />
-							</VerticalStackLayout>
-							<BoxView BackgroundColor="{DynamicResource SurfaceSunken}" HeightRequest="1" />
+						<VerticalStackLayout Padding="0,4" Spacing="4">
+							<HorizontalStackLayout Spacing="8">
+								<Ellipse Fill="{DynamicResource PositiveBrush}"
+								         HeightRequest="8"
+								         VerticalOptions="Center"
+								         WidthRequest="8" />
+								<Label FontFamily="TajawalBold"
+								       FontSize="13"
+								       Text="مراقبة متعددة المنصات"
+								       TextColor="{DynamicResource TextStrong}" />
+							</HorizontalStackLayout>
+							<Label Margin="16,0,0,0"
+							       FontFamily="Tajawal"
+							       FontSize="11"
+							       Text="فحص &gt; اكتشاف &gt; إثراء &gt; حفظ محلي &gt; تنبيه فوري مع عزل هوية وفلاتر كل منصة."
+							       TextColor="{DynamicResource TextMuted}" />
+						</VerticalStackLayout>
+						<BoxView BackgroundColor="{DynamicResource SurfaceSunken}" HeightRequest="1" />
 
-							<VerticalStackLayout Padding="0,4" Spacing="4">
-								<HorizontalStackLayout Spacing="8">
-									<Ellipse Fill="{DynamicResource BorderMutedBrush}"
-										         HeightRequest="8"
-										         VerticalOptions="Center"
-										         WidthRequest="8" />
-									<Label FontFamily="TajawalBold"
-										       FontSize="13"
-										       Text="v2 — قادم"
-										       TextColor="{DynamicResource TextSubtle}" />
-								</HorizontalStackLayout>
-								<Label Margin="16,0,0,0"
-									       FontFamily="Tajawal"
-									       FontSize="11"
-									       Text="تنزيل المرفقات، تجميع التنبيهات، تمييز المقروء/غير المقروء، وبحث نصي كامل."
-									       TextColor="{DynamicResource TextFaint}" />
-							</VerticalStackLayout>
-							<BoxView BackgroundColor="{DynamicResource SurfaceSunken}" HeightRequest="1" />
+						<VerticalStackLayout Padding="0,4" Spacing="4">
+							<HorizontalStackLayout Spacing="8">
+								<Ellipse Fill="{DynamicResource PositiveBrush}"
+								         HeightRequest="8"
+								         VerticalOptions="Center"
+								         WidthRequest="8" />
+								<Label FontFamily="TajawalBold"
+								       FontSize="13"
+								       Text="أرشيف محلي وبحث نصي كامل"
+								       TextColor="{DynamicResource TextStrong}" />
+							</HorizontalStackLayout>
+							<Label Margin="16,0,0,0"
+							       FontFamily="Tajawal"
+							       FontSize="11"
+							       Text="حفظ التفاصيل والمرفقات وتجميع التنبيهات وتمييز المقروء/غير المقروء دون اتصال."
+							       TextColor="{DynamicResource TextMuted}" />
+						</VerticalStackLayout>
+						<BoxView BackgroundColor="{DynamicResource SurfaceSunken}" HeightRequest="1" />
 
-							<VerticalStackLayout Padding="0,4" Spacing="4">
-								<HorizontalStackLayout Spacing="8">
-									<Ellipse Fill="{DynamicResource BorderMutedBrush}"
-										         HeightRequest="8"
-										         VerticalOptions="Center"
-										         WidthRequest="8" />
-									<Label FontFamily="TajawalBold"
-										       FontSize="13"
-										       Text="v3 — مستقبلي"
-										       TextColor="{DynamicResource TextSubtle}" />
-								</HorizontalStackLayout>
-								<Label Margin="16,0,0,0"
-									       FontFamily="Tajawal"
-									       FontSize="11"
-									       Text="تكامل أعمق مع خدمات المنصة، ومزامنة محلية اختيارية بين أجهزتك."
-									       TextColor="{DynamicResource TextFaint}" />
-							</VerticalStackLayout>
+						<VerticalStackLayout Padding="0,4" Spacing="4">
+							<HorizontalStackLayout Spacing="8">
+								<Ellipse Fill="{DynamicResource PositiveBrush}"
+								         HeightRequest="8"
+								         VerticalOptions="Center"
+								         WidthRequest="8" />
+								<Label FontFamily="TajawalBold"
+								       FontSize="13"
+								       Text="تخصيص وتحليل المنافسة"
+								       TextColor="{DynamicResource TextStrong}" />
+							</HorizontalStackLayout>
+							<Label Margin="16,0,0,0"
+							       FontFamily="Tajawal"
+							       FontSize="11"
+							       Text="عوامل الملاءمة نسبةً إلى ملفك الشخصي وتحليل المتقدمين كحقائق قابلة للتحقق."
+							       TextColor="{DynamicResource TextMuted}" />
+						</VerticalStackLayout>
 					</VerticalStackLayout>
 				</Border>
 
-				<Label AutomationId="About_MostaqlLink"
+				<Label AutomationId="About_Mobile_DisclaimerLabel"
 				       FontFamily="Tajawal"
 				       FontSize="11"
 				       HorizontalOptions="Center"
-				       MinimumHeightRequest="44"
-				       SemanticProperties.Description="فتح موقع مستقل في المتصفح"
-				       Text="Mostaqlk ليس تابعاً لمنصة Mostaql.com ولا معتمداً رسمياً منها."
-				       TextColor="{DynamicResource TextFaint}"
-				       VerticalTextAlignment="Center">
-					<Label.GestureRecognizers>
-						<TapGestureRecognizer Tapped="OnMostaqlLinkTapped" />
-					</Label.GestureRecognizers>
-					<Label.Behaviors>
-						<ds:PressableEffect ApplyHoverHighlight="True" />
-					</Label.Behaviors>
-				</Label>
+				       HorizontalTextAlignment="Center"
+				       Text="MostaqlK تطبيق مستقل لإدارة الفرص على جهازك، وليس تابعًا لأي منصة عمل حر ولا معتمدًا رسميًا منها."
+				       TextColor="{DynamicResource TextFaint}" />
 
 			</VerticalStackLayout>
 		</ScrollView>

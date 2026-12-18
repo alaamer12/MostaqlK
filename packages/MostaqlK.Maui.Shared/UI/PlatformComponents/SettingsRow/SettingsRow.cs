@@ -39,9 +39,16 @@ public partial class SettingsRow : ContentView
     private readonly Label _hintLabel;
     private readonly Label _errorLabel;
 
+    private static Thickness DefaultRowPadding =>
+        PlatformSelect.ForFamily(desktop: new Thickness(0, 11), mobile: new Thickness(16, 11));
+
     private SettingsRowViewModel? _row;
     private Action? _repaint;
     private Action? _onExpanded;
+    private Action? _onValueTextChanged;
+    private Action? _onLastScanAtChanged;
+    private readonly List<(System.Windows.Input.ICommand Command, EventHandler Handler)> _commandCanExecuteHandlers = [];
+    private PlainBool _isRowWired;
     private View? _spanChild;
 
     /// <summary>
@@ -116,7 +123,7 @@ public partial class SettingsRow : ContentView
                 new ColumnDefinition(GridLength.Auto),
             },
             ColumnSpacing = 16,
-            Padding = new Thickness(0, 11),
+            Padding = DefaultRowPadding,
         };
         Grid.SetColumn(_labelCell, 0);
         Grid.SetColumn(_valueCell, 1);
@@ -135,23 +142,56 @@ public partial class SettingsRow : ContentView
         // Imperative painter: repaint when ThemeTokens rewrites the table on a theme flip. Scoped
         // to the on-screen lifetime (Application-level publisher would root every realized row).
         Loaded += OnRowLoaded;
+        Loaded += (_, _) =>
+        {
+            if (_row is not null && !_isRowWired.Value)
+            {
+                SetRow(_row);
+            }
+        };
         Unloaded += OnRowUnloaded;
+        Unloaded += (_, _) => CleanupRowSubscriptions();
     }
 
-    /// <summary>Rebuilds the row from the descriptor bound to <paramref name="row"/>.</summary>
-    public void SetRow(SettingsRowViewModel row)
+    private void CleanupRowSubscriptions()
     {
         if (_row is not null)
         {
             if (_repaint is not null)
             {
                 _row.ErrorChanged -= _repaint;
+                _repaint = null;
             }
             if (_onExpanded is not null)
             {
                 _row.ExpandedChanged -= _onExpanded;
+                _onExpanded = null;
+            }
+            if (_onValueTextChanged is not null)
+            {
+                _row.ValueTextChanged -= _onValueTextChanged;
+                _onValueTextChanged = null;
+            }
+            if (_onLastScanAtChanged is not null)
+            {
+                _row.LastScanAtChanged -= _onLastScanAtChanged;
+                _onLastScanAtChanged = null;
             }
         }
+
+        foreach (var (command, handler) in _commandCanExecuteHandlers)
+        {
+            command.CanExecuteChanged -= handler;
+        }
+        _commandCanExecuteHandlers.Clear();
+        _isRowWired = PlainBool.False;
+    }
+
+    /// <summary>Rebuilds the row from the descriptor bound to <paramref name="row"/>.</summary>
+    public void SetRow(SettingsRowViewModel row)
+    {
+        CleanupRowSubscriptions();
+        _root.Padding = DefaultRowPadding;
 
         // A rebuild must be idempotent: the value cell clears below, and the two shapes that
         // reach outside it (banner spans the grid, cookie inserts a status line) undo their own
@@ -202,6 +242,7 @@ public partial class SettingsRow : ContentView
         // owns that state, so the renderer rebuilds itself when it flips instead of polling it.
         _onExpanded = () => SetRow(row);
         row.ExpandedChanged += _onExpanded;
+        _isRowWired = PlainBool.True;
         ApplyTheme();
         RepaintError();
     }
@@ -311,13 +352,27 @@ public partial class SettingsRow : ContentView
         entry.TextChanged += (_, e) => row.Write(e.NewTextValue);
         if (row.Descriptor.BareEditor.Value)
         {
-            entry.WidthRequest = 220;
+            PlatformSelect.RunFamily(
+                desktop: () => entry.WidthRequest = 220,
+                mobile: () =>
+                {
+                    entry.MinimumWidthRequest = 110;
+                    entry.MaximumWidthRequest = 220;
+                    entry.HorizontalOptions = LayoutOptions.Fill;
+                });
             entry.BackgroundColor = Colors.Transparent;
             _valueCell.Children.Add(entry);
         }
         else
         {
-            _valueCell.Children.Add(NumBox(entry, width: 220));
+            var box = NumBox(entry, width: PlatformSelect.ForFamily(desktop: 220d, mobile: double.NaN));
+            if (PlatformSelect.ForFamily(desktop: false, mobile: true))
+            {
+                box.MinimumWidthRequest = 110;
+                box.MaximumWidthRequest = 220;
+                box.HorizontalOptions = LayoutOptions.Fill;
+            }
+            _valueCell.Children.Add(box);
         }
     }
 
@@ -332,7 +387,10 @@ public partial class SettingsRow : ContentView
         entry.VerticalOptions = LayoutOptions.Center;
         entry.VerticalTextAlignment = TextAlignment.Center;
         var box = Boxed(entry, radius: 8, padding: new Thickness(8, 0));
-        box.WidthRequest = width;
+        if (!double.IsNaN(width))
+        {
+            box.WidthRequest = width;
+        }
         // .num-input is 29px tall (5px padding + 17px line + 2×1px border, border-box). A taller
         // box would push every row of the section down by the same amount, which is exactly the
         // drift the parity heatmap sees as doubled hairlines.
@@ -350,7 +408,8 @@ public partial class SettingsRow : ContentView
             Title = d.PlaceholderAr?.Value,
             FontFamily = "TajawalBold",
             FontSize = 13,
-            WidthRequest = 150,
+            WidthRequest = PlatformSelect.ForFamily(desktop: 150d, mobile: 130d),
+            MaximumWidthRequest = 150,
             HorizontalOptions = LayoutOptions.End,
         };
         SetAutomationId(picker, d);
@@ -449,7 +508,12 @@ public partial class SettingsRow : ContentView
         var min = d.Min?.Value ?? 0;
         var max = d.Max?.Value ?? 100;
         var value = ToInt(row.Read(), min);
-        var slider = new Slider(min, max, value) { WidthRequest = 160, VerticalOptions = LayoutOptions.Center };
+        var slider = new Slider(min, max, value)
+        {
+            WidthRequest = PlatformSelect.ForFamily(desktop: 160d, mobile: 120d),
+            MaximumWidthRequest = 160,
+            VerticalOptions = LayoutOptions.Center,
+        };
         SetAutomationId(slider, d);
         var val = new Label
         {
@@ -476,7 +540,8 @@ public partial class SettingsRow : ContentView
             TextColor = ThemeTokens.TextPrimary,
             VerticalOptions = LayoutOptions.Center,
         };
-        row.ValueTextChanged += () => value.Text = row.ValueText ?? string.Empty;
+        _onValueTextChanged = () => value.Text = row.ValueText ?? string.Empty;
+        row.ValueTextChanged += _onValueTextChanged;
         _valueCell.Children.Add(value);
 
         // The one stat that keeps re-wording itself after construction is the scan time, and the
@@ -493,7 +558,8 @@ public partial class SettingsRow : ContentView
                 VerticalOptions = LayoutOptions.Center,
                 LabelAutomationId = d.AutomationId.Value,
             };
-            row.LastScanAtChanged += () => scan.LastScanAt = row.LastScanAt ?? default;
+            _onLastScanAtChanged = () => scan.LastScanAt = row.LastScanAt ?? default;
+            row.LastScanAtChanged += _onLastScanAtChanged;
             _valueCell.Children.Add(scan);
         }
         // A stat's "view" affordance is only honest when the composition gave the row a command;
@@ -596,7 +662,7 @@ public partial class SettingsRow : ContentView
         var band = new VerticalStackLayout
         {
             Spacing = 2,
-            Padding = new Thickness(32, 18),
+            Padding = PlatformSelect.ForFamily(desktop: new Thickness(32, 18), mobile: new Thickness(16, 16)),
             Children = { title },
         };
 
@@ -659,7 +725,12 @@ public partial class SettingsRow : ContentView
             },
             IsVisible = !string.IsNullOrEmpty(row.ValueText),
         };
-        row.ValueTextChanged += () => status.Text = row.ValueText ?? string.Empty;
+        _onValueTextChanged = () =>
+        {
+            status.Text = row.ValueText ?? string.Empty;
+            status.IsVisible = !string.IsNullOrEmpty(row.ValueText);
+        };
+        row.ValueTextChanged += _onValueTextChanged;
         // The status line belongs under the label, not beside the buttons.
         _labelCell.Children.Insert(1, status);
 
@@ -694,7 +765,11 @@ public partial class SettingsRow : ContentView
         // (the descriptor-driven UploadSessionCookieCommand), so the renderer names no service.
         actions.Children.Add(Outlined("اختيار ملف…", row.CommandNamed(NonEmptyString.From(PlainString.From("Upload"))), IdFor(d, "Upload")));
 
-        var editor = new VerticalStackLayout { Spacing = 10, Padding = new Thickness(32, 0, 32, 12) };
+        var editor = new VerticalStackLayout
+        {
+            Spacing = 10,
+            Padding = PlatformSelect.ForFamily(desktop: new Thickness(32, 0, 32, 12), mobile: new Thickness(16, 0, 16, 12)),
+        };
         editor.Children.Add(Boxed(entry, radius: 8, padding: new Thickness(10, 6)));
         editor.Children.Add(actions);
 
@@ -792,7 +867,7 @@ public partial class SettingsRow : ContentView
         return b;
     }
 
-    private static void ShowWhenExecutable(View view, System.Windows.Input.ICommand? command)
+    private void ShowWhenExecutable(View view, System.Windows.Input.ICommand? command)
     {
         // No command at all (a focus-only link) is not "cannot run" — it has nothing to gate on.
         if (command is null)
@@ -801,7 +876,9 @@ public partial class SettingsRow : ContentView
         }
 
         view.IsVisible = command.CanExecute(null);
-        command.CanExecuteChanged += (_, _) => view.IsVisible = command.CanExecute(null);
+        EventHandler handler = (_, _) => view.IsVisible = command.CanExecute(null);
+        command.CanExecuteChanged += handler;
+        _commandCanExecuteHandlers.Add((command, handler));
     }
 
     // ------------------------------------------------------------------ helpers

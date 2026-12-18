@@ -10,7 +10,7 @@ namespace MostaqlK.Features.Pipeline.Views.Layouts;
 /// </summary>
 public partial class PipelineDashboardMobileLayout : ContentView
 {
-    private readonly PipelineDashboardViewModel _viewModel;
+    private readonly PipelineDashboardViewModel? _viewModel;
 
     public PipelineDashboardMobileLayout()
     {

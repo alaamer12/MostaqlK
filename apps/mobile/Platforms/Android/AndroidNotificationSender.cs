@@ -27,11 +27,11 @@ namespace MostaqlK.Platforms.Android;
 /// </summary>
 public sealed class AndroidNotificationSender : INotificationSender
 {
-    private const string ChannelId = "mostaqlk-projects";
+    private static string ChannelId => $"{ChannelIdentity.AppName}.projects".ToLowerInvariant();
     private static string ChannelName => $"{ChannelIdentity.AppName} — مشاريع جديدة";
 
     private static int _nextId = 1000;
-    private static bool _channelEnsured;
+    private static int _channelEnsured;
 
     private readonly AppLifecycleService _appLifecycleService;
 
@@ -43,6 +43,12 @@ public sealed class AndroidNotificationSender : INotificationSender
     [ErrorOutcome(ErrorOutcome.Handled, Label = "Toast delivery failure surfaced as Result<PlainBool>.Err")]
     public Task<Result<PlainBool>> SendAsync(IReadOnlyList<ProjectSummary> projects, CancellationToken cancellationToken = default)
     {
+        ArgumentNullException.ThrowIfNull(projects);
+        if (cancellationToken.IsCancellationRequested)
+        {
+            return Task.FromCanceled<Result<PlainBool>>(cancellationToken);
+        }
+
         if (projects.Count == 0)
         {
             return Task.FromResult(Result<PlainBool>.Ok(PlainBool.True));
@@ -79,6 +85,7 @@ public sealed class AndroidNotificationSender : INotificationSender
 
         try
         {
+            cancellationToken.ThrowIfCancellationRequested();
             EnsureChannel(manager);
 
             var args = OsNotificationActivation.BuildActivationArgs(projects).Value;
@@ -87,13 +94,14 @@ public sealed class AndroidNotificationSender : INotificationSender
                 ? BuildIndividual(projects[0])
                 : (NotificationCopy.GroupedHeader(projects[0].Source, PositiveInt.From(PlainInt.From(projects.Count))).Value, string.Empty);
 
-            var notification = BuildNotification(context, title, text, args);
-            manager.Notify(GetNextId(), notification);
+            var notificationId = GetNextId();
+            var notification = BuildNotification(context, title, text, args, notificationId);
+            manager.Notify(notificationId, notification);
 
-            InteractionLogger.Mark(PlainString.From("AndroidNotificationSender.SendAsync"), PlainString.From("A"), new { Count = projects.Count });
+            InteractionLogger.Mark(PlainString.From("AndroidNotificationSender.SendAsync"), PlainString.From("A"), new { Count = projects.Count, NotificationId = notificationId });
             return Task.FromResult(Result<PlainBool>.Ok(PlainBool.True));
         }
-        catch (Exception ex)
+        catch (Exception ex) when (ex is not global::System.OperationCanceledException)
         {
             InteractionLogger.Fault(PlainString.From("AndroidNotificationSender.SendAsync"), ex, new { Count = projects.Count });
             return Task.FromResult(Result<PlainBool>.Err(NotificationErrors.ToastDeliveryFailed(ex, PlainString.From("Android notification"))));
@@ -108,18 +116,21 @@ public sealed class AndroidNotificationSender : INotificationSender
 
     private static void EnsureChannel(NotificationManager manager)
     {
-        if (_channelEnsured || Build.VERSION.SdkInt < BuildVersionCodes.O)
+        if (Volatile.Read(ref _channelEnsured) == 1)
         {
-            _channelEnsured = true;
             return;
         }
 
-        var channel = new NotificationChannel(ChannelId, ChannelName, NotificationImportance.Default);
-        manager.CreateNotificationChannel(channel);
-        _channelEnsured = true;
+        if (Build.VERSION.SdkInt >= BuildVersionCodes.O)
+        {
+            var channel = new NotificationChannel(ChannelId, ChannelName, NotificationImportance.Default);
+            manager.CreateNotificationChannel(channel);
+        }
+
+        Interlocked.Exchange(ref _channelEnsured, 1);
     }
 
-    private static Notification BuildNotification(Context context, string title, string text, string activationArgs)
+    private static Notification BuildNotification(Context context, string title, string text, string activationArgs, int notificationId)
     {
         var builder = Build.VERSION.SdkInt >= BuildVersionCodes.O
             ? new Notification.Builder(context, ChannelId)
@@ -135,7 +146,7 @@ public sealed class AndroidNotificationSender : INotificationSender
             pendingFlags |= PendingIntentFlags.Immutable;
         }
 
-        var pendingIntent = PendingIntent.GetActivity(context, 0, launch, pendingFlags);
+        var pendingIntent = PendingIntent.GetActivity(context, notificationId, launch, pendingFlags);
 
         return builder
             .SetSmallIcon(global::Android.Resource.Drawable.IcDialogInfo)

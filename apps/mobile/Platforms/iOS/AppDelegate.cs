@@ -1,23 +1,46 @@
 ﻿using Foundation;
-using UserNotifications;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Maui;
+using Microsoft.Maui.ApplicationModel;
+using MostaqlK.Background;
 using MostaqlK.Services;
 using MostaqlK.Types.Primitives;
 using UIKit;
+using UserNotifications;
 
 namespace MostaqlK;
 
 [Register("AppDelegate")]
 public class AppDelegate : MauiUIApplicationDelegate
 {
+    private OsNotificationCenterDelegate? _notificationDelegate;
+
     protected override MauiApp CreateMauiApp() => MauiProgram.CreateMauiApp();
 
-    public override bool FinishedLaunching(UIApplication application, NSDictionary launchOptions)
+    public override bool FinishedLaunching(UIApplication application, NSDictionary? launchOptions)
     {
+        var result = base.FinishedLaunching(application, launchOptions);
+
         // UNUserNotificationCenterDelegate is the only delivery path for both foreground
-        // presentation choices and notification-tap activation on iOS.
-        UNUserNotificationCenter.Current.Delegate = new OsNotificationCenterDelegate();
-        return base.FinishedLaunching(application, launchOptions);
+        // presentation choices and notification-tap activation on iOS; keep a strong reference so
+        // the native weak delegate property cannot be collected.
+        _notificationDelegate = new OsNotificationCenterDelegate();
+        UNUserNotificationCenter.Current.Delegate = _notificationDelegate;
+
+        // Register after base.FinishedLaunching so MauiProgram.CreateMauiApp() has pinned
+        // ChannelIdentity for the channel-scoped TaskIdentifier.
+        BgAppRefresh.Register();
+
+        return result;
     }
+
+#pragma warning disable CA1422 // MauiUIApplicationDelegate still routes backgrounding through UIApplicationDelegate on iOS 26+.
+    public override void DidEnterBackground(UIApplication application)
+    {
+        base.DidEnterBackground(application);
+        BgAppRefresh.Schedule();
+    }
+#pragma warning restore CA1422
 
     /// <summary>
     /// Routes local-notification taps into <see cref="OsNotificationActivation.HandleAsync"/>
@@ -31,7 +54,12 @@ public class AppDelegate : MauiUIApplicationDelegate
             UNNotification notification,
             Action<UNNotificationPresentationOptions> completionHandler)
         {
-            var options = UIApplication.SharedApplication.ApplicationState == UIApplicationState.Active
+            var lifecycle = IPlatformApplication.Current?.Services?.GetService<AppLifecycleService>();
+            var isActive = lifecycle is not null
+                ? !lifecycle.IsInBackground.Value
+                : MainThread.IsMainThread && UIApplication.SharedApplication.ApplicationState == UIApplicationState.Active;
+
+            var options = isActive
                 ? UNNotificationPresentationOptions.None
                 : UNNotificationPresentationOptions.Banner
                     | UNNotificationPresentationOptions.List
@@ -48,8 +76,9 @@ public class AppDelegate : MauiUIApplicationDelegate
             {
                 if (response.IsDefaultAction)
                 {
+                    using var key = new NSString(OsNotificationActivation.ArgsKey);
                     var args = response.Notification.Request.Content.UserInfo?
-                        .ValueForKey(new NSString(OsNotificationActivation.ArgsKey))
+                        .ObjectForKey(key)
                         ?.ToString();
                     OsNotificationActivation.HandleAsync(args is null ? null : PlainString.From(args));
                 }
