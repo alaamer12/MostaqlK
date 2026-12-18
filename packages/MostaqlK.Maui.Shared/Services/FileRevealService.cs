@@ -1,5 +1,10 @@
+using Microsoft.Maui.ApplicationModel;
+using Microsoft.Maui.ApplicationModel.DataTransfer;
+using Microsoft.Maui.Storage;
 using MostaqlK.Core.Platform;
+using MostaqlK.Services.Diagnostics;
 using MostaqlK.Types.Brands;
+using MostaqlK.Types.Primitives;
 
 namespace MostaqlK.Services;
 
@@ -27,10 +32,60 @@ public static partial class FileRevealService
                 TryCreateWindows(ref service);
                 return service ?? new DefaultFileRevealService();
             },
-            android: static () => new DefaultFileRevealService(),
-            ios: static () => new DefaultFileRevealService(),
-            macCatalyst: static () => new DefaultFileRevealService())
+            android: static () => new MobileFileRevealService(),
+            ios: static () => new MobileFileRevealService(),
+            macCatalyst: static () => new MobileFileRevealService())
         ?? new DefaultFileRevealService();
+}
+
+/// <summary>
+/// Mobile implementation (Android/iOS/MacCatalyst): there is no "reveal in folder" on mobile, so
+/// the attachment is opened with its default handler via <see cref="OpenFileRequest"/>; when no
+/// app claims the file type the share sheet (<see cref="ShareFileRequest"/>) is offered instead so
+/// the user can still save or open it. Replaces the former <c>file://</c> launcher call, which
+/// threw <c>FileUriExposedException</c> on Android API 24+ and never worked on iOS.
+/// </summary>
+internal sealed class MobileFileRevealService : IFileRevealService
+{
+    private const string OpenTitle = "فتح المرفق";
+
+    public async Task RevealAsync(FilePathBrand localPath)
+    {
+        var path = localPath.Primitive.Value;
+        var checkpoint = PlainString.From("MobileFileRevealService.RevealAsync");
+
+        if (!File.Exists(path))
+        {
+            InteractionLogger.Mark(checkpoint, PlainString.From("A"), new { Reason = "file-missing", Path = path });
+            return;
+        }
+
+        try
+        {
+            await Launcher.Default.OpenAsync(new OpenFileRequest(OpenTitle, new ReadOnlyFile(path)));
+            InteractionLogger.Mark(checkpoint, PlainString.From("C"), new { Reason = "open-requested", Path = path });
+            return;
+        }
+        catch (Exception ex)
+        {
+            InteractionLogger.Mark(checkpoint, PlainString.From("B"), new { Reason = "open-failed-falling-back-to-share", Path = path });
+            InteractionLogger.Fault(checkpoint, ex, new { Path = path });
+        }
+
+        try
+        {
+            await Share.Default.RequestAsync(new ShareFileRequest
+            {
+                Title = OpenTitle,
+                File = new ShareFile(path),
+            });
+            InteractionLogger.Mark(checkpoint, PlainString.From("C"), new { Reason = "share-requested", Path = path });
+        }
+        catch (Exception ex)
+        {
+            InteractionLogger.Fault(checkpoint, ex, new { Reason = "share-failed", Path = path });
+        }
+    }
 }
 
 /// <summary>

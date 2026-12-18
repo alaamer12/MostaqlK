@@ -5,7 +5,12 @@ All notable changes to the MostaqlK Mobile head app (`apps/mobile`) will be docu
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased — Mobile] — mobile development builds (`0.1.0.dev1` … `dev2`)
+## [Unreleased — Mobile] — mobile development builds (`0.1.0.dev1` … `dev3`)
+
+### Fixed (mobile-dev3)
+
+- Attachment reveal no longer crashes on Android API 24+ / fails on iOS (FR-05.8): `FileRevealService` now resolves a `MobileFileRevealService` that opens the file via `OpenFileRequest` and falls back to `ShareFileRequest`, replacing the `file://` launcher call that threw `FileUriExposedException`.
+- Session-cookie secret protection is now keystore-backed on Android/iOS/MacCatalyst: `SecretProtector` writes AES-GCM blobs keyed by a random DEK held in `SecureStorage` (Android Keystore / iOS Keychain) behind a versioned envelope; pre-migration deterministic-HKDF blobs remain readable so existing installs keep their session.
 
 ### Added (mobile-dev2)
 
