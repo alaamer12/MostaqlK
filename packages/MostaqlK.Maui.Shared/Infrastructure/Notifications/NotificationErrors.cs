@@ -9,9 +9,12 @@ namespace MostaqlK.Infrastructure.Notifications;
 /// </summary>
 public static class NotificationErrors
 {
-    public static DomainError ToastDeliveryFailed(Exception cause) => new(
+    public static DomainError ToastDeliveryFailed(Exception cause) =>
+        ToastDeliveryFailed(cause, PlainString.From("Windows toast"));
+
+    public static DomainError ToastDeliveryFailed(Exception cause, PlainString backend) => new(
         Code: NonEmptyString.From(PlainString.From("UI-001")),
-        InternalMessage: NonEmptyString.From(PlainString.From($"Failed to deliver Windows toast: {cause.Message}")),
+        InternalMessage: NonEmptyString.From(PlainString.From($"Failed to deliver {backend.Value} notification: {cause.Message}")),
         ExternalMessage: NonEmptyString.From(PlainString.From("تعذر إرسال إشعار.")),
         Cause: cause);
 }

@@ -211,6 +211,8 @@ public static class MauiProgram
 		// Windows-only toast delivery backend. The dispatcher depends on INotificationSender;
 		// a non-Windows registration is future Android work, not required for V1 shipping.
 		builder.Services.AddSingleton<INotificationSender, WindowsToastSender>();
+#elif ANDROID
+		builder.Services.AddSingleton<INotificationSender, MostaqlK.Platforms.Android.AndroidNotificationSender>();
 #endif
         builder.Services.AddSingleton<Infrastructure.Database.SearchIndex.FtsQueryService>();
         // v3 frame-decoupled read model (plan Step 1): the ONLY thing the feed renders from. It
