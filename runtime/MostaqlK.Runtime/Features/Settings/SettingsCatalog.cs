@@ -167,6 +167,10 @@ public static partial class SettingsCatalog
         "WorksWithoutSession" => !source.Capabilities.NeedsSessionForFullEnrichment,
         "HasSupervisedFlag" => source.Capabilities.HasSupervisedFlag,
         "HasCurrencySuffix" => PlainBool.From(!string.IsNullOrEmpty(source.CurrencySuffix.Value)),
+        // Host-capability flag, not a per-source one: the WAF bootstrap row is meaningless where
+        // the app falls back to `UnavailableTokenMint` (iOS today). Every other shipped surface
+        // registers a real mint, so the row stays visible there.
+        "HasTokenMint" => PlainBool.From(!OperatingSystem.IsIOS()),
         "Never" => PlainBool.False,
         // An unknown flag stays visible: a typo hides nothing and fails loudly in review,
         // while silently hiding a row would look like a data-loss bug to users.

@@ -37,12 +37,12 @@
 	</PropertyGroup>
 
 	<PropertyGroup Label="DesktopVersion">
-		<ApplicationDisplayVersion>1.0.4.dev123</ApplicationDisplayVersion>
-		<ApplicationVersion>128</ApplicationVersion>
+		<ApplicationDisplayVersion>1.0.4.dev124</ApplicationDisplayVersion>
+		<ApplicationVersion>129</ApplicationVersion>
 		<Version>1.0.4</Version>
-		<InformationalVersion>1.0.4.dev123</InformationalVersion>
-		<FileVersion>1.0.4.44</FileVersion>
-		<AssemblyVersion>1.0.4.44</AssemblyVersion>
+		<InformationalVersion>1.0.4.dev124</InformationalVersion>
+		<FileVersion>1.0.4.45</FileVersion>
+		<AssemblyVersion>1.0.4.45</AssemblyVersion>
 		<Description>MostaqlK Desktop</Description>
 	</PropertyGroup>
 

@@ -4,6 +4,7 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
              xmlns:components="clr-namespace:MostaqlK.UI.PlatformComponents;assembly=MostaqlK.Maui.Shared"
              xmlns:design="clr-namespace:MostaqlK.UI.DesignSystem;assembly=MostaqlK.Maui.Shared"
+             xmlns:filtermodal="clr-namespace:MostaqlK.UI.PlatformComponents.FilterModal;assembly=MostaqlK.Maui.Shared"
              xmlns:lastscan="clr-namespace:MostaqlK.UI.PlatformComponents.LastScanStatus;assembly=MostaqlK.Maui.Shared"
              xmlns:notifViews="clr-namespace:MostaqlK.Features.Notifications.Views;assembly=MostaqlK.Maui.Shared"
              xmlns:views="clr-namespace:MostaqlK.Features.Projects.Views"
@@ -25,7 +26,7 @@
 			                     Spacing="8">
 
 				<!--  Search box + Action buttons row  -->
-				<Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8">
+				<Grid ColumnDefinitions="*,Auto,Auto,Auto" ColumnSpacing="8">
 					<!--  Search Input  -->
 					<Border Grid.Column="0"
 					        BackgroundColor="{DynamicResource SurfaceField}"
@@ -54,7 +55,7 @@
 							                             FlowDirection="RightToLeft"
 							                             FontFamily="Tajawal"
 							                             FontSize="13"
-							                             Placeholder="بحث في المشاريع..."
+							                             Placeholder="{Binding SearchPlaceholder}"
 							                             PlaceholderColor="{DynamicResource TextFaint}"
 							                             Text="{Binding SearchQuery}"
 							                             TextColor="{DynamicResource TextPrimary}"
@@ -62,8 +63,31 @@
 						</Grid>
 					</Border>
 
-					<!--  Polling Toggle  -->
+					<!--  Filters (typed facets) — presence-by-data: hidden for a source with no facet vocabulary.  -->
 					<Border Grid.Column="1"
+					        AutomationId="Projects_Mobile_FiltersButton"
+					        BackgroundColor="{DynamicResource SurfaceRaised}"
+					        HeightRequest="44"
+					        IsVisible="{Binding HasFilterFacets}"
+					        SemanticProperties.Description="فلاتر البحث"
+					        StrokeThickness="0"
+					        VerticalOptions="Center"
+					        WidthRequest="44">
+						<Border.StrokeShape>
+							<RoundRectangle CornerRadius="8" />
+						</Border.StrokeShape>
+						<Border.GestureRecognizers>
+							<TapGestureRecognizer Tapped="OnOpenFiltersTapped" />
+						</Border.GestureRecognizers>
+						<components:AppIcon FontSize="14"
+						                    HorizontalOptions="Center"
+						                    Icon="Sliders"
+						                    TextColor="{DynamicResource TextPrimary}"
+						                    VerticalOptions="Center" />
+					</Border>
+
+					<!--  Polling Toggle  -->
+					<Border Grid.Column="2"
 					        AutomationId="Projects_Mobile_TogglePollingButton"
 					        BackgroundColor="{Binding PollToggleColor}"
 					        HeightRequest="44"
@@ -85,7 +109,7 @@
 					</Border>
 
 					<!--  Notifications Bell  -->
-					<Border Grid.Column="2"
+					<Border Grid.Column="3"
 					        AutomationId="Projects_Mobile_NotificationsButton"
 					        BackgroundColor="{DynamicResource SurfaceRaised}"
 					        HeightRequest="44"
@@ -192,41 +216,78 @@
 			</Grid>
 
 			<!--  Compact Footer  -->
-			<Grid Grid.Row="2"
-			      Padding="4,8"
-			      BackgroundColor="{DynamicResource Surface}"
-			      ColumnDefinitions="*,Auto">
-				<HorizontalStackLayout Spacing="8" VerticalOptions="Center">
-					<Label FontFamily="Tajawal"
+			<VerticalStackLayout Grid.Row="2"
+			                     Padding="4,6"
+			                     BackgroundColor="{DynamicResource Surface}"
+			                     Spacing="2">
+				<Grid ColumnDefinitions="*,Auto">
+					<HorizontalStackLayout Spacing="8" VerticalOptions="Center">
+						<Label FontFamily="Tajawal"
+						       FontSize="11"
+						       Text="{Binding FooterTrackedText}"
+						       TextColor="{DynamicResource TextMuted}"
+						       VerticalOptions="Center" />
+						<Label FontSize="11"
+						       Text="•"
+						       TextColor="{DynamicResource TextFaint}"
+						       VerticalOptions="Center" />
+						<Label FontFamily="TajawalBold"
+						       FontSize="11"
+						       Text="{Binding UnreadCountText}"
+						       TextColor="{DynamicResource Brand}"
+						       VerticalOptions="Center" />
+					</HorizontalStackLayout>
+
+					<Label Grid.Column="1"
+					       FontFamily="Tajawal"
 					       FontSize="11"
-					       Text="{Binding TrackedCountText}"
+					       MinimumHeightRequest="44"
+					       SemanticProperties.Description="تحديد جميع المشاريع كمقروءة"
+					       Text="تحديد الكل كمقروء"
+					       TextColor="{DynamicResource Brand}"
+					       VerticalOptions="Center"
+					       VerticalTextAlignment="Center">
+						<Label.GestureRecognizers>
+							<TapGestureRecognizer Command="{Binding MarkAllReadCommand}" />
+						</Label.GestureRecognizers>
+					</Label>
+				</Grid>
+
+				<!--  Active query + تعديل — opens the same FilterModal as the header button.  -->
+				<Grid ColumnDefinitions="Auto,Auto,*,Auto" ColumnSpacing="6">
+					<components:AppIcon Grid.Column="0"
+					                    FontSize="10"
+					                    Icon="Filter"
+					                    TextColor="{DynamicResource TextFaint}"
+					                    VerticalOptions="Center" />
+					<Label Grid.Column="1"
+					       FontFamily="Tajawal"
+					       FontSize="11"
+					       Text="الاستعلام النشط:"
 					       TextColor="{DynamicResource TextMuted}"
 					       VerticalOptions="Center" />
-					<Label FontSize="11"
-					       Text="•"
-					       TextColor="{DynamicResource TextFaint}"
-					       VerticalOptions="Center" />
-					<Label FontFamily="TajawalBold"
+					<Label Grid.Column="2"
+					       FontFamily="TajawalBold"
 					       FontSize="11"
-					       Text="{Binding UnreadCountText}"
-					       TextColor="{DynamicResource Brand}"
+					       LineBreakMode="TailTruncation"
+					       MaxLines="1"
+					       Text="{Binding ActiveQueryText}"
+					       TextColor="{DynamicResource TextPrimary}"
 					       VerticalOptions="Center" />
-				</HorizontalStackLayout>
+					<Label Grid.Column="3"
+					       FontFamily="TajawalBold"
+					       FontSize="11"
+					       IsVisible="{Binding HasFilterFacets}"
+					       Text="تعديل"
+					       TextColor="{DynamicResource BrandInk}"
+					       VerticalOptions="Center">
+						<Label.GestureRecognizers>
+							<TapGestureRecognizer Tapped="OnOpenFiltersTapped" />
+						</Label.GestureRecognizers>
+					</Label>
+				</Grid>
+			</VerticalStackLayout>
 
-				<Label Grid.Column="1"
-				       FontFamily="Tajawal"
-				       FontSize="11"
-				       MinimumHeightRequest="44"
-				       SemanticProperties.Description="تحديد جميع المشاريع كمقروءة"
-				       Text="تحديد الكل كمقروء"
-				       TextColor="{DynamicResource Brand}"
-				       VerticalOptions="Center"
-				       VerticalTextAlignment="Center">
-					<Label.GestureRecognizers>
-						<TapGestureRecognizer Command="{Binding MarkAllReadCommand}" />
-					</Label.GestureRecognizers>
-				</Label>
-			</Grid>
 
 		</Grid>
 
@@ -247,6 +308,15 @@
 		                                      HorizontalOptions="Fill"
 		                                      IsVisible="False"
 		                                      VerticalOptions="Start" />
+
+		<!--
+			B3 typed-facet FilterModal: a page-covering overlay (backdrop + centered card built into
+			the unit, same host-managed visibility mechanic as the notifications flyout above).
+			Every control inside it is generated from the ACTIVE source's descriptor.FilterFacets.
+		-->
+		<filtermodal:FilterModal x:Name="FiltersModal"
+		                         AutomationId="Projects_Mobile_FiltersModal"
+		                         IsVisible="False" />
 
 	</Grid>
 

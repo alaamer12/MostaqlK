@@ -41,6 +41,7 @@ public partial class SettingsRow : ContentView
 
     private SettingsRowViewModel? _row;
     private Action? _repaint;
+    private Action? _onExpanded;
     private View? _spanChild;
 
     /// <summary>
@@ -140,9 +141,16 @@ public partial class SettingsRow : ContentView
     /// <summary>Rebuilds the row from the descriptor bound to <paramref name="row"/>.</summary>
     public void SetRow(SettingsRowViewModel row)
     {
-        if (_row is not null && _repaint is not null)
+        if (_row is not null)
         {
-            _row.ErrorChanged -= _repaint;
+            if (_repaint is not null)
+            {
+                _row.ErrorChanged -= _repaint;
+            }
+            if (_onExpanded is not null)
+            {
+                _row.ExpandedChanged -= _onExpanded;
+            }
         }
 
         // A rebuild must be idempotent: the value cell clears below, and the two shapes that
@@ -190,6 +198,10 @@ public partial class SettingsRow : ContentView
 
         _repaint = RepaintError;
         row.ErrorChanged += _repaint;
+        // Composite rows (the cookie editor) swap their whole body on expand/collapse; the row VM
+        // owns that state, so the renderer rebuilds itself when it flips instead of polling it.
+        _onExpanded = () => SetRow(row);
+        row.ExpandedChanged += _onExpanded;
         ApplyTheme();
         RepaintError();
     }
@@ -484,7 +496,9 @@ public partial class SettingsRow : ContentView
             row.LastScanAtChanged += () => scan.LastScanAt = row.LastScanAt ?? default;
             _valueCell.Children.Add(scan);
         }
-        if (d.SecondaryLabelAr is not null || d.CommandName is not null)
+        // A stat's "view" affordance is only honest when the composition gave the row a command;
+        // without one the link rendered dead (Command = null) on every ReadOnlyStat row.
+        if ((d.SecondaryLabelAr is not null || d.CommandName is not null) && row.Command is not null)
         {
             _valueCell.Children.Add(LinkAction(d.SecondaryLabelAr?.Value ?? "عرض", d, row, "View"));
         }
@@ -676,6 +690,9 @@ public partial class SettingsRow : ContentView
         var actions = new HorizontalStackLayout { Spacing = 10 };
         actions.Children.Add(Filled("حفظ الكوكي", row.CommandNamed(NonEmptyString.From(PlainString.From("Save"))), IdFor(d, "Save")));
         actions.Children.Add(Outlined("مسح الكوكي", row.CommandNamed(NonEmptyString.From(PlainString.From("Clear"))), IdFor(d, "Clear")));
+        // The file-upload path resolves through CommandNamed's fallback to the row's own Command
+        // (the descriptor-driven UploadSessionCookieCommand), so the renderer names no service.
+        actions.Children.Add(Outlined("اختيار ملف…", row.CommandNamed(NonEmptyString.From(PlainString.From("Upload"))), IdFor(d, "Upload")));
 
         var editor = new VerticalStackLayout { Spacing = 10, Padding = new Thickness(32, 0, 32, 12) };
         editor.Children.Add(Boxed(entry, radius: 8, padding: new Thickness(10, 6)));

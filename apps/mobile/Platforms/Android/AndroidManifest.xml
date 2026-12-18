@@ -1,7 +1,18 @@
 ﻿<?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
-	<application android:allowBackup="true" android:supportsRtl="true"></application>
+	<application android:allowBackup="true" android:supportsRtl="true">
+		<!--
+			W2-C background polling keep-alive: a dataSync foreground service pins the process so
+			the in-process IPollService loop survives OS suspension (the desktop tray equivalent).
+			The service polls nothing itself — see PollForegroundService.cs.
+		-->
+		<service android:name="MostaqlK.Background.PollForegroundService"
+		         android:exported="false"
+		         android:foregroundServiceType="dataSync" />
+	</application>
 	<uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
 	<uses-permission android:name="android.permission.INTERNET" />
 	<uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+	<uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+	<uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
 </manifest>
