@@ -1,0 +1,595 @@
+<!DOCTYPE html>
+<!-- v4-project-details — pushed screen opened from any project card
+     (V4.openProject -> ?source=<platform>&p=<id>). Native mobile job-detail
+     layout, NOT the desktop sectioned page:
+       - slim top bar (back + bookmark/share)
+       - hero: platform tag + title + client line + score/status inline
+       - facts as a horizontal scrolling pill strip (variable per platform)
+       - description flows as plain text with "عرض المزيد" expander
+       - people as contact cards (avatar + verified + inline stats)
+       - sticky bottom CTA bar — the native action pattern
+     Platform differences live in the DATA (facts fields, executor card,
+     client stats, CTAs), not in desktop-style chrome. -->
+<html lang="ar" dir="rtl" data-source="mostaql">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#ffffff" />
+  <link rel="icon" href="data:," />
+  <title>Mostaqlk — تفاصيل المشروع</title>
+
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Tajawal:wght@400;500;700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css" />
+
+  <script>
+    (function () {
+      try {
+        var q = new URLSearchParams(location.search);
+        var t = q.get('theme');
+        var stored = localStorage.getItem('mostaqlk-theme');
+        var sys = window.matchMedia('(prefers-color-scheme: dark)').matches;
+        var dark = (t === 'dark' || t === 'light') ? t === 'dark' : (stored ? stored === 'dark' : sys);
+        if (dark) document.documentElement.classList.add('dark');
+        var valid = ['mostaql', 'nafezly', 'upwork', 'harifa'];
+        var s = q.get('source') || q.get('src');
+        var storedSrc = localStorage.getItem('mostaqlk-source');
+        var src = valid.indexOf(s) !== -1 ? s : (valid.indexOf(storedSrc) !== -1 ? storedSrc : 'mostaql');
+        document.documentElement.setAttribute('data-source', src);
+        var meta = document.querySelector('meta[name="theme-color"]');
+        if (meta) meta.setAttribute('content', dark ? '#1e293b' : '#ffffff');
+      } catch (e) {}
+    })();
+  </script>
+
+  <link rel="stylesheet" href="../assets/device-studio.css" />
+  <link rel="stylesheet" href="../assets/v4.css" />
+
+  <style>
+    /* ---------- top bar ---------- */
+    .pd-bar {
+      flex-shrink: 0;
+      display: flex;
+      align-items: center;
+      gap: 4px;
+      padding: 8px 10px;
+      background: var(--surface);
+      border-bottom: 1px solid var(--line);
+    }
+    .pd-back {
+      width: 36px; height: 36px;
+      display: inline-flex; align-items: center; justify-content: center;
+      border-radius: 10px; border: 0; background: transparent;
+      color: var(--ink-1); font-size: 15px; cursor: pointer;
+      text-decoration: none;
+    }
+    .pd-back:active { background: var(--surface-2); transform: scale(.92); }
+    .pd-actions-top { margin-inline-start: auto; display: flex; gap: 2px; }
+    .pd-actions-top .icon-btn.saved { color: var(--brand-ink); }
+    .pd-actions-top .icon-btn.saved i { font-weight: 900; }
+
+    /* ---------- scroll body ---------- */
+    .pd-body {
+      flex: 1;
+      min-height: 0;
+      overflow-y: auto;
+      padding-bottom: calc(84px + env(safe-area-inset-bottom));
+      scrollbar-width: thin;
+      scrollbar-color: var(--ink-3) transparent;
+      -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 30px), transparent);
+      mask-image: linear-gradient(to bottom, #000 calc(100% - 30px), transparent);
+    }
+    .pd-body::-webkit-scrollbar { width: 5px; }
+    .pd-body::-webkit-scrollbar-track { background: transparent; }
+    .pd-body::-webkit-scrollbar-thumb {
+      background: var(--ink-3); opacity: .55; border-radius: 999px;
+    }
+    .pd-body { cursor: grab; }
+    .pd-body.dragging, .pd-body.dragging * { cursor: grabbing !important; }
+
+    /* ---------- hero ---------- */
+    .pd-hero { padding: 18px 18px 6px; }
+    .pd-srcline { display: flex; align-items: center; gap: 8px; margin-bottom: 12px; }
+    .pd-src-tile {
+      width: 26px; height: 26px; border-radius: 8px;
+      display: inline-flex; align-items: center; justify-content: center;
+      font-size: 12px; font-weight: 800; flex-shrink: 0;
+    }
+    .pd-src-name { font-size: 12px; font-weight: 800; color: var(--ink-3); }
+    .pd-score {
+      margin-inline-start: auto;
+      display: inline-flex; align-items: center; gap: 6px;
+      font-size: 12px; font-weight: 800;
+      padding: 5px 12px; border-radius: 999px;
+      background: var(--brand-soft); color: var(--brand-ink);
+      border: 1px solid color-mix(in srgb, var(--brand) 30%, transparent);
+    }
+    .pd-score i { font-size: 10px; }
+    .pd-h1 { margin: 0; font-size: 20px; font-weight: 900; color: var(--ink-1); line-height: 1.5; }
+    .pd-client-line { margin-top: 8px; font-size: 12.5px; color: var(--ink-3); font-weight: 600; display: flex; align-items: center; gap: 6px; }
+    .pd-client-line .dot { width: 3px; height: 3px; border-radius: 50%; background: var(--line); }
+    .pd-status-chip {
+      display: inline-flex; align-items: center; gap: 5px;
+      margin-top: 10px; font-size: 11px; font-weight: 800;
+      padding: 4px 10px; border-radius: 999px;
+    }
+    .pd-status-chip.open { background: rgba(46,158,107,.13); color: var(--accent-positive); }
+    .pd-status-chip.closed { background: var(--surface-2); color: var(--ink-3); border: 1px solid var(--line); }
+
+    /* ---------- facts strip: native horizontal scroll with edge fades ---------- */
+    .pd-facts {
+      display: flex; gap: 8px;
+      overflow-x: auto; scrollbar-width: none;
+      padding: 14px 18px 6px;
+      scroll-snap-type: x proximity;
+      -webkit-mask-image: linear-gradient(to left, transparent, #000 18px, #000 calc(100% - 18px), transparent);
+      mask-image: linear-gradient(to left, transparent, #000 18px, #000 calc(100% - 18px), transparent);
+    }
+    .pd-facts::-webkit-scrollbar { display: none; }
+    .pd-fact {
+      flex-shrink: 0;
+      scroll-snap-align: start;
+      display: flex; flex-direction: column; gap: 2px;
+      min-width: 78px;
+      padding: 10px 12px;
+      border-radius: 14px;
+      background: var(--surface-2);
+      border: 1px solid var(--line);
+    }
+    .pd-fact .fl { font-size: 10px; font-weight: 700; color: var(--ink-3); }
+    .pd-fact .fv { font-size: 13.5px; font-weight: 900; color: var(--ink-1); white-space: nowrap; }
+    .pd-fact .fv.pos { color: var(--accent-positive); }
+
+    /* ---------- flowing content (no section chrome) ---------- */
+    .pd-flow { padding: 14px 18px 0; display: flex; flex-direction: column; gap: 18px; }
+    .pd-desc {
+      margin: 0; font-size: 13.5px; line-height: 2; color: var(--ink-2);
+      display: -webkit-box; -webkit-line-clamp: 5; -webkit-box-orient: display; overflow: hidden;
+    }
+    .pd-desc.expanded { display: block; -webkit-line-clamp: unset; }
+    .pd-more {
+      align-self: flex-start; margin-top: 8px;
+      border: 0; background: transparent; padding: 2px 0;
+      color: var(--brand-ink); font-size: 12.5px; font-weight: 800; cursor: pointer;
+    }
+    .pd-chips { display: flex; flex-wrap: wrap; gap: 7px; }
+
+    /* Plain section label — iOS grouped-list style, no rule line */
+    .pd-label {
+      font-size: 12px; font-weight: 800; color: var(--ink-2);
+      margin: 0 2px 9px;
+      display: flex; align-items: center; gap: 7px;
+    }
+    .pd-label::before {
+      content: '';
+      width: 3px; height: 12px; border-radius: 3px;
+      background: var(--brand);
+    }
+
+    /* ---------- people cards ---------- */
+    .pd-person {
+      display: flex; align-items: center; gap: 12px;
+      padding: 13px 14px;
+      background: var(--surface);
+      border: 1px solid var(--line);
+      border-radius: 16px;
+    }
+    .pd-avatar {
+      width: 46px; height: 46px; border-radius: 50%; flex-shrink: 0;
+      display: flex; align-items: center; justify-content: center;
+      font-size: 15px; font-weight: 900;
+      background: var(--surface-2); color: var(--ink-2);
+      border: 1px solid var(--line);
+    }
+    .pd-person-main { flex: 1; min-width: 0; }
+    .pd-person-name {
+      font-size: 14px; font-weight: 800; color: var(--ink-1);
+      display: flex; align-items: center; gap: 5px;
+    }
+    .pd-person-name .vrf { color: var(--accent-positive); font-size: 12px; }
+    .pd-person-meta { font-size: 11.5px; color: var(--ink-3); margin-top: 2px; }
+    .pd-person-stats {
+      display: flex; gap: 0; margin-top: 10px;
+      border-top: 1px solid var(--line); padding-top: 9px;
+    }
+    .pd-person-stats > div { flex: 1; text-align: center; }
+    .pd-person-stats b { display: block; font-size: 13.5px; font-weight: 900; color: var(--ink-1); }
+    .pd-person-stats span { font-size: 10px; color: var(--ink-3); font-weight: 700; }
+
+    /* ---------- requirements: grouped card, iOS inset-list style ---------- */
+    .pd-reqs {
+      background: var(--surface);
+      border: 1px solid var(--line);
+      border-radius: 16px;
+      padding: 4px 14px;
+      display: flex; flex-direction: column;
+    }
+    .pd-req {
+      display: flex; gap: 10px; align-items: center;
+      padding: 12px 0; font-size: 13px; color: var(--ink-1); font-weight: 600;
+    }
+    .pd-req + .pd-req { border-top: 1px solid var(--line); }
+    .pd-req .rq-ico {
+      width: 22px; height: 22px; border-radius: 7px; flex-shrink: 0;
+      display: inline-flex; align-items: center; justify-content: center;
+      font-size: 10px;
+      background: var(--accent-positive-soft, rgba(46,158,107,.14));
+      color: var(--accent-positive);
+    }
+
+    /* ---------- fail banner ---------- */
+    .pd-fail {
+      display: flex; align-items: center; gap: 10px;
+      margin: 14px 18px 0; padding: 12px 14px;
+      background: rgba(199,119,0,.1); border-radius: 14px;
+      font-size: 12px; color: var(--ink-2); line-height: 1.7;
+    }
+    .pd-fail i { color: var(--accent-warn); font-size: 14px; }
+    .pd-fail button {
+      margin-inline-start: auto; flex-shrink: 0;
+      border: 0; background: transparent;
+      color: var(--accent-warn); font-size: 11.5px; font-weight: 800;
+      padding: 4px 2px; cursor: pointer; text-decoration: underline;
+    }
+
+    /* ---------- sticky CTA bar — the native action pattern ---------- */
+    .pd-cta {
+      position: absolute;
+      bottom: 0; inset-inline: 0;
+      display: flex; align-items: center; gap: 10px;
+      padding: 10px 16px calc(10px + env(safe-area-inset-bottom));
+      background: color-mix(in srgb, var(--surface) 92%, transparent);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      border-top: 1px solid var(--line);
+    }
+    .pd-cta .btn-primary-brand {
+      flex: 1; justify-content: center;
+      padding: 13px 18px; border-radius: 14px; font-size: 14px;
+    }
+    .pd-cta .cta-icon {
+      width: 46px; height: 46px; flex-shrink: 0;
+      border-radius: 14px; border: 1px solid var(--line);
+      background: var(--surface); color: var(--ink-2);
+      display: flex; align-items: center; justify-content: center;
+      font-size: 15px; cursor: pointer;
+      transition: transform .1s ease, color .15s ease;
+    }
+    .pd-cta .cta-icon:active { transform: scale(.9); }
+    .pd-cta .cta-icon.saved { color: var(--brand-ink); border-color: color-mix(in srgb, var(--brand) 40%, var(--line)); }
+  </style>
+</head>
+<body>
+
+<div id="app-root" data-pf-host>
+  <div class="app" id="app-shell" style="height: 100%; display: flex; flex-direction: column;">
+    <div class="pd-bar">
+      <a class="pd-back" id="pd-back" href="v4-projects.html" aria-label="رجوع"><i class="fa-solid fa-arrow-right"></i></a>
+      <span style="font-size: 13px; font-weight: 800; color: var(--ink-2);" id="pd-bar-label">المشروع</span>
+      <div class="pd-actions-top">
+        <button class="icon-btn" id="pd-share" aria-label="مشاركة"><i class="fa-solid fa-arrow-up-from-bracket"></i></button>
+        <button class="icon-btn" id="pd-save-top" aria-label="حفظ"><i class="fa-regular fa-bookmark"></i></button>
+      </div>
+    </div>
+    <main class="pd-body" id="pd-body"></main>
+
+    <!-- Sticky CTA bar injected by render -->
+    <div class="pd-cta" id="pd-cta"></div>
+  </div>
+</div>
+
+<script src="../assets/device-studio.js"></script>
+<script src="../assets/v4-saved.js"></script>
+<script>
+(function () {
+  var q = new URLSearchParams(location.search);
+  var src = q.get('source') || q.get('src') || document.documentElement.getAttribute('data-source') || 'mostaql';
+  var pid = q.get('p') || '';
+  var back = document.getElementById('pd-back');
+  back.setAttribute('href', 'v4-projects.html?source=' + src);
+
+  /* Minimal toast (no v4-shell on this page) */
+  var toastEl = null;
+  function toast(msg) {
+    if (!toastEl) {
+      toastEl = document.createElement('div');
+      toastEl.className = 'toast';
+      toastEl.setAttribute('role', 'status');
+      document.querySelector('.app').appendChild(toastEl);
+    }
+    toastEl.textContent = msg;
+    toastEl.classList.add('show');
+    clearTimeout(toastEl._t);
+    toastEl._t = setTimeout(function () { toastEl.classList.remove('show'); }, 2000);
+  }
+  window.toast = toast;
+
+  /* ---- Platform meta ---- */
+  var PLATFORMS = {
+    mostaql: { name: 'مستقل', tile: 'م', color: '#2386C8', on: '#fff' },
+    nafezly: { name: 'نفذلي', tile: 'ن', color: '#FFA200', on: '#3a2a00' },
+    upwork:  { name: 'أب ورك', tile: 'U', color: '#14A800', on: '#fff' },
+    harifa:  { name: 'حريف',   tile: 'ح', color: '#7C3AED', on: '#fff' }
+  };
+
+  /* ---- Per-project detail records. facts[] = the scrollable pill strip —
+     each platform fills it with its own decision fields. ---- */
+  var DETAILS = {
+    m1: { title: 'تصميم موقع تعليمي تفاعلي', budget: '2,500 – 5,500 $',
+      facts: [['الميزانية', '2,500 – 5,500 $', 'pos'], ['مدة التنفيذ', '10 – 14 يوم'], ['النوع', 'تصميم + تطوير'], ['العروض', '7'], ['نُشر', 'منذ 3 د']],
+      desc: 'موقع دورات أونلاين متكامل مع لوحة تحكم للمدرب، تتبع تقدم الطلاب، اختبارات تفاعلية، وشهادات إتمام تلقائية. التصميم يجب أن يكون عربيًا RTL بالكامل مع دعم المحتوى المرئي.',
+      skills: ['تصميم واجهات', 'تجربة مستخدم', 'React', 'Laravel'],
+      client: { name: 'أحمد العتيبي', meta: 'السعودية · على مستقل منذ 2022', stats: [['12', 'مشروع'], ['4.7', 'تقييم'], ['85٪', 'تم التشغيل']] },
+      reqs: ['خبرة سابقة في منصات تعليمية', 'التزام نهائي 100٪', 'تسليم ملفات المصدر'] },
+    m2: { title: 'تطبيق جوال لإدارة المخازن ونقاط البيع', budget: '8,000 – 12,000 $',
+      facts: [['الميزانية', '8,000 – 12,000 $'], ['مدة التنفيذ', '30 – 45 يوم'], ['النوع', 'تطبيق Flutter'], ['العروض', '3'], ['نُشر', 'منذ 18 د']],
+      desc: 'تطبيق Flutter لإدارة المخازن ونقاط البيع مع مزامنة offline-first وربط بنظام المحاسبة الحالي، تقارير مبيعات يومية، ودعم أكثر من فرع.',
+      skills: ['Flutter', 'Firebase', 'SQL', 'تقارير'],
+      client: { name: 'خالد م', meta: 'الإمارات · على مستقل منذ 2020', stats: [['8', 'مشاريع'], ['4.5', 'تقييم'], ['92٪', 'تم التشغيل']] },
+      reqs: ['محفظة تطبيقات منشورة', 'خبرة POS أو ERP', 'صيانة 3 أشهر'] },
+    m3: { title: 'ترجمة 12 مقالًا طبيًا من الإنجليزية للعربية', budget: '300 – 450 $',
+      facts: [['الميزانية', '300 – 450 $', 'pos'], ['مدة التنفيذ', '5 أيام'], ['النوع', 'ترجمة متخصصة'], ['العروض', '14'], ['نُشر', 'منذ 40 د']],
+      desc: 'ترجمة مقالات طبية مراجعة من الإنجليزية إلى العربية الفصحى مع الالتزام بالمصطلحات الطبية المعتمدة، وتسليمها بصيغة Word منسقة.',
+      skills: ['ترجمة طبية', 'تحرير لغوي'],
+      client: { name: 'رنا', meta: 'السعودية · عميل موثّق', stats: [['5', 'مشاريع'], ['4.9', 'تقييم'], ['100٪', 'تم التشغيل']] },
+      reqs: ['إلمام بالمصطلحات الطبية', 'مراجعة ذاتية قبل التسليم'] },
+    m4: { title: 'تدقيق حساب متجر إلكتروني (زد · سلة)', budget: 'ملخص أولي', failed: true,
+      facts: [['الميزانية', 'ملخص أولي'], ['مدة التنفيذ', '—'], ['النوع', 'محاسبة'], ['العروض', '—'], ['نُشر', 'منذ 3 س']],
+      desc: 'ملخص أولي فقط — تفاصيل المشروع لم تُثرَ بعد.',
+      skills: [],
+      client: { name: 'سلطان', meta: 'السعودية', stats: [['—', 'مشاريع'], ['—', 'تقييم'], ['—', 'تشغيل']] } },
+
+    n1: { title: 'أتمتة تحسين السير الذاتية لمرشحين التوظيف', budget: '10 – 25 $',
+      facts: [['الميزانية', '10 – 25 $', 'pos'], ['مدة التسليم', '5 أيام'], ['العروض', '4'], ['الحالة', 'مفتوح', 'pos'], ['نُشر', 'منذ ساعة']],
+      desc: 'أحتاج إلى مسوّق إلكتروني أو جهة تسويق متخصصة لزيادة مبيعات مشروعي «لبسك علينا». يرجى توضيح خطة التسويق والقنوات والمؤشرات الأسبوعية.',
+      skills: ['Python', 'أتمتة', 'Excel'],
+      executor: { name: 'محمد. أ', meta: 'منفّذ معتمد · على نفذلي منذ 2021', stats: [['4.9', 'التقييم (127)'], ['210', 'مشروع ناجح']] },
+      client: { name: 'دوحة', meta: 'مصر · على نفذلي منذ 2023', stats: [['7', 'مشاريع'], ['61٪', 'تم تشغيلها'], ['4.6', 'تقييم']] } },
+    n2: { title: 'ربط API لبوابة دفع مع متجر Laravel', budget: '150 – 300 $',
+      facts: [['الميزانية', '150 – 300 $'], ['مدة التسليم', '7 أيام'], ['العروض', '9'], ['الحالة', 'مفتوح', 'pos'], ['نُشر', 'منذ ساعتين']],
+      desc: 'ربط بوابة دفع محلية (فودافون كاش / انستاباي) مع متجر Laravel قائم مع Webhooks للتأكيدات و idempotency للمدفوعات.',
+      skills: ['Laravel', 'PHP', 'Webhooks', 'بوابات دفع'],
+      executor: { name: 'سارة.خ', meta: 'منفّذة معتمدة · على نفذلي منذ 2019', stats: [['4.8', 'التقييم (94)'], ['160', 'مشروع ناجح']] },
+      client: { name: 'كريم', meta: 'مصر · على نفذلي منذ 2021', stats: [['11', 'مشاريع'], ['73٪', 'تم تشغيلها'], ['4.4', 'تقييم']] } },
+    n3: { title: 'تحليل بيانات حملات التسويق وبناء داشبورد', budget: 'ملخص أولي', failed: true,
+      facts: [['الميزانية', 'ملخص أولي'], ['مدة التسليم', '—'], ['العروض', '—'], ['الحالة', '—'], ['نُشر', 'منذ 4 س']],
+      desc: 'ملخص أولي فقط — تفاصيل المشروع لم تُثرَ بعد.',
+      skills: [],
+      client: { name: 'نور', meta: 'مصر', stats: [['—', 'مشاريع'], ['—', 'تقييم'], ['—', 'تشغيل']] } },
+
+    u1: { title: 'Senior React & Tailwind Dashboard UI', budget: 'ساعي $35–55',
+      facts: [['الميزانية', 'ساعي $35–55', 'pos'], ['المدة', '6 أشهر+'], ['العروض', '5'], ['دفع موثّق', 'نعم', 'pos'], ['نُشر', 'منذ 5 د']],
+      desc: 'إعادة تصميم لوحة تحليلات SaaS كاملة مع دعم الوضع الداكن، رسوم بيانية تفاعلية، وجداول بيانات كثيفة. المنهجية Agile مع مراجعات أسبوعية.',
+      skills: ['React', 'Tailwind', 'TypeScript', 'D3.js'],
+      client: { name: 'Client · USA', meta: 'موثّق الدفع · 12 توظيفًا', stats: [['$84K', 'إجمالي الإنفاق'], ['90٪', 'نسبة التوظيف'], ['5.0', 'Job Success']] },
+      cta: ['تقديم عرض', 'مراسلة العميل'] },
+    u2: { title: 'Next.js E-Commerce Speed Optimization', budget: 'ثابت $950',
+      facts: [['الميزانية', 'ثابت $950', 'pos'], ['المدة', 'شهر واحد'], ['العروض', '8'], ['دفع موثّق', 'نعم', 'pos'], ['نُشر', 'منذ 22 د']],
+      desc: 'رفع مؤشرات Core Web Vitals لمتجر Next.js قائم: LCP < 2.5s، تقليل TBT، تحسين caching و ISR، وتسليم تقرير قبل/بعد.',
+      skills: ['Next.js', 'Performance', 'Core Web Vitals', 'CDN'],
+      client: { name: 'Client · UK', meta: 'موثّق الدفع · 7 توظيفات', stats: [['$32K', 'إجمالي الإنفاق'], ['86٪', 'نسبة التوظيف'], ['4.9', 'Job Success']] },
+      cta: ['تقديم عرض', 'مراسلة العميل'] },
+    u3: { title: 'Python Web Scraper for Real Estate Listings', budget: 'ثابت $1,200',
+      facts: [['الميزانية', 'ثابت $1,200'], ['المدة', '3 أسابيع'], ['العروض', '11'], ['دفع موثّق', 'نعم'], ['نُشر', 'منذ 3 س']],
+      desc: 'سكربايت Python لجمع القوائم العقارية مع معالجة pagination وanti-bot وتخزين في PostgreSQL.',
+      skills: ['Python', 'Scrapy', 'PostgreSQL', 'Docker'],
+      client: { name: 'Client · Germany', meta: 'موثّق الدفع · 4 توظيفات', stats: [['$18K', 'إجمالي الإنفاق'], ['75٪', 'نسبة التوظيف'], ['4.7', 'Job Success']] },
+      cta: ['تقديم عرض', 'مراسلة العميل'] },
+
+    h1: { title: 'بناء متجر إلكتروني متكامل لبراند ملابس', budget: '15,000 ج.م',
+      facts: [['الميزانية', '15,000 ج.م', 'pos'], ['مدة التنفيذ', '21 يوم'], ['العروض', '12'], ['الحالة', 'مفتوح', 'pos'], ['نُشر', 'منذ 7 د']],
+      desc: 'متجر إلكتروني سريع لبراند ملابس يدعم فودافون كاش، انستاباي، وشركات الشحن المحلية، مع لوحة إدارة للمنتجات والطلبات والتقارير.',
+      skills: ['متاجر إلكترونية', 'UI/UX', 'بوابات دفع', 'لوحة إدارة'],
+      client: { name: 'مصطفى', meta: 'مصر · على حريف منذ 2022', stats: [['5', 'مشاريع'], ['78٪', 'تم التشغيل'], ['4.5', 'تقييم']] },
+      reqs: ['تجربة متاجر عربية سابقة', 'دعم كامل RTL', 'تسليم بعد 3 شهور صيانة'] },
+    h2: { title: 'مونتاج 15 فيديو ريلز لحملة إطلاق تطبيق', budget: '6,000 ج.م',
+      facts: [['الميزانية', '6,000 ج.م'], ['مدة التنفيذ', '10 أيام'], ['العروض', '6'], ['الحالة', 'مفتوح', 'pos'], ['نُشر', 'منذ ساعة']],
+      desc: 'مونتاج 15 فيديو ريلز عمودي لحملة إطلاق تطبيق، مع تدرجات لونية وهوية بصرية موحدة وطبقة صوت احترافية.',
+      skills: ['مونتاج', 'ريلز', 'موشن جرافيك'],
+      client: { name: 'يوسف', meta: 'مصر · على حريف منذ 2023', stats: [['3', 'مشاريع'], ['66٪', 'تم التشغيل'], ['4.2', 'تقييم']] } },
+    h3: { title: 'إدارة حملات إعلانية ممولة لعيادة أسنان', budget: 'ملخص أولي', failed: true,
+      facts: [['الميزانية', 'ملخص أولي'], ['مدة التنفيذ', '—'], ['العروض', '—'], ['الحالة', '—'], ['نُشر', 'منذ 3 س']],
+      desc: 'ملخص أولي فقط — تفاصيل المشروع لم تُثرَ بعد.',
+      skills: [],
+      client: { name: 'منى', meta: 'مصر', stats: [['—', 'مشاريع'], ['—', 'تقييم'], ['—', 'تشغيل']] } }
+  };
+
+  var SCORES = { m1: 74, m2: 41, m3: 88, m4: 69, n1: 62, n2: 81, n3: 47, u1: 86, u2: 68, u3: 79, h1: 91, h2: 64, h3: 38 };
+
+  var plat = PLATFORMS[src] || PLATFORMS.mostaql;
+  var d = DETAILS[pid] || null;
+  var body = document.getElementById('pd-body');
+  var cta = document.getElementById('pd-cta');
+
+  document.getElementById('pd-bar-label').textContent = plat.name;
+
+  function esc(s) { return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;'); }
+  function initials(name) {
+    return name.replace(/[^\u0600-\u06FFa-zA-Z ]/g, '').trim().split(/\s+/).slice(0, 2).map(function (w) { return w[0]; }).join('') || '؟';
+  }
+
+  /* ---------- chrome wiring (save/share live on every render) ---------- */
+  var saved = window.V4Saved ? V4Saved.has(src, pid) : false;
+  function syncSaveBtns() {
+    document.querySelectorAll('#pd-save-top, #pd-save-cta').forEach(function (b) {
+      b.classList.toggle('saved', saved);
+      var i = b.querySelector('i');
+      if (i) i.className = saved ? 'fa-solid fa-bookmark' : 'fa-regular fa-bookmark';
+    });
+  }
+  function toggleSave() {
+    saved = window.V4Saved ? V4Saved.toggle(src, pid) : !saved;
+    syncSaveBtns();
+    toast(saved ? 'حُفظ المشروع' : 'أُزيل من المحفوظات');
+    if (navigator.vibrate) navigator.vibrate(10);
+  }
+  document.getElementById('pd-share').addEventListener('click', function () {
+    toast('تم نسخ رابط المشروع — وضع النموذج الأولي');
+    if (navigator.vibrate) navigator.vibrate(10);
+  });
+
+  /* ---------- empty state ---------- */
+  if (!d) {
+    body.innerHTML =
+      '<div style="display:flex;flex-direction:column;align-items:center;gap:10px;padding:80px 24px;text-align:center;">' +
+        '<i class="fa-regular fa-folder-open" style="font-size:32px;color:var(--ink-3);"></i>' +
+        '<b style="color:var(--ink-1);font-size:14px;">المشروع غير موجود</b>' +
+        '<span style="font-size:12px;color:var(--ink-3);">ربما أُزيل من القائمة أو تغيّرت المنصة النشطة.</span>' +
+      '</div>';
+    cta.innerHTML = '';
+    return;
+  }
+
+  /* ---------- hero ---------- */
+  var score = SCORES[pid];
+  var scoreBand = score >= 75 ? 'high' : score >= 50 ? 'mid' : 'low';
+  var statusOpen = d.state !== 'closed' && !d.failed;
+
+  body.innerHTML =
+    '<div class="pd-hero">' +
+      '<div class="pd-srcline">' +
+        '<span class="pd-src-tile" style="background:' + plat.color + ';color:' + plat.on + ';">' + plat.tile + '</span>' +
+        '<span class="pd-src-name">' + plat.name + '</span>' +
+        (score != null ? '<span class="pd-score"><i class="fa-solid fa-star"></i>' + score + '</span>' : '') +
+      '</div>' +
+      '<h1 class="pd-h1">' + esc(d.title) + '</h1>' +
+      '<div class="pd-client-line">' +
+        '<i class="fa-regular fa-user" style="font-size:10px;"></i>' + esc(d.client.name) +
+        '<span class="dot"></span>' + esc(d.client.meta.split('·')[0].trim()) +
+      '</div>' +
+      (d.state === 'closed'
+        ? '<span class="pd-status-chip closed"><i class="fa-solid fa-lock" style="font-size:9px;"></i>مغلق</span>'
+        : d.failed
+          ? '<span class="pd-status-chip closed"><i class="fa-solid fa-triangle-exclamation" style="font-size:9px;"></i>ملخص أولي</span>'
+          : '<span class="pd-status-chip open"><span style="width:6px;height:6px;border-radius:50%;background:currentColor;"></span>مفتوح للتقديم</span>') +
+    '</div>' +
+
+    /* facts strip */
+    '<div class="pd-facts">' + d.facts.map(function (f) {
+      return '<div class="pd-fact"><span class="fl">' + esc(f[0]) + '</span><span class="fv' + (f[2] === 'pos' ? ' pos' : '') + '"' + (f[0] === 'الميزانية' ? ' dir="ltr" style="direction:ltr;unicode-bidi:embed;"' : '') + '>' + esc(f[1]) + '</span></div>';
+    }).join('') + '</div>' +
+
+    /* flowing content */
+    '<div class="pd-flow">' +
+      (d.failed
+        ? '<div class="pd-fail"><i class="fa-solid fa-triangle-exclamation"></i><span>تعذّر إثراء التفاصيل — بعض الحقول غير متاحة.</span><button onclick="toast(\'إعادة المحاولة — وضع النموذج الأولي\')">إعادة المحاولة</button></div>'
+        : '') +
+
+      '<div>' +
+        '<p class="pd-desc" id="pd-desc">' + esc(d.desc) + '</p>' +
+        '<button class="pd-more" id="pd-more" onclick="toggleDesc(this)">عرض المزيد</button>' +
+      '</div>' +
+
+      (d.skills.length ?
+        '<div>' +
+          '<div class="pd-label">المهارات المطلوبة</div>' +
+          '<div class="pd-chips">' + d.skills.map(function (s) { return '<span class="skill-chip">' + esc(s) + '</span>'; }).join('') + '</div>' +
+        '</div>' : '') +
+
+      /* people: executor first for nafezly (native job-detail order),
+         then the client everywhere */
+      (d.executor ?
+        '<div>' +
+          '<div class="pd-label">المنفذ المقترح</div>' +
+          personCard(d.executor.name, d.executor.meta, d.executor.stats, true) +
+        '</div>' : '') +
+
+      '<div>' +
+        '<div class="pd-label">' + (src === 'upwork' ? 'العميل' : 'صاحب المشروع') + '</div>' +
+        personCard(d.client.name, d.client.meta, d.client.stats, src === 'upwork' || src === 'nafezly') +
+      '</div>' +
+
+      (d.reqs && d.reqs.length ?
+        '<div>' +
+          '<div class="pd-label">متطلبات التقديم</div>' +
+          '<div class="pd-reqs">' + d.reqs.map(function (r) { return '<div class="pd-req"><span class="rq-ico"><i class="fa-solid fa-check"></i></span><span>' + esc(r) + '</span></div>'; }).join('') + '</div>' +
+        '</div>' : '') +
+    '</div>';
+
+  function personCard(name, meta, stats, verified) {
+    return '<div class="pd-person">' +
+      '<span class="pd-avatar">' + initials(name) + '</span>' +
+      '<span class="pd-person-main">' +
+        '<span class="pd-person-name">' + esc(name) + (verified ? '<i class="fa-solid fa-circle-check vrf"></i>' : '') + '</span>' +
+        '<span class="pd-person-meta">' + esc(meta) + '</span>' +
+        '<span class="pd-person-stats">' + stats.map(function (s) {
+          return '<div><b>' + esc(s[0]) + '</b><span>' + esc(s[1]) + '</span></div>';
+        }).join('') + '</span>' +
+      '</span>' +
+    '</div>';
+  }
+
+  /* ---------- desc expander ---------- */
+  window.toggleDesc = function (btn) {
+    var desc = document.getElementById('pd-desc');
+    var open = desc.classList.toggle('expanded');
+    btn.textContent = open ? 'عرض أقل' : 'عرض المزيد';
+  };
+
+  /* ---------- sticky CTA ---------- */
+  var primaryLabel = d.cta ? d.cta[0] : 'تقديم عرض';
+  cta.innerHTML =
+    '<button class="cta-icon" id="pd-save-cta" aria-label="حفظ"><i class="fa-regular fa-bookmark"></i></button>' +
+    '<button class="btn-primary-brand" onclick="toast(\'وضع النموذج الأولي — لا إرسال فعلي\')">' +
+      '<i class="fa-solid fa-paper-plane" style="font-size:12px;margin-left:7px;"></i>' + esc(primaryLabel) +
+    '</button>';
+  syncSaveBtns();
+  document.getElementById('pd-save-cta').addEventListener('click', toggleSave);
+  document.getElementById('pd-save-top').addEventListener('click', toggleSave);
+
+  /* ---------- mouse drag-to-scroll (preview aid: lets wheel-less testers pan) ---------- */
+  (function dragScroll() {
+    var scroller = document.querySelector('.pd-body');
+    var INTERACTIVE = 'a,button,input,select,textarea,.pd-more,[contenteditable]';
+    var drag = null, moved = false;
+
+    scroller.addEventListener('mousedown', function (e) {
+      if (e.button !== 0 || e.target.closest(INTERACTIVE)) return;
+      var facts = e.target.closest('.pd-facts');
+      drag = {
+        el: facts || scroller,
+        axis: facts ? 'x' : 'y',
+        sx: e.clientX, sy: e.clientY,
+        sl: facts ? facts.scrollLeft : scroller.scrollLeft,
+        st: scroller.scrollTop
+      };
+      moved = false;
+    });
+
+    window.addEventListener('mousemove', function (e) {
+      if (!drag) return;
+      var dx = e.clientX - drag.sx, dy = e.clientY - drag.sy;
+      if (!moved && Math.abs(dx) + Math.abs(dy) > 6) {
+        moved = true;
+        scroller.classList.add('dragging');
+        document.body.style.userSelect = 'none';
+        drag.el.style.cursor = 'grabbing';
+      }
+      if (!moved) return;
+      if (drag.axis === 'x') drag.el.scrollLeft = drag.sl - dx;
+      else {
+        drag.el.scrollTop = drag.st - dy;
+        // horizontal facts strip inside the same body scrolls with it too
+      }
+      e.preventDefault();
+    });
+
+    window.addEventListener('mouseup', function () {
+      if (!drag) return;
+      drag = null;
+      scroller.classList.remove('dragging');
+      document.body.style.userSelect = '';
+      setTimeout(function () { document.querySelectorAll('.pd-facts').forEach(function (f) { f.style.cursor = ''; }); }, 0);
+    });
+
+    // swallow the click that ends a drag so links/buttons under the cursor don't fire
+    scroller.addEventListener('click', function (e) {
+      if (moved) { e.preventDefault(); e.stopPropagation(); moved = false; }
+    }, true);
+    scroller.addEventListener('dragstart', function (e) { e.preventDefault(); });
+  })();
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,228 @@
+<!DOCTYPE html>
+<!-- v4-notifications — pushed inbox screen opened from the header bell.
+     Native contract: back affordance, no tab bar, long-form list -> full
+     screen. ?state=empty (or ?empty=1) draws the empty inbox. Tapping a row
+     marks it read; "تحديد الكل كمقروء" clears every unread dot. -->
+<html lang="ar" dir="rtl" data-source="mostaql">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#ffffff" />
+  <link rel="icon" href="data:," />
+  <title>Mostaqlk — التنبيهات</title>
+
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Tajawal:wght@400;500;700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css" />
+
+  <script>
+    (function () {
+      try {
+        var q = new URLSearchParams(location.search);
+        var t = q.get('theme');
+        var stored = localStorage.getItem('mostaqlk-theme');
+        var sys = window.matchMedia('(prefers-color-scheme: dark)').matches;
+        var dark = (t === 'dark' || t === 'light') ? t === 'dark' : (stored ? stored === 'dark' : sys);
+        if (dark) document.documentElement.classList.add('dark');
+        var valid = ['mostaql', 'nafezly', 'upwork', 'harifa'];
+        var s = q.get('source');
+        var storedSrc = localStorage.getItem('mostaqlk-source');
+        var src = valid.indexOf(s) !== -1 ? s : (valid.indexOf(storedSrc) !== -1 ? storedSrc : 'mostaql');
+        document.documentElement.setAttribute('data-source', src);
+        var meta = document.querySelector('meta[name="theme-color"]');
+        if (meta) meta.setAttribute('content', dark ? '#1e293b' : '#ffffff');
+      } catch (e) {}
+    })();
+  </script>
+
+  <link rel="stylesheet" href="../assets/device-studio.css" />
+  <link rel="stylesheet" href="../assets/v4.css" />
+
+  <style>
+    .ntf-bar {
+      flex-shrink: 0;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 12px 14px;
+      background: var(--surface);
+      border-bottom: 1px solid var(--line);
+    }
+    .ntf-back {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 7px 12px;
+      border-radius: 10px;
+      border: 1px solid var(--line);
+      background: var(--surface-2);
+      color: var(--ink-1);
+      font-size: 12.5px;
+      font-weight: 700;
+      text-decoration: none;
+    }
+    .ntf-back:active { transform: scale(0.97); }
+    .ntf-title { flex: 1; text-align: center; font-size: 14.5px; font-weight: 800; color: var(--ink-1); }
+    .ntf-readall {
+      border: 0;
+      background: transparent;
+      color: var(--brand-ink);
+      font-size: 12px;
+      font-weight: 800;
+      cursor: pointer;
+      padding: 4px 6px;
+    }
+    .ntf-body {
+      flex: 1;
+      min-height: 0;
+      overflow-y: auto;
+      padding: 12px 14px 20px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .ntf-body::-webkit-scrollbar { width: 4px; }
+    .ntf-body::-webkit-scrollbar-thumb { background: var(--line); border-radius: 999px; }
+
+    .ntf-item {
+      display: flex;
+      align-items: flex-start;
+      gap: 11px;
+      padding: 12px 13px;
+      text-align: right;
+      cursor: pointer;
+      transition: background-color .12s ease;
+    }
+    .ntf-item:active { background: var(--surface-2); }
+    .ntf-item.read { opacity: .62; }
+    .ntf-ico {
+      width: 38px;
+      height: 38px;
+      border-radius: 11px;
+      flex-shrink: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 14px;
+    }
+    .ntf-main { flex: 1; min-width: 0; }
+    .ntf-main b { display: block; font-size: 13px; font-weight: 800; color: var(--ink-1); }
+    .ntf-main span { display: block; font-size: 11.5px; color: var(--ink-2); line-height: 1.65; margin-top: 2px; }
+    .ntf-meta { display: flex; align-items: center; gap: 7px; margin-top: 5px; }
+    .ntf-time { font-size: 10.5px; color: var(--ink-3); font-weight: 700; }
+    .ntf-unread {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: var(--brand);
+      flex-shrink: 0;
+      align-self: center;
+    }
+    .ntf-item.read .ntf-unread { visibility: hidden; }
+
+    .ntf-empty {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 10px;
+      padding: 40px 20px;
+      text-align: center;
+    }
+    .ntf-empty .e-ico {
+      width: 76px;
+      height: 76px;
+      border-radius: 50%;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background: var(--brand-soft);
+      color: var(--brand-ink);
+      font-size: 28px;
+      border: 2px dashed var(--line);
+    }
+    .ntf-empty h2 { margin: 4px 0 0; font-size: 16px; font-weight: 900; color: var(--ink-1); }
+    .ntf-empty p { margin: 0; font-size: 12.5px; color: var(--ink-2); line-height: 1.8; max-width: 250px; }
+  </style>
+</head>
+<body>
+
+<div id="app-root" data-pf-host>
+  <div class="app" id="app-shell" style="height: 100%; display: flex; flex-direction: column;">
+    <div class="ntf-bar">
+      <a class="ntf-back" href="v4-home.html"><i class="fa-solid fa-arrow-right"></i><span>رجوع</span></a>
+      <div class="ntf-title">التنبيهات</div>
+      <button class="ntf-readall" id="ntf-readall" onclick="markAllRead()">تحديد الكل كمقروء</button>
+    </div>
+    <main class="ntf-body" id="ntf-body"></main>
+  </div>
+</div>
+
+<script src="../assets/device-studio.js"></script>
+<script src="../assets/states.js"></script>
+<script>
+(function () {
+  var q = new URLSearchParams(location.search);
+  var empty = q.get('state') === 'empty' || q.get('empty') === '1';
+
+  // icon, tone (brand|positive|warn|danger), title, body, time, unread
+  var ITEMS = [
+    ['mostaql', 'brand',    'fa-briefcase',        'مشروع جديد على مستقل',            'تصميم موقع تعليمي تفاعلي — ميزانية 2,500 – 5,500 $ · قبل 3 دقائق', 'الآن', true],
+    ['nafezly', 'warn',    'fa-triangle-exclamation', 'فشل إثراء مشروع',            'تعذر جلب بيانات العميل لمشروع «أتمتة تحسين السير الذاتية» — اضغط لإعادة المحاولة', 'منذ 12 د', true],
+    ['mostaql', 'positive','fa-circle-check',      'تم العثور على مشروع مطابق',     'ترجمة 12 مقالًا طبيًا — مؤشر 88 · نسبة ترشيح عالية', 'منذ 40 د', true],
+    ['upwork',  'brand',   'fa-bolt',              'تنبيه فحص سريع',                 '5 مشاريع جديدة على Upwork منذ آخر دورة فحص', 'منذ ساعتين', false],
+    ['harifa',  'positive','fa-chart-line',        'ملخص يومي',                      'اكتُشف 17 مشروعًا اليوم عبر 4 منصات — 3 منها فوق مؤشر 75', 'أمس', false],
+    ['mostaql', 'warn',    'fa-shield-halved',      'تنبيه حماية',                    'اقترب حساب مستقل من حد الطلبات — خُفّضت الوتيرة تلقائيًا إلى 30/د', 'أمس', false]
+  ];
+  var TONES = {
+    brand:    'background: var(--brand-soft); color: var(--brand-ink);',
+    positive: 'background: rgba(46,158,107,.14); color: var(--accent-positive);',
+    warn:     'background: rgba(199,119,0,.16); color: var(--accent-warn);',
+    danger:   'background: rgba(209,67,67,.14); color: var(--accent-neg);'
+  };
+
+  var body = document.getElementById('ntf-body');
+
+  function render() {
+    if (empty) {
+      body.innerHTML =
+        '<div class="v4-card ntf-empty">' +
+          '<div class="e-ico"><i class="fa-regular fa-bell-slash"></i></div>' +
+          '<h2>لا توجد تنبيهات</h2>' +
+          '<p>ستظهر هنا الإشعارات فورًا عند اكتشاف مشاريع جديدة أو تعذر إثراء بياناتها.</p>' +
+        '</div>';
+      return;
+    }
+    body.innerHTML = '<div class="settings-group">' + ITEMS.map(function (it, i) {
+      return '<div class="settings-row clickable ntf-item' + (it[6] ? '' : ' read') + '" data-ntf="' + i + '" onclick="markRead(this)">' +
+        '<span class="ntf-ico" style="' + TONES[it[1]] + '"><i class="fa-solid ' + it[2] + '"></i></span>' +
+        '<span class="ntf-main">' +
+          '<b>' + it[3] + '</b>' +
+          '<span>' + it[4] + '</span>' +
+          '<span class="ntf-meta"><span class="ntf-time">' + it[5] + '</span></span>' +
+        '</span>' +
+        '<span class="ntf-unread"></span>' +
+      '</div>';
+    }).join('') + '</div>';
+  }
+
+  window.markRead = function (row) {
+    if (row.classList.contains('read')) return;
+    row.classList.add('read');
+    if (navigator.vibrate) navigator.vibrate(10);
+  };
+
+  window.markAllRead = function () {
+    body.querySelectorAll('.ntf-item').forEach(function (r) { r.classList.add('read'); });
+    if (navigator.vibrate) navigator.vibrate(10);
+    var btn = document.getElementById('ntf-readall');
+    if (btn) { btn.textContent = 'تم'; setTimeout(function () { btn.textContent = 'تحديد الكل كمقروء'; }, 1400); }
+  };
+
+  render();
+})();
+</script>
+</body>
+</html>

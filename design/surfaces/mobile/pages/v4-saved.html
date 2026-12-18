@@ -1,0 +1,251 @@
+<!DOCTYPE html>
+<!-- v4-saved — pushed "المحفوظات" screen opened from the More tab row.
+     Native contract: back affordance, no tab bar. Lists every bookmarked
+     project across ALL platforms (entries are "source:id" in
+     localStorage['mostaqlk-saved'] via assets/v4-saved.js). Tapping a row
+     opens v4-project-details for that project's own platform; the filled
+     bookmark button removes the entry in place. ?empty=1 / ?state=empty
+     forces the empty state for the gallery. -->
+<html lang="ar" dir="rtl" data-source="mostaql">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#ffffff" />
+  <link rel="icon" href="data:," />
+  <title>Mostaqlk — المحفوظات</title>
+
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Tajawal:wght@400;500;700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css" />
+
+  <script>
+    (function () {
+      try {
+        var q = new URLSearchParams(location.search);
+        var t = q.get('theme');
+        var stored = localStorage.getItem('mostaqlk-theme');
+        var sys = window.matchMedia('(prefers-color-scheme: dark)').matches;
+        var dark = (t === 'dark' || t === 'light') ? t === 'dark' : (stored ? stored === 'dark' : sys);
+        if (dark) document.documentElement.classList.add('dark');
+        var valid = ['mostaql', 'nafezly', 'upwork', 'harifa'];
+        var s = q.get('source');
+        var storedSrc = localStorage.getItem('mostaqlk-source');
+        var src = valid.indexOf(s) !== -1 ? s : (valid.indexOf(storedSrc) !== -1 ? storedSrc : 'mostaql');
+        document.documentElement.setAttribute('data-source', src);
+        var meta = document.querySelector('meta[name="theme-color"]');
+        if (meta) meta.setAttribute('content', dark ? '#1e293b' : '#ffffff');
+      } catch (e) {}
+    })();
+  </script>
+
+  <link rel="stylesheet" href="../assets/device-studio.css" />
+  <link rel="stylesheet" href="../assets/v4.css" />
+
+  <style>
+    .sv-bar {
+      flex-shrink: 0;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 12px 14px;
+      background: var(--surface);
+      border-bottom: 1px solid var(--line);
+    }
+    .sv-back {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 7px 12px;
+      border-radius: 10px;
+      border: 1px solid var(--line);
+      background: var(--surface-2);
+      color: var(--ink-1);
+      font-size: 12.5px;
+      font-weight: 700;
+      text-decoration: none;
+    }
+    .sv-back:active { transform: scale(0.97); }
+    .sv-title { flex: 1; text-align: center; font-size: 14.5px; font-weight: 800; color: var(--ink-1); }
+    .sv-count {
+      font-size: 11px; font-weight: 800; color: var(--ink-3);
+      background: var(--surface-2); border: 1px solid var(--line);
+      padding: 3px 9px; border-radius: 999px; min-width: 24px; text-align: center;
+    }
+    .sv-body {
+      flex: 1;
+      min-height: 0;
+      overflow-y: auto;
+      padding: 12px 14px 20px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      scrollbar-width: thin;
+      scrollbar-color: var(--ink-3) transparent;
+      -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 30px), transparent);
+      mask-image: linear-gradient(to bottom, #000 calc(100% - 30px), transparent);
+    }
+    .sv-body::-webkit-scrollbar { width: 5px; }
+    .sv-body::-webkit-scrollbar-track { background: transparent; }
+    .sv-body::-webkit-scrollbar-thumb {
+      background: var(--ink-3); opacity: .55; border-radius: 999px;
+    }
+
+    .sv-card {
+      display: flex;
+      align-items: center;
+      gap: 11px;
+      padding: 12px 13px;
+      border-radius: 14px;
+      background: var(--surface);
+      border: 1px solid var(--line);
+      cursor: pointer;
+      transition: background-color .12s ease, transform .08s ease;
+    }
+    .sv-card:active { background: var(--surface-2); transform: scale(.985); }
+    .sv-tile {
+      width: 38px; height: 38px; border-radius: 11px; flex-shrink: 0;
+      display: flex; align-items: center; justify-content: center;
+      font-size: 15px; font-weight: 800;
+    }
+    .sv-main { flex: 1; min-width: 0; }
+    .sv-top { display: flex; align-items: center; gap: 8px; }
+    .sv-top b {
+      flex: 1; min-width: 0;
+      font-size: 13px; font-weight: 800; color: var(--ink-1);
+      white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+    }
+    .sv-meta {
+      font-size: 11px; color: var(--ink-3); font-weight: 600;
+      margin-top: 3px;
+      white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+    }
+    .sv-unsave {
+      width: 34px; height: 34px; flex-shrink: 0;
+      border: 0; border-radius: 10px;
+      background: var(--brand-soft); color: var(--brand-ink);
+      font-size: 13px; cursor: pointer;
+      display: inline-flex; align-items: center; justify-content: center;
+    }
+    .sv-unsave:active { transform: scale(.88); }
+
+    .sv-empty {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 10px;
+      padding: 40px 20px;
+      text-align: center;
+    }
+    .sv-empty .e-ico {
+      width: 76px; height: 76px; border-radius: 50%;
+      display: flex; align-items: center; justify-content: center;
+      background: var(--brand-soft); color: var(--brand-ink);
+      font-size: 28px; border: 2px dashed var(--line);
+    }
+    .sv-empty h2 { margin: 4px 0 0; font-size: 16px; font-weight: 900; color: var(--ink-1); }
+    .sv-empty p { margin: 0; font-size: 12.5px; color: var(--ink-2); line-height: 1.8; max-width: 250px; }
+    .sv-empty .e-cta {
+      margin-top: 8px;
+      padding: 10px 20px; border-radius: 12px; border: 0;
+      background: var(--brand); color: var(--brand-on);
+      font-size: 12.5px; font-weight: 800; text-decoration: none;
+    }
+    .sv-empty .e-cta:active { transform: scale(.96); }
+  </style>
+</head>
+<body>
+
+<div id="app-root" data-pf-host>
+  <div class="app" id="app-shell" style="height: 100%; display: flex; flex-direction: column;">
+    <div class="sv-bar">
+      <a class="sv-back" href="v4-more.html"><i class="fa-solid fa-arrow-right"></i><span>رجوع</span></a>
+      <div class="sv-title">المحفوظات</div>
+      <span class="sv-count" id="sv-count">0</span>
+    </div>
+    <main class="sv-body" id="sv-body"></main>
+  </div>
+</div>
+
+<script src="../assets/device-studio.js"></script>
+<script src="../assets/states.js"></script>
+<script src="../assets/v4-shell.js"></script>
+<script src="../assets/v4-saved.js"></script>
+<script>
+(function () {
+  var q = new URLSearchParams(location.search);
+  var forcedEmpty = q.get('state') === 'empty' || q.get('empty') === '1';
+  var body = document.getElementById('sv-body');
+  var countEl = document.getElementById('sv-count');
+
+  function carry() {
+    var keep = [];
+    ['theme', 'me', 'score'].forEach(function (k) {
+      var v = q.get(k);
+      if (v) keep.push(k + '=' + encodeURIComponent(v));
+    });
+    return keep.length ? '&' + keep.join('&') : '';
+  }
+
+  function detailsHref(src, id) {
+    return 'v4-project-details.html?source=' + src + '&p=' + encodeURIComponent(id) + carry();
+  }
+
+  function resolve(key) {
+    var i = key.indexOf(':');
+    var src = key.slice(0, i), id = key.slice(i + 1);
+    var s = window.V4 && V4.SOURCES[src];
+    var p = s && s.projects.filter(function (x) { return x.id === id; })[0];
+    return p ? { src: src, platform: s, project: p } : null;
+  }
+
+  function render() {
+    var keys = V4Saved.ids();
+    var items = keys.map(resolve).filter(Boolean);
+    countEl.textContent = items.length;
+
+    if (forcedEmpty || !items.length) {
+      body.innerHTML =
+        '<div class="v4-card sv-empty">' +
+          '<div class="e-ico"><i class="fa-regular fa-bookmark"></i></div>' +
+          '<h2>لا توجد مشاريع محفوظة</h2>' +
+          '<p>اضغط أيقونة الحفظ في أي مشروع للاحتفاظ به هنا ومراجعته لاحقًا.</p>' +
+          '<a class="e-cta" href="v4-projects.html">تصفح المشاريع</a>' +
+        '</div>';
+      return;
+    }
+
+    body.innerHTML = items.map(function (it) {
+      var s = it.platform, p = it.project;
+      var band = V4.scoreBand(p.score);
+      var stateAttr = p.state ? ' data-state="' + p.state + '"' : '';
+      return '<article class="sv-card" onclick="location.href=\'' + detailsHref(it.src, p.id) + '\'">' +
+        '<span class="sv-tile" style="background:' + s.color + ';color:' + s.on + ';">' + s.tile + '</span>' +
+        '<span class="sv-main">' +
+          '<span class="sv-top"><b>' + p.title + '</b>' +
+            '<span class="score-pill" data-band="' + band + '"' + stateAttr + '>' + p.score + '</span>' +
+          '</span>' +
+          '<span class="sv-meta" dir="ltr" style="direction:ltr;unicode-bidi:embed;text-align:right;">' + p.budget + '</span>' +
+          '<span class="sv-meta">' + p.client + ' · ' + s.name + ' · ' + p.time + '</span>' +
+        '</span>' +
+        '<button class="sv-unsave" aria-label="إزالة من المحفوظات" onclick="unsave(event,\'' + it.src + '\',\'' + p.id + '\')">' +
+          '<i class="fa-solid fa-bookmark"></i>' +
+        '</button>' +
+      '</article>';
+    }).join('');
+  }
+
+  window.unsave = function (e, src, id) {
+    e.stopPropagation();
+    V4Saved.remove(src, id);
+    if (navigator.vibrate) navigator.vibrate(10);
+    render();
+  };
+
+  render();
+})();
+</script>
+</body>
+</html>

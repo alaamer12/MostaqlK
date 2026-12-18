@@ -23,7 +23,7 @@
   var SOURCES = {
     mostaql: {
       id: 'mostaql', name: 'مستقل', tile: 'م', domain: 'mostaql.com',
-      color: '#2386C8', on: '#ffffff', running: true, interval: 30,
+      color: '#2386C8', on: '#ffffff', running: true, enabled: true, interval: 30,
       lastScan: 'منذ 12 ث', today: 12, tracked: 98, rate: '6/ساعة',
       projects: [
         { id: 'm1', unread: true, score: 74, status: 'enriched', title: 'تصميم موقع تعليمي تفاعلي', desc: 'موقع دورات أونلاين مع لوحة للمدرب والطلاب واختبارات وشهادات.', skills: ['تصميم واجهات', 'PHP'], budget: '2,500 – 5,500 $', budgetNum: 2500, client: 'أحمد العتيبي', time: 'منذ 3 د' },
@@ -34,7 +34,7 @@
     },
     nafezly: {
       id: 'nafezly', name: 'نفذلي', tile: 'ن', domain: 'nafezly.com',
-      color: '#FFA200', on: '#3a2a00', running: true, interval: 60,
+      color: '#FFA200', on: '#3a2a00', running: true, enabled: true, interval: 60,
       lastScan: 'منذ 41 ث', today: 5, tracked: 49, rate: '4/ساعة',
       projects: [
         { id: 'n1', unread: true, score: 62, status: 'enriched', title: 'أتمتة تحسين السير الذاتية لمرشحين التوظيف', desc: 'بناء أداة ذكية لمراجعة السير الذاتية وتنسيقها تلقائياً باللغة العربية.', skills: ['Python', 'أتمتة'], budget: '10 – 25 $', budgetNum: 25, client: 'دوحة · مصر', time: 'منذ 1 س' },
@@ -44,7 +44,7 @@
     },
     upwork: {
       id: 'upwork', name: 'أب ورك', tile: 'U', domain: 'upwork.com',
-      color: '#14A800', on: '#ffffff', running: false, interval: 30,
+      color: '#14A800', on: '#ffffff', running: false, enabled: true, interval: 30,
       lastScan: 'منذ 5 د', today: 19, tracked: 134, rate: '9/ساعة',
       projects: [
         { id: 'u1', unread: true, score: 86, status: 'enriched', title: 'Senior React & Tailwind Dashboard UI', desc: 'إعادة تصميم لوحة تحليلات SaaS مع دعم كامل للوضع الداكن والسرعة.', skills: ['React', 'Tailwind'], budget: 'ساعي $35–55', budgetNum: 1800, client: 'USA · موثّق', time: 'منذ 5 د' },
@@ -54,7 +54,7 @@
     },
     harifa: {
       id: 'harifa', name: 'الحريفة', tile: 'ح', domain: 'harifa.com',
-      color: '#7C3AED', on: '#ffffff', running: true, interval: 30,
+      color: '#7C3AED', on: '#ffffff', running: true, enabled: true, interval: 30,
       lastScan: 'منذ 25 ث', today: 7, tracked: 62, rate: '5/ساعة',
       projects: [
         { id: 'h1', unread: true, score: 91, status: 'enriched', title: 'بناء متجر إلكتروني متكامل لبراند ملابس', desc: 'متجر سريع يدعم فودافون كاش وشركات الشحن المحلية مع لوحة إدارة.', skills: ['متاجر إلكترونية', 'UI/UX'], budget: '15,000 ج.م', budgetNum: 15000, client: 'مصطفى · مصر', time: 'منذ 7 د' },
@@ -67,7 +67,6 @@
   var TABS = [
     { id: 'home',    file: 'v4-home.html',    icon: 'fa-house',        label: 'المنزل' },
     { id: 'projects', file: 'v4-projects.html', icon: 'fa-list-check',  label: 'المشاريع' },
-    { id: 'search',   file: 'v4-search.html',   icon: 'fa-magnifying-glass', label: 'البحث المتقدم' },
     { id: 'more',     file: 'v4-more.html',     icon: 'fa-bars',         label: 'المزيد' }
   ];
 
@@ -86,6 +85,29 @@
   var hooks = { viewRender: function () {}, onDataChange: function () {} };
   var transitioning = false;
   var reduceMotion = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+  /* ---- Platform enablement (desktop settings parity) -------------------
+     Each source carries `enabled`; at least one must stay on — disabling
+     stops scanning/enrichment/notifications for it while saved projects and
+     navigation stay intact. Persisted in localStorage. */
+  var ENABLED_KEY = 'mostaqlk-platforms-enabled';
+
+  function enabledSources() {
+    return Object.keys(SOURCES).filter(function (id) { return SOURCES[id].enabled !== false; });
+  }
+  function persistEnabled() { lsSet(ENABLED_KEY, JSON.stringify(enabledSources())); }
+  function applyEnabledFromStorage() {
+    var raw = ls(ENABLED_KEY);
+    if (!raw) return;
+    var list = null;
+    try { list = JSON.parse(raw); } catch (e) {}
+    if (!Array.isArray(list) || !list.length) return;
+    Object.keys(SOURCES).forEach(function (id) {
+      SOURCES[id].enabled = list.indexOf(id) !== -1;
+    });
+    if (!enabledSources().length) SOURCES[list[0]].enabled = true;
+    if (!SOURCES[currentSource].enabled) currentSource = enabledSources()[0];
+  }
 
   /* =========================================================================
      STRICTLY PHONE-FRAME CONFINED CIRCULAR MORPH (VIEW TRANSITIONS + RING)
@@ -203,7 +225,7 @@
     if (p.unread) {
       var chips = p.skills.slice(0, 2).map(function (sk) { return '<span class="skill-chip">' + sk + '</span>'; }).join('');
       return (
-        '<article class="project-card unread section-row" onclick="V4.markProjectRead(\'' + p.id + '\')">' +
+        '<article class="project-card unread section-row" onclick="V4.openProject(\'' + p.id + '\')">' +
           '<span class="new-ribbon"><span>جديد</span></span>' +
           '<div class="card-head"><h3 class="card-title">' + p.title + '</h3>' + pill + '</div>' +
           '<p class="card-desc">' + p.desc + '</p>' +
@@ -218,7 +240,7 @@
       : '';
 
     return (
-      '<article class="project-card read section-row">' +
+      '<article class="project-card read section-row" onclick="V4.openProject(\'' + p.id + '\')" style="cursor: pointer;">' +
         '<div class="card-head"><h3 class="card-title">' + p.title + '</h3>' + pill + '</div>' +
         failBar +
         '<div class="card-meta"><span class="' + (p.status === 'failed' ? '' : 'budget-val') + '" dir="ltr">' + p.budget + '</span><span>' + p.client + ' · ' + p.time + '</span></div>' +
@@ -232,12 +254,12 @@
   function headerHTML() {
     return (
       '<header class="app-bar">' +
-        '<button class="me-avatar" id="me-entry" data-me="photo" aria-label="ملفك الشخصي">' +
+        '<a class="me-avatar" id="me-entry" data-me="photo" href="v4-profile.html" aria-label="ملفك الشخصي">' +
           '<img id="me-photo" alt="" src="data:image/svg+xml;utf8,<svg xmlns=\'http://www.w3.org/2000/svg\' viewBox=\'0 0 44 44\'><rect width=\'44\' height=\'44\' fill=\'%23FFE3B3\'/><circle cx=\'22\' cy=\'16.5\' r=\'7\' fill=\'%239A6100\'/><path d=\'M5.5 44c0-9.4 7.4-14.5 16.5-14.5S38.5 34.6 38.5 44z\' fill=\'%239A6100\'/></svg>" />' +
           '<span id="me-initials" hidden>أع</span>' +
           '<i id="me-glyph" class="fa-regular fa-user" hidden></i>' +
           '<span class="status-dot"></span>' +
-        '</button>' +
+        '</a>' +
         '<button class="platform-pill" id="platform-switcher-btn" aria-haspopup="dialog" aria-label="تغيير المنصة">' +
           '<span class="tile" id="hdr-tile">م</span>' +
           '<span style="font-size: 13.5px; font-weight: 800;" id="hdr-platform-name">مستقل</span>' +
@@ -245,9 +267,9 @@
           '<i class="fa-solid fa-chevron-down" style="font-size: 10px; color: var(--ink-3);"></i>' +
         '</button>' +
         '<div style="display: flex; align-items: center; gap: 2px;">' +
-          '<button class="icon-btn" aria-label="التنبيهات" data-v4-toast="لا توجد تنبيهات جديدة حالياً">' +
+          '<a class="icon-btn" id="notif-entry" href="v4-notifications.html" aria-label="التنبيهات">' +
             '<i class="fa-regular fa-bell"></i><span class="notif-dot"></span>' +
-          '</button>' +
+          '</a>' +
           '<button class="icon-btn" id="theme-toggle" aria-label="تبديل الوضع الداكن">' +
             '<i id="theme-icon" class="fa-regular fa-moon"></i>' +
           '</button>' +
@@ -403,6 +425,23 @@
         '</div>' +
       '</div>' +
 
+      /* PLATFORM MANAGER — enable/disable + active selection, scales to any
+         number of sources (sheet body scrolls). Row tap = set active;
+         switch = enable/disable. Rendered by renderPlatformsSheet(). */
+      '<div class="sheet-overlay" id="platforms-sheet" role="dialog" aria-modal="true" aria-labelledby="platforms-title">' +
+        '<div class="sheet-panel">' +
+          '<div class="sheet-handle"></div>' +
+          '<div class="sheet-header">' +
+            '<h2 id="platforms-title">المنصات</h2>' +
+            '<button class="icon-btn" style="width: 30px; height: 30px;" aria-label="إغلاق" data-v4-close><i class="fa-solid fa-xmark"></i></button>' +
+          '</div>' +
+          '<div class="sheet-body" id="platforms-list" style="display: flex; flex-direction: column; gap: 4px;"></div>' +
+          '<div class="sheet-footer" style="font-size: 11px; color: var(--ink-3); line-height: 1.7; padding-top: 4px;">' +
+            'إيقاف منصة يوقف فحصها وإثراءها وتنبيهاتها فقط — المشاريع المحفوظة والتنقل تبقى. يجب إبقاء منصة واحدة مفعّلة على الأقل. اضغط على الصف لتعيينها كنشطة.' +
+          '</div>' +
+        '</div>' +
+      '</div>' +
+
       '<div class="toast" id="toast" role="status" aria-live="polite"></div>'
     );
   }
@@ -437,7 +476,7 @@
     if (radar) radar.classList.toggle('radar-paused', !s.running);
     var totalPill = document.getElementById('total-unread-pill');
     if (totalPill) {
-      var total = Object.keys(SOURCES).reduce(function (n, id) { return n + unreadCountFor(id); }, 0);
+      var total = enabledSources().reduce(function (n, id) { return n + unreadCountFor(id); }, 0);
       totalPill.textContent = total + ' غير مقروء';
     }
 
@@ -448,6 +487,8 @@
         b.classList.toggle('active', parseInt(b.getAttribute('data-sec'), 10) === s.interval);
       });
     }
+
+    syncPlatformRows();
   }
 
   function renderSourcesSheet() {
@@ -457,28 +498,64 @@
 
     Object.keys(SOURCES).forEach(function (id) {
       var s = SOURCES[id];
-      var u = unreadCountFor(id);
-      var active = id === currentSource;
+      var enabled = s.enabled !== false;
+      var u = enabled ? unreadCountFor(id) : 0;
+      var active = enabled && id === currentSource;
       var btn = document.createElement('button');
-      btn.className = 'source-row' + (active ? ' active' : '');
-      btn.onclick = function () { selectSource(id); };
+      btn.className = 'source-row' + (active ? ' active' : '') + (enabled ? '' : ' source-off');
+      btn.onclick = function () {
+        if (!enabled) { showToast('المنصة معطّلة — فعّلها من الإعدادات'); return; }
+        selectSource(id);
+      };
       btn.innerHTML =
-        '<div style="display:flex;align-items:center;gap:10px;min-width:0;">' +
+        '<div style="display:flex;align-items:center;gap:10px;min-width:0;' + (enabled ? '' : 'opacity:.45;filter:grayscale(.6);') + '">' +
           '<div class="s-tile" style="background:' + s.color + ';color:' + s.on + ';">' + s.tile + '</div>' +
           '<div style="min-width:0;">' +
             '<div style="font-size:14px;font-weight:800;color:var(--ink-1);display:flex;align-items:center;gap:6px;">' +
               '<span>' + s.name + '</span>' +
-              '<span style="width:7px;height:7px;border-radius:50%;background:' + (s.running ? 'var(--accent-positive)' : 'var(--accent-danger)') + ';"></span>' +
+              (enabled
+                ? '<span style="width:7px;height:7px;border-radius:50%;background:' + (s.running ? 'var(--accent-positive)' : 'var(--accent-danger)') + ';"></span>'
+                : '<span style="font-size:10px;color:var(--ink-3);font-weight:700;">معطّلة</span>') +
             '</div>' +
-            '<div style="font-size:11px;color:var(--ink-3);">' + s.domain + ' · ' + (s.running ? 'يعمل' : 'متوقف') + '</div>' +
+            '<div style="font-size:11px;color:var(--ink-3);">' + s.domain + ' · ' + (enabled ? (s.running ? 'يعمل' : 'متوقف') : 'الفحص متوقف') + '</div>' +
           '</div>' +
         '</div>' +
         '<div style="display:flex;align-items:center;gap:8px;flex-shrink:0;">' +
           (u > 0 ? '<span class="skill-chip">' + u + '</span>' : '') +
-          (active ? '<i class="fa-solid fa-circle-check" style="color:var(--brand);font-size:15px;"></i>' : '<i class="fa-regular fa-circle" style="color:var(--line);font-size:15px;"></i>') +
+          (active ? '<i class="fa-solid fa-circle-check" style="color:var(--brand);font-size:15px;"></i>' : (enabled ? '<i class="fa-regular fa-circle" style="color:var(--line);font-size:15px;"></i>' : '')) +
         '</div>';
       listEl.appendChild(btn);
     });
+  }
+
+  /* Platform manager sheet: one row per source — tap selects it as active,
+     the switch enables/disables scanning. Disabled rows desaturate fully. */
+  function renderPlatformsSheet() {
+    var list = document.getElementById('platforms-list');
+    if (!list) return;
+    list.innerHTML = Object.keys(SOURCES).map(function (id) {
+      var s = SOURCES[id];
+      var enabled = s.enabled !== false;
+      var active = enabled && id === currentSource;
+      return '<div class="platform-row' + (active ? ' active' : '') + (enabled ? '' : ' off') + '" data-prow="' + id + '" onclick="V4.platformRowClick(\'' + id + '\')" role="button">' +
+        '<span class="s-tile" style="background:' + s.color + ';color:' + s.on + ';' + (enabled ? '' : 'filter:grayscale(1);opacity:.5;') + '">' + s.tile + '</span>' +
+        '<span style="flex:1;min-width:0;display:flex;flex-direction:column;gap:1px;">' +
+          '<b style="font-size:13.5px;font-weight:800;color:var(--ink-1);">' + s.name + '</b>' +
+          '<i style="font-style:normal;font-size:11px;color:var(--ink-3);font-weight:500;">' +
+            s.domain + ' · ' + (enabled ? (s.running ? 'يعمل' : 'متوقف') : 'الفحص متوقف — معطّلة') + '</i>' +
+        '</span>' +
+        (active ? '<i class="fa-solid fa-circle-check" style="color:var(--brand);font-size:15px;"></i>' : '') +
+        '<button class="switch" role="switch" aria-checked="' + enabled + '" aria-label="تفعيل ' + s.name + '" onclick="event.stopPropagation();V4.platformSwitch(\'' + id + '\', this)"></button>' +
+      '</div>';
+    }).join('');
+  }
+
+  function platformRowClick(id) {
+    var s = SOURCES[id];
+    if (!s) return;
+    if (s.enabled === false) { showToast('المنصة معطّلة — فعّلها أولاً'); return; }
+    if (id !== currentSource) selectSource(id);
+    else closeSheets();
   }
 
   /* =========================================================================
@@ -586,6 +663,52 @@
     if (msg) showToast(msg);
   }
 
+  /* Enable/disable a platform (More → المنصات). Last-enabled guard mirrors
+     the desktop settings contract: one platform must stay on. */
+  function platformSwitch(srcId, btn) {
+    var s = SOURCES[srcId];
+    if (!s) return;
+    var enabling = s.enabled === false;
+    if (!enabling && enabledSources().length <= 1) {
+      showToast('يجب إبقاء منصة واحدة مفعّلة على الأقل');
+      if (navigator.vibrate) navigator.vibrate([20, 40, 20]);
+      return;
+    }
+    s.enabled = enabling;
+    persistEnabled();
+    if (navigator.vibrate) navigator.vibrate(10);
+    showToast(s.name + (enabling ? ' — تم تفعيل المنصة' : ' — تم إيقاف المنصة'));
+    if (!enabling && srcId === currentSource) {
+      var next = enabledSources()[0];
+      if (next) {
+        // Morph to the next enabled platform FIRST; only then let the sheet
+        // close — closing before the animation reads as a glitch.
+        var origin = document.getElementById('platform-switcher-btn') || btn;
+        runMorph(origin, function () { applySource(next); }, 480);
+        setTimeout(function () { closeSheets(); }, 540);
+      }
+    }
+    updateChrome();
+    renderPlatformsSheet();
+    renderSourcesSheet();
+  }
+
+  function syncPlatformRows() {
+    document.querySelectorAll('[data-psrc-row]').forEach(function (row) {
+      var id = row.getAttribute('data-psrc-row');
+      var s = SOURCES[id];
+      if (!s) return;
+      var on = s.enabled !== false;
+      row.classList.toggle('platform-off', !on);
+      var sw = row.querySelector('.switch');
+      if (sw) sw.setAttribute('aria-checked', String(on));
+      var sub = row.querySelector('[data-psrc-sub]');
+      if (sub) sub.textContent = on ? (s.domain + ' · ' + (s.running ? 'يعمل' : 'متوقف')) : 'معطّلة — المشاريع المحفوظة متاحة';
+    });
+    var sc = document.getElementById('sources-count');
+    if (sc) sc.textContent = enabledSources().length + ' مفعّلة';
+  }
+
   function toggleScoreVisibility(btn) {
     var checked = btn.getAttribute('aria-checked') === 'true';
     var next = !checked;
@@ -593,15 +716,16 @@
     if (appEl) appEl.classList.toggle('hide-scores', !next);
   }
 
-  /* ?me= / ?state=me-* avatar variant + ?score=off / ?state=scores-off */
+  /* ?me= / ?state=me-* avatar variant + ?score=off / ?state=scores-off.
+     'photo' is the explicit default — the params toolbox can reset to it. */
   function applyMeVariant(me) {
     var el = document.getElementById('me-entry');
-    if (!el || (me !== 'initials' && me !== 'none')) return;
+    if (!el || (me !== 'photo' && me !== 'initials' && me !== 'none')) return;
     el.setAttribute('data-me', me);
     var photo = document.getElementById('me-photo');
     var initials = document.getElementById('me-initials');
     var glyph = document.getElementById('me-glyph');
-    if (photo) photo.hidden = true;
+    if (photo) photo.hidden = (me !== 'photo');
     if (initials) initials.hidden = (me !== 'initials');
     if (glyph) glyph.hidden = (me !== 'none');
   }
@@ -611,7 +735,11 @@
     if (st === 'me-initials') return 'initials';
     if (st === 'me-none') return 'none';
     var m = qs().get('me');
-    return (m === 'initials' || m === 'none') ? m : null;
+    if (m === 'initials' || m === 'none') return m;
+    // The profile page persists avatar choices to localStorage — honor them
+    // when no explicit ?me= param is present.
+    var storedMe = ls('mostaqlk-me-variant');
+    return (storedMe === 'initials' || storedMe === 'none') ? storedMe : null;
   }
 
   function scoresHiddenParam() {
@@ -622,12 +750,143 @@
   function openSheet(id) {
     closeSheets();
     if (id === 'sources-sheet') renderSourcesSheet();
+    if (id === 'platforms-sheet') renderPlatformsSheet();
     var el = document.getElementById(id);
-    if (el) el.classList.add('open');
+    if (el) { el.classList.add('open'); prepareSheet(el); }
   }
   function closeSheets() {
-    document.querySelectorAll('.sheet-overlay.open').forEach(function (s) { s.classList.remove('open'); });
+    document.querySelectorAll('.sheet-overlay.open').forEach(function (s) {
+      s.classList.remove('open');
+      resetSheetPanel(s);
+    });
   }
+
+  /* ---- Draggable sheet detents (native bottom-sheet feel) ---------------
+     Detents: open (translateY 0) / peek (~76px of header visible) / dismiss.
+     Drag starts on the handle/header grab zone; release picks the nearest
+     detent using release velocity, then CSS transition settles it. */
+  var SHEET_GRAB = '.sheet-handle, .sheet-header';
+  var SHEET_EASE = 'transform .3s cubic-bezier(.22,.61,.36,1)';
+  var SHEET_REDUCED = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
+  var activeSheetDrag = null;
+
+  function resetSheetPanel(overlay) {
+    var p = overlay.querySelector('.sheet-panel');
+    overlay._sheet = null;
+    if (!p) return;
+    p.classList.remove('is-dragging');
+    p.style.transition = '';
+    p.style.transform = '';
+    p.style.height = '';
+  }
+
+  function prepareSheet(overlay) {
+    var panel = overlay.querySelector('.sheet-panel');
+    if (!panel) return;
+    resetSheetPanel(overlay);
+    // Measure once the open transition has laid the panel out.
+    setTimeout(function () {
+      if (!overlay.classList.contains('open')) return;
+      var appH = overlay.clientHeight || panel.parentElement.clientHeight;
+      var natural = panel.scrollHeight;
+      var h = Math.min(natural, Math.round(appH * 0.82));
+      panel.style.height = h + 'px';
+      overlay._sheet = {
+        ty: 0, h: h,
+        peek: h > 160 ? h - 76 : -1,
+        pid: null, startY: 0, startTy: 0,
+        lastY: 0, lastT: 0, vel: 0
+      };
+    }, 80);
+  }
+
+  function sheetDragStart(e) {
+    var overlay = e.target.closest('.sheet-overlay');
+    if (!overlay || !overlay.classList.contains('open')) return;
+    if (e.target.closest('button, a, input, select, textarea, [data-v4-close]')) return;
+    if (!e.target.closest(SHEET_GRAB)) return;
+    var st = overlay._sheet;
+    if (!st || st.pid !== null) return;
+    var panel = overlay.querySelector('.sheet-panel');
+    st.pid = e.pointerId;
+    st.startY = e.clientY;
+    st.startTy = st.ty;
+    st.lastY = e.clientY;
+    st.lastT = e.timeStamp || 0;
+    st.vel = 0;
+    panel.classList.add('is-dragging');
+    try { panel.setPointerCapture(e.pointerId); } catch (err) {}
+    activeSheetDrag = { overlay: overlay, panel: panel, st: st };
+  }
+
+  function sheetDragMove(e) {
+    var d = activeSheetDrag;
+    if (!d || e.pointerId !== d.st.pid) return;
+    var now = e.timeStamp || 0;
+    var dt = now - d.st.lastT;
+    if (dt > 0) {
+      var inst = ((e.clientY - d.st.lastY) / dt) * 1000; // px/s
+      d.st.vel = d.st.vel * 0.7 + inst * 0.3;
+      d.st.lastY = e.clientY;
+      d.st.lastT = now;
+    }
+    var ty = d.st.startTy + (e.clientY - d.st.startY);
+    // Rubber-band: resist upward past open and downward past dismiss.
+    if (ty < 0) ty = ty * 0.3;
+    var maxTy = d.st.h + 48;
+    if (ty > maxTy) ty = maxTy + (ty - maxTy) * 0.3;
+    d.st.ty = ty;
+    d.panel.style.transform = 'translateY(' + ty + 'px)';
+  }
+
+  function sheetDragEnd(e) {
+    var d = activeSheetDrag;
+    if (!d || (e && e.pointerId !== d.st.pid)) return;
+    activeSheetDrag = null;
+    var st = d.st, panel = d.panel, overlay = d.overlay;
+    st.pid = null;
+    panel.classList.remove('is-dragging');
+    if (!overlay.classList.contains('open')) { resetSheetPanel(overlay); return; }
+
+    // Project the landing point with release velocity (~0.22s fling).
+    var projected = st.ty + st.vel * 0.22;
+    var closed = st.h;                       // translateY(100%) equivalent
+    var peek = st.peek > 0 ? st.peek : -1;
+    var mid = peek > 0 ? (peek + closed) / 2 : closed * 0.55;
+    var target;
+    if (projected > mid || (st.vel > 1000 && st.ty > closed * 0.45)) {
+      target = 'closed';
+    } else if (peek > 0) {
+      target = projected > peek * 0.55 ? 'peek' : 'open';
+    } else {
+      target = projected > closed * 0.4 ? 'closed' : 'open';
+    }
+
+    if (target === 'closed') {
+      // Slide the rest of the way off, then drop the open class so the
+      // overlay fades and the panel's base translateY(100%) takes over.
+      panel.style.transition = SHEET_REDUCED ? 'none' : 'transform .22s cubic-bezier(.4,0,.7,.4)';
+      panel.style.transform = 'translateY(' + (st.h + 48) + 'px)';
+      setTimeout(function () { closeSheets(); }, SHEET_REDUCED ? 0 : 200);
+      return;
+    }
+    var ty = target === 'peek' ? peek : 0;
+    st.ty = ty;
+    panel.style.transition = SHEET_REDUCED ? 'none' : SHEET_EASE;
+    panel.style.transform = ty === 0 ? '' : 'translateY(' + ty + 'px)';
+    if (ty === 0) st.ty = 0;
+  }
+
+  document.addEventListener('pointerdown', sheetDragStart, true);
+  window.addEventListener('pointermove', sheetDragMove, { passive: true });
+  window.addEventListener('pointerup', sheetDragEnd);
+  window.addEventListener('pointercancel', sheetDragEnd);
+
+  // Scrim tap dismisses the top sheet (native modal-sheet behavior).
+  document.addEventListener('click', function (e) {
+    var overlay = e.target.closest && e.target.closest('.sheet-overlay');
+    if (overlay && e.target === overlay) closeSheets();
+  });
 
   var toastTimer = null;
   function showToast(msg) {
@@ -642,11 +901,48 @@
   /* In-gallery navigation: plain <a href> works on direct opens; inside the
      playfile index iframe we postMessage so the card retargets instead of
      navigating the tiny frame. Progressive enhancement — never required. */
+  function navigateToHref(href) {
+    if (window.parent === window) { location.href = href; return; }
+    var qi = href.indexOf('?');
+    var page = (qi === -1 ? href : href.slice(0, qi)).replace(/^.*\//, '').replace(/\.html$/, '');
+    var query = qi === -1 ? '' : href.slice(qi + 1);
+    window.parent.postMessage({ type: 'NAVIGATE', page: page, query: query }, '*');
+  }
+
+  /* Tapping a project card opens its details page (and marks it read —
+     native contract: opening content consumes the unread state). */
+  function openProject(projId) {
+    var p = SOURCES[currentSource].projects.find(function (item) { return item.id === projId; });
+    if (!p) return;
+    markProjectRead(projId);
+    var keep = [];
+    ['theme', 'me', 'score'].forEach(function (k) {
+      var v = qs().get(k);
+      if (v) keep.push(k + '=' + encodeURIComponent(v));
+    });
+    var href = 'v4-project-details.html?source=' + currentSource + '&p=' + encodeURIComponent(projId);
+    if (keep.length) href += '&' + keep.join('&');
+    navigateToHref(href);
+  }
   function wireChrome(activeId) {
     var top = document.getElementById('v4-top');
     var bottom = document.getElementById('v4-bottom');
     if (top) top.innerHTML = headerHTML();
     if (bottom) bottom.innerHTML = navHTML(activeId) + sheetsHTML();
+
+    // Avatar + bell entries carry the live core params so pushed screens
+    // open in the same theme/source/avatar/score context (device params
+    // live in the studio chrome and are remembered separately).
+    var keep = [];
+    ['theme', 'source', 'me', 'score'].forEach(function (k) {
+      var v = qs().get(k);
+      if (v) keep.push(k + '=' + encodeURIComponent(v));
+    });
+    var carryQuery = keep.length ? '?' + keep.join('&') : '';
+    var meLink = document.getElementById('me-entry');
+    if (meLink) meLink.setAttribute('href', 'v4-profile.html' + carryQuery);
+    var notifLink = document.getElementById('notif-entry');
+    if (notifLink) notifLink.setAttribute('href', 'v4-notifications.html' + carryQuery);
 
     var shell = appEl || document;
     shell.addEventListener('click', function (e) {
@@ -659,7 +955,6 @@
       if (e.target.closest('[data-v4-close]')) { closeSheets(); return; }
       if (e.target.closest('#platform-switcher-btn')) { openSheet('sources-sheet'); return; }
       if (e.target.closest('#theme-toggle')) { toggleTheme(e.target.closest('#theme-toggle')); return; }
-      if (e.target.closest('#me-entry')) { showToast('ملفك — 4.8 · 12 إنجازًا · متاح الآن'); return; }
       if (e.target.closest('.pipeline-row-btn')) { openSheet('pipeline-sheet'); return; }
       if (e.target.closest('#pipeline-row-btn')) { openSheet('pipeline-sheet'); return; }
 
@@ -667,11 +962,7 @@
       var a = e.target.closest('a[href$=".html"]');
       if (a && window.parent !== window) {
         e.preventDefault();
-        var href = a.getAttribute('href') || '';
-        var qi = href.indexOf('?');
-        var page = (qi === -1 ? href : href.slice(0, qi)).replace(/^.*\//, '').replace(/\.html$/, '');
-        var query = qi === -1 ? '' : href.slice(qi + 1);
-        window.parent.postMessage({ type: 'NAVIGATE', page: page, query: query }, '*');
+        navigateToHref(a.getAttribute('href') || '');
       }
     });
 
@@ -694,11 +985,18 @@
       hooks.viewRender = (pageHooks && pageHooks.viewRender) || function () {};
       hooks.onDataChange = (pageHooks && pageHooks.onDataChange) || function () {};
       window.V4_PAGE = pageHooks || {};
+      applyEnabledFromStorage();
       document.documentElement.setAttribute('data-source', currentSource);
       wireChrome(viewId);
       updateChrome();
       var me = meVariantParam();
       if (me) applyMeVariant(me);
+      // Custom uploaded avatar (set on v4-profile) overrides the default art.
+      var mePhoto = ls('mostaqlk-me-photo');
+      if (mePhoto) {
+        var meImg = document.getElementById('me-photo');
+        if (meImg) meImg.src = mePhoto;
+      }
       if (scoresHiddenParam() && appEl) {
         appEl.classList.add('hide-scores');
         var sw = document.getElementById('sw-score');
@@ -709,6 +1007,7 @@
     selectSource: selectSource,
     toggleTheme: toggleTheme,
     markProjectRead: markProjectRead,
+    openProject: openProject,
     markAllRead: markAllRead,
     retryEnrichment: retryEnrichment,
     toggleChip: toggleChip,
@@ -717,6 +1016,9 @@
     setIntervalOpt: setIntervalOpt,
     toggleSwitch: toggleSwitch,
     toggleScoreVisibility: toggleScoreVisibility,
+    platformSwitch: platformSwitch,
+    platformRowClick: platformRowClick,
+    syncPlatformRows: syncPlatformRows,
     openSheet: openSheet,
     closeSheets: closeSheets,
     showToast: showToast,

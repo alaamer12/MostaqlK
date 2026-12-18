@@ -69,6 +69,21 @@
 		},
 		"v4-search": { states: {} },
 		"v4-more": { states: {} },
+		"v4-profile": {
+			states: {
+				guest: { label: "Guest / no profile" },
+			},
+		},
+		"v4-notifications": {
+			states: {
+				empty: { label: "Empty inbox" },
+			},
+		},
+		"v4-saved": {
+			states: {
+				empty: { label: "Empty saved" },
+			},
+		},
 	};
 	/* ================== end registry — per project ================== */
 

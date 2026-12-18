@@ -1,0 +1,221 @@
+<!DOCTYPE html>
+<!-- v4-info — hierarchical child screen pushed from v4-more (about / terms /
+     privacy). Native contract: child screens get a back affordance and NO
+     bottom tab bar; content is long-form reading so it gets a full screen,
+     not a sheet. One file, three docs via ?doc=about|terms|privacy. -->
+<html lang="ar" dir="rtl" data-source="mostaql">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#ffffff" />
+  <link rel="icon" href="data:," />
+  <title>Mostaqlk — المعلومات</title>
+
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Tajawal:wght@400;500;700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css" />
+
+  <script>
+    (function () {
+      try {
+        var q = new URLSearchParams(location.search);
+        var t = q.get('theme');
+        var stored = localStorage.getItem('mostaqlk-theme');
+        var sys = window.matchMedia('(prefers-color-scheme: dark)').matches;
+        var dark = (t === 'dark' || t === 'light') ? t === 'dark' : (stored ? stored === 'dark' : sys);
+        if (dark) document.documentElement.classList.add('dark');
+        var valid = ['mostaql', 'nafezly', 'upwork', 'harifa'];
+        var s = q.get('source');
+        var storedSrc = localStorage.getItem('mostaqlk-source');
+        var src = valid.indexOf(s) !== -1 ? s : (valid.indexOf(storedSrc) !== -1 ? storedSrc : 'mostaql');
+        document.documentElement.setAttribute('data-source', src);
+        var meta = document.querySelector('meta[name="theme-color"]');
+        if (meta) meta.setAttribute('content', dark ? '#1e293b' : '#ffffff');
+      } catch (e) {}
+    })();
+  </script>
+
+  <link rel="stylesheet" href="../assets/device-studio.css" />
+  <link rel="stylesheet" href="../assets/v4.css" />
+
+  <style>
+    .info-bar {
+      flex-shrink: 0;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 12px 14px;
+      background: var(--surface);
+      border-bottom: 1px solid var(--line);
+    }
+    .info-back {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 7px 12px;
+      border-radius: 10px;
+      border: 1px solid var(--line);
+      background: var(--surface-2);
+      color: var(--ink-1);
+      font-size: 12.5px;
+      font-weight: 700;
+      text-decoration: none;
+    }
+    .info-back:active { transform: scale(0.97); }
+    .info-title {
+      flex: 1;
+      text-align: center;
+      font-size: 14.5px;
+      font-weight: 800;
+      color: var(--ink-1);
+    }
+    .info-body {
+      flex: 1;
+      min-height: 0;
+      overflow-y: auto;
+      padding: 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+    .info-body::-webkit-scrollbar { width: 4px; }
+    .info-body::-webkit-scrollbar-thumb { background: var(--line); border-radius: 999px; }
+
+    .doc-section { padding: 14px 16px; }
+    .doc-section h3 {
+      margin: 0 0 8px;
+      font-size: 13.5px;
+      font-weight: 800;
+      color: var(--ink-1);
+    }
+    .doc-section p, .doc-section li {
+      margin: 0 0 6px;
+      font-size: 12.5px;
+      line-height: 1.8;
+      color: var(--ink-2);
+    }
+    .doc-section ul { margin: 0; padding-inline-start: 18px; }
+    .doc-section li { margin-bottom: 4px; }
+    .doc-meta {
+      font-size: 11px;
+      color: var(--ink-3);
+      text-align: center;
+      padding: 4px 0 2px;
+    }
+  </style>
+</head>
+<body>
+
+<div id="app-root" data-pf-host>
+  <div class="app" id="app-shell" style="height: 100%; display: flex; flex-direction: column;">
+    <div class="info-bar">
+      <a class="info-back" href="v4-more.html"><i class="fa-solid fa-arrow-right"></i><span>رجوع</span></a>
+      <div class="info-title" id="info-title">حول التطبيق</div>
+      <span style="width: 74px;"></span>
+    </div>
+    <main class="info-body" id="info-body"></main>
+  </div>
+</div>
+
+<script src="../assets/device-studio.js"></script>
+<script>
+(function () {
+  var DOCS = {
+    about: {
+      title: 'حول التطبيق',
+      html:
+        '<div class="v4-card" style="padding: 18px; display: flex; align-items: center; gap: 14px;">' +
+          '<div style="width: 52px; height: 52px; border-radius: 14px; background: var(--brand); color: var(--brand-on); display: flex; align-items: center; justify-content: center; font-weight: 800; font-size: 22px; flex-shrink: 0;">M</div>' +
+          '<div style="min-width: 0;">' +
+            '<div style="font-size: 15px; font-weight: 800; color: var(--ink-1);">Mostaqlk</div>' +
+            '<div style="font-size: 12px; color: var(--ink-3); margin-top: 2px;">الإصدار 4.0.0 · Mobile · Source-Morph Architecture</div>' +
+          '</div>' +
+        '</div>' +
+
+        '<div class="settings-group">' +
+          '<div class="settings-row"><span>المنصات المدعومة</span><span style="color: var(--brand-ink); font-size: 12.5px;">4 منصات</span></div>' +
+          '<div class="settings-row"><span>محرك المزامنة</span><span style="color: var(--ink-2); font-size: 12.5px;">استعلام دوري + إثراء متوازٍ</span></div>' +
+          '<div class="settings-row"><span>قناة البناء</span><span style="color: var(--ink-2); font-size: 12.5px;">Canary</span></div>' +
+        '</div>' +
+
+        '<div class="settings-group">' +
+          '<a class="settings-row clickable" href="v4-info.html?doc=terms">' +
+            '<span>الشروط والأحكام</span>' +
+            '<i class="fa-solid fa-chevron-left" style="font-size: 11px; color: var(--ink-3);"></i>' +
+          '</a>' +
+          '<a class="settings-row clickable" href="v4-info.html?doc=privacy">' +
+            '<span>سياسة الخصوصية</span>' +
+            '<i class="fa-solid fa-chevron-left" style="font-size: 11px; color: var(--ink-3);"></i>' +
+          '</a>' +
+        '</div>' +
+
+        '<div class="doc-meta">Mostaqlk — الإصدار 4.0.0 · Mobile</div>'
+    },
+
+    terms: {
+      title: 'الشروط والأحكام',
+      html:
+        '<div class="v4-card doc-section">' +
+          '<h3>1. مقدمة</h3>' +
+          '<p>تحكم هذه الشروط استخدامك لتطبيق Mostaqlk، وهو أداة لمتابعة المشاريع المستقلة على المنصات المتصلة (مستقل، نفللي، Upwork، حريف).</p>' +
+          '<h3>2. الترخيص</h3>' +
+          '<p>يمنحك Mostaqlk ترخيصًا شخصيًا غير حصري وغير قابل للتحويل لاستخدام التطبيق على أجهزتك الخاصة فقط.</p>' +
+          '<h3>3. حدود الخدمة</h3>' +
+          '<ul>' +
+            '<li>الفحص الدوري هو أداة مساعدة ولا يغني عن المراجعة اليدوية.</li>' +
+            '<li>قد تتأثر دقة النتائج بقيود المنصات أو انقطاع الاتصال.</li>' +
+            '<li>يُمنع استخدام التطبيق في أي غرض ينتهك شروط المنصات المتصلة.</li>' +
+          '</ul>' +
+          '<h3>4. المحتوى</h3>' +
+          '<p>جميع البيانات المعروضة (عناوين المشاريع، الميزانيات، بيانات العملاء) ملك لأصحابها على المنصات الأصلية، ولا يدّعي التطبيق ملكيتها.</p>' +
+          '<h3>5. إخلاء المسؤولية</h3>' +
+          '<p>يُقدَّم التطبيق «كما هو» دون أي ضمانات. لا نتحمل مسؤولية أي قرارات مهنية أو مالية تتخذها استنادًا إلى بيانات التطبيق.</p>' +
+          '<h3>6. التعديلات</h3>' +
+          '<p>قد نحدّث هذه الشروط من وقت لآخر. استمرار استخدامك للتطبيق بعد التحديث يُعد قبولًا للشروط الجديدة.</p>' +
+        '</div>' +
+        '<div class="doc-meta">آخر تحديث: النموذج الأولي · v4.0.0</div>'
+    },
+
+    privacy: {
+      title: 'سياسة الخصوصية',
+      html:
+        '<div class="v4-card doc-section">' +
+          '<h3>1. البيانات التي نجمعها</h3>' +
+          '<ul>' +
+            '<li><strong>بيانات الحساب:</strong> بيانات تسجيل الدخول للمنصات التي تربطها بنفسك.</li>' +
+            '<li><strong>بيانات المشاريع:</strong> ما تستعلمه المنصات أثناء الفحص الدوري.</li>' +
+            '<li><strong>إعدادات التطبيق:</strong> الثيم، الوتيرة، التفضيلات — محفوظة محليًا على جهازك.</li>' +
+          '</ul>' +
+          '<h3>2. كيف نستخدمها</h3>' +
+          '<ul>' +
+            '<li>عرض المشاريع الجديدة والإشعارات ذات الصلة.</li>' +
+            '<li>تخصيص الوتيرة والفلاتر حسب سلوكك داخل التطبيق.</li>' +
+            '<li>تحسين موثوقية الفحص وتقليل الاستهلاك.</li>' +
+          '</ul>' +
+          '<h3>3. التخزين المحلي</h3>' +
+          '<p>البيانات المفضّلة والإعدادات تُخزَّن على جهازك فقط، ويمكنك حذفها في أي وقت من «المزيد ← مسح البيانات المحلية».</p>' +
+          '<h3>4. المشاركة مع الغير</h3>' +
+          '<p>لا نبيع بياناتك ولا نشاركها مع أطراف ثالثة إلا بقدر ما تفرضه المنصات المتصلة لتقديم الخدمة.</p>' +
+          '<h3>5. أمان البيانات</h3>' +
+          '<p>نستخدم اتصالات مشفّرة (HTTPS) ولا نخزّن كلمات مرور المنصات على خوادمنا؛ المصادقة تتم عبر آلية المنصة نفسها.</p>' +
+          '<h3>6. حقوقك</h3>' +
+          '<p>يمكنك في أي وقت قطع الاتصال بأي منصة أو مسح كل البيانات المحلية من إعدادات التطبيق.</p>' +
+        '</div>' +
+        '<div class="doc-meta">آخر تحديث: النموذج الأولي · v4.0.0</div>'
+    }
+  };
+
+  var doc = 'about';
+  try {
+    var d = new URLSearchParams(location.search).get('doc');
+    if (DOCS[d]) doc = d;
+  } catch (e) {}
+
+  document.title = 'Mostaqlk — ' + DOCS[doc].title;
+  document.getElementById('info-title').textContent = DOCS[doc].title;
+  document.getElementById('info-body').innerHTML = DOCS[doc].html;
+})();
+</script>
+</body>
+</html>
