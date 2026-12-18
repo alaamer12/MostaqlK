@@ -172,7 +172,9 @@ public sealed class SourceChromeBar : ContentView
         }
 
         _sourceBadge.IsVisible = true;
-        _sourceBadgeGlyphHost.Children.Add(SourceChromeKit.BuildGlyphSquare(descriptor, size: 28));
+        _sourceBadgeGlyphHost.Children.Add(SourceChromeKit.BuildGlyphSquare(
+            descriptor,
+            MostaqlK.Types.Primitives.PositiveDouble.From(MostaqlK.Types.Primitives.PlainDouble.From(28))));
 
         // The badge names the ACTIVE source, so its ink follows the live brand text key — the
         // same choice the rail makes for its active tile name.

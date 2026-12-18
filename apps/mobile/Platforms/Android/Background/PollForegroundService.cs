@@ -24,7 +24,7 @@ namespace MostaqlK.Background;
 /// service, and a process restart re-runs MauiProgram → SourcePipelineOrchestrator, so the
 /// poll loop resumes on its own.
 /// </summary>
-[Register("MostaqlK.Background.PollForegroundService")]
+[Register(nameof(MostaqlK) + "." + nameof(Background) + "." + nameof(PollForegroundService))]
 public class PollForegroundService : Service
 {
     private const int NotificationId = 0x4D4F5F50; // "MOST_P" — stable arbitrary id

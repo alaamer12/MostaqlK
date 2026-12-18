@@ -1,5 +1,6 @@
 using Microsoft.Maui.Controls;
 using MostaqlK.Core.Sources;
+using MostaqlK.Types.Primitives;
 using MostaqlK.UI.DesignSystem.BrandTokens;
 using MostaqlK.UI.PlatformComponents.SourceRail;
 
@@ -14,8 +15,9 @@ namespace MostaqlK.Features.Sources;
 internal static class SourceChromeKit
 {
     /// <summary>The 44px brand-filled glyph square used by the rail tiles, rebuilt for mobile rows.</summary>
-    public static Border BuildGlyphSquare(ISourceDescriptor descriptor, double size = 44)
+    public static Border BuildGlyphSquare(ISourceDescriptor descriptor, PositiveDouble? size = null)
     {
+        var resolvedSize = size?.Value ?? 44;
         View glyphContent = SourceGlyphImage.TryLoad(descriptor) is { } icon
             ? new Image { Source = icon, Aspect = Aspect.AspectFit }
             : new Label
@@ -29,8 +31,8 @@ internal static class SourceChromeKit
 
         var square = new Border
         {
-            WidthRequest = size,
-            HeightRequest = size,
+            WidthRequest = resolvedSize,
+            HeightRequest = resolvedSize,
             StrokeThickness = 0,
             BackgroundColor = ResolveOwnBrandFill(descriptor),
             StrokeShape = new RoundRectangle { CornerRadius = 12 },

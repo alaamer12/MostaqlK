@@ -41,17 +41,17 @@ public static class OsNotificationActivation
     /// feed's unread filter. Every payload carries <c>sourceId</c> so activation morphs to the
     /// producing source instead of whichever source happens to be active.
     /// </summary>
-    public static string BuildActivationArgs(IReadOnlyList<ProjectSummary> projects)
+    public static PlainString BuildActivationArgs(IReadOnlyList<ProjectSummary> projects)
     {
         ArgumentNullException.ThrowIfNull(projects);
 
         if (projects.Count == 1)
         {
             var project = projects[0];
-            return $"projectId={project.ProjectId.Primitive.Value}&sourceId={Uri.EscapeDataString(project.Source.ToString())}";
+            return PlainString.From($"projectId={project.ProjectId.Primitive.Value}&sourceId={Uri.EscapeDataString(project.Source.ToString())}");
         }
 
-        return $"filter=unread&sourceId={Uri.EscapeDataString(projects[0].Source.ToString())}";
+        return PlainString.From($"filter=unread&sourceId={Uri.EscapeDataString(projects[0].Source.ToString())}");
     }
 
     /// <summary>
@@ -60,7 +60,7 @@ public static class OsNotificationActivation
     /// marshals to the UI thread, waits (bounded) for <see cref="Shell.Current"/> on cold
     /// starts, and never throws into the platform callback that invoked it.
     /// </summary>
-    public static void HandleAsync(string? rawArgs)
+    public static void HandleAsync(PlainString? rawArgs)
     {
         if (!MainThread.IsMainThread)
         {
@@ -68,7 +68,7 @@ public static class OsNotificationActivation
             return;
         }
 
-        _ = HandleOnMainThreadAsync(rawArgs);
+        _ = HandleOnMainThreadAsync(rawArgs?.Value);
     }
 
     private static async Task HandleOnMainThreadAsync(string? rawArgs)

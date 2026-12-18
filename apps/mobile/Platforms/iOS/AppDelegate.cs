@@ -1,6 +1,7 @@
 ﻿using Foundation;
 using UserNotifications;
 using MostaqlK.Services;
+using MostaqlK.Types.Primitives;
 using UIKit;
 
 namespace MostaqlK;
@@ -50,7 +51,7 @@ public class AppDelegate : MauiUIApplicationDelegate
                     var args = response.Notification.Request.Content.UserInfo?
                         .ValueForKey(new NSString(OsNotificationActivation.ArgsKey))
                         ?.ToString();
-                    OsNotificationActivation.HandleAsync(args);
+                    OsNotificationActivation.HandleAsync(args is null ? null : PlainString.From(args));
                 }
             }
             finally

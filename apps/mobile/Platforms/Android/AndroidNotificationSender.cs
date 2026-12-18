@@ -4,6 +4,7 @@ using Android.Content.PM;
 using Android.OS;
 using MostaqlK.Core;
 using MostaqlK.Core.Formatting;
+using MostaqlK.Core.Platform;
 using MostaqlK.Infrastructure.Notifications;
 using MostaqlK.Models;
 using MostaqlK.Services;
@@ -27,7 +28,7 @@ namespace MostaqlK.Platforms.Android;
 public sealed class AndroidNotificationSender : INotificationSender
 {
     private const string ChannelId = "mostaqlk-projects";
-    private const string ChannelName = "MostaqlK — مشاريع جديدة";
+    private static string ChannelName => $"{ChannelIdentity.AppName} — مشاريع جديدة";
 
     private static int _nextId = 1000;
     private static bool _channelEnsured;
@@ -80,7 +81,7 @@ public sealed class AndroidNotificationSender : INotificationSender
         {
             EnsureChannel(manager);
 
-            var args = OsNotificationActivation.BuildActivationArgs(projects);
+            var args = OsNotificationActivation.BuildActivationArgs(projects).Value;
 
             var (title, text) = projects.Count == 1
                 ? BuildIndividual(projects[0])

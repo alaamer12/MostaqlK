@@ -5,6 +5,8 @@ using MostaqlK.Core.Formatting;
 using MostaqlK.Core.Sources;
 using MostaqlK.Services;
 using MostaqlK.Services.Pipeline;
+using MostaqlK.Types.Primitives;
+using MostaqlK.UI.PlatformComponents;
 
 namespace MostaqlK.Features.Pipeline.ViewModels;
 
@@ -18,6 +20,7 @@ namespace MostaqlK.Features.Pipeline.ViewModels;
 public sealed partial class PipelineDashboardViewModel : ObservableObject
 {
     private const double RefreshMilliseconds = 500;
+    private static readonly NonEmptyString TickerName = NonEmptyString.From(PlainString.From(nameof(PipelineDashboardViewModel)));
 
     private readonly GlobalAppStatusService _status;
     private readonly ISettingsRepository _settings;
@@ -109,12 +112,13 @@ public sealed partial class PipelineDashboardViewModel : ObservableObject
         }
 
         _timer.Interval = TimeSpan.FromMilliseconds(RefreshMilliseconds);
-        _timer.Tick += (_, _) =>
+        var timer = _timer;
+        timer.Tick += (_, _) => TickerGuard.Run(timer, TickerName, () =>
         {
             RefreshWorkers();
             RefreshScalarProperties();
-        };
-        _timer.Start();
+        });
+        timer.Start();
     }
 
     /// <summary>Stops the refresh timer; idempotent. Call when the page disappears.</summary>

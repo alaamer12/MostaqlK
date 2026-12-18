@@ -42,7 +42,7 @@ public class MainActivity : MauiAppCompatActivity
             return;
         }
 
-        OsNotificationActivation.HandleAsync(args);
+        OsNotificationActivation.HandleAsync(PlainString.From(args));
     }
 
     // AppLifecycleService.IsInBackground is what AndroidNotificationSender gates on; on Windows

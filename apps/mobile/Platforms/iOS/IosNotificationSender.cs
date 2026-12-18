@@ -76,7 +76,7 @@ public sealed class IosNotificationSender : INotificationSender
                     new InvalidOperationException("UNUserNotificationCenter authorization was not granted."), PlainString.From("iOS notification")));
             }
 
-            var args = OsNotificationActivation.BuildActivationArgs(projects);
+            var args = OsNotificationActivation.BuildActivationArgs(projects).Value;
             var (title, body) = projects.Count == 1
                 ? BuildIndividual(projects[0])
                 : (NotificationCopy.GroupedHeader(projects[0].Source, PositiveInt.From(PlainInt.From(projects.Count))).Value, string.Empty);
