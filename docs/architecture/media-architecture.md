@@ -14,7 +14,7 @@
 
 ## 2. Vector Icons & Brand Artwork (`AppIcon` + `SourceGlyphImage`)
 
-- **Zero Unicode Emojis in UI:** Raw emoji codepoints are prohibited in XAML, Razor, and C# (`apps/maui/tools/find_unicode_icons.py` enforces zero hits).
+- **Zero Unicode Emojis in UI:** Raw emoji codepoints are prohibited in XAML, Razor, and C# (`apps/desktop/tools/find_unicode_icons.py` enforces zero hits).
 - **Pre-Baked Fill-Only SVG/PNG Pipeline (`manage_icons.py`):** MAUI Resizetizer drops stroked SVG arcs; therefore all FontAwesome icons compile into fill-only compound geometry and pre-tinted tier variants (`slate`, `white`, `blue`, `green`, `red`).
 - **Source Rail Artwork (`SourceGlyphImage`):** `icon_{source}.svg` (`icon_mostaql.svg`, `icon_nafezly.svg`) holds transparent-hole white vector geometry only; runtime brand backgrounds tint dynamically from `BrandTokens` during `SourceMorphTransition` (`BrandIconContract` enforces one SVG per `ISourceModule`).
 - **Admin Icons (`apps/admin`):** `Blazicons.Lucide` sealed behind `AdminIcon.razor`.

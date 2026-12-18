@@ -10,7 +10,7 @@
 
 ## 2. Advanced Structured Query Builder & Fuzzy Search (`planned`)
 
-- Chip-based UI filter builder (`{field, operator, value}` ANDed) compiled via `QueryCompiler` field/operator whitelists alongside SQLite FTS5 Arabic/English fuzzy re-ranking (`apps/maui` already has FTS5 + `TextNormalization`; structured chip builder UI on Desktop remains planned).
+- Chip-based UI filter builder (`{field, operator, value}` ANDed) compiled via `QueryCompiler` field/operator whitelists alongside SQLite FTS5 Arabic/English fuzzy re-ranking (`apps/desktop` + `apps/mobile` already have FTS5 + `TextNormalization`; structured chip builder UI on Desktop remains planned).
 
 ## 3. Mobile Companion, LAN Peer Sync & OS Push (`planned`)
 

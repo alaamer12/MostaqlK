@@ -29,7 +29,7 @@
 	   its own render(). `action`/`data-pf-goto` values starting with "?" write
 	   the URL; anything else navigates. */
 	window.PF_STATES = window.PF_STATES || {
-		// Desktop surface (apps/maui Windows, 1280x800 RTL). Page name = filename
+		// Desktop surface (apps/desktop Windows, 1280x800 RTL). Page name = filename
 		// without .html; screens live in pages/. Only pages with a genuine ?state=
 		// axis appear here — variant/position params (?me=, ?step=, ?reread=,
 		// ?shape=, ?profile=) stay on their own params and are surfaced as

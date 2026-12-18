@@ -29,7 +29,7 @@ Trade-off accepted: flags are coarse boolean switches (no percentage rollouts or
 
 ### Consequences
 
-- Both `apps/maui/MauiProgram.cs` and `apps/admin/src/MostaqlK.Admin/Program.cs` register `IFeatureFlagEvaluator` with the appropriate `FeatureSurface` (`MauiDesktop` / `MauiAndroid` vs `AdminWeb`) backed by `ISettingsRepository`.
+- Both `apps/desktop/MauiProgram.cs` and `apps/mobile/MauiProgram.cs` (alongside `apps/admin/src/MostaqlK.Admin/Program.cs`) register `IFeatureFlagEvaluator` with the appropriate `FeatureSurface` (`MauiDesktop` / `MauiAndroid` vs `AdminWeb`) backed by `ISettingsRepository`.
 - Flags can be toggled without rebuilds via `MOSTAQLK_FF_CORE_PERSONALIZATION` / `MOSTAQLK_FF_CORE_BID_HISTORY` or global `ff_core_personalization` / `ff_core_bid_history` entries in `preferences.dat`.
 - Adding a new flag requires: declaring its constant + metadata comment (`owner`, `type`, `review-by`) and default in `FeatureFlags.cs`, documenting it in `docs/feature-flags/README.md`, and covering it in `FeatureFlagsTests.cs`. Retiring a flag removes its call-site branches and registry entry in one commit without touching database tables.
 - Verified by `FeatureFlagsTests` in `apps/admin/tests/MostaqlK.Engine.Tests/FeatureFlagsTests.cs`.

@@ -1,4 +1,4 @@
-# Mobile Surface Prototypes (`apps/maui` Android / iOS)
+# Mobile Surface Prototypes (`apps/mobile` Android / iOS)
 
 > Touch-first mobile mockups rendered as **playfile** screens (`design/surfaces/mobile/index.html` is the review dossier).
 > Screen inventory: [`../../../docs/pages/mobile/index.md`](../../../docs/pages/mobile/index.md) · Parity playbook: [`../../../docs/steering/tech/mobile/mobile-parity-playbook.md`](../../../docs/steering/tech/mobile/mobile-parity-playbook.md).
@@ -26,7 +26,7 @@
 
 ## Mobile Layout Rules
 
-1. **Viewport & Parity Spec:** Live Android parity screenshots run via `apps/maui/tools/run_visual_parity_tests.py` against `360×735` dp (`1080×2206 px`); the device-studio default frame is `393×852` (iPhone 16 Pro) and other devices via `?device=`.
+1. **Viewport & Parity Spec:** Live Android parity screenshots run via `apps/desktop/tools/run_visual_parity_tests.py` against `360×735` dp (`1080×2206 px`); the device-studio default frame is `393×852` (iPhone 16 Pro) and other devices via `?device=`.
 2. **4-Tab Shell Navigation:** v4 screens navigate via real `<a href="v4-*.html">` links — inside the gallery iframe a `postMessage({type:'NAVIGATE'})` retargets the preview; direct opens navigate normally. Baseline screens link to each other the same way.
 3. **Deep routes** (`ProjectDetails`, `Profile`, `Bidders`, `About`) are not yet split into their own files — they remain part of the v4 flow inside `v4-home.html`'s sheets until they earn dedicated screens.
 4. **Known Mobile Parity Gap:** Standalone `profile.html` / `about.html` baseline captures are not yet split out (`ProfileMobileLayout` parity wired in `run_visual_parity_tests.py`).

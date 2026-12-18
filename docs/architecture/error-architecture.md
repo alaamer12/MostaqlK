@@ -48,7 +48,7 @@ Every C# method declares **one** unambiguous error contract — never mix return
 
 ---
 
-## 4. Static Audit Rules (`apps/maui/tools/ErrorHandlingAudit`)
+## 4. Static Audit Rules (`apps/desktop/tools/ErrorHandlingAudit`)
 
 Four structural syntax rules prevent silent error decay:
 - **Rule A (Factory Bypass):** Ban bare `Result<T>.Err(...)` or ad-hoc exception construction outside `*Errors.cs`.

@@ -83,8 +83,8 @@ scratch/
 
 # DocFX generated output
 _site/
-apps/maui/docs/docfx/_site/
-apps/maui/docs/docfx/api/
+apps/desktop/docs/docfx/_site/
+apps/desktop/docs/docfx/api/
 /api/
 apps/admin/tools/StressTest/out/
 apps/web/node_modules/

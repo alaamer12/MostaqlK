@@ -26,7 +26,7 @@ const MIME_TYPES = {
 };
 
 function resolveSafeStaticPath(relPath) {
-  for (const prefix of ['/packages/MostaqlK.Maui.Shared/Resources/', '/apps/maui/Resources/']) {
+  for (const prefix of ['/packages/MostaqlK.Maui.Shared/Resources/', '/apps/desktop/Resources/']) {
     if (relPath.startsWith(prefix)) {
       const sub = relPath.slice(prefix.length);
       const candidate = path.resolve(repoResourcesDir, sub);

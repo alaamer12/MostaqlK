@@ -1,6 +1,6 @@
 # MAUI ADRs Index
 
-> Architectural decisions specific to `apps/maui` (`Desktop` & `Mobile`).
+> Architectural decisions specific to the MAUI clients (`apps/desktop` & `apps/mobile`, sharing `packages/MostaqlK.Maui.Shared`).
 
 | ID | Title | File |
 |---|---|---|

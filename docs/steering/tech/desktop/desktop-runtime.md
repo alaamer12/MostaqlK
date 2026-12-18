@@ -1,6 +1,6 @@
 # Windows Desktop Runtime & Platform Integration
 
-> Desktop-specific WinUI / Win32 infrastructure in `apps/maui/Platforms/Windows/`.
+> Desktop-specific WinUI / Win32 infrastructure in `apps/desktop/Platforms/Windows/`.
 > Postmortem investigations behind these guards: [`../../../postmortems/index.md`](../../../postmortems/index.md).
 
 ## 1. Startup, Single-Instance & Bundle Guards

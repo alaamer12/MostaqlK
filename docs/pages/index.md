@@ -1,10 +1,10 @@
 # MostaqlK Pages
 
-Complete route-mirroring page universe across all four surfaces: **Desktop** (`apps/maui` Windows), **Mobile** (`apps/maui` Android/iOS), **Admin** (`apps/admin` Blazor Server), and **Web & Academy** (`apps/web` Astro SSR). Every page lives once in this tree; lifecycle rollout channels (`main` vs `canary`) are tracked in [`../releases.md`](../releases.md) and prototypes in [`../../design/index.md`](../../design/index.md).
+Complete route-mirroring page universe across all four surfaces: **Desktop** (`apps/desktop` Windows), **Mobile** (`apps/mobile` Android/iOS), **Admin** (`apps/admin` Blazor Server), and **Web & Academy** (`apps/web` Astro SSR). Every page lives once in this tree; lifecycle rollout channels (`main` vs `canary`) are tracked in [`../releases.md`](../releases.md) and prototypes in [`../../design/index.md`](../../design/index.md).
 
 ## Main
 
-### Desktop (`apps/maui` Windows · [`desktop/index.md`](desktop/index.md))
+### Desktop (`apps/desktop` Windows · [`desktop/index.md`](desktop/index.md))
 - [Projects Feed](desktop/projects.md) — `/projects` · main · public (local) · confirmed · source-morphed feed, `SourceRail`, `PipelineRadar`, `TodayStatCard`, search/filter trigger
 - [Project Details](desktop/project-details.md) — `/project-details/[id]` · main · public (local) · confirmed · decision strip, skills, gated executor & owner cards
 - [Settings](desktop/settings.md) — `/settings` · main · public (local) · confirmed · two-band continuous settings (`النظام` + `المنصة` + `الإجراءات`)
@@ -13,7 +13,7 @@ Complete route-mirroring page universe across all four surfaces: **Desktop** (`a
 - [Performer Dossier](desktop/performer-profile.md) — `/performer-profile` · main · public (local) · inferred (v4 design spec ready, UI unbuilt) · neutral rival dossier
 - [About](desktop/about.md) — `/about` · main · public (local) · confirmed · version, channel diagnostics, log folder link
 
-### Mobile (`apps/maui` Android / iOS · [`mobile/index.md`](mobile/index.md))
+### Mobile (`apps/mobile` Android / iOS · [`mobile/index.md`](mobile/index.md))
 - [Mobile Dashboard](mobile/dashboard.md) — `/dashboard` · main · public (local) · confirmed · primary `الرئيسية` tab with `ScraperPowerButton`, daily counters, recent scans
 - [Mobile Projects Feed](mobile/projects.md) — `/projects` · main · public (local) · confirmed · touch card feed, horizontal chips, swipe actions
 - [Mobile Project Details](mobile/project-details.md) — `/project-details/[id]` · main · public (local) · confirmed · 3-row sticky detail view without `BottomNavigationView`

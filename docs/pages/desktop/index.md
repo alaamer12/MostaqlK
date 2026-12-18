@@ -1,4 +1,4 @@
-# Desktop Pages (`apps/maui` Windows)
+# Desktop Pages (`apps/desktop` Windows)
 
 > **Parent index:** [`../index.md`](../index.md) · Mockups: [`../../../design/surfaces/desktop/index.md`](../../../design/surfaces/desktop/index.md).
 

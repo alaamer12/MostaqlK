@@ -12,7 +12,7 @@
 
 ## 1. Execution Rings (`test-ring-manifest.json`)
 
-Every C# test file in `apps/admin/tests/` and `apps/maui/MostaqlK.UITests/` is classified in [`test-ring-manifest.json`](test-ring-manifest.json):
+Every C# test file in `apps/admin/tests/` and `apps/desktop/MostaqlK.UITests/` is classified in [`test-ring-manifest.json`](test-ring-manifest.json):
 
 | Ring | Scope | Projects |
 |---|---|---|

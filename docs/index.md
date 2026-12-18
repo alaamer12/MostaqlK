@@ -7,7 +7,7 @@
 | Surface | Path | Stable (`main`) | Integration (`canary`) | Status Summary |
 |---|---|---|---|---|
 | **Shared `.NET 10` Tiers** | `packages/`, `capabilities/`, `runtime/`, `sources/` | `1.0.x` | `1.0.11` (implicit with Admin) | **canary** — 5-tier Topology ADR, `/typing` Tiers, Bugfree, `IAuthorityBus`, Capabilities, WAF mint |
-| **Desktop (`Windows MAUI`)** | `apps/maui/` (`DesktopVersion`) | `1.0.3` (`mvp` baseline) | `1.0.4.dev123` (build `128`) | **canary** — Multi-source morph (`Mostaql` + `Nafezly`), v4 Profile + D41 chrome reversal |
+| **Desktop (`Windows MAUI`)** | `apps/desktop/` (`DesktopVersion`) | `1.0.3` (`mvp` baseline) | `1.0.4.dev123` (build `128`) | **canary** — Multi-source morph (`Mostaql` + `Nafezly`), v4 Profile + D41 chrome reversal |
 | **Mobile (`Android / iOS MAUI`)** | `apps/mobile/` (`MobileVersion`) | — (unshipped on `main`) | `0.1.0.dev2` (build `2`) | **canary** — Touch layouts (`Dashboard`, `Projects`, `Search`, `More`, `Details`, `Profile`) |
 | **Admin (`Blazor Server`)** | `apps/admin/` | — (unshipped on `main`) | `1.0.11` | **canary** — 11 analytics/ops routes, DuckDB projection, Hangfire, Identity (`/admin/parity`, `/admin/abuse` deferred) |
 | **Web & Academy (`Astro`)** | `apps/web/` | `1.0.0` | `1.0.0` | **canary** — Arabic SSR academy, PocketBase, download bridge, editor studio |

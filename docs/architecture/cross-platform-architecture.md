@@ -24,7 +24,7 @@ A filename expresses **at most ONE axis of variation**. Compounding two axes in 
 
 ## 2. Target Three-Project MAUI Topology (Wave 2 Migration)
 
-Per [`desktop-mobile-host-split.md`](../decisions/desktop-mobile-host-split.md), `apps/maui` splits into three `.NET 10` projects to enforce compile-time isolation between Desktop and Mobile:
+Per [`desktop-mobile-host-split.md`](../decisions/desktop-mobile-host-split.md), the former `apps/maui` was split into three `.NET 10` projects to enforce compile-time isolation between Desktop and Mobile:
 
 > [!NOTE]
 > **Same `.NET 10 MAUI` Framework on Both Hosts:** `apps/desktop` and `apps/mobile` are **both `.NET MAUI` applications** (`<UseMaui>true</UseMaui>`), not separate frameworks or a fresh mobile rewrite. All shared MAUI UI controls, `DesignTokens`, theme/morph mechanics, and ViewModels stay unified in `packages/MostaqlK.Maui.Shared`, alongside the shared `net10.0` core tiers (`packages/`, `capabilities/`, `runtime/`, `sources/`). Each host project holds only its thin app head (`MauiProgram.cs`, `AppShell.xaml`, `ApplicationId`, OS-only packages/assets, and host-unique screens).

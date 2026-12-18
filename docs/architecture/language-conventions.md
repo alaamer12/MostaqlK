@@ -48,7 +48,7 @@
 
 ## 3. Python & PowerShell Tooling
 
-- **Python (`apps/maui/tools/`, `tools/parity/`):** Dependencies pinned in `apps/maui/tools/requirements.txt` (Playwright, Pillow, NumPy, scikit-image) for icon hygiene (`find_unicode_icons.py`) and visual SSIM/CIELAB parity.
+- **Python (`apps/desktop/tools/`, `tools/parity/`):** Dependencies pinned in `apps/desktop/tools/requirements.txt` (Playwright, Pillow, NumPy, scikit-image) for icon hygiene (`find_unicode_icons.py`) and visual SSIM/CIELAB parity.
 - **PowerShell (`tools/*.ps1`, `apps/*/scripts/*.ps1`):**
   - **ASCII-only invariant:** Keep every `.ps1` file 100% ASCII (no em-dashes or curly quotes) because Windows PowerShell 5.1 reads BOM-less UTF-8 as ANSI and corrupts multi-byte tokens mid-parse.
   - Always invoke scripts via `powershell -NoProfile -ExecutionPolicy Bypass -File <script>` — never inline `-Command` with `$vars` from Git Bash.

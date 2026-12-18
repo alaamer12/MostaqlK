@@ -25,7 +25,7 @@ Accessibility in MostaqlK covers more than screen-reader markup: it protects vis
 
 ## 3. Typographic Flexibility & Text Scaling
 
-- **Primary Typefaces:** Arabic-first **Tajawal** (`apps/maui/Resources/Fonts/`) and **El Messiri / Almarai** (`apps/web/public/`) guarantee complete Arabic glyph shaping and crisp tabular/grotesque numerals.
+- **Primary Typefaces:** Arabic-first **Tajawal** (`packages/MostaqlK.Maui.Shared/Resources/Fonts/`) and **El Messiri / Almarai** (`apps/web/public/`) guarantee complete Arabic glyph shaping and crisp tabular/grotesque numerals.
 - **200% Text Scaling Without Clipping:**
   - Every text-bearing card, `SettingsRow`, and `ProjectCard` uses fluid, content-driven sizing (no fixed `HeightRequest` on text containers — [`ui-architecture.md`](ui-architecture.md) §2).
   - Compact metadata fields use `TruncatingLabel` / `TailTruncation` with explicit tooltip or detail-view expansion so enlarged fonts never collide with adjacent badges or action buttons.

@@ -325,7 +325,7 @@ MostaqlK/
 ### Phase 5: Verification & Zero-Regression Check
 
 1. **Build Verification**:
-   - `dotnet build apps/maui/MostaqlK.csproj -f net10.0-windows10.0.19041.0 -c Debug` with 0 errors and 0 warnings.
+   - `dotnet build apps/desktop/MostaqlK.Desktop.csproj -f net10.0-windows10.0.19041.0 -c Debug` with 0 errors and 0 warnings.
 2. **Execute Unit Tests**:
    - Verify all formatting and parsing tests pass.
 3. **Theme & Interaction Parity**:
