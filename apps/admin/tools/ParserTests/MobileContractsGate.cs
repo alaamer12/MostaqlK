@@ -129,6 +129,51 @@ internal static partial class MobileContractsGate
         check("mobile-contracts: AndroidNotificationSender uses unique PendingIntent requestCode (never literal 0)",
             File.Exists(androidSender) && !ZeroRequestCodePendingIntentPattern().IsMatch(androidSenderText),
             androidSender);
+
+        // Dual-track notification & background polling invariants (/notifications + /bugfree + /ff + /fc)
+        string manifest = RepoPaths.MobilePath(root, "Platforms", "Android", "AndroidManifest.xml");
+        string manifestText = File.Exists(manifest) ? File.ReadAllText(manifest) : string.Empty;
+        check("mobile-contracts: AndroidManifest declares specialUse FGS + subtype property and PollJobService",
+            File.Exists(manifest)
+            && manifestText.Contains("specialUse", StringComparison.Ordinal)
+            && manifestText.Contains("PROPERTY_SPECIAL_USE_FGS_SUBTYPE", StringComparison.Ordinal)
+            && manifestText.Contains("PollJobService", StringComparison.Ordinal)
+            && manifestText.Contains("BIND_JOB_SERVICE", StringComparison.Ordinal),
+            manifest);
+
+        string pollFgs = RepoPaths.MobilePath(root, "Platforms", "Android", "Background", "PollForegroundService.cs");
+        string pollFgsText = File.Exists(pollFgs) ? File.ReadAllText(pollFgs) : string.Empty;
+        check("mobile-contracts: PollForegroundService and AndroidNotificationSender share AndroidNotificationChannels and Stop action persists pause",
+            File.Exists(pollFgs)
+            && pollFgsText.Contains("AndroidNotificationChannels.", StringComparison.Ordinal)
+            && pollFgsText.Contains("PersistStoppedByUser()", StringComparison.Ordinal)
+            && androidSenderText.Contains("AndroidNotificationChannels.", StringComparison.Ordinal),
+            pollFgs);
+
+        check("mobile-contracts: Android & iOS senders share NotificationPayloadFormatter (zero duplicate BuildIndividual)",
+            androidSenderText.Contains("NotificationPayloadFormatter.FormatIndividual", StringComparison.Ordinal)
+            && !androidSenderText.Contains("BuildIndividual(", StringComparison.Ordinal)
+            && iosSenderText.Contains("NotificationPayloadFormatter.FormatIndividual", StringComparison.Ordinal)
+            && !iosSenderText.Contains("BuildIndividual(", StringComparison.Ordinal),
+            iosSender);
+
+        check("mobile-contracts: IosNotificationSender sets ThreadIdentifier and Active InterruptionLevel",
+            iosSenderText.Contains("ThreadIdentifier", StringComparison.Ordinal)
+            && iosSenderText.Contains("UNNotificationInterruptionLevel.Active", StringComparison.Ordinal),
+            iosSender);
+
+        string iosController = RepoPaths.MobilePath(root, "Platforms", "iOS", "Background", "IosBackgroundPollController.cs");
+        string iosControllerText = File.Exists(iosController) ? File.ReadAllText(iosController) : string.Empty;
+        string androidController = RepoPaths.MobilePath(root, "Platforms", "Android", "Background", "AndroidBackgroundPollController.cs");
+        string androidControllerText = File.Exists(androidController) ? File.ReadAllText(androidController) : string.Empty;
+        check("mobile-contracts: IosBackgroundPollController cancels BGTaskScheduler on Stop and both controllers enforce MobileBackgroundPolling flag",
+            File.Exists(iosController)
+            && iosControllerText.Contains("BGTaskScheduler.Shared.Cancel", StringComparison.Ordinal)
+            && iosControllerText.Contains("FeatureFlags.MobileBackgroundPolling", StringComparison.Ordinal)
+            && File.Exists(androidController)
+            && androidControllerText.Contains("FeatureFlags.MobileBackgroundPolling", StringComparison.Ordinal)
+            && bgRefreshText.Contains("FeatureFlags.MobileBackgroundPolling", StringComparison.Ordinal),
+            iosController);
     }
 
     private static void VerifyIconAndFlagContracts(Action<string, bool, string?> check, string root)

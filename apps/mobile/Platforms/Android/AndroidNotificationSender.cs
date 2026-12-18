@@ -3,8 +3,7 @@ using Android.Content;
 using Android.Content.PM;
 using Android.OS;
 using MostaqlK.Core;
-using MostaqlK.Core.Formatting;
-using MostaqlK.Core.Platform;
+using MostaqlK.Core.Notifications;
 using MostaqlK.Infrastructure.Notifications;
 using MostaqlK.Models;
 using MostaqlK.Services;
@@ -27,8 +26,8 @@ namespace MostaqlK.Platforms.Android;
 /// </summary>
 public sealed class AndroidNotificationSender : INotificationSender
 {
-    private static string ChannelId => $"{ChannelIdentity.AppName}.projects".ToLowerInvariant();
-    private static string ChannelName => $"{ChannelIdentity.AppName} — مشاريع جديدة";
+    private static string ChannelId => AndroidNotificationChannels.ProjectsChannelId;
+    private static string ChannelName => AndroidNotificationChannels.ProjectsChannelName;
 
     private static int _nextId = 1000;
     private static int _channelEnsured;
@@ -89,13 +88,14 @@ public sealed class AndroidNotificationSender : INotificationSender
             EnsureChannel(manager);
 
             var args = OsNotificationActivation.BuildActivationArgs(projects).Value;
+            var sourceGroupKey = $"{ChannelId}.{projects[0].Source}";
 
             var (title, text) = projects.Count == 1
-                ? BuildIndividual(projects[0])
+                ? FormatIndividual(projects[0])
                 : (NotificationCopy.GroupedHeader(projects[0].Source, PositiveInt.From(PlainInt.From(projects.Count))).Value, string.Empty);
 
             var notificationId = GetNextId();
-            var notification = BuildNotification(context, title, text, args, notificationId);
+            var notification = BuildNotification(context, title, text, args, sourceGroupKey, notificationId);
             manager.Notify(notificationId, notification);
 
             InteractionLogger.Mark(PlainString.From("AndroidNotificationSender.SendAsync"), PlainString.From("A"), new { Count = projects.Count, NotificationId = notificationId });
@@ -108,10 +108,12 @@ public sealed class AndroidNotificationSender : INotificationSender
         }
     }
 
-    private static (string Title, string Text) BuildIndividual(ProjectSummary project)
+    private static (string Title, string Text) FormatIndividual(ProjectSummary project)
     {
-        var description = TextTruncator.Truncate(project.Description, PositiveInt.From(PlainInt.From(200))).Value;
-        return (project.Title.ToString(), description);
+        var payload = NotificationPayloadFormatter.FormatIndividual(
+            PlainString.From(project.Title.ToString()),
+            project.Description);
+        return (payload.Title.Value, payload.Body.Value);
     }
 
     private static void EnsureChannel(NotificationManager manager)
@@ -130,7 +132,7 @@ public sealed class AndroidNotificationSender : INotificationSender
         Interlocked.Exchange(ref _channelEnsured, 1);
     }
 
-    private static Notification BuildNotification(Context context, string title, string text, string activationArgs, int notificationId)
+    private static Notification BuildNotification(Context context, string title, string text, string activationArgs, string sourceGroupKey, int notificationId)
     {
         var builder = Build.VERSION.SdkInt >= BuildVersionCodes.O
             ? new Notification.Builder(context, ChannelId)
@@ -148,14 +150,20 @@ public sealed class AndroidNotificationSender : INotificationSender
 
         var pendingIntent = PendingIntent.GetActivity(context, notificationId, launch, pendingFlags);
 
-        return builder
+        builder
             .SetSmallIcon(global::Android.Resource.Drawable.IcDialogInfo)
             .SetContentTitle(title)
             .SetContentText(text)
             .SetStyle(new Notification.BigTextStyle().BigText(text))
             .SetAutoCancel(true)
-            .SetContentIntent(pendingIntent)
-            .Build();
+            .SetContentIntent(pendingIntent);
+
+        if (Build.VERSION.SdkInt >= BuildVersionCodes.N)
+        {
+            builder.SetGroup(sourceGroupKey);
+        }
+
+        return builder.Build();
     }
 
     private static bool HasNotificationPermission(Context context)

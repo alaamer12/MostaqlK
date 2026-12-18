@@ -167,8 +167,10 @@ public static class MauiProgram
         builder.Services.AddSingleton<IProjectBidderRepository, ProjectBidderRepository>();
 #if ANDROID
         builder.Services.AddSingleton<INotificationSender, MostaqlK.Platforms.Android.AndroidNotificationSender>();
+        builder.Services.AddSingleton<MostaqlK.Services.Background.IMobileBackgroundPollController, MostaqlK.Platforms.Android.Background.AndroidBackgroundPollController>();
 #elif IOS
         builder.Services.AddSingleton<INotificationSender, MostaqlK.Platforms.iOS.IosNotificationSender>();
+        builder.Services.AddSingleton<MostaqlK.Services.Background.IMobileBackgroundPollController, MostaqlK.Platforms.iOS.Background.IosBackgroundPollController>();
 #else
         builder.Services.AddSingleton<INotificationSender, MobileNotificationSender>();
 #endif

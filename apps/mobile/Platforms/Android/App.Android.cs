@@ -1,5 +1,5 @@
-using Microsoft.Maui.ApplicationModel;
-using MostaqlK.Background;
+using Microsoft.Extensions.DependencyInjection;
+using MostaqlK.Services.Background;
 
 namespace MostaqlK;
 
@@ -10,9 +10,6 @@ public partial class App
 {
     partial void OnAfterPipelineStarted()
     {
-        if (Platform.AppContext is { } context)
-        {
-            PollForegroundService.EnsureStarted(context);
-        }
+        _services.GetService<IMobileBackgroundPollController>()?.EnsureSynced();
     }
 }

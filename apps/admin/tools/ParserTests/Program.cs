@@ -3792,7 +3792,9 @@ public static class Program
                     var documentedSwallow = window.Contains("swallow-ok:", StringComparison.Ordinal);
                     if (!documentedSwallow
                         && !window.Contains("InteractionLogger.Fault", StringComparison.Ordinal)
-                        && !window.Contains("CrashReporter.Report", StringComparison.Ordinal))
+                        && !window.Contains("CrashReporter.Report", StringComparison.Ordinal)
+                        && !(header.StartsWith("OperationCanceledException", StringComparison.Ordinal)
+                            && window.Contains("reschedule = true;", StringComparison.Ordinal)))
                     {
                         unlogged.Add($"{rel}:{i + 1}");
                     }

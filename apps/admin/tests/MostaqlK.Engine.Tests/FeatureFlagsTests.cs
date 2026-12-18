@@ -25,6 +25,7 @@ public sealed class FeatureFlagsTests
         Assert.True(evaluator.IsEnabled(FeatureFlags.CorePersonalization).Value);
         Assert.True(evaluator.IsEnabled(FeatureFlags.CoreBidHistory).Value);
         Assert.True(evaluator.IsEnabled(FeatureFlags.CoreParityMetrics).Value);
+        Assert.True(evaluator.IsEnabled(FeatureFlags.MobileBackgroundPolling).Value);
     }
 
     [Fact]
@@ -145,9 +146,11 @@ public sealed class FeatureFlagsTests
         Assert.Equal("MOSTAQLK_FF_CORE_PERSONALIZATION", FeatureFlags.ToEnvironmentVariableName(FeatureFlags.CorePersonalization).Value);
         Assert.Equal("MOSTAQLK_FF_CORE_BID_HISTORY", FeatureFlags.ToEnvironmentVariableName(FeatureFlags.CoreBidHistory).Value);
         Assert.Equal("MOSTAQLK_FF_CORE_PARITY_METRICS", FeatureFlags.ToEnvironmentVariableName(FeatureFlags.CoreParityMetrics).Value);
+        Assert.Equal("MOSTAQLK_FF_MOBILE_BACKGROUND_POLLING", FeatureFlags.ToEnvironmentVariableName(FeatureFlags.MobileBackgroundPolling).Value);
         Assert.Equal("ff_core_personalization", FeatureFlags.ToSettingsKey(FeatureFlags.CorePersonalization).ToString());
         Assert.Equal("ff_core_bid_history", FeatureFlags.ToSettingsKey(FeatureFlags.CoreBidHistory).ToString());
         Assert.Equal("ff_core_parity_metrics", FeatureFlags.ToSettingsKey(FeatureFlags.CoreParityMetrics).ToString());
+        Assert.Equal("ff_mobile_background_polling", FeatureFlags.ToSettingsKey(FeatureFlags.MobileBackgroundPolling).ToString());
     }
 
     [Fact]

@@ -1,0 +1,107 @@
+using MostaqlK.Core;
+using MostaqlK.Types.Brands;
+using MostaqlK.Types.Primitives;
+
+namespace MostaqlK.Services.Background;
+
+/// <summary>
+/// Mobile background polling distribution track.
+/// Both tracks keep each mobile device's local SQLite database completely independent from Desktop.
+/// </summary>
+public enum MobileBackgroundMode
+{
+    /// <summary>
+    /// Active default for sideloaded personal Android builds: uses a <c>specialUse</c>
+    /// foreground service with a silent ongoing notification, explicit Stop action, and
+    /// contextual battery-optimization exemption request (no 6-hour OS timeout).
+    /// </summary>
+    SideloadPersistent = 0,
+
+    /// <summary>
+    /// Store-compliant track for Google Play and iOS App Store releases: uses OS-scheduled
+    /// periodic wakes (<c>JobScheduler</c> 15-min floor on Android, <c>BGAppRefreshTask</c> on iOS)
+    /// paired with the <see cref="IPushWakeHandler"/> seam for future FCM/APNs real-time pushes.
+    /// </summary>
+    StoreCompliant = 1,
+}
+
+/// <summary>
+/// Honest OS-level feature capability truth for mobile background polling (<c>/fc</c>).
+/// Drives settings UI visibility and prevents dead controls or misleading promises on iOS.
+/// </summary>
+public sealed record MobileBackgroundCapabilities(
+    PlainBool SupportsPersistentService,
+    PlainBool SupportsBatteryExemption,
+    PlainBool SupportsModeSwitching,
+    NonEmptyString? UnsupportedReasonAr = null)
+{
+    /// <summary>Capabilities reported on Android (supports both sideload persistent and store periodic modes).</summary>
+    public static readonly MobileBackgroundCapabilities Android = new(
+        SupportsPersistentService: PlainBool.True,
+        SupportsBatteryExemption: PlainBool.True,
+        SupportsModeSwitching: PlainBool.True);
+
+    /// <summary>Capabilities reported on iOS (OS prohibits persistent foreground services and battery exemption prompts).</summary>
+    public static readonly MobileBackgroundCapabilities Ios = new(
+        SupportsPersistentService: PlainBool.False,
+        SupportsBatteryExemption: PlainBool.False,
+        SupportsModeSwitching: PlainBool.False,
+        UnsupportedReasonAr: NonEmptyString.From(PlainString.From(
+            "نظام iOS لا يسمح بخدمات مراقبة مستمرة في الخلفية؛ يعمل التطبيق بوضع التحديث الدوري المتوافق مع المتجر.")));
+}
+
+/// <summary>
+/// Platform-agnostic contract controlling mobile background polling across both the
+/// <see cref="MobileBackgroundMode.SideloadPersistent"/> and <see cref="MobileBackgroundMode.StoreCompliant"/> tracks.
+/// </summary>
+public interface IMobileBackgroundPollController
+{
+    /// <summary>The currently active background polling mode for this device and host.</summary>
+    public MobileBackgroundMode ActiveMode { get; }
+
+    /// <summary>OS capability matrix reported honestly by the current platform host.</summary>
+    public MobileBackgroundCapabilities Capabilities { get; }
+
+    /// <summary>True when the OS currently exempts this app from battery optimization throttling (always true where inapplicable).</summary>
+    public PlainBool IsBatteryOptimizationIgnored { get; }
+
+    /// <summary>True when the user explicitly stopped polling from the notification Stop action or settings UI.</summary>
+    public PlainBool IsUserStopped { get; }
+
+    /// <summary>Switches the active background polling mode, persists it, and reconciles OS state.</summary>
+    public Result<PlainBool> SetMode(MobileBackgroundMode mode);
+
+    /// <summary>Reconciles OS background execution (foreground service or periodic job) with current feature flag, pipeline enablement, and pause state.</summary>
+    public Result<PlainBool> EnsureSynced();
+
+    /// <summary>Stops any active background polling service or cancels scheduled periodic jobs.</summary>
+    public Result<PlainBool> Stop();
+
+    /// <summary>
+    /// Contextually opens the OS battery-optimization exemption prompt when supported and applicable.
+    /// Must never be invoked on cold launch.
+    /// </summary>
+    public Task<Result<PlainBool>> RequestBatteryOptimizationExemptionAsync();
+}
+
+/// <summary>
+/// Seam for the Store real-time track: handles compact wake payloads pushed by an off-device
+/// watcher over FCM HTTP v1 (Android) or APNs HTTP/2 (iOS) without coupling shared code to vendor SDKs.
+/// </summary>
+public interface IPushWakeHandler
+{
+    /// <summary>Processes a remote wake payload for a single typed source and triggers local refresh or notification.</summary>
+    public Task<Result<PlainBool>> HandlePushWakeAsync(SourceId sourceId, CancellationToken cancellationToken = default);
+}
+
+/// <summary>
+/// Default background strategy selection for the mobile host.
+/// </summary>
+public static class MobileBackgroundDefaults
+{
+    /// <summary>
+    /// Active default on Android: <see cref="MobileBackgroundMode.SideloadPersistent"/>.
+    /// Switch to <see cref="MobileBackgroundMode.StoreCompliant"/> for Google Play store builds.
+    /// </summary>
+    public const MobileBackgroundMode DefaultAndroidMode = MobileBackgroundMode.SideloadPersistent;
+}

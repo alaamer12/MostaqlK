@@ -187,6 +187,7 @@ MostaqlK.Core.FeatureFlags.FeatureFlagShortcuts
 MostaqlK.Core.FeatureFlags.FeatureGates
 MostaqlK.Core.FeatureFlags.FeatureGates.CanEmitParityMetrics.get -> MostaqlK.Types.Primitives.PlainBool
 MostaqlK.Core.FeatureFlags.FeatureGates.CanUseBidHistory.get -> MostaqlK.Types.Primitives.PlainBool
+MostaqlK.Core.FeatureFlags.FeatureGates.CanUseMobileBackgroundPolling.get -> MostaqlK.Types.Primitives.PlainBool
 MostaqlK.Core.FeatureFlags.FeatureGates.CanUsePersonalization.get -> MostaqlK.Types.Primitives.PlainBool
 MostaqlK.Core.FeatureFlags.FeatureGates.FeatureGates(MostaqlK.Core.FeatureFlags.IFeatureFlagEvaluator! evaluator) -> void
 MostaqlK.Core.FeatureFlags.FeatureGates.IsEnabled(MostaqlK.Types.Brands.FeatureFlagKey key) -> MostaqlK.Types.Primitives.PlainBool
@@ -459,6 +460,7 @@ static MostaqlK.Core.FeatureFlags.FeatureFlags.CoreBidHistory.get -> MostaqlK.Ty
 static MostaqlK.Core.FeatureFlags.FeatureFlags.CoreParityMetrics.get -> MostaqlK.Types.Brands.FeatureFlagKey
 static MostaqlK.Core.FeatureFlags.FeatureFlags.CorePersonalization.get -> MostaqlK.Types.Brands.FeatureFlagKey
 static MostaqlK.Core.FeatureFlags.FeatureFlags.Defaults.get -> System.Collections.Generic.IReadOnlyDictionary<MostaqlK.Types.Brands.FeatureFlagKey, MostaqlK.Types.Primitives.PlainBool>!
+static MostaqlK.Core.FeatureFlags.FeatureFlags.MobileBackgroundPolling.get -> MostaqlK.Types.Brands.FeatureFlagKey
 static MostaqlK.Core.FeatureFlags.FeatureFlags.ToEnvironmentVariableName(MostaqlK.Types.Brands.FeatureFlagKey flagKey) -> MostaqlK.Types.Primitives.NonEmptyString
 static MostaqlK.Core.FeatureFlags.FeatureFlags.ToSettingsKey(MostaqlK.Types.Brands.FeatureFlagKey flagKey) -> MostaqlK.Types.Brands.SettingKey
 static MostaqlK.Core.FeatureFlags.FeatureFlagShortcuts.Switch<T>(this MostaqlK.Core.FeatureFlags.IFeatureFlagEvaluator! evaluator, MostaqlK.Types.Brands.FeatureFlagKey flagKey, System.Func<T>! onEnabled, System.Func<T>! onDisabled) -> T
@@ -625,6 +627,8 @@ static readonly MostaqlK.Core.Sources.SettingsKeys.IsDarkMode -> MostaqlK.Types.
 static readonly MostaqlK.Core.Sources.SettingsKeys.IsPollingActive -> MostaqlK.Types.Brands.SettingKey
 static readonly MostaqlK.Core.Sources.SettingsKeys.MaxConcurrentDetailFetches -> MostaqlK.Types.Brands.SettingKey
 static readonly MostaqlK.Core.Sources.SettingsKeys.MaxRequestsPerMinute -> MostaqlK.Types.Brands.SettingKey
+static readonly MostaqlK.Core.Sources.SettingsKeys.MobileBackgroundMode -> MostaqlK.Types.Brands.SettingKey
+static readonly MostaqlK.Core.Sources.SettingsKeys.MobileBackgroundUserStopped -> MostaqlK.Types.Brands.SettingKey
 static readonly MostaqlK.Core.Sources.SettingsKeys.NotificationGroupingEnabled -> MostaqlK.Types.Brands.SettingKey
 static readonly MostaqlK.Core.Sources.SettingsKeys.PollIntervalSeconds -> MostaqlK.Types.Brands.SettingKey
 static readonly MostaqlK.Core.Sources.SettingsKeys.QueryParams -> MostaqlK.Types.Brands.SettingKey

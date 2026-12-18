@@ -84,4 +84,10 @@ public static class SettingsKeys
 
     /// <summary>Global: the remembered <c>CloseAction</c> name ("MinimizeToTray" / "Exit").</summary>
     public static readonly SettingKey CloseBehaviorAction = Key("close_behavior_action");
+
+    /// <summary>Global: persisted mobile background polling mode (<c>SideloadPersistent</c> / <c>StoreCompliant</c>).</summary>
+    public static readonly SettingKey MobileBackgroundMode = Key("mobile_background_mode");
+
+    /// <summary>Global: true when the user explicitly tapped Stop on the mobile persistent polling notification.</summary>
+    public static readonly SettingKey MobileBackgroundUserStopped = Key("mobile_background_user_stopped");
 }

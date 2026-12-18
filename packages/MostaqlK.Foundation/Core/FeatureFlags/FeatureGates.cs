@@ -32,6 +32,9 @@ public sealed class FeatureGates
     /// <summary>Indicates whether passive parity/drift metrics emission is enabled.</summary>
     public PlainBool CanEmitParityMetrics => _evaluator.IsEnabled(FeatureFlags.CoreParityMetrics);
 
+    /// <summary>Indicates whether mobile background polling (foreground service / periodic jobs) is enabled.</summary>
+    public PlainBool CanUseMobileBackgroundPolling => _evaluator.IsEnabled(FeatureFlags.MobileBackgroundPolling);
+
     /// <summary>Evaluates an arbitrary <paramref name="key"/> against the underlying evaluator.</summary>
     public PlainBool IsEnabled(FeatureFlagKey key)
     {

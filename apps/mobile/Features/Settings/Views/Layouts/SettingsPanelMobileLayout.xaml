@@ -102,6 +102,88 @@
 					</BindableLayout.ItemTemplate>
 				</VerticalStackLayout>
 
+				<!--  Mobile Background Polling & Notifications Control Card (/notifications + /fc + /ff)  -->
+				<Border x:Name="BackgroundCard"
+				        Margin="16,16,16,0"
+				        Padding="16"
+				        AutomationId="Settings_Mobile_BackgroundCard"
+				        BackgroundColor="{DynamicResource SurfaceFieldBrush}"
+				        Stroke="{DynamicResource BorderBrush}"
+				        StrokeThickness="1">
+					<Border.StrokeShape>
+						<RoundRectangle CornerRadius="12" />
+					</Border.StrokeShape>
+					<VerticalStackLayout Spacing="10">
+						<Label FontFamily="TajawalBold"
+						       FontSize="15"
+						       Text="المراقبة والإشعارات في الخلفية"
+						       TextColor="{DynamicResource TextPrimary}" />
+
+						<Label x:Name="BackgroundModeStatusLabel"
+						       AutomationId="Settings_Mobile_BackgroundModeStatus"
+						       FontFamily="Tajawal"
+						       FontSize="13"
+						       TextColor="{DynamicResource TextSecondary}" />
+
+						<Label x:Name="BackgroundErrorLabel"
+						       AutomationId="Settings_Mobile_BackgroundError"
+						       FontFamily="Tajawal"
+						       FontSize="13"
+						       IsVisible="False"
+						       TextColor="{DynamicResource Danger}" />
+
+						<Label x:Name="BackgroundUnsupportedNote"
+						       AutomationId="Settings_Mobile_BackgroundUnsupported"
+						       FontFamily="Tajawal"
+						       FontSize="12"
+						       IsVisible="False"
+						       TextColor="{DynamicResource TextSecondary}" />
+
+						<HorizontalStackLayout x:Name="BackgroundModeButtons" Spacing="8">
+							<ds:PressableButton x:Name="SideloadModeButton"
+							                    AutomationId="Settings_Mobile_ModeSideload"
+							                    Clicked="OnSideloadModeClicked"
+							                    FontFamily="TajawalBold"
+							                    FontSize="12"
+							                    MinimumHeightRequest="44"
+							                    SemanticProperties.Description="تفعيل وضع المراقبة المستمرة Sideload"
+							                    Text="مستمر (Sideload)" />
+							<ds:PressableButton x:Name="StoreModeButton"
+							                    AutomationId="Settings_Mobile_ModeStore"
+							                    Clicked="OnStoreModeClicked"
+							                    FontFamily="TajawalBold"
+							                    FontSize="12"
+							                    MinimumHeightRequest="44"
+							                    SemanticProperties.Description="تفعيل وضع توفير الطاقة المتوافق مع المتجر كل 15 دقيقة"
+							                    Text="متجر / كل 15 د" />
+						</HorizontalStackLayout>
+
+						<ds:PressableButton x:Name="BatteryExemptionButton"
+						                    AutomationId="Settings_Mobile_BatteryExemption"
+						                    Clicked="OnBatteryExemptionClicked"
+						                    FontFamily="TajawalBold"
+						                    FontSize="13"
+						                    MinimumHeightRequest="44"
+						                    SemanticProperties.Description="طلب استثناء التطبيق من تحسينات توفير البطارية"
+						                    Text="استثناء من توفير البطارية" />
+
+						<ds:PressableButton x:Name="TogglePollingButton"
+						                    AutomationId="Settings_Mobile_TogglePolling"
+						                    Clicked="OnTogglePollingClicked"
+						                    FontFamily="TajawalBold"
+						                    FontSize="13"
+						                    MinimumHeightRequest="44"
+						                    SemanticProperties.Description="إيقاف أو استئناف المراقبة في الخلفية"
+						                    Text="إيقاف المراقبة في الخلفية" />
+
+						<Label FontFamily="Tajawal"
+						       FontSize="11"
+						       LineBreakMode="WordWrap"
+						       Text="ملاحظة لأجهزة Xiaomi وSamsung وOPPO وRealme: إذا توقفت الإشعارات، اسمح للتطبيق بالعمل التلقائي واختر «بدون قيود» من إعدادات البطارية."
+						       TextColor="{DynamicResource TextFaint}" />
+					</VerticalStackLayout>
+				</Border>
+
 				<BoxView HeightRequest="32" Color="Transparent" />
 			</VerticalStackLayout>
 		</ScrollView>

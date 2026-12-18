@@ -2,17 +2,29 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 	<application android:allowBackup="false" android:supportsRtl="true">
 		<!--
-			W2-C background polling keep-alive: a dataSync foreground service pins the process so
-			the in-process IPollService loop survives OS suspension (the desktop tray equivalent).
-			The service polls nothing itself — see PollForegroundService.cs.
+			Track A (active default — SideloadPersistent): specialUse foreground service pins the
+			process so the in-process IPollService loop survives OS suspension without Android 15's
+			6-hour dataSync cap. The silent ongoing notification exposes an explicit Stop action;
+			project alerts are delivered on a separate notification channel.
 		-->
 		<service android:name="MostaqlK.Background.PollForegroundService"
 		         android:exported="false"
-		         android:foregroundServiceType="dataSync" />
+		         android:foregroundServiceType="specialUse">
+			<property android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+			          android:value="User-enabled continuous freelance project monitoring with persistent silent notification and Stop control" />
+		</service>
+		<!--
+			Track B (StoreCompliant — Google Play baseline): JobScheduler periodic wake (15-min
+			OS minimum floor). Active when MobileBackgroundMode.StoreCompliant is selected.
+		-->
+		<service android:name="MostaqlK.Background.PollJobService"
+		         android:exported="false"
+		         android:permission="android.permission.BIND_JOB_SERVICE" />
 	</application>
 	<uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
 	<uses-permission android:name="android.permission.INTERNET" />
 	<uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
 	<uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
-	<uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
+	<uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
+	<uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
 </manifest>

@@ -21,6 +21,10 @@ public static class FeatureFlags
     public static FeatureFlagKey CoreParityMetrics { get; } =
         FeatureFlagKey.From(PlainString.From("core.parity_metrics"));
 
+    // owner: mobile · type: ops · review-by: 2027-06-01
+    public static FeatureFlagKey MobileBackgroundPolling { get; } =
+        FeatureFlagKey.From(PlainString.From("mobile.background_polling"));
+
     /// <summary>
     /// Built-in flag defaults. All declared flags are enabled (<see cref="PlainBool.True"/>) by default.
     /// </summary>
@@ -30,6 +34,7 @@ public static class FeatureFlags
             [CorePersonalization] = PlainBool.True,
             [CoreBidHistory] = PlainBool.True,
             [CoreParityMetrics] = PlainBool.True,
+            [MobileBackgroundPolling] = PlainBool.True,
         }.AsReadOnly();
 
     /// <summary>

@@ -2,7 +2,9 @@ using BackgroundTasks;
 using Foundation;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Maui;
+using MostaqlK.Core.FeatureFlags;
 using MostaqlK.Core.Platform;
+using MostaqlK.Core.Sources;
 using MostaqlK.Services;
 using MostaqlK.Services.Diagnostics;
 using MostaqlK.Services.Onboarding;
@@ -107,6 +109,15 @@ public static class BgAppRefresh
         try
         {
             var services = IPlatformApplication.Current?.Services;
+            var flags = services?.GetService<IFeatureFlagEvaluator>();
+            var settings = services?.GetService<ISettingsRepository>();
+            if ((flags is not null && !flags.IsEnabled(FeatureFlags.MobileBackgroundPolling).Value)
+                || (settings?.GetGlobal(SettingsKeys.MobileBackgroundUserStopped, false) ?? false))
+            {
+                complete(true);
+                return;
+            }
+
             var onboarding = services?.GetService<OnboardingStateService>();
             if (onboarding is null || !onboarding.IsCompleted.Value)
             {

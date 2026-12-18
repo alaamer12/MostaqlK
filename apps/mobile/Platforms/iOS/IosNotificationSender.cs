@@ -2,7 +2,7 @@ using System.Globalization;
 using Foundation;
 using UserNotifications;
 using MostaqlK.Core;
-using MostaqlK.Core.Formatting;
+using MostaqlK.Core.Notifications;
 using MostaqlK.Infrastructure.Notifications;
 using MostaqlK.Models;
 using MostaqlK.Services;
@@ -127,11 +127,12 @@ public sealed class IosNotificationSender : INotificationSender
             }
 
             var args = OsNotificationActivation.BuildActivationArgs(projects).Value;
+            var sourceThreadId = projects[0].Source.ToString();
             var (title, body) = projects.Count == 1
-                ? BuildIndividual(projects[0])
+                ? FormatIndividual(projects[0])
                 : (NotificationCopy.GroupedHeader(projects[0].Source, PositiveInt.From(PlainInt.From(projects.Count))).Value, string.Empty);
 
-            Post(title, body, args);
+            Post(title, body, args, sourceThreadId);
 
             InteractionLogger.Mark(checkpoint, PlainString.From("A"), new { Count = projects.Count });
             return Result<PlainBool>.Ok(PlainBool.True);
@@ -147,10 +148,12 @@ public sealed class IosNotificationSender : INotificationSender
         }
     }
 
-    private static (string Title, string Body) BuildIndividual(ProjectSummary project)
+    private static (string Title, string Body) FormatIndividual(ProjectSummary project)
     {
-        var description = TextTruncator.Truncate(project.Description, PositiveInt.From(PlainInt.From(200))).Value;
-        return (project.Title.ToString(), description);
+        var payload = NotificationPayloadFormatter.FormatIndividual(
+            PlainString.From(project.Title.ToString()),
+            project.Description);
+        return (payload.Title.Value, payload.Body.Value);
     }
 
     private static Task<bool> RequestAuthorizationAsync()
@@ -170,14 +173,19 @@ public sealed class IosNotificationSender : INotificationSender
         return completion.Task;
     }
 
-    private void Post(string title, string body, string activationArgs)
+    private void Post(string title, string body, string activationArgs, string sourceThreadId)
     {
         var content = new UNMutableNotificationContent
         {
             Title = title,
             Body = body,
             Sound = UNNotificationSound.Default,
+            ThreadIdentifier = sourceThreadId,
         };
+        if (OperatingSystem.IsIOSVersionAtLeast(15))
+        {
+            content.InterruptionLevel = UNNotificationInterruptionLevel.Active;
+        }
         content.UserInfo = NSDictionary.FromObjectsAndKeys(
             new NSObject[] { new NSString(activationArgs) },
             new NSObject[] { new NSString(OsNotificationActivation.ArgsKey) });

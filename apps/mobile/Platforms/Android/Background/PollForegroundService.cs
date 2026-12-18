@@ -6,8 +6,13 @@ using Android.OS;
 using Android.Runtime;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Maui;
+using MostaqlK.Core;
+using MostaqlK.Core.FeatureFlags;
 using MostaqlK.Core.Platform;
+using MostaqlK.Core.Sources;
+using MostaqlK.Platforms.Android;
 using MostaqlK.Services;
+using MostaqlK.Services.Background;
 using MostaqlK.Services.Diagnostics;
 using MostaqlK.Services.Onboarding;
 using MostaqlK.Services.Pipeline;
@@ -33,20 +38,30 @@ namespace MostaqlK.Background;
 public class PollForegroundService : Service
 {
     private const int NotificationId = 0x4D4F5F50; // "MOST_P" — stable arbitrary id
-    private static string ChannelId => $"{ChannelIdentity.AppName}.poll";
-    private static string ChannelName => $"{ChannelIdentity.AppName} — مراقبة المشاريع";
+    private const int StopActionRequestCode = 1;
+    private static string ActionStop => AndroidNotificationChannels.StopPollAction;
+    private static string ChannelId => AndroidNotificationChannels.MonitoringChannelId;
+    private static string ChannelName => AndroidNotificationChannels.MonitoringChannelName;
 
     public override IBinder? OnBind(Intent? intent) => null;
 
+    [ErrorOutcome(ErrorOutcome.Handled, Label = "User-stop persistence failure logged without crashing StopSelf")]
     public override StartCommandResult OnStartCommand(Intent? intent, StartCommandFlags flags, int startId)
     {
+        if (string.Equals(intent?.Action, ActionStop, StringComparison.Ordinal))
+        {
+            InteractionLogger.Mark(PlainString.From("PollForegroundService.StoppedByUser"), PlainString.From("A"));
+            PersistStoppedByUser();
+            StopSelf(startId);
+            return StartCommandResult.NotSticky;
+        }
+
         EnsureNotificationChannel();
         var notification = BuildNotification();
-        if (Build.VERSION.SdkInt >= BuildVersionCodes.Q)
+        if (Build.VERSION.SdkInt >= BuildVersionCodes.UpsideDownCake)
         {
-            // The typed overload is API 29+; the manifest's foregroundServiceType="dataSync"
-            // covers the permission check on API 34+.
-            StartForeground(NotificationId, notification, ForegroundService.TypeDataSync);
+            // SideloadPersistent track: specialUse avoids Android 15's 6-hour dataSync cap.
+            StartForeground(NotificationId, notification, ForegroundService.TypeSpecialUse);
         }
         else
         {
@@ -90,7 +105,14 @@ public class PollForegroundService : Service
         ArgumentNullException.ThrowIfNull(context);
         try
         {
-            if (!HasAnyPollablePipeline(IPlatformApplication.Current?.Services))
+            var services = IPlatformApplication.Current?.Services;
+            var flags = services?.GetService<IFeatureFlagEvaluator>();
+            if (flags is not null && !flags.IsEnabled(MostaqlK.Core.FeatureFlags.FeatureFlags.MobileBackgroundPolling).Value)
+            {
+                return;
+            }
+
+            if (!HasAnyPollablePipeline(services))
             {
                 return;
             }
@@ -124,6 +146,27 @@ public class PollForegroundService : Service
         catch (Exception ex)
         {
             InteractionLogger.Fault(PlainString.From("PollForegroundService.StopService"), ex);
+        }
+    }
+
+    private static void PersistStoppedByUser()
+    {
+        try
+        {
+            var services = IPlatformApplication.Current?.Services;
+            services?.GetService<ISettingsRepository>()?.SetGlobal(SettingsKeys.MobileBackgroundUserStopped, true);
+            var orchestrator = services?.GetService<SourcePipelineOrchestrator>();
+            if (orchestrator is not null)
+            {
+                foreach (var pipeline in orchestrator.All)
+                {
+                    pipeline.Poll?.SetPaused(PlainBool.True);
+                }
+            }
+        }
+        catch (Exception ex)
+        {
+            InteractionLogger.Fault(PlainString.From("PollForegroundService.PersistStoppedByUser"), ex);
         }
     }
 
@@ -234,16 +277,39 @@ public class PollForegroundService : Service
             new Intent(this, typeof(MainActivity)),
             pendingFlags);
 
+        var stopIntent = new Intent(this, typeof(PollForegroundService));
+        stopIntent.SetAction(ActionStop);
+        var stopPending = PendingIntent.GetService(
+            this,
+            StopActionRequestCode,
+            stopIntent,
+            pendingFlags);
+
         var builder = Build.VERSION.SdkInt >= BuildVersionCodes.O
             ? new Notification.Builder(this, ChannelId)
             : new Notification.Builder(this);
 
-        return builder
+        builder
             .SetContentTitle(ChannelName)
             .SetContentText("الفحص الدوري يعمل في الخلفية")
             .SetSmallIcon(global::Android.Resource.Drawable.IcDialogInfo)
             .SetOngoing(true)
-            .SetContentIntent(openApp)
-            .Build();
+            .SetContentIntent(openApp);
+
+        if (Build.VERSION.SdkInt >= BuildVersionCodes.M)
+        {
+            builder.AddAction(new Notification.Action.Builder(
+                global::Android.Resource.Drawable.IcMenuCloseClearCancel,
+                "إيقاف",
+                stopPending).Build());
+        }
+        else
+        {
+#pragma warning disable CA1422 // Legacy API 21-22 fallback for the Stop action button.
+            builder.AddAction(global::Android.Resource.Drawable.IcMenuCloseClearCancel, "إيقاف", stopPending);
+#pragma warning restore CA1422
+        }
+
+        return builder.Build();
     }
 }
