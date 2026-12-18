@@ -27,7 +27,9 @@ public static partial class SecretProtector
 
     private static readonly byte[] V2Magic = Encoding.ASCII.GetBytes("MostaqlK.Keystore.v2:");
 
-    private static readonly Lazy<byte[]> MobileKey = new(LoadOrCreateMobileKey);
+    // PublicationOnly: a transient SecureStorage failure (keystore locked, first-call race)
+    // must not be cached for the process lifetime — the next Protect/TryUnprotect retries.
+    private static readonly Lazy<byte[]> MobileKey = new(LoadOrCreateMobileKey, LazyThreadSafetyMode.PublicationOnly);
 
     private static void ApplyMobileProtect(byte[] plainBytes, ref byte[]? cipherBytes)
     {
