@@ -7,6 +7,8 @@ using MostaqlK.Core.Platform;
 using MostaqlK.Core.Primitives;
 using MostaqlK.Core.Sources;
 using MostaqlK.Features.Notifications.ViewModels;
+using MostaqlK.Features.Pipeline.ViewModels;
+using MostaqlK.Features.Pipeline.Views;
 using MostaqlK.Features.Profile.ViewModels;
 using MostaqlK.Features.Profile.Views;
 using MostaqlK.Features.Projects.ViewModels;
@@ -312,6 +314,10 @@ public static class MauiProgram
 
         // Features: Notifications
         builder.Services.AddTransient<NotificationCenterViewModel>();
+
+        // Features: Pipeline
+        builder.Services.AddTransient<PipelineDashboardViewModel>();
+        builder.Services.AddTransient<PipelinePage>();
 
         // Features: Profile
         builder.Services.AddTransient<ProfileEntryViewModel>();

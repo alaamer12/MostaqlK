@@ -5,7 +5,11 @@ All notable changes to the MostaqlK Mobile head app (`apps/mobile`) will be docu
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased — Mobile] — mobile development builds (`0.1.0.dev1` … `dev4`)
+## [Unreleased — Mobile] — mobile development builds (`0.1.0.dev1` … `dev5`)
+
+### Added (mobile-dev5)
+
+- Pipeline dashboard tab (FR-03.8, FR-06.1, FR-06.2): new "خط المعالجة" `ShellContent` tab hosting `PipelinePage` → `PipelineDashboardMobileLayout`, which mounts the shared `PipelineRadar` control and surfaces the same telemetry as the desktop `PipelineDashboardPanel` — today stats (`ProjectsAddedTodayText` + `RateLimitText`), discovery card (`LastScanStatus`, scan interval, error/fix surface via `LastScanErrorMessage`/`LastScanFixMessage`), queue card (count/capacity, utilisation bar, oldest/average wait via `PipelineTelemetryFormatter`), and per-worker rows (`عامل 1..3` with state dot, project title, canonical state label and elapsed time). New `PipelineDashboardViewModel` wraps `GlobalAppStatusService` and refreshes worker telemetry on a 500 ms dispatcher timer only while the page is visible.
 
 ### Added (mobile-dev4)
 
