@@ -5,7 +5,11 @@ All notable changes to the MostaqlK Mobile head app (`apps/mobile`) will be docu
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased — Mobile] — mobile development builds (`0.1.0.dev1` … `dev3`)
+## [Unreleased — Mobile] — mobile development builds (`0.1.0.dev1` … `dev4`)
+
+### Added (mobile-dev4)
+
+- Project details parity (FR-05.2–FR-05.9): breadcrumb + source chip + discovered date in the title card, horizontal `DecisionFacts` strip, description expand/collapse (`ToggleDescriptionCommand`), dedicated owner card (avatar initials + stat cells), `SchemaSections` replacing the legacy `MetaSections` binding, source-adaptive `OpenOnSourceLabel`, attachment open action (`RevealCommand` → `OpenFileRequest`/`ShareFileRequest`), and footer copy-link / mark-as-read-and-return actions.
 
 ### Fixed (mobile-dev3)
 
