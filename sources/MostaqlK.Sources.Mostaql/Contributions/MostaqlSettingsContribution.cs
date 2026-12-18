@@ -47,6 +47,9 @@ public sealed class MostaqlSettingsContribution : ISourceSettingsContribution
             DefaultLiteral = PlainString.From("true"),
             AutomationId = PlainString.From("Settings_MostaqlWafToggle"),
             AutomationIdMobile = NonEmptyString.From(PlainString.From("Settings_Mobile_MostaqlWafToggle")),
+            // iOS ships `UnavailableTokenMint`, so the switch can never mint a token there; the
+            // catalog hides the row instead of offering a dead control.
+            VisibilityFlag = PlainString.From("HasTokenMint"),
         },
     ];
 

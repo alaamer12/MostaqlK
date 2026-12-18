@@ -5,7 +5,11 @@ All notable changes to the MostaqlK Mobile head app (`apps/mobile`) will be docu
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased — Mobile] — mobile development builds (`0.1.0.dev5`)
+## [Unreleased — Mobile] — mobile development builds (`0.1.0.dev6`)
+
+### Added (mobile-dev6)
+
+- Settings parity polish (W3-B): the settings app bar now carries a read-only active-source badge (`Settings_Mobile_ActiveSourceBadge`) mirroring the desktop header's compact source tile + name, bound to `ActiveSourceName`/`ActiveSourceGlyph(Image)`/`ShowsSourceGlyphLetter`. The contributed `mostaql_waf_bootstrap_enabled` row is now hidden on iOS through a new `HasTokenMint` `VisibilityFlag` in `SettingsCatalog.EvaluateFlag` — iOS falls back to `UnavailableTokenMint`, so the switch could never mint a token there; Android and desktop surfaces keep the row.
 
 ### Added (mobile-dev5)
 
