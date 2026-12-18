@@ -10,14 +10,15 @@ namespace MostaqlK.UI.PlatformConcepts;
 /// Windows (V1): backs real confirmation dialogs via a native WinUI <c>ContentDialog</c> (not a
 /// MAUI page/alert). Callers such as the window's <c>AppWindow.Closing</c> handler may run while
 /// the window is already tearing down, so this cannot depend on MAUI's own navigation stack/Shell
-/// being alive. Mobile branches stay TODO until V3.
+/// being alive. Mobile renders real prompts via <c>DisplayAlertAsync</c>/a modal page (see
+/// <c>_ModalPresenter.Mobile.cs</c>).
 /// <para>
 /// Per the barrel/per-platform-file convention (see <c>cross-platform-ui-conventions.md</c>,
 /// "no in-body <c>#if PLATFORM</c> outside <c>CurrentPlatform.cs</c>"), this shared shell carries
 /// zero platform logic itself: the real dialog lives in <c>ModalPresenter.Windows.cs</c> and the
-/// mobile stub lives in <c>ModalPresenter.Android.cs</c>/<c>ModalPresenter.MaciOS.cs</c> (the
-/// latter shared by iOS + MacCatalyst) — all exporting the shared <c>_ModalPresenter.Mobile.cs</c>
-/// stub, since every mobile platform agrees on the same "not implemented until V3" answer today.
+/// mobile implementation lives in <c>_ModalPresenter.Mobile.cs</c>, exported through
+/// <c>ModalPresenter.Android.cs</c>/<c>ModalPresenter.MaciOS.cs</c> (the latter shared by iOS +
+/// MacCatalyst).
 /// </para>
 /// </summary>
 public static partial class ModalPresenter
@@ -36,7 +37,8 @@ public static partial class ModalPresenter
     /// <summary>Wording/behaviour for a single confirmation prompt. The Windows-only default-button
     /// choice lives in the <c>DefaultButton</c> partial property declared in
     /// <c>ModalPresenterWindowsDefaultButton</c> — see <c>ModalPresenter.Windows.cs</c>
-    /// for its Windows value and <c>_ModalPresenter.Mobile.cs</c> for the mobile no-op.</summary>
+    /// for its Windows value; mobile has no default-button concept (see
+    /// <c>_ModalPresenter.Mobile.cs</c>).</summary>
     public sealed class ConfirmationOptions
     {
         public required string Title { get; init; }
@@ -64,8 +66,8 @@ public static partial class ModalPresenter
 
     /// <summary>
     /// Shows a confirmation prompt for the current platform. On Windows this is a native WinUI
-    /// <c>ContentDialog</c> (see <c>ModalPresenter.Windows.cs</c>); on Android/iOS it is today's
-    /// safe/non-destructive stub (see <c>_ModalPresenter.Mobile.cs</c>). The parameter type stays
+    /// <c>ContentDialog</c> (see <c>ModalPresenter.Windows.cs</c>); on Android/iOS/MacCatalyst it is
+    /// a MAUI alert or modal page (see <c>_ModalPresenter.Mobile.cs</c>). The parameter type stays
     /// platform-neutral (<see cref="object"/>) here so call sites never need an <c>#if</c> of their
     /// own — the Windows partial casts it back to <c>Microsoft.UI.Xaml.Window</c> internally.
     /// </summary>

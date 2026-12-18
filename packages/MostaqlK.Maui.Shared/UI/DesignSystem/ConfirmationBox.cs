@@ -30,8 +30,8 @@ public static partial class ConfirmationBox
     /// <summary>
     /// Shows a confirmation dialog on <paramref name="window"/> (the platform-native window
     /// handle — on Windows a <c>Microsoft.UI.Xaml.Window</c>, resolved via
-    /// <see cref="TryGetActiveNativeWindow"/> where a call site doesn't already hold one; a no-op
-    /// safe default on mobile until V3). Must be called on the UI thread.
+    /// <see cref="TryGetActiveNativeWindow"/> where a call site doesn't already hold one; on mobile
+    /// the current <c>Page</c> serves as the surface). Must be called on the UI thread.
     /// </summary>
     public static async Task<Result> ShowAsync(
         object? window,
