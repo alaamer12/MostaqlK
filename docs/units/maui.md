@@ -34,7 +34,7 @@ Location: `Features/<Feature>/Views/` & `Features/<Feature>/Views/Layouts/`
 | `ProjectDetailsMobileLayout` | `ContentView` (`Features/Projects/Views/Layouts/ProjectDetailsMobileLayout.xaml`) | Single-column mobile details view with back app bar, description, project metadata, mobile-adapted owner statistics card, wrapped skills, and attachments. | Implemented |
 | `SettingsPanel` | `ContentPage` (`Features/Settings/Views/SettingsPanel.xaml`) | Host page delegating to `SettingsPanelWindowsLayout` or `SettingsPanelMobileLayout`. | Implemented |
 | `AboutPage` | `ContentPage` (`apps/desktop/Features/Projects/Views/AboutPage.xaml` & `apps/mobile/Features/Projects/Views/AboutPage.xaml`) | Host page delegating to `AboutPageWindowsLayout` (`apps/desktop`) or `AboutPageMobileLayout` (`apps/mobile`). | Implemented |
-| `WelcomePage` | `ContentPage` (`apps/mobile/Features/Projects/Views/WelcomePage.xaml`) | Mobile-only first-run welcome screen demonstrating independent mobile route shells over `MostaqlK.Maui.Shared` tokens and `AppButton` with accessible `>=48dp` targets. | Implemented |
+| `WelcomePage` | `ContentPage` (`apps/mobile/Features/Projects/Views/WelcomePage.xaml`) | Mobile-only first-run surface hosting the shared six-step onboarding wizard (`OnboardingViewModel` from `MostaqlK.Maui.Shared`): platform enablement switches, interest chips, step dots, and the same exit/enter + spinner choreography as desktop `OnboardingPage`. Entered via `AppShell` only while `OnboardingStateService.IsCompleted` is false; completion navigates to `//MainWindowPage`. | Implemented |
 
 ## Platform Components
 

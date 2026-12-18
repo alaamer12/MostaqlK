@@ -67,6 +67,7 @@ Complete route-mirroring page universe across all four surfaces: **Desktop** (`a
 
 ## Complementary
 - [Desktop Onboarding](desktop/onboarding.md) — `/onboarding` · complementary · public (local) · confirmed · family: `onboarding` · 6-step wizard, platform switches & interest chips
+- [Mobile Onboarding](mobile/onboarding.md) — `mobile://onboarding` · complementary · public (local) · confirmed · family: `onboarding` · 6-step wizard on `WelcomePage`, platform switches & interest chips
 - [Settings Shapes Gallery](desktop/settings-shapes.md) — `/settings-shapes` · complementary · public (local) · confirmed · family: `parity-harness` · dev-only `--default-page=settings-shapes` gallery
 - [Learner Onboarding](web/onboarding.md) — `/onboarding` · complementary · private (`noindex`) · confirmed · family: `onboarding` · post-signup platform & topic selector
 - [Forgot Password](web/forgot-password.md) — `/forgot-password` · complementary · public (`noindex`) · confirmed · family: `auth-recovery` · support-assisted password recovery guidance

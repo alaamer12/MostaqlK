@@ -9,3 +9,6 @@
 - [Mobile More & Settings](more.md) — `more` · grouped accordion settings cards, platform switches, purge confirmation sheet
 - [Mobile Profile](profile.md) — `profile` · touch user profile entry form & completeness gauge
 - [Mobile About](about.md) — `about` · mobile version (`MobileVersion`), build metadata, terms/privacy links
+
+## Complementary & Diagnostic Views
+- [Onboarding](onboarding.md) — `onboarding` · first-run 6-step wizard (`WelcomePage`), platform switches & interest chips, completes into `//MainWindowPage`

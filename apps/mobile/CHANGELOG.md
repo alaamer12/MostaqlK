@@ -5,7 +5,12 @@ All notable changes to the MostaqlK Mobile head app (`apps/mobile`) will be docu
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased — Mobile] — mobile development builds (`0.1.0.dev1`)
+## [Unreleased — Mobile] — mobile development builds (`0.1.0.dev2`)
+
+### Added (mobile-dev2)
+
+- Replaced the static `WelcomePage` with the full six-step onboarding wizard: shared `OnboardingViewModel` (registered in `MauiProgram.cs`), animated step dots and directional slide/fade transitions honoring `MotionPreferences.IsReducedMotionRequested`, platform enablement switches with the last-enabled lock, shared interest chips feeding `CompleteAsync(SelectedInterestValues())` (`user_profile_tags` + derived `QueryParams`), and completion navigating into `//MainWindowPage`. Same `onboarding-*` automation ids as Desktop for shared UI tests.
+- Fixed catalog-driven settings rows on Mobile via the shared `MostaqlK.Maui.Shared` renderer: `save` command case mismatch, `session-cookie` expand/paste/upload wiring, dead `ReadOnlyStat` view links, and a working `open-archive` navigation command.
 
 ### Added (mobile-dev1)
 

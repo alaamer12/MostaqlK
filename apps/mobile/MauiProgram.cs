@@ -7,6 +7,7 @@ using MostaqlK.Core.Platform;
 using MostaqlK.Core.Primitives;
 using MostaqlK.Core.Sources;
 using MostaqlK.Features.Notifications.ViewModels;
+using MostaqlK.Features.Onboarding.ViewModels;
 using MostaqlK.Features.Profile.ViewModels;
 using MostaqlK.Features.Profile.Views;
 using MostaqlK.Features.Projects.ViewModels;
@@ -294,6 +295,9 @@ public static class MauiProgram
         // Global status
         builder.Services.AddSingleton<GlobalAppStatusService>();
         builder.Services.AddSingleton<AppLifecycleService>();
+
+        // Features: Onboarding
+        builder.Services.AddTransient<OnboardingViewModel>();
 
         // Features: Projects
         builder.Services.AddTransient<ProjectFeedViewModel>();
