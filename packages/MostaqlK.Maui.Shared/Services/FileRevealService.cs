@@ -1,5 +1,7 @@
 using MostaqlK.Core.Platform;
+using MostaqlK.Services.Diagnostics;
 using MostaqlK.Types.Brands;
+using MostaqlK.Types.Primitives;
 
 namespace MostaqlK.Services;
 
@@ -34,17 +36,33 @@ public static partial class FileRevealService
 }
 
 /// <summary>
-/// Cross-platform fallback: opens the containing folder via MAUI's <see cref="Launcher"/>.
-/// Used on non-Windows targets (and as a last-resort default).
+/// Cross-platform fallback for Android/iOS/MacCatalyst: there is no "reveal in folder" on mobile,
+/// and a raw <c>file://</c> URI is rejected by Android API 24+ (<c>FileUriExposedException</c>) and
+/// meaningless on iOS. The honest equivalent is handing the file itself to the OS via
+/// <see cref="Launcher"/>'s <c>OpenFileRequest</c> (MAUI issues a provider-backed content URI), so the
+/// user lands in the file's viewer/share target. Missing files and platforms with no handler degrade
+/// to a logged no-op — never an unhandled exception.
 /// </summary>
 internal sealed class DefaultFileRevealService : IFileRevealService
 {
     public async Task RevealAsync(FilePathBrand localPath)
     {
-        var folder = Path.GetDirectoryName(localPath.Primitive.Value);
-        if (!string.IsNullOrEmpty(folder))
+        var path = localPath.Primitive.Value;
+        if (!File.Exists(path))
         {
-            await Launcher.Default.OpenAsync($"file://{folder}");
+            return;
+        }
+
+        try
+        {
+            await Launcher.Default.OpenAsync(new OpenFileRequest
+            {
+                File = new Microsoft.Maui.Storage.ReadOnlyFile(path)
+            });
+        }
+        catch (Exception ex)
+        {
+            InteractionLogger.Mark(PlainString.From("FileRevealService.OpenFailed"), PlainString.From("E"), new { Path = path, Error = ex.Message });
         }
     }
 }

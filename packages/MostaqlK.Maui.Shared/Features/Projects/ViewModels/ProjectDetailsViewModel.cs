@@ -456,9 +456,9 @@ public sealed partial class ProjectDetailsViewModel : ObservableObject
     /// The Windows details layout's generic schema block: every <see cref="MetaSections"/> group EXCEPT
     /// <c>project</c> (rendered specially as the DECISION STRIP) and <c>owner</c> (rendered specially as
     /// the owner CARD). In practice this is the nafezly-only <c>executor</c> group — kept fully
-    /// schema/capability-driven per backend-ui-contract §7 — plus any future generic section. Mobile keeps
-    /// rendering the full <see cref="MetaSections"/>; this filter is by section id (schema data), never a
-    /// source id.
+    /// schema/capability-driven per backend-ui-contract §7 — plus any future generic section. Both the
+    /// Windows and Mobile details layouts render this filtered set (decision strip + owner card +
+    /// generic schema sections); this filter is by section id (schema data), never a source id.
     /// </summary>
     public IReadOnlyList<DetailSectionGroupBinding> SchemaSections { get; private set; } = [];
 

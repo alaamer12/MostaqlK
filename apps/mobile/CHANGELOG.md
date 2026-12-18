@@ -5,6 +5,24 @@ All notable changes to the MostaqlK Mobile head app (`apps/mobile`) will be docu
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased — Mobile] — mobile development builds (`0.1.0.dev3`)
+
+### Added (mobile-dev3)
+
+- Project-details parity — wave task **W1-D**, agent worktree `pewter-neumann`: `ProjectDetailsMobileLayout` now renders the full desktop section set — breadcrumb + source-adaptive `OpenOnSourceLabel`, source chip + `DiscoveredAtText`, `DecisionFacts` strip, `SchemaSections` (replacing legacy `MetaSections`), dedicated owner card (initials avatar + `OwnerStats` cells), description expand/collapse (`ToggleDescriptionCommand`), attachment `RevealCommand` ("إظهار"), retry affordance, and footer actions (نسخ رابط المشروع + تحديد كمقروء والعودة via `OnCopyLinkClicked`/`OnMarkAsReadClicked`).
+
+### Fixed (mobile-dev3)
+
+- `FileRevealService` mobile fallback no longer hands `file://` URIs to `Launcher` (threw `FileUriExposedException` on Android API 24+, meaningless on iOS); it now opens the file through `OpenFileRequest`/`ReadOnlyFile` — the honest mobile equivalent of "reveal" — with an exists-check and logged no-op on failure.
+
+### Decisions recorded (W1-D)
+
+- **App-bar title kept static** (`"تفاصيل المشروع"`): the real `Details.Title` already renders in the content card; binding it into the 18px app-bar center label would duplicate a long title in truncated form. The app bar stays navigation chrome.
+- **Reveal button labelled "إظهار"** (not desktop's "إظهار في المجلد"): mobile has no folder concept; the button opens the file via the OS handler.
+- **Attachment action buttons stack vertically**: three buttons in one horizontal row overflow narrow screens.
+- **Owner stats use `FlexLayout Wrap`** instead of the desktop's fixed `HorizontalStackLayout`: stat-cell count varies per source and narrow widths would clip.
+- **Scope note:** `FileRevealService.cs` and a stale `ProjectDetailsViewModel` comment were fixed under the task owner's "fix all bugs" directive; they sit outside the wave's `ProjectDetailsMobileLayout.xaml*` fence — coordinator should watch for merge overlap with the W0-D agent on `FileRevealService.cs`.
+
 ## [Unreleased — Mobile] — mobile development builds (`0.1.0.dev2`)
 
 ### Added (mobile-dev2)
