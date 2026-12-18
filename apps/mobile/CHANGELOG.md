@@ -5,6 +5,17 @@ All notable changes to the MostaqlK Mobile head app (`apps/mobile`) will be docu
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased — Mobile] — mobile development builds (`0.1.0.dev4`)
+
+### Added (mobile-dev4)
+
+- Mobile lifecycle & diagnostics hardening — wave task **W2-D**, agent worktree `pewter-neumann`: `App.OnSleep`/`OnResume` now drive `AppLifecycleService.IsInBackground`, whose `IsInBackgroundChanged` suspends ambient motion (`MotionPreferences.IsAmbientMotionSuspended`), stamps `ProcessHeartbeat` (`to-background`/`to-foreground` + `bg=` state provider) and adds a Sentry breadcrumb — mirroring the desktop `InstallBackgroundCrashHardening` wiring. `CrashReporter.CheckAndReportPreviousCrashes()` now runs once at `App` startup.
+- OS reduced-motion lookups — `MotionPreferences.Android.cs` reads `Settings.Global` `animator_duration_scale` (the "Remove animations" setting; API-21-safe `GetFloat` overload with default, `ValueAnimator.AreAnimatorsEnabled` rejected — needs API 26) and `MotionPreferences.iOS.cs` reads `UIAccessibility.IsReduceMotionEnabled`.
+
+### Removed (mobile-dev4)
+
+- Dead `StatusBarViewModel` — registered transient in both `apps/mobile/MauiProgram.cs` and `apps/desktop/MauiProgram.cs` but never resolved anywhere; class deleted along with both registrations and a stale `<c>StatusBarViewModel</c>` doc mention in `TokenBucketRateLimiter`.
+
 ## [Unreleased — Mobile] — mobile development builds (`0.1.0.dev3`)
 
 ### Added (mobile-dev3)

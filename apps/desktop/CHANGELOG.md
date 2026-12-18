@@ -5,7 +5,11 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased] — desktop development builds (`1.0.4.dev3` … `dev123`)
+## [Unreleased] — desktop development builds (`1.0.4.dev3` … `dev124`)
+
+### Removed (dev124)
+
+- Dead `StatusBarViewModel` DI registration removed from `MauiProgram.cs` — the class was never resolved by any view or service; the shared class itself was deleted under mobile wave task **W2-D** (agent worktree `pewter-neumann`). No behavioral change.
 
 ### Changed (dev123)
 
