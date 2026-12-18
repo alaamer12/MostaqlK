@@ -5,7 +5,12 @@ All notable changes to the MostaqlK Mobile head app (`apps/mobile`) will be docu
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased — Mobile] — mobile development builds (`0.1.0.dev3`)
+## [Unreleased — Mobile] — mobile development builds (`0.1.0.dev4`)
+
+### Added (mobile-dev4)
+
+- Mounted the shared typed-facet `FilterModal` in `MainWindowMobileLayout`: `HasFilterFacets`-gated header filters button (`Projects_Mobile_FiltersButton`, Sliders glyph) and footer `تعديل` shortcut, both opening the descriptor-driven modal; Apply persists through `ProjectFeedViewModel.ApplyFilterSelection` with the same `FilterFacetKey`/`FilterFacetValue` brand minting as desktop.
+- Feed footer now binds `FooterTrackedText` (source-adaptive "N مشروعًا من X" / "N نتيجة مطابقة") and gained the active-query row (`ActiveQueryText` + `تعديل`); search placeholder is now source-adaptive `SearchPlaceholder` instead of a hardcoded string.
 
 ### Added (mobile-dev3)
 

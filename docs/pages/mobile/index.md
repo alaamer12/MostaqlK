@@ -3,7 +3,7 @@
 > **Parent index:** [`../index.md`](../index.md) · Playbook: [`../../steering/tech/mobile/mobile-parity-playbook.md`](../../steering/tech/mobile/mobile-parity-playbook.md) · Mockups: [`../../../design/surfaces/mobile/index.md`](../../../design/surfaces/mobile/index.md).
 
 - [Mobile Dashboard](dashboard.md) — `dashboard` · landing tab (`الرئيسية`): `ScraperPowerButton`, daily stats, recent scans
-- [Mobile Projects Feed](projects.md) — `projects` · touch card feed, horizontal filter chips, swipe gestures
+- [Mobile Projects Feed](projects.md) — `projects` · touch card feed, typed-facet filter modal, active-query footer
 - [Mobile Project Details](project-details.md) — `project-details` · sticky 3-row detail view, CTA & bookmark bar
 - [Mobile Search](search.md) — `search` · sticky search input, keyword chips, RTL right-slide filter drawer
 - [Mobile More & Settings](more.md) — `more` · grouped accordion settings cards, platform switches, purge confirmation sheet
