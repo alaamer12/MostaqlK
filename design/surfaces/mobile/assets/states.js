@@ -30,27 +30,9 @@
 	   the URL; anything else navigates. */
 	window.PF_STATES = window.PF_STATES || {
 		// MostaqlK mobile surface — page name = filename without .html.
-		// Two families share this folder: the four *-baseline parity screens
-		// (dashboard/projects/search/more) and the v4 app screens
-		// (v4-home/v4-projects/v4-search/v4-more, split from the old app.html).
-		dashboard: {
-			states: {
-				stopped: { label: "Polling stopped" },
-			},
-		},
-		projects: {
-			states: {
-				empty: { label: "Empty feed" },
-			},
-		},
-		search: {
-			states: {
-				results: { label: "Results" },
-				empty: { label: "No results" },
-			},
-		},
-		more: { states: {} },
-		"v4-home": {
+		// The v4 app screens (home/projects/search/more tabs + pushed
+		// profile/notifications/project-details/info/saved screens).
+		"home": {
 			states: {
 				"polling-stopped": { label: "Polling stopped" },
 				"sources-open": { label: "Source sheet" },
@@ -60,30 +42,32 @@
 				"me-none": { label: "Avatar: none" },
 			},
 		},
-		"v4-projects": {
+		"projects": {
 			states: {
 				empty: { label: "Empty feed" },
 				"filters-open": { label: "Filters sheet" },
 				"scores-off": { label: "Scores hidden" },
 			},
 		},
-		"v4-search": { states: {} },
-		"v4-more": { states: {} },
-		"v4-profile": {
+		"search": { states: {} },
+		"more": { states: {} },
+		"profile": {
 			states: {
 				guest: { label: "Guest / no profile" },
 			},
 		},
-		"v4-notifications": {
+		"notifications": {
 			states: {
 				empty: { label: "Empty inbox" },
 			},
 		},
-		"v4-saved": {
+		"saved": {
 			states: {
 				empty: { label: "Empty saved" },
 			},
 		},
+		"project-details": { states: {} },
+		"info": { states: {} },
 	};
 	/* ================== end registry — per project ================== */
 

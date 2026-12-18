@@ -1,380 +1,173 @@
 <!DOCTYPE html>
-<html lang="ar" dir="rtl">
+<html lang="ar" dir="rtl" data-source="mostaql">
 <head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
-  <meta name="theme-color" content="#f1f5f9">
-  <link rel="icon" href="data:,">
-  <title>المشاريع — Mostaqlk</title>
-  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css">
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#ffffff" />
+  <link rel="icon" href="data:," />
+  <title>Mostaqlk — المشاريع</title>
+
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Tajawal:wght@400;500;700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css" />
+
   <script src="https://unpkg.com/lucide@latest/dist/umd/lucide.min.js"></script>
+
   <script>
     (function () {
       try {
         var q = new URLSearchParams(location.search);
         var t = q.get('theme');
         var stored = localStorage.getItem('mostaqlk-theme');
-        var systemDark = window.matchMedia('(prefers-color-scheme: dark)').matches;
-        var isDark = (t === 'dark' || t === 'light') ? t === 'dark' : (stored ? stored === 'dark' : systemDark);
-        if (isDark) document.documentElement.classList.add('dark');
+        var sys = window.matchMedia('(prefers-color-scheme: dark)').matches;
+        var dark = (t === 'dark' || t === 'light') ? t === 'dark' : (stored ? stored === 'dark' : sys);
+        if (dark) document.documentElement.classList.add('dark');
         var valid = ['mostaql', 'nafezly', 'upwork', 'harifa'];
         var s = q.get('source');
         var storedSrc = localStorage.getItem('mostaqlk-source');
         var src = valid.indexOf(s) !== -1 ? s : (valid.indexOf(storedSrc) !== -1 ? storedSrc : 'mostaql');
         document.documentElement.setAttribute('data-source', src);
         var meta = document.querySelector('meta[name="theme-color"]');
-        if (meta) meta.setAttribute('content', isDark ? '#020617' : '#f1f5f9');
-      } catch (e) { /* localStorage unavailable — fall back to light */ }
+        if (meta) meta.setAttribute('content', dark ? '#1e293b' : '#ffffff');
+      } catch (e) {}
     })();
   </script>
-  <style>
-    :root {
-      --bg: #f1f5f9;
-      --surface: #ffffff;
-      --text: #1e293b;
-      --text-muted: #64748b;
-      --text-faint: #94a3b8;
-      --border: #e2e8f0;
-      --border-soft: #e2e8f0;
-      --border-hair: #f1f5f9;
-      --accent: #2386c8;
-      --accent-soft: #eff6ff;
-      --green: #2e9e6b;
-      --green-soft: #f0fdf6;
-      --green-border: #d1fae5;
-      --stat-text: #64748b;
-      --avatar-bg: #eff6ff;
-      --shadow: rgba(20,35,60,.035);
-    }
-    /* Platform identity axis (?source= / mostaqlk-source) — accent follows brand */
-    html[data-source="nafezly"] { --accent:#FFA200; --accent-soft:#FFF4DE; }
-    html.dark[data-source="nafezly"] { --accent:#FFB84D; --accent-soft:rgba(255,184,77,.14); }
-    html[data-source="upwork"] { --accent:#14A800; --accent-soft:#ECFDF0; }
-    html.dark[data-source="upwork"] { --accent:#4ADE80; --accent-soft:rgba(74,222,128,.14); }
-    html[data-source="harifa"] { --accent:#7C3AED; --accent-soft:#F3E8FF; }
-    html.dark[data-source="harifa"] { --accent:#A78BFA; --accent-soft:rgba(167,139,250,.15); }
-    html.dark {
-      --bg: #020617;
-      --surface: #0f172a;
-      --text: #f1f5f9;
-      --text-muted: #94a3b8;
-      --text-faint: #64748b;
-      --border: #1e293b;
-      --border-soft: #1e293b;
-      --border-hair: #1e293b;
-      --accent: #5ca8de;
-      --accent-soft: rgba(92,168,222,.1);
-      --green: #4fbf8c;
-      --green-soft: rgba(79,191,140,.1);
-      --green-border: rgba(79,191,140,.25);
-      --stat-text: #94a3b8;
-      --avatar-bg: rgba(92,168,222,.12);
-      --shadow: rgba(0,0,0,.25);
-    }
-    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
-    html { overscroll-behavior-y: none; }
-    body {
-      margin: 0;
-      font-family: -apple-system, "SF Pro Text", "Segoe UI", "Cairo", Tahoma, Arial, sans-serif;
-      background: var(--bg);
-      color: var(--text);
-      overscroll-behavior-y: none;
-      -webkit-user-select: none;
-      user-select: none;
-      touch-action: manipulation;
-      transition: background .2s ease, color .2s ease;
-    }
-    button, input { font: inherit; -webkit-appearance:none; appearance:none; }
-    button { touch-action: manipulation; }
-    .app {
-      height: 100%;
-      display: flex;
-      flex-direction: column;
-      background: var(--bg);
-    }
-    header {
-      flex-shrink: 0;
-      height: 82px;
-      padding: 18px 24px;
-      padding-top: calc(18px + env(safe-area-inset-top));
-      height: calc(82px + env(safe-area-inset-top));
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      background: var(--surface);
-      border-bottom: 1px solid var(--border);
-      z-index: 4;
-      transition: background .2s ease, border-color .2s ease;
-    }
-    .brand { display: flex; align-items: center; gap: 12px; }
-    .logo {
-      width: 48px; height: 48px; border-radius: 13px;
-      background: var(--accent); color: white;
-      display: grid; place-items: center;
-      font-size: 23px; font-weight: 700;
-    }
-    .brand-text strong { display:block; font-size: 21px; color: var(--text); }
-    .brand-text span { color:var(--text-muted); font-size: 13px; }
-    .theme-btn {
-      width: 44px; height: 44px; border-radius: 12px;
-      border: 1px solid var(--border); background: var(--bg);
-      font-size: 18px; color:var(--text-muted); cursor:pointer;
-      display:grid; place-items:center;
-      transition: opacity .1s ease, background .2s ease, border-color .2s ease;
-    }
-    .theme-btn:active { opacity:.6; }
-    main { padding: 18px 22px; flex: 1; min-height: 0; overflow-y: auto; }
 
-    .count-bar {
-      display:flex; align-items:center; justify-content:space-between;
-      margin-bottom: 14px;
-    }
-    .count-bar strong { font-size: 15px; color: var(--text); }
-    .count-bar strong span { color: var(--accent); }
-    .sort-btn {
-      display:flex; align-items:center; gap:7px;
-      border:1px solid var(--border); background:var(--surface);
-      color:var(--text-muted); font-size:12.5px; font-weight:600;
-      padding:8px 13px; border-radius:10px; cursor:pointer;
-    }
-    .sort-btn:active { opacity:.7; }
-
-    .filters {
-      display:flex; gap:8px; overflow-x:auto; margin-bottom: 16px;
-      padding-bottom:2px; -ms-overflow-style:none; scrollbar-width:none;
-    }
-    .filters::-webkit-scrollbar { display:none; }
-    .chip {
-      flex:0 0 auto; padding:9px 16px; border-radius:999px;
-      border:1px solid var(--border); background:var(--surface);
-      color:var(--text-muted); font-size:13px; font-weight:600;
-      cursor:pointer; white-space:nowrap;
-      display:flex; align-items:center; gap:6px;
-      transition: background .15s ease, color .15s ease, border-color .15s ease;
-    }
-    .chip.active { background:var(--accent); border-color:var(--accent); color:#fff; }
-    .chip .badge {
-      background: rgba(255,255,255,.25); border-radius:999px;
-      font-size:11px; padding:1px 6px;
-    }
-    .chip:not(.active) .badge { background: var(--accent-soft); color: var(--accent); }
-    .chip:active { opacity:.7; }
-
-    .project {
-      background:var(--surface); border:1px solid var(--border-soft); border-radius:17px;
-      padding:18px; margin-bottom:11px;
-      box-shadow:0 2px 8px var(--shadow);
-      transition: transform .1s ease, box-shadow .1s ease, background .2s ease, border-color .2s ease;
-      cursor: pointer;
-    }
-    .project:active { transform: scale(.985); box-shadow:0 1px 4px var(--shadow); }
-    .project-head { display:flex; justify-content:space-between; gap:12px; }
-    .new {
-      align-self:flex-start; padding:6px 10px; border-radius:8px;
-      color:var(--green); background:var(--green-soft); border:1px solid var(--green-border);
-      font-size:12px; white-space:nowrap;
-    }
-    .status-open {
-      align-self:flex-start; padding:6px 10px; border-radius:8px;
-      color:var(--accent); background:var(--accent-soft); border:1px solid var(--border-soft);
-      font-size:12px; white-space:nowrap;
-    }
-    .project h3 { margin:0; font-size:18px; color: var(--text); }
-    .project p { color:var(--text-muted); line-height:1.8; font-size:13px; margin:8px 0; }
-    .tags { display:flex; gap:7px; flex-wrap:wrap; }
-    .tag {
-      background:var(--accent-soft); color:var(--accent); padding:6px 10px;
-      border-radius:8px; font-size:12px;
-    }
-    .project-bottom {
-      border-top:1px solid var(--border-hair); margin-top:14px; padding-top:13px;
-      display:flex; justify-content:space-between; align-items:center;
-    }
-    .meta { color:var(--text-muted); font-size:12px; }
-    .budget { color:var(--green); font-weight:700; }
-
-    .load-more {
-      width:100%; border:1px solid var(--border-soft); background:var(--surface);
-      color:var(--accent); border-radius:12px; padding:13px; cursor:pointer;
-      transition: background .1s ease; font-weight:600; margin-top:4px;
-    }
-    .load-more:active { background:var(--accent-soft); }
-
-    .empty-state {
-      display:flex; flex-direction:column; align-items:center; text-align:center;
-      padding: 48px 20px 20px; color: var(--text-faint);
-    }
-    .empty-state .icon-circle {
-      width:72px; height:72px; border-radius:50%;
-      background:var(--accent-soft); color:var(--accent);
-      display:grid; place-items:center; font-size:28px; margin-bottom:18px;
-    }
-    .empty-state strong { color:var(--text); font-size:16px; margin-bottom:6px; }
-    .empty-state p { margin:0; font-size:13px; max-width:280px; line-height:1.8; }
-
-    nav {
-      flex-shrink: 0;
-      height: calc(76px + env(safe-area-inset-bottom));
-      background:var(--surface);
-      border-top:1px solid var(--border); display:grid;
-      grid-template-columns:repeat(4,1fr); z-index:5;
-      padding-bottom: env(safe-area-inset-bottom);
-      transition: background .2s ease, border-color .2s ease;
-    }
-    nav a {
-      text-decoration:none; color:var(--text-muted); display:flex;
-      flex-direction:column; justify-content:center; align-items:center;
-      gap:6px; font-size:11px;
-      transition: opacity .1s ease;
-    }
-    nav a i { font-size:20px; }
-    nav a.active { color:var(--accent); font-weight:700; }
-    nav a:active { opacity:.5; }
-    @media(max-width:520px) {
-      main { padding:14px; }
-    }
-  </style>
   <link rel="stylesheet" href="../assets/states.css" />
   <link rel="stylesheet" href="../assets/feedback.css" />
   <link rel="stylesheet" href="../assets/device-studio.css" />
+  <link rel="stylesheet" href="../assets/v4.css" />
+  <style data-purpose="v4-projects-view">
+    #empty-feed { padding: 44px 20px; text-align: center; }
+  </style>
 </head>
 <body>
+
 <div id="app-root" data-pf-host>
-<div class="app">
-  <header>
-    <div class="brand">
-      <div class="logo">M</div>
-      <div class="brand-text"><strong>Mostaqlk</strong><span>v1.0.0</span></div>
+  <div class="app" id="app-shell">
+    <div id="v4-top"></div>
+
+    <div class="views-wrap">
+      <section class="tab-view active" id="view-projects" aria-label="المشاريع">
+        <!-- Compact Search + Filters -->
+        <div class="feed-search-bar">
+          <div class="input-wrap">
+            <i class="fa-solid fa-magnifying-glass"></i>
+            <input id="feed-search" class="v4-input" type="text" placeholder="بحث في مشاريع مستقل..." />
+          </div>
+          <button class="btn-ghost" id="filters-btn">
+            <i class="fa-solid fa-sliders" style="font-size: 11px;"></i>
+            <span>الفلاتر</span>
+            <span id="filters-dot" class="hidden" style="width: 7px; height: 7px; border-radius: 50%; background: var(--brand);"></span>
+          </button>
+        </div>
+
+        <!-- Thin Context Bar -->
+        <div class="context-bar">
+          <span id="feed-context-text">98 مشروعًا · 2 غير مقروء</span>
+          <button class="mark-all" id="mark-all-btn">تحديد الكل كمقروء</button>
+        </div>
+
+        <!-- Flat Continuous Feed -->
+        <div class="feed-list" id="projects-feed-list"></div>
+
+        <!-- Empty State -->
+        <div id="empty-feed" class="hidden">
+          <i class="fa-regular fa-folder-open" style="font-size: 26px; color: var(--ink-3); margin-bottom: 8px; display: block;"></i>
+          <div style="font-size: 14px; font-weight: 800; color: var(--ink-1); margin-bottom: 4px;">لا توجد مشاريع مطابقة</div>
+          <div style="font-size: 12px; color: var(--ink-3); margin-bottom: 12px;">جرّب تعديل كلمات البحث أو مسح الفلاتر.</div>
+          <button class="mark-all" style="font-size: 12.5px;" id="reset-filters-btn">إعادة ضبط الفلاتر</button>
+        </div>
+      </section>
     </div>
-    <button class="theme-btn" id="themeBtn" onclick="toggleTheme()" aria-label="تبديل المظهر">
-      <i class="fa-solid fa-moon" id="themeIcon"></i>
-    </button>
-  </header>
 
-  <main>
-    <div class="count-bar">
-      <strong>147 <span>مشروع مفتوح</span></strong>
-      <button class="sort-btn"><i class="fa-solid fa-arrow-down-wide-short"></i>الأحدث</button>
-    </div>
-
-    <div class="filters">
-      <button class="chip active" data-filter="all">الكل <span class="badge">147</span></button>
-      <button class="chip" data-filter="new">جديد <span class="badge">12</span></button>
-      <button class="chip" data-filter="dev">تطوير ويب</button>
-      <button class="chip" data-filter="design">تصميم واجهات</button>
-      <button class="chip" data-filter="writing">كتابة محتوى</button>
-      <button class="chip" data-filter="marketing">تسويق</button>
-    </div>
-
-    <article class="project">
-      <div class="project-head">
-        <div><h3>تصميم موقع تعليمي تفاعلي</h3>
-        <p>أحتاج إلى تصميم وتطوير موقع تعليمي تفاعلي للدورات أونلاين مع لوحة تحكم للمدرب والطالب، يدعم المحتوى المرئي والاختبارات والشهادات.</p></div>
-        <span class="new">جديد</span>
-      </div>
-      <div class="tags"><span class="tag">تصميم واجهات</span><span class="tag">تطوير ويب</span><span class="tag">PHP</span><span class="tag">MySQL</span></div>
-      <div class="project-bottom"><span class="meta"><i class="fa-regular fa-clock"></i> منذ 3 دقائق</span><span class="budget">2,500 - 5,500 ر.س</span></div>
-    </article>
-
-    <article class="project">
-      <div class="project-head">
-        <div><h3>كتابة محتوى تسويقي لمتجر إلكتروني</h3>
-        <p>مطلوب كتابة أوصاف منتجات احترافية وجذابة لمتجر إلكتروني متخصص في العناية بالبشرة مع تحسين المحتوى لمحركات البحث.</p></div>
-        <span class="new">جديد</span>
-      </div>
-      <div class="tags"><span class="tag">كتابة محتوى</span><span class="tag">SEO</span><span class="tag">تسويق إلكتروني</span></div>
-      <div class="project-bottom"><span class="meta"><i class="fa-regular fa-clock"></i> منذ 8 دقائق</span><span class="budget">500 - 1,000 ر.س</span></div>
-    </article>
-
-    <article class="project">
-      <div class="project-head">
-        <div><h3>تطوير تطبيق جوال لتوصيل الطلبات</h3>
-        <p>مطلوب تطبيق جوال لنظامي iOS وAndroid لتوصيل الطلبات مع تتبع مباشر للسائق وبوابة دفع إلكتروني.</p></div>
-        <span class="status-open">مفتوح</span>
-      </div>
-      <div class="tags"><span class="tag">Flutter</span><span class="tag">تطوير تطبيقات</span><span class="tag">UI/UX</span></div>
-      <div class="project-bottom"><span class="meta"><i class="fa-regular fa-clock"></i> منذ 10 دقائق</span><span class="budget">4,000 - 7,000 ر.س</span></div>
-    </article>
-
-    <article class="project">
-      <div class="project-head">
-        <div><h3>تصميم هوية بصرية لشركة ناشئة</h3>
-        <p>تصميم شعار وهوية بصرية متكاملة (ألوان، خطوط، بطاقات أعمال) لشركة ناشئة في مجال التقنية المالية.</p></div>
-        <span class="status-open">مفتوح</span>
-      </div>
-      <div class="tags"><span class="tag">تصميم شعارات</span><span class="tag">هوية بصرية</span></div>
-      <div class="project-bottom"><span class="meta"><i class="fa-regular fa-clock"></i> منذ 15 دقيقة</span><span class="budget">3,500 - 3,600 ر.س</span></div>
-    </article>
-
-    <article class="project">
-      <div class="project-head">
-        <div><h3>إعداد حملة إعلانية على فيسبوك وإنستجرام</h3>
-        <p>إدارة وتشغيل حملات إعلانية مدفوعة على فيسبوك وإنستجرام لمتجر ملابس مع تقارير أداء أسبوعية.</p></div>
-        <span class="status-open">مفتوح</span>
-      </div>
-      <div class="tags"><span class="tag">إعلانات ممولة</span><span class="tag">تسويق إلكتروني</span></div>
-      <div class="project-bottom"><span class="meta"><i class="fa-regular fa-clock"></i> منذ 20 دقيقة</span><span class="budget">800 - 1,500 ر.س</span></div>
-    </article>
-
-    <article class="project">
-      <div class="project-head">
-        <div><h3>ترجمة مقالات من الإنجليزية للعربية</h3>
-        <p>ترجمة 20 مقالة تقنية من الإنجليزية إلى العربية مع مراجعة لغوية وتدقيق إملائي.</p></div>
-        <span class="status-open">مفتوح</span>
-      </div>
-      <div class="tags"><span class="tag">ترجمة</span><span class="tag">تدقيق لغوي</span></div>
-      <div class="project-bottom"><span class="meta"><i class="fa-regular fa-clock"></i> منذ 30 دقيقة</span><span class="budget">300 - 800 ر.س</span></div>
-    </article>
-
-    <button class="load-more">تحميل المزيد</button>
-  </main>
-
-  <nav>
-    <a href="dashboard.html"><i class="fa-solid fa-house"></i><span>الرئيسية</span></a>
-    <a href="search.html"><i class="fa-solid fa-magnifying-glass"></i><span>البحث</span></a>
-    <a class="active" href="projects.html"><i class="fa-solid fa-list-check"></i><span>المشاريع</span></a>
-    <a href="more.html"><i class="fa-solid fa-bars"></i><span>المزيد</span></a>
-  </nav>
+    <div id="v4-bottom"></div>
+  </div>
 </div>
-</div>
+
 <script src="../assets/device-studio.js"></script>
 <script src="../assets/states.js"></script>
 <script src="../assets/feedback.js"></script>
-<script>
-  function applyTheme(theme) {
-    document.documentElement.classList.toggle('dark', theme === 'dark');
-    document.getElementById('themeIcon').className = theme === 'dark' ? 'fa-solid fa-sun' : 'fa-solid fa-moon';
-    const metaTheme = document.querySelector('meta[name="theme-color"]');
-    if (metaTheme) metaTheme.setAttribute('content', theme === 'dark' ? '#020617' : '#f1f5f9');
-    try { localStorage.setItem('mostaqlk-theme', theme); } catch (e) { /* localStorage unavailable */ }
-  }
-  function toggleTheme() {
-    const current = document.documentElement.classList.contains('dark') ? 'dark' : 'light';
-    applyTheme(current === 'dark' ? 'light' : 'dark');
-    if (navigator.vibrate) navigator.vibrate(10);
-  }
-  (function initTheme() {
-    applyTheme(document.documentElement.classList.contains('dark') ? 'dark' : 'light');
-  })();
+<script src="../assets/v4-shell.js"></script>
+<script data-purpose="v4-projects-view">
+  var forceEmpty = false;
 
-  document.querySelectorAll('.chip').forEach(chip => {
-    chip.addEventListener('click', () => {
-      document.querySelectorAll('.chip').forEach(c => c.classList.remove('active'));
-      chip.classList.add('active');
-      if (navigator.vibrate) navigator.vibrate(10);
+  function renderProjectsFeed() {
+    var s = V4.src();
+    var unread = V4.unreadCountFor(V4.currentSource());
+    var q = (document.getElementById('feed-search').value || '').trim().toLowerCase();
+    var onlyUnread = document.querySelector('[data-qf="unread"]').getAttribute('aria-pressed') === 'true';
+    var onlyEnriched = document.querySelector('[data-qf="enriched"]').getAttribute('aria-pressed') === 'true';
+    var highScore = document.querySelector('[data-qf="high-score"]').getAttribute('aria-pressed') === 'true';
+    var minBudget = parseInt(document.getElementById('min-budget-input').value, 10) || 0;
+    var sortBy = document.getElementById('sort-select').value;
+
+    document.getElementById('feed-search').placeholder = 'بحث في مشاريع ' + s.name + '...';
+    document.getElementById('feed-context-text').textContent = s.tracked + ' مشروعًا · ' + unread + ' غير مقروء';
+    document.getElementById('mark-all-btn').classList.toggle('hidden', unread === 0);
+
+    var list = forceEmpty ? [] : s.projects.filter(function (p) {
+      if (q && (p.title + ' ' + p.desc + ' ' + p.skills.join(' ') + ' ' + p.client).toLowerCase().indexOf(q) === -1) return false;
+      if (onlyUnread && !p.unread) return false;
+      if (onlyEnriched && p.status !== 'enriched') return false;
+      if (highScore && p.score < 75) return false;
+      if (minBudget > 0 && p.budgetNum < minBudget) return false;
+      return true;
     });
+
+    if (sortBy === 'score') list.sort(function (a, b) { return b.score - a.score; });
+    else if (sortBy === 'budget') list.sort(function (a, b) { return b.budgetNum - a.budgetNum; });
+
+    document.getElementById('projects-feed-list').innerHTML = list.map(V4.buildCardHTML).join('');
+    document.getElementById('empty-feed').classList.toggle('hidden', list.length > 0);
+  }
+
+  function commitFilters() {
+    var count = document.querySelectorAll('#quick-filters .fchip[aria-pressed="true"]').length +
+      ((parseInt(document.getElementById('min-budget-input').value, 10) || 0) > 0 ? 1 : 0);
+    document.getElementById('filters-dot').classList.toggle('hidden', count === 0);
+    renderProjectsFeed();
+    V4.closeSheets();
+  }
+
+  function clearAllFilters() {
+    document.getElementById('feed-search').value = '';
+    document.getElementById('min-budget-input').value = '';
+    document.getElementById('sort-select').value = 'latest';
+    document.querySelectorAll('#quick-filters .fchip').forEach(function (c) { c.setAttribute('aria-pressed', 'false'); });
+    commitFilters();
+  }
+
+  // ?q= handoff from search (advanced search apply). The ?min= target
+  // lives inside the filters sheet, which V4.mount injects — apply it after.
+  var qParam = new URLSearchParams(location.search).get('q');
+  var minParam = new URLSearchParams(location.search).get('min');
+  if (qParam) document.getElementById('feed-search').value = qParam;
+
+  if (window.PF && PF.state === 'empty') forceEmpty = true;
+
+  V4.mount('projects', {
+    viewRender: renderProjectsFeed,
+    onDataChange: function () {},
+    commitFilters: commitFilters,
+    clearAllFilters: clearAllFilters
   });
 
-  // Playfile state contract: ?state=empty renders the feed with no projects.
-  if (window.PF && PF.state === 'empty') {
-    document.querySelectorAll('main .project, .load-more').forEach(function (n) { n.style.display = 'none'; });
-    var empty = document.createElement('div');
-    empty.className = 'empty-state';
-    empty.innerHTML = '<div class="icon-circle"><i class="fa-solid fa-folder-open"></i></div>' +
-      '<strong>لا توجد مشاريع</strong>' +
-      '<p>لا توجد مشاريع مطابقة للفلاتر الحالية. جرّب مسح الفلاتر أو توسيع نطاق البحث.</p>';
-    document.querySelector('main').appendChild(empty);
+  if (minParam && (parseInt(minParam, 10) || 0) > 0) {
+    document.getElementById('min-budget-input').value = minParam;
+    document.getElementById('filters-dot').classList.remove('hidden');
+    renderProjectsFeed();
   }
+
+  document.getElementById('feed-search').addEventListener('input', renderProjectsFeed);
+  document.getElementById('filters-btn').addEventListener('click', function () { V4.openSheet('filters-sheet'); });
+  document.getElementById('mark-all-btn').addEventListener('click', function () { V4.markAllRead(); });
+  document.getElementById('reset-filters-btn').addEventListener('click', clearAllFilters);
+
+  if (window.PF && PF.state === 'filters-open') V4.openSheet('filters-sheet');
+
+  if (window.lucide && lucide.createIcons) lucide.createIcons();
 </script>
 </body>
 </html>

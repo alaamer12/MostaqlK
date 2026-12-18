@@ -1,9 +1,9 @@
 <!DOCTYPE html>
-<!-- v4-saved — pushed "المحفوظات" screen opened from the More tab row.
+<!-- saved — pushed "المحفوظات" screen opened from the More tab row.
      Native contract: back affordance, no tab bar. Lists every bookmarked
      project across ALL platforms (entries are "source:id" in
      localStorage['mostaqlk-saved'] via assets/v4-saved.js). Tapping a row
-     opens v4-project-details for that project's own platform; the filled
+     opens project-details for that project's own platform; the filled
      bookmark button removes the entry in place. ?empty=1 / ?state=empty
      forces the empty state for the gallery. -->
 <html lang="ar" dir="rtl" data-source="mostaql">
@@ -161,7 +161,7 @@
 <div id="app-root" data-pf-host>
   <div class="app" id="app-shell" style="height: 100%; display: flex; flex-direction: column;">
     <div class="sv-bar">
-      <a class="sv-back" href="v4-more.html"><i class="fa-solid fa-arrow-right"></i><span>رجوع</span></a>
+      <a class="sv-back" href="more.html"><i class="fa-solid fa-arrow-right"></i><span>رجوع</span></a>
       <div class="sv-title">المحفوظات</div>
       <span class="sv-count" id="sv-count">0</span>
     </div>
@@ -190,7 +190,7 @@
   }
 
   function detailsHref(src, id) {
-    return 'v4-project-details.html?source=' + src + '&p=' + encodeURIComponent(id) + carry();
+    return 'project-details.html?source=' + src + '&p=' + encodeURIComponent(id) + carry();
   }
 
   function resolve(key) {
@@ -212,7 +212,7 @@
           '<div class="e-ico"><i class="fa-regular fa-bookmark"></i></div>' +
           '<h2>لا توجد مشاريع محفوظة</h2>' +
           '<p>اضغط أيقونة الحفظ في أي مشروع للاحتفاظ به هنا ومراجعته لاحقًا.</p>' +
-          '<a class="e-cta" href="v4-projects.html">تصفح المشاريع</a>' +
+          '<a class="e-cta" href="projects.html">تصفح المشاريع</a>' +
         '</div>';
       return;
     }

@@ -1,7 +1,7 @@
-/* MostaqlK v4 mobile app — shared shell for the split screen files
- * (v4-home / v4-projects / v4-search / v4-more). Extracted from the former
- * pages/app.html composite: one copy of the data model, chrome, morph engine
- * and shared interactions lives here; each page file owns only its view.
+/* MostaqlK mobile app — shared shell for the tab screens
+ * (home / projects / search / more). One copy of the data model, chrome,
+ * morph engine and shared interactions lives here; each page file owns
+ * only its view.
  *
  * Page contract:
  *   <div class="app" id="app-shell">
@@ -65,9 +65,9 @@
   };
 
   var TABS = [
-    { id: 'home',    file: 'v4-home.html',    icon: 'fa-house',        label: 'المنزل' },
-    { id: 'projects', file: 'v4-projects.html', icon: 'fa-list-check',  label: 'المشاريع' },
-    { id: 'more',     file: 'v4-more.html',     icon: 'fa-bars',         label: 'المزيد' }
+    { id: 'home',    file: 'home.html',    icon: 'fa-house',        label: 'المنزل' },
+    { id: 'projects', file: 'projects.html', icon: 'fa-list-check',  label: 'المشاريع' },
+    { id: 'more',     file: 'more.html',     icon: 'fa-bars',         label: 'المزيد' }
   ];
 
   function qs() { return new URLSearchParams(window.location.search); }
@@ -254,7 +254,7 @@
   function headerHTML() {
     return (
       '<header class="app-bar">' +
-        '<a class="me-avatar" id="me-entry" data-me="photo" href="v4-profile.html" aria-label="ملفك الشخصي">' +
+        '<a class="me-avatar" id="me-entry" data-me="photo" href="profile.html" aria-label="ملفك الشخصي">' +
           '<img id="me-photo" alt="" src="data:image/svg+xml;utf8,<svg xmlns=\'http://www.w3.org/2000/svg\' viewBox=\'0 0 44 44\'><rect width=\'44\' height=\'44\' fill=\'%23FFE3B3\'/><circle cx=\'22\' cy=\'16.5\' r=\'7\' fill=\'%239A6100\'/><path d=\'M5.5 44c0-9.4 7.4-14.5 16.5-14.5S38.5 34.6 38.5 44z\' fill=\'%239A6100\'/></svg>" />' +
           '<span id="me-initials" hidden>أع</span>' +
           '<i id="me-glyph" class="fa-regular fa-user" hidden></i>' +
@@ -267,7 +267,7 @@
           '<i class="fa-solid fa-chevron-down" style="font-size: 10px; color: var(--ink-3);"></i>' +
         '</button>' +
         '<div style="display: flex; align-items: center; gap: 2px;">' +
-          '<a class="icon-btn" id="notif-entry" href="v4-notifications.html" aria-label="التنبيهات">' +
+          '<a class="icon-btn" id="notif-entry" href="notifications.html" aria-label="التنبيهات">' +
             '<i class="fa-regular fa-bell"></i><span class="notif-dot"></span>' +
           '</a>' +
           '<button class="icon-btn" id="theme-toggle" aria-label="تبديل الوضع الداكن">' +
@@ -920,7 +920,7 @@
       var v = qs().get(k);
       if (v) keep.push(k + '=' + encodeURIComponent(v));
     });
-    var href = 'v4-project-details.html?source=' + currentSource + '&p=' + encodeURIComponent(projId);
+    var href = 'project-details.html?source=' + currentSource + '&p=' + encodeURIComponent(projId);
     if (keep.length) href += '&' + keep.join('&');
     navigateToHref(href);
   }
@@ -940,9 +940,9 @@
     });
     var carryQuery = keep.length ? '?' + keep.join('&') : '';
     var meLink = document.getElementById('me-entry');
-    if (meLink) meLink.setAttribute('href', 'v4-profile.html' + carryQuery);
+    if (meLink) meLink.setAttribute('href', 'profile.html' + carryQuery);
     var notifLink = document.getElementById('notif-entry');
-    if (notifLink) notifLink.setAttribute('href', 'v4-notifications.html' + carryQuery);
+    if (notifLink) notifLink.setAttribute('href', 'notifications.html' + carryQuery);
 
     var shell = appEl || document;
     shell.addEventListener('click', function (e) {

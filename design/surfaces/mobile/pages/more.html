@@ -1,387 +1,427 @@
 <!DOCTYPE html>
-<html lang="ar" dir="rtl">
+<html lang="ar" dir="rtl" data-source="mostaql">
 <head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
-  <meta name="theme-color" content="#f1f5f9">
-  <link rel="icon" href="data:,">
-  <title>المزيد — Mostaqlk</title>
-  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css">
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#ffffff" />
+  <link rel="icon" href="data:," />
+  <title>Mostaqlk — المزيد</title>
+
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Tajawal:wght@400;500;700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css" />
+
   <script src="https://unpkg.com/lucide@latest/dist/umd/lucide.min.js"></script>
+
   <script>
     (function () {
       try {
         var q = new URLSearchParams(location.search);
         var t = q.get('theme');
         var stored = localStorage.getItem('mostaqlk-theme');
-        var systemDark = window.matchMedia('(prefers-color-scheme: dark)').matches;
-        var isDark = (t === 'dark' || t === 'light') ? t === 'dark' : (stored ? stored === 'dark' : systemDark);
-        if (isDark) document.documentElement.classList.add('dark');
+        var sys = window.matchMedia('(prefers-color-scheme: dark)').matches;
+        var dark = (t === 'dark' || t === 'light') ? t === 'dark' : (stored ? stored === 'dark' : sys);
+        if (dark) document.documentElement.classList.add('dark');
         var valid = ['mostaql', 'nafezly', 'upwork', 'harifa'];
         var s = q.get('source');
         var storedSrc = localStorage.getItem('mostaqlk-source');
         var src = valid.indexOf(s) !== -1 ? s : (valid.indexOf(storedSrc) !== -1 ? storedSrc : 'mostaql');
         document.documentElement.setAttribute('data-source', src);
         var meta = document.querySelector('meta[name="theme-color"]');
-        if (meta) meta.setAttribute('content', isDark ? '#020617' : '#f1f5f9');
-      } catch (e) { /* localStorage unavailable — fall back to light */ }
+        if (meta) meta.setAttribute('content', dark ? '#1e293b' : '#ffffff');
+      } catch (e) {}
     })();
   </script>
-  <style>
-    :root {
-      --bg: #f1f5f9;
-      --surface: #ffffff;
-      --text: #1e293b;
-      --text-muted: #64748b;
-      --text-faint: #94a3b8;
-      --border: #e2e8f0;
-      --border-soft: #e2e8f0;
-      --border-hair: #f1f5f9;
-      --accent: #2386c8;
-      --accent-soft: #eff6ff;
-      --green: #2e9e6b;
-      --green-soft: #f0fdf6;
-      --green-border: #d1fae5;
-      --stat-text: #64748b;
-      --avatar-bg: #eff6ff;
-      --shadow: rgba(20,35,60,.035);
-      --danger: #dc2626;
-      --danger-soft: #fef2f2;
-    }
-    /* Platform identity axis (?source= / mostaqlk-source) — accent follows brand */
-    html[data-source="nafezly"] { --accent:#FFA200; --accent-soft:#FFF4DE; }
-    html.dark[data-source="nafezly"] { --accent:#FFB84D; --accent-soft:rgba(255,184,77,.14); }
-    html[data-source="upwork"] { --accent:#14A800; --accent-soft:#ECFDF0; }
-    html.dark[data-source="upwork"] { --accent:#4ADE80; --accent-soft:rgba(74,222,128,.14); }
-    html[data-source="harifa"] { --accent:#7C3AED; --accent-soft:#F3E8FF; }
-    html.dark[data-source="harifa"] { --accent:#A78BFA; --accent-soft:rgba(167,139,250,.15); }
-    html.dark {
-      --bg: #020617;
-      --surface: #0f172a;
-      --text: #f1f5f9;
-      --text-muted: #94a3b8;
-      --text-faint: #64748b;
-      --border: #1e293b;
-      --border-soft: #1e293b;
-      --border-hair: #1e293b;
-      --accent: #5ca8de;
-      --accent-soft: rgba(92,168,222,.1);
-      --green: #4fbf8c;
-      --green-soft: rgba(79,191,140,.1);
-      --green-border: rgba(79,191,140,.25);
-      --stat-text: #94a3b8;
-      --avatar-bg: rgba(92,168,222,.12);
-      --shadow: rgba(0,0,0,.25);
-      --danger: #f87171;
-      --danger-soft: rgba(248,113,113,.1);
-    }
-    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
-    html { overscroll-behavior-y: none; }
-    body {
-      margin: 0;
-      font-family: -apple-system, "SF Pro Text", "Segoe UI", "Cairo", Tahoma, Arial, sans-serif;
-      background: var(--bg);
-      color: var(--text);
-      overscroll-behavior-y: none;
-      -webkit-user-select: none;
-      user-select: none;
-      touch-action: manipulation;
-      transition: background .2s ease, color .2s ease;
-    }
-    button, input { font: inherit; -webkit-appearance:none; appearance:none; }
-    button { touch-action: manipulation; }
-    a { text-decoration:none; color:inherit; }
-    .app {
-      height: 100%;
-      display: flex;
-      flex-direction: column;
-      background: var(--bg);
-    }
-    header {
-      flex-shrink: 0;
-      height: 82px;
-      padding: 18px 24px;
-      padding-top: calc(18px + env(safe-area-inset-top));
-      height: calc(82px + env(safe-area-inset-top));
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      background: var(--surface);
-      border-bottom: 1px solid var(--border);
-      z-index: 4;
-      transition: background .2s ease, border-color .2s ease;
-    }
-    .brand { display: flex; align-items: center; gap: 12px; }
-    .logo {
-      width: 48px; height: 48px; border-radius: 13px;
-      background: var(--accent); color: white;
-      display: grid; place-items: center;
-      font-size: 23px; font-weight: 700;
-    }
-    .brand-text strong { display:block; font-size: 21px; color: var(--text); }
-    .brand-text span { color:var(--text-muted); font-size: 13px; }
-    .theme-btn {
-      width: 44px; height: 44px; border-radius: 12px;
-      border: 1px solid var(--border); background: var(--bg);
-      font-size: 18px; color:var(--text-muted); cursor:pointer;
-      display:grid; place-items:center;
-      transition: opacity .1s ease, background .2s ease, border-color .2s ease;
-    }
-    .theme-btn:active { opacity:.6; }
-    main { padding: 18px 22px; flex: 1; min-height: 0; overflow-y: auto; }
 
-    /* Profile summary card */
-    .profile-card {
-      background: var(--surface); border:1px solid var(--border); border-radius:18px;
-      padding: 20px; margin-bottom: 18px;
-      display:flex; align-items:center; gap:14px;
-      transition: background .2s ease, border-color .2s ease;
-    }
-    .profile-avatar {
-      width:56px; height:56px; border-radius:50%;
-      background: linear-gradient(135deg, var(--accent), #6ab7ec);
-      color:#fff; display:grid; place-items:center;
-      font-size:20px; font-weight:700; flex:0 0 auto;
-    }
-    .profile-info strong { display:block; font-size:16px; color:var(--text); }
-    .profile-info span { font-size:13px; color:var(--text-muted); }
-
-    /* Today's stat mini-card */
-    .stat-mini {
-      background: var(--surface); border:1px solid var(--border); border-radius:16px;
-      padding: 16px; margin-bottom: 18px; text-align:center;
-      transition: background .2s ease, border-color .2s ease;
-    }
-    .stat-mini span { display:block; font-size:13px; color:var(--text-muted); margin-bottom:4px; }
-    .stat-mini strong { font-size:28px; color:var(--accent); }
-
-    .section-title {
-      display:flex; align-items:center; gap:10px;
-      margin: 4px 4px 10px;
-      font-size:14px; font-weight:700;
-      color: var(--text-faint);
-    }
-
-    .menu-card {
-      background: var(--surface); border:1px solid var(--border); border-radius:16px;
-      overflow:hidden; margin-bottom:18px;
-      transition: background .2s ease, border-color .2s ease;
-    }
-    .menu-row {
-      display:flex; align-items:center; gap:14px;
-      padding:15px 16px; border-bottom:1px solid var(--border-hair);
-      cursor:pointer; transition: background .1s ease;
-    }
-    .menu-row:last-child { border-bottom:0; }
-    .menu-row:active { background: var(--bg); }
-    .menu-row .row-icon {
-      width:38px; height:38px; border-radius:11px;
-      display:grid; place-items:center; font-size:15px; flex:0 0 auto;
-    }
-    .menu-row .row-text { flex:1; min-width:0; }
-    .menu-row .row-text strong { display:block; font-size:14.5px; color:var(--text); font-weight:600; }
-    .menu-row .row-text span { display:block; font-size:12px; color:var(--text-muted); margin-top:2px; }
-    .menu-row .row-trail { color: var(--text-faint); font-size:14px; flex:0 0 auto; }
-    .menu-row .row-badge {
-      background: var(--accent); color:#fff; font-size:11px; font-weight:700;
-      border-radius:999px; padding:2px 8px; flex:0 0 auto;
-    }
-
-    .icon-poll   { background: rgba(99,102,241,.12);  color:#6366F1; }
-    html.dark .icon-poll   { background: rgba(129,140,248,.15); color:#818CF8; }
-    .icon-query  { background: rgba(139,92,246,.12);  color:#8B5CF6; }
-    html.dark .icon-query  { background: rgba(167,139,250,.15); color:#A78BFA; }
-    .icon-assets { background: rgba(249,115,22,.12);  color:#F97316; }
-    html.dark .icon-assets { background: rgba(251,146,60,.15); color:#FB923C; }
-    .icon-grouping { background: rgba(20,184,166,.12); color:#14B8A6; }
-    html.dark .icon-grouping { background: rgba(45,212,191,.15); color:#2DD4BF; }
-    .icon-rate   { background: rgba(236,72,153,.12);  color:#EC4899; }
-    html.dark .icon-rate   { background: rgba(244,114,182,.15); color:#F472B6; }
-    .icon-info   { background: var(--accent-soft); color: var(--accent); }
-    .icon-danger { background: var(--danger-soft); color: var(--danger); }
-
-    /* Toggle switch (matches settings.html) */
-    .switch {
-      width:40px; height:24px; border-radius:999px; position:relative;
-      background: var(--border); cursor:pointer; flex:0 0 auto; border:none;
-      transition: background .2s ease;
-    }
-    .switch.on { background: var(--accent); }
-    .switch .knob {
-      width:16px; height:16px; border-radius:50%; background:#fff;
-      position:absolute; top:4px; right:4px; transition: right .2s ease;
-      box-shadow: 0 1px 3px rgba(0,0,0,.2);
-    }
-    .switch.on .knob { right: 20px; }
-
-    .danger-text strong { color: var(--danger) !important; }
-
-    .app-version {
-      text-align:center; color:var(--text-faint); font-size:12px; margin: 8px 0 4px;
-    }
-
-    nav {
-      flex-shrink: 0;
-      height: calc(76px + env(safe-area-inset-bottom));
-      background:var(--surface);
-      border-top:1px solid var(--border); display:grid;
-      grid-template-columns:repeat(4,1fr); z-index:5;
-      padding-bottom: env(safe-area-inset-bottom);
-      transition: background .2s ease, border-color .2s ease;
-    }
-    nav a {
-      text-decoration:none; color:var(--text-muted); display:flex;
-      flex-direction:column; justify-content:center; align-items:center;
-      gap:6px; font-size:11px;
-      transition: opacity .1s ease;
-    }
-    nav a i { font-size:20px; }
-    nav a.active { color:var(--accent); font-weight:700; }
-    nav a:active { opacity:.5; }
-    @media(max-width:520px) {
-      main { padding:14px; }
-    }
-  </style>
   <link rel="stylesheet" href="../assets/states.css" />
   <link rel="stylesheet" href="../assets/feedback.css" />
   <link rel="stylesheet" href="../assets/device-studio.css" />
+  <link rel="stylesheet" href="../assets/v4.css" />
 </head>
 <body>
+
 <div id="app-root" data-pf-host>
-<div class="app">
-  <header>
-    <div class="brand">
-      <div class="logo">M</div>
-      <div class="brand-text"><strong>Mostaqlk</strong><span>v1.0.0</span></div>
-    </div>
-    <button class="theme-btn" id="themeBtn" onclick="toggleTheme()" aria-label="تبديل المظهر">
-      <i class="fa-solid fa-moon" id="themeIcon"></i>
-    </button>
-  </header>
+  <div class="app" id="app-shell">
+    <div id="v4-top"></div>
 
-  <main>
-    <div class="stat-mini">
-      <span>مشاريع مضافة اليوم</span>
-      <strong>12</strong>
+    <div class="views-wrap">
+      <section class="tab-view active" id="view-more" aria-label="المزيد والإعدادات">
+        <div class="form-pad">
+          <div class="section-heading"><span>إعدادات الفحص</span></div>
+          <div class="settings-group">
+            <div class="settings-row">
+              <span>وتيرة الفحص</span>
+              <div class="seg-group" id="interval-seg">
+                <button class="seg-btn" data-sec="15" onclick="V4.setIntervalOpt(15)">15ث</button>
+                <button class="seg-btn" data-sec="30" onclick="V4.setIntervalOpt(30)">30ث</button>
+                <button class="seg-btn" data-sec="60" onclick="V4.setIntervalOpt(60)">60ث</button>
+              </div>
+            </div>
+            <div class="settings-row clickable" onclick="V4.openSheet('query-sheet')">
+              <span style="display: flex; flex-direction: column; gap: 1px; min-width: 0;">
+                <span>استعلام الفحص</span>
+                <span style="font-size: 11px; color: var(--ink-3); font-weight: 500;">توجيه القائمة نحو تصفية محددة</span>
+              </span>
+              <i class="fa-solid fa-chevron-left" style="font-size: 11px; color: var(--ink-3);"></i>
+            </div>
+            <div class="settings-row clickable" onclick="V4.openSheet('limits-sheet')">
+              <span style="display: flex; flex-direction: column; gap: 1px; min-width: 0;">
+                <span>حد الطلبات والتوازي</span>
+                <span style="font-size: 11px; color: var(--ink-3); font-weight: 500;">الحماية من التقييد والفحص الآمن</span>
+              </span>
+              <i class="fa-solid fa-chevron-left" style="font-size: 11px; color: var(--ink-3);"></i>
+            </div>
+          </div>
+
+          <div class="section-heading"><span>التنبيهات والمرفقات</span></div>
+          <div class="settings-group">
+            <div class="settings-row">
+              <span>التنبيهات الفورية</span>
+              <button class="switch" id="sw-alerts" role="switch" aria-checked="true" onclick="V4.toggleSwitch(this, 'تم تحديث إعدادات التنبيهات')"></button>
+            </div>
+            <div class="settings-row">
+              <span style="display: flex; flex-direction: column; gap: 1px; min-width: 0;">
+                <span>تجميع التنبيهات</span>
+                <span style="font-size: 11px; color: var(--ink-3); font-weight: 500;">دمج الاكتشافات المتقاربة في تنبيه واحد</span>
+              </span>
+              <button class="switch" id="sw-grouping" role="switch" aria-checked="true" onclick="V4.toggleSwitch(this, 'تم تحديث تجميع التنبيهات')"></button>
+            </div>
+            <div class="settings-row">
+              <span style="display: flex; flex-direction: column; gap: 1px; min-width: 0;">
+                <span>تنزيل المرفقات</span>
+                <span style="font-size: 11px; color: var(--ink-3); font-weight: 500;">حفظ صور وملفات المشروع محليًا</span>
+              </span>
+              <button class="switch" id="sw-assets" role="switch" aria-checked="false" onclick="V4.toggleSwitch(this, 'تم تحديث تنزيل المرفقات')"></button>
+            </div>
+          </div>
+
+          <div class="section-heading"><span>المنصات والمظهر</span></div>
+          <div class="settings-group">
+            <div class="settings-row clickable" id="sources-row">
+              <span style="display: flex; flex-direction: column; gap: 1px; min-width: 0;">
+                <span>المنصات</span>
+                <span style="font-size: 11px; color: var(--ink-3); font-weight: 500;">تفعيل المنصات وتعيين النشطة</span>
+              </span>
+              <span style="display: inline-flex; align-items: center; gap: 6px; color: var(--brand-ink); font-size: 12.5px;">
+                <span id="sources-count">4 مفعّلة</span>
+                <i class="fa-solid fa-chevron-left" style="font-size: 11px; color: var(--ink-3);"></i>
+              </span>
+            </div>
+            <div class="settings-row">
+              <span>إظهار مؤشر الفوز (Score)</span>
+              <button class="switch" id="sw-score" role="switch" aria-checked="true" onclick="V4.toggleScoreVisibility(this)"></button>
+            </div>
+            <div class="settings-row">
+              <span>الوضع الداكن</span>
+              <button class="switch" id="sw-dark" role="switch" aria-checked="false" onclick="V4.toggleTheme(this)"></button>
+            </div>
+          </div>
+
+          <div class="section-heading"><span>التطبيق</span></div>
+          <div class="settings-group">
+            <a class="settings-row clickable" href="saved.html">
+              <span style="display: flex; flex-direction: column; gap: 1px; min-width: 0;">
+                <span>المحفوظات</span>
+                <span style="font-size: 11px; color: var(--ink-3); font-weight: 500;">المشاريع التي وضعت عليها إشارة حفظ</span>
+              </span>
+              <span style="display: inline-flex; align-items: center; gap: 6px; color: var(--brand-ink); font-size: 12.5px;">
+                <span class="skill-chip" id="saved-count">0</span>
+                <i class="fa-solid fa-chevron-left" style="font-size: 11px; color: var(--ink-3);"></i>
+              </span>
+            </a>
+            <div class="settings-row clickable" onclick="V4.openSheet('alerts-sheet')">
+              <span style="display: flex; flex-direction: column; gap: 1px; min-width: 0;">
+                <span>التنبيهات</span>
+                <span style="font-size: 11px; color: var(--ink-3); font-weight: 500;">إدارة إشعارات المشاريع الجديدة</span>
+              </span>
+              <span class="skill-chip">5</span>
+            </div>
+            <a class="settings-row clickable" href="info.html?doc=about">
+              <span>حول التطبيق</span>
+              <i class="fa-solid fa-chevron-left" style="font-size: 11px; color: var(--ink-3);"></i>
+            </a>
+            <a class="settings-row clickable" href="info.html?doc=terms">
+              <span>الشروط والأحكام</span>
+              <i class="fa-solid fa-chevron-left" style="font-size: 11px; color: var(--ink-3);"></i>
+            </a>
+            <a class="settings-row clickable" href="info.html?doc=privacy">
+              <span>سياسة الخصوصية</span>
+              <i class="fa-solid fa-chevron-left" style="font-size: 11px; color: var(--ink-3);"></i>
+            </a>
+            <div class="settings-row clickable" style="color: var(--accent-danger);" onclick="V4.openSheet('clear-data-sheet')">
+              <span style="display: flex; flex-direction: column; gap: 1px; min-width: 0;">
+                <span>مسح البيانات المحلية</span>
+                <span style="font-size: 11px; color: var(--ink-3); font-weight: 500;">حذف المشاريع والإعدادات المحفوظة على الجهاز</span>
+              </span>
+              <i class="fa-solid fa-trash-can" style="font-size: 12px; color: var(--accent-danger);"></i>
+            </div>
+          </div>
+
+          <!-- Compact About Card -->
+          <div class="v4-card" style="padding: 14px; display: flex; align-items: center; justify-content: space-between;">
+            <div style="display: flex; align-items: center; gap: 10px;">
+              <div style="width: 36px; height: 36px; border-radius: 10px; background: var(--brand); color: var(--brand-on); display: flex; align-items: center; justify-content: center; font-weight: 800; font-size: 16px;">M</div>
+              <div>
+                <div style="font-size: 13.5px; font-weight: 800; color: var(--ink-1);">Mostaqlk v4.0</div>
+                <div style="font-size: 11.5px; color: var(--ink-3);">إصدار الهاتف · Source-Morph Architecture</div>
+              </div>
+            </div>
+            <span class="skill-chip">مستقر</span>
+          </div>
+
+          <div style="text-align: center; color: var(--ink-3); font-size: 11.5px; padding: 4px 0 2px;">Mostaqlk — الإصدار 4.0.0 · Mobile</div>
+        </div>
+      </section>
     </div>
 
-    <div class="section-title">إعدادات الفحص</div>
-    <div class="menu-card">
-      <a class="menu-row" href="#">
-        <div class="row-icon icon-poll"><i class="fa-solid fa-stopwatch"></i></div>
-        <div class="row-text"><strong>الفاصل الزمني للفحص</strong><span>كل 30 ثانية</span></div>
-        <i class="fa-solid fa-chevron-left row-trail"></i>
-      </a>
-      <a class="menu-row" href="#">
-        <div class="row-icon icon-query"><i class="fa-solid fa-filter"></i></div>
-        <div class="row-text"><strong>استعلام الفحص</strong><span>توجيه القائمة نحو تصفية محددة</span></div>
-        <i class="fa-solid fa-chevron-left row-trail"></i>
-      </a>
-      <a class="menu-row" href="#">
-        <div class="row-icon icon-rate"><i class="fa-solid fa-gauge-high"></i></div>
-        <div class="row-text"><strong>حد الطلبات والتوازي</strong><span>الحماية من التقييد والفحص الآمن</span></div>
-        <i class="fa-solid fa-chevron-left row-trail"></i>
-      </a>
-    </div>
-
-    <div class="section-title">التنبيهات والمرفقات</div>
-    <div class="menu-card">
-      <div class="menu-row">
-        <div class="row-icon icon-grouping"><i class="fa-solid fa-layer-group"></i></div>
-        <div class="row-text"><strong>تجميع التنبيهات</strong><span>دمج الاكتشافات المتقاربة في تنبيه واحد</span></div>
-        <button class="switch on" id="groupingSwitch" onclick="toggleSwitch(this)" aria-pressed="true"><span class="knob"></span></button>
+    <!-- Scan-query picker sheet -->
+    <div class="sheet-overlay" id="query-sheet" role="dialog" aria-modal="true" aria-labelledby="query-sheet-title">
+      <div class="sheet-panel">
+        <div class="sheet-handle"></div>
+        <div class="sheet-header">
+          <h2 id="query-sheet-title"><i class="fa-solid fa-filter" style="color: var(--brand-ink); margin-left: 6px; font-size: 13px;"></i>استعلام الفحص</h2>
+          <button class="icon-btn" style="width: 30px; height: 30px;" aria-label="إغلاق" data-v4-close><i class="fa-solid fa-xmark"></i></button>
+        </div>
+        <div class="sheet-body">
+          <div class="settings-group" id="query-options">
+            <button type="button" class="settings-row clickable" data-qopt="all" onclick="V4More.setQuery('all', this)" style="width: 100%; border: 0; background: transparent; font: inherit; text-align: right;">
+              <span style="display: flex; flex-direction: column; gap: 1px; min-width: 0;">
+                <span>كل المشاريع الجديدة</span>
+                <span style="font-size: 11px; color: var(--ink-3); font-weight: 500;">عرض كل الاكتشافات دون تصفية</span>
+              </span>
+              <i class="fa-solid fa-check" data-qcheck style="font-size: 12px; color: var(--brand); display: none;"></i>
+            </button>
+            <button type="button" class="settings-row clickable" data-qopt="unread" onclick="V4More.setQuery('unread', this)" style="width: 100%; border: 0; background: transparent; font: inherit; text-align: right;">
+              <span style="display: flex; flex-direction: column; gap: 1px; min-width: 0;">
+                <span>غير المقروءة فقط</span>
+                <span style="font-size: 11px; color: var(--ink-3); font-weight: 500;">إشعارات ومشاريع لم تُفتح بعد</span>
+              </span>
+              <i class="fa-solid fa-check" data-qcheck style="font-size: 12px; color: var(--brand); display: none;"></i>
+            </button>
+            <button type="button" class="settings-row clickable" data-qopt="budget" onclick="V4More.setQuery('budget', this)" style="width: 100%; border: 0; background: transparent; font: inherit; text-align: right;">
+              <span style="display: flex; flex-direction: column; gap: 1px; min-width: 0;">
+                <span>ذات ميزانية واضحة</span>
+                <span style="font-size: 11px; color: var(--ink-3); font-weight: 500;">تصفية تلقائية للمشاريع ذات الميزانية المحددة</span>
+              </span>
+              <i class="fa-solid fa-check" data-qcheck style="font-size: 12px; color: var(--brand); display: none;"></i>
+            </button>
+            <button type="button" class="settings-row clickable" data-qopt="custom" onclick="V4More.setQuery('custom', this)" style="width: 100%; border: 0; background: transparent; font: inherit; text-align: right;">
+              <span style="display: flex; flex-direction: column; gap: 1px; min-width: 0;">
+                <span>استعلام مخصص</span>
+                <span style="font-size: 11px; color: var(--ink-3); font-weight: 500;">كلمات مفتاحية ومنصات محددة — من شاشة المشاريع</span>
+              </span>
+              <i class="fa-solid fa-check" data-qcheck style="font-size: 12px; color: var(--brand); display: none;"></i>
+            </button>
+          </div>
+          <div style="font-size: 11.5px; color: var(--ink-3); padding: 10px 4px 2px; line-height: 1.6;">
+            يُطبَّق الاستعلام على دورة الفحص القادمة؛ المشاريع المعروضة حاليًا لا تتأثر.
+          </div>
+        </div>
       </div>
-      <div class="menu-row">
-        <div class="row-icon icon-assets"><i class="fa-solid fa-paperclip"></i></div>
-        <div class="row-text"><strong>تنزيل المرفقات</strong><span>حفظ صور وملفات المشروع محليًا</span></div>
-        <button class="switch" id="assetsSwitch" onclick="toggleSwitch(this)" aria-pressed="false"><span class="knob"></span></button>
+    </div>
+
+    <!-- Rate-limit & parallelism sheet -->
+    <div class="sheet-overlay" id="limits-sheet" role="dialog" aria-modal="true" aria-labelledby="limits-sheet-title">
+      <div class="sheet-panel">
+        <div class="sheet-handle"></div>
+        <div class="sheet-header">
+          <h2 id="limits-sheet-title"><i class="fa-solid fa-gauge-high" style="color: var(--brand-ink); margin-left: 6px; font-size: 13px;"></i>حد الطلبات والتوازي</h2>
+          <button class="icon-btn" style="width: 30px; height: 30px;" aria-label="إغلاق" data-v4-close><i class="fa-solid fa-xmark"></i></button>
+        </div>
+        <div class="sheet-body" style="display: flex; flex-direction: column; gap: 14px;">
+          <div>
+            <div class="field-label">الطلبات المتوازية</div>
+            <div class="seg-group" id="parallel-seg" style="display: flex;">
+              <button type="button" class="seg-btn" data-par="1" onclick="V4More.setParallel(1, this)">1</button>
+              <button type="button" class="seg-btn" data-par="2" onclick="V4More.setParallel(2, this)">2</button>
+              <button type="button" class="seg-btn" data-par="3" onclick="V4More.setParallel(3, this)">3</button>
+              <button type="button" class="seg-btn" data-par="5" onclick="V4More.setParallel(5, this)">5</button>
+            </div>
+            <div style="font-size: 11px; color: var(--ink-3); margin-top: 6px;">عدد الاستعلامات المنفذة في نفس اللحظة عبر كل المنصات.</div>
+          </div>
+          <div>
+            <div class="field-label">الوتيرة القصوى</div>
+            <div class="seg-group" id="rate-seg" style="display: flex;">
+              <button type="button" class="seg-btn" data-rate="30" onclick="V4More.setRate(30, this)">30/د</button>
+              <button type="button" class="seg-btn" data-rate="60" onclick="V4More.setRate(60, this)">60/د</button>
+              <button type="button" class="seg-btn" data-rate="120" onclick="V4More.setRate(120, this)">120/د</button>
+            </div>
+            <div style="font-size: 11px; color: var(--ink-3); margin-top: 6px;">سقف الطلبات في الدقيقة — الأعلى يعني فحص أسرع وخطر تقييد أعلى.</div>
+          </div>
+          <div class="settings-group">
+            <div class="settings-row">
+              <span style="display: flex; flex-direction: column; gap: 1px; min-width: 0;">
+                <span>وضع الفحص الآمن</span>
+                <span style="font-size: 11px; color: var(--ink-3); font-weight: 500;">إيقاف مؤقت تلقائي عند استشعار قيود المنصة</span>
+              </span>
+              <button class="switch" id="sw-safe-scan" role="switch" aria-checked="true" onclick="V4More.toggleSafeScan(this)"></button>
+            </div>
+          </div>
+        </div>
       </div>
     </div>
 
-    <div class="section-title">التطبيق</div>
-    <div class="menu-card">
-      <div class="menu-row">
-        <div class="row-icon icon-info"><i class="fa-regular fa-moon"></i></div>
-        <div class="row-text"><strong>الوضع الداكن</strong><span id="themeRowStatus">مطابق لإعداد النظام</span></div>
-        <button class="switch" id="darkSwitch" onclick="toggleThemeFromRow(this)" aria-pressed="false"><span class="knob"></span></button>
+    <!-- Notifications manager sheet -->
+    <div class="sheet-overlay" id="alerts-sheet" role="dialog" aria-modal="true" aria-labelledby="alerts-sheet-title">
+      <div class="sheet-panel">
+        <div class="sheet-handle"></div>
+        <div class="sheet-header">
+          <h2 id="alerts-sheet-title"><i class="fa-regular fa-bell" style="color: var(--brand-ink); margin-left: 6px; font-size: 13px;"></i>إدارة التنبيهات</h2>
+          <button class="icon-btn" style="width: 30px; height: 30px;" aria-label="إغلاق" data-v4-close><i class="fa-solid fa-xmark"></i></button>
+        </div>
+        <div class="sheet-body">
+          <div class="settings-group">
+            <div class="settings-row">
+              <span style="display: flex; flex-direction: column; gap: 1px; min-width: 0;">
+                <span>مشاريع جديدة</span>
+                <span style="font-size: 11px; color: var(--ink-3); font-weight: 500;">تنبيه فوري عند اكتشاف مشروع مطابق</span>
+              </span>
+              <button class="switch" id="ntf-new" role="switch" aria-checked="true" onclick="V4More.toggleNtf(this, 'تنبيهات المشاريع الجديدة')"></button>
+            </div>
+            <div class="settings-row">
+              <span style="display: flex; flex-direction: column; gap: 1px; min-width: 0;">
+                <span>فشل الإثراء</span>
+                <span style="font-size: 11px; color: var(--ink-3); font-weight: 500;">تنبيه عند تعذر إثراء بيانات مشروع</span>
+              </span>
+              <button class="switch" id="ntf-fail" role="switch" aria-checked="true" onclick="V4More.toggleNtf(this, 'تنبيهات فشل الإثراء')"></button>
+            </div>
+            <div class="settings-row">
+              <span style="display: flex; flex-direction: column; gap: 1px; min-width: 0;">
+                <span>الملخص اليومي</span>
+                <span style="font-size: 11px; color: var(--ink-3); font-weight: 500;">تقرير يومي بعدد المشاريع المكتشفة</span>
+              </span>
+              <button class="switch" id="ntf-daily" role="switch" aria-checked="false" onclick="V4More.toggleNtf(this, 'الملخص اليومي')"></button>
+            </div>
+            <div class="settings-row">
+              <span style="display: flex; flex-direction: column; gap: 1px; min-width: 0;">
+                <span>تجميع التنبيهات</span>
+                <span style="font-size: 11px; color: var(--ink-3); font-weight: 500;">دمج الاكتشافات المتقاربة في تنبيه واحد</span>
+              </span>
+              <button class="switch" id="ntf-group" role="switch" aria-checked="true" onclick="V4More.toggleNtf(this, 'تجميع التنبيهات')"></button>
+            </div>
+          </div>
+        </div>
       </div>
-      <a class="menu-row" href="#">
-        <div class="row-icon icon-info"><i class="fa-solid fa-bell"></i></div>
-        <div class="row-text"><strong>التنبيهات</strong><span>إدارة إشعارات المشاريع الجديدة</span></div>
-        <span class="row-badge">5</span>
-      </a>
-      <a class="menu-row" href="about.html">
-        <div class="row-icon icon-info"><i class="fa-solid fa-circle-info"></i></div>
-        <div class="row-text"><strong>حول التطبيق</strong><span>الإصدار، حقائق سريعة، نطاق الإصدارات</span></div>
-        <i class="fa-solid fa-chevron-left row-trail"></i>
-      </a>
-      <a class="menu-row" href="#">
-        <div class="row-icon icon-info"><i class="fa-solid fa-file-contract"></i></div>
-        <div class="row-text"><strong>الشروط والأحكام</strong><span>سياسة الاستخدام وحفظ البيانات</span></div>
-        <i class="fa-solid fa-chevron-left row-trail"></i>
-      </a>
-      <a class="menu-row" href="#">
-        <div class="row-icon icon-info"><i class="fa-solid fa-shield-halved"></i></div>
-        <div class="row-text"><strong>سياسة الخصوصية</strong><span>كيف نتعامل مع بياناتك</span></div>
-        <i class="fa-solid fa-chevron-left row-trail"></i>
-      </a>
     </div>
 
-    <div class="section-title">إدارة البيانات</div>
-    <div class="menu-card">
-      <div class="menu-row danger-text">
-        <div class="row-icon icon-danger"><i class="fa-solid fa-trash-can"></i></div>
-        <div class="row-text"><strong>مسح البيانات المحلية</strong><span>حذف المشاريع والإعدادات المحفوظة على الجهاز</span></div>
-        <i class="fa-solid fa-chevron-left row-trail"></i>
+    <!-- Clear-Local-Data confirmation sheet (native bottom sheet, not a dialog) -->
+    <div class="sheet-overlay" id="clear-data-sheet" role="dialog" aria-modal="true" aria-labelledby="clear-data-title">
+      <div class="sheet-panel">
+        <div class="sheet-handle"></div>
+        <div class="sheet-header">
+          <h2 id="clear-data-title"><i class="fa-solid fa-trash-can" style="color: var(--accent-danger); margin-left: 6px; font-size: 13px;"></i>مسح البيانات المحلية</h2>
+          <button class="icon-btn" style="width: 30px; height: 30px;" aria-label="إغلاق" data-v4-close><i class="fa-solid fa-xmark"></i></button>
+        </div>
+        <div class="sheet-body" style="display: flex; flex-direction: column; gap: 12px;">
+          <div style="display: flex; align-items: flex-start; gap: 10px; padding: 12px; border-radius: 12px; background: var(--accent-danger-soft); border: 1px solid var(--line);">
+            <i class="fa-solid fa-triangle-exclamation" style="color: var(--accent-danger); font-size: 15px; margin-top: 2px; flex-shrink: 0;"></i>
+            <div style="font-size: 12.5px; line-height: 1.7; color: var(--ink-1);">
+              سيتم حذف جميع البيانات المحلية المحفوظة على هذا الجهاز: المشاريع المضافة، الإعدادات المفضّلة، وحالة المزامنة.
+            </div>
+          </div>
+          <div style="font-size: 12px; color: var(--ink-3); line-height: 1.7;">
+            لا يمكن التراجع عن هذا الإجراء. ستظل بياناتك على المنصات الأصلية دون تغيير.
+          </div>
+        </div>
+        <div class="sheet-footer" style="display: flex; gap: 8px;">
+          <button class="btn-ghost" data-v4-close>إلغاء</button>
+          <button class="btn-primary-brand" style="background: var(--accent-danger); flex: 1;" onclick="v4ClearLocalData(); V4.closeSheets()">
+            <i class="fa-solid fa-trash-can" style="font-size: 11px;"></i><span>مسح البيانات</span>
+          </button>
+        </div>
       </div>
     </div>
 
-    <div class="app-version">Mostaqlk MVP — الإصدار 1.0.0</div>
-  </main>
-
-  <nav>
-    <a href="dashboard.html"><i class="fa-solid fa-house"></i><span>الرئيسية</span></a>
-    <a href="search.html"><i class="fa-solid fa-magnifying-glass"></i><span>البحث</span></a>
-    <a href="projects.html"><i class="fa-solid fa-list-check"></i><span>المشاريع</span></a>
-    <a class="active" href="more.html"><i class="fa-solid fa-bars"></i><span>المزيد</span></a>
-  </nav>
+    <div id="v4-bottom"></div>
+  </div>
 </div>
-</div>
+
 <script src="../assets/device-studio.js"></script>
 <script src="../assets/states.js"></script>
 <script src="../assets/feedback.js"></script>
-<script>
-  function applyTheme(theme) {
-    document.documentElement.classList.toggle('dark', theme === 'dark');
-    document.getElementById('themeIcon').className = theme === 'dark' ? 'fa-solid fa-sun' : 'fa-solid fa-moon';
-    const metaTheme = document.querySelector('meta[name="theme-color"]');
-    if (metaTheme) metaTheme.setAttribute('content', theme === 'dark' ? '#020617' : '#f1f5f9');
-    try { localStorage.setItem('mostaqlk-theme', theme); } catch (e) { /* localStorage unavailable */ }
-    const darkSwitch = document.getElementById('darkSwitch');
-    const themeRowStatus = document.getElementById('themeRowStatus');
-    if (darkSwitch) {
-      darkSwitch.classList.toggle('on', theme === 'dark');
-      darkSwitch.setAttribute('aria-pressed', String(theme === 'dark'));
-    }
-    if (themeRowStatus) {
-      themeRowStatus.textContent = theme === 'dark' ? 'مُفعَّل' : 'مُعطَّل';
-    }
+<script src="../assets/v4-shell.js"></script>
+<script src="../assets/v4-saved.js"></script>
+<script data-purpose="v4-more-view">
+  function renderMore() {
+    // Interval segmented control syncs via V4.updateChrome (#interval-seg).
+    // The dark-mode row status text is synced by V4's syncThemeUI.
+    var sc = document.getElementById('saved-count');
+    if (sc && window.V4Saved) sc.textContent = V4Saved.ids().length;
   }
-  function toggleTheme() {
-    const current = document.documentElement.classList.contains('dark') ? 'dark' : 'light';
-    applyTheme(current === 'dark' ? 'light' : 'dark');
-    if (navigator.vibrate) navigator.vibrate(10);
-  }
-  function toggleThemeFromRow() { toggleTheme(); }
-  (function initTheme() {
-    applyTheme(document.documentElement.classList.contains('dark') ? 'dark' : 'light');
-  })();
 
-  function toggleSwitch(el) {
-    const isOn = el.classList.toggle('on');
-    el.setAttribute('aria-pressed', String(isOn));
-    if (navigator.vibrate) navigator.vibrate(10);
-  }
+  // data-pf-onconfirm target for "مسح البيانات المحلية".
+  window.v4ClearLocalData = function () {
+    V4.showToast('تم مسح البيانات المحلية');
+  };
+
+  /* Settings-sheet controller: local UI state + toast feedback, matching the
+     prototype convention (no backend). */
+  window.V4More = {
+    query: 'all',
+    parallel: 2,
+    rate: 60,
+    safeScan: true,
+
+    _syncChecks: function () {
+      document.querySelectorAll('#query-options [data-qopt]').forEach(function (b) {
+        var on = b.getAttribute('data-qopt') === V4More.query;
+        b.querySelector('[data-qcheck]').style.display = on ? 'inline' : 'none';
+      });
+      document.querySelectorAll('#parallel-seg .seg-btn').forEach(function (b) {
+        b.classList.toggle('active', parseInt(b.getAttribute('data-par'), 10) === V4More.parallel);
+      });
+      document.querySelectorAll('#rate-seg .seg-btn').forEach(function (b) {
+        b.classList.toggle('active', parseInt(b.getAttribute('data-rate'), 10) === V4More.rate);
+      });
+      var sw = document.getElementById('sw-safe-scan');
+      if (sw) sw.setAttribute('aria-checked', String(V4More.safeScan));
+    },
+
+    setQuery: function (id, el) {
+      V4More.query = id;
+      V4More._syncChecks();
+      if (navigator.vibrate) navigator.vibrate(10);
+      if (id === 'custom') {
+        V4.showToast('الاستعلام المخصص يُضبط من شاشة المشاريع');
+      } else {
+        V4.showToast('تم ضبط استعلام الفحص');
+      }
+    },
+
+    setParallel: function (n, el) {
+      V4More.parallel = n;
+      V4More._syncChecks();
+      if (navigator.vibrate) navigator.vibrate(10);
+      V4.showToast('الطلبات المتوازية: ' + n);
+    },
+
+    setRate: function (n, el) {
+      V4More.rate = n;
+      V4More._syncChecks();
+      if (navigator.vibrate) navigator.vibrate(10);
+      V4.showToast('الوتيرة القصوى: ' + n + ' طلب/دقيقة');
+    },
+
+    toggleSafeScan: function (btn) {
+      V4More.safeScan = btn.getAttribute('aria-checked') !== 'true';
+      V4.toggleSwitch(btn, V4More.safeScan ? 'وضع الفحص الآمن مفعّل' : 'وضع الفحص الآمن معطّل');
+    },
+
+    toggleNtf: function (btn, label) {
+      var on = btn.getAttribute('aria-checked') !== 'true';
+      btn.setAttribute('aria-checked', String(on));
+      if (navigator.vibrate) navigator.vibrate(10);
+      V4.showToast(label + (on ? ' — مفعّل' : ' — معطّل'));
+    }
+  };
+
+  V4More._syncChecks();
+
+  V4.mount('more', { viewRender: renderMore, onDataChange: function () {} });
+  document.getElementById('sources-row').addEventListener('click', function () { V4.openSheet('platforms-sheet'); });
+
+  if (window.lucide && lucide.createIcons) lucide.createIcons();
 </script>
 </body>
 </html>

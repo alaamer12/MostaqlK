@@ -153,72 +153,14 @@
 
     <!-- ============ v4 screens (current design, split from app.html) ============ -->
 
-    <div class="screen-card" data-page="v4-home">
+    <div class="screen-card" data-page="home">
       <div class="preview-frame-wrapper">
-        <iframe class="preview-frame" title="v4 Home Preview"></iframe>
+        <iframe class="preview-frame" title="Home Preview"></iframe>
       </div>
       <div class="card-body">
         <span class="screen-tag">Tab 1 • الرئيسية</span>
-        <h2 class="screen-title">v4 Home</h2>
+        <h2 class="screen-title">Home</h2>
         <p class="screen-desc">Greeting, source morph header, live pipeline strip and the project feed — the composite app's home tab as its own file.</p>
-        <div class="card-actions">
-          <a class="btn-launch" target="_blank" rel="noopener">Open Screen</a>
-        </div>
-      </div>
-    </div>
-
-    <div class="screen-card" data-page="v4-projects">
-      <div class="preview-frame-wrapper">
-        <iframe class="preview-frame" title="v4 Projects Preview"></iframe>
-      </div>
-      <div class="card-body">
-        <span class="screen-tag">Tab 3 • المشاريع</span>
-        <h2 class="screen-title">v4 Projects</h2>
-        <p class="screen-desc">Filterable project list driven by the active source; honors ?q=, ?min= and the filters sheet.</p>
-        <div class="card-actions">
-          <a class="btn-launch" target="_blank" rel="noopener">Open Screen</a>
-        </div>
-      </div>
-    </div>
-
-    <div class="screen-card" data-page="v4-search">
-      <div class="preview-frame-wrapper">
-        <iframe class="preview-frame" title="v4 Search Preview"></iframe>
-      </div>
-      <div class="card-body">
-        <span class="screen-tag">Tab 2 • البحث</span>
-        <h2 class="screen-title">v4 Search</h2>
-        <p class="screen-desc">Advanced search form — keywords, skill chips, budget range — that hands the query to v4-projects.</p>
-        <div class="card-actions">
-          <a class="btn-launch" target="_blank" rel="noopener">Open Screen</a>
-        </div>
-      </div>
-    </div>
-
-    <div class="screen-card" data-page="v4-more">
-      <div class="preview-frame-wrapper">
-        <iframe class="preview-frame" title="v4 More Preview"></iframe>
-      </div>
-      <div class="card-body">
-        <span class="screen-tag">Tab 4 • المزيد</span>
-        <h2 class="screen-title">v4 More</h2>
-        <p class="screen-desc">Scan interval, alerts, score visibility, connected sources sheet and the theme switch.</p>
-        <div class="card-actions">
-          <a class="btn-launch" target="_blank" rel="noopener">Open Screen</a>
-        </div>
-      </div>
-    </div>
-
-    <!-- ============ baseline parity screens (v1 contract, same kits) ============ -->
-
-    <div class="screen-card" data-page="dashboard">
-      <div class="preview-frame-wrapper">
-        <iframe class="preview-frame" title="Dashboard Preview"></iframe>
-      </div>
-      <div class="card-body">
-        <span class="screen-tag baseline">Baseline • Tab 1</span>
-        <h2 class="screen-title">Dashboard</h2>
-        <p class="screen-desc">Parity baseline: monitor power button, daily stats, today's projects. ?state=stopped renders paused.</p>
         <div class="card-actions">
           <a class="btn-launch" target="_blank" rel="noopener">Open Screen</a>
         </div>
@@ -230,9 +172,9 @@
         <iframe class="preview-frame" title="Projects Preview"></iframe>
       </div>
       <div class="card-body">
-        <span class="screen-tag baseline">Baseline • Tab 3</span>
+        <span class="screen-tag">Tab 2 • المشاريع</span>
         <h2 class="screen-title">Projects</h2>
-        <p class="screen-desc">Parity baseline: project card feed with category chips. ?state=empty renders the empty feed.</p>
+        <p class="screen-desc">Filterable project list driven by the active source; honors ?q=, ?min= and the filters sheet.</p>
         <div class="card-actions">
           <a class="btn-launch" target="_blank" rel="noopener">Open Screen</a>
         </div>
@@ -244,9 +186,9 @@
         <iframe class="preview-frame" title="Search Preview"></iframe>
       </div>
       <div class="card-body">
-        <span class="screen-tag baseline">Baseline • Tab 2</span>
+        <span class="screen-tag">بحث متقدم</span>
         <h2 class="screen-title">Search</h2>
-        <p class="screen-desc">Parity baseline: search field, recent searches, demo results. ?q= prefills; ?state=results|empty drives the demo.</p>
+        <p class="screen-desc">Advanced search form — keywords, skill chips, budget range — that hands the query to projects.</p>
         <div class="card-actions">
           <a class="btn-launch" target="_blank" rel="noopener">Open Screen</a>
         </div>
@@ -258,9 +200,81 @@
         <iframe class="preview-frame" title="More Preview"></iframe>
       </div>
       <div class="card-body">
-        <span class="screen-tag baseline">Baseline • Tab 4</span>
+        <span class="screen-tag">Tab 3 • المزيد</span>
         <h2 class="screen-title">More</h2>
-        <p class="screen-desc">Parity baseline: settings groups, switches, data management rows.</p>
+        <p class="screen-desc">Scan interval, alerts, score visibility, connected sources sheet and the theme switch.</p>
+        <div class="card-actions">
+          <a class="btn-launch" target="_blank" rel="noopener">Open Screen</a>
+        </div>
+      </div>
+    </div>
+
+    <!-- ============ pushed screens (no tab bar) ============ -->
+
+    <div class="screen-card" data-page="profile">
+      <div class="preview-frame-wrapper">
+        <iframe class="preview-frame" title="Profile Preview"></iframe>
+      </div>
+      <div class="card-body">
+        <span class="screen-tag"> pushed • الملف الشخصي</span>
+        <h2 class="screen-title">Profile</h2>
+        <p class="screen-desc">Pushed screen from the header avatar — saved profile or guest empty state (?state=guest).</p>
+        <div class="card-actions">
+          <a class="btn-launch" target="_blank" rel="noopener">Open Screen</a>
+        </div>
+      </div>
+    </div>
+
+    <div class="screen-card" data-page="notifications">
+      <div class="preview-frame-wrapper">
+        <iframe class="preview-frame" title="Notifications Preview"></iframe>
+      </div>
+      <div class="card-body">
+        <span class="screen-tag"> pushed • التنبيهات</span>
+        <h2 class="screen-title">Notifications</h2>
+        <p class="screen-desc">Pushed inbox from the header bell — tap-to-read, mark-all-read; ?state=empty.</p>
+        <div class="card-actions">
+          <a class="btn-launch" target="_blank" rel="noopener">Open Screen</a>
+        </div>
+      </div>
+    </div>
+
+    <div class="screen-card" data-page="project-details">
+      <div class="preview-frame-wrapper">
+        <iframe class="preview-frame" title="Project Details Preview"></iframe>
+      </div>
+      <div class="card-body">
+        <span class="screen-tag"> pushed • تفاصيل المشروع</span>
+        <h2 class="screen-title">Project Details</h2>
+        <p class="screen-desc">Native job-detail per platform — open with ?source=mostaql|nafezly|upwork|harifa&amp;p=<id>.</p>
+        <div class="card-actions">
+          <a class="btn-launch" target="_blank" rel="noopener">Open Screen</a>
+        </div>
+      </div>
+    </div>
+
+    <div class="screen-card" data-page="saved">
+      <div class="preview-frame-wrapper">
+        <iframe class="preview-frame" title="Saved Preview"></iframe>
+      </div>
+      <div class="card-body">
+        <span class="screen-tag"> pushed • المحفوظات</span>
+        <h2 class="screen-title">Saved</h2>
+        <p class="screen-desc">Bookmarked projects across all platforms; bookmark toggles on the details screen persist here. ?empty=1.</p>
+        <div class="card-actions">
+          <a class="btn-launch" target="_blank" rel="noopener">Open Screen</a>
+        </div>
+      </div>
+    </div>
+
+    <div class="screen-card" data-page="info">
+      <div class="preview-frame-wrapper">
+        <iframe class="preview-frame" title="Info Preview"></iframe>
+      </div>
+      <div class="card-body">
+        <span class="screen-tag"> pushed • المعلومات</span>
+        <h2 class="screen-title">Info</h2>
+        <p class="screen-desc">Hierarchical child screen for about / terms / privacy via ?doc=about|terms|privacy.</p>
         <div class="card-actions">
           <a class="btn-launch" target="_blank" rel="noopener">Open Screen</a>
         </div>
@@ -276,14 +290,13 @@
         <li><strong>Playfile format adopted (2026-12-16).</strong> One HTML file per screen; URL is the state via <code>?state=</code>; shared kits live in <code>assets/</code>.</li>
         <li><strong>Device-studio shell (2026-12-16).</strong> Every screen mounts <code>#app-root</code> inside the simulator chrome — toolbar, device frame, pan/zoom — owned by the kit, not the page.</li>
         <li><strong>Studio param contract kept (2026-12-16).</strong> <code>?theme=</code>/<code>?source=</code> and the <code>mostaqlk-theme</code>/<code>mostaqlk-source</code> localStorage keys are honored instead of playfile's <code>pf-theme</code> default, so existing studio links keep working.</li>
-        <li><strong>app.html split (2026-12-16).</strong> The 4-tab composite became v4-home / v4-projects / v4-search / v4-more; <code>app.html</code> is now a redirect stub that maps <code>?tab=</code> onto the matching file.</li>
+        <li><strong>v4 consolidation (2026-12+).</strong> The composite app.html and the four baseline parity screens were retired; the surface is now the v4 screen set only — home / projects / more tabs plus pushed profile / notifications / project-details / saved / info screens. Search stays as an unlisted screen file.</li>
       </ul>
     </div>
     <div class="spec-block">
       <h3>Open questions</h3>
       <ul>
-        <li>Should the baseline parity screens stay in this gallery long-term, or move to a separate parity dossier once v4 ships?</li>
-        <li>Profile / bidders / about deep screens still live only inside the old composite flow — split them into their own files when they get real states.</li>
+        <li>Should the unlisted search screen stay reachable (deep link / More row), or be removed entirely?</li>
       </ul>
     </div>
     <div class="spec-block">
