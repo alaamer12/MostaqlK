@@ -24,7 +24,7 @@ A filename expresses **at most ONE axis of variation**. Compounding two axes in 
 
 ## 2. Target Three-Project MAUI Topology (Wave 2 Migration)
 
-Per [`desktop-mobile-host-split.md`](../decisions/desktop-mobile-host-split.md), `apps/maui` splits into three `.NET 10` projects to enforce compile-time isolation between Desktop and Mobile:
+Per [`desktop-mobile-host-split.md`](../decisions/desktop-mobile-host-split.md), the former `apps/maui` was split into three `.NET 10` projects to enforce compile-time isolation between Desktop and Mobile:
 
 > [!NOTE]
 > **Same `.NET 10 MAUI` Framework on Both Hosts:** `apps/desktop` and `apps/mobile` are **both `.NET MAUI` applications** (`<UseMaui>true</UseMaui>`), not separate frameworks or a fresh mobile rewrite. All shared MAUI UI controls, `DesignTokens`, theme/morph mechanics, and ViewModels stay unified in `packages/MostaqlK.Maui.Shared`, alongside the shared `net10.0` core tiers (`packages/`, `capabilities/`, `runtime/`, `sources/`). Each host project holds only its thin app head (`MauiProgram.cs`, `AppShell.xaml`, `ApplicationId`, OS-only packages/assets, and host-unique screens).
@@ -37,7 +37,7 @@ Per [`desktop-mobile-host-split.md`](../decisions/desktop-mobile-host-split.md),
 
 - **Full feature peer with independent data:** `apps/mobile` runs the exact same shared `MostaqlK.Capabilities` and `MostaqlK.Runtime` local SQLite pipeline as `apps/desktop`, with its own independent `mostaqlk.sv{N}.db` and `preferences.dat`. Zero live sync exists between Desktop and Mobile.
 - **Independent screens allowed:** Either host may add or omit screens (e.g., mobile Welcome screen; mobile Settings embedded inside `/more` vs. desktop `/settings`; desktop-only `SettingsShapesPage`) without forcing stub screens on its sibling.
-- **Current-state audit gap (Baseline -> Wave 2):** Today `apps/maui/MostaqlK.csproj` compiles both `*WindowsLayout` and `*MobileLayout` into every binary, embeds `Resources/Images/Tray/*.ico` into Android/iOS, references `Microsoft.WindowsAppSDK` and `ProtectedData` unconditionally, and lacks a mobile `TabBar`/navigation entry path in `MainWindowMobileLayout.xaml`.
+- **Baseline audit gap — CLOSED by the Wave 2 split:** at baseline, the monolithic `apps/maui/MostaqlK.csproj` compiled both `*WindowsLayout` and `*MobileLayout` into every binary, embedded `Resources/Images/Tray/*.ico` into Android/iOS, referenced `Microsoft.WindowsAppSDK` and `ProtectedData` unconditionally, and lacked a mobile `TabBar`/navigation entry path in `MainWindowMobileLayout.xaml`. The host split resolved all four; the leftover orphan `apps/maui/MostaqlK.csproj` was deleted in the 2026-12-18 pewter-neumann cleanup (see [`../decisions/maui-split-leftover-cleanup.md`](../decisions/maui-split-leftover-cleanup.md)).
 
 ---
 

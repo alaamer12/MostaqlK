@@ -1,7 +1,7 @@
 # Smart Notifications & Grouping
 
 > Desktop toast delivery, per-source batch grouping, branded imagery, and morph-first deep-link activation.
-> Runtime owners: `NotificationGrouper` (`runtime/MostaqlK.Runtime/Services/`) and `NotificationDispatcher` / `WindowsToastSender` (`apps/maui/`).
+> Runtime owners: `NotificationGrouper` (`runtime/MostaqlK.Runtime/Services/`) and `NotificationDispatcher` / `WindowsToastSender` (`packages/MostaqlK.Maui.Shared/Services/` + `apps/desktop/Infrastructure/Notifications/`).
 
 ## 1. Delivery & Grouping Rules
 

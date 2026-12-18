@@ -131,6 +131,14 @@ public static class MauiProgram
             ?? new UnavailableTokenMint());
 #endif
 
+#if IOS
+        builder.Services.AddSingleton<MostaqlK.Platforms.iOS.IosWebViewTokenMint>();
+        builder.Services.AddSingleton<ITokenMint>(sp =>
+            PlatformCapability<ITokenMint>.MobileOnly(
+                () => sp.GetRequiredService<MostaqlK.Platforms.iOS.IosWebViewTokenMint>())
+            ?? new UnavailableTokenMint());
+#endif
+
         // Source modules
         builder.Services.AddMostaqlSource();
         builder.Services.AddNafezlySource();
@@ -309,7 +317,6 @@ public static class MauiProgram
 
         // Features: Projects
         builder.Services.AddTransient<ProjectFeedViewModel>();
-        builder.Services.AddTransient<StatusBarViewModel>();
         builder.Services.AddTransient<ProjectDetailsViewModel>();
         builder.Services.AddTransient<MainWindowPage>();
         builder.Services.AddTransient<AboutPage>();

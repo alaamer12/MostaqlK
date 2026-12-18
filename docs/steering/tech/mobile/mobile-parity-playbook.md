@@ -19,7 +19,7 @@ Android `adb shell am start` intent extras (`-e <key> <val>`) project identicall
 - `--theme=<light|dark>` · `--design-data=1` · `--project-id=<id>`
 - Deep-state flags: `--more-opened`, `--more-closed`, `--more-bottomsheet-visible`, `--search-keyword-chosen`, `--search-manual-input`, `--search-sort-sheet`, `--search-drawer`, `--search-drawer-sheet`, `--search-no-results`.
 
-## 3. Automated Visual Parity Pipeline (`apps/maui/tools/`)
+## 3. Automated Visual Parity Pipeline (`apps/desktop/tools/`)
 
 - **Baseline Capture:** Playwright renders mobile mockups under [`../../../../design/surfaces/mobile/pages/`](../../../../design/surfaces/mobile/pages/) at `360×735` (`device_scale_factor = 3.0` -> `1080×2206 px`).
 - **Device Capture & Crop:** `run_visual_parity_tests.py` runs `adb exec-out screencap -p` and crops OS status/nav chrome `(0, 64, 1080, 2270)` to match the exact `1080×2206` canvas.

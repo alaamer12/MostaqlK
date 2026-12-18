@@ -19,6 +19,7 @@
 | [`core-feature-flags-and-personalization.md`](core-feature-flags-and-personalization.md) | `lite`-tier `/ff` feature flags (`FeatureFlags`) & personalization gates |
 | [`enrichment-request-seam.md`](enrichment-request-seam.md) | HTTP request seam and error isolation for site fetchers |
 | [`modular-sqlite-schema-contract.md`](modular-sqlite-schema-contract.md) | `ISchemaModule`, `SchemaMigrationRunner`, and `DbWriteContext` ownership |
+| [`maui-split-leftover-cleanup.md`](maui-split-leftover-cleanup.md) | Post-split leftover decisions (2026-12-18): orphan `apps/maui` csproj deletion, stale doc-claim corrections |
 
 ## Execution Ledger
 

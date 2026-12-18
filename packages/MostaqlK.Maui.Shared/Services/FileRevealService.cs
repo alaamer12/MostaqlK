@@ -92,14 +92,27 @@ internal sealed class MobileFileRevealService : IFileRevealService
 /// Cross-platform fallback: opens the containing folder via MAUI's <see cref="Launcher"/>.
 /// Used on non-Windows targets (and as a last-resort default).
 /// </summary>
+/// </summary>
 internal sealed class DefaultFileRevealService : IFileRevealService
 {
     public async Task RevealAsync(FilePathBrand localPath)
     {
-        var folder = Path.GetDirectoryName(localPath.Primitive.Value);
-        if (!string.IsNullOrEmpty(folder))
+        var path = localPath.Primitive.Value;
+        if (!File.Exists(path))
         {
-            await Launcher.Default.OpenAsync($"file://{folder}");
+            return;
+        }
+
+        try
+        {
+            await Launcher.Default.OpenAsync(new OpenFileRequest
+            {
+                File = new Microsoft.Maui.Storage.ReadOnlyFile(path)
+            });
+        }
+        catch (Exception ex)
+        {
+            InteractionLogger.Mark(PlainString.From("FileRevealService.OpenFailed"), PlainString.From("E"), new { Path = path, Error = ex.Message });
         }
     }
 }

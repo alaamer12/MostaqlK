@@ -11,6 +11,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Repaired the catalog-driven `SettingsRow` path (the only settings UI): the `save` ActionButton's `CommandName` casing now matches `RowCommandOf`, the `session-cookie` editor expands/repaints and its pasted text reaches `SessionCookieInput` (paste-save works) with a new `اختيار ملف…` upload button bound to `UploadSessionCookieCommand`, dead `"عرض"` links on `ReadOnlyStat` rows are hidden unless a command exists, and the `archive` row navigates to the projects feed via a real `open-archive` command.
 
+### Removed (dev124)
+
+- Dead `StatusBarViewModel` DI registration removed from `MauiProgram.cs` — the class was never resolved by any view or service; the shared class itself was deleted under mobile wave task **W2-D** (agent worktree `pewter-neumann`). No behavioral change.
+
 ### Changed (dev123)
 
 - Split MAUI Desktop (`Label="DesktopVersion"`, `1.0.4.dev123`, build `128`) and Mobile (`Label="MobileVersion"`, `0.1.0.dev1`, build `1`) version tracks in `apps/maui/MostaqlK.csproj`, reorganized repository documentation into unified map-first `docs/` (`index.md` per directory), consolidated mockups into the interactive `design/` studio, and retired `.repertoire/`.

@@ -75,9 +75,9 @@ test infrastructure; check off items here as they land.
 | Engine.Tests | `apps/admin/tests/MostaqlK.Engine.Tests` | 279 — domain/repo behavior (R1/R2 de facto) |
 | Admin.Tests | `apps/admin/tests/MostaqlK.Admin.Tests` | 247 — mixed R2/R3/journey in one suite |
 | MostaqlK.E2E | `apps/admin/tests/MostaqlK.E2E` | fixture contract + host smoke |
-| DbMigrationTests | `apps/maui/tools/DbMigrationTests` | schema migration verification |
-| CrashPathTests | `apps/maui/tools/CrashPathTests` | crash-path invariants |
-| UITests | `apps/maui/MostaqlK.UITests` | MAUI UI tests (own world — deferred?) |
+| DbMigrationTests | `apps/desktop/tools/DbMigrationTests` | schema migration verification |
+| CrashPathTests | `apps/desktop/tools/CrashPathTests` | crash-path invariants |
+| UITests | `apps/desktop/MostaqlK.UITests` | MAUI UI tests (own world — deferred?) |
 | StressTest | `apps/admin/tools/StressTest` | ad-hoc stress harness |
 | `.debugging/instruments/` | repo root | live opt-in instruments (nafezly-enrichment-e2e) |
 

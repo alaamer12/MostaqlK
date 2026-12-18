@@ -12,7 +12,7 @@ Enforce every rule at the lowest rung capable of proving the fact completely:
 | Rung | Mechanism | What It Catches | Current Repo Config |
 |---|---|---|---|
 | **1. Types & Compiler** | `Nullable=enable`, `EnforceCodeStyleInBuild=true`, `MauiEnableXamlCBindingWithSourceCompilation=true`, `BannedSymbols.txt`, `PublicApiAnalyzers`, `.csproj` DAG | Nullability defects, XAML binding typos (`XC0022`/`XC0045`), `DateTime.Now`, `Newtonsoft.Json`, public API breaks, cross-tier project refs | Root `Directory.Build.props`, `BannedSymbols.txt`, `PublicAPI.{Shipped,Unshipped}.txt` |
-| **2. Analyzers & Format** | 8 Roslyn analyzers (`Meziantou`, `SonarAnalyzer`, `Threading`, `Roslynator`, `BannedApi`, `SecurityCodeScan`, `ErrorProne.NET`), `dotnet format`, `xstyler -p` | Threading/async bugs, security smells, whitespace/IDE style, XAML formatting | `.globalconfig`, `.editorconfig`, `apps/maui/xamlstyler.json` |
+| **2. Analyzers & Format** | 8 Roslyn analyzers (`Meziantou`, `SonarAnalyzer`, `Threading`, `Roslynator`, `BannedApi`, `SecurityCodeScan`, `ErrorProne.NET`), `dotnet format`, `xstyler -p` | Threading/async bugs, security smells, whitespace/IDE style, XAML formatting | `.globalconfig`, `.editorconfig`, `apps/desktop/xamlstyler.json` |
 | **3. Static Contract Gates** | `apps/admin/tools/ParserTests` (`*Gate.cs`, `*Contract.cs`, `Program.cs` scans) with `scanned >= N` anti-vacuity floors | Topology DAG, `/typing` tiers, Bugfree layers, `#if` / SDK / vendor walls, schema parity, docs integrity, color tokens | `apps/admin/tools/ParserTests/` |
 | **4. Executable Tests** | `Engine.Tests` (40% Cobertura floor), `Admin.Tests`, `CrashPathTests`, `DbMigrationTests`, `apps/web` Vitest | Business logic, schema migrations, crash paths, contract fakes, SSR unit behavior | `MostaqlK.slnx`, `apps/web/package.json` |
 | **5. Runtime Guards** | `TickerGuard.Run`, `DbWriteContext`, `ChannelIdentity`, `SourceRegistry` ID-band validation | Stowed WinUI exceptions, SQLite write races, channel collisions | `UI/PlatformComponents/TickerGuard.cs`, `runtime/` |
@@ -55,7 +55,7 @@ Every binding rule across the 12 architecture pillars maps to a gate row below. 
 | **Seal `Microsoft.UI.*`/`Windows.*`/P/Invoke inside `Platforms/Windows/`** | Seams, Cross-Platform | `NativeSdkWallGate` | T0 | Desktop | Baseline: `ProjectCardWindowsLayout.Windows.cs`, `App.xaml.cs`, `CrashReporter.cs` | **planned-wave-2** |
 | **Seal `HtmlAgilityPack`, `CommunityToolkit.Mvvm`, `MudBlazor`, `Hangfire`, `PocketBase`** | Seams | `VendorImportWallGate` | T0 | Core/Admin/Web | Baseline counts recorded per [`seams-architecture.md`](seams-architecture.md) §3 | **planned-wave-2** |
 | **Ban raw MAUI controls (`Button`/`Entry`/`Switch`/`Picker`) & unguarded `TranslateToAsync`/`FadeToAsync` (Rule 5)** | UI, Seams | `MarkupWallGate` | T0 | MAUI/Admin | Baseline: 13 raw MAUI controls + `<Mud*>` tags; Rule 5 transform scan | **planned-wave-2** |
-| **Error contract audit rules A–D** | Error | `ErrorHandlingAudit` wired into `quality-gate.ps1` | T1 | MAUI/Core | `apps/maui/tools/ErrorHandlingAudit` | **planned-wave-2** |
+| **Error contract audit rules A–D** | Error | `ErrorHandlingAudit` wired into `quality-gate.ps1` | T1 | MAUI/Core | `apps/desktop/tools/ErrorHandlingAudit` | **planned-wave-2** |
 | **Web tests, TypeScript 7 check & `@axe-core/playwright`** | Language, Accessibility | `apps/web` Vitest + `tsc --noEmit` + axe gate in `quality-gate.ps1` | T1/T2 | Web | `apps/web/package.json` | **planned-wave-2** |
 
 ---

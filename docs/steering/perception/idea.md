@@ -11,7 +11,7 @@ Freelancers on Arabic freelance marketplaces compete on response speed: submitti
 
 **MostaqlK** is a multi-surface freelance market intelligence and opportunity-monitoring platform built around local-first privacy and zero cloud lock-in for the user's personal client:
 
-- **Desktop (`apps/maui` Windows)** & **Mobile (`apps/maui` Android/iOS):** Tray-resident / mobile real-time watcher monitoring `mostaql.com` and `nafezly.com`, enriching listings into local SQLite + FTS5, notifying the user within strict per-source rate budgets, and analyzing project winnability against the user's own profile.
+- **Desktop (`apps/desktop` Windows)** & **Mobile (`apps/mobile` Android/iOS):** Tray-resident / mobile real-time watcher monitoring `mostaql.com` and `nafezly.com`, enriching listings into local SQLite + FTS5, notifying the user within strict per-source rate budgets, and analyzing project winnability against the user's own profile.
 - **Admin Workbench (`apps/admin`):** Blazor Server operations and market analytics portal (SQLite + DuckDB projections + Hangfire jobs) tracking market health, fill rates, skill demand, timing heatmaps, and abuse signals.
 - **Web & Academy (`apps/web`):** Standalone Arabic-first Astro SSR public website, learning academy, authenticated editor studio, and verified desktop release download hub backed by PocketBase.
 

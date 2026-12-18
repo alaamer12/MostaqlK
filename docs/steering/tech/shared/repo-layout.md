@@ -32,4 +32,4 @@ MostaqlK/
 
 1. **No retired Engine monolith or junk drawers:** Never re-create `MostaqlK.Engine`, `common/`, `utils/`, `helpers/`, or `shared/` at repo root.
 2. **Per-source modules:** Everything website-specific (selectors, URLs, rate ceilings, `CurrencyPlacement`, `CapabilityManifest`, `SourceLexicon`) lives inside `sources/MostaqlK.Sources.<Site>/`.
-3. **Host composition roots:** `apps/maui/MauiProgram.cs` and `apps/admin/src/MostaqlK.Admin/Program.cs` wire sources, `InProcessAuthorityBus`, `ISchemaModule`s, and platform providers at startup.
+3. **Host composition roots:** `apps/desktop/MauiProgram.cs`, `apps/mobile/MauiProgram.cs`, and `apps/admin/src/MostaqlK.Admin/Program.cs` wire sources, `InProcessAuthorityBus`, `ISchemaModule`s, and platform providers at startup.

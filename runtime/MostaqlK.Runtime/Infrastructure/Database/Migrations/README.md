@@ -30,5 +30,5 @@ bootstrap file too.**
 
 Adding a step: create `NNNN_name.sql` here, register it in `CoreSchemaModule.Migrations`
 via `EmbeddedSqlLoader.LoadMigration`, bump `CoreSchemaModule.SchemaVersion`, mirror any
-new schema objects into `0000_bootstrap_v10.sql`, extend `apps/maui/tools/DbMigrationTests`
+new schema objects into `0000_bootstrap_v10.sql`, extend `apps/desktop/tools/DbMigrationTests`
 with upgrade + fresh-install assertions, and update the table above.

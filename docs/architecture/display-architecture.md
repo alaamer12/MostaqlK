@@ -43,4 +43,4 @@ Every numeric display chooses its notation level from the surface's reader quest
 - **`LexiconResolver` Policy:**
   - **Single-source context** (Desktop/Mobile feed or details for one site): render that site's native Arabic term (e.g. `عدد المقترحات` vs. `العروض المقدمة`) so the user recognizes the exact marketplace vocabulary.
   - **Multi-source context** (Admin cross-platform charts, parity comparisons): render canonical neutral terms (`Proposal Count` / neutral Arabic equivalents).
-- **Wave-2 Activation Gap:** Static audit confirmed `LexiconResolver` currently has **0 production callers** in `apps/maui` and `apps/admin`. Wave 3 wires UI label providers through `LexiconResolver` so adaptive terms are live rather than hardcoded in XAML/Razor.
+- **Wave-2 Activation Gap:** Static audit confirmed `LexiconResolver` currently has **0 production callers** in `apps/desktop`/`apps/mobile`/`packages/MostaqlK.Maui.Shared` and `apps/admin`. Wave 3 wires UI label providers through `LexiconResolver` so adaptive terms are live rather than hardcoded in XAML/Razor.

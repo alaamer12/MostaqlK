@@ -10,6 +10,7 @@ using MostaqlK.Types.Brands;
 using MostaqlK.Types.Primitives;
 using MostaqlK.UI.DesignSystem.BrandTokens;
 using MostaqlK.UI.DesignSystem.Tokens;
+using MostaqlK.UI.PlatformComponents;
 
 namespace MostaqlK;
 
@@ -23,6 +24,7 @@ public partial class App : Application
     private readonly CancellationTokenSource _pipelineCts = new();
 #pragma warning restore S2930
     private readonly IServiceProvider _services;
+    private readonly AppLifecycleService _lifecycleService;
     private int _pipelineStartedFlag;
 
     public App(IServiceProvider services)
@@ -30,6 +32,31 @@ public partial class App : Application
         ArgumentNullException.ThrowIfNull(services);
         _services = services;
         InitializeComponent();
+
+        _lifecycleService = services.GetRequiredService<AppLifecycleService>();
+
+        // Mirror the desktop background hardening (PlatformServiceRegistration.InstallBackgroundCrashHardening):
+        // backgrounding suspends ambient motion and is stamped into the process heartbeat; the OS
+        // reduce-motion setting is now resolved per-platform (MotionPreferences.Android/iOS).
+        MotionPreferences.IsAmbientMotionSuspended = _lifecycleService.IsInBackground.Value;
+        _lifecycleService.IsInBackgroundChanged += isInBackground =>
+        {
+            MotionPreferences.IsAmbientMotionSuspended = isInBackground.Value;
+            ProcessHeartbeat.Mark(PlainString.From(isInBackground.Value ? "to-background" : "to-foreground"));
+            try
+            {
+                Sentry.SentrySdk.AddBreadcrumb(isInBackground.Value ? "App backgrounded" : "App foregrounded", "app.lifecycle");
+            }
+            catch
+            {
+                // telemetry only
+            }
+        };
+
+        ProcessHeartbeat.Start(() =>
+            PlainString.From(_lifecycleService.IsInBackground.Value ? "bg=1" : "bg=0"));
+
+        CrashReporter.CheckAndReportPreviousCrashes();
 
         var onboardingStateService = services.GetRequiredService<OnboardingStateService>();
         onboardingStateService.Completed += OnOnboardingCompleted;
@@ -141,6 +168,7 @@ public partial class App : Application
     protected override void OnSleep()
     {
         base.OnSleep();
+        _lifecycleService.IsInBackground = PlainBool.True;
         try
         {
 #pragma warning disable VSTHRD002, S8949 // Bounded flush when the OS backgrounds the mobile process.
@@ -151,6 +179,12 @@ public partial class App : Application
         {
             InteractionLogger.Fault(PlainString.From("MobileApp.OnSleep.DeferredPrefsFlushFault"), ex);
         }
+    }
+
+    protected override void OnResume()
+    {
+        base.OnResume();
+        _lifecycleService.IsInBackground = PlainBool.False;
     }
 
     private void OnOnboardingCompleted(object? sender, EventArgs e)

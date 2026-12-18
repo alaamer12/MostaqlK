@@ -1,5 +1,6 @@
 using MostaqlK.Features.Settings.ViewModels;
 using MostaqlK.Features.Settings.Views.Layouts;
+using MostaqlK.Features.Sources;
 
 namespace MostaqlK.Features.Settings.Views;
 
@@ -12,6 +13,6 @@ public partial class SettingsPanel : ContentPage
     {
         InitializeComponent();
         BindingContext = viewModel;
-        Content = new SettingsPanelMobileLayout(viewModel);
+        Content = SourceChromeBar.Wrap(new SettingsPanelMobileLayout(viewModel));
     }
 }

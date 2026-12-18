@@ -402,7 +402,6 @@ public static class MauiProgram
 
         // Features: Projects
         builder.Services.AddTransient<ProjectFeedViewModel>();
-        builder.Services.AddTransient<StatusBarViewModel>();
         builder.Services.AddTransient<ProjectDetailsViewModel>();
         builder.Services.AddTransient<MainWindowPage>();
         builder.Services.AddTransient<AboutPage>();

@@ -63,9 +63,9 @@ public sealed class TokenBucketRateLimiter
 
     /// <summary>
     /// Current token count, refilled lazily on read (same refill-on-acquire pattern as
-    /// <see cref="WaitForTokenAsync"/>). Exposed purely so the UI (see
-    /// <c>StatusBarViewModel</c>) can show a live rate-budget indicator without adding any
-    /// background timer/event plumbing to the limiter itself.
+    /// <see cref="WaitForTokenAsync"/>). Exposed purely so a UI surface can show a live
+    /// rate-budget indicator without adding any background timer/event plumbing to the
+    /// limiter itself.
     /// </summary>
     public NonNegativeDouble AvailableTokens
     {

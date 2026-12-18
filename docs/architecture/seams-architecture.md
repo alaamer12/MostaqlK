@@ -24,7 +24,7 @@ Compile-time `<ProjectReference>` boundaries (`TopologyBoundaryGate`) enforce up
 | **`capabilities/`** | `MostaqlK.Capabilities` | `packages/MostaqlK.{Types,Foundation}` only | **Zero I/O, zero NuGet:** no SQLite, DuckDB, `HttpClient`, `HtmlAgilityPack`, Hangfire, MAUI, Blazor, or OS APIs |
 | **`runtime/`** | `MostaqlK.Runtime` | `packages/MostaqlK.{Types,Foundation}`, `capabilities/` | Never references `sources/*` or `apps/*`; never imports UI frameworks (`CommunityToolkit.Mvvm`) or HTML scrapers (`HtmlAgilityPack` — see §4 debt) |
 | **`sources/`** | `MostaqlK.Sources.{Mostaql,Nafezly}` | `packages/`, `capabilities/`, `runtime/` | Never references sibling `MostaqlK.Sources.*` or `apps/*` |
-| **`apps/`** | `apps/maui` (splitting in Wave 2 to `apps/desktop` + `apps/mobile`), `apps/admin`, `apps/web` | `.NET` apps -> `capabilities/`, `sources/`, `runtime/`, `packages/` (plus `MostaqlK.Maui.Shared` for both MAUI heads); `apps/web` -> zero `.NET` deps | Zero cross-app imports (`desktop` <-> `mobile` <-> `admin` <-> `web`); reusable cross-surface domain scoring must live in `capabilities/` |
+| **`apps/`** | `apps/desktop` + `apps/mobile` (sharing `packages/MostaqlK.Maui.Shared`), `apps/admin`, `apps/web` | `.NET` apps -> `capabilities/`, `sources/`, `runtime/`, `packages/` (plus `MostaqlK.Maui.Shared` for both MAUI heads); `apps/web` -> zero `.NET` deps | Zero cross-app imports (`desktop` <-> `mobile` <-> `admin` <-> `web`); reusable cross-surface domain scoring must live in `capabilities/` |
 
 > Both `apps/desktop` and `apps/mobile` remain `.NET 10 MAUI` composition heads sharing `packages/MostaqlK.Maui.Shared` and all lower `.NET` tiers — they are separate executable host targets, not different UI frameworks.
 
@@ -32,7 +32,7 @@ Compile-time `<ProjectReference>` boundaries (`TopologyBoundaryGate`) enforce up
 
 ## 3. Complete Seam Inventory (Audit Status & Swap Targets)
 
-Every external library and platform SDK in `Directory.Packages.props`, `apps/maui`, `apps/admin`, and `apps/web` maps to one owned seam:
+Every external library and platform SDK in `Directory.Packages.props`, `apps/desktop`, `apps/mobile`, `apps/admin`, and `apps/web` maps to one owned seam:
 
 | Capability | Vendor / SDK | Kind | Designated Seam & Public Name | Wall(s) | Audit Status & Baseline Debt |
 |---|---|---|---|---|---|
@@ -80,7 +80,7 @@ Enforcement follows **Baseline + Ratchet** (per [`desktop-mobile-host-split.md`]
 
 ### 6.1 `IAuthorityBus` Remediation Contract (Critical Audit Gap)
 
-- **Current Defect:** `IAuthorityBus` (`packages/MostaqlK.Foundation/Authority/`) and `InProcessAuthorityBus` (`runtime/MostaqlK.Runtime/Authority/`) are registered in DI, yet have **0 production subscribers** (`AuthorityBusTests.cs` only). Today, `SettingsViewModel` (`apps/maui`) directly injects `SourcePipelineOrchestrator`, `WorkerPool`, `TokenBucketRateLimiter`, `IPollService`, `NotificationGrouper`, and `IServiceProvider`, while Admin Razor components call `PipelineCoordinator` and `ICookieStoreProvider` directly, plus 79 ad-hoc C# `event` fields across 37 files.
+- **Current Defect:** `IAuthorityBus` (`packages/MostaqlK.Foundation/Authority/`) and `InProcessAuthorityBus` (`runtime/MostaqlK.Runtime/Authority/`) are registered in DI, yet have **0 production subscribers** (`AuthorityBusTests.cs` only). Today, `SettingsViewModel` (`packages/MostaqlK.Maui.Shared/Features/Settings/ViewModels/`) directly injects `SourcePipelineOrchestrator`, `WorkerPool`, `TokenBucketRateLimiter`, `IPollService`, `NotificationGrouper`, and `IServiceProvider`, while Admin Razor components call `PipelineCoordinator` and `ICookieStoreProvider` directly, plus 79 ad-hoc C# `event` fields across 37 files.
 - **Target Invariant:** Static UI/Settings screens act strictly as **Writers** publishing typed immutable signals (`SourceEnablementChanged`, `NotificationPolicyChanged`, `SessionCookiesInvalidated`, `FeatureFlagOverridden`) onto `IAuthorityBus`. Long-running **Enforcers** (`SourcePipelineOrchestrator`, `NotificationDispatcher`, `CookieJarProvider`, `IngestionBackgroundService`) subscribe at host startup, isolate subscriber faults via `InteractionLogger.Failure` / `TickerGuard`, and re-read snapshot state at cycle boundaries.
 
 ### 6.2 Per-Source OCP & Unused Capabilities

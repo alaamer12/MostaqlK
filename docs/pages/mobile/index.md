@@ -1,4 +1,4 @@
-# Mobile Pages (`apps/maui` Android / iOS)
+# Mobile Pages (`apps/mobile` Android / iOS)
 
 > **Parent index:** [`../index.md`](../index.md) · Playbook: [`../../steering/tech/mobile/mobile-parity-playbook.md`](../../steering/tech/mobile/mobile-parity-playbook.md) · Mockups: [`../../../design/surfaces/mobile/index.md`](../../../design/surfaces/mobile/index.md).
 

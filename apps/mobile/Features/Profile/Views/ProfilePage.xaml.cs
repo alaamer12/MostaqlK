@@ -1,5 +1,6 @@
 using MostaqlK.Features.Profile.ViewModels;
 using MostaqlK.Features.Profile.Views.Layouts;
+using MostaqlK.Features.Sources;
 
 namespace MostaqlK.Features.Profile.Views;
 
@@ -15,7 +16,7 @@ public partial class ProfilePage : ContentPage
         InitializeComponent();
         _viewModel = viewModel;
         BindingContext = _viewModel;
-        Content = new ProfileMobileLayout(_viewModel);
+        Content = SourceChromeBar.Wrap(new ProfileMobileLayout(_viewModel));
     }
 
     protected override void OnAppearing()
