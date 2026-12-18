@@ -112,45 +112,110 @@
 						<BoxView BackgroundColor="{DynamicResource SurfaceSunken}" HeightRequest="1" />
 
 						<Grid Padding="16,10" ColumnDefinitions="Auto,*">
-							<Label FontFamily="Tajawal"
-							       FontSize="12"
-							       Text="التخزين"
-							       TextColor="{DynamicResource TextMuted}" />
+							<HorizontalStackLayout Spacing="8" VerticalOptions="Center">
+								<components:AppIcon FontSize="13"
+								                    HorizontalOptions="Center"
+								                    Icon="Smartphone"
+								                    TextColor="{DynamicResource TextMuted}"
+								                    WidthRequest="18" />
+								<Label FontFamily="Tajawal"
+								       FontSize="12"
+								       Text="المنصة"
+								       TextColor="{DynamicResource TextMuted}" />
+							</HorizontalStackLayout>
 							<Label Grid.Column="1"
 							       FontFamily="TajawalBold"
 							       FontSize="12"
 							       HorizontalOptions="End"
-							       Text="قاعدة بيانات محلية مُضمَّنة SQLite"
+							       Text="تطبيق جوال (Android و iOS)"
 							       TextColor="{DynamicResource TextStrong}"
 							       VerticalOptions="Center" />
 						</Grid>
 						<BoxView BackgroundColor="{DynamicResource SurfaceSunken}" HeightRequest="1" />
 
 						<Grid Padding="16,10" ColumnDefinitions="Auto,*">
-							<Label FontFamily="Tajawal"
-							       FontSize="12"
-							       Text="حد الطلبات"
-							       TextColor="{DynamicResource TextMuted}" />
+							<HorizontalStackLayout Spacing="8" VerticalOptions="Center">
+								<components:AppIcon FontSize="13"
+								                    HorizontalOptions="Center"
+								                    Icon="Database"
+								                    TextColor="{DynamicResource TextMuted}"
+								                    WidthRequest="18" />
+								<Label FontFamily="Tajawal"
+								       FontSize="12"
+								       Text="التخزين"
+								       TextColor="{DynamicResource TextMuted}" />
+							</HorizontalStackLayout>
 							<Label Grid.Column="1"
 							       FontFamily="TajawalBold"
 							       FontSize="12"
 							       HorizontalOptions="End"
-							       Text="معدل آمن لتجنب حظر الحساب"
+							       Text="قاعدة بيانات محلية مُضمَّنة — بلا خادم أو سحابة"
 							       TextColor="{DynamicResource TextStrong}"
 							       VerticalOptions="Center" />
 						</Grid>
 						<BoxView BackgroundColor="{DynamicResource SurfaceSunken}" HeightRequest="1" />
 
 						<Grid Padding="16,10" ColumnDefinitions="Auto,*">
-							<Label FontFamily="Tajawal"
-							       FontSize="12"
-							       Text="اللغة"
-							       TextColor="{DynamicResource TextMuted}" />
+							<HorizontalStackLayout Spacing="8" VerticalOptions="Center">
+								<components:AppIcon FontSize="13"
+								                    HorizontalOptions="Center"
+								                    Icon="Gauge"
+								                    TextColor="{DynamicResource TextMuted}"
+								                    WidthRequest="18" />
+								<Label FontFamily="Tajawal"
+								       FontSize="12"
+								       Text="حد الطلبات"
+								       TextColor="{DynamicResource TextMuted}" />
+							</HorizontalStackLayout>
 							<Label Grid.Column="1"
 							       FontFamily="TajawalBold"
 							       FontSize="12"
 							       HorizontalOptions="End"
-							       Text="العربية أساساً مع دعم الإنجليزية"
+							       Text="قابل للتعديل — الافتراضي ~2 طلب/دقيقة"
+							       TextColor="{DynamicResource TextStrong}"
+							       VerticalOptions="Center" />
+						</Grid>
+						<BoxView BackgroundColor="{DynamicResource SurfaceSunken}" HeightRequest="1" />
+
+						<Grid Padding="16,10" ColumnDefinitions="Auto,*">
+							<HorizontalStackLayout Spacing="8" VerticalOptions="Center">
+								<components:AppIcon FontSize="13"
+								                    HorizontalOptions="Center"
+								                    Icon="Archive"
+								                    TextColor="{DynamicResource TextMuted}"
+								                    WidthRequest="18" />
+								<Label FontFamily="Tajawal"
+								       FontSize="12"
+								       Text="سياسة البيانات"
+								       TextColor="{DynamicResource TextMuted}" />
+							</HorizontalStackLayout>
+							<Label Grid.Column="1"
+							       FontFamily="TajawalBold"
+							       FontSize="12"
+							       HorizontalOptions="End"
+							       Text="يُجلب المشروع مرة واحدة ولا يُحدَّث لاحقًا"
+							       TextColor="{DynamicResource TextStrong}"
+							       VerticalOptions="Center" />
+						</Grid>
+						<BoxView BackgroundColor="{DynamicResource SurfaceSunken}" HeightRequest="1" />
+
+						<Grid Padding="16,10" ColumnDefinitions="Auto,*">
+							<HorizontalStackLayout Spacing="8" VerticalOptions="Center">
+								<components:AppIcon FontSize="13"
+								                    HorizontalOptions="Center"
+								                    Icon="Language"
+								                    TextColor="{DynamicResource TextMuted}"
+								                    WidthRequest="18" />
+								<Label FontFamily="Tajawal"
+								       FontSize="12"
+								       Text="اللغة"
+								       TextColor="{DynamicResource TextMuted}" />
+							</HorizontalStackLayout>
+							<Label Grid.Column="1"
+							       FontFamily="TajawalBold"
+							       FontSize="12"
+							       HorizontalOptions="End"
+							       Text="العربية أساسًا، مع دعم كامل للإنجليزية في البحث"
 							       TextColor="{DynamicResource TextStrong}"
 							       VerticalOptions="Center" />
 						</Grid>
@@ -171,32 +236,66 @@
 						       Text="نطاق الإصدارات"
 						       TextColor="{DynamicResource TextPrimary}" />
 						<BoxView BackgroundColor="{DynamicResource SurfaceSunken}" HeightRequest="1" />
+							<VerticalStackLayout Padding="0,4" Spacing="4">
+								<HorizontalStackLayout Spacing="8">
+									<Ellipse Fill="{DynamicResource PositiveBrush}"
+										         HeightRequest="8"
+										         VerticalOptions="Center"
+										         WidthRequest="8" />
+									<Label FontFamily="TajawalBold"
+										       FontSize="13"
+										       Text="v1 — الإصدار الحالي"
+										       TextColor="{DynamicResource TextStrong}" />
+								</HorizontalStackLayout>
+								<Label Margin="16,0,0,0"
+									       FontFamily="Tajawal"
+									       FontSize="11"
+									       Text="فحص > اكتشاف > إثراء > تخزين > تنبيه على الجوال — التطبيق الحالي."
+									       TextColor="{DynamicResource TextMuted}" />
+							</VerticalStackLayout>
+							<BoxView BackgroundColor="{DynamicResource SurfaceSunken}" HeightRequest="1" />
 
-						<HorizontalStackLayout Spacing="6">
-							<Ellipse Fill="{DynamicResource PositiveBrush}"
-							         HeightRequest="6"
-							         VerticalOptions="Center"
-							         WidthRequest="6" />
-							<Label FontFamily="Tajawal"
-							       FontSize="11"
-							       Text="v1 — الإصدار الحالي (فحص وتنبيهات وتخزين محلي)"
-							       TextColor="{DynamicResource TextStrong}" />
-						</HorizontalStackLayout>
+							<VerticalStackLayout Padding="0,4" Spacing="4">
+								<HorizontalStackLayout Spacing="8">
+									<Ellipse Fill="{DynamicResource BorderMutedBrush}"
+										         HeightRequest="8"
+										         VerticalOptions="Center"
+										         WidthRequest="8" />
+									<Label FontFamily="TajawalBold"
+										       FontSize="13"
+										       Text="v2 — قادم"
+										       TextColor="{DynamicResource TextSubtle}" />
+								</HorizontalStackLayout>
+								<Label Margin="16,0,0,0"
+									       FontFamily="Tajawal"
+									       FontSize="11"
+									       Text="تنزيل المرفقات، تجميع التنبيهات، تمييز المقروء/غير المقروء، وبحث نصي كامل."
+									       TextColor="{DynamicResource TextFaint}" />
+							</VerticalStackLayout>
+							<BoxView BackgroundColor="{DynamicResource SurfaceSunken}" HeightRequest="1" />
 
-						<HorizontalStackLayout Spacing="6">
-							<Ellipse Fill="{DynamicResource BorderMutedBrush}"
-							         HeightRequest="6"
-							         VerticalOptions="Center"
-							         WidthRequest="6" />
-							<Label FontFamily="Tajawal"
-							       FontSize="11"
-							       Text="v2 — تنزيل مرفقات وتجميع تنبيهات وبحث متقدم"
-							       TextColor="{DynamicResource TextSubtle}" />
-						</HorizontalStackLayout>
+							<VerticalStackLayout Padding="0,4" Spacing="4">
+								<HorizontalStackLayout Spacing="8">
+									<Ellipse Fill="{DynamicResource BorderMutedBrush}"
+										         HeightRequest="8"
+										         VerticalOptions="Center"
+										         WidthRequest="8" />
+									<Label FontFamily="TajawalBold"
+										       FontSize="13"
+										       Text="v3 — مستقبلي"
+										       TextColor="{DynamicResource TextSubtle}" />
+								</HorizontalStackLayout>
+								<Label Margin="16,0,0,0"
+									       FontFamily="Tajawal"
+									       FontSize="11"
+									       Text="تكامل أعمق مع خدمات المنصة، ومزامنة محلية اختيارية بين أجهزتك."
+									       TextColor="{DynamicResource TextFaint}" />
+							</VerticalStackLayout>
 					</VerticalStackLayout>
 				</Border>
 
-				<Label FontFamily="Tajawal"
+				<Label AutomationId="About_MostaqlLink"
+				       FontFamily="Tajawal"
 				       FontSize="11"
 				       HorizontalOptions="Center"
 				       MinimumHeightRequest="44"

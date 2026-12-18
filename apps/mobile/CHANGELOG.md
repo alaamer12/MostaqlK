@@ -5,7 +5,13 @@ All notable changes to the MostaqlK Mobile head app (`apps/mobile`) will be docu
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased — Mobile] — mobile development builds (`0.1.0.dev1` … `dev5`)
+## [Unreleased — Mobile] — mobile development builds (`0.1.0.dev1` … `dev6`)
+
+### Fixed (mobile-dev6)
+
+- Profile page binding parity (FR-08.3/FR-08.4): the numeric edit hint now binds `SubAr` instead of the hardcoded "أيام", each edit cell shows `SourceHintAr`, the gaps section carries the desktop subtitle and the `CompletenessLegendAr` arithmetic sentence.
+- About page parity (FR-10.1): quick-facts rows gained their icons and the `المنصة`/`سياسة البيانات` rows, copy refreshed to current scope, version scope gained the `v3 — مستقبلي` item, and the disclaimer link carries `About_MostaqlLink`. New `AppIconGlyph.Smartphone` glyph (falls back to the info icon until dedicated art lands).
+- `AppEntry` gained an Android partial stripping the Material `EditText` underline/box background — same chrome-ownership rule as the Windows partial.
 
 ### Added (mobile-dev5)
 

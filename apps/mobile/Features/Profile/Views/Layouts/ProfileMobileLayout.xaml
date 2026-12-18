@@ -360,7 +360,7 @@
 										<Label FontFamily="Tajawal"
 										       FontSize="11"
 										       IsVisible="{Binding IsPicker, Converter={StaticResource InvertedBoolConverter}}"
-										       Text="أيام"
+										       Text="{Binding SubAr}"
 										       TextColor="{DynamicResource TextMuted}" />
 										<HorizontalStackLayout Spacing="10">
 											<ds:PressableButton Padding="12,6"
@@ -381,6 +381,10 @@
 											                    TextColor="{DynamicResource TextMuted}" />
 										</HorizontalStackLayout>
 									</VerticalStackLayout>
+									<Label FontFamily="Tajawal"
+									       FontSize="10.5"
+									       Text="{Binding SourceHintAr}"
+									       TextColor="{DynamicResource TextMuted}" />
 								</VerticalStackLayout>
 							</DataTemplate>
 						</BindableLayout.ItemTemplate>
@@ -428,10 +432,27 @@
 					         IsVisible="{Binding HasGaps}"
 					         Color="{DynamicResource Border}" />
 					<VerticalStackLayout IsVisible="{Binding HasGaps}" Spacing="12">
-						<Label FontFamily="TajawalBold"
-						       FontSize="15"
-						       Text="الناقص مقابل الملف المرجعي"
-						       TextColor="{DynamicResource TextPrimary}" />
+						<HorizontalStackLayout Spacing="8">
+							<Label FontFamily="TajawalBold"
+							       FontSize="15"
+							       Text="الناقص مقابل الملف المرجعي"
+							       TextColor="{DynamicResource TextPrimary}" />
+							<Label FontFamily="Tajawal"
+							       FontSize="11"
+							       Text="ثلاثة أنواع من الفراغ، ولكل نوع سبب مختلف"
+							       TextColor="{DynamicResource TextMuted}"
+							       VerticalOptions="Center" />
+						</HorizontalStackLayout>
+
+						<!--
+							The arithmetic, same sentence as the desktop page: a figure whose making is
+							hidden is advice (R1.9). Independent of HasGaps — it rides HasCompleteness.
+						-->
+						<Label FontFamily="Tajawal"
+						       FontSize="11"
+						       IsVisible="{Binding HasCompleteness}"
+						       Text="{Binding CompletenessLegendAr}"
+						       TextColor="{DynamicResource TextMuted}" />
 
 						<VerticalStackLayout IsVisible="{Binding HasMissingToEnter}" Spacing="6">
 							<Label FontFamily="TajawalBold"
