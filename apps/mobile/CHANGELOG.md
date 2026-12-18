@@ -5,7 +5,11 @@ All notable changes to the MostaqlK Mobile head app (`apps/mobile`) will be docu
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased — Mobile] — mobile development builds (`0.1.0.dev4`)
+## [Unreleased — Mobile] — mobile development builds (`0.1.0.dev5`)
+
+### Added (mobile-dev5)
+
+- Background polling persistence (W2-C): Android `dataSync` foreground service (`PollForegroundService`) keeps the process alive so the in-process `IPollService` loop survives OS suspension — manifest-declared with `FOREGROUND_SERVICE`/`FOREGROUND_SERVICE_DATA_SYNC` permissions, started once from `MainApplication.CreateMauiApp` only when the active pipeline is pollable, with a low-importance ongoing notification and one gated catch-up poll on start. iOS `BGAppRefreshTask` (`BgAppRefresh`) registers via module initializer before launch completes, reschedules on every fire, and runs one gated `PollOnceAsync` per system wake; `Info.plist` gained `UIBackgroundModes=fetch` and both channel-scoped `BGTaskSchedulerPermittedIdentifiers`.
 
 ### Added (mobile-dev4)
 

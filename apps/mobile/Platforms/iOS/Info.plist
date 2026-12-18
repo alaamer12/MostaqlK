@@ -26,5 +26,17 @@
 		<string>UIInterfaceOrientationLandscapeLeft</string>
 		<string>UIInterfaceOrientationLandscapeRight</string>
 	</array>
+	<!--  W2-C background polling: BGAppRefreshTask wakes the app for one poll cycle. Both
+	      channel-scoped identifiers are whitelisted; BgAppRefresh.TaskIdentifier picks the one
+	      matching ChannelIdentity.AppName at runtime (stable vs canary).  -->
+	<key>UIBackgroundModes</key>
+	<array>
+		<string>fetch</string>
+	</array>
+	<key>BGTaskSchedulerPermittedIdentifiers</key>
+	<array>
+		<string>MostaqlK.BgRefresh</string>
+		<string>MostaqlK.Canary.BgRefresh</string>
+	</array>
 </dict>
 </plist>
