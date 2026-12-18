@@ -27,8 +27,10 @@ released headings are the public record of the same numbers.
 
 | Location | Line anchor | What this home carries |
 |---|---|---|
-| `apps/maui/MostaqlK.csproj` | `Label="DesktopVersion"` & `Label="MobileVersion"` property groups (`ApplicationDisplayVersion` / `ApplicationVersion` / `Version` / `InformationalVersion`) | Separate MAUI Desktop (`1.0.4.devN`) and Mobile (`0.1.0.devN`) tracks, bumped independently per `docs/releases.md` |
-| `apps/maui/CHANGELOG.md` | `## [X.Y.Z]` headings | The released SemVer tags the dev series promotes into |
+| `apps/desktop/MostaqlK.Desktop.csproj` | `Label="DesktopVersion"` property group (`ApplicationDisplayVersion` / `ApplicationVersion` / `Version` / `InformationalVersion`) | The MAUI Desktop version track (`1.0.4.devN`), bumped independently per `docs/releases.md` |
+| `apps/mobile/MostaqlK.Mobile.csproj` | `Label="MobileVersion"` property group (`ApplicationDisplayVersion` / `ApplicationVersion` / `Version` / `InformationalVersion`) | The MAUI Mobile version track (`0.1.0.devN`), bumped independently per `docs/releases.md` |
+| `apps/desktop/CHANGELOG.md` | `## [X.Y.Z]` / `## [Unreleased]` headings | Desktop release history — the released Semver tags the dev series promotes into |
+| `apps/mobile/CHANGELOG.md` | `## [X.Y.Z]` / `## [Unreleased]` headings | Mobile release history (`mobile-devN` headings) |
 | `apps/admin/src/MostaqlK.Admin/MostaqlK.Admin.csproj` | `<Version>` property | The Admin/shared-tiers SemVer (shared tiers version with Admin) |
 | `apps/admin/CHANGELOG.md` | `## [Unreleased]` / `## [X.Y.Z]` headings | Admin release history |
 | `apps/web/package.json` | `"version"` field | The web app's SemVer |
@@ -43,6 +45,6 @@ tree is how duplicate components are born.
 
 | Location | Line anchor | What this home carries |
 |---|---|---|
-| `apps/maui/UI/` (`PlatformComponents/`, `PlatformConcepts/`, `DesignSystem/`) + `apps/web/src/ui|components|features` | the unit files | The actual reusable blocks |
+| `packages/MostaqlK.Maui.Shared/UI/` (`PlatformComponents/`, `PlatformConcepts/`, `DesignSystem/`) + `apps/web/src/ui|components|features` | the unit files | The actual reusable blocks |
 | `docs/UNITS.md` (router) + `docs/units/{maui,shared,admin,web}.md` | the mechanism-grouped tables | The catalog: mechanism, base type, purpose, status — updated in the same task that adds a unit, in the file owning that app/surface (AGENTS.md §14) |
 | `docs/architecture/cross-platform-architecture.md` + `design/surfaces/` | architecture & prototype specs | The rules a unit must satisfy (naming, anatomy, AutomationIds) |
