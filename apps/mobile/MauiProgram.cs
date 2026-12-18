@@ -154,7 +154,13 @@ public static class MauiProgram
         builder.Services.AddSingleton<IPerformerRepository, PerformerRepository>();
         builder.Services.AddSingleton<IUserProfileRepository, UserProfileRepository>();
         builder.Services.AddSingleton<IProjectBidderRepository, ProjectBidderRepository>();
+#if ANDROID
+        builder.Services.AddSingleton<INotificationSender, MostaqlK.Platforms.Android.AndroidNotificationSender>();
+#elif IOS
+        builder.Services.AddSingleton<INotificationSender, MostaqlK.Platforms.iOS.IosNotificationSender>();
+#else
         builder.Services.AddSingleton<INotificationSender, MobileNotificationSender>();
+#endif
         builder.Services.AddSingleton<FtsQueryService>();
 
         builder.Services.AddSingleton<SourceFeedStore>(sp => new SourceFeedStore(

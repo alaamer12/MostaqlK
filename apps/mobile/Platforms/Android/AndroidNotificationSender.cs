@@ -15,9 +15,9 @@ namespace MostaqlK.Platforms.Android;
 /// <summary>
 /// Android half of <see cref="INotificationSender"/>: posts a regular system notification through
 /// <see cref="NotificationManager"/> on a dedicated channel. Tapping it relaunches
-/// <see cref="MainActivity"/>; routing the tap into the projects feed is the same
-/// morph-first navigation the Windows toast activations perform, and is handled by the activity
-/// once it is foregrounded.
+/// <see cref="MainActivity"/> with the <see cref="OsNotificationActivation.ArgsKey"/> extra;
+/// <see cref="MainActivity"/> forwards it to <see cref="OsNotificationActivation.HandleAsync"/>,
+/// which performs the same morph-first deep-link navigation the Windows toast activations do.
 /// <para>
 /// Delivery is gated exactly like the Windows sender: nothing is posted while the app is in the
 /// foreground or before startup readiness — the in-app badge and flyout history already cover
@@ -27,7 +27,7 @@ namespace MostaqlK.Platforms.Android;
 public sealed class AndroidNotificationSender : INotificationSender
 {
     private const string ChannelId = "mostaqlk-projects";
-    private const string ChannelName = "MostaqlK — new projects";
+    private const string ChannelName = "MostaqlK — مشاريع جديدة";
 
     private static int _nextId = 1000;
     private static bool _channelEnsured;
@@ -80,11 +80,13 @@ public sealed class AndroidNotificationSender : INotificationSender
         {
             EnsureChannel(manager);
 
+            var args = OsNotificationActivation.BuildActivationArgs(projects);
+
             var (title, text) = projects.Count == 1
                 ? BuildIndividual(projects[0])
                 : (NotificationCopy.GroupedHeader(projects[0].Source, PositiveInt.From(PlainInt.From(projects.Count))).Value, string.Empty);
 
-            var notification = BuildNotification(context, title, text);
+            var notification = BuildNotification(context, title, text, args);
             manager.Notify(GetNextId(), notification);
 
             InteractionLogger.Mark(PlainString.From("AndroidNotificationSender.SendAsync"), PlainString.From("A"), new { Count = projects.Count });
@@ -116,7 +118,7 @@ public sealed class AndroidNotificationSender : INotificationSender
         _channelEnsured = true;
     }
 
-    private static Notification BuildNotification(Context context, string title, string text)
+    private static Notification BuildNotification(Context context, string title, string text, string activationArgs)
     {
         var builder = Build.VERSION.SdkInt >= BuildVersionCodes.O
             ? new Notification.Builder(context, ChannelId)
@@ -124,6 +126,7 @@ public sealed class AndroidNotificationSender : INotificationSender
 
         var launch = new Intent(context, typeof(MainActivity));
         launch.SetFlags(ActivityFlags.SingleTop | ActivityFlags.ClearTop);
+        launch.PutExtra(OsNotificationActivation.ArgsKey, activationArgs);
 
         var pendingFlags = PendingIntentFlags.UpdateCurrent;
         if (Build.VERSION.SdkInt >= BuildVersionCodes.M)
@@ -134,7 +137,7 @@ public sealed class AndroidNotificationSender : INotificationSender
         var pendingIntent = PendingIntent.GetActivity(context, 0, launch, pendingFlags);
 
         return builder
-            .SetSmallIcon(Resource.Mipmap.logo)
+            .SetSmallIcon(global::Android.Resource.Drawable.IcDialogInfo)
             .SetContentTitle(title)
             .SetContentText(text)
             .SetStyle(new Notification.BigTextStyle().BigText(text))

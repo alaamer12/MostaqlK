@@ -1,4 +1,5 @@
 ﻿using Android.App;
+using Android.Content;
 using Android.Content.PM;
 using Android.OS;
 using Microsoft.Extensions.DependencyInjection;
@@ -21,6 +22,27 @@ public class MainActivity : MauiAppCompatActivity
         {
             RequestPermissions(new[] { global::Android.Manifest.Permission.PostNotifications }, 0);
         }
+
+        // Cold start from a notification tap: the launch intent carries the activation args.
+        DispatchNotificationArgs(Intent);
+    }
+
+    // SingleTop relaunch: a notification tap while the activity exists delivers a new intent here.
+    protected override void OnNewIntent(Intent? intent)
+    {
+        base.OnNewIntent(intent);
+        DispatchNotificationArgs(intent);
+    }
+
+    private static void DispatchNotificationArgs(Intent? intent)
+    {
+        var args = intent?.GetStringExtra(OsNotificationActivation.ArgsKey);
+        if (string.IsNullOrWhiteSpace(args))
+        {
+            return;
+        }
+
+        OsNotificationActivation.HandleAsync(args);
     }
 
     // AppLifecycleService.IsInBackground is what AndroidNotificationSender gates on; on Windows

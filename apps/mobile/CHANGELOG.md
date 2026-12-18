@@ -5,7 +5,11 @@ All notable changes to the MostaqlK Mobile head app (`apps/mobile`) will be docu
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased — Mobile] — mobile development builds (`0.1.0.dev1`)
+## [Unreleased — Mobile] — mobile development builds (`0.1.0.dev1` … `dev2`)
+
+### Added (mobile-dev2)
+
+- Native OS notifications end-to-end (FR-07.2/FR-07.3): `AndroidNotificationSender` is now the registered `INotificationSender` on Android and gained the desktop-compatible activation payload (`projectId`/`sourceId`, `filter=unread`) as a launch-intent extra; new `IosNotificationSender` delivers local notifications via `UNUserNotificationCenter` with lazy authorization; `AppDelegate` installs the notification delegate; `MainActivity` dispatches cold-start and `SingleTop` tap intents. New shared `OsNotificationActivation` performs the same morph-first deep-link navigation as the Windows `ToastActivator` (source morph → `AppRoutes` navigation, bounded `Shell` readiness wait, corrupt-payload rejection).
 
 ### Added (mobile-dev1)
 
