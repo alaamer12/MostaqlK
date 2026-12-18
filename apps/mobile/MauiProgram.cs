@@ -8,6 +8,8 @@ using MostaqlK.Core.Primitives;
 using MostaqlK.Core.Sources;
 using MostaqlK.Features.Notifications.ViewModels;
 using MostaqlK.Features.Onboarding.ViewModels;
+using MostaqlK.Features.Pipeline.ViewModels;
+using MostaqlK.Features.Pipeline.Views;
 using MostaqlK.Features.Profile.ViewModels;
 using MostaqlK.Features.Profile.Views;
 using MostaqlK.Features.Projects.ViewModels;
@@ -155,7 +157,13 @@ public static class MauiProgram
         builder.Services.AddSingleton<IPerformerRepository, PerformerRepository>();
         builder.Services.AddSingleton<IUserProfileRepository, UserProfileRepository>();
         builder.Services.AddSingleton<IProjectBidderRepository, ProjectBidderRepository>();
+#if ANDROID
+        builder.Services.AddSingleton<INotificationSender, MostaqlK.Platforms.Android.AndroidNotificationSender>();
+#elif IOS
+        builder.Services.AddSingleton<INotificationSender, MostaqlK.Platforms.iOS.IosNotificationSender>();
+#else
         builder.Services.AddSingleton<INotificationSender, MobileNotificationSender>();
+#endif
         builder.Services.AddSingleton<FtsQueryService>();
 
         builder.Services.AddSingleton<SourceFeedStore>(sp => new SourceFeedStore(
@@ -310,6 +318,10 @@ public static class MauiProgram
 
         // Features: Notifications
         builder.Services.AddTransient<NotificationCenterViewModel>();
+
+        // Features: Pipeline
+        builder.Services.AddTransient<PipelineDashboardViewModel>();
+        builder.Services.AddTransient<PipelinePage>();
 
         // Features: Profile
         builder.Services.AddTransient<ProfileEntryViewModel>();

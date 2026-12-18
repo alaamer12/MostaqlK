@@ -2,6 +2,7 @@
 <Shell x:Class="MostaqlK.AppShell"
        xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
        xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
+       xmlns:pipeViews="clr-namespace:MostaqlK.Features.Pipeline.Views"
        xmlns:profileViews="clr-namespace:MostaqlK.Features.Profile.Views"
        xmlns:projectViews="clr-namespace:MostaqlK.Features.Projects.Views"
        xmlns:settingsViews="clr-namespace:MostaqlK.Features.Settings.Views"
@@ -17,6 +18,10 @@
 		<ShellContent Title="المشاريع"
 		              ContentTemplate="{DataTemplate projectViews:MainWindowPage}"
 		              Route="MainWindowPage" />
+
+		<ShellContent Title="خط المعالجة"
+		              ContentTemplate="{DataTemplate pipeViews:PipelinePage}"
+		              Route="PipelinePage" />
 
 		<ShellContent Title="الملف الشخصي"
 		              ContentTemplate="{DataTemplate profileViews:ProfilePage}"

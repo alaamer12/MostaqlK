@@ -1,0 +1,253 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<ContentView x:Class="MostaqlK.Features.Pipeline.Views.Layouts.PipelineDashboardMobileLayout"
+             xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
+             xmlns:lastscan="clr-namespace:MostaqlK.UI.PlatformComponents.LastScanStatus;assembly=MostaqlK.Maui.Shared"
+             xmlns:radar="clr-namespace:MostaqlK.UI.PlatformComponents.PipelineRadar;assembly=MostaqlK.Maui.Shared"
+             xmlns:vm="clr-namespace:MostaqlK.Features.Pipeline.ViewModels;assembly=MostaqlK.Maui.Shared"
+             x:DataType="vm:PipelineDashboardViewModel"
+             FlowDirection="RightToLeft">
+
+	<ContentView.Resources>
+		<ResourceDictionary>
+			<!--  Card chrome shared by every section below (mobile card grammar).  -->
+			<Style x:Key="CardStyle" TargetType="Border">
+				<Setter Property="Padding" Value="14" />
+				<Setter Property="BackgroundColor" Value="{DynamicResource Surface}" />
+				<Setter Property="Stroke" Value="{DynamicResource BorderSubtleBrush}" />
+				<Setter Property="StrokeThickness" Value="1" />
+				<Setter Property="StrokeShape">
+					<Setter.Value>
+						<RoundRectangle CornerRadius="14" />
+					</Setter.Value>
+				</Setter>
+			</Style>
+		</ResourceDictionary>
+	</ContentView.Resources>
+
+	<Grid BackgroundColor="{DynamicResource Background}" RowDefinitions="Auto,*">
+
+		<!--  Header band: title + active-source chip (mobile grammar, same as Profile).  -->
+		<Grid Grid.Row="0"
+		      Padding="16,12"
+		      BackgroundColor="{DynamicResource SurfaceRaised}"
+		      ColumnDefinitions="*,Auto">
+			<VerticalStackLayout Grid.Column="0" Spacing="2" VerticalOptions="Center">
+				<Label FontFamily="TajawalBold"
+				       FontSize="18"
+				       Text="خط المعالجة" />
+				<Label FontFamily="Tajawal"
+				       FontSize="12"
+				       TextColor="{DynamicResource TextMuted}"
+				       Text="رادار الاكتشاف والطابور والعمال" />
+			</VerticalStackLayout>
+			<Border Grid.Column="1"
+			        IsVisible="{Binding HasActiveSourceName}"
+			        Padding="10,5"
+			        BackgroundColor="{DynamicResource BrandSoft}"
+			        VerticalOptions="Center">
+				<Border.StrokeShape>
+					<RoundRectangle CornerRadius="14" />
+				</Border.StrokeShape>
+				<Label FontFamily="TajawalMedium"
+				       FontSize="12"
+				       Text="{Binding ActiveSourceName}"
+				       TextColor="{DynamicResource BrandLink}" />
+			</Border>
+		</Grid>
+
+		<ScrollView Grid.Row="1">
+			<VerticalStackLayout Padding="16" Spacing="16">
+
+				<!--  Radar card: the shared PipelineRadar control, fed by the VM's scalar props.  -->
+				<Border Style="{StaticResource CardStyle}" Padding="16">
+					<VerticalStackLayout Spacing="8">
+						<radar:PipelineRadar Diameter="190"
+						                    DiscoveryProgress="{Binding DiscoveryProgress}"
+						                    QueuePressure="{Binding QueuePressure}"
+						                    QueueCount="{Binding QueueCount}"
+						                    QueueCapacity="{Binding QueueCapacity}"
+						                    EnrichmentActivity="{Binding EnrichmentActivity}"
+						                    IsSnapshotActive="{Binding IsSnapshotActive}"
+						                    ShowTooltip="False" />
+						<Label HorizontalTextAlignment="Center"
+						       FontFamily="TajawalMedium"
+						       FontSize="12"
+						       TextColor="{DynamicResource TextMuted}"
+						       Text="رادار خط المعالجة" />
+					</VerticalStackLayout>
+				</Border>
+
+				<!--  Today stats (FR-03.8): projects added today + discovery rate.  -->
+				<Grid ColumnDefinitions="*,*" ColumnSpacing="12">
+					<Border Grid.Column="0" Style="{StaticResource CardStyle}">
+						<VerticalStackLayout Spacing="4">
+							<Label FontFamily="Tajawal"
+							       FontSize="12"
+							       TextColor="{DynamicResource TextMuted}"
+							       Text="أُضيفت اليوم" />
+							<Label FontFamily="TajawalBold"
+							       FontSize="22"
+							       Text="{Binding Status.ProjectsAddedTodayText}"
+							       TextColor="{DynamicResource TextStrong}" />
+						</VerticalStackLayout>
+					</Border>
+					<Border Grid.Column="1" Style="{StaticResource CardStyle}">
+						<VerticalStackLayout Spacing="4">
+							<Label FontFamily="Tajawal"
+							       FontSize="12"
+							       TextColor="{DynamicResource TextMuted}"
+							       Text="معدل الاكتشاف" />
+							<Label FontFamily="TajawalBold"
+							       FontSize="22"
+							       Text="{Binding RateLimitText}"
+							       TextColor="{DynamicResource TextStrong}" />
+						</VerticalStackLayout>
+					</Border>
+				</Grid>
+
+				<!--  Discovery card: interval, live scan status, and the error/fix surface (FR-06.2).  -->
+				<Border Style="{StaticResource CardStyle}">
+					<VerticalStackLayout Spacing="8">
+						<Label FontFamily="TajawalBold"
+						       FontSize="15"
+						       Text="الاكتشاف"
+						       TextColor="{DynamicResource TextStrong}" />
+						<lastscan:LastScanStatus LastScanAt="{Binding LastScanCompletedAt}"
+						                         IsChecking="{Binding IsScanning}"
+						                         ShowRefresh="False"
+						                         FontSize="12"
+						                         TextColor="{DynamicResource TextMuted}" />
+						<Label FontFamily="Tajawal"
+						       FontSize="12"
+						       TextColor="{DynamicResource TextMuted}"
+						       Text="{Binding ScanIntervalSeconds, StringFormat='فترة الفحص: {0} ث'}" />
+						<VerticalStackLayout IsVisible="{Binding HasScanError}" Spacing="4">
+							<Label FontFamily="TajawalMedium"
+							       FontSize="12"
+							       LineBreakMode="WordWrap"
+							       Text="{Binding LastScanErrorMessage}"
+							       TextColor="{DynamicResource DangerStrong}" />
+							<Label FontFamily="Tajawal"
+							       FontSize="12"
+							       LineBreakMode="WordWrap"
+							       IsVisible="{Binding HasScanFix}"
+							       Text="{Binding LastScanFixMessage}"
+							       TextColor="{DynamicResource TextSecondary}" />
+						</VerticalStackLayout>
+					</VerticalStackLayout>
+				</Border>
+
+				<!--  Queue card: count/capacity + utilisation bar + wait stats (FR-06.2).  -->
+				<Border Style="{StaticResource CardStyle}">
+					<VerticalStackLayout Spacing="8">
+						<Grid ColumnDefinitions="*,Auto">
+							<Label Grid.Column="0"
+							       FontFamily="TajawalBold"
+							       FontSize="15"
+							       Text="الطابور"
+							       TextColor="{DynamicResource TextStrong}" />
+							<Label Grid.Column="1"
+							       FontFamily="TajawalBold"
+							       FontSize="15"
+							       Text="{Binding QueueCountText}"
+							       TextColor="{DynamicResource BrandLink}" />
+						</Grid>
+						<Label FontFamily="Tajawal"
+						       FontSize="12"
+						       TextColor="{DynamicResource TextMuted}"
+						       Text="{Binding QueueCapacityText, StringFormat='السعة: {0}'}" />
+						<ProgressBar Progress="{Binding QueuePressure}"
+						             ProgressColor="{DynamicResource Brand}"
+						             HeightRequest="6" />
+						<HorizontalStackLayout Spacing="16">
+							<Label FontFamily="Tajawal"
+							       FontSize="12"
+							       TextColor="{DynamicResource TextMuted}">
+								<Label.FormattedText>
+									<FormattedString>
+										<Span Text="أقدم عنصر: " />
+										<Span Text="{Binding OldestQueuedText}" />
+									</FormattedString>
+								</Label.FormattedText>
+							</Label>
+							<Label FontFamily="Tajawal"
+							       FontSize="12"
+							       TextColor="{DynamicResource TextMuted}">
+								<Label.FormattedText>
+									<FormattedString>
+										<Span Text="متوسط الانتظار: " />
+										<Span Text="{Binding AverageWaitText}" />
+									</FormattedString>
+								</Label.FormattedText>
+							</Label>
+						</HorizontalStackLayout>
+					</VerticalStackLayout>
+				</Border>
+
+				<!--  Workers card: one row per enrichment worker (FR-06.2).  -->
+				<Border Style="{StaticResource CardStyle}">
+					<VerticalStackLayout Spacing="10">
+						<Label FontFamily="TajawalBold"
+						       FontSize="15"
+						       Text="العمال"
+						       TextColor="{DynamicResource TextStrong}" />
+						<CollectionView ItemsSource="{Binding Workers}"
+						                SelectionMode="None">
+							<CollectionView.ItemTemplate>
+								<DataTemplate x:DataType="vm:PipelineWorkerRow">
+									<Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="10">
+										<!--  Dot colours mirror PipelineDashboardPanel.ColorFor (inline triggers:  -->
+										<!--  StaticResource styles are not reliably in scope inside DataTemplates).  -->
+										<Border Grid.Column="0"
+										        WidthRequest="10"
+										        HeightRequest="10"
+										        VerticalOptions="Center"
+										        BackgroundColor="{DynamicResource TextMuted}">
+											<Border.StrokeShape>
+												<RoundRectangle CornerRadius="5" />
+											</Border.StrokeShape>
+											<Border.Triggers>
+												<DataTrigger TargetType="Border" Binding="{Binding StateName}" Value="Processing">
+													<Setter Property="BackgroundColor" Value="{DynamicResource Brand}" />
+												</DataTrigger>
+												<DataTrigger TargetType="Border" Binding="{Binding StateName}" Value="Completed">
+													<Setter Property="BackgroundColor" Value="{DynamicResource Positive}" />
+												</DataTrigger>
+												<DataTrigger TargetType="Border" Binding="{Binding StateName}" Value="Error">
+													<Setter Property="BackgroundColor" Value="{DynamicResource DangerStrong}" />
+												</DataTrigger>
+											</Border.Triggers>
+										</Border>
+										<VerticalStackLayout Grid.Column="1" Spacing="1">
+											<Label FontFamily="TajawalBold"
+											       FontSize="13"
+											       Text="{Binding Title}"
+											       TextColor="{DynamicResource TextStrong}" />
+											<Label FontFamily="Tajawal"
+											       FontSize="12"
+											       LineBreakMode="TailTruncation"
+											       Text="{Binding ProjectTitle}"
+											       TextColor="{DynamicResource TextSecondary}" />
+										</VerticalStackLayout>
+										<HorizontalStackLayout Grid.Column="2" Spacing="6" VerticalOptions="Center">
+											<Label FontFamily="TajawalMedium"
+											       FontSize="12"
+											       Text="{Binding ElapsedText}"
+											       TextColor="{DynamicResource TextMuted}" />
+											<Label FontFamily="TajawalMedium"
+											       FontSize="12"
+											       Text="{Binding StateText}"
+											       TextColor="{DynamicResource TextMuted}" />
+										</HorizontalStackLayout>
+									</Grid>
+								</DataTemplate>
+							</CollectionView.ItemTemplate>
+						</CollectionView>
+					</VerticalStackLayout>
+				</Border>
+
+			</VerticalStackLayout>
+		</ScrollView>
+	</Grid>
+</ContentView>

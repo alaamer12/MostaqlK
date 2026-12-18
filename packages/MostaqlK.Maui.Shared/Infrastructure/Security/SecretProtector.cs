@@ -11,8 +11,10 @@ namespace MostaqlK.Infrastructure.Security;
 /// opaque blob rather than a usable session.
 /// <para>
 /// Key material is never stored next to the ciphertext: on Windows the key is derived by the OS
-/// from the logged-in user account via DPAPI (<c>DataProtectionScope.CurrentUser</c>). Mobile uses
-/// AES-GCM with machine/user-derived key material; this is obfuscation, not a hardware keystore.
+/// from the logged-in user account via DPAPI (<c>DataProtectionScope.CurrentUser</c>). On mobile
+/// (Android/iOS/MacCatalyst) a random AES-GCM data-encryption key is held in the platform
+/// keystore/keychain through <c>SecureStorage</c>; blobs written before that migration (deterministic
+/// HKDF) remain readable but are never written again.
 /// </para>
 /// </summary>
 public static partial class SecretProtector
