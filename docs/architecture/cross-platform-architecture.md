@@ -37,7 +37,7 @@ Per [`desktop-mobile-host-split.md`](../decisions/desktop-mobile-host-split.md),
 
 - **Full feature peer with independent data:** `apps/mobile` runs the exact same shared `MostaqlK.Capabilities` and `MostaqlK.Runtime` local SQLite pipeline as `apps/desktop`, with its own independent `mostaqlk.sv{N}.db` and `preferences.dat`. Zero live sync exists between Desktop and Mobile.
 - **Independent screens allowed:** Either host may add or omit screens (e.g., mobile Welcome screen; mobile Settings embedded inside `/more` vs. desktop `/settings`; desktop-only `SettingsShapesPage`) without forcing stub screens on its sibling.
-- **Current-state audit gap (Baseline -> Wave 2):** Today `apps/maui/MostaqlK.csproj` compiles both `*WindowsLayout` and `*MobileLayout` into every binary, embeds `Resources/Images/Tray/*.ico` into Android/iOS, references `Microsoft.WindowsAppSDK` and `ProtectedData` unconditionally, and lacks a mobile `TabBar`/navigation entry path in `MainWindowMobileLayout.xaml`.
+- **Baseline audit gap — CLOSED by the Wave 2 split:** at baseline, the monolithic `apps/maui/MostaqlK.csproj` compiled both `*WindowsLayout` and `*MobileLayout` into every binary, embedded `Resources/Images/Tray/*.ico` into Android/iOS, referenced `Microsoft.WindowsAppSDK` and `ProtectedData` unconditionally, and lacked a mobile `TabBar`/navigation entry path in `MainWindowMobileLayout.xaml`. The host split resolved all four; the leftover orphan `apps/maui/MostaqlK.csproj` was deleted in the 2026-12-18 pewter-neumann cleanup (see [`../decisions/maui-split-leftover-cleanup.md`](../decisions/maui-split-leftover-cleanup.md)).
 
 ---
 
