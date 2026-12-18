@@ -5,6 +5,18 @@ All notable changes to the MostaqlK Mobile head app (`apps/mobile`) will be docu
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased — Mobile] — mobile development builds (`0.1.0.dev5`)
+
+### Added (mobile-dev5)
+
+- iOS AWS WAF token mint — wave task **W3-C**, agent worktree `pewter-neumann`: `IosWebViewTokenMint` (`apps/mobile/Platforms/iOS/`) runs the challenge in an off-screen `WKWebView` on the main thread, polls `WKHttpCookieStore.GetAllCookiesAsync()` for the token cookie within a 30 s budget, and returns `null` (the contract's honest "no token") on any failure — same shape, budget, and secret-handling (length-only logging) as the Android mint. Registered under `#if IOS` in `MauiProgram.cs`, replacing the `UnavailableTokenMint` fallback on iOS.
+
+### Decisions recorded (W3-C)
+
+- **Non-persistent `WKWebsiteDataStore`** chosen over the default store: the minted token is session secret material and is never written to the on-disk cookie jar — stricter than Android's persisted `CookieManager`, same contract.
+- **`MauiProgram.cs` scope expansion approved by task owner** — the wave fence named only the platform file, but the `#if IOS` registration block is required for the mint to be reachable at all.
+- **Compile-verified, device-unproven** — like the Android mint, this follows documented WebKit behavior but has not been observed solving a challenge on a device; the class doc states this plainly.
+
 ## [Unreleased — Mobile] — mobile development builds (`0.1.0.dev4`)
 
 ### Added (mobile-dev4)
