@@ -39,7 +39,23 @@
   <link rel="stylesheet" href="../assets/device-studio.css" />
   <link rel="stylesheet" href="../assets/v4.css" />
   <style data-purpose="v4-projects-view">
-    #empty-feed { padding: 44px 20px; text-align: center; }
+    #empty-feed { flex: 1; background: var(--surface); padding: 58px 26px; text-align: center; }
+    .empty-ico {
+      width: 62px; height: 62px; border-radius: 19px;
+      background: var(--brand-soft); color: var(--brand-ink);
+      display: inline-flex; align-items: center; justify-content: center;
+      font-size: 23px; margin-bottom: 15px;
+    }
+    .empty-title { font-size: 15.5px; font-weight: 800; color: var(--ink-1); margin-bottom: 6px; }
+    .empty-desc {
+      font-size: 12.5px; color: var(--ink-3); line-height: 1.85;
+      max-width: 260px; margin: 0 auto 20px;
+    }
+    .empty-cta {
+      height: 44px; padding: 0 24px; border-radius: 13px;
+      font-size: 13px; font-weight: 800;
+      display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+    }
   </style>
 </head>
 <body>
@@ -74,10 +90,10 @@
 
         <!-- Empty State -->
         <div id="empty-feed" class="hidden">
-          <i class="fa-regular fa-folder-open" style="font-size: 26px; color: var(--ink-3); margin-bottom: 8px; display: block;"></i>
-          <div style="font-size: 14px; font-weight: 800; color: var(--ink-1); margin-bottom: 4px;">لا توجد مشاريع مطابقة</div>
-          <div style="font-size: 12px; color: var(--ink-3); margin-bottom: 12px;">جرّب تعديل كلمات البحث أو مسح الفلاتر.</div>
-          <button class="mark-all" style="font-size: 12.5px;" id="reset-filters-btn">إعادة ضبط الفلاتر</button>
+          <span class="empty-ico"><i class="fa-regular fa-folder-open"></i></span>
+          <div class="empty-title">لا توجد مشاريع مطابقة</div>
+          <div class="empty-desc" id="empty-desc">جرّب تعديل كلمات البحث أو مسح الفلاتر.</div>
+          <button class="btn-primary-brand empty-cta" id="reset-filters-btn">مسح البحث والفلاتر</button>
         </div>
       </section>
     </div>
@@ -93,7 +109,23 @@
 <script data-purpose="v4-projects-view">
   var forceEmpty = false;
 
+  // ?state=loading — in-place skeleton: chrome (search/filters/context) stays,
+  // only the feed region shimmers with rows shaped like the arriving cards.
+  var SKEL_ROW =
+    '<div class="section-row" aria-hidden="true">' +
+      '<span class="pf-skel h16 w85"></span>' +
+      '<span class="pf-skel w70" style="margin-top:9px;"></span>' +
+      '<span class="pf-skel h10 w45" style="margin-top:9px;"></span>' +
+    '</div>';
+
   function renderProjectsFeed() {
+    if (window.PF && PF.state === 'loading') {
+      document.getElementById('projects-feed-list').innerHTML =
+        new Array(7).fill(0).map(function () { return SKEL_ROW; }).join('');
+      document.getElementById('empty-feed').classList.add('hidden');
+      document.getElementById('feed-context-text').textContent = 'جارٍ تحديث المشاريع…';
+      return;
+    }
     var s = V4.src();
     var unread = V4.unreadCountFor(V4.currentSource());
     var q = (document.getElementById('feed-search').value || '').trim().toLowerCase();
@@ -119,8 +151,23 @@
     if (sortBy === 'score') list.sort(function (a, b) { return b.score - a.score; });
     else if (sortBy === 'budget') list.sort(function (a, b) { return b.budgetNum - a.budgetNum; });
 
-    document.getElementById('projects-feed-list').innerHTML = list.map(V4.buildCardHTML).join('');
-    document.getElementById('empty-feed').classList.toggle('hidden', list.length > 0);
+    var feedEl = document.getElementById('projects-feed-list');
+    feedEl.innerHTML = list.map(V4.buildCardHTML).join('');
+    // The feed is flex:1 — collapse it when empty so the empty state owns the region.
+    feedEl.style.display = list.length ? '' : 'none';
+    var emptyEl = document.getElementById('empty-feed');
+    emptyEl.classList.toggle('hidden', list.length > 0);
+    if (!list.length) {
+      var hasQuery = q.length > 0;
+      var hasFilters = onlyUnread || onlyEnriched || highScore || minBudget > 0;
+      document.getElementById('empty-desc').textContent = hasQuery
+        ? 'لا نتائج لـ «' + q + '»' + (hasFilters ? ' مع الفلاتر الحالية.' : '.')
+        : hasFilters
+          ? 'لا توجد مشاريع تطابق الفلاتر المحددة — جرّب توسيعها.'
+          : 'لا توجد مشاريع بعد في هذا المصدر — ستظهر هنا فور نشرها في دورة الفحص القادمة.';
+      document.getElementById('reset-filters-btn').textContent =
+        hasQuery ? 'مسح البحث' : (hasFilters ? 'إعادة ضبط الفلاتر' : 'تحديث القائمة');
+    }
   }
 
   function commitFilters() {

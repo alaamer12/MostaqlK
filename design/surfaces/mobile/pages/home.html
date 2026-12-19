@@ -297,9 +297,17 @@
     document.getElementById('stat-rate').textContent = s.rate;
     document.getElementById('home-src-label').textContent = s.name;
 
-    // Latest 2 Projects
+    // Latest 2 Projects — ?state=loading shimmers only this region, the
+    // hero/stats chrome above stays exactly where it lands.
+    var HOME_SKEL =
+      '<div style="padding:13px 15px;border-bottom:1px solid var(--line);display:flex;flex-direction:column;gap:9px;" aria-hidden="true">' +
+        '<span class="pf-skel h14 w80"></span>' +
+        '<span class="pf-skel w50 h10"></span>' +
+      '</div>';
     document.getElementById('home-latest-list').innerHTML =
-      s.projects.slice(0, 2).map(V4.buildCardHTML).join('');
+      (window.PF && PF.state === 'loading')
+        ? HOME_SKEL + HOME_SKEL
+        : s.projects.slice(0, 2).map(V4.buildCardHTML).join('');
   }
 
   function togglePolling() {

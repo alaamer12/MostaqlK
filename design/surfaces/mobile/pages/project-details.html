@@ -44,6 +44,7 @@
   </script>
 
   <link rel="stylesheet" href="../assets/device-studio.css" />
+  <link rel="stylesheet" href="../assets/states.css" />
   <link rel="stylesheet" href="../assets/v4.css" />
 
   <style>
@@ -280,6 +281,7 @@
 </div>
 
 <script src="../assets/device-studio.js"></script>
+<script src="../assets/states.js"></script>
 <script src="../assets/v4-saved.js"></script>
 <script>
 (function () {
@@ -398,7 +400,7 @@
   var SCORES = { m1: 74, m2: 41, m3: 88, m4: 69, n1: 62, n2: 81, n3: 47, u1: 86, u2: 68, u3: 79, h1: 91, h2: 64, h3: 38 };
 
   var plat = PLATFORMS[src] || PLATFORMS.mostaql;
-  var d = DETAILS[pid] || null;
+  var d = (window.PF && PF.state === 'not-found') ? null : (DETAILS[pid] || null);
   var body = document.getElementById('pd-body');
   var cta = document.getElementById('pd-cta');
 

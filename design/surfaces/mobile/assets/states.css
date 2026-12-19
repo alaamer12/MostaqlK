@@ -33,6 +33,30 @@
 	.pf-st-shim { animation: none; }
 }
 
+/* When the kit appends a surface to [data-pf-host] it becomes a full-screen
+   overlay — the arriving screen stays mounted underneath, the condition owns
+   the viewport until it resolves. */
+.pf-st-active > .pf-st-hint,
+.pf-st-active > .pf-st-shimmer {
+	position: absolute;
+	inset: 0;
+	z-index: 40;
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	justify-content: center;
+	gap: 12px;
+	background: var(--bg-app, var(--pf-bg, #fff));
+	padding: 24px;
+	text-align: center;
+}
+.pf-st-active > .pf-st-shimmer {
+	justify-content: flex-start;
+	padding-top: 64px;
+	gap: 14px;
+}
+.pf-st-active > .pf-st-hint .pf-st-hint-text { margin-bottom: 0; }
+
 /* ---------- The hint line: loading / empty / no-results / read-error ---------- */
 .pf-st-hint {
 	margin: 0;
@@ -58,6 +82,163 @@
 }
 .pf-st-action:active { transform: scale(0.97); }
 
+/* ---------- In-place skeleton primitives — for bespoke loading states that
+   shimmer only the region the arriving content will occupy (never chrome).
+   Compose inside the page's own list/card container. ---------- */
+.pf-skel {
+	display: block;
+	height: 12px;
+	border-radius: 6px;
+	background: linear-gradient(
+		100deg,
+		var(--pf-shim-a, rgba(128, 128, 128, 0.12)) 30%,
+		var(--pf-shim-b, rgba(128, 128, 128, 0.22)) 50%,
+		var(--pf-shim-a, rgba(128, 128, 128, 0.12)) 70%
+	);
+	background-size: 200% 100%;
+	animation: pf-st-shimmer 1.4s ease-in-out infinite;
+}
+.pf-skel.w40 { width: 40%; }
+.pf-skel.w55 { width: 55%; }
+.pf-skel.w70 { width: 70%; }
+.pf-skel.w85 { width: 85%; }
+.pf-skel.h10 { height: 10px; }
+.pf-skel.h16 { height: 16px; }
+.pf-skel-card {
+	display: flex;
+	flex-direction: column;
+	gap: 10px;
+	padding: 14px 16px;
+}
+.pf-skel-row {
+	display: flex;
+	align-items: center;
+	gap: 10px;
+}
+.pf-skel-row .pf-skel { flex: 1; }
+.pf-skel-ava {
+	width: 38px; height: 38px; border-radius: 11px; flex-shrink: 0;
+	background: linear-gradient(
+		100deg,
+		var(--pf-shim-a, rgba(128, 128, 128, 0.12)) 30%,
+		var(--pf-shim-b, rgba(128, 128, 128, 0.22)) 50%,
+		var(--pf-shim-a, rgba(128, 128, 128, 0.12)) 70%
+	);
+	background-size: 200% 100%;
+	animation: pf-st-shimmer 1.4s ease-in-out infinite;
+}
+@media (prefers-reduced-motion: reduce) {
+	.pf-skel, .pf-skel-ava { animation: none; }
+}
+
+/* ---------- States toolbox — the review aid that toggles ?state= live ----------
+   Rendered by states.js on any page that mounts [data-pf-host]; self-contained
+   styles so it works on screens that don't link v4.css. The panel is a real
+   bottom sheet (scrim + slide-up) so it reads as one component, not two
+   floating sections. */
+.pf-toolbox-fab {
+	position: fixed;
+	inset-inline-end: 14px;
+	bottom: 92px;
+	z-index: 62;
+	font: inherit;
+	font-size: 11px;
+	font-weight: 800;
+	padding: 8px 14px;
+	border-radius: 999px;
+	border: 1px solid var(--line, #d7dde8);
+	background: var(--surface, #fff);
+	color: var(--ink-2, #44506a);
+	box-shadow: 0 6px 18px rgba(15, 23, 42, 0.18);
+	cursor: pointer;
+	transition: transform 0.1s ease;
+}
+.pf-toolbox-fab:active { transform: scale(0.94); }
+.pf-toolbox-fab::before {
+	content: '';
+	display: inline-block;
+	width: 7px; height: 7px; border-radius: 50%;
+	background: var(--brand, #2e6fd1);
+	margin-inline-end: 6px;
+	vertical-align: 1px;
+}
+.pf-toolbox-scrim {
+	position: fixed;
+	inset: 0;
+	z-index: 59;
+	background: rgba(2, 6, 23, 0.4);
+	opacity: 0;
+	transition: opacity 0.2s ease;
+	pointer-events: none;
+}
+.pf-toolbox-scrim.open { opacity: 1; pointer-events: auto; }
+.pf-toolbox-sheet {
+	position: fixed;
+	inset-inline: 0;
+	bottom: 0;
+	z-index: 60;
+	background: var(--surface, #fff);
+	color: var(--ink-1, #101725);
+	border-radius: 22px 22px 0 0;
+	border-top: 1px solid var(--line, #d7dde8);
+	padding: 8px 16px calc(18px + env(safe-area-inset-bottom));
+	transform: translateY(105%);
+	transition: transform 0.28s cubic-bezier(0.22, 0.61, 0.36, 1);
+	max-height: 60vh;
+	overflow-y: auto;
+	box-shadow: 0 -8px 30px rgba(15, 23, 42, 0.18);
+}
+.pf-toolbox-sheet.open { transform: none; }
+.pf-toolbox-grip {
+	width: 40px; height: 4px; border-radius: 999px;
+	background: var(--line, #d7dde8);
+	margin: 2px auto 8px;
+}
+.pf-toolbox-title {
+	font-size: 10px;
+	font-weight: 800;
+	color: var(--ink-3, #8a94a6);
+	padding: 4px 4px 8px;
+	display: flex;
+	align-items: center;
+	gap: 7px;
+}
+.pf-toolbox-title::before {
+	content: '';
+	width: 7px; height: 7px; border-radius: 50%;
+	background: var(--brand, #2e6fd1);
+}
+.pf-toolbox-row {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	width: 100%;
+	padding: 11px 12px;
+	border: 0;
+	border-radius: 12px;
+	background: transparent;
+	font: inherit;
+	font-size: 13px;
+	font-weight: 700;
+	color: var(--ink-1, #101725);
+	text-align: right;
+	cursor: pointer;
+}
+.pf-toolbox-row:active { background: var(--surface-2, rgba(128, 128, 128, 0.12)); }
+.pf-toolbox-row.on {
+	background: var(--brand-soft, rgba(46, 111, 209, 0.12));
+	color: var(--brand-ink, #1d4ed8);
+}
+.pf-toolbox-row .pf-tick { margin-inline-start: auto; font-size: 11px; }
+.pf-toolbox-note {
+	font-size: 10px;
+	color: var(--ink-3, #8a94a6);
+	padding: 10px 12px 4px;
+	line-height: 1.6;
+	border-top: 1px solid var(--line, #d7dde8);
+	margin-top: 6px;
+}
+
 /* ---------- Full surface: the condition keeps the screen out of its content ---------- */
 .pf-st-full {
 	position: absolute;
@@ -80,8 +261,32 @@
 	width: 56px;
 	height: 56px;
 	border-radius: 16px;
-	background: var(--surface-2, rgba(128, 128, 128, 0.14));
+	background: var(--brand-soft, rgba(46, 111, 209, 0.12));
+	color: var(--brand-ink, #1d4ed8);
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	font-size: 21px;
 	margin-bottom: 6px;
+}
+.pf-st-illus:empty {
+	background: var(--surface-2, rgba(128, 128, 128, 0.14));
+	color: var(--ink-3, #8a94a6);
+}
+.pf-st-hint .pf-st-hint-icon {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	width: 34px; height: 34px;
+	border-radius: 10px;
+	background: var(--brand-soft, rgba(46, 111, 209, 0.12));
+	color: var(--brand-ink, #1d4ed8);
+	font-size: 14px;
+	margin-bottom: 8px;
+}
+.pf-st-hint.bad .pf-st-hint-icon {
+	background: color-mix(in srgb, var(--bad, #d14343) 12%, transparent);
+	color: var(--bad, #d14343);
 }
 .pf-st-full-title {
 	font-size: 16px;

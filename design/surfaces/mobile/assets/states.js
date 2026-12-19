@@ -34,6 +34,26 @@
 		// profile/notifications/project-details/info/saved screens).
 		"home": {
 			states: {
+				// Bespoke: the page renders .pf-skel rows inside its own feed —
+				// chrome stays put, only the arriving region shimmers.
+				loading: { label: "Loading (skeleton)" },
+				error: {
+					label: "Load error",
+					surface: {
+						kind: "full", alert: true, icon: "fa-triangle-exclamation",
+						title: "تعذر تحميل المشاريع",
+						detail: "فشل الاتصال بالمنصات — تحقق من الشبكة ثم أعد المحاولة.",
+						action: "?", actionLabel: "إعادة المحاولة",
+					},
+				},
+				offline: {
+					label: "Offline (archive)",
+					surface: {
+						kind: "hint", icon: "fa-wifi-slash",
+						text: "لا يوجد اتصال — يتم عرض الأرشيف المحلي حتى عودة الشبكة.",
+						action: "?", actionLabel: "إعادة المحاولة",
+					},
+				},
 				"polling-stopped": { label: "Polling stopped" },
 				"sources-open": { label: "Source sheet" },
 				"pipeline-open": { label: "Pipeline sheet" },
@@ -44,6 +64,17 @@
 		},
 		"projects": {
 			states: {
+				// Bespoke: skeleton rows inside the feed list only.
+				loading: { label: "Loading (skeleton)" },
+				error: {
+					label: "Load error",
+					surface: {
+						kind: "full", alert: true, icon: "fa-triangle-exclamation",
+						title: "تعذر تحديث المشاريع",
+						detail: "حدث خطأ أثناء جلب المشاريع من المنصات.",
+						action: "?", actionLabel: "إعادة المحاولة",
+					},
+				},
 				empty: { label: "Empty feed" },
 				"filters-open": { label: "Filters sheet" },
 				"scores-off": { label: "Scores hidden" },
@@ -66,7 +97,11 @@
 				empty: { label: "Empty saved" },
 			},
 		},
-		"project-details": { states: {} },
+		"project-details": {
+			states: {
+				"not-found": { label: "Project not found" },
+			},
+		},
 		"info": { states: {} },
 		"onboarding": { states: {} },
 		"profile-edit": { states: {} },
@@ -139,7 +174,11 @@
 		return el(
 			'<p class="pf-st-hint' +
 				(cfg.danger ? " bad" : "") +
-				'"><span class="pf-st-hint-text">' +
+				'">' +
+				(cfg.icon
+					? '<span class="pf-st-hint-icon"><i class="fa-solid ' + cfg.icon + '"></i></span>'
+					: "") +
+				'<span class="pf-st-hint-text">' +
 				(cfg.text || "") +
 				"</span>" +
 				(cfg.action
@@ -163,7 +202,9 @@
 			'<div class="pf-st-full" role="' +
 				(cfg.alert ? "alertdialog" : "status") +
 				'"><div class="pf-st-full-inner">' +
-				'<div class="pf-st-illus"></div>' +
+				'<div class="pf-st-illus">' +
+				(cfg.icon ? '<i class="fa-solid ' + cfg.icon + '"></i>' : "") +
+				"</div>" +
 				'<p class="pf-st-full-title">' +
 				(cfg.title || "") +
 				'</p><p class="pf-st-full-detail">' +
@@ -209,4 +250,77 @@
 	if (PF.state && registry.states[PF.state].surface) {
 		drawSurface(registry.states[PF.state]);
 	}
+
+	/* ---------- States toolbox — review aid, not product UI ----------
+	   A floating pill on every screen that mounts [data-pf-host] and declares
+	   states. Lists "default" + each declared state; picking one writes
+	   ?state= through the same URL path the gallery chips use. */
+	(function toolbox() {
+		if (!document.querySelector("[data-pf-host]")) return;
+		var states = registry.states || {};
+		var ids = Object.keys(states);
+		if (!ids.length) return;
+
+		var hasNav = !!document.querySelector(".bottom-nav");
+		var fabBottom = hasNav ? "96px" : "22px";
+
+		var fab = document.createElement("button");
+		fab.type = "button";
+		fab.className = "pf-toolbox-fab";
+		fab.textContent = "States";
+		fab.style.bottom = fabBottom;
+		fab.setAttribute("aria-expanded", "false");
+
+		var scrim = document.createElement("div");
+		scrim.className = "pf-toolbox-scrim";
+
+		var sheet = document.createElement("div");
+		sheet.className = "pf-toolbox-sheet";
+
+		function row(label, id, isDefault) {
+			var b = document.createElement("button");
+			b.type = "button";
+			b.className = "pf-toolbox-row" + (!isDefault && PF.state === id ? " on" : "") + (isDefault && !PF.state ? " on" : "");
+			b.innerHTML =
+				"<span>" + label + '</span><span class="pf-tick">' +
+				((isDefault && !PF.state) || (!isDefault && PF.state === id) ? "✓" : "") +
+				"</span>";
+			b.addEventListener("click", function () {
+				var p = new URLSearchParams(location.search);
+				if (isDefault) p.delete("state");
+				else p.set("state", id);
+				location.search = p.toString();
+			});
+			return b;
+		}
+
+		var grip = document.createElement("div");
+		grip.className = "pf-toolbox-grip";
+		sheet.appendChild(grip);
+
+		var title = document.createElement("div");
+		title.className = "pf-toolbox-title";
+		title.textContent = "حالات الصفحة — " + PF.page;
+		sheet.appendChild(title);
+		sheet.appendChild(row("الافتراضي", "", true));
+		ids.forEach(function (id) {
+			sheet.appendChild(row(states[id].label || id, id, false));
+		});
+		var note = document.createElement("div");
+		note.className = "pf-toolbox-note";
+		note.textContent = "تجربة فقط — نفس روابط ?state= بتاعة المعرض.";
+		sheet.appendChild(note);
+
+		function setOpen(open) {
+			sheet.classList.toggle("open", open);
+			scrim.classList.toggle("open", open);
+			fab.setAttribute("aria-expanded", String(open));
+		}
+		fab.addEventListener("click", function () { setOpen(!sheet.classList.contains("open")); });
+		scrim.addEventListener("click", function () { setOpen(false); });
+
+		document.body.appendChild(fab);
+		document.body.appendChild(scrim);
+		document.body.appendChild(sheet);
+	})();
 })();
