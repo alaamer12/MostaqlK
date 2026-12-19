@@ -220,7 +220,7 @@
     <div class="pf-bar">
       <a class="pf-back" href="more.html"><i class="fa-solid fa-arrow-right"></i><span>رجوع</span></a>
       <div class="pf-title">ملفي</div>
-      <span style="width: 74px;"></span>
+      <a class="icon-btn" id="pf-edit" href="profile-edit.html" aria-label="تعديل الملف" style="text-decoration:none;"><i class="fa-solid fa-pen"></i></a>
     </div>
     <main class="pf-body" id="pf-body"></main>
 
@@ -370,6 +370,19 @@
     ['harifa', 'حريف', '#7C3AED', '#ffffff', 'ح']
   ];
 
+  /* Saved profile written by profile-edit.html ('mostaqlk-profile'). */
+  var PROF_KEY = 'mostaqlk-profile';
+  var prof = {};
+  try { prof = JSON.parse(ls(PROF_KEY)) || {}; } catch (e) { prof = {}; }
+  var dispName = prof.name || 'مستخدم Mostaqlk';
+  var dispTitle = prof.title || '';
+  var dispBio = prof.bio || '';
+  var dispSkills = Array.isArray(prof.skills) && prof.skills.length ? prof.skills
+    : ['تصميم واجهات', 'Flutter', 'Python', 'أتمتة', 'كتابة محتوى', 'تدقيق حسابات'];
+  var dispAvail = prof.available !== false;
+
+  function escH(s) { return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;'); }
+
   var body = document.getElementById('pf-body');
 
   if (guest) {
@@ -378,9 +391,8 @@
         '<div class="pf-glyph"><i class="fa-regular fa-user"></i></div>' +
         '<h2>ملفك غير مكتمل</h2>' +
         '<p>لم يتم تسجيل ملف شخصي بعد. بياناتك المحلية (المشاريع المقروءة والإعدادات) محفوظة على هذا الجهاز فقط.</p>' +
-        '<button class="btn-primary-brand" style="width: 100%;" onclick="document.getElementById(\'pf-guest-toast\').classList.add(\'show\')">إنشاء ملف أو تسجيل الدخول</button>' +
+        '<a class="btn-primary-brand" style="width: 100%; text-decoration: none; display: inline-flex; align-items: center; justify-content: center;" href="onboarding.html">إنشاء ملف أو تسجيل الدخول</a>' +
         '<button class="btn-ghost" style="width: 100%;" onclick="openAvatarSheet()"><i class="fa-solid fa-camera" style="font-size: 11px; margin-left: 6px;"></i>تخصيص صورة الملف</button>' +
-        '<div class="toast" id="pf-guest-toast" role="status" style="position: static; transform: none; margin-top: 10px;">وضع النموذج الأولي — لا مزامنة سحابية بعد</div>' +
       '</div>' +
       '<div class="settings-group">' +
         '<a class="settings-row clickable" href="more.html"><span>الانتقال إلى الإعدادات</span><i class="fa-solid fa-chevron-left" style="font-size: 11px; color: var(--ink-3);"></i></a>' +
@@ -392,15 +404,18 @@
     '<div class="v4-card pf-hero">' +
       '<span id="pf-avatar-slot" style="display: inline-flex; flex-shrink: 0;">' + avatarHTML() + '</span>' +
       '<div style="min-width: 0;">' +
-        '<div class="pf-name">مستخدم Mostaqlk</div>' +
-        '<div class="pf-handle">@mostaqlk-user · عضو منذ 2025</div>' +
+        '<div class="pf-name">' + escH(dispName) + '</div>' +
+        '<div class="pf-handle">' + (dispTitle ? escH(dispTitle) + ' · ' : '') + '@mostaqlk-user · عضو منذ 2025</div>' +
         '<div class="pf-chips">' +
           '<span class="skill-chip"><i class="fa-solid fa-star" style="font-size: 9px;"></i> 4.8</span>' +
           '<span class="skill-chip">12 إنجازًا</span>' +
-          '<span class="skill-chip" style="background: var(--accent-positive-soft, rgba(46,158,107,.14)); color: var(--accent-positive);">متاح الآن</span>' +
+          (dispAvail ? '<span class="skill-chip" style="background: var(--accent-positive-soft, rgba(46,158,107,.14)); color: var(--accent-positive);">متاح الآن</span>' : '') +
         '</div>' +
       '</div>' +
     '</div>' +
+
+    (dispBio ?
+      '<div class="v4-card" style="padding: 13px 15px; font-size: 12.5px; line-height: 1.9; color: var(--ink-2);">' + escH(dispBio) + '</div>' : '') +
 
     '<div class="pf-stats">' +
       '<div class="pf-stat"><b>98</b><span>مشروع متابَع</span></div>' +
@@ -411,8 +426,8 @@
     '<div>' +
       '<div class="field-label" style="padding: 0 4px;">المهارات</div>' +
       '<div class="settings-group" style="padding: 12px 14px; display: flex; flex-wrap: wrap; gap: 7px;">' +
-        ['تصميم واجهات', 'Flutter', 'Python', 'أتمتة', 'كتابة محتوى', 'تدقيق حسابات'].map(function (s) {
-          return '<span class="skill-chip">' + s + '</span>';
+        dispSkills.map(function (s) {
+          return '<span class="skill-chip">' + escH(s) + '</span>';
         }).join('') +
       '</div>' +
     '</div>' +

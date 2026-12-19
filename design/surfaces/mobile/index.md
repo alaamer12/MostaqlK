@@ -23,6 +23,8 @@
 | **Notifications** | [`pages/notifications.html`](pages/notifications.html) | Pushed inbox from the header bell: notification list, tap-to-read, mark-all-read; `?state=empty` | `canary` reference prototype |
 | **Project Details** | [`pages/project-details.html`](pages/project-details.html) | Pushed screen from project cards (`?source=<platform>&p=<id>`): platform-scoped layouts — mostaql/nafezly/upwork/harifa facts strip, executor card (nafezly only), client block, sticky CTA; bookmark persists via `assets/v4-saved.js` | `canary` reference prototype |
 | **Saved** | [`pages/saved.html`](pages/saved.html) | Pushed "المحفوظات" screen from the More tab: bookmarked projects across all platforms, tap to open details, inline unsave; `?empty=1` | `canary` reference prototype |
+| **Onboarding** | [`pages/onboarding.html`](pages/onboarding.html) | First-run wizard (mobile port of the desktop 6-step flow): skip/dots/back/next, platform + interest picker on step 5, `?step=1..6`, `?done=1` → profile-edit → home | `canary` reference prototype |
+| **Profile Edit** | [`pages/profile-edit.html`](pages/profile-edit.html) | "اعمل ملفك الشخصي" creation/edit form: avatar (shared `mostaqlk-me-*` keys), name, profession, bio, skills, availability → `mostaqlk-profile`; profile.html renders it | `canary` reference prototype |
 
 ## Mobile Layout Rules
 

@@ -1,0 +1,681 @@
+<!DOCTYPE html>
+<!-- onboarding — first-run wizard (mobile port of the desktop 6-step flow).
+     No tab bar, no back-to-app chrome: skip / dots / back / next drive it.
+     URL is the state like the desktop page:
+       ?step=1..6            jump to a step
+       ?platforms=a,b       step-5 platform selection (min 1)
+       ?interests=a,b       step-5 interest chips
+       ?done=1              completed screen -> CTA into the app
+       ?theme / ?source     shared studio params
+     Completing step 6 lands on ?done=1; "إنهاء" routes to profile-edit
+     (profile creation) then home — matching the desktop enter-app handoff. -->
+<html lang="ar" dir="rtl" data-source="mostaql">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#ffffff" />
+  <link rel="icon" href="data:," />
+  <title>Mostaqlk — البدء</title>
+
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Tajawal:wght@400;500;700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css" />
+
+  <script>
+    (function () {
+      try {
+        var q = new URLSearchParams(location.search);
+        var t = q.get('theme');
+        var stored = localStorage.getItem('mostaqlk-theme');
+        var sys = window.matchMedia('(prefers-color-scheme: dark)').matches;
+        var dark = (t === 'dark' || t === 'light') ? t === 'dark' : (stored ? stored === 'dark' : sys);
+        if (dark) document.documentElement.classList.add('dark');
+        var valid = ['mostaql', 'nafezly', 'upwork', 'harifa'];
+        var s = q.get('source');
+        var storedSrc = localStorage.getItem('mostaqlk-source');
+        var src = valid.indexOf(s) !== -1 ? s : (valid.indexOf(storedSrc) !== -1 ? storedSrc : 'mostaql');
+        document.documentElement.setAttribute('data-source', src);
+        var meta = document.querySelector('meta[name="theme-color"]');
+        if (meta) meta.setAttribute('content', dark ? '#1e293b' : '#ffffff');
+      } catch (e) {}
+    })();
+  </script>
+
+  <link rel="stylesheet" href="../assets/device-studio.css" />
+  <link rel="stylesheet" href="../assets/v4.css" />
+
+  <style>
+    .ob-root {
+      flex: 1; min-height: 0;
+      display: flex; flex-direction: column;
+      background: var(--bg-app);
+    }
+    /* top strip: skip on one side, dots centered */
+    .ob-top {
+      flex-shrink: 0;
+      display: flex; align-items: center;
+      padding: 14px 16px 4px;
+      min-height: 52px;
+    }
+    .ob-skip {
+      border: 0; background: transparent;
+      color: var(--ink-3); font-size: 12.5px; font-weight: 800;
+      padding: 8px 4px; cursor: pointer;
+    }
+    .ob-skip:active { color: var(--ink-1); }
+    .ob-dots {
+      flex: 1; display: flex; align-items: center; justify-content: center; gap: 7px;
+    }
+    .ob-dot {
+      width: 6px; height: 6px; border-radius: 999px;
+      background: var(--line); border: 0; padding: 0;
+      transition: width .28s cubic-bezier(.22,.61,.36,1), background-color .25s ease, opacity .2s ease;
+    }
+    .ob-dot.cur {
+      width: 26px; background: var(--brand);
+      box-shadow: 0 0 0 4px color-mix(in srgb, var(--brand) 14%, transparent);
+    }
+    .ob-dot.done { background: color-mix(in srgb, var(--brand) 45%, var(--line)); }
+    .ob-dot:active { opacity: .6; }
+
+    /* step stage */
+    .ob-stage {
+      flex: 1; min-height: 0;
+      display: flex; flex-direction: column;
+      padding: 8px 22px 12px;
+      overflow-y: auto;
+    }
+    .ob-step { display: none; flex-direction: column; gap: 14px; }
+    .ob-step.cur { display: flex; animation: ob-in .28s ease both; }
+    @keyframes ob-in {
+      from { opacity: 0; transform: translateY(10px); }
+      to { opacity: 1; transform: none; }
+    }
+    .ob-stepcount {
+      font-size: 11px; font-weight: 800; color: var(--ink-3);
+      letter-spacing: .4px;
+      display: inline-flex; align-items: center; gap: 8px;
+    }
+    .ob-stepcount::before, .ob-stepcount::after {
+      content: ''; height: 1px; width: 22px; background: var(--line);
+    }
+    .ob-stepcount b { color: var(--brand-ink); font-weight: 800; }
+    .ob-step[data-step="5"] .ob-stepcount { justify-content: center; }
+    .ob-badge {
+      align-self: flex-start;
+      font-size: 11px; font-weight: 800; color: var(--brand-ink);
+      background: var(--brand-soft); border: 1px solid color-mix(in srgb, var(--brand) 22%, transparent);
+      padding: 5px 12px; border-radius: 999px;
+      display: inline-flex; align-items: center; gap: 7px;
+    }
+    .ob-badge::before {
+      content: ''; width: 6px; height: 6px; border-radius: 50%;
+      background: var(--brand);
+      box-shadow: 0 0 0 3px color-mix(in srgb, var(--brand) 18%, transparent);
+    }
+    .ob-title {
+      margin: 0; font-size: 26px; font-weight: 800; color: var(--ink-1);
+      line-height: 1.55;
+    }
+    /* marker-highlight on the accent word — the signature onboarding look */
+    .ob-title .acc {
+      color: var(--brand-ink);
+      background: linear-gradient(transparent 58%, color-mix(in srgb, var(--brand) 24%, transparent) 58%);
+      -webkit-box-decoration-break: clone; box-decoration-break: clone;
+      padding-inline: 3px;
+      border-radius: 4px;
+    }
+    .ob-desc {
+      margin: 0; font-size: 14px; line-height: 2; color: var(--ink-2);
+      max-width: 310px;
+    }
+
+    /* art tile — the real step illustrations from Maui.Shared/Resources/Images/Onboarding,
+       same files the desktop wizard binds via OnboardingStepImage. The choice step
+       intentionally has no artwork (the picker is the illustration). */
+    .ob-art {
+      aspect-ratio: 1 / 1; max-height: 340px; border-radius: 20px; margin-top: 4px;
+      overflow: hidden; position: relative;
+      background: linear-gradient(160deg, var(--surface-2), var(--surface));
+      border: 1px solid var(--line);
+    }
+    .ob-art img {
+      width: 100%; height: 100%; object-fit: cover; display: block;
+    }
+
+    /* step-5 choice groups */
+    .ob-group-label {
+      font-size: 12px; font-weight: 800; color: var(--ink-2);
+      display: flex; align-items: center; justify-content: space-between;
+    }
+    .ob-group-label small { font-weight: 600; color: var(--ink-3); font-size: 10.5px; }
+    .ob-choices { display: flex; flex-direction: column; gap: 8px; }
+    .ob-choice {
+      display: flex; align-items: center; gap: 11px;
+      padding: 11px 13px; border-radius: 14px;
+      background: var(--surface); border: 1.5px solid var(--line);
+      cursor: pointer; transition: border-color .15s ease, background-color .15s ease;
+      font: inherit; text-align: right; width: 100%;
+    }
+    .ob-choice:active { transform: scale(.985); }
+    .ob-choice.on { border-color: var(--brand); background: var(--brand-soft); }
+    .ob-choice .c-tile {
+      width: 34px; height: 34px; border-radius: 10px; flex-shrink: 0;
+      display: flex; align-items: center; justify-content: center;
+      font-size: 14px; font-weight: 800;
+    }
+    .ob-choice .c-name { flex: 1; font-size: 13.5px; font-weight: 800; color: var(--ink-1); }
+    .ob-choice .c-sub { font-size: 10.5px; color: var(--ink-3); font-weight: 600; }
+    .ob-choice .c-check {
+      width: 22px; height: 22px; border-radius: 50%; flex-shrink: 0;
+      border: 1.5px solid var(--line); color: transparent;
+      display: flex; align-items: center; justify-content: center;
+      font-size: 10px; transition: all .15s ease;
+    }
+    .ob-choice.on .c-check { background: var(--brand); border-color: var(--brand); color: var(--brand-on); }
+    .ob-chips { display: flex; flex-wrap: wrap; gap: 8px; }
+    .ob-chip {
+      padding: 8px 14px; border-radius: 999px;
+      border: 1.5px solid var(--line); background: var(--surface);
+      font-size: 12.5px; font-weight: 700; color: var(--ink-2);
+      cursor: pointer; transition: all .15s ease; font-family: inherit;
+    }
+    .ob-chip.on { border-color: var(--brand); background: var(--brand-soft); color: var(--brand-ink); }
+    .ob-note { font-size: 11px; color: var(--ink-3); line-height: 1.7; }
+
+    /* platform picker — summary row opens a sheet (scales to any count) */
+    .ob-pf-row {
+      display: flex; align-items: center; gap: 12px;
+      width: 100%; padding: 13px 14px; border-radius: 16px;
+      background: var(--surface); border: 1.5px solid var(--line);
+      font: inherit; text-align: right; cursor: pointer;
+      transition: border-color .15s ease, transform .1s ease;
+    }
+    .ob-pf-row:active { transform: scale(.985); border-color: var(--brand); }
+    .ob-pf-row .pf-stack { display: flex; }
+    .ob-pf-row .pf-stack img,
+    .ob-pf-row .pf-stack .pf-fb {
+      width: 30px; height: 30px; border-radius: 9px; object-fit: cover;
+      border: 2px solid var(--surface); margin-inline-start: -8px;
+      background: var(--surface-2);
+    }
+    .ob-pf-row .pf-stack img:first-child,
+    .ob-pf-row .pf-stack .pf-fb:first-child { margin-inline-start: 0; }
+    .ob-pf-row .pf-stack .pf-fb {
+      display: flex; align-items: center; justify-content: center;
+      font-size: 12px; font-weight: 900; color: #fff;
+    }
+    .ob-pf-row .pf-txt { flex: 1; min-width: 0; }
+    .ob-pf-row .pf-txt b { display: block; font-size: 13.5px; font-weight: 800; color: var(--ink-1); }
+    .ob-pf-row .pf-txt span { display: block; font-size: 11px; color: var(--ink-3); font-weight: 600; margin-top: 1px; }
+    .ob-pf-row .pf-chev { color: var(--ink-3); font-size: 12px; }
+
+    /* platform sheet items */
+    .ob-pf-item {
+      display: flex; align-items: center; gap: 12px;
+      width: 100%; padding: 11px 12px; border-radius: 13px;
+      border: 0; background: transparent; font: inherit; text-align: right;
+      cursor: pointer; transition: background-color .12s ease;
+    }
+    .ob-pf-item:active { background: var(--surface-2); }
+    .ob-pf-item .p-thumb {
+      width: 46px; height: 46px; border-radius: 13px; flex-shrink: 0;
+      overflow: hidden; position: relative;
+      border: 1px solid var(--line); background: var(--surface-2);
+    }
+    .ob-pf-item .p-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+    .ob-pf-item .p-thumb .p-fb {
+      position: absolute; inset: 0;
+      display: flex; align-items: center; justify-content: center;
+      font-size: 16px; font-weight: 900; color: #fff;
+    }
+    .ob-pf-item .p-txt { flex: 1; min-width: 0; }
+    .ob-pf-item .p-txt b { display: block; font-size: 14px; font-weight: 800; color: var(--ink-1); }
+    .ob-pf-item .p-txt span { display: block; font-size: 10.5px; color: var(--ink-3); font-weight: 600; margin-top: 1px; }
+    .ob-pf-item .p-check {
+      width: 24px; height: 24px; border-radius: 50%; flex-shrink: 0;
+      border: 1.5px solid var(--line); color: transparent;
+      display: flex; align-items: center; justify-content: center;
+      font-size: 10px; transition: all .16s ease;
+    }
+    .ob-pf-item.on .p-check { background: var(--brand); border-color: var(--brand); color: var(--brand-on); }
+    .ob-pf-item.on .p-txt b { color: var(--brand-ink); }
+    .ob-pf-list { display: flex; flex-direction: column; gap: 2px; max-height: 340px; overflow-y: auto; padding: 0 6px; }
+    .ob-pf-list::-webkit-scrollbar { width: 4px; }
+    .ob-pf-list::-webkit-scrollbar-thumb { background: var(--line); border-radius: 999px; }
+    .ob-pf-foot-note { font-size: 11px; color: var(--ink-3); line-height: 1.7; padding: 10px 16px 4px; }
+
+    /* bottom action bar */
+    .ob-foot {
+      flex-shrink: 0;
+      display: flex; gap: 10px; align-items: center;
+      padding: 12px 18px calc(14px + env(safe-area-inset-bottom));
+      background: var(--surface);
+      border-top: 1px solid var(--line);
+    }
+    .ob-back {
+      width: 46px; height: 46px; flex-shrink: 0;
+      border-radius: 14px; border: 1px solid var(--line);
+      background: var(--surface-2); color: var(--ink-1);
+      font-size: 14px; cursor: pointer;
+      display: inline-flex; align-items: center; justify-content: center;
+    }
+    .ob-back:active { transform: scale(.94); }
+    .ob-next {
+      flex: 1; height: 50px; border: 0; border-radius: 16px;
+      background: var(--brand); color: var(--brand-on);
+      font-size: 14.5px; font-weight: 800; font-family: inherit; cursor: pointer;
+      display: inline-flex; align-items: center; justify-content: center; gap: 9px;
+      box-shadow: 0 6px 18px color-mix(in srgb, var(--brand) 32%, transparent);
+      transition: transform .1s ease, opacity .15s ease, box-shadow .15s ease;
+    }
+    .ob-next:active { transform: scale(.97); box-shadow: 0 3px 10px color-mix(in srgb, var(--brand) 30%, transparent); }
+    .ob-next:disabled { opacity: .45; }
+
+    /* done screen */
+    .ob-done {
+      flex: 1; display: none;
+      flex-direction: column; align-items: center; justify-content: center;
+      gap: 14px; padding: 30px 26px; text-align: center;
+    }
+    .ob-done.show { display: flex; }
+    .ob-done .d-ico {
+      width: 88px; height: 88px; border-radius: 50%;
+      background: var(--brand-soft); color: var(--brand-ink);
+      display: flex; align-items: center; justify-content: center;
+      font-size: 34px; border: 3px solid color-mix(in srgb, var(--brand) 30%, transparent);
+    }
+    .ob-done h2 { margin: 0; font-size: 20px; font-weight: 900; color: var(--ink-1); }
+    .ob-done p { margin: 0; font-size: 13px; line-height: 1.9; color: var(--ink-2); max-width: 270px; }
+    .ob-done .d-chips { display: flex; flex-wrap: wrap; gap: 6px; justify-content: center; margin-top: 4px; }
+    .ob-done .d-cta { width: 100%; margin-top: 10px; display: flex; flex-direction: column; gap: 8px; }
+    .ob-done .btn-primary-brand, .ob-done .btn-ghost {
+      width: 100%; height: 46px; border-radius: 14px; font-size: 14px;
+      display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+    }
+  </style>
+</head>
+<body>
+
+<div id="app-root" data-pf-host>
+  <div class="app" id="app-shell" style="height: 100%; display: flex; flex-direction: column;">
+    <div class="ob-root">
+
+      <div class="ob-top">
+        <button class="ob-skip" id="ob-skip">تخطي</button>
+        <div class="ob-dots" id="ob-dots"></div>
+        <span style="width: 44px;"></span>
+      </div>
+
+      <main class="ob-stage" id="ob-stage">
+        <section class="ob-step" data-step="0">
+          <span class="ob-badge">فحص مستمر</span>
+          <h1 class="ob-title">نرصد مشاريع المنصات <span class="acc">لحظة نشرها</span></h1>
+          <p class="ob-desc">يتفحص التطبيق منصّاتك المختارة بشكل دوري من الخلفية، فتصلك المشاريع الجديدة قبل أن يسبقك إليها أحد — دون أي تدخل منك.</p>
+          <div class="ob-art"><img src="../assets/onboarding-step1.png" alt="" /></div>
+        </section>
+
+        <section class="ob-step" data-step="1">
+          <span class="ob-badge">تنبيهات فورية</span>
+          <h1 class="ob-title">تنبيهات <span class="acc">فورية</span> عند وصول الجديد</h1>
+          <p class="ob-desc">عند اكتشاف مشروع يطابق اهتماماتك يصلك إشعار فوري — نظامك، في وقتك، بلا بريد مزعج.</p>
+          <div class="ob-art"><img src="../assets/onboarding-step2.png" alt="" /></div>
+        </section>
+
+        <section class="ob-step" data-step="2">
+          <span class="ob-badge">أرشيف محلي</span>
+          <h1 class="ob-title">أرشيفك <span class="acc">المحلي</span> يبقى معك</h1>
+          <p class="ob-desc">نحفظ تفاصيل المشاريع على جهازك، فتصفح سجلًا كاملًا بلا اتصال — لا يتغير ولا يُحذف من طرف آخر.</p>
+          <div class="ob-art"><img src="../assets/onboarding-step3.png" alt="" /></div>
+        </section>
+
+        <section class="ob-step" data-step="3">
+          <span class="ob-badge">بحث ذكي</span>
+          <h1 class="ob-title">ابحث <span class="acc">بذكاء</span> عن الفرص المناسبة</h1>
+          <p class="ob-desc">تصفّ المشاريع بمحرّك تصفية يبحث في العنوان والوصف والمهارات معًا، لترى الفرص الأقرب لك أولًا.</p>
+          <div class="ob-art"><img src="../assets/onboarding-step4.png" alt="" /></div>
+        </section>
+
+        <section class="ob-step" data-step="4">
+          <span class="ob-badge">المنصات والاهتمامات</span>
+          <h1 class="ob-title">أي المنصات <span class="acc">تراقب؟</span></h1>
+          <p class="ob-desc">شغّل كل منصة تريد رصد مشاريعها، وحدّد مجالات اهتمامك — الفحص والتنبيهات ستعمل على ما يطابقها.</p>
+
+          <button type="button" class="ob-pf-row" id="pf-open" aria-haspopup="dialog">
+            <span class="pf-stack" id="pf-stack"></span>
+            <span class="pf-txt">
+              <b>المنصات</b>
+              <span id="pf-count"></span>
+            </span>
+            <i class="fa-solid fa-chevron-left pf-chev"></i>
+          </button>
+
+          <div class="ob-group-label" style="margin-top: 8px;"><span>مجالات الاهتمام</span><small id="int-count"></small></div>
+          <div class="ob-chips" id="int-list"></div>
+          <p class="ob-note">بدون اختيار اهتمامات تُعرض كل المجالات — يمكنك تغييرها لاحقًا من شاشة البحث.</p>
+        </section>
+
+        <section class="ob-step" data-step="5">
+          <h1 class="ob-title" style="text-align:center;">جاهز؟ <span class="acc">لنبدأ الرصد</span></h1>
+          <p class="ob-desc" style="text-align:center;">كل شيء جاهز. الرصد والتنبيهات تعمل على المنصات والمجالات التي اخترتها.</p>
+          <div class="ob-art"><img src="../assets/onboarding-step5.png" alt="" /></div>
+        </section>
+      </main>
+
+      <div class="ob-done" id="ob-done">
+        <div class="d-ico"><i class="fa-solid fa-check"></i></div>
+        <h2>تم الإعداد بنجاح</h2>
+        <p id="done-lede"></p>
+        <div class="d-chips" id="done-chips"></div>
+        <div class="d-cta">
+          <button class="btn-primary-brand" id="done-primary">إنشاء ملفك الشخصي</button>
+          <button class="btn-ghost" id="done-skip">الانتقال إلى التطبيق</button>
+        </div>
+      </div>
+
+      <!-- Platforms picker sheet — scales to any platform count -->
+      <div class="sheet-overlay" id="pf-sheet" role="dialog" aria-modal="true" aria-labelledby="pf-sheet-title">
+        <div class="sheet-panel">
+          <div class="sheet-handle"></div>
+          <div class="sheet-header">
+            <h2 id="pf-sheet-title"><i class="fa-solid fa-layer-group" style="color: var(--brand-ink); margin-left: 6px; font-size: 13px;"></i>المنصات</h2>
+            <span style="display:flex;align-items:center;gap:8px;">
+              <span id="pf-sheet-count" style="font-size:11px;font-weight:800;color:var(--ink-3);background:var(--surface-2);border:1px solid var(--line);padding:3px 10px;border-radius:999px;"></span>
+              <button class="icon-btn" style="width: 30px; height: 30px;" aria-label="إغلاق" data-pf-close><i class="fa-solid fa-xmark"></i></button>
+            </span>
+          </div>
+          <div class="sheet-body" style="padding: 10px 10px 14px;">
+            <div class="ob-pf-list" id="pf-list"></div>
+            <p class="ob-pf-foot-note">فعّل كل منصة تريد رصد مشاريعها — الفحص والتنبيهات تعمل على المختار فقط. يمكنك تغييرها لاحقًا من الإعدادات.</p>
+          </div>
+          <div class="sheet-footer" style="display:flex;gap:8px;">
+            <button class="btn-ghost" data-pf-close style="flex:1;">تم</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="ob-foot" id="ob-foot">
+        <button class="ob-back" id="ob-back" aria-label="رجوع"><i class="fa-solid fa-arrow-right"></i></button>
+        <button class="ob-next" id="ob-next">التالي<i class="fa-solid fa-arrow-left" style="font-size:11px;"></i></button>
+      </div>
+
+    </div>
+  </div>
+</div>
+
+<script src="../assets/device-studio.js"></script>
+<script src="../assets/states.js"></script>
+<script>
+(function () {
+  var TOTAL = 6;
+
+  var PLATFORMS = [
+    { id: 'mostaql',  name: 'مستقل',  tile: 'م', color: '#2386C8', on: '#ffffff', domain: 'mostaql.com', img: '../assets/banner-mostaql.png' },
+    { id: 'nafezly',  name: 'نفذلي',  tile: 'ن', color: '#FFA200', on: '#3a2a00', domain: 'nafezly.com', img: '../assets/banner-nafezly.png' },
+    { id: 'upwork',   name: 'أب ورك', tile: 'U', color: '#14A800', on: '#ffffff', domain: 'upwork.com' },
+    { id: 'harifa',   name: 'الحريفة', tile: 'ح', color: '#7C3AED', on: '#ffffff', domain: 'harifa.com' }
+  ];
+  var INTERESTS = [
+    { key: 'development', name: 'برمجة' },
+    { key: 'design', name: 'تصميم' },
+    { key: 'writing', name: 'كتابة وترجمة' },
+    { key: 'business', name: 'أعمال واستشارات' },
+    { key: 'marketing', name: 'تسويق' },
+    { key: 'training', name: 'تدريب' }
+  ];
+
+  /* ---------- state from URL (same contract as the desktop page) ---------- */
+  var q = new URLSearchParams(location.search);
+  var n = parseInt(q.get('step') || '', 10);
+  var step = (n >= 1 && n <= TOTAL) ? n - 1 : 0;
+  var rawP = (q.get('platforms') || '').split(',').filter(Boolean);
+  var platforms = rawP.length ? PLATFORMS.filter(function (p) { return rawP.indexOf(p.id) !== -1; }).map(function (p) { return p.id; }) : PLATFORMS.map(function (p) { return p.id; });
+  var rawI = (q.get('interests') || '').split(',').filter(Boolean);
+  var interests = INTERESTS.filter(function (i) { return rawI.indexOf(i.key) !== -1; }).map(function (i) { return i.key; });
+  var done = q.get('done') === '1';
+
+  var els = {
+    stage: document.getElementById('ob-stage'),
+    done: document.getElementById('ob-done'),
+    foot: document.getElementById('ob-foot'),
+    top: document.querySelector('.ob-top'),
+    dots: document.getElementById('ob-dots'),
+    skip: document.getElementById('ob-skip'),
+    back: document.getElementById('ob-back'),
+    next: document.getElementById('ob-next'),
+    pfList: document.getElementById('pf-list'),
+    pfCount: document.getElementById('pf-count'),
+    pfStack: document.getElementById('pf-stack'),
+    pfOpen: document.getElementById('pf-open'),
+    pfSheet: document.getElementById('pf-sheet'),
+    pfSheetCount: document.getElementById('pf-sheet-count'),
+    intList: document.getElementById('int-list'),
+    intCount: document.getElementById('int-count'),
+    doneLede: document.getElementById('done-lede'),
+    doneChips: document.getElementById('done-chips'),
+    donePrimary: document.getElementById('done-primary'),
+    doneSkip: document.getElementById('done-skip')
+  };
+
+  function carry() {
+    var keep = [];
+    ['theme', 'source', 'me', 'score'].forEach(function (k) {
+      var v = q.get(k);
+      if (v) keep.push(k + '=' + encodeURIComponent(v));
+    });
+    return keep.length ? '&' + keep.join('&') : '';
+  }
+  function go(href) {
+    if (window.parent !== window) {
+      var qi = href.indexOf('?');
+      window.parent.postMessage({ type: 'NAVIGATE', page: href.slice(0, qi === -1 ? undefined : qi).replace(/^.*\//, '').replace(/\.html$/, ''), query: qi === -1 ? '' : href.slice(qi + 1) }, '*');
+      return;
+    }
+    location.href = href;
+  }
+
+  /* ---------- dots ---------- */
+  els.dots.innerHTML = Array.from({ length: TOTAL }, function (_, i) {
+    return '<button class="ob-dot' + (i === step ? ' cur' : '') + '" data-dot="' + i + '" aria-label="خطوة ' + (i + 1) + '"></button>';
+  }).join('');
+  els.dots.addEventListener('click', function (e) {
+    var d = e.target.closest('[data-dot]');
+    if (d) goTo(parseInt(d.getAttribute('data-dot'), 10));
+  });
+
+  /* ---------- step-5 choices ---------- */
+  function renderPfSheet() {
+    els.pfList.innerHTML = PLATFORMS.map(function (p) {
+      var on = platforms.indexOf(p.id) !== -1;
+      return '<button type="button" class="ob-pf-item' + (on ? ' on' : '') + '" data-pf="' + p.id + '">' +
+        '<span class="p-thumb">' + (p.img
+          ? '<img src="' + p.img + '" alt="" loading="lazy" />'
+          : '<span class="p-fb" style="background:' + p.color + ';color:' + p.on + ';">' + p.tile + '</span>') + '</span>' +
+        '<span class="p-txt"><b>' + p.name + '</b>' +
+        '<span><bdi>' + p.domain + '</bdi> · ' + (on ? 'قيد المراقبة' : 'غير مرقّبة') + '</span></span>' +
+        '<span class="switch" aria-checked="' + on + '" style="pointer-events:none;"></span>' +
+      '</button>';
+    }).join('');
+  }
+
+  function renderPfStack() {
+    var sel = PLATFORMS.filter(function (p) { return platforms.indexOf(p.id) !== -1; }).slice(0, 3);
+    els.pfStack.innerHTML = sel.map(function (p) {
+      return p.img
+        ? '<img src="' + p.img + '" alt="" loading="lazy" />'
+        : '<span class="pf-fb" style="background:' + p.color + ';color:' + p.on + ';">' + p.tile + '</span>';
+    }).join('');
+  }
+
+  /* sheet plumbing — open/close + drag-to-dismiss (same contract as v4 sheets) */
+  var pfDrag = null;
+  function openPfSheet() {
+    renderPfSheet();
+    els.pfSheet.classList.add('open');
+    if (navigator.vibrate) navigator.vibrate(8);
+  }
+  function closePfSheet() { els.pfSheet.classList.remove('open'); pfDrag = null; }
+  els.pfOpen.addEventListener('click', openPfSheet);
+  els.pfSheet.addEventListener('click', function (e) {
+    if (e.target.closest('[data-pf-close]') || e.target === els.pfSheet) closePfSheet();
+  });
+  document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && els.pfSheet.classList.contains('open')) closePfSheet(); });
+  els.pfSheet.querySelector('.sheet-handle').addEventListener('pointerdown', function (e) {
+    var panel = els.pfSheet.querySelector('.sheet-panel');
+    pfDrag = { sy: e.clientY, panel: panel, moved: false };
+    panel.classList.add('is-dragging');
+    e.preventDefault();
+  });
+  els.pfSheet.querySelector('.sheet-header').addEventListener('pointerdown', function (e) {
+    if (e.target.closest('button')) return;
+    var panel = els.pfSheet.querySelector('.sheet-panel');
+    pfDrag = { sy: e.clientY, panel: panel, moved: false };
+    panel.classList.add('is-dragging');
+    e.preventDefault();
+  });
+  document.addEventListener('pointermove', function (e) {
+    if (!pfDrag) return;
+    var dy = e.clientY - pfDrag.sy;
+    if (Math.abs(dy) > 4) pfDrag.moved = true;
+    var ty = dy > 0 ? dy * 0.4 : dy * 0.3;
+    pfDrag.panel.style.transform = 'translateY(' + ty + 'px)';
+  });
+  document.addEventListener('pointerup', function () {
+    if (!pfDrag) return;
+    var panel = pfDrag.panel;
+    panel.classList.remove('is-dragging');
+    var ty = parseFloat((panel.style.transform.match(/translateY\(([-\d.]+)px\)/) || [0, 0])[1]) || 0;
+    panel.style.transform = '';
+    if (ty > 70) closePfSheet();
+    pfDrag = null;
+  });
+
+  els.pfList.addEventListener('click', function (e) {
+    var b = e.target.closest('[data-pf]');
+    if (!b) return;
+    var id = b.getAttribute('data-pf');
+    var i = platforms.indexOf(id);
+    if (i === -1) platforms.push(id); else platforms.splice(i, 1);
+    if (!platforms.length) { platforms.push(id); toast('يجب إبقاء منصة واحدة مفعّلة على الأقل'); return; }
+    renderPfSheet();
+    renderPfStack();
+    syncCounts();
+    if (navigator.vibrate) navigator.vibrate(10);
+  });
+
+  els.intList.innerHTML = INTERESTS.map(function (it) {
+    return '<button type="button" class="ob-chip' + (interests.indexOf(it.key) !== -1 ? ' on' : '') + '" data-int="' + it.key + '">' + it.name + '</button>';
+  }).join('');
+  els.intList.addEventListener('click', function (e) {
+    var b = e.target.closest('[data-int]');
+    if (!b) return;
+    var k = b.getAttribute('data-int');
+    var i = interests.indexOf(k);
+    if (i === -1) interests.push(k); else interests.splice(i, 1);
+    b.classList.toggle('on', i === -1);
+    syncCounts();
+    if (navigator.vibrate) navigator.vibrate(10);
+  });
+
+  function toast(msg) {
+    var t = document.getElementById('ob-toast');
+    if (!t) {
+      t = document.createElement('div');
+      t.id = 'ob-toast'; t.className = 'toast';
+      t.setAttribute('role', 'status');
+      document.getElementById('app-shell').appendChild(t);
+    }
+    t.textContent = msg;
+    t.classList.add('show');
+    clearTimeout(t._h);
+    t._h = setTimeout(function () { t.classList.remove('show'); }, 1800);
+  }
+
+  function syncCounts() {
+    els.pfCount.textContent = platforms.length + ' من ' + PLATFORMS.length + ' مفعّلة — اضغط للتغيير';
+    if (els.pfSheetCount) els.pfSheetCount.textContent = platforms.length + ' مفعّلة';
+    renderPfStack();
+    els.intCount.textContent = interests.length ? interests.length + ' مجالات' : 'كل المجالات';
+    els.next.disabled = !platforms.length;
+  }
+
+  /* ---------- render ---------- */
+  function render() {
+    var isDone = done;
+    els.stage.style.display = isDone ? 'none' : '';
+    els.done.classList.toggle('show', isDone);
+    els.foot.style.display = isDone ? 'none' : '';
+    els.top.style.display = isDone ? 'none' : '';
+
+    if (!isDone) {
+      els.stage.querySelectorAll('.ob-step').forEach(function (s) {
+        s.classList.toggle('cur', parseInt(s.getAttribute('data-step'), 10) === step);
+      });
+      els.dots.querySelectorAll('.ob-dot').forEach(function (d, i) {
+        d.classList.toggle('cur', i === step);
+        d.classList.toggle('done', i < step);
+      });
+      els.back.style.visibility = step === 0 ? 'hidden' : 'visible';
+      els.next.innerHTML = step === TOTAL - 1
+        ? 'ابدأ<i class="fa-solid fa-arrow-left" style="font-size:11px;"></i>'
+        : 'التالي<i class="fa-solid fa-arrow-left" style="font-size:11px;"></i>';
+      syncCounts();
+    } else {
+      var names = platforms.map(function (id) { var p = PLATFORMS.filter(function (x) { return x.id === id; })[0]; return p ? p.name : id; });
+      els.doneLede.textContent = 'سيبدأ الرصد والتنبيهات على ' + names.join('، ') +
+        (interests.length ? ' في مجالات: ' + interests.map(function (k) { var it = INTERESTS.filter(function (x) { return x.key === k; })[0]; return it ? it.name : k; }).join('، ') : ' في كل المجالات');
+      els.doneChips.innerHTML = names.map(function (nm) { return '<span class="skill-chip">' + nm + '</span>'; }).join('');
+    }
+  }
+
+  function urlFor(s, isDone) {
+    var p = new URLSearchParams();
+    if (isDone) p.set('done', '1'); else p.set('step', String(s + 1));
+    if (platforms.length !== PLATFORMS.length) p.set('platforms', platforms.join(','));
+    if (interests.length) p.set('interests', interests.join(','));
+    ['theme', 'source', 'me', 'score'].forEach(function (k) { var v = q.get(k); if (v) p.set(k, v); });
+    var qs = p.toString();
+    return 'onboarding.html' + (qs ? '?' + qs : '');
+  }
+
+  function goTo(target) {
+    if (target < 0 || target >= TOTAL) return;
+    step = target;
+    history.replaceState(null, '', urlFor(step, false));
+    render();
+  }
+  function complete() {
+    done = true;
+    history.replaceState(null, '', urlFor(0, true));
+    render();
+    if (navigator.vibrate) navigator.vibrate(15);
+  }
+
+  els.next.addEventListener('click', function () {
+    if (step === TOTAL - 1) complete();
+    else goTo(step + 1);
+    if (navigator.vibrate) navigator.vibrate(10);
+  });
+  els.back.addEventListener('click', function () { goTo(step - 1); });
+  els.skip.addEventListener('click', function () {
+    platforms = PLATFORMS.map(function (p) { return p.id; });
+    interests = [];
+    complete();
+  });
+  els.donePrimary.addEventListener('click', function () { go('profile-edit.html' + carry().replace(/^&/, '?')); });
+  els.doneSkip.addEventListener('click', function () { go('home.html' + carry().replace(/^&/, '?')); });
+
+  /* step counter kicker — "الخطوة N من 6" injected atop every step */
+  els.stage.querySelectorAll('.ob-step').forEach(function (s, i) {
+    var c = document.createElement('div');
+    c.className = 'ob-stepcount';
+    c.innerHTML = 'الخطوة <b>' + (i + 1) + '</b> من ' + TOTAL;
+    s.insertBefore(c, s.firstChild);
+  });
+
+  render();
+})();
+</script>
+</body>
+</html>

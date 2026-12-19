@@ -68,6 +68,8 @@
 		},
 		"project-details": { states: {} },
 		"info": { states: {} },
+		"onboarding": { states: {} },
+		"profile-edit": { states: {} },
 	};
 	/* ================== end registry — per project ================== */
 
