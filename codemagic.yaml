@@ -18,6 +18,7 @@ workflows:
         - $CM_BUILD_DIR/dotnet
         - $HOME/.nuget/packages
         - $HOME/.gradle/caches
+        - $HOME/android-sdk
     environment:
       java: 17
       vars:
@@ -44,18 +45,30 @@ workflows:
 
       - name: Install Android SDK dependencies
         script: |
-          # Codemagic's image lacks the android-36 platform (XA5207).
-          # -t:InstallAndroidDependencies is unusable here: it tries to provision
-          # a JDK into root-owned /Library/Java. Install the SDK packages directly.
-          SDKMANAGER=$(find /usr/local/share/android-sdk "$HOME/Library/Android" -name sdkmanager -type f 2>/dev/null | head -n 1)
-          if [ -z "$SDKMANAGER" ]; then echo "sdkmanager not found" >&2; exit 1; fi
-          yes | "$SDKMANAGER" --licenses > /dev/null
-          "$SDKMANAGER" "platforms;android-36" "build-tools;36.0.0" "platform-tools"
+          # Codemagic's image lacks the android-36 platform (XA5207), its bundled
+          # sdkmanager crashes on the provisioned JDK (missing JAXB), and
+          # -t:InstallAndroidDependencies needs root for /Library/Java. So we keep
+          # a self-contained SDK at $HOME/android-sdk (cache_paths-covered) with
+          # current cmdline-tools, and point dotnet at it via AndroidSdkDirectory.
+          ANDROID_SDK=$HOME/android-sdk
+          if [ ! -f "$ANDROID_SDK/platforms/android-36/android.jar" ]; then
+            if [ ! -x "$ANDROID_SDK/cmdline-tools/latest/bin/sdkmanager" ]; then
+              curl -sSL -o "$CM_BUILD_DIR/cmdtools.zip" \
+                https://dl.google.com/android/repository/commandlinetools-mac-13114758_latest.zip
+              mkdir -p "$ANDROID_SDK/cmdline-tools"
+              unzip -q "$CM_BUILD_DIR/cmdtools.zip" -d "$ANDROID_SDK/cmdline-tools"
+              mv "$ANDROID_SDK/cmdline-tools/cmdline-tools" "$ANDROID_SDK/cmdline-tools/latest"
+            fi
+            SDKMANAGER=$ANDROID_SDK/cmdline-tools/latest/bin/sdkmanager
+            yes | "$SDKMANAGER" --licenses > /dev/null
+            "$SDKMANAGER" "platforms;android-36" "build-tools;36.0.0" "platform-tools"
+          fi
 
       - name: Build Android (Debug, canary)
         script: |
           $DOTNET build apps/mobile/MostaqlK.Mobile.csproj \
-            -f net10.0-android -c Debug -p:Channel=canary
+            -f net10.0-android -c Debug -p:Channel=canary \
+            -p:AndroidSdkDirectory=$HOME/android-sdk
 
     artifacts:
       - apps/mobile/bin/Debug/net10.0-android/**/com.mostaqlk.canary-Signed.apk
@@ -70,6 +83,7 @@ workflows:
         - $CM_BUILD_DIR/dotnet
         - $HOME/.nuget/packages
         - $HOME/.gradle/caches
+        - $HOME/android-sdk
     environment:
       java: 17
       android_signing:
@@ -98,13 +112,24 @@ workflows:
 
       - name: Install Android SDK dependencies
         script: |
-          # Codemagic's image lacks the android-36 platform (XA5207).
-          # -t:InstallAndroidDependencies is unusable here: it tries to provision
-          # a JDK into root-owned /Library/Java. Install the SDK packages directly.
-          SDKMANAGER=$(find /usr/local/share/android-sdk "$HOME/Library/Android" -name sdkmanager -type f 2>/dev/null | head -n 1)
-          if [ -z "$SDKMANAGER" ]; then echo "sdkmanager not found" >&2; exit 1; fi
-          yes | "$SDKMANAGER" --licenses > /dev/null
-          "$SDKMANAGER" "platforms;android-36" "build-tools;36.0.0" "platform-tools"
+          # Codemagic's image lacks the android-36 platform (XA5207), its bundled
+          # sdkmanager crashes on the provisioned JDK (missing JAXB), and
+          # -t:InstallAndroidDependencies needs root for /Library/Java. So we keep
+          # a self-contained SDK at $HOME/android-sdk (cache_paths-covered) with
+          # current cmdline-tools, and point dotnet at it via AndroidSdkDirectory.
+          ANDROID_SDK=$HOME/android-sdk
+          if [ ! -f "$ANDROID_SDK/platforms/android-36/android.jar" ]; then
+            if [ ! -x "$ANDROID_SDK/cmdline-tools/latest/bin/sdkmanager" ]; then
+              curl -sSL -o "$CM_BUILD_DIR/cmdtools.zip" \
+                https://dl.google.com/android/repository/commandlinetools-mac-13114758_latest.zip
+              mkdir -p "$ANDROID_SDK/cmdline-tools"
+              unzip -q "$CM_BUILD_DIR/cmdtools.zip" -d "$ANDROID_SDK/cmdline-tools"
+              mv "$ANDROID_SDK/cmdline-tools/cmdline-tools" "$ANDROID_SDK/cmdline-tools/latest"
+            fi
+            SDKMANAGER=$ANDROID_SDK/cmdline-tools/latest/bin/sdkmanager
+            yes | "$SDKMANAGER" --licenses > /dev/null
+            "$SDKMANAGER" "platforms;android-36" "build-tools;36.0.0" "platform-tools"
+          fi
 
       - name: Publish Android (Release, canary, signed AAB)
         script: |
@@ -112,6 +137,7 @@ workflows:
           $DOTNET publish apps/mobile/MostaqlK.Mobile.csproj \
             -f net10.0-android -c Release \
             -p:Channel=canary \
+            -p:AndroidSdkDirectory=$HOME/android-sdk \
             -p:AndroidKeyStore=True \
             -p:AndroidSigningKeyStore=$CM_KEYSTORE_PATH \
             -p:AndroidSigningKeyAlias=$CM_KEY_ALIAS \
