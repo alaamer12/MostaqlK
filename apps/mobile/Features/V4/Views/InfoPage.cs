@@ -39,7 +39,15 @@ public sealed class InfoPage : ContentPage
         };
         Grid.SetRow(scroll, 1);
 
-        ShowAbout();
+        // --parity-state=about|terms|privacy selects the mockup's ?doc= variant.
+        if (MobileStartupNavigation.ParityState is "terms" or "privacy")
+        {
+            ShowDoc(MobileStartupNavigation.ParityState);
+        }
+        else
+        {
+            ShowAbout();
+        }
     }
 
     private void ShowAbout()

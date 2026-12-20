@@ -8,9 +8,11 @@
        xmlns:settingsViews="clr-namespace:MostaqlK.Features.Settings.Views"
        xmlns:homeViews="clr-namespace:MostaqlK.Features.Home.Views"
        xmlns:moreViews="clr-namespace:MostaqlK.Features.More.Views"
+       xmlns:v4Views="clr-namespace:MostaqlK.Features.V4Screens"
        Title=""
        FlowDirection="RightToLeft"
        FlyoutBehavior="Disabled"
+       Shell.NavBarIsVisible="False"
        Shell.TabBarIsVisible="False"
        Shell.TabBarBackgroundColor="{DynamicResource Surface}"
        Shell.TabBarForegroundColor="{DynamicResource Brand}"
@@ -26,7 +28,7 @@
 		              Shell.TabBarIsVisible="False" />
 
 		<ShellContent Title="المشاريع"
-		              ContentTemplate="{DataTemplate projectViews:MainWindowPage}"
+		              ContentTemplate="{DataTemplate v4Views:ProjectsPage}"
 		              Icon="icon_list_check.png"
 		              Route="MainWindowPage"
 		              Shell.TabBarIsVisible="False" />

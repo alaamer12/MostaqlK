@@ -2,6 +2,7 @@
 using Android.Content;
 using Android.Content.PM;
 using Android.OS;
+using Android.Views;
 using MostaqlK.Services;
 using MostaqlK.Types.Primitives;
 
@@ -20,6 +21,14 @@ public class MainActivity : MauiAppCompatActivity
         base.OnCreate(savedInstanceState);
         MobileLaunchArgs.Capture(Intent);
 
+        // Parity harness: the mockups render without system bars, so parity launches hide
+        // them entirely — the app content then occupies the same 360x735 dp frame the
+        // baselines were captured in. Normal launches are untouched.
+        if (MobileLaunchArgs.Args.Count > 0)
+        {
+            HideSystemBarsForParity();
+        }
+
         // Cold start from a notification tap: the launch intent carries the activation args.
         DispatchNotificationArgs(Intent);
     }
@@ -31,6 +40,34 @@ public class MainActivity : MauiAppCompatActivity
         Intent = intent;
         DispatchNotificationArgs(intent);
         MobileLaunchArgs.HandleWarmStart(intent);
+    }
+
+    private void HideSystemBarsForParity()
+    {
+        if (Build.VERSION.SdkInt < BuildVersionCodes.R || Window is null)
+        {
+            return;
+        }
+
+        Window.SetDecorFitsSystemWindows(false);
+        var controller = Window.InsetsController;
+        if (controller is not null)
+        {
+            controller.Hide(WindowInsets.Type.StatusBars() | WindowInsets.Type.NavigationBars());
+            controller.SystemBarsBehavior = (int)WindowInsetsControllerBehavior.ShowTransientBarsBySwipe;
+        }
+
+        // MAUI/Shell still applies the reported system-window insets as top padding even
+        // with the bars hidden; consume every inset so parity content starts at (0,0),
+        // matching the mockups' chrome-free 360x735 frame.
+        AndroidX.Core.View.ViewCompat.SetOnApplyWindowInsetsListener(
+            Window.DecorView, new ConsumeAllWindowInsets());
+    }
+
+    private sealed class ConsumeAllWindowInsets : Java.Lang.Object, AndroidX.Core.View.IOnApplyWindowInsetsListener
+    {
+        public AndroidX.Core.View.WindowInsetsCompat? OnApplyWindowInsets(Android.Views.View? v, AndroidX.Core.View.WindowInsetsCompat? insets)
+            => AndroidX.Core.View.WindowInsetsCompat.Consumed;
     }
 
     private static void DispatchNotificationArgs(Intent? intent)

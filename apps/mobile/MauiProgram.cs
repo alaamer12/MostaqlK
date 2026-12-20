@@ -345,6 +345,7 @@ public static class MauiProgram
         builder.Services.AddTransient<MainWindowPage>();
         builder.Services.AddTransient<AboutPage>();
         builder.Services.AddTransient<ProjectDetailsPage>();
+        builder.Services.AddTransient<ProjectsPage>();
         builder.Services.AddTransient<WelcomePage>();
 
         // Features: V4 design-parity chrome + screens

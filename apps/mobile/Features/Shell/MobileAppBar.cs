@@ -25,6 +25,7 @@ public sealed class MobileAppBar : ContentView
     private readonly Border _avatarBorder;
     private readonly Label _avatarText;
     private readonly FaIcon _avatarGlyph;
+    private readonly Image _avatarImage;
     private readonly Border _pill;
     private readonly Label _pillName;
     private readonly BoxView _pillLiveDot;
@@ -54,6 +55,14 @@ public sealed class MobileAppBar : ContentView
             HorizontalOptions = LayoutOptions.Center,
             VerticalOptions = LayoutOptions.Center,
         };
+        _avatarImage = new Image
+        {
+            Source = "v4_me_avatar.png",
+            Aspect = Aspect.AspectFit,
+            IsVisible = false,
+            HorizontalOptions = LayoutOptions.Fill,
+            VerticalOptions = LayoutOptions.Fill,
+        };
         var avatarDot = new BoxView
         {
             WidthRequest = 10,
@@ -73,7 +82,7 @@ public sealed class MobileAppBar : ContentView
             Padding = 0,
             Content = new Grid
             {
-                Children = { _avatarText, _avatarGlyph, avatarDot },
+                Children = { _avatarText, _avatarGlyph, _avatarImage, avatarDot },
             },
         };
         var avatarTap = new TapGestureRecognizer();
@@ -286,17 +295,18 @@ public sealed class MobileAppBar : ContentView
                 _avatarText.Text = _state.AvatarInitials;
                 _avatarText.IsVisible = true;
                 _avatarGlyph.IsVisible = false;
+                _avatarImage.IsVisible = false;
                 break;
             case "none":
                 _avatarText.IsVisible = false;
                 _avatarGlyph.IsVisible = true;
                 _avatarGlyph.TextColor = ThemeTokens.TextMuted;
+                _avatarImage.IsVisible = false;
                 break;
             default:
                 _avatarText.IsVisible = false;
-                _avatarGlyph.IsVisible = true;
-                _avatarGlyph.Icon = FaGlyph.CircleUser;
-                _avatarGlyph.TextColor = BrandPalette.BrandInk;
+                _avatarGlyph.IsVisible = false;
+                _avatarImage.IsVisible = true;
                 break;
         }
 
