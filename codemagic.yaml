@@ -36,13 +36,13 @@ workflows:
 
       - name: Install Android SDK dependencies
         script: |
-          # Codemagic's image lacks the android-36 platform the project targets
-          # (XA5207). InstallAndroidDependencies pulls the missing SDK packages.
-          SDKMANAGER=/usr/local/share/android-sdk/cmdline-tools/latest/bin/sdkmanager
-          if [ -x "$SDKMANAGER" ]; then yes | "$SDKMANAGER" --licenses > /dev/null 2>&1 || true; fi
-          $DOTNET build apps/mobile/MostaqlK.Mobile.csproj \
-            -t:InstallAndroidDependencies -f net10.0-android \
-            -p:AndroidSdkDirectory=/usr/local/share/android-sdk
+          # Codemagic's image lacks the android-36 platform (XA5207).
+          # -t:InstallAndroidDependencies is unusable here: it tries to provision
+          # a JDK into root-owned /Library/Java. Install the SDK packages directly.
+          SDKMANAGER=$(find /usr/local/share/android-sdk "$HOME/Library/Android" -name sdkmanager -type f 2>/dev/null | head -n 1)
+          if [ -z "$SDKMANAGER" ]; then echo "sdkmanager not found" >&2; exit 1; fi
+          yes | "$SDKMANAGER" --licenses > /dev/null
+          "$SDKMANAGER" "platforms;android-36" "build-tools;36.0.0" "platform-tools"
 
       - name: Build Android (Debug, canary)
         script: |
@@ -82,13 +82,13 @@ workflows:
 
       - name: Install Android SDK dependencies
         script: |
-          # Codemagic's image lacks the android-36 platform the project targets
-          # (XA5207). InstallAndroidDependencies pulls the missing SDK packages.
-          SDKMANAGER=/usr/local/share/android-sdk/cmdline-tools/latest/bin/sdkmanager
-          if [ -x "$SDKMANAGER" ]; then yes | "$SDKMANAGER" --licenses > /dev/null 2>&1 || true; fi
-          $DOTNET build apps/mobile/MostaqlK.Mobile.csproj \
-            -t:InstallAndroidDependencies -f net10.0-android \
-            -p:AndroidSdkDirectory=/usr/local/share/android-sdk
+          # Codemagic's image lacks the android-36 platform (XA5207).
+          # -t:InstallAndroidDependencies is unusable here: it tries to provision
+          # a JDK into root-owned /Library/Java. Install the SDK packages directly.
+          SDKMANAGER=$(find /usr/local/share/android-sdk "$HOME/Library/Android" -name sdkmanager -type f 2>/dev/null | head -n 1)
+          if [ -z "$SDKMANAGER" ]; then echo "sdkmanager not found" >&2; exit 1; fi
+          yes | "$SDKMANAGER" --licenses > /dev/null
+          "$SDKMANAGER" "platforms;android-36" "build-tools;36.0.0" "platform-tools"
 
       - name: Publish Android (Release, canary, signed AAB)
         script: |
