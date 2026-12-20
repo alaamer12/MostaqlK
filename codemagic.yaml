@@ -27,10 +27,11 @@ workflows:
 
       - name: Install MAUI workloads
         script: |
-          # net10.0-ios is in TargetFrameworks, so restore demands the ios workload
-          # even for an android-only build (NETSDK1147). macOS instance required.
-          $DOTNET workload install maui-android
-          $DOTNET workload install maui-ios
+          # Restore evaluates every TargetFramework across the graph
+          # (mobile: android+ios; Maui.Shared adds maccatalyst) and fails with
+          # NETSDK1147 without each workload. The full `maui` workload covers all;
+          # macOS instance required (iOS/maccatalyst cannot install on Linux).
+          $DOTNET workload install maui
           $DOTNET workload install android
 
       - name: Build Android (Debug, canary)
@@ -62,10 +63,11 @@ workflows:
 
       - name: Install MAUI workloads
         script: |
-          # net10.0-ios is in TargetFrameworks, so restore demands the ios workload
-          # even for an android-only build (NETSDK1147). macOS instance required.
-          $DOTNET workload install maui-android
-          $DOTNET workload install maui-ios
+          # Restore evaluates every TargetFramework across the graph
+          # (mobile: android+ios; Maui.Shared adds maccatalyst) and fails with
+          # NETSDK1147 without each workload. The full `maui` workload covers all;
+          # macOS instance required (iOS/maccatalyst cannot install on Linux).
+          $DOTNET workload install maui
           $DOTNET workload install android
 
       - name: Publish Android (Release, canary, signed AAB)
