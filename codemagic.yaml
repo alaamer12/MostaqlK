@@ -1,0 +1,80 @@
+# Codemagic CI for MostaqlK — .NET 10 MAUI mobile app (apps/mobile).
+# Follows https://docs.codemagic.io/yaml-quick-start/building-a-dotnet-maui-app/
+#
+# Prerequisites in the Codemagic UI (Team settings -> codemagic.yaml settings):
+#   * Android keystore uploaded under Code signing identities with reference name
+#     `mostaqlk-android` (required only by the `android-release` workflow).
+#
+# Channel: both workflows build `-p:Channel=canary` -> ApplicationId
+# `com.mostaqlk.canary`, so they install side by side with stable builds.
+
+workflows:
+  android-debug:
+    name: Android Debug APK (canary)
+    instance_type: mac_mini_m2
+    max_build_duration: 120
+    environment:
+      java: 17
+      vars:
+        DOTNET_PATH: $CM_BUILD_DIR/dotnet
+        DOTNET: $CM_BUILD_DIR/dotnet/dotnet
+    scripts:
+      - name: Install .NET SDK
+        script: |
+          wget https://dot.net/v1/dotnet-install.sh
+          chmod +x dotnet-install.sh
+          ./dotnet-install.sh --channel 10.0 --install-dir $DOTNET_PATH
+
+      - name: Install MAUI workloads
+        script: |
+          $DOTNET workload install maui-android
+          $DOTNET workload install android
+
+      - name: Build Android (Debug, canary)
+        script: |
+          $DOTNET build apps/mobile/MostaqlK.Mobile.csproj \
+            -f net10.0-android -c Debug -p:Channel=canary
+
+    artifacts:
+      - apps/mobile/bin/Debug/net10.0-android/**/com.mostaqlk.canary-Signed.apk
+      - apps/mobile/bin/Debug/net10.0-android/**/*.apk
+
+  android-release:
+    name: Android Release AAB (canary, signed)
+    instance_type: mac_mini_m2
+    max_build_duration: 120
+    environment:
+      java: 17
+      android_signing:
+        - mostaqlk-android
+      vars:
+        DOTNET_PATH: $CM_BUILD_DIR/dotnet
+        DOTNET: $CM_BUILD_DIR/dotnet/dotnet
+    scripts:
+      - name: Install .NET SDK
+        script: |
+          wget https://dot.net/v1/dotnet-install.sh
+          chmod +x dotnet-install.sh
+          ./dotnet-install.sh --channel 10.0 --install-dir $DOTNET_PATH
+
+      - name: Install MAUI workloads
+        script: |
+          $DOTNET workload install maui-android
+          $DOTNET workload install android
+
+      - name: Publish Android (Release, canary, signed AAB)
+        script: |
+          mkdir -p artifacts
+          $DOTNET publish apps/mobile/MostaqlK.Mobile.csproj \
+            -f net10.0-android -c Release \
+            -p:Channel=canary \
+            -p:AndroidKeyStore=True \
+            -p:AndroidSigningKeyStore=$CM_KEYSTORE_PATH \
+            -p:AndroidSigningKeyAlias=$CM_KEY_ALIAS \
+            -p:AndroidSigningKeyPass=$CM_KEY_PASSWORD \
+            -p:AndroidSigningStorePass=$CM_KEYSTORE_PASSWORD \
+            -p:AndroidPackageFormat=aab \
+            -o artifacts
+
+    artifacts:
+      - artifacts/*.aab
