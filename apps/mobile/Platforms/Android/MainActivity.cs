@@ -12,7 +12,13 @@ public class MainActivity : MauiAppCompatActivity
 {
     protected override void OnCreate(Bundle? savedInstanceState)
     {
+        // Parity-harness extras must be captured BEFORE base.OnCreate: the MAUI application
+        // object (and its App constructor, which reads MobileLaunchArgs) is built inside it.
+        // The post-base pass is a fallback for runtimes where Intent materializes late.
+        MobileLaunchArgs.Capture(Intent);
+
         base.OnCreate(savedInstanceState);
+        MobileLaunchArgs.Capture(Intent);
 
         // Cold start from a notification tap: the launch intent carries the activation args.
         DispatchNotificationArgs(Intent);
@@ -24,6 +30,7 @@ public class MainActivity : MauiAppCompatActivity
         base.OnNewIntent(intent);
         Intent = intent;
         DispatchNotificationArgs(intent);
+        MobileLaunchArgs.HandleWarmStart(intent);
     }
 
     private static void DispatchNotificationArgs(Intent? intent)

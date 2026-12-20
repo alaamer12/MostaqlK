@@ -5,6 +5,7 @@ using MostaqlK.Infrastructure.Database;
 using MostaqlK.Services.Diagnostics;
 using MostaqlK.Types.Brands;
 using MostaqlK.Types.Primitives;
+using Shell = Microsoft.Maui.Controls.Shell;
 
 namespace MostaqlK.Features.Projects.Views;
 

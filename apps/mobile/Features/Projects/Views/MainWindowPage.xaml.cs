@@ -1,10 +1,12 @@
 using MostaqlK.Features.Notifications.ViewModels;
 using MostaqlK.Features.Projects.ViewModels;
 using MostaqlK.Features.Projects.Views.Layouts;
+using MostaqlK.Features.Chrome;
 using MostaqlK.Features.Sources;
 using MostaqlK.Services;
 using MostaqlK.Services.Diagnostics;
 using MostaqlK.Types.Primitives;
+using Shell = Microsoft.Maui.Controls.Shell;
 
 namespace MostaqlK.Features.Projects.Views;
 
@@ -50,7 +52,8 @@ public partial class MainWindowPage : ContentPage
 
         _mobileLayout = new MainWindowMobileLayout(_notificationCenterViewModel);
         MobileChrome.AttachUnreadBadge(_mobileLayout, _notificationCenterViewModel);
-        Content = SourceChromeBar.Wrap(_mobileLayout);
+        // v4 parity chrome: the shared app bar + bottom nav wrap the feed body.
+        Content = new TabScaffold { Body = _mobileLayout };
         Diag("FeedDiag.PageCtor", "A");
     }
 

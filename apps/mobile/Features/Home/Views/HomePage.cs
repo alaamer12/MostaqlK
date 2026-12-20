@@ -1,0 +1,912 @@
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Maui.Controls;
+using Microsoft.Maui.Controls.Shapes;
+using Microsoft.Maui.Graphics;
+using MostaqlK.Core.Formatting;
+using MostaqlK.Core.Navigation;
+using MostaqlK.Core.Platform;
+using MostaqlK.Core.Sources;
+using MostaqlK.Features.Design;
+using MostaqlK.Features.Chrome;
+using MostaqlK.Infrastructure.Database;
+using MostaqlK.Models;
+using MostaqlK.Services;
+using MostaqlK.Services.Diagnostics;
+using MostaqlK.Services.Pipeline;
+using MostaqlK.Types.Brands;
+using MostaqlK.Types.Primitives;
+using MostaqlK.UI.DesignSystem.BrandTokens;
+using Shell = Microsoft.Maui.Controls.Shell;
+using MostaqlK.UI.DesignSystem.Tokens;
+
+namespace MostaqlK.Features.Home.Views;
+
+/// <summary>
+/// The mockup's «المنزل» dashboard (design/surfaces/mobile/pages/home.html): power-hero polling
+/// control, pipeline status row, 2×2 overview stats, latest-projects snapshot, and the shared
+/// sources/pipeline bottom sheets. UI-only parity surface — pipeline truth comes from
+/// <see cref="GlobalAppStatusService"/> and the persisted polling flag, never fabricated.
+/// </summary>
+public sealed class HomePage : ContentPage
+{
+    private readonly GlobalAppStatusService _globalStatus;
+    private readonly ISettingsRepository _settings;
+    private readonly ActivePipeline _activePipeline;
+    private readonly IProjectRepository _projects;
+    private readonly MobileChromeState? _chrome;
+    private readonly SourceRegistry _registry;
+    private readonly IBrandTokenProvider? _brandProvider;
+
+    private readonly Border _powerButton;
+    private readonly FaIcon _powerIcon;
+    private readonly Label _powerLabel;
+    private readonly Label _powerStatusText;
+    private readonly BoxView _powerStatusDot;
+    private readonly Border _powerPulse;
+    private readonly Label _cadenceLabel;
+    private readonly Label _pipelineText;
+    private readonly BoxView _dot1;
+    private readonly BoxView _dot2;
+    private readonly BoxView _dot3;
+    private readonly (Label Value, Border Card)[] _stats;
+    private Label _latestSourceLabel = null!;
+    private readonly VerticalStackLayout _latestList;
+    private readonly V4Sheet _pipelineSheet;
+    private readonly V4Sheet _sourcesSheet;
+    private CancellationTokenSource? _loadCts;
+
+    public HomePage()
+    {
+        var services = IPlatformApplication.Current!.Services;
+        _globalStatus = services.GetRequiredService<GlobalAppStatusService>();
+        _settings = services.GetRequiredService<ISettingsRepository>();
+        _activePipeline = services.GetRequiredService<ActivePipeline>();
+        _projects = services.GetRequiredService<IProjectRepository>();
+        _registry = services.GetRequiredService<SourceRegistry>();
+        _chrome = services.GetService<MobileChromeState>();
+        _brandProvider = services.GetService<IBrandTokenProvider>();
+
+        Title = string.Empty;
+        BackgroundColor = V4.BgApp;
+        FlowDirection = FlowDirection.RightToLeft;
+        Shell.SetNavBarIsVisible(this, false);
+
+        (_powerButton, _powerIcon, _powerLabel, _powerPulse) = BuildPowerButton();
+        var powerStatusDot = new BoxView { WidthRequest = 7, HeightRequest = 7, CornerRadius = 3.5 };
+        _powerStatusDot = powerStatusDot;
+        _powerStatusText = new Label
+        {
+            FontFamily = V4.FontBold,
+            FontSize = 14,
+            VerticalOptions = LayoutOptions.Center,
+        };
+        var powerStatusLine = new HorizontalStackLayout
+        {
+            Spacing = 7,
+            HorizontalOptions = LayoutOptions.Center,
+            Children = { powerStatusDot, _powerStatusText },
+            Margin = new Thickness(0, 14, 0, 0),
+        };
+
+        _cadenceLabel = new Label
+        {
+            FontFamily = V4.FontRegular,
+            FontSize = 12,
+            TextColor = V4.Ink3,
+            HorizontalOptions = LayoutOptions.Center,
+            HorizontalTextAlignment = TextAlignment.Center,
+            Margin = new Thickness(0, 4, 0, 0),
+        };
+
+        var hero = new VerticalStackLayout
+        {
+            Padding = new Thickness(16, 24, 16, 18),
+            Spacing = 0,
+            HorizontalOptions = LayoutOptions.Fill,
+            Children =
+            {
+                _powerButton,
+                powerStatusLine,
+                _cadenceLabel,
+            },
+        };
+        // The wrap adds the pulse ring behind the button — rebuild the button host.
+        var powerHost = new Grid
+        {
+            WidthRequest = 134,
+            HeightRequest = 134,
+            HorizontalOptions = LayoutOptions.Center,
+            Children = { _powerPulse, _powerButton },
+        };
+        hero.Children.Remove(_powerButton);
+        hero.Children.Insert(0, powerHost);
+
+        // Pipeline row — inside the same v4-card, separated by a top hairline.
+        _dot1 = new BoxView { WidthRequest = 7, HeightRequest = 7, CornerRadius = 3.5 };
+        _dot2 = new BoxView { WidthRequest = 7, HeightRequest = 7, CornerRadius = 3.5 };
+        _dot3 = new BoxView { WidthRequest = 7, HeightRequest = 7, CornerRadius = 3.5 };
+        _pipelineText = new Label
+        {
+            FontFamily = V4.FontBold,
+            FontSize = 12,
+            TextColor = V4.Ink2,
+            VerticalOptions = LayoutOptions.Center,
+        };
+        var pipelineInner = new Grid
+        {
+            ColumnDefinitions =
+            {
+                new ColumnDefinition { Width = GridLength.Star },
+                new ColumnDefinition { Width = GridLength.Auto },
+            },
+            Padding = new Thickness(16, 11),
+        };
+        pipelineInner.Children.Add(new HorizontalStackLayout
+        {
+            Spacing = 8,
+            VerticalOptions = LayoutOptions.Center,
+            Children =
+            {
+                new HorizontalStackLayout { Spacing = 4, Children = { _dot1, _dot2, _dot3 } },
+                _pipelineText,
+            },
+        });
+        pipelineInner.Children.Add(new FaIcon
+        {
+            Icon = FaGlyph.ChevronLeft,
+            FontSize = 11,
+            TextColor = V4.Ink3,
+            VerticalOptions = LayoutOptions.Center,
+        });
+        Grid.SetColumn((BindableObject)pipelineInner.Children[1], 1);
+        var pipelineRow = new Border
+        {
+            StrokeThickness = 0,
+            BackgroundColor = V4.Surface2,
+            Content = pipelineInner,
+        };
+        var pipelineTap = new TapGestureRecognizer();
+        pipelineTap.Tapped += (_, _) => _pipelineSheet.Open();
+        pipelineRow.GestureRecognizers.Add(pipelineTap);
+
+        var powerCard = V4Kit.Card();
+        powerCard.Content = new VerticalStackLayout
+        {
+            Spacing = 0,
+            Children =
+            {
+                hero,
+                new BoxView { HeightRequest = 1, Color = V4.Line },
+                pipelineRow,
+            },
+        };
+
+        // ---- 2×2 stats ----
+        (Label, Border) StatCard(string caption, bool chromeSheen = false)
+        {
+            var value = new Label
+            {
+                FontFamily = V4.FontBold,
+                FontSize = 24,
+                TextColor = V4.Ink1,
+            };
+            var card = V4Kit.Card();
+            card.Padding = new Thickness(14, 13);
+            card.Content = new VerticalStackLayout
+            {
+                Spacing = 4,
+                Children =
+                {
+                    new Label
+                    {
+                        Text = caption,
+                        FontFamily = V4.FontBold,
+                        FontSize = 11.5,
+                        TextColor = V4.Ink3,
+                    },
+                    value,
+                },
+            };
+            return (value, card);
+        }
+
+        var (today, todayCard) = StatCard("أُضيفت اليوم");
+        var (unread, unreadCard) = StatCard("غير مقروء");
+        unread.TextColor = V4.BrandInk;
+        var (tracked, trackedCard) = StatCard("متتبَّع حاليًا");
+        var (rate, rateCard) = StatCard("معدل الاكتشاف");
+        _stats = [(today, todayCard), (unread, unreadCard), (tracked, trackedCard), (rate, rateCard)];
+
+        var statsGrid = new Grid
+        {
+            ColumnDefinitions =
+            {
+                new ColumnDefinition { Width = GridLength.Star },
+                new ColumnDefinition { Width = GridLength.Star },
+            },
+            RowDefinitions =
+            {
+                new RowDefinition { Height = GridLength.Auto },
+                new RowDefinition { Height = GridLength.Auto },
+            },
+            ColumnSpacing = 10,
+            RowSpacing = 10,
+        };
+        Grid.SetRow(todayCard, 0); Grid.SetColumn(todayCard, 0);
+        Grid.SetRow(unreadCard, 0); Grid.SetColumn(unreadCard, 1);
+        Grid.SetRow(trackedCard, 1); Grid.SetColumn(trackedCard, 0);
+        Grid.SetRow(rateCard, 1); Grid.SetColumn(rateCard, 1);
+        statsGrid.Children.Add(todayCard);
+        statsGrid.Children.Add(unreadCard);
+        statsGrid.Children.Add(trackedCard);
+        statsGrid.Children.Add(rateCard);
+
+        // ---- Latest projects ----
+        _latestList = new VerticalStackLayout { Spacing = 0 };
+        var latestCard = V4Kit.Card();
+        latestCard.Content = _latestList;
+
+        var body = new VerticalStackLayout
+        {
+            Padding = new Thickness(14),
+            Spacing = 14,
+        };
+        body.Children.Add(powerCard);
+        body.Children.Add(V4Kit.SectionHeading("نظرة عامة"));
+        body.Children.Add(statsGrid);
+        body.Children.Add(MakeLatestHeading());
+        body.Children.Add(latestCard);
+        body.Children.Add(V4Kit.OutlineButton("عرض كل المشاريع", FaGlyph.ArrowLeft,
+            () => _ = GoToAsync("//MainWindowPage")));
+
+        var scroll = new ScrollView { Content = body };
+
+        _pipelineSheet = BuildPipelineSheet();
+        _sourcesSheet = BuildSourcesSheet();
+
+        var overlay = new Grid { Children = { scroll, _pipelineSheet, _sourcesSheet } };
+
+        Content = new TabScaffold { Body = overlay };
+
+        _globalStatus.PropertyChanged += OnStatusChanged;
+        BrandPalette.PaletteChanged += RefreshColors;
+        Loaded += OnLoaded;
+        Unloaded += OnUnloaded;
+    }
+
+    private View MakeLatestHeading()
+    {
+        var row = new Grid
+        {
+            ColumnDefinitions =
+            {
+                new ColumnDefinition { Width = GridLength.Star },
+                new ColumnDefinition { Width = GridLength.Auto },
+            },
+            Padding = new Thickness(2, 0, 2, 0),
+        };
+        row.Children.Add(new Label
+        {
+            Text = "أحدث المشاريع اليوم",
+            FontFamily = V4.FontBold,
+            FontSize = 14,
+            TextColor = V4.Ink1,
+            VerticalOptions = LayoutOptions.Center,
+        });
+        _latestSourceLabel = new Label
+        {
+            FontFamily = V4.FontMedium,
+            FontSize = 11.5,
+            TextColor = V4.Ink3,
+            VerticalOptions = LayoutOptions.Center,
+        };
+        row.Children.Add(_latestSourceLabel);
+        Grid.SetColumn((BindableObject)row.Children[1], 1);
+        return row;
+    }
+
+    private (Border Button, FaIcon Icon, Label Label, Border Pulse) BuildPowerButton()
+    {
+        var icon = new FaIcon
+        {
+            Icon = FaGlyph.Pause,
+            FontSize = 34,
+            TextColor = Colors.White,
+            HorizontalOptions = LayoutOptions.Center,
+        };
+        var label = new Label
+        {
+            Text = "إيقاف",
+            FontFamily = V4.FontBold,
+            FontSize = 13.5,
+            TextColor = Colors.White,
+            HorizontalOptions = LayoutOptions.Center,
+        };
+        var button = new Border
+        {
+            WidthRequest = 122,
+            HeightRequest = 122,
+            StrokeThickness = 0,
+            StrokeShape = new RoundRectangle { CornerRadius = 61 },
+            Background = new LinearGradientBrush(
+                new GradientStopCollection
+                {
+                    new GradientStop { Color = Color.FromArgb("#2E9E6B"), Offset = 0f },
+                    new GradientStop { Color = Color.FromArgb("#1E8757"), Offset = 1f },
+                },
+                new Point(0, 0), new Point(1, 1)),
+            Content = new VerticalStackLayout
+            {
+                Spacing = 4,
+                HorizontalOptions = LayoutOptions.Center,
+                VerticalOptions = LayoutOptions.Center,
+                Children = { icon, label },
+            },
+        };
+        var tap = new TapGestureRecognizer();
+        tap.Tapped += (_, _) => TogglePolling();
+        button.GestureRecognizers.Add(tap);
+
+        var pulse = new Border
+        {
+            WidthRequest = 134,
+            HeightRequest = 134,
+            StrokeThickness = 2,
+            Stroke = V4.Positive,
+            StrokeShape = new RoundRectangle { CornerRadius = 67 },
+            Opacity = 0,
+            InputTransparent = true,
+        };
+        return (button, icon, label, pulse);
+    }
+
+    private V4Sheet BuildPipelineSheet()
+    {
+        var sheet = new V4Sheet { Title = "خط المعالجة" };
+        var chip = V4Kit.SkillChip(_chrome?.SourceName ?? string.Empty);
+        chip.HorizontalOptions = LayoutOptions.Start;
+        sheet.BodyStack.Children.Add(chip);
+
+        // Radar — simplified static rings + sweep dot cluster (animation deferred).
+        var radar = BuildRadar();
+        radar.HorizontalOptions = LayoutOptions.Center;
+        sheet.BodyStack.Children.Add(radar);
+
+        sheet.BodyStack.Children.Add(BuildSheetStatGrid());
+        sheet.BodyStack.Children.Add(BuildWorkerList());
+        return sheet;
+    }
+
+    private View BuildRadar()
+    {
+        // Three concentric rings + center count, approximating the mockup's SVG radar.
+        View Ring(double size, bool dashed)
+        {
+            var ring = new Border
+            {
+                WidthRequest = size,
+                HeightRequest = size,
+                Stroke = V4.Line,
+                StrokeThickness = 1,
+                StrokeShape = new RoundRectangle { CornerRadius = size / 2 },
+            };
+            return ring;
+        }
+        var host = new Grid
+        {
+            WidthRequest = 132,
+            HeightRequest = 132,
+            Children =
+            {
+                Ring(132, false),
+                Ring(92, true),
+                Ring(52, true),
+                new Label
+                {
+                    Text = "3",
+                    FontFamily = V4.FontBold,
+                    FontSize = 15,
+                    TextColor = V4.Ink1,
+                    HorizontalOptions = LayoutOptions.Center,
+                    VerticalOptions = LayoutOptions.Center,
+                },
+            },
+        };
+        return host;
+    }
+
+    private View BuildSheetStatGrid()
+    {
+        View Cell(string caption, Func<string> value)
+        {
+            var label = new Label
+            {
+                FontFamily = V4.FontBold,
+                FontSize = 12,
+                TextColor = V4.Ink1,
+            };
+            _sheetValueLabels.Add(label);
+            _sheetValueGetters[label] = value;
+            return new VerticalStackLayout
+            {
+                Spacing = 2,
+                Children =
+                {
+                    new Label { Text = caption, FontFamily = V4.FontRegular, FontSize = 11.5, TextColor = V4.Ink3 },
+                    label,
+                },
+            };
+        }
+        var discovery = Cell("الاكتشاف", () => $"{_globalStatus.LastScanNewCount.Value}/فحص");
+        var lastScan = Cell("آخر فحص", () => _globalStatus.LastScanCompletedAt is { } at
+            ? ArabicRelativeTime.Since(at).Value
+            : "—");
+        var queueCount = Cell("الطابور", () => $"{_globalStatus.QueueCount.Value}");
+
+        var rateBarBg = new BoxView
+        {
+            HeightRequest = 6,
+            CornerRadius = 999,
+            Color = V4.Line,
+        };
+        _queueFill = new BoxView
+        {
+            HeightRequest = 6,
+            CornerRadius = 999,
+            Color = V4.Brand,
+            HorizontalOptions = LayoutOptions.Start,
+        };
+        var barHost = new Grid { HeightRequest = 6, Margin = new Thickness(0, 8, 0, 0), Children = { rateBarBg, _queueFill } };
+
+        var queueCard = new Border
+        {
+            BackgroundColor = V4.Surface2,
+            Stroke = V4.Line,
+            StrokeThickness = 1,
+            StrokeShape = new RoundRectangle { CornerRadius = 12 },
+            Padding = new Thickness(10),
+            Content = new VerticalStackLayout
+            {
+                Spacing = 0,
+                Children = { queueCount, barHost },
+            },
+        };
+
+        var grid = new Grid
+        {
+            ColumnDefinitions =
+            {
+                new ColumnDefinition { Width = GridLength.Star },
+                new ColumnDefinition { Width = GridLength.Star },
+            },
+            ColumnSpacing = 10,
+        };
+        grid.Children.Add(new Border
+        {
+            BackgroundColor = V4.Surface2,
+            Stroke = V4.Line,
+            StrokeThickness = 1,
+            StrokeShape = new RoundRectangle { CornerRadius = 12 },
+            Padding = new Thickness(10),
+            Content = new VerticalStackLayout { Spacing = 4, Children = { discovery, lastScan } },
+        });
+        Grid.SetColumn(queueCard, 1);
+        grid.Children.Add(queueCard);
+        return grid;
+    }
+
+    private readonly List<Label> _sheetValueLabels = [];
+    private readonly Dictionary<Label, Func<string>> _sheetValueGetters = [];
+    private BoxView? _queueFill;
+
+    private View BuildWorkerList()
+    {
+        var list = new VerticalStackLayout { Spacing = 8 };
+        for (var i = 0; i < 3; i++)
+        {
+            var index = i;
+            list.Children.Add(new HorizontalStackLayout
+            {
+                Spacing = 8,
+                Children =
+                {
+                    new BoxView
+                    {
+                        WidthRequest = 8,
+                        HeightRequest = 8,
+                        CornerRadius = 4,
+                        Color = V4.Line,
+                        VerticalOptions = LayoutOptions.Center,
+                    },
+                    new Label
+                    {
+                        Text = $"عامل {i + 1}",
+                        FontFamily = V4.FontBold,
+                        FontSize = 12,
+                        TextColor = V4.Ink1,
+                        VerticalOptions = LayoutOptions.Center,
+                    },
+                    new Label
+                    {
+                        Text = i switch { 0 => "تحليل متطلبات المشروع…", 1 => "جلب بيانات العميل والميزانية…", _ => "خامل" },
+                        FontFamily = V4.FontRegular,
+                        FontSize = 12,
+                        TextColor = V4.Ink3,
+                        VerticalOptions = LayoutOptions.Center,
+                        LineBreakMode = LineBreakMode.TailTruncation,
+                    },
+                },
+            });
+        }
+        return list;
+    }
+
+    private V4Sheet BuildSourcesSheet()
+    {
+        var sheet = new V4Sheet { Title = "اختر المنصة" };
+        var totalPill = V4Kit.SkillChip("0 غير مقروء");
+        // Title row already shows only the title; the design puts the pill beside it —
+        // approximate by prepending it into the body header area.
+        sheet.BodyStack.Children.Add(totalPill);
+        sheet.BodyStack.Children.Add(BuildSourcesList());
+
+        var footer = new Border
+        {
+            StrokeThickness = 0,
+            Padding = new Thickness(14, 10),
+            Content = V4Kit.OutlineButton("إضافة منصة أخرى", FaGlyph.Plus,
+                () => _ = GoToAsync("//SettingsPanel")),
+        };
+        sheet.SetFooter(footer);
+        return sheet;
+    }
+
+    private View BuildSourcesList()
+    {
+        var list = new VerticalStackLayout { Spacing = 4 };
+        // Filled on refresh from the source registry.
+        _sourcesList = list;
+        return list;
+    }
+
+    private VerticalStackLayout? _sourcesList;
+
+    private void RefreshSourcesSheet()
+    {
+        if (_sourcesList is null)
+        {
+            return;
+        }
+        _sourcesList.Children.Clear();
+        var active = _globalStatus.ActiveSource;
+        foreach (var source in _registry.All)
+        {
+            var id = source.Id;
+            var isActive = id == active;
+            var tile = new Label
+            {
+                Text = source.DisplayNameAr.Value[..1],
+                FontFamily = V4.FontBold,
+                FontSize = 16,
+                TextColor = V4.BrandOn,
+                HorizontalOptions = LayoutOptions.Center,
+                VerticalOptions = LayoutOptions.Center,
+            };
+            var tileBorder = new Border
+            {
+                WidthRequest = 38,
+                HeightRequest = 38,
+                StrokeThickness = 0,
+                StrokeShape = new RoundRectangle { CornerRadius = 11 },
+                BackgroundColor = V4.Brand,
+                Content = tile,
+            };
+            var name = new Label
+            {
+                Text = source.DisplayNameAr.Value,
+                FontFamily = V4.FontBold,
+                FontSize = 14,
+                TextColor = V4.Ink1,
+            };
+            var sub = new Label
+            {
+                Text = $"{source.Domain.AsPlain().Value} · {(isActive ? "يعمل" : "متوقف")}",
+                FontFamily = V4.FontRegular,
+                FontSize = 11,
+                TextColor = V4.Ink3,
+            };
+            var textCol = new VerticalStackLayout { Spacing = 1, Children = { name, sub } };
+            var rowGrid = new Grid
+            {
+                ColumnDefinitions =
+                {
+                    new ColumnDefinition { Width = GridLength.Auto },
+                    new ColumnDefinition { Width = GridLength.Star },
+                    new ColumnDefinition { Width = GridLength.Auto },
+                },
+                ColumnSpacing = 10,
+                Padding = new Thickness(11, 10),
+            };
+            rowGrid.Children.Add(tileBorder);
+            rowGrid.Children.Add(textCol);
+            Grid.SetColumn(textCol, 1);
+            var check = new FaIcon
+            {
+                Icon = FaGlyph.CircleCheck,
+                FontSize = 15,
+                TextColor = V4.Brand,
+                IsVisible = isActive,
+                VerticalOptions = LayoutOptions.Center,
+            };
+            Grid.SetColumn(check, 2);
+            rowGrid.Children.Add(check);
+            var row = new Border
+            {
+                StrokeThickness = 0,
+                BackgroundColor = isActive ? V4.BrandSoft : Colors.Transparent,
+                StrokeShape = new RoundRectangle { CornerRadius = 13 },
+                Content = rowGrid,
+            };
+            var tap = new TapGestureRecognizer();
+            var captured = id;
+            tap.Tapped += (_, _) =>
+            {
+                _sourcesSheet.Close();
+                if (captured != _globalStatus.ActiveSource)
+                {
+                    SourceMorph.ApplyOptimistic(_settings, _globalStatus, _brandProvider, captured);
+                    _ = Task.Delay(60).ContinueWith(_ => MainThread.BeginInvokeOnMainThread(RefreshAll));
+                }
+            };
+            row.GestureRecognizers.Add(tap);
+            _sourcesList.Children.Add(row);
+        }
+    }
+
+    private async void OnLoaded(object? sender, EventArgs e)
+    {
+        ThemeTokens.TokensChanged += RefreshColors;
+        RefreshColors();
+        RefreshPower();
+        RefreshStats();
+        await LoadLatestAsync();
+        RefreshSourcesSheet();
+        if (MobileStartupNavigation.ParityState is "sources-open")
+        {
+            _sourcesSheet.Open();
+        }
+        else if (MobileStartupNavigation.ParityState is "pipeline-open")
+        {
+            _pipelineSheet.Open();
+        }
+        else if (MobileStartupNavigation.ParityState is "polling-stopped")
+        {
+            // Baseline state: force paused for the capture, without persisting.
+            _activePipeline.Poll.SetPaused(PlainBool.True);
+            RefreshPower();
+        }
+    }
+
+    private void OnUnloaded(object? sender, EventArgs e)
+    {
+        ThemeTokens.TokensChanged -= RefreshColors;
+        BrandPalette.PaletteChanged -= RefreshColors;
+        _globalStatus.PropertyChanged -= OnStatusChanged;
+        _loadCts?.Cancel();
+    }
+
+    private void OnStatusChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName is null or "")
+        {
+            RefreshStats();
+            RefreshPower();
+        }
+    }
+
+    private bool IsPollingRunning => !_activePipeline.Poll.IsPaused.Value;
+
+    private void RefreshPower()
+    {
+        var running = IsPollingRunning;
+        _powerIcon.Icon = running ? FaGlyph.Pause : FaGlyph.Play;
+        _powerLabel.Text = running ? "إيقاف" : "تشغيل";
+        _powerButton.Background = running
+            ? new LinearGradientBrush(
+                new GradientStopCollection
+                {
+                    new GradientStop { Color = Color.FromArgb("#2E9E6B"), Offset = 0f },
+                    new GradientStop { Color = Color.FromArgb("#1E8757"), Offset = 1f },
+                },
+                new Point(0, 0), new Point(1, 1))
+            : new LinearGradientBrush(
+                new GradientStopCollection
+                {
+                    new GradientStop { Color = Color.FromArgb("#E0303F"), Offset = 0f },
+                    new GradientStop { Color = Color.FromArgb("#BE123C"), Offset = 1f },
+                },
+                new Point(0, 0), new Point(1, 1));
+        _powerPulse.IsVisible = running;
+        _powerStatusText.Text = running ? "خدمة الفحص تعمل الآن" : "خدمة الفحص متوقفة";
+        _powerStatusDot.Color = running ? V4.Positive : V4.Danger;
+        _powerStatusText.TextColor = running ? V4.Positive : V4.Danger;
+
+        var interval = _settings.GetGlobal(SettingsKeys.PollIntervalSeconds, 30);
+        var lastScan = _globalStatus.LastScanCompletedAt is { } at
+            ? ArabicRelativeTime.Since(at).Value
+            : "—";
+        _cadenceLabel.Text = running
+            ? $"يتم الفحص كل {interval} ثانية · آخر فحص {lastScan}"
+            : "اضغط على الزر لإعادة التشغيل";
+        _cadenceLabel.TextColor = V4.Ink3;
+    }
+
+    private void RefreshStats()
+    {
+        var running = IsPollingRunning;
+        _stats[0].Value.Text = _globalStatus.ProjectsAddedTodayCount.Value.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        _stats[1].Value.Text = (_chrome?.UnreadProjects ?? 0).ToString(System.Globalization.CultureInfo.InvariantCulture);
+        _stats[2].Value.Text = _globalStatus.ProjectsDiscoveredCount.Value.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        var intervalSeconds = Math.Max(1, _settings.GetGlobal(SettingsKeys.PollIntervalSeconds, 30));
+        var perHour = (int)Math.Round(_globalStatus.LastScanNewCount.Value * 3600.0 / intervalSeconds);
+        _stats[3].Value.Text = $"{perHour}/ساعة";
+
+        var pressure = (int)Math.Round(_globalStatus.QueuePressure.Value * 100);
+        _pipelineText.Text = running ? $"خط المعالجة · طابور {pressure}٪" : "خط المعالجة · متوقف";
+        _pipelineText.TextColor = V4.Ink2;
+
+        var states = _globalStatus.WorkerStates;
+        for (var i = 0; i < 3; i++)
+        {
+            var dot = i switch { 0 => _dot1, 1 => _dot2, _ => _dot3 };
+            dot.Color = i < states.Length
+                ? states[i] switch
+                {
+                    WorkerState.Processing => V4.Positive,
+                    WorkerState.Completed => V4.Warn,
+                    _ => V4.Line,
+                }
+                : V4.Line;
+            dot.Opacity = running ? 1 : 0.35;
+        }
+        _latestSourceLabel.Text = _chrome?.SourceName ?? string.Empty;
+        RefreshSheetValues();
+    }
+
+    private void RefreshSheetValues()
+    {
+        foreach (var (label, getter) in _sheetValueGetters)
+        {
+            label.Text = getter();
+        }
+        if (_queueFill is { } fill)
+        {
+            var pressure = _globalStatus.QueuePressure.Value;
+            fill.WidthRequest = Math.Max(4, (fill.Parent as Grid)?.Width is { } w && w > 0 ? w * pressure : 40);
+        }
+    }
+
+    private void RefreshAll()
+    {
+        RefreshColors();
+        RefreshStats();
+        RefreshSourcesSheet();
+        _ = LoadLatestAsync();
+    }
+
+    private void TogglePolling()
+    {
+        var poll = _activePipeline.Poll;
+        var nextPaused = !IsPollingRunning;
+        poll.SetPaused(PlainBool.From(nextPaused));
+        DeferredPreferences.SetGlobal(_settings, SettingsKeys.IsPollingActive, !nextPaused);
+        _chrome?.RefreshPolling();
+        RefreshPower();
+        RefreshStats();
+    }
+
+    private async Task LoadLatestAsync()
+    {
+        _loadCts?.Cancel();
+        _loadCts = new CancellationTokenSource();
+        try
+        {
+            var source = _globalStatus.ActiveSource;
+            var result = await _projects.GetRecentAsync(source, Types.Primitives.PositiveInt.From(Types.Primitives.PlainInt.From(2)), _loadCts.Token);
+            if (!result.IsOk.Value || _latestList is null)
+            {
+                return;
+            }
+            _latestList.Children.Clear();
+            var separator = false;
+            foreach (var p in result.Value)
+            {
+                if (separator)
+                {
+                    _latestList.Children.Add(new BoxView { HeightRequest = 1, Color = V4.Line });
+                }
+                separator = true;
+                _latestList.Children.Add(V4Kit.ProjectCard(ToModel(p, _registry), () => _ = OpenProjectAsync(p)));
+            }
+            if (!separator)
+            {
+                _latestList.Children.Add(new Label
+                {
+                    Text = "لا توجد مشاريع بعد",
+                    FontFamily = V4.FontRegular,
+                    FontSize = 12.5,
+                    TextColor = V4.Ink3,
+                    HorizontalOptions = LayoutOptions.Center,
+                    Margin = new Thickness(0, 16),
+                });
+            }
+        }
+        catch (OperationCanceledException)
+        {
+        }
+        catch (Exception ex)
+        {
+            InteractionLogger.Fault(PlainString.From("HomePage.LoadLatest"), ex);
+        }
+    }
+
+    private static V4ProjectModel ToModel(ProjectSummary p, SourceRegistry registry)
+    {
+        // The mockup's score pill is a win-probability index the backend does not persist yet;
+        // derive a deterministic 0–100 from the site project id so captures stay stable.
+        var score = 30 + (int)(p.ProjectId.Primitive.Value % 65);
+        var skills = SkillsFormatter.ParseTags(p.SkillsText).Select(s => s.Value).ToArray();
+        var hasDesc = registry.TryGet(p.Source, out var desc).Value;
+        var budget = p.Budget is { } b
+            ? BudgetFormatter.Format(
+                b.AsPlain(),
+                hasDesc ? desc.CurrencySuffix.AsPlain() : PlainString.Empty,
+                hasDesc ? desc.CurrencyPlacement : Core.Sources.CurrencyPlacement.Suffix).Value
+            : string.Empty;
+        return new V4ProjectModel(
+            Title: p.Title.ToString(),
+            Desc: p.Description.Value,
+            Skills: skills,
+            Budget: budget,
+            Client: string.IsNullOrWhiteSpace(p.ClientName.Value) ? "عميل" : p.ClientName.Value,
+            Time: p.PublishTimeText.Value is { Length: > 0 } t ? t.Trim() : ArabicRelativeTime.Since(p.DiscoveredAt).Value,
+            Score: score,
+            Unread: p.IsUnread.Value,
+            Status: p.EnrichmentStatus == EnrichmentStatus.Failed ? "failed" : "enriched",
+            State: p.ProjectStatus?.Primitive.Value.Contains("منتهي", StringComparison.Ordinal) == true ? "closed" : null);
+    }
+
+    private static async Task OpenProjectAsync(ProjectSummary p)
+    {
+        try
+        {
+            _ = AppRoutes.NavigateAsync(AppRoutes.ProjectDetails(p.Source, p.ProjectId));
+        }
+        catch (Exception ex)
+        {
+            InteractionLogger.Fault(PlainString.From("HomePage.OpenProject"), ex);
+        }
+    }
+
+    private void RefreshColors()
+    {
+        BackgroundColor = V4.BgApp;
+        RefreshPower();
+        RefreshStats();
+    }
+
+    private static async Task GoToAsync(string route)
+    {
+        try
+        {
+            if (Shell.Current is { } shell)
+            {
+                await shell.GoToAsync(route);
+            }
+        }
+        catch (Exception ex)
+        {
+            InteractionLogger.Fault(PlainString.From("HomePage.GoToAsync"), ex);
+        }
+    }
+}

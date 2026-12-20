@@ -6,6 +6,7 @@ using MostaqlK.Services.Diagnostics;
 using MostaqlK.Services.Onboarding;
 using MostaqlK.Types.Primitives;
 using MostaqlK.UI.PlatformComponents;
+using Shell = Microsoft.Maui.Controls.Shell;
 
 namespace MostaqlK.Features.Projects.Views;
 

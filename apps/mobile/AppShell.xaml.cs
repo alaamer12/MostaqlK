@@ -1,7 +1,9 @@
 using MostaqlK.Core.Navigation;
 using MostaqlK.Core.Platform;
 using MostaqlK.Features.Projects.Views;
+using MostaqlK.Features.V4Screens;
 using MostaqlK.Services.Diagnostics;
+using MostaqlK.Types.Brands;
 using MostaqlK.Types.Primitives;
 using MostaqlK.UI.DesignSystem.BrandTokens;
 using MostaqlK.UI.DesignSystem.Tokens;
@@ -10,19 +12,22 @@ namespace MostaqlK;
 
 /// <summary>
 /// Mobile Shell host providing RTL tab navigation across Projects, Profile, Settings, and About,
-/// plus registered detail/welcome routes.
+/// plus registered detail/welcome routes. An optional <see cref="MobileStartupNavigation"/> (the
+/// visual-parity launch arguments) steers the initial destination after the shell loads.
 /// </summary>
 public partial class AppShell : Shell
 {
     private readonly bool _showWelcomeOnLoad;
+    private readonly MobileStartupNavigation? _startupNavigation;
 
     public AppShell() : this(showWelcomeOnLoad: false)
     {
     }
 
-    public AppShell(bool showWelcomeOnLoad)
+    public AppShell(bool showWelcomeOnLoad, MobileStartupNavigation? startupNavigation = null)
     {
         _showWelcomeOnLoad = showWelcomeOnLoad;
+        _startupNavigation = startupNavigation;
         InteractionLogger.Mark(PlainString.From("MobileAppShell.Ctor"), PlainString.From("A"));
         InitializeComponent();
 
@@ -33,6 +38,11 @@ public partial class AppShell : Shell
 
         Routing.RegisterRoute(AppRoutes.ProjectDetailsPageName, typeof(ProjectDetailsPage));
         Routing.RegisterRoute(WelcomePage.RouteName, typeof(WelcomePage));
+        Routing.RegisterRoute("SearchPage", typeof(SearchPage));
+        Routing.RegisterRoute("NotificationsPage", typeof(NotificationsPage));
+        Routing.RegisterRoute("SavedPage", typeof(SavedPage));
+        Routing.RegisterRoute("InfoPage", typeof(InfoPage));
+        Routing.RegisterRoute("ProfileEditPage", typeof(ProfileEditPage));
 
         Loaded += OnLoaded;
         Unloaded += OnUnloaded;
@@ -56,8 +66,58 @@ public partial class AppShell : Shell
         if (_showWelcomeOnLoad)
         {
             await GoToAsync(WelcomePage.RouteName);
+            return;
+        }
+
+        if (_startupNavigation is { DefaultPage: not MobileStartupPage.None } navigation)
+        {
+            await NavigateToStartupPageAsync(navigation);
         }
     }
+
+    /// <summary>
+    /// Navigates to the screen a parity launch requested. Pages without a registered route yet
+    /// (the parity matrix's MISSING set) resolve to <c>null</c> and leave the shell on its
+    /// default tab — never an exception, never a wrong-screen alias.
+    /// </summary>
+    public async Task NavigateToStartupPageAsync(MobileStartupNavigation navigation)
+    {
+        var route = ResolveRoute(navigation);
+        if (route is not { } appRoute)
+        {
+            return;
+        }
+
+        try
+        {
+            await this.GoToAsync(appRoute);
+        }
+        catch (Exception ex)
+        {
+            InteractionLogger.Fault(PlainString.From("MobileAppShell.StartupNavigation"), ex);
+        }
+    }
+
+    private static AppRoutePath? ResolveRoute(MobileStartupNavigation navigation) => navigation.DefaultPage switch
+    {
+        // Tab destinations use absolute // routes; pushed screens use their registered routes.
+        MobileStartupPage.Home => AppRoutePath.From(PlainString.From("//HomePage")),
+        MobileStartupPage.Projects => AppRoutePath.From(PlainString.From("//MainWindowPage")),
+        MobileStartupPage.More => AppRoutePath.From(PlainString.From("//MorePage")),
+        MobileStartupPage.Search => AppRoutePath.From(PlainString.From("SearchPage")),
+        MobileStartupPage.Notifications => AppRoutePath.From(PlainString.From("NotificationsPage")),
+        MobileStartupPage.Saved => AppRoutePath.From(PlainString.From("SavedPage")),
+        MobileStartupPage.Info => AppRoutePath.From(PlainString.From("InfoPage")),
+        MobileStartupPage.ProfileEdit => AppRoutePath.From(PlainString.From("ProfileEditPage")),
+        MobileStartupPage.Profile => AppRoutePath.From(PlainString.From("//ProfilePage")),
+        MobileStartupPage.Onboarding => AppRoutePath.From(PlainString.From(WelcomePage.RouteName)),
+        MobileStartupPage.ProjectDetails => navigation.ProjectId is { } projectId
+            ? AppRoutes.ProjectDetails(navigation.SourceId ?? SourceId.LegacyDefaultSource, projectId)
+            : AppRoutes.ProjectDetails(),
+        // Home, Search, Notifications, Saved, ProfileEdit: design pages with no app screen yet —
+        // they stay MISSING in the parity matrix until built (no silent aliasing).
+        _ => null,
+    };
 
     private void OnUnloaded(object? sender, EventArgs e)
     {

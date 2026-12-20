@@ -16,6 +16,10 @@ using MostaqlK.Features.Projects.ViewModels;
 using MostaqlK.Features.Projects.Views;
 using MostaqlK.Features.Settings.ViewModels;
 using MostaqlK.Features.Settings.Views;
+using MostaqlK.Features.Chrome;
+using MostaqlK.Features.V4Screens;
+using MostaqlK.Features.Home.Views;
+using MostaqlK.Features.More.Views;
 using MostaqlK.Infrastructure.Database;
 using MostaqlK.Infrastructure.Database.SearchIndex;
 using MostaqlK.Infrastructure.Http;
@@ -60,6 +64,16 @@ public static class MauiProgram
         CurrentPlatform.Initialize(AppPlatform.iOS);
 #else
         CurrentPlatform.Initialize(AppPlatform.Headless);
+#endif
+#if ANDROID
+        // Last-resort parity-args capture: if MainActivity's pre-base.OnCreate read raced the
+        // intent materialization, the current activity is guaranteed populated by the time the
+        // MAUI app object (and its App constructor) is built below.
+        if (MobileLaunchArgs.Args.Count == 0
+            && Microsoft.Maui.ApplicationModel.Platform.CurrentActivity is { Intent: { } currentIntent })
+        {
+            MobileLaunchArgs.Capture(currentIntent);
+        }
 #endif
         ChannelIdentity.SetHostChannel(HostChannelSuffix());
         AppPaths.Initialize();
@@ -107,6 +121,10 @@ public static class MauiProgram
                 fonts.AddFont("Tajawal-Regular.ttf", "Tajawal");
                 fonts.AddFont("Tajawal-Medium.ttf", "TajawalMedium");
                 fonts.AddFont("Tajawal-Bold.ttf", "TajawalBold");
+                // FontAwesome 6 Free — the design mockups' icon font, bundled so glyph parity is
+                // possible without per-icon raster assets (see UI/PlatformComponents/FaIcon).
+                fonts.AddFont("fa-solid-900.ttf", "FASolid");
+                fonts.AddFont("fa-regular-400.ttf", "FARegular");
             });
 
 #if DEBUG
@@ -165,6 +183,9 @@ public static class MauiProgram
         builder.Services.AddSingleton<IPerformerRepository, PerformerRepository>();
         builder.Services.AddSingleton<IUserProfileRepository, UserProfileRepository>();
         builder.Services.AddSingleton<IProjectBidderRepository, ProjectBidderRepository>();
+        // Visual-parity fixture seeder (--seed-design-data): same shared unit the desktop host
+        // registers; every dependency below is already in this container.
+        builder.Services.AddSingleton<DesignDataSeeder>();
 #if ANDROID
         builder.Services.AddSingleton<INotificationSender, MostaqlK.Platforms.Android.AndroidNotificationSender>();
         builder.Services.AddSingleton<MostaqlK.Services.Background.IMobileBackgroundPollController, MostaqlK.Platforms.Android.Background.AndroidBackgroundPollController>();
@@ -325,6 +346,16 @@ public static class MauiProgram
         builder.Services.AddTransient<AboutPage>();
         builder.Services.AddTransient<ProjectDetailsPage>();
         builder.Services.AddTransient<WelcomePage>();
+
+        // Features: V4 design-parity chrome + screens
+        builder.Services.AddSingleton<MobileChromeState>();
+        builder.Services.AddTransient<HomePage>();
+        builder.Services.AddTransient<MorePage>();
+        builder.Services.AddTransient<SearchPage>();
+        builder.Services.AddTransient<NotificationsPage>();
+        builder.Services.AddTransient<SavedPage>();
+        builder.Services.AddTransient<InfoPage>();
+        builder.Services.AddTransient<ProfileEditPage>();
 
         // Features: Notifications
         builder.Services.AddTransient<NotificationCenterViewModel>();
