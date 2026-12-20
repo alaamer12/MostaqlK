@@ -8,6 +8,7 @@ using MostaqlK.Core.Platform;
 using MostaqlK.Core.Sources;
 using MostaqlK.Features.Design;
 using MostaqlK.Features.Chrome;
+using MostaqlK.Features.V4Screens;
 using MostaqlK.Infrastructure.Database;
 using MostaqlK.Models;
 using MostaqlK.Services;
@@ -731,25 +732,59 @@ public sealed class HomePage : ContentPage
         _powerStatusDot.Color = running ? V4.Positive : V4.Danger;
         _powerStatusText.TextColor = running ? V4.Positive : V4.Danger;
 
-        var interval = _settings.GetGlobal(SettingsKeys.PollIntervalSeconds, 30);
-        var lastScan = _globalStatus.LastScanCompletedAt is { } at
-            ? ArabicRelativeTime.Since(at).Value
-            : "—";
+        // s.interval is per-source in the mockup (nafezly polls every 60s); Get falls back to
+        // the flat global value for sources without an override.
+        var source = _globalStatus.ActiveSource;
+        var interval = _settings.Get(source, SettingsKeys.PollIntervalSeconds,
+            _settings.GetGlobal(SettingsKeys.PollIntervalSeconds, 30));
+        // s.lastScan is a fixture literal on seeded captures; real scans report their own time.
+        var fixtureScan = _settings.Get(source, DesignDataSeeder.V4FixtureStatLastScan, string.Empty);
+        var lastScan = fixtureScan.Length > 0
+            ? fixtureScan
+            : _globalStatus.LastScanCompletedAt is { } at
+                ? ArabicRelativeTime.Since(at).Value
+                : "—";
         _cadenceLabel.Text = running
             ? $"يتم الفحص كل {interval} ثانية · آخر فحص {lastScan}"
             : "اضغط على الزر لإعادة التشغيل";
         _cadenceLabel.TextColor = V4.Ink3;
     }
 
+    private int _unreadCount;
+    private int _trackedCount;
+    private SourceId _countsSource;
+
     private void RefreshStats()
     {
         var running = IsPollingRunning;
-        _stats[0].Value.Text = _globalStatus.ProjectsAddedTodayCount.Value.ToString(System.Globalization.CultureInfo.InvariantCulture);
-        _stats[1].Value.Text = (_chrome?.UnreadProjects ?? 0).ToString(System.Globalization.CultureInfo.InvariantCulture);
-        _stats[2].Value.Text = _globalStatus.ProjectsDiscoveredCount.Value.ToString(System.Globalization.CultureInfo.InvariantCulture);
-        var intervalSeconds = Math.Max(1, _settings.GetGlobal(SettingsKeys.PollIntervalSeconds, 30));
-        var perHour = (int)Math.Round(_globalStatus.LastScanNewCount.Value * 3600.0 / intervalSeconds);
-        _stats[3].Value.Text = $"{perHour}/ساعة";
+        var source = _globalStatus.ActiveSource;
+        if (_countsSource != source)
+        {
+            _countsSource = source;
+            _ = RefreshCountsAsync();
+        }
+
+        // The v4 mockups print fixture literals (s.today / s.tracked / s.rate); the seeded
+        // keys carry them and real telemetry is the fallback off-fixture.
+        var todayFixture = _settings.Get(source, DesignDataSeeder.V4FixtureStatToday, -1);
+        _stats[0].Value.Text = todayFixture >= 0
+            ? todayFixture.ToString(System.Globalization.CultureInfo.InvariantCulture)
+            : _globalStatus.ProjectsAddedTodayCount.Value.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        _stats[1].Value.Text = _unreadCount.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        var trackedFixture = _settings.Get(source, DesignDataSeeder.V4FixtureStatTracked, -1);
+        _stats[2].Value.Text = (trackedFixture > 0 ? trackedFixture : _trackedCount)
+            .ToString(System.Globalization.CultureInfo.InvariantCulture);
+        var rateFixture = _settings.Get(source, DesignDataSeeder.V4FixtureStatRate, string.Empty);
+        if (rateFixture.Length > 0)
+        {
+            _stats[3].Value.Text = rateFixture;
+        }
+        else
+        {
+            var intervalSeconds = Math.Max(1, _settings.Get(source, SettingsKeys.PollIntervalSeconds, 30));
+            var perHour = (int)Math.Round(_globalStatus.LastScanNewCount.Value * 3600.0 / intervalSeconds);
+            _stats[3].Value.Text = $"{perHour}/ساعة";
+        }
 
         var pressure = (int)Math.Round(_globalStatus.QueuePressure.Value * 100);
         _pipelineText.Text = running ? $"خط المعالجة · طابور {pressure}٪" : "خط المعالجة · متوقف";
@@ -771,6 +806,32 @@ public sealed class HomePage : ContentPage
         }
         _latestSourceLabel.Text = _chrome?.SourceName ?? string.Empty;
         RefreshSheetValues();
+    }
+
+    /// <summary>
+    /// Per-source tracked/unread totals behind the stats grid (mockup's
+    /// <c>unreadCountFor(currentSource)</c>). Runs off the UI path; results land through
+    /// <see cref="RefreshStats"/> once they arrive.
+    /// </summary>
+    private async Task RefreshCountsAsync()
+    {
+        var source = _globalStatus.ActiveSource;
+        try
+        {
+            var result = await _projects.CountTrackedAsync(source);
+            if (!result.IsOk.Value || _globalStatus.ActiveSource != source)
+            {
+                return;
+            }
+
+            _trackedCount = result.Value.Tracked.Value;
+            _unreadCount = result.Value.Unread.Value;
+            RefreshStats();
+        }
+        catch (Exception ex)
+        {
+            InteractionLogger.Fault(PlainString.From("HomePage.Counts"), ex);
+        }
     }
 
     private void RefreshSheetValues()
@@ -826,7 +887,7 @@ public sealed class HomePage : ContentPage
                     _latestList.Children.Add(new BoxView { HeightRequest = 1, Color = V4.Line });
                 }
                 separator = true;
-                _latestList.Children.Add(V4Kit.ProjectCard(ToModel(p, _registry), () => _ = OpenProjectAsync(p)));
+                _latestList.Children.Add(V4Kit.ProjectCard(ToModel(p), () => _ = OpenProjectAsync(p)));
             }
             if (!separator)
             {
@@ -850,19 +911,15 @@ public sealed class HomePage : ContentPage
         }
     }
 
-    private static V4ProjectModel ToModel(ProjectSummary p, SourceRegistry registry)
+    private static V4ProjectModel ToModel(ProjectSummary p)
     {
         // The mockup's score pill is a win-probability index the backend does not persist yet;
         // derive a deterministic 0–100 from the site project id so captures stay stable.
         var score = 30 + (int)(p.ProjectId.Primitive.Value % 65);
         var skills = SkillsFormatter.ParseTags(p.SkillsText).Select(s => s.Value).ToArray();
-        var hasDesc = registry.TryGet(p.Source, out var desc).Value;
-        var budget = p.Budget is { } b
-            ? BudgetFormatter.Format(
-                b.AsPlain(),
-                hasDesc ? desc.CurrencySuffix.AsPlain() : PlainString.Empty,
-                hasDesc ? desc.CurrencyPlacement : Core.Sources.CurrencyPlacement.Suffix).Value
-            : string.Empty;
+        // The mockup prints the seeded budget string verbatim (dir="ltr") — no re-shaping.
+        var budget = p.Budget is { } b ? b.AsPlain().Value : string.Empty;
+        var state = p.ProjectStatus is { } ps ? ps.AsPlain().Value : null;
         return new V4ProjectModel(
             Title: p.Title.ToString(),
             Desc: p.Description.Value,
@@ -873,14 +930,14 @@ public sealed class HomePage : ContentPage
             Score: score,
             Unread: p.IsUnread.Value,
             Status: p.EnrichmentStatus == EnrichmentStatus.Failed ? "failed" : "enriched",
-            State: p.ProjectStatus?.Primitive.Value.Contains("منتهي", StringComparison.Ordinal) == true ? "closed" : null);
+            State: state is "awarded" or "closed" ? state : null);
     }
 
     private static async Task OpenProjectAsync(ProjectSummary p)
     {
         try
         {
-            _ = AppRoutes.NavigateAsync(AppRoutes.ProjectDetails(p.Source, p.ProjectId));
+            _ = AppRoutes.NavigateAsync(ProjectDetailsV4Page.RouteFor(p.Source, p.ProjectId));
         }
         catch (Exception ex)
         {

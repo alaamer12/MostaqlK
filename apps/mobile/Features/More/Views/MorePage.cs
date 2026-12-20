@@ -20,7 +20,7 @@ namespace MostaqlK.Features.More.Views;
 
 /// <summary>
 /// The mockup's «المزيد» settings hub (design/surfaces/mobile/pages/more.html): scan settings,
-/// notifications & attachments, platforms & appearance, app links, and the compact about card.
+/// notifications and attachments, platforms and appearance, app links, and the compact about card.
 /// Rows persist through <see cref="ISettingsRepository"/>; sheet-only prototype controls keep
 /// honest local preferences until the backend owns them.
 /// </summary>

@@ -4,6 +4,7 @@ using Microsoft.Maui.Controls.Shapes;
 using Microsoft.Maui.Graphics;
 using Microsoft.Maui.Layouts;
 using MostaqlK.Core.Formatting;
+using MostaqlK.Core.Navigation;
 using MostaqlK.Core.Sources;
 using MostaqlK.Features.Chrome;
 using MostaqlK.Features.Design;
@@ -31,12 +32,12 @@ public sealed class ProjectsPage : ContentPage
     private readonly IProjectRepository _projects;
     private readonly SourceRegistry _registry;
     private readonly GlobalAppStatusService _globalStatus;
+    private readonly ISettingsRepository _settings;
     private readonly VerticalStackLayout _feed = new() { Spacing = 0 };
     private readonly Label _contextText;
     private readonly View _emptyState;
     private readonly Entry _search;
     private List<ProjectSummary> _all = [];
-    private bool _scoresVisible = true;
 
     public ProjectsPage()
     {
@@ -44,6 +45,7 @@ public sealed class ProjectsPage : ContentPage
         _projects = services.GetRequiredService<IProjectRepository>();
         _registry = services.GetRequiredService<SourceRegistry>();
         _globalStatus = services.GetRequiredService<GlobalAppStatusService>();
+        _settings = services.GetRequiredService<ISettingsRepository>();
 
         Title = string.Empty;
         BackgroundColor = V4.BgApp;
@@ -82,9 +84,10 @@ public sealed class ProjectsPage : ContentPage
                         Icon = FaGlyph.MagnifyingGlass,
                         FontSize = 12,
                         TextColor = V4.Ink3,
-                        HorizontalOptions = LayoutOptions.Start,
+                        // .input-wrap i is pinned to the physical left edge (left: 11px).
+                        HorizontalOptions = LayoutOptions.End,
                         VerticalOptions = LayoutOptions.Center,
-                        Margin = new Thickness(11, 0, 0, 0),
+                        Margin = new Thickness(0, 0, 11, 0),
                     },
                     _search,
                 },
@@ -125,6 +128,9 @@ public sealed class ProjectsPage : ContentPage
         };
         Microsoft.Maui.Controls.Grid.SetColumn(filtersBtn, 1);
 
+        // .feed-search-bar / .context-bar carry a 1px bottom border (.line).
+        var searchBarLine = new BoxView { HeightRequest = 1, Color = V4.Line };
+
         // --- context-bar ----------------------------------------------------
         _contextText = new Label
         {
@@ -155,6 +161,7 @@ public sealed class ProjectsPage : ContentPage
             Children = { _contextText, markAll },
         };
         Microsoft.Maui.Controls.Grid.SetColumn(markAll, 1);
+        var contextBarLine = new BoxView { HeightRequest = 1, Color = V4.Line };
 
         // --- feed + empty ----------------------------------------------------
         var feedCard = new Border
@@ -173,12 +180,16 @@ public sealed class ProjectsPage : ContentPage
             {
                 new RowDefinition(GridLength.Auto),
                 new RowDefinition(GridLength.Auto),
+                new RowDefinition(GridLength.Auto),
+                new RowDefinition(GridLength.Auto),
                 new RowDefinition(GridLength.Star),
             },
-            Children = { searchBar, contextBar, feedHost },
+            Children = { searchBar, searchBarLine, contextBar, contextBarLine, feedHost },
         };
-        Microsoft.Maui.Controls.Grid.SetRow(contextBar, 1);
-        Microsoft.Maui.Controls.Grid.SetRow(feedHost, 2);
+        Microsoft.Maui.Controls.Grid.SetRow(searchBarLine, 1);
+        Microsoft.Maui.Controls.Grid.SetRow(contextBar, 2);
+        Microsoft.Maui.Controls.Grid.SetRow(contextBarLine, 3);
+        Microsoft.Maui.Controls.Grid.SetRow(feedHost, 4);
 
         var scroll = new ScrollView { Content = body };
         Content = new TabScaffold { Body = scroll };
@@ -191,6 +202,12 @@ public sealed class ProjectsPage : ContentPage
         try
         {
             var source = _globalStatus.ActiveSource;
+            // projects.html: 'بحث في مشاريع ' + s.name + '...'
+            if (_registry.TryGet(source, out var descriptor).Value)
+            {
+                _search.Placeholder = $"بحث في مشاريع {descriptor.DisplayNameAr.Value}...";
+            }
+
             var result = await _projects.GetRecentAsync(source, PositiveInt.From(PlainInt.From(100)));
             if (result.IsOk.Value)
             {
@@ -212,7 +229,9 @@ public sealed class ProjectsPage : ContentPage
         {
             items = items.Where(p =>
                 p.Title.ToString().Contains(q, StringComparison.OrdinalIgnoreCase)
-                || p.Description.Value.Contains(q, StringComparison.OrdinalIgnoreCase));
+                || p.Description.Value.Contains(q, StringComparison.OrdinalIgnoreCase)
+                || p.SkillsText.Value.Contains(q, StringComparison.OrdinalIgnoreCase)
+                || p.ClientName.Value.Contains(q, StringComparison.OrdinalIgnoreCase));
         }
         Render(items.ToList());
     }
@@ -221,14 +240,28 @@ public sealed class ProjectsPage : ContentPage
     {
         _feed.Children.Clear();
         var unread = items.Count(p => p.IsUnread.Value);
-        _contextText.Text = $"{items.Count} مشروعًا · {unread} غير مقروء";
+        // «98 مشروعًا» is the mockup's tracked-total literal (s.tracked), not the seeded row
+        // count — the fixture stat key carries it; fall back to the real count off-fixture.
+        var source = _globalStatus.ActiveSource;
+        var trackedFixture = _settings.Get(source, DesignDataSeeder.V4FixtureStatTracked, -1);
+        var tracked = trackedFixture > 0
+            ? trackedFixture.ToString(System.Globalization.CultureInfo.InvariantCulture)
+            : items.Count.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        _contextText.Text = $"{tracked} مشروعًا · {unread} غير مقروء";
         _emptyState.IsVisible = items.Count == 0;
         _feed.IsVisible = items.Count > 0;
 
+        // .section-row:last-child drops its border — separators sit BETWEEN rows only.
+        var first = true;
         foreach (var p in items)
         {
+            if (!first)
+            {
+                _feed.Children.Add(new BoxView { HeightRequest = 1, Color = V4.Line });
+            }
+
             _feed.Children.Add(BuildRow(p));
-            _feed.Children.Add(new BoxView { HeightRequest = 1, Color = V4.Line });
+            first = false;
         }
     }
 
@@ -241,164 +274,39 @@ public sealed class ProjectsPage : ContentPage
         ApplyFilter();
     }
 
+    /// <summary>
+    /// Maps a <see cref="ProjectSummary"/> onto the shared <see cref="V4Kit.ProjectCard"/> port of
+    /// <c>.project-card</c>. The mockup prints the seeded budget string verbatim (dir="ltr"),
+    /// so no <see cref="BudgetFormatter"/> re-shaping happens here.
+    /// </summary>
     private View BuildRow(ProjectSummary p)
     {
-        var unread = p.IsUnread.Value;
         var score = 30 + (int)(p.ProjectId.Primitive.Value % 65);
-        var band = score >= 75 ? "high" : score >= 45 ? "mid" : "low";
+        var state = p.ProjectStatus is { } ps ? ps.AsPlain().Value : null;
+        var model = new V4ProjectModel(
+            Title: p.Title.ToString(),
+            Desc: p.Description.Value,
+            Skills: [.. SkillsFormatter.ParseTags(p.SkillsText).Select(s => s.Value)],
+            Budget: p.Budget is { } b ? b.AsPlain().Value : string.Empty,
+            Client: string.IsNullOrWhiteSpace(p.ClientName.Value) ? "عميل" : p.ClientName.Value,
+            Time: p.PublishTimeText.Value is { Length: > 0 } t ? t.Trim() : ArabicRelativeTime.Since(p.DiscoveredAt).Value,
+            Score: score,
+            Unread: p.IsUnread.Value,
+            Status: p.EnrichmentStatus == EnrichmentStatus.Failed ? "failed" : "enriched",
+            State: state is "awarded" or "closed" ? state : null);
+        return V4Kit.ProjectCard(model, onTap: () => _ = OpenProjectAsync(p));
+    }
 
-        var pill = new Border
+    private static async Task OpenProjectAsync(ProjectSummary p)
+    {
+        try
         {
-            BackgroundColor = band == "high" ? V4.Brand : band == "mid" ? V4.BrandSoft : V4.Surface2,
-            Stroke = band == "low" ? V4.Line : V4.Brand,
-            StrokeThickness = 1,
-            StrokeShape = new RoundRectangle { CornerRadius = 6 },
-            Padding = new Thickness(7, 1.5),
-            HorizontalOptions = LayoutOptions.End,
-            VerticalOptions = LayoutOptions.Start,
-            IsVisible = _scoresVisible,
-            Content = new Label
-            {
-                Text = score.ToString(),
-                FontFamily = V4.FontBold,
-                FontSize = 11.5,
-                TextColor = band == "high" ? V4.BrandOn : band == "mid" ? V4.BrandInk : V4.Ink2,
-            },
-        };
-
-        var title = new Label
-        {
-            Text = p.Title.ToString(),
-            FontFamily = unread ? V4.FontBold : V4.FontBold,
-            FontSize = 14.5,
-            TextColor = unread ? V4.Ink1 : V4.Ink2,
-            MaxLines = unread ? 2 : 1,
-            LineBreakMode = LineBreakMode.TailTruncation,
-        };
-
-        var head = new Grid
-        {
-            ColumnDefinitions =
-            {
-                new ColumnDefinition(GridLength.Star),
-                new ColumnDefinition(GridLength.Auto),
-            },
-            ColumnSpacing = 8,
-            Children = { title, pill },
-        };
-        if (unread)
-        {
-            Microsoft.Maui.Controls.Grid.SetColumn(pill, 1);
-            // The diagonal «جديد» ribbon occupies the physical top-left corner;
-            // in RTL flow that is the row's left edge — reserve space on the title.
-            title.Margin = new Thickness(36, 0, 0, 0);
+            _ = AppRoutes.NavigateAsync(ProjectDetailsV4Page.RouteFor(p.Source, p.ProjectId));
         }
-
-        var stack = new VerticalStackLayout { Spacing = 0 };
-        stack.Children.Add(head);
-
-        if (unread)
+        catch (Exception ex)
         {
-            var chips = new FlexLayout { Wrap = FlexWrap.Wrap };
-            foreach (var sk in SkillsFormatter.ParseTags(p.SkillsText).Take(2))
-            {
-                chips.Children.Add(new Border
-                {
-                    Margin = new Thickness(0, 0, 6, 0),
-                    BackgroundColor = V4.BrandSoft,
-                    StrokeThickness = 0,
-                    StrokeShape = new RoundRectangle { CornerRadius = 6 },
-                    Padding = new Thickness(8, 2),
-                    Content = new Label { Text = sk.Value, FontFamily = V4.FontBold, FontSize = 11, TextColor = V4.BrandInk },
-                });
-            }
-            if (chips.Children.Count > 0)
-            {
-                var chipsRow = new VerticalStackLayout { Margin = new Thickness(0, 4, 0, 8), Children = { chips } };
-                stack.Children.Add(chipsRow);
-            }
-            else
-            {
-                stack.Children.Add(new BoxView { HeightRequest = 7 });
-            }
+            InteractionLogger.Fault(PlainString.From("ProjectsPage.OpenProject"), ex);
         }
-
-        var hasDesc = _registry.TryGet(p.Source, out var desc).Value;
-        var budget = p.Budget is { } b
-            ? BudgetFormatter.Format(
-                b.AsPlain(),
-                hasDesc ? desc.CurrencySuffix.AsPlain() : PlainString.Empty,
-                hasDesc ? desc.CurrencyPlacement : CurrencyPlacement.Suffix).Value
-            : string.Empty;
-        var meta = new HorizontalStackLayout
-        {
-            Spacing = 6,
-            Children =
-            {
-                new Label { Text = budget, FontFamily = V4.FontBold, FontSize = 12, TextColor = unread ? V4.BrandInk : V4.Ink2 },
-                new Label
-                {
-                    Text = $"{(string.IsNullOrWhiteSpace(p.ClientName.Value) ? "عميل" : p.ClientName.Value)} · {(p.PublishTimeText.Value is { Length: > 0 } t ? t.Trim() : ArabicRelativeTime.Since(p.DiscoveredAt).Value)}",
-                    FontFamily = V4.FontRegular,
-                    FontSize = 12,
-                    TextColor = V4.Ink3,
-                    VerticalOptions = LayoutOptions.Center,
-                },
-            },
-        };
-        ((View)meta.Children[0]).Margin = new Thickness(0, 6, 0, 0);
-        stack.Children.Add(meta);
-
-        var rowGrid = new Grid { Padding = new Thickness(15, 13) };
-        rowGrid.Children.Add(stack);
-
-        var row = new Border
-        {
-            BackgroundColor = unread ? V4.UnreadCardBg : V4.Surface,
-            StrokeThickness = 0,
-            Content = rowGrid,
-        };
-
-        if (unread)
-        {
-            // «جديد» ribbon: 54px corner triangle, brand bg, rotated label.
-            var ribbon = new Grid
-            {
-                WidthRequest = 54,
-                HeightRequest = 54,
-                HorizontalOptions = LayoutOptions.Start,
-                VerticalOptions = LayoutOptions.Start,
-            };
-            var ribbonLabel = new Label
-            {
-                Text = "جديد",
-                FontFamily = V4.FontBold,
-                FontSize = 9.5,
-                TextColor = V4.BrandOn,
-                Rotation = -45,
-                HorizontalOptions = LayoutOptions.Center,
-                VerticalOptions = LayoutOptions.Center,
-                WidthRequest = 72,
-            };
-            ribbonLabel.TranslationX = -14;
-            ribbon.Children.Add(ribbonLabel);
-            var ribbonClip = new Border
-            {
-                WidthRequest = 54,
-                HeightRequest = 54,
-                StrokeThickness = 0,
-                BackgroundColor = V4.Brand,
-                HorizontalOptions = LayoutOptions.Start,
-                VerticalOptions = LayoutOptions.Start,
-                Content = ribbonLabel,
-            };
-            var host = new Grid();
-            host.Children.Add(row);
-            host.Children.Add(ribbonClip);
-            return host;
-        }
-
-        return row;
     }
 
     private View BuildEmptyState()

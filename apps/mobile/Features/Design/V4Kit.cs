@@ -78,7 +78,6 @@ public static class V4Kit
             StrokeShape = new RoundRectangle { CornerRadius = 6 },
             Padding = new Thickness(7, 1.5),
             MinimumWidthRequest = 30,
-            HeightRequest = 22,
             Content = new Label
             {
                 Text = score.ToString(System.Globalization.CultureInfo.InvariantCulture),
@@ -134,6 +133,9 @@ public static class V4Kit
             HeightRequest = 54,
             StrokeThickness = 0,
             BackgroundColor = V4.Brand,
+            // .new-ribbon is pinned with physical `left: 0` — force LTR so Start resolves
+            // to the physical left edge inside the RTL page.
+            FlowDirection = FlowDirection.LeftToRight,
             HorizontalOptions = LayoutOptions.Start,
             VerticalOptions = LayoutOptions.Start,
             Content = label,
@@ -177,6 +179,7 @@ public static class V4Kit
             TextColor = p.Unread ? V4.Ink1 : V4.Ink2,
         });
         var pill = ScorePill(p.Score, p.State);
+        pill.VerticalOptions = LayoutOptions.Start;
         Grid.SetColumn(pill, 1);
         head.Children.Add(pill);
         body.Children.Add(head);
@@ -198,7 +201,7 @@ public static class V4Kit
             }
             else
             {
-                body.Children.Add(new BoxView { HeightRequest = 7 });
+                body.Children.Add(new BoxView { HeightRequest = 5 });
             }
             if (p.Skills.Count > 0)
             {
@@ -224,14 +227,17 @@ public static class V4Kit
                 new ColumnDefinition { Width = GridLength.Auto },
                 new ColumnDefinition { Width = GridLength.Star },
             },
-            Margin = new Thickness(0, 6, 0, 0),
+            // CSS sibling margins collapse (max, not sum): unread rows already get their gap
+            // from .card-desc/.card-chips bottom margins, so only read rows need the 6px here.
+            Margin = new Thickness(0, p.Unread ? 0 : 6, 0, 0),
         };
         meta.Children.Add(new Label
         {
             Text = p.Budget,
-            FontFamily = V4.FontBold,
+            FontFamily = p.Status == "failed" ? V4.FontRegular : V4.FontBold,
             FontSize = 11.5,
             TextColor = p.Status == "failed" ? V4.Ink3 : V4.Positive,
+            FlowDirection = FlowDirection.LeftToRight,
         });
         meta.Children.Add(new Label
         {
@@ -285,9 +291,6 @@ public static class V4Kit
                 new ColumnDefinition { Width = GridLength.Star },
                 new ColumnDefinition { Width = GridLength.Auto },
             },
-            BackgroundColor = V4.Soft(V4.Danger, V4.IsDark ? 0.14 : 0.09),
-            Padding = new Thickness(10, 6),
-            Margin = new Thickness(0, 7, 0, 0),
         };
         row.Children.Add(new HorizontalStackLayout
         {
@@ -315,7 +318,17 @@ public static class V4Kit
         Grid.SetColumn(retry, 1);
         row.Children.Add(retry);
         retry.VerticalOptions = LayoutOptions.Center;
-        return row;
+
+        // .fail-bar: rounded 9px strip on the danger-soft wash.
+        return new Border
+        {
+            BackgroundColor = V4.Soft(V4.Danger, V4.IsDark ? 0.14 : 0.09),
+            StrokeThickness = 0,
+            StrokeShape = new RoundRectangle { CornerRadius = 9 },
+            Padding = new Thickness(10, 6),
+            Margin = new Thickness(0, 7, 0, 0),
+            Content = row,
+        };
     }
 
     /// <summary>.switch — 42×24 pill toggle, brand when on.</summary>

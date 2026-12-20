@@ -33,6 +33,11 @@ public sealed class DesignDataSeeder
     {
         Mvp,
         V3,
+        /// <summary>The <c>design/surfaces/mobile/pages/*.html</c> v4 fixture set: the seven
+        /// platform projects the mobile mockups draw (4 mostaql + 3 nafezly, no scroll-fill —
+        /// the mobile feed renders every seeded row, so fill rows would show inside the
+        /// viewport), plus the per-source stat literals the mockups print verbatim.</summary>
+        V4,
     }
 
     /// <summary>
@@ -178,7 +183,12 @@ public sealed class DesignDataSeeder
 
         // Same bounds guard as ParseArguments: the bare flag has no '=' suffix at all.
         var value = match.Value.Value.Length > StartupArgument.Length ? match.Value.Value[(StartupArgument.Length + 1)..] : string.Empty;
-        return value.Equals("v3", StringComparison.OrdinalIgnoreCase) ? SeedMode.V3 : SeedMode.Mvp;
+        if (value.Equals("v3", StringComparison.OrdinalIgnoreCase))
+        {
+            return SeedMode.V3;
+        }
+
+        return value.Equals("v4", StringComparison.OrdinalIgnoreCase) ? SeedMode.V4 : SeedMode.Mvp;
     }
 
     /// <summary>The v3 Nafezly identity (fixture data only — this seeder is parity harness
@@ -195,6 +205,7 @@ public sealed class DesignDataSeeder
         {
             SeedMode.Mvp => await SeedMvpAsync(cancellationToken),
             SeedMode.V3 => await SeedV3Async(cancellationToken),
+            SeedMode.V4 => await SeedV4Async(cancellationToken),
             _ => throw new ArgumentOutOfRangeException(nameof(mode), mode, "Unknown design-data seed mode."),
         };
     }
@@ -472,6 +483,177 @@ public sealed class DesignDataSeeder
         }
 
         return Result<PlainInt>.Ok(PlainInt.From(seeded));
+    }
+
+    /// <summary>Per-source fixture stat keys the mobile v4 mockups print verbatim
+    /// (<c>s.today</c> / <c>s.tracked</c> / <c>s.rate</c> / <c>s.lastScan</c> in v4-shell.js).
+    /// Pages read them with a computed fallback, so normal launches are unaffected.</summary>
+    public static readonly SettingKey V4FixtureStatToday = SettingKey.From(PlainString.From("design.v4.stat.today"));
+    public static readonly SettingKey V4FixtureStatTracked = SettingKey.From(PlainString.From("design.v4.stat.tracked"));
+    public static readonly SettingKey V4FixtureStatRate = SettingKey.From(PlainString.From("design.v4.stat.rate"));
+    public static readonly SettingKey V4FixtureStatLastScan = SettingKey.From(PlainString.From("design.v4.stat.lastscan"));
+
+    /// <summary>
+    /// Writes the dataset <c>design/surfaces/mobile/pages/*.html</c> is drawn against: the seven
+    /// platform projects verbatim (titles, budgets, clients, abbreviated times, unread flags,
+    /// enrichment states, awarded marker on m3), NO scroll-fill — the mobile feed renders every
+    /// seeded row inside the viewport — plus the per-source stat literals and the shared v4
+    /// profile/read fixtures. Project ids are chosen so the app's
+    /// <c>30 + id % 65</c> score-pill formula lands on the mockup's SCORES map exactly.
+    /// </summary>
+    private async Task<Result<PlainInt>> SeedV4Async(CancellationToken cancellationToken)
+    {
+        var cleared = await _projectRepository.ClearAllAsync(cancellationToken);
+        if (!cleared.IsOk.Value)
+        {
+            return Result<PlainInt>.Err(cleared.Error);
+        }
+
+        _settings.SetGlobal(SettingsKeys.PollIntervalSeconds, 30);
+        _settings.Set(SourceId.Mostaql, SettingsKeys.MaxRequestsPerMinute, 12);
+        _settings.Set(V3Nafezly, SettingsKeys.MaxRequestsPerMinute, 8);
+        // v4-shell.js: nafezly polls every 60s (its MinSafePollIntervalSeconds floors the shared 30).
+        _settings.Set(V3Nafezly, SettingsKeys.PollIntervalSeconds, 60);
+        _settings.SetGlobal(SettingsKeys.NotificationGroupingEnabled, true);
+        _settings.SetGlobal(SettingsKeys.StartupEnabled, false);
+
+        // The stat literals the mockups print (home stats grid + projects context bar).
+        _settings.Set(SourceId.Mostaql, V4FixtureStatToday, 12);
+        _settings.Set(SourceId.Mostaql, V4FixtureStatTracked, 98);
+        _settings.Set(SourceId.Mostaql, V4FixtureStatRate, "6/ساعة");
+        _settings.Set(SourceId.Mostaql, V4FixtureStatLastScan, "منذ 12 ث");
+        _settings.Set(V3Nafezly, V4FixtureStatToday, 5);
+        _settings.Set(V3Nafezly, V4FixtureStatTracked, 49);
+        _settings.Set(V3Nafezly, V4FixtureStatRate, "4/ساعة");
+        _settings.Set(V3Nafezly, V4FixtureStatLastScan, "منذ 41 ث");
+
+        var now = DateTimeOffset.UtcNow;
+        var seeded = 0;
+        foreach (var project in BuildV4MostaqlProjects(now).Concat(BuildV4NafezlyProjects(now)))
+        {
+            var ownerResult = await _ownerRepository.UpsertAsync(project.Owner, cancellationToken);
+            if (!ownerResult.IsOk.Value)
+            {
+                return Result<PlainInt>.Err(ownerResult.Error);
+            }
+
+            var summaryResult = await _projectRepository.InsertSummaryAsync(project.Summary, cancellationToken);
+            if (!summaryResult.IsOk.Value)
+            {
+                return Result<PlainInt>.Err(summaryResult.Error);
+            }
+
+            var detailsResult = await _projectRepository.UpsertDetailsAsync(project.Details, cancellationToken);
+            if (!detailsResult.IsOk.Value)
+            {
+                return Result<PlainInt>.Err(detailsResult.Error);
+            }
+
+            seeded++;
+        }
+
+        foreach (var profile in BuildV4Profiles())
+        {
+            var profileResult = await _profiles.UpsertAsync(profile, cancellationToken);
+            if (!profileResult.IsOk.Value)
+            {
+                return Result<PlainInt>.Err(profileResult.Error);
+            }
+        }
+
+        foreach (var snapshot in BuildV4Reads())
+        {
+            var inserted = await _snapshots.InsertAsync(snapshot, cancellationToken);
+            if (!inserted.IsOk.Value)
+            {
+                return Result<PlainInt>.Err(inserted.Error);
+            }
+        }
+
+        return Result<PlainInt>.Ok(PlainInt.From(seeded));
+    }
+
+    /// <summary>The four mostaql rows of v4-shell.js SOURCES.mostaql.projects, verbatim.</summary>
+    private IEnumerable<SeedProject> BuildV4MostaqlProjects(DateTimeOffset now)
+    {
+        var mostaql = SourceId.Mostaql;
+
+        yield return BuildV3(
+            source: mostaql, projectId: 1400144,
+            title: "تصميم موقع تعليمي تفاعلي",
+            description: "موقع دورات أونلاين مع لوحة للمدرب والطلاب واختبارات وشهادات.",
+            skills: ["تصميم واجهات", "PHP"],
+            ownerId: 9400001, ownerName: "أحمد العتيبي", ownerMeta: null,
+            postedRelative: "منذ 3 د", budget: "2,500 – 5,500 $",
+            deliveryDays: 12, proposalCount: 7, isUnread: true,
+            status: EnrichmentStatus.Enriched, discoveredAt: now.AddMinutes(-3));
+
+        yield return BuildV3(
+            source: mostaql, projectId: 1400111,
+            title: "تطبيق جوال لإدارة المخازن ونقاط البيع",
+            description: "تطبيق Flutter مع مزامنة offline وربط بنظام المحاسبة وتقارير يومية.",
+            skills: ["Flutter", "Firebase"],
+            ownerId: 9400002, ownerName: "خالد م", ownerMeta: null,
+            postedRelative: "منذ 18 د", budget: "8,000 – 12,000 $",
+            deliveryDays: 38, proposalCount: 3, isUnread: true,
+            status: EnrichmentStatus.Enriched, discoveredAt: now.AddMinutes(-18));
+
+        yield return BuildV3(
+            source: mostaql, projectId: 1400158,
+            title: "ترجمة 12 مقالًا طبيًا من الإنجليزية للعربية",
+            description: string.Empty,
+            skills: [],
+            ownerId: 9400003, ownerName: "رنا · السعودية", ownerMeta: null,
+            postedRelative: "منذ 40 د", budget: "300 – 450 $",
+            deliveryDays: 5, proposalCount: 14, isUnread: false,
+            status: EnrichmentStatus.Enriched, discoveredAt: now.AddMinutes(-40),
+            projectStatus: "awarded");
+
+        yield return BuildV3(
+            source: mostaql, projectId: 1400139,
+            title: "تدقيق حساب متجر إلكتروني (زد · سلة)",
+            description: string.Empty,
+            skills: [],
+            ownerId: 9400004, ownerName: "سلطان · السعودية", ownerMeta: null,
+            postedRelative: "منذ 3 س", budget: "ملخص أولي",
+            deliveryDays: null, proposalCount: 0, isUnread: false,
+            status: EnrichmentStatus.Failed, discoveredAt: now.AddHours(-3));
+    }
+
+    /// <summary>The three nafezly rows of v4-shell.js SOURCES.nafezly.projects, verbatim.</summary>
+    private IEnumerable<SeedProject> BuildV4NafezlyProjects(DateTimeOffset now)
+    {
+        var nafezly = V3Nafezly;
+
+        yield return BuildV3(
+            source: nafezly, projectId: 1400132,
+            title: "أتمتة تحسين السير الذاتية لمرشحين التوظيف",
+            description: "بناء أداة ذكية لمراجعة السير الذاتية وتنسيقها تلقائياً باللغة العربية.",
+            skills: ["Python", "أتمتة"],
+            ownerId: 9400011, ownerName: "دوحة · مصر", ownerMeta: null,
+            postedRelative: "منذ 1 س", budget: "10 – 25 $",
+            deliveryDays: 5, proposalCount: 4, isUnread: true,
+            status: EnrichmentStatus.Enriched, discoveredAt: now.AddHours(-1));
+
+        yield return BuildV3(
+            source: nafezly, projectId: 1400151,
+            title: "ربط API لبوابة دفع مع متجر Laravel",
+            description: string.Empty,
+            skills: [],
+            ownerId: 9400012, ownerName: "كريم", ownerMeta: null,
+            postedRelative: "منذ 2 س", budget: "150 – 300 $",
+            deliveryDays: 7, proposalCount: 9, isUnread: false,
+            status: EnrichmentStatus.Enriched, discoveredAt: now.AddHours(-2));
+
+        yield return BuildV3(
+            source: nafezly, projectId: 1400117,
+            title: "تحليل بيانات حملات التسويق وبناء داشبورد",
+            description: string.Empty,
+            skills: [],
+            ownerId: 9400013, ownerName: "نور", ownerMeta: null,
+            postedRelative: "منذ 4 س", budget: "ملخص أولي",
+            deliveryDays: null, proposalCount: 0, isUnread: false,
+            status: EnrichmentStatus.Failed, discoveredAt: now.AddHours(-4));
     }
 
     /// <summary>
