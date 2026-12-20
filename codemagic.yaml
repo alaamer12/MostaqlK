@@ -7,6 +7,11 @@
 #
 # Channel: both workflows build `-p:Channel=canary` -> ApplicationId
 # `com.mostaqlk.canary`, so they install side by side with stable builds.
+#
+# Triggers: there is intentionally NO `triggering:` section — per Codemagic
+# docs, builds are manual/API-only (UI "Start new build" or
+# POST /api/v3/apps/{app_id}/builds). If a webhook was created in the
+# Codemagic UI during setup, delete it or builds will fire on every push.
 
 workflows:
   android-debug:
