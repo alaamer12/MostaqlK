@@ -66,9 +66,13 @@ workflows:
 
       - name: Build Android (Debug, canary)
         script: |
+          # EmbedAssembliesIntoApk=true: Debug defaults to fast deployment
+          # (assemblies pushed via .__override__ at deploy time), which makes a
+          # sideloaded APK abort instantly with "No assemblies found".
           $DOTNET build apps/mobile/MostaqlK.Mobile.csproj \
             -f net10.0-android -c Debug -p:Channel=canary \
-            -p:AndroidSdkDirectory=$HOME/android-sdk
+            -p:AndroidSdkDirectory=$HOME/android-sdk \
+            -p:EmbedAssembliesIntoApk=true
 
     artifacts:
       - apps/mobile/bin/Debug/net10.0-android/**/com.mostaqlk.canary-Signed.apk
