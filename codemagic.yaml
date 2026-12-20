@@ -34,6 +34,16 @@ workflows:
           $DOTNET workload install maui
           $DOTNET workload install android
 
+      - name: Install Android SDK dependencies
+        script: |
+          # Codemagic's image lacks the android-36 platform the project targets
+          # (XA5207). InstallAndroidDependencies pulls the missing SDK packages.
+          SDKMANAGER=/usr/local/share/android-sdk/cmdline-tools/latest/bin/sdkmanager
+          if [ -x "$SDKMANAGER" ]; then yes | "$SDKMANAGER" --licenses > /dev/null 2>&1 || true; fi
+          $DOTNET build apps/mobile/MostaqlK.Mobile.csproj \
+            -t:InstallAndroidDependencies -f net10.0-android \
+            -p:AndroidSdkDirectory=/usr/local/share/android-sdk
+
       - name: Build Android (Debug, canary)
         script: |
           $DOTNET build apps/mobile/MostaqlK.Mobile.csproj \
@@ -69,6 +79,16 @@ workflows:
           # macOS instance required (iOS/maccatalyst cannot install on Linux).
           $DOTNET workload install maui
           $DOTNET workload install android
+
+      - name: Install Android SDK dependencies
+        script: |
+          # Codemagic's image lacks the android-36 platform the project targets
+          # (XA5207). InstallAndroidDependencies pulls the missing SDK packages.
+          SDKMANAGER=/usr/local/share/android-sdk/cmdline-tools/latest/bin/sdkmanager
+          if [ -x "$SDKMANAGER" ]; then yes | "$SDKMANAGER" --licenses > /dev/null 2>&1 || true; fi
+          $DOTNET build apps/mobile/MostaqlK.Mobile.csproj \
+            -t:InstallAndroidDependencies -f net10.0-android \
+            -p:AndroidSdkDirectory=/usr/local/share/android-sdk
 
       - name: Publish Android (Release, canary, signed AAB)
         script: |
