@@ -743,6 +743,7 @@ public sealed class OnboardingV4Page : ContentPage
             var on = _interests.Contains(interest);
             var chip = new Border
             {
+                HorizontalOptions = LayoutOptions.Start,
                 BackgroundColor = on ? V4.BrandSoft : V4.Surface,
                 Stroke = on ? V4.Brand : V4.Line,
                 StrokeThickness = 1.5,

@@ -128,6 +128,7 @@ public sealed class SearchPage : ContentPage
         public SkillChip(string skill)
         {
             Skill = skill;
+            HorizontalOptions = LayoutOptions.Start;
             StrokeShape = new RoundRectangle { CornerRadius = 9 };
             Padding = new Thickness(12, 6);
             Content = new Label

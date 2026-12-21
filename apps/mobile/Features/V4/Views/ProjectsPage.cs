@@ -542,6 +542,7 @@ public sealed class ProjectsPage : ContentPage
         {
             var chip = new Border
             {
+                HorizontalOptions = LayoutOptions.Start,
                 BackgroundColor = V4.Surface,
                 Stroke = V4.Line,
                 StrokeThickness = 1,

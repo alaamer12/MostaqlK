@@ -158,25 +158,95 @@ public sealed class ProfileEditPage : ContentPage
             value: "يظهر كشارة \"متاح الآن\" في ملفك وفي الترشيحات");
         var availCard = V4Kit.SettingsGroup(new View[] { availRow });
 
-        var cancel = V4Kit.OutlineButton("إلغاء", onTap: () => _ = Shell.Current?.GoToAsync(".."));
-        var save = V4Kit.PrimaryButton("حفظ الملف", FaGlyph.FloppyDisk, Save);
+        // .pe-save — sticky bottom bar: cancel ghost + flex brand save, 46px radius-13.
+        var cancel = new Border
+        {
+            BackgroundColor = V4.Surface,
+            Stroke = V4.Line,
+            StrokeThickness = 1,
+            StrokeShape = new RoundRectangle { CornerRadius = 13 },
+            Padding = new Thickness(18, 0),
+            HeightRequest = 46,
+            Content = new Label
+            {
+                Text = "إلغاء",
+                FontFamily = V4.FontBold,
+                FontSize = 13,
+                TextColor = V4.Ink2,
+                VerticalOptions = LayoutOptions.Center,
+            },
+        };
+        var cancelTap = new TapGestureRecognizer();
+        cancelTap.Tapped += (_, _) => _ = Shell.Current?.GoToAsync("..");
+        cancel.GestureRecognizers.Add(cancelTap);
+        var save = new Border
+        {
+            BackgroundColor = V4.Brand,
+            StrokeThickness = 0,
+            StrokeShape = new RoundRectangle { CornerRadius = 13 },
+            Padding = new Thickness(16, 0),
+            HeightRequest = 46,
+            Content = new HorizontalStackLayout
+            {
+                Spacing = 8,
+                HorizontalOptions = LayoutOptions.Center,
+                VerticalOptions = LayoutOptions.Center,
+                Children =
+                {
+                    new FaIcon { Icon = FaGlyph.Check, FontSize = 12, TextColor = V4.BrandOn, VerticalOptions = LayoutOptions.Center },
+                    new Label
+                    {
+                        Text = "حفظ الملف",
+                        FontFamily = V4.FontBold,
+                        FontSize = 13.5,
+                        TextColor = V4.BrandOn,
+                        VerticalOptions = LayoutOptions.Center,
+                    },
+                },
+            },
+        };
+        var saveTap = new TapGestureRecognizer();
+        saveTap.Tapped += (_, _) => Save();
+        save.GestureRecognizers.Add(saveTap);
+        var saveBar = new Grid
+        {
+            BackgroundColor = V4.Surface,
+            Padding = new Thickness(14, 10, 14, 12),
+            ColumnDefinitions =
+            {
+                new ColumnDefinition(GridLength.Auto),
+                new ColumnDefinition(GridLength.Star),
+            },
+            ColumnSpacing = 10,
+            Children = { cancel, save },
+        };
+        Microsoft.Maui.Controls.Grid.SetColumn(save, 1);
+        var saveBarLine = new BoxView { HeightRequest = 1, Color = V4.Line };
+        var saveBarWrap = new VerticalStackLayout { Spacing = 0, Children = { saveBarLine, saveBar } };
 
         var body = new ScrollView
         {
             Content = new VerticalStackLayout
             {
-                Padding = new Thickness(14, 10, 14, 24),
+                Padding = new Thickness(14, 10, 14, 110),
                 Spacing = 12,
-                Children = { avatarCard, identity, bioCard, skillsCard, availCard, cancel, save },
+                Children = { avatarCard, identity, bioCard, skillsCard, availCard },
             },
         };
 
+        saveBarWrap.VerticalOptions = LayoutOptions.End;
         Content = new Grid
         {
-            RowDefinitions = { new RowDefinition(GridLength.Auto), new RowDefinition(GridLength.Star) },
-            Children = { bar, body },
+            Children =
+            {
+                new Grid
+                {
+                    RowDefinitions = { new RowDefinition(GridLength.Auto), new RowDefinition(GridLength.Star) },
+                    Children = { bar, body },
+                },
+                saveBarWrap,
+            },
         };
-        Grid.SetRow(body, 1);
 
         Load();
     }
@@ -228,6 +298,7 @@ public sealed class ProfileEditPage : ContentPage
         }
         _skillsWrap.Children.Add(new Border
         {
+            HorizontalOptions = LayoutOptions.Start,
             Margin = new Thickness(0, 0, 7, 7),
             BackgroundColor = V4.BrandSoft,
             Stroke = V4.Brand,
@@ -265,6 +336,7 @@ public sealed class ProfileEditPage : ContentPage
         {
             _skillsWrap.Children.Add(new Border
             {
+                HorizontalOptions = LayoutOptions.Start,
                 Margin = new Thickness(0, 0, 7, 7),
                 BackgroundColor = V4.BrandSoft,
                 Stroke = V4.Brand,

@@ -98,6 +98,7 @@ public static class V4Kit
     /// <summary>.skill-chip — brand-soft tag.</summary>
     public static Border SkillChip(string text) => new()
     {
+        HorizontalOptions = LayoutOptions.Start,
         BackgroundColor = V4.BrandSoft,
         StrokeThickness = 0,
         StrokeShape = new RoundRectangle { CornerRadius = 6 },
@@ -594,6 +595,7 @@ public static class V4Kit
     {
         var chip = new Border
         {
+            HorizontalOptions = LayoutOptions.Start,
             BackgroundColor = pressed ? V4.BrandSoft : V4.Surface,
             Stroke = pressed ? V4.Brand : V4.Line,
             StrokeThickness = 1,
