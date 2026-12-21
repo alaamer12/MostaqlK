@@ -5,6 +5,7 @@ using Microsoft.Maui.Graphics;
 using MostaqlK.Core.Platform;
 using MostaqlK.Core.Sources;
 using MostaqlK.Features.Design;
+using MostaqlK.Features.Sources;
 using MostaqlK.Features.Chrome;
 using MostaqlK.Models;
 using MostaqlK.Services;
@@ -738,13 +739,15 @@ public sealed class MorePage : ContentPage
             list.Children.Add(BuildPlatformRow(descriptor));
         }
         sheet.BodyStack.Children.Add(list);
-        sheet.BodyStack.Children.Add(new Label
+        // .sheet-footer — the explainer note lives in the footer strip (hairline on top).
+        sheet.SetFooter(new Label
         {
             Text = "إيقاف منصة يوقف فحصها وإثراءها وتنبيهاتها فقط — المشاريع المحفوظة والتنقل تبقى. يجب إبقاء منصة واحدة مفعّلة على الأقل. اضغط على الصف لتعيينها كنشطة.",
             FontFamily = V4.FontRegular,
             FontSize = 11,
             TextColor = V4.Ink3,
             LineHeight = 1.7,
+            Padding = new Thickness(14, 14, 14, 10),
         });
         return sheet;
     }
@@ -757,9 +760,9 @@ public sealed class MorePage : ContentPage
         var tile = new Label
         {
             Text = descriptor.RailGlyph.Value,
-            FontFamily = V4.FontBold,
+            FontFamily = V4.FontExtraBold,
             FontSize = 16,
-            TextColor = V4.BrandOn,
+            TextColor = SourceChromeKit.ResolveOwnBrandOnText(descriptor),
             HorizontalOptions = LayoutOptions.Center,
             VerticalOptions = LayoutOptions.Center,
             Opacity = enabled ? 1 : 0.5,
@@ -770,15 +773,15 @@ public sealed class MorePage : ContentPage
             HeightRequest = 38,
             StrokeThickness = 0,
             StrokeShape = new RoundRectangle { CornerRadius = 11 },
-            BackgroundColor = V4.Brand,
+            BackgroundColor = SourceChromeKit.ResolveOwnBrandFill(descriptor),
             Content = tile,
         };
         var name = new Label
         {
             Text = descriptor.DisplayNameAr.Value,
-            FontFamily = V4.FontBold,
+            FontFamily = V4.FontExtraBold,
             FontSize = 13.5,
-            TextColor = V4.Ink1,
+            TextColor = enabled ? V4.Ink1 : V4.Ink2,
         };
         var sub = new Label
         {
@@ -796,7 +799,7 @@ public sealed class MorePage : ContentPage
             IsVisible = active,
             VerticalOptions = LayoutOptions.Center,
         };
-        var row = new Grid
+        var rowGrid = new Grid
         {
             ColumnDefinitions =
             {
@@ -806,17 +809,26 @@ public sealed class MorePage : ContentPage
                 new ColumnDefinition { Width = GridLength.Auto },
             },
             ColumnSpacing = 10,
-            Padding = new Thickness(11, 10),
-            Opacity = enabled ? 1 : 0.55,
         };
-        row.Children.Add(tileBorder);
-        row.Children.Add(textCol);
+        rowGrid.Children.Add(tileBorder);
+        rowGrid.Children.Add(textCol);
         Microsoft.Maui.Controls.Grid.SetColumn(textCol, 1);
-        row.Children.Add(check);
+        rowGrid.Children.Add(check);
         Microsoft.Maui.Controls.Grid.SetColumn(check, 2);
         var sw = new V4Switch { IsOn = enabled };
-        row.Children.Add(sw);
+        rowGrid.Children.Add(sw);
         Microsoft.Maui.Controls.Grid.SetColumn(sw, 3);
+
+        // .platform-row — radius 13, active gets --brand-soft, disabled dims to .55.
+        var row = new Border
+        {
+            BackgroundColor = active ? V4.BrandSoft : Colors.Transparent,
+            StrokeThickness = 0,
+            StrokeShape = new RoundRectangle { CornerRadius = 13 },
+            Padding = new Thickness(11, 10),
+            Opacity = enabled ? 1 : 0.55,
+            Content = rowGrid,
+        };
 
         var captured = id;
         var tap = new TapGestureRecognizer();

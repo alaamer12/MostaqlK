@@ -140,13 +140,32 @@ public static class MauiProgram
 #if ANDROID
         // The AppCompat EditText style enforces a ~44dp floor that silently overrides both
         // HeightRequest and fixed-height parents, inflating every .v4-input well above the
-        // mockup's ~34dp spec. Clear the platform minimum unconditionally — MAUI's own measure
-        // (font metrics + explicit HeightRequest) still governs the arranged size.
-        static void ClearEditTextFloor(Android.Views.View view) => view.SetMinimumHeight(0);
+        // mockup's ~34dp spec. Clear the platform minimum and its theme padding only for
+        // controls whose HeightRequest was set explicitly (the .v4-input spec path) —
+        // default-styled entries keep their platform metrics.
+        static void ClearSizedControlFloor(IViewHandler handler)
+        {
+            if (handler.PlatformView is Android.Views.View view)
+            {
+                view.SetMinimumHeight(0);
+                if (view is Android.Widget.TextView textView)
+                {
+                    textView.SetMinHeight(0);
+                }
+                if (handler.VirtualView is VisualElement { HeightRequest: > 0 })
+                {
+                    view.SetPadding(0, 0, 0, 0);
+                    // The theme's edit-text background (InsetDrawable) carries an intrinsic
+                    // ~44dp minimum height that survives SetMinHeight/SetMinimumHeight; the
+                    // .v4-input wells draw their own surface, so drop it entirely.
+                    view.Background = null;
+                }
+            }
+        }
 
-        EntryHandler.Mapper.AppendToMapping("V4MinHeight", (handler, _) => ClearEditTextFloor(handler.PlatformView));
-        EditorHandler.Mapper.AppendToMapping("V4MinHeight", (handler, _) => ClearEditTextFloor(handler.PlatformView));
-        PickerHandler.Mapper.AppendToMapping("V4MinHeight", (handler, _) => ClearEditTextFloor(handler.PlatformView));
+        EntryHandler.Mapper.AppendToMapping("V4MinHeight", (handler, _) => ClearSizedControlFloor(handler));
+        EditorHandler.Mapper.AppendToMapping("V4MinHeight", (handler, _) => ClearSizedControlFloor(handler));
+        PickerHandler.Mapper.AppendToMapping("V4MinHeight", (handler, _) => ClearSizedControlFloor(handler));
 
         // Native press ripple for tappable chrome: every Border carrying a gesture recognizer
         // (rows, pills, icon buttons, cards) gets the theme's selectableItemBackground

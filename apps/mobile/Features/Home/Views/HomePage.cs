@@ -437,26 +437,27 @@ public sealed class HomePage : ContentPage
     private V4Sheet BuildPipelineSheet()
     {
         var sheet = new V4Sheet { Title = "خط المعالجة" };
+        // #pipeline-src-chip sits beside the title inside .sheet-header (flex gap: 8px).
         var chip = V4Kit.SkillChip(_chrome?.SourceName ?? string.Empty);
-        chip.HorizontalOptions = LayoutOptions.Start;
-        sheet.BodyStack.Children.Add(chip);
+        chip.Margin = new Thickness(0, 0, 8, 0);
+        sheet.HeaderAccessory = chip;
 
-        // Radar — simplified static rings + sweep dot cluster (animation deferred).
-        var radar = BuildRadar();
-        radar.HorizontalOptions = LayoutOptions.Center;
-        sheet.BodyStack.Children.Add(radar);
-
+        sheet.BodyStack.Children.Add(BuildRadar());
         sheet.BodyStack.Children.Add(BuildSheetStatGrid());
         sheet.BodyStack.Children.Add(BuildWorkerList());
         return sheet;
     }
 
+    /// <summary>
+    /// The mockup's 140-unit radar SVG scaled into 132dp: solid outer ring, dashed middle/inner
+    /// rings, a brand sweep line (static under reduced-motion captures), three stage dots and
+    /// the centered queue count.
+    /// </summary>
     private View BuildRadar()
     {
-        // Three concentric rings + center count, approximating the mockup's SVG radar.
-        View Ring(double size, bool dashed)
+        View Ring(double size)
         {
-            var ring = new Border
+            return new Border
             {
                 WidthRequest = size,
                 HeightRequest = size,
@@ -464,17 +465,46 @@ public sealed class HomePage : ContentPage
                 StrokeThickness = 1,
                 StrokeShape = new RoundRectangle { CornerRadius = size / 2 },
             };
-            return ring;
         }
+
+        // SVG (70,24)/(104,95)/(38,100) r=5 dots scaled by 132/140 into the 132dp host.
+        // Children center in the single cell; translations move centers to the SVG coords.
+        View Dot(double x, double y, Color color) => new BoxView
+        {
+            WidthRequest = 9.5,
+            HeightRequest = 9.5,
+            CornerRadius = 4.75,
+            Color = color,
+            HorizontalOptions = LayoutOptions.Center,
+            VerticalOptions = LayoutOptions.Center,
+            TranslationX = x - 66,
+            TranslationY = y - 66,
+        };
+
         var host = new Grid
         {
             WidthRequest = 132,
             HeightRequest = 132,
+            HorizontalOptions = LayoutOptions.Center,
             Children =
             {
-                Ring(132, false),
-                Ring(92, true),
-                Ring(52, true),
+                Ring(132),
+                Ring(92),
+                Ring(52),
+                // .radar-sweep at rotate(0): brand line from center toward the top, 55% opacity.
+                new BoxView
+                {
+                    WidthRequest = 2,
+                    HeightRequest = 60,
+                    Color = V4.Brand,
+                    Opacity = 0.55,
+                    HorizontalOptions = LayoutOptions.Center,
+                    VerticalOptions = LayoutOptions.Center,
+                    TranslationY = -30,
+                },
+                Dot(66, 22.6, V4.Brand),
+                Dot(98, 89.6, V4.Positive),
+                Dot(35.8, 94.3, V4.Warn),
                 new Label
                 {
                     Text = "3",
@@ -491,31 +521,61 @@ public sealed class HomePage : ContentPage
 
     private View BuildSheetStatGrid()
     {
-        View Cell(string caption, Func<string> value)
+        // .grid-2 rows are space-between pairs: caption (ink-3) … value (strong), 12px type.
+        View Row(string caption, Func<string> value)
         {
             var label = new Label
             {
-                FontFamily = V4.FontExtraBold,
+                FontFamily = V4.FontBold,
                 FontSize = 12,
                 TextColor = V4.Ink1,
+                VerticalOptions = LayoutOptions.Center,
             };
             _sheetValueLabels.Add(label);
             _sheetValueGetters[label] = value;
-            return new VerticalStackLayout
+            var row = new Grid
             {
-                Spacing = 2,
+                ColumnDefinitions =
+                {
+                    new ColumnDefinition { Width = GridLength.Auto },
+                    new ColumnDefinition { Width = GridLength.Star },
+                    new ColumnDefinition { Width = GridLength.Auto },
+                },
                 Children =
                 {
-                    new Label { Text = caption, FontFamily = V4.FontRegular, FontSize = 11.5, TextColor = V4.Ink3 },
+                    new Label
+                    {
+                        Text = caption,
+                        FontFamily = V4.FontRegular,
+                        FontSize = 12,
+                        TextColor = V4.Ink3,
+                        VerticalOptions = LayoutOptions.Center,
+                    },
                     label,
                 },
             };
+            Grid.SetColumn(label, 2);
+            return row;
         }
-        var discovery = Cell("الاكتشاف", () => $"{_globalStatus.LastScanNewCount.Value}/فحص");
-        var lastScan = Cell("آخر فحص", () => _globalStatus.LastScanCompletedAt is { } at
-            ? ArabicRelativeTime.Since(at).Value
-            : "—");
-        var queueCount = Cell("الطابور", () => $"{_globalStatus.QueueCount.Value}");
+
+        string FixtureOrLive(SettingKey key, Func<string> live)
+        {
+            var fixture = _settings.Get(_globalStatus.ActiveSource, key, string.Empty);
+            return fixture.Length > 0 ? fixture : live();
+        }
+
+        var discovery = Row("الاكتشاف", () => FixtureOrLive(
+            DesignDataSeeder.V4FixtureStatRate,
+            () => $"{_globalStatus.LastScanNewCount.Value}/ساعة"));
+        var lastScan = Row("آخر فحص", () => FixtureOrLive(
+            DesignDataSeeder.V4FixtureStatLastScan,
+            () => _globalStatus.LastScanCompletedAt is { } at
+                ? ArabicRelativeTime.Since(at).Value
+                : "—"));
+        // The mockup prints the queue line as a literal («3 · 40٪») inside the sheet markup.
+        var queueCount = Row("الطابور", () => IsV4SeedActive
+            ? "3 · 40٪"
+            : $"{_globalStatus.QueueCount.Value} · {(int)Math.Round(_globalStatus.QueuePressure.Value * 100)}٪");
 
         var rateBarBg = new BoxView
         {
@@ -530,7 +590,14 @@ public sealed class HomePage : ContentPage
             Color = V4.Brand,
             HorizontalOptions = LayoutOptions.Start,
         };
-        var barHost = new Grid { HeightRequest = 6, Margin = new Thickness(0, 8, 0, 0), Children = { rateBarBg, _queueFill } };
+        // .grid-2 card2 is justify-content:space-between — row top, bar pinned to the bottom.
+        var barHost = new Grid
+        {
+            HeightRequest = 6,
+            Margin = new Thickness(0, 8, 0, 0),
+            VerticalOptions = LayoutOptions.End,
+            Children = { rateBarBg, _queueFill },
+        };
 
         var queueCard = new Border
         {
@@ -589,7 +656,8 @@ public sealed class HomePage : ContentPage
                         WidthRequest = 8,
                         HeightRequest = 8,
                         CornerRadius = 4,
-                        Color = V4.Line,
+                        // Mockup worker dots: positive / warn / idle(line).
+                        Color = i switch { 0 => V4.Positive, 1 => V4.Warn, _ => V4.Line },
                         VerticalOptions = LayoutOptions.Center,
                     },
                     new Label

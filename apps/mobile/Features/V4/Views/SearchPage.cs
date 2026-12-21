@@ -71,9 +71,9 @@ public sealed class SearchPage : ContentPage
             PlaceholderColor = V4.Ink3,
             BackgroundColor = Colors.Transparent,
             // .v4-input totals ~34dp (8+8 padding + ~18dp text); the stock Entry is ~44dp.
-            HeightRequest = 18,
+            HeightRequest = 18, VerticalTextAlignment = TextAlignment.Center,
         };
-        var keywordsFrame = V4Kit.InputFrame(_keywords);
+        var keywordsFrame = V4Kit.InputFrame(_keywords, height: 34);
 
         var skillsLabel = V4Kit.FieldLabel("المهارات المطلوبة");
         var skillsWrap = new FlexLayout { Wrap = FlexWrap.Wrap };
@@ -87,8 +87,8 @@ public sealed class SearchPage : ContentPage
         // intra-group gap, so the wrapper spacing must be 0 (6 + 6 would double it).
         var skillsGroup = new VerticalStackLayout { Spacing = 0, Children = { skillsLabel, skillsWrap } };
 
-        _minBudget = new Entry { Placeholder = "500", Keyboard = Keyboard.Numeric, FontFamily = V4.FontRegular, FontSize = 13, TextColor = V4.Ink1, PlaceholderColor = V4.Ink3, BackgroundColor = Colors.Transparent, HeightRequest = 18 };
-        _maxBudget = new Entry { Placeholder = "5000", Keyboard = Keyboard.Numeric, FontFamily = V4.FontRegular, FontSize = 13, TextColor = V4.Ink1, PlaceholderColor = V4.Ink3, BackgroundColor = Colors.Transparent, HeightRequest = 18 };
+        _minBudget = new Entry { Placeholder = "500", Keyboard = Keyboard.Numeric, FontFamily = V4.FontRegular, FontSize = 13, TextColor = V4.Ink1, PlaceholderColor = V4.Ink3, BackgroundColor = Colors.Transparent, HeightRequest = 18, VerticalTextAlignment = TextAlignment.Center };
+        _maxBudget = new Entry { Placeholder = "5000", Keyboard = Keyboard.Numeric, FontFamily = V4.FontRegular, FontSize = 13, TextColor = V4.Ink1, PlaceholderColor = V4.Ink3, BackgroundColor = Colors.Transparent, HeightRequest = 18, VerticalTextAlignment = TextAlignment.Center };
 
         var formCard = V4Kit.Card();
         formCard.Padding = new Thickness(15);
@@ -107,8 +107,8 @@ public sealed class SearchPage : ContentPage
                     ColumnSpacing = 10,
                     Children =
                     {
-                        new VerticalStackLayout { Spacing = 0, Children = { V4Kit.FieldLabel("الميزانية الدنيا"), V4Kit.InputFrame(_minBudget) } },
-                        new VerticalStackLayout { Spacing = 0, Children = { V4Kit.FieldLabel("الميزانية القصوى"), V4Kit.InputFrame(_maxBudget) } },
+                        new VerticalStackLayout { Spacing = 0, Children = { V4Kit.FieldLabel("الميزانية الدنيا"), V4Kit.InputFrame(_minBudget, height: 34) } },
+                        new VerticalStackLayout { Spacing = 0, Children = { V4Kit.FieldLabel("الميزانية القصوى"), V4Kit.InputFrame(_maxBudget, height: 34) } },
                     },
                 },
             },

@@ -130,7 +130,51 @@ public sealed class V4Sheet : Grid
 #endif
 
         Children.Add(_sheet);
+        _sheet.Opened += (_, _) => StripSheetBottomInset();
     }
+
+#if ANDROID
+    /// <summary>
+    /// MAUI's platform containers consume the window's gesture/nav inset as bottom padding
+    /// when hosted in the dialog window, inflating the sheet ~25dp past its content and pushing
+    /// the top edge above the mockup position. The mockup sheet is edge-to-edge, so strip the
+    /// inset listener from the whole platform subtree and zero the padding it already applied
+    /// (only on ViewGroups — MAUI lays out padding itself; platform padding there can only come
+    /// from the inset pass).
+    /// </summary>
+    private void StripSheetBottomInset()
+    {
+        // The sheet content lives in the dialog window's own hierarchy — reach it through
+        // the handler's MauiBottomSheet → BottomSheetDialog → decor view.
+        var decor = (_sheet.Handler?.PlatformView
+                as Plugin.Maui.BottomSheet.Platform.Android.MauiBottomSheet)
+            ?.BottomSheet?.Window?.DecorView;
+        if (decor is null)
+        {
+            return;
+        }
+
+        var stack = new Stack<Android.Views.View>();
+        stack.Push(decor);
+        while (stack.Count > 0)
+        {
+            var view = stack.Pop();
+            AndroidX.Core.View.ViewCompat.SetOnApplyWindowInsetsListener(view, null);
+            if (view is Android.Views.ViewGroup group)
+            {
+                if (group.PaddingBottom > 0)
+                {
+                    group.SetPadding(group.PaddingLeft, group.PaddingTop, group.PaddingRight, 0);
+                }
+
+                for (var i = 0; i < group.ChildCount; i++)
+                {
+                    stack.Push(group.GetChildAt(i));
+                }
+            }
+        }
+    }
+#endif
 
     public static readonly BindableProperty TitleProperty = BindableProperty.Create(
         nameof(Title), typeof(string), typeof(V4Sheet), string.Empty);

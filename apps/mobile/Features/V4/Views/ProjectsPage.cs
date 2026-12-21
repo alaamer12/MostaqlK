@@ -82,6 +82,7 @@ public sealed class ProjectsPage : ContentPage
             BackgroundColor = Colors.Transparent,
             // .v4-input spec height (~18dp text line inside the 8+8 frame padding).
             HeightRequest = 18,
+            VerticalTextAlignment = TextAlignment.Center,
         };
         _search.TextChanged += (_, _) => ApplyFilter();
         var searchFrame = new Border
@@ -580,10 +581,10 @@ public sealed class ProjectsPage : ContentPage
         chips.Children.Add(FChip("غير مقروء فقط", c => { _onlyUnread = !_onlyUnread; PaintChip(c, _onlyUnread); }));
         chips.Children.Add(FChip("تم الإثراء", c => { _onlyEnriched = !_onlyEnriched; PaintChip(c, _onlyEnriched); }));
         chips.Children.Add(FChip("مؤشر عالٍ (75+)", c => { _highScore = !_highScore; PaintChip(c, _highScore); }));
-        // .sheet-body gap 7px between chips — approximated via right margins.
+        // .fchip gap:7 — uniform half-gap margins keep both edges flush-ish.
         foreach (var ch in chips.Children.OfType<Border>())
         {
-            ch.Margin = new Thickness(0, 0, 7, 7);
+            ch.Margin = new Thickness(3.5);
         }
 
         var quick = new VerticalStackLayout { Spacing = 0, Children = { FieldLabel("فلاتر سريعة"), chips } };
@@ -600,6 +601,7 @@ public sealed class ProjectsPage : ContentPage
             Keyboard = Keyboard.Numeric,
             FlowDirection = FlowDirection.LeftToRight,
             HeightRequest = 18,
+            VerticalTextAlignment = TextAlignment.Center,
         };
         var minFrame = new Border
         {
@@ -608,6 +610,7 @@ public sealed class ProjectsPage : ContentPage
             StrokeThickness = 1,
             StrokeShape = new RoundRectangle { CornerRadius = 11 },
             Padding = new Thickness(12, 8),
+            HeightRequest = 34,
             Content = minBudget,
         };
         var sort = new Picker
@@ -707,27 +710,29 @@ public sealed class ProjectsPage : ContentPage
             Children = { clearAll, actions },
         };
         Microsoft.Maui.Controls.Grid.SetColumn(actions, 1);
-        var footerLine = new BoxView { HeightRequest = 1, Color = V4.Line };
-        var footerWrap = new VerticalStackLayout { Spacing = 0, Children = { footerLine, footer } };
-        sheet.SetFooter(footerWrap);
+        sheet.SetFooter(footer);
         return sheet;
     }
 
+    /// <summary>.btn-ghost — surface-filled outline chip button (height 36, radius 11).</summary>
     private static Border SheetGhostButton(string text, Action onTap)
     {
         var b = new Border
         {
-            BackgroundColor = Colors.Transparent,
+            BackgroundColor = V4.Surface,
             Stroke = V4.Line,
             StrokeThickness = 1,
-            StrokeShape = new RoundRectangle { CornerRadius = 10 },
-            Padding = new Thickness(16, 8),
+            StrokeShape = new RoundRectangle { CornerRadius = 11 },
+            Padding = new Thickness(12, 0),
+            HeightRequest = 36,
             Content = new Label
             {
                 Text = text,
                 FontFamily = V4.FontBold,
-                FontSize = 12.5,
-                TextColor = V4.Ink1,
+                FontSize = 12,
+                TextColor = V4.Ink2,
+                VerticalOptions = LayoutOptions.Center,
+                HorizontalOptions = LayoutOptions.Center,
             },
         };
         var t = new TapGestureRecognizer();

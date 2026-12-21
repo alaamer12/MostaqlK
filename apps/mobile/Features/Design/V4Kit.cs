@@ -598,13 +598,17 @@ public static class V4Kit
     };
 
     /// <summary>.v4-input — sunken rounded text field chrome (Entry/Editor host).</summary>
-    public static Border InputFrame(View content, double radius = 11) => new()
+    public static Border InputFrame(View content, double radius = 11, double? height = null) => new()
     {
         BackgroundColor = V4.Surface2,
         Stroke = V4.Line,
         StrokeThickness = 1,
         StrokeShape = new RoundRectangle { CornerRadius = radius },
         Padding = new Thickness(12, 8),
+        // Single-line .v4-input wells are ~34dp; without a fixed height the platform
+        // Entry's ~44dp floor inflates the frame (HeightRequest on the Entry is only
+        // a *request* — the arrange pass fills whatever the frame offers).
+        HeightRequest = height ?? -1,
         Content = content,
     };
 
