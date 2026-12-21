@@ -26,6 +26,7 @@ public sealed class NotificationsPage : ContentPage
     ];
 
     private readonly VerticalStackLayout _list = new() { Spacing = 0 };
+    private View? _group;
     private readonly Label _readAllLabel;
     private readonly View _emptyCard;
 
@@ -56,10 +57,25 @@ public sealed class NotificationsPage : ContentPage
 
         var bar = new MobileBackBar { Title = "التنبيهات", Trailing = readAll };
 
-        foreach (var item in Items)
+        for (var i = 0; i < Items.Length; i++)
         {
-            _list.Children.Add(BuildRow(item));
+            _list.Children.Add(BuildRow(Items[i]));
+            if (i < Items.Length - 1)
+            {
+                _list.Children.Add(new BoxView { HeightRequest = 1, Color = V4.Line });
+            }
         }
+        // .settings-group — one surface card holding every .ntf-item row.
+        var group = new Border
+        {
+            BackgroundColor = V4.Surface,
+            Stroke = V4.Line,
+            StrokeThickness = 1,
+            StrokeShape = new RoundRectangle { CornerRadius = 16 },
+            Padding = 0,
+            Content = _list,
+        };
+        _group = group;
 
         _emptyCard = BuildEmptyCard();
         _emptyCard.IsVisible = false;
@@ -70,7 +86,7 @@ public sealed class NotificationsPage : ContentPage
             {
                 Padding = new Thickness(14, 12, 14, 20),
                 Spacing = 8,
-                Children = { _list },
+                Children = { group },
             },
         };
         // .ntf-body flex column: .ntf-empty card flexes to fill the region.
@@ -108,7 +124,7 @@ public sealed class NotificationsPage : ContentPage
             BackgroundColor = bg,
             HorizontalOptions = LayoutOptions.Start,
             VerticalOptions = LayoutOptions.Start,
-            Content = new FaIcon { Icon = item.Icon, FontSize = 15, TextColor = fg },
+            Content = new FaIcon { Icon = item.Icon, FontSize = 14, TextColor = fg },
         };
 
         var unreadDot = new BoxView
@@ -119,18 +135,17 @@ public sealed class NotificationsPage : ContentPage
             Color = V4.Brand,
             IsVisible = item.Unread,
             HorizontalOptions = LayoutOptions.End,
-            VerticalOptions = LayoutOptions.Start,
-            Margin = new Thickness(0, 4, 0, 0),
+            VerticalOptions = LayoutOptions.Center,
         };
 
         var main = new VerticalStackLayout
         {
-            Spacing = 3,
+            Spacing = 0,
             Children =
             {
                 new Label { Text = item.Title, FontFamily = V4.FontBold, FontSize = 13, TextColor = V4.Ink1 },
-                new Label { Text = item.Body, FontFamily = V4.FontRegular, FontSize = 12, TextColor = V4.Ink2, LineBreakMode = LineBreakMode.WordWrap, MaxLines = 2 },
-                new Label { Text = item.Time, FontFamily = V4.FontRegular, FontSize = 11, TextColor = V4.Ink3 },
+                new Label { Text = item.Body, FontFamily = V4.FontRegular, FontSize = 11.5, TextColor = V4.Ink2, LineBreakMode = LineBreakMode.WordWrap },
+                new Label { Text = item.Time, FontFamily = V4.FontBold, FontSize = 10.5, TextColor = V4.Ink3, Margin = new Thickness(0, 5, 0, 0) },
             },
         };
 
@@ -143,26 +158,16 @@ public sealed class NotificationsPage : ContentPage
                 new ColumnDefinition(GridLength.Auto),
             },
             ColumnSpacing = 11,
-            Padding = new Thickness(12, 14),
+            Padding = new Thickness(13, 12),
             Children = { iconBox, main, unreadDot },
         };
         Grid.SetColumn(main, 1);
         Grid.SetColumn(unreadDot, 2);
 
-        var row = new Border
-        {
-            BackgroundColor = item.Unread ? V4.UnreadCardBg : V4.Surface,
-            Stroke = V4.Line,
-            StrokeThickness = item.Unread ? 0 : 1,
-            StrokeShape = new RoundRectangle { CornerRadius = V4Kit.RowRadius },
-            Content = rowGrid,
-        };
-        if (item.Unread)
-        {
-            var rowTap = new TapGestureRecognizer();
-            rowTap.Tapped += (_, _) => { };
-            row.GestureRecognizers.Add(rowTap);
-        }
+        var row = new ContentView { Content = rowGrid, Opacity = item.Unread ? 1 : 0.62 };
+        var rowTap = new TapGestureRecognizer();
+        rowTap.Tapped += (_, _) => row.Opacity = 0.62;
+        row.GestureRecognizers.Add(rowTap);
         return row;
     }
 
@@ -207,14 +212,14 @@ public sealed class NotificationsPage : ContentPage
 
     private void MarkAllRead()
     {
-        _list.IsVisible = false;
+        _group!.IsVisible = false;
         _emptyCard.IsVisible = true;
         _readAllLabel.Text = "تم";
     }
 
     private void ShowEmpty()
     {
-        _list.IsVisible = false;
+        _group!.IsVisible = false;
         _emptyCard.IsVisible = true;
     }
 }
