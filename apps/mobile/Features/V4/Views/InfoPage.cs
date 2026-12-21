@@ -12,7 +12,7 @@ namespace MostaqlK.Features.V4Screens;
 /// </summary>
 public sealed class InfoPage : ContentPage
 {
-    private readonly VerticalStackLayout _body = new() { Spacing = 12 };
+    private readonly VerticalStackLayout _body = new() { Spacing = 14 };
     private readonly MobileBackBar _bar;
 
     public InfoPage()
@@ -27,7 +27,7 @@ public sealed class InfoPage : ContentPage
         {
             Content = new VerticalStackLayout
             {
-                Padding = new Thickness(14, 10, 14, 24),
+                Padding = new Thickness(14),
                 Children = { _body },
             },
         };
@@ -103,7 +103,8 @@ public sealed class InfoPage : ContentPage
         }));
 
         var terms = DocRow("الشروط والأحكام", () => ShowDoc("terms"));
-        var privacy = DocRow("سياسة الخصوصية", () => ShowDoc("privacy"));
+        // Mockup quirk: the privacy row ships without a label span — replicate it.
+        var privacy = DocRow("", () => ShowDoc("privacy"));
         _body.Children.Add(V4Kit.SettingsGroup(new View[] { terms, privacy }));
         _body.Children.Add(DocMeta("Mostaqlk — الإصدار 4.0.0 · Mobile"));
     }
@@ -157,39 +158,49 @@ public sealed class InfoPage : ContentPage
                 ("6. حقوقك", new[] { "يمكنك في أي وقت قطع الاتصال بأي منصة أو مسح كل البيانات المحلية من إعدادات التطبيق." }, null),
             };
 
-        var stack = new VerticalStackLayout { Spacing = 10 };
+        // .doc-section — ONE .v4-card holding every h3/p/ul block in flow order.
+        var flow = new VerticalStackLayout { Spacing = 6 };
         foreach (var (heading, paras, items) in sections)
         {
-            var content = new VerticalStackLayout { Spacing = 8 };
-            content.Children.Add(new Label { Text = heading, FontFamily = V4.FontBold, FontSize = 14, TextColor = V4.Ink1 });
+            flow.Children.Add(new Label
+            {
+                Text = heading,
+                FontFamily = V4.FontBold,
+                FontSize = 13.5,
+                TextColor = V4.Ink1,
+                Margin = new Thickness(0, 0, 0, 2),
+            });
             foreach (var p in paras)
             {
-                content.Children.Add(new Label { Text = p, FontFamily = V4.FontRegular, FontSize = 12.5, TextColor = V4.Ink2, LineBreakMode = LineBreakMode.WordWrap });
+                flow.Children.Add(DocText(p));
             }
             if (items is not null)
             {
-                var list = new VerticalStackLayout { Spacing = 5 };
+                // ul { padding-inline-start: 18px } — indent bullets from the inline-start edge.
+                var list = new VerticalStackLayout { Spacing = 4, Padding = new Thickness(0, 0, 18, 0) };
                 foreach (var item in items)
                 {
-                    list.Children.Add(new Label
-                    {
-                        Text = "• " + item,
-                        FontFamily = V4.FontRegular,
-                        FontSize = 12.5,
-                        TextColor = V4.Ink2,
-                        LineBreakMode = LineBreakMode.WordWrap,
-                    });
+                    list.Children.Add(DocText("• " + item));
                 }
-                content.Children.Add(list);
+                flow.Children.Add(list);
             }
-            var sectionCard = V4Kit.Card();
-            sectionCard.Padding = new Thickness(16);
-            sectionCard.Content = content;
-            stack.Children.Add(sectionCard);
         }
-        _body.Children.Add(stack);
+        var card = V4Kit.Card();
+        card.Padding = new Thickness(16, 14);
+        card.Content = flow;
+        _body.Children.Add(card);
         _body.Children.Add(DocMeta("آخر تحديث: النموذج الأولي · v4.0.0"));
     }
+
+    private static Label DocText(string text) => new()
+    {
+        Text = text,
+        FontFamily = V4.FontRegular,
+        FontSize = 12.5,
+        TextColor = V4.Ink2,
+        LineHeight = 1.8,
+        LineBreakMode = LineBreakMode.WordWrap,
+    };
 
     private static Label DocMeta(string text) => new()
     {
