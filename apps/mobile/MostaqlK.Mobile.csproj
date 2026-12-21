@@ -41,6 +41,7 @@
 		<MauiSplashScreen Include="../../packages/MostaqlK.Maui.Shared/Resources/Images/logo.png" Color="#0F172A" BaseSize="128,128" />
 		<MauiImage Include="../../packages/MostaqlK.Maui.Shared/Resources/Images/**/*.png;../../packages/MostaqlK.Maui.Shared/Resources/Images/**/*.jpg;../../packages/MostaqlK.Maui.Shared/Resources/Images/**/*.jpeg;../../packages/MostaqlK.Maui.Shared/Resources/Images/**/*.svg"
 		           Exclude="../../packages/MostaqlK.Maui.Shared/Resources/Images/logo.png;../../packages/MostaqlK.Maui.Shared/Resources/Images/Analysis/*.png" />
+		<MauiImage Include="Resources/Images/v4_profile_avatar.png" />
 		<MauiFont Include="../../packages/MostaqlK.Maui.Shared/Resources/Fonts/*" Link="Resources/Fonts/%(Filename)%(Extension)" />
 		<MauiAsset Include="../../packages/MostaqlK.Maui.Shared/Resources/Raw/**" LogicalName="%(RecursiveDir)%(Filename)%(Extension)" />
 	</ItemGroup>

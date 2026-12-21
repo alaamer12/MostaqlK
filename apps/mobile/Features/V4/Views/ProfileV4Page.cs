@@ -179,25 +179,36 @@ public sealed class ProfileV4Page : ContentPage
         body.Children.Add(stats);
 
         // المهارات — field label + wrapped skill chips in a group card.
-        body.Children.Add(V4Kit.FieldLabel("المهارات"));
+        // Mockup wraps label+group in one section div (6px label margin, not the 14px body gap).
+        var skillsSection = new VerticalStackLayout { Spacing = 0 };
+        var skillsLabel = V4Kit.FieldLabel("المهارات");
+        skillsLabel.Margin = new Thickness(4, 0, 4, 6);
+        skillsSection.Children.Add(skillsLabel);
         var skillsCard = V4Kit.Card();
         skillsCard.Padding = new Thickness(14, 12);
         var skillsWrap = new FlexLayout { Wrap = FlexWrap.Wrap };
         foreach (var s in Skills)
         {
-            skillsWrap.Children.Add(V4Kit.SkillChip(s));
+            var chip = V4Kit.SkillChip(s);
+            chip.Margin = new Thickness(0, 0, 7, 7);
+            skillsWrap.Children.Add(chip);
         }
         skillsCard.Content = skillsWrap;
-        body.Children.Add(skillsCard);
+        skillsSection.Children.Add(skillsCard);
+        body.Children.Add(skillsSection);
 
         // المنصات المرتبطة — settings group of source rows.
-        body.Children.Add(V4Kit.FieldLabel("المنصات المرتبطة"));
+        var platformsSection = new VerticalStackLayout { Spacing = 0 };
+        var platformsLabel = V4Kit.FieldLabel("المنصات المرتبطة");
+        platformsLabel.Margin = new Thickness(4, 0, 4, 6);
+        platformsSection.Children.Add(platformsLabel);
         var group = new VerticalStackLayout { Spacing = 0 };
         for (var i = 0; i < Sources.Length; i++)
         {
             group.Children.Add(BuildSourceRow(Sources[i], last: i == Sources.Length - 1));
         }
-        body.Children.Add(V4Kit.SettingsGroup([group]));
+        platformsSection.Children.Add(V4Kit.SettingsGroup([group]));
+        body.Children.Add(platformsSection);
 
         body.Children.Add(new Label
         {
@@ -289,7 +300,7 @@ public sealed class ProfileV4Page : ContentPage
         };
         row.Children.Add(names);
         Microsoft.Maui.Controls.Grid.SetColumn(names, 1);
-        var check = new FaIcon { Icon = FaGlyph.Check, FontSize = 13, TextColor = V4.Positive, VerticalOptions = LayoutOptions.Center };
+        var check = new FaIcon { Icon = FaGlyph.CircleCheck, FontSize = 13, TextColor = V4.Positive, VerticalOptions = LayoutOptions.Center };
         row.Children.Add(check);
         Microsoft.Maui.Controls.Grid.SetColumn(check, 2);
 
@@ -308,8 +319,8 @@ public sealed class ProfileV4Page : ContentPage
     {
         var host = new Grid
         {
-            WidthRequest = 86,
-            HeightRequest = 86,
+            WidthRequest = 76,
+            HeightRequest = 76,
             HorizontalOptions = LayoutOptions.Center,
             VerticalOptions = LayoutOptions.Center,
         };
@@ -328,7 +339,7 @@ public sealed class ProfileV4Page : ContentPage
         Microsoft.Maui.Controls.Grid.SetRowSpan(avatar, 1);
         host.Children.Add(avatar);
 
-        // pf-dot — green status badge, bottom-inline-end (physical left in RTL), outside ring.
+        // pf-dot — green status badge outside the ring at bottom-inline-end (physical left in RTL).
         host.Children.Add(new Border
         {
             WidthRequest = 16,
@@ -337,12 +348,12 @@ public sealed class ProfileV4Page : ContentPage
             Stroke = V4.Surface,
             StrokeThickness = 3,
             StrokeShape = new RoundRectangle { CornerRadius = 8 },
-            HorizontalOptions = LayoutOptions.Start,
+            HorizontalOptions = LayoutOptions.End,
             VerticalOptions = LayoutOptions.End,
             Margin = new Thickness(-5, 0, 0, -5),
         });
 
-        // pf-cam — dark camera badge, bottom-inline-start (physical right in RTL).
+        // pf-cam — dark camera badge outside the ring at bottom-inline-start (physical right in RTL).
         host.Children.Add(new Border
         {
             WidthRequest = 24,
@@ -351,7 +362,7 @@ public sealed class ProfileV4Page : ContentPage
             Stroke = V4.Surface,
             StrokeThickness = 2.5,
             StrokeShape = new RoundRectangle { CornerRadius = 12 },
-            HorizontalOptions = LayoutOptions.End,
+            HorizontalOptions = LayoutOptions.Start,
             VerticalOptions = LayoutOptions.End,
             Margin = new Thickness(0, 0, -5, -5),
             Content = new FaIcon { Icon = FaGlyph.Camera, FontSize = 10, TextColor = V4.BgApp },
@@ -361,31 +372,16 @@ public sealed class ProfileV4Page : ContentPage
 
     private View AvatarContent()
     {
-        // Default variant 'photo' → the mockup's bundled avatar SVG (beige bust).
-        return new GraphicsView
+        // Default variant 'photo' → the mockup's bundled avatar SVG, rasterized 1:1.
+        return new Image
         {
+            Source = "v4_profile_avatar.png",
+            Aspect = Aspect.AspectFill,
             WidthRequest = 70,
             HeightRequest = 70,
             HorizontalOptions = LayoutOptions.Center,
             VerticalOptions = LayoutOptions.Center,
-            Drawable = new AvatarBustDrawable(),
         };
-    }
-
-    private sealed class AvatarBustDrawable : IDrawable
-    {
-        public void Draw(ICanvas canvas, RectF dirtyRect)
-        {
-            var s = dirtyRect.Width / 44f;
-            canvas.FillColor = Color.FromArgb("#FFE3B3");
-            canvas.FillRectangle(0, 0, dirtyRect.Width, dirtyRect.Height);
-            canvas.FillColor = Color.FromArgb("#9A6100");
-            canvas.FillEllipse(22 * s - 7 * s, 16.5f * s - 7 * s, 14 * s, 14 * s);
-            // Shoulder hump approximating the SVG path silhouette.
-            canvas.FillEllipse(22 * s - 19 * s, 50 * s - 17 * s, 38 * s, 34 * s);
-        }
-
-        public bool IsOpaque => false;
     }
 
     private sealed class DashedCircleDrawable(Color fill, Color stroke) : IDrawable

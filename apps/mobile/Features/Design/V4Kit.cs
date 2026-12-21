@@ -363,7 +363,8 @@ public static class V4Kit
         return track;
     }
 
-    /// <summary>.settings-group — grouped card of .settings-row children.</summary>
+    /// <summary>.settings-group — grouped card of .settings-row children (radius 16, not the
+    /// 18px .v4-card radius the mockups give plain cards).</summary>
     public static Border SettingsGroup(IEnumerable<View> rows)
     {
         var stack = new VerticalStackLayout { Spacing = 0 };
@@ -381,7 +382,10 @@ public static class V4Kit
                 });
             }
         }
-        return WithPadding(Card(), stack);
+        var card = Card();
+        card.StrokeShape = new RoundRectangle { CornerRadius = 16 };
+        card.Content = stack;
+        return card;
     }
 
     private static Border WithPadding(Border card, View content)
