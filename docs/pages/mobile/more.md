@@ -6,7 +6,7 @@ access: public
 
 Accordion-based mobile settings (`SettingsPanel.xaml` -> `Layouts/SettingsPanelMobileLayout.xaml`), platform enablement toggles, profile shortcut, and destructive data purge bottom sheet.
 
-**Status:** `canary` · **Mockup:** [`../../../design/surfaces/mobile/pages/more.html`](../../../design/surfaces/mobile/pages/more.html) · [`../../../design/surfaces/mobile/pages/app.html`](../../../design/surfaces/mobile/pages/app.html)
+**Status:** `canary` · **Mockup:** [`../../../design/surfaces/mobile/pages/more.html`](../../../design/surfaces/mobile/pages/more.html)
 
 ## Inside
 

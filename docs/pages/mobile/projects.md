@@ -6,7 +6,7 @@ access: public
 
 Streamlined touch project feed (`MainWindowPage.xaml` -> `Layouts/MainWindowMobileLayout.xaml`, `ProjectCardMobileLayout.xaml`) reading immutable snapshots from `SourceFeedStore`.
 
-**Status:** `canary` · **Mockup:** [`../../../design/surfaces/mobile/pages/projects.html`](../../../design/surfaces/mobile/pages/projects.html) · [`../../../design/surfaces/mobile/pages/app.html`](../../../design/surfaces/mobile/pages/app.html)
+**Status:** `canary` · **Mockup:** [`../../../design/surfaces/mobile/pages/projects.html`](../../../design/surfaces/mobile/pages/projects.html)
 
 ## Inside
 

@@ -6,7 +6,7 @@ access: public
 
 Mobile dashboard tab (`DashboardPage.xaml` -> `Layouts/DashboardMobileLayout.xaml`) displaying pipeline metrics, active source summaries, and recent alerts.
 
-**Status:** `canary` · **Mockup:** [`../../../design/surfaces/mobile/pages/dashboard.html`](../../../design/surfaces/mobile/pages/dashboard.html)
+**Status:** `canary` · **Mockup:** [`../../../design/surfaces/mobile/pages/home.html`](../../../design/surfaces/mobile/pages/home.html)
 
 ## Inside
 

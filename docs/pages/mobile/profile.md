@@ -6,7 +6,7 @@ access: public
 
 Mobile touch form (`ProfilePage.xaml` -> `Layouts/ProfileMobileLayout.xaml`) for v4 user profile entry, manual fallback fields, and completeness progress.
 
-**Status:** `canary` · **Mockup:** [`../../../design/surfaces/mobile/pages/app.html`](../../../design/surfaces/mobile/pages/app.html)
+**Status:** `canary` · **Mockup:** [`../../../design/surfaces/mobile/pages/profile.html`](../../../design/surfaces/mobile/pages/profile.html)
 
 ## Inside
 
