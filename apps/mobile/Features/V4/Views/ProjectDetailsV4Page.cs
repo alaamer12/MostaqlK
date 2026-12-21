@@ -476,7 +476,9 @@ public sealed class ProjectDetailsV4Page : ContentPage
         }
 
         var d = _detail;
-        var flow = new VerticalStackLayout { Spacing = 18, Padding = new Thickness(0, 14, 0, 90) };
+        // .pd-body has no top padding (.pd-hero supplies 18px); bottom reserves the .pd-cta overlay.
+        // Sections carry their own mockup padding (.pd-hero/.pd-facts/.pd-flow); no flex gap.
+        var flow = new VerticalStackLayout { Spacing = 0, Padding = new Thickness(0, 0, 0, 84) };
         flow.Children.Add(BuildHero(d, platform));
         flow.Children.Add(BuildFacts(d));
         flow.Children.Add(BuildFlow(d, platform));
@@ -674,7 +676,7 @@ public sealed class ProjectDetailsV4Page : ContentPage
 
     private View BuildFlow(DetailData d, PlatformMeta platform)
     {
-        var flow = new VerticalStackLayout { Spacing = 18, Padding = new Thickness(18, 0, 18, 0) };
+        var flow = new VerticalStackLayout { Spacing = 18, Padding = new Thickness(18, 14, 18, 0) };
 
         if (d.Failed)
         {
