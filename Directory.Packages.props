@@ -4,6 +4,7 @@
 		<PackageVersion Include="Appium.WebDriver" Version="4.4.5" />
 		<PackageVersion Include="Blazicons.Lucide" Version="3.2.13" />
 		<PackageVersion Include="Blazor-ApexCharts" Version="8.0.0" />
+		<PackageVersion Include="CommunityToolkit.Maui" Version="13.0.0" />
 		<PackageVersion Include="CommunityToolkit.Mvvm" Version="8.4.2" />
 		<PackageVersion Include="CsvHelper" Version="34.1.0" />
 		<PackageVersion Include="CsCheck" Version="5.0.2" />

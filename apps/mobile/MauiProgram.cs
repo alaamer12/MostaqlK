@@ -2,6 +2,7 @@ using System.Reflection;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Maui.Handlers;
 using Microsoft.Extensions.Logging;
+using CommunityToolkit.Maui;
 using Plugin.Maui.BottomSheet.Hosting;
 using MostaqlK.Core.Authority;
 using MostaqlK.Core.FeatureFlags;
@@ -18,10 +19,13 @@ using MostaqlK.Features.Projects.ViewModels;
 using MostaqlK.Features.Projects.Views;
 using MostaqlK.Features.Settings.ViewModels;
 using MostaqlK.Features.Settings.Views;
-using MostaqlK.Features.Chrome;
 using MostaqlK.Features.V4Screens;
+using MostaqlK.Features.Home.ViewModels;
 using MostaqlK.Features.Home.Views;
 using MostaqlK.Features.More.Views;
+using MostaqlK.UI.DesignSystem;
+using MostaqlK.UI.Feedback;
+using MostaqlK.UI.Sheets;
 using MostaqlK.Infrastructure.Database;
 using MostaqlK.Infrastructure.Database.SearchIndex;
 using MostaqlK.Infrastructure.Http;
@@ -58,6 +62,7 @@ public static class MauiProgram
             : null;
     }
 
+    [MostaqlK.Core.ErrorOutcome(MostaqlK.Core.ErrorOutcome.Handled, Label = "MauiProgram_CreateMauiApp")]
     public static MauiApp CreateMauiApp()
     {
 #if ANDROID
@@ -67,14 +72,10 @@ public static class MauiProgram
 #else
         CurrentPlatform.Initialize(AppPlatform.Headless);
 #endif
-#if ANDROID
-        // Last-resort parity-args capture: if MainActivity's pre-base.OnCreate read raced the
-        // intent materialization, the current activity is guaranteed populated by the time the
-        // MAUI app object (and its App constructor) is built below.
-        if (MobileLaunchArgs.Args.Count == 0
-            && Microsoft.Maui.ApplicationModel.Platform.CurrentActivity is { Intent: { } currentIntent })
+#if ANDROID && DEBUG
+        if (Microsoft.Maui.ApplicationModel.Platform.CurrentActivity is { Intent: { } currentIntent })
         {
-            MobileLaunchArgs.Capture(currentIntent);
+            MostaqlK.Platforms.Android.DebugSeedHook.Capture(currentIntent);
         }
 #endif
         ChannelIdentity.SetHostChannel(HostChannelSuffix());
@@ -100,6 +101,7 @@ public static class MauiProgram
         var builder = MauiApp.CreateBuilder();
         builder
             .UseMauiApp<App>()
+            .UseMauiCommunityToolkit()
             .UseSentry(options =>
             {
                 options.Dsn = "https://90ccacc6ea89ac1af8c0f8cd27a97722@o4507036129361920.ingest.us.sentry.io/4512017976131584";
@@ -131,68 +133,7 @@ public static class MauiProgram
                 fonts.AddFont("fa-regular-400.ttf", "FARegular");
             })
             .UseBottomSheet()
-#if ANDROID
-            .ConfigureMauiHandlers(static handlers =>
-                handlers.AddHandler<Border, MostaqlK.Platforms.Android.RippleBorderHandler>())
-#endif
             ;
-
-#if ANDROID
-        // The AppCompat EditText style enforces a ~44dp floor that silently overrides both
-        // HeightRequest and fixed-height parents, inflating every .v4-input well above the
-        // mockup's ~34dp spec. Clear the platform minimum and its theme padding only for
-        // controls whose HeightRequest was set explicitly (the .v4-input spec path) —
-        // default-styled entries keep their platform metrics.
-        static void ClearSizedControlFloor(IViewHandler handler)
-        {
-            if (handler.PlatformView is Android.Views.View view)
-            {
-                view.SetMinimumHeight(0);
-                if (view is Android.Widget.TextView textView)
-                {
-                    textView.SetMinHeight(0);
-                }
-                if (handler.VirtualView is VisualElement { HeightRequest: > 0 })
-                {
-                    view.SetPadding(0, 0, 0, 0);
-                    // The theme's edit-text background (InsetDrawable) carries an intrinsic
-                    // ~44dp minimum height that survives SetMinHeight/SetMinimumHeight; the
-                    // .v4-input wells draw their own surface, so drop it entirely.
-                    view.Background = null;
-                }
-            }
-        }
-
-        EntryHandler.Mapper.AppendToMapping("V4MinHeight", (handler, _) => ClearSizedControlFloor(handler));
-        EditorHandler.Mapper.AppendToMapping("V4MinHeight", (handler, _) => ClearSizedControlFloor(handler));
-        PickerHandler.Mapper.AppendToMapping("V4MinHeight", (handler, _) => ClearSizedControlFloor(handler));
-
-        // Native press ripple for tappable chrome: every Border carrying a gesture recognizer
-        // (rows, pills, icon buttons, cards) gets the theme's selectableItemBackground
-        // RippleDrawable as its foreground — the same drawable native lists/dialogs use. The
-        // pressed state itself is driven by RippleBorderHandler's DispatchTouchEvent override
-        // (registered above), which sets Pressed + the touch hotspot before MAUI's gesture
-        // pipeline can consume the event.
-        BorderHandler.Mapper.AppendToMapping("V4Ripple", (handler, view) =>
-        {
-            if (view is not Border { GestureRecognizers.Count: > 0 }
-                || handler.PlatformView is not { } platformView
-                || platformView.Context is not { } context
-                || Android.OS.Build.VERSION.SdkInt < Android.OS.BuildVersionCodes.M)
-            {
-                return;
-            }
-
-            var attr = new Android.Util.TypedValue();
-            if (!context.Theme.ResolveAttribute(Android.Resource.Attribute.SelectableItemBackground, attr, resolveRefs: true))
-            {
-                return;
-            }
-
-            platformView.Foreground = context.GetDrawable(attr.ResourceId);
-            platformView.Clickable = true;
-        });
-#endif
 
 #if DEBUG
         builder.Logging.AddDebug();
@@ -415,8 +356,11 @@ public static class MauiProgram
         builder.Services.AddTransient<ProjectsPage>();
         builder.Services.AddTransient<WelcomePage>();
 
-        // Features: V4 design-parity chrome + screens
-        builder.Services.AddSingleton<MobileChromeState>();
+        // Features: Mobile chrome, native feedback & sheets
+        builder.Services.AddSingleton<IHapticService, HapticService>();
+        builder.Services.AddSingleton<IToastService, MobileToastService>();
+        builder.Services.AddSingleton<IMobileSheetService, MobileSheetService>();
+        builder.Services.AddSingleton<MobileChromeViewModel>();
         builder.Services.AddTransient<HomePage>();
         builder.Services.AddTransient<MorePage>();
         builder.Services.AddTransient<SearchPage>();
@@ -424,6 +368,8 @@ public static class MauiProgram
         builder.Services.AddTransient<SavedPage>();
         builder.Services.AddTransient<InfoPage>();
         builder.Services.AddTransient<ProfileEditPage>();
+        builder.Services.AddTransient<ProfileV4Page>();
+        builder.Services.AddTransient<OnboardingV4Page>();
 
         // Features: Notifications
         builder.Services.AddTransient<NotificationCenterViewModel>();

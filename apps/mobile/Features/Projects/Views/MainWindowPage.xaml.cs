@@ -1,7 +1,7 @@
 using MostaqlK.Features.Notifications.ViewModels;
 using MostaqlK.Features.Projects.ViewModels;
 using MostaqlK.Features.Projects.Views.Layouts;
-using MostaqlK.Features.Chrome;
+using MostaqlK.UI.Chrome;
 using MostaqlK.Features.Sources;
 using MostaqlK.Services;
 using MostaqlK.Services.Diagnostics;

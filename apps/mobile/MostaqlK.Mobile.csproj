@@ -28,12 +28,12 @@
 	</PropertyGroup>
 
 	<PropertyGroup Label="MobileVersion">
-		<ApplicationDisplayVersion>0.1.0.dev6</ApplicationDisplayVersion>
-		<ApplicationVersion>6</ApplicationVersion>
+		<ApplicationDisplayVersion>0.1.0.dev7</ApplicationDisplayVersion>
+		<ApplicationVersion>7</ApplicationVersion>
 		<Version>0.1.0</Version>
-		<InformationalVersion>0.1.0.dev6</InformationalVersion>
-		<FileVersion>0.1.0.6</FileVersion>
-		<AssemblyVersion>0.1.0.6</AssemblyVersion>
+		<InformationalVersion>0.1.0.dev7</InformationalVersion>
+		<FileVersion>0.1.0.7</FileVersion>
+		<AssemblyVersion>0.1.0.7</AssemblyVersion>
 	</PropertyGroup>
 
 	<ItemGroup>
@@ -42,11 +42,15 @@
 		<MauiImage Include="../../packages/MostaqlK.Maui.Shared/Resources/Images/**/*.png;../../packages/MostaqlK.Maui.Shared/Resources/Images/**/*.jpg;../../packages/MostaqlK.Maui.Shared/Resources/Images/**/*.jpeg;../../packages/MostaqlK.Maui.Shared/Resources/Images/**/*.svg"
 		           Exclude="../../packages/MostaqlK.Maui.Shared/Resources/Images/logo.png;../../packages/MostaqlK.Maui.Shared/Resources/Images/Analysis/*.png" />
 		<MauiImage Include="Resources/Images/v4_profile_avatar.png;Resources/Images/v4_me_avatar.png" />
+		<!-- App brand mark for in-app logo surfaces (about card, info hero) — distinct from the
+		     launcher icon/splash which reuse the same source PNG. -->
+		<MauiImage Include="../../packages/MostaqlK.Maui.Shared/Resources/Images/logo.png" Link="Resources/Images/app_logo.png" />
 		<MauiFont Include="../../packages/MostaqlK.Maui.Shared/Resources/Fonts/*" Link="Resources/Fonts/%(Filename)%(Extension)" />
 		<MauiAsset Include="../../packages/MostaqlK.Maui.Shared/Resources/Raw/**" LogicalName="%(RecursiveDir)%(Filename)%(Extension)" />
 	</ItemGroup>
 
 	<ItemGroup>
+		<PackageReference Include="CommunityToolkit.Maui" />
 		<PackageReference Include="CommunityToolkit.Mvvm" />
 		<PackageReference Include="Plugin.Maui.BottomSheet" />
 		<PackageReference Include="Sentry.Maui" />

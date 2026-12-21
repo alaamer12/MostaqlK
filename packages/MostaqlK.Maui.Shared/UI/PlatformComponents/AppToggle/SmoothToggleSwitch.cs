@@ -1,15 +1,24 @@
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Maui;
 using Microsoft.Maui.Controls;
 using Microsoft.Maui.Controls.Shapes;
+using MostaqlK.Types.Primitives;
+using MostaqlK.UI.DesignSystem;
+using MostaqlK.UI.DesignSystem.BrandTokens;
+using MostaqlK.UI.DesignSystem.Tokens;
 
 namespace MostaqlK.UI.PlatformComponents;
 
 /// <summary>
 /// Reusable cross-platform pill toggle switch with a smooth animated circular thumb.
 /// Uses <see cref="Border"/> + <see cref="RoundRectangle"/> instead of <see cref="BoxView"/>
-/// to avoid Android corner-clipping artifacts behind the thumb.
+/// to avoid Android corner-clipping artifacts behind the thumb. Colors bind dynamically to
+/// <c>Brand</c>, <c>Hairline</c>, and <c>SwitchThumb</c> unless explicitly overridden.
 /// </summary>
 public class SmoothToggleSwitch : ContentView
 {
+    private const string TrackColorAnimName = "SmoothToggleSwitch_TrackColor";
+
     public static readonly BindableProperty IsOnProperty = BindableProperty.Create(
         nameof(IsOn),
         typeof(bool),
@@ -22,21 +31,21 @@ public class SmoothToggleSwitch : ContentView
         nameof(OnColor),
         typeof(Color),
         typeof(SmoothToggleSwitch),
-        Color.FromArgb("#1A73B8"),
+        Colors.Transparent,
         propertyChanged: OnVisualPropertyChanged);
 
     public static readonly BindableProperty OffColorProperty = BindableProperty.Create(
         nameof(OffColor),
         typeof(Color),
         typeof(SmoothToggleSwitch),
-        Color.FromArgb("#CBD5E1"),
+        Colors.Transparent,
         propertyChanged: OnVisualPropertyChanged);
 
     public static readonly BindableProperty ThumbColorProperty = BindableProperty.Create(
         nameof(ThumbColor),
         typeof(Color),
         typeof(SmoothToggleSwitch),
-        Colors.White,
+        Colors.Transparent,
         propertyChanged: OnVisualPropertyChanged);
 
     public static readonly BindableProperty TrackWidthProperty = BindableProperty.Create(
@@ -112,21 +121,26 @@ public class SmoothToggleSwitch : ContentView
     {
         _thumb = new Border
         {
+            FlowDirection = FlowDirection.LeftToRight,
             StrokeThickness = 0,
             HorizontalOptions = LayoutOptions.Start,
             VerticalOptions = LayoutOptions.Center,
             InputTransparent = true,
         };
+        AutomationProperties.SetIsInAccessibleTree(_thumb, false);
 
         _track = new Border
         {
+            FlowDirection = FlowDirection.LeftToRight,
             StrokeThickness = 0,
             HorizontalOptions = LayoutOptions.Center,
             VerticalOptions = LayoutOptions.Center,
             Content = _thumb,
         };
+        AutomationProperties.SetIsInAccessibleTree(_track, false);
 
         Content = _track;
+        AutomationProperties.SetIsInAccessibleTree(this, true);
 
         var tap = new TapGestureRecognizer();
         tap.Tapped += (_, _) =>
@@ -136,14 +150,24 @@ public class SmoothToggleSwitch : ContentView
                 return;
             }
 
+            IPlatformApplication.Current?.Services?.GetService<IHapticService>()?.Selection();
             IsOn = !IsOn;
             Toggled?.Invoke(this, IsOn);
         };
         GestureRecognizers.Add(tap);
 
+        Loaded += (_, _) => ApplyVisualState(animate: false);
+        SizeChanged += (_, _) => ApplyVisualState(animate: false);
+
         ApplyGeometry();
         ApplyVisualState(animate: false);
         _hasRendered = true;
+    }
+
+    protected override void OnParentChanged()
+    {
+        base.OnParentChanged();
+        ApplyVisualState(animate: false);
     }
 
     protected override void OnPropertyChanged(string? propertyName = null)
@@ -153,7 +177,8 @@ public class SmoothToggleSwitch : ContentView
         {
             Opacity = IsEnabled ? 1.0 : 0.45;
         }
-        else if (propertyName == FlowDirectionProperty.PropertyName)
+        else if (propertyName == FlowDirectionProperty.PropertyName
+            || string.Equals(propertyName, nameof(IVisualElementController.EffectiveFlowDirection), StringComparison.Ordinal))
         {
             ApplyVisualState(animate: false);
         }
@@ -185,29 +210,101 @@ public class SmoothToggleSwitch : ContentView
         _thumb.StrokeShape = new RoundRectangle { CornerRadius = ThumbSize / 2.0 };
     }
 
+    private void ApplyThumbColor()
+    {
+        if (IsSet(ThumbColorProperty))
+        {
+            _thumb.BackgroundColor = ThumbColor;
+        }
+        else
+        {
+            _thumb.SetDynamicResource(BackgroundColorProperty, "SwitchThumb");
+        }
+    }
+
+    private void ApplyTrackColorDynamic()
+    {
+        if (IsOn)
+        {
+            if (IsSet(OnColorProperty))
+            {
+                _track.BackgroundColor = OnColor;
+            }
+            else
+            {
+                _track.SetDynamicResource(BackgroundColorProperty, BrandPalette.BrandKey);
+            }
+        }
+        else
+        {
+            if (IsSet(OffColorProperty))
+            {
+                _track.BackgroundColor = OffColor;
+            }
+            else
+            {
+                _track.SetDynamicResource(BackgroundColorProperty, "Hairline");
+            }
+        }
+    }
+
+    private Color ResolveTrackTargetColor() => IsOn
+        ? (IsSet(OnColorProperty) ? OnColor : BrandPalette.Brand)
+        : (IsSet(OffColorProperty) ? OffColor : ThemeTokens.Hairline);
+
     private void ApplyVisualState(bool animate)
     {
-        _track.BackgroundColor = IsOn ? OnColor : OffColor;
-        _thumb.BackgroundColor = ThumbColor;
+        ApplyThumbColor();
+        SemanticProperties.SetHint(this, IsOn ? "مفعّل" : "معطّل");
 
         var padding = Math.Max(0, (TrackHeight - ThumbSize) / 2.0);
         var travel = Math.Max(0, TrackWidth - ThumbSize - (padding * 2.0));
-        var targetX = IsOn ? (IsRtl() ? -travel : travel) : 0;
+        // _track/_thumb are pinned LTR so TranslationX always moves physically in [0, travel].
+        var targetX = (IsOn ^ IsRtl()) ? travel : 0;
 
         _thumb.CancelAnimations();
-        if (!animate)
+        _track.AbortAnimation(TrackColorAnimName);
+
+        var shouldAnimate = animate && !MotionPreferences.IsReducedMotionRequested;
+        if (!shouldAnimate)
         {
+            ApplyTrackColorDynamic();
             _thumb.TranslationX = targetX;
             return;
+        }
+
+        var startColor = _track.BackgroundColor;
+        var endColor = ResolveTrackTargetColor();
+        if (startColor is null || startColor == Colors.Transparent || endColor == Colors.Transparent)
+        {
+            ApplyTrackColorDynamic();
+        }
+        else
+        {
+            var ticker = NonEmptyString.From(PlainString.From(TrackColorAnimName));
+            var colorAnim = new Animation(
+                progress => TickerGuard.Run(null, ticker, () => _track.BackgroundColor = Lerp(startColor, endColor, (float)progress)),
+                0,
+                1);
+            colorAnim.Commit(
+                _track,
+                TrackColorAnimName,
+                16,
+                140,
+                Easing.CubicOut,
+                finished: (_, _) => TickerGuard.Run(null, ticker, ApplyTrackColorDynamic));
         }
 
         _ = _thumb.TranslateToAsync(targetX, 0, 140, Easing.CubicOut);
     }
 
+    private static Color Lerp(Color from, Color to, float t) => new(
+        from.Red + ((to.Red - from.Red) * t),
+        from.Green + ((to.Green - from.Green) * t),
+        from.Blue + ((to.Blue - from.Blue) * t),
+        from.Alpha + ((to.Alpha - from.Alpha) * t));
+
     private bool IsRtl() =>
-        FlowDirection == FlowDirection.RightToLeft
-        || (FlowDirection == FlowDirection.MatchParent
-            && Parent is VisualElement parent
-            && parent.FlowDirection == FlowDirection.RightToLeft);
+        ((IVisualElementController)this).EffectiveFlowDirection.HasFlag(EffectiveFlowDirection.RightToLeft);
 }
 

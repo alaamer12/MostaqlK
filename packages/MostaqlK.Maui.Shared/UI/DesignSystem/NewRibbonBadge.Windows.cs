@@ -201,6 +201,7 @@ public partial class NewRibbonBadge
         }
     }
 
+[MostaqlK.Core.ErrorOutcome(MostaqlK.Core.ErrorOutcome.Handled, Label = "NewRibbonBadge.Tick")]
     private void Tick(double nowMs)
     {
         try

@@ -1,42 +1,48 @@
+using System.ComponentModel;
+using System.Globalization;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Maui.Controls;
 using Microsoft.Maui.Controls.Shapes;
-using Microsoft.Maui.Graphics;
+using MostaqlK.Features.Home.ViewModels;
 using MostaqlK.Services.Diagnostics;
 using MostaqlK.Types.Primitives;
-using MostaqlK.UI.DesignSystem.Tokens;
-using Shell = Microsoft.Maui.Controls.Shell;
+using MostaqlK.UI.Controls;
+using MostaqlK.UI.DesignSystem;
 using MostaqlK.UI.DesignSystem.BrandTokens;
+using MostaqlK.UI.DesignSystem.Tokens;
 
-namespace MostaqlK.Features.Chrome;
+namespace MostaqlK.UI.Chrome;
 
 /// <summary>
-/// The mockup's bottom tab bar (assets/v4-shell.js navHTML + .bottom-nav/.nav-tab CSS):
-/// three equal tabs — المنزل / المشاريع / المزيد — icon + 11px label, brand-ink active state
-/// with the 28×3 brand indicator bar, a live dot on home and an unread badge on projects.
-/// Shell's own TabBar is hidden; these buttons drive // routes directly.
+/// Bottom navigation bar for the three primary tabs (المنزل / المشاريع / المزيد) bound to
+/// <see cref="MobileChromeViewModel"/>. Dynamically repaints on BOTH
+/// <see cref="ThemeTokens.TokensChanged"/> and <see cref="BrandPalette.PaletteChanged"/> so the
+/// active indicator bar, icon, and label follow active-source and dark/light flips immediately.
 /// </summary>
 public sealed class MobileBottomNav : ContentView
 {
-    private readonly MobileChromeState? _state;
+    private readonly MobileChromeViewModel? _viewModel;
+    private readonly IHapticService? _haptics;
     private readonly List<NavTab> _tabs = [];
     private string _activeRoute = "//MainWindowPage";
+    private bool _isNavigating;
 
     private sealed class NavTab
     {
         public required string Route;
-        public required FaGlyph Glyph;
-        public required string Label;
         public required Border Root;
         public required FaIcon Icon;
         public required Label Text;
         public required Border Indicator;
-        public Border? BadgeDot;
+        public CircleDot? LiveDot;
         public Border? BadgePill;
     }
 
     public MobileBottomNav()
     {
-        _state = IPlatformApplication.Current?.Services?.GetService<MobileChromeState>();
+        var services = IPlatformApplication.Current?.Services;
+        _viewModel = services?.GetService<MobileChromeViewModel>();
+        _haptics = services?.GetService<IHapticService>();
 
         _tabs.Add(BuildTab("//HomePage", FaGlyph.House, "المنزل", hasLiveDot: true));
         _tabs.Add(BuildTab("//MainWindowPage", FaGlyph.ListCheck, "المشاريع", hasBadge: true));
@@ -50,22 +56,25 @@ public sealed class MobileBottomNav : ContentView
                 new ColumnDefinition { Width = GridLength.Star },
                 new ColumnDefinition { Width = GridLength.Star },
             },
-            HeightRequest = 60,
-            BackgroundColor = ThemeTokens.Surface,
+            HeightRequest = 62,
         };
+        grid.SetDynamicResource(VisualElement.BackgroundColorProperty, "SurfaceCard");
+
         for (var i = 0; i < _tabs.Count; i++)
         {
             Grid.SetColumn(_tabs[i].Root, i);
             grid.Children.Add(_tabs[i].Root);
         }
 
-        // 1px top hairline, mockup --line.
         var hairline = new BoxView
         {
             HeightRequest = 1,
             VerticalOptions = LayoutOptions.Start,
-            Color = ThemeTokens.Border,
         };
+        hairline.SetDynamicResource(BoxView.ColorProperty, "Hairline");
+
+        SetDynamicResource(BackgroundColorProperty, ThemeTokenKeys.SurfaceCard);
+        SafeAreaInsets.ApplyBottom(this);
         Content = new Grid { Children = { grid, hairline } };
 
         Loaded += OnLoaded;
@@ -74,28 +83,36 @@ public sealed class MobileBottomNav : ContentView
 
     private void OnLoaded(object? sender, EventArgs e)
     {
-        ThemeTokens.TokensChanged += RefreshColors;
-        if (_state is not null)
+        ThemeTokens.TokensChanged -= RefreshAppearance;
+        ThemeTokens.TokensChanged += RefreshAppearance;
+        BrandPalette.PaletteChanged -= RefreshAppearance;
+        BrandPalette.PaletteChanged += RefreshAppearance;
+
+        if (_viewModel is not null)
         {
-            _state.PropertyChanged += OnStateChanged;
+            _viewModel.PropertyChanged -= OnViewModelChanged;
+            _viewModel.PropertyChanged += OnViewModelChanged;
         }
 
         if (Shell.Current is { } shell)
         {
+            shell.Navigated -= OnShellNavigated;
             shell.Navigated += OnShellNavigated;
+            SyncActiveFromShell(shell.CurrentState?.Location?.OriginalString);
         }
 
-        RefreshColors();
+        RefreshAppearance();
         RefreshBadges();
-        SyncActiveFromShell(Shell.Current?.CurrentState?.Location?.OriginalString);
     }
 
     private void OnUnloaded(object? sender, EventArgs e)
     {
-        ThemeTokens.TokensChanged -= RefreshColors;
-        if (_state is not null)
+        ThemeTokens.TokensChanged -= RefreshAppearance;
+        BrandPalette.PaletteChanged -= RefreshAppearance;
+
+        if (_viewModel is not null)
         {
-            _state.PropertyChanged -= OnStateChanged;
+            _viewModel.PropertyChanged -= OnViewModelChanged;
         }
 
         if (Shell.Current is { } shell)
@@ -110,8 +127,6 @@ public sealed class MobileBottomNav : ContentView
     private void SyncActiveFromShell(string? rawLocation)
     {
         var location = rawLocation ?? string.Empty;
-        // Absolute // routes report their registered route name; pushed pages match none,
-        // which correctly renders every tab inactive (the mockup's search/detail behavior).
         foreach (var tab in _tabs)
         {
             var name = tab.Route.TrimStart('/');
@@ -125,10 +140,11 @@ public sealed class MobileBottomNav : ContentView
         SetActiveRoute(string.Empty);
     }
 
-    private void OnStateChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
+    private void OnViewModelChanged(object? sender, PropertyChangedEventArgs e)
     {
-        if (e.PropertyName is nameof(MobileChromeState.UnreadProjects)
-            or nameof(MobileChromeState.PollingActive))
+        if (e.PropertyName is null or ""
+            or nameof(MobileChromeViewModel.UnreadProjectsCount)
+            or nameof(MobileChromeViewModel.PollingActive))
         {
             RefreshBadges();
         }
@@ -136,64 +152,64 @@ public sealed class MobileBottomNav : ContentView
 
     private NavTab BuildTab(string route, FaGlyph glyph, string label, bool hasLiveDot = false, bool hasBadge = false)
     {
-        // .nav-tab.active::before — 28×3 brand bar pinned to the TOP edge of the 60px tab,
-        // rounded bottom corners (approximated square; 3px tall).
         var indicator = new Border
         {
             WidthRequest = 28,
             HeightRequest = 3,
-            BackgroundColor = BrandPalette.Brand,
             StrokeThickness = 0,
             StrokeShape = new RoundRectangle { CornerRadius = new CornerRadius(0, 0, 4, 4) },
             VerticalOptions = LayoutOptions.Start,
             HorizontalOptions = LayoutOptions.Center,
             IsVisible = false,
+            InputTransparent = true,
         };
+        indicator.SetDynamicResource(VisualElement.BackgroundColorProperty, "Brand");
 
         var icon = new FaIcon
         {
             Icon = glyph,
             FontSize = 17,
             HorizontalOptions = LayoutOptions.Center,
+            VerticalOptions = LayoutOptions.Center,
+        };
+        icon.SetDynamicResource(Label.TextColorProperty, "TextMuted");
+
+        CircleDot? liveDot = null;
+        Border? badgePill = null;
+        var iconHost = new Grid
+        {
+            MinimumWidthRequest = 28,
+            MinimumHeightRequest = 22,
+            HorizontalOptions = LayoutOptions.Center,
+            Children = { icon },
         };
 
-        Border? liveDot = null;
-        Border? badgePill = null;
-        var iconHost = new Grid { Children = { icon } };
         if (hasLiveDot)
         {
-            liveDot = new Border
-            {
-                WidthRequest = 7,
-                HeightRequest = 7,
-                BackgroundColor = ThemeTokens.Positive,
-                Stroke = ThemeTokens.Surface,
-                StrokeThickness = 1.5,
-                StrokeShape = new RoundRectangle { CornerRadius = 3.5 },
-                HorizontalOptions = LayoutOptions.End,
-                VerticalOptions = LayoutOptions.Start,
-                Margin = new Thickness(0, -2, -5, 0),
-            };
+            liveDot = CircleDot.Create(8.5, "Positive", "SurfaceCardBrush", ringThickness: 1.5);
+            liveDot.HorizontalOptions = LayoutOptions.End;
+            liveDot.VerticalOptions = LayoutOptions.Start;
+            liveDot.Margin = new Thickness(0, -1, -3, 0);
             iconHost.Children.Add(liveDot);
         }
+
         if (hasBadge)
         {
             var badgeText = new Label
             {
                 FontFamily = "TajawalExtraBold",
                 FontSize = 9.5,
-                TextColor = BrandPalette.BrandInk,
-                Padding = new Thickness(4, 0),
                 HorizontalOptions = LayoutOptions.Center,
                 VerticalOptions = LayoutOptions.Center,
             };
+            badgeText.SetDynamicResource(Label.TextColorProperty, "BrandInk");
             badgeText.SetBinding(Label.TextProperty, new Binding(
-                nameof(MobileChromeState.UnreadProjects), source: _state,
+                nameof(MobileChromeViewModel.UnreadProjectsCount),
+                source: _viewModel,
                 converter: new UnreadBadgeConverter()));
+
             badgePill = new Border
             {
-                BackgroundColor = BrandPalette.BrandSoft,
-                Stroke = WithAlpha(BrandPalette.Brand, 0.30),
                 StrokeThickness = 1,
                 StrokeShape = new RoundRectangle { CornerRadius = 999 },
                 HeightRequest = 16,
@@ -201,21 +217,25 @@ public sealed class MobileBottomNav : ContentView
                 Padding = new Thickness(4, 0),
                 HorizontalOptions = LayoutOptions.End,
                 VerticalOptions = LayoutOptions.Start,
-                Margin = new Thickness(0, -5, -10, 0),
+                Margin = new Thickness(0, -4, -10, 0),
                 Content = badgeText,
                 IsVisible = false,
+                InputTransparent = true,
             };
+            badgePill.SetDynamicResource(VisualElement.BackgroundColorProperty, "BrandSoft");
+            badgePill.SetDynamicResource(Border.StrokeProperty, "BrandBrush");
             iconHost.Children.Add(badgePill);
         }
 
         var text = new Label
         {
+            Text = label,
             FontFamily = "TajawalBold",
             FontSize = 11,
             HorizontalOptions = LayoutOptions.Center,
             VerticalOptions = LayoutOptions.Center,
         };
-        text.Text = label;
+        text.SetDynamicResource(Label.TextColorProperty, "TextMuted");
 
         var stack = new VerticalStackLayout
         {
@@ -225,26 +245,20 @@ public sealed class MobileBottomNav : ContentView
             Children = { iconHost, text },
         };
 
-        // .nav-tab is a full-height flex column (content centered); the active indicator is
-        // absolutely positioned at the tab's top edge — overlay it on the same cell.
         var root = new Border
         {
+            MinimumHeightRequest = 56,
             StrokeThickness = 0,
             BackgroundColor = Colors.Transparent,
             Content = new Grid
             {
-                Children =
-                {
-                    stack,
-                    indicator,
-                },
+                Children = { stack, indicator },
             },
         };
-        stack.HorizontalOptions = LayoutOptions.Center;
-        stack.VerticalOptions = LayoutOptions.Center;
+        root.Behaviors.Add(new PressableEffect());
 
-        var tap = new TapGestureRecognizer();
         var capturedRoute = route;
+        var tap = new TapGestureRecognizer();
         tap.Tapped += async (_, _) => await NavigateAsync(capturedRoute);
         root.GestureRecognizers.Add(tap);
         SemanticProperties.SetDescription(root, label);
@@ -252,13 +266,11 @@ public sealed class MobileBottomNav : ContentView
         return new NavTab
         {
             Route = route,
-            Glyph = glyph,
-            Label = label,
             Root = root,
             Icon = icon,
             Text = text,
             Indicator = indicator,
-            BadgeDot = liveDot,
+            LiveDot = liveDot,
             BadgePill = badgePill,
         };
     }
@@ -269,76 +281,97 @@ public sealed class MobileBottomNav : ContentView
         UpdateActive();
     }
 
+    private void RefreshAppearance()
+    {
+        foreach (var tab in _tabs)
+        {
+            tab.Indicator.SetDynamicResource(VisualElement.BackgroundColorProperty, "Brand");
+        }
+
+        UpdateActive();
+    }
+
     private void UpdateActive()
     {
         foreach (var tab in _tabs)
         {
             var active = string.Equals(_activeRoute, tab.Route, StringComparison.OrdinalIgnoreCase);
             tab.Indicator.IsVisible = active;
-            tab.Icon.TextColor = active ? BrandPalette.BrandInk : ThemeTokens.TextMuted;
-            tab.Text.TextColor = active ? BrandPalette.BrandInk : ThemeTokens.TextMuted;
+            var colorToken = active ? "BrandInk" : "TextMuted";
+            tab.Icon.SetDynamicResource(Label.TextColorProperty, colorToken);
+            tab.Text.SetDynamicResource(Label.TextColorProperty, colorToken);
         }
+
         RefreshBadges();
     }
 
     private void RefreshBadges()
     {
-        if (_state is null)
+        if (_viewModel is null)
         {
             return;
         }
 
         foreach (var tab in _tabs)
         {
-            if (tab.BadgeDot is { } dot)
-            {
-                dot.BackgroundColor = _state.PollingActive ? ThemeTokens.Positive : ThemeTokens.Danger;
-            }
-
+            tab.LiveDot?.SetFillToken(_viewModel.PollingActive ? "Positive" : "Danger");
             if (tab.BadgePill is { } pill)
             {
-                pill.IsVisible = _state.UnreadProjects > 0;
+                pill.IsVisible = _viewModel.UnreadProjectsCount > 0;
             }
         }
     }
 
-    private static Color WithAlpha(Color c, double alpha) =>
-        new(c.Red, c.Green, c.Blue, (float)alpha);
-
-    private void RefreshColors()
+    [MostaqlK.Core.ErrorOutcome(MostaqlK.Core.ErrorOutcome.Handled, Label = "MobileBottomNav_NavigateAsync")]
+    private async Task NavigateAsync(string route)
     {
-        foreach (var tab in _tabs)
+        if (_isNavigating || Shell.Current is not { } shell)
         {
-            tab.Indicator.BackgroundColor = BrandPalette.Brand;
+            return;
         }
-        UpdateActive();
-    }
 
-    private static async Task NavigateAsync(string route)
-    {
+        if (string.Equals(_activeRoute, route, StringComparison.OrdinalIgnoreCase))
+        {
+            _haptics?.Selection();
+            return;
+        }
+
+        _isNavigating = true;
         try
         {
-            if (Shell.Current is { } shell)
+            _haptics?.Selection();
+            if (_viewModel is not null)
             {
-                await shell.GoToAsync(route);
+                _viewModel.ActiveTab = MostaqlK.Types.Brands.AppRoutePath.From(PlainString.From(route));
             }
+
+            await shell.GoToAsync(route);
         }
         catch (Exception ex)
         {
-            InteractionLogger.Fault(PlainString.From("MobileBottomNav.Navigate"), ex);
+            InteractionLogger.Fault(PlainString.From("MobileBottomNav.NavigateAsync"), ex);
+        }
+        finally
+        {
+            _isNavigating = false;
         }
     }
 }
 
-/// <summary>Shows the unread count inside the projects-tab badge pill; hides at zero.</summary>
+/// <summary>Formats the unread project count inside the projects tab badge pill; hides at zero.</summary>
 public sealed class UnreadBadgeConverter : IValueConverter
 {
-    public object Convert(object? value, Type targetType, object? parameter, System.Globalization.CultureInfo culture)
+    public object Convert(object? value, Type targetType, object? parameter, CultureInfo culture)
     {
         var count = value is int i ? i : 0;
-        return count > 0 ? count.ToString(System.Globalization.CultureInfo.InvariantCulture) : string.Empty;
+        if (count <= 0)
+        {
+            return string.Empty;
+        }
+
+        return count > 99 ? "99+" : count.ToString(CultureInfo.InvariantCulture);
     }
 
-    public object ConvertBack(object? value, Type targetType, object? parameter, System.Globalization.CultureInfo culture) =>
-        throw new NotSupportedException();
+    public object ConvertBack(object? value, Type targetType, object? parameter, CultureInfo culture) =>
+        Binding.DoNothing;
 }

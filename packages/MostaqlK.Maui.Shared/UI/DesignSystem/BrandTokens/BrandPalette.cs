@@ -30,6 +30,8 @@ public static class BrandPalette
     public const string BrandSoftKey = "BrandSoft";
     public const string OnBrandKey = "OnBrand";
     public const string BrandLinkKey = "BrandLink";
+    public const string UnreadCardBgKey = "UnreadCardBg";
+    public const string UnreadCardBgActiveKey = "UnreadCardBgActive";
 
     private static readonly Dictionary<string, Color> ColorCache = new(StringComparer.Ordinal);
 
@@ -44,6 +46,8 @@ public static class BrandPalette
     private static Color _brandSoft = Colors.Transparent;
     private static Color _onBrand = Colors.Transparent;
     private static Color _brandLink = Colors.Transparent;
+    private static Color _unreadCardBg = Colors.Transparent;
+    private static Color _unreadCardBgActive = Colors.Transparent;
     private static Color _accentLight = Colors.Transparent;
     private static Color _accentDark = Colors.Transparent;
     private static Color _linkLight = Colors.Transparent;
@@ -63,6 +67,12 @@ public static class BrandPalette
 
     /// <summary>Source-link ink for the effective theme (LinkLight/LinkDark projected).</summary>
     public static Color BrandLink => _brandLink;
+
+    /// <summary>Brand-tinted card surface for unread rows (color-mix with SurfaceCard).</summary>
+    public static Color UnreadCardBg => _unreadCardBg;
+
+    /// <summary>Pressed/active tint for unread rows.</summary>
+    public static Color UnreadCardBgActive => _unreadCardBgActive;
 
     /// <summary>Brand fill as the LIGHT theme renders it, independent of the current theme (ex-DesignTokens.AccentPrimary).</summary>
     public static Color AccentLight => _accentLight;
@@ -116,6 +126,35 @@ public static class BrandPalette
 
     private static void OnRequestedThemeChanged(object? sender, AppThemeChangedEventArgs e) => Apply();
 
+    /// <summary>Writes the active source's projected brand colors and brush twins into the supplied dictionary.</summary>
+    public static void ApplyToResources(ResourceDictionary resources)
+    {
+        ArgumentNullException.ThrowIfNull(resources);
+        resources[BrandKey] = _brand;
+        resources[BrandInkKey] = _brandInk;
+        resources[BrandSoftKey] = _brandSoft;
+        resources[OnBrandKey] = _onBrand;
+        resources[BrandLinkKey] = _brandLink;
+        resources[UnreadCardBgKey] = _unreadCardBg;
+        resources[UnreadCardBgActiveKey] = _unreadCardBgActive;
+        resources[BrandKey + "Brush"] = new SolidColorBrush(_brand);
+        resources[BrandInkKey + "Brush"] = new SolidColorBrush(_brandInk);
+        resources[BrandSoftKey + "Brush"] = new SolidColorBrush(_brandSoft);
+        resources[OnBrandKey + "Brush"] = new SolidColorBrush(_onBrand);
+        resources[BrandLinkKey + "Brush"] = new SolidColorBrush(_brandLink);
+        resources[UnreadCardBgKey + "Brush"] = new SolidColorBrush(_unreadCardBg);
+    }
+
+    private static Color Mix(Color a, Color b, double p)
+    {
+        static double Ch(double x, double y, double ratio) => x * ratio + y * (1 - ratio);
+        return new Color(
+            (float)Ch(a.Red, b.Red, p),
+            (float)Ch(a.Green, b.Green, p),
+            (float)Ch(a.Blue, b.Blue, p),
+            (float)Ch(a.Alpha, b.Alpha, p));
+    }
+
     private static void Apply()
     {
         // Swap/theme handlers may one day fire off the main thread; resource-dictionary mutation
@@ -141,6 +180,11 @@ public static class BrandPalette
         _brandSoft = Parse(themed.BrandSoft.ToString());
         _onBrand = Parse(themed.OnBrand.ToString());
         _brandLink = Parse((isDark ? source.LinkDark : source.LinkLight).ToString());
+        var cardSurface = Tokens.NeutralTokenSet.Find(Types.Primitives.PlainString.From("SurfaceCard")) is { } cardToken
+            ? Parse(isDark ? cardToken.Dark : cardToken.Light)
+            : Colors.Transparent;
+        _unreadCardBg = Mix(_brand, cardSurface, isDark ? 0.10 : 0.06);
+        _unreadCardBgActive = Mix(_brand, cardSurface, 0.10);
         _accentLight = Parse(source.Brand.ToString());
         _accentDark = Parse(source.BrandDark.ToString());
         _linkLight = Parse(source.LinkLight.ToString());
@@ -148,11 +192,7 @@ public static class BrandPalette
 
         if (_app is { } app)
         {
-            app.Resources[BrandKey] = _brand;
-            app.Resources[BrandInkKey] = _brandInk;
-            app.Resources[BrandSoftKey] = _brandSoft;
-            app.Resources[OnBrandKey] = _onBrand;
-            app.Resources[BrandLinkKey] = _brandLink;
+            ApplyToResources(app.Resources);
         }
 
         PaletteChanged?.Invoke();

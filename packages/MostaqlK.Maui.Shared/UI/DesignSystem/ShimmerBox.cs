@@ -1,3 +1,4 @@
+using Microsoft.Maui.Controls.Shapes;
 using MostaqlK.Types.Primitives;
 using MostaqlK.UI.PlatformComponents;
 
@@ -6,9 +7,9 @@ namespace MostaqlK.UI.DesignSystem;
 /// <summary>
 /// Animated shimmer placeholder used for skeleton loading states, paired 1:1 with every content
 /// element while data is loading (see system-components.md, section 13.3). Renders a rounded
-/// flat box with a translucent overlay that sweeps left-to-right on a loop while attached to the
-/// visual tree, approximating the "SkeletonBase/SkeletonShimmer" color tokens until the full
-/// Design System token set lands.
+/// clipped <see cref="Border"/> with a translucent overlay that sweeps left-to-right on a loop
+/// while attached to the visual tree, bound dynamically to <c>ShimmerBase</c> and
+/// <c>ShimmerHighlight</c> tokens so theme flips update immediately.
 /// </summary>
 /// <remarks>
 /// <b>Shared-ticker mechanism (dev31 crash fix — do not regress to per-instance animation loops):</b>
@@ -39,8 +40,8 @@ public class ShimmerBox : ContentView
 
     private const double CycleDurationMs = SweepDurationMs + PauseDurationMs;
 
-    private readonly BoxView _baseBox;
-    private readonly BoxView _sweep;
+    private readonly Border _baseBorder;
+    private readonly Border _sweep;
 
     /// <summary>All attached, effectively-visible boxes, ticked by the single <see cref="_sharedTicker"/>.</summary>
     private static readonly List<ShimmerBox> ActiveBoxes = [];
@@ -51,21 +52,27 @@ public class ShimmerBox : ContentView
 
     public ShimmerBox()
     {
-        _baseBox = new BoxView
+        _sweep = new Border
         {
-            Color = Tokens.ThemeTokens.Get(PlainString.From("ShimmerBase")),
-            CornerRadius = 8,
-        };
-
-        _sweep = new BoxView
-        {
-            Color = Tokens.ThemeTokens.Get(PlainString.From("ShimmerHighlight")),
-            CornerRadius = 8,
+            StrokeThickness = 0,
+            StrokeShape = new RoundRectangle { CornerRadius = 8 },
             WidthRequest = 60,
             Opacity = 0.6,
+            HorizontalOptions = LayoutOptions.Start,
+            VerticalOptions = LayoutOptions.Fill,
         };
+        _sweep.SetDynamicResource(Border.BackgroundColorProperty, "ShimmerHighlight");
 
-        Content = new Grid { Children = { _baseBox, _sweep } };
+        _baseBorder = new Border
+        {
+            StrokeThickness = 0,
+            StrokeShape = new RoundRectangle { CornerRadius = 8 },
+            Padding = 0,
+            Content = _sweep,
+        };
+        _baseBorder.SetDynamicResource(Border.BackgroundColorProperty, "ShimmerBase");
+
+        Content = _baseBorder;
 
         Loaded += (_, _) => Register();
         Unloaded += (_, _) => Unregister();
@@ -107,6 +114,7 @@ public class ShimmerBox : ContentView
     /// stale reference hitting a torn-down handler must be tolerated rather than propagate
     /// (same contract as <see cref="EnrichmentShimmerOverlay.Tick"/>).
     /// </summary>
+    [MostaqlK.Core.ErrorOutcome(MostaqlK.Core.ErrorOutcome.Handled, Label = "ShimmerBox_Tick")]
     private void Tick(double nowMs)
     {
         try
@@ -116,9 +124,9 @@ public class ShimmerBox : ContentView
                 return;
             }
 
-            // Window hidden in the tray: park the sweep at its start instead of animating an
-            // invisible view; the shared ticker resumes it on restore.
-            if (MostaqlK.UI.PlatformComponents.MotionPreferences.IsAmbientMotionSuspended)
+            // Window hidden in the tray or reduced motion enabled: park the sweep at its start
+            // instead of animating; the shared ticker resumes it once allowed again.
+            if (MotionPreferences.IsReducedMotionRequested)
             {
                 _sweep.TranslationX = 0;
                 return;

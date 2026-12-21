@@ -1,54 +1,79 @@
+using System.ComponentModel;
+using System.Globalization;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Maui.ApplicationModel;
 using Microsoft.Maui.Controls;
 using Microsoft.Maui.Controls.Shapes;
-using Microsoft.Maui.Graphics;
 using MostaqlK.Core.Platform;
 using MostaqlK.Core.Sources;
-using MostaqlK.Features.Design;
-using MostaqlK.Features.Sources;
-using MostaqlK.Features.Chrome;
-using MostaqlK.Models;
+using MostaqlK.Features.Home.ViewModels;
+using MostaqlK.Infrastructure.Database;
 using MostaqlK.Services;
 using MostaqlK.Services.Diagnostics;
 using MostaqlK.Services.Pipeline;
 using MostaqlK.Types.Brands;
 using MostaqlK.Types.Primitives;
+using MostaqlK.UI.Chrome;
+using MostaqlK.UI.Controls;
+using MostaqlK.UI.DesignSystem;
 using MostaqlK.UI.DesignSystem.BrandTokens;
-using Shell = Microsoft.Maui.Controls.Shell;
 using MostaqlK.UI.DesignSystem.Tokens;
+using MostaqlK.UI.Feedback;
+using MostaqlK.UI.PlatformComponents;
+using MostaqlK.UI.Sheets;
+using Shell = Microsoft.Maui.Controls.Shell;
 
 namespace MostaqlK.Features.More.Views;
 
 /// <summary>
-/// The mockup's «المزيد» settings hub (design/surfaces/mobile/pages/more.html): scan settings,
-/// notifications and attachments, platforms and appearance, app links, and the compact about card.
-/// Rows persist through <see cref="ISettingsRepository"/>; sheet-only prototype controls keep
-/// honest local preferences until the backend owns them.
+/// Settings and navigation hub («المزيد») hosted in <see cref="TabScaffold"/>.
+/// Uses dynamic theme/brand resources, <see cref="PressableRow"/>, <see cref="SmoothToggleSwitch"/>,
+/// <see cref="IMobileSheetService"/>, <see cref="IToastService"/>, and relative push routes with
+/// single-flight navigation guards.
 /// </summary>
 public sealed class MorePage : ContentPage
 {
+    private static readonly (string Id, string Title, string Sub)[] ScanQueryOptions =
+    [
+        ("all", "كل المشاريع الجديدة", "عرض كل الاكتشافات دون تصفية"),
+        ("unread", "غير المقروءة فقط", "إشعارات ومشاريع لم تُفتح بعد"),
+        ("budget", "ذات ميزانية واضحة", "تصفية تلقائية للمشاريع ذات الميزانية المحددة"),
+        ("custom", "استعلام مخصص", "كلمات مفتاحية ومنصات محددة — من شاشة المشاريع"),
+    ];
+
+    private static readonly SettingKey ScanQueryKey = SettingKey.From(PlainString.From("mostaqlk-scan-query"));
+    private static readonly SettingKey InstantAlertsKey = SettingKey.From(PlainString.From("mostaqlk-ntf-instant"));
+    private static readonly SettingKey IncludeAssetsKey = SettingKey.From(PlainString.From("mostaqlk-include-assets"));
+    private static readonly SettingKey HideScoresKey = SettingKey.From(PlainString.From("mostaqlk-hide-scores"));
+    private static readonly SettingKey NewProjectAlertsKey = SettingKey.From(PlainString.From("mostaqlk-ntf-new"));
+    private static readonly SettingKey FailAlertsKey = SettingKey.From(PlainString.From("mostaqlk-ntf-fail"));
+    private static readonly SettingKey DailyAlertsKey = SettingKey.From(PlainString.From("mostaqlk-ntf-daily"));
+    private static readonly SettingKey SafeScanKey = SettingKey.From(PlainString.From("mostaqlk-safe-scan"));
+
     private readonly ISettingsRepository _settings;
     private readonly GlobalAppStatusService _globalStatus;
     private readonly ActivePipeline _activePipeline;
     private readonly SourceRegistry _registry;
-    private readonly IBrandTokenProvider? _brandProvider;
-    private readonly MobileChromeState? _chrome;
     private readonly PlatformEnablement _platformEnablement;
+    private readonly IBrandTokenProvider? _brandProvider;
+    private readonly MobileChromeViewModel? _chrome;
+    private readonly IMobileSheetService? _sheetService;
+    private readonly IToastService? _toast;
+    private readonly IHapticService? _haptics;
+    private readonly IProjectRepository? _projects;
 
-    private readonly V4Sheet _querySheet;
-    private readonly V4Sheet _limitsSheet;
-    private readonly V4Sheet _alertsSheet;
-    private readonly V4Sheet _clearSheet;
-    private readonly V4Sheet _platformsSheet;
-    private readonly Label _savedCount;
-    private readonly Label _alertsCount;
-    private readonly Label _sourcesCount;
+    private readonly Label _savedCountLabel;
+    private readonly Label _alertsCountLabel;
+    private readonly Label _sourcesCountLabel;
+    private readonly Label _querySummaryLabel;
     private readonly SegmentedControl _intervalSeg;
-    private readonly Dictionary<string, Border> _queryChecks = [];
-    private string _query = "all";
-    private int _parallel = 2;
-    private int _rate = 60;
-    private bool _safeScan = true;
+    private readonly SegmentedControl _parallelSeg;
+    private readonly SegmentedControl _rateSeg;
+    private readonly SmoothToggleSwitch _darkSwitch;
+
+    private bool _suppressControlEvents;
+    private bool _isNavigating;
+    private bool _isSheetOpen;
 
     public MorePage()
     {
@@ -57,853 +82,815 @@ public sealed class MorePage : ContentPage
         _globalStatus = services.GetRequiredService<GlobalAppStatusService>();
         _activePipeline = services.GetRequiredService<ActivePipeline>();
         _registry = services.GetRequiredService<SourceRegistry>();
-        _brandProvider = services.GetService<IBrandTokenProvider>();
-        _chrome = services.GetService<MobileChromeState>();
         _platformEnablement = services.GetRequiredService<PlatformEnablement>();
+        _brandProvider = services.GetService<IBrandTokenProvider>();
+        _chrome = services.GetService<MobileChromeViewModel>();
+        _sheetService = services.GetService<IMobileSheetService>();
+        _toast = services.GetService<IToastService>();
+        _haptics = services.GetService<IHapticService>();
+        _projects = services.GetService<IProjectRepository>();
 
         Title = string.Empty;
-        BackgroundColor = V4.BgApp;
         FlowDirection = FlowDirection.RightToLeft;
         Shell.SetNavBarIsVisible(this, false);
+        SetDynamicResource(BackgroundColorProperty, "SurfacePage");
 
-        _savedCount = new Label { FontFamily = V4.FontBold, FontSize = 11, TextColor = V4.BrandInk };
-        _alertsCount = new Label { FontFamily = V4.FontBold, FontSize = 11, TextColor = V4.BrandInk };
-        // .settings-row trailing inherits the row's weight-700; only color/size differ.
-        _sourcesCount = new Label { FontFamily = V4.FontBold, FontSize = 12.5, TextColor = V4.BrandInk };
+        _savedCountLabel = CreateBadgeLabel();
+        _alertsCountLabel = CreateBadgeLabel();
+        _sourcesCountLabel = CreateBadgeLabel();
+        _querySummaryLabel = CreateBadgeLabel();
 
-        _intervalSeg = new SegmentedControl(new[] { "15ث", "30ث", "60ث" });
-        _intervalSeg.SelectedIndexChanged += (_, i) =>
+        _intervalSeg = new SegmentedControl(["15ث", "30ث", "60ث"]);
+        _intervalSeg.SelectedIndexChanged += (_, index) =>
         {
-            var seconds = new[] { 15, 30, 60 }[Math.Clamp(i, 0, 2)];
+            if (_suppressControlEvents)
+            {
+                return;
+            }
+
+            var seconds = new[] { 15, 30, 60 }[Math.Clamp(index, 0, 2)];
             _settings.SetGlobal(SettingsKeys.PollIntervalSeconds, seconds);
             _activePipeline.Poll.PollIntervalSeconds = PollIntervalSeconds.From(PlainInt.From(seconds));
+            _haptics?.Selection();
         };
 
-        var body = BuildBody();
-        var scroll = new ScrollView { Content = body };
+        _parallelSeg = new SegmentedControl(["1", "2", "3", "5"]);
+        _parallelSeg.SelectedIndexChanged += (_, index) =>
+        {
+            if (_suppressControlEvents)
+            {
+                return;
+            }
 
-        _querySheet = BuildQuerySheet();
-        _limitsSheet = BuildLimitsSheet();
-        _alertsSheet = BuildAlertsSheet();
-        _clearSheet = BuildClearSheet();
-        _platformsSheet = BuildPlatformsSheet();
+            var parallel = new[] { 1, 2, 3, 5 }[Math.Clamp(index, 0, 3)];
+            _settings.SetGlobal(SettingsKeys.MaxConcurrentDetailFetches, parallel);
+            _haptics?.Selection();
+        };
+
+        _rateSeg = new SegmentedControl(["30/د", "60/د", "120/د"]);
+        _rateSeg.SelectedIndexChanged += (_, index) =>
+        {
+            if (_suppressControlEvents)
+            {
+                return;
+            }
+
+            var rate = new[] { 30, 60, 120 }[Math.Clamp(index, 0, 2)];
+            _settings.Set(_globalStatus.ActiveSource, SettingsKeys.MaxRequestsPerMinute, rate);
+            _haptics?.Selection();
+        };
+
+        _darkSwitch = CreateToggle(IsDarkTheme());
+        _darkSwitch.Toggled += (_, on) => OnDarkToggled(on);
+
+        var scroll = new ScrollView
+        {
+            Content = BuildBody(),
+        };
 
         Content = new TabScaffold
         {
-            Body = new Grid
-            {
-                Children = { scroll, _querySheet, _limitsSheet, _alertsSheet, _clearSheet, _platformsSheet },
-            },
+            Body = scroll,
         };
-
-        ThemeTokens.TokensChanged += RefreshColors;
-        BrandPalette.PaletteChanged += RefreshColors;
-        Loaded += OnLoaded;
-        Unloaded += OnUnloaded;
     }
+
+    protected override void OnAppearing()
+    {
+        base.OnAppearing();
+        BrandPalette.PaletteChanged -= OnPaletteOrThemeChanged;
+        BrandPalette.PaletteChanged += OnPaletteOrThemeChanged;
+        ThemeTokens.TokensChanged -= OnPaletteOrThemeChanged;
+        ThemeTokens.TokensChanged += OnPaletteOrThemeChanged;
+        _globalStatus.PropertyChanged -= OnGlobalStatusPropertyChanged;
+        _globalStatus.PropertyChanged += OnGlobalStatusPropertyChanged;
+        SavedStore.Changed -= OnSavedStoreChanged;
+        SavedStore.Changed += OnSavedStoreChanged;
+
+        RefreshDynamicState();
+    }
+
+    protected override void OnDisappearing()
+    {
+        BrandPalette.PaletteChanged -= OnPaletteOrThemeChanged;
+        ThemeTokens.TokensChanged -= OnPaletteOrThemeChanged;
+        _globalStatus.PropertyChanged -= OnGlobalStatusPropertyChanged;
+        SavedStore.Changed -= OnSavedStoreChanged;
+        base.OnDisappearing();
+    }
+
+    private void OnPaletteOrThemeChanged() =>
+        MainThread.BeginInvokeOnMainThread(SyncDarkToggle);
+
+    private void OnGlobalStatusPropertyChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName is null or ""
+            or nameof(GlobalAppStatusService.ActiveSource)
+            or nameof(GlobalAppStatusService.UnreadNotificationCount))
+        {
+            MainThread.BeginInvokeOnMainThread(RefreshDynamicState);
+        }
+    }
+
+    private void OnSavedStoreChanged() =>
+        MainThread.BeginInvokeOnMainThread(RefreshCounts);
 
     private View BuildBody()
     {
-        var pad = new VerticalStackLayout
+        var stack = new VerticalStackLayout
         {
-            Padding = new Thickness(14),
+            Padding = new Thickness(14, 14, 14, 24),
             Spacing = 14,
         };
 
+        // ---- الحساب والوصول السريع ----
+        stack.Children.Add(SectionHeading("الحساب والوصول السريع"));
+        stack.Children.Add(SettingsGroup(
+        [
+            NavRow(FaGlyph.CircleUser, "الملف الشخصي", "عرض وتعديل بياناتك ومهاراتك", () => _ = NavigateRelativeAsync("ProfileV4Page")),
+            NavRow(FaGlyph.MagnifyingGlass, "البحث", "البحث الفوري في المشاريع المتتبَّعة", () => _ = NavigateRelativeAsync("SearchPage")),
+            NavRow(FaGlyph.Bookmark, "المحفوظات", "المشاريع التي وضعت عليها إشارة حفظ", () => _ = NavigateRelativeAsync("SavedPage"), trailing: WithChevron(_savedCountLabel)),
+            NavRow(FaGlyph.Bell, "الإشعارات", "عرض آخر إشعارات المشاريع الجديدة", () => _ = NavigateRelativeAsync("NotificationsPage"), trailing: WithChevron(_alertsCountLabel)),
+        ]));
+
         // ---- إعدادات الفحص ----
-        pad.Children.Add(V4Kit.SectionHeading("إعدادات الفحص"));
-        pad.Children.Add(V4Kit.SettingsGroup(new View[]
-        {
-            IntervalRow(),
-            ClickableRow("استعلام الفحص", "توجيه القائمة نحو تصفية محددة", () => _querySheet.Open()),
-            ClickableRow("حد الطلبات والتوازي", "الحماية من التقييد والفحص الآمن", () => _limitsSheet.Open()),
-        }));
+        stack.Children.Add(SectionHeading("إعدادات الفحص"));
+        stack.Children.Add(SettingsGroup(
+        [
+            SegmentedRow("وتيرة الفحص", "الفاصل الزمني بين دورات التحقق", _intervalSeg),
+            NavRow(FaGlyph.Filter, "استعلام الفحص", "توجيه القائمة نحو تصفية محددة", () => _ = PickScanQueryAsync(), trailing: WithChevron(_querySummaryLabel)),
+            SegmentedRow("الطلبات المتوازية", "عدد الاستعلامات المنفذة معًا", _parallelSeg),
+            SegmentedRow("الوتيرة القصوى", "سقف الطلبات في الدقيقة للمنصة النشطة", _rateSeg),
+            ToggleRow("وضع الفحص الآمن", "إيقاف مؤقت تلقائي عند استشعار قيود المنصة",
+                _settings.GetGlobal(SafeScanKey, true),
+                on => _settings.SetGlobal(SafeScanKey, on)),
+        ]));
 
         // ---- التنبيهات والمرفقات ----
-        pad.Children.Add(V4Kit.SectionHeading("التنبيهات والمرفقات"));
-        pad.Children.Add(V4Kit.SettingsGroup(new View[]
-        {
-            SwitchRow("التنبيهات الفورية", null, InitialBool("mostaqlk-ntf-instant", true),
-                on => _settings.SetGlobal(SettingKey.From(PlainString.From("mostaqlk-ntf-instant")), on)),
-            SwitchRow("تجميع التنبيهات", "دمج الاكتشافات المتقاربة في تنبيه واحد",
+        stack.Children.Add(SectionHeading("التنبيهات والمرفقات"));
+        stack.Children.Add(SettingsGroup(
+        [
+            ToggleRow("التنبيهات الفورية", null,
+                _settings.GetGlobal(InstantAlertsKey, true),
+                on => _settings.SetGlobal(InstantAlertsKey, on)),
+            ToggleRow("تجميع التنبيهات", "دمج الاكتشافات المتقاربة في تنبيه واحد",
                 _settings.GetGlobal(SettingsKeys.NotificationGroupingEnabled, true),
                 on => _settings.SetGlobal(SettingsKeys.NotificationGroupingEnabled, on)),
-            SwitchRow("تنزيل المرفقات", "حفظ صور وملفات المشروع محليًا",
-                InitialBool("mostaqlk-include-assets", false),
-                on => _settings.SetGlobal(SettingKey.From(PlainString.From("mostaqlk-include-assets")), on)),
-        }));
+            ToggleRow("تنزيل المرفقات", "حفظ صور وملفات المشروع محليًا",
+                _settings.GetGlobal(IncludeAssetsKey, false),
+                on => _settings.SetGlobal(IncludeAssetsKey, on)),
+            ToggleRow("مشاريع جديدة", "تنبيه فوري عند اكتشاف مشروع مطابق",
+                _settings.GetGlobal(NewProjectAlertsKey, true),
+                on => _settings.SetGlobal(NewProjectAlertsKey, on)),
+            ToggleRow("فشل الإثراء", "تنبيه عند تعذر جلب تفاصيل مشروع",
+                _settings.GetGlobal(FailAlertsKey, true),
+                on => _settings.SetGlobal(FailAlertsKey, on)),
+            ToggleRow("الملخص اليومي", "تقرير يومي بعدد المشاريع المكتشفة",
+                _settings.GetGlobal(DailyAlertsKey, false),
+                on => _settings.SetGlobal(DailyAlertsKey, on)),
+        ]));
 
         // ---- المنصات والمظهر ----
-        pad.Children.Add(V4Kit.SectionHeading("المنصات والمظهر"));
-        pad.Children.Add(V4Kit.SettingsGroup(new View[]
-        {
-            ClickableRow("المنصات", "تفعيل المنصات وتعيين النشطة",
-                () => _platformsSheet.Open(), trailing: SourcesTrailing()),
-            SwitchRow("إظهار مؤشر الفوز (Score)", null,
-                !InitialBool("mostaqlk-hide-scores", false),
-                on => _settings.SetGlobal(SettingKey.From(PlainString.From("mostaqlk-hide-scores")), !on)),
-            SwitchRow("الوضع الداكن", null, IsDark(), OnDarkToggled),
-        }));
+        stack.Children.Add(SectionHeading("المنصات والمظهر"));
+        var sourcesRow = NavRow(FaGlyph.LayerGroup, "المنصات", "التبديل بين المنصات المسجلة وتفعيلها", () => _ = OpenSourceSwitcherAsync(), trailing: WithChevron(_sourcesCountLabel));
+        stack.Children.Add(SettingsGroup(
+        [
+            sourcesRow,
+            ToggleRow("إظهار مؤشر الفوز", null,
+                !_settings.GetGlobal(HideScoresKey, false),
+                on => _settings.SetGlobal(HideScoresKey, !on)),
+            ToggleRowWithControl("الوضع الداكن", null, _darkSwitch),
+        ]));
 
         // ---- التطبيق ----
-        pad.Children.Add(V4Kit.SectionHeading("التطبيق"));
-        pad.Children.Add(V4Kit.SettingsGroup(new View[]
-        {
-            ClickableRow("المحفوظات", "المشاريع التي وضعت عليها إشارة حفظ",
-                () => _ = GoToAsync("//SavedPage"),
-                trailing: SavedTrailing()),
-            ClickableRow("التنبيهات", "إدارة إشعارات المشاريع الجديدة",
-                () => _alertsSheet.Open(),
-                trailing: Chip(_alertsCount)),
-            ClickableRow("حول التطبيق", null, () => _ = GoToAsync("//InfoPage?doc=about")),
-            ClickableRow("الشروط والأحكام", null, () => _ = GoToAsync("//InfoPage?doc=terms")),
-            ClickableRow("سياسة الخصوصية", null, () => _ = GoToAsync("//InfoPage?doc=privacy")),
+        stack.Children.Add(SectionHeading("التطبيق"));
+        stack.Children.Add(SettingsGroup(
+        [
+            NavRow(FaGlyph.WandMagicSparkles, "جولة البدء", "إعادة عرض خطوات التعريف بالتطبيق", () => _ = NavigateRelativeAsync("OnboardingV4Page")),
+            NavRow(FaGlyph.CircleInfo, "حول التطبيق", null, () => _ = NavigateRelativeAsync("InfoPage?doc=about")),
+            NavRow(FaGlyph.FileLines, "الشروط والأحكام", null, () => _ = NavigateRelativeAsync("InfoPage?doc=terms")),
+            NavRow(FaGlyph.ShieldHalved, "سياسة الخصوصية", null, () => _ = NavigateRelativeAsync("InfoPage?doc=privacy")),
+            NavRow(FaGlyph.CircleQuestion, "المساعدة والدعم", null, () => _ = NavigateRelativeAsync("InfoPage?doc=help")),
             DangerRow(),
-        }));
+        ]));
 
         // ---- About card ----
-        var aboutCard = V4Kit.Card();
-        aboutCard.Padding = new Thickness(14);
-        var brandTile = new Border
-        {
-            WidthRequest = 36,
-            HeightRequest = 36,
-            StrokeThickness = 0,
-            StrokeShape = new RoundRectangle { CornerRadius = 10 },
-            BackgroundColor = V4.Brand,
-            Content = new Label
-            {
-                Text = "M",
-                FontFamily = V4.FontExtraBold,
-                FontSize = 16,
-                TextColor = V4.BrandOn,
-                HorizontalOptions = LayoutOptions.Center,
-                VerticalOptions = LayoutOptions.Center,
-            },
-        };
-        // Mockup pins the marketing version («Mostaqlk v4.0») regardless of the build tag.
-        aboutCard.Content = new Grid
-        {
-            ColumnDefinitions =
-            {
-                new ColumnDefinition { Width = GridLength.Star },
-                new ColumnDefinition { Width = GridLength.Auto },
-            },
-            Children =
-            {
-                new HorizontalStackLayout
-                {
-                    Spacing = 10,
-                    Children =
-                    {
-                        brandTile,
-                        new VerticalStackLayout
-                        {
-                            Spacing = 1,
-                            VerticalOptions = LayoutOptions.Center,
-                            Children =
-                            {
-                                new Label
-                                {
-                                    Text = "Mostaqlk v4.0",
-                                    FontFamily = V4.FontExtraBold,
-                                    FontSize = 13.5,
-                                    TextColor = V4.Ink1,
-                                },
-                                new Label
-                                {
-                                    Text = "إصدار الهاتف · Source-Morph Architecture",
-                                    FontFamily = V4.FontRegular,
-                                    FontSize = 11.5,
-                                    TextColor = V4.Ink3,
-                                },
-                            },
-                        },
-                    },
-                },
-                Chip(new Label { Text = "مستقر", FontFamily = V4.FontBold, FontSize = 11, TextColor = V4.BrandInk }),
-            },
-        };
-        if (aboutCard.Content is Grid aboutGrid)
-        {
-            Microsoft.Maui.Controls.Grid.SetColumn((BindableObject)aboutGrid.Children[1], 1);
-        }
-        pad.Children.Add(aboutCard);
+        stack.Children.Add(BuildAboutCard());
 
-        pad.Children.Add(new Label
+        var channelTag = ChannelIdentity.IsCanary ? "Canary" : "Stable";
+        var footerLabel = new Label
         {
-            Text = "Mostaqlk — الإصدار 4.0.0 · Mobile",
-            FontFamily = V4.FontRegular,
+            Text = $"{ChannelIdentity.BaseAppName} — الإصدار {AppInfo.Current.VersionString} · {channelTag}",
+            FontFamily = "Tajawal",
             FontSize = 11.5,
-            TextColor = V4.Ink3,
             HorizontalOptions = LayoutOptions.Center,
             HorizontalTextAlignment = TextAlignment.Center,
             Margin = new Thickness(0, 4, 0, 2),
-        });
-
-        return pad;
-    }
-
-    private View IntervalRow()
-    {
-        var row = new Grid
-        {
-            ColumnDefinitions =
-            {
-                new ColumnDefinition { Width = GridLength.Star },
-                new ColumnDefinition { Width = GridLength.Auto },
-            },
-            Padding = new Thickness(14, 12),
         };
-        row.Children.Add(new Label
-        {
-            Text = "وتيرة الفحص",
-            FontFamily = V4.FontBold,
-            FontSize = 13,
-            TextColor = V4.Ink1,
-            VerticalOptions = LayoutOptions.Center,
-        });
-        _intervalSeg.Margin = new Thickness(0);
-        row.Children.Add(_intervalSeg);
-        Microsoft.Maui.Controls.Grid.SetColumn((BindableObject)row.Children[1], 1);
-        return row;
+        footerLabel.SetDynamicResource(Label.TextColorProperty, "TextMuted");
+        stack.Children.Add(footerLabel);
+
+        return stack;
     }
 
-    private View ClickableRow(string label, string? sub, Action onTap, View? trailing = null, bool danger = false)
+    private View BuildAboutCard()
     {
-        var textCol = new VerticalStackLayout { Spacing = 1 };
-        textCol.Children.Add(new Label
+        var logoGlyph = new MarkBadge
         {
-            Text = label,
-            FontFamily = V4.FontBold,
-            FontSize = 13,
-            TextColor = danger ? V4.Danger : V4.Ink1,
-        });
-        if (sub is not null)
-        {
-            textCol.Children.Add(new Label
-            {
-                Text = sub,
-                FontFamily = V4.FontMedium,
-                FontSize = 11,
-                TextColor = V4.Ink3,
-            });
-        }
-        var row = new Grid
-        {
-            ColumnDefinitions =
-            {
-                new ColumnDefinition { Width = GridLength.Star },
-                new ColumnDefinition { Width = GridLength.Auto },
-            },
-            Padding = new Thickness(14, 12),
-            ColumnSpacing = 10,
+            WidthRequest = 38,
+            HeightRequest = 38,
+            StrokeShape = new RoundRectangle { CornerRadius = 10 },
+            Logo = ImageSource.FromFile("app_logo.png"),
+            Glyph = "م",
+            GlyphFontSize = 16,
+            LogoPadding = new Thickness(6),
         };
-        row.Children.Add(textCol);
-        View end;
-        if (trailing is not null)
-        {
-            end = trailing;
-        }
-        else
-        {
-            end = new FaIcon
-            {
-                Icon = FaGlyph.ChevronLeft,
-                FontSize = 11,
-                TextColor = V4.Ink3,
-                VerticalOptions = LayoutOptions.Center,
-            };
-        }
-        row.Children.Add(end);
-        Microsoft.Maui.Controls.Grid.SetColumn(end, 1);
-        var tap = new TapGestureRecognizer();
-        tap.Tapped += (_, _) => onTap();
-        row.GestureRecognizers.Add(tap);
-        return row;
-    }
+        logoGlyph.SetDynamicResource(VisualElement.BackgroundColorProperty, "Brand");
+        logoGlyph.GlyphColorResourceKey = "OnBrand";
 
-    private View SwitchRow(string label, string? sub, bool isOn, Action<bool> onChanged)
-    {
-        var sw = new V4Switch { IsOn = isOn };
-        sw.Toggled += (_, on) => onChanged(on);
-        var textCol = new VerticalStackLayout { Spacing = 1, VerticalOptions = LayoutOptions.Center };
-        textCol.Children.Add(new Label
+        var brandTile = logoGlyph;
+
+        var title = new Label
         {
-            Text = label,
-            FontFamily = V4.FontBold,
-            FontSize = 13,
-            TextColor = V4.Ink1,
-        });
-        if (sub is not null)
-        {
-            textCol.Children.Add(new Label
-            {
-                Text = sub,
-                FontFamily = V4.FontMedium,
-                FontSize = 11,
-                TextColor = V4.Ink3,
-            });
-        }
-        var row = new Grid
-        {
-            ColumnDefinitions =
-            {
-                new ColumnDefinition { Width = GridLength.Star },
-                new ColumnDefinition { Width = GridLength.Auto },
-            },
-            Padding = new Thickness(14, 12),
-            ColumnSpacing = 10,
+            Text = $"{ChannelIdentity.BaseAppName} v{AppInfo.Current.VersionString}",
+            FontFamily = "TajawalExtraBold",
+            FontSize = 13.5,
         };
-        row.Children.Add(textCol);
-        row.Children.Add(sw);
-        Microsoft.Maui.Controls.Grid.SetColumn(sw, 1);
-        return row;
-    }
+        title.SetDynamicResource(Label.TextColorProperty, "TextPrimary");
 
-    private View DangerRow()
-    {
-        var textCol = new VerticalStackLayout { Spacing = 1 };
-        textCol.Children.Add(new Label
+        var sub = new Label
         {
-            Text = "مسح البيانات المحلية",
-            FontFamily = V4.FontBold,
-            FontSize = 13,
-            TextColor = V4.Danger,
-        });
-        textCol.Children.Add(new Label
+            Text = "إصدار الهاتف · Source-Morph Architecture",
+            FontFamily = "Tajawal",
+            FontSize = 11.5,
+        };
+        sub.SetDynamicResource(Label.TextColorProperty, "TextMuted");
+
+        var badgeLabel = new Label
         {
-            Text = "حذف المشاريع والإعدادات المحفوظة على الجهاز",
-            FontFamily = V4.FontMedium,
+            Text = ChannelIdentity.IsCanary ? "تجريبي" : "مستقر",
+            FontFamily = "TajawalBold",
             FontSize = 11,
-            TextColor = V4.Ink3,
-        });
-        var row = new Grid
+        };
+        badgeLabel.SetDynamicResource(Label.TextColorProperty, "BrandInk");
+
+        var badge = Chip(badgeLabel);
+        var leading = new HorizontalStackLayout
+        {
+            Spacing = 10,
+            VerticalOptions = LayoutOptions.Center,
+            Children =
+            {
+                brandTile,
+                new VerticalStackLayout
+                {
+                    Spacing = 1,
+                    VerticalOptions = LayoutOptions.Center,
+                    Children = { title, sub },
+                },
+            },
+        };
+
+        var grid = new Grid
         {
             ColumnDefinitions =
             {
-                new ColumnDefinition { Width = GridLength.Star },
-                new ColumnDefinition { Width = GridLength.Auto },
+                new ColumnDefinition(GridLength.Star),
+                new ColumnDefinition(GridLength.Auto),
             },
-            Padding = new Thickness(14, 12),
             ColumnSpacing = 10,
+            Children = { leading, badge },
         };
-        row.Children.Add(textCol);
-        var icon = new FaIcon
+        Grid.SetColumn(badge, 1);
+
+        var card = new Border
+        {
+            StrokeThickness = 1,
+            StrokeShape = new RoundRectangle { CornerRadius = 16 },
+            Padding = new Thickness(14),
+            Content = grid,
+        };
+        card.SetDynamicResource(BackgroundColorProperty, "SurfaceCard");
+        card.SetDynamicResource(Border.StrokeProperty, "HairlineBrush");
+        return card;
+    }
+
+    private static Label SectionHeading(string text)
+    {
+        var label = new Label
+        {
+            Text = text,
+            FontFamily = "TajawalExtraBold",
+            FontSize = 14,
+            Margin = new Thickness(2, 2, 2, 0),
+        };
+        label.SetDynamicResource(Label.TextColorProperty, "TextPrimary");
+        return label;
+    }
+
+    private static Border SettingsGroup(IReadOnlyList<View> rows)
+    {
+        var stack = new VerticalStackLayout { Spacing = 0 };
+        for (var i = 0; i < rows.Count; i++)
+        {
+            stack.Children.Add(rows[i]);
+            if (i < rows.Count - 1)
+            {
+                var divider = new BoxView { HeightRequest = 1 };
+                divider.SetDynamicResource(BoxView.ColorProperty, "Hairline");
+                stack.Children.Add(divider);
+            }
+        }
+
+        var card = new Border
+        {
+            StrokeThickness = 1,
+            StrokeShape = new RoundRectangle { CornerRadius = 16 },
+            Padding = 0,
+            Content = stack,
+        };
+        card.SetDynamicResource(BackgroundColorProperty, "SurfaceCard");
+        card.SetDynamicResource(Border.StrokeProperty, "HairlineBrush");
+        return card;
+    }
+
+    private PressableRow NavRow(FaGlyph icon, string title, string? subtitle, Action onTap, View? trailing = null)
+    {
+        var glyph = new FaIcon
+        {
+            Icon = icon,
+            FontSize = 15,
+            WidthRequest = 22,
+            VerticalOptions = LayoutOptions.Center,
+        };
+        glyph.SetDynamicResource(Label.TextColorProperty, "BrandInk");
+
+        var textStack = BuildTextStack(title, subtitle, isDanger: false);
+        var end = trailing ?? CreateChevron();
+
+        var grid = new Grid
+        {
+            ColumnDefinitions =
+            {
+                new ColumnDefinition(GridLength.Auto),
+                new ColumnDefinition(GridLength.Star),
+                new ColumnDefinition(GridLength.Auto),
+            },
+            ColumnSpacing = 12,
+            Children = { glyph, textStack, end },
+        };
+        Grid.SetColumn(textStack, 1);
+        Grid.SetColumn(end, 2);
+
+        var row = new PressableRow
+        {
+            IsCard = false,
+            MinimumHeightRequest = 52,
+            Padding = new Thickness(14, 10),
+            StrokeShape = new RoundRectangle { CornerRadius = 0 },
+            Content = grid,
+        };
+        row.Tapped += (_, _) =>
+        {
+            _haptics?.Selection();
+            onTap();
+        };
+        SemanticProperties.SetDescription(row, title);
+        return row;
+    }
+
+    private PressableRow DangerRow()
+    {
+        var glyph = new FaIcon
         {
             Icon = FaGlyph.TrashCan,
-            FontSize = 12,
-            TextColor = V4.Danger,
+            FontSize = 15,
+            WidthRequest = 22,
             VerticalOptions = LayoutOptions.Center,
         };
-        row.Children.Add(icon);
-        Microsoft.Maui.Controls.Grid.SetColumn(icon, 1);
-        var tap = new TapGestureRecognizer();
-        tap.Tapped += (_, _) => _clearSheet.Open();
-        row.GestureRecognizers.Add(tap);
+        glyph.SetDynamicResource(Label.TextColorProperty, "Danger");
+
+        var textStack = BuildTextStack(
+            "مسح البيانات المحلية",
+            "حذف المشاريع المؤرشفة والمحفوظات من الجهاز",
+            isDanger: true);
+
+        var grid = new Grid
+        {
+            ColumnDefinitions =
+            {
+                new ColumnDefinition(GridLength.Auto),
+                new ColumnDefinition(GridLength.Star),
+            },
+            ColumnSpacing = 12,
+            Children = { glyph, textStack },
+        };
+        Grid.SetColumn(textStack, 1);
+
+        var row = new PressableRow
+        {
+            IsCard = false,
+            MinimumHeightRequest = 52,
+            Padding = new Thickness(14, 10),
+            StrokeShape = new RoundRectangle { CornerRadius = 0 },
+            Content = grid,
+        };
+        row.Tapped += async (_, _) => await ConfirmClearLocalDataAsync();
+        SemanticProperties.SetDescription(row, "مسح البيانات المحلية");
         return row;
+    }
+
+    private View ToggleRow(string title, string? subtitle, bool initialValue, Action<bool> onChanged)
+    {
+        var toggle = CreateToggle(initialValue);
+        toggle.Toggled += (_, on) =>
+        {
+            if (_suppressControlEvents)
+            {
+                return;
+            }
+
+            onChanged(on);
+        };
+        return ToggleRowWithControl(title, subtitle, toggle);
+    }
+
+    private static View ToggleRowWithControl(string title, string? subtitle, SmoothToggleSwitch toggle)
+    {
+        var textStack = BuildTextStack(title, subtitle, isDanger: false);
+        toggle.VerticalOptions = LayoutOptions.Center;
+
+        var grid = new Grid
+        {
+            ColumnDefinitions =
+            {
+                new ColumnDefinition(GridLength.Star),
+                new ColumnDefinition(GridLength.Auto),
+            },
+            ColumnSpacing = 12,
+            MinimumHeightRequest = 52,
+            Padding = new Thickness(14, 10),
+            Children = { textStack, toggle },
+        };
+        Grid.SetColumn(toggle, 1);
+
+        var tap = new TapGestureRecognizer();
+        tap.Tapped += (_, _) => toggle.IsOn = !toggle.IsOn;
+        grid.GestureRecognizers.Add(tap);
+        SemanticProperties.SetDescription(grid, title);
+        return grid;
+    }
+
+    private static View SegmentedRow(string title, string? subtitle, SegmentedControl control)
+    {
+        var textStack = BuildTextStack(title, subtitle, isDanger: false);
+        control.VerticalOptions = LayoutOptions.Center;
+
+        var grid = new Grid
+        {
+            ColumnDefinitions =
+            {
+                new ColumnDefinition(GridLength.Star),
+                new ColumnDefinition(GridLength.Auto),
+            },
+            ColumnSpacing = 10,
+            MinimumHeightRequest = 52,
+            Padding = new Thickness(14, 10),
+            Children = { textStack, control },
+        };
+        Grid.SetColumn(control, 1);
+        return grid;
+    }
+
+    private static VerticalStackLayout BuildTextStack(string title, string? subtitle, bool isDanger)
+    {
+        var stack = new VerticalStackLayout
+        {
+            Spacing = 2,
+            VerticalOptions = LayoutOptions.Center,
+        };
+
+        var titleLabel = new Label
+        {
+            Text = title,
+            FontFamily = "TajawalBold",
+            FontSize = 13.5,
+        };
+        titleLabel.SetDynamicResource(Label.TextColorProperty, isDanger ? "Danger" : "TextPrimary");
+        stack.Children.Add(titleLabel);
+
+        if (!string.IsNullOrWhiteSpace(subtitle))
+        {
+            var subLabel = new Label
+            {
+                Text = subtitle,
+                FontFamily = "TajawalMedium",
+                FontSize = 11.5,
+                LineBreakMode = LineBreakMode.WordWrap,
+            };
+            subLabel.SetDynamicResource(Label.TextColorProperty, "TextMuted");
+            stack.Children.Add(subLabel);
+        }
+
+        return stack;
+    }
+
+    private static SmoothToggleSwitch CreateToggle(bool isOn)
+    {
+        var toggle = new SmoothToggleSwitch
+        {
+            IsOn = isOn,
+            VerticalOptions = LayoutOptions.Center,
+        };
+        toggle.SetDynamicResource(SmoothToggleSwitch.OnColorProperty, "Brand");
+        toggle.SetDynamicResource(SmoothToggleSwitch.OffColorProperty, "BorderMuted");
+        toggle.SetDynamicResource(SmoothToggleSwitch.ThumbColorProperty, "SwitchThumb");
+        return toggle;
+    }
+
+    private static Label CreateBadgeLabel()
+    {
+        var label = new Label
+        {
+            FontFamily = "TajawalBold",
+            FontSize = 11.5,
+            VerticalOptions = LayoutOptions.Center,
+        };
+        label.SetDynamicResource(Label.TextColorProperty, "BrandInk");
+        return label;
     }
 
     private static Border Chip(Label label)
     {
-        var chip = V4Kit.SkillChip(string.Empty);
-        chip.Content = label;
+        var chip = new Border
+        {
+            StrokeThickness = 0,
+            StrokeShape = new RoundRectangle { CornerRadius = 999 },
+            Padding = new Thickness(9, 3),
+            VerticalOptions = LayoutOptions.Center,
+            Content = label,
+        };
+        chip.SetDynamicResource(BackgroundColorProperty, "BrandSoft");
         return chip;
     }
 
-    private View SourcesTrailing() => new HorizontalStackLayout
+    private static FaIcon CreateChevron()
     {
-        Spacing = 6,
-        VerticalOptions = LayoutOptions.Center,
-        Children =
+        var icon = new FaIcon
         {
-            _sourcesCount,
-            new FaIcon { Icon = FaGlyph.ChevronLeft, FontSize = 11, TextColor = V4.Ink3, VerticalOptions = LayoutOptions.Center },
-        },
-    };
+            Icon = FaGlyph.ChevronLeft,
+            FontSize = 11,
+            VerticalOptions = LayoutOptions.Center,
+        };
+        icon.SetDynamicResource(Label.TextColorProperty, "TextMuted");
+        return icon;
+    }
 
-    private View SavedTrailing() => new HorizontalStackLayout
+    private static View WithChevron(Label valueLabel) => new HorizontalStackLayout
     {
         Spacing = 6,
         VerticalOptions = LayoutOptions.Center,
-        Children = { _savedCount, new FaIcon { Icon = FaGlyph.ChevronLeft, FontSize = 11, TextColor = V4.Ink3, VerticalOptions = LayoutOptions.Center } },
+        Children = { Chip(valueLabel), CreateChevron() },
     };
 
-    private bool InitialBool(string key, bool fallback) =>
-        _settings.GetGlobal(SettingKey.From(PlainString.From(key)), fallback);
-
-    private static bool IsDark() => Application.Current?.RequestedTheme == AppTheme.Dark;
+    private static bool IsDarkTheme() =>
+        Application.Current?.RequestedTheme == AppTheme.Dark;
 
     private void OnDarkToggled(bool on)
     {
-        if (Application.Current is { } app)
+        if (_suppressControlEvents)
         {
-            app.UserAppTheme = on ? AppTheme.Dark : AppTheme.Light;
+            return;
         }
-        SourceMorph.DeferSet(_settings, SettingsKeys.IsDarkMode, on);
+
+        SourceMorphTransition.Run(
+            _darkSwitch,
+            null,
+            () =>
+            {
+                _settings.SetGlobal(SettingsKeys.IsDarkMode, on);
+                if (Application.Current is { } app)
+                {
+                    app.UserAppTheme = on ? AppTheme.Dark : AppTheme.Light;
+                }
+
+                _chrome?.RefreshTheme();
+            },
+            SourceMorphTransition.ThemeMorphDurationMs);
     }
 
-    private void OnLoaded(object? sender, EventArgs e)
+    private void SyncDarkToggle()
+    {
+        _suppressControlEvents = true;
+        try
+        {
+            _darkSwitch.IsOn = IsDarkTheme();
+        }
+        finally
+        {
+            _suppressControlEvents = false;
+        }
+    }
+
+    private void RefreshDynamicState()
     {
         RefreshCounts();
-        RefreshIntervalSeg();
-        if (MobileStartupNavigation.ParityState is "platforms-open")
-        {
-            _platformsSheet.Open();
-        }
-    }
-
-    private void OnUnloaded(object? sender, EventArgs e)
-    {
-        ThemeTokens.TokensChanged -= RefreshColors;
-        BrandPalette.PaletteChanged -= RefreshColors;
-    }
-
-    private void RefreshColors()
-    {
-        BackgroundColor = V4.BgApp;
+        RefreshSegmentsAndQuery();
+        SyncDarkToggle();
     }
 
     private void RefreshCounts()
     {
-        _savedCount.Text = SavedStore.Count().ToString(System.Globalization.CultureInfo.InvariantCulture);
-        _alertsCount.Text = _globalStatus.UnreadNotificationCount.Value.ToString(System.Globalization.CultureInfo.InvariantCulture);
-        var enabled = _registry.All.Count(d => _platformEnablement.IsEnabled(d.Id).Value);
-        _sourcesCount.Text = $"{enabled} مفعّلة";
+        _savedCountLabel.Text = SavedStore.Count().ToString(CultureInfo.InvariantCulture);
+        _alertsCountLabel.Text = _globalStatus.UnreadNotificationCount.Value.ToString(CultureInfo.InvariantCulture);
+        var enabledCount = _registry.All.Count(d => _platformEnablement.IsEnabled(d.Id).Value);
+        _sourcesCountLabel.Text = $"{enabledCount.ToString(CultureInfo.InvariantCulture)} مفعّلة";
     }
 
-    private void RefreshIntervalSeg()
+    private void RefreshSegmentsAndQuery()
     {
-        var current = _settings.GetGlobal(SettingsKeys.PollIntervalSeconds, 30);
-        var index = current <= 15 ? 0 : current <= 30 ? 1 : 2;
-        _intervalSeg.SelectedIndex = index;
-    }
-
-    // ---- Sheets ----
-
-    private V4Sheet BuildQuerySheet()
-    {
-        var sheet = new V4Sheet { Title = "استعلام الفحص" };
-        var options = new (string Id, string Title, string Sub)[]
+        _suppressControlEvents = true;
+        try
         {
-            ("all", "كل المشاريع الجديدة", "عرض كل الاكتشافات دون تصفية"),
-            ("unread", "غير المقروءة فقط", "إشعارات ومشاريع لم تُفتح بعد"),
-            ("budget", "ذات ميزانية واضحة", "تصفية تلقائية للمشاريع ذات الميزانية المحددة"),
-            ("custom", "استعلام مخصص", "كلمات مفتاحية ومنصات محددة — من شاشة المشاريع"),
-        };
-        foreach (var (id, title, sub) in options)
-        {
-            var check = new FaIcon { Icon = FaGlyph.Check, FontSize = 12, TextColor = V4.Brand, IsVisible = false };
-            _queryChecks[id] = BorderWrap(check);
-            var row = ClickableRow(title, sub, () => SetQuery(id), trailing: check);
-            sheet.BodyStack.Children.Add(WrapInGroup(row));
+            var interval = _settings.GetGlobal(SettingsKeys.PollIntervalSeconds, 30);
+            _intervalSeg.SetSelectedIndexSilent(interval <= 15 ? 0 : interval <= 30 ? 1 : 2);
+
+            var parallel = _settings.GetGlobal(SettingsKeys.MaxConcurrentDetailFetches, 2);
+            _parallelSeg.SetSelectedIndexSilent(parallel <= 1 ? 0 : parallel <= 2 ? 1 : parallel <= 3 ? 2 : 3);
+
+            var rate = _settings.Get(_globalStatus.ActiveSource, SettingsKeys.MaxRequestsPerMinute, 60);
+            _rateSeg.SetSelectedIndexSilent(rate <= 30 ? 0 : rate <= 60 ? 1 : 2);
+
+            var currentQuery = _settings.GetGlobal(ScanQueryKey, "all");
+            var match = ScanQueryOptions.FirstOrDefault(o => string.Equals(o.Id, currentQuery, StringComparison.Ordinal));
+            _querySummaryLabel.Text = string.IsNullOrEmpty(match.Title) ? ScanQueryOptions[0].Title : match.Title;
         }
-        sheet.BodyStack.Children.Add(new Label
+        finally
         {
-            Text = "يُطبَّق الاستعلام على دورة الفحص القادمة؛ المشاريع المعروضة حاليًا لا تتأثر.",
-            FontFamily = V4.FontRegular,
-            FontSize = 11.5,
-            TextColor = V4.Ink3,
-            LineHeight = 1.6,
-        });
-        SyncQueryChecks();
-        return sheet;
-    }
-
-    private static Border BorderWrap(View child) => new()
-    {
-        StrokeThickness = 0,
-        BackgroundColor = Colors.Transparent,
-        Padding = 0,
-        Content = child,
-    };
-
-    private static View WrapInGroup(View row)
-    {
-        // The design groups options in one settings-group; a single row keeps the same chrome.
-        return row;
-    }
-
-    private void SetQuery(string id)
-    {
-        _query = id;
-        SyncQueryChecks();
-        _settings.SetGlobal(SettingKey.From(PlainString.From("mostaqlk-scan-query")), id);
-    }
-
-    private void SyncQueryChecks()
-    {
-        foreach (var (id, host) in _queryChecks)
-        {
-            if (host.Content is FaIcon icon)
-            {
-                icon.IsVisible = id == _query;
-            }
+            _suppressControlEvents = false;
         }
     }
 
-    private V4Sheet BuildLimitsSheet()
+    [MostaqlK.Core.ErrorOutcome(MostaqlK.Core.ErrorOutcome.Handled, Label = "MorePage_PickScanQueryAsync")]
+    private async Task PickScanQueryAsync()
     {
-        var sheet = new V4Sheet { Title = "حد الطلبات والتوازي" };
-
-        var parallelSeg = new SegmentedControl(new[] { "1", "2", "3", "5" });
-        parallelSeg.SelectedIndexChanged += (_, i) =>
+        if (_isSheetOpen)
         {
-            _parallel = new[] { 1, 2, 3, 5 }[Math.Clamp(i, 0, 3)];
-            _settings.SetGlobal(SettingsKeys.MaxConcurrentDetailFetches, _parallel);
-        };
-        sheet.BodyStack.Children.Add(new VerticalStackLayout
-        {
-            Spacing = 6,
-            Children =
-            {
-                V4Kit.FieldLabel("الطلبات المتوازية"),
-                parallelSeg,
-                new Label
-                {
-                    Text = "عدد الاستعلامات المنفذة في نفس اللحظة عبر كل المنصات.",
-                    FontFamily = V4.FontRegular,
-                    FontSize = 11,
-                    TextColor = V4.Ink3,
-                },
-            },
-        });
-
-        var rateSeg = new SegmentedControl(new[] { "30/د", "60/د", "120/د" });
-        rateSeg.SelectedIndexChanged += (_, i) =>
-        {
-            _rate = new[] { 30, 60, 120 }[Math.Clamp(i, 0, 2)];
-            var source = _globalStatus.ActiveSource;
-            _settings.Set(source, SettingsKeys.MaxRequestsPerMinute, _rate);
-        };
-        sheet.BodyStack.Children.Add(new VerticalStackLayout
-        {
-            Spacing = 6,
-            Children =
-            {
-                V4Kit.FieldLabel("الوتيرة القصوى"),
-                rateSeg,
-                new Label
-                {
-                    Text = "سقف الطلبات في الدقيقة — الأعلى يعني فحص أسرع وخطر تقييد أعلى.",
-                    FontFamily = V4.FontRegular,
-                    FontSize = 11,
-                    TextColor = V4.Ink3,
-                },
-            },
-        });
-
-        var safeSwitch = new V4Switch { IsOn = _safeScan };
-        safeSwitch.Toggled += (_, on) => _safeScan = on;
-        sheet.BodyStack.Children.Add(V4Kit.SettingsGroup(new View[]
-        {
-            SwitchRow("وضع الفحص الآمن", "إيقاف مؤقت تلقائي عند استشعار قيود المنصة", _safeScan,
-                on => { _safeScan = on; safeSwitch.IsOn = on; }),
-        }));
-        return sheet;
-    }
-
-    private V4Sheet BuildAlertsSheet()
-    {
-        var sheet = new V4Sheet { Title = "إدارة التنبيهات" };
-        var source = _globalStatus.ActiveSource;
-        sheet.BodyStack.Children.Add(V4Kit.SettingsGroup(new View[]
-        {
-            SwitchRow("مشاريع جديدة", "تنبيه فوري عند اكتشاف مشروع مطابق",
-                InitialBool("mostaqlk-ntf-new", true),
-                on => _settings.SetGlobal(SettingKey.From(PlainString.From("mostaqlk-ntf-new")), on)),
-            SwitchRow("فشل الإثراء", "تنبيه عند تعذر إثراء بيانات مشروع",
-                InitialBool("mostaqlk-ntf-fail", true),
-                on => _settings.SetGlobal(SettingKey.From(PlainString.From("mostaqlk-ntf-fail")), on)),
-            SwitchRow("الملخص اليومي", "تقرير يومي بعدد المشاريع المكتشفة",
-                InitialBool("mostaqlk-ntf-daily", false),
-                on => _settings.SetGlobal(SettingKey.From(PlainString.From("mostaqlk-ntf-daily")), on)),
-            SwitchRow("تجميع التنبيهات", "دمج الاكتشافات المتقاربة في تنبيه واحد",
-                _settings.GetGlobal(SettingsKeys.NotificationGroupingEnabled, true),
-                on => _settings.SetGlobal(SettingsKeys.NotificationGroupingEnabled, on)),
-        }));
-        return sheet;
-    }
-
-    private V4Sheet BuildClearSheet()
-    {
-        var sheet = new V4Sheet { Title = "مسح البيانات المحلية" };
-        var warn = new Border
-        {
-            BackgroundColor = V4.Soft(V4.Danger, V4.IsDark ? 0.14 : 0.09),
-            Stroke = V4.Line,
-            StrokeThickness = 1,
-            StrokeShape = new RoundRectangle { CornerRadius = 12 },
-            Padding = new Thickness(12),
-            Content = new HorizontalStackLayout
-            {
-                Spacing = 10,
-                Children =
-                {
-                    new FaIcon
-                    {
-                        Icon = FaGlyph.TriangleExclamation,
-                        FontSize = 15,
-                        TextColor = V4.Danger,
-                        VerticalOptions = LayoutOptions.Start,
-                    },
-                    new Label
-                    {
-                        Text = "سيتم حذف جميع البيانات المحلية المحفوظة على هذا الجهاز: المشاريع المضافة، الإعدادات المفضّلة، وحالة المزامنة.",
-                        FontFamily = V4.FontRegular,
-                        FontSize = 12.5,
-                        TextColor = V4.Ink1,
-                        LineHeight = 1.7,
-                    },
-                },
-            },
-        };
-        sheet.BodyStack.Children.Add(warn);
-        sheet.BodyStack.Children.Add(new Label
-        {
-            Text = "لا يمكن التراجع عن هذا الإجراء. ستظل بياناتك على المنصات الأصلية دون تغيير.",
-            FontFamily = V4.FontRegular,
-            FontSize = 12,
-            TextColor = V4.Ink3,
-            LineHeight = 1.7,
-        });
-
-        var cancel = new Border
-        {
-            Stroke = V4.Line,
-            StrokeThickness = 1,
-            StrokeShape = new RoundRectangle { CornerRadius = 11 },
-            Padding = new Thickness(12, 8),
-            Content = new Label
-            {
-                Text = "إلغاء",
-                FontFamily = V4.FontBold,
-                FontSize = 12.5,
-                TextColor = V4.Ink2,
-                HorizontalOptions = LayoutOptions.Center,
-            },
-        };
-        var cancelTap = new TapGestureRecognizer();
-        cancelTap.Tapped += (_, _) => sheet.Close();
-        cancel.GestureRecognizers.Add(cancelTap);
-
-        var clear = new Border
-        {
-            StrokeThickness = 0,
-            StrokeShape = new RoundRectangle { CornerRadius = 13 },
-            BackgroundColor = V4.Danger,
-            Padding = new Thickness(16, 12),
-            Content = new HorizontalStackLayout
-            {
-                Spacing = 8,
-                HorizontalOptions = LayoutOptions.Center,
-                Children =
-                {
-                    new FaIcon { Icon = FaGlyph.TrashCan, FontSize = 11, TextColor = Colors.White, VerticalOptions = LayoutOptions.Center },
-                    new Label { Text = "مسح البيانات", FontFamily = V4.FontExtraBold, FontSize = 13.5, TextColor = Colors.White },
-                },
-            },
-        };
-        var clearTap = new TapGestureRecognizer();
-        clearTap.Tapped += (_, _) =>
-        {
-            sheet.Close();
-            // Honest scope: clears the design-parity + saved stores this UI owns.
-            SavedStore.Clear();
-        };
-        clear.GestureRecognizers.Add(clearTap);
-
-        var footer = new Grid
-        {
-            ColumnDefinitions =
-            {
-                new ColumnDefinition { Width = GridLength.Auto },
-                new ColumnDefinition { Width = GridLength.Star },
-            },
-            ColumnSpacing = 8,
-            Padding = new Thickness(14, 10),
-        };
-        footer.Children.Add(cancel);
-        Microsoft.Maui.Controls.Grid.SetColumn(clear, 1);
-        footer.Children.Add(clear);
-        sheet.SetFooter(footer);
-        return sheet;
-    }
-
-    private V4Sheet BuildPlatformsSheet()
-    {
-        var sheet = new V4Sheet { Title = "المنصات" };
-        var list = new VerticalStackLayout { Spacing = 4 };
-        foreach (var descriptor in _registry.All)
-        {
-            list.Children.Add(BuildPlatformRow(descriptor));
+            return;
         }
-        sheet.BodyStack.Children.Add(list);
-        // .sheet-footer — the explainer note lives in the footer strip (hairline on top).
-        sheet.SetFooter(new Label
-        {
-            Text = "إيقاف منصة يوقف فحصها وإثراءها وتنبيهاتها فقط — المشاريع المحفوظة والتنقل تبقى. يجب إبقاء منصة واحدة مفعّلة على الأقل. اضغط على الصف لتعيينها كنشطة.",
-            FontFamily = V4.FontRegular,
-            FontSize = 11,
-            TextColor = V4.Ink3,
-            LineHeight = 1.7,
-            Padding = new Thickness(14, 14, 14, 10),
-        });
-        return sheet;
-    }
 
-    private View BuildPlatformRow(ISourceDescriptor descriptor)
-    {
-        var id = descriptor.Id;
-        var enabled = _platformEnablement.IsEnabled(id).Value;
-        var active = _globalStatus.ActiveSource == id;
-        var tile = new Label
+        _isSheetOpen = true;
+        try
         {
-            Text = descriptor.RailGlyph.Value,
-            FontFamily = V4.FontExtraBold,
-            FontSize = 16,
-            TextColor = SourceChromeKit.ResolveOwnBrandOnText(descriptor),
-            HorizontalOptions = LayoutOptions.Center,
-            VerticalOptions = LayoutOptions.Center,
-            Opacity = enabled ? 1 : 0.5,
-        };
-        var tileBorder = new Border
-        {
-            WidthRequest = 38,
-            HeightRequest = 38,
-            StrokeThickness = 0,
-            StrokeShape = new RoundRectangle { CornerRadius = 11 },
-            BackgroundColor = SourceChromeKit.ResolveOwnBrandFill(descriptor),
-            Content = tile,
-        };
-        var name = new Label
-        {
-            Text = descriptor.DisplayNameAr.Value,
-            FontFamily = V4.FontExtraBold,
-            FontSize = 13.5,
-            TextColor = enabled ? V4.Ink1 : V4.Ink2,
-        };
-        var sub = new Label
-        {
-            Text = $"{descriptor.Domain.AsPlain().Value} · {(enabled ? "يعمل" : "الفحص متوقف — معطّلة")}",
-            FontFamily = V4.FontMedium,
-            FontSize = 11,
-            TextColor = V4.Ink3,
-        };
-        var textCol = new VerticalStackLayout { Spacing = 1, Children = { name, sub } };
-        var check = new FaIcon
-        {
-            Icon = FaGlyph.CircleCheck,
-            FontSize = 15,
-            TextColor = V4.Brand,
-            IsVisible = active,
-            VerticalOptions = LayoutOptions.Center,
-        };
-        var rowGrid = new Grid
-        {
-            ColumnDefinitions =
-            {
-                new ColumnDefinition { Width = GridLength.Auto },
-                new ColumnDefinition { Width = GridLength.Star },
-                new ColumnDefinition { Width = GridLength.Auto },
-                new ColumnDefinition { Width = GridLength.Auto },
-            },
-            ColumnSpacing = 10,
-        };
-        rowGrid.Children.Add(tileBorder);
-        rowGrid.Children.Add(textCol);
-        Microsoft.Maui.Controls.Grid.SetColumn(textCol, 1);
-        rowGrid.Children.Add(check);
-        Microsoft.Maui.Controls.Grid.SetColumn(check, 2);
-        var sw = new V4Switch { IsOn = enabled };
-        rowGrid.Children.Add(sw);
-        Microsoft.Maui.Controls.Grid.SetColumn(sw, 3);
-
-        // .platform-row — radius 13, active gets --brand-soft, disabled dims to .55.
-        var row = new Border
-        {
-            BackgroundColor = active ? V4.BrandSoft : Colors.Transparent,
-            StrokeThickness = 0,
-            StrokeShape = new RoundRectangle { CornerRadius = 13 },
-            Padding = new Thickness(11, 10),
-            Opacity = enabled ? 1 : 0.55,
-            Content = rowGrid,
-        };
-
-        var captured = id;
-        var tap = new TapGestureRecognizer();
-        tap.Tapped += (_, _) =>
-        {
-            if (!_platformEnablement.IsEnabled(captured).Value)
+            var labels = ScanQueryOptions.Select(o => o.Title).ToArray();
+            var picked = await DisplayActionSheetAsync("استعلام الفحص", "إلغاء", null, labels);
+            if (string.IsNullOrWhiteSpace(picked) || picked == "إلغاء")
             {
                 return;
             }
-            if (captured != _globalStatus.ActiveSource)
-            {
-                SourceMorph.ApplyOptimistic(_settings, _globalStatus, _brandProvider, captured);
-            }
-            else
-            {
-                _platformsSheet.Close();
-            }
-        };
-        row.GestureRecognizers.Add(tap);
-        sw.Toggled += (_, on) => TogglePlatform(captured, on);
-        return row;
-    }
 
-    private void TogglePlatform(SourceId id, bool enable)
-    {
-        var result = _platformEnablement.TrySetEnabled(id, PlainBool.From(enable));
-        if (!result.Applied.Value)
-        {
-            // Last-enabled guard refused the write — rebuild rows to restore the switch.
-            RebuildPlatformRows();
-            return;
-        }
-        if (!enable && _globalStatus.ActiveSource == id)
-        {
-            var next = _registry.All.FirstOrDefault(d => _platformEnablement.IsEnabled(d.Id).Value);
-            if (next is not null)
+            var selected = ScanQueryOptions.FirstOrDefault(o => string.Equals(o.Title, picked, StringComparison.Ordinal));
+            if (string.IsNullOrEmpty(selected.Id))
             {
-                SourceMorph.ApplyOptimistic(_settings, _globalStatus, _brandProvider, next.Id);
+                return;
             }
-        }
-        RebuildPlatformRows();
-        RefreshCounts();
-    }
 
-    private void RebuildPlatformRows()
-    {
-        // The sheet body holds one VerticalStackLayout of platform rows; swap it wholesale.
-        if (_platformsSheet.BodyStack.Children.Count > 0
-            && _platformsSheet.BodyStack.Children[0] is VerticalStackLayout rows)
-        {
-            rows.Children.Clear();
-            foreach (var descriptor in _registry.All)
+            _settings.SetGlobal(ScanQueryKey, selected.Id);
+            _querySummaryLabel.Text = selected.Title;
+            _haptics?.Selection();
+            if (_toast is not null)
             {
-                rows.Children.Add(BuildPlatformRow(descriptor));
-            }
-        }
-    }
-
-    private static async Task GoToAsync(string route)
-    {
-        try
-        {
-            if (Shell.Current is { } shell)
-            {
-                await shell.GoToAsync(route);
+                await _toast.ShowAsync($"تم ضبط استعلام الفحص: {selected.Title}");
             }
         }
         catch (Exception ex)
         {
-            InteractionLogger.Fault(PlainString.From("MorePage.GoToAsync"), ex);
+            InteractionLogger.Fault(PlainString.From("MorePage.PickScanQuery"), ex);
+        }
+        finally
+        {
+            _isSheetOpen = false;
+        }
+    }
+
+    [MostaqlK.Core.ErrorOutcome(MostaqlK.Core.ErrorOutcome.Handled, Label = "MorePage_OpenSourceSwitcherAsync")]
+    private async Task OpenSourceSwitcherAsync()
+    {
+        if (_isSheetOpen || _sheetService is null)
+        {
+            return;
+        }
+
+        _isSheetOpen = true;
+        try
+        {
+            await _sheetService.ShowSourceSwitcherAsync(
+                _globalStatus.ActiveSource,
+                async source =>
+                {
+                    if (_brandProvider?.CurrentSource != source)
+                    {
+                        SourceMorphTransition.Run(
+                            _sourcesCountLabel,
+                            null,
+                            () => SourceMorph.ApplyOptimistic(_settings, _globalStatus, _brandProvider, source),
+                            SourceMorphTransition.SourceMorphDurationMs);
+                    }
+
+                    RefreshDynamicState();
+                    if (_toast is not null && _registry.TryGet(source, out var desc).Value)
+                    {
+                        await _toast.ShowAsync($"تم التبديل إلى {desc.DisplayNameAr.Value}");
+                    }
+                });
+        }
+        catch (Exception ex)
+        {
+            InteractionLogger.Fault(PlainString.From("MorePage.OpenSourceSwitcher"), ex);
+        }
+        finally
+        {
+            _isSheetOpen = false;
+        }
+    }
+
+    [MostaqlK.Core.ErrorOutcome(MostaqlK.Core.ErrorOutcome.Handled, Label = "MorePage_ConfirmClearLocalDataAsync")]
+    private async Task ConfirmClearLocalDataAsync()
+    {
+        if (_isSheetOpen)
+        {
+            return;
+        }
+
+        _isSheetOpen = true;
+        try
+        {
+            _haptics?.NotifyWarning();
+            var confirmed = _sheetService is not null
+                ? await _sheetService.ShowConfirmAsync(
+                    "مسح البيانات المحلية",
+                    "سيتم حذف جميع البيانات المحلية المحفوظة على هذا الجهاز: المشاريع المؤرشفة والمحفوظات. لا يمكن التراجع عن هذا الإجراء.",
+                    "مسح البيانات",
+                    "إلغاء",
+                    isDestructive: true)
+                : await DisplayAlertAsync(
+                    "مسح البيانات المحلية",
+                    "سيتم حذف جميع البيانات المحلية المحفوظة على هذا الجهاز. لا يمكن التراجع عن هذا الإجراء.",
+                    "مسح البيانات",
+                    "إلغاء");
+
+            if (!confirmed)
+            {
+                return;
+            }
+
+            if (_projects is not null)
+            {
+                await _projects.ClearAllAsync();
+            }
+
+            SavedStore.Clear();
+            RefreshCounts();
+            _haptics?.NotifySuccess();
+            if (_toast is not null)
+            {
+                await _toast.ShowAsync("تم مسح البيانات المحلية بنجاح");
+            }
+        }
+        catch (Exception ex)
+        {
+            InteractionLogger.Fault(PlainString.From("MorePage.ClearLocalData"), ex);
+        }
+        finally
+        {
+            _isSheetOpen = false;
+        }
+    }
+
+    [MostaqlK.Core.ErrorOutcome(MostaqlK.Core.ErrorOutcome.Handled, Label = "MorePage_NavigateRelativeAsync")]
+    private async Task NavigateRelativeAsync(string route)
+    {
+        if (_isNavigating || Shell.Current is not { } shell)
+        {
+            return;
+        }
+
+        _isNavigating = true;
+        try
+        {
+            await shell.GoToAsync(route);
+        }
+        catch (Exception ex)
+        {
+            InteractionLogger.Fault(PlainString.From("MorePage.NavigateRelative"), ex);
+        }
+        finally
+        {
+            _isNavigating = false;
         }
     }
 }
 
-/// <summary>Pill segmented control matching .seg-group/.seg-btn (brand fill on active).</summary>
+/// <summary>Pill segmented control styled strictly via dynamic theme and brand tokens.</summary>
 public sealed class SegmentedControl : Border
 {
     private readonly List<Border> _buttons = [];
@@ -921,60 +908,86 @@ public sealed class SegmentedControl : Border
             {
                 return;
             }
+
             _selected = value;
-            ApplySelection();
+            ApplySelection(notify: true);
         }
     }
 
     public SegmentedControl(IReadOnlyList<string> options)
     {
-        Stroke = V4.Line;
         StrokeThickness = 1;
-        BackgroundColor = V4.Surface2;
-        StrokeShape = new RoundRectangle { CornerRadius = 9 };
-        Padding = new Thickness(2);
+        StrokeShape = new RoundRectangle { CornerRadius = 10 };
+        Padding = new Thickness(3);
+        SetDynamicResource(BackgroundColorProperty, "SurfaceElevated");
+        SetDynamicResource(StrokeProperty, "HairlineBrush");
+
         var row = new HorizontalStackLayout { Spacing = 2 };
         foreach (var option in options)
         {
             var label = new Label
             {
                 Text = option,
-                FontFamily = V4.FontBold,
+                FontFamily = "TajawalBold",
                 FontSize = 11.5,
-                TextColor = V4.Ink3,
-                Padding = new Thickness(9, 4),
+                Padding = new Thickness(9, 5),
                 HorizontalOptions = LayoutOptions.Center,
                 VerticalOptions = LayoutOptions.Center,
             };
+            label.SetDynamicResource(Label.TextColorProperty, "TextMuted");
+
             var btn = new Border
             {
+                MinimumHeightRequest = 34,
                 StrokeThickness = 0,
                 BackgroundColor = Colors.Transparent,
                 StrokeShape = new RoundRectangle { CornerRadius = 7 },
                 Padding = new Thickness(0),
                 Content = label,
             };
+            btn.Behaviors.Add(new PressableEffect());
+
             var captured = _buttons.Count;
             var tap = new TapGestureRecognizer();
             tap.Tapped += (_, _) => SelectedIndex = captured;
             btn.GestureRecognizers.Add(tap);
+
             _buttons.Add(btn);
             _labels.Add(label);
             row.Children.Add(btn);
         }
+
         Content = row;
         _selected = 0;
         ApplySelection(notify: false);
     }
 
-    private void ApplySelection(bool notify = true)
+    /// <summary>Updates selection state without raising <see cref="SelectedIndexChanged"/>.</summary>
+    public void SetSelectedIndexSilent(int index)
+    {
+        var clamped = Math.Clamp(index, 0, Math.Max(0, _buttons.Count - 1));
+        _selected = clamped;
+        ApplySelection(notify: false);
+    }
+
+    private void ApplySelection(bool notify)
     {
         for (var i = 0; i < _buttons.Count; i++)
         {
             var active = i == _selected;
-            _buttons[i].BackgroundColor = active ? V4.Brand : Colors.Transparent;
-            _labels[i].TextColor = active ? V4.BrandOn : V4.Ink3;
+            if (active)
+            {
+                _buttons[i].SetDynamicResource(BackgroundColorProperty, "Brand");
+                _labels[i].SetDynamicResource(Label.TextColorProperty, "OnBrand");
+            }
+            else
+            {
+                _buttons[i].RemoveDynamicResource(BackgroundColorProperty);
+                _buttons[i].BackgroundColor = Colors.Transparent;
+                _labels[i].SetDynamicResource(Label.TextColorProperty, "TextMuted");
+            }
         }
+
         if (notify)
         {
             SelectedIndexChanged?.Invoke(this, _selected);

@@ -243,6 +243,7 @@ public static class Program
         Run(nameof(TestVendorImportWallGate), TestVendorImportWallGate);
         Run(nameof(TestMarkupWallGate), TestMarkupWallGate);
         Run(nameof(TestMobileContractsGate), TestMobileContractsGate);
+        Run(nameof(TestFaGlyphCmapGate), TestFaGlyphCmapGate);
 
         Console.WriteLine();
         Console.WriteLine(new string('=', 60));
@@ -5139,6 +5140,8 @@ public static class Program
     private static void TestMarkupWallGate() => MarkupWallGate.Verify(Check, FindRepoRoot());
 
     private static void TestMobileContractsGate() => MobileContractsGate.Verify(Check, FindRepoRoot());
+
+    private static void TestFaGlyphCmapGate() => FaGlyphCmapGate.Verify(Check, FindRepoRoot());
 
     private static void TestNoHardcodedToastImages() => BrandIconContract.VerifyNoHardcodedToastImages(Check, FindRepoRoot());
 

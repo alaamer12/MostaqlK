@@ -4,9 +4,8 @@ using MostaqlK.Types.Primitives;
 namespace MostaqlK;
 
 /// <summary>
-/// Mobile counterpart of the desktop <c>StartupNavigation</c>: parses the visual-parity launch
-/// arguments delivered through <see cref="MobileLaunchArgs"/> (Android intent extras flattened to
-/// <c>--key=value</c>) and resolves which screen the shell should present on load.
+/// Mobile counterpart of the desktop <c>StartupNavigation</c>: parses launch arguments
+/// (<c>--key=value</c>) and resolves which screen the shell should present on load.
 /// Design-mockup page names (<c>design/surfaces/mobile/pages/*.html</c>) are the vocabulary:
 /// <c>--default-page=projects</c>, <c>--default-page=project-details</c>, etc. Pages that do not
 /// exist yet resolve to <see cref="MobileStartupPage.None"/> so the shell stays on its default tab
@@ -30,20 +29,16 @@ public enum MobileStartupPage
 
 public sealed record MobileStartupNavigation(MobileStartupPage DefaultPage, SiteProjectId? ProjectId, SourceId? SourceId)
 {
-    /// <summary>The <c>--parity-state=&lt;value&gt;</c> argument, or null when absent.</summary>
-    public static string? ParityState { get; private set; }
-
-    // boundary: args are the flattened launch-intent extras (MobileLaunchArgs) or the process
-    // command line on headless targets — the OS entry edge, same contract as desktop.
-    public static MobileStartupNavigation FromArguments(IReadOnlyList<string> args)
+    // boundary: args are flattened launch arguments or the process command line on headless targets.
+    public static MobileStartupNavigation FromArguments(IReadOnlyList<PlainString> args)
     {
         var page = MobileStartupPage.None;
         SiteProjectId? projectId = null;
         SourceId? sourceId = null;
-        ParityState = null;
 
-        foreach (var arg in args)
+        foreach (var plainArg in args)
         {
+            var arg = plainArg.Value;
             if (arg.StartsWith("--default-page=", StringComparison.OrdinalIgnoreCase))
             {
                 page = arg["--default-page=".Length..].ToLowerInvariant() switch
@@ -73,11 +68,6 @@ public sealed record MobileStartupNavigation(MobileStartupPage DefaultPage, Site
             {
                 sourceId = parsedSourceId;
             }
-            else if (arg.StartsWith("--parity-state=", StringComparison.OrdinalIgnoreCase))
-            {
-                var value = arg["--parity-state=".Length..];
-                ParityState = string.IsNullOrWhiteSpace(value) ? null : value;
-            }
         }
 
         return new MobileStartupNavigation(page, projectId, sourceId);
@@ -89,10 +79,11 @@ public sealed record MobileStartupNavigation(MobileStartupPage DefaultPage, Site
     /// matching system (<see cref="AppTheme.Unspecified"/>). Mirrors the desktop contract.
     /// </summary>
     // boundary: args are the flattened launch-intent extras or process command line at the entry edge.
-    public static AppTheme ResolveTheme(IReadOnlyList<string> args, PlainBool? storedIsDarkMode = null)
+    public static AppTheme ResolveTheme(IReadOnlyList<PlainString> args, PlainBool? storedIsDarkMode = null)
     {
-        foreach (var arg in args)
+        foreach (var plainArg in args)
         {
+            var arg = plainArg.Value;
             if (!arg.StartsWith("--theme=", StringComparison.OrdinalIgnoreCase))
             {
                 continue;

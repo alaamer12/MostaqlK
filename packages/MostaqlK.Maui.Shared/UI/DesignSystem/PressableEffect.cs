@@ -57,6 +57,16 @@ public partial class PressableEffect : Behavior<View>
         set => SetValue(PressedOpacityProperty, value);
     }
 
+    public static readonly BindableProperty IsBorderlessProperty =
+        BindableProperty.Create(nameof(IsBorderless), typeof(bool), typeof(PressableEffect), false);
+
+    /// <summary>When <c>true</c>, Android resolves <c>SelectableItemBackgroundBorderless</c> for circular icon-only ripples.</summary>
+    public bool IsBorderless
+    {
+        get => (bool)GetValue(IsBorderlessProperty);
+        set => SetValue(IsBorderlessProperty, value);
+    }
+
     private View? _associatedView;
     private PointerGestureRecognizer? _pointerRecognizer;
     private TapGestureRecognizer? _tapRecognizer;
@@ -75,36 +85,57 @@ public partial class PressableEffect : Behavior<View>
         bindable.GestureRecognizers.Add(_pointerRecognizer);
 
         _tapRecognizer = new TapGestureRecognizer();
-        _tapRecognizer.Tapped += (s, e) => ResetPressEffect();
+        _tapRecognizer.Tapped += OnTapReset;
         bindable.GestureRecognizers.Add(_tapRecognizer);
 
         bindable.HandlerChanged += OnHandlerChanged;
+        if (bindable.Handler != null)
+        {
+            OnHandlerAttachedForPlatform();
+        }
     }
 
     protected override void OnDetachingFrom(View bindable)
     {
         base.OnDetachingFrom(bindable);
+        OnHandlerDetachingForPlatform();
+
         if (_pointerRecognizer != null)
         {
+            _pointerRecognizer.PointerEntered -= OnPointerEntered;
+            _pointerRecognizer.PointerExited -= OnPointerExited;
+            _pointerRecognizer.PointerPressed -= OnPointerPressed;
+            _pointerRecognizer.PointerReleased -= OnPointerReleased;
             bindable.GestureRecognizers.Remove(_pointerRecognizer);
+            _pointerRecognizer = null;
         }
         if (_tapRecognizer != null)
         {
+            _tapRecognizer.Tapped -= OnTapReset;
             bindable.GestureRecognizers.Remove(_tapRecognizer);
+            _tapRecognizer = null;
         }
         bindable.HandlerChanged -= OnHandlerChanged;
         _associatedView = null;
     }
 
+    private void OnTapReset(object? sender, TappedEventArgs e) => ResetPressEffect();
+
     private void OnHandlerChanged(object? sender, EventArgs e)
     {
-        OnHandlerAttachedForPlatform();
+        OnHandlerDetachingForPlatform();
+        if (_associatedView?.Handler != null)
+        {
+            OnHandlerAttachedForPlatform();
+        }
     }
 
     /// <summary>Platform-neutral seam for the hover half of this behavior (Windows: highlight +
-    /// cursor + cross-hover coordination; Android/iOS: intentionally no-op, see
-    /// <c>PressableEffect.Android.cs</c>/<c>PressableEffect.iOS.cs</c>).</summary>
+    /// cursor + cross-hover coordination; Android: native RippleDrawable; iOS: no-op).</summary>
     partial void OnHandlerAttachedForPlatform();
+#pragma warning disable S3251 // Deliberate no-op on platforms without detach cleanup.
+    partial void OnHandlerDetachingForPlatform();
+#pragma warning restore S3251
     partial void HandlePointerEntered();
     partial void HandlePointerExited();
     partial void ApplyPlatformCursor();
@@ -114,6 +145,9 @@ public partial class PressableEffect : Behavior<View>
     /// no implementation since haptics on every mouse click would feel wrong for a desktop app).</summary>
 #pragma warning disable S3251 // Deliberate no-op on platforms without haptics; the mobile partial supplies the real implementation.
     partial void HandleMobilePressStarted();
+    partial void HandleMobilePressEnded();
+    partial void ApplyPlatformPressAnimation(ref bool handled);
+    partial void ResetPlatformPressAnimation(ref bool handled);
 #pragma warning restore S3251
 
     private void OnPointerEntered(object? sender, PointerEventArgs e)
@@ -135,7 +169,15 @@ public partial class PressableEffect : Behavior<View>
 
 #pragma warning disable S3251 // Same deliberate no-op partial as the declaration above.
         HandleMobilePressStarted();
+
+        bool handledByPlatform = false;
+        ApplyPlatformPressAnimation(ref handledByPlatform);
 #pragma warning restore S3251
+
+        if (handledByPlatform)
+        {
+            return;
+        }
 
 #pragma warning disable VSTHRD110, MA0134 // Pointer feedback animations are deliberately fire-and-forget; they are replaced, never awaited.
         uint duration = !MotionPreferences.IsReducedMotionRequested ? 80u : 0u;
@@ -152,6 +194,18 @@ public partial class PressableEffect : Behavior<View>
     private void ResetPressEffect()
     {
         if (_associatedView == null) return;
+
+#pragma warning disable S3251 // Deliberate no-op on platforms without dedicated press reset hooks.
+        HandleMobilePressEnded();
+
+        bool handledByPlatform = false;
+        ResetPlatformPressAnimation(ref handledByPlatform);
+#pragma warning restore S3251
+
+        if (handledByPlatform)
+        {
+            return;
+        }
 
 #pragma warning disable VSTHRD110, MA0134 // Reset animations are deliberately fire-and-forget for the same reason.
         uint duration = !MotionPreferences.IsReducedMotionRequested ? 150u : 0u;

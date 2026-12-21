@@ -68,7 +68,7 @@ public partial class AppShell : Shell
         Loaded -= OnLoaded;
         if (_showWelcomeOnLoad)
         {
-            await GoToAsync(WelcomePage.RouteName);
+            await GoToAsync("OnboardingV4Page");
             return;
         }
 
@@ -83,6 +83,7 @@ public partial class AppShell : Shell
     /// (the parity matrix's MISSING set) resolve to <c>null</c> and leave the shell on its
     /// default tab — never an exception, never a wrong-screen alias.
     /// </summary>
+    [MostaqlK.Core.ErrorOutcome(MostaqlK.Core.ErrorOutcome.Handled, Label = "AppShell.xaml_NavigateToStartupPageAsync")]
     public async Task NavigateToStartupPageAsync(MobileStartupNavigation navigation)
     {
         var route = ResolveRoute(navigation);

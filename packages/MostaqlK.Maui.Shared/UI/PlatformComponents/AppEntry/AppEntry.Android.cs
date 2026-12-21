@@ -20,6 +20,9 @@ public partial class AppEntry
             if (view is AppEntry && handler.PlatformView is Android.Widget.EditText editText)
             {
                 editText.Background = null;
+                editText.SetMinimumHeight(0);
+                editText.SetMinHeight(0);
+                editText.SetPadding(0, 0, 0, 0);
             }
         });
     }

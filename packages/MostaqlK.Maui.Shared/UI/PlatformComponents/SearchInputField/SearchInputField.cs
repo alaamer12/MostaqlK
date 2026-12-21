@@ -25,9 +25,9 @@ public partial class SearchInputField : DebouncedEntry
     public SearchInputField()
     {
         Placeholder = "بحث في المشاريع...";
-        // The search glyph + clear ("x") button are rendered by the platform partial
-        // (see SearchInputField.Windows.cs) since MAUI's stock Entry has no native
-        // leading/trailing icon slots on every platform.
+        ReturnType = ReturnType.Search;
+        // The search glyph + clear ("x") button are composed by SearchInputBox (or in Desktop XAML
+        // call sites); platform partials configure the native Search IME/return key action.
     }
 
     /// <summary>Clears the current text and invokes <see cref="ClearCommand"/>, if any.</summary>

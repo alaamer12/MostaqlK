@@ -1,150 +1,296 @@
-using MostaqlK.Features.Design;
-using MostaqlK.Features.Chrome;
-using MostaqlK.UI.DesignSystem.Tokens;
-using Shell = Microsoft.Maui.Controls.Shell;
+using System.ComponentModel;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Maui.Controls;
 using Microsoft.Maui.Controls.Shapes;
+using MostaqlK.Core.Sources;
+using MostaqlK.Features.Home.ViewModels;
+using MostaqlK.Features.Notifications.ViewModels;
+using MostaqlK.Services.Diagnostics;
+using MostaqlK.Types.Primitives;
+using MostaqlK.UI.Chrome;
+using MostaqlK.UI.Controls;
+using MostaqlK.UI.Design;
+using MostaqlK.UI.DesignSystem;
+using MostaqlK.UI.Feedback;
+using Shell = Microsoft.Maui.Controls.Shell;
 
 namespace MostaqlK.Features.V4Screens;
 
 /// <summary>
-/// <c>notifications.html</c> parity: <c>.ntf-bar</c> back header with a mark-all-read action and a
-/// <c>.settings-group</c> of tone-tinted notification rows. Content mirrors the mockup's fixed
-/// ITEMS fixture (the same list the HTML renders) until a real notification feed exists.
+/// Notifications center screen wired to the shared <see cref="NotificationCenterViewModel"/>.
+/// Renders a virtualized <see cref="CollectionView"/> inside a <see cref="RefreshView"/>,
+/// dynamic theme/brand tokens, <see cref="CircleDot"/> unread indicators, and single-flight
+/// relative navigation to <c>ProjectDetailsV4Page</c>.
 /// </summary>
 public sealed class NotificationsPage : ContentPage
 {
-    private sealed record Item(FaGlyph Icon, string Tone, string Title, string Body, string Time, bool Unread);
+    private readonly NotificationCenterViewModel _viewModel;
+    private readonly MobileChromeViewModel? _chrome;
+    private readonly IHapticService? _haptics;
+    private readonly IToastService? _toast;
+    private readonly SourceRegistry? _registry;
 
-    private static readonly Item[] Items =
-    [
-        new(FaGlyph.Briefcase, "brand", "مشروع جديد على مستقل", "تصميم موقع تعليمي تفاعلي — ميزانية 2,500 – 5,500 $ · قبل 3 دقائق", "الآن", true),
-        new(FaGlyph.TriangleExclamation, "warn", "فشل إثراء مشروع", "تعذر جلب بيانات العميل لمشروع «أتمتة تحسين السير الذاتية» — اضغط لإعادة المحاولة", "منذ 12 د", true),
-        new(FaGlyph.CircleCheck, "positive", "تم العثور على مشروع مطابق", "ترجمة 12 مقالًا طبيًا — مؤشر 88 · نسبة ترشيح عالية", "منذ 40 د", true),
-        new(FaGlyph.Bolt, "brand", "تنبيه فحص سريع", "5 مشاريع جديدة على Upwork منذ آخر دورة فحص", "منذ ساعتين", false),
-        new(FaGlyph.ChartLine, "positive", "ملخص يومي", "اكتُشف 17 مشروعًا اليوم عبر 4 منصات — 3 منها فوق مؤشر 75", "أمس", false),
-        new(FaGlyph.ShieldHalved, "warn", "تنبيه حماية", "اقترب حساب مستقل من حد الطلبات — خُفّضت الوتيرة تلقائيًا إلى 30/د", "أمس", false),
-    ];
-
-    private readonly VerticalStackLayout _list = new() { Spacing = 0 };
+    private readonly Border _readAllButton;
     private readonly Label _readAllLabel;
-    private readonly View _emptyCard;
-    private ScrollView? _listScroll;
+    private readonly RefreshView _refreshView;
+    private readonly CollectionView _collectionView;
+    private readonly View _emptyView;
+    private readonly View _skeletonView;
+    private readonly View _errorView;
+
+    private bool _hasLoadedOnce;
+    private bool _hasError;
+    private bool _isNavigating;
 
     public NotificationsPage()
     {
+        var services = IPlatformApplication.Current!.Services;
+        _viewModel = services.GetRequiredService<NotificationCenterViewModel>();
+        _chrome = services.GetService<MobileChromeViewModel>();
+        _haptics = services.GetService<IHapticService>();
+        _toast = services.GetService<IToastService>();
+        _registry = services.GetService<SourceRegistry>();
+
         Title = string.Empty;
-        BackgroundColor = V4.BgApp;
         FlowDirection = FlowDirection.RightToLeft;
         Shell.SetNavBarIsVisible(this, false);
+        SetDynamicResource(BackgroundColorProperty, "SurfacePage");
 
         _readAllLabel = new Label
         {
             Text = "تحديد الكل كمقروء",
-            FontFamily = V4.FontExtraBold,
+            FontFamily = "TajawalExtraBold",
             FontSize = 12,
-            TextColor = V4.BrandInk,
             VerticalOptions = LayoutOptions.Center,
+            HorizontalOptions = LayoutOptions.Center,
         };
-        var readAll = new Border
+        _readAllLabel.SetDynamicResource(Label.TextColorProperty, "BrandInk");
+
+        _readAllButton = new Border
         {
+            MinimumHeightRequest = 44,
+            MinimumWidthRequest = 44,
+            Padding = new Thickness(10, 6),
             StrokeThickness = 0,
-            Padding = new Thickness(6, 4),
+            StrokeShape = new RoundRectangle { CornerRadius = 10 },
+            BackgroundColor = Colors.Transparent,
+            VerticalOptions = LayoutOptions.Center,
             Content = _readAllLabel,
         };
-        var tap = new TapGestureRecognizer();
-        tap.Tapped += (_, _) => MarkAllRead();
-        readAll.GestureRecognizers.Add(tap);
+        _readAllButton.Behaviors.Add(new PressableEffect());
+        var readAllTap = new TapGestureRecognizer();
+        readAllTap.Tapped += async (_, _) => await MarkAllReadAsync();
+        _readAllButton.GestureRecognizers.Add(readAllTap);
+        SemanticProperties.SetDescription(_readAllButton, "تحديد الكل كمقروء");
 
-        var bar = new MobileBackBar { Title = "التنبيهات", Trailing = readAll };
-
-        // .ntf-body renders ONE .settings-group card holding every .ntf-item row; rows carry a
-        // full-width border-bottom except the last (.settings-row:last-child { border-bottom: 0 }).
-        for (var i = 0; i < Items.Length; i++)
+        var bar = new MobileBackBar
         {
-            var row = new VerticalStackLayout { Spacing = 0 };
-            row.Children.Add(BuildRow(Items[i]));
-            if (i < Items.Length - 1)
-            {
-                row.Children.Add(new BoxView { HeightRequest = 1, Color = V4.Line });
-            }
-            _list.Children.Add(row);
-        }
-
-        var group = V4Kit.Card();
-        group.StrokeShape = new RoundRectangle { CornerRadius = 16 };
-        group.Content = _list;
-
-        _emptyCard = BuildEmptyCard();
-        _emptyCard.IsVisible = false;
-
-        _listScroll = new ScrollView
-        {
-            Content = new VerticalStackLayout
-            {
-                Padding = new Thickness(14, 12, 14, 20),
-                Children = { group },
-            },
+            Title = "الإشعارات",
+            Trailing = _readAllButton,
         };
-        // .ntf-body flex column: .ntf-empty card flexes to fill the region.
-        var body = new Grid { Children = { _listScroll, _emptyCard } };
 
-        Content = new Grid
+        _emptyView = V4States.Empty(
+            "لا توجد إشعارات",
+            "ستظهر هنا الإشعارات فورًا عند اكتشاف مشاريع جديدة.");
+
+        _skeletonView = BuildSkeletonOverlay();
+        _skeletonView.IsVisible = false;
+
+        _errorView = V4States.Error(
+            "تعذر تحميل الإشعارات",
+            "حدث خطأ غير متوقع أثناء تحديث قائمة الإشعارات.",
+            "إعادة المحاولة",
+            () => LoadInbox(showSkeleton: true));
+        _errorView.IsVisible = false;
+
+        _collectionView = new CollectionView
         {
-            RowDefinitions = { new RowDefinition(GridLength.Auto), new RowDefinition(GridLength.Star) },
+            ItemsSource = _viewModel.RecentNotifications,
+            SelectionMode = SelectionMode.None,
+            ItemSizingStrategy = ItemSizingStrategy.MeasureAllItems,
+            ItemsLayout = new LinearItemsLayout(ItemsLayoutOrientation.Vertical) { ItemSpacing = 8 },
+            Header = new BoxView { HeightRequest = 12, Color = Colors.Transparent },
+            Footer = new BoxView { HeightRequest = 20, Color = Colors.Transparent },
+            Margin = new Thickness(14, 0),
+            EmptyView = _emptyView,
+            ItemTemplate = new DataTemplate(BuildNotificationRow),
+        };
+
+        _refreshView = new RefreshView
+        {
+            Content = _collectionView,
+        };
+        _refreshView.SetDynamicResource(RefreshView.RefreshColorProperty, "Brand");
+        _refreshView.Command = new Command(() =>
+        {
+            try
+            {
+                _haptics?.ImpactMedium();
+                LoadInbox(showSkeleton: false);
+            }
+            finally
+            {
+                _refreshView.IsRefreshing = false;
+            }
+        });
+
+        var body = new Grid
+        {
+            Children = { _refreshView, _skeletonView, _errorView },
+        };
+
+        var root = new Grid
+        {
+            RowDefinitions =
+            {
+                new RowDefinition(GridLength.Auto),
+                new RowDefinition(GridLength.Star),
+            },
             Children = { bar, body },
         };
         Grid.SetRow(body, 1);
 
-        if (MobileStartupNavigation.ParityState is "empty" or "notifications-empty")
+        Content = root;
+    }
+
+    protected override void OnAppearing()
+    {
+        base.OnAppearing();
+        _viewModel.PropertyChanged -= OnViewModelPropertyChanged;
+        _viewModel.PropertyChanged += OnViewModelPropertyChanged;
+        LoadInbox(showSkeleton: !_hasLoadedOnce);
+    }
+
+    protected override void OnDisappearing()
+    {
+        _viewModel.PropertyChanged -= OnViewModelPropertyChanged;
+        _viewModel.SetInboxOpen(PlainBool.False);
+        base.OnDisappearing();
+    }
+
+    private void OnViewModelPropertyChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName is null or "" or nameof(NotificationCenterViewModel.UnreadBadgeCount))
         {
-            ShowEmpty();
+            MainThread.BeginInvokeOnMainThread(SyncBadgeAndAction);
         }
     }
 
-    private View BuildRow(Item item)
+    [MostaqlK.Core.ErrorOutcome(MostaqlK.Core.ErrorOutcome.Handled, Label = "NotificationsPage_LoadInbox")]
+    private void LoadInbox(bool showSkeleton)
     {
-        var (bg, fg) = item.Tone switch
+        if (showSkeleton)
         {
-            "positive" => (V4.Soft(V4.Positive, 0.14), V4.Positive),
-            "warn" => (V4.Soft(V4.Warn, 0.16), V4.Warn),
-            "danger" => (V4.Soft(V4.Danger, 0.14), V4.Danger),
-            _ => (V4.BrandSoft, V4.BrandInk),
-        };
+            _skeletonView.IsVisible = true;
+            _errorView.IsVisible = false;
+            _refreshView.IsVisible = false;
+        }
 
-        var iconBox = new Border
+        try
         {
-            WidthRequest = 38,
-            HeightRequest = 38,
-            StrokeThickness = 0,
-            StrokeShape = new RoundRectangle { CornerRadius = 11 },
-            BackgroundColor = bg,
-            HorizontalOptions = LayoutOptions.Start,
-            VerticalOptions = LayoutOptions.Start,
-            Content = new FaIcon { Icon = item.Icon, FontSize = 14, TextColor = fg },
-        };
+            _hasError = false;
+            _viewModel.SetInboxOpen(PlainBool.True);
+            _hasLoadedOnce = true;
+            SyncBadgeAndAction();
+        }
+        catch (Exception ex)
+        {
+            _hasError = true;
+            InteractionLogger.Fault(PlainString.From("NotificationsPage.LoadInbox"), ex);
+        }
+        finally
+        {
+            _skeletonView.IsVisible = false;
+            _errorView.IsVisible = _hasError;
+            _refreshView.IsVisible = !_hasError;
+        }
+    }
 
-        // .ntf-item.read .ntf-unread { visibility: hidden } — keeps the column space.
-        var unreadDot = new BoxView
+    private void SyncBadgeAndAction()
+    {
+        var unreadCount = _viewModel.UnreadBadgeCount;
+        _chrome?.SetUnreadNotifications(unreadCount);
+        var hasUnread = unreadCount > 0;
+        _readAllButton.IsEnabled = hasUnread;
+        _readAllButton.Opacity = hasUnread ? 1.0 : 0.45;
+    }
+
+    [MostaqlK.Core.ErrorOutcome(MostaqlK.Core.ErrorOutcome.Handled, Label = "NotificationsPage_MarkAllReadAsync")]
+    private async Task MarkAllReadAsync()
+    {
+        if (_viewModel.UnreadBadgeCount <= 0)
         {
-            WidthRequest = 8,
-            HeightRequest = 8,
-            CornerRadius = 4,
-            Color = V4.Brand,
-            Opacity = item.Unread ? 1 : 0,
-            HorizontalOptions = LayoutOptions.End,
+            return;
+        }
+
+        try
+        {
+            _viewModel.MarkAllAsSeen();
+            _chrome?.SetUnreadNotifications(_viewModel.UnreadBadgeCount);
+            SyncBadgeAndAction();
+            _haptics?.NotifySuccess();
+            if (_toast is not null)
+            {
+                await _toast.ShowAsync("تم تحديد جميع الإشعارات كمقروءة");
+            }
+        }
+        catch (Exception ex)
+        {
+            InteractionLogger.Fault(PlainString.From("NotificationsPage.MarkAllRead"), ex);
+        }
+    }
+
+    private View BuildNotificationRow()
+    {
+        var iconGlyph = new FaIcon
+        {
+            Icon = FaGlyph.Bell,
+            FontSize = 15,
+            HorizontalOptions = LayoutOptions.Center,
             VerticalOptions = LayoutOptions.Center,
         };
 
-        var main = new VerticalStackLayout
+        var iconTile = new Border
         {
-            Spacing = 0,
-            Children =
-            {
-                new Label { Text = item.Title, FontFamily = V4.FontExtraBold, FontSize = 13, TextColor = V4.Ink1 },
-                new Label { Text = item.Body, FontFamily = V4.FontRegular, FontSize = 11.5, TextColor = V4.Ink2, LineHeight = 1.65, Margin = new Thickness(0, 2, 0, 0), LineBreakMode = LineBreakMode.WordWrap },
-                new Label { Text = item.Time, FontFamily = V4.FontBold, FontSize = 10.5, TextColor = V4.Ink3, Margin = new Thickness(0, 5, 0, 0) },
-            },
+            WidthRequest = 40,
+            HeightRequest = 40,
+            StrokeThickness = 0,
+            StrokeShape = new RoundRectangle { CornerRadius = 11 },
+            VerticalOptions = LayoutOptions.Start,
+            Content = iconGlyph,
         };
+
+        var titleLabel = new Label
+        {
+            FontFamily = "TajawalExtraBold",
+            FontSize = 13.5,
+            LineHeight = 1.25,
+            MaxLines = 2,
+            LineBreakMode = LineBreakMode.TailTruncation,
+        };
+        titleLabel.SetBinding(Label.TextProperty, new Binding(nameof(NotificationItemViewModel.Title)));
+
+        var metaLabel = new Label
+        {
+            FontFamily = "TajawalMedium",
+            FontSize = 11.5,
+            MaxLines = 1,
+            LineBreakMode = LineBreakMode.TailTruncation,
+        };
+        metaLabel.SetDynamicResource(Label.TextColorProperty, "TextMuted");
+
+        var textStack = new VerticalStackLayout
+        {
+            Spacing = 4,
+            VerticalOptions = LayoutOptions.Center,
+            Children = { titleLabel, metaLabel },
+        };
+
+        // Always use CircleDot (never BoxView) and toggle visibility via IsVisible (never Opacity = 0).
+        var unreadDot = CircleDot.Create(8, "Brand");
+        unreadDot.VerticalOptions = LayoutOptions.Center;
+        unreadDot.HorizontalOptions = LayoutOptions.End;
+        unreadDot.SetBinding(IsVisibleProperty, new Binding(nameof(NotificationItemViewModel.IsUnread)));
 
         var rowGrid = new Grid
         {
@@ -154,112 +300,131 @@ public sealed class NotificationsPage : ContentPage
                 new ColumnDefinition(GridLength.Star),
                 new ColumnDefinition(GridLength.Auto),
             },
-            ColumnSpacing = 11,
-            Padding = new Thickness(13, 12),
-            Children = { iconBox, main, unreadDot },
+            ColumnSpacing = 12,
+            Children = { iconTile, textStack, unreadDot },
         };
-        Grid.SetColumn(main, 1);
+        Grid.SetColumn(textStack, 1);
         Grid.SetColumn(unreadDot, 2);
 
-        var row = new ContentView { Content = rowGrid, Opacity = item.Unread ? 1 : 0.62 };
-        var rowTap = new TapGestureRecognizer();
-        rowTap.Tapped += (_, _) => MarkRead(row, unreadDot);
-        row.GestureRecognizers.Add(rowTap);
+        var row = new PressableRow
+        {
+            IsCard = true,
+            MinimumHeightRequest = 56,
+            Padding = new Thickness(13, 12),
+            StrokeShape = new RoundRectangle { CornerRadius = 14 },
+            Content = rowGrid,
+        };
+
+        row.BindingContextChanged += (_, _) =>
+        {
+            if (row.BindingContext is not NotificationItemViewModel item)
+            {
+                return;
+            }
+
+            ApplyRowState(row, iconTile, iconGlyph, titleLabel, item.IsUnread);
+            var sourceLabel = _registry is not null && _registry.TryGet(item.Source, out var descriptor).Value
+                ? descriptor.DisplayNameAr.Value
+                : string.Empty;
+            metaLabel.Text = string.IsNullOrWhiteSpace(sourceLabel)
+                ? item.PostedRelative
+                : $"{sourceLabel} · {item.PostedRelative}";
+            SemanticProperties.SetDescription(row, item.Title);
+        };
+
+        row.Tapped += async (_, _) =>
+        {
+            if (row.BindingContext is NotificationItemViewModel item)
+            {
+                await OpenNotificationAsync(item);
+            }
+        };
+
         return row;
     }
 
-    /// <summary><c>.ntf-empty</c> — 76px dashed-border bell-slash circle + title/body, no CTA.</summary>
-    private View BuildEmptyCard()
+    private static void ApplyRowState(
+        PressableRow row,
+        Border iconTile,
+        FaIcon iconGlyph,
+        Label titleLabel,
+        bool isUnread)
     {
-        var card = V4Kit.Card();
-        card.Padding = new Thickness(20, 40);
-        card.Content = new VerticalStackLayout
-        {
-            Spacing = 10,
-            VerticalOptions = LayoutOptions.Center,
-            HorizontalOptions = LayoutOptions.Center,
-            Children =
-            {
-                new Border
-                {
-                    WidthRequest = 76,
-                    HeightRequest = 76,
-                    BackgroundColor = V4.BrandSoft,
-                    Stroke = V4.Line,
-                    StrokeThickness = 2,
-                    StrokeShape = new RoundRectangle { CornerRadius = 999 },
-                    HorizontalOptions = LayoutOptions.Center,
-                    Content = new FaIcon { Icon = FaGlyph.BellSlash, FontSize = 28, TextColor = V4.BrandInk },
-                },
-                new Label { Text = "لا توجد تنبيهات", FontFamily = V4.FontBlack, FontSize = 16, TextColor = V4.Ink1, HorizontalTextAlignment = TextAlignment.Center, Margin = new Thickness(0, 4, 0, 0) },
-                new Label
-                {
-                    Text = "ستظهر هنا الإشعارات فورًا عند اكتشاف مشاريع جديدة أو تعذر إثراء بياناتها.",
-                    FontFamily = V4.FontRegular,
-                    FontSize = 12.5,
-                    TextColor = V4.Ink2,
-                    LineHeight = 1.8,
-                    MaxLines = 3,
-                    WidthRequest = 250,
-                    HorizontalTextAlignment = TextAlignment.Center,
-                },
-            },
-        };
-        return card;
+        row.SetDynamicResource(BackgroundColorProperty, isUnread ? "UnreadCardBg" : "SurfaceCard");
+        row.SetDynamicResource(Border.StrokeProperty, isUnread ? "BrandBrush" : "HairlineBrush");
+        iconTile.SetDynamicResource(BackgroundColorProperty, isUnread ? "BrandSoft" : "SurfaceElevated");
+        iconGlyph.SetDynamicResource(Label.TextColorProperty, isUnread ? "BrandInk" : "TextMuted");
+        titleLabel.SetDynamicResource(Label.TextColorProperty, isUnread ? "TextPrimary" : "TextSecondaryStrong");
+        titleLabel.FontFamily = isUnread ? "TajawalExtraBold" : "TajawalBold";
     }
 
-    private void MarkRead(ContentView row, BoxView dot)
+    [MostaqlK.Core.ErrorOutcome(MostaqlK.Core.ErrorOutcome.Handled, Label = "NotificationsPage_OpenNotificationAsync")]
+    private async Task OpenNotificationAsync(NotificationItemViewModel item)
     {
-        if (row.Opacity < 1)
+        if (_isNavigating)
         {
             return;
         }
 
-        row.Opacity = 0.62;
-        dot.Opacity = 0;
-        _ = Task.Delay(1400).ContinueWith(_ =>
+        _isNavigating = true;
+        try
         {
-            MainThread.BeginInvokeOnMainThread(() => _readAllLabel.Text = "تحديد الكل كمقروء");
-        });
-    }
-
-    private void MarkAllRead()
-    {
-        // Mockup markAllRead(): every row flips to .read (opacity .62, dot hidden) and the
-        // action label flashes «تم» — the list itself stays visible. Rows are now wrapped in
-        // a per-item VerticalStackLayout (row + hairline), so unwrap one level.
-        foreach (var child in _list.Children)
-        {
-            var row = child is VerticalStackLayout wrap && wrap.Children.Count > 0
-                ? wrap.Children[0] as ContentView
-                : child as ContentView;
-            if (row?.Content is Grid g && row.Opacity > 0.62)
+            _haptics?.Selection();
+            if (item.IsUnread)
             {
-                row.Opacity = 0.62;
-                foreach (var gc in g.Children)
-                {
-                    if (gc is BoxView dot)
-                    {
-                        dot.Opacity = 0;
-                    }
-                }
+                item.Project.IsUnread = PlainBool.False;
+                _viewModel.SetInboxOpen(PlainBool.True);
+                _chrome?.SetUnreadNotifications(_viewModel.UnreadBadgeCount);
+                SyncBadgeAndAction();
+            }
+
+            var route = $"ProjectDetailsV4Page?sourceId={Uri.EscapeDataString(item.Source.ToString())}&projectId={item.ProjectId}";
+            if (Shell.Current is { } shell)
+            {
+                await shell.GoToAsync(route);
             }
         }
-
-        _readAllLabel.Text = "تم";
-        _ = Task.Delay(1400).ContinueWith(_ =>
+        catch (Exception ex)
         {
-            MainThread.BeginInvokeOnMainThread(() => _readAllLabel.Text = "تحديد الكل كمقروء");
-        });
+            InteractionLogger.Fault(PlainString.From("NotificationsPage.OpenNotification"), ex);
+        }
+        finally
+        {
+            _isNavigating = false;
+        }
     }
 
-    private void ShowEmpty()
+    private static View BuildSkeletonOverlay()
     {
-        if (_listScroll is not null)
+        var stack = new VerticalStackLayout
         {
-            _listScroll.IsVisible = false;
+            Padding = new Thickness(14, 12, 14, 20),
+            Spacing = 10,
+        };
+        stack.SetDynamicResource(BackgroundColorProperty, "SurfacePage");
+
+        for (var i = 0; i < 5; i++)
+        {
+            var card = new Border
+            {
+                StrokeThickness = 1,
+                StrokeShape = new RoundRectangle { CornerRadius = 14 },
+                Padding = new Thickness(13, 12),
+                Content = new VerticalStackLayout
+                {
+                    Spacing = 8,
+                    Children =
+                    {
+                        V4States.Skel(14, 0.78),
+                        V4States.Skel(11, 0.45),
+                    },
+                },
+            };
+            card.SetDynamicResource(BackgroundColorProperty, "SurfaceCard");
+            card.SetDynamicResource(Border.StrokeProperty, "HairlineBrush");
+            stack.Children.Add(card);
         }
 
-        _emptyCard.IsVisible = true;
+        return stack;
     }
 }

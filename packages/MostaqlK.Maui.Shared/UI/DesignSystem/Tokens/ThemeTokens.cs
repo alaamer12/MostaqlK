@@ -46,6 +46,26 @@ public static class ThemeTokens
 
     private static void OnRequestedThemeChanged(object? sender, AppThemeChangedEventArgs e) => Apply();
 
+    /// <summary>Copies the current-theme token table and brush twins into the supplied dictionary.</summary>
+    public static void ApplyToResources(ResourceDictionary resources)
+    {
+        ArgumentNullException.ThrowIfNull(resources);
+        var isDark = _app?.RequestedTheme == AppTheme.Dark;
+        foreach (var token in NeutralTokenSet.All)
+        {
+            var color = Parse(isDark ? token.Dark : token.Light);
+            ColorCache[token.Name] = color;
+            resources[token.Name] = color;
+
+            if (NeutralTokenSet.BrushTokens.Contains(token.Name))
+            {
+                var brush = new SolidColorBrush(color);
+                BrushCache[token.Name] = brush;
+                resources[token.Name + "Brush"] = brush;
+            }
+        }
+    }
+
     private static void Apply()
     {
         // Resource-dictionary mutation and DynamicResource re-resolution are UI-thread work;
@@ -61,21 +81,7 @@ public static class ThemeTokens
             return;
         }
 
-        var isDark = app.RequestedTheme == AppTheme.Dark;
-        foreach (var token in NeutralTokenSet.All)
-        {
-            var color = Parse(isDark ? token.Dark : token.Light);
-            ColorCache[token.Name] = color;
-            app.Resources[token.Name] = color;
-
-            if (NeutralTokenSet.BrushTokens.Contains(token.Name))
-            {
-                var brush = new SolidColorBrush(color);
-                BrushCache[token.Name] = brush;
-                app.Resources[token.Name + "Brush"] = brush;
-            }
-        }
-
+        ApplyToResources(app.Resources);
         TokensChanged?.Invoke();
     }
 
@@ -111,12 +117,19 @@ public static class ThemeTokens
     public static Color Background => GetCore(nameof(Background));
     public static Color BackgroundChrome => GetCore(nameof(BackgroundChrome));
     public static Color Surface => GetCore(nameof(Surface));
+    public static Color SurfacePage => GetCore(nameof(SurfacePage));
+    public static Color SurfaceCard => GetCore(nameof(SurfaceCard));
+    public static Color SurfaceElevated => GetCore(nameof(SurfaceElevated));
     public static Color SurfaceRaised => GetCore(nameof(SurfaceRaised));
     public static Color SurfaceSunken => GetCore(nameof(SurfaceSunken));
     public static Color SurfaceHover => GetCore(nameof(SurfaceHover));
     public static Color SurfaceField => GetCore(nameof(SurfaceField));
     public static Color SurfaceDeep => GetCore(nameof(SurfaceDeep));
     public static Color SurfaceTooltip => GetCore(nameof(SurfaceTooltip));
+    public static Color DangerSoft => GetCore(nameof(DangerSoft));
+    public static Color WarningSoft => GetCore(nameof(WarningSoft));
+    public static Color PositiveSoft => GetCore(nameof(PositiveSoft));
+    public static Color Hairline => GetCore(nameof(Hairline));
     public static Color TextPrimary => GetCore(nameof(TextPrimary));
     public static Color TextStrong => GetCore(nameof(TextStrong));
     public static Color TextSecondary => GetCore(nameof(TextSecondary));

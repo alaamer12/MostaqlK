@@ -1,17 +1,24 @@
 using System.Text.Json;
 using Microsoft.Maui.Storage;
+using MostaqlK.Services.Diagnostics;
+using MostaqlK.Types.Brands;
+using MostaqlK.Types.Primitives;
 
 namespace MostaqlK.Features.More.Views;
 
 /// <summary>
-/// Local bookmark store mirroring the mockup's <c>v4-saved.js</c> contract: a JSON list of
-/// "source:projectId" keys under the <c>mostaqlk-saved</c> preference. UI-parity scope only —
-/// the backend has no saved-projects table yet, so this is the honest local equivalent.
+/// Local bookmark store persisting <c>source:projectId</c> composite keys under the
+/// <c>mostaqlk-saved</c> preference until a dedicated saved-projects table exists.
+/// Zero hardcoded platform names, inline colors, or demo seed fixtures.
 /// </summary>
 public static class SavedStore
 {
     private const string Key = "mostaqlk-saved";
 
+    /// <summary>Raised after any mutating operation (<see cref="Add"/>, <see cref="Remove"/>, <see cref="Toggle"/>, or <see cref="Clear"/>).</summary>
+    public static event Action? Changed;
+
+    [MostaqlK.Core.ErrorOutcome(MostaqlK.Core.ErrorOutcome.Handled, Label = "SavedStore_Ids")]
     public static IReadOnlyList<string> Ids()
     {
         var raw = Preferences.Default.Get(Key, string.Empty);
@@ -19,41 +26,107 @@ public static class SavedStore
         {
             return [];
         }
+
         try
         {
             return JsonSerializer.Deserialize<List<string>>(raw) ?? [];
         }
-        catch (JsonException)
+        catch (JsonException ex)
         {
+            InteractionLogger.Fault(PlainString.From("SavedStore.Ids.InvalidJson"), ex);
             return [];
         }
     }
 
     public static int Count() => Ids().Count;
 
-    public static bool Has(string source, string projectId) =>
-        Ids().Contains($"{source}:{projectId}", StringComparer.Ordinal);
+    public static bool Has(SourceId source, SiteProjectId projectId) =>
+        Has(source.ToString(), projectId.Primitive.Value.ToString(System.Globalization.CultureInfo.InvariantCulture));
+
+    public static void Add(SourceId source, SiteProjectId projectId) =>
+        Add(source.ToString(), projectId.Primitive.Value.ToString(System.Globalization.CultureInfo.InvariantCulture));
+
+    public static bool Toggle(SourceId source, SiteProjectId projectId) =>
+        Toggle(source.ToString(), projectId.Primitive.Value.ToString(System.Globalization.CultureInfo.InvariantCulture));
+
+    public static void Remove(SourceId source, SiteProjectId projectId) =>
+        Remove(source.ToString(), projectId.Primitive.Value.ToString(System.Globalization.CultureInfo.InvariantCulture));
+
+    public static bool Has(string source, string projectId)
+    {
+        if (string.IsNullOrWhiteSpace(source) || string.IsNullOrWhiteSpace(projectId))
+        {
+            return false;
+        }
+
+        return Ids().Contains(FormatKey(source, projectId), StringComparer.Ordinal);
+    }
+
+    /// <summary>Adds a bookmark key if it is not already stored.</summary>
+    public static void Add(string source, string projectId)
+    {
+        if (string.IsNullOrWhiteSpace(source) || string.IsNullOrWhiteSpace(projectId))
+        {
+            return;
+        }
+
+        var key = FormatKey(source, projectId);
+        var list = Ids().ToList();
+        if (list.Contains(key, StringComparer.Ordinal))
+        {
+            return;
+        }
+
+        list.Add(key);
+        Save(list);
+    }
 
     /// <summary>Toggles membership; returns the new saved state.</summary>
     public static bool Toggle(string source, string projectId)
     {
-        var key = $"{source}:{projectId}";
+        if (string.IsNullOrWhiteSpace(source) || string.IsNullOrWhiteSpace(projectId))
+        {
+            return false;
+        }
+
+        var key = FormatKey(source, projectId);
         var list = Ids().ToList();
         var nowSaved = !list.Remove(key);
         if (nowSaved)
         {
             list.Add(key);
         }
-        Preferences.Default.Set(Key, JsonSerializer.Serialize(list));
+
+        Save(list);
         return nowSaved;
     }
 
     public static void Remove(string source, string projectId)
     {
-        var key = $"{source}:{projectId}";
-        var list = Ids().Where(k => k != key).ToList();
-        Preferences.Default.Set(Key, JsonSerializer.Serialize(list));
+        if (string.IsNullOrWhiteSpace(source) || string.IsNullOrWhiteSpace(projectId))
+        {
+            return;
+        }
+
+        var key = FormatKey(source, projectId);
+        var list = Ids().ToList();
+        if (list.RemoveAll(k => string.Equals(k, key, StringComparison.Ordinal)) > 0)
+        {
+            Save(list);
+        }
     }
 
-    public static void Clear() => Preferences.Default.Remove(Key);
+    public static void Clear()
+    {
+        Preferences.Default.Remove(Key);
+        Changed?.Invoke();
+    }
+
+    private static string FormatKey(string source, string projectId) => $"{source}:{projectId}";
+
+    private static void Save(List<string> list)
+    {
+        Preferences.Default.Set(Key, JsonSerializer.Serialize(list));
+        Changed?.Invoke();
+    }
 }

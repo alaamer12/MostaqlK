@@ -1,111 +1,354 @@
+using System.ComponentModel;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Maui.Controls;
 using Microsoft.Maui.Controls.Shapes;
-using Microsoft.Maui.Graphics;
 using Microsoft.Maui.Layouts;
+using Microsoft.Maui.Storage;
 using MostaqlK.Core.Navigation;
-using MostaqlK.Features.Chrome;
-using MostaqlK.Features.Design;
+using MostaqlK.Core.Sources;
+using MostaqlK.Features.Onboarding.ViewModels;
+using MostaqlK.Services;
 using MostaqlK.Services.Diagnostics;
+using MostaqlK.Services.Onboarding;
 using MostaqlK.Types.Brands;
 using MostaqlK.Types.Primitives;
-using MostaqlK.UI.DesignSystem.Tokens;
+using MostaqlK.UI.Controls;
+using MostaqlK.UI.Design;
+using MostaqlK.UI.DesignSystem;
+using MostaqlK.UI.Feedback;
+using MostaqlK.UI.PlatformComponents;
+using MostaqlK.UI.PlatformComponents.SourceRail;
 using Shell = Microsoft.Maui.Controls.Shell;
 
 namespace MostaqlK.Features.V4Screens;
 
 /// <summary>
-/// <c>onboarding.html</c> parity: the 6-step first-run wizard — skip/dots top strip, step stage
-/// (badge · «الخطوة N من 6» · title with accent word · desc · art tile), step-5 platform picker
-/// row + interest chips + platform sheet, and the bottom back/next bar. Completing step 6 lands
-/// on the done screen («تم الإعداد بنجاح») whose CTAs route to profile-edit / home.
+/// Multi-step onboarding flow backed by shared <see cref="OnboardingViewModel"/> (live platforms
+/// from <see cref="SourceRegistry"/>, shared interest vocabulary, and <see cref="PlatformEnablement"/>).
+/// Uses dynamic tokens only, <see cref="AppActionButton"/>, <see cref="CircleDot"/> step indicators,
+/// <see cref="SmoothToggleSwitch"/>, <see cref="AppInputField"/>, and reduced-motion-aware
+/// <c>ob-in</c> / <c>chip-in</c> transitions.
 /// </summary>
 [QueryProperty(nameof(StepParam), "step")]
 public sealed class OnboardingV4Page : ContentPage
 {
-    private const int Total = 6;
+    private const string LocalNameKeyPrefix = "local_profile_display_name:";
+    private const string LocalHeadlineKeyPrefix = "local_profile_headline:";
+    private const string DotAnimName = "OnboardingV4_Dot";
+    private const int StepEnterDurationMs = 260;
+    private const int StepExitDurationMs = 160;
 
-    private sealed record PlatformDef(string Id, string Name, string Tile, string Color, string On, string Domain, string? Banner);
-    private sealed record InterestDef(string Key, string Name);
+    private readonly OnboardingViewModel? _viewModel;
+    private readonly OnboardingStateService? _stateService;
+    private readonly SourceRegistry? _registry;
+    private readonly GlobalAppStatusService? _globalStatus;
+    private readonly IToastService? _toasts;
+    private readonly IHapticService? _haptics;
 
-    private static readonly PlatformDef[] Platforms =
-    [
-        new("mostaql", "مستقل", "م", "#2386C8", "#FFFFFF", "mostaql.com", "banner_mostaql.png"),
-        new("nafezly", "نفذلي", "ن", "#FFA200", "#3A2A00", "nafezly.com", "banner_nafezly.png"),
-        new("upwork", "أب ورك", "U", "#14A800", "#FFFFFF", "upwork.com", null),
-        new("harifa", "الحريفة", "ح", "#7C3AED", "#FFFFFF", "harifa.com", null),
-    ];
+    private readonly List<CircleDot> _dots = [];
+    private readonly VerticalStackLayout _stage = new() { Spacing = 14, Padding = new Thickness(20, 10, 20, 24) };
+    private readonly AppActionButton _skipButton;
+    private readonly AppActionButton _backButton;
+    private readonly AppActionButton _nextButton;
+    private readonly Label _stepCountLabel;
+    private readonly Border _badgeBorder;
+    private readonly Label _badgeLabel;
+    private readonly Label _titleLabel;
+    private readonly Label _descLabel;
+    private readonly Border _artContainer;
+    private readonly OnboardingStepImage _artImage;
+    private readonly VerticalStackLayout _choicePanel = new() { Spacing = 14, IsVisible = false };
+    private readonly VerticalStackLayout _platformCards = new() { Spacing = 10 };
+    private readonly Label _platformCountLabel;
+    private readonly Label _interestCountLabel;
+    private readonly FlexLayout _interestChips = new() { Wrap = FlexWrap.Wrap };
+    private readonly Label _interestHintLabel;
+    private readonly Label _lockNoticeLabel;
+    private readonly VerticalStackLayout _quickProfileCard;
+    private readonly AppInputField _nameField;
+    private readonly AppInputField _headlineField;
+    private readonly ScrollView _scroll;
 
-    private static readonly InterestDef[] Interests =
-    [
-        new("development", "برمجة"), new("design", "تصميم"), new("writing", "كتابة وترجمة"),
-        new("business", "أعمال واستشارات"), new("marketing", "تسويق"), new("training", "تدريب"),
-    ];
-
-    private sealed record StepDef(string? Badge, (string Pre, string Acc, string Post)[] Title, string Desc, string? Art, bool Centered);
-
-    private static readonly StepDef[] Steps =
-    [
-        new("فحص مستمر", [("نرصد مشاريع المنصات ", "لحظة نشرها", "")],
-            "يتفحص التطبيق منصّاتك المختارة بشكل دوري من الخلفية، فتصلك المشاريع الجديدة قبل أن يسبقك إليها أحد — دون أي تدخل منك.",
-            "step1.png", false),
-        new("تنبيهات فورية", [("تنبيهات ", "فورية", " عند وصول الجديد")],
-            "عند اكتشاف مشروع يطابق اهتماماتك يصلك إشعار فوري — نظامك، في وقتك، بلا بريد مزعج.",
-            "step2.png", false),
-        new("أرشيف محلي", [("أرشيفك ", "المحلي", " يبقى معك")],
-            "نحفظ تفاصيل المشاريع على جهازك، فتصفح سجلًا كاملًا بلا اتصال — لا يتغير ولا يُحذف من طرف آخر.",
-            "step3.png", false),
-        new("بحث ذكي", [("ابحث ", "بذكاء", " عن الفرص المناسبة")],
-            "تصفّ المشاريع بمحرّك تصفية يبحث في العنوان والوصف والمهارات معًا، لترى الفرص الأقرب لك أولًا.",
-            "step4.png", false),
-        new("المنصات والاهتمامات", [("أي المنصات ", "تراقب؟", "")],
-            "شغّل كل منصة تريد رصد مشاريعها، وحدّد مجالات اهتمامك — الفحص والتنبيهات ستعمل على ما يطابقها.",
-            null, false),
-        new(null, [("جاهز؟ ", "لنبدأ الرصد", "")],
-            "كل شيء جاهز. الرصد والتنبيهات تعمل على المنصات والمجالات التي اخترتها.",
-            "step5.png", true),
-    ];
-
-    private readonly List<PlatformDef> _platforms = [.. Platforms];
-    private readonly List<InterestDef> _interests = [];
-    private readonly List<View> _dots = [];
-    private readonly VerticalStackLayout _stageHost = new();
-    private readonly Border _backBtn;
-    private readonly Border _nextBtn;
-    private readonly Label _nextLabel;
-    private Border? _pfRow;
-    private Label? _pfCount;
-    private HorizontalStackLayout? _pfStack;
-    private Label? _intCount;
-    private FlexLayout? _intChips;
-    private readonly Grid _donePanel;
-    private HorizontalStackLayout? _doneChips;
-    private Label? _doneLede;
-    private readonly V4Sheet _pfSheet;
-    private int _step;
-    private bool _done;
-    private bool _built;
+    private double _lastScrollY;
+    private bool _syncingSwitch;
+    private bool _subscribed;
+    private bool _initialStepApplied;
+    private int _completionHandled;
 
     public string StepParam { get; set; } = string.Empty;
 
     public OnboardingV4Page()
     {
+        var services = IPlatformApplication.Current?.Services;
+        _viewModel = services?.GetService<OnboardingViewModel>();
+        _stateService = services?.GetService<OnboardingStateService>();
+        _registry = services?.GetService<SourceRegistry>();
+        _globalStatus = services?.GetService<GlobalAppStatusService>();
+        _toasts = services?.GetService<IToastService>();
+        _haptics = services?.GetService<IHapticService>();
+
         Title = string.Empty;
-        BackgroundColor = V4.BgApp;
         FlowDirection = FlowDirection.RightToLeft;
         Shell.SetNavBarIsVisible(this, false);
-#if ANDROID
-        ParityChrome.Apply(this);
-#endif
+        SetDynamicResource(BackgroundColorProperty, "SurfacePage");
 
-        var top = BuildTop();
-        var (foot, backBtn, nextBtn, nextLabel) = BuildFoot();
-        _backBtn = backBtn;
-        _nextBtn = nextBtn;
-        _nextLabel = nextLabel;
-        _donePanel = BuildDone();
+        // Top strip: Skip button + CircleDot step progress indicators.
+        _skipButton = new AppActionButton
+        {
+            Text = "تخطي",
+            Variant = AppButtonVariant.Ghost,
+        };
+        _skipButton.Clicked += async (_, _) => await SkipAndFinishAsync();
 
-        var stageScroll = new ScrollView { Content = _stageHost };
+        var dotsHost = new HorizontalStackLayout
+        {
+            Spacing = 7,
+            HorizontalOptions = LayoutOptions.Center,
+            VerticalOptions = LayoutOptions.Center,
+        };
+        for (var i = 0; i < OnboardingViewModel.TotalSteps; i++)
+        {
+            var dot = CircleDot.Create(8, "Hairline");
+            _dots.Add(dot);
+            dotsHost.Children.Add(dot);
+        }
+
+        var topBar = new Grid
+        {
+            Padding = new Thickness(12, 10, 16, 6),
+            MinimumHeightRequest = 52,
+            ColumnDefinitions =
+            {
+                new ColumnDefinition(GridLength.Auto),
+                new ColumnDefinition(GridLength.Star),
+            },
+            Children = { _skipButton, dotsHost },
+        };
+        Grid.SetColumn(dotsHost, 1);
+
+        // Stage header elements.
+        _stepCountLabel = new Label
+        {
+            FontFamily = "TajawalExtraBold",
+            FontSize = 11.5,
+            VerticalOptions = LayoutOptions.Center,
+        };
+        _stepCountLabel.SetDynamicResource(Label.TextColorProperty, "TextMuted");
+
+        var leftRule = new BoxView { WidthRequest = 22, HeightRequest = 1, VerticalOptions = LayoutOptions.Center };
+        leftRule.SetDynamicResource(BoxView.ColorProperty, "Hairline");
+        var rightRule = new BoxView { WidthRequest = 22, HeightRequest = 1, VerticalOptions = LayoutOptions.Center };
+        rightRule.SetDynamicResource(BoxView.ColorProperty, "Hairline");
+
+        var countRow = new HorizontalStackLayout
+        {
+            Spacing = 8,
+            Children = { leftRule, _stepCountLabel, rightRule },
+        };
+
+        _badgeLabel = new Label
+        {
+            FontFamily = "TajawalExtraBold",
+            FontSize = 11.5,
+            VerticalOptions = LayoutOptions.Center,
+        };
+        _badgeLabel.SetDynamicResource(Label.TextColorProperty, "BrandInk");
+
+        _badgeBorder = new Border
+        {
+            StrokeThickness = 1,
+            StrokeShape = new RoundRectangle { CornerRadius = 999 },
+            Padding = new Thickness(12, 5),
+            HorizontalOptions = LayoutOptions.Start,
+            Content = new HorizontalStackLayout
+            {
+                Spacing = 7,
+                Children = { CircleDot.Create(7, "Brand"), _badgeLabel },
+            },
+        };
+        _badgeBorder.SetDynamicResource(BackgroundColorProperty, "BrandSoft");
+        _badgeBorder.SetDynamicResource(Border.StrokeProperty, "BrandBrush");
+
+        _titleLabel = new Label
+        {
+            FontFamily = "TajawalExtraBold",
+            FontSize = 25,
+            LineHeight = 1.45,
+        };
+        _titleLabel.SetDynamicResource(Label.TextColorProperty, "TextPrimary");
+
+        _descLabel = new Label
+        {
+            FontFamily = "Tajawal",
+            FontSize = 14,
+            LineHeight = 1.85,
+        };
+        _descLabel.SetDynamicResource(Label.TextColorProperty, "TextSecondary");
+
+        _artImage = new OnboardingStepImage
+        {
+            Aspect = Aspect.AspectFill,
+            HeightRequest = 250,
+            HorizontalOptions = LayoutOptions.Fill,
+        };
+        _artContainer = new Border
+        {
+            StrokeThickness = 1,
+            StrokeShape = new RoundRectangle { CornerRadius = 20 },
+            Padding = new Thickness(0),
+            Margin = new Thickness(0, 6, 0, 0),
+            Content = _artImage,
+        };
+        _artContainer.SetDynamicResource(BackgroundColorProperty, "SurfaceElevated");
+        _artContainer.SetDynamicResource(Border.StrokeProperty, "HairlineBrush");
+
+        // Choice step (platforms from SourceRegistry + shared interests).
+        _platformCountLabel = new Label { FontFamily = "TajawalMedium", FontSize = 11.5, VerticalOptions = LayoutOptions.Center };
+        _platformCountLabel.SetDynamicResource(Label.TextColorProperty, "TextMuted");
+
+        var platformsHeader = new Grid
+        {
+            ColumnDefinitions = { new ColumnDefinition(GridLength.Star), new ColumnDefinition(GridLength.Auto) },
+            Children =
+            {
+                SectionTitle("المنصات"),
+                _platformCountLabel,
+            },
+        };
+        Grid.SetColumn(_platformCountLabel, 1);
+
+        _lockNoticeLabel = new Label
+        {
+            Text = "يجب إبقاء منصة واحدة مفعّلة على الأقل.",
+            FontFamily = "TajawalBold",
+            FontSize = 12,
+            IsVisible = false,
+        };
+        _lockNoticeLabel.SetDynamicResource(Label.TextColorProperty, "Warning");
+
+        _interestCountLabel = new Label { FontFamily = "TajawalMedium", FontSize = 11.5, VerticalOptions = LayoutOptions.Center };
+        _interestCountLabel.SetDynamicResource(Label.TextColorProperty, "TextMuted");
+
+        var interestsHeader = new Grid
+        {
+            ColumnDefinitions = { new ColumnDefinition(GridLength.Star), new ColumnDefinition(GridLength.Auto) },
+            Margin = new Thickness(0, 6, 0, 0),
+            Children =
+            {
+                SectionTitle("مجالات الاهتمام"),
+                _interestCountLabel,
+            },
+        };
+        Grid.SetColumn(_interestCountLabel, 1);
+
+        _interestHintLabel = new Label
+        {
+            FontFamily = "Tajawal",
+            FontSize = 12,
+            LineHeight = 1.6,
+        };
+        _interestHintLabel.SetDynamicResource(Label.TextColorProperty, "TextMuted");
+
+        _choicePanel.Children.Add(platformsHeader);
+        _choicePanel.Children.Add(_platformCards);
+        _choicePanel.Children.Add(_lockNoticeLabel);
+        _choicePanel.Children.Add(interestsHeader);
+        _choicePanel.Children.Add(_interestChips);
+        _choicePanel.Children.Add(_interestHintLabel);
+
+        // Optional quick profile inputs shown on final step.
+        _nameField = new AppInputField
+        {
+            Label = "اسمك المعروض (اختياري)",
+            Placeholder = "سيظهر في ملفك الشخصي",
+            ReturnType = ReturnType.Next,
+            IsClearable = true,
+            MaxLength = 80,
+            LeadingIconText = "\uf007",
+        };
+        _headlineField = new AppInputField
+        {
+            Label = "تخصصك (اختياري)",
+            Placeholder = "مثال: تطوير تطبيقات",
+            ReturnType = ReturnType.Done,
+            IsClearable = true,
+            MaxLength = 100,
+            LeadingIconText = "\uf0b1",
+        };
+        _nameField.NextFocusTarget = _headlineField;
+        _nameField.Completed += (_, _) => _headlineField.FocusInput();
+        _headlineField.Completed += async (_, _) => await NextOrFinishAsync();
+
+        var quickCard = new Border
+        {
+            StrokeThickness = 1,
+            StrokeShape = new RoundRectangle { CornerRadius = 16 },
+            Padding = new Thickness(14),
+            Content = new VerticalStackLayout
+            {
+                Spacing = 12,
+                Children = { SectionTitle("إعداد سريع لملفك"), _nameField, _headlineField },
+            },
+        };
+        quickCard.SetDynamicResource(BackgroundColorProperty, "SurfaceCard");
+        quickCard.SetDynamicResource(Border.StrokeProperty, "HairlineBrush");
+        _quickProfileCard = new VerticalStackLayout
+        {
+            IsVisible = false,
+            Margin = new Thickness(0, 4, 0, 0),
+            Children = { quickCard },
+        };
+
+        _stage.Children.Add(countRow);
+        _stage.Children.Add(_badgeBorder);
+        _stage.Children.Add(_titleLabel);
+        _stage.Children.Add(_descLabel);
+        _stage.Children.Add(_artContainer);
+        _stage.Children.Add(_choicePanel);
+        _stage.Children.Add(_quickProfileCard);
+
+        _scroll = new ScrollView { Content = _stage };
+        _scroll.Scrolled += OnScrollDismissKeyboard;
+
+        // Bottom bar: Back Ghost + Next/Finish Primary AppActionButton.
+        _backButton = new AppActionButton
+        {
+            Text = "السابق",
+            Variant = AppButtonVariant.Ghost,
+            IsVisible = false,
+        };
+        _backButton.Clicked += async (_, _) => await GoBackStepAsync();
+
+        _nextButton = new AppActionButton
+        {
+            Text = "التالي",
+            Variant = AppButtonVariant.Primary,
+            HorizontalOptions = LayoutOptions.Fill,
+        };
+        _nextButton.Clicked += async (_, _) => await NextOrFinishAsync();
+
+        var footGrid = new Grid
+        {
+            Padding = new Thickness(16, 12, 16, 14),
+            ColumnSpacing = 10,
+            ColumnDefinitions =
+            {
+                new ColumnDefinition(GridLength.Auto),
+                new ColumnDefinition(GridLength.Star),
+            },
+            Children = { _backButton, _nextButton },
+        };
+        footGrid.SetDynamicResource(BackgroundColorProperty, "SurfaceCard");
+        Grid.SetColumn(_nextButton, 1);
+
+        var footHairline = new BoxView { HeightRequest = 1 };
+        footHairline.SetDynamicResource(BoxView.ColorProperty, "Hairline");
+
+        var footWrap = new VerticalStackLayout
+        {
+            Spacing = 0,
+            Children = { footHairline, footGrid },
+        };
 
         var root = new Grid
         {
@@ -115,407 +358,256 @@ public sealed class OnboardingV4Page : ContentPage
                 new RowDefinition(GridLength.Star),
                 new RowDefinition(GridLength.Auto),
             },
-            Children = { top, stageScroll, foot, _donePanel },
+            Children = { topBar, _scroll, footWrap },
         };
-        Microsoft.Maui.Controls.Grid.SetRow(stageScroll, 1);
-        Microsoft.Maui.Controls.Grid.SetRow(foot, 2);
-        Microsoft.Maui.Controls.Grid.SetRow(_donePanel, 1);
-        Microsoft.Maui.Controls.Grid.SetRowSpan(_donePanel, 2);
-        _donePanel.IsVisible = false;
+        Grid.SetRow(topBar, 0);
+        Grid.SetRow(_scroll, 1);
+        Grid.SetRow(footWrap, 2);
         Content = root;
-
-        // Platform picker sheet.
-        _pfSheet = new V4Sheet { Title = "المنصات" };
-        foreach (var p in Platforms)
-        {
-            _pfSheet.BodyStack.Children.Add(BuildPfItem(p));
-        }
-        _pfSheet.BodyStack.Children.Add(new Label
-        {
-            Text = "فعّل كل منصة تريد رصد مشاريعها — الفحص والتنبيهات تعمل على المختار فقط. يمكنك تغييرها لاحقًا من الإعدادات.",
-            FontFamily = V4.FontRegular,
-            FontSize = 11,
-            TextColor = V4.Ink3,
-            LineHeight = 1.7,
-            Padding = new Thickness(16, 10, 16, 4),
-        });
-        var doneBtn = new Border
-        {
-            StrokeShape = new RoundRectangle { CornerRadius = 13 },
-            BackgroundColor = V4.Surface,
-            Stroke = V4.Line,
-            StrokeThickness = 1,
-            Padding = new Thickness(14, 11),
-            Content = new Label { Text = "تم", FontFamily = V4.FontExtraBold, FontSize = 13, TextColor = V4.BrandInk, HorizontalTextAlignment = TextAlignment.Center },
-        };
-        var doneTap = new TapGestureRecognizer();
-        doneTap.Tapped += (_, _) => _pfSheet.Close();
-        doneBtn.GestureRecognizers.Add(doneTap);
-        var footer = new Grid { Padding = new Thickness(14, 8, 14, 14) };
-        footer.Children.Add(doneBtn);
-        _pfSheet.SetFooter(footer);
-        ((Grid)Content!).Children.Add(_pfSheet);
-        Microsoft.Maui.Controls.Grid.SetRowSpan(_pfSheet, 3);
     }
 
-    private string CountText => $"{_platforms.Count} مفعّلة";
-
-    protected override void OnNavigatedTo(NavigatedToEventArgs args)
+    protected override void OnAppearing()
     {
-        base.OnNavigatedTo(args);
-        if (_built)
+        base.OnAppearing();
+        Subscribe();
+
+        if (_viewModel is null)
+        {
+            _scroll.Content = V4States.Empty(
+                "الإعداد الأولي غير متاح",
+                "تعذّر تهيئة معالج الإعداد الآن.",
+                "الانتقال للرئيسية",
+                () => _ = NavigateHomeAsync());
+            return;
+        }
+
+        ApplyInitialStepIfRequested();
+        RenderStep(animateChips: _viewModel.IsChoiceStep);
+    }
+
+    protected override void OnDisappearing()
+    {
+        CancelAnimations();
+        Unsubscribe();
+        base.OnDisappearing();
+    }
+
+    private void Subscribe()
+    {
+        if (_subscribed || _viewModel is null)
         {
             return;
         }
-        _built = true;
 
-        // ?step=N (1..6) or parity-state "stepN" jumps straight to a step,
-        // matching the mockup URL contract (?step= / onboarding--stepN baselines).
-        var stepSource = !string.IsNullOrEmpty(StepParam) ? StepParam : MobileStartupNavigation.ParityState;
-        if (stepSource is not null
-            && stepSource.StartsWith("step", StringComparison.OrdinalIgnoreCase)
-            && int.TryParse(stepSource[4..], out var n)
-            && n is >= 1 and <= Total)
+        _subscribed = true;
+        _viewModel.PropertyChanged += OnViewModelPropertyChanged;
+        _viewModel.BeginExitAnimation = AnimateStepExitAsync;
+        _viewModel.BeginEnterAnimation = AnimateStepEnterAsync;
+
+        if (_stateService is not null)
         {
-            _step = n - 1;
+            _stateService.Completed += OnOnboardingCompleted;
         }
-        else if (int.TryParse(StepParam, out var plain) && plain is >= 1 and <= Total)
-        {
-            _step = plain - 1;
-        }
-        BuildSteps();
-        Render();
     }
 
-    // ---------- chrome ----------
-
-    private Grid BuildTop()
+    private void Unsubscribe()
     {
-        var skip = new Label
+        if (!_subscribed)
         {
-            Text = "تخطي",
-            FontFamily = V4.FontExtraBold,
-            FontSize = 12.5,
-            TextColor = V4.Ink3,
-            Padding = new Thickness(4, 8),
-            VerticalOptions = LayoutOptions.Center,
-        };
-        var skipTap = new TapGestureRecognizer();
-        skipTap.Tapped += (_, _) =>
-        {
-            // Mockup: «تخطي» resets selections to defaults, then completes.
-            _platforms.Clear();
-            _platforms.AddRange(Platforms);
-            _interests.Clear();
-            RenderPfRow();
-            RenderIntChips();
-            Complete();
-        };
-        skip.GestureRecognizers.Add(skipTap);
+            return;
+        }
 
-        var dotsHost = new HorizontalStackLayout
+        _subscribed = false;
+        if (_viewModel is not null)
         {
-            Spacing = 7,
-            HorizontalOptions = LayoutOptions.Center,
-            VerticalOptions = LayoutOptions.Center,
-        };
-        for (var i = 0; i < Total; i++)
+            _viewModel.PropertyChanged -= OnViewModelPropertyChanged;
+            _viewModel.BeginExitAnimation = null;
+            _viewModel.BeginEnterAnimation = null;
+        }
+
+        if (_stateService is not null)
         {
-            var idx = i;
-            var dot = new Border
+            _stateService.Completed -= OnOnboardingCompleted;
+        }
+    }
+
+    private void ApplyInitialStepIfRequested()
+    {
+        if (_initialStepApplied || _viewModel is null)
+        {
+            return;
+        }
+
+        _initialStepApplied = true;
+        var param = StepParam.Trim();
+        if (param.StartsWith("step", StringComparison.OrdinalIgnoreCase))
+        {
+            param = param[4..];
+        }
+
+        if (int.TryParse(param, out var stepNumber)
+            && stepNumber is >= 1 and <= OnboardingViewModel.TotalSteps)
+        {
+            _viewModel.CurrentStep = stepNumber - 1;
+        }
+    }
+
+    private void OnViewModelPropertyChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        MainThread.BeginInvokeOnMainThread(() =>
+        {
+            if (_viewModel is null)
             {
-                WidthRequest = 6,
-                HeightRequest = 6,
-                StrokeThickness = 0,
-                StrokeShape = new RoundRectangle { CornerRadius = 999 },
-                BackgroundColor = V4.Line,
+                return;
+            }
+
+            if (e.PropertyName is nameof(OnboardingViewModel.CurrentStep))
+            {
+                RenderStep(animateChips: _viewModel.IsChoiceStep);
+            }
+            else if (e.PropertyName is nameof(OnboardingViewModel.PlatformCountText))
+            {
+                _platformCountLabel.Text = _viewModel.PlatformCountText;
+            }
+            else if (e.PropertyName is nameof(OnboardingViewModel.InterestCountText))
+            {
+                _interestCountLabel.Text = _viewModel.InterestCountText;
+            }
+            else if (e.PropertyName is nameof(OnboardingViewModel.InterestHintText))
+            {
+                _interestHintLabel.Text = _viewModel.InterestHintText;
+            }
+            else if (e.PropertyName is nameof(OnboardingViewModel.LockNoticeVisible))
+            {
+                _lockNoticeLabel.IsVisible = _viewModel.LockNoticeVisible;
+            }
+        });
+    }
+
+    private void OnOnboardingCompleted(object? sender, EventArgs e)
+    {
+        if (Interlocked.Exchange(ref _completionHandled, 1) != 0)
+        {
+            return;
+        }
+
+        MainThread.BeginInvokeOnMainThread(() => _ = NavigateHomeAsync());
+    }
+
+    private void RenderStep(bool animateChips)
+    {
+        if (_viewModel is null)
+        {
+            return;
+        }
+
+        _stepCountLabel.Text = $"الخطوة {_viewModel.CurrentStep + 1} من {OnboardingViewModel.TotalSteps}";
+        _badgeBorder.IsVisible = _viewModel.IsBadgeVisible;
+        _badgeLabel.Text = _viewModel.BadgeText;
+
+        var titleFormatted = new FormattedString();
+        titleFormatted.Spans.Add(new Span { Text = _viewModel.TitleBefore });
+        var accentSpan = new Span { Text = _viewModel.TitleAccent };
+        accentSpan.SetDynamicResource(Span.TextColorProperty, "BrandInk");
+        titleFormatted.Spans.Add(accentSpan);
+        titleFormatted.Spans.Add(new Span { Text = _viewModel.TitleAfter });
+        _titleLabel.FormattedText = titleFormatted;
+
+        _descLabel.Text = _viewModel.CurrentDescription;
+
+        _artContainer.IsVisible = _viewModel.HasIllustration;
+        if (_viewModel.HasIllustration)
+        {
+            _artImage.StepImageFileName = _viewModel.CurrentIllustration;
+        }
+
+        _choicePanel.IsVisible = _viewModel.IsChoiceStep;
+        if (_viewModel.IsChoiceStep)
+        {
+            RenderPlatforms();
+            RenderInterests(animateChips);
+        }
+
+        _quickProfileCard.IsVisible = _viewModel.IsFinalStep;
+        _backButton.IsVisible = _viewModel.CanGoBack;
+        _nextButton.Text = _viewModel.NextLabel;
+
+        UpdateDots(_viewModel.CurrentStep);
+    }
+
+    private void RenderPlatforms()
+    {
+        if (_viewModel is null)
+        {
+            return;
+        }
+
+        _platformCountLabel.Text = _viewModel.PlatformCountText;
+        _lockNoticeLabel.IsVisible = _viewModel.LockNoticeVisible;
+        _platformCards.Children.Clear();
+
+        foreach (var item in _viewModel.Platforms)
+        {
+            var descriptor = _registry?.Get(item.Id);
+            var tile = BuildPlatformTile(item, descriptor);
+
+            var nameLabel = new Label
+            {
+                Text = item.NameAr,
+                FontFamily = "TajawalExtraBold",
+                FontSize = 14,
+            };
+            nameLabel.SetDynamicResource(Label.TextColorProperty, item.IsEnabled ? "BrandInk" : "TextPrimary");
+
+            var subLabel = new Label
+            {
+                Text = $"{item.StateText} · {item.CadenceText}",
+                FontFamily = "TajawalMedium",
+                FontSize = 11.5,
+            };
+            subLabel.SetDynamicResource(Label.TextColorProperty, item.IsEnabled ? "Positive" : "TextMuted");
+
+            var info = new VerticalStackLayout
+            {
+                Spacing = 2,
+                VerticalOptions = LayoutOptions.Center,
+                Children = { nameLabel, subLabel },
+            };
+
+            var toggle = new SmoothToggleSwitch
+            {
+                IsOn = item.IsEnabled,
                 VerticalOptions = LayoutOptions.Center,
             };
-            var dotTap = new TapGestureRecognizer();
-            dotTap.Tapped += (_, _) => GoTo(idx);
-            dot.GestureRecognizers.Add(dotTap);
-            _dots.Add(dot);
-            dotsHost.Children.Add(dot);
-        }
-
-        var top = new Grid
-        {
-            BackgroundColor = V4.BgApp,
-            Padding = new Thickness(16, 14, 16, 4),
-            MinimumHeightRequest = 52,
-            ColumnDefinitions =
+            var captured = item;
+            toggle.Toggled += (_, value) =>
             {
-                new ColumnDefinition(GridLength.Auto),
-                new ColumnDefinition(GridLength.Star),
-            },
-            Children = { skip, dotsHost },
-        };
-        Microsoft.Maui.Controls.Grid.SetColumn(dotsHost, 1);
-        return top;
-    }
-
-    private (Grid Foot, Border Back, Border Next, Label NextLabel) BuildFoot()
-    {
-        var back = new Border
-        {
-            WidthRequest = 46,
-            HeightRequest = 46,
-            Stroke = V4.Line,
-            StrokeThickness = 1,
-            StrokeShape = new RoundRectangle { CornerRadius = 14 },
-            BackgroundColor = V4.Surface2,
-            Content = new FaIcon { Icon = FaGlyph.ArrowRight, FontSize = 14, TextColor = V4.Ink1 },
-        };
-        var backTap = new TapGestureRecognizer();
-        backTap.Tapped += (_, _) => GoTo(_step - 1);
-        back.GestureRecognizers.Add(backTap);
-
-        var nextLabel = new Label
-        {
-            Text = "التالي",
-            FontFamily = V4.FontExtraBold,
-            FontSize = 14.5,
-            TextColor = V4.BrandOn,
-        };
-        var nextInner = new HorizontalStackLayout
-        {
-            Spacing = 9,
-            HorizontalOptions = LayoutOptions.Center,
-            VerticalOptions = LayoutOptions.Center,
-            Children =
-            {
-                nextLabel,
-                new FaIcon { Icon = FaGlyph.ArrowLeft, FontSize = 11, TextColor = V4.BrandOn, VerticalOptions = LayoutOptions.Center },
-            },
-        };
-        var next = new Border
-        {
-            StrokeThickness = 0,
-            StrokeShape = new RoundRectangle { CornerRadius = 16 },
-            BackgroundColor = V4.Brand,
-            Padding = new Thickness(18, 0),
-            HeightRequest = 50,
-            Shadow = new Shadow
-            {
-                Brush = V4.Soft(V4.Brand, 0.32),
-                Offset = new Point(0, 6),
-                Radius = 18,
-            },
-            Content = nextInner,
-        };
-        var nextTap = new TapGestureRecognizer();
-        nextTap.Tapped += (_, _) =>
-        {
-            if (_step == Total - 1)
-            {
-                Complete();
-            }
-            else
-            {
-                GoTo(_step + 1);
-            }
-        };
-        next.GestureRecognizers.Add(nextTap);
-
-        var foot = new Grid
-        {
-            BackgroundColor = V4.Surface,
-            Padding = new Thickness(18, 12, 18, 14),
-            ColumnSpacing = 10,
-            ColumnDefinitions =
-            {
-                new ColumnDefinition(GridLength.Auto),
-                new ColumnDefinition(GridLength.Star),
-            },
-            Children = { back, next },
-        };
-        Microsoft.Maui.Controls.Grid.SetColumn(next, 1);
-        var footLine = new BoxView { HeightRequest = 1, Color = V4.Line, VerticalOptions = LayoutOptions.Start };
-        Microsoft.Maui.Controls.Grid.SetColumnSpan(footLine, 2);
-        foot.Children.Add(footLine);
-        return (foot, back, next, nextLabel);
-    }
-
-    // ---------- steps ----------
-
-    private void BuildSteps()
-    {
-        _stageHost.Children.Clear();
-        for (var i = 0; i < Total; i++)
-        {
-            var stepView = BuildStep(i);
-            stepView.IsVisible = i == _step;
-            _stageHost.Children.Add(stepView);
-        }
-        // Step-5 choices live outside the step panels (always built once).
-        RenderPfRow();
-        RenderIntChips();
-    }
-
-    private View BuildStep(int index)
-    {
-        var def = Steps[index];
-        var step = new VerticalStackLayout
-        {
-            Spacing = 14,
-            Padding = new Thickness(22, 8, 22, 12),
-        };
-
-        // .ob-stepcount — «الخطوة N من 6» with 22px rules on both sides (centered on last step).
-        var countRow = new HorizontalStackLayout
-        {
-            Spacing = 8,
-            HorizontalOptions = def.Centered ? LayoutOptions.Center : LayoutOptions.Start,
-        };
-        countRow.Children.Add(new BoxView { WidthRequest = 22, HeightRequest = 1, Color = V4.Line, VerticalOptions = LayoutOptions.Center });
-        var countText = new Label
-        {
-            FontFamily = V4.FontExtraBold,
-            FontSize = 11,
-            TextColor = V4.Ink3,
-            CharacterSpacing = 0.4,
-        };
-        var countFormatted = new FormattedString();
-        countFormatted.Spans.Add(new Span { Text = "الخطوة " });
-        countFormatted.Spans.Add(new Span { Text = (index + 1).ToString(), TextColor = V4.BrandInk });
-        countFormatted.Spans.Add(new Span { Text = $" من {Total}" });
-        countText.FormattedText = countFormatted;
-        countRow.Children.Add(countText);
-        countRow.Children.Add(new BoxView { WidthRequest = 22, HeightRequest = 1, Color = V4.Line, VerticalOptions = LayoutOptions.Center });
-        step.Children.Add(countRow);
-
-        if (def.Badge is { } badge)
-        {
-            step.Children.Add(new Border
-            {
-                BackgroundColor = V4.BrandSoft,
-                Stroke = V4.Soft(V4.Brand, 0.22),
-                StrokeThickness = 1,
-                StrokeShape = new RoundRectangle { CornerRadius = 999 },
-                Padding = new Thickness(12, 5),
-                HorizontalOptions = LayoutOptions.Start,
-                Content = new HorizontalStackLayout
+                if (_syncingSwitch)
                 {
-                    Spacing = 7,
-                    Children =
+                    return;
+                }
+
+                _viewModel.SetPlatformEnabled(captured, PlainBool.From(value));
+                if (toggle.IsOn != captured.IsEnabled)
+                {
+                    _syncingSwitch = true;
+                    toggle.IsOn = captured.IsEnabled;
+                    _syncingSwitch = false;
+                    _haptics?.NotifyWarning();
+                    if (_toasts is not null)
                     {
-                        new Border
-                        {
-                            WidthRequest = 12,
-                            HeightRequest = 12,
-                            Stroke = V4.Soft(V4.Brand, 0.18),
-                            StrokeThickness = 3,
-                            StrokeShape = new RoundRectangle { CornerRadius = 6 },
-                            BackgroundColor = Colors.Transparent,
-                            HorizontalOptions = LayoutOptions.Center,
-                            VerticalOptions = LayoutOptions.Center,
-                            Content = new Border
-                            {
-                                WidthRequest = 6,
-                                HeightRequest = 6,
-                                BackgroundColor = V4.Brand,
-                                StrokeThickness = 0,
-                                StrokeShape = new RoundRectangle { CornerRadius = 3 },
-                                HorizontalOptions = LayoutOptions.Center,
-                                VerticalOptions = LayoutOptions.Center,
-                            },
-                        },
-                        new Label { Text = badge, FontFamily = V4.FontExtraBold, FontSize = 11, TextColor = V4.BrandInk, VerticalOptions = LayoutOptions.Center },
-                    },
-                },
-            });
-        }
-
-        // .ob-title 26px/800 lh1.55 — accent word in brand-ink.
-        var title = new Label
-        {
-            FontFamily = V4.FontExtraBold,
-            FontSize = 26,
-            LineHeight = 1.55,
-            TextColor = V4.Ink1,
-            HorizontalTextAlignment = def.Centered ? TextAlignment.Center : TextAlignment.Start,
-        };
-        var formatted = new FormattedString();
-        foreach (var (pre, acc, post) in def.Title)
-        {
-            formatted.Spans.Add(new Span { Text = pre });
-            formatted.Spans.Add(new Span { Text = acc, TextColor = V4.BrandInk });
-            formatted.Spans.Add(new Span { Text = post });
-        }
-        title.FormattedText = formatted;
-        step.Children.Add(title);
-
-        step.Children.Add(new Label
-        {
-            Text = def.Desc,
-            FontFamily = V4.FontRegular,
-            FontSize = 14,
-            LineHeight = 2,
-            TextColor = V4.Ink2,
-            WidthRequest = 310,
-            HorizontalTextAlignment = def.Centered ? TextAlignment.Center : TextAlignment.Start,
-            HorizontalOptions = def.Centered ? LayoutOptions.Center : LayoutOptions.Start,
-        });
-
-        if (index == 4)
-        {
-            step.Children.Add(BuildPlatformSection());
-        }
-        else if (def.Art is { } art)
-        {
-            var artBox = new Border
-            {
-                Background = new LinearGradientBrush(
-                    new GradientStopCollection
-                    {
-                        new GradientStop { Color = V4.Surface2, Offset = 0f },
-                        new GradientStop { Color = V4.Surface, Offset = 1f },
-                    },
-                    new Point(0.3, 0), new Point(0.7, 1)),
-                Stroke = V4.Line,
-                StrokeThickness = 1,
-                StrokeShape = new RoundRectangle { CornerRadius = 20 },
-                Padding = new Thickness(0),
-                Margin = new Thickness(0, 4, 0, 0),
-                Content = new Image
+                        _ = _toasts.ShowAsync("يجب إبقاء منصة واحدة مفعّلة على الأقل");
+                    }
+                }
+                else
                 {
-                    Source = art,
-                    Aspect = Aspect.AspectFill,
-                },
-            };
-            // .ob-art { aspect-ratio:1/1; max-height:340px } — square, capped at 340.
-            artBox.SizeChanged += (_, _) =>
-            {
-                var side = Math.Min(artBox.Width, 340);
-                if (Math.Abs(artBox.HeightRequest - side) > 0.5)
-                {
-                    artBox.HeightRequest = side;
+                    nameLabel.SetDynamicResource(Label.TextColorProperty, captured.IsEnabled ? "BrandInk" : "TextPrimary");
+                    subLabel.Text = $"{captured.StateText} · {captured.CadenceText}";
+                    subLabel.SetDynamicResource(Label.TextColorProperty, captured.IsEnabled ? "Positive" : "TextMuted");
                 }
             };
-            step.Children.Add(artBox);
-        }
-        return step;
-    }
 
-    private View BuildPlatformSection()
-    {
-        var section = new VerticalStackLayout { Spacing = 14 };
-
-        // .ob-pf-row — summary row opening the platform sheet.
-        _pfStack = new HorizontalStackLayout();
-        var pfText = new VerticalStackLayout { Spacing = 1, VerticalOptions = LayoutOptions.Center };
-        pfText.Children.Add(new Label { Text = "المنصات", FontFamily = V4.FontExtraBold, FontSize = 13.5, TextColor = V4.Ink1 });
-        _pfCount = new Label { FontFamily = V4.FontMedium, FontSize = 11, TextColor = V4.Ink3 };
-        pfText.Children.Add(_pfCount);
-        var chevron = new FaIcon { Icon = FaGlyph.ChevronLeft, FontSize = 12, TextColor = V4.Ink3, VerticalOptions = LayoutOptions.Center };
-        _pfRow = new Border
-        {
-            BackgroundColor = V4.Surface,
-            Stroke = V4.Line,
-            StrokeThickness = 1.5,
-            StrokeShape = new RoundRectangle { CornerRadius = 16 },
-            Padding = new Thickness(14, 13),
-            Content = new Grid
+            var grid = new Grid
             {
                 ColumnSpacing = 12,
                 ColumnDefinitions =
@@ -524,473 +616,343 @@ public sealed class OnboardingV4Page : ContentPage
                     new ColumnDefinition(GridLength.Star),
                     new ColumnDefinition(GridLength.Auto),
                 },
-                Children =
-                {
-                    _pfStack,
-                    pfText,
-                    chevron,
-                },
-            },
-        };
-        Microsoft.Maui.Controls.Grid.SetColumn(pfText, 1);
-        Microsoft.Maui.Controls.Grid.SetColumn(chevron, 2);
-        var pfTap = new TapGestureRecognizer();
-        pfTap.Tapped += (_, _) => _pfSheet.Open();
-        _pfRow.GestureRecognizers.Add(pfTap);
-        section.Children.Add(_pfRow);
+                Children = { tile, info, toggle },
+            };
+            Grid.SetColumn(info, 1);
+            Grid.SetColumn(toggle, 2);
 
-        // «مجالات الاهتمام» group label + chips.
-        var groupRow = new Grid
-        {
-            ColumnDefinitions =
+            var card = new Border
             {
-                new ColumnDefinition(GridLength.Star),
-                new ColumnDefinition(GridLength.Auto),
-            },
-            Margin = new Thickness(0, 8, 0, 0),
-            Children =
-            {
-                new Label { Text = "مجالات الاهتمام", FontFamily = V4.FontExtraBold, FontSize = 12, TextColor = V4.Ink2, VerticalOptions = LayoutOptions.Center },
-            },
-        };
-        _intCount = new Label { FontFamily = V4.FontMedium, FontSize = 10.5, TextColor = V4.Ink3, VerticalOptions = LayoutOptions.Center };
-        Microsoft.Maui.Controls.Grid.SetColumn(_intCount, 1);
-        groupRow.Children.Add(_intCount);
-        section.Children.Add(groupRow);
-
-        _intChips = new FlexLayout { Wrap = FlexWrap.Wrap };
-        section.Children.Add(_intChips);
-
-        section.Children.Add(new Label
-        {
-            Text = "بدون اختيار اهتمامات تُعرض كل المجالات — يمكنك تغييرها لاحقًا من شاشة البحث.",
-            FontFamily = V4.FontRegular,
-            FontSize = 11,
-            TextColor = V4.Ink3,
-            LineHeight = 1.7,
-        });
-        return section;
+                StrokeThickness = 1,
+                StrokeShape = new RoundRectangle { CornerRadius = 15 },
+                Padding = new Thickness(12, 11),
+                Content = grid,
+            };
+            card.SetDynamicResource(BackgroundColorProperty, "SurfaceCard");
+            card.SetDynamicResource(Border.StrokeProperty, item.IsEnabled ? "BrandBrush" : "HairlineBrush");
+            _platformCards.Children.Add(card);
+        }
     }
 
-    private View BuildPfItem(PlatformDef p)
+    private static Border BuildPlatformTile(PlatformChoiceItem item, ISourceDescriptor? descriptor)
     {
-        var row = new Grid
-        {
-            ColumnSpacing = 12,
-            Padding = new Thickness(12, 11),
-            ColumnDefinitions =
+        View content = descriptor is not null && SourceGlyphImage.TryLoad(descriptor) is { } icon
+            ? new Image { Source = icon, Aspect = Aspect.AspectFit }
+            : new Label
             {
-                new ColumnDefinition(GridLength.Auto),
-                new ColumnDefinition(GridLength.Star),
-                new ColumnDefinition(GridLength.Auto),
-            },
-        };
-        var thumb = new Border
+                Text = item.Glyph,
+                FontFamily = "TajawalBlack",
+                FontSize = 16,
+                TextColor = item.GlyphOnText,
+                HorizontalTextAlignment = TextAlignment.Center,
+                VerticalTextAlignment = TextAlignment.Center,
+            };
+
+        return new Border
         {
-            WidthRequest = 46,
-            HeightRequest = 46,
-            BackgroundColor = V4.Surface2,
-            Stroke = V4.Line,
-            StrokeThickness = 1,
-            StrokeShape = new RoundRectangle { CornerRadius = 13 },
-            Content = p.Banner is { } banner
-                ? (View)new Image { Source = banner, Aspect = Aspect.AspectFill }
-                : new Label
-                {
-                    Text = p.Tile,
-                    FontFamily = V4.FontBlack,
-                    FontSize = 16,
-                    TextColor = Color.FromArgb(p.On),
-                    BackgroundColor = Color.FromArgb(p.Color),
-                    HorizontalTextAlignment = TextAlignment.Center,
-                    VerticalTextAlignment = TextAlignment.Center,
-                },
-        };
-        var texts = new VerticalStackLayout { Spacing = 1, VerticalOptions = LayoutOptions.Center };
-        texts.Children.Add(new Label { Text = p.Name, FontFamily = V4.FontExtraBold, FontSize = 14, TextColor = V4.Ink1 });
-        texts.Children.Add(new Label
-        {
-            Text = $"{p.Domain} · {(IsPlatformOn(p.Id) ? "قيد المراقبة" : "غير مرقّبة")}",
-            FontFamily = V4.FontMedium,
-            FontSize = 10.5,
-            TextColor = V4.Ink3,
-        });
-        var check = new Border
-        {
-            WidthRequest = 24,
-            HeightRequest = 24,
-            Stroke = V4.Line,
-            StrokeThickness = 1.5,
+            WidthRequest = 42,
+            HeightRequest = 42,
+            StrokeThickness = 0,
+            BackgroundColor = item.GlyphFill,
             StrokeShape = new RoundRectangle { CornerRadius = 12 },
-            BackgroundColor = Colors.Transparent,
-            Content = new FaIcon { Icon = FaGlyph.Check, FontSize = 10, TextColor = V4.BrandOn, IsVisible = false },
+            VerticalOptions = LayoutOptions.Center,
+            Content = content,
         };
-        void Sync()
-        {
-            var on = IsPlatformOn(p.Id);
-            check.BackgroundColor = on ? V4.Brand : Colors.Transparent;
-            check.Stroke = on ? V4.Brand : V4.Line;
-            if (check.Content is FaIcon ic)
-            {
-                ic.IsVisible = on;
-            }
-            if (texts.Children[0] is Label nameLabel)
-            {
-                nameLabel.TextColor = on ? V4.BrandInk : V4.Ink1;
-            }
-            if (texts.Children[1] is Label subLabel)
-            {
-                subLabel.Text = $"{p.Domain} · {(on ? "قيد المراقبة" : "غير مرقّبة")}";
-            }
-        }
-        Sync();
-        row.Children.Add(thumb);
-        Microsoft.Maui.Controls.Grid.SetColumn(texts, 1);
-        row.Children.Add(texts);
-        Microsoft.Maui.Controls.Grid.SetColumn(check, 2);
-        row.Children.Add(check);
-        var direct = new TapGestureRecognizer();
-        direct.Tapped += (_, _) =>
-        {
-            var on = IsPlatformOn(p.Id);
-            if (on && _platforms.Count == 1)
-            {
-                ShowToast("يجب إبقاء منصة واحدة مفعّلة على الأقل");
-                return;
-            }
-            if (on)
-            {
-                _platforms.RemoveAll(x => x.Id == p.Id);
-            }
-            else
-            {
-                _platforms.Add(p);
-            }
-            Sync();
-            RenderPfRow();
-            OnPropertyChanged(nameof(CountText));
-        };
-        row.GestureRecognizers.Add(direct);
-        return row;
     }
 
-    private bool IsPlatformOn(string id) => _platforms.Any(p => p.Id == id);
-
-    private void RenderPfRow()
+    private void RenderInterests(bool animateChips)
     {
-        if (_pfStack is null || _pfCount is null)
+        if (_viewModel is null)
         {
             return;
         }
-        _pfStack.Children.Clear();
-        foreach (var p in _platforms.Take(3))
-        {
-            if (p.Banner is { } banner)
-            {
-                _pfStack.Children.Add(new Border
-                {
-                    WidthRequest = 30,
-                    HeightRequest = 30,
-                    BackgroundColor = V4.Surface2,
-                    Stroke = V4.Surface,
-                    StrokeThickness = 2,
-                    StrokeShape = new RoundRectangle { CornerRadius = 9 },
-                    Content = new Image { Source = banner, Aspect = Aspect.AspectFill },
-                    Margin = new Thickness(0, 0, -8, 0),
-                });
-            }
-            else
-            {
-                _pfStack.Children.Add(new Border
-                {
-                    WidthRequest = 30,
-                    HeightRequest = 30,
-                    BackgroundColor = Color.FromArgb(p.Color),
-                    Stroke = V4.Surface,
-                    StrokeThickness = 2,
-                    StrokeShape = new RoundRectangle { CornerRadius = 9 },
-                    Content = new Label
-                    {
-                        Text = p.Tile,
-                        FontFamily = V4.FontBlack,
-                        FontSize = 12,
-                        TextColor = Color.FromArgb(p.On),
-                        HorizontalTextAlignment = TextAlignment.Center,
-                        VerticalTextAlignment = TextAlignment.Center,
-                    },
-                    Margin = new Thickness(0, 0, -8, 0),
-                });
-            }
-        }
-        // First thumb has no overlap offset.
-        if (_pfStack.Children.Count > 0 && _pfStack.Children[0] is Border first)
-        {
-            first.Margin = new Thickness(0);
-        }
-        _pfCount.Text = $"{_platforms.Count} من {Platforms.Length} مفعّلة — اضغط للتغيير";
-    }
 
-    private void RenderIntChips()
-    {
-        if (_intChips is null || _intCount is null)
+        _interestCountLabel.Text = _viewModel.InterestCountText;
+        _interestHintLabel.Text = _viewModel.InterestHintText;
+        _interestChips.Children.Clear();
+
+        var reduceMotion = MotionPreferences.IsReducedMotionRequested;
+        var index = 0;
+        foreach (var interest in _viewModel.Interests)
         {
-            return;
-        }
-        _intChips.Children.Clear();
-        foreach (var it in Interests)
-        {
-            var interest = it;
-            var on = _interests.Contains(interest);
+            var captured = interest;
+            var label = new Label
+            {
+                Text = captured.LabelAr,
+                FontFamily = "TajawalBold",
+                FontSize = 12.5,
+                VerticalOptions = LayoutOptions.Center,
+            };
+            label.SetDynamicResource(Label.TextColorProperty, captured.IsSelected ? "BrandInk" : "TextSecondary");
+
             var chip = new Border
             {
-                HorizontalOptions = LayoutOptions.Start,
-                BackgroundColor = on ? V4.BrandSoft : V4.Surface,
-                Stroke = on ? V4.Brand : V4.Line,
-                StrokeThickness = 1.5,
-                StrokeShape = new RoundRectangle { CornerRadius = 999 },
-                Padding = new Thickness(14, 8),
-                Content = new Label
-                {
-                    Text = interest.Name,
-                    FontFamily = V4.FontBold,
-                    FontSize = 12.5,
-                    TextColor = on ? V4.BrandInk : V4.Ink2,
-                },
                 Margin = new Thickness(0, 0, 8, 8),
+                MinimumHeightRequest = 40,
+                Padding = new Thickness(14, 8),
+                StrokeThickness = 1,
+                StrokeShape = new RoundRectangle { CornerRadius = 999 },
+                Content = label,
             };
+            chip.SetDynamicResource(BackgroundColorProperty, captured.IsSelected ? "BrandSoft" : "SurfaceCard");
+            chip.SetDynamicResource(Border.StrokeProperty, captured.IsSelected ? "BrandBrush" : "HairlineBrush");
+            chip.Behaviors.Add(new PressableEffect());
+
             var tap = new TapGestureRecognizer();
             tap.Tapped += (_, _) =>
             {
-                if (_interests.Contains(interest))
-                {
-                    _interests.Remove(interest);
-                }
-                else
-                {
-                    _interests.Add(interest);
-                }
-                RenderIntChips();
+                _haptics?.Selection();
+                _viewModel.ToggleInterestCommand.Execute(captured);
+                label.SetDynamicResource(Label.TextColorProperty, captured.IsSelected ? "BrandInk" : "TextSecondary");
+                chip.SetDynamicResource(BackgroundColorProperty, captured.IsSelected ? "BrandSoft" : "SurfaceCard");
+                chip.SetDynamicResource(Border.StrokeProperty, captured.IsSelected ? "BrandBrush" : "HairlineBrush");
+                _interestCountLabel.Text = _viewModel.InterestCountText;
+                _interestHintLabel.Text = _viewModel.InterestHintText;
             };
             chip.GestureRecognizers.Add(tap);
-            _intChips.Children.Add(chip);
+            _interestChips.Children.Add(chip);
+
+            if (animateChips && !reduceMotion)
+            {
+                chip.Opacity = 0;
+                chip.Scale = 0.92;
+                _ = AnimateChipEntranceAsync(chip, index * 30);
+            }
+
+            index++;
         }
-        _intCount.Text = _interests.Count > 0 ? $"{_interests.Count} مجالات" : "كل المجالات";
     }
 
-    // ---------- done ----------
-
-    private Grid BuildDone()
+    private static async Task AnimateChipEntranceAsync(View chip, int delayMs)
     {
-        _doneLede = new Label
+        if (delayMs > 0)
         {
-            FontFamily = V4.FontRegular,
-            FontSize = 13,
-            LineHeight = 1.9,
-            TextColor = V4.Ink2,
-            HorizontalTextAlignment = TextAlignment.Center,
-        };
-        _doneChips = new HorizontalStackLayout
-        {
-            Spacing = 6,
-            HorizontalOptions = LayoutOptions.Center,
-        };
-        var primary = new Border
-        {
-            StrokeThickness = 0,
-            StrokeShape = new RoundRectangle { CornerRadius = 14 },
-            BackgroundColor = V4.Brand,
-            Padding = new Thickness(16, 13),
-            Content = new Label { Text = "إنشاء ملفك الشخصي", FontFamily = V4.FontExtraBold, FontSize = 14, TextColor = V4.BrandOn, HorizontalTextAlignment = TextAlignment.Center },
-        };
-        var primaryTap = new TapGestureRecognizer();
-        primaryTap.Tapped += async (_, _) => await GoToRouteAsync("ProfileEditPage");
-        primary.GestureRecognizers.Add(primaryTap);
-        var ghost = new Border
-        {
-            Stroke = V4.Line,
-            StrokeThickness = 1,
-            StrokeShape = new RoundRectangle { CornerRadius = 14 },
-            BackgroundColor = V4.Surface,
-            Padding = new Thickness(16, 13),
-            Content = new Label { Text = "الانتقال إلى التطبيق", FontFamily = V4.FontExtraBold, FontSize = 14, TextColor = V4.Ink1, HorizontalTextAlignment = TextAlignment.Center },
-        };
-        var ghostTap = new TapGestureRecognizer();
-        ghostTap.Tapped += async (_, _) => await GoToRouteAsync("//MainWindowPage");
-        ghost.GestureRecognizers.Add(ghostTap);
-        var cta = new VerticalStackLayout { Spacing = 8, Margin = new Thickness(0, 10, 0, 0) };
-        cta.Children.Add(primary);
-        cta.Children.Add(ghost);
+            await Task.Delay(delayMs);
+        }
 
-        return new Grid
-        {
-            Padding = new Thickness(26, 30, 26, 30),
-            Children =
-            {
-                new VerticalStackLayout
-                {
-                    Spacing = 14,
-                    HorizontalOptions = LayoutOptions.Center,
-                    VerticalOptions = LayoutOptions.Center,
-                    Children =
-                    {
-                        new Border
-                        {
-                            WidthRequest = 88,
-                            HeightRequest = 88,
-                            BackgroundColor = V4.BrandSoft,
-                            Stroke = V4.Soft(V4.Brand, 0.30),
-                            StrokeThickness = 3,
-                            StrokeShape = new RoundRectangle { CornerRadius = 44 },
-                            Content = new FaIcon { Icon = FaGlyph.Check, FontSize = 34, TextColor = V4.BrandInk },
-                        },
-                        new Label { Text = "تم الإعداد بنجاح", FontFamily = V4.FontBlack, FontSize = 20, TextColor = V4.Ink1, HorizontalTextAlignment = TextAlignment.Center },
-                        _doneLede,
-                        _doneChips,
-                        cta,
-                    },
-                },
-            },
-        };
+        await Task.WhenAll(
+            chip.FadeToAsync(1, 200, Easing.CubicOut),
+            chip.ScaleToAsync(1, 200, Easing.CubicOut));
     }
 
-    // ---------- state ----------
-
-    private void GoTo(int target)
+    private void UpdateDots(int currentStep)
     {
-        if (target < 0 || target >= Total || _done)
-        {
-            return;
-        }
-        _step = target;
-        Render();
-    }
-
-    private void Complete()
-    {
-        _done = true;
-        Render();
-    }
-
-    private void Render()
-    {
-        if (Content is not Grid root)
-        {
-            return;
-        }
-        // Rows: 0 top, 1 stage, 2 foot — done panel overlays rows 1-2.
-        foreach (var child in root.Children)
-        {
-            if (child is ScrollView sv)
-            {
-                sv.IsVisible = !_done;
-            }
-            else if (child is Grid g && !ReferenceEquals(g, _donePanel) && !ReferenceEquals(g, _pfSheet))
-            {
-                // top strip and foot bar are the Auto-row grids.
-                if (Microsoft.Maui.Controls.Grid.GetRow(g) == 0 || Microsoft.Maui.Controls.Grid.GetRow(g) == 2)
-                {
-                    g.IsVisible = !_done;
-                }
-            }
-        }
-        _donePanel.IsVisible = _done;
-        if (_done)
-        {
-            var names = _platforms.Select(p => p.Name).ToList();
-            if (_doneLede is not null)
-            {
-                _doneLede.Text = "سيبدأ الرصد والتنبيهات على " + string.Join("، ", names) +
-                    (_interests.Count > 0
-                        ? " في مجالات: " + string.Join("، ", _interests.Select(i => i.Name))
-                        : " في كل المجالات");
-            }
-            if (_doneChips is not null)
-            {
-                _doneChips.Children.Clear();
-                foreach (var nm in names)
-                {
-                    _doneChips.Children.Add(V4Kit.SkillChip(nm));
-                }
-            }
-            return;
-        }
-
-        for (var i = 0; i < _stageHost.Children.Count; i++)
-        {
-            if (_stageHost.Children[i] is VisualElement stepView)
-            {
-                stepView.IsVisible = i == _step;
-            }
-        }
+        var reduceMotion = MotionPreferences.IsReducedMotionRequested;
         for (var i = 0; i < _dots.Count; i++)
         {
-            if (_dots[i] is not Border dot)
+            var dot = _dots[i];
+            var isActive = i == currentStep;
+            var targetWidth = isActive ? 24d : 8d;
+
+            dot.SetFillToken(isActive ? "Brand" : i < currentStep ? "BrandSoft" : "Hairline");
+            dot.AbortAnimation(DotAnimName);
+
+            if (reduceMotion)
             {
-                continue;
-            }
-            if (i == _step)
-            {
-                dot.WidthRequest = 26;
-                dot.BackgroundColor = V4.Brand;
-                dot.Stroke = V4.Soft(V4.Brand, 0.14);
-                dot.StrokeThickness = 4;
+                dot.WidthRequest = targetWidth;
             }
             else
             {
-                dot.WidthRequest = 6;
-                dot.BackgroundColor = i < _step ? V4.Soft(V4.Brand, 0.45) : V4.Line;
-                dot.StrokeThickness = 0;
+                var startWidth = dot.WidthRequest;
+                var ticker = NonEmptyString.From(PlainString.From(DotAnimName));
+                var anim = new Animation(
+                    v => TickerGuard.Run(null, ticker, () => dot.WidthRequest = startWidth + ((targetWidth - startWidth) * v)),
+                    0,
+                    1);
+                anim.Commit(dot, DotAnimName, 16, 200, Easing.CubicOut);
             }
-        }
-        _backBtn.IsVisible = true;
-        _backBtn.Opacity = _step > 0 ? 1 : 0;
-        _nextLabel.Text = _step == Total - 1 ? "ابدأ" : "التالي";
-        RenderPfRow();
-        RenderIntChips();
-    }
-
-    private void ShowToast(string message)
-    {
-        try
-        {
-            var toast = new Border
-            {
-                BackgroundColor = V4.IsDark ? Color.FromArgb("#334155") : Color.FromArgb("#1E293B"),
-                StrokeThickness = 0,
-                StrokeShape = new RoundRectangle { CornerRadius = 999 },
-                Padding = new Thickness(16, 9),
-                Content = new Label { Text = message, FontFamily = V4.FontBold, FontSize = 12.5, TextColor = Colors.White },
-                HorizontalOptions = LayoutOptions.Center,
-                VerticalOptions = LayoutOptions.End,
-                Margin = new Thickness(0, 0, 0, 110),
-            };
-            if (Content is Grid root)
-            {
-                root.Children.Add(toast);
-                Microsoft.Maui.Controls.Grid.SetRowSpan(toast, 3);
-            }
-            _ = toast.FadeTo(1, 120).ContinueWith(async _ =>
-            {
-                await Task.Delay(1800);
-                await toast.FadeTo(0, 200);
-                MainThread.BeginInvokeOnMainThread(() => (toast.Parent as Grid)?.Children.Remove(toast));
-            });
-        }
-        catch (Exception ex)
-        {
-            InteractionLogger.Fault(PlainString.From("OnboardingV4Page.Toast"), ex);
         }
     }
 
-    private static async Task GoToRouteAsync(string route)
+    private async Task AnimateStepExitAsync(bool forward)
     {
+        if (MotionPreferences.IsReducedMotionRequested)
+        {
+            return;
+        }
+
+        var offset = forward ? -24d : 24d;
+        await Task.WhenAll(
+            _stage.TranslateToAsync(offset, 0, StepExitDurationMs, Easing.CubicIn),
+            _stage.FadeToAsync(0, StepExitDurationMs, Easing.CubicIn));
+    }
+
+    private async Task AnimateStepEnterAsync(bool forward)
+    {
+        if (MotionPreferences.IsReducedMotionRequested)
+        {
+            _stage.TranslationX = 0;
+            _stage.Opacity = 1;
+            return;
+        }
+
+        _stage.TranslationX = forward ? 28d : -28d;
+        _stage.Opacity = 0;
+        await Task.WhenAll(
+            _stage.TranslateToAsync(0, 0, StepEnterDurationMs, Easing.CubicOut),
+            _stage.FadeToAsync(1, StepEnterDurationMs, Easing.CubicOut));
+    }
+
+    private void CancelAnimations()
+    {
+        _stage.AbortAnimation("TranslateTo");
+        _stage.AbortAnimation("FadeTo");
+        foreach (var dot in _dots)
+        {
+            dot.AbortAnimation(DotAnimName);
+        }
+    }
+
+    [MostaqlK.Core.ErrorOutcome(MostaqlK.Core.ErrorOutcome.Handled, Label = "OnboardingV4Page_OnScrollDismissKeyboard")]
+    private void OnScrollDismissKeyboard(object? sender, ScrolledEventArgs e)
+    {
+        if (Math.Abs(e.ScrollY - _lastScrollY) <= 6)
+        {
+            return;
+        }
+
+        _lastScrollY = e.ScrollY;
         try
         {
-            _ = AppRoutes.NavigateAsync(AppRoutePath.From(PlainString.From(route)));
+            foreach (var input in this.GetVisualTreeDescendants().OfType<InputView>())
+            {
+                if (input.IsFocused)
+                {
+                    input.Unfocus();
+                }
+            }
         }
         catch (Exception ex)
         {
-            InteractionLogger.Fault(PlainString.From("OnboardingV4Page.GoTo"), ex);
+            InteractionLogger.Fault(PlainString.From("OnboardingV4Page.Unfocus"), ex);
+        }
+    }
+
+    private async Task GoBackStepAsync()
+    {
+        if (_viewModel is null || _viewModel.IsTransitioning)
+        {
+            return;
+        }
+
+        _haptics?.Selection();
+        await _viewModel.BackCommand.ExecuteAsync(null);
+    }
+
+    [MostaqlK.Core.ErrorOutcome(MostaqlK.Core.ErrorOutcome.Handled, Label = "OnboardingV4Page_SkipAndFinishAsync")]
+    private async Task SkipAndFinishAsync()
+    {
+        if (_viewModel is null)
+        {
+            await NavigateHomeAsync();
+            return;
+        }
+
+        _haptics?.Selection();
+        _nextButton.IsLoading = true;
+        try
+        {
+            await _viewModel.SkipCommand.ExecuteAsync(null);
+            if (Interlocked.Exchange(ref _completionHandled, 1) == 0)
+            {
+                await NavigateHomeAsync();
+            }
+        }
+        catch (Exception ex)
+        {
+            InteractionLogger.Fault(PlainString.From("OnboardingV4Page.Skip"), ex);
+        }
+        finally
+        {
+            _nextButton.IsLoading = false;
+        }
+    }
+
+    [MostaqlK.Core.ErrorOutcome(MostaqlK.Core.ErrorOutcome.Handled, Label = "OnboardingV4Page_NextOrFinishAsync")]
+    private async Task NextOrFinishAsync()
+    {
+        if (_viewModel is null || _viewModel.IsTransitioning)
+        {
+            return;
+        }
+
+        _haptics?.ImpactLight();
+        var finishing = _viewModel.IsFinalStep;
+        if (finishing)
+        {
+            SaveQuickProfileFields();
+            _nextButton.IsLoading = true;
+        }
+
+        try
+        {
+            await _viewModel.NextCommand.ExecuteAsync(null);
+            if (finishing)
+            {
+                _haptics?.NotifySuccess();
+                if (Interlocked.Exchange(ref _completionHandled, 1) == 0)
+                {
+                    await NavigateHomeAsync();
+                }
+            }
+        }
+        catch (Exception ex)
+        {
+            InteractionLogger.Fault(PlainString.From("OnboardingV4Page.Next"), ex);
+        }
+        finally
+        {
+            if (finishing)
+            {
+                _nextButton.IsLoading = false;
+            }
+        }
+    }
+
+    private void SaveQuickProfileFields()
+    {
+        var sourceKey = _globalStatus?.ActiveSource.ToString() ?? string.Empty;
+        if (string.IsNullOrWhiteSpace(sourceKey))
+        {
+            return;
+        }
+
+        var name = (_nameField.Text ?? string.Empty).Trim();
+        var headline = (_headlineField.Text ?? string.Empty).Trim();
+        if (name.Length > 0)
+        {
+            Preferences.Default.Set(LocalNameKeyPrefix + sourceKey, name);
+        }
+
+        if (headline.Length > 0)
+        {
+            Preferences.Default.Set(LocalHeadlineKeyPrefix + sourceKey, headline);
+        }
+    }
+
+    private static Label SectionTitle(string text)
+    {
+        var label = new Label
+        {
+            Text = text,
+            FontFamily = "TajawalExtraBold",
+            FontSize = 13.5,
+            VerticalOptions = LayoutOptions.Center,
+        };
+        label.SetDynamicResource(Label.TextColorProperty, "TextPrimary");
+        return label;
+    }
+
+    [MostaqlK.Core.ErrorOutcome(MostaqlK.Core.ErrorOutcome.Handled, Label = "OnboardingV4Page_NavigateHomeAsync")]
+    private static async Task NavigateHomeAsync()
+    {
+        try
+        {
+            await AppRoutes.NavigateAsync(AppRoutePath.From(PlainString.From("//HomePage")));
+        }
+        catch (Exception ex)
+        {
+            InteractionLogger.Fault(PlainString.From("OnboardingV4Page.NavigateHome"), ex);
         }
     }
 }

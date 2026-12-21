@@ -1,21 +1,28 @@
 using Microsoft.Maui.Controls;
 
-namespace MostaqlK.Features.Chrome;
+namespace MostaqlK.UI.Controls;
 
 /// <summary>
-/// FontAwesome 6 Free glyph rendered through the bundled <c>fa-solid-900</c>/<c>fa-regular-400</c>
-/// fonts — the same icon font the HTML mockups use, so glyph shapes match pixel-for-pixel instead
-/// of approximating them with raster assets. Codepoints come from the FA 6.5.2 CSS mapping.
+/// FontAwesome 6 Free glyph rendered through the bundled <c>fa-solid-900.ttf</c> (<c>FASolid</c>)
+/// and <c>fa-regular-400.ttf</c> (<c>FARegular</c>) fonts. Every codepoint and weight in
+/// <see cref="FaGlyphs"/> is verified against the bundled TTF <c>cmap</c> tables by
+/// <c>FaGlyphCmapGate</c>.
 /// </summary>
 public class FaIcon : Label
 {
     public static readonly BindableProperty IconProperty = BindableProperty.Create(
-        nameof(Icon), typeof(FaGlyph), typeof(FaIcon), FaGlyph.Xmark,
-        propertyChanged: (b, _, n) => ((FaIcon)b).ApplyGlyph());
+        nameof(Icon),
+        typeof(FaGlyph),
+        typeof(FaIcon),
+        FaGlyph.Xmark,
+        propertyChanged: static (b, _, _) => ((FaIcon)b).ApplyGlyph());
 
     public static readonly BindableProperty RegularProperty = BindableProperty.Create(
-        nameof(Regular), typeof(bool?), typeof(FaIcon), null,
-        propertyChanged: (b, _, _) => ((FaIcon)b).ApplyFont());
+        nameof(Regular),
+        typeof(bool?),
+        typeof(FaIcon),
+        null,
+        propertyChanged: static (b, _, _) => ((FaIcon)b).ApplyFont());
 
     public FaGlyph Icon
     {
@@ -23,7 +30,7 @@ public class FaIcon : Label
         set => SetValue(IconProperty, value);
     }
 
-    /// <summary>Override the glyph's default FA weight; null keeps the mockup's own style.</summary>
+    /// <summary>Override the glyph's default FA weight; null keeps the verified default weight.</summary>
     public bool? Regular
     {
         get => (bool?)GetValue(RegularProperty);
@@ -35,7 +42,7 @@ public class FaIcon : Label
         FontSize = 15;
         HorizontalTextAlignment = TextAlignment.Center;
         VerticalTextAlignment = TextAlignment.Center;
-        ApplyFont();
+        SetDynamicResource(TextColorProperty, "TextPrimary");
         ApplyGlyph();
     }
 
@@ -53,7 +60,11 @@ public class FaIcon : Label
     }
 }
 
-/// <summary>Icon names used by the mobile design mockups (design/surfaces/mobile).</summary>
+/// <summary>
+/// Verified FontAwesome 6 Free icon names supported by the bundled Solid and Regular TTF fonts.
+/// Unbundled FA Brands glyphs are intentionally omitted because no <c>fa-brands-400.ttf</c> is
+/// shipped in <c>Resources/Fonts</c>.
+/// </summary>
 public enum FaGlyph
 {
     House, ListCheck, Bars, Bell, Moon, Sun, User, CircleUser,
@@ -76,13 +87,13 @@ public enum FaGlyph
     BellSlash, MessageLines, NoteSticky, Comments, Hashtag, CircleHalfStroke,
     UpDownLeftRight, SortUp, SortDown, ArrowsSpin, RotateRight, RotateLeft,
     Wrench, Key, Lock, Unlock, CirclePlus, CircleMinus,
-    Github, Gitlab, Bitbucket, Linkedin, Twitter, XTwitter, Facebook,
-    Instagram, Youtube, Tiktok, Telegram, Whatsapp, Snapchat, Pinterest,
-    Reddit, Discord, Twitch, Android, Apple, AppStore, GooglePlay,
-    Microsoft, Windows, Linux, Ubuntu, Debian, Fedora, RaspberryPi,
 }
 
-/// <summary>FA 6.5.2 codepoint + default style for each <see cref="FaGlyph"/>.</summary>
+/// <summary>
+/// Verified FA 6 Free codepoint + default weight (<c>true</c> = <c>FARegular</c>,
+/// <c>false</c> = <c>FASolid</c>) for each <see cref="FaGlyph"/>.
+/// Parsed directly by <c>ParserTests/FaGlyphCmapGate.cs</c>.
+/// </summary>
 public static class FaGlyphs
 {
     /// <summary>Returns (unicode code point, isRegularWeight).</summary>
@@ -102,7 +113,7 @@ public static class FaGlyphs
         FaGlyph.ArrowLeft => (0xF060, false),
         FaGlyph.ArrowRight => (0xF061, false),
         FaGlyph.ArrowUpRightFromSquare => (0xF08E, false),
-        FaGlyph.ArrowUpFromBracket => (0xF690, false),
+        FaGlyph.ArrowUpFromBracket => (0xE09A, false),
         FaGlyph.Rotate => (0xF2F1, false),
         FaGlyph.RightFromBracket => (0xF2F5, false),
         FaGlyph.MagnifyingGlass => (0xF002, false),
@@ -140,19 +151,21 @@ public static class FaGlyphs
         FaGlyph.UserLock => (0xF502, false),
         FaGlyph.UserShield => (0xF505, false),
         FaGlyph.Gear => (0xF013, false),
-        FaGlyph.CircleInfo => (0xF05A, true),
+        FaGlyph.CircleInfo => (0xF05A, false),
         FaGlyph.Star => (0xF005, true),
         FaGlyph.StarHalfStroke => (0xF5C0, true),
         FaGlyph.Heart => (0xF004, true),
         FaGlyph.Bookmark => (0xF02E, true),
-        FaGlyph.BookmarkCheck => (0xF705, false),
+        // FA6 Free has no separate bookmark-check; solid bookmark distinguishes saved state.
+        FaGlyph.BookmarkCheck => (0xF02E, false),
         FaGlyph.Ellipsis => (0xF141, false),
         FaGlyph.EllipsisVertical => (0xF142, false),
         FaGlyph.GripLines => (0xF58D, false),
         FaGlyph.LayerGroup => (0xF5FD, false),
         FaGlyph.Globe => (0xF0AC, false),
         FaGlyph.Wifi => (0xF1EB, false),
-        FaGlyph.WifiSlash => (0xF6AB, false),
+        // FA6 Free has no wifi-slash; map to verified link-slash (0xF127) in fa-solid-900.ttf.
+        FaGlyph.WifiSlash => (0xF127, false),
         FaGlyph.TriangleExclamation => (0xF071, false),
         FaGlyph.Check => (0xF00C, false),
         FaGlyph.CheckDouble => (0xF560, false),
@@ -161,7 +174,7 @@ public static class FaGlyphs
         FaGlyph.Briefcase => (0xF0B1, false),
         FaGlyph.Bolt => (0xF0E7, false),
         FaGlyph.FloppyDisk => (0xF0C7, false),
-        FaGlyph.Pen => (0xF304, true),
+        FaGlyph.Pen => (0xF304, false),
         FaGlyph.Camera => (0xF030, false),
         FaGlyph.CircleQuestion => (0xF059, true),
         FaGlyph.ShieldHalved => (0xF3ED, false),
@@ -188,12 +201,13 @@ public static class FaGlyphs
         FaGlyph.Palette => (0xF53F, false),
         FaGlyph.MobileScreenButton => (0xF3CD, false),
         FaGlyph.Inbox => (0xF01C, false),
-        FaGlyph.Tray => (0xF2E4, false),
+        // FA6 Free has no separate tray glyph; map to verified inbox (0xF01C) in fa-solid-900.ttf.
+        FaGlyph.Tray => (0xF01C, false),
         FaGlyph.Spinner => (0xF110, false),
         FaGlyph.WandMagicSparkles => (0xE2CA, false),
         FaGlyph.Robot => (0xF544, false),
         FaGlyph.Lightbulb => (0xF0EB, false),
-        FaGlyph.CircleNotch => (0xF1CE, true),
+        FaGlyph.CircleNotch => (0xF1CE, false),
         FaGlyph.BellSlash => (0xF1F6, false),
         FaGlyph.FolderOpen => (0xF07C, false),
         FaGlyph.MessageLines => (0xF4AD, false),
@@ -213,34 +227,6 @@ public static class FaGlyphs
         FaGlyph.Unlock => (0xF09C, false),
         FaGlyph.CirclePlus => (0xF055, false),
         FaGlyph.CircleMinus => (0xF056, false),
-        FaGlyph.Github => (0xF09B, false),
-        FaGlyph.Gitlab => (0xF296, false),
-        FaGlyph.Bitbucket => (0xF171, false),
-        FaGlyph.Linkedin => (0xF08C, false),
-        FaGlyph.Twitter => (0xF099, false),
-        FaGlyph.XTwitter => (0xE61B, false),
-        FaGlyph.Facebook => (0xF09A, false),
-        FaGlyph.Instagram => (0xF16D, false),
-        FaGlyph.Youtube => (0xF167, false),
-        FaGlyph.Tiktok => (0xE07B, false),
-        FaGlyph.Telegram => (0xF2C6, false),
-        FaGlyph.Whatsapp => (0xF232, false),
-        FaGlyph.Snapchat => (0xF2AB, false),
-        FaGlyph.Pinterest => (0xF0D2, false),
-        FaGlyph.Reddit => (0xF1A1, false),
-        FaGlyph.Discord => (0xF392, false),
-        FaGlyph.Twitch => (0xF1E8, false),
-        FaGlyph.Android => (0xF17B, false),
-        FaGlyph.Apple => (0xF179, false),
-        FaGlyph.AppStore => (0xF36F, false),
-        FaGlyph.GooglePlay => (0xF3AB, false),
-        FaGlyph.Microsoft => (0xF3CA, false),
-        FaGlyph.Windows => (0xF17A, false),
-        FaGlyph.Linux => (0xF17C, false),
-        FaGlyph.Ubuntu => (0xF7DF, false),
-        FaGlyph.Debian => (0xE60B, false),
-        FaGlyph.Fedora => (0xF798, false),
-        FaGlyph.RaspberryPi => (0xF7BB, false),
         _ => (0xF111, false),
     };
 }

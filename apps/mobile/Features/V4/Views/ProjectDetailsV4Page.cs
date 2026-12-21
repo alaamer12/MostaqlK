@@ -1,334 +1,196 @@
+using System.ComponentModel;
+using System.Globalization;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Maui.ApplicationModel.DataTransfer;
 using Microsoft.Maui.Controls;
 using Microsoft.Maui.Controls.Shapes;
-using Microsoft.Maui.Graphics;
 using Microsoft.Maui.Layouts;
-using MostaqlK.Core.Formatting;
+using Microsoft.Maui.Networking;
 using MostaqlK.Core.Navigation;
 using MostaqlK.Core.Sources;
-using MostaqlK.Features.Chrome;
-using MostaqlK.Features.Design;
-using MostaqlK.Infrastructure.Database;
+using MostaqlK.Features.More.Views;
+using MostaqlK.Features.Projects.ViewModels;
 using MostaqlK.Models;
-using MostaqlK.Services;
 using MostaqlK.Services.Diagnostics;
 using MostaqlK.Types.Brands;
 using MostaqlK.Types.Primitives;
+using MostaqlK.UI.Chrome;
+using MostaqlK.UI.Controls;
+using MostaqlK.UI.Design;
+using MostaqlK.UI.DesignSystem;
+using MostaqlK.UI.DesignSystem.BrandTokens;
 using MostaqlK.UI.DesignSystem.Tokens;
+using MostaqlK.UI.Feedback;
+using MostaqlK.UI.PlatformComponents;
+using MostaqlK.UI.PlatformComponents.SourceRail;
 using Shell = Microsoft.Maui.Controls.Shell;
 
 namespace MostaqlK.Features.V4Screens;
 
 /// <summary>
-/// <c>project-details.html</c> parity: <c>.pd-bar</c> back header with platform name + share/save
-/// actions, hero (source tile · score · title · client line · status chip), the horizontal facts
-/// strip, flowing content (fail banner, clamped desc + «عرض المزيد», skill chips, executor/client
-/// person cards, requirements list), and the sticky CTA bar. Fixture projects render the mockup's
-/// verbatim <c>DETAILS</c> records; anything else falls back to repository fields.
+/// Real project details page backed by <see cref="ProjectDetailsViewModel"/> with zero hardcoded
+/// mock records and zero fabricated scores. Uses <see cref="MobileBackBar"/>, dynamic theme/brand
+/// resources, verified <see cref="FaGlyph.ArrowUpFromBracket"/> share action, <see cref="SavedStore"/>
+/// bookmarks, <see cref="IToastService"/> feedback, and <see cref="AppActionButton"/> primary CTA.
 /// </summary>
-[QueryProperty(nameof(ProjectDetailsV4Page.SourceIdText), "sourceId")]
-[QueryProperty(nameof(ProjectDetailsV4Page.ProjectIdText), "projectId")]
+[QueryProperty(nameof(SourceIdParam), "sourceId")]
+[QueryProperty(nameof(ProjectIdParam), "projectId")]
 public sealed class ProjectDetailsV4Page : ContentPage
 {
-    /// <summary>Mockup platform tiles — literal colors from project-details.html PLATFORMS.</summary>
-    private sealed record PlatformMeta(string Name, string Tile, string Color, string On);
+    private readonly ProjectDetailsViewModel _viewModel;
+    private readonly SourceRegistry _registry;
+    private readonly IToastService? _toast;
+    private readonly IHapticService? _haptics;
+    private readonly IConnectivity _connectivity;
 
-    private static readonly PlatformMeta MostaqlMeta = new("مستقل", "م", "#2386C8", "#FFFFFF");
-    private static readonly PlatformMeta NafezlyMeta = new("نفذلي", "ن", "#FFA200", "#3A2A00");
-
-    /// <summary>One .pd-fact: label, value, positive flag (budget also renders dir="ltr").</summary>
-    private sealed record Fact(string Label, string Value, bool Positive);
-
-    private sealed record PersonCardData(string Name, string Meta, (string Value, string Caption)[] Stats, bool Verified);
-
-    /// <summary>The mockup's DETAILS record, verbatim.</summary>
-    private sealed record DetailData(
-        string Title,
-        string Budget,
-        Fact[] Facts,
-        string Desc,
-        string[] Skills,
-        PersonCardData? Executor,
-        PersonCardData Client,
-        string[]? Reqs,
-        string CtaLabel,
-        bool Failed,
-        bool Closed,
-        int? Score);
-
-    /// <summary>DETAILS + SCORES keyed by (source slug, seeded site project id).</summary>
-    private static readonly IReadOnlyDictionary<(string Source, long Id), DetailData> Fixtures = new Dictionary<(string, long), DetailData>
-    {
-        [("mostaql", 1400144)] = new(
-            Title: "تصميم موقع تعليمي تفاعلي",
-            Budget: "2,500 – 5,500 $",
-            Facts:
-            [
-                new("الميزانية", "2,500 – 5,500 $", true), new("مدة التنفيذ", "10 – 14 يوم", false),
-                new("النوع", "تصميم + تطوير", false), new("العروض", "7", false), new("نُشر", "منذ 3 د", false),
-            ],
-            Desc: "موقع دورات أونلاين متكامل مع لوحة تحكم للمدرب، تتبع تقدم الطلاب، اختبارات تفاعلية، وشهادات إتمام تلقائية. التصميم يجب أن يكون عربيًا RTL بالكامل مع دعم المحتوى المرئي.",
-            Skills: ["تصميم واجهات", "تجربة مستخدم", "React", "Laravel"],
-            Executor: null,
-            Client: new PersonCardData("أحمد العتيبي", "السعودية · على مستقل منذ 2022", [("12", "مشروع"), ("4.7", "تقييم"), ("85٪", "تم التشغيل")], false),
-            Reqs: ["خبرة سابقة في منصات تعليمية", "التزام نهائي 100٪", "تسليم ملفات المصدر"],
-            CtaLabel: "تقديم عرض",
-            Failed: false, Closed: false, Score: 74),
-        [("mostaql", 1400111)] = new(
-            Title: "تطبيق جوال لإدارة المخازن ونقاط البيع",
-            Budget: "8,000 – 12,000 $",
-            Facts:
-            [
-                new("الميزانية", "8,000 – 12,000 $", false), new("مدة التنفيذ", "30 – 45 يوم", false),
-                new("النوع", "تطبيق Flutter", false), new("العروض", "3", false), new("نُشر", "منذ 18 د", false),
-            ],
-            Desc: "تطبيق Flutter لإدارة المخازن ونقاط البيع مع مزامنة offline-first وربط بنظام المحاسبة الحالي، تقارير مبيعات يومية، ودعم أكثر من فرع.",
-            Skills: ["Flutter", "Firebase", "SQL", "تقارير"],
-            Executor: null,
-            Client: new PersonCardData("خالد م", "الإمارات · على مستقل منذ 2020", [("8", "مشاريع"), ("4.5", "تقييم"), ("92٪", "تم التشغيل")], false),
-            Reqs: ["محفظة تطبيقات منشورة", "خبرة POS أو ERP", "صيانة 3 أشهر"],
-            CtaLabel: "تقديم عرض",
-            Failed: false, Closed: false, Score: 41),
-        [("mostaql", 1400158)] = new(
-            Title: "ترجمة 12 مقالًا طبيًا من الإنجليزية للعربية",
-            Budget: "300 – 450 $",
-            Facts:
-            [
-                new("الميزانية", "300 – 450 $", true), new("مدة التنفيذ", "5 أيام", false),
-                new("النوع", "ترجمة متخصصة", false), new("العروض", "14", false), new("نُشر", "منذ 40 د", false),
-            ],
-            Desc: "ترجمة مقالات طبية مراجعة من الإنجليزية إلى العربية الفصحى مع الالتزام بالمصطلحات الطبية المعتمدة، وتسليمها بصيغة Word منسقة.",
-            Skills: ["ترجمة طبية", "تحرير لغوي"],
-            Executor: null,
-            Client: new PersonCardData("رنا", "السعودية · عميل موثّق", [("5", "مشاريع"), ("4.9", "تقييم"), ("100٪", "تم التشغيل")], false),
-            Reqs: ["إلمام بالمصطلحات الطبية", "مراجعة ذاتية قبل التسليم"],
-            CtaLabel: "تقديم عرض",
-            Failed: false, Closed: false, Score: 88),
-        [("mostaql", 1400139)] = new(
-            Title: "تدقيق حساب متجر إلكتروني (زد · سلة)",
-            Budget: "ملخص أولي",
-            Facts:
-            [
-                new("الميزانية", "ملخص أولي", false), new("مدة التنفيذ", "—", false),
-                new("النوع", "محاسبة", false), new("العروض", "—", false), new("نُشر", "منذ 3 س", false),
-            ],
-            Desc: "ملخص أولي فقط — تفاصيل المشروع لم تُثرَ بعد.",
-            Skills: [],
-            Executor: null,
-            Client: new PersonCardData("سلطان", "السعودية", [("—", "مشاريع"), ("—", "تقييم"), ("—", "تشغيل")], false),
-            Reqs: null,
-            CtaLabel: "تقديم عرض",
-            Failed: true, Closed: false, Score: 69),
-        [("nafezly", 1400132)] = new(
-            Title: "أتمتة تحسين السير الذاتية لمرشحين التوظيف",
-            Budget: "10 – 25 $",
-            Facts:
-            [
-                new("الميزانية", "10 – 25 $", true), new("مدة التسليم", "5 أيام", false),
-                new("العروض", "4", false), new("الحالة", "مفتوح", true), new("نُشر", "منذ ساعة", false),
-            ],
-            Desc: "أحتاج إلى مسوّق إلكتروني أو جهة تسويق متخصصة لزيادة مبيعات مشروعي «لبسك علينا». يرجى توضيح خطة التسويق والقنوات والمؤشرات الأسبوعية.",
-            Skills: ["Python", "أتمتة", "Excel"],
-            Executor: new PersonCardData("محمد. أ", "منفّذ معتمد · على نفذلي منذ 2021", [("4.9", "التقييم (127)"), ("210", "مشروع ناجح")], true),
-            Client: new PersonCardData("دوحة", "مصر · على نفذلي منذ 2023", [("7", "مشاريع"), ("61٪", "تم تشغيلها"), ("4.6", "تقييم")], true),
-            Reqs: null,
-            CtaLabel: "تقديم عرض",
-            Failed: false, Closed: false, Score: 62),
-        [("nafezly", 1400151)] = new(
-            Title: "ربط API لبوابة دفع مع متجر Laravel",
-            Budget: "150 – 300 $",
-            Facts:
-            [
-                new("الميزانية", "150 – 300 $", false), new("مدة التسليم", "7 أيام", false),
-                new("العروض", "9", false), new("الحالة", "مفتوح", true), new("نُشر", "منذ ساعتين", false),
-            ],
-            Desc: "ربط بوابة دفع محلية (فودافون كاش / انستاباي) مع متجر Laravel قائم مع Webhooks للتأكيدات و idempotency للمدفوعات.",
-            Skills: ["Laravel", "PHP", "Webhooks", "بوابات دفع"],
-            Executor: new PersonCardData("سارة.خ", "منفّذة معتمدة · على نفذلي منذ 2019", [("4.8", "التقييم (94)"), ("160", "مشروع ناجح")], true),
-            Client: new PersonCardData("كريم", "مصر · على نفذلي منذ 2021", [("11", "مشاريع"), ("73٪", "تم تشغيلها"), ("4.4", "تقييم")], true),
-            Reqs: null,
-            CtaLabel: "تقديم عرض",
-            Failed: false, Closed: false, Score: 81),
-        [("nafezly", 1400117)] = new(
-            Title: "تحليل بيانات حملات التسويق وبناء داشبورد",
-            Budget: "ملخص أولي",
-            Facts:
-            [
-                new("الميزانية", "ملخص أولي", false), new("مدة التسليم", "—", false),
-                new("العروض", "—", false), new("الحالة", "—", false), new("نُشر", "منذ 4 س", false),
-            ],
-            Desc: "ملخص أولي فقط — تفاصيل المشروع لم تُثرَ بعد.",
-            Skills: [],
-            Executor: null,
-            Client: new PersonCardData("نور", "مصر", [("—", "مشاريع"), ("—", "تقييم"), ("—", "تشغيل")], false),
-            Reqs: null,
-            CtaLabel: "تقديم عرض",
-            Failed: true, Closed: false, Score: 47),
-    };
-
-    private readonly IProjectRepository _projects;
-    private readonly ScrollView _scroller = new();
-    private readonly Label _barLabel;
-    private readonly Label _ctaLabel;
-    private readonly Border _saveTop;
-    private readonly Border _saveCta;
-    private readonly Border _ctaButton;
-    private readonly Grid _root;
-    private readonly Border _toast;
-    private readonly Label _toastLabel;
+    private readonly MobileBackBar _backBar;
+    private readonly FaIcon _topBookmarkIcon;
+    private readonly FaIcon _ctaBookmarkIcon;
+    private readonly Border _ctaBookmarkButton;
+    private readonly AppActionButton _openButton;
     private readonly Grid _ctaBar;
-    private DetailData? _detail;
-    private Label? _descLabel;
-    private Label? _moreLabel;
-    private bool _descExpanded;
-    private bool _saved;
+    private readonly ScrollView _scroller;
+    private readonly VerticalStackLayout _bodyStack;
+    private readonly View _loadingView;
+    private readonly Grid _errorHost;
+    private readonly Border _offlineBanner;
 
-    /// <summary>Registered route for a project — shared by feed/home row taps and startup nav.</summary>
+    private SourceProjectId? _loadedIdentity;
+    private SourceProjectId? _currentIdentity;
+    private Label? _descLabel;
+    private Label? _descToggleLabel;
+    private bool _isSubscribed;
+    private bool _isOffline;
+
+    /// <summary>Registered route for a project — shared by feed/home row taps and startup navigation.</summary>
     public static AppRoutePath RouteFor(SourceId source, SiteProjectId projectId) =>
         AppRoutePath.From(PlainString.From(
             $"ProjectDetailsV4Page?sourceId={Uri.EscapeDataString(source.ToString())}&projectId={projectId.Primitive.Value}"));
 
-    public string SourceIdText { get; set; } = string.Empty;
+    public string SourceIdParam { get; set; } = string.Empty;
 
-    public string ProjectIdText { get; set; } = string.Empty;
+    public string ProjectIdParam { get; set; } = string.Empty;
 
     public ProjectDetailsV4Page()
     {
         var services = IPlatformApplication.Current!.Services;
-        _projects = services.GetRequiredService<IProjectRepository>();
+        _viewModel = services.GetRequiredService<ProjectDetailsViewModel>();
+        _registry = services.GetRequiredService<SourceRegistry>();
+        _toast = services.GetService<IToastService>();
+        _haptics = services.GetService<IHapticService>();
+        _connectivity = services.GetService<IConnectivity>() ?? Connectivity.Current;
 
         Title = string.Empty;
-        BackgroundColor = V4.BgApp;
         FlowDirection = FlowDirection.RightToLeft;
         Shell.SetNavBarIsVisible(this, false);
-#if ANDROID
-        ParityChrome.Apply(this);
-#endif
+        SetDynamicResource(BackgroundColorProperty, "SurfacePage");
 
-        (_root, _barLabel, _saveTop, _saveCta, _ctaButton, _ctaLabel, _ctaBar, _toast, _toastLabel) = BuildShell();
-        Content = _root;
-    }
-
-    // Query properties land after construction but before navigation completes — the fixture
-    // lookup must read them here, not in the ctor.
-    private bool _loaded;
-
-    protected override void OnNavigatedTo(NavigatedToEventArgs args)
-    {
-        base.OnNavigatedTo(args);
-        if (_loaded)
+        // --- Header bar (MobileBackBar + Share + Bookmark) ---
+        var shareIcon = new FaIcon
         {
-            return;
-        }
-        _loaded = true;
-        _ = LoadAsync();
-    }
+            Icon = FaGlyph.ArrowUpFromBracket,
+            FontSize = 15,
+            HorizontalOptions = LayoutOptions.Center,
+            VerticalOptions = LayoutOptions.Center,
+        };
+        shareIcon.SetDynamicResource(Label.TextColorProperty, "TextPrimary");
 
-    private (Grid Root, Label BarLabel, Border SaveTop, Border SaveCta, Border CtaButton, Label CtaLabel, Grid CtaBar, Border Toast, Label ToastLabel) BuildShell()
-    {
-        var root = new Grid
+        var shareButton = BuildIconAction(shareIcon, "مشاركة المشروع", () => _ = ShareProjectAsync());
+
+        _topBookmarkIcon = new FaIcon
+        {
+            Icon = FaGlyph.Bookmark,
+            Regular = true,
+            FontSize = 15,
+            HorizontalOptions = LayoutOptions.Center,
+            VerticalOptions = LayoutOptions.Center,
+        };
+        _topBookmarkIcon.SetDynamicResource(Label.TextColorProperty, "TextPrimary");
+
+        var topBookmarkButton = BuildIconAction(_topBookmarkIcon, "حفظ المشروع", ToggleBookmark);
+
+        _backBar = new MobileBackBar
+        {
+            Title = "تفاصيل المشروع",
+            Trailing = new HorizontalStackLayout
+            {
+                Spacing = 2,
+                VerticalOptions = LayoutOptions.Center,
+                Children = { shareButton, topBookmarkButton },
+            },
+        };
+
+        // --- Scrollable body ---
+        _bodyStack = new VerticalStackLayout
+        {
+            Spacing = 16,
+            Padding = new Thickness(16, 16, 16, 24),
+        };
+        _scroller = new ScrollView
+        {
+            Content = _bodyStack,
+            IsVisible = false,
+        };
+
+        _offlineBanner = BuildOfflineBanner();
+        _loadingView = BuildLoadingSkeleton();
+        _errorHost = new Grid { IsVisible = false };
+
+        var contentHost = new Grid
         {
             RowDefinitions =
             {
                 new RowDefinition(GridLength.Auto),
                 new RowDefinition(GridLength.Star),
             },
+            Children = { _offlineBanner, _scroller, _loadingView, _errorHost },
         };
+        Grid.SetRow(_offlineBanner, 0);
+        Grid.SetRow(_scroller, 1);
+        Grid.SetRow(_loadingView, 1);
+        Grid.SetRow(_errorHost, 1);
 
-        // ---------- .pd-bar ----------
-        var back = new Border
+        // --- Sticky bottom CTA bar ---
+        _ctaBookmarkIcon = new FaIcon
         {
-            WidthRequest = 36,
-            HeightRequest = 36,
-            StrokeThickness = 0,
-            BackgroundColor = Colors.Transparent,
-            StrokeShape = new RoundRectangle { CornerRadius = 10 },
-            Content = new FaIcon { Icon = FaGlyph.ArrowRight, FontSize = 15, TextColor = V4.Ink1 },
-        };
-        var backTap = new TapGestureRecognizer();
-        backTap.Tapped += async (_, _) => await GoBackAsync();
-        back.GestureRecognizers.Add(backTap);
-
-        var barLabel = new Label
-        {
-            Text = "المشروع",
-            FontFamily = V4.FontExtraBold,
-            FontSize = 13,
-            TextColor = V4.Ink2,
-            VerticalOptions = LayoutOptions.Center,
-        };
-        var saveTop = V4Kit.IconButton(FaGlyph.Bookmark, regular: true, size: 15);
-        WireSave(saveTop);
-        var share = V4Kit.IconButton(FaGlyph.ArrowUpFromBracket, regular: false, size: 15);
-        var shareTap = new TapGestureRecognizer();
-        shareTap.Tapped += (_, _) => ShowToast("تم نسخ رابط المشروع — وضع النموذج الأولي");
-        share.GestureRecognizers.Add(shareTap);
-        var actions = new HorizontalStackLayout { Spacing = 2, VerticalOptions = LayoutOptions.Center };
-        actions.Children.Add(share);
-        actions.Children.Add(saveTop);
-
-        var bar = new Grid
-        {
-            BackgroundColor = V4.Surface,
-            Padding = new Thickness(10, 8),
-            ColumnSpacing = 4,
-            ColumnDefinitions =
-            {
-                new ColumnDefinition(GridLength.Auto),
-                new ColumnDefinition(GridLength.Auto),
-                new ColumnDefinition(GridLength.Star),
-                new ColumnDefinition(GridLength.Auto),
-            },
-            Children = { back, barLabel, actions },
-        };
-        Microsoft.Maui.Controls.Grid.SetColumn(barLabel, 1);
-        Microsoft.Maui.Controls.Grid.SetColumn(actions, 3);
-        var barLine = new BoxView { HeightRequest = 1, Color = V4.Line, VerticalOptions = LayoutOptions.End };
-        Microsoft.Maui.Controls.Grid.SetColumnSpan(barLine, 4);
-        bar.Children.Add(barLine);
-
-        // ---------- .pd-cta (overlay at body bottom, like position:absolute) ----------
-        var saveCta = new Border
-        {
-            WidthRequest = 46,
-            HeightRequest = 46,
-            Stroke = V4.Line,
-            StrokeThickness = 1,
-            StrokeShape = new RoundRectangle { CornerRadius = 14 },
-            BackgroundColor = V4.Surface,
-            Content = new FaIcon { Icon = FaGlyph.Bookmark, Regular = true, FontSize = 15, TextColor = V4.Ink2 },
-        };
-        WireSave(saveCta);
-        var ctaInner = new HorizontalStackLayout
-        {
-            Spacing = 7,
+            Icon = FaGlyph.Bookmark,
+            Regular = true,
+            FontSize = 16,
             HorizontalOptions = LayoutOptions.Center,
             VerticalOptions = LayoutOptions.Center,
         };
-        ctaInner.Children.Add(new FaIcon { Icon = FaGlyph.PaperPlane, FontSize = 12, TextColor = V4.BrandOn });
-        var ctaLabel = new Label
-        {
-            Text = "تقديم عرض",
-            FontFamily = V4.FontExtraBold,
-            FontSize = 14,
-            TextColor = V4.BrandOn,
-        };
-        ctaInner.Children.Add(ctaLabel);
-        var ctaButton = new Border
-        {
-            StrokeThickness = 0,
-            StrokeShape = new RoundRectangle { CornerRadius = 14 },
-            BackgroundColor = V4.Brand,
-            Padding = new Thickness(18, 13),
-            Content = ctaInner,
-        };
-        var ctaTap = new TapGestureRecognizer();
-        ctaTap.Tapped += (_, _) => ShowToast("وضع النموذج الأولي — لا إرسال فعلي");
-        ctaButton.GestureRecognizers.Add(ctaTap);
+        _ctaBookmarkIcon.SetDynamicResource(Label.TextColorProperty, "TextPrimary");
 
-        var cta = new Grid
+        _ctaBookmarkButton = new Border
         {
-            BackgroundColor = V4.Soft(V4.Surface, 0.92),
+            WidthRequest = 48,
+            HeightRequest = 48,
+            MinimumWidthRequest = 48,
+            MinimumHeightRequest = 48,
+            StrokeThickness = 1,
+            StrokeShape = new RoundRectangle { CornerRadius = 14 },
+            VerticalOptions = LayoutOptions.Center,
+            Content = _ctaBookmarkIcon,
+        };
+        _ctaBookmarkButton.SetDynamicResource(VisualElement.BackgroundColorProperty, "SurfaceElevated");
+        _ctaBookmarkButton.SetDynamicResource(Border.StrokeProperty, "HairlineBrush");
+        _ctaBookmarkButton.Behaviors.Add(new PressableEffect());
+        var ctaSaveTap = new TapGestureRecognizer();
+        ctaSaveTap.Tapped += (_, _) => ToggleBookmark();
+        _ctaBookmarkButton.GestureRecognizers.Add(ctaSaveTap);
+        SemanticProperties.SetDescription(_ctaBookmarkButton, "حفظ المشروع");
+
+        _openButton = new AppActionButton
+        {
+            Text = "فتح المشروع",
+            Variant = AppButtonVariant.Primary,
+            MinimumHeightRequest = 48,
+            HorizontalOptions = LayoutOptions.Fill,
+        };
+        _openButton.Clicked += (_, _) => _ = OpenOnSourceAsync();
+
+        var ctaContent = new Grid
+        {
             Padding = new Thickness(16, 10),
             ColumnSpacing = 10,
             ColumnDefinitions =
@@ -336,212 +198,347 @@ public sealed class ProjectDetailsV4Page : ContentPage
                 new ColumnDefinition(GridLength.Auto),
                 new ColumnDefinition(GridLength.Star),
             },
-            Children = { saveCta, ctaButton },
+            Children = { _ctaBookmarkButton, _openButton },
         };
-        Microsoft.Maui.Controls.Grid.SetColumn(ctaButton, 1);
-        var ctaLine = new BoxView { HeightRequest = 1, Color = V4.Line, VerticalOptions = LayoutOptions.Start };
-        Microsoft.Maui.Controls.Grid.SetColumnSpan(ctaLine, 2);
-        cta.Children.Add(ctaLine);
-        cta.VerticalOptions = LayoutOptions.End;
+        Grid.SetColumn(_ctaBookmarkButton, 0);
+        Grid.SetColumn(_openButton, 1);
 
-        var bodyCell = new Grid { Children = { _scroller, cta } };
-        Microsoft.Maui.Controls.Grid.SetRow(bodyCell, 1);
-        root.Children.Add(bar);
-        root.Children.Add(bodyCell);
+        var ctaLine = new BoxView { HeightRequest = 1 };
+        ctaLine.SetDynamicResource(BoxView.ColorProperty, "Hairline");
 
-        // ---------- .toast (bottom-center pill, hidden until fired) ----------
-        var toastLabel = new Label
+        _ctaBar = new Grid
         {
-            Text = string.Empty,
-            FontFamily = V4.FontBold,
-            FontSize = 12.5,
-            TextColor = Colors.White,
-        };
-        var toast = new Border
-        {
-            BackgroundColor = V4.IsDark ? Color.FromArgb("#334155") : Color.FromArgb("#1E293B"),
-            StrokeThickness = 0,
-            StrokeShape = new RoundRectangle { CornerRadius = 999 },
-            Padding = new Thickness(16, 9),
-            Opacity = 0,
-            InputTransparent = true,
-            Content = toastLabel,
-            HorizontalOptions = LayoutOptions.Center,
-            VerticalOptions = LayoutOptions.End,
-            Margin = new Thickness(0, 0, 0, 110),
-        };
-        root.Children.Add(toast);
-        Microsoft.Maui.Controls.Grid.SetRowSpan(toast, 2);
-
-        return (root, barLabel, saveTop, saveCta, ctaButton, ctaLabel, cta, toast, toastLabel);
-    }
-
-    private void WireSave(Border button)
-    {
-        var tap = new TapGestureRecognizer();
-        tap.Tapped += (_, _) => ToggleSave();
-        button.GestureRecognizers.Add(tap);
-    }
-
-    private void ToggleSave()
-    {
-        _saved = !_saved;
-        SyncSaveButtons();
-        ShowToast(_saved ? "حُفظ المشروع" : "أُزيل من المحفوظات");
-    }
-
-    private void SyncSaveButtons()
-    {
-        // saved → solid bookmark in brand-ink; unsaved → regular bookmark in ink-3.
-        foreach (var b in new[] { _saveTop, _saveCta })
-        {
-            var icon = b.Content as FaIcon;
-            if (icon is not null)
+            RowDefinitions =
             {
-                icon.Regular = !_saved;
-                icon.TextColor = _saved ? V4.BrandInk : (b == _saveCta ? V4.Ink2 : V4.Ink3);
-            }
-            if (b == _saveCta)
+                new RowDefinition(GridLength.Auto),
+                new RowDefinition(GridLength.Auto),
+            },
+            Children = { ctaLine, ctaContent },
+        };
+        Grid.SetRow(ctaLine, 0);
+        Grid.SetRow(ctaContent, 1);
+        _ctaBar.SetDynamicResource(VisualElement.BackgroundColorProperty, "SurfaceCard");
+
+        var root = new Grid
+        {
+            RowDefinitions =
             {
-                b.Stroke = _saved ? V4.Soft(V4.Brand, 0.40) : V4.Line;
+                new RowDefinition(GridLength.Auto),
+                new RowDefinition(GridLength.Star),
+                new RowDefinition(GridLength.Auto),
+            },
+            Children = { _backBar, contentHost, _ctaBar },
+        };
+        Grid.SetRow(_backBar, 0);
+        Grid.SetRow(contentHost, 1);
+        Grid.SetRow(_ctaBar, 2);
+
+        Content = root;
+    }
+
+    protected override void OnAppearing()
+    {
+        base.OnAppearing();
+        Subscribe();
+        UpdateConnectivityState();
+        SyncBookmarkButtons();
+        SyncOfflineBanner();
+    }
+
+    protected override void OnDisappearing()
+    {
+        Unsubscribe();
+        base.OnDisappearing();
+    }
+
+    protected override void OnNavigatedTo(NavigatedToEventArgs args)
+    {
+        base.OnNavigatedTo(args);
+        if (!TryParseRouteIdentity(out var identity))
+        {
+            _currentIdentity = null;
+            _loadedIdentity = null;
+            _viewModel.SetError(PlainString.From("معرّف المشروع غير صالح أو مفقود."));
+            SyncStateViews();
+            return;
+        }
+
+        _currentIdentity = identity;
+        SyncBookmarkButtons();
+        if (_loadedIdentity == identity && _viewModel.Details is not null)
+        {
+            SyncStateViews();
+            return;
+        }
+
+        _loadedIdentity = identity;
+        _ = LoadIdentityAsync(identity);
+    }
+
+    private void Subscribe()
+    {
+        if (_isSubscribed)
+        {
+            return;
+        }
+
+        _isSubscribed = true;
+        _viewModel.PropertyChanged -= OnViewModelPropertyChanged;
+        _viewModel.PropertyChanged += OnViewModelPropertyChanged;
+        BrandPalette.PaletteChanged -= OnPaletteOrThemeChanged;
+        BrandPalette.PaletteChanged += OnPaletteOrThemeChanged;
+        ThemeTokens.TokensChanged -= OnPaletteOrThemeChanged;
+        ThemeTokens.TokensChanged += OnPaletteOrThemeChanged;
+        _connectivity.ConnectivityChanged -= OnConnectivityChanged;
+        _connectivity.ConnectivityChanged += OnConnectivityChanged;
+    }
+
+    private void Unsubscribe()
+    {
+        if (!_isSubscribed)
+        {
+            return;
+        }
+
+        _isSubscribed = false;
+        _viewModel.PropertyChanged -= OnViewModelPropertyChanged;
+        BrandPalette.PaletteChanged -= OnPaletteOrThemeChanged;
+        ThemeTokens.TokensChanged -= OnPaletteOrThemeChanged;
+        _connectivity.ConnectivityChanged -= OnConnectivityChanged;
+    }
+
+    private bool TryParseRouteIdentity(out SourceProjectId identity)
+    {
+        identity = default;
+        var source = SourceId.LegacyDefaultSource;
+        if (!string.IsNullOrWhiteSpace(SourceIdParam))
+        {
+            var decoded = Uri.UnescapeDataString(SourceIdParam.Trim());
+            if (!SourceId.TryFrom(PlainString.From(decoded), out source))
+            {
+                return false;
             }
         }
+
+        if (!long.TryParse(ProjectIdParam?.Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out var rawId)
+            || rawId <= 0
+            || !SiteProjectId.TryFrom(PlainLong.From(rawId), out var projectId))
+        {
+            return false;
+        }
+
+        identity = new SourceProjectId(source, projectId);
+        return true;
     }
 
-    private async void ShowToast(string message)
+    [MostaqlK.Core.ErrorOutcome(MostaqlK.Core.ErrorOutcome.Handled, Label = "ProjectDetailsV4Page_LoadIdentityAsync")]
+    private async Task LoadIdentityAsync(SourceProjectId identity)
     {
-        _toastLabel.Text = message;
-        _toast.Opacity = 1;
         try
         {
-            await _toast.FadeTo(1, 120);
-            await Task.Delay(2000);
-            await _toast.FadeTo(0, 220);
-        }
-        catch (Exception ex)
-        {
-            InteractionLogger.Fault(PlainString.From("ProjectDetailsV4Page.Toast"), ex);
-        }
-    }
-
-    private async Task LoadAsync()
-    {
-        DetailData? detail = null;
-        var platform = MostaqlMeta;
-        try
-        {
-            var isNafezly = SourceIdText.Equals("nafezly", StringComparison.OrdinalIgnoreCase);
-            platform = isNafezly ? NafezlyMeta : MostaqlMeta;
-            var sourceText = isNafezly ? "nafezly" : "mostaql";
-            if (SourceId.TryFrom(PlainString.From(sourceText), out var source)
-                && long.TryParse(ProjectIdText, out var rawId)
-                && SiteProjectId.TryFrom(PlainLong.From(rawId), out var projectId))
-            {
-                var key = (sourceText, rawId);
-                if (Fixtures.TryGetValue(key, out var fixture))
-                {
-                    detail = fixture;
-                }
-                else
-                {
-                    var result = await _projects.GetRecentAsync(source, PositiveInt.From(PlainInt.From(100)));
-                    if (result.IsOk.Value)
-                    {
-                        var match = result.Value.FirstOrDefault(p => p.ProjectId == projectId);
-                        if (match is not null)
-                        {
-                            detail = FromSummary(match, platform);
-                        }
-                    }
-                }
-            }
+            SyncStateViews();
+            await _viewModel.LoadAsync(identity);
         }
         catch (Exception ex)
         {
             InteractionLogger.Fault(PlainString.From("ProjectDetailsV4Page.Load"), ex);
+            _viewModel.SetError(PlainString.From("تعذر تحميل تفاصيل المشروع."));
         }
-
-        _detail = detail;
-        Render(platform);
+        finally
+        {
+            MainThread.BeginInvokeOnMainThread(SyncStateViews);
+        }
     }
 
-    private void Render(PlatformMeta platform)
+    private void OnViewModelPropertyChanged(object? sender, PropertyChangedEventArgs e)
     {
-        _barLabel.Text = platform.Name;
-
-        if (_detail is null || MobileStartupNavigation.ParityState == "not-found")
+        MainThread.BeginInvokeOnMainThread(() =>
         {
-            RenderNotFound();
+            if (e.PropertyName == nameof(ProjectDetailsViewModel.IsDescriptionExpanded))
+            {
+                SyncDescriptionClamp();
+                return;
+            }
+
+            if (e.PropertyName is nameof(ProjectDetailsViewModel.Details)
+                or nameof(ProjectDetailsViewModel.IsLoading)
+                or nameof(ProjectDetailsViewModel.HasError)
+                or nameof(ProjectDetailsViewModel.ShowDetails)
+                or nameof(ProjectDetailsViewModel.HasSkills)
+                or nameof(ProjectDetailsViewModel.HasAttachments)
+                or nameof(ProjectDetailsViewModel.HasBidders)
+                or nameof(ProjectDetailsViewModel.DecisionFacts)
+                or nameof(ProjectDetailsViewModel.SchemaSections)
+                or nameof(ProjectDetailsViewModel.OwnerStats))
+            {
+                SyncStateViews();
+            }
+        });
+    }
+
+    private void OnPaletteOrThemeChanged()
+    {
+        MainThread.BeginInvokeOnMainThread(SyncBookmarkButtons);
+    }
+
+    private void OnConnectivityChanged(object? sender, ConnectivityChangedEventArgs e)
+    {
+        MainThread.BeginInvokeOnMainThread(() =>
+        {
+            UpdateConnectivityState();
+            SyncOfflineBanner();
+            if (_viewModel.HasError && _viewModel.Details is null)
+            {
+                SyncStateViews();
+            }
+        });
+    }
+
+    private void UpdateConnectivityState() =>
+        _isOffline = _connectivity.NetworkAccess is NetworkAccess.None or NetworkAccess.Unknown;
+
+    private void SyncOfflineBanner() =>
+        _offlineBanner.IsVisible = _isOffline && _viewModel.Details is not null;
+
+    private void SyncStateViews()
+    {
+        if (!string.IsNullOrWhiteSpace(_viewModel.SourceNameAr))
+        {
+            _backBar.Title = _viewModel.SourceNameAr;
+        }
+
+        _openButton.Text = string.IsNullOrWhiteSpace(_viewModel.SourceNameAr)
+            ? "فتح المشروع"
+            : _viewModel.OpenOnSourceLabel;
+
+        var showLoading = _viewModel.IsLoading && _viewModel.Details is null;
+        var showError = _viewModel.HasError && _viewModel.Details is null;
+        var showDetails = _viewModel.Details is not null && !showLoading;
+
+        _loadingView.IsVisible = showLoading;
+        _errorHost.IsVisible = showError;
+        _scroller.IsVisible = showDetails;
+        _ctaBar.IsVisible = showDetails;
+        SyncOfflineBanner();
+
+        if (showError)
+        {
+            _errorHost.Children.Clear();
+            _errorHost.Children.Add(_isOffline
+                ? V4States.Offline(onRetry: RetryLoad)
+                : V4States.Error(
+                    "تعذر تحميل المشروع",
+                    string.IsNullOrWhiteSpace(_viewModel.ErrorMessage)
+                        ? "لم يتم العثور على تفاصيل هذا المشروع."
+                        : _viewModel.ErrorMessage,
+                    "إعادة المحاولة",
+                    RetryLoad));
             return;
         }
 
-        var d = _detail;
-        // .pd-body has no top padding (.pd-hero supplies 18px); bottom reserves the .pd-cta overlay.
-        // Sections carry their own mockup padding (.pd-hero/.pd-facts/.pd-flow); no flex gap.
-        var flow = new VerticalStackLayout { Spacing = 0, Padding = new Thickness(0, 0, 0, 84) };
-        flow.Children.Add(BuildHero(d, platform));
-        flow.Children.Add(BuildFacts(d));
-        flow.Children.Add(BuildFlow(d, platform));
-        _scroller.Content = flow;
-        _ctaLabel.Text = d.CtaLabel;
+        if (showDetails && _viewModel.Details is { } details)
+        {
+            RenderDetails(details);
+        }
     }
 
-    private View BuildHero(DetailData d, PlatformMeta platform)
+    private void RetryLoad()
     {
-        var hero = new VerticalStackLayout { Padding = new Thickness(18, 18, 18, 6), Spacing = 0 };
+        _haptics?.Selection();
+        if (_currentIdentity is { } identity)
+        {
+            _ = LoadIdentityAsync(identity);
+        }
+    }
 
-        // .pd-srcline: tile + name + score pill (margin-inline-start:auto)
-        var tile = new Border
+    private void RenderDetails(ProjectDetails details)
+    {
+        _bodyStack.Children.Clear();
+        _descLabel = null;
+        _descToggleLabel = null;
+
+        _bodyStack.Children.Add(BuildHero(details));
+
+        if (_viewModel.ShowRetryAffordance)
+        {
+            _bodyStack.Children.Add(BuildEnrichmentFailedBanner());
+        }
+
+        if (_viewModel.HasDecisionFacts)
+        {
+            _bodyStack.Children.Add(BuildDecisionStrip());
+        }
+
+        if (_viewModel.HasDescription)
+        {
+            _bodyStack.Children.Add(BuildDescriptionSection(details));
+        }
+
+        if (_viewModel.HasSkills)
+        {
+            _bodyStack.Children.Add(BuildSkillsSection());
+        }
+
+        if (_viewModel.ShowOwnerCard)
+        {
+            _bodyStack.Children.Add(BuildOwnerCard());
+        }
+
+        if (_viewModel.HasSchemaSections)
+        {
+            foreach (var section in _viewModel.SchemaSections)
+            {
+                _bodyStack.Children.Add(BuildSchemaSectionCard(section));
+            }
+        }
+
+        if (_viewModel.HasAttachments)
+        {
+            _bodyStack.Children.Add(BuildAttachmentsSection());
+        }
+
+        if (_viewModel.HasBidders)
+        {
+            _bodyStack.Children.Add(BuildBiddersSection());
+        }
+    }
+
+    private View BuildHero(ProjectDetails details)
+    {
+        _registry.TryGet(details.Source, out var descriptor);
+
+        var sourceTile = new MarkBadge
         {
             WidthRequest = 26,
             HeightRequest = 26,
-            BackgroundColor = Color.FromArgb(platform.Color),
-            StrokeThickness = 0,
             StrokeShape = new RoundRectangle { CornerRadius = 8 },
-            Content = new Label
-            {
-                Text = platform.Tile,
-                FontFamily = V4.FontExtraBold,
-                FontSize = 12,
-                TextColor = Color.FromArgb(platform.On),
-                HorizontalTextAlignment = TextAlignment.Center,
-                VerticalTextAlignment = TextAlignment.Center,
-            },
+            Logo = descriptor is not null ? SourceGlyphImage.TryLoad(descriptor) : null,
+            Glyph = descriptor?.RailGlyph.Value ?? "•",
+            GlyphFontSize = 12,
+            LogoPadding = new Thickness(4),
         };
-        var platformName = new Label
+        if (descriptor is not null)
         {
-            Text = platform.Name,
-            FontFamily = V4.FontExtraBold,
+            sourceTile.SetDynamicResource(VisualElement.BackgroundColorProperty, "Brand");
+            sourceTile.GlyphColorResourceKey = "OnBrand";
+        }
+        else
+        {
+            sourceTile.BackgroundColor = Colors.Transparent;
+        }
+
+        var sourceName = new Label
+        {
+            Text = descriptor?.DisplayNameAr.Value ?? details.Source.ToString(),
+            FontFamily = "TajawalExtraBold",
             FontSize = 12,
-            TextColor = V4.Ink3,
             VerticalOptions = LayoutOptions.Center,
         };
-        var scorePill = new Border
-        {
-            BackgroundColor = V4.BrandSoft,
-            Stroke = V4.Soft(V4.Brand, 0.30),
-            StrokeThickness = 1,
-            StrokeShape = new RoundRectangle { CornerRadius = 999 },
-            Padding = new Thickness(12, 5),
-            Content = new HorizontalStackLayout
-            {
-                Spacing = 6,
-                Children =
-                {
-                    new FaIcon { Icon = FaGlyph.Star, FontSize = 10, TextColor = V4.BrandInk, VerticalOptions = LayoutOptions.Center },
-                    new Label
-                    {
-                        Text = d.Score?.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? string.Empty,
-                        FontFamily = V4.FontExtraBold,
-                        FontSize = 12,
-                        TextColor = V4.BrandInk,
-                        VerticalOptions = LayoutOptions.Center,
-                    },
-                },
-            },
-        };
-        scorePill.IsVisible = d.Score is not null;
-        var srcline = new Grid
+        sourceName.SetDynamicResource(Label.TextColorProperty, "TextMuted");
+
+        var enrichmentBadge = BuildEnrichmentBadge(details.EnrichmentStatus);
+
+        var sourceLine = new Grid
         {
             ColumnDefinitions =
             {
@@ -551,523 +548,823 @@ public sealed class ProjectDetailsV4Page : ContentPage
                 new ColumnDefinition(GridLength.Auto),
             },
             ColumnSpacing = 8,
-            Margin = new Thickness(0, 0, 0, 12),
-            Children = { tile, platformName, scorePill },
+            Children = { sourceTile, sourceName, enrichmentBadge },
         };
-        Microsoft.Maui.Controls.Grid.SetColumn(platformName, 1);
-        Microsoft.Maui.Controls.Grid.SetColumn(scorePill, 3);
+        Grid.SetColumn(sourceName, 1);
+        Grid.SetColumn(enrichmentBadge, 3);
 
-        var h1 = new Label
+        var title = new Label
         {
-            Text = d.Title,
-            FontFamily = V4.FontBlack,
+            Text = details.Title.ToString(),
+            FontFamily = "TajawalBlack",
             FontSize = 20,
-            LineHeight = 1.5,
-            TextColor = V4.Ink1,
+            LineHeight = 1.45,
         };
+        title.SetDynamicResource(Label.TextColorProperty, "TextPrimary");
 
-        // .pd-client-line: user icon + name + dot + meta-head.
-        var clientLine = new HorizontalStackLayout
+        var clientIcon = new FaIcon
         {
-            Spacing = 6,
-            Margin = new Thickness(0, 8, 0, 0),
+            Icon = FaGlyph.User,
+            Regular = true,
+            FontSize = 11,
+            VerticalOptions = LayoutOptions.Center,
+        };
+        clientIcon.SetDynamicResource(Label.TextColorProperty, "TextMuted");
+
+        var clientSummary = _viewModel.HasOwnerSub
+            ? $"{_viewModel.OwnerName} · {_viewModel.OwnerSubLine}"
+            : _viewModel.OwnerName;
+        var clientText = new Label
+        {
+            Text = clientSummary,
+            FontFamily = "TajawalMedium",
+            FontSize = 12.5,
+            VerticalOptions = LayoutOptions.Center,
+        };
+        clientText.SetDynamicResource(Label.TextColorProperty, "TextMuted");
+
+        var hero = new VerticalStackLayout
+        {
+            Spacing = 10,
             Children =
             {
-                new FaIcon { Icon = FaGlyph.User, Regular = true, FontSize = 10, TextColor = V4.Ink3, VerticalOptions = LayoutOptions.Center },
-                new Label
+                sourceLine,
+                title,
+                new HorizontalStackLayout
                 {
-                    Text = $"{d.Client.Name} · {ClientMetaHead(d.Client.Meta)}",
-                    FontFamily = V4.FontMedium,
-                    FontSize = 12.5,
-                    TextColor = V4.Ink3,
-                    VerticalOptions = LayoutOptions.Center,
+                    Spacing = 6,
+                    Children = { clientIcon, clientText },
                 },
             },
         };
 
-        // .pd-status-chip
-        (Color bg, Color fg, FaGlyph icon, string text, bool open) chip = d.Closed
-            ? (V4.Surface2, V4.Ink3, FaGlyph.Lock, "مغلق", false)
-            : d.Failed
-                ? (V4.Surface2, V4.Ink3, FaGlyph.TriangleExclamation, "ملخص أولي", false)
-                : (V4.Soft(V4.Positive, 0.13), V4.Positive, FaGlyph.Circle, "مفتوح للتقديم", true);
-        var chipContent = new HorizontalStackLayout { Spacing = 5 };
-        if (chip.open)
+        if (details.ProjectStatus is { } status && !string.IsNullOrWhiteSpace(status.Primitive.Value))
         {
-            chipContent.Children.Add(new BoxView { WidthRequest = 6, HeightRequest = 6, CornerRadius = 3, Color = V4.Positive, VerticalOptions = LayoutOptions.Center });
-        }
-        else
-        {
-            chipContent.Children.Add(new FaIcon { Icon = chip.icon, FontSize = 9, TextColor = chip.fg, VerticalOptions = LayoutOptions.Center });
-        }
-        chipContent.Children.Add(new Label
-        {
-            Text = chip.text,
-            FontFamily = V4.FontExtraBold,
-            FontSize = 11,
-            TextColor = chip.fg,
-            VerticalOptions = LayoutOptions.Center,
-        });
-        var chipBorder = new Border
-        {
-            BackgroundColor = chip.bg,
-            Stroke = d.Closed ? V4.Line : Colors.Transparent,
-            StrokeThickness = d.Closed ? 1 : 0,
-            StrokeShape = new RoundRectangle { CornerRadius = 999 },
-            Padding = new Thickness(10, 4),
-            Content = chipContent,
-            Margin = new Thickness(0, 10, 0, 0),
-            HorizontalOptions = LayoutOptions.Start,
-        };
+            var statusLabel = new Label
+            {
+                Text = status.Primitive.Value.Trim(),
+                FontFamily = "TajawalExtraBold",
+                FontSize = 11,
+            };
+            statusLabel.SetDynamicResource(Label.TextColorProperty, "TextSecondaryStrong");
 
-        hero.Children.Add(srcline);
-        hero.Children.Add(h1);
-        hero.Children.Add(clientLine);
-        hero.Children.Add(chipBorder);
+            var statusChip = new Border
+            {
+                StrokeThickness = 1,
+                StrokeShape = new RoundRectangle { CornerRadius = 999 },
+                Padding = new Thickness(10, 4),
+                HorizontalOptions = LayoutOptions.Start,
+                Content = statusLabel,
+            };
+            statusChip.SetDynamicResource(VisualElement.BackgroundColorProperty, "SurfaceElevated");
+            statusChip.SetDynamicResource(Border.StrokeProperty, "HairlineBrush");
+            hero.Children.Add(statusChip);
+        }
+
         return hero;
     }
 
-    private static string ClientMetaHead(string meta)
+    private static Border BuildEnrichmentBadge(EnrichmentStatus status)
     {
-        var idx = meta.IndexOf('·');
-        return (idx >= 0 ? meta[..idx] : meta).Trim();
+        var (text, bgToken, fgToken) = status switch
+        {
+            EnrichmentStatus.Enriched => ("مكتمل", "PositiveSoft", "Positive"),
+            EnrichmentStatus.Failed => ("تعذّر الإثراء", "DangerSoft", "Danger"),
+            _ => ("قيد التحليل", "WarningSoft", "Warning"),
+        };
+
+        var label = new Label
+        {
+            Text = text,
+            FontFamily = "TajawalBold",
+            FontSize = 11,
+            VerticalOptions = LayoutOptions.Center,
+        };
+        label.SetDynamicResource(Label.TextColorProperty, fgToken);
+
+        var badge = new Border
+        {
+            StrokeThickness = 0,
+            StrokeShape = new RoundRectangle { CornerRadius = 999 },
+            Padding = new Thickness(10, 4),
+            VerticalOptions = LayoutOptions.Center,
+            Content = label,
+        };
+        badge.SetDynamicResource(VisualElement.BackgroundColorProperty, bgToken);
+        return badge;
     }
 
-    private View BuildFacts(DetailData d)
+    private View BuildEnrichmentFailedBanner()
     {
-        // .pd-facts: horizontal snap strip, padding 14/18/6, gap 8.
-        var strip = new HorizontalStackLayout { Spacing = 8 };
-        foreach (var f in d.Facts)
+        var icon = new FaIcon
         {
-            var fact = new Border
+            Icon = FaGlyph.TriangleExclamation,
+            FontSize = 14,
+            VerticalOptions = LayoutOptions.Center,
+        };
+        icon.SetDynamicResource(Label.TextColorProperty, "Warning");
+
+        var msg = new Label
+        {
+            Text = "تعذّر إثراء التفاصيل — بعض الحقول غير متاحة.",
+            FontFamily = "Tajawal",
+            FontSize = 12,
+            LineHeight = 1.5,
+            VerticalOptions = LayoutOptions.Center,
+        };
+        msg.SetDynamicResource(Label.TextColorProperty, "TextSecondaryStrong");
+
+        var retryLabel = new Label
+        {
+            Text = "إعادة المحاولة",
+            FontFamily = "TajawalExtraBold",
+            FontSize = 12,
+            VerticalOptions = LayoutOptions.Center,
+            TextDecorations = TextDecorations.Underline,
+        };
+        retryLabel.SetDynamicResource(Label.TextColorProperty, "Warning");
+
+        var retryTap = new TapGestureRecognizer();
+        retryTap.Tapped += (_, _) => _ = RetryEnrichmentAsync();
+        retryLabel.GestureRecognizers.Add(retryTap);
+
+        var row = new Grid
+        {
+            ColumnDefinitions =
             {
-                BackgroundColor = V4.Surface2,
-                Stroke = V4.Line,
+                new ColumnDefinition(GridLength.Auto),
+                new ColumnDefinition(GridLength.Star),
+                new ColumnDefinition(GridLength.Auto),
+            },
+            ColumnSpacing = 8,
+            Children = { icon, msg, retryLabel },
+        };
+        Grid.SetColumn(msg, 1);
+        Grid.SetColumn(retryLabel, 2);
+
+        var banner = new Border
+        {
+            Padding = new Thickness(14, 12),
+            StrokeThickness = 0,
+            StrokeShape = new RoundRectangle { CornerRadius = 14 },
+            Content = row,
+        };
+        banner.SetDynamicResource(VisualElement.BackgroundColorProperty, "WarningSoft");
+        return banner;
+    }
+
+    private View BuildDecisionStrip()
+    {
+        var strip = new HorizontalStackLayout { Spacing = 8 };
+        foreach (var fact in _viewModel.DecisionFacts)
+        {
+            var label = new Label
+            {
+                Text = fact.LabelAr,
+                FontFamily = "TajawalBold",
+                FontSize = 10.5,
+            };
+            label.SetDynamicResource(Label.TextColorProperty, "TextMuted");
+
+            var value = new Label
+            {
+                Text = fact.Value,
+                FontFamily = "TajawalBlack",
+                FontSize = 13.5,
+                FlowDirection = fact.IsMoney ? FlowDirection.LeftToRight : FlowDirection.RightToLeft,
+            };
+            value.SetDynamicResource(Label.TextColorProperty, fact.IsMoney ? "Positive" : "TextPrimary");
+
+            var card = new Border
+            {
                 StrokeThickness = 1,
                 StrokeShape = new RoundRectangle { CornerRadius = 14 },
                 Padding = new Thickness(12, 10),
-                MinimumWidthRequest = 78,
+                MinimumWidthRequest = 84,
                 Content = new VerticalStackLayout
                 {
                     Spacing = 2,
-                    Children =
-                    {
-                        new Label { Text = f.Label, FontFamily = V4.FontBold, FontSize = 10, TextColor = V4.Ink3 },
-                        new Label
-                        {
-                            Text = f.Value,
-                            FontFamily = V4.FontBlack,
-                            FontSize = 13.5,
-                            TextColor = f.Positive ? V4.Positive : V4.Ink1,
-                            FlowDirection = f.Label == "الميزانية" ? FlowDirection.LeftToRight : FlowDirection.RightToLeft,
-                        },
-                    },
+                    Children = { label, value },
                 },
             };
-            strip.Children.Add(fact);
+            card.SetDynamicResource(VisualElement.BackgroundColorProperty, "SurfaceElevated");
+            card.SetDynamicResource(Border.StrokeProperty, "HairlineBrush");
+            strip.Children.Add(card);
         }
+
         return new ScrollView
         {
             Orientation = ScrollOrientation.Horizontal,
-            Padding = new Thickness(18, 14, 18, 6),
+            HorizontalScrollBarVisibility = ScrollBarVisibility.Never,
             Content = strip,
         };
     }
 
-    private View BuildFlow(DetailData d, PlatformMeta platform)
+    private View BuildDescriptionSection(ProjectDetails details)
     {
-        var flow = new VerticalStackLayout { Spacing = 18, Padding = new Thickness(18, 14, 18, 0) };
+        var section = new VerticalStackLayout { Spacing = 8 };
+        section.Children.Add(BuildSectionHeader("وصف المشروع"));
 
-        if (d.Failed)
-        {
-            // .pd-fail: warn wash banner, retry underlined at the inline end.
-            var retry = new Label
-            {
-                Text = "إعادة المحاولة",
-                FontFamily = V4.FontExtraBold,
-                FontSize = 11.5,
-                TextColor = V4.Warn,
-                TextDecorations = TextDecorations.Underline,
-            };
-            var retryTap = new TapGestureRecognizer();
-            retryTap.Tapped += (_, _) => ShowToast("إعادة المحاولة — وضع النموذج الأولي");
-            retry.GestureRecognizers.Add(retryTap);
-            var failBanner = new Border
-            {
-                BackgroundColor = Color.FromRgba(199, 119, 0, 0.10),
-                StrokeThickness = 0,
-                StrokeShape = new RoundRectangle { CornerRadius = 14 },
-                Padding = new Thickness(14, 12),
-                Margin = new Thickness(18, 14, 18, 0),
-                Content = new Grid
-                {
-                    ColumnDefinitions =
-                    {
-                        new ColumnDefinition(GridLength.Star),
-                        new ColumnDefinition(GridLength.Auto),
-                    },
-                    Children =
-                    {
-                        new HorizontalStackLayout
-                        {
-                            Spacing = 10,
-                            VerticalOptions = LayoutOptions.Center,
-                            Children =
-                            {
-                                new FaIcon { Icon = FaGlyph.TriangleExclamation, FontSize = 14, TextColor = V4.Warn, VerticalOptions = LayoutOptions.Center },
-                                new Label
-                                {
-                                    Text = "تعذّر إثراء التفاصيل — بعض الحقول غير متاحة.",
-                                    FontFamily = V4.FontRegular,
-                                    FontSize = 12,
-                                    LineHeight = 1.7,
-                                    TextColor = V4.Ink2,
-                                    VerticalOptions = LayoutOptions.Center,
-                                },
-                            },
-                        },
-                        retry,
-                    },
-                },
-            };
-            Microsoft.Maui.Controls.Grid.SetColumn(retry, 1);
-            flow.Children.Add(failBanner);
-        }
-
-        // desc + «عرض المزيد»
         _descLabel = new Label
         {
-            Text = d.Desc,
-            FontFamily = V4.FontRegular,
+            Text = details.Description.Value,
+            FontFamily = "Tajawal",
             FontSize = 13.5,
-            LineHeight = 2,
-            TextColor = V4.Ink2,
-            MaxLines = _descExpanded ? int.MaxValue : 5,
+            LineHeight = 1.85,
         };
-        _moreLabel = new Label
-        {
-            Text = _descExpanded ? "عرض أقل" : "عرض المزيد",
-            FontFamily = V4.FontExtraBold,
-            FontSize = 12.5,
-            TextColor = V4.BrandInk,
-            Margin = new Thickness(0, 8, 0, 0),
-        };
-        var moreTap = new TapGestureRecognizer();
-        moreTap.Tapped += (_, _) =>
-        {
-            _descExpanded = !_descExpanded;
-            if (_descLabel is not null)
-            {
-                _descLabel.MaxLines = _descExpanded ? int.MaxValue : 5;
-            }
-            if (_moreLabel is not null)
-            {
-                _moreLabel.Text = _descExpanded ? "عرض أقل" : "عرض المزيد";
-            }
-        };
-        _moreLabel.GestureRecognizers.Add(moreTap);
-        flow.Children.Add(new VerticalStackLayout { Spacing = 0, Children = { _descLabel, _moreLabel } });
+        _descLabel.SetDynamicResource(Label.TextColorProperty, "TextSecondary");
 
-        if (d.Skills.Length > 0)
+        var card = new VerticalStackLayout { Spacing = 4, Children = { _descLabel } };
+        if (_viewModel.ShowDescriptionToggle)
         {
-            var section = new VerticalStackLayout { Spacing = 0 };
-            section.Children.Add(SectionLabel("المهارات المطلوبة"));
-            var chips = new FlexLayout { Wrap = FlexWrap.Wrap };
-            foreach (var s in d.Skills)
+            _descToggleLabel = new Label
             {
-                var chip = V4Kit.SkillChip(s);
-                // .pd-chips gap 7 — FlexLayout has no gap; approximate with right+bottom margin.
-                chip.Margin = new Thickness(0, 0, 7, 7);
-                chips.Children.Add(chip);
-            }
-            section.Children.Add(chips);
-            flow.Children.Add(section);
-        }
-
-        if (d.Executor is { } executor)
-        {
-            var section = new VerticalStackLayout { Spacing = 0 };
-            section.Children.Add(SectionLabel("المنفذ المقترح"));
-            section.Children.Add(PersonCard(executor));
-            flow.Children.Add(section);
-        }
-
-        var clientSection = new VerticalStackLayout { Spacing = 0 };
-        clientSection.Children.Add(SectionLabel("صاحب المشروع"));
-        // verified badge: upwork/nafezly clients carry it in the mockup.
-        var client = d.Client.Verified ? d.Client : d.Client with { Verified = platform.Name == "نفذلي" };
-        clientSection.Children.Add(PersonCard(client));
-        flow.Children.Add(clientSection);
-
-        if (d.Reqs is { Length: > 0 } reqs)
-        {
-            var section = new VerticalStackLayout { Spacing = 0 };
-            section.Children.Add(SectionLabel("متطلبات التقديم"));
-            var card = new Border
-            {
-                BackgroundColor = V4.Surface,
-                Stroke = V4.Line,
-                StrokeThickness = 1,
-                StrokeShape = new RoundRectangle { CornerRadius = 16 },
-                Padding = new Thickness(14, 4),
-                Content = new VerticalStackLayout(),
+                FontFamily = "TajawalExtraBold",
+                FontSize = 12.5,
+                MinimumHeightRequest = 44,
+                VerticalTextAlignment = TextAlignment.Center,
             };
-            var list = (VerticalStackLayout)card.Content;
-            for (var i = 0; i < reqs.Length; i++)
-            {
-                var reqLabel = new Label
-                {
-                    Text = reqs[i],
-                    FontFamily = V4.FontMedium,
-                    FontSize = 13,
-                    TextColor = V4.Ink1,
-                    VerticalOptions = LayoutOptions.Center,
-                };
-                var row = new Grid
-                {
-                    ColumnDefinitions =
-                    {
-                        new ColumnDefinition(GridLength.Auto),
-                        new ColumnDefinition(GridLength.Star),
-                    },
-                    ColumnSpacing = 10,
-                    Padding = new Thickness(0, 12),
-                    Children =
-                    {
-                        new Border
-                        {
-                            WidthRequest = 22,
-                            HeightRequest = 22,
-                            BackgroundColor = V4.Soft(V4.Positive, 0.14),
-                            StrokeThickness = 0,
-                            StrokeShape = new RoundRectangle { CornerRadius = 7 },
-                            Content = new FaIcon { Icon = FaGlyph.Check, FontSize = 10, TextColor = V4.Positive },
-                        },
-                        reqLabel,
-                    },
-                };
-                Microsoft.Maui.Controls.Grid.SetColumn(reqLabel, 1);
-                if (i > 0)
-                {
-                    var hairline = new BoxView { HeightRequest = 1, Color = V4.Line, VerticalOptions = LayoutOptions.Start };
-                    Microsoft.Maui.Controls.Grid.SetColumnSpan(hairline, 2);
-                    row.Children.Add(hairline);
-                }
-                list.Children.Add(row);
-            }
-            section.Children.Add(card);
-            flow.Children.Add(section);
+            _descToggleLabel.SetDynamicResource(Label.TextColorProperty, "BrandInk");
+
+            var toggleTap = new TapGestureRecognizer();
+            toggleTap.Tapped += (_, _) => _viewModel.IsDescriptionExpanded = !_viewModel.IsDescriptionExpanded;
+            _descToggleLabel.GestureRecognizers.Add(toggleTap);
+            card.Children.Add(_descToggleLabel);
         }
 
-        return flow;
+        SyncDescriptionClamp();
+
+        var container = BuildCard(card);
+        section.Children.Add(container);
+        return section;
     }
 
-    /// <summary>.pd-label — 12px bold ink-2 with a 3×12 brand tick (::before).</summary>
-    private static View SectionLabel(string text)
+    private void SyncDescriptionClamp()
     {
-        return new HorizontalStackLayout
+        if (_descLabel is null)
         {
-            Spacing = 7,
-            Margin = new Thickness(2, 0, 2, 9),
-            Children =
+            return;
+        }
+
+        var expanded = _viewModel.IsDescriptionExpanded;
+        _descLabel.MaxLines = expanded ? int.MaxValue : 5;
+        _descLabel.LineBreakMode = expanded ? LineBreakMode.WordWrap : LineBreakMode.TailTruncation;
+        if (_descToggleLabel is not null)
+        {
+            _descToggleLabel.Text = expanded ? "عرض أقل" : "عرض المزيد";
+        }
+    }
+
+    private View BuildSkillsSection()
+    {
+        var chips = new FlexLayout { Wrap = FlexWrap.Wrap };
+        foreach (var skill in _viewModel.Skills)
+        {
+            var label = new Label
             {
-                new Border
-                {
-                    WidthRequest = 3,
-                    HeightRequest = 12,
-                    BackgroundColor = V4.Brand,
-                    StrokeThickness = 0,
-                    StrokeShape = new RoundRectangle { CornerRadius = 3 },
-                    VerticalOptions = LayoutOptions.Center,
-                },
-                new Label
-                {
-                    Text = text,
-                    FontFamily = V4.FontExtraBold,
-                    FontSize = 12,
-                    TextColor = V4.Ink2,
-                    VerticalOptions = LayoutOptions.Center,
-                },
-            },
+                Text = skill.Name.ToString(),
+                FontFamily = "TajawalBold",
+                FontSize = 11.5,
+            };
+            label.SetDynamicResource(Label.TextColorProperty, "BrandInk");
+
+            var chip = new Border
+            {
+                StrokeThickness = 0,
+                StrokeShape = new RoundRectangle { CornerRadius = 8 },
+                Padding = new Thickness(10, 5),
+                Margin = new Thickness(0, 0, 7, 7),
+                Content = label,
+            };
+            chip.SetDynamicResource(VisualElement.BackgroundColorProperty, "BrandSoft");
+            chips.Children.Add(chip);
+        }
+
+        return new VerticalStackLayout
+        {
+            Spacing = 8,
+            Children = { BuildSectionHeader("المهارات المطلوبة"), chips },
         };
     }
 
-    /// <summary>.pd-person — avatar + name/verified + meta + equal-width stat cells.</summary>
-    private static View PersonCard(PersonCardData p)
+    private View BuildOwnerCard()
     {
-        var nameParts = p.Name.Split(' ', StringSplitOptions.RemoveEmptyEntries);
-        var initials = string.Concat(nameParts.Take(2).Select(w => w[0]));
-        if (initials.Length == 0)
+        var initials = new Label
         {
-            initials = "؟";
-        }
+            Text = string.IsNullOrWhiteSpace(_viewModel.OwnerInitials) ? "؟" : _viewModel.OwnerInitials,
+            FontFamily = "TajawalBlack",
+            FontSize = 15,
+            HorizontalTextAlignment = TextAlignment.Center,
+            VerticalTextAlignment = TextAlignment.Center,
+        };
+        initials.SetDynamicResource(Label.TextColorProperty, "BrandInk");
 
         var avatar = new Border
         {
             WidthRequest = 46,
             HeightRequest = 46,
-            BackgroundColor = V4.Surface2,
-            Stroke = V4.Line,
             StrokeThickness = 1,
             StrokeShape = new RoundRectangle { CornerRadius = 23 },
-            Content = new Label
-            {
-                Text = initials,
-                FontFamily = V4.FontBlack,
-                FontSize = 15,
-                TextColor = V4.Ink2,
-                HorizontalTextAlignment = TextAlignment.Center,
-                VerticalTextAlignment = TextAlignment.Center,
-            },
+            VerticalOptions = LayoutOptions.Start,
+            Content = initials,
         };
+        avatar.SetDynamicResource(VisualElement.BackgroundColorProperty, "BrandSoft");
+        avatar.SetDynamicResource(Border.StrokeProperty, "BrandBrush");
 
-        var nameRow = new HorizontalStackLayout { Spacing = 5 };
-        nameRow.Children.Add(new Label
+        var name = new Label
         {
-            Text = p.Name,
-            FontFamily = V4.FontExtraBold,
+            Text = _viewModel.OwnerName,
+            FontFamily = "TajawalExtraBold",
             FontSize = 14,
-            TextColor = V4.Ink1,
-            VerticalOptions = LayoutOptions.Center,
-        });
-        if (p.Verified)
+        };
+        name.SetDynamicResource(Label.TextColorProperty, "TextPrimary");
+
+        var identityStack = new VerticalStackLayout { Spacing = 2, Children = { name } };
+        if (_viewModel.HasOwnerSub)
         {
-            nameRow.Children.Add(new FaIcon { Icon = FaGlyph.CircleCheck, FontSize = 12, TextColor = V4.Positive, VerticalOptions = LayoutOptions.Center });
+            var sub = new Label
+            {
+                Text = _viewModel.OwnerSubLine,
+                FontFamily = "Tajawal",
+                FontSize = 11.5,
+            };
+            sub.SetDynamicResource(Label.TextColorProperty, "TextMuted");
+            identityStack.Children.Add(sub);
         }
 
-        var main = new VerticalStackLayout
+        var headerRow = new HorizontalStackLayout
         {
-            Spacing = 0,
-            VerticalOptions = LayoutOptions.Center,
-            Children =
-            {
-                nameRow,
-                new Label { Text = p.Meta, FontFamily = V4.FontRegular, FontSize = 11.5, TextColor = V4.Ink3, Margin = new Thickness(0, 2, 0, 0) },
-            },
+            Spacing = 12,
+            Children = { avatar, identityStack },
         };
 
-        // .pd-person-stats: cells split equally, top hairline, value over caption.
-        var statsGrid = new Grid
+        var cardStack = new VerticalStackLayout { Spacing = 10, Children = { headerRow } };
+
+        if (_viewModel.HasOwnerStats)
         {
-            Margin = new Thickness(0, 10, 0, 0),
-            Padding = new Thickness(0, 9, 0, 0),
-        };
-        for (var i = 0; i < p.Stats.Length; i++)
-        {
-            statsGrid.ColumnDefinitions.Add(new ColumnDefinition(GridLength.Star));
-            var cell = new VerticalStackLayout { Spacing = 0, HorizontalOptions = LayoutOptions.Center };
-            cell.Children.Add(new Label
+            var line = new BoxView { HeightRequest = 1 };
+            line.SetDynamicResource(BoxView.ColorProperty, "Hairline");
+            cardStack.Children.Add(line);
+
+            var statsGrid = new Grid { ColumnSpacing = 8 };
+            var count = _viewModel.OwnerStats.Count;
+            for (var i = 0; i < count; i++)
             {
-                Text = p.Stats[i].Value,
-                FontFamily = V4.FontBlack,
-                FontSize = 13.5,
-                TextColor = V4.Ink1,
-                HorizontalTextAlignment = TextAlignment.Center,
-            });
-            if (p.Stats[i].Caption.Length > 0)
-            {
-                cell.Children.Add(new Label
+                var stat = _viewModel.OwnerStats[i];
+                statsGrid.ColumnDefinitions.Add(new ColumnDefinition(GridLength.Star));
+
+                var value = new Label
                 {
-                    Text = p.Stats[i].Caption,
-                    FontFamily = V4.FontBold,
-                    FontSize = 10,
-                    TextColor = V4.Ink3,
+                    Text = stat.Value,
+                    FontFamily = "TajawalBlack",
+                    FontSize = 13,
                     HorizontalTextAlignment = TextAlignment.Center,
-                });
+                    FlowDirection = stat.IsMoney ? FlowDirection.LeftToRight : FlowDirection.RightToLeft,
+                };
+                value.SetDynamicResource(Label.TextColorProperty, "TextPrimary");
+
+                var caption = new Label
+                {
+                    Text = stat.LabelAr,
+                    FontFamily = "TajawalBold",
+                    FontSize = 10,
+                    HorizontalTextAlignment = TextAlignment.Center,
+                };
+                caption.SetDynamicResource(Label.TextColorProperty, "TextMuted");
+
+                var cell = new VerticalStackLayout
+                {
+                    Spacing = 2,
+                    HorizontalOptions = LayoutOptions.Center,
+                    Children = { value, caption },
+                };
+                Grid.SetColumn(cell, i);
+                statsGrid.Children.Add(cell);
             }
-            Microsoft.Maui.Controls.Grid.SetColumn(cell, i);
-            statsGrid.Children.Add(cell);
+
+            cardStack.Children.Add(statsGrid);
         }
-        var statsLine = new BoxView { HeightRequest = 1, Color = V4.Line, VerticalOptions = LayoutOptions.Start };
-        Microsoft.Maui.Controls.Grid.SetColumnSpan(statsLine, p.Stats.Length);
-        statsGrid.Children.Add(statsLine);
 
-        main.Children.Add(statsGrid);
-
-        return new Border
+        return new VerticalStackLayout
         {
-            BackgroundColor = V4.Surface,
-            Stroke = V4.Line,
-            StrokeThickness = 1,
-            StrokeShape = new RoundRectangle { CornerRadius = 16 },
-            Padding = new Thickness(14, 13),
-            Content = new HorizontalStackLayout
-            {
-                Spacing = 12,
-                Children = { avatar, main },
-            },
+            Spacing = 8,
+            Children = { BuildSectionHeader("صاحب المشروع"), BuildCard(cardStack) },
         };
     }
 
-    private void RenderNotFound()
+    private static View BuildSchemaSectionCard(DetailSectionGroupBinding section)
     {
-        _scroller.Content = new VerticalStackLayout
+        var list = new VerticalStackLayout { Spacing = 0 };
+        for (var i = 0; i < section.Rows.Count; i++)
         {
-            Spacing = 10,
-            Padding = new Thickness(24, 80, 24, 24),
-            HorizontalOptions = LayoutOptions.Center,
-            Children =
+            var rowData = section.Rows[i];
+            if (i > 0)
             {
-                new FaIcon { Icon = FaGlyph.FolderOpen, Regular = true, FontSize = 32, TextColor = V4.Ink3, HorizontalOptions = LayoutOptions.Center },
-                new Label { Text = "المشروع غير موجود", FontFamily = V4.FontBold, FontSize = 14, TextColor = V4.Ink1, HorizontalTextAlignment = TextAlignment.Center },
-                new Label { Text = "ربما أُزيل من القائمة أو تغيّرت المنصة النشطة.", FontFamily = V4.FontRegular, FontSize = 12, TextColor = V4.Ink3, HorizontalTextAlignment = TextAlignment.Center },
-            },
-        };
-        // Empty state hides the CTA entirely (cta.innerHTML = '').
-        if (_ctaBar is not null)
-        {
-            _ctaBar.IsVisible = false;
+                var line = new BoxView { HeightRequest = 1 };
+                line.SetDynamicResource(BoxView.ColorProperty, "Hairline");
+                list.Children.Add(line);
+            }
+
+            var label = new Label
+            {
+                Text = rowData.LabelAr,
+                FontFamily = "TajawalBold",
+                FontSize = 12,
+                VerticalOptions = LayoutOptions.Center,
+            };
+            label.SetDynamicResource(Label.TextColorProperty, "TextMuted");
+
+            var value = new Label
+            {
+                Text = rowData.Value,
+                FontFamily = "TajawalBold",
+                FontSize = 13,
+                HorizontalTextAlignment = TextAlignment.End,
+                VerticalOptions = LayoutOptions.Center,
+                FlowDirection = rowData.IsMoney ? FlowDirection.LeftToRight : FlowDirection.RightToLeft,
+            };
+            value.SetDynamicResource(Label.TextColorProperty, "TextPrimary");
+
+            var row = new Grid
+            {
+                Padding = new Thickness(0, 10),
+                ColumnSpacing = 12,
+                ColumnDefinitions =
+                {
+                    new ColumnDefinition(GridLength.Auto),
+                    new ColumnDefinition(GridLength.Star),
+                },
+                Children = { label, value },
+            };
+            Grid.SetColumn(value, 1);
+            list.Children.Add(row);
         }
+
+        return new VerticalStackLayout
+        {
+            Spacing = 8,
+            Children = { BuildSectionHeader(section.HeaderAr), BuildCard(list) },
+        };
     }
 
-    private DetailData FromSummary(ProjectSummary p, PlatformMeta platform)
+    private View BuildAttachmentsSection()
     {
-        var skills = SkillsFormatter.ParseTags(p.SkillsText).Select(s => s.Value).ToArray();
-        var budgetText = p.Budget is { } b ? b.AsPlain().Value : "—";
-        var proposals = p.ProposalCount.Primitive.Value.ToString(System.Globalization.CultureInfo.InvariantCulture);
-        var days = p.DeliveryDays?.Primitive.Value.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? "—";
-        var time = p.PublishTimeText.Value is { Length: > 0 } t ? t.Trim() : ArabicRelativeTime.Since(p.DiscoveredAt).Value;
-        return new DetailData(
-            Title: p.Title.ToString(),
-            Budget: budgetText,
-            Facts:
-            [
-                new("الميزانية", budgetText, false),
-                new("مدة التنفيذ", days, false),
-                new("العروض", proposals, false),
-                new("نُشر", time, false),
-            ],
-            Desc: p.Description.Value,
-            Skills: skills,
-            Executor: null,
-            Client: new PersonCardData(
-                string.IsNullOrWhiteSpace(p.ClientName.Value) ? "عميل" : p.ClientName.Value,
-                platform.Name == "نفذلي" ? "على نفذلي" : "على مستقل",
-                [(proposals, "عرض"), (days, "يوم"), ("—", "")],
-                platform.Name == "نفذلي"),
-            Reqs: null,
-            CtaLabel: "تقديم عرض",
-            Failed: p.EnrichmentStatus == EnrichmentStatus.Failed,
-            Closed: p.ProjectStatus?.AsPlain().Value is "closed" or "awarded",
-            Score: null);
+        var list = new VerticalStackLayout { Spacing = 0 };
+        for (var i = 0; i < _viewModel.Attachments.Count; i++)
+        {
+            var item = _viewModel.Attachments[i];
+            if (i > 0)
+            {
+                var line = new BoxView { HeightRequest = 1 };
+                line.SetDynamicResource(BoxView.ColorProperty, "Hairline");
+                list.Children.Add(line);
+            }
+
+            var icon = new FaIcon
+            {
+                Icon = FaGlyph.Paperclip,
+                FontSize = 13,
+                VerticalOptions = LayoutOptions.Center,
+            };
+            icon.SetDynamicResource(Label.TextColorProperty, "BrandInk");
+
+            var name = new Label
+            {
+                Text = item.FileName,
+                FontFamily = "TajawalBold",
+                FontSize = 13,
+                LineBreakMode = LineBreakMode.TailTruncation,
+                VerticalOptions = LayoutOptions.Center,
+            };
+            name.SetDynamicResource(Label.TextColorProperty, "TextPrimary");
+
+            var size = new Label
+            {
+                Text = item.SizeText ?? string.Empty,
+                FontFamily = "Tajawal",
+                FontSize = 11.5,
+                VerticalOptions = LayoutOptions.Center,
+            };
+            size.SetDynamicResource(Label.TextColorProperty, "TextMuted");
+
+            var row = new PressableRow
+            {
+                IsCard = false,
+                Padding = new Thickness(0, 10),
+                MinimumHeightRequest = 48,
+                Command = item.ResolveCommand,
+                Content = new Grid
+                {
+                    ColumnSpacing = 10,
+                    ColumnDefinitions =
+                    {
+                        new ColumnDefinition(GridLength.Auto),
+                        new ColumnDefinition(GridLength.Star),
+                        new ColumnDefinition(GridLength.Auto),
+                    },
+                    Children = { icon, name, size },
+                },
+            };
+            Grid.SetColumn(name, 1);
+            Grid.SetColumn(size, 2);
+            list.Children.Add(row);
+        }
+
+        return new VerticalStackLayout
+        {
+            Spacing = 8,
+            Children = { BuildSectionHeader("المرفقات"), BuildCard(list) },
+        };
     }
 
-    private static async Task GoBackAsync()
+    private View BuildBiddersSection()
+    {
+        var list = new VerticalStackLayout { Spacing = 0 };
+        for (var i = 0; i < _viewModel.Bidders.Count; i++)
+        {
+            var bidder = _viewModel.Bidders[i];
+            if (i > 0)
+            {
+                var line = new BoxView { HeightRequest = 1 };
+                line.SetDynamicResource(BoxView.ColorProperty, "Hairline");
+                list.Children.Add(line);
+            }
+
+            var displayName = bidder.DisplayName?.Value ?? "متقدّم";
+            var name = new Label
+            {
+                Text = displayName,
+                FontFamily = "TajawalBold",
+                FontSize = 13,
+            };
+            name.SetDynamicResource(Label.TextColorProperty, "TextPrimary");
+
+            var rowStack = new VerticalStackLayout
+            {
+                Spacing = 4,
+                Padding = new Thickness(0, 10),
+                Children = { name },
+            };
+
+            if (bidder.BidText is { } bidText && !string.IsNullOrWhiteSpace(bidText.Value))
+            {
+                var snippet = new Label
+                {
+                    Text = bidText.Value,
+                    FontFamily = "Tajawal",
+                    FontSize = 12,
+                    MaxLines = 2,
+                    LineBreakMode = LineBreakMode.TailTruncation,
+                };
+                snippet.SetDynamicResource(Label.TextColorProperty, "TextMuted");
+                rowStack.Children.Add(snippet);
+            }
+
+            list.Children.Add(rowStack);
+        }
+
+        var header = string.IsNullOrWhiteSpace(_viewModel.BidderCountText)
+            ? "العروض المقدمة"
+            : $"العروض المقدمة ({_viewModel.BidderCountText})";
+
+        return new VerticalStackLayout
+        {
+            Spacing = 8,
+            Children = { BuildSectionHeader(header), BuildCard(list) },
+        };
+    }
+
+    [MostaqlK.Core.ErrorOutcome(MostaqlK.Core.ErrorOutcome.Handled, Label = "ProjectDetailsV4Page_RetryEnrichmentAsync")]
+    private async Task RetryEnrichmentAsync()
     {
         try
         {
-            if (Shell.Current is { } shell && shell.Navigation.NavigationStack.Count > 1)
+            _haptics?.Selection();
+            await _viewModel.RetryEnrichmentAsync();
+            if (_toast is not null)
             {
-                await shell.GoToAsync("..");
-            }
-            else if (Shell.Current is { } s)
-            {
-                await s.GoToAsync("//MainWindowPage");
+                await _toast.ShowAsync("أُعيدت جدولة تحديث تفاصيل المشروع");
             }
         }
         catch (Exception ex)
         {
-            InteractionLogger.Fault(PlainString.From("ProjectDetailsV4Page.GoBack"), ex);
+            InteractionLogger.Fault(PlainString.From("ProjectDetailsV4Page.RetryEnrichment"), ex);
         }
+    }
+
+    private void ToggleBookmark()
+    {
+        if (_currentIdentity is not { } identity)
+        {
+            return;
+        }
+
+        var saved = SavedStore.Toggle(
+            identity.Source.ToString(),
+            identity.ProjectId.Primitive.Value.ToString(CultureInfo.InvariantCulture));
+        _haptics?.NotifySuccess();
+        SyncBookmarkButtons();
+        if (_toast is not null)
+        {
+            _ = _toast.ShowAsync(saved ? "حُفظ المشروع في المحفوظات" : "أُزيل من المحفوظات");
+        }
+    }
+
+    private void SyncBookmarkButtons()
+    {
+        var saved = _currentIdentity is { } identity
+            && SavedStore.Has(
+                identity.Source.ToString(),
+                identity.ProjectId.Primitive.Value.ToString(CultureInfo.InvariantCulture));
+
+        _topBookmarkIcon.Icon = saved ? FaGlyph.BookmarkCheck : FaGlyph.Bookmark;
+        _topBookmarkIcon.Regular = !saved;
+        _topBookmarkIcon.SetDynamicResource(Label.TextColorProperty, saved ? "BrandInk" : "TextPrimary");
+
+        _ctaBookmarkIcon.Icon = saved ? FaGlyph.BookmarkCheck : FaGlyph.Bookmark;
+        _ctaBookmarkIcon.Regular = !saved;
+        _ctaBookmarkIcon.SetDynamicResource(Label.TextColorProperty, saved ? "BrandInk" : "TextPrimary");
+        _ctaBookmarkButton.SetDynamicResource(Border.StrokeProperty, saved ? "BrandBrush" : "HairlineBrush");
+        _ctaBookmarkButton.SetDynamicResource(VisualElement.BackgroundColorProperty, saved ? "BrandSoft" : "SurfaceElevated");
+    }
+
+    [MostaqlK.Core.ErrorOutcome(MostaqlK.Core.ErrorOutcome.Handled, Label = "ProjectDetailsV4Page_ShareProjectAsync")]
+    private async Task ShareProjectAsync()
+    {
+        try
+        {
+            _haptics?.Selection();
+            var url = ResolveShareUrl();
+            var title = _viewModel.Details?.Title.ToString() ?? "مشروع";
+            await Share.Default.RequestAsync(new ShareTextRequest
+            {
+                Title = title,
+                Text = string.IsNullOrWhiteSpace(url) ? title : $"{title}\n{url}",
+                Uri = string.IsNullOrWhiteSpace(url) ? null : url,
+            });
+            if (_toast is not null)
+            {
+                await _toast.ShowAsync("تمت مشاركة رابط المشروع");
+            }
+        }
+        catch (Exception ex)
+        {
+            InteractionLogger.Fault(PlainString.From("ProjectDetailsV4Page.Share"), ex);
+            if (_toast is not null)
+            {
+                await _toast.ShowAsync("تعذرت مشاركة الرابط");
+            }
+        }
+    }
+
+    private string ResolveShareUrl()
+    {
+        if (_viewModel.Details is not { } details)
+        {
+            return string.Empty;
+        }
+
+        var url = details.Url.ToString();
+        if (!string.IsNullOrWhiteSpace(url))
+        {
+            return url;
+        }
+
+        return _registry.TryGet(details.Source, out var descriptor).Value
+            ? descriptor.BuildProjectUrl(details.ProjectId).ToString()
+            : string.Empty;
+    }
+
+    [MostaqlK.Core.ErrorOutcome(MostaqlK.Core.ErrorOutcome.Handled, Label = "ProjectDetailsV4Page_OpenOnSourceAsync")]
+    private async Task OpenOnSourceAsync()
+    {
+        try
+        {
+            _haptics?.ImpactLight();
+            await _viewModel.OpenOnSourceAsync();
+        }
+        catch (Exception ex)
+        {
+            InteractionLogger.Fault(PlainString.From("ProjectDetailsV4Page.OpenOnSource"), ex);
+        }
+    }
+
+    private static Border BuildIconAction(FaIcon icon, string description, Action onTap)
+    {
+        var button = new Border
+        {
+            WidthRequest = 44,
+            HeightRequest = 44,
+            MinimumWidthRequest = 44,
+            MinimumHeightRequest = 44,
+            BackgroundColor = Colors.Transparent,
+            StrokeThickness = 0,
+            StrokeShape = new RoundRectangle { CornerRadius = 12 },
+            VerticalOptions = LayoutOptions.Center,
+            Content = icon,
+        };
+        button.Behaviors.Add(new PressableEffect());
+        var tap = new TapGestureRecognizer();
+        tap.Tapped += (_, _) => onTap();
+        button.GestureRecognizers.Add(tap);
+        SemanticProperties.SetDescription(button, description);
+        return button;
+    }
+
+    private static View BuildSectionHeader(string text)
+    {
+        var tick = new Border
+        {
+            WidthRequest = 3,
+            HeightRequest = 13,
+            StrokeThickness = 0,
+            StrokeShape = new RoundRectangle { CornerRadius = 2 },
+            VerticalOptions = LayoutOptions.Center,
+        };
+        tick.SetDynamicResource(VisualElement.BackgroundColorProperty, "Brand");
+
+        var label = new Label
+        {
+            Text = text,
+            FontFamily = "TajawalExtraBold",
+            FontSize = 12.5,
+            VerticalOptions = LayoutOptions.Center,
+        };
+        label.SetDynamicResource(Label.TextColorProperty, "TextSecondaryStrong");
+
+        return new HorizontalStackLayout
+        {
+            Spacing = 7,
+            Children = { tick, label },
+        };
+    }
+
+    private static Border BuildCard(View content)
+    {
+        var card = new Border
+        {
+            StrokeThickness = 1,
+            StrokeShape = new RoundRectangle { CornerRadius = 16 },
+            Padding = new Thickness(14, 12),
+            Content = content,
+        };
+        card.SetDynamicResource(VisualElement.BackgroundColorProperty, "SurfaceCard");
+        card.SetDynamicResource(Border.StrokeProperty, "HairlineBrush");
+        return card;
+    }
+
+    private static Border BuildOfflineBanner()
+    {
+        var icon = new FaIcon
+        {
+            Icon = FaGlyph.WifiSlash,
+            FontSize = 12,
+            VerticalOptions = LayoutOptions.Center,
+        };
+        icon.SetDynamicResource(Label.TextColorProperty, "Warning");
+
+        var label = new Label
+        {
+            Text = "أنت غير متصل — تعرض النسخة المحفوظة محلياً",
+            FontFamily = "TajawalBold",
+            FontSize = 11.5,
+            VerticalOptions = LayoutOptions.Center,
+        };
+        label.SetDynamicResource(Label.TextColorProperty, "Warning");
+
+        var banner = new Border
+        {
+            Padding = new Thickness(14, 8),
+            StrokeThickness = 0,
+            IsVisible = false,
+            Content = new HorizontalStackLayout
+            {
+                Spacing = 8,
+                HorizontalOptions = LayoutOptions.Center,
+                VerticalOptions = LayoutOptions.Center,
+                Children = { icon, label },
+            },
+        };
+        banner.SetDynamicResource(VisualElement.BackgroundColorProperty, "WarningSoft");
+        return banner;
+    }
+
+    private static View BuildLoadingSkeleton()
+    {
+        var stack = new VerticalStackLayout
+        {
+            Spacing = 14,
+            Padding = new Thickness(16),
+            Children =
+            {
+                V4States.Skel(12, 0.35),
+                V4States.Skel(22, 0.90),
+                V4States.Skel(14, 0.55),
+                BuildCard(V4States.SkeletonBlock(5)),
+                BuildCard(V4States.SkeletonBlock(3)),
+            },
+        };
+        stack.SetDynamicResource(VisualElement.BackgroundColorProperty, "SurfacePage");
+        return stack;
     }
 }

@@ -3,6 +3,7 @@
              xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
              xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
              xmlns:conv="clr-namespace:MostaqlK.UI.DesignSystem.Converters;assembly=MostaqlK.Maui.Shared"
+             xmlns:ctl="clr-namespace:MostaqlK.UI.Controls"
              xmlns:ds="clr-namespace:MostaqlK.UI.DesignSystem;assembly=MostaqlK.Maui.Shared"
              xmlns:ui="clr-namespace:MostaqlK.UI.PlatformComponents;assembly=MostaqlK.Maui.Shared"
              xmlns:vm="clr-namespace:MostaqlK.Features.Onboarding.ViewModels;assembly=MostaqlK.Maui.Shared"
@@ -158,7 +159,7 @@
 		<ScrollView Grid.Row="1">
 			<VerticalStackLayout Padding="0,10,0,16"
 			                     FlowDirection="RightToLeft"
-			                     HorizontalOptions="Center"
+			                     HorizontalOptions="Fill"
 			                     Spacing="20">
 				<Border x:Name="ImageWrapper"
 				        Padding="0"
@@ -201,11 +202,10 @@
 						<RoundRectangle CornerRadius="16" />
 					</Border.StrokeShape>
 					<HorizontalStackLayout HorizontalOptions="Center" Spacing="6">
-						<ui:AppIcon HeightRequest="14"
+						<ctl:FaIcon FontSize="14"
 						            Icon="Bolt"
 						            TextColor="{DynamicResource PositiveAction}"
-						            VerticalOptions="Center"
-						            WidthRequest="14" />
+						            VerticalOptions="Center" />
 						<Label FontAttributes="Bold"
 						       FontFamily="TajawalBold"
 						       FontSize="13"
@@ -218,8 +218,9 @@
 				       AutomationId="onboarding-heading"
 				       FontAttributes="Bold"
 				       FontFamily="TajawalBold"
-				       FontSize="30"
+				       FontSize="28"
 				       HorizontalTextAlignment="Center"
+				       LineBreakMode="WordWrap"
 				       LineHeight="1.35">
 					<Label.FormattedText>
 						<FormattedString>
@@ -239,6 +240,7 @@
 				       FontFamily="Tajawal"
 				       FontSize="15"
 				       HorizontalTextAlignment="Center"
+				       LineBreakMode="WordWrap"
 				       LineHeight="1.45"
 				       MaximumWidthRequest="560"
 				       Text="{Binding CurrentDescription}"
@@ -346,7 +348,7 @@
 					standard MAUI/Grid composition with no platform-conditional code, so it is
 					safe unmodified on Android/iOS.
 				-->
-				<Button Padding="24,12,54,12"
+				<Button Padding="54,12,24,12"
 				        AutomationId="onboarding-next-button"
 				        BackgroundColor="{DynamicResource FixedPositiveAction}"
 				        Command="{Binding NextCommand}"
@@ -364,7 +366,7 @@
 						<ds:PressableEffect ApplyHoverHighlight="False" />
 					</Button.Behaviors>
 				</Button>
-				<Button Padding="24,12,54,12"
+				<Button Padding="54,12,24,12"
 				        AutomationId="onboarding-next-button-final"
 				        BackgroundColor="{DynamicResource FixedPositiveAction}"
 				        Command="{Binding NextCommand}"
@@ -382,14 +384,8 @@
 						<ds:PressableEffect ApplyHoverHighlight="False" />
 					</Button.Behaviors>
 				</Button>
-				<!--
-					AppIcon (not a plain Image) is used here on purpose: plain XAML `Image`
-					elements share a first-paint invisibility bug on Windows (WinUI); AppIcon sets
-					its Image.Source in code-behind (AppIcon.cs constructor) rather than via XAML
-					markup, which renders correctly on first paint.
-				-->
-				<ui:AppIcon x:Name="NextChevronIcon"
-				            Margin="0,0,22,0"
+				<ctl:FaIcon x:Name="NextChevronIcon"
+				            Margin="22,0,0,0"
 				            FontSize="16"
 				            HorizontalOptions="End"
 				            Icon="ChevronLeft"
@@ -398,8 +394,8 @@
 				            TextColor="{DynamicResource FixedWhite}"
 				            VerticalOptions="Center"
 				            ZIndex="1" />
-				<ui:AppIcon x:Name="NextCheckIcon"
-				            Margin="0,0,22,0"
+				<ctl:FaIcon x:Name="NextCheckIcon"
+				            Margin="22,0,0,0"
 				            FontSize="16"
 				            HorizontalOptions="End"
 				            Icon="CircleCheck"
@@ -408,22 +404,16 @@
 				            TextColor="{DynamicResource FixedWhite}"
 				            VerticalOptions="Center"
 				            ZIndex="1" />
-				<!--
-					Explicit ZIndex guarantees this stays on top of the two toggled Button
-					siblings above: a sibling whose IsVisible flips at runtime can be re-inserted
-					into the native children collection, silently changing paint order.
-				-->
-				<ui:AppIcon x:Name="NextSpinnerIcon"
-				            Margin="0,0,22,0"
-				            HeightRequest="16"
+				<ctl:FaIcon x:Name="NextSpinnerIcon"
+				            Margin="22,0,0,0"
+				            FontSize="16"
 				            HorizontalOptions="End"
-				            Icon="Refresh"
+				            Icon="RotateRight"
 				            InputTransparent="True"
 				            IsVisible="False"
 				            Opacity="0"
 				            TextColor="{DynamicResource FixedWhite}"
 				            VerticalOptions="Center"
-				            WidthRequest="16"
 				            ZIndex="1" />
 			</Grid>
 			<Button Padding="8,0"
@@ -447,36 +437,42 @@
 		                       AutomationId="onboarding-step-dots"
 		                       HorizontalOptions="Center"
 		                       Spacing="6">
-			<BoxView x:Name="StepDot0"
-			         CornerRadius="4"
-			         HeightRequest="8"
-			         VerticalOptions="Center"
-			         WidthRequest="8" />
-			<BoxView x:Name="StepDot1"
-			         CornerRadius="4"
-			         HeightRequest="8"
-			         VerticalOptions="Center"
-			         WidthRequest="8" />
-			<BoxView x:Name="StepDot2"
-			         CornerRadius="4"
-			         HeightRequest="8"
-			         VerticalOptions="Center"
-			         WidthRequest="8" />
-			<BoxView x:Name="StepDot3"
-			         CornerRadius="4"
-			         HeightRequest="8"
-			         VerticalOptions="Center"
-			         WidthRequest="8" />
-			<BoxView x:Name="StepDot4"
-			         CornerRadius="4"
-			         HeightRequest="8"
-			         VerticalOptions="Center"
-			         WidthRequest="8" />
-			<BoxView x:Name="StepDot5"
-			         CornerRadius="4"
-			         HeightRequest="8"
-			         VerticalOptions="Center"
-			         WidthRequest="8" />
+			<Border x:Name="StepDot0"
+			        HeightRequest="8"
+			        StrokeShape="RoundRectangle 4"
+			        StrokeThickness="0"
+			        VerticalOptions="Center"
+			        WidthRequest="8" />
+			<Border x:Name="StepDot1"
+			        HeightRequest="8"
+			        StrokeShape="RoundRectangle 4"
+			        StrokeThickness="0"
+			        VerticalOptions="Center"
+			        WidthRequest="8" />
+			<Border x:Name="StepDot2"
+			        HeightRequest="8"
+			        StrokeShape="RoundRectangle 4"
+			        StrokeThickness="0"
+			        VerticalOptions="Center"
+			        WidthRequest="8" />
+			<Border x:Name="StepDot3"
+			        HeightRequest="8"
+			        StrokeShape="RoundRectangle 4"
+			        StrokeThickness="0"
+			        VerticalOptions="Center"
+			        WidthRequest="8" />
+			<Border x:Name="StepDot4"
+			        HeightRequest="8"
+			        StrokeShape="RoundRectangle 4"
+			        StrokeThickness="0"
+			        VerticalOptions="Center"
+			        WidthRequest="8" />
+			<Border x:Name="StepDot5"
+			        HeightRequest="8"
+			        StrokeShape="RoundRectangle 4"
+			        StrokeThickness="0"
+			        VerticalOptions="Center"
+			        WidthRequest="8" />
 		</HorizontalStackLayout>
 	</Grid>
 </ContentPage>

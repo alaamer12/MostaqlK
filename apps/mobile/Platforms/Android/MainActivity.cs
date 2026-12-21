@@ -3,22 +3,31 @@ using Android.Content;
 using Android.Content.PM;
 using Android.OS;
 using Android.Views;
+using MostaqlK.Platforms.Android;
 using MostaqlK.Services;
 using MostaqlK.Types.Primitives;
 
 namespace MostaqlK;
 
-[Activity(Theme = "@style/Maui.SplashTheme", MainLauncher = true, LaunchMode = LaunchMode.SingleTop, ConfigurationChanges = ConfigChanges.ScreenSize | ConfigChanges.Orientation | ConfigChanges.UiMode | ConfigChanges.ScreenLayout | ConfigChanges.SmallestScreenSize | ConfigChanges.Density)]
+[Activity(
+    Theme = "@style/Maui.SplashTheme",
+    MainLauncher = true,
+    LaunchMode = LaunchMode.SingleTop,
+    WindowSoftInputMode = SoftInput.AdjustResize,
+    ConfigurationChanges = ConfigChanges.ScreenSize | ConfigChanges.Orientation | ConfigChanges.UiMode | ConfigChanges.ScreenLayout | ConfigChanges.SmallestScreenSize | ConfigChanges.Density)]
 public class MainActivity : MauiAppCompatActivity
 {
     protected override void OnCreate(Bundle? savedInstanceState)
     {
+        DebugSeedHook.Capture(Intent);
+
         // Parity-harness extras must be captured BEFORE base.OnCreate: the MAUI application
         // object (and its App constructor, which reads MobileLaunchArgs) is built inside it.
         // The post-base pass is a fallback for runtimes where Intent materializes late.
         MobileLaunchArgs.Capture(Intent);
 
         base.OnCreate(savedInstanceState);
+        DebugSeedHook.Capture(Intent);
         MobileLaunchArgs.Capture(Intent);
 
         // Parity harness: the mockups render without system bars, so parity launches hide

@@ -4,6 +4,7 @@ using Android.Provider;
 using Microsoft.Maui.ApplicationModel;
 using MostaqlK.Core;
 using MostaqlK.Core.FeatureFlags;
+using MostaqlK.Core.Primitives;
 using MostaqlK.Core.Sources;
 using MostaqlK.Services.Background;
 using MostaqlK.Services.Diagnostics;
@@ -179,8 +180,9 @@ public sealed class AndroidBackgroundPollController : IMobileBackgroundPollContr
     private static MobileBackgroundMode LoadPersistedMode(ISettingsRepository? settings)
     {
         var raw = settings?.GetGlobal(SettingsKeys.MobileBackgroundMode, string.Empty);
-        return Enum.TryParse<MobileBackgroundMode>(raw, ignoreCase: true, out var parsed)
-            ? parsed
-            : MobileBackgroundDefaults.DefaultAndroidMode;
+        return CanonicalEnum.TryParseOrDefault(
+            PlainString.From(raw),
+            MobileBackgroundDefaults.DefaultAndroidMode,
+            ignoreCase: PlainBool.True);
     }
 }

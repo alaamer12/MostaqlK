@@ -1,772 +1,1059 @@
+using System.Collections.ObjectModel;
+using System.Collections.Specialized;
+using System.ComponentModel;
+using System.Globalization;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Maui.Controls;
 using Microsoft.Maui.Controls.Shapes;
-using Microsoft.Maui.Graphics;
-using Microsoft.Maui.Layouts;
-using MostaqlK.Core.Formatting;
+using Microsoft.Maui.Networking;
 using MostaqlK.Core.Navigation;
+using MostaqlK.Core.Platform;
+using MostaqlK.Core.Primitives;
 using MostaqlK.Core.Sources;
-using MostaqlK.Features.Chrome;
-using MostaqlK.Features.Design;
+using MostaqlK.Features.Home.ViewModels;
 using MostaqlK.Features.More.Views;
+using MostaqlK.Features.Projects.ViewModels;
+using MostaqlK.Features.V4Screens.Components;
 using MostaqlK.Infrastructure.Database;
-using MostaqlK.Models;
 using MostaqlK.Services;
 using MostaqlK.Services.Diagnostics;
 using MostaqlK.Types.Brands;
 using MostaqlK.Types.Primitives;
+using MostaqlK.UI.Chrome;
+using MostaqlK.UI.Controls;
+using MostaqlK.UI.Design;
+using MostaqlK.UI.DesignSystem;
 using MostaqlK.UI.DesignSystem.BrandTokens;
 using MostaqlK.UI.DesignSystem.Tokens;
+using MostaqlK.UI.Feedback;
+using MostaqlK.UI.PlatformComponents;
+using FeedSettle = MostaqlK.UI.PlatformComponents.ContentSettle.ContentSettle;
+using MostaqlK.UI.Sheets;
 using Shell = Microsoft.Maui.Controls.Shell;
 
 namespace MostaqlK.Features.V4Screens;
 
 /// <summary>
-/// <c>projects.html</c> parity: feed search bar + filters ghost button, thin context bar
-/// (count · mark-all-read), and a flat continuous feed of project rows — unread rows carry the
-/// diagonal «جديد» ribbon and brand-tinted background, read rows are flat ink-2 titles.
-/// Data comes from <see cref="IProjectRepository.GetRecentAsync"/> for the active source.
+/// Virtualized mobile projects feed hosted inside <see cref="TabScaffold"/>. Uses a bounded
+/// <see cref="Grid"/> row containing <see cref="RefreshView"/> + <see cref="CollectionView"/>
+/// (never wrapped in a <see cref="ScrollView"/>), wired to the shared
+/// <see cref="ProjectFeedViewModel"/>, <see cref="SearchInputBox"/>, and
+/// <see cref="IMobileSheetService.ShowProjectFiltersAsync"/>.
 /// </summary>
 public sealed class ProjectsPage : ContentPage
 {
-    private readonly IProjectRepository _projects;
-    private readonly SourceRegistry _registry;
+    private readonly ProjectFeedViewModel _viewModel;
     private readonly GlobalAppStatusService _globalStatus;
-    private readonly ISettingsRepository _settings;
-    private readonly VerticalStackLayout _feed = new() { Spacing = 0 };
-    private readonly Label _contextText;
-    private Label _emptyDesc = null!;
-    private Label _emptyCta = null!;
-    private readonly View _emptyState;
-    private readonly Entry _search;
-    private readonly V4Sheet _filtersSheet;
-    private readonly View _errorOverlay;
+    private readonly SourceFeedStore? _store;
+    private readonly IProjectRepository? _projectRepository;
+    private readonly MobileChromeViewModel? _chrome;
+    private readonly IMobileSheetService? _sheetService;
+    private readonly IToastService? _toast;
+    private readonly IHapticService? _haptics;
+    private readonly IConnectivity _connectivity;
+
+    private readonly SearchInputBox _searchBox;
     private readonly Border _filtersDot;
-    private readonly string _parityState;
-    private bool _forceEmpty;
-    private bool _scoresOff;
-    private bool _onlyUnread;
-    private bool _onlyEnriched;
-    private bool _highScore;
-    private int _minBudget;
-    private string _sortBy = "latest";
-    private List<ProjectSummary> _all = [];
+    private readonly Label _contextText;
+    private readonly Border _activeFilterChip;
+    private readonly Label _activeFilterLabel;
+    private readonly RefreshView _refreshView;
+    private readonly CollectionView _collectionView;
+    private readonly View _loadingView;
+    private readonly Grid _emptyHost;
+    private readonly Grid _errorHost;
+    private readonly Grid _offlineHost;
+    private readonly Border _offlineBanner;
+    private readonly Border _disabledBanner;
+    private readonly Label _disabledLabel;
+
+    private readonly ObservableCollection<ProjectCardViewModel> _filteredItems = [];
+    private ObservableCollection<ProjectCardViewModel>? _subscribedProjects;
+    private ProjectFilterResult _filters = new(PlainBool.False, PlainBool.False, null, null);
+    private bool _isSubscribed;
+    private bool _isNavigating;
+    private bool _isRefreshing;
+    private bool _isOffline;
+    private bool _usingFilteredSource;
+    private string? _lastStateRenditionKey;
 
     public ProjectsPage()
     {
         var services = IPlatformApplication.Current!.Services;
-        _projects = services.GetRequiredService<IProjectRepository>();
-        _registry = services.GetRequiredService<SourceRegistry>();
+        _viewModel = services.GetRequiredService<ProjectFeedViewModel>();
         _globalStatus = services.GetRequiredService<GlobalAppStatusService>();
-        _settings = services.GetRequiredService<ISettingsRepository>();
-        _parityState = MobileStartupNavigation.ParityState ?? string.Empty;
-        _forceEmpty = _parityState == "empty";
-        _scoresOff = _parityState == "scores-off";
+        _store = services.GetService<SourceFeedStore>();
+        _projectRepository = services.GetService<IProjectRepository>();
+        _chrome = services.GetService<MobileChromeViewModel>();
+        _sheetService = services.GetService<IMobileSheetService>();
+        _toast = services.GetService<IToastService>();
+        _haptics = services.GetService<IHapticService>();
+        _connectivity = services.GetService<IConnectivity>() ?? Connectivity.Current;
 
         Title = string.Empty;
-        BackgroundColor = V4.BgApp;
         FlowDirection = FlowDirection.RightToLeft;
         Shell.SetNavBarIsVisible(this, false);
-#if ANDROID
-        ParityChrome.Apply(this);
-#endif
+        SetDynamicResource(BackgroundColorProperty, "SurfacePage");
 
-        // --- feed-search-bar -------------------------------------------------
-        _search = new Entry
+        // --- Row 0: Search bar + filter button ---
+        _searchBox = new SearchInputBox
         {
-            Placeholder = "بحث في مشاريع مستقل...",
-            FontFamily = V4.FontRegular,
-            FontSize = 13,
-            TextColor = V4.Ink1,
-            PlaceholderColor = V4.Ink3,
-            BackgroundColor = Colors.Transparent,
-            // .v4-input spec height (~18dp text line inside the 8+8 frame padding).
-            HeightRequest = 18,
-            VerticalTextAlignment = TextAlignment.Center,
+            Placeholder = BuildSearchPlaceholder(),
+            DebounceMilliseconds = 250,
+            EntryAutomationId = "ProjectsSearchInput",
+            SearchDescription = "بحث في المشاريع",
+            HorizontalOptions = LayoutOptions.Fill,
+            VerticalOptions = LayoutOptions.Center,
         };
-        _search.TextChanged += (_, _) => ApplyFilter();
-        var searchFrame = new Border
-        {
-            BackgroundColor = V4.Surface2,
-            Stroke = V4.Line,
-            StrokeThickness = 1,
-            StrokeShape = new RoundRectangle { CornerRadius = 11 },
-            Padding = new Thickness(0),
-            HeightRequest = 36,
-            Content = new Grid
-            {
-                // RTL mirrors Thickness.Left/Right: written Right=32 lands on the physical
-                // left (icon side), written Left=12 on the physical right (text end side).
-                Padding = new Thickness(12, 0, 32, 0),
-                Children =
-                {
-                    new FaIcon
-                    {
-                        Icon = FaGlyph.MagnifyingGlass,
-                        FontSize = 12,
-                        TextColor = V4.Ink3,
-                        // .input-wrap i is pinned to the physical left edge (left: 11px).
-                        HorizontalOptions = LayoutOptions.End,
-                        VerticalOptions = LayoutOptions.Center,
-                        Margin = new Thickness(0, 0, 11, 0),
-                    },
-                    _search,
-                },
-            },
-        };
-        Microsoft.Maui.Controls.Grid.SetColumn(_search, 0);
+        _searchBox.DebouncedTextChanged += OnSearchDebounced;
+        _searchBox.Completed += OnSearchCompleted;
 
-        // #filters-dot — 7px brand dot shown while any filter is active.
+        var filterIcon = new FaIcon
+        {
+            Icon = FaGlyph.Sliders,
+            FontSize = 15,
+            HorizontalOptions = LayoutOptions.Center,
+            VerticalOptions = LayoutOptions.Center,
+        };
+        filterIcon.SetDynamicResource(Label.TextColorProperty, "TextPrimary");
+
         _filtersDot = new Border
         {
-            WidthRequest = 7,
-            HeightRequest = 7,
-            BackgroundColor = V4.Brand,
-            StrokeThickness = 0,
+            WidthRequest = 8,
+            HeightRequest = 8,
+            StrokeThickness = 1.5,
+            StrokeShape = new RoundRectangle { CornerRadius = 4 },
+            HorizontalOptions = LayoutOptions.End,
+            VerticalOptions = LayoutOptions.Start,
+            Margin = new Thickness(0, 8, 8, 0),
+            IsVisible = false,
+            InputTransparent = true,
+        };
+        _filtersDot.SetDynamicResource(VisualElement.BackgroundColorProperty, "Brand");
+        _filtersDot.SetDynamicResource(Border.StrokeProperty, "SurfaceElevatedBrush");
+
+        var filterButton = new Border
+        {
+            WidthRequest = 48,
+            HeightRequest = 44,
+            MinimumWidthRequest = 48,
+            MinimumHeightRequest = 44,
+            StrokeThickness = 1,
+            StrokeShape = new RoundRectangle { CornerRadius = 12 },
+            VerticalOptions = LayoutOptions.Center,
+            Content = new Grid { Children = { filterIcon, _filtersDot } },
+        };
+        filterButton.SetDynamicResource(VisualElement.BackgroundColorProperty, "SurfaceElevated");
+        filterButton.SetDynamicResource(Border.StrokeProperty, "HairlineBrush");
+        filterButton.Behaviors.Add(new PressableEffect());
+        var filterTap = new TapGestureRecognizer();
+        filterTap.Tapped += (_, _) => _ = OpenFiltersSheetAsync();
+        filterButton.GestureRecognizers.Add(filterTap);
+        SemanticProperties.SetDescription(filterButton, "تصفية المشاريع");
+
+        var searchRow = new Grid
+        {
+            Padding = new Thickness(12, 10),
+            ColumnSpacing = 8,
+            ColumnDefinitions =
+            {
+                new ColumnDefinition(GridLength.Star),
+                new ColumnDefinition(GridLength.Auto),
+            },
+            Children = { _searchBox, filterButton },
+        };
+        Grid.SetColumn(_searchBox, 0);
+        Grid.SetColumn(filterButton, 1);
+
+        var searchLine = new BoxView { HeightRequest = 1 };
+        searchLine.SetDynamicResource(BoxView.ColorProperty, "Hairline");
+
+        var searchContainer = new VerticalStackLayout
+        {
+            Spacing = 0,
+            Children = { searchRow, searchLine },
+        };
+        searchContainer.SetDynamicResource(VisualElement.BackgroundColorProperty, "SurfaceCard");
+
+        // --- Row 1: Context summary / active filter strip ---
+        _contextText = new Label
+        {
+            FontFamily = "TajawalMedium",
+            FontSize = 11.5,
+            VerticalOptions = LayoutOptions.Center,
+            LineBreakMode = LineBreakMode.TailTruncation,
+        };
+        _contextText.SetDynamicResource(Label.TextColorProperty, "TextMuted");
+
+        _activeFilterLabel = new Label
+        {
+            FontFamily = "TajawalBold",
+            FontSize = 11,
+            VerticalOptions = LayoutOptions.Center,
+        };
+        _activeFilterLabel.SetDynamicResource(Label.TextColorProperty, "BrandInk");
+
+        var clearChipIcon = new FaIcon
+        {
+            Icon = FaGlyph.Xmark,
+            FontSize = 10,
+            VerticalOptions = LayoutOptions.Center,
+        };
+        clearChipIcon.SetDynamicResource(Label.TextColorProperty, "BrandInk");
+
+        _activeFilterChip = new Border
+        {
+            StrokeThickness = 1,
             StrokeShape = new RoundRectangle { CornerRadius = 999 },
+            Padding = new Thickness(10, 4),
             VerticalOptions = LayoutOptions.Center,
             IsVisible = false,
-        };
-        var filtersBtn = new Border
-        {
-            BackgroundColor = V4.Surface,
-            Stroke = V4.Line,
-            StrokeThickness = 1,
-            StrokeShape = new RoundRectangle { CornerRadius = 11 },
-            Padding = new Thickness(12, 0),
-            HeightRequest = 36,
             Content = new HorizontalStackLayout
             {
-                Spacing = 6,
+                Spacing = 5,
                 VerticalOptions = LayoutOptions.Center,
-                Children =
-                {
-                    new FaIcon { Icon = FaGlyph.Sliders, FontSize = 11, TextColor = V4.Ink2 },
-                    new Label { Text = "الفلاتر", FontFamily = V4.FontBold, FontSize = 12, TextColor = V4.Ink2, VerticalOptions = LayoutOptions.Center },
-                    _filtersDot,
-                },
+                Children = { _activeFilterLabel, clearChipIcon },
             },
         };
-        var filtersTap = new TapGestureRecognizer();
-        filtersTap.Tapped += (_, _) => _filtersSheet.Open();
-        filtersBtn.GestureRecognizers.Add(filtersTap);
-        var searchBar = new Grid
+        _activeFilterChip.SetDynamicResource(VisualElement.BackgroundColorProperty, "BrandSoft");
+        _activeFilterChip.SetDynamicResource(Border.StrokeProperty, "BrandBrush");
+        _activeFilterChip.Behaviors.Add(new PressableEffect());
+        var clearFilterTap = new TapGestureRecognizer();
+        clearFilterTap.Tapped += (_, _) => ClearLocalFilters();
+        _activeFilterChip.GestureRecognizers.Add(clearFilterTap);
+        SemanticProperties.SetDescription(_activeFilterChip, "مسح الفلاتر النشطة");
+
+        var markAllLabel = new Label
         {
-            BackgroundColor = V4.Surface,
-            Padding = new Thickness(14, 10),
+            Text = "تحديد الكل كمقروء",
+            FontFamily = "TajawalExtraBold",
+            FontSize = 11.5,
+            VerticalOptions = LayoutOptions.Center,
+        };
+        markAllLabel.SetDynamicResource(Label.TextColorProperty, "BrandInk");
+
+        var markAllButton = new Border
+        {
+            MinimumHeightRequest = 44,
+            Padding = new Thickness(8, 0),
+            BackgroundColor = Colors.Transparent,
+            StrokeThickness = 0,
+            VerticalOptions = LayoutOptions.Center,
+            Content = markAllLabel,
+        };
+        markAllButton.Behaviors.Add(new PressableEffect());
+        var markAllTap = new TapGestureRecognizer();
+        markAllTap.Tapped += (_, _) => OnMarkAllRead();
+        markAllButton.GestureRecognizers.Add(markAllTap);
+        SemanticProperties.SetDescription(markAllButton, "تحديد الكل كمقروء");
+
+        var contextStart = new HorizontalStackLayout
+        {
+            Spacing = 8,
+            VerticalOptions = LayoutOptions.Center,
+            Children = { _contextText, _activeFilterChip },
+        };
+
+        var contextRow = new Grid
+        {
+            Padding = new Thickness(14, 0, 8, 0),
+            MinimumHeightRequest = 44,
             ColumnDefinitions =
             {
                 new ColumnDefinition(GridLength.Star),
                 new ColumnDefinition(GridLength.Auto),
             },
             ColumnSpacing = 8,
-            Children = { searchFrame, filtersBtn },
+            Children = { contextStart, markAllButton },
         };
-        Microsoft.Maui.Controls.Grid.SetColumn(filtersBtn, 1);
+        Grid.SetColumn(contextStart, 0);
+        Grid.SetColumn(markAllButton, 1);
 
-        // .feed-search-bar / .context-bar carry a 1px bottom border (.line).
-        var searchBarLine = new BoxView { HeightRequest = 1, Color = V4.Line };
+        var contextLine = new BoxView { HeightRequest = 1 };
+        contextLine.SetDynamicResource(BoxView.ColorProperty, "Hairline");
 
-        // --- context-bar ----------------------------------------------------
-        _contextText = new Label
+        var contextContainer = new VerticalStackLayout
         {
-            FontFamily = V4.FontRegular,
+            Spacing = 0,
+            Children = { contextRow, contextLine },
+        };
+        contextContainer.SetDynamicResource(VisualElement.BackgroundColorProperty, "SurfacePage");
+
+        // --- Row 2: Bounded CollectionView inside RefreshView (NO outer ScrollView) ---
+        _collectionView = new CollectionView
+        {
+            ItemsLayout = new LinearItemsLayout(ItemsLayoutOrientation.Vertical) { ItemSpacing = 0 },
+            ItemSizingStrategy = ItemSizingStrategy.MeasureAllItems,
+            SelectionMode = SelectionMode.None,
+            BackgroundColor = Colors.Transparent,
+            VerticalScrollBarVisibility = ScrollBarVisibility.Default,
+            ItemTemplate = new DataTemplate(() => new ProjectFeedCardView(
+                OnCardOpened,
+                OnCardToggleBookmark,
+                OnCardMarkRead)),
+            ItemsSource = _viewModel.Projects,
+        };
+
+        _refreshView = new RefreshView
+        {
+            Content = _collectionView,
+        };
+        _refreshView.SetDynamicResource(RefreshView.RefreshColorProperty, "Brand");
+        _refreshView.Refreshing += OnRefreshRequested;
+
+        _offlineBanner = BuildOfflineBanner();
+        _loadingView = BuildSkeletonList();
+        _emptyHost = new Grid { IsVisible = false };
+        _errorHost = new Grid { IsVisible = false };
+        _offlineHost = new Grid { IsVisible = false };
+
+        var feedArea = new Grid
+        {
+            RowDefinitions =
+            {
+                new RowDefinition(GridLength.Auto),
+                new RowDefinition(GridLength.Star),
+            },
+            Children = { _offlineBanner, _refreshView, _loadingView, _emptyHost, _errorHost, _offlineHost },
+        };
+        Grid.SetRow(_offlineBanner, 0);
+        Grid.SetRow(_refreshView, 1);
+        Grid.SetRow(_loadingView, 1);
+        Grid.SetRow(_emptyHost, 1);
+        Grid.SetRow(_errorHost, 1);
+        Grid.SetRow(_offlineHost, 1);
+
+        // --- Row 3: Optional platform-disabled notice strip ---
+        _disabledLabel = new Label
+        {
+            FontFamily = "TajawalMedium",
             FontSize = 11.5,
-            TextColor = V4.Ink3,
+            HorizontalTextAlignment = TextAlignment.Center,
             VerticalOptions = LayoutOptions.Center,
         };
-        var markAll = new Label
+        _disabledLabel.SetDynamicResource(Label.TextColorProperty, "Warning");
+
+        _disabledBanner = new Border
         {
-            Text = "تحديد الكل كمقروء",
-            FontFamily = V4.FontExtraBold,
-            FontSize = 11.5,
-            TextColor = V4.BrandInk,
-        };
-        var markAllTap = new TapGestureRecognizer();
-        markAllTap.Tapped += (_, _) => MarkAllRead();
-        markAll.GestureRecognizers.Add(markAllTap);
-        var contextBar = new Grid
-        {
-            BackgroundColor = V4.Surface2,
             Padding = new Thickness(14, 8),
-            ColumnDefinitions =
-            {
-                new ColumnDefinition(GridLength.Star),
-                new ColumnDefinition(GridLength.Auto),
-            },
-            Children = { _contextText, markAll },
-        };
-        Microsoft.Maui.Controls.Grid.SetColumn(markAll, 1);
-        var contextBarLine = new BoxView { HeightRequest = 1, Color = V4.Line };
-
-        // --- feed + empty ----------------------------------------------------
-        var feedCard = new Border
-        {
-            BackgroundColor = V4.Surface,
             StrokeThickness = 0,
-            Content = _feed,
+            IsVisible = false,
+            Content = _disabledLabel,
         };
-        _emptyState = BuildEmptyState();
-        _emptyState.IsVisible = false;
+        _disabledBanner.SetDynamicResource(VisualElement.BackgroundColorProperty, "WarningSoft");
 
-        var feedHost = new Grid { Children = { feedCard, _emptyState } };
         var body = new Grid
         {
             RowDefinitions =
             {
                 new RowDefinition(GridLength.Auto),
                 new RowDefinition(GridLength.Auto),
-                new RowDefinition(GridLength.Auto),
-                new RowDefinition(GridLength.Auto),
                 new RowDefinition(GridLength.Star),
+                new RowDefinition(GridLength.Auto),
             },
-            Children = { searchBar, searchBarLine, contextBar, contextBarLine, feedHost },
+            Children = { searchContainer, contextContainer, feedArea, _disabledBanner },
         };
-        Microsoft.Maui.Controls.Grid.SetRow(searchBarLine, 1);
-        Microsoft.Maui.Controls.Grid.SetRow(contextBar, 2);
-        Microsoft.Maui.Controls.Grid.SetRow(contextBarLine, 3);
-        Microsoft.Maui.Controls.Grid.SetRow(feedHost, 4);
+        Grid.SetRow(searchContainer, 0);
+        Grid.SetRow(contextContainer, 1);
+        Grid.SetRow(feedArea, 2);
+        Grid.SetRow(_disabledBanner, 3);
 
-        var scroll = new ScrollView { Content = body };
-        _filtersSheet = BuildFiltersSheet();
-        _errorOverlay = V4States.FullOverlay(
-            FaGlyph.TriangleExclamation,
-            "تعذر تحديث المشاريع",
-            "حدث خطأ أثناء جلب المشاريع من المنصات.",
-            "إعادة المحاولة",
-            onAction: () => { _errorOverlay.IsVisible = false; _ = LoadAsync(); });
-        _errorOverlay.IsVisible = _parityState == "error";
-
-        // Sheets and the pf-st-full error surface cover the whole viewport, chrome included.
-        Content = new Grid
-        {
-            Children =
-            {
-                new TabScaffold { Body = scroll },
-                _filtersSheet,
-                _errorOverlay,
-            },
-        };
-
-        _ = LoadAsync();
+        Content = new TabScaffold { Body = body };
+        UpdateConnectivityState();
+        SyncStateViews();
     }
 
-    private async Task LoadAsync()
+    protected override void OnAppearing()
     {
-        // ?state=loading — in-place skeleton rows; chrome stays, feed shimmers.
-        if (_parityState == "loading")
+        base.OnAppearing();
+        Subscribe();
+        UpdateConnectivityState();
+        _searchBox.Placeholder = BuildSearchPlaceholder();
+        SyncProjectsSubscription();
+        SyncStateViews();
+        _chrome?.SetUnreadProjects(_viewModel.UnreadCount);
+        _ = _viewModel.LoadAsync();
+    }
+
+    protected override void OnDisappearing()
+    {
+        Unsubscribe();
+        base.OnDisappearing();
+    }
+
+    private void Subscribe()
+    {
+        if (_isSubscribed)
         {
-            RenderSkeletons();
             return;
         }
-        try
-        {
-            var source = _globalStatus.ActiveSource;
-            // projects.html: 'بحث في مشاريع ' + s.name + '...'
-            if (_registry.TryGet(source, out var descriptor).Value)
-            {
-                _search.Placeholder = $"بحث في مشاريع {descriptor.DisplayNameAr.Value}...";
-            }
 
-            var result = await _projects.GetRecentAsync(source, PositiveInt.From(PlainInt.From(100)));
-            if (result.IsOk.Value)
-            {
-                _all = result.Value.ToList();
-            }
-        }
-        catch (Exception ex)
+        _isSubscribed = true;
+        _viewModel.PropertyChanged -= OnViewModelPropertyChanged;
+        _viewModel.PropertyChanged += OnViewModelPropertyChanged;
+        _viewModel.BatchApplied -= OnBatchApplied;
+        _viewModel.BatchApplied += OnBatchApplied;
+        _globalStatus.PropertyChanged -= OnGlobalStatusPropertyChanged;
+        _globalStatus.PropertyChanged += OnGlobalStatusPropertyChanged;
+        BrandPalette.PaletteChanged -= OnPaletteOrThemeChanged;
+        BrandPalette.PaletteChanged += OnPaletteOrThemeChanged;
+        ThemeTokens.TokensChanged -= OnPaletteOrThemeChanged;
+        ThemeTokens.TokensChanged += OnPaletteOrThemeChanged;
+        _connectivity.ConnectivityChanged -= OnConnectivityChanged;
+        _connectivity.ConnectivityChanged += OnConnectivityChanged;
+        SyncProjectsSubscription();
+    }
+
+    private void Unsubscribe()
+    {
+        if (!_isSubscribed)
         {
-            InteractionLogger.Fault(PlainString.From("ProjectsPage.Load"), ex);
+            return;
         }
-        ApplyFilter();
-        if (_parityState == "filters-open")
+
+        _isSubscribed = false;
+        _viewModel.PropertyChanged -= OnViewModelPropertyChanged;
+        _viewModel.BatchApplied -= OnBatchApplied;
+        _globalStatus.PropertyChanged -= OnGlobalStatusPropertyChanged;
+        BrandPalette.PaletteChanged -= OnPaletteOrThemeChanged;
+        ThemeTokens.TokensChanged -= OnPaletteOrThemeChanged;
+        _connectivity.ConnectivityChanged -= OnConnectivityChanged;
+
+        if (_subscribedProjects is not null)
         {
-            _filtersSheet.Open();
+            _subscribedProjects.CollectionChanged -= OnProjectsCollectionChanged;
+            _subscribedProjects = null;
         }
     }
 
-    /// <summary>SKEL_ROW ×7 — .section-row padding with h16/w85 + w70 + h10/w45 shimmers.</summary>
-    private void RenderSkeletons()
+    private void SyncProjectsSubscription()
     {
-        _feed.Children.Clear();
-        _emptyState.IsVisible = false;
-        _feed.IsVisible = true;
-        _contextText.Text = "جارٍ تحديث المشاريع…";
-        for (var i = 0; i < 7; i++)
+        if (ReferenceEquals(_subscribedProjects, _viewModel.Projects))
         {
-            if (i > 0)
+            return;
+        }
+
+        if (_subscribedProjects is not null)
+        {
+            _subscribedProjects.CollectionChanged -= OnProjectsCollectionChanged;
+        }
+
+        _subscribedProjects = _viewModel.Projects;
+        _subscribedProjects.CollectionChanged -= OnProjectsCollectionChanged;
+        _subscribedProjects.CollectionChanged += OnProjectsCollectionChanged;
+
+        if (!HasActiveLocalFilters)
+        {
+            _collectionView.ItemsSource = _viewModel.Projects;
+            _usingFilteredSource = false;
+        }
+    }
+
+    private bool HasActiveLocalFilters =>
+        _filters.UnreadOnly.Value
+        || _filters.HighScoreOnly.Value
+        || _filters.MinBudget is not null
+        || _filters.MaxBudget is not null;
+
+    private string BuildSearchPlaceholder()
+    {
+        var name = _viewModel.ActiveSourceName;
+        return string.IsNullOrWhiteSpace(name)
+            ? "بحث في المشاريع..."
+            : $"بحث في مشاريع {name}...";
+    }
+
+    private void OnViewModelPropertyChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        MainThread.BeginInvokeOnMainThread(() =>
+        {
+            if (e.PropertyName == nameof(ProjectFeedViewModel.Projects))
             {
-                _feed.Children.Add(new BoxView { HeightRequest = 1, Color = V4.Line });
+                SyncProjectsSubscription();
             }
-            _feed.Children.Add(new VerticalStackLayout
+
+            if (e.PropertyName is nameof(ProjectFeedViewModel.ActiveSourceName)
+                or nameof(ProjectFeedViewModel.SearchPlaceholder))
             {
-                Padding = new Thickness(15, 13),
-                Spacing = 9,
-                BackgroundColor = V4.Surface,
-                Children =
-                {
-                    V4States.Skel(16, 0.85),
-                    V4States.Skel(12, 0.70),
-                    V4States.Skel(10, 0.45),
-                },
+                _searchBox.Placeholder = BuildSearchPlaceholder();
+            }
+
+            if (e.PropertyName is nameof(ProjectFeedViewModel.UnreadCount))
+            {
+                _chrome?.SetUnreadProjects(_viewModel.UnreadCount);
+            }
+
+            SyncStateViews();
+        });
+    }
+
+    private void OnBatchApplied(object? sender, EventArgs e)
+    {
+        MainThread.BeginInvokeOnMainThread(() =>
+        {
+            SyncStateViews();
+            FeedSettle.RunFor(_collectionView);
+        });
+    }
+
+    private void OnProjectsCollectionChanged(object? sender, NotifyCollectionChangedEventArgs e)
+    {
+        MainThread.BeginInvokeOnMainThread(SyncStateViews);
+    }
+
+    private void OnGlobalStatusPropertyChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName is null or "" or nameof(GlobalAppStatusService.ActiveSource))
+        {
+            MainThread.BeginInvokeOnMainThread(() =>
+            {
+                _searchBox.Placeholder = BuildSearchPlaceholder();
+                SyncStateViews();
+                FeedSettle.RunFor(_collectionView);
             });
         }
     }
 
-    private void ApplyFilter()
+    private void OnPaletteOrThemeChanged()
     {
-        var q = _search.Text?.Trim() ?? string.Empty;
-        var items = _all.AsEnumerable();
-        if (q.Length > 0)
+        MainThread.BeginInvokeOnMainThread(() =>
         {
-            items = items.Where(p =>
-                p.Title.ToString().Contains(q, StringComparison.OrdinalIgnoreCase)
-                || p.Description.Value.Contains(q, StringComparison.OrdinalIgnoreCase)
-                || p.SkillsText.Value.Contains(q, StringComparison.OrdinalIgnoreCase)
-                || p.ClientName.Value.Contains(q, StringComparison.OrdinalIgnoreCase));
-        }
-        if (_onlyUnread)
-        {
-            items = items.Where(p => p.IsUnread.Value);
-        }
-        if (_onlyEnriched)
-        {
-            items = items.Where(p => p.EnrichmentStatus != EnrichmentStatus.Failed);
-        }
-        if (_highScore)
-        {
-            items = items.Where(p => ScoreOf(p) >= 75);
-        }
-        if (_minBudget > 0)
-        {
-            items = items.Where(p => BudgetNum(p) >= _minBudget);
-        }
-        items = _sortBy switch
-        {
-            "score" => items.OrderByDescending(ScoreOf),
-            "budget" => items.OrderByDescending(BudgetNum),
-            _ => items,
-        };
-        Render(items.ToList(), q);
+            _searchBox.Placeholder = BuildSearchPlaceholder();
+            _collectionView.BackgroundColor = Colors.Transparent;
+        });
     }
 
-    // The mockup's score/budgetNum are seeded fixture fields the backend does not persist;
-    // derive the same deterministic values BuildRow uses so filters stay consistent.
-    private static int ScoreOf(ProjectSummary p) => 30 + (int)(p.ProjectId.Primitive.Value % 65);
-
-    private static int BudgetNum(ProjectSummary p)
+    private void OnConnectivityChanged(object? sender, ConnectivityChangedEventArgs e)
     {
-        var digits = new string(p.Budget is { } b ? b.AsPlain().Value.Where(char.IsDigit).ToArray() : []);
-        return int.TryParse(digits, out var n) ? n : 0;
+        MainThread.BeginInvokeOnMainThread(() =>
+        {
+            UpdateConnectivityState();
+            SyncStateViews();
+        });
     }
 
-    private void Render(IReadOnlyList<ProjectSummary> items, string query = "")
+    private void UpdateConnectivityState() =>
+        _isOffline = _connectivity.NetworkAccess is NetworkAccess.None or NetworkAccess.Unknown;
+
+    private void OnSearchDebounced(object? sender, TextChangedEventArgs e)
     {
-        _feed.Children.Clear();
-        if (_forceEmpty)
-        {
-            items = [];
-            query = string.Empty;
-        }
-        var unread = items.Count(p => p.IsUnread.Value);
-        // «98 مشروعًا» is the mockup's tracked-total literal (s.tracked), not the seeded row
-        // count — the fixture stat key carries it; fall back to the real count off-fixture.
-        var source = _globalStatus.ActiveSource;
-        var trackedFixture = _settings.Get(source, DesignDataSeeder.V4FixtureStatTracked, -1);
-        var tracked = trackedFixture > 0
-            ? trackedFixture.ToString(System.Globalization.CultureInfo.InvariantCulture)
-            : items.Count.ToString(System.Globalization.CultureInfo.InvariantCulture);
-        _contextText.Text = $"{tracked} مشروعًا · {unread} غير مقروء";
-        _emptyState.IsVisible = items.Count == 0;
-        _feed.IsVisible = items.Count > 0;
-
-        // projects.html empty-desc variants: query > filters > never-synced.
-        if (items.Count == 0)
-        {
-            var hasQuery = query.Length > 0;
-            var hasFilters = _onlyUnread || _onlyEnriched || _highScore || _minBudget > 0;
-            _emptyDesc.Text = hasQuery
-                ? $"لا نتائج لـ «{query}»{(hasFilters ? " مع الفلاتر الحالية." : ".")}"
-                : hasFilters
-                    ? "لا توجد مشاريع تطابق الفلاتر المحددة — جرّب توسيعها."
-                    : "لا توجد مشاريع بعد في هذا المصدر — ستظهر هنا فور نشرها في دورة الفحص القادمة.";
-            _emptyCta.Text = hasQuery ? "مسح البحث" : hasFilters ? "إعادة ضبط الفلاتر" : "تحديث القائمة";
-        }
-
-        // .section-row:last-child drops its border — separators sit BETWEEN rows only.
-        var first = true;
-        foreach (var p in items)
-        {
-            if (!first)
-            {
-                _feed.Children.Add(new BoxView { HeightRequest = 1, Color = V4.Line });
-            }
-
-            _feed.Children.Add(BuildRow(p));
-            first = false;
-        }
+        var query = e.NewTextValue ?? string.Empty;
+        _ = RunSearchSafelyAsync(query);
     }
 
-    private void MarkAllRead()
-    {
-        foreach (var p in _all)
-        {
-            p.IsUnread = PlainBool.False;
-        }
-        ApplyFilter();
-    }
+    private void OnSearchCompleted(object? sender, EventArgs e) => _searchBox.FlushImmediate();
 
-    /// <summary>
-    /// Maps a <see cref="ProjectSummary"/> onto the shared <see cref="V4Kit.ProjectCard"/> port of
-    /// <c>.project-card</c>. The mockup prints the seeded budget string verbatim (dir="ltr"),
-    /// so no <see cref="BudgetFormatter"/> re-shaping happens here.
-    /// </summary>
-    private View BuildRow(ProjectSummary p)
-    {
-        var score = ScoreOf(p);
-        var state = p.ProjectStatus is { } ps ? ps.AsPlain().Value : null;
-        var model = new V4ProjectModel(
-            Title: p.Title.ToString(),
-            Desc: p.Description.Value,
-            Skills: [.. SkillsFormatter.ParseTags(p.SkillsText).Select(s => s.Value)],
-            Budget: p.Budget is { } b ? b.AsPlain().Value : string.Empty,
-            Client: string.IsNullOrWhiteSpace(p.ClientName.Value) ? "عميل" : p.ClientName.Value,
-            Time: p.PublishTimeText.Value is { Length: > 0 } t ? t.Trim() : ArabicRelativeTime.Since(p.DiscoveredAt).Value,
-            Score: score,
-            Unread: p.IsUnread.Value,
-            Status: p.EnrichmentStatus == EnrichmentStatus.Failed ? "failed" : "enriched",
-            State: state is "awarded" or "closed" ? state : null,
-            ShowScore: !_scoresOff);
-        return V4Kit.ProjectCard(model, onTap: () => _ = OpenProjectAsync(p));
-    }
-
-    private static async Task OpenProjectAsync(ProjectSummary p)
+    [MostaqlK.Core.ErrorOutcome(MostaqlK.Core.ErrorOutcome.Handled, Label = "ProjectsPage_RunSearchSafelyAsync")]
+    private async Task RunSearchSafelyAsync(string query)
     {
         try
         {
-            _ = AppRoutes.NavigateAsync(ProjectDetailsV4Page.RouteFor(p.Source, p.ProjectId));
+            if (string.IsNullOrWhiteSpace(query))
+            {
+                await _viewModel.ClearSearchAsync();
+            }
+            else
+            {
+                await _viewModel.SearchAsync(query.Trim());
+            }
+        }
+        catch (Exception ex)
+        {
+            InteractionLogger.Fault(PlainString.From("ProjectsPage.Search"), ex);
+        }
+    }
+
+    private void OnRefreshRequested(object? sender, EventArgs e)
+    {
+        if (_isRefreshing)
+        {
+            return;
+        }
+
+        _ = RefreshFeedAsync();
+    }
+
+    [MostaqlK.Core.ErrorOutcome(MostaqlK.Core.ErrorOutcome.Handled, Label = "ProjectsPage_RefreshFeedAsync")]
+    private async Task RefreshFeedAsync()
+    {
+        _isRefreshing = true;
+        try
+        {
+            UpdateConnectivityState();
+            if (_isOffline && _viewModel.Projects.Count > 0)
+            {
+                _offlineBanner.IsVisible = true;
+                if (_toast is not null)
+                {
+                    await _toast.ShowAsync("لا يوجد اتصال — تم الاحتفاظ بآخر المشاريع المحفوظة");
+                }
+
+                return;
+            }
+
+            _haptics?.ImpactMedium();
+            await _viewModel.RefreshAsync();
+        }
+        catch (Exception ex)
+        {
+            InteractionLogger.Fault(PlainString.From("ProjectsPage.Refresh"), ex);
+            if (_toast is not null)
+            {
+                await _toast.ShowAsync("تعذر تحديث المشاريع الآن");
+            }
+        }
+        finally
+        {
+            _isRefreshing = false;
+            _refreshView.IsRefreshing = false;
+            SyncStateViews();
+        }
+    }
+
+    [MostaqlK.Core.ErrorOutcome(MostaqlK.Core.ErrorOutcome.Handled, Label = "ProjectsPage_OpenFiltersSheetAsync")]
+    private async Task OpenFiltersSheetAsync()
+    {
+        _haptics?.Selection();
+        if (_sheetService is null)
+        {
+            if (_toast is not null)
+            {
+                await _toast.ShowAsync("لوحة الفلاتر غير متاحة حالياً");
+            }
+
+            return;
+        }
+
+        try
+        {
+            await _sheetService.ShowProjectFiltersAsync(_filters, OnFiltersAppliedAsync);
+        }
+        catch (Exception ex)
+        {
+            InteractionLogger.Fault(PlainString.From("ProjectsPage.OpenFilters"), ex);
+        }
+    }
+
+    private async Task OnFiltersAppliedAsync(ProjectFilterResult next)
+    {
+        _filters = next;
+        SyncStateViews();
+        if (next.HighScoreOnly.Value && _toast is not null)
+        {
+            await _toast.ShowAsync("لا تتوفر مؤشرات ملاءمة محسوبة بعد لهذا المصدر");
+        }
+    }
+
+    private void ClearLocalFilters()
+    {
+        _haptics?.Selection();
+        _filters = new ProjectFilterResult(PlainBool.False, PlainBool.False, null, null);
+        SyncStateViews();
+    }
+
+    private void OnMarkAllRead()
+    {
+        _haptics?.Selection();
+        _viewModel.MarkAllRead();
+        _chrome?.SetUnreadProjects(0);
+        SyncStateViews();
+        if (_toast is not null)
+        {
+            _ = _toast.ShowAsync("تم تحديد جميع المشاريع كمقروءة");
+        }
+    }
+
+    private void OnCardOpened(ProjectCardViewModel card)
+    {
+        if (_isNavigating)
+        {
+            return;
+        }
+
+        _ = NavigateToDetailsAsync(card);
+    }
+
+    [MostaqlK.Core.ErrorOutcome(MostaqlK.Core.ErrorOutcome.Handled, Label = "ProjectsPage_NavigateToDetailsAsync")]
+    private async Task NavigateToDetailsAsync(ProjectCardViewModel card)
+    {
+        _isNavigating = true;
+        try
+        {
+            _haptics?.ImpactLight();
+            MarkCardReadOptimistic(card);
+            await AppRoutes.NavigateAsync(
+                ProjectDetailsV4Page.RouteFor(card.Project.Source, card.Project.ProjectId));
         }
         catch (Exception ex)
         {
             InteractionLogger.Fault(PlainString.From("ProjectsPage.OpenProject"), ex);
         }
+        finally
+        {
+            _isNavigating = false;
+        }
     }
 
-    /// <summary><c>#empty-feed</c> — 62px brand-soft folder tile, 15.5/800 title, variant desc,
-    /// inline-flex 44px CTA (not the full-width .btn-primary-brand).</summary>
-    private View BuildEmptyState()
+    private void OnCardToggleBookmark(ProjectCardViewModel card)
     {
-        var ico = new Border
+        var saved = SavedStore.Toggle(card.Project.Source, card.Project.ProjectId);
+        _haptics?.Selection();
+        if (_toast is not null)
         {
-            WidthRequest = 62,
-            HeightRequest = 62,
-            BackgroundColor = V4.BrandSoft,
-            StrokeThickness = 0,
-            StrokeShape = new RoundRectangle { CornerRadius = 19 },
-            HorizontalOptions = LayoutOptions.Center,
-            Content = new FaIcon { Icon = FaGlyph.FolderOpen, FontSize = 23, TextColor = V4.BrandInk },
-            Margin = new Thickness(0, 0, 0, 15),
-        };
-        _emptyDesc = new Label
+            _ = _toast.ShowAsync(saved ? "حُفظ المشروع في المحفوظات" : "أُزيل المشروع من المحفوظات");
+        }
+    }
+
+    private void OnCardMarkRead(ProjectCardViewModel card)
+    {
+        MarkCardReadOptimistic(card);
+        _haptics?.Selection();
+        if (_toast is not null)
         {
-            FontFamily = V4.FontRegular,
-            FontSize = 12.5,
-            TextColor = V4.Ink3,
-            LineHeight = 1.85,
-            HorizontalTextAlignment = TextAlignment.Center,
-            MaxLines = 3,
-        };
-        _emptyCta = new Label
+            _ = _toast.ShowAsync("تم تحديد المشروع كمقروء");
+        }
+    }
+
+    private void MarkCardReadOptimistic(ProjectCardViewModel card)
+    {
+        var identity = new SourceProjectId(card.Project.Source, card.Project.ProjectId);
+        _store?.ApplyOptimisticRead(identity.Source, identity.ProjectId);
+        card.MarkAsRead();
+        _viewModel.UnreadCount = _viewModel.Projects.Count(static p => p.IsUnread);
+        _chrome?.SetUnreadProjects(_viewModel.UnreadCount);
+
+        if (_projectRepository is { } repo)
         {
-            Text = "تحديث القائمة",
-            FontFamily = V4.FontExtraBold,
-            FontSize = 13,
-            TextColor = V4.BrandOn,
-        };
-        var cta = new Border
-        {
-            BackgroundColor = V4.Brand,
-            StrokeThickness = 0,
-            StrokeShape = new RoundRectangle { CornerRadius = 13 },
-            Padding = new Thickness(24, 0),
-            HeightRequest = 44,
-            HorizontalOptions = LayoutOptions.Center,
-            Content = _emptyCta,
-        };
-        var ctaTap = new TapGestureRecognizer();
-        ctaTap.Tapped += (_, _) =>
-        {
-            _search.Text = string.Empty;
-            ClearAllFilters();
-            _ = LoadAsync();
-        };
-        cta.GestureRecognizers.Add(ctaTap);
-        return new VerticalStackLayout
-        {
-            Spacing = 0,
-            Padding = new Thickness(26, 58),
-            HorizontalOptions = LayoutOptions.Center,
-            VerticalOptions = LayoutOptions.Center,
-            Children =
-            {
-                ico,
-                new Label
+            DeferredPreferences.Enqueue(
+                NonEmptyString.From(PlainString.From($"read:{identity.Source}:{identity.ProjectId.Primitive.Value}")),
+                async () =>
                 {
-                    Text = "لا توجد مشاريع مطابقة",
-                    FontFamily = V4.FontExtraBold,
-                    FontSize = 15.5,
-                    TextColor = V4.Ink1,
-                    HorizontalTextAlignment = TextAlignment.Center,
-                    Margin = new Thickness(0, 0, 0, 6),
-                },
-                _emptyDesc,
-                cta,
+                    var result = await repo.MarkAsReadAsync(identity);
+                    if (!result.IsOk.Value)
+                    {
+                        InteractionLogger.Mark(
+                            PlainString.From("ProjectsPage.MarkAsRead"),
+                            PlainString.From("FAULT"),
+                            new { code = result.Error.Code, message = result.Error.ExternalMessage.Value });
+                    }
+                });
+        }
+
+        SyncStateViews();
+    }
+
+    private void SyncStateViews()
+    {
+        var activeFilters = HasActiveLocalFilters;
+        _filtersDot.IsVisible = activeFilters;
+
+        if (activeFilters)
+        {
+            RebuildFilteredItems();
+            if (!_usingFilteredSource)
+            {
+                _collectionView.ItemsSource = _filteredItems;
+                _usingFilteredSource = true;
+            }
+
+            var filterCount = CountActiveFilters();
+            _activeFilterLabel.Text = filterCount == 1 ? "فلتر نشط" : $"{filterCount} فلاتر";
+            _activeFilterChip.IsVisible = true;
+        }
+        else
+        {
+            if (_usingFilteredSource)
+            {
+                _collectionView.ItemsSource = _viewModel.Projects;
+                _usingFilteredSource = false;
+            }
+
+            _activeFilterChip.IsVisible = false;
+        }
+
+        var visibleCount = activeFilters ? _filteredItems.Count : _viewModel.Projects.Count;
+        var unreadCount = activeFilters
+            ? _filteredItems.Count(static p => p.IsUnread)
+            : _viewModel.UnreadCount;
+        var trackedCount = activeFilters ? visibleCount : _viewModel.TrackedCount;
+
+        _contextText.Text = _viewModel.IsLoading && _viewModel.Projects.Count == 0
+            ? "جارٍ تحديث المشاريع…"
+            : $"{trackedCount.ToString(CultureInfo.InvariantCulture)} مشروعًا · {unreadCount.ToString(CultureInfo.InvariantCulture)} غير مقروء";
+
+        _disabledBanner.IsVisible = _viewModel.IsPlatformDisabled;
+        if (_viewModel.IsPlatformDisabled)
+        {
+            _disabledLabel.Text = "الفحص متوقف لأن هذه المنصة معطّلة من الإعدادات";
+        }
+
+        var showSkeleton = _viewModel.IsLoading && _viewModel.Projects.Count == 0;
+        var showOfflineFull = !showSkeleton && _isOffline && _viewModel.Projects.Count == 0;
+        var showError = !showSkeleton && !showOfflineFull && _viewModel.HasError && _viewModel.Projects.Count == 0;
+        var showEmpty = !showSkeleton && !showOfflineFull && !showError && visibleCount == 0;
+        var showFeed = !showSkeleton && !showOfflineFull && !showError && visibleCount > 0;
+
+        _offlineBanner.IsVisible = _isOffline && !showOfflineFull;
+        _loadingView.IsVisible = showSkeleton;
+        _errorHost.IsVisible = showError;
+        _offlineHost.IsVisible = showOfflineFull;
+        _emptyHost.IsVisible = showEmpty;
+        _refreshView.IsVisible = showFeed;
+
+        var stateKey = showFeed
+            ? "feed"
+            : showSkeleton
+                ? "loading"
+                : showOfflineFull
+                    ? "offline"
+                    : showError
+                        ? $"error:{_viewModel.ErrorMessage}"
+                        : $"empty:{ResolveEmptyKind()}";
+
+        if (string.Equals(stateKey, _lastStateRenditionKey, StringComparison.Ordinal))
+        {
+            return;
+        }
+
+        _lastStateRenditionKey = stateKey;
+
+        if (showError)
+        {
+            _errorHost.Children.Clear();
+            _errorHost.Children.Add(V4States.Error(
+                "تعذر تحديث المشاريع",
+                string.IsNullOrWhiteSpace(_viewModel.ErrorMessage)
+                    ? "حدث خطأ أثناء جلب المشاريع."
+                    : _viewModel.ErrorMessage,
+                "إعادة المحاولة",
+                () => _ = RefreshFeedAsync()));
+        }
+        else if (showOfflineFull)
+        {
+            _offlineHost.Children.Clear();
+            _offlineHost.Children.Add(V4States.Offline(
+                onRetry: () => _ = RefreshFeedAsync()));
+        }
+        else if (showEmpty)
+        {
+            BuildEmptyContent();
+        }
+    }
+
+    private void RebuildFilteredItems()
+    {
+        var matches = new List<ProjectCardViewModel>(_viewModel.Projects.Count);
+        foreach (var card in _viewModel.Projects)
+        {
+            if (_filters.UnreadOnly.Value && !card.IsUnread)
+            {
+                continue;
+            }
+
+            if (_filters.HighScoreOnly.Value)
+            {
+                // WinnabilityEngine does not yet publish computed sub-scores; never fake matches.
+                continue;
+            }
+
+            if (_filters.MinBudget is not null || _filters.MaxBudget is not null)
+            {
+                var range = DecimalRangeParser.TryParseRange(card.Project.Budget?.AsPlain());
+                if (range is not { } parsed)
+                {
+                    continue;
+                }
+
+                if (_filters.MinBudget is { } min && parsed.Max < min.Value)
+                {
+                    continue;
+                }
+
+                if (_filters.MaxBudget is { } max && parsed.Min > max.Value)
+                {
+                    continue;
+                }
+            }
+
+            matches.Add(card);
+        }
+
+        _filteredItems.Clear();
+        for (var i = 0; i < matches.Count; i++)
+        {
+            _filteredItems.Add(matches[i]);
+        }
+    }
+
+    private int CountActiveFilters()
+    {
+        var count = 0;
+        if (_filters.UnreadOnly.Value)
+        {
+            count++;
+        }
+
+        if (_filters.HighScoreOnly.Value)
+        {
+            count++;
+        }
+
+        if (_filters.MinBudget is not null || _filters.MaxBudget is not null)
+        {
+            count++;
+        }
+
+        return count;
+    }
+
+    private string ResolveEmptyKind()
+    {
+        if (_viewModel.IsPlatformDisabled && _viewModel.Projects.Count == 0)
+        {
+            return "disabled";
+        }
+
+        if (_viewModel.IsSearchActive)
+        {
+            return $"search:{_viewModel.EmptyStateTitle}:{_viewModel.EmptyStateSubtitle}";
+        }
+
+        if (_filters.HighScoreOnly.Value)
+        {
+            return "high-score";
+        }
+
+        if (HasActiveLocalFilters)
+        {
+            return "filtered";
+        }
+
+        return $"default:{_viewModel.EmptyStateTitle}:{_viewModel.EmptyStateSubtitle}";
+    }
+
+    private void BuildEmptyContent()
+    {
+        _emptyHost.Children.Clear();
+        if (_viewModel.IsPlatformDisabled && _viewModel.Projects.Count == 0)
+        {
+            _emptyHost.Children.Add(V4States.Empty(
+                "هذه المنصة معطّلة",
+                "فعّل المنصة من الإعدادات لاستئناف الفحص وعرض المشاريع."));
+        }
+        else if (_viewModel.IsSearchActive)
+        {
+            var title = string.IsNullOrWhiteSpace(_viewModel.EmptyStateTitle)
+                ? "لا توجد نتائج مطابقة"
+                : _viewModel.EmptyStateTitle;
+            var subtitle = string.IsNullOrWhiteSpace(_viewModel.EmptyStateSubtitle)
+                ? "جرّب كلمات بحث أخرى أو امسح البحث."
+                : _viewModel.EmptyStateSubtitle;
+
+            _emptyHost.Children.Add(V4States.Empty(
+                title,
+                subtitle,
+                "مسح البحث",
+                () =>
+                {
+                    _searchBox.Clear();
+                    _ = _viewModel.ClearSearchAsync();
+                }));
+        }
+        else if (_filters.HighScoreOnly.Value)
+        {
+            _emptyHost.Children.Add(V4States.Empty(
+                "لا تتوفر مؤشرات ملاءمة بعد",
+                "لم تُحسب مؤشرات التطابق لهذا المصدر بعد — أزل فلتر المؤشر المرتفع لعرض كل المشاريع.",
+                "إعادة ضبط الفلاتر",
+                ClearLocalFilters));
+        }
+        else if (HasActiveLocalFilters)
+        {
+            _emptyHost.Children.Add(V4States.Empty(
+                "لا توجد مشاريع مطابقة",
+                "جرّب توسيع الفلاتر المحددة لعرض المزيد من النتائج.",
+                "إعادة ضبط الفلاتر",
+                ClearLocalFilters));
+        }
+        else
+        {
+            var title = string.IsNullOrWhiteSpace(_viewModel.EmptyStateTitle)
+                ? "لا توجد مشاريع بعد"
+                : _viewModel.EmptyStateTitle;
+            var subtitle = string.IsNullOrWhiteSpace(_viewModel.EmptyStateSubtitle)
+                ? "ستظهر المشاريع الجديدة هنا فور اكتشافها."
+                : _viewModel.EmptyStateSubtitle;
+
+            _emptyHost.Children.Add(V4States.Empty(
+                title,
+                subtitle,
+                "تحديث القائمة",
+                () => _ = RefreshFeedAsync()));
+        }
+    }
+
+    private static Border BuildOfflineBanner()
+    {
+        var icon = new FaIcon
+        {
+            Icon = FaGlyph.WifiSlash,
+            FontSize = 12,
+            VerticalOptions = LayoutOptions.Center,
+        };
+        icon.SetDynamicResource(Label.TextColorProperty, "Warning");
+
+        var text = new Label
+        {
+            Text = "أنت غير متصل — تعرض آخر المشاريع المحفوظة",
+            FontFamily = "TajawalBold",
+            FontSize = 11.5,
+            VerticalOptions = LayoutOptions.Center,
+        };
+        text.SetDynamicResource(Label.TextColorProperty, "Warning");
+
+        var banner = new Border
+        {
+            Padding = new Thickness(14, 8),
+            StrokeThickness = 0,
+            IsVisible = false,
+            Content = new HorizontalStackLayout
+            {
+                Spacing = 8,
+                HorizontalOptions = LayoutOptions.Center,
+                VerticalOptions = LayoutOptions.Center,
+                Children = { icon, text },
             },
         };
+        banner.SetDynamicResource(VisualElement.BackgroundColorProperty, "WarningSoft");
+        return banner;
     }
 
-    /// <summary><c>#filters-sheet</c> — quick-filter chips, min-budget + sort grid, footer
-    /// with مسح الكل / إلغاء / تطبيق.</summary>
-    private V4Sheet BuildFiltersSheet()
+    private static View BuildSkeletonList()
     {
-        var sheet = new V4Sheet { Title = "الفلاتر", TitleIcon = FaGlyph.Sliders };
-        var body = sheet.BodyStack;
-        body.Padding = new Thickness(14, 12);
-        body.Spacing = 14;
+        var stack = new VerticalStackLayout { Spacing = 0 };
+        stack.SetDynamicResource(VisualElement.BackgroundColorProperty, "SurfacePage");
 
-        Label FieldLabel(string text) => new()
+        for (var i = 0; i < 6; i++)
         {
-            Text = text,
-            FontFamily = V4.FontBold,
-            FontSize = 12,
-            TextColor = V4.Ink3,
-            Margin = new Thickness(0, 0, 0, 6),
-        };
-
-        Border FChip(string text, Action<Border> toggle)
-        {
-            var chip = new Border
+            var card = new VerticalStackLayout
             {
-                HorizontalOptions = LayoutOptions.Start,
-                BackgroundColor = V4.Surface,
-                Stroke = V4.Line,
-                StrokeThickness = 1,
-                StrokeShape = new RoundRectangle { CornerRadius = 9 },
-                Padding = new Thickness(12, 6),
-                Content = new Label
+                Padding = new Thickness(16, 14),
+                Spacing = 10,
+                Children =
                 {
-                    Text = text,
-                    FontFamily = V4.FontBold,
-                    FontSize = 12,
-                    TextColor = V4.Ink2,
+                    V4States.Skel(15, 0.85),
+                    V4States.Skel(12, 0.68),
+                    V4States.Skel(10, 0.42),
                 },
             };
-            var t = new TapGestureRecognizer();
-            t.Tapped += (_, _) => toggle(chip);
-            chip.GestureRecognizers.Add(t);
-            return chip;
+            card.SetDynamicResource(VisualElement.BackgroundColorProperty, "SurfaceCard");
+            stack.Children.Add(card);
+
+            var line = new BoxView { HeightRequest = 1 };
+            line.SetDynamicResource(BoxView.ColorProperty, "Hairline");
+            stack.Children.Add(line);
         }
 
-        void PaintChip(Border chip, bool pressed)
-        {
-            chip.BackgroundColor = pressed ? V4.BrandSoft : V4.Surface;
-            chip.Stroke = pressed ? V4.Brand : V4.Line;
-            if (chip.Content is Label l)
-            {
-                l.TextColor = pressed ? V4.BrandInk : V4.Ink2;
-            }
-        }
-
-        var chips = new FlexLayout { Wrap = FlexWrap.Wrap, JustifyContent = FlexJustify.Start };
-        chips.Children.Add(FChip("غير مقروء فقط", c => { _onlyUnread = !_onlyUnread; PaintChip(c, _onlyUnread); }));
-        chips.Children.Add(FChip("تم الإثراء", c => { _onlyEnriched = !_onlyEnriched; PaintChip(c, _onlyEnriched); }));
-        chips.Children.Add(FChip("مؤشر عالٍ (75+)", c => { _highScore = !_highScore; PaintChip(c, _highScore); }));
-        // .fchip gap:7 — uniform half-gap margins keep both edges flush-ish.
-        foreach (var ch in chips.Children.OfType<Border>())
-        {
-            ch.Margin = new Thickness(3.5);
-        }
-
-        var quick = new VerticalStackLayout { Spacing = 0, Children = { FieldLabel("فلاتر سريعة"), chips } };
-        body.Children.Add(quick);
-
-        var minBudget = new Entry
-        {
-            Placeholder = "500",
-            FontFamily = V4.FontRegular,
-            FontSize = 13,
-            TextColor = V4.Ink1,
-            PlaceholderColor = V4.Ink3,
-            BackgroundColor = V4.Surface2,
-            Keyboard = Keyboard.Numeric,
-            FlowDirection = FlowDirection.LeftToRight,
-            HeightRequest = 18,
-            VerticalTextAlignment = TextAlignment.Center,
-        };
-        var minFrame = new Border
-        {
-            BackgroundColor = V4.Surface2,
-            Stroke = V4.Line,
-            StrokeThickness = 1,
-            StrokeShape = new RoundRectangle { CornerRadius = 11 },
-            Padding = new Thickness(12, 8),
-            HeightRequest = 34,
-            Content = minBudget,
-        };
-        var sort = new Picker
-        {
-            FontFamily = V4.FontRegular,
-            FontSize = 13,
-            TextColor = V4.Ink1,
-            BackgroundColor = V4.Surface2,
-            FlowDirection = FlowDirection.RightToLeft,
-            HeightRequest = 20,
-        };
-        sort.Items.Add("الأحدث أولاً");
-        sort.Items.Add("الأعلى مؤشرًا");
-        sort.Items.Add("الميزانية");
-        sort.SelectedIndex = 0;
-        var sortFrame = new Border
-        {
-            BackgroundColor = V4.Surface2,
-            Stroke = V4.Line,
-            StrokeThickness = 1,
-            StrokeShape = new RoundRectangle { CornerRadius = 11 },
-            Padding = new Thickness(12, 0),
-            HeightRequest = 38,
-            Content = sort,
-        };
-        var minCol = new VerticalStackLayout
-        {
-            Spacing = 0,
-            Children = { FieldLabel("الميزانية الدنيا"), minFrame },
-        };
-        var sortCol = new VerticalStackLayout
-        {
-            Spacing = 0,
-            Children = { FieldLabel("الترتيب حسب"), sortFrame },
-        };
-        Microsoft.Maui.Controls.Grid.SetColumn(sortCol, 1);
-        var grid2 = new Grid
-        {
-            ColumnDefinitions =
-            {
-                new ColumnDefinition(GridLength.Star),
-                new ColumnDefinition(GridLength.Star),
-            },
-            ColumnSpacing = 10,
-            Children = { minCol, sortCol },
-        };
-        body.Children.Add(grid2);
-        body.Children.Add(new Label
-        {
-            Text = "تُطبَّق الفلاتر على المنصة النشطة فقط — كل منصة تحتفظ بفلاترها.",
-            FontFamily = V4.FontRegular,
-            FontSize = 11,
-            TextColor = V4.Ink3,
-        });
-
-        var clearAll = new Label
-        {
-            Text = "مسح الكل",
-            FontFamily = V4.FontBold,
-            FontSize = 12.5,
-            TextColor = V4.Ink3,
-        };
-        var clearTap = new TapGestureRecognizer();
-        clearTap.Tapped += (_, _) => ClearAllFiltersUI();
-        clearAll.GestureRecognizers.Add(clearTap);
-        var cancel = SheetGhostButton("إلغاء", sheet.Close);
-        var apply = new Border
-        {
-            BackgroundColor = V4.Brand,
-            StrokeThickness = 0,
-            StrokeShape = new RoundRectangle { CornerRadius = 10 },
-            Padding = new Thickness(18, 8),
-            Content = new Label
-            {
-                Text = "تطبيق",
-                FontFamily = V4.FontExtraBold,
-                FontSize = 12.5,
-                TextColor = V4.BrandOn,
-            },
-        };
-        var applyTap = new TapGestureRecognizer();
-        applyTap.Tapped += (_, _) => CommitFilters(minBudget, sort.SelectedIndex);
-        apply.GestureRecognizers.Add(applyTap);
-        var actions = new HorizontalStackLayout
-        {
-            Spacing = 8,
-            Children = { cancel, apply },
-        };
-        var footer = new Grid
-        {
-            Padding = new Thickness(14, 10),
-            ColumnDefinitions =
-            {
-                new ColumnDefinition(GridLength.Star),
-                new ColumnDefinition(GridLength.Auto),
-            },
-            Children = { clearAll, actions },
-        };
-        Microsoft.Maui.Controls.Grid.SetColumn(actions, 1);
-        sheet.SetFooter(footer);
-        return sheet;
-    }
-
-    /// <summary>.btn-ghost — surface-filled outline chip button (height 36, radius 11).</summary>
-    private static Border SheetGhostButton(string text, Action onTap)
-    {
-        var b = new Border
-        {
-            BackgroundColor = V4.Surface,
-            Stroke = V4.Line,
-            StrokeThickness = 1,
-            StrokeShape = new RoundRectangle { CornerRadius = 11 },
-            Padding = new Thickness(12, 0),
-            HeightRequest = 36,
-            Content = new Label
-            {
-                Text = text,
-                FontFamily = V4.FontBold,
-                FontSize = 12,
-                TextColor = V4.Ink2,
-                VerticalOptions = LayoutOptions.Center,
-                HorizontalOptions = LayoutOptions.Center,
-            },
-        };
-        var t = new TapGestureRecognizer();
-        t.Tapped += (_, _) => onTap();
-        b.GestureRecognizers.Add(t);
-        return b;
-    }
-
-    private void CommitFilters(Entry minBudget, int sortIndex)
-    {
-        _minBudget = int.TryParse(minBudget.Text, out var n) ? n : 0;
-        _sortBy = sortIndex switch { 1 => "score", 2 => "budget", _ => "latest" };
-        _filtersDot.IsVisible = _onlyUnread || _onlyEnriched || _highScore || _minBudget > 0;
-        _filtersSheet.Close();
-        ApplyFilter();
-    }
-
-    private void ClearAllFiltersUI()
-    {
-        _onlyUnread = _onlyEnriched = _highScore = false;
-        _minBudget = 0;
-        _sortBy = "latest";
-        _filtersDot.IsVisible = false;
-        _filtersSheet.Close();
-        _search.Text = string.Empty;
-        ApplyFilter();
-    }
-
-    private void ClearAllFilters()
-    {
-        _onlyUnread = _onlyEnriched = _highScore = false;
-        _minBudget = 0;
-        _sortBy = "latest";
-        _filtersDot.IsVisible = false;
-        ApplyFilter();
+        return stack;
     }
 }

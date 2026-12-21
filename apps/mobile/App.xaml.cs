@@ -54,7 +54,7 @@ public partial class App : Application
                 OnboardingStateService.CompletionPreferenceKey.ToString(), true);
         }
 
-        _startupNavigation = MobileStartupNavigation.FromArguments(startupArgs);
+        _startupNavigation = MobileStartupNavigation.FromArguments(startupArgsPlain);
 #if ANDROID
         MobileLaunchArgs.WarmStartRequested += OnWarmStartRequested;
 #endif
@@ -91,7 +91,7 @@ public partial class App : Application
             ? PlainBool.From(settings.GetGlobal(SettingsKeys.IsDarkMode, false))
             : null;
         // `--theme=light|dark` overrides the stored preference so parity captures are deterministic.
-        UserAppTheme = MobileStartupNavigation.ResolveTheme(startupArgs, storedIsDarkMode);
+        UserAppTheme = MobileStartupNavigation.ResolveTheme(startupArgsPlain, storedIsDarkMode);
 
         // An explicit `--source-id=` pins the active source for THIS launch (same contract as
         // desktop); it outranks both the remembered-source preference and the stored value.
@@ -131,20 +131,8 @@ public partial class App : Application
         BrandPalette.Initialize(this, services);
         ThemeTokens.Initialize(this);
 
-        // `--seed-design-data[=off|=v3]` replaces the local store with the dataset the mobile
-        // mockups are drawn against and latches `design_parity_mode`; `=off` purges leftover
-        // seed rows and restores live polling. Awaited inline so the feed's first load cannot
-        // observe a half-seeded store (same contract as the desktop App).
-        ApplyDesignDataArgument(services, startupArgs);
-
-        // Only THIS launch's explicit --seed-design-data keeps the pipeline offline; a persisted
-        // preference from a previous run must never strand the app on frozen seed data.
-        _explicitlySeededThisLaunch = PlainBool.From(DesignDataSeeder.ParseArguments(startupArgsPlain)?.Value == true);
-
-        InteractionLogger.Mark(
-            PlainString.From("MobileApp.Startup.DesignParityMode"),
-            PlainString.From(_explicitlySeededThisLaunch.Value ? "A" : "B"),
-            new { _explicitlySeededThisLaunch = _explicitlySeededThisLaunch.Value });
+        // Debug-only Android intent seed hook (no-op in Release and non-Android builds).
+        ApplyPlatformDebugSeed(ref _explicitlySeededThisLaunch);
 
         // Fail-safe fallback so background polling starts after initial shell inflation.
         _ = Task.Run(async () =>
@@ -192,13 +180,90 @@ public partial class App : Application
     }
 
     /// <summary>
+    /// Platform hook invoked during startup to honor Debug-only design-data seeding.
+    /// Implemented in <c>Platforms/Android/App.Android.cs</c>.
+    /// </summary>
+    partial void ApplyPlatformDebugSeed(ref PlainBool explicitlySeeded);
+
+    /// <summary>
     /// Platform hook invoked after background source pipelines start (e.g., Android foreground keep-alive).
     /// </summary>
     partial void OnAfterPipelineStarted();
 
+#if ANDROID
+    /// <summary>
+    /// Applies the flattened intent-extra arguments captured by <see cref="MobileLaunchArgs"/>:
+    /// onboarding bypass, theme override, source pin, and startup-page navigation. Runs inside
+    /// <see cref="CreateWindow"/> so every effect lands before the shell and its first tab page
+    /// are constructed. Design-data seeding stays owned by <see cref="ApplyPlatformDebugSeed"/>.
+    /// </summary>
+    private void ApplyAndroidLaunchArguments(string[] args)
+    {
+        var argsPlain = args.Select(static arg => PlainString.From(arg)).ToArray();
+
+        if (argsPlain.Any(static arg =>
+                arg.Value.Equals(ParityLaunchFlags.SkipOnboardingArgument, StringComparison.OrdinalIgnoreCase)
+                || arg.Value.StartsWith(ParityLaunchFlags.SkipOnboardingArgument + "=", StringComparison.OrdinalIgnoreCase)))
+        {
+            Microsoft.Maui.Storage.Preferences.Set(
+                OnboardingStateService.CompletionPreferenceKey.ToString(), true);
+        }
+
+        var settings = _services.GetRequiredService<ISettingsRepository>();
+        PlainBool? storedIsDarkMode = settings.ContainsGlobal(SettingsKeys.IsDarkMode).Value
+            ? PlainBool.From(settings.GetGlobal(SettingsKeys.IsDarkMode, false))
+            : null;
+        UserAppTheme = MobileStartupNavigation.ResolveTheme(argsPlain, storedIsDarkMode);
+
+        var explicitStartupSource = args
+            .FirstOrDefault(arg => arg.StartsWith("--source-id=", StringComparison.OrdinalIgnoreCase))?["--source-id=".Length..];
+        if (!string.IsNullOrWhiteSpace(explicitStartupSource)
+            && SourceId.TryFrom(PlainString.From(explicitStartupSource), out var pinnedSource)
+            && pinnedSource != SourceId.LegacyDefaultSource)
+        {
+            _services.GetRequiredService<GlobalAppStatusService>().SetActiveProjection(pinnedSource);
+            _services.GetRequiredService<IBrandTokenProvider>().SwapTo(pinnedSource);
+        }
+
+        _startupNavigation = MobileStartupNavigation.FromArguments(argsPlain);
+    }
+
+    /// <summary>
+    /// Warm-start parity launch (<c>OnNewIntent</c>): re-navigate the running shell to the
+    /// requested page. No-op before the shell exists (cold start handles it in OnLoaded).
+    /// </summary>
+    private void OnWarmStartRequested(IReadOnlyList<string> args)
+    {
+        var navigation = MobileStartupNavigation.FromArguments(args.Select(static a => PlainString.From(a)).ToArray());
+        if (navigation.DefaultPage == MobileStartupPage.None || Shell.Current is not AppShell shell)
+        {
+            return;
+        }
+
+        _ = shell.NavigateToStartupPageAsync(navigation);
+    }
+#endif
+
+    /// <summary>
+    /// Launch arguments for this process: Android intent extras flattened by
+    /// <see cref="MobileLaunchArgs"/> (captured pre-<c>base.OnCreate</c>), the raw command line
+    /// on every other target.
+    /// </summary>
+    private static string[] GetStartupArguments()
+    {
+#if ANDROID
+        return MobileLaunchArgs.Args.Count > 0
+            ? MobileLaunchArgs.Args.ToArray()
+            : Array.Empty<string>();
+#else
+        return Environment.GetCommandLineArgs();
+#endif
+    }
+
     /// <summary>
     /// Cancels background pipeline loops and flushes deferred preferences before shutdown.
     /// </summary>
+    [MostaqlK.Core.ErrorOutcome(MostaqlK.Core.ErrorOutcome.Handled, Label = "App.xaml_RequestPipelineShutdown")]
     internal void RequestPipelineShutdown()
     {
         if (!_pipelineCts.IsCancellationRequested)
@@ -221,10 +286,10 @@ public partial class App : Application
 
     protected override Window CreateWindow(IActivationState? activationState)
     {
-        // Android parity args land here, not in the ctor: MainApplication.CreateMauiApp builds
-        // the App object at process start — before MainActivity exists — so intent extras only
-        // become visible in MainActivity.OnCreate, which precedes this call (verified via
-        // MobileLaunchArgs.Capture vs MobileAppShell.Ctor timestamps in the interaction log).
+        ApplyPlatformDebugSeed(ref _explicitlySeededThisLaunch);
+
+        // Android parity args land here, not in the ctor: the intent extras are only visible
+        // after MainActivity.OnCreate captured them, which precedes this call.
 #if ANDROID
         if (MobileLaunchArgs.Args.Count > 0)
         {
@@ -239,131 +304,7 @@ public partial class App : Application
         return window;
     }
 
-#if ANDROID
-    /// <summary>
-    /// Applies the flattened intent-extra arguments captured by <see cref="MobileLaunchArgs"/>:
-    /// onboarding bypass, theme override, source pin, design-data seeding, and startup-page
-    /// navigation. Runs inside <see cref="CreateWindow"/> so every effect lands before the shell
-    /// and its first tab page are constructed.
-    /// </summary>
-    private void ApplyAndroidLaunchArguments(string[] args)
-    {
-        var argsPlain = args.Select(static arg => PlainString.From(arg)).ToArray();
-
-        if (argsPlain.Any(static arg =>
-                arg.Value.Equals(ParityLaunchFlags.SkipOnboardingArgument, StringComparison.OrdinalIgnoreCase)
-                || arg.Value.StartsWith(ParityLaunchFlags.SkipOnboardingArgument + "=", StringComparison.OrdinalIgnoreCase)))
-        {
-            Microsoft.Maui.Storage.Preferences.Set(
-                OnboardingStateService.CompletionPreferenceKey.ToString(), true);
-        }
-
-        var settings = _services.GetRequiredService<ISettingsRepository>();
-        PlainBool? storedIsDarkMode = settings.ContainsGlobal(SettingsKeys.IsDarkMode).Value
-            ? PlainBool.From(settings.GetGlobal(SettingsKeys.IsDarkMode, false))
-            : null;
-        UserAppTheme = MobileStartupNavigation.ResolveTheme(args, storedIsDarkMode);
-
-        var explicitStartupSource = args
-            .FirstOrDefault(arg => arg.StartsWith("--source-id=", StringComparison.OrdinalIgnoreCase))?["--source-id=".Length..];
-        if (!string.IsNullOrWhiteSpace(explicitStartupSource)
-            && SourceId.TryFrom(PlainString.From(explicitStartupSource), out var pinnedSource)
-            && pinnedSource != SourceId.LegacyDefaultSource)
-        {
-            _services.GetRequiredService<GlobalAppStatusService>().SetActiveProjection(pinnedSource);
-            _services.GetRequiredService<IBrandTokenProvider>().SwapTo(pinnedSource);
-        }
-
-        ApplyDesignDataArgument(_services, args);
-        _explicitlySeededThisLaunch = PlainBool.From(
-            DesignDataSeeder.ParseArguments(argsPlain)?.Value == true);
-        InteractionLogger.Mark(
-            PlainString.From("MobileApp.Startup.DesignParityMode"),
-            PlainString.From(_explicitlySeededThisLaunch.Value ? "A" : "B"),
-            new { _explicitlySeededThisLaunch = _explicitlySeededThisLaunch.Value, via = "intent" });
-
-        _startupNavigation = MobileStartupNavigation.FromArguments(args);
-    }
-#endif
-
-    /// <summary>
-    /// Launch arguments for this process: Android intent extras flattened by
-    /// <see cref="MobileLaunchArgs"/> (captured pre-<c>base.OnCreate</c>), the raw command line
-    /// on every other target.
-    /// </summary>
-    private static string[] GetStartupArguments()
-    {
-#if ANDROID
-        return MobileLaunchArgs.Args.Count > 0
-            ? MobileLaunchArgs.Args.ToArray()
-            : Array.Empty<string>();
-#else
-        return Environment.GetCommandLineArgs();
-#endif
-    }
-
-    /// <summary>
-    /// Handles the <c>--seed-design-data[=off|=v3]</c> startup argument. Mirrors the desktop
-    /// contract: seeding is awaited inline before the window opens; <c>=off</c> purges leftover
-    /// seed-shaped rows; the persisted <see cref="DesignDataSeeder.PreferenceKey"/> is informational
-    /// only — the pipeline gate keys off this launch's explicit argument.
-    /// </summary>
-    private void ApplyDesignDataArgument(IServiceProvider services, IReadOnlyList<string> args)
-    {
-        var argsPlain = args.Select(static arg => PlainString.From(arg)).ToArray();
-        var requested = DesignDataSeeder.ParseArguments(argsPlain);
-        if (requested is null)
-        {
-            return;
-        }
-
-        var seeder = services.GetRequiredService<DesignDataSeeder>();
-        var mode = DesignDataSeeder.ParseSeedMode(argsPlain) ?? DesignDataSeeder.SeedMode.Mvp;
-        if (requested.Value.Value)
-        {
-#pragma warning disable VSTHRD002 // Design-data seeding must finish synchronously before the shell opens.
-            var seedResult = seeder.SeedAsync(mode, CancellationToken.None).GetAwaiter().GetResult();
-#pragma warning restore VSTHRD002
-            InteractionLogger.Mark(
-                PlainString.From("MobileApp.Startup.DesignDataSeed"),
-                PlainString.From(seedResult.IsOk.Value ? "A" : "B"),
-                seedResult.IsOk.Value ? null : new { error = seedResult.Error.Code });
-        }
-        else
-        {
-#pragma warning disable VSTHRD002 // Design-data purge must finish synchronously before the shell opens.
-            var purgeResult = seeder.PurgeSeededRowsAsync(CancellationToken.None).GetAwaiter().GetResult();
-#pragma warning restore VSTHRD002
-            InteractionLogger.Mark(
-                PlainString.From("MobileApp.Startup.DesignDataPurge"),
-                PlainString.From(purgeResult.IsOk.Value ? "A" : "B"),
-                purgeResult.IsOk.Value ? new { purgedProjectRows = purgeResult.Value } : null);
-        }
-
-        // Persist the seeded mode name ("mvp"/"v3"/"v4") or "off" so surfaces can tell which
-        // fixture era the store holds; previously only the enable bool was stored.
-        Microsoft.Maui.Storage.Preferences.Set(
-            DesignDataSeeder.PreferenceKey,
-            requested.Value.Value ? mode.ToString().ToLowerInvariant() : "off");
-    }
-
-#if ANDROID
-    /// <summary>
-    /// Warm-start parity launch (<c>OnNewIntent</c>): re-navigate the running shell to the
-    /// requested page. No-op before the shell exists (cold start handles it in OnLoaded).
-    /// </summary>
-    private void OnWarmStartRequested(IReadOnlyList<string> args)
-    {
-        var navigation = MobileStartupNavigation.FromArguments(args);
-        if (navigation.DefaultPage == MobileStartupPage.None || Shell.Current is not AppShell shell)
-        {
-            return;
-        }
-
-        _ = shell.NavigateToStartupPageAsync(navigation);
-    }
-#endif
-
+    [MostaqlK.Core.ErrorOutcome(MostaqlK.Core.ErrorOutcome.Handled, Label = "App.xaml_OnSleep")]
     protected override void OnSleep()
     {
         base.OnSleep();
@@ -386,6 +327,7 @@ public partial class App : Application
         _lifecycleService.IsInBackground = PlainBool.False;
     }
 
+    [MostaqlK.Core.ErrorOutcome(MostaqlK.Core.ErrorOutcome.Ignored, Label = "App.xaml_OnOnboardingCompleted")]
     private void OnOnboardingCompleted(object? sender, EventArgs e)
     {
         _ = Task.Run(async () =>

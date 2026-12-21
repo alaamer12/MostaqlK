@@ -8,6 +8,7 @@ using MostaqlK.Types.Primitives;
 using MostaqlK.UI.DesignSystem.BrandTokens;
 using MostaqlK.UI.DesignSystem.Tokens;
 using MostaqlK.UI.PlatformComponents;
+using MostaqlK.UI.Sheets;
 
 namespace MostaqlK.Features.Sources;
 
@@ -197,9 +198,16 @@ public sealed class SourceChromeBar : ContentView
         _themeIcon.TextColor = ThemeTokens.TextPrimary;
     }
 
+[MostaqlK.Core.ErrorOutcome(MostaqlK.Core.ErrorOutcome.Handled, Label = "SourceChromeBar.OpenSwitcherAsync")]
     private async Task OpenSwitcherAsync()
     {
-        if (_isOpeningSwitcher || Navigation is null || Navigation.ModalStack.Any(p => p is SourceSwitcherPage))
+        if (_isOpeningSwitcher)
+        {
+            return;
+        }
+
+        var sheets = IPlatformApplication.Current?.Services?.GetService<IMobileSheetService>();
+        if (sheets is null)
         {
             return;
         }
@@ -207,7 +215,20 @@ public sealed class SourceChromeBar : ContentView
         _isOpeningSwitcher = true;
         try
         {
-            await Navigation.PushModalAsync(new SourceSwitcherPage());
+            await sheets.ShowSourceSwitcherAsync(_provider?.CurrentSource, selectedId =>
+            {
+                if (_registry is not null && _provider is not null && _settings is not null
+                    && IPlatformApplication.Current?.Services?.GetService<GlobalAppStatusService>() is { } status)
+                {
+                    SourceMorphTransition.Run(
+                        _sourceBadge,
+                        null,
+                        () => SourceMorph.ApplyOptimistic(_settings, status, _provider, selectedId),
+                        SourceMorphTransition.SourceMorphDurationMs);
+                }
+
+                return Task.CompletedTask;
+            });
         }
         catch (Exception ex)
         {
@@ -229,11 +250,18 @@ public sealed class SourceChromeBar : ContentView
     private void OnThemeTapped()
     {
         var isDark = Application.Current?.RequestedTheme != AppTheme.Dark;
-        SourceMorph.DeferSet(_settings, SettingsKeys.IsDarkMode, isDark);
+        SourceMorphTransition.Run(
+            _themeIcon,
+            null,
+            () =>
+            {
+                SourceMorph.DeferSet(_settings, SettingsKeys.IsDarkMode, isDark);
 
-        if (Application.Current is { } app)
-        {
-            app.UserAppTheme = isDark ? AppTheme.Dark : AppTheme.Light;
-        }
+                if (Application.Current is { } app)
+                {
+                    app.UserAppTheme = isDark ? AppTheme.Dark : AppTheme.Light;
+                }
+            },
+            SourceMorphTransition.ThemeMorphDurationMs);
     }
 }

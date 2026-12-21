@@ -70,7 +70,7 @@ public partial class ProfilePage : ContentPage
             return;
         }
 
-        // iOS modal dismissal (SourceSwitcherPage PopModalAsync) does not re-fire OnAppearing on
+        // iOS bottom-sheet dismissal does not re-fire OnAppearing on the underlying tab, so reload
         // the underlying tab, so reload whenever the active source projection changes while loaded.
         if ((e.PropertyName is null or "" or nameof(GlobalAppStatusService.ActiveSource))
             && _lastLoadedSource != _globalStatus.ActiveSource)
@@ -79,6 +79,7 @@ public partial class ProfilePage : ContentPage
         }
     }
 
+[MostaqlK.Core.ErrorOutcome(MostaqlK.Core.ErrorOutcome.Handled, Label = "ProfilePage.LoadSafelyAsync")]
     private async Task LoadSafelyAsync()
     {
         try

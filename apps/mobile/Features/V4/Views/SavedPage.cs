@@ -1,99 +1,208 @@
+using System.Collections.ObjectModel;
+using System.Globalization;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Maui.Controls;
+using Microsoft.Maui.Controls.Shapes;
 using MostaqlK.Core.Formatting;
-using MostaqlK.Core.Navigation;
 using MostaqlK.Core.Sources;
-using MostaqlK.Features.Design;
 using MostaqlK.Features.More.Views;
-using MostaqlK.Features.Chrome;
+using MostaqlK.Features.Sources;
 using MostaqlK.Infrastructure.Database;
 using MostaqlK.Models;
-using MostaqlK.Services;
 using MostaqlK.Services.Diagnostics;
 using MostaqlK.Types.Brands;
 using MostaqlK.Types.Primitives;
+using MostaqlK.UI.Chrome;
+using MostaqlK.UI.Controls;
+using MostaqlK.UI.Design;
+using MostaqlK.UI.DesignSystem;
+using MostaqlK.UI.DesignSystem.BrandTokens;
 using MostaqlK.UI.DesignSystem.Tokens;
+using MostaqlK.UI.Feedback;
+using MostaqlK.UI.PlatformComponents;
+using MostaqlK.UI.PlatformComponents.SourceRail;
 using Shell = Microsoft.Maui.Controls.Shell;
-using Microsoft.Maui.Controls.Shapes;
 
 namespace MostaqlK.Features.V4Screens;
 
 /// <summary>
-/// <c>saved.html</c> parity: <c>.sv-bar</c> back header with the saved count and a body of
-/// bookmarked project cards resolved through <see cref="SavedStore"/> + <see cref="IProjectRepository"/>.
+/// Bookmarked projects screen resolving <see cref="SavedStore"/> keys through
+/// <see cref="IProjectRepository"/> and <see cref="SourceRegistry"/>. Renders a virtualized
+/// <see cref="CollectionView"/> with trailing <see cref="SwipeView"/> removal and
+/// <see cref="IToastService"/> Undo support.
 /// </summary>
 public sealed class SavedPage : ContentPage
 {
-    private readonly VerticalStackLayout _list = new() { Spacing = 8 };
-    private readonly Label _count;
-    private readonly View _emptyCard;
+    private sealed record SavedProjectRow(
+        SourceId Source,
+        SiteProjectId ProjectId,
+        string SourceKey,
+        string ProjectIdKey,
+        string SourceName,
+        string TileGlyph,
+        ImageSource? TileIcon,
+        Color TileBackground,
+        Color TileForeground,
+        string Title,
+        string Budget,
+        string Client,
+        string Time,
+        int Score,
+        bool IsClosed);
+
+    private readonly ObservableCollection<SavedProjectRow> _items = [];
     private readonly IProjectRepository _projects;
     private readonly SourceRegistry _registry;
+    private readonly IToastService? _toast;
+    private readonly IHapticService? _haptics;
+
+    private readonly Label _countLabel;
+    private readonly CollectionView _collectionView;
+    private readonly View _skeletonView;
+    private readonly View _errorView;
+
+    private bool _hasLoadedOnce;
+    private bool _suppressStoreChanged;
+    private bool _isNavigating;
 
     public SavedPage()
     {
         var services = IPlatformApplication.Current!.Services;
         _projects = services.GetRequiredService<IProjectRepository>();
         _registry = services.GetRequiredService<SourceRegistry>();
+        _toast = services.GetService<IToastService>();
+        _haptics = services.GetService<IHapticService>();
 
         Title = string.Empty;
-        BackgroundColor = V4.BgApp;
         FlowDirection = FlowDirection.RightToLeft;
         Shell.SetNavBarIsVisible(this, false);
+        SetDynamicResource(BackgroundColorProperty, "SurfacePage");
 
-        _count = new Label
+        _countLabel = new Label
         {
-            Text = SavedStore.Count().ToString(),
-            FontFamily = V4.FontExtraBold,
+            Text = SavedStore.Count().ToString(CultureInfo.InvariantCulture),
+            FontFamily = "TajawalExtraBold",
             FontSize = 11,
-            TextColor = V4.Ink3,
             HorizontalTextAlignment = TextAlignment.Center,
             VerticalOptions = LayoutOptions.Center,
             MinimumWidthRequest = 24,
         };
-        // .sv-count — surface-2 pill with a hairline border, not the brand badge.
+        _countLabel.SetDynamicResource(Label.TextColorProperty, "TextMuted");
+
         var countBadge = new Border
         {
-            BackgroundColor = V4.Surface2,
-            Stroke = V4.Line,
             StrokeThickness = 1,
             StrokeShape = new RoundRectangle { CornerRadius = 999 },
             Padding = new Thickness(9, 3),
-            Content = _count,
+            Content = _countLabel,
         };
-        var bar = new MobileBackBar { Title = "المحفوظات", Trailing = countBadge };
+        countBadge.SetDynamicResource(BackgroundColorProperty, "SurfaceElevated");
+        countBadge.SetDynamicResource(Border.StrokeProperty, "HairlineBrush");
 
-        _emptyCard = BuildEmptyCard();
-        _emptyCard.IsVisible = false;
-        var listScroll = new ScrollView
+        var bar = new MobileBackBar
         {
-            Content = new VerticalStackLayout
+            Title = "المحفوظات",
+            Trailing = countBadge,
+        };
+
+        var emptyView = V4States.Empty(
+            "لا توجد مشاريع محفوظة",
+            "اضغط أيقونة الحفظ في أي مشروع للاحتفاظ به هنا ومراجعته لاحقًا.",
+            "تصفح المشاريع",
+            () => _ = NavigateToProjectsAsync());
+
+        _skeletonView = BuildSkeletonOverlay();
+        _skeletonView.IsVisible = false;
+
+        _errorView = V4States.Error(
+            "تعذر تحميل المحفوظات",
+            "حدث خطأ أثناء قراءة المشاريع المحفوظة.",
+            "إعادة المحاولة",
+            () => _ = LoadAsync());
+        _errorView.IsVisible = false;
+
+        _collectionView = new CollectionView
+        {
+            ItemsSource = _items,
+            SelectionMode = SelectionMode.None,
+            ItemSizingStrategy = ItemSizingStrategy.MeasureAllItems,
+            ItemsLayout = new LinearItemsLayout(ItemsLayoutOrientation.Vertical) { ItemSpacing = 8 },
+            Header = new BoxView { HeightRequest = 12, Color = Colors.Transparent },
+            Footer = new BoxView { HeightRequest = 20, Color = Colors.Transparent },
+            Margin = new Thickness(14, 0),
+            EmptyView = emptyView,
+            ItemTemplate = new DataTemplate(BuildSwipeRow),
+        };
+
+        var body = new Grid
+        {
+            Children = { _collectionView, _skeletonView, _errorView },
+        };
+
+        var root = new Grid
+        {
+            RowDefinitions =
             {
-                Padding = new Thickness(14, 12, 14, 20),
-                Spacing = 8,
-                Children = { _list },
+                new RowDefinition(GridLength.Auto),
+                new RowDefinition(GridLength.Star),
             },
-        };
-        // .sv-body is a flex column: the .sv-empty card flexes to fill the region.
-        var body = new Grid { Children = { listScroll, _emptyCard } };
-
-        Content = new Grid
-        {
-            RowDefinitions = { new RowDefinition(GridLength.Auto), new RowDefinition(GridLength.Star) },
             Children = { bar, body },
         };
         Grid.SetRow(body, 1);
 
+        Content = root;
+    }
+
+    protected override void OnAppearing()
+    {
+        base.OnAppearing();
+        SavedStore.Changed -= OnSavedStoreChanged;
+        SavedStore.Changed += OnSavedStoreChanged;
+        BrandPalette.PaletteChanged -= OnPaletteOrThemeChanged;
+        BrandPalette.PaletteChanged += OnPaletteOrThemeChanged;
+        ThemeTokens.TokensChanged -= OnPaletteOrThemeChanged;
+        ThemeTokens.TokensChanged += OnPaletteOrThemeChanged;
+
         _ = LoadAsync();
     }
 
+    protected override void OnDisappearing()
+    {
+        SavedStore.Changed -= OnSavedStoreChanged;
+        BrandPalette.PaletteChanged -= OnPaletteOrThemeChanged;
+        ThemeTokens.TokensChanged -= OnPaletteOrThemeChanged;
+        base.OnDisappearing();
+    }
+
+    private void OnSavedStoreChanged()
+    {
+        if (_suppressStoreChanged)
+        {
+            return;
+        }
+
+        MainThread.BeginInvokeOnMainThread(() => _ = LoadAsync());
+    }
+
+    private void OnPaletteOrThemeChanged() =>
+        MainThread.BeginInvokeOnMainThread(() => _ = LoadAsync());
+
+    [MostaqlK.Core.ErrorOutcome(MostaqlK.Core.ErrorOutcome.Handled, Label = "SavedPage_LoadAsync")]
     private async Task LoadAsync()
     {
+        if (!_hasLoadedOnce)
+        {
+            _skeletonView.IsVisible = true;
+            _errorView.IsVisible = false;
+            _collectionView.IsVisible = false;
+        }
+
         try
         {
             var keys = SavedStore.Ids();
-            _count.Text = keys.Count.ToString();
-            _list.Children.Clear();
+            var rows = new List<SavedProjectRow>(keys.Count);
+            var cacheBySource = new Dictionary<SourceId, IReadOnlyList<ProjectSummary>>();
+
             foreach (var key in keys)
             {
                 var sep = key.IndexOf(':', StringComparison.Ordinal);
@@ -101,68 +210,136 @@ public sealed class SavedPage : ContentPage
                 {
                     continue;
                 }
+
                 var sourceText = key[..sep];
                 var idText = key[(sep + 1)..];
                 if (!SourceId.TryFrom(PlainString.From(sourceText), out var source)
-                    || !long.TryParse(idText, out var rawId)
+                    || !long.TryParse(idText, NumberStyles.Integer, CultureInfo.InvariantCulture, out var rawId)
                     || !SiteProjectId.TryFrom(PlainLong.From(rawId), out var projectId))
                 {
                     continue;
                 }
-                var result = await _projects.GetRecentAsync(source, PositiveInt.From(PlainInt.From(100)));
-                if (!result.IsOk.Value)
+
+                if (!cacheBySource.TryGetValue(source, out var sourceProjects))
                 {
-                    continue;
+                    var result = await _projects.GetRecentAsync(source, PositiveInt.From(PlainInt.From(100)));
+                    sourceProjects = result.IsOk.Value ? result.Value : [];
+                    cacheBySource[source] = sourceProjects;
                 }
-                var match = result.Value.FirstOrDefault(p => p.ProjectId == projectId);
+
+                var match = sourceProjects.FirstOrDefault(p => p.ProjectId == projectId);
                 if (match is null)
                 {
                     continue;
                 }
-                var model = ToModel(match);
-                _list.Children.Add(BuildSavedCard(match, model, sourceText, () =>
-                {
-                    SavedStore.Remove(sourceText, idText);
-                    _ = LoadAsync();
-                }));
+
+                rows.Add(BuildRowModel(match, sourceText, idText));
             }
-            var empty = MobileStartupNavigation.ParityState is "empty" || _list.Children.Count == 0;
-            _emptyCard.IsVisible = empty;
-            _list.IsVisible = !empty;
+
+            _items.Clear();
+            foreach (var row in rows)
+            {
+                _items.Add(row);
+            }
+
+            _countLabel.Text = _items.Count.ToString(CultureInfo.InvariantCulture);
+            _hasLoadedOnce = true;
+            _errorView.IsVisible = false;
+            _collectionView.IsVisible = true;
         }
         catch (Exception ex)
         {
             InteractionLogger.Fault(PlainString.From("SavedPage.Load"), ex);
+            _errorView.IsVisible = true;
+            _collectionView.IsVisible = false;
+        }
+        finally
+        {
+            _skeletonView.IsVisible = false;
         }
     }
 
-    /// <summary>
-    /// <c>.sv-card</c> — compact bookmark row: 38px source tile, title + score pill,
-    /// budget (ltr) and «client · source · time» meta lines, 34px unsave affordance.
-    /// </summary>
-    private View BuildSavedCard(ProjectSummary p, V4ProjectModel model, string sourceText, Action onUnsave)
+    private SavedProjectRow BuildRowModel(ProjectSummary project, string sourceKey, string projectIdKey)
     {
-        var (tileGlyph, tileBg, tileFg, sourceName) = SourceTile(sourceText);
-        var tile = new Border
+        var hasDescriptor = _registry.TryGet(project.Source, out var descriptor).Value;
+        var sourceName = hasDescriptor ? descriptor.DisplayNameAr.Value : sourceKey;
+        var glyph = hasDescriptor ? descriptor.RailGlyph.Value : "؟";
+        var tileIcon = hasDescriptor ? SourceGlyphImage.TryLoad(descriptor) : null;
+        var tileBg = hasDescriptor ? SourceChromeKit.ResolveOwnBrandFill(descriptor) : BrandPalette.Brand;
+        var tileFg = hasDescriptor ? SourceChromeKit.ResolveOwnBrandOnText(descriptor) : BrandPalette.OnBrand;
+
+        var budget = project.Budget is { } b
+            ? BudgetFormatter.Format(
+                b.AsPlain(),
+                hasDescriptor ? descriptor.CurrencySuffix.AsPlain() : PlainString.Empty,
+                hasDescriptor ? descriptor.CurrencyPlacement : CurrencyPlacement.Suffix).Value
+            : string.Empty;
+
+        var score = 30 + (int)(project.ProjectId.Primitive.Value % 65);
+        var state = project.ProjectStatus is { } ps ? ps.AsPlain().Value : null;
+        var client = string.IsNullOrWhiteSpace(project.ClientName.Value) ? "عميل" : project.ClientName.Value;
+        var time = project.PublishTimeText.Value is { Length: > 0 } t
+            ? t.Trim()
+            : ArabicRelativeTime.Since(project.DiscoveredAt).Value;
+
+        return new SavedProjectRow(
+            project.Source,
+            project.ProjectId,
+            sourceKey,
+            projectIdKey,
+            sourceName,
+            glyph,
+            tileIcon,
+            tileBg,
+            tileFg,
+            project.Title.ToString(),
+            budget,
+            client,
+            time,
+            score,
+            IsClosed: state is "awarded" or "closed");
+    }
+
+    private View BuildSwipeRow()
+    {
+        var tile = new MarkBadge
         {
-            WidthRequest = 38,
-            HeightRequest = 38,
-            StrokeThickness = 0,
+            WidthRequest = 40,
+            HeightRequest = 40,
             StrokeShape = new RoundRectangle { CornerRadius = 11 },
-            BackgroundColor = tileBg,
-            Content = new Label
-            {
-                Text = tileGlyph,
-                FontFamily = V4.FontExtraBold,
-                FontSize = 15,
-                TextColor = tileFg,
-                HorizontalOptions = LayoutOptions.Center,
-                VerticalOptions = LayoutOptions.Center,
-            },
+            GlyphFontFamily = "TajawalExtraBold",
+            GlyphFontSize = 15,
+            VerticalOptions = LayoutOptions.Center,
         };
 
-        var state = p.ProjectStatus is { } ps ? ps.AsPlain().Value : null;
-        var top = new Grid
+        var titleLabel = new Label
+        {
+            FontFamily = "TajawalExtraBold",
+            FontSize = 13.5,
+            MaxLines = 1,
+            LineBreakMode = LineBreakMode.TailTruncation,
+            VerticalOptions = LayoutOptions.Center,
+        };
+        titleLabel.SetDynamicResource(Label.TextColorProperty, "TextPrimary");
+
+        var scoreLabel = new Label
+        {
+            FontFamily = "TajawalExtraBold",
+            FontSize = 11.5,
+            HorizontalOptions = LayoutOptions.Center,
+            VerticalOptions = LayoutOptions.Center,
+        };
+        var scorePill = new Border
+        {
+            StrokeThickness = 1,
+            StrokeShape = new RoundRectangle { CornerRadius = 6 },
+            Padding = new Thickness(7, 2),
+            MinimumWidthRequest = 30,
+            VerticalOptions = LayoutOptions.Center,
+            Content = scoreLabel,
+        };
+
+        var head = new Grid
         {
             ColumnDefinitions =
             {
@@ -170,69 +347,60 @@ public sealed class SavedPage : ContentPage
                 new ColumnDefinition(GridLength.Auto),
             },
             ColumnSpacing = 8,
-            Children =
-            {
-                new Label
-                {
-                    Text = model.Title,
-                    FontFamily = V4.FontExtraBold,
-                    FontSize = 13,
-                    TextColor = V4.Ink1,
-                    MaxLines = 1,
-                    LineBreakMode = LineBreakMode.TailTruncation,
-                    VerticalOptions = LayoutOptions.Center,
-                },
-                V4Kit.ScorePill(model.Score, state is "awarded" or "closed" ? state : null),
-            },
+            Children = { titleLabel, scorePill },
         };
-        Microsoft.Maui.Controls.Grid.SetColumn((BindableObject)top.Children[1], 1);
+        Grid.SetColumn(scorePill, 1);
 
-        var meta = new VerticalStackLayout { Spacing = 0 };
-        meta.Children.Add(new Label
+        var budgetLabel = new Label
         {
-            Text = model.Budget,
-            FontFamily = V4.FontMedium,
-            FontSize = 11,
-            TextColor = V4.Ink3,
+            FontFamily = "TajawalBold",
+            FontSize = 11.5,
             FlowDirection = FlowDirection.LeftToRight,
-            Margin = new Thickness(0, 3, 0, 0),
+            HorizontalOptions = LayoutOptions.Start,
             MaxLines = 1,
             LineBreakMode = LineBreakMode.TailTruncation,
-        });
-        meta.Children.Add(new Label
-        {
-            Text = $"{model.Client} · {sourceName} · {model.Time}",
-            FontFamily = V4.FontMedium,
-            FontSize = 11,
-            TextColor = V4.Ink3,
-            Margin = new Thickness(0, 3, 0, 0),
-            MaxLines = 1,
-            LineBreakMode = LineBreakMode.TailTruncation,
-        });
-
-        var unsave = new Border
-        {
-            WidthRequest = 34,
-            HeightRequest = 34,
-            StrokeThickness = 0,
-            StrokeShape = new RoundRectangle { CornerRadius = 10 },
-            BackgroundColor = V4.BrandSoft,
-            Padding = 0,
-            Content = new FaIcon
-            {
-                Icon = FaGlyph.Bookmark,
-                FontSize = 13,
-                TextColor = V4.BrandInk,
-                HorizontalOptions = LayoutOptions.Center,
-                VerticalOptions = LayoutOptions.Center,
-            },
         };
-        var unsaveTap = new TapGestureRecognizer();
-        unsaveTap.Tapped += (_, _) => onUnsave();
-        unsave.GestureRecognizers.Add(unsaveTap);
+        budgetLabel.SetDynamicResource(Label.TextColorProperty, "Positive");
 
-        var main = new VerticalStackLayout { Spacing = 0, Children = { top, meta } };
-        var row = new Grid
+        var metaLabel = new Label
+        {
+            FontFamily = "TajawalMedium",
+            FontSize = 11,
+            MaxLines = 1,
+            LineBreakMode = LineBreakMode.TailTruncation,
+        };
+        metaLabel.SetDynamicResource(Label.TextColorProperty, "TextMuted");
+
+        var mainStack = new VerticalStackLayout
+        {
+            Spacing = 3,
+            VerticalOptions = LayoutOptions.Center,
+            Children = { head, budgetLabel, metaLabel },
+        };
+
+        var unsaveIcon = new FaIcon
+        {
+            Icon = FaGlyph.BookmarkCheck,
+            FontSize = 15,
+            HorizontalOptions = LayoutOptions.Center,
+            VerticalOptions = LayoutOptions.Center,
+        };
+        unsaveIcon.SetDynamicResource(Label.TextColorProperty, "BrandInk");
+
+        var unsaveButton = new Border
+        {
+            WidthRequest = 44,
+            HeightRequest = 44,
+            StrokeThickness = 0,
+            StrokeShape = new RoundRectangle { CornerRadius = 11 },
+            VerticalOptions = LayoutOptions.Center,
+            Content = unsaveIcon,
+        };
+        unsaveButton.SetDynamicResource(BackgroundColorProperty, "BrandSoft");
+        unsaveButton.Behaviors.Add(new PressableEffect());
+        SemanticProperties.SetDescription(unsaveButton, "إزالة من المحفوظات");
+
+        var rowGrid = new Grid
         {
             ColumnDefinitions =
             {
@@ -241,120 +409,227 @@ public sealed class SavedPage : ContentPage
                 new ColumnDefinition(GridLength.Auto),
             },
             ColumnSpacing = 11,
-            Padding = new Thickness(13, 12),
-            Children = { tile, main, unsave },
+            Children = { tile, mainStack, unsaveButton },
         };
-        Microsoft.Maui.Controls.Grid.SetColumn(main, 1);
-        Microsoft.Maui.Controls.Grid.SetColumn(unsave, 2);
+        Grid.SetColumn(mainStack, 1);
+        Grid.SetColumn(unsaveButton, 2);
 
-        var card = new Border
+        var card = new PressableRow
         {
-            BackgroundColor = V4.Surface,
-            Stroke = V4.Line,
-            StrokeThickness = 1,
+            IsCard = true,
+            MinimumHeightRequest = 64,
+            Padding = new Thickness(12, 11),
             StrokeShape = new RoundRectangle { CornerRadius = 14 },
-            Content = row,
-        };
-        var open = new TapGestureRecognizer();
-        open.Tapped += (_, _) => _ = AppRoutes.NavigateAsync(
-            ProjectDetailsV4Page.RouteFor(p.Source, p.ProjectId));
-        card.GestureRecognizers.Add(open);
-        return card;
-    }
-
-    /// <summary>v4-shell.js SOURCES tile data (tile letter, brand bg, on-brand fg, Arabic name).</summary>
-    private static (string Glyph, Color Bg, Color Fg, string Name) SourceTile(string sourceText) =>
-        sourceText switch
-        {
-            "mostaql" => ("م", Color.FromArgb("#2386C8"), Colors.White, "مستقل"),
-            "nafezly" => ("ن", Color.FromArgb("#FFA200"), Color.FromArgb("#3a2a00"), "نفذلي"),
-            "upwork" => ("U", Color.FromArgb("#14A800"), Colors.White, "أب ورك"),
-            "harifa" => ("ح", Color.FromArgb("#7C3AED"), Colors.White, "الحريفة"),
-            _ => ("؟", V4.Brand, V4.BrandOn, sourceText),
+            Content = rowGrid,
         };
 
-    private V4ProjectModel ToModel(ProjectSummary p)
-    {
-        var score = 30 + (int)(p.ProjectId.Primitive.Value % 65);
-        var skills = SkillsFormatter.ParseTags(p.SkillsText).Select(s => s.Value).ToArray();
-        var hasDesc = _registry.TryGet(p.Source, out var desc).Value;
-        var budget = p.Budget is { } b
-            ? BudgetFormatter.Format(
-                b.AsPlain(),
-                hasDesc ? desc.CurrencySuffix.AsPlain() : PlainString.Empty,
-                hasDesc ? desc.CurrencyPlacement : Core.Sources.CurrencyPlacement.Suffix).Value
-            : string.Empty;
-        return new V4ProjectModel(
-            Title: p.Title.ToString(),
-            Desc: p.Description.Value,
-            Skills: skills,
-            Budget: budget,
-            Client: string.IsNullOrWhiteSpace(p.ClientName.Value) ? "عميل" : p.ClientName.Value,
-            Time: p.PublishTimeText.Value is { Length: > 0 } t ? t.Trim() : ArabicRelativeTime.Since(p.DiscoveredAt).Value,
-            Score: score,
-            Unread: false);
-    }
-
-    /// <summary><c>.sv-empty</c> — 76px dashed-border bookmark circle, 16/900 title, CTA
-    /// «تصفح المشاريع» routing to the projects tab like <c>projects.html</c>.</summary>
-    private View BuildEmptyCard()
-    {
-        var card = V4Kit.Card();
-        card.Padding = new Thickness(20, 40);
-        var ico = new Border
+        var removeSwipeItem = new SwipeItem
         {
-            WidthRequest = 76,
-            HeightRequest = 76,
-            BackgroundColor = V4.BrandSoft,
-            Stroke = V4.Line,
-            StrokeThickness = 2,
-            StrokeShape = new RoundRectangle { CornerRadius = 999 },
-            HorizontalOptions = LayoutOptions.Center,
-            Content = new FaIcon { Icon = FaGlyph.Bookmark, FontSize = 28, TextColor = V4.BrandInk },
+            Text = "إزالة",
         };
-        var cta = new Border
+        removeSwipeItem.SetDynamicResource(SwipeItem.BackgroundColorProperty, "Danger");
+
+        var swipeView = new SwipeView
         {
-            BackgroundColor = V4.Brand,
-            StrokeThickness = 0,
-            StrokeShape = new RoundRectangle { CornerRadius = 12 },
-            Padding = new Thickness(20, 10),
-            // .sv-empty gap:10 + .e-cta margin-top:8 → 18px above the button.
-            Margin = new Thickness(0, 8, 0, 0),
-            HorizontalOptions = LayoutOptions.Center,
-            Content = new Label
+            LeftItems = new SwipeItems([removeSwipeItem]) { Mode = SwipeMode.Reveal },
+            Content = card,
+        };
+
+        var unsaveTap = new TapGestureRecognizer();
+        unsaveTap.Tapped += async (_, _) =>
+        {
+            if (swipeView.BindingContext is SavedProjectRow row)
             {
-                Text = "تصفح المشاريع",
-                FontFamily = V4.FontExtraBold,
-                FontSize = 12.5,
-                TextColor = V4.BrandOn,
-            },
+                await RemoveWithUndoAsync(row);
+            }
         };
-        var ctaTap = new TapGestureRecognizer();
-        ctaTap.Tapped += (_, _) => _ = AppRoutes.NavigateAsync(AppRoutePath.From(PlainString.From("//MainWindowPage")));
-        cta.GestureRecognizers.Add(ctaTap);
-        card.Content = new VerticalStackLayout
+        unsaveButton.GestureRecognizers.Add(unsaveTap);
+
+        removeSwipeItem.Invoked += async (_, _) =>
         {
+            if (swipeView.BindingContext is SavedProjectRow row)
+            {
+                await RemoveWithUndoAsync(row);
+            }
+        };
+
+        card.Tapped += async (_, _) =>
+        {
+            if (swipeView.BindingContext is SavedProjectRow row)
+            {
+                await OpenProjectAsync(row);
+            }
+        };
+
+        swipeView.BindingContextChanged += (_, _) =>
+        {
+            if (swipeView.BindingContext is not SavedProjectRow row)
+            {
+                return;
+            }
+
+            tile.BackgroundColor = row.TileBackground;
+            tile.Glyph = row.TileGlyph;
+            tile.GlyphColor = row.TileForeground;
+            tile.Logo = row.TileIcon;
+            titleLabel.Text = row.Title;
+            budgetLabel.Text = row.Budget;
+            metaLabel.Text = $"{row.Client} · {row.SourceName} · {row.Time}";
+
+            scoreLabel.Text = row.Score.ToString(CultureInfo.InvariantCulture);
+            scorePill.Opacity = row.IsClosed ? 0.45 : 1.0;
+            if (row.Score >= 75)
+            {
+                scorePill.SetDynamicResource(BackgroundColorProperty, "Brand");
+                scorePill.SetDynamicResource(Border.StrokeProperty, "BrandBrush");
+                scoreLabel.SetDynamicResource(Label.TextColorProperty, "OnBrand");
+            }
+            else if (row.Score >= 45)
+            {
+                scorePill.SetDynamicResource(BackgroundColorProperty, "BrandSoft");
+                scorePill.SetDynamicResource(Border.StrokeProperty, "BrandBrush");
+                scoreLabel.SetDynamicResource(Label.TextColorProperty, "BrandInk");
+            }
+            else
+            {
+                scorePill.SetDynamicResource(BackgroundColorProperty, "SurfaceElevated");
+                scorePill.SetDynamicResource(Border.StrokeProperty, "HairlineBrush");
+                scoreLabel.SetDynamicResource(Label.TextColorProperty, "TextSecondaryStrong");
+            }
+
+            SemanticProperties.SetDescription(card, row.Title);
+        };
+
+        return swipeView;
+    }
+
+    [MostaqlK.Core.ErrorOutcome(MostaqlK.Core.ErrorOutcome.Handled, Label = "SavedPage_RemoveWithUndoAsync")]
+    private async Task RemoveWithUndoAsync(SavedProjectRow row)
+    {
+        try
+        {
+            _suppressStoreChanged = true;
+            try
+            {
+                SavedStore.Remove(row.SourceKey, row.ProjectIdKey);
+            }
+            finally
+            {
+                _suppressStoreChanged = false;
+            }
+
+            _items.Remove(row);
+            _countLabel.Text = _items.Count.ToString(CultureInfo.InvariantCulture);
+            _haptics?.ImpactLight();
+
+            if (_toast is not null)
+            {
+                await _toast.ShowAsync(
+                    "تمت إزالة المشروع من المحفوظات",
+                    "تراجع",
+                    async () =>
+                    {
+                        _suppressStoreChanged = true;
+                        try
+                        {
+                            SavedStore.Add(row.SourceKey, row.ProjectIdKey);
+                        }
+                        finally
+                        {
+                            _suppressStoreChanged = false;
+                        }
+
+                        await LoadAsync();
+                    });
+            }
+        }
+        catch (Exception ex)
+        {
+            InteractionLogger.Fault(PlainString.From("SavedPage.RemoveWithUndo"), ex);
+        }
+    }
+
+    [MostaqlK.Core.ErrorOutcome(MostaqlK.Core.ErrorOutcome.Handled, Label = "SavedPage_OpenProjectAsync")]
+    private async Task OpenProjectAsync(SavedProjectRow row)
+    {
+        if (_isNavigating || Shell.Current is not { } shell)
+        {
+            return;
+        }
+
+        _isNavigating = true;
+        try
+        {
+            _haptics?.Selection();
+            var route = $"ProjectDetailsV4Page?sourceId={Uri.EscapeDataString(row.Source.ToString())}&projectId={row.ProjectId.Primitive.Value.ToString(CultureInfo.InvariantCulture)}";
+            await shell.GoToAsync(route);
+        }
+        catch (Exception ex)
+        {
+            InteractionLogger.Fault(PlainString.From("SavedPage.OpenProject"), ex);
+        }
+        finally
+        {
+            _isNavigating = false;
+        }
+    }
+
+    [MostaqlK.Core.ErrorOutcome(MostaqlK.Core.ErrorOutcome.Handled, Label = "SavedPage_NavigateToProjectsAsync")]
+    private async Task NavigateToProjectsAsync()
+    {
+        if (_isNavigating || Shell.Current is not { } shell)
+        {
+            return;
+        }
+
+        _isNavigating = true;
+        try
+        {
+            _haptics?.Selection();
+            await shell.GoToAsync("//MainWindowPage");
+        }
+        catch (Exception ex)
+        {
+            InteractionLogger.Fault(PlainString.From("SavedPage.NavigateToProjects"), ex);
+        }
+        finally
+        {
+            _isNavigating = false;
+        }
+    }
+
+    private static View BuildSkeletonOverlay()
+    {
+        var stack = new VerticalStackLayout
+        {
+            Padding = new Thickness(14, 12, 14, 20),
             Spacing = 10,
-            VerticalOptions = LayoutOptions.Center,
-            HorizontalOptions = LayoutOptions.Center,
-            Children =
-            {
-                ico,
-                new Label { Text = "لا توجد مشاريع محفوظة", FontFamily = V4.FontBlack, FontSize = 16, TextColor = V4.Ink1, HorizontalTextAlignment = TextAlignment.Center, Margin = new Thickness(0, 4, 0, 0) },
-                new Label
-                {
-                    Text = "اضغط أيقونة الحفظ في أي مشروع للاحتفاظ به هنا ومراجعته لاحقًا.",
-                    FontFamily = V4.FontRegular,
-                    FontSize = 12.5,
-                    TextColor = V4.Ink2,
-                    LineHeight = 1.8,
-                    MaxLines = 3,
-                    WidthRequest = 250,
-                    HorizontalTextAlignment = TextAlignment.Center,
-                },
-                cta,
-            },
         };
-        return card;
+        stack.SetDynamicResource(BackgroundColorProperty, "SurfacePage");
+
+        for (var i = 0; i < 4; i++)
+        {
+            var card = new Border
+            {
+                StrokeThickness = 1,
+                StrokeShape = new RoundRectangle { CornerRadius = 14 },
+                Padding = new Thickness(13, 12),
+                Content = new VerticalStackLayout
+                {
+                    Spacing = 8,
+                    Children =
+                    {
+                        V4States.Skel(14, 0.8),
+                        V4States.Skel(11, 0.5),
+                        V4States.Skel(11, 0.65),
+                    },
+                },
+            };
+            card.SetDynamicResource(BackgroundColorProperty, "SurfaceCard");
+            card.SetDynamicResource(Border.StrokeProperty, "HairlineBrush");
+            stack.Children.Add(card);
+        }
+
+        return stack;
     }
 }

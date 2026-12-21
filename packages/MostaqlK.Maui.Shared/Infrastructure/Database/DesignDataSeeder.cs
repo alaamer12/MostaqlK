@@ -512,8 +512,8 @@ public sealed class DesignDataSeeder
         _settings.SetGlobal(SettingsKeys.PollIntervalSeconds, 30);
         _settings.Set(SourceId.Mostaql, SettingsKeys.MaxRequestsPerMinute, 12);
         _settings.Set(V3Nafezly, SettingsKeys.MaxRequestsPerMinute, 8);
-        // v4-shell.js: nafezly polls every 60s (its MinSafePollIntervalSeconds floors the shared 30).
-        _settings.Set(V3Nafezly, SettingsKeys.PollIntervalSeconds, 60);
+        // PollIntervalSeconds is Global in SettingsCatalog; store as global seed value.
+        _settings.SetGlobal(SettingsKeys.PollIntervalSeconds, 30);
         _settings.SetGlobal(SettingsKeys.NotificationGroupingEnabled, true);
         _settings.SetGlobal(SettingsKeys.StartupEnabled, false);
 

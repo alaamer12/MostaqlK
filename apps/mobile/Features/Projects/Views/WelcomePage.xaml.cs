@@ -96,6 +96,7 @@ public partial class WelcomePage : ContentPage
         MainThread.BeginInvokeOnMainThread(() => _ = NavigateToMainAsync());
     }
 
+[MostaqlK.Core.ErrorOutcome(MostaqlK.Core.ErrorOutcome.Handled, Label = "WelcomePage.NavigateToMainAsync")]
     private async Task NavigateToMainAsync()
     {
         try
@@ -356,7 +357,7 @@ public partial class WelcomePage : ContentPage
             {
                 dots[i].AbortAnimation(DotAnimationName);
                 dots[i].WidthRequest = targetWidth;
-                dots[i].Color = targetColor;
+                dots[i].BackgroundColor = targetColor;
                 continue;
             }
 
@@ -364,17 +365,17 @@ public partial class WelcomePage : ContentPage
         }
     }
 
-    private static void AnimateDot(BoxView dot, double targetWidth, Color targetColor)
+    private static void AnimateDot(Border dot, double targetWidth, Color targetColor)
     {
         dot.AbortAnimation(DotAnimationName);
         var startWidth = dot.WidthRequest;
-        var startColor = dot.Color ?? targetColor;
+        var startColor = dot.BackgroundColor ?? targetColor;
 
         var animation = new Animation(
             v => TickerGuard.Run(null, DotTickerName, () =>
             {
                 dot.WidthRequest = startWidth + (targetWidth - startWidth) * v;
-                dot.Color = Color.FromRgba(
+                dot.BackgroundColor = Color.FromRgba(
                     startColor.Red + (targetColor.Red - startColor.Red) * v,
                     startColor.Green + (targetColor.Green - startColor.Green) * v,
                     startColor.Blue + (targetColor.Blue - startColor.Blue) * v,

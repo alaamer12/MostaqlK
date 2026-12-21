@@ -24,7 +24,9 @@ public partial class DebouncedEntry : AppEntry
         typeof(ICommand),
         typeof(DebouncedEntry));
 
-    private readonly MostaqlK.Core.Debouncer _debouncer = new(TimeSpan.FromMilliseconds(300));
+    private MostaqlK.Core.Debouncer? _debouncer;
+    private TextChangedEventArgs? _pendingArgs;
+    private string? _lastNotifiedText;
 
     /// <summary>How long to wait, after the last keystroke, before raising the debounced event.</summary>
     public int DebounceMilliseconds
@@ -46,14 +48,64 @@ public partial class DebouncedEntry : AppEntry
     public DebouncedEntry()
     {
         TextChanged += OnTextChanged;
+        Completed += OnCompleted;
+        Unloaded += OnUnloaded;
+    }
+
+    /// <summary>
+    /// Cancels any pending debounce timer and immediately raises <see cref="DebouncedTextChanged"/>
+    /// and invokes <see cref="DebouncedCommand"/> with the current <c>Text</c>.
+    /// </summary>
+    public void FlushImmediate()
+    {
+        CancelPending();
+        var current = Text ?? string.Empty;
+        var args = _pendingArgs is { } pending && string.Equals(pending.NewTextValue, current, StringComparison.Ordinal)
+            ? pending
+            : new TextChangedEventArgs(_lastNotifiedText, current);
+        _pendingArgs = null;
+        _lastNotifiedText = current;
+        RaiseDebounced(args);
     }
 
     private void OnTextChanged(object? sender, TextChangedEventArgs e)
     {
+        _pendingArgs = e;
+        var delay = TimeSpan.FromMilliseconds(Math.Max(0, DebounceMilliseconds));
+        var debouncer = EnsureDebouncer(delay);
         // Keep the shared helper's delay in sync with the (bindable) property — callers may
         // change DebounceMilliseconds at runtime without reconstructing this entry.
-        _debouncer.SetDelay(TimeSpan.FromMilliseconds(DebounceMilliseconds));
-        _debouncer.Schedule(ct => FireDebouncedAsync(e, ct));
+        debouncer.SetDelay(delay);
+        debouncer.Schedule(ct => FireDebouncedAsync(e, ct));
+    }
+
+    private void OnCompleted(object? sender, EventArgs e) => FlushImmediate();
+
+    private void OnUnloaded(object? sender, EventArgs e) => CancelPending();
+
+    private MostaqlK.Core.Debouncer EnsureDebouncer(TimeSpan delay)
+    {
+        var current = Volatile.Read(ref _debouncer);
+        if (current is not null)
+        {
+            return current;
+        }
+
+        var created = new MostaqlK.Core.Debouncer(delay);
+        var existing = Interlocked.CompareExchange(ref _debouncer, created, null);
+        if (existing is not null)
+        {
+            created.Dispose();
+            return existing;
+        }
+
+        return created;
+    }
+
+    private void CancelPending()
+    {
+        var previous = Interlocked.Exchange(ref _debouncer, null);
+        previous?.Dispose();
     }
 
     [MostaqlK.Core.ErrorOutcome(MostaqlK.Core.ErrorOutcome.Ignored, Label = "DebouncedEntry_RestartOnKeystroke")]
@@ -64,13 +116,19 @@ public partial class DebouncedEntry : AppEntry
             return Task.CompletedTask;
         }
 
+        _pendingArgs = null;
+        _lastNotifiedText = e.NewTextValue;
+        RaiseDebounced(e);
+        return Task.CompletedTask;
+    }
+
+    private void RaiseDebounced(TextChangedEventArgs e)
+    {
         DebouncedTextChanged?.Invoke(this, e);
 
         if (DebouncedCommand?.CanExecute(e.NewTextValue) == true)
         {
             DebouncedCommand.Execute(e.NewTextValue);
         }
-
-        return Task.CompletedTask;
     }
 }
