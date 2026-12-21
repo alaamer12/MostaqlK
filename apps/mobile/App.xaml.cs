@@ -318,9 +318,9 @@ public partial class App : Application
         }
 
         var seeder = services.GetRequiredService<DesignDataSeeder>();
+        var mode = DesignDataSeeder.ParseSeedMode(argsPlain) ?? DesignDataSeeder.SeedMode.Mvp;
         if (requested.Value.Value)
         {
-            var mode = DesignDataSeeder.ParseSeedMode(argsPlain) ?? DesignDataSeeder.SeedMode.Mvp;
 #pragma warning disable VSTHRD002 // Design-data seeding must finish synchronously before the shell opens.
             var seedResult = seeder.SeedAsync(mode, CancellationToken.None).GetAwaiter().GetResult();
 #pragma warning restore VSTHRD002
@@ -340,7 +340,11 @@ public partial class App : Application
                 purgeResult.IsOk.Value ? new { purgedProjectRows = purgeResult.Value } : null);
         }
 
-        Microsoft.Maui.Storage.Preferences.Set(DesignDataSeeder.PreferenceKey, requested.Value.Value);
+        // Persist the seeded mode name ("mvp"/"v3"/"v4") or "off" so surfaces can tell which
+        // fixture era the store holds; previously only the enable bool was stored.
+        Microsoft.Maui.Storage.Preferences.Set(
+            DesignDataSeeder.PreferenceKey,
+            requested.Value.Value ? mode.ToString().ToLowerInvariant() : "off");
     }
 
 #if ANDROID

@@ -55,6 +55,8 @@ public sealed class HomePage : ContentPage
     private readonly V4Sheet _pipelineSheet;
     private readonly V4Sheet _sourcesSheet;
     private readonly View _stateOverlay;
+    private readonly Border _toast;
+    private readonly Label _toastLabel;
     private readonly string _parityState;
     private readonly bool _scoresOff;
     private CancellationTokenSource? _loadCts;
@@ -303,6 +305,28 @@ public sealed class HomePage : ContentPage
         };
         _stateOverlay.IsVisible = _parityState is "error" or "offline";
 
+        // .toast — bottom-center pill above the nav, hidden until fired.
+        _toastLabel = new Label
+        {
+            Text = string.Empty,
+            FontFamily = V4.FontBold,
+            FontSize = 11.5,
+            TextColor = V4.BgApp,
+        };
+        _toast = new Border
+        {
+            BackgroundColor = V4.Ink1,
+            StrokeThickness = 0,
+            StrokeShape = new RoundRectangle { CornerRadius = 999 },
+            Padding = new Thickness(14, 7),
+            Opacity = 0,
+            InputTransparent = true,
+            Content = _toastLabel,
+            HorizontalOptions = LayoutOptions.Center,
+            VerticalOptions = LayoutOptions.End,
+            Margin = new Thickness(0, 0, 0, 76),
+        };
+
         Content = new Grid
         {
             Children =
@@ -311,6 +335,7 @@ public sealed class HomePage : ContentPage
                 _pipelineSheet,
                 _sourcesSheet,
                 _stateOverlay,
+                _toast,
             },
         };
 
@@ -593,18 +618,22 @@ public sealed class HomePage : ContentPage
     private V4Sheet BuildSourcesSheet()
     {
         var sheet = new V4Sheet { Title = "اختر المنصة" };
-        var totalPill = V4Kit.SkillChip("0 غير مقروء");
-        // Title row already shows only the title; the design puts the pill beside it —
-        // approximate by prepending it into the body header area.
-        sheet.BodyStack.Children.Add(totalPill);
+        // .sheet-header hosts the total-unread skill-chip beside the title (flex gap: 8px).
+        _sourcesPill = V4Kit.SkillChip("0 غير مقروء");
+        _sourcesPill.Margin = new Thickness(0, 0, 8, 0);
+        sheet.HeaderAccessory = _sourcesPill;
         sheet.BodyStack.Children.Add(BuildSourcesList());
 
         var footer = new Border
         {
             StrokeThickness = 0,
             Padding = new Thickness(14, 10),
-            Content = V4Kit.OutlineButton("إضافة منصة أخرى", FaGlyph.Plus,
-                () => _ = GoToAsync("//SettingsPanel")),
+            // Mockup: btn-outline-brand + border-style:dashed; tap closes the sheet and toasts.
+            Content = V4Kit.OutlineButton("إضافة منصة أخرى", onTap: () =>
+            {
+                _sourcesSheet.Close();
+                ShowToast("يمكنك ربط منصات جديدة قريباً");
+            }, leadingIcon: FaGlyph.Plus),
         };
         sheet.SetFooter(footer);
         return sheet;
@@ -619,6 +648,19 @@ public sealed class HomePage : ContentPage
     }
 
     private VerticalStackLayout? _sourcesList;
+    private Border? _sourcesPill;
+
+    /// <summary>Mockup SOURCES table — the four platforms the v4 mockups draw, verbatim.</summary>
+    private static readonly (string Id, string Name, string Tile, string Domain, string Color, string OnColor, bool Running, int Unread)[] MockupSources =
+    {
+        ("mostaql", "مستقل", "م", "mostaql.com", "#2386C8", "#FFFFFF", true, 2),
+        ("nafezly", "نفذلي", "ن", "nafezly.com", "#FFA200", "#3A2A00", true, 1),
+        ("upwork", "أب ورك", "U", "upwork.com", "#14A800", "#FFFFFF", false, 2),
+        ("harifa", "الحريفة", "ح", "harifa.com", "#7C3AED", "#FFFFFF", true, 1),
+    };
+
+    private static bool IsV4SeedActive =>
+        Microsoft.Maui.Storage.Preferences.Get(DesignDataSeeder.PreferenceKey, string.Empty) == "v4";
 
     private void RefreshSourcesSheet()
     {
@@ -627,88 +669,169 @@ public sealed class HomePage : ContentPage
             return;
         }
         _sourcesList.Children.Clear();
-        var active = _globalStatus.ActiveSource;
+
+        if (IsV4SeedActive)
+        {
+            // Parity fixture: the mockup renders all four platforms; only mostaql/nafezly are
+            // backed by real descriptors, the rest are display-only rows.
+            if (_sourcesPill?.Content is Label pillLabel)
+            {
+                pillLabel.Text = "6 غير مقروء";
+            }
+            var active = _globalStatus.ActiveSource.ToString();
+            foreach (var s in MockupSources)
+            {
+                _sourcesList.Children.Add(BuildSourceRow(s, s.Id == active, onSelect: (sid) =>
+                {
+                    _sourcesSheet.Close();
+                    // Only descriptor-backed platforms can actually switch; fixture rows
+                    // (upwork/harifa) are display-only in the mockup dataset.
+                    var descriptor = _registry.All.FirstOrDefault(d => d.Id.ToString() == s.Id);
+                    if (descriptor is not null && s.Id != _globalStatus.ActiveSource.ToString())
+                    {
+                        SourceMorph.ApplyOptimistic(_settings, _globalStatus, _brandProvider, descriptor.Id);
+                        _ = Task.Delay(60).ContinueWith(_ => MainThread.BeginInvokeOnMainThread(RefreshAll));
+                    }
+                }));
+            }
+            return;
+        }
+
+        if (_sourcesPill?.Content is Label livePill)
+        {
+            livePill.Text = "0 غير مقروء";
+        }
+        var liveActive = _globalStatus.ActiveSource.ToString();
         foreach (var source in _registry.All)
         {
-            var id = source.Id;
-            var isActive = id == active;
-            var tile = new Label
+            var id = source.Id.ToString();
+            // Reuse the mockup row spec; known ids keep their fixture colors, unknown
+            // sources fall back to the active brand ramp.
+            var fixture = MockupSources.FirstOrDefault(s => s.Id == id);
+            var row = BuildSourceRow(
+                fixture.Id is not null ? fixture : (id, source.DisplayNameAr.Value, source.RailGlyph.Value,
+                    source.Domain.AsPlain().Value, "#2386C8", "#FFFFFF", true, 0),
+                id == liveActive,
+                onSelect: (sid) =>
+                {
+                    _sourcesSheet.Close();
+                    if (source.Id != _globalStatus.ActiveSource)
+                    {
+                        SourceMorph.ApplyOptimistic(_settings, _globalStatus, _brandProvider, source.Id);
+                        _ = Task.Delay(60).ContinueWith(_ => MainThread.BeginInvokeOnMainThread(RefreshAll));
+                    }
+                });
+            _sourcesList.Children.Add(row);
+        }
+    }
+
+    /// <summary>
+    /// One <c>.source-row</c> from the mockup: 38px brand tile, name + running dot,
+    /// domain·status subline, unread skill-chip and the active/idle check glyph.
+    /// </summary>
+    private View BuildSourceRow(
+        (string Id, string Name, string Tile, string Domain, string Color, string OnColor, bool Running, int Unread) s,
+        bool isActive,
+        Action<string>? onSelect = null)
+    {
+        var tileBorder = new Border
+        {
+            WidthRequest = 38,
+            HeightRequest = 38,
+            StrokeThickness = 0,
+            StrokeShape = new RoundRectangle { CornerRadius = 11 },
+            BackgroundColor = Color.FromArgb(s.Color),
+            Content = new Label
             {
-                Text = source.DisplayNameAr.Value[..1],
+                Text = s.Tile,
                 FontFamily = V4.FontExtraBold,
                 FontSize = 16,
-                TextColor = V4.BrandOn,
+                TextColor = Color.FromArgb(s.OnColor),
                 HorizontalOptions = LayoutOptions.Center,
                 VerticalOptions = LayoutOptions.Center,
-            };
-            var tileBorder = new Border
+            },
+        };
+
+        var nameLabel = new Label
+        {
+            Text = s.Name,
+            FontFamily = V4.FontExtraBold,
+            FontSize = 14,
+            TextColor = V4.Ink1,
+        };
+        var dot = new BoxView
+        {
+            WidthRequest = 7,
+            HeightRequest = 7,
+            CornerRadius = 3.5,
+            Color = s.Running ? V4.Positive : V4.Danger,
+            VerticalOptions = LayoutOptions.Center,
+        };
+        var nameRow = new HorizontalStackLayout { Spacing = 6, Children = { nameLabel, dot } };
+        var sub = new Label
+        {
+            Text = $"{s.Domain} · {(s.Running ? "يعمل" : "متوقف")}",
+            FontFamily = V4.FontRegular,
+            FontSize = 11,
+            TextColor = V4.Ink3,
+        };
+        var textCol = new VerticalStackLayout { Spacing = 1, Children = { nameRow, sub } };
+
+        var right = new HorizontalStackLayout { Spacing = 8 };
+        if (s.Unread > 0)
+        {
+            right.Children.Add(V4Kit.SkillChip(s.Unread.ToString()));
+        }
+        right.Children.Add(isActive
+            ? new FaIcon { Icon = FaGlyph.CircleCheck, Regular = false, FontSize = 15, TextColor = V4.Brand, VerticalOptions = LayoutOptions.Center }
+            : new FaIcon { Icon = FaGlyph.Circle, FontSize = 15, TextColor = V4.Line, VerticalOptions = LayoutOptions.Center });
+
+        var rowGrid = new Grid
+        {
+            ColumnDefinitions =
             {
-                WidthRequest = 38,
-                HeightRequest = 38,
-                StrokeThickness = 0,
-                StrokeShape = new RoundRectangle { CornerRadius = 11 },
-                BackgroundColor = V4.Brand,
-                Content = tile,
-            };
-            var name = new Label
-            {
-                Text = source.DisplayNameAr.Value,
-                FontFamily = V4.FontExtraBold,
-                FontSize = 14,
-                TextColor = V4.Ink1,
-            };
-            var sub = new Label
-            {
-                Text = $"{source.Domain.AsPlain().Value} · {(isActive ? "يعمل" : "متوقف")}",
-                FontFamily = V4.FontRegular,
-                FontSize = 11,
-                TextColor = V4.Ink3,
-            };
-            var textCol = new VerticalStackLayout { Spacing = 1, Children = { name, sub } };
-            var rowGrid = new Grid
-            {
-                ColumnDefinitions =
-                {
-                    new ColumnDefinition { Width = GridLength.Auto },
-                    new ColumnDefinition { Width = GridLength.Star },
-                    new ColumnDefinition { Width = GridLength.Auto },
-                },
-                ColumnSpacing = 10,
-                Padding = new Thickness(11, 10),
-            };
-            rowGrid.Children.Add(tileBorder);
-            rowGrid.Children.Add(textCol);
-            Grid.SetColumn(textCol, 1);
-            var check = new FaIcon
-            {
-                Icon = FaGlyph.CircleCheck,
-                FontSize = 15,
-                TextColor = V4.Brand,
-                IsVisible = isActive,
-                VerticalOptions = LayoutOptions.Center,
-            };
-            Grid.SetColumn(check, 2);
-            rowGrid.Children.Add(check);
-            var row = new Border
-            {
-                StrokeThickness = 0,
-                BackgroundColor = isActive ? V4.BrandSoft : Colors.Transparent,
-                StrokeShape = new RoundRectangle { CornerRadius = 13 },
-                Content = rowGrid,
-            };
-            var tap = new TapGestureRecognizer();
-            var captured = id;
-            tap.Tapped += (_, _) =>
-            {
-                _sourcesSheet.Close();
-                if (captured != _globalStatus.ActiveSource)
-                {
-                    SourceMorph.ApplyOptimistic(_settings, _globalStatus, _brandProvider, captured);
-                    _ = Task.Delay(60).ContinueWith(_ => MainThread.BeginInvokeOnMainThread(RefreshAll));
-                }
-            };
-            row.GestureRecognizers.Add(tap);
-            _sourcesList.Children.Add(row);
+                new ColumnDefinition { Width = GridLength.Auto },
+                new ColumnDefinition { Width = GridLength.Star },
+                new ColumnDefinition { Width = GridLength.Auto },
+            },
+            ColumnSpacing = 10,
+            Padding = new Thickness(11, 10),
+        };
+        rowGrid.Children.Add(tileBorder);
+        rowGrid.Children.Add(textCol);
+        Grid.SetColumn(textCol, 1);
+        Grid.SetColumn(right, 2);
+        rowGrid.Children.Add(right);
+
+        var row = new Border
+        {
+            StrokeThickness = 1,
+            Stroke = isActive ? V4.Soft(V4.Brand, 0.35) : Colors.Transparent,
+            BackgroundColor = isActive ? V4.BrandSoft : Colors.Transparent,
+            StrokeShape = new RoundRectangle { CornerRadius = 13 },
+            Content = rowGrid,
+        };
+        var tap = new TapGestureRecognizer();
+        var captured = s.Id;
+        tap.Tapped += (_, _) => onSelect?.Invoke(captured);
+        row.GestureRecognizers.Add(tap);
+        return row;
+    }
+
+    /// <summary>Mockup .toast — brief bottom-center confirmation pill.</summary>
+    private async void ShowToast(string message)
+    {
+        _toastLabel.Text = message;
+        _toast.Opacity = 1;
+        try
+        {
+            await _toast.FadeTo(1, 120);
+            await Task.Delay(2000);
+            await _toast.FadeTo(0, 220);
+        }
+        catch (Exception ex)
+        {
+            InteractionLogger.Fault(PlainString.From("HomePage.Toast"), ex);
         }
     }
 

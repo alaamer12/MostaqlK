@@ -528,7 +528,7 @@ public sealed class ProjectsPage : ContentPage
     /// with مسح الكل / إلغاء / تطبيق.</summary>
     private V4Sheet BuildFiltersSheet()
     {
-        var sheet = new V4Sheet { Title = "الفلاتر" };
+        var sheet = new V4Sheet { Title = "الفلاتر", TitleIcon = FaGlyph.Sliders };
         var body = sheet.BodyStack;
         body.Padding = new Thickness(14, 12);
         body.Spacing = 14;

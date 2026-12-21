@@ -462,7 +462,8 @@ public static class V4Kit
     }
 
     /// <summary>.btn-outline-brand — full-width outline action.</summary>
-    public static Border OutlineButton(string text, FaGlyph? trailingIcon = null, Action? onTap = null)
+    public static Border OutlineButton(string text, FaGlyph? trailingIcon = null, Action? onTap = null,
+        FaGlyph? leadingIcon = null)
     {
         var inner = new HorizontalStackLayout
         {
@@ -470,6 +471,16 @@ public static class V4Kit
             HorizontalOptions = LayoutOptions.Center,
             VerticalOptions = LayoutOptions.Center,
         };
+        if (leadingIcon is { } lead)
+        {
+            inner.Children.Add(new FaIcon
+            {
+                Icon = lead,
+                FontSize = 11,
+                TextColor = V4.BrandInk,
+                VerticalOptions = LayoutOptions.Center,
+            });
+        }
         inner.Children.Add(new Label
         {
             Text = text,
