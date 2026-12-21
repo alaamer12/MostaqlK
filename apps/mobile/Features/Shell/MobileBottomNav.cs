@@ -172,7 +172,7 @@ public sealed class MobileBottomNav : ContentView
         {
             var badgeText = new Label
             {
-                FontFamily = "TajawalBold",
+                FontFamily = "TajawalExtraBold",
                 FontSize = 9,
                 Padding = new Thickness(4, 0),
                 HorizontalOptions = LayoutOptions.Center,

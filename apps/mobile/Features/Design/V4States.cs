@@ -37,7 +37,7 @@ public static class V4States
                 new Label
                 {
                     Text = title,
-                    FontFamily = V4.FontBold,
+                    FontFamily = V4.FontBlack,
                     FontSize = 16,
                     TextColor = V4.Ink1,
                     HorizontalTextAlignment = TextAlignment.Center,
@@ -139,7 +139,7 @@ public static class V4States
                 Content = new Label
                 {
                     Text = actionText,
-                    FontFamily = V4.FontBold,
+                    FontFamily = V4.FontExtraBold,
                     FontSize = 13,
                     TextColor = V4.BrandOn,
                 },

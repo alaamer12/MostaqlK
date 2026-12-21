@@ -252,7 +252,7 @@ public sealed class ProjectDetailsV4Page : ContentPage
         var barLabel = new Label
         {
             Text = "المشروع",
-            FontFamily = V4.FontBold,
+            FontFamily = V4.FontExtraBold,
             FontSize = 13,
             TextColor = V4.Ink2,
             VerticalOptions = LayoutOptions.Center,
@@ -309,7 +309,7 @@ public sealed class ProjectDetailsV4Page : ContentPage
         var ctaLabel = new Label
         {
             Text = "تقديم عرض",
-            FontFamily = V4.FontBold,
+            FontFamily = V4.FontExtraBold,
             FontSize = 14,
             TextColor = V4.BrandOn,
         };
@@ -501,7 +501,7 @@ public sealed class ProjectDetailsV4Page : ContentPage
             Content = new Label
             {
                 Text = platform.Tile,
-                FontFamily = V4.FontBold,
+                FontFamily = V4.FontExtraBold,
                 FontSize = 12,
                 TextColor = Color.FromArgb(platform.On),
                 HorizontalTextAlignment = TextAlignment.Center,
@@ -511,7 +511,7 @@ public sealed class ProjectDetailsV4Page : ContentPage
         var platformName = new Label
         {
             Text = platform.Name,
-            FontFamily = V4.FontBold,
+            FontFamily = V4.FontExtraBold,
             FontSize = 12,
             TextColor = V4.Ink3,
             VerticalOptions = LayoutOptions.Center,
@@ -532,7 +532,7 @@ public sealed class ProjectDetailsV4Page : ContentPage
                     new Label
                     {
                         Text = d.Score?.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? string.Empty,
-                        FontFamily = V4.FontBold,
+                        FontFamily = V4.FontExtraBold,
                         FontSize = 12,
                         TextColor = V4.BrandInk,
                         VerticalOptions = LayoutOptions.Center,
@@ -560,7 +560,7 @@ public sealed class ProjectDetailsV4Page : ContentPage
         var h1 = new Label
         {
             Text = d.Title,
-            FontFamily = V4.FontBold,
+            FontFamily = V4.FontBlack,
             FontSize = 20,
             LineHeight = 1.5,
             TextColor = V4.Ink1,
@@ -603,7 +603,7 @@ public sealed class ProjectDetailsV4Page : ContentPage
         chipContent.Children.Add(new Label
         {
             Text = chip.text,
-            FontFamily = V4.FontBold,
+            FontFamily = V4.FontExtraBold,
             FontSize = 11,
             TextColor = chip.fg,
             VerticalOptions = LayoutOptions.Center,
@@ -656,7 +656,7 @@ public sealed class ProjectDetailsV4Page : ContentPage
                         new Label
                         {
                             Text = f.Value,
-                            FontFamily = V4.FontBold,
+                            FontFamily = V4.FontBlack,
                             FontSize = 13.5,
                             TextColor = f.Positive ? V4.Positive : V4.Ink1,
                             FlowDirection = f.Label == "الميزانية" ? FlowDirection.LeftToRight : FlowDirection.RightToLeft,
@@ -684,7 +684,7 @@ public sealed class ProjectDetailsV4Page : ContentPage
             var retry = new Label
             {
                 Text = "إعادة المحاولة",
-                FontFamily = V4.FontBold,
+                FontFamily = V4.FontExtraBold,
                 FontSize = 11.5,
                 TextColor = V4.Warn,
                 TextDecorations = TextDecorations.Underline,
@@ -747,7 +747,7 @@ public sealed class ProjectDetailsV4Page : ContentPage
         _moreLabel = new Label
         {
             Text = _descExpanded ? "عرض أقل" : "عرض المزيد",
-            FontFamily = V4.FontBold,
+            FontFamily = V4.FontExtraBold,
             FontSize = 12.5,
             TextColor = V4.BrandInk,
             Margin = new Thickness(0, 8, 0, 0),
@@ -883,7 +883,7 @@ public sealed class ProjectDetailsV4Page : ContentPage
                 new Label
                 {
                     Text = text,
-                    FontFamily = V4.FontBold,
+                    FontFamily = V4.FontExtraBold,
                     FontSize = 12,
                     TextColor = V4.Ink2,
                     VerticalOptions = LayoutOptions.Center,
@@ -913,7 +913,7 @@ public sealed class ProjectDetailsV4Page : ContentPage
             Content = new Label
             {
                 Text = initials,
-                FontFamily = V4.FontBold,
+                FontFamily = V4.FontBlack,
                 FontSize = 15,
                 TextColor = V4.Ink2,
                 HorizontalTextAlignment = TextAlignment.Center,
@@ -925,7 +925,7 @@ public sealed class ProjectDetailsV4Page : ContentPage
         nameRow.Children.Add(new Label
         {
             Text = p.Name,
-            FontFamily = V4.FontBold,
+            FontFamily = V4.FontExtraBold,
             FontSize = 14,
             TextColor = V4.Ink1,
             VerticalOptions = LayoutOptions.Center,
@@ -959,7 +959,7 @@ public sealed class ProjectDetailsV4Page : ContentPage
             cell.Children.Add(new Label
             {
                 Text = p.Stats[i].Value,
-                FontFamily = V4.FontBold,
+                FontFamily = V4.FontBlack,
                 FontSize = 13.5,
                 TextColor = V4.Ink1,
                 HorizontalTextAlignment = TextAlignment.Center,

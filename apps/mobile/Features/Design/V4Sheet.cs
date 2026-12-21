@@ -58,7 +58,7 @@ public sealed class V4Sheet : Grid
         };
         var titleLabel = new Label
         {
-            FontFamily = V4.FontBold,
+            FontFamily = V4.FontExtraBold,
             FontSize = 15,
             TextColor = V4.Ink1,
             VerticalOptions = LayoutOptions.Center,

@@ -40,7 +40,7 @@ public static class V4Kit
         row.Children.Add(new Label
         {
             Text = text,
-            FontFamily = V4.FontBold,
+            FontFamily = V4.FontExtraBold,
             FontSize = 14,
             TextColor = V4.Ink1,
             VerticalOptions = LayoutOptions.Center,
@@ -81,7 +81,7 @@ public static class V4Kit
             Content = new Label
             {
                 Text = score.ToString(System.Globalization.CultureInfo.InvariantCulture),
-                FontFamily = V4.FontBold,
+                FontFamily = V4.FontExtraBold,
                 FontSize = 11.5,
                 TextColor = fg,
                 HorizontalOptions = LayoutOptions.Center,
@@ -118,7 +118,7 @@ public static class V4Kit
         var label = new Label
         {
             Text = "جديد",
-            FontFamily = V4.FontBold,
+            FontFamily = V4.FontExtraBold,
             FontSize = 9.5,
             TextColor = V4.BrandOn,
             HorizontalTextAlignment = TextAlignment.Center,
@@ -172,7 +172,7 @@ public static class V4Kit
         head.Children.Add(new Label
         {
             Text = p.Title,
-            FontFamily = V4.FontBold,
+            FontFamily = p.Unread ? V4.FontExtraBold : V4.FontBold,
             FontSize = 14.5,
             LineHeight = 1.38,
             MaxLines = p.Unread ? 2 : 1,
@@ -238,7 +238,7 @@ public static class V4Kit
         meta.Children.Add(new Label
         {
             Text = p.Budget,
-            FontFamily = p.Status == "failed" ? V4.FontRegular : V4.FontBold,
+            FontFamily = p.Status == "failed" ? V4.FontRegular : V4.FontExtraBold,
             FontSize = 11.5,
             TextColor = p.Status == "failed" ? V4.Ink3 : V4.Positive,
             FlowDirection = FlowDirection.LeftToRight,
@@ -278,7 +278,7 @@ public static class V4Kit
         var retry = new Label
         {
             Text = "إعادة المحاولة",
-            FontFamily = V4.FontBold,
+            FontFamily = V4.FontExtraBold,
             FontSize = 11,
             TextColor = V4.BrandInk,
         };
@@ -466,7 +466,7 @@ public static class V4Kit
         inner.Children.Add(new Label
         {
             Text = text,
-            FontFamily = V4.FontBold,
+            FontFamily = V4.FontExtraBold,
             FontSize = 13,
             TextColor = V4.BrandInk,
         });
@@ -520,7 +520,7 @@ public static class V4Kit
         inner.Children.Add(new Label
         {
             Text = text,
-            FontFamily = V4.FontBold,
+            FontFamily = V4.FontExtraBold,
             FontSize = 13.5,
             TextColor = V4.BrandOn,
         });

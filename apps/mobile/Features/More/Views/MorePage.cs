@@ -172,7 +172,7 @@ public sealed class MorePage : ContentPage
             Content = new Label
             {
                 Text = "M",
-                FontFamily = V4.FontBold,
+                FontFamily = V4.FontExtraBold,
                 FontSize = 16,
                 TextColor = V4.BrandOn,
                 HorizontalOptions = LayoutOptions.Center,
@@ -204,7 +204,7 @@ public sealed class MorePage : ContentPage
                                 new Label
                                 {
                                     Text = $"Mostaqlk v{versionText}",
-                                    FontFamily = V4.FontBold,
+                                    FontFamily = V4.FontExtraBold,
                                     FontSize = 13.5,
                                     TextColor = V4.Ink1,
                                 },
@@ -698,7 +698,7 @@ public sealed class MorePage : ContentPage
                 Children =
                 {
                     new FaIcon { Icon = FaGlyph.TrashCan, FontSize = 11, TextColor = Colors.White, VerticalOptions = LayoutOptions.Center },
-                    new Label { Text = "مسح البيانات", FontFamily = V4.FontBold, FontSize = 13.5, TextColor = Colors.White },
+                    new Label { Text = "مسح البيانات", FontFamily = V4.FontExtraBold, FontSize = 13.5, TextColor = Colors.White },
                 },
             },
         };

@@ -104,7 +104,7 @@ public sealed class ProfileV4Page : ContentPage
         var title = new Label
         {
             Text = "ملفي",
-            FontFamily = V4.FontBold,
+            FontFamily = V4.FontExtraBold,
             FontSize = 14.5,
             TextColor = V4.Ink1,
             HorizontalOptions = LayoutOptions.Center,
@@ -140,7 +140,7 @@ public sealed class ProfileV4Page : ContentPage
         info.Children.Add(new Label
         {
             Text = "مستخدم Mostaqlk",
-            FontFamily = V4.FontBold,
+            FontFamily = V4.FontBlack,
             FontSize = 19,
             TextColor = V4.Ink1,
         });
@@ -236,7 +236,7 @@ public sealed class ProfileV4Page : ContentPage
                 Spacing = 0,
                 Children =
                 {
-                    new Label { Text = value, FontFamily = V4.FontBold, FontSize = 17, TextColor = V4.Ink1, HorizontalTextAlignment = TextAlignment.Center },
+                    new Label { Text = value, FontFamily = V4.FontBlack, FontSize = 17, TextColor = V4.Ink1, HorizontalTextAlignment = TextAlignment.Center },
                     new Label { Text = caption, FontFamily = V4.FontBold, FontSize = 10.5, TextColor = V4.Ink3, HorizontalTextAlignment = TextAlignment.Center },
                 },
             },
@@ -281,7 +281,7 @@ public sealed class ProfileV4Page : ContentPage
             Content = new Label
             {
                 Text = s.Tile,
-                FontFamily = V4.FontBold,
+                FontFamily = V4.FontExtraBold,
                 FontSize = 14,
                 TextColor = Color.FromArgb(s.On),
                 HorizontalTextAlignment = TextAlignment.Center,
@@ -429,7 +429,7 @@ public sealed class ProfileV4Page : ContentPage
             VerticalOptions = LayoutOptions.Center,
         });
         inner.Children.Add(glyph);
-        inner.Children.Add(new Label { Text = "ملفك غير مكتمل", FontFamily = V4.FontBold, FontSize = 17, TextColor = V4.Ink1, HorizontalTextAlignment = TextAlignment.Center });
+        inner.Children.Add(new Label { Text = "ملفك غير مكتمل", FontFamily = V4.FontBlack, FontSize = 17, TextColor = V4.Ink1, HorizontalTextAlignment = TextAlignment.Center });
         inner.Children.Add(new Label
         {
             Text = "لم يتم تسجيل ملف شخصي بعد. بياناتك المحلية (المشاريع المقروءة والإعدادات) محفوظة على هذا الجهاز فقط.",

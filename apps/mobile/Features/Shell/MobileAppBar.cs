@@ -39,7 +39,7 @@ public sealed class MobileAppBar : ContentView
 
         _avatarText = new Label
         {
-            FontFamily = "TajawalBold",
+            FontFamily = "TajawalExtraBold",
             FontSize = 13,
             HorizontalOptions = LayoutOptions.Center,
             VerticalOptions = LayoutOptions.Center,
@@ -92,7 +92,7 @@ public sealed class MobileAppBar : ContentView
 
         var tile = new Label
         {
-            FontFamily = "TajawalBold",
+            FontFamily = "TajawalExtraBold",
             FontSize = 13,
             WidthRequest = 24,
             HeightRequest = 24,
@@ -187,7 +187,7 @@ public sealed class MobileAppBar : ContentView
         };
         Grid.SetColumn(iconsGroup, 2);
 
-        Content = new Grid
+        var barGrid = new Grid
         {
             ColumnDefinitions =
             {
@@ -204,6 +204,17 @@ public sealed class MobileAppBar : ContentView
             },
         };
         Grid.SetColumn(_pill, 1);
+
+        // .app-bar { border-bottom: 1px solid var(--line) } — hairline under the chrome row.
+        Content = new VerticalStackLayout
+        {
+            Spacing = 0,
+            Children =
+            {
+                barGrid,
+                new BoxView { HeightRequest = 1, Color = ThemeTokens.Border, HorizontalOptions = LayoutOptions.Fill },
+            },
+        };
 
         BackgroundColor = ThemeTokens.Surface;
         MinimumHeightRequest = 58;

@@ -173,7 +173,7 @@ public sealed class ProjectsPage : ContentPage
         var markAll = new Label
         {
             Text = "تحديد الكل كمقروء",
-            FontFamily = V4.FontBold,
+            FontFamily = V4.FontExtraBold,
             FontSize = 11.5,
             TextColor = V4.BrandInk,
         };
@@ -474,7 +474,7 @@ public sealed class ProjectsPage : ContentPage
         _emptyCta = new Label
         {
             Text = "تحديث القائمة",
-            FontFamily = V4.FontBold,
+            FontFamily = V4.FontExtraBold,
             FontSize = 13,
             TextColor = V4.BrandOn,
         };
@@ -508,7 +508,7 @@ public sealed class ProjectsPage : ContentPage
                 new Label
                 {
                     Text = "لا توجد مشاريع مطابقة",
-                    FontFamily = V4.FontBold,
+                    FontFamily = V4.FontExtraBold,
                     FontSize = 15.5,
                     TextColor = V4.Ink1,
                     HorizontalTextAlignment = TextAlignment.Center,
@@ -677,7 +677,7 @@ public sealed class ProjectsPage : ContentPage
             Content = new Label
             {
                 Text = "تطبيق",
-                FontFamily = V4.FontBold,
+                FontFamily = V4.FontExtraBold,
                 FontSize = 12.5,
                 TextColor = V4.BrandOn,
             },

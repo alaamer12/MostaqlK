@@ -43,7 +43,7 @@ public sealed class ProfileEditPage : ContentPage
 
         _avatarLabel = new Label
         {
-            FontFamily = V4.FontBold,
+            FontFamily = V4.FontBlack,
             FontSize = 26,
             TextColor = Colors.White,
             HorizontalTextAlignment = TextAlignment.Center,
@@ -170,7 +170,7 @@ public sealed class ProfileEditPage : ContentPage
             Content = new Label
             {
                 Text = "إلغاء",
-                FontFamily = V4.FontBold,
+                FontFamily = V4.FontExtraBold,
                 FontSize = 13,
                 TextColor = V4.Ink2,
                 VerticalOptions = LayoutOptions.Center,
@@ -197,7 +197,7 @@ public sealed class ProfileEditPage : ContentPage
                     new Label
                     {
                         Text = "حفظ الملف",
-                        FontFamily = V4.FontBold,
+                        FontFamily = V4.FontExtraBold,
                         FontSize = 13.5,
                         TextColor = V4.BrandOn,
                         VerticalOptions = LayoutOptions.Center,
@@ -352,7 +352,7 @@ public sealed class ProfileEditPage : ContentPage
     private static Label SectionTitle(string text) => new()
     {
         Text = text,
-        FontFamily = V4.FontBold,
+        FontFamily = V4.FontExtraBold,
         FontSize = 13,
         TextColor = V4.Ink1,
     };

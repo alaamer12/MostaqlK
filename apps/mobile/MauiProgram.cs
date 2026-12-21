@@ -121,6 +121,8 @@ public static class MauiProgram
                 fonts.AddFont("Tajawal-Regular.ttf", "Tajawal");
                 fonts.AddFont("Tajawal-Medium.ttf", "TajawalMedium");
                 fonts.AddFont("Tajawal-Bold.ttf", "TajawalBold");
+                fonts.AddFont("Tajawal-ExtraBold.ttf", "TajawalExtraBold");
+                fonts.AddFont("Tajawal-Black.ttf", "TajawalBlack");
                 // FontAwesome 6 Free — the design mockups' icon font, bundled so glyph parity is
                 // possible without per-icon raster assets (see UI/PlatformComponents/FaIcon).
                 fonts.AddFont("fa-solid-900.ttf", "FASolid");

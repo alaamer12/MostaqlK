@@ -146,7 +146,7 @@ public sealed class OnboardingV4Page : ContentPage
             Stroke = V4.Line,
             StrokeThickness = 1,
             Padding = new Thickness(14, 11),
-            Content = new Label { Text = "تم", FontFamily = V4.FontBold, FontSize = 13, TextColor = V4.BrandInk, HorizontalTextAlignment = TextAlignment.Center },
+            Content = new Label { Text = "تم", FontFamily = V4.FontExtraBold, FontSize = 13, TextColor = V4.BrandInk, HorizontalTextAlignment = TextAlignment.Center },
         };
         var doneTap = new TapGestureRecognizer();
         doneTap.Tapped += (_, _) => _pfSheet.Close();
@@ -194,7 +194,7 @@ public sealed class OnboardingV4Page : ContentPage
         var skip = new Label
         {
             Text = "تخطي",
-            FontFamily = V4.FontBold,
+            FontFamily = V4.FontExtraBold,
             FontSize = 12.5,
             TextColor = V4.Ink3,
             Padding = new Thickness(4, 8),
@@ -273,7 +273,7 @@ public sealed class OnboardingV4Page : ContentPage
         var nextLabel = new Label
         {
             Text = "التالي",
-            FontFamily = V4.FontBold,
+            FontFamily = V4.FontExtraBold,
             FontSize = 14.5,
             TextColor = V4.BrandOn,
         };
@@ -370,7 +370,7 @@ public sealed class OnboardingV4Page : ContentPage
         countRow.Children.Add(new BoxView { WidthRequest = 22, HeightRequest = 1, Color = V4.Line, VerticalOptions = LayoutOptions.Center });
         var countText = new Label
         {
-            FontFamily = V4.FontBold,
+            FontFamily = V4.FontExtraBold,
             FontSize = 11,
             TextColor = V4.Ink3,
             CharacterSpacing = 0.4,
@@ -420,7 +420,7 @@ public sealed class OnboardingV4Page : ContentPage
                                 VerticalOptions = LayoutOptions.Center,
                             },
                         },
-                        new Label { Text = badge, FontFamily = V4.FontBold, FontSize = 11, TextColor = V4.BrandInk, VerticalOptions = LayoutOptions.Center },
+                        new Label { Text = badge, FontFamily = V4.FontExtraBold, FontSize = 11, TextColor = V4.BrandInk, VerticalOptions = LayoutOptions.Center },
                     },
                 },
             });
@@ -429,7 +429,7 @@ public sealed class OnboardingV4Page : ContentPage
         // .ob-title 26px/800 lh1.55 — accent word in brand-ink.
         var title = new Label
         {
-            FontFamily = V4.FontBold,
+            FontFamily = V4.FontExtraBold,
             FontSize = 26,
             LineHeight = 1.55,
             TextColor = V4.Ink1,
@@ -504,7 +504,7 @@ public sealed class OnboardingV4Page : ContentPage
         // .ob-pf-row — summary row opening the platform sheet.
         _pfStack = new HorizontalStackLayout();
         var pfText = new VerticalStackLayout { Spacing = 1, VerticalOptions = LayoutOptions.Center };
-        pfText.Children.Add(new Label { Text = "المنصات", FontFamily = V4.FontBold, FontSize = 13.5, TextColor = V4.Ink1 });
+        pfText.Children.Add(new Label { Text = "المنصات", FontFamily = V4.FontExtraBold, FontSize = 13.5, TextColor = V4.Ink1 });
         _pfCount = new Label { FontFamily = V4.FontMedium, FontSize = 11, TextColor = V4.Ink3 };
         pfText.Children.Add(_pfCount);
         var chevron = new FaIcon { Icon = FaGlyph.ChevronLeft, FontSize = 12, TextColor = V4.Ink3, VerticalOptions = LayoutOptions.Center };
@@ -550,7 +550,7 @@ public sealed class OnboardingV4Page : ContentPage
             Margin = new Thickness(0, 8, 0, 0),
             Children =
             {
-                new Label { Text = "مجالات الاهتمام", FontFamily = V4.FontBold, FontSize = 12, TextColor = V4.Ink2, VerticalOptions = LayoutOptions.Center },
+                new Label { Text = "مجالات الاهتمام", FontFamily = V4.FontExtraBold, FontSize = 12, TextColor = V4.Ink2, VerticalOptions = LayoutOptions.Center },
             },
         };
         _intCount = new Label { FontFamily = V4.FontMedium, FontSize = 10.5, TextColor = V4.Ink3, VerticalOptions = LayoutOptions.Center };
@@ -598,7 +598,7 @@ public sealed class OnboardingV4Page : ContentPage
                 : new Label
                 {
                     Text = p.Tile,
-                    FontFamily = V4.FontBold,
+                    FontFamily = V4.FontBlack,
                     FontSize = 16,
                     TextColor = Color.FromArgb(p.On),
                     BackgroundColor = Color.FromArgb(p.Color),
@@ -607,7 +607,7 @@ public sealed class OnboardingV4Page : ContentPage
                 },
         };
         var texts = new VerticalStackLayout { Spacing = 1, VerticalOptions = LayoutOptions.Center };
-        texts.Children.Add(new Label { Text = p.Name, FontFamily = V4.FontBold, FontSize = 14, TextColor = V4.Ink1 });
+        texts.Children.Add(new Label { Text = p.Name, FontFamily = V4.FontExtraBold, FontSize = 14, TextColor = V4.Ink1 });
         texts.Children.Add(new Label
         {
             Text = $"{p.Domain} · {(IsPlatformOn(p.Id) ? "قيد المراقبة" : "غير مرقّبة")}",
@@ -712,7 +712,7 @@ public sealed class OnboardingV4Page : ContentPage
                     Content = new Label
                     {
                         Text = p.Tile,
-                        FontFamily = V4.FontBold,
+                        FontFamily = V4.FontBlack,
                         FontSize = 12,
                         TextColor = Color.FromArgb(p.On),
                         HorizontalTextAlignment = TextAlignment.Center,
@@ -800,7 +800,7 @@ public sealed class OnboardingV4Page : ContentPage
             StrokeShape = new RoundRectangle { CornerRadius = 14 },
             BackgroundColor = V4.Brand,
             Padding = new Thickness(16, 13),
-            Content = new Label { Text = "إنشاء ملفك الشخصي", FontFamily = V4.FontBold, FontSize = 14, TextColor = V4.BrandOn, HorizontalTextAlignment = TextAlignment.Center },
+            Content = new Label { Text = "إنشاء ملفك الشخصي", FontFamily = V4.FontExtraBold, FontSize = 14, TextColor = V4.BrandOn, HorizontalTextAlignment = TextAlignment.Center },
         };
         var primaryTap = new TapGestureRecognizer();
         primaryTap.Tapped += async (_, _) => await GoToRouteAsync("ProfileEditPage");
@@ -812,7 +812,7 @@ public sealed class OnboardingV4Page : ContentPage
             StrokeShape = new RoundRectangle { CornerRadius = 14 },
             BackgroundColor = V4.Surface,
             Padding = new Thickness(16, 13),
-            Content = new Label { Text = "الانتقال إلى التطبيق", FontFamily = V4.FontBold, FontSize = 14, TextColor = V4.Ink1, HorizontalTextAlignment = TextAlignment.Center },
+            Content = new Label { Text = "الانتقال إلى التطبيق", FontFamily = V4.FontExtraBold, FontSize = 14, TextColor = V4.Ink1, HorizontalTextAlignment = TextAlignment.Center },
         };
         var ghostTap = new TapGestureRecognizer();
         ghostTap.Tapped += async (_, _) => await GoToRouteAsync("//MainWindowPage");
@@ -843,7 +843,7 @@ public sealed class OnboardingV4Page : ContentPage
                             StrokeShape = new RoundRectangle { CornerRadius = 44 },
                             Content = new FaIcon { Icon = FaGlyph.Check, FontSize = 34, TextColor = V4.BrandInk },
                         },
-                        new Label { Text = "تم الإعداد بنجاح", FontFamily = V4.FontBold, FontSize = 20, TextColor = V4.Ink1, HorizontalTextAlignment = TextAlignment.Center },
+                        new Label { Text = "تم الإعداد بنجاح", FontFamily = V4.FontBlack, FontSize = 20, TextColor = V4.Ink1, HorizontalTextAlignment = TextAlignment.Center },
                         _doneLede,
                         _doneChips,
                         cta,

@@ -82,7 +82,7 @@ public sealed class HomePage : ContentPage
         _powerStatusDot = powerStatusDot;
         _powerStatusText = new Label
         {
-            FontFamily = V4.FontBold,
+            FontFamily = V4.FontExtraBold,
             FontSize = 14,
             VerticalOptions = LayoutOptions.Center,
         };
@@ -192,7 +192,7 @@ public sealed class HomePage : ContentPage
         {
             var value = new Label
             {
-                FontFamily = V4.FontBold,
+                FontFamily = V4.FontExtraBold,
                 FontSize = 24,
                 TextColor = V4.Ink1,
             };
@@ -321,7 +321,7 @@ public sealed class HomePage : ContentPage
         row.Children.Add(new Label
         {
             Text = "أحدث المشاريع اليوم",
-            FontFamily = V4.FontBold,
+            FontFamily = V4.FontExtraBold,
             FontSize = 14,
             TextColor = V4.Ink1,
             VerticalOptions = LayoutOptions.Center,
@@ -350,7 +350,7 @@ public sealed class HomePage : ContentPage
         var label = new Label
         {
             Text = "إيقاف",
-            FontFamily = V4.FontBold,
+            FontFamily = V4.FontExtraBold,
             FontSize = 13.5,
             TextColor = Colors.White,
             HorizontalOptions = LayoutOptions.Center,
@@ -437,7 +437,7 @@ public sealed class HomePage : ContentPage
                 new Label
                 {
                     Text = "3",
-                    FontFamily = V4.FontBold,
+                    FontFamily = V4.FontExtraBold,
                     FontSize = 15,
                     TextColor = V4.Ink1,
                     HorizontalOptions = LayoutOptions.Center,
@@ -454,7 +454,7 @@ public sealed class HomePage : ContentPage
         {
             var label = new Label
             {
-                FontFamily = V4.FontBold,
+                FontFamily = V4.FontExtraBold,
                 FontSize = 12,
                 TextColor = V4.Ink1,
             };
@@ -619,7 +619,7 @@ public sealed class HomePage : ContentPage
             var tile = new Label
             {
                 Text = source.DisplayNameAr.Value[..1],
-                FontFamily = V4.FontBold,
+                FontFamily = V4.FontExtraBold,
                 FontSize = 16,
                 TextColor = V4.BrandOn,
                 HorizontalOptions = LayoutOptions.Center,
@@ -637,7 +637,7 @@ public sealed class HomePage : ContentPage
             var name = new Label
             {
                 Text = source.DisplayNameAr.Value,
-                FontFamily = V4.FontBold,
+                FontFamily = V4.FontExtraBold,
                 FontSize = 14,
                 TextColor = V4.Ink1,
             };

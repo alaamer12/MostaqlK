@@ -16,6 +16,8 @@ public static class V4
     public const string FontRegular = "Tajawal";
     public const string FontMedium = "TajawalMedium";
     public const string FontBold = "TajawalBold";
+    public const string FontExtraBold = "TajawalExtraBold";
+    public const string FontBlack = "TajawalBlack";
 
     public static bool IsDark => Application.Current?.RequestedTheme == AppTheme.Dark;
 

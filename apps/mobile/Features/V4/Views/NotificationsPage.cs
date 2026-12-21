@@ -40,7 +40,7 @@ public sealed class NotificationsPage : ContentPage
         _readAllLabel = new Label
         {
             Text = "تحديد الكل كمقروء",
-            FontFamily = V4.FontBold,
+            FontFamily = V4.FontExtraBold,
             FontSize = 12,
             TextColor = V4.BrandInk,
             VerticalOptions = LayoutOptions.Center,
@@ -143,7 +143,7 @@ public sealed class NotificationsPage : ContentPage
             Spacing = 0,
             Children =
             {
-                new Label { Text = item.Title, FontFamily = V4.FontBold, FontSize = 13, TextColor = V4.Ink1 },
+                new Label { Text = item.Title, FontFamily = V4.FontExtraBold, FontSize = 13, TextColor = V4.Ink1 },
                 new Label { Text = item.Body, FontFamily = V4.FontRegular, FontSize = 11.5, TextColor = V4.Ink2, LineBreakMode = LineBreakMode.WordWrap },
                 new Label { Text = item.Time, FontFamily = V4.FontBold, FontSize = 10.5, TextColor = V4.Ink3, Margin = new Thickness(0, 5, 0, 0) },
             },
@@ -194,7 +194,7 @@ public sealed class NotificationsPage : ContentPage
                     HorizontalOptions = LayoutOptions.Center,
                     Content = new FaIcon { Icon = FaGlyph.BellSlash, FontSize = 28, TextColor = V4.BrandInk },
                 },
-                new Label { Text = "لا توجد تنبيهات", FontFamily = V4.FontBold, FontSize = 16, TextColor = V4.Ink1, HorizontalTextAlignment = TextAlignment.Center, Margin = new Thickness(0, 4, 0, 0) },
+                new Label { Text = "لا توجد تنبيهات", FontFamily = V4.FontBlack, FontSize = 16, TextColor = V4.Ink1, HorizontalTextAlignment = TextAlignment.Center, Margin = new Thickness(0, 4, 0, 0) },
                 new Label
                 {
                     Text = "ستظهر هنا الإشعارات فورًا عند اكتشاف مشاريع جديدة أو تعذر إثراء بياناتها.",

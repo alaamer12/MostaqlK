@@ -67,7 +67,7 @@ public sealed class InfoPage : ContentPage
             Content = new Label
             {
                 Text = "M",
-                FontFamily = V4.FontBold,
+                FontFamily = V4.FontExtraBold,
                 FontSize = 22,
                 TextColor = V4.BrandOn,
                 HorizontalTextAlignment = TextAlignment.Center,
@@ -80,7 +80,7 @@ public sealed class InfoPage : ContentPage
             VerticalOptions = LayoutOptions.Center,
             Children =
             {
-                new Label { Text = "Mostaqlk", FontFamily = V4.FontBold, FontSize = 15, TextColor = V4.Ink1 },
+                new Label { Text = "Mostaqlk", FontFamily = V4.FontExtraBold, FontSize = 15, TextColor = V4.Ink1 },
                 new Label { Text = "الإصدار 4.0.0 · Mobile · Source-Morph Architecture", FontFamily = V4.FontRegular, FontSize = 12, TextColor = V4.Ink3 },
             },
         };
@@ -165,7 +165,7 @@ public sealed class InfoPage : ContentPage
             flow.Children.Add(new Label
             {
                 Text = heading,
-                FontFamily = V4.FontBold,
+                FontFamily = V4.FontExtraBold,
                 FontSize = 13.5,
                 TextColor = V4.Ink1,
                 Margin = new Thickness(0, 0, 0, 2),

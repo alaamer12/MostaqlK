@@ -99,7 +99,7 @@ public class MobileBackBar : Grid
 
         _title = new Label
         {
-            FontFamily = "TajawalBold",
+            FontFamily = "TajawalExtraBold",
             FontSize = 14.5,
             HorizontalOptions = LayoutOptions.Center,
             VerticalOptions = LayoutOptions.Center,

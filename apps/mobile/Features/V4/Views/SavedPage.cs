@@ -44,7 +44,7 @@ public sealed class SavedPage : ContentPage
         _count = new Label
         {
             Text = SavedStore.Count().ToString(),
-            FontFamily = V4.FontBold,
+            FontFamily = V4.FontExtraBold,
             FontSize = 11,
             TextColor = V4.Ink3,
             HorizontalTextAlignment = TextAlignment.Center,
@@ -181,7 +181,7 @@ public sealed class SavedPage : ContentPage
             Content = new Label
             {
                 Text = "تصفح المشاريع",
-                FontFamily = V4.FontBold,
+                FontFamily = V4.FontExtraBold,
                 FontSize = 12.5,
                 TextColor = V4.BrandOn,
             },
@@ -197,7 +197,7 @@ public sealed class SavedPage : ContentPage
             Children =
             {
                 ico,
-                new Label { Text = "لا توجد مشاريع محفوظة", FontFamily = V4.FontBold, FontSize = 16, TextColor = V4.Ink1, HorizontalTextAlignment = TextAlignment.Center, Margin = new Thickness(0, 4, 0, 0) },
+                new Label { Text = "لا توجد مشاريع محفوظة", FontFamily = V4.FontBlack, FontSize = 16, TextColor = V4.Ink1, HorizontalTextAlignment = TextAlignment.Center, Margin = new Thickness(0, 4, 0, 0) },
                 new Label
                 {
                     Text = "اضغط أيقونة الحفظ في أي مشروع للاحتفاظ به هنا ومراجعته لاحقًا.",
