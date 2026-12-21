@@ -23,9 +23,15 @@ public sealed class V4Sheet : Grid
     {
         IsVisible = false;
         InputTransparent = true;
+        BackgroundColor = Colors.Transparent;
+        Opacity = 0;
 
-        // Scrim — tap anywhere outside the panel dismisses.
-        var scrim = new BoxView { Color = Color.FromArgb("#7A0F172A") };
+        // Scrim — tap anywhere outside the panel dismisses. CSS: rgba(2,6,23,0.48).
+        var scrim = new Border
+        {
+            BackgroundColor = Color.FromRgba(2 / 255.0, 6 / 255.0, 23 / 255.0, 0.48),
+            StrokeThickness = 0,
+        };
         var scrimTap = new TapGestureRecognizer();
         scrimTap.Tapped += (_, _) => Close();
         scrim.GestureRecognizers.Add(scrimTap);
@@ -65,10 +71,12 @@ public sealed class V4Sheet : Grid
         Grid.SetColumn(close, 1);
         headerRow.Children.Add(close);
 
+        // .sheet-header carries a 1px bottom border (.line).
+        var headerLine = new BoxView { HeightRequest = 1, Color = V4.Line };
         _bodyStack = new VerticalStackLayout { Padding = new Thickness(14, 12), Spacing = 14 };
         _bodyScroll = new ScrollView { Content = _bodyStack };
 
-        _panelStack = new VerticalStackLayout { Spacing = 0, Children = { handle, headerRow, _bodyScroll } };
+        _panelStack = new VerticalStackLayout { Spacing = 0, Children = { handle, headerRow, headerLine, _bodyScroll } };
 
         _panel = new Border
         {

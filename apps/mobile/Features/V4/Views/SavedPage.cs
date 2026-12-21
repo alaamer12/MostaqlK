@@ -1,6 +1,7 @@
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Maui.Controls;
 using MostaqlK.Core.Formatting;
+using MostaqlK.Core.Navigation;
 using MostaqlK.Core.Sources;
 using MostaqlK.Features.Design;
 using MostaqlK.Features.More.Views;
@@ -44,14 +45,18 @@ public sealed class SavedPage : ContentPage
         {
             Text = SavedStore.Count().ToString(),
             FontFamily = V4.FontBold,
-            FontSize = 12,
-            TextColor = V4.BrandInk,
+            FontSize = 11,
+            TextColor = V4.Ink3,
+            HorizontalTextAlignment = TextAlignment.Center,
             VerticalOptions = LayoutOptions.Center,
+            MinimumWidthRequest = 24,
         };
+        // .sv-count — surface-2 pill with a hairline border, not the brand badge.
         var countBadge = new Border
         {
-            BackgroundColor = V4.BrandSoft,
-            StrokeThickness = 0,
+            BackgroundColor = V4.Surface2,
+            Stroke = V4.Line,
+            StrokeThickness = 1,
             StrokeShape = new RoundRectangle { CornerRadius = 999 },
             Padding = new Thickness(9, 3),
             Content = _count,
@@ -59,15 +64,18 @@ public sealed class SavedPage : ContentPage
         var bar = new MobileBackBar { Title = "المحفوظات", Trailing = countBadge };
 
         _emptyCard = BuildEmptyCard();
-        var body = new ScrollView
+        _emptyCard.IsVisible = false;
+        var listScroll = new ScrollView
         {
             Content = new VerticalStackLayout
             {
-                Padding = new Thickness(14, 10, 14, 24),
-                Spacing = 10,
-                Children = { _emptyCard, _list },
+                Padding = new Thickness(14, 12, 14, 20),
+                Spacing = 8,
+                Children = { _list },
             },
         };
+        // .sv-body is a flex column: the .sv-empty card flexes to fill the region.
+        var body = new Grid { Children = { listScroll, _emptyCard } };
 
         Content = new Grid
         {
@@ -114,8 +122,9 @@ public sealed class SavedPage : ContentPage
                 var model = ToModel(match);
                 _list.Children.Add(V4Kit.ProjectCard(model, onTap: null));
             }
-            _emptyCard.IsVisible = _list.Children.Count == 0;
-            _list.IsVisible = _list.Children.Count > 0;
+            var empty = MobileStartupNavigation.ParityState is "empty" || _list.Children.Count == 0;
+            _emptyCard.IsVisible = empty;
+            _list.IsVisible = !empty;
         }
         catch (Exception ex)
         {
@@ -145,26 +154,61 @@ public sealed class SavedPage : ContentPage
             Unread: false);
     }
 
+    /// <summary><c>.sv-empty</c> — 76px dashed-border bookmark circle, 16/900 title, CTA
+    /// «تصفح المشاريع» routing to the projects tab like <c>projects.html</c>.</summary>
     private View BuildEmptyCard()
     {
         var card = V4Kit.Card();
-        card.Padding = new Thickness(20);
+        card.Padding = new Thickness(20, 40);
+        var ico = new Border
+        {
+            WidthRequest = 76,
+            HeightRequest = 76,
+            BackgroundColor = V4.BrandSoft,
+            Stroke = V4.Line,
+            StrokeThickness = 2,
+            StrokeShape = new RoundRectangle { CornerRadius = 999 },
+            HorizontalOptions = LayoutOptions.Center,
+            Content = new FaIcon { Icon = FaGlyph.Bookmark, FontSize = 28, TextColor = V4.BrandInk },
+        };
+        var cta = new Border
+        {
+            BackgroundColor = V4.Brand,
+            StrokeThickness = 0,
+            StrokeShape = new RoundRectangle { CornerRadius = 12 },
+            Padding = new Thickness(20, 10),
+            HorizontalOptions = LayoutOptions.Center,
+            Content = new Label
+            {
+                Text = "تصفح المشاريع",
+                FontFamily = V4.FontBold,
+                FontSize = 12.5,
+                TextColor = V4.BrandOn,
+            },
+        };
+        var ctaTap = new TapGestureRecognizer();
+        ctaTap.Tapped += (_, _) => _ = AppRoutes.NavigateAsync(AppRoutePath.From(PlainString.From("//MainWindowPage")));
+        cta.GestureRecognizers.Add(ctaTap);
         card.Content = new VerticalStackLayout
         {
             Spacing = 10,
+            VerticalOptions = LayoutOptions.Center,
             HorizontalOptions = LayoutOptions.Center,
             Children =
             {
-                new FaIcon { Icon = FaGlyph.Bookmark, FontSize = 30, TextColor = V4.Ink3 },
-                new Label { Text = "لا توجد عناصر محفوظة", FontFamily = V4.FontBold, FontSize = 16, TextColor = V4.Ink1, HorizontalTextAlignment = TextAlignment.Center },
+                ico,
+                new Label { Text = "لا توجد مشاريع محفوظة", FontFamily = V4.FontBold, FontSize = 16, TextColor = V4.Ink1, HorizontalTextAlignment = TextAlignment.Center, Margin = new Thickness(0, 4, 0, 0) },
                 new Label
                 {
-                    Text = "اضغط أيقونة الحفظ على أي مشروع ليظهر هنا.",
+                    Text = "اضغط أيقونة الحفظ في أي مشروع للاحتفاظ به هنا ومراجعته لاحقًا.",
                     FontFamily = V4.FontRegular,
                     FontSize = 12.5,
-                    TextColor = V4.Ink3,
+                    TextColor = V4.Ink2,
+                    LineHeight = 1.8,
+                    MaxLines = 3,
                     HorizontalTextAlignment = TextAlignment.Center,
                 },
+                cta,
             },
         };
         return card;

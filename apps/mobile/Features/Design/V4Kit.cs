@@ -178,10 +178,13 @@ public static class V4Kit
             LineBreakMode = p.Unread ? LineBreakMode.WordWrap : LineBreakMode.TailTruncation,
             TextColor = p.Unread ? V4.Ink1 : V4.Ink2,
         });
-        var pill = ScorePill(p.Score, p.State);
-        pill.VerticalOptions = LayoutOptions.Start;
-        Grid.SetColumn(pill, 1);
-        head.Children.Add(pill);
+        if (p.ShowScore)
+        {
+            var pill = ScorePill(p.Score, p.State);
+            pill.VerticalOptions = LayoutOptions.Start;
+            Grid.SetColumn(pill, 1);
+            head.Children.Add(pill);
+        }
         body.Children.Add(head);
 
         if (p.Unread)
@@ -678,4 +681,5 @@ public sealed record V4ProjectModel(
     int Score,
     bool Unread,
     string Status = "enriched",
-    string? State = null);
+    string? State = null,
+    bool ShowScore = true);

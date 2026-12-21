@@ -54,6 +54,9 @@ public sealed class HomePage : ContentPage
     private readonly VerticalStackLayout _latestList;
     private readonly V4Sheet _pipelineSheet;
     private readonly V4Sheet _sourcesSheet;
+    private readonly View _stateOverlay;
+    private readonly string _parityState;
+    private readonly bool _scoresOff;
     private CancellationTokenSource? _loadCts;
 
     public HomePage()
@@ -66,6 +69,8 @@ public sealed class HomePage : ContentPage
         _registry = services.GetRequiredService<SourceRegistry>();
         _chrome = services.GetService<MobileChromeState>();
         _brandProvider = services.GetService<IBrandTokenProvider>();
+        _parityState = MobileStartupNavigation.ParityState ?? string.Empty;
+        _scoresOff = _parityState == "scores-off";
 
         Title = string.Empty;
         BackgroundColor = V4.BgApp;
@@ -265,9 +270,36 @@ public sealed class HomePage : ContentPage
         _pipelineSheet = BuildPipelineSheet();
         _sourcesSheet = BuildSourcesSheet();
 
-        var overlay = new Grid { Children = { scroll, _pipelineSheet, _sourcesSheet } };
+        var overlay = new Grid { Children = { scroll } };
 
-        Content = new TabScaffold { Body = overlay };
+        // pf-st-full / pf-st-hint surfaces cover the whole viewport, chrome included.
+        _stateOverlay = _parityState switch
+        {
+            "error" => V4States.FullOverlay(
+                FaGlyph.TriangleExclamation,
+                "تعذر تحميل المشاريع",
+                "فشل الاتصال بالمنصات — تحقق من الشبكة ثم أعد المحاولة.",
+                "إعادة المحاولة",
+                onAction: () => { _stateOverlay.IsVisible = false; _ = LoadLatestAsync(); }),
+            "offline" => V4States.Hint(
+                FaGlyph.WifiSlash,
+                "لا يوجد اتصال — يتم عرض الأرشيف المحلي حتى عودة الشبكة.",
+                "إعادة المحاولة",
+                onAction: () => { _stateOverlay.IsVisible = false; _ = LoadLatestAsync(); }),
+            _ => new Grid(),
+        };
+        _stateOverlay.IsVisible = _parityState is "error" or "offline";
+
+        Content = new Grid
+        {
+            Children =
+            {
+                new TabScaffold { Body = overlay },
+                _pipelineSheet,
+                _sourcesSheet,
+                _stateOverlay,
+            },
+        };
 
         _globalStatus.PropertyChanged += OnStatusChanged;
         BrandPalette.PaletteChanged += RefreshColors;
@@ -670,8 +702,16 @@ public sealed class HomePage : ContentPage
         RefreshColors();
         RefreshPower();
         RefreshStats();
-        await LoadLatestAsync();
+        if (_parityState == "loading")
+        {
+            RenderLatestSkeletons();
+        }
+        else
+        {
+            await LoadLatestAsync();
+        }
         RefreshSourcesSheet();
+        ApplyMeVariant();
         if (MobileStartupNavigation.ParityState is "sources-open")
         {
             _sourcesSheet.Open();
@@ -694,6 +734,51 @@ public sealed class HomePage : ContentPage
         BrandPalette.PaletteChanged -= RefreshColors;
         _globalStatus.PropertyChanged -= OnStatusChanged;
         _loadCts?.Cancel();
+        if (_parityState is "me-initials" or "me-none")
+        {
+            _settings.SetGlobal(SettingKey.From(PlainString.From("mostaqlk-me-variant")), "photo");
+            _chrome?.RefreshAvatar();
+        }
+    }
+
+    /// <summary>?state=me-initials / me-none — forces the shared avatar variant through the
+    /// same settings key the profile page persists.</summary>
+    private void ApplyMeVariant()
+    {
+        if (_parityState is not ("me-initials" or "me-none") || _chrome is null)
+        {
+            return;
+        }
+        var variant = _parityState == "me-initials" ? "initials" : "none";
+        _settings.SetGlobal(SettingKey.From(PlainString.From("mostaqlk-me-variant")), variant);
+        _chrome.RefreshAvatar();
+    }
+
+    /// <summary>HOME_SKEL ×2 — h14/w80 + h10/w50 bars inside 13/15 padded rows.</summary>
+    private void RenderLatestSkeletons()
+    {
+        if (_latestList is null)
+        {
+            return;
+        }
+        _latestList.Children.Clear();
+        for (var i = 0; i < 2; i++)
+        {
+            if (i > 0)
+            {
+                _latestList.Children.Add(new BoxView { HeightRequest = 1, Color = V4.Line });
+            }
+            _latestList.Children.Add(new VerticalStackLayout
+            {
+                Padding = new Thickness(15, 13),
+                Spacing = 9,
+                Children =
+                {
+                    V4States.Skel(14, 0.80),
+                    V4States.Skel(10, 0.50),
+                },
+            });
+        }
     }
 
     private void OnStatusChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
@@ -911,7 +996,7 @@ public sealed class HomePage : ContentPage
         }
     }
 
-    private static V4ProjectModel ToModel(ProjectSummary p)
+    private V4ProjectModel ToModel(ProjectSummary p)
     {
         // The mockup's score pill is a win-probability index the backend does not persist yet;
         // derive a deterministic 0–100 from the site project id so captures stay stable.
@@ -930,7 +1015,8 @@ public sealed class HomePage : ContentPage
             Score: score,
             Unread: p.IsUnread.Value,
             Status: p.EnrichmentStatus == EnrichmentStatus.Failed ? "failed" : "enriched",
-            State: state is "awarded" or "closed" ? state : null);
+            State: state is "awarded" or "closed" ? state : null,
+            ShowScore: !_scoresOff);
     }
 
     private static async Task OpenProjectAsync(ProjectSummary p)

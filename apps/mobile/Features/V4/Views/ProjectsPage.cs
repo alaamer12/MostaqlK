@@ -35,8 +35,21 @@ public sealed class ProjectsPage : ContentPage
     private readonly ISettingsRepository _settings;
     private readonly VerticalStackLayout _feed = new() { Spacing = 0 };
     private readonly Label _contextText;
+    private Label _emptyDesc = null!;
+    private Label _emptyCta = null!;
     private readonly View _emptyState;
     private readonly Entry _search;
+    private readonly V4Sheet _filtersSheet;
+    private readonly View _errorOverlay;
+    private readonly Border _filtersDot;
+    private readonly string _parityState;
+    private bool _forceEmpty;
+    private bool _scoresOff;
+    private bool _onlyUnread;
+    private bool _onlyEnriched;
+    private bool _highScore;
+    private int _minBudget;
+    private string _sortBy = "latest";
     private List<ProjectSummary> _all = [];
 
     public ProjectsPage()
@@ -46,6 +59,9 @@ public sealed class ProjectsPage : ContentPage
         _registry = services.GetRequiredService<SourceRegistry>();
         _globalStatus = services.GetRequiredService<GlobalAppStatusService>();
         _settings = services.GetRequiredService<ISettingsRepository>();
+        _parityState = MobileStartupNavigation.ParityState ?? string.Empty;
+        _forceEmpty = _parityState == "empty";
+        _scoresOff = _parityState == "scores-off";
 
         Title = string.Empty;
         BackgroundColor = V4.BgApp;
@@ -95,6 +111,17 @@ public sealed class ProjectsPage : ContentPage
         };
         Microsoft.Maui.Controls.Grid.SetColumn(_search, 0);
 
+        // #filters-dot — 7px brand dot shown while any filter is active.
+        _filtersDot = new Border
+        {
+            WidthRequest = 7,
+            HeightRequest = 7,
+            BackgroundColor = V4.Brand,
+            StrokeThickness = 0,
+            StrokeShape = new RoundRectangle { CornerRadius = 999 },
+            VerticalOptions = LayoutOptions.Center,
+            IsVisible = false,
+        };
         var filtersBtn = new Border
         {
             BackgroundColor = V4.Surface,
@@ -111,9 +138,13 @@ public sealed class ProjectsPage : ContentPage
                 {
                     new FaIcon { Icon = FaGlyph.Sliders, FontSize = 11, TextColor = V4.Ink2 },
                     new Label { Text = "الفلاتر", FontFamily = V4.FontBold, FontSize = 12, TextColor = V4.Ink2, VerticalOptions = LayoutOptions.Center },
+                    _filtersDot,
                 },
             },
         };
+        var filtersTap = new TapGestureRecognizer();
+        filtersTap.Tapped += (_, _) => _filtersSheet.Open();
+        filtersBtn.GestureRecognizers.Add(filtersTap);
         var searchBar = new Grid
         {
             BackgroundColor = V4.Surface,
@@ -192,13 +223,37 @@ public sealed class ProjectsPage : ContentPage
         Microsoft.Maui.Controls.Grid.SetRow(feedHost, 4);
 
         var scroll = new ScrollView { Content = body };
-        Content = new TabScaffold { Body = scroll };
+        _filtersSheet = BuildFiltersSheet();
+        _errorOverlay = V4States.FullOverlay(
+            FaGlyph.TriangleExclamation,
+            "تعذر تحديث المشاريع",
+            "حدث خطأ أثناء جلب المشاريع من المنصات.",
+            "إعادة المحاولة",
+            onAction: () => { _errorOverlay.IsVisible = false; _ = LoadAsync(); });
+        _errorOverlay.IsVisible = _parityState == "error";
+
+        // Sheets and the pf-st-full error surface cover the whole viewport, chrome included.
+        Content = new Grid
+        {
+            Children =
+            {
+                new TabScaffold { Body = scroll },
+                _filtersSheet,
+                _errorOverlay,
+            },
+        };
 
         _ = LoadAsync();
     }
 
     private async Task LoadAsync()
     {
+        // ?state=loading — in-place skeleton rows; chrome stays, feed shimmers.
+        if (_parityState == "loading")
+        {
+            RenderSkeletons();
+            return;
+        }
         try
         {
             var source = _globalStatus.ActiveSource;
@@ -219,6 +274,38 @@ public sealed class ProjectsPage : ContentPage
             InteractionLogger.Fault(PlainString.From("ProjectsPage.Load"), ex);
         }
         ApplyFilter();
+        if (_parityState == "filters-open")
+        {
+            _filtersSheet.Open();
+        }
+    }
+
+    /// <summary>SKEL_ROW ×7 — .section-row padding with h16/w85 + w70 + h10/w45 shimmers.</summary>
+    private void RenderSkeletons()
+    {
+        _feed.Children.Clear();
+        _emptyState.IsVisible = false;
+        _feed.IsVisible = true;
+        _contextText.Text = "جارٍ تحديث المشاريع…";
+        for (var i = 0; i < 7; i++)
+        {
+            if (i > 0)
+            {
+                _feed.Children.Add(new BoxView { HeightRequest = 1, Color = V4.Line });
+            }
+            _feed.Children.Add(new VerticalStackLayout
+            {
+                Padding = new Thickness(15, 13),
+                Spacing = 9,
+                BackgroundColor = V4.Surface,
+                Children =
+                {
+                    V4States.Skel(16, 0.85),
+                    V4States.Skel(12, 0.70),
+                    V4States.Skel(10, 0.45),
+                },
+            });
+        }
     }
 
     private void ApplyFilter()
@@ -233,12 +320,49 @@ public sealed class ProjectsPage : ContentPage
                 || p.SkillsText.Value.Contains(q, StringComparison.OrdinalIgnoreCase)
                 || p.ClientName.Value.Contains(q, StringComparison.OrdinalIgnoreCase));
         }
-        Render(items.ToList());
+        if (_onlyUnread)
+        {
+            items = items.Where(p => p.IsUnread.Value);
+        }
+        if (_onlyEnriched)
+        {
+            items = items.Where(p => p.EnrichmentStatus != EnrichmentStatus.Failed);
+        }
+        if (_highScore)
+        {
+            items = items.Where(p => ScoreOf(p) >= 75);
+        }
+        if (_minBudget > 0)
+        {
+            items = items.Where(p => BudgetNum(p) >= _minBudget);
+        }
+        items = _sortBy switch
+        {
+            "score" => items.OrderByDescending(ScoreOf),
+            "budget" => items.OrderByDescending(BudgetNum),
+            _ => items,
+        };
+        Render(items.ToList(), q);
     }
 
-    private void Render(IReadOnlyList<ProjectSummary> items)
+    // The mockup's score/budgetNum are seeded fixture fields the backend does not persist;
+    // derive the same deterministic values BuildRow uses so filters stay consistent.
+    private static int ScoreOf(ProjectSummary p) => 30 + (int)(p.ProjectId.Primitive.Value % 65);
+
+    private static int BudgetNum(ProjectSummary p)
+    {
+        var digits = new string(p.Budget is { } b ? b.AsPlain().Value.Where(char.IsDigit).ToArray() : []);
+        return int.TryParse(digits, out var n) ? n : 0;
+    }
+
+    private void Render(IReadOnlyList<ProjectSummary> items, string query = "")
     {
         _feed.Children.Clear();
+        if (_forceEmpty)
+        {
+            items = [];
+            query = string.Empty;
+        }
         var unread = items.Count(p => p.IsUnread.Value);
         // «98 مشروعًا» is the mockup's tracked-total literal (s.tracked), not the seeded row
         // count — the fixture stat key carries it; fall back to the real count off-fixture.
@@ -250,6 +374,19 @@ public sealed class ProjectsPage : ContentPage
         _contextText.Text = $"{tracked} مشروعًا · {unread} غير مقروء";
         _emptyState.IsVisible = items.Count == 0;
         _feed.IsVisible = items.Count > 0;
+
+        // projects.html empty-desc variants: query > filters > never-synced.
+        if (items.Count == 0)
+        {
+            var hasQuery = query.Length > 0;
+            var hasFilters = _onlyUnread || _onlyEnriched || _highScore || _minBudget > 0;
+            _emptyDesc.Text = hasQuery
+                ? $"لا نتائج لـ «{query}»{(hasFilters ? " مع الفلاتر الحالية." : ".")}"
+                : hasFilters
+                    ? "لا توجد مشاريع تطابق الفلاتر المحددة — جرّب توسيعها."
+                    : "لا توجد مشاريع بعد في هذا المصدر — ستظهر هنا فور نشرها في دورة الفحص القادمة.";
+            _emptyCta.Text = hasQuery ? "مسح البحث" : hasFilters ? "إعادة ضبط الفلاتر" : "تحديث القائمة";
+        }
 
         // .section-row:last-child drops its border — separators sit BETWEEN rows only.
         var first = true;
@@ -281,7 +418,7 @@ public sealed class ProjectsPage : ContentPage
     /// </summary>
     private View BuildRow(ProjectSummary p)
     {
-        var score = 30 + (int)(p.ProjectId.Primitive.Value % 65);
+        var score = ScoreOf(p);
         var state = p.ProjectStatus is { } ps ? ps.AsPlain().Value : null;
         var model = new V4ProjectModel(
             Title: p.Title.ToString(),
@@ -293,7 +430,8 @@ public sealed class ProjectsPage : ContentPage
             Score: score,
             Unread: p.IsUnread.Value,
             Status: p.EnrichmentStatus == EnrichmentStatus.Failed ? "failed" : "enriched",
-            State: state is "awarded" or "closed" ? state : null);
+            State: state is "awarded" or "closed" ? state : null,
+            ShowScore: !_scoresOff);
         return V4Kit.ProjectCard(model, onTap: () => _ = OpenProjectAsync(p));
     }
 
@@ -309,20 +447,314 @@ public sealed class ProjectsPage : ContentPage
         }
     }
 
+    /// <summary><c>#empty-feed</c> — 62px brand-soft folder tile, 15.5/800 title, variant desc,
+    /// inline-flex 44px CTA (not the full-width .btn-primary-brand).</summary>
     private View BuildEmptyState()
     {
+        var ico = new Border
+        {
+            WidthRequest = 62,
+            HeightRequest = 62,
+            BackgroundColor = V4.BrandSoft,
+            StrokeThickness = 0,
+            StrokeShape = new RoundRectangle { CornerRadius = 19 },
+            HorizontalOptions = LayoutOptions.Center,
+            Content = new FaIcon { Icon = FaGlyph.FolderOpen, FontSize = 23, TextColor = V4.BrandInk },
+            Margin = new Thickness(0, 0, 0, 15),
+        };
+        _emptyDesc = new Label
+        {
+            FontFamily = V4.FontRegular,
+            FontSize = 12.5,
+            TextColor = V4.Ink3,
+            LineHeight = 1.85,
+            HorizontalTextAlignment = TextAlignment.Center,
+            MaxLines = 3,
+        };
+        _emptyCta = new Label
+        {
+            Text = "تحديث القائمة",
+            FontFamily = V4.FontBold,
+            FontSize = 13,
+            TextColor = V4.BrandOn,
+        };
+        var cta = new Border
+        {
+            BackgroundColor = V4.Brand,
+            StrokeThickness = 0,
+            StrokeShape = new RoundRectangle { CornerRadius = 13 },
+            Padding = new Thickness(24, 0),
+            HeightRequest = 44,
+            HorizontalOptions = LayoutOptions.Center,
+            Content = _emptyCta,
+        };
+        var ctaTap = new TapGestureRecognizer();
+        ctaTap.Tapped += (_, _) =>
+        {
+            _search.Text = string.Empty;
+            ClearAllFilters();
+            _ = LoadAsync();
+        };
+        cta.GestureRecognizers.Add(ctaTap);
         return new VerticalStackLayout
         {
-            Spacing = 10,
-            Padding = new Thickness(24),
+            Spacing = 0,
+            Padding = new Thickness(26, 58),
             HorizontalOptions = LayoutOptions.Center,
+            VerticalOptions = LayoutOptions.Center,
             Children =
             {
-                new FaIcon { Icon = FaGlyph.FolderOpen, FontSize = 34, TextColor = V4.Ink3, HorizontalOptions = LayoutOptions.Center },
-                new Label { Text = "لا توجد مشاريع مطابقة", FontFamily = V4.FontBold, FontSize = 15, TextColor = V4.Ink1, HorizontalTextAlignment = TextAlignment.Center },
-                new Label { Text = "جرّب تعديل كلمات البحث أو مسح الفلاتر.", FontFamily = V4.FontRegular, FontSize = 12.5, TextColor = V4.Ink3, HorizontalTextAlignment = TextAlignment.Center },
-                V4Kit.PrimaryButton("مسح البحث والفلاتر", onTap: () => { _search.Text = string.Empty; ApplyFilter(); }),
+                ico,
+                new Label
+                {
+                    Text = "لا توجد مشاريع مطابقة",
+                    FontFamily = V4.FontBold,
+                    FontSize = 15.5,
+                    TextColor = V4.Ink1,
+                    HorizontalTextAlignment = TextAlignment.Center,
+                    Margin = new Thickness(0, 0, 0, 6),
+                },
+                _emptyDesc,
+                cta,
             },
         };
+    }
+
+    /// <summary><c>#filters-sheet</c> — quick-filter chips, min-budget + sort grid, footer
+    /// with مسح الكل / إلغاء / تطبيق.</summary>
+    private V4Sheet BuildFiltersSheet()
+    {
+        var sheet = new V4Sheet { Title = "الفلاتر" };
+        var body = sheet.BodyStack;
+        body.Padding = new Thickness(14, 12);
+        body.Spacing = 14;
+
+        Label FieldLabel(string text) => new()
+        {
+            Text = text,
+            FontFamily = V4.FontBold,
+            FontSize = 12,
+            TextColor = V4.Ink3,
+            Margin = new Thickness(0, 0, 0, 6),
+        };
+
+        Border FChip(string text, Action<Border> toggle)
+        {
+            var chip = new Border
+            {
+                BackgroundColor = V4.Surface,
+                Stroke = V4.Line,
+                StrokeThickness = 1,
+                StrokeShape = new RoundRectangle { CornerRadius = 9 },
+                Padding = new Thickness(12, 6),
+                Content = new Label
+                {
+                    Text = text,
+                    FontFamily = V4.FontBold,
+                    FontSize = 12,
+                    TextColor = V4.Ink2,
+                },
+            };
+            var t = new TapGestureRecognizer();
+            t.Tapped += (_, _) => toggle(chip);
+            chip.GestureRecognizers.Add(t);
+            return chip;
+        }
+
+        void PaintChip(Border chip, bool pressed)
+        {
+            chip.BackgroundColor = pressed ? V4.BrandSoft : V4.Surface;
+            chip.Stroke = pressed ? V4.Brand : V4.Line;
+            if (chip.Content is Label l)
+            {
+                l.TextColor = pressed ? V4.BrandInk : V4.Ink2;
+            }
+        }
+
+        var chips = new FlexLayout { Wrap = FlexWrap.Wrap, JustifyContent = FlexJustify.Start };
+        chips.Children.Add(FChip("غير مقروء فقط", c => { _onlyUnread = !_onlyUnread; PaintChip(c, _onlyUnread); }));
+        chips.Children.Add(FChip("تم الإثراء", c => { _onlyEnriched = !_onlyEnriched; PaintChip(c, _onlyEnriched); }));
+        chips.Children.Add(FChip("مؤشر عالٍ (75+)", c => { _highScore = !_highScore; PaintChip(c, _highScore); }));
+        // .sheet-body gap 7px between chips — approximated via right margins.
+        foreach (var ch in chips.Children.OfType<Border>())
+        {
+            ch.Margin = new Thickness(0, 0, 7, 7);
+        }
+
+        var quick = new VerticalStackLayout { Spacing = 0, Children = { FieldLabel("فلاتر سريعة"), chips } };
+        body.Children.Add(quick);
+
+        var minBudget = new Entry
+        {
+            Placeholder = "500",
+            FontFamily = V4.FontRegular,
+            FontSize = 13,
+            TextColor = V4.Ink1,
+            PlaceholderColor = V4.Ink3,
+            BackgroundColor = V4.Surface2,
+            Keyboard = Keyboard.Numeric,
+            FlowDirection = FlowDirection.LeftToRight,
+        };
+        var minFrame = new Border
+        {
+            BackgroundColor = V4.Surface2,
+            Stroke = V4.Line,
+            StrokeThickness = 1,
+            StrokeShape = new RoundRectangle { CornerRadius = 11 },
+            Padding = new Thickness(12, 8),
+            Content = minBudget,
+        };
+        var sort = new Picker
+        {
+            FontFamily = V4.FontRegular,
+            FontSize = 13,
+            TextColor = V4.Ink1,
+            BackgroundColor = V4.Surface2,
+            FlowDirection = FlowDirection.RightToLeft,
+        };
+        sort.Items.Add("الأحدث أولاً");
+        sort.Items.Add("الأعلى مؤشرًا");
+        sort.Items.Add("الميزانية");
+        sort.SelectedIndex = 0;
+        var sortFrame = new Border
+        {
+            BackgroundColor = V4.Surface2,
+            Stroke = V4.Line,
+            StrokeThickness = 1,
+            StrokeShape = new RoundRectangle { CornerRadius = 11 },
+            Padding = new Thickness(12, 0),
+            HeightRequest = 38,
+            Content = sort,
+        };
+        var minCol = new VerticalStackLayout
+        {
+            Spacing = 0,
+            Children = { FieldLabel("الميزانية الدنيا"), minFrame },
+        };
+        var sortCol = new VerticalStackLayout
+        {
+            Spacing = 0,
+            Children = { FieldLabel("الترتيب حسب"), sortFrame },
+        };
+        Microsoft.Maui.Controls.Grid.SetColumn(sortCol, 1);
+        var grid2 = new Grid
+        {
+            ColumnDefinitions =
+            {
+                new ColumnDefinition(GridLength.Star),
+                new ColumnDefinition(GridLength.Star),
+            },
+            ColumnSpacing = 10,
+            Children = { minCol, sortCol },
+        };
+        body.Children.Add(grid2);
+        body.Children.Add(new Label
+        {
+            Text = "تُطبَّق الفلاتر على المنصة النشطة فقط — كل منصة تحتفظ بفلاترها.",
+            FontFamily = V4.FontRegular,
+            FontSize = 11,
+            TextColor = V4.Ink3,
+        });
+
+        var clearAll = new Label
+        {
+            Text = "مسح الكل",
+            FontFamily = V4.FontBold,
+            FontSize = 12.5,
+            TextColor = V4.Ink3,
+        };
+        var clearTap = new TapGestureRecognizer();
+        clearTap.Tapped += (_, _) => ClearAllFiltersUI();
+        clearAll.GestureRecognizers.Add(clearTap);
+        var cancel = SheetGhostButton("إلغاء", sheet.Close);
+        var apply = new Border
+        {
+            BackgroundColor = V4.Brand,
+            StrokeThickness = 0,
+            StrokeShape = new RoundRectangle { CornerRadius = 10 },
+            Padding = new Thickness(18, 8),
+            Content = new Label
+            {
+                Text = "تطبيق",
+                FontFamily = V4.FontBold,
+                FontSize = 12.5,
+                TextColor = V4.BrandOn,
+            },
+        };
+        var applyTap = new TapGestureRecognizer();
+        applyTap.Tapped += (_, _) => CommitFilters(minBudget, sort.SelectedIndex);
+        apply.GestureRecognizers.Add(applyTap);
+        var actions = new HorizontalStackLayout
+        {
+            Spacing = 8,
+            Children = { cancel, apply },
+        };
+        var footer = new Grid
+        {
+            Padding = new Thickness(14, 10),
+            ColumnDefinitions =
+            {
+                new ColumnDefinition(GridLength.Star),
+                new ColumnDefinition(GridLength.Auto),
+            },
+            Children = { clearAll, actions },
+        };
+        Microsoft.Maui.Controls.Grid.SetColumn(actions, 1);
+        var footerLine = new BoxView { HeightRequest = 1, Color = V4.Line };
+        var footerWrap = new VerticalStackLayout { Spacing = 0, Children = { footerLine, footer } };
+        sheet.SetFooter(footerWrap);
+        return sheet;
+    }
+
+    private static Border SheetGhostButton(string text, Action onTap)
+    {
+        var b = new Border
+        {
+            BackgroundColor = Colors.Transparent,
+            Stroke = V4.Line,
+            StrokeThickness = 1,
+            StrokeShape = new RoundRectangle { CornerRadius = 10 },
+            Padding = new Thickness(16, 8),
+            Content = new Label
+            {
+                Text = text,
+                FontFamily = V4.FontBold,
+                FontSize = 12.5,
+                TextColor = V4.Ink1,
+            },
+        };
+        var t = new TapGestureRecognizer();
+        t.Tapped += (_, _) => onTap();
+        b.GestureRecognizers.Add(t);
+        return b;
+    }
+
+    private void CommitFilters(Entry minBudget, int sortIndex)
+    {
+        _minBudget = int.TryParse(minBudget.Text, out var n) ? n : 0;
+        _sortBy = sortIndex switch { 1 => "score", 2 => "budget", _ => "latest" };
+        _filtersDot.IsVisible = _onlyUnread || _onlyEnriched || _highScore || _minBudget > 0;
+        _filtersSheet.Close();
+        ApplyFilter();
+    }
+
+    private void ClearAllFiltersUI()
+    {
+        _onlyUnread = _onlyEnriched = _highScore = false;
+        _minBudget = 0;
+        _sortBy = "latest";
+        _filtersDot.IsVisible = false;
+        _filtersSheet.Close();
+        _search.Text = string.Empty;
+        ApplyFilter();
+    }
+
+    private void ClearAllFilters()
+    {
+        _onlyUnread = _onlyEnriched = _highScore = false;
+        _minBudget = 0;
+        _sortBy = "latest";
+        _filtersDot.IsVisible = false;
+        ApplyFilter();
     }
 }

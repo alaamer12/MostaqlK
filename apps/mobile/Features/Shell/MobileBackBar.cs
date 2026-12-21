@@ -1,6 +1,7 @@
 using Microsoft.Maui.Controls;
 using Microsoft.Maui.Controls.Shapes;
 using Microsoft.Maui.Graphics;
+using MostaqlK.Features.Design;
 using MostaqlK.Services.Diagnostics;
 using MostaqlK.Types.Primitives;
 using MostaqlK.UI.DesignSystem.Tokens;
@@ -58,36 +59,43 @@ public class MobileBackBar : Grid
             new ColumnDefinition(GridLength.Star),
             new ColumnDefinition(GridLength.Auto),
         };
-        Padding = new Thickness(14, 10, 14, 10);
+        Padding = new Thickness(14, 12, 14, 12);
         BackgroundColor = ThemeTokens.Surface;
 
-        var back = new HorizontalStackLayout
+        // .sv-back / .ntf-back — bordered surface-2 pill: arrow + «رجوع».
+        var backContent = new HorizontalStackLayout
         {
             Spacing = 6,
             VerticalOptions = LayoutOptions.Center,
         };
-        back.Children.Add(new FaIcon
+        backContent.Children.Add(new FaIcon
         {
             Icon = FaGlyph.ArrowRight,
             FontSize = 13,
+            TextColor = ThemeTokens.TextPrimary,
             VerticalOptions = LayoutOptions.Center,
         });
-        back.Children.Add(new Label
+        backContent.Children.Add(new Label
         {
             FontFamily = "TajawalBold",
             FontSize = 12.5,
             Text = "رجوع",
+            TextColor = ThemeTokens.TextPrimary,
             VerticalOptions = LayoutOptions.Center,
         });
+        var back = new Border
+        {
+            BackgroundColor = V4.Surface2,
+            Stroke = ThemeTokens.Border,
+            StrokeThickness = 1,
+            StrokeShape = new RoundRectangle { CornerRadius = 10 },
+            Padding = new Thickness(12, 7),
+            Content = backContent,
+            VerticalOptions = LayoutOptions.Center,
+        };
         var backTap = new TapGestureRecognizer();
         backTap.Tapped += async (_, _) => await GoBackAsync();
-        foreach (var child in back.Children)
-        {
-            if (child is View v)
-            {
-                v.GestureRecognizers.Add(backTap);
-            }
-        }
+        back.GestureRecognizers.Add(backTap);
 
         _title = new Label
         {

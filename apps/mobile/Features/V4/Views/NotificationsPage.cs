@@ -64,15 +64,17 @@ public sealed class NotificationsPage : ContentPage
         _emptyCard = BuildEmptyCard();
         _emptyCard.IsVisible = false;
 
-        var body = new ScrollView
+        var listScroll = new ScrollView
         {
             Content = new VerticalStackLayout
             {
-                Padding = new Thickness(14, 10, 14, 24),
-                Spacing = 12,
-                Children = { _emptyCard, _list },
+                Padding = new Thickness(14, 12, 14, 20),
+                Spacing = 8,
+                Children = { _list },
             },
         };
+        // .ntf-body flex column: .ntf-empty card flexes to fill the region.
+        var body = new Grid { Children = { listScroll, _emptyCard } };
 
         Content = new Grid
         {
@@ -164,26 +166,39 @@ public sealed class NotificationsPage : ContentPage
         return row;
     }
 
+    /// <summary><c>.ntf-empty</c> — 76px dashed-border bell-slash circle + title/body, no CTA.</summary>
     private View BuildEmptyCard()
     {
         var card = V4Kit.Card();
-        card.Padding = new Thickness(20);
+        card.Padding = new Thickness(20, 40);
         card.Content = new VerticalStackLayout
         {
             Spacing = 10,
+            VerticalOptions = LayoutOptions.Center,
             HorizontalOptions = LayoutOptions.Center,
             Children =
             {
-                new FaIcon { Icon = FaGlyph.BellSlash, FontSize = 30, TextColor = V4.Ink3 },
-                new Label { Text = "لا توجد تنبيهات", FontFamily = V4.FontBold, FontSize = 16, TextColor = V4.Ink1, HorizontalTextAlignment = TextAlignment.Center },
+                new Border
+                {
+                    WidthRequest = 76,
+                    HeightRequest = 76,
+                    BackgroundColor = V4.BrandSoft,
+                    Stroke = V4.Line,
+                    StrokeThickness = 2,
+                    StrokeShape = new RoundRectangle { CornerRadius = 999 },
+                    HorizontalOptions = LayoutOptions.Center,
+                    Content = new FaIcon { Icon = FaGlyph.BellSlash, FontSize = 28, TextColor = V4.BrandInk },
+                },
+                new Label { Text = "لا توجد تنبيهات", FontFamily = V4.FontBold, FontSize = 16, TextColor = V4.Ink1, HorizontalTextAlignment = TextAlignment.Center, Margin = new Thickness(0, 4, 0, 0) },
                 new Label
                 {
                     Text = "ستظهر هنا الإشعارات فورًا عند اكتشاف مشاريع جديدة أو تعذر إثراء بياناتها.",
                     FontFamily = V4.FontRegular,
                     FontSize = 12.5,
-                    TextColor = V4.Ink3,
-                    HorizontalTextAlignment = TextAlignment.Center,
+                    TextColor = V4.Ink2,
+                    LineHeight = 1.8,
                     MaxLines = 3,
+                    HorizontalTextAlignment = TextAlignment.Center,
                 },
             },
         };
