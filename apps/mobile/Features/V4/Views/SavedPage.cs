@@ -24,7 +24,7 @@ namespace MostaqlK.Features.V4Screens;
 /// </summary>
 public sealed class SavedPage : ContentPage
 {
-    private readonly VerticalStackLayout _list = new() { Spacing = 10 };
+    private readonly VerticalStackLayout _list = new() { Spacing = 8 };
     private readonly Label _count;
     private readonly View _emptyCard;
     private readonly IProjectRepository _projects;
@@ -120,7 +120,11 @@ public sealed class SavedPage : ContentPage
                     continue;
                 }
                 var model = ToModel(match);
-                _list.Children.Add(V4Kit.ProjectCard(model, onTap: null));
+                _list.Children.Add(BuildSavedCard(match, model, sourceText, () =>
+                {
+                    SavedStore.Remove(sourceText, idText);
+                    _ = LoadAsync();
+                }));
             }
             var empty = MobileStartupNavigation.ParityState is "empty" || _list.Children.Count == 0;
             _emptyCard.IsVisible = empty;
@@ -131,6 +135,143 @@ public sealed class SavedPage : ContentPage
             InteractionLogger.Fault(PlainString.From("SavedPage.Load"), ex);
         }
     }
+
+    /// <summary>
+    /// <c>.sv-card</c> — compact bookmark row: 38px source tile, title + score pill,
+    /// budget (ltr) and «client · source · time» meta lines, 34px unsave affordance.
+    /// </summary>
+    private View BuildSavedCard(ProjectSummary p, V4ProjectModel model, string sourceText, Action onUnsave)
+    {
+        var (tileGlyph, tileBg, tileFg, sourceName) = SourceTile(sourceText);
+        var tile = new Border
+        {
+            WidthRequest = 38,
+            HeightRequest = 38,
+            StrokeThickness = 0,
+            StrokeShape = new RoundRectangle { CornerRadius = 11 },
+            BackgroundColor = tileBg,
+            Content = new Label
+            {
+                Text = tileGlyph,
+                FontFamily = V4.FontExtraBold,
+                FontSize = 15,
+                TextColor = tileFg,
+                HorizontalOptions = LayoutOptions.Center,
+                VerticalOptions = LayoutOptions.Center,
+            },
+        };
+
+        var state = p.ProjectStatus is { } ps ? ps.AsPlain().Value : null;
+        var top = new Grid
+        {
+            ColumnDefinitions =
+            {
+                new ColumnDefinition(GridLength.Star),
+                new ColumnDefinition(GridLength.Auto),
+            },
+            ColumnSpacing = 8,
+            Children =
+            {
+                new Label
+                {
+                    Text = model.Title,
+                    FontFamily = V4.FontExtraBold,
+                    FontSize = 13,
+                    TextColor = V4.Ink1,
+                    MaxLines = 1,
+                    LineBreakMode = LineBreakMode.TailTruncation,
+                    VerticalOptions = LayoutOptions.Center,
+                },
+                V4Kit.ScorePill(model.Score, state is "awarded" or "closed" ? state : null),
+            },
+        };
+        Microsoft.Maui.Controls.Grid.SetColumn((BindableObject)top.Children[1], 1);
+
+        var meta = new VerticalStackLayout { Spacing = 0 };
+        meta.Children.Add(new Label
+        {
+            Text = model.Budget,
+            FontFamily = V4.FontMedium,
+            FontSize = 11,
+            TextColor = V4.Ink3,
+            FlowDirection = FlowDirection.LeftToRight,
+            Margin = new Thickness(0, 3, 0, 0),
+            MaxLines = 1,
+            LineBreakMode = LineBreakMode.TailTruncation,
+        });
+        meta.Children.Add(new Label
+        {
+            Text = $"{model.Client} · {sourceName} · {model.Time}",
+            FontFamily = V4.FontMedium,
+            FontSize = 11,
+            TextColor = V4.Ink3,
+            Margin = new Thickness(0, 3, 0, 0),
+            MaxLines = 1,
+            LineBreakMode = LineBreakMode.TailTruncation,
+        });
+
+        var unsave = new Border
+        {
+            WidthRequest = 34,
+            HeightRequest = 34,
+            StrokeThickness = 0,
+            StrokeShape = new RoundRectangle { CornerRadius = 10 },
+            BackgroundColor = V4.BrandSoft,
+            Padding = 0,
+            Content = new FaIcon
+            {
+                Icon = FaGlyph.Bookmark,
+                FontSize = 13,
+                TextColor = V4.BrandInk,
+                HorizontalOptions = LayoutOptions.Center,
+                VerticalOptions = LayoutOptions.Center,
+            },
+        };
+        var unsaveTap = new TapGestureRecognizer();
+        unsaveTap.Tapped += (_, _) => onUnsave();
+        unsave.GestureRecognizers.Add(unsaveTap);
+
+        var main = new VerticalStackLayout { Spacing = 0, Children = { top, meta } };
+        var row = new Grid
+        {
+            ColumnDefinitions =
+            {
+                new ColumnDefinition(GridLength.Auto),
+                new ColumnDefinition(GridLength.Star),
+                new ColumnDefinition(GridLength.Auto),
+            },
+            ColumnSpacing = 11,
+            Padding = new Thickness(13, 12),
+            Children = { tile, main, unsave },
+        };
+        Microsoft.Maui.Controls.Grid.SetColumn(main, 1);
+        Microsoft.Maui.Controls.Grid.SetColumn(unsave, 2);
+
+        var card = new Border
+        {
+            BackgroundColor = V4.Surface,
+            Stroke = V4.Line,
+            StrokeThickness = 1,
+            StrokeShape = new RoundRectangle { CornerRadius = 14 },
+            Content = row,
+        };
+        var open = new TapGestureRecognizer();
+        open.Tapped += (_, _) => _ = AppRoutes.NavigateAsync(
+            ProjectDetailsV4Page.RouteFor(p.Source, p.ProjectId));
+        card.GestureRecognizers.Add(open);
+        return card;
+    }
+
+    /// <summary>v4-shell.js SOURCES tile data (tile letter, brand bg, on-brand fg, Arabic name).</summary>
+    private static (string Glyph, Color Bg, Color Fg, string Name) SourceTile(string sourceText) =>
+        sourceText switch
+        {
+            "mostaql" => ("م", Color.FromArgb("#2386C8"), Colors.White, "مستقل"),
+            "nafezly" => ("ن", Color.FromArgb("#FFA200"), Color.FromArgb("#3a2a00"), "نفذلي"),
+            "upwork" => ("U", Color.FromArgb("#14A800"), Colors.White, "أب ورك"),
+            "harifa" => ("ح", Color.FromArgb("#7C3AED"), Colors.White, "الحريفة"),
+            _ => ("؟", V4.Brand, V4.BrandOn, sourceText),
+        };
 
     private V4ProjectModel ToModel(ProjectSummary p)
     {
@@ -177,6 +318,8 @@ public sealed class SavedPage : ContentPage
             StrokeThickness = 0,
             StrokeShape = new RoundRectangle { CornerRadius = 12 },
             Padding = new Thickness(20, 10),
+            // .sv-empty gap:10 + .e-cta margin-top:8 → 18px above the button.
+            Margin = new Thickness(0, 8, 0, 0),
             HorizontalOptions = LayoutOptions.Center,
             Content = new Label
             {
@@ -206,6 +349,7 @@ public sealed class SavedPage : ContentPage
                     TextColor = V4.Ink2,
                     LineHeight = 1.8,
                     MaxLines = 3,
+                    WidthRequest = 250,
                     HorizontalTextAlignment = TextAlignment.Center,
                 },
                 cta,

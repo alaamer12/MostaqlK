@@ -17,7 +17,9 @@ public static class V4
     public const string FontMedium = "TajawalMedium";
     public const string FontBold = "TajawalBold";
     public const string FontExtraBold = "TajawalExtraBold";
-    public const string FontBlack = "TajawalBlack";
+    // The mockups request Tajawal 400/500/700/800 only — CSS weight-900 sites fall back to
+    // the heaviest loaded face (800) in Chromium, so "FontBlack" resolves to ExtraBold too.
+    public const string FontBlack = "TajawalExtraBold";
 
     public static bool IsDark => Application.Current?.RequestedTheme == AppTheme.Dark;
 

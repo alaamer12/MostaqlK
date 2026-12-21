@@ -70,6 +70,8 @@ public sealed class SearchPage : ContentPage
             TextColor = V4.Ink1,
             PlaceholderColor = V4.Ink3,
             BackgroundColor = Colors.Transparent,
+            // .v4-input totals ~34dp (8+8 padding + ~18dp text); the stock Entry is ~44dp.
+            HeightRequest = 18,
         };
         var keywordsFrame = V4Kit.InputFrame(_keywords);
 
@@ -81,9 +83,12 @@ public sealed class SearchPage : ContentPage
             _chips.Add(chip);
             skillsWrap.Children.Add(chip);
         }
+        // Each field group is label + control; .field-label's own margin-bottom:6 is the
+        // intra-group gap, so the wrapper spacing must be 0 (6 + 6 would double it).
+        var skillsGroup = new VerticalStackLayout { Spacing = 0, Children = { skillsLabel, skillsWrap } };
 
-        _minBudget = new Entry { Placeholder = "500", Keyboard = Keyboard.Numeric, FontFamily = V4.FontRegular, FontSize = 13, TextColor = V4.Ink1, PlaceholderColor = V4.Ink3, BackgroundColor = Colors.Transparent };
-        _maxBudget = new Entry { Placeholder = "5000", Keyboard = Keyboard.Numeric, FontFamily = V4.FontRegular, FontSize = 13, TextColor = V4.Ink1, PlaceholderColor = V4.Ink3, BackgroundColor = Colors.Transparent };
+        _minBudget = new Entry { Placeholder = "500", Keyboard = Keyboard.Numeric, FontFamily = V4.FontRegular, FontSize = 13, TextColor = V4.Ink1, PlaceholderColor = V4.Ink3, BackgroundColor = Colors.Transparent, HeightRequest = 18 };
+        _maxBudget = new Entry { Placeholder = "5000", Keyboard = Keyboard.Numeric, FontFamily = V4.FontRegular, FontSize = 13, TextColor = V4.Ink1, PlaceholderColor = V4.Ink3, BackgroundColor = Colors.Transparent, HeightRequest = 18 };
 
         var formCard = V4Kit.Card();
         formCard.Padding = new Thickness(15);
@@ -92,16 +97,18 @@ public sealed class SearchPage : ContentPage
             Spacing = 14,
             Children =
             {
-                new VerticalStackLayout { Spacing = 6, Children = { V4Kit.FieldLabel("كلمات البحث"), keywordsFrame } },
-                new VerticalStackLayout { Spacing = 8, Children = { skillsLabel, skillsWrap } },
+                new VerticalStackLayout { Spacing = 0, Children = { V4Kit.FieldLabel("كلمات البحث"), keywordsFrame } },
+                skillsGroup,
+                // .grid-2 renders min-left/max-right (LTR reading order for the numbers).
                 new Grid
                 {
+                    FlowDirection = FlowDirection.LeftToRight,
                     ColumnDefinitions = { new ColumnDefinition(GridLength.Star), new ColumnDefinition(GridLength.Star) },
                     ColumnSpacing = 10,
                     Children =
                     {
-                        new VerticalStackLayout { Spacing = 6, Children = { V4Kit.FieldLabel("الميزانية الدنيا"), V4Kit.InputFrame(_minBudget) } },
-                        new VerticalStackLayout { Spacing = 6, Children = { V4Kit.FieldLabel("الميزانية القصوى"), V4Kit.InputFrame(_maxBudget) } },
+                        new VerticalStackLayout { Spacing = 0, Children = { V4Kit.FieldLabel("الميزانية الدنيا"), V4Kit.InputFrame(_minBudget) } },
+                        new VerticalStackLayout { Spacing = 0, Children = { V4Kit.FieldLabel("الميزانية القصوى"), V4Kit.InputFrame(_maxBudget) } },
                     },
                 },
             },
@@ -109,10 +116,11 @@ public sealed class SearchPage : ContentPage
         Grid.SetColumn(formCard, 0);
 
         var apply = V4Kit.PrimaryButton("تطبيق والانتقال للمشاريع", FaGlyph.MagnifyingGlass, ApplySearch);
+        // .form-pad — uniform 14px padding, 14px gaps.
         var pad = new VerticalStackLayout
         {
-            Spacing = 12,
-            Padding = new Thickness(14, 12, 14, 20),
+            Spacing = 14,
+            Padding = new Thickness(14),
             Children = { queryStrip, formCard, apply },
         };
         var scroll = new ScrollView { Content = pad };

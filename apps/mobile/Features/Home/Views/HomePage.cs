@@ -117,13 +117,19 @@ public sealed class HomePage : ContentPage
             },
         };
         // The wrap adds the pulse ring behind the button — rebuild the button host.
+        // .power-btn-wrap is 122px like the button; .power-pulse paints the -6px inset ring
+        // by overflowing the wrap (Grid does not clip children).
         var powerHost = new Grid
         {
-            WidthRequest = 134,
-            HeightRequest = 134,
+            WidthRequest = 122,
+            HeightRequest = 122,
             HorizontalOptions = LayoutOptions.Center,
             Children = { _powerPulse, _powerButton },
         };
+        // Grid's single cell stretches children — the 122px button must stay centered inside
+        // the 134px wrap (.power-btn-wrap) or it renders 12px oversized.
+        _powerButton.HorizontalOptions = LayoutOptions.Center;
+        _powerButton.VerticalOptions = LayoutOptions.Center;
         hero.Children.Remove(_powerButton);
         hero.Children.Insert(0, powerHost);
 
@@ -194,9 +200,13 @@ public sealed class HomePage : ContentPage
             {
                 FontFamily = V4.FontExtraBold,
                 FontSize = 24,
+                // .stat-val line-height:1.15 → Android LineHeight = 1.15/1.20 ≈ 0.96.
+                LineHeight = 0.96,
                 TextColor = V4.Ink1,
             };
             var card = V4Kit.Card();
+            // .stat-card — radius 15px, not the 18px .v4-card radius.
+            card.StrokeShape = new RoundRectangle { CornerRadius = 15 };
             card.Padding = new Thickness(14, 13);
             card.Content = new VerticalStackLayout
             {
@@ -217,6 +227,9 @@ public sealed class HomePage : ContentPage
         }
 
         var (today, todayCard) = StatCard("أُضيفت اليوم");
+        // .fx-chrome — the today value paints in --brand-ink (gradient sheen approximated
+        // by the dominant stop; the sweep is animated in the mockup).
+        today.TextColor = V4.BrandInk;
         var (unread, unreadCard) = StatCard("غير مقروء");
         unread.TextColor = V4.BrandInk;
         var (tracked, trackedCard) = StatCard("متتبَّع حاليًا");
@@ -389,6 +402,9 @@ public sealed class HomePage : ContentPage
             StrokeShape = new RoundRectangle { CornerRadius = 67 },
             Opacity = 0,
             InputTransparent = true,
+            // .power-pulse inset:-6px — 134px ring centered on the 122px wrap.
+            HorizontalOptions = LayoutOptions.Center,
+            VerticalOptions = LayoutOptions.Center,
         };
         return (button, icon, label, pulse);
     }

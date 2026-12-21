@@ -67,7 +67,8 @@ public sealed class MorePage : ContentPage
 
         _savedCount = new Label { FontFamily = V4.FontBold, FontSize = 11, TextColor = V4.BrandInk };
         _alertsCount = new Label { FontFamily = V4.FontBold, FontSize = 11, TextColor = V4.BrandInk };
-        _sourcesCount = new Label { FontFamily = V4.FontMedium, FontSize = 12.5, TextColor = V4.BrandInk };
+        // .settings-row trailing inherits the row's weight-700; only color/size differ.
+        _sourcesCount = new Label { FontFamily = V4.FontBold, FontSize = 12.5, TextColor = V4.BrandInk };
 
         _intervalSeg = new SegmentedControl(new[] { "15ث", "30ث", "60ث" });
         _intervalSeg.SelectedIndexChanged += (_, i) =>
@@ -179,7 +180,7 @@ public sealed class MorePage : ContentPage
                 VerticalOptions = LayoutOptions.Center,
             },
         };
-        var versionText = AppInfo.Current.VersionString;
+        // Mockup pins the marketing version («Mostaqlk v4.0») regardless of the build tag.
         aboutCard.Content = new Grid
         {
             ColumnDefinitions =
@@ -203,7 +204,7 @@ public sealed class MorePage : ContentPage
                             {
                                 new Label
                                 {
-                                    Text = $"Mostaqlk v{versionText}",
+                                    Text = "Mostaqlk v4.0",
                                     FontFamily = V4.FontExtraBold,
                                     FontSize = 13.5,
                                     TextColor = V4.Ink1,
@@ -230,7 +231,7 @@ public sealed class MorePage : ContentPage
 
         pad.Children.Add(new Label
         {
-            Text = $"Mostaqlk — الإصدار {versionText} · Mobile",
+            Text = "Mostaqlk — الإصدار 4.0.0 · Mobile",
             FontFamily = V4.FontRegular,
             FontSize = 11.5,
             TextColor = V4.Ink3,

@@ -80,8 +80,8 @@ public sealed class ProfileEditPage : ContentPage
             },
         };
 
-        _name = new Entry { Placeholder = "الاسم المعروض", FontFamily = V4.FontRegular, FontSize = 13, TextColor = V4.Ink1, PlaceholderColor = V4.Ink3, BackgroundColor = Colors.Transparent };
-        _title = new Entry { Placeholder = "المسمى أو التخصص", FontFamily = V4.FontRegular, FontSize = 13, TextColor = V4.Ink1, PlaceholderColor = V4.Ink3, BackgroundColor = Colors.Transparent };
+        _name = new Entry { Placeholder = "الاسم المعروض", FontFamily = V4.FontRegular, FontSize = 13, TextColor = V4.Ink1, PlaceholderColor = V4.Ink3, BackgroundColor = Colors.Transparent, HeightRequest = 18 };
+        _title = new Entry { Placeholder = "المسمى أو التخصص", FontFamily = V4.FontRegular, FontSize = 13, TextColor = V4.Ink1, PlaceholderColor = V4.Ink3, BackgroundColor = Colors.Transparent, HeightRequest = 18 };
         var nameHint = new Label { Text = "الاسم مطلوب — سيظهر في ملفك وفي الترشيحات", FontFamily = V4.FontRegular, FontSize = 11, TextColor = V4.Warn };
 
         var identity = V4Kit.SettingsGroup(new View[]
@@ -118,7 +118,7 @@ public sealed class ProfileEditPage : ContentPage
             },
         };
 
-        _skillInput = new Entry { Placeholder = "أضف مهارة…", FontFamily = V4.FontRegular, FontSize = 12.5, TextColor = V4.Ink1, PlaceholderColor = V4.Ink3, BackgroundColor = Colors.Transparent };
+        _skillInput = new Entry { Placeholder = "أضف مهارة…", FontFamily = V4.FontRegular, FontSize = 12.5, TextColor = V4.Ink1, PlaceholderColor = V4.Ink3, BackgroundColor = Colors.Transparent, HeightRequest = 18 };
         var addSkill = V4Kit.OutlineButton("إضافة مهارة", FaGlyph.Plus, AddSkill);
         var skillsCard = V4Kit.Card();
         skillsCard.Padding = new Thickness(15);

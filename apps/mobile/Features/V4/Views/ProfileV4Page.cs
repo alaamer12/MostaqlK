@@ -113,9 +113,10 @@ public sealed class ProfileV4Page : ContentPage
         bar.Children.Add(title);
         Microsoft.Maui.Controls.Grid.SetColumn(title, 1);
 
-        var edit = V4Kit.IconButton(FaGlyph.Pen, () => _ = GoToRouteAsync("ProfileEditPage"), size: 14);
-        edit.WidthRequest = 34;
-        edit.HeightRequest = 34;
+        // .icon-btn — 36px transparent ink-3 glyph button.
+        var edit = V4Kit.IconButton(FaGlyph.Pen, () => _ = GoToRouteAsync("ProfileEditPage"), size: 15);
+        edit.WidthRequest = 36;
+        edit.HeightRequest = 36;
         Microsoft.Maui.Controls.Grid.SetColumn(edit, 2);
         bar.Children.Add(edit);
 
@@ -186,6 +187,8 @@ public sealed class ProfileV4Page : ContentPage
         skillsSection.Children.Add(skillsLabel);
         var skillsCard = V4Kit.Card();
         skillsCard.Padding = new Thickness(14, 12);
+        // The skills group reuses .settings-group chrome → 16px radius, not the 18px card default.
+        skillsCard.StrokeShape = new RoundRectangle { CornerRadius = 16 };
         var skillsWrap = new FlexLayout { Wrap = FlexWrap.Wrap };
         foreach (var s in Skills)
         {
@@ -438,6 +441,7 @@ public sealed class ProfileV4Page : ContentPage
             LineHeight = 1.8,
             TextColor = V4.Ink2,
             MaxLines = 4,
+            WidthRequest = 260,
             HorizontalTextAlignment = TextAlignment.Center,
             Margin = new Thickness(0, 0, 0, 10),
         });

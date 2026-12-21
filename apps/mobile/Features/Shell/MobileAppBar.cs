@@ -29,7 +29,7 @@ public sealed class MobileAppBar : ContentView
     private readonly Border _pill;
     private readonly Label _pillName;
     private readonly BoxView _pillLiveDot;
-    private readonly BoxView _notifDot;
+    private readonly Border _notifDot;
     private readonly FaIcon _themeIcon;
     private bool _isOpeningSwitcher;
 
@@ -63,15 +63,27 @@ public sealed class MobileAppBar : ContentView
             HorizontalOptions = LayoutOptions.Fill,
             VerticalOptions = LayoutOptions.Fill,
         };
-        var avatarDot = new BoxView
+        // .me-avatar .status-dot — 10px positive dot with a 2px surface ring (14px total).
+        var avatarDot = new Grid
         {
-            WidthRequest = 10,
-            HeightRequest = 10,
-            CornerRadius = 5,
-            Color = ThemeTokens.Positive,
+            WidthRequest = 14,
+            HeightRequest = 14,
             HorizontalOptions = LayoutOptions.End,
             VerticalOptions = LayoutOptions.End,
-            Margin = new Thickness(0, 0, -2, -2),
+            Margin = new Thickness(0, 0, -3, -3),
+            Children =
+            {
+                new BoxView { Color = ThemeTokens.Surface, CornerRadius = 7 },
+                new BoxView
+                {
+                    WidthRequest = 10,
+                    HeightRequest = 10,
+                    CornerRadius = 5,
+                    Color = ThemeTokens.Positive,
+                    HorizontalOptions = LayoutOptions.Center,
+                    VerticalOptions = LayoutOptions.Center,
+                },
+            },
         };
         _avatarBorder = new Border
         {
@@ -114,7 +126,7 @@ public sealed class MobileAppBar : ContentView
 
         _pillName = new Label
         {
-            FontFamily = "TajawalBold",
+            FontFamily = "TajawalExtraBold",
             FontSize = 13.5,
             VerticalOptions = LayoutOptions.Center,
             TextColor = ThemeTokens.TextPrimary,
@@ -140,6 +152,8 @@ public sealed class MobileAppBar : ContentView
         _pill = new Border
         {
             HeightRequest = 36,
+            BackgroundColor = Design.V4.Surface2,
+            Stroke = Design.V4.Line,
             Padding = new Thickness(11, 4, 10, 4),
             StrokeShape = new RoundRectangle { CornerRadius = 12 },
             StrokeThickness = 1,
@@ -156,12 +170,15 @@ public sealed class MobileAppBar : ContentView
         SemanticProperties.SetDescription(_pill, "تغيير المنصة");
 
         var bell = BuildIconButton(FaGlyph.Bell, "التنبيهات", (_, _) => _ = GoToAsync("//NotificationsPage"));
-        _notifDot = new BoxView
+        // .icon-btn .notif-dot — 6.5px brand dot ringed by 1.5px surface, top 8 / inline-end 8.
+        _notifDot = new Border
         {
             WidthRequest = 6.5,
             HeightRequest = 6.5,
-            CornerRadius = 3.25,
-            Color = BrandPalette.Brand,
+            BackgroundColor = BrandPalette.Brand,
+            Stroke = ThemeTokens.Surface,
+            StrokeThickness = 1.5,
+            StrokeShape = new RoundRectangle { CornerRadius = 3.25 },
             HorizontalOptions = LayoutOptions.End,
             VerticalOptions = LayoutOptions.Start,
             Margin = new Thickness(0, 8, 8, 0),

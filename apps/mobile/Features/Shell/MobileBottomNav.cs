@@ -29,8 +29,8 @@ public sealed class MobileBottomNav : ContentView
         public required Border Root;
         public required FaIcon Icon;
         public required Label Text;
-        public required BoxView Indicator;
-        public BoxView? BadgeDot;
+        public required Border Indicator;
+        public Border? BadgeDot;
         public Border? BadgePill;
     }
 
@@ -87,7 +87,7 @@ public sealed class MobileBottomNav : ContentView
 
         RefreshColors();
         RefreshBadges();
-        UpdateActive();
+        SyncActiveFromShell(Shell.Current?.CurrentState?.Location?.OriginalString);
     }
 
     private void OnUnloaded(object? sender, EventArgs e)
@@ -104,9 +104,12 @@ public sealed class MobileBottomNav : ContentView
         }
     }
 
-    private void OnShellNavigated(object? sender, ShellNavigatedEventArgs e)
+    private void OnShellNavigated(object? sender, ShellNavigatedEventArgs e) =>
+        SyncActiveFromShell(e.Current?.Location?.OriginalString ?? Shell.Current?.CurrentState?.Location?.OriginalString);
+
+    private void SyncActiveFromShell(string? rawLocation)
     {
-        var location = Shell.Current?.CurrentState?.Location?.OriginalString ?? string.Empty;
+        var location = rawLocation ?? string.Empty;
         // Absolute // routes report their registered route name; pushed pages match none,
         // which correctly renders every tab inactive (the mockup's search/detail behavior).
         foreach (var tab in _tabs)
@@ -133,17 +136,19 @@ public sealed class MobileBottomNav : ContentView
 
     private NavTab BuildTab(string route, FaGlyph glyph, string label, bool hasLiveDot = false, bool hasBadge = false)
     {
-        var indicator = new BoxView
+        // .nav-tab.active::before — 28×3 brand bar pinned to the TOP edge of the 60px tab,
+        // rounded bottom corners (approximated square; 3px tall).
+        var indicator = new Border
         {
             WidthRequest = 28,
             HeightRequest = 3,
-            CornerRadius = 0,
+            BackgroundColor = BrandPalette.Brand,
+            StrokeThickness = 0,
+            StrokeShape = new RoundRectangle { CornerRadius = new CornerRadius(0, 0, 4, 4) },
             VerticalOptions = LayoutOptions.Start,
             HorizontalOptions = LayoutOptions.Center,
             IsVisible = false,
         };
-        // Rounded bottom corners only — approximate with a small bottom margin trick:
-        // MAUI BoxView can't do partial radius, keep square (3px bar, minor).
 
         var icon = new FaIcon
         {
@@ -152,16 +157,19 @@ public sealed class MobileBottomNav : ContentView
             HorizontalOptions = LayoutOptions.Center,
         };
 
-        BoxView? liveDot = null;
+        Border? liveDot = null;
         Border? badgePill = null;
         var iconHost = new Grid { Children = { icon } };
         if (hasLiveDot)
         {
-            liveDot = new BoxView
+            liveDot = new Border
             {
                 WidthRequest = 7,
                 HeightRequest = 7,
-                CornerRadius = 3.5,
+                BackgroundColor = ThemeTokens.Positive,
+                Stroke = ThemeTokens.Surface,
+                StrokeThickness = 1.5,
+                StrokeShape = new RoundRectangle { CornerRadius = 3.5 },
                 HorizontalOptions = LayoutOptions.End,
                 VerticalOptions = LayoutOptions.Start,
                 Margin = new Thickness(0, -2, -5, 0),
@@ -173,7 +181,8 @@ public sealed class MobileBottomNav : ContentView
             var badgeText = new Label
             {
                 FontFamily = "TajawalExtraBold",
-                FontSize = 9,
+                FontSize = 9.5,
+                TextColor = BrandPalette.BrandInk,
                 Padding = new Thickness(4, 0),
                 HorizontalOptions = LayoutOptions.Center,
                 VerticalOptions = LayoutOptions.Center,
@@ -184,6 +193,8 @@ public sealed class MobileBottomNav : ContentView
             badgePill = new Border
             {
                 BackgroundColor = BrandPalette.BrandSoft,
+                Stroke = WithAlpha(BrandPalette.Brand, 0.30),
+                StrokeThickness = 1,
                 StrokeShape = new RoundRectangle { CornerRadius = 999 },
                 HeightRequest = 16,
                 MinimumWidthRequest = 16,
@@ -214,22 +225,23 @@ public sealed class MobileBottomNav : ContentView
             Children = { iconHost, text },
         };
 
+        // .nav-tab is a full-height flex column (content centered); the active indicator is
+        // absolutely positioned at the tab's top edge — overlay it on the same cell.
         var root = new Border
         {
             StrokeThickness = 0,
             BackgroundColor = Colors.Transparent,
-            Padding = new Thickness(0, 6, 0, 0),
             Content = new Grid
             {
-                RowDefinitions =
+                Children =
                 {
-                    new RowDefinition { Height = GridLength.Auto },
-                    new RowDefinition { Height = GridLength.Star },
+                    stack,
+                    indicator,
                 },
-                Children = { indicator, stack },
             },
         };
-        Grid.SetRow(stack, 1);
+        stack.HorizontalOptions = LayoutOptions.Center;
+        stack.VerticalOptions = LayoutOptions.Center;
 
         var tap = new TapGestureRecognizer();
         var capturedRoute = route;
@@ -280,7 +292,7 @@ public sealed class MobileBottomNav : ContentView
         {
             if (tab.BadgeDot is { } dot)
             {
-                dot.Color = _state.PollingActive ? ThemeTokens.Positive : ThemeTokens.Danger;
+                dot.BackgroundColor = _state.PollingActive ? ThemeTokens.Positive : ThemeTokens.Danger;
             }
 
             if (tab.BadgePill is { } pill)
@@ -290,11 +302,14 @@ public sealed class MobileBottomNav : ContentView
         }
     }
 
+    private static Color WithAlpha(Color c, double alpha) =>
+        new(c.Red, c.Green, c.Blue, (float)alpha);
+
     private void RefreshColors()
     {
         foreach (var tab in _tabs)
         {
-            tab.Indicator.Color = BrandPalette.Brand;
+            tab.Indicator.BackgroundColor = BrandPalette.Brand;
         }
         UpdateActive();
     }

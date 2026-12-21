@@ -26,9 +26,9 @@ public sealed class NotificationsPage : ContentPage
     ];
 
     private readonly VerticalStackLayout _list = new() { Spacing = 0 };
-    private View? _group;
     private readonly Label _readAllLabel;
     private readonly View _emptyCard;
+    private ScrollView? _listScroll;
 
     public NotificationsPage()
     {
@@ -48,7 +48,7 @@ public sealed class NotificationsPage : ContentPage
         var readAll = new Border
         {
             StrokeThickness = 0,
-            Padding = new Thickness(10, 4),
+            Padding = new Thickness(6, 4),
             Content = _readAllLabel,
         };
         var tap = new TapGestureRecognizer();
@@ -57,40 +57,36 @@ public sealed class NotificationsPage : ContentPage
 
         var bar = new MobileBackBar { Title = "التنبيهات", Trailing = readAll };
 
+        // .ntf-body renders ONE .settings-group card holding every .ntf-item row; rows carry a
+        // full-width border-bottom except the last (.settings-row:last-child { border-bottom: 0 }).
         for (var i = 0; i < Items.Length; i++)
         {
-            _list.Children.Add(BuildRow(Items[i]));
+            var row = new VerticalStackLayout { Spacing = 0 };
+            row.Children.Add(BuildRow(Items[i]));
             if (i < Items.Length - 1)
             {
-                _list.Children.Add(new BoxView { HeightRequest = 1, Color = V4.Line });
+                row.Children.Add(new BoxView { HeightRequest = 1, Color = V4.Line });
             }
+            _list.Children.Add(row);
         }
-        // .settings-group — one surface card holding every .ntf-item row.
-        var group = new Border
-        {
-            BackgroundColor = V4.Surface,
-            Stroke = V4.Line,
-            StrokeThickness = 1,
-            StrokeShape = new RoundRectangle { CornerRadius = 16 },
-            Padding = 0,
-            Content = _list,
-        };
-        _group = group;
+
+        var group = V4Kit.Card();
+        group.StrokeShape = new RoundRectangle { CornerRadius = 16 };
+        group.Content = _list;
 
         _emptyCard = BuildEmptyCard();
         _emptyCard.IsVisible = false;
 
-        var listScroll = new ScrollView
+        _listScroll = new ScrollView
         {
             Content = new VerticalStackLayout
             {
                 Padding = new Thickness(14, 12, 14, 20),
-                Spacing = 8,
                 Children = { group },
             },
         };
         // .ntf-body flex column: .ntf-empty card flexes to fill the region.
-        var body = new Grid { Children = { listScroll, _emptyCard } };
+        var body = new Grid { Children = { _listScroll, _emptyCard } };
 
         Content = new Grid
         {
@@ -105,7 +101,7 @@ public sealed class NotificationsPage : ContentPage
         }
     }
 
-    private static View BuildRow(Item item)
+    private View BuildRow(Item item)
     {
         var (bg, fg) = item.Tone switch
         {
@@ -127,13 +123,14 @@ public sealed class NotificationsPage : ContentPage
             Content = new FaIcon { Icon = item.Icon, FontSize = 14, TextColor = fg },
         };
 
+        // .ntf-item.read .ntf-unread { visibility: hidden } — keeps the column space.
         var unreadDot = new BoxView
         {
             WidthRequest = 8,
             HeightRequest = 8,
             CornerRadius = 4,
             Color = V4.Brand,
-            IsVisible = item.Unread,
+            Opacity = item.Unread ? 1 : 0,
             HorizontalOptions = LayoutOptions.End,
             VerticalOptions = LayoutOptions.Center,
         };
@@ -144,7 +141,7 @@ public sealed class NotificationsPage : ContentPage
             Children =
             {
                 new Label { Text = item.Title, FontFamily = V4.FontExtraBold, FontSize = 13, TextColor = V4.Ink1 },
-                new Label { Text = item.Body, FontFamily = V4.FontRegular, FontSize = 11.5, TextColor = V4.Ink2, LineBreakMode = LineBreakMode.WordWrap },
+                new Label { Text = item.Body, FontFamily = V4.FontRegular, FontSize = 11.5, TextColor = V4.Ink2, LineHeight = 1.65, Margin = new Thickness(0, 2, 0, 0), LineBreakMode = LineBreakMode.WordWrap },
                 new Label { Text = item.Time, FontFamily = V4.FontBold, FontSize = 10.5, TextColor = V4.Ink3, Margin = new Thickness(0, 5, 0, 0) },
             },
         };
@@ -166,7 +163,7 @@ public sealed class NotificationsPage : ContentPage
 
         var row = new ContentView { Content = rowGrid, Opacity = item.Unread ? 1 : 0.62 };
         var rowTap = new TapGestureRecognizer();
-        rowTap.Tapped += (_, _) => row.Opacity = 0.62;
+        rowTap.Tapped += (_, _) => MarkRead(row, unreadDot);
         row.GestureRecognizers.Add(rowTap);
         return row;
     }
@@ -203,6 +200,7 @@ public sealed class NotificationsPage : ContentPage
                     TextColor = V4.Ink2,
                     LineHeight = 1.8,
                     MaxLines = 3,
+                    WidthRequest = 250,
                     HorizontalTextAlignment = TextAlignment.Center,
                 },
             },
@@ -210,16 +208,58 @@ public sealed class NotificationsPage : ContentPage
         return card;
     }
 
+    private void MarkRead(ContentView row, BoxView dot)
+    {
+        if (row.Opacity < 1)
+        {
+            return;
+        }
+
+        row.Opacity = 0.62;
+        dot.Opacity = 0;
+        _ = Task.Delay(1400).ContinueWith(_ =>
+        {
+            MainThread.BeginInvokeOnMainThread(() => _readAllLabel.Text = "تحديد الكل كمقروء");
+        });
+    }
+
     private void MarkAllRead()
     {
-        _group!.IsVisible = false;
-        _emptyCard.IsVisible = true;
+        // Mockup markAllRead(): every row flips to .read (opacity .62, dot hidden) and the
+        // action label flashes «تم» — the list itself stays visible. Rows are now wrapped in
+        // a per-item VerticalStackLayout (row + hairline), so unwrap one level.
+        foreach (var child in _list.Children)
+        {
+            var row = child is VerticalStackLayout wrap && wrap.Children.Count > 0
+                ? wrap.Children[0] as ContentView
+                : child as ContentView;
+            if (row?.Content is Grid g && row.Opacity > 0.62)
+            {
+                row.Opacity = 0.62;
+                foreach (var gc in g.Children)
+                {
+                    if (gc is BoxView dot)
+                    {
+                        dot.Opacity = 0;
+                    }
+                }
+            }
+        }
+
         _readAllLabel.Text = "تم";
+        _ = Task.Delay(1400).ContinueWith(_ =>
+        {
+            MainThread.BeginInvokeOnMainThread(() => _readAllLabel.Text = "تحديد الكل كمقروء");
+        });
     }
 
     private void ShowEmpty()
     {
-        _group!.IsVisible = false;
+        if (_listScroll is not null)
+        {
+            _listScroll.IsVisible = false;
+        }
+
         _emptyCard.IsVisible = true;
     }
 }

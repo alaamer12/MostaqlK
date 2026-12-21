@@ -9,6 +9,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added & Fixed (mobile-dev6)
 
+- Reusable `SmoothToggleSwitch` (`MostaqlK.UI.PlatformComponents`) replaces the `BoxView`-based thumb inside `V4Switch`, fixing Android black square corner artifacts around switch thumbs and adding smooth `140ms` `CubicOut` RTL/LTR-aware sliding animation with a full `BindableProperty` API (`IsOn`, `OnColor`, `OffColor`, `ThumbColor`, `TrackWidth`, `TrackHeight`, `ThumbSize`).
+- Fixed `MobileBottomNav` highlighting the wrong tab (`المشاريع`) on newly loaded pages like `MorePage` by syncing active route from `Shell.Current.CurrentState.Location` in `OnLoaded` and from `e.Current.Location` in `OnShellNavigated`.
 - Settings parity polish (W3-B): the settings app bar relies on `SourceChromeBar` for active-source switching (duplicate read-only badge removed). The contributed `mostaql_waf_bootstrap_enabled` row is gated by `HasTokenMint` in `SettingsCatalog.EvaluateFlag`, returning `true` on Windows, Android, and iOS (`IosWebViewTokenMint` / `AndroidWebViewTokenMint` / `WebView2TokenMint`) and `false` on MacCatalyst/Headless (`UnavailableTokenMint`).
 - Profile page binding parity (FR-08.3/FR-08.4): the numeric edit hint now binds `SubAr` instead of the hardcoded "أيام", each edit cell shows `SourceHintAr`, the gaps section carries the desktop subtitle and the `CompletenessLegendAr` arithmetic sentence.
 - About page parity (FR-10.1): quick-facts rows gained their icons and the `المنصة`/`سياسة البيانات` rows, copy refreshed to current scope, version scope gained the `v3 — مستقبلي` item, and the disclaimer link carries `About_MostaqlLink`. New `AppIconGlyph.Smartphone` glyph (falls back to the info icon until dedicated art lands).

@@ -80,6 +80,8 @@ public sealed class ProjectsPage : ContentPage
             TextColor = V4.Ink1,
             PlaceholderColor = V4.Ink3,
             BackgroundColor = Colors.Transparent,
+            // .v4-input spec height (~18dp text line inside the 8+8 frame padding).
+            HeightRequest = 18,
         };
         _search.TextChanged += (_, _) => ApplyFilter();
         var searchFrame = new Border
@@ -92,7 +94,9 @@ public sealed class ProjectsPage : ContentPage
             HeightRequest = 36,
             Content = new Grid
             {
-                Padding = new Thickness(32, 0, 12, 0),
+                // RTL mirrors Thickness.Left/Right: written Right=32 lands on the physical
+                // left (icon side), written Left=12 on the physical right (text end side).
+                Padding = new Thickness(12, 0, 32, 0),
                 Children =
                 {
                     new FaIcon
@@ -595,6 +599,7 @@ public sealed class ProjectsPage : ContentPage
             BackgroundColor = V4.Surface2,
             Keyboard = Keyboard.Numeric,
             FlowDirection = FlowDirection.LeftToRight,
+            HeightRequest = 18,
         };
         var minFrame = new Border
         {
@@ -612,6 +617,7 @@ public sealed class ProjectsPage : ContentPage
             TextColor = V4.Ink1,
             BackgroundColor = V4.Surface2,
             FlowDirection = FlowDirection.RightToLeft,
+            HeightRequest = 20,
         };
         sort.Items.Add("الأحدث أولاً");
         sort.Items.Add("الأعلى مؤشرًا");

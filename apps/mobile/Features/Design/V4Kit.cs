@@ -134,10 +134,11 @@ public static class V4Kit
             HeightRequest = 54,
             StrokeThickness = 0,
             BackgroundColor = V4.Brand,
-            // .new-ribbon is pinned with physical `left: 0` — force LTR so Start resolves
-            // to the physical left edge inside the RTL page.
+            // .new-ribbon is pinned with physical `left: 0` — under the RTL page flow
+            // LayoutOptions.Start resolves to the physical RIGHT, so End is used for the
+            // physical-left corner (the app shell is Arabic RTL).
             FlowDirection = FlowDirection.LeftToRight,
-            HorizontalOptions = LayoutOptions.Start,
+            HorizontalOptions = LayoutOptions.End,
             VerticalOptions = LayoutOptions.Start,
             Content = label,
         };
@@ -167,14 +168,20 @@ public static class V4Kit
                 new ColumnDefinition { Width = GridLength.Star },
                 new ColumnDefinition { Width = GridLength.Auto },
             },
-            Padding = new Thickness(p.Unread ? 36 : 0, 0, 0, 0),
+            // .project-card.unread .card-head { padding-left: 36px } reserves room for the
+            // diagonal ribbon on the PHYSICAL left. Under the RTL flow direction MAUI mirrors
+            // Thickness.Left to the physical right, so the reservation goes on .Right.
+            Padding = new Thickness(0, 0, p.Unread ? 36 : 0, 0),
+            ColumnSpacing = 8,
         };
         head.Children.Add(new Label
         {
             Text = p.Title,
             FontFamily = p.Unread ? V4.FontExtraBold : V4.FontBold,
             FontSize = 14.5,
-            LineHeight = 1.38,
+            // Android multiplies the font's hhea line height (1.20 for Tajawal) by LineHeight,
+            // so the CSS line-height 1.38 maps to 1.38/1.20 ≈ 1.15 — not the raw CSS value.
+            LineHeight = 1.15,
             MaxLines = p.Unread ? 2 : 1,
             LineBreakMode = p.Unread ? LineBreakMode.WordWrap : LineBreakMode.TailTruncation,
             TextColor = p.Unread ? V4.Ink1 : V4.Ink2,
@@ -378,11 +385,11 @@ public static class V4Kit
             stack.Children.Add(list[i]);
             if (i < list.Count - 1)
             {
+                // .settings-row border-bottom spans the full card width (no inset).
                 stack.Children.Add(new BoxView
                 {
                     HeightRequest = 1,
                     Color = V4.Line,
-                    Margin = new Thickness(14, 0),
                 });
             }
         }
@@ -619,56 +626,14 @@ public static class V4Kit
     }
 }
 
-/// <summary>Stateful .switch control — 42×24 pill that repaints on <see cref="IsOn"/> change.</summary>
-public sealed class V4Switch : Border
+/// <summary>V4-styled alias of the reusable <see cref="MostaqlK.UI.PlatformComponents.SmoothToggleSwitch"/>.</summary>
+public sealed class V4Switch : MostaqlK.UI.PlatformComponents.SmoothToggleSwitch
 {
-    public static readonly BindableProperty IsOnProperty = BindableProperty.Create(
-        nameof(IsOn), typeof(bool), typeof(V4Switch), false, propertyChanged: OnIsOnChanged);
-
-    private readonly BoxView _knob;
-
-    public bool IsOn
-    {
-        get => (bool)GetValue(IsOnProperty);
-        set => SetValue(IsOnProperty, value);
-    }
-
-    public event EventHandler<bool>? Toggled;
-
     public V4Switch()
     {
-        WidthRequest = 42;
-        HeightRequest = 24;
-        StrokeThickness = 0;
-        StrokeShape = new RoundRectangle { CornerRadius = 999 };
-        Padding = new Thickness(0);
-        _knob = new BoxView
-        {
-            WidthRequest = 18,
-            HeightRequest = 18,
-            CornerRadius = 9,
-            Color = Colors.White,
-            VerticalOptions = LayoutOptions.Center,
-            Margin = new Thickness(3),
-        };
-        Content = _knob;
-        var tap = new TapGestureRecognizer();
-        tap.Tapped += (_, _) =>
-        {
-            IsOn = !IsOn;
-            Toggled?.Invoke(this, IsOn);
-        };
-        GestureRecognizers.Add(tap);
-        Apply();
-    }
-
-    private static void OnIsOnChanged(BindableObject bindable, object oldValue, object newValue) =>
-        ((V4Switch)bindable).Apply();
-
-    private void Apply()
-    {
-        BackgroundColor = IsOn ? V4.Brand : V4.Line;
-        _knob.HorizontalOptions = IsOn ? LayoutOptions.End : LayoutOptions.Start;
+        OnColor = V4.Brand;
+        OffColor = V4.Line;
+        ThumbColor = Colors.White;
     }
 }
 

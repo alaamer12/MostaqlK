@@ -95,16 +95,24 @@ public sealed class InfoPage : ContentPage
         Grid.SetColumn(titleBlock, 1);
         _body.Children.Add(card);
 
+        // .settings-row value spans: 12.5px weight-700, per-row ink (brand-ink / ink-2).
+        Label Val(string text, Color color) => new()
+        {
+            Text = text,
+            FontFamily = V4.FontBold,
+            FontSize = 12.5,
+            TextColor = color,
+            VerticalOptions = LayoutOptions.Center,
+        };
         _body.Children.Add(V4Kit.SettingsGroup(new View[]
         {
-            V4Kit.SettingsRow(null, "المنصات المدعومة", value: "4 منصات"),
-            V4Kit.SettingsRow(null, "محرك المزامنة", value: "استعلام دوري + إثراء متوازٍ"),
-            V4Kit.SettingsRow(null, "قناة البناء", value: "Canary"),
+            V4Kit.SettingsRow(null, "المنصات المدعومة", trailing: Val("4 منصات", V4.BrandInk)),
+            V4Kit.SettingsRow(null, "محرك المزامنة", trailing: Val("استعلام دوري + إثراء متوازٍ", V4.Ink2)),
+            V4Kit.SettingsRow(null, "قناة البناء", trailing: Val("Canary", V4.Ink2)),
         }));
 
         var terms = DocRow("الشروط والأحكام", () => ShowDoc("terms"));
-        // Mockup quirk: the privacy row ships without a label span — replicate it.
-        var privacy = DocRow("", () => ShowDoc("privacy"));
+        var privacy = DocRow("سياسة الخصوصية", () => ShowDoc("privacy"));
         _body.Children.Add(V4Kit.SettingsGroup(new View[] { terms, privacy }));
         _body.Children.Add(DocMeta("Mostaqlk — الإصدار 4.0.0 · Mobile"));
     }
@@ -180,7 +188,7 @@ public sealed class InfoPage : ContentPage
                 var list = new VerticalStackLayout { Spacing = 4, Padding = new Thickness(0, 0, 18, 0) };
                 foreach (var item in items)
                 {
-                    list.Children.Add(DocText("• " + item));
+                    list.Children.Add(DocBullet(item));
                 }
                 flow.Children.Add(list);
             }
@@ -190,6 +198,27 @@ public sealed class InfoPage : ContentPage
         card.Content = flow;
         _body.Children.Add(card);
         _body.Children.Add(DocMeta("آخر تحديث: النموذج الأولي · v4.0.0"));
+    }
+
+    /// <summary>li content — mockup wraps the lead-in («بيانات الحساب:») in <c>&lt;strong&gt;</c>.</summary>
+    private static Label DocBullet(string item)
+    {
+        var label = DocText(string.Empty);
+        var fmt = new FormattedString();
+        fmt.Spans.Add(new Span { Text = "• " });
+        var colon = item.IndexOf(':');
+        if (colon > 0)
+        {
+            fmt.Spans.Add(new Span { Text = item[..(colon + 1)] + " ", FontFamily = V4.FontBold });
+            fmt.Spans.Add(new Span { Text = item[(colon + 1)..].TrimStart() });
+        }
+        else
+        {
+            fmt.Spans.Add(new Span { Text = item });
+        }
+
+        label.FormattedText = fmt;
+        return label;
     }
 
     private static Label DocText(string text) => new()

@@ -39,28 +39,37 @@ public class MobileBackBar : Grid
         var bar = (MobileBackBar)bindable;
         if (oldValue is View oldView)
         {
-            bar.Children.Remove(oldView);
+            bar._inner.Children.Remove(oldView);
         }
 
         if (newValue is View view)
         {
             Grid.SetColumn(view, 2);
-            bar.Children.Add(view);
+            bar._inner.Children.Add(view);
         }
     }
 
+    private readonly Grid _inner;
     private readonly Label _title;
 
     public MobileBackBar()
     {
-        ColumnDefinitions = new ColumnDefinitionCollection
+        RowDefinitions = new RowDefinitionCollection
         {
-            new ColumnDefinition(GridLength.Auto),
-            new ColumnDefinition(GridLength.Star),
-            new ColumnDefinition(GridLength.Auto),
+            new RowDefinition(GridLength.Auto),
+            new RowDefinition(new GridLength(1)),
         };
-        Padding = new Thickness(14, 12, 14, 12);
-        BackgroundColor = ThemeTokens.Surface;
+        _inner = new Grid
+        {
+            ColumnDefinitions = new ColumnDefinitionCollection
+            {
+                new ColumnDefinition(GridLength.Auto),
+                new ColumnDefinition(GridLength.Star),
+                new ColumnDefinition(GridLength.Auto),
+            },
+            Padding = new Thickness(14, 12, 14, 12),
+            BackgroundColor = ThemeTokens.Surface,
+        };
 
         // .sv-back / .ntf-back — bordered surface-2 pill: arrow + «رجوع».
         var backContent = new HorizontalStackLayout
@@ -101,24 +110,27 @@ public class MobileBackBar : Grid
         {
             FontFamily = "TajawalExtraBold",
             FontSize = 14.5,
+            TextColor = V4.Ink1,
             HorizontalOptions = LayoutOptions.Center,
             VerticalOptions = LayoutOptions.Center,
             HorizontalTextAlignment = TextAlignment.Center,
         };
         _title.SetBinding(Label.TextProperty, new Binding(nameof(Title), source: this));
 
-        Children.Add(back);
-        Children.Add(_title);
+        _inner.Children.Add(back);
+        _inner.Children.Add(_title);
         Grid.SetColumn(_title, 1);
 
+        // .sv-bar/.ntf-bar border-bottom — flush with the bar's bottom edge, outside padding.
         var hairline = new BoxView
         {
             HeightRequest = 1,
-            VerticalOptions = LayoutOptions.End,
             Color = ThemeTokens.Border,
         };
-        Grid.SetRowSpan(hairline, 1);
+        Children.Add(_inner);
         Children.Add(hairline);
+        Grid.SetRow(_inner, 0);
+        Grid.SetRow(hairline, 1);
     }
 
     private static async Task GoBackAsync()

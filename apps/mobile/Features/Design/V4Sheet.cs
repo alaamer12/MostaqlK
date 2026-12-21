@@ -2,40 +2,33 @@ using Microsoft.Maui.Controls;
 using Microsoft.Maui.Controls.Shapes;
 using Microsoft.Maui.Graphics;
 using MostaqlK.Features.Chrome;
+using Plugin.Maui.BottomSheet;
+using BottomSheetSizeMode = Plugin.BottomSheet.BottomSheetSizeMode;
+#if ANDROID
+using Plugin.Maui.BottomSheet.PlatformConfiguration.AndroidSpecific;
+#endif
+using PluginBottomSheet = Plugin.Maui.BottomSheet.BottomSheet;
 
 namespace MostaqlK.Features.Design;
 
 /// <summary>
 /// The mockup's bottom sheet (.sheet-overlay + .sheet-panel): dimmed scrim, rounded-top panel
-/// with drag handle, header (title + close), scrollable body and optional footer. Slides up
-/// over the page content; scrim tap dismisses. Used for the sources picker, pipeline radar,
-/// filters, and platform manager sheets.
+/// with drag handle, header (title + close), scrollable body and optional footer. Presented by
+/// <see cref="PluginBottomSheet"/> — a real platform sheet (Material BottomSheetDialog on
+/// Android, UISheetPresentationController on iOS): native drag-to-dismiss with nested-scroll
+/// handoff, scrim tap, back-button/predictive-back dismissal, and edge-to-edge insets. Used for
+/// the sources picker, pipeline radar, filters, and platform manager sheets.
 /// </summary>
 public sealed class V4Sheet : Grid
 {
-    private readonly Border _panel;
+    private readonly PluginBottomSheet _sheet;
     private readonly ScrollView _bodyScroll;
     private readonly VerticalStackLayout _bodyStack;
     private readonly VerticalStackLayout _panelStack;
-    private bool _open;
+    private readonly Border _panel;
 
     public V4Sheet()
     {
-        IsVisible = false;
-        InputTransparent = true;
-        BackgroundColor = Colors.Transparent;
-        Opacity = 0;
-
-        // Scrim — tap anywhere outside the panel dismisses. CSS: rgba(2,6,23,0.48).
-        var scrim = new Border
-        {
-            BackgroundColor = Color.FromRgba(2 / 255.0, 6 / 255.0, 23 / 255.0, 0.48),
-            StrokeThickness = 0,
-        };
-        var scrimTap = new TapGestureRecognizer();
-        scrimTap.Tapped += (_, _) => Close();
-        scrim.GestureRecognizers.Add(scrimTap);
-
         // Handle.
         var handle = new BoxView
         {
@@ -78,19 +71,46 @@ public sealed class V4Sheet : Grid
 
         _panelStack = new VerticalStackLayout { Spacing = 0, Children = { handle, headerRow, headerLine, _bodyScroll } };
 
+        // .sheet-panel — surface, 1px top hairline, 20px top radius. The native dialog supplies
+        // the same corner radius; the Border keeps the mockup's exact chrome inside it.
         _panel = new Border
         {
             BackgroundColor = V4.Surface,
             Stroke = V4.Line,
             StrokeThickness = 1,
             StrokeShape = new RoundRectangle { CornerRadius = new CornerRadius(20, 20, 0, 0) },
-            VerticalOptions = LayoutOptions.End,
             Content = _panelStack,
         };
 
-        var panelHost = new Grid { VerticalOptions = LayoutOptions.End, Children = { _panel } };
-        Children.Add(scrim);
-        Children.Add(panelHost);
+        _sheet = new PluginBottomSheet
+        {
+            // Chrome is fully custom (handle/header inside _panel); the native layer only
+            // contributes the sheet behavior: drag, scrim, back, insets.
+            ShowHeader = false,
+            HasHandle = false,
+            IsModal = true,
+            IsCancelable = true,
+            IsDraggable = true,
+            SizeMode = BottomSheetSizeMode.FitToContent,
+            CornerRadius = 20,
+            Padding = 0,
+            // .sheet-overlay scrim — rgba(2,6,23,0.48).
+            WindowBackgroundColor = Color.FromRgba(2 / 255.0, 6 / 255.0, 23 / 255.0, 0.48),
+            Content = new BottomSheetContent { Content = _panel },
+        };
+
+#if ANDROID
+        // .sheet-panel { max-height: 82% } — the dialog's behavior cap is in physical pixels.
+        var metrics = Microsoft.Maui.ApplicationModel.Platform.CurrentActivity?.Resources?.DisplayMetrics
+            ?? Android.App.Application.Context?.Resources?.DisplayMetrics;
+        if (metrics is not null)
+        {
+            _sheet.On<Microsoft.Maui.Controls.PlatformConfiguration.Android>()
+                .SetMaxHeight((int)(metrics.HeightPixels * 0.82));
+        }
+#endif
+
+        Children.Add(_sheet);
     }
 
     public static readonly BindableProperty TitleProperty = BindableProperty.Create(
@@ -110,32 +130,7 @@ public sealed class V4Sheet : Grid
         _panelStack.Children.Add(footer);
     }
 
-    public void Open()
-    {
-        if (_open)
-        {
-            return;
-        }
-        _open = true;
-        IsVisible = true;
-        InputTransparent = false;
-        Opacity = 0;
-        _panel.TranslationY = 400;
-        _panel.TranslateTo(0, 0, 240, Easing.CubicOut);
-        this.FadeTo(1, 200);
-    }
+    public void Open() => _sheet.IsOpen = true;
 
-    public void Close()
-    {
-        if (!_open)
-        {
-            return;
-        }
-        _open = false;
-        _panel.TranslateTo(0, 400, 200, Easing.CubicIn);
-        this.FadeTo(0, 180).ContinueWith(_ =>
-        {
-            MainThread.BeginInvokeOnMainThread(() => { IsVisible = false; InputTransparent = true; });
-        });
-    }
+    public void Close() => _sheet.IsOpen = false;
 }

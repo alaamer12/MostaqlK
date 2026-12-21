@@ -1,6 +1,8 @@
 using System.Reflection;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Maui.Handlers;
 using Microsoft.Extensions.Logging;
+using Plugin.Maui.BottomSheet.Hosting;
 using MostaqlK.Core.Authority;
 using MostaqlK.Core.FeatureFlags;
 using MostaqlK.Core.Platform;
@@ -127,7 +129,51 @@ public static class MauiProgram
                 // possible without per-icon raster assets (see UI/PlatformComponents/FaIcon).
                 fonts.AddFont("fa-solid-900.ttf", "FASolid");
                 fonts.AddFont("fa-regular-400.ttf", "FARegular");
-            });
+            })
+            .UseBottomSheet()
+#if ANDROID
+            .ConfigureMauiHandlers(static handlers =>
+                handlers.AddHandler<Border, MostaqlK.Platforms.Android.RippleBorderHandler>())
+#endif
+            ;
+
+#if ANDROID
+        // The AppCompat EditText style enforces a ~44dp floor that silently overrides both
+        // HeightRequest and fixed-height parents, inflating every .v4-input well above the
+        // mockup's ~34dp spec. Clear the platform minimum unconditionally — MAUI's own measure
+        // (font metrics + explicit HeightRequest) still governs the arranged size.
+        static void ClearEditTextFloor(Android.Views.View view) => view.SetMinimumHeight(0);
+
+        EntryHandler.Mapper.AppendToMapping("V4MinHeight", (handler, _) => ClearEditTextFloor(handler.PlatformView));
+        EditorHandler.Mapper.AppendToMapping("V4MinHeight", (handler, _) => ClearEditTextFloor(handler.PlatformView));
+        PickerHandler.Mapper.AppendToMapping("V4MinHeight", (handler, _) => ClearEditTextFloor(handler.PlatformView));
+
+        // Native press ripple for tappable chrome: every Border carrying a gesture recognizer
+        // (rows, pills, icon buttons, cards) gets the theme's selectableItemBackground
+        // RippleDrawable as its foreground — the same drawable native lists/dialogs use. The
+        // pressed state itself is driven by RippleBorderHandler's DispatchTouchEvent override
+        // (registered above), which sets Pressed + the touch hotspot before MAUI's gesture
+        // pipeline can consume the event.
+        BorderHandler.Mapper.AppendToMapping("V4Ripple", (handler, view) =>
+        {
+            if (view is not Border { GestureRecognizers.Count: > 0 }
+                || handler.PlatformView is not { } platformView
+                || platformView.Context is not { } context
+                || Android.OS.Build.VERSION.SdkInt < Android.OS.BuildVersionCodes.M)
+            {
+                return;
+            }
+
+            var attr = new Android.Util.TypedValue();
+            if (!context.Theme.ResolveAttribute(Android.Resource.Attribute.SelectableItemBackground, attr, resolveRefs: true))
+            {
+                return;
+            }
+
+            platformView.Foreground = context.GetDrawable(attr.ResourceId);
+            platformView.Clickable = true;
+        });
+#endif
 
 #if DEBUG
         builder.Logging.AddDebug();
@@ -383,4 +429,5 @@ public static class MauiProgram
 
         return app;
     }
+
 }
