@@ -137,7 +137,7 @@ public sealed class OnboardingV4Page : ContentPage
             FontSize = 11,
             TextColor = V4.Ink3,
             LineHeight = 1.7,
-            Padding = new Thickness(10, 10, 10, 4),
+            Padding = new Thickness(16, 10, 16, 4),
         });
         var doneBtn = new Border
         {
@@ -201,7 +201,16 @@ public sealed class OnboardingV4Page : ContentPage
             VerticalOptions = LayoutOptions.Center,
         };
         var skipTap = new TapGestureRecognizer();
-        skipTap.Tapped += (_, _) => Complete();
+        skipTap.Tapped += (_, _) =>
+        {
+            // Mockup: «تخطي» resets selections to defaults, then completes.
+            _platforms.Clear();
+            _platforms.AddRange(Platforms);
+            _interests.Clear();
+            RenderPfRow();
+            RenderIntChips();
+            Complete();
+        };
         skip.GestureRecognizers.Add(skipTap);
 
         var dotsHost = new HorizontalStackLayout
@@ -238,7 +247,6 @@ public sealed class OnboardingV4Page : ContentPage
             {
                 new ColumnDefinition(GridLength.Auto),
                 new ColumnDefinition(GridLength.Star),
-                new ColumnDefinition(new GridLength(44)),
             },
             Children = { skip, dotsHost },
         };
@@ -287,6 +295,12 @@ public sealed class OnboardingV4Page : ContentPage
             BackgroundColor = V4.Brand,
             Padding = new Thickness(18, 0),
             HeightRequest = 50,
+            Shadow = new Shadow
+            {
+                Brush = V4.Soft(V4.Brand, 0.32),
+                Offset = new Point(0, 6),
+                Radius = 18,
+            },
             Content = nextInner,
         };
         var nextTap = new TapGestureRecognizer();
@@ -359,6 +373,7 @@ public sealed class OnboardingV4Page : ContentPage
             FontFamily = V4.FontBold,
             FontSize = 11,
             TextColor = V4.Ink3,
+            CharacterSpacing = 0.4,
         };
         var countFormatted = new FormattedString();
         countFormatted.Spans.Add(new Span { Text = "الخطوة " });
@@ -386,12 +401,24 @@ public sealed class OnboardingV4Page : ContentPage
                     {
                         new Border
                         {
-                            WidthRequest = 6,
-                            HeightRequest = 6,
-                            BackgroundColor = V4.Brand,
-                            StrokeThickness = 0,
-                            StrokeShape = new RoundRectangle { CornerRadius = 3 },
+                            WidthRequest = 12,
+                            HeightRequest = 12,
+                            Stroke = V4.Soft(V4.Brand, 0.18),
+                            StrokeThickness = 3,
+                            StrokeShape = new RoundRectangle { CornerRadius = 6 },
+                            BackgroundColor = Colors.Transparent,
+                            HorizontalOptions = LayoutOptions.Center,
                             VerticalOptions = LayoutOptions.Center,
+                            Content = new Border
+                            {
+                                WidthRequest = 6,
+                                HeightRequest = 6,
+                                BackgroundColor = V4.Brand,
+                                StrokeThickness = 0,
+                                StrokeShape = new RoundRectangle { CornerRadius = 3 },
+                                HorizontalOptions = LayoutOptions.Center,
+                                VerticalOptions = LayoutOptions.Center,
+                            },
                         },
                         new Label { Text = badge, FontFamily = V4.FontBold, FontSize = 11, TextColor = V4.BrandInk, VerticalOptions = LayoutOptions.Center },
                     },
@@ -425,7 +452,9 @@ public sealed class OnboardingV4Page : ContentPage
             FontSize = 14,
             LineHeight = 2,
             TextColor = V4.Ink2,
+            WidthRequest = 310,
             HorizontalTextAlignment = def.Centered ? TextAlignment.Center : TextAlignment.Start,
+            HorizontalOptions = def.Centered ? LayoutOptions.Center : LayoutOptions.Start,
         });
 
         if (index == 4)
@@ -434,21 +463,36 @@ public sealed class OnboardingV4Page : ContentPage
         }
         else if (def.Art is { } art)
         {
-            step.Children.Add(new Border
+            var artBox = new Border
             {
-                BackgroundColor = V4.Surface2,
+                Background = new LinearGradientBrush(
+                    new GradientStopCollection
+                    {
+                        new GradientStop { Color = V4.Surface2, Offset = 0f },
+                        new GradientStop { Color = V4.Surface, Offset = 1f },
+                    },
+                    new Point(0.3, 0), new Point(0.7, 1)),
                 Stroke = V4.Line,
                 StrokeThickness = 1,
                 StrokeShape = new RoundRectangle { CornerRadius = 20 },
                 Padding = new Thickness(0),
                 Margin = new Thickness(0, 4, 0, 0),
-                HeightRequest = 300,
                 Content = new Image
                 {
                     Source = art,
                     Aspect = Aspect.AspectFill,
                 },
-            });
+            };
+            // .ob-art { aspect-ratio:1/1; max-height:340px } — square, capped at 340.
+            artBox.SizeChanged += (_, _) =>
+            {
+                var side = Math.Min(artBox.Width, 340);
+                if (Math.Abs(artBox.HeightRequest - side) > 0.5)
+                {
+                    artBox.HeightRequest = side;
+                }
+            };
+            step.Children.Add(artBox);
         }
         return step;
     }
@@ -652,7 +696,7 @@ public sealed class OnboardingV4Page : ContentPage
                     StrokeThickness = 2,
                     StrokeShape = new RoundRectangle { CornerRadius = 9 },
                     Content = new Image { Source = banner, Aspect = Aspect.AspectFill },
-                    Margin = new Thickness(-8, 0, 0, 0),
+                    Margin = new Thickness(0, 0, -8, 0),
                 });
             }
             else
@@ -674,7 +718,7 @@ public sealed class OnboardingV4Page : ContentPage
                         HorizontalTextAlignment = TextAlignment.Center,
                         VerticalTextAlignment = TextAlignment.Center,
                     },
-                    Margin = new Thickness(-8, 0, 0, 0),
+                    Margin = new Thickness(0, 0, -8, 0),
                 });
             }
         }
@@ -785,6 +829,7 @@ public sealed class OnboardingV4Page : ContentPage
                 {
                     Spacing = 14,
                     HorizontalOptions = LayoutOptions.Center,
+                    VerticalOptions = LayoutOptions.Center,
                     Children =
                     {
                         new Border
@@ -896,7 +941,8 @@ public sealed class OnboardingV4Page : ContentPage
                 dot.StrokeThickness = 0;
             }
         }
-        _backBtn.IsVisible = _step > 0;
+        _backBtn.IsVisible = true;
+        _backBtn.Opacity = _step > 0 ? 1 : 0;
         _nextLabel.Text = _step == Total - 1 ? "ابدأ" : "التالي";
         RenderPfRow();
         RenderIntChips();
