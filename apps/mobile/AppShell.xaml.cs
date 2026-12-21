@@ -39,6 +39,7 @@ public partial class AppShell : Shell
         Routing.RegisterRoute(AppRoutes.ProjectDetailsPageName, typeof(ProjectDetailsPage));
         Routing.RegisterRoute("ProjectDetailsV4Page", typeof(ProjectDetailsV4Page));
         Routing.RegisterRoute(WelcomePage.RouteName, typeof(WelcomePage));
+        Routing.RegisterRoute("OnboardingV4Page", typeof(OnboardingV4Page));
         Routing.RegisterRoute("SearchPage", typeof(SearchPage));
         Routing.RegisterRoute("NotificationsPage", typeof(NotificationsPage));
         Routing.RegisterRoute("SavedPage", typeof(SavedPage));
@@ -111,7 +112,7 @@ public partial class AppShell : Shell
         MobileStartupPage.Info => AppRoutePath.From(PlainString.From("InfoPage")),
         MobileStartupPage.ProfileEdit => AppRoutePath.From(PlainString.From("ProfileEditPage")),
         MobileStartupPage.Profile => AppRoutePath.From(PlainString.From("//ProfilePage")),
-        MobileStartupPage.Onboarding => AppRoutePath.From(PlainString.From(WelcomePage.RouteName)),
+        MobileStartupPage.Onboarding => AppRoutePath.From(PlainString.From("OnboardingV4Page")),
         MobileStartupPage.ProjectDetails => AppRoutePath.From(PlainString.From(
             navigation.ProjectId is { } pid
                 ? $"ProjectDetailsV4Page?sourceId={Uri.EscapeDataString((navigation.SourceId ?? SourceId.LegacyDefaultSource).ToString())}&projectId={pid.Primitive.Value}"
