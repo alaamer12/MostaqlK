@@ -45,6 +45,7 @@ public partial class AppShell : Shell
         Routing.RegisterRoute("SavedPage", typeof(SavedPage));
         Routing.RegisterRoute("InfoPage", typeof(InfoPage));
         Routing.RegisterRoute("ProfileEditPage", typeof(ProfileEditPage));
+        Routing.RegisterRoute("ProfileV4Page", typeof(ProfileV4Page));
 
         Loaded += OnLoaded;
         Unloaded += OnUnloaded;
@@ -111,7 +112,7 @@ public partial class AppShell : Shell
         MobileStartupPage.Saved => AppRoutePath.From(PlainString.From("SavedPage")),
         MobileStartupPage.Info => AppRoutePath.From(PlainString.From("InfoPage")),
         MobileStartupPage.ProfileEdit => AppRoutePath.From(PlainString.From("ProfileEditPage")),
-        MobileStartupPage.Profile => AppRoutePath.From(PlainString.From("//ProfilePage")),
+        MobileStartupPage.Profile => AppRoutePath.From(PlainString.From("ProfileV4Page")),
         MobileStartupPage.Onboarding => AppRoutePath.From(PlainString.From("OnboardingV4Page")),
         MobileStartupPage.ProjectDetails => AppRoutePath.From(PlainString.From(
             navigation.ProjectId is { } pid
