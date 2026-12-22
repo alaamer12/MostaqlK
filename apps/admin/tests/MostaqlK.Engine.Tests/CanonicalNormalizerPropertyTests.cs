@@ -5,6 +5,10 @@ using MostaqlK.Core.Sources;
 using MostaqlK.Types.Brands;
 using MostaqlK.Types.Primitives;
 
+// S2699: the assertion IS the boolean property evaluated by CsCheck's
+// Gen.Sample — it throws on failure; xUnit sees no Assert by design.
+#pragma warning disable S2699
+
 namespace MostaqlK.Engine.Tests;
 
 /// <summary>
@@ -86,7 +90,7 @@ public sealed class CanonicalNormalizerPropertyTests
                 return true; // non-numeric outcome is covered by the ordering property
             }
 
-            return money.Currency?.ToString() == iso;
+            return string.Equals(money.Currency?.ToString(), iso, StringComparison.Ordinal);
         });
     }
 
@@ -107,7 +111,7 @@ public sealed class CanonicalNormalizerPropertyTests
                     return true;
                 }
 
-                return money.Currency?.ToString() == expectedIso;
+                return string.Equals(money.Currency?.ToString(), expectedIso, StringComparison.Ordinal);
             });
     }
 
@@ -127,7 +131,7 @@ public sealed class CanonicalNormalizerPropertyTests
                     && asciiMoney.MinAmount?.Value == unicodeMoney.MinAmount?.Value
                     && asciiMoney.MaxAmount?.Value == unicodeMoney.MaxAmount?.Value
                     && asciiMoney.Midpoint?.Value == unicodeMoney.Midpoint?.Value
-                    && asciiMoney.Currency?.ToString() == unicodeMoney.Currency?.ToString()
+                    && string.Equals(asciiMoney.Currency?.ToString(), unicodeMoney.Currency?.ToString(), StringComparison.Ordinal)
                     && asciiMoney.Unit == unicodeMoney.Unit;
             });
     }
@@ -148,3 +152,5 @@ public sealed class CanonicalNormalizerPropertyTests
         return new string(chars);
     }
 }
+
+#pragma warning restore S2699

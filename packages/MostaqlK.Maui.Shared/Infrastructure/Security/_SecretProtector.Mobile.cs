@@ -90,6 +90,7 @@ public static partial class SecretProtector
                 return cached;
             }
 
+#pragma warning disable VSTHRD002 // Sync-over-async is deliberate: SecretProtector is a synchronous API and Task.Run escapes the sync context, so GetResult cannot deadlock.
             try
             {
                 var primaryKey = DekStorageKey;
@@ -120,6 +121,7 @@ public static partial class SecretProtector
                 _cachedKey = created;
                 return created;
             }
+#pragma warning restore VSTHRD002
             catch (Exception ex) when (ex is not CryptographicException)
             {
                 throw new CryptographicException("Failed to access the platform keystore for secret protection.", ex);

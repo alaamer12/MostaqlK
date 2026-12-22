@@ -266,7 +266,7 @@ public sealed partial class OnboardingViewModel : ObservableObject
     {
         if (IsTransitioning) return;
         IsTransitioning = false;
-        await _stateService.CompleteAsync(SelectedInterestValues());
+        await _stateService.CompleteAsync(SelectedInterestValues()).ConfigureAwait(false);
     }
 
     [RelayCommand]
@@ -276,18 +276,18 @@ public sealed partial class OnboardingViewModel : ObservableObject
         if (IsFinalStep)
         {
             IsTransitioning = false;
-            await _stateService.CompleteAsync(SelectedInterestValues());
+            await _stateService.CompleteAsync(SelectedInterestValues()).ConfigureAwait(false);
             return;
         }
 
-        await Advance(PlainBool.True);
+        await Advance(PlainBool.True).ConfigureAwait(false);
     }
 
     [RelayCommand]
     private async Task Back()
     {
         if (CurrentStep == 0 || IsTransitioning) return;
-        await Advance(PlainBool.False);
+        await Advance(PlainBool.False).ConfigureAwait(false);
     }
 
     private IReadOnlyList<MostaqlK.Types.Primitives.NonEmptyString> SelectedInterestValues() =>
@@ -308,9 +308,9 @@ public sealed partial class OnboardingViewModel : ObservableObject
     private async Task Advance(PlainBool forward)
     {
         IsTransitioning = true;
-        if (BeginExitAnimation != null) await BeginExitAnimation(forward.Value);
+        if (BeginExitAnimation != null) await BeginExitAnimation(forward.Value).ConfigureAwait(false);
         CurrentStep += forward.Value ? 1 : -1;
-        if (BeginEnterAnimation != null) await BeginEnterAnimation(forward.Value);
+        if (BeginEnterAnimation != null) await BeginEnterAnimation(forward.Value).ConfigureAwait(false);
         IsTransitioning = false;
     }
 }

@@ -166,7 +166,7 @@ public sealed partial class ProjectCardViewModel : ObservableObject
 
         try
         {
-            await Launcher.Default.OpenAsync(SourceUrl);
+            await Launcher.Default.OpenAsync(SourceUrl).ConfigureAwait(false);
         }
         catch (Exception ex)
         {

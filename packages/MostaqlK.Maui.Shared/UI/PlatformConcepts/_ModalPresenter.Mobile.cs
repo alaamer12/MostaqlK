@@ -11,7 +11,7 @@ namespace MostaqlK.UI.PlatformConcepts;
 /// Mobile-OS-family implementation of <see cref="ModalPresenter"/>'s confirmation surface (see
 /// <c>cross-platform-ui-conventions.md</c>'s <c>_X.{Family}.cs</c> pattern). Android, iOS, and
 /// MacCatalyst share this file: it renders the prompt with the platform's own surfaces —
-/// <see cref="Page.DisplayAlertAsync"/> for the common two-button case, and a code-built modal
+/// <see cref="Microsoft.Maui.Controls.Page.DisplayAlertAsync(string, string, string)"/> for the common two-button case, and a code-built modal
 /// <see cref="ContentPage"/> when <see cref="ConfirmationOptions.RememberCheckBoxText"/> is set
 /// (DisplayAlert has no checkbox affordance). This file itself carries no <c>#if</c> and compiles
 /// unchanged on every TFM — on Windows it simply exists unused, exactly like
@@ -65,7 +65,7 @@ public static partial class ModalPresenter
                 options.Title,
                 options.Message,
                 accept: options.SecondaryButtonText,
-                cancel: options.PrimaryButtonText);
+                cancel: options.PrimaryButtonText).ConfigureAwait(false);
 
             return new ConfirmationResult(PlainBool.From(accepted), PlainBool.False);
         }
@@ -79,10 +79,10 @@ public static partial class ModalPresenter
 
     /// <summary>
     /// Full-fidelity path for prompts carrying a "remember my choice" checkbox, which
-    /// <see cref="Page.DisplayAlertAsync"/> cannot express. Builds a minimal code-only
+    /// <see cref="Microsoft.Maui.Controls.Page.DisplayAlertAsync(string, string, string)"/> cannot express. Builds a minimal code-only
     /// <see cref="ContentPage"/> (no XAML, so no compiled-binding surface) and pushes it modally.
     /// Android back / iOS swipe-down dismissals complete as the safe outcome via
-    /// <see cref="ContentPage.Disappearing"/>.
+    /// the page's <c>Disappearing</c> lifecycle event.
     /// </summary>
     private static async Task<ConfirmationResult> ShowModalPageAsync(Page host, ConfirmationOptions options)
     {
@@ -148,24 +148,24 @@ public static partial class ModalPresenter
 
         try
         {
-            await host.Navigation.PushModalAsync(modalPage);
+            await host.Navigation.PushModalAsync(modalPage).ConfigureAwait(false);
         }
         catch (InvalidOperationException ex)
         {
             InteractionLogger.Fault(PlainString.From("ModalPresenter.ShowModalPageAsync"), ex);
             // Navigation stack not ready — degrade to the plain alert (remember choice is lost;
             // the destructive action still requires the explicit tap, which stays safe).
-            return await ShowAlertAsync(host, options);
+            return await ShowAlertAsync(host, options).ConfigureAwait(false);
         }
 
-        return await completion.Task;
+        return await completion.Task.ConfigureAwait(false);
     }
 
     private static async Task PopModalSafelyAsync(Page host)
     {
         try
         {
-            await host.Navigation.PopModalAsync();
+            await host.Navigation.PopModalAsync().ConfigureAwait(false);
         }
         catch (InvalidOperationException ex)
         {

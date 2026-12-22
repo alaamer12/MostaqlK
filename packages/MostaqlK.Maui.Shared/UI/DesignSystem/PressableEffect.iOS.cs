@@ -27,6 +27,11 @@ public partial class PressableEffect
 
     partial void HandleMobilePressStarted() => ApplyMobilePressFeedback();
 
+    partial void OnHandlerAttachedForPlatform()
+    {
+        // No-op: iOS has no hover/pointer-cursor affordance to arm on handler attach.
+    }
+
     partial void ApplyPlatformPressAnimation(ref bool handled)
     {
         if (_associatedView?.Handler?.PlatformView is not UIView uiView)

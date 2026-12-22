@@ -13,8 +13,8 @@ public static partial class ContentSettle
 {
     private const double MobileSettleDurationSeconds = 0.30;
     private const double MobileStaggerSeconds = 0.035;
-    private const nfloat MobileDipOffsetPt = 12f;
-    private const nfloat MobileStartAlpha = 0.65f;
+    private static readonly nfloat MobileDipOffsetPt = 12f;
+    private static readonly nfloat MobileStartAlpha = 0.65f;
 
     private static readonly List<WeakReference<UIView>> ActiveCells = [];
 
@@ -65,7 +65,7 @@ public static partial class ContentSettle
                     cell.Transform = CGAffineTransform.MakeIdentity();
                     cell.Alpha = 1f;
                 },
-                null);
+                static () => { });
         }
     }
 
@@ -117,5 +117,17 @@ public static partial class ContentSettle
         }
 
         return null;
+    }
+
+    // FEED BUG HUNT diagnostics are Windows-only (WinUI realization probe); mobile feeds settle
+    // through the compositor pass above, so these seams are deliberate no-ops here.
+    static partial void ProbeFeed(CollectionView feed, string tag)
+    {
+        // No-op off Windows: no native items-virtualizer diagnostics to probe.
+    }
+
+    static partial void WatchContainersFeed(CollectionView feed)
+    {
+        // No-op off Windows: no native item containers to watch.
     }
 }

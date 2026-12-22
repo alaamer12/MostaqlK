@@ -58,7 +58,7 @@ public class PollForegroundService : Service
 
         EnsureNotificationChannel();
         var notification = BuildNotification();
-        if (Build.VERSION.SdkInt >= BuildVersionCodes.UpsideDownCake)
+        if (OperatingSystem.IsAndroidVersionAtLeast(34))
         {
             // SideloadPersistent track: specialUse avoids Android 15's 6-hour dataSync cap.
             StartForeground(NotificationId, notification, ForegroundService.TypeSpecialUse);
@@ -118,7 +118,7 @@ public class PollForegroundService : Service
             }
 
             var intent = new Intent(context, typeof(PollForegroundService));
-            if (Build.VERSION.SdkInt >= BuildVersionCodes.O)
+            if (OperatingSystem.IsAndroidVersionAtLeast(26))
             {
                 context.StartForegroundService(intent);
             }
@@ -253,7 +253,7 @@ public class PollForegroundService : Service
 
     private void EnsureNotificationChannel()
     {
-        if (Build.VERSION.SdkInt < BuildVersionCodes.O)
+        if (!OperatingSystem.IsAndroidVersionAtLeast(26))
         {
             return;
         }
@@ -266,7 +266,7 @@ public class PollForegroundService : Service
     private Notification BuildNotification()
     {
         var pendingFlags = PendingIntentFlags.UpdateCurrent;
-        if (Build.VERSION.SdkInt >= BuildVersionCodes.M)
+        if (OperatingSystem.IsAndroidVersionAtLeast(23))
         {
             pendingFlags |= PendingIntentFlags.Immutable;
         }
@@ -285,9 +285,17 @@ public class PollForegroundService : Service
             stopIntent,
             pendingFlags);
 
-        var builder = Build.VERSION.SdkInt >= BuildVersionCodes.O
-            ? new Notification.Builder(this, ChannelId)
-            : new Notification.Builder(this);
+        Notification.Builder builder;
+        if (OperatingSystem.IsAndroidVersionAtLeast(26))
+        {
+            builder = new Notification.Builder(this, ChannelId);
+        }
+        else
+        {
+#pragma warning disable CA1422 // Legacy parameterless Builder is the only channel-less ctor on API 21-25.
+            builder = new Notification.Builder(this);
+#pragma warning restore CA1422
+        }
 
         builder
             .SetContentTitle(ChannelName)
@@ -296,12 +304,10 @@ public class PollForegroundService : Service
             .SetOngoing(true)
             .SetContentIntent(openApp);
 
-        if (Build.VERSION.SdkInt >= BuildVersionCodes.M)
+        if (OperatingSystem.IsAndroidVersionAtLeast(23))
         {
-            builder.AddAction(new Notification.Action.Builder(
-                global::Android.Resource.Drawable.IcMenuCloseClearCancel,
-                "إيقاف",
-                stopPending).Build());
+            var stopIcon = Android.Graphics.Drawables.Icon.CreateWithResource(this, global::Android.Resource.Drawable.IcMenuCloseClearCancel);
+            builder.AddAction(new Notification.Action.Builder(stopIcon, "إيقاف", stopPending).Build());
         }
         else
         {

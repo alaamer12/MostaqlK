@@ -11,7 +11,7 @@ using MostaqlK.Core.Platform;
 using MostaqlK.Core.Sources;
 using MostaqlK.Features.Home.ViewModels;
 using MostaqlK.Features.Pipeline.ViewModels;
-using MostaqlK.Features.V4Screens;
+using MostaqlK.Features.Projects.Views;
 using MostaqlK.Infrastructure.Database;
 using MostaqlK.Models;
 using MostaqlK.Services;
@@ -943,8 +943,8 @@ public sealed class HomePage : ContentPage
                     Spacing = 9,
                     Children =
                     {
-                        V4States.Skel(14, 0.80),
-                        V4States.Skel(10, 0.50),
+                        ScreenStates.Skel(14, 0.80),
+                        ScreenStates.Skel(10, 0.50),
                     },
                 },
             };
@@ -962,7 +962,7 @@ public sealed class HomePage : ContentPage
             StrokeThickness = 1,
             StrokeShape = new RoundRectangle { CornerRadius = 15 },
             Padding = new Thickness(12, 16),
-            Content = V4States.Hint(
+            Content = ScreenStates.Hint(
                 FaGlyph.Inbox,
                 "لا توجد مشاريع بعد — اسحب للتحديث عند بدء الفحص."),
         };
@@ -979,7 +979,7 @@ public sealed class HomePage : ContentPage
             StrokeThickness = 1,
             StrokeShape = new RoundRectangle { CornerRadius = 15 },
             Padding = new Thickness(12, 14),
-            Content = V4States.Hint(
+            Content = ScreenStates.Hint(
                 FaGlyph.TriangleExclamation,
                 detail,
                 "إعادة المحاولة",
@@ -1227,7 +1227,7 @@ public sealed class HomePage : ContentPage
             _haptics?.ImpactLight();
             if (_sheetService is not null)
             {
-                await _sheetService.ShowPipelineRadarAsync();
+                await _sheetService.ShowPipelineRadarAsync(CancellationToken.None);
             }
             else
             {
@@ -1256,7 +1256,7 @@ public sealed class HomePage : ContentPage
         try
         {
             _haptics?.ImpactLight();
-            await AppRoutes.NavigateAsync(ProjectDetailsV4Page.RouteFor(project.Source, project.ProjectId));
+            await AppRoutes.NavigateAsync(ProjectDetailsPage.RouteFor(project.Source, project.ProjectId));
         }
         catch (Exception ex)
         {
@@ -1301,7 +1301,7 @@ public sealed class HomePage : ContentPage
 
         try
         {
-            await _toastService.ShowAsync(message);
+            await _toastService.ShowAsync(message, ct: CancellationToken.None);
         }
         catch (Exception ex)
         {

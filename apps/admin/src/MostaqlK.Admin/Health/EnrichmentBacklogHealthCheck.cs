@@ -60,11 +60,11 @@ public sealed class EnrichmentBacklogHealthCheck(AdminOptions options) : IHealth
                 return HealthCheckResult.Degraded("The enrichment work-item table is unreadable.");
             }
 
-            var stale = reader.IsDBNull(0) ? 0 : reader.GetInt64(0);
-            var failed = reader.IsDBNull(1) ? 0 : reader.GetInt64(1);
-            var open = reader.IsDBNull(2) ? 0 : reader.GetInt64(2);
-            var failed24h = reader.IsDBNull(3) ? 0 : reader.GetInt64(3);
-            var completed24h = reader.IsDBNull(4) ? 0 : reader.GetInt64(4);
+            var stale = await reader.IsDBNullAsync(0, cancellationToken) ? 0 : await reader.GetFieldValueAsync<long>(0, cancellationToken);
+            var failed = await reader.IsDBNullAsync(1, cancellationToken) ? 0 : await reader.GetFieldValueAsync<long>(1, cancellationToken);
+            var open = await reader.IsDBNullAsync(2, cancellationToken) ? 0 : await reader.GetFieldValueAsync<long>(2, cancellationToken);
+            var failed24h = await reader.IsDBNullAsync(3, cancellationToken) ? 0 : await reader.GetFieldValueAsync<long>(3, cancellationToken);
+            var completed24h = await reader.IsDBNullAsync(4, cancellationToken) ? 0 : await reader.GetFieldValueAsync<long>(4, cancellationToken);
 
             // Systemic failure signature: in 24h more enrichments failed than completed and
             // the absolute count is non-trivial — one broken parser produces exactly this.

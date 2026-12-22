@@ -18,7 +18,7 @@ namespace MostaqlK.UI.Chrome;
 
 /// <summary>
 /// Shared mobile top chrome bound to <see cref="MobileChromeViewModel"/>:
-/// avatar (pushes <c>ProfileV4Page</c>) with unclipped outer online <see cref="CircleDot"/>,
+/// avatar (pushes <c>ProfilePage</c>) with unclipped outer online <see cref="CircleDot"/>,
 /// center-constrained source switcher pill (opens <see cref="IMobileSheetService.ShowSourceSwitcherAsync"/>),
 /// notifications bell (pushes <c>NotificationsPage</c>), and theme toggle.
 /// </summary>
@@ -81,7 +81,7 @@ public sealed class MobileAppBar : ContentView
 
         _avatarImage = new Image
         {
-            Source = "v4_me_avatar.png",
+            Source = "me_avatar.png",
             Aspect = Aspect.AspectFill,
             IsVisible = false,
             HorizontalOptions = LayoutOptions.Fill,
@@ -122,7 +122,7 @@ public sealed class MobileAppBar : ContentView
         };
         avatarHit.Behaviors.Add(new PressableEffect());
         var avatarTap = new TapGestureRecognizer();
-        avatarTap.Tapped += (_, _) => _ = PushRouteAsync("ProfileV4Page");
+        avatarTap.Tapped += (_, _) => _ = PushRouteAsync("ProfilePage");
         avatarHit.GestureRecognizers.Add(avatarTap);
         SemanticProperties.SetDescription(avatarHit, "ملفك الشخصي");
 
@@ -286,15 +286,10 @@ public sealed class MobileAppBar : ContentView
 
     private void OnLoaded(object? sender, EventArgs e)
     {
-        BrandPalette.PaletteChanged -= RefreshChrome;
-        BrandPalette.PaletteChanged += RefreshChrome;
-        ThemeTokens.TokensChanged -= RefreshChrome;
-        ThemeTokens.TokensChanged += RefreshChrome;
-        if (Application.Current is { } app)
-        {
-            app.RequestedThemeChanged -= OnThemeSystemChanged;
-            app.RequestedThemeChanged += OnThemeSystemChanged;
-        }
+        BrandPalette.PaletteChanged -= OnPaletteOrThemeChanged;
+        BrandPalette.PaletteChanged += OnPaletteOrThemeChanged;
+        ThemeTokens.TokensChanged -= OnPaletteOrThemeChanged;
+        ThemeTokens.TokensChanged += OnPaletteOrThemeChanged;
 
         if (_viewModel is not null)
         {
@@ -307,12 +302,8 @@ public sealed class MobileAppBar : ContentView
 
     private void OnUnloaded(object? sender, EventArgs e)
     {
-        BrandPalette.PaletteChanged -= RefreshChrome;
-        ThemeTokens.TokensChanged -= RefreshChrome;
-        if (Application.Current is { } app)
-        {
-            app.RequestedThemeChanged -= OnThemeSystemChanged;
-        }
+        BrandPalette.PaletteChanged -= OnPaletteOrThemeChanged;
+        ThemeTokens.TokensChanged -= OnPaletteOrThemeChanged;
 
         if (_viewModel is not null)
         {
@@ -320,9 +311,45 @@ public sealed class MobileAppBar : ContentView
         }
     }
 
-    private void OnThemeSystemChanged(object? sender, AppThemeChangedEventArgs e) => RefreshChrome();
+    private void OnPaletteOrThemeChanged()
+    {
+        if (_viewModel is null)
+        {
+            return;
+        }
 
-    private void OnViewModelPropertyChanged(object? sender, PropertyChangedEventArgs e) => RefreshChrome();
+        var isDark = Application.Current?.RequestedTheme == AppTheme.Dark;
+        _themeIcon.Icon = isDark ? FaGlyph.Sun : FaGlyph.Moon;
+        if (_viewModel.IsDarkTheme != isDark)
+        {
+            _viewModel.IsDarkTheme = isDark;
+        }
+    }
+
+    private void OnViewModelPropertyChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        if (_viewModel is null)
+        {
+            return;
+        }
+
+        if (string.Equals(e.PropertyName, nameof(MobileChromeViewModel.IsDarkTheme), StringComparison.Ordinal))
+        {
+            _themeIcon.Icon = _viewModel.IsDarkTheme ? FaGlyph.Sun : FaGlyph.Moon;
+        }
+        else if (string.Equals(e.PropertyName, nameof(MobileChromeViewModel.PollingActive), StringComparison.Ordinal))
+        {
+            _pillLiveDot.SetFillToken(_viewModel.PollingActive ? "Positive" : "Danger");
+        }
+        else if (string.Equals(e.PropertyName, nameof(MobileChromeViewModel.UnreadNotificationsCount), StringComparison.Ordinal))
+        {
+            _notifDot.IsVisible = _viewModel.UnreadNotificationsCount > 0;
+        }
+        else if (e.PropertyName is nameof(MobileChromeViewModel.AvatarVariant) or nameof(MobileChromeViewModel.AvatarInitials))
+        {
+            ApplyAvatarVisual();
+        }
+    }
 
     private void RefreshChrome()
     {
@@ -338,6 +365,15 @@ public sealed class MobileAppBar : ContentView
         _themeIcon.Icon = _viewModel.IsDarkTheme ? FaGlyph.Sun : FaGlyph.Moon;
         _pillLiveDot.SetFillToken(_viewModel.PollingActive ? "Positive" : "Danger");
         _notifDot.IsVisible = _viewModel.UnreadNotificationsCount > 0;
+        ApplyAvatarVisual();
+    }
+
+    private void ApplyAvatarVisual()
+    {
+        if (_viewModel is null)
+        {
+            return;
+        }
 
         switch (_viewModel.AvatarVariant)
         {
@@ -375,6 +411,7 @@ public sealed class MobileAppBar : ContentView
                 }
             },
             SourceMorphTransition.ThemeMorphDurationMs);
+        _ = Task.Run(() => SourceMorph.FlushDeferredPersistence(TimeSpan.FromSeconds(2)));
     }
 
     [MostaqlK.Core.ErrorOutcome(MostaqlK.Core.ErrorOutcome.Handled, Label = "MobileAppBar_PushRouteAsync")]

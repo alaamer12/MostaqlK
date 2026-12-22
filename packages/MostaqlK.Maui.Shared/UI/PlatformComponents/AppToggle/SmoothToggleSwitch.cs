@@ -71,7 +71,7 @@ public class SmoothToggleSwitch : ContentView
 
     private readonly Border _track;
     private readonly Border _thumb;
-    private bool _hasRendered;
+    private readonly bool _hasRendered;
 
     public bool IsOn
     {
@@ -173,11 +173,11 @@ public class SmoothToggleSwitch : ContentView
     protected override void OnPropertyChanged(string? propertyName = null)
     {
         base.OnPropertyChanged(propertyName);
-        if (propertyName == IsEnabledProperty.PropertyName)
+        if (string.Equals(propertyName, IsEnabledProperty.PropertyName, StringComparison.Ordinal))
         {
             Opacity = IsEnabled ? 1.0 : 0.45;
         }
-        else if (propertyName == FlowDirectionProperty.PropertyName
+        else if (string.Equals(propertyName, FlowDirectionProperty.PropertyName, StringComparison.Ordinal)
             || string.Equals(propertyName, nameof(IVisualElementController.EffectiveFlowDirection), StringComparison.Ordinal))
         {
             ApplyVisualState(animate: false);
@@ -187,7 +187,7 @@ public class SmoothToggleSwitch : ContentView
     private static void OnVisualPropertyChanged(BindableObject bindable, object oldValue, object newValue)
     {
         var sw = (SmoothToggleSwitch)bindable;
-        sw.ApplyVisualState(animate: sw._hasRendered && oldValue is bool && newValue is bool);
+        sw.ApplyVisualState(animate: sw._hasRendered && sw.IsLoaded && oldValue is bool && newValue is bool);
     }
 
     private static void OnLayoutPropertyChanged(BindableObject bindable, object oldValue, object newValue)
@@ -265,7 +265,7 @@ public class SmoothToggleSwitch : ContentView
         _thumb.CancelAnimations();
         _track.AbortAnimation(TrackColorAnimName);
 
-        var shouldAnimate = animate && !MotionPreferences.IsReducedMotionRequested;
+        var shouldAnimate = animate && IsLoaded && !MotionPreferences.IsReducedMotionRequested;
         if (!shouldAnimate)
         {
             ApplyTrackColorDynamic();
@@ -275,7 +275,7 @@ public class SmoothToggleSwitch : ContentView
 
         var startColor = _track.BackgroundColor;
         var endColor = ResolveTrackTargetColor();
-        if (startColor is null || startColor == Colors.Transparent || endColor == Colors.Transparent)
+        if (startColor is null || startColor.Equals(Colors.Transparent) || endColor.Equals(Colors.Transparent))
         {
             ApplyTrackColorDynamic();
         }

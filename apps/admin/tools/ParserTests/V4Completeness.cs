@@ -257,21 +257,14 @@ internal static class V4Completeness
         // Floor: both portrait controls are scanned, so the gate cannot pass by finding neither.
         check("both portrait controls are checked", scanned >= 2, $"scanned={scanned}");
 
-        // And the unit is actually used: a layout that re-rolls its own disc is a second implementation
-        // of the thing it was meant to replace.
-        foreach (var (clientRoot, layout) in new[]
-        {
-            (RepoPaths.DesktopRoot, "ProfileWindowsLayout"),
-            (RepoPaths.MobileRoot, "ProfileMobileLayout"),
-        })
-        {
-            var xaml = File.ReadAllText(RepoPaths.TierPath(
-                root, clientRoot, "Features", "Profile", "Views", "Layouts", layout + ".xaml"));
-            check($"{layout} composes the AvatarStage unit",
-                xaml.Contains("stage:AvatarStage", System.StringComparison.Ordinal));
-            check($"{layout} does not hand-roll a second portrait",
-                !xaml.Contains("Source=\"{Binding AvatarPhoto", System.StringComparison.Ordinal));
-        }
+        // And the unit is actually used on the Desktop XAML layout; Mobile now uses its single
+        // canonical C# ProfilePage rather than a separate ProfileMobileLayout.xaml.
+        var desktopLayout = File.ReadAllText(RepoPaths.TierPath(
+            root, RepoPaths.DesktopRoot, "Features", "Profile", "Views", "Layouts", "ProfileWindowsLayout.xaml"));
+        check("ProfileWindowsLayout composes the AvatarStage unit",
+            desktopLayout.Contains("stage:AvatarStage", System.StringComparison.Ordinal));
+        check("ProfileWindowsLayout does not hand-roll a second portrait",
+            !desktopLayout.Contains("Source=\"{Binding AvatarPhoto", System.StringComparison.Ordinal));
     }
 
     /// <summary>

@@ -19,6 +19,11 @@ public static class StatusBarSync
     {
         ArgumentNullException.ThrowIfNull(page);
 
+        // StatusBarBehavior is annotated iOS-only in CommunityToolkit.Maui, but the toolkit
+        // implements it for Android as well and this app ships only android + ios targets —
+        // the net10.0-ios TFM's analyzer-visible platform surface includes maccatalyst, which
+        // is not a shipped target, so CA1416 cannot be satisfied by a runtime guard here.
+#pragma warning disable CA1416 // StatusBarBehavior: ios-annotated, also works on Android; maccatalyst is not a mobile target.
         var behavior = page.Behaviors.OfType<StatusBarBehavior>().FirstOrDefault();
         if (behavior is null)
         {
@@ -63,6 +68,7 @@ public static class StatusBarSync
         };
 
         Apply();
+#pragma warning restore CA1416
     }
 
     /// <summary>

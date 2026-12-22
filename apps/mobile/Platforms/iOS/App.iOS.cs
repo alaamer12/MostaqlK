@@ -12,6 +12,11 @@ namespace MostaqlK;
 /// </summary>
 public partial class App
 {
+    partial void ApplyPlatformDebugSeed(ref PlainBool explicitlySeeded)
+    {
+        // No-op: the DebugSeedHook intent channel is Android-only; iOS has no seed entry point.
+    }
+
     partial void OnAfterPipelineStarted()
     {
         var orchestrator = _services.GetService<SourcePipelineOrchestrator>();

@@ -123,7 +123,7 @@ public sealed class AndroidNotificationSender : INotificationSender
             return;
         }
 
-        if (Build.VERSION.SdkInt >= BuildVersionCodes.O)
+        if (OperatingSystem.IsAndroidVersionAtLeast(26))
         {
             var channel = new NotificationChannel(ChannelId, ChannelName, NotificationImportance.Default);
             manager.CreateNotificationChannel(channel);
@@ -134,16 +134,24 @@ public sealed class AndroidNotificationSender : INotificationSender
 
     private static Notification BuildNotification(Context context, string title, string text, string activationArgs, string sourceGroupKey, int notificationId)
     {
-        var builder = Build.VERSION.SdkInt >= BuildVersionCodes.O
-            ? new Notification.Builder(context, ChannelId)
-            : new Notification.Builder(context);
+        Notification.Builder builder;
+        if (OperatingSystem.IsAndroidVersionAtLeast(26))
+        {
+            builder = new Notification.Builder(context, ChannelId);
+        }
+        else
+        {
+#pragma warning disable CA1422 // Legacy parameterless Builder is the only channel-less ctor on API 21-25.
+            builder = new Notification.Builder(context);
+#pragma warning restore CA1422
+        }
 
         var launch = new Intent(context, typeof(MainActivity));
         launch.SetFlags(ActivityFlags.SingleTop | ActivityFlags.ClearTop);
         launch.PutExtra(OsNotificationActivation.ArgsKey, activationArgs);
 
         var pendingFlags = PendingIntentFlags.UpdateCurrent;
-        if (Build.VERSION.SdkInt >= BuildVersionCodes.M)
+        if (OperatingSystem.IsAndroidVersionAtLeast(23))
         {
             pendingFlags |= PendingIntentFlags.Immutable;
         }
@@ -158,7 +166,7 @@ public sealed class AndroidNotificationSender : INotificationSender
             .SetAutoCancel(true)
             .SetContentIntent(pendingIntent);
 
-        if (Build.VERSION.SdkInt >= BuildVersionCodes.N)
+        if (OperatingSystem.IsAndroidVersionAtLeast(24))
         {
             builder.SetGroup(sourceGroupKey);
         }
@@ -168,7 +176,7 @@ public sealed class AndroidNotificationSender : INotificationSender
 
     private static bool HasNotificationPermission(Context context)
     {
-        if (Build.VERSION.SdkInt < BuildVersionCodes.Tiramisu)
+        if (!OperatingSystem.IsAndroidVersionAtLeast(33))
         {
             return true;
         }

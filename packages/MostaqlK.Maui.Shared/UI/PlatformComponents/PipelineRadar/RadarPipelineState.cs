@@ -515,7 +515,7 @@ public sealed class RadarPipelineState
     // ------------------------------------------------------------------ per-frame advance
 
     /// <summary>
-    /// Advances every animated value by <paramref name="dt"/> seconds. Returns true while the radar
+    /// Advances every animated value by <paramref name="deltaSeconds"/> seconds. Returns true while the radar
     /// still has something to animate, which lets the host park the ticker when fully settled.
     /// </summary>
     public PlainBool Advance(NonNegativeDouble deltaSeconds)

@@ -4,11 +4,14 @@ using OpenQA.Selenium;
 using System;
 using System.IO;
 
+namespace MostaqlK.UITests;
+
+
 [TestFixture]
 public class UiDebuggerTests
 {
     [Test]
-    public void WaitAndFind_NonExistentAutomationId_DumpsPageSourceAndThrowsInformativeException()
+    public async Task WaitAndFind_NonExistentAutomationId_DumpsPageSourceAndThrowsInformativeException()
     {
         Assert.That(AppiumSetup.Driver, Is.Not.Null, "Appium WindowsDriver should be initialized.");
 
@@ -17,8 +20,8 @@ public class UiDebuggerTests
 
         var workDirectoryFilesBefore = Directory.GetFiles(TestContext.CurrentContext.WorkDirectory, "dump_*.xml");
 
-        var ex = Assert.Throws<NoSuchElementException>(() =>
-            UiDebugger.WaitAndFind(AppiumSetup.Driver!, missingId, timeout));
+        var ex = Assert.ThrowsAsync<NoSuchElementException>(async () =>
+            await UiDebugger.WaitAndFind(AppiumSetup.Driver!, missingId, timeout));
 
         Assert.That(ex!.Message, Does.Contain(missingId),
             "Exception message should mention the missing AutomationId.");

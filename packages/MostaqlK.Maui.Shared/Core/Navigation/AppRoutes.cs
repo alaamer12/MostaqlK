@@ -80,11 +80,11 @@ public static class AppRoutes
 
         if (MainThread.IsMainThread)
         {
-            await Shell.Current.GoToAsync(route.Primitive.Value, animateFlag);
+            await Shell.Current.GoToAsync(route.Primitive.Value, animateFlag).ConfigureAwait(false);
         }
         else
         {
-            await MainThread.InvokeOnMainThreadAsync(() => Shell.Current.GoToAsync(route.Primitive.Value, animateFlag));
+            await MainThread.InvokeOnMainThreadAsync(() => Shell.Current.GoToAsync(route.Primitive.Value, animateFlag)).ConfigureAwait(false);
         }
     }
 

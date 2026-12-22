@@ -9,10 +9,9 @@ namespace MostaqlK.TestSupport.Seeding;
 /// <summary>
 /// Declarative description of one <c>project_snapshots</c> row. Optional fact
 /// columns (<see cref="Status"/>, <see cref="ProposalCount"/>,
-/// <see cref="BudgetRaw"/>, <see cref="DescriptionHash"/>) are omitted from the
-/// INSERT when null, matching the reduced column lists persistence tests rely on;
-/// schema defaults (<c>proposal_count = 0</c>) apply exactly as a hand-written
-/// INSERT without those columns would.
+/// <see cref="BudgetRaw"/>, <see cref="DescriptionHash"/>) store SQL NULL (or the
+/// <c>proposal_count = 0</c> schema default) when null — identical to the
+/// reduced-column INSERTs persistence tests rely on.
 /// </summary>
 /// <param name="Source">Owning source (<c>source_id</c>).</param>
 /// <param name="SiteProjectId">Site-side project id (<c>site_project_id</c>).</param>
@@ -31,13 +30,13 @@ public sealed record SnapshotSeed(
     /// <summary>Listing status snapshot (<c>status</c>); null leaves the column unset.</summary>
     public string? Status { get; init; }
 
-    /// <summary>Observed proposal count (<c>proposal_count</c>); null omits the column (default 0).</summary>
+    /// <summary>Observed proposal count (<c>proposal_count</c>); null stores the schema default 0.</summary>
     public int? ProposalCount { get; init; }
 
-    /// <summary>Raw budget text (<c>budget_raw</c>); null omits the column.</summary>
+    /// <summary>Raw budget text (<c>budget_raw</c>); null stores SQL NULL.</summary>
     public string? BudgetRaw { get; init; }
 
-    /// <summary>Description hash (<c>description_hash</c>); null omits the column.</summary>
+    /// <summary>Description hash (<c>description_hash</c>); null stores SQL NULL.</summary>
     public string? DescriptionHash { get; init; }
 
     /// <summary>Enrichment status (<c>enrichment_status</c>); defaults to <c>"Enriched"</c>.</summary>
@@ -61,6 +60,28 @@ public sealed record SnapshotSeed(
 /// </summary>
 public sealed class SnapshotSeeder(SqliteConnectionFactory factory)
 {
+    private const string InsertSql = """
+        INSERT INTO project_snapshots
+            (source_id, site_project_id, project_id, observed_at_utc,
+             status, proposal_count, budget_raw, description_hash,
+             content_hash, enrichment_status, auth_mode, fencing_token)
+        VALUES
+            (@source, @siteProject, @project, @observed,
+             @status, @proposals, @budgetRaw, @descriptionHash,
+             @contentHash, @enrichmentStatus, @authMode, @fencingToken);
+        """;
+
+    private const string InsertOrIgnoreSql = """
+        INSERT OR IGNORE INTO project_snapshots
+            (source_id, site_project_id, project_id, observed_at_utc,
+             status, proposal_count, budget_raw, description_hash,
+             content_hash, enrichment_status, auth_mode, fencing_token)
+        VALUES
+            (@source, @siteProject, @project, @observed,
+             @status, @proposals, @budgetRaw, @descriptionHash,
+             @contentHash, @enrichmentStatus, @authMode, @fencingToken);
+        """;
+
     /// <summary>Inserts a single snapshot seed.</summary>
     public async Task SeedAsync(SnapshotSeed seed, CancellationToken ct = default)
     {
@@ -83,69 +104,18 @@ public sealed class SnapshotSeeder(SqliteConnectionFactory factory)
         SnapshotSeed seed,
         CancellationToken ct)
     {
-        var columns = new List<string>
-        {
-            "source_id", "site_project_id", "project_id", "observed_at_utc",
-        };
-        var parameters = new List<string>
-        {
-            "@source", "@siteProject", "@project", "@observed",
-        };
-        if (seed.Status is not null)
-        {
-            columns.Add("status");
-            parameters.Add("@status");
-        }
-
-        if (seed.ProposalCount is { } proposalCount)
-        {
-            columns.Add("proposal_count");
-            parameters.Add("@proposals");
-        }
-
-        if (seed.BudgetRaw is not null)
-        {
-            columns.Add("budget_raw");
-            parameters.Add("@budgetRaw");
-        }
-
-        if (seed.DescriptionHash is not null)
-        {
-            columns.Add("description_hash");
-            parameters.Add("@descriptionHash");
-        }
-
-        columns.AddRange(["content_hash", "enrichment_status", "auth_mode", "fencing_token"]);
-        parameters.AddRange(["@contentHash", "@enrichmentStatus", "@authMode", "@fencingToken"]);
-
         using var command = connection.CreateCommand();
-        command.CommandText =
-            $"{(seed.IgnoreConflicts ? "INSERT OR IGNORE" : "INSERT")} INTO project_snapshots" +
-            $" ({string.Join(", ", columns)}) VALUES ({string.Join(", ", parameters)});";
+        command.CommandText = seed.IgnoreConflicts ? InsertOrIgnoreSql : InsertSql;
         command.Parameters.AddWithValue("@source", seed.Source.ToString());
         command.Parameters.AddWithValue("@siteProject", seed.SiteProjectId);
         command.Parameters.AddWithValue("@project", seed.ProjectId);
         command.Parameters.AddWithValue("@observed", FormatUtc(seed.ObservedAtUtc));
-        if (seed.Status is not null)
-        {
-            command.Parameters.AddWithValue("@status", seed.Status);
-        }
-
-        if (seed.ProposalCount is { } proposals)
-        {
-            command.Parameters.AddWithValue("@proposals", proposals);
-        }
-
-        if (seed.BudgetRaw is not null)
-        {
-            command.Parameters.AddWithValue("@budgetRaw", seed.BudgetRaw);
-        }
-
-        if (seed.DescriptionHash is not null)
-        {
-            command.Parameters.AddWithValue("@descriptionHash", seed.DescriptionHash);
-        }
-
+        command.Parameters.AddWithValue("@status", seed.Status is { } status ? status : DBNull.Value);
+        command.Parameters.AddWithValue("@proposals", seed.ProposalCount ?? 0);
+        command.Parameters.AddWithValue("@budgetRaw", seed.BudgetRaw is { } budget ? budget : DBNull.Value);
+        command.Parameters.AddWithValue(
+            "@descriptionHash",
+            seed.DescriptionHash is { } descriptionHash ? descriptionHash : DBNull.Value);
         command.Parameters.AddWithValue("@contentHash", seed.ContentHash);
         command.Parameters.AddWithValue("@enrichmentStatus", seed.EnrichmentStatus);
         command.Parameters.AddWithValue("@authMode", seed.AuthMode);

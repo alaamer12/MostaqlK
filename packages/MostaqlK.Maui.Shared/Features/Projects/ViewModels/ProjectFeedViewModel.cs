@@ -889,7 +889,7 @@ public sealed partial class ProjectFeedViewModel : ObservableObject
             // repaint arrives via SnapshotUpdated, not by awaiting the DB here.
             CurrentPoll.RequestCheckNow();
             _reorderPending = PlainBool.True; // the reader asked for the page again: re-rank
-            await LoadAsync();
+            await LoadAsync().ConfigureAwait(false);
         }
         catch (Exception ex)
         {
@@ -1054,7 +1054,7 @@ public sealed partial class ProjectFeedViewModel : ObservableObject
         // "badge jumps back to 7" bug the comment in the old async version documented).
         DeferredPreferences.Enqueue(NonEmptyString.From(PlainString.From($"read:all:{_source.ToString()}")), async () =>
         {
-            var result = await _projectRepository.MarkAllAsReadAsync(_source);
+            var result = await _projectRepository.MarkAllAsReadAsync(_source).ConfigureAwait(false);
             if (!result.IsOk.Value)
             {
                 InteractionLogger.Fault(PlainString.From("ProjectFeedViewModel.MarkAllRead"), new InvalidOperationException(result.Error.InternalMessage.Value));
@@ -1097,14 +1097,14 @@ public sealed partial class ProjectFeedViewModel : ObservableObject
             });
             DeferredPreferences.Enqueue(NonEmptyString.From(PlainString.From($"read:{identity.Source.ToString()}:{identity.ProjectId.Primitive.Value}")), async () =>
             {
-                var result = await _projectRepository.MarkAsReadAsync(identity);
+                var result = await _projectRepository.MarkAsReadAsync(identity).ConfigureAwait(false);
                 if (!result.IsOk.Value)
                 {
                     InteractionLogger.Fault(PlainString.From("ProjectFeedViewModel.SelectProjectAsync"), new InvalidOperationException(result.Error.InternalMessage.Value));
                 }
             });
 
-            await AppRoutes.NavigateAsync(AppRoutes.ProjectDetails(card.Project.Source, card.Project.ProjectId));
+            await AppRoutes.NavigateAsync(AppRoutes.ProjectDetails(card.Project.Source, card.Project.ProjectId)).ConfigureAwait(false);
         }
         catch (Exception ex)
         {

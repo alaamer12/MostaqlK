@@ -26,167 +26,166 @@ public class SettingsPageTests
     // previous Shell.GoToAsync transition is still animating.
     private static readonly TimeSpan NavigationSettleDelay = TimeSpan.FromMilliseconds(2000);
 
-    private static void EnsureSettingsPage()
+    private static async Task EnsureSettingsPage()
     {
         try
         {
-            UiDebugger.WaitAndFind(Driver, "Settings_SaveButton", TimeSpan.FromSeconds(3));
-            return;
+            await UiDebugger.WaitAndFind(Driver, "Settings_SaveButton", TimeSpan.FromSeconds(3));
         }
         catch (OpenQA.Selenium.NoSuchElementException)
         {
-            UiDebugger.WaitAndClick(Driver, SidebarSettings);
-            UiDebugger.WaitAndFind(Driver, "Settings_SaveButton");
-            Thread.Sleep(NavigationSettleDelay);
+            await UiDebugger.WaitAndClick(Driver, SidebarSettings);
+            await UiDebugger.WaitAndFind(Driver, "Settings_SaveButton");
+            await Task.Delay(NavigationSettleDelay);
         }
     }
 
     /// <summary>Navigates away then back to Settings via the sidebar, forcing the page (and its
     /// view-model, which re-reads Preferences in its constructor/LoadFromPreferences) to reload.</summary>
-    private static void ReloadSettingsPage()
+    private static async Task ReloadSettingsPage()
     {
-        UiDebugger.WaitAndClick(Driver, SidebarProjects);
-        UiDebugger.WaitAndFind(Driver, "Projects_SearchInput");
-        Thread.Sleep(NavigationSettleDelay);
-        UiDebugger.WaitAndClick(Driver, SidebarSettings);
-        UiDebugger.WaitAndFind(Driver, "Settings_SaveButton");
-        Thread.Sleep(NavigationSettleDelay);
+        await UiDebugger.WaitAndClick(Driver, SidebarProjects);
+        await UiDebugger.WaitAndFind(Driver, "Projects_SearchInput");
+        await Task.Delay(NavigationSettleDelay);
+        await UiDebugger.WaitAndClick(Driver, SidebarSettings);
+        await UiDebugger.WaitAndFind(Driver, "Settings_SaveButton");
+        await Task.Delay(NavigationSettleDelay);
     }
 
     [SetUp]
-    public void SetUp() => EnsureSettingsPage();
+    public async Task SetUp() => await EnsureSettingsPage();
 
     [Test]
-    public void Type_PollIntervalInput_TabToNext_PersistsAcrossReload()
+    public async Task Type_PollIntervalInput_TabToNext_PersistsAcrossReload()
     {
-        var pollInput = UiDebugger.WaitAndFind(Driver, "Settings_PollIntervalInput");
+        var pollInput = await UiDebugger.WaitAndFind(Driver, "Settings_PollIntervalInput");
         pollInput.Clear();
         pollInput.SendKeys("45");
 
         // Tab/focus to the next numeric input (requests-per-minute).
         pollInput.SendKeys(OpenQA.Selenium.Keys.Tab);
-        Thread.Sleep(300);
+        await Task.Delay(300);
 
-        var requestsInput = UiDebugger.WaitAndFind(Driver, "Settings_RequestsPerMinuteInput");
+        var requestsInput = await UiDebugger.WaitAndFind(Driver, "Settings_RequestsPerMinuteInput");
         requestsInput.Clear();
         requestsInput.SendKeys("5");
         requestsInput.SendKeys(OpenQA.Selenium.Keys.Tab);
-        Thread.Sleep(300);
+        await Task.Delay(300);
 
-        UiDebugger.WaitAndClick(Driver, "Settings_SaveButton");
-        Thread.Sleep(500);
+        await UiDebugger.WaitAndClick(Driver, "Settings_SaveButton");
+        await Task.Delay(500);
 
-        ReloadSettingsPage();
+        await ReloadSettingsPage();
 
-        var reloadedPollInput = UiDebugger.WaitAndFind(Driver, "Settings_PollIntervalInput");
+        var reloadedPollInput = await UiDebugger.WaitAndFind(Driver, "Settings_PollIntervalInput");
         Assert.That(reloadedPollInput.Text, Is.EqualTo("45"),
             "Poll interval value should still be 45 after Save + reload (settings must persist via Preferences).");
 
-        var reloadedRequestsInput = UiDebugger.WaitAndFind(Driver, "Settings_RequestsPerMinuteInput");
+        var reloadedRequestsInput = await UiDebugger.WaitAndFind(Driver, "Settings_RequestsPerMinuteInput");
         Assert.That(reloadedRequestsInput.Text, Is.EqualTo("5"),
             "Requests-per-minute value should still be 5 after Save + reload.");
     }
 
     [Test]
-    public void Type_GroupingThresholdInput_PersistsAcrossReload()
+    public async Task Type_GroupingThresholdInput_PersistsAcrossReload()
     {
-        var thresholdInput = UiDebugger.WaitAndFind(Driver, "Settings_GroupingThresholdInput");
+        var thresholdInput = await UiDebugger.WaitAndFind(Driver, "Settings_GroupingThresholdInput");
         thresholdInput.Clear();
         thresholdInput.SendKeys("7");
         thresholdInput.SendKeys(OpenQA.Selenium.Keys.Tab);
-        Thread.Sleep(300);
+        await Task.Delay(300);
 
-        UiDebugger.WaitAndClick(Driver, "Settings_SaveButton");
-        Thread.Sleep(500);
+        await UiDebugger.WaitAndClick(Driver, "Settings_SaveButton");
+        await Task.Delay(500);
 
-        ReloadSettingsPage();
+        await ReloadSettingsPage();
 
-        var reloaded = UiDebugger.WaitAndFind(Driver, "Settings_GroupingThresholdInput");
+        var reloaded = await UiDebugger.WaitAndFind(Driver, "Settings_GroupingThresholdInput");
         Assert.That(reloaded.Text, Is.EqualTo("7"),
             "Grouping threshold value should still be 7 after Save + reload.");
     }
 
     [Test]
-    public void Select_GroupingModePicker_PersistsAcrossReload()
+    public async Task Select_GroupingModePicker_PersistsAcrossReload()
     {
-        var picker = UiDebugger.WaitAndFind(Driver, "Settings_GroupingModePicker");
-        var initialText = picker.Text;
+        var picker = await UiDebugger.WaitAndFind(Driver, "Settings_GroupingModePicker");
 
         // Ensure we are at a known starting point (top of the list) to make Down deterministic.
         picker.SendKeys(OpenQA.Selenium.Keys.Home);
-        Thread.Sleep(500);
-        initialText = picker.Text;
+        await Task.Delay(500);
+        var initialText = picker.Text;
 
         // Avoid opening the native Picker's popup via Click() + keyboard nav — doing so triggers a
         // fatal native WinUI popup/UIA race in this environment (observed as "Currently selected
         // window has been closed"). SendKeys directly to the closed control is enough to drive the
         // MAUI Picker's SelectedIndex forward without opening the native popup.
         picker.SendKeys(OpenQA.Selenium.Keys.Down);
-        Thread.Sleep(NavigationSettleDelay);
+        await Task.Delay(NavigationSettleDelay);
 
-        var selectedAfterChange = UiDebugger.WaitAndFind(Driver, "Settings_GroupingModePicker").Text;
+        var selectedAfterChange = (await UiDebugger.WaitAndFind(Driver, "Settings_GroupingModePicker")).Text;
         Assert.That(selectedAfterChange, Is.Not.EqualTo(initialText),
             "Changing the grouping-mode picker should change its displayed value.");
 
-        UiDebugger.WaitAndClick(Driver, "Settings_SaveButton");
-        Thread.Sleep(500);
+        await UiDebugger.WaitAndClick(Driver, "Settings_SaveButton");
+        await Task.Delay(500);
 
-        ReloadSettingsPage();
-        Thread.Sleep(NavigationSettleDelay);
+        await ReloadSettingsPage();
+        await Task.Delay(NavigationSettleDelay);
 
-        var reloadedPicker = UiDebugger.WaitAndFind(Driver, "Settings_GroupingModePicker");
+        var reloadedPicker = await UiDebugger.WaitAndFind(Driver, "Settings_GroupingModePicker");
         Assert.That(reloadedPicker.Text, Is.EqualTo(selectedAfterChange),
             "Grouping mode selection should still reflect the changed value after Save + reload.");
     }
 
     [Test]
-    public void Toggle_DarkModeToggle_OnThenOff_PersistsAcrossReload()
+    public async Task Toggle_DarkModeToggle_OnThenOff_PersistsAcrossReload()
     {
-        var toggle = UiDebugger.WaitAndFind(Driver, "Settings_DarkModeToggle");
+        var toggle = await UiDebugger.WaitAndFind(Driver, "Settings_DarkModeToggle");
         var initial = toggle.GetAttribute("Toggle.ToggleState");
 
         // Toggle ON (or to the opposite state).
         toggle.Click();
-        Thread.Sleep(300);
-        UiDebugger.WaitAndClick(Driver, "Settings_SaveButton");
-        Thread.Sleep(500);
+        await Task.Delay(300);
+        await UiDebugger.WaitAndClick(Driver, "Settings_SaveButton");
+        await Task.Delay(500);
 
-        ReloadSettingsPage();
-        var toggledOnceState = UiDebugger.WaitAndFind(Driver, "Settings_DarkModeToggle").GetAttribute("Toggle.ToggleState");
+        await ReloadSettingsPage();
+        var toggledOnceState = (await UiDebugger.WaitAndFind(Driver, "Settings_DarkModeToggle")).GetAttribute("Toggle.ToggleState");
         Assert.That(toggledOnceState, Is.Not.EqualTo(initial),
             "Dark mode toggle should have flipped and persisted after the first toggle + Save + reload.");
 
         // Toggle OFF (counterpart state) — flip back to the original value.
-        var toggleAgain = UiDebugger.WaitAndFind(Driver, "Settings_DarkModeToggle");
+        var toggleAgain = await UiDebugger.WaitAndFind(Driver, "Settings_DarkModeToggle");
         toggleAgain.Click();
-        Thread.Sleep(300);
-        UiDebugger.WaitAndClick(Driver, "Settings_SaveButton");
-        Thread.Sleep(500);
+        await Task.Delay(300);
+        await UiDebugger.WaitAndClick(Driver, "Settings_SaveButton");
+        await Task.Delay(500);
 
-        ReloadSettingsPage();
-        var toggledTwiceState = UiDebugger.WaitAndFind(Driver, "Settings_DarkModeToggle").GetAttribute("Toggle.ToggleState");
+        await ReloadSettingsPage();
+        var toggledTwiceState = (await UiDebugger.WaitAndFind(Driver, "Settings_DarkModeToggle")).GetAttribute("Toggle.ToggleState");
         Assert.That(toggledTwiceState, Is.EqualTo(initial),
             "Dark mode toggle should be back to its original state after toggling off + Save + reload.");
     }
 
     [Test]
-    public void Type_InvalidPollInterval_ShowsValidationMessage()
+    public async Task Type_InvalidPollInterval_ShowsValidationMessage()
     {
-        var pollInput = UiDebugger.WaitAndFind(Driver, "Settings_PollIntervalInput");
+        var pollInput = await UiDebugger.WaitAndFind(Driver, "Settings_PollIntervalInput");
         pollInput.Clear();
         pollInput.SendKeys("1"); // below MinPollIntervalSeconds (10)
         pollInput.SendKeys(OpenQA.Selenium.Keys.Tab);
-        Thread.Sleep(500);
+        await Task.Delay(500);
 
         // No dedicated AutomationId on the validation label (per docs/ui-test-catalog.md); assert
         // the page stayed responsive and the invalid value is reflected in the input, then restore
         // a valid value so subsequent tests aren't left in an invalid state.
-        UiDebugger.WaitAndFind(Driver, "Settings_SaveButton");
+        var saveButton = await UiDebugger.WaitAndFind(Driver, "Settings_SaveButton");
+        Assert.That(saveButton.Displayed, Is.True);
 
         pollInput.Clear();
         pollInput.SendKeys("60");
         pollInput.SendKeys(OpenQA.Selenium.Keys.Tab);
-        Thread.Sleep(300);
-        UiDebugger.WaitAndClick(Driver, "Settings_SaveButton");
+        await Task.Delay(300);
+        await UiDebugger.WaitAndClick(Driver, "Settings_SaveButton");
     }
 }

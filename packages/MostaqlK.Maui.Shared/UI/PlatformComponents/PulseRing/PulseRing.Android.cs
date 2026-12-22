@@ -79,17 +79,21 @@ public partial class PulseRing
             Keyframe.OfFloat(0f, 0.94f),
             Keyframe.OfFloat(0.75f, maxScale),
             Keyframe.OfFloat(1f, maxScale),
-        };
+        }.OfType<Keyframe>().ToArray();
         var alphaFrames = new[]
         {
             Keyframe.OfFloat(0f, startAlpha),
             Keyframe.OfFloat(0.75f, 0f),
             Keyframe.OfFloat(1f, 0f),
-        };
+        }.OfType<Keyframe>().ToArray();
 
         var scaleXHolder = PropertyValuesHolder.OfKeyframe("scaleX", scaleFrames);
         var scaleYHolder = PropertyValuesHolder.OfKeyframe("scaleY", scaleFrames);
         var alphaHolder = PropertyValuesHolder.OfKeyframe("alpha", alphaFrames);
+        if (scaleXHolder is null || scaleYHolder is null || alphaHolder is null)
+        {
+            return;
+        }
 
         var animator = ObjectAnimator.OfPropertyValuesHolder(nativeView, scaleXHolder, scaleYHolder, alphaHolder);
         if (animator is null)

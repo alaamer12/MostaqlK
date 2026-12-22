@@ -71,14 +71,14 @@ public sealed class OnboardingStateService
             [.. selectedInterests.Select(static i => FilterFacetValue.From(i.AsPlain()))];
         foreach (var descriptor in _registry.All)
         {
-            var existing = await _profiles.GetAsync(descriptor.Id);
+            var existing = await _profiles.GetAsync(descriptor.Id).ConfigureAwait(false);
             var profile = (existing.IsOk.Value && existing.Value is not null
                     ? existing.Value
                     : new UserProfile { Source = descriptor.Id })
                 with
             { Interests = selectedInterests.Select(value => new ProfileTag(value, value)).ToList() };
 
-            var written = await _profiles.UpsertAsync(profile);
+            var written = await _profiles.UpsertAsync(profile).ConfigureAwait(false);
             if (!written.IsOk.Value)
             {
                 // The wizard still completes: an unwritten profile degrades to "the page has nothing

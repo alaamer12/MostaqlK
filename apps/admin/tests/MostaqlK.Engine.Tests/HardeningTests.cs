@@ -278,7 +278,7 @@ public sealed class HardeningTests
                 ReadyReadiness(),
                 new AssetDownloadOptions { AttachmentDirectory = FilePathBrand.From(PlainString.From(directory)) });
             var asset = new Asset { FileName = PlainString.From("brief.pdf"), RawUrl = NonEmptyString.From(PlainString.From(UrlFixtureGenerator.LocalhostFileUrl)), RequiresAuth = PlainBool.True };
-            Assert.True(descriptor.IsSameSiteUrl(HttpUrl.From(PlainString.From(asset.RawUrl!.Value.Value))).Value);
+            Assert.True(descriptor.IsSameSiteUrl(HttpUrl.From(PlainString.From(asset.RawUrl.Value.Value))).Value);
 
             var result = await service.ResolveAsync(descriptor.Id, asset);
 
@@ -529,7 +529,7 @@ public sealed class HardeningTests
         var jars = new CookieJarProvider([descriptor]);
         var handler = new StubHandler((request, _) =>
         {
-            if (request.RequestUri?.AbsolutePath == "/file/1")
+            if (string.Equals(request.RequestUri?.AbsolutePath, "/file/1", StringComparison.Ordinal))
             {
                 return Task.FromResult(new HttpResponseMessage(HttpStatusCode.Found)
                 {
@@ -717,7 +717,7 @@ public sealed class HardeningTests
         public HttpUrl BuildAbsoluteUrl(PlainString pathOrUrl) => Source.BuildAbsoluteUrl(pathOrUrl);
         public PlainBool IsSameSiteUrl(HttpUrl url) => PlainBool.From(
             Uri.TryCreate(url.Primitive.Value, UriKind.Absolute, out var uri)
-            && (uri.Scheme == Uri.UriSchemeHttp || uri.Scheme == Uri.UriSchemeHttps)
+            && (string.Equals(uri.Scheme, Uri.UriSchemeHttp, StringComparison.Ordinal) || string.Equals(uri.Scheme, Uri.UriSchemeHttps, StringComparison.Ordinal))
             && uri.Host.Equals("localhost", StringComparison.OrdinalIgnoreCase));
     }
 

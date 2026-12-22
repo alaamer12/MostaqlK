@@ -919,7 +919,7 @@ public sealed partial class SettingsViewModel : ObservableObject
             var picked = await FilePicker.Default.PickAsync(new PickOptions
             {
                 PickerTitle = "اختر ملف الجلسة (cookies.txt)",
-            });
+            }).ConfigureAwait(false);
 
             if (picked is null)
             {
@@ -931,13 +931,13 @@ public sealed partial class SettingsViewModel : ObservableObject
             IsCookieBusy = true;
             CookieFeedbackText = "جارٍ التحقق من الملف وتشفيره...";
 
-            var content = await File.ReadAllTextAsync(picked.FullPath);
+            var content = await File.ReadAllTextAsync(picked.FullPath).ConfigureAwait(false);
 
             // Parsing + DPAPI encryption + the SQLite write take a few hundred milliseconds; keep
             // the spinner on screen for at least that long so the state change reads as a
             // deliberate step rather than a flicker.
             var save = ActiveCookieStore.SaveFromFileContentAsync(PlainString.From(content));
-            await Task.WhenAll(save, Task.Delay(SpinnerMinimumVisibleMilliseconds));
+            await Task.WhenAll(save, Task.Delay(SpinnerMinimumVisibleMilliseconds)).ConfigureAwait(false);
             var saveResult = save.Result;
 
             IsCookieBusy = false;
@@ -983,7 +983,7 @@ public sealed partial class SettingsViewModel : ObservableObject
                 title: PlainString.From("مسح الجلسة"),
                 message: PlainString.From("سيتم مسح بيانات الجلسة المخزنة. هل تريد المتابعة؟"),
                 primaryText: PlainString.From("إلغاء"),
-                secondaryText: PlainString.From("مسح"));
+                secondaryText: PlainString.From("مسح")).ConfigureAwait(false);
 
             if (!confirm.IsSecondary.Value)
             {
@@ -991,7 +991,7 @@ public sealed partial class SettingsViewModel : ObservableObject
             }
         }
 
-        var clearResult = await ActiveCookieStore.ClearAsync();
+        var clearResult = await ActiveCookieStore.ClearAsync().ConfigureAwait(false);
         if (clearResult.IsError.Value)
         {
             IsCookieError = true;
@@ -1033,7 +1033,7 @@ public sealed partial class SettingsViewModel : ObservableObject
             }
 
             var save = ActiveCookieStore.SaveFromFileContentAsync(PlainString.From(content));
-            await Task.WhenAll(save, Task.Delay(SpinnerMinimumVisibleMilliseconds));
+            await Task.WhenAll(save, Task.Delay(SpinnerMinimumVisibleMilliseconds)).ConfigureAwait(false);
             var saveResult = save.Result;
 
             IsCookieBusy = false;
@@ -1081,7 +1081,7 @@ public sealed partial class SettingsViewModel : ObservableObject
 
     /// <summary>
     /// True once the user has ticked "remember my choice" on the X-button confirmation dialog
-    /// (see <see cref="CloseBehaviorService"/>), so every later click silently repeats the same
+    /// (see <see cref="ICloseBehaviorService"/>), so every later click silently repeats the same
     /// action without asking again. Toggling this row off is the settings-side equivalent of the
     /// standalone <c>tools/reset-close-behavior-preference.ps1</c> script.
     /// </summary>
@@ -1218,7 +1218,7 @@ public sealed partial class SettingsViewModel : ObservableObject
 
     private async Task LoadProjectsAddedTodayAsync()
     {
-        var result = await _projectRepository.CountAddedTodayAsync(_source);
+        var result = await _projectRepository.CountAddedTodayAsync(_source).ConfigureAwait(false);
         if (!result.IsError.Value)
         {
             _globalStatus.SetProjectsAddedToday(result.Value);
@@ -1228,7 +1228,7 @@ public sealed partial class SettingsViewModel : ObservableObject
     /// <summary>Loads the active source's total stored-project count for the "الأرشيف" row.</summary>
     private async Task LoadArchiveCountAsync()
     {
-        var result = await _projectRepository.CountTrackedAsync(_source);
+        var result = await _projectRepository.CountTrackedAsync(_source).ConfigureAwait(false);
         if (!result.IsError.Value)
         {
             ArchiveCount = result.Value.Tracked.Value;
@@ -1502,7 +1502,7 @@ public sealed partial class SettingsViewModel : ObservableObject
             // last-wins queue (v3 frame decoupling: keystroke-rate edits never block-write the
             // settings store on the UI thread). Save = confirm nothing is pending: drain the
             // queue so the click guarantees durability before any teardown.
-            await DeferredPreferences.FlushAsync();
+            await DeferredPreferences.FlushAsync().ConfigureAwait(false);
         }
         catch (Exception ex)
         {

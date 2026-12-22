@@ -1,5 +1,8 @@
 using NUnit.Framework;
 
+namespace MostaqlK.UITests;
+
+
 [TestFixture]
 public class AppLaunchTests
 {

@@ -1,3 +1,4 @@
+using System.Globalization;
 using NUnit.Framework;
 using MostaqlK.Core.Platform;
 using MostaqlK.UITests.Utils;
@@ -23,27 +24,27 @@ public class ProjectsPageTests
 
     private static WindowsDriver<WindowsElement> Driver => AppiumSetup.Driver!;
 
-    private static string[] ReadLogLines()
+    private static async Task<string[]> ReadLogLines()
     {
         try
         {
             return File.Exists(InteractionLogPath)
-                ? File.ReadAllLines(InteractionLogPath)
+                ? await File.ReadAllLinesAsync(InteractionLogPath)
                 : Array.Empty<string>();
         }
         catch (IOException)
         {
             // The app process may be mid-write; a short retry is enough for a rolling text log.
-            Thread.Sleep(200);
-            return File.Exists(InteractionLogPath) ? File.ReadAllLines(InteractionLogPath) : Array.Empty<string>();
+            await Task.Delay(200);
+            return File.Exists(InteractionLogPath) ? await File.ReadAllLinesAsync(InteractionLogPath) : Array.Empty<string>();
         }
     }
 
     // Log lines are "<timestamp> | <KIND> | <checkpoint> | ..." (see InteractionLogger.Write):
     // KIND is one of MARK/ENTER/EXIT/FAULT, checkpoint is the TraceInteraction name (e.g. "RefreshCommand").
-    private static int CountLogEntries(string checkpoint, DateTimeOffset since, string? kind = null)
+    private static async Task<int> CountLogEntries(string checkpoint, DateTimeOffset since, string? kind = null)
     {
-        return ReadLogLines().Count(line =>
+        return (await ReadLogLines()).Count(line =>
         {
             var parts = line.Split(" | ", 4, StringSplitOptions.None);
             if (parts.Length < 3 || !string.Equals(parts[2], checkpoint, StringComparison.Ordinal))
@@ -56,46 +57,45 @@ public class ProjectsPageTests
                 return false;
             }
 
-            return DateTimeOffset.TryParse(parts[0], out var ts) && ts >= since;
+            return DateTimeOffset.TryParse(parts[0], CultureInfo.InvariantCulture, DateTimeStyles.None, out var ts) && ts >= since;
         });
     }
 
-    private static void EnsureProjectsPage()
+    private static async Task EnsureProjectsPage()
     {
         // Idempotently return to the Projects page via the sidebar if a previous test navigated away.
         try
         {
-            UiDebugger.WaitAndFind(Driver, "Projects_SearchInput", TimeSpan.FromSeconds(3));
-            return;
+            await UiDebugger.WaitAndFind(Driver, "Projects_SearchInput", TimeSpan.FromSeconds(3));
         }
         catch (OpenQA.Selenium.NoSuchElementException)
         {
-            UiDebugger.WaitAndClick(Driver, "Sidebar_ProjectsButton");
-            UiDebugger.WaitAndFind(Driver, "Projects_SearchInput");
+            await UiDebugger.WaitAndClick(Driver, "Sidebar_ProjectsButton");
+            await UiDebugger.WaitAndFind(Driver, "Projects_SearchInput");
         }
     }
 
     [OneTimeSetUp]
-    public void OneTimeSetUp()
+    public async Task OneTimeSetUp()
     {
         // Cold-start: the real IPollService/WorkerPool pipeline needs a moment to complete its
         // first load before any project card is rendered — give it a generous one-time budget so
         // individual tests aren't flaky on a slow first fetch.
-        EnsureProjectsPage();
-        UiDebugger.WaitAndFind(Driver, "ProjectCard_Root", TimeSpan.FromSeconds(30));
+        await EnsureProjectsPage();
+        await UiDebugger.WaitAndFind(Driver, "ProjectCard_Root", TimeSpan.FromSeconds(30));
     }
 
     [SetUp]
-    public void SetUp() => EnsureProjectsPage();
+    public async Task SetUp() => await EnsureProjectsPage();
 
     // The CollectionView is bound to ShowFeed (!IsLoading && !HasError && !IsEmpty), so once a
     // filter matches nothing the whole control is hidden (removed from the UIA tree) rather than
     // showing zero rows — an absent element and a present-but-empty element are both "0 items".
-    private static int CountVisibleCards()
+    private static async Task<int> CountVisibleCards()
     {
         try
         {
-            var collectionView = UiDebugger.WaitAndFind(Driver, "Projects_ProjectsCollectionView", TimeSpan.FromSeconds(5));
+            var collectionView = await UiDebugger.WaitAndFind(Driver, "Projects_ProjectsCollectionView", TimeSpan.FromSeconds(5));
             // WinAppDriver's ClassName lookup matches the native UIA ClassName property, which for
             // a MAUI CollectionView's realized rows on Windows is "ListViewItem" (confirmed via a
             // UiDebugger dump: <ListItem ... ClassName="ListViewItem" ...>), not the XML tag name
@@ -109,18 +109,18 @@ public class ProjectsPageTests
     }
 
     [Test]
-    public void Type_SearchInput_Enter_FiltersFeed()
+    public async Task Type_SearchInput_Enter_FiltersFeed()
     {
-        var countBefore = CountVisibleCards();
+        var countBefore = await CountVisibleCards();
         Assert.That(countBefore, Is.GreaterThan(0), "Precondition: the unfiltered feed should show at least one project card.");
 
-        var search = UiDebugger.WaitAndFind(Driver, "Projects_SearchInput");
+        var search = await UiDebugger.WaitAndFind(Driver, "Projects_SearchInput");
         search.Clear();
         search.SendKeys("zzz_no_such_project_should_match_zzz");
         search.SendKeys(OpenQA.Selenium.Keys.Enter);
-        Thread.Sleep(1500);
+        await Task.Delay(1500);
 
-        var countAfter = CountVisibleCards();
+        var countAfter = await CountVisibleCards();
 
         Assert.That(countAfter, Is.Not.EqualTo(countBefore),
             "Filtering by a query that matches nothing should change the visible item count.");
@@ -128,34 +128,34 @@ public class ProjectsPageTests
         // Restore full feed for subsequent tests.
         search.Clear();
         search.SendKeys(OpenQA.Selenium.Keys.Enter);
-        Thread.Sleep(1500);
+        await Task.Delay(1500);
     }
 
     [Test]
-    public void Click_TogglePolling_Pauses_ThenResumes()
+    public async Task Click_TogglePolling_Pauses_ThenResumes()
     {
         var since = DateTimeOffset.Now;
-        UiDebugger.WaitAndClick(Driver, "Projects_TogglePollingButton");
-        Thread.Sleep(500);
+        await UiDebugger.WaitAndClick(Driver, "Projects_TogglePollingButton");
+        await Task.Delay(500);
 
-        var entriesAfterFirstTap = CountLogEntries("TogglePolling", since);
+        var entriesAfterFirstTap = await CountLogEntries("TogglePolling", since);
         Assert.That(entriesAfterFirstTap, Is.GreaterThan(0),
             "TogglePolling should have logged a TraceInteraction entry after the first tap (pause).");
 
         since = DateTimeOffset.Now;
-        UiDebugger.WaitAndClick(Driver, "Projects_TogglePollingButton");
-        Thread.Sleep(500);
+        await UiDebugger.WaitAndClick(Driver, "Projects_TogglePollingButton");
+        await Task.Delay(500);
 
-        var entriesAfterSecondTap = CountLogEntries("TogglePolling", since);
+        var entriesAfterSecondTap = await CountLogEntries("TogglePolling", since);
         Assert.That(entriesAfterSecondTap, Is.GreaterThan(0),
             "TogglePolling should have logged a TraceInteraction entry after the second tap (resume).");
     }
 
     [Test]
-    public void Click_Refresh_UpdatesLastScanText_AndDoesNotDoubleFireOnRapidSecondTap()
+    public async Task Click_Refresh_UpdatesLastScanText_AndDoesNotDoubleFireOnRapidSecondTap()
     {
         var since = DateTimeOffset.Now;
-        var lastScanLabel = UiDebugger.WaitAndFind(Driver, "Projects_LastScanLabel");
+        var lastScanLabel = await UiDebugger.WaitAndFind(Driver, "Projects_LastScanLabel");
         
         // Wait until we are out of the "moments" (5s) window so we can see a text change.
         // We check for "ثانية" which appears in "منذ 5 ثانية", "منذ 6 ثانية" etc.
@@ -164,18 +164,18 @@ public class ProjectsPageTests
         
         var textBefore = lastScanLabel.Text;
 
-        UiDebugger.WaitAndClick(Driver, "Projects_RefreshLabel");
-        Thread.Sleep(300);
+        await UiDebugger.WaitAndClick(Driver, "Projects_RefreshLabel");
+        await Task.Delay(300);
 
         // Tap again immediately (rapid double-fire probe) before the first refresh has settled.
-        UiDebugger.WaitAndClick(Driver, "Projects_RefreshLabel");
+        await UiDebugger.WaitAndClick(Driver, "Projects_RefreshLabel");
         
         // After refresh, it should go back to "منذ لحظات" (within moments).
         wait.Until(d => lastScanLabel.Text.Contains("لحظات"));
         
         var textAfter = lastScanLabel.Text;
-        var enterCount = CountLogEntries("RefreshCommand", since, kind: "ENTER");
-        var exitCount = CountLogEntries("RefreshCommand", since, kind: "EXIT");
+        var enterCount = await CountLogEntries("RefreshCommand", since, kind: "ENTER");
+        var exitCount = await CountLogEntries("RefreshCommand", since, kind: "EXIT");
 
         Assert.Multiple(() =>
         {
@@ -188,13 +188,13 @@ public class ProjectsPageTests
         });
 
         // The page must still be responsive (no freeze/crash) — the search input must remain reachable.
-        UiDebugger.WaitAndFind(Driver, "Projects_SearchInput");
+        await UiDebugger.WaitAndFind(Driver, "Projects_SearchInput");
     }
 
     [Test]
-    public void Scroll_ProjectsFeed_IsPannable()
+    public async Task Scroll_ProjectsFeed_IsPannable()
     {
-        var collectionView = UiDebugger.WaitAndFind(Driver, "Projects_ProjectsCollectionView");
+        var collectionView = await UiDebugger.WaitAndFind(Driver, "Projects_ProjectsCollectionView");
         var size = collectionView.Size;
 
         var startOffsetX = size.Width / 2;
@@ -209,23 +209,25 @@ public class ProjectsPageTests
             .Release()
             .Perform();
 
-        Thread.Sleep(500);
+        await Task.Delay(500);
 
         // No crash/exception is the primary assertion; the collection must still be present.
-        UiDebugger.WaitAndFind(Driver, "Projects_ProjectsCollectionView");
+        collectionView = await UiDebugger.WaitAndFind(Driver, "Projects_ProjectsCollectionView");
+        Assert.That(collectionView.Displayed, Is.True);
     }
 
     [Test]
-    public void Click_ProjectCard_NavigatesToDetails()
+    public async Task Click_ProjectCard_NavigatesToDetails()
     {
-        var card = UiDebugger.WaitAndFind(Driver, "ProjectCard_Root");
+        var card = await UiDebugger.WaitAndFind(Driver, "ProjectCard_Root");
         card.Click();
 
-        UiDebugger.WaitAndFind(Driver, "Details_ScrollView", TimeSpan.FromSeconds(10));
+        await UiDebugger.WaitAndFind(Driver, "Details_ScrollView", TimeSpan.FromSeconds(10));
 
         // Return to Projects for any subsequent tests.
-        UiDebugger.WaitAndClick(Driver, "Details_BackButton");
-        UiDebugger.WaitAndFind(Driver, "Projects_SearchInput");
+        await UiDebugger.WaitAndClick(Driver, "Details_BackButton");
+        var searchInput = await UiDebugger.WaitAndFind(Driver, "Projects_SearchInput");
+        Assert.That(searchInput.Displayed, Is.True);
     }
 
     // Regression test for the fabricated execution-duration bug: ProjectCardViewModel.Execution
@@ -233,9 +235,9 @@ public class ProjectsPageTests
     // "duration" field. Now it must be either the genuine "{days} يوما" value or the "—"
     // placeholder for cards not yet enriched — never a value implied to be 3x the delivery days.
     [Test]
-    public void ProjectCard_ExecutionLabel_ShowsRealDurationOrPlaceholder_NeverFabricated()
+    public async Task ProjectCard_ExecutionLabel_ShowsRealDurationOrPlaceholder_NeverFabricated()
     {
-        var collectionView = UiDebugger.WaitAndFind(Driver, "Projects_ProjectsCollectionView");
+        var collectionView = await UiDebugger.WaitAndFind(Driver, "Projects_ProjectsCollectionView");
         var executionLabels = collectionView.FindElementsByAccessibilityId("ProjectCard_ExecutionLabel");
 
         Assert.That(executionLabels.Count, Is.GreaterThan(0),
@@ -247,8 +249,9 @@ public class ProjectsPageTests
 
             Assert.That(text, Is.Not.Empty, "Execution label must never render blank.");
 
-            var isPlaceholder = text == "—";
-            var isRealDuration = System.Text.RegularExpressions.Regex.IsMatch(text, @"^\d+\s*يوما$");
+            var isPlaceholder = string.Equals(text, "—", StringComparison.Ordinal);
+            var isRealDuration = System.Text.RegularExpressions.Regex.IsMatch(
+                text, @"^\d+\s*يوما$", System.Text.RegularExpressions.RegexOptions.NonBacktracking);
 
             Assert.That(isPlaceholder || isRealDuration, Is.True,
                 $"Execution label text '{text}' must be either the placeholder '—' or a real '<days> يوما' value, never a fabricated number.");

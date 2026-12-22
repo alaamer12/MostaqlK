@@ -116,4 +116,16 @@ public static partial class ContentSettle
 
         return null;
     }
+
+    // FEED BUG HUNT diagnostics are Windows-only (WinUI realization probe); mobile feeds settle
+    // through the compositor pass above, so these seams are deliberate no-ops here.
+    static partial void ProbeFeed(CollectionView feed, string tag)
+    {
+        // No-op off Windows: no native items-virtualizer diagnostics to probe.
+    }
+
+    static partial void WatchContainersFeed(CollectionView feed)
+    {
+        // No-op off Windows: no native item containers to watch.
+    }
 }

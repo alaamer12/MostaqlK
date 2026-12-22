@@ -1,7 +1,12 @@
 using MostaqlK.Core.Navigation;
 using MostaqlK.Core.Platform;
+using MostaqlK.Features.Info.Views;
+using MostaqlK.Features.More.Views;
+using MostaqlK.Features.Notifications.Views;
+using MostaqlK.Features.Onboarding.Views;
+using MostaqlK.Features.Profile.Views;
 using MostaqlK.Features.Projects.Views;
-using MostaqlK.Features.V4Screens;
+using MostaqlK.Features.Search.Views;
 using MostaqlK.Services.Diagnostics;
 using MostaqlK.Types.Brands;
 using MostaqlK.Types.Primitives;
@@ -37,15 +42,13 @@ public partial class AppShell : Shell
         ThemeTokens.TokensChanged += OnPaletteOrThemeChanged;
 
         Routing.RegisterRoute(AppRoutes.ProjectDetailsPageName, typeof(ProjectDetailsPage));
-        Routing.RegisterRoute("ProjectDetailsV4Page", typeof(ProjectDetailsV4Page));
-        Routing.RegisterRoute(WelcomePage.RouteName, typeof(WelcomePage));
-        Routing.RegisterRoute("OnboardingV4Page", typeof(OnboardingV4Page));
+        Routing.RegisterRoute("OnboardingPage", typeof(OnboardingPage));
         Routing.RegisterRoute("SearchPage", typeof(SearchPage));
         Routing.RegisterRoute("NotificationsPage", typeof(NotificationsPage));
         Routing.RegisterRoute("SavedPage", typeof(SavedPage));
         Routing.RegisterRoute("InfoPage", typeof(InfoPage));
         Routing.RegisterRoute("ProfileEditPage", typeof(ProfileEditPage));
-        Routing.RegisterRoute("ProfileV4Page", typeof(ProfileV4Page));
+        Routing.RegisterRoute("ProfilePage", typeof(ProfilePage));
 
         Loaded += OnLoaded;
         Unloaded += OnUnloaded;
@@ -68,7 +71,7 @@ public partial class AppShell : Shell
         Loaded -= OnLoaded;
         if (_showWelcomeOnLoad)
         {
-            await GoToAsync("OnboardingV4Page");
+            await GoToAsync("OnboardingPage");
             return;
         }
 
@@ -113,12 +116,12 @@ public partial class AppShell : Shell
         MobileStartupPage.Saved => AppRoutePath.From(PlainString.From("SavedPage")),
         MobileStartupPage.Info => AppRoutePath.From(PlainString.From("InfoPage")),
         MobileStartupPage.ProfileEdit => AppRoutePath.From(PlainString.From("ProfileEditPage")),
-        MobileStartupPage.Profile => AppRoutePath.From(PlainString.From("ProfileV4Page")),
-        MobileStartupPage.Onboarding => AppRoutePath.From(PlainString.From("OnboardingV4Page")),
+        MobileStartupPage.Profile => AppRoutePath.From(PlainString.From("ProfilePage")),
+        MobileStartupPage.Onboarding => AppRoutePath.From(PlainString.From("OnboardingPage")),
         MobileStartupPage.ProjectDetails => AppRoutePath.From(PlainString.From(
             navigation.ProjectId is { } pid
-                ? $"ProjectDetailsV4Page?sourceId={Uri.EscapeDataString((navigation.SourceId ?? SourceId.LegacyDefaultSource).ToString())}&projectId={pid.Primitive.Value}"
-                : "ProjectDetailsV4Page")),
+                ? $"ProjectDetailsPage?sourceId={Uri.EscapeDataString((navigation.SourceId ?? SourceId.LegacyDefaultSource).ToString())}&projectId={pid.Primitive.Value}"
+                : "ProjectDetailsPage")),
         // Home, Search, Notifications, Saved, ProfileEdit: design pages with no app screen yet —
         // they stay MISSING in the parity matrix until built (no silent aliasing).
         _ => null,

@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using HtmlAgilityPack;
@@ -281,9 +282,10 @@ public static class NafezlyDetailParser
     /// </summary>
     private static JsonElement? TryGetJobPosting(HtmlNode root)
     {
-        foreach (var script in root.SelectNodes("//script[@type='application/ld+json']") ?? Enumerable.Empty<HtmlNode>())
+        var ldScripts = (root.SelectNodes("//script[@type='application/ld+json']") ?? Enumerable.Empty<HtmlNode>())
+            .Select(script => script.InnerText);
+        foreach (var raw in ldScripts)
         {
-            var raw = script.InnerText;
             if (raw is null || raw.IndexOf("JobPosting", StringComparison.Ordinal) < 0)
             {
                 continue;
@@ -313,7 +315,7 @@ public static class NafezlyDetailParser
         switch (element.ValueKind)
         {
             case JsonValueKind.Object:
-                if (TryGetStringProperty(element, "@type", out var type) && type == "JobPosting")
+                if (TryGetStringProperty(element, "@type", out var type) && string.Equals(type, "JobPosting", StringComparison.Ordinal))
                 {
                     return element;
                 }
@@ -380,18 +382,19 @@ public static class NafezlyDetailParser
     /// </summary>
     private static HtmlNode? FindMetaCard(HtmlNode root)
     {
-        foreach (var header in HtmlStructureEngine.FindLabelElements(root, PlainString.From("بطاقة المشروع")))
+        foreach (var ancestor in HtmlStructureEngine.FindLabelElements(root, PlainString.From("بطاقة المشروع"))
+                     .Select(header => header.ParentNode))
         {
-            var ancestor = header.ParentNode;
-            while (ancestor is not null && ancestor.NodeType == HtmlNodeType.Element)
+            var node = ancestor;
+            while (node is not null && node.NodeType == HtmlNodeType.Element)
             {
-                var text = ancestor.InnerText;
+                var text = node.InnerText;
                 if (text.Contains("الميزانية", StringComparison.Ordinal)
                     && text.Contains("عدد المتقدمين", StringComparison.Ordinal))
                 {
-                    return ancestor;
+                    return node;
                 }
-                ancestor = ancestor.ParentNode;
+                node = node.ParentNode;
             }
         }
         return null;
@@ -477,7 +480,7 @@ public static class NafezlyDetailParser
         // The avatar <img alt> mirrors the name; prefer the anchor's own text, fall back to alt.
         if (string.IsNullOrEmpty(name))
         {
-            name = ownerAnchor.GetAttributeValue("aria-label", string.Empty) == "user"
+            name = string.Equals(ownerAnchor.GetAttributeValue("aria-label", string.Empty), "user", StringComparison.Ordinal)
                 ? FindNearbyAvatarAlt(ownerAnchor)
                 : string.Empty;
         }
@@ -611,7 +614,7 @@ public static class NafezlyDetailParser
         return string.IsNullOrEmpty(src) ? null : src;
     }
 
-    private static readonly Regex AttachmentFilenameExtRegex = new(@"\.([A-Za-z0-9]{2,5})$", RegexOptions.Compiled, TimeSpan.FromSeconds(1));
+    private static readonly Regex AttachmentFilenameExtRegex = new(@"\.(?:[A-Za-z0-9]{2,5})$", RegexOptions.Compiled, TimeSpan.FromSeconds(1));
 
     /// <summary>
     /// Nafezly renders project attachments as <c>thumbnail-nafezly</c> anchors whose href is a
@@ -699,24 +702,21 @@ public static class NafezlyDetailParser
 
     private static string StripSiteSuffix(string title)
     {
-        foreach (var sep in Profile.TitleSuffixSeparators)
+        foreach (var sepValue in Profile.TitleSuffixSeparators.Select(sep => sep.Value))
         {
-            var idx = title.LastIndexOf(sep.Value, StringComparison.Ordinal);
+            var idx = title.LastIndexOf(sepValue, StringComparison.Ordinal);
             if (idx > 0)
             {
-                var suffix = title[(idx + sep.Value.Length)..];
+                var suffix = title[(idx + sepValue.Length)..];
                 if (Profile.TitleSiteKeywords.Any(k => suffix.Contains(k.Value, StringComparison.OrdinalIgnoreCase)))
                 {
                     title = title[..idx].Trim();
                 }
             }
         }
-        foreach (var keyword in Profile.TitleSiteKeywords)
+        foreach (var keyword in Profile.TitleSiteKeywords.Where(k => title.EndsWith(k.Value, StringComparison.OrdinalIgnoreCase)))
         {
-            if (title.EndsWith(keyword.Value, StringComparison.OrdinalIgnoreCase))
-            {
-                title = title[..^keyword.Value.Length].Trim();
-            }
+            title = title[..^keyword.Value.Length].Trim();
         }
         return title;
     }
@@ -776,7 +776,7 @@ public static class NafezlyDetailParser
         }
         var an = a.Trim();
         var bn = b.Trim();
-        return an == bn || bn.Contains(an, StringComparison.Ordinal) || an.Contains(bn, StringComparison.Ordinal);
+        return string.Equals(an, bn, StringComparison.Ordinal) || bn.Contains(an, StringComparison.Ordinal) || an.Contains(bn, StringComparison.Ordinal);
     }
 
     private static int? ParseLeadingInt(string? text)
@@ -792,7 +792,7 @@ public static class NafezlyDetailParser
             return null;
         }
         var digits = match.Value.Replace(",", string.Empty).Replace(".", string.Empty);
-        return int.TryParse(digits, out var value) ? value : null;
+        return int.TryParse(digits, NumberStyles.Integer, CultureInfo.InvariantCulture, out var value) ? value : null;
     }
 
     private static int? ParseIntSafe(string? text)
@@ -802,7 +802,7 @@ public static class NafezlyDetailParser
             return null;
         }
         var ascii = HtmlStructureEngine.ToAsciiDigits(PlainString.From(text)).Value.Trim();
-        return int.TryParse(ascii, out var value) ? value : ParseLeadingInt(ascii);
+        return int.TryParse(ascii, NumberStyles.Integer, CultureInfo.InvariantCulture, out var value) ? value : ParseLeadingInt(ascii);
     }
 
     private static long StableHash(string s)
@@ -820,13 +820,6 @@ public static class NafezlyDetailParser
 
     private static string? FirstNonEmpty(params string?[] values)
     {
-        foreach (var v in values)
-        {
-            if (!string.IsNullOrWhiteSpace(v))
-            {
-                return v;
-            }
-        }
-        return null;
+        return values.FirstOrDefault(static v => !string.IsNullOrWhiteSpace(v));
     }
 }

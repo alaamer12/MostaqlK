@@ -83,7 +83,7 @@ public static class NotificationProbe
         try
         {
             // The two branches stay apart because Result throws when Error is read on an ok value.
-            var result = await dispatcher.NotifyNewProjectsAsync([project], cancellationToken);
+            var result = await dispatcher.NotifyNewProjectsAsync([project], cancellationToken).ConfigureAwait(false);
             if (result.IsOk.Value)
             {
                 // Grouping is on by default and its mode may wait for the minute boundary, which would

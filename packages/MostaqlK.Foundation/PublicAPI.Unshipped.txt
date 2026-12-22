@@ -8,7 +8,7 @@ const MostaqlK.Core.Diagnostics.NativeExceptionPolicy.StatusStowedException = 32
 const MostaqlK.Core.Navigation.AppRouteNames.ProfilePageName = "ProfilePage" -> string!
 const MostaqlK.Core.Platform.ChannelIdentity.BaseAppName = "MostaqlK" -> string!
 const MostaqlK.Core.Platform.ChannelIdentity.TestDataRootVariable = "MOSTAQLK_TEST_DATA_ROOT" -> string!
-const MostaqlK.Core.Platform.ChannelIdentity.ToastActivatorClsid = "6A6D9142-4F91-4C6A-9C7B-6B6A6E5D9A11" -> string!
+static readonly MostaqlK.Core.Platform.ChannelIdentity.ToastActivatorClsid -> string!
 MostaqlK.Core.Authority.AuthorityEnvelope<TSignal>
 MostaqlK.Core.Authority.AuthorityEnvelope<TSignal>.AuthorityEnvelope() -> void
 MostaqlK.Core.Authority.AuthorityEnvelope<TSignal>.AuthorityEnvelope(MostaqlK.Types.Primitives.NonNegativeLong Sequence, MostaqlK.Types.Brands.UtcTimestamp IssuedAtUtc, TSignal Signal) -> void
@@ -482,8 +482,7 @@ static MostaqlK.Core.Languages.LexicalNumericRule.operator ==(MostaqlK.Core.Lang
 static MostaqlK.Core.Layers.ChannelLayer.Canary.get -> MostaqlK.Types.Primitives.LowercaseString
 static MostaqlK.Core.Layers.ChannelLayer.Stable.get -> MostaqlK.Types.Primitives.LowercaseString
 static MostaqlK.Core.Layers.LayerContext.Channel.get -> MostaqlK.Types.Primitives.LowercaseString
-static MostaqlK.Core.Layers.LayerContext.For(MostaqlK.Types.Brands.SourceId? sourceKey = null) -> System.Collections.Generic.IReadOnlyDictionary<MostaqlK.Core.Layers.LayerAxis, MostaqlK.Types.Primitives.NonEmptyString>!
-static MostaqlK.Core.Layers.LayerContext.For(MostaqlK.Types.Brands.SourceId? sourceKey, MostaqlK.Types.Brands.AppSurface? surfaceOverride) -> System.Collections.Generic.IReadOnlyDictionary<MostaqlK.Core.Layers.LayerAxis, MostaqlK.Types.Primitives.NonEmptyString>!
+static MostaqlK.Core.Layers.LayerContext.For(MostaqlK.Types.Brands.SourceId? sourceKey = null, MostaqlK.Types.Brands.AppSurface? surfaceOverride = null) -> System.Collections.Generic.IReadOnlyDictionary<MostaqlK.Core.Layers.LayerAxis, MostaqlK.Types.Primitives.NonEmptyString>!
 static MostaqlK.Core.Layers.LayerContext.Surface.get -> MostaqlK.Types.Primitives.LowercaseString
 static MostaqlK.Core.Layers.LayerCoordinate.operator !=(MostaqlK.Core.Layers.LayerCoordinate? left, MostaqlK.Core.Layers.LayerCoordinate? right) -> bool
 static MostaqlK.Core.Layers.LayerCoordinate.operator ==(MostaqlK.Core.Layers.LayerCoordinate? left, MostaqlK.Core.Layers.LayerCoordinate? right) -> bool

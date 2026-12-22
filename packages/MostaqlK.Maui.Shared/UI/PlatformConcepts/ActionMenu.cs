@@ -27,7 +27,7 @@ public static class ActionMenu
         params PlainString[] buttons)
     {
         // boundary: MAUI DisplayActionSheetAsync takes raw strings; typed values unwrap here.
-        var result = await page.DisplayActionSheetAsync(title.Value, cancel.Value, destruction?.Value, buttons.Select(static b => b.Value).ToArray());
+        var result = await page.DisplayActionSheetAsync(title.Value, cancel.Value, destruction?.Value, buttons.Select(static b => b.Value).ToArray()).ConfigureAwait(false);
         return result is null ? (PlainString?)null : PlainString.From(result);
     }
 

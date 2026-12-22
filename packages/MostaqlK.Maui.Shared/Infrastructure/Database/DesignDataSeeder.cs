@@ -203,9 +203,9 @@ public sealed class DesignDataSeeder
     {
         return mode switch
         {
-            SeedMode.Mvp => await SeedMvpAsync(cancellationToken),
-            SeedMode.V3 => await SeedV3Async(cancellationToken),
-            SeedMode.V4 => await SeedV4Async(cancellationToken),
+            SeedMode.Mvp => await SeedMvpAsync(cancellationToken).ConfigureAwait(false),
+            SeedMode.V3 => await SeedV3Async(cancellationToken).ConfigureAwait(false),
+            SeedMode.V4 => await SeedV4Async(cancellationToken).ConfigureAwait(false),
             _ => throw new ArgumentOutOfRangeException(nameof(mode), mode, "Unknown design-data seed mode."),
         };
     }
@@ -214,7 +214,7 @@ public sealed class DesignDataSeeder
     {
         _settings.Set(SourceId.LegacyDefaultSource, SettingsKeys.MaxRequestsPerMinute, RequestsPerMinute);
 
-        var cleared = await _projectRepository.ClearAllAsync(cancellationToken);
+        var cleared = await _projectRepository.ClearAllAsync(cancellationToken).ConfigureAwait(false);
         if (!cleared.IsOk.Value)
         {
             return Result<PlainInt>.Err(cleared.Error);
@@ -227,19 +227,19 @@ public sealed class DesignDataSeeder
 
         foreach (var project in BuildProjects(now))
         {
-            var ownerResult = await _ownerRepository.UpsertAsync(project.Owner, cancellationToken);
+            var ownerResult = await _ownerRepository.UpsertAsync(project.Owner, cancellationToken).ConfigureAwait(false);
             if (!ownerResult.IsOk.Value)
             {
                 return Result<PlainInt>.Err(ownerResult.Error);
             }
 
-            var summaryResult = await _projectRepository.InsertSummaryAsync(project.Summary, cancellationToken);
+            var summaryResult = await _projectRepository.InsertSummaryAsync(project.Summary, cancellationToken).ConfigureAwait(false);
             if (!summaryResult.IsOk.Value)
             {
                 return Result<PlainInt>.Err(summaryResult.Error);
             }
 
-            var detailsResult = await _projectRepository.UpsertDetailsAsync(project.Details, cancellationToken);
+            var detailsResult = await _projectRepository.UpsertDetailsAsync(project.Details, cancellationToken).ConfigureAwait(false);
             if (!detailsResult.IsOk.Value)
             {
                 return Result<PlainInt>.Err(detailsResult.Error);
@@ -250,7 +250,7 @@ public sealed class DesignDataSeeder
 
         foreach (var archived in BuildArchivedHistory(now))
         {
-            var archivedResult = await _projectRepository.InsertSummaryAsync(archived, cancellationToken);
+            var archivedResult = await _projectRepository.InsertSummaryAsync(archived, cancellationToken).ConfigureAwait(false);
             if (!archivedResult.IsOk.Value)
             {
                 return Result<PlainInt>.Err(archivedResult.Error);
@@ -279,7 +279,7 @@ public sealed class DesignDataSeeder
             SourceId.Mostaql,
             SiteProjectId.From(PlainLong.From(MostaqlPurgeMinId)),
             SiteProjectId.From(PlainLong.From(MostaqlPurgeMaxId)),
-            cancellationToken);
+            cancellationToken).ConfigureAwait(false);
         if (!mostaqlResult.IsOk.Value)
         {
             scope.MarkFaulted(new InvalidOperationException(mostaqlResult.Error.ToString()));
@@ -291,7 +291,7 @@ public sealed class DesignDataSeeder
             nafezlySource,
             SiteProjectId.From(PlainLong.From(NafezlyPurgeMinId)),
             SiteProjectId.From(PlainLong.From(NafezlyPurgeMaxId)),
-            cancellationToken);
+            cancellationToken).ConfigureAwait(false);
         if (!nafezlyResult.IsOk.Value)
         {
             scope.MarkFaulted(new InvalidOperationException(nafezlyResult.Error.ToString()));
@@ -302,7 +302,7 @@ public sealed class DesignDataSeeder
             SourceId.Mostaql,
             OwnerId.From(PlainLong.From(MostaqlOwnerPurgeMinId)),
             OwnerId.From(PlainLong.From(MostaqlOwnerPurgeMaxId)),
-            cancellationToken);
+            cancellationToken).ConfigureAwait(false);
         if (!ownersResult.IsOk.Value)
         {
             scope.MarkFaulted(new InvalidOperationException(ownersResult.Error.ToString()));
@@ -313,7 +313,7 @@ public sealed class DesignDataSeeder
             nafezlySource,
             OwnerId.From(PlainLong.From(NafezlyOwnerPurgeMinId)),
             OwnerId.From(PlainLong.From(NafezlyOwnerPurgeMaxId)),
-            cancellationToken);
+            cancellationToken).ConfigureAwait(false);
         if (!nafezlyOwnersResult.IsOk.Value)
         {
             scope.MarkFaulted(new InvalidOperationException(nafezlyOwnersResult.Error.ToString()));
@@ -326,15 +326,15 @@ public sealed class DesignDataSeeder
         // The bidder fixture lives on one capture target only, so the cleanup clears exactly that
         // project's set on that source; real crawls of other projects are untouched.
         var bidderPurge = await _bidders.ReplaceForProjectAsync(
-            V3Nafezly, SiteProjectId.From(PlainLong.From(V3DetailsNafezlyProjectId)), [], cancellationToken);
+            V3Nafezly, SiteProjectId.From(PlainLong.From(V3DetailsNafezlyProjectId)), [], cancellationToken).ConfigureAwait(false);
         if (!bidderPurge.IsOk.Value)
         {
             scope.MarkFaulted(new InvalidOperationException(bidderPurge.Error.ToString()));
             return Result<PlainInt>.Err(bidderPurge.Error);
         }
 
-        var profileMostaql = await _profiles.DeleteAsync(SourceId.Mostaql, cancellationToken);
-        var profileNafezly = await _profiles.DeleteAsync(V3Nafezly, cancellationToken);
+        var profileMostaql = await _profiles.DeleteAsync(SourceId.Mostaql, cancellationToken).ConfigureAwait(false);
+        var profileNafezly = await _profiles.DeleteAsync(V3Nafezly, cancellationToken).ConfigureAwait(false);
         if (!profileMostaql.IsOk.Value || !profileNafezly.IsOk.Value)
         {
             var profileError = profileMostaql.IsOk.Value ? profileNafezly.Error : profileMostaql.Error;
@@ -343,8 +343,8 @@ public sealed class DesignDataSeeder
         }
 
         // Minimum PositiveInt (1) prunes seeded reads down to at most one row per source.
-        var purgeMostaqlReads = await _snapshots.PruneToNewestAsync(SourceId.Mostaql, PositiveInt.From(PlainInt.From(1)), cancellationToken);
-        var purgeNafezlyReads = await _snapshots.PruneToNewestAsync(V3Nafezly, PositiveInt.From(PlainInt.From(1)), cancellationToken);
+        var purgeMostaqlReads = await _snapshots.PruneToNewestAsync(SourceId.Mostaql, PositiveInt.From(PlainInt.From(1)), cancellationToken).ConfigureAwait(false);
+        var purgeNafezlyReads = await _snapshots.PruneToNewestAsync(V3Nafezly, PositiveInt.From(PlainInt.From(1)), cancellationToken).ConfigureAwait(false);
         if (!purgeMostaqlReads.IsOk.Value || !purgeNafezlyReads.IsOk.Value)
         {
             var snapshotError = purgeMostaqlReads.IsOk.Value ? purgeNafezlyReads.Error : purgeMostaqlReads.Error;
@@ -369,7 +369,7 @@ public sealed class DesignDataSeeder
     /// </summary>
     private async Task<Result<PlainInt>> SeedV3Async(CancellationToken cancellationToken)
     {
-        var cleared = await _projectRepository.ClearAllAsync(cancellationToken);
+        var cleared = await _projectRepository.ClearAllAsync(cancellationToken).ConfigureAwait(false);
         if (!cleared.IsOk.Value)
         {
             return Result<PlainInt>.Err(cleared.Error);
@@ -399,19 +399,19 @@ public sealed class DesignDataSeeder
         {
             foreach (var project in group.Projects)
             {
-                var ownerResult = await _ownerRepository.UpsertAsync(project.Owner, cancellationToken);
+                var ownerResult = await _ownerRepository.UpsertAsync(project.Owner, cancellationToken).ConfigureAwait(false);
                 if (!ownerResult.IsOk.Value)
                 {
                     return Result<PlainInt>.Err(ownerResult.Error);
                 }
 
-                var summaryResult = await _projectRepository.InsertSummaryAsync(project.Summary, cancellationToken);
+                var summaryResult = await _projectRepository.InsertSummaryAsync(project.Summary, cancellationToken).ConfigureAwait(false);
                 if (!summaryResult.IsOk.Value)
                 {
                     return Result<PlainInt>.Err(summaryResult.Error);
                 }
 
-                var detailsResult = await _projectRepository.UpsertDetailsAsync(project.Details, cancellationToken);
+                var detailsResult = await _projectRepository.UpsertDetailsAsync(project.Details, cancellationToken).ConfigureAwait(false);
                 if (!detailsResult.IsOk.Value)
                 {
                     return Result<PlainInt>.Err(detailsResult.Error);
@@ -422,7 +422,7 @@ public sealed class DesignDataSeeder
 
             foreach (var filler in group.Fill)
             {
-                var fillerResult = await _projectRepository.InsertSummaryAsync(filler, cancellationToken);
+                var fillerResult = await _projectRepository.InsertSummaryAsync(filler, cancellationToken).ConfigureAwait(false);
                 if (!fillerResult.IsOk.Value)
                 {
                     return Result<PlainInt>.Err(fillerResult.Error);
@@ -438,7 +438,7 @@ public sealed class DesignDataSeeder
         // gate by having data on one source and none on the other. The last row is keyed by offer
         // id, which is how the real fixture's 1-in-72 unresolved rival renders.
         var bidderSeed = await _bidders.ReplaceForProjectAsync(
-            V3Nafezly, SiteProjectId.From(PlainLong.From(V3DetailsNafezlyProjectId)), BuildV4Bidders(), cancellationToken);
+            V3Nafezly, SiteProjectId.From(PlainLong.From(V3DetailsNafezlyProjectId)), BuildV4Bidders(), cancellationToken).ConfigureAwait(false);
         if (!bidderSeed.IsOk.Value)
         {
             return Result<PlainInt>.Err(bidderSeed.Error);
@@ -461,7 +461,7 @@ public sealed class DesignDataSeeder
         // per-source read (R1.1) visible in the screenshot itself.
         foreach (var profile in BuildV4Profiles())
         {
-            var profileResult = await _profiles.UpsertAsync(profile, cancellationToken);
+            var profileResult = await _profiles.UpsertAsync(profile, cancellationToken).ConfigureAwait(false);
             if (!profileResult.IsOk.Value)
             {
                 return Result<PlainInt>.Err(profileResult.Error);
@@ -475,7 +475,7 @@ public sealed class DesignDataSeeder
         // screenshot rather than asserted in prose.
         foreach (var snapshot in BuildV4Reads())
         {
-            var inserted = await _snapshots.InsertAsync(snapshot, cancellationToken);
+            var inserted = await _snapshots.InsertAsync(snapshot, cancellationToken).ConfigureAwait(false);
             if (!inserted.IsOk.Value)
             {
                 return Result<PlainInt>.Err(inserted.Error);
@@ -503,7 +503,7 @@ public sealed class DesignDataSeeder
     /// </summary>
     private async Task<Result<PlainInt>> SeedV4Async(CancellationToken cancellationToken)
     {
-        var cleared = await _projectRepository.ClearAllAsync(cancellationToken);
+        var cleared = await _projectRepository.ClearAllAsync(cancellationToken).ConfigureAwait(false);
         if (!cleared.IsOk.Value)
         {
             return Result<PlainInt>.Err(cleared.Error);
@@ -531,19 +531,19 @@ public sealed class DesignDataSeeder
         var seeded = 0;
         foreach (var project in BuildV4MostaqlProjects(now).Concat(BuildV4NafezlyProjects(now)))
         {
-            var ownerResult = await _ownerRepository.UpsertAsync(project.Owner, cancellationToken);
+            var ownerResult = await _ownerRepository.UpsertAsync(project.Owner, cancellationToken).ConfigureAwait(false);
             if (!ownerResult.IsOk.Value)
             {
                 return Result<PlainInt>.Err(ownerResult.Error);
             }
 
-            var summaryResult = await _projectRepository.InsertSummaryAsync(project.Summary, cancellationToken);
+            var summaryResult = await _projectRepository.InsertSummaryAsync(project.Summary, cancellationToken).ConfigureAwait(false);
             if (!summaryResult.IsOk.Value)
             {
                 return Result<PlainInt>.Err(summaryResult.Error);
             }
 
-            var detailsResult = await _projectRepository.UpsertDetailsAsync(project.Details, cancellationToken);
+            var detailsResult = await _projectRepository.UpsertDetailsAsync(project.Details, cancellationToken).ConfigureAwait(false);
             if (!detailsResult.IsOk.Value)
             {
                 return Result<PlainInt>.Err(detailsResult.Error);
@@ -554,7 +554,7 @@ public sealed class DesignDataSeeder
 
         foreach (var profile in BuildV4Profiles())
         {
-            var profileResult = await _profiles.UpsertAsync(profile, cancellationToken);
+            var profileResult = await _profiles.UpsertAsync(profile, cancellationToken).ConfigureAwait(false);
             if (!profileResult.IsOk.Value)
             {
                 return Result<PlainInt>.Err(profileResult.Error);
@@ -563,7 +563,7 @@ public sealed class DesignDataSeeder
 
         foreach (var snapshot in BuildV4Reads())
         {
-            var inserted = await _snapshots.InsertAsync(snapshot, cancellationToken);
+            var inserted = await _snapshots.InsertAsync(snapshot, cancellationToken).ConfigureAwait(false);
             if (!inserted.IsOk.Value)
             {
                 return Result<PlainInt>.Err(inserted.Error);

@@ -78,15 +78,16 @@ public sealed class AdminWorkItemSeeder(SqliteConnectionFactory factory) : IAsyn
             "SELECT id, source_id, site_project_id, kind, status, lane, due_at_utc," +
             " interval_minutes, attempt_count" + priorityColumn +
             " FROM admin_work_items" +
-            (source is null ? string.Empty : " WHERE source_id = @source") +
+            " WHERE (@source IS NULL OR source_id = @source)" +
             " ORDER BY id";
 
         using var command = connection.CreateCommand();
+        // priorityColumn varies only between two fixed literals based on a PRAGMA
+        // schema probe — the column may not exist yet; all values stay parameterized.
+#pragma warning disable S2077
         command.CommandText = commandText;
-        if (source is { } sourceId)
-        {
-            command.Parameters.AddWithValue("@source", sourceId.ToString());
-        }
+#pragma warning restore S2077
+        command.Parameters.AddWithValue("@source", source?.ToString() is { } sourceText ? sourceText : DBNull.Value);
 
         var rows = new List<WorkItemSeedRow>();
         await using var reader = await command.ExecuteReaderAsync(ct);
@@ -175,6 +176,10 @@ public sealed class AdminWorkItemSeeder(SqliteConnectionFactory factory) : IAsyn
         var priorityUpdate = hasPriority ? ",\n                priority = excluded.priority" : string.Empty;
 
         using var command = connection.CreateCommand();
+        // {{priorityColumn}}/{{priorityValue}}/{{priorityUpdate}} interpolate only
+        // fixed literals chosen by the PRAGMA schema probe — the column may not
+        // exist yet; every value stays parameterized.
+#pragma warning disable S2077
         command.CommandText = $$"""
             INSERT INTO admin_work_items
                 (source_id, site_project_id, kind, status, lane, due_at_utc,
@@ -196,6 +201,7 @@ public sealed class AdminWorkItemSeeder(SqliteConnectionFactory factory) : IAsyn
                 last_error_at_utc = excluded.last_error_at_utc,
                 completed_at_utc = excluded.completed_at_utc{{priorityUpdate}};
             """;
+#pragma warning restore S2077
 
         command.Parameters.AddWithValue("@source", seed.Source.ToString());
         command.Parameters.AddWithValue("@project", seed.SiteProjectId);

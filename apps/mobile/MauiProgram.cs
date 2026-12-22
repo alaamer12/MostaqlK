@@ -9,17 +9,18 @@ using MostaqlK.Core.FeatureFlags;
 using MostaqlK.Core.Platform;
 using MostaqlK.Core.Primitives;
 using MostaqlK.Core.Sources;
+using MostaqlK.Features.Info.Views;
 using MostaqlK.Features.Notifications.ViewModels;
+using MostaqlK.Features.Notifications.Views;
 using MostaqlK.Features.Onboarding.ViewModels;
+using MostaqlK.Features.Onboarding.Views;
 using MostaqlK.Features.Pipeline.ViewModels;
-using MostaqlK.Features.Pipeline.Views;
 using MostaqlK.Features.Profile.ViewModels;
 using MostaqlK.Features.Profile.Views;
 using MostaqlK.Features.Projects.ViewModels;
 using MostaqlK.Features.Projects.Views;
+using MostaqlK.Features.Search.Views;
 using MostaqlK.Features.Settings.ViewModels;
-using MostaqlK.Features.Settings.Views;
-using MostaqlK.Features.V4Screens;
 using MostaqlK.Features.Home.ViewModels;
 using MostaqlK.Features.Home.Views;
 using MostaqlK.Features.More.Views;
@@ -346,15 +347,13 @@ public static class MauiProgram
 
         // Features: Onboarding
         builder.Services.AddTransient<OnboardingViewModel>();
+        builder.Services.AddTransient<OnboardingPage>();
 
         // Features: Projects
         builder.Services.AddTransient<ProjectFeedViewModel>();
         builder.Services.AddTransient<ProjectDetailsViewModel>();
-        builder.Services.AddTransient<MainWindowPage>();
-        builder.Services.AddTransient<AboutPage>();
         builder.Services.AddTransient<ProjectDetailsPage>();
         builder.Services.AddTransient<ProjectsPage>();
-        builder.Services.AddTransient<WelcomePage>();
 
         // Features: Mobile chrome, native feedback & sheets
         builder.Services.AddSingleton<IHapticService, HapticService>();
@@ -368,15 +367,12 @@ public static class MauiProgram
         builder.Services.AddTransient<SavedPage>();
         builder.Services.AddTransient<InfoPage>();
         builder.Services.AddTransient<ProfileEditPage>();
-        builder.Services.AddTransient<ProfileV4Page>();
-        builder.Services.AddTransient<OnboardingV4Page>();
 
         // Features: Notifications
         builder.Services.AddTransient<NotificationCenterViewModel>();
 
         // Features: Pipeline
         builder.Services.AddTransient<PipelineDashboardViewModel>();
-        builder.Services.AddTransient<PipelinePage>();
 
         // Features: Profile
         builder.Services.AddTransient<ProfileEntryViewModel>();
@@ -384,7 +380,6 @@ public static class MauiProgram
 
         // Features: Settings
         builder.Services.AddTransient<SettingsViewModel>();
-        builder.Services.AddTransient<SettingsPanel>();
 
         var app = builder.Build();
 

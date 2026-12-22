@@ -249,23 +249,23 @@ public sealed partial class PipelineDashboardViewModel : ObservableObject, IDisp
 public sealed partial class PipelineWorkerRow : ObservableObject
 {
     [ObservableProperty]
-    private WorkerState _state = WorkerState.Idle;
+    public partial WorkerState State { get; set; } = WorkerState.Idle;
 
     /// <summary>Enum name as a string so XAML DataTriggers compare strings, not enums.</summary>
     [ObservableProperty]
-    private string _stateName = nameof(WorkerState.Idle);
+    public partial string StateName { get; set; } = nameof(WorkerState.Idle);
 
     [ObservableProperty]
-    private string _title = string.Empty;
+    public partial string Title { get; set; } = string.Empty;
 
     [ObservableProperty]
-    private string _projectTitle = string.Empty;
+    public partial string ProjectTitle { get; set; } = string.Empty;
 
     [ObservableProperty]
-    private string _stateText = string.Empty;
+    public partial string StateText { get; set; } = string.Empty;
 
     [ObservableProperty]
-    private string _elapsedText = string.Empty;
+    public partial string ElapsedText { get; set; } = string.Empty;
 
     /// <summary>Projects a mutable <see cref="WorkerTelemetry"/> snapshot into observable row properties.</summary>
     public void Update(WorkerTelemetry telemetry)

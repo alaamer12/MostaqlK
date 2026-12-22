@@ -379,7 +379,7 @@ public sealed class TypingBrandsTests
     public void Canonical_project_url_and_slug_brands_reject_non_canonical_shapes()
     {
         // Slug charset: percent-encoded UTF-8, raw Unicode letters, ASCII unreserved marks.
-        Assert.True(UrlSlug.TryFrom(PlainString.From("%D8%AA%D9%88%D8%B2%D9%8A%D8%B9-%D8%A7%D9%86%D8%A7%D8%B1%D8%A9"), out var encoded));
+        Assert.True(UrlSlug.TryFrom(PlainString.From("%D8%AA%D9%88%D8%B2%D9%8A%D8%B9-%D8%A7%D9%86%D8%A7%D8%B1%D8%A9"), out _));
         Assert.True(UrlSlug.TryFrom(PlainString.From("توزيع-انارة"), out _));
         Assert.True(UrlSlug.TryFrom(PlainString.From("Network-Lab_2024.v2~x"), out _));
         foreach (string? bad in new[] { null, "", "   ", "---", "%ZZ", "%2", "a/b", "a?b", "a b", "a#b" })

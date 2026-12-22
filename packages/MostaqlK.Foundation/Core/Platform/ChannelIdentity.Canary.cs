@@ -7,5 +7,6 @@ public static partial class ChannelIdentity
     public static readonly string BuildSuffix = ".Canary";
 
     /// <summary>Distinct CLSID so each channel owns its own toast-activation COM server.</summary>
-    public const string ToastActivatorClsid = "A1C0D5E2-7B34-4C8F-9E6A-2D7B4F1C8E30";
+    // readonly, never const — the PublicAPI analyzer records const values, which differ per channel.
+    public static readonly string ToastActivatorClsid = "A1C0D5E2-7B34-4C8F-9E6A-2D7B4F1C8E30";
 }

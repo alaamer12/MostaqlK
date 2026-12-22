@@ -51,7 +51,9 @@ public static partial class NotificationUrlLauncher
         {
             var uri = new Uri(rawUrl, UriKind.Absolute);
             var handled = false;
+#pragma warning disable S3251 // Deliberate no-op on platforms without a direct-process opener.
             TryOpenDirectProcess(uri.AbsoluteUri, ref handled);
+#pragma warning restore S3251
 
             if (handled)
             {

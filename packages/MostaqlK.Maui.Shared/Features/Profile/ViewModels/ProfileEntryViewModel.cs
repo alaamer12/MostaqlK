@@ -265,13 +265,13 @@ public sealed partial class ProfileEntryViewModel : ObservableObject
             {
                 PickerTitle = "اختر صورتك",
                 FileTypes = FilePickerFileType.Images,
-            });
+            }).ConfigureAwait(false);
             if (picked is null)
             {
                 return;
             }
 
-            var stored = await _avatars.SetFromLocalFileAsync(_source, FilePathBrand.From(PlainString.From(picked.FullPath)));
+            var stored = await _avatars.SetFromLocalFileAsync(_source, FilePathBrand.From(PlainString.From(picked.FullPath))).ConfigureAwait(false);
             if (!stored.IsOk.Value)
             {
                 StatusMessage = stored.Error.ExternalMessage.Value;
@@ -510,7 +510,7 @@ public sealed partial class ProfileEntryViewModel : ObservableObject
 
         try
         {
-            var read = await _profiles.GetAsync(source);
+            var read = await _profiles.GetAsync(source).ConfigureAwait(false);
             _loaded = read.IsOk.Value ? read.Value : null;
             StatusMessage = read.IsOk.Value ? string.Empty : read.Error.ExternalMessage.Value;
 
@@ -539,7 +539,7 @@ public sealed partial class ProfileEntryViewModel : ObservableObject
 
             InitialsText = InitialsOf(PlainString.From(_loaded?.Username?.Value))?.Value;
             IsDirty = false;
-            await LoadScrapedFieldsAsync(source);
+            await LoadScrapedFieldsAsync(source).ConfigureAwait(false);
         }
         catch (Exception ex)
         {
@@ -562,7 +562,7 @@ public sealed partial class ProfileEntryViewModel : ObservableObject
         // the socket took — a live network call inside a local read path. The session section appears
         // when the answer arrives, which is also the honest order: the facts the app holds first, then
         // the site's opinion about the cookie.
-        await ProbeSessionAsync(descriptor, source);
+        await ProbeSessionAsync(descriptor, source).ConfigureAwait(false);
     }
 
     /// <summary>
@@ -572,7 +572,7 @@ public sealed partial class ProfileEntryViewModel : ObservableObject
     /// </summary>
     private async Task LoadScrapedFieldsAsync(SourceId source)
     {
-        var latest = await _snapshots.GetLatestOkAsync(source);
+        var latest = await _snapshots.GetLatestOkAsync(source).ConfigureAwait(false);
         if (!latest.IsOk.Value)
         {
             MostaqlK.Services.Diagnostics.InteractionLogger.Failure(PlainString.From("Profile.Snapshots"), latest.Error);
@@ -636,7 +636,7 @@ public sealed partial class ProfileEntryViewModel : ObservableObject
             var measured = ProfileCompletenessEngine.Measure(_canon, new ProfileFacts(next, _scraped));
             next = next with { CompletenessMissing = measured.MissingKeys };
 
-            var written = await _profiles.UpsertAsync(next);
+            var written = await _profiles.UpsertAsync(next).ConfigureAwait(false);
             if (!written.IsOk.Value)
             {
                 StatusMessage = written.Error.ExternalMessage.Value;
@@ -709,7 +709,7 @@ public sealed partial class ProfileEntryViewModel : ObservableObject
         using var budget = new CancellationTokenSource(TimeSpan.FromSeconds(ProbeBudgetSeconds));
         try
         {
-            SessionState = await probe.ProbeAsync(budget.Token);
+            SessionState = await probe.ProbeAsync(budget.Token).ConfigureAwait(false);
         }
         catch (OperationCanceledException)
         {

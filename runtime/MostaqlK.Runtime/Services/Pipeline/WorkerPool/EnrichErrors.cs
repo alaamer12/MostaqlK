@@ -33,6 +33,16 @@ public static class EnrichErrors
         Cause: cause);
 
     /// <summary>
+    /// An exception escaping pool startup for <paramref name="source"/>.
+    /// </summary>
+    public static DomainError Unexpected(SourceId source, Exception cause) => new(
+        Code: Text("ENRICH-002"),
+        InternalMessage: Text($"Unexpected exception in enrichment worker pool for '{source}': {cause.Message}"),
+        ExternalMessage: Text("حدث خطأ غير متوقع أثناء تشغيل معالجة المشاريع."),
+        FixMessage: Text("راجع سجل الأحداث للتفاصيل."),
+        Cause: cause);
+
+    /// <summary>
     /// The detail page was reachable and parsed, but the source contract gate rejected it —
     /// a required detail field stayed unresolved (<see cref="MostaqlK.Models.ProjectDetails.EnrichmentStatus"/>
     /// is <c>Failed</c>). Terminal by design: retrying the same markup cannot produce the
@@ -43,14 +53,4 @@ public static class EnrichErrors
         InternalMessage: Text($"Project {projectId.Source.ToString()}/{projectId.ProjectId} detail parse failed the required-field contract."),
         ExternalMessage: Text("لم تكتمل تفاصيل المشروع من المصدر."),
         FixMessage: Text("حُفظت البيانات المتاحة وحالة الفشل للمعاينة؛ أعد المحاولة بعد تغيير صفحة المصدر."));
-
-    /// <summary>
-    /// An exception escaping pool startup for <paramref name="source"/>.
-    /// </summary>
-    public static DomainError Unexpected(SourceId source, Exception cause) => new(
-        Code: Text("ENRICH-002"),
-        InternalMessage: Text($"Unexpected exception in enrichment worker pool for '{source}': {cause.Message}"),
-        ExternalMessage: Text("حدث خطأ غير متوقع أثناء تشغيل معالجة المشاريع."),
-        FixMessage: Text("راجع سجل الأحداث للتفاصيل."),
-        Cause: cause);
 }

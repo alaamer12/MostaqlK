@@ -27,10 +27,34 @@ public sealed partial class HapticService
 
     private static void RunImpact(UIImpactFeedbackStyle style) => RunOnMain(() =>
     {
-        using var generator = new UIImpactFeedbackGenerator(style);
-        generator.Prepare();
-        generator.ImpactOccurred();
+        if (OperatingSystem.IsIOSVersionAtLeast(17, 5))
+        {
+            // iOS 17.5+ obsoleted the style ctor: generators are vended per-view instead.
+            var view = ForegroundView();
+            if (view is null)
+            {
+                return;
+            }
+
+            using var generator = UIImpactFeedbackGenerator.GetFeedbackGenerator(style, view);
+            generator.Prepare();
+            generator.ImpactOccurred();
+            return;
+        }
+
+        using var legacyGenerator = new UIImpactFeedbackGenerator(style);
+        legacyGenerator.Prepare();
+        legacyGenerator.ImpactOccurred();
     });
+
+    private static UIView? ForegroundView()
+    {
+        var windows = UIApplication.SharedApplication.ConnectedScenes
+            .OfType<UIWindowScene>()
+            .SelectMany(static scene => scene.Windows);
+        var window = windows.FirstOrDefault(static w => w.IsKeyWindow) ?? windows.FirstOrDefault();
+        return window?.RootViewController?.View;
+    }
 
     private static void RunNotification(UINotificationFeedbackType type) => RunOnMain(() =>
     {

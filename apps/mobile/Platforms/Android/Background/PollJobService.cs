@@ -42,12 +42,22 @@ public class PollJobService : JobService
                 return;
             }
 
-            var component = new ComponentName(context, Java.Lang.Class.FromType(typeof(PollJobService)));
-            var info = new JobInfo.Builder(JobId, component)
-                .SetRequiredNetworkType(NetworkType.Any)
-                .SetPeriodic((long)MinimumPeriodicInterval.TotalMilliseconds)
-                .SetPersisted(false)
-                .Build();
+            var jobClass = Java.Lang.Class.FromType(typeof(PollJobService));
+            if (jobClass is null)
+            {
+                return;
+            }
+
+            var component = new Android.Content.ComponentName(context, jobClass);
+            var builder = new JobInfo.Builder(JobId, component);
+            builder.SetRequiredNetworkType(NetworkType.Any);
+            builder.SetPeriodic((long)MinimumPeriodicInterval.TotalMilliseconds);
+            builder.SetPersisted(false);
+            var info = builder.Build();
+            if (info is null)
+            {
+                return;
+            }
 
             _ = scheduler.Schedule(info);
         }

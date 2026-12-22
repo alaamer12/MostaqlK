@@ -310,6 +310,7 @@ public sealed class SourcePortContractTests
 /// Fact gated on MOSTAQLK_LIVE_INGESTION=1 — mirrors the E2E project's
 /// LiveMostaqlFact pattern for the source-port live lane.
 /// </summary>
+[AttributeUsage(AttributeTargets.Method, AllowMultiple = false)]
 public sealed class LiveSourcePortFactAttribute : FactAttribute
 {
     public LiveSourcePortFactAttribute(

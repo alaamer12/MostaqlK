@@ -1,6 +1,7 @@
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Maui.ApplicationModel;
 using MostaqlK.Core.Sources;
+using MostaqlK.Types.Brands;
 
 namespace MostaqlK.UI.DesignSystem.BrandTokens;
 
@@ -52,6 +53,9 @@ public static class BrandPalette
     private static Color _accentDark = Colors.Transparent;
     private static Color _linkLight = Colors.Transparent;
     private static Color _linkDark = Colors.Transparent;
+    private static SourceId? _lastAppliedSource;
+    private static bool? _lastAppliedIsDark;
+    private static bool _hasApplied;
 
     /// <summary>Brand fill (edge/accent/selection) for the active source on the effective theme.</summary>
     public static Color Brand => _brand;
@@ -130,19 +134,45 @@ public static class BrandPalette
     public static void ApplyToResources(ResourceDictionary resources)
     {
         ArgumentNullException.ThrowIfNull(resources);
-        resources[BrandKey] = _brand;
-        resources[BrandInkKey] = _brandInk;
-        resources[BrandSoftKey] = _brandSoft;
-        resources[OnBrandKey] = _onBrand;
-        resources[BrandLinkKey] = _brandLink;
-        resources[UnreadCardBgKey] = _unreadCardBg;
-        resources[UnreadCardBgActiveKey] = _unreadCardBgActive;
-        resources[BrandKey + "Brush"] = new SolidColorBrush(_brand);
-        resources[BrandInkKey + "Brush"] = new SolidColorBrush(_brandInk);
-        resources[BrandSoftKey + "Brush"] = new SolidColorBrush(_brandSoft);
-        resources[OnBrandKey + "Brush"] = new SolidColorBrush(_onBrand);
-        resources[BrandLinkKey + "Brush"] = new SolidColorBrush(_brandLink);
-        resources[UnreadCardBgKey + "Brush"] = new SolidColorBrush(_unreadCardBg);
+        SetColorResource(resources, BrandKey, _brand);
+        SetColorResource(resources, BrandInkKey, _brandInk);
+        SetColorResource(resources, BrandSoftKey, _brandSoft);
+        SetColorResource(resources, OnBrandKey, _onBrand);
+        SetColorResource(resources, BrandLinkKey, _brandLink);
+        SetColorResource(resources, UnreadCardBgKey, _unreadCardBg);
+        SetColorResource(resources, UnreadCardBgActiveKey, _unreadCardBgActive);
+        SetBrushResource(resources, BrandKey + "Brush", _brand);
+        SetBrushResource(resources, BrandInkKey + "Brush", _brandInk);
+        SetBrushResource(resources, BrandSoftKey + "Brush", _brandSoft);
+        SetBrushResource(resources, OnBrandKey + "Brush", _onBrand);
+        SetBrushResource(resources, BrandLinkKey + "Brush", _brandLink);
+        SetBrushResource(resources, UnreadCardBgKey + "Brush", _unreadCardBg);
+    }
+
+    private static void SetColorResource(ResourceDictionary resources, string key, Color color)
+    {
+        if (!resources.TryGetValue(key, out var existingObj)
+            || existingObj is not Color existingColor
+            || !existingColor.Equals(color))
+        {
+            resources[key] = color;
+        }
+    }
+
+    private static void SetBrushResource(ResourceDictionary resources, string key, Color color)
+    {
+        if (resources.TryGetValue(key, out var existingObj)
+            && existingObj is SolidColorBrush existingBrush)
+        {
+            if (!existingBrush.Color.Equals(color))
+            {
+                existingBrush.Color = color;
+            }
+
+            return;
+        }
+
+        resources[key] = new SolidColorBrush(color);
     }
 
     private static Color Mix(Color a, Color b, double p)
@@ -172,6 +202,16 @@ public static class BrandPalette
         }
 
         var isDark = _app?.RequestedTheme == AppTheme.Dark;
+        var currentSource = _provider.CurrentSource;
+        if (_hasApplied && _lastAppliedIsDark == isDark && _lastAppliedSource == currentSource)
+        {
+            return;
+        }
+
+        _hasApplied = true;
+        _lastAppliedIsDark = isDark;
+        _lastAppliedSource = currentSource;
+
         var themed = _provider.CurrentFor(isDark ? AppTheme.Dark : AppTheme.Light);
         var source = _provider.Current;
 

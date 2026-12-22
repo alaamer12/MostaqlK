@@ -24,7 +24,7 @@ public sealed class EnrichmentRequestTests
     {
         using var db = TestDatabase.Admin();
         var columns = await ColumnNamesAsync(db.Factory, "admin_work_items");
-        Assert.Contains("priority", columns);
+        Assert.Contains("priority", columns, StringComparer.Ordinal);
     }
 
     [Fact]

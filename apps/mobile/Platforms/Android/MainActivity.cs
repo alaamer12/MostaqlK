@@ -1,4 +1,4 @@
-﻿using Android.App;
+using Android.App;
 using Android.Content;
 using Android.Content.PM;
 using Android.OS;
@@ -10,7 +10,7 @@ using MostaqlK.Types.Primitives;
 namespace MostaqlK;
 
 [Activity(
-    Theme = "@style/Maui.SplashTheme",
+    Theme = "@style/MostaqlK.MainTheme",
     MainLauncher = true,
     LaunchMode = LaunchMode.SingleTop,
     WindowSoftInputMode = SoftInput.AdjustResize,
@@ -53,12 +53,19 @@ public class MainActivity : MauiAppCompatActivity
 
     private void HideSystemBarsForParity()
     {
-        if (Build.VERSION.SdkInt < BuildVersionCodes.R || Window is null)
+        // API 30+: the insets controller is the supported edge-to-edge path.
+        if (Window is null || !OperatingSystem.IsAndroidVersionAtLeast(30))
         {
             return;
         }
 
-        Window.SetDecorFitsSystemWindows(false);
+        // API 30-34 only: SetDecorFitsSystemWindows is obsoleted on API 35+ where edge-to-edge
+        // is enforced, so it must not be called there.
+        if (!OperatingSystem.IsAndroidVersionAtLeast(35))
+        {
+            Window.SetDecorFitsSystemWindows(false);
+        }
+
         var controller = Window.InsetsController;
         if (controller is not null)
         {

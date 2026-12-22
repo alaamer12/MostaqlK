@@ -32,42 +32,42 @@ public sealed record MobileStartupNavigation(MobileStartupPage DefaultPage, Site
     // boundary: args are flattened launch arguments or the process command line on headless targets.
     public static MobileStartupNavigation FromArguments(IReadOnlyList<PlainString> args)
     {
-        var page = MobileStartupPage.None;
-        SiteProjectId? projectId = null;
-        SourceId? sourceId = null;
+        // Later occurrences win, matching the previous sequential-scan semantics.
+        var values = args.Select(static plainArg => plainArg.Value).ToArray();
+        var pageArg = values.LastOrDefault(static arg => arg.StartsWith("--default-page=", StringComparison.OrdinalIgnoreCase));
+        var page = pageArg is null
+            ? MobileStartupPage.None
+            : pageArg["--default-page=".Length..].ToLowerInvariant() switch
+            {
+                "projects" => MobileStartupPage.Projects,
+                "home" => MobileStartupPage.Home,
+                "more" => MobileStartupPage.More,
+                "search" => MobileStartupPage.Search,
+                "profile" => MobileStartupPage.Profile,
+                "info" => MobileStartupPage.Info,
+                "notifications" => MobileStartupPage.Notifications,
+                "project-details" => MobileStartupPage.ProjectDetails,
+                "saved" => MobileStartupPage.Saved,
+                "onboarding" => MobileStartupPage.Onboarding,
+                "profile-edit" => MobileStartupPage.ProfileEdit,
+                _ => MobileStartupPage.None,
+            };
 
-        foreach (var plainArg in args)
+        SiteProjectId? projectId = null;
+        var projectArg = values.LastOrDefault(static arg => arg.StartsWith("--project-id=", StringComparison.OrdinalIgnoreCase));
+        if (projectArg is not null
+            && long.TryParse(projectArg["--project-id=".Length..], System.Globalization.CultureInfo.InvariantCulture, out var id)
+            && SiteProjectId.TryFrom(PlainLong.From(id), out var parsedProjectId))
         {
-            var arg = plainArg.Value;
-            if (arg.StartsWith("--default-page=", StringComparison.OrdinalIgnoreCase))
-            {
-                page = arg["--default-page=".Length..].ToLowerInvariant() switch
-                {
-                    "projects" => MobileStartupPage.Projects,
-                    "home" => MobileStartupPage.Home,
-                    "more" => MobileStartupPage.More,
-                    "search" => MobileStartupPage.Search,
-                    "profile" => MobileStartupPage.Profile,
-                    "info" => MobileStartupPage.Info,
-                    "notifications" => MobileStartupPage.Notifications,
-                    "project-details" => MobileStartupPage.ProjectDetails,
-                    "saved" => MobileStartupPage.Saved,
-                    "onboarding" => MobileStartupPage.Onboarding,
-                    "profile-edit" => MobileStartupPage.ProfileEdit,
-                    _ => MobileStartupPage.None,
-                };
-            }
-            else if (arg.StartsWith("--project-id=", StringComparison.OrdinalIgnoreCase)
-                && long.TryParse(arg["--project-id=".Length..], System.Globalization.CultureInfo.InvariantCulture, out var id)
-                && SiteProjectId.TryFrom(PlainLong.From(id), out var parsedProjectId))
-            {
-                projectId = parsedProjectId;
-            }
-            else if (arg.StartsWith("--source-id=", StringComparison.OrdinalIgnoreCase)
-                && Types.Brands.SourceId.TryFrom(PlainString.From(arg["--source-id=".Length..]), out var parsedSourceId))
-            {
-                sourceId = parsedSourceId;
-            }
+            projectId = parsedProjectId;
+        }
+
+        SourceId? sourceId = null;
+        var sourceArg = values.LastOrDefault(static arg => arg.StartsWith("--source-id=", StringComparison.OrdinalIgnoreCase));
+        if (sourceArg is not null
+            && Types.Brands.SourceId.TryFrom(PlainString.From(sourceArg["--source-id=".Length..]), out var parsedSourceId))
+        {
+            sourceId = parsedSourceId;
         }
 
         return new MobileStartupNavigation(page, projectId, sourceId);
@@ -81,15 +81,12 @@ public sealed record MobileStartupNavigation(MobileStartupPage DefaultPage, Site
     // boundary: args are the flattened launch-intent extras or process command line at the entry edge.
     public static AppTheme ResolveTheme(IReadOnlyList<PlainString> args, PlainBool? storedIsDarkMode = null)
     {
-        foreach (var plainArg in args)
+        var themeArg = args
+            .Select(static plainArg => plainArg.Value)
+            .FirstOrDefault(static arg => arg.StartsWith("--theme=", StringComparison.OrdinalIgnoreCase));
+        if (themeArg is not null)
         {
-            var arg = plainArg.Value;
-            if (!arg.StartsWith("--theme=", StringComparison.OrdinalIgnoreCase))
-            {
-                continue;
-            }
-
-            switch (arg["--theme=".Length..].ToLowerInvariant())
+            switch (themeArg["--theme=".Length..].ToLowerInvariant())
             {
                 case "dark":
                     return AppTheme.Dark;

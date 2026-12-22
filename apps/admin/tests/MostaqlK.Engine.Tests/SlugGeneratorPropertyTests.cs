@@ -4,6 +4,10 @@ using MostaqlK.Core.Formatting;
 using MostaqlK.Types.Brands;
 using MostaqlK.Types.Primitives;
 
+// S2699: the assertion IS the boolean property evaluated by CsCheck's
+// Gen.Sample — it throws on failure; xUnit sees no Assert by design.
+#pragma warning disable S2699
+
 namespace MostaqlK.Engine.Tests;
 
 /// <summary>
@@ -17,7 +21,7 @@ public sealed class SlugGeneratorPropertyTests
     // single '-' separators, and %XX uppercase-hex UTF-8 triplets for non-ASCII.
     private static readonly Regex SlugCharset = new(
         @"^(?:[A-Za-z0-9-]|%[0-9A-F]{2})*$",
-        RegexOptions.Compiled | RegexOptions.CultureInvariant);
+        RegexOptions.NonBacktracking | RegexOptions.CultureInvariant);
 
     // Separator fodder: punctuation, symbols, and whitespace from several scripts.
     // None of these are char.IsLetterOrDigit, so a title drawn only from this pool
@@ -104,7 +108,7 @@ public sealed class SlugGeneratorPropertyTests
 
             bool ok1 = SlugGenerator.TryFromTitle(title, out UrlSlug slug1);
             bool ok2 = SlugGenerator.TryFromTitle(title, out UrlSlug slug2);
-            return ok1 == ok2 && (!ok1 || slug1.ToString() == slug2.ToString());
+            return ok1 == ok2 && (!ok1 || string.Equals(slug1.ToString(), slug2.ToString(), StringComparison.Ordinal));
         });
     }
 
@@ -128,7 +132,7 @@ public sealed class SlugGeneratorPropertyTests
             string first = slug1.ToString();
             return TryMakeTitle(first, out ProjectTitle slugTitle)
                 && SlugGenerator.TryFromTitle(slugTitle, out UrlSlug slug2)
-                && slug2.ToString() == first;
+                && string.Equals(slug2.ToString(), first, StringComparison.Ordinal);
         });
     }
 
@@ -146,3 +150,5 @@ public sealed class SlugGeneratorPropertyTests
         });
     }
 }
+
+#pragma warning restore S2699

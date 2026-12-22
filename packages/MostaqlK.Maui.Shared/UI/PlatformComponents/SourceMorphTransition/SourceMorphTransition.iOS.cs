@@ -31,7 +31,7 @@ namespace MostaqlK.UI.PlatformComponents;
 public static partial class SourceMorphTransition
 {
     private const uint IosSourceMorphDurationMs = 460;
-    private const nfloat RevealStartFactor = 0.02f;
+    private static readonly nfloat RevealStartFactor = 0.02f;
 
     private static ActiveIosReveal? _activeReveal;
     private static int _revealGeneration;
@@ -73,14 +73,7 @@ public static partial class SourceMorphTransition
                 ContentMode = UIViewContentMode.ScaleToFill,
             };
 
-            if (isThemeToggle)
-            {
-                superview.InsertSubviewAbove(snapshotView, targetView);
-            }
-            else
-            {
-                superview.InsertSubviewBelow(snapshotView, targetView);
-            }
+            superview.InsertSubviewBelow(snapshotView, targetView);
 
             var center = ResolveOriginCenter(origin, targetView);
             nfloat spreadX = (nfloat)Math.Max(center.X, bounds.Width - center.X);
@@ -90,11 +83,13 @@ public static partial class SourceMorphTransition
 
             using var startPath = UIBezierPath.FromArc(center, startRadius, 0f, (nfloat)(Math.PI * 2), true);
             using var endPath = UIBezierPath.FromArc(center, maxRadius, 0f, (nfloat)(Math.PI * 2), true);
+            var startCGPath = startPath.CGPath;
+            var endCGPath = endPath.CGPath;
 
             var maskLayer = new CAShapeLayer
             {
                 Frame = bounds,
-                Path = isThemeToggle ? startPath.CGPath : endPath.CGPath,
+                Path = endCGPath,
             };
 
             CAShapeLayer? ringLayer = null;
@@ -106,7 +101,7 @@ public static partial class SourceMorphTransition
                     FillColor = UIColor.Clear.CGColor,
                     StrokeColor = ToCGColor(BrandPalette.Brand),
                     LineWidth = 3f,
-                    Path = endPath.CGPath,
+                    Path = endCGPath,
                     Opacity = 0f,
                 };
                 superview.Layer.AddSublayer(ringLayer);
@@ -116,11 +111,10 @@ public static partial class SourceMorphTransition
             _running = true;
             int generation = ++_revealGeneration;
 
-            var maskedView = isThemeToggle ? (UIView)snapshotView : targetView;
-            var state = new ActiveIosReveal(generation, maskedView, snapshotView, maskLayer, ringLayer);
+            var state = new ActiveIosReveal(generation, targetView, snapshotView, maskLayer, ringLayer);
             _activeReveal = state;
 
-            maskedView.Layer.Mask = maskLayer;
+            targetView.Layer.Mask = maskLayer;
             applyStateChange();
 
             var timing = CAMediaTimingFunction.FromControlPoints(0.42f, 0f, 0.58f, 1f);
@@ -136,21 +130,27 @@ public static partial class SourceMorphTransition
                 }
             };
 
-            var maskAnim = CABasicAnimation.FromKeyPath("path");
-            maskAnim.SetFrom(isThemeToggle ? endPath.CGPath : startPath.CGPath);
-            maskAnim.SetTo(isThemeToggle ? startPath.CGPath : endPath.CGPath);
-            maskAnim.Duration = durationSeconds;
-            maskAnim.TimingFunction = timing;
-            maskLayer.AddAnimation(maskAnim, "mostaqlk.morph.mask");
+            if (startCGPath is not null && endCGPath is not null)
+            {
+                var maskAnim = CABasicAnimation.FromKeyPath("path");
+                maskAnim.SetFrom(startCGPath);
+                maskAnim.SetTo(endCGPath);
+                maskAnim.Duration = durationSeconds;
+                maskAnim.TimingFunction = timing;
+                maskLayer.AddAnimation(maskAnim, "mostaqlk.morph.mask");
+            }
 
             if (ringLayer is not null)
             {
-                var ringPathAnim = CABasicAnimation.FromKeyPath("path");
-                ringPathAnim.SetFrom(startPath.CGPath);
-                ringPathAnim.SetTo(endPath.CGPath);
-                ringPathAnim.Duration = durationSeconds;
-                ringPathAnim.TimingFunction = timing;
-                ringLayer.AddAnimation(ringPathAnim, "mostaqlk.morph.ringPath");
+                if (startCGPath is not null && endCGPath is not null)
+                {
+                    var ringPathAnim = CABasicAnimation.FromKeyPath("path");
+                    ringPathAnim.SetFrom(startCGPath);
+                    ringPathAnim.SetTo(endCGPath);
+                    ringPathAnim.Duration = durationSeconds;
+                    ringPathAnim.TimingFunction = timing;
+                    ringLayer.AddAnimation(ringPathAnim, "mostaqlk.morph.ringPath");
+                }
 
                 var ringFadeAnim = CAKeyFrameAnimation.FromKeyPath("opacity");
                 ringFadeAnim.Values = [NSNumber.FromFloat(1f), NSNumber.FromFloat(1f), NSNumber.FromFloat(0f)];

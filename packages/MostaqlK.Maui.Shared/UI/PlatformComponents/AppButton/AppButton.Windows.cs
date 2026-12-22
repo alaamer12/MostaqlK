@@ -1,13 +1,19 @@
 namespace MostaqlK.UI.PlatformComponents;
 
 /// <summary>
-/// Windows-only tweaks for <see cref="AppButton"/> (V1 scope).
+/// Windows half of <see cref="AppButton"/>: uses the default WinUI <c>Button</c> handler and
+/// shared styles directly (no extra native mapping required).
 /// </summary>
 public partial class AppButton
 {
-    // TODO: customize the WinUI handler mapping here if the default Button handler needs
-    // corner-radius / hover-state / focus-visual adjustments beyond what styles can express.
+    partial void ApplyPlatformButtonMapping()
+    {
+        // Intentional no-op: WinUI Button handler + shared styles already cover corner radius,
+        // hover, and focus visuals.
+    }
 
-    // A future .Android.cs / .iOS.cs / .MacCatalyst.cs partial would live alongside this file
-    // once V3 mobile work actually starts (per the "avoid empty/premature folders" rule).
+    partial void OnVariantAppliedForPlatform(AppButtonVariant variant)
+    {
+        // Intentional no-op: variant visuals are handled by shared styles on Windows.
+    }
 }

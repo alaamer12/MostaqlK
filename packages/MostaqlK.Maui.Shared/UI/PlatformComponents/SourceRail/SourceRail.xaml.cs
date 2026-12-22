@@ -142,7 +142,7 @@ public partial class SourceRail : ContentView
     {
         try
         {
-            var read = await profiles.GetAsync(source);
+            var read = await profiles.GetAsync(source).ConfigureAwait(false);
             var username = read.IsOk.Value ? read.Value?.Username?.Value : null;
             // The rail is 64px wide and the cell 40: two letters, taken from the name's first words,
             // is all the mockup's own avatar stage ever shows.
@@ -181,7 +181,7 @@ public partial class SourceRail : ContentView
     /// </summary>
     private async void OnAvatarClicked(object? sender, EventArgs e)
     {
-        await MostaqlK.Core.Navigation.AppRoutes.NavigateAsync(MostaqlK.Core.Navigation.AppRoutes.Profile);
+        await MostaqlK.Core.Navigation.AppRoutes.NavigateAsync(MostaqlK.Core.Navigation.AppRoutes.Profile).ConfigureAwait(false);
     }
 
     /// <summary>
@@ -310,7 +310,7 @@ public partial class SourceRail : ContentView
         hit.AutomationId = $"Sidebar_Contribution_{item.Route.Value}";
         ToolTipProperties.SetText(hit, item.TitleAr.Value);
         SemanticProperties.SetDescription(hit, item.TitleAr.Value);
-        hit.Clicked += async (_, _) => await AppRoutes.NavigateAsync(MostaqlK.Types.Brands.AppRoutePath.From(item.Route));
+        hit.Clicked += async (_, _) => await AppRoutes.NavigateAsync(MostaqlK.Types.Brands.AppRoutePath.From(item.Route)).ConfigureAwait(false);
 
         var cell = new Grid
         {

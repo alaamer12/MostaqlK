@@ -50,25 +50,28 @@ public class SidebarNavigationTests
     }
 
     /// <summary>Returns to the Projects page (the app's default landing page) via the sidebar.</summary>
-    private static void GoToProjects()
+    private static async Task GoToProjects()
     {
-        UiDebugger.WaitAndClick(Driver, SidebarProjects, ShortTimeout);
-        UiDebugger.WaitAndFind(Driver, ProjectsMarker, ShortTimeout);
-        Thread.Sleep(NavigationSettleDelay);
+        await UiDebugger.WaitAndClick(Driver, SidebarProjects, ShortTimeout);
+        var marker = await UiDebugger.WaitAndFind(Driver, ProjectsMarker, ShortTimeout);
+        Assert.That(marker.Displayed, Is.True);
+        await Task.Delay(NavigationSettleDelay);
     }
 
-    private static void GoToSettings()
+    private static async Task GoToSettings()
     {
-        UiDebugger.WaitAndClick(Driver, SidebarSettings, ShortTimeout);
-        UiDebugger.WaitAndFind(Driver, SettingsMarker, ShortTimeout);
-        Thread.Sleep(NavigationSettleDelay);
+        await UiDebugger.WaitAndClick(Driver, SidebarSettings, ShortTimeout);
+        var marker = await UiDebugger.WaitAndFind(Driver, SettingsMarker, ShortTimeout);
+        Assert.That(marker.Displayed, Is.True);
+        await Task.Delay(NavigationSettleDelay);
     }
 
-    private static void GoToAbout()
+    private static async Task GoToAbout()
     {
-        UiDebugger.WaitAndClick(Driver, SidebarAbout, ShortTimeout);
-        UiDebugger.WaitAndFind(Driver, AboutMarker, ShortTimeout);
-        Thread.Sleep(NavigationSettleDelay);
+        await UiDebugger.WaitAndClick(Driver, SidebarAbout, ShortTimeout);
+        var marker = await UiDebugger.WaitAndFind(Driver, AboutMarker, ShortTimeout);
+        Assert.That(marker.Displayed, Is.True);
+        await Task.Delay(NavigationSettleDelay);
     }
 
     /// <summary>
@@ -76,19 +79,21 @@ public class SidebarNavigationTests
     /// If the feed is empty, the test is inconclusive (skipped) rather than falsely failing —
     /// project-card tap behavior itself is owned by ProjectsPageTests, not this file.
     /// </summary>
-    private static void GoToProjectDetails()
+    private static async Task GoToProjectDetails()
     {
-        GoToProjects();
+        await GoToProjects();
         try
         {
-            UiDebugger.WaitAndClick(Driver, ProjectCardMarker, ShortTimeout);
+            await UiDebugger.WaitAndClick(Driver, ProjectCardMarker, ShortTimeout);
         }
         catch (NoSuchElementException)
         {
             Assert.Ignore("No project cards present in the feed; cannot reach ProjectDetailsPage to test its sidebar.");
         }
 
-        UiDebugger.WaitAndFind(Driver, DetailsMarker, ShortTimeout);
+        var marker = await UiDebugger.WaitAndFind(Driver, DetailsMarker, ShortTimeout);
+
+        Assert.That(marker.Displayed, Is.True);
     }
 
     // ---------------------------------------------------------------------
@@ -96,47 +101,52 @@ public class SidebarNavigationTests
     // ---------------------------------------------------------------------
 
     [Test]
-    public void FromProjects_Click_SettingsRow_NavigatesToSettings()
+    public async Task FromProjects_Click_SettingsRow_NavigatesToSettings()
     {
-        GoToProjects();
-        UiDebugger.WaitAndClick(Driver, SidebarSettings, ShortTimeout);
-        UiDebugger.WaitAndFind(Driver, SettingsMarker, ShortTimeout);
+        await GoToProjects();
+        await UiDebugger.WaitAndClick(Driver, SidebarSettings, ShortTimeout);
+        var marker = await UiDebugger.WaitAndFind(Driver, SettingsMarker, ShortTimeout);
+        Assert.That(marker.Displayed, Is.True);
     }
 
     [Test]
-    public void FromProjects_Click_AboutRow_NavigatesToAbout()
+    public async Task FromProjects_Click_AboutRow_NavigatesToAbout()
     {
-        GoToProjects();
-        UiDebugger.WaitAndClick(Driver, SidebarAbout, ShortTimeout);
-        UiDebugger.WaitAndFind(Driver, AboutMarker, ShortTimeout);
+        await GoToProjects();
+        await UiDebugger.WaitAndClick(Driver, SidebarAbout, ShortTimeout);
+        var marker = await UiDebugger.WaitAndFind(Driver, AboutMarker, ShortTimeout);
+        Assert.That(marker.Displayed, Is.True);
     }
 
     [Test]
-    public void FromProjects_Click_ProjectsRow_StaysOnProjects()
+    public async Task FromProjects_Click_ProjectsRow_StaysOnProjects()
     {
-        GoToProjects();
-        UiDebugger.WaitAndClick(Driver, SidebarProjects, ShortTimeout);
-        UiDebugger.WaitAndFind(Driver, ProjectsMarker, ShortTimeout);
+        await GoToProjects();
+        await UiDebugger.WaitAndClick(Driver, SidebarProjects, ShortTimeout);
+        var marker = await UiDebugger.WaitAndFind(Driver, ProjectsMarker, ShortTimeout);
+        Assert.That(marker.Displayed, Is.True);
     }
 
     [Test]
-    public void FromProjects_Click_NotificationsRow_TogglesFlyout()
+    public async Task FromProjects_Click_NotificationsRow_TogglesFlyout()
     {
-        GoToProjects();
-        UiDebugger.WaitAndClick(Driver, SidebarNotifications, ShortTimeout);
-        UiDebugger.WaitAndFind(Driver, NotificationsFlyoutMarker, ShortTimeout);
+        await GoToProjects();
+        await UiDebugger.WaitAndClick(Driver, SidebarNotifications, ShortTimeout);
+        var marker = await UiDebugger.WaitAndFind(Driver, NotificationsFlyoutMarker, ShortTimeout);
+        Assert.That(marker.Displayed, Is.True);
         // Close it again (counterpart state) so subsequent tests start from a clean state.
-        UiDebugger.WaitAndClick(Driver, SidebarNotifications, ShortTimeout);
+        await UiDebugger.WaitAndClick(Driver, SidebarNotifications, ShortTimeout);
     }
 
     [Test]
-    public void FromProjects_Click_AdvancedSearchRow_DoesNotCrash()
+    public async Task FromProjects_Click_AdvancedSearchRow_DoesNotCrash()
     {
         // Route not implemented yet (per docs/ui-test-catalog.md) — only assert the row is
         // reachable/clickable and the app stays responsive (Projects marker still present).
-        GoToProjects();
-        UiDebugger.WaitAndClick(Driver, SidebarAdvancedSearch, ShortTimeout);
-        UiDebugger.WaitAndFind(Driver, ProjectsMarker, ShortTimeout);
+        await GoToProjects();
+        await UiDebugger.WaitAndClick(Driver, SidebarAdvancedSearch, ShortTimeout);
+        var marker = await UiDebugger.WaitAndFind(Driver, ProjectsMarker, ShortTimeout);
+        Assert.That(marker.Displayed, Is.True);
     }
 
     // ---------------------------------------------------------------------
@@ -144,28 +154,31 @@ public class SidebarNavigationTests
     // ---------------------------------------------------------------------
 
     [Test]
-    public void FromSettings_Click_ProjectsRow_NavigatesToProjects()
+    public async Task FromSettings_Click_ProjectsRow_NavigatesToProjects()
     {
-        GoToSettings();
-        UiDebugger.WaitAndClick(Driver, SidebarProjects, ShortTimeout);
-        UiDebugger.WaitAndFind(Driver, ProjectsMarker, ShortTimeout);
+        await GoToSettings();
+        await UiDebugger.WaitAndClick(Driver, SidebarProjects, ShortTimeout);
+        var marker = await UiDebugger.WaitAndFind(Driver, ProjectsMarker, ShortTimeout);
+        Assert.That(marker.Displayed, Is.True);
     }
 
     [Test]
-    public void FromSettings_Click_AboutRow_NavigatesToAbout()
+    public async Task FromSettings_Click_AboutRow_NavigatesToAbout()
     {
-        GoToSettings();
-        UiDebugger.WaitAndClick(Driver, SidebarAbout, ShortTimeout);
-        UiDebugger.WaitAndFind(Driver, AboutMarker, ShortTimeout);
+        await GoToSettings();
+        await UiDebugger.WaitAndClick(Driver, SidebarAbout, ShortTimeout);
+        var marker = await UiDebugger.WaitAndFind(Driver, AboutMarker, ShortTimeout);
+        Assert.That(marker.Displayed, Is.True);
     }
 
     [Test]
-    public void FromSettings_Click_NotificationsRow_NavigatesBackToProjects()
+    public async Task FromSettings_Click_NotificationsRow_NavigatesBackToProjects()
     {
         // Settings' handler navigates back to MainWindowPage first (flyout is owned by it).
-        GoToSettings();
-        UiDebugger.WaitAndClick(Driver, SidebarNotifications, ShortTimeout);
-        UiDebugger.WaitAndFind(Driver, ProjectsMarker, ShortTimeout);
+        await GoToSettings();
+        await UiDebugger.WaitAndClick(Driver, SidebarNotifications, ShortTimeout);
+        var marker = await UiDebugger.WaitAndFind(Driver, ProjectsMarker, ShortTimeout);
+        Assert.That(marker.Displayed, Is.True);
     }
 
     // ---------------------------------------------------------------------
@@ -173,27 +186,30 @@ public class SidebarNavigationTests
     // ---------------------------------------------------------------------
 
     [Test]
-    public void FromAbout_Click_ProjectsRow_NavigatesToProjects()
+    public async Task FromAbout_Click_ProjectsRow_NavigatesToProjects()
     {
-        GoToAbout();
-        UiDebugger.WaitAndClick(Driver, SidebarProjects, ShortTimeout);
-        UiDebugger.WaitAndFind(Driver, ProjectsMarker, ShortTimeout);
+        await GoToAbout();
+        await UiDebugger.WaitAndClick(Driver, SidebarProjects, ShortTimeout);
+        var marker = await UiDebugger.WaitAndFind(Driver, ProjectsMarker, ShortTimeout);
+        Assert.That(marker.Displayed, Is.True);
     }
 
     [Test]
-    public void FromAbout_Click_SettingsRow_NavigatesToSettings()
+    public async Task FromAbout_Click_SettingsRow_NavigatesToSettings()
     {
-        GoToAbout();
-        UiDebugger.WaitAndClick(Driver, SidebarSettings, ShortTimeout);
-        UiDebugger.WaitAndFind(Driver, SettingsMarker, ShortTimeout);
+        await GoToAbout();
+        await UiDebugger.WaitAndClick(Driver, SidebarSettings, ShortTimeout);
+        var marker = await UiDebugger.WaitAndFind(Driver, SettingsMarker, ShortTimeout);
+        Assert.That(marker.Displayed, Is.True);
     }
 
     [Test]
-    public void FromAbout_Click_NotificationsRow_NavigatesBackToProjects()
+    public async Task FromAbout_Click_NotificationsRow_NavigatesBackToProjects()
     {
-        GoToAbout();
-        UiDebugger.WaitAndClick(Driver, SidebarNotifications, ShortTimeout);
-        UiDebugger.WaitAndFind(Driver, ProjectsMarker, ShortTimeout);
+        await GoToAbout();
+        await UiDebugger.WaitAndClick(Driver, SidebarNotifications, ShortTimeout);
+        var marker = await UiDebugger.WaitAndFind(Driver, ProjectsMarker, ShortTimeout);
+        Assert.That(marker.Displayed, Is.True);
     }
 
     // ---------------------------------------------------------------------
@@ -201,34 +217,38 @@ public class SidebarNavigationTests
     // ---------------------------------------------------------------------
 
     [Test]
-    public void FromProjectDetails_Click_ProjectsRow_NavigatesToProjects()
+    public async Task FromProjectDetails_Click_ProjectsRow_NavigatesToProjects()
     {
-        GoToProjectDetails();
-        UiDebugger.WaitAndClick(Driver, SidebarProjects, ShortTimeout);
-        UiDebugger.WaitAndFind(Driver, ProjectsMarker, ShortTimeout);
+        await GoToProjectDetails();
+        await UiDebugger.WaitAndClick(Driver, SidebarProjects, ShortTimeout);
+        var marker = await UiDebugger.WaitAndFind(Driver, ProjectsMarker, ShortTimeout);
+        Assert.That(marker.Displayed, Is.True);
     }
 
     [Test]
-    public void FromProjectDetails_Click_SettingsRow_NavigatesToSettings()
+    public async Task FromProjectDetails_Click_SettingsRow_NavigatesToSettings()
     {
-        GoToProjectDetails();
-        UiDebugger.WaitAndClick(Driver, SidebarSettings, ShortTimeout);
-        UiDebugger.WaitAndFind(Driver, SettingsMarker, ShortTimeout);
+        await GoToProjectDetails();
+        await UiDebugger.WaitAndClick(Driver, SidebarSettings, ShortTimeout);
+        var marker = await UiDebugger.WaitAndFind(Driver, SettingsMarker, ShortTimeout);
+        Assert.That(marker.Displayed, Is.True);
     }
 
     [Test]
-    public void FromProjectDetails_Click_AboutRow_NavigatesToAbout()
+    public async Task FromProjectDetails_Click_AboutRow_NavigatesToAbout()
     {
-        GoToProjectDetails();
-        UiDebugger.WaitAndClick(Driver, SidebarAbout, ShortTimeout);
-        UiDebugger.WaitAndFind(Driver, AboutMarker, ShortTimeout);
+        await GoToProjectDetails();
+        await UiDebugger.WaitAndClick(Driver, SidebarAbout, ShortTimeout);
+        var marker = await UiDebugger.WaitAndFind(Driver, AboutMarker, ShortTimeout);
+        Assert.That(marker.Displayed, Is.True);
     }
 
     [Test]
-    public void FromProjectDetails_Click_NotificationsRow_NavigatesBackToProjects()
+    public async Task FromProjectDetails_Click_NotificationsRow_NavigatesBackToProjects()
     {
-        GoToProjectDetails();
-        UiDebugger.WaitAndClick(Driver, SidebarNotifications, ShortTimeout);
-        UiDebugger.WaitAndFind(Driver, ProjectsMarker, ShortTimeout);
+        await GoToProjectDetails();
+        await UiDebugger.WaitAndClick(Driver, SidebarNotifications, ShortTimeout);
+        var marker = await UiDebugger.WaitAndFind(Driver, ProjectsMarker, ShortTimeout);
+        Assert.That(marker.Displayed, Is.True);
     }
 }

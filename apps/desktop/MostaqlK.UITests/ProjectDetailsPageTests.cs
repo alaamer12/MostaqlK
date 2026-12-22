@@ -1,3 +1,4 @@
+using System.Globalization;
 using NUnit.Framework;
 using MostaqlK.Core.Platform;
 using MostaqlK.UITests.Utils;
@@ -28,22 +29,22 @@ public class ProjectDetailsPageTests
     // previous Shell.GoToAsync transition is still animating.
     private static readonly TimeSpan NavigationSettleDelay = TimeSpan.FromMilliseconds(2000);
 
-    private static string[] ReadLogLines()
+    private static async Task<string[]> ReadLogLines()
     {
         try
         {
-            return File.Exists(InteractionLogPath) ? File.ReadAllLines(InteractionLogPath) : Array.Empty<string>();
+            return File.Exists(InteractionLogPath) ? await File.ReadAllLinesAsync(InteractionLogPath) : Array.Empty<string>();
         }
         catch (IOException)
         {
-            Thread.Sleep(200);
-            return File.Exists(InteractionLogPath) ? File.ReadAllLines(InteractionLogPath) : Array.Empty<string>();
+            await Task.Delay(200);
+            return File.Exists(InteractionLogPath) ? await File.ReadAllLinesAsync(InteractionLogPath) : Array.Empty<string>();
         }
     }
 
-    private static int CountLogEntries(string checkpoint, DateTimeOffset since, string? kind = null)
+    private static async Task<int> CountLogEntries(string checkpoint, DateTimeOffset since, string? kind = null)
     {
-        return ReadLogLines().Count(line =>
+        return (await ReadLogLines()).Count(line =>
         {
             var parts = line.Split(" | ", 4, StringSplitOptions.None);
             if (parts.Length < 3 || !string.Equals(parts[2], checkpoint, StringComparison.Ordinal))
@@ -56,62 +57,62 @@ public class ProjectDetailsPageTests
                 return false;
             }
 
-            return DateTimeOffset.TryParse(parts[0], out var ts) && ts >= since;
+            return DateTimeOffset.TryParse(parts[0], CultureInfo.InvariantCulture, DateTimeStyles.None, out var ts) && ts >= since;
         });
     }
 
     /// <summary>Navigates to ProjectDetailsPage by tapping the first available project card from
     /// the Projects feed (the page requires a real project id — there is no direct route/id-less
     /// entry point other than "no id => newest project", which OnAppearing already handles).</summary>
-    private static void EnsureProjectDetailsPage()
+    private static async Task EnsureProjectDetailsPage()
     {
         try
         {
-            UiDebugger.WaitAndFind(Driver, "Details_BackButton", TimeSpan.FromSeconds(3));
-            return;
+            await UiDebugger.WaitAndFind(Driver, "Details_BackButton", TimeSpan.FromSeconds(3));
         }
         catch (OpenQA.Selenium.NoSuchElementException)
         {
             // Not already there — go via Projects -> first card.
         }
 
-        UiDebugger.WaitAndClick(Driver, "Sidebar_ProjectsButton");
-        UiDebugger.WaitAndFind(Driver, "Projects_SearchInput");
-        Thread.Sleep(NavigationSettleDelay);
+        await UiDebugger.WaitAndClick(Driver, "Sidebar_ProjectsButton");
+        await UiDebugger.WaitAndFind(Driver, "Projects_SearchInput");
+        await Task.Delay(NavigationSettleDelay);
 
         try
         {
-            UiDebugger.WaitAndClick(Driver, "ProjectCard_Root", TimeSpan.FromSeconds(30));
+            await UiDebugger.WaitAndClick(Driver, "ProjectCard_Root", TimeSpan.FromSeconds(30));
         }
         catch (OpenQA.Selenium.NoSuchElementException)
         {
             Assert.Ignore("No project cards present in the feed; cannot reach ProjectDetailsPage.");
         }
 
-        UiDebugger.WaitAndFind(Driver, "Details_BackButton");
-        Thread.Sleep(NavigationSettleDelay);
+        await UiDebugger.WaitAndFind(Driver, "Details_BackButton");
+        await Task.Delay(NavigationSettleDelay);
     }
 
     [SetUp]
-    public void SetUp() => EnsureProjectDetailsPage();
+    public async Task SetUp() => await EnsureProjectDetailsPage();
 
     [Test]
-    public void Click_Back_NavigatesToProjects()
+    public async Task Click_Back_NavigatesToProjects()
     {
-        UiDebugger.WaitAndClick(Driver, "Details_BackButton");
-        UiDebugger.WaitAndFind(Driver, "Projects_SearchInput");
-        Thread.Sleep(NavigationSettleDelay);
+        await UiDebugger.WaitAndClick(Driver, "Details_BackButton");
+        var searchInput = await UiDebugger.WaitAndFind(Driver, "Projects_SearchInput");
+        Assert.That(searchInput.Displayed, Is.True);
+        await Task.Delay(NavigationSettleDelay);
     }
 
     [Test]
-    public void Click_AttachmentResolve_UpdatesStatusMessage_AndLogsResolveCommand()
+    public async Task Click_AttachmentResolve_UpdatesStatusMessage_AndLogsResolveCommand()
     {
-        UiDebugger.WaitAndFind(Driver, "Details_ScrollView");
+        await UiDebugger.WaitAndFind(Driver, "Details_ScrollView");
 
         WindowsElement resolveButton;
         try
         {
-            resolveButton = UiDebugger.WaitAndFind(Driver, "Details_AttachmentResolveButton", TimeSpan.FromSeconds(5));
+            resolveButton = await UiDebugger.WaitAndFind(Driver, "Details_AttachmentResolveButton", TimeSpan.FromSeconds(5));
         }
         catch (OpenQA.Selenium.NoSuchElementException)
         {
@@ -121,25 +122,25 @@ public class ProjectDetailsPageTests
 
         var since = DateTimeOffset.Now;
         resolveButton.Click();
-        Thread.Sleep(1500);
+        await Task.Delay(1500);
 
         // Backend-effect evidence: ResolveCommand must have logged entry/exit around the real
         // AssetDownloadService.ResolveAsync call, regardless of whether the resolution itself
         // required network access unavailable in this environment.
-        var enterCount = CountLogEntries("ResolveCommand", since, kind: "ENTER");
+        var enterCount = await CountLogEntries("ResolveCommand", since, kind: "ENTER");
         Assert.That(enterCount, Is.GreaterThan(0),
             "Clicking the attachment resolve button should have logged a ResolveCommand ENTER entry " +
             "(proves the click reached AttachmentItemViewModel.ResolveAsync, independent of network availability).");
 
         // The page must remain responsive after the resolve attempt (whether it succeeded or the
         // AssetDownloadService failed due to no network access in this environment).
-        UiDebugger.WaitAndFind(Driver, "Details_ScrollView");
+        await UiDebugger.WaitAndFind(Driver, "Details_ScrollView");
     }
 
     [Test]
-    public void Scroll_DetailsScrollView_IsPannable()
+    public async Task Scroll_DetailsScrollView_IsPannable()
     {
-        var scrollView = UiDebugger.WaitAndFind(Driver, "Details_ScrollView");
+        var scrollView = await UiDebugger.WaitAndFind(Driver, "Details_ScrollView");
         var size = scrollView.Size;
 
         var startOffsetX = size.Width / 2;
@@ -153,9 +154,10 @@ public class ProjectDetailsPageTests
             .Release()
             .Perform();
 
-        Thread.Sleep(500);
+        await Task.Delay(500);
 
         // No crash/exception is the primary assertion; the ScrollView must still be present.
-        UiDebugger.WaitAndFind(Driver, "Details_ScrollView");
+        scrollView = await UiDebugger.WaitAndFind(Driver, "Details_ScrollView");
+        Assert.That(scrollView.Displayed, Is.True);
     }
 }

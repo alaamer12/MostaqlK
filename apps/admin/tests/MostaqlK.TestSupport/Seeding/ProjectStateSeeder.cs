@@ -20,16 +20,16 @@ public sealed record ProjectStateSeed(
     long SiteProjectId,
     DateTimeOffset FirstObservedAtUtc)
 {
-    /// <summary>Current listing status (<c>current_status</c>); null leaves the column unset.</summary>
+    /// <summary>Current listing status (<c>current_status</c>); null stores SQL NULL.</summary>
     public string? CurrentStatus { get; init; }
 
-    /// <summary>Current proposal count (<c>current_proposal_count</c>); null omits the column (default 0).</summary>
+    /// <summary>Current proposal count (<c>current_proposal_count</c>); null stores the schema default 0.</summary>
     public int? CurrentProposalCount { get; init; }
 
-    /// <summary>Queue lane (<c>lane</c>); null omits the column (default 1).</summary>
+    /// <summary>Queue lane (<c>lane</c>); null stores the schema default 1.</summary>
     public int? Lane { get; init; }
 
-    /// <summary>Last observation timestamp (<c>last_observed_at_utc</c>); null omits the column.</summary>
+    /// <summary>Last observation timestamp (<c>last_observed_at_utc</c>); null stores SQL NULL.</summary>
     public DateTimeOffset? LastObservedAtUtc { get; init; }
 }
 
@@ -64,64 +64,24 @@ public sealed class ProjectStateSeeder(SqliteConnectionFactory factory)
         ProjectStateSeed seed,
         CancellationToken ct)
     {
-        var columns = new List<string>
-        {
-            "source_id", "site_project_id", "first_observed_at_utc",
-        };
-        var parameters = new List<string>
-        {
-            "@source", "@siteProject", "@firstObserved",
-        };
-        if (seed.CurrentStatus is not null)
-        {
-            columns.Add("current_status");
-            parameters.Add("@status");
-        }
-
-        if (seed.CurrentProposalCount is { } proposalCount)
-        {
-            columns.Add("current_proposal_count");
-            parameters.Add("@proposals");
-        }
-
-        if (seed.Lane is { } lane)
-        {
-            columns.Add("lane");
-            parameters.Add("@lane");
-        }
-
-        if (seed.LastObservedAtUtc is { } lastObserved)
-        {
-            columns.Add("last_observed_at_utc");
-            parameters.Add("@lastObserved");
-        }
-
         using var command = connection.CreateCommand();
-        command.CommandText =
-            $"INSERT INTO admin_project_state ({string.Join(", ", columns)})" +
-            $" VALUES ({string.Join(", ", parameters)});";
+        command.CommandText = """
+            INSERT INTO admin_project_state
+                (source_id, site_project_id, first_observed_at_utc,
+                 current_status, current_proposal_count, lane, last_observed_at_utc)
+            VALUES
+                (@source, @siteProject, @firstObserved,
+                 @status, @proposals, @lane, @lastObserved);
+            """;
         command.Parameters.AddWithValue("@source", seed.Source.ToString());
         command.Parameters.AddWithValue("@siteProject", seed.SiteProjectId);
         command.Parameters.AddWithValue("@firstObserved", FormatUtc(seed.FirstObservedAtUtc));
-        if (seed.CurrentStatus is not null)
-        {
-            command.Parameters.AddWithValue("@status", seed.CurrentStatus);
-        }
-
-        if (seed.CurrentProposalCount is { } proposals)
-        {
-            command.Parameters.AddWithValue("@proposals", proposals);
-        }
-
-        if (seed.Lane is { } laneValue)
-        {
-            command.Parameters.AddWithValue("@lane", laneValue);
-        }
-
-        if (seed.LastObservedAtUtc is { } lastObservedValue)
-        {
-            command.Parameters.AddWithValue("@lastObserved", FormatUtc(lastObservedValue));
-        }
+        command.Parameters.AddWithValue("@status", seed.CurrentStatus is { } status ? status : DBNull.Value);
+        command.Parameters.AddWithValue("@proposals", seed.CurrentProposalCount ?? 0);
+        command.Parameters.AddWithValue("@lane", seed.Lane ?? 1);
+        command.Parameters.AddWithValue(
+            "@lastObserved",
+            seed.LastObservedAtUtc is { } observed ? FormatUtc(observed) : DBNull.Value);
 
         await command.ExecuteNonQueryAsync(ct);
     }

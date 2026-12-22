@@ -148,7 +148,9 @@ public partial class SplitterHandle : ContentView
         {
             // Windows: give the handle a west-east resize cursor so it advertises itself as
             // draggable before the user tries.
+#pragma warning disable S3251 // Deliberate no-op on platforms without a resize cursor.
             ApplyPlatformCursor();
+#pragma warning restore S3251
         }
     }
 
@@ -162,5 +164,7 @@ public partial class SplitterHandle : ContentView
     private void Reclamp() => Value = Clamp(Value);
 
     /// <summary>Implemented per OS (see <c>SplitterHandle.Windows.cs</c>); a no-op elsewhere.</summary>
+#pragma warning disable S3251 // Deliberate no-op on platforms without a resize cursor.
     partial void ApplyPlatformCursor();
+#pragma warning restore S3251
 }

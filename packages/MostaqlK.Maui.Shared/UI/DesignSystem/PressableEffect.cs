@@ -98,7 +98,9 @@ public partial class PressableEffect : Behavior<View>
     protected override void OnDetachingFrom(View bindable)
     {
         base.OnDetachingFrom(bindable);
+#pragma warning disable S3251 // No-op on platforms without detach cleanup (see declaration pragma).
         OnHandlerDetachingForPlatform();
+#pragma warning restore S3251
 
         if (_pointerRecognizer != null)
         {
@@ -123,7 +125,9 @@ public partial class PressableEffect : Behavior<View>
 
     private void OnHandlerChanged(object? sender, EventArgs e)
     {
+#pragma warning disable S3251 // No-op on platforms without detach cleanup (see declaration pragma).
         OnHandlerDetachingForPlatform();
+#pragma warning restore S3251
         if (_associatedView?.Handler != null)
         {
             OnHandlerAttachedForPlatform();
@@ -136,9 +140,11 @@ public partial class PressableEffect : Behavior<View>
 #pragma warning disable S3251 // Deliberate no-op on platforms without detach cleanup.
     partial void OnHandlerDetachingForPlatform();
 #pragma warning restore S3251
+#pragma warning disable S3251 // Deliberate no-op on platforms without hover/pointer-cursor support.
     partial void HandlePointerEntered();
     partial void HandlePointerExited();
     partial void ApplyPlatformCursor();
+#pragma warning restore S3251
 
     /// <summary>Platform-neutral seam for touch-down feedback shared by the mobile OS family
     /// (Android + iOS export the same <c>_PressableEffect.Mobile.cs</c> haptic tick; Windows has
@@ -153,13 +159,17 @@ public partial class PressableEffect : Behavior<View>
     private void OnPointerEntered(object? sender, PointerEventArgs e)
     {
         if (_associatedView == null) return;
+#pragma warning disable S3251 // Same deliberate no-op partial as the declaration above.
         HandlePointerEntered();
+#pragma warning restore S3251
     }
 
     private void OnPointerExited(object? sender, PointerEventArgs e)
     {
         if (_associatedView == null) return;
+#pragma warning disable S3251 // Same deliberate no-op partial as the declaration above.
         HandlePointerExited();
+#pragma warning restore S3251
         ResetPressEffect();
     }
 

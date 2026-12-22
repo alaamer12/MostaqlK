@@ -17,6 +17,11 @@
 
 		<Channel Condition="'$(Channel)' == ''">stable</Channel>
 
+		<!-- Keep the RID out of output paths: dotnet watch's design-time workspace evaluates this
+		     project under the entry project's global properties (e.g. -r android-arm64), which would
+		     append the RID to TargetPath and break project-reference matching. -->
+		<AppendRuntimeIdentifierToOutputPath>false</AppendRuntimeIdentifierToOutputPath>
+
 		<SupportedOSPlatformVersion Condition="$([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)')) == 'ios'">15.0</SupportedOSPlatformVersion>
 		<SupportedOSPlatformVersion Condition="$([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)')) == 'maccatalyst'">15.0</SupportedOSPlatformVersion>
 		<SupportedOSPlatformVersion Condition="$([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)')) == 'android'">21.0</SupportedOSPlatformVersion>
@@ -41,21 +46,13 @@
 
 	<ItemGroup>
 		<ProjectReference Include="..\..\packages\MostaqlK.Types\MostaqlK.Types.csproj"
-		                  GlobalPropertiesToRemove="TargetFramework;TargetFrameworks"
-		                  SetTargetFramework="TargetFramework=net10.0"
-		                  SkipGetTargetFrameworkProperties="true" />
+		                  GlobalPropertiesToRemove="TargetFramework;TargetFrameworks" />
 		<ProjectReference Include="..\..\packages\MostaqlK.Foundation\MostaqlK.Foundation.csproj"
-		                  GlobalPropertiesToRemove="TargetFramework;TargetFrameworks"
-		                  SetTargetFramework="TargetFramework=net10.0"
-		                  SkipGetTargetFrameworkProperties="true" />
+		                  GlobalPropertiesToRemove="TargetFramework;TargetFrameworks" />
 		<ProjectReference Include="..\..\capabilities\MostaqlK.Capabilities\MostaqlK.Capabilities.csproj"
-		                  GlobalPropertiesToRemove="TargetFramework;TargetFrameworks"
-		                  SetTargetFramework="TargetFramework=net10.0"
-		                  SkipGetTargetFrameworkProperties="true" />
+		                  GlobalPropertiesToRemove="TargetFramework;TargetFrameworks" />
 		<ProjectReference Include="..\..\runtime\MostaqlK.Runtime\MostaqlK.Runtime.csproj"
-		                  GlobalPropertiesToRemove="TargetFramework;TargetFrameworks"
-		                  SetTargetFramework="TargetFramework=net10.0"
-		                  SkipGetTargetFrameworkProperties="true" />
+		                  GlobalPropertiesToRemove="TargetFramework;TargetFrameworks" />
 	</ItemGroup>
 
 	<!-- Single-axis multi-targeting filename filters -->

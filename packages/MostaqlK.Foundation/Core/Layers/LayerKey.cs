@@ -55,10 +55,6 @@ public sealed class LayerKey : IEquatable<LayerKey>
     /// <summary>Convenience: <c>LayerKey.For(LayerAxis.Source, ...)</c>.</summary>
     public static LayerKey For(LayerAxis axis, NonEmptyString value) => new(new LayerCoordinate(axis, value));
 
-    /// <summary>Shorthand for a single-surface layer key.</summary>
-    public static LayerKey ForSurface(AppSurface surface) =>
-        For(LayerAxis.Surface, NonEmptyString.From(surface.ToWire()));
-
     /// <summary>
     /// Shorthand builder combining any subset of <paramref name="surface"/>,
     /// <paramref name="channel"/>, and <paramref name="source"/> into one <see cref="LayerKey"/>.
@@ -83,6 +79,10 @@ public sealed class LayerKey : IEquatable<LayerKey>
 
         return coordinates.Count == 0 ? Base : new LayerKey([.. coordinates]);
     }
+
+    /// <summary>Shorthand for a single-surface layer key.</summary>
+    public static LayerKey ForSurface(AppSurface surface) =>
+        For(LayerAxis.Surface, NonEmptyString.From(surface.ToWire()));
 
     // boundary: IEquatable<LayerKey> interface-mandated signature.
     public bool Equals(LayerKey? other) =>

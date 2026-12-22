@@ -8,9 +8,7 @@
 		<EnforceCodeStyleInBuild>true</EnforceCodeStyleInBuild>
 	</PropertyGroup>
 
-	<ItemGroup>
-		<AdditionalFiles Include="PublicAPI.Shipped.txt" />
-		<AdditionalFiles Include="PublicAPI.Unshipped.txt" />
-	</ItemGroup>
+	<!-- PublicAPI.Shipped.txt / PublicAPI.Unshipped.txt are auto-included as AdditionalFiles
+	     by the .NET SDK — explicit items here would duplicate them (MSBuild warning). -->
 
 </Project>

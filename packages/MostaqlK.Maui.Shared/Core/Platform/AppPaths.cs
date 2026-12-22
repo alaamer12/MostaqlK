@@ -51,7 +51,7 @@ public interface IAppDirectoryProvider
 
     /// <summary>
     /// Legacy unversioned SQLite database path (<c>mostaqlk.db</c>); see
-    /// <see cref="DatabasePathForSchemaVersion"/> for the path builds actually use.
+    /// <see cref="AppPaths.DatabasePathForSchemaVersion(int)"/> for the path builds actually use.
     /// </summary>
     public string DatabasePath { get; }
 

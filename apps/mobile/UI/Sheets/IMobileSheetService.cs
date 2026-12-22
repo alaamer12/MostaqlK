@@ -21,16 +21,16 @@ public sealed record ProjectFilterResult(
 public interface IMobileSheetService
 {
     /// <summary>Opens the source-switcher sheet listing registered sources and unread counts.</summary>
-    Task ShowSourceSwitcherAsync(SourceId? activeSource, Func<SourceId, Task> onSelected, CancellationToken ct = default);
+    public Task ShowSourceSwitcherAsync(SourceId? activeSource, Func<SourceId, Task> onSelected, CancellationToken ct = default);
 
     /// <summary>Opens the live pipeline radar sheet hosting the shared <c>PipelineRadar</c>.</summary>
-    Task ShowPipelineRadarAsync(CancellationToken ct = default);
+    public Task ShowPipelineRadarAsync(CancellationToken ct = default);
 
     /// <summary>Opens the project filters sheet and invokes <paramref name="onApplied"/> when confirmed.</summary>
-    Task ShowProjectFiltersAsync(ProjectFilterResult current, Func<ProjectFilterResult, Task> onApplied, CancellationToken ct = default);
+    public Task ShowProjectFiltersAsync(ProjectFilterResult current, Func<ProjectFilterResult, Task> onApplied, CancellationToken ct = default);
 
     /// <summary>Opens a native confirmation sheet for destructive or discard-changes actions.</summary>
-    Task<bool> ShowConfirmAsync(
+    public Task<bool> ShowConfirmAsync(
         string title,
         string message,
         string confirmLabel,
@@ -38,6 +38,9 @@ public interface IMobileSheetService
         bool isDestructive = false,
         CancellationToken ct = default);
 
+    /// <summary>Opens the platforms enable/disable manager sheet backed by <c>PlatformEnablement</c>.</summary>
+    public Task ShowPlatformsManagerAsync(Action onChanged, CancellationToken ct = default);
+
     /// <summary>Dismisses the currently presented sheet, if any.</summary>
-    Task DismissAsync(CancellationToken ct = default);
+    public Task DismissAsync(CancellationToken ct = default);
 }

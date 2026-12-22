@@ -292,7 +292,7 @@ public sealed class EnrichmentWorker
                     projectId,
                     EnrichErrors.DetailsIncomplete(projectId),
                     FailureDisposition.Terminal,
-                    cancellationToken: cancellationToken);
+                    cancellationToken: cancellationToken).ConfigureAwait(false);
                 if (marked.IsError.Value)
                 {
                     InteractionLogger.Failure(PlainString.From("EnrichmentWorker.MarkEnrichmentFailed"), marked.Error, new { projectId });

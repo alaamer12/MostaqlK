@@ -139,7 +139,9 @@ public static partial class CrashReporter
             };
         }
 
+#pragma warning disable S3251 // Deliberate no-op on platforms without a native crash filter.
         RegisterNativeExceptionFilter();
+#pragma warning restore S3251
     }
 
     private static readonly ConcurrentQueue<Action> HandledSendQueue = new();

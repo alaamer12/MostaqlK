@@ -7,5 +7,6 @@ public static partial class ChannelIdentity
     public static readonly string BuildSuffix = "";
 
     /// <summary>Existing stable CLSID — must never change or toast clicks break for installed users.</summary>
-    public const string ToastActivatorClsid = "6A6D9142-4F91-4C6A-9C7B-6B6A6E5D9A11";
+    // readonly, never const — the PublicAPI analyzer records const values, which differ per channel.
+    public static readonly string ToastActivatorClsid = "6A6D9142-4F91-4C6A-9C7B-6B6A6E5D9A11";
 }

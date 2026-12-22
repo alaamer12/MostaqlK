@@ -984,7 +984,7 @@ public partial class PipelineRadar : ContentView
     {
         if (_tooltipCts is { } previousCts)
         {
-            await previousCts.CancelAsync();
+            await previousCts.CancelAsync().ConfigureAwait(false);
         }
         var cts = new CancellationTokenSource();
         _tooltipCts = cts;
@@ -1012,7 +1012,7 @@ public partial class PipelineRadar : ContentView
             // Short fade + small translation - never an instantly appearing panel.
             await Task.WhenAll(
                 TooltipPanel.FadeToAsync(1, (uint)TooltipDuration, Easing.CubicOut),
-                TooltipPanel.TranslateToAsync(0, 0, (uint)TooltipDuration, Easing.CubicOut));
+                TooltipPanel.TranslateToAsync(0, 0, (uint)TooltipDuration, Easing.CubicOut)).ConfigureAwait(false);
         }
         catch (TaskCanceledException)
         {
@@ -1033,7 +1033,7 @@ public partial class PipelineRadar : ContentView
     {
         if (_tooltipCts is { } previousCts)
         {
-            await previousCts.CancelAsync();
+            await previousCts.CancelAsync().ConfigureAwait(false);
         }
         var cts = new CancellationTokenSource();
         _tooltipCts = cts;
@@ -1049,7 +1049,7 @@ public partial class PipelineRadar : ContentView
 
             await Task.WhenAll(
                 TooltipPanel.FadeToAsync(0, (uint)TooltipDuration, Easing.CubicOut),
-                TooltipPanel.TranslateToAsync(0, -6, (uint)TooltipDuration, Easing.CubicOut));
+                TooltipPanel.TranslateToAsync(0, -6, (uint)TooltipDuration, Easing.CubicOut)).ConfigureAwait(false);
 
             if (!cts.IsCancellationRequested)
             {

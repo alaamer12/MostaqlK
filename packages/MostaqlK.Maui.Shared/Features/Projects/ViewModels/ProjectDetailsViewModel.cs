@@ -81,7 +81,7 @@ public sealed partial class AttachmentItemViewModel : ObservableObject
 
         try
         {
-            await Microsoft.Maui.ApplicationModel.Launcher.Default.OpenAsync(url);
+            await Microsoft.Maui.ApplicationModel.Launcher.Default.OpenAsync(url).ConfigureAwait(false);
         }
         catch (Exception ex)
         {
@@ -98,7 +98,7 @@ public sealed partial class AttachmentItemViewModel : ObservableObject
         {
             // Platform-specific reveal (Explorer /select on Windows, open folder elsewhere)
             // lives behind IFileRevealService — no ad hoc #if WINDOWS at this call site.
-            await FileRevealService.Current.RevealAsync(localPath);
+            await FileRevealService.Current.RevealAsync(localPath).ConfigureAwait(false);
         }
         catch (Exception ex)
         {
@@ -116,14 +116,14 @@ public sealed partial class AttachmentItemViewModel : ObservableObject
         StatusMessage = "جارٍ التحميل...";
         try
         {
-            var resolution = await _assetDownloadService.ResolveAsync(_source, Asset);
+            var resolution = await _assetDownloadService.ResolveAsync(_source, Asset).ConfigureAwait(false);
             Status = resolution.Status;
             StatusMessage = resolution.Message?.Primitive.Value ?? resolution.LocalPath?.Primitive.Value ?? resolution.Url?.ToString();
 
             // Actually act on the resolution: open the URL or the downloaded file.
             if (resolution.Status == AttachmentStatus.ReadyUrl && resolution.Url is { } readyUrl)
             {
-                await Microsoft.Maui.ApplicationModel.Launcher.Default.OpenAsync(readyUrl.ToString());
+                await Microsoft.Maui.ApplicationModel.Launcher.Default.OpenAsync(readyUrl.ToString()).ConfigureAwait(false);
             }
             else if (resolution.Status == AttachmentStatus.Downloaded && resolution.LocalPath is { } localPath)
             {
@@ -134,12 +134,12 @@ public sealed partial class AttachmentItemViewModel : ObservableObject
                 await Microsoft.Maui.ApplicationModel.Launcher.Default.OpenAsync(new Microsoft.Maui.ApplicationModel.OpenFileRequest
                 {
                     File = new Microsoft.Maui.Storage.ReadOnlyFile(localPath.Primitive.Value)
-                });
+                }).ConfigureAwait(false);
             }
             else if (resolution.Status == AttachmentStatus.ManualDownloadRequired && Asset.RawUrl is { } rawUrl)
             {
                 // If manual download is required, we still want to help the user by opening the link.
-                await Microsoft.Maui.ApplicationModel.Launcher.Default.OpenAsync(rawUrl.Value);
+                await Microsoft.Maui.ApplicationModel.Launcher.Default.OpenAsync(rawUrl.Value).ConfigureAwait(false);
             }
         }
         catch (Exception ex)
@@ -425,7 +425,7 @@ public sealed partial class ProjectDetailsViewModel : ObservableObject
         _store.ApplyOptimisticRead(identity.Source, identity.ProjectId);
         DeferredPreferences.Enqueue(NonEmptyString.From(PlainString.From($"read:{identity.Source.ToString()}:{identity.ProjectId.Primitive.Value}")), async () =>
         {
-            var result = await _projectRepository.MarkAsReadAsync(identity);
+            var result = await _projectRepository.MarkAsReadAsync(identity).ConfigureAwait(false);
             if (!result.IsOk.Value)
             {
                 InteractionLogger.Fault(PlainString.From("ProjectDetailsViewModel.MarkAsRead"), new InvalidOperationException(result.Error.InternalMessage.Value));
@@ -501,7 +501,7 @@ public sealed partial class ProjectDetailsViewModel : ObservableObject
         // Re-enqueue the composite identity on the ACTIVE pipeline's queue; the worker picks it up
         // on its next pass. Optimistically drop back to Pending so the badge/affordance reflect the
         // re-queued state immediately (the store-and-forget row keeps its last known facts meanwhile).
-        await _activePipeline.Queue.EnqueueAsync(new SourceProjectId(details.Source, details.ProjectId));
+        await _activePipeline.Queue.EnqueueAsync(new SourceProjectId(details.Source, details.ProjectId)).ConfigureAwait(false);
         details.EnrichmentStatus = EnrichmentStatus.Pending;
         Details = null;
         Details = details;
@@ -541,7 +541,7 @@ public sealed partial class ProjectDetailsViewModel : ObservableObject
 
         try
         {
-            await Launcher.Default.OpenAsync(url);
+            await Launcher.Default.OpenAsync(url).ConfigureAwait(false);
         }
         catch (Exception ex)
         {
@@ -582,7 +582,7 @@ public sealed partial class ProjectDetailsViewModel : ObservableObject
 
         try
         {
-            var result = await _projectRepository.GetDetailsAsync(projectId);
+            var result = await _projectRepository.GetDetailsAsync(projectId).ConfigureAwait(false);
 
             // A newer navigation superseded this load (page reused): drop the stale batch — never
             // paint project A's details under project B's request.
@@ -623,7 +623,7 @@ public sealed partial class ProjectDetailsViewModel : ObservableObject
 
             // Schema-driven meta rows: read the descriptor's SchemaMap/Capabilities, never the source id.
             RebuildMetaSections();
-            await LoadBiddersAsync(projectId);
+            await LoadBiddersAsync(projectId).ConfigureAwait(false);
 
             // Fresh project ⇒ the description clamp starts collapsed (v3 details mockup: "عرض المزيد").
             ResetDescriptionState();
@@ -655,7 +655,7 @@ public sealed partial class ProjectDetailsViewModel : ObservableObject
             return;
         }
 
-        var rows = await _bidderRepository.GetForProjectAsync(projectId.Source, projectId.ProjectId);
+        var rows = await _bidderRepository.GetForProjectAsync(projectId.Source, projectId.ProjectId).ConfigureAwait(false);
         if (rows.IsOk.Value)
         {
             foreach (var bidder in rows.Value)

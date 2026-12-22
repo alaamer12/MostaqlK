@@ -5,6 +5,9 @@ using System;
 using System.Diagnostics;
 using System.IO;
 
+namespace MostaqlK.UITests;
+
+
 [SetUpFixture]
 public class AppiumSetup
 {
@@ -12,10 +15,10 @@ public class AppiumSetup
     private static Process? _winAppDriverProcess;
 
     [OneTimeSetUp]
-    public void RunBeforeAnyTests()
+    public async Task RunBeforeAnyTests()
     {
         // 1. Automatically start WinAppDriver before test session
-        StartWinAppDriver();
+        await StartWinAppDriver();
 
         // Path to built .NET 10 MAUI Windows app executable dynamically without hardcoded absolute path
         var baseDir = AppContext.BaseDirectory;
@@ -88,7 +91,7 @@ public class AppiumSetup
         {
             var onboardingSkip = Driver.FindElementByAccessibilityId("onboarding-top-skip");
             onboardingSkip.Click();
-            System.Threading.Thread.Sleep(750);
+            await Task.Delay(750);
             var handles = Driver.WindowHandles;
             if (handles.Count > 0)
             {
@@ -101,7 +104,7 @@ public class AppiumSetup
         }
     }
 
-    private static void StartWinAppDriver()
+    private static async Task StartWinAppDriver()
     {
         try
         {
@@ -122,12 +125,12 @@ public class AppiumSetup
                 });
 
                 // Give it a couple of seconds to spin up and start listening on port 4723
-                System.Threading.Thread.Sleep(2000);
+                await Task.Delay(2000);
             }
         }
         catch (Exception ex)
         {
-            TestContext.WriteLine($"Warning: Could not automatically start WinAppDriver: {ex.Message}");
+            TestContext.WriteLine($"Warning: Could not automatically start WinAppDriver: {ex}");
         }
     }
 

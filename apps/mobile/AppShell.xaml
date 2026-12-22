@@ -2,13 +2,9 @@
 <Shell x:Class="MostaqlK.AppShell"
        xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
        xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
-       xmlns:pipeViews="clr-namespace:MostaqlK.Features.Pipeline.Views"
-       xmlns:profileViews="clr-namespace:MostaqlK.Features.Profile.Views"
        xmlns:projectViews="clr-namespace:MostaqlK.Features.Projects.Views"
-       xmlns:settingsViews="clr-namespace:MostaqlK.Features.Settings.Views"
        xmlns:homeViews="clr-namespace:MostaqlK.Features.Home.Views"
        xmlns:moreViews="clr-namespace:MostaqlK.Features.More.Views"
-       xmlns:v4Views="clr-namespace:MostaqlK.Features.V4Screens"
        Title=""
        FlowDirection="RightToLeft"
        FlyoutBehavior="Disabled"
@@ -19,7 +15,7 @@
        Shell.TabBarTitleColor="{DynamicResource Brand}"
        Shell.TabBarUnselectedColor="{DynamicResource TextMuted}">
 
-	<!-- Design-parity tabs: the v4 mockup chrome (MobileAppBar + MobileBottomNav inside
+	<!-- Design-parity tabs: the mobile chrome (MobileAppBar + MobileBottomNav inside
 	     TabScaffold) replaces the platform tab bar, so every ShellContent hides it. -->
 	<TabBar>
 		<ShellContent Title="المنزل"
@@ -28,7 +24,7 @@
 		              Shell.TabBarIsVisible="False" />
 
 		<ShellContent Title="المشاريع"
-		              ContentTemplate="{DataTemplate v4Views:ProjectsPage}"
+		              ContentTemplate="{DataTemplate projectViews:ProjectsPage}"
 		              Icon="icon_list_check.png"
 		              Route="MainWindowPage"
 		              Shell.TabBarIsVisible="False" />
@@ -36,32 +32,6 @@
 		<ShellContent Title="المزيد"
 		              ContentTemplate="{DataTemplate moreViews:MorePage}"
 		              Route="MorePage"
-		              Shell.TabBarIsVisible="False" />
-
-		<!-- Legacy surfaces kept routable for parity-matrix coverage until their v4
-		     counterparts ship; unreachable from the bottom nav by design. -->
-		<ShellContent Title="خط المعالجة"
-		              ContentTemplate="{DataTemplate pipeViews:PipelinePage}"
-		              Icon="icon_gauge_high.png"
-		              Route="PipelinePage"
-		              Shell.TabBarIsVisible="False" />
-
-		<ShellContent Title="الملف الشخصي"
-		              ContentTemplate="{DataTemplate profileViews:ProfilePage}"
-		              Icon="icon_users.png"
-		              Route="ProfilePage"
-		              Shell.TabBarIsVisible="False" />
-
-		<ShellContent Title="الإعدادات"
-		              ContentTemplate="{DataTemplate settingsViews:SettingsPanel}"
-		              Icon="icon_gear.png"
-		              Route="SettingsPanel"
-		              Shell.TabBarIsVisible="False" />
-
-		<ShellContent Title="حول التطبيق"
-		              ContentTemplate="{DataTemplate projectViews:AboutPage}"
-		              Icon="icon_circle_info.png"
-		              Route="AboutPage"
 		              Shell.TabBarIsVisible="False" />
 	</TabBar>
 

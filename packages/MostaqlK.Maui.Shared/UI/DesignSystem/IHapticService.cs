@@ -7,17 +7,17 @@ namespace MostaqlK.UI.DesignSystem;
 public interface IHapticService
 {
     /// <summary>Light tick for tabs, chips, switches, and filter selections.</summary>
-    void Selection();
+    public void Selection();
 
     /// <summary>Light impact for standard buttons and interactive card taps.</summary>
-    void ImpactLight();
+    public void ImpactLight();
 
     /// <summary>Medium impact for polling start/stop and pull-to-refresh thresholds.</summary>
-    void ImpactMedium();
+    public void ImpactMedium();
 
     /// <summary>Success notification haptic after saving or completing an action.</summary>
-    void NotifySuccess();
+    public void NotifySuccess();
 
     /// <summary>Warning notification haptic for destructive confirmations or validation errors.</summary>
-    void NotifyWarning();
+    public void NotifyWarning();
 }

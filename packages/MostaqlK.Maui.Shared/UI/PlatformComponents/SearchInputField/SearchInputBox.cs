@@ -105,7 +105,7 @@ public class SearchInputBox : ContentView
         set => SetValue(SearchDescriptionProperty, value);
     }
 
-    /// <summary>Forwarded from the inner <see cref="SearchInputField.DebouncedTextChanged"/> event.</summary>
+    /// <summary>Forwarded from the inner <see cref="DebouncedEntry.DebouncedTextChanged"/> event.</summary>
     public event EventHandler<TextChangedEventArgs>? DebouncedTextChanged;
 
     /// <summary>Forwarded from the inner <see cref="InputView.TextChanged"/> event.</summary>
@@ -232,7 +232,7 @@ public class SearchInputBox : ContentView
     protected override void OnPropertyChanged(string? propertyName = null)
     {
         base.OnPropertyChanged(propertyName);
-        if (propertyName == IsEnabledProperty.PropertyName)
+        if (string.Equals(propertyName, IsEnabledProperty.PropertyName, StringComparison.Ordinal))
         {
             _entry.IsEnabled = IsEnabled;
             Opacity = IsEnabled ? 1.0 : 0.55;

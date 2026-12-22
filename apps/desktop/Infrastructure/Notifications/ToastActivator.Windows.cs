@@ -1,6 +1,5 @@
 using System.Runtime.InteropServices;
 using MostaqlK.Core.Navigation;
-using MostaqlK.Core.Platform;
 using MostaqlK.Services.Diagnostics;
 using MostaqlK.Types.Brands;
 using MostaqlK.Types.Primitives;
@@ -23,11 +22,11 @@ namespace MostaqlK.Infrastructure.Notifications;
 /// not depend on this).
 /// </para>
 /// </summary>
-public static class ToastActivator
+public static partial class ToastActivator
 {
-    /// <summary>Fixed CLSID for this app's toast activation COM server. Must match the value
-    /// written to the registry and stamped on the Start Menu shortcut by <see cref="ToastAumidRegistrar"/>.</summary>
-    public const string ClsidString = ChannelIdentity.ToastActivatorClsid;
+    // ClsidString lives in the channel-split partials (ToastActivator.Clsid.*.cs): it must be a
+    // compile-time const for the [Guid] attribute below, while ChannelIdentity.ToastActivatorClsid
+    // is deliberately `static readonly` (PublicAPI analyzer cannot record per-channel const values).
 
     private static readonly Guid Clsid = new(ClsidString);
     private static readonly Lock Gate = new();

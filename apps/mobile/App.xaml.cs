@@ -232,7 +232,7 @@ public partial class App : Application
     /// Warm-start parity launch (<c>OnNewIntent</c>): re-navigate the running shell to the
     /// requested page. No-op before the shell exists (cold start handles it in OnLoaded).
     /// </summary>
-    private void OnWarmStartRequested(IReadOnlyList<string> args)
+    private static void OnWarmStartRequested(IReadOnlyList<string> args)
     {
         var navigation = MobileStartupNavigation.FromArguments(args.Select(static a => PlainString.From(a)).ToArray());
         if (navigation.DefaultPage == MobileStartupPage.None || Shell.Current is not AppShell shell)

@@ -174,7 +174,7 @@ public partial class AppSidebar : ContentView
             FontFamily = "TajawalMedium",
         };
         hit.AutomationId = $"Sidebar_Contribution_{item.Route.Value}";
-        hit.Clicked += async (_, _) => await Core.Navigation.AppRoutes.NavigateAsync(MostaqlK.Types.Brands.AppRoutePath.From(item.Route));
+        hit.Clicked += async (_, _) => await Core.Navigation.AppRoutes.NavigateAsync(MostaqlK.Types.Brands.AppRoutePath.From(item.Route)).ConfigureAwait(false);
 
         var cell = new Grid();
         cell.Children.Add(border);

@@ -342,7 +342,7 @@ public class AppInputField : ContentView
     protected override void OnPropertyChanged(string? propertyName = null)
     {
         base.OnPropertyChanged(propertyName);
-        if (propertyName == IsEnabledProperty.PropertyName)
+        if (string.Equals(propertyName, IsEnabledProperty.PropertyName, StringComparison.Ordinal))
         {
             if (_entry is not null)
             {

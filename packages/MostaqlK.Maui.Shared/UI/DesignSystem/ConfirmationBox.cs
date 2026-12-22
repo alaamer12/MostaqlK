@@ -50,7 +50,7 @@ public static partial class ConfirmationBox
                 PrimaryButtonText = primaryText.Value,
                 SecondaryButtonText = secondaryText.Value,
                 RememberCheckBoxText = rememberText?.Value,
-            });
+            }).ConfigureAwait(false);
 
         return new Result(result.IsSecondary, result.Remember);
     }

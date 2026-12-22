@@ -184,7 +184,7 @@ public sealed class IosNotificationSender : INotificationSender
         };
         if (OperatingSystem.IsIOSVersionAtLeast(15))
         {
-            content.InterruptionLevel = UNNotificationInterruptionLevel.Active;
+            content.InterruptionLevel = UNNotificationInterruptionLevel.Active2;
         }
         content.UserInfo = NSDictionary.FromObjectsAndKeys(
             new NSObject[] { new NSString(activationArgs) },

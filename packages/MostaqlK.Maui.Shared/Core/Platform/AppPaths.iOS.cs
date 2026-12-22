@@ -8,9 +8,15 @@ public static partial class AppPaths
     // Mobile keeps a single unversioned app-private root (ResolvePlatformVersionDirectory returns
     // root unchanged), so there are no sibling version folders to migrate and no legacy
     // LocalApplicationData directories to clean.
-    private static partial void MigratePreviousVersionData() { }
+    private static partial void MigratePreviousVersionData()
+    {
+        // No-op: single unversioned root — see the note above.
+    }
 
-    private static partial void CleanupPlatformLegacyDirectories() { }
+    private static partial void CleanupPlatformLegacyDirectories()
+    {
+        // No-op: single unversioned root — no legacy LocalApplicationData directories exist.
+    }
 
     private static partial void ResolvePlatformVersionDirectory(string root, ref string versionDirectory)
         => versionDirectory = root;

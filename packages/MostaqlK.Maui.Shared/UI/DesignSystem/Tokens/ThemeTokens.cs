@@ -23,6 +23,8 @@ public static class ThemeTokens
     private static readonly Dictionary<string, SolidColorBrush> BrushCache = new(StringComparer.Ordinal);
 
     private static Application? _app;
+    private static bool? _lastAppliedIsDark;
+    private static bool _hasApplied;
 
     /// <summary>Raised after a theme flip rewrote the token values. Imperative painters
     /// (settings rows, native chrome) subscribe on their on-screen lifetime.</summary>
@@ -55,13 +57,33 @@ public static class ThemeTokens
         {
             var color = Parse(isDark ? token.Dark : token.Light);
             ColorCache[token.Name] = color;
-            resources[token.Name] = color;
+
+            if (!resources.TryGetValue(token.Name, out var existingColorObj)
+                || existingColorObj is not Color existingColor
+                || !existingColor.Equals(color))
+            {
+                resources[token.Name] = color;
+            }
 
             if (NeutralTokenSet.BrushTokens.Contains(token.Name))
             {
-                var brush = new SolidColorBrush(color);
-                BrushCache[token.Name] = brush;
-                resources[token.Name + "Brush"] = brush;
+                var brushKey = token.Name + "Brush";
+                if (resources.TryGetValue(brushKey, out var existingBrushObj)
+                    && existingBrushObj is SolidColorBrush existingBrush)
+                {
+                    if (!existingBrush.Color.Equals(color))
+                    {
+                        existingBrush.Color = color;
+                    }
+
+                    BrushCache[token.Name] = existingBrush;
+                }
+                else
+                {
+                    var brush = new SolidColorBrush(color);
+                    BrushCache[token.Name] = brush;
+                    resources[brushKey] = brush;
+                }
             }
         }
     }
@@ -80,6 +102,15 @@ public static class ThemeTokens
         {
             return;
         }
+
+        var isDark = app.RequestedTheme == AppTheme.Dark;
+        if (_hasApplied && _lastAppliedIsDark == isDark)
+        {
+            return;
+        }
+
+        _hasApplied = true;
+        _lastAppliedIsDark = isDark;
 
         ApplyToResources(app.Resources);
         TokensChanged?.Invoke();

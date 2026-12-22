@@ -52,8 +52,13 @@ public static partial class SheetInsets
     private sealed class InsetListener(View container, Thickness basePadding)
         : Java.Lang.Object, IOnApplyWindowInsetsListener
     {
-        public WindowInsetsCompat OnApplyWindowInsets(Android.Views.View v, WindowInsetsCompat insets)
+        public WindowInsetsCompat? OnApplyWindowInsets(Android.Views.View? v, WindowInsetsCompat? insets)
         {
+            if (v is null || insets is null)
+            {
+                return insets;
+            }
+
             var mask = WindowInsetsCompat.Type.SystemBars() | WindowInsetsCompat.Type.Ime();
             var bottomPx = insets.GetInsets(mask)?.Bottom ?? 0;
             var density = v.Context?.Resources?.DisplayMetrics?.Density ?? 1f;

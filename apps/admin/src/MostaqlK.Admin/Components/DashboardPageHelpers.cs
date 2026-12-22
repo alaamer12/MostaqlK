@@ -67,7 +67,7 @@ public static class DashboardUrlBuilder
         AnalyticsCohort cohort,
         IReadOnlyDictionary<FilterKey, NonEmptyString> filters)
     {
-        var values = new Dictionary<string, object?>
+        var values = new Dictionary<string, object?>(StringComparer.Ordinal)
         {
             ["source"] = source?.ToString(),
             ["from"] = fromUtc?.Primitive.Value,

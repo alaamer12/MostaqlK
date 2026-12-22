@@ -20,15 +20,10 @@ public static class LayerContext
     /// <summary>
     /// Builds the context for a resolution. <paramref name="sourceKey"/> is the active source's id
     /// key; pass null when the seam does not vary by source. Channel and surface coordinates are
-    /// always populated.
+    /// always populated. <paramref name="surfaceOverride"/> pins the surface coordinate for
+    /// resolutions evaluated outside the running host (tests, catalog scans).
     /// </summary>
-    public static IReadOnlyDictionary<LayerAxis, NonEmptyString> For(SourceId? sourceKey = null) =>
-        For(sourceKey, surfaceOverride: null);
-
-    /// <summary>
-    /// Builds the context for a resolution with an explicit optional <paramref name="surfaceOverride"/>.
-    /// </summary>
-    public static IReadOnlyDictionary<LayerAxis, NonEmptyString> For(SourceId? sourceKey, AppSurface? surfaceOverride)
+    public static IReadOnlyDictionary<LayerAxis, NonEmptyString> For(SourceId? sourceKey = null, AppSurface? surfaceOverride = null)
     {
         var surface = surfaceOverride ?? CurrentPlatform.Surface;
         var context = new Dictionary<LayerAxis, NonEmptyString>

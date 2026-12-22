@@ -127,17 +127,9 @@ public sealed class MobileBottomNav : ContentView
     private void SyncActiveFromShell(string? rawLocation)
     {
         var location = rawLocation ?? string.Empty;
-        foreach (var tab in _tabs)
-        {
-            var name = tab.Route.TrimStart('/');
-            if (location.EndsWith(name, StringComparison.OrdinalIgnoreCase))
-            {
-                SetActiveRoute(tab.Route);
-                return;
-            }
-        }
-
-        SetActiveRoute(string.Empty);
+        var match = _tabs.FirstOrDefault(tab =>
+            location.EndsWith(tab.Route.TrimStart('/'), StringComparison.OrdinalIgnoreCase));
+        SetActiveRoute(match?.Route ?? string.Empty);
     }
 
     private void OnViewModelChanged(object? sender, PropertyChangedEventArgs e)

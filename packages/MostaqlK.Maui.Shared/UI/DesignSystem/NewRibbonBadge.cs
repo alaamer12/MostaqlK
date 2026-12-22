@@ -143,7 +143,7 @@ public partial class NewRibbonBadge : Grid
         var generation = ++_deactivationGeneration;
         var duration = MotionPreferences.IsReducedMotionRequested ? 0u : DeactivateFadeMs;
 
-        await this.FadeToAsync(0, duration, Easing.CubicIn);
+        await this.FadeToAsync(0, duration, Easing.CubicIn).ConfigureAwait(false);
 
         if (generation != _deactivationGeneration || IsActive)
         {

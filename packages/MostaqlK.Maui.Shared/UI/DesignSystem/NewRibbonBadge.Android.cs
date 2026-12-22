@@ -70,10 +70,14 @@ public partial class NewRibbonBadge
 
         _chromeRegistered = false;
         BrandPalette.PaletteChanged -= OnAndroidPaletteChanged;
+        UnregisterFromRegistry(this);
+    }
 
+    private static void UnregisterFromRegistry(NewRibbonBadge badge)
+    {
         lock (RegistryLock)
         {
-            ActiveBadges.Remove(this);
+            ActiveBadges.Remove(badge);
             if (ActiveBadges.Count == 0 && _sharedTicker is not null)
             {
                 _sharedTicker.Stop();

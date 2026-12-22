@@ -46,10 +46,10 @@ public static partial class SafeAreaInsets
             {
                 var density = v.Resources?.DisplayMetrics?.Density ?? 1f;
                 var topDp = applyTop
-                    ? insets.GetInsets(WindowInsetsCompat.Type.StatusBars()).Top / density
+                    ? insets.GetInsets(WindowInsetsCompat.Type.StatusBars())?.Top / density ?? 0
                     : 0d;
                 var bottomDp = applyBottom
-                    ? insets.GetInsets(WindowInsetsCompat.Type.NavigationBars()).Bottom / density
+                    ? insets.GetInsets(WindowInsetsCompat.Type.NavigationBars())?.Bottom / density ?? 0
                     : 0d;
 
                 if (target is Layout layout)

@@ -29,7 +29,9 @@ public static partial class FileRevealService
             windows: static () =>
             {
                 IFileRevealService? service = null;
+#pragma warning disable S3251 // Deliberate no-op outside Windows; other platforms resolve their own service below.
                 TryCreateWindows(ref service);
+#pragma warning restore S3251
                 return service ?? new DefaultFileRevealService();
             },
             android: static () => new MobileFileRevealService(),
@@ -62,7 +64,7 @@ internal sealed class MobileFileRevealService : IFileRevealService
 
         try
         {
-            await Launcher.Default.OpenAsync(new OpenFileRequest(OpenTitle, new ReadOnlyFile(path)));
+            await Launcher.Default.OpenAsync(new OpenFileRequest(OpenTitle, new ReadOnlyFile(path))).ConfigureAwait(false);
             InteractionLogger.Mark(checkpoint, PlainString.From("C"), new { Reason = "open-requested", Path = path });
             return;
         }
@@ -78,7 +80,7 @@ internal sealed class MobileFileRevealService : IFileRevealService
             {
                 Title = OpenTitle,
                 File = new ShareFile(path),
-            });
+            }).ConfigureAwait(false);
             InteractionLogger.Mark(checkpoint, PlainString.From("C"), new { Reason = "share-requested", Path = path });
         }
         catch (Exception ex)
@@ -107,7 +109,7 @@ internal sealed class DefaultFileRevealService : IFileRevealService
             await Launcher.Default.OpenAsync(new OpenFileRequest
             {
                 File = new Microsoft.Maui.Storage.ReadOnlyFile(path)
-            });
+            }).ConfigureAwait(false);
         }
         catch (Exception ex)
         {

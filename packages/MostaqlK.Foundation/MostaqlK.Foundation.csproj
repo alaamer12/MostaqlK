@@ -1,4 +1,4 @@
-﻿<Project Sdk="Microsoft.NET.Sdk">
+<Project Sdk="Microsoft.NET.Sdk">
 
 	<PropertyGroup>
 		<TargetFramework>net10.0</TargetFramework>
@@ -20,10 +20,8 @@
 		<ProjectReference Include="..\MostaqlK.Types\MostaqlK.Types.csproj" />
 	</ItemGroup>
 
-	<ItemGroup>
-		<AdditionalFiles Include="PublicAPI.Shipped.txt" />
-		<AdditionalFiles Include="PublicAPI.Unshipped.txt" />
-	</ItemGroup>
+	<!-- PublicAPI.Shipped.txt / PublicAPI.Unshipped.txt are auto-included as AdditionalFiles
+	     by the .NET SDK — explicit items here would duplicate them (MSBuild warning). -->
 
 	<ItemGroup Condition="'$(Channel)' != 'canary'">
 		<!-- Forward slashes only: MSBuild treats a backslash as a literal directory name on Unix,

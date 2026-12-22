@@ -1,5 +1,9 @@
 using MostaqlK.Core.Sources;
 
+// This file IS the single central place for URL fixtures — S1075's demand.
+// The http:// literals are deliberate: tests exercise insecure-URL rejection/upgrade.
+#pragma warning disable S1075, S5332
+
 namespace MostaqlK.TestSupport.Generators;
 
 /// <summary>
@@ -55,3 +59,5 @@ public static class UrlFixtureGenerator
     /// <summary>Mock third-party source canonical project address.</summary>
     public static string UpworkCanonicalProjectUrl(long id) => $"{UpworkJobsUrl}/{id}-project";
 }
+
+#pragma warning restore S1075, S5332

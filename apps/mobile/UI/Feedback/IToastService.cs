@@ -7,7 +7,7 @@ namespace MostaqlK.UI.Feedback;
 public interface IToastService
 {
     /// <summary>Displays a short message with an optional interactive action button.</summary>
-    Task ShowAsync(
+    public Task ShowAsync(
         string message,
         string? actionLabel = null,
         Func<Task>? onAction = null,

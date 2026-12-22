@@ -366,17 +366,17 @@ public static partial class SourceMorphTransition
 
             if (_isThemeToggle)
             {
-                float radius = _maxRadius * (1f - _progress);
-                if (radius > 0.5f)
+                float themeRadius = _startRadius + ((_maxRadius - _startRadius) * _progress);
+                canvas.Save();
+                _clipPath.Reset();
+                _clipPath.AddCircle(_cx, _cy, themeRadius, APath.Direction.Cw!);
+                if (OperatingSystem.IsAndroidVersionAtLeast(26))
                 {
-                    canvas.Save();
-                    _clipPath.Reset();
-                    _clipPath.AddCircle(_cx, _cy, radius, APath.Direction.Cw!);
-                    canvas.ClipPath(_clipPath);
-                    canvas.DrawBitmap(_snapshot, 0f, 0f, null);
-                    canvas.Restore();
+                    canvas.ClipOutPath(_clipPath);
                 }
 
+                canvas.DrawBitmap(_snapshot, 0f, 0f, null);
+                canvas.Restore();
                 return;
             }
 
@@ -436,7 +436,7 @@ public static partial class SourceMorphTransition
 
     private sealed class RevealEndListener(ActiveAndroidReveal state) : AnimatorListenerAdapter
     {
-        public override void OnAnimationEnd(Animator animation)
+        public override void OnAnimationEnd(Animator? animation)
         {
             if (state.Generation == _revealGeneration)
             {
@@ -444,7 +444,7 @@ public static partial class SourceMorphTransition
             }
         }
 
-        public override void OnAnimationCancel(Animator animation)
+        public override void OnAnimationCancel(Animator? animation)
         {
             if (state.Generation == _revealGeneration)
             {

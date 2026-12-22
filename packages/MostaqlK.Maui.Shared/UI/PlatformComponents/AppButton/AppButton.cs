@@ -77,7 +77,6 @@ public partial class AppButton : PressableButton
     public AppButton()
     {
         MinimumHeightRequest = 48;
-        InitializePlatformButton();
     }
 
     /// <summary>Explicitly applies the dynamic-resource styling for <paramref name="variant"/>.</summary>
@@ -195,7 +194,6 @@ public partial class AppButton : PressableButton
     }
 
 #pragma warning disable S3251 // Deliberate no-op seams on platforms without extra button mapping.
-    partial void InitializePlatformButton();
     partial void ApplyPlatformButtonMapping();
     partial void OnVariantAppliedForPlatform(AppButtonVariant variant);
 #pragma warning restore S3251

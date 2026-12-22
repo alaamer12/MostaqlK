@@ -11,7 +11,7 @@ namespace MostaqlK.TestSupport.Fakes;
 /// </summary>
 public sealed class MemorySettingsRepository : ISettingsRepository
 {
-    private readonly object _gate = new();
+    private readonly Lock _gate = new();
 
     /// <summary>Creates the repository; <paramref name="globalReadDelay"/> optionally adds an
     /// artificial delay to <see cref="GetGlobal{T}"/> reads so tests can widen

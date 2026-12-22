@@ -1308,12 +1308,11 @@ public static class Program
                 && maui.Contains("AddTransient<ProfileEntryViewModel>()", StringComparison.Ordinal), mauiPath);
         }
 
-        // The view barrel: a MAUI page whose Content is chosen per platform needs BOTH layouts, or
-        // one platform renders an empty page (the barrels are compile-time selected, so this cannot
-        // be caught by running the Windows build alone).
-        Check("both platform layouts exist for the profile page",
+        // The view surface: Desktop keeps its XAML platform layout; Mobile uses its single canonical
+        // C# ProfilePage (the legacy ProfileMobileLayout.xaml duplicate was retired).
+        Check("both platform views exist for the profile page",
             File.Exists(RepoPaths.DesktopPath(root, "Features", "Profile", "Views", "Layouts", "ProfileWindowsLayout.xaml"))
-            && File.Exists(RepoPaths.MobilePath(root, "Features", "Profile", "Views", "Layouts", "ProfileMobileLayout.xaml")));
+            && File.Exists(RepoPaths.MobilePath(root, "Features", "Profile", "Views", "ProfilePage.cs")));
 
         // R2.1: the query string is now an OUTPUT of the stored model, so the wizard that used to be
         // its only writer must go through the profile repository — otherwise the two writers disagree.

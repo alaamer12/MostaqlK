@@ -2,6 +2,7 @@ using NUnit.Framework;
 using OpenQA.Selenium;
 using OpenQA.Selenium.Appium.Windows;
 using System;
+using System.Globalization;
 using System.IO;
 using System.Threading;
 
@@ -31,13 +32,13 @@ public static class UiDebugger
         }
         catch (Exception ex)
         {
-            pageSource = $"<failed to capture PageSource: {ex.Message}>";
+            pageSource = $"<failed to capture PageSource: {ex}>";
         }
 
         TestContext.WriteLine($"[UiDebugger] Dumping page source for '{label}':");
         TestContext.WriteLine(pageSource);
 
-        var timestamp = DateTime.UtcNow.ToString("yyyyMMdd_HHmmss_fff");
+        var timestamp = DateTime.UtcNow.ToString("yyyyMMdd_HHmmss_fff", CultureInfo.InvariantCulture);
         var fileName = $"dump_{label}_{timestamp}.xml";
         var filePath = Path.Combine(TestContext.CurrentContext.WorkDirectory, fileName);
 
@@ -48,7 +49,7 @@ public static class UiDebugger
         }
         catch (Exception ex)
         {
-            TestContext.WriteLine($"[UiDebugger] Failed to write page source dump to '{filePath}': {ex.Message}");
+            TestContext.WriteLine($"[UiDebugger] Failed to write page source dump to '{filePath}': {ex}");
         }
 
         return filePath;
@@ -60,7 +61,7 @@ public static class UiDebugger
     /// exception that includes the automationId and elapsed time.
     /// </summary>
     // boundary: Appium accessibility-id lookup boundary
-    public static WindowsElement WaitAndFind(WindowsDriver<WindowsElement> driver, string automationId, TimeSpan? timeout = null)
+    public static async Task<WindowsElement> WaitAndFind(WindowsDriver<WindowsElement> driver, string automationId, TimeSpan? timeout = null)
     {
         var effectiveTimeout = timeout ?? DefaultTimeout;
         var stopwatch = System.Diagnostics.Stopwatch.StartNew();
@@ -81,7 +82,7 @@ public static class UiDebugger
                 lastException = ex;
             }
 
-            Thread.Sleep(PollInterval);
+            await Task.Delay(PollInterval);
         }
 
         stopwatch.Stop();
@@ -101,9 +102,9 @@ public static class UiDebugger
     /// dump-on-failure behavior applies (via WaitAndFind, or on the click itself).
     /// </summary>
     // boundary: Appium accessibility-id lookup boundary
-    public static WindowsElement WaitAndClick(WindowsDriver<WindowsElement> driver, string automationId, TimeSpan? timeout = null)
+    public static async Task<WindowsElement> WaitAndClick(WindowsDriver<WindowsElement> driver, string automationId, TimeSpan? timeout = null)
     {
-        var element = WaitAndFind(driver, automationId, timeout);
+        var element = await WaitAndFind(driver, automationId, timeout);
 
         try
         {

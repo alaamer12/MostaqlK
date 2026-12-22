@@ -56,7 +56,8 @@ internal static class UrlSlugRules
     private static bool HasSlugContent(string value)
     {
         var hasLetterOrDigit = false;
-        for (var i = 0; i < value.Length; i++)
+        var i = 0;
+        while (i < value.Length)
         {
             var c = value[i];
             if (c == '%')
@@ -68,7 +69,7 @@ internal static class UrlSlugRules
                     return false;
                 }
 
-                i += 2;
+                i += 3;
                 hasLetterOrDigit = true;
                 continue;
             }
@@ -79,6 +80,7 @@ internal static class UrlSlugRules
             }
 
             hasLetterOrDigit |= char.IsLetterOrDigit(c);
+            i++;
         }
 
         return hasLetterOrDigit;
@@ -150,8 +152,9 @@ public readonly record struct CanonicalProjectUrl
     // /project/{digits}-{slug}[/][?query][#fragment] — the slug group is validated by
     // UrlSlugRules after the regex isolates the segment, so charset rules live once.
     private static readonly Regex CanonicalPath = new(
-        @"^/project/(\d+)-([^/?#]+)/?$",
-        RegexOptions.Compiled | RegexOptions.CultureInvariant);
+        @"^/project/(?:\d+)-(?<slug>[^/?#]+)/?$",
+        RegexOptions.Compiled | RegexOptions.CultureInvariant,
+        TimeSpan.FromSeconds(1));
 
     private readonly NonEmptyString _primitive;
     private CanonicalProjectUrl(NonEmptyString primitive) => _primitive = primitive;
@@ -183,14 +186,15 @@ public readonly record struct CanonicalProjectUrl
         url = default;
         if (!BrandCreationHelper.TryParseTrimmedNonEmpty(input, out NonEmptyString nonEmpty)
             || !Uri.TryCreate(nonEmpty.Value, UriKind.Absolute, out Uri? uri)
-            || (uri.Scheme != Uri.UriSchemeHttp && uri.Scheme != Uri.UriSchemeHttps))
+            || (!string.Equals(uri.Scheme, Uri.UriSchemeHttp, StringComparison.Ordinal)
+                && !string.Equals(uri.Scheme, Uri.UriSchemeHttps, StringComparison.Ordinal)))
         {
             return false;
         }
 
         var match = CanonicalPath.Match(uri.AbsolutePath);
         if (!match.Success
-            || !UrlSlugRules.TryParse(PlainString.From(match.Groups[2].Value), out _))
+            || !UrlSlugRules.TryParse(PlainString.From(match.Groups["slug"].Value), out _))
         {
             return false;
         }

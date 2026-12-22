@@ -1,3 +1,4 @@
+using System.Globalization;
 using MostaqlK.UITests.Utils;
 using NUnit.Framework;
 using OpenQA.Selenium.Appium.Windows;
@@ -26,11 +27,11 @@ public class FeedBackNavigationRegressionTests
     private static WindowsDriver<WindowsElement> Driver => AppiumSetup.Driver!;
 
     /// <summary>Cards the Windows list has actually realized (see <c>ProjectsPageTests.CountVisibleCards</c>).</summary>
-    private static int CountVisibleCards()
+    private static async Task<int> CountVisibleCards()
     {
         try
         {
-            var collectionView = UiDebugger.WaitAndFind(Driver, "Projects_ProjectsCollectionView", TimeSpan.FromSeconds(8));
+            var collectionView = await UiDebugger.WaitAndFind(Driver, "Projects_ProjectsCollectionView", TimeSpan.FromSeconds(8));
             return collectionView.FindElementsByClassName("ListViewItem").Count;
         }
         catch (OpenQA.Selenium.NoSuchElementException)
@@ -67,7 +68,7 @@ public class FeedBackNavigationRegressionTests
             }
 
             var lines = File.ReadAllLines(path)
-                .Where(line => line.Contains("FeedDiag.") && DateTimeOffset.TryParse(line.Split(" | ")[0], out var ts) && ts >= since)
+                .Where(line => line.Contains("FeedDiag.") && DateTimeOffset.TryParse(line.Split(" | ")[0], CultureInfo.InvariantCulture, DateTimeStyles.None, out var ts) && ts >= since)
                 .TakeLast(40);
 
             foreach (var line in lines)
@@ -82,30 +83,30 @@ public class FeedBackNavigationRegressionTests
     }
 
     /// <summary>Open the first card, come back with the details page's back button, return the card count after.</summary>
-    private static int OpenFirstCardAndGoBack()
+    private static async Task<int> OpenFirstCardAndGoBack()
     {
-        UiDebugger.WaitAndFind(Driver, "ProjectCard_Root", TimeSpan.FromSeconds(15)).Click();
-        UiDebugger.WaitAndFind(Driver, "Details_ScrollView", TimeSpan.FromSeconds(15));
-        Thread.Sleep(400);
+        (await UiDebugger.WaitAndFind(Driver, "ProjectCard_Root", TimeSpan.FromSeconds(15))).Click();
+        await UiDebugger.WaitAndFind(Driver, "Details_ScrollView", TimeSpan.FromSeconds(15));
+        await Task.Delay(400);
 
-        UiDebugger.WaitAndClick(Driver, "Details_BackButton");
-        UiDebugger.WaitAndFind(Driver, "Projects_SearchInput", TimeSpan.FromSeconds(15));
+        await UiDebugger.WaitAndClick(Driver, "Details_BackButton");
+        await UiDebugger.WaitAndFind(Driver, "Projects_SearchInput", TimeSpan.FromSeconds(15));
 
         // Let the post-return batches and the virtualizer's realization pass settle: the reported
         // symptom landed seconds after the apply, not on the first frame.
-        Thread.Sleep(2500);
-        return CountVisibleCards();
+        await Task.Delay(2500);
+        return await CountVisibleCards();
     }
 
     [Test]
-    public void BackFromDetails_FeedKeepsItsCards()
+    public async Task BackFromDetails_FeedKeepsItsCards()
     {
         var startedAt = DateTimeOffset.Now;
-        var before = CountVisibleCards();
+        var before = await CountVisibleCards();
         Assert.That(before, Is.GreaterThanOrEqualTo(2),
             "Precondition: the feed should show several project cards before any navigation.");
 
-        var after = OpenFirstCardAndGoBack();
+        var after = await OpenFirstCardAndGoBack();
 
         if (after < 2)
         {
@@ -120,7 +121,7 @@ public class FeedBackNavigationRegressionTests
     }
 
     [Test]
-    public void SwitchSource_ThenBackFromDetails_FeedKeepsItsCards()
+    public async Task SwitchSource_ThenBackFromDetails_FeedKeepsItsCards()
     {
         var startedAt = DateTimeOffset.Now;
 
@@ -132,13 +133,13 @@ public class FeedBackNavigationRegressionTests
             : "Sidebar_SourceTile_mostaql";
 
         Driver.FindElementByAccessibilityId(other).Click();
-        Thread.Sleep(2000); // the radial reveal + the settle pass it hands off to
+        await Task.Delay(2000); // the radial reveal + the settle pass it hands off to
 
-        var before = CountVisibleCards();
+        var before = await CountVisibleCards();
         Assert.That(before, Is.GreaterThanOrEqualTo(2),
             $"Precondition: after morphing to {other} the feed should show several cards (saw {before}).");
 
-        var after = OpenFirstCardAndGoBack();
+        var after = await OpenFirstCardAndGoBack();
 
         if (after < 2)
         {
@@ -151,15 +152,15 @@ public class FeedBackNavigationRegressionTests
     }
 
     [Test]
-    public void ScrollFeed_AfterBackFromDetails_DoesNotTakeTheProcess()
+    public async Task ScrollFeed_AfterBackFromDetails_DoesNotTakeTheProcess()
     {
         var startedAt = DateTimeOffset.Now;
-        CountVisibleCards();
-        OpenFirstCardAndGoBack();
+        await CountVisibleCards();
+        await OpenFirstCardAndGoBack();
 
         // The crash the owner hit was on the scroll after the return: a WinUI fail-fast at the same
         // instruction in every dump. "The session is still alive" IS the assertion.
-        var collectionView = UiDebugger.WaitAndFind(Driver, "Projects_ProjectsCollectionView", TimeSpan.FromSeconds(10));
+        var collectionView = await UiDebugger.WaitAndFind(Driver, "Projects_ProjectsCollectionView", TimeSpan.FromSeconds(10));
         for (int i = 0; i < 3; i++)
         {
             new OpenQA.Selenium.Interactions.Actions(Driver)
@@ -168,7 +169,7 @@ public class FeedBackNavigationRegressionTests
                 .MoveByOffset(0, -(int)(collectionView.Size.Height * 0.6))
                 .Release()
                 .Perform();
-            Thread.Sleep(600);
+            await Task.Delay(600);
         }
 
         var stillAlive = false;

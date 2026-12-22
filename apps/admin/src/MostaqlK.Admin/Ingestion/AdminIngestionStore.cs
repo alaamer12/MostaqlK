@@ -1310,7 +1310,7 @@ public sealed class AdminIngestionStore
         var now = DateTimeOffset.UtcNow;
         var nowTs = CanonicalTimestamp.FormatUtc(UtcInstant.From(now));
         using var connection = OpenConnection();
-        using var transaction = connection.BeginTransaction();
+        await using var transaction = (SqliteTransaction)await connection.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
 
         using (var known = connection.CreateCommand())
         {
@@ -1339,8 +1339,8 @@ public sealed class AdminIngestionStore
             inflight.Parameters.AddWithValue("@project", key.ProjectId.Primitive.Value);
             await using var reader = await inflight.ExecuteReaderAsync(cancellationToken);
             if (await reader.ReadAsync(cancellationToken)
-                && reader.GetString(0) == "processing"
-                && !reader.IsDBNull(1)
+                && string.Equals(reader.GetString(0), "processing", StringComparison.Ordinal)
+                && !await reader.IsDBNullAsync(1, cancellationToken)
                 && ParseDate(reader.GetString(1)) > now)
             {
                 await transaction.RollbackAsync(cancellationToken);

@@ -5,11 +5,13 @@ using MostaqlK.Core.Sources;
 using MostaqlK.Features.Pipeline.ViewModels;
 using MostaqlK.Services;
 using MostaqlK.Services.Diagnostics;
+using MostaqlK.Services.Onboarding;
 using MostaqlK.Types.Brands;
 using MostaqlK.Types.Primitives;
 using MostaqlK.UI.Controls;
 using MostaqlK.UI.DesignSystem;
 using MostaqlK.UI.DesignSystem.Tokens;
+using MostaqlK.UI.Feedback;
 using MostaqlK.UI.PlatformComponents;
 using BottomSheetSizeMode = Plugin.BottomSheet.BottomSheetSizeMode;
 using PluginBottomSheet = Plugin.Maui.BottomSheet.BottomSheet;
@@ -165,6 +167,25 @@ public sealed class MobileSheetService : IMobileSheetService
         return await tcs.Task;
     }
 
+    public Task ShowPlatformsManagerAsync(Action onChanged, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(onChanged);
+
+        return PresentAsync(
+            title: "المنصات",
+            titleIcon: FaGlyph.LayerGroup,
+            maxHeightFraction: 0.72,
+            build: (host, dismiss) =>
+            {
+                var registry = _services.GetRequiredService<SourceRegistry>();
+                var enablement = _services.GetRequiredService<PlatformEnablement>();
+                var toasts = _services.GetService<IToastService>();
+                PlatformsManagerSheet.Populate(host, registry, enablement, _haptics, toasts, onChanged, dismiss);
+                return null;
+            },
+            ct: ct);
+    }
+
     public Task DismissAsync(CancellationToken ct = default)
     {
         _ = ct;
@@ -218,7 +239,14 @@ public sealed class MobileSheetService : IMobileSheetService
                     }
 
                     await MainThread.InvokeOnMainThreadAsync(() => sheet.IsOpen = false);
-                    await Task.WhenAny(closedTcs.Task, Task.Delay(300));
+                    try
+                    {
+                        await closedTcs.Task.WaitAsync(TimeSpan.FromMilliseconds(300), CancellationToken.None);
+                    }
+                    catch (TimeoutException)
+                    {
+                        // Sheet did not confirm close within 300ms — proceed with dismissal anyway.
+                    }
                 };
 
                 var host = new MobileSheetHost(

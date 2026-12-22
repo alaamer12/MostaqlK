@@ -7,6 +7,11 @@ public static partial class AppPaths
 {
     private static partial void MigratePreviousVersionData() => MigrateSiblingVersionData();
 
+    private static partial void CleanupPlatformLegacyDirectories()
+    {
+        // No-op: single unversioned root — no legacy directories to clean (same as iOS).
+    }
+
     private static partial void ResolvePlatformVersionDirectory(string root, ref string versionDirectory)
         => versionDirectory = Path.Combine(root, VersionTag);
 

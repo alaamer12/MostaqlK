@@ -6,7 +6,7 @@ namespace MostaqlK.UI.DesignSystem;
 
 /// <summary>
 /// Specialization of <see cref="ConfirmationBox"/> for the X-button "keep running in background"
-/// confirmation (see <see cref="CloseBehaviorService"/>). Supplies only this prompt's own Arabic
+/// confirmation (see <see cref="ICloseBehaviorService"/>). Supplies only this prompt's own Arabic
 /// wording/options and maps the result to <see cref="CloseAction"/> — the reusable dialog
 /// mechanism (RTL, remember checkbox, result mapping) lives in
 /// <see cref="ModalPresenter"/>/<see cref="ConfirmationBox"/>, mirroring how
@@ -31,7 +31,7 @@ public static class ExitConfirmationBox
                      "لإغلاقه نهائيًا: أوقف الفحص من أيقونة النظام ثم اضغط الإغلاق مجددًا، أو اختر \"إغلاق نهائي\" هنا، أو أغلقه من قائمة أيقونة النظام مباشرة."),
             primaryText: PlainString.From("الاستمرار في الخلفية"),
             secondaryText: PlainString.From("إغلاق نهائي"),
-            rememberText: PlainString.From("تذكر خياري ولا تسألني مرة أخرى"));
+            rememberText: PlainString.From("تذكر خياري ولا تسألني مرة أخرى")).ConfigureAwait(false);
 
         var action = result.IsSecondary.Value ? CloseAction.Exit : CloseAction.MinimizeToTray;
         return (action, result.Remember);

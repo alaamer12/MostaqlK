@@ -490,7 +490,7 @@ public sealed class FeatureAndCapabilityShorthandsTests
         var envEnabledEvaluator = new FeatureFlagEvaluator(
             FeatureSurface.MauiDesktop,
             settings: settings,
-            readEnv: name => name.Value == envPersonalization ? PlainString.From("on") : null);
+            readEnv: name => string.Equals(name.Value, envPersonalization, StringComparison.Ordinal) ? PlainString.From("on") : null);
 
         FeatureAvailability sniperEnabledByEnv = FeatureAccess.Check(
             allSources,
@@ -509,7 +509,7 @@ public sealed class FeatureAndCapabilityShorthandsTests
             {
                 [FeatureFlags.CorePersonalization] = PlainBool.False,
             },
-            readEnv: name => name.Value == envPersonalization ? PlainString.From("on") : null);
+            readEnv: name => string.Equals(name.Value, envPersonalization, StringComparison.Ordinal) ? PlainString.From("on") : null);
 
         FeatureAvailability sniperDisabledByRuntime = FeatureAccess.Check(
             allSources,

@@ -206,7 +206,7 @@ public sealed class MorePage : ContentPage
         stack.Children.Add(SectionHeading("الحساب والوصول السريع"));
         stack.Children.Add(SettingsGroup(
         [
-            NavRow(FaGlyph.CircleUser, "الملف الشخصي", "عرض وتعديل بياناتك ومهاراتك", () => _ = NavigateRelativeAsync("ProfileV4Page")),
+            NavRow(FaGlyph.CircleUser, "الملف الشخصي", "عرض وتعديل بياناتك ومهاراتك", () => _ = NavigateRelativeAsync("ProfilePage")),
             NavRow(FaGlyph.MagnifyingGlass, "البحث", "البحث الفوري في المشاريع المتتبَّعة", () => _ = NavigateRelativeAsync("SearchPage")),
             NavRow(FaGlyph.Bookmark, "المحفوظات", "المشاريع التي وضعت عليها إشارة حفظ", () => _ = NavigateRelativeAsync("SavedPage"), trailing: WithChevron(_savedCountLabel)),
             NavRow(FaGlyph.Bell, "الإشعارات", "عرض آخر إشعارات المشاريع الجديدة", () => _ = NavigateRelativeAsync("NotificationsPage"), trailing: WithChevron(_alertsCountLabel)),
@@ -265,7 +265,7 @@ public sealed class MorePage : ContentPage
         stack.Children.Add(SectionHeading("التطبيق"));
         stack.Children.Add(SettingsGroup(
         [
-            NavRow(FaGlyph.WandMagicSparkles, "جولة البدء", "إعادة عرض خطوات التعريف بالتطبيق", () => _ = NavigateRelativeAsync("OnboardingV4Page")),
+            NavRow(FaGlyph.WandMagicSparkles, "جولة البدء", "إعادة عرض خطوات التعريف بالتطبيق", () => _ = NavigateRelativeAsync("OnboardingPage")),
             NavRow(FaGlyph.CircleInfo, "حول التطبيق", null, () => _ = NavigateRelativeAsync("InfoPage?doc=about")),
             NavRow(FaGlyph.FileLines, "الشروط والأحكام", null, () => _ = NavigateRelativeAsync("InfoPage?doc=terms")),
             NavRow(FaGlyph.ShieldHalved, "سياسة الخصوصية", null, () => _ = NavigateRelativeAsync("InfoPage?doc=privacy")),
@@ -667,7 +667,7 @@ public sealed class MorePage : ContentPage
             null,
             () =>
             {
-                _settings.SetGlobal(SettingsKeys.IsDarkMode, on);
+                SourceMorph.DeferSet(_settings, SettingsKeys.IsDarkMode, on);
                 if (Application.Current is { } app)
                 {
                     app.UserAppTheme = on ? AppTheme.Dark : AppTheme.Light;
@@ -676,6 +676,7 @@ public sealed class MorePage : ContentPage
                 _chrome?.RefreshTheme();
             },
             SourceMorphTransition.ThemeMorphDurationMs);
+        _ = Task.Run(() => SourceMorph.FlushDeferredPersistence(TimeSpan.FromSeconds(2)));
     }
 
     private void SyncDarkToggle()
@@ -743,7 +744,7 @@ public sealed class MorePage : ContentPage
         {
             var labels = ScanQueryOptions.Select(o => o.Title).ToArray();
             var picked = await DisplayActionSheetAsync("استعلام الفحص", "إلغاء", null, labels);
-            if (string.IsNullOrWhiteSpace(picked) || picked == "إلغاء")
+            if (string.IsNullOrWhiteSpace(picked) || string.Equals(picked, "إلغاء", StringComparison.Ordinal))
             {
                 return;
             }
@@ -845,7 +846,17 @@ public sealed class MorePage : ContentPage
 
             if (_projects is not null)
             {
-                await _projects.ClearAllAsync();
+                var cleared = await _projects.ClearAllAsync();
+                if (!cleared.IsOk.Value)
+                {
+                    InteractionLogger.Fault(PlainString.From("MorePage.ClearLocalData"), new InvalidOperationException(cleared.Error.InternalMessage.Value));
+                    if (_toast is not null)
+                    {
+                        await _toast.ShowAsync("تعذّر مسح البيانات، حاول مرة أخرى");
+                    }
+
+                    return;
+                }
             }
 
             SavedStore.Clear();
@@ -895,7 +906,7 @@ public sealed class SegmentedControl : Border
 {
     private readonly List<Border> _buttons = [];
     private readonly List<Label> _labels = [];
-    private int _selected = -1;
+    private int _selected;
 
     public event EventHandler<int>? SelectedIndexChanged;
 

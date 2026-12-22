@@ -299,7 +299,11 @@ public static partial class SourceMorphTransition
                 return;
             }
 
+            // Continuation subscribes to anchor.SizeChanged and reads WinUI element metrics —
+            // the UI synchronization context is required (WinUI thread affinity).
+#pragma warning disable MA0004 // ConfigureAwait(false) would resume off the UI thread; WinUI element access requires it.
             var snapshot = await CaptureRegionAsync(anchor, scale);
+#pragma warning restore MA0004
 
             // A reveal slipped in while we were capturing, or the frame came back degenerate:
             // drop it; the reveal's own landing re-queues the refresh.
@@ -603,7 +607,11 @@ public static partial class SourceMorphTransition
         {
             try
             {
+                // Continuation calls Finish/ApplyOnce/BuildAndStart which mutate WinUI visuals —
+                // the UI synchronization context is required (WinUI thread affinity).
+#pragma warning disable MA0004 // ConfigureAwait(false) would resume off the UI thread; WinUI visual mutation requires it.
                 var snapshot = await CaptureRegionAsync(_anchor!, _scale);
+#pragma warning restore MA0004
 
                 if (_token != _revealToken)
                 {

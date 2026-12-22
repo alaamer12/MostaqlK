@@ -53,7 +53,7 @@ public sealed class AndroidBackgroundPollController : IMobileBackgroundPollContr
     {
         get
         {
-            if (Build.VERSION.SdkInt < BuildVersionCodes.M || Platform.AppContext is not { } context)
+            if (!OperatingSystem.IsAndroidVersionAtLeast(23) || Platform.AppContext is not { } context)
             {
                 return PlainBool.True;
             }
@@ -157,8 +157,9 @@ public sealed class AndroidBackgroundPollController : IMobileBackgroundPollContr
             return Task.FromResult(Result<PlainBool>.Err(BackgroundErrors.ServiceUnavailable(PlainString.From("RequestBatteryOptimizationExemption"))));
         }
 
-        if (IsBatteryOptimizationIgnored.Value)
+        if (IsBatteryOptimizationIgnored.Value || !OperatingSystem.IsAndroidVersionAtLeast(23))
         {
+            // API <23 has no battery-optimization exemption to request.
             return Task.FromResult(Result<PlainBool>.Ok(PlainBool.True));
         }
 
