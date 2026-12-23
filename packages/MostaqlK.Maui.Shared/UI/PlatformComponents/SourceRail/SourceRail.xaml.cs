@@ -179,9 +179,17 @@ public partial class SourceRail : ContentView
     /// event for four host layouts to forward, because the rail already resolves contributed page
     /// routes itself (the contribution cells below) and the target is the same for every host.
     /// </summary>
+    [MostaqlK.Core.ErrorOutcome(MostaqlK.Core.ErrorOutcome.Handled, Label = "SourceRail.OnAvatarClicked")]
     private async void OnAvatarClicked(object? sender, EventArgs e)
     {
-        await MostaqlK.Core.Navigation.AppRoutes.NavigateAsync(MostaqlK.Core.Navigation.AppRoutes.Profile).ConfigureAwait(false);
+        try
+        {
+            await MostaqlK.Core.Navigation.AppRoutes.NavigateAsync(MostaqlK.Core.Navigation.AppRoutes.Profile).ConfigureAwait(false);
+        }
+        catch (Exception ex)
+        {
+            InteractionLogger.Fault(PlainString.From("SourceRail.Avatar.NavigateFault"), ex);
+        }
     }
 
     /// <summary>
