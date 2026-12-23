@@ -27,6 +27,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   wins): gains `export` prefixes, escapes, multiline values and `${VAR}` interpolation,
   and strict fail-fast parsing with the file path in the error. Note: an env var set to
   an empty string now counts as "set" (previously the file value filled it).
+- Platform API v1 `GET /api/v1/skills` (`projects:read`): the distinct
+  `project_skills` names present in `api_enriched_feed` as `{ slug, labels: { ar, en } }`.
+  This is the subscription/matching vocabulary — project `skills[]`/`categorySlug`
+  values are drawn from it, so consumers (Telegram bot) can pick values that actually
+  match projects. `/categories` remains the canonical `SharedFilterVocabulary`
+  query-filter axis; the two vocabularies are deliberately different. OpenAPI contract
+  and `API-CONTRACT.md` updated; field-mask default `skills → [slug, labels]`.
 
 ### Fixed
 

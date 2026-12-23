@@ -15,6 +15,7 @@ tags:
   - name: projects
   - name: sources
   - name: categories
+  - name: skills
 paths:
   /projects:
     get:
@@ -146,6 +147,33 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/CategoryList"
+        "400": { $ref: "#/components/responses/Problem" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+        "405": { $ref: "#/components/responses/Problem" }
+        "429": { $ref: "#/components/responses/Problem" }
+        "500": { $ref: "#/components/responses/Problem" }
+        "503": { $ref: "#/components/responses/Problem" }
+  /skills:
+    get:
+      tags: [skills]
+      operationId: listSkills
+      summary: >-
+        List skill names present in the enriched feed — the vocabulary project
+        skills/categorySlug values are drawn from, so consumers can subscribe
+        to values that actually match.
+      parameters:
+        - name: fieldMask
+          in: query
+          schema: { type: string }
+          description: AIP-160 field mask over the skills collection.
+      responses:
+        "200":
+          description: Skill vocabulary.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SkillList"
         "400": { $ref: "#/components/responses/Problem" }
         "401": { $ref: "#/components/responses/Problem" }
         "403": { $ref: "#/components/responses/Problem" }
@@ -308,6 +336,28 @@ components:
           properties:
             ar: { type: string }
             en: { type: string }
+    SkillList:
+      type: object
+      additionalProperties: false
+      required: [skills]
+      properties:
+        skills:
+          type: array
+          items:
+            $ref: "#/components/schemas/Skill"
+    Skill:
+      type: object
+      additionalProperties: false
+      required: [slug, labels]
+      properties:
+        slug: { type: string, description: "Skill name verbatim from project_skills." }
+        labels:
+          type: object
+          additionalProperties: false
+          required: [ar, en]
+          properties:
+            ar: { type: string, description: "Same as slug — skill names are single-script." }
+            en: { type: string, description: "Same as slug — skill names are single-script." }
     Problem:
       type: object
       additionalProperties: false

@@ -24,6 +24,7 @@ In scope for v1:
 | Projects | `GET /api/v1/projects`, `GET /api/v1/projects/{projectId}` | `projects:read` |
 | Sources | `GET /api/v1/sources` | `sources:read` |
 | Categories | `GET /api/v1/categories` | `sources:read` |
+| Skills | `GET /api/v1/skills` | `projects:read` |
 
 Out of scope for v1 (contract-ready, zero premature tables): `consumers` CRUD, outbound `webhooks`,
 `operations` (LROs), mutable project resources. See §9.
@@ -202,6 +203,11 @@ and consumer caching safe.
 - `/categories` returns canonical `SharedFilterVocabulary` categories as `{ slug, labels: { ar, en } }`.
   The vocabulary currently carries Arabic captions only — `labels.en` mirrors `ar` until English
   captions ship; `Accept-Language` is accepted and reserved for that selection.
+- `/skills` returns the distinct `project_skills` names present in `api_enriched_feed` as
+  `{ slug, labels: { ar, en } }` (`labels` mirror `slug` — skill names are single-script). This is
+  the **subscription/matching vocabulary**: project `skills[]`/`categorySlug` values are drawn
+  from it, so a consumer picking a slug here can actually match projects. `/categories` is the
+  query-filter facet axis — the two vocabularies are deliberately different.
 
 ---
 

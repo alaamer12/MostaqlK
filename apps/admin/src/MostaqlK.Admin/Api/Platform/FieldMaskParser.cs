@@ -20,6 +20,7 @@ public static class FieldMaskParser
             ["projects"] = ["projectId", "sourceId", "siteProjectId", "title", "url", "publishedAtUtc"],
             ["sources"] = ["sourceId", "displayName", "currencyIso", "currencyPlacement", "capabilities", "lexicon"],
             ["categories"] = ["slug", "labels"],
+            ["skills"] = ["slug", "labels"],
         };
 
     /// <summary>Collects every <c>fieldMask</c> value from the query (repeatable parameter).</summary>

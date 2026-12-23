@@ -302,6 +302,7 @@ public sealed class Program
         builder.Services.AddSingleton<IPlatformApiModule, ProjectsApiModule>();
         builder.Services.AddSingleton<IPlatformApiModule, SourcesApiModule>();
         builder.Services.AddSingleton<IPlatformApiModule, CategoriesApiModule>();
+        builder.Services.AddSingleton<IPlatformApiModule, SkillsApiModule>();
         builder.Services.ConfigureHttpJsonOptions(json =>
             json.SerializerOptions.UnmappedMemberHandling =
                 System.Text.Json.Serialization.JsonUnmappedMemberHandling.Disallow);

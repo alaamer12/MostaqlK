@@ -202,8 +202,8 @@ public sealed class PlatformFeedStore(SqliteConnectionFactory connectionFactory)
         return ids;
     }
 
-    /// <summary>Distinct category slugs (project_skills names) present in the feed.</summary>
-    public async Task<IReadOnlyList<string>> ListFeedCategorySlugsAsync(CancellationToken cancellationToken)
+    /// <summary>Distinct skill names present in the feed — the subscription vocabulary /skills serves.</summary>
+    public async Task<IReadOnlyList<string>> ListFeedSkillNamesAsync(CancellationToken cancellationToken)
     {
         const string sql = """
             SELECT DISTINCT s.name

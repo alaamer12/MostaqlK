@@ -172,7 +172,7 @@ public sealed class PlatformApiHostileTests(PlatformApiHostileFixture fixture)
     [Fact]
     public async Task Auth_ScopeIsolation_ProjectsRequiresProjectsRead()
     {
-        // sources:read-only consumer: sources+categories pass, projects denied 403.
+        // sources:read-only consumer: sources+categories pass, projects+skills denied 403.
         var sourcesOnlyKey = (await fixture.Store().ProvisionAsync(
             ApiConsumerId.From(PlainString.From("hostile-scope-src")),
             NonEmptyString.From(PlainString.From("scope isolation")),
@@ -190,6 +190,9 @@ public sealed class PlatformApiHostileTests(PlatformApiHostileFixture fixture)
         Assert.Equal(HttpStatusCode.Forbidden, denied.StatusCode);
         var problem = await ReadProblemAsync(denied);
         Assert.Equal("API-003", problem.GetProperty("code").GetString());
+
+        var skills = Authed(HttpMethod.Get, "/api/v1/skills", sourcesOnlyKey);
+        Assert.Equal(HttpStatusCode.Forbidden, (await Client.SendAsync(skills)).StatusCode);
     }
 
     // ---------- H-input: hostile query shapes ----------
