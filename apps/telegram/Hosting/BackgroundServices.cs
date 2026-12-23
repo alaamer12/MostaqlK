@@ -53,6 +53,14 @@ public sealed class TelegramPollingService(
     }
 }
 
+/// <summary>One-shot startup task: publishes the localized command menu (setMyCommands).</summary>
+public sealed class CommandMenuRegistrationService(
+    CommandMenuRegistrar registrar) : BackgroundService
+{
+    protected override Task ExecuteAsync(CancellationToken stoppingToken) =>
+        registrar.RegisterAsync(stoppingToken);
+}
+
 /// <summary>Periodic feed sync: Platform API → cache → delivery ledger.</summary>
 public sealed class FeedSyncBackgroundService(
     FeedSyncService sync,

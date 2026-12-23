@@ -68,6 +68,7 @@ public sealed class FaultInjectionTests : IAsyncLifetime
 
     private static TelegramChatId Chat(long id) => TelegramChatId.From(PlainLong.From(id));
     private static TelegramCallbackData Cb(string wire) => TelegramCallbackData.From(PlainString.From(wire));
+    private static BotCallback BotCb(string wire) => TelegramCallbackCodec.Parse(Cb(wire));
 
     private static CachedProject Project() =>
         new(SourceId.Mostaql, "42", "Build an app", "We need a mobile app.",
@@ -298,7 +299,7 @@ public sealed class FaultInjectionTests : IAsyncLifetime
         var copy = BuiltInTelegramCopyPacks.Resolve(LanguageTag.English);
 
         var (next, _) = OnboardingStateMachine.Reduce(
-            paused, new BotInput(Chat(1), "/prefs", null, null), copy,
+            paused, new BotInput(Chat(1), TelegramBotCommand.Prefs, null, null), copy,
             [SourceId.Mostaql], ["design"]);
 
         Assert.Equal(SubscriberState.Onboarding, next.State);
@@ -315,7 +316,7 @@ public sealed class FaultInjectionTests : IAsyncLifetime
         var copy = BuiltInTelegramCopyPacks.Resolve(LanguageTag.English);
 
         var (next, actions) = OnboardingStateMachine.Reduce(
-            active, new BotInput(Chat(1), null, Cb("tg:src:evil-injected"), null), copy,
+            active, new BotInput(Chat(1), null, BotCb("tg:src:evil-injected"), null), copy,
             [SourceId.Mostaql], ["design"]);
 
         Assert.Empty(next.Sources);
@@ -331,7 +332,7 @@ public sealed class FaultInjectionTests : IAsyncLifetime
         var copy = BuiltInTelegramCopyPacks.Resolve(LanguageTag.English);
 
         var (next, actions) = OnboardingStateMachine.Reduce(
-            onboarding, new BotInput(Chat(1), null, Cb("tg:cat:../../etc"), null), copy,
+            onboarding, new BotInput(Chat(1), null, BotCb("tg:cat:../../etc"), null), copy,
             [SourceId.Mostaql], ["design"]);
 
         Assert.Empty(next.Categories);
@@ -442,6 +443,10 @@ public sealed class FaultInjectionTests : IAsyncLifetime
 
         public Task AnswerCallbackAsync(string callbackQueryId, CancellationToken cancellationToken) =>
             Task.CompletedTask;
+
+        public Task<TelegramTransportResult<bool>> SetMyCommandsAsync(
+            IReadOnlyList<BotCommandSpec> commands, string? languageCode, CancellationToken cancellationToken) =>
+            Task.FromResult(new TelegramTransportResult<bool>(true, true, null));
 
         public Task<IReadOnlyList<TelegramUpdate>> GetUpdatesAsync(
             long offset, int timeoutSeconds, CancellationToken cancellationToken) =>

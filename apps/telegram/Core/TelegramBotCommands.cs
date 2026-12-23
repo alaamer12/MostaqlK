@@ -14,6 +14,14 @@ public enum TelegramBotCommand
 }
 
 /// <summary>
+/// One entry of the command catalog: the typed command plus its Bot API wire name
+/// (<c>start</c>, <c>prefs</c>, …). <see cref="TelegramBotCommands.Catalog"/> is the
+/// single origin for both inbound parsing and the <c>setMyCommands</c> menu
+/// registration — a command can never drift between the two.
+/// </summary>
+public sealed record TelegramBotCommandInfo(TelegramBotCommand Command, string WireName);
+
+/// <summary>
 /// Parse-Don't-Validate boundary for slash commands: raw message tokens
 /// (<c>/start</c>, <c>/start@MyBot</c>, any casing) become
 /// <see cref="TelegramBotCommand"/> exactly once — the state machine never
@@ -22,6 +30,21 @@ public enum TelegramBotCommand
 /// </summary>
 public static class TelegramBotCommands
 {
+    /// <summary>
+    /// Every registrable command (excludes <see cref="TelegramBotCommand.Unknown"/>).
+    /// Order is the display order in the client's command menu.
+    /// </summary>
+    public static readonly IReadOnlyList<TelegramBotCommandInfo> Catalog =
+    [
+        new(TelegramBotCommand.Start, "start"),
+        new(TelegramBotCommand.Prefs, "prefs"),
+        new(TelegramBotCommand.Lang, "lang"),
+        new(TelegramBotCommand.Pause, "pause"),
+        new(TelegramBotCommand.Resume, "resume"),
+        new(TelegramBotCommand.Stop, "stop"),
+        new(TelegramBotCommand.Help, "help"),
+    ];
+
     /// <summary>
     /// Parses the first whitespace-delimited token of a message. Accepts an
     /// optional leading <c>/</c> and an optional <c>@botname</c> mention suffix
@@ -42,39 +65,12 @@ public static class TelegramBotCommands
             span = span[..mention];
         }
 
-        if (span.Equals("start", StringComparison.OrdinalIgnoreCase))
+        foreach (var info in Catalog)
         {
-            return TelegramBotCommand.Start;
-        }
-
-        if (span.Equals("prefs", StringComparison.OrdinalIgnoreCase))
-        {
-            return TelegramBotCommand.Prefs;
-        }
-
-        if (span.Equals("lang", StringComparison.OrdinalIgnoreCase))
-        {
-            return TelegramBotCommand.Lang;
-        }
-
-        if (span.Equals("pause", StringComparison.OrdinalIgnoreCase))
-        {
-            return TelegramBotCommand.Pause;
-        }
-
-        if (span.Equals("resume", StringComparison.OrdinalIgnoreCase))
-        {
-            return TelegramBotCommand.Resume;
-        }
-
-        if (span.Equals("stop", StringComparison.OrdinalIgnoreCase))
-        {
-            return TelegramBotCommand.Stop;
-        }
-
-        if (span.Equals("help", StringComparison.OrdinalIgnoreCase))
-        {
-            return TelegramBotCommand.Help;
+            if (span.Equals(info.WireName, StringComparison.OrdinalIgnoreCase))
+            {
+                return info.Command;
+            }
         }
 
         return TelegramBotCommand.Unknown;

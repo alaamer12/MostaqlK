@@ -78,7 +78,7 @@ public sealed class DeliveryWorkerService(
             if (TelegramErrors.IsBlocked(error)) // TG-003: user blocked the bot
             {
                 await ledger.MarkPermanentAsync(row.ChatId, row.SourceId, row.SiteProjectId,
-                    row.AttemptCount + 1, error!.Code.Value, cancellationToken);
+                    row.AttemptCount + 1, error?.Code.Value, cancellationToken);
             }
             else if (row.AttemptCount + 1 >= DeliverySchedulerPolicy.MaxAttempts)
             {

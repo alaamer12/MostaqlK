@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using MostaqlK.Core.Capabilities;
 using MostaqlK.Core.Sources;
 using MostaqlK.Sources.Mostaql;
@@ -43,7 +44,7 @@ public sealed class CapabilityFieldSupportResolver : IFieldSupportResolver
     private readonly Dictionary<SourceId, ISourceDescriptor> _byId =
         RegisteredSources.ToDictionary(s => s.Id);
 
-    private readonly Dictionary<(SourceId Source, TelegramProjectField Field), FieldSupport> _cache = new();
+    private readonly ConcurrentDictionary<(SourceId Source, TelegramProjectField Field), FieldSupport> _cache = new();
 
     public IReadOnlyDictionary<TelegramProjectField, FieldSupport> ForSource(SourceId sourceId)
     {

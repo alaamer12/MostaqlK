@@ -36,11 +36,16 @@ public sealed record SubscriberSnapshot(
     IReadOnlySet<string> Categories,
     long RowVersion);
 
-/// <summary>A normalized bot input: either a slash command or an inline-callback payload.</summary>
+/// <summary>
+/// A normalized bot input with parsing already done at the transport boundary:
+/// <see cref="Command"/> is null when the update carried no slash command,
+/// <see cref="Callback"/> is null when it carried no inline-keyboard payload.
+/// The state machine switches on these closed values only — never raw strings.
+/// </summary>
 public sealed record BotInput(
     TelegramChatId ChatId,
-    string? Command,
-    TelegramCallbackData? CallbackData,
+    TelegramBotCommand? Command,
+    BotCallback? Callback,
     string? Text);
 
 /// <summary>What the bot should do next — the state machine emits these, hosts render them.</summary>

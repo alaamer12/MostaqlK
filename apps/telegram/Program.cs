@@ -56,9 +56,11 @@ builder.Services.AddSingleton<ITelegramTransport>(sp =>
 
 // ---- application + hosted loops ----
 builder.Services.AddSingleton<BotCommandService>();
+builder.Services.AddSingleton<CommandMenuRegistrar>();
 builder.Services.AddSingleton<FeedSyncService>();
 builder.Services.AddSingleton<IFieldSupportResolver, CapabilityFieldSupportResolver>();
 builder.Services.AddSingleton<DeliveryWorkerService>();
+builder.Services.AddHostedService<CommandMenuRegistrationService>();
 builder.Services.AddHostedService<TelegramPollingService>();
 builder.Services.AddHostedService<FeedSyncBackgroundService>();
 builder.Services.AddHostedService<DeliveryBackgroundService>();

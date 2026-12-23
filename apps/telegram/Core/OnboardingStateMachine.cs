@@ -7,10 +7,12 @@ namespace MostaqlK.Telegram.Core;
 /// Pure onboarding + command state machine (Ring 1: zero I/O). Maps
 /// (snapshot, input) → (new snapshot, actions). All user-visible strings come from
 /// <see cref="ITelegramCopyPack"/> — this file contains no literals.
-/// Commands arrive as raw tokens parsed by <see cref="TelegramBotCommands"/>;
-/// callbacks arrive as <see cref="TelegramCallbackData"/> decoded by
-/// <see cref="TelegramCallbackCodec"/> — the machine switches on closed enums only.
-/// Wizard: <c>/start</c> → sources picker → categories picker → confirm → active.
+/// Commands arrive already parsed as <see cref="TelegramBotCommand"/> and
+/// callbacks already decoded as <see cref="BotCallback"/> — the machine switches
+/// on closed enums only. Wizard: <c>/start</c> → sources picker → categories
+/// picker → confirm → active. Callback-driven steps edit the picker message in
+/// place (<see cref="BotActionKind.EditMessage"/>); command-driven replies send
+/// a new message — one evolving wizard message instead of chat spam.
 /// </summary>
 public static class OnboardingStateMachine
 {
@@ -22,16 +24,15 @@ public static class OnboardingStateMachine
         IReadOnlyList<SourceId> availableSources,
         IReadOnlyList<string> availableCategories)
     {
-        if (input.Command is not null)
+        if (input.Command is { } command)
         {
-            return ReduceCommand(
-                subscriber, TelegramBotCommands.Parse(input.Command), copy, availableSources);
+            return ReduceCommand(subscriber, command, copy, availableSources);
         }
 
-        if (input.CallbackData is { } callbackData)
+        if (input.Callback is { } callback)
         {
             return ReduceCallback(
-                subscriber, TelegramCallbackCodec.Parse(callbackData), copy, availableSources, availableCategories);
+                subscriber, callback, copy, availableSources, availableCategories);
         }
 
         return (subscriber, []);
@@ -46,10 +47,10 @@ public static class OnboardingStateMachine
         switch (command)
         {
             case TelegramBotCommand.Start:
-                return BeginOnboarding(s, copy, sources);
+                return BeginOnboarding(s, copy, sources, editInPlace: false);
             case TelegramBotCommand.Prefs:
                 return s.State is SubscriberState.Active or SubscriberState.Paused
-                    ? BeginOnboarding(s, copy, sources)
+                    ? BeginOnboarding(s, copy, sources, editInPlace: false)
                     : (s, [Message(copy.Help(s.LanguageTag))]);
             case TelegramBotCommand.Lang:
                 return (s, [Message(copy.LanguagePicker(s.LanguageTag), LanguageKeyboard(copy))]);
@@ -83,26 +84,28 @@ public static class OnboardingStateMachine
         IReadOnlyList<SourceId> sources,
         IReadOnlyList<string> categories)
     {
+        // Every callback response edits the message that carried the keyboard —
+        // the wizard is one evolving message, not a new bubble per tap.
         switch (callback.Kind)
         {
             case BotCallbackKind.LanguageSwitch:
                 var switched = TelegramLanguages.ParseSupported(callback.Argument) is { } lang
                     ? s with { LanguageTag = lang }
                     : s;
-                return (switched, [Message(copy.LanguageSet(switched.LanguageTag))]);
+                return (switched, [Edit(copy.LanguageSet(switched.LanguageTag))]);
 
             case BotCallbackKind.Restart:
-                return BeginOnboarding(s, copy, sources);
+                return BeginOnboarding(s, copy, sources, editInPlace: true);
 
             case BotCallbackKind.Next:
                 return s.OnboardingStep switch
                 {
                     OnboardingStep.Sources =>
                         (s with { OnboardingStep = OnboardingStep.Categories },
-                            CategoryPickerActions(s, copy, categories)),
+                            CategoryPickerActions(s, copy, categories, editInPlace: true)),
                     OnboardingStep.Categories =>
                         (s with { OnboardingStep = OnboardingStep.Confirm },
-                            [Message(copy.ConfirmPrompt(s.LanguageTag),
+                            [Edit(copy.ConfirmPrompt(s.LanguageTag),
                                 [[(copy.ConfirmStep(s.LanguageTag), TelegramCallbackCodec.Confirm)],
                                   [(copy.RestartLabel(s.LanguageTag), TelegramCallbackCodec.Restart)]])]),
                     _ => (s, []),
@@ -114,7 +117,7 @@ public static class OnboardingStateMachine
                     {
                         State = SubscriberState.Active,
                         OnboardingStep = OnboardingStep.Complete,
-                    }, [Message(copy.WelcomeActive(s.LanguageTag))])
+                    }, [Edit(copy.WelcomeActive(s.LanguageTag))])
                     : (s, []);
 
             case BotCallbackKind.SourceToggle
@@ -122,13 +125,13 @@ public static class OnboardingStateMachine
                     && SourceId.TryFrom(PlainString.From(callback.Argument), out var source)
                     && sources.Contains(source):
                 var updatedSources = s with { Sources = Toggle(s.Sources, source) };
-                return (updatedSources, SourcePickerActions(updatedSources, copy, sources));
+                return (updatedSources, SourcePickerActions(updatedSources, copy, sources, editInPlace: true));
 
             case BotCallbackKind.CategoryToggle
                 when s.OnboardingStep == OnboardingStep.Categories
                     && categories.Contains(callback.Argument, StringComparer.Ordinal):
                 var updatedCategories = s with { Categories = Toggle(s.Categories, callback.Argument) };
-                return (updatedCategories, CategoryPickerActions(updatedCategories, copy, categories));
+                return (updatedCategories, CategoryPickerActions(updatedCategories, copy, categories, editInPlace: true));
 
             default:
                 return (s, []);
@@ -138,7 +141,8 @@ public static class OnboardingStateMachine
     private static (SubscriberSnapshot, IReadOnlyList<BotAction>) BeginOnboarding(
         SubscriberSnapshot s,
         ITelegramCopyPack copy,
-        IReadOnlyList<SourceId> sources)
+        IReadOnlyList<SourceId> sources,
+        bool editInPlace)
     {
         var next = s with
         {
@@ -149,13 +153,14 @@ public static class OnboardingStateMachine
             Sources = new HashSet<SourceId>(s.Sources),
             Categories = new HashSet<string>(s.Categories, StringComparer.Ordinal),
         };
-        return (next, SourcePickerActions(next, copy, sources));
+        return (next, SourcePickerActions(next, copy, sources, editInPlace));
     }
 
     private static IReadOnlyList<BotAction> SourcePickerActions(
         SubscriberSnapshot s,
         ITelegramCopyPack copy,
-        IReadOnlyList<SourceId> sources)
+        IReadOnlyList<SourceId> sources,
+        bool editInPlace)
     {
         var keyboard = sources
             .Select(src => new[]
@@ -164,13 +169,14 @@ public static class OnboardingStateMachine
             })
             .ToList();
         keyboard.Add([(copy.NextStep(s.LanguageTag), TelegramCallbackCodec.Next)]);
-        return [Message(copy.SourcePickerPrompt(s.LanguageTag, sources.Count), keyboard)];
+        return [Picker(copy.SourcePickerPrompt(s.LanguageTag, sources.Count), keyboard, editInPlace)];
     }
 
     private static IReadOnlyList<BotAction> CategoryPickerActions(
         SubscriberSnapshot s,
         ITelegramCopyPack copy,
-        IReadOnlyList<string> categories)
+        IReadOnlyList<string> categories,
+        bool editInPlace)
     {
         var keyboard = categories
             .Select(cat => new[]
@@ -179,7 +185,7 @@ public static class OnboardingStateMachine
             })
             .ToList();
         keyboard.Add([(copy.NextStep(s.LanguageTag), TelegramCallbackCodec.Next)]);
-        return [Message(copy.CategoryPickerPrompt(s.LanguageTag, categories.Count), keyboard)];
+        return [Picker(copy.CategoryPickerPrompt(s.LanguageTag, categories.Count), keyboard, editInPlace)];
     }
 
     private static IReadOnlyList<IReadOnlyList<(string, TelegramCallbackData)>> LanguageKeyboard(
@@ -202,4 +208,15 @@ public static class OnboardingStateMachine
 
     private static BotAction Message(string text, IReadOnlyList<IReadOnlyList<(string, TelegramCallbackData)>>? keyboard = null) =>
         new(BotActionKind.SendMessage, text, keyboard);
+
+    private static BotAction Edit(string text, IReadOnlyList<IReadOnlyList<(string, TelegramCallbackData)>>? keyboard = null) =>
+        new(BotActionKind.EditMessage, text, keyboard);
+
+    private static BotAction Picker(
+        string text,
+        IReadOnlyList<IReadOnlyList<(string, TelegramCallbackData)>> keyboard,
+        bool editInPlace) =>
+        editInPlace
+            ? new BotAction(BotActionKind.EditMessage, text, keyboard)
+            : new BotAction(BotActionKind.SendMessage, text, keyboard);
 }

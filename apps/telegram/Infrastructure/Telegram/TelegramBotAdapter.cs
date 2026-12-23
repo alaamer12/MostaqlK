@@ -88,6 +88,26 @@ public sealed class TelegramBotAdapter : ITelegramTransport, IAsyncDisposable
         }
     }
 
+    [MostaqlK.Core.ErrorOutcome(MostaqlK.Core.ErrorOutcome.Handled)]
+    public async Task<TelegramTransportResult<bool>> SetMyCommandsAsync(
+        IReadOnlyList<BotCommandSpec> commands,
+        string? languageCode,
+        CancellationToken cancellationToken)
+    {
+        try
+        {
+            var botCommands = commands
+                .Select(c => new BotCommand(c.Name, c.Description))
+                .ToArray();
+            await _client.SetMyCommands(botCommands, languageCode: languageCode, cancellationToken: cancellationToken);
+            return new TelegramTransportResult<bool>(true, true, null);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            return Failure<bool>(ex);
+        }
+    }
+
     /// <summary>
     /// Long-polls for updates. Transport failures propagate to the hosting loop,
     /// which logs and retries — swallowing them here would leave a dead bot

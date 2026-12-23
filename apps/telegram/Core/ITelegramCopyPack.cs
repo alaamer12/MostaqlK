@@ -29,6 +29,9 @@ public interface ITelegramCopyPack
     string LanguageName(LanguageTag languageTag);
     string SignupsPaused();
 
+    /// <summary>Localized description shown in the client's /-command menu for <paramref name="command"/>.</summary>
+    string CommandDescription(TelegramBotCommand command);
+
     // --- Alert card labels (formatter consumes these) ---
     string LabelBudget(LanguageTag languageTag);
     string LabelProposals(LanguageTag languageTag);
@@ -91,6 +94,16 @@ public static class BuiltInTelegramCopyPacks
         public string LanguageSet(LanguageTag languageTag) => "تم تغيير اللغة.";
         public string LanguageName(LanguageTag languageTag) => TelegramLanguages.DisplayName(languageTag);
         public string SignupsPaused() => "التسجيلات الجديدة متوقفة مؤقتاً. حاول مرة أخرى لاحقاً.";
+        public string CommandDescription(TelegramBotCommand command) => command switch
+        {
+            TelegramBotCommand.Start => "بدء الإعداد أو إعادة ضبط التفضيلات",
+            TelegramBotCommand.Prefs => "تعديل المنصات والتصنيفات",
+            TelegramBotCommand.Lang => "تغيير لغة البوت",
+            TelegramBotCommand.Pause => "إيقاف التنبيهات مؤقتاً",
+            TelegramBotCommand.Resume => "استئناف التنبيهات",
+            TelegramBotCommand.Stop => "إلغاء الاشتراك",
+            _ => "عرض الأوامر",
+        };
 
         public string LabelBudget(LanguageTag languageTag) => "الميزانية";
         public string LabelProposals(LanguageTag languageTag) => "العروض";
@@ -128,6 +141,16 @@ public static class BuiltInTelegramCopyPacks
         public string LanguageSet(LanguageTag languageTag) => "Language updated.";
         public string LanguageName(LanguageTag languageTag) => TelegramLanguages.DisplayName(languageTag);
         public string SignupsPaused() => "New sign-ups are paused right now. Please try again later.";
+        public string CommandDescription(TelegramBotCommand command) => command switch
+        {
+            TelegramBotCommand.Start => "Start or reconfigure alerts",
+            TelegramBotCommand.Prefs => "Edit platforms and categories",
+            TelegramBotCommand.Lang => "Change bot language",
+            TelegramBotCommand.Pause => "Pause alerts",
+            TelegramBotCommand.Resume => "Resume alerts",
+            TelegramBotCommand.Stop => "Unsubscribe",
+            _ => "Show commands",
+        };
 
         public string LabelBudget(LanguageTag languageTag) => "Budget";
         public string LabelProposals(LanguageTag languageTag) => "Proposals";

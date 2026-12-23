@@ -30,9 +30,22 @@ public interface ITelegramTransport
     /// <summary>Acknowledges a callback query so the client spinner stops.</summary>
     Task AnswerCallbackAsync(string callbackQueryId, CancellationToken cancellationToken);
 
-    /// <summary>Long-polls for updates; returns an empty batch on timeout.</summary>
+    /// <summary>
+    /// Registers the bot's command menu (Bot API <c>setMyCommands</c>) for one
+    /// language scope; <paramref name="languageCode"/> null registers the default
+    /// scope other locales fall back to.
+    /// </summary>
+    Task<TelegramTransportResult<bool>> SetMyCommandsAsync(
+        IReadOnlyList<BotCommandSpec> commands,
+        string? languageCode,
+        CancellationToken cancellationToken);
+
+    /// <summary>Long-polls for updates; returns an empty batch on timeout, throws on transport failure.</summary>
     Task<IReadOnlyList<TelegramUpdate>> GetUpdatesAsync(long offset, int timeoutSeconds, CancellationToken cancellationToken);
 }
+
+/// <summary>One command-menu entry: wire name + localized description (setMyCommands).</summary>
+public sealed record BotCommandSpec(string Name, string Description);
 
 /// <summary>A normalized inbound update — transport-agnostic; brands enforced at the boundary.</summary>
 public sealed record TelegramUpdate(

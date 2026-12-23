@@ -11,6 +11,7 @@ public sealed class CorePolicyTests
 
     private static TelegramChatId Chat(long id = 12345) => TelegramChatId.From(PlainLong.From(id));
     private static TelegramCallbackData Cb(string wire) => TelegramCallbackData.From(PlainString.From(wire));
+    private static BotCallback BotCb(string wire) => TelegramCallbackCodec.Parse(Cb(wire));
     private static SourceId Src(string wire) => SourceId.From(PlainString.From(wire));
 
     private static SubscriberSnapshot Subscriber(
@@ -181,7 +182,7 @@ public sealed class CorePolicyTests
     {
         var (next, actions) = OnboardingStateMachine.Reduce(
             Subscriber(state: SubscriberState.Blocked),
-            new BotInput(Chat(1), "/start", null, null),
+            new BotInput(Chat(1), TelegramBotCommand.Start, null, null),
             Copy, [Src("mostaql"), Src("nafezly")], ["design"]);
         Assert.Equal(SubscriberState.Onboarding, next.State);
         Assert.Equal(OnboardingStep.Sources, next.OnboardingStep);
@@ -194,21 +195,21 @@ public sealed class CorePolicyTests
     {
         var sub = Subscriber(state: SubscriberState.Onboarding, step: OnboardingStep.Sources);
         var (s1, _) = OnboardingStateMachine.Reduce(
-            sub, new BotInput(Chat(1), null, Cb("tg:src:mostaql"), null), Copy, [Src("mostaql")], ["design"]);
+            sub, new BotInput(Chat(1), null, BotCb("tg:src:mostaql"), null), Copy, [Src("mostaql")], ["design"]);
         Assert.Contains(Src("mostaql"), s1.Sources);
 
         var (s2, _) = OnboardingStateMachine.Reduce(
             s1 with { OnboardingStep = OnboardingStep.Sources },
-            new BotInput(Chat(1), null, Cb("tg:next"), null), Copy, [Src("mostaql")], ["design"]);
+            new BotInput(Chat(1), null, BotCb("tg:next"), null), Copy, [Src("mostaql")], ["design"]);
         Assert.Equal(OnboardingStep.Categories, s2.OnboardingStep);
 
         var (s3, _) = OnboardingStateMachine.Reduce(
             s2 with { OnboardingStep = OnboardingStep.Categories },
-            new BotInput(Chat(1), null, Cb("tg:next"), null), Copy, [Src("mostaql")], ["design"]);
+            new BotInput(Chat(1), null, BotCb("tg:next"), null), Copy, [Src("mostaql")], ["design"]);
         Assert.Equal(OnboardingStep.Confirm, s3.OnboardingStep);
 
         var (s4, _) = OnboardingStateMachine.Reduce(
-            s3, new BotInput(Chat(1), null, Cb("tg:ok"), null), Copy, [Src("mostaql")], ["design"]);
+            s3, new BotInput(Chat(1), null, BotCb("tg:ok"), null), Copy, [Src("mostaql")], ["design"]);
         Assert.Equal(SubscriberState.Active, s4.State);
         Assert.Equal(OnboardingStep.Complete, s4.OnboardingStep);
     }
@@ -218,10 +219,10 @@ public sealed class CorePolicyTests
     {
         var active = Subscriber();
         var (paused, _) = OnboardingStateMachine.Reduce(
-            active, new BotInput(Chat(1), "/pause", null, null), Copy, [], []);
+            active, new BotInput(Chat(1), TelegramBotCommand.Pause, null, null), Copy, [], []);
         Assert.Equal(SubscriberState.Paused, paused.State);
         var (resumed, _) = OnboardingStateMachine.Reduce(
-            paused, new BotInput(Chat(1), "/resume", null, null), Copy, [], []);
+            paused, new BotInput(Chat(1), TelegramBotCommand.Resume, null, null), Copy, [], []);
         Assert.Equal(SubscriberState.Active, resumed.State);
     }
 
@@ -229,7 +230,7 @@ public sealed class CorePolicyTests
     public void UnknownCommand_ReturnsHelpAction()
     {
         var (_, actions) = OnboardingStateMachine.Reduce(
-            Subscriber(), new BotInput(Chat(1), "/bogus", null, null), Copy, [], []);
+            Subscriber(), new BotInput(Chat(1), TelegramBotCommand.Unknown, null, null), Copy, [], []);
         Assert.Single(actions);
         Assert.Equal(BotActionKind.SendMessage, actions[0].Kind);
     }
@@ -285,5 +286,75 @@ public sealed class CorePolicyTests
         Assert.Equal(BotCallbackKind.Unknown, TelegramCallbackCodec.Parse(Cb("tg:bogus")).Kind);
         Assert.Equal(BotCallbackKind.Unknown, TelegramCallbackCodec.Parse(Cb("other:next")).Kind);
         Assert.Equal(BotCallbackKind.Unknown, TelegramCallbackCodec.Parse(Cb("tg:srcx:mostaql")).Kind);
+    }
+
+    // ---------- Command catalog (setMyCommands single origin) ----------
+
+    [Fact]
+    public void CommandCatalog_CoversEveryCommand_ExactlyOnce()
+    {
+        var registrable = Enum.GetValues<TelegramBotCommand>()
+            .Where(c => c != TelegramBotCommand.Unknown)
+            .ToHashSet();
+        var covered = TelegramBotCommands.Catalog.Select(i => i.Command).ToHashSet();
+        Assert.Equal(registrable, covered);
+        Assert.Equal(TelegramBotCommands.Catalog.Count, TelegramBotCommands.Catalog.Select(i => i.Command).Distinct().Count());
+    }
+
+    [Fact]
+    public void CommandCatalog_WireNames_ParseBackToTheirCommand()
+    {
+        foreach (var info in TelegramBotCommands.Catalog)
+        {
+            Assert.Equal(info.Command, TelegramBotCommands.Parse("/" + info.WireName));
+            Assert.Equal(info.Command, TelegramBotCommands.Parse("/" + info.WireName + "@SomeBot"));
+        }
+    }
+
+    [Fact]
+    public void CommandDescriptions_NonEmpty_ForEveryCatalogCommand_AndLanguage()
+    {
+        foreach (var language in new[] { LanguageTag.Arabic, LanguageTag.English })
+        {
+            var copy = BuiltInTelegramCopyPacks.Resolve(language);
+            foreach (var info in TelegramBotCommands.Catalog)
+            {
+                Assert.False(string.IsNullOrWhiteSpace(copy.CommandDescription(info.Command)));
+            }
+        }
+    }
+
+    // ---------- Edit-in-place message sequences ----------
+
+    [Fact]
+    public void CallbackToggle_EditsPickerMessage_InsteadOfSendingNew()
+    {
+        var onboarding = Subscriber(state: SubscriberState.Onboarding, step: OnboardingStep.Sources);
+        var (_, actions) = OnboardingStateMachine.Reduce(
+            onboarding, new BotInput(Chat(1), null, BotCb("tg:src:mostaql"), null),
+            Copy, [Src("mostaql")], ["design"]);
+        Assert.Equal(BotActionKind.EditMessage, actions[0].Kind);
+        Assert.NotNull(actions[0].Keyboard);
+    }
+
+    [Fact]
+    public void ConfirmCallback_EditsPromptIntoWelcome()
+    {
+        var confirm = Subscriber(state: SubscriberState.Onboarding, step: OnboardingStep.Confirm);
+        var (_, actions) = OnboardingStateMachine.Reduce(
+            confirm, new BotInput(Chat(1), null, BotCb("tg:ok"), null),
+            Copy, [Src("mostaql")], ["design"]);
+        Assert.Equal(BotActionKind.EditMessage, actions[0].Kind);
+        Assert.Null(actions[0].Keyboard);
+    }
+
+    [Fact]
+    public void SlashCommand_StillSendsNewMessage()
+    {
+        var (_, actions) = OnboardingStateMachine.Reduce(
+            Subscriber(state: SubscriberState.Blocked),
+            new BotInput(Chat(1), TelegramBotCommand.Start, null, null),
+            Copy, [Src("mostaql")], ["design"]);
+        Assert.Equal(BotActionKind.SendMessage, actions[0].Kind);
     }
 }

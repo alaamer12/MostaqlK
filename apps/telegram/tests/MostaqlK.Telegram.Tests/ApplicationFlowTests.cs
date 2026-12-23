@@ -1,3 +1,4 @@
+using Microsoft.Extensions.Logging.Abstractions;
 using MostaqlK.Core.FeatureFlags;
 using MostaqlK.Infrastructure.Database;
 using MostaqlK.Telegram.Application;
@@ -163,6 +164,26 @@ public sealed class ApplicationFlowTests : IAsyncLifetime
         Assert.Equal(1, _api.CategoryFetches);
     }
 
+    [Fact]
+    public async Task CommandMenu_RegistersAllLanguageScopes_FromCatalog()
+    {
+        var registrar = new CommandMenuRegistrar(_transport, NullLogger<CommandMenuRegistrar>.Instance);
+        await registrar.RegisterAsync(CancellationToken.None);
+
+        Assert.Equal(3, _transport.CommandMenus.Count);
+        Assert.Contains(_transport.CommandMenus, m => m.LanguageCode is null);
+        Assert.Contains(_transport.CommandMenus, m => string.Equals(m.LanguageCode, "ar", StringComparison.Ordinal));
+        Assert.Contains(_transport.CommandMenus, m => string.Equals(m.LanguageCode, "en", StringComparison.Ordinal));
+
+        var expectedNames = TelegramBotCommands.Catalog.Select(i => i.WireName).ToArray();
+        foreach (var (_, commands) in _transport.CommandMenus)
+        {
+            Assert.Equal(TelegramBotCommands.Catalog.Count, commands.Count);
+            Assert.Equal(expectedNames, commands.Select(c => c.Name).ToArray(), StringComparer.Ordinal);
+            Assert.All(commands, c => Assert.False(string.IsNullOrWhiteSpace(c.Description)));
+        }
+    }
+
     private static CachedProject Project() =>
         new(SourceId.Mostaql, "42", "Build an app", "We need a mobile app.",
             "design", "$500", "100", "900", "USD", 5, "7 days", "4.8",
@@ -202,6 +223,15 @@ public sealed class ApplicationFlowTests : IAsyncLifetime
 
         public Task AnswerCallbackAsync(string callbackQueryId, CancellationToken cancellationToken) =>
             Task.CompletedTask;
+
+        public List<(string? LanguageCode, IReadOnlyList<BotCommandSpec> Commands)> CommandMenus { get; } = [];
+
+        public Task<TelegramTransportResult<bool>> SetMyCommandsAsync(
+            IReadOnlyList<BotCommandSpec> commands, string? languageCode, CancellationToken cancellationToken)
+        {
+            CommandMenus.Add((languageCode, commands));
+            return Task.FromResult(new TelegramTransportResult<bool>(true, true, null));
+        }
 
         public Task<IReadOnlyList<TelegramUpdate>> GetUpdatesAsync(
             long offset, int timeoutSeconds, CancellationToken cancellationToken) =>

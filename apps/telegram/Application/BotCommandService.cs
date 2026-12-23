@@ -47,7 +47,9 @@ public sealed class BotCommandService(
         // a picker: onboarding entry commands, picker callbacks, and Next on the
         // sources step (which renders the categories picker). /help, /lang, plain
         // text and confirm/restart/lang callbacks must not cost two API calls.
-        var command = TelegramBotCommands.Parse(update.Command);
+        // Parse once at the boundary: the catalog decision and the state machine
+        // share the same typed values — raw tokens never enter Core.
+        var command = update.Command is { } raw ? TelegramBotCommands.Parse(raw) : (TelegramBotCommand?)null;
         var callback = update.CallbackData is { } cb ? TelegramCallbackCodec.Parse(cb) : (BotCallback?)null;
         var needsCatalog =
             command == TelegramBotCommand.Start
@@ -62,7 +64,7 @@ public sealed class BotCommandService(
             ? await LoadCatalogAsync(cancellationToken)
             : ((IReadOnlyList<SourceId>)Array.Empty<SourceId>(), (IReadOnlyList<string>)Array.Empty<string>());
 
-        var input = new BotInput(chatId, update.Command, update.CallbackData, update.Text);
+        var input = new BotInput(chatId, command, callback, update.Text);
         var (next, actions) = OnboardingStateMachine.Reduce(
             snapshot, input, copy, sources, categories);
 
@@ -90,6 +92,12 @@ public sealed class BotCommandService(
                 {
                     await transport.EditMessageAsync(chatId, messageId, action.Text, action.Keyboard, cancellationToken);
                 }
+                else
+                {
+                    // Callback without a message (inline-mode) — nothing to edit; send instead.
+                    await transport.SendMessageAsync(chatId, action.Text, action.Keyboard, cancellationToken);
+                }
+
                 break;
         }
     }

@@ -19,9 +19,24 @@ All notable changes to the Telegram bot host. Format follows SemVer; history per
   capability matrix and runs strict `EnvironmentValidator` checks for the telegram
   surface — loopback upstreams are forbidden in production. ADR:
   `docs/decisions/environment-ssot.md`.
+- Localized command menu: `TelegramBotCommands.Catalog` is the single origin for
+  command wire names — `CommandMenuRegistrar` publishes it via `setMyCommands` at
+  startup for the default (en), `ar`, and `en` scopes, with descriptions owned by
+  `ITelegramCopyPack.CommandDescription`. Clients now show the `/` command menu.
+- Edit-in-place onboarding: every inline-keyboard step (source/category toggles,
+  Next, Confirm, Restart, language switch) now emits `BotActionKind.EditMessage`,
+  so the wizard evolves one message instead of sending a new bubble per tap.
+  Edits fall back to a new message when the callback carries no message id.
 
 ### Changed
 
+- `BotInput` is fully typed: `BotCommandService` parses the command token and
+  decodes the callback payload once at the transport boundary and hands the state
+  machine `TelegramBotCommand?`/`BotCallback?` — raw strings no longer enter Core,
+  and the lazy-catalog decision shares the same parsed values.
+- `ITelegramTransport.SetMyCommandsAsync` added (adapter maps to Bot API
+  `SetMyCommands`); `CapabilityFieldSupportResolver` cache is now a
+  `ConcurrentDictionary` (singleton safety).
 - `.env` parsing now runs through DotNetEnv (`NoEnvVars` dictionary load — the process
   environment is never mutated by the file): gains `export` prefixes, escapes, multiline
   and `${VAR}` interpolation, and strict fail-fast parsing with the file path in the
