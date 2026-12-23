@@ -8,16 +8,18 @@ public sealed class DebouncerTests
     public async Task Schedule_fires_action_once_after_the_quiet_window()
     {
         using var debouncer = new Debouncer(TimeSpan.FromMilliseconds(40));
+        var fired = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         int runs = 0;
 
         debouncer.Schedule(_ =>
         {
             Interlocked.Increment(ref runs);
+            fired.TrySetResult();
             return Task.CompletedTask;
         });
 
         // WaitAsync throws TimeoutException if the action never fires.
-        await Task.Delay(150);
+        await fired.Task.WaitAsync(TimeSpan.FromSeconds(5));
         Assert.Equal(1, Volatile.Read(ref runs));
     }
 
@@ -34,8 +36,9 @@ public sealed class DebouncerTests
             return Task.CompletedTask;
         });
 
-        // Restart inside the quiet window: the first schedule must never run.
-        await Task.Delay(20);
+        // Restart immediately — still inside the quiet window, and deterministic under
+        // parallel-suite load where a fixed Task.Delay could overshoot the 60ms window
+        // and let the first schedule fire legitimately.
         debouncer.Schedule(_ =>
         {
             secondFired.TrySetResult();

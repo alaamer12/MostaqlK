@@ -28,12 +28,12 @@
 	</PropertyGroup>
 
 	<PropertyGroup Label="MobileVersion">
-		<ApplicationDisplayVersion>0.1.0.dev7</ApplicationDisplayVersion>
-		<ApplicationVersion>7</ApplicationVersion>
+		<ApplicationDisplayVersion>0.1.0.dev8</ApplicationDisplayVersion>
+		<ApplicationVersion>8</ApplicationVersion>
 		<Version>0.1.0</Version>
-		<InformationalVersion>0.1.0.dev7</InformationalVersion>
-		<FileVersion>0.1.0.7</FileVersion>
-		<AssemblyVersion>0.1.0.7</AssemblyVersion>
+		<InformationalVersion>0.1.0.dev8</InformationalVersion>
+		<FileVersion>0.1.0.8</FileVersion>
+		<AssemblyVersion>0.1.0.8</AssemblyVersion>
 	</PropertyGroup>
 
 	<ItemGroup>
@@ -41,7 +41,6 @@
 		<MauiSplashScreen Include="../../packages/MostaqlK.Maui.Shared/Resources/Images/logo.png" Color="#0F172A" BaseSize="128,128" />
 		<MauiImage Include="../../packages/MostaqlK.Maui.Shared/Resources/Images/**/*.png;../../packages/MostaqlK.Maui.Shared/Resources/Images/**/*.jpg;../../packages/MostaqlK.Maui.Shared/Resources/Images/**/*.jpeg;../../packages/MostaqlK.Maui.Shared/Resources/Images/**/*.svg"
 		           Exclude="../../packages/MostaqlK.Maui.Shared/Resources/Images/logo.png;../../packages/MostaqlK.Maui.Shared/Resources/Images/Analysis/*.png" />
-		<MauiImage Include="Resources/Images/profile_avatar.png;Resources/Images/me_avatar.png" />
 		<!-- App brand mark for in-app logo surfaces (about card, info hero) — distinct from the
 		     launcher icon/splash which reuse the same source PNG. -->
 		<MauiImage Include="../../packages/MostaqlK.Maui.Shared/Resources/Images/logo.png" Link="Resources/Images/app_logo.png" />

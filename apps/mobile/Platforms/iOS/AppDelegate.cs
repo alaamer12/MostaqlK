@@ -28,8 +28,13 @@ public class AppDelegate : MauiUIApplicationDelegate
         UNUserNotificationCenter.Current.Delegate = _notificationDelegate;
 
         // Register after base.FinishedLaunching so MauiProgram.CreateMauiApp() has pinned
-        // ChannelIdentity for the channel-scoped TaskIdentifier.
+        // ChannelIdentity for the channel-scoped TaskIdentifier. Scheduling itself goes
+        // through IMobileBackgroundPollController.EnsureSynced so the feature flag and the
+        // user-stopped latch are honored instead of BgAppRefresh scheduling unconditionally.
         BgAppRefresh.Register();
+        IPlatformApplication.Current?.Services
+            ?.GetService<MostaqlK.Services.Background.IMobileBackgroundPollController>()
+            ?.EnsureSynced();
 
         return result;
     }
@@ -38,7 +43,9 @@ public class AppDelegate : MauiUIApplicationDelegate
     public override void DidEnterBackground(UIApplication application)
     {
         base.DidEnterBackground(application);
-        BgAppRefresh.Schedule();
+        IPlatformApplication.Current?.Services
+            ?.GetService<MostaqlK.Services.Background.IMobileBackgroundPollController>()
+            ?.EnsureSynced();
     }
 #pragma warning restore CA1422
 

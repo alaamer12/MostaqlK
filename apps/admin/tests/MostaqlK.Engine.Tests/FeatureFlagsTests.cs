@@ -235,6 +235,9 @@ public sealed class FeatureFlagsTests
         public Task<Result<ProfileSnapshot?>> GetLatestOkAsync(SourceId source, CancellationToken cancellationToken = default)
             => Task.FromResult(Result<ProfileSnapshot?>.Ok(null));
 
+        public Task<Result<ProfileSnapshot?>> GetLatestAsync(SourceId source, CancellationToken cancellationToken = default)
+            => Task.FromResult(Result<ProfileSnapshot?>.Ok(null));
+
         public Task<Result<NonNegativeInt>> PruneToNewestAsync(SourceId source, PositiveInt keep, CancellationToken cancellationToken = default)
             => Task.FromResult(Result<NonNegativeInt>.Ok(NonNegativeInt.Zero));
     }

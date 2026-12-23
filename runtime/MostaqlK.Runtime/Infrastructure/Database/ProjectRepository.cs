@@ -93,7 +93,7 @@ public sealed class ProjectRepository : IProjectRepository
                     insertFtsCommand.Transaction = transaction;
                     insertFtsCommand.CommandText = """
                         INSERT INTO projects_fts (project_id, title, description, skills)
-                        VALUES (@project_id, @title, @description, '');
+                        VALUES (@project_id, fts_normalize(@title), fts_normalize(@description), '');
                         """;
                     insertFtsCommand.Parameters.AddWithValue("@project_id", internalId);
                     insertFtsCommand.Parameters.AddWithValue("@title", project.Title.Primitive.Value);
@@ -153,9 +153,9 @@ public sealed class ProjectRepository : IProjectRepository
                     DELETE FROM projects_fts WHERE project_id = @project_id;
                     INSERT INTO projects_fts (project_id, title, description, skills)
                     SELECT p.project_id,
-                           p.title,
-                           COALESCE(p.description, ''),
-                           COALESCE((SELECT group_concat(s.name, ' ') FROM project_skills s WHERE s.project_id = p.project_id), '')
+                           fts_normalize(p.title),
+                           fts_normalize(COALESCE(p.description, '')),
+                           fts_normalize(COALESCE((SELECT group_concat(s.name, ' ') FROM project_skills s WHERE s.project_id = p.project_id), ''))
                     FROM projects p
                     WHERE p.project_id = @project_id;
                     """;
@@ -510,7 +510,7 @@ public sealed class ProjectRepository : IProjectRepository
             insertFtsCommand.Transaction = transaction;
             insertFtsCommand.CommandText = """
                 INSERT INTO projects_fts (project_id, title, description, skills)
-                SELECT project_id, title, COALESCE(description, ''), @skills
+                SELECT project_id, fts_normalize(title), fts_normalize(COALESCE(description, '')), fts_normalize(@skills)
                 FROM projects
                 WHERE project_id = @project_id;
                 """;
@@ -962,7 +962,12 @@ public sealed class ProjectRepository : IProjectRepository
                     DELETE FROM assets;
                     DELETE FROM project_skills;
                     DELETE FROM projects_fts;
+                    DELETE FROM saved_projects;
+                    DELETE FROM discovery_backlog;
+                    DELETE FROM project_bidders;
                     DELETE FROM projects;
+                    DELETE FROM owners;
+                    DELETE FROM performers;
                     """;
                 await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
             }
@@ -973,6 +978,134 @@ public sealed class ProjectRepository : IProjectRepository
         catch (SqliteException ex)
         {
             return Result<PlainBool>.Err(DatabaseErrors.QueryFailed(PlainString.From(nameof(ClearAllAsync)), ex));
+        }
+    }
+
+    [ErrorOutcome(ErrorOutcome.Handled, Label = "Command failure surfaced as Result.Err")]
+    public async Task<Result<PlainBool>> ResetEnrichmentToPendingAsync(SourceProjectId projectId, CancellationToken cancellationToken = default)
+    {
+        try
+        {
+            using var connection = _connectionFactory.CreateConnection();
+            using var transaction = (SqliteTransaction)await connection.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
+            using (var command = connection.CreateCommand())
+            {
+                command.Transaction = transaction;
+                command.CommandText = """
+                    UPDATE projects
+                    SET enrichment_status = 'Pending', enrichment_error = NULL, enrichment_error_at = NULL
+                    WHERE source_id = @source_id AND site_project_id = @site_project_id;
+
+                    UPDATE discovery_backlog
+                    SET status = 'pending', retry_count = 0
+                    WHERE source_id = @source_id AND project_id = @internal_id;
+                    """;
+                command.Parameters.AddWithValue("@source_id", projectId.Source.ToString());
+                command.Parameters.AddWithValue("@site_project_id", projectId.ProjectId.Primitive.Value);
+                command.Parameters.AddWithValue("@internal_id", InternalId(projectId));
+                await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
+            }
+
+            await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
+            return Result<PlainBool>.Ok(PlainBool.True);
+        }
+        catch (SqliteException ex)
+        {
+            return Result<PlainBool>.Err(DatabaseErrors.CommandFailed(PlainString.From(nameof(ResetEnrichmentToPendingAsync)), ex));
+        }
+    }
+
+    [ErrorOutcome(ErrorOutcome.Handled, Label = "Command failure surfaced as Result.Err")]
+    public async Task<Result<PlainBool>> MarkAsUnreadAsync(SourceProjectId projectId, CancellationToken cancellationToken = default)
+    {
+        try
+        {
+            using var connection = _connectionFactory.CreateConnection();
+            using var command = connection.CreateCommand();
+            command.CommandText = "UPDATE projects SET is_unread = 1 WHERE source_id = @source_id AND site_project_id = @site_project_id;";
+            command.Parameters.AddWithValue("@source_id", projectId.Source.ToString());
+            command.Parameters.AddWithValue("@site_project_id", projectId.ProjectId.Primitive.Value);
+            await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
+            return Result<PlainBool>.Ok(PlainBool.True);
+        }
+        catch (SqliteException ex)
+        {
+            return Result<PlainBool>.Err(DatabaseErrors.CommandFailed(PlainString.From(nameof(MarkAsUnreadAsync)), ex));
+        }
+    }
+
+    [ErrorOutcome(ErrorOutcome.Handled, Label = "Query failure surfaced as Result.Err")]
+    public async Task<Result<NonNegativeInt>> CountDiscoveredSinceAsync(SourceId source, UtcTimestamp sinceUtc, CancellationToken cancellationToken = default)
+    {
+        try
+        {
+            using var connection = _connectionFactory.CreateConnection();
+            using var command = connection.CreateCommand();
+            command.CommandText = "SELECT COUNT(*) FROM projects WHERE source_id = @source_id AND discovered_at >= @since;";
+            command.Parameters.AddWithValue("@source_id", source.ToString());
+            command.Parameters.AddWithValue("@since", CanonicalTimestamp.FormatUtc(sinceUtc.Primitive));
+            var count = (long)(await command.ExecuteScalarAsync(cancellationToken).ConfigureAwait(false) ?? 0L);
+            return Result<NonNegativeInt>.Ok(NonNegativeInt.From(PlainInt.From((int)Math.Min(count, int.MaxValue))));
+        }
+        catch (SqliteException ex)
+        {
+            return Result<NonNegativeInt>.Err(DatabaseErrors.QueryFailed(PlainString.From(nameof(CountDiscoveredSinceAsync)), ex));
+        }
+    }
+
+    private const string SummarySelectColumns = """
+        p.project_id, p.source_id, p.title, p.url, p.client_name, p.client_meta,
+        p.publish_time_number, p.publish_time_text,
+        p.proposal_count, p.proposal_count_text,
+        p.description, p.budget, p.delivery_days,
+        p.is_unread, p.enrichment_status, p.discovered_at, p.project_status,
+        COALESCE((SELECT group_concat(name, ', ') FROM project_skills s WHERE s.project_id = p.project_id), '') AS skills_text,
+        p.enriched_at
+        """;
+
+    [ErrorOutcome(ErrorOutcome.Handled, Label = "Query failure surfaced as Result.Err")]
+    public async Task<Result<IReadOnlyList<ProjectSummary>>> GetByOwnerAsync(SourceId source, OwnerId ownerId, PositiveInt limit, CancellationToken cancellationToken = default)
+    {
+        try
+        {
+            using var connection = _connectionFactory.CreateConnection();
+            var sql = $"""
+                SELECT {SummarySelectColumns}
+                FROM projects p
+                WHERE p.source_id = @source_id AND p.owner_id = @owner_id
+                ORDER BY p.discovered_at DESC
+                LIMIT @limit;
+                """;
+            var rows = await connection.QueryAsync<RowMaps.ProjectSummaryRow>(
+                new CommandDefinition(sql, new { source_id = source.ToString(), owner_id = ownerId.Primitive.Value, limit = limit.Value }, cancellationToken: cancellationToken)).ConfigureAwait(false);
+            return Result<IReadOnlyList<ProjectSummary>>.Ok(rows.Select(row => row.ToSummary(_registry)).ToList());
+        }
+        catch (SqliteException ex)
+        {
+            return Result<IReadOnlyList<ProjectSummary>>.Err(DatabaseErrors.QueryFailed(PlainString.From(nameof(GetByOwnerAsync)), ex));
+        }
+    }
+
+    [ErrorOutcome(ErrorOutcome.Handled, Label = "Query failure surfaced as Result.Err")]
+    public async Task<Result<IReadOnlyList<ProjectSummary>>> GetRecentPageAsync(SourceId source, PositiveInt limit, NonNegativeInt offset, CancellationToken cancellationToken = default)
+    {
+        try
+        {
+            using var connection = _connectionFactory.CreateConnection();
+            var sql = $"""
+                SELECT {SummarySelectColumns}
+                FROM projects p
+                WHERE p.source_id = @source_id
+                ORDER BY (p.enriched_at IS NULL) ASC, p.enriched_at DESC, p.discovered_at DESC
+                LIMIT @limit OFFSET @offset;
+                """;
+            var rows = await connection.QueryAsync<RowMaps.ProjectSummaryRow>(
+                new CommandDefinition(sql, new { source_id = source.ToString(), limit = limit.Value, offset = offset.Value }, cancellationToken: cancellationToken)).ConfigureAwait(false);
+            return Result<IReadOnlyList<ProjectSummary>>.Ok(rows.Select(row => row.ToSummary(_registry)).ToList());
+        }
+        catch (SqliteException ex)
+        {
+            return Result<IReadOnlyList<ProjectSummary>>.Err(DatabaseErrors.QueryFailed(PlainString.From(nameof(GetRecentPageAsync)), ex));
         }
     }
 

@@ -1,9 +1,14 @@
 using CommunityToolkit.Mvvm.ComponentModel;
 using Microsoft.Maui.Controls;
 using Microsoft.Maui.Graphics;
+using MostaqlK.Core.Authority;
+using MostaqlK.Core.Formatting;
 using MostaqlK.Core.Primitives;
 using MostaqlK.Core.Sources;
+using MostaqlK.Infrastructure.Database;
 using MostaqlK.Services;
+using MostaqlK.Services.Diagnostics;
+using MostaqlK.Services.Pipeline;
 using MostaqlK.Types.Brands;
 using MostaqlK.Types.Primitives;
 using MostaqlK.UI.DesignSystem.BrandTokens;
@@ -31,17 +36,35 @@ public sealed partial class MobileChromeViewModel : ObservableObject
     private readonly ISettingsRepository _settings;
     private readonly SourceRegistry _registry;
     private readonly IBrandTokenProvider _provider;
+    private readonly IProfileAvatarStore _avatarStore;
+    private readonly IUserProfileRepository _userProfiles;
+    private readonly SourceFeedStore _feedStore;
+    private readonly SourcePipelineOrchestrator _orchestrator;
+    private readonly INotificationDispatcher _notifications;
+    private readonly IAuthorityBus? _authorityBus;
 
     public MobileChromeViewModel(
         GlobalAppStatusService globalStatus,
         ISettingsRepository settings,
         SourceRegistry registry,
-        IBrandTokenProvider provider)
+        IBrandTokenProvider provider,
+        IProfileAvatarStore avatarStore,
+        IUserProfileRepository userProfiles,
+        SourceFeedStore feedStore,
+        SourcePipelineOrchestrator orchestrator,
+        INotificationDispatcher notifications,
+        IAuthorityBus? authorityBus = null)
     {
         _globalStatus = globalStatus;
         _settings = settings;
         _registry = registry;
         _provider = provider;
+        _avatarStore = avatarStore;
+        _userProfiles = userProfiles;
+        _feedStore = feedStore;
+        _orchestrator = orchestrator;
+        _notifications = notifications;
+        _authorityBus = authorityBus;
 
         _globalStatus.PropertyChanged += (_, e) =>
         {
@@ -53,6 +76,27 @@ public sealed partial class MobileChromeViewModel : ObservableObject
             }
         };
         BrandPalette.PaletteChanged += RefreshSource;
+        _feedStore.SnapshotUpdated += OnFeedSnapshotUpdated;
+        _notifications.HistoryChanged += RefreshNotificationBadge;
+
+        // Authority signals repaint chrome live: enablement flips republish the whole source
+        // projection, polling flips drive the live dot, and a finished profile crawl swaps the avatar.
+        _ = _authorityBus?.Subscribe<SourceEnablementChanged>(envelope =>
+        {
+            if (envelope.Signal.Source == _globalStatus.ActiveSource)
+            {
+                SetOnUi(RefreshSource);
+            }
+        });
+        _ = _authorityBus?.Subscribe<PollingStateChanged>(envelope =>
+            SetOnUi(() => SetPollingActive(envelope.Signal.IsActive.Value)));
+        _ = _authorityBus?.Subscribe<ProfileSnapshotRecorded>(envelope =>
+        {
+            if (envelope.Signal.Succeeded.Value && envelope.Signal.Source == _globalStatus.ActiveSource)
+            {
+                SetOnUi(RefreshAvatar);
+            }
+        });
 
         RefreshSource();
         RefreshPolling();
@@ -86,9 +130,9 @@ public sealed partial class MobileChromeViewModel : ObservableObject
 
     /// <summary>Whether polling is currently active (drives the header live indicator dot).</summary>
     [ObservableProperty]
-    public partial bool PollingActive { get; set; } = true;
+    public partial bool PollingActive { get; set; }
 
-    /// <summary>Unread inbox notification count (drives the header bell dot).</summary>
+    /// <summary>Unread inbox notification count for the ACTIVE source (drives the header bell dot).</summary>
     [ObservableProperty]
     public partial int UnreadNotificationsCount { get; set; }
 
@@ -98,11 +142,15 @@ public sealed partial class MobileChromeViewModel : ObservableObject
 
     /// <summary>Profile avatar display mode (closed enum; replaces raw strings).</summary>
     [ObservableProperty]
-    public partial MobileAvatarVariant AvatarVariant { get; set; } = MobileAvatarVariant.Photo;
+    public partial MobileAvatarVariant AvatarVariant { get; set; } = MobileAvatarVariant.None;
 
     /// <summary>Initials shown when <see cref="AvatarVariant"/> is <see cref="MobileAvatarVariant.Initials"/>.</summary>
     [ObservableProperty]
-    public partial string AvatarInitials { get; set; } = "أع";
+    public partial string AvatarInitials { get; set; } = string.Empty;
+
+    /// <summary>Filesystem path of the active source's avatar photo; <c>null</c> when unset.</summary>
+    [ObservableProperty]
+    public partial string? AvatarPhotoPath { get; set; }
 
     /// <summary>True when the active application theme resolves to dark mode.</summary>
     [ObservableProperty]
@@ -116,25 +164,131 @@ public sealed partial class MobileChromeViewModel : ObservableObject
 
     public void SetUnreadNotifications(int count) => UnreadNotificationsCount = Math.Max(0, count);
 
-    public void RefreshPolling() =>
-        PollingActive = _settings.GetGlobal(SettingsKeys.IsPollingActive, true);
+    /// <summary>Direct chrome sync called by <see cref="MobilePollingController"/> — no deferred-write race.</summary>
+    public void SetPollingActive(bool isActive) => PollingActive = isActive;
 
+    /// <summary>Called by profile surfaces after photo pick/clear or display-name edit.</summary>
+    public void NotifyAvatarChanged() => RefreshAvatar();
+
+    /// <summary>
+    /// Derives liveness from the ACTIVE pipeline's real pause/enablement flags; falls back to
+    /// the persisted global flag only when the source has no pipeline yet.
+    /// </summary>
+    public void RefreshPolling()
+    {
+        var active = _globalStatus.ActiveSource;
+        var pipeline = _orchestrator.All.FirstOrDefault(p => p.Source == active);
+        PollingActive = pipeline is not null
+            ? !pipeline.Poll.IsPaused.Value && pipeline.Poll.PlatformEnabled.Value
+            : _settings.GetGlobal(SettingsKeys.IsPollingActive, false);
+    }
+
+    /// <summary>
+    /// Resolves the avatar triple (photo path → initials → none) for the active source.
+    /// Initials load asynchronously from the profile repository; the photo wins when both exist.
+    /// </summary>
+    [MostaqlK.Core.ErrorOutcome(MostaqlK.Core.ErrorOutcome.Handled, Label = "MobileChromeViewModel.RefreshAvatar")]
     public void RefreshAvatar()
     {
-        var raw = _settings.GetGlobal(
-            SettingKey.From(PlainString.From("mostaqlk-me-variant")), nameof(MobileAvatarVariant.Photo));
-        AvatarVariant = CanonicalEnum.TryParseOrDefault(
-            PlainString.From(raw), MobileAvatarVariant.Photo, ignoreCase: PlainBool.True);
-        AvatarInitials = "أع";
+        var source = _globalStatus.ActiveSource;
+        var photoPath = _avatarStore.TryGetPhotoPath(source)?.Primitive.Value;
+        SetOnUi(() => AvatarPhotoPath = string.IsNullOrWhiteSpace(photoPath) ? null : photoPath);
+
+        if (!string.IsNullOrWhiteSpace(photoPath))
+        {
+            SetOnUi(() =>
+            {
+                AvatarVariant = MobileAvatarVariant.Photo;
+                AvatarInitials = string.Empty;
+            });
+            return;
+        }
+
+        _ = LoadInitialsAsync(source);
+    }
+
+    [MostaqlK.Core.ErrorOutcome(MostaqlK.Core.ErrorOutcome.Handled, Label = "MobileChromeViewModel.LoadInitialsAsync")]
+    private async Task LoadInitialsAsync(SourceId? source)
+    {
+        string initials = string.Empty;
+        if (source is { } s)
+        {
+            try
+            {
+                var profile = await _userProfiles.GetAsync(s, CancellationToken.None).ConfigureAwait(false);
+                if (profile.IsOk.Value && profile.Value is { } p)
+                {
+                    var name = p.DisplayName ?? p.Username;
+                    initials = name is { } n ? ArabicNameFormatter.GetInitials(PlainString.From(n.Value)).Value : string.Empty;
+                }
+            }
+            catch (Exception ex)
+            {
+                InteractionLogger.Fault(PlainString.From("MobileChromeViewModel.LoadInitials"), ex);
+            }
+        }
+
+        SetOnUi(() =>
+        {
+            // A photo may have arrived while the query was in flight — photo still wins.
+            if (!string.IsNullOrWhiteSpace(AvatarPhotoPath))
+            {
+                return;
+            }
+
+            AvatarInitials = initials;
+            AvatarVariant = initials.Length > 0 ? MobileAvatarVariant.Initials : MobileAvatarVariant.None;
+        });
     }
 
     public void RefreshTheme() =>
         IsDarkTheme = Application.Current?.RequestedTheme == AppTheme.Dark;
 
+    /// <summary>Active-source-scoped notification badge — the single authority for the bell dot.</summary>
+    private void RefreshNotificationBadge()
+    {
+        var active = ActiveSource;
+        var count = active is { } s
+            ? _notifications.RecentHistory.Count(p => p.Source == s && p.IsUnread.Value)
+            : 0;
+        SetOnUi(() => UnreadNotificationsCount = count);
+    }
+
+    private void OnFeedSnapshotUpdated(FeedSnapshot snapshot)
+    {
+        // Search-slot snapshots belong to ProjectsPage; chrome badges track the recent list only.
+        if (snapshot.Query is not null)
+        {
+            return;
+        }
+
+        var active = ActiveSource;
+        if (active is not { } snapshotSource || snapshot.Source != snapshotSource)
+        {
+            return;
+        }
+
+        var unread = snapshot.Counts.Unread.Value;
+        SetOnUi(() => UnreadProjectsCount = unread);
+    }
+
     private void RefreshSource()
     {
-        UnreadNotificationsCount = _globalStatus.UnreadNotificationCount.Value;
-        ActiveSource = _provider.CurrentSource;
+        ActiveSource = _globalStatus.ActiveSource;
+        RefreshAvatar();
+        RefreshPolling();
+        RefreshNotificationBadge();
+
+        // Warm-paint badges straight from the store's in-memory snapshot; a source never
+        // requested yet gets its first refresh kicked off here instead of waiting for a page.
+        if (_feedStore.Peek(_globalStatus.ActiveSource) is { } snapshot)
+        {
+            UnreadProjectsCount = snapshot.Counts.Unread.Value;
+        }
+        else
+        {
+            _ = _feedStore.RefreshAsync(_globalStatus.ActiveSource);
+        }
 
         if (_provider.CurrentSource is { } active
             && _registry.TryGet(active, out var descriptor).Value)
@@ -150,6 +304,18 @@ public sealed partial class MobileChromeViewModel : ObservableObject
             SourceName = string.Empty;
             SourceTile = string.Empty;
             SourceTileIcon = null;
+        }
+    }
+
+    private static void SetOnUi(Action action)
+    {
+        if (MainThread.IsMainThread)
+        {
+            action();
+        }
+        else
+        {
+            MainThread.BeginInvokeOnMainThread(action);
         }
     }
 }

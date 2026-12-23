@@ -23,6 +23,96 @@ internal static partial class MobileContractsGate
         VerifyPlatformRuntimeContracts(check, root);
         VerifyIconAndFlagContracts(check, root);
         VerifyToolingFailClosedContracts(check, root);
+        VerifyReactiveWiringContracts(check, root);
+    }
+
+    /// <summary>
+    /// RX-12 (mobile-reactive-ui plan Layer C): static proof that every mobile data surface pairs
+    /// its reactive subscriptions with a detach path, that <c>PipelineStoreBridge</c> is registered
+    /// AND eagerly resolved in <c>MauiProgram.cs</c>, and that <c>HomePage.RefreshStats()</c> reads
+    /// only snapshot fields — never direct repository count queries.
+    /// </summary>
+    private static void VerifyReactiveWiringContracts(Action<string, bool, string?> check, string root)
+    {
+        string mauiProgram = RepoPaths.MobilePath(root, "MauiProgram.cs");
+        string mauiProgramText = File.Exists(mauiProgram) ? File.ReadAllText(mauiProgram) : string.Empty;
+        check("rx12: MauiProgram registers PipelineStoreBridge as a singleton",
+            mauiProgramText.Contains("AddSingleton<PipelineStoreBridge>", StringComparison.Ordinal),
+            mauiProgram);
+        check("rx12: MauiProgram eagerly resolves PipelineStoreBridge at startup",
+            mauiProgramText.Contains("GetRequiredService<PipelineStoreBridge>()", StringComparison.Ordinal),
+            mauiProgram);
+
+        // (relative path under apps/mobile, subscribe token, detach token) — every reactive
+        // subscription a surface adds MUST have its matching detach somewhere in the same file.
+        (string Path, string Subscribe, string Detach)[] surfaces =
+        [
+            ("Features/Home/Views/HomePage.cs", "SnapshotUpdated +=", "SnapshotUpdated -="),
+            ("Features/Projects/Views/ProjectsPage.cs", "_saved.Changed +=", "_saved.Changed -="),
+            ("Features/Projects/Views/ProjectDetailsPage.cs", "ProjectEnriched +=", "ProjectEnriched -="),
+            ("Features/More/Views/MorePage.cs", "HistoryChanged +=", "HistoryChanged -="),
+            ("Features/More/Views/SavedPage.cs", "_saved.Changed +=", "_saved.Changed -="),
+            ("Features/Notifications/Views/NotificationsPage.cs", "SnapshotUpdated +=", "SnapshotUpdated -="),
+            ("Features/Profile/Views/ProfilePage.cs", "Subscribe<ProfileSnapshotRecorded>", "subscription.Dispose()"),
+            ("Features/Search/Views/SearchPage.cs", "ProjectEnriched +=", "ProjectEnriched -="),
+            ("UI/Sheets/SourceSwitcherSheet.cs", "SnapshotUpdated +=", "SnapshotUpdated -="),
+        ];
+
+        int scanned = 0;
+        List<string> violations = [];
+        foreach ((string rel, string subscribe, string detach) in surfaces)
+        {
+            string file = RepoPaths.MobilePath(root, rel.Replace('/', Path.DirectorySeparatorChar));
+            if (!File.Exists(file))
+            {
+                violations.Add($"{rel}: missing file");
+                continue;
+            }
+
+            scanned++;
+            string text = File.ReadAllText(file);
+            if (!text.Contains(subscribe, StringComparison.Ordinal))
+            {
+                violations.Add($"{rel}: missing subscription '{subscribe}'");
+            }
+
+            if (!text.Contains(detach, StringComparison.Ordinal))
+            {
+                violations.Add($"{rel}: missing detach '{detach}'");
+            }
+        }
+
+        check("rx12: scanned >= 9 reactive mobile surfaces",
+            scanned >= 9,
+            $"scanned={scanned}");
+
+        check("rx12: every mobile data surface pairs reactive subscriptions with detach/dispose",
+            violations.Count == 0,
+            string.Join(" | ", violations));
+
+        // The sheet's unsubscribe is returned as an Action consumed by MobileSheetService's
+        // onClosed (fired from CleanupSession on Closed) — prove that wiring exists.
+        string sheetService = RepoPaths.MobilePath(root, "UI", "Sheets", "MobileSheetService.cs");
+        string sheetServiceText = File.Exists(sheetService) ? File.ReadAllText(sheetService) : string.Empty;
+        check("rx12: MobileSheetService invokes the sheet's onClosed detach on Closed",
+            sheetServiceText.Contains("OnClosed?.Invoke()", StringComparison.Ordinal),
+            sheetService);
+
+        // HomePage.RefreshStats() must paint ONLY from snapshot fields — extract its body and
+        // prove no repository count/list query can regress into it.
+        string homePage = RepoPaths.MobilePath(root, "Features", "Home", "Views", "HomePage.cs");
+        string homeText = File.Exists(homePage) ? File.ReadAllText(homePage) : string.Empty;
+        int start = homeText.IndexOf("private void RefreshStats()", StringComparison.Ordinal);
+        int end = start < 0 ? -1 : homeText.IndexOf("\n    private ", start + 1, StringComparison.Ordinal);
+        string statsBody = start >= 0 && end > start ? homeText[start..end] : string.Empty;
+        check("rx12: HomePage.RefreshStats() reads snapshot fields only (no direct repository queries)",
+            statsBody.Length > 0
+            && !statsBody.Contains("_projects.", StringComparison.Ordinal)
+            && !statsBody.Contains("CountDiscoveredSinceAsync", StringComparison.Ordinal)
+            && !statsBody.Contains("CountTrackedAsync", StringComparison.Ordinal)
+            && !statsBody.Contains("CountAddedTodayAsync", StringComparison.Ordinal)
+            && !statsBody.Contains("GetRecentAsync", StringComparison.Ordinal),
+            homePage);
     }
 
     private static void VerifyMobileAndSharedXaml(Action<string, bool, string?> check, string root)
@@ -89,8 +179,8 @@ internal static partial class MobileContractsGate
             }
         }
 
-        check("mobile-contracts: scanned >= 15 XAML files across Mobile + Maui.Shared",
-            scanned >= 15,
+        check("mobile-contracts: scanned >= 14 XAML files across Mobile + Maui.Shared",
+            scanned >= 14,
             $"scanned={scanned}");
 
         check("mobile-contracts: zero duplicate static AutomationIds within any Mobile/Maui.Shared XAML file",

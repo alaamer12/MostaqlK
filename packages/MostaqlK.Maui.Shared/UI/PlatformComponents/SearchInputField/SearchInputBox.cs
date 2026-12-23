@@ -226,8 +226,11 @@ public class SearchInputBox : ContentView
     /// <summary>Cancels pending debounce and invokes search callbacks immediately.</summary>
     public void FlushImmediate() => _entry.FlushImmediate();
 
-    /// <summary>Clears the text and invokes <see cref="ClearCommand"/>, if set.</summary>
-    public void Clear() => _entry.Clear();
+    /// <summary>
+    /// Clears the text without re-firing the debounced search 250ms later, then invokes
+    /// <see cref="ClearCommand"/>, if set.
+    /// </summary>
+    public void Clear() => _entry.ClearWithoutDebounce();
 
     protected override void OnPropertyChanged(string? propertyName = null)
     {

@@ -5,12 +5,14 @@ using Microsoft.Maui.Controls;
 using Microsoft.Maui.Controls.Shapes;
 using Microsoft.Maui.Dispatching;
 using Microsoft.Maui.Graphics;
+using MostaqlK.Core.Authority;
 using MostaqlK.Core.Formatting;
 using MostaqlK.Core.Navigation;
 using MostaqlK.Core.Platform;
 using MostaqlK.Core.Sources;
 using MostaqlK.Features.Home.ViewModels;
 using MostaqlK.Features.Pipeline.ViewModels;
+using MostaqlK.Features.Projects.ViewModels;
 using MostaqlK.Features.Projects.Views;
 using MostaqlK.Infrastructure.Database;
 using MostaqlK.Models;
@@ -23,6 +25,7 @@ using MostaqlK.UI.Chrome;
 using MostaqlK.UI.Controls;
 using MostaqlK.UI.Design;
 using MostaqlK.UI.DesignSystem;
+using MostaqlK.UI.DesignSystem.Badges;
 using MostaqlK.UI.DesignSystem.BrandTokens;
 using MostaqlK.UI.DesignSystem.Tokens;
 using MostaqlK.UI.Feedback;
@@ -58,6 +61,9 @@ public sealed class HomePage : ContentPage
     private readonly IMobileSheetService? _sheetService;
     private readonly IToastService? _toastService;
     private readonly IHapticService? _haptics;
+    private readonly MobilePollingController? _pollingController;
+    private readonly IAuthorityBus? _authorityBus;
+    private readonly List<IDisposable> _authoritySubscriptions = new();
 
     private readonly Border _powerButton;
     private readonly PulseRing _powerPulse;
@@ -81,6 +87,8 @@ public sealed class HomePage : ContentPage
     private readonly RefreshView _refreshView;
 
     private CancellationTokenSource? _loadCts;
+    private IDispatcherTimer? _relativeTimeTimer;
+    private bool _relativeTimeSubscribed;
     private bool _isAppearing;
     private bool _isSubscribed;
     private bool _isNavigating;
@@ -90,7 +98,9 @@ public sealed class HomePage : ContentPage
     private int _trackedCount;
     private int _unreadCount;
     private int _todayCount;
+    private int _discovered24hCount;
     private bool _hasStoreCounts;
+    private int _uiRefreshQueued;
 
     public HomePage()
     {
@@ -106,6 +116,8 @@ public sealed class HomePage : ContentPage
         _sheetService = services.GetService<IMobileSheetService>();
         _toastService = services.GetService<IToastService>();
         _haptics = services.GetService<IHapticService>();
+        _pollingController = services.GetService<MobilePollingController>();
+        _authorityBus = services.GetService<IAuthorityBus>();
         _activeSource = _globalStatus.ActiveSource;
 
         Title = string.Empty;
@@ -283,6 +295,10 @@ public sealed class HomePage : ContentPage
         base.OnAppearing();
         _isAppearing = true;
 
+        // Safety net alongside App's delayed start: HomePage is the first surface after
+        // onboarding, so it may be the earliest UI moment pipelines can legally start.
+        (Application.Current as App)?.EnsurePipelineStarted();
+
         SubscribeEvents();
         _pipelineVm?.Start();
 
@@ -295,6 +311,7 @@ public sealed class HomePage : ContentPage
             _trackedCount = 0;
             _unreadCount = 0;
             _todayCount = 0;
+            _discovered24hCount = 0;
         }
 
         RefreshColors();
@@ -303,13 +320,44 @@ public sealed class HomePage : ContentPage
         RefreshStats();
         PaintFromPeek(source);
         UpdatePulseTimerState();
-        _ = LoadLatestProjectsAsync(refreshRemote: true);
+        StartRelativeTimeTimer();
+        // A Fresh peek already carries live data — only a cold/stale/missing slot needs a remote pass.
+        var needsRemote = _feedStore?.Peek(source) is not { Query: null, Freshness: SnapshotFreshness.Fresh };
+        _ = LoadLatestProjectsAsync(refreshRemote: needsRemote);
+    }
+
+    /// <summary>
+    /// 15-second ticker keeping <c>ArabicRelativeTime.Since(lastScanAt)</c> fresh while Home is
+    /// visible — routed through <see cref="TickerGuard"/> so a broken frame loop parks itself.
+    /// </summary>
+    private void StartRelativeTimeTimer()
+    {
+        _relativeTimeTimer ??= Dispatcher.CreateTimer();
+        _relativeTimeTimer.Interval = TimeSpan.FromSeconds(15);
+        if (!_relativeTimeSubscribed)
+        {
+            // Subscribe once: OnAppearing re-enters here, and a second += would stack duplicate
+            // ticks. The page is a Shell tab (alive for the session), so no detach is needed —
+            // OnDisappearing stops the timer instead.
+            _relativeTimeSubscribed = true;
+            _relativeTimeTimer.Tick += (_, _) => TickerGuard.Run(
+                _relativeTimeTimer,
+                NonEmptyString.From(PlainString.From("HomePage.RelativeTime")),
+                RefreshPower);
+        }
+
+        _relativeTimeTimer.Start();
     }
 
     protected override void OnDisappearing()
     {
         _isAppearing = false;
         StopPulseTimer();
+        if (_relativeTimeTimer is { } timer)
+        {
+            timer.Stop();
+        }
+
         _pipelineVm?.Stop();
         UnsubscribeEvents();
         CancelPendingLoad();
@@ -535,7 +583,25 @@ public sealed class HomePage : ContentPage
             _pipelineVm.PropertyChanged += OnPipelineVmPropertyChanged;
         }
 
+        // Authority signals repaint the power card and pipeline strip the moment enablement
+        // or polling state flips — no waiting for the next GlobalAppStatusService projection.
+        if (_authorityBus is not null)
+        {
+            _authoritySubscriptions.Add(_authorityBus.Subscribe<SourceEnablementChanged>(
+                _ => QueueUiRefresh(RefreshPowerCardAndStrip)));
+            _authoritySubscriptions.Add(_authorityBus.Subscribe<PollingStateChanged>(
+                _ => QueueUiRefresh(RefreshPowerCardAndStrip)));
+        }
+
         _isSubscribed = true;
+    }
+
+    private void RefreshPowerCardAndStrip()
+    {
+        RefreshPower();
+        RefreshPipelineStrip();
+        RefreshStats();
+        UpdatePulseTimerState();
     }
 
     private void UnsubscribeEvents()
@@ -558,12 +624,38 @@ public sealed class HomePage : ContentPage
             _pipelineVm.PropertyChanged -= OnPipelineVmPropertyChanged;
         }
 
+        foreach (var subscription in _authoritySubscriptions)
+        {
+            subscription.Dispose();
+        }
+        _authoritySubscriptions.Clear();
+
         _isSubscribed = false;
+    }
+
+    /// <summary>Coalesces a burst of status/snapshot events into at most one repaint per frame.</summary>
+    private void QueueUiRefresh(Action repaint)
+    {
+        if (Interlocked.Exchange(ref _uiRefreshQueued, 1) != 0)
+        {
+            return;
+        }
+
+        MainThread.BeginInvokeOnMainThread(() =>
+        {
+            _uiRefreshQueued = 0;
+            repaint();
+        });
     }
 
     private void OnStatusChanged(object? sender, PropertyChangedEventArgs e)
     {
-        if (e.PropertyName is null or "" or nameof(GlobalAppStatusService.ActiveSource))
+        QueueUiRefresh(() => ApplyStatusChange(e.PropertyName));
+    }
+
+    private void ApplyStatusChange(string? propertyName)
+    {
+        if (propertyName is null or "" or nameof(GlobalAppStatusService.ActiveSource))
         {
             var nextSource = _globalStatus.ActiveSource;
             var sourceChanged = _activeSource != nextSource;
@@ -576,25 +668,27 @@ public sealed class HomePage : ContentPage
                 _trackedCount = 0;
                 _unreadCount = 0;
                 _todayCount = 0;
+                _discovered24hCount = 0;
                 PaintFromPeek(nextSource);
                 _ = LoadLatestProjectsAsync(refreshRemote: true);
             }
 
-            RefreshPower();
-            RefreshPipelineStrip();
-            RefreshStats();
-            UpdatePulseTimerState();
+            RefreshPowerCardAndStrip();
             return;
         }
 
-        if (e.PropertyName is nameof(GlobalAppStatusService.ProjectsAddedTodayCount)
+        if (propertyName is nameof(GlobalAppStatusService.ProjectsAddedTodayCount)
             or nameof(GlobalAppStatusService.LastScanCompletedAt)
-            or nameof(GlobalAppStatusService.LastScanNewCount))
+            or nameof(GlobalAppStatusService.LastScanNewCount)
+            or nameof(GlobalAppStatusService.IsScanning)
+            or nameof(GlobalAppStatusService.LastScanFailed)
+            or nameof(GlobalAppStatusService.LastScanErrorMessage)
+            or nameof(GlobalAppStatusService.LastScanFixMessage))
         {
             RefreshPower();
             RefreshStats();
         }
-        else if (e.PropertyName is nameof(GlobalAppStatusService.QueuePressure)
+        else if (propertyName is nameof(GlobalAppStatusService.QueuePressure)
             or nameof(GlobalAppStatusService.QueueCount)
             or nameof(GlobalAppStatusService.WorkerStates))
         {
@@ -614,12 +708,12 @@ public sealed class HomePage : ContentPage
             return;
         }
 
-        ApplyFeedSnapshot(snapshot);
+        QueueUiRefresh(() => ApplyFeedSnapshot(snapshot));
     }
 
     private void PaintFromPeek(SourceId source)
     {
-        if (_feedStore?.Peek(source) is { } snapshot)
+        if (_feedStore?.Peek(source) is { Query: null } snapshot)
         {
             ApplyFeedSnapshot(snapshot);
         }
@@ -631,11 +725,19 @@ public sealed class HomePage : ContentPage
 
     private void ApplyFeedSnapshot(FeedSnapshot snapshot)
     {
+        // Home only ever renders the recent list — a snapshot answering an active FTS search
+        // belongs to ProjectsPage and must never paint (or be overwritten by) this preview.
+        if (snapshot.Query is not null)
+        {
+            return;
+        }
+
         if (!snapshot.IsProvisional.Value)
         {
             _trackedCount = snapshot.Counts.Tracked.Value;
             _unreadCount = snapshot.Counts.Unread.Value;
             _todayCount = snapshot.Counts.Today.Value;
+            _discovered24hCount = snapshot.Counts.DiscoveredLast24h.Value;
             _hasStoreCounts = true;
             _chrome?.SetUnreadProjects(_unreadCount);
             RefreshStats();
@@ -674,7 +776,8 @@ public sealed class HomePage : ContentPage
         RenderLatestEmpty();
     }
 
-    private bool IsPollingRunning => !_activePipeline.Poll.IsPaused.Value;
+    private bool IsPollingRunning =>
+        !_activePipeline.Poll.IsPaused.Value && _activePipeline.Poll.PlatformEnabled.Value;
 
     private void RefreshColors()
     {
@@ -686,6 +789,9 @@ public sealed class HomePage : ContentPage
     private void RefreshPower()
     {
         var running = IsPollingRunning;
+        var platformDisabled = !_activePipeline.Poll.PlatformEnabled.Value;
+        var scanning = _globalStatus.IsScanning.Value;
+        var lastScanFailed = _globalStatus.LastScanFailed.Value;
         _powerIcon.Icon = running ? FaGlyph.Pause : FaGlyph.Play;
         _powerLabel.Text = running ? "إيقاف" : "تشغيل";
         _powerButton.SetDynamicResource(VisualElement.BackgroundColorProperty, running ? "Positive" : "Danger");
@@ -693,17 +799,39 @@ public sealed class HomePage : ContentPage
             _powerButton,
             running ? "إيقاف خدمة الفحص" : "تشغيل خدمة الفحص");
 
-        _powerStatusText.Text = running ? "خدمة الفحص تعمل الآن" : "خدمة الفحص متوقفة";
-        _powerStatusDot.SetFillToken(running ? "Positive" : "Danger");
-        _powerStatusText.SetDynamicResource(Label.TextColorProperty, running ? "Positive" : "Danger");
+        _powerStatusText.Text = platformDisabled
+            ? "المنصة متوقفة — فعّلها من الإعدادات"
+            : running
+                ? (scanning ? "جارٍ الفحص الآن…" : "خدمة الفحص تعمل الآن")
+                : "خدمة الفحص متوقفة";
+        var statusToken = running && !platformDisabled ? "Positive" : "Danger";
+        _powerStatusDot.SetFillToken(statusToken);
+        _powerStatusText.SetDynamicResource(Label.TextColorProperty, statusToken);
 
-        var interval = Math.Max(1, _settings.GetGlobal(SettingsKeys.PollIntervalSeconds, 30));
+        var descriptor = _registry.TryGet(_globalStatus.ActiveSource, out var activeDescriptor).Value
+            ? activeDescriptor
+            : null;
+        var storedInterval = Math.Max(1, _settings.GetGlobal(
+            SettingsKeys.PollIntervalSeconds,
+            SourceCadence.DefaultPollIntervalSeconds.Primitive.Value));
+        var interval = descriptor is not null
+            ? descriptor.ClampPollInterval(
+                PollIntervalSeconds.From(PlainInt.From(storedInterval))).Primitive.Value
+            : storedInterval;
         var lastScan = _globalStatus.LastScanCompletedAt is { } at
             ? ArabicRelativeTime.Since(at).Value
             : "—";
-        _cadenceLabel.Text = running
+        var cadenceText = running
             ? $"يتم الفحص كل {interval} ثانية · آخر فحص {lastScan}"
-            : "اضغط على الزر لإعادة التشغيل";
+            : platformDisabled
+                ? "المنصة متوقفة — فعّلها من المزيد ثم أعد التشغيل"
+                : "اضغط على الزر لإعادة التشغيل";
+        if (lastScanFailed && _globalStatus.LastScanErrorMessage is { } scanError)
+        {
+            cadenceText += $" · {scanError.Value}";
+        }
+
+        _cadenceLabel.Text = cadenceText;
     }
 
     private void RefreshPipelineStrip()
@@ -771,10 +899,9 @@ public sealed class HomePage : ContentPage
         _todayValue.Text = today.ToString(CultureInfo.InvariantCulture);
         _unreadValue.Text = _unreadCount.ToString(CultureInfo.InvariantCulture);
         _trackedValue.Text = _trackedCount.ToString(CultureInfo.InvariantCulture);
-
-        var intervalSeconds = Math.Max(1, _settings.GetGlobal(SettingsKeys.PollIntervalSeconds, 30));
-        var perHour = (int)Math.Round(_globalStatus.LastScanNewCount.Value * 3600.0 / intervalSeconds);
-        _rateValue.Text = $"{perHour}/ساعة";
+        _rateValue.Text = _hasStoreCounts
+            ? $"{(_discovered24hCount / 24.0).ToString("0.#", CultureInfo.InvariantCulture)}/ساعة"
+            : "—";
 
         _latestSourceLabel.Text = ResolveSourceDisplayName(source);
     }
@@ -791,9 +918,10 @@ public sealed class HomePage : ContentPage
 
     private void TogglePolling()
     {
-        var nextPaused = IsPollingRunning;
-        _activePipeline.Poll.SetPaused(PlainBool.From(nextPaused));
-        DeferredPreferences.SetGlobal(_settings, SettingsKeys.IsPollingActive, !nextPaused);
+        var nextActive = !IsPollingRunning;
+        // Single choke point: pauses/resumes EVERY pipeline, persists both flags, syncs the
+        // OS background track, and updates the chrome indicator without a settings-read race.
+        _pollingController?.SetPollingActive(PlainBool.From(nextActive));
         _chrome?.RefreshPolling();
         _haptics?.ImpactMedium();
 
@@ -802,7 +930,7 @@ public sealed class HomePage : ContentPage
         RefreshStats();
         UpdatePulseTimerState();
 
-        var message = nextPaused ? "تم إيقاف خدمة الفحص مؤقتاً" : "تم تشغيل خدمة الفحص";
+        var message = nextActive ? "تم تشغيل خدمة الفحص" : "تم إيقاف خدمة الفحص مؤقتاً";
         _ = ShowToastAsync(message);
     }
 
@@ -845,7 +973,7 @@ public sealed class HomePage : ContentPage
                     return;
                 }
 
-                if (_feedStore.Peek(source) is { } snap)
+                if (_feedStore.Peek(source) is { Query: null } snap)
                 {
                     ApplyFeedSnapshot(snap);
                     if (fromPullToRefresh && snap.Error is not null && _hasConfirmedProjects)
@@ -1006,13 +1134,19 @@ public sealed class HomePage : ContentPage
 
     private PressableRow BuildProjectCard(ProjectSummary p)
     {
+        var cardDescriptor = _registry.TryGet(p.Source, out var descriptor).Value ? descriptor : null;
         var isUnread = p.IsUnread.Value;
         var title = p.Title.ToString();
         var client = string.IsNullOrWhiteSpace(p.ClientName.Value) ? "عميل" : p.ClientName.Value;
         var time = p.PublishTimeText.Value is { Length: > 0 } t
             ? t.Trim()
             : ArabicRelativeTime.Since(p.DiscoveredAt).Value;
-        var budget = p.Budget is { } b ? b.AsPlain().Value : string.Empty;
+        var budget = p.Budget is { } rawBudget && cardDescriptor is not null
+            ? BudgetFormatter.Format(
+                rawBudget.AsPlain(),
+                PlainString.From(cardDescriptor.CurrencySuffix.Value),
+                cardDescriptor.CurrencyPlacement).Value
+            : string.Empty;
 
         var titleLabel = new Label
         {
@@ -1037,27 +1171,27 @@ public sealed class HomePage : ContentPage
         };
         Grid.SetColumn(titleLabel, 0);
 
-        if (p.EnrichmentStatus == EnrichmentStatus.Failed)
+        if (p.EnrichmentStatus is EnrichmentStatus.Failed or EnrichmentStatus.Pending)
         {
-            var failLabel = new Label
+            var badgeLabel = new Label
             {
-                Text = "فشل الجلب",
+                Text = EnrichmentBadgeStyle.GetText(p.EnrichmentStatus).Value,
                 FontFamily = "TajawalBold",
                 FontSize = 10.5,
+                TextColor = EnrichmentBadgeStyle.GetForegroundColor(p.EnrichmentStatus),
             };
-            failLabel.SetDynamicResource(Label.TextColorProperty, "Danger");
 
-            var failChip = new Border
+            var badgeChip = new Border
             {
                 Padding = new Thickness(7, 2),
                 StrokeThickness = 0,
                 StrokeShape = new RoundRectangle { CornerRadius = 999 },
                 VerticalOptions = LayoutOptions.Start,
-                Content = failLabel,
+                Content = badgeLabel,
+                BackgroundColor = EnrichmentBadgeStyle.GetBackgroundColor(p.EnrichmentStatus),
             };
-            failChip.SetDynamicResource(VisualElement.BackgroundColorProperty, "DangerSoft");
-            Grid.SetColumn(failChip, 1);
-            headerRow.Children.Add(failChip);
+            Grid.SetColumn(badgeChip, 1);
+            headerRow.Children.Add(badgeChip);
         }
         else if (isUnread)
         {
@@ -1132,7 +1266,10 @@ public sealed class HomePage : ContentPage
                 Text = budget,
                 FontFamily = "TajawalBold",
                 FontSize = 11.5,
-                FlowDirection = FlowDirection.LeftToRight,
+                FlowDirection = cardDescriptor is not null
+                    && DetailSchemaRenderer.MoneyNeedsLtr(cardDescriptor.CurrencySuffix).Value
+                        ? FlowDirection.LeftToRight
+                        : FlowDirection.RightToLeft,
             };
             budgetLabel.SetDynamicResource(Label.TextColorProperty, "Positive");
 
@@ -1196,6 +1333,13 @@ public sealed class HomePage : ContentPage
         _haptics?.ImpactMedium();
         try
         {
+            // Nudge the poller immediately instead of waiting a full cadence, then repaint
+            // from the freshest snapshot the store already holds.
+            if (IsPollingRunning && !_activePipeline.Poll.IsPaused.Value)
+            {
+                _activePipeline.Poll.RequestCheckNow();
+            }
+
             await LoadLatestProjectsAsync(refreshRemote: true, fromPullToRefresh: true);
             RefreshPower();
             RefreshPipelineStrip();
@@ -1256,6 +1400,18 @@ public sealed class HomePage : ContentPage
         try
         {
             _haptics?.ImpactLight();
+            var identity = new SourceProjectId(project.Source, project.ProjectId);
+            _feedStore?.ApplyOptimisticRead(identity.Source, identity.ProjectId);
+            var readResult = await _projects.MarkAsReadAsync(identity, CancellationToken.None)
+                .ConfigureAwait(false);
+            if (!readResult.IsOk.Value)
+            {
+                InteractionLogger.Mark(
+                    PlainString.From("HomePage.MarkAsRead"),
+                    PlainString.From("FAULT"),
+                    new { code = readResult.Error.Code, message = readResult.Error.ExternalMessage.Value });
+            }
+
             await AppRoutes.NavigateAsync(ProjectDetailsPage.RouteFor(project.Source, project.ProjectId));
         }
         catch (Exception ex)

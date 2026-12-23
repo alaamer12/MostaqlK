@@ -145,7 +145,7 @@ public partial class MainWindowWindowsLayout : ContentView
         _notificationCenterViewModel.SetInboxOpen(PlainBool.From(visible));
         if (visible)
         {
-            _notificationCenterViewModel.MarkAllAsSeen();
+            _ = _notificationCenterViewModel.MarkAllAsSeenAsync();
         }
     }
 

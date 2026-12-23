@@ -15,6 +15,7 @@ public static class ProfileErrors
     public const string AvatarSourceMissingCode = "PROF-001";
     public const string AvatarCopyFailedCode = "PROF-002";
     public const string AvatarDeleteFailedCode = "PROF-003";
+    public const string ProfileCrawlFailedCode = "PROF-004";
 
     private static NonEmptyString Text(string value) => NonEmptyString.From(PlainString.From(value));
 
@@ -33,6 +34,14 @@ public static class ProfileErrors
         ExternalMessage: Text("تعذّر حفظ الصورة."),
         FixMessage: Text("الصورة الحالية لم تتغيّر؛ أعد المحاولة أو اختر ملفًا أصغر."),
         Cause: null);
+
+    /// <summary>The on-demand own-profile crawl threw before it could record a snapshot row.</summary>
+    public static DomainError ProfileCrawlFailed(SourceId source, Exception cause) => new(
+        Code: Text(ProfileCrawlFailedCode),
+        InternalMessage: Text($"Own-profile crawl failed for source '{source}': {cause.Message}"),
+        ExternalMessage: Text("تعذّرت مزامنة الملف من المنصة."),
+        FixMessage: Text("أعد المحاولة بعد قليل؛ تبقى آخر قراءة ناجحة معروضة."),
+        Cause: cause);
 
     /// <summary>Removing the slot failed, so the picture will still show even though the user asked for none.</summary>
     public static DomainError AvatarDeleteFailed(SourceId source, PlainString reason) => new(

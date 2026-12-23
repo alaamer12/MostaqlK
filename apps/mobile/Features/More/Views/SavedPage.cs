@@ -4,12 +4,15 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Maui.Controls;
 using Microsoft.Maui.Controls.Shapes;
 using MostaqlK.Core.Formatting;
+using MostaqlK.Core.Navigation;
 using MostaqlK.Core.Sources;
 using MostaqlK.Features.More.Views;
 using MostaqlK.Features.Sources;
 using MostaqlK.Infrastructure.Database;
 using MostaqlK.Models;
+using MostaqlK.Services;
 using MostaqlK.Services.Diagnostics;
+using MostaqlK.Services.Pipeline;
 using MostaqlK.Types.Brands;
 using MostaqlK.Types.Primitives;
 using MostaqlK.UI.Chrome;
@@ -27,18 +30,15 @@ using Shell = Microsoft.Maui.Controls.Shell;
 namespace MostaqlK.Features.More.Views;
 
 /// <summary>
-/// Bookmarked projects screen resolving <see cref="SavedStore"/> keys through
-/// <see cref="IProjectRepository"/> and <see cref="SourceRegistry"/>. Renders a virtualized
+/// Bookmarked projects screen resolving <see cref="SavedProjectsStore"/> /
+/// <see cref="ISavedProjectRepository"/> summaries. Renders a virtualized
 /// <see cref="CollectionView"/> with trailing <see cref="SwipeView"/> removal and
 /// <see cref="IToastService"/> Undo support.
 /// </summary>
 public sealed class SavedPage : ContentPage
 {
     private sealed record SavedProjectRow(
-        SourceId Source,
-        SiteProjectId ProjectId,
-        string SourceKey,
-        string ProjectIdKey,
+        SourceProjectId Id,
         string SourceName,
         string TileGlyph,
         ImageSource? TileIcon,
@@ -47,30 +47,39 @@ public sealed class SavedPage : ContentPage
         string Title,
         string Budget,
         string Client,
-        string Time,
-        int Score,
-        bool IsClosed);
+        string Time);
 
     private readonly ObservableCollection<SavedProjectRow> _items = [];
-    private readonly IProjectRepository _projects;
+    private readonly ISavedProjectRepository _savedProjects;
+    private readonly IProjectRepository _projectRepository;
+    private readonly SavedProjectsStore _saved;
     private readonly SourceRegistry _registry;
+    private readonly PipelineStoreBridge? _bridge;
     private readonly IToastService? _toast;
     private readonly IHapticService? _haptics;
 
     private readonly Label _countLabel;
     private readonly CollectionView _collectionView;
+    private readonly RefreshView _refreshView;
+    private readonly HorizontalStackLayout _chipsRow;
+    private readonly View _clearAllButton;
     private readonly View _skeletonView;
     private readonly View _errorView;
 
     private bool _hasLoadedOnce;
     private bool _suppressStoreChanged;
     private bool _isNavigating;
+    private int _enrichedReloadQueued;
+    private SourceId? _activeFilter;
 
     public SavedPage()
     {
         var services = IPlatformApplication.Current!.Services;
-        _projects = services.GetRequiredService<IProjectRepository>();
+        _savedProjects = services.GetRequiredService<ISavedProjectRepository>();
+        _projectRepository = services.GetRequiredService<IProjectRepository>();
+        _saved = services.GetRequiredService<SavedProjectsStore>();
         _registry = services.GetRequiredService<SourceRegistry>();
+        _bridge = services.GetService<PipelineStoreBridge>();
         _toast = services.GetService<IToastService>();
         _haptics = services.GetService<IHapticService>();
 
@@ -81,7 +90,7 @@ public sealed class SavedPage : ContentPage
 
         _countLabel = new Label
         {
-            Text = SavedStore.Count().ToString(CultureInfo.InvariantCulture),
+            Text = "0",
             FontFamily = "TajawalExtraBold",
             FontSize = 11,
             HorizontalTextAlignment = TextAlignment.Center,
@@ -100,10 +109,38 @@ public sealed class SavedPage : ContentPage
         countBadge.SetDynamicResource(BackgroundColorProperty, "SurfaceElevated");
         countBadge.SetDynamicResource(Border.StrokeProperty, "HairlineBrush");
 
+        var clearAllLabel = new Label
+        {
+            Text = "مسح الكل",
+            FontFamily = "TajawalBold",
+            FontSize = 11.5,
+            VerticalOptions = LayoutOptions.Center,
+        };
+        clearAllLabel.SetDynamicResource(Label.TextColorProperty, "Danger");
+
+        _clearAllButton = new Border
+        {
+            StrokeThickness = 0,
+            StrokeShape = new RoundRectangle { CornerRadius = 999 },
+            Padding = new Thickness(10, 4),
+            Content = clearAllLabel,
+            IsVisible = false,
+        };
+        _clearAllButton.SetDynamicResource(BackgroundColorProperty, "SurfaceElevated");
+        _clearAllButton.Behaviors.Add(new PressableEffect());
+        SemanticProperties.SetDescription(_clearAllButton, "مسح جميع المحفوظات");
+        var clearAllTap = new TapGestureRecognizer();
+        clearAllTap.Tapped += async (_, _) => await ClearAllAsync();
+        _clearAllButton.GestureRecognizers.Add(clearAllTap);
+
         var bar = new MobileBackBar
         {
             Title = "المحفوظات",
-            Trailing = countBadge,
+            Trailing = new HorizontalStackLayout
+            {
+                Spacing = 8,
+                Children = { _clearAllButton, countBadge },
+            },
         };
 
         var emptyView = ScreenStates.Empty(
@@ -122,22 +159,52 @@ public sealed class SavedPage : ContentPage
             () => _ = LoadAsync());
         _errorView.IsVisible = false;
 
+        _chipsRow = new HorizontalStackLayout
+        {
+            Spacing = 8,
+            Padding = new Thickness(0, 0, 0, 10),
+            IsVisible = false,
+        };
+
         _collectionView = new CollectionView
         {
             ItemsSource = _items,
             SelectionMode = SelectionMode.None,
             ItemSizingStrategy = ItemSizingStrategy.MeasureAllItems,
             ItemsLayout = new LinearItemsLayout(ItemsLayoutOrientation.Vertical) { ItemSpacing = 8 },
-            Header = new BoxView { HeightRequest = 12, Color = Colors.Transparent },
+            Header = new VerticalStackLayout
+            {
+                Spacing = 0,
+                Children =
+                {
+                    new BoxView { HeightRequest = 12, Color = Colors.Transparent },
+                    _chipsRow,
+                    new BoxView { HeightRequest = 8, Color = Colors.Transparent },
+                },
+            },
             Footer = new BoxView { HeightRequest = 20, Color = Colors.Transparent },
             Margin = new Thickness(14, 0),
             EmptyView = emptyView,
             ItemTemplate = new DataTemplate(BuildSwipeRow),
         };
 
+        _refreshView = new RefreshView { Content = _collectionView };
+        _refreshView.SetDynamicResource(RefreshView.RefreshColorProperty, "Brand");
+        _refreshView.Refreshing += async (_, _) =>
+        {
+            try
+            {
+                await LoadAsync();
+            }
+            finally
+            {
+                _refreshView.IsRefreshing = false;
+            }
+        };
+
         var body = new Grid
         {
-            Children = { _collectionView, _skeletonView, _errorView },
+            Children = { _refreshView, _skeletonView, _errorView },
         };
 
         var root = new Grid
@@ -157,22 +224,51 @@ public sealed class SavedPage : ContentPage
     protected override void OnAppearing()
     {
         base.OnAppearing();
-        SavedStore.Changed -= OnSavedStoreChanged;
-        SavedStore.Changed += OnSavedStoreChanged;
+        _saved.Changed -= OnSavedStoreChanged;
+        _saved.Changed += OnSavedStoreChanged;
         BrandPalette.PaletteChanged -= OnPaletteOrThemeChanged;
         BrandPalette.PaletteChanged += OnPaletteOrThemeChanged;
         ThemeTokens.TokensChanged -= OnPaletteOrThemeChanged;
         ThemeTokens.TokensChanged += OnPaletteOrThemeChanged;
+        if (_bridge is not null)
+        {
+            _bridge.ProjectEnriched += OnProjectEnriched;
+        }
 
         _ = LoadAsync();
     }
 
     protected override void OnDisappearing()
     {
-        SavedStore.Changed -= OnSavedStoreChanged;
+        _saved.Changed -= OnSavedStoreChanged;
         BrandPalette.PaletteChanged -= OnPaletteOrThemeChanged;
         ThemeTokens.TokensChanged -= OnPaletteOrThemeChanged;
+        if (_bridge is not null)
+        {
+            _bridge.ProjectEnriched -= OnProjectEnriched;
+        }
+
         base.OnDisappearing();
+    }
+
+    /// <summary>
+    /// Live enrichment for bookmarked rows (reactive plan R4.1): when a worker finishes a project
+    /// that is saved — even one outside the top-100 feed slice — the row reloads its budget,
+    /// description, and enrichment badge without leaving this page. Bursts coalesce to one reload.
+    /// </summary>
+    private void OnProjectEnriched(SourceProjectId enrichedId)
+    {
+        if (!_saved.IsSaved(enrichedId).Value
+            || Interlocked.Exchange(ref _enrichedReloadQueued, 1) != 0)
+        {
+            return;
+        }
+
+        MainThread.BeginInvokeOnMainThread(() =>
+        {
+            _enrichedReloadQueued = 0;
+            _ = LoadAsync();
+        });
     }
 
     private void OnSavedStoreChanged()
@@ -200,50 +296,43 @@ public sealed class SavedPage : ContentPage
 
         try
         {
-            var keys = SavedStore.Ids();
-            var rows = new List<SavedProjectRow>(keys.Count);
-            var cacheBySource = new Dictionary<SourceId, IReadOnlyList<ProjectSummary>>();
-
-            foreach (var key in keys)
+            await _saved.EnsureHydratedAsync().ConfigureAwait(false);
+            var result = await _savedProjects.GetSavedSummariesAsync(source: null).ConfigureAwait(false);
+            if (!result.IsOk.Value)
             {
-                var sep = key.IndexOf(':', StringComparison.Ordinal);
-                if (sep <= 0)
-                {
-                    continue;
-                }
-
-                var sourceText = key[..sep];
-                var idText = key[(sep + 1)..];
-                if (!SourceId.TryFrom(PlainString.From(sourceText), out var source)
-                    || !long.TryParse(idText, NumberStyles.Integer, CultureInfo.InvariantCulture, out var rawId)
-                    || !SiteProjectId.TryFrom(PlainLong.From(rawId), out var projectId))
-                {
-                    continue;
-                }
-
-                if (!cacheBySource.TryGetValue(source, out var sourceProjects))
-                {
-                    var result = await _projects.GetRecentAsync(source, PositiveInt.From(PlainInt.From(100)));
-                    sourceProjects = result.IsOk.Value ? result.Value : [];
-                    cacheBySource[source] = sourceProjects;
-                }
-
-                var match = sourceProjects.FirstOrDefault(p => p.ProjectId == projectId);
-                if (match is null)
-                {
-                    continue;
-                }
-
-                rows.Add(BuildRowModel(match, sourceText, idText));
+                InteractionLogger.Failure(PlainString.From("SavedPage.Load.Query"), result.Error);
+                _errorView.IsVisible = true;
+                _collectionView.IsVisible = false;
+                return;
             }
+
+            var allRows = new List<SavedProjectRow>(result.Value.Count);
+            var sources = new HashSet<SourceId>();
+            foreach (var project in result.Value)
+            {
+                var row = BuildRowModel(project);
+                allRows.Add(row);
+                sources.Add(row.Id.Source);
+            }
+
+            if (_activeFilter is { } active && !sources.Contains(active))
+            {
+                _activeFilter = null;
+            }
+
+            RebuildFilterChips(sources);
 
             _items.Clear();
-            foreach (var row in rows)
+            foreach (var row in allRows)
             {
-                _items.Add(row);
+                if (_activeFilter is null || row.Id.Source == _activeFilter)
+                {
+                    _items.Add(row);
+                }
             }
 
-            _countLabel.Text = _items.Count.ToString(CultureInfo.InvariantCulture);
+            _countLabel.Text = allRows.Count.ToString(CultureInfo.InvariantCulture);
+            _clearAllButton.IsVisible = allRows.Count > 0;
             _hasLoadedOnce = true;
             _errorView.IsVisible = false;
             _collectionView.IsVisible = true;
@@ -260,10 +349,99 @@ public sealed class SavedPage : ContentPage
         }
     }
 
-    private SavedProjectRow BuildRowModel(ProjectSummary project, string sourceKey, string projectIdKey)
+    private void RebuildFilterChips(IReadOnlyCollection<SourceId> sources)
+    {
+        _chipsRow.Children.Clear();
+        _chipsRow.IsVisible = sources.Count >= 2;
+        if (!_chipsRow.IsVisible)
+        {
+            _activeFilter = null;
+            return;
+        }
+
+        _chipsRow.Children.Add(BuildFilterChip(null, "الكل", _activeFilter is null));
+        foreach (var source in sources.OrderBy(s => s.ToString(), StringComparer.Ordinal))
+        {
+            var label = _registry.TryGet(source, out var descriptor).Value
+                ? descriptor.DisplayNameAr.Value
+                : source.ToString();
+            _chipsRow.Children.Add(BuildFilterChip(source, label, _activeFilter == source));
+        }
+    }
+
+    private View BuildFilterChip(SourceId? source, string label, bool isSelected)
+    {
+        var chipLabel = new Label
+        {
+            Text = label,
+            FontFamily = "TajawalBold",
+            FontSize = 11.5,
+            VerticalOptions = LayoutOptions.Center,
+        };
+        chipLabel.SetDynamicResource(Label.TextColorProperty, isSelected ? "BrandInk" : "TextMuted");
+
+        var chip = new Border
+        {
+            StrokeThickness = isSelected ? 0 : 1,
+            StrokeShape = new RoundRectangle { CornerRadius = 999 },
+            Padding = new Thickness(12, 5),
+            Content = chipLabel,
+        };
+        chip.SetDynamicResource(BackgroundColorProperty, isSelected ? "BrandSoft" : "SurfaceElevated");
+        if (!isSelected)
+        {
+            chip.SetDynamicResource(Border.StrokeProperty, "HairlineBrush");
+        }
+
+        chip.Behaviors.Add(new PressableEffect());
+        var tap = new TapGestureRecognizer();
+        tap.Tapped += (_, _) =>
+        {
+            _activeFilter = source;
+            _haptics?.Selection();
+            _ = LoadAsync();
+        };
+        chip.GestureRecognizers.Add(tap);
+        return chip;
+    }
+
+    [MostaqlK.Core.ErrorOutcome(MostaqlK.Core.ErrorOutcome.Handled, Label = "SavedPage_ClearAllAsync")]
+    private async Task ClearAllAsync()
+    {
+        var confirmed = await DisplayAlertAsync(
+            "مسح المحفوظات",
+            "سيتم حذف جميع المشاريع المحفوظة نهائيًا. هل أنت متأكد؟",
+            "مسح",
+            "إلغاء");
+        if (!confirmed)
+        {
+            return;
+        }
+
+        try
+        {
+            _suppressStoreChanged = true;
+            try
+            {
+                _ = await _saved.ClearAllAsync(_activeFilter).ConfigureAwait(false);
+            }
+            finally
+            {
+                _suppressStoreChanged = false;
+            }
+
+            await LoadAsync();
+        }
+        catch (Exception ex)
+        {
+            InteractionLogger.Fault(PlainString.From("SavedPage.ClearAll"), ex);
+        }
+    }
+
+    private SavedProjectRow BuildRowModel(ProjectSummary project)
     {
         var hasDescriptor = _registry.TryGet(project.Source, out var descriptor).Value;
-        var sourceName = hasDescriptor ? descriptor.DisplayNameAr.Value : sourceKey;
+        var sourceName = hasDescriptor ? descriptor.DisplayNameAr.Value : project.Source.ToString();
         var glyph = hasDescriptor ? descriptor.RailGlyph.Value : "؟";
         var tileIcon = hasDescriptor ? SourceGlyphImage.TryLoad(descriptor) : null;
         var tileBg = hasDescriptor ? SourceChromeKit.ResolveOwnBrandFill(descriptor) : BrandPalette.Brand;
@@ -276,18 +454,13 @@ public sealed class SavedPage : ContentPage
                 hasDescriptor ? descriptor.CurrencyPlacement : CurrencyPlacement.Suffix).Value
             : string.Empty;
 
-        var score = 30 + (int)(project.ProjectId.Primitive.Value % 65);
-        var state = project.ProjectStatus is { } ps ? ps.AsPlain().Value : null;
         var client = string.IsNullOrWhiteSpace(project.ClientName.Value) ? "عميل" : project.ClientName.Value;
         var time = project.PublishTimeText.Value is { Length: > 0 } t
             ? t.Trim()
             : ArabicRelativeTime.Since(project.DiscoveredAt).Value;
 
         return new SavedProjectRow(
-            project.Source,
-            project.ProjectId,
-            sourceKey,
-            projectIdKey,
+            new SourceProjectId(project.Source, project.ProjectId),
             sourceName,
             glyph,
             tileIcon,
@@ -296,9 +469,7 @@ public sealed class SavedPage : ContentPage
             project.Title.ToString(),
             budget,
             client,
-            time,
-            score,
-            IsClosed: state is "awarded" or "closed");
+            time);
     }
 
     private View BuildSwipeRow()
@@ -323,34 +494,10 @@ public sealed class SavedPage : ContentPage
         };
         titleLabel.SetDynamicResource(Label.TextColorProperty, "TextPrimary");
 
-        var scoreLabel = new Label
-        {
-            FontFamily = "TajawalExtraBold",
-            FontSize = 11.5,
-            HorizontalOptions = LayoutOptions.Center,
-            VerticalOptions = LayoutOptions.Center,
-        };
-        var scorePill = new Border
-        {
-            StrokeThickness = 1,
-            StrokeShape = new RoundRectangle { CornerRadius = 6 },
-            Padding = new Thickness(7, 2),
-            MinimumWidthRequest = 30,
-            VerticalOptions = LayoutOptions.Center,
-            Content = scoreLabel,
-        };
-
         var head = new Grid
         {
-            ColumnDefinitions =
-            {
-                new ColumnDefinition(GridLength.Star),
-                new ColumnDefinition(GridLength.Auto),
-            },
-            ColumnSpacing = 8,
-            Children = { titleLabel, scorePill },
+            Children = { titleLabel },
         };
-        Grid.SetColumn(scorePill, 1);
 
         var budgetLabel = new Label
         {
@@ -432,7 +579,7 @@ public sealed class SavedPage : ContentPage
 
         var swipeView = new SwipeView
         {
-            LeftItems = new SwipeItems([removeSwipeItem]) { Mode = SwipeMode.Reveal },
+            RightItems = new SwipeItems([removeSwipeItem]) { Mode = SwipeMode.Reveal },
             Content = card,
         };
 
@@ -477,27 +624,6 @@ public sealed class SavedPage : ContentPage
             budgetLabel.Text = row.Budget;
             metaLabel.Text = $"{row.Client} · {row.SourceName} · {row.Time}";
 
-            scoreLabel.Text = row.Score.ToString(CultureInfo.InvariantCulture);
-            scorePill.Opacity = row.IsClosed ? 0.45 : 1.0;
-            if (row.Score >= 75)
-            {
-                scorePill.SetDynamicResource(BackgroundColorProperty, "Brand");
-                scorePill.SetDynamicResource(Border.StrokeProperty, "BrandBrush");
-                scoreLabel.SetDynamicResource(Label.TextColorProperty, "OnBrand");
-            }
-            else if (row.Score >= 45)
-            {
-                scorePill.SetDynamicResource(BackgroundColorProperty, "BrandSoft");
-                scorePill.SetDynamicResource(Border.StrokeProperty, "BrandBrush");
-                scoreLabel.SetDynamicResource(Label.TextColorProperty, "BrandInk");
-            }
-            else
-            {
-                scorePill.SetDynamicResource(BackgroundColorProperty, "SurfaceElevated");
-                scorePill.SetDynamicResource(Border.StrokeProperty, "HairlineBrush");
-                scoreLabel.SetDynamicResource(Label.TextColorProperty, "TextSecondaryStrong");
-            }
-
             SemanticProperties.SetDescription(card, row.Title);
         };
 
@@ -512,7 +638,7 @@ public sealed class SavedPage : ContentPage
             _suppressStoreChanged = true;
             try
             {
-                SavedStore.Remove(row.SourceKey, row.ProjectIdKey);
+                _ = await _saved.SetSavedAsync(row.Id, PlainBool.False).ConfigureAwait(false);
             }
             finally
             {
@@ -533,7 +659,7 @@ public sealed class SavedPage : ContentPage
                         _suppressStoreChanged = true;
                         try
                         {
-                            SavedStore.Add(row.SourceKey, row.ProjectIdKey);
+                            _ = await _saved.SetSavedAsync(row.Id, PlainBool.True).ConfigureAwait(false);
                         }
                         finally
                         {
@@ -553,7 +679,7 @@ public sealed class SavedPage : ContentPage
     [MostaqlK.Core.ErrorOutcome(MostaqlK.Core.ErrorOutcome.Handled, Label = "SavedPage_OpenProjectAsync")]
     private async Task OpenProjectAsync(SavedProjectRow row)
     {
-        if (_isNavigating || Shell.Current is not { } shell)
+        if (_isNavigating)
         {
             return;
         }
@@ -562,8 +688,9 @@ public sealed class SavedPage : ContentPage
         try
         {
             _haptics?.Selection();
-            var route = $"ProjectDetailsPage?sourceId={Uri.EscapeDataString(row.Source.ToString())}&projectId={row.ProjectId.Primitive.Value.ToString(CultureInfo.InvariantCulture)}";
-            await shell.GoToAsync(route);
+            var identity = row.Id;
+            _ = _projectRepository.MarkAsReadAsync(identity, CancellationToken.None);
+            await AppRoutes.NavigateAsync(AppRoutes.ProjectDetails(identity.Source, identity.ProjectId));
         }
         catch (Exception ex)
         {

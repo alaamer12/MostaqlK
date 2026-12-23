@@ -138,7 +138,19 @@ public sealed class MobileBottomNav : ContentView
             or nameof(MobileChromeViewModel.UnreadProjectsCount)
             or nameof(MobileChromeViewModel.PollingActive))
         {
-            RefreshBadges();
+            RunOnUi(RefreshBadges);
+        }
+    }
+
+    private static void RunOnUi(Action action)
+    {
+        if (MainThread.IsMainThread)
+        {
+            action();
+        }
+        else
+        {
+            MainThread.BeginInvokeOnMainThread(action);
         }
     }
 
@@ -275,12 +287,15 @@ public sealed class MobileBottomNav : ContentView
 
     private void RefreshAppearance()
     {
-        foreach (var tab in _tabs)
+        RunOnUi(() =>
         {
-            tab.Indicator.SetDynamicResource(VisualElement.BackgroundColorProperty, "Brand");
-        }
+            foreach (var tab in _tabs)
+            {
+                tab.Indicator.SetDynamicResource(VisualElement.BackgroundColorProperty, "Brand");
+            }
 
-        UpdateActive();
+            UpdateActive();
+        });
     }
 
     private void UpdateActive()

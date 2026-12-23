@@ -47,8 +47,9 @@ public sealed class MostaqlSettingsContribution : ISourceSettingsContribution
             DefaultLiteral = PlainString.From("true"),
             AutomationId = PlainString.From("Settings_MostaqlWafToggle"),
             AutomationIdMobile = NonEmptyString.From(PlainString.From("Settings_Mobile_MostaqlWafToggle")),
-            // iOS ships `UnavailableTokenMint`, so the switch can never mint a token there; the
-            // catalog hides the row instead of offering a dead control.
+            // Both mobile platforms ship a real mint (AndroidWebViewTokenMint /
+            // IosWebViewTokenMint); the catalog still hides the row wherever no mint is wired
+            // (e.g. a desktop host without WebView2) instead of offering a dead control.
             VisibilityFlag = PlainString.From("HasTokenMint"),
         },
     ];

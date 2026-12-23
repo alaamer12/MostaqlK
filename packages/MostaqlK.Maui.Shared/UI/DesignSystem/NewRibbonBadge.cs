@@ -120,30 +120,51 @@ public partial class NewRibbonBadge : Grid
 
     private void OnRequestedThemeChanged(object? sender, AppThemeChangedEventArgs e) => UpdateThemeColors();
 
+    [MostaqlK.Core.ErrorOutcome(MostaqlK.Core.ErrorOutcome.Handled, Label = "NewRibbonBadge.OnIsActiveChanged")]
     private static void OnIsActiveChanged(BindableObject bindable, object oldValue, object newValue)
     {
         var badge = (NewRibbonBadge)bindable;
-        if ((bool)newValue)
+        try
         {
-            badge._deactivationGeneration++;
-            badge.CancelAnimations();
-            badge.Opacity = 1;
-            badge.IsVisible = true;
+            if ((bool)newValue)
+            {
+                badge._deactivationGeneration++;
+                badge.CancelAnimations();
+                badge.Opacity = 1;
+                badge.IsVisible = true;
+            }
+            else
+            {
+                _ = badge.DeactivateWithFadeAsync();
+            }
         }
-        else
+        catch (ObjectDisposedException)
         {
-            _ = badge.DeactivateWithFadeAsync();
+            // The owning page's handler scope is already disposed (row recycled or page popped
+            // mid-repaint): the badge is decorative and InputTransparent, so the honest end state
+            // is simply "not visible" — never let a dead scope fault the feed's snapshot publish.
+            badge.IsVisible = false;
         }
     }
 
     /// <summary>Cross-fade the ribbon out when its row becomes read, then collapse it. A re-activation
     /// during the fade (container recycling onto another unread project) bumps the generation and wins.</summary>
+    [MostaqlK.Core.ErrorOutcome(MostaqlK.Core.ErrorOutcome.Handled, Label = "NewRibbonBadge.DeactivateWithFadeAsync")]
     private async Task DeactivateWithFadeAsync()
     {
         var generation = ++_deactivationGeneration;
         var duration = MotionPreferences.IsReducedMotionRequested ? 0u : DeactivateFadeMs;
 
-        await this.FadeToAsync(0, duration, Easing.CubicIn).ConfigureAwait(false);
+        try
+        {
+            await this.FadeToAsync(0, duration, Easing.CubicIn).ConfigureAwait(false);
+        }
+        catch (ObjectDisposedException)
+        {
+            // Same dead-scope race as OnIsActiveChanged: the fade resolves IAnimationManager from
+            // the element's MauiContext, which a popped page has already disposed.
+            return;
+        }
 
         if (generation != _deactivationGeneration || IsActive)
         {

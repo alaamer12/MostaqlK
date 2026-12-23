@@ -506,6 +506,12 @@ internal static class Program
                 ALTER TABLE projects DROP COLUMN renewal_period;
                 ALTER TABLE projects DROP COLUMN enrichment_error;
                 ALTER TABLE projects DROP COLUMN enrichment_error_at;
+                -- A real v5 database also predates v13: strip the profile identity columns and the
+                -- saved_projects table so replaying 0013 exercises the real ALTER/CREATE path.
+                ALTER TABLE user_profile DROP COLUMN display_name;
+                ALTER TABLE user_profile DROP COLUMN headline;
+                ALTER TABLE user_profile DROP COLUMN bio;
+                DROP TABLE IF EXISTS saved_projects;
                 INSERT INTO discovery_backlog (source_id, project_id, retry_count)
                 VALUES ('mostaql', 7001, 2);
                 PRAGMA user_version = 5;

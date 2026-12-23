@@ -99,7 +99,7 @@ public sealed class AndroidWebViewTokenMint : ITokenMint
         WebView? webView = null;
         try
         {
-            var context = Platform.AppContext
+            var context = Platform.CurrentActivity ?? Platform.AppContext
                 ?? throw new InvalidOperationException("no application context");
 
             // Never attached to a window: the engine runs the challenge off-screen, which is the
@@ -107,11 +107,19 @@ public sealed class AndroidWebViewTokenMint : ITokenMint
             webView = new WebView(context);
             var settings = webView.Settings;
             settings.JavaScriptEnabled = true;
-            settings.DomStorageEnabled = false;
+            // AWS WAF JS challenges persist state through localStorage/sessionStorage — with DOM
+            // storage off the challenge script cannot complete and the mint always times out.
+            settings.DomStorageEnabled = true;
             if (!string.IsNullOrWhiteSpace(userAgent))
             {
                 settings.UserAgentString = userAgent;
             }
+
+            // Same-host redirects (challenge → token endpoint → back) must stay inside this
+            // off-screen engine; without a client, some navigations escape to the system browser
+            // and the cookie never lands in our CookieManager read.
+            var allowedHost = new Uri(url).Host;
+            webView.SetWebViewClient(new MintWebViewClient(allowedHost));
 
             var manager = CookieManager.Instance;
             if (manager is null)
@@ -141,14 +149,21 @@ public sealed class AndroidWebViewTokenMint : ITokenMint
                 var value = FindCookie(PlainString.From(manager.GetCookie(origin)), NonEmptyString.From(PlainString.From(cookieName)));
                 if (value is { } cookie)
                 {
-                    // Without Flush the cookie can sit in the in-memory jar and never reach the
-                    // database the HttpClient-side cookie store would read.
+                    // The token was already copied into our own AuthToken — it must NOT be flushed
+                    // into Android's persistent WebView cookie database (a secret at rest). Expire
+                    // it in the shared jar first, then flush so the deletion — not the token —
+                    // is what reaches disk. Matches IosWebViewTokenMint's non-persistent store.
+                    ExpireCookie(manager, origin, cookieName);
                     manager.Flush();
                     MostaqlK.Services.Diagnostics.InteractionLogger.Mark(PlainString.From("Mostaql.WafMint"), PlainString.From("OK"), new { platform = "android", cookie = cookieName, length = cookie.Length });
                     return cookie.Value;
                 }
             }
 
+            // Best-effort hygiene on the timeout path too: a partially-set challenge cookie should
+            // not linger in the shared jar any more than a minted one should.
+            ExpireCookie(manager, origin, cookieName);
+            manager.Flush();
             MostaqlK.Services.Diagnostics.InteractionLogger.Mark(PlainString.From("Mostaql.WafMint"), PlainString.From("TIMEOUT"), new { platform = "android", budgetSeconds = MintBudgetSeconds });
             return null;
         }
@@ -178,6 +193,49 @@ public sealed class AndroidWebViewTokenMint : ITokenMint
         }
     }
 
+    /// <summary>Expires <paramref name="cookieName"/> for <paramref name="origin"/> in the shared
+    /// <see cref="CookieManager"/> jar so the minted secret never persists to the WebView database.</summary>
+    private static void ExpireCookie(CookieManager manager, string origin, string cookieName)
+    {
+        try
+        {
+            manager.SetCookie(origin, $"{cookieName}=; Expires=Thu, 01 Jan 1970 00:00:00 GMT");
+        }
+        catch (Exception ex)
+        {
+            MostaqlK.Services.Diagnostics.InteractionLogger.Fault(PlainString.From("Mostaql.WafMint.ExpireCookie"), ex, new { platform = "android" });
+        }
+    }
+
+    /// <summary>
+    /// Keeps challenge navigations inside the off-screen WebView: same-host (and host-less) loads
+    /// return <c>false</c> so the engine handles them; anything pointing off-site returns
+    /// <c>true</c>, which swallows the navigation instead of launching the system browser.
+    /// </summary>
+    private sealed class MintWebViewClient(string allowedHost) : WebViewClient
+    {
+        public override bool ShouldOverrideUrlLoading(WebView? view, IWebResourceRequest? request)
+        {
+            var host = request?.Url?.Host;
+            return !string.IsNullOrEmpty(host)
+                && !string.Equals(host, allowedHost, StringComparison.OrdinalIgnoreCase);
+        }
+
+        // Kept for pre-API-24 WebView providers whose client only exposes the string-url overload.
+        public override bool ShouldOverrideUrlLoading(WebView? view, string? url)
+        {
+            if (string.IsNullOrEmpty(url))
+            {
+                return false;
+            }
+
+            return Uri.TryCreate(url, UriKind.Absolute, out var uri)
+                && !string.IsNullOrEmpty(uri.Host)
+                && !string.Equals(uri.Host, allowedHost, StringComparison.OrdinalIgnoreCase);
+        }
+    }
+
+    [MostaqlK.Core.ErrorOutcome(MostaqlK.Core.ErrorOutcome.Handled, Label = "AndroidWebViewTokenMint.TeardownWebView")]
     private static void TeardownWebView(WebView view)
     {
         try

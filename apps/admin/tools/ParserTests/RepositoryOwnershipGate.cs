@@ -19,7 +19,7 @@ internal static partial class RepositoryOwnershipGate
     };
 
     [GeneratedRegex(
-        @"\b(?:INSERT\s+(?:OR\s+(?:IGNORE|REPLACE)\s+)?INTO|UPDATE|DELETE\s+FROM)\s+(projects|owners|performers|project_bidders|assets|project_skills|projects_fts|user_profile|user_profile_tags|profile_snapshots)\b",
+        @"\b(?:INSERT\s+(?:OR\s+(?:IGNORE|REPLACE)\s+)?INTO|UPDATE|DELETE\s+FROM)\s+(projects|owners|performers|project_bidders|assets|project_skills|projects_fts|user_profile|user_profile_tags|profile_snapshots|saved_projects)\b",
         RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex CoreTableMutationPattern();
 

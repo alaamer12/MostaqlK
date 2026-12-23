@@ -86,6 +86,31 @@ public sealed class ProfileSnapshotRepository : IProfileSnapshotRepository
         }
     }
 
+    [ErrorOutcome(ErrorOutcome.Handled, Label = "Query failure surfaced as Result.Err")]
+    public async Task<Result<ProfileSnapshot?>> GetLatestAsync(SourceId source, CancellationToken cancellationToken = default)
+    {
+        try
+        {
+            using var connection = _connectionFactory.CreateConnection();
+            const string sql = """
+                SELECT id, source_id, crawled_at, ok, fields_json, error_kind, http_status, body_bytes, pages_read
+                FROM profile_snapshots
+                WHERE source_id = @source
+                ORDER BY crawled_at DESC, id DESC
+                LIMIT 1;
+                """;
+
+            var row = await connection.QueryFirstOrDefaultAsync<SnapshotRow>(
+                new CommandDefinition(sql, new { source = source.ToString() }, cancellationToken: cancellationToken)).ConfigureAwait(false);
+
+            return Result<ProfileSnapshot?>.Ok(row?.ToSnapshot());
+        }
+        catch (SqliteException ex)
+        {
+            return Result<ProfileSnapshot?>.Err(DatabaseErrors.QueryFailed(PlainString.From(nameof(GetLatestAsync)), ex));
+        }
+    }
+
     [ErrorOutcome(ErrorOutcome.Handled, Label = "Query failure surfaced as Result<NonNegativeInt>.Err")]
     public async Task<Result<NonNegativeInt>> PruneToNewestAsync(SourceId source, PositiveInt keep, CancellationToken cancellationToken = default)
     {

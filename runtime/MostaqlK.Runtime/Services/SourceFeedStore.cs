@@ -39,9 +39,9 @@ public enum SnapshotFreshness
 }
 
 /// <summary>Whole-store totals carried alongside a snapshot so the footer never queries the DB either.</summary>
-public sealed record CountsSnapshot(NonNegativeInt Tracked, NonNegativeInt Unread, NonNegativeInt Today)
+public sealed record CountsSnapshot(NonNegativeInt Tracked, NonNegativeInt Unread, NonNegativeInt Today, NonNegativeInt DiscoveredLast24h)
 {
-    public static CountsSnapshot Zero { get; } = new(NonNegativeInt.Zero, NonNegativeInt.Zero, NonNegativeInt.Zero);
+    public static CountsSnapshot Zero { get; } = new(NonNegativeInt.Zero, NonNegativeInt.Zero, NonNegativeInt.Zero, NonNegativeInt.Zero);
 }
 
 /// <summary>
@@ -135,6 +135,9 @@ public interface ISourceFeedDataProvider
     public Task<Result<(NonNegativeInt Tracked, NonNegativeInt Unread)>> CountTrackedAsync(SourceId source, CancellationToken cancellationToken);
 
     public Task<Result<NonNegativeInt>> CountAddedTodayAsync(SourceId source, CancellationToken cancellationToken);
+
+    /// <summary>Projects discovered at or after <paramref name="sinceUtc"/> — backs the atomic 24h discovery-rate KPI.</summary>
+    public Task<Result<NonNegativeInt>> CountDiscoveredSinceAsync(SourceId source, UtcTimestamp sinceUtc, CancellationToken cancellationToken);
 }
 
 /// <summary>
@@ -167,6 +170,9 @@ public sealed class RepositorySourceFeedDataProvider : ISourceFeedDataProvider
 
     public Task<Result<NonNegativeInt>> CountAddedTodayAsync(SourceId source, CancellationToken cancellationToken) =>
         _projects.CountAddedTodayAsync(source, cancellationToken);
+
+    public Task<Result<NonNegativeInt>> CountDiscoveredSinceAsync(SourceId source, UtcTimestamp sinceUtc, CancellationToken cancellationToken) =>
+        _projects.CountDiscoveredSinceAsync(source, sinceUtc, cancellationToken);
 }
 
 /// <summary>
@@ -219,6 +225,7 @@ public sealed class SourceFeedStore
     private readonly Func<UtcTimestamp> _clock;
     private readonly TimeSpan _staleAfter;
     private readonly Action<PlainString, Exception?>? _faultSink;
+    private readonly INotificationDispatcher? _notifications;
 
     /// <summary>
     /// FEED BUG HUNT (2026-11-01, dev74): optional diagnostics sink for the <c>FeedDiag.*</c>
@@ -226,7 +233,17 @@ public sealed class SourceFeedStore
     /// the app wires it to <c>InteractionLogger.Mark</c>. Remove with the hunt.
     /// </summary>
     private readonly Action<PlainString, PlainString, object?>? _diag;
-    private readonly ConcurrentDictionary<SourceId, SourceState> _states = new();
+
+    /// <summary>
+    /// Per-source state is keyed by (source, slot): the <b>recent</b> slot (<c>IsSearch == false</c>)
+    /// always answers the home/badge/switcher reads, while the <b>search</b> slot
+    /// (<c>IsSearch == true</c>) holds the active FTS page. Splitting them means a ProjectsPage
+    /// search can never clobber — or be clobbered by — the background pipeline refresh that feeds
+    /// every other surface (reactive-UI plan Break #7).
+    /// </summary>
+    private readonly record struct FeedKey(SourceId Source, bool IsSearch);
+
+    private readonly ConcurrentDictionary<FeedKey, SourceState> _states = new();
     private readonly Lock _prefetchGate = new();
     private CancellationTokenSource? _prefetchCts;
 
@@ -243,7 +260,8 @@ public sealed class SourceFeedStore
         Func<UtcTimestamp>? clock = null,
         TimeSpan? staleAfter = null,
         Action<PlainString, Exception?>? faultSink = null,
-        Action<PlainString, PlainString, object?>? diag = null)
+        Action<PlainString, PlainString, object?>? diag = null,
+        INotificationDispatcher? notifications = null)
     {
         _data = data;
         _sources = sources;
@@ -253,6 +271,7 @@ public sealed class SourceFeedStore
         _staleAfter = staleAfter ?? DefaultStaleAfter;
         _faultSink = faultSink;
         _diag = diag;
+        _notifications = notifications;
     }
 
     /// <summary>FEED BUG HUNT (dev74): one checkpoint line, no-op when the host wired no sink.</summary>
@@ -281,9 +300,14 @@ public sealed class SourceFeedStore
     /// Provisional shell (or null before the first request — the renderer then paints its own
     /// skeleton, it never blanks or spins).
     /// </summary>
-    public FeedSnapshot? Peek(SourceId source)
+    public FeedSnapshot? Peek(SourceId source) => PeekSlot(source, isSearch: false);
+
+    /// <summary>The active FTS search snapshot for a source (null until a search refresh lands).</summary>
+    public FeedSnapshot? PeekSearch(SourceId source) => PeekSlot(source, isSearch: true);
+
+    private FeedSnapshot? PeekSlot(SourceId source, bool isSearch)
     {
-        if (!_states.TryGetValue(source, out var state))
+        if (!_states.TryGetValue(new FeedKey(source, isSearch), out var state))
         {
             return null;
         }
@@ -292,9 +316,9 @@ public sealed class SourceFeedStore
         return snapshot?.ReclassifiedAt(_clock(), _staleAfter);
     }
 
-    /// <summary>The generation currently authoritative for a source (0 before any pass applied).</summary>
+    /// <summary>The generation currently authoritative for a source's recent slot (0 before any pass applied).</summary>
     public NonNegativeLong CurrentGeneration(SourceId source) =>
-        _states.TryGetValue(source, out var state)
+        _states.TryGetValue(new FeedKey(source, IsSearch: false), out var state)
             ? state.Generation
             : NonNegativeLong.Zero;
 
@@ -312,19 +336,30 @@ public sealed class SourceFeedStore
     public Task RefreshAsync(SourceId source, QueryString? query = null, CancellationToken cancellationToken = default) =>
         RefreshCoreAsync(source, query, cancellationToken, background: false);
 
+    /// <summary>
+    /// Machine-driven refresh (pipeline discovery/enrichment events routed through
+    /// <c>PipelineStoreBridge</c>): identical coalescing to <see cref="RefreshAsync"/>, but the
+    /// request NEVER counts as user intent — it does not supersede an in-flight pass and does not
+    /// chain a warm-peer prefetch. A burst of worker completions therefore collapses into the
+    /// next quiet-window pass instead of stampeding generation cancellations (reactive plan RX-02).
+    /// </summary>
+    public Task RefreshFromPipelineAsync(SourceId source) =>
+        RefreshCoreAsync(source, query: null, CancellationToken.None, background: true);
+
     /// <summary>Internal form: <paramref name="background"/> marks warm-peer prefetch (never cancels the interactive chain, never chains another prefetch).</summary>
     private Task RefreshCoreAsync(SourceId source, QueryString? query, CancellationToken cancellationToken, bool background)
     {
+        var isSearch = query is not null;
         Diag("FeedDiag.Request", background ? "BG" : "UI", new
         {
             source = source.ToString(),
             query = query?.ToString(),
             gen = CurrentGeneration(source).Value,
-            snapItems = Peek(source)?.Items.Count ?? -1,
-            loopRunning = StateFor(source).BatchLoop is { IsCompleted: false },
+            snapItems = PeekSlot(source, isSearch)?.Items.Count ?? -1,
+            loopRunning = StateFor(source, isSearch).BatchLoop is { IsCompleted: false },
         });
 
-        var state = StateFor(source);
+        var state = StateFor(source, isSearch);
         lock (state.Gate)
         {
             state.RequestedQuery = query;
@@ -398,7 +433,26 @@ public sealed class SourceFeedStore
     /// </summary>
     public void ApplyOptimisticRead(SourceId source, SiteProjectId projectId)
     {
-        var state = StateFor(source);
+        // The flip must land on BOTH slots: a card tapped from search results lives in the
+        // search snapshot, while the same row in the recent list lives in the recent one.
+        foreach (var isSearch in new[] { false, true })
+        {
+            if (!_states.TryGetValue(new FeedKey(source, isSearch), out var state))
+            {
+                continue;
+            }
+
+            ApplyOptimisticReadToState(source, state, projectId);
+        }
+
+        // Single choke point for read-state propagation (reactive plan R4.2): every surface —
+        // Home, Projects, Details, Search — flips reads through this overlay, so the
+        // notification inbox/badge syncs here once instead of per page.
+        _notifications?.SyncProjectReadState(new SourceProjectId(source, projectId), PlainBool.False);
+    }
+
+    private void ApplyOptimisticReadToState(SourceId source, SourceState state, SiteProjectId projectId)
+    {
         lock (state.Gate)
         {
             // FEED BUG HUNT (dev74): the card-tap overlay — re-publishes under the SAME generation.
@@ -410,12 +464,52 @@ public sealed class SourceFeedStore
                 snapItems = state.Snapshot?.Items.Count ?? -1,
             });
             state.OptimisticReads.Add(projectId);
+            state.OptimisticUnreads.Remove(projectId);
             if (state.Snapshot is { } snapshot)
             {
                 var wasUnread = snapshot.Items.Any(item => item.ProjectId == projectId && item.IsUnread.Value);
                 var items = ApplyOverlay(snapshot.Items, projectId);
                 var counts = wasUnread
                     ? snapshot.Counts with { Unread = NonNegativeInt.From(PlainInt.From(Math.Max(0, snapshot.Counts.Unread.Value - 1))) }
+                    : snapshot.Counts;
+                PublishLocked(state, snapshot with { Items = items, Counts = counts });
+            }
+        }
+    }
+
+    /// <summary>
+    /// Optimistic local flip in the other direction (swipe "mark unread"): the row shows unread
+    /// NOW while the deferred DB write lands; the overlay is forgotten once a refine pass sees the
+    /// row unread in the raw page. Mirrors <see cref="ApplyOptimisticRead"/> — same-generation
+    /// re-publish, no generation bump, no flicker.
+    /// </summary>
+    public void ApplyOptimisticUnread(SourceId source, SiteProjectId projectId)
+    {
+        foreach (var isSearch in new[] { false, true })
+        {
+            if (!_states.TryGetValue(new FeedKey(source, isSearch), out var state))
+            {
+                continue;
+            }
+
+            ApplyOptimisticUnreadToState(state, projectId);
+        }
+
+        _notifications?.SyncProjectReadState(new SourceProjectId(source, projectId), PlainBool.True);
+    }
+
+    private void ApplyOptimisticUnreadToState(SourceState state, SiteProjectId projectId)
+    {
+        lock (state.Gate)
+        {
+            state.OptimisticUnreads.Add(projectId);
+            state.OptimisticReads.Remove(projectId);
+            if (state.Snapshot is { } snapshot)
+            {
+                var wasRead = snapshot.Items.Any(item => item.ProjectId == projectId && !item.IsUnread.Value);
+                var items = ApplyUnreadOverlay(snapshot.Items, projectId);
+                var counts = wasRead
+                    ? snapshot.Counts with { Unread = NonNegativeInt.From(PlainInt.From(snapshot.Counts.Unread.Value + 1)) }
                     : snapshot.Counts;
                 PublishLocked(state, snapshot with { Items = items, Counts = counts });
             }
@@ -524,10 +618,13 @@ public sealed class SourceFeedStore
 
         /// <summary>Project ids optimistically marked read whose DB write may not have landed yet — refine passes re-apply the overlay so unread never flickers back.</summary>
         public readonly HashSet<SiteProjectId> OptimisticReads = [];
+
+        /// <summary>Project ids optimistically marked unread (swipe action) whose DB write may not have landed yet — mirrors <see cref="OptimisticReads"/>.</summary>
+        public readonly HashSet<SiteProjectId> OptimisticUnreads = [];
     }
 
-    private SourceState StateFor(SourceId source) =>
-        _states.GetOrAdd(source, static _ => new SourceState());
+    private SourceState StateFor(SourceId source, bool isSearch) =>
+        _states.GetOrAdd(new FeedKey(source, isSearch), static _ => new SourceState());
 
     /// <summary>
     /// The per-source batch loop: serve <c>BatchRequested</c> with one pass each, but only AFTER
@@ -615,13 +712,15 @@ public sealed class SourceFeedStore
     /// </summary>
     private async Task RunPassAsync(SourceState state, SourceId source, QueryString? query, long generation, CancellationToken token, bool userInitiated)
     {
-        // Stale-while-revalidate: a refine pass over existing confirmed rows dims them FIRST,
-        // so the UI shows "waiting for refine" instead of freezing on the old paint.
+        // Stale-while-revalidate: a USER-initiated refine pass over existing confirmed rows dims
+        // them FIRST, so the UI shows "waiting for refine" instead of freezing on the old paint.
+        // Machine-driven passes (pipeline events) skip the dim — they apply silently and must not
+        // flicker rows to Stale nor double the SnapshotUpdated traffic per pass (RX-02).
         FeedSnapshot? before;
         lock (state.Gate)
         {
             before = state.Snapshot;
-            if (before is { Generation.Value: > 0, Error: null } && before.Query == query && before.Items.Count > 0)
+            if (userInitiated && before is { Generation.Value: > 0, Error: null } && before.Query == query && before.Items.Count > 0)
             {
                 PublishLocked(state, DimToStale(before));
             }
@@ -632,10 +731,15 @@ public sealed class SourceFeedStore
             : _data.SearchAsync(source, query.Value, SearchPageLimit, token);
         var todayTask = _data.CountAddedTodayAsync(source, token);
         var trackedTask = query is null ? _data.CountTrackedAsync(source, token) : null;
+        // The 24h discovery-rate KPI rides the SAME atomic swap as Tracked/Unread/Today — the
+        // home page reads all four counters from one snapshot pointer, never a side query.
+        var since24h = UtcTimestamp.From(UtcInstant.From(_clock().Primitive.Value.AddHours(-24)));
+        var discoveredTask = query is null ? _data.CountDiscoveredSinceAsync(source, since24h, token) : null;
 
         var list = await listTask.ConfigureAwait(false);
         var today = await todayTask.ConfigureAwait(false);
         Result<(NonNegativeInt Tracked, NonNegativeInt Unread)>? tracked = trackedTask is null ? null : await trackedTask.ConfigureAwait(false);
+        Result<NonNegativeInt>? discovered = discoveredTask is null ? null : await discoveredTask.ConfigureAwait(false);
 
         // FEED BUG HUNT (dev74): what the DB actually answered, recorded OUTSIDE the gate so the
         // query truth is visible even when the apply below is dropped as superseded.
@@ -709,22 +813,46 @@ public sealed class SourceFeedStore
                     }
                 }
 
+                // Mirror overlay for swipe "mark unread": an id leaves the set once the raw page
+                // itself shows the row unread (never by the overlay's own output — same rule).
+                if (state.OptimisticUnreads.Count > 0)
+                {
+                    var dbUnread = list.Value.Where(static s => s.IsUnread.Value).Select(static s => s.ProjectId).ToHashSet();
+                    state.OptimisticUnreads.RemoveWhere(id => dbUnread.Contains(id));
+
+                    for (int i = 0; i < items.Count; i++)
+                    {
+                        if (items[i].Summary is { IsUnread.Value: false } read && state.OptimisticUnreads.Contains(read.ProjectId))
+                        {
+                            items[i] = items[i] with { Summary = CloneUnread(read) };
+                        }
+                    }
+                }
+
                 var counts = before?.Counts ?? CountsSnapshot.Zero;
                 if (tracked is { } trackedResult && trackedResult.IsOk.Value)
                 {
                     // The DB's unread total still counts rows whose mark-read write is deferred (or
                     // whose overlay was just applied); subtract the outstanding overlays so the
-                    // badge never flickers back up while the queue drains.
+                    // badge never flickers back up while the queue drains. Outstanding unread
+                    // overlays are DB-read rows the badge must count back in.
                     counts = counts with
                     {
                         Tracked = trackedResult.Value.Tracked,
-                        Unread = NonNegativeInt.From(PlainInt.From(Math.Max(0, trackedResult.Value.Unread.Value - state.OptimisticReads.Count))),
+                        Unread = NonNegativeInt.From(PlainInt.From(Math.Max(
+                            0,
+                            trackedResult.Value.Unread.Value - state.OptimisticReads.Count + state.OptimisticUnreads.Count))),
                     };
                 }
 
                 if (today.IsOk.Value)
                 {
                     counts = counts with { Today = today.Value };
+                }
+
+                if (discovered is { } discoveredResult && discoveredResult.IsOk.Value)
+                {
+                    counts = counts with { DiscoveredLast24h = discoveredResult.Value };
                 }
 
                 PublishLocked(state, new FeedSnapshot
@@ -785,6 +913,33 @@ public sealed class SourceFeedStore
         };
     }
 
+    private static ProjectSummary CloneUnread(ProjectSummary summary)
+    {
+        // Mirror of CloneRead for the swipe "mark unread" overlay.
+        return new ProjectSummary
+        {
+            Source = summary.Source,
+            ProjectId = summary.ProjectId,
+            Title = summary.Title,
+            Url = summary.Url,
+            ClientName = summary.ClientName,
+            ClientMeta = summary.ClientMeta,
+            PublishTimeNumber = summary.PublishTimeNumber,
+            PublishTimeText = summary.PublishTimeText,
+            ProposalCount = summary.ProposalCount,
+            ProposalCountText = summary.ProposalCountText,
+            Budget = summary.Budget,
+            DeliveryDays = summary.DeliveryDays,
+            SkillsText = summary.SkillsText,
+            Description = summary.Description,
+            ProjectStatus = summary.ProjectStatus,
+            IsUnread = PlainBool.True,
+            EnrichmentStatus = summary.EnrichmentStatus,
+            DiscoveredAt = summary.DiscoveredAt,
+            EnrichedAt = summary.EnrichedAt,
+        };
+    }
+
     private static IReadOnlyList<FeedItem> ApplyOverlay(IReadOnlyList<FeedItem> items, SiteProjectId projectId)
     {
         var changed = false;
@@ -794,6 +949,26 @@ public sealed class SourceFeedStore
             if (item.ProjectId == projectId && item.Summary is { IsUnread.Value: true } summary)
             {
                 next.Add(item with { Summary = CloneRead(summary) });
+                changed = true;
+            }
+            else
+            {
+                next.Add(item);
+            }
+        }
+
+        return changed ? next : items;
+    }
+
+    private static IReadOnlyList<FeedItem> ApplyUnreadOverlay(IReadOnlyList<FeedItem> items, SiteProjectId projectId)
+    {
+        var changed = false;
+        var next = new List<FeedItem>(items.Count);
+        foreach (var item in items)
+        {
+            if (item.ProjectId == projectId && item.Summary is { IsUnread.Value: false } summary)
+            {
+                next.Add(item with { Summary = CloneUnread(summary) });
                 changed = true;
             }
             else
@@ -842,13 +1017,18 @@ public sealed class SourceFeedStore
 
         _marshal(() =>
         {
-            try
+            // Each subscriber is isolated: one handler touching a disposed page/handler scope must
+            // neither starve the subscribers after it nor fault the publish itself.
+            foreach (var subscriber in handler.GetInvocationList())
             {
-                handler(snapshot);
-            }
-            catch (Exception ex)
-            {
-                _faultSink?.Invoke(PlainString.From("SourceFeedStore.SnapshotUpdated"), ex);
+                try
+                {
+                    ((Action<FeedSnapshot>)subscriber)(snapshot);
+                }
+                catch (Exception ex)
+                {
+                    _faultSink?.Invoke(PlainString.From("SourceFeedStore.SnapshotUpdated"), ex);
+                }
             }
         });
     }

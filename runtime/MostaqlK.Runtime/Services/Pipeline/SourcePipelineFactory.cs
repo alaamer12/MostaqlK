@@ -1,3 +1,4 @@
+using MostaqlK.Core.Authority;
 using MostaqlK.Core.FeatureFlags;
 using MostaqlK.Core.Sources;
 using MostaqlK.Infrastructure.Database;
@@ -29,6 +30,7 @@ public sealed class SourcePipelineFactory
     private readonly Action<Action>? _marshal;
     private readonly Action? _maintenance;
     private readonly IFeatureFlagEvaluator? _featureFlags;
+    private readonly IAuthorityBus? _authorityBus;
 
     /// <summary>v4 R2.8: the append-only own-profile store, shared by every pipeline but written to
     /// per source, because the row carries the source id.</summary>
@@ -49,11 +51,13 @@ public sealed class SourcePipelineFactory
         IEnumerable<ISourceProfileRead> profileReads,
         Action<Action>? marshal = null,
         Action? maintenance = null,
-        IFeatureFlagEvaluator? featureFlags = null)
+        IFeatureFlagEvaluator? featureFlags = null,
+        IAuthorityBus? authorityBus = null)
     {
         _maintenance = maintenance;
         _marshal = marshal;
         _featureFlags = featureFlags;
+        _authorityBus = authorityBus;
         _projectRepository = projectRepository;
         _ownerRepository = ownerRepository;
         _bidderRepository = bidderRepository;
@@ -81,7 +85,12 @@ public sealed class SourcePipelineFactory
                 descriptor.DefaultRequestsPerMinute.Primitive.Value)))),
             PlainBool.From(_settings.GetGlobal(SettingsKeys.SafeRequests, true)));
 
-        var enrichmentService = new EnrichmentService(enrichment, limiter, _assetDownloadService);
+        var enrichmentService = new EnrichmentService(enrichment, limiter, _assetDownloadService)
+        {
+            // Per-source IncludeAssets setting (Task: mobile wiring plan 0.4) — without this seed
+            // every pipeline ran with DownloadAssets=false regardless of the stored preference.
+            DownloadAssets = PlainBool.From(_settings.Get(descriptor.Id, SettingsKeys.IncludeAssets, false)),
+        };
         var diffEngine = new DiffEngine.DiffEngine(new SqliteCommittedProvider(_projectRepository), new InFlightSetProvider(tracker));
 
         // PollService's own default (30s) is the untouched-install cadence and matches the system
@@ -95,7 +104,8 @@ public sealed class SourcePipelineFactory
             profileRead,
             _snapshotRepository,
             NonNegativeInt.From(PlainInt.From(Math.Max(0, descriptor.ProfileReadMinIntervalMinutes.Value))),
-            featureFlags: _featureFlags);
+            featureFlags: _featureFlags,
+            authorityBus: _authorityBus);
         var poll = new PollService(discovery, diffEngine, queue, tracker, _projectRepository, status, limiter, _maintenance, profileCrawls);
 
         var pool = new EnrichmentWorkerPool(queue, enrichmentService, tracker, _projectRepository, _ownerRepository, status, _notificationDispatcher, _maintenance, _bidderRepository, _featureFlags);

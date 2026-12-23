@@ -7,9 +7,11 @@ using Android.Runtime;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Maui;
 using MostaqlK.Core;
+using MostaqlK.Core.Authority;
 using MostaqlK.Core.FeatureFlags;
 using MostaqlK.Core.Platform;
 using MostaqlK.Core.Sources;
+using MostaqlK.Features.Home.ViewModels;
 using MostaqlK.Platforms.Android;
 using MostaqlK.Services;
 using MostaqlK.Services.Background;
@@ -39,6 +41,7 @@ public class PollForegroundService : Service
 {
     private const int NotificationId = 0x4D4F5F50; // "MOST_P" — stable arbitrary id
     private const int StopActionRequestCode = 1;
+    private static int _isRunning;
     private static string ActionStop => AndroidNotificationChannels.StopPollAction;
     private static string ChannelId => AndroidNotificationChannels.MonitoringChannelId;
     private static string ChannelName => AndroidNotificationChannels.MonitoringChannelName;
@@ -56,6 +59,7 @@ public class PollForegroundService : Service
             return StartCommandResult.NotSticky;
         }
 
+        Interlocked.Exchange(ref _isRunning, 1);
         EnsureNotificationChannel();
         var notification = BuildNotification();
         if (OperatingSystem.IsAndroidVersionAtLeast(34))
@@ -95,6 +99,15 @@ public class PollForegroundService : Service
         StopSelf(startId);
     }
 
+    public override void OnDestroy()
+    {
+        Interlocked.Exchange(ref _isRunning, 0);
+        base.OnDestroy();
+    }
+
+    /// <summary>True while this service instance is running — guards re-entrant EnsureStarted.</summary>
+    public static bool IsRunning => Volatile.Read(ref _isRunning) == 1;
+
     /// <summary>
     /// Starts the keep-alive service once per process when any registered source pipeline is
     /// pollable (not user-paused, platform enabled). Best-effort: a failure here is logged via
@@ -112,7 +125,7 @@ public class PollForegroundService : Service
                 return;
             }
 
-            if (!HasAnyPollablePipeline(services))
+            if (!HasAnyPollablePipeline(services) || IsRunning)
             {
                 return;
             }
@@ -154,7 +167,11 @@ public class PollForegroundService : Service
         try
         {
             var services = IPlatformApplication.Current?.Services;
-            services?.GetService<ISettingsRepository>()?.SetGlobal(SettingsKeys.MobileBackgroundUserStopped, true);
+            var settings = services?.GetService<ISettingsRepository>();
+            settings?.SetGlobal(SettingsKeys.MobileBackgroundUserStopped, true);
+            // The Stop action means "stop polling", not just "stop the service": persist the
+            // same flag the Home power button writes so the chrome and future launches agree.
+            settings?.SetGlobal(SettingsKeys.IsPollingActive, false);
             var orchestrator = services?.GetService<SourcePipelineOrchestrator>();
             if (orchestrator is not null)
             {
@@ -163,6 +180,13 @@ public class PollForegroundService : Service
                     pipeline.Poll?.SetPaused(PlainBool.True);
                 }
             }
+
+            if (services?.GetService<MobileChromeViewModel>() is { } chrome)
+            {
+                MainThread.BeginInvokeOnMainThread(() => chrome.PollingActive = false);
+            }
+
+            services?.GetService<IAuthorityBus>()?.Publish(new PollingStateChanged(PlainBool.False));
         }
         catch (Exception ex)
         {
@@ -297,10 +321,18 @@ public class PollForegroundService : Service
 #pragma warning restore CA1422
         }
 
+        // Resolve by name: the generated Resource designer collides with Maui.Shared's Resource
+        // type (CS0436), and GetIdentifier is immune to designer naming conventions.
+        var smallIconId = Resources?.GetIdentifier("ic_stat_mostaqlk", "drawable", PackageName) ?? 0;
+        if (smallIconId == 0)
+        {
+            smallIconId = global::Android.Resource.Drawable.IcDialogInfo;
+        }
+
         builder
             .SetContentTitle(ChannelName)
             .SetContentText("الفحص الدوري يعمل في الخلفية")
-            .SetSmallIcon(global::Android.Resource.Drawable.IcDialogInfo)
+            .SetSmallIcon(smallIconId)
             .SetOngoing(true)
             .SetContentIntent(openApp);
 

@@ -97,27 +97,9 @@ public partial class App : Application
                 .SwapTo(activeSource);
         }
 
-        // System/Platform split: the values that moved out of a platform's container into the system's
-        // are copied across exactly once, HERE — before the pipeline starts, before the notification
-        // grouper is seeded, and before any settings page reads them. A global read has no fall-through
-        // into a container, so without this an upgraded install would answer every moved row with its
-        // default and leave what the user actually set sitting unread in a platform container.
-        if (MostaqlK.Features.Settings.SettingsScopeHarvest.ShouldRun(settings).Value)
-        {
-            var harvestActive = MostaqlK.Types.Brands.SourceId.TryFrom(PlainString.From(requestedSource), out var harvestSource)
-                ? harvestSource
-                : MostaqlK.Types.Brands.SourceId.LegacyDefaultSource;
-            var moved = MostaqlK.Features.Settings.SettingsScopeHarvest.Run(
-                settings,
-                harvestActive,
-                services.GetRequiredService<MostaqlK.Core.Sources.SourceRegistry>()
-                    .All.Select(descriptor => descriptor.Id).ToList());
-
-            if (moved.Count > 0)
-            {
-                MostaqlK.Services.Diagnostics.InteractionLogger.Mark(PlainString.From("App.Startup.SettingsScopeHarvest"), PlainString.From("A"), new { moved = string.Join(",", moved) });
-            }
-        }
+        // SettingsScopeHarvest runs in MauiProgram.CreateMauiApp before the orchestrator and
+        // its singleton consumers resolve — running it here would be too late (and is
+        // idempotent anyway via its marker key).
 
         // B1b brand palette: seed the app-level DynamicResource keys (Brand/BrandInk/BrandSoft/
         // OnBrand/BrandLink) from the provider projection of the theme + source restored just
@@ -212,6 +194,7 @@ public partial class App : Application
         if (!explicitlySeededThisLaunch.Value)
         {
             services.GetRequiredService<SourcePipelineOrchestrator>().StartAll(_pipelineCts.Token);
+            services.GetRequiredService<PipelineStoreBridge>().WarmAllSources();
             MostaqlK.Services.Diagnostics.InteractionLogger.Mark(PlainString.From("App.Startup.PipelineStarted"), PlainString.From("A"));
         }
         else

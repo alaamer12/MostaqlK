@@ -37,8 +37,6 @@ namespace MostaqlK.Features.Onboarding.Views;
 [QueryProperty(nameof(StepParam), "step")]
 public sealed class OnboardingPage : ContentPage
 {
-    private const string LocalNameKeyPrefix = "local_profile_display_name:";
-    private const string LocalHeadlineKeyPrefix = "local_profile_headline:";
     private const string DotAnimName = "Onboarding_Dot";
     private const int StepEnterDurationMs = 260;
     private const int StepExitDurationMs = 160;
@@ -59,7 +57,6 @@ public sealed class OnboardingPage : ContentPage
     private readonly OnboardingStateService? _stateService;
     private readonly SourceRegistry? _registry;
     private readonly PlatformEnablement? _enablement;
-    private readonly GlobalAppStatusService? _globalStatus;
     private readonly IMobileSheetService? _sheetService;
     private readonly IHapticService? _haptics;
 
@@ -92,6 +89,10 @@ public sealed class OnboardingPage : ContentPage
     private readonly AppInputField _nameField;
     private readonly AppInputField _headlineField;
     private readonly ScrollView _scroll;
+    private readonly VerticalStackLayout _footer;
+    private readonly Border _donePanel;
+    private readonly Label _doneLede;
+    private readonly FlexLayout _doneChips = new() { Wrap = FlexWrap.Wrap, JustifyContent = FlexJustify.Center };
 
     private double _lastScrollY;
     private bool _subscribed;
@@ -109,7 +110,6 @@ public sealed class OnboardingPage : ContentPage
         _stateService = services?.GetService<OnboardingStateService>();
         _registry = services?.GetService<SourceRegistry>();
         _enablement = services?.GetService<PlatformEnablement>();
-        _globalStatus = services?.GetService<GlobalAppStatusService>();
         _sheetService = services?.GetService<IMobileSheetService>();
         _haptics = services?.GetService<IHapticService>();
 
@@ -572,6 +572,7 @@ public sealed class OnboardingPage : ContentPage
             Spacing = 0,
             Children = { footHairline, footGrid },
         };
+        _footer = footWrap;
 
         var root = new Grid
         {
@@ -586,6 +587,85 @@ public sealed class OnboardingPage : ContentPage
         Grid.SetRow(topBar, 0);
         Grid.SetRow(_scroll, 1);
         Grid.SetRow(footWrap, 2);
+
+        // .ob-done completion screen (design/surfaces/mobile/pages/onboarding.html): shown after the
+        // first-run latch fires, summarizing enabled platforms + picked interests with two CTAs.
+        var doneIcon = new FaIcon
+        {
+            Icon = FaGlyph.Check,
+            FontSize = 22,
+            HorizontalOptions = LayoutOptions.Center,
+            VerticalOptions = LayoutOptions.Center,
+        };
+        doneIcon.SetDynamicResource(Label.TextColorProperty, "BrandInk");
+        var doneIconBadge = new Border
+        {
+            WidthRequest = 64,
+            HeightRequest = 64,
+            StrokeThickness = 0,
+            StrokeShape = new RoundRectangle { CornerRadius = 32 },
+            HorizontalOptions = LayoutOptions.Center,
+            Content = doneIcon,
+        };
+        doneIconBadge.SetDynamicResource(BackgroundColorProperty, "BrandSoft");
+
+        var doneTitle = new Label
+        {
+            Text = "تم الإعداد بنجاح",
+            FontFamily = "TajawalExtraBold",
+            FontSize = 20,
+            HorizontalTextAlignment = TextAlignment.Center,
+        };
+        doneTitle.SetDynamicResource(Label.TextColorProperty, "TextPrimary");
+
+        _doneLede = new Label
+        {
+            FontFamily = "Tajawal",
+            FontSize = 13,
+            LineHeight = 1.9,
+            HorizontalTextAlignment = TextAlignment.Center,
+            MaximumWidthRequest = 300,
+        };
+        _doneLede.SetDynamicResource(Label.TextColorProperty, "TextSecondary");
+
+        var donePrimary = new AppActionButton
+        {
+            Text = "إكمال ملفك الشخصي",
+            Variant = AppButtonVariant.Primary,
+        };
+        donePrimary.Clicked += async (_, _) => await CompleteToProfileEditAsync();
+
+        var doneSecondary = new AppActionButton
+        {
+            Text = "الانتقال إلى التطبيق",
+            Variant = AppButtonVariant.Ghost,
+        };
+        doneSecondary.Clicked += async (_, _) => await NavigateHomeAsync();
+
+        _donePanel = new Border
+        {
+            IsVisible = false,
+            StrokeThickness = 0,
+            Padding = new Thickness(28, 40, 28, 28),
+            Content = new VerticalStackLayout
+            {
+                Spacing = 12,
+                HorizontalOptions = LayoutOptions.Center,
+                Children =
+                {
+                    doneIconBadge,
+                    doneTitle,
+                    _doneLede,
+                    _doneChips,
+                    donePrimary,
+                    doneSecondary,
+                },
+            },
+        };
+        _donePanel.SetDynamicResource(BackgroundColorProperty, "SurfacePage");
+        Grid.SetRowSpan(_donePanel, 3);
+        root.Children.Add(_donePanel);
+
         Content = root;
 
         SyncAccentHighlightColor();
@@ -609,6 +689,54 @@ public sealed class OnboardingPage : ContentPage
         ApplyInitialStepIfRequested();
         SyncAccentHighlightColor();
         RenderStep(animateChips: _viewModel.IsChoiceStep);
+        _ = HydrateSelectionsAsync();
+    }
+
+    /// <summary>Restores saved interest checks + quick-profile values from the active source's
+    /// <c>UserProfile</c> so re-entry shows stored state, not a blank first-run form.</summary>
+    [MostaqlK.Core.ErrorOutcome(MostaqlK.Core.ErrorOutcome.Handled, Label = "OnboardingPage.HydrateSelectionsAsync")]
+    private async Task HydrateSelectionsAsync()
+    {
+        if (_viewModel is null)
+        {
+            return;
+        }
+
+        try
+        {
+            await _viewModel.HydrateAsync();
+            MainThread.BeginInvokeOnMainThread(() =>
+            {
+                _nameField.Text = _viewModel.SavedDisplayName ?? _nameField.Text;
+                _headlineField.Text = _viewModel.SavedHeadline ?? _headlineField.Text;
+                if (_viewModel.IsChoiceStep)
+                {
+                    RenderInterests(animateChips: false);
+                }
+            });
+        }
+        catch (Exception ex)
+        {
+            InteractionLogger.Fault(PlainString.From("OnboardingPage.Hydrate"), ex);
+        }
+    }
+
+    /// <summary>Android hardware back must not bypass mandatory first-run onboarding: step backward
+    /// while steps remain, otherwise swallow the press. Once onboarding is complete the page is a
+    /// normal detail route and the default pop applies.</summary>
+    protected override bool OnBackButtonPressed()
+    {
+        if (_stateService?.IsCompleted.Value == false && _viewModel is not null)
+        {
+            if (_viewModel.CanGoBack && !_viewModel.IsTransitioning)
+            {
+                _ = GoBackStepAsync();
+            }
+
+            return true;
+        }
+
+        return base.OnBackButtonPressed();
     }
 
     protected override void OnDisappearing()
@@ -725,7 +853,84 @@ public sealed class OnboardingPage : ContentPage
             return;
         }
 
-        MainThread.BeginInvokeOnMainThread(() => _ = NavigateHomeAsync());
+        MainThread.BeginInvokeOnMainThread(() => _ = ShowDonePanelAsync());
+    }
+
+    /// <summary>Populates and reveals the .ob-done summary: enabled platform names as chips and a
+    /// lede naming platforms + picked interests (or "كل المجالات" when none were chosen).</summary>
+    [MostaqlK.Core.ErrorOutcome(MostaqlK.Core.ErrorOutcome.Handled, Label = "OnboardingPage_ShowDonePanelAsync")]
+    private async Task ShowDonePanelAsync()
+    {
+        try
+        {
+            var platformNames = _registry is null
+                ? []
+                : _registry.All
+                    .Where(d => _enablement?.IsEnabled(d.Id).Value ?? true)
+                    .Select(static d => d.DisplayNameAr.Value)
+                    .ToList();
+
+            var interestNames = _viewModel?.Interests
+                .Where(static i => i.IsSelected)
+                .Select(static i => i.LabelAr)
+                .ToList() ?? [];
+
+            _doneLede.Text = "سيبدأ الرصد والتنبيهات على " + string.Join("، ", platformNames) +
+                (interestNames.Count > 0
+                    ? " في مجالات: " + string.Join("، ", interestNames)
+                    : " في كل المجالات");
+
+            _doneChips.Children.Clear();
+            foreach (var name in platformNames)
+            {
+                var chipLabel = new Label
+                {
+                    Text = name,
+                    FontFamily = "TajawalBold",
+                    FontSize = 12,
+                    VerticalOptions = LayoutOptions.Center,
+                };
+                chipLabel.SetDynamicResource(Label.TextColorProperty, "TextSecondary");
+                var chip = new Border
+                {
+                    Margin = new Thickness(0, 0, 6, 6),
+                    Padding = new Thickness(12, 6),
+                    StrokeThickness = 1,
+                    StrokeShape = new RoundRectangle { CornerRadius = 999 },
+                    Content = chipLabel,
+                };
+                chip.SetDynamicResource(BackgroundColorProperty, "SurfaceCard");
+                chip.SetDynamicResource(Border.StrokeProperty, "HairlineBrush");
+                _doneChips.Children.Add(chip);
+            }
+
+            _donePanel.IsVisible = true;
+            _footer.IsVisible = false;
+            _haptics?.NotifySuccess();
+            await Task.CompletedTask;
+        }
+        catch (Exception ex)
+        {
+            InteractionLogger.Fault(PlainString.From("OnboardingPage.ShowDone"), ex);
+            await NavigateHomeAsync();
+        }
+    }
+
+    /// <summary>Primary done CTA: land on Home, then push the profile editor so the user can
+    /// complete the quick profile the wizard offered.</summary>
+    [MostaqlK.Core.ErrorOutcome(MostaqlK.Core.ErrorOutcome.Handled, Label = "OnboardingPage_CompleteToProfileEditAsync")]
+    private async Task CompleteToProfileEditAsync()
+    {
+        try
+        {
+            await AppRoutes.NavigateAsync(AppRoutePath.From(PlainString.From("//HomePage")));
+            await Shell.Current.GoToAsync("ProfileEditPage");
+        }
+        catch (Exception ex)
+        {
+            InteractionLogger.Fault(PlainString.From("OnboardingPage.CompleteToProfileEdit"), ex);
+            await NavigateHomeAsync();
+        }
     }
 
     private void RenderStep(bool animateChips)
@@ -958,9 +1163,13 @@ public sealed class OnboardingPage : ContentPage
         }
 
         var selected = _viewModel.Interests.Count(static i => i.IsSelected);
-        _interestCountLabel.Text = selected == 0
-            ? "كل المجالات"
-            : $"{selected.ToString(CultureInfo.InvariantCulture)} مجالات";
+        _interestCountLabel.Text = selected switch
+        {
+            0 => "كل المجالات",
+            1 => "مجال واحد",
+            2 => "مجالان",
+            _ => $"{selected.ToString(CultureInfo.InvariantCulture)} مجالات",
+        };
     }
 
     private static async Task AnimateChipEntranceAsync(View chip, int delayMs)
@@ -1036,9 +1245,17 @@ public sealed class OnboardingPage : ContentPage
 
         _haptics?.Selection();
         var forward = targetStep > _viewModel.CurrentStep;
-        await AnimateStepExitAsync(forward);
-        _viewModel.CurrentStep = targetStep;
-        await AnimateStepEnterAsync(forward);
+        _viewModel.IsTransitioning = true;
+        try
+        {
+            await AnimateStepExitAsync(forward);
+            _viewModel.CurrentStep = targetStep;
+            await AnimateStepEnterAsync(forward);
+        }
+        finally
+        {
+            _viewModel.IsTransitioning = false;
+        }
     }
 
     private void SetNextBusy(bool busy)
@@ -1167,7 +1384,7 @@ public sealed class OnboardingPage : ContentPage
         var finishing = _viewModel.IsFinalStep;
         if (finishing)
         {
-            SaveQuickProfileFields();
+            CaptureQuickProfileFields();
             SetNextBusy(true);
         }
 
@@ -1196,25 +1413,18 @@ public sealed class OnboardingPage : ContentPage
         }
     }
 
-    private void SaveQuickProfileFields()
+    /// <summary>Hands the quick-profile inputs to the view-model; <c>OnboardingStateService</c>
+    /// merges them into <c>UserProfile</c> for every enabled source on completion (replacing the old
+    /// per-source <c>local_profile_*</c> Preferences keys that nothing ever read back).</summary>
+    private void CaptureQuickProfileFields()
     {
-        var sourceKey = _globalStatus?.ActiveSource.ToString() ?? string.Empty;
-        if (string.IsNullOrWhiteSpace(sourceKey))
+        if (_viewModel is null)
         {
             return;
         }
 
-        var name = (_nameField.Text ?? string.Empty).Trim();
-        var headline = (_headlineField.Text ?? string.Empty).Trim();
-        if (name.Length > 0)
-        {
-            Preferences.Default.Set(LocalNameKeyPrefix + sourceKey, name);
-        }
-
-        if (headline.Length > 0)
-        {
-            Preferences.Default.Set(LocalHeadlineKeyPrefix + sourceKey, headline);
-        }
+        _viewModel.PendingDisplayName = (_nameField.Text ?? string.Empty).Trim();
+        _viewModel.PendingHeadline = (_headlineField.Text ?? string.Empty).Trim();
     }
 
     private static Label SectionTitle(string text)

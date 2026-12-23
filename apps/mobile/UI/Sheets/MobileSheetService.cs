@@ -1,11 +1,17 @@
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Maui.Controls;
+using Microsoft.Maui.Devices;
 using Microsoft.Maui.Controls.Shapes;
+using MostaqlK.Core.Authority;
 using MostaqlK.Core.Sources;
 using MostaqlK.Features.Pipeline.ViewModels;
+using MostaqlK.Features.Projects.ViewModels;
+using MostaqlK.Infrastructure.Database;
 using MostaqlK.Services;
+using MostaqlK.Services.Background;
 using MostaqlK.Services.Diagnostics;
 using MostaqlK.Services.Onboarding;
+using MostaqlK.Services.Pipeline;
 using MostaqlK.Types.Brands;
 using MostaqlK.Types.Primitives;
 using MostaqlK.UI.Controls;
@@ -53,8 +59,19 @@ public sealed class MobileSheetService : IMobileSheetService
             {
                 var registry = _services.GetRequiredService<SourceRegistry>();
                 var feedStore = _services.GetService<SourceFeedStore>();
-                SourceSwitcherSheet.Populate(host, registry, feedStore, _haptics, activeSource, onSelected, dismiss);
-                return null;
+                // Returned detach runs from the sheet's Closed handler (CleanupSession → OnClosed).
+                return SourceSwitcherSheet.Populate(
+                    host,
+                    registry,
+                    feedStore,
+                    _haptics,
+                    activeSource,
+                    onSelected,
+                    dismiss,
+                    _services.GetService<PlatformEnablement>(),
+                    _services.GetService<GlobalAppStatusService>(),
+                    _services.GetService<IProjectRepository>(),
+                    _services.GetService<IAuthorityBus>());
             },
             ct: ct);
     }
@@ -67,7 +84,12 @@ public sealed class MobileSheetService : IMobileSheetService
             build: (host, _) =>
             {
                 var vm = _services.GetRequiredService<PipelineDashboardViewModel>();
-                return PipelineRadarSheet.Populate(host, vm);
+                var activePipeline = _services.GetService<ActivePipeline>();
+                return PipelineRadarSheet.Populate(
+                    host,
+                    vm,
+                    onCheckNow: () => activePipeline?.Poll.RequestCheckNow(),
+                    haptics: _haptics);
             },
             ct: ct);
 
@@ -85,7 +107,32 @@ public sealed class MobileSheetService : IMobileSheetService
             maxHeightFraction: 0.80,
             build: (host, dismiss) =>
             {
-                ProjectFiltersSheet.Populate(host, current, _haptics, onApplied, dismiss);
+                // The sheet renders the ACTIVE feed's descriptor vocabulary and hands the raw
+                // facet map back through the same ApplyFilterSelection mutation path the desktop
+                // FilterModal uses (module owns query grammar; UI never concatenates a query).
+                var feed = _services.GetService<ProjectFeedViewModel>();
+                ProjectFiltersSheet.Populate(
+                    host,
+                    current,
+                    feed?.FilterDescriptor,
+                    feed?.FilterStoredQuery ?? string.Empty,
+                    _haptics,
+                    async (result, facetSelection) =>
+                    {
+                        if (feed is not null)
+                        {
+                            // boundary: the sheet still carries raw wire strings; the typed
+                            // facet brands are minted here at the UI edge (desktop parity).
+                            feed.ApplyFilterSelection(facetSelection.ToDictionary(
+                                kvp => FilterFacetKey.From(PlainString.From(kvp.Key)),
+                                kvp => (IReadOnlyList<FilterFacetValue>)kvp.Value
+                                    .Select(v => FilterFacetValue.From(PlainString.From(v)))
+                                    .ToList()));
+                        }
+
+                        await onApplied(result);
+                    },
+                    dismiss);
                 return null;
             },
             ct: ct);
@@ -180,11 +227,27 @@ public sealed class MobileSheetService : IMobileSheetService
                 var registry = _services.GetRequiredService<SourceRegistry>();
                 var enablement = _services.GetRequiredService<PlatformEnablement>();
                 var toasts = _services.GetService<IToastService>();
-                PlatformsManagerSheet.Populate(host, registry, enablement, _haptics, toasts, onChanged, dismiss);
+                PlatformsManagerSheet.Populate(host, registry, enablement, _haptics, toasts, onChanged, dismiss,
+                    _services.GetService<IMobileBackgroundPollController>());
                 return null;
             },
             ct: ct);
     }
+
+    public Task ShowSessionCookieAsync(SourceId source, CancellationToken ct = default) =>
+        PresentAsync(
+            title: "جلسة المنصة",
+            titleIcon: FaGlyph.Key,
+            maxHeightFraction: 0.78,
+            build: (host, dismiss) =>
+            {
+                var registry = _services.GetRequiredService<SourceRegistry>();
+                var cookieStores = _services.GetRequiredService<ICookieStoreProvider>();
+                var descriptor = registry.Get(source);
+                SessionCookieSheet.Populate(host, cookieStores.For(source), descriptor, _haptics, _services.GetService<IToastService>(), dismiss);
+                return null;
+            },
+            ct: ct);
 
     public Task DismissAsync(CancellationToken ct = default)
     {
@@ -280,6 +343,14 @@ public sealed class MobileSheetService : IMobileSheetService
                 sheet.SetDynamicResource(VisualElement.BackgroundColorProperty, ThemeTokenKeys.SurfaceCard);
 
                 SheetInsets.ApplyMaxHeight(sheet, maxHeightFraction);
+
+                // FitToContent + native MaxHeight leaves the body's Auto grid row unconstrained:
+                // the ScrollView measures at full content height and the sheet clips the overflow,
+                // leaving zero scroll range. Cap the scroll viewport to the sheet's max height
+                // minus header/footer chrome so overflowing content actually scrolls.
+                var display = DeviceDisplay.Current.MainDisplayInfo;
+                var maxSheetHeight = maxHeightFraction * display.Height / display.Density;
+                host.BodyScroll.MaximumHeightRequest = Math.Max(200, maxSheetHeight - 185);
                 host.AttachInsets(target => SheetInsets.ApplyBottomInsetPadding(sheet, target));
 
                 Action onTokensChanged = () => sheet.Dispatcher.Dispatch(() =>

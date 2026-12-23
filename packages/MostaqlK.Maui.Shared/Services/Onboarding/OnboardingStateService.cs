@@ -1,4 +1,3 @@
-using Microsoft.Maui.Storage;
 using MostaqlK.Core.Sources;
 using MostaqlK.Infrastructure.Database;
 using MostaqlK.Models;
@@ -8,6 +7,11 @@ using MostaqlK.Types.Brands;
 using MostaqlK.Types.Primitives;
 
 namespace MostaqlK.Services.Onboarding;
+
+/// <summary>One interest the user picked in the wizard: the shared category slug plus the
+/// localized Arabic label, so <see cref="UserProfile.Interests"/> stores a real
+/// <see cref="ProfileTag"/> pair instead of the slug duplicated as its own name.</summary>
+public sealed record OnboardingInterestSelection(NonEmptyString Slug, NonEmptyString LabelAr);
 
 /// <summary>Owns the first-run onboarding completion flag and the per-platform personalization writes.</summary>
 public sealed class OnboardingStateService
@@ -21,6 +25,9 @@ public sealed class OnboardingStateService
     private readonly ISettingsRepository _settings;
     private readonly SourceRegistry _registry;
     private readonly IUserProfileRepository _profiles;
+    private readonly SourcePipelineOrchestrator? _orchestrator;
+    private readonly PlatformEnablement? _enablement;
+    private readonly Microsoft.Maui.Storage.IPreferences _preferences;
     private readonly SourceId _source = SourceId.LegacyDefaultSource;
     private int _completionRecorded;
 
@@ -28,15 +35,21 @@ public sealed class OnboardingStateService
         IPollService pollService,
         ISettingsRepository settings,
         SourceRegistry registry,
-        IUserProfileRepository profiles)
+        IUserProfileRepository profiles,
+        SourcePipelineOrchestrator? orchestrator = null,
+        PlatformEnablement? enablement = null,
+        Microsoft.Maui.Storage.IPreferences? preferences = null)
     {
         _pollService = pollService;
         _settings = settings;
         _registry = registry;
         _profiles = profiles;
+        _orchestrator = orchestrator;
+        _enablement = enablement;
+        _preferences = preferences ?? Microsoft.Maui.Storage.Preferences.Default;
     }
 
-    public PlainBool IsCompleted => PlainBool.From(Preferences.Get(CompletionPreferenceKey.ToString(), false));
+    public PlainBool IsCompleted => PlainBool.From(_preferences.Get(CompletionPreferenceKey.ToString(), false));
 
     public PlainString QueryParams => PlainString.From(_settings.Get(_source, SettingsKeys.QueryParams, string.Empty));
 
@@ -48,35 +61,42 @@ public sealed class OnboardingStateService
     }
 
     /// <summary>
-    /// Persists the chosen interests as each platform's own query string (built by the platform's
-    /// descriptor — the shared code never names a facet key or concatenates a query, contract §8),
-    /// then the completion marker, exactly once. An empty selection means all projects for every
-    /// platform. Platform enable/disable was already persisted live through PlatformEnablement while
-    /// the wizard was open; the pipeline seeds both values per platform when it starts after this.
+    /// Persists the wizard's selections for EVERY registered source — interests as structured
+    /// <see cref="ProfileTag"/> rows (slug + Arabic label, never slug-as-name), the optional quick
+    /// profile fields merged over whatever the profile page already wrote (skills, budget band,
+    /// availability and username are preserved), and the per-source composed query string. Then the
+    /// composed query is pushed live to every ENABLED source's running pipeline so a re-run from the
+    /// settings surface takes effect without a restart.
     /// <para>
-    /// v4 R2.1/R2.2 makes this the FIRST writer of the profile model: the interests are stored as
-    /// structured rows in <c>user_profile_tags</c> per source, and the query string becomes a derived
-    /// output of that row rather than the storage format. The profile page is the second writer and
-    /// re-derives the same string, so the two writers cannot disagree.
+    /// This is deliberately separate from the first-run latch: re-entering the wizard after
+    /// onboarding still rewrites the profile and query params, it just does not re-fire the
+    /// startup-only <see cref="Completed"/> event.
     /// </para>
     /// </summary>
-    public async Task<PlainBool> CompleteAsync(IReadOnlyList<NonEmptyString> selectedInterests)
+    public async Task<PlainBool> SaveSelectionsAsync(
+        IReadOnlyList<OnboardingInterestSelection> selections,
+        NonEmptyString? displayName = null,
+        NonEmptyString? headline = null,
+        NonEmptyString? username = null)
     {
-        if (Interlocked.Exchange(ref _completionRecorded, 1) != 0 || IsCompleted.Value)
-        {
-            return PlainBool.False;
-        }
+        var facetInterests =
+            (IReadOnlyList<FilterFacetValue>)[.. selections.Select(static s => FilterFacetValue.From(s.Slug.AsPlain()))];
 
-        IReadOnlyList<FilterFacetValue> facetInterests =
-            [.. selectedInterests.Select(static i => FilterFacetValue.From(i.AsPlain()))];
         foreach (var descriptor in _registry.All)
         {
             var existing = await _profiles.GetAsync(descriptor.Id).ConfigureAwait(false);
-            var profile = (existing.IsOk.Value && existing.Value is not null
-                    ? existing.Value
-                    : new UserProfile { Source = descriptor.Id })
-                with
-            { Interests = selectedInterests.Select(value => new ProfileTag(value, value)).ToList() };
+            var baseProfile = existing.IsOk.Value && existing.Value is not null
+                ? existing.Value
+                : new UserProfile { Source = descriptor.Id };
+            var profile = baseProfile with
+            {
+                Interests = selections
+                    .Select(s => new ProfileTag(s.Slug, s.LabelAr))
+                    .ToList(),
+                DisplayName = displayName ?? baseProfile.DisplayName,
+                Headline = headline ?? baseProfile.Headline,
+                Username = username ?? baseProfile.Username,
+            };
 
             var written = await _profiles.UpsertAsync(profile).ConfigureAwait(false);
             if (!written.IsOk.Value)
@@ -88,15 +108,72 @@ public sealed class OnboardingStateService
 
             var query = OnboardingQueryComposer.BuildQueryFor(descriptor, facetInterests).ToString();
             _settings.Set(descriptor.Id, SettingsKeys.QueryParams, query);
-            if (descriptor.Id == _source)
+            PushQueryToPipeline(descriptor.Id, query);
+        }
+
+        return PlainBool.True;
+    }
+
+    /// <summary>
+    /// First-run completion: applies the selections, then latches the app-global completion flag and
+    /// fires <see cref="Completed"/> exactly once. On re-entry (<see cref="IsCompleted"/> already
+    /// true) the selections are still persisted via <see cref="SaveSelectionsAsync"/> but the
+    /// startup latch and event are skipped.
+    /// </summary>
+    public async Task<PlainBool> CompleteAsync(
+        IReadOnlyList<OnboardingInterestSelection> selections,
+        NonEmptyString? displayName = null,
+        NonEmptyString? headline = null,
+        NonEmptyString? username = null)
+    {
+        await SaveSelectionsAsync(selections, displayName, headline, username).ConfigureAwait(false);
+
+        if (Interlocked.Exchange(ref _completionRecorded, 1) != 0 || IsCompleted.Value)
+        {
+            return PlainBool.False;
+        }
+
+        _preferences.Set(CompletionPreferenceKey.ToString(), true);
+        _settings.SetGlobal(SettingsKeys.IsPollingActive, true);
+        Completed?.Invoke(this, EventArgs.Empty);
+        return PlainBool.True;
+    }
+
+    /// <summary>Backward-compatible overload for callers that only carry interest slugs (no labels).</summary>
+    public Task<PlainBool> CompleteAsync(IReadOnlyList<NonEmptyString> selectedInterests) =>
+        CompleteAsync(
+            [.. selectedInterests.Select(static i => new OnboardingInterestSelection(i, i))],
+            displayName: null,
+            headline: null,
+            username: null);
+
+    /// <summary>Pushes the composed query into the running pipeline of every enabled source (the
+    /// orchestrator holds one <see cref="IPollService"/> per source; <see cref="_pollService"/> is
+    /// only the legacy-default fallback when no orchestrator is wired).</summary>
+    [MostaqlK.Core.ErrorOutcome(MostaqlK.Core.ErrorOutcome.Ignored, Label = "OnboardingStateService.PushQueryToPipeline")]
+    private void PushQueryToPipeline(SourceId source, string query)
+    {
+        if (_enablement is not null && !_enablement.IsEnabled(source).Value)
+        {
+            return;
+        }
+
+        try
+        {
+            var pipeline = _orchestrator?.For(source);
+            if (pipeline is not null)
+            {
+                pipeline.Poll.QueryParams = QueryString.From(PlainString.From(query));
+            }
+            else if (source == _source)
             {
                 _pollService.QueryParams = QueryString.From(PlainString.From(query));
             }
         }
-
-        Preferences.Set(CompletionPreferenceKey.ToString(), true);
-        _settings.SetGlobal(SettingsKeys.IsPollingActive, true);
-        Completed?.Invoke(this, EventArgs.Empty);
-        return PlainBool.True;
+        catch (KeyNotFoundException)
+        {
+            // A descriptor without a built pipeline cannot be running; the persisted setting still
+            // seeds it correctly on the next StartAll.
+        }
     }
 }

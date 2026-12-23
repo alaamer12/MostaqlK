@@ -29,6 +29,16 @@
     <Compile Include="..\..\tools\ParserTests\NativeSdkWallGate.cs" Link="Contracts\NativeSdkWallGate.cs" />
     <Compile Include="..\..\tools\ParserTests\VendorImportWallGate.cs" Link="Contracts\VendorImportWallGate.cs" />
     <Compile Include="..\..\tools\ParserTests\MarkupWallGate.cs" Link="Contracts\MarkupWallGate.cs" />
+    <!-- Headless-safe Maui.Shared services under reactive-UI test (RX suite): plain C# with an
+         injectable marshal seam, no MAUI surface — same link pattern as the contract gates. -->
+    <Compile Include="..\..\..\..\packages\MostaqlK.Maui.Shared\Services\GlobalAppStatusService.cs" Link="Mobile\GlobalAppStatusService.cs" />
+    <Compile Include="..\..\..\..\packages\MostaqlK.Maui.Shared\Services\NotificationDispatcher.cs" Link="Mobile\NotificationDispatcher.cs" />
+    <Compile Include="..\..\..\..\packages\MostaqlK.Maui.Shared\Services\Pipeline\SourcePipelineOrchestrator.cs" Link="Mobile\SourcePipelineOrchestrator.cs" />
+    <Compile Include="..\..\..\..\packages\MostaqlK.Maui.Shared\Services\Pipeline\PipelineStoreBridge.cs" Link="Mobile\PipelineStoreBridge.cs" />
+    <Compile Include="..\..\..\..\packages\MostaqlK.Maui.Shared\Services\Onboarding\OnboardingStateService.cs" Link="Mobile\OnboardingStateService.cs" />
+    <Compile Include="..\..\..\..\packages\MostaqlK.Maui.Shared\Services\AppLifecycleService.cs" Link="Mobile\AppLifecycleService.cs" />
+    <Compile Include="..\..\..\..\apps\mobile\Services\Background\BoundedBackgroundCycle.cs" Link="Mobile\BoundedBackgroundCycle.cs" />
+    <Compile Include="..\..\..\..\apps\mobile\Services\SavedProjectsStore.cs" Link="Mobile\SavedProjectsStore.cs" />
   </ItemGroup>
 
   <ItemGroup>

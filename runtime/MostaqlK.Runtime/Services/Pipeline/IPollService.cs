@@ -1,4 +1,5 @@
 using MostaqlK.Core;
+using MostaqlK.Models;
 using MostaqlK.Types.Brands;
 using MostaqlK.Types.Primitives;
 
@@ -45,6 +46,13 @@ public interface IPollService
 
     /// <summary>Forces an immediate poll cycle outside of the regular timer, without waiting for the next tick.</summary>
     public void RequestCheckNow();
+
+    /// <summary>
+    /// Forces one own-profile crawl for this pipeline's source right now (the user-facing
+    /// «مزامنة الآن»), bypassing the crawl cadence but keeping its gates. Returns the snapshot row
+    /// the attempt produced, <c>null</c> when there was nothing to read as, or the failure.
+    /// </summary>
+    public Task<Result<ProfileSnapshot?>> SyncProfileNowAsync(CancellationToken cancellationToken = default);
 
     /// <summary>
     /// Optional query parameters (e.g. category=development&amp;sort=latest) appended to

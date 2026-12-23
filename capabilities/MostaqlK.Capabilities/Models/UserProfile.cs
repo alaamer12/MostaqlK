@@ -23,6 +23,15 @@ public sealed record UserProfile
 
     public NonEmptyString? Username { get; init; }
 
+    /// <summary>Display name shown across chrome, profile and notifications (schema v13 column).</summary>
+    public NonEmptyString? DisplayName { get; init; }
+
+    /// <summary>One-line professional headline under the display name.</summary>
+    public NonEmptyString? Headline { get; init; }
+
+    /// <summary>Free-text bio paragraph.</summary>
+    public NonEmptyString? Bio { get; init; }
+
     /// <summary>Self-declared target price band, e.g. "25-50" — a thin global-ish fact but stored per source.</summary>
     public NonEmptyString? TargetBand { get; init; }
 

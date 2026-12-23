@@ -11,7 +11,9 @@ using MostaqlK.Core.Sources;
 using MostaqlK.Features.More.Views;
 using MostaqlK.Features.Projects.ViewModels;
 using MostaqlK.Models;
+using MostaqlK.Services;
 using MostaqlK.Services.Diagnostics;
+using MostaqlK.Services.Pipeline;
 using MostaqlK.Types.Brands;
 using MostaqlK.Types.Primitives;
 using MostaqlK.UI.Chrome;
@@ -30,7 +32,7 @@ namespace MostaqlK.Features.Projects.Views;
 /// <summary>
 /// Real project details page backed by <see cref="ProjectDetailsViewModel"/> with zero hardcoded
 /// mock records and zero fabricated scores. Uses <see cref="MobileBackBar"/>, dynamic theme/brand
-/// resources, verified <see cref="FaGlyph.ArrowUpFromBracket"/> share action, <see cref="SavedStore"/>
+/// resources, verified <see cref="FaGlyph.ArrowUpFromBracket"/> share action, <see cref="SavedProjectsStore"/>
 /// bookmarks, <see cref="IToastService"/> feedback, and <see cref="AppActionButton"/> primary CTA.
 /// </summary>
 [QueryProperty(nameof(SourceIdParam), "sourceId")]
@@ -42,6 +44,9 @@ public sealed class ProjectDetailsPage : ContentPage
     private readonly IToastService? _toast;
     private readonly IHapticService? _haptics;
     private readonly IConnectivity _connectivity;
+    private readonly SavedProjectsStore _saved;
+    private readonly SourceFeedStore _feedStore;
+    private readonly PipelineStoreBridge? _bridge;
 
     private readonly MobileBackBar _backBar;
     private readonly FaIcon _topBookmarkIcon;
@@ -61,6 +66,8 @@ public sealed class ProjectDetailsPage : ContentPage
     private Label? _descToggleLabel;
     private bool _isSubscribed;
     private bool _isOffline;
+    private bool _renderQueued;
+    private readonly List<(AttachmentItemViewModel Item, PropertyChangedEventHandler Handler)> _attachmentHandlers = [];
 
     /// <summary>Registered route for a project — shared by feed/home row taps and startup navigation.</summary>
     public static AppRoutePath RouteFor(SourceId source, SiteProjectId projectId) =>
@@ -79,6 +86,9 @@ public sealed class ProjectDetailsPage : ContentPage
         _toast = services.GetService<IToastService>();
         _haptics = services.GetService<IHapticService>();
         _connectivity = services.GetService<IConnectivity>() ?? Connectivity.Current;
+        _saved = services.GetRequiredService<SavedProjectsStore>();
+        _feedStore = services.GetRequiredService<SourceFeedStore>();
+        _bridge = services.GetService<PipelineStoreBridge>();
 
         Title = string.Empty;
         FlowDirection = FlowDirection.RightToLeft;
@@ -94,6 +104,17 @@ public sealed class ProjectDetailsPage : ContentPage
             VerticalOptions = LayoutOptions.Center,
         };
         shareIcon.SetDynamicResource(Label.TextColorProperty, "TextPrimary");
+
+        var copyIcon = new FaIcon
+        {
+            Icon = FaGlyph.Link,
+            FontSize = 15,
+            HorizontalOptions = LayoutOptions.Center,
+            VerticalOptions = LayoutOptions.Center,
+        };
+        copyIcon.SetDynamicResource(Label.TextColorProperty, "TextPrimary");
+
+        var copyButton = BuildIconAction(copyIcon, "نسخ رابط المشروع", () => _ = CopyProjectLinkAsync());
 
         var shareButton = BuildIconAction(shareIcon, "مشاركة المشروع", () => _ = ShareProjectAsync());
 
@@ -116,7 +137,7 @@ public sealed class ProjectDetailsPage : ContentPage
             {
                 Spacing = 2,
                 VerticalOptions = LayoutOptions.Center,
-                Children = { shareButton, topBookmarkButton },
+                Children = { copyButton, shareButton, topBookmarkButton },
             },
         };
 
@@ -243,6 +264,13 @@ public sealed class ProjectDetailsPage : ContentPage
         UpdateConnectivityState();
         SyncBookmarkButtons();
         SyncOfflineBanner();
+        _ = HydrateSavedAsync();
+    }
+
+    private async Task HydrateSavedAsync()
+    {
+        await _saved.EnsureHydratedAsync().ConfigureAwait(false);
+        MainThread.BeginInvokeOnMainThread(SyncBookmarkButtons);
     }
 
     protected override void OnDisappearing()
@@ -291,6 +319,12 @@ public sealed class ProjectDetailsPage : ContentPage
         ThemeTokens.TokensChanged += OnPaletteOrThemeChanged;
         _connectivity.ConnectivityChanged -= OnConnectivityChanged;
         _connectivity.ConnectivityChanged += OnConnectivityChanged;
+        _feedStore.SnapshotUpdated += OnFeedSnapshotUpdated;
+        _saved.Changed += OnSavedChanged;
+        if (_bridge is not null)
+        {
+            _bridge.ProjectEnriched += OnProjectEnriched;
+        }
     }
 
     private void Unsubscribe()
@@ -305,6 +339,24 @@ public sealed class ProjectDetailsPage : ContentPage
         BrandPalette.PaletteChanged -= OnPaletteOrThemeChanged;
         ThemeTokens.TokensChanged -= OnPaletteOrThemeChanged;
         _connectivity.ConnectivityChanged -= OnConnectivityChanged;
+        _feedStore.SnapshotUpdated -= OnFeedSnapshotUpdated;
+        _saved.Changed -= OnSavedChanged;
+        if (_bridge is not null)
+        {
+            _bridge.ProjectEnriched -= OnProjectEnriched;
+        }
+
+        DetachAttachmentHandlers();
+    }
+
+    private void DetachAttachmentHandlers()
+    {
+        foreach (var (item, handler) in _attachmentHandlers)
+        {
+            item.PropertyChanged -= handler;
+        }
+
+        _attachmentHandlers.Clear();
     }
 
     private bool TryParseRouteIdentity(out SourceProjectId identity)
@@ -338,6 +390,14 @@ public sealed class ProjectDetailsPage : ContentPage
         {
             SyncStateViews();
             await _viewModel.LoadAsync(identity);
+
+            // Mark-read on open: optimistic store overlay + deferred DB write (same path the
+            // feed row tap uses). Guarded by the store's unread flag so repeat opens don't
+            // re-enqueue redundant writes.
+            if (_viewModel.IsLoadedUnread)
+            {
+                _ = _viewModel.MarkAsReadAsync();
+            }
         }
         catch (Exception ex)
         {
@@ -352,8 +412,17 @@ public sealed class ProjectDetailsPage : ContentPage
 
     private void OnViewModelPropertyChanged(object? sender, PropertyChangedEventArgs e)
     {
+        // Coalesce the LoadAsync property storm (Details → Skills → Attachments → Bidders →
+        // MetaSections → …) into ONE body rebuild per UI frame instead of 8–10 full rebuilds.
+        if (_renderQueued)
+        {
+            return;
+        }
+
+        _renderQueued = true;
         MainThread.BeginInvokeOnMainThread(() =>
         {
+            _renderQueued = false;
             if (string.Equals(e.PropertyName, nameof(ProjectDetailsViewModel.IsDescriptionExpanded), StringComparison.Ordinal))
             {
                 SyncDescriptionClamp();
@@ -369,12 +438,70 @@ public sealed class ProjectDetailsPage : ContentPage
                 or nameof(ProjectDetailsViewModel.HasBidders)
                 or nameof(ProjectDetailsViewModel.DecisionFacts)
                 or nameof(ProjectDetailsViewModel.SchemaSections)
-                or nameof(ProjectDetailsViewModel.OwnerStats))
+                or nameof(ProjectDetailsViewModel.OwnerStats)
+                or nameof(ProjectDetailsViewModel.HasOwnerRecentProjects)
+                or nameof(ProjectDetailsViewModel.IsLoadedUnread))
             {
                 SyncStateViews();
             }
         });
     }
+
+    /// <summary>
+    /// Live reload: when the feed store publishes a snapshot whose row for the open project just
+    /// flipped to <see cref="EnrichmentStatus.Enriched"/>, re-run the details load so the page
+    /// refines in place (Provisional shell → Confirmed) without a manual refresh.
+    /// </summary>
+    private void OnFeedSnapshotUpdated(FeedSnapshot snapshot)
+    {
+        if (_viewModel.Details is not { } details
+            || details.EnrichmentStatus == EnrichmentStatus.Enriched
+            || snapshot.Source != details.Source)
+        {
+            return;
+        }
+
+        var enriched = snapshot.Items.Any(i =>
+            i.ProjectId == details.ProjectId && i.Summary?.EnrichmentStatus == EnrichmentStatus.Enriched);
+        if (!enriched)
+        {
+            return;
+        }
+
+        MainThread.BeginInvokeOnMainThread(() =>
+        {
+            if (_currentIdentity is { } identity)
+            {
+                _ = LoadIdentityAsync(identity);
+            }
+        });
+    }
+
+    /// <summary>
+    /// Live enrichment beyond the feed slice (reactive plan R3.1): the bridge names the exact
+    /// <see cref="SourceProjectId"/> a worker finished — including projects older than the
+    /// top-100 recent window opened from Saved/Search — so the open page reloads into full
+    /// details the moment enrichment lands, with no pull-to-refresh.
+    /// </summary>
+    private void OnProjectEnriched(SourceProjectId enrichedId)
+    {
+        if (_currentIdentity != enrichedId)
+        {
+            return;
+        }
+
+        MainThread.BeginInvokeOnMainThread(() =>
+        {
+            if (_currentIdentity == enrichedId)
+            {
+                _ = LoadIdentityAsync(enrichedId);
+            }
+        });
+    }
+
+    /// <summary>Bookmark flips from any surface repaint this page's header + CTA icons live.</summary>
+    private void OnSavedChanged() =>
+        MainThread.BeginInvokeOnMainThread(SyncBookmarkButtons);
 
     private void OnPaletteOrThemeChanged()
     {
@@ -453,6 +580,7 @@ public sealed class ProjectDetailsPage : ContentPage
 
     private void RenderDetails(ProjectDetails details)
     {
+        DetachAttachmentHandlers();
         _bodyStack.Children.Clear();
         _descLabel = null;
         _descToggleLabel = null;
@@ -536,7 +664,19 @@ public sealed class ProjectDetailsPage : ContentPage
         };
         sourceName.SetDynamicResource(Label.TextColorProperty, "TextMuted");
 
-        var enrichmentBadge = BuildEnrichmentBadge(details.EnrichmentStatus);
+        var enrichmentBadge = BuildEnrichmentBadge();
+
+        // "· اكتُشف {date}" caption under the title line — empty string hides it.
+        var discovered = new Label
+        {
+            Text = string.IsNullOrEmpty(_viewModel.DiscoveredAtText)
+                ? string.Empty
+                : $"· اكتُشف {_viewModel.DiscoveredAtText}",
+            FontFamily = "Tajawal",
+            FontSize = 11.5,
+            IsVisible = !string.IsNullOrEmpty(_viewModel.DiscoveredAtText),
+        };
+        discovered.SetDynamicResource(Label.TextColorProperty, "TextMuted");
 
         var sourceLine = new Grid
         {
@@ -590,6 +730,7 @@ public sealed class ProjectDetailsPage : ContentPage
             {
                 sourceLine,
                 title,
+                discovered,
                 new HorizontalStackLayout
                 {
                     Spacing = 6,
@@ -598,49 +739,22 @@ public sealed class ProjectDetailsPage : ContentPage
             },
         };
 
-        if (details.ProjectStatus is { } status && !string.IsNullOrWhiteSpace(status.Primitive.Value))
-        {
-            var statusLabel = new Label
-            {
-                Text = status.Primitive.Value.Trim(),
-                FontFamily = "TajawalExtraBold",
-                FontSize = 11,
-            };
-            statusLabel.SetDynamicResource(Label.TextColorProperty, "TextSecondaryStrong");
-
-            var statusChip = new Border
-            {
-                StrokeThickness = 1,
-                StrokeShape = new RoundRectangle { CornerRadius = 999 },
-                Padding = new Thickness(10, 4),
-                HorizontalOptions = LayoutOptions.Start,
-                Content = statusLabel,
-            };
-            statusChip.SetDynamicResource(VisualElement.BackgroundColorProperty, "SurfaceElevated");
-            statusChip.SetDynamicResource(Border.StrokeProperty, "HairlineBrush");
-            hero.Children.Add(statusChip);
-        }
-
+        // NOTE: no ProjectStatus chip here — the status already renders as an accent fact in the
+        // decision strip; a second chip duplicated it.
         return hero;
     }
 
-    private static Border BuildEnrichmentBadge(EnrichmentStatus status)
+    /// <summary>Enrichment badge driven by the shared VM's badge contract (text + icon + tones).</summary>
+    private Border BuildEnrichmentBadge()
     {
-        var (text, bgToken, fgToken) = status switch
-        {
-            EnrichmentStatus.Enriched => ("مكتمل", "PositiveSoft", "Positive"),
-            EnrichmentStatus.Failed => ("تعذّر الإثراء", "DangerSoft", "Danger"),
-            _ => ("قيد التحليل", "WarningSoft", "Warning"),
-        };
-
         var label = new Label
         {
-            Text = text,
+            Text = _viewModel.EnrichmentBadgeText,
             FontFamily = "TajawalBold",
             FontSize = 11,
             VerticalOptions = LayoutOptions.Center,
         };
-        label.SetDynamicResource(Label.TextColorProperty, fgToken);
+        label.SetDynamicResource(Label.TextColorProperty, "TextPrimary");
 
         var badge = new Border
         {
@@ -648,9 +762,23 @@ public sealed class ProjectDetailsPage : ContentPage
             StrokeShape = new RoundRectangle { CornerRadius = 999 },
             Padding = new Thickness(10, 4),
             VerticalOptions = LayoutOptions.Center,
-            Content = label,
+            Content = new HorizontalStackLayout
+            {
+                Spacing = 5,
+                Children =
+                {
+                    new AppIcon
+                    {
+                        Icon = _viewModel.EnrichmentBadgeIcon,
+                        FontSize = 11,
+                        VerticalOptions = LayoutOptions.Center,
+                    },
+                    label,
+                },
+            },
         };
-        badge.SetDynamicResource(VisualElement.BackgroundColorProperty, bgToken);
+        badge.BackgroundColor = Color.FromArgb(_viewModel.EnrichmentBadgeBackground);
+        label.TextColor = Color.FromArgb(_viewModel.EnrichmentBadgeForeground);
         return badge;
     }
 
@@ -807,8 +935,10 @@ public sealed class ProjectDetailsPage : ContentPage
         }
 
         var expanded = _viewModel.IsDescriptionExpanded;
-        _descLabel.MaxLines = expanded ? int.MaxValue : 5;
-        _descLabel.LineBreakMode = expanded ? LineBreakMode.WordWrap : LineBreakMode.TailTruncation;
+        // Clamp budget comes from the VM (2 lines collapsed) so the "عرض المزيد" heuristic and
+        // the rendered clamp can never disagree again.
+        _descLabel.MaxLines = expanded ? int.MaxValue : _viewModel.DescriptionMaxLines;
+        _descLabel.LineBreakMode = _viewModel.DescriptionLineBreakMode;
         if (_descToggleLabel is not null)
         {
             _descToggleLabel.Text = expanded ? "عرض أقل" : "عرض المزيد";
@@ -859,6 +989,17 @@ public sealed class ProjectDetailsPage : ContentPage
         };
         initials.SetDynamicResource(Label.TextColorProperty, "BrandInk");
 
+        // Avatar: real profile image when the source carried one, initials badge otherwise.
+        View avatarContent = initials;
+        if (!string.IsNullOrWhiteSpace(_viewModel.OwnerAvatarUrl))
+        {
+            avatarContent = new Image
+            {
+                Source = ImageSource.FromUri(new Uri(_viewModel.OwnerAvatarUrl)),
+                Aspect = Aspect.AspectFill,
+            };
+        }
+
         var avatar = new Border
         {
             WidthRequest = 46,
@@ -866,7 +1007,7 @@ public sealed class ProjectDetailsPage : ContentPage
             StrokeThickness = 1,
             StrokeShape = new RoundRectangle { CornerRadius = 23 },
             VerticalOptions = LayoutOptions.Start,
-            Content = initials,
+            Content = avatarContent,
         };
         avatar.SetDynamicResource(VisualElement.BackgroundColorProperty, "BrandSoft");
         avatar.SetDynamicResource(Border.StrokeProperty, "BrandBrush");
@@ -890,6 +1031,35 @@ public sealed class ProjectDetailsPage : ContentPage
             };
             sub.SetDynamicResource(Label.TextColorProperty, "TextMuted");
             identityStack.Children.Add(sub);
+        }
+
+        if (_viewModel.HasClientMeta)
+        {
+            var meta = new Label
+            {
+                Text = _viewModel.ClientMeta,
+                FontFamily = "Tajawal",
+                FontSize = 11.5,
+            };
+            meta.SetDynamicResource(Label.TextColorProperty, "TextMuted");
+            identityStack.Children.Add(meta);
+        }
+
+        // Rating + completed-projects chips beside the identity when the site carries them.
+        var factChips = new HorizontalStackLayout { Spacing = 6 };
+        if (_viewModel.HasOwnerRating)
+        {
+            factChips.Children.Add(BuildOwnerFactChip($"★ {_viewModel.OwnerRatingText}"));
+        }
+
+        if (_viewModel.HasOwnerCompletedProjects)
+        {
+            factChips.Children.Add(BuildOwnerFactChip($"{_viewModel.OwnerCompletedProjectsText} مشروع مكتمل"));
+        }
+
+        if (factChips.Children.Count > 0)
+        {
+            identityStack.Children.Add(factChips);
         }
 
         var headerRow = new HorizontalStackLayout
@@ -945,11 +1115,136 @@ public sealed class ProjectDetailsPage : ContentPage
             cardStack.Children.Add(statsGrid);
         }
 
+        if (_viewModel.HasOwnerProfileUrl)
+        {
+            var line = new BoxView { HeightRequest = 1 };
+            line.SetDynamicResource(BoxView.ColorProperty, "Hairline");
+            cardStack.Children.Add(line);
+
+            var profileLabel = new Label
+            {
+                Text = "عرض ملف العميل",
+                FontFamily = "TajawalExtraBold",
+                FontSize = 12.5,
+                HorizontalOptions = LayoutOptions.Center,
+            };
+            profileLabel.SetDynamicResource(Label.TextColorProperty, "BrandInk");
+
+            var profileTap = new TapGestureRecognizer();
+            profileTap.Tapped += (_, _) => _ = OpenOwnerProfileAsync();
+            profileLabel.GestureRecognizers.Add(profileTap);
+            SemanticProperties.SetDescription(profileLabel, "عرض ملف العميل");
+            cardStack.Children.Add(profileLabel);
+        }
+
+        if (_viewModel.HasOwnerRecentProjects)
+        {
+            var line = new BoxView { HeightRequest = 1 };
+            line.SetDynamicResource(BoxView.ColorProperty, "Hairline");
+            cardStack.Children.Add(line);
+
+            var recentHeader = new Label
+            {
+                Text = "مشاريع أخرى لهذا العميل",
+                FontFamily = "TajawalExtraBold",
+                FontSize = 12,
+            };
+            recentHeader.SetDynamicResource(Label.TextColorProperty, "TextSecondaryStrong");
+            cardStack.Children.Add(recentHeader);
+
+            foreach (var summary in _viewModel.OwnerRecentProjects)
+            {
+                cardStack.Children.Add(BuildOwnerRecentRow(summary));
+            }
+        }
+
         return new VerticalStackLayout
         {
             Spacing = 8,
             Children = { BuildSectionHeader("صاحب المشروع"), BuildCard(cardStack) },
         };
+    }
+
+    private static Border BuildOwnerFactChip(string text)
+    {
+        var label = new Label
+        {
+            Text = text,
+            FontFamily = "TajawalBold",
+            FontSize = 10.5,
+            VerticalOptions = LayoutOptions.Center,
+        };
+        label.SetDynamicResource(Label.TextColorProperty, "TextSecondaryStrong");
+
+        var chip = new Border
+        {
+            StrokeThickness = 1,
+            StrokeShape = new RoundRectangle { CornerRadius = 999 },
+            Padding = new Thickness(8, 3),
+            Content = label,
+        };
+        chip.SetDynamicResource(VisualElement.BackgroundColorProperty, "SurfaceElevated");
+        chip.SetDynamicResource(Border.StrokeProperty, "HairlineBrush");
+        return chip;
+    }
+
+    private View BuildOwnerRecentRow(ProjectSummary summary)
+    {
+        var title = new Label
+        {
+            Text = summary.Title.ToString(),
+            FontFamily = "TajawalBold",
+            FontSize = 12.5,
+            MaxLines = 2,
+            LineBreakMode = LineBreakMode.TailTruncation,
+        };
+        title.SetDynamicResource(Label.TextColorProperty, "TextPrimary");
+
+        var row = new PressableRow
+        {
+            IsCard = false,
+            Padding = new Thickness(0, 8),
+            MinimumHeightRequest = 44,
+            Command = new Command(() => _ = OpenOwnerRecentAsync(summary)),
+            Content = title,
+        };
+        return row;
+    }
+
+    [MostaqlK.Core.ErrorOutcome(MostaqlK.Core.ErrorOutcome.Handled, Label = "ProjectDetailsPage.OpenOwnerRecentAsync")]
+    private async Task OpenOwnerRecentAsync(ProjectSummary summary)
+    {
+        try
+        {
+            _haptics?.Selection();
+            await Shell.Current.GoToAsync(AppRoutes.ProjectDetails(summary.Source, summary.ProjectId));
+        }
+        catch (Exception ex)
+        {
+            InteractionLogger.Fault(PlainString.From("ProjectDetailsPage.OpenOwnerRecent"), ex);
+        }
+    }
+
+    [MostaqlK.Core.ErrorOutcome(MostaqlK.Core.ErrorOutcome.Handled, Label = "ProjectDetailsPage.OpenOwnerProfileAsync")]
+    private async Task OpenOwnerProfileAsync()
+    {
+        if (_viewModel.OwnerProfileUrl is not { } url || string.IsNullOrWhiteSpace(url))
+        {
+            return;
+        }
+
+        try
+        {
+            await Launcher.Default.OpenAsync(url).ConfigureAwait(false);
+        }
+        catch (Exception ex)
+        {
+            InteractionLogger.Fault(PlainString.From("ProjectDetailsPage.OpenOwnerProfile"), ex);
+            if (_toast is not null)
+            {
+                await _toast.ShowAsync("تعذر فتح ملف العميل");
+            }
+        }
     }
 
     private static View BuildSchemaSectionCard(DetailSectionGroupBinding section)
@@ -1020,9 +1315,10 @@ public sealed class ProjectDetailsPage : ContentPage
                 list.Children.Add(line);
             }
 
+            // Auth-gated attachments get a lock glyph instead of the paperclip.
             var icon = new FaIcon
             {
-                Icon = FaGlyph.Paperclip,
+                Icon = item.Asset.RequiresAuth.Value ? FaGlyph.Lock : FaGlyph.Paperclip,
                 FontSize = 13,
                 VerticalOptions = LayoutOptions.Center,
             };
@@ -1038,6 +1334,12 @@ public sealed class ProjectDetailsPage : ContentPage
             };
             name.SetDynamicResource(Label.TextColorProperty, "TextPrimary");
 
+            var badges = new HorizontalStackLayout { Spacing = 6 };
+            if (item.IsDownloaded)
+            {
+                badges.Children.Add(BuildAttachmentBadge("تم التنزيل", FaGlyph.Check));
+            }
+
             var size = new Label
             {
                 Text = item.SizeText ?? string.Empty,
@@ -1047,27 +1349,37 @@ public sealed class ProjectDetailsPage : ContentPage
             };
             size.SetDynamicResource(Label.TextColorProperty, "TextMuted");
 
-            var row = new PressableRow
+            var trailing = new HorizontalStackLayout { Spacing = 6, Children = { badges, size } };
+            var headerGrid = new Grid
             {
-                IsCard = false,
-                Padding = new Thickness(0, 10),
-                MinimumHeightRequest = 48,
-                Command = item.ResolveCommand,
-                Content = new Grid
+                ColumnSpacing = 10,
+                ColumnDefinitions =
                 {
-                    ColumnSpacing = 10,
-                    ColumnDefinitions =
-                    {
-                        new ColumnDefinition(GridLength.Auto),
-                        new ColumnDefinition(GridLength.Star),
-                        new ColumnDefinition(GridLength.Auto),
-                    },
-                    Children = { icon, name, size },
+                    new ColumnDefinition(GridLength.Auto),
+                    new ColumnDefinition(GridLength.Star),
+                    new ColumnDefinition(GridLength.Auto),
                 },
+                Children = { icon, name, trailing },
             };
             Grid.SetColumn(name, 1);
-            Grid.SetColumn(size, 2);
-            list.Children.Add(row);
+            Grid.SetColumn(trailing, 2);
+
+            // Live status + action row: rebuilt whenever the item VM raises PropertyChanged
+            // (resolve progress, download completion, reveal availability).
+            var actionsBox = new VerticalStackLayout { Spacing = 6 };
+            PropertyChangedEventHandler handler = (_, e) =>
+                MainThread.BeginInvokeOnMainThread(() => SyncAttachmentActions(item, actionsBox));
+            item.PropertyChanged += handler;
+            _attachmentHandlers.Add((item, handler));
+            SyncAttachmentActions(item, actionsBox);
+
+            var itemBox = new VerticalStackLayout
+            {
+                Spacing = 6,
+                Padding = new Thickness(0, 10),
+                Children = { headerGrid, actionsBox },
+            };
+            list.Children.Add(itemBox);
         }
 
         return new VerticalStackLayout
@@ -1075,6 +1387,116 @@ public sealed class ProjectDetailsPage : ContentPage
             Spacing = 8,
             Children = { BuildSectionHeader("المرفقات"), BuildCard(list) },
         };
+    }
+
+    private static Border BuildAttachmentBadge(string text, FaGlyph glyph)
+    {
+        var icon = new FaIcon { Icon = glyph, FontSize = 10, VerticalOptions = LayoutOptions.Center };
+        icon.SetDynamicResource(Label.TextColorProperty, "Positive");
+
+        var label = new Label
+        {
+            Text = text,
+            FontFamily = "TajawalBold",
+            FontSize = 10.5,
+            VerticalOptions = LayoutOptions.Center,
+        };
+        label.SetDynamicResource(Label.TextColorProperty, "Positive");
+
+        var badge = new Border
+        {
+            StrokeThickness = 0,
+            StrokeShape = new RoundRectangle { CornerRadius = 999 },
+            Padding = new Thickness(8, 3),
+            Content = new HorizontalStackLayout { Spacing = 4, Children = { icon, label } },
+        };
+        badge.SetDynamicResource(VisualElement.BackgroundColorProperty, "PositiveSoft");
+        return badge;
+    }
+
+    /// <summary>Rebuilds one attachment's status line + action buttons from the item VM's live state.</summary>
+    private static void SyncAttachmentActions(AttachmentItemViewModel item, VerticalStackLayout box)
+    {
+        box.Children.Clear();
+
+        if (item.IsResolving)
+        {
+            var spinner = new ActivityIndicator
+            {
+                IsRunning = true,
+                HeightRequest = 20,
+                HorizontalOptions = LayoutOptions.Start,
+            };
+            spinner.SetDynamicResource(ActivityIndicator.ColorProperty, "Accent");
+            box.Children.Add(spinner);
+        }
+
+        if (!string.IsNullOrEmpty(item.StatusMessage))
+        {
+            var status = new Label
+            {
+                Text = item.StatusMessage,
+                FontFamily = "Tajawal",
+                FontSize = 11.5,
+                MaxLines = 2,
+                LineBreakMode = LineBreakMode.TailTruncation,
+            };
+            status.SetDynamicResource(Label.TextColorProperty, "TextMuted");
+            box.Children.Add(status);
+        }
+
+        var actions = new HorizontalStackLayout { Spacing = 8 };
+
+        var resolve = BuildAttachmentAction("تحميل / فتح", () => item.ResolveCommand.ExecuteAsync(null), enabled: !item.IsResolving);
+        actions.Children.Add(resolve);
+
+        if (!string.IsNullOrEmpty(item.Asset.RawUrl?.Value ?? item.Asset.Url?.ToString()))
+        {
+            actions.Children.Add(BuildAttachmentAction("تصفح", () => item.BrowseCommand.ExecuteAsync(null)));
+        }
+
+        if (item.IsDownloaded)
+        {
+            actions.Children.Add(BuildAttachmentAction("إظهار", () => item.RevealCommand.ExecuteAsync(null)));
+        }
+
+        if (actions.Children.Count > 0)
+        {
+            box.Children.Add(actions);
+        }
+    }
+
+    private static Border BuildAttachmentAction(string text, Func<Task>? action, bool enabled = true)
+    {
+        var label = new Label
+        {
+            Text = text,
+            FontFamily = "TajawalExtraBold",
+            FontSize = 11.5,
+            VerticalOptions = LayoutOptions.Center,
+        };
+        label.SetDynamicResource(Label.TextColorProperty, enabled ? "BrandInk" : "TextMuted");
+
+        var button = new Border
+        {
+            StrokeThickness = 1,
+            StrokeShape = new RoundRectangle { CornerRadius = 10 },
+            Padding = new Thickness(10, 5),
+            Opacity = enabled ? 1 : 0.5,
+            Content = label,
+        };
+        button.SetDynamicResource(VisualElement.BackgroundColorProperty, "SurfaceElevated");
+        button.SetDynamicResource(Border.StrokeProperty, "HairlineBrush");
+
+        if (enabled && action is not null)
+        {
+            var tap = new TapGestureRecognizer();
+            tap.Tapped += async (_, _) => await action().ConfigureAwait(false);
+            button.GestureRecognizers.Add(tap);
+        }
+
+        SemanticProperties.SetDescription(button, text);
+        return button;
     }
 
     private View BuildBiddersSection()
@@ -1090,37 +1512,7 @@ public sealed class ProjectDetailsPage : ContentPage
                 list.Children.Add(line);
             }
 
-            var displayName = bidder.DisplayName?.Value ?? "متقدّم";
-            var name = new Label
-            {
-                Text = displayName,
-                FontFamily = "TajawalBold",
-                FontSize = 13,
-            };
-            name.SetDynamicResource(Label.TextColorProperty, "TextPrimary");
-
-            var rowStack = new VerticalStackLayout
-            {
-                Spacing = 4,
-                Padding = new Thickness(0, 10),
-                Children = { name },
-            };
-
-            if (bidder.BidText is { } bidText && !string.IsNullOrWhiteSpace(bidText.Value))
-            {
-                var snippet = new Label
-                {
-                    Text = bidText.Value,
-                    FontFamily = "Tajawal",
-                    FontSize = 12,
-                    MaxLines = 2,
-                    LineBreakMode = LineBreakMode.TailTruncation,
-                };
-                snippet.SetDynamicResource(Label.TextColorProperty, "TextMuted");
-                rowStack.Children.Add(snippet);
-            }
-
-            list.Children.Add(rowStack);
+            list.Children.Add(BuildBidderRow(bidder));
         }
 
         var header = string.IsNullOrWhiteSpace(_viewModel.BidderCountText)
@@ -1134,16 +1526,162 @@ public sealed class ProjectDetailsPage : ContentPage
         };
     }
 
+    private View BuildBidderRow(BidderItemViewModel bidder)
+    {
+        var name = new Label
+        {
+            Text = bidder.DisplayName,
+            FontFamily = "TajawalBold",
+            FontSize = 13,
+        };
+        name.SetDynamicResource(Label.TextColorProperty, "TextPrimary");
+
+        var nameRow = new HorizontalStackLayout { Spacing = 6 };
+        nameRow.Children.Add(name);
+        if (!bidder.HasResolvedIdentity)
+        {
+            var unresolved = new Label
+            {
+                Text = "بلا معرّف",
+                FontFamily = "TajawalBold",
+                FontSize = 10,
+            };
+            unresolved.SetDynamicResource(Label.TextColorProperty, "Warning");
+            nameRow.Children.Add(unresolved);
+        }
+
+        if (bidder.HasLivePresence)
+        {
+            var presence = new Label
+            {
+                Text = bidder.LivePresenceText,
+                FontFamily = "TajawalBold",
+                FontSize = 10,
+            };
+            presence.SetDynamicResource(Label.TextColorProperty, "Positive");
+            nameRow.Children.Add(presence);
+        }
+
+        var rowStack = new VerticalStackLayout
+        {
+            Spacing = 4,
+            Padding = new Thickness(0, 10),
+            Children = { nameRow },
+        };
+
+        // Offer facts: amount · delivery days · state — each only when the page stated it.
+        var facts = new List<string>();
+        if (bidder.HasBidAmount)
+        {
+            facts.Add($"{bidder.BidAmountText} ريال");
+        }
+
+        if (bidder.HasDeliveredDays)
+        {
+            facts.Add($"تسليم خلال {bidder.DeliveredDaysText}");
+        }
+
+        if (bidder.HasState)
+        {
+            facts.Add(bidder.StateText);
+        }
+
+        if (facts.Count > 0)
+        {
+            var factLabel = new Label
+            {
+                Text = string.Join(" · ", facts),
+                FontFamily = "Tajawal",
+                FontSize = 11.5,
+            };
+            factLabel.SetDynamicResource(Label.TextColorProperty, "TextMuted");
+            rowStack.Children.Add(factLabel);
+        }
+
+        if (bidder.HasBidText)
+        {
+            var snippet = new Label
+            {
+                Text = bidder.BidText,
+                FontFamily = "Tajawal",
+                FontSize = 12,
+                MaxLines = 3,
+                LineBreakMode = LineBreakMode.TailTruncation,
+            };
+            snippet.SetDynamicResource(Label.TextColorProperty, "TextSecondary");
+            rowStack.Children.Add(snippet);
+        }
+
+        // Hydrated performer stats — only rendered when the rival resolved to a person id AND
+        // the performers table carries a file for them.
+        if (bidder.HasPerformer)
+        {
+            var stats = new List<string>();
+            if (bidder.HasRating)
+            {
+                stats.Add($"تقييم {bidder.RatingText}");
+            }
+
+            if (bidder.HasCompletedProjects)
+            {
+                stats.Add($"{bidder.CompletedProjectsText} مشروع");
+            }
+
+            if (bidder.HasCompletionRate)
+            {
+                stats.Add($"إنجاز {bidder.CompletionRateText}");
+            }
+
+            if (stats.Count > 0)
+            {
+                var statsLabel = new Label
+                {
+                    Text = string.Join(" · ", stats),
+                    FontFamily = "TajawalBold",
+                    FontSize = 11,
+                };
+                statsLabel.SetDynamicResource(Label.TextColorProperty, "BrandInk");
+                rowStack.Children.Add(statsLabel);
+            }
+        }
+
+        if (bidder.HasProfileUrl)
+        {
+            var profileTap = new TapGestureRecognizer();
+            profileTap.Tapped += async (_, _) => await OpenBidderProfileAsync(bidder.ProfileUrl!);
+            rowStack.GestureRecognizers.Add(profileTap);
+        }
+
+        return rowStack;
+    }
+
+    [MostaqlK.Core.ErrorOutcome(MostaqlK.Core.ErrorOutcome.Handled, Label = "ProjectDetailsPage.OpenBidderProfileAsync")]
+    private async Task OpenBidderProfileAsync(string url)
+    {
+        try
+        {
+            _haptics?.Selection();
+            await Launcher.Default.OpenAsync(url).ConfigureAwait(false);
+        }
+        catch (Exception ex)
+        {
+            InteractionLogger.Fault(PlainString.From("ProjectDetailsPage.OpenBidderProfile"), ex);
+        }
+    }
+
     [MostaqlK.Core.ErrorOutcome(MostaqlK.Core.ErrorOutcome.Handled, Label = "ProjectDetailsPage_RetryEnrichmentAsync")]
     private async Task RetryEnrichmentAsync()
     {
         try
         {
             _haptics?.Selection();
-            await _viewModel.RetryEnrichmentAsync();
+            var enqueued = await _viewModel.RetryEnrichmentAsync();
             if (_toast is not null)
             {
-                await _toast.ShowAsync("أُعيدت جدولة تحديث تفاصيل المشروع");
+                // Honest toast: only claim rescheduling when the reset+enqueue actually landed.
+                await _toast.ShowAsync(enqueued.Value
+                    ? "أُعيدت جدولة تحديث تفاصيل المشروع"
+                    : "تعذر إعادة جدولة التحديث — حاول مرة أخرى");
             }
         }
         catch (Exception ex)
@@ -1152,30 +1690,36 @@ public sealed class ProjectDetailsPage : ContentPage
         }
     }
 
-    private void ToggleBookmark()
+    [MostaqlK.Core.ErrorOutcome(MostaqlK.Core.ErrorOutcome.Handled, Label = "ProjectDetailsPage.ToggleBookmark")]
+    private async void ToggleBookmark()
     {
         if (_currentIdentity is not { } identity)
         {
             return;
         }
 
-        var saved = SavedStore.Toggle(
-            identity.Source.ToString(),
-            identity.ProjectId.Primitive.Value.ToString(CultureInfo.InvariantCulture));
-        _haptics?.NotifySuccess();
-        SyncBookmarkButtons();
-        if (_toast is not null)
+        try
         {
-            _ = _toast.ShowAsync(saved ? "حُفظ المشروع في المحفوظات" : "أُزيل من المحفوظات");
+            var saved = await _saved.ToggleAsync(identity).ConfigureAwait(false);
+            MainThread.BeginInvokeOnMainThread(() =>
+            {
+                _haptics?.NotifySuccess();
+                SyncBookmarkButtons();
+                if (_toast is not null)
+                {
+                    _ = _toast.ShowAsync(saved.Value ? "حُفظ المشروع في المحفوظات" : "أُزيل من المحفوظات");
+                }
+            });
+        }
+        catch (Exception ex)
+        {
+            InteractionLogger.Fault(PlainString.From("ProjectDetailsPage.ToggleBookmark"), ex);
         }
     }
 
     private void SyncBookmarkButtons()
     {
-        var saved = _currentIdentity is { } identity
-            && SavedStore.Has(
-                identity.Source.ToString(),
-                identity.ProjectId.Primitive.Value.ToString(CultureInfo.InvariantCulture));
+        var saved = _currentIdentity is { } identity && _saved.IsSaved(identity).Value;
 
         _topBookmarkIcon.Icon = saved ? FaGlyph.BookmarkCheck : FaGlyph.Bookmark;
         _topBookmarkIcon.Regular = !saved;
@@ -1202,10 +1746,8 @@ public sealed class ProjectDetailsPage : ContentPage
                 Text = string.IsNullOrWhiteSpace(url) ? title : $"{title}\n{url}",
                 Uri = string.IsNullOrWhiteSpace(url) ? null : url,
             });
-            if (_toast is not null)
-            {
-                await _toast.ShowAsync("تمت مشاركة رابط المشروع");
-            }
+            // No success toast: the OS share sheet returns void on cancel — claiming a share
+            // happened unconditionally would be a lie.
         }
         catch (Exception ex)
         {
@@ -1241,11 +1783,43 @@ public sealed class ProjectDetailsPage : ContentPage
         try
         {
             _haptics?.ImpactLight();
-            await _viewModel.OpenOnSourceAsync();
+            var opened = await _viewModel.OpenOnSourceAsync();
+            if (!opened.Value && _toast is not null)
+            {
+                await _toast.ShowAsync("تعذر فتح رابط المشروع");
+            }
         }
         catch (Exception ex)
         {
             InteractionLogger.Fault(PlainString.From("ProjectDetailsPage.OpenOnSource"), ex);
+            if (_toast is not null)
+            {
+                await _toast.ShowAsync("تعذر فتح رابط المشروع");
+            }
+        }
+    }
+
+    [MostaqlK.Core.ErrorOutcome(MostaqlK.Core.ErrorOutcome.Handled, Label = "ProjectDetailsPage_CopyProjectLinkAsync")]
+    private async Task CopyProjectLinkAsync()
+    {
+        try
+        {
+            var url = ResolveShareUrl();
+            if (string.IsNullOrWhiteSpace(url))
+            {
+                return;
+            }
+
+            _haptics?.Selection();
+            await Clipboard.Default.SetTextAsync(url).ConfigureAwait(false);
+            if (_toast is not null)
+            {
+                await _toast.ShowAsync("تم نسخ رابط المشروع");
+            }
+        }
+        catch (Exception ex)
+        {
+            InteractionLogger.Fault(PlainString.From("ProjectDetailsPage.CopyProjectLink"), ex);
         }
     }
 

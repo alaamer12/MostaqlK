@@ -90,4 +90,11 @@ public static class SettingsKeys
 
     /// <summary>Global: true when the user explicitly tapped Stop on the mobile persistent polling notification.</summary>
     public static readonly SettingKey MobileBackgroundUserStopped = Key("mobile_background_user_stopped");
+
+    /// <summary>
+    /// Global: newline-joined list of the last 8 search terms (mobile SearchPage recents). Internal
+    /// key — deliberately absent from <c>SettingsCatalog.Builtin</c> like the other app-internal keys
+    /// above; it is UI state, not a user-facing setting row.
+    /// </summary>
+    public static readonly SettingKey RecentSearchQueries = Key("settings_recent_search_queries");
 }

@@ -1,6 +1,7 @@
 ﻿using MostaqlK.Core;
 using MostaqlK.Core.Sources;
 using MostaqlK.Infrastructure.Database;
+using MostaqlK.Models;
 using MostaqlK.Services.Diagnostics;
 using MostaqlK.Services.Pipeline.DiffEngine;
 using MostaqlK.Types.Brands;
@@ -116,6 +117,11 @@ public sealed class PollService : IPollService
             _checkNowSignal.Release();
         }
     }
+
+    /// <inheritdoc/>
+    public Task<Result<ProfileSnapshot?>> SyncProfileNowAsync(CancellationToken cancellationToken = default) =>
+        _profileCrawls?.RunNowAsync(cancellationToken)
+        ?? Task.FromResult(Result<ProfileSnapshot?>.Ok(null));
 
     [ErrorOutcome(ErrorOutcome.Ignored, Label = "Expected OperationCanceledException on StopAsync ends the loop silently")]
     private async Task RunLoopAsync(CancellationToken cancellationToken)

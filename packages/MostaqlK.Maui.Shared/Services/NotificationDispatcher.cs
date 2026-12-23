@@ -1,6 +1,7 @@
 using MostaqlK.Core;
 using MostaqlK.Core.Authority;
 using MostaqlK.Core.Sources;
+using MostaqlK.Infrastructure.Database;
 using MostaqlK.Models;
 using MostaqlK.Services.Diagnostics;
 using MostaqlK.Types.Brands;
@@ -11,22 +12,26 @@ namespace MostaqlK.Services;
 /// <inheritdoc cref="INotificationDispatcher"/>
 public sealed class NotificationDispatcher : INotificationDispatcher, IDisposable
 {
-    private const int MaxHistory = 10;
+    /// <summary>Per-source history bound: high-volume activity on one platform never evicts another's rows.</summary>
+    private const int MaxHistoryPerSource = 25;
 
     private readonly INotificationSender _toastSender;
     private readonly NotificationGrouper _grouper;
     private readonly GlobalAppStatusService _globalStatus;
     private readonly ISettingsRepository _settings;
     private readonly PlatformEnablement _enablement;
+    private readonly IProjectRepository? _projectRepository;
     private readonly IDisposable? _enablementSubscription;
     private readonly IDisposable? _policySubscription;
     private readonly Lock _historyGate = new();
     private readonly List<ProjectSummary> _history = [];
+    private readonly HashSet<SourceId> _hydratedSources = [];
 
     /// <summary>
-    /// Bounded (last <see cref="MaxHistory"/>) in-memory history of dispatched notifications,
-    /// newest first. Backs <c>NotificationCenterViewModel</c>'s recent-notifications flyout.
-    /// No DB persistence per V1 scope — resets on app restart.
+    /// Bounded (last <see cref="MaxHistoryPerSource"/> PER SOURCE) in-memory history of dispatched
+    /// notifications, newest first. Backs <c>NotificationCenterViewModel</c>'s recent-notifications
+    /// flyout. Hydrated from SQLite on first inbox open per source (cold restart), then kept live
+    /// by <see cref="NotifyNewProjectsAsync"/>.
     /// </summary>
     public IReadOnlyList<ProjectSummary> RecentHistory
     {
@@ -48,13 +53,15 @@ public sealed class NotificationDispatcher : INotificationDispatcher, IDisposabl
         GlobalAppStatusService globalStatus,
         ISettingsRepository settings,
         PlatformEnablement enablement,
-        IAuthorityBus? authorityBus = null)
+        IAuthorityBus? authorityBus = null,
+        IProjectRepository? projectRepository = null)
     {
         _toastSender = toastSender;
         _grouper = grouper;
         _globalStatus = globalStatus;
         _settings = settings;
         _enablement = enablement;
+        _projectRepository = projectRepository;
         _grouper.OnFlush += HandleFlush;
 
         if (authorityBus is not null)
@@ -150,12 +157,9 @@ public sealed class NotificationDispatcher : INotificationDispatcher, IDisposabl
         {
             lock (_historyGate)
             {
-                // Newest first, capped at MaxHistory (same ordering the flush used to provide).
+                // Newest first; the per-source cap keeps one busy platform from evicting another's rows.
                 _history.InsertRange(0, projects);
-                if (_history.Count > MaxHistory)
-                {
-                    _history.RemoveRange(MaxHistory, _history.Count - MaxHistory);
-                }
+                EnforcePerSourceCap();
             }
 
             _globalStatus.IncrementUnreadNotificationCount(PositiveInt.From(PlainInt.From(projects.Count)));
@@ -207,6 +211,23 @@ public sealed class NotificationDispatcher : INotificationDispatcher, IDisposabl
         }
     }
 
+    /// <summary>Drops the oldest rows of any source that exceeds <see cref="MaxHistoryPerSource"/>. Caller holds <c>_historyGate</c>.</summary>
+    private void EnforcePerSourceCap()
+    {
+        var counts = new Dictionary<SourceId, int>();
+        for (var i = _history.Count - 1; i >= 0; i--)
+        {
+            var source = _history[i].Source;
+            var seen = counts.TryGetValue(source, out var count) ? count + 1 : 1;
+            counts[source] = seen;
+            if (seen > MaxHistoryPerSource)
+            {
+                _history.RemoveAt(i);
+            }
+        }
+    }
+
+    /// <inheritdoc cref="INotificationDispatcher.MarkHistoryAsRead()"/>
     public void MarkHistoryAsRead()
     {
         lock (_historyGate)
@@ -217,6 +238,148 @@ public sealed class NotificationDispatcher : INotificationDispatcher, IDisposabl
             }
         }
 
+        HistoryChanged?.Invoke();
+    }
+
+    /// <inheritdoc cref="INotificationDispatcher.MarkHistoryAsRead(SourceId)"/>
+    public void MarkHistoryAsRead(SourceId source)
+    {
+        lock (_historyGate)
+        {
+            foreach (var project in _history)
+            {
+                if (project.Source == source)
+                {
+                    project.IsUnread = PlainBool.False;
+                }
+            }
+        }
+
+        HistoryChanged?.Invoke();
+    }
+
+    /// <inheritdoc cref="INotificationDispatcher.MarkItemAsRead"/>
+    public void MarkItemAsRead(SourceProjectId projectId)
+    {
+        var changed = false;
+        lock (_historyGate)
+        {
+            foreach (var project in _history)
+            {
+                if (project.Source == projectId.Source && project.ProjectId == projectId.ProjectId && project.IsUnread.Value)
+                {
+                    project.IsUnread = PlainBool.False;
+                    changed = true;
+                }
+            }
+        }
+
+        if (changed)
+        {
+            HistoryChanged?.Invoke();
+        }
+    }
+
+    /// <inheritdoc cref="INotificationDispatcher.SyncProjectReadState"/>
+    public void SyncProjectReadState(SourceProjectId projectId, PlainBool isUnread)
+    {
+        var changed = false;
+        lock (_historyGate)
+        {
+            foreach (var project in _history)
+            {
+                if (project.Source == projectId.Source
+                    && project.ProjectId == projectId.ProjectId
+                    && project.IsUnread.Value != isUnread.Value)
+                {
+                    project.IsUnread = isUnread;
+                    changed = true;
+                }
+            }
+        }
+
+        if (changed)
+        {
+            HistoryChanged?.Invoke();
+        }
+    }
+
+    /// <inheritdoc cref="INotificationDispatcher.UpdateProjectSummary"/>
+    public void UpdateProjectSummary(ProjectSummary updated)
+    {
+        var changed = false;
+        lock (_historyGate)
+        {
+            for (var i = 0; i < _history.Count; i++)
+            {
+                var row = _history[i];
+                if (row.Source == updated.Source && row.ProjectId == updated.ProjectId)
+                {
+                    _history[i] = updated;
+                    changed = true;
+                }
+            }
+        }
+
+        if (changed)
+        {
+            HistoryChanged?.Invoke();
+        }
+    }
+
+    /// <inheritdoc cref="INotificationDispatcher.HydrateForSourceAsync"/>
+    public async Task HydrateForSourceAsync(SourceId source, PlainBool force = default, CancellationToken cancellationToken = default)
+    {
+        if (_projectRepository is null || (!force.Value && !_hydratedSources.Add(source)))
+        {
+            return;
+        }
+
+        var result = await _projectRepository.GetRecentAsync(
+            source,
+            PositiveInt.From(PlainInt.From(MaxHistoryPerSource)),
+            cancellationToken).ConfigureAwait(false);
+        if (!result.IsOk.Value)
+        {
+            _hydratedSources.Remove(source);
+            return;
+        }
+
+        var unread = result.Value.Where(project => project.IsUnread.Value).ToList();
+        if (unread.Count == 0)
+        {
+            return;
+        }
+
+        var added = false;
+        lock (_historyGate)
+        {
+            var known = _history.Select(project => (project.Source, project.ProjectId)).ToHashSet();
+            var fresh = unread.Where(project => known.Add((project.Source, project.ProjectId))).ToList();
+            if (fresh.Count > 0)
+            {
+                // Repo returns newest-first; keep that order at the head of the merged history.
+                _history.InsertRange(0, fresh);
+                EnforcePerSourceCap();
+                added = true;
+            }
+        }
+
+        if (added)
+        {
+            HistoryChanged?.Invoke();
+        }
+    }
+
+    /// <inheritdoc cref="INotificationDispatcher.ClearHistory"/>
+    public void ClearHistory()
+    {
+        lock (_historyGate)
+        {
+            _history.Clear();
+        }
+
+        _globalStatus.ResetUnreadNotificationCount();
         HistoryChanged?.Invoke();
     }
 }

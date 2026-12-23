@@ -19,6 +19,12 @@ public interface IProfileSnapshotRepository
     /// <summary>The newest usable (<c>ok = 1</c>) snapshot for one source, or null. Cross-source reads are impossible by construction.</summary>
     public Task<Result<ProfileSnapshot?>> GetLatestOkAsync(SourceId source, CancellationToken cancellationToken = default);
 
+    /// <summary>
+    /// The most recent crawl attempt for this source regardless of outcome — failed rows carry
+    /// <c>ErrorKind</c> so the profile page can show "last crawl failed: waf_challenge" honestly.
+    /// </summary>
+    public Task<Result<ProfileSnapshot?>> GetLatestAsync(SourceId source, CancellationToken cancellationToken = default);
+
     /// <summary>Trim to the newest <paramref name="keep"/> rows for ONE source only; other sources are never touched.</summary>
     public Task<Result<NonNegativeInt>> PruneToNewestAsync(SourceId source, PositiveInt keep, CancellationToken cancellationToken = default);
 }

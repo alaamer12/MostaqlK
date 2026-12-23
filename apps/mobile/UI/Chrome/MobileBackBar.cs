@@ -1,6 +1,7 @@
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Maui.Controls;
 using Microsoft.Maui.Controls.Shapes;
+using MostaqlK.Core.Navigation;
 using MostaqlK.Services.Diagnostics;
 using MostaqlK.Types.Primitives;
 using MostaqlK.UI.Controls;
@@ -190,7 +191,7 @@ public class MobileBackBar : Grid
             }
             else if (Shell.Current is { } fallbackShell)
             {
-                await fallbackShell.GoToAsync("//MainWindowPage");
+                await fallbackShell.GoToAsync(AppRoutes.MainWindow);
             }
         }
         catch (Exception ex)

@@ -27,6 +27,7 @@ public partial class DebouncedEntry : AppEntry
     private MostaqlK.Core.Debouncer? _debouncer;
     private TextChangedEventArgs? _pendingArgs;
     private string? _lastNotifiedText;
+    private bool _suppressNextTextChanged;
 
     /// <summary>How long to wait, after the last keystroke, before raising the debounced event.</summary>
     public int DebounceMilliseconds
@@ -68,8 +69,30 @@ public partial class DebouncedEntry : AppEntry
         RaiseDebounced(args);
     }
 
+    /// <summary>Cancels any pending debounce without raising the debounced event.</summary>
+    public void CancelPendingDebounce() => CancelPending();
+
+    /// <summary>
+    /// Clears <see cref="InputView.Text"/> WITHOUT scheduling a debounced notification — the
+    /// programmatic clear must not re-fire <see cref="DebouncedTextChanged"/> 250ms later (the
+    /// clear affordance already runs its own reset path synchronously).
+    /// </summary>
+    public void ClearWithoutDebounce()
+    {
+        CancelPending();
+        _suppressNextTextChanged = true;
+        Text = string.Empty;
+    }
+
     private void OnTextChanged(object? sender, TextChangedEventArgs e)
     {
+        if (_suppressNextTextChanged)
+        {
+            _suppressNextTextChanged = false;
+            _pendingArgs = null;
+            return;
+        }
+
         _pendingArgs = e;
         var delay = TimeSpan.FromMilliseconds(Math.Max(0, DebounceMilliseconds));
         var debouncer = EnsureDebouncer(delay);

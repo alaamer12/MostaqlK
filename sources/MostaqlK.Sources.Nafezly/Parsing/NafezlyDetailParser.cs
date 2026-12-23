@@ -614,7 +614,7 @@ public static class NafezlyDetailParser
         return string.IsNullOrEmpty(src) ? null : src;
     }
 
-    private static readonly Regex AttachmentFilenameExtRegex = new(@"\.(?:[A-Za-z0-9]{2,5})$", RegexOptions.Compiled, TimeSpan.FromSeconds(1));
+    private static readonly Regex AttachmentFilenameExtRegex = new(@"\.(?<ext>[A-Za-z0-9]{2,5})$", RegexOptions.Compiled, TimeSpan.FromSeconds(1));
 
     /// <summary>
     /// Nafezly renders project attachments as <c>thumbnail-nafezly</c> anchors whose href is a
@@ -667,7 +667,7 @@ public static class NafezlyDetailParser
             FileExtension? extension = null;
             var extMatch = AttachmentFilenameExtRegex.Match(fileName);
             if (extMatch.Success
-                && FileExtension.TryFrom(PlainString.From(extMatch.Groups[1].Value.ToLowerInvariant()), out var parsedExt)
+                && FileExtension.TryFrom(PlainString.From(extMatch.Groups["ext"].Value.ToLowerInvariant()), out var parsedExt)
                 && Profile.KnownFileExtensions.Contains(parsedExt))
             {
                 extension = parsedExt;

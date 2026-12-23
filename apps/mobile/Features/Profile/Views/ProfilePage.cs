@@ -4,9 +4,10 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Maui.Controls;
 using Microsoft.Maui.Controls.Shapes;
 using Microsoft.Maui.Layouts;
-using Microsoft.Maui.Storage;
+using MostaqlK.Core.Authority;
 using MostaqlK.Core.Navigation;
 using MostaqlK.Core.Sources;
+using MostaqlK.Features.Home.ViewModels;
 using MostaqlK.Features.Profile.ViewModels;
 using MostaqlK.Services;
 using MostaqlK.Services.Diagnostics;
@@ -20,27 +21,28 @@ using MostaqlK.UI.Feedback;
 using MostaqlK.UI.PlatformComponents;
 using MostaqlK.UI.PlatformComponents.Portrait;
 using MostaqlK.UI.PlatformComponents.SourceRail;
+using MostaqlK.UI.Sheets;
 using Shell = Microsoft.Maui.Controls.Shell;
 
 namespace MostaqlK.Features.Profile.Views;
 
 /// <summary>
-/// Read-only profile screen backed by shared <see cref="ProfileEntryViewModel"/>,
+/// Profile screen backed by shared <see cref="ProfileEntryViewModel"/>,
 /// <see cref="AvatarStage"/> (composing <see cref="CompletenessRing"/>), dynamic theme/brand
 /// tokens, and registered <see cref="SourceRegistry"/> platform descriptors.
 /// </summary>
 public sealed class ProfilePage : ContentPage
 {
-    private const string LocalNameKeyPrefix = "local_profile_display_name:";
-    private const string LocalHeadlineKeyPrefix = "local_profile_headline:";
-    private const string LocalBioKeyPrefix = "local_profile_bio:";
-
     private readonly ProfileEntryViewModel? _viewModel;
     private readonly GlobalAppStatusService? _globalStatus;
     private readonly SourceRegistry? _registry;
     private readonly PlatformEnablement? _enablement;
     private readonly IHapticService? _haptics;
     private readonly IToastService? _toasts;
+    private readonly IMobileSheetService? _sheets;
+    private readonly MobileChromeViewModel? _chrome;
+    private readonly IAuthorityBus? _authorityBus;
+    private readonly List<IDisposable> _authoritySubscriptions = [];
 
     private readonly VerticalStackLayout _body = new() { Padding = new Thickness(14, 14, 14, 28), Spacing = 14 };
     private readonly ScrollView _scroll;
@@ -65,10 +67,23 @@ public sealed class ProfilePage : ContentPage
     private VerticalStackLayout? _gapsSection;
     private VerticalStackLayout? _gapsList;
     private VerticalStackLayout? _platformsList;
+    private readonly RefreshView _refreshView;
     private AppActionButton? _ctaButton;
+    private Border? _statusBanner;
+    private Label? _statusBannerText;
+    private VerticalStackLayout? _sessionCard;
+    private Label? _sessionHintLabel;
+    private VerticalStackLayout? _syncCard;
+    private Label? _syncStatusLabel;
+    private Label? _syncErrorLabel;
+    private VerticalStackLayout? _siteFactsSection;
+    private Label? _siteFactsKicker;
+    private FlexLayout? _siteFactsWrap;
 
     private SourceId? _lastLoadedSource;
     private bool _subscribed;
+    private int _renderScheduled;
+    private int _signalLoadQueued;
 
     public ProfilePage()
     {
@@ -79,6 +94,9 @@ public sealed class ProfilePage : ContentPage
         _enablement = services?.GetService<PlatformEnablement>();
         _haptics = services?.GetService<IHapticService>();
         _toasts = services?.GetService<IToastService>();
+        _sheets = services?.GetService<IMobileSheetService>();
+        _chrome = services?.GetService<MobileChromeViewModel>();
+        _authorityBus = services?.GetService<IAuthorityBus>();
 
         Title = string.Empty;
         FlowDirection = FlowDirection.RightToLeft;
@@ -124,10 +142,23 @@ public sealed class ProfilePage : ContentPage
 
         BuildBody();
         _scroll = new ScrollView { Content = _body };
+        _refreshView = new RefreshView { Content = _scroll };
+        _refreshView.SetDynamicResource(RefreshView.RefreshColorProperty, "Brand");
+        _refreshView.Refreshing += async (_, _) =>
+        {
+            try
+            {
+                await RefreshAllAsync();
+            }
+            finally
+            {
+                _refreshView.IsRefreshing = false;
+            }
+        };
 
         var contentGrid = new Grid
         {
-            Children = { _scroll, _stateHost },
+            Children = { _refreshView, _stateHost },
         };
 
         var root = new Grid
@@ -177,6 +208,49 @@ public sealed class ProfilePage : ContentPage
         {
             _globalStatus.PropertyChanged += OnGlobalStatusChanged;
         }
+
+        // Authority signals reload the profile live (reactive plan R4.4): a finished background
+        // ProfileCrawlRunner pass lands SiteFacts/CrawledAt without pull-to-refresh, cookie
+        // invalidation refreshes the session card, and platform enablement flips re-evaluate
+        // the disabled state. Loads coalesce to one in-flight pass.
+        if (_authorityBus is not null)
+        {
+            _authoritySubscriptions.Add(_authorityBus.Subscribe<ProfileSnapshotRecorded>(envelope =>
+            {
+                if (envelope.Signal.Source == _globalStatus?.ActiveSource)
+                {
+                    QueueSignalLoad();
+                }
+            }));
+            _authoritySubscriptions.Add(_authorityBus.Subscribe<SessionCookiesInvalidated>(envelope =>
+            {
+                if (envelope.Signal.Source == _globalStatus?.ActiveSource)
+                {
+                    QueueSignalLoad();
+                }
+            }));
+            _authoritySubscriptions.Add(_authorityBus.Subscribe<SourceEnablementChanged>(envelope =>
+            {
+                if (envelope.Signal.Source == _globalStatus?.ActiveSource)
+                {
+                    QueueSignalLoad();
+                }
+            }));
+        }
+    }
+
+    private void QueueSignalLoad()
+    {
+        if (Interlocked.Exchange(ref _signalLoadQueued, 1) != 0)
+        {
+            return;
+        }
+
+        MainThread.BeginInvokeOnMainThread(() =>
+        {
+            _signalLoadQueued = 0;
+            _ = LoadSafelyAsync();
+        });
     }
 
     private void Unsubscribe()
@@ -198,17 +272,36 @@ public sealed class ProfilePage : ContentPage
         {
             _globalStatus.PropertyChanged -= OnGlobalStatusChanged;
         }
+
+        foreach (var subscription in _authoritySubscriptions)
+        {
+            subscription.Dispose();
+        }
+        _authoritySubscriptions.Clear();
     }
 
-    private void OnViewModelPropertyChanged(object? sender, PropertyChangedEventArgs e)
+    /// <summary>
+    /// Coalesced to at most one <see cref="Render"/> per frame: a single load raises ~20
+    /// PropertyChanged notifications plus collection changes, and rebuilding the whole body per
+    /// notification was 20 full re-renders per load.
+    /// </summary>
+    private void ScheduleRender()
     {
-        MainThread.BeginInvokeOnMainThread(Render);
+        if (Interlocked.Exchange(ref _renderScheduled, 1) != 0)
+        {
+            return;
+        }
+
+        MainThread.BeginInvokeOnMainThread(() =>
+        {
+            _renderScheduled = 0;
+            Render();
+        });
     }
 
-    private void OnTagsCollectionChanged(object? sender, NotifyCollectionChangedEventArgs e)
-    {
-        MainThread.BeginInvokeOnMainThread(Render);
-    }
+    private void OnViewModelPropertyChanged(object? sender, PropertyChangedEventArgs e) => ScheduleRender();
+
+    private void OnTagsCollectionChanged(object? sender, NotifyCollectionChangedEventArgs e) => ScheduleRender();
 
     private void OnGlobalStatusChanged(object? sender, PropertyChangedEventArgs e)
     {
@@ -241,7 +334,7 @@ public sealed class ProfilePage : ContentPage
             }
 
             await _viewModel.LoadAsync();
-            MainThread.BeginInvokeOnMainThread(Render);
+            ScheduleRender();
         }
         catch (Exception ex)
         {
@@ -328,6 +421,128 @@ public sealed class ProfilePage : ContentPage
             Children = { _avatarStage, _displayNameLabel, _subtitleLabel, _statusChip },
         }, new Thickness(18, 20));
         _body.Children.Add(heroCard);
+
+        // Inline status banner (save errors, avatar pick failures, sync problems).
+        _statusBannerText = new Label
+        {
+            FontFamily = "TajawalBold",
+            FontSize = 12,
+            LineHeight = 1.5,
+        };
+        _statusBannerText.SetDynamicResource(Label.TextColorProperty, "Warning");
+        _statusBanner = new Border
+        {
+            StrokeThickness = 1,
+            StrokeShape = new RoundRectangle { CornerRadius = 12 },
+            Padding = new Thickness(12, 10),
+            IsVisible = false,
+            Content = _statusBannerText,
+        };
+        _statusBanner.SetDynamicResource(BackgroundColorProperty, "WarningSoft");
+        _statusBanner.SetDynamicResource(Border.StrokeProperty, "HairlineBrush");
+        _body.Children.Add(_statusBanner);
+
+        // Session card: the lock hint plus a CTA into the cookie sheet, shown only when the probe
+        // actually answered (Alive counts too — it is the card that says what a live session reads).
+        _sessionHintLabel = new Label
+        {
+            FontFamily = "Tajawal",
+            FontSize = 12,
+            LineHeight = 1.6,
+        };
+        _sessionHintLabel.SetDynamicResource(Label.TextColorProperty, "TextSecondary");
+
+        var sessionCta = new Border
+        {
+            StrokeThickness = 0,
+            StrokeShape = new RoundRectangle { CornerRadius = 10 },
+            Padding = new Thickness(12, 8),
+            HorizontalOptions = LayoutOptions.Start,
+            Content = new Label
+            {
+                Text = "إدارة الكوكيز",
+                FontFamily = "TajawalBold",
+                FontSize = 12,
+            },
+        };
+        sessionCta.SetDynamicResource(BackgroundColorProperty, "BrandSoft");
+        var sessionCtaLabel = (Label)sessionCta.Content;
+        sessionCtaLabel.SetDynamicResource(Label.TextColorProperty, "BrandInk");
+        sessionCta.Behaviors.Add(new PressableEffect());
+        var sessionCtaTap = new TapGestureRecognizer();
+        sessionCtaTap.Tapped += async (_, _) => await OpenSessionCookieAsync();
+        sessionCta.GestureRecognizers.Add(sessionCtaTap);
+        SemanticProperties.SetDescription(sessionCta, "ربط جلسة المنصة أو إدارة الكوكيز");
+
+        _sessionCard = new VerticalStackLayout
+        {
+            Spacing = 8,
+            IsVisible = false,
+            Children =
+            {
+                CreateCard(new VerticalStackLayout
+                {
+                    Spacing = 8,
+                    Children = { _sessionHintLabel, sessionCta },
+                }, new Thickness(14, 12)),
+            },
+        };
+        _body.Children.Add(_sessionCard);
+
+        // Own-profile sync card: «مزامنة الآن» plus the newest snapshot's age/failure kind.
+        _syncStatusLabel = new Label
+        {
+            FontFamily = "Tajawal",
+            FontSize = 12,
+            LineHeight = 1.5,
+        };
+        _syncStatusLabel.SetDynamicResource(Label.TextColorProperty, "TextMuted");
+
+        _syncErrorLabel = new Label
+        {
+            FontFamily = "TajawalBold",
+            FontSize = 12,
+            LineHeight = 1.5,
+            IsVisible = false,
+        };
+        _syncErrorLabel.SetDynamicResource(Label.TextColorProperty, "Warning");
+
+        var syncNowButton = new Border
+        {
+            StrokeThickness = 1,
+            StrokeShape = new RoundRectangle { CornerRadius = 10 },
+            Padding = new Thickness(12, 8),
+            HorizontalOptions = LayoutOptions.Start,
+            Content = new Label
+            {
+                Text = "مزامنة الآن",
+                FontFamily = "TajawalBold",
+                FontSize = 12.5,
+            },
+        };
+        syncNowButton.SetDynamicResource(BackgroundColorProperty, "SurfaceElevated");
+        syncNowButton.SetDynamicResource(Border.StrokeProperty, "HairlineBrush");
+        var syncNowLabel = (Label)syncNowButton.Content;
+        syncNowLabel.SetDynamicResource(Label.TextColorProperty, "TextPrimary");
+        syncNowButton.Behaviors.Add(new PressableEffect());
+        var syncNowTap = new TapGestureRecognizer();
+        syncNowTap.Tapped += async (_, _) => await SyncProfileAsync();
+        syncNowButton.GestureRecognizers.Add(syncNowTap);
+        SemanticProperties.SetDescription(syncNowButton, "مزامنة الملف من المنصة الآن");
+
+        _syncCard = new VerticalStackLayout
+        {
+            Spacing = 8,
+            Children =
+            {
+                CreateCard(new VerticalStackLayout
+                {
+                    Spacing = 8,
+                    Children = { syncNowButton, _syncStatusLabel, _syncErrorLabel },
+                }, new Thickness(14, 12)),
+            },
+        };
+        _body.Children.Add(_syncCard);
 
         // Completeness explanation section (shown only when active source provides a canon).
         _completenessCaption = new Label
@@ -432,6 +647,30 @@ public sealed class ProfilePage : ContentPage
             },
         });
 
+        // Site facts: the ShownAsFact canon slots the last usable crawl actually filled.
+        // Absent entirely when no read exists — never a grid of dashes (R6.9).
+        _siteFactsKicker = new Label
+        {
+            FontFamily = "Tajawal",
+            FontSize = 11.5,
+            Margin = new Thickness(4, 0, 4, 0),
+        };
+        _siteFactsKicker.SetDynamicResource(Label.TextColorProperty, "TextMuted");
+
+        _siteFactsWrap = new FlexLayout { Wrap = FlexWrap.Wrap };
+        _siteFactsSection = new VerticalStackLayout
+        {
+            Spacing = 6,
+            IsVisible = false,
+            Children =
+            {
+                SectionHeader("من المنصة"),
+                _siteFactsKicker,
+                CreateCard(_siteFactsWrap, new Thickness(14, 12)),
+            },
+        };
+        _body.Children.Add(_siteFactsSection);
+
         // Interests section (hidden when empty).
         _interestsWrap = new FlexLayout { Wrap = FlexWrap.Wrap };
         _interestsSection = new VerticalStackLayout
@@ -492,17 +731,10 @@ public sealed class ProfilePage : ContentPage
         _stateHost.IsVisible = false;
         _scroll.IsVisible = true;
 
-        var activeSourceId = _globalStatus?.ActiveSource.ToString() ?? string.Empty;
-        var savedName = ReadLocalProfileField(LocalNameKeyPrefix, activeSourceId);
-        var savedHeadline = ReadLocalProfileField(LocalHeadlineKeyPrefix, activeSourceId);
-        var savedBio = ReadLocalProfileField(LocalBioKeyPrefix, activeSourceId);
-
         if (_avatarStage is not null)
         {
             _avatarStage.PhotoPath = _viewModel.AvatarPhotoPath;
-            _avatarStage.Initials = !string.IsNullOrWhiteSpace(savedName)
-                ? ExtractInitials(savedName)
-                : _viewModel.InitialsText;
+            _avatarStage.Initials = _viewModel.InitialsText;
             _avatarStage.Ratio = _viewModel.HasCompleteness ? _viewModel.CompletenessRatio : 0d;
             _avatarStage.BadgeText = _viewModel.HasCompleteness ? _viewModel.CompletenessBadgeText : null;
             _avatarStage.HasSession = _viewModel.HasLiveSession;
@@ -510,8 +742,8 @@ public sealed class ProfilePage : ContentPage
 
         if (_displayNameLabel is not null)
         {
-            _displayNameLabel.Text = !string.IsNullOrWhiteSpace(savedName)
-                ? savedName
+            _displayNameLabel.Text = !string.IsNullOrWhiteSpace(_viewModel.DisplayName)
+                ? _viewModel.DisplayName
                 : _viewModel.IsNewProfile
                     ? "ملفك غير مكتمل"
                     : "ملفك الشخصي";
@@ -520,9 +752,9 @@ public sealed class ProfilePage : ContentPage
         if (_subtitleLabel is not null)
         {
             var parts = new List<string>();
-            if (!string.IsNullOrWhiteSpace(savedHeadline))
+            if (!string.IsNullOrWhiteSpace(_viewModel.Headline))
             {
-                parts.Add(savedHeadline);
+                parts.Add(_viewModel.Headline);
             }
 
             if (!string.IsNullOrWhiteSpace(_viewModel.SourceNameAr))
@@ -532,6 +764,29 @@ public sealed class ProfilePage : ContentPage
 
             _subtitleLabel.Text = string.Join(" · ", parts);
             _subtitleLabel.IsVisible = parts.Count > 0;
+        }
+
+        if (_statusBanner is not null && _statusBannerText is not null)
+        {
+            _statusBanner.IsVisible = _viewModel.HasStatusMessage;
+            _statusBannerText.Text = _viewModel.StatusMessage;
+        }
+
+        if (_sessionCard is not null && _sessionHintLabel is not null)
+        {
+            _sessionCard.IsVisible = _viewModel.HasSessionInfo;
+            _sessionHintLabel.Text = _viewModel.SessionLockHintAr;
+        }
+
+        if (_syncCard is not null && _syncStatusLabel is not null && _syncErrorLabel is not null)
+        {
+            _syncStatusLabel.Text = _viewModel.IsSyncing
+                ? "جارٍت المزامنة من المنصة…"
+                : _viewModel.HasLastSync
+                    ? _viewModel.LastSyncText
+                    : "لم تتم مزامنة الملف بعد — اضغط «مزامنة الآن».";
+            _syncErrorLabel.Text = _viewModel.CrawlErrorText;
+            _syncErrorLabel.IsVisible = _viewModel.HasCrawlError && !_viewModel.IsSyncing;
         }
 
         RenderStatusChip();
@@ -554,15 +809,69 @@ public sealed class ProfilePage : ContentPage
 
         if (_bioSection is not null && _bioLabel is not null)
         {
-            var hasBio = !string.IsNullOrWhiteSpace(savedBio);
+            var hasBio = !string.IsNullOrWhiteSpace(_viewModel.Bio);
             _bioSection.IsVisible = hasBio;
-            _bioLabel.Text = savedBio;
+            _bioLabel.Text = _viewModel.Bio;
         }
 
         RenderTags(_skillsWrap, _skillsEmptyLabel, _viewModel.Skills);
+        RenderSiteFacts();
         RenderInterests();
         RenderGaps();
         RenderPlatforms();
+    }
+
+    private void RenderSiteFacts()
+    {
+        if (_viewModel is null || _siteFactsSection is null || _siteFactsWrap is null || _siteFactsKicker is null)
+        {
+            return;
+        }
+
+        _siteFactsSection.IsVisible = _viewModel.HasSiteFacts;
+        if (!_viewModel.HasSiteFacts)
+        {
+            return;
+        }
+
+        _siteFactsKicker.Text = _viewModel.SiteFactsKickerAr;
+        _siteFactsWrap.Children.Clear();
+        foreach (var fact in _viewModel.SiteFacts)
+        {
+            var valueLabel = new Label
+            {
+                Text = fact.Value.Value,
+                FontFamily = "TajawalBlack",
+                FontSize = 14,
+            };
+            valueLabel.SetDynamicResource(Label.TextColorProperty, "TextPrimary");
+
+            var captionLabel = new Label
+            {
+                Text = fact.LabelAr.Value,
+                FontFamily = "Tajawal",
+                FontSize = 10.5,
+                LineBreakMode = LineBreakMode.TailTruncation,
+            };
+            captionLabel.SetDynamicResource(Label.TextColorProperty, "TextMuted");
+
+            var card = new Border
+            {
+                Margin = new Thickness(0, 0, 8, 8),
+                Padding = new Thickness(12, 9),
+                MinimumWidthRequest = 96,
+                StrokeThickness = 1,
+                StrokeShape = new RoundRectangle { CornerRadius = 12 },
+                Content = new VerticalStackLayout
+                {
+                    Spacing = 2,
+                    Children = { valueLabel, captionLabel },
+                },
+            };
+            card.SetDynamicResource(BackgroundColorProperty, "SurfaceElevated");
+            card.SetDynamicResource(Border.StrokeProperty, "HairlineBrush");
+            _siteFactsWrap.Children.Add(card);
+        }
     }
 
     private void RenderStatusChip()
@@ -649,16 +958,38 @@ public sealed class ProfilePage : ContentPage
             };
             captionLabel.SetDynamicResource(Label.TextColorProperty, "TextMuted");
 
+            var subText = string.Join(" · ", new[] { cell.SubAr, cell.SourceHintAr }
+                .Where(s => !string.IsNullOrWhiteSpace(s)));
+            Label? subLabel = null;
+            if (subText.Length > 0)
+            {
+                subLabel = new Label
+                {
+                    Text = subText,
+                    FontFamily = "Tajawal",
+                    FontSize = 9.5,
+                    HorizontalTextAlignment = TextAlignment.Center,
+                    LineBreakMode = LineBreakMode.TailTruncation,
+                };
+                subLabel.SetDynamicResource(Label.TextColorProperty, "TextMuted");
+            }
+
+            var stack = new VerticalStackLayout
+            {
+                Spacing = 2,
+                Children = { valueLabel, captionLabel },
+            };
+            if (subLabel is not null)
+            {
+                stack.Children.Add(subLabel);
+            }
+
             var card = new Border
             {
                 StrokeThickness = 1,
                 StrokeShape = new RoundRectangle { CornerRadius = 14 },
                 Padding = new Thickness(8, 12),
-                Content = new VerticalStackLayout
-                {
-                    Spacing = 2,
-                    Children = { valueLabel, captionLabel },
-                },
+                Content = stack,
             };
             card.SetDynamicResource(BackgroundColorProperty, "SurfaceCard");
             card.SetDynamicResource(Border.StrokeProperty, "HairlineBrush");
@@ -713,12 +1044,14 @@ public sealed class ProfilePage : ContentPage
             return;
         }
 
-        AddGapGroup("يمكنك إكمالها الآن", _viewModel.MissingToEnter, "Brand");
+        AddGapGroup("يمكنك إكمالها الآن", _viewModel.MissingToEnter, "Brand",
+            onTap: () => _ = NavigateToAsync("ProfileEditPage"));
         AddGapGroup("تُقرأ من الصفحة العامة", _viewModel.MissingFromPublicRead, "TextMuted");
-        AddGapGroup("تحتاج جلسة فعّالة", _viewModel.MissingNeedsSession, "Warning");
+        AddGapGroup("تحتاج جلسة فعّالة", _viewModel.MissingNeedsSession, "Warning",
+            onTap: () => _ = OpenSessionCookieAsync());
     }
 
-    private void AddGapGroup(string title, IReadOnlyList<string> items, string dotToken)
+    private void AddGapGroup(string title, IReadOnlyList<string> items, string dotToken, Action? onTap = null)
     {
         if (_gapsList is null || items.Count == 0)
         {
@@ -733,11 +1066,18 @@ public sealed class ProfilePage : ContentPage
         };
         heading.SetDynamicResource(Label.TextColorProperty, "TextSecondary");
 
-        _gapsList.Children.Add(new HorizontalStackLayout
+        var header = new HorizontalStackLayout
         {
             Spacing = 6,
             Children = { CircleDot.Create(7, dotToken), heading },
-        });
+        };
+
+        if (onTap is not null)
+        {
+            header.GestureRecognizers.Add(new TapGestureRecognizer { Command = new Command(onTap) });
+        }
+
+        _gapsList.Children.Add(header);
 
         var chips = new FlexLayout { Wrap = FlexWrap.Wrap };
         foreach (var item in items)
@@ -784,7 +1124,21 @@ public sealed class ProfilePage : ContentPage
         }
     }
 
-    private static View BuildPlatformRow(ISourceDescriptor descriptor, bool isEnabled, bool isLast)
+    /// <summary>Tapping a platform row morphs the app to that source and reloads the profile for it —
+    /// the same switch the rail performs, reachable without leaving the page.</summary>
+    private void OnPlatformRowTapped(SourceId source)
+    {
+        if (_globalStatus is null || _globalStatus.ActiveSource == source)
+        {
+            return;
+        }
+
+        _haptics?.Selection();
+        _globalStatus.SetActiveProjection(source);
+        _ = LoadSafelyAsync();
+    }
+
+    private View BuildPlatformRow(ISourceDescriptor descriptor, bool isEnabled, bool isLast)
     {
         var row = new Grid
         {
@@ -859,6 +1213,11 @@ public sealed class ProfilePage : ContentPage
             Grid.SetColumnSpan(hairline, 3);
             row.Children.Add(hairline);
         }
+
+        var rowTap = new TapGestureRecognizer();
+        rowTap.Tapped += (_, _) => OnPlatformRowTapped(descriptor.Id);
+        row.GestureRecognizers.Add(rowTap);
+        SemanticProperties.SetDescription(row, $"الانتقال إلى ملف {descriptor.DisplayNameAr.Value}");
 
         return row;
     }
@@ -947,17 +1306,19 @@ public sealed class ProfilePage : ContentPage
 
     private void OnAvatarPickRequested(object? sender, EventArgs e)
     {
-        if (_viewModel is null || !_viewModel.ChoosePhotoCommand.CanExecute(null))
+        if (_viewModel is null)
         {
             return;
         }
 
         _haptics?.Selection();
-        _ = ExecutePhotoPickAsync();
+        _ = ShowAvatarSheetAsync();
     }
 
-    [MostaqlK.Core.ErrorOutcome(MostaqlK.Core.ErrorOutcome.Handled, Label = "ProfilePage_ExecutePhotoPickAsync")]
-    private async Task ExecutePhotoPickAsync()
+    /// <summary>The mockup's avatar stage offers photo / initials / none: pick a new photo, or
+    /// clear back to initials when a photo exists. A native action sheet keeps it one tap deep.</summary>
+    [MostaqlK.Core.ErrorOutcome(MostaqlK.Core.ErrorOutcome.Handled, Label = "ProfilePage.ShowAvatarSheetAsync")]
+    private async Task ShowAvatarSheetAsync()
     {
         if (_viewModel is null)
         {
@@ -966,34 +1327,80 @@ public sealed class ProfilePage : ContentPage
 
         try
         {
-            await _viewModel.ChoosePhotoCommand.ExecuteAsync(null);
-            if (_viewModel.HasAvatarPhoto && _toasts is not null)
+            var choice = await DisplayActionSheetAsync(
+                "صورة الملف",
+                null,
+                "إلغاء",
+                _viewModel.HasAvatarPhoto ? "حذف الصورة" : null,
+                "اختيار صورة");
+            if (string.Equals(choice, "اختيار صورة", StringComparison.Ordinal) && _viewModel.ChoosePhotoCommand.CanExecute(null))
             {
-                await _toasts.ShowAsync("تم تحديث صورة الملف");
+                await _viewModel.ChoosePhotoCommand.ExecuteAsync(null);
+                _chrome?.NotifyAvatarChanged();
+                if (_viewModel.HasAvatarPhoto && _toasts is not null)
+                {
+                    await _toasts.ShowAsync("تم تحديث صورة الملف");
+                }
+            }
+            else if (string.Equals(choice, "حذف الصورة", StringComparison.Ordinal) && _viewModel.ClearPhotoCommand.CanExecute(null))
+            {
+                _viewModel.ClearPhotoCommand.Execute(null);
+                _chrome?.NotifyAvatarChanged();
+                ScheduleRender();
             }
         }
         catch (Exception ex)
         {
-            InteractionLogger.Fault(PlainString.From("ProfilePage.ChoosePhoto"), ex);
+            InteractionLogger.Fault(PlainString.From("ProfilePage.AvatarSheet"), ex);
         }
     }
 
-    private static string ReadLocalProfileField(string prefix, string sourceId) =>
-        string.IsNullOrWhiteSpace(sourceId)
-            ? string.Empty
-            : Preferences.Default.Get(prefix + sourceId, string.Empty).Trim();
-
-    private static string? ExtractInitials(string fullName)
+    /// <summary>Pull-to-refresh and «مزامنة الآن» share one path: force the own-profile crawl for
+    /// the visible source, then reload the local profile + scraped facts.</summary>
+    private async Task RefreshAllAsync()
     {
-        var words = fullName.Split([' ', '-', '_', '.'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
-        if (words.Length == 0)
+        if (_viewModel is null)
         {
-            return null;
+            return;
         }
 
-        return words.Length == 1
-            ? words[0].Length <= 2 ? words[0] : words[0][..2]
-            : new string([words[0][0], words[1][0]]);
+        if (_viewModel.SyncProfileNowCommand.CanExecute(null))
+        {
+            await _viewModel.SyncProfileNowCommand.ExecuteAsync(null);
+        }
+
+        await LoadSafelyAsync();
+    }
+
+    private async Task SyncProfileAsync()
+    {
+        if (_viewModel is null || !_viewModel.SyncProfileNowCommand.CanExecute(null))
+        {
+            return;
+        }
+
+        _haptics?.Selection();
+        await _viewModel.SyncProfileNowCommand.ExecuteAsync(null);
+        ScheduleRender();
+    }
+
+    [MostaqlK.Core.ErrorOutcome(MostaqlK.Core.ErrorOutcome.Handled, Label = "ProfilePage.OpenSessionCookieAsync")]
+    private async Task OpenSessionCookieAsync()
+    {
+        var source = _globalStatus?.ActiveSource ?? _lastLoadedSource;
+        if (_sheets is null || source is not { } active)
+        {
+            return;
+        }
+
+        try
+        {
+            await _sheets.ShowSessionCookieAsync(active);
+        }
+        catch (Exception ex)
+        {
+            InteractionLogger.Fault(PlainString.From("ProfilePage.SessionCookie"), ex);
+        }
     }
 
     [MostaqlK.Core.ErrorOutcome(MostaqlK.Core.ErrorOutcome.Handled, Label = "ProfilePage_NavigateToAsync")]

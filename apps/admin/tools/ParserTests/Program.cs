@@ -2454,6 +2454,13 @@ public static class Program
             _calls["today:" + source.ToString()] = Calls("today:" + source.ToString()) + 1;
             return Task.FromResult(Result<NonNegativeInt>.Ok(NonNegativeInt.From(PlainInt.From(1))));
         }
+
+        public Task<Result<NonNegativeInt>> CountDiscoveredSinceAsync(
+            SourceId source, UtcTimestamp sinceUtc, CancellationToken cancellationToken)
+        {
+            _calls["discovered24h:" + source.ToString()] = Calls("discovered24h:" + source.ToString()) + 1;
+            return Task.FromResult(Result<NonNegativeInt>.Ok(NonNegativeInt.From(PlainInt.From(4))));
+        }
     }
 
     private static MostaqlK.Models.ProjectSummary StoreSummary(SourceId source, long id, bool unread = true) =>
@@ -2503,16 +2510,22 @@ public static class Program
         Check("refined batch: gen 1, all Confirmed, counts from the batch",
             latest is { Generation: { Value: 1 }, Freshness: MostaqlK.Services.SnapshotFreshness.Fresh }
             && latest.Items.Count == 2 && latest.Items.All(i => i.State == MostaqlK.Services.FeedRowState.Confirmed)
-            && latest.Counts.Tracked.Value == 7 && latest.Counts.Unread.Value == 3 && latest.Counts.Today.Value == 1);
+            && latest.Counts.Tracked.Value == 7 && latest.Counts.Unread.Value == 3 && latest.Counts.Today.Value == 1
+            && latest.Counts.DiscoveredLast24h.Value == 4);
         Check("Peek is a pure memory read: still 1 query after peeking", fake.Calls("recent:mostaql") == 1);
 
         // Search path routes through the provider's bounded FTS seam, not the recent list.
+        // The search slot is SPLIT from the recent slot (reactive-UI plan R0.2): Peek() keeps
+        // answering the recent list while PeekSearch() exposes the FTS page.
         var searchTask = store.RefreshAsync(mostaql, QueryString.From(PlainString.From("css")));
         searchTask.Wait(5000);
         Check("search refresh uses the bounded search seam with the hard LIMIT (50)",
             fake.Calls("search:mostaql") == 1 && fake.Calls("limit:search:mostaql") == MostaqlK.Services.SourceFeedStore.SearchPageLimit.Value
-            && store.Peek(mostaql)?.Query?.Primitive.Value == "css");
-        Check("search page skips the whole-store counts", fake.Calls("tracked:mostaql") == 1);
+            && store.PeekSearch(mostaql)?.Query?.Primitive.Value == "css");
+        Check("search slot split: Peek() still answers the RECENT list (Query == null)",
+            store.Peek(mostaql)?.Query is null);
+        Check("search page skips the whole-store counts", fake.Calls("tracked:mostaql") == 1
+            && fake.Calls("discovered24h:mostaql") == 1);
     }
 
     /// <summary>A superseded pass is CANCELLED and its results are DROPPED — only the newest generation ever paints.</summary>

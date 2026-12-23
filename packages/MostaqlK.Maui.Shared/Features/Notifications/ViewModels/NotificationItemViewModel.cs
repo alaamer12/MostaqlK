@@ -35,5 +35,12 @@ public sealed partial class NotificationItemViewModel : ObservableObject
     /// <summary>Dynamic relative time calculated from the project's discovered timestamp.</summary>
     public string PostedRelative => ArabicRelativeTime.Since(Project.DiscoveredAt).Value;
 
+    /// <summary>
+    /// Re-raises the computed <see cref="IsUnread"/> binding after the underlying
+    /// <see cref="ProjectSummary.IsUnread"/> flag was flipped in place (ProjectSummary is not
+    /// INotifyPropertyChanged, so the mutation alone never reaches bound views).
+    /// </summary>
+    public void NotifyReadStateChanged() => OnPropertyChanged(nameof(IsUnread));
+
     public string? Url => Project.Url.ToString();
 }

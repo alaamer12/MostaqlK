@@ -6,6 +6,7 @@ using MostaqlK.Core.FeatureFlags;
 using MostaqlK.Core.Platform;
 using MostaqlK.Core.Sources;
 using MostaqlK.Services;
+using MostaqlK.Services.Background;
 using MostaqlK.Services.Diagnostics;
 using MostaqlK.Services.Onboarding;
 using MostaqlK.Services.Pipeline;
@@ -32,15 +33,16 @@ public static class BgAppRefresh
     private static readonly TimeSpan RescheduleDelay = TimeSpan.FromMinutes(15);
 
     /// <summary>
-    /// Registers the <see cref="BGAppRefreshTask"/> handler with <see cref="BGTaskScheduler"/> and
-    /// submits the initial refresh request. Call from <see cref="AppDelegate.FinishedLaunching"/>.
+    /// Registers the <see cref="BGAppRefreshTask"/> handler with <see cref="BGTaskScheduler"/>.
+    /// Call from <see cref="AppDelegate.FinishedLaunching"/>; the initial request is submitted
+    /// separately through <see cref="IMobileBackgroundPollController.EnsureSynced"/> so the
+    /// feature flag and user-stopped latch gate scheduling.
     /// </summary>
     public static void Register()
     {
         try
         {
             BGTaskScheduler.Shared.Register(TaskIdentifier.Value, null, HandleTask);
-            Schedule();
         }
         catch (Exception ex)
         {
@@ -136,19 +138,13 @@ public static class BgAppRefresh
                 lifecycle.IsReadyToNotify = PlainBool.True;
             }
 
-            var orchestrator = services?.GetService<SourcePipelineOrchestrator>();
-            if (orchestrator is not null)
+            // Shared bounded cycle (iOS budget: ~20s inside the BGAppRefreshTask window):
+            // honors IsPollingActive, seeds cadence/query/enablement, polls once per enabled
+            // source, drains enrichment, and flushes the notification grouper.
+            if (services is not null)
             {
-                // Same gates the loop applies: user-paused and platform-disabled both mean "do not
-                // contact the site". Status==Polling guards overlap with the in-process loop's tick.
-                foreach (var poll in orchestrator.All
-                    .Select(static pipeline => pipeline.Poll)
-                    .Where(static poll => poll is { IsPaused.Value: false, PlatformEnabled.Value: true }
-                        && poll.Status != PollServiceStatus.Polling))
-                {
-                    cts.Token.ThrowIfCancellationRequested();
-                    _ = await poll.PollOnceAsync(cts.Token).ConfigureAwait(false);
-                }
+                await BoundedBackgroundCycle.RunAsync(
+                    services, TimeSpan.FromSeconds(20), cts.Token).ConfigureAwait(false);
             }
 
             complete(true);

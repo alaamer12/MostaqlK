@@ -39,6 +39,7 @@ public sealed class MobileAppBar : ContentView
     private readonly Border _themeButton;
     private readonly CircleDot _pillLiveDot;
     private readonly CircleDot _notifDot;
+    private readonly CircleDot _avatarOnlineDot;
     private readonly FaIcon _themeIcon;
 
     private bool _isNavigating;
@@ -81,7 +82,6 @@ public sealed class MobileAppBar : ContentView
 
         _avatarImage = new Image
         {
-            Source = "me_avatar.png",
             Aspect = Aspect.AspectFill,
             IsVisible = false,
             HorizontalOptions = LayoutOptions.Fill,
@@ -111,6 +111,7 @@ public sealed class MobileAppBar : ContentView
         avatarOnlineDot.HorizontalOptions = LayoutOptions.End;
         avatarOnlineDot.VerticalOptions = LayoutOptions.End;
         avatarOnlineDot.Margin = new Thickness(0, 0, 2, 2);
+        avatarOnlineDot.IsVisible = false;
 
         var avatarHit = new Grid
         {
@@ -246,6 +247,7 @@ public sealed class MobileAppBar : ContentView
         Grid.SetColumn(avatarHit, 0);
         Grid.SetColumn(_pill, 1);
         Grid.SetColumn(iconsGroup, 2);
+        _avatarOnlineDot = avatarOnlineDot;
 
         var hairline = new BoxView { HeightRequest = 1, HorizontalOptions = LayoutOptions.Fill };
         hairline.SetDynamicResource(BoxView.ColorProperty, "Hairline");
@@ -313,59 +315,84 @@ public sealed class MobileAppBar : ContentView
 
     private void OnPaletteOrThemeChanged()
     {
-        if (_viewModel is null)
+        RunOnUi(() =>
         {
-            return;
-        }
+            if (_viewModel is null)
+            {
+                return;
+            }
 
-        var isDark = Application.Current?.RequestedTheme == AppTheme.Dark;
-        _themeIcon.Icon = isDark ? FaGlyph.Sun : FaGlyph.Moon;
-        if (_viewModel.IsDarkTheme != isDark)
-        {
-            _viewModel.IsDarkTheme = isDark;
-        }
+            var isDark = Application.Current?.RequestedTheme == AppTheme.Dark;
+            _themeIcon.Icon = isDark ? FaGlyph.Sun : FaGlyph.Moon;
+            if (_viewModel.IsDarkTheme != isDark)
+            {
+                _viewModel.IsDarkTheme = isDark;
+            }
+        });
     }
 
     private void OnViewModelPropertyChanged(object? sender, PropertyChangedEventArgs e)
     {
-        if (_viewModel is null)
+        RunOnUi(() =>
         {
-            return;
-        }
+            if (_viewModel is null || e.PropertyName is null)
+            {
+                return;
+            }
 
-        if (string.Equals(e.PropertyName, nameof(MobileChromeViewModel.IsDarkTheme), StringComparison.Ordinal))
-        {
-            _themeIcon.Icon = _viewModel.IsDarkTheme ? FaGlyph.Sun : FaGlyph.Moon;
-        }
-        else if (string.Equals(e.PropertyName, nameof(MobileChromeViewModel.PollingActive), StringComparison.Ordinal))
-        {
-            _pillLiveDot.SetFillToken(_viewModel.PollingActive ? "Positive" : "Danger");
-        }
-        else if (string.Equals(e.PropertyName, nameof(MobileChromeViewModel.UnreadNotificationsCount), StringComparison.Ordinal))
-        {
-            _notifDot.IsVisible = _viewModel.UnreadNotificationsCount > 0;
-        }
-        else if (e.PropertyName is nameof(MobileChromeViewModel.AvatarVariant) or nameof(MobileChromeViewModel.AvatarInitials))
-        {
-            ApplyAvatarVisual();
-        }
+            if (string.Equals(e.PropertyName, nameof(MobileChromeViewModel.IsDarkTheme), StringComparison.Ordinal))
+            {
+                _themeIcon.Icon = _viewModel.IsDarkTheme ? FaGlyph.Sun : FaGlyph.Moon;
+            }
+            else if (string.Equals(e.PropertyName, nameof(MobileChromeViewModel.PollingActive), StringComparison.Ordinal))
+            {
+                _pillLiveDot.SetFillToken(_viewModel.PollingActive ? "Positive" : "Danger");
+                _avatarOnlineDot.IsVisible = _viewModel.PollingActive;
+            }
+            else if (string.Equals(e.PropertyName, nameof(MobileChromeViewModel.UnreadNotificationsCount), StringComparison.Ordinal))
+            {
+                _notifDot.IsVisible = _viewModel.UnreadNotificationsCount > 0;
+            }
+            else if (e.PropertyName is nameof(MobileChromeViewModel.AvatarVariant)
+                or nameof(MobileChromeViewModel.AvatarInitials)
+                or nameof(MobileChromeViewModel.AvatarPhotoPath))
+            {
+                ApplyAvatarVisual();
+            }
+        });
     }
 
     private void RefreshChrome()
     {
-        if (_viewModel is null)
+        RunOnUi(() =>
         {
-            return;
+            if (_viewModel is null)
+            {
+                return;
+            }
+
+            _viewModel.RefreshTheme();
+            _viewModel.RefreshPolling();
+            _viewModel.RefreshAvatar();
+
+            _themeIcon.Icon = _viewModel.IsDarkTheme ? FaGlyph.Sun : FaGlyph.Moon;
+            _pillLiveDot.SetFillToken(_viewModel.PollingActive ? "Positive" : "Danger");
+            _avatarOnlineDot.IsVisible = _viewModel.PollingActive;
+            _notifDot.IsVisible = _viewModel.UnreadNotificationsCount > 0;
+            ApplyAvatarVisual();
+        });
+    }
+
+    private static void RunOnUi(Action action)
+    {
+        if (MainThread.IsMainThread)
+        {
+            action();
         }
-
-        _viewModel.RefreshTheme();
-        _viewModel.RefreshPolling();
-        _viewModel.RefreshAvatar();
-
-        _themeIcon.Icon = _viewModel.IsDarkTheme ? FaGlyph.Sun : FaGlyph.Moon;
-        _pillLiveDot.SetFillToken(_viewModel.PollingActive ? "Positive" : "Danger");
-        _notifDot.IsVisible = _viewModel.UnreadNotificationsCount > 0;
-        ApplyAvatarVisual();
+        else
+        {
+            MainThread.BeginInvokeOnMainThread(action);
+        }
     }
 
     private void ApplyAvatarVisual()
@@ -388,10 +415,19 @@ public sealed class MobileAppBar : ContentView
                 _avatarGlyph.IsVisible = true;
                 _avatarImage.IsVisible = false;
                 break;
-            default:
+            case MobileAvatarVariant.Photo
+                when !string.IsNullOrWhiteSpace(_viewModel.AvatarPhotoPath)
+                && File.Exists(_viewModel.AvatarPhotoPath):
+                _avatarImage.Source = ImageSource.FromFile(_viewModel.AvatarPhotoPath);
                 _avatarText.IsVisible = false;
                 _avatarGlyph.IsVisible = false;
                 _avatarImage.IsVisible = true;
+                break;
+            default:
+                _avatarText.IsVisible = false;
+                _avatarGlyph.IsVisible = true;
+                _avatarImage.IsVisible = false;
+                _avatarImage.Source = null;
                 break;
         }
     }

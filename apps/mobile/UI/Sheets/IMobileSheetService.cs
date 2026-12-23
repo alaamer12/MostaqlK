@@ -3,15 +3,28 @@ using MostaqlK.Types.Primitives;
 
 namespace MostaqlK.UI.Sheets;
 
+/// <summary>Client-side feed ordering chosen in the filters sheet (descriptor facets are separate server-side query params).</summary>
+public enum FeedSortMode
+{
+    /// <summary>Store ranking (recent/enrichment order) — the default.</summary>
+    Recent = 0,
+
+    /// <summary>Highest budget ceiling first; unparseable budgets sink to the bottom.</summary>
+    BudgetDesc,
+
+    /// <summary>Fewest proposals first.</summary>
+    ProposalsAsc,
+}
+
 /// <summary>
 /// Filter selections returned from the mobile project-filters bottom sheet.
 /// Typed with Tier-1 primitives to eliminate boolean blindness and negative budgets.
 /// </summary>
 public sealed record ProjectFilterResult(
     PlainBool UnreadOnly,
-    PlainBool HighScoreOnly,
     NonNegativeDecimal? MinBudget,
-    NonNegativeDecimal? MaxBudget);
+    NonNegativeDecimal? MaxBudget,
+    FeedSortMode Sort);
 
 /// <summary>
 /// Sealed vendor boundary over <c>Plugin.Maui.BottomSheet</c> (<c>Date-Don't-Marry</c>).
@@ -40,6 +53,9 @@ public interface IMobileSheetService
 
     /// <summary>Opens the platforms enable/disable manager sheet backed by <c>PlatformEnablement</c>.</summary>
     public Task ShowPlatformsManagerAsync(Action onChanged, CancellationToken ct = default);
+
+    /// <summary>Opens the session-cookie sheet for <paramref name="source"/> backed by <c>CookieStore</c>.</summary>
+    public Task ShowSessionCookieAsync(SourceId source, CancellationToken ct = default);
 
     /// <summary>Dismisses the currently presented sheet, if any.</summary>
     public Task DismissAsync(CancellationToken ct = default);

@@ -158,8 +158,16 @@ public sealed class AndroidNotificationSender : INotificationSender
 
         var pendingIntent = PendingIntent.GetActivity(context, notificationId, launch, pendingFlags);
 
+        // Resolve by name: the generated Resource designer collides with Maui.Shared's Resource
+        // type (CS0436), and GetIdentifier is immune to designer naming conventions.
+        var smallIconId = context.Resources?.GetIdentifier("ic_stat_mostaqlk", "drawable", context.PackageName) ?? 0;
+        if (smallIconId == 0)
+        {
+            smallIconId = global::Android.Resource.Drawable.IcDialogInfo;
+        }
+
         builder
-            .SetSmallIcon(global::Android.Resource.Drawable.IcDialogInfo)
+            .SetSmallIcon(smallIconId)
             .SetContentTitle(title)
             .SetContentText(text)
             .SetStyle(new Notification.BigTextStyle().BigText(text))

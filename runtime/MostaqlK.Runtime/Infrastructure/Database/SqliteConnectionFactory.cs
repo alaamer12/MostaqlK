@@ -1,4 +1,5 @@
 ﻿using Microsoft.Data.Sqlite;
+using MostaqlK.Core.Utilities;
 using MostaqlK.Infrastructure.Database.Schema;
 using MostaqlK.Types.Brands;
 using MostaqlK.Types.Primitives;
@@ -100,6 +101,8 @@ public sealed class SqliteConnectionFactory
             pragmaCommand.ExecuteNonQuery();
         }
 
+        RegisterFtsFunctions(connection);
+
         if (_ensureSchema)
         {
             lock (SchemaGate)
@@ -121,10 +124,27 @@ public sealed class SqliteConnectionFactory
     {
         lock (SchemaGate)
         {
+            // The FTS backfill inside migrations references fts_normalize(), so direct
+            // EnsureSchema callers (migrations, parity gates) need the function too —
+            // registration is idempotent (last registration wins).
+            RegisterFtsFunctions(connection);
+
             IReadOnlyList<ISchemaModule> modules = schemaModules is { Count: > 0 }
                 ? schemaModules
                 : [new CoreSchemaModule()];
             SchemaMigrationRunner.ApplyAll(connection, modules);
         }
+    }
+
+    /// <summary>
+    /// SQLite scalar used by every <c>projects_fts</c> write: strips Arabic harakat/tatweel so
+    /// diacritic-bearing source text matches plain queries (unicode61's remove_diacritics only
+    /// covers Latin). Kept symmetric with <see cref="FtsQueryService"/>, which normalizes query
+    /// terms through the same <see cref="StringNormalization.StripDiacritics"/>.
+    /// </summary>
+    private static void RegisterFtsFunctions(SqliteConnection connection)
+    {
+        connection.CreateFunction("fts_normalize", static (string? value) =>
+            value is null ? null : StringNormalization.StripDiacritics(PlainString.From(value)).Value);
     }
 }

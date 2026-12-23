@@ -134,4 +134,28 @@ public sealed class OwnerRepository : IOwnerRepository
             return Result<IReadOnlyList<Owner>>.Err(DatabaseErrors.QueryFailed(PlainString.From(nameof(GetAllAsync)), ex));
         }
     }
+
+    [ErrorOutcome(ErrorOutcome.Handled, Label = "Query failure surfaced as Result.Err")]
+    public async Task<Result<Owner?>> GetByIdAsync(SourceId source, OwnerId ownerId, CancellationToken cancellationToken = default)
+    {
+        try
+        {
+            using var connection = _connectionFactory.CreateConnection();
+            const string sql = """
+                SELECT owner_id, source_id, name, profile_url, avatar_url, rating, completed_projects_count, hiring_rate_percent,
+                       registered_at, open_projects_count, in_progress_projects_count, ongoing_communications_count
+                FROM owners
+                WHERE source_id = @source_id AND owner_id = @owner_id
+                LIMIT 1;
+                """;
+
+            var row = await connection.QueryFirstOrDefaultAsync<RowMaps.OwnerRow>(
+                new CommandDefinition(sql, new { source_id = source.ToString(), owner_id = ownerId.Primitive.Value }, cancellationToken: cancellationToken)).ConfigureAwait(false);
+            return Result<Owner?>.Ok(row?.ToOwner(_registry));
+        }
+        catch (SqliteException ex)
+        {
+            return Result<Owner?>.Err(DatabaseErrors.QueryFailed(PlainString.From(nameof(GetByIdAsync)), ex));
+        }
+    }
 }

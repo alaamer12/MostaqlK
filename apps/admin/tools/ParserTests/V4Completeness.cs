@@ -336,10 +336,14 @@ internal static class V4Completeness
             root, "Features", "Profile", "ViewModels", "ProfileEntryViewModel.cs"));
 
         var renderEnds = text.IndexOf("IsLoading = false;", System.StringComparison.Ordinal);
-        var probeStarts = text.IndexOf("await ProbeSessionAsync(", System.StringComparison.Ordinal);
+        // The probe must stay OFF the render path entirely: a fire-and-forget call after the loading
+        // state ends. An `await ProbeSessionAsync(` anywhere would put the network budget back in
+        // front of the page, which is exactly the hostage this gate exists to prevent.
+        var probeCall = text.IndexOf("_ = ProbeSessionAsync(", System.StringComparison.Ordinal);
+        var awaitedProbe = text.IndexOf("await ProbeSessionAsync(", System.StringComparison.Ordinal);
         check("the page stops loading before it asks the site",
-            renderEnds >= 0 && probeStarts > renderEnds,
-            $"IsLoading=false@{renderEnds} probe@{probeStarts}");
+            renderEnds >= 0 && probeCall > renderEnds && awaitedProbe < 0,
+            $"IsLoading=false@{renderEnds} probe@{probeCall} awaited@{awaitedProbe}");
 
         // And the ask is bounded: an unbounded await is the same hostage with a longer rope.
         check("the session probe runs inside a cancellation budget",
@@ -347,7 +351,7 @@ internal static class V4Completeness
             && text.Contains("probe.ProbeAsync(budget.Token", System.StringComparison.Ordinal));
         check("a probe that does not answer is Unknown, never Expired",
             text.Contains("catch (OperationCanceledException)", System.StringComparison.Ordinal)
-            && text.Contains("SessionState = SessionProbeState.Unknown;", System.StringComparison.Ordinal));
+            && text.Contains("state = SessionProbeState.Unknown;", System.StringComparison.Ordinal));
 
         // Nothing else in a view-model may await a probe: this is the only caller by design.
         var callers = RepoPaths.AllMauiClientRoots

@@ -6,12 +6,13 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Maui.Controls;
 using Microsoft.Maui.Controls.Shapes;
 using Microsoft.Maui.Networking;
+using MostaqlK.Core.Authority;
+using MostaqlK.Core.Collections;
 using MostaqlK.Core.Navigation;
 using MostaqlK.Core.Platform;
 using MostaqlK.Core.Primitives;
 using MostaqlK.Core.Sources;
 using MostaqlK.Features.Home.ViewModels;
-using MostaqlK.Features.More.Views;
 using MostaqlK.Features.Projects.ViewModels;
 using MostaqlK.Features.Projects.Views.Components;
 using MostaqlK.Infrastructure.Database;
@@ -40,8 +41,12 @@ namespace MostaqlK.Features.Projects.Views;
 /// <see cref="ProjectFeedViewModel"/>, <see cref="SearchInputBox"/>, and
 /// <see cref="IMobileSheetService.ShowProjectFiltersAsync"/>.
 /// </summary>
+[QueryProperty(nameof(FilterParam), "filter")]
 public sealed class ProjectsPage : ContentPage
 {
+    /// <summary>Deep-link filter handoff (e.g. <c>?filter=unread</c> from a grouped OS notification).</summary>
+    public string FilterParam { get; set; } = string.Empty;
+
     private readonly ProjectFeedViewModel _viewModel;
     private readonly GlobalAppStatusService _globalStatus;
     private readonly SourceFeedStore? _store;
@@ -51,6 +56,9 @@ public sealed class ProjectsPage : ContentPage
     private readonly IToastService? _toast;
     private readonly IHapticService? _haptics;
     private readonly IConnectivity _connectivity;
+    private readonly SavedProjectsStore _saved;
+    private readonly IAuthorityBus? _authorityBus;
+    private IDisposable? _authoritySubscription;
 
     private readonly SearchInputBox _searchBox;
     private readonly Border _filtersDot;
@@ -69,13 +77,17 @@ public sealed class ProjectsPage : ContentPage
 
     private readonly ObservableCollection<ProjectCardViewModel> _filteredItems = [];
     private ObservableCollection<ProjectCardViewModel>? _subscribedProjects;
-    private ProjectFilterResult _filters = new(PlainBool.False, PlainBool.False, null, null);
+    private ProjectFilterResult _filters = new(PlainBool.False, null, null, FeedSortMode.Recent);
     private bool _isSubscribed;
     private bool _isNavigating;
     private bool _isRefreshing;
     private bool _isOffline;
     private bool _usingFilteredSource;
     private string? _lastStateRenditionKey;
+    private SourceId _lastSeenSource;
+    private string _lastSubmittedQuery = string.Empty;
+    private SourceId _lastSubmittedSource;
+    private bool _isLoadingMore;
 
     public ProjectsPage()
     {
@@ -89,6 +101,8 @@ public sealed class ProjectsPage : ContentPage
         _toast = services.GetService<IToastService>();
         _haptics = services.GetService<IHapticService>();
         _connectivity = services.GetService<IConnectivity>() ?? Connectivity.Current;
+        _saved = services.GetRequiredService<SavedProjectsStore>();
+        _authorityBus = services.GetService<IAuthorityBus>();
 
         Title = string.Empty;
         FlowDirection = FlowDirection.RightToLeft;
@@ -293,6 +307,8 @@ public sealed class ProjectsPage : ContentPage
                 OnCardMarkRead)),
             ItemsSource = _viewModel.Projects,
         };
+        _collectionView.RemainingItemsThreshold = 10;
+        _collectionView.RemainingItemsThresholdReached += OnRemainingItemsThresholdReached;
 
         _refreshView = new RefreshView
         {
@@ -341,6 +357,10 @@ public sealed class ProjectsPage : ContentPage
             Content = _disabledLabel,
         };
         _disabledBanner.SetDynamicResource(VisualElement.BackgroundColorProperty, "WarningSoft");
+        var disabledTap = new TapGestureRecognizer();
+        disabledTap.Tapped += (_, _) => _ = OpenPlatformsManagerAsync();
+        _disabledBanner.GestureRecognizers.Add(disabledTap);
+        SemanticProperties.SetDescription(_disabledBanner, "المنصة معطّلة — اضغط لفتح إدارة المنصات");
 
         var body = new Grid
         {
@@ -366,12 +386,26 @@ public sealed class ProjectsPage : ContentPage
     protected override void OnAppearing()
     {
         base.OnAppearing();
+        // Deep-link handoff from OsNotificationActivation (?filter=unread): applied once,
+        // then cleared so later visits do not inherit a stale filter.
+        if (string.Equals(FilterParam, "unread", StringComparison.OrdinalIgnoreCase))
+        {
+            FilterParam = string.Empty;
+            _filters = _filters with { UnreadOnly = PlainBool.True };
+        }
+
+        // Safety net alongside App's delayed start: any appearing surface may be the first
+        // UI moment after onboarding completed.
+        (Application.Current as App)?.EnsurePipelineStarted();
+
         Subscribe();
+        _lastSeenSource = _viewModel.CurrentSourceId;
         UpdateConnectivityState();
         _searchBox.Placeholder = BuildSearchPlaceholder();
         SyncProjectsSubscription();
         SyncStateViews();
         _chrome?.SetUnreadProjects(_viewModel.UnreadCount);
+        _ = _saved.EnsureHydratedAsync();
         _ = _viewModel.LoadAsync();
     }
 
@@ -401,6 +435,23 @@ public sealed class ProjectsPage : ContentPage
         ThemeTokens.TokensChanged += OnPaletteOrThemeChanged;
         _connectivity.ConnectivityChanged -= OnConnectivityChanged;
         _connectivity.ConnectivityChanged += OnConnectivityChanged;
+        _saved.Changed -= OnSavedChanged;
+        _saved.Changed += OnSavedChanged;
+
+        // Platform enablement flips repaint the disabled banner + header status immediately —
+        // the user toggling the switcher sheet sees the effect without leaving this page.
+        _authoritySubscription ??= _authorityBus?.Subscribe<SourceEnablementChanged>(envelope =>
+        {
+            if (envelope.Signal.Source == _viewModel.CurrentSourceId)
+            {
+                MainThread.BeginInvokeOnMainThread(() =>
+                {
+                    _viewModel.RefreshHeaderStatus();
+                    SyncStateViews();
+                });
+            }
+        });
+
         SyncProjectsSubscription();
     }
 
@@ -418,6 +469,9 @@ public sealed class ProjectsPage : ContentPage
         BrandPalette.PaletteChanged -= OnPaletteOrThemeChanged;
         ThemeTokens.TokensChanged -= OnPaletteOrThemeChanged;
         _connectivity.ConnectivityChanged -= OnConnectivityChanged;
+        _saved.Changed -= OnSavedChanged;
+        _authoritySubscription?.Dispose();
+        _authoritySubscription = null;
 
         if (_subscribedProjects is not null)
         {
@@ -451,9 +505,9 @@ public sealed class ProjectsPage : ContentPage
 
     private bool HasActiveLocalFilters =>
         _filters.UnreadOnly.Value
-        || _filters.HighScoreOnly.Value
         || _filters.MinBudget is not null
-        || _filters.MaxBudget is not null;
+        || _filters.MaxBudget is not null
+        || _filters.Sort != FeedSortMode.Recent;
 
     private string BuildSearchPlaceholder()
     {
@@ -505,6 +559,20 @@ public sealed class ProjectsPage : ContentPage
     {
         if (e.PropertyName is null or "" or nameof(GlobalAppStatusService.ActiveSource))
         {
+            var active = _globalStatus.ActiveSource;
+            if (active != _lastSeenSource)
+            {
+                // Source morph: client-side filters and the search box are source-scoped state —
+                // carrying them across would silently filter the new source's feed by the old
+                // source's criteria.
+                _lastSeenSource = active;
+                _filters = new ProjectFilterResult(PlainBool.False, null, null, FeedSortMode.Recent);
+                if (!string.IsNullOrEmpty(_searchBox.Text))
+                {
+                    _searchBox.Clear();
+                }
+            }
+
             MainThread.BeginInvokeOnMainThread(() =>
             {
                 _searchBox.Placeholder = BuildSearchPlaceholder();
@@ -512,6 +580,19 @@ public sealed class ProjectsPage : ContentPage
                 FeedSettle.RunFor(_collectionView);
             });
         }
+    }
+
+    private void OnSavedChanged()
+    {
+        // SavedProjectsStore.Changed fans out to every visible card so bookmark glyphs repaint
+        // when the user returns from ProjectDetailsPage or SavedPage.
+        MainThread.BeginInvokeOnMainThread(() =>
+        {
+            foreach (var card in _viewModel.Projects)
+            {
+                card.NotifyBookmarkChanged();
+            }
+        });
     }
 
     private void OnPaletteOrThemeChanged()
@@ -541,20 +622,39 @@ public sealed class ProjectsPage : ContentPage
         _ = RunSearchSafelyAsync(query);
     }
 
-    private void OnSearchCompleted(object? sender, EventArgs e) => _searchBox.FlushImmediate();
+    // DebouncedEntry.OnCompleted already FlushImmediate()s (which raises DebouncedTextChanged
+    // → OnSearchDebounced → RunSearchSafelyAsync); calling FlushImmediate again here fired the
+    // same query a second time. The dedupe guard below is the belt for any residual double signal.
+    private void OnSearchCompleted(object? sender, EventArgs e)
+    {
+        // Intentional no-op: DebouncedEntry.OnCompleted already flushed the pending debounce,
+        // which raised DebouncedTextChanged → OnSearchDebounced → RunSearchSafelyAsync.
+    }
 
     [MostaqlK.Core.ErrorOutcome(MostaqlK.Core.ErrorOutcome.Handled, Label = "ProjectsPage_RunSearchSafelyAsync")]
     private async Task RunSearchSafelyAsync(string query)
     {
         try
         {
-            if (string.IsNullOrWhiteSpace(query))
+            var normalized = query.Trim();
+            var scope = _viewModel.CurrentSourceId;
+            if (string.Equals(normalized, _lastSubmittedQuery, StringComparison.Ordinal)
+                && scope == _lastSubmittedSource
+                && !_viewModel.HasError)
+            {
+                return;
+            }
+
+            _lastSubmittedQuery = normalized;
+            _lastSubmittedSource = scope;
+
+            if (normalized.Length == 0)
             {
                 await _viewModel.ClearSearchAsync();
             }
             else
             {
-                await _viewModel.SearchAsync(query.Trim());
+                await _viewModel.SearchAsync(normalized);
             }
         }
         catch (Exception ex)
@@ -580,8 +680,15 @@ public sealed class ProjectsPage : ContentPage
         try
         {
             UpdateConnectivityState();
-            if (_isOffline && _viewModel.Projects.Count > 0)
+            if (_isOffline)
             {
+                // Offline with an empty store: show the full offline state instead of firing a
+                // refresh that can only fail; offline with rows keeps the last-page banner path.
+                if (_viewModel.Projects.Count == 0)
+                {
+                    return;
+                }
+
                 _offlineBanner.IsVisible = true;
                 if (_toast is not null)
                 {
@@ -610,6 +717,25 @@ public sealed class ProjectsPage : ContentPage
         }
     }
 
+    [MostaqlK.Core.ErrorOutcome(MostaqlK.Core.ErrorOutcome.Handled, Label = "ProjectsPage_OpenPlatformsManagerAsync")]
+    private async Task OpenPlatformsManagerAsync()
+    {
+        if (_sheetService is null)
+        {
+            return;
+        }
+
+        try
+        {
+            _haptics?.Selection();
+            await _sheetService.ShowPlatformsManagerAsync(() => SyncStateViews());
+        }
+        catch (Exception ex)
+        {
+            InteractionLogger.Fault(PlainString.From("ProjectsPage.OpenPlatformsManager"), ex);
+        }
+    }
+
     [MostaqlK.Core.ErrorOutcome(MostaqlK.Core.ErrorOutcome.Handled, Label = "ProjectsPage_OpenFiltersSheetAsync")]
     private async Task OpenFiltersSheetAsync()
     {
@@ -634,20 +760,17 @@ public sealed class ProjectsPage : ContentPage
         }
     }
 
-    private async Task OnFiltersAppliedAsync(ProjectFilterResult next)
+    private Task OnFiltersAppliedAsync(ProjectFilterResult next)
     {
         _filters = next;
         SyncStateViews();
-        if (next.HighScoreOnly.Value && _toast is not null)
-        {
-            await _toast.ShowAsync("لا تتوفر مؤشرات ملاءمة محسوبة بعد لهذا المصدر");
-        }
+        return Task.CompletedTask;
     }
 
     private void ClearLocalFilters()
     {
         _haptics?.Selection();
-        _filters = new ProjectFilterResult(PlainBool.False, PlainBool.False, null, null);
+        _filters = new ProjectFilterResult(PlainBool.False, null, null, FeedSortMode.Recent);
         SyncStateViews();
     }
 
@@ -680,9 +803,9 @@ public sealed class ProjectsPage : ContentPage
         try
         {
             _haptics?.ImpactLight();
-            MarkCardReadOptimistic(card);
-            await AppRoutes.NavigateAsync(
-                ProjectDetailsPage.RouteFor(card.Project.Source, card.Project.ProjectId));
+            // SelectProjectAsync owns the whole read-marking contract: optimistic store overlay,
+            // card flip, whole-store UnreadCount decrement, deferred DB write, then navigation.
+            await _viewModel.SelectProjectAsync(card);
         }
         catch (Exception ex)
         {
@@ -694,52 +817,156 @@ public sealed class ProjectsPage : ContentPage
         }
     }
 
-    private void OnCardToggleBookmark(ProjectCardViewModel card)
+    [MostaqlK.Core.ErrorOutcome(MostaqlK.Core.ErrorOutcome.Handled, Label = "ProjectsPage.OnCardToggleBookmark")]
+    private async void OnCardToggleBookmark(ProjectCardViewModel card)
     {
-        var saved = SavedStore.Toggle(card.Project.Source, card.Project.ProjectId);
-        _haptics?.Selection();
-        if (_toast is not null)
+        try
         {
-            _ = _toast.ShowAsync(saved ? "حُفظ المشروع في المحفوظات" : "أُزيل المشروع من المحفوظات");
+            var saved = await _saved.ToggleAsync(
+                new SourceProjectId(card.Project.Source, card.Project.ProjectId)).ConfigureAwait(false);
+            _haptics?.Selection();
+            if (_toast is not null)
+            {
+                _ = _toast.ShowAsync(saved.Value ? "حُفظ المشروع في المحفوظات" : "أُزيل المشروع من المحفوظات");
+            }
+        }
+        catch (Exception ex)
+        {
+            InteractionLogger.Fault(PlainString.From("ProjectsPage.ToggleBookmark"), ex);
         }
     }
 
     private void OnCardMarkRead(ProjectCardViewModel card)
     {
-        MarkCardReadOptimistic(card);
         _haptics?.Selection();
-        if (_toast is not null)
-        {
-            _ = _toast.ShowAsync("تم تحديد المشروع كمقروء");
-        }
-    }
-
-    private void MarkCardReadOptimistic(ProjectCardViewModel card)
-    {
         var identity = new SourceProjectId(card.Project.Source, card.Project.ProjectId);
-        _store?.ApplyOptimisticRead(identity.Source, identity.ProjectId);
-        card.MarkAsRead();
-        _viewModel.UnreadCount = _viewModel.Projects.Count(static p => p.IsUnread);
-        _chrome?.SetUnreadProjects(_viewModel.UnreadCount);
+        var wasUnread = card.IsUnread;
 
-        if (_projectRepository is { } repo)
+        if (wasUnread)
         {
-            DeferredPreferences.Enqueue(
-                NonEmptyString.From(PlainString.From($"read:{identity.Source}:{identity.ProjectId.Primitive.Value}")),
-                async () =>
-                {
-                    var result = await repo.MarkAsReadAsync(identity);
-                    if (!result.IsOk.Value)
+            _store?.ApplyOptimisticRead(identity.Source, identity.ProjectId);
+            card.MarkAsRead();
+            _viewModel.UnreadCount = Math.Max(0, _viewModel.UnreadCount - 1);
+            _chrome?.SetUnreadProjects(_viewModel.UnreadCount);
+
+            if (_projectRepository is { } repo)
+            {
+                DeferredPreferences.Enqueue(
+                    NonEmptyString.From(PlainString.From($"read:{identity.Source}:{identity.ProjectId.Primitive.Value}")),
+                    async () =>
                     {
-                        InteractionLogger.Mark(
-                            PlainString.From("ProjectsPage.MarkAsRead"),
-                            PlainString.From("FAULT"),
-                            new { code = result.Error.Code, message = result.Error.ExternalMessage.Value });
-                    }
-                });
+                        var result = await repo.MarkAsReadAsync(identity);
+                        if (!result.IsOk.Value)
+                        {
+                            InteractionLogger.Mark(
+                                PlainString.From("ProjectsPage.MarkAsRead"),
+                                PlainString.From("FAULT"),
+                                new { code = result.Error.Code, message = result.Error.ExternalMessage.Value });
+                        }
+                    });
+            }
+
+            if (_toast is not null)
+            {
+                _ = _toast.ShowAsync("تم تحديد المشروع كمقروء");
+            }
+        }
+        else
+        {
+            _store?.ApplyOptimisticUnread(identity.Source, identity.ProjectId);
+            card.MarkAsUnread();
+            _viewModel.UnreadCount += 1;
+            _chrome?.SetUnreadProjects(_viewModel.UnreadCount);
+
+            if (_projectRepository is { } repo)
+            {
+                DeferredPreferences.Enqueue(
+                    NonEmptyString.From(PlainString.From($"unread:{identity.Source}:{identity.ProjectId.Primitive.Value}")),
+                    async () =>
+                    {
+                        var result = await repo.MarkAsUnreadAsync(identity);
+                        if (!result.IsOk.Value)
+                        {
+                            InteractionLogger.Mark(
+                                PlainString.From("ProjectsPage.MarkAsUnread"),
+                                PlainString.From("FAULT"),
+                                new { code = result.Error.Code, message = result.Error.ExternalMessage.Value });
+                        }
+                    });
+            }
+
+            if (_toast is not null)
+            {
+                _ = _toast.ShowAsync("تم تحديد المشروع كغير مقروء");
+            }
         }
 
         SyncStateViews();
+    }
+
+    private void OnRemainingItemsThresholdReached(object? sender, EventArgs e) => _ = LoadMorePageAsync();
+
+    /// <summary>
+    /// Pages older rows in beyond the store's bounded window via
+    /// <see cref="IProjectRepository.GetRecentPageAsync"/>. Offset is the live row count — the
+    /// dedupe pass below makes a drifting count (rows arriving/left between passes) harmless.
+    /// Skipped while searching (the FTS page is its own bounded result set) and offline.
+    /// </summary>
+    [MostaqlK.Core.ErrorOutcome(MostaqlK.Core.ErrorOutcome.Handled, Label = "ProjectsPage_LoadMorePageAsync")]
+    private async Task LoadMorePageAsync()
+    {
+        if (_isLoadingMore
+            || _projectRepository is null
+            || _viewModel.IsSearchActive
+            || _viewModel.IsPlatformDisabled
+            || _isOffline)
+        {
+            return;
+        }
+
+        _isLoadingMore = true;
+        try
+        {
+            var source = _viewModel.CurrentSourceId;
+            var limit = PositiveInt.From(PlainInt.From(100));
+            var offset = NonNegativeInt.From(PlainInt.From(_viewModel.Projects.Count));
+            var result = await _projectRepository.GetRecentPageAsync(source, limit, offset).ConfigureAwait(false);
+            if (!result.IsOk.Value || result.Value.Count == 0)
+            {
+                return;
+            }
+
+            await MainThread.InvokeOnMainThreadAsync(() =>
+            {
+                var existing = new HashSet<SiteProjectId>(_viewModel.Projects.Select(static c => c.Project.ProjectId));
+                var added = 0;
+                foreach (var summary in result.Value)
+                {
+                    if (!existing.Add(summary.ProjectId))
+                    {
+                        continue;
+                    }
+
+                    _viewModel.Projects.Add(new ProjectCardViewModel(
+                        summary,
+                        card => _ = _viewModel.SelectProjectAsync(card)));
+                    added++;
+                }
+
+                if (added > 0)
+                {
+                    SyncStateViews();
+                }
+            });
+        }
+        catch (Exception ex)
+        {
+            InteractionLogger.Fault(PlainString.From("ProjectsPage.LoadMore"), ex);
+        }
+        finally
+        {
+            _isLoadingMore = false;
+        }
     }
 
     private void SyncStateViews()
@@ -850,12 +1077,6 @@ public sealed class ProjectsPage : ContentPage
                 continue;
             }
 
-            if (_filters.HighScoreOnly.Value)
-            {
-                // WinnabilityEngine does not yet publish computed sub-scores; never fake matches.
-                continue;
-            }
-
             if (_filters.MinBudget is not null || _filters.MaxBudget is not null)
             {
                 var range = DecimalRangeParser.TryParseRange(card.Project.Budget?.AsPlain());
@@ -878,12 +1099,27 @@ public sealed class ProjectsPage : ContentPage
             matches.Add(card);
         }
 
-        _filteredItems.Clear();
-        for (var i = 0; i < matches.Count; i++)
+        if (_filters.Sort == FeedSortMode.BudgetDesc)
         {
-            _filteredItems.Add(matches[i]);
+            matches.Sort(static (a, b) => BudgetSortKey(b).CompareTo(BudgetSortKey(a)));
         }
+        else if (_filters.Sort == FeedSortMode.ProposalsAsc)
+        {
+            matches.Sort(static (a, b) => a.ProposalCount.CompareTo(b.ProposalCount));
+        }
+
+        // Keyed incremental diff (reactive plan R2.1): the filtered projection re-orders and
+        // re-filters IN PLACE on every batch — enrichment completing, read flips, budget parses —
+        // so the bound CollectionView emits only Add/Remove/Move deltas and keeps its scroll anchor.
+        // Clear()+re-add here was the scroll-jump / container-teardown source the VM's own patch
+        // strategy already eliminated for the unfiltered list.
+        KeyedCollectionSync.Sync(_filteredItems, matches);
     }
+
+    private static decimal BudgetSortKey(ProjectCardViewModel card) =>
+        DecimalRangeParser.TryParseRange(card.Project.Budget?.AsPlain()) is { } range
+            ? range.Max
+            : decimal.MinValue;
 
     private int CountActiveFilters()
     {
@@ -893,12 +1129,12 @@ public sealed class ProjectsPage : ContentPage
             count++;
         }
 
-        if (_filters.HighScoreOnly.Value)
+        if (_filters.MinBudget is not null || _filters.MaxBudget is not null)
         {
             count++;
         }
 
-        if (_filters.MinBudget is not null || _filters.MaxBudget is not null)
+        if (_filters.Sort != FeedSortMode.Recent)
         {
             count++;
         }
@@ -916,11 +1152,6 @@ public sealed class ProjectsPage : ContentPage
         if (_viewModel.IsSearchActive)
         {
             return $"search:{_viewModel.EmptyStateTitle}:{_viewModel.EmptyStateSubtitle}";
-        }
-
-        if (_filters.HighScoreOnly.Value)
-        {
-            return "high-score";
         }
 
         if (HasActiveLocalFilters)
@@ -958,14 +1189,6 @@ public sealed class ProjectsPage : ContentPage
                     _searchBox.Clear();
                     _ = _viewModel.ClearSearchAsync();
                 }));
-        }
-        else if (_filters.HighScoreOnly.Value)
-        {
-            _emptyHost.Children.Add(ScreenStates.Empty(
-                "لا تتوفر مؤشرات ملاءمة بعد",
-                "لم تُحسب مؤشرات التطابق لهذا المصدر بعد — أزل فلتر المؤشر المرتفع لعرض كل المشاريع.",
-                "إعادة ضبط الفلاتر",
-                ClearLocalFilters));
         }
         else if (HasActiveLocalFilters)
         {

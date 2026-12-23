@@ -5,7 +5,9 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Maui.Controls;
 using Microsoft.Maui.Controls.Shapes;
 using Microsoft.Maui.Layouts;
-using Microsoft.Maui.Storage;
+using MostaqlK.Core.Formatting;
+using MostaqlK.Core.Navigation;
+using MostaqlK.Features.Home.ViewModels;
 using MostaqlK.Features.Profile.ViewModels;
 using MostaqlK.Services;
 using MostaqlK.Services.Diagnostics;
@@ -30,50 +32,48 @@ namespace MostaqlK.Features.Profile.Views;
 /// </summary>
 public sealed class ProfileEditPage : ContentPage
 {
-    private const string LocalNameKeyPrefix = "local_profile_display_name:";
-    private const string LocalHeadlineKeyPrefix = "local_profile_headline:";
-    private const string LocalBioKeyPrefix = "local_profile_bio:";
     private const int BioMaxLength = 280;
 
     private readonly ProfileEntryViewModel? _viewModel;
-    private readonly GlobalAppStatusService? _globalStatus;
     private readonly IMobileSheetService? _sheets;
     private readonly IToastService? _toasts;
     private readonly IHapticService? _haptics;
+    private readonly MobileChromeViewModel? _chrome;
 
     private readonly MobileBackBar _backBar;
     private readonly ScrollView _scroll;
     private readonly ContentView _stateHost = new() { IsVisible = false };
     private readonly AvatarStage _avatarStage;
     private readonly AppActionButton _removePhotoButton;
+    private readonly AppInputField _usernameField;
     private readonly AppInputField _nameField;
     private readonly AppInputField _headlineField;
     private readonly AppInputField _bioField;
     private readonly AppInputField _speedDaysField;
     private readonly FlexLayout _budgetChips = new() { Wrap = FlexWrap.Wrap };
+    private readonly Label _budgetHint = new() { FontFamily = "Tajawal", FontSize = 11.5 };
     private readonly FlexLayout _availabilityChips = new() { Wrap = FlexWrap.Wrap };
-    private readonly SmoothToggleSwitch _availabilitySwitch;
+    private readonly Label _availabilityHint = new() { FontFamily = "Tajawal", FontSize = 11.5 };
+    private readonly FlexLayout _interestsWrap = new() { Wrap = FlexWrap.Wrap };
     private readonly FlexLayout _skillsWrap = new() { Wrap = FlexWrap.Wrap };
     private readonly AppInputField _skillInputField;
     private readonly AppActionButton _saveButton;
     private readonly AppActionButton _cancelButton;
 
-    private string _activeSourceKey = string.Empty;
     private double _lastScrollY;
     private bool _isLoadingUi;
     private bool _isDirty;
     private bool _isPromptingDiscard;
-    private bool _syncingAvailability;
     private bool _subscribed;
 
     public ProfileEditPage()
     {
         var services = IPlatformApplication.Current?.Services;
         _viewModel = services?.GetService<ProfileEntryViewModel>();
-        _globalStatus = services?.GetService<GlobalAppStatusService>();
         _sheets = services?.GetService<IMobileSheetService>();
         _toasts = services?.GetService<IToastService>();
         _haptics = services?.GetService<IHapticService>();
+        _chrome = services?.GetService<MobileChromeViewModel>();
 
         Title = string.Empty;
         FlowDirection = FlowDirection.RightToLeft;
@@ -147,6 +147,16 @@ public sealed class ProfileEditPage : ContentPage
         });
 
         // Chrome-less AppInputField controls with sequential keyboard focus chaining.
+        _usernameField = new AppInputField
+        {
+            Label = "اسم المستخدم على المنصة",
+            Placeholder = "مطلوب لقراءة ملفك من الموقع — مثال: amr",
+            ReturnType = ReturnType.Next,
+            IsClearable = true,
+            MaxLength = 80,
+            LeadingIconText = "\uf007",
+            HelperText = "يُستخدم لقراءة ملفك على المنصة (يُقبل الرابط الكامل أيضًا).",
+        };
         _nameField = new AppInputField
         {
             Label = "الاسم المعروض",
@@ -185,13 +195,18 @@ public sealed class ProfileEditPage : ContentPage
             HelperText = "يُقارن بمدة المشاريع في الترشيح.",
         };
 
-        // Focus chain: Name -> Headline -> Bio -> SpeedDays -> Save.
+        // Focus chain: Username -> Name -> Headline -> Bio -> SpeedDays -> Done (dismiss only).
+        _usernameField.NextFocusTarget = _nameField;
         _nameField.NextFocusTarget = _headlineField;
         _headlineField.NextFocusTarget = _bioField;
+        _bioField.NextFocusTarget = _speedDaysField;
+        _usernameField.Completed += (_, _) => _nameField.FocusInput();
         _nameField.Completed += (_, _) => _headlineField.FocusInput();
         _headlineField.Completed += (_, _) => _bioField.FocusInput();
-        _speedDaysField.Completed += async (_, _) => await SaveAndCloseAsync();
+        // ReturnType.Done on the last field only dismisses the keyboard — it must NOT submit the
+        // form mid-edit (the old Completed->SaveAndCloseAsync fired a save on every Done press).
 
+        _usernameField.TextChanged += OnIdentityFieldChanged;
         _nameField.TextChanged += OnIdentityFieldChanged;
         _headlineField.TextChanged += OnIdentityFieldChanged;
         _bioField.TextChanged += OnBioChanged;
@@ -200,45 +215,39 @@ public sealed class ProfileEditPage : ContentPage
         var identityCard = CreateCard(new VerticalStackLayout
         {
             Spacing = 12,
-            Children = { SectionTitle("الهوية والنبذة"), _nameField, _headlineField, _bioField, _speedDaysField },
+            Children = { SectionTitle("الهوية والنبذة"), _usernameField, _nameField, _headlineField, _bioField, _speedDaysField },
         });
 
-        // Target budget band + Availability (driven directly by ProfileEntryViewModel cells).
+        // Target budget band (driven directly by ProfileEntryViewModel cells).
+        _budgetHint.SetDynamicResource(Label.TextColorProperty, "TextMuted");
         var budgetCard = CreateCard(new VerticalStackLayout
         {
             Spacing = 10,
-            Children = { SectionTitle("نطاقك السعري المعتاد"), _budgetChips },
+            Children = { SectionTitle("نطاقك السعري المعتاد"), _budgetChips, _budgetHint },
         });
 
-        _availabilitySwitch = new SmoothToggleSwitch();
-        _availabilitySwitch.Toggled += OnAvailabilitySwitchToggled;
-
-        var availSwitchLabel = new Label
-        {
-            Text = "متاح لاستقبال مشاريع جديدة",
-            FontFamily = "TajawalBold",
-            FontSize = 13.5,
-            VerticalOptions = LayoutOptions.Center,
-        };
-        availSwitchLabel.SetDynamicResource(Label.TextColorProperty, "TextPrimary");
-
-        var availHeader = new Grid
-        {
-            ColumnDefinitions =
-            {
-                new ColumnDefinition(GridLength.Star),
-                new ColumnDefinition(GridLength.Auto),
-            },
-            ColumnSpacing = 12,
-            MinimumHeightRequest = 44,
-            Children = { availSwitchLabel, _availabilitySwitch },
-        };
-        Grid.SetColumn(_availabilitySwitch, 1);
-
+        // Availability — the 3-option chips ARE the control; a parallel binary switch used to
+        // contradict them (e.g. «بعد أسبوع» rendered as off while stored as a real value).
+        _availabilityHint.SetDynamicResource(Label.TextColorProperty, "TextMuted");
         var availCard = CreateCard(new VerticalStackLayout
         {
             Spacing = 10,
-            Children = { SectionTitle("حالة التوفر"), availHeader, _availabilityChips },
+            Children = { SectionTitle("حالة التوفر"), _availabilityChips, _availabilityHint },
+        });
+
+        // Interests — the shared category vocabulary, persisted as structured tags (R2.1).
+        var interestsHint = new Label
+        {
+            Text = "تُشتق منها تصفية المشاريع تلقائيًا.",
+            FontFamily = "Tajawal",
+            FontSize = 11.5,
+        };
+        interestsHint.SetDynamicResource(Label.TextColorProperty, "TextMuted");
+
+        var interestsCard = CreateCard(new VerticalStackLayout
+        {
+            Spacing = 10,
+            Children = { SectionTitle("الاهتمامات"), _interestsWrap, interestsHint },
         });
 
         // Skills editor.
@@ -290,7 +299,7 @@ public sealed class ProfileEditPage : ContentPage
         {
             Padding = new Thickness(14, 12, 14, 24),
             Spacing = 12,
-            Children = { avatarCard, identityCard, budgetCard, availCard, skillsCard },
+            Children = { avatarCard, identityCard, budgetCard, availCard, interestsCard, skillsCard },
         };
 
         var dismissTap = new TapGestureRecognizer();
@@ -396,6 +405,7 @@ public sealed class ProfileEditPage : ContentPage
         _subscribed = true;
         _viewModel.PropertyChanged += OnViewModelPropertyChanged;
         _viewModel.Skills.CollectionChanged += OnSkillsCollectionChanged;
+        _viewModel.Interests.CollectionChanged += OnInterestsCollectionChanged;
     }
 
     private void Unsubscribe()
@@ -408,6 +418,7 @@ public sealed class ProfileEditPage : ContentPage
         _subscribed = false;
         _viewModel.PropertyChanged -= OnViewModelPropertyChanged;
         _viewModel.Skills.CollectionChanged -= OnSkillsCollectionChanged;
+        _viewModel.Interests.CollectionChanged -= OnInterestsCollectionChanged;
     }
 
     private void OnViewModelPropertyChanged(object? sender, PropertyChangedEventArgs e)
@@ -440,6 +451,11 @@ public sealed class ProfileEditPage : ContentPage
         MainThread.BeginInvokeOnMainThread(RenderSkills);
     }
 
+    private void OnInterestsCollectionChanged(object? sender, NotifyCollectionChangedEventArgs e)
+    {
+        MainThread.BeginInvokeOnMainThread(RenderInterestChips);
+    }
+
     [MostaqlK.Core.ErrorOutcome(MostaqlK.Core.ErrorOutcome.Handled, Label = "ProfileEditPage_LoadAsync")]
     private async Task LoadAsync()
     {
@@ -458,24 +474,24 @@ public sealed class ProfileEditPage : ContentPage
 
         try
         {
-            _activeSourceKey = _globalStatus?.ActiveSource.ToString() ?? string.Empty;
+            // LoadAsync returns as soon as the LOCAL profile + snapshot are on disk — the session
+            // probe runs detached inside the view-model, so the form unhides immediately instead of
+            // sitting on the skeleton for the probe's whole network budget.
             await _viewModel.LoadAsync();
 
-            var savedName = ReadLocalField(LocalNameKeyPrefix);
-            var savedHeadline = ReadLocalField(LocalHeadlineKeyPrefix);
-            var savedBio = ReadLocalField(LocalBioKeyPrefix);
             var deliveryCell = GetCell(ProfileEntryViewModel.DeliveryKey);
 
-            _nameField.Text = savedName;
-            _headlineField.Text = savedHeadline;
-            _bioField.Text = savedBio;
-            _bioField.HelperText = $"{savedBio.Length}/{BioMaxLength}";
+            _usernameField.Text = _viewModel.Username ?? string.Empty;
+            _nameField.Text = _viewModel.DisplayName ?? string.Empty;
+            _headlineField.Text = _viewModel.Headline ?? string.Empty;
+            _bioField.Text = _viewModel.Bio ?? string.Empty;
+            _bioField.HelperText = $"{(_viewModel.Bio ?? string.Empty).Length}/{BioMaxLength}";
             _speedDaysField.Text = deliveryCell?.Value ?? string.Empty;
             _speedDaysField.ErrorText = string.Empty;
 
-            RenderOptionChips(_budgetChips, ProfileEntryViewModel.TargetBandKey);
-            RenderOptionChips(_availabilityChips, ProfileEntryViewModel.AvailabilityKey);
-            SyncAvailabilitySwitch();
+            RenderOptionChips(_budgetChips, _budgetHint, ProfileEntryViewModel.TargetBandKey);
+            RenderOptionChips(_availabilityChips, _availabilityHint, ProfileEntryViewModel.AvailabilityKey);
+            RenderInterestChips();
             RenderSkills();
             SyncAvatar();
 
@@ -553,43 +569,7 @@ public sealed class ProfileEditPage : ContentPage
         }
     }
 
-    private void OnAvailabilitySwitchToggled(object? sender, bool isOn)
-    {
-        if (_isLoadingUi || _syncingAvailability)
-        {
-            return;
-        }
-
-        var cell = GetCell(ProfileEntryViewModel.AvailabilityKey);
-        if (cell is null || cell.Options.Count == 0)
-        {
-            return;
-        }
-
-        var target = isOn ? cell.Options[0] : (cell.Options.Count > 1 ? cell.Options[1] : cell.Options[0]);
-        cell.SelectedOption = target;
-        cell.CommitCommand.Execute(null);
-        _isDirty = true;
-        RenderOptionChips(_availabilityChips, ProfileEntryViewModel.AvailabilityKey);
-    }
-
-    private void SyncAvailabilitySwitch()
-    {
-        var cell = GetCell(ProfileEntryViewModel.AvailabilityKey);
-        _syncingAvailability = true;
-        try
-        {
-            _availabilitySwitch.IsOn = cell is { HasValue: true }
-                && cell.Options.Count > 0
-                && string.Equals(cell.Value, cell.Options[0], StringComparison.Ordinal);
-        }
-        finally
-        {
-            _syncingAvailability = false;
-        }
-    }
-
-    private void RenderOptionChips(FlexLayout host, string cellKey)
+    private void RenderOptionChips(FlexLayout host, Label hint, string cellKey)
     {
         host.Children.Clear();
         var cell = GetCell(cellKey);
@@ -597,6 +577,11 @@ public sealed class ProfileEditPage : ContentPage
         {
             return;
         }
+
+        var hintText = string.Join(" · ", new[] { cell.SubAr, cell.SourceHintAr }
+            .Where(static s => !string.IsNullOrWhiteSpace(s)));
+        hint.Text = hintText;
+        hint.IsVisible = hintText.Length > 0;
 
         foreach (var option in cell.Options)
         {
@@ -639,11 +624,7 @@ public sealed class ProfileEditPage : ContentPage
                 }
 
                 _isDirty = true;
-                RenderOptionChips(host, cellKey);
-                if (string.Equals(cellKey, ProfileEntryViewModel.AvailabilityKey, StringComparison.Ordinal))
-                {
-                    SyncAvailabilitySwitch();
-                }
+                RenderOptionChips(host, hint, cellKey);
             };
             chip.GestureRecognizers.Add(tap);
             SemanticProperties.SetDescription(chip, option);
@@ -721,6 +702,56 @@ public sealed class ProfileEditPage : ContentPage
         }
     }
 
+    /// <summary>Interest chips mirror <see cref="ProfileEntryViewModel.AvailableInterests"/>; a tap
+    /// toggles the underlying tag through the view-model so slug+Arabic-label stay paired (R2.1).</summary>
+    private void RenderInterestChips()
+    {
+        _interestsWrap.Children.Clear();
+        if (_viewModel is null)
+        {
+            return;
+        }
+
+        foreach (var option in _viewModel.AvailableInterests)
+        {
+            var isSelected = option.IsSelected;
+            var label = new Label
+            {
+                Text = (isSelected ? "✓ " : string.Empty) + option.LabelAr,
+                FontFamily = "TajawalBold",
+                FontSize = 12.5,
+                VerticalOptions = LayoutOptions.Center,
+            };
+            label.SetDynamicResource(Label.TextColorProperty, isSelected ? "BrandInk" : "TextSecondary");
+
+            var chip = new Border
+            {
+                Margin = new Thickness(0, 0, 8, 8),
+                MinimumHeightRequest = 44,
+                Padding = new Thickness(14, 8),
+                StrokeThickness = 1,
+                StrokeShape = new RoundRectangle { CornerRadius = 11 },
+                Content = label,
+            };
+            chip.SetDynamicResource(BackgroundColorProperty, isSelected ? "BrandSoft" : "SurfaceElevated");
+            chip.SetDynamicResource(Border.StrokeProperty, isSelected ? "BrandBrush" : "HairlineBrush");
+            chip.Behaviors.Add(new PressableEffect());
+
+            var tapped = option;
+            var tap = new TapGestureRecognizer();
+            tap.Tapped += (_, _) =>
+            {
+                _haptics?.Selection();
+                _viewModel.ToggleInterestCommand.Execute(tapped);
+                _isDirty = true;
+                RenderInterestChips();
+            };
+            chip.GestureRecognizers.Add(tap);
+            SemanticProperties.SetDescription(chip, option.LabelAr);
+            _interestsWrap.Children.Add(chip);
+        }
+    }
+
     private void AddSkill()
     {
         if (_viewModel is null)
@@ -751,7 +782,7 @@ public sealed class ProfileEditPage : ContentPage
         _avatarStage.PhotoPath = _viewModel.AvatarPhotoPath;
         var currentName = (_nameField.Text ?? string.Empty).Trim();
         _avatarStage.Initials = !string.IsNullOrEmpty(currentName)
-            ? ExtractInitials(currentName)
+            ? ArabicNameFormatter.GetInitials(PlainString.From(currentName)).Value
             : _viewModel.InitialsText;
         _avatarStage.Ratio = _viewModel.HasCompleteness ? _viewModel.CompletenessRatio : 0d;
         _avatarStage.BadgeText = _viewModel.HasCompleteness ? _viewModel.CompletenessBadgeText : null;
@@ -782,6 +813,10 @@ public sealed class ProfileEditPage : ContentPage
         {
             await _viewModel.ChoosePhotoCommand.ExecuteAsync(null);
             SyncAvatar();
+            if (_viewModel.HasStatusMessage && _toasts is not null)
+            {
+                await _toasts.ShowAsync(_viewModel.StatusMessage);
+            }
         }
         catch (Exception ex)
         {
@@ -809,13 +844,22 @@ public sealed class ProfileEditPage : ContentPage
             return;
         }
 
+        // Push field values into the shared view-model — identity fields + interests persist via
+        // UserProfile.UpsertAsync, the speed-days cell via its CommitCommand (single write path).
+        _viewModel.Username = (_usernameField.Text ?? string.Empty).Trim();
+        _viewModel.DisplayName = (_nameField.Text ?? string.Empty).Trim();
+        _viewModel.Headline = (_headlineField.Text ?? string.Empty).Trim();
+        _viewModel.Bio = (_bioField.Text ?? string.Empty).Trim();
+        var deliveryCell = GetCell(ProfileEntryViewModel.DeliveryKey);
+        if (deliveryCell is not null)
+        {
+            deliveryCell.Value = rawDays;
+            deliveryCell.CommitCommand.Execute(null);
+        }
+
         _saveButton.IsLoading = true;
         try
         {
-            WriteLocalField(LocalNameKeyPrefix, _nameField.Text ?? string.Empty);
-            WriteLocalField(LocalHeadlineKeyPrefix, _headlineField.Text ?? string.Empty);
-            WriteLocalField(LocalBioKeyPrefix, _bioField.Text ?? string.Empty);
-
             await _viewModel.SaveAsync();
             if (_viewModel.IsDirty)
             {
@@ -830,6 +874,7 @@ public sealed class ProfileEditPage : ContentPage
 
             _isDirty = false;
             _haptics?.NotifySuccess();
+            _chrome?.NotifyAvatarChanged();
             if (_toasts is not null)
             {
                 await _toasts.ShowAsync("تم حفظ الملف الشخصي");
@@ -953,34 +998,6 @@ public sealed class ProfileEditPage : ContentPage
     private ProfileEditCell? GetCell(string key) =>
         _viewModel?.Cells.FirstOrDefault(c => string.Equals(c.Key, key, StringComparison.Ordinal));
 
-    private string ReadLocalField(string prefix) =>
-        string.IsNullOrWhiteSpace(_activeSourceKey)
-            ? string.Empty
-            : Preferences.Default.Get(prefix + _activeSourceKey, string.Empty).Trim();
-
-    private void WriteLocalField(string prefix, string value)
-    {
-        if (string.IsNullOrWhiteSpace(_activeSourceKey))
-        {
-            return;
-        }
-
-        Preferences.Default.Set(prefix + _activeSourceKey, value.Trim());
-    }
-
-    private static string? ExtractInitials(string fullName)
-    {
-        var words = fullName.Split([' ', '-', '_', '.'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
-        if (words.Length == 0)
-        {
-            return null;
-        }
-
-        return words.Length == 1
-            ? words[0].Length <= 2 ? words[0] : words[0][..2]
-            : new string([words[0][0], words[1][0]]);
-    }
-
     private static Border CreateCard(View content)
     {
         var card = new Border
@@ -1018,7 +1035,7 @@ public sealed class ProfileEditPage : ContentPage
             }
             else if (Shell.Current is { } fallbackShell)
             {
-                await fallbackShell.GoToAsync("//MainWindowPage");
+                await fallbackShell.GoToAsync("//HomePage");
             }
         }
         catch (Exception ex)

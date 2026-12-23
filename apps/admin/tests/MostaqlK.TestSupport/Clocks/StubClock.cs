@@ -32,6 +32,12 @@ public sealed class StubClock
         return new StubClock(provider);
     }
 
+    /// <summary>
+    /// Clock frozen at the real current UTC instant — deterministic within a test run while
+    /// staying aligned with wall-clock timestamps other components stamp themselves.
+    /// </summary>
+    public static StubClock Now() => new(new FakeTimeProvider(DateTimeOffset.UtcNow));
+
     /// <summary>Move the clock forward.</summary>
     public void Advance(TimeSpan delta) => _inner.Advance(delta);
 

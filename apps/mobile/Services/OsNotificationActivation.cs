@@ -5,9 +5,11 @@ using Microsoft.Maui.ApplicationModel;
 using Microsoft.Maui.Controls;
 using MostaqlK.Core.Navigation;
 using MostaqlK.Core.Sources;
+using MostaqlK.Infrastructure.Database;
 using MostaqlK.Infrastructure.Notifications;
 using MostaqlK.Models;
 using MostaqlK.Services.Diagnostics;
+using MostaqlK.Services.Onboarding;
 using MostaqlK.Types.Brands;
 using MostaqlK.Types.Primitives;
 using MostaqlK.UI.DesignSystem.BrandTokens;
@@ -76,6 +78,7 @@ public static class OsNotificationActivation
         _ = HandleOnMainThreadAsync(rawArgs?.Value);
     }
 
+    [MostaqlK.Core.ErrorOutcome(MostaqlK.Core.ErrorOutcome.Handled, Label = "OsNotificationActivation.HandleOnMainThreadAsync")]
     private static async Task HandleOnMainThreadAsync(string? rawArgs)
     {
         var checkpoint = PlainString.From("OsNotificationActivation.HandleAsync");
@@ -101,6 +104,7 @@ public static class OsNotificationActivation
             // whose sourceId is missing or unparsable is a stale/corrupt payload and must not fall
             // back to the default source's same-numbered project.
             var target = AppRoutes.Projects;
+            SourceProjectId? tappedProject = null;
             if (args.TryGetValue(AppRoutes.ProjectIdQueryParam, out var projectIdStr)
                 && long.TryParse(projectIdStr, CultureInfo.InvariantCulture, out var rawProjectId)
                 && SiteProjectId.TryFrom(PlainLong.From(rawProjectId), out var projectId))
@@ -112,13 +116,32 @@ public static class OsNotificationActivation
                     return;
                 }
 
+                tappedProject = new SourceProjectId(projectSource, projectId);
                 target = AppRoutes.ProjectDetails(projectSource, projectId);
             }
-
-            // Cold start: the OS can deliver the tap before DI services or Shell exist (process was
-            // dead). Wait bounded for both rather than dropping the navigation prematurely.
-            for (var attempt = 0; attempt < 50 && (IPlatformApplication.Current?.Services is null || Shell.Current is null); attempt++)
+            else if (args.TryGetValue("filter", out var filter)
+                && string.Equals(filter, "unread", StringComparison.OrdinalIgnoreCase))
             {
+                // Grouped-batch payload: land on the projects tab with the unread filter on.
+                target = AppRoutePath.From(PlainString.From("//MainWindowPage?filter=unread"));
+            }
+
+            // Cold start: the OS can deliver the tap before DI services, onboarding completion,
+            // or Shell exist (process was dead). Wait bounded for all three rather than dropping
+            // the navigation prematurely or racing AppShell.OnLoaded.
+            OnboardingStateService? onboarding = null;
+            for (var attempt = 0; attempt < 50; attempt++)
+            {
+                var currentServices = IPlatformApplication.Current?.Services;
+                if (currentServices is not null && Shell.Current is not null)
+                {
+                    onboarding = currentServices.GetService<OnboardingStateService>();
+                    if (onboarding?.IsCompleted.Value == true)
+                    {
+                        break;
+                    }
+                }
+
                 await Task.Delay(250);
             }
 
@@ -135,6 +158,12 @@ public static class OsNotificationActivation
                 return;
             }
 
+            if (onboarding?.IsCompleted.Value != true)
+            {
+                InteractionLogger.Mark(checkpoint, PlainString.From("B"), new { Reason = "onboarding-incomplete" });
+                return;
+            }
+
             // Morph-first (contract §6): permanently morph to the tapped notification's source
             // before navigating — no-op when already active.
             if (args.TryGetValue(AppRoutes.SourceIdQueryParam, out var morphStr)
@@ -145,6 +174,21 @@ public static class OsNotificationActivation
                     services.GetService<GlobalAppStatusService>(),
                     services.GetService<IBrandTokenProvider>(),
                     morphSource);
+            }
+
+            // A tapped single-project notification means "I saw this one": mark it read through
+            // the same optimistic+persisted path the details page uses.
+            if (tappedProject is { } tapped)
+            {
+                try
+                {
+                    services.GetService<SourceFeedStore>()?.ApplyOptimisticRead(tapped.Source, tapped.ProjectId);
+                    _ = services.GetService<IProjectRepository>()?.MarkAsReadAsync(tapped);
+                }
+                catch (Exception ex)
+                {
+                    InteractionLogger.Fault(checkpoint, ex, new { Reason = "mark-read-failed" });
+                }
             }
 
             await AppRoutes.NavigateAsync(target);

@@ -1,6 +1,8 @@
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using MostaqlK.Core.Sources;
+using MostaqlK.Infrastructure.Database;
+using MostaqlK.Services;
 using MostaqlK.Services.Onboarding;
 using MostaqlK.Types.Brands;
 using MostaqlK.Types.Primitives;
@@ -116,6 +118,8 @@ public sealed partial class OnboardingViewModel : ObservableObject
 
     private readonly OnboardingStateService _stateService;
     private readonly PlatformEnablement _enablement;
+    private readonly IUserProfileRepository? _profiles;
+    private readonly GlobalAppStatusService? _globalStatus;
 
     private sealed record StepCopy(string Before, string Accent, string After, string Description, string? Badge);
 
@@ -182,6 +186,19 @@ public sealed partial class OnboardingViewModel : ObservableObject
     /// <summary>See <see cref="BeginExitAnimation"/>.</summary>
     public Func<bool, Task>? BeginEnterAnimation { get; set; }
 
+    /// <summary>Quick-profile values captured by the view on the final step; forwarded into
+    /// <see cref="OnboardingStateService"/>.CompleteAsync so re-entry edits reach
+    /// <c>UserProfile</c> instead of a dead <c>Preferences</c> key.</summary>
+    public string? PendingDisplayName { get; set; }
+    public string? PendingHeadline { get; set; }
+    public string? PendingUsername { get; set; }
+
+    /// <summary>Values already stored on the active source's profile, surfaced for the view to
+    /// pre-populate its quick-profile inputs on re-entry.</summary>
+    public string? SavedDisplayName { get; private set; }
+    public string? SavedHeadline { get; private set; }
+    public string? SavedUsername { get; private set; }
+
     public bool IsChoiceStep => CurrentStep == ChoiceStepIndex;
     public bool IsFinalStep => CurrentStep == FinalStepIndex;
     public bool CanGoBack => CurrentStep > 0;
@@ -225,10 +242,14 @@ public sealed partial class OnboardingViewModel : ObservableObject
         OnboardingStateService stateService,
         PlatformEnablement enablement,
         SourceRegistry registry,
-        ISettingsRepository settings)
+        ISettingsRepository settings,
+        IUserProfileRepository? profiles = null,
+        GlobalAppStatusService? globalStatus = null)
     {
         _stateService = stateService;
         _enablement = enablement;
+        _profiles = profiles;
+        _globalStatus = globalStatus;
         var requestedSeconds = settings.GetGlobal(SettingsKeys.PollIntervalSeconds, SourceCadence.DefaultPollIntervalSeconds.Primitive.Value);
         Platforms = [.. enablement.AllSources.Select(id => new PlatformChoiceItem(
             registry.Get(id),
@@ -236,6 +257,37 @@ public sealed partial class OnboardingViewModel : ObservableObject
             registry.Get(id).ClampPollInterval(PollIntervalSeconds.From(MostaqlK.Types.Primitives.PlainInt.From(requestedSeconds))).Primitive.Value))];
         Interests = [.. SharedFilterVocabulary.CommonCategoryOptions(registry).Select(o => new InterestChoiceItem(o))];
         CurrentStep = 0;
+        RefreshGroupSummaries();
+    }
+
+    /// <summary>
+    /// Re-entry hydration: restores the active source's saved interest selections and quick-profile
+    /// values so reopening the wizard from settings shows what is actually stored instead of a blank
+    /// first-run form. No-op when the profile store or status service is absent.
+    /// </summary>
+    public async Task HydrateAsync()
+    {
+        if (_profiles is null || _globalStatus is null)
+        {
+            return;
+        }
+
+        var result = await _profiles.GetAsync(_globalStatus.ActiveSource).ConfigureAwait(false);
+        if (!result.IsOk.Value || result.Value is not { } profile)
+        {
+            return;
+        }
+
+        SavedDisplayName = profile.DisplayName?.Value;
+        SavedHeadline = profile.Headline?.Value;
+        SavedUsername = profile.Username?.Value;
+
+        var selectedSlugs = profile.Interests.Select(static t => t.Slug.Value).ToHashSet(StringComparer.Ordinal);
+        foreach (var item in Interests)
+        {
+            item.IsSelected = selectedSlugs.Contains(item.Value);
+        }
+
         RefreshGroupSummaries();
     }
 
@@ -266,7 +318,11 @@ public sealed partial class OnboardingViewModel : ObservableObject
     {
         if (IsTransitioning) return;
         IsTransitioning = false;
-        await _stateService.CompleteAsync(SelectedInterestValues()).ConfigureAwait(false);
+        await _stateService.CompleteAsync(
+            SelectedInterestSelections(),
+            ToNonEmpty(PendingDisplayName),
+            ToNonEmpty(PendingHeadline),
+            ToNonEmpty(PendingUsername)).ConfigureAwait(false);
     }
 
     [RelayCommand]
@@ -276,7 +332,11 @@ public sealed partial class OnboardingViewModel : ObservableObject
         if (IsFinalStep)
         {
             IsTransitioning = false;
-            await _stateService.CompleteAsync(SelectedInterestValues()).ConfigureAwait(false);
+            await _stateService.CompleteAsync(
+                SelectedInterestSelections(),
+                ToNonEmpty(PendingDisplayName),
+                ToNonEmpty(PendingHeadline),
+                ToNonEmpty(PendingUsername)).ConfigureAwait(false);
             return;
         }
 
@@ -290,8 +350,18 @@ public sealed partial class OnboardingViewModel : ObservableObject
         await Advance(PlainBool.False).ConfigureAwait(false);
     }
 
-    private IReadOnlyList<MostaqlK.Types.Primitives.NonEmptyString> SelectedInterestValues() =>
-        [.. Interests.Where(i => i.IsSelected).Select(i => MostaqlK.Types.Primitives.NonEmptyString.From(MostaqlK.Types.Primitives.PlainString.From(i.Value)))];
+    private static MostaqlK.Types.Primitives.NonEmptyString? ToNonEmpty(string? value) =>
+        !string.IsNullOrWhiteSpace(value)
+        && MostaqlK.Types.Primitives.NonEmptyString.TryFrom(
+            MostaqlK.Types.Primitives.PlainString.From(value.Trim()), out var parsed)
+            ? parsed
+            : null;
+
+    private IReadOnlyList<OnboardingInterestSelection> SelectedInterestSelections() =>
+        [.. Interests.Where(i => i.IsSelected).Select(i => new OnboardingInterestSelection(
+            MostaqlK.Types.Primitives.NonEmptyString.From(MostaqlK.Types.Primitives.PlainString.From(i.Value)),
+            MostaqlK.Types.Primitives.NonEmptyString.From(MostaqlK.Types.Primitives.PlainString.From(
+                string.IsNullOrWhiteSpace(i.LabelAr) ? i.Value : i.LabelAr))))];
 
     private void RefreshGroupSummaries()
     {

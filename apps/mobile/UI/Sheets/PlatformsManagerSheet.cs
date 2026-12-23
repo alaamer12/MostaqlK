@@ -2,6 +2,8 @@ using System.Globalization;
 using Microsoft.Maui.Controls;
 using Microsoft.Maui.Controls.Shapes;
 using MostaqlK.Core.Sources;
+using MostaqlK.Features.Sources;
+using MostaqlK.Services.Background;
 using MostaqlK.Services.Diagnostics;
 using MostaqlK.Services.Onboarding;
 using MostaqlK.Types.Brands;
@@ -28,7 +30,8 @@ internal static class PlatformsManagerSheet
         IHapticService? haptics,
         IToastService? toasts,
         Action onChanged,
-        Func<Task> dismissAsync)
+        Func<Task> dismissAsync,
+        IMobileBackgroundPollController? backgroundController = null)
     {
         ArgumentNullException.ThrowIfNull(host);
         ArgumentNullException.ThrowIfNull(registry);
@@ -57,9 +60,12 @@ internal static class PlatformsManagerSheet
 
         var rows = new List<(SourceId Id, Label NameLabel, Label SubLabel, SmoothToggleSwitch Toggle)>();
 
+        var pollingPaused = backgroundController?.IsUserStopped.Value == true;
+
         void RefreshAll()
         {
             var enabledCount = 0;
+            var locked = enablement.LockedSource;
             foreach (var row in rows)
             {
                 var isOn = enablement.IsEnabled(row.Id).Value;
@@ -69,12 +75,19 @@ internal static class PlatformsManagerSheet
                 }
 
                 row.NameLabel.SetDynamicResource(Label.TextColorProperty, isOn ? "BrandInk" : "TextPrimary");
+                var stateText = isOn
+                    ? (pollingPaused ? "مفعّلة · متوقفة مؤقتًا" : "قيد المراقبة")
+                    : "متوقفة";
                 var descriptor = registry.Get(row.Id);
-                row.SubLabel.Text = $"{descriptor.Domain} · {(isOn ? "قيد المراقبة" : "غير مرقّبة")}";
+                row.SubLabel.Text = $"{descriptor.Domain} · {stateText}";
                 if (row.Toggle.IsOn != isOn)
                 {
                     row.Toggle.IsOn = isOn;
                 }
+
+                // The last enabled platform cannot be switched off — mirror the
+                // PlatformEnablement invariant in the view so the switch looks locked.
+                row.Toggle.IsEnabled = !(locked == row.Id && isOn);
             }
 
             countLabel.Text = $"{enabledCount.ToString(CultureInfo.InvariantCulture)} مفعّلة";
@@ -96,7 +109,7 @@ internal static class PlatformsManagerSheet
 
             var subLabel = new Label
             {
-                Text = $"{descriptor.Domain} · {(isOn ? "قيد المراقبة" : "غير مرقّبة")}",
+                Text = $"{descriptor.Domain} · {(isOn ? (pollingPaused ? "مفعّلة · متوقفة مؤقتًا" : "قيد المراقبة") : "متوقفة")}",
                 FontFamily = "TajawalMedium",
                 FontSize = 11,
                 LineBreakMode = LineBreakMode.TailTruncation,
@@ -150,6 +163,14 @@ internal static class PlatformsManagerSheet
                 syncing = true;
                 RefreshAll();
                 syncing = false;
+                if (backgroundController is not null)
+                {
+                    var synced = backgroundController.EnsureSynced();
+                    if (!synced.IsOk.Value)
+                    {
+                        InteractionLogger.Failure(PlainString.From("PlatformsManagerSheet.EnsureSynced"), synced.Error);
+                    }
+                }
                 onChanged();
             };
 
@@ -179,7 +200,7 @@ internal static class PlatformsManagerSheet
             rowBorder.Behaviors.Add(new PressableEffect());
 
             var rowTap = new TapGestureRecognizer();
-            rowTap.Tapped += (_, _) => toggle.IsOn = !toggle.IsOn;
+            rowTap.Tapped += (_, _) => toggle.Toggle();
             rowBorder.GestureRecognizers.Add(rowTap);
             SemanticProperties.SetDescription(rowBorder, descriptor.DisplayNameAr.Value);
 
@@ -216,37 +237,13 @@ internal static class PlatformsManagerSheet
         host.SetFooter(doneButton);
     }
 
-    private static Border BuildPlatformTile(ISourceDescriptor descriptor)
-    {
-        var isDark = Application.Current?.RequestedTheme == AppTheme.Dark;
-        var fillHex = (isDark ? descriptor.Brands.BrandDark : descriptor.Brands.Brand).ToString();
-        var onHex = (isDark ? descriptor.Brands.OnBrandDark : descriptor.Brands.OnBrand).ToString();
-
-        var fill = Color.TryParse(fillHex, out var parsedFill) ? parsedFill : Colors.Transparent;
-        var onColor = Color.TryParse(onHex, out var parsedOn) ? parsedOn : Colors.White;
-
-        View content = SourceGlyphImage.TryLoad(descriptor) is { } icon
-            ? new Image { Source = icon, Aspect = Aspect.AspectFit }
-            : new Label
-            {
-                Text = descriptor.RailGlyph.Value,
-                FontFamily = "TajawalExtraBold",
-                FontSize = 16,
-                TextColor = onColor,
-                HorizontalTextAlignment = TextAlignment.Center,
-                VerticalTextAlignment = TextAlignment.Center,
-            };
-
-        return new Border
-        {
-            WidthRequest = 46,
-            HeightRequest = 46,
-            StrokeThickness = 1,
-            BackgroundColor = fill,
-            StrokeShape = new RoundRectangle { CornerRadius = 13 },
-            VerticalOptions = LayoutOptions.Center,
-            Content = content,
-        };
-    }
+    private static Border BuildPlatformTile(ISourceDescriptor descriptor) =>
+        SourceChromeKit.BuildGlyphSquare(
+            descriptor,
+            size: PositiveDouble.From(PlainDouble.From(46)),
+            cornerRadius: NonNegativeDouble.From(PlainDouble.From(13)),
+            strokeThickness: NonNegativeDouble.From(PlainDouble.From(1)),
+            glyphFontFamily: NonEmptyString.From(PlainString.From("TajawalExtraBold")),
+            glyphFontSize: NonNegativeDouble.From(PlainDouble.From(16)));
 }
 

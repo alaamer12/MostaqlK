@@ -1,3 +1,5 @@
+using MostaqlK.Core;
+using MostaqlK.Core.Authority;
 using MostaqlK.Core.FeatureFlags;
 using MostaqlK.Core.Sources;
 using MostaqlK.Infrastructure.Database;
@@ -45,6 +47,7 @@ public sealed class ProfileCrawlRunner
     private readonly NonNegativeInt _minIntervalMinutes;
     private readonly TimeProvider _clock;
     private readonly IFeatureFlagEvaluator? _featureFlags;
+    private readonly IAuthorityBus? _authorityBus;
     private UtcTimestamp? _lastAttemptUtc;
 
     /// <summary>Initializes a per-source own-profile crawl runner.</summary>
@@ -53,13 +56,15 @@ public sealed class ProfileCrawlRunner
         IProfileSnapshotRepository snapshots,
         NonNegativeInt minIntervalMinutes,
         TimeProvider? clock = null,
-        IFeatureFlagEvaluator? featureFlags = null)
+        IFeatureFlagEvaluator? featureFlags = null,
+        IAuthorityBus? authorityBus = null)
     {
         _read = read;
         _snapshots = snapshots;
         _minIntervalMinutes = minIntervalMinutes;
         _clock = clock ?? TimeProvider.System;
         _featureFlags = featureFlags;
+        _authorityBus = authorityBus;
     }
 
     /// <summary>False when the source ships no read, or when its descriptor turns the crawl off by
@@ -83,12 +88,8 @@ public sealed class ProfileCrawlRunner
             return;
         }
 
-        if (_featureFlags is not null && !_featureFlags.IsEnabled(FeatureFlags.CorePersonalization).Value)
+        if (!FeatureEnabled())
         {
-            InteractionLogger.Mark(
-                PlainString.From("ProfileCrawl.DisabledByFlag"),
-                PlainString.From("S"),
-                new { source = _read!.Source.ToString(), flag = FeatureFlags.CorePersonalization.ToString() });
             return;
         }
 
@@ -100,7 +101,48 @@ public sealed class ProfileCrawlRunner
         }
 
         _lastAttemptUtc = now;
+        _ = await CrawlOnceAsync(cancellationToken).ConfigureAwait(false);
+    }
 
+    /// <summary>
+    /// Forces one own-profile read immediately, bypassing the cadence gate — the user-facing
+    /// «مزامنة الآن» path (<see cref="IPollService.SyncProfileNowAsync"/>). Same gates as the
+    /// scheduled path (enabled read, feature flag, attempt clock); the returned snapshot is the
+    /// row this attempt produced so the caller can show «what just happened» without re-querying.
+    /// </summary>
+    public async Task<Result<ProfileSnapshot?>> RunNowAsync(CancellationToken cancellationToken)
+    {
+        if (!IsEnabled.Value || !FeatureEnabled())
+        {
+            return Result<ProfileSnapshot?>.Ok(null);
+        }
+
+        _lastAttemptUtc = UtcTimestamp.Now(_clock);
+        return await CrawlOnceAsync(cancellationToken).ConfigureAwait(false);
+    }
+
+    private bool FeatureEnabled()
+    {
+        if (_featureFlags is not null && !_featureFlags.IsEnabled(FeatureFlags.CorePersonalization).Value)
+        {
+            InteractionLogger.Mark(
+                PlainString.From("ProfileCrawl.DisabledByFlag"),
+                PlainString.From("S"),
+                new { source = _read!.Source.ToString(), flag = FeatureFlags.CorePersonalization.ToString() });
+            return false;
+        }
+
+        return true;
+    }
+
+    /// <summary>
+    /// One read → one row. Returns the stored snapshot (with its assigned id), <c>null</c> when
+    /// there was nothing to read as, or the failure as a value — the scheduled path discards the
+    /// result, the on-demand path surfaces it.
+    /// </summary>
+    [MostaqlK.Core.ErrorOutcome(MostaqlK.Core.ErrorOutcome.Handled, Label = "ProfileCrawlRunner.CrawlOnceAsync")]
+    private async Task<Result<ProfileSnapshot?>> CrawlOnceAsync(CancellationToken cancellationToken)
+    {
         try
         {
             var result = await _read!.ReadOwnProfileAsync(cancellationToken).ConfigureAwait(false);
@@ -109,7 +151,7 @@ public sealed class ProfileCrawlRunner
                 // Nothing to read it as: no stored username/session. Not a failure, and deliberately
                 // not a row — a user who never linked an account must not appear to have a broken crawl.
                 InteractionLogger.Mark(PlainString.From("ProfileCrawl.NotAttempted"), PlainString.From("S"), new { source = _read.Source.ToString() });
-                return;
+                return Result<ProfileSnapshot?>.Ok(null);
             }
 
             // The mapping from "what the read answered" to "what the store keeps" lives on the result
@@ -121,9 +163,11 @@ public sealed class ProfileCrawlRunner
             if (inserted.IsError.Value)
             {
                 InteractionLogger.Failure(PlainString.From("ProfileCrawl.Insert"), inserted.Error, new { source = _read.Source.ToString(), ok = result.Ok, kind = result.ErrorKind });
-                return;
+                return Result<ProfileSnapshot?>.Err(inserted.Error);
             }
 
+            var stored = row with { Id = inserted.Value };
+            _authorityBus?.Publish(new ProfileSnapshotRecorded(_read.Source, PlainBool.From(result.Ok.Value)));
             var pruned = await _snapshots.PruneToNewestAsync(_read.Source, SnapshotsKeptPerSource, cancellationToken).ConfigureAwait(false);
             if (pruned.IsError.Value)
             {
@@ -141,6 +185,7 @@ public sealed class ProfileCrawlRunner
                 bytes = result.BodyBytes,
                 snapshot = inserted.Value,
             });
+            return Result<ProfileSnapshot?>.Ok(stored);
         }
         catch (OperationCanceledException)
         {
@@ -151,7 +196,8 @@ public sealed class ProfileCrawlRunner
             // A crawl is never a reason to lose a poll cycle: the listing work already completed, and
             // an exception escaping here would take the caller's loop down with it.
             InteractionLogger.Mark(PlainString.From("ProfileCrawl"), PlainString.From("FAULT"), new { error = ex.GetType().Name });
-            EngineCrashReporter.Report(PlainString.From("ProfileCrawlRunner.RunIfDueAsync"), ex);
+            EngineCrashReporter.Report(PlainString.From("ProfileCrawlRunner.CrawlOnceAsync"), ex);
+            return Result<ProfileSnapshot?>.Err(ProfileErrors.ProfileCrawlFailed(_read!.Source, ex));
         }
     }
 }

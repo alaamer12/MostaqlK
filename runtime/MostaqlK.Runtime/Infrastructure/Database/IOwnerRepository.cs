@@ -31,4 +31,7 @@ public interface IOwnerRepository
     /// Fetches all owners for debugging/export.
     /// </summary>
     public Task<Result<IReadOnlyList<Owner>>> GetAllAsync(CancellationToken cancellationToken = default);
+
+    /// <summary>One owner by composite identity (<paramref name="source"/> + <paramref name="ownerId"/>).</summary>
+    public Task<Result<Owner?>> GetByIdAsync(SourceId source, OwnerId ownerId, CancellationToken cancellationToken = default);
 }

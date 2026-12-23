@@ -111,8 +111,22 @@ public static partial class AppPaths
     /// Build tag in <c>MAJOR.MINOR.PATCH.TAG{n}</c> form (e.g. <c>0.1.0.dev1</c>), read from the <c>InformationalVersion</c> set in <c>MostaqlK.csproj</c>.
     /// Names the per-build folder that holds logs and crash files, so each rebuild keeps its own diagnostic evidence. App data stays in the shared root.
     /// </summary>
-    public static string VersionTag { get; } =
-        typeof(AppPaths).Assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion ?? "0.0.0.dev0";
+    public static string VersionTag { get; } = ResolveVersionTag();
+
+    /// <summary>
+    /// Resolves the build tag from the HOST assembly first (<c>MostaqlK.Mobile</c> /
+    /// <c>MostaqlK.Desktop</c> carry the real <c>InformationalVersion</c>), falling back to
+    /// this shared assembly's own attribute (absent by design), then the MAUI app-info
+    /// version, then a safe placeholder.
+    /// </summary>
+    private static string ResolveVersionTag()
+    {
+        var tag =
+            Assembly.GetEntryAssembly()?.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion
+            ?? typeof(AppPaths).Assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion
+            ?? AppInfo.Current.VersionString;
+        return string.IsNullOrWhiteSpace(tag) ? "0.0.0.dev0" : tag;
+    }
 
     /// <summary>Typed <see cref="MostaqlK.Types.Brands.VersionTag"/> view of <see cref="VersionTag"/>.</summary>
     public static VersionTag TypedVersionTag { get; } =

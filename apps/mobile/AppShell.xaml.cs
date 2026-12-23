@@ -1,5 +1,7 @@
+using Microsoft.Extensions.DependencyInjection;
 using MostaqlK.Core.Navigation;
 using MostaqlK.Core.Platform;
+using MostaqlK.Core.Sources;
 using MostaqlK.Features.Info.Views;
 using MostaqlK.Features.More.Views;
 using MostaqlK.Features.Notifications.Views;
@@ -7,6 +9,7 @@ using MostaqlK.Features.Onboarding.Views;
 using MostaqlK.Features.Profile.Views;
 using MostaqlK.Features.Projects.Views;
 using MostaqlK.Features.Search.Views;
+using MostaqlK.Infrastructure.Database;
 using MostaqlK.Services.Diagnostics;
 using MostaqlK.Types.Brands;
 using MostaqlK.Types.Primitives;
@@ -84,11 +87,18 @@ public partial class AppShell : Shell
     /// <summary>
     /// Navigates to the screen a parity launch requested. Pages without a registered route yet
     /// (the parity matrix's MISSING set) resolve to <c>null</c> and leave the shell on its
-    /// default tab — never an exception, never a wrong-screen alias.
+    /// default tab — never an exception, never a wrong-screen alias. A <c>project-details</c>
+    /// launch without <c>--project-id</c> falls back to the newest stored project of the
+    /// requested source (matching the desktop page's own missing-id behavior).
     /// </summary>
     [MostaqlK.Core.ErrorOutcome(MostaqlK.Core.ErrorOutcome.Handled, Label = "AppShell.xaml_NavigateToStartupPageAsync")]
     public async Task NavigateToStartupPageAsync(MobileStartupNavigation navigation)
     {
+        if (navigation.DefaultPage == MobileStartupPage.ProjectDetails && navigation.ProjectId is null)
+        {
+            navigation = await ResolveNewestProjectNavigationAsync(navigation);
+        }
+
         var route = ResolveRoute(navigation);
         if (route is not { } appRoute)
         {
@@ -122,10 +132,41 @@ public partial class AppShell : Shell
             navigation.ProjectId is { } pid
                 ? $"ProjectDetailsPage?sourceId={Uri.EscapeDataString((navigation.SourceId ?? SourceId.LegacyDefaultSource).ToString())}&projectId={pid.Primitive.Value}"
                 : "ProjectDetailsPage")),
-        // Home, Search, Notifications, Saved, ProfileEdit: design pages with no app screen yet —
-        // they stay MISSING in the parity matrix until built (no silent aliasing).
+        // Every design page now has a registered route; anything else stays MISSING in the
+        // parity matrix until built (no silent aliasing).
         _ => null,
     };
+
+    /// <summary>
+    /// Resolves a <c>project-details</c> startup navigation that carries no <c>--project-id</c>
+    /// to the newest stored project of the requested (or active-default) source, mirroring the
+    /// desktop details page's own missing-id fallback.
+    /// </summary>
+    [MostaqlK.Core.ErrorOutcome(MostaqlK.Core.ErrorOutcome.Handled, Label = "AppShell.ResolveNewestProjectNavigationAsync")]
+    private static async Task<MobileStartupNavigation> ResolveNewestProjectNavigationAsync(MobileStartupNavigation navigation)
+    {
+        try
+        {
+            var repository = IPlatformApplication.Current?.Services?.GetService<IProjectRepository>();
+            if (repository is null)
+            {
+                return navigation;
+            }
+
+            var source = navigation.SourceId ?? SourceId.LegacyDefaultSource;
+            var newest = await repository.GetNewestProjectIdAsync(source);
+            if (newest.IsOk.Value && newest.Value is SourceProjectId newestId)
+            {
+                return navigation with { ProjectId = newestId.ProjectId, SourceId = newestId.Source };
+            }
+        }
+        catch (Exception ex)
+        {
+            InteractionLogger.Fault(PlainString.From("AppShell.StartupNavigation.NewestProject"), ex);
+        }
+
+        return navigation;
+    }
 
     private void OnUnloaded(object? sender, EventArgs e)
     {

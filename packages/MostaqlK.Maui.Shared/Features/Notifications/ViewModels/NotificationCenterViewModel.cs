@@ -3,6 +3,7 @@ using System.ComponentModel;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using MostaqlK.Core.Navigation;
+using MostaqlK.Infrastructure.Database;
 using MostaqlK.Models;
 using MostaqlK.Services;
 using MostaqlK.Types.Primitives;
@@ -19,8 +20,11 @@ public sealed partial class NotificationCenterViewModel : ObservableObject, IDis
 {
     private readonly INotificationDispatcher _notificationDispatcher;
     private readonly GlobalAppStatusService _globalStatus;
-    private readonly PropertyChangedEventHandler _statusPropertyChangedHandler;
+    private readonly IProjectRepository? _projectRepository;
+    private readonly SourceFeedStore? _feedStore;
+    private PropertyChangedEventHandler? _statusPropertyChangedHandler;
     private PlainBool _isInboxOpen;
+    private bool _disposed;
 
     public ObservableCollection<NotificationItemViewModel> RecentNotifications { get; } = [];
 
@@ -36,21 +40,57 @@ public sealed partial class NotificationCenterViewModel : ObservableObject, IDis
 
     public GlobalAppStatusService GlobalStatus => _globalStatus;
 
-    public NotificationCenterViewModel(INotificationDispatcher notificationDispatcher, GlobalAppStatusService globalStatus)
+    public NotificationCenterViewModel(
+        INotificationDispatcher notificationDispatcher,
+        GlobalAppStatusService globalStatus,
+        IProjectRepository? projectRepository = null,
+        SourceFeedStore? feedStore = null)
     {
         _notificationDispatcher = notificationDispatcher;
         _globalStatus = globalStatus;
-        _notificationDispatcher.HistoryChanged += OnHistoryChanged;
-        _statusPropertyChangedHandler = (_, e) =>
-        {
-            // The flyout is live UI: re-scope rows when the morph changes the projected source.
-            if (e.PropertyName is null or "" or nameof(GlobalAppStatusService.ActiveSource))
-            {
-                MainThread.BeginInvokeOnMainThread(RefreshForCurrentVisibility);
-            }
-        };
-        _globalStatus.PropertyChanged += _statusPropertyChangedHandler;
+        _projectRepository = projectRepository;
+        _feedStore = feedStore;
+        Subscribe();
         RefreshBadge();
+    }
+
+    private void Subscribe()
+    {
+        _notificationDispatcher.HistoryChanged += OnHistoryChanged;
+        if (_statusPropertyChangedHandler is null)
+        {
+            _statusPropertyChangedHandler = (_, e) =>
+            {
+                // The flyout is live UI: re-scope rows when the morph changes the projected source.
+                if (e.PropertyName is null or "" or nameof(GlobalAppStatusService.ActiveSource))
+                {
+                    MainThread.BeginInvokeOnMainThread(RefreshForCurrentVisibility);
+                }
+            };
+            _globalStatus.PropertyChanged += _statusPropertyChangedHandler;
+        }
+    }
+
+    private void Unsubscribe()
+    {
+        _notificationDispatcher.HistoryChanged -= OnHistoryChanged;
+        if (_statusPropertyChangedHandler is not null)
+        {
+            _globalStatus.PropertyChanged -= _statusPropertyChangedHandler;
+        }
+    }
+
+    /// <summary>
+    /// Re-subscribes a previously <see cref="Dispose"/>d instance — pages that dispose the VM on
+    /// disappear and re-resolve/reuse it on the next visit need the singleton event handlers back.
+    /// </summary>
+    public void Resume()
+    {
+        if (_disposed)
+        {
+            _disposed = false;
+            Subscribe();
+        }
     }
 
     /// <summary>
@@ -119,17 +159,44 @@ public sealed partial class NotificationCenterViewModel : ObservableObject, IDis
         }
 
         UnreadBadgeCount = RecentNotifications.Count(item => item.IsUnread);
+
+        // Cold-restart hydration: when the in-memory history has NO rows for the active source
+        // (fresh process — history is memory-only), pull its recent unread projects from SQLite
+        // once. The dispatcher's HistoryChanged re-enters RefreshFromHistory when rows land.
+        if (RecentNotifications.Count == 0)
+        {
+            _ = _notificationDispatcher.HydrateForSourceAsync(active);
+        }
     }
 
-    public void MarkAllAsSeen()
+    /// <summary>
+    /// Source-scoped mark-all: flips only the ACTIVE source's history rows and persists the same
+    /// scope to SQLite (<see cref="IProjectRepository.MarkAllAsReadAsync"/>) + the feed store, so
+    /// read state survives restarts and never touches the other platform's unread rows.
+    /// </summary>
+    public async Task MarkAllAsSeenAsync()
     {
-        _globalStatus.ResetUnreadNotificationCount();
+        var active = _globalStatus.ActiveSource;
+        var marked = RecentNotifications.Count(item => item.IsUnread);
 
-        // Flip every currently-listed item's IsUnread flag too (not just the badge counter), so
-        // the flyout itself can render read vs. unread rows differently. ProjectSummary isn't
-        // INotifyPropertyChanged, so re-populating the ObservableCollection is what makes the
-        // CollectionView re-evaluate each row's IsUnread-driven style.
-        _notificationDispatcher.MarkHistoryAsRead();
+        _notificationDispatcher.MarkHistoryAsRead(active);
+        _globalStatus.DecrementUnreadNotificationCount(
+            marked > 0 ? PositiveInt.From(PlainInt.From(marked)) : null);
+
+        if (_projectRepository is not null)
+        {
+            var markAll = await _projectRepository.MarkAllAsReadAsync(active, CancellationToken.None).ConfigureAwait(false);
+            if (!markAll.IsOk.Value)
+            {
+                MostaqlK.Services.Diagnostics.InteractionLogger.Failure(PlainString.From("NotificationCenterViewModel.MarkAllAsSeen"), markAll.Error);
+            }
+        }
+
+        if (_feedStore is not null)
+        {
+            await _feedStore.RefreshAsync(active, cancellationToken: CancellationToken.None).ConfigureAwait(false);
+        }
+
         RefreshFromHistory();
     }
 

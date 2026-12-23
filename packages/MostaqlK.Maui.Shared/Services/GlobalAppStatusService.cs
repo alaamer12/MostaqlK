@@ -28,6 +28,7 @@ public sealed class GlobalAppStatusService : INotifyPropertyChanged
     /// null-ref; it simply shows zeros.
     /// </summary>
     private SourcePipelineStatus _active;
+    private readonly Action<Action> _marshal;
 
     /// <summary>The source the projection (and therefore the visible UI) currently follows.</summary>
     public SourceId ActiveSource
@@ -41,9 +42,15 @@ public sealed class GlobalAppStatusService : INotifyPropertyChanged
         }
     }
 
-    public GlobalAppStatusService(SourceRegistry registry)
+    /// <summary>
+    /// <paramref name="marshal"/> is the UI-dispatch seam: device hosts inject the Application
+    /// dispatcher marshal at DI registration, headless hosts (and any host that omits it) get the
+    /// identity marshal so the service links and runs without MAUI.
+    /// </summary>
+    public GlobalAppStatusService(SourceRegistry registry, Action<Action>? marshal = null)
     {
         _active = new SourcePipelineStatus(SourceId.LegacyDefaultSource, registry);
+        _marshal = marshal ?? (static action => action());
     }
 
     /// <summary>The projected source's status; use <see cref="StatusFor"/> for any other source.</summary>
@@ -156,28 +163,10 @@ public sealed class GlobalAppStatusService : INotifyPropertyChanged
     /// </summary>
     private void OnPropertyChanged(PropertyChangedEventArgs e)
     {
-        // FIX (fast-fail crash on window close, exit code -1073741189 / 0xC000027B): the pipeline's
-        // background loops (PollService/EnrichmentWorker) keep raising property changes for a short
-        // window after the user closes the app. By then WinUI has already torn down the native
-        // DispatcherQueue, so `dispatcher.Dispatch` (and even `IsDispatchRequired`) can throw a WinRT
-        // interop exception on a thread-pool thread that the runtime cannot recover from, which
-        // Windows reports as a stack-buffer-overrun fast-fail rather than a normal .NET exception.
-        // Swallowing it here keeps shutdown graceful instead of hard-crashing the process.
-        try
-        {
-            var dispatcher = Application.Current?.Dispatcher;
-            if (dispatcher is null || !dispatcher.IsDispatchRequired)
-            {
-                PropertyChanged?.Invoke(this, e);
-                return;
-            }
-
-            dispatcher.Dispatch(() => PropertyChanged?.Invoke(this, e));
-        }
-        catch (Exception ex)
-        {
-            MostaqlK.Services.Diagnostics.InteractionLogger.Fault(PlainString.From("GlobalAppStatusService.OnPropertyChanged.DispatchFailed"), ex);
-        }
+        // Dispatcher teardown (WinUI fast-fail 0xC000027B on window close) is guarded inside the
+        // injected marshal — device hosts wrap dispatch in try/catch + InteractionLogger.Fault;
+        // headless hosts get the identity marshal which cannot throw interop.
+        _marshal(() => PropertyChanged?.Invoke(this, e));
     }
 
     private void OnActivePropertyChanged(object? sender, PropertyChangedEventArgs e)
@@ -223,6 +212,18 @@ public sealed class GlobalAppStatusService : INotifyPropertyChanged
     public void ResetUnreadNotificationCount()
     {
         UnreadNotificationCount = NonNegativeInt.Zero;
+    }
+
+    /// <summary>
+    /// Decrements the app-wide unread badge by <paramref name="by"/> (default 1), clamped at zero —
+    /// the counterpart of <see cref="IncrementUnreadNotificationCount"/> for mark-read flows, so a
+    /// single read item never drives the counter negative.
+    /// </summary>
+    public void DecrementUnreadNotificationCount(PositiveInt? by = null)
+    {
+        var delta = by ?? PositiveInt.From(PlainInt.From(1));
+        var next = UnreadNotificationCount.Value - delta.Value;
+        UnreadNotificationCount = NonNegativeInt.From(PlainInt.From(Math.Max(0, next)));
     }
 
     // --- Active-source projection (get/set pass through; notifications re-raised) ---

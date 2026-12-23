@@ -338,4 +338,23 @@ public sealed partial class ProjectCardViewModel : ObservableObject
         Project.IsUnread = PlainBool.False;
         OnPropertyChanged(nameof(IsUnread));
     }
+
+    /// <summary>Flips the card back to unread (swipe "mark unread"); persistence is the caller's deferred write.</summary>
+    public void MarkAsUnread()
+    {
+        if (Project.IsUnread.Value)
+        {
+            return;
+        }
+
+        Project.IsUnread = PlainBool.True;
+        OnPropertyChanged(nameof(IsUnread));
+    }
+
+    /// <summary>
+    /// Nudge bound views to re-run their full bind — used by the feed page's
+    /// <c>SavedProjectsStore.Changed</c> fan-out so bookmark glyphs repaint without the card
+    /// owning a store subscription.
+    /// </summary>
+    public void NotifyBookmarkChanged() => OnPropertyChanged(string.Empty);
 }

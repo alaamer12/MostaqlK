@@ -1,12 +1,16 @@
 using System.ComponentModel;
 using System.Globalization;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Maui.Controls;
 using Microsoft.Maui.Controls.Shapes;
-using MostaqlK.Features.More.Views;
+using MostaqlK.Core.Sources;
 using MostaqlK.Features.Projects.ViewModels;
 using MostaqlK.Models;
+using MostaqlK.Services;
 using MostaqlK.UI.Controls;
+using MostaqlK.UI.Design;
 using MostaqlK.UI.DesignSystem;
+using MostaqlK.UI.PlatformComponents;
 
 namespace MostaqlK.Features.Projects.Views.Components;
 
@@ -26,13 +30,18 @@ public sealed class ProjectFeedCardView : ContentView
     private readonly SwipeView _swipeView;
     private readonly FaIcon _swipeBookmarkIcon;
     private readonly Label _swipeBookmarkLabel;
+    private readonly FaIcon _readIcon;
+    private readonly Label _readLabel;
     private readonly PressableRow _row;
     private readonly Grid _surface;
+    private readonly Grid _contentGrid;
+    private readonly VerticalStackLayout _provisionalPanel;
     private readonly NewRibbonBadge _ribbon;
     private readonly Label _titleLabel;
     private readonly Border _scorePill;
     private readonly Label _scoreLabel;
     private readonly Border _statePill;
+    private readonly FaIcon _stateIcon;
     private readonly Label _stateLabel;
     private readonly Label _descLabel;
     private readonly HorizontalStackLayout _skillsStrip;
@@ -40,11 +49,15 @@ public sealed class ProjectFeedCardView : ContentView
     private readonly Label _skillLabel1;
     private readonly Border _skillChip2;
     private readonly Label _skillLabel2;
+    private readonly Border _skillChip3;
+    private readonly Label _skillLabel3;
+    private readonly Label _factsLabel;
     private readonly Label _budgetLabel;
     private readonly Label _metaLabel;
     private readonly Border _statusChip;
     private readonly Label _statusChipLabel;
     private readonly FaIcon _bookmarkIcon;
+    private readonly PressableRow _brokenRow;
     private readonly Label _brokenLabel;
 
     private ProjectCardViewModel? _boundCard;
@@ -106,22 +119,22 @@ public sealed class ProjectFeedCardView : ContentView
         };
         SemanticProperties.SetDescription(bookmarkAction, "حفظ المشروع أو إزالته من المحفوظات");
 
-        var readIcon = new FaIcon
+        _readIcon = new FaIcon
         {
             Icon = FaGlyph.CheckDouble,
             FontSize = 15,
             HorizontalOptions = LayoutOptions.Center,
         };
-        readIcon.SetDynamicResource(Label.TextColorProperty, "Positive");
+        _readIcon.SetDynamicResource(Label.TextColorProperty, "Positive");
 
-        var readLabel = new Label
+        _readLabel = new Label
         {
             Text = "مقروء",
             FontFamily = "TajawalBold",
             FontSize = 11,
             HorizontalTextAlignment = TextAlignment.Center,
         };
-        readLabel.SetDynamicResource(Label.TextColorProperty, "Positive");
+        _readLabel.SetDynamicResource(Label.TextColorProperty, "Positive");
 
         var markReadAction = new SwipeItemView
         {
@@ -131,7 +144,7 @@ public sealed class ProjectFeedCardView : ContentView
                 Spacing = 4,
                 HorizontalOptions = LayoutOptions.Center,
                 VerticalOptions = LayoutOptions.Center,
-                Children = { readIcon, readLabel },
+                Children = { _readIcon, _readLabel },
             },
         };
         markReadAction.SetDynamicResource(VisualElement.BackgroundColorProperty, "PositiveSoft");
@@ -176,11 +189,16 @@ public sealed class ProjectFeedCardView : ContentView
             Content = _scoreLabel,
         };
 
+        _stateIcon = new FaIcon
+        {
+            FontSize = 10,
+            VerticalOptions = LayoutOptions.Center,
+        };
+
         _stateLabel = new Label
         {
             FontFamily = "TajawalBold",
             FontSize = 10.5,
-            HorizontalTextAlignment = TextAlignment.Center,
             VerticalTextAlignment = TextAlignment.Center,
         };
         _statePill = new Border
@@ -191,7 +209,12 @@ public sealed class ProjectFeedCardView : ContentView
             HorizontalOptions = LayoutOptions.End,
             VerticalOptions = LayoutOptions.Start,
             IsVisible = false,
-            Content = _stateLabel,
+            Content = new HorizontalStackLayout
+            {
+                Spacing = 4,
+                VerticalOptions = LayoutOptions.Center,
+                Children = { _stateIcon, _stateLabel },
+            },
         };
 
         var badgesStack = new HorizontalStackLayout
@@ -215,12 +238,24 @@ public sealed class ProjectFeedCardView : ContentView
 
         (_skillChip1, _skillLabel1) = BuildSkillChip();
         (_skillChip2, _skillLabel2) = BuildSkillChip();
+        (_skillChip3, _skillLabel3) = BuildSkillChip();
         _skillsStrip = new HorizontalStackLayout
         {
             Spacing = 6,
             IsVisible = false,
-            Children = { _skillChip1, _skillChip2 },
+            Children = { _skillChip1, _skillChip2, _skillChip3 },
         };
+
+        _factsLabel = new Label
+        {
+            FontFamily = "Tajawal",
+            FontSize = 11.5,
+            LineHeight = 1.4,
+            MaxLines = 2,
+            LineBreakMode = LineBreakMode.TailTruncation,
+            IsVisible = false,
+        };
+        _factsLabel.SetDynamicResource(Label.TextColorProperty, "TextMuted");
 
         _budgetLabel = new Label
         {
@@ -299,10 +334,29 @@ public sealed class ProjectFeedCardView : ContentView
             FontSize = 12.5,
             IsVisible = false,
             VerticalOptions = LayoutOptions.Center,
+            LineBreakMode = LineBreakMode.WordWrap,
         };
         _brokenLabel.SetDynamicResource(Label.TextColorProperty, "Danger");
 
-        var contentGrid = new Grid
+        _brokenRow = new PressableRow
+        {
+            IsCard = false,
+            Padding = new Thickness(0),
+            StrokeThickness = 0,
+            MinimumHeightRequest = 44,
+            Content = _brokenLabel,
+            IsVisible = false,
+        };
+        _brokenRow.Tapped += (_, _) =>
+        {
+            if (_boundCard is { } card)
+            {
+                card.RetryCommand.Execute(null);
+            }
+        };
+        SemanticProperties.SetDescription(_brokenRow, "إعادة محاولة تحميل المشروع");
+
+        _contentGrid = new Grid
         {
             Padding = new Thickness(16, 13, 16, 12),
             RowSpacing = 6,
@@ -313,13 +367,14 @@ public sealed class ProjectFeedCardView : ContentView
                 new RowDefinition(GridLength.Auto),
                 new RowDefinition(GridLength.Auto),
                 new RowDefinition(GridLength.Auto),
+                new RowDefinition(GridLength.Auto),
             },
             ColumnDefinitions =
             {
                 new ColumnDefinition(GridLength.Star),
                 new ColumnDefinition(GridLength.Auto),
             },
-            Children = { _titleLabel, badgesStack, _descLabel, _skillsStrip, footerGrid, _brokenLabel },
+            Children = { _titleLabel, badgesStack, _descLabel, _skillsStrip, _factsLabel, footerGrid, _brokenRow },
         };
         Grid.SetRow(_titleLabel, 0);
         Grid.SetColumn(_titleLabel, 0);
@@ -329,10 +384,26 @@ public sealed class ProjectFeedCardView : ContentView
         Grid.SetColumnSpan(_descLabel, 2);
         Grid.SetRow(_skillsStrip, 2);
         Grid.SetColumnSpan(_skillsStrip, 2);
-        Grid.SetRow(footerGrid, 3);
+        Grid.SetRow(_factsLabel, 3);
+        Grid.SetColumnSpan(_factsLabel, 2);
+        Grid.SetRow(footerGrid, 4);
         Grid.SetColumnSpan(footerGrid, 2);
-        Grid.SetRow(_brokenLabel, 1);
-        Grid.SetColumnSpan(_brokenLabel, 2);
+        Grid.SetRow(_brokenRow, 1);
+        Grid.SetColumnSpan(_brokenRow, 2);
+
+        _provisionalPanel = new VerticalStackLayout
+        {
+            Spacing = 10,
+            Padding = new Thickness(16, 13, 16, 12),
+            IsVisible = false,
+            Children =
+            {
+                ScreenStates.Skel(15, 0.85),
+                ScreenStates.Skel(12, 0.68),
+                ScreenStates.Skel(10, 0.42),
+            },
+        };
+        _provisionalPanel.SetDynamicResource(VisualElement.BackgroundColorProperty, "SurfaceCard");
 
         _ribbon = new NewRibbonBadge { IsActive = false };
 
@@ -348,7 +419,7 @@ public sealed class ProjectFeedCardView : ContentView
         _surface = new Grid
         {
             IsClippedToBounds = true,
-            Children = { contentGrid, _ribbon, hairline },
+            Children = { _contentGrid, _provisionalPanel, _ribbon, hairline },
         };
 
         _row = new PressableRow
@@ -386,12 +457,12 @@ public sealed class ProjectFeedCardView : ContentView
 
     private void CloseSwipeView() => _swipeView.Close();
 
-    /// <summary>Updates the visual bookmark indicator against local <see cref="SavedStore"/>.</summary>
+    /// <summary>Updates the visual bookmark indicator against <see cref="SavedProjectsStore"/>.</summary>
     public void RefreshBookmarkVisual(ProjectCardViewModel card)
     {
-        var saved = SavedStore.Has(
-            card.Project.Source.ToString(),
-            card.Project.ProjectId.Primitive.Value.ToString(CultureInfo.InvariantCulture));
+        var saved = IPlatformApplication.Current?.Services
+            .GetService<SavedProjectsStore>() is { } store
+            && store.IsSaved(new SourceProjectId(card.Project.Source, card.Project.ProjectId)).Value;
         _bookmarkIcon.IsVisible = saved;
         _swipeBookmarkIcon.Icon = saved ? FaGlyph.BookmarkCheck : FaGlyph.Bookmark;
         _swipeBookmarkIcon.Regular = !saved;
@@ -458,8 +529,29 @@ public sealed class ProjectFeedCardView : ContentView
 
     private void Bind(ProjectCardViewModel card)
     {
+        var isProvisional = card.IsProvisional;
         var isBroken = card.IsBroken;
-        var isUnread = card.IsUnread && !isBroken;
+        var isUnread = card.IsUnread && !isBroken && !isProvisional;
+
+        _provisionalPanel.IsVisible = isProvisional;
+        _contentGrid.IsVisible = !isProvisional;
+
+        // Swipe action mirrors the row's read state: unread rows offer "مقروء", read rows
+        // offer "غير مقروء" (MarkAsUnreadAsync path on the page).
+        if (card.IsUnread)
+        {
+            _readIcon.Icon = FaGlyph.CheckDouble;
+            _readLabel.Text = "مقروء";
+            _readIcon.SetDynamicResource(Label.TextColorProperty, "Positive");
+            _readLabel.SetDynamicResource(Label.TextColorProperty, "Positive");
+        }
+        else
+        {
+            _readIcon.Icon = FaGlyph.Envelope;
+            _readLabel.Text = "غير مقروء";
+            _readIcon.SetDynamicResource(Label.TextColorProperty, "BrandInk");
+            _readLabel.SetDynamicResource(Label.TextColorProperty, "BrandInk");
+        }
 
         _row.Opacity = card.IsStale ? 0.72 : 1.0;
         _row.SetDynamicResource(VisualElement.BackgroundColorProperty, isUnread ? "UnreadCardBg" : "SurfaceCard");
@@ -472,49 +564,55 @@ public sealed class ProjectFeedCardView : ContentView
         // No fabricated score: WinnabilityEngine currently returns uncomputed sub-scores.
         ApplyScore(null);
 
+        if (isProvisional)
+        {
+            return;
+        }
+
         if (isBroken)
         {
             _statePill.IsVisible = false;
             _descLabel.IsVisible = false;
             _skillsStrip.IsVisible = false;
+            _factsLabel.IsVisible = false;
             _budgetLabel.Text = string.Empty;
             _metaLabel.Text = string.Empty;
             _statusChip.IsVisible = false;
             _bookmarkIcon.IsVisible = false;
             _brokenLabel.Text = string.IsNullOrWhiteSpace(card.BrokenMessage)
-                ? "تعذر تحميل بيانات المشروع"
-                : card.BrokenMessage;
-            _brokenLabel.IsVisible = true;
+                ? "تعذر تحميل بيانات المشروع\nاضغط لإعادة المحاولة"
+                : $"{card.BrokenMessage}\nاضغط لإعادة المحاولة";
+            _brokenRow.IsVisible = true;
             return;
         }
 
-        _brokenLabel.IsVisible = false;
+        _brokenRow.IsVisible = false;
 
-        switch (card.Project.EnrichmentStatus)
+        // Enrichment badge: single ground is EnrichmentBadgeStyle via the card — never
+        // hardcoded status copy. Enriched rows stay pill-free (badge noise), Pending/Failed
+        // render the honest state.
+        if (card.Project.EnrichmentStatus == EnrichmentStatus.Enriched)
         {
-            case EnrichmentStatus.Failed:
-                _stateLabel.Text = "تعذّر الإثراء";
-                _statePill.SetDynamicResource(VisualElement.BackgroundColorProperty, "DangerSoft");
-                _stateLabel.SetDynamicResource(Label.TextColorProperty, "Danger");
-                _statePill.IsVisible = true;
-                break;
-            case EnrichmentStatus.Pending:
-                _stateLabel.Text = "قيد التحليل";
-                _statePill.SetDynamicResource(VisualElement.BackgroundColorProperty, "WarningSoft");
-                _stateLabel.SetDynamicResource(Label.TextColorProperty, "Warning");
-                _statePill.IsVisible = true;
-                break;
-            default:
-                _statePill.IsVisible = false;
-                break;
+            _statePill.IsVisible = false;
+        }
+        else
+        {
+            _stateLabel.Text = card.EnrichmentBadgeText;
+            _stateIcon.Icon = ToFaGlyph(card.EnrichmentBadgeIcon);
+            var badgeFg = Color.FromArgb(card.EnrichmentBadgeForeground);
+            _statePill.BackgroundColor = Color.FromArgb(card.EnrichmentBadgeSoftBackground);
+            _stateLabel.TextColor = badgeFg;
+            _stateIcon.TextColor = badgeFg;
+            _statePill.IsVisible = true;
         }
 
-        var showDetails = isUnread && !string.IsNullOrWhiteSpace(card.Description);
-        _descLabel.Text = showDetails ? card.Description.Trim() : string.Empty;
-        _descLabel.IsVisible = showDetails;
+        // Read cards keep a muted 2-line description — presence-by-data, never hidden by state.
+        var description = card.Description?.Trim();
+        _descLabel.Text = string.IsNullOrEmpty(description) ? string.Empty : description;
+        _descLabel.IsVisible = !string.IsNullOrEmpty(description);
 
         var tags = card.SkillTags;
-        if (isUnread && tags.Count > 0)
+        if (tags.Count > 0)
         {
             _skillLabel1.Text = tags[0];
             _skillChip1.IsVisible = true;
@@ -528,12 +626,40 @@ public sealed class ProjectFeedCardView : ContentView
                 _skillChip2.IsVisible = false;
             }
 
+            if (tags.Count > 2)
+            {
+                _skillLabel3.Text = $"+{tags.Count - 2}";
+                _skillChip3.IsVisible = true;
+            }
+            else
+            {
+                _skillChip3.IsVisible = false;
+            }
+
             _skillsStrip.IsVisible = true;
         }
         else
         {
             _skillsStrip.IsVisible = false;
         }
+
+        // Compact fact line: delivery (only where the source surfaces it), the source-native
+        // proposal count, and the owner meta — all descriptor/VM-driven, never literals.
+        var facts = new List<string>(3);
+        if (card.ShowsDeliveryFact && card.Project.DeliveryDays is not null)
+        {
+            facts.Add($"مدة التسليم: {card.Delivery}");
+        }
+
+        facts.Add(card.ProposalCountText);
+        if (!string.IsNullOrWhiteSpace(card.ClientMeta)
+            && !string.Equals(card.ClientMeta, "—", StringComparison.Ordinal))
+        {
+            facts.Add(card.ClientMeta);
+        }
+
+        _factsLabel.Text = string.Join(" · ", facts);
+        _factsLabel.IsVisible = facts.Count > 0;
 
         var budget = card.Budget;
         _budgetLabel.Text = string.IsNullOrWhiteSpace(budget) ? string.Empty : budget;
@@ -559,6 +685,15 @@ public sealed class ProjectFeedCardView : ContentView
             _row,
             $"{card.Title}، {client}، {budget}".TrimEnd('،', ' '));
     }
+
+    /// <summary>The card's badge icon is an <see cref="AppIconGlyph"/> (shared glyph set); the mobile
+    /// glyph control speaks <see cref="FaGlyph"/>, so the two enrichment states map explicitly.</summary>
+    private static FaGlyph ToFaGlyph(AppIconGlyph icon) => icon switch
+    {
+        AppIconGlyph.CircleCheck => FaGlyph.CircleCheck,
+        AppIconGlyph.Clock => FaGlyph.Clock,
+        _ => FaGlyph.CircleInfo,
+    };
 
     private static (Border Chip, Label Text) BuildSkillChip()
     {

@@ -5,12 +5,12 @@ using MostaqlK.Types.Primitives;
 namespace MostaqlK.Infrastructure.Database.Schema;
 
 /// <summary>
-/// Defines the shared base schema (<c>ModuleId = "core"</c>, schema version 11) loaded directly
+/// Defines the shared base schema (<c>ModuleId = "core"</c>, schema version 13) loaded directly
 /// from embedded <c>Migrations/*.sql</c> scripts.
 /// </summary>
 public sealed class CoreSchemaModule : ISchemaModule
 {
-    public const int SchemaVersion = 12;
+    public const int SchemaVersion = 13;
 
     private static NonEmptyString Text(string value) => NonEmptyString.From(PlainString.From(value));
     private static PositiveInt Ver(int version) => PositiveInt.From(PlainInt.From(version));
@@ -32,6 +32,7 @@ public sealed class CoreSchemaModule : ISchemaModule
         EmbeddedSqlLoader.LoadMigration(typeof(CoreSchemaModule).Assembly, Ver(10), Text("add_enrichment_error"), Text("Infrastructure.Database.Migrations.0010_add_enrichment_error.sql")),
         EmbeddedSqlLoader.LoadMigration(typeof(CoreSchemaModule).Assembly, Ver(11), Text("add_enriched_contract_triggers"), Text("Infrastructure.Database.Migrations.0011_add_enriched_contract_triggers.sql")),
         EmbeddedSqlLoader.LoadMigration(typeof(CoreSchemaModule).Assembly, Ver(12), Text("add_project_url_shape_trigger"), Text("Infrastructure.Database.Migrations.0012_add_project_url_shape_trigger.sql")),
+        EmbeddedSqlLoader.LoadMigration(typeof(CoreSchemaModule).Assembly, Ver(13), Text("add_saved_projects_and_profile_identity"), Text("Infrastructure.Database.Migrations.0013_add_saved_projects_and_profile_identity.sql")),
     ]);
 
     public SchemaModuleId ModuleId => CoreSchemaCatalog.CoreModuleId;
@@ -57,7 +58,7 @@ public sealed class CoreSchemaModule : ISchemaModule
     public void OnAfterApply(SqliteConnection connection, NonNegativeInt previousVersion, NonNegativeInt appliedVersion)
     {
         SetUserVersion(connection, appliedVersion);
-        BackfillMissingFtsRows(connection);
+        RebuildFtsIndex(connection);
         EnsureSecretsTable(connection);
     }
 
@@ -70,15 +71,21 @@ public sealed class CoreSchemaModule : ISchemaModule
         command.ExecuteNonQuery();
     }
 
-    private static void BackfillMissingFtsRows(SqliteConnection connection)
+    /// <summary>
+    /// Rebuilds <c>projects_fts</c> from the projects/skills tables on every schema pass. A full
+    /// rebuild (not a missing-rows backfill) keeps the index honest when the normalization applied
+    /// at write time changes — e.g. the fts_normalize diacritic strip — without needing a data
+    /// migration. Runs once per factory's first connection, so the O(projects) cost lands on boot.
+    /// </summary>
+    private static void RebuildFtsIndex(SqliteConnection connection)
     {
         using SqliteCommand command = connection.CreateCommand();
         command.CommandText = """
+            DELETE FROM projects_fts;
             INSERT INTO projects_fts (project_id, title, description, skills)
-            SELECT p.project_id, p.title, COALESCE(p.description, ''),
-                   COALESCE((SELECT group_concat(name, ' ') FROM project_skills s WHERE s.project_id = p.project_id), '')
-            FROM projects p
-            WHERE p.project_id NOT IN (SELECT project_id FROM projects_fts);
+            SELECT p.project_id, fts_normalize(p.title), fts_normalize(COALESCE(p.description, '')),
+                   fts_normalize(COALESCE((SELECT group_concat(name, ' ') FROM project_skills s WHERE s.project_id = p.project_id), ''))
+            FROM projects p;
             """;
         command.ExecuteNonQuery();
     }

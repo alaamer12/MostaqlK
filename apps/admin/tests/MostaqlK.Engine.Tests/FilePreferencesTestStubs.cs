@@ -12,7 +12,7 @@ namespace Microsoft.Maui.Storage
 
     public static class Preferences
     {
-        public static IPreferences? Default { get; set; }
+        public static IPreferences Default { get; set; } = new MostaqlK.Core.Platform.FilePreferences();
     }
 }
 

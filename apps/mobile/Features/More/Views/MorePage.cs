@@ -4,11 +4,15 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Maui.ApplicationModel;
 using Microsoft.Maui.Controls;
 using Microsoft.Maui.Controls.Shapes;
+using MostaqlK.Core.Authority;
 using MostaqlK.Core.Platform;
 using MostaqlK.Core.Sources;
 using MostaqlK.Features.Home.ViewModels;
+using MostaqlK.Features.Settings;
+using MostaqlK.Features.Settings.ViewModels;
 using MostaqlK.Infrastructure.Database;
 using MostaqlK.Services;
+using MostaqlK.Services.Background;
 using MostaqlK.Services.Diagnostics;
 using MostaqlK.Services.Pipeline;
 using MostaqlK.Types.Brands;
@@ -33,62 +37,65 @@ namespace MostaqlK.Features.More.Views;
 /// </summary>
 public sealed class MorePage : ContentPage
 {
-    private static readonly (string Id, string Title, string Sub)[] ScanQueryOptions =
-    [
-        ("all", "كل المشاريع الجديدة", "عرض كل الاكتشافات دون تصفية"),
-        ("unread", "غير المقروءة فقط", "إشعارات ومشاريع لم تُفتح بعد"),
-        ("budget", "ذات ميزانية واضحة", "تصفية تلقائية للمشاريع ذات الميزانية المحددة"),
-        ("custom", "استعلام مخصص", "كلمات مفتاحية ومنصات محددة — من شاشة المشاريع"),
-    ];
-
-    private static readonly SettingKey ScanQueryKey = SettingKey.From(PlainString.From("mostaqlk-scan-query"));
-    private static readonly SettingKey InstantAlertsKey = SettingKey.From(PlainString.From("mostaqlk-ntf-instant"));
-    private static readonly SettingKey IncludeAssetsKey = SettingKey.From(PlainString.From("mostaqlk-include-assets"));
-    private static readonly SettingKey HideScoresKey = SettingKey.From(PlainString.From("mostaqlk-hide-scores"));
-    private static readonly SettingKey NewProjectAlertsKey = SettingKey.From(PlainString.From("mostaqlk-ntf-new"));
-    private static readonly SettingKey FailAlertsKey = SettingKey.From(PlainString.From("mostaqlk-ntf-fail"));
-    private static readonly SettingKey DailyAlertsKey = SettingKey.From(PlainString.From("mostaqlk-ntf-daily"));
-    private static readonly SettingKey SafeScanKey = SettingKey.From(PlainString.From("mostaqlk-safe-scan"));
-
     private readonly ISettingsRepository _settings;
+    private readonly SettingsViewModel _settingsVm;
     private readonly GlobalAppStatusService _globalStatus;
-    private readonly ActivePipeline _activePipeline;
     private readonly SourceRegistry _registry;
     private readonly PlatformEnablement _platformEnablement;
-    private readonly IBrandTokenProvider? _brandProvider;
+    private readonly SourceContributionRegistry _contributions;
     private readonly MobileChromeViewModel? _chrome;
     private readonly IMobileSheetService? _sheetService;
     private readonly IToastService? _toast;
     private readonly IHapticService? _haptics;
     private readonly IProjectRepository? _projects;
+    private readonly SavedProjectsStore _saved;
+    private readonly MobilePollingController _pollController;
+    private readonly IMobileBackgroundPollController? _bgController;
+    private readonly SourceFeedStore? _feedStore;
+    private readonly INotificationDispatcher? _notifications;
+    private readonly ICookieStoreProvider? _cookieStores;
+    private readonly IAuthorityBus? _authorityBus;
+    private readonly List<IDisposable> _authoritySubscriptions = [];
 
     private readonly Label _savedCountLabel;
     private readonly Label _alertsCountLabel;
     private readonly Label _sourcesCountLabel;
     private readonly Label _querySummaryLabel;
-    private readonly SegmentedControl _intervalSeg;
-    private readonly SegmentedControl _parallelSeg;
-    private readonly SegmentedControl _rateSeg;
+    private readonly Label _groupingModeLabel;
+    private readonly Label _cookieStatusLabel;
     private readonly SmoothToggleSwitch _darkSwitch;
+
+    private readonly ScrollView _scroll;
+    private SourceId _builtSource;
+    private readonly Dictionary<SettingKey, SmoothToggleSwitch> _contribToggles = new();
+    private readonly List<(SmoothToggleSwitch Toggle, Func<bool> Getter)> _toggleBindings = [];
 
     private bool _suppressControlEvents;
     private bool _isNavigating;
     private bool _isSheetOpen;
+    private bool _bodyDirty;
 
     public MorePage()
     {
         var services = IPlatformApplication.Current!.Services;
         _settings = services.GetRequiredService<ISettingsRepository>();
+        _settingsVm = services.GetRequiredService<SettingsViewModel>();
         _globalStatus = services.GetRequiredService<GlobalAppStatusService>();
-        _activePipeline = services.GetRequiredService<ActivePipeline>();
         _registry = services.GetRequiredService<SourceRegistry>();
         _platformEnablement = services.GetRequiredService<PlatformEnablement>();
-        _brandProvider = services.GetService<IBrandTokenProvider>();
+        _contributions = services.GetRequiredService<SourceContributionRegistry>();
         _chrome = services.GetService<MobileChromeViewModel>();
         _sheetService = services.GetService<IMobileSheetService>();
         _toast = services.GetService<IToastService>();
         _haptics = services.GetService<IHapticService>();
         _projects = services.GetService<IProjectRepository>();
+        _saved = services.GetRequiredService<SavedProjectsStore>();
+        _pollController = services.GetRequiredService<MobilePollingController>();
+        _bgController = services.GetService<IMobileBackgroundPollController>();
+        _feedStore = services.GetService<SourceFeedStore>();
+        _notifications = services.GetService<INotificationDispatcher>();
+        _cookieStores = services.GetService<ICookieStoreProvider>();
+        _authorityBus = services.GetService<IAuthorityBus>();
 
         Title = string.Empty;
         FlowDirection = FlowDirection.RightToLeft;
@@ -99,58 +106,20 @@ public sealed class MorePage : ContentPage
         _alertsCountLabel = CreateBadgeLabel();
         _sourcesCountLabel = CreateBadgeLabel();
         _querySummaryLabel = CreateBadgeLabel();
-
-        _intervalSeg = new SegmentedControl(["15ث", "30ث", "60ث"]);
-        _intervalSeg.SelectedIndexChanged += (_, index) =>
-        {
-            if (_suppressControlEvents)
-            {
-                return;
-            }
-
-            var seconds = new[] { 15, 30, 60 }[Math.Clamp(index, 0, 2)];
-            _settings.SetGlobal(SettingsKeys.PollIntervalSeconds, seconds);
-            _activePipeline.Poll.PollIntervalSeconds = PollIntervalSeconds.From(PlainInt.From(seconds));
-            _haptics?.Selection();
-        };
-
-        _parallelSeg = new SegmentedControl(["1", "2", "3", "5"]);
-        _parallelSeg.SelectedIndexChanged += (_, index) =>
-        {
-            if (_suppressControlEvents)
-            {
-                return;
-            }
-
-            var parallel = new[] { 1, 2, 3, 5 }[Math.Clamp(index, 0, 3)];
-            _settings.SetGlobal(SettingsKeys.MaxConcurrentDetailFetches, parallel);
-            _haptics?.Selection();
-        };
-
-        _rateSeg = new SegmentedControl(["30/د", "60/د", "120/د"]);
-        _rateSeg.SelectedIndexChanged += (_, index) =>
-        {
-            if (_suppressControlEvents)
-            {
-                return;
-            }
-
-            var rate = new[] { 30, 60, 120 }[Math.Clamp(index, 0, 2)];
-            _settings.Set(_globalStatus.ActiveSource, SettingsKeys.MaxRequestsPerMinute, rate);
-            _haptics?.Selection();
-        };
+        _groupingModeLabel = CreateBadgeLabel();
+        _cookieStatusLabel = CreateBadgeLabel();
 
         _darkSwitch = CreateToggle(IsDarkTheme());
         _darkSwitch.Toggled += (_, on) => OnDarkToggled(on);
 
-        var scroll = new ScrollView
+        _scroll = new ScrollView
         {
             Content = BuildBody(),
         };
-
+        _builtSource = _globalStatus.ActiveSource;
         Content = new TabScaffold
         {
-            Body = scroll,
+            Body = _scroll,
         };
     }
 
@@ -163,10 +132,38 @@ public sealed class MorePage : ContentPage
         ThemeTokens.TokensChanged += OnPaletteOrThemeChanged;
         _globalStatus.PropertyChanged -= OnGlobalStatusPropertyChanged;
         _globalStatus.PropertyChanged += OnGlobalStatusPropertyChanged;
-        SavedStore.Changed -= OnSavedStoreChanged;
-        SavedStore.Changed += OnSavedStoreChanged;
+        _saved.Changed -= OnSavedStoreChanged;
+        _saved.Changed += OnSavedStoreChanged;
+        if (_notifications is not null)
+        {
+            _notifications.HistoryChanged += OnNotificationsHistoryChanged;
+        }
+
+        // Authority signals repaint badges/banner live (reactive plan R4.3): platform
+        // enablement flips the sources count, cookie invalidation flips the session badge,
+        // and polling flips rebuild the body so the "الفحص متوقف مؤقتًا" resume row appears.
+        if (_authorityBus is not null)
+        {
+            _authoritySubscriptions.Add(_authorityBus.Subscribe<SourceEnablementChanged>(
+                _ => MainThread.BeginInvokeOnMainThread(RefreshCounts)));
+            _authoritySubscriptions.Add(_authorityBus.Subscribe<SessionCookiesInvalidated>(
+                _ => MainThread.BeginInvokeOnMainThread(RefreshCounts)));
+            _authoritySubscriptions.Add(_authorityBus.Subscribe<PollingStateChanged>(
+                _ => MainThread.BeginInvokeOnMainThread(() =>
+                {
+                    _bodyDirty = true;
+                    RefreshDynamicState();
+                })));
+        }
 
         RefreshDynamicState();
+        _ = HydrateSavedAsync();
+    }
+
+    private async Task HydrateSavedAsync()
+    {
+        await _saved.EnsureHydratedAsync().ConfigureAwait(false);
+        MainThread.BeginInvokeOnMainThread(RefreshCounts);
     }
 
     protected override void OnDisappearing()
@@ -174,9 +171,23 @@ public sealed class MorePage : ContentPage
         BrandPalette.PaletteChanged -= OnPaletteOrThemeChanged;
         ThemeTokens.TokensChanged -= OnPaletteOrThemeChanged;
         _globalStatus.PropertyChanged -= OnGlobalStatusPropertyChanged;
-        SavedStore.Changed -= OnSavedStoreChanged;
+        _saved.Changed -= OnSavedStoreChanged;
+        if (_notifications is not null)
+        {
+            _notifications.HistoryChanged -= OnNotificationsHistoryChanged;
+        }
+
+        foreach (var subscription in _authoritySubscriptions)
+        {
+            subscription.Dispose();
+        }
+        _authoritySubscriptions.Clear();
+
         base.OnDisappearing();
     }
+
+    private void OnNotificationsHistoryChanged() =>
+        MainThread.BeginInvokeOnMainThread(RefreshCounts);
 
     private void OnPaletteOrThemeChanged() =>
         MainThread.BeginInvokeOnMainThread(SyncDarkToggle);
@@ -214,50 +225,27 @@ public sealed class MorePage : ContentPage
 
         // ---- إعدادات الفحص ----
         stack.Children.Add(SectionHeading("إعدادات الفحص"));
-        stack.Children.Add(SettingsGroup(
-        [
-            SegmentedRow("وتيرة الفحص", "الفاصل الزمني بين دورات التحقق", _intervalSeg),
-            NavRow(FaGlyph.Filter, "استعلام الفحص", "توجيه القائمة نحو تصفية محددة", () => _ = PickScanQueryAsync(), trailing: WithChevron(_querySummaryLabel)),
-            SegmentedRow("الطلبات المتوازية", "عدد الاستعلامات المنفذة معًا", _parallelSeg),
-            SegmentedRow("الوتيرة القصوى", "سقف الطلبات في الدقيقة للمنصة النشطة", _rateSeg),
-            ToggleRow("وضع الفحص الآمن", "إيقاف مؤقت تلقائي عند استشعار قيود المنصة",
-                _settings.GetGlobal(SafeScanKey, true),
-                on => _settings.SetGlobal(SafeScanKey, on)),
-        ]));
+        stack.Children.Add(SettingsGroup(BuildScanSettingsRows()));
 
         // ---- التنبيهات والمرفقات ----
         stack.Children.Add(SectionHeading("التنبيهات والمرفقات"));
-        stack.Children.Add(SettingsGroup(
-        [
-            ToggleRow("التنبيهات الفورية", null,
-                _settings.GetGlobal(InstantAlertsKey, true),
-                on => _settings.SetGlobal(InstantAlertsKey, on)),
-            ToggleRow("تجميع التنبيهات", "دمج الاكتشافات المتقاربة في تنبيه واحد",
-                _settings.GetGlobal(SettingsKeys.NotificationGroupingEnabled, true),
-                on => _settings.SetGlobal(SettingsKeys.NotificationGroupingEnabled, on)),
-            ToggleRow("تنزيل المرفقات", "حفظ صور وملفات المشروع محليًا",
-                _settings.GetGlobal(IncludeAssetsKey, false),
-                on => _settings.SetGlobal(IncludeAssetsKey, on)),
-            ToggleRow("مشاريع جديدة", "تنبيه فوري عند اكتشاف مشروع مطابق",
-                _settings.GetGlobal(NewProjectAlertsKey, true),
-                on => _settings.SetGlobal(NewProjectAlertsKey, on)),
-            ToggleRow("فشل الإثراء", "تنبيه عند تعذر جلب تفاصيل مشروع",
-                _settings.GetGlobal(FailAlertsKey, true),
-                on => _settings.SetGlobal(FailAlertsKey, on)),
-            ToggleRow("الملخص اليومي", "تقرير يومي بعدد المشاريع المكتشفة",
-                _settings.GetGlobal(DailyAlertsKey, false),
-                on => _settings.SetGlobal(DailyAlertsKey, on)),
-        ]));
+        stack.Children.Add(SettingsGroup(BuildAlertRows()));
+
+        // ---- إعدادات المنصة (source-contributed toggles) ----
+        var contributed = BuildContributedRows();
+        if (contributed.Count > 0)
+        {
+            stack.Children.Add(SectionHeading($"إعدادات {_settingsVm.ActiveSourceName}"));
+            stack.Children.Add(SettingsGroup(contributed));
+        }
 
         // ---- المنصات والمظهر ----
         stack.Children.Add(SectionHeading("المنصات والمظهر"));
-        var sourcesRow = NavRow(FaGlyph.LayerGroup, "المنصات", "التبديل بين المنصات المسجلة وتفعيلها", () => _ = OpenSourceSwitcherAsync(), trailing: WithChevron(_sourcesCountLabel));
+        var sourcesRow = NavRow(FaGlyph.LayerGroup, "المنصات", "التبديل بين المنصات المسجلة وتفعيلها", () => _ = OpenPlatformsManagerAsync(), trailing: WithChevron(_sourcesCountLabel));
         stack.Children.Add(SettingsGroup(
         [
             sourcesRow,
-            ToggleRow("إظهار مؤشر الفوز", null,
-                !_settings.GetGlobal(HideScoresKey, false),
-                on => _settings.SetGlobal(HideScoresKey, !on)),
+            NavRow(FaGlyph.Key, "ملف الجلسة (Cookies)", "ربط أو مراجعة جلسة تصفح المنصة النشطة", () => _ = OpenSessionCookieAsync(), trailing: WithChevron(_cookieStatusLabel)),
             ToggleRowWithControl("الوضع الداكن", null, _darkSwitch),
         ]));
 
@@ -272,6 +260,14 @@ public sealed class MorePage : ContentPage
             NavRow(FaGlyph.CircleQuestion, "المساعدة والدعم", null, () => _ = NavigateRelativeAsync("InfoPage?doc=help")),
             DangerRow(),
         ]));
+
+        // ---- الخلفية ----
+        var bgRows = BuildBackgroundRows();
+        if (bgRows.Count > 0)
+        {
+            stack.Children.Add(SectionHeading("التشغيل في الخلفية"));
+            stack.Children.Add(SettingsGroup(bgRows));
+        }
 
         // ---- About card ----
         stack.Children.Add(BuildAboutCard());
@@ -499,9 +495,10 @@ public sealed class MorePage : ContentPage
         return row;
     }
 
-    private View ToggleRow(string title, string? subtitle, bool initialValue, Action<bool> onChanged)
+    private View ToggleRow(string title, string? subtitle, Func<bool> getValue, Action<bool> onChanged)
     {
-        var toggle = CreateToggle(initialValue);
+        var toggle = CreateToggle(getValue());
+        _toggleBindings.Add((toggle, getValue));
         toggle.Toggled += (_, on) =>
         {
             if (_suppressControlEvents)
@@ -534,7 +531,7 @@ public sealed class MorePage : ContentPage
         Grid.SetColumn(toggle, 1);
 
         var tap = new TapGestureRecognizer();
-        tap.Tapped += (_, _) => toggle.IsOn = !toggle.IsOn;
+        tap.Tapped += (_, _) => toggle.Toggle();
         grid.GestureRecognizers.Add(tap);
         SemanticProperties.SetDescription(grid, title);
         return grid;
@@ -694,36 +691,39 @@ public sealed class MorePage : ContentPage
 
     private void RefreshDynamicState()
     {
+        // Source morph — or a polling-state flip that changed which background rows exist —
+        // rebuilds the body once: per-source rows, descriptor-driven option sets and contributed
+        // toggles all change identity.
+        if (_bodyDirty || _builtSource != _globalStatus.ActiveSource)
+        {
+            _bodyDirty = false;
+            _builtSource = _globalStatus.ActiveSource;
+            _settingsVm.RefreshForActiveSource();
+            _contribToggles.Clear();
+            _toggleBindings.Clear();
+            _scroll.Content = BuildBody();
+        }
+
         RefreshCounts();
         RefreshSegmentsAndQuery();
+        SyncToggles();
         SyncDarkToggle();
     }
 
-    private void RefreshCounts()
-    {
-        _savedCountLabel.Text = SavedStore.Count().ToString(CultureInfo.InvariantCulture);
-        _alertsCountLabel.Text = _globalStatus.UnreadNotificationCount.Value.ToString(CultureInfo.InvariantCulture);
-        var enabledCount = _registry.All.Count(d => _platformEnablement.IsEnabled(d.Id).Value);
-        _sourcesCountLabel.Text = $"{enabledCount.ToString(CultureInfo.InvariantCulture)} مفعّلة";
-    }
-
-    private void RefreshSegmentsAndQuery()
+    /// <summary>Re-syncs every retained toggle with its backing setting (OnAppearing / source morph).</summary>
+    private void SyncToggles()
     {
         _suppressControlEvents = true;
         try
         {
-            var interval = _settings.GetGlobal(SettingsKeys.PollIntervalSeconds, 30);
-            _intervalSeg.SetSelectedIndexSilent(interval <= 15 ? 0 : interval <= 30 ? 1 : 2);
-
-            var parallel = _settings.GetGlobal(SettingsKeys.MaxConcurrentDetailFetches, 2);
-            _parallelSeg.SetSelectedIndexSilent(parallel <= 1 ? 0 : parallel <= 2 ? 1 : parallel <= 3 ? 2 : 3);
-
-            var rate = _settings.Get(_globalStatus.ActiveSource, SettingsKeys.MaxRequestsPerMinute, 60);
-            _rateSeg.SetSelectedIndexSilent(rate <= 30 ? 0 : rate <= 60 ? 1 : 2);
-
-            var currentQuery = _settings.GetGlobal(ScanQueryKey, "all");
-            var match = ScanQueryOptions.FirstOrDefault(o => string.Equals(o.Id, currentQuery, StringComparison.Ordinal));
-            _querySummaryLabel.Text = string.IsNullOrEmpty(match.Title) ? ScanQueryOptions[0].Title : match.Title;
+            foreach (var (toggle, getter) in _toggleBindings)
+            {
+                var value = getter();
+                if (toggle.IsOn != value)
+                {
+                    toggle.IsOn = value;
+                }
+            }
         }
         finally
         {
@@ -731,8 +731,278 @@ public sealed class MorePage : ContentPage
         }
     }
 
-    [MostaqlK.Core.ErrorOutcome(MostaqlK.Core.ErrorOutcome.Handled, Label = "MorePage_PickScanQueryAsync")]
-    private async Task PickScanQueryAsync()
+    [MostaqlK.Core.ErrorOutcome(MostaqlK.Core.ErrorOutcome.Ignored, Label = "MorePage.RefreshCounts")]
+    private void RefreshCounts()
+    {
+        _savedCountLabel.Text = _saved.Count.Value.ToString(CultureInfo.InvariantCulture);
+        _alertsCountLabel.Text = _globalStatus.UnreadNotificationCount.Value.ToString(CultureInfo.InvariantCulture);
+        var enabledCount = _registry.All.Count(d => _platformEnablement.IsEnabled(d.Id).Value);
+        _sourcesCountLabel.Text = $"{enabledCount.ToString(CultureInfo.InvariantCulture)} مفعّلة";
+        var cookieLinked = false;
+        try
+        {
+            cookieLinked = _cookieStores?.For(_globalStatus.ActiveSource).HasCookie.Value == true;
+        }
+        catch (KeyNotFoundException ex)
+        {
+            // Source not registered in the cookie provider — treat as unlinked.
+            InteractionLogger.Fault(PlainString.From("MorePage.CookieStatus"), ex);
+        }
+
+        _cookieStatusLabel.Text = cookieLinked ? "مرتبطة" : "غير مرتبطة";
+    }
+
+    private ISourceDescriptor? ActiveDescriptor =>
+        _registry.TryGet(_globalStatus.ActiveSource, out var d).Value ? d : null;
+
+    /// <summary>Poll-cadence choices floored at the active descriptor's safe minimum.</summary>
+    private List<int> PollIntervalOptions()
+    {
+        var floor = ActiveDescriptor?.MinSafePollIntervalSeconds.Primitive.Value ?? 10;
+        var options = new[] { 15, 30, 60, 120, 300 }
+            .Where(s => s >= floor)
+            .ToList();
+        var stored = _settingsVm.PollIntervalSeconds;
+        if (!options.Contains(stored))
+        {
+            options.Add(stored);
+            options.Sort();
+        }
+
+        return options;
+    }
+
+    /// <summary>RPM presets clamped to the active descriptor's hard ceiling, default first.</summary>
+    private List<int> RateOptions()
+    {
+        var descriptor = ActiveDescriptor;
+        var ceiling = descriptor?.MaxRequestsPerMinute.Primitive.Value ?? int.MaxValue;
+        var candidates = new SortedSet<int> { 2, 5, 10, 20, 30, 60 };
+        if (descriptor is not null)
+        {
+            candidates.Add(descriptor.DefaultRequestsPerMinute.Primitive.Value);
+            if (descriptor.MaxRequestsPerMinute.Primitive.Value != int.MaxValue)
+            {
+                candidates.Add(descriptor.MaxRequestsPerMinute.Primitive.Value);
+            }
+        }
+
+        var options = candidates.Where(r => r >= 1 && r <= ceiling).Take(6).ToList();
+        if (options.Count == 0)
+        {
+            options.Add(Math.Max(1, ceiling));
+        }
+
+        return options;
+    }
+
+    private List<View> BuildScanSettingsRows()
+    {
+        var intervalOptions = PollIntervalOptions();
+        var intervalSeg = new SegmentedControl(intervalOptions.Select(s => $"{s}ث").ToArray());
+        var intervalValues = intervalOptions.ToArray();
+        var storedInterval = Math.Clamp(_settingsVm.PollIntervalSeconds, 0, int.MaxValue);
+        intervalSeg.SelectedIndexChanged += (_, index) =>
+        {
+            if (_suppressControlEvents)
+            {
+                return;
+            }
+
+            _settingsVm.PollIntervalSeconds = intervalValues[Math.Clamp(index, 0, intervalValues.Length - 1)];
+            _haptics?.Selection();
+        };
+
+        var floor = ActiveDescriptor?.MinSafePollIntervalSeconds.Primitive.Value ?? 10;
+        var intervalSubtitle = floor > 15
+            ? $"الفاصل الزمني بين دورات التحقق · حد أدنى آمن {floor} ثانية لهذا المصدر"
+            : "الفاصل الزمني بين دورات التحقق";
+
+        var parallelValues = new[] { 1, 2, 3, 5 };
+        var parallelSeg = new SegmentedControl(["1", "2", "3", "5"]);
+        parallelSeg.SetSelectedIndexSilent(Array.FindIndex(parallelValues, v => v == Math.Clamp(_settingsVm.MaxConcurrentDetailFetches, 1, 5)));
+        parallelSeg.SelectedIndexChanged += (_, index) =>
+        {
+            if (_suppressControlEvents)
+            {
+                return;
+            }
+
+            _settingsVm.MaxConcurrentDetailFetches = parallelValues[Math.Clamp(index, 0, parallelValues.Length - 1)];
+            _haptics?.Selection();
+        };
+
+        var rateOptions = RateOptions();
+        var rateValues = rateOptions.ToArray();
+        var rateSeg = new SegmentedControl(rateOptions.Select(r => $"{r}/د").ToArray());
+        rateSeg.SetSelectedIndexSilent(Math.Max(0, Array.FindIndex(rateValues, v => v == Math.Clamp(_settingsVm.RequestsPerMinute, 1, int.MaxValue))));
+        rateSeg.SelectedIndexChanged += (_, index) =>
+        {
+            if (_suppressControlEvents)
+            {
+                return;
+            }
+
+            _settingsVm.RequestsPerMinute = rateValues[Math.Clamp(index, 0, rateValues.Length - 1)];
+            _haptics?.Selection();
+        };
+
+        intervalSeg.SetSelectedIndexSilent(Math.Max(0, Array.FindIndex(intervalValues, v => v == storedInterval)));
+        return
+        [
+            SegmentedRow("وتيرة الفحص", intervalSubtitle, intervalSeg),
+            NavRow(FaGlyph.Filter, "معاملات الفحص", "باراميترات URL إضافية تُمرَّر لصفحة مشاريع المنصة", () => _ = EditQueryParamsAsync(), trailing: WithChevron(_querySummaryLabel)),
+            SegmentedRow("الطلبات المتوازية", "عدد الاستعلامات المنفذة معًا", parallelSeg),
+            SegmentedRow("الوتيرة القصوى", "سقف الطلبات في الدقيقة للمنصة النشطة", rateSeg),
+            ToggleRow("الطلبات الآمنة", _settingsVm.SafeRequestsHintText, () => _settingsVm.SafeRequests, on => _settingsVm.SafeRequests = on),
+        ];
+    }
+
+    private List<View> BuildAlertRows()
+    {
+        var rows = new List<View>
+        {
+            ToggleRow("تنبيهات هذه المنصة", "إشعارات فورية عند اكتشاف مشاريع جديدة",
+                () => _settingsVm.SourceNotificationsEnabled, on => _settingsVm.SourceNotificationsEnabled = on),
+            ToggleRow("تجميع التنبيهات", "دمج الاكتشافات المتقاربة في تنبيه واحد",
+                () => _settingsVm.NotificationGroupingEnabled, on => _settingsVm.NotificationGroupingEnabled = on),
+        };
+
+        if (_settingsVm.NotificationGroupingEnabled)
+        {
+            rows.Add(NavRow(FaGlyph.RectangleList, "نمط التجميع", GroupingModeTitle(_settingsVm.GroupingMode), () => _ = PickGroupingModeAsync(), trailing: WithChevron(_groupingModeLabel)));
+            if (_settingsVm.GroupingMode != NotificationGroupingMode.EndOfMinute)
+            {
+                rows.Add(NavRow(FaGlyph.Clock, "عتبة التجميع", GroupingThresholdSummary(), () => _ = EditGroupingThresholdAsync(), trailing: WithChevron(_groupingModeLabel)));
+            }
+        }
+
+        rows.Add(ToggleRow("تذكر آخر منصة", "استعادة آخر منصة مفتوحة عند تشغيل التطبيق",
+            () => _settingsVm.RememberLastSource, on => _settingsVm.RememberLastSource = on));
+        rows.Add(ToggleRow("تنزيل المرفقات", "حفظ صور وملفات المشروع محليًا",
+            () => _settingsVm.IncludeAssets, on => _settingsVm.IncludeAssets = on));
+        return rows;
+    }
+
+    /// <summary>
+    /// Source-contributed toggle rows (plan 3.3): rendered straight from
+    /// <see cref="SourceContributionRegistry"/> + <see cref="SettingsCatalog.Compose"/> so a
+    /// module's own switches appear with zero shared-code edits. Non-toggle shapes are skipped —
+    /// the mobile page only hosts simple switches today.
+    /// </summary>
+    private List<View> BuildContributedRows()
+    {
+        var rows = new List<View>();
+        var descriptor = ActiveDescriptor;
+        if (descriptor is null)
+        {
+            return rows;
+        }
+
+        var contribs = _contributions.SettingsContribsFor(descriptor.Id);
+        if (contribs.Count == 0)
+        {
+            return rows;
+        }
+
+        var composed = SettingsCatalog.Compose(descriptor, contribs).Descriptors;
+        var builtinKeys = SettingsCatalog.BuiltinByKey.Keys.ToHashSet();
+        var activeSource = _globalStatus.ActiveSource;
+
+        foreach (var row in composed
+                     .Where(d => d.Shape == SettingsShape.Toggle && !builtinKeys.Contains(d.Key))
+                     .OrderBy(d => d.Order.Value))
+        {
+            var fallback = row.DefaultLiteral is { Length: > 0 } lit
+                && bool.TryParse(lit.ToString(), out var parsed) && parsed;
+            var initial = _settings.ReadScoped(row.Scope, activeSource, row.Key, fallback);
+            var captured = row;
+            var toggle = CreateToggle(initial);
+            toggle.Toggled += (_, on) =>
+            {
+                if (_suppressControlEvents)
+                {
+                    return;
+                }
+
+                DeferredPreferences.SetScoped(_settings, captured.Scope, activeSource, captured.Key, on);
+                _contribToggles[captured.Key] = toggle;
+                _haptics?.Selection();
+            };
+            _contribToggles[row.Key] = toggle;
+            _toggleBindings.Add((toggle, () => _settings.ReadScoped(captured.Scope, activeSource, captured.Key, fallback)));
+            rows.Add(ToggleRowWithControl(row.LabelAr.Value, row.HintAr?.Value, toggle));
+        }
+
+        return rows;
+    }
+
+    private List<View> BuildBackgroundRows()
+    {
+        var rows = new List<View>();
+        var controller = _bgController;
+        if (controller is null)
+        {
+            return rows;
+        }
+
+        if (controller.Capabilities.SupportsModeSwitching.Value)
+        {
+            var modeOptions = new List<(MobileBackgroundMode Mode, string Label)>();
+            if (controller.Capabilities.SupportsPersistentService.Value)
+            {
+                modeOptions.Add((MobileBackgroundMode.SideloadPersistent, "مستمر (خدمة أمامية)"));
+            }
+
+            modeOptions.Add((MobileBackgroundMode.StoreCompliant, "موفّر للمتاجر (مهام دورية)"));
+
+            var current = controller.ActiveMode;
+            var currentLabel = modeOptions.FirstOrDefault(o => o.Mode == current).Label;
+            rows.Add(NavRow(FaGlyph.Bolt, "وضع التشغيل الخلفي",
+                string.IsNullOrEmpty(currentLabel) ? current.ToString() : currentLabel,
+                () => _ = PickBackgroundModeAsync(controller, modeOptions),
+                trailing: CreateChevron()));
+
+            if (!controller.IsBatteryOptimizationIgnored.Value
+                && controller.Capabilities.SupportsBatteryExemption.Value)
+            {
+                rows.Add(NavRow(FaGlyph.Plug, "تحسين البطارية",
+                    "اطلب استثناءً من قيود البطارية لضمان استمرارية الفحص",
+                    async () =>
+                    {
+                        var result = await controller.RequestBatteryOptimizationExemptionAsync();
+                        if (result.IsOk.Value)
+                        {
+                            _haptics?.Selection();
+                        }
+                    },
+                    trailing: CreateChevron()));
+            }
+        }
+        else if (controller.Capabilities.UnsupportedReasonAr is { } reason)
+        {
+            rows.Add(NavRow(FaGlyph.Bolt, "التشغيل في الخلفية", reason.Value, () => { }, trailing: CreateChevron()));
+        }
+
+        if (controller.IsUserStopped.Value)
+        {
+            rows.Add(NavRow(FaGlyph.Play, "الفحص متوقف مؤقتًا",
+                "أوقف الفحص من الإشعار أو الإعدادات — استأنف الآن",
+                () =>
+                {
+                    _pollController.SetPollingActive(PlainBool.True);
+                    _haptics?.Selection();
+                },
+                trailing: CreateChevron()));
+        }
+
+        return rows;
+    }
+
+    [MostaqlK.Core.ErrorOutcome(MostaqlK.Core.ErrorOutcome.Handled, Label = "MorePage.PickBackgroundModeAsync")]
+    private async Task PickBackgroundModeAsync(
+        IMobileBackgroundPollController controller,
+        IReadOnlyList<(MobileBackgroundMode Mode, string Label)> modeOptions)
     {
         if (_isSheetOpen)
         {
@@ -742,30 +1012,29 @@ public sealed class MorePage : ContentPage
         _isSheetOpen = true;
         try
         {
-            var labels = ScanQueryOptions.Select(o => o.Title).ToArray();
-            var picked = await DisplayActionSheetAsync("استعلام الفحص", "إلغاء", null, labels);
-            if (string.IsNullOrWhiteSpace(picked) || string.Equals(picked, "إلغاء", StringComparison.Ordinal))
+            var picked = await DisplayActionSheetAsync(
+                "وضع التشغيل الخلفي", "إلغاء", null,
+                modeOptions.Select(o => o.Label).ToArray());
+            var chosen = modeOptions.FirstOrDefault(o => string.Equals(o.Label, picked, StringComparison.Ordinal));
+            if (chosen.Label is null)
             {
                 return;
             }
 
-            var selected = ScanQueryOptions.FirstOrDefault(o => string.Equals(o.Title, picked, StringComparison.Ordinal));
-            if (string.IsNullOrEmpty(selected.Id))
+            var applied = controller.SetMode(chosen.Mode);
+            if (applied.IsOk.Value)
             {
-                return;
+                _haptics?.Selection();
+                RefreshDynamicState();
             }
-
-            _settings.SetGlobal(ScanQueryKey, selected.Id);
-            _querySummaryLabel.Text = selected.Title;
-            _haptics?.Selection();
-            if (_toast is not null)
+            else if (_toast is not null)
             {
-                await _toast.ShowAsync($"تم ضبط استعلام الفحص: {selected.Title}");
+                await _toast.ShowAsync("تعذّر تغيير وضع التشغيل الخلفي");
             }
         }
         catch (Exception ex)
         {
-            InteractionLogger.Fault(PlainString.From("MorePage.PickScanQuery"), ex);
+            InteractionLogger.Fault(PlainString.From("MorePage.PickBackgroundMode"), ex);
         }
         finally
         {
@@ -773,8 +1042,117 @@ public sealed class MorePage : ContentPage
         }
     }
 
-    [MostaqlK.Core.ErrorOutcome(MostaqlK.Core.ErrorOutcome.Handled, Label = "MorePage_OpenSourceSwitcherAsync")]
-    private async Task OpenSourceSwitcherAsync()
+    private void RefreshSegmentsAndQuery()
+    {
+        _suppressControlEvents = true;
+        try
+        {
+            var query = _settingsVm.QueryParams;
+            _querySummaryLabel.Text = string.IsNullOrWhiteSpace(query)
+                ? "افتراضي"
+                : (query.Length <= 24 ? query : query[..24] + "…");
+            _groupingModeLabel.Text = GroupingModeTitle(_settingsVm.GroupingMode);
+        }
+        finally
+        {
+            _suppressControlEvents = false;
+        }
+    }
+
+    private static string GroupingModeTitle(NotificationGroupingMode mode) => mode switch
+    {
+        NotificationGroupingMode.AfterMinutes => "بعد مدة زمنية",
+        NotificationGroupingMode.AfterCount => "بعد عدد مشاريع",
+        _ => "نهاية الدقيقة",
+    };
+
+    private string GroupingThresholdSummary()
+    {
+        var value = _settingsVm.GroupingThreshold;
+        return _settingsVm.GroupingMode == NotificationGroupingMode.AfterCount
+            ? $"{value} مشاريع"
+            : $"{value} دقيقة";
+    }
+
+    private async Task EditQueryParamsAsync()
+    {
+        if (_isSheetOpen)
+        {
+            return;
+        }
+
+        var result = await DisplayPromptAsync(
+            "معاملات الفحص",
+            $"باراميترات URL إضافية تُمرَّر لصفحة مشاريع {_settingsVm.ActiveSourceName} (مثل: category=software-dev). اترك الحقل فارغًا للرجوع إلى الافتراضي.",
+            "حفظ",
+            "إلغاء",
+            placeholder: "مثال: category=software-dev",
+            initialValue: _settingsVm.QueryParams);
+        if (result is null)
+        {
+            return;
+        }
+
+        _settingsVm.QueryParams = result.Trim();
+        RefreshSegmentsAndQuery();
+        _haptics?.Selection();
+    }
+
+    private async Task PickGroupingModeAsync()
+    {
+        if (_isSheetOpen)
+        {
+            return;
+        }
+
+        var labels = new[] { "نهاية الدقيقة", "بعد مدة زمنية", "بعد عدد مشاريع" };
+        var picked = await DisplayActionSheetAsync("نمط التجميع", "إلغاء", null, labels);
+        if (string.IsNullOrWhiteSpace(picked) || string.Equals(picked, "إلغاء", StringComparison.Ordinal))
+        {
+            return;
+        }
+
+        _settingsVm.GroupingMode = picked switch
+        {
+            "بعد مدة زمنية" => NotificationGroupingMode.AfterMinutes,
+            "بعد عدد مشاريع" => NotificationGroupingMode.AfterCount,
+            _ => NotificationGroupingMode.EndOfMinute,
+        };
+        RefreshSegmentsAndQuery();
+        _ = RebuildBodyForThresholdVisibilityAsync();
+        _haptics?.Selection();
+    }
+
+    private async Task RebuildBodyForThresholdVisibilityAsync()
+    {
+        await Task.Yield();
+        MainThread.BeginInvokeOnMainThread(() => _scroll.Content = BuildBody());
+    }
+
+    private async Task EditGroupingThresholdAsync()
+    {
+        var isCount = _settingsVm.GroupingMode == NotificationGroupingMode.AfterCount;
+        var presets = isCount ? new[] { "3", "5", "10", "20" } : new[] { "1", "2", "5", "10", "15", "30", "60" };
+        var picked = await DisplayActionSheetAsync(
+            "عتبة التجميع",
+            "إلغاء",
+            null,
+            presets);
+        if (string.IsNullOrWhiteSpace(picked) || string.Equals(picked, "إلغاء", StringComparison.Ordinal))
+        {
+            return;
+        }
+
+        if (int.TryParse(picked, NumberStyles.Integer, CultureInfo.InvariantCulture, out var value) && value > 0)
+        {
+            _settingsVm.GroupingThreshold = value;
+            RefreshSegmentsAndQuery();
+            _haptics?.Selection();
+        }
+    }
+
+    [MostaqlK.Core.ErrorOutcome(MostaqlK.Core.ErrorOutcome.Handled, Label = "MorePage_OpenPlatformsManagerAsync")]
+    private async Task OpenPlatformsManagerAsync()
     {
         if (_isSheetOpen || _sheetService is null)
         {
@@ -784,29 +1162,41 @@ public sealed class MorePage : ContentPage
         _isSheetOpen = true;
         try
         {
-            await _sheetService.ShowSourceSwitcherAsync(
-                _globalStatus.ActiveSource,
-                async source =>
+            await _sheetService.ShowPlatformsManagerAsync(() =>
+            {
+                RefreshDynamicState();
+                if (_toast is not null)
                 {
-                    if (_brandProvider?.CurrentSource != source)
-                    {
-                        SourceMorphTransition.Run(
-                            _sourcesCountLabel,
-                            null,
-                            () => SourceMorph.ApplyOptimistic(_settings, _globalStatus, _brandProvider, source),
-                            SourceMorphTransition.SourceMorphDurationMs);
-                    }
-
-                    RefreshDynamicState();
-                    if (_toast is not null && _registry.TryGet(source, out var desc).Value)
-                    {
-                        await _toast.ShowAsync($"تم التبديل إلى {desc.DisplayNameAr.Value}");
-                    }
-                });
+                    _ = _toast.ShowAsync("تم تحديث حالة المنصات");
+                }
+            });
         }
         catch (Exception ex)
         {
-            InteractionLogger.Fault(PlainString.From("MorePage.OpenSourceSwitcher"), ex);
+            InteractionLogger.Fault(PlainString.From("MorePage.OpenPlatformsManager"), ex);
+        }
+        finally
+        {
+            _isSheetOpen = false;
+        }
+    }
+
+    [MostaqlK.Core.ErrorOutcome(MostaqlK.Core.ErrorOutcome.Handled, Label = "MorePage_OpenSessionCookieAsync")]
+    private async Task OpenSessionCookieAsync()
+    {
+        if (_isSheetOpen || _sheetService is null)
+        {
+            return;
+        }
+
+        _isSheetOpen = true;
+        try
+        {
+            await _sheetService.ShowSessionCookieAsync(_globalStatus.ActiveSource);
+        }
+        catch (Exception ex)
+        {
+            InteractionLogger.Fault(PlainString.From("MorePage.OpenSessionCookie"), ex);
         }
         finally
         {
@@ -849,7 +1239,7 @@ public sealed class MorePage : ContentPage
                 var cleared = await _projects.ClearAllAsync();
                 if (!cleared.IsOk.Value)
                 {
-                    InteractionLogger.Fault(PlainString.From("MorePage.ClearLocalData"), new InvalidOperationException(cleared.Error.InternalMessage.Value));
+                    InteractionLogger.Failure(PlainString.From("MorePage.ClearLocalData"), cleared.Error);
                     if (_toast is not null)
                     {
                         await _toast.ShowAsync("تعذّر مسح البيانات، حاول مرة أخرى");
@@ -859,7 +1249,32 @@ public sealed class MorePage : ContentPage
                 }
             }
 
-            SavedStore.Clear();
+            // SavedProjectsStore logs its own Failure on a rejected clear — no second report here.
+            _ = await _saved.ClearAllAsync().ConfigureAwait(false);
+
+            _notifications?.ClearHistory();
+
+            if (_feedStore is not null)
+            {
+                foreach (var source in _registry.All)
+                {
+                    _ = _feedStore.RefreshAsync(source.Id);
+                }
+            }
+
+            try
+            {
+                var attachmentsDir = AppPaths.AttachmentsDirectory;
+                if (Directory.Exists(attachmentsDir))
+                {
+                    Directory.Delete(attachmentsDir, recursive: true);
+                }
+            }
+            catch (Exception ex)
+            {
+                InteractionLogger.Fault(PlainString.From("MorePage.ClearLocalData.Attachments"), ex);
+            }
+
             RefreshCounts();
             _haptics?.NotifySuccess();
             if (_toast is not null)

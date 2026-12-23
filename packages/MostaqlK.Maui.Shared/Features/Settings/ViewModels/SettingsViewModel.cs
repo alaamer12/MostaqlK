@@ -1397,22 +1397,44 @@ public sealed partial class SettingsViewModel : ObservableObject
 
     private void ApplyPollSettings()
     {
-        var pipeline = CurrentActivePipeline;
-        var pollService = pipeline?.Poll ?? _pollService;
-        var rateLimiter = pipeline?.Limiter ?? _rateLimiter;
+        var orchestrator = _services.GetService<SourcePipelineOrchestrator>();
+        var pipelines = orchestrator?.All;
+        if (pipelines is not { Count: > 0 })
+        {
+            // No orchestrator (headless/tests): fall back to the injected singletons.
+            var pollService = CurrentActivePipeline?.Poll ?? _pollService;
+            var rateLimiter = CurrentActivePipeline?.Limiter ?? _rateLimiter;
+            pollService.PollIntervalSeconds = ActiveDescriptor is { } fallbackDescriptor
+                ? fallbackDescriptor.ClampPollInterval(MostaqlK.Types.Brands.PollIntervalSeconds.From(PlainInt.From(Math.Max(1, PollIntervalSeconds))))
+                : MostaqlK.Types.Brands.PollIntervalSeconds.From(PlainInt.From(Math.Max(1, PollIntervalSeconds)));
+            pollService.QueryParams = QueryString.From(PlainString.From(QueryParams));
+            rateLimiter.Reconfigure(
+                RateLimitRpm.From(PlainInt.From(Math.Max(1, RequestsPerMinute))),
+                PlainBool.From(SafeRequests));
+            return;
+        }
 
-        // The row stores the shared number; the site decides how fast it may actually be polled
-        // (same clamp as StartAll, so saving a setting cannot bypass a platform's floor).
-        pollService.PollIntervalSeconds = ActiveDescriptor is { } activeDescriptor
-            ? activeDescriptor.ClampPollInterval(MostaqlK.Types.Brands.PollIntervalSeconds.From(PlainInt.From(PollIntervalSeconds)))
-            : MostaqlK.Types.Brands.PollIntervalSeconds.From(PlainInt.From(Math.Max(1, PollIntervalSeconds)));
-        pollService.QueryParams = QueryString.From(PlainString.From(QueryParams));
-
-        // The limiter derives capacity, refill and spacing from these two values itself, so the
-        // numbers can no longer drift apart from the configured budget.
-        rateLimiter.Reconfigure(
-            RateLimitRpm.From(PlainInt.From(Math.Max(1, RequestsPerMinute))),
-            PlainBool.From(SafeRequests));
+        // Global rows (cadence + spacing policy) reach EVERY pipeline — each clamps the shared
+        // number against its own site floor, so saving cannot bypass a platform's minimum.
+        // Per-source rows (rpm budget, query params) stay on the pipeline they belong to.
+        var interval = MostaqlK.Types.Brands.PollIntervalSeconds.From(PlainInt.From(Math.Max(1, PollIntervalSeconds)));
+        var safe = PlainBool.From(SafeRequests);
+        foreach (var pipeline in pipelines)
+        {
+            pipeline.Poll.PollIntervalSeconds = pipeline.Descriptor.ClampPollInterval(interval);
+            var rpm = pipeline.Descriptor.ClampRequestsPerMinute(RateLimitRpm.From(PlainInt.From(
+                pipeline.Source == _source
+                    ? Math.Max(1, RequestsPerMinute)
+                    : _settings.Get(
+                        pipeline.Source,
+                        SettingsKeys.MaxRequestsPerMinute,
+                        pipeline.Descriptor.DefaultRequestsPerMinute.Primitive.Value))));
+            pipeline.Limiter.Reconfigure(rpm, safe);
+            if (pipeline.Source == _source)
+            {
+                pipeline.Poll.QueryParams = QueryString.From(PlainString.From(QueryParams));
+            }
+        }
     }
 
     private void ApplyGroupingSettings()
@@ -1428,12 +1450,30 @@ public sealed partial class SettingsViewModel : ObservableObject
         {
             _grouper.AfterCountThreshold = PositiveInt.From(PlainInt.From(Math.Max(1, GroupingThreshold)));
         }
+
+        if (!NotificationGroupingEnabled)
+        {
+            // Disabled grouping must not strand already-buffered items in memory.
+            _grouper.FlushNow();
+        }
     }
 
     private void ApplyWorkerSettings()
     {
-        (CurrentActivePipeline?.Pool ?? _workerPool)
-            .Reconfigure(PositiveInt.From(PlainInt.From(Math.Max(1, MaxConcurrentDetailFetches))));
+        var workerCount = PositiveInt.From(PlainInt.From(Math.Max(1, MaxConcurrentDetailFetches)));
+        var orchestrator = _services.GetService<SourcePipelineOrchestrator>();
+        if (orchestrator?.All is { Count: > 0 } pipelines)
+        {
+            // Global concurrency budget: every pipeline's pool reconfigures together.
+            foreach (var pipeline in pipelines)
+            {
+                pipeline.Pool.Reconfigure(workerCount);
+            }
+
+            return;
+        }
+
+        (CurrentActivePipeline?.Pool ?? _workerPool).Reconfigure(workerCount);
     }
 
     private void ApplyAssetSettings()

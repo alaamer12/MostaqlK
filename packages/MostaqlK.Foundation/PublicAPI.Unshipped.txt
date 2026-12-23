@@ -42,6 +42,22 @@ MostaqlK.Core.Authority.NotificationPolicyChanged.NotificationPolicyChanged() ->
 MostaqlK.Core.Authority.NotificationPolicyChanged.NotificationPolicyChanged(MostaqlK.Types.Brands.SourceId? Source, MostaqlK.Types.Primitives.PlainBool IsMuted) -> void
 MostaqlK.Core.Authority.NotificationPolicyChanged.Source.get -> MostaqlK.Types.Brands.SourceId?
 MostaqlK.Core.Authority.NotificationPolicyChanged.Source.init -> void
+MostaqlK.Core.Authority.PollingStateChanged
+MostaqlK.Core.Authority.PollingStateChanged.Deconstruct(out MostaqlK.Types.Primitives.PlainBool IsActive) -> void
+MostaqlK.Core.Authority.PollingStateChanged.Equals(MostaqlK.Core.Authority.PollingStateChanged other) -> bool
+MostaqlK.Core.Authority.PollingStateChanged.IsActive.get -> MostaqlK.Types.Primitives.PlainBool
+MostaqlK.Core.Authority.PollingStateChanged.IsActive.init -> void
+MostaqlK.Core.Authority.PollingStateChanged.PollingStateChanged() -> void
+MostaqlK.Core.Authority.PollingStateChanged.PollingStateChanged(MostaqlK.Types.Primitives.PlainBool IsActive) -> void
+MostaqlK.Core.Authority.ProfileSnapshotRecorded
+MostaqlK.Core.Authority.ProfileSnapshotRecorded.Deconstruct(out MostaqlK.Types.Brands.SourceId Source, out MostaqlK.Types.Primitives.PlainBool Succeeded) -> void
+MostaqlK.Core.Authority.ProfileSnapshotRecorded.Equals(MostaqlK.Core.Authority.ProfileSnapshotRecorded other) -> bool
+MostaqlK.Core.Authority.ProfileSnapshotRecorded.ProfileSnapshotRecorded() -> void
+MostaqlK.Core.Authority.ProfileSnapshotRecorded.ProfileSnapshotRecorded(MostaqlK.Types.Brands.SourceId Source, MostaqlK.Types.Primitives.PlainBool Succeeded) -> void
+MostaqlK.Core.Authority.ProfileSnapshotRecorded.Source.get -> MostaqlK.Types.Brands.SourceId
+MostaqlK.Core.Authority.ProfileSnapshotRecorded.Source.init -> void
+MostaqlK.Core.Authority.ProfileSnapshotRecorded.Succeeded.get -> MostaqlK.Types.Primitives.PlainBool
+MostaqlK.Core.Authority.ProfileSnapshotRecorded.Succeeded.init -> void
 MostaqlK.Core.Authority.SessionCookiesInvalidated
 MostaqlK.Core.Authority.SessionCookiesInvalidated.Deconstruct(out MostaqlK.Types.Brands.SourceId Source) -> void
 MostaqlK.Core.Authority.SessionCookiesInvalidated.Equals(MostaqlK.Core.Authority.SessionCookiesInvalidated other) -> bool
@@ -374,6 +390,8 @@ MostaqlK.Infrastructure.Http.HttpErrors
 override MostaqlK.Core.Authority.AuthorityEnvelope<TSignal>.GetHashCode() -> int
 override MostaqlK.Core.Authority.FeatureFlagOverridden.GetHashCode() -> int
 override MostaqlK.Core.Authority.NotificationPolicyChanged.GetHashCode() -> int
+override MostaqlK.Core.Authority.PollingStateChanged.GetHashCode() -> int
+override MostaqlK.Core.Authority.ProfileSnapshotRecorded.GetHashCode() -> int
 override MostaqlK.Core.Authority.SessionCookiesInvalidated.GetHashCode() -> int
 override MostaqlK.Core.Authority.SourceEnablementChanged.GetHashCode() -> int
 override MostaqlK.Core.Diagnostics.CrashCluster.GetHashCode() -> int
@@ -399,6 +417,10 @@ static MostaqlK.Core.Authority.FeatureFlagOverridden.operator !=(MostaqlK.Core.A
 static MostaqlK.Core.Authority.FeatureFlagOverridden.operator ==(MostaqlK.Core.Authority.FeatureFlagOverridden left, MostaqlK.Core.Authority.FeatureFlagOverridden right) -> bool
 static MostaqlK.Core.Authority.NotificationPolicyChanged.operator !=(MostaqlK.Core.Authority.NotificationPolicyChanged left, MostaqlK.Core.Authority.NotificationPolicyChanged right) -> bool
 static MostaqlK.Core.Authority.NotificationPolicyChanged.operator ==(MostaqlK.Core.Authority.NotificationPolicyChanged left, MostaqlK.Core.Authority.NotificationPolicyChanged right) -> bool
+static MostaqlK.Core.Authority.PollingStateChanged.operator !=(MostaqlK.Core.Authority.PollingStateChanged left, MostaqlK.Core.Authority.PollingStateChanged right) -> bool
+static MostaqlK.Core.Authority.PollingStateChanged.operator ==(MostaqlK.Core.Authority.PollingStateChanged left, MostaqlK.Core.Authority.PollingStateChanged right) -> bool
+static MostaqlK.Core.Authority.ProfileSnapshotRecorded.operator !=(MostaqlK.Core.Authority.ProfileSnapshotRecorded left, MostaqlK.Core.Authority.ProfileSnapshotRecorded right) -> bool
+static MostaqlK.Core.Authority.ProfileSnapshotRecorded.operator ==(MostaqlK.Core.Authority.ProfileSnapshotRecorded left, MostaqlK.Core.Authority.ProfileSnapshotRecorded right) -> bool
 static MostaqlK.Core.Authority.SessionCookiesInvalidated.operator !=(MostaqlK.Core.Authority.SessionCookiesInvalidated left, MostaqlK.Core.Authority.SessionCookiesInvalidated right) -> bool
 static MostaqlK.Core.Authority.SessionCookiesInvalidated.operator ==(MostaqlK.Core.Authority.SessionCookiesInvalidated left, MostaqlK.Core.Authority.SessionCookiesInvalidated right) -> bool
 static MostaqlK.Core.Authority.SourceEnablementChanged.operator !=(MostaqlK.Core.Authority.SourceEnablementChanged left, MostaqlK.Core.Authority.SourceEnablementChanged right) -> bool
@@ -631,6 +653,7 @@ static readonly MostaqlK.Core.Sources.SettingsKeys.MobileBackgroundUserStopped -
 static readonly MostaqlK.Core.Sources.SettingsKeys.NotificationGroupingEnabled -> MostaqlK.Types.Brands.SettingKey
 static readonly MostaqlK.Core.Sources.SettingsKeys.PollIntervalSeconds -> MostaqlK.Types.Brands.SettingKey
 static readonly MostaqlK.Core.Sources.SettingsKeys.QueryParams -> MostaqlK.Types.Brands.SettingKey
+static readonly MostaqlK.Core.Sources.SettingsKeys.RecentSearchQueries -> MostaqlK.Types.Brands.SettingKey
 static readonly MostaqlK.Core.Sources.SettingsKeys.RememberLastSource -> MostaqlK.Types.Brands.SettingKey
 static readonly MostaqlK.Core.Sources.SettingsKeys.SafeRequests -> MostaqlK.Types.Brands.SettingKey
 static readonly MostaqlK.Core.Sources.SettingsKeys.StartupEnabled -> MostaqlK.Types.Brands.SettingKey
@@ -643,6 +666,10 @@ static readonly MostaqlK.Infrastructure.Http.HttpErrors.WafChallengeCode -> Most
 ~override MostaqlK.Core.Authority.FeatureFlagOverridden.ToString() -> string
 ~override MostaqlK.Core.Authority.NotificationPolicyChanged.Equals(object obj) -> bool
 ~override MostaqlK.Core.Authority.NotificationPolicyChanged.ToString() -> string
+~override MostaqlK.Core.Authority.PollingStateChanged.Equals(object obj) -> bool
+~override MostaqlK.Core.Authority.PollingStateChanged.ToString() -> string
+~override MostaqlK.Core.Authority.ProfileSnapshotRecorded.Equals(object obj) -> bool
+~override MostaqlK.Core.Authority.ProfileSnapshotRecorded.ToString() -> string
 ~override MostaqlK.Core.Authority.SessionCookiesInvalidated.Equals(object obj) -> bool
 ~override MostaqlK.Core.Authority.SessionCookiesInvalidated.ToString() -> string
 ~override MostaqlK.Core.Authority.SourceEnablementChanged.Equals(object obj) -> bool
@@ -657,3 +684,5 @@ static readonly MostaqlK.Infrastructure.Http.HttpErrors.WafChallengeCode -> Most
 ~override MostaqlK.Core.Languages.LexicalNumericRule.ToString() -> string
 ~override MostaqlK.Core.Primitives.DecimalRange.Equals(object obj) -> bool
 ~override MostaqlK.Core.Primitives.DecimalRange.ToString() -> string
+MostaqlK.Core.Collections.KeyedCollectionSync
+static MostaqlK.Core.Collections.KeyedCollectionSync.Sync<T>(System.Collections.ObjectModel.ObservableCollection<T>! target, System.Collections.Generic.IReadOnlyList<T>! desiredOrder) -> void

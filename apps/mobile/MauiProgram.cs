@@ -10,6 +10,7 @@ using MostaqlK.Core.Platform;
 using MostaqlK.Core.Primitives;
 using MostaqlK.Core.Sources;
 using MostaqlK.Features.Info.Views;
+using MostaqlK.Features.Settings;
 using MostaqlK.Features.Notifications.ViewModels;
 using MostaqlK.Features.Notifications.Views;
 using MostaqlK.Features.Onboarding.ViewModels;
@@ -143,6 +144,7 @@ public static class MauiProgram
 
         // Infrastructure
         builder.Services.AddSingleton<Microsoft.Maui.Storage.IPreferences>(FilePreferences.Default);
+        builder.Services.AddSingleton<Microsoft.Maui.Networking.IConnectivity>(_ => Microsoft.Maui.Networking.Connectivity.Current);
         builder.Services.AddSingleton<IHttpClientPolicyFactory, HttpClientPolicyFactory>();
         builder.Services.AddSingleton<HttpClient>(sp =>
             sp.GetRequiredService<IHttpClientPolicyFactory>()
@@ -191,19 +193,33 @@ public static class MauiProgram
         builder.Services.AddSingleton<IProfileSnapshotRepository, ProfileSnapshotRepository>();
         builder.Services.AddSingleton<IPerformerRepository, PerformerRepository>();
         builder.Services.AddSingleton<IUserProfileRepository, UserProfileRepository>();
+        builder.Services.AddSingleton<ISavedProjectRepository, SavedProjectRepository>();
+        builder.Services.AddSingleton(sp => new SavedProjectsStore(
+            sp.GetRequiredService<ISavedProjectRepository>(),
+            ct => LegacySavedBookmarksImporter.ImportAsync(
+                sp.GetRequiredService<ISavedProjectRepository>(), ct)));
         builder.Services.AddSingleton<IProjectBidderRepository, ProjectBidderRepository>();
-        // Visual-parity fixture seeder (--seed-design-data): same shared unit the desktop host
-        // registers; every dependency below is already in this container.
+        // Visual-parity fixture seeder (--seed-design-data): Debug builds only — Release APKs
+        // carry zero test/parity seeding surface (App.Android.cs guards every use under DEBUG).
+#if DEBUG
         builder.Services.AddSingleton<DesignDataSeeder>();
+#endif
 #if ANDROID
         builder.Services.AddSingleton<INotificationSender, MostaqlK.Platforms.Android.AndroidNotificationSender>();
+        builder.Services.AddSingleton<MostaqlK.Services.Background.INotificationPermissionService, MostaqlK.Platforms.Android.AndroidNotificationPermissionService>();
         builder.Services.AddSingleton<MostaqlK.Services.Background.IMobileBackgroundPollController, MostaqlK.Platforms.Android.Background.AndroidBackgroundPollController>();
 #elif IOS
         builder.Services.AddSingleton<INotificationSender, MostaqlK.Platforms.iOS.IosNotificationSender>();
+        builder.Services.AddSingleton<MostaqlK.Services.Background.INotificationPermissionService, MostaqlK.Platforms.iOS.IosNotificationPermissionService>();
         builder.Services.AddSingleton<MostaqlK.Services.Background.IMobileBackgroundPollController, MostaqlK.Platforms.iOS.Background.IosBackgroundPollController>();
 #else
         builder.Services.AddSingleton<INotificationSender, MobileNotificationSender>();
 #endif
+        // «No visible window» probe for BoundedBackgroundCycle's headless-wake detection —
+        // MauiProgram is the composition root allowed to touch MAUI APIs; headless hosts
+        // (Engine.Tests) leave the probe null and get CurrentPlatform.IsHeadless instead.
+        MostaqlK.Services.Background.BoundedBackgroundCycle.NoVisibleWindowProbe = static () =>
+            PlainBool.From(Application.Current?.Windows.Count is null or 0);
         builder.Services.AddSingleton<FtsQueryService>();
 
         builder.Services.AddSingleton<SourceFeedStore>(sp => new SourceFeedStore(
@@ -238,7 +254,10 @@ public static class MauiProgram
                 }
             },
             diag: static (checkpoint, variant, data) =>
-                FeedTrace.Diag(checkpoint, variant, data)));
+                FeedTrace.Diag(checkpoint, variant, data),
+            // Read-state choke point (reactive plan R4.2): every optimistic read/unread flip
+            // syncs the notification inbox + badge through the dispatcher.
+            notifications: sp.GetService<INotificationDispatcher>()));
 
         DeferredPreferences.FaultSink = static (label, ex) =>
         {
@@ -299,9 +318,34 @@ public static class MauiProgram
                 }
             },
             () => AppPaths.PurgeOldLogs(AppPaths.DefaultLogRetentionDays),
-            sp.GetService<IFeatureFlagEvaluator>()));
+            sp.GetService<IFeatureFlagEvaluator>(),
+            sp.GetService<IAuthorityBus>()));
 
         builder.Services.AddSingleton<SourcePipelineOrchestrator>();
+        // App-lifetime pipeline→store bridge (reactive-UI plan R0.3): alive from frame 0,
+        // independent of whether any feed tab is ever opened.
+        builder.Services.AddSingleton<PipelineStoreBridge>(sp => new PipelineStoreBridge(
+            sp.GetRequiredService<SourcePipelineOrchestrator>(),
+            sp.GetRequiredService<SourceFeedStore>(),
+            sp.GetRequiredService<SourceRegistry>(),
+            marshal: static action =>
+            {
+                try
+                {
+                    var dispatcher = Application.Current?.Dispatcher;
+                    if (dispatcher is null || !dispatcher.IsDispatchRequired)
+                    {
+                        action();
+                        return;
+                    }
+
+                    dispatcher.Dispatch(action);
+                }
+                catch (Exception ex)
+                {
+                    InteractionLogger.Fault(PlainString.From("PipelineStoreBridge.Marshal.DispatchFailed"), ex);
+                }
+            }));
         builder.Services.AddSingleton<ActivePipeline>();
         builder.Services.AddTransient(sp => sp.GetRequiredService<ActivePipeline>().Queue);
         builder.Services.AddTransient(sp => sp.GetRequiredService<ActivePipeline>().Tracker);
@@ -341,8 +385,28 @@ public static class MauiProgram
         builder.Services.AddSingleton<IStartupService, MobileNullStartupService>();
         builder.Services.AddSingleton<ICloseBehaviorService, NullCloseBehaviorService>();
 
-        // Global status
-        builder.Services.AddSingleton<GlobalAppStatusService>();
+        // Global status — property changes arrive on pipeline background threads, so the
+        // service marshals through the Application dispatcher (same pattern as SourceFeedStore).
+        builder.Services.AddSingleton(sp => new GlobalAppStatusService(
+            sp.GetRequiredService<SourceRegistry>(),
+            marshal: static action =>
+            {
+                try
+                {
+                    var dispatcher = Application.Current?.Dispatcher;
+                    if (dispatcher is null || !dispatcher.IsDispatchRequired)
+                    {
+                        action();
+                        return;
+                    }
+
+                    dispatcher.Dispatch(action);
+                }
+                catch (Exception ex)
+                {
+                    InteractionLogger.Fault(PlainString.From("GlobalAppStatusService.Marshal.DispatchFailed"), ex);
+                }
+            }));
         builder.Services.AddSingleton<AppLifecycleService>();
 
         // Features: Onboarding
@@ -360,6 +424,7 @@ public static class MauiProgram
         builder.Services.AddSingleton<IToastService, MobileToastService>();
         builder.Services.AddSingleton<IMobileSheetService, MobileSheetService>();
         builder.Services.AddSingleton<MobileChromeViewModel>();
+        builder.Services.AddSingleton<MobilePollingController>();
         builder.Services.AddTransient<HomePage>();
         builder.Services.AddTransient<MorePage>();
         builder.Services.AddTransient<SearchPage>();
@@ -383,7 +448,34 @@ public static class MauiProgram
 
         var app = builder.Build();
 
+        // One-time settings-scope harvest MUST run before the orchestrator (and the singleton
+        // grouper/limiter/pool it constructs) reads preferences — otherwise those singletons
+        // consume pre-harvest values on exactly the launch the migration exists for.
+        var harvestSettings = app.Services.GetRequiredService<ISettingsRepository>();
+        if (SettingsScopeHarvest.ShouldRun(harvestSettings).Value)
+        {
+            var harvestActive = SourceId.TryFrom(
+                PlainString.From(harvestSettings.GetGlobal(SettingsKeys.ActiveSource, (string?)null)),
+                out var resolvedHarvestSource)
+                ? resolvedHarvestSource
+                : SourceId.LegacyDefaultSource;
+            var moved = SettingsScopeHarvest.Run(
+                harvestSettings,
+                harvestActive,
+                app.Services.GetRequiredService<SourceRegistry>().All.Select(static descriptor => descriptor.Id).ToList());
+            if (moved.Count > 0)
+            {
+                InteractionLogger.Mark(
+                    PlainString.From("MobileApp.Startup.SettingsScopeHarvest"),
+                    PlainString.From("A"),
+                    new { moved = string.Join(",", moved.Select(static key => key.ToString())) });
+            }
+        }
+
         _ = app.Services.GetRequiredService<SourcePipelineOrchestrator>();
+        // Eagerly construct the bridge so its pipeline subscriptions exist before the first
+        // poll cycle can fire (registration order alone would defer it to first resolution).
+        _ = app.Services.GetRequiredService<PipelineStoreBridge>();
         app.Services.GetRequiredService<SourceReadiness>().Initialize(() =>
             app.Services.GetRequiredService<ICookieStoreProvider>().InitializeAllAsync());
 

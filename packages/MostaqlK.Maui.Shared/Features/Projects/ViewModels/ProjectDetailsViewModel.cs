@@ -120,10 +120,13 @@ public sealed partial class AttachmentItemViewModel : ObservableObject
             Status = resolution.Status;
             StatusMessage = resolution.Message?.Primitive.Value ?? resolution.LocalPath?.Primitive.Value ?? resolution.Url?.ToString();
 
-            // Actually act on the resolution: open the URL or the downloaded file.
+            // Actually act on the resolution: open the URL or the downloaded file. Launcher is a
+            // UI-bound API — marshal every open onto the main thread (the awaits above resumed on
+            // a pool thread under ConfigureAwait(false)).
             if (resolution.Status == AttachmentStatus.ReadyUrl && resolution.Url is { } readyUrl)
             {
-                await Microsoft.Maui.ApplicationModel.Launcher.Default.OpenAsync(readyUrl.ToString()).ConfigureAwait(false);
+                await MainThread.InvokeOnMainThreadAsync(() =>
+                    Microsoft.Maui.ApplicationModel.Launcher.Default.OpenAsync(readyUrl.ToString())).ConfigureAwait(false);
             }
             else if (resolution.Status == AttachmentStatus.Downloaded && resolution.LocalPath is { } localPath)
             {
@@ -131,15 +134,17 @@ public sealed partial class AttachmentItemViewModel : ObservableObject
                 _localPath = localPath;
 
                 // On Windows, we can open the file directly.
-                await Microsoft.Maui.ApplicationModel.Launcher.Default.OpenAsync(new Microsoft.Maui.ApplicationModel.OpenFileRequest
-                {
-                    File = new Microsoft.Maui.Storage.ReadOnlyFile(localPath.Primitive.Value)
-                }).ConfigureAwait(false);
+                await MainThread.InvokeOnMainThreadAsync(() =>
+                    Microsoft.Maui.ApplicationModel.Launcher.Default.OpenAsync(new Microsoft.Maui.ApplicationModel.OpenFileRequest
+                    {
+                        File = new Microsoft.Maui.Storage.ReadOnlyFile(localPath.Primitive.Value)
+                    })).ConfigureAwait(false);
             }
             else if (resolution.Status == AttachmentStatus.ManualDownloadRequired && Asset.RawUrl is { } rawUrl)
             {
                 // If manual download is required, we still want to help the user by opening the link.
-                await Microsoft.Maui.ApplicationModel.Launcher.Default.OpenAsync(rawUrl.Value).ConfigureAwait(false);
+                await MainThread.InvokeOnMainThreadAsync(() =>
+                    Microsoft.Maui.ApplicationModel.Launcher.Default.OpenAsync(rawUrl.Value)).ConfigureAwait(false);
             }
         }
         catch (Exception ex)
@@ -155,6 +160,81 @@ public sealed partial class AttachmentItemViewModel : ObservableObject
 }
 
 /// <summary>
+/// XAML-bindable row for one stored offer row (<see cref="ProjectBidder"/>), hydrated with the
+/// rival's <see cref="Performer"/> file when the row's key resolved to a real person id. Unresolved
+/// rows (<c>offer:</c>-prefixed keys) render bare by design — they count toward depth but carry no
+/// lookup-able identity (R4.13).
+/// </summary>
+public sealed class BidderItemViewModel
+{
+    public BidderItemViewModel(ProjectBidder bidder, Performer? performer = null)
+    {
+        Bidder = bidder;
+        Performer = performer;
+    }
+
+    public ProjectBidder Bidder { get; }
+
+    /// <summary>The rival's stored performer file, or null when unresolved/never crawled.</summary>
+    public Performer? Performer { get; }
+
+    public string DisplayName => Bidder.DisplayName?.Value ?? "مجهول";
+
+    /// <summary>False ⇒ the row is keyed by an offer id, not a person id — show the "بلا معرّف" badge.</summary>
+    public bool HasResolvedIdentity => Bidder.IsResolvedIdentity.Value;
+
+    public bool HasBidAmount => Bidder.BidAmount is not null;
+
+    public string BidAmountText => Bidder.BidAmount is { } amount
+        ? amount.Value.ToString("N0", System.Globalization.CultureInfo.InvariantCulture)
+        : string.Empty;
+
+    public bool HasDeliveredDays => Bidder.DeliveredDays is not null;
+
+    public string DeliveredDaysText => Bidder.DeliveredDays is { } days
+        ? ArabicRelativeTime.Days(days).Value
+        : string.Empty;
+
+    public string StateText => Bidder.State?.Value ?? string.Empty;
+
+    public bool HasState => !string.IsNullOrEmpty(StateText);
+
+    public string BidText => Bidder.BidText?.Value ?? string.Empty;
+
+    public bool HasBidText => !string.IsNullOrEmpty(BidText);
+
+    // ---- hydrated performer stats (all absent ⇒ section hidden, never placeholders) ----
+
+    public bool HasPerformer => Performer is not null;
+
+    public string RatingText => Performer?.Rating is { } rating
+        ? rating.Primitive.Value.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture)
+        : string.Empty;
+
+    public bool HasRating => !string.IsNullOrEmpty(RatingText);
+
+    public string CompletedProjectsText => Performer?.CompletedProjectsCount is { } count
+        ? count.Value.ToString(System.Globalization.CultureInfo.InvariantCulture)
+        : string.Empty;
+
+    public bool HasCompletedProjects => !string.IsNullOrEmpty(CompletedProjectsText);
+
+    public string CompletionRateText => Performer?.CompletionRate is { } rate
+        ? $"{rate.Value.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture)}%"
+        : string.Empty;
+
+    public bool HasCompletionRate => !string.IsNullOrEmpty(CompletionRateText);
+
+    public string LivePresenceText => Performer?.LivePresence is { } presence ? presence.Value : string.Empty;
+
+    public bool HasLivePresence => !string.IsNullOrEmpty(LivePresenceText);
+
+    public string? ProfileUrl => Performer?.ProfileUrl?.ToString();
+
+    public bool HasProfileUrl => !string.IsNullOrWhiteSpace(ProfileUrl);
+}
+
+/// <summary>
 /// View-model for the project details page (project-details.html): loads a
 /// <see cref="ProjectDetails"/> by id and exposes skills/budget/owner-stats/attachments, each
 /// attachment wrapped in an <see cref="AttachmentItemViewModel"/> wired to
@@ -165,9 +245,10 @@ public sealed partial class ProjectDetailsViewModel : ObservableObject
     private readonly IProjectRepository _projectRepository;
     private readonly AssetDownloadService _assetDownloadService;
     private readonly GlobalAppStatusService _globalStatus;
-    private readonly ActivePipeline _activePipeline;
     private readonly SourceFeedStore _store;
     private readonly IProjectBidderRepository _bidderRepository;
+    private readonly SourcePipelineOrchestrator _orchestrator;
+    private readonly IPerformerRepository _performerRepository;
 
     /// <summary>The id of the last load request — the Broken state's retry re-issues exactly this.</summary>
     private SourceProjectId _lastRequested;
@@ -204,6 +285,14 @@ public sealed partial class ProjectDetailsViewModel : ObservableObject
     [NotifyPropertyChangedFor(nameof(OwnerInitials))]
     [NotifyPropertyChangedFor(nameof(OwnerSubLine))]
     [NotifyPropertyChangedFor(nameof(HasOwnerSub))]
+    [NotifyPropertyChangedFor(nameof(ClientMeta))]
+    [NotifyPropertyChangedFor(nameof(HasClientMeta))]
+    [NotifyPropertyChangedFor(nameof(OwnerProfileUrl))]
+    [NotifyPropertyChangedFor(nameof(HasOwnerProfileUrl))]
+    [NotifyPropertyChangedFor(nameof(OwnerAvatarUrl))]
+    [NotifyPropertyChangedFor(nameof(OwnerRatingText))]
+    [NotifyPropertyChangedFor(nameof(HasOwnerRating))]
+    [NotifyPropertyChangedFor(nameof(HasOwnerCompletedProjects))]
     [NotifyPropertyChangedFor(nameof(HasDescription))]
     [NotifyPropertyChangedFor(nameof(ShowDescriptionToggle))]
     public partial ProjectDetails? Details { get; set; }
@@ -368,6 +457,9 @@ public sealed partial class ProjectDetailsViewModel : ObservableObject
         || Details?.Owner?.RegisteredAt is not null
         || OwnerStats.Count > 0;
 
+    /// <summary>Whether the collapsible "other projects by this client" section has rows.</summary>
+    public bool HasOwnerRecentProjects => OwnerRecentProjects.Count > 0;
+
     /// <summary>First letters of the owner's name for the brand-avatar (two-word names give two letters).</summary>
     public string OwnerInitials => Details?.Owner?.Name is { } name && !name.IsNullOrWhiteSpace
         ? ArabicNameFormatter.GetInitials(name).Value
@@ -378,6 +470,42 @@ public sealed partial class ProjectDetailsViewModel : ObservableObject
 
     /// <summary>Whether the owner sub-line has data to show.</summary>
     public bool HasOwnerSub => Details?.Owner?.RegisteredAt is not null;
+
+    /// <summary>Owner meta line scraped from the detail page (profession on mostaql, country on nafezly).</summary>
+    public string ClientMeta => Details?.ClientMeta is { } meta ? meta.Primitive.Value : string.Empty;
+
+    /// <summary>Whether the owner card has a meta line to show.</summary>
+    public bool HasClientMeta => !string.IsNullOrWhiteSpace(ClientMeta);
+
+    /// <summary>The owner's profile page URL on the source site, when scraped.</summary>
+    public string? OwnerProfileUrl => Details?.Owner?.ProfileUrl?.ToString();
+
+    /// <summary>Whether the owner card offers a "view client profile" affordance.</summary>
+    public bool HasOwnerProfileUrl => !string.IsNullOrWhiteSpace(OwnerProfileUrl);
+
+    /// <summary>True while the feed store still flags the loaded project unread — the page marks read once on open.</summary>
+    public bool IsLoadedUnread => Details is { } d
+        && _store.Peek(d.Source)?.Items.Any(i => i.ProjectId == d.ProjectId && i.Summary?.IsUnread.Value == true) == true;
+
+    /// <summary>The owner's avatar image URL on the source site, when scraped.</summary>
+    public string? OwnerAvatarUrl => Details?.Owner?.AvatarUrl?.ToString();
+
+    /// <summary>Formatted owner rating (e.g. "4.8"), or empty when the site did not rate the owner.</summary>
+    public string OwnerRatingText => Details?.Owner?.Rating is { } rating
+        ? rating.Primitive.Value.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture)
+        : string.Empty;
+
+    /// <summary>Whether the owner carries a rating to display.</summary>
+    public bool HasOwnerRating => !string.IsNullOrEmpty(OwnerRatingText);
+
+    /// <summary>Whether the owner carries a completed-projects count to display.</summary>
+    public bool HasOwnerCompletedProjects => Details?.Owner?.CompletedProjectsCount is not null;
+
+    /// <summary>
+    /// Other projects by the same owner (collapsible "مشاريع أخرى لهذا العميل" section), loaded via
+    /// <see cref="IProjectRepository.GetByOwnerAsync"/> and excluding the project on screen.
+    /// </summary>
+    public ObservableCollection<ProjectSummary> OwnerRecentProjects { get; } = [];
 
     /// <summary>Whether the project carries any description text (drives the الوصف section).</summary>
     public bool HasDescription => Details?.Description is { } desc && !desc.IsNullOrWhiteSpace;
@@ -476,8 +604,10 @@ public sealed partial class ProjectDetailsViewModel : ObservableObject
 
     /// <summary>
     /// §9 retry affordance: shown only on a project whose enrichment failed (reachable-but-gated page).
-    /// Retrying re-enqueues it through the ACTIVE pipeline's queue (<see cref="ActivePipeline"/>), the
-    /// one seam the parent shipped for acting on whichever source is currently shown.
+    /// Retrying resets the row to Pending and re-enqueues it through the queue of the project's OWN
+    /// source (<see cref="SourcePipelineOrchestrator.For"/> — never the active pipeline, which may be
+    /// morphed to a different source when details opened cross-source). Returns whether the retry was
+    /// actually enqueued so callers can keep their success toast honest.
     /// </summary>
     public bool ShowRetryAffordance => Details?.EnrichmentStatus == EnrichmentStatus.Failed;
 
@@ -491,40 +621,56 @@ public sealed partial class ProjectDetailsViewModel : ObservableObject
         Details is null ? null : SourceRegistryProvider.DescriptorFor(Details.Source);
 
     [RelayCommand]
-    public async Task RetryEnrichmentAsync()
+    public async Task<PlainBool> RetryEnrichmentAsync()
     {
         if (Details is not { } details || details.EnrichmentStatus != EnrichmentStatus.Failed)
         {
-            return;
+            return PlainBool.False;
         }
 
-        // Re-enqueue the composite identity on the ACTIVE pipeline's queue; the worker picks it up
-        // on its next pass. Optimistically drop back to Pending so the badge/affordance reflect the
-        // re-queued state immediately (the store-and-forget row keeps its last known facts meanwhile).
-        await _activePipeline.Queue.EnqueueAsync(new SourceProjectId(details.Source, details.ProjectId)).ConfigureAwait(false);
-        details.EnrichmentStatus = EnrichmentStatus.Pending;
-        Details = null;
-        Details = details;
+        var identity = new SourceProjectId(details.Source, details.ProjectId);
+        var reset = await _projectRepository.ResetEnrichmentToPendingAsync(identity).ConfigureAwait(false);
+        if (!reset.IsOk.Value || !reset.Value.Value)
+        {
+            return PlainBool.False;
+        }
+
+        // Enqueue on the queue belonging to the project's OWN source — the active pipeline may be
+        // morphed to a different source when this page opened cross-source.
+        await _orchestrator.For(details.Source).Queue.EnqueueAsync(identity).ConfigureAwait(false);
+
+        // Optimistically drop back to Pending so the badge/affordance reflect the re-queued state
+        // immediately; marshal the property flip back to the UI thread (the awaits above resumed
+        // on a pool thread under ConfigureAwait(false)).
+        await MainThread.InvokeOnMainThreadAsync(() =>
+        {
+            details.EnrichmentStatus = EnrichmentStatus.Pending;
+            Details = null;
+            Details = details;
+        }).ConfigureAwait(false);
+        return PlainBool.True;
     }
 
     public ProjectDetailsViewModel(
         IProjectRepository projectRepository,
         AssetDownloadService assetDownloadService,
         GlobalAppStatusService globalStatus,
-        ActivePipeline activePipeline,
         SourceFeedStore store,
-        IProjectBidderRepository bidderRepository)
+        IProjectBidderRepository bidderRepository,
+        SourcePipelineOrchestrator orchestrator,
+        IPerformerRepository performerRepository)
     {
         _projectRepository = projectRepository;
         _bidderRepository = bidderRepository;
+        _performerRepository = performerRepository;
+        _orchestrator = orchestrator;
         _assetDownloadService = assetDownloadService;
         _globalStatus = globalStatus;
-        _activePipeline = activePipeline;
         _store = store;
     }
 
     [RelayCommand]
-    public async Task OpenOnSourceAsync()
+    public async Task<PlainBool> OpenOnSourceAsync()
     {
         var url = Details?.Url.ToString();
         if (string.IsNullOrWhiteSpace(url))
@@ -535,17 +681,24 @@ public sealed partial class ProjectDetailsViewModel : ObservableObject
             }
             else
             {
-                return;
+                return PlainBool.False;
             }
+        }
+
+        if (string.IsNullOrWhiteSpace(url))
+        {
+            return PlainBool.False;
         }
 
         try
         {
-            await Launcher.Default.OpenAsync(url).ConfigureAwait(false);
+            await MainThread.InvokeOnMainThreadAsync(() => Launcher.Default.OpenAsync(url)).ConfigureAwait(false);
+            return PlainBool.True;
         }
         catch (Exception ex)
         {
             MostaqlK.Services.Diagnostics.InteractionLogger.Fault(PlainString.From("ProjectDetailsViewModel.OpenOnSourceAsync"), ex);
+            return PlainBool.False;
         }
     }
 
@@ -624,6 +777,7 @@ public sealed partial class ProjectDetailsViewModel : ObservableObject
             // Schema-driven meta rows: read the descriptor's SchemaMap/Capabilities, never the source id.
             RebuildMetaSections();
             await LoadBiddersAsync(projectId).ConfigureAwait(false);
+            await LoadOwnerRecentAsync().ConfigureAwait(false);
 
             // Fresh project ⇒ the description clamp starts collapsed (v3 details mockup: "عرض المزيد").
             ResetDescriptionState();
@@ -636,6 +790,7 @@ public sealed partial class ProjectDetailsViewModel : ObservableObject
                 OnPropertyChanged(nameof(ShowDetails));
                 OnPropertyChanged(nameof(HasSkills));
                 OnPropertyChanged(nameof(HasAttachments));
+                OnPropertyChanged(nameof(HasOwnerRecentProjects));
             }
         }
     }
@@ -652,6 +807,7 @@ public sealed partial class ProjectDetailsViewModel : ObservableObject
         if (SourceDescriptor?.Capabilities.HasBidderRows.Value != true)
         {
             OnPropertyChanged(nameof(HasBidders));
+            OnPropertyChanged(nameof(BidderCountText));
             return;
         }
 
@@ -660,7 +816,20 @@ public sealed partial class ProjectDetailsViewModel : ObservableObject
         {
             foreach (var bidder in rows.Value)
             {
-                Bidders.Add(bidder);
+                // Hydrate resolved rivals with their stored performer file (rating, completed
+                // projects, live presence, profile/avatar URLs) — unresolved offer-keyed rows
+                // carry no person id and stay bare by design (R4.13).
+                Performer? performer = null;
+                if (bidder.IsResolvedIdentity.Value)
+                {
+                    var hydrated = await _performerRepository.GetByKeyAsync(bidder.Source, bidder.PerformerKey).ConfigureAwait(false);
+                    if (hydrated.IsOk.Value)
+                    {
+                        performer = hydrated.Value;
+                    }
+                }
+
+                Bidders.Add(new BidderItemViewModel(bidder, performer));
             }
         }
 
@@ -668,8 +837,41 @@ public sealed partial class ProjectDetailsViewModel : ObservableObject
         OnPropertyChanged(nameof(BidderCountText));
     }
 
+    /// <summary>
+    /// Loads a short list of the same owner's other projects for the collapsible client section.
+    /// Skipped entirely when the owner carries no usable id or the source is absent.
+    /// </summary>
+    private async Task LoadOwnerRecentAsync()
+    {
+        OwnerRecentProjects.Clear();
+        if (Details is not { } details || details.Owner.OwnerId == default)
+        {
+            OnPropertyChanged(nameof(HasOwnerRecentProjects));
+            return;
+        }
+
+        var rows = await _projectRepository.GetByOwnerAsync(
+            details.Source,
+            details.Owner.OwnerId,
+            PositiveInt.From(PlainInt.From(5))).ConfigureAwait(false);
+        if (rows.IsOk.Value)
+        {
+            foreach (var summary in rows.Value)
+            {
+                if (summary.ProjectId == details.ProjectId)
+                {
+                    continue;
+                }
+
+                OwnerRecentProjects.Add(summary);
+            }
+        }
+
+        OnPropertyChanged(nameof(HasOwnerRecentProjects));
+    }
+
     /// <summary>The stored offer rows for the project on screen, in the order the page listed them.</summary>
-    public System.Collections.ObjectModel.ObservableCollection<Models.ProjectBidder> Bidders { get; } = [];
+    public ObservableCollection<BidderItemViewModel> Bidders { get; } = [];
 
     public bool HasBidders => Bidders.Count > 0;
 
@@ -849,6 +1051,35 @@ public sealed partial class ProjectDetailsViewModel : ObservableObject
                     PlainBool.False,
                     PlainBool.False));
             }
+
+            // Project-section schema rows NOT already represented by the fixed facts above
+            // (FieldKey.ProjectType, FieldKey.RenewalPeriod, and any future project field) must
+            // still render — append them as extra strip facts instead of silently discarding the
+            // whole "project" section group.
+            var coveredKeys = new HashSet<string>(StringComparer.Ordinal)
+            {
+                "project_status", "published_date", "budget", "duration", "proposal_count",
+            };
+            var projectRows = MetaSections
+                .FirstOrDefault(g => string.Equals(g.Section, "project", StringComparison.Ordinal))
+                ?.Rows;
+            if (projectRows is not null)
+            {
+                foreach (var row in projectRows)
+                {
+                    if (coveredKeys.Contains(row.Key) || row.Value.Length == 0)
+                    {
+                        continue;
+                    }
+
+                    facts.Add(new DecisionFact(
+                        FieldKey.From(PlainString.From(row.Key)),
+                        NonEmptyString.From(PlainString.From(row.LabelAr)),
+                        NonEmptyString.From(PlainString.From(row.Value)),
+                        PlainBool.From(row.IsMoney),
+                        PlainBool.False));
+                }
+            }
         }
 
         DecisionFacts = facts
@@ -872,6 +1103,8 @@ public sealed partial class ProjectDetailsViewModel : ObservableObject
         Details = null;
         Skills.Clear();
         Attachments.Clear();
+        Bidders.Clear();
+        OwnerRecentProjects.Clear();
         HasError = true;
         ErrorMessage = message.Value;
         IsLoading = false;

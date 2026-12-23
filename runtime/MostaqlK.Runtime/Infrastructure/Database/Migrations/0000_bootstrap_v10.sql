@@ -104,6 +104,9 @@ CREATE INDEX IF NOT EXISTS ix_snapshots_source_ok_time ON profile_snapshots(sour
 CREATE TABLE IF NOT EXISTS user_profile (
     source_id TEXT NOT NULL,
     username TEXT,
+    display_name TEXT,
+    headline TEXT,
+    bio TEXT,
     target_band TEXT,
     availability TEXT,
     usual_speed_days INTEGER,
@@ -119,6 +122,16 @@ CREATE TABLE IF NOT EXISTS user_profile_tags (
     name TEXT NOT NULL,
     PRIMARY KEY (source_id, kind, slug)
 );
+
+-- v13: saved-projects bookmarks live in their own table (never a column on projects — the
+-- projects contract is mirrored through SchemaParityGate/Admin/DuckDB and must stay untouched).
+CREATE TABLE IF NOT EXISTS saved_projects (
+    source_id TEXT NOT NULL,
+    site_project_id INTEGER NOT NULL,
+    saved_at TEXT NOT NULL,
+    PRIMARY KEY (source_id, site_project_id)
+);
+CREATE INDEX IF NOT EXISTS ix_saved_projects_saved_at ON saved_projects(saved_at DESC);
 
 CREATE TABLE IF NOT EXISTS performers (
     source_id TEXT NOT NULL,

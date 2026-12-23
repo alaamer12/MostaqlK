@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Monochrome status-bar icon for MostaqlK notifications (magnifier glyph).
+     Android tints small icons with the notification color; keep it a single flat alpha shape. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M10,2C14.42,2 18,5.58 18,10c0,2.03 -0.62,3.92 -1.69,5.49l4.9,4.9 -1.41,1.41 -4.9,-4.9C12.92,17.38 11.03,18 9,18c-4.42,0 -8,-3.58 -8,-8s3.58,-8 8,-8zM10,4c-3.31,0 -6,2.69 -6,6s2.69,6 6,6 6,-2.69 6,-6 -2.69,-6 -6,-6z" />
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M10,7a3,3 0 1,0 0,6 3,3 0 0,0 0,-6z" />
+</vector>

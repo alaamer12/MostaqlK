@@ -30,6 +30,10 @@ public partial class App
         {
             _ = RequestIosNotificationAuthAsync(iosSender);
         }
+
+        // Route through the controller so FeatureFlags.MobileBackgroundPolling and
+        // MobileBackgroundUserStopped are honored uniformly with every other sync path.
+        _services.GetService<MostaqlK.Services.Background.IMobileBackgroundPollController>()?.EnsureSynced();
     }
 
     private static async Task RequestIosNotificationAuthAsync(IosNotificationSender sender)

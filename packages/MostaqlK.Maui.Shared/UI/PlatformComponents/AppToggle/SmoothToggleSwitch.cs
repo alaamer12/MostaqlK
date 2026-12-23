@@ -117,6 +117,23 @@ public class SmoothToggleSwitch : ContentView
 
     public event EventHandler<bool>? Toggled;
 
+    /// <summary>
+    /// Flips <see cref="IsOn"/> and raises <see cref="Toggled"/> — the exact path the control's
+    /// own tap gesture takes, exposed so a container-level tap target (e.g. a settings row that
+    /// should toggle when tapped anywhere, not only on the switch) cannot flip the visual state
+    /// while silently skipping the event subscribers rely on.
+    /// </summary>
+    public void Toggle()
+    {
+        if (!IsEnabled)
+        {
+            return;
+        }
+
+        IsOn = !IsOn;
+        Toggled?.Invoke(this, IsOn);
+    }
+
     public SmoothToggleSwitch()
     {
         _thumb = new Border
@@ -151,8 +168,7 @@ public class SmoothToggleSwitch : ContentView
             }
 
             IPlatformApplication.Current?.Services?.GetService<IHapticService>()?.Selection();
-            IsOn = !IsOn;
-            Toggled?.Invoke(this, IsOn);
+            Toggle();
         };
         GestureRecognizers.Add(tap);
 

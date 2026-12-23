@@ -3,14 +3,22 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Maui.ApplicationModel;
 using Microsoft.Maui.Controls;
 using Microsoft.Maui.Controls.Shapes;
+using MostaqlK.Core.Navigation;
 using MostaqlK.Core.Platform;
 using MostaqlK.Core.Primitives;
 using MostaqlK.Core.Sources;
+using MostaqlK.Infrastructure.Database;
+using MostaqlK.Infrastructure.Database.Schema;
+using MostaqlK.Services;
+using MostaqlK.Services.Diagnostics;
+using MostaqlK.Services.Pipeline;
+using MostaqlK.Types.Brands;
 using MostaqlK.Types.Primitives;
 using MostaqlK.UI.Chrome;
 using MostaqlK.UI.Controls;
 using MostaqlK.UI.DesignSystem;
 using MostaqlK.UI.PlatformComponents;
+using MostaqlK.UI.Sheets;
 using Shell = Microsoft.Maui.Controls.Shell;
 
 namespace MostaqlK.Features.Info.Views;
@@ -33,6 +41,11 @@ public enum InfoDocumentKind
 public sealed class InfoPage : ContentPage
 {
     private readonly SourceRegistry? _registry;
+    private readonly PlatformEnablement? _enablement;
+    private readonly IProjectRepository? _projects;
+    private readonly GlobalAppStatusService? _globalStatus;
+    private readonly SourcePipelineOrchestrator? _orchestrator;
+    private readonly IMobileSheetService? _sheets;
     private readonly IHapticService? _haptics;
     private readonly VerticalStackLayout _body = new() { Spacing = 14 };
     private readonly MobileBackBar _bar;
@@ -59,6 +72,11 @@ public sealed class InfoPage : ContentPage
     {
         var services = IPlatformApplication.Current?.Services;
         _registry = services?.GetService<SourceRegistry>();
+        _enablement = services?.GetService<PlatformEnablement>();
+        _projects = services?.GetService<IProjectRepository>();
+        _globalStatus = services?.GetService<GlobalAppStatusService>();
+        _orchestrator = services?.GetService<SourcePipelineOrchestrator>();
+        _sheets = services?.GetService<IMobileSheetService>();
         _haptics = services?.GetService<IHapticService>();
 
         Title = string.Empty;
@@ -117,28 +135,33 @@ public sealed class InfoPage : ContentPage
         }
     }
 
-    private (int Count, string ListText) GetRegisteredPlatformsSummary()
+    private IReadOnlyList<ISourceDescriptor> EnabledDescriptors() =>
+        _registry is null
+            ? []
+            : [.. _registry.All.Where(d => _enablement?.IsEnabled(d.Id).Value ?? true)];
+
+    private static string FormatCount(int count, string singular, string dual, string plural) => count switch
     {
-        if (_registry is null || _registry.All.Count == 0)
-        {
-            return (0, "المنصات المتصلة");
-        }
-
-        var names = _registry.All
-            .Select(d => d.DisplayNameAr.Value)
-            .Where(n => !string.IsNullOrWhiteSpace(n))
-            .ToList();
-
-        return (names.Count, names.Count > 0 ? string.Join("، ", names) : "المنصات المتصلة");
-    }
+        0 => "0 " + plural,
+        1 => "1 " + singular,
+        2 => "2 " + dual,
+        _ => $"{count.ToString(CultureInfo.InvariantCulture)} {plural}",
+    };
 
     private void ShowAbout()
     {
         _bar.Title = "حول التطبيق";
         _body.Children.Clear();
 
-        var (platformCount, platformsList) = GetRegisteredPlatformsSummary();
+        var enabled = EnabledDescriptors();
+        var platformCount = enabled.Count;
+        var platformsList = platformCount > 0
+            ? string.Join("، ", enabled.Select(d => d.DisplayNameAr.Value))
+            : "لا توجد منصات مفعّلة";
         var channelTag = ChannelIdentity.IsCanary ? "Canary" : "Stable";
+        var versionLabel = AppVersionDisplay.Format(
+            PlainString.From(AppInfo.Current.VersionString),
+            NonEmptyString.From(PlainString.From("0.0.0"))).Value;
 
         var logo = new MarkBadge
         {
@@ -163,19 +186,19 @@ public sealed class InfoPage : ContentPage
         };
         nameLabel.SetDynamicResource(Label.TextColorProperty, "TextPrimary");
 
-        var versionLabel = new Label
+        var versionText = new Label
         {
-            Text = $"الإصدار {AppInfo.Current.VersionString} · Mobile · {channelTag}",
+            Text = $"{versionLabel} ({AppInfo.Current.BuildString}) · Mobile · {channelTag} · DB sv{CoreSchemaModule.SchemaVersion}",
             FontFamily = "Tajawal",
             FontSize = 12,
         };
-        versionLabel.SetDynamicResource(Label.TextColorProperty, "TextMuted");
+        versionText.SetDynamicResource(Label.TextColorProperty, "TextMuted");
 
         var titleBlock = new VerticalStackLayout
         {
             Spacing = 2,
             VerticalOptions = LayoutOptions.Center,
-            Children = { nameLabel, versionLabel },
+            Children = { nameLabel, versionText },
         };
 
         var heroGrid = new Grid
@@ -193,13 +216,23 @@ public sealed class InfoPage : ContentPage
         var heroCard = BuildCard(new Thickness(18), heroGrid);
         _body.Children.Add(heroCard);
 
+        var syncLabel = new Label { Text = "…", FontFamily = "TajawalBold", FontSize = 12.5, VerticalOptions = LayoutOptions.Center };
+        syncLabel.SetDynamicResource(Label.TextColorProperty, "TextSecondaryStrong");
+        var trackedLabel = new Label { Text = "…", FontFamily = "TajawalBold", FontSize = 12.5, HorizontalTextAlignment = TextAlignment.End, LineBreakMode = LineBreakMode.WordWrap, VerticalOptions = LayoutOptions.Center };
+        trackedLabel.SetDynamicResource(Label.TextColorProperty, "TextSecondaryStrong");
+
         _body.Children.Add(BuildGroupCard(
         [
-            InfoValueRow("المنصات المسجلة", $"{platformCount.ToString(CultureInfo.InvariantCulture)} منصات", "BrandInk"),
+            InfoValueRow("المنصات المسجلة", FormatCount(platformCount, "منصة", "منصتان", "منصات"), "BrandInk"),
             InfoValueRow("المنصات النشطة", platformsList, "TextSecondaryStrong"),
-            InfoValueRow("محرك المزامنة", "استعلام دوري + إثراء متوازٍ", "TextSecondaryStrong"),
+            InfoValueRow("محرك المزامنة", syncLabel),
+            InfoValueRow("المشاريع المتتبعة", trackedLabel),
             InfoValueRow("قناة البناء", channelTag, "TextSecondaryStrong"),
         ]));
+
+        // The two runtime rows above render placeholders first; the real pipeline state + tracked
+        // count land asynchronously (CountTrackedAsync is a DB read, never block the page).
+        _ = RefreshRuntimeRowsAsync(syncLabel, trackedLabel);
 
         _body.Children.Add(BuildGroupCard(
         [
@@ -208,7 +241,280 @@ public sealed class InfoPage : ContentPage
             BuildDocLinkRow(FaGlyph.CircleQuestion, "المساعدة والدعم", "help"),
         ]));
 
-        _body.Children.Add(BuildMetaLabel($"{ChannelIdentity.BaseAppName} — الإصدار {AppInfo.Current.VersionString} · Mobile"));
+        if (enabled.Count > 0)
+        {
+            _body.Children.Add(BuildGroupCard(
+            [
+                .. enabled.Select(d => BuildExternalLinkRow(d)),
+            ]));
+        }
+
+        _body.Children.Add(BuildGroupCard(
+        [
+            BuildActionRow(FaGlyph.Link, "نسخ ملخص التشخيص", "إصدار وقناة ونظام ومخطط — بلا ملفات تعريف أو أسرار", CopyDiagnosticsAsync),
+            BuildActionRow(FaGlyph.ShareNodes, "مشاركة سجل التشخيص", "ملف سجل التفاعل الكامل للمساعدة في بلاغ عطل", ShareDiagnosticsAsync),
+        ]));
+
+        _body.Children.Add(BuildMetaLabel($"{ChannelIdentity.BaseAppName} — الإصدار {AppInfo.Current.VersionString} · Mobile · {channelTag}"));
+    }
+
+    /// <summary>Fills the two runtime rows with live pipeline state (active/paused, cadence,
+    /// worker count) and the tracked-project count for the active source.</summary>
+    [MostaqlK.Core.ErrorOutcome(MostaqlK.Core.ErrorOutcome.Handled, Label = "InfoPage_RefreshRuntimeRowsAsync")]
+    private async Task RefreshRuntimeRowsAsync(Label syncLabel, Label trackedLabel)
+    {
+        try
+        {
+            var activeSource = _globalStatus?.ActiveSource ?? SourceId.LegacyDefaultSource;
+
+            if (_orchestrator is not null)
+            {
+                try
+                {
+                    var pipeline = _orchestrator.For(activeSource);
+                    var descriptor = _registry?.Get(activeSource);
+                    var state = !pipeline.Poll.PlatformEnabled.Value
+                        ? "معطّلة"
+                        : pipeline.Poll.IsPaused.Value
+                            ? "متوقفة"
+                            : "نشطة";
+                    var interval = pipeline.Poll.PollIntervalSeconds.Primitive.Value;
+                    var workers = pipeline.Pool.WorkerCount.Value;
+                    var name = descriptor?.DisplayNameAr.Value ?? activeSource.ToString();
+                    syncLabel.Text = $"{name} — {state} · كل {interval} ث · {workers} عمال";
+                }
+                catch (KeyNotFoundException)
+                {
+                    syncLabel.Text = "لا يوجد محرك نشط";
+                }
+            }
+            else
+            {
+                syncLabel.Text = "غير متاح";
+            }
+
+            if (_projects is not null)
+            {
+                var counted = await _projects.CountTrackedAsync(activeSource).ConfigureAwait(false);
+                trackedLabel.Text = counted.IsOk.Value
+                    ? counted.Value.Tracked.Value.ToString("N0", CultureInfo.InvariantCulture) + " مشروع"
+                    : "تعذّر القراءة";
+            }
+            else
+            {
+                trackedLabel.Text = "غير متاح";
+            }
+        }
+        catch (Exception ex)
+        {
+            InteractionLogger.Fault(PlainString.From("InfoPage.RuntimeRows"), ex);
+            syncLabel.Text = "خطأ";
+            trackedLabel.Text = "خطأ";
+        }
+    }
+
+    /// <summary>Tappable row opening the source's public site in the browser.</summary>
+    [MostaqlK.Core.ErrorOutcome(MostaqlK.Core.ErrorOutcome.Handled, Label = "InfoPage.BuildExternalLinkRow")]
+    private View BuildExternalLinkRow(ISourceDescriptor descriptor)
+    {
+        var name = new Label
+        {
+            Text = descriptor.DisplayNameAr.Value,
+            FontFamily = "TajawalBold",
+            FontSize = 13.5,
+            VerticalOptions = LayoutOptions.Center,
+        };
+        name.SetDynamicResource(Label.TextColorProperty, "TextPrimary");
+
+        var domain = new Label
+        {
+            Text = descriptor.Domain.ToString(),
+            FontFamily = "Tajawal",
+            FontSize = 11.5,
+            VerticalOptions = LayoutOptions.Center,
+        };
+        domain.SetDynamicResource(Label.TextColorProperty, "TextMuted");
+
+        var textStack = new VerticalStackLayout
+        {
+            Spacing = 1,
+            VerticalOptions = LayoutOptions.Center,
+            Children = { name, domain },
+        };
+
+        var glyph = new FaIcon
+        {
+            Icon = FaGlyph.ArrowUpRightFromSquare,
+            FontSize = 13,
+            VerticalOptions = LayoutOptions.Center,
+        };
+        glyph.SetDynamicResource(Label.TextColorProperty, "TextMuted");
+
+        var chevron = BuildRowChevron();
+        var grid = new Grid
+        {
+            ColumnDefinitions =
+            {
+                new ColumnDefinition(GridLength.Auto),
+                new ColumnDefinition(GridLength.Star),
+                new ColumnDefinition(GridLength.Auto),
+            },
+            ColumnSpacing = 12,
+            Children = { glyph, textStack, chevron },
+        };
+        Grid.SetColumn(textStack, 1);
+        Grid.SetColumn(chevron, 2);
+
+        var row = new PressableRow
+        {
+            IsCard = false,
+            MinimumHeightRequest = 50,
+            Padding = new Thickness(14, 10),
+            StrokeShape = new RoundRectangle { CornerRadius = 0 },
+            Content = grid,
+        };
+        row.Tapped += async (_, _) =>
+        {
+            _haptics?.Selection();
+            try
+            {
+                await Launcher.Default.OpenAsync($"https://{descriptor.Domain}");
+            }
+            catch (Exception ex)
+            {
+                InteractionLogger.Fault(PlainString.From("InfoPage.OpenSource"), ex);
+            }
+        };
+        SemanticProperties.SetDescription(row, $"فتح موقع {descriptor.DisplayNameAr.Value}");
+        return row;
+    }
+
+    private static FaIcon BuildRowChevron()
+    {
+        var chevron = new FaIcon
+        {
+            Icon = FaGlyph.ChevronLeft,
+            FontSize = 11,
+            VerticalOptions = LayoutOptions.Center,
+        };
+        chevron.SetDynamicResource(Label.TextColorProperty, "TextMuted");
+        return chevron;
+    }
+
+    /// <summary>Generic tappable settings-style row for the diagnostics actions.</summary>
+    [MostaqlK.Core.ErrorOutcome(MostaqlK.Core.ErrorOutcome.Handled, Label = "InfoPage.BuildActionRow")]
+    private View BuildActionRow(FaGlyph icon, string title, string subtitle, Func<Task> action)
+    {
+        var glyph = new FaIcon
+        {
+            Icon = icon,
+            FontSize = 15,
+            WidthRequest = 22,
+            VerticalOptions = LayoutOptions.Center,
+        };
+        glyph.SetDynamicResource(Label.TextColorProperty, "BrandInk");
+
+        var titleLabel = new Label
+        {
+            Text = title,
+            FontFamily = "TajawalBold",
+            FontSize = 13.5,
+            VerticalOptions = LayoutOptions.Center,
+        };
+        titleLabel.SetDynamicResource(Label.TextColorProperty, "TextPrimary");
+
+        var subLabel = new Label
+        {
+            Text = subtitle,
+            FontFamily = "Tajawal",
+            FontSize = 11,
+            VerticalOptions = LayoutOptions.Center,
+        };
+        subLabel.SetDynamicResource(Label.TextColorProperty, "TextMuted");
+
+        var textStack = new VerticalStackLayout
+        {
+            Spacing = 1,
+            VerticalOptions = LayoutOptions.Center,
+            Children = { titleLabel, subLabel },
+        };
+
+        var chevron = BuildRowChevron();
+        var grid = new Grid
+        {
+            ColumnDefinitions =
+            {
+                new ColumnDefinition(GridLength.Auto),
+                new ColumnDefinition(GridLength.Star),
+                new ColumnDefinition(GridLength.Auto),
+            },
+            ColumnSpacing = 12,
+            Children = { glyph, textStack, chevron },
+        };
+        Grid.SetColumn(textStack, 1);
+        Grid.SetColumn(chevron, 2);
+
+        var row = new PressableRow
+        {
+            IsCard = false,
+            MinimumHeightRequest = 50,
+            Padding = new Thickness(14, 10),
+            StrokeShape = new RoundRectangle { CornerRadius = 0 },
+            Content = grid,
+        };
+        row.Tapped += async (_, _) =>
+        {
+            _haptics?.Selection();
+            try
+            {
+                await action();
+            }
+            catch (Exception ex)
+            {
+                InteractionLogger.Fault(PlainString.From("InfoPage.ActionRow"), ex);
+            }
+        };
+        SemanticProperties.SetDescription(row, title);
+        return row;
+    }
+
+    /// <summary>Version/channel/OS/schema + tracked counts — deliberately zero cookies, tokens or
+    /// any credential material so the summary is safe to paste anywhere.</summary>
+    [MostaqlK.Core.ErrorOutcome(MostaqlK.Core.ErrorOutcome.Handled, Label = "InfoPage_CopyDiagnosticsAsync")]
+    private async Task CopyDiagnosticsAsync()
+    {
+        var activeSource = _globalStatus?.ActiveSource.ToString() ?? "unknown";
+        var lines = new List<string>
+        {
+            $"app={ChannelIdentity.BaseAppName}",
+            $"version={AppInfo.Current.VersionString} build={AppInfo.Current.BuildString}",
+            $"channel={(ChannelIdentity.IsCanary ? "canary" : "stable")}",
+            $"os={CurrentPlatform.Current}",
+            $"schema=sv{CoreSchemaModule.SchemaVersion}",
+            $"source={activeSource}",
+        };
+
+        if (_projects is not null)
+        {
+            var counted = await _projects.CountTrackedAsync(_globalStatus?.ActiveSource ?? SourceId.LegacyDefaultSource).ConfigureAwait(false);
+            if (counted.IsOk.Value)
+            {
+                lines.Add($"tracked={counted.Value.Tracked.Value} unread={counted.Value.Unread.Value}");
+            }
+        }
+
+        await Clipboard.Default.SetTextAsync(string.Join('\n', lines));
+    }
+
+    [MostaqlK.Core.ErrorOutcome(MostaqlK.Core.ErrorOutcome.Handled, Label = "InfoPage_ShareDiagnosticsAsync")]
+    private async Task ShareDiagnosticsAsync()
+    {
+        if (!File.Exists(AppPaths.LogFilePath))
+        {
+            return;
+        }
+
+        await Share.Default.RequestAsync(new ShareFileRequest(new ShareFile(AppPaths.LogFilePath)));
     }
 
     private void ShowTerms()
@@ -216,7 +522,10 @@ public sealed class InfoPage : ContentPage
         _bar.Title = "الشروط والأحكام";
         _body.Children.Clear();
 
-        var (_, platformsList) = GetRegisteredPlatformsSummary();
+        var enabled = EnabledDescriptors();
+        var platformsList = enabled.Count > 0
+            ? string.Join("، ", enabled.Select(d => d.DisplayNameAr.Value))
+            : "المنصات المتاحة";
 
         var sections = new (string Heading, string[] Paras, string[]? Items)[]
         {
@@ -253,7 +562,7 @@ public sealed class InfoPage : ContentPage
             ("2. كيف نستخدمها", [],
             [
                 "عرض المشاريع الجديدة والإشعارات ذات الصلة.",
-                "تخصيص الوتيرة والفلاتر حسب سلوكك داخل التطبيق.",
+                "تخصيص وتيرة الفحص والفلاتر حسب تفضيلاتك داخل التطبيق.",
                 "تحسين موثوقية الفحص وتقليل الاستهلاك.",
             ]),
             ("3. التخزين المحلي", ["البيانات المفضّلة والإعدادات تُخزَّن على جهازك فقط، ويمكنك حذفها في أي وقت من «المزيد ← مسح البيانات المحلية»."], null),
@@ -271,29 +580,71 @@ public sealed class InfoPage : ContentPage
         _bar.Title = "المساعدة والدعم";
         _body.Children.Clear();
 
+        var activeSource = _globalStatus?.ActiveSource ?? SourceId.LegacyDefaultSource;
+
         _body.Children.Add(BuildHelpItem(
             FaGlyph.LayerGroup,
             "كيف أتنقل بين المنصات؟",
-            "اضغط على زر المنصة في أعلى الشاشة أو انتقل إلى «المزيد ← المنصات» لاختيار المنصة النشطة."));
+            "من «المزيد» أو من شاشة الإعداد: فعّل المنصات التي تريد رصدها وبدّل المنصة النشطة من شريط المنصات.",
+            () => _sheets?.ShowPlatformsManagerAsync(() => { }) ?? Task.CompletedTask));
 
         _body.Children.Add(BuildHelpItem(
             FaGlyph.Bell,
             "كيف أتحكم في الإشعارات؟",
-            "افتح «المزيد ← التنبيهات والمرفقات» لتفعيل أو إيقاف التنبيهات الفورية وتجميع التنبيهات وتقرير الملخص اليومي."));
+            "من «المزيد ← التنبيهات» تتحكم في التنبيهات الفورية لكل مشروع جديد، وتراجع سجل التنبيهات السابقة.",
+            () => NavigateDetailAsync("NotificationsPage")));
 
         _body.Children.Add(BuildHelpItem(
             FaGlyph.Bookmark,
             "أين أجد المشاريع المحفوظة؟",
-            "من «المزيد ← المحفوظات». يمكنك إزالة أي مشروع بالسحب أو بالضغط على أيقونة الحفظ مع إمكانية التراجع فورًا."));
+            "من «المزيد ← المحفوظات» — كل ما حفظته محليًا على جهازك، ويمكنك إزالته بالسحب أو من بطاقة المشروع.",
+            () => NavigateDetailAsync("SavedPage")));
+
+        _body.Children.Add(BuildHelpItem(
+            FaGlyph.Key,
+            "كيف أربط حسابي على المنصة؟",
+            "من «المزيد ← الجلسة» تزرع كوكي جلسة المنصة حتى يقرأ التطبيق بيانات حسابك (الملف الشخصي والسجلات غير العامة).",
+            () => _sheets?.ShowSessionCookieAsync(activeSource) ?? Task.CompletedTask));
 
         _body.Children.Add(BuildHelpItem(
             FaGlyph.ShieldHalved,
             "كيف أمسح بياناتي المحلية؟",
-            "من «المزيد ← مسح البيانات المحلية» سيُطلب منك التأكيد قبل حذف المشاريع المؤرشفة والمحفوظات من الجهاز."));
+            "من «المزيد ← مسح البيانات المحلية» سيُطلب منك التأكيد قبل حذف المشاريع المؤرشفة والمحفوظات من الجهاز.",
+            () => NavigateTabAsync("//MorePage")));
 
         _body.Children.Add(BuildMetaLabel($"{ChannelIdentity.BaseAppName} — مركز المساعدة"));
     }
 
+    [MostaqlK.Core.ErrorOutcome(MostaqlK.Core.ErrorOutcome.Handled, Label = "InfoPage.NavigateDetailAsync")]
+    private async Task NavigateDetailAsync(string route)
+    {
+        try
+        {
+            if (Shell.Current is { } shell)
+            {
+                await shell.GoToAsync(route);
+            }
+        }
+        catch (Exception ex)
+        {
+            InteractionLogger.Fault(PlainString.From("InfoPage.HelpNav"), ex);
+        }
+    }
+
+    [MostaqlK.Core.ErrorOutcome(MostaqlK.Core.ErrorOutcome.Handled, Label = "InfoPage.NavigateTabAsync")]
+    private async Task NavigateTabAsync(string route)
+    {
+        try
+        {
+            await AppRoutes.NavigateAsync(AppRoutePath.From(PlainString.From(route)));
+        }
+        catch (Exception ex)
+        {
+            InteractionLogger.Fault(PlainString.From("InfoPage.HelpNav"), ex);
+        }
+    }
+
+    [MostaqlK.Core.ErrorOutcome(MostaqlK.Core.ErrorOutcome.Handled, Label = "InfoPage.BuildDocLinkRow")]
     private View BuildDocLinkRow(FaGlyph icon, string title, string targetDoc)
     {
         var glyph = new FaIcon
@@ -344,16 +695,43 @@ public sealed class InfoPage : ContentPage
             StrokeShape = new RoundRectangle { CornerRadius = 0 },
             Content = grid,
         };
-        row.Tapped += (_, _) =>
+        row.Tapped += async (_, _) =>
         {
             _haptics?.Selection();
-            Doc = targetDoc;
+            try
+            {
+                if (Shell.Current is { } shell)
+                {
+                    await shell.GoToAsync($"InfoPage?doc={targetDoc}");
+                }
+            }
+            catch (Exception ex)
+            {
+                InteractionLogger.Fault(PlainString.From("InfoPage.DocNav"), ex);
+            }
         };
         SemanticProperties.SetDescription(row, title);
         return row;
     }
 
     private static View InfoValueRow(string labelText, string valueText, string valueToken)
+    {
+        var value = new Label
+        {
+            FontFamily = "TajawalBold",
+            FontSize = 12.5,
+            HorizontalTextAlignment = TextAlignment.End,
+            LineBreakMode = LineBreakMode.WordWrap,
+            VerticalOptions = LayoutOptions.Center,
+            Text = valueText,
+        };
+        value.SetDynamicResource(Label.TextColorProperty, valueToken);
+        return InfoValueRow(labelText, value);
+    }
+
+    /// <summary>Row variant taking a caller-owned value label so async data (pipeline state,
+    /// tracked counts) can repaint the row after it lands.</summary>
+    private static View InfoValueRow(string labelText, Label value)
     {
         var label = new Label
         {
@@ -363,17 +741,6 @@ public sealed class InfoPage : ContentPage
             VerticalOptions = LayoutOptions.Center,
         };
         label.SetDynamicResource(Label.TextColorProperty, "TextPrimary");
-
-        var value = new Label
-        {
-            Text = valueText,
-            FontFamily = "TajawalBold",
-            FontSize = 12.5,
-            HorizontalTextAlignment = TextAlignment.End,
-            LineBreakMode = LineBreakMode.WordWrap,
-            VerticalOptions = LayoutOptions.Center,
-        };
-        value.SetDynamicResource(Label.TextColorProperty, valueToken);
 
         var grid = new Grid
         {
@@ -391,7 +758,8 @@ public sealed class InfoPage : ContentPage
         return grid;
     }
 
-    private static View BuildHelpItem(FaGlyph icon, string question, string answer)
+    [MostaqlK.Core.ErrorOutcome(MostaqlK.Core.ErrorOutcome.Handled, Label = "InfoPage.BuildHelpItem")]
+    private View BuildHelpItem(FaGlyph icon, string question, string answer, Func<Task>? onTap = null)
     {
         var glyph = new FaIcon
         {
@@ -439,7 +807,27 @@ public sealed class InfoPage : ContentPage
         };
         Grid.SetColumn((BindableObject)content.Children[1], 1);
 
-        return BuildCard(new Thickness(14), content);
+        var card = BuildCard(new Thickness(14), content);
+        if (onTap is not null)
+        {
+            card.Behaviors.Add(new PressableEffect());
+            var tap = new TapGestureRecognizer();
+            tap.Tapped += async (_, _) =>
+            {
+                _haptics?.Selection();
+                try
+                {
+                    await onTap();
+                }
+                catch (Exception ex)
+                {
+                    InteractionLogger.Fault(PlainString.From("InfoPage.HelpAction"), ex);
+                }
+            };
+            card.GestureRecognizers.Add(tap);
+        }
+
+        return card;
     }
 
     private static Border BuildSectionsCard((string Heading, string[] Paras, string[]? Items)[] sections)

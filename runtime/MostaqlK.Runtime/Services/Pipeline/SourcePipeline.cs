@@ -1,4 +1,6 @@
+using MostaqlK.Core;
 using MostaqlK.Core.Sources;
+using MostaqlK.Models;
 using MostaqlK.Types.Brands;
 // The namespace MostaqlK.Services.Pipeline.WorkerPool shadows the class of the same name
 // from inside this namespace, so the pool type needs an explicit alias.
@@ -52,4 +54,8 @@ public sealed class SourcePipeline
     public IPollService Poll { get; }
 
     public EnrichmentWorkerPool Pool { get; }
+
+    /// <summary>Forces one own-profile crawl for THIS pipeline's source (user-initiated «مزامنة الآن»).</summary>
+    public Task<Result<ProfileSnapshot?>> SyncProfileNowAsync(CancellationToken cancellationToken = default) =>
+        Poll.SyncProfileNowAsync(cancellationToken);
 }

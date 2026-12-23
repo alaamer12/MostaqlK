@@ -28,7 +28,7 @@ public sealed class UserProfileRepository : IUserProfileRepository
         {
             using var connection = _connectionFactory.CreateConnection();
             const string profileSql = """
-                SELECT source_id, username, target_band, availability, usual_speed_days, completeness_missing_json
+                SELECT source_id, username, display_name, headline, bio, target_band, availability, usual_speed_days, completeness_missing_json
                 FROM user_profile WHERE source_id = @source;
                 """;
             var row = await connection.QueryFirstOrDefaultAsync<ProfileRow>(
@@ -64,10 +64,13 @@ public sealed class UserProfileRepository : IUserProfileRepository
             // touched (§1 I3 — a Mostaql write cannot blank a Nafezly profile).
             using var tx = await connection.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
             const string upsert = """
-                INSERT INTO user_profile (source_id, username, target_band, availability, usual_speed_days, completeness_missing_json, updated_at)
-                VALUES (@source, @username, @band, @avail, @speed, @missing, @updated_at)
+                INSERT INTO user_profile (source_id, username, display_name, headline, bio, target_band, availability, usual_speed_days, completeness_missing_json, updated_at)
+                VALUES (@source, @username, @display_name, @headline, @bio, @band, @avail, @speed, @missing, @updated_at)
                 ON CONFLICT(source_id) DO UPDATE SET
                     username = excluded.username,
+                    display_name = excluded.display_name,
+                    headline = excluded.headline,
+                    bio = excluded.bio,
                     target_band = excluded.target_band,
                     availability = excluded.availability,
                     usual_speed_days = excluded.usual_speed_days,
@@ -78,6 +81,9 @@ public sealed class UserProfileRepository : IUserProfileRepository
             {
                 source = profile.Source.ToString(),
                 username = profile.Username?.Value,
+                display_name = profile.DisplayName?.Value,
+                headline = profile.Headline?.Value,
+                bio = profile.Bio?.Value,
                 band = profile.TargetBand?.Value,
                 avail = profile.Availability?.Value,
                 speed = profile.UsualSpeedDays?.Primitive.Value,
@@ -140,6 +146,9 @@ public sealed class UserProfileRepository : IUserProfileRepository
     {
         public string source_id { get; set; } = string.Empty;
         public string? username { get; set; }
+        public string? display_name { get; set; }
+        public string? headline { get; set; }
+        public string? bio { get; set; }
         public string? target_band { get; set; }
         public string? availability { get; set; }
         public int? usual_speed_days { get; set; }
@@ -167,6 +176,9 @@ public sealed class UserProfileRepository : IUserProfileRepository
             {
                 Source = SourceId.From(PlainString.From(source_id)),
                 Username = NonEmptyString.TryFrom(PlainString.From(username), out var un) ? un : null,
+                DisplayName = NonEmptyString.TryFrom(PlainString.From(display_name), out var dn) ? dn : null,
+                Headline = NonEmptyString.TryFrom(PlainString.From(headline), out var hl) ? hl : null,
+                Bio = NonEmptyString.TryFrom(PlainString.From(bio), out var bioVal) ? bioVal : null,
                 TargetBand = NonEmptyString.TryFrom(PlainString.From(target_band), out var tb) ? tb : null,
                 Availability = NonEmptyString.TryFrom(PlainString.From(availability), out var av) ? av : null,
                 UsualSpeedDays = usual_speed_days is > 0 ? DurationDays.From(PlainInt.From(usual_speed_days.Value)) : null,

@@ -2,8 +2,11 @@ using System.ComponentModel;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Maui.Controls;
 using Microsoft.Maui.Controls.Shapes;
+using MostaqlK.Core.Navigation;
 using MostaqlK.Core.Sources;
 using MostaqlK.Features.Home.ViewModels;
+using MostaqlK.Infrastructure.Database;
+using MostaqlK.Services;
 using MostaqlK.Features.Notifications.ViewModels;
 using MostaqlK.Services.Diagnostics;
 using MostaqlK.Types.Primitives;
@@ -30,6 +33,9 @@ public sealed class NotificationsPage : ContentPage
     private readonly IHapticService? _haptics;
     private readonly IToastService? _toast;
     private readonly SourceRegistry? _registry;
+    private readonly INotificationDispatcher? _notificationDispatcher;
+    private readonly IProjectRepository? _projectRepository;
+    private readonly SourceFeedStore? _feedStore;
 
     private readonly Border _readAllButton;
     private readonly Label _readAllLabel;
@@ -42,6 +48,8 @@ public sealed class NotificationsPage : ContentPage
     private bool _hasLoadedOnce;
     private bool _hasError;
     private bool _isNavigating;
+    private int _summarySyncQueued;
+    private FeedSnapshot? _pendingSnapshot;
 
     public NotificationsPage()
     {
@@ -51,6 +59,9 @@ public sealed class NotificationsPage : ContentPage
         _haptics = services.GetService<IHapticService>();
         _toast = services.GetService<IToastService>();
         _registry = services.GetService<SourceRegistry>();
+        _notificationDispatcher = services.GetService<INotificationDispatcher>();
+        _projectRepository = services.GetService<IProjectRepository>();
+        _feedStore = services.GetService<SourceFeedStore>();
 
         Title = string.Empty;
         FlowDirection = FlowDirection.RightToLeft;
@@ -127,6 +138,13 @@ public sealed class NotificationsPage : ContentPage
             try
             {
                 _haptics?.ImpactMedium();
+                // Pull-to-refresh re-checks SQLite for unread rows (force hydration) instead of
+                // only re-copying the in-memory list.
+                if (_notificationDispatcher is not null && _chrome?.ActiveSource is { } active)
+                {
+                    _ = _notificationDispatcher.HydrateForSourceAsync(active, force: PlainBool.True, CancellationToken.None);
+                }
+
                 LoadInbox(showSkeleton: false);
             }
             finally
@@ -157,15 +175,30 @@ public sealed class NotificationsPage : ContentPage
     protected override void OnAppearing()
     {
         base.OnAppearing();
+        // Resume() re-subscribes the singleton event handlers when the VM was disposed on the
+        // previous visit — without it the badge/history would go stale after first disposal.
+        _viewModel.Resume();
         _viewModel.PropertyChanged -= OnViewModelPropertyChanged;
         _viewModel.PropertyChanged += OnViewModelPropertyChanged;
+        if (_feedStore is not null)
+        {
+            _feedStore.SnapshotUpdated += OnFeedSnapshotUpdated;
+        }
+
         LoadInbox(showSkeleton: !_hasLoadedOnce);
     }
 
     protected override void OnDisappearing()
     {
         _viewModel.PropertyChanged -= OnViewModelPropertyChanged;
+        if (_feedStore is not null)
+        {
+            _feedStore.SnapshotUpdated -= OnFeedSnapshotUpdated;
+        }
         _viewModel.SetInboxOpen(PlainBool.False);
+        // The VM is transient but subscribes to SINGLETON events (dispatcher + status service);
+        // every page visit must unsubscribe or each visit leaks one live handler set forever.
+        _viewModel.Dispose();
         base.OnDisappearing();
     }
 
@@ -207,6 +240,46 @@ public sealed class NotificationsPage : ContentPage
         }
     }
 
+    /// <summary>
+    /// Live enrichment/read-state sync (reactive plan R4.2): every confirmed feed row carries the
+    /// freshest <see cref="MostaqlK.Models.ProjectSummary"/> projection, so each applied snapshot pushes matching
+    /// inbox rows forward — enriched budgets, skills, and read flips repaint without a pull.
+    /// Flushes are coalesced to one pass per UI frame.
+    /// </summary>
+    private void OnFeedSnapshotUpdated(FeedSnapshot snapshot)
+    {
+        if (_notificationDispatcher is null)
+        {
+            return;
+        }
+
+        // Keep only the newest pending snapshot — each one is a cumulative full state, so
+        // flushing the latest covers every row an older queued batch would have carried.
+        _pendingSnapshot = snapshot;
+        if (Interlocked.Exchange(ref _summarySyncQueued, 1) != 0)
+        {
+            return;
+        }
+
+        MainThread.BeginInvokeOnMainThread(() =>
+        {
+            _summarySyncQueued = 0;
+            var pending = Interlocked.Exchange(ref _pendingSnapshot, null);
+            if (_notificationDispatcher is null || pending is null)
+            {
+                return;
+            }
+
+            foreach (var item in pending.Items)
+            {
+                if (item.Summary is { } summary)
+                {
+                    _notificationDispatcher.UpdateProjectSummary(summary);
+                }
+            }
+        });
+    }
+
     private void SyncBadgeAndAction()
     {
         var unreadCount = _viewModel.UnreadBadgeCount;
@@ -226,7 +299,9 @@ public sealed class NotificationsPage : ContentPage
 
         try
         {
-            _viewModel.MarkAllAsSeen();
+            // Source-scoped mark-all: dispatcher history + SQLite + feed store for the ACTIVE
+            // source only — the other platform's unread rows and badge stay untouched.
+            await _viewModel.MarkAllAsSeenAsync();
             _chrome?.SetUnreadNotifications(_viewModel.UnreadBadgeCount);
             SyncBadgeAndAction();
             _haptics?.NotifySuccess();
@@ -373,17 +448,24 @@ public sealed class NotificationsPage : ContentPage
             _haptics?.Selection();
             if (item.IsUnread)
             {
+                var identity = new SourceProjectId(item.Source, item.Project.ProjectId);
+                _notificationDispatcher?.MarkItemAsRead(identity);
+                _feedStore?.ApplyOptimisticRead(item.Source, item.Project.ProjectId);
+                if (_projectRepository is not null)
+                {
+                    _ = _projectRepository.MarkAsReadAsync(identity, CancellationToken.None);
+                }
+
+                // Flip the row's unread state WITHOUT the SetInboxOpen(True) rebuild that used to
+                // run synchronously mid-navigation (CollectionView clear+repopulate thrash).
+                // Re-assigning Project re-raises the NotifyPropertyChangedFor(IsUnread) chain.
                 item.Project.IsUnread = PlainBool.False;
-                _viewModel.SetInboxOpen(PlainBool.True);
+                item.NotifyReadStateChanged();
                 _chrome?.SetUnreadNotifications(_viewModel.UnreadBadgeCount);
                 SyncBadgeAndAction();
             }
 
-            var route = $"ProjectDetailsPage?sourceId={Uri.EscapeDataString(item.Source.ToString())}&projectId={item.ProjectId}";
-            if (Shell.Current is { } shell)
-            {
-                await shell.GoToAsync(route);
-            }
+            await AppRoutes.NavigateAsync(AppRoutes.ProjectDetails(item.Source, item.Project.ProjectId));
         }
         catch (Exception ex)
         {

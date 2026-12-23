@@ -256,7 +256,10 @@ public static class MauiProgram
             // Feed diagnostics are dev-surface: FeedTrace.Enabled is on by default in Debug and
             // opt-in in Release, so a published build wires the store sink only when asked.
             diag: static (checkpoint, variant, data) =>
-                MostaqlK.Services.Diagnostics.FeedTrace.Diag(checkpoint, variant, data)));
+                MostaqlK.Services.Diagnostics.FeedTrace.Diag(checkpoint, variant, data),
+            // Read-state choke point (reactive plan R4.2): every optimistic read/unread flip
+            // syncs the notification inbox + badge through the dispatcher.
+            notifications: sp.GetService<INotificationDispatcher>()));
         // Deferred preference/settings writes (plan Steps 2-3): report background write faults the
         // same way; teardown flush is wired by the app host.
         MostaqlK.Core.Platform.DeferredPreferences.FaultSink = static (label, ex) =>
@@ -329,8 +332,34 @@ public static class MauiProgram
                 }
             },
             () => AppPaths.PurgeOldLogs(AppPaths.DefaultLogRetentionDays),
-            sp.GetService<IFeatureFlagEvaluator>()));
+            sp.GetService<IFeatureFlagEvaluator>(),
+            sp.GetService<IAuthorityBus>()));
         builder.Services.AddSingleton<SourcePipelineOrchestrator>();
+        // App-lifetime pipeline→store bridge (reactive-UI plan R0.3): the shared
+        // ProjectFeedViewModel no longer subscribes to pipeline events itself, so desktop
+        // needs the same single trigger the mobile host wires.
+        builder.Services.AddSingleton<PipelineStoreBridge>(sp => new PipelineStoreBridge(
+            sp.GetRequiredService<SourcePipelineOrchestrator>(),
+            sp.GetRequiredService<SourceFeedStore>(),
+            sp.GetRequiredService<SourceRegistry>(),
+            marshal: static action =>
+            {
+                try
+                {
+                    var dispatcher = Application.Current?.Dispatcher;
+                    if (dispatcher is null || !dispatcher.IsDispatchRequired)
+                    {
+                        action();
+                        return;
+                    }
+
+                    dispatcher.Dispatch(action);
+                }
+                catch (Exception ex)
+                {
+                    Services.Diagnostics.InteractionLogger.Fault(PlainString.From("PipelineStoreBridge.Marshal.DispatchFailed"), ex);
+                }
+            }));
         builder.Services.AddSingleton<ActivePipeline>();
         builder.Services.AddTransient(sp => sp.GetRequiredService<ActivePipeline>().Queue);
         builder.Services.AddTransient(sp => sp.GetRequiredService<ActivePipeline>().Tracker);
@@ -397,8 +426,29 @@ public static class MauiProgram
         builder.Services.AddSingleton<CloseBehaviorService>();
         builder.Services.AddSingleton<ICloseBehaviorService>(sp => sp.GetRequiredService<CloseBehaviorService>());
 
-        // Global Status
-        builder.Services.AddSingleton<GlobalAppStatusService>();
+        // Global Status — property changes arrive on pipeline background threads, so the
+        // service marshals through the Application dispatcher (same teardown-guarded pattern
+        // as SourceFeedStore: a post after the dispatcher is gone must fail soft).
+        builder.Services.AddSingleton(sp => new GlobalAppStatusService(
+            sp.GetRequiredService<SourceRegistry>(),
+            marshal: static action =>
+            {
+                try
+                {
+                    var dispatcher = Application.Current?.Dispatcher;
+                    if (dispatcher is null)
+                    {
+                        action();
+                        return;
+                    }
+
+                    dispatcher.Dispatch(action);
+                }
+                catch (Exception ex)
+                {
+                    MostaqlK.Services.Diagnostics.InteractionLogger.Fault(PlainString.From("GlobalAppStatusService.Marshal.DispatchFailed"), ex);
+                }
+            }));
         builder.Services.AddSingleton<AppLifecycleService>();
 
         // Features: Projects
@@ -434,10 +484,35 @@ public static class MauiProgram
 
         var app = builder.Build();
 
+        // One-time settings-scope harvest MUST run before the orchestrator (and the singleton
+        // grouper/limiter/pool it constructs) reads preferences — otherwise those singletons
+        // consume pre-harvest values on exactly the launch the migration exists for.
+        var harvestSettings = app.Services.GetRequiredService<ISettingsRepository>();
+        if (MostaqlK.Features.Settings.SettingsScopeHarvest.ShouldRun(harvestSettings).Value)
+        {
+            var harvestActive = SourceId.TryFrom(
+                PlainString.From(harvestSettings.GetGlobal(SettingsKeys.ActiveSource, (string?)null)),
+                out var resolvedHarvestSource)
+                ? resolvedHarvestSource
+                : SourceId.LegacyDefaultSource;
+            var moved = MostaqlK.Features.Settings.SettingsScopeHarvest.Run(
+                harvestSettings,
+                harvestActive,
+                app.Services.GetRequiredService<SourceRegistry>().All.Select(static descriptor => descriptor.Id).ToList());
+            if (moved.Count > 0)
+            {
+                InteractionLogger.Mark(
+                    PlainString.From("App.Startup.SettingsScopeHarvest"),
+                    PlainString.From("A"),
+                    new { moved = string.Join(",", moved.Select(static key => key.ToString())) });
+            }
+        }
+
         // Construct every source pipeline once, immediately after the container exists: this is
         // what attaches the per-source status objects to GlobalAppStatusService, and it must
         // happen before the first window binds to the projection.
         _ = app.Services.GetRequiredService<SourcePipelineOrchestrator>();
+        _ = app.Services.GetRequiredService<PipelineStoreBridge>();
 
         // Settings, schema, secret store, and every source cookie jar must be ready before any
         // fetcher or attachment download is allowed to perform network I/O.

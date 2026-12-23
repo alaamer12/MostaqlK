@@ -131,4 +131,26 @@ public interface IProjectRepository
     /// Fetches all enriched project details for debugging/export.
     /// </summary>
     public Task<Result<IReadOnlyList<ProjectDetails>>> GetAllDetailsAsync(CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Resets one project back to <c>enrichment_status = 'Pending'</c> (clearing the error
+    /// fields) and resets its <c>discovery_backlog</c> row to <c>status='pending',
+    /// retry_count=0</c> inside a single transaction — the "retry enrichment" action.
+    /// </summary>
+    public Task<Result<PlainBool>> ResetEnrichmentToPendingAsync(SourceProjectId projectId, CancellationToken cancellationToken = default);
+
+    /// <summary>Sets <c>is_unread = 1</c> for one project (swipe "mark unread" action).</summary>
+    public Task<Result<PlainBool>> MarkAsUnreadAsync(SourceProjectId projectId, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Counts this source's projects discovered at or after <paramref name="sinceUtc"/> —
+    /// backs the rolling discovery-rate readout on Home and the pipeline radar.
+    /// </summary>
+    public Task<Result<NonNegativeInt>> CountDiscoveredSinceAsync(SourceId source, UtcTimestamp sinceUtc, CancellationToken cancellationToken = default);
+
+    /// <summary>One page of this owner's projects (owner project-history on the details page).</summary>
+    public Task<Result<IReadOnlyList<ProjectSummary>>> GetByOwnerAsync(SourceId source, OwnerId ownerId, PositiveInt limit, CancellationToken cancellationToken = default);
+
+    /// <summary>Offset-paginated recent page — backs load-more beyond the 100-row cap.</summary>
+    public Task<Result<IReadOnlyList<ProjectSummary>>> GetRecentPageAsync(SourceId source, PositiveInt limit, NonNegativeInt offset, CancellationToken cancellationToken = default);
 }

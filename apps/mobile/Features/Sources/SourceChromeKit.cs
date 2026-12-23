@@ -15,8 +15,18 @@ namespace MostaqlK.Features.Sources;
 /// </summary>
 internal static class SourceChromeKit
 {
-    /// <summary>The 44px brand-filled glyph square used by the rail tiles, rebuilt for mobile rows.</summary>
-    public static Border BuildGlyphSquare(ISourceDescriptor descriptor, PositiveDouble? size = null)
+    /// <summary>
+    /// The brand-filled glyph square used by the rail tiles, rebuilt for mobile rows. Optional
+    /// parameters let each surface keep its own metrics (the switcher rows and the platforms
+    /// manager differ only in size/radius/stroke/glyph weight).
+    /// </summary>
+    public static Border BuildGlyphSquare(
+        ISourceDescriptor descriptor,
+        PositiveDouble? size = null,
+        NonNegativeDouble? cornerRadius = null,
+        NonNegativeDouble? strokeThickness = null,
+        NonEmptyString? glyphFontFamily = null,
+        NonNegativeDouble? glyphFontSize = null)
     {
         var resolvedSize = size?.Value ?? 44;
         View glyphContent = SourceGlyphImage.TryLoad(descriptor) is { } icon
@@ -24,8 +34,8 @@ internal static class SourceChromeKit
             : new Label
             {
                 Text = descriptor.RailGlyph.Value,
-                FontFamily = "TajawalBold",
-                FontSize = 17,
+                FontFamily = glyphFontFamily?.Value ?? "TajawalBold",
+                FontSize = glyphFontSize?.Value ?? 17,
                 HorizontalTextAlignment = TextAlignment.Center,
                 VerticalTextAlignment = TextAlignment.Center,
             };
@@ -34,9 +44,9 @@ internal static class SourceChromeKit
         {
             WidthRequest = resolvedSize,
             HeightRequest = resolvedSize,
-            StrokeThickness = 0,
+            StrokeThickness = strokeThickness?.Value ?? 0,
             BackgroundColor = ResolveOwnBrandFill(descriptor),
-            StrokeShape = new RoundRectangle { CornerRadius = 12 },
+            StrokeShape = new RoundRectangle { CornerRadius = cornerRadius?.Value ?? 12 },
             Content = glyphContent,
             VerticalOptions = LayoutOptions.Center,
         };

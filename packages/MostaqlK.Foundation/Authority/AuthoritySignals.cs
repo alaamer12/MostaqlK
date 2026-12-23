@@ -33,3 +33,19 @@ public readonly record struct SessionCookiesInvalidated(SourceId Source) : IAuth
 /// <param name="Flag">Normalized feature flag key.</param>
 /// <param name="IsEnabled">Updated effective override state.</param>
 public readonly record struct FeatureFlagOverridden(FeatureFlagKey Flag, PlainBool IsEnabled) : IAuthoritySignal;
+
+/// <summary>
+/// Emitted whenever the effective background-polling state flips (in-app toggle, Android
+/// foreground-service Stop action, or any other <c>MobilePollingController</c> path) so chrome,
+/// home power card, and settings surfaces repaint immediately instead of waiting for a poll tick.
+/// </summary>
+/// <param name="IsActive">New effective polling-active state.</param>
+public readonly record struct PollingStateChanged(PlainBool IsActive) : IAuthoritySignal;
+
+/// <summary>
+/// Emitted after a <c>ProfileCrawlRunner</c> attempt persists its <c>profile_snapshots</c> row, so
+/// profile surfaces reload live while a background crawl completes.
+/// </summary>
+/// <param name="Source">Source whose own-profile snapshot was recorded.</param>
+/// <param name="Succeeded">Whether the crawl read succeeded (a failed attempt still records a row).</param>
+public readonly record struct ProfileSnapshotRecorded(SourceId Source, PlainBool Succeeded) : IAuthoritySignal;

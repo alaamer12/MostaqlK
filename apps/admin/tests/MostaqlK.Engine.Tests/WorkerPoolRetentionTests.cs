@@ -77,6 +77,13 @@ public sealed class WorkerPoolRetentionTests
         public IReadOnlyList<ProjectSummary> RecentHistory => [];
         public event Action? HistoryChanged { add { } remove { } }
         public void MarkHistoryAsRead() { }
+        public void MarkHistoryAsRead(SourceId source) { }
+        public void MarkItemAsRead(SourceProjectId projectId) { }
+        public void SyncProjectReadState(SourceProjectId projectId, PlainBool isUnread) { }
+        public void UpdateProjectSummary(ProjectSummary updated) { }
+        public void ClearHistory() { }
+        public Task HydrateForSourceAsync(SourceId source, PlainBool force = default, CancellationToken cancellationToken = default)
+            => Task.CompletedTask;
         public Task<Result<PlainBool>> NotifyNewProjectsAsync(IReadOnlyList<ProjectSummary> projects, CancellationToken cancellationToken = default)
             => Task.FromResult(Result<PlainBool>.Ok(PlainBool.True));
     }

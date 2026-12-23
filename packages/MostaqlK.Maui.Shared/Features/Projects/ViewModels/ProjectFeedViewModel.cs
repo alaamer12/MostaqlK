@@ -56,9 +56,12 @@ public sealed partial class ProjectFeedViewModel : ObservableObject
         (_activePipeline ?? IPlatformApplication.Current?.Services?.GetService<ActivePipeline>())?.Limiter ?? _rateLimiter;
 
     // Generation-checked batch apply guard (renderer side of the store's contract): a snapshot
-    // older than what was already painted for this source is DROPPED, never applied.
+    // older than what was already painted is DROPPED, never applied. The store keeps INDEPENDENT
+    // generation counters for the recent and search slots (reactive plan R0.2), so the guard
+    // must be per-slot too — a search gen-1 arriving after recent gen-5 is not stale.
     private SourceId _lastAppliedSource = SourceId.LegacyDefaultSource;
-    private long _lastAppliedGeneration = -1;
+    private long _lastAppliedRecentGeneration = -1;
+    private long _lastAppliedSearchGeneration = -1;
 
     // The settle mount plays ONCE per source switch: armed by SwitchSource, consumed by the first
     // content-bearing batch applied (routine pipeline refine batches never re-trigger it).
@@ -404,15 +407,9 @@ public sealed partial class ProjectFeedViewModel : ObservableObject
             _ = _store.RefreshAsync(_source, EffectiveQuery);
         }
 
-        // Auto-refresh: a discovered project lands in `projects` immediately and a completed
-        // worker rewrites it with enriched details, so either event means the recent page has
-        // changed. Bursts (a discovery storm, several workers finishing at once) are collapsed by
-        // the store's coalescing window into ONE bounded query pass + ONE batched apply — the
-        // view no longer owns a debouncer or touches the DB. MainWindowPage is created once for
-        // the app's lifetime, so these subscriptions do not need tearing down.
-        _globalStatus.ProjectDiscovered += OnProjectDiscovered;
-        _globalStatus.WorkerStateChanged += OnWorkerStateChanged;
-        _globalStatus.ProjectRemovedFromQueue += OnProjectRemovedFromQueue;
+        // Pipeline→store refreshes are owned by the app-lifetime PipelineStoreBridge (reactive
+        // plan R0.3): it listens to EVERY source's pipeline, so this view-model subscribing to
+        // GlobalAppStatusService (active source only) would both double-refresh and miss peers.
     }
 
     /// <summary>The source whose projects this feed currently lists.</summary>
@@ -437,25 +434,6 @@ public sealed partial class ProjectFeedViewModel : ObservableObject
 
     /// <summary>The store-scoped query for the current search state (null = the recent list).</summary>
     private QueryString? EffectiveQuery => string.IsNullOrWhiteSpace(SearchQuery) ? null : QueryString.From(PlainString.From(SearchQuery.Trim()));
-
-    private void OnProjectDiscovered(InternalProjectId projectId, PlainString title) => RequestStoreRefresh("discovered");
-
-    private void OnProjectRemovedFromQueue(InternalProjectId projectId) => RequestStoreRefresh("removedFromQueue");
-
-    private void OnWorkerStateChanged(NonNegativeInt workerIndex, WorkerState state)
-    {
-        if (state is WorkerState.Completed or WorkerState.Error)
-        {
-            RequestStoreRefresh($"worker:{state}");
-        }
-    }
-
-    /// <summary>Fire-and-forget re-enqueue of the current source's refresh; the store coalesces bursts and runs the queries off the UI path.</summary>
-    private void RequestStoreRefresh(string reason)
-    {
-        Diag("FeedDiag.ReEnqueue", reason, new { vm = _vmId.Value, source = _source.ToString(), query = EffectiveQuery });
-        _ = _store.RefreshAsync(_source, EffectiveQuery);
-    }
 
     /// <summary>
     /// Synchronous idempotent re-point kept ONLY as the morph-first safety net for switches that
@@ -502,7 +480,8 @@ public sealed partial class ProjectFeedViewModel : ObservableObject
             warmGen = _store.Peek(source)?.Generation.Value ?? -1,
         });
         _lastAppliedSource = source;
-        _lastAppliedGeneration = -1;
+        _lastAppliedRecentGeneration = -1;
+        _lastAppliedSearchGeneration = -1;
         _settleOnNextBatch = PlainBool.True;
         RefreshHeaderStatus();
 
@@ -550,6 +529,15 @@ public sealed partial class ProjectFeedViewModel : ObservableObject
             return;
         }
 
+        // Slot matching (reactive plan R0.2): the store publishes recent (Query == null) and
+        // search (Query != null) snapshots independently. While a search is active only search
+        // batches may paint; while it is not, a stale in-flight search batch must not clobber
+        // the recent list (and vice versa — pipeline refreshes keep the recent slot hot).
+        if ((snapshot.Query is not null) != IsSearchActive)
+        {
+            return;
+        }
+
         ApplySnapshot(snapshot);
     }
 
@@ -557,21 +545,31 @@ public sealed partial class ProjectFeedViewModel : ObservableObject
     {
         // Generation-checked batch apply: a stale-generation result is DROPPED, never applied
         // (renderer-side belt for the store's suspenders — the store also refuses to publish one).
-        if (snapshot.Source == _lastAppliedSource && snapshot.Generation.Value < _lastAppliedGeneration)
+        // The guard is per store slot: recent and search generations count independently.
+        var isSearchSlot = snapshot.Query is not null;
+        var lastAppliedGeneration = isSearchSlot ? _lastAppliedSearchGeneration : _lastAppliedRecentGeneration;
+        if (snapshot.Source == _lastAppliedSource && snapshot.Generation.Value < lastAppliedGeneration)
         {
             Diag("FeedDiag.ApplyDropped", "A", new
             {
                 vm = _vmId.Value,
                 source = snapshot.Source.ToString(),
                 gen = snapshot.Generation.Value,
-                lastAppliedGen = _lastAppliedGeneration,
+                lastAppliedGen = lastAppliedGeneration,
                 items = snapshot.Items.Count,
             });
             return;
         }
 
         _lastAppliedSource = snapshot.Source;
-        _lastAppliedGeneration = snapshot.Generation.Value;
+        if (isSearchSlot)
+        {
+            _lastAppliedSearchGeneration = snapshot.Generation.Value;
+        }
+        else
+        {
+            _lastAppliedRecentGeneration = snapshot.Generation.Value;
+        }
 
         var confirmed = snapshot.Items
             .Where(static item => item.Summary is not null
@@ -1081,9 +1079,15 @@ public sealed partial class ProjectFeedViewModel : ObservableObject
             // MarkAsRead the store can no longer see that a decrement is due). The DB write is
             // deferred behind the navigate below, so tap-to-details latency never includes a
             // store round-trip.
+            var wasUnread = card.IsUnread;
             _store.ApplyOptimisticRead(card.Project.Source, card.Project.ProjectId);
             card.MarkAsRead();
-            UnreadCount = Projects.Count(static p => p.IsUnread);
+            // Decrement the WHOLE-STORE unread count (snapshot.Counts.Unread) — recounting the
+            // 100-row page slice would resurrect rows that scrolled out of the window.
+            if (wasUnread)
+            {
+                UnreadCount = Math.Max(0, UnreadCount - 1);
+            }
 
             var identity = new SourceProjectId(card.Project.Source, card.Project.ProjectId);
             Diag("FeedDiag.OpenProject", "A", new

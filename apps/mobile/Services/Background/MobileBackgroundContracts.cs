@@ -85,6 +85,21 @@ public interface IMobileBackgroundPollController
 }
 
 /// <summary>
+/// OS notification-permission capability. Android 13+ requires the runtime
+/// <c>POST_NOTIFICATIONS</c> grant; iOS requires <c>UNUserNotificationCenter</c> authorization.
+/// Requests must only happen at contextual moments (post-onboarding, enabling polling or
+/// notifications) — never blindly at cold launch.
+/// </summary>
+public interface INotificationPermissionService
+{
+    /// <summary>Best-known current grant state (cheap, may be stale on iOS until next check).</summary>
+    public PlainBool IsGranted { get; }
+
+    /// <summary>Prompts the OS permission UI when undetermined; returns the resulting grant.</summary>
+    public Task<PlainBool> RequestAsync(CancellationToken cancellationToken = default);
+}
+
+/// <summary>
 /// Seam for the Store real-time track: handles compact wake payloads pushed by an off-device
 /// watcher over FCM HTTP v1 (Android) or APNs HTTP/2 (iOS) without coupling shared code to vendor SDKs.
 /// </summary>

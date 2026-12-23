@@ -6,6 +6,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Maui;
 using MostaqlK.Core;
 using MostaqlK.Services;
+using MostaqlK.Services.Background;
 using MostaqlK.Services.Diagnostics;
 using MostaqlK.Services.Onboarding;
 using MostaqlK.Services.Pipeline;
@@ -122,17 +123,16 @@ public class PollJobService : JobService
                 var lifecycle = services?.GetService<AppLifecycleService>();
                 if (lifecycle is not null)
                 {
+                    // Cold OS wakes are headless: mark background + notify-eligible BEFORE the
+                    // cycle so AndroidNotificationSender does not drop every alert.
+                    lifecycle.IsInBackground = PlainBool.True;
                     lifecycle.IsReadyToNotify = PlainBool.True;
                 }
 
-                foreach (var poll in orchestrator.All
-                    .Select(static pipeline => pipeline.Poll)
-                    .Where(static poll => poll is { IsPaused.Value: false, PlatformEnabled.Value: true }
-                        && poll.Status != PollServiceStatus.Polling))
-                {
-                    cancellationToken.ThrowIfCancellationRequested();
-                    _ = await poll.PollOnceAsync(cancellationToken).ConfigureAwait(false);
-                }
+                // Shared bounded cycle: honors IsPollingActive, seeds cadence/query/enablement,
+                // polls once per enabled source, drains enrichment, and flushes the grouper.
+                await BoundedBackgroundCycle.RunAsync(
+                    services!, TimeSpan.FromSeconds(45), cancellationToken).ConfigureAwait(false);
             }
         }
         catch (OperationCanceledException ex)

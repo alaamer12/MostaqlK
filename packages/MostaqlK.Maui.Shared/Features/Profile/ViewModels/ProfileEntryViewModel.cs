@@ -2,6 +2,7 @@ using System.Collections.ObjectModel;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using MostaqlK.Core.Analysis;
+using MostaqlK.Core.Formatting;
 using MostaqlK.Core.Sources;
 using MostaqlK.Infrastructure.Database;
 using MostaqlK.Models;
@@ -24,6 +25,24 @@ public sealed class ProfileTagItem
     public string Slug { get; }
 
     public string Name { get; }
+}
+
+/// <summary>One selectable interest in the profile editor's chip row — the shared category
+/// vocabulary (<see cref="SharedFilterVocabulary"/>) projected to a toggle the form can bind.</summary>
+public sealed partial class ProfileInterestOption : ObservableObject
+{
+    public ProfileInterestOption(FilterFacetOption option)
+    {
+        Slug = option.Value.ToString();
+        LabelAr = option.LabelAr.Value;
+    }
+
+    public string Slug { get; }
+
+    public string LabelAr { get; }
+
+    [ObservableProperty]
+    public partial bool IsSelected { get; set; }
 }
 
 /// <summary>
@@ -195,7 +214,7 @@ public sealed partial class ProfileEntryViewModel : ObservableObject
     private readonly IUserProfileRepository _profiles;
     private readonly ISettingsRepository _settings;
     private readonly SourceRegistry _registry;
-    private readonly ActivePipeline _activePipeline;
+    private readonly SourcePipelineOrchestrator _orchestrator;
     private readonly GlobalAppStatusService _globalStatus;
     private readonly MostaqlK.Services.IProfileAvatarStore _avatars;
     private readonly IReadOnlyDictionary<SourceId, ISourceSessionProbe> _probes;
@@ -216,7 +235,7 @@ public sealed partial class ProfileEntryViewModel : ObservableObject
         IUserProfileRepository profiles,
         ISettingsRepository settings,
         SourceRegistry registry,
-        ActivePipeline activePipeline,
+        SourcePipelineOrchestrator orchestrator,
         GlobalAppStatusService globalStatus,
         MostaqlK.Services.IProfileAvatarStore avatars,
         IEnumerable<ISourceSessionProbe> probes,
@@ -225,7 +244,7 @@ public sealed partial class ProfileEntryViewModel : ObservableObject
         _profiles = profiles;
         _settings = settings;
         _registry = registry;
-        _activePipeline = activePipeline;
+        _orchestrator = orchestrator;
         _globalStatus = globalStatus;
         _avatars = avatars;
         // One probe per source that has proven a session-only URL. A source with no probe is
@@ -238,6 +257,12 @@ public sealed partial class ProfileEntryViewModel : ObservableObject
         NewSkillText = string.Empty;
         SourceNameAr = string.Empty;
         CurrencySuffix = string.Empty;
+        CrawlErrorText = string.Empty;
+        LastSyncText = string.Empty;
+        foreach (var option in SharedFilterVocabulary.CommonCategoryOptions(registry))
+        {
+            AvailableInterests.Add(new ProfileInterestOption(option));
+        }
     }
 
     /// <summary>
@@ -329,6 +354,44 @@ public sealed partial class ProfileEntryViewModel : ObservableObject
 
     [ObservableProperty]
     public partial string NewSkillText { get; set; }
+
+    /// <summary>
+    /// The site profile handle this source's own-profile read crawls as (R2.8). Accepts a bare
+    /// handle or a full profile URL — <see cref="BuildDraft"/> normalizes either to the handle, so
+    /// pasting «https://site/u/amr» and typing «amr» store the same value.
+    /// </summary>
+    [ObservableProperty]
+    public partial string? Username { get; set; }
+
+    /// <summary>Identity fields the profile page edits (schema v13). Display fallbacks to the last
+    /// usable crawl's «name»/«title»/«bio» slots when the user has never typed them (R1.6).</summary>
+    [ObservableProperty]
+    public partial string? DisplayName { get; set; }
+
+    [ObservableProperty]
+    public partial string? Headline { get; set; }
+
+    [ObservableProperty]
+    public partial string? Bio { get; set; }
+
+    /// <summary>The shared category vocabulary offered as interest chips in the editor.</summary>
+    public ObservableCollection<ProfileInterestOption> AvailableInterests { get; } = [];
+
+    /// <summary>True while an on-demand own-profile sync («مزامنة الآن») is in flight.</summary>
+    [ObservableProperty]
+    public partial bool IsSyncing { get; set; }
+
+    /// <summary>When the newest snapshot row was crawled, e.g. «آخر مزامنة: قبل ساعتين».</summary>
+    [ObservableProperty]
+    public partial string LastSyncText { get; set; }
+
+    /// <summary>Actionable Arabic copy for the newest snapshot's failure kind, or empty on success.</summary>
+    [ObservableProperty]
+    public partial string CrawlErrorText { get; set; }
+
+    public bool HasCrawlError => !string.IsNullOrWhiteSpace(CrawlErrorText);
+
+    public bool HasLastSync => !string.IsNullOrWhiteSpace(LastSyncText);
 
     [ObservableProperty]
     public partial string SourceNameAr { get; set; }
@@ -493,26 +556,48 @@ public sealed partial class ProfileEntryViewModel : ObservableObject
 
     public async Task LoadAsync(SourceId source)
     {
-        IsLoading = true;
-        _source = source;
         var descriptor = _registry.Get(source);
-        SourceNameAr = descriptor.DisplayNameAr.Value;
-        CurrencySuffix = descriptor.CurrencySuffix.Value;
-        _canon = descriptor.ProfileCanon;
-        EnsureCells();
-        Cell(TargetBandKey).SubAr = descriptor.CurrencySuffix.Value;
-        AvatarPhotoPath = _avatars.TryGetPhotoPath(source)?.Primitive.Value;
-        InitialsText = InitialsOf(PlainString.From(_loaded?.Username?.Value))?.Value;
+        await MainThread.InvokeOnMainThreadAsync(() =>
+        {
+            IsLoading = true;
+            _source = source;
+            SourceNameAr = descriptor.DisplayNameAr.Value;
+            CurrencySuffix = descriptor.CurrencySuffix.Value;
+            _canon = descriptor.ProfileCanon;
+            EnsureCells();
+            Cell(TargetBandKey).SubAr = descriptor.CurrencySuffix.Value;
+            AvatarPhotoPath = _avatars.TryGetPhotoPath(source)?.Primitive.Value;
 
-        // Not yet asked, so the session section stays absent. Probing is a network call and this page
-        // has everything it needs on disk — see the probe below the render, not before it.
-        SessionState = SessionProbeState.NotProbed;
+            // Not yet asked, so the session section stays absent. Probing is a network call and this
+            // page has everything it needs on disk — see the probe below the render, not before it.
+            SessionState = SessionProbeState.NotProbed;
+        }).ConfigureAwait(false);
 
+        UserProfile? loaded = null;
+        string? loadError = null;
         try
         {
             var read = await _profiles.GetAsync(source).ConfigureAwait(false);
-            _loaded = read.IsOk.Value ? read.Value : null;
-            StatusMessage = read.IsOk.Value ? string.Empty : read.Error.ExternalMessage.Value;
+            loaded = read.IsOk.Value ? read.Value : null;
+            loadError = read.IsOk.Value ? null : read.Error.ExternalMessage.Value;
+            await LoadScrapedFieldsAsync(source).ConfigureAwait(false);
+        }
+        catch (Exception ex)
+        {
+            // A page must never throw back into an async-void OnAppearing (the crash class the
+            // animation-safety rules exist for). The repository reports failure as a value; this is
+            // the unexpected path, and it is logged rather than swallowed.
+            MostaqlK.Services.Diagnostics.InteractionLogger.Mark(PlainString.From("Profile.Load"), PlainString.From("E"), new { Error = ex.Message });
+            loadError = "تعذّر قراءة ملفك لهذه المنصة.";
+        }
+
+        // Every ObservableCollection/ObservableProperty write happens HERE, on the main thread:
+        // the reads above ran with ConfigureAwait(false), so their continuation is a pool thread
+        // and mutating bound state there is the collection-changed-off-UI-thread crash class.
+        await MainThread.InvokeOnMainThreadAsync(() =>
+        {
+            _loaded = loaded;
+            StatusMessage = loadError ?? string.Empty;
 
             Skills.Clear();
             foreach (var tag in _loaded?.Skills ?? Array.Empty<ProfileTag>())
@@ -525,6 +610,7 @@ public sealed partial class ProfileEntryViewModel : ObservableObject
             {
                 Interests.Add(new ProfileTagItem(tag));
             }
+            SyncInterestSelection();
 
             EnsureCells();
             Cell(TargetBandKey).Value = _loaded?.TargetBand?.Value;
@@ -537,32 +623,36 @@ public sealed partial class ProfileEntryViewModel : ObservableObject
                 cell.IsEditing = false;
             }
 
-            InitialsText = InitialsOf(PlainString.From(_loaded?.Username?.Value))?.Value;
+            Username = _loaded?.Username?.Value;
+            // R1.6 identity fallback: an unedited field shows what the last usable crawl read,
+            // so the page is never blank where the site already answered.
+            DisplayName = _loaded?.DisplayName?.Value ?? ScrapedValue("name");
+            Headline = _loaded?.Headline?.Value ?? ScrapedValue("title");
+            Bio = _loaded?.Bio?.Value ?? ScrapedValue("bio");
+
+            var identityName = DisplayName ?? Username;
+            InitialsText = string.IsNullOrWhiteSpace(identityName)
+                ? null
+                : ArabicNameFormatter.GetInitials(PlainString.From(identityName)).Value;
+
             IsDirty = false;
-            await LoadScrapedFieldsAsync(source).ConfigureAwait(false);
-        }
-        catch (Exception ex)
-        {
-            // A page must never throw back into an async-void OnAppearing (the crash class the
-            // animation-safety rules exist for). The repository reports failure as a value; this is
-            // the unexpected path, and it is logged rather than swallowed.
-            MostaqlK.Services.Diagnostics.InteractionLogger.Mark(PlainString.From("Profile.Load"), PlainString.From("E"), new { Error = ex.Message });
-            StatusMessage = "تعذّر قراءة ملفك لهذه المنصة.";
-        }
-        finally
-        {
             IsLoading = false;
             MeasureCompleteness();
             RaiseShape();
-        }
+        }).ConfigureAwait(false);
+
+        await RefreshCrawlInfoAsync().ConfigureAwait(false);
 
         // The probe runs AFTER the page has rendered, and it is bounded. This is the defect a parity
         // capture caught rather than a code read: the page used to await mostaql.com before showing
         // anything it already had on disk, so a slow site left the profile on its shimmer for as long as
         // the socket took — a live network call inside a local read path. The session section appears
         // when the answer arrives, which is also the honest order: the facts the app holds first, then
-        // the site's opinion about the cookie.
-        await ProbeSessionAsync(descriptor, source).ConfigureAwait(false);
+        // the site's opinion about the cookie. Deliberately NOT awaited: the probe is bounded but
+        // still a network call, and awaiting it here held every caller's UI on its shimmer for up
+        // to ProbeBudgetSeconds after all local data was already on screen. It marshals its own
+        // result onto the main thread when it lands.
+        _ = ProbeSessionAsync(source);
     }
 
     /// <summary>
@@ -618,13 +708,138 @@ public sealed partial class ProfileEntryViewModel : ObservableObject
     {
         if (item is not null && Interests.Remove(item))
         {
+            SyncInterestSelection();
             MarkDirty();
             RaiseShape();
         }
     }
 
+    /// <summary>Toggles one shared-vocabulary interest chip; the stored tag keeps the chip's
+    /// Arabic label so <see cref="UserProfile.Interests"/> never persists a bare slug (R2.1).</summary>
     [RelayCommand]
-    public async Task SaveAsync()
+    private void ToggleInterest(ProfileInterestOption? option)
+    {
+        if (option is null)
+        {
+            return;
+        }
+
+        option.IsSelected = !option.IsSelected;
+        var existing = Interests.FirstOrDefault(i =>
+            string.Equals(i.Slug, option.Slug, StringComparison.OrdinalIgnoreCase));
+        if (option.IsSelected)
+        {
+            if (existing is null)
+            {
+                Interests.Add(new ProfileTagItem(new ProfileTag(
+                    NonEmptyString.From(PlainString.From(option.Slug)),
+                    NonEmptyString.From(PlainString.From(option.LabelAr)))));
+            }
+        }
+        else if (existing is not null)
+        {
+            Interests.Remove(existing);
+        }
+
+        MarkDirty();
+        RaiseShape();
+    }
+
+    /// <summary>The value the last usable crawl produced for a canon key, or null — the read-only
+    /// half of the identity fallback (R1.6). Blank scraped text is not a value.</summary>
+    private string? ScrapedValue(string key) =>
+        new ProfileFacts(_loaded ?? new UserProfile { Source = _source }, _scraped).ScrapedValue(
+            ProfileCanonKey.From(PlainString.From(key)))?.Value;
+
+    /// <summary>Re-mirrors the stored interest tags onto the vocabulary chips after any mutation.</summary>
+    private void SyncInterestSelection()
+    {
+        var selected = new HashSet<string>(Interests.Select(i => i.Slug), StringComparer.OrdinalIgnoreCase);
+        foreach (var option in AvailableInterests)
+        {
+            option.IsSelected = selected.Contains(option.Slug);
+        }
+    }
+
+    /// <summary>
+    /// «مزامنة الآن»: forces this source's own-profile crawl through its running pipeline and then
+    /// re-reads the newest snapshot row so the page shows the attempt's age and failure kind
+    /// (R2.8 — a failed crawl is evidence with a reason, never a blank profile).
+    /// </summary>
+    [RelayCommand]
+    [MostaqlK.Core.ErrorOutcome(MostaqlK.Core.ErrorOutcome.Handled, Label = "ProfileEntryViewModel.SyncProfileNowAsync")]
+    private async Task SyncProfileNowAsync()
+    {
+        if (IsSyncing)
+        {
+            return;
+        }
+
+        IsSyncing = true;
+        CrawlErrorText = string.Empty;
+        LastSyncText = string.Empty;
+        try
+        {
+            var result = await _orchestrator.For(_source).SyncProfileNowAsync(CancellationToken.None).ConfigureAwait(false);
+            if (result.IsError.Value)
+            {
+                await MainThread.InvokeOnMainThreadAsync(() => CrawlErrorText = result.Error.ExternalMessage.Value).ConfigureAwait(false);
+            }
+            else if (result.Value is null)
+            {
+                await MainThread.InvokeOnMainThreadAsync(() =>
+                    CrawlErrorText = "لا يوجد اسم مستخدم محفوظ بعد — أدخله من صفحة التعديل أولًا.").ConfigureAwait(false);
+            }
+        }
+        catch (Exception ex)
+        {
+            MostaqlK.Services.Diagnostics.InteractionLogger.Mark(PlainString.From("Profile.SyncNow"), PlainString.From("E"), new { Error = ex.Message });
+            await MainThread.InvokeOnMainThreadAsync(() => CrawlErrorText = "تعذّرت المزامنة الآن.").ConfigureAwait(false);
+        }
+        finally
+        {
+            await RefreshCrawlInfoAsync().ConfigureAwait(false);
+            await MainThread.InvokeOnMainThreadAsync(() => IsSyncing = false).ConfigureAwait(false);
+        }
+    }
+
+    /// <summary>Projects the newest snapshot row onto the sync labels. A failed newest row reports
+    /// its <see cref="ProfileReadErrorKind"/> as actionable copy; an old success still shows its age.</summary>
+    private async Task RefreshCrawlInfoAsync()
+    {
+        var latest = await _snapshots.GetLatestAsync(_source).ConfigureAwait(false);
+        if (!latest.IsOk.Value || latest.Value is not { } snapshot)
+        {
+            return;
+        }
+
+        var syncText = $"آخر مزامنة: {ArabicRelativeTime.Since(snapshot.CrawledAt).Value}";
+        var errorText = snapshot.Ok.Value ? string.Empty : CrawlErrorAr(snapshot.ErrorKind);
+        await MainThread.InvokeOnMainThreadAsync(() =>
+        {
+            LastSyncText = syncText;
+            if (!snapshot.Ok.Value)
+            {
+                CrawlErrorText = errorText;
+            }
+        }).ConfigureAwait(false);
+    }
+
+    private static string CrawlErrorAr(ProfileReadErrorKind? kind) => kind switch
+    {
+        ProfileReadErrorKind.SessionExpired => "انتهت الجلسة — اربط الكوكيز من جديد ليُقرأ ملفك.",
+        ProfileReadErrorKind.WafChallenge => "الموقع يطلب تحققًا إضافيًا — حدّث توكن الحماية من الإعدادات.",
+        ProfileReadErrorKind.NotFound => "لم يجد التطبيق ملفك على المنصة — تحقق من اسم المستخدم.",
+        ProfileReadErrorKind.Network => "تعذر الوصول إلى الموقع — تحقق من الاتصال ثم أعد المحاولة.",
+        ProfileReadErrorKind.ParseEmpty => "قُرئت الصفحة لكن لم تظهر بيانات ملفك — جرّب لاحقًا.",
+        _ => "تعذّرت آخر مزامنة للملف.",
+    };
+
+    /// <summary>Saves the draft; returns whether the row actually landed so callers stop guessing
+    /// failure from <see cref="IsDirty"/> (which any later keystroke can flip back on).</summary>
+    [RelayCommand]
+    [MostaqlK.Core.ErrorOutcome(MostaqlK.Core.ErrorOutcome.Handled, Label = "ProfileEntryViewModel.SaveAsync")]
+    public async Task<PlainBool> SaveAsync()
     {
         IsSaving = true;
         try
@@ -639,47 +854,35 @@ public sealed partial class ProfileEntryViewModel : ObservableObject
             var written = await _profiles.UpsertAsync(next).ConfigureAwait(false);
             if (!written.IsOk.Value)
             {
-                StatusMessage = written.Error.ExternalMessage.Value;
-                return;
+                await MainThread.InvokeOnMainThreadAsync(() => StatusMessage = written.Error.ExternalMessage.Value).ConfigureAwait(false);
+                return PlainBool.False;
             }
 
-            _loaded = next;
-            _completeness = measured;
-            FillGaps();
-            DeriveQuery();
-            IsDirty = false;
-            StatusMessage = "حُفظ.";
+            await MainThread.InvokeOnMainThreadAsync(() =>
+            {
+                _loaded = next;
+                _completeness = measured;
+                FillGaps();
+                DeriveQuery();
+                IsDirty = false;
+                StatusMessage = "حُفظ.";
+            }).ConfigureAwait(false);
+            return PlainBool.True;
         }
         catch (Exception ex)
         {
             MostaqlK.Services.Diagnostics.InteractionLogger.Mark(PlainString.From("Profile.Save"), PlainString.From("E"), new { Error = ex.Message });
-            StatusMessage = "لم يُحفظ — أعد المحاولة.";
+            await MainThread.InvokeOnMainThreadAsync(() => StatusMessage = "لم يُحفظ — أعد المحاولة.").ConfigureAwait(false);
+            return PlainBool.False;
         }
         finally
         {
-            IsSaving = false;
-            RaiseShape();
+            await MainThread.InvokeOnMainThreadAsync(() =>
+            {
+                IsSaving = false;
+                RaiseShape();
+            }).ConfigureAwait(false);
         }
-    }
-
-    /// <summary>Two letters at most — the rail cell is 40px and the mockup's stage shows two.</summary>
-    private static PlainString? InitialsOf(PlainString username)
-    {
-        if (username.IsNullOrWhiteSpace)
-        {
-            return null;
-        }
-
-        var words = username.Value.Split(new[] { ' ', '-', '_', '.' },
-            StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
-        if (words.Length == 0)
-        {
-            return null;
-        }
-
-        return PlainString.From(words.Length == 1
-            ? words[0].Length <= 2 ? words[0] : words[0][..2]
-            : new string(new[] { words[0][0], words[1][0] }));
     }
 
     /// <summary>
@@ -691,38 +894,48 @@ public sealed partial class ProfileEntryViewModel : ObservableObject
     /// </summary>
     internal const int ProbeBudgetSeconds = 8;
 
-    private async Task ProbeSessionAsync(ISourceDescriptor descriptor, SourceId source)
+    private async Task ProbeSessionAsync(SourceId source)
     {
         // No probe is run where the source does not need a session at all, and none where no session
         // has been stored: probing without a cookie would report "expired" for a user who never
         // claimed to have one.
-        if (!descriptor.Capabilities.NeedsSessionForFullEnrichment.Value
-            || !_probes.TryGetValue(source, out ISourceSessionProbe? probe)
+        // The capability flag describes full enrichment (attachments etc.), not whether a session
+        // probe exists: a source that ships a probe AND has a stored cookie gets probed even when
+        // the flag is off — that is exactly the Nafezly case, whose session page is cheap to ask.
+        if (!_probes.TryGetValue(source, out ISourceSessionProbe? probe)
             || probe is not { IsAvailable.Value: true }
             || !HasStoredSession(source).Value)
         {
-            SessionState = SessionProbeState.NotProbed;
-            RaiseShape();
+            await MainThread.InvokeOnMainThreadAsync(() =>
+            {
+                SessionState = SessionProbeState.NotProbed;
+                RaiseShape();
+            }).ConfigureAwait(false);
             return;
         }
 
+        SessionProbeState state;
         using var budget = new CancellationTokenSource(TimeSpan.FromSeconds(ProbeBudgetSeconds));
         try
         {
-            SessionState = await probe.ProbeAsync(budget.Token).ConfigureAwait(false);
+            state = await probe.ProbeAsync(budget.Token).ConfigureAwait(false);
         }
         catch (OperationCanceledException)
         {
             // The site did not answer inside the budget. That is not evidence about the user's cookie.
-            SessionState = SessionProbeState.Unknown;
+            state = SessionProbeState.Unknown;
         }
         catch (Exception ex)
         {
             MostaqlK.Services.Diagnostics.InteractionLogger.Mark(PlainString.From("Profile.Probe"), PlainString.From("E"), new { Error = ex.Message });
-            SessionState = SessionProbeState.Unknown;
+            state = SessionProbeState.Unknown;
         }
 
-        RaiseShape();
+        await MainThread.InvokeOnMainThreadAsync(() =>
+        {
+            SessionState = state;
+            RaiseShape();
+        }).ConfigureAwait(false);
     }
 
     /// <summary>
@@ -753,6 +966,18 @@ public sealed partial class ProfileEntryViewModel : ObservableObject
     /// </summary>
     private UserProfile BuildDraft() => (_loaded ?? new UserProfile { Source = _source }) with
     {
+        Username = NonEmptyString.TryFrom(PlainString.From(NormalizeHandle(Username)), out var handle)
+            ? handle
+            : null,
+        DisplayName = NonEmptyString.TryFrom(PlainString.From(DisplayName), out var displayName)
+            ? displayName
+            : null,
+        Headline = NonEmptyString.TryFrom(PlainString.From(Headline), out var headline)
+            ? headline
+            : null,
+        Bio = NonEmptyString.TryFrom(PlainString.From(Bio), out var bio)
+            ? bio
+            : null,
         TargetBand = NonEmptyString.TryFrom(PlainString.From(Cell(TargetBandKey).Value), out var targetBand)
             ? targetBand
             : null,
@@ -774,6 +999,7 @@ public sealed partial class ProfileEntryViewModel : ObservableObject
     /// R2.1: the per-source query string is an OUTPUT of the stored interest tags, built by the same
     /// composer the wizard uses, so the two writers cannot disagree about what the feed filters on.
     /// </summary>
+    [MostaqlK.Core.ErrorOutcome(MostaqlK.Core.ErrorOutcome.Ignored, Label = "ProfileEntryViewModel.DeriveQuery")]
     private void DeriveQuery()
     {
         var query = OnboardingQueryComposer.BuildQueryFor(
@@ -781,10 +1007,42 @@ public sealed partial class ProfileEntryViewModel : ObservableObject
             Interests.Select(i => FilterFacetValue.From(PlainString.From(i.Slug))).ToList());
         var queryText = query.ToString();
         _settings.Set(_source, SettingsKeys.QueryParams, queryText);
-        if (_source == _globalStatus.ActiveSource)
+        // The query must reach THIS source's running pipeline — not whichever source happens to be
+        // active — so a profile edit on a background source still governs its next poll.
+        try
         {
-            _activePipeline.Poll.QueryParams = query;
+            _orchestrator.For(_source).Poll.QueryParams = query;
         }
+        catch (KeyNotFoundException)
+        {
+            // A registered source without a built pipeline keeps its settings row; there is simply
+            // no live loop to push into yet.
+        }
+    }
+
+    /// <summary>
+    /// Reduces whatever the user pasted — a bare handle («amr») or a full profile URL
+    /// («https://site.example/u/amr») — to the handle the source's profile route expects. The rule
+    /// is deliberately source-blind: profile routes end in the handle, so the last path segment is
+    /// it; scheme, host, query and a leading «@» are all dropped.
+    /// </summary>
+    internal static string? NormalizeHandle(string? raw)
+    {
+        var text = raw?.Trim().TrimEnd('/');
+        if (string.IsNullOrEmpty(text))
+        {
+            return null;
+        }
+
+        var segment = text[(text.LastIndexOf('/') + 1)..];
+        var cut = segment.IndexOfAny(['?', '#']);
+        if (cut >= 0)
+        {
+            segment = segment[..cut];
+        }
+
+        segment = segment.Trim().Trim('@').Trim();
+        return segment.Length == 0 ? null : segment;
     }
 
     private void EnsureCells()

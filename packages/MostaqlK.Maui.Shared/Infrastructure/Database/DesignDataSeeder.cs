@@ -109,9 +109,20 @@ public sealed class DesignDataSeeder
 
     private const long MostaqlPurgeMaxId = 1399999;
 
+    /// <summary>V4 mobile fixture project ids (<see cref="BuildV4MostaqlProjects"/>/
+    /// <see cref="BuildV4NafezlyProjects"/> write 1400111..1400158).</summary>
+    private const long MostaqlV4PurgeMinId = 1400000;
+
+    private const long MostaqlV4PurgeMaxId = 1499999;
+
     private const long MostaqlOwnerPurgeMinId = 9300000;
 
     private const long MostaqlOwnerPurgeMaxId = 9300999;
+
+    /// <summary>V4 mobile fixture owner ids (9400001..9400013 mostaql, 9400011..9400013 nafezly).</summary>
+    private const long MostaqlV4OwnerPurgeMinId = 9400000;
+
+    private const long MostaqlV4OwnerPurgeMaxId = 9400999;
 
     private const long NafezlyPurgeMinId = 990000000;
 
@@ -196,6 +207,11 @@ public sealed class DesignDataSeeder
     /// through the canonical <see cref="SourceId"/> factory, never compared as a string.</summary>
     private static SourceId V3Nafezly => SourceId.From(PlainString.From("nafezly"));
 
+    /// <summary>TraceScope fault reporting needs an <see cref="Exception"/>; a DomainError's own
+    /// cause wins, otherwise the structured error text becomes the exception message.</summary>
+    private static Exception AsException(DomainError error) =>
+        error.Cause ?? new InvalidOperationException(error.ToString());
+
     public Task<Result<PlainInt>> SeedAsync(CancellationToken cancellationToken = default)
         => SeedAsync(SeedMode.Mvp, cancellationToken);
 
@@ -210,6 +226,7 @@ public sealed class DesignDataSeeder
         };
     }
 
+    [MostaqlK.Core.ErrorOutcome(MostaqlK.Core.ErrorOutcome.Rethrown, Label = "SeedMvpAsync")]
     private async Task<Result<PlainInt>> SeedMvpAsync(CancellationToken cancellationToken)
     {
         _settings.Set(SourceId.LegacyDefaultSource, SettingsKeys.MaxRequestsPerMinute, RequestsPerMinute);
@@ -271,6 +288,7 @@ public sealed class DesignDataSeeder
     /// flag off on a mixed store actually cleans it up instead of merely disabling the preference.
     /// </summary>
     [TraceInteraction("DesignDataSeeder.PurgeSeededRows")]
+    [MostaqlK.Core.ErrorOutcome(MostaqlK.Core.ErrorOutcome.Rethrown, Label = "PurgeSeededRowsAsync")]
     public async Task<Result<PlainInt>> PurgeSeededRowsAsync(CancellationToken cancellationToken = default)
     {
         using var scope = TraceScope.Begin(PlainString.From("DesignDataSeeder.PurgeSeededRows"));
@@ -282,11 +300,33 @@ public sealed class DesignDataSeeder
             cancellationToken).ConfigureAwait(false);
         if (!mostaqlResult.IsOk.Value)
         {
-            scope.MarkFaulted(new InvalidOperationException(mostaqlResult.Error.ToString()));
+            scope.MarkFaulted(AsException(mostaqlResult.Error));
             return Result<PlainInt>.Err(mostaqlResult.Error);
         }
 
+        var mostaqlV4Result = await _projectRepository.DeleteByProjectIdRangeAsync(
+            SourceId.Mostaql,
+            SiteProjectId.From(PlainLong.From(MostaqlV4PurgeMinId)),
+            SiteProjectId.From(PlainLong.From(MostaqlV4PurgeMaxId)),
+            cancellationToken).ConfigureAwait(false);
+        if (!mostaqlV4Result.IsOk.Value)
+        {
+            scope.MarkFaulted(AsException(mostaqlV4Result.Error));
+            return Result<PlainInt>.Err(mostaqlV4Result.Error);
+        }
+
         var nafezlySource = V3Nafezly;
+        var nafezlyV4Result = await _projectRepository.DeleteByProjectIdRangeAsync(
+            nafezlySource,
+            SiteProjectId.From(PlainLong.From(MostaqlV4PurgeMinId)),
+            SiteProjectId.From(PlainLong.From(MostaqlV4PurgeMaxId)),
+            cancellationToken).ConfigureAwait(false);
+        if (!nafezlyV4Result.IsOk.Value)
+        {
+            scope.MarkFaulted(AsException(nafezlyV4Result.Error));
+            return Result<PlainInt>.Err(nafezlyV4Result.Error);
+        }
+
         var nafezlyResult = await _projectRepository.DeleteByProjectIdRangeAsync(
             nafezlySource,
             SiteProjectId.From(PlainLong.From(NafezlyPurgeMinId)),
@@ -294,7 +334,7 @@ public sealed class DesignDataSeeder
             cancellationToken).ConfigureAwait(false);
         if (!nafezlyResult.IsOk.Value)
         {
-            scope.MarkFaulted(new InvalidOperationException(nafezlyResult.Error.ToString()));
+            scope.MarkFaulted(AsException(nafezlyResult.Error));
             return Result<PlainInt>.Err(nafezlyResult.Error);
         }
 
@@ -305,8 +345,30 @@ public sealed class DesignDataSeeder
             cancellationToken).ConfigureAwait(false);
         if (!ownersResult.IsOk.Value)
         {
-            scope.MarkFaulted(new InvalidOperationException(ownersResult.Error.ToString()));
+            scope.MarkFaulted(AsException(ownersResult.Error));
             return Result<PlainInt>.Err(ownersResult.Error);
+        }
+
+        var mostaqlV4OwnersResult = await _ownerRepository.DeleteByIdRangeAsync(
+            SourceId.Mostaql,
+            OwnerId.From(PlainLong.From(MostaqlV4OwnerPurgeMinId)),
+            OwnerId.From(PlainLong.From(MostaqlV4OwnerPurgeMaxId)),
+            cancellationToken).ConfigureAwait(false);
+        if (!mostaqlV4OwnersResult.IsOk.Value)
+        {
+            scope.MarkFaulted(AsException(mostaqlV4OwnersResult.Error));
+            return Result<PlainInt>.Err(mostaqlV4OwnersResult.Error);
+        }
+
+        var nafezlyV4OwnersResult = await _ownerRepository.DeleteByIdRangeAsync(
+            nafezlySource,
+            OwnerId.From(PlainLong.From(MostaqlV4OwnerPurgeMinId)),
+            OwnerId.From(PlainLong.From(MostaqlV4OwnerPurgeMaxId)),
+            cancellationToken).ConfigureAwait(false);
+        if (!nafezlyV4OwnersResult.IsOk.Value)
+        {
+            scope.MarkFaulted(AsException(nafezlyV4OwnersResult.Error));
+            return Result<PlainInt>.Err(nafezlyV4OwnersResult.Error);
         }
 
         var nafezlyOwnersResult = await _ownerRepository.DeleteByIdRangeAsync(
@@ -316,7 +378,7 @@ public sealed class DesignDataSeeder
             cancellationToken).ConfigureAwait(false);
         if (!nafezlyOwnersResult.IsOk.Value)
         {
-            scope.MarkFaulted(new InvalidOperationException(nafezlyOwnersResult.Error.ToString()));
+            scope.MarkFaulted(AsException(nafezlyOwnersResult.Error));
             return Result<PlainInt>.Err(nafezlyOwnersResult.Error);
         }
 
@@ -329,7 +391,7 @@ public sealed class DesignDataSeeder
             V3Nafezly, SiteProjectId.From(PlainLong.From(V3DetailsNafezlyProjectId)), [], cancellationToken).ConfigureAwait(false);
         if (!bidderPurge.IsOk.Value)
         {
-            scope.MarkFaulted(new InvalidOperationException(bidderPurge.Error.ToString()));
+            scope.MarkFaulted(AsException(bidderPurge.Error));
             return Result<PlainInt>.Err(bidderPurge.Error);
         }
 
@@ -338,7 +400,7 @@ public sealed class DesignDataSeeder
         if (!profileMostaql.IsOk.Value || !profileNafezly.IsOk.Value)
         {
             var profileError = profileMostaql.IsOk.Value ? profileNafezly.Error : profileMostaql.Error;
-            scope.MarkFaulted(new InvalidOperationException(profileError.ToString()));
+            scope.MarkFaulted(AsException(profileError));
             return Result<PlainInt>.Err(profileError);
         }
 
@@ -348,12 +410,12 @@ public sealed class DesignDataSeeder
         if (!purgeMostaqlReads.IsOk.Value || !purgeNafezlyReads.IsOk.Value)
         {
             var snapshotError = purgeMostaqlReads.IsOk.Value ? purgeNafezlyReads.Error : purgeMostaqlReads.Error;
-            scope.MarkFaulted(new InvalidOperationException(snapshotError.ToString()));
+            scope.MarkFaulted(AsException(snapshotError));
             return Result<PlainInt>.Err(snapshotError);
         }
 
-        var purgedProjectRows = mostaqlResult.Value.Value + nafezlyResult.Value.Value;
-        InteractionLogger.Mark(PlainString.From("DesignDataSeeder.PurgeSeededRows.Completed"), PlainString.From("A"), new { purgedProjectRows, purgedOwnerRows = ownersResult.Value.Value + nafezlyOwnersResult.Value.Value });
+        var purgedProjectRows = mostaqlResult.Value.Value + mostaqlV4Result.Value.Value + nafezlyResult.Value.Value + nafezlyV4Result.Value.Value;
+        InteractionLogger.Mark(PlainString.From("DesignDataSeeder.PurgeSeededRows.Completed"), PlainString.From("A"), new { purgedProjectRows, purgedOwnerRows = ownersResult.Value.Value + mostaqlV4OwnersResult.Value.Value + nafezlyV4OwnersResult.Value.Value + nafezlyOwnersResult.Value.Value });
 
         return Result<PlainInt>.Ok(PlainInt.From(purgedProjectRows));
     }
@@ -367,6 +429,7 @@ public sealed class DesignDataSeeder
     /// <see cref="V3DetailsNafezlyProjectId"/>). Idempotent: clears the store first, exactly like
     /// the MVP seed; everything goes through the real repositories.
     /// </summary>
+    [MostaqlK.Core.ErrorOutcome(MostaqlK.Core.ErrorOutcome.Rethrown, Label = "SeedV3Async")]
     private async Task<Result<PlainInt>> SeedV3Async(CancellationToken cancellationToken)
     {
         var cleared = await _projectRepository.ClearAllAsync(cancellationToken).ConfigureAwait(false);
@@ -485,14 +548,6 @@ public sealed class DesignDataSeeder
         return Result<PlainInt>.Ok(PlainInt.From(seeded));
     }
 
-    /// <summary>Per-source fixture stat keys the mobile v4 mockups print verbatim
-    /// (<c>s.today</c> / <c>s.tracked</c> / <c>s.rate</c> / <c>s.lastScan</c> in v4-shell.js).
-    /// Pages read them with a computed fallback, so normal launches are unaffected.</summary>
-    public static readonly SettingKey V4FixtureStatToday = SettingKey.From(PlainString.From("design.v4.stat.today"));
-    public static readonly SettingKey V4FixtureStatTracked = SettingKey.From(PlainString.From("design.v4.stat.tracked"));
-    public static readonly SettingKey V4FixtureStatRate = SettingKey.From(PlainString.From("design.v4.stat.rate"));
-    public static readonly SettingKey V4FixtureStatLastScan = SettingKey.From(PlainString.From("design.v4.stat.lastscan"));
-
     /// <summary>
     /// Writes the dataset <c>design/surfaces/mobile/pages/*.html</c> is drawn against: the seven
     /// platform projects verbatim (titles, budgets, clients, abbreviated times, unread flags,
@@ -501,6 +556,7 @@ public sealed class DesignDataSeeder
     /// profile/read fixtures. Project ids are chosen so the app's
     /// <c>30 + id % 65</c> score-pill formula lands on the mockup's SCORES map exactly.
     /// </summary>
+    [MostaqlK.Core.ErrorOutcome(MostaqlK.Core.ErrorOutcome.Rethrown, Label = "SeedV4Async")]
     private async Task<Result<PlainInt>> SeedV4Async(CancellationToken cancellationToken)
     {
         var cleared = await _projectRepository.ClearAllAsync(cancellationToken).ConfigureAwait(false);
@@ -512,20 +568,8 @@ public sealed class DesignDataSeeder
         _settings.SetGlobal(SettingsKeys.PollIntervalSeconds, 30);
         _settings.Set(SourceId.Mostaql, SettingsKeys.MaxRequestsPerMinute, 12);
         _settings.Set(V3Nafezly, SettingsKeys.MaxRequestsPerMinute, 8);
-        // PollIntervalSeconds is Global in SettingsCatalog; store as global seed value.
-        _settings.SetGlobal(SettingsKeys.PollIntervalSeconds, 30);
         _settings.SetGlobal(SettingsKeys.NotificationGroupingEnabled, true);
         _settings.SetGlobal(SettingsKeys.StartupEnabled, false);
-
-        // The stat literals the mockups print (home stats grid + projects context bar).
-        _settings.Set(SourceId.Mostaql, V4FixtureStatToday, 12);
-        _settings.Set(SourceId.Mostaql, V4FixtureStatTracked, 98);
-        _settings.Set(SourceId.Mostaql, V4FixtureStatRate, "6/ساعة");
-        _settings.Set(SourceId.Mostaql, V4FixtureStatLastScan, "منذ 12 ث");
-        _settings.Set(V3Nafezly, V4FixtureStatToday, 5);
-        _settings.Set(V3Nafezly, V4FixtureStatTracked, 49);
-        _settings.Set(V3Nafezly, V4FixtureStatRate, "4/ساعة");
-        _settings.Set(V3Nafezly, V4FixtureStatLastScan, "منذ 41 ث");
 
         var now = DateTimeOffset.UtcNow;
         var seeded = 0;
