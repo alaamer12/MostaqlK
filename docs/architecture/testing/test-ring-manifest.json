@@ -142,6 +142,7 @@
     "apps/admin/tools/ParserTests/EnvironmentSeamGate.cs": "GATES",
     "apps/admin/tools/ParserTests/TelegramEnvSeamGate.cs": "GATES",
     "apps/admin/tools/ParserTests/TelegramSdkImportWallGate.cs": "GATES",
+    "apps/admin/tools/ParserTests/TelegramWireFormatGate.cs": "GATES",
     "apps/admin/tools/ParserTests/TestDataLiteralGate.cs": "GATES",
     "apps/admin/tools/ParserTests/TopologyBoundaryGate.cs": "GATES",
     "apps/admin/tools/ParserTests/TypingTiersGate.cs": "GATES",

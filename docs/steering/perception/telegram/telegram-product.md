@@ -14,6 +14,10 @@ no accounts, no feed browsing, no bidding.
 ## Lifecycle
 
 - **Onboarding:** `/start` → sources picker → categories picker → confirm → `active`.
+  The wizard is a single evolving message — every inline-keyboard step edits it in
+  place rather than sending a new bubble. The bot publishes its command menu via
+  `setMyCommands` at startup (localized `ar`/`en` descriptions), so `/` shows the
+  full command list in every client.
   `/prefs` re-enters with selections pre-checked; `/lang` switches `ar`/`en` (BCP-47 fallback);
   `/pause`/`/resume` suppress/drain delivery; `/stop` resets to onboarding with prefs cleared.
 - **Delivery:** feed cursor pages `GET /api/v1/projects` → per-subscriber match →
