@@ -205,6 +205,55 @@ public sealed class SchemaMigrationTests
         }
     }
 
+    [Fact]
+    public async Task Core_v14_schema_is_normalized_fk_clean_and_fk_pragma_restored()
+    {
+        using var fixture = new SchemaFixture();
+        using (SqliteConnection connection = fixture.Factory.CreateConnection())
+        {
+            SqliteConnectionFactory.EnsureSchema(connection, [new CoreSchemaModule()]);
+        }
+
+        using (SqliteConnection verify = fixture.Factory.CreateConnection())
+        {
+            // Table-rebuild migrations toggle PRAGMA foreign_keys off outside their
+            // transaction; the runner must always restore it before returning.
+            using (SqliteCommand pragma = verify.CreateCommand())
+            {
+                pragma.CommandText = "PRAGMA foreign_keys;";
+                Assert.Equal(1L, (long)(await pragma.ExecuteScalarAsync())!);
+            }
+
+            using (SqliteCommand check = verify.CreateCommand())
+            {
+                check.CommandText = "SELECT COUNT(*) FROM pragma_foreign_key_check;";
+                Assert.Equal(0L, (long)(await check.ExecuteScalarAsync())!);
+            }
+
+            foreach (var table in new[]
+                     {
+                         "project_read_state", "user_profile_missing_fields",
+                     })
+            {
+                Assert.True(await fixture.TableExistsAsync(table), $"{table} exists after core v14");
+            }
+
+            using (SqliteCommand cols = verify.CreateCommand())
+            {
+                cols.CommandText = "SELECT name FROM pragma_table_info('projects');";
+                var names = new List<string>();
+                using var reader = await cols.ExecuteReaderAsync();
+                while (await reader.ReadAsync())
+                {
+                    names.Add(reader.GetString(0));
+                }
+
+                Assert.DoesNotContain(names, n => string.Equals(n, "is_unread", StringComparison.Ordinal));
+                Assert.Equal(24, names.Count);
+            }
+        }
+    }
+
     private sealed class SchemaFixture : IDisposable
     {
         private readonly string _directory = Path.Combine(

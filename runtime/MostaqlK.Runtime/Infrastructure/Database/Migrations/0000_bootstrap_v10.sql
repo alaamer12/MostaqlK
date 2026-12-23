@@ -1,5 +1,8 @@
--- 0000_bootstrap_v10.sql — canonical v10 fresh-install bootstrap schema for CoreSchemaModule.
--- New databases land directly at schema version 10 without replaying historical v1..v10 alter steps.
+-- 0000_bootstrap_v10.sql — canonical fresh-install bootstrap schema for CoreSchemaModule.
+-- New databases land directly at the current schema version (v14) without replaying
+-- historical v1..v14 alter steps; the numbered steps are recorded as applied.
+-- Despite the historical filename, this file mirrors the POST-0014 schema: whenever a
+-- migration changes schema objects, mirror the final shape here too.
 
 CREATE TABLE IF NOT EXISTS projects (
     project_id INTEGER PRIMARY KEY,
@@ -21,7 +24,6 @@ CREATE TABLE IF NOT EXISTS projects (
     project_status TEXT,
     executor_name TEXT,
     owner_id INTEGER,
-    is_unread INTEGER NOT NULL DEFAULT 1,
     enrichment_status TEXT NOT NULL DEFAULT 'Pending',
     enrichment_error TEXT,
     enrichment_error_at TEXT,
@@ -30,6 +32,16 @@ CREATE TABLE IF NOT EXISTS projects (
 );
 
 CREATE UNIQUE INDEX IF NOT EXISTS ux_projects_source_site ON projects(source_id, site_project_id);
+CREATE INDEX IF NOT EXISTS ix_projects_source_id_project_id ON projects(source_id, project_id);
+
+-- v14: personal read state lives outside the shared market entity. A row exists only
+-- for projects the user marked read; unread is the absence of a row.
+CREATE TABLE IF NOT EXISTS project_read_state (
+    source_id TEXT NOT NULL,
+    site_project_id INTEGER NOT NULL,
+    read_at_utc TEXT NOT NULL,
+    PRIMARY KEY (source_id, site_project_id)
+);
 
 CREATE TABLE IF NOT EXISTS owners (
     source_id TEXT NOT NULL,
@@ -52,8 +64,11 @@ CREATE TABLE IF NOT EXISTS project_skills (
     project_id INTEGER NOT NULL,
     name TEXT NOT NULL,
     url TEXT,
-    FOREIGN KEY (project_id) REFERENCES projects (project_id)
+    PRIMARY KEY (project_id, name),
+    FOREIGN KEY (project_id) REFERENCES projects (project_id) ON DELETE CASCADE
 );
+
+CREATE INDEX IF NOT EXISTS ix_project_skills_project_id ON project_skills(project_id);
 
 CREATE TABLE IF NOT EXISTS assets (
     asset_id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -110,9 +125,16 @@ CREATE TABLE IF NOT EXISTS user_profile (
     target_band TEXT,
     availability TEXT,
     usual_speed_days INTEGER,
-    completeness_missing_json TEXT,
     updated_at TEXT NOT NULL DEFAULT (datetime('now')),
     PRIMARY KEY (source_id)
+);
+
+-- v14: completeness_missing_json exploded into relational rows (1NF).
+CREATE TABLE IF NOT EXISTS user_profile_missing_fields (
+    source_id TEXT NOT NULL,
+    field_key TEXT NOT NULL,
+    PRIMARY KEY (source_id, field_key),
+    FOREIGN KEY (source_id) REFERENCES user_profile(source_id) ON DELETE CASCADE
 );
 
 CREATE TABLE IF NOT EXISTS user_profile_tags (
@@ -123,8 +145,7 @@ CREATE TABLE IF NOT EXISTS user_profile_tags (
     PRIMARY KEY (source_id, kind, slug)
 );
 
--- v13: saved-projects bookmarks live in their own table (never a column on projects — the
--- projects contract is mirrored through SchemaParityGate/Admin/DuckDB and must stay untouched).
+-- v13: saved-projects bookmarks live in their own table (never a column on projects).
 CREATE TABLE IF NOT EXISTS saved_projects (
     source_id TEXT NOT NULL,
     site_project_id INTEGER NOT NULL,
@@ -148,27 +169,29 @@ CREATE TABLE IF NOT EXISTS performers (
     PRIMARY KEY (source_id, performer_key)
 );
 
+-- v14: display_name removed (3NF — determined by performers); FK guarantees every
+-- bidder's performer exists.
 CREATE TABLE IF NOT EXISTS project_bidders (
     source_id TEXT NOT NULL,
     site_project_id INTEGER NOT NULL,
     performer_key TEXT NOT NULL,
-    display_name TEXT,
     bid_amount REAL,
     bid_text TEXT,
     delivered_days INTEGER,
     state TEXT,
     seen_at TEXT NOT NULL DEFAULT (datetime('now')),
-    PRIMARY KEY (source_id, site_project_id, performer_key)
+    PRIMARY KEY (source_id, site_project_id, performer_key),
+    FOREIGN KEY (source_id, performer_key) REFERENCES performers(source_id, performer_key)
 );
 
+-- v14: project_title / category removed (3NF — determined by projects via
+-- (source_id, site_project_id)); readers LEFT JOIN projects for display fields.
 CREATE TABLE IF NOT EXISTS user_bids (
     source_id TEXT NOT NULL,
     site_project_id INTEGER NOT NULL,
     my_bid_amount REAL,
     agreed_deal_price REAL,
     outcome TEXT,
-    project_title TEXT,
-    category TEXT,
     delivered_days INTEGER,
     bid_created_at TEXT,
     awarded_at TEXT,
@@ -213,4 +236,44 @@ WHEN NEW.enrichment_status = 'Enriched'
       OR (NEW.delivery_days IS NULL AND NEW.renewal_period IS NULL))
 BEGIN
     SELECT RAISE(ABORT, 'projects: Enriched row violates the detail contract');
+END;
+
+-- Canonical project-URL enforcement (schema v12, mirrors 0012_add_project_url_shape_trigger.sql):
+-- rejects any projects row whose url claims a real source host without the canonical
+-- https://{host}/project/{numeric-id}-{slug} shape.
+CREATE TRIGGER IF NOT EXISTS trg_projects_url_shape_ins
+BEFORE INSERT ON projects
+WHEN NEW.url IS NOT NULL
+ AND ((NEW.source_id = 'mostaql' AND NEW.url LIKE 'https://mostaql.com/%')
+      OR (NEW.source_id = 'nafezly' AND NEW.url LIKE 'https://nafezly.com/%'))
+BEGIN
+    SELECT CASE
+        WHEN instr(NEW.url, '/project/') <> 20 THEN RAISE(ABORT, 'projects: url violates canonical /project/{id}-{slug} shape')
+        WHEN instr(NEW.url, '-') <= 29 THEN RAISE(ABORT, 'projects: url violates canonical /project/{id}-{slug} shape')
+        WHEN substr(NEW.url, 29, instr(NEW.url, '-') - 29) GLOB '*[^0-9]*'
+          OR length(substr(NEW.url, 29, instr(NEW.url, '-') - 29)) = 0
+            THEN RAISE(ABORT, 'projects: url violates canonical /project/{id}-{slug} shape')
+        WHEN substr(NEW.url, instr(NEW.url, '-') + 1, 1) IN ('', '/', '?', '#')
+            THEN RAISE(ABORT, 'projects: url violates canonical /project/{id}-{slug} shape')
+        ELSE 1
+    END;
+END;
+
+CREATE TRIGGER IF NOT EXISTS trg_projects_url_shape_upd
+BEFORE UPDATE ON projects
+WHEN NEW.url IS NOT NULL
+ AND (OLD.url IS NOT NEW.url OR OLD.source_id IS NOT NEW.source_id)
+ AND ((NEW.source_id = 'mostaql' AND NEW.url LIKE 'https://mostaql.com/%')
+      OR (NEW.source_id = 'nafezly' AND NEW.url LIKE 'https://nafezly.com/%'))
+BEGIN
+    SELECT CASE
+        WHEN instr(NEW.url, '/project/') <> 20 THEN RAISE(ABORT, 'projects: url violates canonical /project/{id}-{slug} shape')
+        WHEN instr(NEW.url, '-') <= 29 THEN RAISE(ABORT, 'projects: url violates canonical /project/{id}-{slug} shape')
+        WHEN substr(NEW.url, 29, instr(NEW.url, '-') - 29) GLOB '*[^0-9]*'
+          OR length(substr(NEW.url, 29, instr(NEW.url, '-') - 29)) = 0
+            THEN RAISE(ABORT, 'projects: url violates canonical /project/{id}-{slug} shape')
+        WHEN substr(NEW.url, instr(NEW.url, '-') + 1, 1) IN ('', '/', '?', '#')
+            THEN RAISE(ABORT, 'projects: url violates canonical /project/{id}-{slug} shape')
+        ELSE 1
+    END;
 END;

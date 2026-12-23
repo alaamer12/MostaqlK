@@ -308,7 +308,7 @@ internal static class AnalyticsPersistenceSchema
               OR NEW.enrichment_error IS NOT OLD.enrichment_error
               OR NEW.enrichment_error_at IS NOT OLD.enrichment_error_at
               OR NEW.owner_id IS NOT OLD.owner_id
-              OR NEW.is_unread IS NOT OLD.is_unread OR NEW.discovered_at IS NOT OLD.discovered_at
+              OR NEW.discovered_at IS NOT OLD.discovered_at
               OR NEW.enriched_at IS NOT OLD.enriched_at
             BEGIN
                 INSERT INTO ingestion_outbox

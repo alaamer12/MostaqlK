@@ -16,8 +16,8 @@ internal static class SchemaParityGate
         // Mapped under different column names in project_snapshots (budget -> budget_raw, project_status -> status).
         "budget",
         "project_status",
-        // Local UI read-state and first-discovery timestamp; snapshots record observed_at_utc instead.
-        "is_unread",
+        // Local UI read-state (project_read_state since core v14) and first-discovery
+        // timestamp; snapshots record observed_at_utc instead.
         "discovered_at",
     };
 
@@ -38,8 +38,8 @@ internal static class SchemaParityGate
         List<string> ownersPrimaryKeys = ReadPrimaryKeyColumns(connection, "owners");
         List<string> coreTables = ReadUserTables(connection);
 
-        check("schema-parity: projects table has at least 25 columns",
-            projectsColumns.Count >= 25,
+        check("schema-parity: projects table has at least 24 columns",
+            projectsColumns.Count >= 24,
             $"count={projectsColumns.Count}");
 
         check("schema-parity: owners table has at least 10 columns",

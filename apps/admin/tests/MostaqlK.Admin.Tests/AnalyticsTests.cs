@@ -697,8 +697,8 @@ string.Equals(page, "settings", StringComparison.Ordinal) ? null : SourceId.Most
                         INSERT OR IGNORE INTO performers (source_id, performer_key, display_name, rating, completed_projects_count, last_seen_at)
                         VALUES ('mostaql', $key, $key, $rating, 12, $seen);
                         INSERT OR IGNORE INTO project_bidders
-                            (source_id, site_project_id, performer_key, display_name, bid_amount, delivered_days, state, seen_at)
-                        VALUES ('mostaql', $siteProjectId, $key, $key, $amount, 7, 'submitted', $seen);
+                            (source_id, site_project_id, performer_key, bid_amount, delivered_days, state, seen_at)
+                        VALUES ('mostaql', $siteProjectId, $key, $amount, 7, 'submitted', $seen);
                         """;
                     command.Parameters.Clear();
                     command.Parameters.AddWithValue("$key", performerKey);

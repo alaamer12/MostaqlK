@@ -35,7 +35,6 @@ public static class CoreSchemaCatalog
         Col("project_status"),
         Col("executor_name"),
         Col("owner_id"),
-        Col("is_unread"),
         Col("enrichment_status"),
         Col("enrichment_error"),
         Col("enrichment_error_at"),

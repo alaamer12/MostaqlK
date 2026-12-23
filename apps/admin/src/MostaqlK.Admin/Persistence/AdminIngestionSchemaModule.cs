@@ -10,7 +10,7 @@ namespace MostaqlK.Admin.Persistence;
 
 /// <summary>
 /// Composable SQLite schema module for Admin ingestion, snapshots, operational tables,
-/// and bid observation history (<c>ModuleId = "admin.ingestion"</c>, version 6).
+/// and bid observation history (<c>ModuleId = "admin.ingestion"</c>, version 7).
 /// </summary>
 public sealed class AdminIngestionSchemaModule : ISchemaModule
 {

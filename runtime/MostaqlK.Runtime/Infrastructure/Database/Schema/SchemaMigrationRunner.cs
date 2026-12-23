@@ -243,16 +243,51 @@ public static class SchemaMigrationRunner
     private static void ExecuteStep(SqliteConnection connection, SchemaModuleId moduleId, SchemaMigration step)
     {
         string nowUtc = CanonicalTimestamp.NowUtcIso();
-        using SqliteTransaction transaction = connection.BeginTransaction();
-        using (SqliteCommand ddl = connection.CreateCommand())
-        {
-            ddl.Transaction = transaction;
-            ddl.CommandText = step.Sql.Value;
-            ddl.ExecuteNonQuery();
-        }
 
-        RecordVersion(connection, transaction, moduleId, step, nowUtc);
-        transaction.Commit();
+        // Table-rebuild migrations (DROP TABLE + RENAME, e.g. core v14 3NF) cannot run with
+        // PRAGMA foreign_keys = ON: dropping a parent table fails while child rows exist, and
+        // the pragma is a no-op inside a transaction, so it must be toggled here, outside the
+        // step's transaction. foreign_key_check runs inside the transaction before commit so a
+        // violated rebuild rolls back instead of committing an inconsistent schema.
+        ExecutePragma(connection, "PRAGMA foreign_keys = OFF;");
+        try
+        {
+            using SqliteTransaction transaction = connection.BeginTransaction();
+            using (SqliteCommand ddl = connection.CreateCommand())
+            {
+                ddl.Transaction = transaction;
+                ddl.CommandText = step.Sql.Value;
+                ddl.ExecuteNonQuery();
+            }
+
+            RecordVersion(connection, transaction, moduleId, step, nowUtc);
+            AssertNoForeignKeyViolations(connection, transaction);
+            transaction.Commit();
+        }
+        finally
+        {
+            ExecutePragma(connection, "PRAGMA foreign_keys = ON;");
+        }
+    }
+
+    private static void AssertNoForeignKeyViolations(SqliteConnection connection, SqliteTransaction transaction)
+    {
+        using SqliteCommand check = connection.CreateCommand();
+        check.Transaction = transaction;
+        check.CommandText = "PRAGMA foreign_key_check;";
+        using SqliteDataReader reader = check.ExecuteReader();
+        if (reader.HasRows)
+        {
+            throw new InvalidOperationException(
+                "Schema migration left foreign key violations (PRAGMA foreign_key_check returned rows); the step was rolled back.");
+        }
+    }
+
+    private static void ExecutePragma(SqliteConnection connection, string pragma)
+    {
+        using SqliteCommand command = connection.CreateCommand();
+        command.CommandText = pragma;
+        command.ExecuteNonQuery();
     }
 
     private static void RecordVersion(

@@ -1,5 +1,4 @@
-﻿using System.Text.Json;
-using Dapper;
+﻿using Dapper;
 using Microsoft.Data.Sqlite;
 using MostaqlK.Core;
 using MostaqlK.Core.Conventions;
@@ -28,7 +27,7 @@ public sealed class UserProfileRepository : IUserProfileRepository
         {
             using var connection = _connectionFactory.CreateConnection();
             const string profileSql = """
-                SELECT source_id, username, display_name, headline, bio, target_band, availability, usual_speed_days, completeness_missing_json
+                SELECT source_id, username, display_name, headline, bio, target_band, availability, usual_speed_days
                 FROM user_profile WHERE source_id = @source;
                 """;
             var row = await connection.QueryFirstOrDefaultAsync<ProfileRow>(
@@ -38,6 +37,11 @@ public sealed class UserProfileRepository : IUserProfileRepository
                 return Result<UserProfile?>.Ok(null);
             }
 
+            // v14 1NF: missing completeness fields are rows, not a JSON column.
+            const string missingSql = "SELECT field_key FROM user_profile_missing_fields WHERE source_id = @source ORDER BY rowid;";
+            var missingKeys = await connection.QueryAsync<string>(
+                new CommandDefinition(missingSql, new { source = source.ToString() }, cancellationToken: cancellationToken)).ConfigureAwait(false);
+
             // ORDER BY rowid: the tag list has a meaning of its own (skills are shown in the order the
             // user entered them, and the completeness list's order is the answer), so an unordered read
             // would let the same profile render its chips in a different order between launches.
@@ -45,7 +49,7 @@ public sealed class UserProfileRepository : IUserProfileRepository
             var tags = await connection.QueryAsync<TagRow>(
                 new CommandDefinition(tagsSql, new { source = source.ToString() }, cancellationToken: cancellationToken)).ConfigureAwait(false);
 
-            return Result<UserProfile?>.Ok(row.ToProfile(tags.ToList()));
+            return Result<UserProfile?>.Ok(row.ToProfile(missingKeys.ToList(), tags.ToList()));
         }
         catch (SqliteException ex)
         {
@@ -64,8 +68,8 @@ public sealed class UserProfileRepository : IUserProfileRepository
             // touched (§1 I3 — a Mostaql write cannot blank a Nafezly profile).
             using var tx = await connection.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
             const string upsert = """
-                INSERT INTO user_profile (source_id, username, display_name, headline, bio, target_band, availability, usual_speed_days, completeness_missing_json, updated_at)
-                VALUES (@source, @username, @display_name, @headline, @bio, @band, @avail, @speed, @missing, @updated_at)
+                INSERT INTO user_profile (source_id, username, display_name, headline, bio, target_band, availability, usual_speed_days, updated_at)
+                VALUES (@source, @username, @display_name, @headline, @bio, @band, @avail, @speed, @updated_at)
                 ON CONFLICT(source_id) DO UPDATE SET
                     username = excluded.username,
                     display_name = excluded.display_name,
@@ -74,7 +78,6 @@ public sealed class UserProfileRepository : IUserProfileRepository
                     target_band = excluded.target_band,
                     availability = excluded.availability,
                     usual_speed_days = excluded.usual_speed_days,
-                    completeness_missing_json = excluded.completeness_missing_json,
                     updated_at = excluded.updated_at;
                 """;
             await connection.ExecuteAsync(new CommandDefinition(upsert, new
@@ -87,9 +90,19 @@ public sealed class UserProfileRepository : IUserProfileRepository
                 band = profile.TargetBand?.Value,
                 avail = profile.Availability?.Value,
                 speed = profile.UsualSpeedDays?.Primitive.Value,
-                missing = JsonSerializer.Serialize(profile.CompletenessMissing.Select(k => k.ToString()).ToArray()),
                 updated_at = CanonicalTimestamp.NowUtcIso(),
             }, transaction: tx, cancellationToken: cancellationToken)).ConfigureAwait(false);
+
+            // v14 1NF: completeness-missing keys are child rows replaced atomically with the profile.
+            await connection.ExecuteAsync(
+                new CommandDefinition("DELETE FROM user_profile_missing_fields WHERE source_id = @source;",
+                    new { source = profile.Source.ToString() }, transaction: tx, cancellationToken: cancellationToken)).ConfigureAwait(false);
+            foreach (var key in profile.CompletenessMissing)
+            {
+                await connection.ExecuteAsync(new CommandDefinition(
+                    "INSERT OR IGNORE INTO user_profile_missing_fields (source_id, field_key) VALUES (@source, @key);",
+                    new { source = profile.Source.ToString(), key = key.ToString() }, transaction: tx, cancellationToken: cancellationToken)).ConfigureAwait(false);
+            }
 
             await connection.ExecuteAsync(
                 new CommandDefinition("DELETE FROM user_profile_tags WHERE source_id = @source;",
@@ -131,6 +144,9 @@ public sealed class UserProfileRepository : IUserProfileRepository
                 new CommandDefinition("DELETE FROM user_profile_tags WHERE source_id = @source;",
                     new { source = source.ToString() }, transaction: tx, cancellationToken: cancellationToken)).ConfigureAwait(false);
             await connection.ExecuteAsync(
+                new CommandDefinition("DELETE FROM user_profile_missing_fields WHERE source_id = @source;",
+                    new { source = source.ToString() }, transaction: tx, cancellationToken: cancellationToken)).ConfigureAwait(false);
+            await connection.ExecuteAsync(
                 new CommandDefinition("DELETE FROM user_profile WHERE source_id = @source;",
                     new { source = source.ToString() }, transaction: tx, cancellationToken: cancellationToken)).ConfigureAwait(false);
             await tx.CommitAsync(cancellationToken).ConfigureAwait(false);
@@ -152,25 +168,16 @@ public sealed class UserProfileRepository : IUserProfileRepository
         public string? target_band { get; set; }
         public string? availability { get; set; }
         public int? usual_speed_days { get; set; }
-        public string? completeness_missing_json { get; set; }
 
-        public UserProfile ToProfile(IReadOnlyList<TagRow> tags)
+        public UserProfile ToProfile(IReadOnlyList<string> missingFieldKeys, IReadOnlyList<TagRow> tags)
         {
             var missing = new List<ProfileCanonKey>();
-            if (!Presence.IsBlank(PlainString.From(completeness_missing_json)).Value)
+            foreach (var item in missingFieldKeys)
             {
-                try
+                if (ProfileCanonKey.TryFrom(PlainString.From(item), out var key))
                 {
-                    var rawMissing = JsonSerializer.Deserialize<string[]>(completeness_missing_json!) ?? Array.Empty<string>();
-                    foreach (var item in rawMissing)
-                    {
-                        if (ProfileCanonKey.TryFrom(PlainString.From(item), out var key))
-                        {
-                            missing.Add(key);
-                        }
-                    }
+                    missing.Add(key);
                 }
-                catch (JsonException) { missing.Clear(); }
             }
             return new UserProfile
             {

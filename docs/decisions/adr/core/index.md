@@ -14,3 +14,4 @@
 | `ADR-0017` | Winnability Weight Carrier | [`ADR-0017-winnability-weight-carrier.md`](ADR-0017-winnability-weight-carrier.md) |
 | `ADR-0018` | WAF Bootstrap and Fetch Posture | [`ADR-0018-waf-bootstrap-and-fetch-posture.md`](ADR-0018-waf-bootstrap-and-fetch-posture.md) |
 | `ADR-0019` | Winnability Weight Values | [`ADR-0019-winnability-weight-values.md`](ADR-0019-winnability-weight-values.md) |
+| `ADR-0020` | Core v14 3NF Normalization | [`ADR-0020-core-v14-3nf-normalization.md`](ADR-0020-core-v14-3nf-normalization.md) |

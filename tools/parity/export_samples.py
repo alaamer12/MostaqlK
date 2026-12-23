@@ -33,9 +33,19 @@ PROJECT_FIELDS = [
     "client_meta", "publish_time_number", "publish_time_text",
     "proposal_count", "proposal_count_text", "description", "budget",
     "delivery_days", "project_status", "executor_name", "owner_id",
-    "is_unread", "enrichment_status", "discovered_at", "enriched_at",
+    "enrichment_status", "discovered_at", "enriched_at",
     "project_type", "renewal_period", "enrichment_error",
 ]
+
+# core v14: is_unread left `projects`; export the computed flag from
+# project_read_state (row exists = read) so the evidence shape is unchanged.
+PROJECT_IS_UNREAD_EXPR = (
+    "CASE WHEN prs.site_project_id IS NULL THEN 1 ELSE 0 END AS is_unread"
+)
+PROJECT_READ_STATE_JOIN = (
+    "LEFT JOIN project_read_state prs "
+    "ON prs.source_id = p.source_id AND prs.site_project_id = p.site_project_id"
+)
 
 OWNER_FIELDS = [
     "owner_id", "name", "profile_url", "avatar_url", "rating",
@@ -112,10 +122,13 @@ def main() -> int:
 
     for source_id in sources:
         proj_cols = ", ".join(f'"{c}"' for c in PROJECT_FIELDS)
+        # core v14: display_name left project_bidders (3NF) — join performers.
         projs = rows(con,
-                     f"select {proj_cols} from projects "
-                     f"where source_id=? and {real_where} "
-                     "order by discovered_at desc limit ?",
+                     f"select {proj_cols}, {PROJECT_IS_UNREAD_EXPR} "
+                     f"from projects p {PROJECT_READ_STATE_JOIN} "
+                     f"where p.source_id=? and p.url not like '%example.invalid%' "
+                     "and p.site_project_id not between 900000 and 999999 "
+                     "order by p.discovered_at desc limit ?",
                      (source_id, args.projects_per_platform))
 
         # Attach skills + assets for the sampled projects
@@ -156,10 +169,13 @@ def main() -> int:
             bid_cols = ", ".join(f'"{c}"' for c in
                                  BIDDER_FIELDS if c != "site_project_id")
             bidders = rows(con,
-                           "select site_project_id, " + bid_cols +
-                           " from project_bidders "
-                           "where source_id=? and site_project_id in (%s) "
-                           "order by seen_at desc limit 25"
+                           "select b.site_project_id, " + bid_cols +
+                           " from project_bidders b "
+                           "left join performers pf "
+                           "on pf.source_id = b.source_id "
+                           "and pf.performer_key = b.performer_key "
+                           "where b.source_id=? and b.site_project_id in (%s) "
+                           "order by b.seen_at desc limit 25"
                            % ",".join("?" * len(site_ids)),
                            (source_id,) + site_ids)
 

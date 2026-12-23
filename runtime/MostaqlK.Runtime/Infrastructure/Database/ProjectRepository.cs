@@ -71,13 +71,13 @@ public sealed class ProjectRepository : IProjectRepository
                          publish_time_number, publish_time_text,
                          proposal_count, proposal_count_text, description,
                          budget, delivery_days, project_status,
-                         is_unread, enrichment_status, discovered_at, enriched_at)
+                         enrichment_status, discovered_at, enriched_at)
                     VALUES
                         (@project_id, @source_id, @site_project_id, @title, @url, @client_name, @client_meta,
                          @publish_time_number, @publish_time_text,
                          @proposal_count, @proposal_count_text, @description,
                          @budget, @delivery_days, @project_status,
-                         @is_unread, @enrichment_status, @discovered_at, @enriched_at);
+                         @enrichment_status, @discovered_at, @enriched_at);
                     """;
                 AddSummaryCommonParameters(command, project, internalId, discoveredAt);
                 AddSummaryContractParameters(command, project);
@@ -111,13 +111,13 @@ public sealed class ProjectRepository : IProjectRepository
                          publish_time_number, publish_time_text,
                          proposal_count, proposal_count_text, description,
                          budget, delivery_days, project_status, enriched_at,
-                         is_unread, enrichment_status, discovered_at)
+                         enrichment_status, discovered_at)
                     VALUES
                         (@project_id, @source_id, @site_project_id, @title, @url, @client_name, @client_meta,
                          @publish_time_number, @publish_time_text,
                          @proposal_count, @proposal_count_text, @description,
                          @budget, @delivery_days, @project_status, @enriched_at,
-                         @is_unread, @enrichment_status, @discovered_at)
+                         @enrichment_status, @discovered_at)
                     ON CONFLICT(source_id, site_project_id) DO UPDATE SET
                         title = excluded.title,
                         url = excluded.url,
@@ -230,7 +230,6 @@ public sealed class ProjectRepository : IProjectRepository
         command.Parameters.AddWithValue("@proposal_count", project.ProposalCount.Primitive.Value);
         command.Parameters.AddWithValue("@proposal_count_text", project.ProposalCountText.Value);
         command.Parameters.AddWithValue("@description", project.Description.Value);
-        command.Parameters.AddWithValue("@is_unread", project.IsUnread.Value ? 1 : 0);
         command.Parameters.AddWithValue("@enrichment_status", project.EnrichmentStatus.ToString());
         command.Parameters.AddWithValue("@discovered_at", discoveredAt);
         command.Parameters.AddWithValue("@enriched_at", project.EnrichedAt is null ? DBNull.Value : CanonicalTimestamp.FormatUtc(project.EnrichedAt.Value.Primitive));
@@ -567,15 +566,16 @@ public sealed class ProjectRepository : IProjectRepository
         try
         {
             using var connection = _connectionFactory.CreateConnection();
-            const string sql = """
+            var sql = $"""
                 SELECT p.project_id, p.source_id, p.title, p.url, p.client_name, p.client_meta,
                        p.publish_time_number, p.publish_time_text,
                        p.proposal_count, p.proposal_count_text,
                        p.description, p.budget, p.delivery_days,
-                       p.is_unread, p.enrichment_status, p.discovered_at, p.project_status,
+                       {ProjectReadStateSql.IsUnreadColumn}, p.enrichment_status, p.discovered_at, p.project_status,
                        COALESCE((SELECT group_concat(name, ', ') FROM project_skills s WHERE s.project_id = p.project_id), '') AS skills_text,
                        p.enriched_at
                 FROM projects p
+                {ProjectReadStateSql.Join}
                 WHERE p.source_id = @source_id
                 -- Sort by enrichment *completion*, not discovery time: the most recently fully
                 -- enriched project must land at the top, while projects still pending/being
@@ -889,7 +889,13 @@ public sealed class ProjectRepository : IProjectRepository
             using var connection = _connectionFactory.CreateConnection();
             // Aliases exist purely so Dapper can bind the two unnamed aggregates by name;
             // the returned values/order are unchanged.
-            const string sql = "SELECT COUNT(*) AS tracked, COALESCE(SUM(is_unread), 0) AS unread FROM projects WHERE source_id = @source_id;";
+            var sql = $"""
+                SELECT COUNT(*) AS tracked,
+                       COALESCE(SUM(CASE WHEN prs.site_project_id IS NULL THEN 1 ELSE 0 END), 0) AS unread
+                FROM projects p
+                {ProjectReadStateSql.Join}
+                WHERE p.source_id = @source_id;
+                """;
 
             var row = await connection.QueryFirstOrDefaultAsync<RowMaps.CountersRow>(
                 new CommandDefinition(sql, new { source_id = source.ToString() }, cancellationToken: cancellationToken)).ConfigureAwait(false);
@@ -917,8 +923,15 @@ public sealed class ProjectRepository : IProjectRepository
             using var command = connection.CreateCommand();
             // Local read-state, not scraped content - updating it does not violate the
             // no-update/store-and-forget policy that governs the scraped project fields.
-            command.CommandText = "UPDATE projects SET is_unread = 0 WHERE project_id = @project_id AND is_unread = 1;";
+            // v14: read state lives in project_read_state; a row marks the project read.
+            command.CommandText = """
+                INSERT OR IGNORE INTO project_read_state (source_id, site_project_id, read_at_utc)
+                SELECT source_id, site_project_id, @read_at
+                FROM projects
+                WHERE project_id = @project_id;
+                """;
             command.Parameters.AddWithValue("@project_id", InternalId(projectId));
+            command.Parameters.AddWithValue("@read_at", CanonicalTimestamp.NowUtcIso());
 
             await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
             return Result<PlainBool>.Ok(PlainBool.True);
@@ -936,8 +949,14 @@ public sealed class ProjectRepository : IProjectRepository
         {
             using var connection = _connectionFactory.CreateConnection();
             using var command = connection.CreateCommand();
-            command.CommandText = "UPDATE projects SET is_unread = 0 WHERE is_unread = 1 AND source_id = @source_id;";
+            command.CommandText = """
+                INSERT OR IGNORE INTO project_read_state (source_id, site_project_id, read_at_utc)
+                SELECT source_id, site_project_id, @read_at
+                FROM projects
+                WHERE source_id = @source_id;
+                """;
             command.Parameters.AddWithValue("@source_id", source.ToString());
+            command.Parameters.AddWithValue("@read_at", CanonicalTimestamp.NowUtcIso());
 
             await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
             return Result<PlainBool>.Ok(PlainBool.True);
@@ -965,6 +984,7 @@ public sealed class ProjectRepository : IProjectRepository
                     DELETE FROM saved_projects;
                     DELETE FROM discovery_backlog;
                     DELETE FROM project_bidders;
+                    DELETE FROM project_read_state;
                     DELETE FROM projects;
                     DELETE FROM owners;
                     DELETE FROM performers;
@@ -1022,7 +1042,7 @@ public sealed class ProjectRepository : IProjectRepository
         {
             using var connection = _connectionFactory.CreateConnection();
             using var command = connection.CreateCommand();
-            command.CommandText = "UPDATE projects SET is_unread = 1 WHERE source_id = @source_id AND site_project_id = @site_project_id;";
+            command.CommandText = "DELETE FROM project_read_state WHERE source_id = @source_id AND site_project_id = @site_project_id;";
             command.Parameters.AddWithValue("@source_id", projectId.Source.ToString());
             command.Parameters.AddWithValue("@site_project_id", projectId.ProjectId.Primitive.Value);
             await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
@@ -1053,12 +1073,12 @@ public sealed class ProjectRepository : IProjectRepository
         }
     }
 
-    private const string SummarySelectColumns = """
+    private static readonly string SummarySelectColumns = $"""
         p.project_id, p.source_id, p.title, p.url, p.client_name, p.client_meta,
         p.publish_time_number, p.publish_time_text,
         p.proposal_count, p.proposal_count_text,
         p.description, p.budget, p.delivery_days,
-        p.is_unread, p.enrichment_status, p.discovered_at, p.project_status,
+        {ProjectReadStateSql.IsUnreadColumn}, p.enrichment_status, p.discovered_at, p.project_status,
         COALESCE((SELECT group_concat(name, ', ') FROM project_skills s WHERE s.project_id = p.project_id), '') AS skills_text,
         p.enriched_at
         """;
@@ -1069,15 +1089,18 @@ public sealed class ProjectRepository : IProjectRepository
         try
         {
             using var connection = _connectionFactory.CreateConnection();
+#pragma warning disable S2077 // SQL interpolation splices only generated column lists and constant join fragments; every value stays a bound parameter.
             var sql = $"""
                 SELECT {SummarySelectColumns}
                 FROM projects p
+                {ProjectReadStateSql.Join}
                 WHERE p.source_id = @source_id AND p.owner_id = @owner_id
                 ORDER BY p.discovered_at DESC
                 LIMIT @limit;
                 """;
             var rows = await connection.QueryAsync<RowMaps.ProjectSummaryRow>(
                 new CommandDefinition(sql, new { source_id = source.ToString(), owner_id = ownerId.Primitive.Value, limit = limit.Value }, cancellationToken: cancellationToken)).ConfigureAwait(false);
+#pragma warning restore S2077
             return Result<IReadOnlyList<ProjectSummary>>.Ok(rows.Select(row => row.ToSummary(_registry)).ToList());
         }
         catch (SqliteException ex)
@@ -1092,15 +1115,18 @@ public sealed class ProjectRepository : IProjectRepository
         try
         {
             using var connection = _connectionFactory.CreateConnection();
+#pragma warning disable S2077 // SQL interpolation splices only generated column lists and constant join fragments; every value stays a bound parameter.
             var sql = $"""
                 SELECT {SummarySelectColumns}
                 FROM projects p
+                {ProjectReadStateSql.Join}
                 WHERE p.source_id = @source_id
                 ORDER BY (p.enriched_at IS NULL) ASC, p.enriched_at DESC, p.discovered_at DESC
                 LIMIT @limit OFFSET @offset;
                 """;
             var rows = await connection.QueryAsync<RowMaps.ProjectSummaryRow>(
                 new CommandDefinition(sql, new { source_id = source.ToString(), limit = limit.Value, offset = offset.Value }, cancellationToken: cancellationToken)).ConfigureAwait(false);
+#pragma warning restore S2077
             return Result<IReadOnlyList<ProjectSummary>>.Ok(rows.Select(row => row.ToSummary(_registry)).ToList());
         }
         catch (SqliteException ex)
@@ -1157,6 +1183,19 @@ public sealed class ProjectRepository : IProjectRepository
                 deleteFtsCommand.Parameters.AddWithValue("@min_id", minId);
                 deleteFtsCommand.Parameters.AddWithValue("@max_id", maxId);
                 await deleteFtsCommand.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
+            }
+
+            using (var deleteReadStateCommand = connection.CreateCommand())
+            {
+                deleteReadStateCommand.Transaction = transaction;
+                deleteReadStateCommand.CommandText = """
+                    DELETE FROM project_read_state
+                    WHERE source_id = @source AND site_project_id BETWEEN @min_id AND @max_id;
+                    """;
+                deleteReadStateCommand.Parameters.AddWithValue("@source", source.ToString());
+                deleteReadStateCommand.Parameters.AddWithValue("@min_id", minId);
+                deleteReadStateCommand.Parameters.AddWithValue("@max_id", maxId);
+                await deleteReadStateCommand.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
             }
 
             using (var deleteProjectsCommand = connection.CreateCommand())

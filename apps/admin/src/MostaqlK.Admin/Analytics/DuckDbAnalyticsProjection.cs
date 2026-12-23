@@ -61,11 +61,18 @@ public sealed partial class DuckDbAnalyticsProjection : IAnalyticsProjection, ID
         budget_shape, budget_currency_iso, budget_billing_unit, budget_quality_status
         """;
 
+    // core v14: is_unread left `projects`; the projection keeps the column fed by
+    // project_read_state (row exists = read) so analytics schema stays stable.
+    private const string ReadStateJoin =
+        "LEFT JOIN project_read_state prs ON prs.source_id = p.source_id AND prs.site_project_id = p.site_project_id";
+    private const string ReadStateIsUnread =
+        "CASE WHEN prs.site_project_id IS NULL THEN 1 ELSE 0 END";
+
     private static readonly string CurrentProjectionColumns = $"""
         p.project_id, p.source_id, p.site_project_id, p.title, p.url, p.client_name,
         p.publish_time_number, p.publish_time_text, p.proposal_count, p.proposal_count_text,
         p.description, p.budget, p.delivery_days, p.project_status, p.enrichment_status,
-        p.owner_id, p.is_unread, p.discovered_at, p.enriched_at,
+        p.owner_id, {ReadStateIsUnread}, p.discovered_at, p.enriched_at,
         (SELECT COUNT(*) FROM project_skills s WHERE s.project_id = p.project_id),
         (SELECT COUNT(*) FROM assets a WHERE a.project_id = p.project_id),
         {CoreSchemaCatalog.SkillsAggregateSql(NonEmptyString.From(PlainString.From("p.project_id"))).Value},
@@ -78,7 +85,7 @@ public sealed partial class DuckDbAnalyticsProjection : IAnalyticsProjection, ID
         p.project_id, p.source_id, p.site_project_id, COALESCE(s.title, p.title), COALESCE(s.url, p.url), COALESCE(s.client_name, p.client_name),
         COALESCE(s.publish_time_number, p.publish_time_number), COALESCE(s.publish_time_text, p.publish_time_text), s.proposal_count, COALESCE(s.proposal_count_text, p.proposal_count_text),
         COALESCE(s.description, p.description), s.budget_raw, COALESCE(s.delivery_days, p.delivery_days), s.status, s.enrichment_status,
-        COALESCE(s.owner_id, p.owner_id), p.is_unread, p.discovered_at, COALESCE(s.enriched_at, p.enriched_at),
+        COALESCE(s.owner_id, p.owner_id), {ReadStateIsUnread}, p.discovered_at, COALESCE(s.enriched_at, p.enriched_at),
         COALESCE(s.skill_count, (SELECT COUNT(*) FROM project_skills sk WHERE sk.project_id = p.project_id)),
         COALESCE(s.asset_count, (SELECT COUNT(*) FROM assets a WHERE a.project_id = p.project_id)),
         COALESCE(s.skills_text, {CoreSchemaCatalog.SkillsAggregateSql(NonEmptyString.From(PlainString.From("p.project_id"))).Value}),
@@ -917,6 +924,7 @@ public sealed partial class DuckDbAnalyticsProjection : IAnalyticsProjection, ID
                                s.budget_shape, s.budget_currency_iso, s.budget_billing_unit, s.budget_quality_status
                         FROM project_snapshots s
                         JOIN projects p ON p.project_id = s.project_id
+                        {ReadStateJoin}
                         WHERE s.snapshot_id > @last_id
                         ORDER BY s.snapshot_id
                         LIMIT @batch_size;
@@ -961,6 +969,7 @@ public sealed partial class DuckDbAnalyticsProjection : IAnalyticsProjection, ID
                            NULL, COALESCE(p.enriched_at, p.discovered_at), NULL,
                            p.project_id
                     FROM projects p
+                    {ReadStateJoin}
                     WHERE p.project_id > @last_id {fallbackFilter}
                     ORDER BY p.project_id
                     LIMIT @batch_size;
