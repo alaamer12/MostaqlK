@@ -95,11 +95,11 @@ public sealed class BotCommandService(
         var categoriesTask = platformApi.FetchCategoriesAsync(cancellationToken);
         await Task.WhenAll(sourcesTask, categoriesTask);
 
-        var sources = sourcesTask.Result.Success
-            ? sourcesTask.Result.Value!.Sources.Select(s => s.SourceId).ToArray()
+        var sources = await sourcesTask is { Success: true, Value: { } sourceList }
+            ? sourceList.Sources.Select(s => s.SourceId).ToArray()
             : Array.Empty<SourceId>();
-        var categories = categoriesTask.Result.Success
-            ? categoriesTask.Result.Value!.Categories.Select(c => c.Slug).ToArray()
+        var categories = await categoriesTask is { Success: true, Value: { } categoryList }
+            ? categoryList.Categories.Select(c => c.Slug).ToArray()
             : Array.Empty<string>();
         return (sources, categories);
     }

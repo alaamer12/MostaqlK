@@ -43,7 +43,7 @@ the `/api/v1` URL prefix but a different authentication scheme; route names are 
 | Field / query casing | `T4` | `camelCase` JSON fields and query parameters; `kebab-case` URL collection segments; American English canonical nouns. |
 | External resource ID | `T4` | **Crockford Base32 + Base37 Mod-37 checksum** — 60-bit payload → 12 chars + 1 checksum = **13 chars canonical uppercase**. Forgiving decode maps `i/l → 1`, `o → 0`, strips `-`. Checksum is **never persisted**; invalid checksum → `400`, valid checksum but absent/unauthorized → `404`. Self-describing refs use `projects/{id}` form. |
 | Wire numbers & nullability | `T1` | `siteProjectId` and any `long` > 2^53, plus exact `decimal` values, serialize as JSON **strings**. Four-state semantics: concrete value / explicit `0` / explicit `null` / absent (`PatchValue<T>` on future PATCH surfaces). All IDs and map keys validated UTF-8 NFC on ingress (`400 NON_NFC_STRING`); over-bounds rejected `400`, never silently truncated. |
-| Deduplication transport | `T4` | `Idempotency-Key` HTTP header — CSPRNG format validated, `SHA-256` canonical request hash, `in_progress` lock → `409`, hash mismatch → `409`, deliberately stale cached response replay, 5-minute sliding TTL, ACID store `api_idempotency_keys`. |
+| Deduplication transport | `T4` | `Idempotency-Key` HTTP header — CSPRNG format validated, `SHA-256` canonical request hash, `in_progress` lock → `409`, hash mismatch → `409`, cached response replay (status + body; custom headers are not persisted), fixed 24-hour expiry, ACID store `api_idempotency_keys`. |
 | Pagination | `T4` | `maxPageSize` default `25`, ceiling `100`; `< 0`, `0`, `> 100`, non-integer → `400`. AES-GCM encrypted opaque `pageToken` (purpose `"MostaqlK.PlatformApi.PageToken.v1"`), uniform 60-minute TTL, bound `filterDigest`. Sole termination signal: `nextPageToken == ""`. Intermediate empty pages with non-empty `nextPageToken` are legal. |
 | Auth tier per consumer class | `T3` | Human admin UI → Identity cookie (`"Administrator"`). Internal/trusted machine consumers (Telegram Bot #1) → **scoped API key** (`api_consumers`, dual-key rotation, constant-time verify). Upgrade seam → asymmetric **`RFC 9421` + `RFC 9530 Content-Digest`** (Ed25519 / ECDSA P-256) for regulated/public B2B consumers via `IRequestSignatureVerifier`. |
 | Delete semantics | `T3` | v1 resources are immutable/read-only → unsupported methods return `405` + `Allow: GET, HEAD`. Future mutable resources (webhooks, consumers) declare hard/soft delete per resource; purge-style endpoints default `force: false`. |
@@ -98,6 +98,8 @@ v1 ships `GET`/`HEAD` only; the matrix exists so future modules never re-litigat
    `ETag`/`If-None-Match` → `304`; `If-Match` precondition failure → `412` (future mutable resources).
 7. **Rate limiting.** Partitioned per consumer-id hash (client IP fallback pre-auth) → `429` RFC 9457
    with **integer `Retry-After` seconds** (never HTTP-date) + `RateLimit` / `RateLimit-Policy` headers.
+   Fixed one-minute window per consumer — a boundary burst can briefly exceed the nominal rate;
+   clients must honor `Retry-After` rather than assume sliding-window smoothness.
 8. **Body caps & timeouts.** Kestrel request timeouts + explicit `RequestSizeLimit` → `413`.
 9. **Deprecation.** `Deprecation` (`RFC 9745`) + `Sunset` (`RFC 8594`) + `Link: rel="sunset"` helpers
    reserved for v1 deprecations.
@@ -163,8 +165,11 @@ Query parameters:
 | `filter` | hermetic DSL, e.g. `sourceId = "mostaql" AND categorySlug = "design" AND publishedAtUtc >= "2026-01-01T00:00:00Z"`. Max 20 predicates, depth ≤ 4. Allowlisted fields only (below). Unknown field → `400` + `suggestion`; unindexed field, external join, `skills[0]` → `400`. |
 | `fieldMask` | repeated; selects response fields. |
 
-Allowlisted filter fields (all indexed): `sourceId`, `categorySlug`, `publishedAtUtc`,
-`proposalCount`, `budgetMin`, `budgetMax`.
+Allowlisted filter fields: `sourceId`, `categorySlug`, `publishedAtUtc`,
+`proposalCount`, `budgetMin`, `budgetMax`. `publishedAtUtc` predicates evaluate
+`COALESCE(projects.enriched_at, projects.discovered_at)` — identical semantics to the wire
+`publishedAtUtc` projection (`enriched_at ?? discovered_at`), so discovered-but-not-yet-enriched
+projects are filterable too.
 
 Response:
 
@@ -176,7 +181,10 @@ Termination: `nextPageToken == ""`. An intermediate page may legally return `res
 non-empty `nextPageToken` — clients must keep paging until the empty token.
 
 Ordering: `api_enriched_feed.seq ASC` — strictly monotonic, immune to `projects.enriched_at`
-mutability on re-enrichment.
+mutability on re-enrichment. Feed rows are an **append-only first-enrichment snapshot**
+(`INSERT OR IGNORE` on `project_id`): budget/description fields reflect the values at first
+enrichment and do not mutate on re-enrichment — that immutability is what makes keyset paging
+and consumer caching safe.
 
 ### `GET /api/v1/projects/{projectId}`
 
@@ -191,8 +199,9 @@ mutability on re-enrichment.
 - `/sources` returns every registered `ISourceModule` descriptor: `sourceId`, `displayName`,
   `currencyIso`, `currencyPlacement`, full `/fc` `CapabilityManifest`, and `SourceLexicon`
   (`ar`/`en`). OCP discovery — a third source appears with zero API changes.
-- `/categories` returns canonical `SharedFilterVocabulary` categories localized by
-  `Accept-Language` (`ar`/`en`).
+- `/categories` returns canonical `SharedFilterVocabulary` categories as `{ slug, labels: { ar, en } }`.
+  The vocabulary currently carries Arabic captions only — `labels.en` mirrors `ar` until English
+  captions ship; `Accept-Language` is accepted and reserved for that selection.
 
 ---
 

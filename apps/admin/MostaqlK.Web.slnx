@@ -15,12 +15,14 @@
   </Folder>
   <Folder Name="/src/">
     <Project Path="src/MostaqlK.Admin/MostaqlK.Admin.csproj" />
+    <Project Path="../telegram/MostaqlK.Telegram.csproj" />
   </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/MostaqlK.Admin.Tests/MostaqlK.Admin.Tests.csproj" />
     <Project Path="tests/MostaqlK.E2E/MostaqlK.E2E.csproj" />
     <Project Path="tests/MostaqlK.Engine.Tests/MostaqlK.Engine.Tests.csproj" />
     <Project Path="tests/MostaqlK.TestSupport/MostaqlK.TestSupport.csproj" />
+    <Project Path="../telegram/tests/MostaqlK.Telegram.Tests/MostaqlK.Telegram.Tests.csproj" />
   </Folder>
   <Folder Name="/tools/">
     <Project Path="../desktop/tools/CrashPathTests/CrashPathTests.csproj" />

@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased] — shared Engine and Blazor Admin
 
+### Fixed
+
+- Platform API v1 audit remediation: `publishedAtUtc` filter predicates now evaluate
+  `COALESCE(projects.enriched_at, projects.discovered_at)`, matching the wire projection
+  (`enriched_at ?? discovered_at`) so discovered-but-not-yet-enriched projects are filterable;
+  `API-CONTRACT.md` corrected to the shipped semantics — fixed one-minute rate-limit window,
+  24-hour idempotency expiry with status+body replay, `labels.en` mirroring `ar` until English
+  category captions ship, and feed rows documented as immutable first-enrichment snapshots.
+
 ### Fixed (1.0.12)
 
 - `SettingsCatalog.Builtin` `save` row `CommandName` corrected from `"save"` to `"Save"` to match the ordinal lookup in the shared settings-row command resolution, and the `session-cookie` `CookieEditor` descriptor gained the `Upload` control-automation-id mapping (`Settings_UploadCookieButton`) backing the file-upload affordance in `MostaqlK.Maui.Shared`'s `SettingsRow`.

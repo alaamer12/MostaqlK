@@ -139,7 +139,24 @@ public static class TelegramMessageFormatter
         sb.Append("<b>").Append(TelegramHtmlEscaper.Isolate(project.Title)).Append("</b>\n");
         sb.Append("<a href=\"").Append(TelegramHtmlEscaper.Escape(project.Url.ToString())).Append("\">")
             .Append(TelegramHtmlEscaper.Escape(copy.OpenProject(languageTag))).Append("</a>");
-        return sb.Length <= MaxUtf16Units ? sb.ToString() : sb.ToString()[..MaxUtf16Units];
+        return TruncateUtf16(sb.ToString());
+    }
+
+    /// <summary>Hard-caps at 4096 UTF-16 units without splitting a surrogate pair.</summary>
+    private static string TruncateUtf16(string value)
+    {
+        if (value.Length <= MaxUtf16Units)
+        {
+            return value;
+        }
+
+        var cut = MaxUtf16Units;
+        if (char.IsHighSurrogate(value[cut - 1]))
+        {
+            cut--;
+        }
+
+        return value[..cut];
     }
 
     /// <summary>/fc budget line: Unavailable → null (omit); Full+absent → "—"; else value.</summary>
@@ -208,13 +225,41 @@ public static class TelegramMessageFormatter
         return support == FieldSupport.Partial ? rendered + " ~" : rendered;
     }
 
-    /// <summary>Verifies every opened &lt;b&gt;/&lt;a&gt; has its close — defensive gate.</summary>
+    /// <summary>Verifies tag depth never goes negative and returns to zero — defensive gate.</summary>
     private static bool IsBalancedHtml(string html)
     {
-        var opens = html.Split("<b>", StringSplitOptions.None).Length - 1
-            + html.Split("<a ", StringSplitOptions.None).Length - 1;
-        var closes = html.Split("</b>", StringSplitOptions.None).Length - 1
-            + html.Split("</a>", StringSplitOptions.None).Length - 1;
-        return opens == closes;
+        var depth = 0;
+        var i = 0;
+        while (i < html.Length)
+        {
+            var next = html.IndexOf('<', i);
+            if (next < 0)
+            {
+                break;
+            }
+
+            var rest = html.AsSpan(next);
+            if (rest.StartsWith("</b>") || rest.StartsWith("</a>"))
+            {
+                if (--depth < 0)
+                {
+                    return false;
+                }
+
+                i = next + 4;
+            }
+            else if (rest.StartsWith("<b>") || rest.StartsWith("<a "))
+            {
+                depth++;
+                var end = html.IndexOf('>', next);
+                i = end < 0 ? html.Length : end + 1;
+            }
+            else
+            {
+                i = next + 1;
+            }
+        }
+
+        return depth == 0;
     }
 }

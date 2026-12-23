@@ -59,7 +59,7 @@ public static class HermeticFilterParser
             ["categorySlug"] = new(
                 "EXISTS (SELECT 1 FROM project_skills fs WHERE fs.project_id = p.project_id AND fs.name = {0})",
                 FieldType.String, ["="], true),
-            ["publishedAtUtc"] = new("p.enriched_at", FieldType.IsoInstant, ["=", "!=", "<", "<=", ">", ">="], false),
+            ["publishedAtUtc"] = new("COALESCE(p.enriched_at, p.discovered_at)", FieldType.IsoInstant, ["=", "!=", "<", "<=", ">", ">="], false),
             ["proposalCount"] = new("p.proposal_count", FieldType.Integer, ["=", "!=", "<", "<=", ">", ">="], false),
             ["budgetMin"] = new("CAST(f.budget_min AS REAL)", FieldType.Decimal, ["=", "!=", "<", "<=", ">", ">="], false),
             ["budgetMax"] = new("CAST(f.budget_max AS REAL)", FieldType.Decimal, ["=", "!=", "<", "<=", ">", ">="], false),

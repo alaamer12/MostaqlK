@@ -170,6 +170,7 @@
     "apps/desktop/tools/ToastLab/Program.cs": "TOOL",
     "apps/telegram/tests/MostaqlK.Telegram.Tests/ApplicationFlowTests.cs": "R4",
     "apps/telegram/tests/MostaqlK.Telegram.Tests/CorePolicyTests.cs": "R1",
+    "apps/telegram/tests/MostaqlK.Telegram.Tests/FaultInjectionTests.cs": "R3",
     "apps/telegram/tests/MostaqlK.Telegram.Tests/PersistenceTests.cs": "R3"
   },
   "bands": {

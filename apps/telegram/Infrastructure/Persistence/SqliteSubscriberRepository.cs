@@ -68,7 +68,7 @@ public sealed class SqliteSubscriberRepository(SqliteConnectionFactory factory) 
                 VALUES ($chatId, $name, $lang, $state, $step, $version, $now, $now)
                 ON CONFLICT(chat_id) DO UPDATE SET
                     display_name = $name, language_tag = $lang, state = $state,
-                    onboarding_step = $step, row_version = $version, updated_at_utc = $now;
+                    onboarding_step = $step, row_version = row_version + 1, updated_at_utc = $now;
                 """;
             upsert.Parameters.AddWithValue("$chatId", chatKey);
             upsert.Parameters.AddWithValue("$name", subscriber.DisplayName);

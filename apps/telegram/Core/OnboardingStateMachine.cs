@@ -58,7 +58,7 @@ public static class OnboardingStateMachine
             case "start":
                 return BeginOnboarding(s, copy, sources);
             case "prefs":
-                return s.State == SubscriberState.Active
+                return s.State is SubscriberState.Active or SubscriberState.Paused
                     ? BeginOnboarding(s, copy, sources)
                     : (s, [Message(copy.Help(s.LanguageTag))]);
             case "lang":
@@ -138,7 +138,8 @@ public static class OnboardingStateMachine
             && s.OnboardingStep == OnboardingStep.Sources)
         {
             var wire = callback[Callbacks.SourceToggle.Length..];
-            if (!SourceId.TryFrom(PlainString.From(wire), out var source))
+            if (!SourceId.TryFrom(PlainString.From(wire), out var source)
+                || !sources.Contains(source))
             {
                 return (s, []);
             }
@@ -151,6 +152,11 @@ public static class OnboardingStateMachine
             && s.OnboardingStep == OnboardingStep.Categories)
         {
             var category = callback[Callbacks.CategoryToggle.Length..];
+            if (!categories.Contains(category, StringComparer.Ordinal))
+            {
+                return (s, []);
+            }
+
             var updated = s with { Categories = Toggle(s.Categories, category) };
             return (updated, CategoryPickerActions(updated, copy, categories));
         }
