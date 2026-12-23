@@ -246,6 +246,7 @@ public static class Program
         Run(nameof(TestFaGlyphCmapGate), TestFaGlyphCmapGate);
         Run(nameof(TestTelegramSdkImportWallGate), TestTelegramSdkImportWallGate);
         Run(nameof(TestTelegramEnvSeamGate), TestTelegramEnvSeamGate);
+        Run(nameof(TestEnvironmentSeamGate), TestEnvironmentSeamGate);
 
         Console.WriteLine();
         Console.WriteLine(new string('=', 60));
@@ -5160,6 +5161,8 @@ public static class Program
     private static void TestTelegramSdkImportWallGate() => TelegramSdkImportWallGate.Verify(Check, FindRepoRoot());
 
     private static void TestTelegramEnvSeamGate() => TelegramEnvSeamGate.Verify(Check, FindRepoRoot());
+
+    private static void TestEnvironmentSeamGate() => EnvironmentSeamGate.Verify(Check, FindRepoRoot());
 
     private static void TestNoHardcodedToastImages() => BrandIconContract.VerifyNoHardcodedToastImages(Check, FindRepoRoot());
 

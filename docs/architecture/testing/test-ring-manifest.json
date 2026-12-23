@@ -137,6 +137,7 @@
     "apps/admin/tools/ParserTests/SchemaParityGate.cs": "GATES",
     "apps/admin/tools/ParserTests/SessionProbeContract.cs": "GATES",
     "apps/admin/tools/ParserTests/SingleAxisFilenameGate.cs": "GATES",
+    "apps/admin/tools/ParserTests/EnvironmentSeamGate.cs": "GATES",
     "apps/admin/tools/ParserTests/TelegramEnvSeamGate.cs": "GATES",
     "apps/admin/tools/ParserTests/TelegramSdkImportWallGate.cs": "GATES",
     "apps/admin/tools/ParserTests/TestDataLiteralGate.cs": "GATES",
