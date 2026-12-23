@@ -33,6 +33,7 @@ var options = new TelegramOptions
 };
 
 builder.Services.AddSingleton(options);
+builder.Services.AddSingleton(TimeProvider.System);
 
 // ---- /ff: lite-tier flags for the TelegramBot surface (env: MOSTAQLK_FF_*) ----
 builder.Services.AddSingleton<IFeatureFlagEvaluator>(

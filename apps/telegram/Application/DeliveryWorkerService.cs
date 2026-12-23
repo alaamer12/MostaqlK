@@ -19,8 +19,11 @@ public sealed class DeliveryWorkerService(
     ITelegramTransport transport,
     IFieldSupportResolver fieldSupport,
     TelegramOptions options,
-    IFeatureFlagEvaluator flags)
+    IFeatureFlagEvaluator flags,
+    TimeProvider? timeProvider = null)
 {
+    private readonly TimeProvider _time = timeProvider ?? TimeProvider.System;
+
     public async Task<int> DispatchDueAsync(CancellationToken cancellationToken)
     {
         // telegram.bot_delivery OFF: zero sends; sync + ledger continue and the
@@ -44,7 +47,7 @@ public sealed class DeliveryWorkerService(
             }
 
             // Global rate ceiling.
-            var wait = lastSend + globalInterval - DateTimeOffset.UtcNow;
+            var wait = lastSend + globalInterval - _time.GetUtcNow();
             if (wait > TimeSpan.Zero)
             {
                 await Task.Delay(wait, cancellationToken);
@@ -61,7 +64,7 @@ public sealed class DeliveryWorkerService(
                 row.Project, TelegramMessageProfile.StandardCard, copy, row.LanguageTag, support);
 
             var result = await transport.SendMessageAsync(row.ChatId, html, keyboard: null, cancellationToken);
-            lastSend = DateTimeOffset.UtcNow;
+            lastSend = _time.GetUtcNow();
 
             if (result.Success)
             {
@@ -85,7 +88,7 @@ public sealed class DeliveryWorkerService(
             else
             {
                 var nextRetry = DeliverySchedulerPolicy.NextRetryAt(
-                    DateTimeOffset.UtcNow, row.AttemptCount + 1, result.RetryAfterSeconds);
+                    _time.GetUtcNow(), row.AttemptCount + 1, result.RetryAfterSeconds);
                 await ledger.MarkRetryableAsync(row.ChatId, row.SourceId, row.SiteProjectId,
                     row.AttemptCount + 1, nextRetry, error?.Code.Value, cancellationToken);
             }
